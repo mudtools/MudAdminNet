@@ -9,11 +9,30 @@ import type {
 /**
  * 前端结构与业务规则校验（与后端 FlowDefinitionRules 对齐）。
  */
-import { validateConditionDsl } from './condition';
+import {
+  validateAssignmentExpression,
+  validateConditionDsl,
+} from './condition';
 import { branchEndCode, branchStartCode } from './layout';
 import { extText } from './summary';
 
-export function validateDocument(document: FlowDocument): FlowIssue[] {
+export interface ValidateDocumentOptions {
+  /** 已加载的在线表单字段；业务表单无法读取字段目录时不传，避免误拒合法流程变量。 */
+  decisionFields?: readonly string[];
+}
+
+const BUILTIN_DECISION_FIELDS = new Set([
+  'applicantDeptId',
+  'applicantUserId',
+  'businessId',
+  'initiator',
+  'initiatorDeptId',
+]);
+
+export function validateDocument(
+  document: FlowDocument,
+  options: ValidateDocumentOptions = {},
+): FlowIssue[] {
   const issues: FlowIssue[] = [];
   if (!document.flowName.trim()) {
     issues.push({
@@ -127,12 +146,37 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
       context.preceding.push(step.id);
       return;
     }
-    if (step.formCustom === 'Y' && !/^\d+$/.test(step.formPath ?? '')) {
+    if (step.formCustom === 'Y') {
+      if (!/^\d+$/.test(step.formPath ?? '')) {
+        issues.push({
+          level: 'error',
+          message: `节点「${step.name || step.id}」选择在线表单时必须指定表单库中的表单`,
+          stepId: step.id,
+          field: 'formPath',
+        });
+      } else if (document.formCustom !== 'Y') {
+        issues.push({
+          level: 'error',
+          message: `节点「${step.name || step.id}」绑定了在线表单，但流程未绑定默认在线表单`,
+          stepId: step.id,
+          field: 'formPath',
+        });
+      } else if (step.formPath !== document.formPath) {
+        issues.push({
+          level: 'error',
+          message: `节点「${step.name || step.id}」绑定的在线表单与流程默认表单不一致，同一流程只能使用一张在线表单`,
+          stepId: step.id,
+          field: 'formPath',
+        });
+      }
+    }
+    const timeoutError = timeoutActionError(step);
+    if (timeoutError) {
       issues.push({
         level: 'error',
-        message: `节点「${step.name || step.id}」选择在线表单时必须指定表单库中的表单`,
+        message: `节点「${step.name || step.id}」${timeoutError}`,
         stepId: step.id,
-        field: 'formPath',
+        field: 'timeoutAction',
       });
     }
     if (step.formCustom === 'N' && !step.formPath?.trim()) {
@@ -143,7 +187,10 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         field: 'formPath',
       });
     }
-    if (!(step.permissionFlag ?? []).some(Boolean)) {
+    if (
+      nodeKindOf(step) !== 'automation' &&
+      !(step.permissionFlag ?? []).some(Boolean)
+    ) {
       const label = nodeKindLabel(step);
       issues.push({
         level: 'error',
@@ -226,7 +273,9 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         field: 'branch',
       });
     }
-    if (step.decision) validateDecision(step, issues);
+    if (step.decision) {
+      validateDecision(step, issues, options.decisionFields);
+    }
     if (mergedToEnd && index < length - 1) {
       issues.push({
         level: 'error',
@@ -291,8 +340,15 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
   }
 }
 
-/** 规则集：else 唯一且居末，赋值动作变量/表达式非空 */
-function validateDecision(step: BranchStep, issues: FlowIssue[]): void {
+/** 规则集：else 唯一且居末，赋值目标存在且表达式通过安全解析器校验。 */
+function validateDecision(
+  step: BranchStep,
+  issues: FlowIssue[],
+  decisionFields?: readonly string[],
+): void {
+  const fieldSet = decisionFields
+    ? new Set([...BUILTIN_DECISION_FIELDS, ...decisionFields])
+    : null;
   const label = step.name?.trim() || '规则集';
   const elseIndexes = step.branches
     .map((branch, index) => ((branch.condition ?? '').trim() ? -1 : index))
@@ -325,6 +381,19 @@ function validateDecision(step: BranchStep, issues: FlowIssue[]): void {
           field: 'assignments',
         });
       }
+      if (
+        fieldSet &&
+        item.variable.trim() &&
+        !fieldSet.has(item.variable.trim())
+      ) {
+        issues.push({
+          level: 'error',
+          message: `规则集「${label}」${position}的目标字段不存在：${item.variable.trim()}`,
+          stepId: step.id,
+          branchId: branch.id,
+          field: 'assignments',
+        });
+      }
       if (!item.expression.trim()) {
         issues.push({
           level: 'error',
@@ -333,6 +402,17 @@ function validateDecision(step: BranchStep, issues: FlowIssue[]): void {
           branchId: branch.id,
           field: 'assignments',
         });
+      } else {
+        const expressionError = validateAssignmentExpression(item.expression);
+        if (expressionError) {
+          issues.push({
+            level: 'error',
+            message: `规则集「${label}」${position}表达式错误：${expressionError}`,
+            stepId: step.id,
+            branchId: branch.id,
+            field: 'assignments',
+          });
+        }
       }
     });
   });
@@ -393,18 +473,6 @@ function validateSubProcess(step: ApprovalStep, issues: FlowIssue[]): void {
       field: 'subProcessVersion',
     });
   }
-  const ratio = extText(step.ext, 'SubProcessCompleteRatio').trim();
-  if (ratio) {
-    const num = Number(ratio);
-    if (Number.isNaN(num) || num <= 0 || num > 1) {
-      issues.push({
-        level: 'error',
-        message: `子流程节点「${label}」完成比例必须在 0~1 之间`,
-        stepId: step.id,
-        field: 'subProcessRatio',
-      });
-    }
-  }
   const inputError = mappingError(extText(step.ext, 'SubProcessInput'));
   if (inputError) {
     issues.push({
@@ -425,6 +493,18 @@ function validateSubProcess(step: ApprovalStep, issues: FlowIssue[]): void {
   }
 }
 
+function timeoutActionError(step: ApprovalStep): null | string {
+  if (!extText(step.ext, 'timeout').trim()) return null;
+  const action = extText(step.ext, 'timeoutAction').trim() || 'autoPass';
+  if (action === 'autoPass' || action === 'suspend') return null;
+  if (action.startsWith('transferTo:')) {
+    return action.slice('transferTo:'.length).trim()
+      ? null
+      : '超时转办目标不能为空';
+  }
+  return '超时处理策略非法';
+}
+
 /** 与后端 ParseMapping 同口径：逗号/分号分隔，每段必须是 目标=来源 */
 function mappingError(mapping: string): null | string {
   if (!mapping.trim()) return null;
@@ -440,6 +520,13 @@ function mappingError(mapping: string): null | string {
 function validateAutomation(step: ApprovalStep, issues: FlowIssue[]): void {
   const actions = step.automation ?? [];
   if (actions.length === 0) {
+    // 损坏原文尚未编辑时允许原样保存，由 NodeKindPanel 展示诊断，避免打开保存一次丢配置。
+    if (
+      step.automation === undefined &&
+      step.ext?.AutomationEnum !== undefined
+    ) {
+      return;
+    }
     issues.push({
       level: 'error',
       message: `自动化节点「${step.name || step.id}」至少需要配置一个动作`,
@@ -449,10 +536,14 @@ function validateAutomation(step: ApprovalStep, issues: FlowIssue[]): void {
     return;
   }
   actions.forEach((action, actionIndex) => {
-    if (action.type === 'http' && !/^https?:\/\/.+/i.test(action.url ?? '')) {
+    if (
+      action.type === 'http' &&
+      !action.connectorCode?.trim() &&
+      !isAbsoluteHttpUrl(action.url)
+    ) {
       issues.push({
         level: 'error',
-        message: `自动化节点「${step.name || step.id}」第 ${actionIndex + 1} 个 HTTP 动作地址不合法`,
+        message: `自动化节点「${step.name || step.id}」第 ${actionIndex + 1} 个 HTTP 动作必须使用 HTTP(S) 绝对地址，或选择连接器`,
         stepId: step.id,
         field: 'automation',
       });
@@ -474,6 +565,20 @@ function validateAutomation(step: ApprovalStep, issues: FlowIssue[]): void {
       });
     }
   });
+}
+
+function isAbsoluteHttpUrl(raw?: string): boolean {
+  const text = raw?.trim();
+  if (!text) return false;
+  try {
+    const url = new URL(text);
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      Boolean(url.hostname)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function validateVote(step: ApprovalStep): null | string {

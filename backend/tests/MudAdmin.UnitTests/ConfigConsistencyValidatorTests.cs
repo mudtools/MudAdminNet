@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 
 using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
 
@@ -231,15 +232,69 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
-    public void 字段加密启用但算法为Base64应告警()
+    public void 字段加密启用但算法为Base64且缺密钥应告警并拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Encryption:Enabled", "true"),
             ("Encryption:Algorithm", "BASE64")), "Production");
 
-        var warning = Assert.Single(issues);
-        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
-        Assert.Contains("Base64", warning.Message);
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning && issue.Message.Contains("Base64"));
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("Encryption:Password"));
+    }
+
+    [Theory]
+    [InlineData("AES", "short")]
+    [InlineData("SM4", "0123456789abcdef00")]
+    public void 对称密钥长度非法应拒绝启动(string algorithm, string password)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", algorithm),
+            ("Encryption:Password", password)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("UTF-8 长度"));
+    }
+
+    [Theory]
+    [InlineData("RSA")]
+    [InlineData("SM2")]
+    public void 非对称算法缺密钥对应拒绝启动(string algorithm)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", algorithm),
+            ("Encryption:Password", "0123456789abcdef"),
+            ("Encryption:PublicKey", "public"),
+            ("Encryption:PrivateKey", "")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("PrivateKey"));
+    }
+
+    [Fact]
+    public void Api与JobWorker应加载同一份字段加密配置()
+    {
+        var sharedPath = ConfigFileExtensions.ResolveRequired(ConfigFileExtensions.SharedFileName);
+        var backendRoot = Directory.GetParent(sharedPath)!.FullName;
+        IConfiguration Build(string host)
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddJsonFile(sharedPath)
+                .AddJsonFile(Path.Combine(backendRoot, host, "appsettings.json"))
+                .Build();
+            return configuration;
+        }
+
+        var api = Build("hosts/MudAdmin.Api");
+        var worker = Build("workers/MudAdmin.JobWorker");
+        var apiValues = api.GetSection("Encryption").GetChildren()
+            .ToDictionary(item => item.Key, item => item.Value);
+        var workerValues = worker.GetSection("Encryption").GetChildren()
+            .ToDictionary(item => item.Key, item => item.Value);
+
+        Assert.NotEmpty(apiValues);
+        Assert.Equal(apiValues, workerValues);
+        Assert.False(api.GetValue("Encryption:Enabled", false));
+        Assert.False(worker.GetValue("Encryption:Enabled", false));
     }
 
     [Fact]

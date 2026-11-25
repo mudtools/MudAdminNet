@@ -55,7 +55,8 @@ public sealed class ApiCryptoMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!_options.Enabled)
+        if (!_options.Enabled
+            || context.GetEndpoint()?.Metadata.GetMetadata<SkipApiCryptoAttribute>() is not null)
         {
             await _next(context);
             return;

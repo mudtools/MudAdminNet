@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
@@ -10,24 +11,16 @@ public sealed class TestLeaveRepository(IFreeSql fsql, TimeProvider timeProvider
     public async Task<TestLeave?> GetAsync(long id, CancellationToken ct = default)
         => await fsql.Select<TestLeave>().Where(a => a.Id == id).FirstAsync(ct);
 
-    public async Task<IReadOnlyList<TestLeave>> GetListAsync(string? leaveType, int? startLeaveDays,
-        int? endLeaveDays, CancellationToken ct = default)
-        => await fsql.Select<TestLeave>()
-            .WhereIf(!string.IsNullOrWhiteSpace(leaveType), a => a.LeaveType == leaveType)
-            .WhereIf(startLeaveDays.HasValue, a => a.LeaveDays >= startLeaveDays!.Value)
-            .WhereIf(endLeaveDays.HasValue, a => a.LeaveDays <= endLeaveDays!.Value)
-            .OrderByDescending(a => a.CreateTime)
-            .ToListAsync(ct);
-
     public async Task AddAsync(TestLeave leave, CancellationToken ct = default)
     {
         await fsql.Insert(leave).ExecuteAffrowsAsync(ct);
         AggregateEvents.MarkSaved(leave);
     }
 
-    public async Task<bool> UpdateAsync(TestLeave leave, CancellationToken ct = default)
+    public async Task<bool> UpdateIfWritableAsync(TestLeave leave, IReadOnlyCollection<string> allowedStatuses,
+        long? createBy, CancellationToken ct = default)
     {
-        var affected = await fsql.Update<TestLeave>()
+        var select = fsql.Update<TestLeave>()
             .Set(a => a.ApplyCode, leave.ApplyCode)
             .Set(a => a.LeaveType, leave.LeaveType)
             .Set(a => a.StartDate, leave.StartDate)
@@ -36,9 +29,13 @@ public sealed class TestLeaveRepository(IFreeSql fsql, TimeProvider timeProvider
             .Set(a => a.Remark, leave.Remark)
             .Set(a => a.Status, leave.Status)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == leave.Id)
-            .ExecuteAffrowsAsync(ct);
+            .Where(a => a.Id == leave.Id && allowedStatuses.Contains(a.Status));
+        if (createBy is { } ownerId)
+        {
+            select = select.Where(a => a.CreateBy == ownerId);
+        }
 
+        var affected = await select.ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {
             return false;
@@ -48,18 +45,22 @@ public sealed class TestLeaveRepository(IFreeSql fsql, TimeProvider timeProvider
         return true;
     }
 
-    public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    public async Task<bool> DeleteIfWritableAsync(long id, IReadOnlyCollection<string> allowedStatuses,
+        long? createBy, CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? [.. ids];
-        return idArray.Length == 0
-            ? 0
-            : await fsql.Delete<TestLeave>().Where(a => idArray.Contains(a.Id)).ExecuteAffrowsAsync(ct);
+        var select = fsql.Delete<TestLeave>()
+            .Where(a => a.Id == id && allowedStatuses.Contains(a.Status));
+        if (createBy is { } ownerId)
+        {
+            select = select.Where(a => a.CreateBy == ownerId);
+        }
+        return await select.ExecuteAffrowsAsync(ct) > 0;
     }
 
     public async Task<int> UpdateStatusByBusinessIdAsync(string businessId, string status,
         CancellationToken ct = default)
     {
-        if (!long.TryParse(businessId, out var leaveId))
+        if (!TestLeaveCodes.TryParseBusinessId(businessId, out var leaveId))
         {
             return 0;
         }
@@ -72,12 +73,23 @@ public sealed class TestLeaveRepository(IFreeSql fsql, TimeProvider timeProvider
     }
 }
 
-/// <summary>
-/// 请假单业务状态回写（对应源 TestLeaveServiceImpl.processHandler）：实现 Contracts 端口，
-/// 流程状态变化时把 test_leave.status 同步为流程状态；非请假单号由仓储解析失败后静默跳过。
-/// </summary>
-public sealed class TestLeaveStatusSink(ITestLeaveRepository repository) : IBusinessStatusSink
+/// <summary>请假单业务状态回写：只处理请假示例流程命名空间内的业务号，避免其它模块同号误写。</summary>
+public sealed class TestLeaveStatusSink(ITestLeaveRepository repository, IFreeSql fsql) : IBusinessStatusSink
 {
     public async Task OnStatusChangedAsync(BusinessStatusChange change, CancellationToken ct = default)
-        => await repository.UpdateStatusByBusinessIdAsync(change.BusinessId, change.FlowStatus, ct);
+    {
+        if (!TestLeaveCodes.TryParseBusinessId(change.BusinessId, out _))
+        {
+            return;
+        }
+        var belongsToLeave = await fsql.Select<FlowDefinition>()
+            .Where(definition => definition.Id == change.DefinitionId
+                                 && definition.FlowCode == TestLeaveCodes.DefaultFlowCode)
+            .AnyAsync(ct);
+        if (!belongsToLeave)
+        {
+            return;
+        }
+        await repository.UpdateStatusByBusinessIdAsync(change.BusinessId, change.FlowStatus, ct);
+    }
 }

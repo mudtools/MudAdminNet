@@ -39,9 +39,10 @@ onMounted(async () => {
   }));
 });
 
-const isMultiplePerson = computed(
-  () => props.item.approver?.split(',').length > 1,
+const approverNames = computed(() =>
+  (props.item.approverName ?? '').split(',').filter(Boolean),
 );
+const isMultiplePerson = computed(() => approverNames.value.length > 1);
 
 const flowStatusOptions = getDictOptions(DictEnum.WF_TASK_STATUS);
 </script>
@@ -51,14 +52,17 @@ const flowStatusOptions = getDictOptions(DictEnum.WF_TASK_STATUS);
     <div :class="cn('mb-5 ml-2 flex flex-col gap-1', 'mt-[-8px]')">
       <div class="flex items-center gap-1">
         <div class="font-bold">{{ item.nodeName }}</div>
-        <DictTag :value="item.flowStatus" :dicts="flowStatusOptions" />
+        <DictTag
+          :value="item.flowTaskStatus ?? item.flowStatus ?? ''"
+          :dicts="flowStatusOptions"
+        />
       </div>
 
       <div :class="cn('mt-2 flex flex-wrap gap-2')" v-if="isMultiplePerson">
         <!-- 如果昵称中带, 这里的处理是不准确的 -->
         <div
           :class="cn('bg-foreground/5 flex items-center rounded-full', 'p-1')"
-          v-for="(name, index) in item.approveName.split(',')"
+          v-for="(name, index) in approverNames"
           :key="index"
         >
           <Avatar
@@ -69,7 +73,7 @@ const flowStatusOptions = getDictOptions(DictEnum.WF_TASK_STATUS);
           <span class="px-1">{{ name }}</span>
         </div>
       </div>
-      <div v-else>{{ item.approveName }}</div>
+      <div v-else>{{ item.approverName || '系统' }}</div>
 
       <div>{{ item.updateTime }}</div>
       <div
@@ -87,6 +91,7 @@ const flowStatusOptions = getDictOptions(DictEnum.WF_TASK_STATUS);
           :key="attachment.ossId"
           :href="attachment.url"
           class="text-primary"
+          rel="noopener"
           target="_blank"
         >
           <div class="flex items-center gap-1">

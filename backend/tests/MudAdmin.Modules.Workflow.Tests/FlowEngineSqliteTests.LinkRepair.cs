@@ -152,6 +152,16 @@ public sealed partial class FlowEngineSqliteTests
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
 
         // 定义级默认绑定落在申请人节点（在线表单 123），发起时快照到实例与任务行
+        fsql.Insert(new FlowForm
+        {
+            Id = 123, FormCode = "f_w05", FormName = "申请人节点表单", IsPublish = FlowForm.Published,
+            FormType = FlowForm.TypeInternal, CurrentVersionId = 124
+        }).ExecuteAffrows();
+        fsql.Insert(new FlowFormVersionRecord
+        {
+            Id = 124, FormId = 123, Version = 1, IsPublish = FlowFormVersionRecord.Published,
+            FormContent = "{\"schemaVersion\":1,\"rule\":[]}"
+        }).ExecuteAffrows();
         await fsql.Update<FlowNode>()
             .Set(a => a.FormBinding,
                 new WorkflowFormBinding(WorkflowFormBindingKind.Online, 123, null).ToStorageJson())
@@ -159,12 +169,7 @@ public sealed partial class FlowEngineSqliteTests
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);
-        var instanceId = await engine.StartAsync(new FlowStartBo
-        {
-            FlowCode = "demo_leave",
-            BusinessId = "W0501",
-            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
-        }, default);
+        var instanceId = await StartFormFlowAsync(engine, fsql, "W0501", DefinitionId);
         await fsql.Update<FlowInstance>()
             .Set(a => a.CreateBy, Initiator)
             .Where(a => a.Id == instanceId)

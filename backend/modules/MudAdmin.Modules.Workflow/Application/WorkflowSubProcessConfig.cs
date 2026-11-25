@@ -6,7 +6,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 子流程节点配置（node.ext 读取）：
 /// <c>SubProcessCode</c> 子流程编码、<c>SubProcessVersionPolicy</c>（latest/fixed）、
 /// <c>SubProcessVersion</c>（fixed 时的版本号）、<c>SubProcessInput</c>（子变量=父变量）、
-/// <c>SubProcessOutput</c>（父变量=子变量）、<c>SubProcessCompleteRatio</c>（0~1，默认 1）。
+/// <c>SubProcessOutput</c>（父变量=子变量）。
 /// 属应用层装配（读节点配置 → 启动子实例），与事件配置同一容错口径：ext 非法视为未配置。
 /// </summary>
 public sealed record WorkflowSubProcessConfig(
@@ -14,8 +14,7 @@ public sealed record WorkflowSubProcessConfig(
     string VersionPolicy,
     string? Version,
     string InputMapping,
-    string OutputMapping,
-    decimal CompleteRatio)
+    string OutputMapping)
 {
     /// <summary>最新已发布版本</summary>
     public const string VersionPolicyLatest = "latest";
@@ -38,9 +37,6 @@ public sealed record WorkflowSubProcessConfig(
     /// <summary>输出映射编码（父变量=子变量）</summary>
     public const string OutputKey = "SubProcessOutput";
 
-    /// <summary>完成比例编码</summary>
-    public const string CompleteRatioKey = "SubProcessCompleteRatio";
-
     /// <summary>解析子流程节点配置；非子流程节点返回 null</summary>
     public static WorkflowSubProcessConfig? Parse(FlowNode node)
     {
@@ -50,14 +46,12 @@ public sealed record WorkflowSubProcessConfig(
         }
 
         var ext = WorkflowNodeEventConfig.ReadExt(node.Ext);
-        var ratio = decimal.TryParse(ext.GetValueOrDefault(CompleteRatioKey), out var parsed) ? parsed : 1m;
         return new WorkflowSubProcessConfig(
             ext.GetValueOrDefault(CodeKey)?.Trim() ?? string.Empty,
             (ext.GetValueOrDefault(VersionPolicyKey)?.Trim() ?? VersionPolicyLatest).ToLowerInvariant(),
             ext.GetValueOrDefault(VersionKey)?.Trim(),
             ext.GetValueOrDefault(InputKey) ?? string.Empty,
-            ext.GetValueOrDefault(OutputKey) ?? string.Empty,
-            ratio);
+            ext.GetValueOrDefault(OutputKey) ?? string.Empty);
     }
 
     /// <summary>配置合法性（保存/发布期与运行期共用；失败抛中文领域异常）</summary>
@@ -74,10 +68,6 @@ public sealed record WorkflowSubProcessConfig(
         if (VersionPolicy == VersionPolicyFixed && string.IsNullOrWhiteSpace(Version))
         {
             throw new DomainException($"子流程节点【{nodeLabel}】固定版本策略必须填写版本号(SubProcessVersion)");
-        }
-        if (CompleteRatio is <= 0 or > 1)
-        {
-            throw new DomainException($"子流程节点【{nodeLabel}】完成比例必须在 0~1 之间");
         }
         ValidateMapping(InputMapping, nodeLabel, "输入映射");
         ValidateMapping(OutputMapping, nodeLabel, "输出映射");

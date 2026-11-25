@@ -36,6 +36,11 @@ public sealed partial class WorkflowFormSchemaGenerator(
         {
             return new FormSchemaGenerationResult(false, null, $"需求描述不能超过 {MaxPromptLength} 字", null);
         }
+        if (Encoding.UTF8.GetByteCount(request.ExistingSchema ?? string.Empty)
+            > FormSchemaGenerationLimits.MaxExistingSchemaBytes)
+        {
+            return new FormSchemaGenerationResult(false, null, "已有表单结构超过 256KB 限制", null);
+        }
         if (!options.Value.Enabled)
         {
             return new FormSchemaGenerationResult(false, null, "AI 能力未启用，请在系统配置中开启后重试", null);
@@ -55,12 +60,25 @@ public sealed partial class WorkflowFormSchemaGenerator(
                 new AiChatMessage("user", prompt)
             ], null), ct);
 
-            var json = ExtractJson(reply.Content);
+            var content = reply.Content ?? string.Empty;
+            if (content.Length > FormSchemaGenerationLimits.MaxReplyCharacters
+                || Encoding.UTF8.GetByteCount(content) > FormSchemaGenerationLimits.MaxReplyBytes)
+            {
+                Log.LogInvalidJson(logger, content.Length);
+                return new FormSchemaGenerationResult(false, null,
+                    "AI 返回内容超过大小限制，请调整描述后重试", reply.ModelKey);
+            }
+            var json = ExtractJson(content);
             if (json is null)
             {
-                Log.LogInvalidJson(logger, reply.Content.Length);
+                Log.LogInvalidJson(logger, content.Length);
                 return new FormSchemaGenerationResult(false, null,
                     "AI 未返回有效的 JSON 结构，请调整描述后重试", reply.ModelKey);
+            }
+            if (Encoding.UTF8.GetByteCount(json) > FormSchemaGenerationLimits.MaxSchemaBytes)
+            {
+                return new FormSchemaGenerationResult(false, null,
+                    "AI 生成的表单结构超过 1MB 限制，请调整描述后重试", reply.ModelKey);
             }
 
             return new FormSchemaGenerationResult(true, json, null, reply.ModelKey);
@@ -68,7 +86,8 @@ public sealed partial class WorkflowFormSchemaGenerator(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogGenerateFailed(logger, ex);
-            return new FormSchemaGenerationResult(false, null, $"AI 生成失败：{ex.Message}", null);
+            // 提供商异常可能包含地址、凭据或内部实现细节，只记录服务端日志，不对页面透传。
+            return new FormSchemaGenerationResult(false, null, "AI 生成失败，请稍后重试", null);
         }
     }
 

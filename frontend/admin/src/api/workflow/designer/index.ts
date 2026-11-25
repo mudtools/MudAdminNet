@@ -134,7 +134,10 @@ export function executeInstance(instanceId: ID) {
  * @param query taskId/skipType/message/nodeCode
  * @param body 表单数据 + 附件/抄送/下一步办理人
  */
-export function executeHandle(query: ExecuteHandleQuery, body?: ExecuteHandleBody) {
+export function executeHandle(
+  query: ExecuteHandleQuery,
+  body?: ExecuteHandleBody,
+) {
   return alovaInstance.postWithMsg<void>(
     '/warm-flow/execute/handle',
     body ?? {},

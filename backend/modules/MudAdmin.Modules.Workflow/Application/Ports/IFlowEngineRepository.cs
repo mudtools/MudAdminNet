@@ -53,9 +53,8 @@ public interface IFlowEngineRepository
     /// </summary>
     Task<FlowToken?> GetJoinScopeTokenAsync(long instanceId, string joinGroup, CancellationToken ct = default);
 
-    /// <summary>实例下指定汇聚组的等待令牌（status=WAITING_JOIN，按到达顺序升序）</summary>
-    Task<IReadOnlyList<FlowToken>> GetJoinWaitTokensAsync(long instanceId, string joinGroup,
-        CancellationToken ct = default);
+    /// <summary>汇聚获胜后按集合条件完成全部停放令牌，避免 MySQL RR 快照读遗漏。</summary>
+    Task<int> CompleteJoinWaitTokensAsync(long instanceId, string joinGroup, CancellationToken ct = default);
 
     /// <summary>新增令牌（主键由雪花算法回填）</summary>
     Task AddTokensAsync(IReadOnlyList<FlowToken> tokens, CancellationToken ct = default);
@@ -74,6 +73,9 @@ public interface IFlowEngineRepository
 
     /// <summary>取消实例下指定汇聚组的作用域与等待令牌（重新分裂时清旧组，避免期望值叠加）</summary>
     Task<int> CancelJoinTokensAsync(long instanceId, string joinGroup, CancellationToken ct = default);
+
+    /// <summary>按版本抢占一次办理操作；并发办理只有一方成功。</summary>
+    Task<bool> TryReserveTaskAsync(FlowTask task, CancellationToken ct = default);
 
     /// <summary>更新待办任务的顺签队列（pending_handlers）</summary>
     Task<bool> UpdateTaskAsync(FlowTask task, CancellationToken ct = default);
@@ -129,17 +131,14 @@ public interface IFlowEngineRepository
     Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default);
 
     /// <summary>
-    /// 实例内晚于指定时间的审批类历史记录数（拿回前置校验）：
-    /// 只统计 pass/back/auto_pass，排除协作留痕（NONE）与抄送，避免把抄送误判成"已被他人办理"。
+    /// 实例内晚于指定历史记录的办理/拿回记录数（拿回前置校验）：
+    /// 以历史记录 id 判定先后，统计 pass/back/auto_pass/take_back，排除协作留痕（NONE）与抄送。
     /// </summary>
-    Task<long> CountApprovalHisTasksAfterAsync(long instanceId, long excludeHisTaskId, DateTime time,
+    Task<long> CountHandledHisTasksAfterAsync(long instanceId, long excludeHisTaskId,
         CancellationToken ct = default);
 
     /// <summary>移除指定办理人的待办权限（会签未达阈值时只记录当前人）</summary>
     Task<int> DeleteTaskUserAsync(long taskId, long userId, CancellationToken ct = default);
-
-    /// <summary>新增业务扩展（业务编码/标题）</summary>
-    Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default);
 
     /// <summary>新增事件等待行（定时/消息捕获节点）</summary>
     Task AddEventWaitAsync(FlowEventWait wait, CancellationToken ct = default);

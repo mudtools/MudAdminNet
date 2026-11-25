@@ -30,11 +30,11 @@ const emit = defineEmits<{
   /** 分类增删改后通知列表刷新 */
   changed: [];
   /** 选中分类（undefined 表示全部） */
-  select: [categoryId?: number];
+  select: [categoryId?: string];
 }>();
 
 /** 树根节点（全部表单）使用 0，业务分类 ID 从雪花/自增分配不会为 0 */
-const ALL_KEY = 0;
+const ALL_KEY = '0';
 
 const loading = ref(true);
 const categories = ref<FlowFormCategoryTreeVo[]>([]);
@@ -50,7 +50,7 @@ const treeData = computed(() => [
 ]);
 
 const selectedCategory = computed(() => {
-  const key = Number(selectedKeys.value[0]);
+  const key = String(selectedKeys.value[0] ?? '');
   if (!key || key === ALL_KEY) {
     return undefined;
   }
@@ -59,7 +59,7 @@ const selectedCategory = computed(() => {
 
 function findCategory(
   nodes: FlowFormCategoryTreeVo[],
-  id: number,
+  id: string,
 ): FlowFormCategoryTreeVo | undefined {
   for (const node of nodes) {
     if (node.id === id) {
@@ -83,7 +83,7 @@ async function load() {
 }
 
 function handleSelect(keys: Key[]) {
-  const key = Number(keys[0] ?? ALL_KEY);
+  const key = String(keys[0] ?? '');
   // Tree 允许取消选中，取消即回到全部
   const next = key || ALL_KEY;
   selectedKeys.value = [next];
@@ -93,15 +93,15 @@ function handleSelect(keys: Key[]) {
 /* ---------------- 分类增删改 ---------------- */
 const modalOpen = ref(false);
 const saving = ref(false);
-const editingId = ref<null | number>(null);
+const editingId = ref<null | string>(null);
 const formModel = reactive<FlowFormCategoryBo>({
   categoryId: null,
-  parentId: 0,
+  parentId: '0',
   categoryName: '',
   orderNum: 0,
 });
 
-function openCreate(parentId = 0) {
+function openCreate(parentId = '0') {
   editingId.value = null;
   Object.assign(formModel, {
     categoryId: null,
@@ -129,7 +129,7 @@ function openEdit() {
 
 /** 顶级分类不允许改父级（与后端同口径），编辑时锁定上级选择 */
 const parentSelectDisabled = computed(
-  () => !!editingId.value && formModel.parentId === 0,
+  () => !!editingId.value && formModel.parentId === '0',
 );
 
 /** 编辑时从上级候选中剔除自己及子树（后端同口径拒绝选择下级） */
@@ -206,7 +206,7 @@ onMounted(load);
         v-access:code="['workflow:form:category:add']"
         size="small"
         type="link"
-        @click="openCreate(0)"
+        @click="openCreate('0')"
       >
         新增
       </a-button>

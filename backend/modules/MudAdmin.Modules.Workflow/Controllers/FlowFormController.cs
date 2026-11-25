@@ -99,6 +99,13 @@ public sealed class FlowFormController(
     public async Task<R<IReadOnlyList<StartableDefinitionVo>>> Startable(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetStartableFormDefinitionsQuery(), ct));
 
+    /// <summary>按已发布定义读取发起表单（GET /workflow/form/startable/{definitionId}）</summary>
+    [OperLog("表单库", BusinessType.Other, Action = "查询流程发起表单", Target = "表单", TargetRouteKey = "definitionId")]
+    [HttpGet("startable/{definitionId:long}")]
+    [RequirePermission("workflow:task:edit")]
+    public async Task<R<FlowFormVo>> StartableForm(long definitionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetStartableDefinitionFormQuery(definitionId), ct));
+
     /// <summary>在线表单发起（POST /workflow/form/start）</summary>
     [HttpPost("start")]
     [RepeatSubmit]

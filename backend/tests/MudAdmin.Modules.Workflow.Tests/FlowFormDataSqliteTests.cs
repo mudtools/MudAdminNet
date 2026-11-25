@@ -68,6 +68,30 @@ public sealed class FlowFormDataSqliteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 同实例更新_同步业务信息并保留固化表单版本()
+    {
+        await _fsql.Insert(NewData(1)).ExecuteAffrowsAsync();
+        var updated = NewData(2);
+        updated.DefinitionId = 101;
+        updated.BusinessId = "leave-updated";
+        updated.BusinessTitle = "李四的请假";
+        updated.FormId = 9002;
+        updated.FormVersionId = 7002;
+        updated.Data = "{\"days\":2}";
+        var repository = new FlowFormDataRepository(_fsql, TimeProvider.System);
+
+        await repository.UpsertAsync(updated);
+
+        var row = Assert.Single(await _fsql.Select<FlowFormData>().ToListAsync());
+        Assert.Equal(101, row.DefinitionId);
+        Assert.Equal("leave-updated", row.BusinessId);
+        Assert.Equal("李四的请假", row.BusinessTitle);
+        Assert.Equal(9001, row.FormId);
+        Assert.Equal(7001, row.FormVersionId);
+        Assert.Equal("{\"days\":2}", row.Data);
+    }
+
+    [Fact]
     public async Task 同一实例只能有一张单据()
     {
         await _fsql.Insert(NewData(1)).ExecuteAffrowsAsync();

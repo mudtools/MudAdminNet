@@ -190,7 +190,7 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormDataVo>({
     ajax: {
       query: async ({ page }, formValues) => {
         const values = await resolveQueryFormValues(searchFormRef, formValues);
-        const formId = Number(values.formId) || 0;
+        const formId = String(values.formId ?? '');
         if (!formId) {
           return { rows: [], total: 0 };
         }
@@ -222,7 +222,7 @@ const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
 async function buildExportParams() {
   const values = searchFormRef.value?.getValues() ?? {};
-  const formId = Number(values.formId) || 0;
+  const formId = String(values.formId ?? '');
   if (!formId) {
     window.message.warning('请先选择业务表单');
     return null;
@@ -237,11 +237,11 @@ const emptyText = computed(() =>
 );
 
 /* 字段元数据按表单缓存；切换表单时重建动态列（令牌防并发覆盖） */
-const fieldCache = new Map<number, FlowFormFieldVo[]>();
-let columnsFormId: null | number = null;
+const fieldCache = new Map<string, FlowFormFieldVo[]>();
+let columnsFormId: null | string = null;
 let columnsToken = 0;
 
-async function ensureColumns(formId: number) {
+async function ensureColumns(formId: string) {
   if (columnsFormId === formId) {
     return;
   }

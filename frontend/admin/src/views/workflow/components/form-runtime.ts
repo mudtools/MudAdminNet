@@ -6,6 +6,33 @@ import { registerFormControls } from './form-controls';
 
 type UseApp = (fn: (factory: any, app: App) => void) => void;
 
+/** 当前表单的上传任务按 DOM 根隔离，兼容 form-create 创建独立 Vue 应用 */
+const formUploadTasks = new WeakMap<HTMLElement, Set<Promise<void>>>();
+
+export function registerFormUploadTask(
+  root: HTMLElement | null,
+  task: Promise<void>,
+) {
+  if (!root) {
+    return;
+  }
+  const tasks = formUploadTasks.get(root) ?? new Set<Promise<void>>();
+  formUploadTasks.set(root, tasks);
+  tasks.add(task);
+  void task.finally(() => tasks.delete(task));
+}
+
+export async function waitForFormUploadTasks(root: HTMLElement | null) {
+  const tasks = root ? formUploadTasks.get(root) : undefined;
+  if (!tasks || tasks.size === 0) {
+    return;
+  }
+  // 上传过程中可能继续追加文件，循环直到当前表单没有未完成任务
+  do {
+    await Promise.all([...tasks]);
+  } while (tasks.size > 0);
+}
+
 const antdvApplied = new WeakSet<App>();
 let formCreateReady = false;
 let layoutReady = false;
@@ -24,7 +51,7 @@ function registerLayoutComponents(formCreate: any) {
     typeof span === 'number' && span > 0 ? `${(span / 24) * 100}%` : '100%';
 
   formCreate.component(
-    'fcRow',
+    'FcRow',
     defineComponent({
       name: 'FcRow',
       props: {
@@ -54,7 +81,7 @@ function registerLayoutComponents(formCreate: any) {
   // 名称由 form-create 规则契约固定（fcRow/col/fcTitle），不能用 PascalCase 变量替代
   formCreate.component(
     // eslint-disable-next-line vue/multi-word-component-names, vue/no-reserved-component-names
-    'col',
+    'Col',
     defineComponent({
       name: 'FcCol',
       props: {
@@ -83,7 +110,7 @@ function registerLayoutComponents(formCreate: any) {
   );
 
   formCreate.component(
-    'fcTitle',
+    'FcTitle',
     defineComponent({
       name: 'FcTitle',
       props: {

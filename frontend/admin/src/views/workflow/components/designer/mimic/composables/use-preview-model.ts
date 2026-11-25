@@ -44,6 +44,7 @@ export function branchStatus(
   return 0;
 }
 
+/** 统计全部执行节点（审批/抄送/办理/自动化/子流程），含所有分支，不含网关。 */
 export function documentProgress(
   steps: FlowStep[],
   runtime: PreviewRuntime,

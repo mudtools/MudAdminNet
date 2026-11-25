@@ -1,5 +1,9 @@
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.Workflow.Persistence;
 
@@ -7,8 +11,13 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// 集成子系统仓储实现（触发器 / 执行记录 / 连接器）。
 /// 事务随工作单元传递；并发收敛点：配置编码唯一（存活行）、执行记录幂等键唯一、定时下次触发时间 CAS。
 /// </summary>
-public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowIntegrationRepository
+public sealed class WorkflowIntegrationRepository(
+    IFreeSql fsql,
+    IOptions<EncryptionOptions> encryptionOptions) : IWorkflowIntegrationRepository
 {
+    private const int MaxCleanupBatchSize = 500;
+
+    private readonly EncryptionOptions _encryption = encryptionOptions.Value;
     private static ISelect<FlowTrigger> LiveTriggers(IFreeSql fsql)
         => fsql.Select<FlowTrigger>().Where(a => a.DelFlag == null || a.DelFlag != "1");
 
@@ -71,6 +80,10 @@ public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowInte
 
     public async Task AddTriggerAsync(FlowTrigger entity, CancellationToken ct = default)
     {
+        if (entity.SourceType == WorkflowTriggerSourceType.Webhook)
+        {
+            EnsureSecretEncryption();
+        }
         await PurgeDeletedTriggerAsync(entity.Code, ct);
         await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
         AggregateEvents.MarkSaved(entity);
@@ -78,23 +91,13 @@ public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowInte
 
     public async Task<bool> UpdateTriggerAsync(FlowTrigger entity, CancellationToken ct = default)
     {
+        if (entity.SourceType == WorkflowTriggerSourceType.Webhook)
+        {
+            EnsureSecretEncryption();
+        }
+        // SetSource 才会经过 AuditValue → [EncryptField]；逐列 Set 会把密钥明文写回。
         var affected = await fsql.Update<FlowTrigger>()
-            .Set(a => a.Code, entity.Code)
-            .Set(a => a.Name, entity.Name)
-            .Set(a => a.SourceType, entity.SourceType)
-            .Set(a => a.EventKey, entity.EventKey)
-            .Set(a => a.Filter, entity.Filter)
-            .Set(a => a.DefinitionId, entity.DefinitionId)
-            .Set(a => a.VersionPolicy, entity.VersionPolicy)
-            .Set(a => a.DefinitionVersion, entity.DefinitionVersion)
-            .Set(a => a.InputMapping, entity.InputMapping)
-            .Set(a => a.DedupeKey, entity.DedupeKey)
-            .Set(a => a.WebhookSecret, entity.WebhookSecret)
-            .Set(a => a.TimerCron, entity.TimerCron)
-            .Set(a => a.TimerTimezone, entity.TimerTimezone)
-            .Set(a => a.NextFireAt, entity.NextFireAt)
-            .Set(a => a.Enabled, entity.Enabled)
-            .Set(a => a.Remark, entity.Remark)
+            .SetSource(entity)
             .Where(a => a.Id == entity.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
 
@@ -119,6 +122,18 @@ public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowInte
             .Set(a => a.DelFlag, "1")
             .Where(a => idArray.Contains(a.Id) && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
+    }
+
+    private void EnsureSecretEncryption()
+    {
+        if (!_encryption.Enabled)
+        {
+            throw new DomainException("保存 Webhook/连接器密钥前必须开启 Encryption:Enabled");
+        }
+        if (!_encryption.HasValidAesPassword)
+        {
+            throw new DomainException("保存 Webhook/连接器密钥前必须配置 UTF-8 长度为 16/24/32 的 Encryption:Password");
+        }
     }
 
     private async Task<int> PurgeDeletedTriggerAsync(string code, CancellationToken ct)
@@ -146,21 +161,20 @@ public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowInte
             return (false, existing);
         }
 
-        try
+        // 由数据库原子忽略唯一冲突；不能捕获所有异常后继续 SELECT，PostgreSQL 唯一冲突会中止当前事务。
+        var affected = await fsql.InsertOrUpdate<FlowTriggerRecord>()
+            .SetSource(record)
+            .IfExistsDoNothing()
+            .ExecuteAffrowsAsync(ct);
+        if (affected == 1)
         {
-            await fsql.Insert(record).ExecuteAffrowsAsync(ct);
             return (true, null);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // 并发请求同时通过先查：由 (trigger_id, dedupe_key) 唯一索引收敛，回读已存在记录
-            var raced = await FindRecordAsync(record.TriggerId, record.DedupeKey, ct);
-            if (raced is not null)
-            {
-                return (false, raced);
-            }
-            throw;
-        }
+
+        var raced = await FindRecordAsync(record.TriggerId, record.DedupeKey, ct);
+        return raced is not null
+            ? (false, raced)
+            : throw new DomainException("触发器执行记录写入冲突，且未找到对应幂等记录");
     }
 
     public async Task<bool> UpdateRecordAsync(FlowTriggerRecord record, CancellationToken ct = default)
@@ -171,8 +185,48 @@ public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowInte
             .Set(a => a.Error, record.Error)
             .Set(a => a.RetryCount, record.RetryCount)
             .Set(a => a.NextRetryAt, record.NextRetryAt)
+            .Set(a => a.Context, record.Context)
+            .Set(a => a.LockOwner, record.LockOwner)
+            .Set(a => a.LockUntil, record.LockUntil)
+            .Set(a => a.LastAttemptAt, record.LastAttemptAt)
             .Set(a => a.UpdateTime, DateTime.UtcNow)
             .Where(a => a.Id == record.Id)
+            .ExecuteAffrowsAsync(ct);
+        return affected == 1;
+    }
+
+    public async Task<bool> TryClaimRecordAsync(long id, string lockOwner, DateTime lockUntil, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<FlowTriggerRecord>()
+            .Set(a => a.LockOwner, lockOwner)
+            .Set(a => a.LockUntil, lockUntil)
+            .Set(a => a.LastAttemptAt, nowUtc)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.Id == id
+                        && (a.Status == FlowTriggerRecord.StatusPending
+                            || (a.Status == FlowTriggerRecord.StatusFailed
+                                && a.NextRetryAt != null && a.NextRetryAt <= nowUtc))
+                        && (a.LockUntil == null || a.LockUntil <= nowUtc))
+            .ExecuteAffrowsAsync(ct);
+        return affected == 1;
+    }
+
+    public async Task<bool> UpdateClaimedRecordAsync(FlowTriggerRecord record, string lockOwner,
+        CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<FlowTriggerRecord>()
+            .Set(a => a.Status, record.Status)
+            .Set(a => a.InstanceId, record.InstanceId)
+            .Set(a => a.Error, record.Error)
+            .Set(a => a.RetryCount, record.RetryCount)
+            .Set(a => a.NextRetryAt, record.NextRetryAt)
+            .Set(a => a.Context, record.Context)
+            .Set(a => a.LockOwner, record.LockOwner)
+            .Set(a => a.LockUntil, record.LockUntil)
+            .Set(a => a.LastAttemptAt, record.LastAttemptAt)
+            .Set(a => a.UpdateTime, record.UpdateTime)
+            .Where(a => a.Id == record.Id && a.LockOwner == lockOwner)
             .ExecuteAffrowsAsync(ct);
         return affected == 1;
     }
@@ -180,12 +234,165 @@ public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowInte
     public async Task<IReadOnlyList<FlowTriggerRecord>> ListDueRetryRecordsAsync(DateTime nowUtc, int limit,
         CancellationToken ct = default)
         => await fsql.Select<FlowTriggerRecord>()
-            .Where(a => a.Status == FlowTriggerRecord.StatusFailed
-                        && a.NextRetryAt != null
-                        && a.NextRetryAt <= nowUtc)
+            .Where(a => (a.Status == FlowTriggerRecord.StatusPending
+                         || (a.Status == FlowTriggerRecord.StatusFailed
+                             && a.NextRetryAt != null && a.NextRetryAt <= nowUtc))
+                        && (a.LockUntil == null || a.LockUntil <= nowUtc))
             .OrderBy(a => a.Id)
             .Limit(Math.Max(1, limit))
             .ToListAsync(ct);
+
+    // ---------------- EVENT 持久化投递 ----------------
+
+    public async Task<(bool Inserted, FlowTriggerDelivery? Existing)> TryAddDeliveryAsync(
+        FlowTriggerDelivery delivery, CancellationToken ct = default)
+    {
+        var existing = await fsql.Select<FlowTriggerDelivery>()
+            .Where(a => a.OutboxId == delivery.OutboxId && a.TriggerId == delivery.TriggerId)
+            .FirstAsync(ct);
+        if (existing is not null)
+        {
+            return (false, existing);
+        }
+
+        // 与执行记录相同，使用数据库原子冲突忽略，避免唯一冲突中止事务后再回查。
+        var affected = await fsql.InsertOrUpdate<FlowTriggerDelivery>()
+            .SetSource(delivery)
+            .IfExistsDoNothing()
+            .ExecuteAffrowsAsync(ct);
+        if (affected == 1)
+        {
+            return (true, null);
+        }
+
+        var raced = await fsql.Select<FlowTriggerDelivery>()
+            .Where(a => a.OutboxId == delivery.OutboxId && a.TriggerId == delivery.TriggerId)
+            .FirstAsync(ct);
+        return raced is not null
+            ? (false, raced)
+            : throw new DomainException("事件持久化投递写入冲突，且未找到对应投递记录");
+    }
+
+    public async Task<IReadOnlyList<FlowTriggerDelivery>> ListDueDeliveriesAsync(DateTime nowUtc, int limit,
+        CancellationToken ct = default)
+        => await fsql.Select<FlowTriggerDelivery>()
+            .Where(a => a.Status == FlowTriggerDelivery.StatusPending
+                        && (a.NextRetryAt == null || a.NextRetryAt <= nowUtc)
+                        && (a.LockUntil == null || a.LockUntil <= nowUtc))
+            .OrderBy(a => a.Id)
+            .Limit(Math.Max(1, limit))
+            .ToListAsync(ct);
+
+    public async Task<FlowTriggerDelivery?> GetDeliveryAsync(long id, CancellationToken ct = default)
+        => await fsql.Select<FlowTriggerDelivery>().Where(a => a.Id == id).FirstAsync(ct);
+
+    public async Task<bool> TryClaimDeliveryAsync(long id, string lockOwner, DateTime lockUntil, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<FlowTriggerDelivery>()
+            .Set(a => a.LockOwner, lockOwner)
+            .Set(a => a.LockUntil, lockUntil)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.Id == id && a.Status == FlowTriggerDelivery.StatusPending
+                        && (a.NextRetryAt == null || a.NextRetryAt <= nowUtc)
+                        && (a.LockUntil == null || a.LockUntil <= nowUtc))
+            .ExecuteAffrowsAsync(ct);
+        return affected == 1;
+    }
+
+    public async Task<bool> UpdateClaimedDeliveryAsync(FlowTriggerDelivery delivery, string lockOwner,
+        CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<FlowTriggerDelivery>()
+            .Set(a => a.Status, delivery.Status)
+            .Set(a => a.RecordId, delivery.RecordId)
+            .Set(a => a.RetryCount, delivery.RetryCount)
+            .Set(a => a.NextRetryAt, delivery.NextRetryAt)
+            .Set(a => a.LockOwner, delivery.LockOwner)
+            .Set(a => a.LockUntil, delivery.LockUntil)
+            .Set(a => a.LastError, delivery.LastError)
+            .Set(a => a.UpdateTime, delivery.UpdateTime)
+            .Where(a => a.Id == delivery.Id && a.LockOwner == lockOwner)
+            .ExecuteAffrowsAsync(ct);
+        return affected == 1;
+    }
+
+    public async Task<int> CleanupTriggerRecordsAsync(DateTime cutoffUtc, int batchSize,
+        CancellationToken ct = default)
+    {
+        EnsureCleanupBatchSize(batchSize);
+        var nowUtc = DateTime.UtcNow;
+        var ids = await fsql.Select<FlowTriggerRecord>()
+            .Where(a => a.CreateTime < cutoffUtc
+                        && (a.Status == FlowTriggerRecord.StatusSuccess
+                            || a.Status == FlowTriggerRecord.StatusIgnored
+                            || (a.Status == FlowTriggerRecord.StatusFailed
+                                && a.NextRetryAt == null
+                                && (a.LockUntil == null || a.LockUntil <= nowUtc))))
+            .OrderBy(a => a.Id)
+            .Limit(batchSize)
+            .ToListAsync(a => a.Id, ct);
+        return ids.Count == 0 ? 0 : await fsql.Delete<FlowTriggerRecord>()
+            .Where(a => ids.Contains(a.Id)
+                        && a.CreateTime < cutoffUtc
+                        && (a.Status == FlowTriggerRecord.StatusSuccess
+                            || a.Status == FlowTriggerRecord.StatusIgnored
+                            || (a.Status == FlowTriggerRecord.StatusFailed
+                                && a.NextRetryAt == null
+                                && (a.LockUntil == null || a.LockUntil <= nowUtc))))
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<int> CleanupTriggerDeliveriesAsync(DateTime cutoffUtc, int batchSize,
+        CancellationToken ct = default)
+    {
+        EnsureCleanupBatchSize(batchSize);
+        var nowUtc = DateTime.UtcNow;
+        var ids = await fsql.Select<FlowTriggerDelivery>()
+            .Where(a => a.CreateTime < cutoffUtc
+                        && (a.Status == FlowTriggerDelivery.StatusSuccess
+                            || (a.Status == FlowTriggerDelivery.StatusFailed
+                                && a.NextRetryAt == null
+                                && (a.LockUntil == null || a.LockUntil <= nowUtc))))
+            .OrderBy(a => a.Id)
+            .Limit(batchSize)
+            .ToListAsync(a => a.Id, ct);
+        return ids.Count == 0 ? 0 : await fsql.Delete<FlowTriggerDelivery>()
+            .Where(a => ids.Contains(a.Id)
+                        && a.CreateTime < cutoffUtc
+                        && (a.Status == FlowTriggerDelivery.StatusSuccess
+                            || (a.Status == FlowTriggerDelivery.StatusFailed
+                                && a.NextRetryAt == null
+                                && (a.LockUntil == null || a.LockUntil <= nowUtc))))
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    private static void EnsureCleanupBatchSize(int batchSize)
+    {
+        if (batchSize is < 1 or > MaxCleanupBatchSize)
+        {
+            throw new DomainException($"工作流历史清理批次大小必须为 1~{MaxCleanupBatchSize}");
+        }
+    }
+
+    public async Task<int> CleanupEventWaitsAsync(DateTime cutoffUtc, int batchSize,
+        CancellationToken ct = default)
+    {
+        EnsureCleanupBatchSize(batchSize);
+        var ids = await fsql.Select<FlowEventWait>()
+            .Where(a => a.UpdateTime < cutoffUtc
+                        && (a.Status == WorkflowEventWaitStatus.Cancelled
+                            || a.Status == WorkflowEventWaitStatus.Dead))
+            .OrderBy(a => a.Id)
+            .Limit(batchSize)
+            .ToListAsync(a => a.Id, ct);
+        return ids.Count == 0 ? 0 : await fsql.Delete<FlowEventWait>()
+            .Where(a => ids.Contains(a.Id)
+                        && a.UpdateTime < cutoffUtc
+                        && (a.Status == WorkflowEventWaitStatus.Cancelled
+                            || a.Status == WorkflowEventWaitStatus.Dead))
+            .ExecuteAffrowsAsync(ct);
+    }
 
     // ---------------- 连接器 ----------------
 
@@ -208,6 +415,11 @@ public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowInte
 
     public async Task AddConnectorAsync(FlowConnector entity, CancellationToken ct = default)
     {
+        if (entity.CredentialType != WorkflowConnectorCredentialType.None
+            || !string.IsNullOrWhiteSpace(entity.CredentialSecret))
+        {
+            EnsureSecretEncryption();
+        }
         await fsql.Delete<FlowConnector>().DisableGlobalFilter()
             .Where(a => a.Code == entity.Code && a.DelFlag == "1")
             .ExecuteAffrowsAsync(ct);
@@ -217,19 +429,14 @@ public sealed class WorkflowIntegrationRepository(IFreeSql fsql) : IWorkflowInte
 
     public async Task<bool> UpdateConnectorAsync(FlowConnector entity, CancellationToken ct = default)
     {
+        if (entity.CredentialType != WorkflowConnectorCredentialType.None
+            || !string.IsNullOrWhiteSpace(entity.CredentialSecret))
+        {
+            EnsureSecretEncryption();
+        }
+        // 凭据 Secret 标记了字段级 AES，必须经 SetSource/AuditValue 写入。
         var affected = await fsql.Update<FlowConnector>()
-            .Set(a => a.Code, entity.Code)
-            .Set(a => a.Name, entity.Name)
-            .Set(a => a.BaseUrl, entity.BaseUrl)
-            .Set(a => a.Method, entity.Method)
-            .Set(a => a.Headers, entity.Headers)
-            .Set(a => a.TimeoutMs, entity.TimeoutMs)
-            .Set(a => a.RetryCount, entity.RetryCount)
-            .Set(a => a.CredentialType, entity.CredentialType)
-            .Set(a => a.CredentialSecret, entity.CredentialSecret)
-            .Set(a => a.Signature, entity.Signature)
-            .Set(a => a.Enabled, entity.Enabled)
-            .Set(a => a.Remark, entity.Remark)
+            .SetSource(entity)
             .Where(a => a.Id == entity.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
 

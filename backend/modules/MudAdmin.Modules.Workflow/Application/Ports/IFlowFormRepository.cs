@@ -53,11 +53,13 @@ public interface IFlowFormRepository
     /// <summary>更新表头基础信息</summary>
     Task<bool> UpdateAsync(FlowForm form, CancellationToken ct = default);
 
-    /// <summary>保存草稿版本结构（发布态校验在领域方法内）</summary>
-    Task<bool> SaveVersionContentAsync(long versionId, string? formContent, CancellationToken ct = default);
+    /// <summary>保存草稿版本结构：按加载时的草稿态与更新时间做 CAS</summary>
+    Task<bool> SaveVersionContentAsync(FlowFormVersionRecord version, string? formContent,
+        CancellationToken ct = default);
 
-    /// <summary>发布版本：旧发布版本转失效、目标版本发布、表头固定当前版本</summary>
-    Task<bool> PublishAsync(FlowForm form, FlowFormVersionRecord version, CancellationToken ct = default);
+    /// <summary>发布版本：目标草稿与表头快照均做 CAS，成功后旧发布版本转失效</summary>
+    Task<bool> PublishAsync(FlowForm form, FlowFormVersionRecord version, FlowFormPublishExpected expected,
+        CancellationToken ct = default);
 
     /// <summary>失效表单：表头与当前发布版本同时置失效</summary>
     Task<bool> InvalidateAsync(FlowForm form, FlowFormVersionRecord? currentVersion,
@@ -82,6 +84,9 @@ public interface IFlowFormRepository
     Task<IReadOnlyDictionary<long, int>> CountReferencesAsync(IReadOnlyCollection<long> formIds,
         CancellationToken ct = default);
 }
+
+/// <summary>发布前的表头快照：用于表头 CAS，领域方法修改状态后仍保留原始期望值</summary>
+public sealed record FlowFormPublishExpected(int IsPublish, long? CurrentVersionId, DateTime? UpdateTime);
 
 /// <summary>表单表头 + 版本行的读侧组合（Version 为空表示尚无版本，理论上仅历史脏数据）</summary>
 public sealed record FlowFormView(FlowForm Form, FlowFormVersionRecord? Version)

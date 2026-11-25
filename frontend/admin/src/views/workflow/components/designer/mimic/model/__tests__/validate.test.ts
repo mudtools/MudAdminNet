@@ -198,6 +198,86 @@ describe('validateDocument', () => {
     expect(issues.filter((issue) => issue.level === 'error')).toHaveLength(0);
   });
 
+  it('超时转办必须指定目标且未知策略不得自动放行', () => {
+    for (const timeoutAction of ['transferTo:', 'transferTo:   ', 'unknown']) {
+      const doc = createEmptyDocument();
+      doc.flowName = '请假';
+      doc.flowCode = 'leave';
+      doc.steps = [
+        {
+          kind: 'approval',
+          id: 'a',
+          name: '经理',
+          permissionFlag: ['role:1'],
+          collaborativeWay: 'or',
+          formCustom: 'N',
+          ext: { timeout: 'PT1H', timeoutAction },
+        },
+      ];
+      expect(
+        validateDocument(doc).some(
+          (issue) =>
+            issue.stepId === 'a' &&
+            issue.field === 'timeoutAction' &&
+            issue.level === 'error',
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it('节点在线表单必须与流程默认表单一致', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.formCustom = 'Y';
+    doc.formPath = '100';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'a',
+        name: '经理',
+        permissionFlag: ['role:1'],
+        collaborativeWay: 'or',
+        formCustom: 'Y',
+        formPath: '200',
+      },
+    ];
+    expect(
+      validateDocument(doc).some(
+        (issue) =>
+          issue.stepId === 'a' &&
+          issue.field === 'formPath' &&
+          issue.message.includes('只能使用一张在线表单'),
+      ),
+    ).toBe(true);
+  });
+
+  it('流程未绑定默认在线表单时节点不得单独引入', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.formCustom = 'N';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'a',
+        name: '经理',
+        permissionFlag: ['role:1'],
+        collaborativeWay: 'or',
+        formCustom: 'Y',
+        formPath: '100',
+      },
+    ];
+    expect(
+      validateDocument(doc).some(
+        (issue) =>
+          issue.stepId === 'a' &&
+          issue.field === 'formPath' &&
+          issue.message.includes('流程未绑定默认在线表单'),
+      ),
+    ).toBe(true);
+  });
+
   it('节点编码不能与开始/结束节点重复', () => {
     const doc = createEmptyDocument();
     doc.flowName = '请假';
@@ -249,7 +329,7 @@ describe('validateDocument', () => {
     ).toBe(false);
   });
 
-  it('子流程节点校验固定版本、完成比例与映射格式', () => {
+  it('子流程节点校验固定版本与映射格式', () => {
     const doc = createEmptyDocument();
     doc.flowName = '请假';
     doc.flowCode = 'leave';
@@ -265,7 +345,6 @@ describe('validateDocument', () => {
         ext: {
           SubProcessCode: 'leave_sub',
           SubProcessVersionPolicy: 'fixed',
-          SubProcessCompleteRatio: '1.5',
           SubProcessInput: 'childDays:leaveDays',
         },
       },
@@ -275,9 +354,6 @@ describe('validateDocument', () => {
       .map((issue) => issue.message);
     expect(messages).toContain(
       '子流程节点「调用子流程」固定版本策略必须填写版本号',
-    );
-    expect(messages).toContain(
-      '子流程节点「调用子流程」完成比例必须在 0~1 之间',
     );
     expect(
       messages.some((message) =>
@@ -304,7 +380,6 @@ describe('validateDocument', () => {
           SubProcessVersionPolicy: 'latest',
           SubProcessInput: 'childDays=leaveDays',
           SubProcessOutput: 'leaveResult=childResult',
-          SubProcessCompleteRatio: '0.5',
         },
       },
     ];
@@ -423,5 +498,105 @@ describe('validateDocument', () => {
       (issue) => issue.level === 'error',
     );
     expect(errors).toHaveLength(0);
+  });
+
+  it('连接器 HTTP 动作允许相对路径与空地址，直连必须为 HTTP(S) 绝对地址', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '自动化';
+    doc.flowCode = 'automation';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'auto',
+        name: '调用接口',
+        nodeKind: 'automation',
+        permissionFlag: [],
+        collaborativeWay: 'or',
+        automation: [
+          { connectorCode: 'crm', method: 'POST', type: 'http', url: '/hook' },
+          { connectorCode: 'crm', method: 'GET', type: 'http' },
+        ],
+      },
+    ];
+    expect(
+      validateDocument(doc).filter((issue) => issue.level === 'error'),
+    ).toHaveLength(0);
+
+    const step = doc.steps[0] as Extract<
+      (typeof doc.steps)[number],
+      { kind: 'approval' }
+    >;
+    for (const url of ['', '/hook', 'ftp://example.com/hook', 'https://']) {
+      step.automation = [{ method: 'GET', type: 'http', url }];
+      expect(
+        validateDocument(doc).some(
+          (issue) => issue.field === 'automation' && issue.level === 'error',
+        ),
+      ).toBe(true);
+    }
+    step.automation = [
+      { method: 'GET', type: 'http', url: 'https://example.com/hook' },
+    ];
+    expect(
+      validateDocument(doc).filter((issue) => issue.level === 'error'),
+    ).toHaveLength(0);
+  });
+
+  it('规则赋值校验真实表达式语法，并在字段目录可用时校验目标存在', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '规则集';
+    doc.flowCode = 'decision-validation';
+    doc.steps = [
+      {
+        kind: 'branch',
+        id: 'd',
+        gateway: 'serial',
+        decision: true,
+        branches: [
+          {
+            id: 'r1',
+            name: '规则1',
+            condition: 'gt@@amount|1000',
+            assignments: [{ variable: 'level', expression: 'amount *' }],
+            steps: [
+              {
+                kind: 'approval',
+                id: 'a',
+                name: '审批',
+                permissionFlag: ['role:1'],
+                collaborativeWay: 'or',
+              },
+            ],
+          },
+          { id: 'else', name: 'else', condition: '', steps: [] },
+        ],
+      },
+    ];
+    const messages = validateDocument(doc, { decisionFields: ['amount'] }).map(
+      (issue) => issue.message,
+    );
+    expect(
+      messages.some((message) => message.includes('目标字段不存在：level')),
+    ).toBe(true);
+    expect(messages.some((message) => message.includes('表达式错误'))).toBe(
+      true,
+    );
+
+    const branch = doc.steps[0] as Extract<
+      (typeof doc.steps)[number],
+      { kind: 'branch' }
+    >;
+    const [firstBranch] = branch.branches;
+    if (!firstBranch) {
+      throw new Error('测试夹具缺少分支');
+    }
+    firstBranch.assignments = [
+      { variable: 'amount', expression: '金额：#{amount * 2}' },
+    ];
+    expect(
+      validateDocument(doc, { decisionFields: ['amount'] }).filter(
+        (issue) => issue.level === 'error' && issue.field === 'assignments',
+      ),
+    ).toHaveLength(0);
   });
 });

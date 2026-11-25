@@ -136,10 +136,7 @@ public sealed partial class FlowEngineSqliteTests
 
         // demo_form：apply(申请人) → approve(106) → end
         _currentUser.LoginUser = User(Initiator);
-        var instanceId = await engine.StartAsync(new FlowStartBo
-        {
-            FlowCode = "demo_form", BusinessId = "T0300"
-        }, default);
+        var instanceId = await StartFormFlowAsync(engine, fsql, "T0300");
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
@@ -743,14 +740,41 @@ public sealed partial class FlowEngineSqliteTests
         return instanceId;
     }
 
+    /// <summary>通过共享表单准备管线发起 demo_form，保留申请任务供表单办理用例编排</summary>
+    private async Task<long> StartFormFlowAsync(WarmFlowEngine engine, IFreeSql fsql, string businessId,
+        long definitionId = 7)
+    {
+        _currentUser.LoginUser = User(Initiator);
+        using var scope = _provider!.CreateScope();
+        var definitions = scope.ServiceProvider.GetRequiredService<
+            Application.Ports.IFlowDefinitionRepository>();
+        var formStarts = scope.ServiceProvider.GetRequiredService<WorkflowFormStartService>();
+        var definition = await definitions.GetAsync(definitionId, default)
+                        ?? throw new InvalidOperationException("表单流程定义不存在");
+        var nodes = await definitions.GetNodesAsync(definition.Id, default);
+        var skips = await definitions.GetSkipsAsync(definition.Id, default);
+        var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
+        var preparation = await formStarts.PrepareAsync(definition, applyNode,
+            new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                [WorkflowVariables.FormData] = new Dictionary<string, object?>()
+            }, ct: default) ?? throw new InvalidOperationException("表单流程未绑定在线表单");
+        var instanceId = await engine.StartPreparedAsync(new FlowStartBo
+        {
+            DefinitionId = definition.Id,
+            BusinessId = businessId,
+            Variables = preparation.Variables
+        }, preparation, default);
+        // 与在线表单发起命令一致：发起即固化版本并落单据投影，首次待办加载据此取表单
+        await formStarts.ProjectAsync(definition, instanceId, businessId, preparation, default);
+        return instanceId;
+    }
+
     /// <summary>发起 demo_form 并推进到 approve 节点（办理人 106），返回实例 id</summary>
     private async Task<long> StartFormFlowToApproveAsync(WarmFlowEngine engine, IFreeSql fsql, string businessId)
     {
         _currentUser.LoginUser = User(Initiator);
-        var instanceId = await engine.StartAsync(new FlowStartBo
-        {
-            FlowCode = "demo_form", BusinessId = businessId
-        }, default);
+        var instanceId = await StartFormFlowAsync(engine, fsql, businessId);
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {

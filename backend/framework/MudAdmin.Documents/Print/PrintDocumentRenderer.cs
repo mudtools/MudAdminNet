@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -33,11 +34,14 @@ public sealed partial class PrintDocumentRenderer(
     IOptions<PdfOptions> pdfOptions,
     TimeProvider timeProvider) : IDocumentRenderer
 {
-    /// <summary>占位符最大长度（与字段路径同一量级）</summary>
-    private const int MaxPlaceholderLength = 128;
+    /// <summary>DOCX ZIP 条目数上限</summary>
+    private const int MaxWordZipEntries = 1024;
 
-    /// <summary>模板字节上限（防止超长 HTML/DOCX 拖垮渲染）</summary>
-    private const int MaxTemplateBytes = 10 * 1024 * 1024;
+    /// <summary>DOCX 单个 ZIP 条目解压后字节上限</summary>
+    private const long MaxWordZipEntryBytes = 32L * 1024 * 1024;
+
+    /// <summary>DOCX 全部 ZIP 条目解压后总字节上限</summary>
+    private const long MaxWordZipTotalBytes = 64L * 1024 * 1024;
 
     /// <summary>HTML 原文长度上限</summary>
     private const int MaxHtmlCharacters = 2 * 1024 * 1024;
@@ -51,11 +55,32 @@ public sealed partial class PrintDocumentRenderer(
         {
             throw new ServiceException("打印模板内容为空，请重新上传模板");
         }
-        if (request.Template.Length > MaxTemplateBytes)
+        if (request.FieldMapping is null || request.Data is null)
         {
-            throw new ServiceException($"打印模板超过 {MaxTemplateBytes / 1024 / 1024}MB，无法渲染");
+            throw new ServiceException("打印字段映射和单据数据不能为空");
         }
-        if (request.FieldMapping.Count > 500)
+        var engine = request.Engine?.Trim().ToUpperInvariant();
+        if (engine is not (PrintTemplateEngine.Word or PrintTemplateEngine.Html))
+        {
+            throw new ServiceException($"不支持的打印引擎[{request.Engine}]，仅允许 WORD/HTML");
+        }
+        var outputFormat = request.OutputFormat?.Trim().ToUpperInvariant() ?? DocumentOutputFormat.Pdf;
+        if (outputFormat is not (DocumentOutputFormat.Pdf or DocumentOutputFormat.Docx))
+        {
+            throw new ServiceException("不支持的输出格式");
+        }
+        if (outputFormat == DocumentOutputFormat.Docx && engine != PrintTemplateEngine.Word)
+        {
+            throw new ServiceException("仅 Word 模板支持导出 DOCX");
+        }
+        request = request with { Engine = engine, OutputFormat = outputFormat };
+
+        var maxTemplateBytes = PrintTemplateLimits.ForEngine(engine);
+        if (request.Template.Length > maxTemplateBytes)
+        {
+            throw new ServiceException($"打印模板超过 {maxTemplateBytes / 1024 / 1024}MB，无法渲染");
+        }
+        if (request.FieldMapping.Count > PrintTemplateLimits.MaxFieldMappings)
         {
             throw new ServiceException("字段映射条目过多（上限 500），请精简后重试");
         }
@@ -64,7 +89,7 @@ public sealed partial class PrintDocumentRenderer(
         var values = ResolveValues(request.FieldMapping, request.Data);
         var fileName = BuildFileName(request.Title);
 
-        return Task.FromResult(request.Engine?.Trim().ToUpperInvariant() switch
+        return Task.FromResult(engine switch
         {
             PrintTemplateEngine.Word => RenderWord(request, values, fileName),
             PrintTemplateEngine.Html => RenderHtml(request, values, fileName),
@@ -81,9 +106,13 @@ public sealed partial class PrintDocumentRenderer(
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (placeholder, path) in mapping)
         {
-            if (string.IsNullOrWhiteSpace(placeholder) || placeholder.Length > MaxPlaceholderLength)
+            if (string.IsNullOrWhiteSpace(placeholder) || placeholder.Length > PrintTemplatePath.MaxLength)
             {
-                continue;
+                throw new ServiceException("字段映射包含非法占位符");
+            }
+            if (!PrintTemplatePath.IsValid(path))
+            {
+                throw new ServiceException($"字段映射[{placeholder}]的数据路径非法");
             }
             var key = placeholder.Trim();
             values[key] = TryReadPath(data, path, out var value) ? ToText(value) : string.Empty;
@@ -239,6 +268,8 @@ public sealed partial class PrintDocumentRenderer(
     private static byte[] FillWordTemplate(byte[] template, IReadOnlyDictionary<string, string> values)
     {
         using var input = new MemoryStream(template, writable: false);
+        EnsureWordZipBudget(input);
+        input.Position = 0;
         using var document = new XWPFDocument(input);
 
         foreach (var paragraph in document.Paragraphs)
@@ -261,6 +292,30 @@ public sealed partial class PrintDocumentRenderer(
         using var output = new MemoryStream();
         document.Write(output);
         return output.ToArray();
+    }
+
+    /// <summary>在 NPOI 打开压缩包前检查解压预算，避免高压缩比文档耗尽内存与 CPU</summary>
+    private static void EnsureWordZipBudget(Stream stream)
+    {
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        long total = 0;
+        var count = 0;
+        foreach (var entry in archive.Entries)
+        {
+            if (++count > MaxWordZipEntries)
+            {
+                throw new ServiceException($"Word 模板压缩包条目过多（上限 {MaxWordZipEntries}）");
+            }
+            if (entry.Length > MaxWordZipEntryBytes)
+            {
+                throw new ServiceException($"Word 模板条目[{entry.FullName}]解压后超过 32MB 限制");
+            }
+            total += entry.Length;
+            if (total > MaxWordZipTotalBytes)
+            {
+                throw new ServiceException("Word 模板全部条目解压后超过 64MB 限制");
+            }
+        }
     }
 
     private static void ReplaceInHeaderFooter(XWPFHeaderFooter header, IReadOnlyDictionary<string, string> values)
@@ -668,8 +723,6 @@ public sealed partial class PrintDocumentRenderer(
             System.Globalization.CultureInfo.InvariantCulture);
         return $"{cleaned}-{stamp}";
     }
-
-    private static string CleanInline(string html) => HtmlPrintParser.ToPlainText(html);
 }
 
 /// <summary>HTML 段落块（标题/正文）；<paramref name="Level"/> 0 表示正文</summary>

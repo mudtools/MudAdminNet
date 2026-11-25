@@ -4,13 +4,20 @@ using System.Text;
 
 using FreeSql;
 
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Ports;
+using MudAdmin.Modules.Workflow.Controllers;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.Modules.Workflow.Persistence;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -100,7 +107,7 @@ public sealed partial class FlowEngineSqliteTests
         });
 
         const string body = "{\"orderNo\":\"SO-1\",\"amount\":120}";
-        var result = await dispatcher.HandleWebhookAsync(trigger.Code, body,
+        var result = await dispatcher.HandleWebhookAsync(trigger.Code, Encoding.UTF8.GetBytes(body),
             SignedHeaders(WebhookSecret, body), default);
 
         Assert.False(result.Reused);
@@ -111,7 +118,7 @@ public sealed partial class FlowEngineSqliteTests
         await SingleTaskAsync(fsql, instance.Id, "review");
 
         // 换 nonce 重放同一业务键：收敛到既有记录，不重复发起
-        var replay = await dispatcher.HandleWebhookAsync(trigger.Code, body,
+        var replay = await dispatcher.HandleWebhookAsync(trigger.Code, Encoding.UTF8.GetBytes(body),
             SignedHeaders(WebhookSecret, body), default);
         Assert.True(replay.Reused);
         Assert.Equal(result.Record.Id, replay.Record.Id);
@@ -135,7 +142,7 @@ public sealed partial class FlowEngineSqliteTests
         const string body = "{\"orderNo\":\"SO-2\"}";
         var headers = SignedHeaders("another-secret-at-least-16", body);
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            dispatcher.HandleWebhookAsync(trigger.Code, body, headers, default));
+            dispatcher.HandleWebhookAsync(trigger.Code, Encoding.UTF8.GetBytes(body), headers, default));
         Assert.Contains("签名校验失败", ex.Message);
     }
 
@@ -155,13 +162,13 @@ public sealed partial class FlowEngineSqliteTests
         const string body = "{}";
         var stale = DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeSeconds();
         var skew = await Assert.ThrowsAsync<DomainException>(() =>
-            dispatcher.HandleWebhookAsync(trigger.Code, body, SignedHeaders(WebhookSecret, body, stale), default));
+            dispatcher.HandleWebhookAsync(trigger.Code, Encoding.UTF8.GetBytes(body), SignedHeaders(WebhookSecret, body, stale), default));
         Assert.Contains("时间戳超出允许窗口", skew.Message);
 
         var headers = SignedHeaders(WebhookSecret, body);
         headers.Remove(WorkflowTriggerDispatcher.NonceHeader);
         var missing = await Assert.ThrowsAsync<DomainException>(() =>
-            dispatcher.HandleWebhookAsync(trigger.Code, body, headers, default));
+            dispatcher.HandleWebhookAsync(trigger.Code, Encoding.UTF8.GetBytes(body), headers, default));
         Assert.Contains("缺少 Webhook 签名头", missing.Message);
     }
 
@@ -179,7 +186,8 @@ public sealed partial class FlowEngineSqliteTests
         });
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            dispatcher.HandleWebhookAsync(trigger.Code, "{}", SignedHeaders(WebhookSecret, "{}"), default));
+            dispatcher.HandleWebhookAsync(trigger.Code, Encoding.UTF8.GetBytes("{}"),
+                SignedHeaders(WebhookSecret, "{}"), default));
         Assert.Contains("不是 Webhook 类型", ex.Message);
     }
 
@@ -228,11 +236,81 @@ public sealed partial class FlowEngineSqliteTests
 
         var observed = new DomainEventObserved(88, "leave.submitted", "Demo.LeaveSubmitted",
             "{\"kind\":\"expense\"}", DateTime.UtcNow);
-        Assert.Equal(0, await dispatcher.DispatchEventAsync(observed, default));
+        Assert.Equal(1, await dispatcher.DispatchEventAsync(observed, default));
 
         var record = await fsql.Select<FlowTriggerRecord>().Where(a => a.TriggerId == trigger.Id).FirstAsync();
         Assert.Equal(FlowTriggerRecord.StatusIgnored, record!.Status);
         Assert.Contains("未通过过滤条件", record.Error);
+        var delivery = Assert.Single(await fsql.Select<FlowTriggerDelivery>()
+            .Where(a => a.TriggerId == trigger.Id && a.OutboxId == observed.OutboxId).ToListAsync());
+        Assert.Equal(FlowTriggerDelivery.StatusSuccess, delivery.Status);
+        Assert.Equal(record.Id, delivery.RecordId);
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "short")]
+    public async Task 密钥写入_加密未就绪应拒绝且不落库(bool enabled, string? password)
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = new WorkflowIntegrationRepository(fsql, Options.Create(new EncryptionOptions
+        {
+            Enabled = enabled,
+            Password = password
+        }));
+
+        await Assert.ThrowsAsync<DomainException>(() => repository.AddTriggerAsync(new FlowTrigger
+        {
+            Code = "hook_unencrypted",
+            Name = "未加密触发器",
+            SourceType = WorkflowTriggerSourceType.Webhook,
+            DefinitionId = TriggerDefinitionId,
+            WebhookSecret = WebhookSecret
+        }));
+        await Assert.ThrowsAsync<DomainException>(() => repository.AddConnectorAsync(new FlowConnector
+        {
+            Code = "connector_unencrypted",
+            Name = "未加密连接器",
+            BaseUrl = "https://example.com",
+            CredentialType = WorkflowConnectorCredentialType.Bearer,
+            CredentialSecret = "token"
+        }));
+
+        Assert.Equal(0, await fsql.Select<FlowTrigger>().CountAsync());
+        Assert.Equal(0, await fsql.Select<FlowConnector>().CountAsync());
+    }
+
+    [Fact]
+    public async Task 历史清理_只删除终态且无待重试或有效租约的记录()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IWorkflowIntegrationRepository>();
+        var old = DateTime.UtcNow.AddDays(-60);
+        var future = DateTime.UtcNow.AddDays(1);
+        fsql.Insert(new List<FlowTriggerRecord>
+        {
+            new() { Id = 1, TriggerId = 1, DedupeKey = "success-old", Status = FlowTriggerRecord.StatusSuccess, CreateTime = old },
+            new() { Id = 2, TriggerId = 1, DedupeKey = "retry-future", Status = FlowTriggerRecord.StatusFailed, NextRetryAt = future, CreateTime = old },
+            new() { Id = 3, TriggerId = 1, DedupeKey = "failed-terminal", Status = FlowTriggerRecord.StatusFailed, CreateTime = old },
+            new() { Id = 4, TriggerId = 1, DedupeKey = "locked", Status = FlowTriggerRecord.StatusFailed, LockUntil = future, CreateTime = old },
+            new() { Id = 5, TriggerId = 1, DedupeKey = "success-recent", Status = FlowTriggerRecord.StatusSuccess, CreateTime = DateTime.UtcNow }
+        }).ExecuteAffrows();
+        fsql.Insert(new List<FlowTriggerDelivery>
+        {
+            new() { Id = 1, OutboxId = 1, TriggerId = 1, DedupeKey = "delivery-success", Status = FlowTriggerDelivery.StatusSuccess, CreateTime = old },
+            new() { Id = 2, OutboxId = 2, TriggerId = 1, DedupeKey = "delivery-retry", Status = FlowTriggerDelivery.StatusFailed, NextRetryAt = future, CreateTime = old },
+            new() { Id = 3, OutboxId = 3, TriggerId = 1, DedupeKey = "delivery-terminal", Status = FlowTriggerDelivery.StatusFailed, CreateTime = old },
+            new() { Id = 4, OutboxId = 4, TriggerId = 1, DedupeKey = "delivery-locked", Status = FlowTriggerDelivery.StatusFailed, LockUntil = future, CreateTime = old }
+        }).ExecuteAffrows();
+
+        var deleted = await repository.CleanupTriggerRecordsAsync(DateTime.UtcNow.AddDays(-30), 500);
+        deleted += await repository.CleanupTriggerDeliveriesAsync(DateTime.UtcNow.AddDays(-30), 500);
+
+        Assert.Equal(4, deleted);
+        Assert.Equal([2L, 4L, 5L], await fsql.Select<FlowTriggerRecord>().OrderBy(a => a.Id).ToListAsync(a => a.Id));
+        Assert.Equal([2L, 4L], await fsql.Select<FlowTriggerDelivery>().OrderBy(a => a.Id).ToListAsync(a => a.Id));
     }
 
     [Fact]
@@ -282,7 +360,7 @@ public sealed partial class FlowEngineSqliteTests
         });
 
         const string body = "{\"orderNo\":\"R-1\"}";
-        var first = await dispatcher.HandleWebhookAsync(trigger.Code, body, SignedHeaders(WebhookSecret, body), default);
+        var first = await dispatcher.HandleWebhookAsync(trigger.Code, Encoding.UTF8.GetBytes(body), SignedHeaders(WebhookSecret, body), default);
         Assert.Equal(FlowTriggerRecord.StatusFailed, first.Record.Status);
         Assert.Equal(1, first.Record.RetryCount);
         Assert.NotNull(first.Record.NextRetryAt);

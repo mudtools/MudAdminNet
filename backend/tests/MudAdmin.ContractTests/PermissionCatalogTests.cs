@@ -25,6 +25,66 @@ public sealed class PermissionCatalogTests
     /// <summary>无权限码但要求登录（源端仅 @SaCheckLogin / 控制器级鉴权）</summary>
     private const string AuthenticatedMarker = "<authenticated>";
 
+    /// <summary>
+    /// 显式允许仅登录访问的动作白名单：登录/个人资料、公共下拉与实时通道、演示模块。
+    /// 新端点默认必须声明业务权限码；只有在这里逐项登记并说明理由，才允许保持 [Authorize]。
+    /// </summary>
+    private static readonly HashSet<string> AuthenticatedOnlyActions = new(StringComparer.Ordinal)
+    {
+        // 已登录用户的社会化绑定与主动解锁。
+        "AuthController.SocialCallback",
+        "AuthController.Unlock",
+
+        // 演示模块端点（不承载生产业务权限）。
+        "DemoCacheController.Test1",
+        "DemoCacheController.Test2",
+        "DemoCacheController.Test3",
+        "DemoCacheController.Test6",
+        "DemoMqttController.Send",
+        "DemoRateLimiterController.Test",
+        "DemoRateLimiterController.TestCluster",
+        "DemoRateLimiterController.TestIp",
+        "DemoRateLimiterController.TestObj",
+        "DemoRedisLockController.TestLock4j",
+        "DemoRedisLockController.TestLock4jLockTemplate",
+        "DemoSensitiveController.Test",
+        "SwaggerDemoController.Upload",
+        "TestDemoController.Add",
+        "TestDemoController.Delete",
+        "TestDemoController.Export",
+        "TestDemoController.ExportPdf",
+        "TestDemoController.Get",
+        "TestDemoController.List",
+        "TestDemoController.Update",
+
+        // 所有登录用户均需要的全局能力。
+        "FlowCategoryController.CategoryTree",
+        "SseController.Connect",
+        "SysAboutController.Info",
+        "SysConfigController.GetConfigKey",
+        "SysDictDataController.DictType",
+        "SysDictTypeController.Optionselect",
+        "SysMenuController.GetRouters",
+        "SysMessageController.GetBox",
+        "SysSocialController.List",
+        "SysUserController.Profile",
+        "SysUserController.UpdateAvatar",
+        "SysUserController.UpdateProfile",
+        "SysUserController.UpdatePwd",
+        "SysUserOnlineController.GetInfo",
+        "SysUserOnlineController.RemoveSelf",
+
+        // 流程设计器只读元数据与附件上传（具体实例/任务数据仍由应用层对象守卫保护）。
+        "WarmFlowDesignerController.HandlerDict",
+        "WarmFlowDesignerController.HandlerFeedback",
+        "WarmFlowDesignerController.HandlerResult",
+        "WarmFlowDesignerController.HandlerType",
+        "WarmFlowDesignerController.ListenerList",
+        "WarmFlowDesignerController.NodeExt",
+        "WarmFlowUiConfigController.Config",
+        "WorkflowFormUploadController.Upload"
+    };
+
     /// <summary>参与扫描的程序集：宿主 + 业务模块（新增模块时在此追加）</summary>
     private static readonly Assembly[] Assemblies =
     [
@@ -102,7 +162,7 @@ public sealed class PermissionCatalogTests
     }
 
     [Fact]
-    public void 每个控制器动作必须显式匿名或声明权限()
+    public void 每个控制器动作必须显式匿名仅登录白名单或声明权限()
     {
         var violations = new List<string>();
         foreach (var (action, codes) in BuildCatalog())
@@ -110,6 +170,12 @@ public sealed class PermissionCatalogTests
             if (codes.Length == 0 || codes.Contains(string.Empty))
             {
                 violations.Add(action + "：既未标 [RequirePermission]，也未标 [AllowAnonymous]/[Authorize]");
+                continue;
+            }
+
+            if (codes.Contains(AuthenticatedMarker) && !AuthenticatedOnlyActions.Contains(action))
+            {
+                violations.Add(action + "：仅登录端点未登记到 AuthenticatedOnlyActions 白名单，请补充业务权限码");
                 continue;
             }
 
@@ -125,6 +191,19 @@ public sealed class PermissionCatalogTests
 
         Assert.True(violations.Count == 0,
             "权限点声明不完整（对应源端 @SaCheckPermission）：\n  " + string.Join("\n  ", violations));
+    }
+
+    [Fact]
+    public void 仅登录白名单不得包含已不存在或已升级权限的端点()
+    {
+        var catalog = BuildCatalog();
+        var stale = AuthenticatedOnlyActions
+            .Where(action => !catalog.TryGetValue(action, out var codes) || !codes.Contains(AuthenticatedMarker))
+            .OrderBy(action => action, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(stale.Count == 0,
+            "仅登录白名单存在失效条目，请同步清理：\n  " + string.Join("\n  ", stale));
     }
 
     /// <summary>

@@ -172,6 +172,26 @@ public sealed partial class FlowEngineSqliteTests
     }
 
     [Fact]
+    public async Task 强制跳转_自动化节点不应产生待办或关闭原任务()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var (instanceId, reviewTask) = await StartToReviewAsync(engine, fsql, "demo_intervene", "P4JUMPAUTO");
+        await fsql.Update<FlowNode>().Where(a => a.DefinitionId == 18 && a.NodeCode == "final")
+            .Set(a => a.Ext, "[{\"code\":\"NodeKindEnum\",\"value\":\"automation\"}]")
+            .ExecuteAffrowsAsync();
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.JumpAsync(reviewTask.Id, "final", null, default));
+        Assert.Contains("可产生待办", ex.Message);
+        await SingleTaskAsync(fsql, instanceId, "review");
+        Assert.Equal(WorkflowStatus.Waiting, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+    }
+
+    [Fact]
     public async Task 复活_已结束实例应按指定节点重建待办()
     {
         using var scope = _provider!.CreateScope();

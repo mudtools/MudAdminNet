@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using MudAdmin.Api.Contracts.Documents.Print;
+
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
@@ -50,11 +52,11 @@ public static class FlowPrintTemplateRules
     /// <summary>HTML 模板扩展名</summary>
     private static readonly string[] HtmlExtensions = [".html", ".htm"];
 
-    /// <summary>Word 模板体积上限</summary>
-    public const long MaxWordBytes = 20 * 1024 * 1024;
+    /// <summary>Word 模板体积上限（与渲染端共用契约常量）</summary>
+    public const long MaxWordBytes = PrintTemplateLimits.WordBytes;
 
-    /// <summary>HTML 模板体积上限</summary>
-    public const long MaxHtmlBytes = 2 * 1024 * 1024;
+    /// <summary>HTML 模板体积上限（与渲染端共用契约常量）</summary>
+    public const long MaxHtmlBytes = PrintTemplateLimits.HtmlBytes;
 
     /// <summary>校验实体，失败抛业务异常（中文文案）</summary>
     public static void EnsureValid(FlowPrintTemplate entity)
@@ -88,11 +90,18 @@ public static class FlowPrintTemplateRules
     }
 
     /// <summary>字段映射必须是 JSON 对象，键/值均为合法占位符或数据路径</summary>
-    public static void ValidateMapping(string? json)
+    public static void ValidateMapping(string? json) => ParseMapping(json);
+
+    /// <summary>按保存端同一白名单解析映射；历史损坏数据也必须在读取模板文件前拒绝。</summary>
+    public static Dictionary<string, string> ParseMapping(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
             throw new ServiceException("字段映射不能为空");
+        }
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > PrintTemplateLimits.MaxFieldMappingBytes)
+        {
+            throw new ServiceException("字段映射超过 256KB 限制");
         }
         JsonDocument document;
         try
@@ -110,28 +119,43 @@ public static class FlowPrintTemplateRules
             {
                 throw new ServiceException("字段映射必须是 JSON 对象");
             }
+            var mapping = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var property in document.RootElement.EnumerateObject())
             {
+                if (mapping.Count >= PrintTemplateLimits.MaxFieldMappings)
+                {
+                    throw new ServiceException("字段映射条目过多（上限 500），请精简后重试");
+                }
                 if (!TokenPattern.IsMatch(property.Name))
                 {
                     throw new ServiceException($"字段映射的占位符[{property.Name}]非法");
-                }
-                if (property.Value.ValueKind == JsonValueKind.String
-                    && !TokenPattern.IsMatch(property.Value.GetString()!))
-                {
-                    throw new ServiceException($"字段映射[{property.Name}]的数据路径非法");
                 }
                 if (property.Value.ValueKind != JsonValueKind.String)
                 {
                     throw new ServiceException($"字段映射[{property.Name}]的数据路径必须是字符串");
                 }
+                var path = property.Value.GetString()!;
+                if (!PrintTemplatePath.IsValid(path))
+                {
+                    throw new ServiceException($"字段映射[{property.Name}]的数据路径非法");
+                }
+                if (!mapping.TryAdd(property.Name, path))
+                {
+                    throw new ServiceException($"字段映射的占位符[{property.Name}]重复");
+                }
             }
+            return mapping;
         }
     }
 
     /// <summary>模板文件扩展名是否与引擎匹配（文件中缺失名称时不做判断）</summary>
     public static void EnsureFileMatchesEngine(string engine, string? fileName, long length)
     {
+        var limit = PrintTemplateLimits.ForEngine(engine);
+        if (length > limit)
+        {
+            throw new ServiceException($"模板文件超过 {limit / 1024 / 1024}MB 限制");
+        }
         if (string.IsNullOrWhiteSpace(fileName))
         {
             return;
@@ -145,13 +169,6 @@ public static class FlowPrintTemplateRules
             throw new ServiceException(engine == MudAdmin.Api.Contracts.Documents.Print.PrintTemplateEngine.Word
                 ? "Word 模板文件必须是 .docx"
                 : "HTML 模板文件必须是 .html 或 .htm");
-        }
-        var limit = engine == MudAdmin.Api.Contracts.Documents.Print.PrintTemplateEngine.Word
-            ? MaxWordBytes
-            : MaxHtmlBytes;
-        if (length > limit)
-        {
-            throw new ServiceException($"模板文件超过 {limit / 1024 / 1024}MB 限制");
         }
     }
 }

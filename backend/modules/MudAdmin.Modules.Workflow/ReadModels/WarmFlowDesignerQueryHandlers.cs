@@ -4,6 +4,8 @@ using Microsoft.Extensions.Configuration;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -164,15 +166,15 @@ public sealed class GetWarmFlowDesignQueryHandler(
 /// 流程图 Handler（源 queryFlowChart）：按实例固定的定义版本读取定义/节点/跳转渲染 + 三原色 + 顶部文字开关。
 /// 节点着色/悬浮提示（ChartExtService）随后续办理引擎切片补齐。
 /// </summary>
-public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration configuration, ISystemDirectory directory)
+public sealed class GetWarmFlowChartQueryHandler(
+    IFreeSql fsql, IConfiguration configuration, ISystemDirectory directory,
+    ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetWarmFlowChartQuery, DefJson>
 {
     public async ValueTask<DefJson> Handle(GetWarmFlowChartQuery query, CancellationToken cancellationToken)
     {
-        var instance = await fsql.Select<FlowInstance>()
-                           .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                           .FirstAsync(cancellationToken)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
+        var instance = await WorkflowParticipantGuard.LoadVisibleAsync(fsql, currentUser, dataScope,
+            query.InstanceId, "workflow:instance:list", WorkflowMessages.InstanceNotFound, cancellationToken);
 
         // 实例固定 definition_id（一版本一行），直接读取定义三表；定义已删时退回空图
         var defJson = await LoadSnapshotAsync(instance.DefinitionId, cancellationToken);
@@ -706,23 +708,32 @@ public sealed class GetTaskFormQueryHandler(
     IFlowFormRepository forms,
     IFlowFormDataRepository formDataRepository,
     WorkflowListenerDispatcher listeners,
+    WorkflowTaskAccessGuard taskGuard,
     ICurrentUser currentUser)
     : IQueryHandler<GetTaskFormQuery, FlowExecuteVo>
 {
     public async ValueTask<FlowExecuteVo> Handle(GetTaskFormQuery query, CancellationToken cancellationToken)
     {
-        var task = await runtime.GetTaskAsync(query.TaskId, cancellationToken)
-                   ?? throw new ServiceException("任务不存在或已办理!");
-        var instance = await runtime.GetInstanceAsync(task.InstanceId, cancellationToken)
-                       ?? throw new ServiceException(WorkflowMessages.InstanceNotFound);
+        // 先校验当前办理人，再触发可能产生副作用的 formLoad 监听器。
+        var (task, instance, _) = await taskGuard.EnsureAsync(query.TaskId, cancellationToken);
         var definition = await definitions.GetAsync(instance.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
         var node = (await definitions.GetNodesAsync(definition.Id, cancellationToken))
                    .FirstOrDefault(item => item.NodeCode == task.NodeCode)
                    ?? throw new DomainException($"当前节点[{task.NodeCode}]不存在");
 
-        // 任务行绑定快照即生效绑定（发起时已把定义级默认落到开始节点）
+        // 任务行绑定快照即生效绑定（发起时已把定义级默认落到开始节点）。
+        // 固化版本缺失时先拒绝，不能先触发监听器再返回不完整数据。
         var binding = WorkflowFormBinding.FromStorage(task.FormBinding);
+        var form = binding.IsOnline && binding.FormId is { } formId
+            ? await forms.GetAsync(formId, cancellationToken)
+            : null;
+        var version = form is null
+            ? null
+            : await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository, form,
+                task.InstanceId, cancellationToken)
+              ?? throw new ServiceException("表单版本不存在");
+
         if (binding.IsOnline)
         {
             await listeners.NotifyAsync(WorkflowListenerTypes.FormLoad, new WorkflowListenerContext
@@ -736,14 +747,6 @@ public sealed class GetTaskFormQueryHandler(
                 Handler = currentUser.UserId?.ToString(CultureInfo.CurrentCulture)
             }, cancellationToken);
         }
-
-        var form = binding.IsOnline && binding.FormId is { } formId
-            ? await forms.GetAsync(formId, cancellationToken)
-            : null;
-        var version = form is null
-            ? null
-            : await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository, form, task.InstanceId,
-                cancellationToken);
         return new FlowExecuteVo
         {
             Form = form is null ? null : DesignerDefaults.MapForm(form, version),
@@ -759,16 +762,21 @@ public sealed class GetTaskFormQueryHandler(
 /// 与 load 同一表单解析规则，data 取历史任务变量里的 formData；源端此处不执行 formLoad 监听器。
 /// </summary>
 public sealed class GetHisTaskFormQueryHandler(
+    IFreeSql fsql,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
-    IFlowFormDataRepository formDataRepository)
+    IFlowFormDataRepository formDataRepository,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
     : IQueryHandler<GetHisTaskFormQuery, FlowExecuteVo>
 {
     public async ValueTask<FlowExecuteVo> Handle(GetHisTaskFormQuery query, CancellationToken cancellationToken)
     {
         var hisTask = await runtime.GetHisTaskAsync(query.HisTaskId, cancellationToken)
                       ?? throw new ServiceException("历史任务不存在!");
+        await WorkflowParticipantGuard.LoadVisibleAsync(fsql, currentUser, dataScope, hisTask.InstanceId,
+            "workflow:task:list", "历史任务不存在!", cancellationToken);
         var definition = await definitions.GetAsync(hisTask.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
         var node = (await definitions.GetNodesAsync(definition.Id, cancellationToken))
@@ -782,8 +790,9 @@ public sealed class GetHisTaskFormQueryHandler(
             : null;
         var version = form is null
             ? null
-            : await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository, form, hisTask.InstanceId,
-                cancellationToken);
+            : await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository, form,
+                hisTask.InstanceId, cancellationToken)
+              ?? throw new ServiceException("表单版本不存在");
         return new FlowExecuteVo
         {
             Form = form is null ? null : DesignerDefaults.MapForm(form, version),

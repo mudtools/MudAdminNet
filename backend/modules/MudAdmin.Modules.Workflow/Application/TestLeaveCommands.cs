@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -37,8 +38,63 @@ public static class TestLeaveCodes
     /// <summary>请假申请编号规则编码</summary>
     public const string LeaveApplyRuleCode = "LEAVE_APPLY";
 
+    public const string DefaultFlowCode = "demo_leave";
+
+    private const string BusinessIdPrefix = "leave:";
+
+    public static string BusinessIdOf(long leaveId)
+        => $"{BusinessIdPrefix}{leaveId.ToString(CultureInfo.InvariantCulture)}";
+
+    public static bool TryParseBusinessId(string? businessId, out long leaveId)
+    {
+        leaveId = 0;
+        return businessId is { } value
+               && value.StartsWith(BusinessIdPrefix, StringComparison.Ordinal)
+               && long.TryParse(value[BusinessIdPrefix.Length..], NumberStyles.None,
+                   CultureInfo.InvariantCulture, out leaveId)
+               && leaveId > 0;
+    }
+
     public static async Task<string> NextAsync(IBillCodeGenerator billCodes, CancellationToken cancellationToken)
         => (await billCodes.NextAsync(new BillCodeRequest(LeaveApplyRuleCode), cancellationToken)).Code;
+}
+
+/// <summary>
+/// 请假单写权限：仅创建人或管理员可操作，且只能修改/提交/删除草稿、已撤销、已退回单据。
+/// 状态只能由流程状态回写端口推进，普通表单请求不得直接指定新状态。
+/// </summary>
+internal static class TestLeaveWriteAccess
+{
+    internal static readonly IReadOnlyList<string> MutableStatuses =
+        [WorkflowStatus.Draft, WorkflowStatus.Cancel, WorkflowStatus.Back];
+
+    internal static async Task<TestLeave> LoadWritableAsync(ITestLeaveRepository repository, long id,
+        ICurrentUser currentUser, string action, CancellationToken cancellationToken)
+    {
+        var leave = await repository.GetAsync(id, cancellationToken)
+                   ?? throw new ServiceException($"请假单不存在，无法{action}");
+        if (!currentUser.IsAdmin)
+        {
+            if (currentUser.UserId is not { } userId)
+            {
+                throw new ServiceException("当前用户未登录");
+            }
+            if (leave.CreateBy != userId)
+            {
+                // 不区分不存在和无操作权限，避免通过批量接口探测他人单据。
+                throw new ServiceException("请假单不存在");
+            }
+        }
+
+        if (!MutableStatuses.Contains(leave.Status))
+        {
+            throw new ServiceException($"当前状态不允许{action}请假单");
+        }
+        return leave;
+    }
+
+    internal static long? WriteOwner(ICurrentUser currentUser)
+        => currentUser.IsAdmin ? null : currentUser.UserId;
 }
 
 /// <summary>新增 Handler（源 insertByBo：天数按起止日计算，状态缺省草稿；编号服务端取号）</summary>
@@ -48,7 +104,8 @@ public sealed class AddTestLeaveCommandHandler(ITestLeaveRepository repository, 
     public async ValueTask<TestLeaveVo> Handle(AddTestLeaveCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        var leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status);
+        var leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark,
+            WorkflowStatus.Draft);
         leave.ApplyCode = await TestLeaveCodes.NextAsync(billCodes, cancellationToken);
         await repository.AddAsync(leave, cancellationToken);
         return TestLeaveMapper.ToVo(leave);
@@ -56,7 +113,7 @@ public sealed class AddTestLeaveCommandHandler(ITestLeaveRepository repository, 
 }
 
 /// <summary>修改 Handler（源 updateByBo：起止日变化重算天数）</summary>
-public sealed class UpdateTestLeaveCommandHandler(ITestLeaveRepository repository)
+public sealed class UpdateTestLeaveCommandHandler(ITestLeaveRepository repository, ICurrentUser currentUser)
     : ICommandHandler<UpdateTestLeaveCommand, TestLeaveVo>
 {
     public async ValueTask<TestLeaveVo> Handle(UpdateTestLeaveCommand command, CancellationToken cancellationToken)
@@ -67,10 +124,11 @@ public sealed class UpdateTestLeaveCommandHandler(ITestLeaveRepository repositor
             throw new ServiceException("主键不能为空");
         }
 
-        var leave = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("请假单不存在，无法修改");
-        leave.UpdateDetails(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status);
+        var leave = await TestLeaveWriteAccess.LoadWritableAsync(repository, id, currentUser, "修改", cancellationToken);
+        leave.UpdateDetails(body.LeaveType, body.StartDate, body.EndDate, body.Remark, leave.Status);
 
-        if (!await repository.UpdateAsync(leave, cancellationToken))
+        if (!await repository.UpdateIfWritableAsync(leave, TestLeaveWriteAccess.MutableStatuses,
+                TestLeaveWriteAccess.WriteOwner(currentUser), cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
@@ -79,7 +137,8 @@ public sealed class UpdateTestLeaveCommandHandler(ITestLeaveRepository repositor
 }
 
 /// <summary>删除 Handler（源 deleteWithValidByIds：物理删除 + 级联删除流程实例）</summary>
-public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine)
+public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine,
+    ICurrentUser currentUser)
     : ICommandHandler<DeleteTestLeaveCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteTestLeaveCommand command, CancellationToken cancellationToken)
@@ -90,45 +149,69 @@ public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repositor
             return false;
         }
 
-        var deleted = await repository.DeleteAsync(ids, cancellationToken);
-        await engine.DeleteByBusinessIdsAsync(ids.Select(id => id.ToString(CultureInfo.CurrentCulture)).ToArray(), cancellationToken);
-        return deleted > 0;
+        // 先整批校验，避免合法 ID 已删除而后续 ID 越权导致部分级联；事务保证条件删除失败时整体回滚。
+        foreach (var id in ids)
+        {
+            await TestLeaveWriteAccess.LoadWritableAsync(repository, id, currentUser, "删除", cancellationToken);
+        }
+
+        var deletedIds = new List<long>(ids.Length);
+        foreach (var id in ids)
+        {
+            if (!await repository.DeleteIfWritableAsync(id, TestLeaveWriteAccess.MutableStatuses,
+                    TestLeaveWriteAccess.WriteOwner(currentUser), cancellationToken))
+            {
+                throw new ConcurrencyConflictException();
+            }
+            deletedIds.Add(id);
+        }
+        if (deletedIds.Count == 0)
+        {
+            return false;
+        }
+
+        // 只级联本次条件删除实际命中的单据，绝不能把请求中的越权/失效 ID 传给流程引擎。
+        await engine.DeleteByBusinessIdsAsync(
+            deletedIds.Select(TestLeaveCodes.BusinessIdOf).ToArray(), TestLeaveCodes.DefaultFlowCode, cancellationToken);
+        return true;
     }
 }
 
 /// <summary>
-/// 提交并起流程 Handler（源 submitAndFlowStart）：落库 → 调引擎发起（缺省流程编码见 <see cref="DefaultFlowCode"/>）→
+/// 提交并起流程 Handler（源 submitAndFlowStart）：落库 → 调引擎发起（缺省流程编码见 <see cref="TestLeaveCodes.DefaultFlowCode"/>）→
 /// 状态由流程回调回写。已有实例（撤回/退回后再提交）沿用同一 businessId，引擎按业务 id 幂等定位。
 /// </summary>
 public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine,
-    IBillCodeGenerator billCodes)
+    IBillCodeGenerator billCodes, ICurrentUser currentUser)
     : ICommandHandler<SubmitTestLeaveCommand, TestLeaveVo>
 {
-    /// <summary>缺省流程编码，与安装种子写入的请假示例流程 flow_code 一致（见 <c>WorkflowInstallSeedContributor</c>）</summary>
-    public const string DefaultFlowCode = "demo_leave";
-
     public async ValueTask<TestLeaveVo> Handle(SubmitTestLeaveCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         TestLeave leave;
         if (body.Id is { } id)
         {
-            leave = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("请假单不存在，无法提交");
-            leave.UpdateDetails(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status);
-            await repository.UpdateAsync(leave, cancellationToken);
+            leave = await TestLeaveWriteAccess.LoadWritableAsync(repository, id, currentUser, "提交", cancellationToken);
+            leave.UpdateDetails(body.LeaveType, body.StartDate, body.EndDate, body.Remark, leave.Status);
+            if (!await repository.UpdateIfWritableAsync(leave, TestLeaveWriteAccess.MutableStatuses,
+                    TestLeaveWriteAccess.WriteOwner(currentUser), cancellationToken))
+            {
+                throw new ConcurrencyConflictException();
+            }
         }
         else
         {
-            leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status);
+            // 客户端状态不可信，新建提交单据也必须先落为草稿，状态只由流程回写端口推进。
+            leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark,
+                WorkflowStatus.Draft);
             leave.ApplyCode = await TestLeaveCodes.NextAsync(billCodes, cancellationToken);
             await repository.AddAsync(leave, cancellationToken);
         }
 
-        var flowCode = string.IsNullOrWhiteSpace(body.FlowCode) ? DefaultFlowCode : body.FlowCode!;
         await engine.StartAsync(new FlowStartBo
         {
-            FlowCode = flowCode,
-            BusinessId = leave.Id.ToString(CultureInfo.CurrentCulture),
+            FlowCode = TestLeaveCodes.DefaultFlowCode,
+            BusinessId = TestLeaveCodes.BusinessIdOf(leave.Id),
             BusinessCode = leave.ApplyCode,
             BusinessTitle = $"{leave.LeaveType} {leave.LeaveDays}天",
             Variables = new Dictionary<string, object?>
@@ -139,6 +222,6 @@ public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repositor
             }
         }, cancellationToken);
 
-        return TestLeaveMapper.ToVo(leave, flowCode);
+        return TestLeaveMapper.ToVo(leave, TestLeaveCodes.DefaultFlowCode);
     }
 }

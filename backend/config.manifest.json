@@ -26,6 +26,15 @@
           ]
         },
         {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager（Api/JobWorker 共享，密钥仅部署注入）",
+          "keys": [
+            "Algorithm",
+            "Enabled",
+            "Encode"
+          ]
+        },
+        {
           "section": "Display",
           "consumer": "DisplayOptions → 时间/时区管线",
           "keys": [
@@ -39,6 +48,8 @@
             "Integration:AllowedHosts",
             "Integration:WebhookMaxSkewSeconds",
             "Integration:WebhookRateLimitPerMinute",
+            "Integration:TriggerRecordRetentionDays",
+            "Integration:EventWaitRetentionDays",
             "Form:AllowedHosts"
           ],
           "dynamic": "Form:OptionSources"
@@ -243,15 +254,6 @@
             "CharLength",
             "NumberLength",
             "Type"
-          ]
-        },
-        {
-          "section": "Encryption",
-          "consumer": "EncryptionOptions → EncryptorManager",
-          "keys": [
-            "Algorithm",
-            "Enabled",
-            "Encode"
           ]
         },
         {

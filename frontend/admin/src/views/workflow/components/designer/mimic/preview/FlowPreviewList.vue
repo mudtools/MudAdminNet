@@ -109,8 +109,12 @@ const statusLabel = computed(() => {
       <Tag :color="statusLabel === '已发布' ? 'green' : 'default'">
         {{ statusLabel }}
       </Tag>
-      <span v-if="progress" class="text-muted-foreground text-xs">
-        {{ progress.done }}/{{ progress.total }} 已完成
+      <span
+        v-if="progress"
+        class="text-muted-foreground text-xs"
+        title="统计审批、抄送、办理、自动化与子流程节点，含所有分支"
+      >
+        执行节点 {{ progress.done }}/{{ progress.total }} 已完成
       </span>
       <div class="flex-1" />
       <Button type="text" size="small" @click="expanded = !expanded">

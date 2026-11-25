@@ -1,3 +1,5 @@
+using System.Text;
+
 using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.SharedKernel.Options;
@@ -26,16 +28,43 @@ public sealed class EncryptionOptions
     /// <summary>默认私钥（RSA/SM2）</summary>
     public string? PrivateKey { get; set; }
 
+    /// <summary>显式 AES 字段（如 Webhook/连接器密钥）是否具备可用的全局 AES 密钥。</summary>
+    public bool HasValidAesPassword
+        => !string.IsNullOrWhiteSpace(Password) && Encoding.UTF8.GetByteCount(Password) is 16 or 24 or 32;
+
+    /// <summary>校验全局 AES 密钥；默认算法为 RSA/SM2 时也用于保护显式 AES 字段。</summary>
+    public void ValidateAesPassword()
+    {
+        if (string.IsNullOrWhiteSpace(Password))
+        {
+            throw new InvalidOperationException("Encryption:Password 不能为空（AES 字段需要秘钥）");
+        }
+        var keyBytes = Encoding.UTF8.GetByteCount(Password);
+        if (keyBytes is not (16 or 24 or 32))
+        {
+            throw new InvalidOperationException(
+                $"Encryption:Password 的 UTF-8 长度必须为 16/24/32 字节（当前 {keyBytes} 字节）");
+        }
+    }
+
     /// <summary>校验默认配置完整性（对应源 validateEncryptorProperties）</summary>
     public void Validate()
     {
         switch (Algorithm)
         {
             case EncryptAlgorithm.Aes:
+                ValidateAesPassword();
+                break;
             case EncryptAlgorithm.Sm4:
                 if (string.IsNullOrWhiteSpace(Password))
                 {
-                    throw new InvalidOperationException("Encryption:Password 不能为空（默认算法 AES/SM4 需要秘钥）");
+                    throw new InvalidOperationException("Encryption:Password 不能为空（默认算法 SM4 需要秘钥）");
+                }
+                var keyBytes = Encoding.UTF8.GetByteCount(Password);
+                if (keyBytes != 16)
+                {
+                    throw new InvalidOperationException(
+                        $"Encryption:Password 的 UTF-8 长度必须为 16 字节（当前 {keyBytes} 字节）");
                 }
                 break;
             case EncryptAlgorithm.Rsa:

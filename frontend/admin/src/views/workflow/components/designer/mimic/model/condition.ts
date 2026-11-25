@@ -7,6 +7,8 @@
  * - 空串：其他情况（兜底）
  */
 
+import { validateFormulaExpression } from '../../../../form/components/formula';
+
 export const COMPARISON_TYPES = [
   'eq',
   'ne',
@@ -41,14 +43,19 @@ const OPERATOR_LABEL: Record<ComparisonType, string> = {
   notLike: '不包含',
 };
 
+function normalizeType(type: string): string {
+  const normalized = type.trim().toLowerCase();
+  return normalized === 'notlike' ? 'notLike' : normalized;
+}
+
 export function isComparisonType(type: string): type is ComparisonType {
-  return (COMPARISON_TYPES as readonly string[]).includes(type);
+  return (COMPARISON_TYPES as readonly string[]).includes(normalizeType(type));
 }
 
 export function isExpressionType(
   type: string,
 ): type is ConditionExpressionType {
-  return (EXPRESSION_TYPES as readonly string[]).includes(type);
+  return (EXPRESSION_TYPES as readonly string[]).includes(normalizeType(type));
 }
 
 /** 解析条件；空串返回 type='' 表示其他情况 */
@@ -59,13 +66,20 @@ export function parseCondition(raw?: null | string): ConditionParts {
   if (!value.includes('@@')) {
     return { type: 'spel', variable: '', value };
   }
-  const [type = '', body = ''] = value.split('@@');
+  const separator = value.indexOf('@@');
+  const rawType = value.slice(0, separator).trim();
+  const type = normalizeType(rawType);
+  const body = value.slice(separator + 2).trim();
   if (isExpressionType(type)) {
     return { type, variable: '', value: body };
   }
   if (isComparisonType(type)) {
-    const [variable = '', conditionValue = ''] = body.split('|');
-    return { type, variable, value: conditionValue };
+    const divider = body.indexOf('|');
+    return {
+      type,
+      variable: divider < 0 ? body : body.slice(0, divider).trim(),
+      value: divider < 0 ? '' : body.slice(divider + 1).trim(),
+    };
   }
   return { type: '', variable: '', value: '' };
 }
@@ -96,37 +110,117 @@ export function isOtherwiseCondition(raw?: null | string): boolean {
   return parseCondition(raw).type === '';
 }
 
-/** 轻量语法校验；返回 null 表示通过 */
+/** 条件/票签表达式校验：复用安全公式解析器，递归检查模板内的表达式。 */
+export function validateWorkflowExpression(expression: string): null | string {
+  const text = expression.trim();
+  if (!text) return '请填写条件表达式';
+  const wrapped = wrappedTemplate(text);
+  if (wrapped) {
+    return validateWorkflowExpression(wrapped.inner);
+  }
+  if (text.includes('${') || text.includes('#{')) {
+    return validateTemplateSegments(text, true);
+  }
+  return validateFormulaExpression(text, { allowBeanCalls: true });
+}
+
+/** 决策赋值模板校验：允许纯文本与 ${变量}/#{表达式} 混排。 */
+export function validateAssignmentExpression(
+  expression: string,
+): null | string {
+  const text = expression.trim();
+  if (!text) return '请填写表达式';
+  const wrapped = wrappedTemplate(text);
+  if (wrapped) {
+    if (wrapped.prefix === '#')
+      return validateWorkflowExpression(wrapped.inner);
+    if (!wrapped.inner) return '公式模板内容不能为空';
+    return null;
+  }
+  if (text.includes('${') || text.includes('#{')) {
+    return validateTemplateSegments(text, false);
+  }
+  return validateFormulaExpression(text, { allowBeanCalls: true });
+}
+
+/** 条件 DSL 语法校验；返回 null 表示通过。 */
 export function validateConditionDsl(raw?: null | string): null | string {
   const text = (raw ?? '').trim();
   if (!text) return null;
-  if (!text.includes('@@')) {
-    // 纯布尔表达式：后端同样支持，仅做括号校验
-    return isBalanced(text) ? null : '表达式括号不匹配';
-  }
+  if (!text.includes('@@')) return validateWorkflowExpression(text);
+  const separator = text.indexOf('@@');
   const parts = parseCondition(text);
   if (!parts.type) {
-    return `不支持的条件类型：${text.split('@@')[0] || '(空)'}`;
+    return `不支持的条件类型：${text.slice(0, separator).trim() || '(空)'}`;
   }
   if (isComparisonType(parts.type)) {
-    if (!parts.variable) return '请填写条件变量';
-    if (!parts.value) return '请填写条件值';
-    return null;
+    return text.slice(separator + 2).includes('|')
+      ? null
+      : '条件表达式格式应为[变量|值]';
   }
-  if (!parts.value) return '请填写条件表达式';
-  if (!isBalanced(parts.value)) return '表达式括号不匹配';
+  return parts.value ? validateWorkflowExpression(parts.value) : null;
+}
+
+function wrappedTemplate(
+  text: string,
+): null | { inner: string; prefix: '#' | '$' } {
+  if (!['#', '$'].includes(text[0] ?? '') || text[1] !== '{') return null;
+  const end = findTemplateEnd(text, 2);
+  return end === text.length - 1
+    ? { inner: text.slice(2, end).trim(), prefix: text[0] as '#' | '$' }
+    : null;
+}
+
+function validateTemplateSegments(
+  text: string,
+  expressionSemantics: boolean,
+): null | string {
+  let index = 0;
+  while (index < text.length) {
+    const prefix = text[index];
+    if ((prefix === '#' || prefix === '$') && text[index + 1] === '{') {
+      const end = findTemplateEnd(text, index + 2);
+      if (end < 0) return `表达式模板缺少右括号[${text}]`;
+      const inner = text.slice(index + 2, end).trim();
+      if (!inner) return '公式模板内容不能为空';
+      if (prefix === '#' || expressionSemantics) {
+        const error = validateWorkflowExpression(inner);
+        if (error) return error;
+      }
+      index = end + 1;
+      continue;
+    }
+    index += 1;
+  }
   return null;
 }
 
-function isBalanced(expression: string): boolean {
-  let parentheses = 0;
-  let braces = 0;
-  for (const char of expression) {
-    if (char === '(') parentheses++;
-    if (char === ')') parentheses--;
-    if (char === '{') braces++;
-    if (char === '}') braces--;
-    if (parentheses < 0 || braces < 0) return false;
+/** 定位模板右括号，忽略字符串与嵌套花括号。 */
+function findTemplateEnd(text: string, start: number): number {
+  let depth = 0;
+  let quote = '';
+  for (let index = start; index < text.length; index += 1) {
+    const current = text[index];
+    if (quote) {
+      if (current === '\\') {
+        index += 1;
+      } else if (current === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    if (current === "'" || current === '"') {
+      quote = current;
+      continue;
+    }
+    if (current === '{') {
+      depth += 1;
+      continue;
+    }
+    if (current === '}') {
+      if (depth === 0) return index;
+      depth -= 1;
+    }
   }
-  return parentheses === 0 && braces === 0;
+  return -1;
 }

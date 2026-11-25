@@ -376,9 +376,10 @@ public sealed partial class BatchApproveFlowTasksCommandHandler(
         var result = new FlowBatchApproveVo();
         foreach (var taskId in taskIds)
         {
-            var task = await runtime.GetTaskAsync(taskId, cancellationToken);
+            FlowTask? task = null;
             try
             {
+                task = await runtime.GetTaskAsync(taskId, cancellationToken);
                 await mediator.Send(new CompleteFlowTaskCommand(new FlowCompleteBo
                 {
                     TaskId = taskId,

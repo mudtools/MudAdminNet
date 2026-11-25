@@ -6,22 +6,17 @@
 import type { FlowFormUploadResult } from '@/api/workflow/form';
 import type { UploadChangeParam, UploadFile } from 'antdv-next';
 
-import { computed, ref, watch } from 'vue';
+import { computed, getCurrentInstance, ref, watch } from 'vue';
 
 import { flowFormUpload } from '@/api/workflow/form';
 import { Button, message, Upload } from 'antdv-next';
+
+import { registerFormUploadTask } from '../form-runtime';
 
 /** 表单值中的附件引用（与后端 upload 字段校验结构一致） */
 export interface FormAttachment {
   name: string;
   ossId: string;
-  url?: string;
-}
-
-/** 回填值宽容：历史值 ossId 可能是数字 */
-interface FormAttachmentInput {
-  name?: number | string;
-  ossId?: null | number | string;
   url?: string;
 }
 
@@ -34,7 +29,7 @@ const props = withDefaults(
     /** 最多文件数 */
     maxCount?: number;
     /** 表单值 */
-    modelValue?: FormAttachment[] | FormAttachmentInput | null;
+    modelValue?: FormAttachment[] | null;
     /** 是否允许多文件 */
     multiple?: boolean;
     /** 按钮文案 */
@@ -55,21 +50,12 @@ const emit = defineEmits<{
 }>();
 
 const fileList = ref<UploadFile<FlowFormUploadResult>[]>([]);
+const instance = getCurrentInstance();
 
-function toAttachments(
-  value: FormAttachmentInput | FormAttachmentInput[] | null | undefined,
-): FormAttachment[] {
-  const items = Array.isArray(value) ? value : value ? [value] : [];
-  return items
-    .filter((item) => item && String(item.ossId ?? '') !== '')
-    .map((item) => ({
-      name:
-        typeof item.name === 'string' && item.name
-          ? item.name
-          : String(item.ossId),
-      ossId: String(item.ossId),
-      url: typeof item.url === 'string' ? item.url : undefined,
-    }));
+function toAttachments(value?: FormAttachment[] | null): FormAttachment[] {
+  return (value ?? []).filter(
+    (item) => typeof item.ossId === 'string' && item.ossId !== '',
+  );
 }
 
 function toFileList(attachments: FormAttachment[]) {
@@ -82,9 +68,7 @@ function toFileList(attachments: FormAttachment[]) {
 }
 
 /** 上传中的文件不能被外部回写覆盖（否则进度项会消失） */
-function syncFromModel(
-  value: FormAttachmentInput | FormAttachmentInput[] | null | undefined,
-) {
+function syncFromModel(value?: FormAttachment[] | null) {
   if (fileList.value.some((file) => file.status === 'uploading')) {
     return;
   }
@@ -107,7 +91,7 @@ function handleChange({
     if (response?.ossId) {
       attachments.push({
         name: response.fileName || file.name,
-        ossId: String(response.ossId),
+        ossId: response.ossId,
         url: response.url,
       });
       continue;
@@ -120,16 +104,24 @@ function handleChange({
   emit('update:modelValue', attachments);
 }
 
-async function customRequest(options: any) {
-  try {
-    const result = await flowFormUpload(options.file);
-    options.onSuccess?.(result);
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '附件上传失败');
-    options.onError?.(
-      error instanceof Error ? error : new Error('附件上传失败'),
-    );
-  }
+function customRequest(options: any) {
+  const root =
+    instance?.proxy?.$el instanceof HTMLElement
+      ? instance.proxy.$el.closest<HTMLElement>('[data-workflow-form-root]')
+      : null;
+  const task = (async () => {
+    try {
+      const result = await flowFormUpload(options.file);
+      options.onSuccess?.(result);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '附件上传失败');
+      options.onError?.(
+        error instanceof Error ? error : new Error('附件上传失败'),
+      );
+    }
+  })();
+  registerFormUploadTask(root, task);
+  return task;
 }
 
 const uploadDisabled = computed(

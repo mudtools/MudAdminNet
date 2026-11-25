@@ -181,22 +181,57 @@ public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider)
         return affected > 0;
     }
 
-    public async Task<bool> SaveVersionContentAsync(long versionId, string? formContent,
+    public async Task<bool> SaveVersionContentAsync(FlowFormVersionRecord version, string? formContent,
         CancellationToken ct = default)
     {
         var affected = await fsql.Update<FlowFormVersionRecord>()
             .Set(a => a.FormContent, formContent)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == versionId)
+            .Where(a => a.Id == version.Id
+                        && a.FormId == version.FormId
+                        && a.IsPublish == FlowFormVersionRecord.Draft
+                        && a.UpdateTime == version.UpdateTime)
             .ExecuteAffrowsAsync(ct);
         return affected > 0;
     }
 
-    /// <summary>发布版本：旧发布版本转失效 → 目标版本发布 → 表头固定当前版本（同一事务）</summary>
+    /// <summary>
+    /// 发布版本：先对目标草稿和表头快照做 CAS，再使旧发布版本失效。
+    /// 任一 CAS 失败都抛冲突异常，由命令事务回滚，避免返回 false 却已写入部分数据。
+    /// </summary>
     public async Task<bool> PublishAsync(FlowForm form, FlowFormVersionRecord version,
-        CancellationToken ct = default)
+        FlowFormPublishExpected expected, CancellationToken ct = default)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var published = await fsql.Update<FlowFormVersionRecord>()
+            .Set(a => a.IsPublish, FlowFormVersionRecord.Published)
+            .Set(a => a.PublishedAt, version.PublishedAt)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.Id == version.Id
+                        && a.FormId == form.Id
+                        && a.IsPublish == FlowFormVersionRecord.Draft
+                        && a.UpdateTime == version.UpdateTime)
+            .ExecuteAffrowsAsync(ct);
+        if (published == 0)
+        {
+            throw new ConcurrencyConflictException("表单草稿已被其他操作修改，请刷新后重试");
+        }
+
+        var updated = await fsql.Update<FlowForm>()
+            .Set(a => a.IsPublish, form.IsPublish)
+            .Set(a => a.CurrentVersionId, form.CurrentVersionId)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.Id == form.Id
+                        && (a.DelFlag == null || a.DelFlag != "1")
+                        && a.IsPublish == expected.IsPublish
+                        && a.CurrentVersionId == expected.CurrentVersionId
+                        && a.UpdateTime == expected.UpdateTime)
+            .ExecuteAffrowsAsync(ct);
+        if (updated == 0)
+        {
+            throw new ConcurrencyConflictException("表单已被其他操作修改，请刷新后重试");
+        }
+
         await fsql.Update<FlowFormVersionRecord>()
             .Set(a => a.IsPublish, FlowFormVersionRecord.Invalid)
             .Set(a => a.UpdateTime, now)
@@ -204,39 +239,46 @@ public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider)
                         && a.IsPublish == FlowFormVersionRecord.Published
                         && a.Id != version.Id)
             .ExecuteAffrowsAsync(ct);
-        var published = await fsql.Update<FlowFormVersionRecord>()
-            .Set(a => a.IsPublish, FlowFormVersionRecord.Published)
-            .Set(a => a.PublishedAt, version.PublishedAt)
-            .Set(a => a.UpdateTime, now)
-            .Where(a => a.Id == version.Id)
-            .ExecuteAffrowsAsync(ct);
-        var updated = await fsql.Update<FlowForm>()
-            .Set(a => a.IsPublish, form.IsPublish)
-            .Set(a => a.CurrentVersionId, form.CurrentVersionId)
-            .Set(a => a.UpdateTime, now)
-            .Where(a => a.Id == form.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .ExecuteAffrowsAsync(ct);
-        return published > 0 && updated > 0;
+        return true;
     }
 
     public async Task<bool> InvalidateAsync(FlowForm form, FlowFormVersionRecord? currentVersion,
         CancellationToken ct = default)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        if (currentVersion is not null)
+        if (currentVersion is null)
         {
-            await fsql.Update<FlowFormVersionRecord>()
-                .Set(a => a.IsPublish, FlowFormVersionRecord.Invalid)
-                .Set(a => a.UpdateTime, now)
-                .Where(a => a.Id == currentVersion.Id)
-                .ExecuteAffrowsAsync(ct);
+            throw new ConcurrencyConflictException("表单当前版本不存在，请刷新后重试");
         }
+
+        // 表头先按发布态、当前版本与更新时间做 CAS；任一步失败均抛冲突并由命令事务回滚。
         var affected = await fsql.Update<FlowForm>()
             .Set(a => a.IsPublish, form.IsPublish)
             .Set(a => a.UpdateTime, now)
-            .Where(a => a.Id == form.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .Where(a => a.Id == form.Id
+                        && (a.DelFlag == null || a.DelFlag != "1")
+                        && a.IsPublish == FlowForm.Published
+                        && a.CurrentVersionId == form.CurrentVersionId
+                        && a.UpdateTime == form.UpdateTime)
             .ExecuteAffrowsAsync(ct);
-        return affected > 0;
+        if (affected == 0)
+        {
+            throw new ConcurrencyConflictException("表单已被其他操作修改，请刷新后重试");
+        }
+
+        var invalidated = await fsql.Update<FlowFormVersionRecord>()
+            .Set(a => a.IsPublish, FlowFormVersionRecord.Invalid)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.Id == currentVersion.Id
+                        && a.FormId == form.Id
+                        && a.IsPublish == FlowFormVersionRecord.Published
+                        && a.UpdateTime == currentVersion.UpdateTime)
+            .ExecuteAffrowsAsync(ct);
+        if (invalidated == 0)
+        {
+            throw new ConcurrencyConflictException("表单版本已被其他操作修改，请刷新后重试");
+        }
+        return true;
     }
 
     /// <summary>删除草稿表单：物理删除版本行与表头（释放 form_code 唯一键以便重建）</summary>

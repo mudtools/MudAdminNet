@@ -8,7 +8,7 @@ import type { RemoteOptionItem } from '@/api/workflow/form/model';
 
 import { onMounted, ref, watch } from 'vue';
 
-import { flowFormOptions } from '@/api/workflow/form';
+import { flowFormOptions, flowFormOptionSources } from '@/api/workflow/form';
 import { Select } from 'antdv-next';
 
 const props = withDefaults(
@@ -42,6 +42,28 @@ const SOURCE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const options = ref<RemoteOptionItem[]>([]);
 const loading = ref(false);
 let requestSeq = 0;
+let sourceKeysRequest: Promise<Set<string>> | undefined;
+const sourceKeys = new Set<string>();
+
+async function loadSourceKeys() {
+  if (!sourceKeysRequest) {
+    sourceKeysRequest = flowFormOptionSources().then((rows) => {
+      sourceKeys.clear();
+      for (const row of rows ?? []) {
+        const key = row?.sourceKey?.trim();
+        if (key && SOURCE_KEY_PATTERN.test(key)) {
+          sourceKeys.add(key);
+        }
+      }
+      return sourceKeys;
+    });
+    void sourceKeysRequest.catch(() => {
+      sourceKeys.clear();
+      sourceKeysRequest = undefined;
+    });
+  }
+  return sourceKeysRequest;
+}
 
 function normalizeOptions(rows: unknown): RemoteOptionItem[] {
   if (!Array.isArray(rows)) {
@@ -62,14 +84,19 @@ function normalizeOptions(rows: unknown): RemoteOptionItem[] {
 }
 
 async function loadOptions() {
+  const current = ++requestSeq;
+  options.value = [];
+  loading.value = false;
   const sourceKey = props.sourceKey.trim();
   if (!SOURCE_KEY_PATTERN.test(sourceKey)) {
-    options.value = [];
     return;
   }
-  const current = ++requestSeq;
   loading.value = true;
   try {
+    const registeredKeys = await loadSourceKeys();
+    if (current !== requestSeq || !registeredKeys.has(sourceKey)) {
+      return;
+    }
     const rows = await flowFormOptions(sourceKey);
     if (current === requestSeq) {
       options.value = normalizeOptions(rows);

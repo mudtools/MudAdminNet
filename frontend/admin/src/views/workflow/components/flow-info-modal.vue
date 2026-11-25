@@ -1,6 +1,6 @@
 <!-- 弹窗查看流程信息 -->
 <script setup lang="ts">
-import type { TaskInfo } from '@/api/workflow/task/model';
+import type { FlowInstanceInfo } from '@/api/workflow/instance/model';
 
 import { ref } from 'vue';
 
@@ -14,7 +14,7 @@ interface ModalProps {
   businessId: string;
 }
 
-const taskInfo = ref<TaskInfo>();
+const taskInfo = ref<FlowInstanceInfo>();
 
 const [BasicModal, modalApi] = useVbenModal({
   title: '流程信息',

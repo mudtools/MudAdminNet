@@ -141,7 +141,7 @@ watch(
       >
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium">
-            {{ item.approverName || item.approveName || item.approver }}
+            {{ item.approverName || item.approver }}
           </span>
           <span class="text-muted-foreground text-xs">{{
             item.createTime

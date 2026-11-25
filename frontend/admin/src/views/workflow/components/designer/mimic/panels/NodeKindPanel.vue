@@ -15,7 +15,7 @@ import {
   listenerList,
   nodeExt,
 } from '@/api/workflow/designer';
-import { Button, Input, Modal, Select, Tag } from 'antdv-next';
+import { Alert, Button, Input, Modal, Select, Tag } from 'antdv-next';
 
 import ListenerRows from '../../property/listener-rows.vue';
 import NodeExtList from '../../property/node-ext-list.vue';
@@ -75,14 +75,28 @@ const nameError = computed(() =>
 const permissionError = computed(() =>
   firstFieldError(editor.issues.value, stepId.value, 'permissionFlag'),
 );
+const formPathError = computed(() =>
+  firstFieldError(editor.issues.value, stepId.value, 'formPath'),
+);
+const automationError = computed(() =>
+  firstFieldError(editor.issues.value, stepId.value, 'automation'),
+);
+const automationRawError = computed(() => {
+  if (
+    kind.value !== 'automation' ||
+    !step.value ||
+    step.value.automation !== undefined
+  )
+    return '';
+  const raw = step.value.ext?.AutomationEnum;
+  if (raw === undefined) return '';
+  return `自动化动作配置无法解析，已保留原文；重新添加或编辑动作后将替换原文。${String(raw)}`;
+});
 const subProcessCodeError = computed(() =>
   firstFieldError(editor.issues.value, stepId.value, 'subProcessCode'),
 );
 const subProcessVersionError = computed(() =>
   firstFieldError(editor.issues.value, stepId.value, 'subProcessVersion'),
-);
-const subProcessRatioError = computed(() =>
-  firstFieldError(editor.issues.value, stepId.value, 'subProcessRatio'),
 );
 const subProcessInputError = computed(() =>
   firstFieldError(editor.issues.value, stepId.value, 'subProcessInput'),
@@ -106,6 +120,9 @@ const listeners = ref<ListenerVo[]>([]);
 const rows = ref<ListenerRow[]>([]);
 const ext = ref<Record<string, any>>({});
 const extList = ref<ChildNodeVo[]>([]);
+const extListComponent = ref<null | { validate?: () => Promise<boolean> }>(
+  null,
+);
 const fieldPermissions = ref<FieldPermissionRow[]>([]);
 let initialized = false;
 
@@ -131,10 +148,53 @@ const subProcessVersionPolicy = subProcessField(
 const subProcessVersion = subProcessField('SubProcessVersion');
 const subProcessInput = subProcessField('SubProcessInput');
 const subProcessOutput = subProcessField('SubProcessOutput');
-const subProcessRatio = computed({
-  get: () => extText(ext.value, 'SubProcessCompleteRatio').trim() || '1',
-  set: (value: string) => patchExt('SubProcessCompleteRatio', value.trim()),
+
+type FormMode = 'business' | 'follow' | 'online';
+
+const formMode = computed<FormMode>(() => {
+  if (step.value?.formCustom === 'Y') return 'online';
+  if (step.value?.formCustom === 'N') return 'business';
+  return 'follow';
 });
+const formModeOptions = computed(() => [
+  { label: '跟随流程', value: 'follow' },
+  { label: '业务表单', value: 'business' },
+  {
+    label: '在线表单（沿用流程默认表单）',
+    value: 'online',
+    disabled: editor.document.value.formCustom !== 'Y',
+  },
+]);
+const publishedFormOptions = computed(() => {
+  const id = editor.document.value.formPath;
+  return editor.document.value.formCustom === 'Y' && id
+    ? [{ label: '流程默认在线表单', value: id }]
+    : [];
+});
+
+function changeFormMode(value: unknown) {
+  if (value === 'follow' || value === 'business' || value === 'online') {
+    setFormMode(value);
+  }
+}
+
+function setFormMode(mode: FormMode) {
+  commitStep((target) => {
+    if (mode === 'follow') {
+      target.formCustom = '';
+      target.formPath = '';
+      return;
+    }
+    target.formCustom = mode === 'business' ? 'N' : 'Y';
+    if (mode === 'online') {
+      target.formPath = editor.document.value.formPath ?? '';
+      return;
+    }
+    if (/^\d+$/.test(target.formPath ?? '')) {
+      target.formPath = '';
+    }
+  });
+}
 
 const VERSION_POLICY_OPTIONS = [
   { label: '最新已发布版本', value: 'latest' },
@@ -351,6 +411,12 @@ onMounted(async () => {
   }
   await syncStep();
 });
+
+async function validate(): Promise<boolean> {
+  return (await extListComponent.value?.validate?.()) ?? true;
+}
+
+defineExpose({ validate });
 </script>
 
 <template>
@@ -413,7 +479,7 @@ onMounted(async () => {
       <template v-if="kind === 'subProcess'">
         <div class="flex flex-col gap-2">
           <span class="text-muted-foreground text-xs">
-            经过该节点时启动子流程，子流程办结后按完成比例继续
+            经过该节点时启动子流程，子流程办结后继续
           </span>
           <div class="flex flex-col gap-1">
             <span class="text-muted-foreground text-xs">子流程编码</span>
@@ -486,21 +552,6 @@ onMounted(async () => {
               {{ subProcessOutputError }}
             </span>
           </div>
-          <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">
-              完成比例（0~1，默认 1）
-            </span>
-            <Input
-              v-model:value="subProcessRatio"
-              size="small"
-              placeholder="1"
-              :disabled="editor.disabled"
-              :status="subProcessRatioError ? 'error' : undefined"
-            />
-            <span v-if="subProcessRatioError" class="text-xs text-red-500">
-              {{ subProcessRatioError }}
-            </span>
-          </div>
         </div>
       </template>
 
@@ -513,8 +564,20 @@ onMounted(async () => {
             添加动作
           </Button>
         </div>
-        <span v-if="actions.length === 0" class="text-xs text-red-500">
+        <Alert
+          v-if="automationRawError"
+          type="warning"
+          show-icon
+          :message="automationRawError"
+        />
+        <span
+          v-if="actions.length === 0 && !automationRawError"
+          class="text-xs text-red-500"
+        >
           至少配置一个自动化动作
+        </span>
+        <span v-if="automationError" class="text-xs text-red-500">
+          {{ automationError }}
         </span>
         <AutomationActionEditor
           v-for="(action, index) in actions"
@@ -541,13 +604,41 @@ onMounted(async () => {
           />
         </div>
         <div v-if="kind !== 'subProcess'" class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">表单路径</span>
+          <span class="text-muted-foreground text-xs">节点表单</span>
+          <Select
+            :value="formMode"
+            size="small"
+            :options="formModeOptions"
+            :disabled="editor.disabled"
+            @update:value="changeFormMode"
+          />
           <Input
+            v-if="formMode === 'business'"
             v-model:value="formPath"
             size="small"
-            placeholder="/workflow/form/xxx"
+            placeholder="业务表单路由，如 /workflow/leave"
             :disabled="editor.disabled"
+            :status="formPathError ? 'error' : undefined"
           />
+          <Select
+            v-if="formMode === 'online'"
+            v-model:value="formPath"
+            size="small"
+            :options="publishedFormOptions"
+            :disabled="editor.disabled"
+            show-search
+            allow-clear
+            placeholder="选择已发布的在线表单"
+          />
+          <span
+            v-if="formMode === 'follow'"
+            class="text-muted-foreground text-xs"
+          >
+            使用流程定义级表单绑定
+          </span>
+          <span v-if="formPathError" class="text-xs text-red-500">
+            {{ formPathError }}
+          </span>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-muted-foreground text-xs">监听器</span>
@@ -560,6 +651,7 @@ onMounted(async () => {
         <div v-if="extList.length > 0" class="flex flex-col gap-1">
           <span class="text-muted-foreground text-xs">扩展属性</span>
           <NodeExtList
+            ref="extListComponent"
             :model-value="ext"
             :disabled="editor.disabled"
             :form-list="

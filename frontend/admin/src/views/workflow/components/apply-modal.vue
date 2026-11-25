@@ -1,5 +1,4 @@
 <!-- 流程发起(启动)的弹窗 -->
-
 <script setup lang="ts">
 import type { User } from '@/api/system/user/model';
 import type { CompleteTaskReqData } from '@/api/workflow/task/model';
@@ -11,19 +10,13 @@ import { completeTask, getTaskByTaskId } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FileUpload } from '@/components/upload';
 import { FORM_LABEL_COL } from '@/constants';
-import { CheckboxGroup, Form, FormItem } from 'antdv-next';
+import { Alert, Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 
 import { CopyComponent } from '.';
 
 interface Emits {
-  /**
-   * 完成
-   */
   complete: [];
-  /**
-   * 取消 此时已经变成草稿状态了
-   */
   cancel: [];
 }
 
@@ -31,34 +24,27 @@ const emit = defineEmits<Emits>();
 
 interface ModalProps {
   taskId: string;
-  /** 节点级默认流程变量（流程变量会被带进本次办理） */
-  taskVariables: Record<string, any>;
-  /** 本次办理补充的流程变量（与 taskVariables 合并后提交） */
+  /** 本次办理补充的流程变量，与节点默认变量 varList 合并后提交 */
   variables?: Record<string, any>;
 }
 
 interface FormData {
   attachment?: string;
   flowCopyList: User[];
-  messageType: string[];
 }
 
 function getDefaultValues(): FormData {
   return {
     attachment: '',
     flowCopyList: [],
-    messageType: ['1'],
   };
 }
 
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const copyPermission = ref(false);
-
-// 引擎当前只投递站内信（WarmFlowEngine 按 messageType 含 "1" 处理）；
-// 邮件/短信属平台 P3 通道能力，未接入前不展示选项，避免"选了没效果"。
-const messageTypeOptions = [{ disabled: true, label: '站内信', value: '1' }];
-
+const defaultVariables = ref<Record<string, string>>({});
+const openError = ref('');
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -75,45 +61,53 @@ const [BasicModal, modalApi] = useVbenModal({
       handleReset();
       return null;
     }
+    handleReset();
     modalApi.modalLoading(true);
-
-    const { taskId } = modalApi.getData() as ModalProps;
-
-    const resp = await getTaskByTaskId(taskId);
-    const buttonPermissions: Record<string, boolean> = {};
-    resp.buttonList.forEach((item) => {
-      buttonPermissions[item.code] = item.show;
-    });
-
-    copyPermission.value = buttonPermissions?.copy ?? false;
-
-    modalApi.modalLoading(false);
+    try {
+      const { taskId } = modalApi.getData() as ModalProps;
+      const resp = await getTaskByTaskId(taskId);
+      const buttonPermissions = Object.fromEntries(
+        (resp.buttonList ?? []).map((code) => [code, true]),
+      );
+      copyPermission.value = buttonPermissions.copy === true;
+      defaultVariables.value = { ...(resp.varList ?? {}) };
+    } catch (error) {
+      openError.value =
+        error instanceof Error ? error.message : '发起任务信息加载失败';
+    } finally {
+      modalApi.modalLoading(false);
+    }
   },
 });
 
 async function handleSubmit() {
+  if (openError.value) {
+    window.message.warning('发起任务信息加载失败，请重新打开后再提交');
+    return;
+  }
   try {
     modalApi.modalLoading(true);
-    const { messageType, flowCopyList, attachment } = cloneDeep(formData.value);
-    const { taskId, taskVariables, variables } =
-      modalApi.getData() as ModalProps;
-    const flowCCList = flowCopyList.map((item) => ({
-      userId: item.userId,
-      userName: item.nickName,
-    }));
-    const requestData = {
-      fileId: attachment,
-      messageType,
-      flowCopyList: flowCCList,
+    await formInstance.value?.validate();
+    const { flowCopyList, attachment } = cloneDeep(formData.value);
+    const { taskId, variables } = modalApi.getData() as ModalProps;
+    const requestData: CompleteTaskReqData = {
       taskId,
-      taskVariables,
-      variables,
-    } as CompleteTaskReqData;
+      skipType: 'PASS',
+      fileId: attachment || undefined,
+      messageType: ['1'],
+      flowCopyList: flowCopyList.map((item) => ({
+        userId: item.userId,
+        userName: item.nickName,
+      })),
+      variables: { ...defaultVariables.value, ...variables },
+    };
     await completeTask(requestData);
     modalApi.close();
     emit('complete');
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error ? error.message : '流程发起失败，请稍后重试',
+    );
   } finally {
     modalApi.modalLoading(false);
   }
@@ -122,19 +116,22 @@ async function handleSubmit() {
 function handleReset() {
   formData.value = getDefaultValues();
   copyPermission.value = false;
+  defaultVariables.value = {};
+  openError.value = '';
   formInstance.value?.resetFields();
 }
 </script>
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="通知方式" name="messageType">
-        <CheckboxGroup
-          :options="messageTypeOptions"
-          v-model:value="formData.messageType"
-        />
-      </FormItem>
       <FormItem label="附件上传" name="attachment" class="items-start">
         <FileUpload
           :accept="uploadAccept"

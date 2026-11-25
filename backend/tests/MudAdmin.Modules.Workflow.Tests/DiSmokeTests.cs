@@ -194,7 +194,6 @@ public class DiSmokeTests
         Assert.Equal("flow_his_task", fsql.CodeFirst.GetTableByEntity(typeof(FlowHisTask))!.DbName);
         Assert.Equal("flow_task", fsql.CodeFirst.GetTableByEntity(typeof(FlowTask))!.DbName);
         Assert.Equal("flow_task_user", fsql.CodeFirst.GetTableByEntity(typeof(FlowTaskUser))!.DbName);
-        Assert.Equal("flow_instance_biz_ext", fsql.CodeFirst.GetTableByEntity(typeof(FlowInstanceBizExt))!.DbName);
         Assert.Equal("test_leave", fsql.CodeFirst.GetTableByEntity(typeof(TestLeave))!.DbName);
         Assert.Equal("flow_event_wait", fsql.CodeFirst.GetTableByEntity(typeof(FlowEventWait))!.DbName);
     }

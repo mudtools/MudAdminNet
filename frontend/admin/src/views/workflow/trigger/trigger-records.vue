@@ -27,6 +27,7 @@ const pageNum = ref(1);
 const pageSize = ref(10);
 const status = ref('');
 const loading = ref(false);
+let loadRequestSeq = 0;
 
 const columns: TableProps['columns'] = [
   {
@@ -73,20 +74,29 @@ const pagination = computed(() => ({
 }));
 
 async function load() {
-  if (!triggerId.value) {
+  const current = ++loadRequestSeq;
+  const id = triggerId.value;
+  rows.value = [];
+  total.value = 0;
+  if (!id) {
+    loading.value = false;
     return;
   }
   loading.value = true;
   try {
-    const result = await flowTriggerRecords(triggerId.value, {
+    const result = await flowTriggerRecords(id, {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
       status: status.value || undefined,
     });
-    rows.value = result.rows ?? [];
-    total.value = result.total ?? 0;
+    if (current === loadRequestSeq) {
+      rows.value = result.rows ?? [];
+      total.value = result.total ?? 0;
+    }
   } finally {
-    loading.value = false;
+    if (current === loadRequestSeq) {
+      loading.value = false;
+    }
   }
 }
 
@@ -105,8 +115,11 @@ const [BasicModal, modalApi] = useVbenModal({
   footer: false,
   async onOpenChange(isOpen) {
     if (!isOpen) {
+      ++loadRequestSeq;
+      loading.value = false;
       return null;
     }
+    ++loadRequestSeq;
     const data = modalApi.getData() as { id: string; name?: string };
     triggerId.value = data.id;
     triggerName.value = data.name ?? '';
@@ -115,6 +128,8 @@ const [BasicModal, modalApi] = useVbenModal({
     await load();
   },
   onClosed() {
+    ++loadRequestSeq;
+    loading.value = false;
     rows.value = [];
     total.value = 0;
     triggerId.value = null;

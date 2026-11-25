@@ -1,5 +1,6 @@
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -43,6 +44,29 @@ public class WorkflowTimeoutTests
         Assert.Equal(WorkflowEventWaitStatus.Waiting, wait.Status);
         Assert.Equal(WorkflowEventTriggerType.After, wait.TriggerType);
         Assert.Equal(baseline.AddHours(2), wait.NextTriggerAt);
+    }
+
+    [Theory]
+    [InlineData("transferTo:")]
+    [InlineData("transferTo:   ")]
+    [InlineData("unknown")]
+    public void 非法超时策略_保存与运行期均拒绝(string action)
+    {
+        var node = Node($"[{{\"code\":\"timeout\",\"value\":\"PT2H\"}},{{\"code\":\"timeoutAction\",\"value\":\"{action}\"}}]");
+
+        Assert.Throws<DomainException>(() => WorkflowNodeTimeout.EnsureValid(node));
+        Assert.Throws<DomainException>(() => WorkflowNodeTimeout.ParsePlan(node));
+        Assert.Throws<DomainException>(() => WorkflowNodeTimeout.CreateWaits(node, 9, 10, 11, DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void 合法转办策略_应保留目标()
+    {
+        var plan = WorkflowNodeTimeout.ParsePlan(Node(
+            "[{\"code\":\"timeout\",\"value\":\"PT2H\"},{\"code\":\"timeoutAction\",\"value\":\"transferTo:leader\"}]"));
+
+        Assert.Equal(WorkflowTimeoutAction.TransferTo, plan!.Action);
+        Assert.Equal("leader", plan.TransferFlag);
     }
 
     [Fact]

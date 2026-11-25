@@ -187,10 +187,8 @@ async function handleStartWorkFlow() {
           businessId: leaveResp!.id,
           flowCode: LEAVE_FLOW_CODE,
           variables: taskVariables,
-          flowInstanceBizExtBo: {
-            businessTitle: `请假申请 ${leaveResp!.startDate}~${leaveResp!.endDate}`,
-            businessCode: leaveResp!.applyCode,
-          },
+          businessTitle: `请假申请 ${leaveResp!.startDate}~${leaveResp!.endDate}`,
+          businessCode: leaveResp!.applyCode,
         };
         const { taskId } = await startWorkFlow(startWorkFlowData);
         // 打开窗口

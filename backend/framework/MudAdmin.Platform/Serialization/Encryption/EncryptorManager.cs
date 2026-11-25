@@ -23,7 +23,10 @@ public sealed class EncryptorManager
     public EncryptorManager(IOptions<EncryptionOptions> options)
     {
         _options = options.Value;
-        _options.Validate();
+        if (_options.Enabled)
+        {
+            _options.Validate();
+        }
     }
 
     /// <summary>默认算法（配置为 Default 时退化为源端默认 BASE64）</summary>

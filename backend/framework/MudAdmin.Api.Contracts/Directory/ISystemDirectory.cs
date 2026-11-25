@@ -35,6 +35,10 @@ public interface ISystemDirectory
     Task<IReadOnlyDictionary<long, string>> GetUserNamesAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
 
+    /// <summary>存在且启用的用户 id（排除逻辑删除与停用用户；供跨模块写入前校验）</summary>
+    Task<IReadOnlyList<long>> GetEnabledUserIdsAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
     /// <summary>角色名称映射（id → 名称）</summary>
     Task<IReadOnlyDictionary<long, string>> GetRoleNamesAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
@@ -58,6 +62,9 @@ public interface ISystemDirectory
     /// <summary>岗位下用户 id（流程办理人 post: 前缀解析）</summary>
     Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
         CancellationToken ct = default);
+
+    /// <summary>用户直属部门 id（后台触发器按实际发起人解析，不依赖当前登录用户；用户不存在返回 null）。</summary>
+    Task<long?> GetUserDeptIdAsync(long userId, CancellationToken ct = default);
 
     /// <summary>用户直属上级 id（流程办理人 manager 标记与 level:manager 逐级解析；未配置返回 null）</summary>
     Task<long?> GetUserManagerIdAsync(long userId, CancellationToken ct = default);

@@ -9,7 +9,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// <summary>新增流程连接器（编码唯一；地址/Header/凭据按 ADR-08 校验）</summary>
 public sealed record AddFlowConnectorCommand(FlowConnectorBo Body) : ICommand<long>, ITransactionalCommand;
 
-/// <summary>修改流程连接器（编码唯一，排除自身；凭据密钥留空保持原值）</summary>
+/// <summary>修改流程连接器（编码唯一，排除自身；同类型密钥留空保留，切换类型必须重输）</summary>
 public sealed record UpdateFlowConnectorCommand(FlowConnectorBo Body) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>批量删除流程连接器（逻辑删除）</summary>
@@ -53,9 +53,16 @@ public sealed class AddFlowConnectorCommandHandler(
         entity.RetryCount = body.RetryCount ?? existing?.RetryCount ?? 0;
         entity.CredentialType = (body.CredentialType?.Trim() ?? WorkflowConnectorCredentialType.None).ToUpperInvariant();
         var secret = body.CredentialSecret?.Trim();
-        entity.CredentialSecret = string.IsNullOrEmpty(secret) && existing is not null
-            ? existing.CredentialSecret
-            : string.IsNullOrEmpty(secret) ? null : secret;
+        var sameCredentialType = existing is not null
+                                 && string.Equals(existing.CredentialType, entity.CredentialType,
+                                     StringComparison.OrdinalIgnoreCase);
+        entity.CredentialSecret = entity.CredentialType == WorkflowConnectorCredentialType.None
+            ? null
+            : !string.IsNullOrEmpty(secret)
+                ? secret
+                : sameCredentialType && !body.ClearCredentialSecret
+                    ? existing!.CredentialSecret
+                    : null;
         entity.Signature = string.IsNullOrWhiteSpace(body.Signature) ? null : body.Signature.Trim();
         entity.Enabled = body.Enabled ?? existing?.Enabled ?? 1;
         var remark = body.Remark?.Trim();
@@ -123,9 +130,19 @@ public sealed class TestFlowConnectorCommandHandler(
     {
         var connector = await repository.GetConnectorAsync(command.Id, cancellationToken)
                         ?? throw new ServiceException("连接器不存在");
+        if (connector.Enabled != 1)
+        {
+            return new FlowConnectorTestVo { Success = false, Message = "连接器已停用，禁止测试" };
+        }
         try
         {
-            var result = await executor.CallAsync(connector, command.Body.Path, command.Body.Body,
+            var path = command.Body.Path?.Trim();
+            if (!string.IsNullOrEmpty(path)
+                && (Uri.TryCreate(path, UriKind.Absolute, out _) || path.StartsWith("//", StringComparison.Ordinal)))
+            {
+                return new FlowConnectorTestVo { Success = false, Message = "连通性测试路径只允许相对路径" };
+            }
+            var result = await executor.CallAsync(connector, path, command.Body.Body,
                 new Dictionary<string, object?>(), null, cancellationToken);
             return new FlowConnectorTestVo { Success = true, StatusCode = result.StatusCode, Body = result.Body };
         }

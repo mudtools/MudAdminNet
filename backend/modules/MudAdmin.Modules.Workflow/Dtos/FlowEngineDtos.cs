@@ -12,14 +12,11 @@ public class FlowStartBo
     /// <summary>业务 id（业务表主键字符串）</summary>
     public string? BusinessId { get; set; }
 
-    /// <summary>业务编码（写入 flow_instance_biz_ext）</summary>
+    /// <summary>业务编码（列表展示与业务检索）</summary>
     public string? BusinessCode { get; set; }
 
-    /// <summary>业务标题（写入 flow_instance_biz_ext）</summary>
+    /// <summary>业务标题（列表展示）</summary>
     public string? BusinessTitle { get; set; }
-
-    /// <summary>业务扩展（前端 StartWorkFlowReqData.flowInstanceBizExtBo：businessCode/businessTitle）</summary>
-    public FlowInstanceBizExtBo? FlowInstanceBizExtBo { get; set; }
 
     /// <summary>流程变量</summary>
     public Dictionary<string, object?>? Variables { get; set; }
@@ -245,16 +242,6 @@ public class FlowVariableBo
 
     /// <summary>变量值（前端按所选类型提交，保留 JSON 结构）</summary>
     public object? Value { get; set; }
-}
-
-/// <summary>流程业务扩展入参（前端 StartWorkFlowReqData.flowInstanceBizExtBo）</summary>
-public class FlowInstanceBizExtBo
-{
-    /// <summary>业务编码</summary>
-    public string? BusinessCode { get; set; }
-
-    /// <summary>业务标题</summary>
-    public string? BusinessTitle { get; set; }
 }
 
 /// <summary>抄送人（源 FlowCopyBo：userId + 展示名）</summary>

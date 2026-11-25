@@ -49,6 +49,16 @@ public class WorkflowFormFormulaTests
     }
 
     [Fact]
+    public void 公式不得跨层引用子表单字段()
+    {
+        var error = Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"inputNumber\",\"field\":\"total\",\"calculate\":{\"expr\":\"detail + 1\"}}," +
+            "{\"type\":\"group\",\"field\":\"meta\",\"props\":{\"rule\":[" +
+            "{\"type\":\"inputNumber\",\"field\":\"detail\"}]}}]")));
+        Assert.Contains("不存在的字段 detail", error.Message);
+    }
+
+    [Fact]
     public void 公式循环引用应拒绝()
     {
         var error = Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(

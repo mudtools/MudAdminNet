@@ -144,7 +144,7 @@ public sealed class WorkflowFormAiSchemaTests
     {
         const string schema =
             "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[{\"type\":\"input\",\"field\":\"title\",\"title\":\"标题\"}]}";
-        var handler = new GenerateFormSchemaCommandHandler(null!, new FakeGenerator(true, schema, "m"));
+        var handler = new GenerateFormSchemaCommandHandler(null!, new FakeGenerator(true, schema, "m"), []);
 
         var result = await handler.Handle(
             new GenerateFormSchemaCommand(null, new() { Prompt = "生成一个请假申请表单" }), CancellationToken.None);
@@ -158,7 +158,7 @@ public sealed class WorkflowFormAiSchemaTests
     public async Task 生成结果未通过校验_按失败返回()
     {
         var handler = new GenerateFormSchemaCommandHandler(null!,
-            new FakeGenerator(true, "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[{\"type\":\"script\"}]}", null));
+            new FakeGenerator(true, "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[{\"type\":\"script\"}]}", null), []);
 
         var result = await handler.Handle(
             new GenerateFormSchemaCommand(null, new() { Prompt = "生成一个请假申请表单" }), CancellationToken.None);
@@ -170,7 +170,7 @@ public sealed class WorkflowFormAiSchemaTests
     [Fact]
     public async Task 描述过短_拒绝()
     {
-        var handler = new GenerateFormSchemaCommandHandler(null!, new FakeGenerator(true, "{}", null));
+        var handler = new GenerateFormSchemaCommandHandler(null!, new FakeGenerator(true, "{}", null), []);
         await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(() => handler.Handle(
             new GenerateFormSchemaCommand(null, new() { Prompt = "短" }), CancellationToken.None).AsTask());
     }

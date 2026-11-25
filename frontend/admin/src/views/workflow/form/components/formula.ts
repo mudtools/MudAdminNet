@@ -166,12 +166,26 @@ function tokenize(expression: string): Token[] {
     }
     if (current === "'" || current === '"') {
       const quote = current;
-      const start = (index += 1);
-      while (index < expression.length && expression[index] !== quote) {
+      index += 1;
+      let value = '';
+      let closed = false;
+      while (index < expression.length) {
+        const char = expression[index];
+        if (char === undefined) {
+          break;
+        }
+        if (char === quote) {
+          index += 1;
+          closed = true;
+          break;
+        }
+        value += char;
         index += 1;
       }
-      tokens.push({ kind: 'string', text: expression.slice(start, index) });
-      index += 1;
+      if (!closed) {
+        throw new FormulaError('公式字符串缺少结束引号');
+      }
+      tokens.push({ kind: 'string', text: value });
       continue;
     }
     if ((current === '#' || current === '$') && expression[index + 1] === '{') {
@@ -279,6 +293,7 @@ function readDate(value: FormulaValue, text: string): number {
 interface ParserContext {
   values: Record<string, unknown>;
   validateOnly: boolean;
+  allowBeanCalls?: boolean;
 }
 
 class FormulaParser {
@@ -442,17 +457,16 @@ class FormulaParser {
   }
 
   private evaluateTemplate(token: string): FormulaValue {
-    if (this.context.validateOnly) {
-      return undefined;
-    }
     const prefix = token[0];
     const inner = token.slice(1).trim();
     if (!inner) {
       throw new FormulaError('公式模板内容不能为空');
     }
-    return prefix === '$'
-      ? (this.lookup(inner) ?? null)
-      : new FormulaParser(inner, this.context).parse();
+    if (prefix === '#') {
+      const value = new FormulaParser(inner, this.context).parse();
+      return this.context.validateOnly ? undefined : value;
+    }
+    return this.context.validateOnly ? undefined : (this.lookup(inner) ?? null);
   }
 
   private expect(kind: TokenKind) {
@@ -463,6 +477,21 @@ class FormulaParser {
 
   private invokeFunction(text: string): FormulaValue {
     const name = text.trim().toLowerCase();
+    if (text.startsWith('@')) {
+      if (!this.context.validateOnly || !this.context.allowBeanCalls) {
+        throw new FormulaError('公式表达式不支持 Bean 调用');
+      }
+      if (!/^@[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$/.test(text)) {
+        throw new FormulaError(`Bean 调用格式非法[${text}]`);
+      }
+      if (!this.match('rparen')) {
+        do {
+          this.parseOr();
+        } while (this.match('comma'));
+        this.expect('rparen');
+      }
+      return undefined;
+    }
     if (!FUNCTION_NAMES.has(name)) {
       throw new FormulaError(`不支持的函数[${text}]`);
     }
@@ -481,6 +510,9 @@ class FormulaParser {
   }
 
   private lookup(text: string): FormulaValue {
+    if (text.startsWith('@')) {
+      throw new FormulaError('公式表达式不支持 Bean 调用');
+    }
     const key = text.replace(/^[#$]+/, '');
     if (this.context.validateOnly) {
       return undefined;
@@ -663,8 +695,11 @@ function unwrap(expression: string): string {
   return text;
 }
 
-/** 保存期校验：返回中文错误文案，null 表示通过 */
-export function validateFormulaExpression(expression: string): null | string {
+/** 保存期校验：返回中文错误文案，null 表示通过；工作流表达式可显式放行 Bean 调用。 */
+export function validateFormulaExpression(
+  expression: string,
+  options: { allowBeanCalls?: boolean } = {},
+): null | string {
   const text = expression.trim();
   if (!text) {
     return '公式表达式不能为空';
@@ -672,11 +707,12 @@ export function validateFormulaExpression(expression: string): null | string {
   if (text.length > 512) {
     return '公式表达式超过 512 个字符';
   }
-  if (text.includes('@')) {
-    return '公式表达式不支持 Bean 调用';
-  }
   try {
-    new FormulaParser(unwrap(text), { values: {}, validateOnly: true }).parse();
+    new FormulaParser(unwrap(text), {
+      values: {},
+      validateOnly: true,
+      allowBeanCalls: options.allowBeanCalls,
+    }).parse();
     return null;
   } catch (error) {
     return error instanceof FormulaError ? error.message : '公式表达式非法';

@@ -37,6 +37,7 @@ import {
   queryDefById,
   saveDesignerJson,
 } from '@/api/workflow/designer';
+import { flowFormFields } from '@/api/workflow/form';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { downloadByData } from '@/utils/file/download';
@@ -149,12 +150,16 @@ const originalDef = ref<DefJson | null>(null);
 const categoryList = ref<TreeVo[]>([]);
 const formPathList = ref<TreeVo[]>([]);
 const nameMap = ref<Record<string, string>>({});
+const decisionFields = ref<readonly string[] | undefined>(undefined);
+let decisionFieldsRequest = 0;
 const panelOpen = ref(false);
 const problemOpen = ref(false);
 const previewOpen = ref(false);
 const publishOpen = ref(false);
 const activeTab = ref<DesignerTab>('flow');
 const outlineCollapsed = ref(false);
+const desktopPanel = ref<null | { validate?: () => Promise<boolean> }>(null);
+const mobilePanel = ref<null | { validate?: () => Promise<boolean> }>(null);
 const previewDocument = ref<FlowDocument | null>(null);
 const previewStepId = ref<null | string>(null);
 const previewStatusText = ref('');
@@ -184,7 +189,9 @@ const disabled = computed(
   () => props.disabled || document.value.isPublish === 1 || loadFailed.value,
 );
 
-const issues = computed(() => validateDocument(document.value));
+const issues = computed(() =>
+  validateDocument(document.value, { decisionFields: decisionFields.value }),
+);
 const errorIssues = computed(() =>
   issues.value.filter((issue) => issue.level === 'error'),
 );
@@ -261,6 +268,16 @@ function formatTime(value: Date | number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
     date.getSeconds(),
   )}`;
+}
+
+/** 雪花 ID 保持字符串精度；非数字历史标识退回自然顺序。 */
+function compareVersionIds(left: string, right: string): number {
+  if (/^\d+$/.test(left) && /^\d+$/.test(right)) {
+    const a = BigInt(left);
+    const b = BigInt(right);
+    return a < b ? 1 : a > b ? -1 : 0;
+  }
+  return left.localeCompare(right, undefined, { numeric: true });
 }
 
 /** 收集全流程已使用的节点编码（含分支块） */
@@ -562,17 +579,20 @@ provide<FlowEditorContext>(FLOW_EDITOR_KEY, {
   updateBranch,
 });
 
-async function refreshNameMap() {
+async function refreshNameMap(source: FlowDocument = document.value) {
   const flags = new Set<string>();
-  for (const flag of document.value.applicant.permissionFlag ?? []) {
+  for (const flag of source.applicant.permissionFlag ?? []) {
     if (flag) flags.add(flag);
   }
-  walkApprovals(document.value.steps, (step) => {
+  walkApprovals(source.steps, (step) => {
     for (const flag of step.permissionFlag ?? []) {
       if (flag) flags.add(flag);
     }
   });
-  if (flags.size === 0) return;
+  if (flags.size === 0) {
+    nameMap.value = {};
+    return;
+  }
   try {
     const feedback = await handlerFeedback([...flags]);
     nameMap.value = Object.fromEntries(
@@ -649,6 +669,26 @@ function initDraft() {
   draftReady.value = true;
 }
 
+/** 仅在线表单可读取真实字段目录；业务表单变量无法枚举时不启用目标存在性校验。 */
+watch(
+  [() => document.value.formCustom, () => document.value.formPath],
+  async ([formCustom, formPath]) => {
+    const request = ++decisionFieldsRequest;
+    decisionFields.value = undefined;
+    if (formCustom !== 'Y' || !formPath || !/^\d+$/.test(formPath)) return;
+    try {
+      const fields = await flowFormFields(formPath);
+      if (request !== decisionFieldsRequest) return;
+      decisionFields.value = (fields ?? [])
+        .map((field) => field.path ?? field.field)
+        .filter((field): field is string => Boolean(field));
+    } catch {
+      // 字段目录加载失败时不误拒业务表单中合法的流程变量。
+    }
+  },
+  { immediate: true },
+);
+
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
 
 watch(
@@ -665,6 +705,16 @@ watch(
 
 async function handleSave(): Promise<boolean> {
   if (disabled.value || loading.value) return false;
+  const panel =
+    isDesktop.value && activeTab.value === 'flow'
+      ? desktopPanel.value
+      : panelOpen.value
+        ? mobilePanel.value
+        : null;
+  if (panel?.validate && !(await panel.validate())) {
+    notify('请先修复属性面板中的校验问题');
+    return false;
+  }
   if (errorIssues.value.length > 0) {
     problemOpen.value = true;
     notify(`还有 ${errorIssues.value.length} 个问题未修复`);
@@ -701,25 +751,37 @@ function downloadJson() {
   );
 }
 
-function handleSimulate() {
-  if (!currentId.value) {
-    notify('请先保存流程后再模拟运行');
+async function handleSimulate() {
+  if (disabled.value || loading.value) return;
+  if (currentId.value && !dirty.value) {
+    simulateOpen.value = true;
     return;
   }
-  simulateOpen.value = true;
+  Modal.confirm({
+    title: '保存后模拟运行',
+    content: '模拟使用后端已保存的流程版本。是否先保存当前修改，再开始模拟？',
+    okText: '保存并模拟',
+    cancelText: '取消',
+    onOk: async () => {
+      if (await handleSave()) simulateOpen.value = true;
+    },
+  });
 }
 
-function openPreview() {
+async function openPreview() {
   previewDocument.value = null;
   previewStepId.value = null;
   previewStatusText.value = '';
+  await refreshNameMap();
   previewOpen.value = true;
 }
 
 async function handleVersionSelect(id: string) {
   try {
     const def = await queryDefById(id);
-    previewDocument.value = parseDefinition(def);
+    const historicalDocument = parseDefinition(def);
+    await refreshNameMap(historicalDocument);
+    previewDocument.value = historicalDocument;
     previewStepId.value = null;
     previewStatusText.value = def.version ? `V${def.version}` : '';
     previewOpen.value = true;
@@ -750,7 +812,7 @@ async function handleVersionCopy(id: string) {
     const list = await getHisListByKey(document.value.flowCode);
     const candidates = list
       .filter((item) => String(item.id) !== String(currentId.value))
-      .sort((a, b) => Number(b.id) - Number(a.id));
+      .sort((a, b) => compareVersionIds(String(b.id), String(a.id)));
     const nextId = candidates[0]?.id ?? id;
     emit('openVersion', String(nextId));
   } catch {
@@ -1076,6 +1138,7 @@ onBeforeUnmount(() => {
               class="bg-card border-border flex min-h-0 w-[360px] shrink-0 flex-col overflow-hidden border-l p-3"
             >
               <component
+                ref="desktopPanel"
                 :is="panelComponent"
                 v-bind="panelProps"
                 class="min-h-0 flex-1 overflow-y-auto"
@@ -1116,6 +1179,7 @@ onBeforeUnmount(() => {
     >
       <div class="flex h-full min-h-0 flex-col">
         <component
+          ref="mobilePanel"
           :is="panelComponent"
           v-bind="panelProps"
           class="min-h-0 flex-1 overflow-y-auto"

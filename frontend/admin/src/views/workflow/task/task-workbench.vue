@@ -7,7 +7,10 @@
 <script setup lang="ts">
 import type { PageQuery, PageResult } from '@/api/common';
 import type { User } from '@/api/system/user/model';
-import type { BatchApproveResult, TaskInfo } from '@/api/workflow/task/model';
+import type {
+  BatchApproveResult,
+  WorkflowListItem,
+} from '@/api/workflow/task/model';
 
 import type { ApprovalType } from '../components/type';
 
@@ -21,6 +24,8 @@ import { useTabs } from '@/hooks';
 import { addFullName, getPopupContainer } from '@/utils';
 import { FilterOutlined, RedoOutlined } from '@antdv-next/icons';
 import {
+  Alert,
+  Button,
   Empty,
   Form,
   FormItem,
@@ -40,13 +45,13 @@ import { bottomOffset } from './constant';
 /** 分页取数函数：与各任务列表接口同形状（pageNum/pageSize + 筛选字段） */
 type TaskPageFetcher = (
   params: PageQuery & Record<string, any>,
-) => Promise<PageResult<TaskInfo>>;
+) => Promise<PageResult<WorkflowListItem>>;
 
-interface TaskItem extends TaskInfo {
+type TaskItem = {
   active: boolean;
   /** 流程监控的待办/已办任务 id 可能重复，列表 key 统一用前端随机值 */
   rowKey: string;
-}
+} & WorkflowListItem;
 
 const props = withDefaults(
   defineProps<{
@@ -79,7 +84,9 @@ const taskList = ref<TaskItem[]>([]);
 const taskTotal = ref(0);
 const page = ref(1);
 const loading = ref(false);
-const currentTask = ref<TaskInfo>();
+const listError = ref('');
+const categoryError = ref('');
+const currentTask = ref<WorkflowListItem>();
 const lastSelectKey = ref('');
 
 const defaultFormData = {
@@ -87,7 +94,7 @@ const defaultFormData = {
   nodeName: '',
   flowCode: '',
   createByIds: [] as string[],
-  category: null as null | number,
+  category: null as null | string,
 };
 const formData = ref(cloneDeep(defaultFormData));
 
@@ -175,7 +182,7 @@ function submitBatch() {
   });
 }
 
-function toItems(rows: TaskInfo[]): TaskItem[] {
+function toItems(rows: WorkflowListItem[]): TaskItem[] {
   return rows.map((item) => ({ ...item, active: false, rowKey: uniqueId() }));
 }
 
@@ -188,6 +195,8 @@ async function reload(resetFields: boolean = false) {
   page.value = 1;
   currentTask.value = undefined;
   taskTotal.value = 0;
+  taskList.value = [];
+  listError.value = '';
   lastSelectKey.value = '';
   selectedIds.value = [];
 
@@ -208,6 +217,11 @@ async function reload(resetFields: boolean = false) {
     }
     taskList.value = toItems(resp.rows);
     taskTotal.value = resp.total;
+  } catch (error) {
+    if (token === reloadToken) {
+      listError.value =
+        error instanceof Error ? error.message : '任务列表加载失败';
+    }
   } finally {
     if (token === reloadToken) {
       loading.value = false;
@@ -221,40 +235,64 @@ async function reload(resetFields: boolean = false) {
   }
 }
 
-onMounted(() => reload());
+onMounted(() => {
+  void reload();
+  void loadCategories();
+});
 watch(
   () => props.fetcher,
   () => reload(true),
 );
 
-const handleScroll = debounce(async (e: Event) => {
+async function loadNextPage() {
+  if (loading.value || isLoadComplete.value) {
+    return;
+  }
+  const token = reloadToken;
+  loading.value = true;
+  listError.value = '';
+  try {
+    const nextPage = page.value + 1;
+    const resp = await props.fetcher({
+      pageSize: 10,
+      pageNum: nextPage,
+      ...formData.value,
+    });
+    if (token !== reloadToken) {
+      return;
+    }
+    page.value = nextPage;
+    taskList.value.push(...toItems(resp.rows));
+    taskTotal.value = resp.total;
+  } catch (error) {
+    if (token === reloadToken) {
+      listError.value =
+        error instanceof Error ? error.message : '更多任务加载失败';
+    }
+  } finally {
+    if (token === reloadToken) {
+      loading.value = false;
+    }
+  }
+}
+
+const handleScroll = debounce((e: Event) => {
   if (!e.target) {
     return;
   }
   const { scrollTop, clientHeight, scrollHeight } = e.target as HTMLElement;
-  const isBottom = scrollTop + clientHeight >= scrollHeight - bottomOffset;
-  if (isBottom && !isLoadComplete.value && !loading.value) {
-    const token = reloadToken;
-    loading.value = true;
-    try {
-      const nextPage = page.value + 1;
-      const resp = await props.fetcher({
-        pageSize: 10,
-        pageNum: nextPage,
-        ...formData.value,
-      });
-      if (token !== reloadToken) {
-        return;
-      }
-      page.value = nextPage;
-      taskList.value.push(...toItems(resp.rows));
-    } finally {
-      if (token === reloadToken) {
-        loading.value = false;
-      }
-    }
+  if (scrollTop + clientHeight >= scrollHeight - bottomOffset) {
+    void loadNextPage();
   }
 }, 200);
+
+function retryList() {
+  if (page.value > 1 && taskList.value.length > 0) {
+    void loadNextPage();
+  } else {
+    void reload();
+  }
+}
 
 function handleCardClick(item: TaskItem) {
   if (lastSelectKey.value === item.rowKey) {
@@ -270,7 +308,7 @@ function handleCardClick(item: TaskItem) {
 
 /** 「我的抄送」打开即已读：先本地消标，再用服务端结果兜底（失败下次再看） */
 async function markReadIfNeeded(item: TaskItem) {
-  if (!props.markReadOnOpen || !item.ccUnread) {
+  if (!props.markReadOnOpen || !('ccUnread' in item) || !item.ccUnread) {
     return;
   }
   item.ccUnread = false;
@@ -298,11 +336,26 @@ function handleFinish(userList: User[]) {
 }
 
 const treeData = ref<any[]>([]);
-onMounted(async () => {
-  const tree = await categoryTree();
-  addFullName(tree, 'label', ' / ');
-  treeData.value = tree;
-});
+async function loadCategories() {
+  categoryError.value = '';
+  try {
+    const tree = await categoryTree();
+    const normalizeIds = (nodes: any[]): any[] =>
+      nodes.map((node) => ({
+        ...node,
+        id: String(node.id),
+        children: Array.isArray(node.children)
+          ? normalizeIds(node.children)
+          : node.children,
+      }));
+    const normalized = normalizeIds(tree);
+    addFullName(normalized, 'label', ' / ');
+    treeData.value = normalized;
+  } catch (error) {
+    categoryError.value =
+      error instanceof Error ? error.message : '流程分类加载失败';
+  }
+}
 </script>
 
 <template>
@@ -315,6 +368,17 @@ onMounted(async () => {
           class="bg-card sticky top-0 left-0 z-100 w-full rounded-t-lg border-b-[1px] border-solid p-2"
         >
           <slot name="header" />
+          <Alert
+            v-if="categoryError"
+            class="mx-1 mt-2"
+            type="error"
+            show-icon
+            :message="categoryError"
+          >
+            <template #action>
+              <Button size="small" @click="loadCategories">重试</Button>
+            </template>
+          </Alert>
           <div class="flex items-center gap-1">
             <InputSearch
               v-model:value="formData.flowName"
@@ -408,6 +472,17 @@ onMounted(async () => {
           class="thin-scrollbar flex flex-1 flex-col gap-2 overflow-y-auto py-3"
           @scroll="handleScroll"
         >
+          <Alert
+            v-if="listError"
+            type="error"
+            show-icon
+            :message="listError"
+            class="mx-2 shrink-0"
+          >
+            <template #action>
+              <Button size="small" @click="retryList">重试</Button>
+            </template>
+          </Alert>
           <template v-if="taskList.length > 0">
             <ApprovalCard
               v-for="item in taskList"
@@ -421,7 +496,11 @@ onMounted(async () => {
               @toggle="toggleSelect(item)"
             />
           </template>
-          <Empty v-else :image="emptyImage" />
+          <Empty
+            v-else-if="!listError"
+            :image="emptyImage"
+            description="暂无任务"
+          />
           <div
             v-if="isLoadComplete && taskList.length > 0"
             class="flex items-center justify-center text-[14px] opacity-50"

@@ -19,7 +19,7 @@ import {
   listenerList,
   nodeExt,
 } from '@/api/workflow/designer';
-import { flowFormFields, flowFormPublished } from '@/api/workflow/form';
+import { flowFormFields } from '@/api/workflow/form';
 import { useVbenModal } from '@/components';
 import {
   Button,
@@ -118,16 +118,28 @@ const formMode = computed<'business' | 'follow' | 'online'>(() => {
   return 'follow';
 });
 
-const formModeOptions = [
+const formModeOptions = computed(() => [
   { label: '跟随流程', value: 'follow' },
   { label: '业务表单', value: 'business' },
-  { label: '在线表单', value: 'online' },
-];
+  {
+    label: '在线表单（沿用流程默认表单）',
+    value: 'online',
+    disabled: editor.document.value.formCustom !== 'Y',
+  },
+]);
 
-const publishedFormOptions = ref<{ label: string; value: string }[]>([]);
+const defaultFormId = computed(() =>
+  editor.document.value.formCustom === 'Y'
+    ? (editor.document.value.formPath ?? '')
+    : '',
+);
+const publishedFormOptions = computed(() =>
+  defaultFormId.value
+    ? [{ label: '流程默认在线表单', value: defaultFormId.value }]
+    : [],
+);
 const formFieldOptions = ref<{ label: string; value: string }[]>([]);
 const formServerOwnedFields = ref<string[]>([]);
-let publishedLoaded = false;
 
 function setFormMode(mode: 'business' | 'follow' | 'online') {
   const id = stepId.value;
@@ -141,29 +153,20 @@ function setFormMode(mode: 'business' | 'follow' | 'online') {
         return;
       }
       target.formCustom = mode === 'business' ? 'N' : 'Y';
-      // 切换类型时清空旧值，避免业务路由被当成表单 id
-      if (mode === 'business' && /^\d+$/.test(target.formPath ?? '')) {
-        target.formPath = '';
+      if (mode === 'online') {
+        target.formPath = editor.document.value.formPath ?? '';
+        return;
       }
-      if (mode === 'online' && !/^\d+$/.test(target.formPath ?? '')) {
+      // 切换为业务表单时清空旧表单 id
+      if (/^\d+$/.test(target.formPath ?? '')) {
         target.formPath = '';
       }
     },
     { historyKey: `approval.formCustom.${id}` },
   );
-  if (mode === 'online') {
-    void ensurePublishedForms();
+  if (mode === 'online' && !editor.document.value.formPath) {
+    return;
   }
-}
-
-async function ensurePublishedForms() {
-  if (publishedLoaded) return;
-  const list = await flowFormPublished();
-  publishedLoaded = true;
-  publishedFormOptions.value = (list ?? []).map((form) => ({
-    label: `${form.formName ?? form.formCode} (${form.version})`,
-    value: String(form.id),
-  }));
 }
 
 async function loadFields(formId: string) {
@@ -186,17 +189,9 @@ async function loadFields(formId: string) {
 }
 
 watch(
-  () => (formMode.value === 'online' ? (step.value?.formPath ?? '') : ''),
-  (formId) => {
-    void loadFields(formId);
-  },
-  { immediate: true },
-);
-
-watch(
-  () => formMode.value === 'online',
-  (online) => {
-    if (online) void ensurePublishedForms();
+  () => [formMode.value, defaultFormId.value],
+  ([mode, formId]) => {
+    if (mode === 'online') void loadFields(String(formId ?? ''));
   },
   { immediate: true },
 );
@@ -268,6 +263,9 @@ const listeners = ref<ListenerVo[]>([]);
 const rows = ref<ListenerRow[]>([]);
 const ext = ref<Record<string, any>>({});
 const extList = ref<ChildNodeVo[]>([]);
+const extListComponent = ref<null | { validate?: () => Promise<boolean> }>(
+  null,
+);
 const fieldPermissions = ref<FieldPermissionRow[]>([]);
 
 const [SelectModal, selectModalApi] = useVbenModal({
@@ -315,6 +313,80 @@ const unknownExtList = computed(() =>
 );
 
 const isTimeoutApproval = computed(() => Boolean(ext.value.timeout));
+const timeoutAction = computed<'autoPass' | 'suspend' | 'transferTo' | null>(
+  () => {
+    const raw = ext.value.timeoutAction;
+    const text = String(
+      (Array.isArray(raw) ? raw[0] : raw) ?? 'autoPass',
+    ).trim();
+    if (text === 'suspend') return 'suspend';
+    if (text.startsWith('transferTo:')) return 'transferTo';
+    if (text === 'autoPass') return 'autoPass';
+    return null;
+  },
+);
+const timeoutActionError = computed(() => {
+  if (!ext.value.timeout) return '';
+  const raw = ext.value.timeoutAction;
+  const text = String((Array.isArray(raw) ? raw[0] : raw) ?? 'autoPass').trim();
+  if (text.startsWith('transferTo:')) {
+    return text.slice('transferTo:'.length).trim() ? '' : '转办目标不能为空';
+  }
+  return timeoutAction.value ? '' : '超时处理策略非法';
+});
+const timeoutTransferTo = computed({
+  get: () => {
+    const raw = ext.value.timeoutAction;
+    const text = String((Array.isArray(raw) ? raw[0] : raw) ?? '');
+    return text.startsWith('transferTo:')
+      ? text.slice('transferTo:'.length)
+      : '';
+  },
+  set: (value: string) => {
+    ext.value.timeoutAction = `transferTo:${value.trim()}`;
+  },
+});
+const remindValues = computed<string[]>({
+  get: () =>
+    String(ext.value.remind ?? '')
+      .split(/[,;]/)
+      .map((item) => item.trim())
+      .filter(Boolean),
+  set: (values: string[]) => {
+    if (values.length > 0) ext.value.remind = values.join(',');
+    else delete ext.value.remind;
+  },
+});
+const timeoutActionOptions = [
+  { label: '自动通过', value: 'autoPass' },
+  { label: '转办给指定办理人', value: 'transferTo' },
+  { label: '挂起流程', value: 'suspend' },
+];
+const remindOptions = ['PT30M', 'PT1H', 'PT2H', 'PT1D'].map((value) => ({
+  label: value,
+  value,
+}));
+
+function setTimeoutAction(value: 'autoPass' | 'suspend' | 'transferTo') {
+  ext.value.timeoutAction =
+    value === 'transferTo' ? `transferTo:${timeoutTransferTo.value}` : value;
+}
+
+function changeTimeoutAction(value: unknown) {
+  if (value === 'autoPass' || value === 'suspend' || value === 'transferTo') {
+    setTimeoutAction(value);
+  }
+}
+
+function timeoutActionDescription(): string {
+  if (timeoutAction.value === 'suspend') {
+    return '系统将挂起流程，并通知办理人与发起人进行人工处理';
+  }
+  if (timeoutAction.value === 'transferTo') {
+    return `系统将任务转办给「${timeoutTransferTo.value || '未指定办理人'}」后继续流转`;
+  }
+  return '系统将自动通过该节点并沿审批通过继续流转';
+}
 
 /** 允许发起人自审：组织类审批人默认剔除发起人本人（ext.AllowSelfApprove） */
 const allowSelf = computed({
@@ -442,30 +514,34 @@ function handleRemove() {
 
 let lastTimeout = '';
 
+function clearTimeoutConfig() {
+  delete ext.value.timeout;
+  delete ext.value.timeoutAction;
+  delete ext.value.remind;
+  lastTimeout = '';
+}
+
 function handleApprovalType(value: 'manual' | 'timeout') {
   if (editor.disabled) return;
   if (value === 'manual') {
     if (!ext.value.timeout) return;
     Modal.confirm({
-      title: '关闭超时自动通过',
+      title: '关闭超时处理',
       content: '关闭后该节点需人工办理，确认关闭？',
       okText: '关闭',
       cancelText: '取消',
-      onOk: () => {
-        delete ext.value.timeout;
-        lastTimeout = '';
-      },
+      onOk: clearTimeoutConfig,
     });
     return;
   }
   Modal.confirm({
-    title: '开启超时自动审批',
-    content:
-      '到达设定时长后，系统将以 AUTO_PASS 自动通过该节点并沿审批通过继续流转，无需人工办理。确认开启？',
+    title: '开启超时处理',
+    content: `到达设定时长后，${timeoutActionDescription()}。确认开启？`,
     okText: '确认开启',
     cancelText: '取消',
     onOk: () => {
       if (!ext.value.timeout) ext.value.timeout = 'PT12H';
+      if (!ext.value.timeoutAction) ext.value.timeoutAction = 'autoPass';
       lastTimeout = String(ext.value.timeout ?? '');
     },
   });
@@ -475,15 +551,14 @@ function handleTimeoutBlur() {
   const value = String(ext.value.timeout ?? '');
   if (editor.disabled) return;
   if (!value) {
-    delete ext.value.timeout;
-    lastTimeout = '';
+    clearTimeoutConfig();
     return;
   }
   if (value === lastTimeout) return;
   const previous = lastTimeout;
   Modal.confirm({
-    title: '调整超时自动审批',
-    content: `到达设定时长（${value}）后，系统将以 AUTO_PASS 自动通过该节点。确认修改？`,
+    title: '调整超时处理',
+    content: `到达设定时长（${value}）后，${timeoutActionDescription()}。确认修改？`,
     okText: '确认',
     cancelText: '取消',
     onOk: () => {
@@ -491,7 +566,7 @@ function handleTimeoutBlur() {
     },
     onCancel: () => {
       if (previous) ext.value.timeout = previous;
-      else delete ext.value.timeout;
+      else clearTimeoutConfig();
     },
   });
 }
@@ -623,6 +698,13 @@ onMounted(async () => {
   await syncStep(true);
 });
 
+async function validate(): Promise<boolean> {
+  if (timeoutActionError.value) return false;
+  return (await extListComponent.value?.validate?.()) ?? true;
+}
+
+defineExpose({ validate });
+
 function collectPreceding(
   targetId: string,
 ): { label: string; value: string }[] {
@@ -691,7 +773,7 @@ function collectPreceding(
               :disabled="editor.disabled"
               :options="[
                 { label: '人工审批', value: 'manual' },
-                { label: '超时自动通过', value: 'timeout' },
+                { label: '超时处理', value: 'timeout' },
               ]"
               @update:value="(value: any) => handleApprovalType(value)"
             />
@@ -703,6 +785,45 @@ function collectPreceding(
               placeholder="ISO-8601 时长，如 PT12H / P1D"
               @blur="handleTimeoutBlur"
             />
+            <div v-if="isTimeoutApproval" class="flex flex-col gap-1">
+              <span class="text-muted-foreground text-xs">超时动作</span>
+              <Select
+                :value="timeoutAction"
+                :options="timeoutActionOptions"
+                size="small"
+                :disabled="editor.disabled"
+                @update:value="changeTimeoutAction"
+              />
+              <span class="text-muted-foreground text-xs">
+                {{ timeoutActionDescription() }}
+              </span>
+            </div>
+            <div v-if="isTimeoutApproval && timeoutAction === 'transferTo'">
+              <Input
+                v-model:value="timeoutTransferTo"
+                size="small"
+                :disabled="editor.disabled"
+                :status="timeoutActionError ? 'error' : undefined"
+                placeholder="指定办理人标识，如用户 ID 或 role:角色编码"
+              />
+            </div>
+            <span v-if="timeoutActionError" class="text-destructive text-xs">
+              {{ timeoutActionError }}
+            </span>
+            <div v-if="isTimeoutApproval" class="flex flex-col gap-1">
+              <span class="text-muted-foreground text-xs">提前提醒</span>
+              <Select
+                v-model:value="remindValues"
+                :options="remindOptions"
+                mode="tags"
+                size="small"
+                :disabled="editor.disabled"
+                placeholder="选择或输入 ISO-8601 时长"
+              />
+              <span class="text-muted-foreground text-xs">
+                提醒时长必须小于超时时长，多个值用逗号分隔。
+              </span>
+            </div>
           </div>
 
           <div class="flex flex-col gap-2">
@@ -911,6 +1032,7 @@ function collectPreceding(
           <div v-if="unknownExtList.length > 0" class="flex flex-col gap-2">
             <span class="text-muted-foreground text-xs">其他扩展属性</span>
             <NodeExtList
+              ref="extListComponent"
               v-model="ext"
               :form-list="unknownExtList"
               :disabled="editor.disabled"

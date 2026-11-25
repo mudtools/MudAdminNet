@@ -53,7 +53,7 @@ const { hasAccessByCodes } = useAccess();
 const searchFormRef = ref<InstanceType<typeof FormSearch>>();
 const tableLoading = ref(false);
 /** 左侧分类树当前筛选（undefined 为全部，后端含后代分类） */
-const selectedCategoryId = ref<number>();
+const selectedCategoryId = ref<string>();
 /** 分类选择器数据（新建/编辑弹窗与左侧树共用同一来源，弹窗打开时刷新） */
 const categoryOptions = ref<FlowFormCategoryTreeVo[]>([]);
 
@@ -103,7 +103,7 @@ function handleSearchReset() {
   reload();
 }
 
-function handleCategorySelect(categoryId?: number) {
+function handleCategorySelect(categoryId?: string) {
   selectedCategoryId.value = categoryId;
   reload();
 }
@@ -111,7 +111,7 @@ function handleCategorySelect(categoryId?: number) {
 /* ---------------- 新增 / 编辑 ---------------- */
 const modalOpen = ref(false);
 const saving = ref(false);
-const editingId = ref<null | number>(null);
+const editingId = ref<null | string>(null);
 const formModel = reactive<FlowFormBo>({
   formCode: '',
   formName: '',

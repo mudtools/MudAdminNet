@@ -54,6 +54,9 @@ public class FlowHisTask : LogicalDeleteEntity
     /// <summary>审批意见</summary>
     public string? Message { get; set; }
 
+    /// <summary>办理人集合快照（逗号分隔用户 id），拿回时按办理时的完整范围恢复。</summary>
+    public string? ApproverSnapshot { get; set; }
+
     /// <summary>任务变量</summary>
     public string? Variable { get; set; }
 

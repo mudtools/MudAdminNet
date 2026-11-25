@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { FlowExecuteVo } from '@/api/workflow/designer/model';
 import type { FlowInfoResponse } from '@/api/workflow/instance/model';
-import type { TaskInfo } from '@/api/workflow/task/model';
+import type { WorkflowListItem } from '@/api/workflow/task/model';
 
 import type { FlowComponentsMapMapKey } from '../register';
 import type { OnlineFormHandle } from './type';
@@ -37,7 +37,7 @@ const props = defineProps<{
   onlineFormError?: string;
   /** 在线表单加载中 */
   onlineFormLoading?: boolean;
-  task: TaskInfo;
+  task: WorkflowListItem;
 }>();
 
 /** 业务表单渲染：按 formPath 精确命中编译期注册表 */
@@ -94,9 +94,14 @@ function openBusinessPage() {
   if (!businessRoute.value) {
     return;
   }
-  router.push(`/${businessRoute.value}`).catch(() => {
-    window.message.warning(`业务页面不存在：/${businessRoute.value}`);
-  });
+  router
+    .push({
+      path: `/${businessRoute.value}`,
+      query: { id: props.task.businessId ?? '' },
+    })
+    .catch(() => {
+      window.message.warning(`业务页面不存在：/${businessRoute.value}`);
+    });
 }
 </script>
 
@@ -108,6 +113,7 @@ function openBusinessPage() {
       </div>
       <FormRender
         v-else-if="onlineForm?.form?.formContent"
+        :key="task.id"
         :ref="bindRenderer"
         :content="onlineForm.form.formContent"
         :model-value="onlineData"
@@ -124,7 +130,7 @@ function openBusinessPage() {
     <component
       :is="formComponent"
       v-else-if="formComponent"
-      :business-id="task.businessId"
+      :business-id="task.businessId ?? ''"
     />
     <div
       v-else

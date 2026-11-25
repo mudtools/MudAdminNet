@@ -5,12 +5,12 @@
 
 /** 单据列表行 */
 export interface FlowFormDataVo {
-  id: number;
-  formId: number;
+  id: string;
+  formId: string;
   formCode?: null | string;
   formVersion?: null | string;
-  definitionId: number;
-  instanceId: number;
+  definitionId: string;
+  instanceId: string;
   /** 业务单号（{form_code}-{雪花}） */
   businessId: string;
   businessTitle?: null | string;
@@ -20,7 +20,7 @@ export interface FlowFormDataVo {
   status?: null | string;
   /** 当前节点名称 */
   nodeName?: null | string;
-  createBy?: null | number;
+  createBy?: null | string;
   createByName?: null | string;
   createTime?: null | string;
 }
@@ -40,28 +40,28 @@ export interface FlowFormDataQueryBo {
 
 /** 单据详情（含表单内容供只读渲染） */
 export interface FlowFormDataDetailVo {
-  id: number;
-  formId: number;
+  id: string;
+  formId: string;
   formCode?: null | string;
   formVersion?: null | string;
-  definitionId: number;
-  instanceId: number;
+  definitionId: string;
+  instanceId: string;
   businessId: string;
   businessTitle?: null | string;
   status?: null | string;
   nodeName?: null | string;
-  createBy?: null | number;
+  createBy?: null | string;
   createByName?: null | string;
   createTime?: null | string;
   data?: null | Record<string, any>;
   /** 单据归属表单（含 formContent） */
   form?: null | {
-    categoryId?: null | number;
+    categoryId?: null | string;
     formCode?: null | string;
     formContent?: null | string;
     formName?: null | string;
     formType: number;
-    id: number;
+    id: string;
     isPublish: number;
     version?: null | string;
   };

@@ -1,5 +1,21 @@
 namespace MudAdmin.Api.Contracts.Workflow;
 
+/// <summary>表单 AI 生成共用的输入体积上限</summary>
+public static class FormSchemaGenerationLimits
+{
+    /// <summary>作为增量调整基线的已有 schema 最大 UTF-8 字节数</summary>
+    public const int MaxExistingSchemaBytes = 256 * 1024;
+
+    /// <summary>模型回复最大字符数，防止无界文本进入 JSON 扫描</summary>
+    public const int MaxReplyCharacters = 1024 * 1024;
+
+    /// <summary>模型回复最大 UTF-8 字节数</summary>
+    public const int MaxReplyBytes = 2 * 1024 * 1024;
+
+    /// <summary>生成 schema 最大 UTF-8 字节数，与运行时表单结构上限一致</summary>
+    public const int MaxSchemaBytes = 1024 * 1024;
+}
+
 /// <summary>
 /// 表单结构 AI 生成请求：<paramref name="Prompt"/> 为业务描述初稿，
 /// <paramref name="AllowedTypes"/> 为设计器白名单控件类型（生成结果必须落在白名单内），

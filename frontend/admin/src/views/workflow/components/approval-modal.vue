@@ -18,8 +18,7 @@ import { FormTextArea as TextArea } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
 import { FORM_LABEL_COL } from '@/constants';
 import { cloneDeep } from '@/utils';
-import { CheckboxGroup, Form, FormItem } from 'antdv-next';
-import { omit } from 'lodash-es';
+import { Alert, Form, FormItem } from 'antdv-next';
 
 import { CopyComponent } from '.';
 
@@ -27,11 +26,8 @@ const emit = defineEmits<{ complete: [] }>();
 
 interface ModalProps {
   taskId: string;
-  // 是否具有抄送权限
   copyPermission: boolean;
-  // 是有具有选人权限
   assignPermission: boolean;
-  // 在线表单句柄（存在时走 execute/handle，否则走 completeTask）
   onlineForm?: OnlineFormHandle;
 }
 
@@ -40,7 +36,6 @@ interface FormData {
   attachment?: string;
   flowCopyList: User[];
   message?: string;
-  messageType: string[];
   taskId: string;
 }
 
@@ -50,7 +45,6 @@ function getDefaultValues(): FormData {
     attachment: '',
     flowCopyList: [],
     message: '',
-    messageType: ['1'],
     taskId: '',
   };
 }
@@ -59,16 +53,11 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const copyPermission = ref(false);
 const assignPermission = ref(false);
-/** 在线表单句柄（节点 formCustom=Y 时由审批面板下发） */
 const onlineForm = ref<OnlineFormHandle>();
-
-// 引擎当前只投递站内信；邮件/短信属平台 P3 通道能力，未接入前不展示选项
-const messageTypeOptions = [{ disabled: true, label: '站内信', value: '1' }];
-
+const openError = ref('');
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
-
-// 自定义添加选人属性 给组件v-for绑定
 const nextNodeInfo = ref<(NextNodeInfo & { selectUserList: User[] })[]>([]);
+
 const [BasicModal, modalApi] = useVbenModal({
   title: '审批通过',
   fullscreenButton: false,
@@ -79,29 +68,37 @@ const [BasicModal, modalApi] = useVbenModal({
       handleReset();
       return null;
     }
+    handleReset();
     modalApi.modalLoading(true);
+    try {
+      const data = modalApi.getData() as ModalProps;
+      const { taskId } = data;
+      copyPermission.value = data.copyPermission;
+      assignPermission.value = data.assignPermission;
+      onlineForm.value = data.onlineForm;
+      formData.value.taskId = taskId;
 
-    const data = modalApi.getData() as ModalProps;
-    const { taskId } = data;
-    copyPermission.value = data.copyPermission;
-    assignPermission.value = data.assignPermission;
-    onlineForm.value = data.onlineForm;
-
-    if (assignPermission.value) {
-      const resp = await getNextNodeList({ taskId });
-      nextNodeInfo.value = resp.map((item) => ({
-        ...item,
-        selectUserList: [],
-      }));
+      if (assignPermission.value) {
+        const resp = await getNextNodeList({ taskId });
+        nextNodeInfo.value = resp.map((item) => ({
+          ...item,
+          selectUserList: [],
+        }));
+      }
+    } catch (error) {
+      openError.value =
+        error instanceof Error ? error.message : '下一节点信息加载失败';
+    } finally {
+      modalApi.modalLoading(false);
     }
-
-    formData.value.taskId = taskId;
-
-    modalApi.modalLoading(false);
   },
 });
 
 async function handleSubmit() {
+  if (openError.value) {
+    window.message.warning('下一节点信息加载失败，请重新打开后再审批');
+    return;
+  }
   try {
     modalApi.modalLoading(true);
     await formInstance.value?.validate();
@@ -110,33 +107,33 @@ async function handleSubmit() {
       userId: item.userId,
       userName: item.nickName,
     }));
-    const requestData = {
-      ...omit(data, ['attachment']),
-      fileId: data.attachment,
-      taskVariables: {},
-      variables: {},
+    const requestData: CompleteTaskReqData = {
+      taskId: data.taskId,
+      skipType: 'PASS',
+      message: data.message,
+      fileId: data.attachment || undefined,
       flowCopyList,
-    } as CompleteTaskReqData;
+      messageType: ['1'],
+      notice: data.message,
+    };
 
     if (assignPermission.value) {
       for (const item of nextNodeInfo.value) {
-        if (item.selectUserList.length === 0) {
+        if (!item.nodeCode || item.selectUserList.length === 0) {
           window.message.warning(`未选择节点[${item.nodeName}]审批人`);
           return;
         }
       }
-
-      const assigneeMap: { [key: string]: string } = {};
-      nextNodeInfo.value.forEach((item) => {
-        assigneeMap[item.nodeCode] = item.selectUserList
-          .map((u) => u.userId)
-          .join(',');
-      });
-      requestData.assigneeMap = assigneeMap;
+      requestData.assigneeMap = Object.fromEntries(
+        nextNodeInfo.value.map((item) => [
+          item.nodeCode!,
+          item.selectUserList.map((user) => user.userId).join(','),
+        ]),
+      );
     }
 
-    // 在线表单：必须先通过渲染器校验，再携带 formData 走 execute/handle（服务端会二次兜底字段权限）
     if (onlineForm.value) {
+      await onlineForm.value.waitForUploads?.();
       const valid = await onlineForm.value.validate();
       if (!valid) {
         window.message.warning('请完善在线表单必填项');
@@ -150,10 +147,10 @@ async function handleSubmit() {
         },
         {
           formData: onlineForm.value.getData(),
-          fileId: data.attachment,
+          fileId: data.attachment || undefined,
           flowCopyList,
           assigneeMap: requestData.assigneeMap,
-          messageType: data.messageType,
+          messageType: ['1'],
           notice: data.message,
         },
       );
@@ -163,7 +160,9 @@ async function handleSubmit() {
     modalApi.close();
     emit('complete');
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error ? error.message : '审批提交失败，请稍后重试',
+    );
   } finally {
     modalApi.modalLoading(false);
   }
@@ -174,6 +173,7 @@ function handleReset() {
   copyPermission.value = false;
   assignPermission.value = false;
   onlineForm.value = undefined;
+  openError.value = '';
   nextNodeInfo.value = [];
   formInstance.value?.resetFields();
 }
@@ -181,13 +181,14 @@ function handleReset() {
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="通知方式" name="messageType">
-        <CheckboxGroup
-          :options="messageTypeOptions"
-          v-model:value="formData.messageType"
-        />
-      </FormItem>
       <FormItem label="附件上传" name="attachment" class="items-start">
         <FileUpload
           :accept="uploadAccept"
@@ -203,7 +204,7 @@ function handleReset() {
         <div class="flex flex-col gap-2">
           <div
             v-for="item in nextNodeInfo"
-            :key="item.nodeCode"
+            :key="item.nodeCode ?? item.nodeName ?? ''"
             class="flex items-center gap-2"
           >
             <template v-if="item.permissionFlag">
@@ -213,9 +214,7 @@ function handleReset() {
                 v-model:user-list="item.selectUserList"
               />
             </template>
-            <template v-else>
-              <span class="text-red-500">没有权限, 请联系管理员</span>
-            </template>
+            <span v-else class="text-red-500">没有权限, 请联系管理员</span>
           </div>
         </div>
       </FormItem>

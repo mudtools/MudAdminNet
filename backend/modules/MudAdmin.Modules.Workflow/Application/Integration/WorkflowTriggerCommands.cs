@@ -6,8 +6,8 @@ using MudAdmin.Modules.Workflow.Application.Integration;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 扫描流程触发器（TIMER 到期触发 + 失败记录退避重试）；返回本轮处理条数。
-/// 不开事务：定时下次触发时间由 CAS 抢占、单条记录的状态回写彼此独立，失败不阻断整批。
+/// 扫描流程触发器（TIMER 到期、EVENT 持久化投递、PENDING 恢复与 FAILED 重试）；返回本轮处理条数。
+/// 定时 CAS 与记录插入由 FireWorkflowTimerCommand 事务承载，记录执行另按租约抢占。
 /// </summary>
 public sealed record ScanWorkflowTriggersCommand(bool IncludeRetries = true) : ICommand<int>;
 
@@ -21,20 +21,21 @@ public sealed partial class ScanWorkflowTriggersCommandHandler(
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var fired = await dispatcher.RunDueTimersAsync(now, cancellationToken);
+        var delivered = await dispatcher.RunDueDeliveriesAsync(now, 100, cancellationToken);
         var retried = command.IncludeRetries
             ? await dispatcher.RetryFailedRecordsAsync(now, cancellationToken)
             : 0;
-        if (fired > 0 || retried > 0)
+        if (fired > 0 || delivered > 0 || retried > 0)
         {
-            Log.LogInformation1(logger, fired, retried);
+            Log.LogInformation1(logger, fired, delivered, retried);
         }
-        return fired + retried;
+        return fired + delivered + retried;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
-        [LoggerMessage(Level = LogLevel.Information, Message = "流程触发器扫描完成：定时触发 {Fired} 条、失败重试 {Retried} 条")]
-        public static partial void LogInformation1(ILogger logger, int fired, int retried);
+        [LoggerMessage(Level = LogLevel.Information, Message = "流程触发器扫描完成：定时触发 {Fired} 条、事件投递 {Delivered} 条、失败重试 {Retried} 条")]
+        public static partial void LogInformation1(ILogger logger, int fired, int delivered, int retried);
     }
 }

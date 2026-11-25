@@ -4,7 +4,11 @@ import type { VxeGridInstance } from 'vxe-table';
 
 import { h, nextTick, ref, useTemplateRef } from 'vue';
 
-import { categoryExport, categoryList, categoryRemove } from '@/api/workflow/category';
+import {
+  categoryExport,
+  categoryList,
+  categoryRemove,
+} from '@/api/workflow/category';
 import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {

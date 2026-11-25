@@ -154,6 +154,12 @@ export function parseDefinition(def: DefJson): FlowDocument {
     listenerType: def.listenerType,
     listenerPath: def.listenerPath,
     ext: def.ext,
+    startExt: parseExt(start.ext),
+    startListenerType: start.listenerType,
+    startListenerPath: start.listenerPath,
+    ...(hasNodeEvent(start as unknown as Record<string, any>)
+      ? { startEvent: pickNodeEvent(start as unknown as Record<string, any>) }
+      : {}),
     version: def.version,
     isPublish: def.isPublish,
     startCode: start.nodeCode!,
@@ -165,6 +171,16 @@ export function parseDefinition(def: DefJson): FlowDocument {
         Boolean,
       ),
       formPath: applicantNode.formPath,
+      listenerType: applicantNode.listenerType,
+      listenerPath: applicantNode.listenerPath,
+      ext: parseExt(applicantNode.ext),
+      ...(hasNodeEvent(applicantNode as unknown as Record<string, any>)
+        ? {
+            event: pickNodeEvent(
+              applicantNode as unknown as Record<string, any>,
+            ),
+          }
+        : {}),
     },
     steps,
   };
@@ -678,7 +694,7 @@ const JSON_EXT_CODES = new Set([
   'FormFieldPermissionEnum',
 ]);
 
-function parseExt(raw?: string): Record<string, unknown> | undefined {
+export function parseExt(raw?: string): Record<string, unknown> | undefined {
   if (!raw) return undefined;
   try {
     const list = JSON.parse(raw) as { code?: string; value?: unknown }[];
@@ -709,14 +725,15 @@ function readNodeKind(ext?: Record<string, unknown>): NodeKind {
   return value === 'subprocess' ? 'subProcess' : 'approval';
 }
 
-function parseAutomation(raw: unknown): AutomationAction[] {
-  if (typeof raw !== 'string' || !raw.trim()) return [];
+function parseAutomation(raw: unknown): AutomationAction[] | undefined {
+  if (typeof raw !== 'string') return undefined;
+  if (!raw.trim()) return [];
   try {
-    const list = JSON.parse(raw) as AutomationAction[];
-    return Array.isArray(list) ? list : [];
+    const list = JSON.parse(raw) as unknown;
+    // 损坏或形状错误的原文保留在 step.ext 中；用户未编辑动作时序列化不得覆盖。
+    return Array.isArray(list) ? (list as AutomationAction[]) : undefined;
   } catch {
-    // 配置损坏时保留原 ext 值，避免保存时被清空
-    return [];
+    return undefined;
   }
 }
 

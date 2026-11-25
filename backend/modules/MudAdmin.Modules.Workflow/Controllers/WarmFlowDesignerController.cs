@@ -20,6 +20,8 @@ public sealed class WarmFlowDesignerController(IMediator mediator) : ControllerB
 {
     /// <summary>保存流程定义（POST /warm-flow/save-json；onlyNodeSkip 走请求头，源端契约一致）</summary>
     [HttpPost("save-json")]
+    [RequirePermission("workflow:definition:edit")]
+    [OperLog("流程设计器", BusinessType.Other, Action = "保存流程定义", Target = "流程定义")]
     public async Task<R<object?>> SaveJson([FromBody] DefJson body,
         [FromHeader(Name = "onlyNodeSkip")] bool onlyNodeSkip, CancellationToken ct)
     {
@@ -29,18 +31,21 @@ public sealed class WarmFlowDesignerController(IMediator mediator) : ControllerB
 
     /// <summary>读取流程定义（GET /warm-flow/query-def；无 id 时返回新建草稿）</summary>
     [OperLog("流程设计器", BusinessType.Other, Action = "查询流程定义草稿", Target = "流程定义")]
+    [RequirePermission("workflow:definition:query")]
     [HttpGet("query-def")]
     public async Task<R<DefJson>> QueryDef(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetWarmFlowDesignQuery(null), ct));
 
     /// <summary>读取流程定义（GET /warm-flow/query-def/{id}）</summary>
     [OperLog("流程设计器", BusinessType.Other, Action = "查询流程定义", Target = "流程定义", TargetRouteKey = "id")]
+    [RequirePermission("workflow:definition:query")]
     [HttpGet("query-def/{id:long}")]
     public async Task<R<DefJson>> QueryDefById(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetWarmFlowDesignQuery(id), ct));
 
     /// <summary>流程图（GET /warm-flow/query-flow-chart/{instanceId}；按实例固定的定义版本渲染）</summary>
     [OperLog("流程设计器", BusinessType.Other, Action = "查询流程图", Target = "流程实例", TargetRouteKey = "id")]
+    [RequirePermission("workflow:instance:query")]
     [HttpGet("query-flow-chart/{id:long}")]
     public async Task<R<DefJson>> QueryFlowChart(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetWarmFlowChartQuery(id), ct));

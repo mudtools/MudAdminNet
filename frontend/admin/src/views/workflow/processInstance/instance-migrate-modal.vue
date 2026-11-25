@@ -21,10 +21,10 @@ import { Form, FormItem } from 'antdv-next';
 const emit = defineEmits<{ reload: [] }>();
 
 interface FormData {
-  instanceId?: number | string;
+  instanceId?: string;
   message?: string;
   nodeMapping: Record<string, string>;
-  targetDefinitionId?: number | string;
+  targetDefinitionId?: string;
 }
 
 function getDefaultValues(): FormData {
@@ -39,6 +39,7 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const migrateInfo = ref<FlowMigrateInfo>();
+let loadRequestSeq = 0;
 
 const formRules = ref<AntdFormRules<FormData>>({
   targetDefinitionId: [{ message: '请选择目标版本', required: true }],
@@ -88,21 +89,32 @@ const [BasicModal, modalApi] = useVbenModal({
   onCancel: handleCancel,
   async onOpenChange(isOpen) {
     if (!isOpen) {
+      ++loadRequestSeq;
       return null;
     }
+    const current = ++loadRequestSeq;
     modalApi.modalLoading(true);
+    migrateInfo.value = undefined;
+    formData.value = getDefaultValues();
+    formInstance.value?.resetFields();
     try {
-      const { id } = modalApi.getData() as { id: number | string };
-      formData.value.instanceId = id;
-      migrateInfo.value = await getMigrateInfo(id);
+      const { id } = modalApi.getData() as { id: string };
+      formData.value.instanceId = String(id);
+      const result = await getMigrateInfo(String(id));
+      if (current === loadRequestSeq) {
+        migrateInfo.value = result;
+      }
     } finally {
-      modalApi.modalLoading(false);
+      if (current === loadRequestSeq) {
+        modalApi.modalLoading(false);
+      }
     }
     return null;
   },
 });
 
 function handleCancel() {
+  ++loadRequestSeq;
   modalApi.close();
   formData.value = getDefaultValues();
   migrateInfo.value = undefined;

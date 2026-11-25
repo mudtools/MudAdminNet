@@ -126,7 +126,7 @@ const referenceColumns: TableProps['columns'] = [
 
 function findCategoryName(
   nodes: FlowFormCategoryTreeVo[],
-  id: number,
+  id: string,
 ): string | undefined {
   for (const node of nodes) {
     if (node.id === id) {

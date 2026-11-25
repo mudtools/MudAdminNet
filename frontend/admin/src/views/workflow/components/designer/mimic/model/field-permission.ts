@@ -1,7 +1,4 @@
-import type {
-  FieldPermissionMode,
-  FieldPermissionRow,
-} from './types';
+import type { FieldPermissionMode, FieldPermissionRow } from './types';
 
 /**
  * 字段级表单权限（node.ext.FormFieldPermissionEnum）。

@@ -2,7 +2,7 @@
 import type { ChildNodeVo, HandlerAuthVo } from '@/api/workflow/designer/model';
 import type { FormInstance } from 'antdv-next';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { handlerFeedback } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
@@ -79,6 +79,8 @@ function applyFallbackMode(mode: unknown) {
 /** 类型5（人员选择）已选回显行 */
 const permissionRows = ref<Record<string, HandlerAuthVo[]>>({});
 const itemCode = ref('');
+let openedForm: null | Record<string, any> = null;
+let loadVersion = 0;
 
 const [SelectModal, selectModalApi] = useVbenModal({
   connectedComponent: HandlerSelectModal,
@@ -86,14 +88,18 @@ const [SelectModal, selectModalApi] = useVbenModal({
 
 function openSelectDialog(code: string) {
   itemCode.value = code;
+  openedForm = form.value;
   selectModalApi.setData({ selected: permissionRows.value[code] ?? [] });
   selectModalApi.open();
 }
 
 function handleUserSelect(rows: HandlerAuthVo[]) {
   const code = itemCode.value;
+  // 节点已切换时丢弃旧弹窗结果，避免把上一节点人员写入下一节点。
+  if (openedForm !== form.value) return;
   form.value[code] = rows.map((row) => row.storageId).filter(Boolean);
   permissionRows.value[code] = rows;
+  openedForm = null;
 }
 
 function delPermission(code: string, row: HandlerAuthVo) {
@@ -131,16 +137,34 @@ function initFormData() {
 
 /** 类型5 已选 storageId 名称回显（兜底「指定人员」复用同一行展示） */
 async function loadHandlerNames() {
+  const version = ++loadVersion;
   for (const item of props.formList) {
     if (!item.code) continue;
     const isHandlerItem =
       item.type === 5 || item.code === APPROVER_FALLBACK_CODE;
     if (!isHandlerItem) continue;
     const value = form.value[item.code];
-    if (Array.isArray(value) && value.length > 0) {
-      permissionRows.value[item.code] = await handlerFeedback(value);
+    if (!Array.isArray(value) || value.length === 0) continue;
+    try {
+      const feedback = await handlerFeedback(value);
+      if (version !== loadVersion) return;
+      permissionRows.value[item.code] = feedback;
+    } catch {
+      if (version !== loadVersion) return;
+      permissionRows.value[item.code] = value.map((storageId) => ({
+        handlerName: String(storageId),
+        storageId: String(storageId),
+      }));
     }
   }
+}
+
+function resetForContextChange() {
+  loadVersion += 1;
+  permissionRows.value = {};
+  openedForm = null;
+  initFormData();
+  void loadHandlerNames();
 }
 
 async function validate(): Promise<boolean> {
@@ -152,16 +176,14 @@ async function validate(): Promise<boolean> {
   }
 }
 
-onMounted(() => {
-  initFormData();
-});
-
-// 切换节点或改选兜底人员时重新回显已选人员名称（面板不随节点重建）
+// 面板复用但节点/扩展表单切换时，清空旧节点人员回显并重新归一数字。
 watch(
-  () => form.value[APPROVER_FALLBACK_CODE],
-  () => {
-    void loadHandlerNames();
-  },
+  [
+    () => props.modelValue,
+    () => props.formList.map((item) => `${item.code}:${item.type}`).join('|'),
+    () => form.value[APPROVER_FALLBACK_CODE],
+  ],
+  resetForContextChange,
   { immediate: true },
 );
 

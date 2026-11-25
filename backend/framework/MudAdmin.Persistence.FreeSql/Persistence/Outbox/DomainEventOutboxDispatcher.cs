@@ -244,7 +244,7 @@ public sealed partial class DomainEventOutboxDispatcher(
                 // 跨进程投递排在进程内分发之后：失败则整行按失败退避重试，
                 // 重试会重新派发进程内消费者（由 Inbox 以 message_id 幂等去重），故不会重复产生副作用。
                 await PublishIntegrationAsync(id, domainEvent, row, ct);
-                // 观察通知位于投递契约之外：失败只记日志，不影响本行状态（消费者按 outbox_id 去重）
+                // 观察通知必须先完成持久化入队；失败由本行退避重试，已入队投递按 outbox_id + trigger_id 幂等
                 await PublishObservedAsync(id, row, ct);
             }
             // 状态回写不受请求取消/派发超时影响：已投递事实必须落库，否则租约到期会重复投递
@@ -284,22 +284,12 @@ public sealed partial class DomainEventOutboxDispatcher(
     }
 
     /// <summary>
-    /// 观察通知：把已派发的领域事件以统一形态再广播一次（<see cref="DomainEventObserved"/>）。
-    /// 观察者不是发件箱的投递契约方：异常一律吞掉并告警，避免某个动态订阅者（如触发器配置错误）
-    /// 让整行退避重试，导致其他订阅者被重复执行。
+    /// 观察通知：把已派发的领域事件广播给持久化观察者。
+    /// 入队异常向上抛出，由外层退避重试，避免事件已标记完成但触发器投递永久丢失。
     /// </summary>
     private async Task PublishObservedAsync(long id, DomainEventOutboxEntry row, CancellationToken ct)
-    {
-        try
-        {
-            await publisher.Publish(
-                new DomainEventObserved(id, row.EventName, row.EventType, row.Payload, row.OccurredAt), ct);
-        }
-        catch (Exception ex)
-        {
-            Log.LogWarning9(logger, ex, row.EventName, id);
-        }
-    }
+        => await publisher.Publish(
+            new DomainEventObserved(id, row.EventName, row.EventType, row.Payload, row.OccurredAt), ct);
 
     private async Task MarkPublishedAsync(long id, CancellationToken ct)
     {
@@ -408,9 +398,6 @@ public sealed partial class DomainEventOutboxDispatcher(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱死信状态更新未命中（租约过期或已被接管）：{EventName} #{Id}")]
         public static partial void LogWarning8(ILogger logger, string eventName, long id);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "领域事件观察通知发布失败（不影响发件箱状态）：{EventName} #{Id}")]
-        public static partial void LogWarning9(ILogger logger, Exception exception, string eventName, long id);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱失败状态更新未命中（租约过期或已被接管）：{EventName} #{Id}")]
         public static partial void LogWarning9(ILogger logger, string eventName, long id);

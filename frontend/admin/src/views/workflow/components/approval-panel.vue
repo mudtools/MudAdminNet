@@ -4,12 +4,12 @@
 <script setup lang="ts">
 import type { FlowExecuteVo } from '@/api/workflow/designer/model';
 import type { FlowInfoResponse } from '@/api/workflow/instance/model';
-import type { TaskInfo } from '@/api/workflow/task/model';
+import type { FlowTaskInfo, WorkflowListItem } from '@/api/workflow/task/model';
 import type { TabsProps } from 'antdv-next';
 
 import type { ApprovalType, OnlineFormHandle } from './type';
 
-import { computed, h, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue';
 
 import {
   executeHisLoad,
@@ -25,7 +25,7 @@ import { cn } from '@/utils';
 import { renderDict } from '@/utils/render';
 import { CopyOutlined } from '@antdv-next/icons';
 import { useClipboard } from '@vueuse/core';
-import { Card, Divider, Tabs } from 'antdv-next';
+import { Alert, Button, Card, Divider, Tabs } from 'antdv-next';
 
 import { FlowActions } from './actions';
 import ApprovalDetails from './approval-details.vue';
@@ -47,7 +47,7 @@ interface Props {
   /**
    * 行数据(list)的info
    */
-  task?: TaskInfo;
+  task?: WorkflowListItem;
   /**
    * 审批类型
    */
@@ -57,7 +57,7 @@ interface Props {
 /**
  * 目前的作用只为了获取按钮权限 因为list接口(行数据)获取为空
  */
-const onlyForBtnPermissionTask = ref<TaskInfo>();
+const onlyForBtnPermissionTask = ref<FlowTaskInfo>();
 /**
  * 按钮权限
  */
@@ -66,8 +66,8 @@ const buttonPermissions = computed(() => {
   if (!onlyForBtnPermissionTask.value) {
     return record;
   }
-  onlyForBtnPermissionTask.value.buttonList.forEach((item) => {
-    record[item.code] = item.show;
+  (onlyForBtnPermissionTask.value.buttonList ?? []).forEach((code) => {
+    record[code] = true;
   });
   return record;
 });
@@ -100,6 +100,21 @@ const showFooter = computed(() => {
   ) {
     return false;
   }
+  if (loadError.value) {
+    return false;
+  }
+  if (props.type === 'approve') {
+    if (!onlyForBtnPermissionTask.value) {
+      return false;
+    }
+    // 在线表单未就绪时不能按普通表单提交，否则会丢失编辑结果。
+    if (
+      props.task?.formCustom === 'Y' &&
+      (!onlineForm.value?.form || onlineFormError.value)
+    ) {
+      return false;
+    }
+  }
   return true;
 });
 
@@ -120,33 +135,52 @@ const onlineFormHandle: OnlineFormHandle = {
   getData: () => ({}),
 };
 onlineFormHandle.bind = (renderer) => {
-  if (!renderer) {
-    return;
-  }
-  onlineFormHandle.validate = () => renderer.validate();
-  onlineFormHandle.getData = () => renderer.getData();
+  // 解绑同样覆盖旧方法，防止任务切换后提交到上一个渲染器
+  onlineFormHandle.validate = renderer
+    ? () => renderer.validate()
+    : async () => false;
+  onlineFormHandle.getData = renderer ? () => renderer.getData() : () => ({});
+  onlineFormHandle.waitForUploads = renderer
+    ? () => renderer.waitForUploads()
+    : undefined;
 };
 
-/** 按审批类型选择在线表单来源：待办/全部待办=load，已办/抄送=hisLoad，我发起的=instance */
-async function loadOnlineForm(task: TaskInfo | undefined) {
+let loadToken = 0;
+
+/** 按审批类型选择在线表单来源；令牌与任务快照共同防止旧响应覆盖新任务 */
+async function loadOnlineForm(task: WorkflowListItem, token: number) {
+  if (token !== loadToken || props.task !== task) {
+    return;
+  }
   onlineForm.value = undefined;
   onlineFormError.value = '';
-  if (!task || task.formCustom !== 'Y') {
+  onlineFormLoading.value = false;
+  onlineFormHandle.validate = async () => false;
+  onlineFormHandle.getData = () => ({});
+  onlineFormHandle.waitForUploads = undefined;
+  if (task.formCustom !== 'Y') {
     return;
   }
   onlineFormLoading.value = true;
   try {
-    onlineForm.value =
+    const result =
       props.type === 'myself'
         ? await executeInstance(task.id)
         : ['admin', 'approve'].includes(props.type)
           ? await executeLoad(task.id)
           : await executeHisLoad(task.id);
+    if (token === loadToken && props.task === task) {
+      onlineForm.value = result;
+    }
   } catch (error) {
-    onlineFormError.value =
-      error instanceof Error ? error.message : '在线表单加载失败';
+    if (token === loadToken && props.task === task) {
+      onlineFormError.value =
+        error instanceof Error ? error.message : '在线表单加载失败';
+    }
   } finally {
-    onlineFormLoading.value = false;
+    if (token === loadToken && props.task === task) {
+      onlineFormLoading.value = false;
+    }
   }
 }
 
@@ -154,37 +188,43 @@ async function loadOnlineForm(task: TaskInfo | undefined) {
  * card的loading状态
  */
 const loading = ref(false);
+const loadError = ref('');
 
 // 存放所有请求取消函数
 const abortList: (() => void)[] = [];
 let loadingTimer: ReturnType<typeof setTimeout>;
 
-async function handleLoadInfo(task: TaskInfo | undefined) {
+async function handleLoadInfo(task: undefined | WorkflowListItem) {
+  const token = ++loadToken;
+  clearTimeout(loadingTimer);
+  loading.value = false;
+  // 先失效全部旧请求，再重置当前任务可见状态
+  abortList.forEach((abort) => abort());
+  abortList.length = 0;
   currentFlowInfo.value = undefined;
   onlyForBtnPermissionTask.value = undefined;
+  loadError.value = '';
+  const onlinePromise = task ? loadOnlineForm(task, token) : Promise.resolve();
   if (!task) {
-    return null;
+    return;
   }
-  clearTimeout(loadingTimer);
-  const onlinePromise = loadOnlineForm(task);
   try {
     loadingTimer = setTimeout(() => {
-      loading.value = true;
+      if (token === loadToken) {
+        loading.value = true;
+      }
     }, 300);
-    // 取消之前的请求 & 清空数组
-    abortList.forEach((abort) => abort());
-    abortList.length = 0;
 
     /**
      * 不为审批不需要调用`getTaskByTaskId`接口
      */
     if (props.type !== 'approve') {
-      const flowRespApi = flowInfo(task.businessId);
-      // 请求取消
+      const flowRespApi = flowInfo(task.businessId ?? '');
       abortList.push(flowRespApi.abort);
-      // 获取数据
       const [flowResp] = await Promise.all([flowRespApi, onlinePromise]);
-      currentFlowInfo.value = flowResp;
+      if (token === loadToken && props.task === task) {
+        currentFlowInfo.value = flowResp;
+      }
       return;
     }
 
@@ -192,9 +232,8 @@ async function handleLoadInfo(task: TaskInfo | undefined) {
      * getTaskByTaskId主要为了获取按钮权限 目前没有其他功能
      * 行数据(即props.task)获取的是没有按钮权限的
      */
-    const flowInfoApi = flowInfo(task.businessId);
+    const flowInfoApi = flowInfo(task.businessId ?? '');
     const taskRespApi = getTaskByTaskId(task.id);
-    // 请求取消
     abortList.push(flowInfoApi.abort, taskRespApi.abort);
 
     const [flowResp, taskResp] = await Promise.all([
@@ -203,17 +242,28 @@ async function handleLoadInfo(task: TaskInfo | undefined) {
       onlinePromise,
     ]);
 
-    currentFlowInfo.value = flowResp;
-    onlyForBtnPermissionTask.value = taskResp;
+    if (token === loadToken && props.task === task) {
+      currentFlowInfo.value = flowResp;
+      onlyForBtnPermissionTask.value = taskResp;
+    }
   } catch (error) {
-    console.error(error);
+    if (token === loadToken) {
+      loadError.value =
+        error instanceof Error ? error.message : '审批信息加载失败';
+    }
   } finally {
     clearTimeout(loadingTimer);
-    loading.value = false;
+    if (token === loadToken) {
+      loading.value = false;
+    }
   }
 }
 
-watch(() => props.task, handleLoadInfo);
+watch(() => props.task, handleLoadInfo, { immediate: true });
+onBeforeUnmount(() => {
+  ++loadToken;
+  abortList.forEach((abort) => abort());
+});
 
 /**
  * 不加legacy在本地开发没有问题
@@ -248,7 +298,7 @@ const tabItems = computed<TabsProps['items']>(() => {
       key: '2',
       label: '审批流程图',
       content: h(FlowPreview, {
-        businessId: props.task?.businessId,
+        businessId: props.task?.businessId ?? '',
         instanceId: currentFlowInfo.value.instanceId,
       }),
     },
@@ -288,7 +338,9 @@ const tabItems = computed<TabsProps['items']>(() => {
             </div>
             <div>
               <component
-                :is="renderDict(task.flowStatus, DictEnum.WF_BUSINESS_STATUS)"
+                :is="
+                  renderDict(task.flowStatus ?? '', DictEnum.WF_BUSINESS_STATUS)
+                "
               />
             </div>
           </div>
@@ -318,8 +370,20 @@ const tabItems = computed<TabsProps['items']>(() => {
           </div>
         </div>
 
+        <Alert
+          v-if="loadError"
+          type="error"
+          show-icon
+          :message="loadError"
+          class="mb-4"
+        >
+          <template #action>
+            <Button size="small" @click="handleLoadInfo(task)">重试</Button>
+          </template>
+        </Alert>
         <Tabs
-          v-if="currentFlowInfo"
+          v-else-if="currentFlowInfo"
+          :key="task.id"
           class="flex-1"
           :items="tabItems"
           :destroy-on-hidden="true"

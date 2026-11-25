@@ -90,7 +90,4 @@ public class FlowDefinitionBo
 
     /// <summary>扩展字段，预留给业务系统使用</summary>
     public string? Ext { get; set; }
-
-    /// <summary>流程定义配置（自动审批等引擎配置 json）</summary>
-    public string? DefConfig { get; set; }
 }

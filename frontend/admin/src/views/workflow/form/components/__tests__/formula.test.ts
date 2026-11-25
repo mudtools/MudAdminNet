@@ -59,7 +59,34 @@ describe('公式求值', () => {
     expect(validateFormulaExpression('')).toContain('不能为空');
     expect(validateFormulaExpression('price *')).toContain('无法解析');
     expect(validateFormulaExpression('@bean.eval()')).toContain('Bean');
+    expect(validateFormulaExpression("concat(title, '@')")).toBeNull();
+    expect(
+      validateFormulaExpression('@accessPolicy.canAccess(#days)', {
+        allowBeanCalls: true,
+      }),
+    ).toBeNull();
+    expect(
+      validateFormulaExpression('@accessPolicy(#days)', {
+        allowBeanCalls: true,
+      }),
+    ).toContain('Bean 调用格式非法');
     expect(validateFormulaExpression('now()')).toContain('不支持的函数');
+  });
+
+  it('字符串按后端子集原样处理并拒绝未闭合字符串', () => {
+    // 后端 ExpressionParser 不解析反斜杠转义；前端不提供更宽的伪转义语义。
+    expect(evaluateFormula("'a\\nb'", {}).value).toBe('a\\nb');
+    expect(evaluateFormula("'it\\'s'", {}).reason).toContain('缺少结束引号');
+    expect(validateFormulaExpression("'unclosed")).toContain('结束引号');
+    expect(validateFormulaExpression('#{price *}')).toContain('无法解析');
+  });
+
+  it('模板右括号定位忽略字符串中的花括号并识别嵌套表达式', () => {
+    expect(evaluateFormula("concat('}', #{trim(' a ')})", {}).value).toBe('}a');
+    expect(validateFormulaExpression("#{concat('}', price)}")).toBeNull();
+    expect(validateFormulaExpression("#{concat('}', price}")).toContain(
+      '括号不匹配',
+    );
   });
 });
 

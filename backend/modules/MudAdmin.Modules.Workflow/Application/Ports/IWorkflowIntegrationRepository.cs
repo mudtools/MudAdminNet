@@ -55,9 +55,49 @@ public interface IWorkflowIntegrationRepository
     /// <summary>更新执行记录状态（发起结果 / 重试信息）</summary>
     Task<bool> UpdateRecordAsync(FlowTriggerRecord record, CancellationToken ct = default);
 
-    /// <summary>列出到期待重试的执行记录</summary>
+    /// <summary>CAS 抢占待执行或到期重试记录；租约过期或从未加锁的 PENDING 记录也可恢复。</summary>
+    Task<bool> TryClaimRecordAsync(long id, string lockOwner, DateTime lockUntil, DateTime nowUtc,
+        CancellationToken ct = default);
+
+    /// <summary>仅持有指定租约的执行者可回写记录，防止过期 worker 覆盖新 worker 结果。</summary>
+    Task<bool> UpdateClaimedRecordAsync(FlowTriggerRecord record, string lockOwner,
+        CancellationToken ct = default);
+
+    /// <summary>列出待恢复的 PENDING 记录与到期的 FAILED 记录。</summary>
     Task<IReadOnlyList<FlowTriggerRecord>> ListDueRetryRecordsAsync(DateTime nowUtc, int limit,
         CancellationToken ct = default);
+
+    // ---------------- EVENT 持久化投递 ----------------
+
+    /// <summary>按 (outbox_id, trigger_id) 幂等写入事件投递记录。</summary>
+    Task<(bool Inserted, FlowTriggerDelivery? Existing)> TryAddDeliveryAsync(FlowTriggerDelivery delivery,
+        CancellationToken ct = default);
+
+    /// <summary>列出待执行或租约已过期的 EVENT 投递记录。</summary>
+    Task<IReadOnlyList<FlowTriggerDelivery>> ListDueDeliveriesAsync(DateTime nowUtc, int limit,
+        CancellationToken ct = default);
+
+    /// <summary>按主键加载 EVENT 投递记录。</summary>
+    Task<FlowTriggerDelivery?> GetDeliveryAsync(long id, CancellationToken ct = default);
+
+    /// <summary>CAS 抢占事件投递记录。</summary>
+    Task<bool> TryClaimDeliveryAsync(long id, string lockOwner, DateTime lockUntil, DateTime nowUtc,
+        CancellationToken ct = default);
+
+    /// <summary>仅持有指定租约的执行者可回写事件投递记录。</summary>
+    Task<bool> UpdateClaimedDeliveryAsync(FlowTriggerDelivery delivery, string lockOwner,
+        CancellationToken ct = default);
+
+    // ---------------- 历史数据清理 ----------------
+
+    /// <summary>分批物理删除指定截止时间之前的终态触发记录。</summary>
+    Task<int> CleanupTriggerRecordsAsync(DateTime cutoffUtc, int batchSize, CancellationToken ct = default);
+
+    /// <summary>分批物理删除指定截止时间之前、无待执行重试或活跃租约的终态 EVENT 投递快照。</summary>
+    Task<int> CleanupTriggerDeliveriesAsync(DateTime cutoffUtc, int batchSize, CancellationToken ct = default);
+
+    /// <summary>分批物理删除指定截止时间之前的完成态事件等待记录。</summary>
+    Task<int> CleanupEventWaitsAsync(DateTime cutoffUtc, int batchSize, CancellationToken ct = default);
 
     // ---------------- 连接器 ----------------
 

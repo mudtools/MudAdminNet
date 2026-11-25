@@ -2,10 +2,11 @@
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
 
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { instanceVariable, updateFlowVariable } from '@/api/workflow/instance';
 import { JsonPreview, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   FormInput as Input,
   FormSelect as Select,
@@ -13,7 +14,7 @@ import {
 import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cn, getPopupContainer } from '@/utils';
-import { Button, Form, FormItem, Tag } from 'antdv-next';
+import { Button, Form, FormItem, Spin, Tag } from 'antdv-next';
 
 interface ModalData {
   /**
@@ -23,8 +24,14 @@ interface ModalData {
   instanceId: string;
 }
 
+const { hasAccessByCodes } = useAccess();
+const canEdit = computed(() =>
+  hasAccessByCodes(['workflow:instance:variable']),
+);
 const data = ref({});
+const loading = ref(false);
 const submitLoading = ref(false);
+let loadRequestSeq = 0;
 const formInstance = ref<FormInstance>();
 const [BasicModal, modalApi] = useVbenModal({
   title: '流程变量',
@@ -32,14 +39,25 @@ const [BasicModal, modalApi] = useVbenModal({
   footer: false,
   onOpenChange: async (visible) => {
     if (!visible) {
+      ++loadRequestSeq;
+      loading.value = false;
       data.value = {};
+      formData.value = getDefaultValues();
+      variableOptions.value = [];
+      formInstance.value?.resetFields();
       return null;
     }
+    const current = ++loadRequestSeq;
     modalApi.modalLoading(true);
-
-    await loadData();
-
-    modalApi.modalLoading(false);
+    loading.value = true;
+    try {
+      await loadData(current);
+    } finally {
+      if (current === loadRequestSeq) {
+        loading.value = false;
+        modalApi.modalLoading(false);
+      }
+    }
   },
 });
 
@@ -93,10 +111,13 @@ const formRules = ref<AntdFormRules<FormData>>({
   valueType: [{ required: true, message: $t('ui.formRules.selectRequired') }],
 });
 
-async function loadData() {
+async function loadData(requestSeq = loadRequestSeq) {
   const { instanceId } = modalApi.getData() as ModalData;
   const resp = await instanceVariable(instanceId);
-  const jsonObj = JSON.parse(resp.variable);
+  if (requestSeq !== loadRequestSeq) {
+    return;
+  }
+  const jsonObj = JSON.parse(resp.variable ?? '{}');
   data.value = jsonObj;
 
   // 表单
@@ -126,6 +147,9 @@ async function handleConfirmUpdate() {
 }
 
 async function handleSubmit(values: any) {
+  if (!canEdit.value) {
+    return;
+  }
   try {
     modalApi.lock(true);
     submitLoading.value = true;
@@ -156,9 +180,7 @@ async function handleSubmit(values: any) {
     formInstance.value?.resetFields();
 
     // 查询修改后的
-    const resp = await instanceVariable(instanceId);
-    const jsonObj = JSON.parse(resp.variable);
-    data.value = jsonObj;
+    await loadData();
   } catch (error) {
     console.error(error);
   } finally {
@@ -173,63 +195,67 @@ async function handleSubmit(values: any) {
     <div
       :class="cn('min-h-[400px] overflow-y-auto border', 'rounded-[4px] p-2')"
     >
-      <JsonPreview :data="data" />
+      <Spin :spinning="loading">
+        <JsonPreview :data="data" />
+      </Spin>
     </div>
-    <div class="mt-2 text-sm font-medium break-all text-orange-500">
-      需要支持变量类型需要更改后端代码(原版只支持string类型)
-      <div>
-        MudAdmin.Modules.Workflow/Dtos/FlowEngineDtos.cs 的 FlowVariableBo
-      </div>
-      将value的类型改为Object才能使用
+    <template v-if="canEdit">
+      <Form
+        ref="formInstance"
+        class="mt-2"
+        :model="formData"
+        :label-col="FORM_LABEL_COL"
+      >
+        <FormItem label="变量名称" name="key" :rules="formRules.key">
+          <Select
+            allow-clear
+            class="w-full"
+            :get-popup-container="getPopupContainer"
+            :options="variableOptions"
+            v-model:value="formData.key"
+          >
+            <template #optionRender="{ option }">
+              <div>
+                {{ option.label }}
+                <Tag
+                  class="ml-1"
+                  :color="getFieldTypeColor(option.data.fieldType)"
+                >
+                  {{ option.data.fieldType }}
+                </Tag>
+              </div>
+            </template>
+          </Select>
+        </FormItem>
+        <FormItem
+          label="变量类型"
+          name="valueType"
+          :rules="formRules.valueType"
+        >
+          <Select
+            allow-clear
+            class="w-full"
+            :get-popup-container="getPopupContainer"
+            :options="valueTypeOptions"
+            v-model:value="formData.valueType"
+          />
+        </FormItem>
+        <FormItem label="变量值" name="value" :rules="formRules.value">
+          <Input allow-clear class="w-full" v-model:value="formData.value" />
+        </FormItem>
+        <FormItem :wrapper-col="{ offset: 0 }">
+          <Button
+            type="primary"
+            :loading="submitLoading"
+            @click="handleConfirmUpdate"
+          >
+            修改
+          </Button>
+        </FormItem>
+      </Form>
+    </template>
+    <div v-else class="text-muted-foreground mt-3 text-sm">
+      当前仅可查看流程变量，修改需要「流程变量修改」权限。
     </div>
-    <Form
-      ref="formInstance"
-      class="mt-2"
-      :model="formData"
-      :label-col="FORM_LABEL_COL"
-    >
-      <FormItem label="变量名称" name="key" :rules="formRules.key">
-        <Select
-          allow-clear
-          class="w-full"
-          :get-popup-container="getPopupContainer"
-          :options="variableOptions"
-          v-model:value="formData.key"
-        >
-          <template #optionRender="{ option }">
-            <div>
-              {{ option.label }}
-              <Tag
-                class="ml-1"
-                :color="getFieldTypeColor(option.data.fieldType)"
-              >
-                {{ option.data.fieldType }}
-              </Tag>
-            </div>
-          </template>
-        </Select>
-      </FormItem>
-      <FormItem label="变量类型" name="valueType" :rules="formRules.valueType">
-        <Select
-          allow-clear
-          class="w-full"
-          :get-popup-container="getPopupContainer"
-          :options="valueTypeOptions"
-          v-model:value="formData.valueType"
-        />
-      </FormItem>
-      <FormItem label="变量值" name="value" :rules="formRules.value">
-        <Input allow-clear class="w-full" v-model:value="formData.value" />
-      </FormItem>
-      <FormItem :wrapper-col="{ offset: 0 }">
-        <Button
-          type="primary"
-          :loading="submitLoading"
-          @click="handleConfirmUpdate"
-        >
-          修改
-        </Button>
-      </FormItem>
-    </Form>
   </BasicModal>
 </template>

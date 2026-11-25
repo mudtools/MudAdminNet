@@ -156,6 +156,43 @@ public readonly record struct WorkflowFormBinding(WorkflowFormBindingKind Kind, 
     public static WorkflowFormBinding ResolveForNode(FlowNode node, WorkflowFormBinding defaultBinding)
         => string.IsNullOrWhiteSpace(node.FormBinding) ? defaultBinding : FromStorage(node.FormBinding);
 
+    /// <summary>同一实例只有一份在线表单投影，任务不得切换到另一张在线表单。</summary>
+    public void EnsureMatchesInstance(WorkflowFormBinding instanceBinding)
+    {
+        if (IsOnline && (!instanceBinding.IsOnline || FormId != instanceBinding.FormId))
+        {
+            throw new DomainException("同一流程实例不能切换在线表单，请统一流程节点绑定的表单");
+        }
+    }
+
+    /// <summary>定义保存/发布校验：在线表单只能从申请节点绑定，且全流程共用同一张表单。</summary>
+    public static void EnsureDefinitionOnlineForm(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+    {
+        var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
+        var defaultBinding = ResolveForStart(applyNode);
+        long? formId = defaultBinding.IsOnline ? defaultBinding.FormId : null;
+        foreach (var node in nodes)
+        {
+            var binding = ResolveForNode(node, defaultBinding);
+            if (!string.IsNullOrWhiteSpace(node.FormBinding) && binding.Kind == WorkflowFormBindingKind.None)
+            {
+                throw new DomainException($"节点「{node.NodeName ?? node.NodeCode}」的表单绑定非法");
+            }
+            if (!binding.IsOnline)
+            {
+                continue;
+            }
+            if (formId is null)
+            {
+                throw new DomainException($"节点「{node.NodeName ?? node.NodeCode}」绑定了在线表单，但申请节点未绑定在线表单");
+            }
+            if (binding.FormId != formId)
+            {
+                throw new DomainException($"节点「{node.NodeName ?? node.NodeCode}」绑定的在线表单与申请节点不一致，同一流程只能使用一张在线表单");
+            }
+        }
+    }
+
     private static bool TryResolve(string? custom, string? path, out WorkflowFormBinding binding)
     {
         binding = None;

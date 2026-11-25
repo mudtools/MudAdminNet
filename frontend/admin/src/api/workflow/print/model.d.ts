@@ -4,7 +4,7 @@
  */
 
 /** 模板引擎（与后端 PrintTemplateEngine 对齐） */
-export type PrintTemplateEngine = 'HTML' | 'WORD' | string;
+export type PrintTemplateEngine = 'HTML' | 'WORD';
 
 /** 打印模板视图对象 */
 export interface FlowPrintTemplate {

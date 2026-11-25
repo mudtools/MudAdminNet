@@ -1,5 +1,3 @@
-using System.Text;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Modules.Workflow.Controllers;
 
@@ -17,34 +16,61 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
+[SkipXss]
+[SkipApiCrypto]
 [Route("workflow/hooks")]
 public sealed class WorkflowWebhookController(WorkflowTriggerDispatcher dispatcher) : ControllerBase
 {
-    /// <summary>请求体最大字节数（与调度中心落库截断口径一致）</summary>
+    /// <summary>请求体最大字节数；chunked 请求也按同一上限截断读取。</summary>
     private const int MaxBodyBytes = 64 * 1024;
+
+    private static readonly string[] SecurityHeaders =
+    [
+        WorkflowTriggerDispatcher.SignatureHeader,
+        WorkflowTriggerDispatcher.TimestampHeader,
+        WorkflowTriggerDispatcher.NonceHeader
+    ];
 
     /// <summary>接收 Webhook（POST /workflow/hooks/{code}）</summary>
     [HttpPost("{code}")]
     public async Task<R<FlowWebhookResultVo>> Receive(string code, CancellationToken ct)
     {
-        var tooLarge = Request.ContentLength is > MaxBodyBytes;
-        string body = string.Empty;
-        if (!tooLarge)
+        byte[] rawBody;
+        if (Request.ContentLength is > MaxBodyBytes)
         {
-            using var reader = new StreamReader(Request.Body, Encoding.UTF8, leaveOpen: true);
-            body = await reader.ReadToEndAsync(ct);
-            tooLarge = Encoding.UTF8.GetByteCount(body) > MaxBodyBytes;
-        }
-        if (tooLarge)
-        {
-            Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
-            return R.Fail<FlowWebhookResultVo>("请求体超过 64KB 上限");
+            return TooLarge();
         }
 
-        var headers = Request.Headers.ToDictionary(item => item.Key, item => (string?)item.Value.ToString());
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        while (buffer.Length <= MaxBodyBytes)
+        {
+            var remaining = MaxBodyBytes + 1 - (int)buffer.Length;
+            var read = await Request.Body.ReadAsync(chunk.AsMemory(0, Math.Min(chunk.Length, remaining)), ct);
+            if (read <= 0)
+            {
+                break;
+            }
+            buffer.Write(chunk, 0, read);
+        }
+        if (buffer.Length > MaxBodyBytes)
+        {
+            return TooLarge();
+        }
+        rawBody = buffer.ToArray();
+
+        var headers = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, values) in Request.Headers)
+        {
+            if (SecurityHeaders.Contains(name, StringComparer.OrdinalIgnoreCase) && values.Count != 1)
+            {
+                return BadWebhookRequest();
+            }
+            headers[name] = values.Count == 1 ? values[0] : values.ToString();
+        }
         try
         {
-            var result = await dispatcher.HandleWebhookAsync(code, body, headers, ct);
+            var result = await dispatcher.HandleWebhookAsync(code, rawBody, headers, ct);
             Response.StatusCode = StatusCodes.Status202Accepted;
             return R.Ok("已受理", new FlowWebhookResultVo
             {
@@ -54,11 +80,22 @@ public sealed class WorkflowWebhookController(WorkflowTriggerDispatcher dispatch
                 InstanceId = result.Record.InstanceId
             });
         }
-        catch (DomainException ex)
+        catch (DomainException)
         {
-            // 外部调用方只看得到统一失败体，签名/密钥细节不落响应
-            Response.StatusCode = StatusCodes.Status400BadRequest;
-            return R.Fail<FlowWebhookResultVo>(ex.Message);
+            // 不向外部调用方披露触发器是否存在、密钥状态或签名细节。
+            return BadWebhookRequest();
         }
+    }
+
+    private R<FlowWebhookResultVo> BadWebhookRequest()
+    {
+        Response.StatusCode = StatusCodes.Status400BadRequest;
+        return R.Fail<FlowWebhookResultVo>("Webhook 请求校验失败");
+    }
+
+    private R<FlowWebhookResultVo> TooLarge()
+    {
+        Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+        return R.Fail<FlowWebhookResultVo>("请求体超过 64KB 上限");
     }
 }

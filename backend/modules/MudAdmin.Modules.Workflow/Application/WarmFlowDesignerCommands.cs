@@ -33,7 +33,7 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(
         }
         else
         {
-            // 更新场景（源 MyBatis-Plus 非空更新语义）：版本/发布态/激活态/引擎配置不由设计器覆盖
+            // 更新场景：版本、发布态与激活态不由设计器覆盖
             var existing = await repository.GetAsync(definition.Id, ct)
                            ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
@@ -47,14 +47,11 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(
             definition.Version = existing.Version;
             definition.IsPublish = existing.IsPublish;
             definition.ActivityStatus = existing.ActivityStatus;
-            if (string.IsNullOrWhiteSpace(definition.DefConfig))
-            {
-                definition.DefConfig = existing.DefConfig;
-            }
         }
 
         // 结构校验先于任何写操作（源 checkFlowLegal）
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        WorkflowNodeTimeout.EnsureNodesValid(nodes);
         await subProcessGraph.ValidateAsync(definition, nodes, ct);
         await ValidateFieldPermissionsAsync(nodes, skips, ct);
 

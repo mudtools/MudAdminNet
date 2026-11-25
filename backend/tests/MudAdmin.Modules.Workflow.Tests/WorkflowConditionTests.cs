@@ -287,6 +287,34 @@ public class WorkflowGatewayTests
     }
 
     [Fact]
+    public void 互斥网关_命中条件时不应被后置默认分支覆盖()
+    {
+        var skips = Skips();
+        skips.Add(new() { NowNodeCode = "gw", NextNodeCode = "long", SkipType = WorkflowSkipType.Pass });
+        var gateway = Nodes().First(node => node.NodeCode == "gw");
+
+        var result = WorkflowPath.ExpandGateway(Nodes(), skips, gateway, Variables(1));
+
+        Assert.Equal(["short"], result.Select(node => node.NodeCode));
+    }
+
+    [Fact]
+    public void 互斥网关_前进展开不得采用退回跳转线()
+    {
+        var skips = new List<FlowSkip>
+        {
+            new() { NowNodeCode = "gw", NextNodeCode = "short", SkipType = WorkflowSkipType.Pass, SkipCondition = "gt@@leaveDays|10" },
+            new() { NowNodeCode = "gw", NextNodeCode = "long", SkipType = WorkflowSkipType.Reject, SkipCondition = "gt@@leaveDays|2" }
+        };
+        var gateway = Nodes().First(node => node.NodeCode == "gw");
+
+        var ex = Assert.Throws<DomainException>(() =>
+            WorkflowPath.ExpandGateway(Nodes(), skips, gateway, Variables(5)));
+
+        Assert.Contains("未匹配到跳转条件", ex.Message);
+    }
+
+    [Fact]
     public void 非网关节点直接返回自身()
     {
         var apply = Nodes().First(node => node.NodeCode == "apply");

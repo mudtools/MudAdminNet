@@ -116,7 +116,6 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             .Set(a => a.ListenerType, definition.ListenerType)
             .Set(a => a.ListenerPath, definition.ListenerPath)
             .Set(a => a.Ext, definition.Ext)
-            .Set(a => a.DefConfig, definition.DefConfig)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == definition.Id)
             .ExecuteAffrowsAsync(ct);

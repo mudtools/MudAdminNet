@@ -141,8 +141,8 @@ const branchSummary = (branch: Branch) => {
   left: 140px;
   width: calc((var(--lane-count) - 1) * 296px);
   height: 1px;
-  background: var(--border);
   pointer-events: none;
+  background: var(--border);
 }
 
 .branch-bus--top {
@@ -159,9 +159,9 @@ const branchSummary = (branch: Branch) => {
   left: 50%;
   width: 1px;
   height: 12px;
-  background: var(--border);
-  content: '';
   pointer-events: none;
+  content: '';
+  background: var(--border);
 }
 
 .branch-lane::before {

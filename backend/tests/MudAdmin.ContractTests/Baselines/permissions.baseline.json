@@ -333,6 +333,9 @@
     "FlowFormController.Startable": [
       "workflow:task:edit"
     ],
+    "FlowFormController.StartableForm": [
+      "workflow:task:edit"
+    ],
     "FlowFormController.Versions": [
       "workflow:form:query"
     ],
@@ -1144,16 +1147,16 @@
       "<authenticated>"
     ],
     "WarmFlowDesignerController.QueryDef": [
-      "<authenticated>"
+      "workflow:definition:query"
     ],
     "WarmFlowDesignerController.QueryDefById": [
-      "<authenticated>"
+      "workflow:definition:query"
     ],
     "WarmFlowDesignerController.QueryFlowChart": [
-      "<authenticated>"
+      "workflow:instance:query"
     ],
     "WarmFlowDesignerController.SaveJson": [
-      "<authenticated>"
+      "workflow:definition:edit"
     ],
     "WarmFlowUiConfigController.Config": [
       "<authenticated>"

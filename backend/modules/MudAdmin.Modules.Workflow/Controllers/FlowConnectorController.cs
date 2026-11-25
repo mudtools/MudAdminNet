@@ -53,7 +53,7 @@ public sealed class FlowConnectorController(IMediator mediator) : ControllerBase
         return R.Ok();
     }
 
-    /// <summary>修改连接器（PUT /workflow/connectors；密钥留空保持原值）</summary>
+    /// <summary>修改连接器（PUT /workflow/connectors；同类型密钥留空保留，切换类型必须重输）</summary>
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("workflow:connector:edit")]

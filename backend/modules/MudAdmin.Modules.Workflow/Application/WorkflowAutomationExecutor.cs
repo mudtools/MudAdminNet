@@ -61,22 +61,29 @@ public sealed partial class WorkflowAutomationExecutor(
             throw new DomainException($"节点【{node.DisplayName}】自动化 HTTP 地址不合法：{action.Url}");
         }
 
+        WorkflowOutboundHttpPolicy.EnsureNoUserInfo(uri);
         await EnsurePublicAddressAsync(uri);
 
         // 命名客户端在模块装配时禁用自动重定向，避免公开地址跳转到内网
         var client = httpClientFactory.CreateClient(WorkflowModule.AutomationHttpClient);
         using var request = new HttpRequestMessage(ParseMethod(action.Method), uri);
-        if (action.Headers is { Count: > 0 })
-        {
-            foreach (var (key, value) in action.Headers)
-            {
-                request.Headers.TryAddWithoutValidation(key, ReplaceVariables(value, variables));
-            }
-        }
         if (!string.IsNullOrWhiteSpace(action.Body))
         {
             request.Content = new StringContent(ReplaceVariables(action.Body, variables), Encoding.UTF8,
                 "application/json");
+        }
+        if (action.Headers is { Count: > 0 })
+        {
+            foreach (var (key, template) in action.Headers)
+            {
+                WorkflowOutboundHttpPolicy.EnsureHeader(key, template);
+                var value = ReplaceVariables(template, variables);
+                WorkflowOutboundHttpPolicy.EnsureHeader(key, value);
+                if (!WorkflowOutboundHttpPolicy.TryAddHeader(request, key.Trim(), value))
+                {
+                    throw new DomainException($"节点【{node.DisplayName}】请求头[{key}]不合法");
+                }
+            }
         }
 
         using var response = await client.SendAsync(request, ct);

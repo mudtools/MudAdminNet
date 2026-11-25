@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { FlowFormVersionVo, FlowFormVo } from '@/api/workflow/form/model';
-import type { FlowPrintTemplateBo } from '@/api/workflow/print/model';
+import type {
+  FlowPrintTemplateBo,
+  PrintTemplateEngine,
+} from '@/api/workflow/print/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -21,7 +24,8 @@ import {
 import { FileUpload } from '@/components/upload';
 import { $t } from '@/locales';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { Form, FormItem, RadioGroup } from 'antdv-next';
+import { useDebounceFn } from '@vueuse/core';
+import { Alert, Button, Form, FormItem, RadioGroup } from 'antdv-next';
 
 import { enabledOptions, engineAcceptMap, engineOptions } from './data';
 
@@ -33,7 +37,7 @@ const title = computed(() => {
 
 interface FormData {
   enabled?: number;
-  engine?: string;
+  engine?: PrintTemplateEngine;
   fieldMapping?: string;
   formId?: string;
   formVersionId?: string;
@@ -60,8 +64,15 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const forms = ref<FlowFormVo[]>([]);
+const formsLoading = ref(false);
+const formsError = ref('');
 const versions = ref<FlowFormVersionVo[]>([]);
 const versionsLoading = ref(false);
+const versionsError = ref('');
+const openError = ref('');
+let formsRequestSeq = 0;
+let versionsRequestSeq = 0;
+let openRequestSeq = 0;
 
 const formOptions = computed(() =>
   forms.value.map((item) => ({
@@ -124,7 +135,11 @@ function normalizeMapping(): null | string {
     return null;
   }
   for (const [key, value] of Object.entries(parsed)) {
-    if (!MAPPING_KEY_PATTERN.test(key) || typeof value !== 'string') {
+    if (
+      !MAPPING_KEY_PATTERN.test(key) ||
+      typeof value !== 'string' ||
+      !MAPPING_KEY_PATTERN.test(value)
+    ) {
       return null;
     }
   }
@@ -150,13 +165,23 @@ const [BasicModal, modalApi] = useVbenModal({
     if (!isOpen) {
       return null;
     }
+    const currentOpen = ++openRequestSeq;
     modalApi.modalLoading(true);
+    openError.value = '';
+    formData.value = getDefaultValues();
+    versions.value = [];
     try {
       await loadForms();
+      if (currentOpen !== openRequestSeq) {
+        return;
+      }
       const { id } = modalApi.getData() as { id?: string };
       isUpdate.value = !!id;
       if (isUpdate.value && id) {
         const record = await flowPrintTemplateInfo(id);
+        if (currentOpen !== openRequestSeq) {
+          return;
+        }
         formData.value = {
           ...getDefaultValues(),
           id: String(record.id),
@@ -171,6 +196,11 @@ const [BasicModal, modalApi] = useVbenModal({
         };
         await loadVersions(formData.value.formId);
       }
+    } catch (error) {
+      if (currentOpen === openRequestSeq) {
+        openError.value =
+          error instanceof Error ? error.message : '打印模板信息加载失败';
+      }
     } finally {
       await markInitialized();
       modalApi.modalLoading(false);
@@ -178,26 +208,60 @@ const [BasicModal, modalApi] = useVbenModal({
   },
 });
 
-async function loadForms() {
-  if (forms.value.length > 0) {
-    return;
+async function loadForms(keyword?: string) {
+  const current = ++formsRequestSeq;
+  formsLoading.value = true;
+  formsError.value = '';
+  try {
+    const result = await flowFormList({
+      pageNum: 1,
+      pageSize: 500,
+      formName: keyword?.trim() || undefined,
+    });
+    if (current === formsRequestSeq) {
+      forms.value = result.rows ?? [];
+    }
+  } catch (error) {
+    if (current === formsRequestSeq) {
+      formsError.value =
+        error instanceof Error ? error.message : '表单列表加载失败';
+    }
+  } finally {
+    if (current === formsRequestSeq) {
+      formsLoading.value = false;
+    }
   }
-  const result = await flowFormList({ pageNum: 1, pageSize: 500 });
-  forms.value = result.rows ?? [];
 }
 
 async function loadVersions(formId?: string) {
+  const current = ++versionsRequestSeq;
   versions.value = [];
+  versionsError.value = '';
   if (!formId) {
+    versionsLoading.value = false;
     return;
   }
   versionsLoading.value = true;
   try {
-    versions.value = await flowFormVersions(formId);
+    const result = await flowFormVersions(formId);
+    if (current === versionsRequestSeq) {
+      versions.value = result;
+    }
+  } catch (error) {
+    if (current === versionsRequestSeq) {
+      versionsError.value =
+        error instanceof Error ? error.message : '表单版本加载失败';
+    }
   } finally {
-    versionsLoading.value = false;
+    if (current === versionsRequestSeq) {
+      versionsLoading.value = false;
+    }
   }
 }
+
+const searchForms = useDebounceFn((keyword: string) => {
+  void loadForms(keyword);
+}, 300);
 
 // 切换表头后版本过期，清空并拉取新版本列表
 watch(
@@ -211,6 +275,14 @@ watch(
   },
 );
 
+function handleEngineChange(engine: unknown) {
+  if (engine !== 'HTML' && engine !== 'WORD') {
+    return;
+  }
+  formData.value.engine = engine;
+  formData.value.templateOssId = '';
+}
+
 async function handleConfirm() {
   try {
     modalApi.lock(true);
@@ -218,7 +290,7 @@ async function handleConfirm() {
     const mapping = normalizeMapping();
     if (mapping === null) {
       window.message.error(
-        '字段映射必须是 JSON 对象：键为占位符（1~128 位字母/数字/下划线/点/方括号），值为数据路径',
+        '字段映射必须是 JSON 对象：键和值都须为 1~128 位字母/数字/下划线/点/方括号',
       );
       return;
     }
@@ -241,15 +313,25 @@ async function handleConfirm() {
     emit('reload');
     await modalApi.close();
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error ? error.message : '打印模板保存失败，请稍后重试',
+    );
   } finally {
     modalApi.lock(false);
   }
 }
 
 function handleClosed() {
+  ++openRequestSeq;
+  ++formsRequestSeq;
+  ++versionsRequestSeq;
+  formsLoading.value = false;
+  versionsLoading.value = false;
   formData.value = getDefaultValues();
   versions.value = [];
+  formsError.value = '';
+  versionsError.value = '';
+  openError.value = '';
   formInstance.value?.resetFields();
   resetInitialized();
 }
@@ -262,6 +344,41 @@ function handleClosed() {
       :label-col="{ style: { width: '120px' } }"
       :model="formData"
     >
+      <Alert
+        v-if="openError"
+        type="error"
+        show-icon
+        :message="openError"
+        class="mb-4"
+      />
+      <Alert
+        v-if="formsError"
+        type="error"
+        show-icon
+        :message="formsError"
+        class="mb-4"
+      >
+        <template #action>
+          <Button size="small" @click="loadForms()">重试</Button>
+        </template>
+      </Alert>
+      <Alert
+        v-if="versionsError"
+        type="error"
+        show-icon
+        :message="versionsError"
+        class="mb-4"
+      >
+        <template #action>
+          <Button
+            v-if="formData.formId"
+            size="small"
+            @click="loadVersions(formData.formId)"
+          >
+            重试
+          </Button>
+        </template>
+      </Alert>
       <div class="grid grid-cols-2 gap-x-4">
         <FormItem label="模板名称" name="name" :rules="formRules.name">
           <Input
@@ -276,6 +393,7 @@ function handleClosed() {
             class="w-full"
             :options="engineOptions"
             v-model:value="formData.engine"
+            @change="handleEngineChange"
           />
         </FormItem>
         <FormItem label="绑定表单" name="formId" :rules="formRules.formId">
@@ -284,7 +402,11 @@ function handleClosed() {
             show-search
             class="w-full"
             option-filter-prop="label"
+            :filter-option="false"
+            :loading="formsLoading"
             :options="formOptions"
+            placeholder="输入表单名称搜索"
+            @search="searchForms"
             v-model:value="formData.formId"
           />
         </FormItem>

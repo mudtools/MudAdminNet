@@ -121,12 +121,19 @@ export function flowFormStartable() {
   return alovaInstance.get<StartableDefinitionVo[]>('/workflow/form/startable');
 }
 
+/** 按已发布流程定义读取当前发布版表单，不使用表单库草稿 */
+export function flowFormStartableInfo(definitionId: ID) {
+  return alovaInstance.get<FlowFormVo>(
+    `/workflow/form/startable/${encodeURIComponent(String(definitionId))}`,
+  );
+}
+
 /**
  * 新增表单草稿
  * @param data 表单基础信息
  */
 export function flowFormAdd(data: FlowFormBo) {
-  return alovaInstance.postWithMsg<number>('/workflow/form', data);
+  return alovaInstance.postWithMsg<string>('/workflow/form', data);
 }
 
 /**
@@ -177,7 +184,7 @@ export function flowFormInvalid(id: ID) {
  * @param id 表单主键
  */
 export function flowFormCopy(id: ID) {
-  return alovaInstance.postWithMsg<number>(`/workflow/form/copy/${id}`);
+  return alovaInstance.postWithMsg<string>(`/workflow/form/copy/${id}`);
 }
 
 /**

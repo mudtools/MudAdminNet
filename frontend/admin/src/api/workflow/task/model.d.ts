@@ -1,68 +1,102 @@
-export interface ButtonWithPermission {
-  code: string;
-  value: null | string;
-  show: boolean;
+import type { FlowInstanceInfo } from '../instance/model';
+
+/** 流程任务、历史任务、实例读模型按后端 DTO 分开，避免把其他端点的字段混入列表类型。 */
+
+interface WorkflowItemBase {
+  id: string;
+  createTime?: null | string;
+  updateTime?: null | string;
+  definitionId: string;
+  flowName?: null | string;
+  businessId?: null | string;
+  nodeCode?: null | string;
+  nodeName?: null | string;
+  nodeType: null | number;
+  formCustom?: null | string;
+  formPath?: null | string;
+  flowCode?: null | string;
+  version?: null | string;
+  flowStatus?: null | string;
+  flowStatusName?: null | string;
+  category?: null | string;
+  categoryName?: null | string;
+  createBy?: null | string;
+  createByName?: null | string;
+  businessCode?: null | string;
+  businessTitle?: null | string;
 }
 
-export interface TaskInfo {
-  id: string;
-  categoryName: string;
-  createTime: string;
-  updateTime: string;
-  delFlag?: any;
-  definitionId: string;
+/** FlowTaskVo：待办、抄送与任务详情。 */
+export interface FlowTaskInfo extends WorkflowItemBase {
   instanceId: string;
-  flowName: string;
-  businessId: string;
-  nodeCode: string;
-  nodeName: string;
-  /**
-   * >5.5.0版本才有自定义标题
-   */
-  businessTitle?: string;
-  nodeType: number;
-  permissionList?: any;
-  userList?: any;
-  formCustom: string;
-  formPath: string;
-  flowCode: string;
-  version: string;
-  flowStatus: string;
-  flowStatusName: string;
-  assigneeIds: string;
-  assigneeNames: string;
-  processedBy: string;
-  type: string;
-  nodeRatio?: string;
-  createBy: string;
-  createByName: string;
-  targetNodeName?: string;
-  buttonList: ButtonWithPermission[];
-  /**
-   * 当前待办任务 id 集合（仅 `/workflow/instance/pageByCurrent`（我发起的）返回；
-   * 后端 FlowInstanceVo 的增量字段，催办按此投递站内信）。其余列表接口为 undefined。
-   */
-  currentTaskIds?: string[];
-  /**
-   * 是否可认领：节点兜底为候选池且当前无办理人（流程监控「全部待办」据此显示认领按钮）
-   */
-  claimable?: boolean;
-  /**
-   * 抄送是否未读（仅「我的抄送」列表返回；查看详情后由前端调用 ccRead 标记）
-   */
-  ccUnread?: boolean;
+  nodeKind?: null | string;
+  type?: null | string;
+  assigneeIds?: null | string;
+  assigneeNames?: null | string;
+  processedBy?: null | string;
+  processedByName?: null | string;
+  nodeRatio?: null | string;
+  buttonList?: null | string[];
+  copyList?: null | { userId: string }[];
+  varList?: null | Record<string, string>;
+  applyNode: boolean;
+  claimable: boolean;
+  ccUnread: boolean;
 }
+
+/** FlowHisTaskVo：已办列表与办理轨迹。 */
+export interface FlowHisTaskInfo extends WorkflowItemBase {
+  instanceId: string;
+  taskId: string;
+  cooperateType?: null | string;
+  cooperateTypeName?: null | string;
+  targetNodeCode?: null | string;
+  targetNodeName?: null | string;
+  approver?: null | string;
+  approverName?: null | string;
+  collaborator?: null | string;
+  skipType?: null | string;
+  flowTaskStatus?: null | string;
+  message?: null | string;
+  ext?: null | string;
+  runDuration?: null | string;
+  fieldChanges?: FlowFieldChange[] | null;
+}
+
+/** 办理留痕字段变更（后端已格式化为展示文本）。 */
+export interface FlowFieldChange {
+  field: string;
+  label: string;
+  oldValue: null | string;
+  newValue: null | string;
+}
+
+/** 三个列表共用的卡片数据形状；端点返回值仍使用各自精确类型。 */
+export type WorkflowListItem =
+  FlowHisTaskInfo | FlowInstanceInfo | FlowTaskInfo;
+
+/** 兼容既有任务页面命名；仅指 FlowTaskVo。 */
+export type TaskInfo = FlowTaskInfo;
 
 export interface CompleteTaskReqData {
-  messageType: string[];
-  flowCopyList: { userId: string; userName: string }[];
   taskId: ID;
-  taskVariables: Record<string, any>;
-  variables: any;
-  // 附件ID 1,2,3,4形式
+  skipType?: 'PASS' | 'REJECT';
+  targetNodeCode?: string;
+  message?: string;
+  variables?: Record<string, any>;
   fileId?: string;
-  // 选人 key为节点code value为用户ID join(,)
-  assigneeMap: { [key: string]: string };
+  flowCopyList?: { userId: string; userName: string }[];
+  assigneeMap?: Record<string, string>;
+  messageType?: string[];
+  notice?: string;
+}
+
+/** 业务驳回端点入参，与 FlowBackProcessBo 一致。 */
+export interface BackProcessReqData {
+  taskId: ID;
+  nodeCode?: string;
+  message?: string;
+  fileId?: string;
 }
 
 /** 批量审批入参：逐条通过，失败项不影响成功项 */
@@ -82,59 +116,32 @@ export interface BatchApproveResult {
 }
 
 export interface StartWorkFlowReqData {
-  /**
-   * 业务ID
-   */
-  businessId: ID;
-  /**
-   * flowCode
-   */
+  businessId?: ID;
   flowCode: string;
-  /**
-   * 流程变量
-   */
   variables: Record<string, any>;
-  /**
-   * 流程实例业务扩展业务对象 必须要有不能为null 可以为空对象
-   */
-  flowInstanceBizExtBo: Record<string, any>;
+  businessCode?: string;
+  businessTitle?: string;
 }
 
 export interface TaskOperationData {
   message?: string;
   taskId: ID;
-  // 单个操作人
   userId?: ID;
-  // 多个操作人
   userIds?: IDS;
 }
 
-/**
- * 操作类型，委派 delegateTask、转办 transferTask、加签 addSignature、减签 reductionSignature
- */
 export type TaskOperationType =
   'addSignature' | 'delegateTask' | 'reductionSignature' | 'transferTask';
 
+/** WorkflowNodeVo：下一节点和可驳回节点。 */
 export interface NextNodeInfo {
-  skipList: string[];
-  id: string;
-  createTime: string;
-  updateTime: string;
-  delFlag: string;
+  nodeCode?: null | string;
+  nodeName?: null | string;
   nodeType: number;
-  definitionId: string;
-  nodeCode: string;
-  nodeName: string;
-  permissionFlag: string;
-  nodeRatio: string;
-  coordinate: string;
-  version: string;
-  anyNodeSkip: any;
-  listenerType: any;
-  listenerPath: any;
-  handlerType: any;
-  handlerPath: any;
-  formCustom: string;
-  formPath: any;
-  ext: string;
+  permissionFlag?: null | string;
+  nodeRatio?: null | string;
+  anyNodeSkip?: null | string;
+  formCustom?: null | string;
+  formPath?: null | string;
+  ext?: null | string;
 }

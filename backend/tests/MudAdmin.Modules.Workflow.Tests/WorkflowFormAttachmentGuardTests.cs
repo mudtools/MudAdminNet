@@ -86,6 +86,44 @@ public sealed class WorkflowFormAttachmentGuardTests
     }
 
     [Fact]
+    public async Task 历史附件跨字段或跨子表行移动必须重新校验归属()
+    {
+        var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>
+        {
+            [22] = new(true, false)
+        });
+        var movedAcrossFields = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["files"] = new List<object?> { Attachment(22) } }
+            }
+        };
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAsync(UploadForm, movedAcrossFields, Data("files", 22)));
+
+        var movedAcrossRows = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?>(),
+                new Dictionary<string, object?> { ["files"] = new List<object?> { Attachment(22) } }
+            }
+        };
+        var previous = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["files"] = new List<object?> { Attachment(22) } }
+            }
+        };
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAsync(UploadForm, movedAcrossRows, previous));
+
+        Assert.Equal(new[] { 22L, 22L }, lookup.Requested);
+    }
+
+    [Fact]
     public async Task 管理员跳过上传人校验()
     {
         var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>

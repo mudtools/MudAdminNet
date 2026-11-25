@@ -1,5 +1,5 @@
 <script setup lang="tsx">
-import type { TaskInfo } from '@/api/workflow/task/model';
+import type { WorkflowListItem } from '@/api/workflow/task/model';
 import type { DescriptionsProps } from 'antdv-next';
 
 import { computed } from 'vue';
@@ -11,9 +11,7 @@ import { Checkbox, Descriptions, Tooltip } from 'antdv-next';
 
 import { getDiffTimeString } from './helper';
 
-interface Props extends TaskInfo {
-  active: boolean;
-}
+type Props = WorkflowListItem & { active: boolean };
 
 const props = withDefaults(
   defineProps<{
@@ -38,12 +36,16 @@ const emit = defineEmits<{ click: [string]; toggle: [] }>();
 
 /** 卡片点击：把行主键（默认 id，流程监控页传 randomId）抛给列表页做选中 */
 function handleClick() {
-  const idKey = props.rowKey as keyof TaskInfo;
-  emit('click', props.info[idKey]);
+  const idKey = props.rowKey as keyof Props;
+  emit('click', String(props.info[idKey] ?? props.info.id));
 }
 
+const unread = computed(
+  () => 'ccUnread' in props.info && props.info.ccUnread === true,
+);
+
 const diffUpdateTimeString = computed(() => {
-  return getDiffTimeString(props.info.updateTime);
+  return getDiffTimeString(props.info.updateTime ?? '');
 });
 
 const items = computed<DescriptionsProps['items']>(() => {
@@ -70,7 +72,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     @click.stop="handleClick"
   >
     <span
-      v-if="info.ccUnread"
+      v-if="unread"
       class="absolute top-2 right-2 size-2 rounded-full bg-[var(--ant-color-error)]"
       title="未读抄送"
     ></span>
@@ -96,14 +98,14 @@ const items = computed<DescriptionsProps['items']>(() => {
       </template>
       <template #extra>
         <component
-          :is="renderDict(info.flowStatus, DictEnum.WF_BUSINESS_STATUS)"
+          :is="renderDict(info.flowStatus ?? '', DictEnum.WF_BUSINESS_STATUS)"
         />
       </template>
     </Descriptions>
     <div class="flex w-full items-center justify-between text-[14px]">
       <div class="flex items-center gap-1 overflow-hidden whitespace-nowrap">
         <VbenAvatar
-          :alt="info?.createByName"
+          :alt="info.createByName ?? '用户'"
           class="bg-primary size-[24px] rounded-full text-[10px] text-white"
           src=""
         />

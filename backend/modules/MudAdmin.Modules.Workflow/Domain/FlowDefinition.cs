@@ -40,7 +40,4 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
 
     /// <summary>业务详情（业务表对象 json 字符串）</summary>
     public string? Ext { get; set; }
-
-    /// <summary>流程定义配置（自动审批等引擎配置与自定义扩展属性 json）</summary>
-    public string? DefConfig { get; set; }
 }

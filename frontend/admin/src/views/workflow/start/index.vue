@@ -13,11 +13,20 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
-  flowFormInfo,
   flowFormStart,
   flowFormStartable,
+  flowFormStartableInfo,
 } from '@/api/workflow/form';
-import { Button, Card, Empty, Input, message, Modal, Spin } from 'antdv-next';
+import {
+  Alert,
+  Button,
+  Card,
+  Empty,
+  Input,
+  message,
+  Modal,
+  Spin,
+} from 'antdv-next';
 
 import FormRender from '../components/form-render.vue';
 
@@ -27,6 +36,9 @@ const LAST_KEY = 'workflow:start:last';
 
 const router = useRouter();
 const loading = ref(false);
+const choosing = ref(false);
+const loadError = ref('');
+const formError = ref('');
 const submitting = ref(false);
 const items = ref<StartableDefinitionVo[]>([]);
 const selected = ref<StartableDefinitionVo>();
@@ -106,12 +118,14 @@ const frequentItems = computed(() =>
 /** 最近：按最后发起时间倒序取 3 条，排除已在常用中展示的 */
 const recentItems = computed(() => {
   const frequentIds = new Set(
-    frequentItems.value.map((item) => item.definitionId),
+    frequentItems.value.map((item) => String(item.definitionId)),
   );
   return Object.entries(usage.value)
-    .filter(([id, entry]) => entry.lastAt > 0 && !frequentIds.has(Number(id)))
+    .filter(([id, entry]) => entry.lastAt > 0 && !frequentIds.has(String(id)))
     .sort((a, b) => b[1].lastAt - a[1].lastAt)
-    .map(([id]) => items.value.find((item) => item.definitionId === Number(id)))
+    .map(([id]) =>
+      items.value.find((item) => String(item.definitionId) === String(id)),
+    )
     .filter((item): item is StartableDefinitionVo => Boolean(item))
     .slice(0, 3);
 });
@@ -268,13 +282,19 @@ function defaultTitle(item: StartableDefinitionVo) {
 
 async function load() {
   loading.value = true;
+  loadError.value = '';
   try {
     items.value = await flowFormStartable();
     if (items.value.length > 0) {
-      const lastId = Number(safeRead(LAST_KEY));
-      const last = items.value.find((item) => item.definitionId === lastId);
+      const lastId = String(safeRead(LAST_KEY) ?? '');
+      const last = items.value.find(
+        (item) => String(item.definitionId) === lastId,
+      );
       await choose(last ?? items.value[0]!);
     }
+  } catch (error) {
+    loadError.value =
+      error instanceof Error ? error.message : '可发起流程加载失败';
   } finally {
     loading.value = false;
   }
@@ -282,26 +302,44 @@ async function load() {
 
 let chooseToken = 0;
 
-async function choose(item: StartableDefinitionVo) {
-  if (selected.value?.definitionId === item.definitionId) {
+async function choose(item: StartableDefinitionVo, force = false) {
+  if (submitting.value) {
+    return;
+  }
+  if (
+    !force &&
+    String(selected.value?.definitionId) === String(item.definitionId)
+  ) {
     return;
   }
   const token = ++chooseToken;
   saveDraft();
   selected.value = item;
   form.value = undefined;
+  formError.value = '';
   restoredFromDraft.value = false;
-  const detail = await flowFormInfo(item.formId);
-  if (token !== chooseToken) {
-    // 快速切换时丢弃过期响应
-    return;
+  choosing.value = true;
+  try {
+    const detail = await flowFormStartableInfo(item.definitionId);
+    if (token !== chooseToken) {
+      return;
+    }
+    const draft = readDraft(item);
+    title.value = draft?.title || defaultTitle(item);
+    initialFormData.value = draft?.formData ?? {};
+    restoredFromDraft.value = Boolean(draft);
+    form.value = detail;
+    safeWrite(LAST_KEY, String(item.definitionId));
+  } catch (error) {
+    if (token === chooseToken) {
+      formError.value =
+        error instanceof Error ? error.message : '在线表单加载失败';
+    }
+  } finally {
+    if (token === chooseToken) {
+      choosing.value = false;
+    }
   }
-  const draft = readDraft(item);
-  title.value = draft?.title || defaultTitle(item);
-  initialFormData.value = draft?.formData ?? {};
-  restoredFromDraft.value = Boolean(draft);
-  form.value = detail;
-  safeWrite(LAST_KEY, String(item.definitionId));
 }
 
 function clearDraft() {
@@ -325,45 +363,80 @@ function clearDraft() {
 }
 
 async function submit() {
-  if (!selected.value || !form.value) {
-    return;
-  }
-  if (!title.value.trim()) {
-    message.warning('请输入流程标题');
-    return;
-  }
-  if (!(await renderRef.value?.validate())) {
-    message.warning('请完善表单必填项');
+  const item = selected.value;
+  if (!item || !form.value || submitting.value) {
     return;
   }
   submitting.value = true;
   try {
-    const result = await flowFormStart({
-      definitionId: selected.value.definitionId,
+    if (!title.value.trim()) {
+      message.warning('请输入流程标题');
+      return;
+    }
+    const renderer = renderRef.value;
+    await renderer?.waitForUploads();
+    if (!(await renderer?.validate())) {
+      message.warning('请完善表单必填项');
+      return;
+    }
+    if (selected.value !== item) {
+      message.warning('流程选择已变化，请重新确认后再发起');
+      return;
+    }
+    // 提交全程使用同一流程与渲染器快照，避免异步校验期间切换流程。
+    const formData = renderer?.getData() ?? {};
+    await flowFormStart({
+      definitionId: String(item.definitionId),
       businessTitle: title.value.trim(),
-      formData: renderRef.value?.getData() ?? {},
+      formData,
     });
-    recordUsage(selected.value);
-    discardDraft();
+    if (
+      selected.value !== item ||
+      String(selected.value?.definitionId) !== String(item.definitionId) ||
+      String(selected.value?.formId) !== String(item.formId)
+    ) {
+      message.warning('流程选择已变化，本次发起结果未计入当前流程');
+      return;
+    }
+    recordUsage(item);
+    discardDraft(item);
     message.success('发起成功');
-    router.push({
-      path: '/task/taskWaiting',
-      query: { processInstanceId: String(result.processInstanceId) },
-    });
+    await router.push({ path: '/workflow/task/taskWaiting' });
+  } catch (error) {
+    message.error(
+      error instanceof Error ? error.message : '流程发起失败，请稍后重试',
+    );
   } finally {
     submitting.value = false;
   }
 }
 
-onMounted(load);
-onBeforeUnmount(() => saveDraft());
+onMounted(() => {
+  void load();
+});
+onBeforeUnmount(() => {
+  ++chooseToken;
+  saveDraft();
+  cancelDraftTimer();
+});
 </script>
 
 <template>
   <div class="p-4">
+    <Alert
+      v-if="loadError"
+      type="error"
+      show-icon
+      :message="loadError"
+      class="mb-4"
+    >
+      <template #action>
+        <Button size="small" @click="load">重试</Button>
+      </template>
+    </Alert>
     <Spin :spinning="loading">
       <Empty
-        v-if="!loading && items.length === 0"
+        v-if="!loading && !loadError && items.length === 0"
         description="当前没有绑定在线表单且已发布的流程"
       />
       <div v-else class="flex flex-col gap-4 lg:flex-row">
@@ -389,9 +462,10 @@ onBeforeUnmount(() => saveDraft());
                   v-for="item in section.items"
                   :key="`${section.key}:${item.definitionId}`"
                   type="button"
-                  class="cursor-pointer rounded-md border px-3 py-2 text-left"
+                  :disabled="submitting || choosing"
+                  class="cursor-pointer rounded-md border px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
                   :class="
-                    selected?.definitionId === item.definitionId
+                    String(selected?.definitionId) === String(item.definitionId)
                       ? 'border-primary text-primary'
                       : 'border-transparent hover:bg-gray-50'
                   "
@@ -411,7 +485,25 @@ onBeforeUnmount(() => saveDraft());
           class="min-w-0 flex-1"
           size="small"
           :title="currentFormName || '填写表单'"
+          :loading="choosing"
         >
+          <Alert
+            v-if="formError"
+            type="error"
+            show-icon
+            :message="formError"
+            class="mb-4"
+          >
+            <template #action>
+              <Button
+                v-if="selected"
+                size="small"
+                @click="choose(selected, true)"
+              >
+                重试
+              </Button>
+            </template>
+          </Alert>
           <template v-if="form">
             <div class="mb-4">
               <div class="mb-1 text-sm text-gray-500">

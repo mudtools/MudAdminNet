@@ -79,6 +79,35 @@ public sealed class WorkflowFormDeclarativeControlTests
     }
 
     [Fact]
+    public void 联动目标必须存在且不能自引用()
+    {
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"select\",\"field\":\"kind\",\"control\":[{\"value\":1,\"rule\":[\"missing\"]}]}]")));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"select\",\"field\":\"kind\",\"control\":[{\"value\":1,\"rule\":[\"kind\"]}]}]")));
+    }
+
+    [Fact]
+    public void 联动目标限定同层_布局children共享字段_子表单规则独立()
+    {
+        WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"div\",\"children\":[" +
+            "{\"type\":\"select\",\"field\":\"kind\",\"control\":[{\"value\":1,\"rule\":[\"desc\"]}]}," +
+            "{\"type\":\"input\",\"field\":\"desc\"}]}]"));
+
+        // desc 只在 group 的子规则层，根层 control 不得跨层引用
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"select\",\"field\":\"kind\",\"control\":[{\"value\":1,\"rule\":[\"desc\"]}]}," +
+            "{\"type\":\"group\",\"field\":\"meta\",\"props\":{\"rule\":[" +
+            "{\"type\":\"input\",\"field\":\"detail\"}]}}]")));
+        // 子表单 control 也不得反向引用根层字段
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"root\"}," +
+            "{\"type\":\"group\",\"field\":\"meta\",\"props\":{\"rule\":[" +
+            "{\"type\":\"select\",\"field\":\"kind\",\"control\":[{\"value\":1,\"rule\":[\"root\"]}]}]}}]")));
+    }
+
+    [Fact]
     public void 条件不满足剥离显隐字段且保持禁用字段原值()
     {
         var data = Data(("kind", "leave"), ("other", "说明"), ("amount", 5L), ("note", "new"), ("secret", "s"));
@@ -94,6 +123,16 @@ public sealed class WorkflowFormDeclarativeControlTests
         // disabled 条目未匹配：不回填历史值
         Assert.Equal("new", data["note"]);
         WorkflowFormRuleValidator.ValidateData(Form, data, result.Hidden, result.Required);
+    }
+
+    [Fact]
+    public void 禁用字段无历史值剥离客户端伪造值()
+    {
+        var data = Data(("kind", "other"), ("other", "说明"), ("note", "伪造"));
+
+        WorkflowFormRuleValidator.ApplyDeclarativeControls(Form, data, null);
+
+        Assert.False(data.ContainsKey("note"));
     }
 
     [Fact]
@@ -141,6 +180,46 @@ public sealed class WorkflowFormDeclarativeControlTests
 
         var missed = WorkflowFormRuleValidator.ApplyDeclarativeControls(form, Data(("mode", "c")), null);
         Assert.Empty(missed.Required);
+    }
+
+    [Fact]
+    public void 链式联动_前级隐藏后再计算后级显隐()
+    {
+        const string form =
+            "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+            "{\"type\":\"select\",\"field\":\"mode\",\"control\":[" +
+            "{\"condition\":\"!=\",\"value\":\"locked\",\"rule\":[\"middle\"]}]}," +
+            "{\"type\":\"input\",\"field\":\"middle\",\"control\":[" +
+            "{\"value\":\"show\",\"rule\":[\"tail\"]}]}," +
+            "{\"type\":\"input\",\"field\":\"tail\"}]}";
+        var data = Data(("mode", "locked"), ("middle", "show"), ("tail", "伪造值"));
+
+        var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(form, data, null);
+
+        Assert.Contains("middle", result.Hidden);
+        Assert.Contains("tail", result.Hidden);
+        Assert.False(data.ContainsKey("middle"));
+        Assert.False(data.ContainsKey("tail"));
+    }
+
+    [Fact]
+    public void 链式联动_前级禁用归一化后再计算后级显隐()
+    {
+        const string form =
+            "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+            "{\"type\":\"select\",\"field\":\"mode\",\"control\":[" +
+            "{\"value\":\"locked\",\"rule\":[\"middle\"],\"method\":\"disabled\"}]}," +
+            "{\"type\":\"input\",\"field\":\"middle\",\"control\":[" +
+            "{\"value\":\"show\",\"rule\":[\"tail\"]}]}," +
+            "{\"type\":\"input\",\"field\":\"tail\"}]}";
+        var data = Data(("mode", "locked"), ("middle", "hide"), ("tail", "伪造值"));
+        var previous = Data(("middle", "show"));
+
+        var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(form, data, previous);
+
+        Assert.Equal("show", data["middle"]);
+        Assert.DoesNotContain("tail", result.Hidden);
+        Assert.Equal("伪造值", data["tail"]);
     }
 
     private const string RowForm =
@@ -213,6 +292,39 @@ public sealed class WorkflowFormDeclarativeControlTests
     }
 
     [Fact]
+    public void 子表历史空行保留索引_禁用值不会回填到错误行()
+    {
+        var data = Data(("items", Rows(
+            Data(("kind", "lock"), ("remark", "r0"), ("amount", 999L)),
+            Data(("kind", "lock"), ("remark", "r1"), ("amount", 999L)),
+            Data(("kind", "lock"), ("remark", "r2"), ("amount", 999L)))));
+        var previous = Data(("items", Rows(
+            Data(("amount", 100L)),
+            (Dictionary<string, object?>?)null,
+            Data(("amount", 300L)))));
+
+        WorkflowFormRuleValidator.ApplyDeclarativeControls(RowForm, data, previous);
+
+        var rows = Assert.IsType<List<object?>>(data["items"]);
+        Assert.Equal(100L, Assert.IsType<Dictionary<string, object?>>(rows[0])["amount"]);
+        Assert.False(Assert.IsType<Dictionary<string, object?>>(rows[1]).ContainsKey("amount"));
+        Assert.Equal(300L, Assert.IsType<Dictionary<string, object?>>(rows[2])["amount"]);
+    }
+
+    [Fact]
+    public void 子表新增行禁用字段无历史值剥离()
+    {
+        var data = Data(("kind", "plain"), ("items", Rows(
+            Data(("kind", "lock"), ("remark", "r0"), ("amount", 999L)))));
+
+        WorkflowFormRuleValidator.ApplyDeclarativeControls(RowForm, data, null);
+
+        var rows = Assert.IsType<List<object?>>(data["items"]);
+        var row = Assert.IsType<Dictionary<string, object?>>(rows[0]);
+        Assert.False(row.ContainsKey("amount"));
+    }
+
+    [Fact]
     public void 子表行内条件缺省回退根层字段()
     {
         var data = Data(
@@ -230,6 +342,53 @@ public sealed class WorkflowFormDeclarativeControlTests
         Assert.Null(Assert.IsType<Dictionary<string, object?>>(rows[1]).GetValueOrDefault("memo"));
         Assert.Contains(result.Rows!, rule => rule is { Path: "items.memo", RowPath: "1", Hidden: true });
         WorkflowFormRuleValidator.ValidateData(RowForm, data, result.Hidden, result.Required, result.Rows);
+    }
+
+    [Fact]
+    public void 子表链式联动_按归一化后的行值迭代()
+    {
+        const string form =
+            "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+            "{\"type\":\"group\",\"field\":\"items\",\"props\":{\"rule\":[" +
+            "{\"type\":\"select\",\"field\":\"mode\",\"control\":[" +
+            "{\"condition\":\"!=\",\"value\":\"locked\",\"rule\":[\"middle\"]}]}," +
+            "{\"type\":\"input\",\"field\":\"middle\",\"control\":[" +
+            "{\"value\":\"show\",\"rule\":[\"tail\"]}]}," +
+            "{\"type\":\"input\",\"field\":\"tail\"}]}}]}";
+        var data = Data(("items", Rows(
+            Data(("mode", "locked"), ("middle", "show"), ("tail", "伪造值")))));
+
+        var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(form, data, null);
+
+        var row = Assert.IsType<Dictionary<string, object?>>(
+            Assert.IsType<List<object?>>(data["items"])[0]);
+        Assert.False(row.ContainsKey("middle"));
+        Assert.False(row.ContainsKey("tail"));
+        Assert.Contains(result.Rows!, rule => rule is { Path: "items.tail", RowPath: "0", Hidden: true });
+    }
+
+    [Fact]
+    public void 子表链式联动_前级禁用归一化后恢复后级原始值()
+    {
+        const string form =
+            "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+            "{\"type\":\"group\",\"field\":\"items\",\"props\":{\"rule\":[" +
+            "{\"type\":\"select\",\"field\":\"mode\",\"control\":[" +
+            "{\"value\":\"locked\",\"rule\":[\"middle\"],\"method\":\"disabled\"}]}," +
+            "{\"type\":\"input\",\"field\":\"middle\",\"control\":[" +
+            "{\"value\":\"show\",\"rule\":[\"tail\"]}]}," +
+            "{\"type\":\"input\",\"field\":\"tail\"}]}}]}";
+        var data = Data(("items", Rows(
+            Data(("mode", "locked"), ("middle", "hide"), ("tail", "原始值")))));
+        var previous = Data(("items", Rows(Data(("middle", "show")))));
+
+        var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(form, data, previous);
+
+        var row = Assert.IsType<Dictionary<string, object?>>(
+            Assert.IsType<List<object?>>(data["items"])[0]);
+        Assert.Equal("show", row["middle"]);
+        Assert.Equal("原始值", row["tail"]);
+        Assert.DoesNotContain(result.Rows!, rule => rule is { Path: "items.tail", Hidden: true });
     }
 
     private const string NestedRowForm =

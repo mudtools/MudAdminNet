@@ -1,9 +1,9 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
-import type { TaskInfo } from '../task/model';
 import type {
   FlowFormOption,
   FlowInfoResponse,
+  FlowInstanceInfo,
   FlowInstanceVariableResp,
   FlowMigrateInfo,
   FlowMigrateReqData,
@@ -17,7 +17,7 @@ import { alovaInstance } from '@/utils/http';
  * @returns TaskInfo
  */
 export function getTaskByBusinessId(businessId: string) {
-  return alovaInstance.get<TaskInfo>(
+  return alovaInstance.get<FlowInstanceInfo>(
     `/workflow/instance/getInfo/${businessId}`,
   );
 }
@@ -28,7 +28,10 @@ export function getTaskByBusinessId(businessId: string) {
  * @returns
  */
 export function pageByRunning(params?: PageQuery) {
-  return alovaInstance.get('/workflow/instance/pageByRunning', { params });
+  return alovaInstance.get<PageResult<FlowInstanceInfo>>(
+    '/workflow/instance/pageByRunning',
+    { params },
+  );
 }
 
 /**
@@ -37,7 +40,10 @@ export function pageByRunning(params?: PageQuery) {
  * @returns
  */
 export function pageByFinish(params?: PageQuery) {
-  return alovaInstance.get('/workflow/instance/pageByFinish', { params });
+  return alovaInstance.get<PageResult<FlowInstanceInfo>>(
+    '/workflow/instance/pageByFinish',
+    { params },
+  );
 }
 
 /**
@@ -103,7 +109,7 @@ export function workflowInstanceActive(instanceId: ID, active: boolean) {
  * @returns PageResult<Flow>
  */
 export function pageByCurrent(params?: PageQuery) {
-  return alovaInstance.get<PageResult<TaskInfo>>(
+  return alovaInstance.get<PageResult<FlowInstanceInfo>>(
     '/workflow/instance/pageByCurrent',
     { params },
   );
@@ -117,19 +123,6 @@ export function pageByCurrent(params?: PageQuery) {
 export function flowInfo(businessId: string) {
   return alovaInstance.get<FlowInfoResponse>(
     `/workflow/instance/flowHisTaskList/${businessId}`,
-    {
-      // .NET 端历史字段为 approverName/flowTaskStatus，映射到时间线消费的 approveName/flowStatus
-      transform: (data) => {
-        const info = data as FlowInfoResponse;
-        info.list = (info.list ?? []).map((item) => ({
-          ...item,
-          approveName: item.approveName ?? item.approverName ?? '',
-          flowStatus: item.flowStatus ?? item.flowTaskStatus,
-          updateTime: item.updateTime ?? item.createTime,
-        }));
-        return info;
-      },
-    },
   );
 }
 

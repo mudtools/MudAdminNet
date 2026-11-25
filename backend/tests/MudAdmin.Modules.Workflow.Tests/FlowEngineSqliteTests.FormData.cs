@@ -59,6 +59,23 @@ public sealed partial class FlowEngineSqliteTests
         }).ExecuteAffrowsAsync();
     }
 
+    private static async Task SeedFormDataHandlerAsync(IFreeSql fsql, long taskId, long instanceId, long userId)
+    {
+        await fsql.Insert(new FlowHisTask
+        {
+            Id = taskId,
+            TaskId = taskId,
+            DefinitionId = 7,
+            InstanceId = instanceId,
+            NodeCode = "approve",
+            NodeName = "部门负责人",
+            NodeType = WorkflowNodeType.Between,
+            Approver = userId.ToString(CultureInfo.InvariantCulture),
+            SkipType = WorkflowSkipType.Pass,
+            FlowStatus = WorkflowTaskStatus.Pass
+        }).ExecuteAffrowsAsync();
+    }
+
     private static LoginUser ScopedUser(long userId, long deptId, string dataScope)
     {
         var user = User(userId);
@@ -78,6 +95,7 @@ public sealed partial class FlowEngineSqliteTests
         await SeedFormDataAsync(fsql, 9001, "f_demo-1", "本人的待审", 100, 10, 8001, WorkflowStatus.Waiting);
         await SeedFormDataAsync(fsql, 9002, "f_demo-2", "同事的待审", 200, 20, 8002, WorkflowStatus.Waiting);
         await SeedFormDataAsync(fsql, 9003, "f_demo-3", "本人的已完", 100, 10, 8003, WorkflowStatus.Finish);
+        await SeedFormDataHandlerAsync(fsql, 8002, 8002, Initiator);
 
         // 仅本人（5）：数据权限先收窄到本人两行，再叠加状态筛选
         _currentUser.LoginUser = ScopedUser(100, 10, "5");
@@ -129,7 +147,7 @@ public sealed partial class FlowEngineSqliteTests
         _currentUser.LoginUser = ScopedUser(300, 30, "1");
         var denied = await Assert.ThrowsAsync<DomainException>(() =>
             detail.Handle(new GetFlowFormDataDetailQuery(9101), default).AsTask());
-        Assert.Contains("无权查看", denied.Message);
+        Assert.Contains("单据不存在", denied.Message);
 
         // 数据范围不可见：等价不存在（不暴露存在性）
         _currentUser.LoginUser = ScopedUser(300, 30, "5");
@@ -149,6 +167,7 @@ public sealed partial class FlowEngineSqliteTests
         await SeedFormDataAsync(fsql, 9201, "f_demo-9201", "待审1", 100, 10, 8201, WorkflowStatus.Waiting);
         await SeedFormDataAsync(fsql, 9202, "f_demo-9202", "待审2", 200, 20, 8202, WorkflowStatus.Waiting);
         await SeedFormDataAsync(fsql, 9203, "f_demo-9203", "已完", 100, 10, 8203, WorkflowStatus.Finish);
+        await SeedFormDataHandlerAsync(fsql, 8202, 8202, Initiator);
 
         _currentUser.LoginUser = ScopedUser(100, 10, "1");
         var all = await statistics.Handle(new GetFlowFormDataStatisticsQuery(1), default);
@@ -174,6 +193,7 @@ public sealed partial class FlowEngineSqliteTests
         await SeedFormDataAsync(fsql, 9301, "f_demo-9301", "待审1", 100, 10, 8301, WorkflowStatus.Waiting);
         await SeedFormDataAsync(fsql, 9302, "f_demo-9302", "待审2", 200, 20, 8302, WorkflowStatus.Waiting);
         await SeedFormDataAsync(fsql, 9303, "f_demo-9303", "已完", 100, 10, 8303, WorkflowStatus.Finish);
+        await SeedFormDataHandlerAsync(fsql, 8302, 8302, Initiator);
 
         var dict = Substitute.For<IDictService>();
         dict.GetAllDictAsync("wf_business_status", Arg.Any<CancellationToken>())
@@ -228,7 +248,8 @@ public sealed partial class FlowEngineSqliteTests
     {
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-        var timeline = new GetFlowHisTaskTimelineQueryHandler(fsql);
+        var timeline = new GetFlowHisTaskTimelineQueryHandler(fsql, _currentUser,
+            scope.ServiceProvider.GetRequiredService<IDataScopeService>());
 
         var baseTime = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
         await fsql.Insert(new FlowInstance
@@ -287,6 +308,7 @@ public sealed partial class FlowEngineSqliteTests
             }
         }).ExecuteAffrowsAsync();
 
+        _currentUser.LoginUser = User(Initiator);
         var result = await timeline.Handle(new GetFlowHisTaskTimelineQuery(null, "f_demo-8401"), default);
 
         Assert.Equal(3, result.List.Count);

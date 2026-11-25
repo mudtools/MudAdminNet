@@ -33,6 +33,10 @@ public sealed class CompletionLoadStep(
         context.Nodes = await definitions.GetNodesAsync(context.Definition.Id, ct);
         context.Skips = await definitions.GetSkipsAsync(context.Definition.Id, ct);
 
+        if (!WorkflowInstanceState.CanRun(context.Instance.FlowStatus))
+        {
+            throw new DomainException(WorkflowMessages.InstanceFinished);
+        }
         if (context.Instance.ActivityStatus == WorkflowActivityStatus.Suspended)
         {
             throw new DomainException("流程已挂起，暂不能办理!");

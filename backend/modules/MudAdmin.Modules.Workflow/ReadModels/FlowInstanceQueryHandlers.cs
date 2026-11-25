@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -17,63 +18,67 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 /// </summary>
 internal static class FlowInstanceProjection
 {
-    public static async Task<ISelect<FlowInstance, FlowDefinition, FlowInstanceBizExt>> BuildAsync(
-        IFreeSql fsql, FlowInstanceBo filter, FlowInstanceScope scope, long? currentUserId, CancellationToken ct)
+    public static async Task<ISelect<FlowInstance, FlowDefinition>> BuildAsync(
+        IFreeSql fsql, FlowInstanceBo filter, FlowInstanceScope scope, ICurrentUser currentUser,
+        IDataScopeService dataScope, CancellationToken ct)
     {
-        var select = fsql.Select<FlowInstance, FlowDefinition, FlowInstanceBizExt>()
-            .LeftJoin((fi, fd, biz) => fd.Id == fi.DefinitionId)
-            .LeftJoin((fi, fd, biz) => biz.InstanceId == fi.Id)
-            .Where((fi, fd, biz) => fi.DelFlag == null || fi.DelFlag != "1");
+        var select = fsql.Select<FlowInstance, FlowDefinition>()
+            .LeftJoin((fi, fd) => fd.Id == fi.DefinitionId)
+            .Where((fi, fd) => fi.DelFlag == null || fi.DelFlag != "1");
+
+        var visibleInstanceIds = await WorkflowParticipantGuard.ScopeIdsAsync(fsql, currentUser, dataScope,
+            "workflow:instance:list", ct);
+        select = select.Where((fi, fd) => visibleInstanceIds.Contains(fi.Id));
 
         switch (scope)
         {
             case FlowInstanceScope.Running:
                 var running = WorkflowStatus.Running;
-                select = select.Where((fi, fd, biz) => running.Contains(fi.FlowStatus));
+                select = select.Where((fi, fd) => running.Contains(fi.FlowStatus));
                 break;
             case FlowInstanceScope.Finished:
                 var finished = WorkflowStatus.Finished;
-                select = select.Where((fi, fd, biz) => finished.Contains(fi.FlowStatus));
+                select = select.Where((fi, fd) => finished.Contains(fi.FlowStatus));
                 break;
             case FlowInstanceScope.Current:
-                select = select.Where((fi, fd, biz) => fi.CreateBy == currentUserId);
+                select = select.Where((fi, fd) => fi.CreateBy == currentUser.UserId);
                 break;
         }
 
         if (!string.IsNullOrWhiteSpace(filter.NodeName))
         {
-            select = select.Where((fi, fd, biz) => fi.NodeName!.Contains(filter.NodeName!));
+            select = select.Where((fi, fd) => fi.NodeName!.Contains(filter.NodeName!));
         }
         if (!string.IsNullOrWhiteSpace(filter.FlowName))
         {
-            select = select.Where((fi, fd, biz) => fd.FlowName.Contains(filter.FlowName!));
+            select = select.Where((fi, fd) => fd.FlowName.Contains(filter.FlowName!));
         }
         if (!string.IsNullOrWhiteSpace(filter.FlowCode))
         {
-            select = select.Where((fi, fd, biz) => fd.FlowCode.Contains(filter.FlowCode!));
+            select = select.Where((fi, fd) => fd.FlowCode.Contains(filter.FlowCode!));
         }
         if (!string.IsNullOrWhiteSpace(filter.BusinessId))
         {
-            select = select.Where((fi, fd, biz) => fi.BusinessId == filter.BusinessId);
+            select = select.Where((fi, fd) => fi.BusinessId == filter.BusinessId);
         }
         if (!string.IsNullOrWhiteSpace(filter.Keyword))
         {
             var keyword = filter.Keyword.Trim();
-            select = select.Where((fi, fd, biz) =>
+            select = select.Where((fi, fd) =>
                 fi.BusinessId.Contains(keyword) ||
-                (biz.BusinessTitle != null && biz.BusinessTitle.Contains(keyword)) ||
-                (biz.BusinessCode != null && biz.BusinessCode.Contains(keyword)) ||
+                (fi.BusinessTitle != null && fi.BusinessTitle.Contains(keyword)) ||
+                (fi.BusinessCode != null && fi.BusinessCode.Contains(keyword)) ||
                 fd.FlowName.Contains(keyword) ||
                 fd.FlowCode.Contains(keyword));
         }
         if (filter.CreateByIds is { Length: > 0 } createByIds)
         {
-            select = select.Where((fi, fd, biz) => fi.CreateBy != null && createByIds.Contains(fi.CreateBy.Value));
+            select = select.Where((fi, fd) => fi.CreateBy != null && createByIds.Contains(fi.CreateBy.Value));
         }
         if (!string.IsNullOrWhiteSpace(filter.Category) && long.TryParse(filter.Category, out var categoryId))
         {
             var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
-            select = select.Where((fi, fd, biz) => fd.Category != null && categoryIds.Contains(fd.Category));
+            select = select.Where((fi, fd) => fd.Category != null && categoryIds.Contains(fd.Category));
         }
         // 在线表单筛选：按实例默认绑定快照精确匹配（与列表「表单」列同口径）；
         // 选项值只会是表单 id，业务表单路由不参与筛选（比较存储原文，必然不命中）
@@ -83,7 +88,7 @@ internal static class FlowInstanceProjection
             var formBinding = long.TryParse(formPath, out var formId)
                 ? new WorkflowFormBinding(WorkflowFormBindingKind.Online, formId, null).ToStorageJson()
                 : formPath;
-            select = select.Where((fi, fd, biz) => fi.FormBinding == formBinding);
+            select = select.Where((fi, fd) => fi.FormBinding == formBinding);
         }
 
         return select;
@@ -119,20 +124,21 @@ internal static class FlowInstanceProjection
 /// 流程实例分页 Handler（对应源 FlwInstanceServiceImpl.buildQueryWrapper + pageBy*）：
 /// 定义信息与业务扩展经 left join 输出；运行中/已结束按状态集合过滤；"我发起的"按 create_by 过滤。
 /// </summary>
-public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
+public sealed class GetFlowInstancePageQueryHandler(
+    IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetFlowInstancePageQuery, PageResult<FlowInstanceVo>>
 {
     public async ValueTask<PageResult<FlowInstanceVo>> Handle(GetFlowInstancePageQuery query, CancellationToken cancellationToken)
     {
         var select = await FlowInstanceProjection.BuildAsync(fsql, query.Filter, query.Scope,
-            currentUser.UserId, cancellationToken);
+            currentUser, dataScope, cancellationToken);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
         var rows = await select
-            .OrderByDescending((fi, fd, biz) => fi.CreateTime)
+            .OrderByDescending((fi, fd) => fi.CreateTime)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
-            .ToListAsync((fi, fd, biz) => new FlowInstanceVo
+            .ToListAsync((fi, fd) => new FlowInstanceVo
             {
                 Id = fi.Id,
                 CreateTime = fi.CreateTime,
@@ -153,8 +159,8 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
                 Version = fd.Version,
                 FormBindingSnapshot = fi.FormBinding,
                 Category = fd.Category,
-                BusinessCode = biz.BusinessCode,
-                BusinessTitle = biz.BusinessTitle
+                BusinessCode = fi.BusinessCode,
+                BusinessTitle = fi.BusinessTitle
             }, cancellationToken);
 
         await FillCurrentTaskIdsAsync(fsql, rows, cancellationToken);
@@ -218,17 +224,17 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
 /// 表单名按定义级绑定回填，申请人昵称经系统目录批量取数（导出不经 JSON 翻译管线）。
 /// </summary>
 public sealed class GetFlowInstanceExportQueryHandler(
-    IFreeSql fsql, ICurrentUser currentUser, ISystemDirectory directory)
+    IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope, ISystemDirectory directory)
     : IQueryHandler<GetFlowInstanceExportQuery, IReadOnlyList<FlowInstanceExportVo>>
 {
     public async ValueTask<IReadOnlyList<FlowInstanceExportVo>> Handle(GetFlowInstanceExportQuery query,
         CancellationToken cancellationToken)
     {
         var select = await FlowInstanceProjection.BuildAsync(fsql, query.Filter, query.Scope,
-            currentUser.UserId, cancellationToken);
+            currentUser, dataScope, cancellationToken);
         var rows = await select
-            .OrderByDescending((fi, fd, biz) => fi.CreateTime)
-            .ToListAsync((fi, fd, biz) => new
+            .OrderByDescending((fi, fd) => fi.CreateTime)
+            .ToListAsync((fi, fd) => new
             {
                 fi.CreateTime,
                 fi.NodeName,
@@ -238,7 +244,7 @@ public sealed class GetFlowInstanceExportQueryHandler(
                 fd.FlowCode,
                 fd.Version,
                 fi.FormBinding,
-                biz.BusinessTitle
+                fi.BusinessTitle
             }, cancellationToken);
         if (rows.Count == 0)
         {
@@ -279,14 +285,17 @@ public sealed class GetFlowInstanceExportQueryHandler(
 /// 实例列表「表单」筛选选项 Handler：扫描实例默认绑定快照中的在线表单，
 /// 去重后按表单名称排序；选项值与分页 FormPath 筛选同口径。
 /// </summary>
-public sealed class GetFlowInstanceFormOptionsQueryHandler(IFreeSql fsql)
+public sealed class GetFlowInstanceFormOptionsQueryHandler(
+    IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetFlowInstanceFormOptionsQuery, IReadOnlyList<FlowFormOptionVo>>
 {
     public async ValueTask<IReadOnlyList<FlowFormOptionVo>> Handle(GetFlowInstanceFormOptionsQuery query,
         CancellationToken cancellationToken)
     {
-        var formIds = (await fsql.Select<FlowInstance>()
-                .Where(fi => fi.FormBinding != null && (fi.DelFlag == null || fi.DelFlag != "1"))
+        var select = await WorkflowParticipantGuard.ScopeAsync(fsql, currentUser, dataScope,
+            "workflow:instance:list", cancellationToken);
+        var formIds = (await select
+                .Where(fi => fi.FormBinding != null)
                 .Distinct()
                 .ToListAsync(fi => fi.FormBinding, cancellationToken))
             .Select(WorkflowFormBinding.FromStorage)
@@ -314,41 +323,49 @@ public sealed class GetFlowInstanceFormOptionsQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>按业务 id 查实例详情 Handler（源 queryByBusinessId：实例 + 定义字段合并）</summary>
-public sealed class GetFlowInstanceByBusinessIdQueryHandler(IFreeSql fsql)
+public sealed class GetFlowInstanceByBusinessIdQueryHandler(
+    IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetFlowInstanceByBusinessIdQuery, FlowInstanceVo?>
 {
     public async ValueTask<FlowInstanceVo?> Handle(GetFlowInstanceByBusinessIdQuery query, CancellationToken cancellationToken)
     {
-        return await fsql.Select<FlowInstance, FlowDefinition, FlowInstanceBizExt>()
-                      .LeftJoin((fi, fd, biz) => fd.Id == fi.DefinitionId)
-                      .LeftJoin((fi, fd, biz) => biz.InstanceId == fi.Id)
-                      .Where((fi, fd, biz) => (fi.DelFlag == null || fi.DelFlag != "1")
-                                              && fi.BusinessId == query.BusinessId)
-                      .FirstAsync((fi, fd, biz) => new FlowInstanceVo
-                      {
-                          Id = fi.Id,
-                          CreateTime = fi.CreateTime,
-                          UpdateTime = fi.UpdateTime,
-                          DefinitionId = fi.DefinitionId,
-                          BusinessId = fi.BusinessId,
-                          NodeType = fi.NodeType,
-                          NodeCode = fi.NodeCode,
-                          NodeName = fi.NodeName,
-                          Variable = fi.Variable,
-                          FlowStatus = fi.FlowStatus,
-                          ActivityStatus = fi.ActivityStatus,
-                          Ext = fi.Ext,
-                          CreateBy = fi.CreateBy,
-                          FlowName = fd.FlowName,
-                          FlowCode = fd.FlowCode,
-                          Version = fd.Version,
-                          FormBindingSnapshot = fi.FormBinding,
-                          Category = fd.Category,
-                          BusinessCode = biz.BusinessCode,
-                          BusinessTitle = biz.BusinessTitle
-                      }, cancellationToken) is { } vo
-            ? WithBinding(vo)
-            : null;
+        var select = await WorkflowParticipantGuard.ScopeAsync(fsql, currentUser, dataScope,
+            "workflow:instance:list", cancellationToken);
+        var instance = await select.Where(fi => fi.BusinessId == query.BusinessId).FirstAsync(cancellationToken);
+        if (instance is null)
+        {
+            return null;
+        }
+        await WorkflowParticipantGuard.EnsureAsync(fsql, currentUser, instance, WorkflowMessages.InstanceNotFound,
+            cancellationToken);
+
+        var vo = await fsql.Select<FlowInstance, FlowDefinition>()
+            .LeftJoin((fi, fd) => fd.Id == fi.DefinitionId)
+            .Where((fi, fd) => fi.Id == instance.Id)
+            .FirstAsync((fi, fd) => new FlowInstanceVo
+            {
+                Id = fi.Id,
+                CreateTime = fi.CreateTime,
+                UpdateTime = fi.UpdateTime,
+                DefinitionId = fi.DefinitionId,
+                BusinessId = fi.BusinessId,
+                NodeType = fi.NodeType,
+                NodeCode = fi.NodeCode,
+                NodeName = fi.NodeName,
+                Variable = fi.Variable,
+                FlowStatus = fi.FlowStatus,
+                ActivityStatus = fi.ActivityStatus,
+                Ext = fi.Ext,
+                CreateBy = fi.CreateBy,
+                FlowName = fd.FlowName,
+                FlowCode = fd.FlowCode,
+                Version = fd.Version,
+                FormBindingSnapshot = fi.FormBinding,
+                Category = fd.Category,
+                BusinessCode = fi.BusinessCode,
+                BusinessTitle = fi.BusinessTitle
+            }, cancellationToken);
+        return vo is null ? null : WithBinding(vo);
 
         static FlowInstanceVo WithBinding(FlowInstanceVo value)
         {
@@ -362,7 +379,8 @@ public sealed class GetFlowInstanceByBusinessIdQueryHandler(IFreeSql fsql)
 /// 流程轨迹 Handler（源 flowHisTaskList(instanceId, businessId)）：
 /// 先运行中待办任务（附办理人），再历史任务（按办结时间倒序）；返回 { list, instanceId }。
 /// </summary>
-public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
+public sealed class GetFlowHisTaskTimelineQueryHandler(
+    IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetFlowHisTaskTimelineQuery, FlowHisTaskTimelineVo>
 {
     public async ValueTask<FlowHisTaskTimelineVo> Handle(GetFlowHisTaskTimelineQuery query, CancellationToken cancellationToken)
@@ -372,19 +390,19 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
             throw new DomainException("流程实例 ID 和业务 ID 不能同时为空");
         }
 
+        var select = await WorkflowParticipantGuard.ScopeAsync(fsql, currentUser, dataScope,
+            "workflow:instance:list", cancellationToken);
         var instance = query.InstanceId is { } instanceId
-            ? await fsql.Select<FlowInstance>()
-                .Where(a => a.Id == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                .FirstAsync(cancellationToken)
-            : await fsql.Select<FlowInstance>()
-                .Where(a => a.BusinessId == query.BusinessId! && (a.DelFlag == null || a.DelFlag != "1"))
-                .FirstAsync(cancellationToken);
+            ? await select.Where(a => a.Id == instanceId).FirstAsync(cancellationToken)
+            : await select.Where(a => a.BusinessId == query.BusinessId!).FirstAsync(cancellationToken);
 
         if (instance is null
             || (!string.IsNullOrWhiteSpace(query.BusinessId) && instance.BusinessId != query.BusinessId))
         {
             throw new DomainException(WorkflowMessages.InstanceNotFound);
         }
+        await WorkflowParticipantGuard.EnsureAsync(fsql, currentUser, instance, WorkflowMessages.InstanceNotFound,
+            cancellationToken);
 
         var timeline = new List<FlowHisTaskVo>();
 
@@ -505,22 +523,11 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
             return [];
         }
 
-        // 字段元数据取单据固化的版本行；固化行缺失（异常数据）才回退表头当前版本
+        // 字段元数据只取单据固化的版本行；缺失或不属于该表单时安全回退为路径标签，
+        // 绝不使用表头当前版本，避免历史变更记录被贴上错误的新字段标题。
         var version = await fsql.Select<FlowFormVersionRecord>()
-            .Where(a => a.Id == formData.FormVersionId)
+            .Where(a => a.Id == formData.FormVersionId && a.FormId == formData.FormId)
             .FirstAsync(ct);
-        if (version is null)
-        {
-            var form = await fsql.Select<FlowForm>()
-                .Where(a => a.Id == formData.FormId && (a.DelFlag == null || a.DelFlag != "1"))
-                .FirstAsync(ct);
-            if (form?.CurrentVersionId is { } currentVersionId)
-            {
-                version = await fsql.Select<FlowFormVersionRecord>()
-                    .Where(a => a.Id == currentVersionId)
-                    .FirstAsync(ct);
-            }
-        }
         return WorkflowFormRuleValidator.ExtractFields(version?.FormContent);
     }
 
@@ -615,15 +622,14 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>流程变量 Handler（源 instanceVariable：variableList + variable 原文）</summary>
-public sealed class GetInstanceVariableQueryHandler(IFreeSql fsql)
+public sealed class GetInstanceVariableQueryHandler(
+    IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetInstanceVariableQuery, InstanceVariableVo>
 {
     public async ValueTask<InstanceVariableVo> Handle(GetInstanceVariableQuery query, CancellationToken cancellationToken)
     {
-        var instance = await fsql.Select<FlowInstance>()
-                           .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                           .FirstAsync(cancellationToken)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
+        var instance = await WorkflowParticipantGuard.LoadVisibleAsync(fsql, currentUser, dataScope,
+            query.InstanceId, "workflow:instance:list", WorkflowMessages.InstanceNotFound, cancellationToken);
 
         var items = new List<InstanceVariableItemVo>();
         if (!string.IsNullOrWhiteSpace(instance.Variable))
@@ -651,16 +657,15 @@ public sealed class GetInstanceVariableQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>复活候选节点 Handler：已结束实例所在定义的中间节点，供复活弹窗选择落点</summary>
-public sealed class GetReviveTargetNodesQueryHandler(IFreeSql fsql)
+public sealed class GetReviveTargetNodesQueryHandler(
+    IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetReviveTargetNodesQuery, IReadOnlyList<WorkflowNodeVo>>
 {
     public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetReviveTargetNodesQuery query,
         CancellationToken cancellationToken)
     {
-        var instance = await fsql.Select<FlowInstance>()
-                           .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                           .FirstAsync(cancellationToken)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
+        var instance = await WorkflowParticipantGuard.LoadVisibleAsync(fsql, currentUser, dataScope,
+            query.InstanceId, "workflow:instance:list", WorkflowMessages.InstanceNotFound, cancellationToken);
 
         var nodes = await fsql.Select<FlowNode>()
             .Where(a => a.DefinitionId == instance.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -675,16 +680,15 @@ public sealed class GetReviveTargetNodesQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>实例版本迁移选项 Handler：当前待办节点 + 同流程编码已发布版本的可映射节点</summary>
-public sealed class GetFlowMigrateInfoQueryHandler(IFreeSql fsql)
+public sealed class GetFlowMigrateInfoQueryHandler(
+    IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetFlowMigrateInfoQuery, FlowMigrateInfoVo>
 {
     public async ValueTask<FlowMigrateInfoVo> Handle(GetFlowMigrateInfoQuery query,
         CancellationToken cancellationToken)
     {
-        var instance = await fsql.Select<FlowInstance>()
-                           .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                           .FirstAsync(cancellationToken)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
+        var instance = await WorkflowParticipantGuard.LoadVisibleAsync(fsql, currentUser, dataScope,
+            query.InstanceId, "workflow:instance:list", WorkflowMessages.InstanceNotFound, cancellationToken);
         var current = await fsql.Select<FlowDefinition>()
                           .Where(a => a.Id == instance.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
                           .FirstAsync(cancellationToken)

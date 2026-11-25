@@ -27,11 +27,11 @@ public static class WorkflowStatus
     /// <summary>已终止</summary>
     public const string Termination = "termination";
 
-    /// <summary>运行中实例状态（源 BusinessStatusEnum.runningStatus：draft/waiting/back/cancel）</summary>
-    public static readonly string[] Running = [Draft, Waiting, Back, Cancel];
+    /// <summary>运行中实例状态</summary>
+    public static readonly string[] Running = [Draft, Waiting, Back];
 
-    /// <summary>已结束实例状态（源 BusinessStatusEnum.finishStatus：finish/invalid/termination）</summary>
-    public static readonly string[] Finished = [Finish, Invalid, Termination];
+    /// <summary>已结束实例状态（撤销同样是终态）</summary>
+    public static readonly string[] Finished = [Finish, Invalid, Termination, Cancel];
 }
 
 /// <summary>流程任务状态（对应源 warm-flow TaskStatus，落库到 flow_task/flow_his_task.flow_status）</summary>

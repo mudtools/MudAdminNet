@@ -71,8 +71,8 @@ public sealed class GetFlowFormDataPageQueryHandler(
         var select = FlowFormDataFilters.Apply(fsql,
             fsql.Select<FlowFormData>().Where(a => a.FormId == query.FormId), query.Query);
 
-        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.CreateDept, a => a.CreateBy, "workflow:form:data:list", cancellationToken);
+        select = await WorkflowParticipantGuard.ScopeFormDataAsync(fsql, select, currentUser, dataScope,
+            "workflow:form:data:list", cancellationToken);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
@@ -155,11 +155,10 @@ public sealed class GetFlowFormDataDetailQueryHandler(
     public async ValueTask<FlowFormDataDetailVo> Handle(GetFlowFormDataDetailQuery query,
         CancellationToken cancellationToken)
     {
-        var select = await fsql.Select<FlowFormData>()
-            .Where(a => a.Id == query.Id)
-            .ApplyDataPermissionAsync(currentUser, dataScope,
-                a => a.CreateDept, a => a.CreateBy, "workflow:form:data:list", cancellationToken);
-        var data = await select.FirstAsync(cancellationToken) ?? throw new DomainException("单据不存在");
+        var select = await WorkflowParticipantGuard.ScopeFormDataAsync(fsql, fsql.Select<FlowFormData>(),
+            currentUser, dataScope, "workflow:form:data:list", cancellationToken);
+        var data = await select.Where(a => a.Id == query.Id).FirstAsync(cancellationToken)
+                       ?? throw new DomainException("单据不存在");
 
         var instance = await fsql.Select<FlowInstance>()
                            .Where(a => a.Id == data.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -226,8 +225,8 @@ public sealed class GetFlowFormDataStatisticsQueryHandler(
             {
                 scoped = scoped.Where(a => a.FormId == formId);
             }
-            return await scoped.ApplyDataPermissionAsync(currentUser, dataScope,
-                a => a.CreateDept, a => a.CreateBy, "workflow:form:data:list", cancellationToken);
+            return await WorkflowParticipantGuard.ScopeFormDataAsync(fsql, scoped, currentUser, dataScope,
+                "workflow:form:data:list", cancellationToken);
         }
 
         var result = new FlowFormDataStatisticsVo
@@ -273,8 +272,8 @@ public sealed class GetFlowFormDataExportQueryHandler(
     {
         var select = FlowFormDataFilters.Apply(fsql,
             fsql.Select<FlowFormData>().Where(a => a.FormId == query.FormId), query.Query);
-        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.CreateDept, a => a.CreateBy, "workflow:form:data:list", cancellationToken);
+        select = await WorkflowParticipantGuard.ScopeFormDataAsync(fsql, select, currentUser, dataScope,
+            "workflow:form:data:list", cancellationToken);
 
         var maxRows = configuration.GetValue("Workflow:FormData:ExportMaxRows", DefaultExportMaxRows);
         var total = await select.CountAsync(cancellationToken);

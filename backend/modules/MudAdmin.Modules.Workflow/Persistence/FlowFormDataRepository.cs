@@ -18,6 +18,9 @@ public sealed class FlowFormDataRepository(IFreeSql fsql, TimeProvider timeProvi
     {
         var updated = await fsql.Update<FlowFormData>()
             .Where(a => a.InstanceId == data.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .Set(a => a.DefinitionId, data.DefinitionId)
+            .Set(a => a.BusinessId, data.BusinessId)
+            .Set(a => a.BusinessTitle, data.BusinessTitle)
             .Set(a => a.Data, data.Data)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .ExecuteAffrowsAsync(ct);

@@ -1863,7 +1863,6 @@
     "GET /workflow/definition/list": {
       "parameters": [
         "query:Category",
-        "query:DefConfig",
         "query:Ext",
         "query:FlowCode",
         "query:FlowName",
@@ -1887,7 +1886,6 @@
     "GET /workflow/definition/unPublishList": {
       "parameters": [
         "query:Category",
-        "query:DefConfig",
         "query:Ext",
         "query:FlowCode",
         "query:FlowName",
@@ -2088,6 +2086,15 @@
         "200"
       ]
     },
+    "GET /workflow/form/startable/{definitionId}": {
+      "parameters": [
+        "path:definitionId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/form/{id}": {
       "parameters": [
         "path:id"
@@ -2279,7 +2286,6 @@
       "parameters": [
         "query:EndDate",
         "query:EndLeaveDays",
-        "query:FlowCode",
         "query:Id",
         "query:IsAsc",
         "query:Keyword",
@@ -3708,7 +3714,6 @@
       "parameters": [
         "query:EndDate",
         "query:EndLeaveDays",
-        "query:FlowCode",
         "query:Id",
         "query:Keyword",
         "query:LeaveDays",
@@ -4728,6 +4733,7 @@
       "retryCount": "union(integer|string)?",
       "credentialType": "string?",
       "credentialSecret": "string?",
+      "clearCredentialSecret": "boolean",
       "signature": "string?",
       "enabled": "union(integer|string)?",
       "remark": "string?"
@@ -4782,8 +4788,7 @@
       "formPath": "string?",
       "listenerType": "string?",
       "listenerPath": "string?",
-      "ext": "string?",
-      "defConfig": "string?"
+      "ext": "string?"
     },
     "FlowDefinitionVo": {
       "id": "any",
@@ -5045,10 +5050,6 @@
       "businessTitle": "string?",
       "fieldChanges": "array<$ref:FlowHisTaskFieldChangeVo>"
     },
-    "FlowInstanceBizExtBo": {
-      "businessCode": "string?",
-      "businessTitle": "string?"
-    },
     "FlowInstanceVo": {
       "id": "any",
       "createTime": "any",
@@ -5179,7 +5180,6 @@
       "businessId": "string?",
       "businessCode": "string?",
       "businessTitle": "string?",
-      "flowInstanceBizExtBo": "oneOf($ref:FlowInstanceBizExtBo|null)",
       "variables": "object?"
     },
     "FlowStartVo": {
@@ -7267,7 +7267,6 @@
       "leaveDays": "union(integer|string)?",
       "remark": "string?",
       "status": "string?",
-      "flowCode": "string?",
       "startLeaveDays": "union(integer|string)?",
       "endLeaveDays": "union(integer|string)?",
       "keyword": "string?"

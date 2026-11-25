@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -72,6 +73,18 @@ public static class WorkflowAutomationConfig
                 if (string.IsNullOrWhiteSpace(action.Url) && string.IsNullOrWhiteSpace(action.ConnectorCode))
                 {
                     throw new DomainException($"节点【{label}】自动化 HTTP 动作缺少 url 或 connectorCode");
+                }
+                if (action.Headers is not null)
+                {
+                    foreach (var (name, value) in action.Headers)
+                    {
+                        WorkflowOutboundHttpPolicy.EnsureHeader(name, value);
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(action.ConnectorCode) && !string.IsNullOrWhiteSpace(action.Url)
+                    && Uri.TryCreate(action.Url.Trim(), UriKind.Absolute, out var absolute))
+                {
+                    WorkflowOutboundHttpPolicy.EnsureNoUserInfo(absolute);
                 }
                 break;
             case ActionTypes.Variable:
