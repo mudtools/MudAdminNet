@@ -12,7 +12,7 @@ import {
   aiModelList,
   aiModelTest,
   aiModelUpdate,
-} from '@/api/system/ai-model';
+} from '@/api/ai/model';
 import { useVbenDrawer } from '@/components';
 import {
   FormAutoComplete,

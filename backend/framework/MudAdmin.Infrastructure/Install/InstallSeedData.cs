@@ -102,12 +102,19 @@ internal static class InstallSeedData
     private const long ClientMenu = 1761400000000000123L;
     private const long OssConfigMenu = 1761400000000000133L;
 
-    /// <summary>AI 模型配置（隐藏入口，与「文件配置管理」同款；docs/ai-config-remediation-plan.md §11.2）</summary>
+    /// <summary>AI 管理（一级目录；治理类入口：模型 / 提示词 / 工具 / 智能体 / 用量）</summary>
+    public const long AiDirId = 1761400000000000005L;
+
+    /// <summary>AI 模型配置</summary>
     private const long AiModelMenu = 1761400000000000134L;
-    /// <summary>AI 工具授权（隐藏入口；ADR-13，独立授权表不与菜单权限混用）</summary>
+    /// <summary>AI 工具授权（ADR-13：独立授权表不与菜单权限混用）</summary>
     private const long AiToolMenu = 1761400000000000137L;
-    /// <summary>AI 提示词资产（M1 隐藏入口，设计器页面交付后再开放导航）</summary>
+    /// <summary>AI 提示词资产</summary>
     private const long AiPromptMenu = 1761400000000000138L;
+    /// <summary>AI 智能体</summary>
+    private const long AiAgentMenu = 1761400000000000139L;
+    /// <summary>AI 用量分析</summary>
+    private const long AiUsageMenu = 1761400000000000140L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;
@@ -135,6 +142,15 @@ internal static class InstallSeedData
                 new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "solar:monitor-camera-outline"),
                 new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined"),
                 new(AssistantMenu, 0, "AI 助手", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
+                new(AiDirId, 0, "AI 管理", 6, "M", "ai", null, null, "lucide:sparkles"),
+
+                // AI 管理（治理类：使用者入口「AI 助手」保持独立一级菜单）
+                // 菜单 C 型 perms 规则：必须等于该页 list 端点实际使用的权限码，否则「授了菜单却调不动接口」
+                new(AiModelMenu, AiDirId, "AI 模型", 1, "C", "model", "ai/model/index", "ai:model:list", "lucide:bot-message-square"),
+                new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen"),
+                new(AiToolMenu, AiDirId, "工具授权", 3, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench"),
+                new(AiAgentMenu, AiDirId, "AI 智能体", 4, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit"),
+                new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column"),
 
                 // 系统管理
                 new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined"),
@@ -149,11 +165,8 @@ internal static class InstallSeedData
                 new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline"),
                 new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline"),
                 new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true),
-                new(AiModelMenu, SystemDirId, "AI 模型配置", 13, "C", "ai-model", "system/ai-model/index", "ai:model:list", "lucide:bot-message-square", Hidden: true),
-                new(BillRuleMenu, SystemDirId, "单据规则", 14, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
-                new(SensitiveTermMenu, SystemDirId, "敏感词规则", 15, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
-                new(AiToolMenu, SystemDirId, "AI 工具授权", 16, "C", "ai-tool", "system/ai-tool/index", "ai:tool:list", "lucide:wrench", Hidden: true),
-                new(AiPromptMenu, SystemDirId, "AI 提示词资产", 17, "C", "ai-prompt", "system/ai-prompt/index", "ai:prompt:list", "lucide:notebook-pen", Hidden: true),
+                new(BillRuleMenu, SystemDirId, "单据规则", 13, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
+                new(SensitiveTermMenu, SystemDirId, "敏感词规则", 14, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -282,11 +295,19 @@ internal static class InstallSeedData
             // AI 工具授权（工具清单 + 覆盖式授权；权限码与菜单同源，无孤儿权限点）
             Btn(1761400000000001640L, AiToolMenu, "工具查询", "ai:tool:list", 1),
             Btn(1761400000000001641L, AiToolMenu, "工具授权", "ai:tool:edit", 2),
-            // AI 提示词资产（list 由菜单权限覆盖）
+            // AI 提示词资产（菜单 perms 与 list 端点同码 ai:prompt:query，无孤儿权限点）
             Btn(1761400000000001080L, AiPromptMenu, "提示词查询", "ai:prompt:query", 1),
             Btn(1761400000000001081L, AiPromptMenu, "提示词新增", "ai:prompt:add", 2),
             Btn(1761400000000001082L, AiPromptMenu, "提示词修改", "ai:prompt:edit", 3),
             Btn(1761400000000001083L, AiPromptMenu, "提示词删除", "ai:prompt:remove", 4),
+            // AI 智能体（草稿/版本/发布各自独立，不复用 edit）
+            Btn(1761400000000001642L, AiAgentMenu, "智能体查询", "ai:agent:query", 1),
+            Btn(1761400000000001643L, AiAgentMenu, "智能体新增", "ai:agent:add", 2),
+            Btn(1761400000000001644L, AiAgentMenu, "智能体修改", "ai:agent:edit", 3),
+            Btn(1761400000000001645L, AiAgentMenu, "智能体删除", "ai:agent:remove", 4),
+            Btn(1761400000000001646L, AiAgentMenu, "智能体发布", "ai:agent:publish", 5),
+            // AI 用量分析（只读，独立于 ai:model:*：看用量不含 apiKey 编辑能力）
+            Btn(1761400000000001650L, AiUsageMenu, "用量查询", "ai:usage:list", 1),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),

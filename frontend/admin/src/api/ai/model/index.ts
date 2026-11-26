@@ -1,11 +1,6 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
-import type {
-  AiModel,
-  AiModelTestPayload,
-  AiModelTestResult,
-  AiUsageOverview,
-} from './model';
+import type { AiModel, AiModelTestPayload, AiModelTestResult } from './model';
 
 import { alovaInstance } from '@/utils/http';
 
@@ -15,7 +10,6 @@ enum Api {
   root = '/ai/model',
   setDefault = '/ai/model/setDefault',
   test = '/ai/model/test',
-  usageOverview = '/ai/usage/overview',
 }
 
 /**
@@ -73,11 +67,4 @@ export function aiModelTest(data: AiModelTestPayload) {
 /** 批量删除（默认模型不可删） */
 export function aiModelRemove(ids: IDS) {
   return alovaInstance.deleteWithMsg<void>(`${Api.root}/${ids}`);
-}
-
-/** 用量总览（days 为统计窗口天数，后端夹在 [1, 90]） */
-export function aiUsageOverview(days = 7) {
-  return alovaInstance.get<AiUsageOverview>(Api.usageOverview, {
-    params: { days },
-  });
 }

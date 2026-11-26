@@ -139,7 +139,7 @@ function attachmentUrl(ossId: string) {
 }
 
 function goModelConfig() {
-  router.push("/system/ai-model")
+  router.push("/ai/model")
 }
 
 async function loadConfig() {

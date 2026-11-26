@@ -106,7 +106,7 @@
       "ai:tool:list"
     ],
     "AiUsageController.Overview": [
-      "ai:model:list"
+      "ai:usage:list"
     ],
     "AuthController.Binding": [
       "<anonymous>"
@@ -1251,6 +1251,7 @@
     "ai:prompt:remove",
     "ai:tool:edit",
     "ai:tool:list",
+    "ai:usage:list",
     "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",

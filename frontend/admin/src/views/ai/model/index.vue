@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { AiModel } from '@/api/system/ai-model/model';
+import type { AiModel } from '@/api/ai/model/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   aiModelChangeStatus,
@@ -11,8 +12,8 @@ import {
   aiModelRemove,
   aiModelSetDefault,
   aiModelTest,
-} from '@/api/system/ai-model';
-import { Page, useVbenDrawer, useVbenModal } from '@/components';
+} from '@/api/ai/model';
+import { Page, useVbenDrawer } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
 import {
@@ -31,10 +32,10 @@ import { VxeGrid } from 'vxe-table';
 
 import aiModelDrawer from './ai-model-drawer.vue';
 import AiModelSearchForm from './ai-model-search.vue';
-import aiUsageModal from './ai-usage-modal.vue';
 import { columns } from './data';
 import { showTestResult } from './test-result';
 
+const router = useRouter();
 const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
 const tableLoading = ref(false);
 /** 总记录数（区分"从未配置"与"筛选无结果"，只有前者才展示接入引导） */
@@ -97,12 +98,9 @@ const [AiModelDrawer, drawerApi] = useVbenDrawer({
   connectedComponent: aiModelDrawer,
 });
 
-const [AiUsageModal, usageModalApi] = useVbenModal({
-  connectedComponent: aiUsageModal,
-});
-
+/** 用量看板是独立页面（权限码 ai:usage:list），模型页只做跳转 */
 function handleOpenUsage() {
-  usageModalApi.open();
+  router.push('/ai/usage');
 }
 
 function handleAdd() {
@@ -217,11 +215,11 @@ function syncCheckedRows() {
                 {{ $t('pages.common.add') }}
               </a-button>
               <a-button
-                v-access:code="['ai:model:list']"
+                v-access:code="['ai:usage:list']"
                 :icon="h(BarChartOutlined)"
                 @click="handleOpenUsage"
               >
-                用量统计
+                用量分析
               </a-button>
               <a-button
                 v-access:code="['ai:model:remove']"
@@ -326,6 +324,5 @@ function syncCheckedRows() {
       </div>
     </Spin>
     <AiModelDrawer @reload="() => query()" />
-    <AiUsageModal />
   </Page>
 </template>

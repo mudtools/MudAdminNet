@@ -1,4 +1,4 @@
-import type { AiModel, AiModelType } from '@/api/system/ai-model/model';
+import type { AiModel, AiModelType } from '@/api/ai/model/model';
 
 export const AI_MODEL_TYPE_OPTIONS: { label: string; value: AiModelType }[] = [
   { label: 'Chat（对话）', value: 'Chat' },

@@ -95,7 +95,7 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 ### 3.1 产品经理：必要性与完整性
 
 - **必要性**：成立。当前"换模型 = 改文件 + 重启"在运营上不可接受（厂商限流/涨价/下线是常态）。
-- **业务链完整性**：v1.0 缺一段——"管理员停用全部模型后，用户看到什么、怎么办"只在回滚场景里出现。本版补齐：`/ai/config` 返回 `models=[]` 且 `enabled=false`，前端引导"请联系管理员在《AI 模型配置》中启用模型"，并给有 `ai:model:list` 权限的人一个「前往 AI 模型配置」直达按钮（该菜单是隐藏入口，侧边栏没有路径）。
+- **业务链完整性**：v1.0 缺一段——"管理员停用全部模型后，用户看到什么、怎么办"只在回滚场景里出现。本版补齐：`/ai/config` 返回 `models=[]` 且 `enabled=false`，前端引导"请联系管理员在《AI 模型配置》中启用模型"，并给有 `ai:model:list` 权限的人一个「前往 AI 模型配置」直达按钮（侧边栏入口由「AI 管理」目录提供，见 `ai-menu-permission-restructure-plan.md`）。
   - 实现口径修正：`enabled = Ai:Enabled && 模型数 > 0`（§7.2）**不再区分**"总开关关闭"与"没有启用模型"——两者在契约上同形（`enabled=false` + `models=[]`），故共用同一段文案（文案同时覆盖"没有可用模型/需管理员启用"），而不是 v1.0 设想的"两种文案"。
 - **非最优设计**：文件兜底模型（已删）。它让"AI 能力是否可用"有三个判定源（`Ai:Enabled`、文件三元组、DB 启用行），排障成本高于收益。
 - **范围裁剪**：用户默认偏好、按模型配额、故障自动降级（fallback 链）列为 P3（已由 §15 落地）；会话持久化（`sys_ai_session`/`sys_ai_message`）与历史会话列表不在本方案范围。
@@ -444,7 +444,7 @@ Redis 值改为包装结构（**唯一格式，不做旧格式兼容**）：
 
 | 项 | ID | 说明 |
 | --- | --- | --- |
-| 菜单「AI 模型配置」 | `1761400000000000134L` | 挂 `SystemDirId`，`C` 类型，`path=ai-model`，`component=system/ai-model/index`，`perms=ai:model:list`，`Hidden: true`（与「文件配置管理」同款隐藏入口） |
+| 菜单「AI 模型」 | `1761400000000000134L` | 挂「AI 管理」一级目录（`AiDirId=1761400000000000005L`），`C` 类型，`path=model`，`component=ai/model/index`，`perms=ai:model:list`，可见（结构见 `ai-menu-permission-restructure-plan.md`） |
 | 按钮「模型查询」 | `1761400000000001630L` | `ai:model:list` |
 | 按钮「模型新增」 | `1761400000000001631L` | `ai:model:add` |
 | 按钮「模型修改」 | `1761400000000001632L` | `ai:model:edit` |
@@ -516,7 +516,7 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 | 前端字典选项在 `script setup` 内取好（`yesNoOptions`/`statusOptions`） | 模板内直接调用 `getDictOptions(DictEnum.X)` 会被 `vue-tsc` 误判为 ref 解包而报 `TS2339` |
 | `AiModelProbe` 并入 `AiRuntimeSupport.cs` | 与 `AiRuntimeInfoProvider`/`AiSessionStore` 同属"AI 运行时支撑件"，单文件三段比 3 个小文件更好读；端口契约仍在 `AiDtos.cs` |
 | 编辑抽屉不再提供"状态"单选（仅新增可选） | `PUT /ai/model` 按契约不改状态（启停只有 `changeStatus` 一条写路径，且要执行"停用默认模型→拒绝"保护）；若抽屉里改状态就会变成静默不生效 |
-| 引导态加「前往 AI 模型配置」按钮 | 「AI 模型配置」是隐藏菜单（同 oss-config），侧边栏无入口；无按钮时管理员只能手输 `/system/ai-model` |
+| 引导态加「前往 AI 模型配置」按钮 | 侧边栏入口已由「AI 管理」目录提供（路径 `/ai/model`）；按钮保留为对话页内的快捷入口 |
 | `AiModelProbe` 把 `GetClient` 放进 try | 缺密钥/端点时 `GetClient` 抛业务异常；连通性测试的契约是返回 `success=false` + 摘要，不应把接口打成错误响应 |
 
 ### 12.2 门禁结果（2026-11-22 本机，P3 落地后）
@@ -542,7 +542,7 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 | --- | --- | --- | --- |
 | V1 | 编辑抽屉提供"状态"单选，但 `PUT /ai/model` 按契约不改状态 | 管理员在抽屉里改状态会**静默不生效** | 编辑态隐藏状态单选，改为"请在列表中启停"提示（新增态仍可选） |
 | V2 | `AiModelProbe.GetClient` 在 `try` 之外 | 缺密钥/端点的模型点"测试"时接口返回错误体，而不是 `success=false` + 原因 | `GetClient` 移入 `try`；补单测 `连通性测试缺密钥应返回失败结果而非抛异常` |
-| V3 | 「AI 模型配置」是隐藏菜单且无任何入口 | 管理员无法从界面进入（只能手输 URL），引导态文案指向一个侧边栏里不存在的路径 | 对话页引导态增加「前往 AI 模型配置」按钮（`ai:model:list` 门控），文案改为不承诺菜单路径 |
+| V3 | 「AI 模型配置」是隐藏菜单且无任何入口 | 管理员无法从界面进入（只能手输 URL），引导态文案指向一个侧边栏里不存在的路径 | 对话页引导态增加「前往 AI 模型配置」按钮（`ai:model:list` 门控）；后续已由「AI 管理」目录彻底解决，见 `ai-menu-permission-restructure-plan.md` |
 | V4 | 审计排除字段只加在新增/修改 | `changeStatus`/`setDefault` 的 `SysAiModelBo` 理论上可夹带 `apiKey` 进操作日志 | 两个端点补 `ExcludeParamNames = "apiKey"` |
 | V5 | 文档与实现不一致：§3.1 的"两种文案"、§9.3 的启动期"缺模型"告警、§6.1 的 Probe 文件路径 | 后续维护者会按文档找到不存在的行为/文件 | 见 §3.1 / §9.3 / §6.1 / §12.1 的修正说明；另补"写回不二次加密"sqlite 单测（§11.1 承诺项） |
 
