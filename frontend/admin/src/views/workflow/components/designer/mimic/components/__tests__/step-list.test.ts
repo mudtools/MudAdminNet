@@ -1,12 +1,12 @@
-import type { FlowDocument, FlowStep, Selection } from '../../model/types';
+import type { FlowDocument, FlowStep, Selection } from '@mud/workflow/core';
 
 import { mount } from '@vue/test-utils';
 import { computed, nextTick, ref } from 'vue';
 
+import { createEmptyDocument } from '@mud/workflow/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FLOW_EDITOR_KEY } from '../../composables/use-flow-editor';
-import { createEmptyDocument } from '../../model/types';
 import InsertLine from '../InsertLine.vue';
 import StepList from '../StepList.vue';
 

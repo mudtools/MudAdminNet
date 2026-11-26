@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { Editor, JSONContent } from '@tiptap/core';
+import type { JSONContent } from '@tiptap/core';
 
 import type { TiptapModelValue, TiptapProps, TiptapUploadImage } from './type';
 
 import { computed, shallowRef, watch } from 'vue';
 
-import { cn } from '@/utils';
+import { cn } from '@mud/foundation';
+import { Editor } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import { Button, ColorPicker, Select, Spin, Tooltip, Upload } from 'antdv-next';
 // 内部 API：读取/重置 Form.Item 注入的校验状态 context

@@ -1,0 +1,131 @@
+import { ref } from 'vue';
+
+import {
+  buildLeaveStartRequest,
+  calculateLeaveDays,
+} from '../../core/leave.js';
+import type {
+  LeaveFormData,
+  LeaveFormValues,
+  LeaveVO,
+  WorkflowStartResult,
+} from '../../core/index.js';
+import type {
+  WorkflowApiResolver,
+  WorkflowLeaveApi,
+  WorkflowViewContext,
+} from '../api.js';
+import { useWorkflowContext } from '../context.js';
+
+export interface WorkflowLeaveSubmitResult {
+  leave: LeaveVO;
+  workflow?: WorkflowStartResult;
+}
+
+export interface UseWorkflowLeaveOptions {
+  api?: WorkflowApiResolver;
+  context?: WorkflowViewContext;
+  initialValue?: LeaveVO;
+  leaveId?: number | string;
+}
+
+export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
+  const context = options.context ?? useWorkflowContext();
+  const api = options.api ?? context.api;
+  const loading = ref(false);
+  const submitting = ref(false);
+  const error = ref('');
+  const leave = ref<null | LeaveVO>(options.initialValue ?? null);
+  let loadToken = 0;
+
+  function leaveApi(): WorkflowLeaveApi {
+    if (!api.leave) {
+      throw new Error('组合根未注入工作流请假 API resolver');
+    }
+    return api.leave;
+  }
+
+  async function load(id: number | string = options.leaveId ?? leave.value?.id ?? ''): Promise<void> {
+    if (id === '') return;
+    const token = ++loadToken;
+    loading.value = true;
+    error.value = '';
+    try {
+      const result = await leaveApi().get(id);
+      if (token === loadToken) leave.value = result;
+    } catch (cause) {
+      if (token === loadToken) error.value = toErrorMessage(cause, '请假详情加载失败');
+    } finally {
+      if (token === loadToken) loading.value = false;
+    }
+  }
+
+  async function save(values: LeaveFormValues): Promise<LeaveVO> {
+    const days = calculateLeaveDays(values.startDate, values.endDate);
+    if (!days) {
+      throw new Error('请选择有效的请假日期范围');
+    }
+    const data: LeaveFormData = {
+      ...values,
+      leaveDays: days,
+    };
+    const id = leave.value?.id ?? options.leaveId;
+    const result =
+      id !== undefined && id !== ''
+        ? await leaveApi().update({ ...data, id })
+        : await leaveApi().add(data);
+    leave.value = result;
+    return result;
+  }
+
+  async function saveDraft(values: LeaveFormValues): Promise<LeaveVO> {
+    submitting.value = true;
+    error.value = '';
+    try {
+      return await save(values);
+    } catch (cause) {
+      error.value = toErrorMessage(cause, '请假草稿保存失败');
+      throw cause;
+    } finally {
+      submitting.value = false;
+    }
+  }
+
+  async function submitAndStart(
+    values: LeaveFormValues,
+  ): Promise<WorkflowLeaveSubmitResult> {
+    submitting.value = true;
+    error.value = '';
+    try {
+      const saved = await save(values);
+      const workflow = await api.task.startWorkflow(buildLeaveStartRequest(saved));
+      return { leave: saved, workflow };
+    } catch (cause) {
+      error.value = toErrorMessage(cause, '请假申请发起失败');
+      throw cause;
+    } finally {
+      submitting.value = false;
+    }
+  }
+
+  function reset(): void {
+    leave.value = null;
+    error.value = '';
+    loadToken += 1;
+  }
+
+  return {
+    error,
+    leave,
+    load,
+    loading,
+    reset,
+    saveDraft,
+    submitAndStart,
+    submitting,
+  };
+}
+
+function toErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}

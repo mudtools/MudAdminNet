@@ -30,7 +30,7 @@ export {
   VbenLoading,
   VbenLogo,
   VbenSpinner,
-} from '@/core/ui/adapter';
+} from '@mud/ui/adapter';
 
 export {
   type DrawerApiOptions,
@@ -46,4 +46,4 @@ export {
   useVbenModal,
   VbenDrawer,
   VbenModal,
-} from '@/core/ui/popup';
+} from '@mud/ui/popup';

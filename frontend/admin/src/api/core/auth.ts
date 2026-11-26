@@ -101,14 +101,6 @@ export function doLogout() {
 // 服务端在 RequestAborted 上收口；登出后其他标签页由 session-revoked 广播关闭。
 
 /**
- * vben的 先不删除
- * @returns string[]
- */
-export async function getAccessCodesApi() {
-  return alovaInstance.get<string[]>('/auth/codes');
-}
-
-/**
  * 绑定第三方账号
  * @param source 绑定的来源
  * @returns 跳转url

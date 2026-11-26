@@ -12,12 +12,12 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { DictEnum, FORM_LABEL_COL } from '@/constants';
-import { VbenIcon } from '@/icons';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import { VbenIcon } from '@mud/ui/icons';
 import { useClipboard } from '@vueuse/core';
 import { Form, FormItem, RadioGroup, Skeleton } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';

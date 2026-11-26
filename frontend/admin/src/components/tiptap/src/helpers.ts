@@ -1,6 +1,6 @@
-import type { Editor } from '@tiptap/core';
-
 import type { TiptapContentOutput, TiptapModelValue } from './type';
+
+import { Editor } from '@tiptap/core';
 
 export function getEditorValue(
   target: Editor,

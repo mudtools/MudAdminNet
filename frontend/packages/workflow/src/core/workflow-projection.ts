@@ -1,0 +1,256 @@
+import {
+  buildFieldPermissionMap,
+  parseFieldPermissions,
+} from './model/field-permission.js';
+import type { FieldPermissionMode } from './model/types.js';
+import {
+  getTaskActionAvailability,
+  isRunningWorkflowStatus,
+} from './task-actions.js';
+import type { WorkflowActionAvailability } from './task-actions.js';
+import type {
+  FlowInfoResponse,
+  FlowTaskInfo,
+  WorkflowExecutionForm,
+  WorkflowListItem,
+  WorkflowTaskPanel,
+} from './runtime-types.js';
+
+export interface WorkflowReadonlyField {
+  key: string;
+  label: string;
+  mode: FieldPermissionMode;
+  value: unknown;
+}
+
+export interface WorkflowReadonlyFormProjection {
+  data: Record<string, unknown>;
+  fields: WorkflowReadonlyField[];
+  fieldPermissions: Record<string, FieldPermissionMode>;
+  formName?: null | string;
+  formPath?: null | string;
+  invalidReason?: string;
+  kind: 'business' | 'none' | 'online';
+}
+
+export interface WorkflowTimelineItemProjection {
+  attachmentIds: string[];
+  approverName?: null | string;
+  createTime?: null | string;
+  flowStatus?: null | string;
+  flowStatusName?: null | string;
+  id: string;
+  message?: null | string;
+  nodeName?: null | string;
+  runDuration?: null | string;
+  targetNodeName?: null | string;
+}
+
+export interface WorkflowDetailProjection {
+  actions: WorkflowActionAvailability[];
+  businessRoute?: null | string;
+  form: WorkflowReadonlyFormProjection;
+  invalidReason?: string;
+  item: WorkflowListItem;
+  task: FlowTaskInfo | null;
+  timeline: WorkflowTimelineItemProjection[];
+}
+
+export interface WorkflowTaskCardProjection {
+  applicant?: null | string;
+  businessId?: null | string;
+  categoryName?: null | string;
+  createTime?: null | string;
+  flowCode?: null | string;
+  flowName: string;
+  id: string;
+  nodeName?: null | string;
+  status: string;
+  title: string;
+  unread: boolean;
+  updateTime?: null | string;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  back: '已退回',
+  cancel: '已撤销',
+  draft: '草稿',
+  finish: '已完成',
+  invalid: '已失效',
+  termination: '已终止',
+  waiting: '审批中',
+};
+
+/** 列表卡片使用的纯投影，不依赖日期库、字典或应用渲染器。 */
+export function projectWorkflowTaskCard(
+  item: WorkflowListItem,
+): WorkflowTaskCardProjection {
+  const unread = 'ccUnread' in item && item.ccUnread === true;
+  const flowName = item.flowName?.trim() || '未命名流程';
+  return {
+    applicant: item.createByName,
+    businessId: item.businessId,
+    categoryName: item.categoryName,
+    createTime: item.createTime,
+    flowCode: item.flowCode,
+    flowName,
+    id: item.id,
+    nodeName: item.nodeName,
+    status: item.flowStatusName?.trim() || STATUS_LABELS[item.flowStatus ?? ''] || '未知状态',
+    title: item.businessTitle?.trim() || flowName,
+    unread,
+    updateTime: item.updateTime,
+  };
+}
+
+/** 将执行接口数据归一为可序列化对象；非法 JSON 不伪造空数据。 */
+export function parseWorkflowFormData(
+  raw: unknown,
+): Record<string, unknown> {
+  if (typeof raw === 'string') {
+    try {
+      return asRecord(JSON.parse(raw));
+    } catch {
+      return {};
+    }
+  }
+  return asRecord(raw);
+}
+
+export function normalizeFieldPermissions(
+  raw: null | Record<string, string> | string | undefined,
+): Record<string, FieldPermissionMode> {
+  const rows =
+    typeof raw === 'string'
+      ? parseFieldPermissions(raw)
+      : Object.entries(raw ?? {}).map(([field, mode]) => ({
+          field,
+          mode: normalizeFieldPermissionMode(mode),
+        }));
+  return buildFieldPermissionMap(rows);
+}
+
+export function projectWorkflowForm(
+  executionForm: null | undefined | WorkflowExecutionForm,
+  fallbackValues?: null | Record<string, string>,
+): WorkflowReadonlyFormProjection {
+  const kind = executionForm?.form || executionForm?.data
+    ? 'online'
+    : fallbackValues && Object.keys(fallbackValues).length > 0
+      ? 'none'
+      : 'none';
+  const parsed = parseWorkflowFormData(executionForm?.data);
+  const data =
+    Object.keys(parsed).length > 0 ? parsed : { ...(fallbackValues ?? {}) };
+  const fieldPermissions = normalizeFieldPermissions(
+    executionForm?.fieldPermissions,
+  );
+  const fields = Object.entries(data)
+    .filter(([key]) => fieldPermissions[key] !== 'hidden')
+    .map(([key, value]) => ({
+      key,
+      label: key,
+      mode: fieldPermissions[key] ?? 'readonly',
+      value,
+    }));
+  return {
+    data,
+    fields,
+    fieldPermissions,
+    formName: executionForm?.form?.formName,
+    formPath: executionForm?.form?.formPath,
+    kind,
+  };
+}
+
+export function projectWorkflowTimeline(
+  response: null | undefined | FlowInfoResponse,
+): WorkflowTimelineItemProjection[] {
+  return (response?.list ?? []).map((item, index) => ({
+    attachmentIds: parseAttachmentIds(item.ext),
+    approverName:
+      item.approverName ||
+      item.collaborator ||
+      item.createByName,
+    createTime: item.createTime,
+    flowStatus: item.flowStatus,
+    flowStatusName: item.flowStatusName,
+    id: `${item.taskId || item.id}:${index}`,
+    message: item.message,
+    nodeName: item.nodeName,
+    runDuration: item.runDuration,
+    targetNodeName: item.targetNodeName,
+  }));
+}
+
+export function projectWorkflowDetail(source: {
+  executionForm?: null | WorkflowExecutionForm;
+  flowInfo?: null | FlowInfoResponse;
+  hasEditAccess?: boolean;
+  item: WorkflowListItem;
+  panel: WorkflowTaskPanel;
+  taskDetail?: null | FlowTaskInfo;
+}): WorkflowDetailProjection {
+  const { item, panel, taskDetail = null } = source;
+  const task = panel === 'waiting' ? taskDetail : null;
+  const formInvalidReason = getFormInvalidReason(item, source.executionForm);
+  const form = {
+    ...projectWorkflowForm(source.executionForm, task?.varList),
+    ...(formInvalidReason ? { invalidReason: formInvalidReason } : {}),
+  };
+
+  return {
+    actions:
+      panel === 'waiting'
+        ? getTaskActionAvailability(task, source.hasEditAccess === true)
+        : [],
+    businessRoute: item.formPath,
+    form,
+    invalidReason: getTaskInvalidReason(panel, task),
+    item,
+    task,
+    timeline: projectWorkflowTimeline(source.flowInfo),
+  };
+}
+
+export function parseAttachmentIds(ext?: null | string): string[] {
+  if (!ext?.trim()) return [];
+  return [...new Set(ext.split(/[\s,]+/).filter(Boolean))];
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function normalizeFieldPermissionMode(value: unknown): FieldPermissionMode {
+  const mode = String(value ?? '').trim().toLowerCase();
+  if (mode === 'hidden' || mode === 'readonly' || mode === 'required') {
+    return mode;
+  }
+  return 'editable';
+}
+
+function getTaskInvalidReason(
+  panel: WorkflowTaskPanel,
+  task: FlowTaskInfo | null,
+): string | undefined {
+  if (panel !== 'waiting') return undefined;
+  if (!task) return '任务详情未加载或已失效';
+  if (task.invalidReason) return task.invalidReason;
+  if (!isRunningWorkflowStatus(task.flowStatus)) return '流程已结束或失效';
+  if (task.claimable) return '当前任务待认领';
+  return undefined;
+}
+
+function getFormInvalidReason(
+  item: WorkflowListItem,
+  executionForm?: null | WorkflowExecutionForm,
+): string | undefined {
+  if (item.formCustom !== 'Y') return undefined;
+  if (!executionForm?.form?.formContent) {
+    return '在线表单未加载或已失效；当前仅展示流程数据快照。';
+  }
+  return undefined;
+}

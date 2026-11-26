@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AiSessionSummaryItem } from '@/api/ai/chat/model';
 
-import { formatDate } from '@/utils/date';
+import { formatDate } from '@mud/foundation';
 import { Button, Empty, Spin } from 'antdv-next';
 
 defineProps<{

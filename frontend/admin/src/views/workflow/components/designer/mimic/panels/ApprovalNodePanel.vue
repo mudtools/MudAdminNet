@@ -4,13 +4,12 @@ import type {
   HandlerAuthVo,
   ListenerVo,
 } from '@/api/workflow/designer/model';
-
-import type { ListenerRow } from '../../property/property-format';
 import type {
   ApprovalStep,
   FieldPermissionRow,
+  ListenerRow,
   VoteType,
-} from '../model/types';
+} from '@mud/workflow/core';
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
@@ -21,6 +20,19 @@ import {
 } from '@/api/workflow/designer';
 import { flowFormFields } from '@/api/workflow/form';
 import { useVbenModal } from '@/components';
+import {
+  buildFieldPermissionMap,
+  FIELD_PERMISSION_EXT_CODE,
+  firstFieldError,
+  formatNodeEventLabel,
+  initExtDefaults,
+  isKnownPermissionCode,
+  joinListenerPath,
+  joinListenerType,
+  parseFieldPermissions,
+  parseListenerRows,
+  permissionFlagLabel,
+} from '@mud/workflow/core';
 import {
   Button,
   Checkbox,
@@ -37,26 +49,11 @@ import {
 import HandlerSelectModal from '../../handler/handler-select-modal.vue';
 import ListenerRows from '../../property/listener-rows.vue';
 import NodeExtList from '../../property/node-ext-list.vue';
-import {
-  formatNodeEventLabel,
-  initExtDefaults,
-  isKnownPermissionCode,
-  joinListenerPath,
-  joinListenerType,
-  parseListenerRows,
-} from '../../property/property-format';
 import PersonRuleMenu from '../components/PersonRuleMenu.vue';
 import {
   findApprovalStep,
   useFlowEditor,
 } from '../composables/use-flow-editor';
-import {
-  buildFieldPermissionMap,
-  FIELD_PERMISSION_EXT_CODE,
-  parseFieldPermissions,
-} from '../model/field-permission';
-import { firstFieldError } from '../model/issues';
-import { permissionFlagLabel } from '../model/summary';
 import FieldPermissionEditor from './FieldPermissionEditor.vue';
 import FormPermissionPanel from './FormPermissionPanel.vue';
 

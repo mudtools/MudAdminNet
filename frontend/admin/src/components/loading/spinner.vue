@@ -1,6 +1,6 @@
 <script lang="ts" setup>
-import { VbenSpinner } from '@/core/ui/adapter';
-import { cn } from '@/utils';
+import { cn } from '@mud/foundation';
+import { VbenSpinner } from '@mud/ui/adapter';
 
 interface SpinnerProps {
   class?: string;

@@ -1,0 +1,42 @@
+{
+  "name": "@mud/mobile-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./full": {
+      "types": "./src/full.d.ts",
+      "default": "./src/full.ts"
+    },
+    "./styles.css": {
+      "types": "./src/styles/index.css",
+      "default": "./src/styles/index.css"
+    }
+  },
+  "dependencies": {
+    "@mud/styles": "workspace:*",
+    "vant": "catalog:",
+    "vue": "catalog:"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "catalog:",
+    "@vben/tsconfig": "workspace:*",
+    "@vue/test-utils": "catalog:",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

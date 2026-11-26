@@ -31,10 +31,9 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { DictEnum } from '@/constants';
-import { dateCell, toDayRangeParam } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { CopyComponent } from '@/views/workflow/components';
+import { dateCell, DictEnum, toDayRangeParam } from '@mud/foundation';
 import { Space } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

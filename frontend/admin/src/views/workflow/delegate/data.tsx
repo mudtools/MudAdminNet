@@ -2,7 +2,7 @@ import type { FlowDelegate } from '@/api/workflow/delegate/model';
 import type { VxeGridProps } from 'vxe-table';
 
 import { OptionsTag } from '@/components/table';
-import { dateCell, formatDateTime, parseDate } from '@/utils';
+import { dateCell, formatDateTime, parseDate } from '@mud/foundation';
 
 /** 委托范围类型（与后端 WorkflowDelegateScope 对齐） */
 export const scopeOptions = [

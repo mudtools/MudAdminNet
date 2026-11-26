@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   applyFormulaValues,
   evaluateFormula,
   extractFormulaReferences,
   validateFormulaExpression,
-} from '../formula';
+} from '@mud/workflow/core';
+import { describe, expect, it } from 'vitest';
+
 import { validateFormRule } from '../rule-schema';
 
 const schema = (rule: any[]) => ({

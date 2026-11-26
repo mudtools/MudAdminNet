@@ -4,9 +4,9 @@ import type { FallbackProps } from './fallback';
 import { computed, defineAsyncComponent } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { VbenButton } from '@/core/ui/adapter';
-import { ArrowLeft, RotateCw } from '@/icons';
 import { $t } from '@/locales';
+import { VbenButton } from '@mud/ui/adapter';
+import { ArrowLeft, RotateCw } from '@mud/ui/icons';
 
 interface Props extends FallbackProps {}
 

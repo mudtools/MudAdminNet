@@ -5,8 +5,8 @@ import type { DescriptionsProps } from 'antdv-next';
 import { computed } from 'vue';
 
 import { VbenAvatar } from '@/components';
-import { DictEnum } from '@/constants';
 import { renderDict } from '@/utils/render';
+import { DictEnum } from '@mud/foundation';
 import { Checkbox, Descriptions, Tooltip } from 'antdv-next';
 
 import { getDiffTimeString } from './helper';

@@ -20,6 +20,7 @@ import {
 import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
+import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -39,9 +40,8 @@ import CategoryTree from './category-tree.vue';
 import { columns } from './data';
 import processDefinitionDeployModal from './process-definition-deploy-modal.vue';
 import processDefinitionModal from './process-definition-modal.vue';
-import ProcessDefinitionSearchForm from './process-definition-search.vue';
 
-const searchFormRef = ref<InstanceType<typeof ProcessDefinitionSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
 /** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
 const { hasAccessByCodes } = useAccess();
@@ -352,8 +352,9 @@ function syncCheckedRows() {
           @select="handleCategorySelect"
         />
         <div class="flex flex-1 flex-col gap-3 overflow-hidden">
-          <ProcessDefinitionSearchForm
+          <SearchForm
             ref="searchFormRef"
+            :fields="[]"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
           >
@@ -386,7 +387,7 @@ function syncCheckedRows() {
                 </a-button>
               </Space>
             </template>
-          </ProcessDefinitionSearchForm>
+          </SearchForm>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid
               ref="tableRef"

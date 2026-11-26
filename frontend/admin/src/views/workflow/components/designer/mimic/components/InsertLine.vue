@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InsertKind } from '../model/types';
+import type { InsertKind } from '@mud/workflow/core';
 
 import { computed, ref } from 'vue';
 

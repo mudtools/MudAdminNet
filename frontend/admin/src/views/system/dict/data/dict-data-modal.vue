@@ -17,10 +17,10 @@ import {
   FormInputNumber as InputNumber,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem } from 'antdv-next';
 
 import TagStylePicker from './tag-style-picker.vue';

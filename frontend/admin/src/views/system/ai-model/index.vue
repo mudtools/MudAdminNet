@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AiModel } from '@/api/system/ai-model/model';
+import type { SearchField } from '@/components/table';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
@@ -15,27 +16,35 @@ import {
 import { Page, useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
+import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { YesNo } from '@/constants';
 import {
   BarChartOutlined,
   DeleteOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
+import { DictEnum, YesNo } from '@mud/foundation';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import aiModelDrawer from './ai-model-drawer.vue';
-import AiModelSearchForm from './ai-model-search.vue';
 import aiUsageModal from './ai-usage-modal.vue';
 import { columns } from './data';
 import { showTestResult } from './test-result';
 
-const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
+const searchFields: SearchField[] = [
+  {
+    label: '状态',
+    name: 'status',
+    type: 'select',
+    dict: DictEnum.SYS_NORMAL_DISABLE,
+  },
+];
 const tableLoading = ref(false);
 /** 总记录数（区分"从未配置"与"筛选无结果"，只有前者才展示接入引导） */
 const totalCount = ref(0);
@@ -197,8 +206,9 @@ function syncCheckedRows() {
       :spinning="tableLoading"
     >
       <div class="flex h-full flex-col gap-3">
-        <AiModelSearchForm
+        <SearchForm
           ref="searchFormRef"
+          :fields="searchFields"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
         >
@@ -231,7 +241,7 @@ function syncCheckedRows() {
               </a-button>
             </Space>
           </template>
-        </AiModelSearchForm>
+        </SearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"

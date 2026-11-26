@@ -1,0 +1,33 @@
+{
+  "name": "@vben/vite-config",
+  "version": "5.7.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./shims/crypto": "./src/shims/crypto.ts"
+  },
+  "dependencies": {
+    "@intlify/unplugin-vue-i18n": "catalog:",
+    "@manypkg/get-packages": "catalog:",
+    "@pnpm/workspace.read-manifest": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@types/archiver": "catalog:",
+    "@types/html-minifier-terser": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "@vitejs/plugin-vue-jsx": "catalog:",
+    "archiver": "catalog:",
+    "chalk": "catalog:",
+    "dayjs": "catalog:",
+    "dotenv": "catalog:",
+    "html-minifier-terser": "catalog:",
+    "pkg-types": "catalog:",
+    "rollup-plugin-visualizer": "catalog:",
+    "sass-embedded": "catalog:",
+    "vite": "catalog:",
+    "vite-plugin-compression": "catalog:",
+    "vite-plugin-lazy-import": "catalog:",
+    "vite-plugin-vue-devtools": "catalog:",
+    "vue": "catalog:"
+  }
+}

@@ -1,8 +1,8 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { DictEnum } from '@/constants';
 import { getDictOptions } from '@/utils/dict';
 import { renderDict, renderDictTags } from '@/utils/render';
+import { DictEnum } from '@mud/foundation';
 import { Tag, Tooltip } from 'antdv-next';
 
 function renderList(list: string[], allText: string) {
@@ -74,6 +74,28 @@ export const columns: VxeGridProps['columns'] = [
       default: ({ row }) => {
         return renderDict(row.deviceType, DictEnum.SYS_DEVICE_TYPE);
       },
+    },
+  },
+  {
+    title: '所属域',
+    field: 'domain',
+    width: 100,
+    slots: {
+      default: ({ row }) => {
+        return row.domain === 'biz' ? (
+          <Tag color="blue">业务端</Tag>
+        ) : (
+          <Tag color="gold">管理端</Tag>
+        );
+      },
+    },
+  },
+  {
+    title: '最低版本',
+    field: 'minClientVersion',
+    width: 90,
+    slots: {
+      default: ({ row }) => row.minClientVersion || '-',
     },
   },
   {

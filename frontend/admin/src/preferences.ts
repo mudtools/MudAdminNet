@@ -1,4 +1,5 @@
 import { defineOverridesPreferences } from '@/core/preferences';
+import defaultAvatar from '@mud/ui/default-avatar';
 
 /**
  * @description 项目配置文件
@@ -30,7 +31,7 @@ export const overridesPreferences = defineOverridesPreferences({
     /**
      * 这里可以设置默认头像 url链接或vite导入的图片链接
      */
-    // defaultAvatar: '',
+    defaultAvatar,
     /**
      * 在这里设置应用标题
      */

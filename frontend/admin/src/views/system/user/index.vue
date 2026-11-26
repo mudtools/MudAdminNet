@@ -20,7 +20,6 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { EnableStatus, SUPERADMIN_USER_ID } from '@/constants';
 import { $t } from '@/locales';
 import { useUserStore } from '@/stores';
 import {
@@ -28,6 +27,7 @@ import {
   PlusOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
+import { EnableStatus, SUPERADMIN_USER_ID } from '@mud/foundation';
 import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

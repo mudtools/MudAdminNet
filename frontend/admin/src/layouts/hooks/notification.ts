@@ -1,4 +1,4 @@
-import type { NotificationItem } from '../widgets';
+import type { NotificationItem } from '@mud/contracts';
 
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';

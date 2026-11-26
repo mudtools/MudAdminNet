@@ -4,7 +4,6 @@ import type { CategoryTree } from '@/api/workflow/category/model';
 import type { FlowDelegateForm } from '@/api/workflow/delegate/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
-import type { Dayjs } from 'dayjs';
 
 import { computed, ref } from 'vue';
 
@@ -23,11 +22,12 @@ import {
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
 import { $t } from '@/locales';
-import { addFullName, getPopupContainer, toIsoString } from '@/utils';
+import { addFullName, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { userSelectModal } from '@/views/workflow/components';
+import { toIsoString } from '@mud/foundation';
 import { DateRangePicker, Form, FormItem, RadioGroup } from 'antdv-next';
-import dayjs from 'dayjs';
+import dayjs, { Dayjs } from 'dayjs';
 
 import { enabledOptions, scopeOptions } from './data';
 

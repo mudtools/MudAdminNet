@@ -1,10 +1,9 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { DictEnum } from '@/constants';
-import { VbenIcon } from '@/icons';
 import { $t } from '@/locales';
-import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
+import { dateCell, DictEnum } from '@mud/foundation';
+import { VbenIcon } from '@mud/ui/icons';
 
 // 菜单类型（M目录 C菜单 F按钮）
 export const menuTypeOptions = [

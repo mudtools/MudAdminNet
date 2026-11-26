@@ -25,9 +25,9 @@ import { executeInstance } from '@/api/workflow/designer';
 import { flowFormDataDetail } from '@/api/workflow/form-data';
 import { flowInfo, getTaskByBusinessId } from '@/api/workflow/instance';
 import { DictTag } from '@/components/dict';
-import { DictEnum } from '@/constants';
 import { getDictOptions } from '@/utils/dict';
 import { PrinterOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import {
   Alert,
   Button,

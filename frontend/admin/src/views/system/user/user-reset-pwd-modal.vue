@@ -7,7 +7,7 @@ import { computed, ref } from 'vue';
 
 import { userResetPassword } from '@/api/system/user';
 import { useVbenModal } from '@/components';
-import { FORM_LABEL_COL } from '@/constants';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Descriptions, Form, FormItem, InputPassword } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();

@@ -1,0 +1,23 @@
+<script setup lang="ts">
+import { Empty, Timeline } from 'antdv-next';
+
+import type { WorkflowTimelineItemProjection } from '../../core/index.js';
+import WorkflowTimelineItem from './WorkflowTimelineItem.vue';
+
+defineProps<{
+  items: WorkflowTimelineItemProjection[];
+}>();
+</script>
+
+<template>
+  <Empty
+    v-if="items.length === 0"
+    :description="items.length === 0 ? '暂无审批轨迹' : ''"
+    :image="Empty.PRESENTED_IMAGE_SIMPLE"
+  />
+  <Timeline v-else class="mt-4">
+    <Timeline.Item v-for="item in items" :key="item.id" color="green">
+      <WorkflowTimelineItem :item="item" />
+    </Timeline.Item>
+  </Timeline>
+</template>

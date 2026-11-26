@@ -8,7 +8,6 @@ import { computed, ref } from 'vue';
 
 import { handlerResult, handlerType } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
-import { formatDateTime } from '@/utils';
 import {
   ApartmentOutlined,
   CodeOutlined,
@@ -16,6 +15,8 @@ import {
   TeamOutlined,
   UserOutlined,
 } from '@antdv-next/icons';
+import { formatDateTime } from '@mud/foundation';
+import { isNodeRuleFlag, permissionFlagLabel } from '@mud/workflow/core';
 import {
   Button,
   Empty,
@@ -26,9 +27,6 @@ import {
   Tag,
   Tree,
 } from 'antdv-next';
-
-import { isNodeRuleFlag } from '../mimic/model/person';
-import { permissionFlagLabel } from '../mimic/model/summary';
 
 defineOptions({ name: 'HandlerSelectModal' });
 

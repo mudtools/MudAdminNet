@@ -7,8 +7,8 @@ import { useRouter } from 'vue-router';
 import { captchaImage } from '@/api/core/captcha';
 import { $t } from '@/locales';
 import { useAuthStore } from '@/stores';
-import { cn } from '@/utils';
 import { LockOutlined, UserOutlined } from '@antdv-next/icons';
+import { cn } from '@mud/foundation';
 import {
   Button,
   Checkbox,

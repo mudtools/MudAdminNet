@@ -1,0 +1,12 @@
+{
+  "maxRatio": 1.05,
+  "sourceCommit": "5200d375",
+  "version": 1,
+  "apps": {
+    "admin": {
+      "initialGzipBytes": 1008129,
+      "totalGzipBytes": 3006483,
+      "totalRawBytes": 9832823
+    }
+  }
+}

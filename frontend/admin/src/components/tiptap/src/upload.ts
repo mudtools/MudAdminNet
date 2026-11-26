@@ -1,4 +1,3 @@
-import type { Editor } from '@tiptap/core';
 import type { UploadProps } from 'antdv-next';
 
 import type { Ref } from 'vue';
@@ -6,6 +5,7 @@ import type { Ref } from 'vue';
 import type { TiptapImageUploadResult, TiptapUploadImage } from './type';
 
 import { uploadApi } from '@/api';
+import { Editor } from '@tiptap/core';
 
 interface UseTiptapUploadOptions {
   getEditor: () => Editor | null;

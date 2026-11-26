@@ -9,11 +9,9 @@ import {
   generateMenus,
   generateRoutesByBackend,
   generateRoutesByFrontend,
-  isFunction,
-  isString,
-  mapTree,
   setObjToUrlParams,
 } from '@/utils';
+import { isFunction, isString, mapTree } from '@mud/foundation';
 
 async function generateAccessible(options: GenerateMenuAndRoutesOptions) {
   const { router } = options;

@@ -1,6 +1,6 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { IconifyIcon } from '@/icons';
+import { IconifyIcon } from '@mud/ui/icons';
 import { Tag } from 'antdv-next';
 
 import { findProviderPreset } from './provider-presets';

@@ -1,0 +1,60 @@
+{
+  "name": "@mud/styles",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./antdv.css": {
+      "types": "./src/antdv-next/index.css",
+      "default": "./src/antdv-next/index.css"
+    },
+    "./design": {
+      "types": "./src/design/index.d.ts",
+      "default": "./src/design/index.ts"
+    },
+    "./design/theme.css": {
+      "types": "./src/design/theme.css",
+      "default": "./src/design/theme.css"
+    },
+    "./global": {
+      "types": "./src/global/index.scss",
+      "default": "./src/global/index.scss"
+    },
+    "./tokens.css": {
+      "types": "./src/tokens.css",
+      "default": "./src/tokens.css"
+    },
+    "./tailwind.css": {
+      "types": "./src/tailwind.css",
+      "default": "./src/tailwind.css"
+    },
+    "./mobile.css": {
+      "types": "./src/mobile.css",
+      "default": "./src/mobile.css"
+    },
+    "./theme": {
+      "types": "./src/theme.d.ts",
+      "default": "./src/theme.ts"
+    }
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@vben/tsconfig": "workspace:*",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

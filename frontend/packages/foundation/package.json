@@ -1,0 +1,48 @@
+{
+  "name": "@mud/foundation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./core": {
+      "types": "./src/core/index.d.ts",
+      "default": "./src/core/index.ts"
+    },
+    "./encryption": {
+      "types": "./src/encryption/index.d.ts",
+      "default": "./src/encryption/index.ts"
+    }
+  },
+  "dependencies": {
+    "@ctrl/tinycolor": "catalog:",
+    "clsx": "catalog:",
+    "crypto-js": "catalog:",
+    "dayjs": "catalog:",
+    "defu": "catalog:",
+    "jsencrypt": "catalog:",
+    "lodash-es": "catalog:",
+    "qs": "catalog:",
+    "sm-crypto": "catalog:",
+    "tailwind-merge": "catalog:"
+  },
+  "devDependencies": {
+    "@types/crypto-js": "catalog:",
+    "@types/lodash-es": "catalog:",
+    "@types/qs": "catalog:",
+    "@types/sm-crypto": "catalog:",
+    "@vben/tsconfig": "workspace:*",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

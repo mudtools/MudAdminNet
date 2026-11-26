@@ -1,9 +1,8 @@
 import type { FlowTrigger } from '@/api/workflow/trigger/model';
 import type { VxeGridProps } from 'vxe-table';
 
-import { DictEnum } from '@/constants';
-import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
+import { dateCell, DictEnum } from '@mud/foundation';
 
 /** 来源类型选项（与后端 WorkflowTriggerSourceType 对齐） */
 export const sourceTypeOptions = [

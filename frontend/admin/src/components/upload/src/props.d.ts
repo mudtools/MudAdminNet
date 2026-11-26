@@ -1,9 +1,7 @@
-import type { UploadApi, UploadResult } from '@/api';
-import type { OssFile } from '@/api/system/oss/model';
-import type { UploadFile } from 'antdv-next';
-import type { RcFile } from 'antdv-next/es/vc-upload/interface';
-
-import { UploadChangeParam } from 'antdv-next';
+import { UploadApi, UploadResult } from '@/api';
+import { OssFile } from '@/api/system/oss/model';
+import { UploadChangeParam, UploadFile } from 'antdv-next';
+import { RcFile } from 'antdv-next/es/vc-upload/interface';
 
 export type UploadType = 'file' | 'image';
 

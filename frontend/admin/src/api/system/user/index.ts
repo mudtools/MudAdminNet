@@ -86,14 +86,12 @@ export function downloadImportTemplate() {
 }
 
 /**
- * 可以不传ID  返回部门和角色options 需要获得原始数据
- * 不传ID时一定要带最后的/
+ * 查询用户详情及角色、岗位选项
  * @param userId 用户ID
  * @returns 用户信息
  */
-export function findUserInfo(userId?: ID) {
-  const url = userId ? `${Api.root}/${userId}` : `${Api.root}/`;
-  return alovaInstance.get<UserInfoResponse>(url);
+export function findUserInfo(userId: ID) {
+  return alovaInstance.get<UserInfoResponse>(`${Api.root}/${userId}`);
 }
 
 /**

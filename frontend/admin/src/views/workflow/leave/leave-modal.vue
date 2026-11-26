@@ -3,7 +3,6 @@ import type { StartWorkFlowReqData } from '@/api/workflow/task/model';
 import type { ExtendedModalApi } from '@/components';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
-import type { Dayjs } from 'dayjs';
 
 import type { LeaveForm } from './api/model';
 
@@ -16,11 +15,11 @@ import {
   FormSelect as Select,
   FormTextArea as Textarea,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer } from '@/utils';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { DateRangePicker, Form, FormItem } from 'antdv-next';
-import dayjs from 'dayjs';
+import dayjs, { Dayjs } from 'dayjs';
 import { omit } from 'lodash-es';
 
 import {

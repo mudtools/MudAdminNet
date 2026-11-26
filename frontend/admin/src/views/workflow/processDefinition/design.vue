@@ -5,24 +5,22 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { workflowDefinitionInfo } from '@/api/workflow/definition';
-import { queryDefById } from '@/api/workflow/designer';
+import { handlerFeedback, queryDefById } from '@/api/workflow/designer';
 import { useTabs } from '@/hooks';
 import { ArrowLeftOutlined } from '@antdv-next/icons';
+import { FlowParseError, parseDefinition } from '@mud/workflow/core';
+import { FlowPreviewList } from '@mud/workflow/views';
 import { Alert, Button, Spin, Tag } from 'antdv-next';
 
 import SimulateDrawer from '../components/designer/mimic/components/SimulateDrawer.vue';
 import MimicDesigner from '../components/designer/mimic/MimicDesigner.vue';
-import {
-  FlowParseError,
-  parseDefinition,
-} from '../components/designer/mimic/model/parse';
-import FlowPreviewList from '../components/designer/mimic/preview/FlowPreviewList.vue';
 
 defineOptions({ name: 'WorkflowProcessDefinitionDesign' });
 
 const route = useRoute();
 const router = useRouter();
 const { closeCurrentTab } = useTabs();
+const resolveHandlerNames = async (flags: string[]) => handlerFeedback(flags);
 
 const definitionId = ref<null | string>(
   (route.query.definitionId as string) || null,
@@ -152,6 +150,7 @@ onMounted(loadDefinition);
           <FlowPreviewList
             v-if="mimicPreview.document"
             :document="mimicPreview.document"
+            :resolve-handler-names="resolveHandlerNames"
           />
           <Alert
             v-else

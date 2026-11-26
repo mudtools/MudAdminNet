@@ -9,7 +9,7 @@ import { ref } from 'vue';
 import { completeTask, getTaskByTaskId } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FileUpload } from '@/components/upload';
-import { FORM_LABEL_COL } from '@/constants';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Alert, Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 

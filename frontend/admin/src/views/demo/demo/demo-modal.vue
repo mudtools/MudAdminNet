@@ -11,9 +11,9 @@ import {
   FormInput as Input,
   FormInputNumber as InputNumber,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem } from 'antdv-next';
 
 import { demoAdd, demoInfo, demoUpdate } from './api';

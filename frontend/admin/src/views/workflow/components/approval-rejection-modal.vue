@@ -16,9 +16,9 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { getPopupContainer } from '@/utils';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Alert, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ complete: [] }>();

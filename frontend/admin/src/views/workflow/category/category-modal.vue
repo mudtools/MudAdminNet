@@ -16,10 +16,10 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();

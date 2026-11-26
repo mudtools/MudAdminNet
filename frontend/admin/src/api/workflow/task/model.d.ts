@@ -1,30 +1,17 @@
+import type {
+  FlowHisTaskInfo,
+  WorkflowItemBase,
+} from '@mud/contracts/workflow';
+
 import type { FlowInstanceInfo } from '../instance/model';
 
-/** 流程任务、历史任务、实例读模型按后端 DTO 分开，避免把其他端点的字段混入列表类型。 */
+export type {
+  FlowFieldChange,
+  FlowHisTaskInfo,
+  WorkflowItemBase,
+} from '@mud/contracts/workflow';
 
-interface WorkflowItemBase {
-  id: string;
-  createTime?: null | string;
-  updateTime?: null | string;
-  definitionId: string;
-  flowName?: null | string;
-  businessId?: null | string;
-  nodeCode?: null | string;
-  nodeName?: null | string;
-  nodeType: null | number;
-  formCustom?: null | string;
-  formPath?: null | string;
-  flowCode?: null | string;
-  version?: null | string;
-  flowStatus?: null | string;
-  flowStatusName?: null | string;
-  category?: null | string;
-  categoryName?: null | string;
-  createBy?: null | string;
-  createByName?: null | string;
-  businessCode?: null | string;
-  businessTitle?: null | string;
-}
+/** 流程任务、历史任务、实例读模型按后端 DTO 分开，避免把其他端点的字段混入列表类型。 */
 
 /** FlowTaskVo：待办、抄送与任务详情。 */
 export interface FlowTaskInfo extends WorkflowItemBase {
@@ -42,33 +29,6 @@ export interface FlowTaskInfo extends WorkflowItemBase {
   applyNode: boolean;
   claimable: boolean;
   ccUnread: boolean;
-}
-
-/** FlowHisTaskVo：已办列表与办理轨迹。 */
-export interface FlowHisTaskInfo extends WorkflowItemBase {
-  instanceId: string;
-  taskId: string;
-  cooperateType?: null | string;
-  cooperateTypeName?: null | string;
-  targetNodeCode?: null | string;
-  targetNodeName?: null | string;
-  approver?: null | string;
-  approverName?: null | string;
-  collaborator?: null | string;
-  skipType?: null | string;
-  flowTaskStatus?: null | string;
-  message?: null | string;
-  ext?: null | string;
-  runDuration?: null | string;
-  fieldChanges?: FlowFieldChange[] | null;
-}
-
-/** 办理留痕字段变更（后端已格式化为展示文本）。 */
-export interface FlowFieldChange {
-  field: string;
-  label: string;
-  oldValue: null | string;
-  newValue: null | string;
 }
 
 /** 三个列表共用的卡片数据形状；端点返回值仍使用各自精确类型。 */

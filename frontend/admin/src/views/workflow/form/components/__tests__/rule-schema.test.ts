@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { workflowFormControls as controlsManifest } from '@mud/workflow/core';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -26,7 +27,6 @@ import {
   VALIDATE_TYPES,
   validateFormRule,
 } from '../rule-schema';
-import controlsManifest from '../workflow-form-controls.json';
 
 const validRule = {
   schemaVersion: 1,

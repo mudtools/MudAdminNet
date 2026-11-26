@@ -5,7 +5,6 @@ export {
   authUnbinding,
   type AxiosProgressEvent,
   doLogout,
-  getAccessCodesApi,
   getAllMenusApi,
   getNotificationList,
   getUserInfoApi,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Role, User } from '@/api/system/user/model';
+import type { User } from '@/api/system/user/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
 
@@ -8,6 +8,7 @@ import { computed, h, onMounted, ref } from 'vue';
 import { uploadApi } from '@/api/core/upload';
 import { configInfoByKey } from '@/api/system/config';
 import { postOptionSelect } from '@/api/system/post';
+import { roleOptionSelect } from '@/api/system/role';
 import { findUserInfo, userAdd, userList, userUpdate } from '@/api/system/user';
 import { DeptTreeSelect, useVbenModal } from '@/components';
 import { CropperAvatar } from '@/components/cropper';
@@ -17,13 +18,13 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
 import { buildUUID, cloneDeep, getBodyPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { authScopeOptions } from '@/views/system/role/data';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem, RadioGroup, Tag } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
@@ -120,7 +121,7 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
     option: ({value, label, [disabled, key, title]}) => '',
   }),
  */
-function genRoleOptionlabel(role: Role) {
+function genRoleOptionlabel(role: { dataScope: string; roleName: string }) {
   const found = authScopeOptions.find((item) => item.value === role.dataScope);
   if (!found) {
     return role.roleName;
@@ -214,8 +215,16 @@ const [BasicModal, modalApi] = useVbenModal({
 
     const { id } = modalApi.getData() as { id?: number | string };
     isUpdate.value = !!id;
-    // 更新 && 赋值
-    const { postIds, posts, roleIds, roles, user } = await findUserInfo(id);
+    // 编辑时加载用户详情；新增时只加载可选角色，避免请求不存在的根路径
+    const { postIds, posts, roleIds, roles, user } = id
+      ? await findUserInfo(id)
+      : {
+          postIds: [],
+          posts: [],
+          roleIds: [],
+          roles: await roleOptionSelect(),
+          user: undefined,
+        };
     postOptions.value = (posts ?? []).map((item) => ({
       label: item.postName,
       value: item.postId,
@@ -224,7 +233,7 @@ const [BasicModal, modalApi] = useVbenModal({
       label: genRoleOptionlabel(item),
       // title用于选中后回填到输入框 默认为label
       title: item.roleName,
-      value: item.roleId,
+      value: String(item.roleId),
     }));
 
     // 初始密码及用户相关操作并行处理

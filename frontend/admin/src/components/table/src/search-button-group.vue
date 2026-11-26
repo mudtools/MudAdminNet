@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from '@/icons';
+import { ChevronDown } from '@mud/ui/icons';
 
 withDefaults(defineProps<{ collapsible?: boolean }>(), {
   collapsible: false,

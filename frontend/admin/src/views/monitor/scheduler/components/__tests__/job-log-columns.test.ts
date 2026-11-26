@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { columns } from '../job-log-columns';
 
-vi.mock('@/constants', () => ({
+vi.mock('@mud/foundation', () => ({
+  dateCell: () => '',
   DictEnum: { SYS_COMMON_STATUS: 'sys_common_status' },
 }));
-vi.mock('@/utils', () => ({ dateCell: () => '' }));
 vi.mock('@/utils/render', () => ({ renderDict: () => () => null }));
 
 function columnOf(field: string) {

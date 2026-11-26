@@ -19,6 +19,7 @@ import {
 } from '@/api/system/role';
 import { useVbenDrawer } from '@/components';
 import { useAccess } from '@/components/access';
+import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -35,9 +36,8 @@ import { VxeGrid } from 'vxe-table';
 import { emitter } from '../role/mitt';
 import { columns } from './data';
 import roleAssignDrawer from './role-assign-drawer.vue';
-import RoleAssignSearchForm from './role-assign-search.vue';
 
-const searchFormRef = ref<InstanceType<typeof RoleAssignSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
 const { hasAccessByCodes } = useAccess();
 
@@ -209,9 +209,10 @@ onBeforeUnmount(() => {
     :delay="300"
   >
     <div class="flex h-full flex-col gap-3">
-      <RoleAssignSearchForm
+      <SearchForm
         ref="searchFormRef"
         compact
+        :fields="[]"
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
       >
@@ -236,7 +237,7 @@ onBeforeUnmount(() => {
             <a-button :icon="h(MoreOutlined)">更多</a-button>
           </Dropdown>
         </template>
-      </RoleAssignSearchForm>
+      </SearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"

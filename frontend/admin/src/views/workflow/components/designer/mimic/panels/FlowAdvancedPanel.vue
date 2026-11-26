@@ -1,24 +1,23 @@
 <script setup lang="ts">
 import type { ListenerVo, TreeVo } from '@/api/workflow/designer/model';
-
-import type { ListenerRow } from '../../property/property-format';
+import type { ListenerRow } from '@mud/workflow/core';
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { listenerList } from '@/api/workflow/designer';
 import { downloadByData } from '@/utils/file/download';
-import { Button, Tag } from 'antdv-next';
-
-import DesignerCapabilityDialog from '../../designer-capability-dialog.vue';
-import ListenerRows from '../../property/listener-rows.vue';
 import {
   joinListenerPath,
   joinListenerType,
   parseListenerRows,
-} from '../../property/property-format';
+  serializeDocument,
+} from '@mud/workflow/core';
+import { Button, Tag } from 'antdv-next';
+
+import DesignerCapabilityDialog from '../../designer-capability-dialog.vue';
+import ListenerRows from '../../property/listener-rows.vue';
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { serializeDocument } from '../model/serialize';
 
 defineOptions({ name: 'FlowAdvancedPanel' });
 

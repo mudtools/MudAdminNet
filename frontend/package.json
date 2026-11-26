@@ -1,0 +1,43 @@
+{
+  "name": "@mud/frontend-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:admin": "pnpm --dir admin dev",
+    "dev:biz": "pnpm --dir home dev",
+    "dev:app": "pnpm --dir app dev",
+    "build:admin": "pnpm --dir admin build",
+    "build:biz": "pnpm --dir home build",
+    "build:app:h5": "pnpm --dir app build",
+    "build:app:native": "pnpm --dir app build:native",
+    "cap:sync": "pnpm --dir app cap:sync",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "node scripts/lint.mjs",
+    "format": "node scripts/lint.mjs --format",
+    "test:unit": "node scripts/test-unit.mjs",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:dup": "node scripts/check-duplicates.mjs",
+    "check:size": "node scripts/check-size.mjs",
+    "check:artifacts": "node scripts/check-artifacts.mjs",
+    "check:api-drift": "node scripts/check-api-drift.mjs",
+    "clean": "node scripts/clean.mjs"
+  },
+  "devDependencies": {
+    "@vben/eslint-config": "workspace:*",
+    "@vben/stylelint-config": "workspace:*",
+    "@vben/tsconfig": "workspace:*",
+    "cspell": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "prettier": "catalog:",
+    "prettier-plugin-tailwindcss": "catalog:",
+    "stylelint": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

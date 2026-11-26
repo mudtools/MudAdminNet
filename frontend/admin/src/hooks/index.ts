@@ -19,4 +19,4 @@ export {
   usePriorityValues,
   useScrollLock,
   useSortable,
-} from '@/core/composables';
+} from '@mud/core/composables';

@@ -5,9 +5,8 @@ import type { DescriptionsProps } from 'antdv-next';
 import { computed, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@/components';
-import { DictEnum } from '@/constants';
-import { formatDateTime } from '@/utils';
 import { renderDict } from '@/utils/render';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { Descriptions } from 'antdv-next';
 
 const [BasicDrawer, drawerApi] = useVbenDrawer({

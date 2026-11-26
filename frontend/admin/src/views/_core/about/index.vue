@@ -6,7 +6,7 @@ import { computed, h, onMounted, ref } from 'vue';
 
 import { aboutInfo } from '@/api/system/about';
 import { Page } from '@/components';
-import { GITEE_LINK } from '@/constants';
+import { GITEE_LINK } from '@mud/foundation';
 import { Alert, Button, Card, Descriptions, Table, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 

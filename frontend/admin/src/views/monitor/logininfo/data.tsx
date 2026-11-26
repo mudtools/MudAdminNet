@@ -1,8 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { DictEnum } from '@/constants';
-import { dateCell } from '@/utils';
 import { renderBrowserIcon, renderDict, renderOsIcon } from '@/utils/render';
+import { dateCell, DictEnum } from '@mud/foundation';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },

@@ -14,7 +14,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { dateCell } from '@/utils';
+import { dateCell } from '@mud/foundation';
 import { Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

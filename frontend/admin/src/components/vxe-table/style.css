@@ -1,4 +1,4 @@
-@reference "@/styles/design/theme.css";
+@reference "@mud/styles/design/theme.css";
 
 :root .vxe-grid {
   --vxe-ui-font-color: var(--ant-color-text);

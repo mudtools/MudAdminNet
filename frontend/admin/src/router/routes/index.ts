@@ -1,6 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { mergeRouteModules, traverseTreeValues } from '@/utils';
+import { mergeRouteModules } from '@/utils';
+import { traverseTreeValues } from '@mud/foundation';
 
 import { coreRoutes, fallbackNotFoundRoute } from './core';
 

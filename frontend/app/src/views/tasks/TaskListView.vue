@@ -1,0 +1,132 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+
+import { Empty, List, PullRefresh, Sticky, Tab, Tabs, Tag } from '@/adapters/mobile-ui';
+import { ErrorState } from '@/components/ErrorState';
+import { PageHeader } from '@/components/PageHeader';
+import type { MobileTaskSummary, TaskKind } from '@/types/mobile';
+import { formatDateTime } from '@/utils/format';
+import { errorMessage } from '@/utils/errors';
+import { useAppEventBus, useNetwork, useProjection } from '@/utils/inject';
+
+const route = useRoute();
+const projection = useProjection();
+const network = useNetwork();
+const events = useAppEventBus();
+const kind = computed<TaskKind>(() => {
+  const value = String(route.params.kind);
+  return value === 'copy' || value === 'done' ? value : 'wait';
+});
+const tabs = [
+  { name: 'wait', title: '待办' },
+  { name: 'copy', title: '抄送' },
+  { name: 'done', title: '已办' },
+];
+const items = ref<MobileTaskSummary[]>([]);
+const loading = ref(false);
+const refreshing = ref(false);
+const finished = ref(false);
+const loadError = ref('');
+const pageNum = ref(1);
+const pageSize = 15;
+let requestSequence = 0;
+
+async function load(reset = false) {
+  if (loading.value) return;
+  if (!network.online) {
+    loadError.value = '网络已断开，请恢复连接后重试。';
+    loading.value = false;
+    refreshing.value = false;
+    return;
+  }
+  if (reset) {
+    pageNum.value = 1;
+    finished.value = false;
+    items.value = [];
+  }
+  if (finished.value) {
+    refreshing.value = false;
+    return;
+  }
+  const sequence = ++requestSequence;
+  loading.value = true;
+  loadError.value = '';
+  try {
+    const page = await projection.list(kind.value, { pageNum: pageNum.value, pageSize });
+    if (sequence !== requestSequence) return;
+    items.value.push(...page.items);
+    pageNum.value += 1;
+    finished.value = items.value.length >= page.total;
+  } catch (reason) {
+    if (sequence !== requestSequence) return;
+    loadError.value = errorMessage(reason);
+    finished.value = false;
+  } finally {
+    if (sequence === requestSequence) {
+      loading.value = false;
+      refreshing.value = false;
+    }
+  }
+}
+
+const removeResume = events.on('app:resume', () => void load(true));
+const removeNetwork = events.on('network:change', (online) => {
+  if (online && loadError.value) void load(true);
+});
+watch(kind, () => void load(true), { immediate: true });
+onBeforeUnmount(() => {
+  requestSequence += 1;
+  removeResume();
+  removeNetwork();
+});
+</script>
+
+<template>
+  <div class="task-list-page">
+    <PageHeader :title="tabs.find((item) => item.name === kind)?.title" />
+    <Sticky>
+      <Tabs :active="kind" @change="(value) => $router.replace({ name: 'tasks', params: { kind: value } })">
+        <Tab v-for="tab in tabs" :key="tab.name" :name="tab.name" :title="tab.title" />
+      </Tabs>
+    </Sticky>
+
+    <PullRefresh v-model="refreshing" @refresh="load(true)">
+      <List v-model:loading="loading" :error="!!loadError" :finished="finished" :immediate-check="false" @load="load()">
+        <RouterLink
+          v-for="item in items"
+          :key="`${kind}-${item.id}`"
+          class="task-card"
+          :to="{ name: 'task-detail', params: { kind, taskId: item.id } }"
+        >
+          <div class="task-title">
+            <h3>{{ item.title }}</h3>
+            <Tag v-if="kind === 'copy' && item.unread" type="danger">未读</Tag>
+          </div>
+          <p class="flow-name">{{ item.flowName }} · {{ item.nodeName }}</p>
+          <dl>
+            <div><dt>发起人</dt><dd>{{ item.createByName || '-' }}</dd></div>
+            <div><dt>发起时间</dt><dd>{{ formatDateTime(item.createTime) }}</dd></div>
+          </dl>
+        </RouterLink>
+
+        <Empty v-if="!loading && !loadError && items.length === 0" description="暂无任务" />
+        <ErrorState v-if="loadError" :message="loadError" :offline="!network.online" @retry="load(true)" />
+        <div v-else-if="finished && items.length" class="list-end">没有更多了</div>
+      </List>
+    </PullRefresh>
+  </div>
+</template>
+
+<style scoped>
+.task-list-page { min-height: 100vh; }
+.task-card { background: #fff; border-radius: 10px; color: inherit; display: block; margin: 10px 12px; padding: 15px; text-decoration: none; }
+.task-title { align-items: flex-start; display: flex; gap: 10px; justify-content: space-between; }
+.task-title h3 { flex: 1; font-size: 16px; line-height: 1.45; margin: 0; }
+.flow-name { color: var(--van-primary-color); font-size: 12px; margin: 8px 0 12px; }
+dl { display: grid; gap: 5px; margin: 0; }
+dl div { display: flex; font-size: 12px; line-height: 1.5; }
+dt { color: var(--van-text-color-3); flex: 0 0 64px; }
+dd { color: var(--van-text-color-2); margin: 0; }
+.list-end { color: var(--van-text-color-3); font-size: 12px; padding: 18px; text-align: center; }
+</style>

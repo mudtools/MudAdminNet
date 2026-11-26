@@ -1,0 +1,76 @@
+import type { RouteRecordRaw } from 'vue-router';
+
+import { createRouter, createWebHashHistory } from 'vue-router';
+import { installRouterGuards } from './guards';
+
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/auth/LoginView.vue'),
+    meta: { title: '登录', public: true },
+  },
+  {
+    path: '/session-expired',
+    name: 'session-expired',
+    component: () => import('@/views/errors/SessionExpiredView.vue'),
+    meta: { title: '会话已过期', public: true },
+  },
+  {
+    path: '/403',
+    name: 'forbidden',
+    component: () => import('@/views/errors/ErrorView.vue'),
+    props: { code: '403' },
+    meta: { title: '无访问权限', public: true },
+  },
+  {
+    path: '/offline',
+    name: 'offline',
+    component: () => import('@/views/errors/OfflineView.vue'),
+    meta: { title: '网络已断开', public: true },
+  },
+  {
+    path: '/error',
+    name: 'app-error',
+    component: () => import('@/views/errors/ErrorView.vue'),
+    props: { code: 'error' },
+    meta: { title: '页面加载失败', public: true },
+  },
+  {
+    path: '/',
+    component: () => import('@/layouts/MobileLayout.vue'),
+    children: [
+      { path: '', name: 'home', component: () => import('@/views/dashboard/HomeView.vue'), meta: { title: '工作台' } },
+      {
+        path: 'tasks/:kind(wait|copy|done)',
+        name: 'tasks',
+        component: () => import('@/views/tasks/TaskListView.vue'),
+        meta: { title: '任务' },
+      },
+      {
+        path: 'tasks/:kind(wait|copy|done)/:taskId',
+        name: 'task-detail',
+        component: () => import('@/views/tasks/TaskDetailView.vue'),
+        meta: { title: '任务详情' },
+      },
+      { path: 'messages', name: 'messages', component: () => import('@/views/messages/MessagesView.vue'), meta: { title: '消息' } },
+      { path: 'profile', name: 'profile', component: () => import('@/views/profile/ProfileView.vue'), meta: { title: '我的' } },
+      { path: 'devices', name: 'devices', component: () => import('@/views/devices/DevicesView.vue'), meta: { title: '登录设备' } },
+    ],
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('@/views/errors/ErrorView.vue'),
+    props: { code: '404' },
+    meta: { title: '页面不存在', public: true },
+  },
+];
+
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes,
+  scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
+});
+
+export type AppRouter = typeof router;

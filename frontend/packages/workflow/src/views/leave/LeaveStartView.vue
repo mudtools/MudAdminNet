@@ -1,0 +1,158 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { Alert, Button, Spin } from 'antdv-next';
+
+import type {
+  FlowTaskInfo,
+  LeaveFormValues,
+  LeaveVO,
+  WorkflowTaskActionResult,
+} from '../../core/index.js';
+import { useWorkflowContext } from '../context.js';
+import { useWorkflowLeave } from '../composables/use-workflow-leave.js';
+import type { WorkflowLeaveSubmitResult } from '../composables/use-workflow-leave.js';
+import { useWorkflowTaskActions } from '../composables/use-workflow-task-actions.js';
+import type { WorkflowTaskActionInput } from '../composables/use-workflow-task-actions.js';
+import WorkflowActionDialog from '../task/WorkflowActionDialog.vue';
+import LeaveForm from './LeaveForm.vue';
+
+const props = withDefaults(
+  defineProps<{
+    initialValue?: LeaveVO;
+    leaveId?: number | string;
+    startOnly?: boolean;
+    title?: string;
+  }>(),
+  { startOnly: false },
+);
+
+const emit = defineEmits<{
+  completed: [payload: WorkflowLeaveSubmitResult & { result: WorkflowTaskActionResult }];
+  draft: [leave: LeaveVO];
+  reset: [];
+  started: [payload: WorkflowLeaveSubmitResult];
+}>();
+
+const context = useWorkflowContext();
+const leaveState = useWorkflowLeave({
+  context,
+  initialValue: props.initialValue,
+  leaveId: props.leaveId,
+});
+const actions = useWorkflowTaskActions({ context });
+const started = ref<null | WorkflowLeaveSubmitResult>(null);
+const applicantTask = ref<null | FlowTaskInfo>(null);
+const dialogOpen = ref(false);
+const formKey = ref(0);
+
+const initialValue = computed(() => leaveState.leave.value ?? props.initialValue);
+const busy = computed(
+  () => leaveState.submitting.value || leaveState.loading.value || Boolean(started.value),
+);
+const error = computed(
+  () => leaveState.error.value || actions.errorMessage.value || '',
+);
+
+watch(
+  () => props.leaveId,
+  (id) => {
+    if (id !== undefined && id !== '') void leaveState.load(id);
+  },
+  { immediate: true },
+);
+
+async function submit(values: LeaveFormValues): Promise<void> {
+  try {
+    const result = await leaveState.submitAndStart(values);
+    started.value = result;
+    emit('started', result);
+    if (props.startOnly || !result.workflow) return;
+    try {
+      applicantTask.value = await context.api.task.getTask(result.workflow.taskId);
+      dialogOpen.value = true;
+    } catch (cause) {
+      leaveState.error.value =
+        cause instanceof Error ? cause.message : '申请人任务加载失败';
+    }
+  } catch {
+    // 表单保留用户输入，错误由统一 Alert 展示。
+  }
+}
+
+async function saveDraft(values: LeaveFormValues): Promise<void> {
+  try {
+    const leave = await leaveState.saveDraft(values);
+    emit('draft', leave);
+  } catch {
+    // 错误由统一 Alert 展示。
+  }
+}
+
+async function completeApplicant(input: WorkflowTaskActionInput): Promise<void> {
+  if (!applicantTask.value || !started.value) return;
+  try {
+    await actions.execute('approve', applicantTask.value, input);
+    dialogOpen.value = false;
+    const result = actions.lastResult.value;
+    if (result) emit('completed', { ...started.value, result });
+  } catch {
+    // 不关闭弹窗，保留意见与幂等键等待显式重试。
+  }
+}
+
+function reset(): void {
+  leaveState.reset();
+  started.value = null;
+  applicantTask.value = null;
+  dialogOpen.value = false;
+  actions.resetError();
+  formKey.value += 1;
+  emit('reset');
+}
+</script>
+
+<template>
+  <Spin :spinning="leaveState.loading.value">
+    <div class="mx-auto max-w-3xl space-y-4">
+      <div>
+        <h2 class="m-0 text-lg font-semibold">{{ title || '发起请假申请' }}</h2>
+        <p class="mb-0 mt-1 text-sm text-[var(--ant-color-text-tertiary)]">
+          请假业务与流程发起使用同一份共享表单，提交后继续完成申请人节点。
+        </p>
+      </div>
+      <Alert v-if="error" :message="error" show-icon type="error" />
+      <Alert
+        v-if="started"
+        message="请假流程已发起。请完成申请人节点；若暂时关闭弹窗，可稍后从待办任务继续办理。"
+        show-icon
+        type="success"
+      />
+
+      <div class="rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-5">
+        <LeaveForm
+          :key="formKey"
+          :initial-value="initialValue"
+          :show-footer="!started"
+          :submitting="busy"
+          @draft="saveDraft"
+          @submit="submit"
+        />
+        <div v-if="started" class="mt-4 flex justify-end gap-2">
+          <Button v-if="applicantTask" type="primary" @click="dialogOpen = true">
+            继续提交申请人节点
+          </Button>
+          <Button @click="reset">重新发起</Button>
+        </div>
+      </div>
+    </div>
+
+    <WorkflowActionDialog
+      v-if="applicantTask"
+      v-model:open="dialogOpen"
+      :busy="actions.submitting.value"
+      mode="approve"
+      :task="applicantTask"
+      @submit="completeApplicant"
+    />
+  </Spin>
+</template>

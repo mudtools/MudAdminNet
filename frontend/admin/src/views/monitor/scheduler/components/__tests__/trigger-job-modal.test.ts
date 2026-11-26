@@ -54,7 +54,7 @@ vi.mock('@/components/global/form', async () => {
     },
   };
 });
-vi.mock('@/constants', () => ({ FORM_LABEL_COL: {} }));
+vi.mock('@mud/foundation', () => ({ FORM_LABEL_COL: {} }));
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   const passthrough = (name: string, extraProps: string[] = []) => ({

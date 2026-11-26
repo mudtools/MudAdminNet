@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import type { ChildNodeVo, ListenerVo } from '@/api/workflow/designer/model';
-
-import type { ListenerRow } from '../../property/property-format';
 import type {
   ApprovalStep,
   AutomationAction,
   FieldPermissionRow,
-} from '../model/types';
+  ListenerRow,
+} from '@mud/workflow/core';
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
@@ -15,28 +14,28 @@ import {
   listenerList,
   nodeExt,
 } from '@/api/workflow/designer';
+import {
+  buildFieldPermissionMap,
+  extText,
+  FIELD_PERMISSION_EXT_CODE,
+  firstFieldError,
+  initExtDefaults,
+  joinListenerPath,
+  joinListenerType,
+  nodeKindLabel,
+  parseFieldPermissions,
+  parseListenerRows,
+  permissionFlagLabel,
+} from '@mud/workflow/core';
 import { Alert, Button, Input, Modal, Select, Tag } from 'antdv-next';
 
 import ListenerRows from '../../property/listener-rows.vue';
 import NodeExtList from '../../property/node-ext-list.vue';
-import {
-  initExtDefaults,
-  joinListenerPath,
-  joinListenerType,
-  parseListenerRows,
-} from '../../property/property-format';
 import PersonRuleMenu from '../components/PersonRuleMenu.vue';
 import {
   findApprovalStep,
   useFlowEditor,
 } from '../composables/use-flow-editor';
-import {
-  buildFieldPermissionMap,
-  FIELD_PERMISSION_EXT_CODE,
-  parseFieldPermissions,
-} from '../model/field-permission';
-import { firstFieldError } from '../model/issues';
-import { extText, nodeKindLabel, permissionFlagLabel } from '../model/summary';
 import AutomationActionEditor from './AutomationActionEditor.vue';
 import FieldPermissionEditor from './FieldPermissionEditor.vue';
 

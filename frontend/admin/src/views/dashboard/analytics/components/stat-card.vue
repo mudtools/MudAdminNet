@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import { VbenCountToAnimator } from '@/core/ui/adapter';
+import { VbenCountToAnimator } from '@mud/ui/adapter';
 
 interface Props {
   color?: 'destructive' | 'primary' | 'success' | 'warning';

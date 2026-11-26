@@ -7,9 +7,9 @@ import { onMounted, ref } from 'vue';
 
 import { userProfileUpdate } from '@/api/system/profile';
 import { FormInput as Input } from '@/components/global/form';
-import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { useAuthStore, useUserStore } from '@/stores';
 import { getDictOptions } from '@/utils/dict';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { Button, Form, FormItem, RadioGroup } from 'antdv-next';
 import { pick } from 'lodash-es';
 

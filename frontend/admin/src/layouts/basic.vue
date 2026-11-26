@@ -4,20 +4,20 @@ import type { CSSProperties } from 'vue';
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { GITEE_LINK } from '@/constants';
 import { preferences, usePreferences } from '@/core/preferences';
 import { useWatermark } from '@/hooks';
-import { GiteeIcon } from '@/icons';
 import { $t } from '@/locales';
 import { resetRoutes } from '@/router';
 import { useAuthStore, useUserStore } from '@/stores';
 import { openWindow } from '@/utils';
 import { useVersionUpdate } from '@/utils/check-update';
 import { UserOutlined } from '@antdv-next/icons';
+import { GITEE_LINK } from '@mud/foundation';
+import { GiteeIcon } from '@mud/ui/icons';
 import { Badge, Watermark } from 'antdv-next';
 
-import { BasicLayout } from './basic';
 import { useNotification } from './hooks/notification';
+import { ShellBasicLayout } from './shell';
 import { LockScreen, Notification, UserDropdown } from './widgets';
 
 const userStore = useUserStore();
@@ -106,7 +106,7 @@ useVersionUpdate();
 </script>
 
 <template>
-  <BasicLayout @clear-preferences-and-logout="handleLogout">
+  <ShellBasicLayout @clear-preferences-and-logout="handleLogout">
     <template #user-dropdown>
       <UserDropdown
         :avatar
@@ -144,7 +144,7 @@ useVersionUpdate();
     <template #lock-screen>
       <LockScreen :avatar @to-login="handleLogout" />
     </template>
-  </BasicLayout>
+  </ShellBasicLayout>
   <Watermark
     v-if="watermark.visible"
     v-bind="watermark.props"

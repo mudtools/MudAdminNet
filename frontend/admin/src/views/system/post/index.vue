@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Post } from '@/api/system/post/model';
+import type { SearchField } from '@/components/table';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
@@ -12,6 +13,7 @@ import {
   postRemove,
 } from '@/api/system/post';
 import { ExportButton, Page, useVbenModal } from '@/components';
+import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -19,17 +21,25 @@ import {
 } from '@/components/vxe-table';
 import DeptTree from '@/views/system/user/dept-tree.vue';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
 import postModal from './post-modal.vue';
-import PostSearchForm from './post-search.vue';
 
 // 左边部门用
 const selectDeptId = ref<string[]>([]);
 
-const searchFormRef = ref<InstanceType<typeof PostSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
+const searchFields: SearchField[] = [
+  {
+    label: '状态',
+    name: 'status',
+    type: 'select',
+    dict: DictEnum.SYS_NORMAL_DISABLE,
+  },
+];
 // 缓存最近一次搜索参数，部门树切换时重新查询用
 const currentSearchParams = ref<Record<string, any>>({});
 
@@ -187,8 +197,9 @@ function syncCheckedRows() {
           @select="handleDeptSelect"
         />
         <div class="flex flex-1 flex-col gap-3 overflow-hidden">
-          <PostSearchForm
+          <SearchForm
             ref="searchFormRef"
+            :fields="searchFields"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
           >
@@ -228,7 +239,7 @@ function syncCheckedRows() {
                 </a-button>
               </Space>
             </template>
-          </PostSearchForm>
+          </SearchForm>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid
               ref="tableRef"

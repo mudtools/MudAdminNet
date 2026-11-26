@@ -1,7 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { OptionsTag } from '@/components/table';
-import { dateCell } from '@/utils';
+import { dateCell } from '@mud/foundation';
 
 /** 表单类型（与后端 wf_form_type 字典一致） */
 export const formTypeOptions = [

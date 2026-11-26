@@ -1,0 +1,250 @@
+@import 'vant/es/index.css';
+
+:root {
+  --mud-mobile-nav-height: 46px;
+  --mud-mobile-tabbar-height: 50px;
+  --mud-mobile-touch-target: 44px;
+  --mud-mobile-page-gutter: 16px;
+
+  --van-primary-color: var(--mud-color-primary, #3b6cf6);
+  --van-success-color: var(--mud-color-success, #16a34a);
+  --van-warning-color: var(--mud-color-warning, #f59e0b);
+  --van-danger-color: var(--mud-color-danger, #dc2626);
+  --van-text-color: var(--mud-color-text, #1f2937);
+  --van-text-color-2: var(--mud-color-text-secondary, #4b5563);
+  --van-text-color-3: var(--mud-color-text-tertiary, #8b95a5);
+  --van-background: var(--mud-color-background, #f5f7fa);
+  --van-background-2: var(--mud-color-surface, #ffffff);
+  --van-border-color: var(--mud-color-border, #e5e7eb);
+  --van-active-color: var(--mud-color-active, #f2f4f7);
+  --van-radius-md: var(--mud-radius-medium, 8px);
+  --van-radius-lg: var(--mud-radius-large, 12px);
+  --van-font-size-md: var(--mud-font-size-medium, 14px);
+  --van-nav-bar-height: var(--mud-mobile-nav-height);
+  --van-tabbar-height: var(--mud-mobile-tabbar-height);
+  --van-button-default-height: var(--mud-mobile-touch-target);
+  --van-button-large-height: 50px;
+  --van-cell-line-height: 24px;
+  --van-field-min-height: var(--mud-mobile-touch-target);
+  --van-picker-action-padding: 0 var(--mud-mobile-page-gutter);
+  --van-toast-min-width: 120px;
+}
+
+.mud-mobile-page {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 100%;
+  padding: var(--mud-mobile-page-gutter);
+  color: var(--van-text-color);
+  background: var(--van-background);
+  font-size: var(--van-font-size-md);
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mud-mobile-page *,
+.mud-mobile-page *::before,
+.mud-mobile-page *::after {
+  box-sizing: border-box;
+}
+
+.mud-mobile-page__navbar,
+.mud-mobile-page__content {
+  min-width: 0;
+}
+
+.mud-mobile-page__content {
+  padding-top: var(--mud-mobile-page-gutter);
+}
+
+.mud-mobile-page--with-navbar > .mud-mobile-page__content {
+  padding-top: 0;
+}
+
+.mud-mobile-page--tabbar {
+  padding-bottom: calc(
+    var(--mud-mobile-tabbar-height) + env(safe-area-inset-bottom, 0px) +
+      var(--mud-mobile-page-gutter)
+  );
+}
+
+.mud-mobile-page--actionbar {
+  padding-bottom: calc(
+    var(--van-action-bar-height) + env(safe-area-inset-bottom, 0px) +
+      var(--mud-mobile-page-gutter)
+  );
+}
+
+.mud-mobile-navbar {
+  --van-nav-bar-icon-color: var(--mud-color-text, #1f2937);
+  --van-nav-bar-title-text-color: var(--mud-color-text, #1f2937);
+  --van-nav-bar-arrow-size: 18px;
+}
+
+.mud-mobile-navbar :deep(.van-nav-bar__left),
+.mud-mobile-navbar :deep(.van-nav-bar__right) {
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  align-items: center;
+  justify-content: center;
+}
+
+.mud-mobile-navbar :deep(.van-nav-bar__title) {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.mud-mobile-list {
+  min-width: 0;
+}
+
+.mud-mobile-list :deep(.van-list) {
+  min-width: 0;
+}
+
+.mud-mobile-list :deep(.van-list__error-text),
+.mud-mobile-list :deep(.van-list__finished-text) {
+  min-height: var(--mud-mobile-touch-target);
+  line-height: var(--mud-mobile-touch-target);
+}
+
+.mud-mobile-list :deep(.van-list__loading) {
+  min-height: var(--mud-mobile-touch-target);
+}
+
+.mud-mobile-list :deep(.van-list__error-text) {
+  cursor: pointer;
+}
+
+.mud-mobile-form {
+  min-width: 0;
+}
+
+.mud-mobile-form :deep(.van-field__label) {
+  min-height: var(--mud-mobile-touch-target);
+  align-items: center;
+}
+
+.mud-mobile-form :deep(.van-field__control) {
+  min-height: var(--mud-mobile-touch-target);
+}
+
+.mud-mobile-form :deep(.van-field__error-message) {
+  min-height: 20px;
+}
+
+.mud-mobile-form :deep(.van-field__right-icon) {
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.mud-mobile-popup {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.mud-mobile-popup :deep(.van-popup__close-icon) {
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  align-items: center;
+  justify-content: center;
+}
+
+.mud-mobile-popup--center {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.mud-mobile-popup--bottom {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mud-mobile-page-gutter));
+}
+
+.mud-mobile-action-sheet :deep(.van-action-sheet__item),
+.mud-mobile-action-sheet :deep(.van-action-sheet__cancel) {
+  min-height: var(--mud-mobile-touch-target);
+  align-items: center;
+  justify-content: center;
+}
+
+.mud-mobile-action-sheet :deep(.van-action-sheet__description) {
+  padding-inline: var(--mud-mobile-page-gutter);
+}
+
+.mud-mobile-uploader :deep(.van-uploader__upload),
+.mud-mobile-uploader :deep(.van-uploader__file) {
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+}
+
+.mud-mobile-uploader :deep(.van-uploader__preview-delete) {
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  align-items: center;
+  justify-content: center;
+}
+
+.mud-mobile-action-bar {
+  --van-action-bar-button-height: var(--mud-mobile-touch-target);
+  --van-action-bar-height: 50px;
+  --van-action-bar-icon-width: 28px;
+  --van-action-bar-icon-height: var(--mud-mobile-touch-target);
+}
+
+.mud-mobile-action-bar :deep(.van-action-bar-button) {
+  min-height: var(--mud-mobile-touch-target);
+  align-items: center;
+  justify-content: center;
+}
+
+.mud-mobile-action-bar :deep(.van-action-bar-button__icon) {
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  align-items: center;
+  justify-content: center;
+}
+
+.mud-mobile-action-bar :deep(.van-action-bar-button__text) {
+  line-height: 1.2;
+}
+
+.mud-mobile-dialog :deep(.van-dialog__footer) {
+  min-height: var(--mud-mobile-touch-target);
+}
+
+.mud-mobile-dialog :deep(.van-dialog__confirm),
+.mud-mobile-dialog :deep(.van-dialog__cancel) {
+  min-height: var(--mud-mobile-touch-target);
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.mud-mobile-dialog :deep(.van-dialog__confirm) {
+  flex: 1;
+}
+
+@media (max-width: 374px) {
+  :root {
+    --mud-mobile-page-gutter: 12px;
+  }
+
+  .mud-mobile-popup--bottom {
+    padding-bottom: calc(
+      env(safe-area-inset-bottom, 0px) + var(--mud-mobile-page-gutter)
+    );
+  }
+
+  .mud-mobile-action-bar :deep(.van-action-bar-button) {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mud-mobile-page :deep(.van-transition),
+  .mud-mobile-page :deep(.van-overlay) {
+    scroll-behavior: auto !important;
+  }
+}

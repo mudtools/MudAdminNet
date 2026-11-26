@@ -1,7 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { dateCell } from '@/utils';
 import { renderBrowserIcon, renderOsIcon } from '@/utils/render';
+import { dateCell } from '@mud/foundation';
 
 /**
  * 登录时间单元格

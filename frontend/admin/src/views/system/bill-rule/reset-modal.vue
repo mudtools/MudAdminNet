@@ -15,9 +15,8 @@ import {
 } from '@/api/system/bill-rule';
 import { useVbenModal } from '@/components';
 import { FormTextArea as TextArea } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
-import { formatDateTime } from '@/utils';
+import { FORM_LABEL_COL, formatDateTime } from '@mud/foundation';
 import { Alert, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();

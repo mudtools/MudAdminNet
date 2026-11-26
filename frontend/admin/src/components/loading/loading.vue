@@ -1,6 +1,6 @@
 <script lang="ts" setup>
-import { VbenLoading } from '@/core/ui/adapter';
-import { cn } from '@/utils';
+import { cn } from '@mud/foundation';
+import { VbenLoading } from '@mud/ui/adapter';
 
 interface LoadingProps {
   class?: string;

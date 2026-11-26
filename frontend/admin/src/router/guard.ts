@@ -1,11 +1,11 @@
 import type { Router } from 'vue-router';
 
 import { getInstallStatusApi } from '@/api/install';
-import { LOGIN_PATH } from '@/constants';
 import { preferences } from '@/core/preferences';
 import { accessRoutes, coreRouteNames } from '@/router/routes';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { startProgress, stopProgress } from '@/utils';
+import { LOGIN_PATH } from '@mud/foundation';
 
 import { generateAccess } from './access';
 

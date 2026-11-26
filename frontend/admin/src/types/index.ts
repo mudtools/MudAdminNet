@@ -10,17 +10,9 @@ export type {
   ThemeModeType,
 } from './app';
 export type {
-  BasicOption,
-  BasicUserInfo,
-  ClassType,
-  SelectOption,
-  TabOption,
-} from './basic';
-export type {
   AnyFunction,
   AnyNormalFunction,
   AnyPromiseFunction,
-  DeepPartial,
   DeepReadonly,
   EmitType,
   IntervalHandle,
@@ -49,3 +41,11 @@ export type {
   RouteRecordRaw,
   RouteRecordStringComponent,
 } from './vue-router';
+export type {
+  BasicOption,
+  BasicUserInfo,
+  ClassType,
+  DeepPartial,
+  SelectOption,
+  TabOption,
+} from '@mud/foundation';

@@ -12,9 +12,9 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer, listToTree } from '@/utils';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem } from 'antdv-next';
 
 import { treeAdd, treeInfo, treeList, treeUpdate } from './api';

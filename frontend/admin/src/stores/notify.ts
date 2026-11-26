@@ -1,15 +1,12 @@
-import type { SSEMessage } from '@/api/common';
-import type { NotificationItem } from '@/layouts';
+import type { NotificationItem, SSEMessage } from '@mud/contracts';
 
 import { computed, ref } from 'vue';
 
 import { getNotificationList } from '@/api';
 import { $t } from '@/locales';
-import {
-  mergeNotificationItems,
-  registerSseStopHandler,
-  useNotifySse,
-} from '@/utils/sse';
+import { runtime } from '@/runtime';
+import { useNotifySse } from '@/utils/sse';
+import { mergeNotificationItems } from '@mud/core/sse';
 import { flattenDeep } from 'lodash-es';
 import { defineStore } from 'pinia';
 
@@ -126,7 +123,7 @@ export const useNotifyStore = defineStore(
       sseHandle?.close();
       sseHandle = null;
       listening = false;
-      registerSseStopHandler(null);
+      runtime.sse.registerStopHandler(null);
     }
 
     /**
@@ -157,7 +154,7 @@ export const useNotifyStore = defineStore(
         onRevoked: () => handleSessionInvalid('登录状态已失效，请重新登录'),
       });
       // 主动登出前先摘除本地监听（登出会触发服务端 session-revoked 广播，见 sse/lifecycle.ts）
-      registerSseStopHandler(stopListeningMessage);
+      runtime.sse.registerStopHandler(stopListeningMessage);
       void refreshNotificationList();
     }
 

@@ -6,9 +6,8 @@ import { computed, ref } from 'vue';
 
 import { flowTriggerRecords } from '@/api/workflow/trigger';
 import { useVbenModal } from '@/components';
-import { DictEnum } from '@/constants';
-import { formatDateTime } from '@/utils';
 import { renderDict } from '@/utils/render';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { Select, Table } from 'antdv-next';
 
 const statusOptions = [

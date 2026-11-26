@@ -21,12 +21,12 @@ import {
   FormInputPassword,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum, FORM_LABEL_COL } from '@/constants';
-import { IconifyIcon } from '@/icons';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import { IconifyIcon } from '@mud/ui/icons';
 import {
   Divider,
   Form,

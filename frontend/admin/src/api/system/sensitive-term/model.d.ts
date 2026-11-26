@@ -1,4 +1,4 @@
-import type { ID } from '@/api/common';
+import { ID } from '@/api/common';
 
 /**
  * @description: 业务敏感词规则

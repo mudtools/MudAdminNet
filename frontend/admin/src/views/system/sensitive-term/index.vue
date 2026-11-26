@@ -17,8 +17,8 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { formatDateTime } from '@/utils';
 import { PlusOutlined } from '@antdv-next/icons';
+import { formatDateTime } from '@mud/foundation';
 import { Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

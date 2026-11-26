@@ -7,11 +7,11 @@ import {
   rollbackAiSessionTurn,
   saveAiPreference,
 } from '@/api/ai/chat';
-import { handleUnauthorizedLogout } from '@/api/helper';
-import { UNAUTHORIZED_CODE } from '@/constants';
 import { useAppConfig } from '@/hooks/use-app-config';
+import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
-import { postSseStream, SseStreamError } from '@/utils/sse/post-stream';
+import { postSseStream, SseStreamError } from '@mud/core/sse';
+import { UNAUTHORIZED_CODE } from '@mud/foundation';
 
 import { resolveChatError, resolveTransportError } from '../model/chat-error';
 import { buildChatRequest } from '../model/chat-request';
@@ -175,7 +175,7 @@ export function useAiChat() {
       ) {
         // 登录失效：交回全局 401 处理（登出 + 提示），页面不再重复提示
         try {
-          handleUnauthorizedLogout();
+          runtime.handleUnauthorized();
         } catch {
           // 全局登出已处理提示与跳转
         }

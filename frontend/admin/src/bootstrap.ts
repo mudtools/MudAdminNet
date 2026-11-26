@@ -3,21 +3,26 @@ import { createApp, watchEffect } from 'vue';
 import { registerAccessDirective } from '@/components/access';
 import { setupGlobalComponent } from '@/components/global';
 import { registerLoadingDirective } from '@/components/loading';
-import { preferences } from '@/core/preferences';
-import { $t, setupI18n } from '@/locales';
+import { preferences, preferencesManager } from '@/core/preferences';
+import { $t, localeRuntime, setupI18n } from '@/locales';
+import { appStorage } from '@/runtime-storage';
 import { initStores } from '@/stores';
+import { preferenceManagerKey } from '@mud/core/preferences';
+import { localeRuntimeKey } from '@mud/ui/locales';
 import { useTitle } from '@vueuse/core';
 
 import App from './app.vue';
 import { router } from './router';
 import { initPopupContext } from './utils/context';
 
-import '@/styles';
+import '@mud/styles';
 
-import '@/styles/antdv-next/index.css';
+import '@mud/styles/antdv.css';
 
 async function bootstrap(namespace: string) {
   const app = createApp(App);
+  app.provide(preferenceManagerKey, preferencesManager);
+  app.provide(localeRuntimeKey, localeRuntime);
 
   // 全局组件
   setupGlobalComponent(app);
@@ -28,10 +33,13 @@ async function bootstrap(namespace: string) {
   });
 
   // 国际化 i18n 配置
-  await setupI18n(app);
+  await setupI18n(app, {
+    defaultLocale: preferences.app.locale,
+    missingWarn: import.meta.env.DEV,
+  });
 
   // 配置 pinia-tore
-  await initStores(app, { namespace });
+  await initStores(app, { namespace, storage: appStorage });
 
   // 安装权限指令
   registerAccessDirective(app);

@@ -4,7 +4,6 @@ export {
   authCallback,
   authUnbinding,
   doLogout,
-  getAccessCodesApi,
   type GrantType,
   type LoginAndRegisterParams,
   loginApi,

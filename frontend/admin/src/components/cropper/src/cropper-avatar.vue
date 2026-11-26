@@ -5,9 +5,9 @@ import type { CSSProperties } from 'vue';
 
 import { computed, unref } from 'vue';
 
-import { useVbenModal } from '@/core/ui/popup';
 import { $t } from '@/locales';
-import { cn } from '@/utils/cn';
+import { cn } from '@mud/foundation';
+import { useVbenModal } from '@mud/ui/popup';
 
 import cropperModal from './cropper-modal.vue';
 

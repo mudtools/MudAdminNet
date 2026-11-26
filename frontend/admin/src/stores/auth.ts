@@ -5,14 +5,14 @@ import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { doLogout, getUserInfoApi, loginApi } from '@/api';
+import { preferences } from '@/core/preferences';
+import { $t } from '@/locales';
+import { runtime } from '@/runtime';
 import {
   ImpossibleReturn401Exception,
   UnauthorizedException,
-} from '@/api/helper';
-import { LOGIN_PATH } from '@/constants';
-import { preferences } from '@/core/preferences';
-import { $t } from '@/locales';
-import { stopSseListening } from '@/utils/sse/lifecycle';
+} from '@mud/contracts/http';
+import { LOGIN_PATH } from '@mud/foundation';
 import { defineStore } from 'pinia';
 
 import { useDictStore } from './dict';
@@ -87,7 +87,7 @@ export const useAuthStore = defineStore('auth', () => {
       // 先摘除本标签的 SSE 监听：服务端登出会立刻广播 session-revoked，
       // 不断开会在登出过程中收到 revoked 帧，弹出"登录状态已失效"并嵌套触发一次登出。
       // 其他标签页/节点仍由该广播正常关闭（close 语义见 sse/lifecycle.ts）。
-      stopSseListening();
+      runtime.sse.stopListening();
       await doLogout();
     } catch (error) {
       console.error(error);

@@ -1,3 +1,5 @@
+export type { SSEMessage } from '@mud/contracts/sse';
+
 export type ID = number | string;
 export type IDS = (number | string)[];
 
@@ -39,29 +41,4 @@ export interface PageQuery {
   pageNum?: number;
   pageSize?: number;
   [key: string]: any;
-}
-
-/**
- * SSE消息  通用响应
- */
-export interface SSEMessage<T = any> {
-  data?: T;
-  message: string;
-  messageId: string;
-  /** 跳转路径 */
-  path?: string;
-  /**
-   * 消息标题（服务端分组名，如「系统消息」）。
-   * 未落库的一次性提示（登录欢迎语、LLM 流式回复）不带该字段，前端回退到统一的「消息」。
-   */
-  title?: string;
-  /** 消息来源：`llm` 为后端 `PushSource.Llm` 常量，当前无生产者，前瞻补齐 */
-  source: 'backend' | 'llm' | 'notice' | 'workflow';
-  timestamp: number;
-  /**
-   * - message 普通消息
-   * - notice 通知公告
-   * - llm 大模型消息（不落库，前端归入「消息」分组）
-   */
-  type: 'llm' | 'message' | 'notice';
 }

@@ -12,9 +12,9 @@
 import {
   CALCULATE_KEYS,
   collectFormulaDefinitions,
+  workflowFormControls as controlsManifest,
   validateFormulaExpression,
-} from './formula';
-import controlsManifest from './workflow-form-controls.json';
+} from '@mud/workflow/core';
 
 export const SCHEMA_VERSION = 1;
 export const ENGINE = 'form-create';

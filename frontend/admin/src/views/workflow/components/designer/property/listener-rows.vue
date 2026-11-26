@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ListenerVo } from '@/api/workflow/designer/model';
-
-import type { ListenerRow } from './property-format';
+import type { ListenerRow } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 

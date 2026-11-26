@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { BranchStep, DecisionAssignment } from '../model/types';
+import type { BranchStep, DecisionAssignment } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
+import { conditionSummary, gatewayLabel } from '@mud/workflow/core';
 import { Button, Input, Modal, Tag } from 'antdv-next';
 
 import {
@@ -10,8 +11,6 @@ import {
   findStep,
   useFlowEditor,
 } from '../composables/use-flow-editor';
-import { conditionSummary } from '../model/condition';
-import { gatewayLabel } from '../model/summary';
 import ConditionEditor from './ConditionEditor.vue';
 
 defineOptions({ name: 'BranchPanel' });

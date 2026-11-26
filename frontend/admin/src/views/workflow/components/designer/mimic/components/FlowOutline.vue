@@ -4,11 +4,11 @@ import type {
   FlowIssue,
   FlowStep,
   Selection,
-} from '../model/types';
+} from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
-import { branchTypeLabel } from '../model/summary';
+import { branchTypeLabel } from '@mud/workflow/core';
 
 defineOptions({ name: 'FlowOutline' });
 

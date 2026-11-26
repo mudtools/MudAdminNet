@@ -5,12 +5,12 @@ import type { DescriptionsProps } from 'antdv-next';
 import { computed, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@/components';
-import { DictEnum } from '@/constants';
 import {
   renderDict,
   renderHttpMethodTag,
   renderJsonPreview,
 } from '@/utils/render';
+import { DictEnum } from '@mud/foundation';
 import { useClipboard } from '@vueuse/core';
 import { Descriptions, Tag } from 'antdv-next';
 
