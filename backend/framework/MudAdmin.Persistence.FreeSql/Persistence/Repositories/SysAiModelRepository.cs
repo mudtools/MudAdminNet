@@ -28,10 +28,11 @@ public sealed class SysAiModelRepository(IFreeSql fsql) : ISysAiModelRepository
         return entity;
     }
 
-    public async Task<SysAiModel?> GetDefaultAsync(CancellationToken ct = default)
+    public async Task<SysAiModel?> GetDefaultAsync(string modelType, CancellationToken ct = default)
     {
+        var type = SysAiModel.NormalizeModelType(modelType);
         SysAiModel? entity = await ScopedSelect()
-            .Where(a => a.IsDefault == SystemConstants.Yes && a.Status == SystemConstants.Normal)
+            .Where(a => a.ModelType == type && a.IsDefault == SystemConstants.Yes && a.Status == SystemConstants.Normal)
             .OrderBy(a => a.Id)
             .FirstAsync(ct);
         return entity;
@@ -39,7 +40,7 @@ public sealed class SysAiModelRepository(IFreeSql fsql) : ISysAiModelRepository
 
     public async Task<IReadOnlyList<SysAiModel>> ListEnabledAsync(CancellationToken ct = default)
         => await ScopedSelect()
-            .Where(a => a.Status == SystemConstants.Normal)
+            .Where(a => a.ModelType == SysAiModel.ChatModelType && a.Status == SystemConstants.Normal)
             .OrderByDescending(a => a.IsDefault)
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
@@ -75,12 +76,13 @@ public sealed class SysAiModelRepository(IFreeSql fsql) : ISysAiModelRepository
         return true;
     }
 
-    public async Task<int> SetAllDefaultAsync(bool isDefault, CancellationToken ct = default)
+    public async Task<int> SetAllDefaultAsync(string modelType, bool isDefault, CancellationToken ct = default)
     {
+        var type = SysAiModel.NormalizeModelType(modelType);
         var value = isDefault ? SystemConstants.Yes : SystemConstants.No;
         return await fsql.Update<SysAiModel>()
             .Set(a => a.IsDefault, value)
-            .Where(a => a.Id > 0)
+            .Where(a => a.ModelType == type && a.Id > 0)
             .ExecuteAffrowsAsync(ct);
     }
 

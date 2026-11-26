@@ -8,7 +8,7 @@ namespace MudAdmin.Domain.System;
 /// <summary>
 /// AI 模型聚合（sys_ai_model；docs/ai-config-remediation-plan.md §5）：
 /// 运营层可热更的模型清单，取代原 appsettings 的 Ai:BaseUrl/ApiKey/Model 单模型槽位。
-/// 不变量：model_key 合法且唯一、端点必须是绝对 http(s)、只有启用项可设默认、同一时刻最多一个默认。
+/// 不变量：model_key 合法且唯一、端点必须是绝对 http(s)、只有启用项可设默认、每类型最多一个默认。
 /// <c>api_key</c> 由 [EncryptField] 列加密（读取解密后才是明文），任何 DTO 都不得回传。
 /// </summary>
 public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
@@ -52,11 +52,26 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>每用户每日调用上限的上限值（防止误填天文数字）</summary>
     public const int MaxDailyQuota = 100_000;
 
+    /// <summary>对话模型类型</summary>
+    public const string ChatModelType = "Chat";
+
+    /// <summary>向量模型类型</summary>
+    public const string EmbeddingModelType = "Embedding";
+
+    /// <summary>重排模型类型</summary>
+    public const string RerankModelType = "Rerank";
+
+    /// <summary>模型类型最大长度</summary>
+    public const int MaxModelTypeLength = 20;
+
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
 
     /// <summary>模型标识（唯一；用于请求参数与会话绑定，只允许小写字母/数字/-/_）</summary>
     public string ModelKey { get; set; } = string.Empty;
+
+    /// <summary>模型用途（Chat / Embedding / Rerank）</summary>
+    public string ModelType { get; set; } = ChatModelType;
 
     /// <summary>展示名（空则回退上游模型名）</summary>
     public string DisplayName { get; set; } = string.Empty;
@@ -92,10 +107,22 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// </summary>
     public string SupportsVision { get; set; } = SystemConstants.No;
 
+    /// <summary>Chat 采样温度（可空；有效范围 [0,2]）</summary>
+    public double? Temperature { get; set; }
+
+    /// <summary>Chat 核采样概率（可空；有效范围 (0,1]）</summary>
+    public double? TopP { get; set; }
+
+    /// <summary>Chat 最大输出 token 数（可空；必须为正整数）</summary>
+    public int? MaxOutputTokens { get; set; }
+
+    /// <summary>Embedding 输出维度（可空；Embedding 模型必须为正整数）</summary>
+    public int? Dimension { get; set; }
+
     /// <summary>状态（0 启用 1 停用）</summary>
     public string Status { get; set; } = SystemConstants.Normal;
 
-    /// <summary>是否默认模型（Y/N；同一时刻最多一项为 Y）</summary>
+    /// <summary>是否默认模型（Y/N；同一模型类型最多一项为 Y）</summary>
     public string IsDefault { get; set; } = SystemConstants.No;
 
     /// <summary>
@@ -116,28 +143,35 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否默认</summary>
     public bool IsDefaultModel => IsDefault == SystemConstants.Yes;
 
-    /// <summary>是否允许挂载工具</summary>
-    public bool SupportsToolCalls => SupportsTools == SystemConstants.Yes;
+    /// <summary>是否允许挂载工具（仅 Chat 模型生效）</summary>
+    public bool SupportsToolCalls => ModelType == ChatModelType && SupportsTools == SystemConstants.Yes;
 
-    /// <summary>是否支持图片输入（视觉能力位）</summary>
-    public bool SupportsImageInput => SupportsVision == SystemConstants.Yes;
+    /// <summary>是否支持图片输入（视觉能力位，仅 Chat 模型生效）</summary>
+    public bool SupportsImageInput => ModelType == ChatModelType && SupportsVision == SystemConstants.Yes;
 
     /// <summary>是否配置了降级模型</summary>
     public bool HasFallback => !string.IsNullOrWhiteSpace(FallbackModelKey);
 
-    /// <summary>新增模型（对应源端 insertBo；唯一性与"默认项互斥"由用例在事务内保证）</summary>
-    public static SysAiModel Create(string? modelKey, string? displayName, string? provider, string? baseUrl,
-        string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
-        string? supportsTools, string? status, string? isDefault, string? remark,
-        string? fallbackModelKey = null, int? dailyQuota = null, string? supportsVision = null)
+    /// <summary>新增模型（对应源端 insertBo；唯一性与"同类型默认项互斥"由用例在事务内保证）</summary>
+    public static SysAiModel Create(string? modelKey, string? modelType, string? displayName, string? provider,
+        string? baseUrl, string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages,
+        string? systemPrompt, string? supportsTools, string? status, string? isDefault, string? remark,
+        string? fallbackModelKey = null, int? dailyQuota = null, string? supportsVision = null,
+        double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null)
     {
         ValidateModelKey(modelKey);
         ValidateEndpoint(baseUrl, modelName);
 
         var key = modelKey!.Trim();
+        var type = NormalizeModelType(modelType);
+        var tools = NormalizeCapabilityFlag(supportsTools, type == ChatModelType ? SystemConstants.Yes : SystemConstants.No);
+        var vision = NormalizeCapabilityFlag(supportsVision, SystemConstants.No);
+        ValidateConfiguration(type, tools, vision, temperature, topP, maxOutputTokens, dimension);
+
         return new SysAiModel
         {
             ModelKey = key,
+            ModelType = type,
             DisplayName = ResolveDisplayName(displayName, modelName!),
             Provider = TrimToNull(provider),
             BaseUrl = baseUrl!.Trim(),
@@ -146,8 +180,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             TimeoutSeconds = ClampTimeout(timeoutSeconds),
             MaxContextMessages = ClampContextMessages(maxContextMessages),
             SystemPrompt = TrimToNull(systemPrompt),
-            SupportsTools = NormalizeFlag(supportsTools, SystemConstants.Yes),
-            SupportsVision = NormalizeFlag(supportsVision, SystemConstants.No),
+            SupportsTools = tools,
+            SupportsVision = vision,
+            Temperature = temperature,
+            TopP = topP,
+            MaxOutputTokens = maxOutputTokens,
+            Dimension = dimension,
             Status = NormalizeStatus(status),
             IsDefault = NormalizeFlag(isDefault, SystemConstants.No),
             FallbackModelKey = NormalizeFallback(key, fallbackModelKey),
@@ -160,18 +198,41 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// 修改模型（对应源端 updateBo）：null 字段不参与变更；
     /// <c>apiKey</c> 为 null 或空串表示"保持原值"（显式实现，避免误清空密钥）。
     /// <c>fallbackModelKey</c> 相反：空串表示"清除降级模型"，null 表示不变。
+    /// 切换模型类型时自动清理新类型不支持的采样参数、维度与能力位。
     /// </summary>
     public void UpdateDetails(string? displayName, string? provider, string? baseUrl, string? apiKey,
         string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
         string? supportsTools, string? remark, string? fallbackModelKey = null, int? dailyQuota = null,
-        string? supportsVision = null)
+        string? supportsVision = null, string? modelType = null, double? temperature = null, double? topP = null,
+        int? maxOutputTokens = null, int? dimension = null)
     {
         var nextBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? BaseUrl : baseUrl.Trim();
         var nextModelName = string.IsNullOrWhiteSpace(modelName) ? ModelName : modelName.Trim();
         ValidateEndpoint(nextBaseUrl, nextModelName);
 
+        var nextType = modelType is null ? ModelType : NormalizeModelType(modelType);
+        var nextTools = supportsTools is not null
+            ? NormalizeCapabilityFlag(supportsTools)
+            : (nextType == ChatModelType ? SupportsTools : SystemConstants.No);
+        var nextVision = supportsVision is not null
+            ? NormalizeCapabilityFlag(supportsVision)
+            : (nextType == ChatModelType ? SupportsVision : SystemConstants.No);
+        var nextTemperature = temperature ?? (nextType == ChatModelType ? Temperature : null);
+        var nextTopP = topP ?? (nextType == ChatModelType ? TopP : null);
+        var nextMaxOutputTokens = maxOutputTokens ?? (nextType == ChatModelType ? MaxOutputTokens : null);
+        var nextDimension = dimension ?? (nextType == EmbeddingModelType ? Dimension : null);
+        ValidateConfiguration(nextType, nextTools, nextVision, nextTemperature, nextTopP,
+            nextMaxOutputTokens, nextDimension);
+
         BaseUrl = nextBaseUrl;
         ModelName = nextModelName;
+        ModelType = nextType;
+        SupportsTools = nextTools;
+        SupportsVision = nextVision;
+        Temperature = nextTemperature;
+        TopP = nextTopP;
+        MaxOutputTokens = nextMaxOutputTokens;
+        Dimension = nextDimension;
 
         if (displayName is not null)
         {
@@ -196,14 +257,6 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         if (systemPrompt is not null)
         {
             SystemPrompt = TrimToNull(systemPrompt);
-        }
-        if (supportsTools is not null)
-        {
-            SupportsTools = NormalizeFlag(supportsTools, SystemConstants.Yes);
-        }
-        if (supportsVision is not null)
-        {
-            SupportsVision = NormalizeFlag(supportsVision, SystemConstants.No);
         }
         if (fallbackModelKey is not null)
         {
@@ -240,21 +293,108 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>标记默认/非默认</summary>
     public void MarkDefault(bool isDefault) => IsDefault = isDefault ? SystemConstants.Yes : SystemConstants.No;
 
-    /// <summary>停用默认模型会让人无处可切，必须由用例拒绝</summary>
+    /// <summary>停用本类型的默认模型会让人无处可切，必须由用例拒绝</summary>
     public void EnsureCanDisable()
     {
         if (IsDefaultModel)
         {
-            throw new DomainException("默认模型不可停用，请先将其他模型设为默认");
+            throw new DomainException($"默认{DescribeModelType(ModelType)}模型不可停用，请先将同类型其他模型设为默认");
         }
     }
 
-    /// <summary>默认模型删除后无模型可兜底，必须由用例拒绝</summary>
+    /// <summary>删除本类型的默认模型后无模型可兜底，必须由用例拒绝</summary>
     public void EnsureCanDelete()
     {
         if (IsDefaultModel)
         {
-            throw new DomainException("默认模型不可删除，请先将其他模型设为默认");
+            throw new DomainException($"默认{DescribeModelType(ModelType)}模型不可删除，请先将同类型其他模型设为默认");
+        }
+    }
+
+    /// <summary>模型类型合法性（大小写不敏感，落库统一为规范值）</summary>
+    public static bool IsValidModelType(string? modelType)
+        => TryNormalizeModelType(modelType, out _);
+
+    /// <summary>模型类型归一化：Chat / Embedding / Rerank</summary>
+    public static string NormalizeModelType(string? modelType)
+    {
+        if (!TryNormalizeModelType(modelType, out var normalized))
+        {
+            throw new DomainException("模型类型不能为空且仅支持 Chat、Embedding、Rerank");
+        }
+        return normalized;
+    }
+
+    private static bool TryNormalizeModelType(string? modelType, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(modelType))
+        {
+            return false;
+        }
+        var value = modelType.Trim();
+        if (string.Equals(value, ChatModelType, StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = ChatModelType;
+            return true;
+        }
+        if (string.Equals(value, EmbeddingModelType, StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = EmbeddingModelType;
+            return true;
+        }
+        if (string.Equals(value, RerankModelType, StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = RerankModelType;
+            return true;
+        }
+        return false;
+    }
+
+    private static string DescribeModelType(string modelType)
+        => modelType switch
+        {
+            ChatModelType => "对话（Chat）",
+            EmbeddingModelType => "向量（Embedding）",
+            RerankModelType => "重排（Rerank）",
+            _ => modelType
+        };
+
+    private static void ValidateConfiguration(string modelType, string supportsTools, string supportsVision,
+        double? temperature, double? topP, int? maxOutputTokens, int? dimension)
+    {
+        if (temperature.HasValue && (!double.IsFinite(temperature.Value) || temperature.Value is < 0 or > 2))
+        {
+            throw new DomainException("采样温度必须在 0 到 2 之间");
+        }
+        if (topP.HasValue && (!double.IsFinite(topP.Value) || topP.Value is <= 0 or > 1))
+        {
+            throw new DomainException("核采样概率 TopP 必须大于 0 且不超过 1");
+        }
+        if (maxOutputTokens is <= 0)
+        {
+            throw new DomainException("最大输出 token 数必须大于 0");
+        }
+        if (dimension is <= 0)
+        {
+            throw new DomainException("输出维度必须大于 0");
+        }
+        if (modelType != ChatModelType && (temperature.HasValue || topP.HasValue || maxOutputTokens.HasValue))
+        {
+            throw new DomainException("仅 Chat 模型可配置采样参数");
+        }
+        if (modelType != ChatModelType
+            && (supportsTools == SystemConstants.Yes || supportsVision == SystemConstants.Yes))
+        {
+            throw new DomainException("仅 Chat 模型可启用工具或视觉能力");
+        }
+        if (modelType == EmbeddingModelType && dimension is null)
+        {
+            throw new DomainException("Embedding 模型必须配置大于 0 的输出维度");
+        }
+        if (modelType != EmbeddingModelType && dimension.HasValue)
+        {
+            throw new DomainException("仅 Embedding 模型可配置输出维度");
         }
     }
 
@@ -347,6 +487,24 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
     private static string NormalizeFlag(string? value, string fallback)
         => value is null ? fallback : (value.Trim() is "Y" or "y" ? SystemConstants.Yes : SystemConstants.No);
+
+    private static string NormalizeCapabilityFlag(string? value, string fallback = SystemConstants.No)
+    {
+        if (value is null)
+        {
+            return fallback;
+        }
+        var trimmed = value.Trim();
+        if (trimmed is "Y" or "y")
+        {
+            return SystemConstants.Yes;
+        }
+        if (trimmed is "N" or "n")
+        {
+            return SystemConstants.No;
+        }
+        throw new DomainException("工具或视觉能力位只能为 Y 或 N");
+    }
 
     private static string NormalizeStatus(string? status)
         => string.IsNullOrWhiteSpace(status)

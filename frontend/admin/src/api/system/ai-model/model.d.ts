@@ -1,5 +1,10 @@
+/** AI 模型类型：每种类型独立维护默认模型 */
+export type AiModelType = 'Chat' | 'Embedding' | 'Rerank';
+
 /** AI 模型（与后端 SysAiModelVo 对齐；密钥只回掩码，永不下发明文） */
 export interface AiModel {
+  /** 缺省按 Chat 处理，兼容后端字段上线前的存量记录 */
+  modelType?: AiModelType;
   id: number | string;
   modelKey: string;
   displayName: string;
@@ -14,6 +19,14 @@ export interface AiModel {
   timeoutSeconds?: number;
   maxContextMessages?: number;
   systemPrompt?: string;
+  /** Chat 采样温度，范围 [0, 2] */
+  temperature?: null | number;
+  /** Chat 核采样，范围 (0, 1] */
+  topP?: null | number;
+  /** Chat 最大输出 token，必须为正整数 */
+  maxOutputTokens?: null | number;
+  /** Embedding 输出维度，Embedding 类型必填 */
+  dimension?: null | number;
   /** Y/N */
   supportsTools?: string;
   /** Y/N：是否支持图片输入（视觉模型；对话附件据此放行图片） */

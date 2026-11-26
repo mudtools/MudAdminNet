@@ -1,0 +1,129 @@
+using Microsoft.Extensions.Logging;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+
+namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
+
+/// <summary>
+/// 内置助手幂等补种：只创建缺失资产；已有已发布版本或用户草稿时绝不覆盖。
+/// 默认 Chat 模型尚未配置时保留资产但不发布，下次启动自动补齐。
+/// </summary>
+public sealed partial class AiAssetSeedService(
+    ISysAiPromptRepository promptRepository,
+    ISysAiAgentRepository agentRepository,
+    IAiModelCatalog modelCatalog,
+    IIdGenerator idGenerator,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider,
+    ILogger<AiAssetSeedService> logger)
+{
+    public async Task SyncAsync(AiAssetSeedBundle seeds, CancellationToken cancellationToken)
+    {
+        await unitOfWork.BeginAsync(cancellationToken);
+        try
+        {
+            var prompt = await promptRepository.GetByKeyAsync(seeds.Prompt.PromptKey, cancellationToken);
+            if (prompt is null)
+            {
+                prompt = SysAiPrompt.Create(seeds.Prompt.PromptKey, seeds.Prompt.Name,
+                    seeds.Prompt.Content, seeds.Prompt.Remark);
+                prompt.Id = seeds.Prompt.Id;
+                prompt.Version = 1;
+                prompt.DelFlag = "0";
+                await promptRepository.AddAsync(prompt, cancellationToken);
+            }
+
+            var agent = await agentRepository.GetByKeyAsync(seeds.Agent.AgentKey, cancellationToken);
+            if (agent is null)
+            {
+                agent = SysAiAgent.Create(seeds.Agent.AgentKey, seeds.Agent.Name, seeds.Agent.Description,
+                    SystemConstants.Normal, seeds.Agent.IsBuiltIn);
+                agent.Id = seeds.Agent.Id;
+                agent.Version = 1;
+                agent.DelFlag = "0";
+                await agentRepository.AddAsync(agent, cancellationToken);
+            }
+            else if (!agent.IsBuiltIn)
+            {
+                Log.LogUserOwnedKeySkipped(logger, agent.AgentKey);
+                await unitOfWork.CommitAsync(cancellationToken);
+                return;
+            }
+
+            if (await agentRepository.GetPublishedAsync(agent.Id, cancellationToken) is not null)
+            {
+                await unitOfWork.CommitAsync(cancellationToken);
+                return;
+            }
+            if (await agentRepository.GetDraftAsync(agent.Id, cancellationToken) is not null)
+            {
+                Log.LogExistingDraftSkipped(logger, agent.AgentKey);
+                await unitOfWork.CommitAsync(cancellationToken);
+                return;
+            }
+
+            var model = await modelCatalog.GetDefaultAsync(AiModelTypes.Chat, cancellationToken);
+            if (model is null || !model.Enabled)
+            {
+                Log.LogDefaultModelMissing(logger, agent.AgentKey);
+                await unitOfWork.CommitAsync(cancellationToken);
+                return;
+            }
+
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var versionNo = await agentRepository.GetNextVersionNoAsync(agent.Id, cancellationToken);
+            var snapshot = seeds.Version.Config with
+            {
+                ModelKey = model.ModelKey,
+                Prompt = new AiAgentPromptSnapshot(prompt.PromptKey, prompt.Version ?? 1, prompt.Content),
+                Knowledge = seeds.Version.Config.Knowledge with { Ids = null }
+            };
+            var json = AiAgentConfigJson.Serialize(snapshot);
+            var version = SysAiAgentVersion.CreateDraft(agent.Id, versionNo, json,
+                AiAgentConfigJson.ComputeHash(json));
+            version.Id = versionNo == seeds.Version.VersionNo ? seeds.Version.Id : idGenerator.NextId();
+            version.Version = 1;
+            version.DelFlag = "0";
+            await agentRepository.AddVersionAsync(version, cancellationToken);
+            version.UpdateDraft(json, AiAgentConfigJson.ComputeHash(json));
+            version.Publish(now);
+            if (!await agentRepository.PublishAsync(agent, version, null, now, cancellationToken))
+            {
+                throw new ConcurrencyConflictException();
+            }
+
+            Log.LogPublished(logger, agent.AgentKey, version.VersionNo, model.ModelKey);
+            await unitOfWork.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "内置智能体标识 {AgentKey} 已被用户资产占用，跳过内置版本补种")]
+        public static partial void LogUserOwnedKeySkipped(ILogger logger, string agentKey);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "智能体 {AgentKey} 已存在草稿，内置种子不覆盖用户配置")]
+        public static partial void LogExistingDraftSkipped(ILogger logger, string agentKey);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "尚无启用的默认 Chat 模型，内置智能体 {AgentKey} 已建资产但暂不发布")]
+        public static partial void LogDefaultModelMissing(ILogger logger, string agentKey);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "内置智能体 {AgentKey} 已补种并发布版本 {VersionNo}，冻结模型 {ModelKey}")]
+        public static partial void LogPublished(ILogger logger, string agentKey, int versionNo, string modelKey);
+    }
+}

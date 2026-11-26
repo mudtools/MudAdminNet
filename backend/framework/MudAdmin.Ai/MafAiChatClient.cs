@@ -422,7 +422,7 @@ public sealed partial class MafAiChatClient(
         var maxTurns = Math.Max(1, Math.Max(2, settings.MaxMessages) / 2);
         var maxChars = Math.Max(MinHistoryChars, MaxMessageChars * Math.Min(4, maxTurns));
         var context = await sessionStore.FindContextAsync(userId, sessionId, model.ModelKey,
-            timeProvider.GetUtcNow().UtcDateTime,
+            null, null, timeProvider.GetUtcNow().UtcDateTime,
             TimeSpan.FromMinutes(Math.Max(1, settings.SessionTtlMinutes)),
             maxTurns, maxChars, ct);
         // E-5 摘要压缩：有被裁剪的历史时并入摘要前缀。
@@ -544,9 +544,10 @@ public sealed partial class MafAiChatClient(
         }
 
         var fallback = await modelRegistry.FindAsync(model.FallbackModelKey, ct);
-        if (fallback is null)
+        if (fallback is null || !string.Equals(fallback.ModelType, AiModelTypes.Chat, StringComparison.OrdinalIgnoreCase))
         {
             Log.LogFallbackUnavailable(_logger, model.ModelKey, model.FallbackModelKey);
+            return null;
         }
 
         return fallback;
@@ -683,6 +684,9 @@ public sealed partial class MafAiChatClient(
             {
                 Instructions = string.IsNullOrWhiteSpace(instructions) ? null : instructions,
                 Tools = tools,
+                Temperature = model.Temperature is null ? null : (float)model.Temperature.Value,
+                TopP = model.TopP is null ? null : (float)model.TopP.Value,
+                MaxOutputTokens = model.MaxOutputTokens,
             }
         }, loggerFactory);
 

@@ -6,7 +6,9 @@ public sealed record AiSessionSummaryItem(
     string ModelKey,
     string Title,
     int TurnCount,
-    DateTime LastMessageAt);
+    DateTime LastMessageAt,
+    long? AgentId = null,
+    long? AgentVersionId = null);
 
 /// <summary>单条历史消息（GET /ai/session/{id}/turns；<paramref name="Seq"/> 会话内递增）</summary>
 public sealed record AiSessionTurnItem(
@@ -16,7 +18,8 @@ public sealed record AiSessionTurnItem(
     string? ModelKey,
     string? DegradedFrom,
     DateTime CreateTime,
-    IReadOnlyList<AiChatAttachment>? Attachments = null);
+    IReadOnlyList<AiChatAttachment>? Attachments = null,
+    IReadOnlyList<AiChatCitation>? Citations = null);
 
 /// <summary>轮次分页结果：<paramref name="HasMore"/>=true 表示还有更早的轮次可加载</summary>
 public sealed record AiSessionTurnsResult(

@@ -27,6 +27,9 @@ public class SysAiChatTurn : AuditableEntity
     /// <summary>会话内消息级序号（user=1，assistant=2，依次递增）</summary>
     public int Seq { get; set; }
 
+    /// <summary>写入时的上下文代际；历史加载只取会话当前代际</summary>
+    public int ContextGeneration { get; set; }
+
     /// <summary>角色（仅 user/assistant）</summary>
     public string Role { get; set; } = string.Empty;
 
@@ -50,4 +53,7 @@ public class SysAiChatTurn : AuditableEntity
 
     /// <summary>本轮耗时毫秒（助手行）</summary>
     public int DurationMs { get; set; }
+
+    /// <summary>知识引用元数据 JSON（仅助手行；历史重放前重新鉴权）</summary>
+    public string? CitationsJson { get; set; }
 }

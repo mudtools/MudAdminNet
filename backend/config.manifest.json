@@ -6,6 +6,23 @@
       "role": "shared",
       "entries": [
         {
+          "section": "Ai",
+          "consumer": "AiOptions → AI 知识索引/召回与向量存储护栏（Api/JobWorker 共享）",
+          "keys": [
+            "Rag:ChunkOverlapChars",
+            "Rag:ChunkTargetChars",
+            "Rag:IndexBatchSize",
+            "Rag:IndexLeaseMinutes",
+            "Rag:MaxDocumentBytes",
+            "Rag:MaxDocumentChars",
+            "Rag:MaxIndexAttempts",
+            "Rag:MaxPdfPages",
+            "Rag:RetrievalTimeoutSeconds",
+            "VectorStore:CollectionPrefix",
+            "VectorStore:Provider"
+          ]
+        },
+        {
           "section": "Outbox",
           "consumer": "DomainEventOutboxOptions → Outbox 派发器",
           "keys": [
@@ -180,7 +197,7 @@
         },
         {
           "section": "Ai",
-          "consumer": "AiOptions → AI 部署层护栏与编排策略（模型清单在 sys_ai_model，由「AI 模型配置」页面维护）",
+          "consumer": "AiOptions → AI 部署层护栏（模型清单在 sys_ai_model，由「AI 模型配置」页面维护）",
           "keys": [
             "Attachment:Enabled",
             "Attachment:RequireConsent",

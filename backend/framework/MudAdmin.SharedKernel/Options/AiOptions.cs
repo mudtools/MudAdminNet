@@ -68,6 +68,38 @@ public sealed class AiOptions
 
     /// <summary>附件能力（配置节 <c>Ai:Attachment</c>；关闭后对话页不显示上传入口）</summary>
     public AiAttachmentOptions Attachment { get; set; } = new();
+
+    /// <summary>知识索引与召回护栏</summary>
+    public AiRagOptions Rag { get; set; } = new();
+
+    /// <summary>部署级向量存储提供程序</summary>
+    public AiVectorStoreOptions VectorStore { get; set; } = new();
+}
+
+/// <summary>知识库索引与检索护栏；所有上限在服务端强制执行</summary>
+public sealed class AiRagOptions
+{
+    public int MaxDocumentBytes { get; set; } = 20 * 1024 * 1024;
+    public int MaxDocumentChars { get; set; } = 200_000;
+    public int MaxPdfPages { get; set; } = 300;
+    public int ChunkTargetChars { get; set; } = 500;
+    public int ChunkOverlapChars { get; set; } = 80;
+    public int RetrievalTimeoutSeconds { get; set; } = 10;
+    public int IndexBatchSize { get; set; } = 10;
+    public int IndexLeaseMinutes { get; set; } = 5;
+    public int MaxIndexAttempts { get; set; } = 3;
+}
+
+/// <summary>向量存储配置；M1 仅支持 BuiltIn，外部提供程序在适配器交付前拒绝启动</summary>
+public sealed class AiVectorStoreOptions
+{
+    public const string BuiltIn = "BuiltIn";
+    public const string PgVector = "PgVector";
+    public const string Qdrant = "Qdrant";
+    public const string Chroma = "Chroma";
+
+    public string Provider { get; set; } = BuiltIn;
+    public string CollectionPrefix { get; set; } = "mudadmin_ai";
 }
 
 /// <summary>

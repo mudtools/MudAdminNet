@@ -3,7 +3,9 @@ using FreeSql;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.Platform.Serialization.Encryption;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Options;
@@ -51,8 +53,8 @@ public sealed class AiModelEncryptionTests : IDisposable
     [Fact]
     public async Task 密钥应密文落库且读取为明文()
     {
-        var entity = SysAiModel.Create("deepseek-chat", null, "deepseek", "https://api.deepseek.com/v1",
-            "sk-plain-secret", "deepseek-chat", 60, 0, null, "Y", "0", "Y", null);
+        var entity = SysAiModel.Create("deepseek-chat", SysAiModel.ChatModelType, "deepseek", "deepseek", "https://api.deepseek.com/v1",
+            "sk-plain-secret", "deepseek-chat", 60, 0, null, "Y", "0", "Y", null, null);
         await _fsql.Insert(entity).ExecuteAffrowsAsync();
 
         // 旁路连接（不挂 AOP）读原始列，确认库里确实是密文
@@ -69,8 +71,8 @@ public sealed class AiModelEncryptionTests : IDisposable
     [Fact]
     public async Task 实体更新应重新加密新密钥()
     {
-        var entity = SysAiModel.Create("deepseek-chat", null, "deepseek", "https://api.deepseek.com/v1",
-            "sk-plain-secret", "deepseek-chat", 60, 0, null, "Y", "0", "N", null);
+        var entity = SysAiModel.Create("deepseek-chat", SysAiModel.ChatModelType, "deepseek", "deepseek", "https://api.deepseek.com/v1",
+            "sk-plain-secret", "deepseek-chat", 60, 0, null, "Y", "0", "N", null, null);
         await _fsql.Insert(entity).ExecuteAffrowsAsync();
         var before = ReadRawApiKey(entity.Id);
 
@@ -94,8 +96,8 @@ public sealed class AiModelEncryptionTests : IDisposable
     [Fact]
     public async Task 实体更新不改密钥不应二次加密()
     {
-        var entity = SysAiModel.Create("deepseek-chat", null, "deepseek", "https://api.deepseek.com/v1",
-            "sk-plain-secret", "deepseek-chat", 60, 0, null, "Y", "0", "N", null);
+        var entity = SysAiModel.Create("deepseek-chat", SysAiModel.ChatModelType, "deepseek", "deepseek", "https://api.deepseek.com/v1",
+            "sk-plain-secret", "deepseek-chat", 60, 0, null, "Y", "0", "N", null, null);
         await _fsql.Insert(entity).ExecuteAffrowsAsync();
 
         // 只改备注、密钥留空（实体上的 ApiKey 仍是解密后的明文）
@@ -111,6 +113,58 @@ public sealed class AiModelEncryptionTests : IDisposable
         var reloaded = await _fsql.Select<SysAiModel>().Where(a => a.Id == entity.Id).FirstAsync();
         Assert.Equal("sk-plain-secret", reloaded!.ApiKey);
         Assert.Equal("只改备注", reloaded.Remark);
+    }
+
+    [Fact]
+    public async Task 模型类型参数应完整落库且仓储默认按类型隔离()
+    {
+        var chat = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", "sk-chat", "chat-upstream", 60, 0, null, "Y", "0", "Y", null,
+            temperature: 0.5, topP: 0.8, maxOutputTokens: 100);
+        var embedding = SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType, null, "openai",
+            "https://api.example.com/v1", "sk-embedding", "embedding-upstream", 60, 0, null, "N", "0", "Y",
+            null, dimension: 768);
+        var rerank = SysAiModel.Create("rerank", SysAiModel.RerankModelType, null, "openai",
+            "https://api.example.com/v1", "sk-rerank", "rerank-upstream", 60, 0, null, "N", "0", "N", null);
+        await _fsql.Insert(new[] { chat, embedding, rerank }).ExecuteAffrowsAsync();
+        var repository = new SysAiModelRepository(_fsql);
+
+        var loadedChat = await repository.GetByKeyAsync("chat");
+        var enabled = await repository.ListEnabledAsync();
+        Assert.Equal(SysAiModel.ChatModelType, loadedChat!.ModelType);
+        Assert.Equal(0.5, loadedChat.Temperature);
+        Assert.Equal(0.8, loadedChat.TopP);
+        Assert.Equal(100, loadedChat.MaxOutputTokens);
+        Assert.Single(enabled);
+        Assert.Equal("chat", enabled[0].ModelKey);
+        Assert.Equal("chat", (await repository.GetDefaultAsync(SysAiModel.ChatModelType))!.ModelKey);
+        Assert.Equal("embedding", (await repository.GetDefaultAsync(SysAiModel.EmbeddingModelType))!.ModelKey);
+        Assert.Null(await repository.GetDefaultAsync(SysAiModel.RerankModelType));
+
+        await repository.SetAllDefaultAsync(SysAiModel.EmbeddingModelType, false);
+
+        Assert.True((await repository.GetByKeyAsync("chat"))!.IsDefaultModel);
+        Assert.False((await repository.GetByKeyAsync("embedding"))!.IsDefaultModel);
+        Assert.Equal(768, (await repository.GetByKeyAsync("embedding"))!.Dimension);
+    }
+
+    [Fact]
+    public async Task 模型目录应按持久化默认标记和启用状态查询()
+    {
+        var chat = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", null, "chat-upstream", 60, 0, null, "Y", "0", "Y", null);
+        var embedding = SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType, null, "openai",
+            "https://api.example.com/v1", null, "embedding-upstream", 60, 0, null, "N", "0", "Y",
+            null, dimension: 768);
+        var disabledChat = SysAiModel.Create("disabled-chat", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", null, "disabled-upstream", 60, 0, null, "Y", "1", "Y", null);
+        await _fsql.Insert(new[] { chat, embedding, disabledChat }).ExecuteAffrowsAsync();
+
+        var catalog = new AiModelCatalog(_fsql);
+
+        Assert.Equal("chat", (await catalog.GetDefaultAsync(SysAiModel.ChatModelType))!.ModelKey);
+        Assert.Equal("embedding", (await catalog.GetDefaultAsync(SysAiModel.EmbeddingModelType))!.ModelKey);
+        Assert.Null(await catalog.GetDefaultAsync(SysAiModel.RerankModelType));
     }
 
     private static string[] SplitHeaders(string raw)

@@ -229,6 +229,36 @@ public static class ConfigConsistencyValidator
                 "Ai:Enabled=true 但 Encryption:Enabled=false：AI 模型密钥将以明文写入 sys_ai_model，生产环境必须开启列加密"));
         }
 
+        // 10.2) AI 知识库：M1 仅 BuiltIn；显式配置外部 provider 必须拒绝启动，不能静默回退
+        var vectorProvider = configuration.GetValue("Ai:VectorStore:Provider", AiVectorStoreOptions.BuiltIn);
+        if (!string.Equals(vectorProvider, AiVectorStoreOptions.BuiltIn, StringComparison.OrdinalIgnoreCase))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                $"Ai:VectorStore:Provider={vectorProvider} 尚未提供适配器，请使用 BuiltIn"));
+        }
+
+        var rag = configuration.GetSection("Ai:Rag");
+        var ragDefaults = new AiRagOptions();
+        if (rag.GetValue("MaxDocumentBytes", ragDefaults.MaxDocumentBytes) <= 0
+            || rag.GetValue("MaxDocumentChars", ragDefaults.MaxDocumentChars) <= 0
+            || rag.GetValue("MaxPdfPages", ragDefaults.MaxPdfPages) <= 0
+            || rag.GetValue("ChunkTargetChars", ragDefaults.ChunkTargetChars) <= 0
+            || rag.GetValue("ChunkOverlapChars", ragDefaults.ChunkOverlapChars) < 0
+            || rag.GetValue("RetrievalTimeoutSeconds", ragDefaults.RetrievalTimeoutSeconds) <= 0
+            || rag.GetValue("IndexBatchSize", ragDefaults.IndexBatchSize) <= 0
+            || rag.GetValue("IndexLeaseMinutes", ragDefaults.IndexLeaseMinutes) <= 0
+            || rag.GetValue("MaxIndexAttempts", ragDefaults.MaxIndexAttempts) <= 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag 的文档、分段、检索、批次、租约与重试上限必须为正数（重叠允许为 0）"));
+        }
+        if (rag.GetValue("ChunkOverlapChars", ragDefaults.ChunkOverlapChars)
+            >= rag.GetValue("ChunkTargetChars", ragDefaults.ChunkTargetChars))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ChunkOverlapChars 必须小于 ChunkTargetChars"));
+        }
+
         // 11) 种子补种：关闭后菜单/字典变更不落库，容易被误判为"功能没上线"
         if (!configuration.GetValue("Seeds:AutoSync", true))
         {

@@ -10,6 +10,8 @@ import {
   listAiSessions,
 } from '@/api/ai/chat';
 
+import { dedupeAiChatCitations } from '../model/chat-citation';
+
 /** 与后端分页上限一致（AiChatSessionStore.MaxPageSize） */
 const PAGE_SIZE = 20;
 /** 打开历史会话时单次加载的轮次上限（服务端按 limit 截断并回报 hasMore） */
@@ -87,12 +89,16 @@ export function useAiSessions() {
   /** 读取会话轮次并映射为页面气泡（附随元数据原样回显） */
   async function loadTurns(sessionId: string): Promise<AiChatBubble[]> {
     const result = await getAiSessionTurns(sessionId, null, TURNS_PAGE_SIZE);
-    return result.turns.map((turn) => ({
-      id: `history-${turn.seq}`,
-      role: turn.role,
-      content: turn.content,
-      ...(turn.attachments?.length ? { attachments: turn.attachments } : {}),
-    }));
+    return result.turns.map((turn) => {
+      const citations = dedupeAiChatCitations(turn.citations);
+      return {
+        id: `history-${turn.seq}`,
+        role: turn.role,
+        content: turn.content,
+        ...(turn.attachments?.length ? { attachments: turn.attachments } : {}),
+        ...(citations.length > 0 ? { citations } : {}),
+      };
+    });
   }
 
   return {

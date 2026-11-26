@@ -3,6 +3,7 @@ import type { VxeGridProps } from 'vxe-table';
 import { IconifyIcon } from '@/icons';
 import { Tag } from 'antdv-next';
 
+import { AI_MODEL_TYPE_OPTIONS } from './model';
 import { findProviderPreset } from './provider-presets';
 
 export const columns: VxeGridProps['columns'] = [
@@ -54,6 +55,34 @@ export const columns: VxeGridProps['columns'] = [
     width: 120,
   },
   {
+    title: '类型',
+    field: 'modelType',
+    width: 130,
+    slots: {
+      default: ({ row }) =>
+        AI_MODEL_TYPE_OPTIONS.find(
+          (item) => item.value === (row.modelType ?? 'Chat'),
+        )?.label ?? 'Chat（对话）',
+    },
+  },
+  {
+    title: '类型参数',
+    field: 'dimension',
+    width: 190,
+    slots: {
+      default: ({ row }) => {
+        const type = row.modelType ?? 'Chat';
+        if (type === 'Embedding') {
+          return row.dimension ? `${row.dimension} 维` : '-';
+        }
+        if (type === 'Rerank') {
+          return '-';
+        }
+        return `温度 ${row.temperature ?? '-'} · TopP ${row.topP ?? '-'} · 最大 ${row.maxOutputTokens ?? '-'}`;
+      },
+    },
+  },
+  {
     title: '端点',
     field: 'baseUrl',
     align: 'left',
@@ -67,7 +96,9 @@ export const columns: VxeGridProps['columns'] = [
     width: 80,
     slots: {
       default: ({ row }) =>
-        row.supportsTools === 'Y' ? (
+        (row.modelType ?? 'Chat') !== 'Chat' ? (
+          '-'
+        ) : row.supportsTools === 'Y' ? (
           <Tag color="blue">支持</Tag>
         ) : (
           <Tag>不支持</Tag>

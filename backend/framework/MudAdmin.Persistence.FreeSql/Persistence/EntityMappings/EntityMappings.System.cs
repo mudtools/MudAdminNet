@@ -275,11 +275,17 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(21);
             a.Property(p => p.FallbackModelKey).Name("fallback_model_key").IsNullable(true).StringLength(50)
                 .Position(22);
-            a.Property(p => p.DailyQuota).Name("daily_quota").IsNullable(false).Position(22);
+            a.Property(p => p.DailyQuota).Name("daily_quota").IsNullable(false).Position(23);
+            a.Property(p => p.ModelType).Name("model_type").IsNullable(false).StringLength(20).Position(24);
+            a.Property(p => p.Temperature).Name("temperature").IsNullable(true).Position(25);
+            a.Property(p => p.TopP).Name("top_p").IsNullable(true).Position(26);
+            a.Property(p => p.MaxOutputTokens).Name("max_output_tokens").IsNullable(true).Position(27);
+            a.Property(p => p.Dimension).Name("dimension").IsNullable(true).Position(28);
 
             // 唯一性由用例校验（逻辑删除后同一 key 仍需可重建，故不建唯一索引）
             a.Index("idx_sys_ai_model_model_key", "model_key");
             a.Index("idx_sys_ai_model_status", "status");
+            a.Index("idx_sys_ai_model_type_default", "model_type,is_default");
         });
 
         // ── AI 用量（追加型日志：一次请求一行；无 del_flag，统计与配额计数靠它）──
@@ -329,19 +335,22 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(2);
             a.Property(p => p.SessionId).Name("session_id").IsNullable(false).StringLength(64).Position(3);
             a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(4);
-            a.Property(p => p.Title).Name("title").IsNullable(false).StringLength(30).Position(5);
-            a.Property(p => p.Summary).Name("summary").IsNullable(true).StringLength(-1).Position(6);
-            a.Property(p => p.SummarySeq).Name("summary_seq").IsNullable(true).Position(7);
-            a.Property(p => p.TurnCount).Name("turn_count").IsNullable(false).Position(8);
-            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(9);
-            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(10);
-            a.Property(p => p.LastMessageAt).Name("last_message_at").IsNullable(false).Position(11);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
+            a.Property(p => p.AgentId).Name("agent_id").IsNullable(true).Position(5);
+            a.Property(p => p.AgentVersionId).Name("agent_version_id").IsNullable(true).Position(6);
+            a.Property(p => p.Title).Name("title").IsNullable(false).StringLength(30).Position(7);
+            a.Property(p => p.Summary).Name("summary").IsNullable(true).StringLength(-1).Position(8);
+            a.Property(p => p.SummarySeq).Name("summary_seq").IsNullable(true).Position(9);
+            a.Property(p => p.TurnCount).Name("turn_count").IsNullable(false).Position(10);
+            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(11);
+            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(12);
+            a.Property(p => p.LastMessageAt).Name("last_message_at").IsNullable(false).Position(13);
+            a.Property(p => p.ContextGeneration).Name("context_generation").IsNullable(false).Position(14);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
 
             // 会话标识按用户唯一：同一 sessionId 不能被两个用户持有
             a.Index("uk_sys_ai_chat_session_user_session", "user_id,session_id", true);
@@ -365,13 +374,16 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(9);
             a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(10);
             a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(11);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
+            a.Property(p => p.CitationsJson).Name("citations_json").IsNullable(true).StringLength(-1).Position(12);
+            a.Property(p => p.ContextGeneration).Name("context_generation").IsNullable(false).Position(13);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(14);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(15);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(16);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(18);
 
             a.Index("uk_sys_ai_chat_turn_session_seq", "session_pk,seq", true);
+            a.Index("idx_sys_ai_chat_turn_session_generation_seq", "session_pk,context_generation,seq");
         });
 
         // ── AI 工具授权（一行 = 工具 × 角色；ADR-13 默认不授权）──

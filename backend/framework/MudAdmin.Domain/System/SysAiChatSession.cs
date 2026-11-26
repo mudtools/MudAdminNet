@@ -32,6 +32,15 @@ public class SysAiChatSession : LogicalDeleteEntity
     /// <summary>绑定的模型标识（切换模型即重置上下文）</summary>
     public string ModelKey { get; set; } = string.Empty;
 
+    /// <summary>绑定的智能体</summary>
+    public long? AgentId { get; set; }
+
+    /// <summary>绑定的智能体发布版本</summary>
+    public long? AgentVersionId { get; set; }
+
+    /// <summary>当前上下文代际；模型、智能体、版本或活跃窗口重置时递增</summary>
+    public int ContextGeneration { get; set; }
+
     /// <summary>展示标题（首条用户正文前 30 字 / 首个附件名 / "新会话"）</summary>
     public string Title { get; set; } = string.Empty;
 

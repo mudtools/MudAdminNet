@@ -6,12 +6,20 @@ import { useTemplateRef } from 'vue';
 import { SearchForm } from '@/components/table';
 import { DictEnum } from '@/constants';
 
+import { AI_MODEL_TYPE_OPTIONS } from './model';
+
 const emit = defineEmits<{
   reset: [];
   submit: [record: Record<string, any>];
 }>();
 
 const fields: SearchField[] = [
+  {
+    label: '模型类型',
+    name: 'modelType',
+    type: 'select',
+    options: AI_MODEL_TYPE_OPTIONS,
+  },
   // 模型标识/展示名已由关键词覆盖
   {
     label: '状态',

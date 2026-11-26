@@ -20,7 +20,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
     private const int MaxPageSize = 100;
 
     public async Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
-        DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars, CancellationToken ct = default)
+        long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
+        CancellationToken ct = default)
     {
         var session = await fsql.Select<SysAiChatSession>()
             .Where(a => a.UserId == userId && a.SessionId == sessionId)
@@ -32,13 +33,15 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
 
         // 模型变更或超过活跃窗口：不携带历史，由调用方向前端下发一次性"上下文已重置"
         var reset = !string.Equals(session.ModelKey, modelKey, StringComparison.Ordinal)
+                    || session.AgentId != agentId
+                    || session.AgentVersionId != agentVersionId
                     || session.LastMessageAt < nowUtc - idleWindow;
         if (reset)
         {
             return new AiChatSessionContext(session.SessionId, session.ModelKey, true, []);
         }
 
-        var rows = await LoadRecentTurnsAsync(session.Id, Math.Max(1, maxTurns), ct);
+        var rows = await LoadRecentTurnsAsync(session.Id, session.ContextGeneration, Math.Max(1, maxTurns), ct);
         var (kept, dropped, throughSeq) = SplitByChars(rows, maxChars);
 
         // E-5 摘要压缩：throughSeq > 0 表示有历史被裁剪（含未加载的更早轮次）。
@@ -53,6 +56,30 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
             Dropped: dropped.Count > 0 ? dropped : null,
             DroppedThroughSeq: throughSeq > 0 ? throughSeq : null,
             CachedSummary: cached);
+    }
+
+    public async Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
+        long? agentVersionId, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var session = await fsql.Select<SysAiChatSession>()
+            .Where(a => a.UserId == userId && a.SessionId == sessionId)
+            .FirstAsync(ct);
+        if (session is null)
+        {
+            return;
+        }
+
+        session.ModelKey = modelKey;
+        session.AgentId = agentId;
+        session.AgentVersionId = agentVersionId;
+        session.ContextGeneration += 1;
+        session.Summary = null;
+        session.SummarySeq = null;
+        session.TurnCount = 0;
+        session.InputTokens = 0;
+        session.OutputTokens = 0;
+        session.LastMessageAt = nowUtc;
+        await fsql.Update<SysAiChatSession>().SetSource(session).ExecuteAffrowsAsync(ct);
     }
 
     /// <inheritdoc />
@@ -84,6 +111,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
                 UserId = write.UserId,
                 SessionId = write.SessionId,
                 ModelKey = write.ModelKey,
+                AgentId = write.AgentId,
+                AgentVersionId = write.AgentVersionId,
                 Title = SysAiChatSession.BuildTitle(write.UserContent,
                     AiAttachmentJson.Deserialize(write.AttachmentsJson)
                         .Select(attachment => attachment.Name ?? string.Empty)),
@@ -106,6 +135,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         {
             SessionPk = session.Id,
             Seq = maxSeq + 1,
+            ContextGeneration = session.ContextGeneration,
             Role = SysAiChatTurn.RoleUser,
             Content = write.UserContent,
             AttachmentsJson = write.AttachmentsJson
@@ -114,17 +144,21 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         {
             SessionPk = session.Id,
             Seq = maxSeq + 2,
+            ContextGeneration = session.ContextGeneration,
             Role = SysAiChatTurn.RoleAssistant,
             Content = write.AssistantContent,
             ModelKey = write.ModelKey,
             DegradedFrom = write.DegradedFrom,
             InputTokens = write.InputTokens,
             OutputTokens = write.OutputTokens,
-            DurationMs = write.DurationMs
+            DurationMs = write.DurationMs,
+            CitationsJson = write.CitationsJson
         };
         await fsql.Insert(new[] { userTurn, assistantTurn }).ExecuteAffrowsAsync(ct);
 
         session.ModelKey = write.ModelKey;
+        session.AgentId = write.AgentId;
+        session.AgentVersionId = write.AgentVersionId;
         session.TurnCount += 1;
         session.InputTokens += write.InputTokens;
         session.OutputTokens += write.OutputTokens;
@@ -144,7 +178,9 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
 
         // 以最后一条 user 的 seq 为界：删除该轮 user + assistant（以及理论上更晚的残留）
         var lastUserSeq = await fsql.Select<SysAiChatTurn>()
-            .Where(a => a.SessionPk == session.Id && a.Role == SysAiChatTurn.RoleUser)
+            .Where(a => a.SessionPk == session.Id
+                        && a.ContextGeneration == session.ContextGeneration
+                        && a.Role == SysAiChatTurn.RoleUser)
             .OrderByDescending(a => a.Seq)
             .Limit(1)
             .ToOneAsync(a => a.Seq, ct);
@@ -154,12 +190,14 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         }
 
         await fsql.Delete<SysAiChatTurn>()
-            .Where(a => a.SessionPk == session.Id && a.Seq >= lastUserSeq)
+            .Where(a => a.SessionPk == session.Id
+                        && a.ContextGeneration == session.ContextGeneration
+                        && a.Seq >= lastUserSeq)
             .ExecuteAffrowsAsync(ct);
 
         session.TurnCount = Math.Max(0, session.TurnCount - 1);
         var lastCreateTime = await fsql.Select<SysAiChatTurn>()
-            .Where(a => a.SessionPk == session.Id)
+            .Where(a => a.SessionPk == session.Id && a.ContextGeneration == session.ContextGeneration)
             .OrderByDescending(a => a.Seq)
             .Limit(1)
             .ToOneAsync(a => a.CreateTime, ct);
@@ -212,7 +250,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
             .OrderByDescending(a => a.LastMessageAt)
             .Page(page, size)
             .ToListAsync(a => new AiSessionSummaryItem(
-                a.SessionId, a.ModelKey, a.Title, a.TurnCount, a.LastMessageAt), ct);
+                a.SessionId, a.ModelKey, a.Title, a.TurnCount, a.LastMessageAt,
+                a.AgentId, a.AgentVersionId), ct);
         return PageResult.Build(rows, total);
     }
 
@@ -228,7 +267,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         }
 
         var take = Math.Clamp(limit, 1, 100);
-        var query = fsql.Select<SysAiChatTurn>().Where(a => a.SessionPk == session.Id);
+        var query = fsql.Select<SysAiChatTurn>()
+            .Where(a => a.SessionPk == session.Id && a.ContextGeneration == session.ContextGeneration);
         if (beforeSeq is not null)
         {
             query = query.Where(a => a.Seq < beforeSeq);
@@ -250,19 +290,22 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
             .Select(a =>
             {
                 var attachments = AiAttachmentJson.Deserialize(a.AttachmentsJson);
+                var citations = AiCitationJson.Deserialize(a.CitationsJson);
                 return new AiSessionTurnItem(
                     a.Seq, a.Role, a.Content, a.ModelKey, a.DegradedFrom, a.CreateTime ?? DateTime.UtcNow,
-                    attachments.Count > 0 ? attachments : null);
+                    attachments.Count > 0 ? attachments : null,
+                    citations.Count > 0 ? citations : null);
             })
             .ToList();
         return new AiSessionTurnsResult(sessionId, turns, hasMore);
     }
 
     /// <summary>取最近 <paramref name="maxTurns"/> 轮（消息级），按时间正序返回</summary>
-    private async Task<List<SysAiChatTurn>> LoadRecentTurnsAsync(long sessionPk, int maxTurns, CancellationToken ct)
+    private async Task<List<SysAiChatTurn>> LoadRecentTurnsAsync(long sessionPk, int contextGeneration,
+        int maxTurns, CancellationToken ct)
     {
         var rows = await fsql.Select<SysAiChatTurn>()
-            .Where(a => a.SessionPk == sessionPk)
+            .Where(a => a.SessionPk == sessionPk && a.ContextGeneration == contextGeneration)
             .OrderByDescending(a => a.Seq)
             .Limit(maxTurns * 2)
             .ToListAsync(ct);

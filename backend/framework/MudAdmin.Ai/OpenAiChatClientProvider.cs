@@ -1,16 +1,11 @@
-using System.ClientModel;
 using System.Collections.Concurrent;
-using System.Net;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using OpenAI;
-
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
-using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Ai;
 
@@ -84,68 +79,14 @@ public sealed partial class OpenAiChatClientProvider(
         }
     }
 
-    /// <summary>本地推理服务不校验 Authorization，但 OpenAI SDK 的 ApiKeyCredential 不接受空串</summary>
-    private const string KeylessPlaceholder = "EMPTY";
-
     private IChatClient Create(AiModelDescriptor model)
     {
-        if (string.IsNullOrWhiteSpace(model.BaseUrl))
-        {
-            throw new ServiceException($"AI 模型「{model.DisplayName}」未配置端点，请联系管理员维护");
-        }
-
-        var apiKey = ResolveApiKey(model);
-
-        // 模型级超时不得突破全局上限（Ai:TimeoutSeconds 是部署层护栏）
-        var timeoutSeconds = Math.Max(AiOptions.MinTimeoutSeconds,
-            Math.Min(model.TimeoutSeconds, options.CurrentValue.TimeoutSeconds));
-
-        var clientOptions = new OpenAIClientOptions
-        {
-            Endpoint = new Uri(model.BaseUrl),
-            NetworkTimeout = TimeSpan.FromSeconds(timeoutSeconds),
-        };
-
+        var settings = options.CurrentValue;
+        var timeoutSeconds = AiModelConnection.GetTimeoutSeconds(model, settings);
         Log.LogClientCreated(logger, model.ModelKey, model.ModelName, model.BaseUrl, timeoutSeconds);
 
-        return new OpenAIClient(new ApiKeyCredential(apiKey), clientOptions)
-            .GetChatClient(model.ModelName)
-            .AsIChatClient();
-    }
-
-    /// <summary>
-    /// 密钥解析：显式配置优先；留空仅在本地/私网端点放行（本地推理无需鉴权），
-    /// 公网端点仍报"未配置密钥"——避免把配置遗漏变成上游 401。
-    /// </summary>
-    private static string ResolveApiKey(AiModelDescriptor model)
-    {
-        if (!string.IsNullOrWhiteSpace(model.ApiKey))
-        {
-            return model.ApiKey;
-        }
-        if (IsLocalEndpoint(new Uri(model.BaseUrl)))
-        {
-            return KeylessPlaceholder;
-        }
-        throw new ServiceException($"AI 模型「{model.DisplayName}」未配置密钥，请联系管理员维护");
-    }
-
-    /// <summary>
-    /// 本地/私网端点判定：回环、RFC1918、链路本地、IPv6 ULA、单标签主机名（如 docker 服务名）、<c>.local</c>。
-    /// 私网判定复用 <see cref="PublicAddressGuard.IsPrivate"/>（全仓唯一口径），不另写一份。
-    /// </summary>
-    private static bool IsLocalEndpoint(Uri uri)
-    {
-        if (uri.IsLoopback)
-        {
-            return true;
-        }
-        if (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip))
-        {
-            return IPAddress.IsLoopback(ip) || PublicAddressGuard.IsPrivate(ip);
-        }
-        // 单标签主机名（ollama / vllm）/ mDNS 名称：公网不可解析，只可能是内网部署
-        return !uri.Host.Contains('.') || uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
+        var client = AiModelConnection.Create(model, settings);
+        return client.GetChatClient(model.ModelName).AsIChatClient();
     }
 
     /// <summary>配置指纹（含密钥：轮换后立即重建，不等缓存过期）</summary>

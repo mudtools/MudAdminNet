@@ -22,6 +22,7 @@ namespace MudAdmin.Ai;
 /// </summary>
 public sealed partial class AiRuntimeInfoProvider(
     IAiModelRegistry modelRegistry,
+    IAiAgentRuntimeReader agentReader,
     IAiUserPreferenceStore preferenceStore,
     ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
@@ -31,30 +32,47 @@ public sealed partial class AiRuntimeInfoProvider(
     public async Task<AiRuntimeInfo> GetAsync(CancellationToken ct = default)
     {
         var settings = options.CurrentValue;
-        IReadOnlyList<AiModelDescriptor> models;
-        try
+        IReadOnlyList<AiModelDescriptor> models = [];
+        IReadOnlyList<AiPublishedAgent> agents = [];
+        if (settings.Enabled)
         {
-            models = settings.Enabled ? await modelRegistry.ListEnabledAsync(ct) : [];
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogModelListDegraded(logger, ex);
-            models = [];
+            try
+            {
+                models = await modelRegistry.ListEnabledAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogModelListDegraded(logger, ex);
+            }
+
+            try
+            {
+                agents = await agentReader.ListPublishedAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogAgentListDegraded(logger, ex);
+            }
         }
 
-        var tools = models.Count == 0
+        var modelKeys = models.Select(model => model.ModelKey).ToHashSet(StringComparer.Ordinal);
+        agents = agents.Where(agent => modelKeys.Contains(agent.Config.ModelKey)).ToArray();
+        var defaultAgent = agents.FirstOrDefault(agent =>
+                              string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal))
+                          ?? agents.FirstOrDefault();
+        var tools = defaultAgent is null
             ? new List<string>()
-            : await CollectToolNamesAsync(ct);
+            : await CollectToolNamesAsync(defaultAgent.Config.Skills, ct);
 
         var attachment = settings.Attachment;
         var consented = await ResolveAttachmentConsentAsync(attachment, ct);
 
         return new AiRuntimeInfo(
-            settings.Enabled && models.Count > 0,
-            models.FirstOrDefault(model => model.IsDefault)?.ModelKey,
-            settings.MaxMessages,
+            settings.Enabled && defaultAgent is not null,
+            defaultAgent?.Config.ModelKey,
+            defaultAgent?.Config.Orchestration.MaxMessages ?? settings.MaxMessages,
             settings.SessionTtlMinutes,
-            settings.UseMultiAgent,
+            !string.Equals(defaultAgent?.Config.Mode, "single", StringComparison.OrdinalIgnoreCase),
             tools,
             models.Select(model => new AiModelOption(model.ModelKey, model.DisplayName, model.Provider,
                 model.SupportsTools, model.IsDefault, model.SupportsVision)).ToList(),
@@ -62,7 +80,16 @@ public sealed partial class AiRuntimeInfoProvider(
             AttachmentEnabled: attachment.Enabled,
             AttachmentMaxFiles: attachment.MaxFiles,
             AttachmentRequireConsent: attachment.RequireConsent,
-            AttachmentConsented: consented);
+            AttachmentConsented: consented,
+            agents.Select(agent => new AiAgentOption(
+                agent.AgentId,
+                agent.AgentKey,
+                agent.Name,
+                agent.Description,
+                agent.VersionNo,
+                agent.Config.ModelKey,
+                string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal))).ToList(),
+            defaultAgent?.AgentId);
     }
 
     /// <summary>
@@ -114,10 +141,10 @@ public sealed partial class AiRuntimeInfoProvider(
         }
     }
 
-    private async Task<List<string>> CollectToolNamesAsync(CancellationToken ct)
+    private async Task<List<string>> CollectToolNamesAsync(AiAgentSkillsConfig skills, CancellationToken ct)
     {
         var roleIds = currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
-        var names = await toolCatalog.GetVisibleNamesAsync(currentUser.IsAdmin, roleIds, ct);
+        var names = await toolCatalog.GetVisibleNamesAsync(currentUser.IsAdmin, roleIds, skills, ct);
         return names.ToList();
     }
 
@@ -126,6 +153,9 @@ public sealed partial class AiRuntimeInfoProvider(
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "读取 AI 模型清单失败：/ai/config 降级为未启用态")]
         public static partial void LogModelListDegraded(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "读取已发布 AI 智能体失败：/ai/config 降级为未启用态")]
+        public static partial void LogAgentListDegraded(ILogger logger, Exception exception);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "读取用户 AI 偏好失败：/ai/config 回落系统默认模型")]
         public static partial void LogPreferenceDegraded(ILogger logger, Exception exception);

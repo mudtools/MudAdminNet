@@ -228,6 +228,12 @@ public class AiTests
 
             public string ModelKey { get; set; } = "";
 
+            public long? AgentId { get; set; }
+
+            public long? AgentVersionId { get; set; }
+
+            public int ContextGeneration { get; set; }
+
             public string Title { get; set; } = "";
 
             public int TurnCount { get; set; }
@@ -271,7 +277,8 @@ public class AiTests
         public string? CachedSummary { get; set; }
 
         public Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
-            DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars, CancellationToken ct = default)
+            long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
+            CancellationToken ct = default)
         {
             if (!Sessions.TryGetValue((userId, sessionId), out var session))
             {
@@ -279,6 +286,8 @@ public class AiTests
             }
 
             var reset = !string.Equals(session.ModelKey, modelKey, StringComparison.Ordinal)
+                        || session.AgentId != agentId
+                        || session.AgentVersionId != agentVersionId
                         || session.LastMessageAt < nowUtc - idleWindow;
             if (reset)
             {
@@ -293,6 +302,25 @@ public class AiTests
             return Task.FromResult<AiChatSessionContext?>(
                 new AiChatSessionContext(sessionId, session.ModelKey, false, messages,
                     Dropped: Dropped, DroppedThroughSeq: DroppedThroughSeq, CachedSummary: CachedSummary));
+        }
+
+        public Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
+            long? agentVersionId, DateTime nowUtc, CancellationToken ct = default)
+        {
+            if (Sessions.TryGetValue((userId, sessionId), out var session))
+            {
+                session.ModelKey = modelKey;
+                session.AgentId = agentId;
+                session.AgentVersionId = agentVersionId;
+                session.ContextGeneration++;
+                session.Messages.Clear();
+                session.Attachments.Clear();
+                session.DegradedFrom.Clear();
+                session.TurnCount = 0;
+                session.LastMessageAt = nowUtc;
+            }
+
+            return Task.CompletedTask;
         }
 
         public Task SaveContextSummaryAsync(long userId, string sessionId, string summary, long throughSeq,
@@ -316,6 +344,8 @@ public class AiTests
             session.Attachments.Add(write.AttachmentsJson);
             session.DegradedFrom.Add(write.DegradedFrom);
             session.ModelKey = write.ModelKey;
+            session.AgentId = write.AgentId;
+            session.AgentVersionId = write.AgentVersionId;
             session.TurnCount++;
             session.LastMessageAt = write.NowUtc;
             session.Title = SysAiChatSession.BuildTitle(write.UserContent,
@@ -358,6 +388,9 @@ public class AiTests
     {
         public ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
             => ValueTask.FromResult<IReadOnlyList<AIFunction>>([]);
+
+        public ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default)
+            => ValueTask.FromResult<IReadOnlyList<AiMcpServerTools>>([]);
     }
 
     /// <summary>业务只读工具桩（返回空 JSON，单测不触达目录/字典）</summary>
