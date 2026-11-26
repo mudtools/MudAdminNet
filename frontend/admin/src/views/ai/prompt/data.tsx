@@ -1,6 +1,6 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { dateCell } from '@/utils';
+import { dateCell } from '@mud/foundation';
 import { Tag } from 'antdv-next';
 
 export const columns: VxeGridProps['columns'] = [

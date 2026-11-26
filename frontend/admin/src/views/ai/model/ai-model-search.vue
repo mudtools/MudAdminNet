@@ -4,8 +4,7 @@ import type { SearchField, SearchFormInstance } from '@/components/table';
 import { useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
-
-import { statusOptions } from './data';
+import { DictEnum } from '@mud/foundation';
 
 import { AI_MODEL_TYPE_OPTIONS } from './model';
 
@@ -15,10 +14,6 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-<<<<<<<< HEAD:frontend/admin/src/views/system/business-app/business-app-search.vue
-  { label: '应用名称', name: 'name', type: 'input' },
-  { label: '状态', name: 'status', type: 'select', options: statusOptions },
-========
   {
     label: '模型类型',
     name: 'modelType',
@@ -32,7 +27,6 @@ const fields: SearchField[] = [
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,
   },
->>>>>>>> origin/master:frontend/admin/src/views/ai/model/ai-model-search.vue
 ];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
