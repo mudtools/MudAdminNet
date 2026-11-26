@@ -13,4 +13,5 @@ public static class ErrorCodes
     public const string DomainMismatch = "DOMAIN_MISMATCH";
     public const string TaskAlreadyProcessed = "TASK_ALREADY_PROCESSED";
     public const string TaskStale = "TASK_STALE";
+    public const string IdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED";
 }

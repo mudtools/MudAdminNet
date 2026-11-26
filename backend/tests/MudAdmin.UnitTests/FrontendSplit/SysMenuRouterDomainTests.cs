@@ -6,9 +6,11 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.FrontendSplit;
 
@@ -24,8 +26,15 @@ public sealed class SysMenuRouterDomainTests : IDisposable
     private const long BizRootId = 10L;
     private const long BizCommonLeafId = 11L;
     private const long BizAppLeafId = 12L;
+    private const long BizMobileLeafId = 13L;
+    private const long BizMobileGroupId = 14L;
+    private const long BizMobileDetailId = 15L;
+    private const long BizEmptyDirId = 16L;
+    private const long BizDisabledDirId = 17L;
+    private const long BizDisabledMobileLeafId = 18L;
     private const long BusinessAppId = 999L;
     private const long UserId = 100L;
+    private const long RoleId = 3L;
 
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"mudadmin-router-domain-{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
@@ -38,7 +47,8 @@ public sealed class SysMenuRouterDomainTests : IDisposable
             .UseAutoSyncStructure(false)
             .Build();
         _fsql.ConfigureCoreEntityMappings();
-        _fsql.CodeFirst.SyncStructure(typeof(SysMenu), typeof(SysBusinessApp), typeof(SysBusinessAppScope));
+        _fsql.CodeFirst.SyncStructure(typeof(SysMenu), typeof(SysBusinessApp), typeof(SysBusinessAppScope),
+            typeof(SysUser), typeof(SysUserRole), typeof(SysRole), typeof(SysRoleMenu), typeof(SysDept));
         AuditAop.Register(_fsql, TimeProvider.System);
 
         _fsql.Insert(new[]
@@ -49,7 +59,18 @@ public sealed class SysMenuRouterDomainTests : IDisposable
             Menu(BizRootId, SystemConstants.TopParentId, "业务门户", "portal", SystemConstants.TypeDir, SysMenuDomains.Biz),
             Menu(BizCommonLeafId, BizRootId, "个人中心", "profile", SystemConstants.TypeMenu, SysMenuDomains.Biz),
             Menu(BizAppLeafId, BizRootId, "合同管理", "contract", SystemConstants.TypeMenu, SysMenuDomains.Biz,
-                BusinessAppId)
+                BusinessAppId),
+            Menu(BizMobileLeafId, BizRootId, "移动待办", "mobile-todo", SystemConstants.TypeMenu,
+                SysMenuDomains.Biz, mobile: true),
+            Menu(BizMobileGroupId, BizRootId, "移动流程", "mobile-process", SystemConstants.TypeDir,
+                SysMenuDomains.Biz),
+            Menu(BizMobileDetailId, BizMobileGroupId, "移动流程详情", "mobile-detail", SystemConstants.TypeMenu,
+                SysMenuDomains.Biz, mobile: true),
+            Menu(BizEmptyDirId, BizRootId, "空目录", "empty", SystemConstants.TypeDir, SysMenuDomains.Biz),
+            Menu(BizDisabledDirId, BizRootId, "停用目录", "disabled", SystemConstants.TypeDir,
+                SysMenuDomains.Biz, status: SystemConstants.Disable),
+            Menu(BizDisabledMobileLeafId, BizDisabledDirId, "停用移动菜单", "disabled-mobile",
+                SystemConstants.TypeMenu, SysMenuDomains.Biz, status: SystemConstants.Disable, mobile: true)
         }).ExecuteAffrows();
         _fsql.Insert(new SysBusinessApp
         {
@@ -70,7 +91,7 @@ public sealed class SysMenuRouterDomainTests : IDisposable
     }
 
     private static SysMenu Menu(long id, long parentId, string name, string path, string type, string domain,
-        long? businessAppId = null) => new()
+        long? businessAppId = null, bool mobile = false, string status = SystemConstants.Normal) => new()
     {
         MenuId = id,
         ParentId = parentId,
@@ -82,16 +103,18 @@ public sealed class SysMenuRouterDomainTests : IDisposable
         IsFrame = SystemConstants.No,
         IsCache = SystemConstants.No,
         Visible = "0",
-        Status = SystemConstants.Normal,
+        Status = status,
         Icon = "#",
         Domain = domain,
         BusinessAppId = businessAppId,
+        Mobile = mobile,
         CreateDept = 0,
         CreateBy = SystemConstants.SuperAdminUserId,
         CreateTime = DateTime.UtcNow
     };
 
-    private GetRoutersQueryHandler Handler(string clientId, string domain)
+    private GetRoutersQueryHandler Handler(string? clientId, string domain, bool registered = true,
+        bool enabled = true, string deviceType = "pc")
     {
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.IsAdmin.Returns(true);
@@ -99,8 +122,12 @@ public sealed class SysMenuRouterDomainTests : IDisposable
         currentUser.ClientId.Returns(clientId);
 
         var policyReader = Substitute.For<IClientPolicyReader>();
-        policyReader.GetAsync(clientId, Arg.Any<CancellationToken>())
-            .Returns(new ClientPolicy(clientId, true, ["/**"], []) { Domain = domain, DeviceType = "pc" });
+        if (registered)
+        {
+            var id = clientId ?? string.Empty;
+            policyReader.GetAsync(id, Arg.Any<CancellationToken>())
+                .Returns(new ClientPolicy(id, enabled, ["/**"], []) { Domain = domain, DeviceType = deviceType });
+        }
         return new GetRoutersQueryHandler(_fsql, currentUser, policyReader);
     }
 
@@ -123,7 +150,8 @@ public sealed class SysMenuRouterDomainTests : IDisposable
         var routers = await handler.Handle(new GetRoutersQuery(), CancellationToken.None);
         var root = Assert.Single(routers);
         Assert.Equal("/portal", root.Path);
-        Assert.Equal(new[] { "profile", "contract" }, root.Children!.Select(child => child.Path).ToArray());
+        Assert.Equal(new[] { "profile", "contract", "mobile-todo", "mobile-process", "empty" },
+            root.Children!.Select(child => child.Path).ToArray());
 
         await _fsql.Update<SysBusinessApp>()
             .Set(a => a.Status, SysBusinessAppStatuses.Offline)
@@ -132,7 +160,103 @@ public sealed class SysMenuRouterDomainTests : IDisposable
 
         var afterOffline = await handler.Handle(new GetRoutersQuery(), CancellationToken.None);
         var offlineRoot = Assert.Single(afterOffline);
-        Assert.Equal("profile", Assert.Single(offlineRoot.Children!).Path);
+        Assert.Equal(new[] { "profile", "mobile-todo", "mobile-process", "empty" },
+            offlineRoot.Children!.Select(child => child.Path).ToArray());
+    }
+
+    [Fact]
+    public async Task APP路由只保留Mobile菜单与所需目录且剪除空目录()
+    {
+        var routers = await Handler("mud-app-2026", SysMenuDomains.Biz, deviceType: "app")
+            .Handle(new GetRoutersQuery(), CancellationToken.None);
+
+        var root = Assert.Single(routers);
+        Assert.Equal("/portal", root.Path);
+        Assert.Equal(new[] { "mobile-todo", "mobile-process" },
+            root.Children!.Select(child => child.Path).ToArray());
+        var group = root.Children![1];
+        Assert.Equal("mobile-detail", Assert.Single(group.Children!).Path);
+    }
+
+    [Fact]
+    public async Task APP没有Mobile入口时不得返回纯目录树()
+    {
+        await _fsql.Delete<SysMenu>().Where(a => a.Mobile).ExecuteAffrowsAsync();
+
+        var routers = await Handler("mud-app-2026", SysMenuDomains.Biz, deviceType: "app")
+            .Handle(new GetRoutersQuery(), CancellationToken.None);
+
+        Assert.Empty(routers);
+    }
+
+    [Fact]
+    public async Task APP入口必须同时具备Mobile菜单完整目录链与应用可见性()
+    {
+        var reader = new EntryAccessReader(_fsql);
+        Assert.True(await reader.CanEnterAsync(UserId, true, SysMenuDomains.Biz, "app", CancellationToken.None));
+
+        await _fsql.Update<SysMenu>()
+            .Set(a => a.Mobile, false)
+            .Where(a => a.Mobile)
+            .ExecuteAffrowsAsync();
+        Assert.False(await reader.CanEnterAsync(UserId, true, SysMenuDomains.Biz, "app", CancellationToken.None));
+
+        await _fsql.Update<SysMenu>()
+            .Set(a => a.Mobile, true)
+            .Where(a => a.MenuId == BizRootId || a.MenuId == BizMobileGroupId
+                        || a.MenuId == BizMobileLeafId || a.MenuId == BizMobileDetailId)
+            .ExecuteAffrowsAsync();
+        await _fsql.Delete<SysMenu>().Where(a => a.MenuId == BizRootId).ExecuteAffrowsAsync();
+        Assert.False(await reader.CanEnterAsync(UserId, true, SysMenuDomains.Biz, "app", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 业务端菜单祖先闭包不得借用其他域的目录()
+    {
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.IsAdmin.Returns(false);
+        currentUser.UserId.Returns(UserId);
+        currentUser.ClientId.Returns("mud-biz-2026");
+        await _fsql.Insert(new SysRole
+        {
+            RoleId = RoleId,
+            RoleName = "业务用户",
+            RoleKey = "biz-user",
+            RoleSort = 1,
+            DataScope = "1",
+            Status = SystemConstants.Normal,
+            DelFlag = "0",
+            CreateTime = DateTime.UtcNow
+        }).ExecuteAffrowsAsync();
+        await _fsql.Insert(new SysUserRole { UserId = UserId, RoleId = RoleId }).ExecuteAffrowsAsync();
+        await _fsql.Insert(new SysRoleMenu { RoleId = RoleId, MenuId = BizCommonLeafId }).ExecuteAffrowsAsync();
+        await _fsql.Update<SysMenu>()
+            .Set(a => a.Domain, SysMenuDomains.Admin)
+            .Where(a => a.MenuId == BizRootId)
+            .ExecuteAffrowsAsync();
+        var policyReader = Substitute.For<IClientPolicyReader>();
+        policyReader.GetAsync("mud-biz-2026", Arg.Any<CancellationToken>()).Returns(
+            new ClientPolicy("mud-biz-2026", true, ["/**"], []) { Domain = SysMenuDomains.Biz, DeviceType = "pc" });
+
+        var routers = await new GetRoutersQueryHandler(_fsql, currentUser, policyReader)
+            .Handle(new GetRoutersQuery(), CancellationToken.None);
+
+        Assert.Empty(routers);
+    }
+
+    [Theory]
+    [InlineData(null, true, true)]
+    [InlineData("unknown-client", false, true)]
+    [InlineData("disabled-client", true, false)]
+    public async Task 缺失未知或停用客户端不得回退管理域(string? clientId, bool registered, bool enabled)
+    {
+        var handler = Handler(clientId, SysMenuDomains.Admin, registered, enabled);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new GetRoutersQuery(), CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.ClientDisabled, ex.ErrorCode);
+        Assert.Equal("客户端不存在或已停用", ex.Message);
     }
 
     public void Dispose()

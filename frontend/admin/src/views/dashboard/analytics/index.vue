@@ -4,12 +4,18 @@ import type { EChartsOption } from 'echarts';
 import { ref, shallowRef } from 'vue';
 
 import { Page } from '@/components';
+import { TinyColor } from '@ctrl/tinycolor';
+import { brandTokens } from '@mud/styles/theme';
 import { Card, Segmented } from 'antdv-next';
 
 import BaseChart from './components/base-chart.vue';
 import StatCard from './components/stat-card.vue';
 
 defineOptions({ name: 'DashboardAnalytics' });
+
+function withOpacity(color: string, opacity: number) {
+  return new TinyColor(color).setAlpha(opacity).toRgbString();
+}
 
 /* ==================== 顶部统计卡片 (mock 数据) ==================== */
 const statCards = ref([
@@ -76,7 +82,7 @@ function buildTrendOption(range: 'month' | 'week'): EChartsOption {
       : Array.from({ length: 30 }, () => 200 + Math.floor(Math.random() * 500));
 
   return {
-    color: ['#1677ff', '#52c41a'],
+    color: [brandTokens.primary, brandTokens.success],
     grid: { top: 40, left: 10, right: 20, bottom: 10, containLabel: true },
     legend: {
       data: ['访问量', '订单量'],
@@ -103,8 +109,8 @@ function buildTrendOption(range: 'month' | 'week'): EChartsOption {
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: '#1677ff' },
-              { offset: 1, color: 'rgba(22, 119, 255, 0.01)' },
+              { offset: 0, color: brandTokens.primary },
+              { offset: 1, color: withOpacity(brandTokens.primary, 0.01) },
             ],
           },
         },
@@ -125,8 +131,8 @@ function buildTrendOption(range: 'month' | 'week'): EChartsOption {
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: '#52c41a' },
-              { offset: 1, color: 'rgba(82, 196, 26, 0.01)' },
+              { offset: 0, color: brandTokens.success },
+              { offset: 1, color: withOpacity(brandTokens.success, 0.01) },
             ],
           },
         },
@@ -165,7 +171,7 @@ trendOption.value = buildTrendOption('week');
 
 /* ==================== 流量来源 (mock 数据) ==================== */
 const sourceOption = shallowRef<EChartsOption>({
-  color: ['#1677ff', '#52c41a', '#faad14', '#ff4d4f', '#722ed1'],
+  color: brandTokens.chartPalette.slice(0, 5),
   legend: {
     orient: 'vertical',
     right: 10,
@@ -207,7 +213,7 @@ const sourceOption = shallowRef<EChartsOption>({
 
 /* ==================== 周活跃度 (mock 数据) ==================== */
 const activityOption = shallowRef<EChartsOption>({
-  color: ['#1677ff'],
+  color: [brandTokens.primary],
   grid: { top: 30, left: 10, right: 10, bottom: 10, containLabel: true },
   series: [
     {
@@ -224,8 +230,8 @@ const activityOption = shallowRef<EChartsOption>({
           x2: 0,
           y2: 1,
           colorStops: [
-            { offset: 0, color: '#4096ff' },
-            { offset: 1, color: '#1677ff' },
+            { offset: 0, color: brandTokens.primaryHover },
+            { offset: 1, color: brandTokens.primary },
           ],
         },
       },

@@ -21,7 +21,7 @@ export function installRouterGuards(
   session: SessionController,
   network: NetworkMonitor,
 ) {
-  router.beforeEach(async (to) => {
+  const removeGuard = router.beforeEach(async (to) => {
     if (publicNames.has(String(to.name))) {
       if (to.name === 'login' && session.authenticated) {
         return { name: 'home' };
@@ -59,4 +59,5 @@ export function installRouterGuards(
     }
     return true;
   });
+  return removeGuard;
 }

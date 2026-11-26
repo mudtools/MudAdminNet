@@ -32,6 +32,13 @@ public sealed partial class LoginTokenIssuer(
         var now = timeProvider.GetUtcNow();
         var accessSeconds = Math.Min(policy.ActiveTimeout, policy.Timeout);
         var device = NormalizeDeviceId(deviceId, policy.DeviceType);
+        // 令牌 claims 与 session 快照共用 LoginUser，客户端和设备字段必须在签发前就绪。
+        loginUser.ClientId = clientId;
+        loginUser.ClientKey = clientId;
+        loginUser.DeviceType = policy.DeviceType;
+        loginUser.DeviceId = device;
+        loginUser.ClientVersion = clientVersion;
+
         var accessToken = await tokenService.CreateAccessTokenAsync(loginUser, clientId, accessSeconds, ct);
         var refreshToken = tokenService.CreateRefreshToken();
         var absoluteExpire = now.AddSeconds(policy.Timeout).ToUnixTimeMilliseconds();
@@ -40,9 +47,6 @@ public sealed partial class LoginTokenIssuer(
         loginUser.RefreshToken = refreshToken;
         loginUser.ExpireTime = now.AddSeconds(accessSeconds).ToUnixTimeMilliseconds();
         loginUser.AbsoluteExpireTime = absoluteExpire;
-        loginUser.DeviceType = policy.DeviceType;
-        loginUser.DeviceId = device;
-        loginUser.ClientVersion = clientVersion;
 
         await tokenService.ClearDeviceRevocationAsync(loginUser.UserId ?? 0, device, ct);
         await tokenService.SaveSessionAsync(accessToken, loginUser, TimeSpan.FromSeconds(accessSeconds), ct);

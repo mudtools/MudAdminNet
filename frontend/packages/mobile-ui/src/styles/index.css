@@ -1,34 +1,3 @@
-@import 'vant/es/index.css';
-
-:root {
-  --mud-mobile-nav-height: 46px;
-  --mud-mobile-tabbar-height: 50px;
-  --mud-mobile-touch-target: 44px;
-  --mud-mobile-page-gutter: 16px;
-  --van-primary-color: var(--mud-color-primary, #3b6cf6);
-  --van-success-color: var(--mud-color-success, #16a34a);
-  --van-warning-color: var(--mud-color-warning, #f59e0b);
-  --van-danger-color: var(--mud-color-danger, #dc2626);
-  --van-text-color: var(--mud-color-text, #1f2937);
-  --van-text-color-2: var(--mud-color-text-secondary, #4b5563);
-  --van-text-color-3: var(--mud-color-text-tertiary, #8b95a5);
-  --van-background: var(--mud-color-background, #f5f7fa);
-  --van-background-2: var(--mud-color-surface, #fff);
-  --van-border-color: var(--mud-color-border, #e5e7eb);
-  --van-active-color: var(--mud-color-active, #f2f4f7);
-  --van-radius-md: var(--mud-radius-medium, 8px);
-  --van-radius-lg: var(--mud-radius-large, 12px);
-  --van-font-size-md: var(--mud-font-size-medium, 14px);
-  --van-nav-bar-height: var(--mud-mobile-nav-height);
-  --van-tabbar-height: var(--mud-mobile-tabbar-height);
-  --van-button-default-height: var(--mud-mobile-touch-target);
-  --van-button-large-height: 50px;
-  --van-cell-line-height: 24px;
-  --van-field-min-height: var(--mud-mobile-touch-target);
-  --van-picker-action-padding: 0 var(--mud-mobile-page-gutter);
-  --van-toast-min-width: 120px;
-}
-
 .mud-mobile-page {
   box-sizing: border-box;
   min-width: 0;
@@ -75,8 +44,8 @@
 }
 
 .mud-mobile-navbar {
-  --van-nav-bar-icon-color: var(--mud-color-text, #1f2937);
-  --van-nav-bar-title-text-color: var(--mud-color-text, #1f2937);
+  --van-nav-bar-icon-color: var(--mud-color-text);
+  --van-nav-bar-title-text-color: var(--mud-color-text);
   --van-nav-bar-arrow-size: 18px;
 }
 

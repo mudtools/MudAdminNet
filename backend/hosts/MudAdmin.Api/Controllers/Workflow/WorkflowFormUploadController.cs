@@ -21,6 +21,7 @@ namespace MudAdmin.Api.Controllers.Workflow;
 [OperLog("在线表单")]
 [Route("workflow/form")]
 [Authorize]
+[ClientAccess("admin,biz", "pc,app")]
 public sealed class WorkflowFormUploadController(IMediator mediator) : ControllerBase
 {
     /// <summary>上传附件（multipart，字段名 file；流式直通存储）</summary>

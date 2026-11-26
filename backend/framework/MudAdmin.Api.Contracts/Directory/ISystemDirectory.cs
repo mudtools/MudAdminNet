@@ -9,6 +9,12 @@ public sealed record DirectoryItem(long Id, string? Code, string? Name, long? Gr
 /// <summary>目录分页结果</summary>
 public sealed record DirectoryPage(long Total, IReadOnlyList<DirectoryItem> Items);
 
+/// <summary>工作流人员选项：仅暴露选择所需的最小身份字段。</summary>
+public sealed record DirectoryUserOption(long UserId, string UserName, string? NickName, long? DeptId);
+
+/// <summary>工作流人员选项分页。</summary>
+public sealed record DirectoryUserOptionPage(long Total, IReadOnlyList<DirectoryUserOption> Items);
+
 /// <summary>
 /// 系统目录只读端口（Contracts）：跨模块读取用户/角色/岗位/部门的唯一入口。
 /// 用途：工作流设计器办理人选择与后续流程引擎的办理人解析（role:/dept:/post: → userId）。
@@ -22,6 +28,10 @@ public interface ISystemDirectory
     /// <summary>用户分页（code 匹配账号、name 匹配昵称；deptId 限定部门）</summary>
     Task<DirectoryPage> ListUsersAsync(string? code, string? name, long? deptId, int pageNum, int pageSize,
         CancellationToken ct = default);
+
+    /// <summary>工作流人员目录：复用用户列表数据范围，但不要求系统用户列表治理权限。</summary>
+    Task<DirectoryUserOptionPage> ListWorkflowUserOptionsAsync(string? code, string? name, long? deptId,
+        int pageNum, int pageSize, CancellationToken ct = default);
 
     /// <summary>角色分页（code 匹配权限字符、name 匹配角色名称）</summary>
     Task<DirectoryPage> ListRolesAsync(string? code, string? name, int pageNum, int pageSize,

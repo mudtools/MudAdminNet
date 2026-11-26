@@ -1,0 +1,150 @@
+import { BusinessException } from '@mud/contracts/http';
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useAuthStore } from './auth';
+
+const mocks = vi.hoisted(() => ({
+  accessStore: {
+    setAccessCodes: vi.fn(),
+    setAccessToken: vi.fn(),
+  },
+  exchangeEntryTicket: vi.fn(),
+  getUserInfo: vi.fn(),
+  logout: vi.fn(),
+  messageError: vi.fn(),
+  push: vi.fn(),
+  replace: vi.fn(),
+  resetAllStores: vi.fn(),
+  stopListening: vi.fn(),
+  userStore: {
+    setUserInfo: vi.fn(),
+  },
+}));
+
+vi.mock('@/api', () => ({
+  exchangeEntryTicket: mocks.exchangeEntryTicket,
+  getUserInfo: mocks.getUserInfo,
+  login: vi.fn(),
+  logout: mocks.logout,
+}));
+
+vi.mock('@/core/preferences', () => ({
+  preferences: { app: { defaultHomePath: '/dashboard' } },
+}));
+
+vi.mock('@/runtime', () => ({
+  runtime: {
+    clientId: 'mud-biz-2026',
+    sse: { stopListening: mocks.stopListening },
+  },
+}));
+
+vi.mock('@/stores/modules', () => ({
+  useAccessStore: () => mocks.accessStore,
+}));
+
+vi.mock('@mud/stores', () => ({
+  useUserStore: () => mocks.userStore,
+}));
+
+vi.mock('antdv-next', () => ({
+  message: { error: mocks.messageError },
+}));
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({
+    currentRoute: { value: { fullPath: '/messages' } },
+    push: mocks.push,
+    replace: mocks.replace,
+  }),
+}));
+
+vi.mock('./setup', () => ({
+  resetAllStores: mocks.resetAllStores,
+}));
+
+describe('业务端认证会话', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setActivePinia(createPinia());
+    mocks.exchangeEntryTicket.mockResolvedValue({
+      access_token: 'biz-token',
+      client_id: 'mud-biz-2026',
+    });
+    mocks.logout.mockResolvedValue(undefined);
+    mocks.push.mockResolvedValue(undefined);
+    mocks.replace.mockResolvedValue(undefined);
+  });
+
+  it('票据兑换后用户信息初始化失败应撤销并清理半登录会话', async () => {
+    mocks.getUserInfo.mockRejectedValue(new Error('network'));
+
+    await expect(
+      useAuthStore().exchangeLogin('ticket', 'device'),
+    ).rejects.toMatchObject({
+      code: 503,
+      message: '登录已完成，但工作台初始化失败，请重新登录。',
+    });
+
+    expect(mocks.logout).toHaveBeenCalledOnce();
+    expect(mocks.stopListening).toHaveBeenCalledOnce();
+    expect(mocks.resetAllStores).toHaveBeenCalledOnce();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it('服务端退出失败时应保留会话并明确提示', async () => {
+    mocks.logout.mockRejectedValue(new Error('network'));
+
+    await expect(useAuthStore().signOut()).resolves.toBe(false);
+
+    expect(mocks.messageError).toHaveBeenCalledWith(
+      '退出失败，服务端会话尚未撤销，请检查网络后重试。',
+    );
+    expect(mocks.stopListening).toHaveBeenCalledOnce();
+    expect(mocks.resetAllStores).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it('服务端退出前先停止监听，避免撤销广播触发二次清理', async () => {
+    await expect(useAuthStore().signOut()).resolves.toBe(true);
+
+    expect(mocks.logout).toHaveBeenCalledOnce();
+    expect(mocks.stopListening).toHaveBeenCalledOnce();
+    expect(mocks.stopListening.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.logout.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
+    expect(mocks.resetAllStores).toHaveBeenCalledOnce();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      path: '/auth/login',
+      query: { redirect: '%2Fmessages' },
+    });
+  });
+
+  it('会话失效清理只停听并跳登录，不得再次调用服务端退出', async () => {
+    const authStore = useAuthStore();
+    await authStore.clearExpiredSession();
+    await authStore.clearExpiredSession();
+
+    expect(mocks.logout).not.toHaveBeenCalled();
+    expect(mocks.stopListening).toHaveBeenCalledTimes(2);
+    expect(mocks.resetAllStores).toHaveBeenCalledTimes(2);
+    expect(mocks.replace).toHaveBeenCalledWith({ path: '/auth/login' });
+  });
+
+  it('初始化失败不得把后续跳转失败误报为票据错误', async () => {
+    mocks.getUserInfo.mockResolvedValue({
+      permissions: [],
+      roles: [],
+      user: { userId: '1', userName: 'tester' },
+    });
+    mocks.push.mockRejectedValue(new Error('navigation'));
+
+    const exchange = useAuthStore().exchangeLogin('ticket', 'device');
+    await expect(exchange).rejects.toBeInstanceOf(BusinessException);
+    await expect(exchange).rejects.toMatchObject({
+      code: 502,
+    });
+    expect(mocks.resetAllStores).not.toHaveBeenCalled();
+  });
+});

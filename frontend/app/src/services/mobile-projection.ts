@@ -15,7 +15,13 @@ import type {
   WorkflowTaskRecord,
 } from '@/types/mobile';
 
-import { getBusinessCode, TaskStaleError } from '@/utils/errors';
+import { TaskStaleError } from '@/utils/errors';
+import {
+  getWorkflowTaskErrorCode,
+  getWorkflowTaskErrorMessage,
+  WORKFLOW_TASK_ALREADY_PROCESSED,
+  WORKFLOW_TASK_STALE,
+} from '@mud/workflow/core';
 
 export interface MobileProjectionGateway {
   complete(input: MobileTaskDecision): Promise<unknown>;
@@ -34,11 +40,11 @@ export interface MobileProjectionResolver {
   transfer(input: MobileTaskTransfer): Promise<MobileTaskActionResult>;
 }
 
-function taskId(record: WorkflowTaskRecord) {
+function taskId(record: Omit<WorkflowTaskRecord, 'version'>) {
   return String(record.taskId ?? record.id);
 }
 
-function titleOf(record: WorkflowTaskRecord) {
+function titleOf(record: Omit<WorkflowTaskRecord, 'version'>) {
   return (
     record.businessTitle ||
     record.flowName ||
@@ -48,7 +54,7 @@ function titleOf(record: WorkflowTaskRecord) {
 }
 
 export function projectTaskSummary(
-  record: WorkflowTaskRecord,
+  record: MobileTaskDetailPayload | WorkflowTaskRecord,
 ): MobileTaskSummary {
   return {
     businessId: record.businessId,
@@ -130,6 +136,8 @@ export function projectTaskDetail(
       (item) => item.id && item.name && item.url,
     ),
     fieldPermissions: payload.fieldPermissions ?? {},
+    formCustom: payload.formCustom,
+    formPath: payload.formPath,
     formSections,
     invalidReason: payload.invalidReason,
     readOnly: payload.readOnly ?? true,
@@ -157,13 +165,12 @@ async function resolveWrite(
     await write();
     return { message: '办理成功', replayed: false };
   } catch (error) {
-    if (getBusinessCode(error) === 'TASK_ALREADY_PROCESSED') {
+    const code = getWorkflowTaskErrorCode(error);
+    if (code === WORKFLOW_TASK_ALREADY_PROCESSED) {
       return { message: '任务已办理，已展示首次办理结果', replayed: true };
     }
-    if (getBusinessCode(error) === 'TASK_STALE') {
-      throw new TaskStaleError(
-        error instanceof Error ? error.message : undefined,
-      );
+    if (code === WORKFLOW_TASK_STALE) {
+      throw new TaskStaleError(getWorkflowTaskErrorMessage(error));
     }
     throw error;
   }

@@ -446,10 +446,29 @@ internal static class InstallSeedData
     public const string BizClientId = "mud-biz-2026";
     public const string AppClientId = "mud-app-2026";
 
+    private const string PersonalAccessPath =
+        "/auth/**,/system/user/getInfo,/system/user/profile/**,/system/business-app/my,"
+        + "/monitor/online,/monitor/online/myself/**,/resource/message,/resource/message/**";
+
+    private const string WorkflowTaskAccessPath =
+        "/workflow/task/pageByTaskWait,/workflow/task/pageByTaskFinish,/workflow/task/pageByTaskCopy,"
+        + "/workflow/task/mobile/**,/workflow/task/getTask/*,/workflow/task/startWorkFlow,"
+        + "/workflow/task/completeTask,/workflow/task/backProcess,/workflow/form/upload,"
+        + "/workflow/task/taskOperation/transferTask,/workflow/task/claimTask/*,/workflow/task/ccRead/*,"
+        + "/workflow/task/getNextNodeList,/workflow/task/getBackTaskNode/*/*,"
+        + "/workflow/instance/pageByCurrent,/workflow/instance/getInfo/*,"
+        + "/workflow/instance/flowHisTaskList/*,"
+        + "/workflow/designer/execute/load/*,/workflow/designer/execute/hisLoad/*,"
+        + "/workflow/designer/execute/instance/*,/workflow/designer/execute/handle";
+
     private const string BizAccessPath =
-        "/auth/**,/system/user/getInfo,/system/user/profile/**,/system/business-app/**,"
+        PersonalAccessPath + ",/system/menu/getRouters,"
         + "/system/message/**,/system/notice/**,/system/dict/**,/system/config/configKey/**,"
-        + "/system/social/**,/resource/**,/workflow/**";
+        + "/system/social/list,/workflow/designer/user-options," + WorkflowTaskAccessPath
+        + ",/workflow/leave,/workflow/leave/**";
+
+    private const string AppAccessPath =
+        PersonalAccessPath + ",/workflow/designer/user-options," + WorkflowTaskAccessPath;
 
     public static IReadOnlyList<ClientSeed> Clients =>
     [
@@ -460,7 +479,7 @@ internal static class InstallSeedData
         new(BizClientRowId, "biz", BizClientId, "biz", "pc", BizAccessPath,
             "password,sms,email,social", 7200, 604800),
         // APP：移动审批，版本协商从 1.0.0 起
-        new(AppClientRowId, "app", AppClientId, "biz", "app", BizAccessPath,
+        new(AppClientRowId, "app", AppClientId, "biz", "app", AppAccessPath,
             "password,sms,email,social", 604800, 2592000, "1.0.0")
     ];
 }

@@ -1,5 +1,7 @@
 import type { Preferences } from './types';
 
+import { brandTokens } from '@mud/styles/theme';
+
 const defaultPreferences: Preferences = {
   app: {
     authPageLayout: 'panel-right',
@@ -84,10 +86,10 @@ const defaultPreferences: Preferences = {
     wheelable: true,
   },
   theme: {
-    colorError: '#ff4d4f',
-    colorPrimary: '#1476ff',
-    colorSuccess: '#53c71a',
-    colorWarning: '#faae14',
+    colorError: brandTokens.danger,
+    colorPrimary: brandTokens.primary,
+    colorSuccess: brandTokens.success,
+    colorWarning: brandTokens.warning,
     mode: 'auto',
     borderRadius: 6,
     semiDarkSidebar: false,

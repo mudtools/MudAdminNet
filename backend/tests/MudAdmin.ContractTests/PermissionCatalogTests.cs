@@ -76,6 +76,8 @@ public sealed class PermissionCatalogTests
         "SysUserController.UpdateProfile",
         "SysUserController.UpdatePwd",
         "SysUserOnlineController.GetInfo",
+        "SysUserOnlineController.RegisterPushToken",
+        "SysUserOnlineController.RemovePushToken",
         "SysUserOnlineController.RemoveSelf",
 
         // 流程设计器只读元数据与附件上传（具体实例/任务数据仍由应用层对象守卫保护）。

@@ -46,7 +46,7 @@ public static class ClientPolicyMatcher
             return string.Equals(rule, path, StringComparison.OrdinalIgnoreCase);
         }
 
-        // `/**` 与 `/*` 按前缀匹配（源 normalizeAccessPath 把 `*` 归一为 `/**`）
+        // `/**` 与末尾 `/*` 保留源端递归前缀语义。
         if (rule.EndsWith("/**", StringComparison.Ordinal))
         {
             var prefixLength = rule.Length - 3;
@@ -54,7 +54,8 @@ public static class ClientPolicyMatcher
                    && (path.Length == prefixLength || path[prefixLength] == '/');
         }
 
-        if (rule.EndsWith('*'))
+        if (rule.EndsWith("/*", StringComparison.Ordinal)
+            && rule.IndexOf('*') == rule.Length - 1)
         {
             return path.StartsWith(rule.AsSpan(0, rule.Length - 1), StringComparison.OrdinalIgnoreCase);
         }
@@ -177,7 +178,7 @@ public static class ClientPolicyMatcher
         return (networkBytes[fullBytes] & mask) == (addressBytes[fullBytes] & mask);
     }
 
-    /// <summary>单段通配（* 匹配任意字符序列），避免每请求编译正则</summary>
+    /// <summary>通配匹配（* 不跨越路径分隔符），避免每请求编译正则</summary>
     private static bool MatchWildcard(string pattern, string value)
     {
         var p = 0;
@@ -201,7 +202,7 @@ public static class ClientPolicyMatcher
                 continue;
             }
 
-            if (starIndex >= 0)
+            if (starIndex >= 0 && matchIndex < value.Length && value[matchIndex] != '/')
             {
                 p = starIndex + 1;
                 matchIndex++;

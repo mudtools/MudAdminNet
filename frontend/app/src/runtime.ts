@@ -2,9 +2,10 @@ import type { MobileAppConfig } from '@/config';
 import type { RuntimeMessage } from '@mud/contracts/http';
 import type { RuntimeStorage } from '@mud/core';
 
-import { Dialog, Toast } from '@/adapters/mobile-ui';
-import { APP_CLIENT_ID, resolveAppConfig } from '@/config';
+import { Dialog, showToast } from '@/adapters/mobile-ui';
+import { APP_CLIENT_ID } from '@/config';
 import { createRuntime } from '@mud/core';
+import { brandTokens } from '@mud/styles/theme';
 
 const translations: Record<string, string> = {
   'http.apiRequestFailed': '请求失败，请稍后重试',
@@ -25,16 +26,17 @@ export function translate(key: string) {
 export function showRuntimeMessage({ message, mode, type }: RuntimeMessage) {
   if (mode === 'modal') {
     void Dialog.alert({
-      confirmButtonColor: type === 'error' ? '#ee0a24' : '#1677ff',
+      confirmButtonColor:
+        type === 'error' ? brandTokens.danger : brandTokens.primary,
       message,
       title: type === 'error' ? '操作失败' : '操作成功',
     });
     return;
   }
-  Toast({
+  showToast({
     duration: type === 'error' ? 3000 : 1800,
     message,
-    type,
+    type: type === 'error' ? 'fail' : 'success',
   });
 }
 
@@ -72,10 +74,3 @@ export function createBrowserStorage(namespace: string): RuntimeStorage {
       window.localStorage.setItem(`${prefix}${key}`, value),
   };
 }
-
-export const mobileConfig = resolveAppConfig(
-  import.meta.env,
-  import.meta.env.MODE,
-);
-export const appStorage = createBrowserStorage(mobileConfig.namespace);
-export const runtime = createMobileRuntime(mobileConfig, appStorage);

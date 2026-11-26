@@ -31,6 +31,9 @@ public interface ISysMenuReader
     /// </summary>
     Task<long> CountBusinessAppMenusAsync(long businessAppId, bool usableOnly, CancellationToken ct = default);
 
+    /// <summary>是否至少存在一个目录链完整、路径有效的业务应用 C 型入口（发布校验）。</summary>
+    Task<bool> HasValidBusinessAppEntryAsync(long businessAppId, CancellationToken ct = default);
+
     /// <summary>取全部目录/菜单类候选行（源 checkRouteConfigUnique 的候选集：menu_type in M/C）</summary>
     Task<IReadOnlyList<SysMenuRouteCandidate>> GetRouteCandidatesAsync(CancellationToken ct = default);
 

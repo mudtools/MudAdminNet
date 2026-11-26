@@ -57,6 +57,8 @@ public static class WorkflowModule
 
         // 引擎运行时（实例/任务/办理人/历史任务）与流转引擎
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();
+        services.AddScoped<IFlowTaskWriteReceiptStore, FlowTaskWriteReceiptStore>();
+        services.AddScoped<FlowTaskWriteCoordinator>();
         services.AddScoped<WorkflowTaskAccessGuard>();
         services.AddScoped<WorkflowAssigneeService>();
         services.AddScoped<IWorkflowCompletionStep, CompletionLoadStep>();

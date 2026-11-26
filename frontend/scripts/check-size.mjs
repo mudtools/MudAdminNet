@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, extname, relative, resolve } from 'node:path';
+import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
@@ -8,14 +8,31 @@ const baselineFile = resolve(root, 'scripts/size-baseline.json');
 const apps = [
   { name: 'admin', directory: resolve(root, 'admin/dist'), base: '/admin/' },
   { name: 'biz', directory: resolve(root, 'home/dist'), base: '/biz/' },
-  { name: 'app', directory: resolve(root, 'app/dist'), base: '/m/' },
+  {
+    name: 'app',
+    directory: resolve(root, 'app/dist'),
+    base: '/m/',
+    exclude: [resolve(root, 'app/dist/app')],
+  },
+  {
+    name: 'app-native',
+    directory: resolve(root, 'app/dist/app'),
+    base: './',
+  },
 ];
 
-function walk(directory) {
-  if (!existsSync(directory)) return [];
+function walk(directory, excluded = []) {
+  if (
+    !existsSync(directory) ||
+    excluded.some(
+      (path) => path === directory || directory.startsWith(`${path}${sep}`),
+    )
+  ) {
+    return [];
+  }
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const full = resolve(directory, entry.name);
-    return entry.isDirectory() ? walk(full) : [full];
+    return entry.isDirectory() ? walk(full, excluded) : [full];
   });
 }
 
@@ -24,7 +41,7 @@ function gzipSize(buffer) {
 }
 
 function measure(app) {
-  const files = walk(app.directory);
+  const files = walk(app.directory, app.exclude);
   const assets = files.filter((file) =>
     ['.css', '.js'].includes(extname(file)),
   );
@@ -112,7 +129,7 @@ if (errors.length > 0) {
   process.exit(1);
 }
 if (rows.length === 0) {
-  console.error('未找到构建产物，请先执行 pnpm build:admin。');
+  console.error('未找到构建产物，请先构建 admin、biz、app H5 与 app native。');
   process.exit(1);
 }
 console.log(['体积检查通过：', ...rows].join('\n'));

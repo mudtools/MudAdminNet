@@ -39,6 +39,9 @@ export interface Menu {
   redirect?: string;
   // 拓展字段
   ext?: string;
+  businessAppId?: null | number | string;
+  domain?: string;
+  mobile?: boolean;
 }
 
 /**

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MobileMessage } from '@/types/mobile';
+import type { MessageCategory, MobileMessage } from '@/types/mobile';
 
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -9,11 +9,14 @@ import {
   Icon,
   List,
   PullRefresh,
+  showToast,
+  Sticky,
+  Tab,
+  Tabs,
   Tag,
-  Toast,
 } from '@/adapters/mobile-ui';
-import { ErrorState } from '@/components/ErrorState';
-import { PageHeader } from '@/components/PageHeader';
+import ErrorState from '@/components/ErrorState.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import { mobileDeepLink } from '@/native/deep-link';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
@@ -23,6 +26,12 @@ const router = useRouter();
 const api = useMobileApi();
 const network = useNetwork();
 const events = useAppEventBus();
+const categories: { name: MessageCategory; title: string }[] = [
+  { name: 'notice', title: '通知' },
+  { name: 'system', title: '系统' },
+  { name: 'workflow', title: '流程' },
+];
+const category = ref<MessageCategory>('notice');
 const items = ref<MobileMessage[]>([]);
 const unreadCount = ref(0);
 const pageNum = ref(1);
@@ -34,35 +43,40 @@ const loadError = ref('');
 let sequence = 0;
 
 async function load(reset = false) {
-  if (loading.value) return;
+  if (loading.value && !reset) return;
+  if (reset) {
+    sequence += 1;
+    pageNum.value = 1;
+    finished.value = false;
+    items.value = [];
+    unreadCount.value = 0;
+  }
   if (!network.online) {
     loadError.value = '网络已断开，无法加载消息。';
     loading.value = false;
     refreshing.value = false;
     return;
   }
-  if (reset) {
-    pageNum.value = 1;
-    finished.value = false;
-    items.value = [];
-  }
   if (finished.value) {
     refreshing.value = false;
     return;
   }
   const current = ++sequence;
+  const requestedCategory = category.value;
+  const requestedPage = pageNum.value;
   loading.value = true;
   loadError.value = '';
   try {
     const page = await api.messages({
-      pageNum: pageNum.value,
+      category: requestedCategory,
+      pageNum: requestedPage,
       pageSize,
     });
-    if (current !== sequence) return;
-    items.value.push(...page.rows);
+    if (current !== sequence || requestedCategory !== category.value) return;
+    items.value.push(...page.items);
     unreadCount.value = page.unreadCount;
-    pageNum.value += 1;
-    finished.value = items.value.length >= page.total;
+    pageNum.value = requestedPage + 1;
+    finished.value = !page.hasMore;
   } catch (reason) {
     if (current === sequence) loadError.value = errorMessage(reason);
   } finally {
@@ -76,14 +90,14 @@ async function load(reset = false) {
 async function open(message: MobileMessage) {
   if (!message.isRead) {
     try {
-      await api.markMessageRead(message.id);
+      await api.markMessageRead(message.messageId);
       message.isRead = true;
       unreadCount.value = Math.max(0, unreadCount.value - 1);
     } catch {
-      Toast('标记已读失败，请稍后重试');
+      showToast('标记已读失败，请稍后重试');
     }
   }
-  const link = mobileDeepLink(message.link);
+  const link = mobileDeepLink(message.path);
   if (link) void router.push(link);
 }
 
@@ -91,13 +105,7 @@ const removeChanged = events.on('messages:changed', () => void load(true));
 const removeNetwork = events.on('network:change', (online) => {
   if (online && loadError.value) void load(true);
 });
-watch(
-  () => network.online,
-  (online) => {
-    if (online && !items.value.length && !finished.value) void load(true);
-  },
-  { immediate: true },
-);
+watch(category, () => void load(true), { immediate: true });
 onBeforeUnmount(() => {
   sequence += 1;
   removeChanged();
@@ -112,6 +120,16 @@ onBeforeUnmount(() => {
       <Icon name="bullhorn-o" />
       <span>H5 使用消息中心接收通知；APP 同时接收原生推送。</span>
     </div>
+    <Sticky>
+      <Tabs v-model:active="category">
+        <Tab
+          v-for="item in categories"
+          :key="item.name"
+          :name="item.name"
+          :title="item.title"
+        />
+      </Tabs>
+    </Sticky>
     <PullRefresh v-model="refreshing" @refresh="load(true)">
       <List
         v-model:loading="loading"
@@ -122,7 +140,7 @@ onBeforeUnmount(() => {
       >
         <button
           v-for="message in items"
-          :key="message.id"
+          :key="message.messageId"
           class="message-card"
           :class="{ unread: !message.isRead }"
           type="button"
@@ -139,7 +157,9 @@ onBeforeUnmount(() => {
               ><time>{{ formatDateTime(message.createTime) }}</time></span
             >
             <span class="message-content">{{ message.content }}</span>
-            <Tag plain type="primary">{{ message.type }}</Tag>
+            <Tag plain type="primary">{{
+              categories.find((item) => item.name === message.category)?.title
+            }}</Tag>
           </span>
           <i v-if="!message.isRead" class="unread-dot" aria-label="未读" />
         </button>
@@ -158,7 +178,7 @@ onBeforeUnmount(() => {
         </div>
       </List>
     </PullRefresh>
-    <p class="unread-total">未读 {{ unreadCount }} 条</p>
+    <p class="unread-total">当前分类未读 {{ unreadCount }} 条</p>
   </div>
 </template>
 
@@ -228,7 +248,7 @@ onBeforeUnmount(() => {
 
 .message-title time {
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--van-text-color-3);
 }
 

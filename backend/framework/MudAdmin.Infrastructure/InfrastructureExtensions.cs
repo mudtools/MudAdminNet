@@ -79,7 +79,8 @@ public static partial class InfrastructureExtensions
         services.TryAddSingleton<IPushSessionManager, Push.NullPushSessionManager>();
 
         // 跨模块消息服务（落库消息盒子 + 主题广播；SSE 实现 IPushSessionManager 由宿主持有）
-        services.AddScoped<IMessageService, SysMessageService>();
+        services.AddScoped<SysMessageService>();
+        services.AddScoped<IMessageService, NativePushMessageService>();
 
         // 单据编号取号端口：模块（工作流/业务模块）只依赖 Contracts，实现在 Application
         services.AddScoped<IBillCodeGenerator, BillCodeGenerator>();

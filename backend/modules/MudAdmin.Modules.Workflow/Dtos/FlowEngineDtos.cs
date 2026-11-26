@@ -112,6 +112,9 @@ public class FlowExecuteHandleBo
 
     /// <summary>通知内容</summary>
     public string? Notice { get; set; }
+
+    /// <summary>移动只读办理：忽略请求体表单值，服务端沿用实例当前表单数据后重新校验</summary>
+    public bool PreserveFormData { get; set; }
 }
 
 /// <summary>终止任务入参（对应源 terminationTask）</summary>

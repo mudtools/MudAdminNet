@@ -16,6 +16,7 @@ namespace MudAdmin.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("auth")]
+[ClientAccess("admin,biz", "pc,app")]
 public sealed class AuthController(IMediator mediator) : ControllerBase
 {
     /// <summary>登录（POST /auth/login，body=LoginBody，grantType 路由到 IAuthStrategy；源 @ApiEncrypt 加密请求体）</summary>
@@ -61,6 +62,8 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
 
     /// <summary>签发入口票据（POST /auth/entry/ticket；登录，60 秒一次性）</summary>
     [HttpPost("entry/ticket")]
+    [OperLog("入口切换", BusinessType.Other, Action = "签发入口票据", Target = "业务入口",
+        IsSaveRequestData = false, IsSaveResponseData = false)]
     [Authorize]
     public async Task<R<MudAdmin.Api.Contracts.Dtos.Auth.EntryTicketVo>> EntryTicket(
         [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryTicketBody body, CancellationToken ct)
@@ -68,6 +71,8 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
 
     /// <summary>兑换入口票据（POST /auth/entry/exchange；匿名，GETDEL 原子消费）</summary>
     [HttpPost("entry/exchange")]
+    [OperLog("入口切换", BusinessType.Other, Action = "兑换入口票据", Target = "业务入口",
+        IsSaveRequestData = false, IsSaveResponseData = false)]
     [AllowAnonymous]
     public async Task<R<LoginVo>> EntryExchange(
         [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryExchangeBody body, CancellationToken ct)

@@ -2,14 +2,11 @@ import type { Preferences } from '@mud/core/preferences';
 
 import {
   defineOverridesPreferences,
-  LocalStorageDriver,
   PreferenceManager,
   usePreferences as useSharedPreferences,
 } from '@mud/core';
 
-export const preferencesManager = new PreferenceManager(
-  new LocalStorageDriver(),
-);
+export const preferencesManager = new PreferenceManager();
 
 export const {
   clearCache,

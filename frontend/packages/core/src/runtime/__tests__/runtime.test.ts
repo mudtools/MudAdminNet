@@ -53,6 +53,8 @@ describe('applicationRuntime', () => {
     await admin.http.get('/admin');
     await biz.http.get('/biz');
 
+    expect(admin.clientId).toBe('admin');
+    expect(biz.clientId).toBe('biz');
     expect(requests[0]?.headers.get('Authorization')).toBe(
       'Bearer admin-token',
     );

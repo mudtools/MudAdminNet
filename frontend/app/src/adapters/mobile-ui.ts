@@ -13,11 +13,12 @@ export {
   NavBar,
   Popup,
   PullRefresh,
+  showToast,
   Sticky,
+  Tab,
   Tabbar,
   TabbarItem,
   Tabs,
   Tag,
-  Toast,
   Uploader,
 } from '@/ui';

@@ -209,8 +209,9 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         {
             ConfigureDomain(domain ?? Domain, mobile ?? Mobile);
         }
-        if (businessAppId.HasValue)
+        if (IsRouteContainer())
         {
+            // PUT 的 null 表示显式解除归属；按钮仍由命令处理器从父节点继承边界。
             AssignToBusinessApp(businessAppId);
         }
     }

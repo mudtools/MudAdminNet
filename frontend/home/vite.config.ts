@@ -10,6 +10,10 @@ export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       '@': resolve(import.meta.dirname, 'src'),
+      crypto: resolve(
+        import.meta.dirname,
+        '../internal/vite-config/src/shims/crypto.ts',
+      ),
     },
   },
   server: {

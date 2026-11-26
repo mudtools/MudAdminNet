@@ -57,6 +57,10 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             int pageSize, CancellationToken ct = default)
             => throw new NotSupportedException();
 
+        public Task<DirectoryUserOptionPage> ListWorkflowUserOptionsAsync(string? code, string? name,
+            long? deptId, int pageNum, int pageSize, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<DirectoryPage> ListRolesAsync(string? code, string? name, int pageNum, int pageSize,
             CancellationToken ct = default)
             => throw new NotSupportedException();

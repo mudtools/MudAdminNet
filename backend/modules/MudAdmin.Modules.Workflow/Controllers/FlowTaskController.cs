@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Utils;
+using MudAdmin.SharedKernel.Web;
 
 using MudAdmin.SharedKernel.Log;
 
@@ -18,6 +19,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 [OperLog("流程任务")]
 [Route("workflow/task")]
 [Authorize]
+[ClientAccess("admin,biz", "pc,app")]
 public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 {
     /// <summary>我的待办（GET /workflow/task/pageByTaskWait）</summary>
@@ -49,6 +51,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>全部待办（GET /workflow/task/pageByAllTaskWait）</summary>
     [OperLog("流程任务", BusinessType.Other, Action = "查询全部待办", Target = "流程任务")]
     [HttpGet("pageByAllTaskWait")]
+    [ClientAccess("admin", "pc")]
     [RequirePermission("workflow:task:all")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByAllTaskWait([FromQuery] FlowTaskBo task,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
@@ -62,6 +65,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>全部已办（GET /workflow/task/pageByAllTaskFinish）</summary>
     [OperLog("流程任务", BusinessType.Other, Action = "查询全部已办", Target = "流程任务")]
     [HttpGet("pageByAllTaskFinish")]
+    [ClientAccess("admin", "pc")]
     [RequirePermission("workflow:task:all")]
     public async Task<R<PageResult<FlowHisTaskVo>>> PageByAllTaskFinish([FromQuery] FlowTaskBo task,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
@@ -94,6 +98,13 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
         task.EndTime = QueryDateRange.EndExclusive(end);
     }
 
+    /// <summary>移动任务只读详情与可用动作（待办 id 或已办/抄送历史任务 id）</summary>
+    [OperLog("流程任务", BusinessType.Other, Action = "查询移动任务详情", Target = "流程任务", TargetRouteKey = "taskId")]
+    [HttpGet("mobile/{taskId:long}")]
+    [RequirePermission("workflow:task:list")]
+    public async Task<R<MobileTaskDetailVo>> GetMobileTask(long taskId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetMobileTaskQuery(taskId), ct));
+
     /// <summary>任务详情（GET /workflow/task/getTask/{taskId}）</summary>
     [OperLog("流程任务", BusinessType.Other, Action = "查询任务详情", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("getTask/{taskId:long}")]
@@ -118,17 +129,22 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>办理任务（POST /workflow/task/completeTask：通过/退回/任意跳转）</summary>
     [HttpPost("completeTask")]
-    [RepeatSubmit]
+    [RepeatSubmit(UseIdempotencyKey = true)]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "完成任务", Target = "流程任务")]
-    public async Task<R<bool>> CompleteTask([FromBody] FlowCompleteBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new CompleteFlowTaskCommand(body), ct));
+    public async Task<R<bool>> CompleteTask([FromBody] FlowCompleteBo body,
+        [FromHeader(Name = "X-Expected-Version")] string? expectedVersion,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CompleteFlowTaskCommand(body,
+            FlowTaskWriteCoordinator.ParseExpectedVersion(expectedVersion),
+            FlowTaskWriteCoordinator.NormalizeIdempotencyKey(idempotencyKey)), ct));
 
     /// <summary>
     /// 批量审批（POST /workflow/task/batchApprove；本端新增）：
     /// 逐条独立事务通过，返回成功条数与失败明细（部分失败不影响成功项）。
     /// </summary>
     [HttpPost("batchApprove")]
+    [ClientAccess("admin", "pc")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:batch")]
     [OperLog("流程任务", BusinessType.Update, Action = "批量审批", Target = "流程任务")]
@@ -137,6 +153,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>终止流程（POST /workflow/task/terminationTask）</summary>
     [HttpPost("terminationTask")]
+    [ClientAccess("admin", "pc")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "终止流程", Target = "流程实例")]
@@ -159,12 +176,15 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>任务协作操作（POST /workflow/task/taskOperation/{taskOperation}：delegateTask/transferTask/addSignature/reductionSignature）</summary>
     [HttpPost("taskOperation/{taskOperation}")]
-    [RepeatSubmit]
+    [RepeatSubmit(UseIdempotencyKey = true)]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "任务操作", Target = "流程任务", TargetRouteKey = "taskOperation")]
     public async Task<R<bool>> TaskOperation(string taskOperation, [FromBody] FlowTaskOperationBo body,
-        CancellationToken ct)
-        => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskOperation, body), ct));
+        [FromHeader(Name = "X-Expected-Version")] string? expectedVersion,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken ct)
+        => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskOperation, body,
+            FlowTaskWriteCoordinator.ParseExpectedVersion(expectedVersion),
+            FlowTaskWriteCoordinator.NormalizeIdempotencyKey(idempotencyKey)), ct));
 
     /// <summary>驳回到申请人（POST /workflow/task/backProcess）</summary>
     [HttpPost("backProcess")]
@@ -179,6 +199,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// 按"已办"历史任务 id 撤回自己刚办结的任务，流程回到该节点重新待办。
     /// </summary>
     [HttpPost("takeBack")]
+    [ClientAccess("admin", "pc")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "撤回任务", Target = "流程任务")]
@@ -211,6 +232,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// 管理员跳过当前待办直接落到指定审批节点，目标节点白名单与状态合法性由引擎判定。
     /// </summary>
     [HttpPost("jump")]
+    [ClientAccess("admin", "pc")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "强制跳转", Target = "流程实例")]
@@ -220,12 +242,14 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>强制跳转候选节点（GET /workflow/task/getJumpTaskNode/{taskId}；当前定义的中间节点）</summary>
     [OperLog("流程任务", BusinessType.Other, Action = "查询跳转节点", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("getJumpTaskNode/{taskId:long}")]
+    [ClientAccess("admin", "pc")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetJumpTaskNode(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetJumpTargetNodesQuery(taskId), ct));
 
     /// <summary>批量改派（PUT /workflow/task/updateAssignee/{userId}）</summary>
     [HttpPut("updateAssignee/{userId}")]
+    [ClientAccess("admin", "pc")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "变更办理人", Target = "流程任务", TargetRouteKey = "userId")]
@@ -235,6 +259,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>催办（POST /workflow/task/urgeTask；返回通知人数）</summary>
     [HttpPost("urgeTask")]
+    [ClientAccess("admin", "pc")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "催办任务", Target = "流程任务")]

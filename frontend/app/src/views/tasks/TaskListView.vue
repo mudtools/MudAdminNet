@@ -13,8 +13,8 @@ import {
   Tabs,
   Tag,
 } from '@/adapters/mobile-ui';
-import { ErrorState } from '@/components/ErrorState';
-import { PageHeader } from '@/components/PageHeader';
+import ErrorState from '@/components/ErrorState.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { useAppEventBus, useNetwork, useProjection } from '@/utils/inject';
@@ -42,33 +42,36 @@ const pageSize = 15;
 let requestSequence = 0;
 
 async function load(reset = false) {
-  if (loading.value) return;
+  if (loading.value && !reset) return;
+  if (reset) {
+    requestSequence += 1;
+    pageNum.value = 1;
+    finished.value = false;
+    items.value = [];
+  }
   if (!network.online) {
     loadError.value = '网络已断开，请恢复连接后重试。';
     loading.value = false;
     refreshing.value = false;
     return;
   }
-  if (reset) {
-    pageNum.value = 1;
-    finished.value = false;
-    items.value = [];
-  }
   if (finished.value) {
     refreshing.value = false;
     return;
   }
   const sequence = ++requestSequence;
+  const requestedKind = kind.value;
+  const requestedPage = pageNum.value;
   loading.value = true;
   loadError.value = '';
   try {
-    const page = await projection.list(kind.value, {
-      pageNum: pageNum.value,
+    const page = await projection.list(requestedKind, {
+      pageNum: requestedPage,
       pageSize,
     });
-    if (sequence !== requestSequence) return;
+    if (sequence !== requestSequence || requestedKind !== kind.value) return;
     items.value.push(...page.items);
-    pageNum.value += 1;
+    pageNum.value = requestedPage + 1;
     finished.value = items.value.length >= page.total;
   } catch (reason) {
     if (sequence !== requestSequence) return;

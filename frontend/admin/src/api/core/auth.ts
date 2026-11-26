@@ -1,7 +1,17 @@
+import type {
+  AuthEntryConfig,
+  AuthEntryTicket,
+  AuthLoginResult,
+} from '@mud/core';
+
 import { useAppConfig } from '@/hooks';
 import { alovaInstance } from '@/utils/http';
+import { createAuthEntryApi } from '@mud/core';
 
 const { clientId } = useAppConfig(import.meta.env, import.meta.env.PROD);
+const entryApi = createAuthEntryApi(alovaInstance);
+
+export type { AuthEntryConfig, AuthEntryTicket, AuthLoginResult };
 
 /**
  * 登录类型
@@ -13,7 +23,10 @@ export type GrantType = 'email' | 'password' | 'sms' | 'social' | 'xcx';
  * 账号密码登录表单参数
  */
 export interface LoginAndRegisterParams {
+  clientVersion?: string;
   code?: string;
+  deviceId?: string;
+  deviceType?: string;
   grantType: GrantType;
   password: string;
   username: string;
@@ -28,6 +41,9 @@ export namespace AuthApi {
    */
   export interface BaseLoginParams {
     clientId?: string;
+    clientVersion?: string;
+    deviceId?: string;
+    deviceType?: string;
     grantType: GrantType;
   }
 
@@ -69,11 +85,28 @@ export namespace AuthApi {
   // }
 
   /** 登录接口返回值 */
-  export interface LoginResult {
-    access_token: string;
-    client_id: string;
-    expire_in: number;
+  export type LoginResult = AuthLoginResult;
+}
+
+function getClientDeviceId(client: string) {
+  const key = `mud:${client}:device-id`;
+  const cached = localStorage.getItem(key);
+  if (cached) {
+    return cached;
   }
+  const suffix =
+    typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+          byte.toString(16).padStart(2, '0'),
+        ).join('');
+  const value = `pc-${suffix}`;
+  localStorage.setItem(key, value);
+  return value;
+}
+
+function getLoginDeviceId() {
+  return getClientDeviceId(clientId);
 }
 
 /**
@@ -82,11 +115,51 @@ export namespace AuthApi {
 export async function loginApi(data: AuthApi.LoginParams) {
   return alovaInstance.post<AuthApi.LoginResult>(
     '/auth/login',
-    { ...data, clientId },
+    {
+      ...data,
+      clientId,
+      clientVersion:
+        data.clientVersion ?? (import.meta.env.VITE_APP_VERSION || '1.0.0'),
+      deviceId: data.deviceId ?? getLoginDeviceId(),
+      deviceType: data.deviceType ?? 'pc',
+    },
     {
       encrypt: true,
+      withToken: false,
     },
   );
+}
+
+export function authEntryConfig(data: {
+  clientId?: string;
+  deviceType?: string;
+}) {
+  return entryApi.getConfig(data);
+}
+
+export function authEntryTicket(data: {
+  clientVersion?: string;
+  deviceId?: string;
+  targetClientId?: string;
+}) {
+  return entryApi.issueTicket(data);
+}
+
+export function authEntryExchange(data: {
+  clientVersion?: string;
+  deviceId?: string;
+  targetClientId?: string;
+  ticket?: string;
+}) {
+  return entryApi.exchange(data);
+}
+
+export function issueBizEntryTicket() {
+  return authEntryTicket({
+    clientVersion: import.meta.env.VITE_APP_VERSION || '1.0.0',
+    deviceId: getClientDeviceId('mud-biz-2026'),
+    targetClientId: 'mud-biz-2026',
+  });
 }
 
 /**

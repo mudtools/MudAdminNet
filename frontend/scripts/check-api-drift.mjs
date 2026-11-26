@@ -64,6 +64,14 @@ function propertyName(name) {
     : undefined;
 }
 
+function allMemberInitializers(expression) {
+  const value = unwrap(expression);
+  if (!value || !ts.isObjectLiteralExpression(value)) return [];
+  return value.properties.flatMap((property) =>
+    ts.isPropertyAssignment(property) ? [property.initializer] : [],
+  );
+}
+
 function memberInitializer(expression, name) {
   const value = unwrap(expression);
   if (!value) return undefined;
@@ -139,15 +147,18 @@ function resolvePaths(expression, scopes, seen = new Set()) {
   }
   if (ts.isElementAccessExpression(value)) {
     const key = unwrap(value.argumentExpression);
-    if (!key || !ts.isStringLiteral(key)) return [];
     const declaration = scopes
       .find((scope) => scope.has(value.expression.text))
       ?.get(value.expression.text);
     if (!declaration || seen.has(declaration)) return [];
-    const initializer = memberInitializer(declaration, key.text);
-    return initializer
-      ? resolvePaths(initializer, scopes, new Set(seen).add(declaration))
-      : [];
+    const nextSeen = new Set(seen).add(declaration);
+    if (key && ts.isStringLiteral(key)) {
+      const initializer = memberInitializer(declaration, key.text);
+      return initializer ? resolvePaths(initializer, scopes, nextSeen) : [];
+    }
+    return allMemberInitializers(declaration).flatMap((initializer) =>
+      resolvePaths(initializer, scopes, nextSeen),
+    );
   }
   return [];
 }
@@ -205,11 +216,13 @@ function hasOperation(method, path) {
       ),
   );
 }
-const apiRoots = ['admin', 'home', 'app'].map((app) =>
-  resolve(root, app, 'src/api'),
-);
+const apiRoots = [
+  resolve(root, 'admin/src/api'),
+  resolve(root, 'home/src/api'),
+  resolve(root, 'app/src'),
+];
 const files = apiRoots
-  .flatMap(walk)
+  .flatMap((directory) => walk(directory))
   .filter((file) => ['.js', '.mjs', '.ts', '.tsx'].includes(extname(file)));
 const calls = [];
 
@@ -233,7 +246,10 @@ for (const file of files) {
       let method;
       if (ts.isPropertyAccessExpression(node.expression)) {
         const receiver = node.expression.expression;
-        if (ts.isIdentifier(receiver) && receiver.text === 'alovaInstance') {
+        if (
+          ts.isIdentifier(receiver) &&
+          ['alovaInstance', 'client'].includes(receiver.text)
+        ) {
           method = httpMethods.get(node.expression.name.text.toLowerCase());
         }
       } else if (

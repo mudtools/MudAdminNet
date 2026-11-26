@@ -30,6 +30,12 @@ public sealed class RepeatSubmitMiddleware(RequestDelegate next)
             await next(context);
             return;
         }
+        if (attribute.UseIdempotencyKey
+            && !string.IsNullOrWhiteSpace(context.Request.Headers["Idempotency-Key"]))
+        {
+            await next(context);
+            return;
+        }
 
         var key = await CreateKeyAsync(context, userId);
 

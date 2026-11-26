@@ -1,7 +1,8 @@
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
+import { WORKFLOW_TASK_STALE } from '@mud/workflow/core';
 
 export class TaskStaleError extends Error {
-  readonly code = 'TASK_STALE';
+  readonly code = WORKFLOW_TASK_STALE;
 
   constructor(message = '任务已被他人办理，请刷新后重试。') {
     super(message);

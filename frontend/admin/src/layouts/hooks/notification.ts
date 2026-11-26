@@ -32,10 +32,6 @@ export function useNotification() {
   });
   const currentTab = ref('system');
 
-  function handleViewAll() {
-    window.message.warning('暂未开放');
-  }
-
   const router = useRouter();
   function navigateTo(
     link: string,
@@ -78,7 +74,6 @@ export function useNotification() {
     notifyStore,
     notificationTabList,
     currentTab,
-    handleViewAll,
     handleNotificationClick,
     isPreviewOpen,
     NoticePreviewModal,

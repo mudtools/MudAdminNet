@@ -24,6 +24,7 @@ public class RepeatSubmitMiddlewareTests
 
         public bool SetIfNotExistsResult { get; set; } = true;
         public string? LastKey { get; private set; }
+        public int NextCalls { get; set; }
 
         public Task<T?> GetAsync<T>(string key, CancellationToken ct = default)
             => Task.FromResult(_store.TryGetValue(key, out var value) ? (T?)value : default);
@@ -153,10 +154,9 @@ public class RepeatSubmitMiddlewareTests
     private static (RepeatSubmitMiddleware Middleware, FakeCache Cache) Build(bool acquire = true)
     {
         var cache = new FakeCache { SetIfNotExistsResult = acquire };
-        var calls = 0;
         var middleware = new RepeatSubmitMiddleware(_ =>
         {
-            calls++;
+            cache.NextCalls++;
             return Task.CompletedTask;
         });
         return (middleware, cache);
@@ -242,6 +242,45 @@ public class RepeatSubmitMiddlewareTests
 
         await middleware.InvokeAsync(context, cache, new FakeCurrentUser(User()));
 
+        Assert.Equal(200, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task 业务幂等端点带幂等头时应跳过弱防重并继续办理()
+    {
+        var context = BuildContext("{}", new RepeatSubmitAttribute { UseIdempotencyKey = true }, loggedIn: true);
+        context.Request.Headers["Idempotency-Key"] = "mobile-write-key";
+        var (middleware, cache) = Build(acquire: false);
+
+        await middleware.InvokeAsync(context, cache, new FakeCurrentUser(User()));
+
+        Assert.Equal(1, cache.NextCalls);
+        Assert.Null(cache.LastKey);
+        Assert.Equal(200, context.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false, "mobile-write-key")]
+    [InlineData(true, null)]
+    [InlineData(true, "")]
+    [InlineData(true, " ")]
+    public async Task 未启用业务幂等或缺少有效幂等头时仍应执行弱防重(
+        bool useIdempotencyKey, string? idempotencyKey)
+    {
+        var context = BuildContext("{}", new RepeatSubmitAttribute
+        {
+            UseIdempotencyKey = useIdempotencyKey
+        }, loggedIn: true);
+        if (idempotencyKey is not null)
+        {
+            context.Request.Headers["Idempotency-Key"] = idempotencyKey;
+        }
+        var (middleware, cache) = Build(acquire: false);
+
+        await middleware.InvokeAsync(context, cache, new FakeCurrentUser(User()));
+
+        Assert.Equal(0, cache.NextCalls);
+        Assert.NotNull(cache.LastKey);
         Assert.Equal(200, context.Response.StatusCode);
     }
 

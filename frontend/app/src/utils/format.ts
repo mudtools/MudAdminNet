@@ -1,5 +1,5 @@
-export function formatDateTime(value?: null | string) {
-  if (!value) return '-';
+export function formatDateTime(value?: null | number | string) {
+  if (value === null || value === undefined || value === '') return '-';
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value

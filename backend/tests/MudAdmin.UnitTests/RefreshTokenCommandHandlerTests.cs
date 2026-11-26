@@ -89,6 +89,47 @@ public class RefreshTokenCommandHandlerTests
     }
 
     [Fact]
+    public async Task 创建访问令牌前应写入刷新记录中的客户端与设备字段()
+    {
+        var (handler, tokens, _) = Build();
+        tokens.RedeemRefreshTokenAsync("r1", Arg.Any<CancellationToken>())
+            .Returns(new RefreshTokenInfo(100, "old-access", "c1", "admin", "device-1", "1.0.0"));
+        var stale = User();
+        stale.ClientId = "stale-client";
+        stale.ClientKey = "stale-client";
+        stale.DeviceType = "app";
+        stale.DeviceId = "stale-device";
+        stale.ClientVersion = "0.1.0";
+        tokens.LoadSessionAsync("old-access", Arg.Any<CancellationToken>()).Returns(stale);
+
+        LoginUser? snapshot = null;
+        tokens.CreateAccessTokenAsync(Arg.Any<LoginUser>(), "c1", Arg.Any<long>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var user = call.Arg<LoginUser>();
+                snapshot = new LoginUser
+                {
+                    ClientId = user.ClientId,
+                    ClientKey = user.ClientKey,
+                    DeviceType = user.DeviceType,
+                    DeviceId = user.DeviceId,
+                    ClientVersion = user.ClientVersion
+                };
+                return Task.FromResult("new-access");
+            });
+
+        await handler.Handle(new RefreshTokenCommand("r1", "1.1.0"), CancellationToken.None);
+
+        Assert.NotNull(snapshot);
+        Assert.Equal("c1", snapshot.ClientId);
+        Assert.Equal("c1", snapshot.ClientKey);
+        Assert.Equal("pc", snapshot.DeviceType);
+        Assert.Equal("device-1", snapshot.DeviceId);
+        Assert.Equal("1.1.0", snapshot.ClientVersion);
+    }
+
+    [Fact]
     public async Task 会话过期应重建新鲜快照()
     {
         var (handler, tokens, sessions) = Build();

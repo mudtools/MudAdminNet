@@ -37,6 +37,7 @@
   "devDependencies": {
     "@types/lodash-es": "catalog:",
     "@vben/tsconfig": "workspace:*",
+    "@vitejs/plugin-vue": "catalog:",
     "happy-dom": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

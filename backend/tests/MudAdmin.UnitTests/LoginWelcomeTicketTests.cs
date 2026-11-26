@@ -31,7 +31,7 @@ public class LoginWelcomeTicketTests
         return reader;
     }
 
-    private static (LoginTokenIssuer Issuer, ICacheStore Cache) Build(ICacheStore? cache = null)
+    private static (LoginTokenIssuer Issuer, ICacheStore Cache, ITokenService Tokens) Build(ICacheStore? cache = null)
     {
         var tokens = Substitute.For<ITokenService>();
         tokens.CreateAccessTokenAsync(Arg.Any<LoginUser>(), Arg.Any<string>(), Arg.Any<long>(),
@@ -41,7 +41,7 @@ public class LoginWelcomeTicketTests
         var store = cache ?? Substitute.For<ICacheStore>();
         var issuer = new LoginTokenIssuer(tokens, TimeProvider.System, store, PolicyReader(),
             NullLogger<LoginTokenIssuer>.Instance);
-        return (issuer, store);
+        return (issuer, store, tokens);
     }
 
     private static LoginUser User(long? userId = 100)
@@ -50,7 +50,7 @@ public class LoginWelcomeTicketTests
     [Fact]
     public async Task 登录签发应写入带TTL的一次性票据()
     {
-        var (issuer, cache) = Build();
+        var (issuer, cache, _) = Build();
 
         await issuer.IssueAsync(User(), "c1", null, null);
 
@@ -64,12 +64,50 @@ public class LoginWelcomeTicketTests
     [Fact]
     public async Task 用户标识缺失时不得写入票据()
     {
-        var (issuer, cache) = Build();
+        var (issuer, cache, _) = Build();
 
         await issuer.IssueAsync(User(userId: null), "c1", null, null);
 
         await cache.DidNotReceive().SetAsync(
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 创建访问令牌前应设置真实客户端与设备字段()
+    {
+        var (issuer, _, tokens) = Build();
+        var user = User();
+        user.ClientId = "stale-client";
+        user.ClientKey = "stale-client";
+        user.DeviceType = "app";
+        user.DeviceId = "stale-device";
+        user.ClientVersion = "0.1.0";
+
+        LoginUser? snapshot = null;
+        tokens.CreateAccessTokenAsync(Arg.Any<LoginUser>(), "c1", Arg.Any<long>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var source = call.Arg<LoginUser>();
+                snapshot = new LoginUser
+                {
+                    ClientId = source.ClientId,
+                    ClientKey = source.ClientKey,
+                    DeviceType = source.DeviceType,
+                    DeviceId = source.DeviceId,
+                    ClientVersion = source.ClientVersion
+                };
+                return Task.FromResult("access");
+            });
+
+        await issuer.IssueAsync(user, "c1", "device-1", "2.0.0");
+
+        Assert.NotNull(snapshot);
+        Assert.Equal("c1", snapshot.ClientId);
+        Assert.Equal("c1", snapshot.ClientKey);
+        Assert.Equal("pc", snapshot.DeviceType);
+        Assert.Equal("device-1", snapshot.DeviceId);
+        Assert.Equal("2.0.0", snapshot.ClientVersion);
     }
 
     [Fact]
@@ -79,7 +117,7 @@ public class LoginWelcomeTicketTests
         cache.When(c => c.SetAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<TimeSpan?>(),
                 Arg.Any<CancellationToken>()))
             .Do(_ => throw new InvalidOperationException("缓存不可用"));
-        var (issuer, _) = Build(cache);
+        var (issuer, _, _) = Build(cache);
 
         var vo = await issuer.IssueAsync(User(), "c1", null, null);
 

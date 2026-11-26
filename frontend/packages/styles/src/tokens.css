@@ -1,3 +1,28 @@
 :root {
+  /* 品牌与图表色：所有应用和主题消费方的唯一颜色来源。 */
   --mud-color-primary: #1677ff;
+  --mud-color-primary-hover: #4096ff;
+  --mud-color-primary-gradient-end: #4c8dff;
+  --mud-color-success: #52c41a;
+  --mud-color-warning: #faad14;
+  --mud-color-danger: #ff4d4f;
+  --mud-color-purple: #722ed1;
+  --mud-color-cyan: #13c2c2;
+  --mud-color-neutral: #8c8c8c;
+
+  /* 移动端语义色与基础尺寸。 */
+  --mud-color-text: #1f2937;
+  --mud-color-text-secondary: #4b5563;
+  --mud-color-text-tertiary: #8b95a5;
+  --mud-color-background: #f5f7fa;
+  --mud-color-surface: #fff;
+  --mud-color-border: #e5e7eb;
+  --mud-color-active: #f2f4f7;
+  --mud-radius-medium: 8px;
+  --mud-radius-large: 12px;
+  --mud-font-size-medium: 14px;
+  --mud-mobile-nav-height: 46px;
+  --mud-mobile-tabbar-height: 50px;
+  --mud-mobile-touch-target: 44px;
+  --mud-mobile-page-gutter: 16px;
 }

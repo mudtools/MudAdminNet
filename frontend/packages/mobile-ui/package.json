@@ -12,12 +12,8 @@
   ],
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
+      "types": "./src/index.ts",
       "default": "./src/index.ts"
-    },
-    "./full": {
-      "types": "./src/full.d.ts",
-      "default": "./src/full.ts"
     },
     "./styles.css": {
       "types": "./src/styles/index.css",

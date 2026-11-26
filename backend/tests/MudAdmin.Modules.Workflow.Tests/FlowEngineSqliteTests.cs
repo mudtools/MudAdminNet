@@ -86,8 +86,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();
         raw.CodeFirst.SyncStructure<FlowTask>();
+        raw.CodeFirst.SyncStructure<FlowTaskWriteReceipt>();
         raw.CodeFirst.SyncStructure<FlowTaskUser>();
         raw.CodeFirst.SyncStructure<FlowHisTask>();
+        raw.CodeFirst.SyncStructure<FlowCc>();
         raw.CodeFirst.SyncStructure<FlowEventWait>();
         raw.CodeFirst.SyncStructure<FlowToken>();
         raw.CodeFirst.SyncStructure<TestLeave>();
@@ -105,6 +107,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowTriggerDelivery>();
         raw.CodeFirst.SyncStructure<FlowConnector>();
         // 与生产 UniqueIndexInstaller 对齐，验证数据库原子幂等而非仅依赖仓储预查。
+        raw.Ado.ExecuteNonQuery(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uk_flow_task_write_receipt_user_key ON flow_task_write_receipt(user_id, idempotency_key)");
         raw.Ado.ExecuteNonQuery(
             "CREATE UNIQUE INDEX IF NOT EXISTS uk_flow_trigger_record_dedupe ON flow_trigger_record(trigger_id, dedupe_key)");
         raw.Ado.ExecuteNonQuery(

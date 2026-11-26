@@ -2,8 +2,8 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Toast } from '@/adapters/mobile-ui';
-import { ErrorState } from '@/components/ErrorState';
+import { showToast } from '@/adapters/mobile-ui';
+import ErrorState from '@/components/ErrorState.vue';
 import { useNetwork } from '@/utils/inject';
 import { safeRedirect } from '@/utils/route';
 
@@ -14,7 +14,7 @@ const redirect = computed(() => safeRedirect(route.query.redirect));
 
 async function retry() {
   if (!network.online) {
-    Toast('网络仍未恢复，请检查网络设置');
+    showToast('网络仍未恢复，请检查网络设置');
     return;
   }
   await router.replace(redirect.value);

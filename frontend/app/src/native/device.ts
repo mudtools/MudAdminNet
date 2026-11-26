@@ -1,4 +1,4 @@
-import type { DeviceDescriptor } from '@/types/mobile';
+import type { DeviceDescriptor, PushTokenPayload } from '@/types/mobile';
 
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -25,6 +25,25 @@ export function browserDeviceDescriptor(
     deviceType: 'app',
     osName,
     osVersion: 'unknown',
+  };
+}
+
+export function createPushTokenPayload(
+  descriptor: DeviceDescriptor,
+  pushToken: string,
+): PushTokenPayload | undefined {
+  const token = pushToken.trim();
+  const platform = descriptor.osName.trim().toLowerCase();
+  if (!token || (platform !== 'android' && platform !== 'ios')) return;
+
+  return {
+    appVersion: descriptor.appVersion,
+    deviceId: descriptor.deviceId,
+    deviceName: descriptor.deviceName,
+    osName: descriptor.osName,
+    osVersion: descriptor.osVersion,
+    platform,
+    pushToken: token,
   };
 }
 

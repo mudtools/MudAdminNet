@@ -441,6 +441,8 @@ function handleCustomPreferencesUpdate(updates: CustomPreferencesRecord) {
 </template>
 
 <style scoped>
+@reference "@mud/styles/design/theme.css";
+
 :deep(.sticky-tabs-header [role='tablist']) {
   @apply sticky -top-3 z-9999;
 }

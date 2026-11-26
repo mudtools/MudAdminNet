@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Button, Empty, Toast } from '@/adapters/mobile-ui';
+import { Button, Empty, showToast } from '@/adapters/mobile-ui';
 import { useNetwork } from '@/utils/inject';
 
 const props = defineProps<{ code: '403' | '404' | 'error' }>();
@@ -25,7 +25,7 @@ const message = computed(() =>
 
 function retry() {
   if (!network.online) {
-    Toast('网络已断开，请恢复连接后重试');
+    showToast('网络已断开，请恢复连接后重试');
     return;
   }
   if (props.code === 'error' && window.history.length > 1) router.back();

@@ -1,21 +1,27 @@
 <script lang="ts" setup>
+import type { AuthEntryConfig } from '@/api/core/auth';
 import type { CaptchaResponse } from '@/api/core/captcha';
 
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { authEntryConfig } from '@/api/core/auth';
 import { captchaImage } from '@/api/core/captcha';
 import { $t } from '@/locales';
+import { runtime } from '@/runtime';
 import { useAuthStore } from '@/stores';
 import { LockOutlined, UserOutlined } from '@antdv-next/icons';
+import { isClientVersionSupported } from '@mud/core';
 import { cn } from '@mud/foundation';
 import {
+  Alert,
   Button,
   Checkbox,
   Form,
   FormItem,
   Input,
   InputPassword,
+  Spin,
 } from 'antdv-next';
 
 import InputCaptcha from './input-captcha.vue';
@@ -43,6 +49,16 @@ const captchaInfo = ref<CaptchaResponse>({
 });
 // 验证码loading
 const captchaLoading = ref(false);
+const entryConfig = ref<AuthEntryConfig>();
+const entryError = ref('');
+const entryLoading = ref(true);
+const clientVersion = import.meta.env.VITE_APP_VERSION || '1.0.0';
+const passwordLoginEnabled = computed(() =>
+  entryConfig.value?.grantTypes.includes('password'),
+);
+const loginBlocked = computed(
+  () => entryLoading.value || !!entryError.value || !passwordLoginEnabled.value,
+);
 
 const rules = computed(() => {
   const result: Record<string, any[]> = {
@@ -86,16 +102,52 @@ async function loadCaptcha() {
       resp.img = `data:image/png;base64,${resp.img}`;
     }
     captchaInfo.value = resp;
+    return true;
   } catch (error) {
     console.error(error);
+    return false;
   } finally {
     captchaLoading.value = false;
     clearTimeout(delayLoading);
   }
 }
 
+async function loadEntryConfig() {
+  entryLoading.value = true;
+  entryError.value = '';
+  try {
+    const config = await authEntryConfig({
+      clientId: runtime.clientId,
+      deviceType: 'pc',
+    });
+    entryConfig.value = config;
+    if (!config.enabled) {
+      entryError.value = '当前客户端不存在或已停用，请联系管理员';
+      return;
+    }
+    if (!isClientVersionSupported(clientVersion, config.minClientVersion)) {
+      entryError.value = `当前客户端版本过低，请升级至 ${config.minClientVersion} 后重试`;
+      return;
+    }
+    captchaInfo.value = { captchaEnabled: false, img: '', uuid: '' };
+    if (passwordLoginEnabled.value && config.captchaEnabled) {
+      if (!(await loadCaptcha())) {
+        entryError.value = '验证码加载失败，请刷新页面后重试';
+      }
+    }
+  } catch (error) {
+    console.error(error);
+    entryError.value = '无法读取入口配置，请确认服务端已升级后重试';
+  } finally {
+    entryLoading.value = false;
+  }
+}
+
 // 校验通过后(原生 Form 的 finish 仅在校验成功时触发)
 async function handleSubmit() {
+  if (loginBlocked.value) {
+    return;
+  }
   localStorage.setItem(
     REMEMBER_ME_KEY,
     rememberMe.value ? formState.username : '',
@@ -128,8 +180,8 @@ function handleGo(path: string) {
   router.push(path);
 }
 
-onMounted(async () => {
-  await loadCaptcha();
+onMounted(() => {
+  void loadEntryConfig();
 });
 </script>
 
@@ -148,84 +200,101 @@ onMounted(async () => {
       </p>
     </div>
 
-    <Form
-      :model="formState"
-      :rules="rules"
-      class="mb-2"
-      layout="vertical"
-      @finish="handleSubmit"
-    >
-      <FormItem name="username">
-        <Input
-          v-model:value="formState.username"
-          allow-clear
-          class="auth-field"
-          :placeholder="$t('authentication.usernameTip')"
-          size="large"
-        >
-          <template #prefix>
-            <UserOutlined class="text-muted-foreground" />
-          </template>
-        </Input>
-      </FormItem>
-
-      <FormItem name="password">
-        <InputPassword
-          v-model:value="formState.password"
-          class="auth-field"
-          :placeholder="$t('authentication.passwordTip')"
-          size="large"
-        >
-          <template #prefix>
-            <LockOutlined class="text-muted-foreground" />
-          </template>
-        </InputPassword>
-      </FormItem>
-
-      <FormItem v-if="captchaInfo.captchaEnabled" name="code">
-        <InputCaptcha
-          v-model="formState.code"
-          :captcha="captchaInfo.img"
-          :loading="captchaLoading"
-          :placeholder="$t('authentication.code')"
-          class="auth-captcha focus:border-primary"
-          @captcha-click="loadCaptcha"
-        />
-      </FormItem>
-
-      <div class="mb-6 flex justify-between">
-        <Checkbox v-model:checked="rememberMe" name="rememberMe">
-          {{ $t('authentication.rememberMe') }}
-        </Checkbox>
-        <span
-          class="vben-link text-sm font-normal"
-          @click="handleGo('/auth/forget-password')"
-        >
-          {{ $t('authentication.forgetPassword') }}
-        </span>
-      </div>
-
-      <Button
-        :class="
-          cn(
-            { 'cursor-wait': authStore.loginLoading },
-            'auth-submit h-11 rounded-xl text-sm font-medium',
-          )
-        "
-        :disabled="captchaLoading"
-        :loading="authStore.loginLoading"
-        aria-label="login"
-        class="w-full"
-        html-type="submit"
-        size="large"
-        type="primary"
+    <Spin :spinning="entryLoading">
+      <Alert
+        v-if="entryError"
+        class="mb-4"
+        show-icon
+        :message="entryError"
+        type="error"
+      />
+      <Alert
+        v-else-if="entryConfig && !passwordLoginEnabled"
+        class="mb-4"
+        show-icon
+        message="当前入口未开放密码登录，请使用其他登录方式"
+        type="info"
+      />
+      <Form
+        v-if="passwordLoginEnabled"
+        :model="formState"
+        :rules="rules"
+        class="mb-2"
+        layout="vertical"
+        @finish="handleSubmit"
       >
-        {{ $t('common.login') }}
-      </Button>
-    </Form>
+        <FormItem name="username">
+          <Input
+            v-model:value="formState.username"
+            allow-clear
+            class="auth-field"
+            :placeholder="$t('authentication.usernameTip')"
+            size="large"
+          >
+            <template #prefix>
+              <UserOutlined class="text-muted-foreground" />
+            </template>
+          </Input>
+        </FormItem>
+
+        <FormItem name="password">
+          <InputPassword
+            v-model:value="formState.password"
+            class="auth-field"
+            :placeholder="$t('authentication.passwordTip')"
+            size="large"
+          >
+            <template #prefix>
+              <LockOutlined class="text-muted-foreground" />
+            </template>
+          </InputPassword>
+        </FormItem>
+
+        <FormItem v-if="captchaInfo.captchaEnabled" name="code">
+          <InputCaptcha
+            v-model="formState.code"
+            :captcha="captchaInfo.img"
+            :loading="captchaLoading"
+            :placeholder="$t('authentication.code')"
+            class="auth-captcha focus:border-primary"
+            @captcha-click="loadCaptcha"
+          />
+        </FormItem>
+
+        <div class="mb-6 flex justify-between">
+          <Checkbox v-model:checked="rememberMe" name="rememberMe">
+            {{ $t('authentication.rememberMe') }}
+          </Checkbox>
+          <span
+            class="vben-link text-sm font-normal"
+            @click="handleGo('/auth/forget-password')"
+          >
+            {{ $t('authentication.forgetPassword') }}
+          </span>
+        </div>
+
+        <Button
+          :class="
+            cn(
+              { 'cursor-wait': authStore.loginLoading },
+              'auth-submit h-11 rounded-xl text-sm font-medium',
+            )
+          "
+          :disabled="loginBlocked || captchaLoading"
+          :loading="authStore.loginLoading"
+          aria-label="login"
+          class="w-full"
+          html-type="submit"
+          size="large"
+          type="primary"
+        >
+          {{ $t('common.login') }}
+        </Button>
+      </Form>
+    </Spin>
 
     <!-- 第三方登录 -->
-    <OAuthLogin />
+    <OAuthLogin v-if="entryConfig?.grantTypes.includes('social')" />
   </div>
 </template>
 

@@ -199,6 +199,7 @@ public sealed partial class InstallService
         {
             await fsql.Insert(clients).ExecuteAffrowsAsync(cancellationToken);
         }
+        await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, cancellationToken);
 
         var moduleMessages = seedResult.Modules
             .Where(module => !string.IsNullOrWhiteSpace(module.Message))

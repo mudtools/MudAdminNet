@@ -1,4 +1,12 @@
 export {
+  type AuthEntryApi,
+  type AuthEntryConfig,
+  type AuthEntryTicket,
+  type AuthLoginResult,
+  createAuthEntryApi,
+  isClientVersionSupported,
+} from './auth-entry.js';
+export {
   type ApplicationRuntime,
   createRuntime,
   type RuntimeOptions,

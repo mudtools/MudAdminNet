@@ -47,25 +47,35 @@ public sealed class SysMessageService(
         await push.SendMessageAsync(payload, ct);
     }
 
-    public async Task PublishMessageAsync(IReadOnlyList<long> userIds, PushPayload payload,
+    public Task PublishMessageAsync(IReadOnlyList<long> userIds, PushPayload payload,
+        CancellationToken ct = default)
+        => PublishMessageWithStoredPayloadAsync(userIds, payload, ct);
+
+    public async Task<PushPayload?> PublishMessageWithStoredPayloadAsync(IReadOnlyList<long> userIds,
+        PushPayload payload, CancellationToken ct = default)
+    {
+        if (payload is null)
+        {
+            return null;
+        }
+        var stored = await StoreAsync(userIds, payload, ct);
+        await push.PublishMessageAsync(PushDto.Of(userIds, stored), ct);
+        return stored;
+    }
+
+    public Task PublishAllAsync(PushPayload payload, CancellationToken ct = default)
+        => PublishAllWithStoredPayloadAsync(payload, ct);
+
+    public async Task<PushPayload?> PublishAllWithStoredPayloadAsync(PushPayload payload,
         CancellationToken ct = default)
     {
         if (payload is null)
         {
-            return;
-        }
-        var stored = await StoreAsync(userIds, payload, ct);
-        await push.PublishMessageAsync(PushDto.Of(userIds, stored), ct);
-    }
-
-    public async Task PublishAllAsync(PushPayload payload, CancellationToken ct = default)
-    {
-        if (payload is null)
-        {
-            return;
+            return null;
         }
         var stored = await StoreAsync(null, payload, ct);
         await push.PublishAllAsync(stored, ct);
+        return stored;
     }
 
     /// <summary>

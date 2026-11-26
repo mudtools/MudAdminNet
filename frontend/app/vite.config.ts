@@ -11,6 +11,14 @@ export function isNativeBuild(mode: string) {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const nativeBuild = isNativeBuild(mode);
+  if (nativeBuild && !env.VITE_API_BASE_URL) {
+    throw new Error(
+      '原生构建必须通过 VITE_API_BASE_URL 注入完整 HTTPS API 地址。',
+    );
+  }
+  if (nativeBuild && !env.VITE_API_BASE_URL?.startsWith('https://')) {
+    throw new Error('原生构建的 VITE_API_BASE_URL 必须使用 HTTPS。');
+  }
 
   return {
     base: nativeBuild ? './' : '/m/',
@@ -27,7 +35,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       host: '0.0.0.0',
-      port: 5667,
+      port: 5668,
       proxy: {
         '/dev-api': {
           changeOrigin: true,

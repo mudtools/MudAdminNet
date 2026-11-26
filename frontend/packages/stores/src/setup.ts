@@ -33,3 +33,18 @@ export function resetPiniaStores(pinia: Pinia | undefined) {
     store.$reset();
   }
 }
+
+export function createStoreController(clearSession: () => void) {
+  let pinia: Pinia | undefined;
+
+  return {
+    async initStores(app: App, options: InitStoreOptions) {
+      pinia = await installStores(app, options);
+      return pinia;
+    },
+    resetAllStores() {
+      clearSession();
+      resetPiniaStores(pinia);
+    },
+  };
+}

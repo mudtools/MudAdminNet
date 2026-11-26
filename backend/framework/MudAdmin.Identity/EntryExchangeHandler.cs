@@ -44,6 +44,13 @@ public sealed class ExchangeEntryTicketCommandHandler(
             throw new ServiceException(ErrorCodes.DomainMismatch, "入口票据与目标端不匹配");
         }
 
+        var requestedDeviceId = command.Body.DeviceId?.Trim();
+        if (string.IsNullOrEmpty(requestedDeviceId)
+            || !string.Equals(requestedDeviceId, payload.DeviceId, StringComparison.Ordinal))
+        {
+            throw new ServiceException(ErrorCodes.EntryForbidden, "入口票据与设备不匹配");
+        }
+
         var policy = ClientPolicyValidator.RequireEnabled(
             await clientPolicyReader.GetAsync(payload.TargetClientId, cancellationToken), payload.TargetClientId);
         ClientPolicyValidator.Validate(policy, policy.GrantTypes.FirstOrDefault() ?? "password",
@@ -52,13 +59,14 @@ public sealed class ExchangeEntryTicketCommandHandler(
         {
             throw new ServiceException(ErrorCodes.DomainMismatch, "客户端入口已变更，请重新登录");
         }
-        if (!await entryAccessReader.CanEnterAsync(payload.UserId, policy.Domain, policy.DeviceType, cancellationToken))
+        var loginUser = await sessionManager.RebuildAsync(payload.UserId, policy.ClientId, cancellationToken)
+                        ?? throw new NotLoginException();
+        if (!await entryAccessReader.CanEnterAsync(payload.UserId, loginUser.IsSuperAdmin, policy.Domain,
+                policy.DeviceType, cancellationToken))
         {
             throw new ServiceException(ErrorCodes.EntryForbidden, "当前账号没有该入口权限");
         }
 
-        var loginUser = await sessionManager.RebuildAsync(payload.UserId, policy.ClientId, cancellationToken)
-                        ?? throw new NotLoginException();
         return await tokenIssuer.IssueCoreAsync(loginUser, policy.ClientId, policy, payload.DeviceId,
             command.Body.ClientVersion, cancellationToken);
     }

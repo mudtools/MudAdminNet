@@ -1,8 +1,6 @@
-import type {
-  FlowTaskInfo,
-  WorkflowExecutionForm,
-  WorkflowListItem,
-} from '../runtime-types.js';
+import type { FlowHisTaskInfo } from '@mud/contracts/workflow';
+
+import type { FlowTaskInfo, WorkflowExecutionForm } from '../runtime-types.js';
 
 import { describe, expect, it } from 'vitest';
 
@@ -106,9 +104,8 @@ describe('工作流只读投影', () => {
   });
 
   it('时间线仅投影附件 ID 等运行态信息并去重', () => {
-    const history: WorkflowListItem = {
+    const history: FlowHisTaskInfo = {
       ...item,
-      ccUnread: false,
       ext: 'file-1, file-2 file-1',
       taskId: 'his-task-1',
     };

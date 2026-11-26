@@ -15,6 +15,7 @@ namespace MudAdmin.Api.Controllers.System;
 [ApiController]
 [Route("resource/message")]
 [Authorize]
+[ClientAccess("admin,biz", "pc,app")]
 public sealed class SysMessageController(IMediator mediator) : ControllerBase
 {
     /// <summary>当前用户消息盒子（GET /resource/message/box；按分类分页返回）</summary>

@@ -2,8 +2,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 import { Cell, CellGroup, Icon, Tag } from '@/adapters/mobile-ui';
-import { ErrorState } from '@/components/ErrorState';
-import { PageHeader } from '@/components/PageHeader';
+import ErrorState from '@/components/ErrorState.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import { errorMessage } from '@/utils/errors';
 import {
   useAppEventBus,
@@ -11,6 +11,7 @@ import {
   useNetwork,
   useSession,
 } from '@/utils/inject';
+import { brandTokens } from '@mud/styles/theme';
 
 const session = useSession();
 const api = useMobileApi();
@@ -34,7 +35,7 @@ const greeting = computed(() => {
 
 const shortcuts = [
   {
-    color: '#1677ff',
+    color: brandTokens.primary,
     icon: 'todo-list-o',
     title: '待办任务',
     to: { name: 'tasks', params: { kind: 'wait' } },
@@ -168,7 +169,11 @@ onUnmounted(() => {
   justify-content: space-between;
   padding: 26px 20px 32px;
   color: #fff;
-  background: linear-gradient(135deg, #1677ff, #4c8dff);
+  background: linear-gradient(
+    135deg,
+    var(--mud-color-primary),
+    var(--mud-color-primary-gradient-end)
+  );
 }
 
 .hero p {

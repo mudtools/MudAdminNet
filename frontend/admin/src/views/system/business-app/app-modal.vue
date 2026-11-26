@@ -41,7 +41,7 @@ interface FormData {
   description: string;
   id?: number | string;
   name: string;
-  ownerUserId?: number;
+  ownerUserId?: number | string;
   version?: number;
 }
 
@@ -118,7 +118,7 @@ const [BasicModal, modalApi] = useVbenModal({
           id: record.id,
           name: record.name ?? '',
           ownerUserId: record.ownerUserId
-            ? Number(record.ownerUserId)
+            ? String(record.ownerUserId)
             : undefined,
           version: record.version,
         };

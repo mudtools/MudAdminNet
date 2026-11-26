@@ -4,6 +4,7 @@ import type { RadioChangeEvent } from 'antdv-next';
 import { computed } from 'vue';
 
 import { tagSelectOptions } from '@/components/dict';
+import { brandTokens } from '@mud/styles/theme';
 import { ColorPicker, RadioGroup, Select } from 'antdv-next';
 
 /**
@@ -42,7 +43,7 @@ const color = defineModel<string | undefined>('value', {
 
 function handleSelectTypeChange(e: RadioChangeEvent) {
   // 必须给默认hex颜色 不能为空字符串
-  color.value = e.target.value === 'custom' ? '#1677ff' : undefined;
+  color.value = e.target.value === 'custom' ? brandTokens.primary : undefined;
 }
 </script>
 

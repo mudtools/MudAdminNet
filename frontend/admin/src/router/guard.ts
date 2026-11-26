@@ -3,11 +3,15 @@ import type { Router } from 'vue-router';
 import { getInstallStatusApi } from '@/api/install';
 import { preferences } from '@/core/preferences';
 import { accessRoutes, coreRouteNames } from '@/router/routes';
+import { runtime } from '@/runtime';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { startProgress, stopProgress } from '@/utils';
 import { LOGIN_PATH } from '@mud/foundation';
 
 import { generateAccess } from './access';
+
+const ADMIN_CLIENT_ID = 'mud-admin-2026';
+const isAdminClient = runtime.clientId === ADMIN_CLIENT_ID;
 
 /** 读取安装状态；后端不可达时不影响正常登录流程 */
 async function getInstallStatusSafe() {
@@ -91,8 +95,11 @@ function setupAccessGuard(router: Router) {
 
     // 安装向导门禁（PRD FR-01）：未安装 / 安装中 / 安装失败时，访问任意地址都进入初始化向导。
     // 后端未配置数据库与缓存连接时同样处于“未安装”，前端因此能自动切换而不是停在登录页。
-    const installStatus = await getInstallStatusCached();
+    const installStatus = isAdminClient ? await getInstallStatusCached() : null;
     if (to.name === 'Install') {
+      if (!isAdminClient) {
+        return { path: LOGIN_PATH, replace: true };
+      }
       // 已完成安装则安装入口关闭，回到登录页
       if (installStatus?.status === 'installed') {
         return { path: LOGIN_PATH, replace: true };
@@ -101,6 +108,7 @@ function setupAccessGuard(router: Router) {
     }
     // 已登录用户不再受安装状态影响：避免残留的安装状态文件把可正常使用的账号挡在登录页外
     if (
+      isAdminClient &&
       !accessStore.accessToken &&
       installStatus &&
       installStatus.status !== 'installed'
@@ -122,6 +130,10 @@ function setupAccessGuard(router: Router) {
         );
       }
       return true;
+    }
+
+    if (to.meta.domain && to.meta.domain !== 'admin') {
+      return { path: '/403', replace: true };
     }
 
     // accessToken 检查

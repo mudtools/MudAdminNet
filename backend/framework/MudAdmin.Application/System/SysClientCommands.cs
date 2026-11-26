@@ -18,7 +18,8 @@ public sealed record ChangeSysClientStatusCommand(SysClientBo Body) : ICommand<o
 public sealed record DeleteSysClientCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>新增客户端 Handler（源控制器顺序：key 唯一 → 归一化落库）</summary>
-public sealed class AddSysClientCommandHandler(ISysClientRepository repository)
+public sealed class AddSysClientCommandHandler(
+    ISysClientRepository repository)
     : ICommandHandler<AddSysClientCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysClientCommand command, CancellationToken cancellationToken)
@@ -38,7 +39,8 @@ public sealed class AddSysClientCommandHandler(ISysClientRepository repository)
 }
 
 /// <summary>修改客户端 Handler</summary>
-public sealed class UpdateSysClientCommandHandler(ISysClientRepository repository)
+public sealed class UpdateSysClientCommandHandler(
+    ISysClientRepository repository)
     : ICommandHandler<UpdateSysClientCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysClientCommand command, CancellationToken cancellationToken)
@@ -62,12 +64,14 @@ public sealed class UpdateSysClientCommandHandler(ISysClientRepository repositor
         {
             throw new ServiceException("操作失败");
         }
+
         return null;
     }
 }
 
 /// <summary>修改客户端状态 Handler</summary>
-public sealed class ChangeSysClientStatusCommandHandler(ISysClientRepository repository)
+public sealed class ChangeSysClientStatusCommandHandler(
+    ISysClientRepository repository)
     : ICommandHandler<ChangeSysClientStatusCommand, object?>
 {
     public async ValueTask<object?> Handle(ChangeSysClientStatusCommand command, CancellationToken cancellationToken)
@@ -90,14 +94,15 @@ public sealed class ChangeSysClientStatusCommandHandler(ISysClientRepository rep
 }
 
 /// <summary>删除客户端 Handler</summary>
-public sealed class DeleteSysClientCommandHandler(ISysClientRepository repository)
+public sealed class DeleteSysClientCommandHandler(
+    ISysClientRepository repository)
     : ICommandHandler<DeleteSysClientCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysClientCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length > 0)
         {
-            await repository.DeleteAsync(command.Ids, cancellationToken);
+            await repository.DeleteAsync(command.Ids.Distinct().ToArray(), cancellationToken);
         }
         return null;
     }

@@ -17,6 +17,7 @@ export interface RuntimeOptions extends Omit<RuntimeHttpOptions, 'session'> {
 }
 
 export interface ApplicationRuntime extends RuntimeHttp {
+  clientId: string;
   destroy: () => void;
   session: RuntimeSession;
   sse: RuntimeSse;
@@ -36,6 +37,7 @@ export function createRuntime(options: RuntimeOptions): ApplicationRuntime {
 
   return {
     ...http,
+    clientId: options.clientId,
     destroy: () => {
       http.setUnauthorizedHandler(null);
       sse.destroy();

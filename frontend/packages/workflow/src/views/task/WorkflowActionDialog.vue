@@ -18,7 +18,7 @@ import {
   Space,
   Spin,
   Tag,
-  Textarea,
+  TextArea,
 } from 'antdv-next';
 
 import { hasNodeButton } from '../../core/index.js';
@@ -294,8 +294,8 @@ function submit(): void {
         </div>
 
         <div
-          v-for="node in assigneeNodes"
-          :key="node.nodeCode"
+          v-for="(node, index) in assigneeNodes"
+          :key="node.nodeCode ?? index"
           class="space-y-1"
         >
           <div class="text-sm text-[var(--ant-color-text-secondary)]">
@@ -322,7 +322,7 @@ function submit(): void {
               >*</span
             >
           </div>
-          <Textarea
+          <TextArea
             v-model:value="draft.message"
             :auto-size="{ minRows: 3, maxRows: 6 }"
             :disabled="busy"

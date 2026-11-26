@@ -124,6 +124,33 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
     }
 
     [Fact]
+    public async Task 应用A的全员范围不得扩展到应用B()
+    {
+        var allApp = new SysBusinessApp { Id = 501, Code = "all", Name = "全员应用" };
+        var restrictedApp = new SysBusinessApp { Id = 502, Code = "restricted", Name = "受限应用" };
+        var scopes = new[]
+        {
+            new SysBusinessAppScope
+            {
+                BusinessAppId = allApp.Id,
+                ScopeType = SysBusinessAppScopeTypes.All,
+                ScopeId = 0
+            },
+            new SysBusinessAppScope
+            {
+                BusinessAppId = restrictedApp.Id,
+                ScopeType = SysBusinessAppScopeTypes.Role,
+                ScopeId = 999
+            }
+        };
+
+        var visible = await BusinessAppVisibility.ResolveVisibleAppIdsAsync(_fsql,
+            GrantedUserId, [allApp, restrictedApp], scopes, CancellationToken.None);
+
+        Assert.Equal(new[] { allApp.Id }, visible.OrderBy(id => id));
+    }
+
+    [Fact]
     public async Task 发布后按可见范围与角色菜单交集返回入口下架后消失()
     {
         var appId = await AddDraftAsync();
@@ -148,7 +175,7 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         // 范围命中（All）但没有任何角色菜单授权时，只能看到范围、拿不到入口。
         var apps = await _fsql.Select<SysBusinessApp>().ToListAsync();
         var scopes = await _fsql.Select<SysBusinessAppScope>().ToListAsync();
-        var visible = await BusinessAppVisibility.ResolveVisibleAppIdsAsync(_fsql, User(ScopeOnlyUserId),
+        var visible = await BusinessAppVisibility.ResolveVisibleAppIdsAsync(_fsql,
             ScopeOnlyUserId, apps, scopes, CancellationToken.None);
         Assert.Contains(appId, visible);
         Assert.Empty(await new GetMySysBusinessAppsQueryHandler(_fsql, User(ScopeOnlyUserId))
@@ -160,6 +187,30 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         Assert.Empty(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId))
             .Handle(new GetMySysBusinessAppsQuery(), CancellationToken.None));
         Assert.Equal(SysBusinessAppStatuses.Offline, (await _appRepository.GetAsync(appId))!.Status);
+    }
+
+    [Fact]
+    public async Task 菜单PUT传null应解除并持久化业务应用归属()
+    {
+        await _fsql.Update<SysMenu>()
+            .Set(a => a.BusinessAppId, 999L)
+            .Where(a => a.MenuId == BizLeafMenuId)
+            .ExecuteAffrowsAsync();
+        var handler = new UpdateSysMenuCommandHandler(_menuRepository, new SysMenuReader(_fsql), _appRepository);
+
+        await handler.Handle(new UpdateSysMenuCommand(new SysMenuBo
+        {
+            MenuId = BizLeafMenuId,
+            ParentId = BizRootMenuId,
+            MenuType = SystemConstants.TypeMenu,
+            Path = "contract",
+            Domain = SysMenuDomains.Biz,
+            BusinessAppId = null
+        }), CancellationToken.None);
+
+        var saved = await _fsql.Select<SysMenu>().Where(a => a.MenuId == BizLeafMenuId).FirstAsync();
+        Assert.NotNull(saved);
+        Assert.Null(saved.BusinessAppId);
     }
 
     public void Dispose()

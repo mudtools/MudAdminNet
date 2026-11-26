@@ -13,10 +13,13 @@ import { defineStore } from 'pinia';
 export interface SessionController {
   readonly authenticated: boolean;
   readonly bootstrapped: boolean;
+  readonly currentTokenId: null | string;
   readonly deviceId: string;
   readonly loginExpired: boolean;
   readonly loginLoading: boolean;
   readonly ready: boolean;
+  readonly refreshExpireIn: null | number;
+  readonly refreshToken: null | string;
   readonly userInfo: AppUser | null;
   bootstrap: () => Promise<boolean>;
   clearSession: (reason?: 'expired' | 'logout') => void;
@@ -36,6 +39,7 @@ interface SessionState {
 
 export interface SessionControllerOptions {
   api: MobileApi;
+  beforeLogout?: () => Promise<void>;
   eventBus: AppEventBus;
   namespace: string;
   pinia: Parameters<typeof useUserStore>[0];
@@ -64,7 +68,9 @@ export function createSessionController(
   });
   const state = useSessionState(options.pinia);
   const userStore = useUserStore(options.pinia);
-  const deviceKey = `mud:${options.namespace}:device-id`;
+  const deviceKey = 'device-id';
+  const refreshTokenKey = 'refresh-token';
+  const refreshExpireKey = 'refresh-expire-in';
   let requestVersion = 0;
 
   const authenticated = () => Boolean(options.runtime.session.accessToken);
@@ -74,6 +80,8 @@ export function createSessionController(
 
   const clearSession = (reason: 'expired' | 'logout' = 'logout') => {
     requestVersion += 1;
+    options.storage.removeItem(refreshTokenKey);
+    options.storage.removeItem(refreshExpireKey);
     options.runtime.session.clear();
     options.runtime.sse.stopListening();
     userStore.setUserInfo(null);
@@ -91,6 +99,9 @@ export function createSessionController(
     get bootstrapped() {
       return state.bootstrapped;
     },
+    get currentTokenId() {
+      return options.runtime.session.accessToken;
+    },
     get deviceId() {
       return controller.ensureDeviceId();
     },
@@ -102,6 +113,13 @@ export function createSessionController(
     },
     get ready() {
       return state.ready;
+    },
+    get refreshExpireIn() {
+      const value = options.storage.getItem(refreshExpireKey);
+      return value === null ? null : Number(value);
+    },
+    get refreshToken() {
+      return options.storage.getItem(refreshTokenKey);
     },
     get userInfo() {
       return (userStore.userInfo as AppUser | null) ?? null;
@@ -153,38 +171,88 @@ export function createSessionController(
     async login(params, redirect) {
       if (state.loginLoading) return;
       state.loginLoading = true;
+      let pendingAccessToken = false;
       try {
         const result = await options.api.login(params, controller.deviceId);
         requestVersion += 1;
         options.runtime.session.setAccessToken(result.access_token);
+        options.storage.setItem(refreshTokenKey, result.refresh_token);
+        options.storage.setItem(
+          refreshExpireKey,
+          String(result.refresh_expire_in),
+        );
         state.loginExpired = false;
+        pendingAccessToken = true;
         const version = requestVersion;
         const info = await options.api.getInfo();
-        if (version !== requestVersion) return;
+        if (version !== requestVersion) {
+          throw new Error('登录状态已变化，请重新登录。');
+        }
         if (!info?.user) {
-          clearSession('expired');
           throw new Error('登录成功但未能读取用户信息，请重新登录。');
         }
         userStore.setUserInfo(mapUserInfo(info));
         state.bootstrapped = true;
         state.ready = true;
+        pendingAccessToken = false;
         notify();
         await options.router.replace(safeRedirect(redirect));
       } catch (error) {
+        let revokeFailure = '';
+        const expiredAfterToken =
+          pendingAccessToken &&
+          (error instanceof UnauthorizedException || !authenticated());
+        if (expiredAfterToken) {
+          // runtime 已接管 401 清理；半登录会话也不能再发一次服务端 logout。
+          clearSession('expired');
+        } else if (pendingAccessToken) {
+          try {
+            await options.api.logout();
+          } catch {
+            revokeFailure = '；服务端会话撤销失败，请重新登录后检查在线设备。';
+          } finally {
+            clearSession('logout');
+          }
+        }
         userStore.setUserInfo(null);
         state.bootstrapped = false;
         state.ready = true;
-        throw error;
+        const message = expiredAfterToken
+          ? '登录状态已失效，请重新登录。'
+          : error instanceof Error
+            ? error.message
+            : '登录失败。';
+        throw new Error(`${message}${revokeFailure}`, { cause: error });
       } finally {
         state.loginLoading = false;
       }
     },
     async logout() {
+      let failureMessage = '';
+      let pushCleanupFailed = false;
+      try {
+        await options.beforeLogout?.();
+      } catch {
+        pushCleanupFailed = true;
+      }
       try {
         await options.api.logout();
+      } catch {
+        failureMessage = '服务端会话撤销失败，请重新登录后检查在线设备。';
       } finally {
         clearSession('logout');
-        await options.router.replace({ name: 'login' });
+        try {
+          await options.router.replace({ name: 'login' });
+        } catch {
+          failureMessage ||= '登录页跳转失败，请手动返回登录页。';
+        }
+      }
+      if (pushCleanupFailed) {
+        failureMessage ||= '设备推送注销失败，请重新打开应用后检查通知权限。';
+      }
+      if (failureMessage) {
+        // 只展示可操作的中文提示，不把服务端错误或令牌写入用户可见消息。
+        throw new Error(`${failureMessage} 本端会话已清理。`);
       }
     },
   };

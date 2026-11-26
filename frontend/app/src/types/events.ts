@@ -6,6 +6,7 @@ export interface AppEvents {
   'messages:changed': undefined;
   'network:change': boolean;
   'push:action': string | undefined;
+  'push:retry': undefined;
   'push:token': string;
   'session:changed': boolean;
 }

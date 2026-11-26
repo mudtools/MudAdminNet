@@ -336,6 +336,23 @@
           ]
         },
         {
+          "section": "NativePush",
+          "consumer": "NativePushOptions → FcmPushSender / ApnsPushSender；凭证仅由部署注入",
+          "keys": [
+            "Enabled"
+          ]
+        },
+        {
+          "section": "NativePush",
+          "consumer": "NativePushFcmOptions → FcmPushSender",
+          "dynamic": "NativePush:Fcm"
+        },
+        {
+          "section": "NativePush",
+          "consumer": "NativePushApnsOptions → ApnsPushSender",
+          "dynamic": "NativePush:Apns"
+        },
+        {
           "section": "Oss",
           "consumer": "OssOptions → OssService",
           "keys": [

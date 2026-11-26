@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   test: {
+    css: true,
     environment: 'happy-dom',
     exclude: [
       ...configDefaults.exclude,

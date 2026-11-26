@@ -10,13 +10,14 @@ import {
   Icon,
   Tag,
 } from '@/adapters/mobile-ui';
-import { PageHeader } from '@/components/PageHeader';
+import PageHeader from '@/components/PageHeader.vue';
 import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
-import { useNetwork, useSession } from '@/utils/inject';
+import { useAppEventBus, useNetwork, useSession } from '@/utils/inject';
 
 const session = useSession();
 const network = useNetwork();
+const events = useAppEventBus();
 const router = useRouter();
 const loggingOut = ref(false);
 
@@ -84,6 +85,17 @@ async function logout() {
         title="消息接收"
         :value="network.source === 'native' ? '原生推送' : '消息中心'"
       />
+      <Cell
+        v-if="network.source === 'native'"
+        label="注册失败或权限变更后可重试，站内信始终可用"
+        title="原生推送注册"
+      >
+        <template #right-icon>
+          <Button size="small" @click="events.emit('push:retry', undefined)"
+            >重试</Button
+          >
+        </template>
+      </Cell>
     </CellGroup>
 
     <div class="logout-area">
@@ -112,7 +124,11 @@ async function logout() {
   align-items: center;
   padding: 26px 20px 34px;
   color: #fff;
-  background: linear-gradient(135deg, #1677ff, #4e91ff);
+  background: linear-gradient(
+    135deg,
+    var(--mud-color-primary),
+    var(--mud-color-primary-gradient-end)
+  );
 }
 
 .avatar {
@@ -155,6 +171,8 @@ async function logout() {
 
 .text-link {
   display: block;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
   margin: 18px auto 0;
   font-size: 12px;
   color: var(--van-text-color-2);

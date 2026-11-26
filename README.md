@@ -4,7 +4,7 @@
 
 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10 + Vue 3** 重写版本，项目名 **MudAdmin.Net**。
 
-后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端为 **Vben 5.7 单仓版**（antdv-next + Tailwind CSS v4 + alova）。
+后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端是以 `frontend/` 为根的 **pnpm workspace**：管理端由 **bell-plus / Vben 5.7** 演进而来，另有业务工作台和 Vant + Capacitor 移动 APP，共享包统一请求、会话、存储、UI 与工程化能力。
 项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
 
 > 详细架构约束见 [backend/AGENTS.md](backend/AGENTS.md)（改动后端前必读）与 [AGENTS.md](AGENTS.md)（跨目录导航约定）。
@@ -57,22 +57,29 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 ### 前端
 
-管理端基于 [bell-plus](https://gitee.com/dapppp/bell-plus)（作者 [dap](https://gitee.com/dapppp)）修改而来，
+前端 workspace 包含三个应用与九个共享包：
+
+- `@mud/admin-web`：管理端，基于 [bell-plus](https://gitee.com/dapppp/bell-plus) 演进，面向系统管理员。
+- `@mud/biz-web`：业务工作台，复用 PC 共享 UI、工作流与 runtime。
+- `@mud/mobile-app`：移动端，使用 Vant + Capacitor，同时构建 H5 与原生资源。
+- `@mud/contracts`、`@mud/core`、`@mud/foundation`、`@mud/stores`、`@mud/styles`、`@mud/ui`、`@mud/shell`、`@mud/workflow`、`@mud/mobile-ui`：契约、HTTP/SSE/会话、加密、状态、样式、UI、布局、工作流与移动 UI。
+
 bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，许可证 MIT。
 详见 [frontend/admin/README.md](frontend/admin/README.md) 的「上游与致谢」。
 
 | 领域        | 选型                                                        |
 | ----------- | ----------------------------------------------------------- |
-| 框架        | Vue 3.5.46 + Vue Router 5.5.1 + Pinia 4.1.0              |
-| 构建        | Vite 8.3.8（rolldown）+ TypeScript 6.0.3                  |
-| 组件库      | antdv-next 1.8.2 + @antdv-next/icons                     |
+| 框架        | Vue 3.5.46 + Vue Router 5.5.1 + Pinia 4.1.0（PC）；移动端使用 vue-router |
+| 构建        | Vite 8.3.8（rolldown）+ TypeScript 6.0.3                   |
+| PC 组件库   | antdv-next 1.8.2 + @antdv-next/icons                     |
+| 移动组件库  | Vant 4.10.2 + Capacitor 8.6.3                             |
 | 样式        | Tailwind CSS 4.3.3（CSS-first `@theme`）+ Sass             |
-| 请求        | alova 3.5.3 + @alova/adapter-axios + axios                |
-| 表格        | vxe-table 4.20.9 + vxe-pc-ui                              |
+| 请求        | 共享 `@mud/core` runtime：alova 3.5.3 + axios adapter       |
+| PC 表格     | vxe-table 4.20.9 + vxe-pc-ui                              |
 | 图表 / 剪辑  | echarts 6.1.0 / @tiptap 3.30.1                            |
 | 国际化      | vue-i18n 11.4.23                                          |
 | 测试        | Vitest 5.1.1（happy-dom）+ @vue/test-utils                |
-| 包管理      | pnpm 12.21.0（workspace 根）                              |
+| 包管理      | pnpm 12.21.0（`frontend/` workspace 根）                  |
 
 ---
 
@@ -105,7 +112,13 @@ mudadmin/
 │   ├── tools/                        # .NET 工具 + PowerShell 门禁脚本
 │   ├── appsettings.Shared.json       # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
 │   └── config.manifest.json          # 配置清单（新增/删除配置键必须同步登记）
-├── frontend/admin/                   # 管理端：基于 bell-plus（gitee.com/dapppp/bell-plus）修改，MIT
+├── frontend/                         # pnpm workspace 根，根脚本与 catalog 所在目录
+│   ├── admin/                        # 管理端 @mud/admin-web（bell-plus / Vben 5.7 演进）
+│   ├── home/                         # 业务工作台 @mud/biz-web
+│   ├── app/                          # 移动端 @mud/mobile-app（Vant + Capacitor）
+│   ├── packages/                     # contracts / core / foundation / stores / styles / ui / shell / workflow / mobile-ui
+│   ├── internal/                     # workspace 内部 ESLint / Stylelint / TypeScript / Vite 配置
+│   └── scripts/                      # 根 lint、测试、边界检查、产物检查与部署脚本
 ├── db/quartz/                        # Quartz 多方言建表脚本（QRTZ_mysql/oracle/postgres/sqlite/sqlserver）
 └── docs/                             # 方案与实施文档
 ```
@@ -178,14 +191,35 @@ Api 与 JobWorker 的配置加载顺序一致（共享文件 → `appsettings.js
 
 ### 4. 启动前端
 
-在 `frontend/admin/` 下执行：
+在 `frontend/` workspace 根执行安装；三个应用使用独立命令和端口：
 
 ```powershell
 pnpm install
-pnpm dev        # http://localhost:5666
+pnpm dev:admin  # 管理端，http://localhost:5666
+pnpm dev:biz    # 业务工作台，http://localhost:5667
+pnpm dev:app    # 移动 H5，http://localhost:5668
 ```
 
-开发代理 `/dev-api` 指向 `http://127.0.0.1:5000`（.NET Api 直连）。
+三个应用可分别启动；开发环境均使用 `/dev-api` 前缀代理到 `http://127.0.0.1:5000`（APP 可用 `VITE_DEV_API_PROXY` 覆盖）。
+生产 H5 基址分别为 `/admin/`、`/biz/`、`/m/`。
+
+构建管理端、业务端和移动 H5：
+
+```powershell
+pnpm build:admin
+pnpm build:biz
+pnpm build:app:h5
+```
+
+原生构建必须先注入完整 HTTPS API 地址，产物输出到 `frontend/app/dist/app`：
+
+```powershell
+$env:VITE_API_BASE_URL = 'https://api.example.com'
+pnpm build:app:native
+pnpm cap:sync        # 同步到已有 Capacitor 原生工程
+```
+
+`build:app:native` 与 `cap:sync` 只完成资源构建和工程同步，不等同于真机安装、签名、权限或端到端验收。
 
 ---
 
@@ -212,12 +246,14 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryp
 
 - 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库；RabbitMQ 相关用例在无 Docker 时自动跳过。
 
-前端在 `frontend/admin/` 下执行：
+前端在 `frontend/` workspace 根执行：
 
 ```powershell
-pnpm lint          # prettier + eslint + stylelint 并行检查（pnpm format 自动修复）
-pnpm typecheck
-pnpm test:unit
+pnpm lint           # 边界 / 重复 / API 漂移检查 + prettier + eslint + stylelint
+pnpm format         # 自动修复
+pnpm typecheck      # 递归检查所有子包
+pnpm test:unit      # 结构检查 + 门禁脚本测试 + 各包单元测试
+pnpm check:boundaries
 ```
 
 ---
@@ -248,7 +284,7 @@ pnpm test:unit
 | [docs/ai-maf-integration.md](docs/ai-maf-integration.md)                | AI 能力：Microsoft Agent Framework 集成说明       |
 | [docs/config-manifest.md](docs/config-manifest.md)                      | 配置清单说明                                      |
 | [docs/install-wizard-prd.md](docs/install-wizard-prd.md)                | 首次安装向导 PRD                                  |
-| [frontend/admin/README.md](frontend/admin/README.md)                    | 前端说明                                          |
+| [frontend/admin/README.md](frontend/admin/README.md)                    | 管理端说明与 workspace 使用约定                   |
 
 ---
 
@@ -278,7 +314,8 @@ pnpm test:unit
 
 - 注释、日志、用户可见错误文案统一使用中文。
 - 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 使用无版本 `<PackageReference>`。
-- 前端新增/升级依赖使用 `pnpm add -w`，版本写入 `frontend/admin/pnpm-workspace.yaml` 的 `catalog:`。
-- 前端请求统一走 `frontend/admin/src/utils/http`（alova + axios adapter，含 JWT、接口加解密、401 登出），接口模块放在 `src/api/`。
+- 前端新增/升级依赖在 `frontend/` 根使用 `pnpm add -w`，版本写入 `frontend/pnpm-workspace.yaml` 的 `catalog:`；锁文件被仓库忽略。
+- 前端请求统一由 `frontend/packages/core/src/runtime/http.ts` 创建（alova + axios adapter，含 JWT、接口加解密、401 处理）；管理端 `src/utils/http` 仅为兼容入口，接口模块放在各端 `src/api/`。
+- 访问令牌由 `@mud/core` 的 `RuntimeSession` 按端 namespace 隔离；管理端和业务端当前不做前端 refreshToken 续期。SSE 令牌通过 `Authorization` 请求头传递，不进 URL。
 - 业务代码禁止 `DateTime.Now` / `DateTimeOffset.Now`，统一注入 `TimeProvider`；持久化基准为 UTC。
 - 仓库没有 CI 配置，本地门禁是唯一把关：交付前后端跑全部门禁套件。

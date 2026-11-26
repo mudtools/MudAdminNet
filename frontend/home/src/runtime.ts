@@ -41,5 +41,5 @@ export const runtime = createRuntime({
 
 runtime.setUnauthorizedHandler(async () => {
   const { useAuthStore } = await import('./stores/auth');
-  await useAuthStore().logout(false);
+  await useAuthStore().clearExpiredSession();
 });

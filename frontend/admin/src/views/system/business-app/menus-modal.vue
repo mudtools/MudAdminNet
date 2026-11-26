@@ -14,16 +14,16 @@ const emit = defineEmits<{ reload: [] }>();
 interface MenuNode {
   children?: MenuNode[];
   disableCheckbox: boolean;
-  id: number;
+  id: string;
   label: string;
   menu: Menu;
 }
 
-const appId = ref<number>();
+const appId = ref<string>();
 const appName = ref('');
 const version = ref<number>();
 const loading = ref(false);
-const checkedKeys = ref<number[]>([]);
+const checkedKeys = ref<string[]>([]);
 const treeData = ref<MenuNode[]>([]);
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -34,15 +34,15 @@ const [BasicModal, modalApi] = useVbenModal({
       return null;
     }
     const data = modalApi.getData() as {
-      id?: number;
-      menuIds?: number[];
+      id?: number | string;
+      menuIds?: (number | string)[];
       name?: string;
       version?: number;
     };
-    appId.value = data.id;
+    appId.value = data.id == null ? undefined : String(data.id);
     appName.value = data.name ?? '';
     version.value = data.version;
-    checkedKeys.value = [...(data.menuIds ?? [])];
+    checkedKeys.value = (data.menuIds ?? []).map(String);
     await loadMenus();
   },
 });
@@ -63,15 +63,18 @@ async function loadMenus() {
 }
 
 function buildTree(menus: Menu[]): MenuNode[] {
-  const nodeById = new Map<number, MenuNode>();
+  const nodeById = new Map<string, MenuNode>();
   for (const menu of menus) {
-    nodeById.set(menu.menuId, {
+    const id = String(menu.menuId);
+    nodeById.set(id, {
       children: [],
       disableCheckbox:
-        menu.businessAppId != null && menu.businessAppId !== appId.value,
-      id: menu.menuId,
+        menu.businessAppId != null &&
+        String(menu.businessAppId) !== String(appId.value),
+      id,
       label:
-        menu.businessAppId != null && menu.businessAppId !== appId.value
+        menu.businessAppId != null &&
+        String(menu.businessAppId) !== String(appId.value)
           ? `${menu.menuName}（已归属其他应用）`
           : menu.menuName,
       menu,
@@ -79,7 +82,7 @@ function buildTree(menus: Menu[]): MenuNode[] {
   }
   const roots: MenuNode[] = [];
   for (const node of nodeById.values()) {
-    const parent = nodeById.get(Number(node.menu.parentId));
+    const parent = nodeById.get(String(node.menu.parentId));
     if (parent) {
       parent.children!.push(node);
     } else {
@@ -99,7 +102,7 @@ function buildTree(menus: Menu[]): MenuNode[] {
 }
 
 const disabledIds = computed(() => {
-  const ids: number[] = [];
+  const ids: string[] = [];
   const walk = (nodes: MenuNode[]) => {
     for (const node of nodes) {
       if (node.disableCheckbox) {
@@ -119,8 +122,10 @@ function handleCheck(keys: unknown) {
     ? keys
     : ((keys as { checked?: unknown[] })?.checked ?? []);
   checkedKeys.value = list
-    .map((key) => Number(key))
-    .filter((key) => Number.isFinite(key) && !disabledIds.value.includes(key));
+    .map(String)
+    .filter(
+      (key) => /^[1-9]\d*$/.test(key) && !disabledIds.value.includes(key),
+    );
 }
 
 async function handleConfirm() {

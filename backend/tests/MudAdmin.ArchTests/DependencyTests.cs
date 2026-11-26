@@ -19,6 +19,7 @@ public class DependencyTests
     private static readonly Assembly Application = typeof(MudAdmin.Application.ApplicationExtensions).Assembly;
     private static readonly Assembly Infrastructure = typeof(MudAdmin.Infrastructure.InfrastructureExtensions).Assembly;
     private static readonly Assembly Persistence = typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly;
+    private static readonly Assembly Platform = typeof(MudAdmin.Platform.Serialization.Translation.TranslationService).Assembly;
     private static readonly Assembly Domain = typeof(MudAdmin.Domain.System.SysUser).Assembly;
     private static readonly Assembly SharedKernel = typeof(MudAdmin.SharedKernel.Domain.R<>).Assembly;
     private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.AuthController).Assembly;
@@ -276,7 +277,7 @@ public class DependencyTests
             return;
         }
 
-        var handled = new[] { Infrastructure, Api }.Concat(ModuleAssemblies)
+        var handled = new[] { Infrastructure, Persistence, Platform, Api }.Concat(ModuleAssemblies)
             .SelectMany(assembly => assembly.GetTypes())
             .SelectMany(type => type.GetInterfaces())
             .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(Mediator.INotificationHandler<>))

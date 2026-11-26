@@ -6,6 +6,7 @@ import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { serverInfo } from '@/api/monitor/server';
 import { Page } from '@/components';
+import { brandTokens } from '@mud/styles/theme';
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core';
 import { Alert, Button, Card, Descriptions, Table, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -207,7 +208,7 @@ function usageColor(percent: number) {
   if (percent >= 75) {
     return '#fa8c16';
   }
-  return '#52c41a';
+  return brandTokens.success;
 }
 </script>
 

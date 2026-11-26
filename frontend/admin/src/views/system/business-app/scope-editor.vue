@@ -18,7 +18,7 @@ const typeOptions = [
   { label: '用户', value: ScopeTypes.User },
 ];
 
-const roleOptions = ref<{ label: string; value: number }[]>([]);
+const roleOptions = ref<{ label: string; value: number | string }[]>([]);
 const {
   loadByIds,
   loading: userLoading,
@@ -55,14 +55,14 @@ async function loadRoleOptions() {
   const roles = await roleOptionSelect();
   roleOptions.value = roles.map((role) => ({
     label: role.roleName,
-    value: Number(role.roleId),
+    value: role.roleId,
   }));
 }
 
 watch(
   () => scopes.value.filter((scope) => scope.scopeType === ScopeTypes.User),
   (userScopes) => {
-    void loadByIds(userScopes.map((scope) => scope.scopeId));
+    void loadByIds(userScopes.map((scope) => String(scope.scopeId)));
   },
   { deep: true, immediate: true },
 );

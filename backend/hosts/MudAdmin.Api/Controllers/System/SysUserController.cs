@@ -138,6 +138,7 @@ public sealed class SysUserController(
     /// <summary>当前登录用户信息 + 角色 + 权限（GET /system/user/getInfo）</summary>
     [OperLog("用户管理", BusinessType.Other, Action = "查询当前用户信息", Target = "用户")]
     [HttpGet("getInfo")]
+    [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<UserInfoVo>> GetInfo(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetUserInfoQuery(), ct));
 
@@ -257,11 +258,13 @@ public sealed class SysUserController(
     /// <summary>个人中心信息（GET /system/user/profile；user + roleGroup + postGroup）</summary>
     [OperLog("用户管理", BusinessType.Other, Action = "查询个人中心", Target = "用户", IsSaveResponseData = false)]
     [HttpGet("profile")]
+    [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<SysProfileVo>> Profile(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserProfileQuery(), ct));
 
     /// <summary>修改个人资料（PUT /system/user/profile）</summary>
     [HttpPut("profile")]
+    [ClientAccess("admin,biz", "pc,app")]
     [OperLog("用户管理", BusinessType.Update, Action = "修改个人资料", Target = "用户")]
     public async Task<R<object?>> UpdateProfile([FromBody] SysUserBo body, CancellationToken ct)
     {
@@ -274,6 +277,7 @@ public sealed class SysUserController(
     /// 同时兼容 query 传参形态（老版前端），两者取先到者。
     /// </summary>
     [HttpPut("profile/updatePwd")]
+    [ClientAccess("admin,biz", "pc,app")]
     [ApiEncrypt]
     [OperLog("用户管理", BusinessType.Update, Action = "修改个人密码", Target = "用户")]
     public async Task<R<object?>> UpdatePwd(
@@ -289,6 +293,7 @@ public sealed class SysUserController(
 
     /// <summary>修改个人头像（POST /system/user/profile/avatar；上传文件后回写 sys_user.avatar）</summary>
     [HttpPost("profile/avatar")]
+    [ClientAccess("admin,biz", "pc,app")]
     [OperLog("用户管理", BusinessType.Insert, Action = "修改头像", Target = "用户")]
     public async Task<R<SysOssUploadVo>> UpdateAvatar([FromForm] IFormFile avatarfile, CancellationToken ct)
     {

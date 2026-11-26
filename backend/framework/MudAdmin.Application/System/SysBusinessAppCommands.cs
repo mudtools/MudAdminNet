@@ -158,6 +158,10 @@ public sealed class PublishSysBusinessAppCommandHandler(
                      ?? throw new ServiceException("业务应用不存在");
         entity.MarkExpectedVersion(command.Version);
         var usableMenus = await menuReader.CountBusinessAppMenusAsync(entity.Id, true, cancellationToken);
+        if (usableMenus == 0 || !await menuReader.HasValidBusinessAppEntryAsync(entity.Id, cancellationToken))
+        {
+            throw new DomainException("业务应用至少需要一个目录链完整的有效菜单入口");
+        }
         entity.Publish((int)usableMenus);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))

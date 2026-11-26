@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Api.Contracts.Directory;
@@ -5,6 +7,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Messaging;
 using MudAdmin.Api.Contracts.Mqtt;
 using MudAdmin.Api.Contracts.Notifications;
+using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Api.Contracts.Workflow;
@@ -14,6 +17,7 @@ using MudAdmin.Platform.Integration.Mqtt;
 using MudAdmin.Platform.Integration.RemoteOptions;
 using MudAdmin.Platform.Messaging;
 using MudAdmin.Platform.Notifications;
+using MudAdmin.Platform.Notifications.Push;
 using MudAdmin.Platform.Notifications.Sms;
 using MudAdmin.Platform.Scheduling;
 using MudAdmin.Platform.Serialization.Encryption;
@@ -26,13 +30,15 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Platform;
 
 /// <summary>
-/// 运行时平台装配：IP 归属地、MQTT、工作流回调、对象存储、邮件/短信通知、
+/// 运行时平台装配：IP 归属地、MQTT、工作流回调、对象存储、邮件/短信/原生推送通知、
 /// 字段加密与翻译、调度日志落库、集成事件默认传输、健康检查。
 /// </summary>
 public static class PlatformServiceCollectionExtensions
 {
     public static IServiceCollection AddMudAdminPlatform(this IServiceCollection services, IConfiguration configuration)
     {
+        services.TryAddSingleton(TimeProvider.System);
+
         // IP 归属地（源 AddressUtils/RegionUtils）：ip2region xdb 离线库延迟加载；
         // 文件缺失/损坏只降级为"未知"，不阻断启动与登录（登录用户与登录/操作日志共用）
         services.Configure<IpLocationOptions>(configuration.GetSection("Ip2Region"));
@@ -60,6 +66,27 @@ public static class PlatformServiceCollectionExtensions
         services.AddHttpClient(SmsSenderRouter.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<LoggingSmsSender>();
         services.AddSingleton<ISmsSender, SmsSenderRouter>();
+
+        // 原生推送：默认关闭；开启但未声明任何供应商时启动拒绝，单个供应商缺配置可安全跳过。
+        // 凭证仅由部署注入；命名 HttpClient 只设超时，不挂自动重试或重定向。
+        services.Configure<NativePushOptions>(configuration.GetSection(NativePushOptions.SectionName));
+        services.AddSingleton<IValidateOptions<NativePushOptions>, NativePushOptionsValidator>();
+        services.AddOptions<NativePushOptions>().ValidateOnStart();
+        services.AddHttpClient(FcmPushSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddHttpClient(ApnsPushSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddSingleton<FcmPushSender>(sp => new FcmPushSender(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(FcmPushSender.HttpClientName),
+            sp.GetRequiredService<IOptionsMonitor<NativePushOptions>>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<FcmPushSender>>()));
+        services.AddSingleton<ApnsPushSender>(sp => new ApnsPushSender(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(ApnsPushSender.HttpClientName),
+            sp.GetRequiredService<IOptionsMonitor<NativePushOptions>>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<ApnsPushSender>>()));
+        services.AddSingleton<INativePushSender, NativePushSenderRouter>();
 
         // 字段加密配置（对应源 mybatis-encryptor；默认关闭，开启时才挂载 AOP）
         services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));

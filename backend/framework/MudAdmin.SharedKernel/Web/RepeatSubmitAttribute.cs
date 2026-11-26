@@ -13,4 +13,7 @@ public sealed class RepeatSubmitAttribute : Attribute
 
     /// <summary>提示消息（源端默认文案）</summary>
     public string Message { get; set; } = "不允许重复提交，请稍候再试";
+
+    /// <summary>带 Idempotency-Key 时交由业务回执处理稳定幂等，跳过本属性的弱防重窗口。</summary>
+    public bool UseIdempotencyKey { get; set; }
 }

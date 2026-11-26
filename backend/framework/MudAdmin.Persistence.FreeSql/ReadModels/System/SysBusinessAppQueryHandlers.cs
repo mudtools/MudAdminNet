@@ -59,7 +59,7 @@ public sealed class GetSysBusinessAppQueryHandler(IFreeSql fsql)
 
 /// <summary>
 /// 我的应用：已发布 + 可见范围命中 + 角色菜单交集后仍有可用菜单才返回；
-/// 入口取用户可用的首个目录/菜单。
+/// 入口只取完整目录链下的 C 型菜单，按完整路径稳定排序。
 /// </summary>
 public sealed class GetMySysBusinessAppsQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetMySysBusinessAppsQuery, IReadOnlyList<SysBusinessAppVo>>
@@ -85,31 +85,30 @@ public sealed class GetMySysBusinessAppsQueryHandler(IFreeSql fsql, ICurrentUser
         var scopes = await fsql.Select<SysBusinessAppScope>()
             .Where(a => appIds.Contains(a.BusinessAppId))
             .ToListAsync(cancellationToken);
-        var visible = await BusinessAppVisibility.ResolveVisibleAppIdsAsync(fsql, currentUser, userId, apps, scopes,
+        var visible = await BusinessAppVisibility.ResolveVisibleAppIdsAsync(fsql, userId, apps, scopes,
             cancellationToken);
         if (visible.Count == 0)
         {
             return [];
         }
 
-        var authorizedMenus = await BusinessAppVisibility.ResolveAuthorizedMenusAsync(fsql, currentUser, userId,
-            cancellationToken);
+        var authorizedMenus = await BusinessAppVisibility.ResolveAuthorizedMenusAsync(fsql, currentUser.IsAdmin,
+            userId, cancellationToken);
+        // 同时读取正常目录祖先；应用目录本身并不构成有效入口。
         var menus = await fsql.Select<SysMenu>()
-            .Where(a => a.BusinessAppId != null && appIds.Contains(a.BusinessAppId.Value))
             .Where(a => a.Domain == SysMenuDomains.Biz && a.Status == SystemConstants.Normal)
             .Where(a => a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu)
-            .OrderBy(a => a.ParentId)
-            .OrderBy(a => a.OrderNum)
             .ToListAsync(cancellationToken);
+        var menuById = menus.ToDictionary(menu => menu.MenuId);
+        var entries = SysBusinessAppEntryResolver.Resolve(menus);
 
         var result = new List<SysBusinessAppVo>();
         foreach (var app in apps.Where(app => visible.Contains(app.Id)))
         {
-            var usable = menus
-                .Where(menu => menu.BusinessAppId == app.Id
-                               && (authorizedMenus is null || authorizedMenus.Contains(menu.MenuId)))
-                .ToList();
-            if (usable.Count == 0)
+            var entry = entries.FirstOrDefault(candidate =>
+                menuById[candidate.MenuId].BusinessAppId == app.Id
+                && (authorizedMenus is null || authorizedMenus.Contains(candidate.MenuId)));
+            if (entry is null)
             {
                 continue;
             }
@@ -118,11 +117,11 @@ public sealed class GetMySysBusinessAppsQueryHandler(IFreeSql fsql, ICurrentUser
             vo.CanEnter = true;
             vo.Entry = new SysBusinessAppEntryVo
             {
-                MenuId = usable[0].MenuId,
-                MenuName = usable[0].MenuName,
-                Path = usable[0].RouterPath,
-                Component = usable[0].Component,
-                Mobile = usable[0].Mobile
+                MenuId = entry.MenuId,
+                MenuName = entry.MenuName,
+                Path = entry.Path,
+                Component = entry.Component,
+                Mobile = entry.Mobile
             };
             result.Add(vo);
         }
@@ -195,22 +194,21 @@ internal static class SysBusinessAppMapping
 internal static class BusinessAppVisibility
 {
     /// <summary>返回当前用户可见的已发布应用 ID；超管同样受业务范围约束。</summary>
-    public static async Task<HashSet<long>> ResolveVisibleAppIdsAsync(IFreeSql fsql, ICurrentUser currentUser,
+    public static async Task<HashSet<long>> ResolveVisibleAppIdsAsync(IFreeSql fsql,
         long userId, IReadOnlyCollection<SysBusinessApp> apps, IReadOnlyCollection<SysBusinessAppScope> scopes,
         CancellationToken ct)
     {
-        if (scopes.Any(scope => scope.ScopeType == SysBusinessAppScopeTypes.All))
-        {
-            return apps.Select(a => a.Id).ToHashSet();
-        }
-
+        var appIds = apps.Select(app => app.Id).ToHashSet();
         var roleIds = await fsql.Select<SysUserRole>().Where(a => a.UserId == userId)
             .ToListAsync(a => a.RoleId, ct);
         var deptIds = await ResolveDeptChainAsync(fsql, userId, ct);
 
+        // All 只对范围记录所属应用生效；陈旧范围记录也不能扩大本次已发布应用集合。
         return scopes
+            .Where(scope => appIds.Contains(scope.BusinessAppId))
             .Where(scope => scope.ScopeType switch
             {
+                SysBusinessAppScopeTypes.All => true,
                 SysBusinessAppScopeTypes.User => scope.ScopeId == userId,
                 SysBusinessAppScopeTypes.Role => roleIds.Contains(scope.ScopeId),
                 SysBusinessAppScopeTypes.Dept => deptIds.Contains(scope.ScopeId),
@@ -221,10 +219,10 @@ internal static class BusinessAppVisibility
     }
 
     /// <summary>返回角色授权菜单 ID；超管返回 null 表示不限制。</summary>
-    public static async Task<HashSet<long>?> ResolveAuthorizedMenusAsync(IFreeSql fsql, ICurrentUser currentUser,
+    public static async Task<HashSet<long>?> ResolveAuthorizedMenusAsync(IFreeSql fsql, bool isAdmin,
         long userId, CancellationToken ct)
     {
-        if (currentUser.IsAdmin)
+        if (isAdmin)
         {
             return null;
         }

@@ -80,7 +80,10 @@ export interface MobileTaskPage {
 }
 
 /** 服务端移动投影；不包含设计器节点、表单 schema 或 PC 按钮权限。 */
-export interface MobileTaskDetailPayload extends WorkflowTaskRecord {
+export interface MobileTaskDetailPayload extends Omit<
+  WorkflowTaskRecord,
+  'version'
+> {
   actions?: MobileTaskAction[];
   attachments?: MobileAttachment[];
   availableActions?: MobileTaskAction[];
@@ -91,13 +94,15 @@ export interface MobileTaskDetailPayload extends WorkflowTaskRecord {
   invalidReason?: null | string;
   readOnly?: boolean;
   timeline?: MobileTimelineItem[];
-  version: number | string;
+  version: number;
 }
 
 export interface MobileTaskDetail extends MobileTaskSummary {
   actions: MobileTaskAction[];
   attachments: MobileAttachment[];
   fieldPermissions: Record<string, 'editable' | 'hidden' | 'readonly'>;
+  formCustom?: null | string;
+  formPath?: null | string;
   formSections: MobileFormSection[];
   invalidReason?: null | string;
   readOnly: boolean;
@@ -108,6 +113,8 @@ export interface MobileTaskDetail extends MobileTaskSummary {
 export interface MobileTaskDecision {
   action: 'approve' | 'reject';
   expectedVersion: number;
+  formCustom?: null | string;
+  formPath?: null | string;
   idempotencyKey: string;
   message?: string;
   taskId: string;
@@ -126,18 +133,37 @@ export interface MobileTaskActionResult {
   replayed: boolean;
 }
 
+export type MessageCategory = 'notice' | 'system' | 'workflow';
+
 export interface MobileMessage {
+  category: MessageCategory;
   content: string;
   createTime: string;
-  id: string;
   isRead: boolean;
-  link?: null | string;
+  message: string;
+  messageId: string;
+  path?: null | string;
   title: string;
   type: string;
 }
 
-export interface MobileMessagePage extends PageResult<MobileMessage> {
+export interface MobileMessagePage {
+  hasMore: boolean;
+  items: MobileMessage[];
   unreadCount: number;
+}
+
+export interface OnlineDevice {
+  browser: string;
+  clientKey: string;
+  deptName: string;
+  deviceType: string;
+  ipaddr: string;
+  loginLocation: string;
+  loginTime: number | string;
+  os: string;
+  tokenId: string;
+  userName: string;
 }
 
 export interface DeviceDescriptor {
@@ -150,8 +176,20 @@ export interface DeviceDescriptor {
   pushToken?: string;
 }
 
-export interface UserDevice extends DeviceDescriptor {
-  clientId: string;
-  lastActiveTime: string;
-  userId: MudId;
+export type PushPlatform = 'android' | 'ios';
+
+export interface PushTokenPayload {
+  appVersion?: string;
+  deviceId: string;
+  deviceName?: string;
+  osName?: string;
+  osVersion?: string;
+  platform: PushPlatform;
+  pushToken: string;
+}
+
+export interface CaptchaResponse {
+  captchaEnabled: boolean;
+  img: string;
+  uuid: string;
 }

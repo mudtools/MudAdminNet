@@ -1,7 +1,11 @@
+using System.Reflection;
+
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Middleware;
 
@@ -10,9 +14,8 @@ namespace MudAdmin.Api.Middleware;
 /// 1) clientid 必传（auth-security-remediation-plan S3）：已认证请求且 token 含 clientid claim 时，
 ///    header/Query 均缺失即拒绝（对齐源端"必传"语义，缺失即跳过会使一致性校验成为可选防线）；
 ///    请求头/Query 的 clientid 必须与 token 声明一致（SSE EventSource 走 Query 传参）；
-/// 2) 按 sys_client 运行期策略校验：停用即拒绝、IP 白名单、访问路径前缀（access_path）。
-/// 只对已认证请求生效；策略读取失败时按 ClientCheck:FailOpen 决定放行或拒绝（默认放行并告警，
-/// 认证/会话校验已前置，不因目录库抖动拒绝全部请求）。
+/// 2) 按 sys_client 运行期策略校验：未登记或停用即拒绝，再校验 IP 白名单、访问路径前缀（access_path）。
+/// 只对已认证请求生效；FailOpen 仅作用于策略读取异常（默认放行并告警），不得放行未知或停用客户端。
 /// </summary>
 public sealed partial class ClientIdCheckMiddleware(
     RequestDelegate next,
@@ -83,14 +86,21 @@ public sealed partial class ClientIdCheckMiddleware(
 
         if (policy is null)
         {
-            // 未登记的 clientid：登录侧已校验，运行期不额外拦截（保持与源端一致）
-            await next(context);
+            await RejectAsync(context, "客户端不存在或已停用");
             return;
         }
 
         if (!policy.Enabled)
         {
             await RejectAsync(context, "客户端已停用，请联系管理员");
+            return;
+        }
+
+        var access = ResolveEndpointAccess(context);
+        if (!access.Domains.Contains(policy.Domain) || !access.DeviceTypes.Contains(policy.DeviceType))
+        {
+            Log.LogWarning5(logger, tokenClientId, policy.Domain, policy.DeviceType, context.Request.Path);
+            await RejectAsync(context, "非法请求，客户端域或设备类型不允许访问该接口");
             return;
         }
 
@@ -110,6 +120,20 @@ public sealed partial class ClientIdCheckMiddleware(
         }
 
         await next(context);
+    }
+
+    private static ClientAccessAttribute ResolveEndpointAccess(HttpContext context)
+    {
+        var descriptor = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>();
+        if (descriptor is null)
+        {
+            return new ClientAccessAttribute("admin", "pc");
+        }
+
+        // MVC 会合并控制器与操作特性；直接按来源反射，确保操作级放行/收紧覆盖控制器默认。
+        return descriptor.MethodInfo.GetCustomAttribute<ClientAccessAttribute>(false)
+               ?? descriptor.ControllerTypeInfo.GetCustomAttribute<ClientAccessAttribute>(true)
+               ?? new ClientAccessAttribute("admin", "pc");
     }
 
     private static async Task RejectAsync(HttpContext context, string message)
@@ -145,6 +169,10 @@ public sealed partial class ClientIdCheckMiddleware(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "客户端访问路径受限：clientid={ClientId} path={Path}")]
         public static partial void LogWarning4(ILogger logger, string clientId, Microsoft.AspNetCore.Http.PathString path);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "客户端域或设备不匹配：clientid={ClientId} domain={Domain} device={Device} path={Path}")]
+        public static partial void LogWarning5(ILogger logger, string clientId, string domain, string device,
+            Microsoft.AspNetCore.Http.PathString path);
 
     }
 }

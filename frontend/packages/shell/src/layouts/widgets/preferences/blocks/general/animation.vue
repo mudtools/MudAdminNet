@@ -38,19 +38,22 @@ function handleClick(value: string) {
     v-if="transitionEnable"
     class="mt-3 mb-2 flex justify-between gap-3 px-2"
   >
-    <div
+    <button
       v-for="item in transitionPreset"
       :key="item"
+      type="button"
+      :aria-label="item"
+      :aria-pressed="transitionName === item"
       :class="{
         'outline-box-active': transitionName === item,
       }"
-      class="outline-box p-2"
+      class="outline-box focus-visible:outline-ring min-h-11 cursor-pointer border-0 bg-transparent p-2 focus-visible:outline-2 focus-visible:outline-offset-4"
       @click="handleClick(item)"
     >
       <div
         :class="`${item}-slow`"
         class="bg-primary h-10 w-12 rounded-md"
       ></div>
-    </div>
+    </button>
   </div>
 </template>

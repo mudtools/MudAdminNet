@@ -69,8 +69,10 @@ function nameView(name: string) {
 <template>
   <div class="flex w-full flex-wrap justify-between">
     <template v-for="theme in THEME_PRESET" :key="theme.name">
-      <div
-        class="flex cursor-pointer flex-col"
+      <button
+        type="button"
+        :aria-pressed="modelValue === theme.name"
+        class="focus-visible:outline-ring flex min-h-11 cursor-pointer flex-col border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-4"
         @click="modelValue = theme.name"
       >
         <div
@@ -82,7 +84,7 @@ function nameView(name: string) {
         <div class="text-muted-foreground mt-2 text-center text-xs">
           {{ nameView(theme.name) }}
         </div>
-      </div>
+      </button>
     </template>
 
     <SwitchItem

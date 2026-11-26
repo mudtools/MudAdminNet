@@ -181,19 +181,6 @@ export const useNotifyStore = defineStore(
       }
     }
 
-    /**
-     * 清空全部消息
-     */
-    function clearAllMessage() {
-      notificationList.value = [];
-    }
-
-    function removeMessage(item: NotificationItem) {
-      notificationList.value = notificationList.value.filter(
-        (i) => i.id !== item.id,
-      );
-    }
-
     function $reset() {
       stopListeningMessage();
       notificationList.value = [];
@@ -205,7 +192,6 @@ export const useNotifyStore = defineStore(
 
     return {
       $reset,
-      clearAllMessage,
       notificationList,
       readIds,
       setAllRead,
@@ -213,7 +199,6 @@ export const useNotifyStore = defineStore(
       showDot,
       startListeningMessage,
       stopListeningMessage,
-      removeMessage,
       unreadNotifications,
     };
   },

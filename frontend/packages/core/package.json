@@ -33,6 +33,7 @@
     "@alova/adapter-axios": "catalog:",
     "@mud/contracts": "workspace:*",
     "@mud/foundation": "workspace:*",
+    "@mud/styles": "workspace:*",
     "@vueuse/core": "catalog:",
     "alova": "catalog:",
     "axios": "catalog:",

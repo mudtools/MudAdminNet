@@ -18,14 +18,11 @@ WORKDIR /app
 # 复制项目文件
 COPY . .
 
-# 安装依赖
-# --frozen-lockfile: 确保使用 lock 文件中的版本
-# --mount=type=cache: 缓存 pnpm 存储，加速后续构建
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+# 安装依赖；仓库不提交锁文件，catalog 固定共享依赖版本
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --no-frozen-lockfile
 
-# 构建 web-antd 应用
-# 使用 filter 只构建需要的应用，避免构建整个 monorepo
-RUN pnpm run build --filter=@vben/web-antd
+# 构建管理端、业务端与移动 H5；原生包由发布流水线注入 HTTPS 地址后构建
+RUN pnpm build:admin && pnpm build:biz && pnpm build:app:h5
 
 # ==============================
 # Stage 2: 生产环境运行阶段
@@ -37,9 +34,11 @@ FROM nginx:stable-alpine AS production
 RUN rm -rf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/scripts/deploy/nginx.conf /etc/nginx/nginx.conf
 
-# 复制构建产物到 Nginx 目录
-# Vite 默认构建输出在 apps/web-antd/dist
-COPY --from=builder /app/apps/web-antd/dist /usr/share/nginx/html
+# 按部署基址复制三端产物，根路径继续提供管理端入口
+COPY --from=builder /app/admin/dist /usr/share/nginx/html/admin
+COPY --from=builder /app/home/dist /usr/share/nginx/html/biz
+COPY --from=builder /app/app/dist /usr/share/nginx/html/m
+COPY --from=builder /app/admin/dist/index.html /usr/share/nginx/html/index.html
 
 # 暴露端口 (与 nginx.conf 保持一致)
 EXPOSE 80

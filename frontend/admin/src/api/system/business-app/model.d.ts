@@ -1,12 +1,14 @@
+import type { ID } from '@/api/common';
+
 /** 业务应用可见范围：All 的 scopeId 固定为 0 */
 export interface BusinessAppScope {
   scopeType: string;
-  scopeId: number;
+  scopeId: ID;
 }
 
 /** 业务应用入口（我的应用返回） */
 export interface BusinessAppEntry {
-  menuId: number;
+  menuId: ID;
   menuName?: string;
   path?: string;
   component?: string;
@@ -25,7 +27,7 @@ export interface BusinessApp {
   createTime?: string;
   updateTime?: string;
   version?: number;
-  menuIds?: number[];
+  menuIds?: ID[];
   scopes?: BusinessAppScope[];
   canEnter?: boolean;
   entry?: BusinessAppEntry;

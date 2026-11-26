@@ -47,7 +47,26 @@ public sealed class WorkflowInstallSeedContributorTests
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_trigger_record_status");
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_print_engine");
         Assert.Contains(1761400000000011660L, data.SelfServiceMenuIds);
+        Assert.Contains(1761400000000011679L, data.SelfServiceMenuIds);
         Assert.Contains(1761400000000011678L, data.SelfServiceMenuIds);
+    }
+
+    [Fact]
+    public void 自助入口及按钮父菜单_应全部属于业务域()
+    {
+        var data = new WorkflowInstallSeedContributor().GetSeedData();
+        var byId = data.Menus.ToDictionary(menu => menu.Id);
+
+        Assert.DoesNotContain(1761400000000011616L, data.SelfServiceMenuIds);
+        Assert.All(data.SelfServiceMenuIds, id =>
+        {
+            var menu = byId[id];
+            if (menu.Type == "F")
+            {
+                menu = byId[menu.ParentId];
+            }
+            Assert.Equal(MenuSeed.BizDomain, menu.Domain);
+        });
     }
 
     [Fact]
@@ -80,13 +99,15 @@ public sealed class WorkflowInstallSeedContributorTests
         Assert.Equal(1761400000000011703L, ParentOf(1761400000000011810L));
         Assert.Equal(1761400000000011703L, ParentOf(1761400000000011801L));
 
-        // 隐藏页与请假示例不参与分组，保持原 URL
+        // 隐藏页留在工作流根下，请假示例归入业务域我的任务
         Assert.Equal(1761400000000011616L, ParentOf(1761400000000011700L));
         Assert.Equal(1761400000000011616L, ParentOf(1761400000000011671L));
         Assert.Equal(1761400000000011616L, ParentOf(1761400000000011684L));
-        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011638L));
-        Assert.Equal("请假申请（示例）",
-            menus.Single(menu => menu.Id == 1761400000000011638L).Name);
+        Assert.Equal(1761400000000011618L, ParentOf(1761400000000011638L));
+        var leave = menus.Single(menu => menu.Id == 1761400000000011638L);
+        Assert.Equal("请假申请（示例）", leave.Name);
+        Assert.Equal(MenuSeed.BizDomain, leave.Domain);
+        Assert.True(leave.Mobile);
 
         var batch = menus.Single(menu => menu.Id == 1761400000000011668L);
         Assert.Equal(1761400000000011619L, batch.ParentId);

@@ -1,0 +1,50 @@
+import type { Router } from 'vue-router';
+
+import { mobileDeepLink } from '@/native/deep-link';
+import { openMobileDeepLink } from '@/native/lifecycle';
+import { describe, expect, it, vi } from 'vitest';
+
+function createRouter() {
+  const router = {
+    push: vi.fn(),
+    replace: vi.fn(),
+    resolve: vi.fn(() => ({ matched: [{}] })),
+  };
+  return { router: router as unknown as Router, calls: router };
+}
+
+describe('移动端深链', () => {
+  it('支持 APP  Scheme、H5 hash 与 /m/ 前缀', () => {
+    expect(mobileDeepLink('mudadmin://tasks/wait/42')).toBe('/tasks/wait/42');
+    expect(mobileDeepLink('https://app.example.com/m/#/messages')).toBe(
+      '/messages',
+    );
+    expect(mobileDeepLink('/m/tasks/copy/7/')).toBe('/tasks/copy/7/');
+    expect(mobileDeepLink('#/profile')).toBe('/profile');
+  });
+
+  it('拒绝外部地址和未注册路径', () => {
+    expect(mobileDeepLink('https://evil.example.com/admin')).toBeUndefined();
+    expect(mobileDeepLink('/admin/users')).toBeUndefined();
+    expect(mobileDeepLink('//evil.example.com/tasks/wait/1')).toBeUndefined();
+  });
+
+  it('推送动作仅导航到已注册的移动路由', () => {
+    const { router, calls } = createRouter();
+
+    openMobileDeepLink(router, '/tasks/wait/42');
+
+    expect(calls.resolve).toHaveBeenCalledWith('/tasks/wait/42');
+    expect(calls.push).toHaveBeenCalledWith('/tasks/wait/42');
+    expect(calls.replace).not.toHaveBeenCalled();
+  });
+
+  it('无效深链进入 404 而不是逃逸到 PC 页面', () => {
+    const { router, calls } = createRouter();
+
+    openMobileDeepLink(router, '/admin');
+
+    expect(calls.replace).toHaveBeenCalledWith({ name: 'not-found' });
+    expect(calls.push).not.toHaveBeenCalled();
+  });
+});

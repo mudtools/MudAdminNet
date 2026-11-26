@@ -1,7 +1,11 @@
 using System.Globalization;
 
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
+using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Persistence.FreeSql.Directories;
@@ -11,7 +15,10 @@ namespace MudAdmin.Persistence.FreeSql.Directories;
 /// 用 ISelect 表达式读取 sys_user/sys_role/sys_post/sys_dept，事务随当前工作单元传递，
 /// 逻辑删除由 del_flag 全局过滤器自动排除。
 /// </summary>
-public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
+public sealed class SystemDirectory(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope) : ISystemDirectory
 {
     public async Task<IReadOnlyList<DirectoryDept>> GetDeptsAsync(CancellationToken ct = default)
     {
@@ -36,6 +43,38 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
             .Take(pageSize)
             .ToListAsync(a => new DirectoryItem(a.UserId, a.UserName, a.NickName, a.DeptId, a.CreateTime), ct);
         return new DirectoryPage(total, items);
+    }
+
+    public async Task<DirectoryUserOptionPage> ListWorkflowUserOptionsAsync(string? code, string? name,
+        long? deptId, int pageNum, int pageSize, CancellationToken ct = default)
+    {
+        var user = currentUser.LoginUser;
+        if (user is null || (!currentUser.IsAdmin && user.Roles.Count == 0))
+        {
+            return new DirectoryUserOptionPage(0, []);
+        }
+
+        var select = fsql.Select<SysUser>()
+            .Where(a => a.Status == SystemConstants.Normal)
+            .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.UserName.Contains(code!))
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!));
+        if (deptId.HasValue)
+        {
+            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, deptId.Value, ct);
+            select = select.Where(a => a.DeptId.HasValue && deptIds.Contains(a.DeptId.Value));
+        }
+
+        // 权限码只用于复用既有角色数据范围映射，不是 system:user:list 接口授权门禁。
+        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.DeptId, a => a.CreateBy, "system:user:list", ct);
+        var number = Math.Max(1, pageNum);
+        var size = Math.Clamp(pageSize, 1, 100);
+        var total = await select.CountAsync(ct);
+        var items = await select.OrderBy(a => a.UserId)
+            .Skip((number - 1) * size)
+            .Take(size)
+            .ToListAsync(a => new DirectoryUserOption(a.UserId, a.UserName, a.NickName, a.DeptId), ct);
+        return new DirectoryUserOptionPage(total, items);
     }
 
     public async Task<DirectoryPage> ListRolesAsync(string? code, string? name, int pageNum, int pageSize,

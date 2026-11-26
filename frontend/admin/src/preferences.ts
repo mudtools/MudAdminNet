@@ -1,4 +1,5 @@
 import { defineOverridesPreferences } from '@/core/preferences';
+import { brandTokens } from '@mud/styles/theme';
 import defaultAvatar from '@mud/ui/default-avatar';
 
 /**
@@ -63,13 +64,13 @@ export const overridesPreferences = defineOverridesPreferences({
     borderRadius: 6,
     // 这些颜色与 antd 默认色保持一致(hex)
     // 错误色
-    colorError: '#ff4d4f',
+    colorError: brandTokens.danger,
     // 主题色
-    colorPrimary: '#1476ff',
+    colorPrimary: brandTokens.primary,
     // 成功色
-    colorSuccess: '#53c71a',
+    colorSuccess: brandTokens.success,
     // 警告色
-    colorWarning: '#faae14',
+    colorWarning: brandTokens.warning,
   },
   /**
    * !!! 更改配置后请清空浏览器缓存

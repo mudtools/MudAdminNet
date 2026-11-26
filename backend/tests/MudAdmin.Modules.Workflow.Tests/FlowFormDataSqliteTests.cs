@@ -26,6 +26,7 @@ public sealed class FlowFormDataSqliteTests : IAsyncLifetime
             .Build();
         new WorkflowEntityMappings().Configure(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowFormData>();
+        _fsql.CodeFirst.SyncStructure<FlowTaskWriteReceipt>();
         // 与启动安装器同一清单：验证 uk_flow_form_data_instance 已登记且可安装
         await UniqueIndexInstaller.InstallAsync(_fsql, NullLogger.Instance, CancellationToken.None);
     }

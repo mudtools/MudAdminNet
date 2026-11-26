@@ -89,8 +89,10 @@ function activeClass(theme: string): string[] {
 <template>
   <div class="flex w-full flex-wrap gap-5">
     <template v-for="theme in PRESET" :key="theme.name">
-      <div
-        class="flex w-25 cursor-pointer flex-col"
+      <button
+        type="button"
+        :aria-pressed="modelValue === theme.type"
+        class="focus-visible:outline-ring flex min-h-11 w-25 cursor-pointer flex-col border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4"
         @click="modelValue = theme.type"
       >
         <div :class="activeClass(theme.type)" class="outline-box flex-center">
@@ -107,7 +109,7 @@ function activeClass(theme: string): string[] {
             {{ theme.tip }}
           </VbenTooltip>
         </div>
-      </div>
+      </button>
     </template>
   </div>
 </template>

@@ -171,6 +171,27 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(16);
         });
 
+        // ── 用户设备 ───────────────────────────────────────
+        Map<SysUserDevice>(fsql, "sys_user_device", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DeviceId).Name("device_id").IsPrimary(true).IsIdentity(false).IsNullable(false)
+                .StringLength(128).Position(2);
+            a.Property(p => p.ClientId).Name("client_id").IsNullable(false).StringLength(64).Position(3);
+            a.Property(p => p.DeviceName).Name("device_name").IsNullable(true).StringLength(128).Position(4);
+            a.Property(p => p.OsName).Name("os_name").IsNullable(true).StringLength(64).Position(5);
+            a.Property(p => p.OsVersion).Name("os_version").IsNullable(true).StringLength(64).Position(6);
+            a.Property(p => p.AppVersion).Name("app_version").IsNullable(true).StringLength(64).Position(7);
+            a.Property(p => p.Platform).Name("platform").IsNullable(false).StringLength(20).Position(8);
+            a.Property(p => p.PushToken).Name("push_token").IsNullable(false).StringLength(512).Position(9);
+            a.Property(p => p.LastActiveAt).Name("last_active_at").IsNullable(false).Position(10);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
+        });
+
         // ── 关联表（复合主键）───────────────────────────────
         Map<SysUserRole>(fsql, "sys_user_role", [], a =>
         {
@@ -463,6 +484,27 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(8);
         });
 
+        // ── 用户设备推送登记（复合主键）──────────────────────
+        Map<SysUserDevice>(fsql, "sys_user_device", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DeviceId).Name("device_id").IsPrimary(true).IsIdentity(false).IsNullable(false)
+                .StringLength(128).Position(2);
+            a.Property(p => p.ClientId).Name("client_id").IsNullable(false).StringLength(64).Position(3);
+            a.Property(p => p.DeviceName).Name("device_name").IsNullable(true).StringLength(100).Position(4);
+            a.Property(p => p.OsName).Name("os_name").IsNullable(true).StringLength(50).Position(5);
+            a.Property(p => p.OsVersion).Name("os_version").IsNullable(true).StringLength(50).Position(6);
+            a.Property(p => p.AppVersion).Name("app_version").IsNullable(true).StringLength(50).Position(7);
+            a.Property(p => p.Platform).Name("platform").IsNullable(false).StringLength(20).Position(8);
+            a.Property(p => p.PushToken).Name("push_token").IsNullable(false).StringLength(4096).Position(9);
+            a.Property(p => p.LastActiveAt).Name("last_active_at").IsNullable(false).Position(10);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
+        });
+
         // ── 操作日志（无审计基类）───────────────────────────
         Map<SysOperLog>(fsql, "sys_oper_log", [], a =>
         {
@@ -554,7 +596,8 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.ClientSecret).Name("client_secret").IsNullable(true).StringLength(64).Position(4);
             a.Property(p => p.GrantType).Name("grant_type").IsNullable(true).StringLength(255).Position(5);
             a.Property(p => p.DeviceType).Name("device_type").IsNullable(true).StringLength(32).Position(6);
-            a.Property(p => p.AccessPath).Name("access_path").IsNullable(true).StringLength(255).Position(7);
+            a.Property(p => p.AccessPath).Name("access_path").IsNullable(true)
+                .StringLength(SysClient.MaxAccessPathLength).Position(7);
             a.Property(p => p.IpWhitelist).Name("ip_whitelist").IsNullable(true).StringLength(500).Position(8);
             a.Property(p => p.ActiveTimeout).Name("active_timeout").IsNullable(true).Position(9);
             a.Property(p => p.Timeout).Name("timeout").IsNullable(true).Position(10);

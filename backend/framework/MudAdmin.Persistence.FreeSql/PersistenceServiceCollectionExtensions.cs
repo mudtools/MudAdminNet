@@ -70,6 +70,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IAiToolGrantProvider, AiToolGrantRepository>();
         services.AddScoped<ISysBusinessAppRepository, SysBusinessAppRepository>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();
+        services.AddScoped<IUserDeviceStore, SysUserDeviceStore>();
         services.AddScoped<ISysLogRepository, SysLogRepository>();
         services.AddScoped<ISysClientRepository, SysClientRepository>();
         services.AddScoped<ISysOssRepository, SysOssRepository>();
@@ -82,6 +83,7 @@ public static class PersistenceServiceCollectionExtensions
         // 系统目录只读端口（跨模块读用户/角色/岗位/部门；工作流设计器办理人选择）
         services.AddScoped<ISystemDirectory, SystemDirectory>();
         services.AddScoped<IClientPolicyReader, ClientPolicyReader>();
+        services.AddScoped<IClientPolicyCacheInvalidator, ClientPolicyReader>();
         services.AddScoped<MudAdmin.Application.Auth.IEntryAccessReader, EntryAccessReader>();
 
         // 代码生成数据访问

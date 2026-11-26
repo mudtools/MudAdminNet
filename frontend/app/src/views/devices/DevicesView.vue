@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DeviceDescriptor, UserDevice } from '@/types/mobile';
+import type { DeviceDescriptor, OnlineDevice } from '@/types/mobile';
 
 import { computed, onMounted, ref } from 'vue';
 
@@ -10,13 +10,13 @@ import {
   Dialog,
   Icon,
   Loading,
+  showToast,
   Tag,
-  Toast,
 } from '@/adapters/mobile-ui';
-import { ErrorState } from '@/components/ErrorState';
-import { PageHeader } from '@/components/PageHeader';
+import ErrorState from '@/components/ErrorState.vue';
+import PageHeader from '@/components/PageHeader.vue';
+import { APP_VERSION } from '@/config';
 import { getDeviceDescriptor } from '@/native/device';
-import { mobileConfig } from '@/runtime';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { useMobileApi, useNetwork, useSession } from '@/utils/inject';
@@ -25,7 +25,7 @@ const api = useMobileApi();
 const session = useSession();
 const network = useNetwork();
 const current = ref<DeviceDescriptor | null>(null);
-const devices = ref<UserDevice[]>([]);
+const devices = ref<OnlineDevice[]>([]);
 const loading = ref(false);
 const loadError = ref('');
 const revoking = ref('');
@@ -39,10 +39,7 @@ async function load() {
   loading.value = true;
   loadError.value = '';
   try {
-    current.value = await getDeviceDescriptor(
-      session.deviceId,
-      mobileConfig.clientVersion,
-    );
+    current.value = await getDeviceDescriptor(session.deviceId, APP_VERSION);
     const page = await api.devices();
     devices.value = page.rows;
   } catch (reason) {
@@ -52,28 +49,30 @@ async function load() {
   }
 }
 
-async function revoke(device: UserDevice) {
-  if (revoking.value || device.deviceId === session.deviceId) return;
-  revoking.value = device.deviceId;
+async function revoke(device: OnlineDevice) {
+  if (revoking.value || device.tokenId === session.currentTokenId) return;
+  revoking.value = device.tokenId;
   try {
     await Dialog.confirm({
-      message: `确定移除“${device.deviceName}”的登录状态吗？`,
+      message: `确定移除“${device.userName}”的登录状态吗？`,
       title: '移除设备',
     });
-    await api.revokeDevice(device.deviceId);
+    await api.revokeDevice(device.tokenId);
     devices.value = devices.value.filter(
-      (item) => item.deviceId !== device.deviceId,
+      (item) => item.tokenId !== device.tokenId,
     );
-    Toast('设备已移除');
+    showToast('设备已移除');
   } catch (reason) {
-    if (reason !== 'cancel' && reason !== 'close') Toast(errorMessage(reason));
+    if (reason !== 'cancel' && reason !== 'close') {
+      showToast(errorMessage(reason));
+    }
   } finally {
     revoking.value = '';
   }
 }
 
 const isCurrent = computed(
-  () => (deviceId: string) => deviceId === session.deviceId,
+  () => (tokenId: string) => tokenId === session.currentTokenId,
 );
 onMounted(() => void load());
 </script>
@@ -84,7 +83,7 @@ onMounted(() => void load());
     <div class="device-note">
       <Icon name="shield-o" />
       <p>
-        仅可移除其他设备。当前设备用于接收原生推送与安全校验，设备 ID 与 PC
+        按登录令牌撤销其他设备，当前设备不可撤销。移动端设备 ID 与 PC
         端完全隔离。
       </p>
     </div>
@@ -110,24 +109,24 @@ onMounted(() => void load());
     <CellGroup v-else inset title="已登录设备">
       <Cell
         v-for="device in devices"
-        :key="device.deviceId"
+        :key="device.tokenId"
         center
-        :label="`最近活跃：${formatDateTime(device.lastActiveTime)}`"
+        :label="`登录时间：${formatDateTime(device.loginTime)}`"
       >
         <template #title>
           <div class="device-title">
-            <strong>{{ device.deviceName }}</strong
-            ><Tag v-if="isCurrent(device.deviceId)" type="primary">当前</Tag>
+            <strong>{{ device.userName }}</strong
+            ><Tag v-if="isCurrent(device.tokenId)" type="primary">当前</Tag>
           </div>
           <span class="device-os"
-            >{{ device.osName }} {{ device.osVersion }} ·
-            {{ device.clientId }}</span
+            >{{ device.browser || device.deviceType }} · {{ device.os }} ·
+            {{ device.clientKey }}</span
           >
         </template>
         <template #right-icon>
           <Button
-            v-if="!isCurrent(device.deviceId)"
-            :loading="revoking === device.deviceId"
+            v-if="!isCurrent(device.tokenId)"
+            :loading="revoking === device.tokenId"
             size="small"
             type="danger"
             @click="revoke(device)"
@@ -217,7 +216,7 @@ onMounted(() => void load());
 .device-os {
   display: block;
   margin-top: 5px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--van-text-color-2);
 }
 

@@ -38,6 +38,12 @@ interface RouteMeta {
    */
   badgeVariants?:
     'default' | 'destructive' | 'primary' | 'success' | 'warning' | string;
+  /** 归属业务应用 */
+  businessAppId?: null | number | string;
+  /** 路由所属正式域 */
+  domain?: string;
+  /** 是否开放移动端入口 */
+  mobile?: boolean;
   /**
    * 路由对应dom是否缓存起来
    */

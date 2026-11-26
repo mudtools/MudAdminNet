@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
 
@@ -12,6 +13,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
 using MudAdmin.Identity;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
@@ -32,6 +34,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
     private ILoginUserBuilder _builder = null!;
     private IPubSubBus _bus = null!;
     private UserSessionManager _manager = null!;
+    private IUserDeviceStore _devices = null!;
 
     public Task InitializeAsync()
     {
@@ -58,7 +61,9 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
         _tokens = new TokenService(Options.Create(new JwtOptions()), _cache);
         _builder = Substitute.For<ILoginUserBuilder>();
         _bus = Substitute.For<IPubSubBus>();
-        _manager = new UserSessionManager(_cache, _tokens, _raw, _builder, _bus);
+        _devices = Substitute.For<IUserDeviceStore>();
+        _manager = new UserSessionManager(_cache, _tokens, _raw, _builder, _bus, _devices,
+            NullLogger<UserSessionManager>.Instance);
 
         _raw.Insert(new List<SysUser>
         {
@@ -102,6 +107,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
             RefreshToken = "r-" + token,
             ClientKey = "c1",
             DeviceType = "pc",
+            DeviceId = "app-device",
             ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3_600_000,
             MenuPermission = new HashSet<string> { "old:perm" }
         };
@@ -120,6 +126,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
         Assert.Null(await _tokens.LoadSessionAsync("t1"));
         Assert.Null(await _tokens.LoadSessionAsync("t2"));
         Assert.Empty(await _cache.SetMembersAsync(TokenService.UserIndexKey(100)));
+        await _devices.Received(1).DeleteByUserAsync(100, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -205,6 +212,17 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
             Arg.Any<CancellationToken>());
         await _bus.Received(1).PublishAsync(TokenConstants.SessionRevokedTopic,
             Arg.Is<string>(p => p.Contains("\"token\":\"t2\"")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 按设备撤销应清理设备推送令牌()
+    {
+        await SaveSessionAsync("t1", 100);
+
+        await _manager.RevokeByDeviceAsync(100, "app-device", TimeSpan.FromMinutes(1));
+
+        Assert.Null(await _tokens.LoadSessionAsync("t1"));
+        await _devices.Received(1).DeleteByDeviceAsync(100, "app-device", Arg.Any<CancellationToken>());
     }
 
     [Fact]

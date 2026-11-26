@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v2.0（2026-11-26） |
+| 文档版本 | v2.2（2026-11-27） |
 | 文档定位 | 前端最终架构、后端前置契约与分阶段实施验收 |
 | 产品依据 | `docs/blueprint/system-blueprint-prd.html` INIT-1 / INIT-2、M1 / M2 |
 | 技术基线 | .NET 10、Vue 3.5.46、Vite 8.3.8、pnpm 12.21.0、Vant 4.10.2 |
@@ -306,8 +306,10 @@ mobile-ui → workflow/core      admin / home / app
 | admin | `pnpm build:admin` | `/admin/` | `frontend/admin/dist` |
 | biz | `pnpm build:biz` | `/biz/` | `frontend/home/dist` |
 | app H5 | `pnpm build:app:h5` | `/m/` | `frontend/app/dist` |
-| app 原生 | `pnpm build:app:native` + `pnpm cap:sync` | `./` | `frontend/app/dist` + 原生工程 |
+| app 原生 Web | `pnpm build:app:native` | `./` | `frontend/app/dist/app` |
+| app 原生包 | `pnpm cap:sync` + 各平台编译 | 原生工程基址 | `frontend/app/android` 或 `frontend/app/ios`（当前未生成） |
 
+- 原生 Web 构建必须通过 `VITE_API_BASE_URL` 注入完整 HTTPS API 地址；空地址或非 HTTPS 地址会拒绝构建。
 - 三端独立构建、部署、回滚；静态资源 hash 长缓存，index.html 不缓存。
 - `/prod-api/` 代理关闭 SSE buffering，保留 Authorization 头。
 - APP 使用完整 HTTPS API 地址；CapacitorHttp 仅作为应用适配器选项。
@@ -329,45 +331,53 @@ mobile-ui → workflow/core      admin / home / app
 
 ### 6.2 F1：管理端收敛与后端正式契约
 
-- [ ] F1.1 完成三客户端、菜单正式字段、登录策略、超时与版本校验。
-- [ ] F1.2 完成业务应用聚合、CRUD、可见范围、发布/下架、我的应用接口。
-- [ ] F1.3 完成入口公开配置与一次性票据。
-- [ ] F1.4 管理端新增业务应用目录、入口配置和 client domain/version 编辑。
-- [ ] F1.5 admin 只返回 admin 域菜单；安装向导仅 admin。
-- [ ] F1.6 更新种子、权限目录、OpenAPI 基线与后端测试。
+- [x] F1.1 完成三客户端、菜单正式字段、登录策略、超时与版本校验。
+- [x] F1.2 完成业务应用聚合、CRUD、可见范围、发布/下架、我的应用接口。
+- [x] F1.3 完成入口公开配置与一次性票据。
+- [x] F1.4 管理端新增业务应用目录、入口配置和 client domain/version 编辑。
+- [x] F1.5 admin 只返回 admin 域菜单；安装向导仅 admin。
+- [x] F1.6 更新种子、权限目录、OpenAPI 基线与后端测试。
 
 退出：业务 token 不能取得 admin 菜单或访问 admin API；应用发布/下架、票据重用与过期测试通过。
 
+验证记录（2026-11-27）：后端构建成功；ArchTests 83、ContractTests 116、UnitTests 1177、Demo 27、Workflow 749、离线 IntegrationTests 253 项全部通过。匿名票据兑换按重建后的目标身份判权，设备不匹配也会原子消费票据；管理端显式视图注册表覆盖 47 个种子治理页并排除 6 个个人业务页。
+
 ### 6.3 F2：业务工作台
 
-- [ ] F2.1 新建 home 应用，复用 runtime、stores、shell、workflow。
-- [ ] F2.2 完成工作台、应用卡片、待办摘要、消息与公告。
-- [ ] F2.3 完成消息分页、未读、已读与深链失效提示。
-- [ ] F2.4 完成个人中心与渠道绑定状态。
-- [ ] F2.5 业务菜单改 domain=biz，管理端删除对应入口。
-- [ ] F2.6 管理端到业务端免密切换与审计。
+- [x] F2.1 新建 home 应用，复用 runtime、stores、shell、workflow。
+- [x] F2.2 完成工作台、应用卡片、待办摘要、消息与公告。
+- [x] F2.3 完成消息分页、未读、已读与深链失效提示。
+- [x] F2.4 完成个人中心与渠道绑定状态。
+- [x] F2.5 业务菜单改 domain=biz，管理端删除对应入口。
+- [x] F2.6 管理端到业务端免密切换与审计。
 - [ ] F2.7 独立构建、产物检查与浏览器验收。
 
 退出：业务账号完成登录→待办→办理→已办；菜单无交叉；地址与接口越权被拒；admin 产物不含业务页，biz 产物不含治理页。
 
+验证记录（2026-11-27）：home 7 个测试文件 47 项、admin 路由 2 项通过；home/admin/workflow 类型检查通过；admin/biz 独立构建、语义产物检查、体积检查、重复与边界检查通过。浏览器已确认未安装数据库时管理端治理页重定向安装向导、业务端登录页展示入口配置错误且无脚本异常；登录→办理→已办、免密切换和越权实测仍待完成安装后执行。
+
 ### 6.4 F3：Vant APP 与移动办理
 
-- [ ] F3.1 建立 Vant 4 + Capacitor 工程、主题、路由和 mobile-ui。
-- [ ] F3.2 登录、设备登记、首页、待办/抄送/已办列表。
-- [ ] F3.3 只读详情、附件、轨迹、同意/驳回/转办与幂等。
-- [ ] F3.4 消息、站内信、深链、设备管理。
-- [ ] F3.5 原生推送注册与恢复前台同步；H5 无推送时明确降级为站内信。
+- [x] F3.1 建立 Vant 4 + Capacitor 工程、主题、路由和 mobile-ui。
+- [x] F3.2 登录、设备登记、首页、待办/抄送/已办列表。
+- [x] F3.3 只读详情、附件、轨迹、同意/驳回/转办与幂等。
+- [x] F3.4 消息、站内信、深链、设备管理。
+- [x] F3.5 原生推送注册与恢复前台同步；H5 无推送时明确降级为站内信。
 - [ ] F3.6 Android/iOS 打包检查；有设备与推送凭证时执行真机验收。
 
 退出：H5 与原生构建通过；自动化覆盖重复提交、任务失效、断网、会话过期；真机结果单独记录，不以 mock 代替。
 
+验证记录（2026-11-27）：APP 10 个测试文件 53 项通过，覆盖重复提交、任务失效、断网重试、会话过期、推送注册/降级、令牌重试与转办弹窗焦点；根类型检查与 lint 通过。admin、biz、app H5、app native Web 四份产物均通过体积和语义检查；native Web 使用保留域名 `https://api.example.invalid` 仅作构建占位，不是部署配置。`pnpm cap:sync` 退出码为 0，但当前不存在 `frontend/app/android`、`frontend/app/ios`，因此没有生成或编译原生安装包。`ANDROID_HOME`、`ANDROID_SDK_ROOT` 未设置且无 `adb`，Windows 无 Xcode，亦无真机与推送凭证；Android/iOS 打包和真机验收未执行。
+
 ### 6.5 F4：收口
 
-- [ ] 删除所有临时 re-export、重复组件、死代码和旧单应用文档描述。
-- [ ] 主题令牌唯一来源，PC/移动主题回归。
-- [ ] 边界、体积、重复、API 漂移、产物检查纳入根门禁。
-- [ ] 无障碍、键盘、焦点、字号、点击区域检查。
+- [x] 删除所有临时 re-export、重复组件、死代码和旧单应用文档描述。
+- [x] 主题令牌唯一来源，PC/移动主题回归。
+- [x] 边界、体积、重复、API 漂移、产物检查纳入根门禁。
+- [x] 无障碍、键盘、焦点、字号、点击区域检查。
 - [ ] 从干净工作区按文档完成安装、构建与测试。
+
+验证记录（2026-11-27）：根 `pnpm gate` 通过，覆盖边界（12 个 Owner、1134 个源码文件）、重复（961 个源码文件、159 个 barrel）、API 漂移（231/231）、类型检查、lint（0 error，10 个既有 warning）、20 项门禁脚本测试、767 项包测试、四份 SPA 构建、体积与产物检查。已删除 admin demo、未使用的 layout hooks barrel、mobile-ui 空壳出口、永久隐藏通知操作和 WebSocket 死配置；品牌色与移动语义色收敛到共享令牌，Shell 搜索/偏好选择器和 APP 转办弹窗补齐键盘、焦点、ARIA 与触摸区域。当前工作区包含本批未提交改动，且仓库不提交 `pnpm-lock.yaml`，未从干净工作区重跑安装，故最后一项保持未完成。
 
 ---
 
@@ -402,17 +412,10 @@ mobile-ui → workflow/core      admin / home / app
 ```powershell
 cd frontend
 pnpm install
-pnpm typecheck
-pnpm lint
-pnpm test:unit
-pnpm check:boundaries
-pnpm check:dup
-pnpm check:size
-pnpm check:artifacts
-pnpm build:admin
-pnpm build:biz
-pnpm build:app:h5
-pnpm build:app:native
+# 完整 gate 含原生 Web 构建；保留测试域名仅用于构建校验，不是部署地址
+$env:VITE_API_BASE_URL='https://api.example.invalid'
+pnpm gate
+# 仅在已生成对应平台工程后执行
 pnpm cap:sync
 ```
 

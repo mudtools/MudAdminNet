@@ -1,3 +1,4 @@
+import type { ID } from '@/api/common';
 import type { User } from '@/api/system/user/model';
 
 import { ref } from 'vue';
@@ -6,7 +7,7 @@ import { userList } from '@/api/system/user';
 
 export interface UserOption {
   label: string;
-  value: number;
+  value: ID;
 }
 
 /**
@@ -19,8 +20,8 @@ export function useUserOptions() {
   function merge(users: User[]) {
     const existing = new Map(options.value.map((item) => [item.value, item]));
     for (const user of users) {
-      const value = Number(user.userId);
-      if (!Number.isFinite(value)) {
+      const value = String(user.userId);
+      if (!/^[1-9]\d*$/.test(value)) {
         continue;
       }
       existing.set(value, {
@@ -33,8 +34,10 @@ export function useUserOptions() {
     options.value = [...existing.values()];
   }
 
-  async function loadByIds(ids: number[]) {
-    const wanted = [...new Set(ids.filter((id) => id > 0))];
+  async function loadByIds(ids: ID[]) {
+    const wanted = [
+      ...new Set(ids.map(String).filter((id) => /^[1-9]\d*$/.test(id))),
+    ];
     if (wanted.length === 0) {
       return;
     }

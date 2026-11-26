@@ -9,15 +9,19 @@
   },
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
+      "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
     "./core": {
-      "types": "./src/core/index.d.ts",
+      "types": "./src/core/index.ts",
       "default": "./src/core/index.ts"
     },
+    "./provider": {
+      "types": "./src/views/provider.ts",
+      "default": "./src/views/provider.ts"
+    },
     "./views": {
-      "types": "./src/views/index.d.ts",
+      "types": "./src/views/index.ts",
       "default": "./src/views/index.ts"
     }
   },

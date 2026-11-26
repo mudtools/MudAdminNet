@@ -49,7 +49,8 @@ public sealed class IssueEntryTicketCommandHandler(
             await clientPolicyReader.GetAsync(clientId, cancellationToken), clientId);
         ClientPolicyValidator.Validate(policy, policy.GrantTypes.FirstOrDefault() ?? "password",
             policy.DeviceType, command.Body.ClientVersion);
-        if (!await entryAccessReader.CanEnterAsync(userId, policy.Domain, policy.DeviceType, cancellationToken))
+        if (!await entryAccessReader.CanEnterAsync(userId, currentUser.IsAdmin, policy.Domain, policy.DeviceType,
+                cancellationToken))
         {
             throw new ServiceException(ErrorCodes.EntryForbidden, "当前账号没有该入口权限");
         }

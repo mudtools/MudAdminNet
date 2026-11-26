@@ -120,15 +120,15 @@ public static partial class AuthenticationExtensions
                         var tokenClientId = context.Principal?.FindFirst(TokenConstants.ClientIdClaim)?.Value
                             ?? (context.SecurityToken as JwtSecurityToken)?.Claims
                                 .FirstOrDefault(c => c.Type == TokenConstants.ClientIdClaim)?.Value;
-                        if (!string.IsNullOrEmpty(headerClientId) && headerClientId != tokenClientId)
+                        if (string.IsNullOrWhiteSpace(tokenClientId)
+                            || (!string.IsNullOrEmpty(headerClientId) && headerClientId != tokenClientId))
                         {
                             context.Fail("非法请求，客户端id无效");
                             return;
                         }
-                        if (string.IsNullOrEmpty(loginUser.ClientKey))
-                        {
-                            loginUser.ClientKey = tokenClientId;
-                        }
+                        // 已验签 claim 是客户端域的唯一真相源，覆盖会话旧快照并同步 ClientKey 重建约定。
+                        loginUser.ClientId = tokenClientId;
+                        loginUser.ClientKey = tokenClientId;
 
                         // 会话加载成功 → LoginUser 交接给 CurrentUserScopeMiddleware 写入环境值。
                         // 不在本事件内写 AsyncLocal：异步方法内的 AsyncLocal 写入不会上溯到调用方，

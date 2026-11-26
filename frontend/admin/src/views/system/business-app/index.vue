@@ -28,7 +28,7 @@ import MenusModal from './menus-modal.vue';
 
 const searchFormRef = ref<InstanceType<typeof BusinessAppSearch>>();
 const tableLoading = ref(false);
-const ownerNames = ref<Record<number, string>>({});
+const ownerNames = ref<Record<string, string>>({});
 
 const gridOptions = withDefaultVxeGridOptions<BusinessApp>({
   checkboxConfig: { highlight: true, reserve: true },
@@ -65,8 +65,8 @@ async function loadOwnerNames(rows: BusinessApp[]) {
   const ids = [
     ...new Set(
       rows
-        .map((row) => Number(row.ownerUserId))
-        .filter((id) => Number.isFinite(id) && id > 0),
+        .map((row) => String(row.ownerUserId ?? ''))
+        .filter((id) => /^[1-9]\d*$/.test(id)),
     ),
   ];
   if (ids.length === 0) {
@@ -79,7 +79,7 @@ async function loadOwnerNames(rows: BusinessApp[]) {
   });
   const names = { ...ownerNames.value };
   for (const user of result.rows ?? []) {
-    names[Number(user.userId)] =
+    names[String(user.userId)] =
       user.nickName || user.userName || `#${user.userId}`;
   }
   ownerNames.value = names;
@@ -119,7 +119,7 @@ function handleEdit(record: BusinessApp) {
 
 function handleMenus(record: BusinessApp) {
   menusModalApi.setData({
-    id: Number(record.id),
+    id: record.id == null ? undefined : String(record.id),
     menuIds: record.menuIds ?? [],
     name: record.name,
     version: record.version,
@@ -251,7 +251,7 @@ function handleSearchReset() {
               <div class="text-[16px] font-medium">业务应用目录</div>
             </template>
             <template #owner="{ row }">
-              {{ ownerNames[Number(row.ownerUserId)] ?? `#${row.ownerUserId}` }}
+              {{ ownerNames[String(row.ownerUserId)] ?? `#${row.ownerUserId}` }}
             </template>
             <template #status="{ row }">
               <Tag :color="statusOf(row.status).color">

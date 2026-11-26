@@ -1,4 +1,5 @@
 using FreeSql;
+using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -57,6 +58,17 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
             select = select.Where(a => a.Status == SystemConstants.Normal && a.Domain == SysMenuDomains.Biz);
         }
         return await select.CountAsync(ct);
+    }
+
+    public async Task<bool> HasValidBusinessAppEntryAsync(long businessAppId, CancellationToken ct = default)
+    {
+        var menus = await Select()
+            .Where(a => a.Status == SystemConstants.Normal && a.Domain == SysMenuDomains.Biz)
+            .Where(a => a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu)
+            .ToListAsync(ct);
+        var byId = menus.ToDictionary(menu => menu.MenuId);
+        return SysBusinessAppEntryResolver.Resolve(menus)
+            .Any(entry => byId[entry.MenuId].BusinessAppId == businessAppId);
     }
 
     public async Task<IReadOnlyList<SysMenuRouteCandidate>> GetRouteCandidatesAsync(CancellationToken ct = default)

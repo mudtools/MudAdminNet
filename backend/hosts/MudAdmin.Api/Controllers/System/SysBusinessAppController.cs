@@ -25,6 +25,7 @@ public sealed class SysBusinessAppController(IMediator mediator) : ControllerBas
     /// <summary>我的应用（GET /system/business-app/my；登录即可访问）</summary>
     [OperLog("业务应用", BusinessType.Other, Action = "查询我的应用", Target = "业务应用")]
     [HttpGet("my")]
+    [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<IReadOnlyList<SysBusinessAppVo>>> My(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetMySysBusinessAppsQuery(), ct));
 

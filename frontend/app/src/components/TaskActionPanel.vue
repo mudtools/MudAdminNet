@@ -5,12 +5,20 @@ import type {
   TaskActionType,
 } from '@/types/mobile';
 
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
-import { Button, Field, Popup, Toast } from '@/adapters/mobile-ui';
-import { errorMessage, TaskStaleError } from '@/utils/errors';
-import { createIdempotencyKey } from '@/utils/idempotency';
-import { useNetwork, useProjection } from '@/utils/inject';
+import { Button, Field, Popup, showToast } from '@/adapters/mobile-ui';
+import {
+  errorMessage,
+  isOfflineError,
+  isTimeoutError,
+  TaskStaleError,
+} from '@/utils/errors';
+import {
+  clearTaskIdempotencyIntentInBrowser,
+  resolveTaskIdempotencyKeyInBrowser,
+} from '@/utils/idempotency';
+import { useNetwork, useProjection, useRuntime } from '@/utils/inject';
 
 const props = defineProps<{ task: MobileTaskDetail }>();
 const emit = defineEmits<{
@@ -19,15 +27,73 @@ const emit = defineEmits<{
 }>();
 const projection = useProjection();
 const network = useNetwork();
+const runtime = useRuntime();
 const processing = ref(false);
 const error = ref('');
 const opinion = ref('');
 const transferOpen = ref(false);
 const targetUserId = ref('');
-const pending = ref<null | { fingerprint: string; key: string }>(null);
+const actionPanelRef = ref<HTMLElement>();
+const transferPanelRef = ref<HTMLElement>();
+let transferReturnFocus: HTMLElement | null = null;
 const allowed = computed(
   () => new Set(props.task.actions.map((action) => action.type)),
 );
+
+watch(transferOpen, async (isOpen) => {
+  if (isOpen) {
+    const activeElement = document.activeElement;
+    transferReturnFocus =
+      activeElement instanceof HTMLElement && activeElement !== document.body
+        ? activeElement
+        : (actionPanelRef.value?.querySelector<HTMLElement>(
+            '.transfer-trigger',
+          ) ?? null);
+    await nextTick();
+    const panel = transferPanelRef.value;
+    const firstTarget = panel?.querySelector<HTMLButtonElement>('.target');
+    const confirm = panel?.querySelector<HTMLButtonElement>('.van-button');
+    (firstTarget ?? confirm ?? panel)?.focus();
+    return;
+  }
+  await nextTick();
+  transferReturnFocus?.focus();
+  transferReturnFocus = null;
+});
+
+function handleTransferKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    transferOpen.value = false;
+    return;
+  }
+  if (event.key !== 'Tab') return;
+
+  const panel = transferPanelRef.value;
+  if (!panel) return;
+  const focusable = [
+    ...panel.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter((element) => !element.hidden);
+  if (!focusable.length) {
+    event.preventDefault();
+    panel.focus();
+    return;
+  }
+
+  const first = focusable[0];
+  const last = focusable.at(-1);
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !panel.contains(active))) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && (active === last || !panel.contains(active))) {
+    event.preventDefault();
+    first?.focus();
+  }
+}
 
 function fingerprint(type: TaskActionType, target = '') {
   return JSON.stringify([
@@ -46,28 +112,28 @@ async function submit(type: TaskActionType) {
     props.task.readOnly ||
     props.task.invalidReason
   ) {
-    Toast('当前任务不允许此操作');
+    showToast('当前任务不允许此操作');
     return;
   }
   if (type === 'reject' && !opinion.value.trim()) {
-    Toast('请填写驳回意见');
+    showToast('请填写驳回意见');
     return;
   }
   const target = type === 'transfer' ? targetUserId.value : '';
   if (type === 'transfer' && !target) {
-    Toast('请选择转办人');
-    return;
-  }
-  if (!network.online) {
-    error.value = '网络已断开，办理未提交。意见和重试标识已保留。';
+    showToast('请选择转办人');
     return;
   }
   const currentFingerprint = fingerprint(type, target);
-  if (pending.value?.fingerprint !== currentFingerprint) {
-    pending.value = {
-      fingerprint: currentFingerprint,
-      key: createIdempotencyKey(),
-    };
+  const idempotencyKey = resolveTaskIdempotencyKeyInBrowser(
+    runtime.session.namespace,
+    props.task.id,
+    type,
+    currentFingerprint,
+  );
+  if (!network.online) {
+    error.value = '网络已断开，办理未提交。意见和重试标识已保留。';
+    return;
   }
   processing.value = true;
   error.value = '';
@@ -76,7 +142,7 @@ async function submit(type: TaskActionType) {
       type === 'transfer'
         ? await projection.transfer({
             expectedVersion: props.task.version,
-            idempotencyKey: pending.value.key,
+            idempotencyKey,
             message: opinion.value,
             targetUserId: target,
             taskId: props.task.id,
@@ -84,16 +150,25 @@ async function submit(type: TaskActionType) {
         : await projection.complete({
             action: type,
             expectedVersion: props.task.version,
-            idempotencyKey: pending.value.key,
+            formCustom: props.task.formCustom,
+            formPath: props.task.formPath,
+            idempotencyKey,
             message: opinion.value,
             taskId: props.task.id,
           });
+    clearTaskIdempotencyIntentInBrowser(
+      runtime.session.namespace,
+      props.task.id,
+    );
     transferOpen.value = false;
     emit('success', result);
   } catch (reason) {
     if (reason instanceof TaskStaleError) {
-      pending.value = null;
-      Toast(reason.message);
+      clearTaskIdempotencyIntentInBrowser(
+        runtime.session.namespace,
+        props.task.id,
+      );
+      showToast(reason.message);
       emit('stale');
     } else {
       error.value = `${errorMessage(reason)}${isWriteRetrySafe(reason) ? ' 可直接重试，系统不会重复办理。' : ''}`;
@@ -104,17 +179,14 @@ async function submit(type: TaskActionType) {
 }
 
 function isWriteRetrySafe(reason: unknown) {
-  return (
-    !network.online ||
-    String((reason as { code?: unknown })?.code ?? '') === 'ERR_NETWORK' ||
-    reason instanceof TypeError
-  );
+  return !network.online || isOfflineError(reason) || isTimeoutError(reason);
 }
 </script>
 
 <template>
   <section
     v-if="!task.readOnly && !task.invalidReason && task.actions.length"
+    ref="actionPanelRef"
     class="action-panel"
     aria-label="任务办理"
   >
@@ -142,13 +214,14 @@ function isWriteRetrySafe(reason: unknown) {
       </Button>
       <Button
         v-if="allowed.has('transfer')"
+        class="transfer-trigger"
         :disabled="processing"
         plain
         type="warning"
         @click="transferOpen = true"
+        >转办</Button
       >
-        转办
-      </Button>
+      >
       <Button
         v-if="allowed.has('approve')"
         :loading="processing"
@@ -158,16 +231,31 @@ function isWriteRetrySafe(reason: unknown) {
       >
     </div>
 
-    <Popup v-model:show="transferOpen" position="bottom" round>
-      <div class="transfer-panel">
-        <h3>选择转办人</h3>
-        <p class="hint">目标由服务端移动投影提供，客户端不会猜测办理权限。</p>
+    <Popup
+      v-model:show="transferOpen"
+      aria-labelledby="transfer-title"
+      aria-modal="true"
+      :tabindex="-1"
+      position="bottom"
+      round
+    >
+      <div
+        ref="transferPanelRef"
+        class="transfer-panel"
+        tabindex="-1"
+        @keydown="handleTransferKeydown"
+      >
+        <h3 id="transfer-title">选择转办人</h3>
+        <p id="transfer-hint" class="hint">
+          目标由服务端移动投影提供，客户端不会猜测办理权限。
+        </p>
         <button
           v-for="target in task.actions.find(
             (action) => action.type === 'transfer',
           )?.targets || []"
           :key="target.userId"
           class="target"
+          :aria-pressed="targetUserId === target.userId"
           :class="{ selected: targetUserId === target.userId }"
           type="button"
           @click="targetUserId = target.userId"

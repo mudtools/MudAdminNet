@@ -8,7 +8,7 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// 列定义与源脚本 script/sql/ry_workflow.sql 逐一对应；tenant_id 列在源 6.X 保留但本重写不启用多租户，
 /// 故实体不含该属性（列不参与读写，插入走数据库默认 NULL）。
 /// </summary>
-public sealed class WorkflowEntityMappings : IEntityMappingContributor
+public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
 {
     public void Configure(IFreeSql fsql)
     {
@@ -338,6 +338,8 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             // 按 (instance_id, node_code) 定位节点待办（事件唤醒、汇聚判定）
             a.Index("idx_flow_task_instance_node", "instance_id,node_code");
         });
+
+        MapFlowTaskWriteReceipt(fsql);
 
         EntityMappings.Map<FlowTaskUser>(fsql, "flow_task_user", ["DomainEvents"], a =>
         {

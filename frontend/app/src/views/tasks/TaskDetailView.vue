@@ -9,12 +9,12 @@ import {
   CellGroup,
   Icon,
   Loading,
+  showToast,
   Tag,
-  Toast,
 } from '@/adapters/mobile-ui';
-import { ErrorState } from '@/components/ErrorState';
-import { PageHeader } from '@/components/PageHeader';
-import { TaskActionPanel } from '@/components/TaskActionPanel';
+import ErrorState from '@/components/ErrorState.vue';
+import PageHeader from '@/components/PageHeader.vue';
+import TaskActionPanel from '@/components/TaskActionPanel.vue';
 import { errorMessage } from '@/utils/errors';
 import {
   displayValue,
@@ -47,21 +47,34 @@ const canSubmit = computed(
 );
 let sequence = 0;
 
-async function load() {
-  if (loading.value || !taskId.value) return;
+async function load(reset = false) {
+  if ((loading.value && !reset) || !taskId.value) return;
+  if (reset) {
+    sequence += 1;
+    detail.value = null;
+  }
   if (!network.online) {
     loadError.value = '网络已断开，无法加载任务详情。';
+    loading.value = false;
     return;
   }
   const current = ++sequence;
+  const requestedTaskId = taskId.value;
+  const requestedKind = kind.value;
   loading.value = true;
   loadError.value = '';
   try {
-    const value = await projection.detail(taskId.value);
-    if (current !== sequence) return;
+    const value = await projection.detail(requestedTaskId);
+    if (
+      current !== sequence ||
+      requestedTaskId !== taskId.value ||
+      requestedKind !== kind.value
+    ) {
+      return;
+    }
     detail.value = value;
-    if (kind.value === 'copy' && value.unread) {
-      void api.markTaskRead(taskId.value).catch(() => undefined);
+    if (requestedKind === 'copy' && value.unread) {
+      void api.markTaskRead(requestedTaskId).catch(() => undefined);
     }
   } catch (reason) {
     if (current !== sequence) return;
@@ -72,7 +85,7 @@ async function load() {
 }
 
 function succeeded(result: MobileTaskActionResult) {
-  Toast(result.message);
+  showToast(result.message);
   void router.replace({ name: 'tasks', params: { kind: 'wait' } });
 }
 
@@ -88,7 +101,7 @@ const removeResume = events.on('app:resume', () => void load());
 const removeNetwork = events.on('network:change', (online) => {
   if (online && loadError.value) void load();
 });
-watch(taskId, () => void load(), { immediate: true });
+watch(taskId, () => void load(true), { immediate: true });
 onBeforeUnmount(() => {
   sequence += 1;
   removeResume();
@@ -204,7 +217,7 @@ onBeforeUnmount(() => {
       <TaskActionPanel
         v-if="canSubmit"
         :task="detail"
-        @stale="load"
+        @stale="load(true)"
         @success="succeeded"
       />
       <div v-else class="readonly-footer">

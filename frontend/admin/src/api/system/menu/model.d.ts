@@ -1,3 +1,5 @@
+import type { ID } from '@/api/common';
+
 export interface Menu {
   createBy?: any;
   createTime: string;
@@ -22,7 +24,7 @@ export interface Menu {
   /** 所属域（admin/biz） */
   domain?: string;
   /** 归属业务应用 */
-  businessAppId?: null | number;
+  businessAppId?: ID | null;
   /** 是否移动端入口 */
   mobile?: boolean;
   children: Menu[];

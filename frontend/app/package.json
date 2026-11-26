@@ -30,6 +30,7 @@
     "@mud/mobile-ui": "workspace:*",
     "@mud/stores": "workspace:*",
     "@mud/styles": "workspace:*",
+    "@mud/workflow": "workspace:*",
     "pinia": "catalog:",
     "pinia-plugin-persistedstate": "catalog:",
     "vant": "catalog:",

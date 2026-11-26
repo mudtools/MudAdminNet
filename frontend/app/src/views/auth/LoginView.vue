@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import {
@@ -8,21 +8,57 @@ import {
   Field,
   Form,
   Icon,
-  Toast,
+  showToast,
 } from '@/adapters/mobile-ui';
 import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
-import { useNetwork, useSession } from '@/utils/inject';
+import { useMobileApi, useNetwork, useSession } from '@/utils/inject';
 import { safeRedirect } from '@/utils/route';
 
 const session = useSession();
 const network = useNetwork();
+const api = useMobileApi();
 const route = useRoute();
 const router = useRouter();
-const form = reactive({ password: '', username: '' });
+const form = reactive({
+  code: '',
+  password: '',
+  username: '',
+  uuid: '',
+});
 const showPassword = ref(false);
+const captchaEnabled = ref(false);
+const captchaImage = ref('');
+const captchaLoading = ref(false);
+const captchaError = ref('');
 const error = ref('');
 const redirect = computed(() => safeRedirect(route.query.redirect));
+
+async function loadCaptcha() {
+  if (!network.online) return;
+  captchaLoading.value = true;
+  captchaError.value = '';
+  try {
+    const result = await api.captcha();
+    captchaEnabled.value = result.captchaEnabled;
+    form.uuid = result.captchaEnabled ? result.uuid : '';
+    form.code = '';
+    captchaImage.value = result.captchaEnabled
+      ? result.img.startsWith('data:')
+        ? result.img
+        : `data:image/png;base64,${result.img}`
+      : '';
+  } catch (reason) {
+    captchaEnabled.value = true;
+    captchaImage.value = '';
+    form.uuid = '';
+    captchaError.value = errorMessage(reason);
+  } finally {
+    captchaLoading.value = false;
+  }
+}
+
+onMounted(() => void loadCaptcha());
 
 async function submit() {
   if (session.loginLoading) return;
@@ -39,13 +75,23 @@ async function submit() {
     error.value = '网络已断开，请恢复连接后登录。';
     return;
   }
+  if (captchaEnabled.value && (!form.code.trim() || !form.uuid)) {
+    error.value = '请输入验证码。';
+    return;
+  }
   try {
     await session.login(
-      { password: form.password, username: form.username.trim() },
+      {
+        code: captchaEnabled.value ? form.code.trim() : undefined,
+        password: form.password,
+        username: form.username.trim(),
+        uuid: captchaEnabled.value ? form.uuid : undefined,
+      },
       redirect.value,
     );
   } catch (reason) {
     error.value = errorMessage(reason);
+    if (captchaEnabled.value) void loadCaptcha();
   }
 }
 
@@ -85,6 +131,39 @@ function relogin() {
         :type="showPassword ? 'text' : 'password'"
         @click-right-icon="showPassword = !showPassword"
       />
+      <template v-if="captchaEnabled">
+        <Field
+          v-model="form.code"
+          :disabled="session.loginLoading"
+          autocomplete="one-time-code"
+          label="验证码"
+          maxlength="6"
+          placeholder="请输入验证码"
+          right-icon="refresh"
+          @click-right-icon="loadCaptcha"
+        />
+        <div class="captcha-row">
+          <button
+            v-if="captchaImage"
+            class="captcha-refresh"
+            type="button"
+            aria-label="刷新登录验证码"
+            :disabled="captchaLoading"
+            @click="loadCaptcha"
+          >
+            <img :src="captchaImage" alt="登录验证码" />
+          </button>
+          <span v-else>{{
+            captchaLoading ? '验证码加载中…' : '验证码加载失败'
+          }}</span>
+          <button type="button" :disabled="captchaLoading" @click="loadCaptcha">
+            换一张
+          </button>
+        </div>
+        <p v-if="captchaError" class="form-error" role="alert">
+          {{ captchaError }}
+        </p>
+      </template>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <Button
         block
@@ -108,7 +187,7 @@ function relogin() {
       v-if="!network.online"
       class="offline-action"
       type="button"
-      @click="Toast('网络已断开')"
+      @click="showToast('网络已断开')"
     >
       <Icon name="warning-o" /> 当前离线
     </button>
@@ -172,6 +251,41 @@ h1 {
   color: var(--van-danger-color);
 }
 
+.captcha-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px 12px;
+  font-size: 12px;
+  color: var(--van-text-color-2);
+}
+
+.captcha-refresh {
+  display: flex;
+  align-items: center;
+  width: 96px;
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.captcha-refresh img {
+  width: 96px;
+  height: 36px;
+  object-fit: contain;
+  background: #f7f8fa;
+}
+
+.captcha-row button {
+  min-height: var(--mud-mobile-touch-target);
+  margin-left: auto;
+  color: var(--van-primary-color);
+  background: none;
+  border: 0;
+}
+
 .identity {
   display: flex;
   flex-direction: column;
@@ -191,8 +305,15 @@ h1 {
 
 .expired-tip button,
 .offline-action {
+  min-height: var(--mud-mobile-touch-target);
   color: var(--van-primary-color);
+  background: none;
   border: 0;
+}
+
+.expired-tip button {
+  display: inline-flex;
+  align-items: center;
 }
 
 .offline-action {

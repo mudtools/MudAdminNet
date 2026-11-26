@@ -24,6 +24,11 @@ export function businessAppInfo(id: ID) {
   return alovaInstance.get<BusinessApp>(`${Api.root}/${id}`);
 }
 
+/** 当前用户可见且可进入的业务应用 */
+export function myBusinessApps() {
+  return alovaInstance.get<BusinessApp[]>(`${Api.root}/my`);
+}
+
 /**
  * 新增业务应用
  * @param data 应用参数
@@ -46,7 +51,7 @@ export function businessAppUpdate(data: Partial<BusinessApp>) {
  */
 export function businessAppUpdateMenus(data: {
   id: ID;
-  menuIds: number[];
+  menuIds: ID[];
   version?: number;
 }) {
   return alovaInstance.putWithMsg<void>(`${Api.root}/${data.id}/menus`, {

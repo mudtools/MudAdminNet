@@ -6,6 +6,7 @@ import type { TiptapModelValue, TiptapProps, TiptapUploadImage } from './type';
 import { computed, shallowRef, watch } from 'vue';
 
 import { cn } from '@mud/foundation';
+import { brandTokens } from '@mud/styles/theme';
 import { Editor } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import { Button, ColorPicker, Select, Spin, Tooltip, Upload } from 'antdv-next';
@@ -259,7 +260,7 @@ defineExpose({
             </Upload>
             <ColorPicker
               v-else-if="item.key === 'textColor'"
-              :value="currentTextColor || '#1677ff'"
+              :value="currentTextColor || brandTokens.primary"
               allow-clear
               disabled-alpha
               disabled-format

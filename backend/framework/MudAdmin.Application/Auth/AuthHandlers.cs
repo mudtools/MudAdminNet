@@ -115,6 +115,13 @@ public sealed class RefreshTokenCommandHandler(
 
         var accessSeconds = (long)Math.Min(policy.ActiveTimeout, remaining.TotalSeconds);
         var refreshSeconds = (long)remaining.TotalSeconds;
+        // refresh 记录是本次轮换的真相源；不得沿用旧会话中的客户端或设备快照。
+        loginUser.ClientId = info.ClientId;
+        loginUser.ClientKey = info.ClientId;
+        loginUser.DeviceId = info.DeviceId ?? loginUser.DeviceId;
+        loginUser.DeviceType = policy.DeviceType;
+        loginUser.ClientVersion = command.ClientVersion ?? info.ClientVersion;
+
         var accessToken = await tokenService.CreateAccessTokenAsync(loginUser, info.ClientId,
             accessSeconds, cancellationToken);
         var refreshToken = tokenService.CreateRefreshToken();
@@ -123,9 +130,6 @@ public sealed class RefreshTokenCommandHandler(
         loginUser.RefreshToken = refreshToken;
         loginUser.ExpireTime = now.AddSeconds(accessSeconds).ToUnixTimeMilliseconds();
         loginUser.AbsoluteExpireTime = absoluteExpire;
-        loginUser.DeviceId = info.DeviceId ?? loginUser.DeviceId;
-        loginUser.DeviceType = policy.DeviceType;
-        loginUser.ClientVersion = command.ClientVersion ?? info.ClientVersion;
 
         await tokenService.StoreRefreshTokenAsync(refreshToken,
             new RefreshTokenInfo(info.UserId, accessToken, info.ClientId, policy.Domain,

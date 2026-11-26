@@ -43,17 +43,8 @@ const canCreate = hasAccess(['workflow:leave:add']);
 const canEdit = hasAccess(['workflow:leave:edit']);
 const columns: TableColumnsType<LeaveVO> = [
   { dataIndex: 'applyCode', key: 'applyCode', title: '申请编号' },
-  {
-    dataIndex: 'leaveType',
-    key: 'leaveType',
-    title: '请假类型',
-    customRender: ({ value }) => getLeaveTypeLabel(value),
-  },
-  {
-    key: 'range',
-    title: '请假日期',
-    customRender: ({ record }) => `${record.startDate} 至 ${record.endDate}`,
-  },
+  { dataIndex: 'leaveType', key: 'leaveType', title: '请假类型' },
+  { key: 'range', title: '请假日期' },
   { dataIndex: 'leaveDays', key: 'leaveDays', title: '天数', width: 90 },
   { dataIndex: 'status', key: 'status', title: '状态', width: 100 },
   { dataIndex: 'createTime', key: 'createTime', title: '创建时间' },
@@ -164,8 +155,14 @@ void reload();
       size="small"
     >
       <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'leaveType'">
+          {{ getLeaveTypeLabel(record.leaveType) }}
+        </template>
+        <template v-else-if="column.key === 'range'">
+          {{ record.startDate }} 至 {{ record.endDate }}
+        </template>
         <Button
-          v-if="column.key === 'actions' && canEdit"
+          v-else-if="column.key === 'actions' && canEdit"
           size="small"
           type="link"
           @click="openEdit(record)"

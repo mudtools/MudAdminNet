@@ -42,3 +42,10 @@ public interface IClientPolicyReader
     /// <summary>按 clientid（sys_client.client_id）取策略；不存在返回 null，由调用方拒绝访问。</summary>
     Task<ClientPolicy?> GetAsync(string clientId, CancellationToken ct = default);
 }
+
+/// <summary>客户端策略缓存失效端口；客户端写操作完成后必须调用，避免旧策略继续生效。</summary>
+public interface IClientPolicyCacheInvalidator
+{
+    /// <summary>按 clientid 删除策略缓存。</summary>
+    Task InvalidateAsync(string clientId, CancellationToken ct = default);
+}

@@ -9,6 +9,7 @@ import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import {
+  BusinessException,
   ImpossibleReturn401Exception,
   UnauthorizedException,
 } from '@mud/contracts/http';
@@ -40,10 +41,16 @@ export const useAuthStore = defineStore('auth', () => {
     let userInfo: null | UserInfo = null;
     try {
       loginLoading.value = true;
-      const { access_token } = await loginApi(params);
+      const result = await loginApi(params);
+      if (!result?.access_token) {
+        throw new Error('登录响应缺少访问令牌。');
+      }
+      if (result.client_id !== runtime.clientId) {
+        throw new BusinessException(403, '当前账号无权访问管理端。');
+      }
 
       // 将 accessToken 存储到 accessStore 中
-      accessStore.setAccessToken(access_token);
+      accessStore.setAccessToken(result.access_token);
 
       // 获取用户信息并存储到 accessStore 中
       userInfo = await fetchUserInfo();
