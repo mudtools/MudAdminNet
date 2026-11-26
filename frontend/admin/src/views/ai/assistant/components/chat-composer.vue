@@ -3,7 +3,11 @@ import type { AiPendingAttachment } from '../hooks/use-ai-attachments';
 
 import { computed, ref } from 'vue';
 
-import { PaperClipOutlined } from '@antdv-next/icons';
+import {
+  PaperClipOutlined,
+  SendOutlined,
+  StopOutlined,
+} from '@antdv-next/icons';
 import { Button, TextArea, Tooltip } from 'antdv-next';
 
 import AttachmentChip from './attachment-chip.vue';
@@ -125,8 +129,12 @@ defineExpose({ focus });
             <PaperClipOutlined />
           </Button>
         </Tooltip>
-        <Button v-if="streaming" danger @click="emit('stop')">停止生成</Button>
+        <Button v-if="streaming" danger @click="emit('stop')">
+          <template #icon><StopOutlined /></template>
+          停止生成
+        </Button>
         <Button :disabled="!canSubmit" type="primary" @click="emit('send')">
+          <template #icon><SendOutlined /></template>
           发送
         </Button>
       </div>

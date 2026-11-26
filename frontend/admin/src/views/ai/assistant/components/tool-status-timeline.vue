@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 
+import {
+  DownOutlined,
+  ThunderboltOutlined,
+  UpOutlined,
+} from '@antdv-next/icons';
 import { Spin } from 'antdv-next';
 
 const props = defineProps<{
@@ -28,8 +33,13 @@ watch(
       @click="expanded = !expanded"
     >
       <Spin v-if="streaming" size="small" />
+      <ThunderboltOutlined v-else />
       <span>{{ streaming ? '处理中' : `处理过程（${phases.length}）` }}</span>
-      <span class="ml-auto">{{ expanded ? '收起' : '展开' }}</span>
+      <span class="ml-auto flex items-center gap-1">
+        {{ expanded ? '收起' : '展开' }}
+        <UpOutlined v-if="expanded" />
+        <DownOutlined v-else />
+      </span>
     </button>
     <ul v-if="expanded" class="mt-1 space-y-1">
       <li v-for="(phase, index) of phases" :key="`${index}-${phase}`">
