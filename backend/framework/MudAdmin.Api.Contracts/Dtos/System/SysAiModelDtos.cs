@@ -11,6 +11,9 @@ public class SysAiModelVo
     /// <summary>模型标识（前端选择值与请求参数值）</summary>
     public string? ModelKey { get; set; }
 
+    /// <summary>模型类型（Chat / Embedding / Rerank）</summary>
+    public string? ModelType { get; set; }
+
     /// <summary>展示名</summary>
     public string? DisplayName { get; set; }
 
@@ -44,6 +47,18 @@ public class SysAiModelVo
     /// <summary>是否支持图片输入（Y/N；对话页据此允许图片附件）</summary>
     public string? SupportsVision { get; set; }
 
+    /// <summary>Chat 采样温度（可空；有效范围 [0,2]）</summary>
+    public double? Temperature { get; set; }
+
+    /// <summary>Chat 核采样概率（可空；有效范围 (0,1]）</summary>
+    public double? TopP { get; set; }
+
+    /// <summary>Chat 最大输出 token 数（可空；必须为正整数）</summary>
+    public int? MaxOutputTokens { get; set; }
+
+    /// <summary>Embedding 输出维度（Embedding 模型必填且必须为正整数）</summary>
+    public int? Dimension { get; set; }
+
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }
 
@@ -75,6 +90,9 @@ public class SysAiModelBo
     /// <summary>模型标识（新增必填；只允许小写字母/数字/-/_）</summary>
     public string? ModelKey { get; set; }
 
+    /// <summary>模型类型（新增必填；修改 null = 不变）</summary>
+    public string? ModelType { get; set; }
+
     /// <summary>展示名（空则回退上游模型名）</summary>
     public string? DisplayName { get; set; }
 
@@ -104,11 +122,23 @@ public class SysAiModelBo
     /// <summary>模型级指令（空 = 继承 Ai:SystemPrompt）</summary>
     public string? SystemPrompt { get; set; }
 
-    /// <summary>是否支持工具调用（Y/N，默认 Y）</summary>
+    /// <summary>是否支持工具调用（Y/N，Chat 默认 Y，其他类型只能为 N）</summary>
     public string? SupportsTools { get; set; }
 
-    /// <summary>是否支持图片输入（Y/N，默认 N；开启后对话页才允许图片附件）</summary>
+    /// <summary>是否支持图片输入（Y/N，默认 N；仅 Chat 可为 Y）</summary>
     public string? SupportsVision { get; set; }
+
+    /// <summary>Chat 采样温度（可空；有效范围 [0,2]；修改 null = 不变）</summary>
+    public double? Temperature { get; set; }
+
+    /// <summary>Chat 核采样概率（可空；有效范围 (0,1]；修改 null = 不变）</summary>
+    public double? TopP { get; set; }
+
+    /// <summary>Chat 最大输出 token 数（可空；必须为正整数；修改 null = 不变）</summary>
+    public int? MaxOutputTokens { get; set; }
+
+    /// <summary>Embedding 输出维度（可空；Embedding 必填且必须为正整数）</summary>
+    public int? Dimension { get; set; }
 
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }
@@ -118,7 +148,7 @@ public class SysAiModelBo
 
     /// <summary>
     /// 降级模型标识（P3）：主模型在"首字节前"失败时单层降级到该模型；
-    /// 修改时 null = 不变，空串 = 清除。目标必须存在且启用。
+    /// 修改时 null = 不变，空串 = 清除。目标必须存在、启用且与当前模型同类型。
     /// </summary>
     public string? FallbackModelKey { get; set; }
 
@@ -130,7 +160,7 @@ public class SysAiModelBo
 }
 
 /// <summary>
-/// AI 模型列表筛选器（独立于 Bo：避免 OpenAPI 把一个 15 字段的 Bo 全暴露成 query 参数）。
+/// AI 模型列表筛选器（独立于 Bo：避免 OpenAPI 把新增/修改业务字段全暴露成 query 参数）。
 /// </summary>
 public class SysAiModelQueryBo
 {

@@ -15,6 +15,29 @@ namespace MudAdmin.Application.Ai;
 /// </summary>
 public sealed record AppendAiChatTurnCommand(AiChatTurnWrite Turn) : ICommand<bool>, ITransactionalCommand;
 
+/// <summary>模型、智能体、发布版本或活跃窗口变化后，递增上下文代际以隔离旧轮次。</summary>
+public sealed record ResetAiChatContextCommand(
+    string SessionId,
+    string ModelKey,
+    long? AgentId,
+    long? AgentVersionId,
+    DateTime NowUtc) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>重置当前用户的上下文；会话不存在时幂等成功。</summary>
+public sealed class ResetAiChatContextCommandHandler(
+    IAiChatSessionStore sessionStore,
+    ICurrentUser currentUser) : ICommandHandler<ResetAiChatContextCommand, bool>
+{
+    public async ValueTask<bool> Handle(ResetAiChatContextCommand command, CancellationToken cancellationToken)
+    {
+        var sessionId = RollbackAiSessionTurnCommandHandler.Normalize(command.SessionId);
+        var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法重置会话");
+        await sessionStore.ResetContextAsync(userId, sessionId, command.ModelKey, command.AgentId,
+            command.AgentVersionId, command.NowUtc, cancellationToken);
+        return true;
+    }
+}
+
 /// <summary>追加轮次：用户维度以当前登录人覆盖，禁止调用方伪造归属</summary>
 public sealed class AppendAiChatTurnCommandHandler(IAiChatSessionStore sessionStore, ICurrentUser currentUser)
     : ICommandHandler<AppendAiChatTurnCommand, bool>

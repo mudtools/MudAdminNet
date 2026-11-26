@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   configure: [];
   editResend: [id: string, content: string];
+  openCitation: [citation: NonNullable<AiChatBubble['citations']>[number]];
   regenerate: [];
 }>();
 
@@ -111,6 +112,7 @@ defineExpose({ scrollToBottom });
           :item="item"
           :streaming="streaming"
           @edit-resend="(id, content) => emit('editResend', id, content)"
+          @open-citation="(citation) => emit('openCitation', citation)"
           @regenerate="emit('regenerate')"
         />
       </div>

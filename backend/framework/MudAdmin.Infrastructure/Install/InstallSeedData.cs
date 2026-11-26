@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Install;
 
 namespace MudAdmin.Infrastructure.Install;
@@ -105,6 +106,8 @@ internal static class InstallSeedData
     private const long AiModelMenu = 1761400000000000134L;
     /// <summary>AI 工具授权（隐藏入口；ADR-13，独立授权表不与菜单权限混用）</summary>
     private const long AiToolMenu = 1761400000000000137L;
+    /// <summary>AI 提示词资产（M1 隐藏入口，设计器页面交付后再开放导航）</summary>
+    private const long AiPromptMenu = 1761400000000000138L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;
@@ -150,6 +153,7 @@ internal static class InstallSeedData
                 new(BillRuleMenu, SystemDirId, "单据规则", 14, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
                 new(SensitiveTermMenu, SystemDirId, "敏感词规则", 15, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
                 new(AiToolMenu, SystemDirId, "AI 工具授权", 16, "C", "ai-tool", "system/ai-tool/index", "ai:tool:list", "lucide:wrench", Hidden: true),
+                new(AiPromptMenu, SystemDirId, "AI 提示词资产", 17, "C", "ai-prompt", "system/ai-prompt/index", "ai:prompt:list", "lucide:notebook-pen", Hidden: true),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -278,6 +282,11 @@ internal static class InstallSeedData
             // AI 工具授权（工具清单 + 覆盖式授权；权限码与菜单同源，无孤儿权限点）
             Btn(1761400000000001640L, AiToolMenu, "工具查询", "ai:tool:list", 1),
             Btn(1761400000000001641L, AiToolMenu, "工具授权", "ai:tool:edit", 2),
+            // AI 提示词资产（list 由菜单权限覆盖）
+            Btn(1761400000000001080L, AiPromptMenu, "提示词查询", "ai:prompt:query", 1),
+            Btn(1761400000000001081L, AiPromptMenu, "提示词新增", "ai:prompt:add", 2),
+            Btn(1761400000000001082L, AiPromptMenu, "提示词修改", "ai:prompt:edit", 3),
+            Btn(1761400000000001083L, AiPromptMenu, "提示词删除", "ai:prompt:remove", 4),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),
@@ -388,4 +397,41 @@ internal static class InstallSeedData
     public const long DefaultClientRowId = 1761800000000000001L;
 
     public const string DefaultClientId = "e5cd7e4891bf95d1d19206ce24a7b32e";
+}
+
+/// <summary>
+/// AI 核心资产业务种子的单一声明来源。system-default 只是声明占位符；
+/// 落库时由 AiAssetSeedService 替换为当前启用的默认 Chat 模型真实 Key 并冻结。
+/// </summary>
+public static class AiAssetInstallSeeds
+{
+    private const string SystemAssistantContent =
+        "你是系统内置 AI 助手。请使用清晰、简洁的中文回答用户问题；不确定时明确说明，不要编造事实。";
+
+    public static AiAssetSeedBundle Assets => new(
+        new AiPromptSeed(
+            1761400000000020100L,
+            AiBuiltInAgent.SystemAssistantPromptKey,
+            "系统助手提示词",
+            SystemAssistantContent,
+            "内置助手基础提示词，种子只补缺，不覆盖用户修改"),
+        new AiAgentSeed(
+            1761400000000020110L,
+            AiBuiltInAgent.SystemAssistantKey,
+            "系统助手",
+            "系统内置的通用问答助手",
+            true),
+        new AiAgentVersionSeed(
+            1761400000000020120L,
+            1761400000000020110L,
+            1,
+            new AiAgentSnapshot(
+                "single",
+                AiBuiltInAgent.DefaultModelKey,
+                new AiAgentPromptSnapshot(AiBuiltInAgent.SystemAssistantPromptKey, 1, SystemAssistantContent),
+                new AiAgentModelParameters(0.3, null, 4_096),
+                new AiAgentKnowledgeConfig("off"),
+                new AiAgentSkillsConfig(),
+                new AiAgentOrchestrationConfig(),
+                new AiAgentBasicConfig("你好，我是系统助手，有什么可以帮你？"))));
 }

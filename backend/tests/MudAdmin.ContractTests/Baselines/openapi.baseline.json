@@ -1,5 +1,18 @@
 {
   "operations": {
+    "DELETE /ai/agent/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/consent": {
       "parameters": [],
       "requestBodies": [],
@@ -12,6 +25,19 @@
         "path:ids"
       ],
       "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /ai/prompt/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -407,6 +433,50 @@
         "200"
       ]
     },
+    "GET /ai/agent/list": {
+      "parameters": [
+        "query:AgentKey",
+        "query:IsAsc",
+        "query:IsBuiltIn",
+        "query:Name",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent/version/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent/{agentId}/versions": {
+      "parameters": [
+        "path:agentId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/config": {
       "parameters": [],
       "requestBodies": [],
@@ -431,6 +501,30 @@
       ]
     },
     "GET /ai/model/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/prompt/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:Name",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:PromptKey",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/prompt/{id}": {
       "parameters": [
         "path:id"
       ],
@@ -2602,6 +2696,28 @@
         "200"
       ]
     },
+    "POST /ai/agent": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/agent/draft": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/chat": {
       "parameters": [],
       "requestBodies": [
@@ -2654,6 +2770,17 @@
       ]
     },
     "POST /ai/preference": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/prompt": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -3961,6 +4088,41 @@
         "200"
       ]
     },
+    "PUT /ai/agent": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/agent/draft": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/agent/{agentId}/publish": {
+      "parameters": [
+        "path:agentId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/model": {
       "parameters": [],
       "requestBodies": [
@@ -3984,6 +4146,17 @@
       ]
     },
     "PUT /ai/model/setDefault": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/prompt": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -4571,11 +4744,77 @@
       "serverTime": "any",
       "components": "array<$ref:AboutComponentVo>"
     },
+    "AiAgentBasicConfig": {
+      "openScript": "string?",
+      "openQuestions": "array<string>?",
+      "commands": "array<string>?",
+      "questionRecommend": "oneOf($ref:AiAgentQuestionRecommend|null)",
+      "backgroundImg": "string?",
+      "webSearch": "boolean"
+    },
+    "AiAgentDraftConfig": {
+      "mode": "string",
+      "modelKey": "string",
+      "prompt": "oneOf($ref:AiAgentPromptReference|null)",
+      "parameters": "oneOf($ref:AiAgentModelParameters|null)",
+      "knowledge": "oneOf($ref:AiAgentKnowledgeConfig|null)",
+      "skills": "oneOf($ref:AiAgentSkillsConfig|null)",
+      "orchestration": "oneOf($ref:AiAgentOrchestrationConfig|null)",
+      "basic": "oneOf($ref:AiAgentBasicConfig|null)"
+    },
+    "AiAgentKnowledgeConfig": {
+      "recall": "string",
+      "topK": "union(integer|string)",
+      "threshold": "union(number|string)",
+      "rerankModelKey": "string?",
+      "noHitReply": "string?",
+      "ids": "array<any>?"
+    },
+    "AiAgentModelParameters": {
+      "temperature": "union(number|string)?",
+      "topP": "union(number|string)?",
+      "maxOutputTokens": "union(integer|string)?"
+    },
+    "AiAgentOption": {
+      "agentId": "any",
+      "agentKey": "string",
+      "name": "string",
+      "description": "string?",
+      "versionNo": "union(integer|string)",
+      "modelKey": "string",
+      "isBuiltIn": "boolean"
+    },
+    "AiAgentOrchestrationConfig": {
+      "maxMessages": "union(integer|string)",
+      "maxContextChars": "union(integer|string)"
+    },
+    "AiAgentPromptReference": {
+      "promptKey": "string",
+      "version": "union(integer|string)?"
+    },
+    "AiAgentQuestionRecommend": {
+      "enabled": "boolean",
+      "prompt": "string?"
+    },
+    "AiAgentSkillsConfig": {
+      "toolNames": "array<string>?",
+      "mcpServerIds": "array<string>?"
+    },
     "AiChatAttachment": {
       "kind": "string",
       "ossId": "any",
       "name": "string?",
       "mimeType": "string?"
+    },
+    "AiChatCitation": {
+      "knowledgeId": "any",
+      "knowledgeName": "string",
+      "documentId": "any",
+      "fileName": "string",
+      "chunkId": "any",
+      "chunkNo": "union(integer|string)",
+      "snippet": "string",
+      "score": "union(number|string)"
     },
     "AiChatMessage": {
       "role": "string",
@@ -4587,12 +4826,14 @@
       "content": "string",
       "model": "string",
       "modelKey": "string?",
-      "degradedFrom": "string?"
+      "degradedFrom": "string?",
+      "citations": "array<$ref:AiChatCitation>?"
     },
     "AiChatRequest": {
       "sessionId": "string?",
       "messages": "array<$ref:AiChatMessage>",
-      "modelKey": "string?"
+      "modelKey": "string?",
+      "agentId": "any"
     },
     "AiModelOption": {
       "modelKey": "string",
@@ -4629,14 +4870,18 @@
       "attachmentEnabled": "boolean",
       "attachmentMaxFiles": "union(integer|string)",
       "attachmentRequireConsent": "boolean",
-      "attachmentConsented": "boolean"
+      "attachmentConsented": "boolean",
+      "agents": "array<$ref:AiAgentOption>?",
+      "defaultAgentId": "any"
     },
     "AiSessionSummaryItem": {
       "sessionId": "string",
       "modelKey": "string",
       "title": "string",
       "turnCount": "union(integer|string)",
-      "lastMessageAt": "any"
+      "lastMessageAt": "any",
+      "agentId": "any",
+      "agentVersionId": "any"
     },
     "AiSessionTurnItem": {
       "seq": "union(integer|string)",
@@ -4645,7 +4890,8 @@
       "modelKey": "string?",
       "degradedFrom": "string?",
       "createTime": "any",
-      "attachments": "array<$ref:AiChatAttachment>?"
+      "attachments": "array<$ref:AiChatAttachment>?",
+      "citations": "array<$ref:AiChatCitation>?"
     },
     "AiSessionTurnsResult": {
       "sessionId": "string",
@@ -5813,9 +6059,17 @@
       "total": "any",
       "rows": "array<$ref:GenTableVo>?"
     },
+    "PageResultOfSysAiAgentVo": {
+      "total": "any",
+      "rows": "array<$ref:SysAiAgentVo>?"
+    },
     "PageResultOfSysAiModelVo": {
       "total": "any",
       "rows": "array<$ref:SysAiModelVo>?"
+    },
+    "PageResultOfSysAiPromptVo": {
+      "total": "any",
+      "rows": "array<$ref:SysAiPromptVo>?"
     },
     "PageResultOfSysBillRuleVo": {
       "total": "any",
@@ -6181,6 +6435,11 @@
       "msg": "string?",
       "data": "array<$ref:StartableDefinitionVo>?"
     },
+    "ROfIReadOnlyListOfSysAiAgentVersionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:SysAiAgentVersionVo>?"
+    },
     "ROfIReadOnlyListOfSysBillRuleOptionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -6386,10 +6645,20 @@
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfGenTableVo|null)"
     },
+    "ROfPageResultOfSysAiAgentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysAiAgentVo|null)"
+    },
     "ROfPageResultOfSysAiModelVo": {
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfSysAiModelVo|null)"
+    },
+    "ROfPageResultOfSysAiPromptVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysAiPromptVo|null)"
     },
     "ROfPageResultOfSysBillRuleVo": {
       "code": "union(integer|string)",
@@ -6491,10 +6760,30 @@
       "msg": "string?",
       "data": "oneOf($ref:ServerInfoVo|null)"
     },
+    "ROfSysAiAgentDraftResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiAgentDraftResult|null)"
+    },
+    "ROfSysAiAgentVersionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiAgentVersionVo|null)"
+    },
+    "ROfSysAiAgentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiAgentVo|null)"
+    },
     "ROfSysAiModelVo": {
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:SysAiModelVo|null)"
+    },
+    "ROfSysAiPromptVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiPromptVo|null)"
     },
     "ROfSysBillRuleSequenceVo": {
       "code": "union(integer|string)",
@@ -6744,9 +7033,70 @@
       "formCategoryName": "string?",
       "fieldPermissions": "object?"
     },
+    "SysAiAgentBo": {
+      "id": "any",
+      "agentKey": "string?",
+      "name": "string?",
+      "description": "string?",
+      "status": "string?",
+      "version": "union(integer|string)?"
+    },
+    "SysAiAgentDraftBo": {
+      "agentId": "any",
+      "agentKey": "string?",
+      "name": "string?",
+      "description": "string?",
+      "status": "string?",
+      "version": "union(integer|string)?",
+      "agentVersionId": "any",
+      "draftVersion": "union(integer|string)?",
+      "config": "oneOf($ref:AiAgentDraftConfig|null)",
+      "configJson": "string?",
+      "knowledgeIds": "array<any>?"
+    },
+    "SysAiAgentDraftResult": {
+      "agentId": "any",
+      "agentVersionId": "any",
+      "versionNo": "union(integer|string)"
+    },
+    "SysAiAgentPublishBo": {
+      "agentVersionId": "any",
+      "version": "union(integer|string)"
+    },
+    "SysAiAgentVersionVo": {
+      "id": "any",
+      "agentId": "any",
+      "versionNo": "union(integer|string)",
+      "status": "string",
+      "configJson": "string",
+      "configHash": "string",
+      "publishedAt": "any",
+      "knowledgeIds": "array<any>",
+      "version": "union(integer|string)?",
+      "createTime": "any",
+      "updateTime": "any"
+    },
+    "SysAiAgentVo": {
+      "id": "any",
+      "agentKey": "string",
+      "name": "string",
+      "description": "string?",
+      "status": "string",
+      "isBuiltIn": "boolean",
+      "draftVersionId": "any",
+      "publishedVersionId": "any",
+      "publishedVersionNo": "union(integer|string)?",
+      "version": "union(integer|string)?",
+      "createTime": "any",
+      "updateTime": "any"
+    },
+    "SysAiAssetDeleteBo": {
+      "versions": "array<union(integer|string)>"
+    },
     "SysAiModelBo": {
       "id": "any",
       "modelKey": "string?",
+      "modelType": "string?",
       "displayName": "string?",
       "provider": "string?",
       "baseUrl": "string?",
@@ -6757,6 +7107,10 @@
       "systemPrompt": "string?",
       "supportsTools": "string?",
       "supportsVision": "string?",
+      "temperature": "union(number|string)?",
+      "topP": "union(number|string)?",
+      "maxOutputTokens": "union(integer|string)?",
+      "dimension": "union(integer|string)?",
       "status": "string?",
       "isDefault": "string?",
       "fallbackModelKey": "string?",
@@ -6766,6 +7120,7 @@
     "SysAiModelVo": {
       "id": "any",
       "modelKey": "string?",
+      "modelType": "string?",
       "displayName": "string?",
       "provider": "string?",
       "baseUrl": "string?",
@@ -6777,11 +7132,33 @@
       "systemPrompt": "string?",
       "supportsTools": "string?",
       "supportsVision": "string?",
+      "temperature": "union(number|string)?",
+      "topP": "union(number|string)?",
+      "maxOutputTokens": "union(integer|string)?",
+      "dimension": "union(integer|string)?",
       "status": "string?",
       "isDefault": "string?",
       "fallbackModelKey": "string?",
       "dailyQuota": "union(integer|string)",
       "remark": "string?",
+      "createTime": "any",
+      "updateTime": "any"
+    },
+    "SysAiPromptBo": {
+      "id": "any",
+      "promptKey": "string?",
+      "name": "string?",
+      "content": "string?",
+      "remark": "string?",
+      "version": "union(integer|string)?"
+    },
+    "SysAiPromptVo": {
+      "id": "any",
+      "promptKey": "string",
+      "name": "string",
+      "content": "string",
+      "remark": "string?",
+      "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
     },

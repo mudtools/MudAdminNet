@@ -12,6 +12,8 @@ const CODE_MESSAGES: Record<string, string> = {
   model_unavailable: '当前模型不可用，请稍后重试或切换其他模型',
   consent_required: '请先确认上传内容使用条款后再发送附件',
   upstream_error: 'AI 服务调用失败，请稍后重试',
+  retrieval_unavailable:
+    '知识检索服务暂不可用，请稍后重试；这不是知识库无相关内容',
 };
 
 /**

@@ -39,7 +39,10 @@ public sealed record AiChatTurnWrite(
     int InputTokens,
     int OutputTokens,
     int DurationMs,
-    DateTime NowUtc);
+    DateTime NowUtc,
+    long? AgentId = null,
+    long? AgentVersionId = null,
+    string? CitationsJson = null);
 
 /// <summary>
 /// AI 会话存储端口（服务端历史唯一真相；实现见 Persistence.FreeSql）：
@@ -52,12 +55,17 @@ public sealed record AiChatTurnWrite(
 public interface IAiChatSessionStore
 {
     /// <summary>
-    /// 读取会话上下文：会话不存在返回 null；模型变更或最后消息早于 <paramref name="idleWindow"/> 时
+    /// 读取会话上下文：会话不存在返回 null；模型、智能体、发布版本变更或超过活跃窗口时
     /// 返回 <see cref="AiChatSessionContext.ContextReset"/>=true 且消息为空。
     /// 消息按时间正序返回，并按 <paramref name="maxTurns"/> 条数与 <paramref name="maxChars"/> 字符预算裁剪。
     /// </summary>
     Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
-        DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars, CancellationToken ct = default);
+        long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
+        CancellationToken ct = default);
+
+    /// <summary>重置上下文代际并绑定新模型/智能体版本；旧代际轮次保留但不再进入上下文与历史重放。</summary>
+    Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
+        long? agentVersionId, DateTime nowUtc, CancellationToken ct = default);
 
     /// <summary>追加一轮（会话不存在则创建；seq 取当前最大值 +1/+2）</summary>
     Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default);

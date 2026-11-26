@@ -22,10 +22,13 @@ public sealed class GetAiSessionListQueryHandler(IAiChatSessionStore sessionStor
 }
 
 /// <summary>会话轮次读模型：校验标识后按 userId 过滤，越权与不存在同语义（返回空）</summary>
-public sealed class GetAiSessionTurnsQueryHandler(IAiChatSessionStore sessionStore, ICurrentUser currentUser)
+public sealed class GetAiSessionTurnsQueryHandler(
+    IAiChatSessionStore sessionStore,
+    ICurrentUser currentUser,
+    IEnumerable<IAiCitationAccessChecker> citationCheckers)
     : IQueryHandler<GetAiSessionTurnsQuery, AiSessionTurnsResult>
 {
-    public ValueTask<AiSessionTurnsResult> Handle(GetAiSessionTurnsQuery query, CancellationToken ct)
+    public async ValueTask<AiSessionTurnsResult> Handle(GetAiSessionTurnsQuery query, CancellationToken ct)
     {
         var sessionId = query.SessionId?.Trim();
         if (!AiSessionKeys.IsValid(sessionId))
@@ -34,7 +37,25 @@ public sealed class GetAiSessionTurnsQueryHandler(IAiChatSessionStore sessionSto
         }
 
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法读取会话");
-        return new ValueTask<AiSessionTurnsResult>(
-            sessionStore.GetTurnsAsync(userId, sessionId!, query.BeforeSeq, query.Limit, ct));
+        var result = await sessionStore.GetTurnsAsync(userId, sessionId!, query.BeforeSeq, query.Limit, ct);
+        var checker = citationCheckers.LastOrDefault();
+        if (checker is null)
+        {
+            return result with
+            {
+                Turns = result.Turns.Select(turn => turn with { Citations = null }).ToList()
+            };
+        }
+
+        var turns = new List<AiSessionTurnItem>(result.Turns.Count);
+        foreach (var turn in result.Turns)
+        {
+            var citations = turn.Citations is { Count: > 0 }
+                ? await checker.FilterAsync(userId, turn.Citations, ct)
+                : [];
+            turns.Add(turn with { Citations = citations.Count > 0 ? citations : null });
+        }
+
+        return result with { Turns = turns };
     }
 }

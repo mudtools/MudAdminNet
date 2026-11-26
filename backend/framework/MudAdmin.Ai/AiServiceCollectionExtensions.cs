@@ -56,6 +56,14 @@ public static class AiServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>执行端最小 Embedding 装配：不注册聊天、MCP、配额或工具目录</summary>
+    public static IServiceCollection AddMudAdminAiEmbedding(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
+        services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
+        return services;
+    }
+
     /// <summary>
     /// 模型清单跨实例失效订阅（订阅 <c>ai:model:changed</c>，Redis 不可用时只告警并退化为快照 TTL 收敛）。
     /// 仅 Web 宿主需要：执行端不处理 AI 会话，注册后只会多一个无用的订阅。

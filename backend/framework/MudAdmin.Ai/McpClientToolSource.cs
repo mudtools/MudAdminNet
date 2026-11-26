@@ -13,10 +13,15 @@ namespace MudAdmin.Ai;
 /// 拉取 <see cref="McpClientTool"/>（本质是 <see cref="AIFunction"/>）合并进 Agent 的工具集。
 /// 可靠性：结果缓存 10 分钟；连接/列举失败只告警并回退旧缓存（或空列表），绝不影响本地对话。
 /// </summary>
+public sealed record AiMcpServerTools(string ServerName, IReadOnlyList<AIFunction> Tools);
+
 public interface IMcpClientToolSource
 {
     /// <summary>获取外部 MCP 工具（未配置/不可用返回空列表）</summary>
     ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default);
+
+    /// <summary>按服务标识获取工具，供已发布智能体快照精确裁剪工具集。</summary>
+    ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default);
 }
 
 /// <inheritdoc />
@@ -35,11 +40,17 @@ public sealed partial class McpClientToolSource(
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, McpClient> _clients = new(StringComparer.Ordinal);
 
-    private IReadOnlyList<AIFunction>? _cache;
+    private IReadOnlyList<AiMcpServerTools>? _cache;
     private DateTimeOffset _expiresAt;
     private string _fingerprint = string.Empty;
 
     public async ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
+    {
+        var groups = await GetToolsByServerAsync(ct);
+        return groups.SelectMany(group => group.Tools).ToArray();
+    }
+
+    public async ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default)
     {
         var servers = options.CurrentValue.McpServers
             .Where(server => !string.IsNullOrWhiteSpace(server.Endpoint))
@@ -69,14 +80,14 @@ public sealed partial class McpClientToolSource(
                 _fingerprint = fingerprint;
             }
 
-            var tools = new List<AIFunction>();
+            var groups = new List<AiMcpServerTools>();
             foreach (var server in servers)
             {
                 try
                 {
                     var client = await GetOrConnectAsync(server, ct);
                     var serverTools = await client.ListToolsAsync(cancellationToken: ct);
-                    tools.AddRange(serverTools);
+                    groups.Add(new AiMcpServerTools(server.Name, serverTools.Cast<AIFunction>().ToArray()));
                     Log.LogInformation1(_logger, server.Name, serverTools.Count);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -86,9 +97,9 @@ public sealed partial class McpClientToolSource(
                 }
             }
 
-            _cache = tools;
+            _cache = groups;
             _expiresAt = DateTimeOffset.UtcNow.Add(CacheTtl);
-            return tools;
+            return groups;
         }
         finally
         {

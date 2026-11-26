@@ -41,6 +41,7 @@ const {
   streaming,
   sessionId,
   modelKey,
+  agentId,
   error,
   notice,
   phases,
@@ -50,6 +51,8 @@ const {
   stop,
   clear,
   setModel,
+  setAgent,
+  switchAgent,
   switchModel,
   regenerate,
   editResend,
@@ -95,6 +98,8 @@ const { hasAccessByCodes } = useAccess();
 const canManageModels = computed(() => hasAccessByCodes(['ai:model:list']));
 /** 上传走 /resource/oss/upload：无该权限时禁用入口（服务端仍会二次校验） */
 const canUpload = computed(() => hasAccessByCodes(['system:oss:upload']));
+
+const agentOptions = computed(() => config.value?.agents ?? []);
 
 /** 模型下拉：后端按"默认项优先"返回，默认项带（默认）后缀便于识别 */
 const modelOptions = computed(() =>
@@ -150,6 +155,10 @@ async function loadConfig() {
           '',
       );
     }
+    const defaultAgent = config.value?.agents?.find(
+      (item) => String(item.agentId) === String(config.value?.defaultAgentId),
+    );
+    setAgent(defaultAgent?.agentId ?? null);
     if (config.value?.enabled) {
       void refreshSessions();
     }
@@ -168,7 +177,7 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
   }
   try {
     const bubbles = await loadTurns(session.sessionId);
-    openSession(session.sessionId, session.modelKey, bubbles);
+    openSession(session.sessionId, session.modelKey, bubbles, session.agentId);
     await messageListRef.value?.scrollToBottom();
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : '历史会话加载失败';
@@ -191,6 +200,24 @@ async function handleRemoveSession(targetSessionId: string) {
 async function handleNewSession() {
   await clear();
   await refreshSessions();
+}
+
+function handleAgentChange(value: null | number | string) {
+  const next = value ?? null;
+  if (
+    (agentId.value === null && next === null) ||
+    String(agentId.value) === String(next)
+  ) {
+    return;
+  }
+  window.modal.confirm({
+    title: '切换智能体',
+    content:
+      '切换智能体后将清空当前显示，下一轮按新发布版本重新开始，是否继续？',
+    okText: '切换',
+    cancelText: '取消',
+    onOk: () => switchAgent(next),
+  });
 }
 
 /** 切换模型 = 开始新会话（服务端会话与本地消息一起清空） */
@@ -333,14 +360,17 @@ onBeforeUnmount(stop);
       <ChatHeader
         v-if="enabled"
         :active-model-key="activeModelKey"
+        :agent-options="agentOptions"
         :config="config"
         :degraded-from="degradedFrom"
         :message-count="messages.length"
         :model-options="modelOptions"
+        :selected-agent-id="agentId"
         :selected-model-key="selectedModelKey"
         :streaming="streaming"
         @clear="handleClear"
         @revoke-consent="handleRevokeConsent"
+        @switch-agent="handleAgentChange"
         @switch-model="handleModelChange"
       />
 

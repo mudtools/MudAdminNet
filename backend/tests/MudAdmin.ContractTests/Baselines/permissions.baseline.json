@@ -1,5 +1,35 @@
 {
   "actions": {
+    "AiAgentController.Add": [
+      "ai:agent:add"
+    ],
+    "AiAgentController.Edit": [
+      "ai:agent:edit"
+    ],
+    "AiAgentController.GetInfo": [
+      "ai:agent:query"
+    ],
+    "AiAgentController.List": [
+      "ai:agent:query"
+    ],
+    "AiAgentController.Publish": [
+      "ai:agent:publish"
+    ],
+    "AiAgentController.Remove": [
+      "ai:agent:remove"
+    ],
+    "AiAgentController.SaveDraft": [
+      "ai:agent:add"
+    ],
+    "AiAgentController.UpdateDraft": [
+      "ai:agent:edit"
+    ],
+    "AiAgentController.Version": [
+      "ai:agent:query"
+    ],
+    "AiAgentController.Versions": [
+      "ai:agent:query"
+    ],
     "AiChatController.Chat": [
       "ai:chat:use"
     ],
@@ -41,6 +71,21 @@
     ],
     "AiModelController.Test": [
       "ai:model:edit"
+    ],
+    "AiPromptController.Add": [
+      "ai:prompt:add"
+    ],
+    "AiPromptController.Edit": [
+      "ai:prompt:edit"
+    ],
+    "AiPromptController.GetInfo": [
+      "ai:prompt:query"
+    ],
+    "AiPromptController.List": [
+      "ai:prompt:query"
+    ],
+    "AiPromptController.Remove": [
+      "ai:prompt:remove"
     ],
     "AiSessionController.Delete": [
       "ai:chat:use"
@@ -1190,11 +1235,20 @@
     ]
   },
   "codes": [
+    "ai:agent:add",
+    "ai:agent:edit",
+    "ai:agent:publish",
+    "ai:agent:query",
+    "ai:agent:remove",
     "ai:chat:use",
     "ai:model:add",
     "ai:model:edit",
     "ai:model:list",
     "ai:model:remove",
+    "ai:prompt:add",
+    "ai:prompt:edit",
+    "ai:prompt:query",
+    "ai:prompt:remove",
     "ai:tool:edit",
     "ai:tool:list",
     "monitor:admin:list",

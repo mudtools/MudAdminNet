@@ -5,6 +5,7 @@ import { nextTick, ref } from 'vue';
 
 import { Alert, Button, Image, Tag, TextArea } from 'antdv-next';
 
+import ChatCitations from './chat-citations.vue';
 import ChatMarkdown from './chat-markdown.vue';
 
 const props = defineProps<{
@@ -18,6 +19,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   editResend: [id: string, content: string];
+  openCitation: [citation: NonNullable<AiChatBubble['citations']>[number]];
   regenerate: [];
 }>();
 
@@ -121,6 +123,9 @@ function submitEdit() {
             :content="item.content || (item.error ? '' : '…')"
             :streaming="streaming"
           />
+          <div v-if="item.retrievalPhase === 'no_hit'" class="mt-2">
+            <Tag color="orange">知识库未命中 · 无召回回答</Tag>
+          </div>
         </template>
 
         <div v-if="item.error" class="mt-2">
@@ -135,6 +140,12 @@ function submitEdit() {
           </Button>
         </div>
       </div>
+
+      <ChatCitations
+        v-if="item.role === 'assistant' && item.citations?.length"
+        :citations="item.citations"
+        @open="(citation) => emit('openCitation', citation)"
+      />
 
       <!-- 操作条：hover / 键盘聚焦时出现；流式中不打断 -->
       <div

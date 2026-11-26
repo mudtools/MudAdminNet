@@ -40,9 +40,10 @@ public sealed class AddSysAiModelCommandHandler(
     public async ValueTask<object?> Handle(AddSysAiModelCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        var entity = SysAiModel.Create(body.ModelKey, body.DisplayName, body.Provider, body.BaseUrl, body.ApiKey,
-            body.ModelName, body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools,
-            body.Status, body.IsDefault, body.Remark, body.FallbackModelKey, body.DailyQuota, body.SupportsVision);
+        var entity = SysAiModel.Create(body.ModelKey, body.ModelType, body.DisplayName, body.Provider, body.BaseUrl,
+            body.ApiKey, body.ModelName, body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt,
+            body.SupportsTools, body.Status, body.IsDefault, body.Remark, body.FallbackModelKey, body.DailyQuota,
+            body.SupportsVision, body.Temperature, body.TopP, body.MaxOutputTokens, body.Dimension);
 
         if (await repository.ExistsByKeyAsync(entity.ModelKey, null, cancellationToken))
         {
@@ -57,7 +58,7 @@ public sealed class AddSysAiModelCommandHandler(
 
         if (entity.IsDefaultModel)
         {
-            await repository.SetAllDefaultAsync(false, cancellationToken);
+            await repository.SetAllDefaultAsync(entity.ModelType, false, cancellationToken);
         }
 
         await repository.AddAsync(entity, cancellationToken);
@@ -81,6 +82,7 @@ public sealed class UpdateSysAiModelCommandHandler(
 
         var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("模型不存在，无法修改");
         var previousKey = entity.ModelKey;
+        var previousType = entity.ModelType;
 
         if (!string.IsNullOrWhiteSpace(body.ModelKey)
             && !string.Equals(body.ModelKey.Trim(), entity.ModelKey, StringComparison.Ordinal))
@@ -94,10 +96,14 @@ public sealed class UpdateSysAiModelCommandHandler(
 
         entity.UpdateDetails(body.DisplayName, body.Provider, body.BaseUrl, body.ApiKey, body.ModelName,
             body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools, body.Remark,
-            body.FallbackModelKey, body.DailyQuota, body.SupportsVision);
+            body.FallbackModelKey, body.DailyQuota, body.SupportsVision, body.ModelType, body.Temperature, body.TopP,
+            body.MaxOutputTokens, body.Dimension);
 
+        var typeChanged = !string.Equals(previousType, entity.ModelType, StringComparison.Ordinal);
         await SysAiModelFallback.EnsureTargetAsync(repository, entity, cancellationToken);
 
+        var promoteToDefault = false;
+        var transferDefault = false;
         if (body.IsDefault is not null)
         {
             var wantDefault = body.IsDefault.Trim() is "Y" or "y";
@@ -107,13 +113,17 @@ public sealed class UpdateSysAiModelCommandHandler(
             }
             if (!wantDefault && entity.IsDefaultModel)
             {
-                throw new ServiceException("默认模型不可取消默认，请先将其他模型设为默认");
+                throw new ServiceException("默认模型不可取消默认，请先将同类型其他模型设为默认");
             }
-            if (wantDefault && !entity.IsDefaultModel)
-            {
-                await repository.SetAllDefaultAsync(false, cancellationToken);
-                entity.MarkDefault(true);
-            }
+            promoteToDefault = wantDefault && !entity.IsDefaultModel;
+        }
+
+        // 默认模型切换类型时，把默认身份转移到新类型并清掉该类型的其他默认项。
+        transferDefault = typeChanged && entity.IsDefaultModel;
+        if (promoteToDefault || transferDefault)
+        {
+            await repository.SetAllDefaultAsync(entity.ModelType, false, cancellationToken);
+            entity.MarkDefault(true);
         }
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
@@ -121,10 +131,19 @@ public sealed class UpdateSysAiModelCommandHandler(
             throw new ServiceException("操作失败");
         }
 
-        // 改标识后，指向旧标识的降级链会永远解析不到：同事务内清掉，避免留下悬空配置
+        // 改标识或类型后，原有降级引用会悬空或变成跨类型引用：同事务内清掉。
+        var keysToClear = new List<string>();
         if (!string.Equals(previousKey, entity.ModelKey, StringComparison.Ordinal))
         {
-            await repository.ClearFallbackReferencesAsync([previousKey], cancellationToken);
+            keysToClear.Add(previousKey);
+        }
+        if (typeChanged)
+        {
+            keysToClear.Add(entity.ModelKey);
+        }
+        if (keysToClear.Count > 0)
+        {
+            await repository.ClearFallbackReferencesAsync(keysToClear, cancellationToken);
         }
 
         registry.Invalidate();
@@ -174,7 +193,7 @@ public sealed class SetDefaultSysAiModelCommandHandler(
             throw new ServiceException("只有启用的模型才能设为默认");
         }
 
-        await repository.SetAllDefaultAsync(false, cancellationToken);
+        await repository.SetAllDefaultAsync(entity.ModelType, false, cancellationToken);
         entity.MarkDefault(true);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
@@ -244,6 +263,10 @@ internal static class SysAiModelFallback
         if (!target.IsEnabled)
         {
             throw new ServiceException($"降级模型'{entity.FallbackModelKey}'未启用，请先启用该模型");
+        }
+        if (!string.Equals(entity.ModelType, target.ModelType, StringComparison.Ordinal))
+        {
+            throw new ServiceException($"降级模型'{entity.FallbackModelKey}'与当前模型类型不一致，必须使用同类型模型");
         }
     }
 }

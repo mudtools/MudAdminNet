@@ -25,6 +25,9 @@ public static class AiChatErrorCodes
 
     /// <summary>上游调用失败或其他未分类错误</summary>
     public const string UpstreamError = "upstream_error";
+
+    /// <summary>知识检索或向量服务不可用（不等同于零命中）</summary>
+    public const string RetrievalUnavailable = "retrieval_unavailable";
 }
 
 /// <summary>
@@ -110,9 +113,51 @@ public static class AiAttachmentJson
 /// <summary>
 /// 聊天请求（/ai/chat 与 /ai/chat/stream 共用）：
 /// <paramref name="SessionId"/> 为空表示新会话，由服务端生成并回传；
-/// <paramref name="ModelKey"/> 为空表示使用默认模型（见 /ai/config 的 defaultModelKey）。
+/// <paramref name="ModelKey"/> 为空表示使用 Agent 发布快照中的模型。
+/// <paramref name="AgentId"/> 为空表示使用内置系统助手；会话按 Agent 与发布版本隔离。
 /// </summary>
-public sealed record AiChatRequest(string? SessionId, IReadOnlyList<AiChatMessage> Messages, string? ModelKey);
+public sealed record AiChatRequest(
+    string? SessionId,
+    IReadOnlyList<AiChatMessage> Messages,
+    string? ModelKey = null,
+    long? AgentId = null);
+
+/// <summary>回答引用的知识片段；历史重放时仍需按当前用户权限过滤</summary>
+public sealed record AiChatCitation(
+    [property: JsonPropertyName("knowledgeId")] long KnowledgeId,
+    [property: JsonPropertyName("knowledgeName")] string KnowledgeName,
+    [property: JsonPropertyName("documentId")] long DocumentId,
+    [property: JsonPropertyName("fileName")] string FileName,
+    [property: JsonPropertyName("chunkId")] long ChunkId,
+    [property: JsonPropertyName("chunkNo")] int ChunkNo,
+    [property: JsonPropertyName("snippet")] string Snippet,
+    [property: JsonPropertyName("score")] double Score);
+
+/// <summary>引用元数据 JSON：只存展示与重新鉴权所需标识，不存文档正文</summary>
+public static class AiCitationJson
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    public static string? Serialize(IReadOnlyList<AiChatCitation>? citations)
+        => citations is { Count: > 0 } ? JsonSerializer.Serialize(citations, SerializerOptions) : null;
+
+    public static IReadOnlyList<AiChatCitation> Deserialize(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<AiChatCitation>>(json, SerializerOptions) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+}
 
 /// <summary>
 /// 聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）。
@@ -127,7 +172,8 @@ public sealed record AiChatReply(
     string Content,
     string Model,
     string? ModelKey = null,
-    string? DegradedFrom = null);
+    string? DegradedFrom = null,
+    IReadOnlyList<AiChatCitation>? Citations = null);
 
 /// <summary>可选模型（对话页下拉；只暴露展示所需字段，不含端点与密钥）</summary>
 public sealed record AiModelOption(
@@ -138,9 +184,19 @@ public sealed record AiModelOption(
     bool IsDefault,
     bool SupportsVision = false);
 
+/// <summary>已发布智能体选项；会话按 AgentId 与发布版本隔离。</summary>
+public sealed record AiAgentOption(
+    long AgentId,
+    string AgentKey,
+    string Name,
+    string? Description,
+    int VersionNo,
+    string ModelKey,
+    bool IsBuiltIn = false);
+
 /// <summary>
-/// AI 能力与运行时信息（前端据此决定展示对话区、模型下拉还是引导态）：
-/// <paramref name="Enabled"/> = 总开关 <c>Ai:Enabled</c> 且至少有一个启用模型；
+/// AI 能力与运行时信息（前端据此决定展示对话区、智能体选择还是引导态）：
+/// <paramref name="Enabled"/> = 总开关 <c>Ai:Enabled</c> 且至少存在一个可用的已发布智能体；
 /// <paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP）；<paramref name="Models"/> 为启用模型清单；
 /// <paramref name="UserDefaultModelKey"/> 为当前用户上次选择的模型（悬空/已停用时为 null，前端回落系统默认）。
 /// </summary>
@@ -156,7 +212,9 @@ public sealed record AiRuntimeInfo(
     bool AttachmentEnabled = false,
     int AttachmentMaxFiles = 0,
     bool AttachmentRequireConsent = false,
-    bool AttachmentConsented = false);
+    bool AttachmentConsented = false,
+    IReadOnlyList<AiAgentOption>? Agents = null,
+    long? DefaultAgentId = null);
 
 /// <summary>保存用户默认模型（POST /ai/preference；模型必须存在且启用）</summary>
 public sealed record AiPreferenceRequest(string? ModelKey);
@@ -261,7 +319,10 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("modelKey")] string? ModelKey = null,
     [property: JsonPropertyName("degradedFrom")] string? DegradedFrom = null,
     [property: JsonPropertyName("phase")] string? Phase = null,
-    [property: JsonPropertyName("phaseText")] string? PhaseText = null);
+    [property: JsonPropertyName("phaseText")] string? PhaseText = null,
+    [property: JsonPropertyName("citations")] IReadOnlyList<AiChatCitation>? Citations = null,
+    [property: JsonPropertyName("agentId")] long? AgentId = null,
+    [property: JsonPropertyName("agentVersionId")] long? AgentVersionId = null);
 
 /// <summary>
 /// 流式聊天端口（docs §3.2：SSE/AI 流式响应用 IAsyncEnumerable）：

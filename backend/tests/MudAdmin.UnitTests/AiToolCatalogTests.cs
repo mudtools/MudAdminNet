@@ -132,6 +132,9 @@ public class AiToolCatalogTests
     {
         public ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
             => ValueTask.FromResult<IReadOnlyList<AIFunction>>([]);
+
+        public ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default)
+            => ValueTask.FromResult<IReadOnlyList<AiMcpServerTools>>([]);
     }
 
     private sealed class StubBusinessTools : IAiBusinessToolService

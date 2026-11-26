@@ -68,30 +68,40 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <inheritdoc />
     public async Task<IReadOnlyList<AiToolDescriptor>> ListAsync(CancellationToken ct = default)
     {
-        var entries = await CollectAsync(ct);
+        var entries = await CollectAsync(null, ct);
         return entries.Select(entry => entry.Descriptor).ToList();
     }
 
     /// <summary>当前用户可见工具的实际函数（超管全量；业务工具按角色授权）</summary>
-    public async Task<IReadOnlyList<AIFunction>> GetVisibleFunctionsAsync(bool isSuperAdmin,
+    public Task<IReadOnlyList<AIFunction>> GetVisibleFunctionsAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
+        => GetVisibleFunctionsAsync(isSuperAdmin, roleIds, null, ct);
+
+    /// <summary>按已发布智能体快照裁剪工具，再执行当前用户授权过滤。</summary>
+    public async Task<IReadOnlyList<AIFunction>> GetVisibleFunctionsAsync(bool isSuperAdmin,
+        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default)
     {
-        var entries = await FilterAsync(isSuperAdmin, roleIds, ct);
+        var entries = await FilterAsync(isSuperAdmin, roleIds, skills, ct);
         return entries.Select(entry => entry.Function).ToList();
     }
 
     /// <summary>当前用户可见工具名（与 <see cref="GetVisibleFunctionsAsync"/> 完全同口径）</summary>
-    public async Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
+    public Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
+        => GetVisibleNamesAsync(isSuperAdmin, roleIds, null, ct);
+
+    /// <summary>按已发布智能体快照裁剪后的可见工具名。</summary>
+    public async Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
+        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default)
     {
-        var entries = await FilterAsync(isSuperAdmin, roleIds, ct);
+        var entries = await FilterAsync(isSuperAdmin, roleIds, skills, ct);
         return entries.Select(entry => entry.Descriptor.Name).ToList();
     }
 
     private async Task<IReadOnlyList<AiToolEntry>> FilterAsync(bool isSuperAdmin,
-        IReadOnlyCollection<long> roleIds, CancellationToken ct)
+        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct)
     {
-        var entries = await CollectAsync(ct);
+        var entries = await CollectAsync(skills, ct);
         if (isSuperAdmin)
         {
             return entries;
@@ -106,14 +116,18 @@ public sealed class AiToolCatalog : IAiToolCatalog
     }
 
     /// <summary>合并三类工具：同名以先出现者为准（内置 → 业务 → MCP），避免模型收到重复定义</summary>
-    private async Task<IReadOnlyList<AiToolEntry>> CollectAsync(CancellationToken ct)
+    private async Task<IReadOnlyList<AiToolEntry>> CollectAsync(AiAgentSkillsConfig? skills,
+        CancellationToken ct)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var entries = new List<AiToolEntry>();
+        var selectedNames = skills is null
+            ? null
+            : skills.ToolNames?.ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var function in _builtinFunctions)
         {
-            if (seen.Add(function.Name))
+            if ((selectedNames is null || selectedNames.Contains(function.Name)) && seen.Add(function.Name))
             {
                 entries.Add(new AiToolEntry(
                     new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "内置", RequiresGrant: false),
@@ -123,7 +137,7 @@ public sealed class AiToolCatalog : IAiToolCatalog
 
         foreach (var tool in _businessTools)
         {
-            if (seen.Add(tool.Function.Name))
+            if ((selectedNames is null || selectedNames.Contains(tool.Function.Name)) && seen.Add(tool.Function.Name))
             {
                 entries.Add(new AiToolEntry(
                     new AiToolDescriptor(tool.Function.Name, tool.Function.Description ?? string.Empty, "业务",
@@ -132,13 +146,38 @@ public sealed class AiToolCatalog : IAiToolCatalog
             }
         }
 
-        foreach (var function in await _mcpToolSource.GetToolsAsync(ct))
+        if (skills is null)
         {
-            if (seen.Add(function.Name))
+            foreach (var function in await _mcpToolSource.GetToolsAsync(ct))
             {
-                entries.Add(new AiToolEntry(
-                    new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "MCP", RequiresGrant: false),
-                    function));
+                if (seen.Add(function.Name))
+                {
+                    entries.Add(new AiToolEntry(
+                        new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "MCP", RequiresGrant: false),
+                        function));
+                }
+            }
+        }
+        else if (skills.McpServerIds is { Count: > 0 } serverIds)
+        {
+            var selectedServers = serverIds.ToHashSet(StringComparer.Ordinal);
+            foreach (var group in await _mcpToolSource.GetToolsByServerAsync(ct))
+            {
+                if (!selectedServers.Contains(group.ServerName))
+                {
+                    continue;
+                }
+
+                foreach (var function in group.Tools)
+                {
+                    if (seen.Add(function.Name))
+                    {
+                        entries.Add(new AiToolEntry(
+                            new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "MCP",
+                                RequiresGrant: false),
+                            function));
+                    }
+                }
             }
         }
 

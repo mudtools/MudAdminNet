@@ -5,7 +5,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Infrastructure.Install;
@@ -71,6 +74,22 @@ public sealed partial class ModuleSeedSyncHostedService(
             {
                 Log.LogWarning4(logger, string.Join("；", result.Errors));
             }
+
+            try
+            {
+                fsql.CodeFirst.SyncStructure<SysAiPrompt>();
+                fsql.CodeFirst.SyncStructure<SysAiAgent>();
+                fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
+                fsql.CodeFirst.SyncStructure<AgentKnowledgeRef>();
+
+                var aiSeeds = scope.ServiceProvider.GetRequiredService<AiAssetSeedBundle>();
+                await scope.ServiceProvider.GetRequiredService<AiAssetSeedService>()
+                    .SyncAsync(aiSeeds, stoppingToken);
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning6(logger, ex);
+            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -100,5 +119,7 @@ public sealed partial class ModuleSeedSyncHostedService(
         [LoggerMessage(Level = LogLevel.Warning, Message = "模块种子自动补种失败，本次启动跳过（可稍后在管理端手工同步）")]
         public static partial void LogWarning5(ILogger logger, Exception exception);
 
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 内置资产补种失败，本次启动跳过（可稍后手工同步）")]
+        public static partial void LogWarning6(ILogger logger, Exception exception);
     }
 }

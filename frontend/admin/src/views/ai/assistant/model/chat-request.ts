@@ -1,4 +1,8 @@
-import type { AiChatAttachment, AiChatRequest } from '@/api/ai/chat/model';
+import type {
+  AiChatAttachment,
+  AiChatId,
+  AiChatRequest,
+} from '@/api/ai/chat/model';
 
 /**
  * 构造 /ai/chat/stream 的请求体（纯函数，便于单测）。
@@ -13,6 +17,7 @@ export function buildChatRequest(
   sessionId: string,
   modelKey: string,
   attachments: AiChatAttachment[] = [],
+  agentId?: AiChatId | null,
 ): AiChatRequest {
   const message: AiChatRequest['messages'][number] = {
     role: 'user',
@@ -25,5 +30,6 @@ export function buildChatRequest(
     sessionId: sessionId || null,
     messages: [message],
     modelKey: modelKey || null,
+    agentId: agentId ?? null,
   };
 }

@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { AiRuntimeInfo } from '@/api/ai/chat/model';
+import type {
+  AiAgentOption,
+  AiChatId,
+  AiRuntimeInfo,
+} from '@/api/ai/chat/model';
 
 import { computed } from 'vue';
 
@@ -7,10 +11,12 @@ import { Button, Select, Tag } from 'antdv-next';
 
 const props = defineProps<{
   activeModelKey: string;
+  agentOptions: AiAgentOption[];
   config?: AiRuntimeInfo;
   degradedFrom: string;
   messageCount: number;
   modelOptions: { label: string; value: string }[];
+  selectedAgentId: AiChatId | null;
   selectedModelKey?: string;
   streaming: boolean;
 }>();
@@ -18,6 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   clear: [];
   revokeConsent: [];
+  switchAgent: [id: AiChatId | null];
   switchModel: [key: string];
 }>();
 
@@ -34,6 +41,13 @@ const modelLabel = computed(() => {
 
 const selectedModel = computed(() =>
   props.config?.models.find((item) => item.modelKey === props.selectedModelKey),
+);
+
+const agentSelectOptions = computed(() =>
+  props.agentOptions.map((item) => ({
+    label: item.isBuiltIn ? `${item.name}（内置）` : item.name,
+    value: item.agentId,
+  })),
 );
 </script>
 
@@ -82,6 +96,16 @@ const selectedModel = computed(() =>
         >
           清空对话
         </Button>
+        <Select
+          v-if="agentOptions.length > 0"
+          :disabled="streaming"
+          :options="agentSelectOptions"
+          :value="selectedAgentId"
+          class="w-44"
+          @change="
+            (value) => emit('switchAgent', (value ?? null) as AiChatId | null)
+          "
+        />
         <Select
           :disabled="streaming || modelOptions.length === 0"
           :options="modelOptions"

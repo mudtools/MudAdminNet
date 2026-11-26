@@ -1,5 +1,32 @@
+/** 雪花 ID 在全局 JSON 管线中按字符串返回，同时兼容测试或旧端点中的数字。 */
+export type AiChatId = number | string;
+
 /** 聊天角色（与后端 AiChatMessage.Role 对齐；服务端历史唯一真相，客户端只能提交 user） */
 export type AiChatRole = 'assistant' | 'user';
+
+/** 回答引用的知识片段；chunkId 是稳定去重键。 */
+export interface AiChatCitation {
+  knowledgeId: AiChatId;
+  knowledgeName: string;
+  documentId: AiChatId;
+  fileName: string;
+  chunkId: AiChatId;
+  chunkNo: number;
+  snippet: string;
+  /** 检索原始分数，不强制映射为百分比。 */
+  score: number;
+}
+
+/** 已发布智能体选项；M1 至少包含内置系统助手。 */
+export interface AiAgentOption {
+  agentId: AiChatId;
+  agentKey: string;
+  name: string;
+  description?: null | string;
+  versionNo: number;
+  modelKey: string;
+  isBuiltIn?: boolean;
+}
 
 /** 附件类型（与后端 AiAttachmentKind 对齐） */
 export type AiAttachmentKind = 'image' | 'text';
@@ -21,11 +48,12 @@ export interface AiChatMessage {
   attachments?: AiChatAttachment[] | null;
 }
 
-/** 聊天请求（sessionId 为空表示新会话；modelKey 为空表示使用默认模型） */
+/** 聊天请求（agentId 标识已发布智能体；会话按 Agent 与发布版本隔离） */
 export interface AiChatRequest {
   sessionId?: null | string;
   messages: AiChatMessage[];
   modelKey?: null | string;
+  agentId?: AiChatId | null;
 }
 
 /** 非流式回复 */
@@ -38,6 +66,7 @@ export interface AiChatReply {
   modelKey?: null | string;
   /** 非空表示主模型首字节前失败、已单层降级（值为原模型标识） */
   degradedFrom?: null | string;
+  citations?: AiChatCitation[] | null;
 }
 
 /** 流式增量（SSE data 负载） */
@@ -53,12 +82,18 @@ export interface AiChatStreamChunk {
   phase?: null | string;
   /** 阶段帧的展示文案（如"上下文已重置"） */
   phaseText?: null | string;
+  /** 首帧携带本轮引用；后续帧可能补充，前端需按 chunkId 去重。 */
+  citations?: AiChatCitation[] | null;
+  agentId?: AiChatId | null;
+  agentVersionId?: AiChatId | null;
 }
 
 /** 会话列表项（GET /ai/session/list；不含消息正文） */
 export interface AiSessionSummaryItem {
   sessionId: string;
   modelKey: string;
+  agentId?: AiChatId | null;
+  agentVersionId?: AiChatId | null;
   title: string;
   turnCount: number;
   lastMessageAt: string;
@@ -74,6 +109,8 @@ export interface AiSessionTurnItem {
   createTime: string;
   /** 本轮附件元数据（历史回显；不返回字节） */
   attachments?: AiChatAttachment[] | null;
+  /** 服务端按当前用户与知识库权限过滤后的引用。 */
+  citations?: AiChatCitation[] | null;
 }
 
 /** 轮次分页结果（hasMore=true 表示还有更早轮次可加载） */
@@ -107,6 +144,10 @@ export interface AiRuntimeInfo {
   multiAgent: boolean;
   tools: string[];
   models: AiModelOption[];
+  /** 已发布智能体；字段上线前由前端回退到内置系统助手。 */
+  agents?: AiAgentOption[];
+  /** 默认已发布智能体。 */
+  defaultAgentId?: AiChatId | null;
   /** 是否开放对话附件（管理员开关） */
   attachmentEnabled: boolean;
   /** 单轮附件数量上限 */

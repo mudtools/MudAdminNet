@@ -69,6 +69,27 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
+    public void 未实现的向量提供程序应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:VectorStore:Provider", "Qdrant")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("VectorStore:Provider"));
+    }
+
+    [Fact]
+    public void RAG重叠不小于分段目标应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:ChunkTargetChars", "100"),
+            ("Ai:Rag:ChunkOverlapChars", "100")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("ChunkOverlapChars"));
+    }
+
+    [Fact]
     public void 刷新令牌短于访问令牌应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(

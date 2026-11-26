@@ -61,7 +61,11 @@ const gridOptions = withDefaultVxeGridOptions<AiModel>({
             ...values,
           });
           totalCount.value = resp?.total ?? 0;
-          filtersActive.value = !!(values.keyword || values.status);
+          filtersActive.value = !!(
+            values.keyword ||
+            values.status ||
+            values.modelType
+          );
           return resp;
         } finally {
           tableLoading.value = false;
@@ -293,6 +297,7 @@ function syncCheckedRows() {
                   设为默认
                 </action-button>
                 <action-button
+                  v-if="(row.modelType ?? 'Chat') === 'Chat'"
                   v-access:code="['ai:model:edit']"
                   @click="handleTest(row)"
                 >

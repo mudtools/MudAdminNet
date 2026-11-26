@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
@@ -105,7 +106,10 @@ public sealed partial class AiModelRegistry(
             }
 
             var snapshot = new ModelSnapshot(await LoadAsync(ct), null, DateTimeOffset.UtcNow);
-            snapshot = snapshot with { DefaultKey = snapshot.Enabled.FirstOrDefault(model => model.IsDefault)?.ModelKey };
+            snapshot = snapshot with
+            {
+                DefaultKey = snapshot.Enabled.FirstOrDefault(model => model.IsDefault)?.ModelKey
+            };
 
             // 失效后 current 为 null，仍需与上一次成功快照对比，才能释放被停用/删除模型的客户端
             ReleaseMissing(current ?? _lastGood, snapshot);
@@ -139,7 +143,10 @@ public sealed partial class AiModelRegistry(
         await using var scope = scopeFactory.CreateAsyncScope();
         var repository = scope.ServiceProvider.GetRequiredService<ISysAiModelRepository>();
         var entities = await repository.ListEnabledAsync(ct);
-        return entities.Select(ToDescriptor).ToList();
+        return entities
+            .Where(entity => string.Equals(entity.ModelType, AiModelTypes.Chat, StringComparison.OrdinalIgnoreCase))
+            .Select(ToDescriptor)
+            .ToList();
     }
 
     /// <summary>停用/删除的模型：释放其 IChatClient，避免长期运行后残留连接</summary>
@@ -186,7 +193,12 @@ public sealed partial class AiModelRegistry(
         entity.IsDefaultModel,
         entity.FallbackModelKey,
         entity.DailyQuota,
-        entity.SupportsImageInput);
+        entity.SupportsImageInput,
+        entity.ModelType,
+        entity.Temperature,
+        entity.TopP,
+        entity.MaxOutputTokens,
+        entity.Dimension);
 
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

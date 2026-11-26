@@ -1,4 +1,9 @@
-import type { AiChatAttachment, AiChatStreamChunk } from '@/api/ai/chat/model';
+import type {
+  AiChatAttachment,
+  AiChatCitation,
+  AiChatId,
+  AiChatStreamChunk,
+} from '@/api/ai/chat/model';
 
 import { computed, ref } from 'vue';
 
@@ -13,6 +18,7 @@ import { useAppConfig } from '@/hooks/use-app-config';
 import { useAccessStore } from '@/stores';
 import { postSseStream, SseStreamError } from '@/utils/sse/post-stream';
 
+import { dedupeAiChatCitations } from '../model/chat-citation';
 import { resolveChatError, resolveTransportError } from '../model/chat-error';
 import { buildChatRequest } from '../model/chat-request';
 
@@ -25,6 +31,10 @@ export interface AiChatBubble {
   error?: string;
   /** 本轮附件元数据（仅 user 消息；用于气泡回显与"重新生成"原样重发） */
   attachments?: AiChatAttachment[];
+  /** 本轮知识引用，已按 chunkId 去重。 */
+  citations?: AiChatCitation[];
+  /** no_hit 等检索阶段，用于在气泡内保留语义。 */
+  retrievalPhase?: string;
 }
 
 let fallbackId = 0;
@@ -59,6 +69,8 @@ export function useAiChat() {
   const streaming = ref(false);
   const sessionId = ref<string>('');
   const modelKey = ref<string>('');
+  /** 当前已发布智能体；切换时保留 sessionId，让后端比较发布版本并重置上下文。 */
+  const agentId = ref<AiChatId | null>(null);
   const error = ref<string>('');
   /** 本轮实际发生降级时的原模型标识（空 = 未降级），用于顶部提示 */
   const degradedFrom = ref<string>('');
@@ -69,6 +81,8 @@ export function useAiChat() {
   /** 本轮处理时间线（消费 phase 帧；同一文案去重，一轮结束时保留供回看） */
   const phases = ref<string[]>([]);
   let controller: AbortController | null = null;
+  /** 切换 Agent/会话时使旧流的迟到帧失效，避免把旧引用或旧 Agent 写回新上下文。 */
+  let requestGeneration = 0;
 
   function pushPhase(text: string) {
     if (!text || phases.value.at(-1) === text) {
@@ -84,7 +98,13 @@ export function useAiChat() {
   }
 
   function buildRequest(text: string, attachments: AiChatAttachment[] = []) {
-    return buildChatRequest(text, sessionId.value, modelKey.value, attachments);
+    return buildChatRequest(
+      text,
+      sessionId.value,
+      modelKey.value,
+      attachments,
+      agentId.value,
+    );
   }
 
   /**
@@ -100,6 +120,7 @@ export function useAiChat() {
       return true;
     }
 
+    const generation = ++requestGeneration;
     if (appendUser) {
       messages.value.push({
         id: nextId(),
@@ -134,6 +155,9 @@ export function useAiChat() {
         },
         signal: controller.signal,
         onEvent: (event) => {
+          if (generation !== requestGeneration) {
+            return;
+          }
           if (event.event === 'message') {
             const chunk = JSON.parse(event.data) as AiChatStreamChunk;
             if (chunk.sessionId) {
@@ -145,13 +169,36 @@ export function useAiChat() {
             if (chunk.modelKey) {
               activeModelKey.value = chunk.modelKey;
             }
-            // 阶段帧（模型变更/超过活跃窗口）：本轮不带历史，需显式告知用户
+            if (chunk.agentId !== null && chunk.agentId !== undefined) {
+              agentId.value = chunk.agentId;
+            }
+            if (chunk.citations?.length) {
+              assistant.citations = dedupeAiChatCitations([
+                ...(assistant.citations ?? []),
+                ...chunk.citations,
+              ]);
+            }
+            // 阶段帧（Agent/版本切换、无命中、检索故障）：本轮不带历史，需显式告知用户
             if (chunk.phase) {
+              if (chunk.phase === 'retrieval_unavailable') {
+                assistant.retrievalPhase = chunk.phase;
+                assistant.error = resolveChatError({
+                  code: 'retrieval_unavailable',
+                });
+                error.value = assistant.error;
+              }
               const text =
                 chunk.phaseText ||
                 (chunk.phase === 'context_reset'
-                  ? '模型已切换或超过上下文活跃窗口，本轮从新上下文开始'
-                  : '');
+                  ? '智能体、发布版本或模型已切换，本轮从新上下文开始'
+                  : chunk.phase === 'no_hit'
+                    ? '知识库未命中相关内容，以下为无召回回答'
+                    : chunk.phase === 'retrieval_unavailable'
+                      ? '知识检索服务暂不可用'
+                      : '');
+              if (chunk.phase === 'no_hit') {
+                assistant.retrievalPhase = chunk.phase;
+              }
               notice.value = text;
               pushPhase(text);
             }
@@ -167,6 +214,9 @@ export function useAiChat() {
         },
       });
     } catch (caught) {
+      if (generation !== requestGeneration) {
+        return false;
+      }
       if (isAbort(caught)) {
         // 用户主动停止：保留已生成内容，不视为错误
       } else if (
@@ -185,23 +235,25 @@ export function useAiChat() {
         error.value = message;
       }
     } finally {
-      streaming.value = false;
-      controller = null;
-      if (!assistant.content) {
-        // 没有产出：清掉占位气泡，避免空白消息残留
-        messages.value = messages.value.filter(
-          (item) => item.id !== assistant.id,
-        );
-        // 首字未产出就失败（限流 / AI 未启用）：连同本轮用户消息一起回滚，
-        // 由页面把输入放回输入框（否则重发时同一句问题会出现在历史里两次）
-        if (assistant.error && appendUser) {
-          const last = [...messages.value]
-            .reverse()
-            .find((item) => item.role === 'user');
-          if (last) {
-            messages.value = messages.value.filter(
-              (item) => item.id !== last.id,
-            );
+      if (generation === requestGeneration) {
+        streaming.value = false;
+        controller = null;
+        if (!assistant.content) {
+          // 没有产出：清掉占位气泡，避免空白消息残留
+          messages.value = messages.value.filter(
+            (item) => item.id !== assistant.id,
+          );
+          // 首字未产出就失败（限流 / AI 未启用）：连同本轮用户消息一起回滚，
+          // 由页面把输入放回输入框（否则重发时同一句问题会出现在历史里两次）
+          if (assistant.error && appendUser) {
+            const last = [...messages.value]
+              .reverse()
+              .find((item) => item.role === 'user');
+            if (last) {
+              messages.value = messages.value.filter(
+                (item) => item.id !== last.id,
+              );
+            }
           }
         }
       }
@@ -288,6 +340,10 @@ export function useAiChat() {
   /** 清空页面上下文并删除服务端会话 */
   async function clear() {
     const id = sessionId.value;
+    requestGeneration += 1;
+    controller?.abort();
+    controller = null;
+    streaming.value = false;
     messages.value = [];
     error.value = '';
     notice.value = '';
@@ -312,10 +368,17 @@ export function useAiChat() {
     id: string,
     sessionModelKey: string,
     bubbles: AiChatBubble[],
+    sessionAgentId?: AiChatId | null,
   ) {
+    requestGeneration += 1;
     controller?.abort();
+    controller = null;
+    streaming.value = false;
     messages.value = bubbles;
     sessionId.value = id;
+    if (sessionAgentId !== undefined) {
+      agentId.value = sessionAgentId;
+    }
     if (sessionModelKey) {
       modelKey.value = sessionModelKey;
     }
@@ -329,6 +392,36 @@ export function useAiChat() {
   /** 设置当前模型（引导态初始化默认模型用，不清会话） */
   function setModel(key: string) {
     modelKey.value = key;
+  }
+
+  /** 初始化已发布智能体，不改变现有历史绑定。 */
+  function setAgent(id: AiChatId | null) {
+    agentId.value = id;
+  }
+
+  /**
+   * 切换智能体：立即中止在途流并清空本地气泡，但保留 sessionId。
+   * 下一轮由后端比较 AgentId/AgentVersionId，按发布版本重置历史并返回 context_reset。
+   */
+  function switchAgent(id: AiChatId | null) {
+    const next = id ?? null;
+    if (
+      (agentId.value === null && next === null) ||
+      String(agentId.value) === String(next)
+    ) {
+      return;
+    }
+    requestGeneration += 1;
+    controller?.abort();
+    controller = null;
+    streaming.value = false;
+    agentId.value = next;
+    messages.value = [];
+    error.value = '';
+    phases.value = [];
+    degradedFrom.value = '';
+    activeModelKey.value = '';
+    notice.value = '已切换智能体，下一轮将按该智能体的发布版本重新开始';
   }
 
   /** 切换模型：先清空本地上下文与服务端快照，再换模型（避免跨模型复用历史），并记住用户偏好 */
@@ -356,6 +449,7 @@ export function useAiChat() {
     streaming,
     sessionId,
     modelKey,
+    agentId,
     error,
     notice,
     phases,
@@ -366,6 +460,8 @@ export function useAiChat() {
     stop,
     clear,
     setModel,
+    setAgent,
+    switchAgent,
     switchModel,
     regenerate,
     editResend,
