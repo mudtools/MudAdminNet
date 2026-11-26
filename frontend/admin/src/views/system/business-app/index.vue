@@ -300,7 +300,9 @@ function handleSearchReset() {
                 >
                   <action-button
                     v-access:code="['system:business-app:remove']"
-                    :disabled="row.status !== 'draft' || (row.menuIds?.length ?? 0) > 0"
+                    :disabled="
+                      row.status !== 'draft' || (row.menuIds?.length ?? 0) > 0
+                    "
                     danger
                     @click.stop=""
                   >

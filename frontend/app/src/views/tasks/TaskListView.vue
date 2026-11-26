@@ -2,7 +2,15 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
-import { Empty, List, PullRefresh, Sticky, Tab, Tabs, Tag } from '@/adapters/mobile-ui';
+import {
+  Empty,
+  List,
+  PullRefresh,
+  Sticky,
+  Tab,
+  Tabs,
+  Tag,
+} from '@/adapters/mobile-ui';
 import { ErrorState } from '@/components/ErrorState';
 import { PageHeader } from '@/components/PageHeader';
 import type { MobileTaskSummary, TaskKind } from '@/types/mobile';
@@ -53,7 +61,10 @@ async function load(reset = false) {
   loading.value = true;
   loadError.value = '';
   try {
-    const page = await projection.list(kind.value, { pageNum: pageNum.value, pageSize });
+    const page = await projection.list(kind.value, {
+      pageNum: pageNum.value,
+      pageSize,
+    });
     if (sequence !== requestSequence) return;
     items.value.push(...page.items);
     pageNum.value += 1;
@@ -86,13 +97,29 @@ onBeforeUnmount(() => {
   <div class="task-list-page">
     <PageHeader :title="tabs.find((item) => item.name === kind)?.title" />
     <Sticky>
-      <Tabs :active="kind" @change="(value) => $router.replace({ name: 'tasks', params: { kind: value } })">
-        <Tab v-for="tab in tabs" :key="tab.name" :name="tab.name" :title="tab.title" />
+      <Tabs
+        :active="kind"
+        @change="
+          (value) => $router.replace({ name: 'tasks', params: { kind: value } })
+        "
+      >
+        <Tab
+          v-for="tab in tabs"
+          :key="tab.name"
+          :name="tab.name"
+          :title="tab.title"
+        />
       </Tabs>
     </Sticky>
 
     <PullRefresh v-model="refreshing" @refresh="load(true)">
-      <List v-model:loading="loading" :error="!!loadError" :finished="finished" :immediate-check="false" @load="load()">
+      <List
+        v-model:loading="loading"
+        :error="!!loadError"
+        :finished="finished"
+        :immediate-check="false"
+        @load="load()"
+      >
         <RouterLink
           v-for="item in items"
           :key="`${kind}-${item.id}`"
@@ -105,28 +132,87 @@ onBeforeUnmount(() => {
           </div>
           <p class="flow-name">{{ item.flowName }} · {{ item.nodeName }}</p>
           <dl>
-            <div><dt>发起人</dt><dd>{{ item.createByName || '-' }}</dd></div>
-            <div><dt>发起时间</dt><dd>{{ formatDateTime(item.createTime) }}</dd></div>
+            <div>
+              <dt>发起人</dt>
+              <dd>{{ item.createByName || '-' }}</dd>
+            </div>
+            <div>
+              <dt>发起时间</dt>
+              <dd>{{ formatDateTime(item.createTime) }}</dd>
+            </div>
           </dl>
         </RouterLink>
 
-        <Empty v-if="!loading && !loadError && items.length === 0" description="暂无任务" />
-        <ErrorState v-if="loadError" :message="loadError" :offline="!network.online" @retry="load(true)" />
-        <div v-else-if="finished && items.length" class="list-end">没有更多了</div>
+        <Empty
+          v-if="!loading && !loadError && items.length === 0"
+          description="暂无任务"
+        />
+        <ErrorState
+          v-if="loadError"
+          :message="loadError"
+          :offline="!network.online"
+          @retry="load(true)"
+        />
+        <div v-else-if="finished && items.length" class="list-end">
+          没有更多了
+        </div>
       </List>
     </PullRefresh>
   </div>
 </template>
 
 <style scoped>
-.task-list-page { min-height: 100vh; }
-.task-card { background: #fff; border-radius: 10px; color: inherit; display: block; margin: 10px 12px; padding: 15px; text-decoration: none; }
-.task-title { align-items: flex-start; display: flex; gap: 10px; justify-content: space-between; }
-.task-title h3 { flex: 1; font-size: 16px; line-height: 1.45; margin: 0; }
-.flow-name { color: var(--van-primary-color); font-size: 12px; margin: 8px 0 12px; }
-dl { display: grid; gap: 5px; margin: 0; }
-dl div { display: flex; font-size: 12px; line-height: 1.5; }
-dt { color: var(--van-text-color-3); flex: 0 0 64px; }
-dd { color: var(--van-text-color-2); margin: 0; }
-.list-end { color: var(--van-text-color-3); font-size: 12px; padding: 18px; text-align: center; }
+.task-list-page {
+  min-height: 100vh;
+}
+.task-card {
+  background: #fff;
+  border-radius: 10px;
+  color: inherit;
+  display: block;
+  margin: 10px 12px;
+  padding: 15px;
+  text-decoration: none;
+}
+.task-title {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+.task-title h3 {
+  flex: 1;
+  font-size: 16px;
+  line-height: 1.45;
+  margin: 0;
+}
+.flow-name {
+  color: var(--van-primary-color);
+  font-size: 12px;
+  margin: 8px 0 12px;
+}
+dl {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+dl div {
+  display: flex;
+  font-size: 12px;
+  line-height: 1.5;
+}
+dt {
+  color: var(--van-text-color-3);
+  flex: 0 0 64px;
+}
+dd {
+  color: var(--van-text-color-2);
+  margin: 0;
+}
+.list-end {
+  color: var(--van-text-color-3);
+  font-size: 12px;
+  padding: 18px;
+  text-align: center;
+}
 </style>

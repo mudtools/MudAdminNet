@@ -5,7 +5,9 @@ import { Icon } from '@/adapters/mobile-ui';
 import { useNetwork } from '@/utils/inject';
 
 const network = useNetwork();
-const text = computed(() => (network.online ? '网络已恢复' : '网络已断开，请恢复连接后重试'));
+const text = computed(() =>
+  network.online ? '网络已恢复' : '网络已断开，请恢复连接后重试',
+);
 </script>
 
 <template>

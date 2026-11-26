@@ -1,10 +1,4 @@
-import {
-  computed,
-  onScopeDispose,
-  ref,
-  toValue,
-  watch,
-} from 'vue';
+import { computed, onScopeDispose, ref, toValue, watch } from 'vue';
 import type { MaybeRefOrGetter } from 'vue';
 
 import { projectWorkflowDetail } from '../../core/workflow-projection.js';
@@ -15,10 +9,7 @@ import type {
   WorkflowListItem,
   WorkflowTaskPanel,
 } from '../../core/index.js';
-import type {
-  WorkflowApiResolver,
-  WorkflowViewContext,
-} from '../api.js';
+import type { WorkflowApiResolver, WorkflowViewContext } from '../api.js';
 import { useWorkflowContext } from '../context.js';
 
 export interface UseWorkflowTaskDetailOptions {

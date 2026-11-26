@@ -40,7 +40,12 @@ const routes: RouteRecordRaw[] = [
     path: '/',
     component: () => import('@/layouts/MobileLayout.vue'),
     children: [
-      { path: '', name: 'home', component: () => import('@/views/dashboard/HomeView.vue'), meta: { title: '工作台' } },
+      {
+        path: '',
+        name: 'home',
+        component: () => import('@/views/dashboard/HomeView.vue'),
+        meta: { title: '工作台' },
+      },
       {
         path: 'tasks/:kind(wait|copy|done)',
         name: 'tasks',
@@ -53,9 +58,24 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/tasks/TaskDetailView.vue'),
         meta: { title: '任务详情' },
       },
-      { path: 'messages', name: 'messages', component: () => import('@/views/messages/MessagesView.vue'), meta: { title: '消息' } },
-      { path: 'profile', name: 'profile', component: () => import('@/views/profile/ProfileView.vue'), meta: { title: '我的' } },
-      { path: 'devices', name: 'devices', component: () => import('@/views/devices/DevicesView.vue'), meta: { title: '登录设备' } },
+      {
+        path: 'messages',
+        name: 'messages',
+        component: () => import('@/views/messages/MessagesView.vue'),
+        meta: { title: '消息' },
+      },
+      {
+        path: 'profile',
+        name: 'profile',
+        component: () => import('@/views/profile/ProfileView.vue'),
+        meta: { title: '我的' },
+      },
+      {
+        path: 'devices',
+        name: 'devices',
+        component: () => import('@/views/devices/DevicesView.vue'),
+        meta: { title: '登录设备' },
+      },
     ],
   },
   {

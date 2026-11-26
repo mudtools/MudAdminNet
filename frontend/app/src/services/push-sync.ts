@@ -10,7 +10,8 @@ export interface PushSyncOptions {
 }
 
 export function createPushSync(options: PushSyncOptions) {
-  let current: ReturnType<ApplicationRuntime['sse']['createConnection']> | undefined;
+  let current:
+    ReturnType<ApplicationRuntime['sse']['createConnection']> | undefined;
   let disposed = false;
 
   const close = () => {
@@ -20,7 +21,11 @@ export function createPushSync(options: PushSyncOptions) {
 
   const start = () => {
     close();
-    if (disposed || !options.runtime.sse.enabled || !options.runtime.session.accessToken) {
+    if (
+      disposed ||
+      !options.runtime.sse.enabled ||
+      !options.runtime.session.accessToken
+    ) {
       return;
     }
     current = options.runtime.sse.createConnection({

@@ -14,9 +14,15 @@ describe('任务幂等键', () => {
 
   it('不同任务、动作或新意图生成不同键', () => {
     const key = createTaskIdempotencyKey('123', 'approve', 'attempt-1');
-    expect(createTaskIdempotencyKey('124', 'approve', 'attempt-1')).not.toBe(key);
-    expect(createTaskIdempotencyKey('123', 'reject', 'attempt-1')).not.toBe(key);
-    expect(createTaskIdempotencyKey('123', 'approve', 'attempt-2')).not.toBe(key);
+    expect(createTaskIdempotencyKey('124', 'approve', 'attempt-1')).not.toBe(
+      key,
+    );
+    expect(createTaskIdempotencyKey('123', 'reject', 'attempt-1')).not.toBe(
+      key,
+    );
+    expect(createTaskIdempotencyKey('123', 'approve', 'attempt-2')).not.toBe(
+      key,
+    );
   });
 
   it('使用注入的随机源，便于测试且不重复生成', () => {

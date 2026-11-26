@@ -36,7 +36,10 @@ export interface WorkflowNextNodeQuery {
  * 共享视图不依赖 alova/client、应用 HTTP 模块或具体请求实现。
  */
 export interface WorkflowTaskApi {
-  completeTask(data: CompleteTaskReqData, meta?: WorkflowWriteMeta): Promise<unknown>;
+  completeTask(
+    data: CompleteTaskReqData,
+    meta?: WorkflowWriteMeta,
+  ): Promise<unknown>;
   executeHandle(
     query: ExecuteHandleQuery,
     body: ExecuteHandleBody,
@@ -55,14 +58,31 @@ export interface WorkflowTaskApi {
     id: number | string,
   ): Promise<null | WorkflowExecutionForm>;
   markCcRead(hisTaskId: number | string): Promise<unknown>;
-  pageCopies(params: WorkflowPageQuery): Promise<WorkflowPageResult<FlowTaskInfo>>;
-  pageFinished(params: WorkflowPageQuery): Promise<WorkflowPageResult<FlowTaskInfo>>;
-  pageInstances(params: WorkflowPageQuery): Promise<WorkflowPageResult<FlowInstanceInfo>>;
-  pageWaiting(params: WorkflowPageQuery): Promise<WorkflowPageResult<FlowTaskInfo>>;
-  rejectTask(data: BackProcessReqData, meta?: WorkflowWriteMeta): Promise<unknown>;
+  pageCopies(
+    params: WorkflowPageQuery,
+  ): Promise<WorkflowPageResult<FlowTaskInfo>>;
+  pageFinished(
+    params: WorkflowPageQuery,
+  ): Promise<WorkflowPageResult<FlowTaskInfo>>;
+  pageInstances(
+    params: WorkflowPageQuery,
+  ): Promise<WorkflowPageResult<FlowInstanceInfo>>;
+  pageWaiting(
+    params: WorkflowPageQuery,
+  ): Promise<WorkflowPageResult<FlowTaskInfo>>;
+  rejectTask(
+    data: BackProcessReqData,
+    meta?: WorkflowWriteMeta,
+  ): Promise<unknown>;
   startWorkflow(data: StartWorkFlowReqData): Promise<WorkflowStartResult>;
-  transferTask(data: TaskOperationData, meta?: WorkflowWriteMeta): Promise<unknown>;
-  claimTask(taskId: number | string, meta?: WorkflowWriteMeta): Promise<unknown>;
+  transferTask(
+    data: TaskOperationData,
+    meta?: WorkflowWriteMeta,
+  ): Promise<unknown>;
+  claimTask(
+    taskId: number | string,
+    meta?: WorkflowWriteMeta,
+  ): Promise<unknown>;
 }
 
 export interface WorkflowLeaveApi {
@@ -74,7 +94,9 @@ export interface WorkflowLeaveApi {
 }
 
 export interface WorkflowDirectoryApi {
-  listUsers(params: WorkflowUserQuery): Promise<WorkflowPageResult<WorkflowDirectoryUser>>;
+  listUsers(
+    params: WorkflowUserQuery,
+  ): Promise<WorkflowPageResult<WorkflowDirectoryUser>>;
   resolveAttachments?(fileIds: string[]): Promise<WorkflowAttachment[]>;
   uploadFiles?(files: File[]): Promise<string[]>;
 }

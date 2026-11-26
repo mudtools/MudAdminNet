@@ -34,26 +34,20 @@
 import { computed, onMounted, ref } from 'vue';
 import { List as VanList } from 'vant/es/list';
 import type { ListInstance } from 'vant/es/list';
-import type {
-  MobileListInstance,
-  MobileListProps,
-} from '../types';
+import type { MobileListInstance, MobileListProps } from '../types';
 
-const props = withDefaults(
-  defineProps<MobileListProps>(),
-  {
-    loading: false,
-    finished: false,
-    error: false,
-    disabled: false,
-    offset: 300,
-    direction: 'down',
-    loadingText: '加载中...',
-    finishedText: '没有更多了',
-    errorText: '加载失败，点击重试',
-    immediateCheck: true,
-  },
-);
+const props = withDefaults(defineProps<MobileListProps>(), {
+  loading: false,
+  finished: false,
+  error: false,
+  disabled: false,
+  offset: 300,
+  direction: 'down',
+  loadingText: '加载中...',
+  finishedText: '没有更多了',
+  errorText: '加载失败，点击重试',
+  immediateCheck: true,
+});
 
 const emit = defineEmits<{
   load: [];

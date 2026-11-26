@@ -2,7 +2,14 @@
 import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Button, Checkbox, Field, Form, Icon, Toast } from '@/adapters/mobile-ui';
+import {
+  Button,
+  Checkbox,
+  Field,
+  Form,
+  Icon,
+  Toast,
+} from '@/adapters/mobile-ui';
 import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import { useNetwork, useSession } from '@/utils/inject';
@@ -79,7 +86,12 @@ function relogin() {
         @click-right-icon="showPassword = !showPassword"
       />
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-      <Button block :loading="session.loginLoading" native-type="submit" type="primary">
+      <Button
+        block
+        :loading="session.loginLoading"
+        native-type="submit"
+        type="primary"
+      >
         登录
       </Button>
     </Form>
@@ -92,7 +104,12 @@ function relogin() {
       上次会话已过期，请重新登录。
       <button type="button" @click="relogin">重新登录</button>
     </p>
-    <button v-if="!network.online" class="offline-action" type="button" @click="Toast('网络已断开')">
+    <button
+      v-if="!network.online"
+      class="offline-action"
+      type="button"
+      @click="Toast('网络已断开')"
+    >
       <Icon name="warning-o" /> 当前离线
     </button>
   </div>
@@ -105,7 +122,9 @@ function relogin() {
   min-height: 100vh;
   padding: calc(64px + env(safe-area-inset-top)) 22px 32px;
 }
-.brand { text-align: center; }
+.brand {
+  text-align: center;
+}
 .logo {
   align-items: center;
   background: var(--van-primary-color);
@@ -119,8 +138,16 @@ function relogin() {
   margin: 0 auto 16px;
   width: 62px;
 }
-h1 { color: #17233d; font-size: 26px; margin: 0 0 6px; }
-.brand p { color: var(--van-text-color-2); font-size: 14px; margin: 0; }
+h1 {
+  color: #17233d;
+  font-size: 26px;
+  margin: 0 0 6px;
+}
+.brand p {
+  color: var(--van-text-color-2);
+  font-size: 14px;
+  margin: 0;
+}
 .login-form {
   background: #fff;
   border-radius: 14px;
@@ -128,8 +155,15 @@ h1 { color: #17233d; font-size: 26px; margin: 0 0 6px; }
   margin-top: 34px;
   padding: 8px 16px 20px;
 }
-.login-form :deep(.van-cell) { min-height: 56px; }
-.form-error { color: var(--van-danger-color); font-size: 13px; line-height: 1.5; margin: 8px 0; }
+.login-form :deep(.van-cell) {
+  min-height: 56px;
+}
+.form-error {
+  color: var(--van-danger-color);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 8px 0;
+}
 .identity {
   align-items: center;
   color: var(--van-text-color-2);
@@ -139,7 +173,23 @@ h1 { color: #17233d; font-size: 26px; margin: 0 0 6px; }
   gap: 5px;
   margin-top: 18px;
 }
-.expired-tip { color: var(--van-text-color-2); font-size: 12px; margin-top: 24px; text-align: center; }
-.expired-tip button, .offline-action { border: 0; color: var(--van-primary-color); }
-.offline-action { align-items: center; background: none; display: flex; font-size: 12px; gap: 4px; margin: 18px auto 0; }
+.expired-tip {
+  color: var(--van-text-color-2);
+  font-size: 12px;
+  margin-top: 24px;
+  text-align: center;
+}
+.expired-tip button,
+.offline-action {
+  border: 0;
+  color: var(--van-primary-color);
+}
+.offline-action {
+  align-items: center;
+  background: none;
+  display: flex;
+  font-size: 12px;
+  gap: 4px;
+  margin: 18px auto 0;
+}
 </style>

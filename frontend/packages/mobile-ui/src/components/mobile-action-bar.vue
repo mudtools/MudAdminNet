@@ -27,20 +27,14 @@
 import { ref } from 'vue';
 import { ActionBar as VanActionBar } from 'vant/es/action-bar';
 import { ActionBarButton as VanActionBarButton } from 'vant/es/action-bar-button';
-import type {
-  MobileActionBarAction,
-  MobileActionBarProps,
-} from '../types';
+import type { MobileActionBarAction, MobileActionBarProps } from '../types';
 
-const props = withDefaults(
-  defineProps<MobileActionBarProps>(),
-  {
-    actions: () => [],
-    placeholder: true,
-    safeAreaInsetBottom: true,
-    zIndex: 100,
-  },
-);
+const props = withDefaults(defineProps<MobileActionBarProps>(), {
+  actions: () => [],
+  placeholder: true,
+  safeAreaInsetBottom: true,
+  zIndex: 100,
+});
 
 const emit = defineEmits<{
   action: [action: MobileActionBarAction, index: number];

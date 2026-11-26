@@ -54,12 +54,16 @@ function open(): void {
             @click.stop
           />
           <Tooltip :title="card.title">
-            <span class="truncate text-sm font-semibold text-[var(--ant-color-text)]">
+            <span
+              class="truncate text-sm font-semibold text-[var(--ant-color-text)]"
+            >
               {{ card.title }}
             </span>
           </Tooltip>
         </div>
-        <div class="mt-1 truncate text-xs text-[var(--ant-color-text-tertiary)]">
+        <div
+          class="mt-1 truncate text-xs text-[var(--ant-color-text-tertiary)]"
+        >
           {{ card.flowName }}
         </div>
       </div>

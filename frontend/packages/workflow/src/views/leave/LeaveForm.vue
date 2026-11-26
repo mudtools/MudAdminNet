@@ -43,9 +43,7 @@ const days = computed(() =>
 );
 
 const dateRange = computed<[string, string] | undefined>(() =>
-  form.startDate && form.endDate
-    ? [form.startDate, form.endDate]
-    : undefined,
+  form.startDate && form.endDate ? [form.startDate, form.endDate] : undefined,
 );
 
 watch(
@@ -118,7 +116,12 @@ function saveDraft(): void {
       />
     </Form.Item>
     <Form.Item label="请假天数">
-      <InputNumber :disabled="true" :min="0" :value="days ?? undefined" class="w-full" />
+      <InputNumber
+        :disabled="true"
+        :min="0"
+        :value="days ?? undefined"
+        class="w-full"
+      />
     </Form.Item>
     <Form.Item label="请假事由">
       <Textarea
@@ -133,7 +136,9 @@ function saveDraft(): void {
     <div v-if="showFooter" class="flex justify-end gap-2">
       <Button :disabled="submitting" @click="emit('cancel')">取消</Button>
       <Button :disabled="submitting" @click="saveDraft">保存草稿</Button>
-      <Button :loading="submitting" type="primary" @click="submit">提交申请</Button>
+      <Button :loading="submitting" type="primary" @click="submit"
+        >提交申请</Button
+      >
     </div>
   </Form>
 </template>

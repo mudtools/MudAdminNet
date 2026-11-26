@@ -18,14 +18,21 @@ const context = useWorkflowContext();
 const leaveState = useWorkflowLeave({ context });
 const leave = computed(() => props.leave ?? leaveState.leave.value);
 const invalidBusinessId = computed(
-  () => !props.leave && Boolean(props.businessId) && !parseLeaveId(props.businessId),
+  () =>
+    !props.leave &&
+    Boolean(props.businessId) &&
+    !parseLeaveId(props.businessId),
 );
 
 const items = computed<DescriptionsProps['items']>(() => {
   const value = leave.value;
   if (!value) return [];
   return [
-    { key: 'type', label: '请假类型', children: getLeaveTypeLabel(value.leaveType) },
+    {
+      key: 'type',
+      label: '请假类型',
+      children: getLeaveTypeLabel(value.leaveType),
+    },
     {
       key: 'range',
       label: '请假日期',

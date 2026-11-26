@@ -47,7 +47,11 @@ const emit = defineEmits<{
 
 function handleClickLeft() {
   emit('clickLeft');
-  if (props.backable && typeof window !== 'undefined' && window.history.length > 1) {
+  if (
+    props.backable &&
+    typeof window !== 'undefined' &&
+    window.history.length > 1
+  ) {
     window.history.back();
   }
 }

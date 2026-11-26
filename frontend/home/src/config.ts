@@ -8,8 +8,7 @@ export const BIZ_LOGIN_PATH = '/auth/login';
 export const BIZ_API_BASE_URL =
   import.meta.env.VITE_BIZ_API_URL ??
   (import.meta.env.DEV ? '/dev-api' : '/prod-api');
-export const BIZ_APP_VERSION =
-  import.meta.env.VITE_BIZ_APP_VERSION ?? '1.0.0';
+export const BIZ_APP_VERSION = import.meta.env.VITE_BIZ_APP_VERSION ?? '1.0.0';
 export const BIZ_ENABLE_ENCRYPT =
   import.meta.env.VITE_BIZ_ENABLE_ENCRYPT === 'true';
 export const BIZ_SSE_ENABLE =

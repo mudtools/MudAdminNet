@@ -67,7 +67,11 @@ describe('工作流只读投影', () => {
       panel: 'waiting',
       taskDetail: item,
     });
-    expect(projection.form.data).toEqual({ days: 3, reason: '旅游', secret: '隐藏值' });
+    expect(projection.form.data).toEqual({
+      days: 3,
+      reason: '旅游',
+      secret: '隐藏值',
+    });
     expect(projection.form.fields).toEqual([
       { key: 'days', label: 'days', mode: 'readonly', value: 3 },
       { key: 'reason', label: 'reason', mode: 'required', value: '旅游' },

@@ -55,11 +55,10 @@ function ensureHost() {
   return host;
 }
 
-export interface MobileActionSheetOptions
-  extends Omit<
-    MobileActionSheetProps,
-    'modelValue' | 'onUpdate:modelValue' | 'onSelect'
-  > {
+export interface MobileActionSheetOptions extends Omit<
+  MobileActionSheetProps,
+  'modelValue' | 'onUpdate:modelValue' | 'onSelect'
+> {
   actions: MobileActionSheetAction[];
   onSelect?: (action: MobileActionSheetAction, index: number) => void;
 }
@@ -97,7 +96,9 @@ export function showMobileAlert(options: DialogOptions) {
   return showVanDialog(options);
 }
 
-export function showMobileConfirm(options: DialogOptions): Promise<DialogAction | undefined> {
+export function showMobileConfirm(
+  options: DialogOptions,
+): Promise<DialogAction | undefined> {
   return showVanConfirmDialog(options);
 }
 

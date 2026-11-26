@@ -2,7 +2,11 @@
 import { computed, ref } from 'vue';
 
 import { Button, Field, Popup, Toast } from '@/adapters/mobile-ui';
-import type { MobileTaskActionResult, MobileTaskDetail, TaskActionType } from '@/types/mobile';
+import type {
+  MobileTaskActionResult,
+  MobileTaskDetail,
+  TaskActionType,
+} from '@/types/mobile';
 import { errorMessage, TaskStaleError } from '@/utils/errors';
 import { createIdempotencyKey } from '@/utils/idempotency';
 import { useNetwork, useProjection } from '@/utils/inject';
@@ -20,15 +24,27 @@ const opinion = ref('');
 const transferOpen = ref(false);
 const targetUserId = ref('');
 const pending = ref<{ fingerprint: string; key: string } | null>(null);
-const allowed = computed(() => new Set(props.task.actions.map((action) => action.type)));
+const allowed = computed(
+  () => new Set(props.task.actions.map((action) => action.type)),
+);
 
 function fingerprint(type: TaskActionType, target = '') {
-  return JSON.stringify([props.task.id, props.task.version, type, opinion.value, target]);
+  return JSON.stringify([
+    props.task.id,
+    props.task.version,
+    type,
+    opinion.value,
+    target,
+  ]);
 }
 
 async function submit(type: TaskActionType) {
   if (processing.value) return;
-  if (!allowed.value.has(type) || props.task.readOnly || props.task.invalidReason) {
+  if (
+    !allowed.value.has(type) ||
+    props.task.readOnly ||
+    props.task.invalidReason
+  ) {
     Toast('当前任务不允许此操作');
     return;
   }
@@ -47,7 +63,10 @@ async function submit(type: TaskActionType) {
   }
   const currentFingerprint = fingerprint(type, target);
   if (pending.value?.fingerprint !== currentFingerprint) {
-    pending.value = { fingerprint: currentFingerprint, key: createIdempotencyKey() };
+    pending.value = {
+      fingerprint: currentFingerprint,
+      key: createIdempotencyKey(),
+    };
   }
   processing.value = true;
   error.value = '';
@@ -84,12 +103,20 @@ async function submit(type: TaskActionType) {
 }
 
 function isWriteRetrySafe(reason: unknown) {
-  return !network.online || String((reason as { code?: unknown })?.code ?? '') === 'ERR_NETWORK' || reason instanceof TypeError;
+  return (
+    !network.online ||
+    String((reason as { code?: unknown })?.code ?? '') === 'ERR_NETWORK' ||
+    reason instanceof TypeError
+  );
 }
 </script>
 
 <template>
-  <section v-if="!task.readOnly && !task.invalidReason && task.actions.length" class="action-panel" aria-label="任务办理">
+  <section
+    v-if="!task.readOnly && !task.invalidReason && task.actions.length"
+    class="action-panel"
+    aria-label="任务办理"
+  >
     <Field
       v-model="opinion"
       :disabled="processing"
@@ -121,7 +148,13 @@ function isWriteRetrySafe(reason: unknown) {
       >
         转办
       </Button>
-      <Button v-if="allowed.has('approve')" :loading="processing" type="primary" @click="submit('approve')">同意</Button>
+      <Button
+        v-if="allowed.has('approve')"
+        :loading="processing"
+        type="primary"
+        @click="submit('approve')"
+        >同意</Button
+      >
     </div>
 
     <Popup v-model:show="transferOpen" position="bottom" round>
@@ -129,7 +162,9 @@ function isWriteRetrySafe(reason: unknown) {
         <h3>选择转办人</h3>
         <p class="hint">目标由服务端移动投影提供，客户端不会猜测办理权限。</p>
         <button
-          v-for="target in task.actions.find((action) => action.type === 'transfer')?.targets || []"
+          v-for="target in task.actions.find(
+            (action) => action.type === 'transfer',
+          )?.targets || []"
           :key="target.userId"
           class="target"
           :class="{ selected: targetUserId === target.userId }"
@@ -139,23 +174,90 @@ function isWriteRetrySafe(reason: unknown) {
           {{ target.userName }}
           <span>{{ targetUserId === target.userId ? '已选择' : '选择' }}</span>
         </button>
-        <p v-if="!task.actions.find((action) => action.type === 'transfer')?.targets?.length" class="hint">服务端未提供可选转办人。</p>
-        <Button block :loading="processing" type="primary" @click="submit('transfer')">确认转办</Button>
+        <p
+          v-if="
+            !task.actions.find((action) => action.type === 'transfer')?.targets
+              ?.length
+          "
+          class="hint"
+        >
+          服务端未提供可选转办人。
+        </p>
+        <Button
+          block
+          :loading="processing"
+          type="primary"
+          @click="submit('transfer')"
+          >确认转办</Button
+        >
       </div>
     </Popup>
   </section>
 </template>
 
 <style scoped>
-.action-panel { background: #fff; border-top: 1px solid #eee; bottom: calc(50px + env(safe-area-inset-bottom)); box-sizing: border-box; left: 0; padding: 10px 12px 14px; position: sticky; z-index: 5; }
-.buttons { display: flex; gap: 8px; margin-top: 10px; }
-.buttons :deep(.van-button) { flex: 1; }
-.action-error { color: var(--van-danger-color); font-size: 12px; line-height: 1.5; margin: 4px 0 0; }
-.transfer-panel { max-height: 70vh; overflow-y: auto; padding: 18px 16px calc(20px + env(safe-area-inset-bottom)); }
-.transfer-panel h3 { font-size: 17px; margin: 0 0 8px; text-align: center; }
-.hint { color: var(--van-text-color-2); font-size: 12px; line-height: 1.6; margin: 0 0 12px; }
-.target { align-items: center; background: #f7f8fa; border: 1px solid transparent; border-radius: 8px; display: flex; font-size: 14px; justify-content: space-between; margin-top: 8px; min-height: 44px; padding: 0 12px; width: 100%; }
-.target span { color: var(--van-text-color-2); font-size: 12px; }
-.target.selected { background: #edf5ff; border-color: var(--van-primary-color); }
-.target.selected span { color: var(--van-primary-color); }
+.action-panel {
+  background: #fff;
+  border-top: 1px solid #eee;
+  bottom: calc(50px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  left: 0;
+  padding: 10px 12px 14px;
+  position: sticky;
+  z-index: 5;
+}
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.buttons :deep(.van-button) {
+  flex: 1;
+}
+.action-error {
+  color: var(--van-danger-color);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+.transfer-panel {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+}
+.transfer-panel h3 {
+  font-size: 17px;
+  margin: 0 0 8px;
+  text-align: center;
+}
+.hint {
+  color: var(--van-text-color-2);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
+.target {
+  align-items: center;
+  background: #f7f8fa;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  display: flex;
+  font-size: 14px;
+  justify-content: space-between;
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  width: 100%;
+}
+.target span {
+  color: var(--van-text-color-2);
+  font-size: 12px;
+}
+.target.selected {
+  background: #edf5ff;
+  border-color: var(--van-primary-color);
+}
+.target.selected span {
+  color: var(--van-primary-color);
+}
 </style>

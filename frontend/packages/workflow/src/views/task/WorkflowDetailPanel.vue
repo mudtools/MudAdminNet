@@ -21,7 +21,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   completed: [result: WorkflowTaskActionResult];
-  'open-business': [payload: { businessId: string; formPath: string; item: WorkflowListItem }];
+  'open-business': [
+    payload: { businessId: string; formPath: string; item: WorkflowListItem },
+  ];
 }>();
 
 const context = useWorkflowContext();
@@ -37,10 +39,18 @@ const headerItems = computed<DescriptionsProps['items']>(() => {
   if (!item) return [];
   return [
     { key: 'flowName', label: '流程名称', children: item.flowName || '—' },
-    { key: 'status', label: '流程状态', children: item.flowStatusName || item.flowStatus || '—' },
+    {
+      key: 'status',
+      label: '流程状态',
+      children: item.flowStatusName || item.flowStatus || '—',
+    },
     { key: 'applicant', label: '申请人', children: item.createByName || '—' },
     { key: 'category', label: '流程分类', children: item.categoryName || '—' },
-    { key: 'businessCode', label: '业务编号', children: item.businessCode || '—' },
+    {
+      key: 'businessCode',
+      label: '业务编号',
+      children: item.businessCode || '—',
+    },
     { key: 'createTime', label: '发起时间', children: item.createTime || '—' },
     { key: 'id', label: '流程实例', children: item.id },
   ];
@@ -69,10 +79,18 @@ function openBusiness(): void {
         <header class="space-y-3">
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="m-0 text-lg font-semibold text-[var(--ant-color-text)]">
-              {{ projection.item.businessTitle || projection.item.flowName || '流程详情' }}
+              {{
+                projection.item.businessTitle ||
+                projection.item.flowName ||
+                '流程详情'
+              }}
             </h2>
             <Tag color="processing">
-              {{ projection.item.flowStatusName || projection.item.flowStatus || '未知状态' }}
+              {{
+                projection.item.flowStatusName ||
+                projection.item.flowStatus ||
+                '未知状态'
+              }}
             </Tag>
           </div>
           <Descriptions :column="2" :items="headerItems" size="small" />
@@ -90,7 +108,9 @@ function openBusiness(): void {
           />
         </header>
 
-        <div class="rounded-lg border border-[var(--ant-color-border-secondary)] p-4">
+        <div
+          class="rounded-lg border border-[var(--ant-color-border-secondary)] p-4"
+        >
           <div class="mb-3 flex items-center justify-between gap-3">
             <h3 class="m-0 text-sm font-semibold">表单信息</h3>
             <Button
@@ -118,7 +138,9 @@ function openBusiness(): void {
           </slot>
         </div>
 
-        <div class="rounded-lg border border-[var(--ant-color-border-secondary)] p-4">
+        <div
+          class="rounded-lg border border-[var(--ant-color-border-secondary)] p-4"
+        >
           <h3 class="m-0 text-sm font-semibold">审批轨迹</h3>
           <WorkflowTimeline :items="projection.timeline" />
         </div>

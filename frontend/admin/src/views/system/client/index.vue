@@ -49,8 +49,7 @@ const gridOptions = withDefaultVxeGridOptions<Client>({
     reserve: true,
     // 点击行选中
     // trigger: 'row',
-    checkMethod: ({ row }) =>
-      (row as Client)?.clientId !== DEFAULT_CLIENT_ID,
+    checkMethod: ({ row }) => (row as Client)?.clientId !== DEFAULT_CLIENT_ID,
   },
   columns,
   height: 'auto',

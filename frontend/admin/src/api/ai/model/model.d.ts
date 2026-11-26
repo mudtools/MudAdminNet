@@ -64,5 +64,3 @@ export interface AiModelTestResult {
   latencyMs: number;
   message?: string;
 }
-
-

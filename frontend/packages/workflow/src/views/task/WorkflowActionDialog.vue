@@ -105,7 +105,10 @@ async function loadNodes(): Promise<void> {
   try {
     const result =
       props.mode === 'reject'
-        ? await api.task.getBackNodes(props.task.id, props.task.nodeCode ?? undefined)
+        ? await api.task.getBackNodes(
+            props.task.id,
+            props.task.nodeCode ?? undefined,
+          )
         : hasNodeButton(props.task, 'pop')
           ? await api.task.getNextNodes({ taskId: props.task.id })
           : [];
@@ -114,7 +117,8 @@ async function loadNodes(): Promise<void> {
     else nextNodes.value = result;
   } catch (cause) {
     if (token === nodeToken) {
-      nodeError.value = cause instanceof Error ? cause.message : '节点信息加载失败';
+      nodeError.value =
+        cause instanceof Error ? cause.message : '节点信息加载失败';
     }
   } finally {
     if (token === nodeToken) nodeLoading.value = false;
@@ -170,12 +174,13 @@ async function upload(event: Event): Promise<void> {
   try {
     const ids = await api.directory.uploadFiles(files);
     uploadedFiles.value.push(
-      ...files.map((file, index) => ({ id: ids[index] ?? '', name: file.name })).filter(
-        (file) => file.id,
-      ),
+      ...files
+        .map((file, index) => ({ id: ids[index] ?? '', name: file.name }))
+        .filter((file) => file.id),
     );
   } catch (cause) {
-    validationError.value = cause instanceof Error ? cause.message : '附件上传失败';
+    validationError.value =
+      cause instanceof Error ? cause.message : '附件上传失败';
   } finally {
     uploading.value = false;
   }
@@ -248,34 +253,56 @@ function submit(): void {
         <slot name="form-editor" :form-data="draft.formData" :task="task" />
 
         <Alert v-if="nodeError" :message="nodeError" show-icon type="warning" />
-        <Alert v-if="validationError" :message="validationError" show-icon type="error" />
+        <Alert
+          v-if="validationError"
+          :message="validationError"
+          show-icon
+          type="error"
+        />
 
         <div v-if="mode === 'transfer'">
-          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">转办人员</div>
+          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">
+            转办人员
+          </div>
           <Button :disabled="busy" @click="openTransferPicker">
-            {{ transferUser?.nickName || transferUser?.userName || '选择转办人员' }}
+            {{
+              transferUser?.nickName || transferUser?.userName || '选择转办人员'
+            }}
           </Button>
         </div>
 
         <div v-if="mode === 'reject' && rejectNodes.length > 0">
-          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">驳回节点</div>
+          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">
+            驳回节点
+          </div>
           <Select
             v-model:value="draft.nodeCode"
             allow-clear
-            :options="rejectNodes
-              .filter((node) => node.nodeCode)
-              .map((node) => ({ label: node.nodeName || node.nodeCode, value: node.nodeCode }))"
+            :options="
+              rejectNodes
+                .filter((node) => node.nodeCode)
+                .map((node) => ({
+                  label: node.nodeName || node.nodeCode,
+                  value: node.nodeCode,
+                }))
+            "
             placeholder="默认驳回到上一节点，也可指定节点"
             style="width: 100%"
           />
         </div>
 
-        <div v-for="node in assigneeNodes" :key="node.nodeCode" class="space-y-1">
+        <div
+          v-for="node in assigneeNodes"
+          :key="node.nodeCode"
+          class="space-y-1"
+        >
           <div class="text-sm text-[var(--ant-color-text-secondary)]">
             {{ node.nodeName || node.nodeCode }}办理人
           </div>
           <Space wrap>
-            <Button :disabled="busy" @click="openAssigneePicker(node)">选择人员</Button>
+            <Button :disabled="busy" @click="openAssigneePicker(node)"
+              >选择人员</Button
+            >
             <Tag
               v-for="user in assigneeUsers[node.nodeCode!] || []"
               :key="user.userId"
@@ -289,20 +316,26 @@ function submit(): void {
         <div>
           <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">
             {{ mode === 'reject' ? '驳回意见' : '办理意见' }}
-            <span v-if="mode === 'reject'" class="text-[var(--ant-color-error)]">*</span>
+            <span v-if="mode === 'reject'" class="text-[var(--ant-color-error)]"
+              >*</span
+            >
           </div>
           <Textarea
             v-model:value="draft.message"
             :auto-size="{ minRows: 3, maxRows: 6 }"
             :disabled="busy"
             :maxlength="500"
-            :placeholder="mode === 'reject' ? '请说明驳回原因' : '可填写办理意见'"
+            :placeholder="
+              mode === 'reject' ? '请说明驳回原因' : '可填写办理意见'
+            "
             show-count
           />
         </div>
 
         <div v-if="showCopy && mode === 'approve'">
-          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">抄送人</div>
+          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">
+            抄送人
+          </div>
           <Space wrap>
             <Button :disabled="busy" @click="openCopyPicker">选择抄送人</Button>
             <Tag
@@ -310,7 +343,11 @@ function submit(): void {
               :key="user.userId"
               closable
               color="blue"
-              @close="copyUsers = copyUsers.filter((row) => row.userId !== user.userId)"
+              @close="
+                copyUsers = copyUsers.filter(
+                  (row) => row.userId !== user.userId,
+                )
+              "
             >
               {{ user.nickName || user.userName }}
             </Tag>
@@ -318,8 +355,15 @@ function submit(): void {
         </div>
 
         <div v-if="api.directory.uploadFiles">
-          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">附件</div>
-          <input :disabled="busy || uploading" multiple type="file" @change="upload" />
+          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">
+            附件
+          </div>
+          <input
+            :disabled="busy || uploading"
+            multiple
+            type="file"
+            @change="upload"
+          />
           <Space class="mt-2" wrap>
             <Tag
               v-for="file in uploadedFiles"
@@ -333,7 +377,9 @@ function submit(): void {
         </div>
 
         <div v-if="mode === 'approve'">
-          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">通知配置</div>
+          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">
+            通知配置
+          </div>
           <Input
             v-model:value="draft.notice"
             :disabled="busy"
@@ -345,7 +391,11 @@ function submit(): void {
 
     <div class="mt-6 flex justify-end gap-2">
       <Button :disabled="busy" @click="emit('update:open', false)">取消</Button>
-      <Button :loading="busy" :type="mode === 'reject' ? 'primary' : 'primary'" @click="submit">
+      <Button
+        :loading="busy"
+        :type="mode === 'reject' ? 'primary' : 'primary'"
+        @click="submit"
+      >
         {{ title }}
       </Button>
     </div>

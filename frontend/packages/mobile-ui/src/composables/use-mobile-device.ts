@@ -41,9 +41,7 @@ type MobileWindow = Window & {
 };
 
 function getWindow(): MobileWindow | undefined {
-  return typeof window === 'undefined'
-    ? undefined
-    : (window as MobileWindow);
+  return typeof window === 'undefined' ? undefined : (window as MobileWindow);
 }
 
 function getBridge(): CapacitorBridge | undefined {
@@ -138,15 +136,13 @@ function viewportDeviceInfo(): MobileDeviceInfo {
   return {
     ...fallbackDeviceInfo(),
     viewportWidth: target?.visualViewport?.width ?? target?.innerWidth ?? 0,
-    viewportHeight:
-      target?.visualViewport?.height ?? target?.innerHeight ?? 0,
+    viewportHeight: target?.visualViewport?.height ?? target?.innerHeight ?? 0,
   };
 }
 
 async function nativeInfo() {
   const device = getBridge()?.Capacitor?.Plugins?.Device as
-    | DeviceLike
-    | undefined;
+    DeviceLike | undefined;
   const info = await device?.getInfo?.();
   if (!info) return undefined;
   const platform =
@@ -160,8 +156,7 @@ async function nativeInfo() {
 
 async function nativeInsets(): Promise<MobileSafeAreaInsets | undefined> {
   const statusBar = getBridge()?.Capacitor?.Plugins?.StatusBar as
-    | StatusBarLike
-    | undefined;
+    StatusBarLike | undefined;
   const info = await statusBar?.getInfo?.();
   if (!info?.insets) return undefined;
   const target = getWindow();
@@ -189,7 +184,10 @@ export function useMobileDevice(options: UseMobileDeviceOptions = {}) {
   async function refresh() {
     if (isNativePlatform()) {
       try {
-        const [info, insets] = await Promise.all([nativeInfo(), nativeInsets()]);
+        const [info, insets] = await Promise.all([
+          nativeInfo(),
+          nativeInsets(),
+        ]);
         nativeDevice.value = info;
         device.value = {
           ...viewportDeviceInfo(),

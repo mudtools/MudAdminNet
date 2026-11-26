@@ -45,33 +45,27 @@ import type {
   UploaderFileListItem as VanUploaderFile,
   UploaderInstance,
 } from 'vant/es/uploader';
-import type {
-  MobileUploaderFile,
-  MobileUploaderProps,
-} from '../types';
+import type { MobileUploaderFile, MobileUploaderProps } from '../types';
 
-const props = withDefaults(
-  defineProps<MobileUploaderProps>(),
-  {
-    modelValue: () => [],
-    name: 'file',
-    accept: 'image/*',
-    multiple: false,
-    disabled: false,
-    readonly: false,
-    lazyLoad: false,
-    maxCount: 9,
-    resultType: 'dataUrl',
-    uploadIcon: 'photograph',
-    uploadText: '上传文件',
-    deletable: true,
-    reupload: false,
-    showUpload: true,
-    previewSize: 80,
-    previewImage: true,
-    previewFullImage: true,
-  },
-);
+const props = withDefaults(defineProps<MobileUploaderProps>(), {
+  modelValue: () => [],
+  name: 'file',
+  accept: 'image/*',
+  multiple: false,
+  disabled: false,
+  readonly: false,
+  lazyLoad: false,
+  maxCount: 9,
+  resultType: 'dataUrl',
+  uploadIcon: 'photograph',
+  uploadText: '上传文件',
+  deletable: true,
+  reupload: false,
+  showUpload: true,
+  previewSize: 80,
+  previewImage: true,
+  previewFullImage: true,
+});
 
 const emit = defineEmits<{
   'update:modelValue': [files: MobileUploaderFile[]];

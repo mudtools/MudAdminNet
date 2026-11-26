@@ -6,10 +6,7 @@ import type {
   TaskKind,
 } from '@/types/mobile';
 
-import {
-  completeMobileTask,
-  transferMobileTask,
-} from '@/api/client';
+import { completeMobileTask, transferMobileTask } from '@/api/client';
 import type { ApplicationRuntime } from '@mud/core';
 import type { MobileProjectionGateway } from './mobile-projection';
 

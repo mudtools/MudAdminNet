@@ -27,9 +27,9 @@ function task(overrides: Partial<FlowTaskInfo> = {}): FlowTaskInfo {
 describe('任务动作可用性', () => {
   it('节点按钮只控制展示，编辑权限才控制授权', () => {
     expect(getEnabledTaskActions(task())).toEqual([]);
-    expect(getEnabledTaskActions(task(), true).map((item) => item.action)).toEqual(
-      ['approve', 'reject', 'transfer'],
-    );
+    expect(
+      getEnabledTaskActions(task(), true).map((item) => item.action),
+    ).toEqual(['approve', 'reject', 'transfer']);
   });
 
   it('空 buttonList 使用后端默认值，且不默认开放转办', () => {
@@ -40,9 +40,9 @@ describe('任务动作可用性', () => {
     expect(availability.find((item) => item.action === 'reject')?.enabled).toBe(
       true,
     );
-    expect(availability.find((item) => item.action === 'transfer')?.enabled).toBe(
-      false,
-    );
+    expect(
+      availability.find((item) => item.action === 'transfer')?.enabled,
+    ).toBe(false);
   });
 
   it('仅可认领任务开放认领，已结束任务不开放任何动作', () => {
@@ -70,14 +70,18 @@ describe('稳定的任务错误口径', () => {
   it('识别服务端错误码并映射中文提示', () => {
     const error = { code: 'TASK_STALE', message: 'stale' };
     expect(getWorkflowTaskErrorCode(error)).toBe('TASK_STALE');
-    expect(getWorkflowTaskErrorMessage(error)).toBe('任务状态已变化，请刷新后重新办理');
-    expect(getWorkflowTaskErrorMessage({ code: 'TASK_ALREADY_PROCESSED' })).toBe(
-      '任务已处理，请刷新后查看最新状态',
+    expect(getWorkflowTaskErrorMessage(error)).toBe(
+      '任务状态已变化，请刷新后重新办理',
     );
+    expect(
+      getWorkflowTaskErrorMessage({ code: 'TASK_ALREADY_PROCESSED' }),
+    ).toBe('任务已处理，请刷新后查看最新状态');
   });
 
   it('非任务冲突错误保留原始错误信息', () => {
     expect(getWorkflowTaskErrorCode(new Error('network'))).toBeUndefined();
-    expect(getWorkflowTaskErrorMessage(new Error('网络不可用'))).toBe('网络不可用');
+    expect(getWorkflowTaskErrorMessage(new Error('网络不可用'))).toBe(
+      '网络不可用',
+    );
   });
 });

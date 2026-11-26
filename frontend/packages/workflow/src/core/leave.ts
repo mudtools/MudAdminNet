@@ -35,9 +35,7 @@ export function calculateLeaveDays(
   return Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
 }
 
-export function buildLeaveStartRequest(
-  leave: LeaveVO,
-): StartWorkFlowReqData {
+export function buildLeaveStartRequest(leave: LeaveVO): StartWorkFlowReqData {
   return {
     businessId: toLeaveBusinessId(leave.id),
     businessCode: leave.applyCode ?? undefined,

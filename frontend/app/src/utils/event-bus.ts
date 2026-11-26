@@ -1,8 +1,4 @@
-import type {
-  AppEventListener,
-  AppEventName,
-  AppEvents,
-} from '@/types/events';
+import type { AppEventListener, AppEventName, AppEvents } from '@/types/events';
 
 export function createAppEventBus() {
   const listeners = new Map<AppEventName, Set<AppEventListener<never>>>();
@@ -13,10 +9,16 @@ export function createAppEventBus() {
         (listener as AppEventListener<TName>)(payload);
       }
     },
-    off<TName extends AppEventName>(name: TName, listener: AppEventListener<TName>) {
+    off<TName extends AppEventName>(
+      name: TName,
+      listener: AppEventListener<TName>,
+    ) {
       listeners.get(name)?.delete(listener as AppEventListener<never>);
     },
-    on<TName extends AppEventName>(name: TName, listener: AppEventListener<TName>) {
+    on<TName extends AppEventName>(
+      name: TName,
+      listener: AppEventListener<TName>,
+    ) {
       let eventListeners = listeners.get(name);
       if (!eventListeners) {
         eventListeners = new Set();

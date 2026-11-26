@@ -33,17 +33,12 @@ const isAll = computed(() =>
 const allEnabled = computed({
   get: () => isAll.value,
   set: (checked: boolean) => {
-    scopes.value = checked
-      ? [{ scopeId: 0, scopeType: ScopeTypes.All }]
-      : [];
+    scopes.value = checked ? [{ scopeId: 0, scopeType: ScopeTypes.All }] : [];
   },
 });
 
 function addScope() {
-  scopes.value = [
-    ...scopes.value,
-    { scopeId: 0, scopeType: ScopeTypes.Role },
-  ];
+  scopes.value = [...scopes.value, { scopeId: 0, scopeType: ScopeTypes.Role }];
 }
 
 function removeScope(index: number) {

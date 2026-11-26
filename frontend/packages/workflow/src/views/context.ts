@@ -3,8 +3,9 @@ import type { InjectionKey } from 'vue';
 
 import type { WorkflowViewContext } from './api.js';
 
-export const workflowContextKey: InjectionKey<WorkflowViewContext> =
-  Symbol('mud-workflow-context');
+export const workflowContextKey: InjectionKey<WorkflowViewContext> = Symbol(
+  'mud-workflow-context',
+);
 
 /** 仅可在 setup 阶段调用；组合根也可直接 provide(workflowContextKey, context)。 */
 export function provideWorkflowContext(context: WorkflowViewContext): void {

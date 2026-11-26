@@ -19,7 +19,12 @@ const columns = [
   { dataIndex: 'failures', key: 'failures', title: '失败', width: 90 },
   { key: 'successRate', title: '成功率', width: 110 },
   { key: 'tokens', title: 'Token（入 / 出）', width: 170 },
-  { dataIndex: 'avgDurationMs', key: 'avgDurationMs', title: '平均耗时', width: 120 },
+  {
+    dataIndex: 'avgDurationMs',
+    key: 'avgDurationMs',
+    title: '平均耗时',
+    width: 120,
+  },
 ];
 
 const rows = computed<AiUsageItem[]>(() => overview.value?.items ?? []);
@@ -55,7 +60,9 @@ onMounted(load);
   <Page :auto-content-height="true">
     <Spin :spinning="loading" :delay="200" size="large">
       <div class="flex h-full flex-col gap-3">
-        <div class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg p-4">
+        <div
+          class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"
+        >
           <div>
             <div class="text-[16px] font-medium">AI 用量分析</div>
             <div class="text-muted-foreground mt-1 text-xs">
@@ -79,33 +86,46 @@ onMounted(load);
         <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <div class="bg-card rounded-lg p-4">
             <div class="text-muted-foreground text-xs">调用次数</div>
-            <div class="mt-1 text-[20px] font-medium">{{ overview?.totalCalls ?? 0 }}</div>
+            <div class="mt-1 text-[20px] font-medium">
+              {{ overview?.totalCalls ?? 0 }}
+            </div>
           </div>
           <div class="bg-card rounded-lg p-4">
             <div class="text-muted-foreground text-xs">成功率</div>
-            <div class="mt-1 text-[20px] font-medium">{{ percent(overview?.successRate ?? 0) }}</div>
+            <div class="mt-1 text-[20px] font-medium">
+              {{ percent(overview?.successRate ?? 0) }}
+            </div>
           </div>
           <div class="bg-card rounded-lg p-4">
             <div class="text-muted-foreground text-xs">失败次数</div>
-            <div class="mt-1 text-[20px] font-medium">{{ overview?.failures ?? 0 }}</div>
+            <div class="mt-1 text-[20px] font-medium">
+              {{ overview?.failures ?? 0 }}
+            </div>
           </div>
           <div class="bg-card rounded-lg p-4">
             <div class="text-muted-foreground text-xs">降级次数</div>
-            <div class="mt-1 text-[20px] font-medium">{{ overview?.degradedCalls ?? 0 }}</div>
+            <div class="mt-1 text-[20px] font-medium">
+              {{ overview?.degradedCalls ?? 0 }}
+            </div>
           </div>
           <div class="bg-card rounded-lg p-4">
             <div class="text-muted-foreground text-xs">Token（入 / 出）</div>
             <div class="mt-1 text-[20px] font-medium">
-              {{ overview?.inputTokens ?? 0 }} / {{ overview?.outputTokens ?? 0 }}
+              {{ overview?.inputTokens ?? 0 }} /
+              {{ overview?.outputTokens ?? 0 }}
             </div>
           </div>
           <div class="bg-card rounded-lg p-4">
             <div class="text-muted-foreground text-xs">平均耗时</div>
-            <div class="mt-1 text-[20px] font-medium">{{ overview?.avgDurationMs ?? 0 }} ms</div>
+            <div class="mt-1 text-[20px] font-medium">
+              {{ overview?.avgDurationMs ?? 0 }} ms
+            </div>
           </div>
         </div>
 
-        <div class="bg-card flex flex-1 flex-col gap-3 overflow-hidden rounded-lg p-4">
+        <div
+          class="bg-card flex flex-1 flex-col gap-3 overflow-hidden rounded-lg p-4"
+        >
           <div class="text-[15px] font-medium">按模型汇总</div>
           <Table
             :columns="columns"
@@ -118,10 +138,14 @@ onMounted(load);
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'modelKey'">
                 <div>{{ record.modelName || record.modelKey }}</div>
-                <div class="text-muted-foreground text-xs">{{ record.modelKey }}</div>
+                <div class="text-muted-foreground text-xs">
+                  {{ record.modelKey }}
+                </div>
               </template>
               <template v-else-if="column.key === 'failures'">
-                <Tag :color="record.failures > 0 ? 'red' : 'green'">{{ record.failures }}</Tag>
+                <Tag :color="record.failures > 0 ? 'red' : 'green'">{{
+                  record.failures
+                }}</Tag>
               </template>
               <template v-else-if="column.key === 'successRate'">
                 {{ percent(itemRate(record)) }}
@@ -134,7 +158,10 @@ onMounted(load);
               </template>
             </template>
           </Table>
-          <div v-if="rows.length === 0 && !loading" class="text-muted-foreground py-10 text-center text-sm">
+          <div
+            v-if="rows.length === 0 && !loading"
+            class="text-muted-foreground py-10 text-center text-sm"
+          >
             所选窗口内没有调用记录
           </div>
         </div>

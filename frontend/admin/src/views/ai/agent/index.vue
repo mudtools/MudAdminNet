@@ -34,8 +34,19 @@ const statusOptions = [
 const columns: VxeGridProps['columns'] = [
   { field: 'agentKey', minWidth: 180, title: '智能体标识' },
   { field: 'name', minWidth: 160, title: '名称' },
-  { field: 'description', minWidth: 240, showOverflow: 'tooltip', title: '说明' },
-  { align: 'center', field: 'status', slots: { default: 'status' }, title: '状态', width: 100 },
+  {
+    field: 'description',
+    minWidth: 240,
+    showOverflow: 'tooltip',
+    title: '说明',
+  },
+  {
+    align: 'center',
+    field: 'status',
+    slots: { default: 'status' },
+    title: '状态',
+    width: 100,
+  },
   {
     align: 'center',
     field: 'publishedVersionNo',
@@ -44,7 +55,13 @@ const columns: VxeGridProps['columns'] = [
     width: 120,
   },
   { field: 'updateTime', title: '更新时间', width: 180 },
-  { align: 'center', fixed: 'right', slots: { default: 'action' }, title: '操作', width: 260 },
+  {
+    align: 'center',
+    fixed: 'right',
+    slots: { default: 'action' },
+    title: '操作',
+    width: 260,
+  },
 ];
 
 const gridOptions = withDefaultVxeGridOptions<AiAgent>({
@@ -60,7 +77,9 @@ const gridOptions = withDefaultVxeGridOptions<AiAgent>({
           pageNum: page.currentPage,
           pageSize: page.pageSize,
         };
-        for (const [key, value] of Object.entries((formValues ?? {}) as Record<string, unknown>)) {
+        for (const [key, value] of Object.entries(
+          (formValues ?? {}) as Record<string, unknown>,
+        )) {
           if (value !== undefined && value !== null && value !== '') {
             params[key] = value;
           }
@@ -159,7 +178,9 @@ async function handleToggleStatus(row: AiAgent) {
       :spinning="tableLoading"
     >
       <div class="flex h-full flex-col gap-3">
-        <div class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3">
+        <div
+          class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3"
+        >
           <Space wrap>
             <Input
               v-model:value="filters.agentKey"
@@ -213,15 +234,23 @@ async function handleToggleStatus(row: AiAgent) {
               </Tag>
             </template>
             <template #published="{ row }">
-              <span v-if="row.publishedVersionNo">v{{ row.publishedVersionNo }}</span>
+              <span v-if="row.publishedVersionNo"
+                >v{{ row.publishedVersionNo }}</span
+              >
               <span v-else class="text-muted-foreground">未发布</span>
             </template>
             <template #action="{ row }">
               <Space>
-                <action-button v-access:code="['ai:agent:edit']" @click="handleEdit(row)">
+                <action-button
+                  v-access:code="['ai:agent:edit']"
+                  @click="handleEdit(row)"
+                >
                   编辑配置
                 </action-button>
-                <action-button v-access:code="['ai:agent:query']" @click="handleVersions(row)">
+                <action-button
+                  v-access:code="['ai:agent:query']"
+                  @click="handleVersions(row)"
+                >
                   版本历史
                 </action-button>
                 <action-button

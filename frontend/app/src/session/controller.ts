@@ -50,7 +50,9 @@ export function createIdempotencyDeviceId() {
   return `mud-app-device-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function createSessionController(options: SessionControllerOptions): SessionController {
+export function createSessionController(
+  options: SessionControllerOptions,
+): SessionController {
   const useSessionState = defineStore('app-session', {
     state: (): SessionState => ({
       bootstrapped: false,
@@ -122,7 +124,10 @@ export function createSessionController(options: SessionControllerOptions): Sess
         state.loginExpired = false;
         return true;
       } catch (error) {
-        if (version === requestVersion && error instanceof UnauthorizedException) {
+        if (
+          version === requestVersion &&
+          error instanceof UnauthorizedException
+        ) {
           clearSession('expired');
         } else if (version === requestVersion) {
           state.ready = true;

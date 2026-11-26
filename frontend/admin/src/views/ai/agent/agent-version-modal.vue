@@ -17,7 +17,12 @@ const snapshot = ref<Record<string, unknown>>();
 const columns = [
   { dataIndex: 'versionNo', key: 'versionNo', title: '版本', width: 80 },
   { dataIndex: 'status', key: 'status', title: '状态', width: 100 },
-  { dataIndex: 'publishedAt', key: 'publishedAt', title: '发布时间', width: 180 },
+  {
+    dataIndex: 'publishedAt',
+    key: 'publishedAt',
+    title: '发布时间',
+    width: 180,
+  },
   { dataIndex: 'configHash', key: 'configHash', title: '配置哈希', width: 200 },
   { key: 'action', title: '操作', width: 110 },
 ];
@@ -46,7 +51,10 @@ async function handleView(row: AiAgentVersion) {
   const version = await aiAgentVersionInfo(row.id);
   snapshotTitle.value = `${agentName.value} · 版本 v${row.versionNo}`;
   try {
-    snapshot.value = JSON.parse(version?.configJson ?? '{}') as Record<string, unknown>;
+    snapshot.value = JSON.parse(version?.configJson ?? '{}') as Record<
+      string,
+      unknown
+    >;
   } catch {
     snapshot.value = { raw: version?.configJson };
   }
@@ -57,7 +65,10 @@ const [BasicModal, modalApi] = useVbenModal({
     if (!isOpen) {
       return null;
     }
-    const { agentId, name } = modalApi.getData() as { agentId?: ID; name?: string };
+    const { agentId, name } = modalApi.getData() as {
+      agentId?: ID;
+      name?: string;
+    };
     agentName.value = name ?? '';
     snapshot.value = undefined;
     snapshotTitle.value = '';
@@ -90,24 +101,35 @@ const [BasicModal, modalApi] = useVbenModal({
         >
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'status'">
-              <Tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</Tag>
+              <Tag :color="statusColor(record.status)">{{
+                statusLabel(record.status)
+              }}</Tag>
             </template>
             <template v-else-if="column.key === 'publishedAt'">
               {{ record.publishedAt || '—' }}
             </template>
             <template v-else-if="column.key === 'configHash'">
-              <span class="font-mono text-xs">{{ (record.configHash || '').slice(0, 16) }}</span>
+              <span class="font-mono text-xs">{{
+                (record.configHash || '').slice(0, 16)
+              }}</span>
             </template>
             <template v-else-if="column.key === 'action'">
-              <a-button size="small" type="link" @click="handleView(record)">查看快照</a-button>
+              <a-button size="small" type="link" @click="handleView(record)"
+                >查看快照</a-button
+              >
             </template>
           </template>
         </Table>
-        <div v-if="rows.length === 0 && !loading" class="text-muted-foreground text-center text-sm">
+        <div
+          v-if="rows.length === 0 && !loading"
+          class="text-muted-foreground text-center text-sm"
+        >
           该智能体还没有版本记录
         </div>
         <div v-if="snapshot" class="flex flex-col gap-2">
-          <div class="text-[14px] font-medium">{{ snapshotTitle }}（只读快照）</div>
+          <div class="text-[14px] font-medium">
+            {{ snapshotTitle }}（只读快照）
+          </div>
           <div class="max-h-[420px] overflow-auto rounded-md border p-3">
             <JsonPreview :data="snapshot" />
           </div>

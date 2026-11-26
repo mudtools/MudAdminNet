@@ -23,8 +23,14 @@ const loading = ref(false);
 const error = ref('');
 const pageNum = ref(1);
 const pageSize = 10;
-const filters = reactive({ applyCode: '', leaveType: undefined as string | undefined });
-const draft = reactive({ applyCode: '', leaveType: undefined as string | undefined });
+const filters = reactive({
+  applyCode: '',
+  leaveType: undefined as string | undefined,
+});
+const draft = reactive({
+  applyCode: '',
+  leaveType: undefined as string | undefined,
+});
 const modalOpen = ref(false);
 const editing = ref<LeaveVO>();
 let token = 0;
@@ -120,18 +126,29 @@ void reload();
   <div class="space-y-3">
     <Alert v-if="error" :message="error" show-icon type="error" />
     <div class="flex flex-wrap items-end gap-2">
-      <label class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]">
+      <label
+        class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+      >
         申请编号
-        <Input v-model:value="draft.applyCode" allow-clear placeholder="申请编号" @press-enter="search" />
+        <Input
+          v-model:value="draft.applyCode"
+          allow-clear
+          placeholder="申请编号"
+          @press-enter="search"
+        />
       </label>
-      <label class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]">
+      <label
+        class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+      >
         发起日期
         <DatePicker v-model:value="draft.leaveType" disabled />
       </label>
       <Space>
         <Button type="primary" @click="search">查询</Button>
         <Button @click="reset">重置</Button>
-        <Button v-if="canCreate" type="primary" @click="openCreate">发起请假</Button>
+        <Button v-if="canCreate" type="primary" @click="openCreate"
+          >发起请假</Button
+        >
       </Space>
     </div>
 

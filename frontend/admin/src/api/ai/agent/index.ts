@@ -74,5 +74,3 @@ export function aiAgentRemove(data: AiAgentDeletePayload) {
     { versions: data.versions },
   );
 }
-
-

@@ -33,7 +33,9 @@ const availability = computed(() =>
 );
 
 function enabled(action: WorkflowTaskAction): boolean {
-  return availability.value.some((item) => item.action === action && item.enabled);
+  return availability.value.some(
+    (item) => item.action === action && item.enabled,
+  );
 }
 
 function openDialog(mode: WorkflowTaskAction): void {
@@ -77,7 +79,11 @@ async function claim(): Promise<void> {
       type="error"
     />
     <Space wrap>
-      <Button v-if="enabled('approve')" type="primary" @click="openDialog('approve')">
+      <Button
+        v-if="enabled('approve')"
+        type="primary"
+        @click="openDialog('approve')"
+      >
         同意
       </Button>
       <Button

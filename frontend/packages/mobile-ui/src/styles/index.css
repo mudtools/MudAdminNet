@@ -158,7 +158,9 @@
 }
 
 .mud-mobile-popup--bottom {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mud-mobile-page-gutter));
+  padding-bottom: calc(
+    env(safe-area-inset-bottom, 0px) + var(--mud-mobile-page-gutter)
+  );
 }
 
 .mud-mobile-action-sheet :deep(.van-action-sheet__item),

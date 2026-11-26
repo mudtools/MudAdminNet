@@ -27,7 +27,9 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  completed: [payload: WorkflowLeaveSubmitResult & { result: WorkflowTaskActionResult }];
+  completed: [
+    payload: WorkflowLeaveSubmitResult & { result: WorkflowTaskActionResult },
+  ];
   draft: [leave: LeaveVO];
   reset: [];
   started: [payload: WorkflowLeaveSubmitResult];
@@ -45,9 +47,14 @@ const applicantTask = ref<null | FlowTaskInfo>(null);
 const dialogOpen = ref(false);
 const formKey = ref(0);
 
-const initialValue = computed(() => leaveState.leave.value ?? props.initialValue);
+const initialValue = computed(
+  () => leaveState.leave.value ?? props.initialValue,
+);
 const busy = computed(
-  () => leaveState.submitting.value || leaveState.loading.value || Boolean(started.value),
+  () =>
+    leaveState.submitting.value ||
+    leaveState.loading.value ||
+    Boolean(started.value),
 );
 const error = computed(
   () => leaveState.error.value || actions.errorMessage.value || '',
@@ -68,7 +75,9 @@ async function submit(values: LeaveFormValues): Promise<void> {
     emit('started', result);
     if (props.startOnly || !result.workflow) return;
     try {
-      applicantTask.value = await context.api.task.getTask(result.workflow.taskId);
+      applicantTask.value = await context.api.task.getTask(
+        result.workflow.taskId,
+      );
       dialogOpen.value = true;
     } catch (cause) {
       leaveState.error.value =
@@ -88,7 +97,9 @@ async function saveDraft(values: LeaveFormValues): Promise<void> {
   }
 }
 
-async function completeApplicant(input: WorkflowTaskActionInput): Promise<void> {
+async function completeApplicant(
+  input: WorkflowTaskActionInput,
+): Promise<void> {
   if (!applicantTask.value || !started.value) return;
   try {
     await actions.execute('approve', applicantTask.value, input);
@@ -116,7 +127,7 @@ function reset(): void {
     <div class="mx-auto max-w-3xl space-y-4">
       <div>
         <h2 class="m-0 text-lg font-semibold">{{ title || '发起请假申请' }}</h2>
-        <p class="mb-0 mt-1 text-sm text-[var(--ant-color-text-tertiary)]">
+        <p class="mt-1 mb-0 text-sm text-[var(--ant-color-text-tertiary)]">
           请假业务与流程发起使用同一份共享表单，提交后继续完成申请人节点。
         </p>
       </div>
@@ -128,7 +139,9 @@ function reset(): void {
         type="success"
       />
 
-      <div class="rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-5">
+      <div
+        class="rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-5"
+      >
         <LeaveForm
           :key="formKey"
           :initial-value="initialValue"
@@ -138,7 +151,11 @@ function reset(): void {
           @submit="submit"
         />
         <div v-if="started" class="mt-4 flex justify-end gap-2">
-          <Button v-if="applicantTask" type="primary" @click="dialogOpen = true">
+          <Button
+            v-if="applicantTask"
+            type="primary"
+            @click="dialogOpen = true"
+          >
             继续提交申请人节点
           </Button>
           <Button @click="reset">重新发起</Button>

@@ -32,29 +32,23 @@
 
 <script setup lang="ts">
 import { ActionSheet as VanActionSheet } from 'vant/es/action-sheet';
-import type {
-  MobileActionSheetAction,
-  MobileActionSheetProps,
-} from '../types';
+import type { MobileActionSheetAction, MobileActionSheetProps } from '../types';
 
-const props = withDefaults(
-  defineProps<MobileActionSheetProps>(),
-  {
-    modelValue: false,
-    actions: () => [],
-    cancelText: '取消',
-    closeable: true,
-    closeIcon: 'cross',
-    round: true,
-    overlay: true,
-    lockScroll: true,
-    lazyRender: true,
-    closeOnClickOverlay: true,
-    closeOnClickAction: true,
-    closeOnPopstate: true,
-    safeAreaInsetBottom: true,
-  },
-);
+const props = withDefaults(defineProps<MobileActionSheetProps>(), {
+  modelValue: false,
+  actions: () => [],
+  cancelText: '取消',
+  closeable: true,
+  closeIcon: 'cross',
+  round: true,
+  overlay: true,
+  lockScroll: true,
+  lazyRender: true,
+  closeOnClickOverlay: true,
+  closeOnClickAction: true,
+  closeOnPopstate: true,
+  safeAreaInsetBottom: true,
+});
 
 const emit = defineEmits<{
   'update:modelValue': [visible: boolean];

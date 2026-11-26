@@ -86,7 +86,9 @@ const rows = [];
 for (const app of apps) {
   if (!existsSync(resolve(app.directory, 'index.html'))) {
     if (baseline.apps?.[app.name]) {
-      errors.push(`${app.name} 缺少构建产物，已登记体积基线但未找到 index.html。`);
+      errors.push(
+        `${app.name} 缺少构建产物，已登记体积基线但未找到 index.html。`,
+      );
     }
     continue;
   }

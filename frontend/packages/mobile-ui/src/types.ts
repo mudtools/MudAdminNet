@@ -1,8 +1,4 @@
-import type {
-  CSSProperties,
-  HTMLAttributes,
-  TeleportProps,
-} from 'vue';
+import type { CSSProperties, HTMLAttributes, TeleportProps } from 'vue';
 import type {
   FieldAutosizeConfig,
   FieldClearTrigger,
@@ -239,9 +235,7 @@ export interface MobilePickerFieldNames {
   children?: string;
 }
 
-export type MobilePickerSelectedOptions = Array<
-  MobilePickerOption | undefined
->;
+export type MobilePickerSelectedOptions = Array<MobilePickerOption | undefined>;
 
 export interface MobilePickerSelection {
   selectedValues: MobilePickerValue;
@@ -283,7 +277,8 @@ export interface MobilePopupProps {
   onClickCloseIcon?: () => void;
 }
 
-export type MobilePopupPosition = 'top' | 'right' | 'bottom' | 'left' | 'center';
+export type MobilePopupPosition =
+  'top' | 'right' | 'bottom' | 'left' | 'center';
 
 export interface MobileActionSheetAction {
   name: string;
@@ -355,7 +350,10 @@ export interface MobileUploaderProps {
   afterRead?: MobileUploaderAfterRead;
   beforeDelete?: MobileUploaderInterceptor;
   'onUpdate:modelValue'?: (files: MobileUploaderFile[]) => void;
-  onDelete?: (file: MobileUploaderFile, detail: { name: string | number; index: number }) => void;
+  onDelete?: (
+    file: MobileUploaderFile,
+    detail: { name: string | number; index: number },
+  ) => void;
   onOversize?: (file: File) => void;
   onClickUpload?: () => void;
   onClickPreview?: (file: MobileUploaderFile) => void;
@@ -365,10 +363,7 @@ export interface MobileUploaderProps {
   onUploadError?: (error: unknown, file: File) => void;
 }
 
-export type MobileUploaderMaxSize =
-  | number
-  | string
-  | ((file: File) => boolean);
+export type MobileUploaderMaxSize = number | string | ((file: File) => boolean);
 
 export interface MobileUploaderFile {
   url?: string;
@@ -389,10 +384,7 @@ export interface MobileUploaderFile {
 export type MobileUploaderBeforeRead = (
   file: File | File[],
   detail: { name: string | number; index: number },
-) =>
-  | boolean
-  | undefined
-  | Promise<File | File[] | undefined>;
+) => boolean | undefined | Promise<File | File[] | undefined>;
 
 export type MobileUploaderAfterRead = (
   item: MobileUploaderFile | MobileUploaderFile[],
@@ -435,11 +427,10 @@ export interface MobileDialogProps {
 
 export type MobileDialogInterceptor = VanInterceptor;
 
-export interface MobileConfirmDialogOptions
-  extends Omit<
-    MobileDialogProps,
-    'modelValue' | 'onCancel' | 'onConfirm' | 'beforeClose'
-  > {
+export interface MobileConfirmDialogOptions extends Omit<
+  MobileDialogProps,
+  'modelValue' | 'onCancel' | 'onConfirm' | 'beforeClose'
+> {
   message: string;
   onConfirm?: () => void | Promise<void>;
   onCancel?: () => void | Promise<void>;
@@ -474,11 +465,10 @@ export interface MobileToastProps {
 export type MobileToastVariant = NonNullable<MobileToastProps['type']>;
 export type MobileToastType = Exclude<MobileToastVariant, 'text'>;
 
-export interface MobileToastOptions
-  extends Omit<
-    MobileToastProps,
-    'modelValue' | 'message' | 'onUpdate:modelValue' | 'onClose'
-  > {
+export interface MobileToastOptions extends Omit<
+  MobileToastProps,
+  'modelValue' | 'message' | 'onUpdate:modelValue' | 'onClose'
+> {
   message: string | number;
   type?: MobileToastVariant;
   onClose?: () => void;

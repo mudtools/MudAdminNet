@@ -7,10 +7,7 @@ import type {
   WorkflowTaskPanel,
 } from '../../core/index.js';
 import { useWorkflowContext } from '../context.js';
-import type {
-  WorkflowApiResolver,
-  WorkflowViewContext,
-} from '../api.js';
+import type { WorkflowApiResolver, WorkflowViewContext } from '../api.js';
 
 export interface UseWorkflowTaskListOptions {
   api?: WorkflowApiResolver;
@@ -74,9 +71,7 @@ export function useWorkflowTaskList(options: UseWorkflowTaskListOptions) {
       pageNum.value = 1;
       if (!selectedId.value) {
         selectedId.value = items.value[0]?.id;
-      } else if (
-        !items.value.some((item) => item.id === selectedId.value)
-      ) {
+      } else if (!items.value.some((item) => item.id === selectedId.value)) {
         selectedId.value = items.value[0]?.id;
       }
     } catch (cause) {
@@ -98,9 +93,7 @@ export function useWorkflowTaskList(options: UseWorkflowTaskListOptions) {
       );
       if (disposed || current !== token) return;
       const existing = new Set(items.value.map((item) => item.id));
-      items.value.push(
-        ...result.rows.filter((item) => !existing.has(item.id)),
-      );
+      items.value.push(...result.rows.filter((item) => !existing.has(item.id)));
       total.value = result.total;
       pageNum.value = nextPage;
     } catch (cause) {

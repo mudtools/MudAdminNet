@@ -27,6 +27,18 @@ function login() {
 </template>
 
 <style scoped>
-.center-page { align-items: center; display: flex; justify-content: center; min-height: 100vh; padding: 24px; }
-.center-page :deep(p) { color: var(--van-text-color-2); font-size: 13px; line-height: 1.7; margin: 0 0 20px; text-align: center; }
+.center-page {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+.center-page :deep(p) {
+  color: var(--van-text-color-2);
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 0 0 20px;
+  text-align: center;
+}
 </style>

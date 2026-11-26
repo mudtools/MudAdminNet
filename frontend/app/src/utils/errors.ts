@@ -12,14 +12,20 @@ export class TaskStaleError extends Error {
 export function getBusinessCode(error: unknown) {
   if (typeof error !== 'object' || error === null) return undefined;
   const code = (error as { code?: unknown }).code;
-  return typeof code === 'number' || typeof code === 'string' ? code : undefined;
+  return typeof code === 'number' || typeof code === 'string'
+    ? code
+    : undefined;
 }
 
 export function isOfflineError(error: unknown) {
-  if (error instanceof BusinessException || error instanceof UnauthorizedException) {
+  if (
+    error instanceof BusinessException ||
+    error instanceof UnauthorizedException
+  ) {
     return false;
   }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false)
+    return true;
 
   const value = error as
     | { code?: unknown; message?: unknown; name?: unknown; response?: unknown }

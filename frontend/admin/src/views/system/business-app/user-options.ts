@@ -24,7 +24,9 @@ export function useUserOptions() {
         continue;
       }
       existing.set(value, {
-        label: user.nickName ? `${user.nickName}(${user.userName})` : user.userName,
+        label: user.nickName
+          ? `${user.nickName}(${user.userName})`
+          : user.userName,
         value,
       });
     }

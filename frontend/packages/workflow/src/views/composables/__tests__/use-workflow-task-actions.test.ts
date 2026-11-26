@@ -60,9 +60,9 @@ describe('共享任务办理组合式函数', () => {
       createAttemptId,
     });
 
-    await expect(actions.execute('approve', task, { message: '同意' })).rejects.toThrow(
-      '网络不可用',
-    );
+    await expect(
+      actions.execute('approve', task, { message: '同意' }),
+    ).rejects.toThrow('网络不可用');
     await actions.execute('approve', task, { message: '同意' });
     const firstMeta = fakes.completeTask.mock.calls[0]?.[1];
     const retryMeta = fakes.completeTask.mock.calls[1]?.[1];
@@ -100,11 +100,15 @@ describe('共享任务办理组合式函数', () => {
     const fakes = createContext();
     fakes.context.hasAccess = vi.fn(() => false);
     const actions = useWorkflowTaskActions({ context: fakes.context });
-    await expect(actions.execute('approve', task)).rejects.toThrow('无任务办理权限');
+    await expect(actions.execute('approve', task)).rejects.toThrow(
+      '无任务办理权限',
+    );
     expect(fakes.completeTask).not.toHaveBeenCalled();
 
     fakes.context.hasAccess = vi.fn(() => true);
-    await expect(actions.execute('transfer', task)).rejects.toThrow('请选择转办人员');
+    await expect(actions.execute('transfer', task)).rejects.toThrow(
+      '请选择转办人员',
+    );
     expect(fakes.transferTask).not.toHaveBeenCalled();
   });
 
@@ -114,7 +118,11 @@ describe('共享任务办理组合式函数', () => {
     await actions.execute(
       'reject',
       { ...task, formCustom: 'Y' },
-      { formData: { reason: '资料不全' }, message: '请补充资料', nodeCode: 'apply' },
+      {
+        formData: { reason: '资料不全' },
+        message: '请补充资料',
+        nodeCode: 'apply',
+      },
     );
     expect(fakes.executeHandle).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -127,7 +135,10 @@ describe('共享任务办理组合式函数', () => {
     );
     expect(fakes.rejectTask).not.toHaveBeenCalled();
 
-    await actions.execute('reject', task, { nodeCode: 'apply', message: '退回' });
+    await actions.execute('reject', task, {
+      nodeCode: 'apply',
+      message: '退回',
+    });
     expect(fakes.rejectTask).toHaveBeenCalledWith(
       expect.objectContaining({ nodeCode: 'apply', skipType: undefined }),
       expect.any(Object),
@@ -136,7 +147,9 @@ describe('共享任务办理组合式函数', () => {
 
   it('稳定冲突错误映射为统一中文口径', async () => {
     const fakes = createContext();
-    fakes.completeTask.mockRejectedValueOnce({ code: 'TASK_ALREADY_PROCESSED' });
+    fakes.completeTask.mockRejectedValueOnce({
+      code: 'TASK_ALREADY_PROCESSED',
+    });
     const actions = useWorkflowTaskActions({ context: fakes.context });
     await expect(actions.execute('approve', task)).rejects.toMatchObject({
       code: 'TASK_ALREADY_PROCESSED',

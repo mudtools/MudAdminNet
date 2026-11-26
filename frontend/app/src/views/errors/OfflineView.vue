@@ -24,11 +24,21 @@ async function retry() {
 <template>
   <main class="offline-page">
     <ErrorState offline @retry="retry" />
-    <p v-if="!network.online" class="tip">应用会监听网络恢复事件，已填写的办理意见将保留。</p>
+    <p v-if="!network.online" class="tip">
+      应用会监听网络恢复事件，已填写的办理意见将保留。
+    </p>
   </main>
 </template>
 
 <style scoped>
-.offline-page { min-height: 100vh; padding-top: 12vh; }
-.tip { color: var(--van-text-color-3); font-size: 12px; margin: -30px 24px 0; text-align: center; }
+.offline-page {
+  min-height: 100vh;
+  padding-top: 12vh;
+}
+.tip {
+  color: var(--van-text-color-3);
+  font-size: 12px;
+  margin: -30px 24px 0;
+  text-align: center;
+}
 </style>

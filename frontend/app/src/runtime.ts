@@ -68,10 +68,14 @@ export function createBrowserStorage(namespace: string): RuntimeStorage {
   return {
     getItem: (key) => window.localStorage.getItem(`${prefix}${key}`),
     removeItem: (key) => window.localStorage.removeItem(`${prefix}${key}`),
-    setItem: (key, value) => window.localStorage.setItem(`${prefix}${key}`, value),
+    setItem: (key, value) =>
+      window.localStorage.setItem(`${prefix}${key}`, value),
   };
 }
 
-export const mobileConfig = resolveAppConfig(import.meta.env, import.meta.env.MODE);
+export const mobileConfig = resolveAppConfig(
+  import.meta.env,
+  import.meta.env.MODE,
+);
 export const appStorage = createBrowserStorage(mobileConfig.namespace);
 export const runtime = createMobileRuntime(mobileConfig, appStorage);

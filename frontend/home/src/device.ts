@@ -18,9 +18,7 @@ export function getDeviceId() {
   }
 
   const value =
-    typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : randomId();
+    typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : randomId();
   localStorage.setItem(DEVICE_ID_KEY, value);
   return value;
 }

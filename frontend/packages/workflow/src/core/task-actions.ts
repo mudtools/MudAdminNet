@@ -109,7 +109,12 @@ export function getTaskActionAvailability(
     return { action, enabled: true, label: ACTION_LABELS[action] };
   }
 
-  return [result('approve'), result('reject'), result('transfer'), result('claim')];
+  return [
+    result('approve'),
+    result('reject'),
+    result('transfer'),
+    result('claim'),
+  ];
 }
 
 export function getEnabledTaskActions(

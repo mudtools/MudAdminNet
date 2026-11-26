@@ -10,7 +10,9 @@ export interface NetworkMonitor {
 
 export interface NativeNetworkAdapter {
   getStatus: () => Promise<{ connected: boolean }>;
-  addListener: (listener: (status: { connected: boolean }) => void) => Promise<() => Promise<void> | void>;
+  addListener: (
+    listener: (status: { connected: boolean }) => void,
+  ) => Promise<() => Promise<void> | void>;
 }
 
 export interface NetworkMonitorOptions {

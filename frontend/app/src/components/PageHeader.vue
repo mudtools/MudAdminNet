@@ -10,7 +10,9 @@ const props = withDefaults(defineProps<{ back?: boolean; title?: string }>(), {
 });
 const route = useRoute();
 const router = useRouter();
-const pageTitle = computed(() => props.title || String(route.meta.title || 'MudAdmin'));
+const pageTitle = computed(
+  () => props.title || String(route.meta.title || 'MudAdmin'),
+);
 
 function back() {
   if (window.history.length > 1) router.back();
@@ -19,5 +21,10 @@ function back() {
 </script>
 
 <template>
-  <NavBar :left-arrow="back || route.name === 'task-detail'" :title="pageTitle" safe-area-inset-top @click-left="back" />
+  <NavBar
+    :left-arrow="back || route.name === 'task-detail'"
+    :title="pageTitle"
+    safe-area-inset-top
+    @click-left="back"
+  />
 </template>

@@ -58,7 +58,9 @@ watch(
     token += 1;
     keyword.value = '';
     pageNum.value = 1;
-    selected.value = (props.selected ?? []).filter((row) => isAllowed(row.userId));
+    selected.value = (props.selected ?? []).filter((row) =>
+      isAllowed(row.userId),
+    );
     selectedKeys.value = selected.value.map((row) => row.userId);
     void load();
   },
@@ -98,7 +100,10 @@ function changePage(page: number): void {
   void load();
 }
 
-function changeSelection(keys: (number | string)[], selectedRows: WorkflowDirectoryUser[]) {
+function changeSelection(
+  keys: (number | string)[],
+  selectedRows: WorkflowDirectoryUser[],
+) {
   const safeRows = selectedRows.filter((row) => isAllowed(row.userId));
   if (!props.multiple) {
     selected.value = safeRows.slice(0, 1);

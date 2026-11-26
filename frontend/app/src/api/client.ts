@@ -110,19 +110,30 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
       });
     },
     async markMessageRead(id: string) {
-      return client.post<void>(`/resource/message/read/${encodeURIComponent(id)}`, undefined, {
-        errorMessageMode: 'none',
-      });
+      return client.post<void>(
+        `/resource/message/read/${encodeURIComponent(id)}`,
+        undefined,
+        {
+          errorMessageMode: 'none',
+        },
+      );
     },
     async markTaskRead(taskId: string) {
-      return client.post<boolean>(`/workflow/task/ccRead/${encodeURIComponent(taskId)}`);
+      return client.post<boolean>(
+        `/workflow/task/ccRead/${encodeURIComponent(taskId)}`,
+      );
     },
     async messages(query: PageQuery & { isRead?: boolean; type?: string }) {
-      const page = await client.get<PageResult<MobileMessage>>('/resource/message/page', {
-        params: query,
-      });
+      const page = await client.get<PageResult<MobileMessage>>(
+        '/resource/message/page',
+        {
+          params: query,
+        },
+      );
       const unread = await client
-        .get<{ count: number }>('/resource/message/unread-count', { errorMessageMode: 'none' })
+        .get<{ count: number }>('/resource/message/unread-count', {
+          errorMessageMode: 'none',
+        })
         .catch(() => null);
       return {
         ...page,
@@ -140,9 +151,13 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
       });
     },
     async revokeDevice(deviceId: string) {
-      return client.delete<void>(`/system/user/device/${encodeURIComponent(deviceId)}`, undefined, {
-        errorMessageMode: 'none',
-      });
+      return client.delete<void>(
+        `/system/user/device/${encodeURIComponent(deviceId)}`,
+        undefined,
+        {
+          errorMessageMode: 'none',
+        },
+      );
     },
     async tasks(kind: TaskKind, query: PageQuery) {
       return client.get<PageResult<WorkflowTaskRecord>>(taskEndpoints[kind], {
@@ -150,7 +165,9 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
       });
     },
     async unreadMessages() {
-      const result = await client.get<{ count: number }>('/resource/message/unread-count');
+      const result = await client.get<{ count: number }>(
+        '/resource/message/unread-count',
+      );
       return result?.count ?? 0;
     },
   };

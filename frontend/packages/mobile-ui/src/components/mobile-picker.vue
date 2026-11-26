@@ -23,10 +23,7 @@
 
 <script setup lang="ts">
 import { Picker as VanPicker } from 'vant/es/picker';
-import type {
-  MobilePickerProps,
-  MobilePickerValue,
-} from '../types';
+import type { MobilePickerProps, MobilePickerValue } from '../types';
 
 withDefaults(defineProps<MobilePickerProps>(), {
   modelValue: () => [],

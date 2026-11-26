@@ -52,25 +52,16 @@ export interface FlowInstanceInfo extends WorkflowItemBase {
 }
 
 export type WorkflowListItem =
-  | FlowHisTaskInfo
-  | FlowInstanceInfo
-  | FlowTaskInfo;
+  FlowHisTaskInfo | FlowInstanceInfo | FlowTaskInfo;
 
 export interface FlowInfoResponse {
   instanceId: string;
   list: FlowHisTaskInfo[];
 }
 
-export type WorkflowTaskPanel =
-  | 'copies'
-  | 'finished'
-  | 'instances'
-  | 'waiting';
+export type WorkflowTaskPanel = 'copies' | 'finished' | 'instances' | 'waiting';
 
-export type WorkflowFormLoadSource =
-  | 'history'
-  | 'instance'
-  | 'task';
+export type WorkflowFormLoadSource = 'history' | 'instance' | 'task';
 
 export interface WorkflowExecutionForm {
   form?: null | FlowFormVo;
@@ -115,10 +106,7 @@ export interface TaskOperationData {
 }
 
 export type TaskOperationType =
-  | 'addSignature'
-  | 'delegateTask'
-  | 'reductionSignature'
-  | 'transferTask';
+  'addSignature' | 'delegateTask' | 'reductionSignature' | 'transferTask';
 
 export interface NextNodeInfo {
   nodeCode?: null | string;

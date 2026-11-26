@@ -96,7 +96,10 @@ export function projectWorkflowTaskCard(
     flowName,
     id: item.id,
     nodeName: item.nodeName,
-    status: item.flowStatusName?.trim() || STATUS_LABELS[item.flowStatus ?? ''] || '未知状态',
+    status:
+      item.flowStatusName?.trim() ||
+      STATUS_LABELS[item.flowStatus ?? ''] ||
+      '未知状态',
     title: item.businessTitle?.trim() || flowName,
     unread,
     updateTime: item.updateTime,
@@ -104,9 +107,7 @@ export function projectWorkflowTaskCard(
 }
 
 /** 将执行接口数据归一为可序列化对象；非法 JSON 不伪造空数据。 */
-export function parseWorkflowFormData(
-  raw: unknown,
-): Record<string, unknown> {
+export function parseWorkflowFormData(raw: unknown): Record<string, unknown> {
   if (typeof raw === 'string') {
     try {
       return asRecord(JSON.parse(raw));
@@ -134,11 +135,12 @@ export function projectWorkflowForm(
   executionForm: null | undefined | WorkflowExecutionForm,
   fallbackValues?: null | Record<string, string>,
 ): WorkflowReadonlyFormProjection {
-  const kind = executionForm?.form || executionForm?.data
-    ? 'online'
-    : fallbackValues && Object.keys(fallbackValues).length > 0
-      ? 'none'
-      : 'none';
+  const kind =
+    executionForm?.form || executionForm?.data
+      ? 'online'
+      : fallbackValues && Object.keys(fallbackValues).length > 0
+        ? 'none'
+        : 'none';
   const parsed = parseWorkflowFormData(executionForm?.data);
   const data =
     Object.keys(parsed).length > 0 ? parsed : { ...(fallbackValues ?? {}) };
@@ -168,10 +170,7 @@ export function projectWorkflowTimeline(
 ): WorkflowTimelineItemProjection[] {
   return (response?.list ?? []).map((item, index) => ({
     attachmentIds: parseAttachmentIds(item.ext),
-    approverName:
-      item.approverName ||
-      item.collaborator ||
-      item.createByName,
+    approverName: item.approverName || item.collaborator || item.createByName,
     createTime: item.createTime,
     flowStatus: item.flowStatus,
     flowStatusName: item.flowStatusName,
@@ -225,7 +224,9 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 function normalizeFieldPermissionMode(value: unknown): FieldPermissionMode {
-  const mode = String(value ?? '').trim().toLowerCase();
+  const mode = String(value ?? '')
+    .trim()
+    .toLowerCase();
   if (mode === 'hidden' || mode === 'readonly' || mode === 'required') {
     return mode;
   }

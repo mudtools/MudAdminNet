@@ -6,118 +6,121 @@ import {
   onMounted,
   ref,
   watch,
-} from "vue"
+} from 'vue';
 
-import { usePreferences } from "@/core/preferences"
-import Prism from "prismjs"
+import { usePreferences } from '@/core/preferences';
+import Prism from 'prismjs';
 
-import "prismjs/components/prism-bash"
-import "prismjs/components/prism-csharp"
-import "prismjs/components/prism-java"
-import "prismjs/components/prism-json"
-import "prismjs/components/prism-python"
-import "prismjs/components/prism-sql"
-import "prismjs/components/prism-typescript"
-import "prismjs/components/prism-yaml"
+import 'prismjs/components/prism-bash';
+import 'prismjs/components/prism-csharp';
+import 'prismjs/components/prism-java';
+import 'prismjs/components/prism-json';
+import 'prismjs/components/prism-python';
+import 'prismjs/components/prism-sql';
+import 'prismjs/components/prism-typescript';
+import 'prismjs/components/prism-yaml';
 
 const props = defineProps<{
-  content: string
+  content: string;
   /** 流式中：代码块高亮节流 80ms，结束后立即补一次（D-2） */
-  streaming?: boolean
-}>()
+  streaming?: boolean;
+}>();
 
 /** 异步加载 Markdown 渲染器：对话页首屏不必为它付出体积 */
 const XMarkdown = defineAsyncComponent(async () => {
-  const mod = await import("@antdv-next/x-markdown")
-  return mod.XMarkdown
-})
+  const mod = await import('@antdv-next/x-markdown');
+  return mod.XMarkdown;
+});
 
-const { isDark } = usePreferences()
-const container = ref<HTMLElement>()
+const { isDark } = usePreferences();
+const container = ref<HTMLElement>();
 const markdownClass = computed(() =>
-  isDark.value ? "x-markdown-dark" : "x-markdown-light"
-)
+  isDark.value ? 'x-markdown-dark' : 'x-markdown-light',
+);
 
-let timer: ReturnType<typeof setTimeout> | undefined
-let lastRunAt = 0
-let disposed = false
+let timer: ReturnType<typeof setTimeout> | undefined;
+let lastRunAt = 0;
+let disposed = false;
 
 /** 给每个代码块补「语言高亮 + 复制按钮」；重复执行是幂等的 */
 function decorateCodeBlocks() {
-  const root = container.value
+  const root = container.value;
   if (!root || disposed) {
-    return
+    return;
   }
-  root.querySelectorAll("pre").forEach((pre) => {
-    const code = pre.querySelector("code")
+  root.querySelectorAll('pre').forEach((pre) => {
+    const code = pre.querySelector('code');
     if (!code) {
-      return
+      return;
     }
     const language = [...code.classList]
-      .find((name) => name.startsWith("language-"))
-      ?.slice("language-".length)
+      .find((name) => name.startsWith('language-'))
+      ?.slice('language-'.length);
     if (language && Prism.languages[language]) {
-      Prism.highlightElement(code)
+      Prism.highlightElement(code);
     }
-    if (pre.querySelector(".chat-code-copy")) {
-      return
+    if (pre.querySelector('.chat-code-copy')) {
+      return;
     }
-    const button = document.createElement("button")
-    button.type = "button"
-    button.className = "chat-code-copy"
-    button.textContent = "复制"
-    button.addEventListener("click", async () => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chat-code-copy';
+    button.textContent = '复制';
+    button.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(code.textContent ?? "")
-        button.textContent = "已复制"
+        await navigator.clipboard.writeText(code.textContent ?? '');
+        button.textContent = '已复制';
       } catch {
-        button.textContent = "复制失败"
+        button.textContent = '复制失败';
       }
       window.setTimeout(() => {
-        button.textContent = "复制"
-      }, 1500)
-    })
-    pre.appendChild(button)
-  })
+        button.textContent = '复制';
+      }, 1500);
+    });
+    pre.appendChild(button);
+  });
 }
 
 /** 流式逐帧更新时限制高亮频率，避免每一帧都对整段代码做语法分析 */
 function scheduleDecorate() {
   if (disposed) {
-    return
+    return;
   }
-  const gap = 80 - (Date.now() - lastRunAt)
-  clearTimeout(timer)
-  timer = setTimeout(() => {
-    lastRunAt = Date.now()
-    decorateCodeBlocks()
-  }, Math.max(0, gap))
+  const gap = 80 - (Date.now() - lastRunAt);
+  clearTimeout(timer);
+  timer = setTimeout(
+    () => {
+      lastRunAt = Date.now();
+      decorateCodeBlocks();
+    },
+    Math.max(0, gap),
+  );
 }
 
 watch(
   () => props.content,
   () => {
     if (props.streaming) {
-      scheduleDecorate()
+      scheduleDecorate();
     } else {
       // 结束帧立即渲染并补一次（异步组件首帧可能还没挂载，交给 onMounted 兜底）
-      scheduleDecorate()
+      scheduleDecorate();
     }
   },
-  { flush: "post" }
-)
+  { flush: 'post' },
+);
 
 onMounted(() => {
   // 异步 Markdown 组件挂载有延迟：短延时补扫一次即可
-  window.setTimeout(decorateCodeBlocks, 120)
-})
+  window.setTimeout(decorateCodeBlocks, 120);
+});
 
 onBeforeUnmount(() => {
-  disposed = true
-  clearTimeout(timer)
-})
+  disposed = true;
+  clearTimeout(timer);
+});
 
-defineExpose({ decorateCodeBlocks })
+defineExpose({ decorateCodeBlocks });
 </script>
 
 <template>

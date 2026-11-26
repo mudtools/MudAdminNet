@@ -35,21 +35,15 @@
 <script setup lang="ts">
 import { Tabbar as VanTabbar } from 'vant/es/tabbar';
 import { TabbarItem as VanTabbarItem } from 'vant/es/tabbar-item';
-import type {
-  MobileTabbarItem,
-  MobileTabbarProps,
-} from '../types';
+import type { MobileTabbarItem, MobileTabbarProps } from '../types';
 
-const props = withDefaults(
-  defineProps<MobileTabbarProps>(),
-  {
-    route: true,
-    fixed: true,
-    border: true,
-    placeholder: false,
-    safeAreaInsetBottom: true,
-  },
-);
+const props = withDefaults(defineProps<MobileTabbarProps>(), {
+  route: true,
+  fixed: true,
+  border: true,
+  placeholder: false,
+  safeAreaInsetBottom: true,
+});
 
 const emit = defineEmits<{
   'update:modelValue': [value: string | number];

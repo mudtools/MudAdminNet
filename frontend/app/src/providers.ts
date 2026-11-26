@@ -5,7 +5,14 @@ import type { MobileProjectionResolver } from '@/services/mobile-projection';
 import type { SessionController } from '@/session/controller';
 import type { NetworkMonitor } from '@/composables/network';
 
-import { eventBusKey, mobileApiKey, networkKey, projectionKey, runtimeKey, sessionKey } from '@/types/injection';
+import {
+  eventBusKey,
+  mobileApiKey,
+  networkKey,
+  projectionKey,
+  runtimeKey,
+  sessionKey,
+} from '@/types/injection';
 
 export function createAppProviders(options: {
   api: MobileApi;

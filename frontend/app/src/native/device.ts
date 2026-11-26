@@ -4,7 +4,10 @@ import { Device } from '@capacitor/device';
 
 import type { DeviceDescriptor } from '@/types/mobile';
 
-export function browserDeviceDescriptor(deviceId: string, appVersion: string): DeviceDescriptor {
+export function browserDeviceDescriptor(
+  deviceId: string,
+  appVersion: string,
+): DeviceDescriptor {
   const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
   const osName = /Android/i.test(agent)
     ? 'Android'
@@ -25,7 +28,10 @@ export function browserDeviceDescriptor(deviceId: string, appVersion: string): D
   };
 }
 
-export async function getDeviceDescriptor(deviceId: string, appVersion: string): Promise<DeviceDescriptor> {
+export async function getDeviceDescriptor(
+  deviceId: string,
+  appVersion: string,
+): Promise<DeviceDescriptor> {
   if (!Capacitor.isNativePlatform()) {
     return browserDeviceDescriptor(deviceId, appVersion);
   }

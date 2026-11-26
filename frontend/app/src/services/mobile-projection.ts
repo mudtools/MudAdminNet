@@ -15,15 +15,15 @@ import type {
   WorkflowTaskRecord,
 } from '@/types/mobile';
 
-import {
-  getBusinessCode,
-  TaskStaleError,
-} from '@/utils/errors';
+import { getBusinessCode, TaskStaleError } from '@/utils/errors';
 
 export interface MobileProjectionGateway {
   complete(input: MobileTaskDecision): Promise<unknown>;
   detail(taskId: string): Promise<MobileTaskDetailPayload>;
-  list(kind: TaskKind, query: PageQuery): Promise<PageResult<WorkflowTaskRecord>>;
+  list(
+    kind: TaskKind,
+    query: PageQuery,
+  ): Promise<PageResult<WorkflowTaskRecord>>;
   transfer(input: MobileTaskTransfer): Promise<unknown>;
 }
 
@@ -64,7 +64,11 @@ export function projectTaskSummary(
 }
 
 function actionType(action: MobileTaskAction): TaskActionType | undefined {
-  if (action.type === 'approve' || action.type === 'reject' || action.type === 'transfer') {
+  if (
+    action.type === 'approve' ||
+    action.type === 'reject' ||
+    action.type === 'transfer'
+  ) {
     return action.type;
   }
   const code = action.code.toUpperCase();
@@ -86,7 +90,9 @@ export function projectActions(payload: MobileTaskDetailPayload) {
     actions.push({
       ...action,
       code: action.code || type,
-      label: action.label || ({ approve: '同意', reject: '驳回', transfer: '转办' }[type]),
+      label:
+        action.label ||
+        { approve: '同意', reject: '驳回', transfer: '转办' }[type],
       type,
     });
   }
@@ -104,17 +110,18 @@ function versionOf(payload: MobileTaskDetailPayload) {
 export function projectTaskDetail(
   payload: MobileTaskDetailPayload,
 ): MobileTaskDetail {
-  const formSections =
-    payload.formSections?.length
-      ? payload.formSections
-      : [
-          {
-            fields: Object.entries(payload.formValues ?? {}).map(([label, value]) => ({
+  const formSections = payload.formSections?.length
+    ? payload.formSections
+    : [
+        {
+          fields: Object.entries(payload.formValues ?? {}).map(
+            ([label, value]) => ({
               label,
               value,
-            })),
-          },
-        ];
+            }),
+          ),
+        },
+      ];
 
   return {
     ...projectTaskSummary(payload),

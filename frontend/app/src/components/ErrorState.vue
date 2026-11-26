@@ -17,9 +17,14 @@ defineEmits<{ retry: [] }>();
 
 <template>
   <div class="error-state" role="alert">
-    <Empty :image="offline ? 'network' : 'error'" :description="offline ? '网络连接已断开' : message">
+    <Empty
+      :image="offline ? 'network' : 'error'"
+      :description="offline ? '网络连接已断开' : message"
+    >
       <div class="actions">
-        <span class="hint">{{ offline ? '恢复网络后可点击重试，已填写内容不会丢失。' : message }}</span>
+        <span class="hint">{{
+          offline ? '恢复网络后可点击重试，已填写内容不会丢失。' : message
+        }}</span>
         <button class="retry-button" type="button" @click="$emit('retry')">
           <Icon name="replay" />
           重新加载

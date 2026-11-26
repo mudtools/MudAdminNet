@@ -21,10 +21,7 @@ import type {
   WorkflowTaskActionResult,
   WorkflowWriteMeta,
 } from '../../core/index.js';
-import type {
-  WorkflowApiResolver,
-  WorkflowViewContext,
-} from '../api.js';
+import type { WorkflowApiResolver, WorkflowViewContext } from '../api.js';
 import { useWorkflowContext } from '../context.js';
 
 export interface WorkflowTaskActionInput {
@@ -47,7 +44,9 @@ export interface UseWorkflowTaskActionsOptions {
   hasEditAccess?: (codes: string[]) => boolean;
 }
 
-export function useWorkflowTaskActions(options: UseWorkflowTaskActionsOptions = {}) {
+export function useWorkflowTaskActions(
+  options: UseWorkflowTaskActionsOptions = {},
+) {
   const context = options.context ?? useWorkflowContext();
   const api = options.api ?? context.api;
   const submitting = ref(false);

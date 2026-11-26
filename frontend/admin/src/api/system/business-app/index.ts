@@ -60,10 +60,9 @@ export function businessAppUpdateMenus(data: {
  * @param data 应用 id 与版本
  */
 export function businessAppPublish(data: { id: ID; version?: number }) {
-  return alovaInstance.postWithMsg<void>(
-    `${Api.root}/${data.id}/publish`,
-    { version: data.version },
-  );
+  return alovaInstance.postWithMsg<void>(`${Api.root}/${data.id}/publish`, {
+    version: data.version,
+  });
 }
 
 /**
@@ -71,10 +70,9 @@ export function businessAppPublish(data: { id: ID; version?: number }) {
  * @param data 应用 id 与版本
  */
 export function businessAppOffline(data: { id: ID; version?: number }) {
-  return alovaInstance.postWithMsg<void>(
-    `${Api.root}/${data.id}/offline`,
-    { version: data.version },
-  );
+  return alovaInstance.postWithMsg<void>(`${Api.root}/${data.id}/offline`, {
+    version: data.version,
+  });
 }
 
 /**

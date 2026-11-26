@@ -32,9 +32,11 @@ export function installNativeLifecycle(router: Router, eventBus: AppEventBus) {
     if (window.history.length > 1) void router.back();
     else void router.replace({ name: 'home' });
   });
-  void App.getLaunchUrl().then((launch) => {
-    if (launch?.url) open(launch.url);
-  }).catch(() => undefined);
+  void App.getLaunchUrl()
+    .then((launch) => {
+      if (launch?.url) open(launch.url);
+    })
+    .catch(() => undefined);
 
   return () => {
     void state.then((handle) => handle.remove());

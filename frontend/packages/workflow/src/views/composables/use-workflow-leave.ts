@@ -45,7 +45,9 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
     return api.leave;
   }
 
-  async function load(id: number | string = options.leaveId ?? leave.value?.id ?? ''): Promise<void> {
+  async function load(
+    id: number | string = options.leaveId ?? leave.value?.id ?? '',
+  ): Promise<void> {
     if (id === '') return;
     const token = ++loadToken;
     loading.value = true;
@@ -54,7 +56,8 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
       const result = await leaveApi().get(id);
       if (token === loadToken) leave.value = result;
     } catch (cause) {
-      if (token === loadToken) error.value = toErrorMessage(cause, '请假详情加载失败');
+      if (token === loadToken)
+        error.value = toErrorMessage(cause, '请假详情加载失败');
     } finally {
       if (token === loadToken) loading.value = false;
     }
@@ -98,7 +101,9 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
     error.value = '';
     try {
       const saved = await save(values);
-      const workflow = await api.task.startWorkflow(buildLeaveStartRequest(saved));
+      const workflow = await api.task.startWorkflow(
+        buildLeaveStartRequest(saved),
+      );
       return { leave: saved, workflow };
     } catch (cause) {
       error.value = toErrorMessage(cause, '请假申请发起失败');

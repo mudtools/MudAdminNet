@@ -6,7 +6,9 @@ export default defineConfig({
   plugins: [vue()],
   resolve: {
     alias: {
-      '@mud/mobile-ui': fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      '@mud/mobile-ui': fileURLToPath(
+        new URL('./src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {

@@ -2,10 +2,7 @@ import { effectScope, flushPromises, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 
 import { useWorkflowTaskList } from '../use-workflow-task-list.js';
-import type {
-  FlowTaskInfo,
-  WorkflowPageResult,
-} from '../../../core/index.js';
+import type { FlowTaskInfo, WorkflowPageResult } from '../../../core/index.js';
 import type { WorkflowViewContext as Context } from '../../api.js';
 
 function task(id: string): FlowTaskInfo {
@@ -94,7 +91,10 @@ describe('共享任务列表组合式函数', () => {
     const context = {
       api: {
         directory: { listUsers: vi.fn() },
-        task: { markCcRead, pageCopies: vi.fn().mockResolvedValue(page([row])) },
+        task: {
+          markCcRead,
+          pageCopies: vi.fn().mockResolvedValue(page([row])),
+        },
       },
       hasAccess: vi.fn(() => true),
     } as unknown as Context;

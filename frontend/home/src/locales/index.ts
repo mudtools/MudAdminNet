@@ -5,10 +5,7 @@ import type {
 
 import type { App } from 'vue';
 
-import {
-  createLocaleRuntime,
-  getLocaleMessages,
-} from '@mud/ui/locales';
+import { createLocaleRuntime, getLocaleMessages } from '@mud/ui/locales';
 
 const bizMessages = {
   biz: {

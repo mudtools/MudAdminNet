@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import type { BusinessApp, BusinessAppScope } from '@/api/system/business-app/model';
+import type {
+  BusinessApp,
+  BusinessAppScope,
+} from '@/api/system/business-app/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -88,10 +91,12 @@ function customFormValueGetter() {
   return JSON.stringify({ form: formData.value, scopes: scopes.value });
 }
 
-const { markInitialized, onBeforeClose, resetInitialized } = useBeforeCloseDiff({
-  currentGetter: customFormValueGetter,
-  initializedGetter: customFormValueGetter,
-});
+const { markInitialized, onBeforeClose, resetInitialized } = useBeforeCloseDiff(
+  {
+    currentGetter: customFormValueGetter,
+    initializedGetter: customFormValueGetter,
+  },
+);
 
 const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
@@ -112,7 +117,9 @@ const [BasicModal, modalApi] = useVbenModal({
           description: record.description ?? '',
           id: record.id,
           name: record.name ?? '',
-          ownerUserId: record.ownerUserId ? Number(record.ownerUserId) : undefined,
+          ownerUserId: record.ownerUserId
+            ? Number(record.ownerUserId)
+            : undefined,
           version: record.version,
         };
         scopes.value = cloneDeep(record.scopes ?? []);

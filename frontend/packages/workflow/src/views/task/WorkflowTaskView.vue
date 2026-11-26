@@ -27,7 +27,9 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   completed: [result: WorkflowTaskActionResult];
-  'open-business': [payload: { businessId: string; formPath: string; item: WorkflowListItem }];
+  'open-business': [
+    payload: { businessId: string; formPath: string; item: WorkflowListItem },
+  ];
 }>();
 
 const context = useWorkflowContext();
@@ -69,7 +71,9 @@ function reset(): void {
   filters.value = {};
 }
 
-async function handleCompleted(result: WorkflowTaskActionResult): Promise<void> {
+async function handleCompleted(
+  result: WorkflowTaskActionResult,
+): Promise<void> {
   emit('completed', result);
   await list.reload();
 }
@@ -85,21 +89,49 @@ watch(
 <template>
   <div class="flex min-h-0 flex-col gap-3">
     <div class="flex flex-wrap items-end gap-2">
-      <label class="flex min-w-44 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]">
+      <label
+        class="flex min-w-44 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+      >
         流程名称
-        <Input v-model:value="draftFilters.flowName" allow-clear placeholder="流程名称" @press-enter="search" />
+        <Input
+          v-model:value="draftFilters.flowName"
+          allow-clear
+          placeholder="流程名称"
+          @press-enter="search"
+        />
       </label>
-      <label class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]">
+      <label
+        class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+      >
         当前节点
-        <Input v-model:value="draftFilters.nodeName" allow-clear placeholder="节点名称" @press-enter="search" />
+        <Input
+          v-model:value="draftFilters.nodeName"
+          allow-clear
+          placeholder="节点名称"
+          @press-enter="search"
+        />
       </label>
-      <label class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]">
+      <label
+        class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+      >
         流程编码
-        <Input v-model:value="draftFilters.flowCode" allow-clear placeholder="flowCode" @press-enter="search" />
+        <Input
+          v-model:value="draftFilters.flowCode"
+          allow-clear
+          placeholder="flowCode"
+          @press-enter="search"
+        />
       </label>
-      <label class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]">
+      <label
+        class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+      >
         分类
-        <Input v-model:value="draftFilters.category" allow-clear placeholder="分类 ID" @press-enter="search" />
+        <Input
+          v-model:value="draftFilters.category"
+          allow-clear
+          placeholder="分类 ID"
+          @press-enter="search"
+        />
       </label>
       <Space>
         <Button type="primary" @click="search">查询</Button>
@@ -107,19 +139,35 @@ watch(
       </Space>
     </div>
 
-    <Alert v-if="list.error.value" :message="list.error.value" show-icon type="error" />
+    <Alert
+      v-if="list.error.value"
+      :message="list.error.value"
+      show-icon
+      type="error"
+    />
 
     <div
       class="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[320px_minmax(0,1fr)]"
       style="height: min(720px, calc(100vh - 250px)); min-height: 560px"
     >
-      <section class="flex min-h-0 flex-col rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]">
-        <header class="flex items-center justify-between border-b border-[var(--ant-color-border-secondary)] px-4 py-3">
+      <section
+        class="flex min-h-0 flex-col rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]"
+      >
+        <header
+          class="flex items-center justify-between border-b border-[var(--ant-color-border-secondary)] px-4 py-3"
+        >
           <div>
             <h2 class="m-0 text-base font-semibold">{{ heading }}</h2>
-            <span class="text-xs text-[var(--ant-color-text-tertiary)]">共 {{ list.total.value }} 条</span>
+            <span class="text-xs text-[var(--ant-color-text-tertiary)]"
+              >共 {{ list.total.value }} 条</span
+            >
           </div>
-          <Button :loading="list.loading.value" size="small" @click="list.reload">刷新</Button>
+          <Button
+            :loading="list.loading.value"
+            size="small"
+            @click="list.reload"
+            >刷新</Button
+          >
         </header>
         <div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
           <Empty
@@ -145,7 +193,9 @@ watch(
         </div>
       </section>
 
-      <section class="min-h-0 overflow-hidden rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-4">
+      <section
+        class="min-h-0 overflow-hidden rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-4"
+      >
         <WorkflowDetailPanel
           :item="list.selectedItem.value"
           :panel="panel"
