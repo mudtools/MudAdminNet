@@ -45,4 +45,13 @@ const noSelfBarrelImport = selfBarrelDirs.map((dir) => ({
   },
 }));
 
-export default defineConfig(noSelfBarrelImport);
+// `/// <reference types="..." />` 是 TypeScript 三斜线指令,不属于注释,
+// 默认 spaced-comment 会把它改写成 `// / <reference ...>`,导致类型声明失效。
+const tripleSlashReference = {
+  files: ['**/*.d.ts'],
+  rules: {
+    'spaced-comment': ['error', 'always', { markers: ['/'] }],
+  },
+};
+
+export default defineConfig([tripleSlashReference, ...noSelfBarrelImport]);

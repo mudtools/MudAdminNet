@@ -14,7 +14,7 @@ const pageTitle = computed(
   () => props.title || String(route.meta.title || 'MudAdmin'),
 );
 
-function back() {
+function goBack() {
   if (window.history.length > 1) router.back();
   else void router.replace({ name: 'home' });
 }
@@ -25,6 +25,6 @@ function back() {
     :left-arrow="back || route.name === 'task-detail'"
     :title="pageTitle"
     safe-area-inset-top
-    @click-left="back"
+    @click-left="goBack"
   />
 </template>

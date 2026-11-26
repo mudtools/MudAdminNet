@@ -1,18 +1,23 @@
-import type { Component } from 'vue';
-import { createApp, h, ref } from 'vue';
-import {
-  closeToast as closeVanToast,
-  setToastDefaultOptions as setVanToastDefaultOptions,
-  showToast as showVanToast,
-} from 'vant/es/toast';
 import type { ToastWrapperInstance } from 'vant/es/toast';
-import MobileToast from '../components/mobile-toast.vue';
+
+import type { Component } from 'vue';
+
 import type {
   MobileToastHandle,
   MobileToastOptions,
   MobileToastType,
   MobileToastVariant,
 } from '../types';
+
+import { createApp, h, ref } from 'vue';
+
+import {
+  closeToast as closeVanToast,
+  setToastDefaultOptions as setVanToastDefaultOptions,
+  showToast as showVanToast,
+} from 'vant/es/toast';
+
+import MobileToast from '../components/mobile-toast.vue';
 
 interface ToastState {
   visible: boolean;
@@ -27,11 +32,11 @@ let loadingDefaults: MobileToastOptions = {
   forbidClick: true,
 };
 let activeToast:
+  | undefined
   | {
-      id: number;
       close: () => void;
-    }
-  | undefined;
+      id: number;
+    };
 let sequence = 0;
 
 const state = ref<ToastState>({
@@ -100,7 +105,7 @@ function show(options: MobileToastOptions): MobileToastHandle {
 
 function createMethod(type: MobileToastVariant) {
   return (
-    message: MobileToastOptions['message'] | MobileToastOptions = '',
+    message: MobileToastOptions | MobileToastOptions['message'] = '',
   ): MobileToastHandle => {
     const options: MobileToastOptions =
       typeof message === 'object' ? message : { message };
@@ -112,7 +117,7 @@ function createMethod(type: MobileToastVariant) {
 export const mobileToast = createMethod('text');
 /** 加载提示，duration 固定为 0，必须由调用方关闭。 */
 export const mobileLoading = (
-  message: MobileToastOptions['message'] | MobileToastOptions = '加载中...',
+  message: MobileToastOptions | MobileToastOptions['message'] = '加载中...',
 ): MobileToastHandle => {
   return show({
     ...loadingDefaults,
@@ -140,7 +145,7 @@ export const showMobileTextToast = mobileToast;
 
 /** 统一设置本包命令式 Toast 默认值。 */
 export function setMobileToastDefaultOptions(
-  type: MobileToastType | MobileToastOptions,
+  type: MobileToastOptions | MobileToastType,
   options?: MobileToastOptions,
 ) {
   if (typeof type === 'string') {

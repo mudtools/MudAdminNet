@@ -1,8 +1,9 @@
+import type { FlowTaskInfo } from '../../../core/index.js';
+import type { WorkflowViewContext } from '../../api.js';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { useWorkflowTaskActions } from '../use-workflow-task-actions.js';
-import type { FlowTaskInfo } from '../../../core/index.js';
-import type { WorkflowViewContext } from '../../api.js';
 
 const task: FlowTaskInfo = {
   applyNode: false,
@@ -140,7 +141,7 @@ describe('共享任务办理组合式函数', () => {
       message: '退回',
     });
     expect(fakes.rejectTask).toHaveBeenCalledWith(
-      expect.objectContaining({ nodeCode: 'apply', skipType: undefined }),
+      expect.objectContaining({ nodeCode: 'apply' }),
       expect.any(Object),
     );
   });

@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
-import { Alert, Button, Empty, Input, Space } from 'antdv-next';
-
 import type {
   WorkflowListItem,
   WorkflowTaskActionResult,
   WorkflowTaskPanel,
 } from '../../core/index.js';
-import { useWorkflowContext } from '../context.js';
+
+import { computed, reactive, ref, watch } from 'vue';
+
+import { Alert, Button, Empty, Input, Space } from 'antdv-next';
+
 import { useWorkflowTaskList } from '../composables/use-workflow-task-list.js';
+import { useWorkflowContext } from '../context.js';
 import TaskCard from './TaskCard.vue';
 import WorkflowDetailPanel from './WorkflowDetailPanel.vue';
 
@@ -27,7 +29,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   completed: [result: WorkflowTaskActionResult];
-  'open-business': [
+  openBusiness: [
     payload: { businessId: string; formPath: string; item: WorkflowListItem },
   ];
 }>();
@@ -172,7 +174,7 @@ watch(
         <div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
           <Empty
             v-if="!list.loading.value && list.items.value.length === 0"
-            :description="'暂无任务记录'"
+            description="暂无任务记录"
             :image="Empty.PRESENTED_IMAGE_SIMPLE"
           />
           <TaskCard
@@ -200,7 +202,7 @@ watch(
           :item="list.selectedItem.value"
           :panel="panel"
           @completed="handleCompleted"
-          @open-business="emit('open-business', $event)"
+          @open-business="emit('openBusiness', $event)"
         >
           <template #form="slotProps">
             <slot name="form" v-bind="slotProps" />

@@ -1,35 +1,12 @@
-<template>
-  <VanActionBar
-    class="mud-mobile-action-bar"
-    :placeholder="placeholder"
-    :safe-area-inset-bottom="safeAreaInsetBottom"
-    :style="{ zIndex }"
-  >
-    <VanActionBarButton
-      v-for="(action, index) in actions"
-      :key="action.key"
-      :type="action.type ?? 'default'"
-      :text="action.text"
-      :icon="action.icon"
-      :color="action.color"
-      :loading="loadingKeys.has(action.key) || action.loading"
-      :disabled="action.disabled || loadingKeys.has(action.key)"
-      :to="action.onClick ? undefined : action.to"
-      :url="action.onClick ? undefined : action.url"
-      :replace="action.replace"
-      @click="handleClick(action, index)"
-    />
-    <slot />
-  </VanActionBar>
-</template>
-
 <script setup lang="ts">
-import { ref } from 'vue';
-import { ActionBar as VanActionBar } from 'vant/es/action-bar';
-import { ActionBarButton as VanActionBarButton } from 'vant/es/action-bar-button';
 import type { MobileActionBarAction, MobileActionBarProps } from '../types';
 
-const props = withDefaults(defineProps<MobileActionBarProps>(), {
+import { ref } from 'vue';
+
+import { ActionBar as VanActionBar } from 'vant/es/action-bar';
+import { ActionBarButton as VanActionBarButton } from 'vant/es/action-bar-button';
+
+withDefaults(defineProps<MobileActionBarProps>(), {
   actions: () => [],
   placeholder: true,
   safeAreaInsetBottom: true,
@@ -58,3 +35,28 @@ async function handleClick(action: MobileActionBarAction, index: number) {
   }
 }
 </script>
+
+<template>
+  <VanActionBar
+    class="mud-mobile-action-bar"
+    :placeholder="placeholder"
+    :safe-area-inset-bottom="safeAreaInsetBottom"
+    :style="{ zIndex }"
+  >
+    <VanActionBarButton
+      v-for="(action, index) in actions"
+      :key="action.key"
+      :type="action.type ?? 'default'"
+      :text="action.text"
+      :icon="action.icon"
+      :color="action.color"
+      :loading="loadingKeys.has(action.key) || action.loading"
+      :disabled="action.disabled || loadingKeys.has(action.key)"
+      :to="action.onClick ? undefined : action.to"
+      :url="action.onClick ? undefined : action.url"
+      :replace="action.replace"
+      @click="handleClick(action, index)"
+    />
+    <slot />
+  </VanActionBar>
+</template>

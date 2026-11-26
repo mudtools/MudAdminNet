@@ -1,5 +1,10 @@
 <script setup lang="ts">
+import type { TableColumnsType } from 'antdv-next';
+
+import type { WorkflowDirectoryUser } from '../../core/index.js';
+
 import { computed, ref, watch } from 'vue';
+
 import {
   Alert,
   Button,
@@ -10,9 +15,7 @@ import {
   Table,
   Tag,
 } from 'antdv-next';
-import type { TableColumnsType } from 'antdv-next';
 
-import type { WorkflowDirectoryUser } from '../../core/index.js';
 import { useWorkflowContext } from '../context.js';
 
 const props = defineProps<{
@@ -34,7 +37,7 @@ const pageNum = ref(1);
 const pageSize = 10;
 const rows = ref<WorkflowDirectoryUser[]>([]);
 const total = ref(0);
-const selected = ref<WorkflowDirectoryUser[]>([]);
+const pickedUsers = ref<WorkflowDirectoryUser[]>([]);
 const selectedKeys = ref<string[]>([]);
 const loading = ref(false);
 const error = ref('');
@@ -58,10 +61,10 @@ watch(
     token += 1;
     keyword.value = '';
     pageNum.value = 1;
-    selected.value = (props.selected ?? []).filter((row) =>
+    pickedUsers.value = (props.selected ?? []).filter((row) =>
       isAllowed(row.userId),
     );
-    selectedKeys.value = selected.value.map((row) => row.userId);
+    selectedKeys.value = pickedUsers.value.map((row) => row.userId);
     void load();
   },
   { immediate: true },
@@ -106,28 +109,28 @@ function changeSelection(
 ) {
   const safeRows = selectedRows.filter((row) => isAllowed(row.userId));
   if (!props.multiple) {
-    selected.value = safeRows.slice(0, 1);
-    selectedKeys.value = selected.value.map((row) => row.userId);
+    pickedUsers.value = safeRows.slice(0, 1);
+    selectedKeys.value = pickedUsers.value.map((row) => row.userId);
     return;
   }
   const map = new Map(
     safeRows.map((row) => [String(row.userId), row] as const),
   );
   const keySet = new Set(keys.map(String));
-  for (const [key, row] of map) {
+  for (const key of map.keys()) {
     if (!keySet.has(key)) map.delete(key);
   }
-  selected.value = [...map.values()];
-  selectedKeys.value = selected.value.map((row) => row.userId);
+  pickedUsers.value = [...map.values()];
+  selectedKeys.value = pickedUsers.value.map((row) => row.userId);
 }
 
 function remove(userId: string): void {
-  selected.value = selected.value.filter((row) => row.userId !== userId);
-  selectedKeys.value = selected.value.map((row) => row.userId);
+  pickedUsers.value = pickedUsers.value.filter((row) => row.userId !== userId);
+  selectedKeys.value = pickedUsers.value.map((row) => row.userId);
 }
 
 function confirm(): void {
-  emit('confirm', selected.value);
+  emit('confirm', pickedUsers.value);
   emit('update:open', false);
 }
 
@@ -153,14 +156,18 @@ function isAllowed(userId: string): boolean {
         @press-enter="search"
       />
       <Button :loading="loading" @click="search">查询</Button>
-      <Button :disabled="selected.length === 0" type="primary" @click="confirm">
-        确定{{ selected.length > 0 ? `（${selected.length}）` : '' }}
+      <Button
+        :disabled="pickedUsers.length === 0"
+        type="primary"
+        @click="confirm"
+      >
+        确定{{ pickedUsers.length > 0 ? `（${pickedUsers.length}）` : '' }}
       </Button>
     </Space>
 
-    <Space v-if="selected.length > 0" class="mb-3" wrap>
+    <Space v-if="pickedUsers.length > 0" class="mb-3" wrap>
       <Tag
-        v-for="user in selected"
+        v-for="user in pickedUsers"
         :key="user.userId"
         closable
         color="blue"

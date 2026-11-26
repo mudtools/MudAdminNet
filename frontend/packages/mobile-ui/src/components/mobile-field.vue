@@ -1,3 +1,38 @@
+<script setup lang="ts">
+import type { MobileFieldProps } from '../types';
+
+import { Field as VanField } from 'vant/es/field';
+
+withDefaults(defineProps<MobileFieldProps>(), {
+  modelValue: '',
+  type: 'text',
+  required: false,
+  disabled: false,
+  readonly: false,
+  clearable: false,
+  border: true,
+  center: false,
+  isLink: false,
+  labelAlign: 'left',
+  inputAlign: 'left',
+  showWordLimit: false,
+});
+
+const emit = defineEmits<{
+  blur: [];
+  clear: [];
+  clickInput: [];
+  clickLeftIcon: [];
+  clickRightIcon: [];
+  focus: [];
+  'update:modelValue': [value: number | string];
+}>();
+
+function handleUpdate(value: number | string) {
+  emit('update:modelValue', value);
+}
+</script>
+
 <template>
   <VanField
     class="mud-mobile-field"
@@ -74,37 +109,3 @@
     </template>
   </VanField>
 </template>
-
-<script setup lang="ts">
-import { Field as VanField } from 'vant/es/field';
-import type { MobileFieldProps } from '../types';
-
-withDefaults(defineProps<MobileFieldProps>(), {
-  modelValue: '',
-  type: 'text',
-  required: false,
-  disabled: false,
-  readonly: false,
-  clearable: false,
-  border: true,
-  center: false,
-  isLink: false,
-  labelAlign: 'left',
-  inputAlign: 'left',
-  showWordLimit: false,
-});
-
-const emit = defineEmits<{
-  'update:modelValue': [value: string | number];
-  focus: [];
-  blur: [];
-  clear: [];
-  clickInput: [];
-  clickLeftIcon: [];
-  clickRightIcon: [];
-}>();
-
-function handleUpdate(value: string | number) {
-  emit('update:modelValue', value);
-}
-</script>

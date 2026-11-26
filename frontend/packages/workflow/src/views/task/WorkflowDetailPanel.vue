@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Alert, Button, Descriptions, Empty, Spin, Tag } from 'antdv-next';
 import type { DescriptionsProps } from 'antdv-next';
 
 import type {
@@ -8,8 +6,13 @@ import type {
   WorkflowTaskActionResult,
   WorkflowTaskPanel,
 } from '../../core/index.js';
-import { useWorkflowContext } from '../context.js';
+
+import { computed } from 'vue';
+
+import { Alert, Button, Descriptions, Empty, Spin, Tag } from 'antdv-next';
+
 import { useWorkflowTaskDetail } from '../composables/use-workflow-task-detail.js';
+import { useWorkflowContext } from '../context.js';
 import WorkflowReadonlyForm from './WorkflowReadonlyForm.vue';
 import WorkflowTaskActions from './WorkflowTaskActions.vue';
 import WorkflowTimeline from './WorkflowTimeline.vue';
@@ -21,7 +24,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   completed: [result: WorkflowTaskActionResult];
-  'open-business': [
+  openBusiness: [
     payload: { businessId: string; formPath: string; item: WorkflowListItem },
   ];
 }>();
@@ -59,7 +62,7 @@ const headerItems = computed<DescriptionsProps['items']>(() => {
 function openBusiness(): void {
   const item = projection.value?.item;
   if (!item?.businessId || !item.formPath) return;
-  emit('open-business', {
+  emit('openBusiness', {
     businessId: item.businessId,
     formPath: item.formPath,
     item,
@@ -71,7 +74,7 @@ function openBusiness(): void {
   <section class="flex h-full min-h-0 flex-col">
     <Empty
       v-if="!item"
-      :description="'从左侧选择一条流程记录'"
+      description="从左侧选择一条流程记录"
       :image="Empty.PRESENTED_IMAGE_SIMPLE"
     />
     <Spin v-else :spinning="detail.loading.value">

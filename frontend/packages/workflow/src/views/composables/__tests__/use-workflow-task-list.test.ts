@@ -1,9 +1,11 @@
-import { effectScope, flushPromises, ref } from 'vue';
+import type { FlowTaskInfo, WorkflowPageResult } from '../../../core/index.js';
+import type { WorkflowViewContext as Context } from '../../api.js';
+
+import { effectScope, ref } from 'vue';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { useWorkflowTaskList } from '../use-workflow-task-list.js';
-import type { FlowTaskInfo, WorkflowPageResult } from '../../../core/index.js';
-import type { WorkflowViewContext as Context } from '../../api.js';
 
 function task(id: string): FlowTaskInfo {
   return {
@@ -30,6 +32,21 @@ function page(rows: FlowTaskInfo[]): WorkflowPageResult<FlowTaskInfo> {
   return { rows, total: rows.length };
 }
 
+function flushPromises(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+function runList(
+  scope: ReturnType<typeof effectScope>,
+  factory: () => ReturnType<typeof useWorkflowTaskList>,
+) {
+  const list = scope.run(factory);
+  if (!list) throw new Error('任务列表组合式函数未初始化');
+  return list;
+}
+
 describe('共享任务列表组合式函数', () => {
   it('筛选变化后旧响应不能覆盖新列表', async () => {
     const first = deferred<WorkflowPageResult<FlowTaskInfo>>();
@@ -44,9 +61,9 @@ describe('共享任务列表组合式函数', () => {
     } as unknown as Context;
     const filters = ref<Record<string, unknown>>({});
     const scope = effectScope();
-    const list = scope.run(() =>
+    const list = runList(scope, () =>
       useWorkflowTaskList({ context, filters, pageSize: 10, panel: 'waiting' }),
-    )!;
+    );
 
     filters.value = { flowName: '请假' };
     second.resolve(page([task('new')]));
@@ -73,9 +90,9 @@ describe('共享任务列表组合式函数', () => {
       hasAccess: vi.fn(() => true),
     } as unknown as Context;
     const scope = effectScope();
-    const list = scope.run(() =>
+    const list = runList(scope, () =>
       useWorkflowTaskList({ context, panel: 'waiting' }),
-    )!;
+    );
     await flushPromises();
     expect(list.hasMore.value).toBe(true);
     await list.loadMore();
@@ -99,13 +116,13 @@ describe('共享任务列表组合式函数', () => {
       hasAccess: vi.fn(() => true),
     } as unknown as Context;
     const scope = effectScope();
-    const list = scope.run(() =>
+    const list = runList(scope, () =>
       useWorkflowTaskList({
         context,
         markReadOnOpen: true,
         panel: 'copies',
       }),
-    )!;
+    );
     await flushPromises();
     await list.selectItem('1');
     expect(markCcRead).toHaveBeenCalledWith('1');
