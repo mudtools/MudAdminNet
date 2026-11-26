@@ -16,8 +16,9 @@ namespace MudAdmin.Ai;
 /// <b>只做聚合</b>——模型清单由 <see cref="IAiModelRegistry"/> 提供（唯一读路径与唯一缓存），
 /// 工具名 = 本地 AIFunction + 外部 MCP 工具（MCP 不可达时由 <see cref="McpClientToolSource"/> 降级为空）。
 /// <para>
-/// <c>enabled</c> = 总开关 <c>Ai:Enabled</c> 且至少有一个启用模型；模型清单读取失败时降级为
-/// <c>enabled=false</c> + 空清单（前端展示引导态而非报错），原始异常写日志。
+/// <c>enabled</c> = 总开关 <c>Ai:Enabled</c> 且至少有一个启用模型——对话链路只依赖模型，
+/// 已发布智能体是<b>可选增强</b>（提供工具白名单与编排预算），不能反过来阻塞对话；
+/// 模型清单读取失败时降级为 <c>enabled=false</c> + 空清单（前端展示引导态而非报错），原始异常写日志。
 /// </para>
 /// </summary>
 public sealed partial class AiRuntimeInfoProvider(
@@ -60,19 +61,20 @@ public sealed partial class AiRuntimeInfoProvider(
         var defaultAgent = agents.FirstOrDefault(agent =>
                               string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal))
                           ?? agents.FirstOrDefault();
-        var tools = defaultAgent is null
-            ? new List<string>()
-            : await CollectToolNamesAsync(defaultAgent.Config.Skills, ct);
+        // 没有已发布智能体时仍按部署级配置收集工具（与 MafAiChatClient 的实际挂载同口径）
+        var tools = await CollectToolNamesAsync(defaultAgent?.Config.Skills, ct);
 
         var attachment = settings.Attachment;
         var consented = await ResolveAttachmentConsentAsync(attachment, ct);
 
         return new AiRuntimeInfo(
-            settings.Enabled && defaultAgent is not null,
-            defaultAgent?.Config.ModelKey,
+            settings.Enabled && models.Count > 0,
+            defaultAgent?.Config.ModelKey ?? models.FirstOrDefault(model => model.IsDefault)?.ModelKey,
             defaultAgent?.Config.Orchestration.MaxMessages ?? settings.MaxMessages,
             settings.SessionTtlMinutes,
-            !string.Equals(defaultAgent?.Config.Mode, "single", StringComparison.OrdinalIgnoreCase),
+            defaultAgent is null
+                ? settings.UseMultiAgent
+                : !string.Equals(defaultAgent.Config.Mode, "single", StringComparison.OrdinalIgnoreCase),
             tools,
             models.Select(model => new AiModelOption(model.ModelKey, model.DisplayName, model.Provider,
                 model.SupportsTools, model.IsDefault, model.SupportsVision)).ToList(),
@@ -141,7 +143,7 @@ public sealed partial class AiRuntimeInfoProvider(
         }
     }
 
-    private async Task<List<string>> CollectToolNamesAsync(AiAgentSkillsConfig skills, CancellationToken ct)
+    private async Task<List<string>> CollectToolNamesAsync(AiAgentSkillsConfig? skills, CancellationToken ct)
     {
         var roleIds = currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
         var names = await toolCatalog.GetVisibleNamesAsync(currentUser.IsAdmin, roleIds, skills, ct);
