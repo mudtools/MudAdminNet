@@ -1,5 +1,14 @@
 <script setup lang="ts">
+import type {
+  FlowTaskInfo,
+  NextNodeInfo,
+  WorkflowDirectoryUser,
+  WorkflowTaskAction,
+} from '../../core/index.js';
+import type { WorkflowTaskActionInput } from '../composables/use-workflow-task-actions.js';
+
 import { computed, reactive, ref, watch } from 'vue';
+
 import {
   Alert,
   Button,
@@ -13,14 +22,7 @@ import {
 } from 'antdv-next';
 
 import { hasNodeButton } from '../../core/index.js';
-import type {
-  FlowTaskInfo,
-  NextNodeInfo,
-  WorkflowDirectoryUser,
-  WorkflowTaskAction,
-} from '../../core/index.js';
 import { useWorkflowContext } from '../context.js';
-import type { WorkflowTaskActionInput } from '../composables/use-workflow-task-actions.js';
 import WorkflowUserPicker from './WorkflowUserPicker.vue';
 
 const props = defineProps<{

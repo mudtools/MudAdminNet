@@ -1,3 +1,16 @@
+import type {
+  BackProcessReqData,
+  CompleteTaskReqData,
+  ExecuteHandleBody,
+  ExecuteHandleQuery,
+  FlowTaskInfo,
+  TaskOperationData,
+  WorkflowTaskAction,
+  WorkflowTaskActionResult,
+  WorkflowWriteMeta,
+} from '../../core/index.js';
+import type { WorkflowApiResolver, WorkflowViewContext } from '../api.js';
+
 import { computed, ref } from 'vue';
 
 import {
@@ -10,18 +23,6 @@ import {
   getWorkflowTaskErrorMessage,
   WorkflowTaskActionError,
 } from '../../core/task-actions.js';
-import type { WorkflowTaskAction } from '../../core/index.js';
-import type {
-  BackProcessReqData,
-  CompleteTaskReqData,
-  ExecuteHandleBody,
-  ExecuteHandleQuery,
-  FlowTaskInfo,
-  TaskOperationData,
-  WorkflowTaskActionResult,
-  WorkflowWriteMeta,
-} from '../../core/index.js';
-import type { WorkflowApiResolver, WorkflowViewContext } from '../api.js';
 import { useWorkflowContext } from '../context.js';
 
 export interface WorkflowTaskActionInput {
@@ -50,7 +51,7 @@ export function useWorkflowTaskActions(
   const context = options.context ?? useWorkflowContext();
   const api = options.api ?? context.api;
   const submitting = ref(false);
-  const error = ref<null | Error>(null);
+  const error = ref<Error | null>(null);
   const lastResult = ref<null | WorkflowTaskActionResult>(null);
   const keys = new Map<string, string>();
   let pending: null | {

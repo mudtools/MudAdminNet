@@ -1,9 +1,10 @@
-import { ref } from 'vue';
 import type {
   MobileDeviceInfo,
   MobileSafeAreaInsets,
   UseMobileDeviceOptions,
 } from '../types';
+
+import { ref } from 'vue';
 
 interface SafeArea {
   top?: number;
@@ -18,11 +19,11 @@ interface StatusBarLike {
 
 interface DeviceLike {
   getInfo?: () => Promise<{
-    platform?: string;
-    operatingSystem?: string;
-    model?: string;
     androidSDKVersion?: number;
     iOSVersion?: string;
+    model?: string;
+    operatingSystem?: string;
+    platform?: string;
     webViewVersion?: string;
   }>;
 }
@@ -176,7 +177,7 @@ export function useMobileDevice(options: UseMobileDeviceOptions = {}) {
   const { fallbackToWeb = true, watchViewport = true } = options;
   const device = ref<MobileDeviceInfo>(viewportDeviceInfo());
   const nativeDevice = ref<Awaited<ReturnType<typeof nativeInfo>>>();
-  const source = ref<'native' | 'web' | 'fallback'>(
+  const source = ref<'fallback' | 'native' | 'web'>(
     isNativePlatform() ? 'native' : fallbackToWeb ? 'web' : 'fallback',
   );
   const ready = ref(false);

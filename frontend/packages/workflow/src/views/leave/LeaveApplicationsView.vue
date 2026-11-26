@@ -1,5 +1,10 @@
 <script setup lang="ts">
+import type { TableColumnsType } from 'antdv-next';
+
+import type { LeaveVO } from '../../core/index.js';
+
 import { onScopeDispose, reactive, ref } from 'vue';
+
 import {
   Alert,
   Button,
@@ -9,10 +14,8 @@ import {
   Space,
   Table,
 } from 'antdv-next';
-import type { TableColumnsType } from 'antdv-next';
 
 import { getLeaveTypeLabel } from '../../core/index.js';
-import type { LeaveVO } from '../../core/index.js';
 import { useWorkflowContext } from '../context.js';
 import LeaveStartView from './LeaveStartView.vue';
 

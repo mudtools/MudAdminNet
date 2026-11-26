@@ -1,5 +1,4 @@
 import { ImpossibleReturn401Exception } from '@mud/contracts/http';
-
 import { createRuntime } from '@mud/core';
 
 import {

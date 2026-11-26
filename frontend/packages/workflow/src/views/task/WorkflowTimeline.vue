@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import type { WorkflowTimelineItemProjection } from '../../core/index.js';
+
 import { Empty, Timeline } from 'antdv-next';
 
-import type { WorkflowTimelineItemProjection } from '../../core/index.js';
 import WorkflowTimelineItem from './WorkflowTimelineItem.vue';
 
 defineProps<{

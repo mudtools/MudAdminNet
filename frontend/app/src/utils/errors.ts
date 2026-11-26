@@ -28,8 +28,8 @@ export function isOfflineError(error: unknown) {
     return true;
 
   const value = error as
-    | { code?: unknown; message?: unknown; name?: unknown; response?: unknown }
-    | undefined;
+    | undefined
+    | { code?: unknown; message?: unknown; name?: unknown; response?: unknown };
   if (value?.response) return false;
   const code = String(value?.code ?? '');
   const message = String(value?.message ?? '');
@@ -44,7 +44,7 @@ export function isOfflineError(error: unknown) {
 }
 
 export function isTimeoutError(error: unknown) {
-  const value = error as { code?: unknown; message?: unknown } | undefined;
+  const value = error as undefined | { code?: unknown; message?: unknown };
   return (
     value?.code === 'ECONNABORTED' ||
     /timeout|timed out/i.test(String(value?.message ?? ''))

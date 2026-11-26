@@ -160,83 +160,97 @@ onUnmounted(() => {
 .home-page {
   min-height: 100vh;
 }
+
 .hero {
-  align-items: center;
-  background: linear-gradient(135deg, #1677ff, #4c8dff);
   box-sizing: border-box;
-  color: #fff;
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding: 26px 20px 32px;
+  color: #fff;
+  background: linear-gradient(135deg, #1677ff, #4c8dff);
 }
+
 .hero p {
-  font-size: 14px;
   margin: 0 0 6px;
+  font-size: 14px;
   opacity: 0.9;
 }
+
 .hero h2 {
-  font-size: 22px;
   margin: 0;
+  font-size: 22px;
 }
+
 .summary-card {
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 6px 18px rgb(31 45 61 / 6%);
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   margin: -16px 14px 14px;
-  position: relative;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgb(31 45 61 / 6%);
 }
+
 .summary-card a {
-  color: inherit;
-  padding: 18px 20px;
   position: relative;
+  padding: 18px 20px;
+  color: inherit;
   text-decoration: none;
 }
+
 .summary-card a + a {
   border-left: 1px solid #f0f0f0;
 }
+
 .summary-card span {
-  color: var(--van-text-color-2);
   display: block;
   font-size: 12px;
+  color: var(--van-text-color-2);
 }
+
 .summary-card strong {
   display: block;
-  font-size: 26px;
   margin-top: 4px;
+  font-size: 26px;
 }
+
 .summary-card :deep(.van-tag) {
   position: absolute;
-  right: 14px;
   top: 32px;
+  right: 14px;
 }
+
 .shortcut-grid {
-  background: #fff;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   padding: 20px 10px;
+  background: #fff;
 }
+
 .shortcut-grid a {
-  align-items: center;
-  color: var(--van-text-color);
   display: flex;
   flex-direction: column;
-  font-size: 12px;
   gap: 9px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--van-text-color);
   text-decoration: none;
 }
+
 .panel {
-  margin-top: 12px;
   padding-bottom: 16px;
+  margin-top: 12px;
 }
+
 .panel h3 {
-  font-size: 15px;
   margin: 18px 16px 10px;
+  font-size: 15px;
 }
+
 .inline-error {
-  color: var(--van-danger-color);
-  font-size: 12px;
   padding: 0 16px;
+  font-size: 12px;
+  color: var(--van-danger-color);
 }
 </style>

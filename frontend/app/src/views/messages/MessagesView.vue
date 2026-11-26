@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { MobileMessage } from '@/types/mobile';
+
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
@@ -12,11 +14,10 @@ import {
 } from '@/adapters/mobile-ui';
 import { ErrorState } from '@/components/ErrorState';
 import { PageHeader } from '@/components/PageHeader';
-import type { MobileMessage } from '@/types/mobile';
-import { formatDateTime } from '@/utils/format';
-import { errorMessage } from '@/utils/errors';
-import { useAppEventBus, useMobileApi, useNetwork } from '@/utils/inject';
 import { mobileDeepLink } from '@/native/deep-link';
+import { errorMessage } from '@/utils/errors';
+import { formatDateTime } from '@/utils/format';
+import { useAppEventBus, useMobileApi, useNetwork } from '@/utils/inject';
 
 const router = useRouter();
 const api = useMobileApi();
@@ -165,39 +166,43 @@ onBeforeUnmount(() => {
 .messages-page {
   min-height: 100vh;
 }
+
 .channel-note {
-  align-items: center;
-  background: #edf5ff;
-  color: #47648a;
   display: flex;
-  font-size: 12px;
   gap: 7px;
-  line-height: 1.5;
+  align-items: center;
   padding: 10px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #47648a;
+  background: #edf5ff;
 }
+
 .message-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  color: inherit;
+  text-align: left;
   background: #fff;
   border: 0;
   border-bottom: 1px solid #f2f2f2;
-  box-sizing: border-box;
-  color: inherit;
-  display: flex;
-  gap: 10px;
-  padding: 14px;
-  position: relative;
-  text-align: left;
-  width: 100%;
 }
+
 .message-icon {
-  align-items: center;
-  background: #edf5ff;
-  border-radius: 50%;
-  color: var(--van-primary-color);
   display: flex;
   flex: 0 0 38px;
-  height: 38px;
+  align-items: center;
   justify-content: center;
+  height: 38px;
+  color: var(--van-primary-color);
+  background: #edf5ff;
+  border-radius: 50%;
 }
+
 .message-body {
   display: flex;
   flex: 1;
@@ -205,59 +210,68 @@ onBeforeUnmount(() => {
   gap: 7px;
   min-width: 0;
 }
+
 .message-title {
-  align-items: center;
   display: flex;
   gap: 8px;
+  align-items: center;
   justify-content: space-between;
 }
+
 .message-title strong {
   flex: 1;
-  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 14px;
   white-space: nowrap;
 }
+
 .message-title time {
-  color: var(--van-text-color-3);
   flex: 0 0 auto;
   font-size: 10px;
+  color: var(--van-text-color-3);
 }
+
 .message-content {
-  color: var(--van-text-color-2);
   display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
   font-size: 12px;
   line-height: 1.6;
-  overflow: hidden;
+  color: var(--van-text-color-2);
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
+
 .message-body :deep(.van-tag) {
   align-self: flex-start;
 }
+
 .unread-dot {
+  position: absolute;
+  top: 20px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
   background: var(--van-danger-color);
   border-radius: 50%;
-  height: 7px;
-  position: absolute;
-  right: 8px;
-  top: 20px;
-  width: 7px;
 }
+
 .unread .message-title strong {
   font-weight: 600;
 }
+
 .list-end {
-  color: var(--van-text-color-3);
-  font-size: 12px;
   padding: 16px;
+  font-size: 12px;
+  color: var(--van-text-color-3);
   text-align: center;
 }
+
 .unread-total {
-  color: var(--van-text-color-3);
-  font-size: 11px;
-  margin: 0;
   padding: 0 14px 12px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--van-text-color-3);
   text-align: right;
 }
 </style>

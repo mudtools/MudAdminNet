@@ -1,12 +1,15 @@
 import type { Component } from 'vue';
-import { createApp, h, ref } from 'vue';
-import MobileDialog from '../components/mobile-dialog.vue';
+
 import type {
   MobileConfirmDialogOptions,
   MobileDialogInterceptor,
 } from '../types';
 
-type DialogAction = 'confirm' | 'cancel' | 'dismiss';
+import { createApp, h, ref } from 'vue';
+
+import MobileDialog from '../components/mobile-dialog.vue';
+
+type DialogAction = 'cancel' | 'confirm' | 'dismiss';
 
 interface DialogState {
   visible: boolean;

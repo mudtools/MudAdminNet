@@ -1,9 +1,9 @@
-import type { RuntimeStorage } from '@mud/core';
-import type { RuntimeMessage } from '@mud/contracts/http';
 import type { MobileAppConfig } from '@/config';
+import type { RuntimeMessage } from '@mud/contracts/http';
+import type { RuntimeStorage } from '@mud/core';
 
-import { APP_CLIENT_ID, resolveAppConfig } from '@/config';
 import { Dialog, Toast } from '@/adapters/mobile-ui';
+import { APP_CLIENT_ID, resolveAppConfig } from '@/config';
 import { createRuntime } from '@mud/core';
 
 const translations: Record<string, string> = {

@@ -105,52 +105,60 @@ async function logout() {
 .profile-page {
   min-height: 100vh;
 }
+
 .profile-card {
-  align-items: center;
-  background: linear-gradient(135deg, #1677ff, #4e91ff);
-  color: #fff;
   display: flex;
   gap: 16px;
-  padding: 26px 20px 34px;
-}
-.avatar {
   align-items: center;
-  background: rgb(255 255 255 / 20%);
-  border-radius: 50%;
+  padding: 26px 20px 34px;
+  color: #fff;
+  background: linear-gradient(135deg, #1677ff, #4e91ff);
+}
+
+.avatar {
   display: flex;
   flex: 0 0 62px;
-  height: 62px;
+  align-items: center;
   justify-content: center;
+  height: 62px;
   overflow: hidden;
+  background: rgb(255 255 255 / 20%);
+  border-radius: 50%;
 }
+
 .avatar img {
+  width: 100%;
   height: 100%;
   object-fit: cover;
-  width: 100%;
 }
+
 .identity h2 {
-  font-size: 21px;
   margin: 0 0 6px;
+  font-size: 21px;
 }
+
 .identity p {
-  font-size: 13px;
   margin: 0 0 8px;
+  font-size: 13px;
   opacity: 0.85;
 }
+
 .identity :deep(.van-tag) {
+  color: #fff;
   background: rgb(255 255 255 / 16%);
   border-color: rgb(255 255 255 / 35%);
-  color: #fff;
 }
+
 .logout-area {
   padding: 28px 16px;
 }
+
 .text-link {
+  display: block;
+  margin: 18px auto 0;
+  font-size: 12px;
+  color: var(--van-text-color-2);
   background: none;
   border: 0;
-  color: var(--van-text-color-2);
-  display: block;
-  font-size: 12px;
-  margin: 18px auto 0;
 }
 </style>

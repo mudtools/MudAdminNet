@@ -19,14 +19,14 @@ const text = computed(() =>
 
 <style scoped>
 .network-banner {
-  align-items: center;
-  background: #fff7e8;
-  color: #ad6800;
   display: flex;
-  font-size: 13px;
   gap: 6px;
-  line-height: 1.5;
+  align-items: center;
   min-height: 38px;
   padding: 8px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ad6800;
+  background: #fff7e8;
 }
 </style>

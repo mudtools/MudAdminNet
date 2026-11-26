@@ -1,7 +1,5 @@
-import { computed, onScopeDispose, ref, toValue, watch } from 'vue';
 import type { MaybeRefOrGetter } from 'vue';
 
-import { projectWorkflowDetail } from '../../core/workflow-projection.js';
 import type {
   FlowInfoResponse,
   FlowTaskInfo,
@@ -10,6 +8,10 @@ import type {
   WorkflowTaskPanel,
 } from '../../core/index.js';
 import type { WorkflowApiResolver, WorkflowViewContext } from '../api.js';
+
+import { computed, onScopeDispose, ref, toValue, watch } from 'vue';
+
+import { projectWorkflowDetail } from '../../core/workflow-projection.js';
 import { useWorkflowContext } from '../context.js';
 
 export interface UseWorkflowTaskDetailOptions {
@@ -24,8 +26,8 @@ export interface UseWorkflowTaskDetailOptions {
 export function useWorkflowTaskDetail(options: UseWorkflowTaskDetailOptions) {
   const context = options.context ?? useWorkflowContext();
   const api = options.api ?? context.api;
-  const taskDetail = ref<null | FlowTaskInfo>(null);
-  const flowInfo = ref<null | FlowInfoResponse>(null);
+  const taskDetail = ref<FlowTaskInfo | null>(null);
+  const flowInfo = ref<FlowInfoResponse | null>(null);
   const executionForm = ref<null | WorkflowExecutionForm>(null);
   const formError = ref('');
   const error = ref('');

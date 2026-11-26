@@ -1,3 +1,36 @@
+<script setup lang="ts">
+import type { MobilePopupProps } from '../types';
+
+import { Popup as VanPopup } from 'vant/es/popup';
+
+withDefaults(defineProps<MobilePopupProps>(), {
+  modelValue: false,
+  position: 'center',
+  round: true,
+  closeable: false,
+  closeIcon: 'cross',
+  closeIconPosition: 'top-right',
+  overlay: true,
+  lockScroll: true,
+  lazyRender: true,
+  destroyOnClose: false,
+  safeAreaInsetTop: false,
+  safeAreaInsetBottom: false,
+  closeOnClickOverlay: true,
+  closeOnPopstate: false,
+});
+
+const emit = defineEmits<{
+  clickCloseIcon: [];
+  clickOverlay: [];
+  close: [];
+  closed: [];
+  open: [];
+  opened: [];
+  'update:modelValue': [visible: boolean];
+}>();
+</script>
+
 <template>
   <VanPopup
     class="mud-mobile-popup"
@@ -35,38 +68,6 @@
     </div>
   </VanPopup>
 </template>
-
-<script setup lang="ts">
-import { Popup as VanPopup } from 'vant/es/popup';
-import type { MobilePopupProps } from '../types';
-
-withDefaults(defineProps<MobilePopupProps>(), {
-  modelValue: false,
-  position: 'center',
-  round: true,
-  closeable: false,
-  closeIcon: 'cross',
-  closeIconPosition: 'top-right',
-  overlay: true,
-  lockScroll: true,
-  lazyRender: true,
-  destroyOnClose: false,
-  safeAreaInsetTop: false,
-  safeAreaInsetBottom: false,
-  closeOnClickOverlay: true,
-  closeOnPopstate: false,
-});
-
-const emit = defineEmits<{
-  'update:modelValue': [visible: boolean];
-  open: [];
-  opened: [];
-  close: [];
-  closed: [];
-  clickOverlay: [];
-  clickCloseIcon: [];
-}>();
-</script>
 
 <style scoped>
 .mud-mobile-popup__body {

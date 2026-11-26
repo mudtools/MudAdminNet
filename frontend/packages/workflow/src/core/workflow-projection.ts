@@ -1,13 +1,4 @@
-import {
-  buildFieldPermissionMap,
-  parseFieldPermissions,
-} from './model/field-permission.js';
 import type { FieldPermissionMode } from './model/types.js';
-import {
-  getTaskActionAvailability,
-  isRunningWorkflowStatus,
-} from './task-actions.js';
-import type { WorkflowActionAvailability } from './task-actions.js';
 import type {
   FlowInfoResponse,
   FlowTaskInfo,
@@ -15,6 +6,16 @@ import type {
   WorkflowListItem,
   WorkflowTaskPanel,
 } from './runtime-types.js';
+import type { WorkflowActionAvailability } from './task-actions.js';
+
+import {
+  buildFieldPermissionMap,
+  parseFieldPermissions,
+} from './model/field-permission.js';
+import {
+  getTaskActionAvailability,
+  isRunningWorkflowStatus,
+} from './task-actions.js';
 
 export interface WorkflowReadonlyField {
   key: string;
@@ -166,7 +167,7 @@ export function projectWorkflowForm(
 }
 
 export function projectWorkflowTimeline(
-  response: null | undefined | FlowInfoResponse,
+  response: FlowInfoResponse | null | undefined,
 ): WorkflowTimelineItemProjection[] {
   return (response?.list ?? []).map((item, index) => ({
     attachmentIds: parseAttachmentIds(item.ext),
@@ -184,11 +185,11 @@ export function projectWorkflowTimeline(
 
 export function projectWorkflowDetail(source: {
   executionForm?: null | WorkflowExecutionForm;
-  flowInfo?: null | FlowInfoResponse;
+  flowInfo?: FlowInfoResponse | null;
   hasEditAccess?: boolean;
   item: WorkflowListItem;
   panel: WorkflowTaskPanel;
-  taskDetail?: null | FlowTaskInfo;
+  taskDetail?: FlowTaskInfo | null;
 }): WorkflowDetailProjection {
   const { item, panel, taskDetail = null } = source;
   const task = panel === 'waiting' ? taskDetail : null;

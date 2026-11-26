@@ -1,3 +1,9 @@
+import type {
+  FlowTaskInfo,
+  WorkflowExecutionForm,
+  WorkflowListItem,
+} from '../runtime-types.js';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,11 +13,6 @@ import {
   projectWorkflowDetail,
   projectWorkflowTaskCard,
 } from '../workflow-projection.js';
-import type {
-  FlowTaskInfo,
-  WorkflowExecutionForm,
-  WorkflowListItem,
-} from '../runtime-types.js';
 
 const item: FlowTaskInfo = {
   applyNode: false,

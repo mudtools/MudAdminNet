@@ -1,7 +1,8 @@
-import { inject, provide } from 'vue';
 import type { InjectionKey } from 'vue';
 
 import type { WorkflowViewContext } from './api.js';
+
+import { inject, provide } from 'vue';
 
 export const workflowContextKey: InjectionKey<WorkflowViewContext> = Symbol(
   'mud-workflow-context',

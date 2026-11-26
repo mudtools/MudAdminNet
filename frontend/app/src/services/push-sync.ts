@@ -1,5 +1,5 @@
-import type { ApplicationRuntime } from '@mud/core';
 import type { AppEventBus } from '@/utils/event-bus';
+import type { ApplicationRuntime } from '@mud/core';
 
 import { parseCloseReason, parsePushPayload } from '@mud/core';
 

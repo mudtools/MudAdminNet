@@ -1,12 +1,13 @@
-import type { ApplicationRuntime, RuntimeStorage } from '@mud/core';
-import type { Router } from 'vue-router';
 import type { AppUser, LoginParams, MobileApi } from '@/api/client';
 import type { AppEventBus } from '@/utils/event-bus';
+import type { ApplicationRuntime, RuntimeStorage } from '@mud/core';
+
+import type { Router } from 'vue-router';
 
 import { mapUserInfo } from '@/api/client';
+import { safeRedirect } from '@/utils/route';
 import { UnauthorizedException } from '@mud/contracts/http';
 import { useUserStore } from '@mud/stores';
-import { safeRedirect } from '@/utils/route';
 import { defineStore } from 'pinia';
 
 export interface SessionController {

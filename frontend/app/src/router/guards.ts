@@ -1,6 +1,7 @@
-import type { Router } from 'vue-router';
-import type { SessionController } from '@/session/controller';
 import type { NetworkMonitor } from '@/composables/network';
+import type { SessionController } from '@/session/controller';
+
+import type { Router } from 'vue-router';
 
 import { safeRedirect } from '@/utils/route';
 

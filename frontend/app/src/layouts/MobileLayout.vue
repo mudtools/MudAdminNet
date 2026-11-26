@@ -52,9 +52,10 @@ watch(
 
 <style scoped>
 .mobile-layout {
-  background: #f7f8fa;
   min-height: 100vh;
+  background: #f7f8fa;
 }
+
 .mobile-content {
   min-height: 100vh;
   padding-bottom: calc(58px + env(safe-area-inset-bottom));

@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { Alert, Button, Spin } from 'antdv-next';
-
 import type {
   FlowTaskInfo,
   LeaveFormValues,
   LeaveVO,
   WorkflowTaskActionResult,
 } from '../../core/index.js';
-import { useWorkflowContext } from '../context.js';
-import { useWorkflowLeave } from '../composables/use-workflow-leave.js';
 import type { WorkflowLeaveSubmitResult } from '../composables/use-workflow-leave.js';
-import { useWorkflowTaskActions } from '../composables/use-workflow-task-actions.js';
 import type { WorkflowTaskActionInput } from '../composables/use-workflow-task-actions.js';
+
+import { computed, ref, watch } from 'vue';
+
+import { Alert, Button, Spin } from 'antdv-next';
+
+import { useWorkflowLeave } from '../composables/use-workflow-leave.js';
+import { useWorkflowTaskActions } from '../composables/use-workflow-task-actions.js';
+import { useWorkflowContext } from '../context.js';
 import WorkflowActionDialog from '../task/WorkflowActionDialog.vue';
 import LeaveForm from './LeaveForm.vue';
 
@@ -43,7 +45,7 @@ const leaveState = useWorkflowLeave({
 });
 const actions = useWorkflowTaskActions({ context });
 const started = ref<null | WorkflowLeaveSubmitResult>(null);
-const applicantTask = ref<null | FlowTaskInfo>(null);
+const applicantTask = ref<FlowTaskInfo | null>(null);
 const dialogOpen = ref(false);
 const formKey = ref(0);
 

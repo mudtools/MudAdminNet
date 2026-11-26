@@ -1,3 +1,15 @@
+<script setup lang="ts">
+import type { MobilePageProps } from '../types';
+
+withDefaults(defineProps<MobilePageProps>(), {
+  navbar: false,
+  scrollable: false,
+  tabbar: false,
+  actionbar: false,
+  safeAreaInsetTop: true,
+});
+</script>
+
 <template>
   <section
     class="mud-mobile-page"
@@ -17,18 +29,6 @@
     </div>
   </section>
 </template>
-
-<script setup lang="ts">
-import type { MobilePageProps } from '../types';
-
-withDefaults(defineProps<MobilePageProps>(), {
-  navbar: false,
-  scrollable: false,
-  tabbar: false,
-  actionbar: false,
-  safeAreaInsetTop: true,
-});
-</script>
 
 <style scoped>
 .mud-mobile-page {

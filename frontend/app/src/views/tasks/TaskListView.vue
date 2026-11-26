@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { MobileTaskSummary, TaskKind } from '@/types/mobile';
+
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
@@ -13,9 +15,8 @@ import {
 } from '@/adapters/mobile-ui';
 import { ErrorState } from '@/components/ErrorState';
 import { PageHeader } from '@/components/PageHeader';
-import type { MobileTaskSummary, TaskKind } from '@/types/mobile';
-import { formatDateTime } from '@/utils/format';
 import { errorMessage } from '@/utils/errors';
+import { formatDateTime } from '@/utils/format';
 import { useAppEventBus, useNetwork, useProjection } from '@/utils/inject';
 
 const route = useRoute();
@@ -165,54 +166,63 @@ onBeforeUnmount(() => {
 .task-list-page {
   min-height: 100vh;
 }
+
 .task-card {
+  display: block;
+  padding: 15px;
+  margin: 10px 12px;
+  color: inherit;
+  text-decoration: none;
   background: #fff;
   border-radius: 10px;
-  color: inherit;
-  display: block;
-  margin: 10px 12px;
-  padding: 15px;
-  text-decoration: none;
 }
+
 .task-title {
-  align-items: flex-start;
   display: flex;
   gap: 10px;
+  align-items: flex-start;
   justify-content: space-between;
 }
+
 .task-title h3 {
   flex: 1;
+  margin: 0;
   font-size: 16px;
   line-height: 1.45;
-  margin: 0;
 }
+
 .flow-name {
-  color: var(--van-primary-color);
-  font-size: 12px;
   margin: 8px 0 12px;
+  font-size: 12px;
+  color: var(--van-primary-color);
 }
+
 dl {
   display: grid;
   gap: 5px;
   margin: 0;
 }
+
 dl div {
   display: flex;
   font-size: 12px;
   line-height: 1.5;
 }
+
 dt {
-  color: var(--van-text-color-3);
   flex: 0 0 64px;
-}
-dd {
-  color: var(--van-text-color-2);
-  margin: 0;
-}
-.list-end {
   color: var(--van-text-color-3);
-  font-size: 12px;
+}
+
+dd {
+  margin: 0;
+  color: var(--van-text-color-2);
+}
+
+.list-end {
   padding: 18px;
+  font-size: 12px;
+  color: var(--van-text-color-3);
   text-align: center;
 }
 </style>

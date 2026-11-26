@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { WorkflowTimelineItemProjection } from '../../core/index.js';
+import type { WorkflowAttachment } from '../api.js';
+
 import { ref, watch } from 'vue';
+
 import { Alert, Spin, Tag } from 'antdv-next';
 
 import { useWorkflowApi } from '../context.js';
-import type { WorkflowAttachment } from '../api.js';
-import type { WorkflowTimelineItemProjection } from '../../core/index.js';
 
 const props = defineProps<{
   item: WorkflowTimelineItemProjection;

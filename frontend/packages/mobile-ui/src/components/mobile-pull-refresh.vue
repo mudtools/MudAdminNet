@@ -1,3 +1,39 @@
+<script setup lang="ts">
+import type { MobilePullRefreshProps } from '../types';
+
+import { nextTick } from 'vue';
+
+import { PullRefresh as VanPullRefresh } from 'vant/es/pull-refresh';
+
+const props = withDefaults(defineProps<MobilePullRefreshProps>(), {
+  modelValue: false,
+  disabled: false,
+  headHeight: 50,
+  pullingText: '下拉即可刷新...',
+  loosingText: '释放即可刷新...',
+  loadingText: '刷新中...',
+  successText: '刷新成功',
+  successDuration: 500,
+});
+
+const emit = defineEmits<{
+  refresh: [];
+  'update:modelValue': [refreshing: boolean];
+}>();
+
+async function handleRefresh() {
+  emit('refresh');
+  try {
+    await props.onRefresh?.();
+    emit('update:modelValue', false);
+  } catch (error) {
+    emit('update:modelValue', false);
+    await nextTick();
+    throw error;
+  }
+}
+</script>
+
 <template>
   <VanPullRefresh
     :model-value="modelValue"
@@ -16,37 +52,3 @@
     <slot />
   </VanPullRefresh>
 </template>
-
-<script setup lang="ts">
-import { nextTick } from 'vue';
-import { PullRefresh as VanPullRefresh } from 'vant/es/pull-refresh';
-import type { MobilePullRefreshProps } from '../types';
-
-const props = withDefaults(defineProps<MobilePullRefreshProps>(), {
-  modelValue: false,
-  disabled: false,
-  headHeight: 50,
-  pullingText: '下拉即可刷新...',
-  loosingText: '释放即可刷新...',
-  loadingText: '刷新中...',
-  successText: '刷新成功',
-  successDuration: 500,
-});
-
-const emit = defineEmits<{
-  'update:modelValue': [refreshing: boolean];
-  refresh: [];
-}>();
-
-async function handleRefresh() {
-  emit('refresh');
-  try {
-    await props.onRefresh?.();
-    emit('update:modelValue', false);
-  } catch (error) {
-    emit('update:modelValue', false);
-    await nextTick();
-    throw error;
-  }
-}
-</script>

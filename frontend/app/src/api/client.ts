@@ -1,5 +1,3 @@
-import type { ApplicationRuntime } from '@mud/core';
-import type { BasicUserInfo } from '@mud/foundation';
 import type {
   DeviceDescriptor,
   MobileMessage,
@@ -15,6 +13,8 @@ import type {
   UserDevice,
   WorkflowTaskRecord,
 } from '@/types/mobile';
+import type { ApplicationRuntime } from '@mud/core';
+import type { BasicUserInfo } from '@mud/foundation';
 
 import { APP_CLIENT_ID } from '@/config';
 import { BusinessException } from '@mud/contracts/http';

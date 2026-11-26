@@ -1,6 +1,6 @@
-import { Network } from '@capacitor/network';
-
 import type { NativeNetworkAdapter } from '@/composables/network';
+
+import { Network } from '@capacitor/network';
 
 export const nativeNetwork: NativeNetworkAdapter = {
   addListener: async (listener) => {

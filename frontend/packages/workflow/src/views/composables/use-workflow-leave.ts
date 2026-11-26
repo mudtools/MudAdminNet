@@ -1,9 +1,3 @@
-import { ref } from 'vue';
-
-import {
-  buildLeaveStartRequest,
-  calculateLeaveDays,
-} from '../../core/leave.js';
 import type {
   LeaveFormData,
   LeaveFormValues,
@@ -15,6 +9,13 @@ import type {
   WorkflowLeaveApi,
   WorkflowViewContext,
 } from '../api.js';
+
+import { ref } from 'vue';
+
+import {
+  buildLeaveStartRequest,
+  calculateLeaveDays,
+} from '../../core/leave.js';
 import { useWorkflowContext } from '../context.js';
 
 export interface WorkflowLeaveSubmitResult {
@@ -35,7 +36,7 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
   const loading = ref(false);
   const submitting = ref(false);
   const error = ref('');
-  const leave = ref<null | LeaveVO>(options.initialValue ?? null);
+  const leave = ref<LeaveVO | null>(options.initialValue ?? null);
   let loadToken = 0;
 
   function leaveApi(): WorkflowLeaveApi {

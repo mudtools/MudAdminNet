@@ -1,10 +1,11 @@
-import type { Router } from 'vue-router';
 import type { AppEventBus } from '@/utils/event-bus';
 
-import { App } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+import type { Router } from 'vue-router';
+
 import { mobileDeepLink } from '@/native/deep-link';
 import { safeRedirect } from '@/utils/route';
+import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 
 export function installNativeLifecycle(router: Router, eventBus: AppEventBus) {
   if (!Capacitor.isNativePlatform()) return () => undefined;

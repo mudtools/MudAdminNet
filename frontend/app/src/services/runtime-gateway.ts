@@ -5,10 +5,11 @@ import type {
   PageQuery,
   TaskKind,
 } from '@/types/mobile';
+import type { ApplicationRuntime } from '@mud/core';
+
+import type { MobileProjectionGateway } from './mobile-projection';
 
 import { completeMobileTask, transferMobileTask } from '@/api/client';
-import type { ApplicationRuntime } from '@mud/core';
-import type { MobileProjectionGateway } from './mobile-projection';
 
 export function createRuntimeProjectionGateway(
   api: MobileApi,

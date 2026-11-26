@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import type { LeaveFormValues, LeaveVO } from '../../core/index.js';
+
 import { computed, reactive, ref, watch } from 'vue';
+
 import {
   Alert,
   Button,
@@ -16,7 +19,6 @@ import {
   leaveTypeOptions,
   normalizeLeaveValues,
 } from '../../core/index.js';
-import type { LeaveFormValues, LeaveVO } from '../../core/index.js';
 
 const props = withDefaults(
   defineProps<{

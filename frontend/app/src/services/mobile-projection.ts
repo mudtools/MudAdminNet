@@ -72,9 +72,9 @@ function actionType(action: MobileTaskAction): TaskActionType | undefined {
     return action.type;
   }
   const code = action.code.toUpperCase();
-  if (['PASS', 'APPROVE', 'AGREE'].includes(code)) return 'approve';
-  if (['REJECT', 'BACK', 'REJECTION'].includes(code)) return 'reject';
-  if (['TRANSFER', 'DELEGATE'].includes(code)) return 'transfer';
+  if (['AGREE', 'APPROVE', 'PASS'].includes(code)) return 'approve';
+  if (['BACK', 'REJECT', 'REJECTION'].includes(code)) return 'reject';
+  if (['DELEGATE', 'TRANSFER'].includes(code)) return 'transfer';
   return undefined;
 }
 

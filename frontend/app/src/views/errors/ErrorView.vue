@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { Button, Empty, Toast } from '@/adapters/mobile-ui';
 import { useNetwork } from '@/utils/inject';
-import { safeRedirect } from '@/utils/route';
 
 const props = defineProps<{ code: '403' | '404' | 'error' }>();
 const route = useRoute();
@@ -47,17 +46,18 @@ function retry() {
 
 <style scoped>
 .center-page {
-  align-items: center;
   display: flex;
+  align-items: center;
   justify-content: center;
   min-height: 100vh;
   padding: 24px;
 }
+
 .center-page :deep(p) {
-  color: var(--van-text-color-2);
+  margin: 0 0 20px;
   font-size: 13px;
   line-height: 1.7;
-  margin: 0 0 20px;
+  color: var(--van-text-color-2);
   text-align: center;
 }
 </style>

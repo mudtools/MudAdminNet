@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
-import { Alert, Descriptions, Empty, Spin } from 'antdv-next';
 import type { DescriptionsProps } from 'antdv-next';
 
-import { getLeaveTypeLabel, parseLeaveId } from '../../core/index.js';
 import type { LeaveVO } from '../../core/index.js';
-import { useWorkflowContext } from '../context.js';
+
+import { computed, watch } from 'vue';
+
+import { Alert, Descriptions, Empty, Spin } from 'antdv-next';
+
+import { getLeaveTypeLabel, parseLeaveId } from '../../core/index.js';
 import { useWorkflowLeave } from '../composables/use-workflow-leave.js';
+import { useWorkflowContext } from '../context.js';
 
 const props = defineProps<{
   businessId?: null | string;
-  leave?: null | LeaveVO;
+  leave?: LeaveVO | null;
 }>();
 
 const emit = defineEmits<{ loaded: [leave: LeaveVO] }>();

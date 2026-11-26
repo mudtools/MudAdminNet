@@ -52,7 +52,7 @@ export interface WorkflowTaskApi {
   ): Promise<NextNodeInfo[]>;
   getInstanceByBusinessId(businessId: string): Promise<FlowInstanceInfo>;
   getNextNodes(data: WorkflowNextNodeQuery): Promise<NextNodeInfo[]>;
-  getTask(taskId: number | string): Promise<null | FlowTaskInfo>;
+  getTask(taskId: number | string): Promise<FlowTaskInfo | null>;
   loadForm(
     source: WorkflowFormLoadSource,
     id: number | string,

@@ -2,8 +2,8 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { ErrorState } from '@/components/ErrorState';
 import { Toast } from '@/adapters/mobile-ui';
+import { ErrorState } from '@/components/ErrorState';
 import { useNetwork } from '@/utils/inject';
 import { safeRedirect } from '@/utils/route';
 
@@ -35,10 +35,11 @@ async function retry() {
   min-height: 100vh;
   padding-top: 12vh;
 }
+
 .tip {
-  color: var(--van-text-color-3);
-  font-size: 12px;
   margin: -30px 24px 0;
+  font-size: 12px;
+  color: var(--van-text-color-3);
   text-align: center;
 }
 </style>

@@ -1,3 +1,5 @@
+import type { FlowTaskInfo } from '../runtime-types.js';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,7 +8,6 @@ import {
   getWorkflowTaskErrorCode,
   getWorkflowTaskErrorMessage,
 } from '../task-actions.js';
-import type { FlowTaskInfo } from '../runtime-types.js';
 
 function task(overrides: Partial<FlowTaskInfo> = {}): FlowTaskInfo {
   return {

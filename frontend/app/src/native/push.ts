@@ -1,8 +1,8 @@
-import { PushNotifications } from '@capacitor/push-notifications';
-
 import type { MobileApi } from '@/api/client';
 import type { DeviceDescriptor } from '@/types/mobile';
 import type { AppEventBus } from '@/utils/event-bus';
+
+import { PushNotifications } from '@capacitor/push-notifications';
 
 export interface NativePushOptions {
   api: MobileApi;

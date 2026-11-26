@@ -36,35 +36,38 @@ defineEmits<{ retry: [] }>();
 
 <style scoped>
 .error-state {
-  align-items: center;
   display: flex;
+  align-items: center;
   justify-content: center;
   min-height: 45vh;
   padding: 24px;
 }
+
 .actions {
-  align-items: center;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  align-items: center;
   text-align: center;
 }
+
 .hint {
-  color: var(--van-text-color-2);
+  max-width: 280px;
   font-size: 13px;
   line-height: 1.6;
-  max-width: 280px;
+  color: var(--van-text-color-2);
 }
+
 .retry-button {
+  display: inline-flex;
+  gap: 5px;
   align-items: center;
+  min-height: 38px;
+  padding: 0 20px;
+  font-size: 14px;
+  color: #fff;
   background: var(--van-primary-color);
   border: 0;
   border-radius: 6px;
-  color: #fff;
-  display: inline-flex;
-  font-size: 14px;
-  gap: 5px;
-  min-height: 38px;
-  padding: 0 20px;
 }
 </style>

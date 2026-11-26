@@ -28,7 +28,7 @@ export function toLeaveBusinessId(id: number | string): string {
 export function calculateLeaveDays(
   startDate: string,
   endDate: string,
-): number | null {
+): null | number {
   const start = parseCalendarDate(startDate);
   const end = parseCalendarDate(endDate);
   if (!start || !end || end.getTime() < start.getTime()) return null;
@@ -49,7 +49,7 @@ export function buildLeaveStartRequest(leave: LeaveVO): StartWorkFlowReqData {
 }
 
 export function normalizeLeaveValues(
-  value: LeaveVO | LeaveFormValues,
+  value: LeaveFormValues | LeaveVO,
 ): LeaveFormValues {
   return {
     endDate: value.endDate,

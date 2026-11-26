@@ -1,3 +1,43 @@
+<script setup lang="ts">
+import type { MobileActionSheetAction, MobileActionSheetProps } from '../types';
+
+import { ActionSheet as VanActionSheet } from 'vant/es/action-sheet';
+
+const props = withDefaults(defineProps<MobileActionSheetProps>(), {
+  modelValue: false,
+  actions: () => [],
+  cancelText: '取消',
+  closeable: true,
+  closeIcon: 'cross',
+  round: true,
+  overlay: true,
+  lockScroll: true,
+  lazyRender: true,
+  closeOnClickOverlay: true,
+  closeOnClickAction: true,
+  closeOnPopstate: true,
+  safeAreaInsetBottom: true,
+});
+
+const emit = defineEmits<{
+  cancel: [];
+  close: [];
+  closed: [];
+  open: [];
+  opened: [];
+  select: [action: MobileActionSheetAction, index: number];
+  'update:modelValue': [visible: boolean];
+}>();
+
+function handleSelect(action: MobileActionSheetAction) {
+  const index = props.actions.findIndex(
+    (candidate) =>
+      candidate.name === action.name && candidate.subname === action.subname,
+  );
+  emit('select', action, index);
+}
+</script>
+
 <template>
   <VanActionSheet
     class="mud-mobile-action-sheet"
@@ -29,42 +69,3 @@
     @closed="emit('closed')"
   />
 </template>
-
-<script setup lang="ts">
-import { ActionSheet as VanActionSheet } from 'vant/es/action-sheet';
-import type { MobileActionSheetAction, MobileActionSheetProps } from '../types';
-
-const props = withDefaults(defineProps<MobileActionSheetProps>(), {
-  modelValue: false,
-  actions: () => [],
-  cancelText: '取消',
-  closeable: true,
-  closeIcon: 'cross',
-  round: true,
-  overlay: true,
-  lockScroll: true,
-  lazyRender: true,
-  closeOnClickOverlay: true,
-  closeOnClickAction: true,
-  closeOnPopstate: true,
-  safeAreaInsetBottom: true,
-});
-
-const emit = defineEmits<{
-  'update:modelValue': [visible: boolean];
-  select: [action: MobileActionSheetAction, index: number];
-  cancel: [];
-  open: [];
-  opened: [];
-  close: [];
-  closed: [];
-}>();
-
-function handleSelect(action: MobileActionSheetAction) {
-  const index = props.actions.findIndex(
-    (candidate) =>
-      candidate.name === action.name && candidate.subname === action.subname,
-  );
-  emit('select', action, index);
-}
-</script>

@@ -1,8 +1,8 @@
+import type { DeviceDescriptor } from '@/types/mobile';
+
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Device } from '@capacitor/device';
-
-import type { DeviceDescriptor } from '@/types/mobile';
 
 export function browserDeviceDescriptor(
   deviceId: string,

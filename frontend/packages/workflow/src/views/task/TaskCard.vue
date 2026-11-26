@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import type { WorkflowListItem } from '../../core/index.js';
+
 import { computed } from 'vue';
+
 import { Checkbox, Tag, Tooltip } from 'antdv-next';
 
 import { projectWorkflowTaskCard } from '../../core/index.js';
-import type { WorkflowListItem } from '../../core/index.js';
 
 const props = defineProps<{
   active?: boolean;
@@ -26,8 +28,8 @@ function open(): void {
 
 <template>
   <div
+    class="group relative cursor-pointer rounded-lg border bg-[var(--ant-color-bg-container)] p-4 transition-all"
     :class="[
-      'group relative cursor-pointer rounded-lg border bg-[var(--ant-color-bg-container)] p-4 transition-all',
       active
         ? 'border-[var(--ant-color-primary)] shadow-[0_0_0_1px_var(--ant-color-primary)]'
         : 'border-[var(--ant-color-border-secondary)] hover:border-[var(--ant-color-primary-border-hover)] hover:shadow-md',

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { DeviceDescriptor, UserDevice } from '@/types/mobile';
+
 import { computed, onMounted, ref } from 'vue';
 
 import {
@@ -14,11 +16,10 @@ import {
 import { ErrorState } from '@/components/ErrorState';
 import { PageHeader } from '@/components/PageHeader';
 import { getDeviceDescriptor } from '@/native/device';
-import type { DeviceDescriptor, UserDevice } from '@/types/mobile';
-import { formatDateTime } from '@/utils/format';
-import { errorMessage } from '@/utils/errors';
-import { useMobileApi, useNetwork, useSession } from '@/utils/inject';
 import { mobileConfig } from '@/runtime';
+import { errorMessage } from '@/utils/errors';
+import { formatDateTime } from '@/utils/format';
+import { useMobileApi, useNetwork, useSession } from '@/utils/inject';
 
 const api = useMobileApi();
 const session = useSession();
@@ -145,74 +146,85 @@ onMounted(() => void load());
 .devices-page {
   min-height: 100vh;
 }
+
 .device-note {
-  align-items: flex-start;
-  background: #edf5ff;
-  color: #47648a;
   display: flex;
-  font-size: 12px;
   gap: 8px;
-  line-height: 1.6;
+  align-items: flex-start;
   padding: 12px 16px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #47648a;
+  background: #edf5ff;
 }
+
 .device-note p {
   margin: 0;
 }
+
 .current-device {
-  align-items: center;
-  background: #fff;
   display: flex;
   gap: 12px;
-  margin-top: 12px;
-  padding: 18px 16px;
-}
-.device-icon {
   align-items: center;
-  background: #edf5ff;
-  border-radius: 10px;
-  color: var(--van-primary-color);
+  padding: 18px 16px;
+  margin-top: 12px;
+  background: #fff;
+}
+
+.device-icon {
   display: flex;
-  height: 48px;
+  align-items: center;
   justify-content: center;
   width: 48px;
+  height: 48px;
+  color: var(--van-primary-color);
+  background: #edf5ff;
+  border-radius: 10px;
 }
+
 .current-device h3 {
-  align-items: center;
   display: flex;
-  font-size: 15px;
   gap: 8px;
+  align-items: center;
   margin: 0 0 5px;
+  font-size: 15px;
 }
+
 .current-device p {
-  color: var(--van-text-color-2);
-  font-size: 11px;
   margin: 0;
-}
-.loading {
+  font-size: 11px;
   color: var(--van-text-color-2);
+}
+
+.loading {
   display: block;
-  font-size: 13px;
   padding: 60px;
+  font-size: 13px;
+  color: var(--van-text-color-2);
   text-align: center;
 }
+
 .device-title {
-  align-items: center;
   display: flex;
   gap: 8px;
+  align-items: center;
 }
+
 .device-title strong {
   font-size: 14px;
 }
+
 .device-os {
-  color: var(--van-text-color-2);
   display: block;
-  font-size: 10px;
   margin-top: 5px;
+  font-size: 10px;
+  color: var(--van-text-color-2);
 }
+
 .empty-text {
-  color: var(--van-text-color-3);
-  font-size: 12px;
   padding: 28px;
+  font-size: 12px;
+  color: var(--van-text-color-3);
   text-align: center;
 }
 </style>

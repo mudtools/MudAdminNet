@@ -1,12 +1,16 @@
+import type { DialogAction, DialogOptions } from 'vant/es/dialog/types';
+
 import type { MobileActionSheetAction, MobileActionSheetProps } from '../types';
+
+import { createApp, h, ref } from 'vue';
+
 import {
   closeDialog as closeVanDialog,
   showConfirmDialog as showVanConfirmDialog,
   showDialog as showVanDialog,
 } from 'vant/es/dialog';
-import type { DialogOptions, DialogAction } from 'vant/es/dialog/types';
+
 import MobileActionSheet from '../components/mobile-action-sheet.vue';
-import { createApp, h, ref } from 'vue';
 
 interface ActionSheetState {
   visible: boolean;
@@ -57,7 +61,7 @@ function ensureHost() {
 
 export interface MobileActionSheetOptions extends Omit<
   MobileActionSheetProps,
-  'modelValue' | 'onUpdate:modelValue' | 'onSelect'
+  'modelValue' | 'onSelect' | 'onUpdate:modelValue'
 > {
   actions: MobileActionSheetAction[];
   onSelect?: (action: MobileActionSheetAction, index: number) => void;

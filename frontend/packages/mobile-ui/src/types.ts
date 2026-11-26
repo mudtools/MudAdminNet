@@ -1,17 +1,20 @@
-import type { CSSProperties, HTMLAttributes, TeleportProps } from 'vue';
 import type {
   FieldAutosizeConfig,
   FieldClearTrigger,
   FieldEnterKeyHint,
   FieldFormatTrigger,
-  FieldRule as VanFieldRule,
   FieldTextAlign,
   FieldType,
   FieldValidateTrigger,
+  FieldRule as VanFieldRule,
 } from 'vant/es/field';
-import type { Numeric as PickerNumeric } from 'vant/es/utils';
-import type { Interceptor as VanInterceptor } from 'vant/es/utils';
 import type { ListDirection, ListInstance } from 'vant/es/list';
+import type {
+  Numeric as PickerNumeric,
+  Interceptor as VanInterceptor,
+} from 'vant/es/utils';
+
+import type { CSSProperties, HTMLAttributes, TeleportProps } from 'vue';
 
 export interface MobilePageProps {
   /** 导航栏由页面自行渲染，避免嵌套重复占位。 */
@@ -43,24 +46,24 @@ export interface MobileNavBarProps {
 }
 
 export type MobileTabbarItem = {
-  /** 必填，作为 v-model 与路由匹配值。 */
-  name: string | number;
-  icon?: string;
   /** 选中图标，未传时使用 icon。 */
   activeIcon?: string;
+  badge?: number | string;
+  disabled?: boolean;
+  dot?: boolean;
+  icon?: string;
   /** 可读标题，也用作无图标时的显示文本。 */
   label: string;
+  /** 必填，作为 v-model 与路由匹配值。 */
+  name: number | string;
+  replace?: boolean;
   /** hash 路由地址。 */
   to?: string;
   url?: string;
-  replace?: boolean;
-  badge?: string | number;
-  dot?: boolean;
-  disabled?: boolean;
 };
 
 export interface MobileTabbarProps {
-  modelValue: string | number;
+  modelValue: number | string;
   items: MobileTabbarItem[];
   route?: boolean;
   fixed?: boolean;
@@ -70,7 +73,7 @@ export interface MobileTabbarProps {
   activeColor?: string;
   inactiveColor?: string;
   safeAreaInsetBottom?: boolean | null;
-  beforeChange?: (active: string | number) => boolean | Promise<boolean>;
+  beforeChange?: (active: number | string) => boolean | Promise<boolean>;
 }
 
 export interface MobileListProps {
@@ -80,12 +83,12 @@ export interface MobileListProps {
   disabled?: boolean;
   offset?: number | string;
   errorText?: string;
-  loadingText?: string | null;
+  loadingText?: null | string;
   finishedText?: string;
   direction?: ListDirection;
   immediateCheck?: boolean;
   /** 滚动容器；默认使用页面内容容器。 */
-  scroller?: Element | string | null;
+  scroller?: Element | null | string;
   onLoad?: () => void;
   'onUpdate:loading'?: (loading: boolean) => void;
   'onUpdate:error'?: (error: boolean) => void;
@@ -104,7 +107,7 @@ export interface MobilePullRefreshProps {
   pullDistance?: number | string;
   successDuration?: number | string;
   animationDuration?: number | string;
-  onRefresh?: () => void | Promise<void>;
+  onRefresh?: () => Promise<void> | void;
   'onUpdate:modelValue'?: (refreshing: boolean) => void;
 }
 
@@ -112,17 +115,17 @@ export interface MobileFormProps {
   colon?: boolean;
   disabled?: boolean;
   readonly?: boolean;
-  required?: boolean | 'auto';
+  required?: 'auto' | boolean;
   showError?: boolean;
   labelWidth?: number | string;
-  labelAlign?: 'left' | 'center' | 'right' | 'top';
-  inputAlign?: 'left' | 'center' | 'right';
+  labelAlign?: 'center' | 'left' | 'right' | 'top';
+  inputAlign?: 'center' | 'left' | 'right';
   scrollToError?: boolean;
   scrollToErrorPosition?: ScrollLogicalPosition;
   validateFirst?: boolean;
   submitOnEnter?: boolean;
   showErrorMessage?: boolean;
-  errorMessageAlign?: 'left' | 'center' | 'right';
+  errorMessageAlign?: 'center' | 'left' | 'right';
   validateTrigger?: MobileFieldValidateTrigger | MobileFieldValidateTrigger[];
   onSubmit?: () => void;
   onFailed?: () => void;
@@ -140,13 +143,13 @@ export type MobileFieldEnterKeyHint = FieldEnterKeyHint;
 export interface MobileFieldProps {
   id?: string;
   name?: string;
-  modelValue: string | number;
+  modelValue: number | string;
   label?: string;
   title?: string;
   placeholder?: string;
   type?: MobileFieldType;
   rows?: number | string;
-  required?: boolean | 'auto';
+  required?: 'auto' | boolean;
   rules?: MobileFieldRule[];
   disabled?: boolean;
   readonly?: boolean;
@@ -165,8 +168,8 @@ export interface MobileFieldProps {
   isLink?: boolean;
   clickable?: boolean | null;
   labelWidth?: number | string;
-  labelAlign?: 'left' | 'center' | 'right' | 'top';
-  inputAlign?: 'left' | 'center' | 'right';
+  labelAlign?: 'center' | 'left' | 'right' | 'top';
+  inputAlign?: 'center' | 'left' | 'right';
   colon?: boolean;
   error?: boolean;
   errorMessage?: string;
@@ -181,12 +184,12 @@ export interface MobileFieldProps {
   clearTrigger?: MobileFieldClearTrigger;
   formatTrigger?: MobileFieldFormatTrigger;
   formatter?: (value: string) => string;
-  arrowDirection?: 'left' | 'right' | 'up' | 'down';
+  arrowDirection?: 'down' | 'left' | 'right' | 'up';
   valueClass?: unknown;
   labelClass?: unknown;
   titleClass?: unknown;
-  titleStyle?: string | CSSProperties;
-  'onUpdate:modelValue'?: (value: string | number) => void;
+  titleStyle?: CSSProperties | string;
+  'onUpdate:modelValue'?: (value: number | string) => void;
   onFocus?: () => void;
   onBlur?: () => void;
   onClear?: () => void;
@@ -196,8 +199,8 @@ export interface MobileFieldProps {
 }
 
 export interface MobilePickerOption {
-  text: string | number;
-  value: string | number;
+  text: number | string;
+  value: number | string;
   disabled?: boolean;
   children?: MobilePickerOption[];
   className?: unknown;
@@ -217,7 +220,7 @@ export interface MobilePickerProps {
   allowHtml?: boolean;
   columnsFieldNames?: MobilePickerFieldNames;
   showToolbar?: boolean;
-  toolbarPosition?: 'top' | 'bottom';
+  toolbarPosition?: 'bottom' | 'top';
   cancelButtonText?: string;
   confirmButtonText?: string;
   optionHeight?: number | string;
@@ -254,7 +257,7 @@ export interface MobilePopupProps {
   round?: boolean;
   closeable?: boolean;
   closeIcon?: string;
-  closeIconPosition?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  closeIconPosition?: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
   title?: string;
   zIndex?: number | string;
   overlay?: boolean;
@@ -278,7 +281,7 @@ export interface MobilePopupProps {
 }
 
 export type MobilePopupPosition =
-  'top' | 'right' | 'bottom' | 'left' | 'center';
+  'bottom' | 'center' | 'left' | 'right' | 'top';
 
 export interface MobileActionSheetAction {
   name: string;
@@ -326,8 +329,8 @@ export interface MobileUploaderProps {
   /** 仅由应用适配器消费，需返回 Vant UploaderFileListItem。 */
   customUpload?: (
     file: File,
-  ) => Promise<MobileUploaderFile> | MobileUploaderFile;
-  name?: string | number;
+  ) => MobileUploaderFile | Promise<MobileUploaderFile>;
+  name?: number | string;
   accept?: string;
   capture?: string;
   multiple?: boolean;
@@ -336,14 +339,14 @@ export interface MobileUploaderProps {
   lazyLoad?: boolean;
   maxCount?: number | string;
   maxSize?: MobileUploaderMaxSize;
-  resultType?: 'dataUrl' | 'text' | 'file';
+  resultType?: 'dataUrl' | 'file' | 'text';
   imageFit?: CSSProperties['objectFit'];
   uploadIcon?: string;
   uploadText?: string;
   deletable?: boolean;
   reupload?: boolean;
   showUpload?: boolean;
-  previewSize?: number | string | [number | string, number | string];
+  previewSize?: [number | string, number | string] | number | string;
   previewImage?: boolean;
   previewFullImage?: boolean;
   beforeRead?: MobileUploaderBeforeRead;
@@ -352,7 +355,7 @@ export interface MobileUploaderProps {
   'onUpdate:modelValue'?: (files: MobileUploaderFile[]) => void;
   onDelete?: (
     file: MobileUploaderFile,
-    detail: { name: string | number; index: number },
+    detail: { index: number; name: number | string },
   ) => void;
   onOversize?: (file: File) => void;
   onClickUpload?: () => void;
@@ -363,7 +366,7 @@ export interface MobileUploaderProps {
   onUploadError?: (error: unknown, file: File) => void;
 }
 
-export type MobileUploaderMaxSize = number | string | ((file: File) => boolean);
+export type MobileUploaderMaxSize = ((file: File) => boolean) | number | string;
 
 export interface MobileUploaderFile {
   url?: string;
@@ -371,7 +374,7 @@ export interface MobileUploaderFile {
   objectUrl?: string;
   content?: string;
   isImage?: boolean;
-  status?: '' | 'uploading' | 'done' | 'failed';
+  status?: '' | 'done' | 'failed' | 'uploading';
   message?: string;
   imageFit?: CSSProperties['objectFit'];
   deletable?: boolean;
@@ -383,12 +386,12 @@ export interface MobileUploaderFile {
 
 export type MobileUploaderBeforeRead = (
   file: File | File[],
-  detail: { name: string | number; index: number },
-) => boolean | undefined | Promise<File | File[] | undefined>;
+  detail: { index: number; name: number | string },
+) => boolean | Promise<File | File[] | undefined> | undefined;
 
 export type MobileUploaderAfterRead = (
   item: MobileUploaderFile | MobileUploaderFile[],
-  detail: { name: string | number; index: number },
+  detail: { index: number; name: number | string },
 ) => void;
 
 export type MobileUploaderInterceptor = VanInterceptor;
@@ -399,7 +402,7 @@ export interface MobileDialogProps {
   message?: string;
   width?: number | string;
   theme?: 'default' | 'round-button';
-  messageAlign?: 'left' | 'center' | 'right' | 'justify';
+  messageAlign?: 'center' | 'justify' | 'left' | 'right';
   zIndex?: number | string;
   overlay?: boolean;
   duration?: number | string;
@@ -421,30 +424,30 @@ export interface MobileDialogProps {
   /** 返回 false 或拒绝 Promise 可阻止关闭。 */
   beforeClose?: MobileDialogInterceptor;
   'onUpdate:modelValue'?: (visible: boolean) => void;
-  onConfirm?: () => void | Promise<void>;
-  onCancel?: () => void | Promise<void>;
+  onConfirm?: () => Promise<void> | void;
+  onCancel?: () => Promise<void> | void;
 }
 
 export type MobileDialogInterceptor = VanInterceptor;
 
 export interface MobileConfirmDialogOptions extends Omit<
   MobileDialogProps,
-  'modelValue' | 'onCancel' | 'onConfirm' | 'beforeClose'
+  'beforeClose' | 'modelValue' | 'onCancel' | 'onConfirm'
 > {
   message: string;
-  onConfirm?: () => void | Promise<void>;
-  onCancel?: () => void | Promise<void>;
+  onConfirm?: () => Promise<void> | void;
+  onCancel?: () => Promise<void> | void;
   beforeClose?: MobileDialogInterceptor;
 }
 
 export interface MobileToastProps {
   modelValue: boolean;
-  message: string | number;
-  type?: 'text' | 'loading' | 'success' | 'fail';
+  message: number | string;
+  type?: 'fail' | 'loading' | 'success' | 'text';
   icon?: string;
   iconSize?: number | string;
   duration?: number;
-  position?: 'top' | 'middle' | 'bottom';
+  position?: 'bottom' | 'middle' | 'top';
   teleport?: TeleportProps['to'];
   wordBreak?: 'break-all' | 'break-word' | 'normal';
   loadingType?: 'circular' | 'spinner';
@@ -467,9 +470,9 @@ export type MobileToastType = Exclude<MobileToastVariant, 'text'>;
 
 export interface MobileToastOptions extends Omit<
   MobileToastProps,
-  'modelValue' | 'message' | 'onUpdate:modelValue' | 'onClose'
+  'message' | 'modelValue' | 'onClose' | 'onUpdate:modelValue'
 > {
-  message: string | number;
+  message: number | string;
   type?: MobileToastVariant;
   onClose?: () => void;
 }
@@ -484,11 +487,11 @@ export interface MobileActionBarAction {
   text: string;
   icon?: string;
   color?: string;
-  type?: 'default' | 'primary' | 'success' | 'warning' | 'danger';
+  type?: 'danger' | 'default' | 'primary' | 'success' | 'warning';
   disabled?: boolean;
   loading?: boolean;
   /** 异步点击统一加载直到 settle，防止重复办理。 */
-  onClick?: () => void | Promise<void>;
+  onClick?: () => Promise<void> | void;
   /** 兼容 Vant 的 hash/url 跳转；与 onClick 同时存在时仅执行 onClick。 */
   to?: string;
   url?: string;
@@ -512,7 +515,7 @@ export interface MobileSafeAreaInsets {
 }
 
 export interface MobileDeviceInfo {
-  platform: 'ios' | 'android' | 'h5' | 'unknown';
+  platform: 'android' | 'h5' | 'ios' | 'unknown';
   isNative: boolean;
   isIos: boolean;
   isAndroid: boolean;
@@ -526,7 +529,7 @@ export interface MobileDeviceInfo {
 }
 
 export interface NativeDeviceInfo {
-  platform: 'ios' | 'android' | 'web' | 'unknown';
+  platform: 'android' | 'ios' | 'unknown' | 'web';
   operatingSystem?: string;
   model?: string;
   androidSDKVersion?: number;

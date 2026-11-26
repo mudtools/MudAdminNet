@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import type { WorkflowApiResolver } from './api.js';
+
 import { provide } from 'vue';
 
-import type { WorkflowApiResolver } from './api.js';
 import { workflowContextKey } from './context.js';
 
 const props = defineProps<{

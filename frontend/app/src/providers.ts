@@ -1,9 +1,9 @@
-import type { ApplicationRuntime } from '@mud/core';
-import type { AppEventBus } from '@/utils/event-bus';
 import type { MobileApi } from '@/api/client';
+import type { NetworkMonitor } from '@/composables/network';
 import type { MobileProjectionResolver } from '@/services/mobile-projection';
 import type { SessionController } from '@/session/controller';
-import type { NetworkMonitor } from '@/composables/network';
+import type { AppEventBus } from '@/utils/event-bus';
+import type { ApplicationRuntime } from '@mud/core';
 
 import {
   eventBusKey,

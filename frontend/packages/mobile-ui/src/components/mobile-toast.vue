@@ -1,3 +1,35 @@
+<script setup lang="ts">
+import type { MobileToastProps } from '../types';
+
+import { Toast as VanToast } from 'vant/es/toast';
+
+const props = withDefaults(defineProps<MobileToastProps>(), {
+  modelValue: false,
+  message: '',
+  type: 'text',
+  duration: 2000,
+  position: 'middle',
+  loadingType: 'circular',
+  forbidClick: false,
+  closeOnClick: false,
+  closeOnClickOverlay: false,
+  overlay: false,
+});
+
+const emit = defineEmits<{
+  close: [];
+  'update:modelValue': [visible: boolean];
+}>();
+
+function handleUpdate(visible: boolean) {
+  emit('update:modelValue', visible);
+  if (!visible) {
+    props.onClose?.();
+    emit('close');
+  }
+}
+</script>
+
 <template>
   <VanToast
     class="mud-mobile-toast"
@@ -24,34 +56,3 @@
     @update:show="handleUpdate"
   />
 </template>
-
-<script setup lang="ts">
-import { Toast as VanToast } from 'vant/es/toast';
-import type { MobileToastProps } from '../types';
-
-const props = withDefaults(defineProps<MobileToastProps>(), {
-  modelValue: false,
-  message: '',
-  type: 'text',
-  duration: 2000,
-  position: 'middle',
-  loadingType: 'circular',
-  forbidClick: false,
-  closeOnClick: false,
-  closeOnClickOverlay: false,
-  overlay: false,
-});
-
-const emit = defineEmits<{
-  'update:modelValue': [visible: boolean];
-  close: [];
-}>();
-
-function handleUpdate(visible: boolean) {
-  emit('update:modelValue', visible);
-  if (!visible) {
-    props.onClose?.();
-    emit('close');
-  }
-}
-</script>

@@ -64,7 +64,7 @@ export type WorkflowTaskPanel = 'copies' | 'finished' | 'instances' | 'waiting';
 export type WorkflowFormLoadSource = 'history' | 'instance' | 'task';
 
 export interface WorkflowExecutionForm {
-  form?: null | FlowFormVo;
+  form?: FlowFormVo | null;
   data?: unknown;
   nodeKind?: string;
   fieldPermissions?: null | Record<string, string> | string;

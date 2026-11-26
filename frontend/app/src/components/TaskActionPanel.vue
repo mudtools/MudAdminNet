@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-
-import { Button, Field, Popup, Toast } from '@/adapters/mobile-ui';
 import type {
   MobileTaskActionResult,
   MobileTaskDetail,
   TaskActionType,
 } from '@/types/mobile';
+
+import { computed, ref } from 'vue';
+
+import { Button, Field, Popup, Toast } from '@/adapters/mobile-ui';
 import { errorMessage, TaskStaleError } from '@/utils/errors';
 import { createIdempotencyKey } from '@/utils/idempotency';
 import { useNetwork, useProjection } from '@/utils/inject';
@@ -23,7 +24,7 @@ const error = ref('');
 const opinion = ref('');
 const transferOpen = ref(false);
 const targetUserId = ref('');
-const pending = ref<{ fingerprint: string; key: string } | null>(null);
+const pending = ref<null | { fingerprint: string; key: string }>(null);
 const allowed = computed(
   () => new Set(props.task.actions.map((action) => action.type)),
 );
@@ -197,66 +198,76 @@ function isWriteRetrySafe(reason: unknown) {
 
 <style scoped>
 .action-panel {
+  position: sticky;
+  bottom: calc(50px + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 10px 12px 14px;
   background: #fff;
   border-top: 1px solid #eee;
-  bottom: calc(50px + env(safe-area-inset-bottom));
-  box-sizing: border-box;
-  left: 0;
-  padding: 10px 12px 14px;
-  position: sticky;
-  z-index: 5;
 }
+
 .buttons {
   display: flex;
   gap: 8px;
   margin-top: 10px;
 }
+
 .buttons :deep(.van-button) {
   flex: 1;
 }
+
 .action-error {
-  color: var(--van-danger-color);
+  margin: 4px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  margin: 4px 0 0;
+  color: var(--van-danger-color);
 }
+
 .transfer-panel {
   max-height: 70vh;
-  overflow-y: auto;
   padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+  overflow-y: auto;
 }
+
 .transfer-panel h3 {
-  font-size: 17px;
   margin: 0 0 8px;
+  font-size: 17px;
   text-align: center;
 }
+
 .hint {
-  color: var(--van-text-color-2);
+  margin: 0 0 12px;
   font-size: 12px;
   line-height: 1.6;
-  margin: 0 0 12px;
+  color: var(--van-text-color-2);
 }
+
 .target {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  margin-top: 8px;
+  font-size: 14px;
   background: #f7f8fa;
   border: 1px solid transparent;
   border-radius: 8px;
-  display: flex;
-  font-size: 14px;
-  justify-content: space-between;
-  margin-top: 8px;
-  min-height: 44px;
-  padding: 0 12px;
-  width: 100%;
 }
+
 .target span {
-  color: var(--van-text-color-2);
   font-size: 12px;
+  color: var(--van-text-color-2);
 }
+
 .target.selected {
   background: #edf5ff;
   border-color: var(--van-primary-color);
 }
+
 .target.selected span {
   color: var(--van-primary-color);
 }

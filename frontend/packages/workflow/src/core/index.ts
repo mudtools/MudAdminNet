@@ -17,5 +17,5 @@ export * from './property-format.js';
 export * from './runtime-types.js';
 export * from './task-actions.js';
 export * from './use-preview-model.js';
-export * from './workflow-projection.js';
 export { default as workflowFormControls } from './workflow-form-controls.json';
+export * from './workflow-projection.js';

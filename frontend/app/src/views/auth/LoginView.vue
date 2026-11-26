@@ -117,79 +117,90 @@ function relogin() {
 
 <style scoped>
 .login-page {
-  background: linear-gradient(180deg, #eaf3ff 0, #f7f8fa 42%);
   box-sizing: border-box;
   min-height: 100vh;
   padding: calc(64px + env(safe-area-inset-top)) 22px 32px;
+  background: linear-gradient(180deg, #eaf3ff 0, #f7f8fa 42%);
 }
+
 .brand {
   text-align: center;
 }
+
 .logo {
-  align-items: center;
-  background: var(--van-primary-color);
-  border-radius: 18px;
-  color: #fff;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  margin: 0 auto 16px;
   font-size: 30px;
   font-weight: 700;
-  height: 62px;
-  justify-content: center;
-  margin: 0 auto 16px;
-  width: 62px;
+  color: #fff;
+  background: var(--van-primary-color);
+  border-radius: 18px;
 }
+
 h1 {
-  color: #17233d;
-  font-size: 26px;
   margin: 0 0 6px;
+  font-size: 26px;
+  color: #17233d;
 }
+
 .brand p {
-  color: var(--van-text-color-2);
-  font-size: 14px;
   margin: 0;
+  font-size: 14px;
+  color: var(--van-text-color-2);
 }
+
 .login-form {
+  padding: 8px 16px 20px;
+  margin-top: 34px;
   background: #fff;
   border-radius: 14px;
   box-shadow: 0 8px 30px rgb(22 119 255 / 8%);
-  margin-top: 34px;
-  padding: 8px 16px 20px;
 }
+
 .login-form :deep(.van-cell) {
   min-height: 56px;
 }
+
 .form-error {
-  color: var(--van-danger-color);
+  margin: 8px 0;
   font-size: 13px;
   line-height: 1.5;
-  margin: 8px 0;
+  color: var(--van-danger-color);
 }
+
 .identity {
-  align-items: center;
-  color: var(--van-text-color-2);
   display: flex;
   flex-direction: column;
-  font-size: 12px;
   gap: 5px;
+  align-items: center;
   margin-top: 18px;
-}
-.expired-tip {
-  color: var(--van-text-color-2);
   font-size: 12px;
+  color: var(--van-text-color-2);
+}
+
+.expired-tip {
   margin-top: 24px;
+  font-size: 12px;
+  color: var(--van-text-color-2);
   text-align: center;
 }
+
 .expired-tip button,
 .offline-action {
-  border: 0;
   color: var(--van-primary-color);
+  border: 0;
 }
+
 .offline-action {
-  align-items: center;
-  background: none;
   display: flex;
-  font-size: 12px;
   gap: 4px;
+  align-items: center;
   margin: 18px auto 0;
+  font-size: 12px;
+  background: none;
 }
 </style>

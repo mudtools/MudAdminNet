@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { MobileTaskActionResult, MobileTaskDetail } from '@/types/mobile';
+
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -13,14 +15,13 @@ import {
 import { ErrorState } from '@/components/ErrorState';
 import { PageHeader } from '@/components/PageHeader';
 import { TaskActionPanel } from '@/components/TaskActionPanel';
-import type { MobileTaskActionResult, MobileTaskDetail } from '@/types/mobile';
+import { errorMessage } from '@/utils/errors';
 import {
   displayValue,
   formatBytes,
   formatDateTime,
   safeHttpUrl,
 } from '@/utils/format';
-import { errorMessage } from '@/utils/errors';
 import {
   useAppEventBus,
   useMobileApi,
@@ -218,90 +219,107 @@ onBeforeUnmount(() => {
   min-height: 100vh;
   padding-bottom: 24px;
 }
+
 .loading {
-  color: var(--van-text-color-2);
   display: flex;
-  font-size: 13px;
   gap: 8px;
   justify-content: center;
   padding: 60px 0;
+  font-size: 13px;
+  color: var(--van-text-color-2);
 }
+
 .detail-hero {
-  background: #fff;
   padding: 20px 16px;
+  background: #fff;
 }
+
 .title-row {
-  align-items: flex-start;
   display: flex;
   gap: 12px;
+  align-items: flex-start;
   justify-content: space-between;
 }
+
 .title-row h1 {
   flex: 1;
+  margin: 0;
   font-size: 20px;
   line-height: 1.45;
-  margin: 0;
 }
+
 .detail-hero > p {
-  color: var(--van-primary-color);
-  font-size: 13px;
   margin: 10px 0;
+  font-size: 13px;
+  color: var(--van-primary-color);
 }
+
 .meta {
-  color: var(--van-text-color-2);
   display: flex;
   flex-wrap: wrap;
-  font-size: 12px;
   gap: 6px 16px;
+  font-size: 12px;
+  color: var(--van-text-color-2);
 }
+
 .invalid {
+  padding: 9px;
+  color: var(--van-danger-color) !important;
   background: #fff1f0;
   border-radius: 6px;
-  color: var(--van-danger-color) !important;
-  padding: 9px;
 }
+
 .detail-section {
   margin-top: 12px;
 }
+
 .section-title {
-  align-items: center;
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding: 6px 16px;
 }
+
 .section-title h2 {
-  font-size: 15px;
   margin: 0;
+  font-size: 15px;
 }
+
 .section-title > span {
+  font-size: 12px;
   color: var(--van-text-color-3);
-  font-size: 12px;
 }
+
 .form-section-title {
-  background: #f7f8fa;
-  color: var(--van-text-color-2);
-  font-size: 12px;
   padding: 8px 16px;
+  font-size: 12px;
+  color: var(--van-text-color-2);
+  background: #f7f8fa;
 }
+
 .field-label {
   flex: 0 0 94px;
 }
+
 .field-value {
   color: var(--van-text-color);
   text-align: right;
 }
+
 .attachments {
   background: #fff;
 }
+
 .attachments a {
-  align-items: center;
-  border-bottom: 1px solid #f5f5f5;
-  color: inherit;
   display: flex;
   gap: 10px;
+  align-items: center;
   padding: 12px 16px;
+  color: inherit;
   text-decoration: none;
+  border-bottom: 1px solid #f5f5f5;
 }
+
 .attachments a > span {
   display: flex;
   flex: 1;
@@ -309,79 +327,92 @@ onBeforeUnmount(() => {
   gap: 4px;
   min-width: 0;
 }
+
 .attachments strong {
-  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 13px;
   white-space: nowrap;
 }
+
 .attachments small {
-  color: var(--van-text-color-3);
   font-size: 11px;
-}
-.empty-text {
   color: var(--van-text-color-3);
-  font-size: 12px;
-  margin: 0;
+}
+
+.empty-text {
   padding: 18px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--van-text-color-3);
   text-align: center;
 }
+
 .timeline {
-  background: #fff;
-  list-style: none;
-  margin: 0;
   padding: 16px;
+  margin: 0;
+  list-style: none;
+  background: #fff;
 }
+
 .timeline li {
+  position: relative;
   display: flex;
   gap: 12px;
   padding-bottom: 20px;
-  position: relative;
 }
+
 .timeline li:not(:last-child)::before {
-  background: #e8e8e8;
-  bottom: 0;
-  content: '';
-  left: 4px;
   position: absolute;
   top: 12px;
+  bottom: 0;
+  left: 4px;
   width: 1px;
+  content: '';
+  background: #e8e8e8;
 }
+
 .dot {
-  background: var(--van-primary-color);
-  border-radius: 50%;
   flex: 0 0 9px;
   height: 9px;
   margin-top: 4px;
+  background: var(--van-primary-color);
+  border-radius: 50%;
 }
+
 .timeline li > div {
   flex: 1;
 }
+
 .timeline strong {
   display: block;
   font-size: 13px;
 }
+
 .timeline time {
-  color: var(--van-text-color-3);
   display: block;
-  font-size: 11px;
   margin-top: 4px;
+  font-size: 11px;
+  color: var(--van-text-color-3);
 }
+
 .timeline p {
-  color: var(--van-text-color-2);
+  margin: 7px 0 0;
   font-size: 12px;
   line-height: 1.6;
-  margin: 7px 0 0;
+  color: var(--van-text-color-2);
 }
+
 .refresh-error {
-  color: var(--van-danger-color);
-  font-size: 12px;
   padding: 0 16px;
-}
-.readonly-footer {
-  color: var(--van-text-color-3);
   font-size: 12px;
+  color: var(--van-danger-color);
+}
+
+.readonly-footer {
   padding: 30px 16px 20px;
+  font-size: 12px;
+  color: var(--van-text-color-3);
   text-align: center;
 }
 </style>

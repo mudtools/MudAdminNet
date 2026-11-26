@@ -1,3 +1,5 @@
+import type { LeaveVO } from '../runtime-types.js';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,7 +8,6 @@ import {
   parseLeaveId,
   toLeaveBusinessId,
 } from '../leave.js';
-import type { LeaveVO } from '../runtime-types.js';
 
 describe('共享请假纯函数', () => {
   it('业务 ID 在请假模块与工作流之间保持可逆约定', () => {
