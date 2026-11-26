@@ -6,26 +6,31 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Infrastructure.Install;
 
 /// <summary>
-/// 声明式种子落库器：只补缺、不更新、不删除。
+/// 声明式种子落库器：补齐缺失行并按声明对账菜单元数据，不删除。
 /// 安装向导与运行期“同步模块数据”共用同一实现，避免两条写入路径产生行为漂移。
 /// </summary>
 internal static class InstallSeedWriter
 {
-    /// <summary>写入缺失菜单（幂等键：MenuId），返回新增行数。</summary>
-    public static async Task<int> EnsureMenusAsync(IFreeSql fsql, IReadOnlyList<MenuSeed> seeds,
+    /// <summary>
+    /// 补齐缺失菜单，并把已存在菜单的声明字段更新为种子值（幂等键：MenuId）。
+    /// 只处理声明集合内的行；不更新 Perms（契约冻结）与 Status（模块停用治理）。
+    /// </summary>
+    public static async Task<MenuSeedWriteResult> EnsureMenusAsync(IFreeSql fsql, IReadOnlyList<MenuSeed> seeds,
         DateTime now, CancellationToken cancellationToken)
     {
         if (seeds.Count == 0)
         {
-            return 0;
+            return MenuSeedWriteResult.Empty;
         }
 
         var ids = seeds.Select(menu => menu.Id).ToArray();
         var existing = await fsql.Select<SysMenu>()
             .Where(menu => ids.Contains(menu.MenuId))
-            .ToListAsync(menu => menu.MenuId, cancellationToken);
-        var menus = seeds
-            .Where(menu => !existing.Contains(menu.Id))
+            .ToListAsync(cancellationToken);
+        var byId = existing.ToDictionary(menu => menu.MenuId);
+        var seedById = seeds.ToDictionary(menu => menu.Id);
+        var inserted = seeds
+            .Where(menu => !byId.ContainsKey(menu.Id))
             .Select(menu => new SysMenu
             {
                 MenuId = menu.Id,
@@ -45,13 +50,82 @@ internal static class InstallSeedWriter
                 CreateBy = SystemConstants.SuperAdminUserId,
                 CreateTime = now
             }).ToList();
-        if (menus.Count == 0)
+        if (inserted.Count > 0)
         {
-            return 0;
+            await fsql.Insert(inserted).ExecuteAffrowsAsync(cancellationToken);
         }
 
-        await fsql.Insert(menus).ExecuteAffrowsAsync(cancellationToken);
-        return menus.Count;
+        var updated = new List<SysMenu>();
+        foreach (var menu in existing)
+        {
+            if (seedById.TryGetValue(menu.MenuId, out var seed) && ApplyMenuSeed(menu, seed, now))
+            {
+                updated.Add(menu);
+            }
+        }
+        if (updated.Count > 0)
+        {
+            await fsql.Update<SysMenu>().SetSource(updated).ExecuteAffrowsAsync(cancellationToken);
+        }
+
+        return new MenuSeedWriteResult(inserted.Count, updated.Count);
+    }
+
+    /// <summary>把种子声明的菜单字段写入实体；仅在有差异时返回 true。</summary>
+    private static bool ApplyMenuSeed(SysMenu menu, MenuSeed seed, DateTime now)
+    {
+        var path = seed.Path ?? string.Empty;
+        var icon = seed.Icon ?? "#";
+        var visible = seed.Hidden ? "1" : "0";
+        var changed = false;
+
+        if (menu.ParentId != seed.ParentId)
+        {
+            menu.ParentId = seed.ParentId;
+            changed = true;
+        }
+        if (!string.Equals(menu.MenuName, seed.Name, StringComparison.Ordinal))
+        {
+            menu.MenuName = seed.Name;
+            changed = true;
+        }
+        if (menu.OrderNum != seed.Order)
+        {
+            menu.OrderNum = seed.Order;
+            changed = true;
+        }
+        if (!string.Equals(menu.MenuType, seed.Type, StringComparison.Ordinal))
+        {
+            menu.MenuType = seed.Type;
+            changed = true;
+        }
+        if (!string.Equals(menu.Path ?? string.Empty, path, StringComparison.Ordinal))
+        {
+            menu.Path = path;
+            changed = true;
+        }
+        if (!string.Equals(menu.Component, seed.Component, StringComparison.Ordinal))
+        {
+            menu.Component = seed.Component;
+            changed = true;
+        }
+        if (!string.Equals(menu.Visible, visible, StringComparison.Ordinal))
+        {
+            menu.Visible = visible;
+            changed = true;
+        }
+        if (!string.Equals(menu.Icon ?? "#", icon, StringComparison.Ordinal))
+        {
+            menu.Icon = icon;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            menu.UpdateBy = SystemConstants.SuperAdminUserId;
+            menu.UpdateTime = now;
+        }
+        return changed;
     }
 
     /// <summary>
@@ -235,4 +309,10 @@ internal static class InstallSeedWriter
         await fsql.Insert(configs).ExecuteAffrowsAsync(cancellationToken);
         return configs.Count;
     }
+}
+
+/// <summary>菜单元数据写入结果：新增与更新行数。</summary>
+internal readonly record struct MenuSeedWriteResult(int Inserted, int Updated)
+{
+    public static MenuSeedWriteResult Empty => new(0, 0);
 }

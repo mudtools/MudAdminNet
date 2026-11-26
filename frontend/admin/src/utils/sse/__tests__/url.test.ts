@@ -10,7 +10,9 @@ describe('buildSseUrl', () => {
       connectionId: 'conn-1',
     });
 
-    expect(url).toBe('/dev-api/resource/message?clientid=cid&connectionId=conn-1');
+    expect(url).toBe(
+      '/dev-api/resource/message?clientid=cid&connectionId=conn-1',
+    );
   });
 
   it('绝对基地址且带尾部斜杠时不产生双斜杠', () => {
@@ -26,7 +28,9 @@ describe('buildSseUrl', () => {
   });
 
   it('缺少可选参数时省略对应查询串', () => {
-    expect(buildSseUrl({ apiURL: '/dev-api' })).toBe('/dev-api/resource/message');
+    expect(buildSseUrl({ apiURL: '/dev-api' })).toBe(
+      '/dev-api/resource/message',
+    );
     expect(buildSseUrl({ apiURL: 'http://a', clientId: 'cid' })).toBe(
       'http://a/resource/message?clientid=cid',
     );
@@ -40,6 +44,8 @@ describe('buildSseUrl', () => {
   });
 
   it('支持覆盖端点路径', () => {
-    expect(buildSseUrl({ apiURL: '', path: '/custom/sse' })).toBe('/custom/sse');
+    expect(buildSseUrl({ apiURL: '', path: '/custom/sse' })).toBe(
+      '/custom/sse',
+    );
   });
 });

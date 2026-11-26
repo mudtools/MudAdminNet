@@ -742,9 +742,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .ToListAsync();
         Assert.Equal([newAssignee], users.Select(user => user.UserId));
 
-        // 原办理人已无权限
+        // 原办理人已无权限：403（NotPermissionException），不是 500
         _currentUser.LoginUser = User(Initiator);
-        await Assert.ThrowsAsync<ServiceException>(async () => await engine.CompleteAsync(new FlowCompleteBo
+        await Assert.ThrowsAsync<NotPermissionException>(async () => await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "越权"
         }, default));
@@ -2475,7 +2475,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyHis = await SinglePassHisAsync(fsql, applyTask.Id);
         _currentUser.LoginUser = User(ShortApprover);
 
-        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+        var ex = await Assert.ThrowsAsync<NotPermissionException>(async () =>
             await engine.TakeBackAsync(applyHis.Id, null, default));
         Assert.Contains("只有原办理人", ex.Message);
     }
@@ -2547,9 +2547,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .ToListAsync();
         Assert.Equal([CounterSign1], firstUsers.Select(user => user.UserId));
 
-        // 越位办理被拒（后位办理人尚无待办权限）
+        // 越位办理被拒（后位办理人尚无待办权限）：403，不是 500
         _currentUser.LoginUser = User(CounterSign2);
-        await Assert.ThrowsAsync<ServiceException>(async () => await engine.CompleteAsync(new FlowCompleteBo
+        await Assert.ThrowsAsync<NotPermissionException>(async () => await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = seqTask.Id, SkipType = WorkflowSkipType.Pass
         }, default));

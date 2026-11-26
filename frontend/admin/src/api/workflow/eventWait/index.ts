@@ -104,3 +104,18 @@ export function eventWaitScanTimers(limit?: number) {
     params: limit ? { limit } : undefined,
   });
 }
+
+/** 消息投递入参（实例 ID 与业务 ID 二选一，都留空时按消息启动订阅） */
+export interface EventMessageBo {
+  instanceId?: string;
+  businessId?: string;
+  payload?: string;
+}
+
+/** 投递消息事件（返回触发的实例/等待条数） */
+export function eventMessageDeliver(eventName: string, data: EventMessageBo) {
+  return alovaInstance.postWithMsg<number>(
+    `/workflow/event/message/${encodeURIComponent(eventName)}`,
+    data,
+  );
+}

@@ -31,6 +31,9 @@ public static class SchedulingExtensions
     {
         // 单次绑定：Broadcast 作为 SchedulingOptions 的嵌套属性，配置节与 Options 类完全同构
         services.Configure<SchedulingOptions>(configuration.GetSection("Scheduling"));
+        // 启动即校验 Jobs 的 Cron/间隔/键唯一性：错误配置在启动期拒绝，不等 Quartz 初始化或首次触发才暴露
+        services.AddSingleton<IValidateOptions<SchedulingOptions>, SchedulingOptionsValidator>();
+        services.AddOptions<SchedulingOptions>().ValidateOnStart();
         var options = configuration.GetSection("Scheduling").Get<SchedulingOptions>() ?? new SchedulingOptions();
         // 连接串优先 Scheduling:ConnectionString；未配置时回落业务库（FreeSql:ConnectionString），provider 同步回落
         var (schedulerConnectionString, adoProvider) = SchedulingAdoStore.Resolve(options, configuration);
@@ -156,7 +159,14 @@ public static class SchedulingExtensions
             services.AddHostedService<QuartzSchemaInitializer>();
         }
 
-        services.AddQuartzHostedService(o => o.WaitForJobsToComplete = true);
+        // 管理端只读写共享 JobStore，不启动调度器（Created 态）：否则 Api 进程会一并消费到期触发器，
+        // 与 JobWorker 形成双宿主重复执行。Quartz 除 Shutdown 外的管理操作在未启动状态下均可用，
+        // 手动触发写入的 MT_ 触发器由执行端启动后按 misfire 策略补跑。
+        services.AddQuartzHostedService(o =>
+        {
+            o.AutoStart = !options.ManageOnly;
+            o.WaitForJobsToComplete = true;
+        });
 
         // 5.1) 启动引导：把 Scheduling:Jobs 与未配置的执行器注册进调度器
         services.AddHostedService<JobSchedulerBootstrap>();
@@ -194,14 +204,20 @@ public sealed class QuartzJobScheduler(
                           ?? throw new KeyNotFoundException($"执行器不存在：{executorName}");
         var scheduler = await schedulerFactory.GetScheduler(ct);
         var jobKey = await ResolveJobKeyAsync(scheduler, descriptor, ct);
-        var data = new JobDataMap
+
+        // 只覆盖本次显式提供的键：未传的参数沿用 JobDetail 的持久默认值（MergedJobDataMap 语义）；
+        // 重试参数由 JobDetail 承载，手动触发不再写死覆盖，避免绕过配置/特性声明的重试策略。
+        var data = new JobDataMap { [MudAdminJob.ExecutorNameKey] = descriptor.Name };
+        if (jobParams is not null)
         {
-            [MudAdminJob.ExecutorNameKey] = descriptor.Name,
-            [MudAdminJob.JobParamsKey] = jobParams ?? string.Empty,
-            [MudAdminJob.WfContextKey] = wfContext ?? string.Empty,
-            [MudAdminJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture),
-            [MudAdminJob.RetryIntervalKey] = descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture)
-        };
+            data[MudAdminJob.JobParamsKey] = jobParams;
+        }
+
+        if (wfContext is not null)
+        {
+            data[MudAdminJob.WfContextKey] = wfContext;
+        }
+
         await scheduler.TriggerJob(jobKey, data, ct);
     }
 
@@ -220,13 +236,26 @@ public sealed class QuartzJobScheduler(
     public async Task PauseJobAsync(string name, string group, CancellationToken ct = default)
     {
         var scheduler = await schedulerFactory.GetScheduler(ct);
-        await scheduler.PauseJob(new JobKey(name, group), ct);
+        var key = new JobKey(name, group);
+        await EnsureJobExistsAsync(scheduler, key, ct);
+        await scheduler.PauseJob(key, ct);
     }
 
     public async Task ResumeJobAsync(string name, string group, CancellationToken ct = default)
     {
         var scheduler = await schedulerFactory.GetScheduler(ct);
-        await scheduler.ResumeJob(new JobKey(name, group), ct);
+        var key = new JobKey(name, group);
+        await EnsureJobExistsAsync(scheduler, key, ct);
+        await scheduler.ResumeJob(key, ct);
+    }
+
+    private static async Task EnsureJobExistsAsync(IScheduler scheduler, JobKey key, CancellationToken ct)
+    {
+        if (!await scheduler.Exists(key, ct))
+        {
+            throw new KeyNotFoundException(
+                $"调度器中没有任务 {key.Name}（分组 {key.Group}），请确认执行端（JobWorker）已启动并完成注册");
+        }
     }
 
     public async Task<IReadOnlyList<JobScheduleItem>> GetJobsAsync(CancellationToken ct = default)
@@ -250,24 +279,34 @@ public sealed class QuartzJobScheduler(
             string? cron = null;
             int? intervalSeconds = null;
             DateTimeOffset? nextFireTime = null;
-            var paused = triggers.Count > 0;
+            var scheduledCount = 0;
+            var pausedCount = 0;
 
             foreach (var trigger in triggers)
             {
+                // 手动触发（MT_*，默认组）只代表一次执行，不属于调度计划：
+                // 否则会被投影成"固定间隔 0s"，且让任务永远显示为"有触发器"
+                if (IsManualTrigger(trigger))
+                {
+                    continue;
+                }
+
+                scheduledCount++;
                 if (trigger is ICronTrigger { CronExpressionString: { } expression })
                 {
                     triggerType = "cron";
                     cron = expression;
+                    intervalSeconds = null;
                 }
                 else if (trigger is ISimpleTrigger simple && !string.Equals(triggerType, "cron", StringComparison.Ordinal))
                 {
                     triggerType = "interval";
                     intervalSeconds = (int)Math.Round(simple.RepeatInterval.TotalSeconds);
                 }
-                else
+                else if (string.Equals(triggerType, "manual", StringComparison.Ordinal))
                 {
                     // 其它触发器（日历/日间）按固定间隔口径展示
-                    triggerType = string.Equals(triggerType, "manual", StringComparison.Ordinal) ? "interval" : triggerType;
+                    triggerType = "interval";
                 }
 
                 if (trigger.NextFireTimeUtc is { } fireTime && (nextFireTime is null || fireTime < nextFireTime))
@@ -275,21 +314,43 @@ public sealed class QuartzJobScheduler(
                     nextFireTime = fireTime;
                 }
 
-                if (await scheduler.GetTriggerState(trigger.Key, ct) != TriggerState.Paused)
+                if (await scheduler.GetTriggerState(trigger.Key, ct) == TriggerState.Paused)
                 {
-                    paused = false;
+                    pausedCount++;
                 }
             }
 
+            // 分组暂停与逐触发器暂停都算"已暂停"；无触发器任务只可能被分组整体暂停
+            var paused = await scheduler.IsJobGroupPaused(key.Group, ct)
+                         || (scheduledCount > 0 && pausedCount == scheduledCount);
+
             items.Add(new JobScheduleItem(key.Name, key.Group, executorName, detail.Description,
-                triggerType, cron, intervalSeconds, nextFireTime, paused));
+                triggerType, cron, intervalSeconds, nextFireTime, paused,
+                detail.JobDataMap.GetString(MudAdminJob.JobParamsKey),
+                GetInt(detail.JobDataMap, MudAdminJob.MaxRetryTimesKey, JobRetryDefaults.MaxRetryTimes),
+                GetInt(detail.JobDataMap, MudAdminJob.RetryIntervalKey, JobRetryDefaults.RetryInterval)));
         }
 
         return items;
     }
 
-    /// <summary>按执行器名解析 JobKey：优先同名，其次扫描 JobDataMap.executorName（兼容配置名≠执行器名的旧注册）</summary>
-    private static async Task<JobKey> ResolveJobKeyAsync(IScheduler scheduler, JobExecutorDescriptor descriptor, CancellationToken ct)
+    /// <summary>读取 JobDataMap 中的非负整数（AdoJobStore 以字符串存储；脏值回退缺省值）</summary>
+    private static int GetInt(JobDataMap map, string key, int fallback)
+        => int.TryParse(map.GetString(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+           && parsed >= 0
+            ? parsed
+            : fallback;
+
+    /// <summary>Quartz 手动触发：键名 MT_* 且位于默认组，并带 SchedulerConstants.ManualTrigger 标记</summary>
+    private static bool IsManualTrigger(ITrigger trigger)
+        => string.Equals(trigger.JobDataMap.GetString(SchedulerConstants.ManualTrigger), "true",
+               StringComparison.OrdinalIgnoreCase)
+           || (trigger.Key.Group == TriggerKey.DefaultGroup
+               && trigger.Key.Name.StartsWith("MT_", StringComparison.Ordinal));
+
+    /// <summary>按执行器名解析 JobKey（JobKey.Name 即执行器名；跨分组取唯一同名任务）</summary>
+    private static async Task<JobKey> ResolveJobKeyAsync(IScheduler scheduler, JobExecutorDescriptor descriptor,
+        CancellationToken ct)
     {
         var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
         var byName = keys.FirstOrDefault(k => string.Equals(k.Name, descriptor.Name, StringComparison.OrdinalIgnoreCase));
@@ -298,17 +359,7 @@ public sealed class QuartzJobScheduler(
             return byName;
         }
 
-        foreach (var key in keys)
-        {
-            var detail = await scheduler.GetJobDetail(key, ct);
-            if (detail is not null
-                && string.Equals(detail.JobDataMap.GetString(MudAdminJob.ExecutorNameKey), descriptor.Name,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return key;
-            }
-        }
-
-        throw new KeyNotFoundException($"执行器 {descriptor.Name} 尚未注册到调度器");
+        throw new KeyNotFoundException(
+            $"执行器 {descriptor.Name} 尚未注册到调度器，请确认执行端（JobWorker）已启动并完成注册");
     }
 }

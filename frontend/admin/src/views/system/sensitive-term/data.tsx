@@ -3,7 +3,7 @@ import type { VxeGridProps } from 'vxe-table';
 import { dateCell } from '@/utils';
 
 export const columns: VxeGridProps['columns'] = [
- {
+  {
     type: 'seq',
     title: '序号',
     width: 50,

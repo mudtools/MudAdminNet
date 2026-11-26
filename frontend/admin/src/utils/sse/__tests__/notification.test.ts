@@ -12,9 +12,7 @@ interface Item {
 
 describe('mergeNotificationItems', () => {
   it('按 id 去重（数字与字符串视为同一条并跳过后到项）', () => {
-    const current: Item[] = [
-      { date: '2026-11-21 10:00:00', id: 42 },
-    ];
+    const current: Item[] = [{ date: '2026-11-21 10:00:00', id: 42 }];
     const merged = mergeNotificationItems(current, [
       { date: '2026-11-21 10:00:00', id: '42' },
       { date: '2026-11-21 11:00:00', id: 43 },
@@ -27,10 +25,13 @@ describe('mergeNotificationItems', () => {
     const first = createLocalNotificationId();
     const second = createLocalNotificationId();
 
-    const merged = mergeNotificationItems<Item>([], [
-      { date: '2026-11-21 10:00:00', id: first },
-      { date: '2026-11-21 10:00:01', id: second },
-    ]);
+    const merged = mergeNotificationItems<Item>(
+      [],
+      [
+        { date: '2026-11-21 10:00:00', id: first },
+        { date: '2026-11-21 10:00:01', id: second },
+      ],
+    );
 
     expect(merged).toHaveLength(2);
     expect(first).not.toBe(second);

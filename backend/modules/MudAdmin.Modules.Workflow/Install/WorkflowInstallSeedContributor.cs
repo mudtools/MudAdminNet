@@ -27,6 +27,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     private const long TaskDirId = 1761400000000011618L;
     private const long WorkflowMonitorDirId = 1761400000000011630L;
     private const long TaskWaitingMenuId = 1761400000000011631L;
+    private const long WorkflowProcessDirId = 1761400000000011701L;
+    private const long WorkflowFormCenterDirId = 1761400000000011702L;
+    private const long WorkflowPlatformDirId = 1761400000000011703L;
 
     /// <summary>"仅本人"演示角色可用的自助入口（与核心授权策略配合）。</summary>
     private static readonly long[] SelfServiceMenuIds =
@@ -64,34 +67,45 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline"),
             new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved"),
 
-            // 工作流
-            new(1761400000000011622L, WorkflowDirId, "流程分类", 1, "C", "category", "workflow/category/index", "workflow:category:list", "tabler:category-plus"),
-            new(1761400000000011801L, WorkflowDirId, "流程表达式", 2, "C", "spel", "workflow/spel/index", "workflow:spel:list", "material-symbols:regular-expression-rounded"),
-            new(1761400000000011620L, WorkflowDirId, "流程定义", 3, "C", "processDefinition", "workflow/processDefinition/index", "workflow:definition:list", "fluent-mdl2:build-definition"),
-            new(WorkflowMonitorDirId, WorkflowDirId, "流程监控", 4, "M", "processMonitor", null, null, "icon-park-outline:monitor"),
-            new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "processInstance", "workflow/processInstance/index", "workflow:instance:list", "ri:instance-line"),
-            new(1761400000000011840L, WorkflowMonitorDirId, "监控看板", 3, "C", "monitor", "workflow/monitor/index", "workflow:monitor:overview", "mdi:chart-box-outline"),
-            // 范围隔离码：与个人待办 workflow:task:list 分离，避免普通员工翻看全公司审批
-            new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部待办", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:all", "ri:todo-line"),
-            new(1761400000000011700L, WorkflowDirId, "流程设计", 5, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
-            new(1761400000000011638L, WorkflowDirId, "请假申请", 6, "C", "leave", "workflow/leave/index", "workflow:leave:list", "fluent-mdl2:leave-user"),
-            // 事件等待运维页：补种子前控制器已声明 workflow:eventWait:*，普通角色无法被授予导致端点恒 403
-            new(1761400000000011661L, WorkflowDirId, "事件等待", 7, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer"),
-            new(1761400000000011670L, WorkflowDirId, "表单库", 8, "C", "form", "workflow/form/index", "workflow:form:list", "fluent:form-24-regular"),
-            new(1761400000000011671L, WorkflowDirId, "表单设计", 9, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
-            new(1761400000000011684L, WorkflowDirId, "表单详情", 10, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
-            new(1761400000000011685L, WorkflowDirId, "表单数据", 11, "C", "formData", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular"),
-            new(1761400000000011810L, WorkflowDirId, "流程触发器", 12, "C", "trigger", "workflow/trigger/index", "workflow:trigger:list", "material-symbols:webhook"),
-            new(1761400000000011820L, WorkflowDirId, "流程连接器", 13, "C", "connector", "workflow/connector/index", "workflow:connector:list", "material-symbols:api"),
-            new(1761400000000011830L, WorkflowDirId, "打印模板", 14, "C", "print", "workflow/print/index", "workflow:print:list", "mdi:printer-outline"),
-            new(1761400000000011850L, WorkflowDirId, "委托代理", 15, "C", "delegate", "workflow/delegate/index", "workflow:delegate:list", "mdi:account-switch-outline"),
+            // 工作流分组目录（隐藏页与请假示例保持挂在工作流根下，URL 不变）
+            new(WorkflowProcessDirId, WorkflowDirId, "流程管理", 1, "M", "process", null, null, "material-symbols:account-tree-outline"),
+            new(WorkflowFormCenterDirId, WorkflowDirId, "表单中心", 2, "M", "formCenter", null, null, "fluent:form-24-regular"),
+            new(WorkflowMonitorDirId, WorkflowDirId, "运行监控", 3, "M", "runtime", null, null, "icon-park-outline:monitor"),
+            new(WorkflowPlatformDirId, WorkflowDirId, "平台能力", 4, "M", "platform", null, null, "material-symbols:extension-outline"),
+            new(1761400000000011638L, WorkflowDirId, "请假申请（示例）", 5, "C", "leave", "workflow/leave/index", "workflow:leave:list", "fluent-mdl2:leave-user"),
+            new(1761400000000011700L, WorkflowDirId, "流程设计", 90, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
+            new(1761400000000011671L, WorkflowDirId, "表单设计", 91, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
+            new(1761400000000011684L, WorkflowDirId, "表单详情", 92, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
 
-            // 我的任务
-            new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
-            new(1761400000000011619L, TaskDirId, "我的待办", 2, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "ri:todo-line"),
-            new(1761400000000011632L, TaskDirId, "我的已办", 3, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "material-symbols:cloud-done-outline-rounded"),
-            new(1761400000000011633L, TaskDirId, "我的抄送", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "mdi:cc-outline"),
-            new(1761400000000011678L, TaskDirId, "发起流程", 5, "C", "start", "workflow/start/index", "workflow:task:edit", "lucide:play-circle")
+            // 流程管理
+            new(1761400000000011620L, WorkflowProcessDirId, "流程定义", 1, "C", "definition", "workflow/processDefinition/index", "workflow:definition:list", "fluent-mdl2:build-definition"),
+            new(1761400000000011622L, WorkflowProcessDirId, "流程分类", 2, "C", "category", "workflow/category/index", "workflow:category:list", "tabler:category-plus"),
+
+            // 表单中心
+            new(1761400000000011670L, WorkflowFormCenterDirId, "表单库", 1, "C", "library", "workflow/form/index", "workflow:form:list", "fluent:form-24-regular"),
+            new(1761400000000011685L, WorkflowFormCenterDirId, "表单数据", 2, "C", "data", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular"),
+
+            // 运行监控
+            new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "instance", "workflow/processInstance/index", "workflow:instance:list", "ri:instance-line"),
+            // 范围隔离码：与个人待办 workflow:task:list 分离，避免普通员工翻看全公司审批
+            new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部任务", 2, "C", "allTask", "workflow/task/allTaskWaiting", "workflow:task:all", "ri:todo-line"),
+            // 事件等待运维页：补种子前控制器已声明 workflow:eventWait:*，普通角色无法被授予导致端点恒 403
+            new(1761400000000011661L, WorkflowMonitorDirId, "事件等待", 3, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer"),
+            new(1761400000000011840L, WorkflowMonitorDirId, "监控看板", 4, "C", "dashboard", "workflow/monitor/index", "workflow:monitor:overview", "mdi:chart-box-outline"),
+
+            // 平台能力
+            new(1761400000000011810L, WorkflowPlatformDirId, "流程触发器", 1, "C", "trigger", "workflow/trigger/index", "workflow:trigger:list", "material-symbols:webhook"),
+            new(1761400000000011820L, WorkflowPlatformDirId, "流程连接器", 2, "C", "connector", "workflow/connector/index", "workflow:connector:list", "material-symbols:api"),
+            new(1761400000000011830L, WorkflowPlatformDirId, "打印模板", 3, "C", "print", "workflow/print/index", "workflow:print:list", "mdi:printer-outline"),
+            new(1761400000000011801L, WorkflowPlatformDirId, "流程表达式", 4, "C", "spel", "workflow/spel/index", "workflow:spel:list", "material-symbols:regular-expression-rounded"),
+            new(1761400000000011850L, WorkflowPlatformDirId, "委托代理", 5, "C", "delegate", "workflow/delegate/index", "workflow:delegate:list", "mdi:account-switch-outline"),
+
+            // 我的任务（发起置顶）
+            new(1761400000000011678L, TaskDirId, "发起流程", 1, "C", "start", "workflow/start/index", "workflow:task:edit", "lucide:play-circle"),
+            new(1761400000000011629L, TaskDirId, "我发起的", 2, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
+            new(1761400000000011619L, TaskDirId, "我的待办", 3, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "ri:todo-line"),
+            new(1761400000000011632L, TaskDirId, "我的已办", 4, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "material-symbols:cloud-done-outline-rounded"),
+            new(1761400000000011633L, TaskDirId, "我的抄送", 5, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "mdi:cc-outline")
         };
 
         static MenuSeed Button(long id, long parentId, string name, string perms, int order) =>
@@ -133,7 +147,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             // 待办任务（管理端）
             Button(1761400000000011660L, TaskWaitingMenuId, "待办任务修改", "workflow:task:edit", 1),
             Button(1761400000000011664L, TaskWaitingMenuId, "全部待办查看", "workflow:task:all", 2),
-            Button(1761400000000011668L, TaskWaitingMenuId, "批量审批", "workflow:task:batch", 3),
+            // 批量审批 UI 只在「我的待办」出现，按钮随之挂到该菜单下（权限码不变）
+            Button(1761400000000011668L, 1761400000000011619L, "我的待办-批量审批", "workflow:task:batch", 3),
             // 事件等待（运维）：投递/扫描同样挂在运维菜单下，避免按钮挂在一级目录上导致授权树层级混乱
             Button(1761400000000011662L, 1761400000000011661L, "事件等待查询", "workflow:eventWait:query", 1),
             Button(1761400000000011663L, 1761400000000011661L, "事件手动触发", "workflow:eventWait:trigger", 2),

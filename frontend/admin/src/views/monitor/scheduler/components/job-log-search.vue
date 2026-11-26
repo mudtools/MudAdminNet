@@ -22,6 +22,15 @@ const fields: SearchField[] = [
     dict: DictEnum.SYS_COMMON_STATUS,
   },
   {
+    label: '日志类型',
+    name: 'logType',
+    type: 'select',
+    options: [
+      { label: '执行', value: 'execution' },
+      { label: 'misfire 补偿', value: 'misfire' },
+    ],
+  },
+  {
     label: '开始时间',
     name: 'startTime',
     type: 'dateRange',

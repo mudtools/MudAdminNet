@@ -42,7 +42,7 @@ public sealed class JobLogController(
         [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysJobLogPageQuery(page, jobLog.JobName, jobLog.JobGroup,
-            jobLog.ExecutorName, jobLog.Status,
+            jobLog.ExecutorName, jobLog.Status, jobLog.LogType,
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>导出调度执行日志（POST /monitor/jobLog/export；筛选条件走 query）</summary>
@@ -57,7 +57,7 @@ public sealed class JobLogController(
         CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysJobLogExportQuery(jobLog.JobName, jobLog.JobGroup,
-            jobLog.ExecutorName, jobLog.Status,
+            jobLog.ExecutorName, jobLog.Status, jobLog.LogType,
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "调度日志", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("调度日志"));

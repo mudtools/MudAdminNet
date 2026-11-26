@@ -18,6 +18,7 @@ public sealed record GetSysJobLogPageQuery(
     string? JobGroup,
     string? ExecutorName,
     string? Status,
+    string? LogType,
     DateTime? BeginTime,
     DateTime? EndTime,
     string? Keyword) : IQuery<PageResult<SysJobLogVo>>;
@@ -30,6 +31,7 @@ public sealed record GetSysJobLogExportQuery(
     string? JobGroup,
     string? ExecutorName,
     string? Status,
+    string? LogType,
     DateTime? BeginTime,
     DateTime? EndTime,
     string? Keyword) : IQuery<IReadOnlyList<SysJobLogExportVo>>;

@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Domain.System;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -235,10 +236,7 @@ public class TestLeaveTests
 
             var user = new FakeCurrentUser(7);
             var runtime = new FlowEngineRepository(fsql, TimeProvider.System);
-            var definitionRepository = new FlowDefinitionRepository(fsql, TimeProvider.System);
-            var engine = new WorkflowEngine(definitionRepository, runtime, null!, null!, null!, user, [], null!, null!,
-                null!, null!, TimeProvider.System, Options.Create(new DisplayOptions()), null!, null!, null!,
-                NullLogger<WorkflowEngine>.Instance);
+            var engine = CreateEngine(fsql, user);
             var handler = new DeleteTestLeaveCommandHandler(repository, engine, user);
 
             Assert.True(await handler.Handle(new DeleteTestLeaveCommand([1]), CancellationToken.None));
@@ -254,6 +252,38 @@ public class TestLeaveTests
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             File.Delete(dbPath);
         }
+    }
+
+    /// <summary>
+    /// 装配一个只用于"删除示例单据"链路的最小引擎：只接真实仓储与当前用户，其余协作者留空。
+    /// 构造依赖全部集中在这里，后续增删协作者只改本方法，不必逐处改用例。
+    /// </summary>
+    private static WorkflowEngine CreateEngine(IFreeSql fsql, FakeCurrentUser user)
+    {
+        var timeProvider = TimeProvider.System;
+        var displayOptions = Options.Create(new DisplayOptions());
+        var runtime = new FlowEngineRepository(fsql, timeProvider);
+        var definitions = new FlowDefinitionRepository(fsql, timeProvider);
+        var taskWriter = new WorkflowTaskWriter(runtime, timeProvider, user);
+        var notifier = new WorkflowNotifier(runtime, [], null!, user, timeProvider);
+        var planner = new WorkflowNextTaskPlanner(runtime, taskWriter, null!, null!, null!, null!, user,
+            timeProvider, displayOptions, NullLogger<WorkflowNextTaskPlanner>.Instance);
+        var mutations = new WorkflowTaskMutationService(definitions, runtime, taskWriter, notifier, null!, user,
+            timeProvider, NullLogger<WorkflowTaskMutationService>.Instance);
+        return new WorkflowEngine(
+            mutations,
+            new WorkflowInterventionService(definitions, runtime, taskWriter, planner, notifier, null!, null!, user,
+                timeProvider, NullLogger<WorkflowInterventionService>.Instance),
+            new WorkflowEventWaitService(definitions, runtime, taskWriter, null!, null!, planner, notifier, null!,
+                null!, null!, timeProvider, displayOptions, NullLogger<WorkflowEventWaitService>.Instance),
+            new WorkflowInstanceLifecycleService(definitions, runtime, taskWriter, mutations, notifier, null!, null!,
+                user, timeProvider, NullLogger<WorkflowInstanceLifecycleService>.Instance),
+            new WorkflowTaskCompletionService(definitions, runtime, taskWriter, mutations,
+                new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
+                planner, notifier, null!, null!, null!, null!, user, timeProvider),
+            new WorkflowInstanceStarter(definitions, runtime, taskWriter, planner,
+                new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
+                notifier, null!, null!, null!, user, timeProvider));
     }
 
     [Fact]

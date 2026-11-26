@@ -26,6 +26,10 @@ export interface JobInfo {
   paused: boolean;
   /** 管理面是否可写（AdoJobStore 共享才为 true；false 时写操作置灰） */
   manageable: boolean;
+  /** 执行端注册的默认任务参数（JSON 字符串） */
+  jobParams?: null | string;
+  /** 执行端是否已注册该执行器（false 时触发/暂停不生效） */
+  registered: boolean;
 }
 
 /** 触发任务请求 */

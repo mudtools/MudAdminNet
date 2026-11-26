@@ -27,6 +27,7 @@ export interface ModuleSeedSyncResult {
   trigger: string;
   modules: ModuleSeedSyncModule[];
   menuInserted: number;
+  menuUpdated: number;
   dictTypeInserted: number;
   dictDataInserted: number;
   configInserted: number;

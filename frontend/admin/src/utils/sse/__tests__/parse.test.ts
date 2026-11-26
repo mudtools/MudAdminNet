@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  parseCloseReason,
-  parsePushPayload,
-  parseSseFrames,
-} from '../parse';
+import { parseCloseReason, parsePushPayload, parseSseFrames } from '../parse';
 
 describe('parseSseFrames', () => {
   it('解析业务消息帧并保留 id', () => {

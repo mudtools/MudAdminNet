@@ -44,7 +44,9 @@ public sealed class JobOverviewQueryTests : IDisposable
             new() { JobLogId = 4, JobName = "jobA", JobGroup = "mudadmin", Status = "1", StartTime = Now.AddMinutes(-20), CostTime = 10 },
             new() { JobLogId = 5, JobName = "jobB", JobGroup = "workflow", Status = "1", StartTime = Now.AddMinutes(-10), CostTime = 10 },
             // 窗口外（2 天前）：不应计入 24h 统计
-            new() { JobLogId = 6, JobName = "jobOld", JobGroup = "mudadmin", Status = "1", StartTime = Now.AddDays(-2), CostTime = 10 }
+            new() { JobLogId = 6, JobName = "jobOld", JobGroup = "mudadmin", Status = "1", StartTime = Now.AddDays(-2), CostTime = 10 },
+            // misfire 留痕（status=1）不是一次执行：不得计入执行次数/失败 Top，否则概览长期虚高
+            new() { JobLogId = 7, JobName = "jobA", JobGroup = "mudadmin", Status = "1", LogType = JobLogTypes.Misfire, StartTime = Now.AddMinutes(-5), CostTime = 0 }
         }).ExecuteAffrows();
     }
 
@@ -78,8 +80,9 @@ public sealed class JobOverviewQueryTests : IDisposable
         Assert.Equal(60, overview.AverageCostMs);
         Assert.Equal(2, overview.OnlineInstances);
 
-        // 失败 Top：jobA/jobB 各 1 次（窗口外 jobOld 不计入）
+        // 失败 Top：jobA/jobB 各 1 次（窗口外 jobOld 与窗口内 misfire 均不计入）
         Assert.Equal(2, overview.FailureTop.Count);
+        Assert.All(overview.FailureTop, item => Assert.Equal(1, item.Failures));
         Assert.DoesNotContain(overview.FailureTop, item => item.JobName == "jobOld");
 
         // 即将触发：排除暂停与仅手动的任务，按时间升序

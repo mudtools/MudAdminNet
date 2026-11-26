@@ -152,6 +152,32 @@ public readonly record struct WorkflowFormBinding(WorkflowFormBindingKind Kind, 
     public static WorkflowFormBinding ResolveForStart(FlowNode? applyNode)
         => applyNode is null ? None : FromStorage(applyNode.FormBinding);
 
+    /// <summary>
+    /// 读侧容错解析定义级默认绑定：结构不完整的定义（草稿缺跳转、开始节点缺失）降级为未绑定，
+    /// 由调用方决定如何记录（读模型不得因单个脏定义整页失败）。
+    /// 返回 <c>false</c> 时必须保证 <paramref name="binding"/> 为 <see cref="None"/>。
+    /// </summary>
+    /// <param name="nodes">定义的全部节点（未过滤软删的可由调用方先过滤）</param>
+    /// <param name="skips">定义的全部跳转</param>
+    /// <param name="binding">解析结果；失败时为未绑定</param>
+    /// <param name="failureReason">失败原因（用于日志），成功时为 null</param>
+    public static bool TryResolveForStart(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        out WorkflowFormBinding binding, out string? failureReason)
+    {
+        try
+        {
+            binding = ResolveForStart(WorkflowPath.ResolveApplyNode(nodes, skips));
+            failureReason = null;
+            return true;
+        }
+        catch (DomainException ex)
+        {
+            binding = None;
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
     /// <summary>节点场景：节点绑定优先，未配置时沿用定义级默认绑定</summary>
     public static WorkflowFormBinding ResolveForNode(FlowNode node, WorkflowFormBinding defaultBinding)
         => string.IsNullOrWhiteSpace(node.FormBinding) ? defaultBinding : FromStorage(node.FormBinding);

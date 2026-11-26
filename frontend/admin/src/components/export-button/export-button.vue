@@ -18,9 +18,7 @@ interface Props {
   permission?: string[];
   /** 导出时取筛选参数；返回 null 表示前置校验未通过（组件会静默中止） */
   params?: () =>
-    | null
-    | Promise<null | Record<string, any>>
-    | Record<string, any>;
+    null | Promise<null | Record<string, any>> | Record<string, any>;
   /** 按钮文案 */
   text?: string;
   disabled?: boolean;

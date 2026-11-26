@@ -22,6 +22,7 @@ public sealed class GetSysJobLogExportQueryHandler(ReadOnlyDatabase db)
             .WhereIf(!string.IsNullOrEmpty(query.JobGroup), a => a.JobGroup == query.JobGroup)
             .WhereIf(!string.IsNullOrEmpty(query.ExecutorName), a => a.ExecutorName == query.ExecutorName)
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrEmpty(query.LogType), a => a.LogType == query.LogType)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
                 a.JobName!.Contains(query.Keyword!) ||
                 a.ExecutorName!.Contains(query.Keyword!) ||
@@ -41,7 +42,8 @@ public sealed class GetSysJobLogExportQueryHandler(ReadOnlyDatabase db)
                 ExceptionInfo = a.ExceptionInfo,
                 StartTime = a.StartTime,
                 StopTime = a.StopTime,
-                CostTime = a.CostTime
+                CostTime = a.CostTime,
+                LogType = a.LogType
             }, cancellationToken);
 
         return rows;

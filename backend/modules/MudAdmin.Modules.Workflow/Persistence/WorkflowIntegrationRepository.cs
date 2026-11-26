@@ -155,6 +155,8 @@ public sealed class WorkflowIntegrationRepository(
     public async Task<(bool Inserted, FlowTriggerRecord? Existing)> TryAddRecordAsync(FlowTriggerRecord record,
         CancellationToken ct = default)
     {
+        // 时间由调用方按 TimeProvider 写入；领域实体不再默认取当前时间，落库前显式拒绝空时间。
+        EnsureTimestamps(record.CreateTime, record.UpdateTime);
         var existing = await FindRecordAsync(record.TriggerId, record.DedupeKey, ct);
         if (existing is not null)
         {
@@ -247,6 +249,7 @@ public sealed class WorkflowIntegrationRepository(
     public async Task<(bool Inserted, FlowTriggerDelivery? Existing)> TryAddDeliveryAsync(
         FlowTriggerDelivery delivery, CancellationToken ct = default)
     {
+        EnsureTimestamps(delivery.CreateTime, delivery.UpdateTime);
         var existing = await fsql.Select<FlowTriggerDelivery>()
             .Where(a => a.OutboxId == delivery.OutboxId && a.TriggerId == delivery.TriggerId)
             .FirstAsync(ct);
@@ -461,5 +464,18 @@ public sealed class WorkflowIntegrationRepository(
             .Set(a => a.DelFlag, "1")
             .Where(a => idArray.Contains(a.Id) && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
+    }
+
+    /// <summary>
+    /// 触发器记录/投递行的创建与更新时间不变量。
+    /// <see cref="FlowTriggerRecord"/> / <see cref="FlowTriggerDelivery"/> 继承 <c>EntityBase</c>（无审计列，不走
+    /// <c>AuditAop</c>），时间必须由调用方按 <c>TimeProvider</c> 显式写入；此处兜住漏填，避免落库 0001-01-01。
+    /// </summary>
+    private static void EnsureTimestamps(DateTime createTime, DateTime updateTime)
+    {
+        if (createTime == default || updateTime == default)
+        {
+            throw new DomainException("流程触发器记录缺少创建/更新时间");
+        }
     }
 }

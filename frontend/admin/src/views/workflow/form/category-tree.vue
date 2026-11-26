@@ -129,22 +129,40 @@ function openEdit() {
 
 /** 顶级分类不允许改父级（与后端同口径），编辑时锁定上级选择 */
 const parentSelectDisabled = computed(
-  () => !!editingId.value && formModel.parentId === '0',
+  () => !!editingId.value && formModel.parentId === ALL_KEY,
 );
 
 /** 编辑时从上级候选中剔除自己及子树（后端同口径拒绝选择下级） */
-const parentOptions = computed(() => {
-  if (!editingId.value) {
-    return categories.value;
+function pruneSelf(nodes: FlowFormCategoryTreeVo[]): FlowFormCategoryTreeVo[] {
+  return nodes
+    .filter((node) => node.id !== editingId.value)
+    .map((node) => ({
+      ...node,
+      children: node.children ? pruneSelf(node.children) : undefined,
+    }));
+}
+
+/**
+ * 上级候选项：0 用虚拟根节点“顶级分类”呈现，
+ * 否则 TreeSelect 找不到 value=0 的节点，会直接把原始值 0 显示在输入框里。
+ */
+const parentOptions = computed<FlowFormCategoryTreeVo[]>(() => {
+  const nodes = editingId.value
+    ? pruneSelf(categories.value)
+    : categories.value;
+  // 编辑子级时后端不支持改为顶级分类（会报“父级表单分类不存在”），不提供根选项
+  if (editingId.value && formModel.parentId !== ALL_KEY) {
+    return nodes;
   }
-  const prune = (nodes: FlowFormCategoryTreeVo[]): FlowFormCategoryTreeVo[] =>
-    nodes
-      .filter((node) => node.id !== editingId.value)
-      .map((node) => ({
-        ...node,
-        children: node.children ? prune(node.children) : undefined,
-      }));
-  return prune(categories.value);
+  return [
+    {
+      id: ALL_KEY,
+      parentId: '',
+      label: '顶级分类',
+      weight: 0,
+      children: nodes,
+    } as unknown as FlowFormCategoryTreeVo,
+  ];
 });
 
 async function submit() {
@@ -270,9 +288,8 @@ onMounted(load);
             :disabled="parentSelectDisabled"
             :field-names="{ label: 'label', value: 'id' }"
             :tree-data="parentOptions"
-            allow-clear
             class="w-full"
-            placeholder="不选表示顶级分类"
+            placeholder="请选择上级分类"
             show-search
             tree-default-expand-all
             tree-node-filter-prop="label"

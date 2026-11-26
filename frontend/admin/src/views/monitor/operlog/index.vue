@@ -20,10 +20,7 @@ import {
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
 import { confirmDeleteModal } from '@/utils/modal';
-import {
-  ClearOutlined,
-  DeleteOutlined,
-} from '@antdv-next/icons';
+import { ClearOutlined, DeleteOutlined } from '@antdv-next/icons';
 import { Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

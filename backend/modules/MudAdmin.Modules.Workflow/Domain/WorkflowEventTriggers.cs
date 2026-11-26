@@ -28,7 +28,10 @@ public static partial class WorkflowEventTriggers
         };
     }
 
-    /// <summary>重复触发：按 FIXED 间隔推进（未实现重复时返回 null 表示不再触发）</summary>
+    /// <summary>
+    /// 计算下一次重复触发时间：仅 FIXED 策略支持重复，按间隔推进；
+    /// 非 FIXED（AFTER / POINT_IN_TIME）或重复次数已达上限时返回 null（表示不再触发）。
+    /// </summary>
     public static DateTime? ComputeFollowingTrigger(string? triggerType, string? triggerInterval, DateTime firedAt,
         int repeatCount, int? maxRepeatCount)
     {

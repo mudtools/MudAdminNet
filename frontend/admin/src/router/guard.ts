@@ -32,7 +32,10 @@ let installStatusCache: null | {
  */
 async function getInstallStatusCached() {
   const now = Date.now();
-  if (installStatusCache && now - installStatusCache.at < INSTALL_STATUS_TTL_MS) {
+  if (
+    installStatusCache &&
+    now - installStatusCache.at < INSTALL_STATUS_TTL_MS
+  ) {
     return installStatusCache.status;
   }
 
@@ -97,7 +100,11 @@ function setupAccessGuard(router: Router) {
       return true;
     }
     // 已登录用户不再受安装状态影响：避免残留的安装状态文件把可正常使用的账号挡在登录页外
-    if (!accessStore.accessToken && installStatus && installStatus.status !== 'installed') {
+    if (
+      !accessStore.accessToken &&
+      installStatus &&
+      installStatus.status !== 'installed'
+    ) {
       return { path: '/install', replace: true };
     }
 

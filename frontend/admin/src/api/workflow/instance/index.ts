@@ -82,6 +82,16 @@ export function deleteByInstanceIds(instanceIds: IDS) {
 }
 
 /**
+ * 按实例 id 删除已结束实例（仅历史记录）
+ * @param instanceIds 实例id
+ */
+export function deleteHisByInstanceIds(instanceIds: IDS) {
+  return alovaInstance.deleteWithMsg<void>(
+    `/workflow/instance/deleteHisByInstanceIds/${instanceIds}`,
+  );
+}
+
+/**
  * 撤销流程
  * @param data
  */

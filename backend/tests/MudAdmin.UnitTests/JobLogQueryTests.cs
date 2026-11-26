@@ -80,7 +80,40 @@ public sealed class JobLogQueryTests : IDisposable
         string? jobGroup = null, string? executorName = null)
         => _handler.Handle(new GetSysJobLogPageQuery(
             new PageQuery { PageNum = pageNum, PageSize = pageSize, OrderByColumn = orderBy, IsAsc = isAsc },
-            jobName, jobGroup, executorName, status, begin, end, null), CancellationToken.None);
+            jobName, jobGroup, executorName, status, null, begin, end, null), CancellationToken.None);
+
+    [Fact]
+    public async Task 日志类型应可过滤且执行日志默认标记为execution()
+    {
+        var misfireTime = new DateTime(2026, 1, 10, 9, 0, 0, DateTimeKind.Utc);
+        _fsql.Insert(new SysJobLog
+        {
+            JobLogId = 99,
+            JobName = "alipayBillTask",
+            JobGroup = "mudadmin",
+            Status = "1",
+            LogType = JobLogTypes.Misfire,
+            JobMessage = "misfire 补偿",
+            StartTime = misfireTime,
+            StopTime = misfireTime,
+            CostTime = 0
+        }).ExecuteAffrows();
+
+        var misfires = await _handler.Handle(
+            new GetSysJobLogPageQuery(new PageQuery { PageNum = 1, PageSize = 10 },
+                null, null, null, null, JobLogTypes.Misfire, null, null, null),
+            CancellationToken.None);
+        var misfireRow = Assert.Single(misfires.Rows);
+        Assert.Equal(99, misfireRow.JobLogId);
+        Assert.Equal(JobLogTypes.Misfire, misfireRow.LogType);
+
+        var executions = await _handler.Handle(
+            new GetSysJobLogPageQuery(new PageQuery { PageNum = 1, PageSize = 10 },
+                null, null, null, null, JobLogTypes.Execution, null, null, null),
+            CancellationToken.None);
+        Assert.Equal(7, executions.Total);
+        Assert.All(executions.Rows, row => Assert.Equal(JobLogTypes.Execution, row.LogType));
+    }
 
     [Fact]
     public async Task 分页应默认按主键降序()

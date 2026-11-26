@@ -5936,6 +5936,7 @@
       "trigger": "string",
       "modules": "array<$ref:ModuleSeedSyncModuleVo>",
       "menuInserted": "union(integer|string)",
+      "menuUpdated": "union(integer|string)",
       "dictTypeInserted": "union(integer|string)",
       "dictDataInserted": "union(integer|string)",
       "configInserted": "union(integer|string)",

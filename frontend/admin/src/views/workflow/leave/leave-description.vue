@@ -11,6 +11,7 @@ import { motion } from 'motion-v';
 
 import { leaveInfo } from './api';
 import { leaveTypeOptions } from './data';
+import { parseLeaveId } from './route-query';
 
 defineOptions({
   name: 'LeaveDescription',
@@ -19,12 +20,17 @@ defineOptions({
 
 const props = defineProps<{ businessId: number | string }>();
 
+// 流程实例主键为 leave:{id}，请假详情接口按数字主键查询
+const leaveId = computed(
+  () => parseLeaveId(String(props.businessId)) ?? String(props.businessId),
+);
+
 // const data = shallowRef<LeaveVO>();
 
-const { data, abort } = useRequest(() => leaveInfo(props.businessId));
+const { data, abort } = useRequest(() => leaveInfo(leaveId.value));
 onBeforeUnmount(abort);
 // onMounted(async () => {
-//   const resp = await leaveInfo(props.businessId);
+//   const resp = await leaveInfo(leaveId.value);
 //   data.value = resp;
 // });
 

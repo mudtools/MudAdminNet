@@ -64,6 +64,23 @@ public static class WorkflowModule
         services.AddScoped<IWorkflowCompletionStep, CompletionTargetStep>();
         services.AddScoped<WorkflowCompletionChain>();
         services.AddScoped<WorkflowEngine>();
+        // 表单子域启动/办理只经端口，不注入引擎具体类型（跨子域解耦的唯一接缝）
+        services.AddScoped<IWorkflowInstanceFacade>(sp => sp.GetRequiredService<WorkflowEngine>());
+        // 引擎协作者：待办/令牌写入、状态回写/通知、超时策略、任务变更、任务创建（引擎只保留推进编排）
+        services.AddScoped<WorkflowTaskWriter>();
+        services.AddScoped<WorkflowNotifier>();
+        services.AddScoped<WorkflowTimeoutPolicy>();
+        services.AddScoped<WorkflowTaskMutationService>();
+        services.AddScoped<WorkflowNextTaskPlanner>();
+        services.AddScoped<WorkflowInterventionService>();
+        services.AddScoped<WorkflowAdvancementService>();
+        services.AddScoped<WorkflowEventWaitService>();
+        services.AddScoped<WorkflowInstanceLifecycleService>();
+        services.AddScoped<WorkflowTaskCompletionService>();
+        services.AddScoped<WorkflowInstanceStarter>();
+        services.AddScoped<WorkflowSubProcessService>();
+        // 子流程启动端口：构造期不解析引擎，调用期从同一作用域取，避免 引擎→任务创建→引擎 的构造环
+        services.AddScoped<IWorkflowSubProcessLauncher>(sp => new DeferredSubProcessLauncher(sp));
         services.AddScoped<WorkflowAutomationExecutor>();
         // 可穿透节点处理器（按 NodeKind 解析）：新增种类只需注册处理器，不改推进核心
         services.AddScoped<IWorkflowNodeHandler, CcNodeHandler>();
@@ -116,5 +133,24 @@ public static class WorkflowModule
         // 模块校验器由模块自己注册（宿主 AddMudAdminApplication 只扫 Application 程序集）
         services.AddValidatorsFromAssembly(Assembly);
         return services;
+    }
+
+    /// <summary>
+    /// 子流程端口的按需实现：把「任务创建 → 子流程 → 推进 → 任务创建」的构造环
+    /// 推迟到调用期解析，构造期只持有容器引用。
+    /// </summary>
+    private sealed class DeferredSubProcessLauncher(IServiceProvider provider) : IWorkflowSubProcessLauncher
+    {
+        private IWorkflowSubProcessLauncher Inner => provider.GetRequiredService<WorkflowSubProcessService>();
+
+        public Task LaunchAsync(FlowInstance parent, FlowNode node, WorkflowSubProcessConfig config,
+            FlowToken token, IReadOnlyDictionary<string, object?>? variables, CancellationToken ct)
+            => Inner.LaunchAsync(parent, node, config, token, variables, ct);
+
+        public Task TerminateChildrenAsync(long parentInstanceId, string reason, CancellationToken ct)
+            => Inner.TerminateChildrenAsync(parentInstanceId, reason, ct);
+
+        public Task ResumeParentAsync(FlowInstance child, CancellationToken ct)
+            => Inner.ResumeParentAsync(child, ct);
     }
 }

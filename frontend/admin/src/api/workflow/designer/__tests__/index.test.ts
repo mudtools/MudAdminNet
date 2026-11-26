@@ -5,13 +5,11 @@ import {
   executeHisLoad,
   executeInstance,
   executeLoad,
-  handlerDict,
   handlerFeedback,
   handlerResult,
   handlerType,
   listenerList,
   nodeExt,
-  queryDef,
   queryDefById,
   queryFlowChart,
   saveDesignerJson,
@@ -54,9 +52,7 @@ describe('设计器 api 参数序列化', () => {
   });
 
   it.each([
-    ['queryDef', queryDef, '/workflow/designer/query-def'],
     ['handlerType', handlerType, '/workflow/designer/handler-type'],
-    ['handlerDict', handlerDict, '/workflow/designer/handler-dict'],
     ['nodeExt', nodeExt, '/workflow/designer/node-ext'],
     ['listenerList', listenerList, '/workflow/designer/listener-list'],
   ] as const)('%s 使用设计器统一路由', (_name, request, url) => {

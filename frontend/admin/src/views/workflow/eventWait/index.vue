@@ -12,7 +12,7 @@ import {
   eventWaitSummary,
   eventWaitTrigger,
 } from '@/api/workflow/eventWait';
-import { Page } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { ReloadOutlined } from '@antdv-next/icons';
 import {
@@ -26,7 +26,18 @@ import {
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import messageModal from './message-modal.vue';
+
 defineOptions({ name: 'WorkflowEventWait' });
+
+const [MessageModal, messageModalApi] = useVbenModal({
+  connectedComponent: messageModal,
+});
+
+function handleMessage() {
+  messageModalApi.setData({});
+  messageModalApi.open();
+}
 
 /** 状态 → 展示名与色板（与后端 WorkflowEventNames.StatusName 口径一致） */
 const STATUS_META: Record<string, { color: string; text: string }> = {
@@ -273,6 +284,12 @@ onMounted(loadSummary);
           <template #toolbar-right>
             <Space>
               <a-button
+                v-access:code="['workflow:event:message']"
+                @click="handleMessage"
+              >
+                投递消息
+              </a-button>
+              <a-button
                 v-access:code="['workflow:eventWait:list']"
                 @click="reload"
               >
@@ -373,5 +390,6 @@ onMounted(loadSummary);
         </DescriptionsItem>
       </Descriptions>
     </Modal>
+    <MessageModal @reload="refreshAll" />
   </Page>
 </template>

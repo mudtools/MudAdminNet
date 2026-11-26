@@ -45,7 +45,10 @@ public sealed record JobScheduleItem(
     string? Cron,
     int? IntervalSeconds,
     DateTimeOffset? NextFireTimeUtc,
-    bool Paused)
+    bool Paused,
+    string? JobParams = null,
+    int MaxRetryTimes = JobRetryDefaults.MaxRetryTimes,
+    int RetryInterval = JobRetryDefaults.RetryInterval)
 {
     /// <summary>是否有触发器（false 表示只能手动触发）</summary>
     public bool Scheduled => !string.Equals(TriggerType, "manual", StringComparison.Ordinal);

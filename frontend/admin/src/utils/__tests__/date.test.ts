@@ -112,9 +112,9 @@ describe('dateUtils', () => {
       const range = toDayRangeParam([dayjs('2026-11-19'), dayjs('2026-11-19')]);
       expect(range.beginTime).toBe('2026-11-18T16:00:00.000Z');
       expect(range.endTime).toBe('2026-11-19T16:00:00.000Z');
-      expect(Date.parse(range.endTime!) - Date.parse(range.beginTime!)).toBe(
-        24 * 60 * 60 * 1000,
-      );
+      expect(
+        Date.parse(range.endTime ?? '') - Date.parse(range.beginTime ?? ''),
+      ).toBe(24 * 60 * 60 * 1000);
     });
 
     it('空区间返回空对象', () => {

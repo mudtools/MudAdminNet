@@ -31,15 +31,33 @@
   },
   "workflow": {
     "root": "Workflow",
-    "category": "Process Category",
-    "model": "Model",
-    "define": "Process Definition",
-    "monitor": {
-      "root": "Process Monitoring",
-      "instance": "Process Instance",
-      "todo": "Pending Tasks"
+    "process": {
+      "root": "Process Management",
+      "definition": "Process Definition",
+      "category": "Process Category"
     },
-    "form": "Form"
+    "formCenter": {
+      "root": "Form Center",
+      "library": "Form Library",
+      "data": "Form Data"
+    },
+    "runtime": {
+      "root": "Runtime Monitoring",
+      "instance": "Process Instance",
+      "allTask": "All Tasks",
+      "eventWait": "Event Wait",
+      "dashboard": "Monitoring Dashboard"
+    },
+    "platform": {
+      "root": "Platform Capabilities",
+      "trigger": "Process Trigger",
+      "connector": "Process Connector",
+      "print": "Print Template",
+      "spel": "Process Expression",
+      "delegate": "Delegation"
+    },
+    "leave": "Leave Request (Example)",
+    "design": "Process Designer"
   },
   "task": {
     "root": "My Tasks",

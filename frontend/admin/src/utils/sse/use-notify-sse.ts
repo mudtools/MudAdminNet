@@ -41,7 +41,9 @@ export function createConnectionId(): string {
  * - 控制帧按事件名分派，不再把 `kicked` 当业务 JSON 解析（D3）；
  * - 连接标识每标签页恒定，多标签并存互不踢线（D8）。
  */
-export function useNotifySse(handlers: NotifySseHandlers): { close: () => void } {
+export function useNotifySse(handlers: NotifySseHandlers): {
+  close: () => void;
+} {
   const { apiURL, clientId, sseEnable } = useAppConfig(
     import.meta.env,
     import.meta.env.PROD,

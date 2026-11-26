@@ -16,6 +16,13 @@ export const columns: VxeGridProps['columns'] = [
   { field: 'jobGroup', title: '任务分组', width: 100 },
   { field: 'executorName', title: '执行器', minWidth: 140 },
   {
+    field: 'logType',
+    title: '日志类型',
+    width: 110,
+    formatter: ({ cellValue }) =>
+      cellValue === 'misfire' ? 'misfire 补偿' : '执行',
+  },
+  {
     field: 'status',
     title: '执行状态',
     width: 100,
