@@ -20,16 +20,18 @@ interface ToastState {
   onClosed?: () => void;
 }
 
-let toastDefaults: MobileToastOptions = {};
+let toastDefaults: Partial<MobileToastOptions> = {};
 let loadingDefaults: MobileToastOptions = {
   message: '加载中...',
   duration: 0,
   forbidClick: true,
 };
-let activeToast: {
-  id: number;
-  close: () => void;
-} | undefined;
+let activeToast:
+  | {
+      id: number;
+      close: () => void;
+    }
+  | undefined;
 let sequence = 0;
 
 const state = ref<ToastState>({
@@ -85,7 +87,8 @@ function show(options: MobileToastOptions): MobileToastHandle {
     visible: true,
     options,
     onClosed: options.onClose,
-  };  const handle: MobileToastHandle = {
+  };
+  const handle: MobileToastHandle = {
     close: () => {
       if (activeToast?.id !== id) return;
       closeActive();

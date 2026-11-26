@@ -1,4 +1,4 @@
-import type { AiModel } from '@/api/system/ai-model/model';
+import type { AiModel } from '@/api/ai/model/model';
 
 /**
  * 供应商预设：**纯前端静态输入辅助**，不落库、不建接口、不进字典。

@@ -1,3 +1,5 @@
+using MudAdmin.Api.Contracts.Ai;
+
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
@@ -41,4 +43,9 @@ public sealed record AiModelDescriptor(
     bool IsDefault,
     string? FallbackModelKey = null,
     int DailyQuota = 0,
-    bool SupportsVision = false);
+    bool SupportsVision = false,
+    string ModelType = AiModelTypes.Chat,
+    double? Temperature = null,
+    double? TopP = null,
+    int? MaxOutputTokens = null,
+    int? Dimension = null);

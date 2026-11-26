@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { AiModel } from '@/api/system/ai-model/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -13,7 +12,7 @@ import {
   aiModelList,
   aiModelTest,
   aiModelUpdate,
-} from '@/api/system/ai-model';
+} from '@/api/ai/model';
 import { useVbenDrawer } from '@/components';
 import {
   FormAutoComplete,
@@ -37,6 +36,12 @@ import {
 } from 'antdv-next';
 
 import {
+  AI_MODEL_TYPE_OPTIONS,
+  createAiModelFormValues,
+  normalizeAiModelFormValues,
+  validateAiModelFormValues,
+} from './model';
+import {
   applyProviderPreset,
   findProviderPreset,
   missingVersionSegment,
@@ -51,29 +56,26 @@ const title = computed(() =>
   isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add'),
 );
 
-type FormData = Partial<AiModel>;
+type FormData = ReturnType<typeof createAiModelFormValues>;
 
 function getDefaultValues(): FormData {
-  return {
-    apiKey: '',
-    baseUrl: '',
-    dailyQuota: 0,
-    displayName: '',
-    fallbackModelKey: null,
-    id: undefined,
-    isDefault: 'N',
-    maxContextMessages: 0,
-    modelKey: '',
-    modelName: '',
-    provider: '',
-    remark: '',
-    status: '0',
-    supportsTools: 'Y',
-    supportsVision: 'N',
-    systemPrompt: '',
-    timeoutSeconds: 60,
-  };
+  return createAiModelFormValues();
 }
+
+const isChat = computed(() => formData.value.modelType === 'Chat');
+const modelTypeHint = computed(() => {
+  switch (formData.value.modelType) {
+    case 'Embedding': {
+      return 'Embedding 用于知识库向量化，必须填写输出维度；不参与对话候选。';
+    }
+    case 'Rerank': {
+      return 'Rerank 用于检索结果重排，不参与对话候选，也不需要 Chat 采样参数。';
+    }
+    default: {
+      return 'Chat 用于对话；每种类型最多一个默认模型，设默认会替换同类型原默认模型。';
+    }
+  }
+});
 
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
@@ -92,6 +94,8 @@ async function loadFallbackOptions(selfKey?: string) {
       .filter(
         (item) =>
           item.status === '0' &&
+          (item.modelType ?? 'Chat') === 'Chat' &&
+          isChat.value &&
           item.modelKey !== selfKey &&
           item.modelKey !== formData.value.modelKey,
       )
@@ -131,6 +135,46 @@ const formRules = ref<AntdFormRules<FormData>>({
     },
   ],
   modelName: [{ required: true, message: $t('ui.formRules.required') }],
+  dimension: [
+    {
+      validator: async () => {
+        const error = validateAiModelFormValues(formData.value).dimension;
+        if (error) {
+          throw new Error(error);
+        }
+      },
+    },
+  ],
+  temperature: [
+    {
+      validator: async () => {
+        const error = validateAiModelFormValues(formData.value).temperature;
+        if (error) {
+          throw new Error(error);
+        }
+      },
+    },
+  ],
+  topP: [
+    {
+      validator: async () => {
+        const error = validateAiModelFormValues(formData.value).topP;
+        if (error) {
+          throw new Error(error);
+        }
+      },
+    },
+  ],
+  maxOutputTokens: [
+    {
+      validator: async () => {
+        const error = validateAiModelFormValues(formData.value).maxOutputTokens;
+        if (error) {
+          throw new Error(error);
+        }
+      },
+    },
+  ],
 });
 
 function customFormValueGetter() {
@@ -257,6 +301,14 @@ watch(
   },
 );
 
+watch(
+  () => formData.value.modelType,
+  (modelType) => {
+    formData.value = normalizeAiModelFormValues(formData.value, modelType);
+    formInstance.value?.clearValidate();
+  },
+);
+
 /** 端点缺版本段（如漏写 /v1）只提示不阻断：自建网关路径可能自定义 */
 const endpointHint = computed(
   () =>
@@ -270,6 +322,7 @@ const testing = ref(false);
 const testDisabled = computed(
   () =>
     testing.value ||
+    !isChat.value ||
     !formData.value.baseUrl?.trim() ||
     !formData.value.modelName?.trim(),
 );
@@ -314,16 +367,19 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
 
     if (isUpdate.value && id) {
       const detail = await aiModelInfo(id);
-      formData.value = {
-        ...getDefaultValues(),
-        ...detail,
-        // 编辑时密钥留空 = 不修改（后端显式支持，避免误清空）
-        apiKey: '',
-        dailyQuota: detail.dailyQuota ?? 0,
-        fallbackModelKey: detail.fallbackModelKey ?? null,
-        systemPrompt: detail.systemPrompt ?? '',
-        remark: detail.remark ?? '',
-      };
+      formData.value = normalizeAiModelFormValues(
+        {
+          ...getDefaultValues(),
+          ...detail,
+          // 编辑时密钥留空 = 不修改（后端显式支持，避免误清空）
+          apiKey: '',
+          dailyQuota: detail.dailyQuota ?? 0,
+          fallbackModelKey: detail.fallbackModelKey ?? null,
+          modelType: detail.modelType ?? 'Chat',
+          remark: detail.remark ?? '',
+        },
+        detail.modelType ?? 'Chat',
+      );
     } else {
       formData.value = getDefaultValues();
       // 空态引导传入 presetKey：直接套用第一个模型（用户只需补密钥）
@@ -347,7 +403,10 @@ async function handleConfirm() {
   try {
     drawerApi.lock(true);
     await formInstance.value?.validate();
-    const data = cloneDeep(formData.value);
+    const data = normalizeAiModelFormValues(
+      cloneDeep(formData.value),
+      formData.value.modelType,
+    );
     await (isUpdate.value ? aiModelUpdate(data) : aiModelAdd(data));
     resetInitialized();
     emit('reload');
@@ -461,6 +520,20 @@ async function handleClosed() {
           placeholder="留空则使用上游模型名"
         />
       </FormItem>
+      <FormItem
+        label="模型类型"
+        name="modelType"
+        :rules="[{ required: true, message: $t('ui.formRules.required') }]"
+      >
+        <Select
+          v-model:value="formData.modelType"
+          :options="AI_MODEL_TYPE_OPTIONS"
+          class="w-full"
+        />
+      </FormItem>
+      <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
+        {{ modelTypeHint }}
+      </div>
       <FormItem label="供应商" name="provider">
         <!-- 手输的自建网关没有预设，输入框内不显示图标 -->
         <FormAutoComplete
@@ -534,42 +607,98 @@ async function handleClosed() {
           :min="5"
         />
       </FormItem>
-      <FormItem label="上下文条数" name="maxContextMessages">
+      <template v-if="isChat">
+        <FormItem
+          label="温度"
+          name="temperature"
+          :rules="formRules.temperature"
+        >
+          <InputNumber
+            v-model:value="formData.temperature"
+            class="w-full"
+            :max="2"
+            :min="0"
+            :precision="2"
+            placeholder="留空使用供应商默认值"
+          />
+        </FormItem>
+        <FormItem label="TopP" name="topP" :rules="formRules.topP">
+          <InputNumber
+            v-model:value="formData.topP"
+            class="w-full"
+            :max="1"
+            :min="0.01"
+            :precision="2"
+            placeholder="范围 (0, 1]"
+          />
+        </FormItem>
+        <FormItem
+          label="最大输出 token"
+          name="maxOutputTokens"
+          :rules="formRules.maxOutputTokens"
+        >
+          <InputNumber
+            v-model:value="formData.maxOutputTokens"
+            class="w-full"
+            :min="1"
+            :precision="0"
+            placeholder="留空使用供应商默认值"
+          />
+        </FormItem>
+        <FormItem label="上下文条数" name="maxContextMessages">
+          <InputNumber
+            v-model:value="formData.maxContextMessages"
+            class="w-full"
+            :max="200"
+            :min="0"
+          />
+        </FormItem>
+        <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
+          上下文条数 0 表示继承全局 Ai:MaxMessages；非 0 时只能更小
+        </div>
+        <FormItem label="模型指令" name="systemPrompt">
+          <TextArea
+            v-model:value="formData.systemPrompt"
+            allow-clear
+            class="w-full"
+            :rows="3"
+            placeholder="留空则继承全局 Ai:SystemPrompt"
+          />
+        </FormItem>
+        <FormItem label="工具调用" name="supportsTools">
+          <RadioGroup
+            v-model:value="formData.supportsTools"
+            button-style="solid"
+            :options="yesNoOptions"
+            option-type="button"
+          />
+        </FormItem>
+        <FormItem label="图片输入" name="supportsVision">
+          <RadioGroup
+            v-model:value="formData.supportsVision"
+            button-style="solid"
+            :options="yesNoOptions"
+            option-type="button"
+          />
+        </FormItem>
+      </template>
+      <FormItem
+        v-else-if="formData.modelType === 'Embedding'"
+        label="输出维度"
+        name="dimension"
+        :rules="formRules.dimension"
+      >
         <InputNumber
-          v-model:value="formData.maxContextMessages"
+          v-model:value="formData.dimension"
           class="w-full"
-          :max="200"
-          :min="0"
+          :min="1"
+          :precision="0"
+          placeholder="如 1024，必须与上游模型一致"
         />
       </FormItem>
-      <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        上下文条数 0 表示继承全局 Ai:MaxMessages；非 0 时只能更小
+      <div v-else class="text-muted-foreground mb-4 pl-[110px] text-xs">
+        Rerank 模型仅需配置端点、上游模型名与密钥。
       </div>
-      <FormItem label="模型指令" name="systemPrompt">
-        <TextArea
-          v-model:value="formData.systemPrompt"
-          allow-clear
-          class="w-full"
-          :rows="3"
-          placeholder="留空则继承全局 Ai:SystemPrompt"
-        />
-      </FormItem>
-      <FormItem label="工具调用" name="supportsTools">
-        <RadioGroup
-          v-model:value="formData.supportsTools"
-          button-style="solid"
-          :options="yesNoOptions"
-          option-type="button"
-        />
-      </FormItem>
-      <FormItem label="图片输入" name="supportsVision">
-        <RadioGroup
-          v-model:value="formData.supportsVision"
-          button-style="solid"
-          :options="yesNoOptions"
-          option-type="button"
-        />
-      </FormItem>
 
       <Divider>治理策略</Divider>
       <FormItem label="每日配额" name="dailyQuota">
@@ -583,20 +712,22 @@ async function handleClosed() {
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         每用户每天调用上限，0 表示不限；超限直接拒绝（不会降级到其它模型）
       </div>
-      <FormItem label="降级模型" name="fallbackModelKey">
-        <Select
-          v-model:value="formData.fallbackModelKey"
-          allow-clear
-          class="w-full"
-          :options="fallbackOptions"
-          option-filter-prop="label"
-          placeholder="不降级（主模型不可用时直接报错）"
-          show-search
-        />
-      </FormItem>
-      <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        仅当主模型在"首字节前"失败（连接/超时/上游错误）时单层降级；已产生内容不切换模型
-      </div>
+      <template v-if="isChat">
+        <FormItem label="降级模型" name="fallbackModelKey">
+          <Select
+            v-model:value="formData.fallbackModelKey"
+            allow-clear
+            class="w-full"
+            :options="fallbackOptions"
+            option-filter-prop="label"
+            placeholder="不降级（主模型不可用时直接报错）"
+            show-search
+          />
+        </FormItem>
+        <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
+          仅当主模型在"首字节前"失败（连接/超时/上游错误）时单层降级；已产生内容不切换模型
+        </div>
+      </template>
 
       <Divider>状态</Divider>
       <!-- 启停只有 changeStatus 一条写路径（停用默认模型必须被拒绝），编辑态不再暴露，
@@ -642,7 +773,12 @@ async function handleClosed() {
 
     <!-- 测试连接与「确定」同排：测试失败不阻断保存（隔离网络下仍需先落库） -->
     <template #center-footer>
-      <a-button :disabled="testDisabled" :loading="testing" @click="handleTest">
+      <a-button
+        v-if="isChat"
+        :disabled="testDisabled"
+        :loading="testing"
+        @click="handleTest"
+      >
         测试连接
       </a-button>
     </template>

@@ -55,6 +55,7 @@ internal static class SysAiModelMapper
     {
         Id = entity.Id,
         ModelKey = entity.ModelKey,
+        ModelType = entity.ModelType,
         DisplayName = entity.DisplayName,
         Provider = entity.Provider,
         BaseUrl = entity.BaseUrl,
@@ -66,6 +67,10 @@ internal static class SysAiModelMapper
         SystemPrompt = entity.SystemPrompt,
         SupportsTools = entity.SupportsTools,
         SupportsVision = entity.SupportsVision,
+        Temperature = entity.Temperature,
+        TopP = entity.TopP,
+        MaxOutputTokens = entity.MaxOutputTokens,
+        Dimension = entity.Dimension,
         Status = entity.Status,
         IsDefault = entity.IsDefault,
         FallbackModelKey = entity.FallbackModelKey,

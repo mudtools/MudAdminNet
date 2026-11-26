@@ -1,0 +1,146 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using MudAdmin.SharedKernel.Domain;
+
+namespace MudAdmin.Api.Contracts.Ai;
+
+/// <summary>
+/// 智能体版本与知识库的归一关系。当前暂存于 Contracts，避免核心提前引用尚未交付的
+/// MudAdmin.Modules.AiKnowledge.Domain；知识模块落地后应原样迁入模块，表名与列契约保持不变。
+/// </summary>
+public sealed class AgentKnowledgeRef : AuditableEntity
+{
+    /// <summary>关系主键（应用侧雪花）</summary>
+    public long Id { get; set; }
+
+    /// <summary>智能体版本</summary>
+    public long AgentVersionId { get; set; }
+
+    /// <summary>知识库</summary>
+    public long KnowledgeId { get; set; }
+}
+
+/// <summary>草稿引用的提示词；Version 是提示词乐观锁版本，可空。</summary>
+public sealed record AiAgentPromptReference(string PromptKey, int? Version = null);
+
+/// <summary>发布快照冻结的提示词正文。</summary>
+public sealed record AiAgentPromptSnapshot(string PromptKey, int Version, string Content);
+
+/// <summary>冻结的模型采样参数；null 表示使用模型资产当前默认值。</summary>
+public sealed record AiAgentModelParameters(
+    double? Temperature = null,
+    double? TopP = null,
+    int? MaxOutputTokens = null);
+
+/// <summary>
+/// 知识召回配置。Ids 只用于草稿入参；发布快照不写 Ids，知识引用唯一真相是关系表。
+/// </summary>
+public sealed record AiAgentKnowledgeConfig(
+    string Recall = "auto",
+    int TopK = 5,
+    double Threshold = 0.2,
+    string? RerankModelKey = null,
+    string? NoHitReply = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Ids = null);
+
+/// <summary>工具与 MCP 服务标识；不保存实时发现的工具明细。</summary>
+public sealed record AiAgentSkillsConfig(
+    IReadOnlyList<string>? ToolNames = null,
+    IReadOnlyList<string>? McpServerIds = null);
+
+/// <summary>编排预算。</summary>
+public sealed record AiAgentOrchestrationConfig(int MaxMessages = 20, int MaxContextChars = 24_000);
+
+/// <summary>基础交互配置。</summary>
+public sealed record AiAgentQuestionRecommend(bool Enabled = true, string? Prompt = null);
+
+public sealed record AiAgentBasicConfig(
+    string? OpenScript = null,
+    IReadOnlyList<string>? OpenQuestions = null,
+    IReadOnlyList<string>? Commands = null,
+    AiAgentQuestionRecommend? QuestionRecommend = null,
+    string? BackgroundImg = null,
+    bool WebSearch = false);
+
+/// <summary>M1 最小智能体草稿配置。</summary>
+public sealed record AiAgentDraftConfig(
+    string Mode = "single",
+    string ModelKey = "",
+    AiAgentPromptReference? Prompt = null,
+    AiAgentModelParameters? Parameters = null,
+    AiAgentKnowledgeConfig? Knowledge = null,
+    AiAgentSkillsConfig? Skills = null,
+    AiAgentOrchestrationConfig? Orchestration = null,
+    AiAgentBasicConfig? Basic = null);
+
+/// <summary>不可变发布快照；知识 ID 由 AgentKnowledgeRef 单独读取。</summary>
+public sealed record AiAgentSnapshot(
+    string Mode,
+    string ModelKey,
+    AiAgentPromptSnapshot Prompt,
+    AiAgentModelParameters Parameters,
+    AiAgentKnowledgeConfig Knowledge,
+    AiAgentSkillsConfig Skills,
+    AiAgentOrchestrationConfig Orchestration,
+    AiAgentBasicConfig Basic);
+
+/// <summary>聊天/检索运行时消费的已发布智能体，不依赖聊天会话、MCP 或模型注册表。</summary>
+public sealed record AiPublishedAgent(
+    long AgentId,
+    long AgentVersionId,
+    string AgentKey,
+    string Name,
+    string? Description,
+    int VersionNo,
+    string ConfigHash,
+    AiAgentSnapshot Config,
+    IReadOnlyList<long> KnowledgeIds);
+
+/// <summary>已发布智能体与冻结快照的纯读端口。</summary>
+public interface IAiAgentRuntimeReader
+{
+    Task<AiPublishedAgent?> GetAsync(long agentId, CancellationToken ct = default);
+
+    Task<AiPublishedAgent?> GetByKeyAsync(string agentKey, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AiPublishedAgent>> ListPublishedAsync(CancellationToken ct = default);
+}
+
+/// <summary>内置智能体稳定标识。</summary>
+public static class AiBuiltInAgent
+{
+    public const string SystemAssistantKey = "system-assistant";
+    public const string SystemAssistantPromptKey = "system.assistant";
+    public const string DefaultModelKey = "system-default";
+}
+
+/// <summary>发布配置与草稿配置共用的确定性 JSON/SHA-256 口径。</summary>
+public static class AiAgentConfigJson
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    public static string Serialize<T>(T config) => JsonSerializer.Serialize(config, Options);
+
+    public static T Deserialize<T>(string json) => JsonSerializer.Deserialize<T>(json, Options)
+        ?? throw new JsonException("配置 JSON 不能为空");
+
+    public static string ComputeHash(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+}
+
+/// <summary>安装种子声明跨层传递用 DTO；内容在 InstallSeedData.cs 单一来源声明。</summary>
+public sealed record AiPromptSeed(long Id, string PromptKey, string Name, string Content, string? Remark = null);
+
+public sealed record AiAgentSeed(long Id, string AgentKey, string Name, string? Description, bool IsBuiltIn);
+
+public sealed record AiAgentVersionSeed(long Id, long AgentId, int VersionNo, AiAgentSnapshot Config);
+
+public sealed record AiAssetSeedBundle(
+    AiPromptSeed Prompt,
+    AiAgentSeed Agent,
+    AiAgentVersionSeed Version);

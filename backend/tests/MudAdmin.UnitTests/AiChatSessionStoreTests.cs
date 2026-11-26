@@ -46,8 +46,10 @@ public sealed class AiChatSessionStoreTests : IDisposable
     }
 
     private static AiChatTurnWrite Write(string sessionId, string user, string assistant,
-        DateTime? now = null, long userId = UserId, string modelKey = ModelKey)
-        => new(userId, sessionId, modelKey, user, null, assistant, null, 10, 20, 123, now ?? DateTime.UtcNow);
+        DateTime? now = null, long userId = UserId, string modelKey = ModelKey,
+        long? agentId = null, long? agentVersionId = null, string? citationsJson = null)
+        => new(userId, sessionId, modelKey, user, null, assistant, null, 10, 20, 123,
+            now ?? DateTime.UtcNow, agentId, agentVersionId, citationsJson);
 
     private Task<List<SysAiChatTurn>> TurnsAsync() => _fsql.Select<SysAiChatTurn>().OrderBy(a => a.Seq).ToListAsync();
 
@@ -113,7 +115,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
     {
         await _store.AppendTurnAsync(Write("s1", "第一句", "回复一", DateTime.UtcNow.AddHours(-2)));
 
-        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 4000);
 
         Assert.NotNull(context);
@@ -126,7 +128,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
     {
         await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
 
-        var context = await _store.FindContextAsync(UserId, "s1", "another-model", DateTime.UtcNow,
+        var context = await _store.FindContextAsync(UserId, "s1", "another-model", null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 4000);
 
         Assert.NotNull(context);
@@ -135,12 +137,47 @@ public sealed class AiChatSessionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 智能体或发布版本变更应返回重置且不带历史()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一", agentId: 10, agentVersionId: 20));
+
+        var changedAgent = await _store.FindContextAsync(UserId, "s1", ModelKey, 11, 20, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 4000);
+        var changedVersion = await _store.FindContextAsync(UserId, "s1", ModelKey, 10, 21, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 4000);
+
+        Assert.True(changedAgent!.ContextReset);
+        Assert.True(changedVersion!.ContextReset);
+        Assert.Empty(changedAgent.Messages);
+        Assert.Empty(changedVersion.Messages);
+    }
+
+    [Fact]
+    public async Task 重置上下文后旧代际不应进入上下文和历史重放()
+    {
+        await _store.AppendTurnAsync(Write("s1", "旧智能体问题", "旧智能体回答", agentId: 10, agentVersionId: 20));
+        var now = DateTime.UtcNow;
+        await _store.ResetContextAsync(UserId, "s1", ModelKey, 11, 21, now);
+        await _store.AppendTurnAsync(Write("s1", "新智能体问题", "新智能体回答", now,
+            agentId: 11, agentVersionId: 21));
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, 11, 21, now,
+            TimeSpan.FromMinutes(30), 5, 4000);
+        var history = await _store.GetTurnsAsync(UserId, "s1", null, 10);
+
+        Assert.False(context!.ContextReset);
+        Assert.Equal(["新智能体问题", "新智能体回答"], context.Messages.Select(item => item.Content));
+        Assert.Equal(["新智能体问题", "新智能体回答"], history.Turns.Select(item => item.Content));
+        Assert.Equal([3, 4], history.Turns.Select(item => item.Seq));
+    }
+
+    [Fact]
     public async Task 窗口内应返回按时间正序的历史()
     {
         await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
         await _store.AppendTurnAsync(Write("s1", "第二句", "回复二"));
 
-        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 4000);
 
         Assert.NotNull(context);
@@ -155,7 +192,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         await _store.AppendTurnAsync(Write("s1", "第一轮问题内容很长", "第一轮回答内容很长"));
         await _store.AppendTurnAsync(Write("s1", "第二轮问题", "第二轮回答"));
 
-        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 12);
         Assert.NotNull(context);
         Assert.Equal(2, context!.Messages.Count);
@@ -172,7 +209,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         await _store.AppendTurnAsync(Write("s1", "第一轮问题内容很长", "第一轮回答内容很长"));
         await _store.AppendTurnAsync(Write("s1", "第二轮问题", "第二轮回答"));
 
-        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 12);
 
         Assert.NotNull(context);
@@ -188,7 +225,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
     {
         await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
 
-        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 4000);
 
         Assert.NotNull(context);
@@ -204,7 +241,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         await _store.AppendTurnAsync(Write("s1", "第二轮问题", "第二轮回答"));
         await _store.SaveContextSummaryAsync(UserId, "s1", "第一轮对话要点", 2);
 
-        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 12);
 
         Assert.NotNull(context);
@@ -220,7 +257,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         // 摘要只覆盖到 seq=1，本轮裁剪到 seq=2：不能复用
         await _store.SaveContextSummaryAsync(UserId, "s1", "过时摘要", 1);
 
-        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 12);
 
         Assert.NotNull(context);
@@ -281,7 +318,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         await _store.AppendTurnAsync(Write("s1", "他的问题", "他的回答", userId: UserId + 1));
 
         // 他人用同一 sessionId 读取/删除都不可见（越权与不存在同语义）；列表只返回自己的会话
-        Assert.Null(await _store.FindContextAsync(UserId + 1, "other", ModelKey, DateTime.UtcNow,
+        Assert.Null(await _store.FindContextAsync(UserId + 1, "other", ModelKey, null, null, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 4000));
         Assert.Equal("他的问题", Assert.Single((await _store.ListAsync(UserId + 1, 1, 10)).Rows).Title);
         Assert.False(await _store.DeleteAsync(UserId + 9, "s1"));
@@ -320,6 +357,19 @@ public sealed class AiChatSessionStoreTests : IDisposable
         var earlier = await _store.GetTurnsAsync(UserId, "s1", 3, 4);
         Assert.False(earlier.HasMore);
         Assert.Equal([1, 2], earlier.Turns.Select(a => a.Seq).ToArray());
+    }
+
+    [Fact]
+    public async Task 历史轮次应恢复知识引用元数据()
+    {
+        const string json = """[{"knowledgeId":1,"knowledgeName":"制度","documentId":2,"fileName":"a.txt","chunkId":3,"chunkNo":4,"snippet":"内容","score":0.8}]""";
+        await _store.AppendTurnAsync(Write("s1", "问题", "回答", citationsJson: json));
+
+        var turn = Assert.Single((await _store.GetTurnsAsync(UserId, "s1", null, 10)).Turns,
+            item => item.Role == SysAiChatTurn.RoleAssistant);
+        var citation = Assert.Single(turn.Citations!);
+        Assert.Equal(1, citation.KnowledgeId);
+        Assert.Equal(3, citation.ChunkId);
     }
 
     [Fact]

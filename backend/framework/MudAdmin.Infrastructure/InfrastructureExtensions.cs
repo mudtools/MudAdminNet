@@ -14,6 +14,7 @@ using MudAdmin.Caching.Redis;
 using MudAdmin.Identity;
 using MudAdmin.Infrastructure.Context;
 using MudAdmin.Infrastructure.Hosting;
+using MudAdmin.Infrastructure.Install;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Platform;
 using MudAdmin.Platform.Serialization.Encryption;
@@ -66,6 +67,7 @@ public static partial class InfrastructureExtensions
             encryption.Enabled
                 ? (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<EncryptorManager>())
                 : null);
+        services.AddMudAdminAiAssets(AiAssetInstallSeeds.Assets);
         services.AddMudAdminRedis(configuration);
         services.AddMudAdminIdentity(configuration);
         services.AddMudAdminPlatform(configuration);

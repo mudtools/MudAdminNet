@@ -2,6 +2,9 @@ using FluentValidation;
 
 using MudAdmin.Application.Behaviors;
 
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.System;
+
 namespace MudAdmin.Application;
 
 /// <summary>
@@ -16,6 +19,7 @@ public static class ApplicationExtensions
         // 用例级校验：Handler 前执行（管道顺序 Validation → Transaction → Handler；先注册者为外层）
         services.AddValidatorsFromAssembly(typeof(ApplicationExtensions).Assembly);
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        services.AddScoped<IKnowledgeFileWriter, KnowledgeFileWriter>();
 
         // 事务管道
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));

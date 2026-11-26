@@ -103,4 +103,8 @@ const emit = defineEmits<{
   clickLeftIcon: [];
   clickRightIcon: [];
 }>();
+
+function handleUpdate(value: string | number) {
+  emit('update:modelValue', value);
+}
 </script>

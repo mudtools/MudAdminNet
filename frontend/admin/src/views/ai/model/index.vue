@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { AiModel } from '@/api/system/ai-model/model';
-import type { SearchField } from '@/components/table';
+import type { AiModel } from '@/api/ai/model/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   aiModelChangeStatus,
@@ -12,11 +12,10 @@ import {
   aiModelRemove,
   aiModelSetDefault,
   aiModelTest,
-} from '@/api/system/ai-model';
-import { Page, useVbenDrawer, useVbenModal } from '@/components';
+} from '@/api/ai/model';
+import { Page, useVbenDrawer } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
-import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -27,24 +26,17 @@ import {
   DeleteOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
-import { DictEnum, YesNo } from '@mud/foundation';
+import { YesNo } from '@mud/foundation';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import aiModelDrawer from './ai-model-drawer.vue';
-import aiUsageModal from './ai-usage-modal.vue';
+import AiModelSearchForm from './ai-model-search.vue';
 import { columns } from './data';
 import { showTestResult } from './test-result';
 
-const searchFormRef = ref<InstanceType<typeof SearchForm>>();
-const searchFields: SearchField[] = [
-  {
-    label: '状态',
-    name: 'status',
-    type: 'select',
-    dict: DictEnum.SYS_NORMAL_DISABLE,
-  },
-];
+const router = useRouter();
+const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
 const tableLoading = ref(false);
 /** 总记录数（区分"从未配置"与"筛选无结果"，只有前者才展示接入引导） */
 const totalCount = ref(0);
@@ -70,7 +62,11 @@ const gridOptions = withDefaultVxeGridOptions<AiModel>({
             ...values,
           });
           totalCount.value = resp?.total ?? 0;
-          filtersActive.value = !!(values.keyword || values.status);
+          filtersActive.value = !!(
+            values.keyword ||
+            values.status ||
+            values.modelType
+          );
           return resp;
         } finally {
           tableLoading.value = false;
@@ -102,12 +98,9 @@ const [AiModelDrawer, drawerApi] = useVbenDrawer({
   connectedComponent: aiModelDrawer,
 });
 
-const [AiUsageModal, usageModalApi] = useVbenModal({
-  connectedComponent: aiUsageModal,
-});
-
+/** 用量看板是独立页面（权限码 ai:usage:list），模型页只做跳转 */
 function handleOpenUsage() {
-  usageModalApi.open();
+  router.push('/ai/usage');
 }
 
 function handleAdd() {
@@ -206,9 +199,8 @@ function syncCheckedRows() {
       :spinning="tableLoading"
     >
       <div class="flex h-full flex-col gap-3">
-        <SearchForm
+        <AiModelSearchForm
           ref="searchFormRef"
-          :fields="searchFields"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
         >
@@ -223,11 +215,11 @@ function syncCheckedRows() {
                 {{ $t('pages.common.add') }}
               </a-button>
               <a-button
-                v-access:code="['ai:model:list']"
+                v-access:code="['ai:usage:list']"
                 :icon="h(BarChartOutlined)"
                 @click="handleOpenUsage"
               >
-                用量统计
+                用量分析
               </a-button>
               <a-button
                 v-access:code="['ai:model:remove']"
@@ -241,7 +233,7 @@ function syncCheckedRows() {
               </a-button>
             </Space>
           </template>
-        </SearchForm>
+        </AiModelSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -303,6 +295,7 @@ function syncCheckedRows() {
                   设为默认
                 </action-button>
                 <action-button
+                  v-if="(row.modelType ?? 'Chat') === 'Chat'"
                   v-access:code="['ai:model:edit']"
                   @click="handleTest(row)"
                 >
@@ -331,6 +324,5 @@ function syncCheckedRows() {
       </div>
     </Spin>
     <AiModelDrawer @reload="() => query()" />
-    <AiUsageModal />
   </Page>
 </template>

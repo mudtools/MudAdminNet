@@ -1,4 +1,4 @@
-import type { AiModelTestResult } from '@/api/system/ai-model/model';
+import type { AiModelTestResult } from '@/api/ai/model/model';
 
 /**
  * 连通性测试结果统一提示（列表页「测试」与抽屉「测试连接」共用）：

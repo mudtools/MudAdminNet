@@ -14,10 +14,10 @@ public interface ISysAiModelRepository
     /// <summary>按模型标识加载（运行期解析）</summary>
     Task<SysAiModel?> GetByKeyAsync(string modelKey, CancellationToken ct = default);
 
-    /// <summary>取默认模型（is_default=Y 且 status=0）</summary>
-    Task<SysAiModel?> GetDefaultAsync(CancellationToken ct = default);
+    /// <summary>取指定类型的默认模型（is_default=Y 且 status=0）</summary>
+    Task<SysAiModel?> GetDefaultAsync(string modelType, CancellationToken ct = default);
 
-    /// <summary>列出全部启用模型（status=0，按默认项优先、主键升序）</summary>
+    /// <summary>列出全部启用的 Chat 模型（Embedding/Rerank 不进入对话模型列表）</summary>
     Task<IReadOnlyList<SysAiModel>> ListEnabledAsync(CancellationToken ct = default);
 
     /// <summary>模型标识唯一性校验（排除 excludeId）</summary>
@@ -32,8 +32,8 @@ public interface ISysAiModelRepository
     /// </summary>
     Task<bool> UpdateAsync(SysAiModel entity, CancellationToken ct = default);
 
-    /// <summary>把所有模型的默认标记置为指定值（设默认前先清零，保证唯一）</summary>
-    Task<int> SetAllDefaultAsync(bool isDefault, CancellationToken ct = default);
+    /// <summary>把指定类型的全部模型默认标记置为指定值（设默认前先清零，保证同类型唯一）</summary>
+    Task<int> SetAllDefaultAsync(string modelType, bool isDefault, CancellationToken ct = default);
 
     /// <summary>
     /// 清除指向这些模型标识的降级配置（模型被删除/改名时调用，避免留下永远解析不到的悬空降级链）

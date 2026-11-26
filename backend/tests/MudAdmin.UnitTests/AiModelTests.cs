@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -10,6 +11,8 @@ using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Ai;
+using MudAdmin.Persistence.FreeSql.ReadModels.System;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -47,6 +50,8 @@ public class AiModelTests
 
         public List<string> Operations { get; } = [];
 
+        public List<string> DefaultResetTypes { get; } = [];
+
         /// <summary>直接铺数据（模拟库里已有行，主键按插入顺序分配）</summary>
         public SysAiModel Seed(SysAiModel entity)
         {
@@ -61,8 +66,9 @@ public class AiModelTests
         public Task<SysAiModel?> GetByKeyAsync(string modelKey, CancellationToken ct = default)
             => Task.FromResult(Items.FirstOrDefault(item => item.ModelKey == modelKey));
 
-        public Task<SysAiModel?> GetDefaultAsync(CancellationToken ct = default)
-            => Task.FromResult(Items.FirstOrDefault(item => item.IsDefaultModel && item.IsEnabled));
+        public Task<SysAiModel?> GetDefaultAsync(string modelType, CancellationToken ct = default)
+            => Task.FromResult(Items.FirstOrDefault(item => item.ModelType == modelType
+                && item.IsDefaultModel && item.IsEnabled));
 
         public Task<IReadOnlyList<SysAiModel>> ListEnabledAsync(CancellationToken ct = default)
         {
@@ -72,7 +78,7 @@ public class AiModelTests
                 throw new InvalidOperationException("数据库不可用");
             }
             return Task.FromResult<IReadOnlyList<SysAiModel>>(
-                Items.Where(item => item.IsEnabled).ToList());
+                Items.Where(item => item.ModelType == SysAiModel.ChatModelType && item.IsEnabled).ToList());
         }
 
         public Task<bool> ExistsByKeyAsync(string modelKey, long? excludeId = null, CancellationToken ct = default)
@@ -98,14 +104,17 @@ public class AiModelTests
             return Task.FromResult(true);
         }
 
-        public Task<int> SetAllDefaultAsync(bool isDefault, CancellationToken ct = default)
+        public Task<int> SetAllDefaultAsync(string modelType, bool isDefault, CancellationToken ct = default)
         {
             Operations.Add("reset-default");
-            foreach (var item in Items)
+            DefaultResetTypes.Add(modelType);
+            var affected = 0;
+            foreach (var item in Items.Where(item => item.ModelType == modelType))
             {
                 item.MarkDefault(isDefault);
+                affected++;
             }
-            return Task.FromResult(Items.Count);
+            return Task.FromResult(affected);
         }
 
         public Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
@@ -199,11 +208,16 @@ public class AiModelTests
     }
 
     private static SysAiModel Entity(string modelKey, bool isDefault = false, bool enabled = true,
-        string? apiKey = "sk-plain")
-        => SysAiModel.Create(modelKey, null, "openai", "https://api.example.com/v1", apiKey, modelKey + "-upstream",
-            60, 0, null, "Y", enabled ? "0" : "1", isDefault ? "Y" : "N", null);
+        string? apiKey = "sk-plain", string modelType = SysAiModel.ChatModelType,
+        double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null)
+        => SysAiModel.Create(modelKey, modelType, "openai", "openai", "https://api.example.com/v1", apiKey,
+            modelKey + "-upstream", 60, 0, null, modelType == SysAiModel.ChatModelType ? "Y" : "N",
+            enabled ? "0" : "1", isDefault ? "Y" : "N", null, null,
+            temperature: temperature, topP: topP, maxOutputTokens: maxOutputTokens, dimension: dimension);
 
-    private static SysAiModelBo Bo(string modelKey, bool isDefault = false, string? apiKey = "sk-plain")
+    private static SysAiModelBo Bo(string modelKey, bool isDefault = false, string? apiKey = "sk-plain",
+        string modelType = SysAiModel.ChatModelType, double? temperature = null, double? topP = null,
+        int? maxOutputTokens = null, int? dimension = null)
         => new()
         {
             ApiKey = apiKey,
@@ -211,9 +225,14 @@ public class AiModelTests
             Id = null,
             IsDefault = isDefault ? "Y" : "N",
             ModelKey = modelKey,
+            ModelType = modelType,
+            Temperature = temperature,
+            TopP = topP,
+            MaxOutputTokens = maxOutputTokens,
+            Dimension = dimension,
             ModelName = modelKey + "-upstream",
             Status = "0",
-            SupportsTools = "Y",
+            SupportsTools = modelType == SysAiModel.ChatModelType ? "Y" : "N",
         };
 
     // ── 聚合不变量 ────────────────────────────────────────
@@ -232,15 +251,15 @@ public class AiModelTests
     [Fact]
     public void 端点必须是绝对http地址()
     {
-        Assert.Throws<DomainException>(() => SysAiModel.Create("ok", null, null, "/v1", "k", "m", 60, 0, null, "Y",
-            "0", "N", null));
+        Assert.Throws<DomainException>(() => SysAiModel.Create("ok", SysAiModel.ChatModelType, null, null, "/v1", "k", "m", 60, 0, null, "Y",
+            "0", "N", null, null));
     }
 
     [Fact]
     public void 超时与上下文应夹在合法区间()
     {
-        var entity = SysAiModel.Create("ok", null, null, "https://api.example.com/v1", "k", "m", 1, 999, null, "Y",
-            "0", "N", null);
+        var entity = SysAiModel.Create("ok", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 1, 999, null, "Y",
+            "0", "N", null, null);
 
         Assert.Equal(SysAiModel.MinTimeoutSeconds, entity.TimeoutSeconds);
         Assert.Equal(SysAiModel.MaxContextMessagesLimit, entity.MaxContextMessages);
@@ -279,13 +298,165 @@ public class AiModelTests
         Assert.Throws<DomainException>(() => entity.ChangeModelKey("Bad Key"));
     }
 
-    [Fact]
-    public void 默认模型不可停用也不可删除()
+    [Theory]
+    [InlineData(SysAiModel.ChatModelType)]
+    [InlineData(SysAiModel.EmbeddingModelType)]
+    [InlineData(SysAiModel.RerankModelType)]
+    public void 各类型默认模型不可停用也不可删除(string modelType)
     {
-        var entity = Entity("ok", isDefault: true);
+        var entity = Entity("ok", isDefault: true, modelType: modelType,
+            dimension: modelType == SysAiModel.EmbeddingModelType ? 768 : null);
 
-        Assert.Contains("不可停用", Assert.Throws<DomainException>(entity.EnsureCanDisable).Message);
-        Assert.Contains("不可删除", Assert.Throws<DomainException>(entity.EnsureCanDelete).Message);
+        Assert.Contains(modelType, Assert.Throws<DomainException>(entity.EnsureCanDisable).Message);
+        Assert.Contains(modelType, Assert.Throws<DomainException>(entity.EnsureCanDelete).Message);
+    }
+
+    [Fact]
+    public void 非默认模型不受其他类型默认模型影响()
+    {
+        var entity = Entity("embedding", modelType: SysAiModel.EmbeddingModelType, dimension: 768);
+
+        entity.EnsureCanDisable();
+        entity.EnsureCanDelete();
+    }
+
+    [Fact]
+    public void 模型类型应归一且拒绝未知类型()
+    {
+        var entity = Entity("chat", modelType: " chat ");
+
+        Assert.Equal(SysAiModel.ChatModelType, entity.ModelType);
+        Assert.Throws<DomainException>(() => Entity("bad", modelType: "Image"));
+        Assert.Throws<DomainException>(() => Entity("empty", modelType: ""));
+    }
+
+    [Fact]
+    public void Chat采样参数有效边界应接受()
+    {
+        var entity = Entity("chat", temperature: 0, topP: 1, maxOutputTokens: 1);
+
+        Assert.Equal(0, entity.Temperature);
+        Assert.Equal(1, entity.TopP);
+        Assert.Equal(1, entity.MaxOutputTokens);
+    }
+
+    [Theory]
+    [InlineData(-0.1)]
+    [InlineData(2.1)]
+    public void 采样温度越界应拒绝(double temperature)
+        => Assert.Throws<DomainException>(() => Entity("chat", temperature: temperature));
+
+    [Fact]
+    public void 采样参数不允许非有限数值()
+    {
+        Assert.Throws<DomainException>(() => Entity("chat", temperature: double.NaN));
+        Assert.Throws<DomainException>(() => Entity("chat", topP: double.PositiveInfinity));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1.1)]
+    public void 核采样概率越界应拒绝(double topP)
+        => Assert.Throws<DomainException>(() => Entity("chat", topP: topP));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void 最大输出token必须为正整数(int maxOutputTokens)
+        => Assert.Throws<DomainException>(() => Entity("chat", maxOutputTokens: maxOutputTokens));
+
+    [Fact]
+    public void Embedding必须提供有效维度()
+    {
+        Assert.Throws<DomainException>(() => Entity("embedding", modelType: SysAiModel.EmbeddingModelType));
+        Assert.Throws<DomainException>(() => Entity("embedding", modelType: SysAiModel.EmbeddingModelType,
+            dimension: 0));
+        Assert.Equal(768, Entity("embedding", modelType: SysAiModel.EmbeddingModelType, dimension: 768).Dimension);
+    }
+
+    [Fact]
+    public void Rerank不应配置采样参数且非Chat不应配置维度()
+    {
+        Assert.Throws<DomainException>(() => Entity("rerank", modelType: SysAiModel.RerankModelType,
+            temperature: 0.5));
+        Assert.Throws<DomainException>(() => Entity("chat", dimension: 768));
+        Assert.Throws<DomainException>(() => Entity("rerank", modelType: SysAiModel.RerankModelType,
+            dimension: 768));
+    }
+
+    [Fact]
+    public void 非Chat模型不得启用工具或视觉能力()
+    {
+        Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType, null,
+            "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "Y", "0", "N", null,
+            dimension: 768));
+        Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType, null,
+            "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "N", "0", "N", null,
+            supportsVision: "Y", dimension: 768));
+    }
+
+    [Fact]
+    public void 切换为Rerank应清理不支持的采样参数和能力位()
+    {
+        var entity = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
+            supportsVision: "Y", temperature: 0.5, topP: 0.8, maxOutputTokens: 100);
+
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
+            modelType: SysAiModel.RerankModelType);
+
+        Assert.Equal(SysAiModel.RerankModelType, entity.ModelType);
+        Assert.Null(entity.Temperature);
+        Assert.Null(entity.TopP);
+        Assert.Null(entity.MaxOutputTokens);
+        Assert.Equal(SystemConstants.No, entity.SupportsTools);
+        Assert.Equal(SystemConstants.No, entity.SupportsVision);
+    }
+
+    [Fact]
+    public void 新增校验器应拦截Embedding缺维度和Rerank采样参数()
+    {
+        var validator = new AddSysAiModelCommandValidator();
+        var embeddingResult = validator.Validate(new AddSysAiModelCommand(
+            Bo("embedding", modelType: SysAiModel.EmbeddingModelType)));
+        var rerankResult = validator.Validate(new AddSysAiModelCommand(
+            Bo("rerank", modelType: SysAiModel.RerankModelType, temperature: 0.5)));
+
+        Assert.False(embeddingResult.IsValid);
+        Assert.Contains(embeddingResult.Errors, error => error.ErrorMessage.Contains("维度"));
+        Assert.False(rerankResult.IsValid);
+        Assert.Contains(rerankResult.Errors, error => error.ErrorMessage.Contains("采样"));
+    }
+
+    [Fact]
+    public void 修改校验器应允许省略Embedding已有维度但拒绝非法能力位()
+    {
+        var validator = new UpdateSysAiModelCommandValidator();
+        var partial = Bo("embedding", modelType: SysAiModel.EmbeddingModelType);
+        partial.Id = 1;
+        var invalid = Bo("embedding", modelType: SysAiModel.EmbeddingModelType, dimension: 768);
+        invalid.Id = 1;
+        invalid.SupportsTools = "Y";
+
+        Assert.True(validator.Validate(new UpdateSysAiModelCommand(partial)).IsValid);
+        Assert.False(validator.Validate(new UpdateSysAiModelCommand(invalid)).IsValid);
+    }
+
+    [Fact]
+    public void 模型视图应暴露类型参数并继续掩码密钥()
+    {
+        var entity = Entity("chat", apiKey: "sk-12345678", temperature: 0.5, topP: 0.8,
+            maxOutputTokens: 100);
+
+        var vo = SysAiModelMapper.ToVo(entity);
+
+        Assert.Equal(SysAiModel.ChatModelType, vo.ModelType);
+        Assert.Equal(0.5, vo.Temperature);
+        Assert.Equal(0.8, vo.TopP);
+        Assert.Equal(100, vo.MaxOutputTokens);
+        Assert.Null(vo.Dimension);
+        Assert.Equal("sk-****5678", vo.ApiKeyMasked);
+        Assert.True(vo.HasApiKey);
     }
 
     // ── 命令 Handler ─────────────────────────────────────
@@ -313,6 +484,85 @@ public class AiModelTests
         Assert.Equal(ExpectedAddOperations, repository.Operations);
         Assert.True(repository.Items.Single(item => item.ModelKey == "new").IsDefaultModel);
         Assert.False(repository.Items.Single(item => item.ModelKey == "old").IsDefaultModel);
+    }
+
+    [Fact]
+    public async Task 新增默认只清理同类型默认项()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("chat-default", isDefault: true));
+        repository.Seed(Entity("embedding-old", isDefault: true,
+            modelType: SysAiModel.EmbeddingModelType, dimension: 768));
+        var handler = new AddSysAiModelCommandHandler(repository, new FakeRegistry());
+
+        await handler.Handle(new AddSysAiModelCommand(Bo("embedding-new", isDefault: true,
+            modelType: SysAiModel.EmbeddingModelType, dimension: 768)), CancellationToken.None);
+
+        Assert.Equal(["reset-default", "add:embedding-new"], repository.Operations);
+        Assert.Equal([SysAiModel.EmbeddingModelType], repository.DefaultResetTypes);
+        Assert.True(repository.Items.Single(item => item.ModelKey == "chat-default").IsDefaultModel);
+        Assert.False(repository.Items.Single(item => item.ModelKey == "embedding-old").IsDefaultModel);
+        Assert.True(repository.Items.Single(item => item.ModelKey == "embedding-new").IsDefaultModel);
+    }
+
+    [Fact]
+    public async Task 按类型设置默认不应影响其它类型()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("chat-default", isDefault: true));
+        repository.Seed(Entity("embedding-old", isDefault: true,
+            modelType: SysAiModel.EmbeddingModelType, dimension: 768));
+        repository.Seed(Entity("embedding-new", modelType: SysAiModel.EmbeddingModelType, dimension: 768));
+        var handler = new SetDefaultSysAiModelCommandHandler(repository, new FakeRegistry());
+
+        await handler.Handle(new SetDefaultSysAiModelCommand(3), CancellationToken.None);
+
+        Assert.Equal(["reset-default", "update:embedding-new"], repository.Operations);
+        Assert.Equal([SysAiModel.EmbeddingModelType], repository.DefaultResetTypes);
+        Assert.True(repository.Items.Single(item => item.ModelKey == "chat-default").IsDefaultModel);
+        Assert.False(repository.Items.Single(item => item.ModelKey == "embedding-old").IsDefaultModel);
+        Assert.True(repository.Items.Single(item => item.ModelKey == "embedding-new").IsDefaultModel);
+    }
+
+    [Fact]
+    public async Task 默认解析与启用列表应隔离模型类型()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("chat-default", isDefault: true));
+        repository.Seed(Entity("embedding-default", isDefault: true,
+            modelType: SysAiModel.EmbeddingModelType, dimension: 768));
+        repository.Seed(Entity("rerank-enabled", modelType: SysAiModel.RerankModelType));
+
+        Assert.Equal("chat-default", (await repository.GetDefaultAsync(SysAiModel.ChatModelType))!.ModelKey);
+        Assert.Equal("embedding-default",
+            (await repository.GetDefaultAsync(SysAiModel.EmbeddingModelType))!.ModelKey);
+        Assert.Null(await repository.GetDefaultAsync(SysAiModel.RerankModelType));
+        var enabled = await repository.ListEnabledAsync();
+        Assert.Single(enabled);
+        Assert.Equal("chat-default", enabled[0].ModelKey);
+    }
+
+    [Fact]
+    public async Task 默认模型切换类型应转移默认身份且保持同类型唯一()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("chat-default", isDefault: true));
+        repository.Seed(Entity("embedding-old", isDefault: true,
+            modelType: SysAiModel.EmbeddingModelType, dimension: 768));
+        var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
+        var bo = Bo("chat-default", modelType: SysAiModel.EmbeddingModelType, dimension: 768);
+        bo.Id = 1;
+        bo.IsDefault = null;
+
+        await handler.Handle(new UpdateSysAiModelCommand(bo), CancellationToken.None);
+
+        Assert.Equal([SysAiModel.EmbeddingModelType], repository.DefaultResetTypes);
+        Assert.Equal(SysAiModel.EmbeddingModelType,
+            repository.Items.Single(item => item.Id == 1).ModelType);
+        Assert.False(repository.Items.Single(item => item.Id == 2).IsDefaultModel);
+        Assert.True(repository.Items.Single(item => item.Id == 1).IsDefaultModel);
+        Assert.DoesNotContain(repository.Items, item => item.ModelType == SysAiModel.ChatModelType
+            && item.IsDefaultModel);
     }
 
     [Fact]
@@ -365,7 +615,7 @@ public class AiModelTests
     public void 降级模型不能指向自身()
     {
         var ex = Assert.Throws<DomainException>(() =>
-            SysAiModel.Create("a", null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y", "0",
+            SysAiModel.Create("a", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y", "0",
                 "N", null, fallbackModelKey: "a"));
         Assert.Contains("自身", ex.Message);
     }
@@ -373,7 +623,7 @@ public class AiModelTests
     [Fact]
     public void 降级模型空串表示清除且非法标识被拒绝()
     {
-        var entity = SysAiModel.Create("a", null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
+        var entity = SysAiModel.Create("a", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
             "0", "N", null, fallbackModelKey: "b");
         Assert.Equal("b", entity.FallbackModelKey);
 
@@ -387,8 +637,8 @@ public class AiModelTests
     [Fact]
     public void 每日配额应夹在合法区间()
     {
-        var entity = SysAiModel.Create("a", null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
-            "0", "N", null, dailyQuota: -5);
+        var entity = SysAiModel.Create("a", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
+            "0", "N", null, null, dailyQuota: -5);
         Assert.Equal(0, entity.DailyQuota);
 
         entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, dailyQuota: 999_999);
@@ -421,6 +671,59 @@ public class AiModelTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysAiModelCommand(bo), CancellationToken.None));
         Assert.Contains("未启用", ex.Message);
+    }
+
+    [Fact]
+    public async Task 新增时降级目标必须同类型()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("embedding-backup", modelType: SysAiModel.EmbeddingModelType, dimension: 768));
+        var handler = new AddSysAiModelCommandHandler(repository, new FakeRegistry());
+        var bo = Bo("chat");
+        bo.FallbackModelKey = "embedding-backup";
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysAiModelCommand(bo), CancellationToken.None));
+
+        Assert.Contains("类型不一致", ex.Message);
+        Assert.Single(repository.Items);
+    }
+
+    [Fact]
+    public async Task 修改时降级目标必须同类型()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("chat"));
+        repository.Seed(Entity("embedding-backup", modelType: SysAiModel.EmbeddingModelType, dimension: 768));
+        var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
+        var bo = Bo("chat");
+        bo.Id = 1;
+        bo.FallbackModelKey = "embedding-backup";
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysAiModelCommand(bo), CancellationToken.None));
+
+        Assert.Contains("类型不一致", ex.Message);
+        Assert.Empty(repository.Operations);
+    }
+
+    [Fact]
+    public async Task 模型切换类型应清理指向它的旧类型降级引用()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("target"));
+        var dependent = repository.Seed(Entity("dependent"));
+        dependent.FallbackModelKey = "target";
+        var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
+        var bo = Bo("target", modelType: SysAiModel.EmbeddingModelType, dimension: 768);
+        bo.Id = 1;
+
+        await handler.Handle(new UpdateSysAiModelCommand(bo), CancellationToken.None);
+
+        Assert.Equal(SysAiModel.EmbeddingModelType,
+            repository.Items.Single(item => item.ModelKey == "target").ModelType);
+        Assert.Null(repository.Items.Single(item => item.ModelKey == "dependent").FallbackModelKey);
+        Assert.Contains("clear-fallback:target", repository.Operations);
     }
 
     [Fact]
@@ -499,11 +802,14 @@ public class AiModelTests
     }
 
     [Fact]
-    public async Task 停用模型不应出现在可选集合()
+    public async Task 对话列表不应包含停用或非Chat模型()
     {
         var repository = new FakeRepository();
         repository.Items.Add(Entity("model-a", isDefault: true));
         repository.Items.Add(Entity("model-off", enabled: false));
+        repository.Items.Add(Entity("embedding", isDefault: true,
+            modelType: SysAiModel.EmbeddingModelType, dimension: 768));
+        repository.Items.Add(Entity("rerank", isDefault: true, modelType: SysAiModel.RerankModelType));
         var registry = Registry(repository, new FakeChatClientProvider());
 
         var models = await registry.ListEnabledAsync();

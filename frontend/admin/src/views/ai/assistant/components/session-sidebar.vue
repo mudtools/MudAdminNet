@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import type { AiSessionSummaryItem } from '@/api/ai/chat/model';
 
+import {
+  DeleteOutlined,
+  DownOutlined,
+  HistoryOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { formatDate } from '@mud/foundation';
 import { Button, Empty, Spin } from 'antdv-next';
 
@@ -38,8 +44,14 @@ function confirmRemove(session: AiSessionSummaryItem, event: Event) {
     aria-label="历史会话"
   >
     <div class="flex items-center justify-between px-3 pt-3 pb-2">
-      <span class="text-sm font-medium">历史会话</span>
-      <Button size="small" type="primary" @click="emit('new')">新会话</Button>
+      <span class="flex items-center gap-1.5 text-sm font-medium">
+        <HistoryOutlined class="text-muted-foreground" />
+        历史会话
+      </span>
+      <Button size="small" type="primary" @click="emit('new')">
+        <template #icon><PlusOutlined /></template>
+        新会话
+      </Button>
     </div>
 
     <Spin
@@ -81,6 +93,7 @@ function confirmRemove(session: AiSessionSummaryItem, event: Event) {
                 type="text"
                 @click="confirmRemove(item, $event)"
               >
+                <template #icon><DeleteOutlined /></template>
                 删除
               </Button>
             </div>
@@ -89,6 +102,7 @@ function confirmRemove(session: AiSessionSummaryItem, event: Event) {
 
         <div v-if="hasMore" class="mt-2 flex justify-center">
           <Button size="small" type="link" @click="emit('loadMore')">
+            <template #icon><DownOutlined /></template>
             加载更多
           </Button>
         </div>

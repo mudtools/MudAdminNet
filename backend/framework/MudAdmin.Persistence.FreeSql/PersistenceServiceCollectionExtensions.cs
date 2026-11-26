@@ -2,6 +2,7 @@ using System.Reflection;
 
 using FreeSql;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Persistence;
@@ -12,6 +13,7 @@ using MudAdmin.Application.Tool.Ports;
 using MudAdmin.Persistence.FreeSql.Dictionaries;
 using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Health;
+using MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.DataPermission;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
@@ -58,6 +60,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysUserRepository, SysUserRepository>();
         services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
         services.AddScoped<ISysAiModelRepository, SysAiModelRepository>();
+        services.AddScoped<IAiModelCatalog, AiModelCatalog>();
         // AI 数据面（用量/偏好）随持久化：Ai 适配器不再依赖 FreeSql
         services.AddScoped<IAiUsageStore, AiUsageStore>();
         services.AddScoped<IAiUserPreferenceStore, AiUserPreferenceStore>();
