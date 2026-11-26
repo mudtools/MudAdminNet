@@ -261,7 +261,7 @@ public static partial class WorkflowFormRuleValidator
     /// <summary>对单行求值行内 display/required/disabled（visible 覆盖 hidden，hidden 优先于 required）</summary>
     private static void ApplyRowControlsToRow(List<(string Name, JsonElement Control)> controls,
         Dictionary<string, object?> row, Dictionary<string, object?> root,
-        IReadOnlyDictionary<string, object?>? previousRow, string containerPath, string rowPath,
+        Dictionary<string, object?>? previousRow, string containerPath, string rowPath,
         List<RowControlRule> result, List<RowControlRule> readOnlyResult)
     {
         var hidden = new HashSet<string>(StringComparer.Ordinal);

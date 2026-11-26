@@ -143,7 +143,7 @@ public static class WorkflowModule
     /// </summary>
     private sealed class DeferredSubProcessLauncher(IServiceProvider provider) : IWorkflowSubProcessLauncher
     {
-        private IWorkflowSubProcessLauncher Inner => provider.GetRequiredService<WorkflowSubProcessService>();
+        private WorkflowSubProcessService Inner => provider.GetRequiredService<WorkflowSubProcessService>();
 
         public Task LaunchAsync(FlowInstance parent, FlowNode node, WorkflowSubProcessConfig config,
             FlowToken token, IReadOnlyDictionary<string, object?>? variables, CancellationToken ct)

@@ -1,7 +1,7 @@
 # 工作流模块缺陷修复与代码整理方案（workflow-module-remediation-plan）
 
 - 版本：v4.0（2026-11-25 验收复核 + S3 全部落地；S0–S2b 的结论逐条复核后修正了 4 处漏修/失真）
-- 状态：**S0 / S1 / S2a / S2b / S3 已全部实施**：缺陷收口、端口解耦、引擎解构（3,644 → **201** 行，**-94.5%**，纯门面且已由门禁锁死）、查询处理器/仓储/触发器/规则器拆分（白名单只剩表达式内核），单文件门槛降到 **600** 行，全部门禁绿（§7 列出全部改动）
+- 状态：**S0 / S1 / S2a / S2b / S3 已全部实施并验收**：缺陷收口、端口解耦、引擎解构（3,644 → **201** 行，**-94.5%**，纯门面且已由门禁锁死）、查询处理器/仓储/触发器/规则器拆分（白名单只剩表达式内核），单文件门槛降到 **600** 行，模块自身 **0 warning**，全部门禁绿（§7 列出全部改动）
 - 适用范围：`backend/modules/MudAdmin.Modules.Workflow`（含 `tests/MudAdmin.Modules.Workflow.Tests`）；宿主接线面 `hosts/MudAdmin.Api`、`workers/MudAdmin.JobWorker`、`tests/MudAdmin.ArchTests`
 - 上位约定：`backend/AGENTS.md`（分层 / CQRS / 事务 / 门禁）、`docs/module-refactor-plan.md`（模块范式）、`docs/workflow-system-completion-plan.md`（能力事实基准）
 - 外部契约面：**路由、DTO 字段、权限码、菜单种子语义均未变更**（`ContractTests` 102 条全绿；前端 `views/workflow` 未改一行）
@@ -296,8 +296,9 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 
 | 项 | 判据 | 现状 |
 | --- | --- | --- |
-| 端点/权限/菜单 | `ContractTests` 基线零差异；权限目录双向通过 | ✅ 102 条全绿 |
-| 引擎语义 | 既有工作流用例**断言**零改动且全绿 | ✅ 728 条全绿（717 条存量 + 11 条新增；仅 `TestLeaveTests` 的引擎装配行随构造依赖变化，3 条权限用例的异常类型随 WF-BUG-04 收口收紧） |
+| 端点/权限/菜单 | `ContractTests` 基线零差异；权限目录双向通过 | ✅ 116 条全绿 |
+| 引擎语义 | 既有工作流用例**断言**零改动且全绿 | ✅ 730 条全绿（仅 `TestLeaveTests` 的引擎装配行随构造依赖变化，3 条权限用例的异常类型随 WF-BUG-04 收口收紧） |
+| 编译洁净度 | 工作流模块自身零 warning | ✅ 0（本轮清掉最后 2 条 `CA1859`；剩余 1 条 `CS0108` 在 `MudAdmin.Api.Contracts`，与本方案无关） |
 | 结构 | 单文件 ≤600 行（白名单仅表达式内核）；引擎 ≤300 行且无控制结构；表单侧零引擎注入；端口在用 | ✅ 4 条门禁全绿（ArchTests 共 79 条） |
 | 安装与种子 | `SeedDiff` 无新增差异；`SeedSmoke` 两遍幂等 | 未涉及种子变更 |
 | 操作日志 | `[OperLog]` 数量不减（166） | ✅ 未变 |
@@ -348,7 +349,8 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | `Domain/WorkflowEventTriggers.cs`、`Jobs/WorkflowRetentionCleanJob.cs` | 注释修正 |
 | `ReadModels/FlowDefinitionQueryHandlers.cs` | 降级分支补日志 + 计数；3 个 Handler 新增 `ILogger<T>` 依赖 |
 | `Persistence/WorkflowIntegrationRepository.cs` | `EnsureTimestamps` 不变量守卫 |
-| `WorkflowModule.cs` | 注册端口别名（`IWorkflowInstanceFacade` → 引擎、`IWorkflowSubProcessLauncher` → 按需解析 `WorkflowSubProcessService`）与全部协作者 |
+| `WorkflowModule.cs` | 注册端口别名（`IWorkflowInstanceFacade` → 引擎、`IWorkflowSubProcessLauncher` → 按需解析 `WorkflowSubProcessService`）与全部协作者；`DeferredSubProcessLauncher.Inner` 收窄为具体类型（清 `CA1859`） |
+| `Application/WorkflowFormRuleValidator.Control.cs` | `ApplyRowControlsToRow` 的 `previousRow` 参数收窄为 `Dictionary<string, object?>?`（清 `CA1859`，调用方本就传 `Dictionary`） |
 | `Application/Completion/CompletionLoadStep.cs` | "当前用户不是该任务的办理人"改 `NotPermissionException`（403）；"当前用户未登录"改 `NotLoginException`（401） |
 | `Application/WorkflowTaskAccessGuard.cs` | 前置守卫同口径：非办理人 403、未登录 401 |
 | `Application/Engine/WorkflowTaskCompletionService.cs` | 拿回越权改 403；去掉未使用的 `ILogger` 依赖；未登录改 401 |
@@ -418,6 +420,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | v2.3 | 2026-11-25 | 落地 S2b-3：任务创建抽为 `WorkflowNextTaskPlanner`（336 行，成员 internal）+ 新增 `IWorkflowSubProcessLauncher` 端口与 `DeferredSubProcessLauncher` 装配；引擎 2,655 → 2,369（累计 -35%），再删两个死参数；记录"端口的按需解析装配"与"成员 internal 以免公开 NextTaskPlan"两条经验 |
 | v3.1 | 2026-11-25 | 门面再瘦身：引擎构造从 18 个依赖降至 **6 个委派依赖**（清掉仓储/监听器/时钟/表单服务等 12 个死参数，201 行）；新增门禁 `流程引擎必须保持纯门面`（≤300 行 + 禁止控制结构），把解构成果锁死 |
 | v3.0 | 2026-11-25 | 落地 S2b-10 并收口 S2b：子流程抽为 `WorkflowSubProcessService`（273 行，端口实现随之迁移，`DeferredSubProcessLauncher` 改指向它），按实例删除并入生命周期、`ReviveEvent` 并入事件等待；引擎 570 → **225** 行（累计 3,644 → 225，-94%），`partial`/嵌套 `Log`/`ILogger` 依赖全部消失，成为纯门面 |
+| **v4.1** | 2026-11-26 | **收尾清理**：清掉模块最后 2 条 `CA1859`（`DeferredSubProcessLauncher.Inner` 收窄为具体类型、`ApplyRowControlsToRow` 的 `previousRow` 改为 `Dictionary`），工作流模块自身 **0 warning**；验收用例数同步（Workflow 730 / Contract 116 / Unit 1091 / Demo 27 / Arch 79 / 离线集成 224） |
 | **v4.0** | 2026-11-25 | **验收复核 + S3 落地**：① 复核 S0–S2b 声称的修复，发现并补修 4 处漏网的 500（办理入口 `CompletionLoadStep`、前置守卫 `WorkflowTaskAccessGuard`、拿回、委托越权）→ 统一 403/401；WF-BUG-06 全库 15 处改 `NotLoginException` 并补 3 条用例；发起读侧 4 处前置校验改 601。② S3a：3 个读模型文件 → 24 个文件、仓储 → 4 个 partial、触发器 → 2 个 partial（门槛 600 的连带项）、清理 3 个 CS9113 死构造参数（`WorkflowNextTaskPlanner`/`WorkflowTaskCompletionService`/`GetTaskFormQueryHandler`），模块 warning 由 29 降到 3（余下 2 条 CA1859 性能建议 + 1 条生成器提示）。③ S3b：规则器 → 6 个 partial 分块（口径与理由见 §3.2），127 个成员零增减。④ 门槛 700 → 600，白名单只剩表达式内核；修正在档失真 5 处（引擎不再实现子流程端口、`AddTaskTimeoutWait` 归属、事件等待/生命周期行数、回归用例条数）。证据：`Workflow` 728 绿 / `ArchTests` 79 绿 / `ContractTests` 102 绿 / 离线集成 224 绿 |
 | v2.9 | 2026-11-25 | 落地 S2b-9：发起抽为 `WorkflowInstanceStarter`（457 行，覆盖人工/自动/触发器/定时消息四条入口），引擎 961 → 570（累计 -84%），**低于 700 门槛并已从白名单摘牌**；剩余仅子流程引擎侧 |
 | v2.8 | 2026-11-25 | 落地 S2b-8：办理主链抽为 `WorkflowTaskCompletionService`（408 行，含退回与拿回），引擎 1,303 → 961（累计 -74%），并清掉 `WorkflowCompletionChain`/`IWorkflowSpelBeanResolver`/`WorkflowNodeHandlerRegistry` 三个死参数；剩余只有发起与子流程引擎侧 |
