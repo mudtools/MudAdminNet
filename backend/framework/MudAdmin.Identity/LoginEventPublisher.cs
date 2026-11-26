@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Events;
-using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Identity;
 
@@ -17,7 +16,7 @@ internal static partial class LoginEventPublisher
     public static async Task TryPublishAsync(
         IMediator mediator,
         IClientInfo clientInfo,
-        AuthOptions options,
+        string deviceType,
         TimeProvider timeProvider,
         ILogger logger,
         string? userName,
@@ -30,7 +29,7 @@ internal static partial class LoginEventPublisher
             await mediator.Publish(new LoginInfoEvent(
                 userName,
                 clientId,
-                options.DefaultDeviceType,
+                deviceType,
                 clientInfo.Ip,
                 null,
                 clientInfo.Browser,

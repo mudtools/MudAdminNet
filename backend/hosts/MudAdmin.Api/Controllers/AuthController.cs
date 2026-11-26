@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Authentication;
 using MudAdmin.Application.Auth;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Web;
@@ -22,7 +23,15 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [AllowAnonymous]
     [ApiEncrypt]
     public async Task<R<LoginVo>> Login([FromBody] LoginBody body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new LoginCommand(body), ct));
+    {
+        body.ClientId = FirstNonEmpty(body.ClientId, Request.Headers[TokenConstants.ClientId]);
+        body.ClientVersion = FirstNonEmpty(body.ClientVersion, Request.Headers["X-Client-Version"]);
+        body.DeviceId = FirstNonEmpty(body.DeviceId, Request.Headers["X-Device-Id"]);
+        return R.Ok(await mediator.Send(new LoginCommand(body), ct));
+    }
+
+    private string? FirstNonEmpty(params string?[] values)
+        => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
     /// <summary>登出（POST /auth/logout；token 从 Header/Query/Cookie 提取）</summary>
     [HttpPost("logout")]
@@ -38,7 +47,31 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [HttpPost("refresh")]
     [AllowAnonymous]
     public async Task<R<LoginVo>> Refresh([FromBody] RefreshTokenBody body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new RefreshTokenCommand(body.RefreshToken), ct));
+    {
+        var version = FirstNonEmpty(body.ClientVersion, Request.Headers["X-Client-Version"]);
+        return R.Ok(await mediator.Send(new RefreshTokenCommand(body.RefreshToken, version), ct));
+    }
+
+    /// <summary>入口公开配置（POST /auth/entry/config；匿名，不返回 secret）</summary>
+    [HttpPost("entry/config")]
+    [AllowAnonymous]
+    public async Task<R<MudAdmin.Api.Contracts.Dtos.Auth.EntryConfigVo>> EntryConfig(
+        [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryConfigBody body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetEntryConfigQuery(body.ClientId), ct));
+
+    /// <summary>签发入口票据（POST /auth/entry/ticket；登录，60 秒一次性）</summary>
+    [HttpPost("entry/ticket")]
+    [Authorize]
+    public async Task<R<MudAdmin.Api.Contracts.Dtos.Auth.EntryTicketVo>> EntryTicket(
+        [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryTicketBody body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new IssueEntryTicketCommand(body), ct));
+
+    /// <summary>兑换入口票据（POST /auth/entry/exchange；匿名，GETDEL 原子消费）</summary>
+    [HttpPost("entry/exchange")]
+    [AllowAnonymous]
+    public async Task<R<LoginVo>> EntryExchange(
+        [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryExchangeBody body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ExchangeEntryTicketCommand(body), ct));
 
     /// <summary>用户注册（POST /auth/register；源 @ApiEncrypt 加密请求体）</summary>
     [HttpPost("register")]

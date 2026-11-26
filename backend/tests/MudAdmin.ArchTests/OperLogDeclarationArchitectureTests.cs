@@ -35,6 +35,9 @@ public class OperLogDeclarationArchitectureTests
             ["AuthController.Refresh"] = "令牌刷新无业务副作用，登录日志已覆盖会话变更",
             ["AuthController.Register"] = "注册为匿名入口，用户上下文尚不存在",
             ["AuthController.SocialCallback"] = "社交登录回调，登录日志独立留痕",
+            ["AuthController.EntryConfig"] = "入口配置为匿名只读探测，无操作人上下文",
+            ["AuthController.EntryTicket"] = "入口票据签发属会话变更，与令牌刷新同语义",
+            ["AuthController.EntryExchange"] = "票据兑换即登录，登录日志独立留痕",
             // AI 助手：会话内容属于用户隐私（可能含业务数据），且流式响应无法作为常规响应体采集；
             // 模型配置的运维审计由 AiModelController 承担。
             ["AiChatController.Chat"] = "聊天内容属用户隐私，不写入操作日志",

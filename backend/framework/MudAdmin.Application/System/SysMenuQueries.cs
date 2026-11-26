@@ -12,7 +12,10 @@ public sealed record GetSysMenuListQuery(
     string? Status,
     string? MenuType,
     long? ParentId,
-    string? Keyword) : IQuery<IReadOnlyList<SysMenuVo>>;
+    string? Keyword,
+    string? Domain = null,
+    long? BusinessAppId = null,
+    bool? Mobile = null) : IQuery<IReadOnlyList<SysMenuVo>>;
 
 /// <summary>菜单详情（对应源 GET /system/menu/{menuId}）</summary>
 public sealed record GetSysMenuQuery(long MenuId) : IQuery<SysMenuVo?>;

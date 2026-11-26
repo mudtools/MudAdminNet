@@ -9,6 +9,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
@@ -72,7 +73,16 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
         // HS256 要求密钥 ≥256 位，默认占位密钥不足，测试用 64 字符哑密钥
         _tokens = new TokenService(Options.Create(new JwtOptions { IssuerSigningKey = new string('k', 64) }), _cache);
         _clock.GetUtcNow().Returns(FixedNow);
-        _issuer = new LoginTokenIssuer(_tokens, _authOptions, _clock, _cache,
+        var policyReader = Substitute.For<IClientPolicyReader>();
+        policyReader.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ClientPolicy("mud-admin-2026", true, [], [])
+            {
+                GrantTypes = ["password", "sms", "email", "social", "xcx"],
+                DeviceType = "pc",
+                ActiveTimeout = 1800,
+                Timeout = 28800
+            });
+        _issuer = new LoginTokenIssuer(_tokens, _clock, _cache, policyReader,
             NullLogger<LoginTokenIssuer>.Instance);
         _builder.BuildAsync(Arg.Any<SysUser>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(new LoginUser { UserId = 100, UserType = "sys_user", Username = "tester", MenuPermission = new HashSet<string>() });

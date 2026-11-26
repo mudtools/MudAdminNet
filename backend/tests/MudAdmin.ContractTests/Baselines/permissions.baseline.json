@@ -66,6 +66,15 @@
     "AuthController.Binding": [
       "<anonymous>"
     ],
+    "AuthController.EntryConfig": [
+      "<anonymous>"
+    ],
+    "AuthController.EntryExchange": [
+      "<anonymous>"
+    ],
+    "AuthController.EntryTicket": [
+      "<authenticated>"
+    ],
     "AuthController.Login": [
       "<anonymous>"
     ],
@@ -741,6 +750,33 @@
     "SysBillRuleController.Sequence": [
       "system:billRule:query"
     ],
+    "SysBusinessAppController.Add": [
+      "system:business-app:add"
+    ],
+    "SysBusinessAppController.Edit": [
+      "system:business-app:edit"
+    ],
+    "SysBusinessAppController.GetInfo": [
+      "system:business-app:query"
+    ],
+    "SysBusinessAppController.List": [
+      "system:business-app:list"
+    ],
+    "SysBusinessAppController.My": [
+      "<authenticated>"
+    ],
+    "SysBusinessAppController.Offline": [
+      "system:business-app:publish"
+    ],
+    "SysBusinessAppController.Publish": [
+      "system:business-app:publish"
+    ],
+    "SysBusinessAppController.Remove": [
+      "system:business-app:remove"
+    ],
+    "SysBusinessAppController.UpdateMenus": [
+      "system:business-app:edit"
+    ],
     "SysClientController.Add": [
       "system:client:add"
     ],
@@ -897,7 +933,13 @@
     "SysMenuController.Treeselect": [
       "system:menu:query"
     ],
+    "SysMessageController.BatchMarkRead": [
+      "<authenticated>"
+    ],
     "SysMessageController.GetBox": [
+      "<authenticated>"
+    ],
+    "SysMessageController.MarkRead": [
       "<authenticated>"
     ],
     "SysNoticeController.Add": [
@@ -1223,6 +1265,12 @@
     "system:billRule:query",
     "system:billRule:remove",
     "system:billRule:reset",
+    "system:business-app:add",
+    "system:business-app:edit",
+    "system:business-app:list",
+    "system:business-app:publish",
+    "system:business-app:query",
+    "system:business-app:remove",
     "system:client:add",
     "system:client:edit",
     "system:client:export",

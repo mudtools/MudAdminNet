@@ -8,7 +8,29 @@ public sealed record ClientPolicy(
     string ClientId,
     bool Enabled,
     IReadOnlyList<string> AccessPaths,
-    IReadOnlyList<string> IpWhitelist);
+    IReadOnlyList<string> IpWhitelist)
+{
+    /// <summary>客户端显示名称（入口配置展示用）。</summary>
+    public string Name { get; init; } = string.Empty;
+
+    /// <summary>管理域或业务域。</summary>
+    public string Domain { get; init; } = "admin";
+
+    /// <summary>允许的授权类型。</summary>
+    public IReadOnlyList<string> GrantTypes { get; init; } = ["password"];
+
+    /// <summary>允许的设备类型。</summary>
+    public string DeviceType { get; init; } = "pc";
+
+    /// <summary>最低客户端版本。</summary>
+    public string? MinClientVersion { get; init; }
+
+    /// <summary>活跃超时（秒）。</summary>
+    public int ActiveTimeout { get; init; } = 1800;
+
+    /// <summary>固定超时（秒）。</summary>
+    public int Timeout { get; init; } = 28800;
+}
 
 /// <summary>
 /// 客户端策略只读端口（对应源 SecurityConfig 的 clientid 拦截器运行期校验：
@@ -17,6 +39,6 @@ public sealed record ClientPolicy(
 /// </summary>
 public interface IClientPolicyReader
 {
-    /// <summary>按 clientid（sys_client.client_id）取策略；不存在返回 null（不拦截）</summary>
+    /// <summary>按 clientid（sys_client.client_id）取策略；不存在返回 null，由调用方拒绝访问。</summary>
     Task<ClientPolicy?> GetAsync(string clientId, CancellationToken ct = default);
 }

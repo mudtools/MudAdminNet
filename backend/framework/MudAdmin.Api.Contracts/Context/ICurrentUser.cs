@@ -21,6 +21,9 @@ public interface ICurrentUser
     /// <summary>当前部门ID</summary>
     long? DeptId => LoginUser?.DeptId;
 
+    /// <summary>当前客户端ID（领域路由以该值查询 sys_client，禁止从 ClientKey 推断）</summary>
+    string? ClientId => LoginUser?.ClientId;
+
     /// <summary>是否超级管理员（忽略数据权限）</summary>
     bool IsAdmin => LoginUser?.IsSuperAdmin ?? false;
 }

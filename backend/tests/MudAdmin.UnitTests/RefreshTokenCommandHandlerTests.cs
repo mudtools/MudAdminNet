@@ -1,14 +1,12 @@
-using Microsoft.Extensions.Options;
-
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.Auth;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Exceptions;
-using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
 
@@ -18,11 +16,19 @@ namespace MudAdmin.UnitTests;
 /// </summary>
 public class RefreshTokenCommandHandlerTests
 {
-    private static readonly AuthOptions Auth = new()
+    private static IClientPolicyReader PolicyReader()
     {
-        AccessTokenExpiresSeconds = 1800,
-        RefreshTokenExpiresSeconds = 86400
-    };
+        var reader = Substitute.For<IClientPolicyReader>();
+        reader.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ClientPolicy("c1", true, [], [])
+            {
+                GrantTypes = ["password"],
+                DeviceType = "pc",
+                ActiveTimeout = 1800,
+                Timeout = 86400
+            });
+        return reader;
+    }
 
     private static (RefreshTokenCommandHandler Handler, ITokenService Tokens, IUserSessionManager Sessions) Build()
     {
@@ -31,7 +37,7 @@ public class RefreshTokenCommandHandlerTests
         tokens.CreateAccessTokenAsync(Arg.Any<LoginUser>(), Arg.Any<string>(), Arg.Any<long>(),
             Arg.Any<CancellationToken>()).Returns("new-access");
         tokens.CreateRefreshToken().Returns("new-refresh");
-        return (new RefreshTokenCommandHandler(tokens, sessions, Options.Create(Auth)), tokens, sessions);
+        return (new RefreshTokenCommandHandler(tokens, sessions, PolicyReader()), tokens, sessions);
     }
 
     private static LoginUser User() => new() { UserId = 100, UserType = "sys_user", Username = "tester" };

@@ -18,6 +18,9 @@ public interface IUserSessionManager
     /// </summary>
     Task RevokeByTokenAsync(string accessToken, CancellationToken ct = default);
 
+    /// <summary>撤销指定设备的会话、刷新令牌并向匹配的 SSE 连接广播。</summary>
+    Task RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default);
+
     /// <summary>重建用户全部会话的权限快照，保留 Token/RefreshToken/ExpireTime（授权变更）</summary>
     Task RefreshByUserAsync(long userId, CancellationToken ct = default);
 

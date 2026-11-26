@@ -58,6 +58,8 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [InlineData("get", "/monitor/operlog/list")]
     [InlineData("get", "/monitor/loginInfo/list")]
     [InlineData("get", "/resource/message/box")]
+    [InlineData("put", "/resource/message/read/{messageId}")]
+    [InlineData("post", "/resource/message/read/batch")]
     [InlineData("get", "/resource/oss/list")]
     [InlineData("get", "/tool/gen/list")]
     [InlineData("post", "/workflow/task/startWorkFlow")]
@@ -82,6 +84,38 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
         var document = await LoadDocumentAsync();
         var operation = document["paths"]?[path]?[method];
         Assert.NotNull(operation);
+    }
+
+    [Fact]
+    public async Task 消息盒子应暴露分页未读契约且已读请求不得接收用户身份()
+    {
+        var document = await LoadDocumentAsync();
+        var boxOperation = document["paths"]?["/resource/message/box"]?["get"] as JsonObject;
+        var parameters = boxOperation?["parameters"] as JsonArray;
+        var parameterNames = parameters?
+            .Select(parameter => parameter?["name"]?.GetValue<string>())
+            .Where(name => name is not null)
+            .ToArray();
+
+        Assert.NotNull(parameterNames);
+        Assert.Contains("category", parameterNames);
+        Assert.Contains("pageNum", parameterNames);
+        Assert.Contains("pageSize", parameterNames);
+        Assert.DoesNotContain("userId", parameterNames);
+
+        var schemas = document["components"]?["schemas"] as JsonObject;
+        var boxProperties = schemas?["SysMessageBoxVo"]?["properties"];
+        Assert.NotNull(boxProperties?["list"]);
+        Assert.NotNull(boxProperties?["hasMore"]);
+        Assert.NotNull(boxProperties?["unreadCount"]);
+
+        var messageProperties = schemas?["SysMessageVo"]?["properties"];
+        Assert.NotNull(messageProperties?["isRead"]);
+        Assert.NotNull(messageProperties?["readAt"]);
+
+        var batchProperties = schemas?["SysMessageReadBatchBo"]?["properties"];
+        Assert.NotNull(batchProperties?["messageIds"]);
+        Assert.Null(batchProperties?["userId"]);
     }
 
     [Theory]

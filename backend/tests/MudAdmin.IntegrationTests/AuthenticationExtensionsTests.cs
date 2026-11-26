@@ -51,6 +51,10 @@ public class AuthenticationExtensionsTests
             => throw new NotSupportedException();
         public Task RevokeAsync(string accessToken, CancellationToken ct = default)
             => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default)
+            => throw new NotSupportedException();
         public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
     }
 
@@ -106,6 +110,10 @@ public class AuthenticationExtensionsTests
         public Task RemoveSessionAsync(string token, CancellationToken ct = default)
             => throw new NotSupportedException();
         public Task RevokeAsync(string accessToken, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default)
             => throw new NotSupportedException();
         public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
     }

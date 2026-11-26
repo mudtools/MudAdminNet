@@ -53,6 +53,17 @@ public sealed class UserSessionManager(
         }
     }
 
+    public async Task RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl,
+        CancellationToken ct = default)
+    {
+        var tokens = await tokenService.RevokeByDeviceAsync(userId, deviceId, revokedMarkerTtl, ct);
+        foreach (var token in tokens)
+        {
+            await bus.PublishAsync(TokenConstants.SessionRevokedTopic,
+                JsonSerializer.Serialize(new SessionRevoked(userId, token), WebJson), ct);
+        }
+    }
+
     public async Task RefreshByUserAsync(long userId, CancellationToken ct = default)
     {
         foreach (var token in await cache.SetMembersAsync(TokenService.UserIndexKey(userId), ct))

@@ -43,7 +43,16 @@ public sealed class ClientPolicyReader(IFreeSql fsql, ICacheStore cache) : IClie
             entity.ClientId ?? clientId,
             !entity.IsDisabled,
             SysClient.SplitRules(entity.AccessPath, SysClient.NormalizeAccessPath),
-            SysClient.SplitRules(entity.IpWhitelist));
+            SysClient.SplitRules(entity.IpWhitelist))
+        {
+            Name = entity.ClientKey ?? entity.ClientId ?? clientId,
+            Domain = entity.Domain,
+            GrantTypes = SysClient.SplitRules(entity.GrantType),
+            DeviceType = entity.DeviceType ?? "pc",
+            MinClientVersion = entity.MinClientVersion,
+            ActiveTimeout = entity.ActiveTimeout ?? 0,
+            Timeout = entity.Timeout ?? 0
+        };
 
         await cache.SetAsync(cacheKey, policy, CacheExpiry, ct);
         return policy;

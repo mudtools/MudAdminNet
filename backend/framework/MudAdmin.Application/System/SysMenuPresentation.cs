@@ -84,6 +84,9 @@ public static class SysMenuPresentation
                 Component = menu.ComponentInfo,
                 Query = menu.QueryParam,
                 Ext = menu.Ext,
+                Domain = menu.Domain,
+                BusinessAppId = menu.BusinessAppId,
+                Mobile = menu.Mobile,
                 Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.No,
                     menu.Path, menu.ActiveMenu)
             };
@@ -107,6 +110,9 @@ public static class SysMenuPresentation
                         Name = StringUtils.UpperFirst(menu.Path) + menu.MenuId,
                         Query = menu.QueryParam,
                         Ext = menu.Ext,
+                        Domain = menu.Domain,
+                        BusinessAppId = menu.BusinessAppId,
+                        Mobile = menu.Mobile,
                         Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.No,
                             menu.Path, menu.ActiveMenu)
                     }
@@ -126,6 +132,9 @@ public static class SysMenuPresentation
                         Component = SystemConstants.InnerLink,
                         Name = StringUtils.UpperFirst(routerPath) + menu.MenuId,
                         Ext = menu.Ext,
+                        Domain = menu.Domain,
+                        BusinessAppId = menu.BusinessAppId,
+                        Mobile = menu.Mobile,
                         Meta = new RouterMetaVo { Title = menu.MenuName, Icon = menu.Icon, Link = menu.Path }
                     }
                 ];

@@ -65,7 +65,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         {
             // 一级菜单
             new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline"),
-            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved"),
+            // 个人作业树归业务域：管理端不再出现，业务端与 APP 复用
+            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved",
+                Domain: MenuSeed.BizDomain, Mobile: true),
 
             // 工作流分组目录（隐藏页与请假示例保持挂在工作流根下，URL 不变）
             new(WorkflowProcessDirId, WorkflowDirId, "流程管理", 1, "M", "process", null, null, "material-symbols:account-tree-outline"),
@@ -101,11 +103,16 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011850L, WorkflowPlatformDirId, "委托代理", 5, "C", "delegate", "workflow/delegate/index", "workflow:delegate:list", "mdi:account-switch-outline"),
 
             // 我的任务（发起置顶）
-            new(1761400000000011678L, TaskDirId, "发起流程", 1, "C", "start", "workflow/start/index", "workflow:task:edit", "lucide:play-circle"),
-            new(1761400000000011629L, TaskDirId, "我发起的", 2, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
-            new(1761400000000011619L, TaskDirId, "我的待办", 3, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "ri:todo-line"),
-            new(1761400000000011632L, TaskDirId, "我的已办", 4, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "material-symbols:cloud-done-outline-rounded"),
-            new(1761400000000011633L, TaskDirId, "我的抄送", 5, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "mdi:cc-outline")
+            new(1761400000000011678L, TaskDirId, "发起流程", 1, "C", "start", "workflow/start/index", "workflow:task:edit", "lucide:play-circle",
+                Domain: MenuSeed.BizDomain, Mobile: true),
+            new(1761400000000011629L, TaskDirId, "我发起的", 2, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch",
+                Domain: MenuSeed.BizDomain, Mobile: true),
+            new(1761400000000011619L, TaskDirId, "我的待办", 3, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "ri:todo-line",
+                Domain: MenuSeed.BizDomain, Mobile: true),
+            new(1761400000000011632L, TaskDirId, "我的已办", 4, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "material-symbols:cloud-done-outline-rounded",
+                Domain: MenuSeed.BizDomain, Mobile: true),
+            new(1761400000000011633L, TaskDirId, "我的抄送", 5, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "mdi:cc-outline",
+                Domain: MenuSeed.BizDomain, Mobile: true)
         };
 
         static MenuSeed Button(long id, long parentId, string name, string perms, int order) =>

@@ -44,18 +44,18 @@ public sealed partial class SmsAuthStrategy(
 
         try
         {
-            var loginVo = await AuthenticateAsync(clientId, phoneNumber, smsCode, ct);
-            await TryPublishLoginEventAsync(phoneNumber, clientId, "0", "登录成功");
+            var loginVo = await AuthenticateAsync(body, clientId, phoneNumber, smsCode, ct);
+            await TryPublishLoginEventAsync(phoneNumber, clientId, body.DeviceType, "0", "登录成功");
             return loginVo;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await TryPublishLoginEventAsync(phoneNumber, clientId, "1", ex.Message);
+            await TryPublishLoginEventAsync(phoneNumber, clientId, body.DeviceType, "1", ex.Message);
             throw;
         }
     }
 
-    private async Task<LoginVo> AuthenticateAsync(string clientId, string? phoneNumber, string? smsCode, CancellationToken ct)
+    private async Task<LoginVo> AuthenticateAsync(LoginBody body, string clientId, string? phoneNumber, string? smsCode, CancellationToken ct)
     {
         // 1) 参数校验（源 @NotBlank + 手机号格式）
         if (string.IsNullOrWhiteSpace(phoneNumber) || !ValidationPatterns.Mobile().IsMatch(phoneNumber))
@@ -84,10 +84,10 @@ public sealed partial class SmsAuthStrategy(
         await ValidateSmsCodeAsync(phoneNumber, smsCode, ct);
 
         // 4) 装配 LoginUser + 签发令牌
-        var loginUser = await loginUserBuilder.BuildAsync(user, clientId, options.Value.DefaultDeviceType, ct)
+        var loginUser = await loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
         await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
-        return await tokenIssuer.IssueAsync(loginUser, clientId, ct);
+        return await tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct);
     }
 
     private async Task ValidateSmsCodeAsync(string phoneNumber, string smsCode, CancellationToken ct)
@@ -107,8 +107,8 @@ public sealed partial class SmsAuthStrategy(
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果</summary>
-    private Task TryPublishLoginEventAsync(string? userName, string clientId, string status, string message)
-        => LoginEventPublisher.TryPublishAsync(mediator, clientInfo, options.Value, timeProvider, logger,
+    private Task TryPublishLoginEventAsync(string? userName, string clientId, string? deviceType, string status, string message)
+        => LoginEventPublisher.TryPublishAsync(mediator, clientInfo, deviceType ?? options.Value.DefaultDeviceType, timeProvider, logger,
             userName, clientId, status, message);
 
 }

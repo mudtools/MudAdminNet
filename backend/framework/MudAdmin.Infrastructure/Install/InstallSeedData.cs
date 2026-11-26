@@ -11,6 +11,19 @@ public sealed record PostSeed(long Id, long DeptId, string PostCode, string Post
 /// <summary>角色种子（不含内置超级管理员）。</summary>
 public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
 
+/// <summary>客户端种子（三端独立 clientId，domain 决定入口与菜单域）。</summary>
+public sealed record ClientSeed(
+    long Id,
+    string ClientKey,
+    string ClientId,
+    string Domain,
+    string DeviceType,
+    string AccessPath,
+    string GrantType,
+    int ActiveTimeout,
+    int Timeout,
+    string? MinClientVersion = null);
+
 /// <summary>演示用户种子。</summary>
 public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
 
@@ -101,6 +114,9 @@ internal static class InstallSeedData
     private const long ClientMenu = 1761400000000000123L;
     private const long OssConfigMenu = 1761400000000000133L;
 
+    /// <summary>业务应用目录（system:business-app:*，治理端维护）</summary>
+    private const long BusinessAppMenu = 1761400000000000138L;
+
     /// <summary>AI 模型配置（隐藏入口，与「文件配置管理」同款；docs/ai-config-remediation-plan.md §11.2）</summary>
     private const long AiModelMenu = 1761400000000000134L;
     /// <summary>AI 工具授权（隐藏入口；ADR-13，独立授权表不与菜单权限混用）</summary>
@@ -150,6 +166,7 @@ internal static class InstallSeedData
                 new(BillRuleMenu, SystemDirId, "单据规则", 14, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
                 new(SensitiveTermMenu, SystemDirId, "敏感词规则", 15, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
                 new(AiToolMenu, SystemDirId, "AI 工具授权", 16, "C", "ai-tool", "system/ai-tool/index", "ai:tool:list", "lucide:wrench", Hidden: true),
+                new(BusinessAppMenu, SystemDirId, "业务应用", 17, "C", "business-app", "system/business-app/index", "system:business-app:list", "material-symbols:apps"),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -284,6 +301,12 @@ internal static class InstallSeedData
             Btn(1761400000000001063L, ClientMenu, "客户端管理修改", "system:client:edit", 3),
             Btn(1761400000000001064L, ClientMenu, "客户端管理删除", "system:client:remove", 4),
             Btn(1761400000000001065L, ClientMenu, "客户端管理导出", "system:client:export", 5),
+            // 业务应用（列表由菜单权限覆盖；发布与下架同一权限点）
+            Btn(1761400000000001075L, BusinessAppMenu, "应用查询", "system:business-app:query", 1),
+            Btn(1761400000000001076L, BusinessAppMenu, "应用新增", "system:business-app:add", 2),
+            Btn(1761400000000001077L, BusinessAppMenu, "应用修改", "system:business-app:edit", 3),
+            Btn(1761400000000001078L, BusinessAppMenu, "应用删除", "system:business-app:remove", 4),
+            Btn(1761400000000001079L, BusinessAppMenu, "应用发布/下架", "system:business-app:publish", 5),
             // 单据规则（无导入；重置独立权限点）
             Btn(1761400000000001066L, BillRuleMenu, "单据规则查询", "system:billRule:query", 1),
             Btn(1761400000000001067L, BillRuleMenu, "单据规则新增", "system:billRule:add", 2),
@@ -383,9 +406,31 @@ internal static class InstallSeedData
             Remark: "账号锁定时长（分钟），unlock 端点可即时解锁")
     ];
 
-    // —— 客户端 ——
+    // —— 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口） ——
 
-    public const long DefaultClientRowId = 1761800000000000001L;
+    public const long AdminClientRowId = 1761800000000000001L;
+    public const long BizClientRowId = 1761800000000000002L;
+    public const long AppClientRowId = 1761800000000000003L;
 
-    public const string DefaultClientId = "e5cd7e4891bf95d1d19206ce24a7b32e";
+    public const string AdminClientId = "mud-admin-2026";
+    public const string BizClientId = "mud-biz-2026";
+    public const string AppClientId = "mud-app-2026";
+
+    private const string BizAccessPath =
+        "/auth/**,/system/user/getInfo,/system/user/profile/**,/system/business-app/**,"
+        + "/system/message/**,/system/notice/**,/system/dict/**,/system/config/configKey/**,"
+        + "/system/social/**,/resource/**,/workflow/**";
+
+    public static IReadOnlyList<ClientSeed> Clients =>
+    [
+        // 管理端：治理与设计，唯一可访问全部接口的入口
+        new(AdminClientRowId, "admin", AdminClientId, "admin", "pc", "/**",
+            "password,sms,email,social", 1800, 28800),
+        // 业务端：个人作业与业务应用
+        new(BizClientRowId, "biz", BizClientId, "biz", "pc", BizAccessPath,
+            "password,sms,email,social", 7200, 604800),
+        // APP：移动审批，版本协商从 1.0.0 起
+        new(AppClientRowId, "app", AppClientId, "biz", "app", BizAccessPath,
+            "password,sms,email,social", 604800, 2592000, "1.0.0")
+    ];
 }

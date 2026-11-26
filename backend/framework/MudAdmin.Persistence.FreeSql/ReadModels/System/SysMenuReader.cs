@@ -46,6 +46,19 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
         return await select.Where(a => a.MenuId == menuId).AnyAsync(ct);
     }
 
+    public async Task<long> CountBusinessAppMenusAsync(long businessAppId, bool usableOnly,
+        CancellationToken ct = default)
+    {
+        var select = Select()
+            .Where(a => a.BusinessAppId == businessAppId
+                        && (a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu));
+        if (usableOnly)
+        {
+            select = select.Where(a => a.Status == SystemConstants.Normal && a.Domain == SysMenuDomains.Biz);
+        }
+        return await select.CountAsync(ct);
+    }
+
     public async Task<IReadOnlyList<SysMenuRouteCandidate>> GetRouteCandidatesAsync(CancellationToken ct = default)
         => await Select()
             .Where(a => a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu)

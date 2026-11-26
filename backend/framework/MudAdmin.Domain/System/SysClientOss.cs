@@ -51,6 +51,12 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     /// <summary>状态（0正常 1停用）</summary>
     public string? Status { get; set; } = "0";
 
+    /// <summary>客户端所属域（admin/biz）</summary>
+    public string Domain { get; set; } = SysMenuDomains.Admin;
+
+    /// <summary>支持的最低客户端版本（可空，由主控登录策略消费）</summary>
+    public string? MinClientVersion { get; set; }
+
     /// <summary>是否停用</summary>
     public bool IsDisabled => Status == SystemConstants.Disable;
 
@@ -58,7 +64,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     public static SysClient Create(string? clientId, string? clientKey, string? clientSecret,
         string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
         List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
-        int? activeTimeout, int? timeout, string? status)
+        int? activeTimeout, int? timeout, string? status, string? domain = null, string? minClientVersion = null)
     {
         if (string.IsNullOrWhiteSpace(clientKey))
         {
@@ -80,7 +86,9 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
             IpWhitelist = ResolveRules(ipWhitelist, ipWhitelistList, NormalizeRule),
             ActiveTimeout = activeTimeout ?? 1800,
             Timeout = timeout ?? 604800,
-            Status = status ?? SystemConstants.Normal
+            Status = status ?? SystemConstants.Normal,
+            Domain = NormalizeDomain(domain),
+            MinClientVersion = minClientVersion
         };
     }
 
@@ -88,7 +96,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     public void UpdateDetails(string? clientId, string? clientKey, string? clientSecret,
         string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
         List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
-        int? activeTimeout, int? timeout, string? status)
+        int? activeTimeout, int? timeout, string? status, string? domain = null, string? minClientVersion = null)
     {
         if (clientKey is not null && string.IsNullOrWhiteSpace(clientKey))
         {
@@ -139,6 +147,21 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
         {
             Status = status;
         }
+        if (domain is not null)
+        {
+            Domain = NormalizeDomain(domain);
+        }
+        MinClientVersion = minClientVersion;
+    }
+
+    private static string NormalizeDomain(string? domain)
+    {
+        var normalized = domain ?? SysMenuDomains.Admin;
+        if (normalized is not (SysMenuDomains.Admin or SysMenuDomains.Biz))
+        {
+            throw new DomainException("客户端所属域非法");
+        }
+        return normalized;
     }
 
     /// <summary>切换启停状态（源 updateClientStatus）</summary>

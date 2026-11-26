@@ -22,6 +22,7 @@ public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.ClientKey), a => a.ClientKey!.Contains(query.ClientKey!))
             .WhereIf(!string.IsNullOrEmpty(query.DeviceType), a => a.DeviceType == query.DeviceType)
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrEmpty(query.Domain), a => a.Domain == query.Domain)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
                 a.ClientId!.Contains(query.Keyword!) ||
                 a.ClientKey!.Contains(query.Keyword!) ||
@@ -69,6 +70,8 @@ internal static class SysClientMapper
         IpWhitelistList = SysClient.SplitRules(entity.IpWhitelist),
         ActiveTimeout = entity.ActiveTimeout,
         Timeout = entity.Timeout,
-        Status = entity.Status
+        Status = entity.Status,
+        Domain = entity.Domain,
+        MinClientVersion = entity.MinClientVersion
     };
 }

@@ -1,14 +1,13 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Constants;
-using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
 
@@ -18,11 +17,19 @@ namespace MudAdmin.UnitTests;
 /// </summary>
 public class LoginWelcomeTicketTests
 {
-    private static readonly AuthOptions Auth = new()
+    private static IClientPolicyReader PolicyReader()
     {
-        AccessTokenExpiresSeconds = 1800,
-        RefreshTokenExpiresSeconds = 86400
-    };
+        var reader = Substitute.For<IClientPolicyReader>();
+        reader.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ClientPolicy("c1", true, [], [])
+            {
+                GrantTypes = ["password"],
+                DeviceType = "pc",
+                ActiveTimeout = 1800,
+                Timeout = 86400
+            });
+        return reader;
+    }
 
     private static (LoginTokenIssuer Issuer, ICacheStore Cache) Build(ICacheStore? cache = null)
     {
@@ -32,7 +39,7 @@ public class LoginWelcomeTicketTests
         tokens.CreateRefreshToken().Returns("refresh");
 
         var store = cache ?? Substitute.For<ICacheStore>();
-        var issuer = new LoginTokenIssuer(tokens, Options.Create(Auth), TimeProvider.System, store,
+        var issuer = new LoginTokenIssuer(tokens, TimeProvider.System, store, PolicyReader(),
             NullLogger<LoginTokenIssuer>.Instance);
         return (issuer, store);
     }
@@ -45,7 +52,7 @@ public class LoginWelcomeTicketTests
     {
         var (issuer, cache) = Build();
 
-        await issuer.IssueAsync(User(), "c1");
+        await issuer.IssueAsync(User(), "c1", null, null);
 
         await cache.Received(1).SetAsync(
             CacheConstants.WelcomeTicketKey + "100",
@@ -59,7 +66,7 @@ public class LoginWelcomeTicketTests
     {
         var (issuer, cache) = Build();
 
-        await issuer.IssueAsync(User(userId: null), "c1");
+        await issuer.IssueAsync(User(userId: null), "c1", null, null);
 
         await cache.DidNotReceive().SetAsync(
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
@@ -74,7 +81,7 @@ public class LoginWelcomeTicketTests
             .Do(_ => throw new InvalidOperationException("缓存不可用"));
         var (issuer, _) = Build(cache);
 
-        var vo = await issuer.IssueAsync(User(), "c1");
+        var vo = await issuer.IssueAsync(User(), "c1", null, null);
 
         // 推送是旁路能力：缓存抖动只记 Warning，令牌照常返回
         Assert.Equal("access", vo.AccessToken);

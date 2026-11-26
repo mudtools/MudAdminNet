@@ -84,8 +84,20 @@ public class LoginUser
     /// <summary>客户端</summary>
     public string? ClientKey { get; set; }
 
+    /// <summary>客户端ID（由令牌签发/加载链路填充，用于解析客户端所属域）</summary>
+    public string? ClientId { get; set; }
+
     /// <summary>设备类型</summary>
     public string? DeviceType { get; set; }
+
+    /// <summary>设备实例标识</summary>
+    public string? DeviceId { get; set; }
+
+    /// <summary>客户端版本</summary>
+    public string? ClientVersion { get; set; }
+
+    /// <summary>固定绝对过期时间（Unix 毫秒）</summary>
+    public long? AbsoluteExpireTime { get; set; }
 
     /// <summary>小程序用户 openid（仅 xcx 策略登录时写入）</summary>
     public string? OpenId { get; set; }

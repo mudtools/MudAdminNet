@@ -17,6 +17,9 @@ public sealed class SysClientBoValidator : AbstractValidator<SysClientBo>
         RuleFor(x => x.GrantTypeList)
             .Must(list => list is { Count: > 0 })
             .WithMessage("授权类型不能为空");
+        RuleFor(x => x.Domain)
+            .Must(domain => domain is null or "admin" or "biz")
+            .WithMessage("客户端所属域非法");
     }
 }
 

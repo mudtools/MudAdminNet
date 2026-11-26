@@ -44,6 +44,8 @@ public sealed class SysClientRepository(IFreeSql fsql)
             .Set(a => a.ActiveTimeout, entity.ActiveTimeout)
             .Set(a => a.Timeout, entity.Timeout)
             .Set(a => a.Status, entity.Status)
+            .Set(a => a.Domain, entity.Domain)
+            .Set(a => a.MinClientVersion, entity.MinClientVersion)
             .Where(a => a.Id == entity.Id)
             .ExecuteAffrowsAsync(ct);
 

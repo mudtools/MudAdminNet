@@ -62,7 +62,8 @@ public sealed class SysMenuRouterAncestorTests : IDisposable
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.IsAdmin.Returns(false);
         currentUser.UserId.Returns(UserId);
-        var handler = new GetRoutersQueryHandler(_fsql, currentUser);
+        var handler = new GetRoutersQueryHandler(_fsql, currentUser,
+            Substitute.For<MudAdmin.Api.Contracts.Directory.IClientPolicyReader>());
 
         var routers = await handler.Handle(new GetRoutersQuery(), CancellationToken.None);
 

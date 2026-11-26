@@ -90,13 +90,18 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.ActiveMenu).Name("active_menu").IsNullable(true).StringLength(200).Position(15);
             a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(16);
             a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(17);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(19);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(20);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(21);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(22);
+            a.Property(p => p.Domain).Name("domain").IsNullable(false).StringLength(10).Position(18);
+            a.Property(p => p.BusinessAppId).Name("business_app_id").IsNullable(true).Position(19);
+            a.Property(p => p.Mobile).Name("mobile").IsNullable(false).Position(20);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(21);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(22);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(23);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(24);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(25);
 
             a.Index("idx_sys_menu_parent_id", "parent_id");
+            a.Index("idx_sys_menu_domain", "domain");
+            a.Index("idx_sys_menu_business_app", "business_app_id");
         });
 
         // ── 部门 ─────────────────────────────────────────────
@@ -429,6 +434,21 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
 
             a.Index("idx_sys_message_category", "category");
+            // 消息盒子按分类与时间窗口分页，未读数复用同一窗口索引。
+            a.Index("idx_sys_message_category_time", "category,create_time");
+        });
+
+        // ── 用户消息已读（复合主键同时作为唯一键和已读查询索引）──────
+        Map<SysMessageRead>(fsql, "sys_message_read", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.MessageId).Name("message_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(2);
+            a.Property(p => p.ReadAt).Name("read_at").IsNullable(false).Position(3);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(4);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(5);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(6);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(7);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(8);
         });
 
         // ── 操作日志（无审计基类）───────────────────────────
@@ -527,12 +547,47 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.ActiveTimeout).Name("active_timeout").IsNullable(true).Position(9);
             a.Property(p => p.Timeout).Name("timeout").IsNullable(true).Position(10);
             a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(11);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
+            a.Property(p => p.Domain).Name("domain").IsNullable(false).StringLength(10).Position(12);
+            a.Property(p => p.MinClientVersion).Name("min_client_version").IsNullable(true).StringLength(32).Position(13);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(14);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(15);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(16);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(18);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(19);
+        });
+
+        // ── 业务应用（目录 + 可见范围）────────────────────────────
+        Map<SysBusinessApp>(fsql, "sys_business_app",
+            ["Scopes", "IsPublished", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Code).Name("code").IsNullable(false).StringLength(64).Position(2);
+            a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(50).Position(3);
+            a.Property(p => p.OwnerUserId).Name("owner_user_id").IsNullable(false).Position(4);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(16).Position(5);
+            a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(500).Position(6);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
+            a.Property(p => p.Version).Name("version").IsNullable(true).Position(12);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(13);
+
+            a.Index("uk_sys_business_app_code", "code", true);
+            a.Index("idx_sys_business_app_status", "status");
+        });
+
+        Map<SysBusinessAppScope>(fsql, "sys_business_app_scope", [], a =>
+        {
+            a.Property(p => p.BusinessAppId).Name("business_app_id").IsPrimary(true).IsIdentity(false)
+                .IsNullable(false).Position(1);
+            a.Property(p => p.ScopeType).Name("scope_type").IsPrimary(true).IsIdentity(false)
+                .IsNullable(false).StringLength(16).Position(2);
+            a.Property(p => p.ScopeId).Name("scope_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(3);
+
+            a.Index("idx_sys_business_app_scope_target", "scope_type,scope_id");
         });
 
         // ── OSS 对象（无审计基类，审计列内联）───────────────

@@ -58,14 +58,18 @@ public sealed class PermissionCatalogTests
         "TestDemoController.Update",
 
         // 所有登录用户均需要的全局能力。
+        "AuthController.EntryTicket",
         "FlowCategoryController.CategoryTree",
         "SseController.Connect",
         "SysAboutController.Info",
+        "SysBusinessAppController.My",
         "SysConfigController.GetConfigKey",
         "SysDictDataController.DictType",
         "SysDictTypeController.Optionselect",
         "SysMenuController.GetRouters",
+        "SysMessageController.BatchMarkRead",
         "SysMessageController.GetBox",
+        "SysMessageController.MarkRead",
         "SysSocialController.List",
         "SysUserController.Profile",
         "SysUserController.UpdateAvatar",
@@ -80,7 +84,7 @@ public sealed class PermissionCatalogTests
         "FlowDesignerController.HandlerResult",
         "FlowDesignerController.HandlerType",
         "FlowDesignerController.ListenerList",
-        "FlowDesignerController.NodeExt",
+        "FlowDesignerController.NodeExt",
         "WorkflowFormUploadController.Upload"
     };
 
