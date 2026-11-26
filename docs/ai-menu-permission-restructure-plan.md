@@ -473,7 +473,30 @@ pnpm generate-offline-icons
 | `vitest run --dom`（全量） | **79 文件 / 599 用例全过** |
 | `generate-offline-icons --check` | 已同步，103 个图标 |
 
-### 12.4 未覆盖项
+### 12.4 运行时冒烟（SQLite + 本地 Redis，2026-11-26）
 
-- **运行时冒烟未执行**：本机未配数据库/Redis，`AI 管理` 菜单落库、`/ai/model` 等路由实际渲染、智能体"发布→助手下拉可见"闭环需在有库环境按 §8 交付判定手工验证一次。
-- 自定义角色的父目录勾选（§9-5）仍需在真实角色数据上确认半选态表现。
+环境：`FreeSql:Provider=sqlite`（库文件在系统 Temp，非仓库内）、`Redis:Configuration=127.0.0.1:6379`、`ASPNETCORE_ENVIRONMENT=Development`、`Auth:CaptchaEnabled=false`（仅为脚本免验证码）。安装走 `POST /install/execute`（`useCurrentConfig=true`），7 步全 `success`：**数据表 65 个实体 + QRTZ 表、菜单 231 项、权限点 203 个、角色 1/3/4 授权完整**。
+
+| 验证项 | 结果 |
+| --- | --- |
+| 菜单落库（`/system/menu/list?parentId=AiDirId`） | 5 个子菜单，`visible=0`、`status=0`、`perms` 与端点一致、`component` 与新物理路径一致 |
+| 超管动态路由（`/system/menu/getRouters`） | 顶层出现 `/ai`（title=AI 管理，icon=lucide:sparkles）含 5 子项；`/system` 子项 19 → 16，AI 三页已移出 |
+| 前端页面渲染（vite dev + Playwright） | `/ai/model`、`/ai/prompt`、`/ai/tool`、`/ai/agent`、`/ai/usage` 五页全部正常渲染，无 404、无组件解析错误 |
+| 智能体闭环 | `POST /ai/agent/draft` 新建 → `PUT /ai/agent/{id}/publish` 发布 → `GET /ai/config` 的 `agents` 由 1 变 2，`smoke-agent` v2 出现在助手端 |
+| 草稿二次编辑（资产 CAS + 无草稿场景） | 发布后无草稿时 `PUT /ai/agent/draft` 自动创建 v2 草稿；配置字段（temperature/topK/maxContextChars/openScript）与中文名称均正确落库 |
+| 用量权限拆分（D2） | 超管 `GET /ai/usage/overview` → 200；页面切换窗口实际请求 `200 /ai/usage/overview?days=30` |
+| 权限隔离（自建「AI 运营」角色，仅 `ai:usage:list`） | `getRouters` 仅返回 `AI 管理 > 用量分析`；`/ai/usage/overview` 200，`/ai/model/list`、`/ai/agent/list`、`/ai/prompt/list`、`/ai/tool/list` 全部业务码 403；前端访问 `/ai/model` 落到 404 页（未暴露资源） |
+| 内置 AI 资产补种 | 日志确认：`内置智能体 system-assistant 已补种并发布版本 1，冻结模型 smoke-chat` |
+
+**验证期间发现并处理的两处问题**
+
+| # | 现象 | 结论与处置 |
+| --- | --- | --- |
+| M1 | 编辑「已发布但没有草稿」的智能体时，草稿弹窗所有字段为空（模型/提示词都显示占位符） | **真实 UX 缺陷**，已修：`agent-draft-modal.vue` 在无 `draftVersionId` 时回退读取 `publishedVersionId` 的快照作为初始值；复测确认模型与提示词正确回填 |
+| M2 | 首次启动（未安装）→ 随后执行安装，内置提示词/智能体不会落库 | **既有机制**（`ModuleSeedSyncHostedService` 在「未安装」时跳过），非本次引入；部署注意：安装完成后需重启一次 Api 才会补种内置 AI 资产，已在表内记录 |
+
+**验证环境注意事项**
+
+- 前端 Development 会开启请求加密（`ApiDecrypt:Enabled=true`，与前端密钥对配对）。若用脚本直连后端做明文断言，需临时 `ApiDecrypt__Enabled=false`，否则 `POST /auth/login` 会因密文体解析报 400。
+- 本机 5666 端口可能被历史遗留的 `vite` 进程占用；若 `import.meta.glob` 展开结果仍是迁移前路径（`views/system/ai-*`），先确认访问的是**当前** dev server 端口，旧进程的模块图不会自动更新。
+- 临时项已清理：`appsettings.Install.json`（gitignore，已删）、Playwright 巡检脚本（已删）；SQLite 库文件保留在系统 Temp 供后续复验。

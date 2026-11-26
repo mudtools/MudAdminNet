@@ -252,10 +252,15 @@ const [BasicModal, modalApi] = useVbenModal({
           status: agent?.status ?? '0',
         };
         if (agent?.draftVersionId) {
+          // 有草稿：直接编辑草稿（带草稿版本乐观锁）
           const draft = await aiAgentVersionInfo(agent.draftVersionId);
           agentVersionId.value = draft?.id;
           draftVersion.value = draft?.version ?? undefined;
           applyConfig(draft?.configJson);
+        } else if (agent?.publishedVersionId) {
+          // 无草稿（首次发布后/内置资产）：以已发布快照为初始值，保存时由后端新建下一版草稿
+          const published = await aiAgentVersionInfo(agent.publishedVersionId);
+          applyConfig(published?.configJson);
         }
       } else {
         isUpdate.value = false;
