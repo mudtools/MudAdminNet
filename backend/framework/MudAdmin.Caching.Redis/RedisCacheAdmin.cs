@@ -10,18 +10,19 @@ namespace MudAdmin.Caching.Redis;
 /// 缓存运维实现（对应源 CacheController / RedisUtils.keys 的监控面）：
 /// 仅监控模块注入本端口；键枚举统一走 SCAN，禁止 KEYS 阻塞生产库。
 /// </summary>
-public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptions<RedisOptions> options)
+public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsMonitor<RedisOptions> options)
     : ICacheAdmin
 {
-    private readonly int _database = options.Value.Database;
+    /// <summary>库号按调用读取当前配置（安装期热替换连接后监控页不会仍指向旧库）</summary>
+    private int DatabaseIndex => options.CurrentValue.Database;
 
     public async Task<IReadOnlyList<string>> ScanKeysAsync(string pattern, int? maxKeys = null,
         CancellationToken ct = default)
     {
         var server = Server();
-        var limit = maxKeys ?? options.Value.MonitorScanMaxKeys;
+        var limit = maxKeys ?? options.CurrentValue.MonitorScanMaxKeys;
         var keys = new List<string>();
-        await foreach (var key in server.KeysAsync(_database, pattern: pattern, pageSize: 200)
+        await foreach (var key in server.KeysAsync(DatabaseIndex, pattern: pattern, pageSize: 200)
                            .WithCancellation(ct))
         {
             keys.Add(key.ToString());
@@ -34,7 +35,7 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptions<
     }
 
     public async Task<long> GetDatabaseSizeAsync(CancellationToken ct = default)
-        => await Server().DatabaseSizeAsync(_database).WaitAsync(ct);
+        => await Server().DatabaseSizeAsync(DatabaseIndex).WaitAsync(ct);
 
     public async Task<IReadOnlyDictionary<string, string>> GetServerInfoAsync(string? section = null,
         CancellationToken ct = default)
@@ -71,7 +72,7 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptions<
 
     public async Task<string?> GetValueAsync(string key, CancellationToken ct = default)
     {
-        var database = connection.GetDatabase(_database);
+        var database = connection.GetDatabase(DatabaseIndex);
         var type = await database.KeyTypeAsync(key).WaitAsync(ct);
         switch (type)
         {
@@ -101,14 +102,14 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptions<
     }
 
     public async Task<bool> RemoveKeyAsync(string key, CancellationToken ct = default)
-        => await connection.GetDatabase(_database).KeyDeleteAsync(key).WaitAsync(ct);
+        => await connection.GetDatabase(DatabaseIndex).KeyDeleteAsync(key).WaitAsync(ct);
 
     public async Task<long> RemoveByPatternAsync(string pattern, CancellationToken ct = default)
     {
-        var database = connection.GetDatabase(_database);
+        var database = connection.GetDatabase(DatabaseIndex);
         long removed = 0;
         var batch = new List<RedisKey>(256);
-        await foreach (var key in Server().KeysAsync(_database, pattern: pattern, pageSize: 200)
+        await foreach (var key in Server().KeysAsync(DatabaseIndex, pattern: pattern, pageSize: 200)
                            .WithCancellation(ct))
         {
             batch.Add(key);

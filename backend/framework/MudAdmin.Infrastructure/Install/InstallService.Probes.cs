@@ -76,8 +76,9 @@ public sealed partial class InstallService
         var redisConfiguration = _configuration["Redis:Configuration"];
         var provider = _configuration["FreeSql:Provider"];
 
-        // 安装向导刚写入 appsettings.Install.json 时，当前进程的 IConfiguration 仍是启动期快照
-        //（启动时文件可能尚不存在，且该配置源不监听文件变更），需回读磁盘后再判定。
+        // 安全网：热加载失败（RequiresRestart=true）时进程内的 IConfiguration 仍是旧快照，
+        // 此时若只看配置会把"已写入新连接但未生效"误判成"连接配置缺失"，进而把已安装状态打回安装向导。
+        // 因此配置里读不到时回读安装文件确认实际内容（热加载成功后本分支不会命中）。
         if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(redisConfiguration))
         {
             var fromFile = ReadInstallFileConfiguration();

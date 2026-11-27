@@ -36,12 +36,10 @@ public static class PersistenceServiceCollectionExtensions
         Assembly[]? moduleAssemblies = null,
         Action<IFreeSql, IServiceProvider>? postBuild = null)
     {
-        // IOptions 与构建快照必须来自同一配置节，否则启动期种子补种会误判为“未配置数据库连接”。
+        // 配置唯一来源：IOptions<FreeSqlOptions>（FreeSqlHandle 构建实例时读取当前值），
+        // 不在注册期再做一次 Bind 快照，否则安装向导写入配置后运行期仍用启动期连接串。
         services.Configure<FreeSqlOptions>(configuration.GetSection("FreeSql"));
-        services.AddMudAdminFreeSql(
-            options => configuration.GetSection("FreeSql").Bind(options),
-            postBuild,
-            moduleAssemblies);
+        services.AddMudAdminFreeSql(postBuild: postBuild, moduleAssemblies: moduleAssemblies);
 
         // 发件箱中继：所有宿主启动（多实例经行级租约抢占）；可用 Outbox:RelayEnabled 关闭
         services.Configure<DomainEventOutboxOptions>(configuration.GetSection("Outbox"));
