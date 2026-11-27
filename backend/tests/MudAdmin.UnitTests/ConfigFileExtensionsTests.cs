@@ -1,4 +1,9 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
 
@@ -52,5 +57,78 @@ public sealed class ConfigFileExtensionsTests
     {
         Assert.Equal("appsettings.Install.json", ConfigFileExtensions.InstallFileName);
         Assert.Equal("appsettings.Shared.json", ConfigFileExtensions.SharedFileName);
+    }
+
+    [Fact]
+    public void 安装配置路径固定在内容根下且文件不存在也返回()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mudadmin-install-cfg-" + Guid.NewGuid().ToString("N"));
+        var expected = Path.Combine(Path.GetFullPath(directory), ConfigFileExtensions.InstallFileName);
+
+        // 首次安装前文件必然不存在：仍必须返回同一路径，保证配置源注册与向导写入指向同一文件
+        Assert.Equal(expected, ConfigFileExtensions.ResolveInstallConfigPath(directory));
+        Assert.False(File.Exists(expected));
+    }
+
+    [Fact]
+    public void 向导写入配置后显式重载即可读到新值()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mudadmin-install-cfg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var configuration = new ConfigurationManager();
+            configuration.AddMudAdminInstallConfiguration(directory);
+            Assert.True(string.IsNullOrEmpty(configuration["FreeSql:ConnectionString"]));
+
+            // 模拟安装向导落盘（原子替换前的中间态不重要，重载读的是最终文件）
+            File.WriteAllText(ConfigFileExtensions.ResolveInstallConfigPath(directory),
+                """
+                {
+                  "FreeSql": { "Provider": "sqlite", "ConnectionString": "Data Source=after-install.db" },
+                  "Redis": { "Configuration": "127.0.0.1:6379", "Database": 2 }
+                }
+                """);
+
+            Assert.True(configuration.TryReload(out var error));
+            Assert.Null(error);
+            Assert.Equal("Data Source=after-install.db", configuration["FreeSql:ConnectionString"]);
+            Assert.Equal("127.0.0.1:6379", configuration["Redis:Configuration"]);
+            Assert.Equal("2", configuration["Redis:Database"]);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void 重载后选项监视器应看到新连接串()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mudadmin-install-cfg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var configuration = new ConfigurationManager();
+            configuration.AddMudAdminInstallConfiguration(directory);
+
+            var services = new ServiceCollection();
+            services.Configure<FreeSqlOptions>(configuration.GetSection("FreeSql"));
+            using var provider = services.BuildServiceProvider();
+            var monitor = provider.GetRequiredService<IOptionsMonitor<FreeSqlOptions>>();
+            Assert.True(string.IsNullOrEmpty(monitor.CurrentValue.ConnectionString));
+
+            File.WriteAllText(ConfigFileExtensions.ResolveInstallConfigPath(directory),
+                """{ "FreeSql": { "Provider": "sqlite", "ConnectionString": "Data Source=after-install.db" } }""");
+            Assert.True(configuration.TryReload(out _));
+
+            // 运行期热加载依赖这条链路：配置源重载 → IOptionsMonitor.CurrentValue 跟随更新
+            Assert.Equal("Data Source=after-install.db", monitor.CurrentValue.ConnectionString);
+            Assert.Equal("sqlite", monitor.CurrentValue.Provider);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 }

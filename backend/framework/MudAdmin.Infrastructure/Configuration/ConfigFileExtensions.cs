@@ -12,8 +12,10 @@ namespace MudAdmin.Infrastructure.Configuration;
 /// <item><c>appsettings.Install.json</c>：安装向导写入的连接串，追加在宿主配置之后、环境变量之前，
 /// 保证容器/编排托管的配置始终优先。</item>
 /// </list>
-/// 文件定位优先 <see cref="AppContext.BaseDirectory"/>（dotnet run 与发布产物一致），
+/// 公共文件定位优先 <see cref="AppContext.BaseDirectory"/>（dotnet run 与发布产物一致），
 /// 其次内容根（容器挂载场景）与当前目录，最大回溯 6 层以兼容从仓库根启动的调试方式。
+/// 安装期文件不同：**写入方与读取方必须是同一路径**，固定取内容根下的绝对路径
+/// （见 <see cref="ResolveInstallConfigPath"/>），否则会出现"写 A 文件、监听 B 文件"的静默失效。
 /// </summary>
 public static class ConfigFileExtensions
 {
@@ -39,19 +41,54 @@ public static class ConfigFileExtensions
     }
 
     /// <summary>
-    /// 追加安装期配置（存在才加载），并把环境变量源重新追加到末尾，
+    /// 追加安装期配置，并把环境变量源重新追加到末尾，
     /// 保证"向导写入的文件 &lt; 容器环境变量"的优先级不因追加顺序而反转。
     /// </summary>
+    /// <remarks>
+    /// 无论文件当前是否存在都注册该源：安装向导在运行中创建该文件，随后显式 <see cref="TryReload"/>
+    /// 即可读到新值（<c>optional: true</c> 只影响首次加载）。注册时必须开启 <c>reloadOnChange</c>，
+    /// 否则运行期重载不会重新读盘。
+    /// </remarks>
     public static void AddMudAdminInstallConfiguration(this ConfigurationManager configuration, string? contentRoot = null)
     {
-        // 文件不存在（尚未安装）时跳过加载：AddJsonFile 要求非空路径，直接传 null 会在启动期抛异常
-        var path = ResolveOptional(InstallFileName, contentRoot);
-        if (path is not null)
+        configuration.AddJsonFile(ResolveInstallConfigPath(contentRoot), optional: true, reloadOnChange: true);
+        configuration.AddEnvironmentVariables();
+    }
+
+    /// <summary>
+    /// 安装期配置文件的唯一路径（内容根下的绝对路径，文件不存在也返回该路径）。
+    /// 安装向导写入（<c>InstallOptions.ConfigFile</c>）与配置源加载必须共用它，避免"写一处、读另一处"。
+    /// </summary>
+    public static string ResolveInstallConfigPath(string? contentRoot)
+    {
+        var root = string.IsNullOrWhiteSpace(contentRoot) ? AppContext.BaseDirectory : contentRoot;
+        return Path.Combine(Path.GetFullPath(root), InstallFileName);
+    }
+
+    /// <summary>
+    /// 显式重载全部配置源（安装向导写入配置文件后调用）。
+    /// 不走 <c>reloadOnChange</c> 的文件监听：安装瞬间的写入不保证触发监听，且监听在文件"事后创建"时
+    /// 不必然生效；显式重载是热生效的唯一可靠路径。失败只回报错误，由调用方决定降级方式。
+    /// </summary>
+    public static bool TryReload(this IConfiguration configuration, out Exception? error)
+    {
+        error = null;
+        if (configuration is not IConfigurationRoot root)
         {
-            configuration.AddJsonFile(path, optional: true, reloadOnChange: false);
+            error = new InvalidOperationException("当前配置实现不支持重载");
+            return false;
         }
 
-        configuration.AddEnvironmentVariables();
+        try
+        {
+            root.Reload();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex;
+            return false;
+        }
     }
 
     /// <summary>解析文件路径（找不到返回 null）：AppContext.BaseDirectory → 内容根 → 向上回溯至多 3 层</summary>

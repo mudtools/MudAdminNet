@@ -1,0 +1,167 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Infrastructure.Install;
+
+/// <summary>
+/// 启动期数据同步（唯一实现，供两种时机共用）：
+/// <list type="bullet">
+/// <item>宿主启动：<see cref="ModuleSeedSyncHostedService"/> 延迟若干秒后调用一次；</item>
+/// <item>安装完成：安装向导写入配置并热加载后立即调用（此时进程从未正常启动过，HostedService 已提前退出）。</item>
+/// </list>
+/// 全程幂等：内置客户端访问路径、业务唯一索引、模块种子、AI 内置资产都按"缺则补"语义执行；
+/// 进程内闸门保证两个时机不会并发跑同一份同步（并发会与 DDL/唯一索引争锁）。
+/// 数据库未配置或尚未完成安装时返回 false，只记日志，不影响宿主启动。
+/// </summary>
+public sealed partial class StartupDataSynchronizer(
+    IServiceScopeFactory scopeFactory,
+    IOptions<SeedsOptions> seedsOptions,
+    IOptionsMonitor<FreeSqlOptions> freeSqlOptions,
+    ILogger<StartupDataSynchronizer> logger) : IDisposable
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _disposed;
+
+    /// <summary>按 Seeds 配置执行同步（宿主启动路径）。</summary>
+    public Task<bool> SyncAsync(string trigger, CancellationToken ct)
+        => SyncAsync(trigger, seedsOptions.Value.DisableOrphanedMenus, ct);
+
+    /// <summary>执行同步；返回 false 表示未执行（开关关闭 / 未配置连接 / 未完成安装）。</summary>
+    public async Task<bool> SyncAsync(string trigger, bool disableOrphanedMenus, CancellationToken ct)
+    {
+        var seeds = seedsOptions.Value;
+        if (!seeds.AutoSync)
+        {
+            Log.LogInformation1(logger);
+            return false;
+        }
+
+        await _gate.WaitAsync(ct);
+        try
+        {
+            return await SyncCoreAsync(trigger, disableOrphanedMenus, ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>释放进程内闸门；作用域与仓储由 DI 单独释放。</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _gate.Dispose();
+        }
+    }
+
+    private async Task<bool> SyncCoreAsync(string trigger, bool disableOrphanedMenus, CancellationToken ct)
+    {
+        // 首次安装前部署配置里没有连接串：直接跳过，避免解析 IFreeSql 抛"尚未配置数据库连接"
+        // 把异常堆栈写进启动日志。安装完成后的热加载路径由安装向导直接调用本方法。
+        // 读 CurrentValue 而非 Value：安装向导写入配置后要看到重载后的最新值。
+        if (string.IsNullOrWhiteSpace(freeSqlOptions.CurrentValue.ConnectionString))
+        {
+            Log.LogInformation2(logger);
+            return false;
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var installed = await fsql.Select<SysConfig>()
+            .Where(config => config.ConfigKey == InstallSeedData.InstallTimeKey)
+            .AnyAsync(ct);
+        if (!installed)
+        {
+            Log.LogInformation3(logger);
+            return false;
+        }
+
+        try
+        {
+            var changedClientIds = await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, ct);
+            var cacheInvalidator = scope.ServiceProvider.GetRequiredService<IClientPolicyCacheInvalidator>();
+            foreach (var clientId in changedClientIds)
+            {
+                try
+                {
+                    await cacheInvalidator.InvalidateAsync(clientId, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.LogWarning8(logger, ex, clientId);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning7(logger, ex);
+        }
+
+        // 业务唯一索引幂等安装（W5/B6）：先建索引再补数据，避免补数据期间出现重复行
+        await UniqueIndexInstaller.InstallAsync(fsql, logger, ct);
+
+        var synchronizer = scope.ServiceProvider.GetRequiredService<ModuleSeedSynchronizer>();
+        var result = await synchronizer.SyncAsync(fsql,
+            new ModuleSeedSyncOptions(trigger, disableOrphanedMenus), ct);
+        if (result.Errors.Count > 0)
+        {
+            Log.LogWarning4(logger, string.Join("；", result.Errors));
+        }
+
+        try
+        {
+            // AI 资产表：AutoSyncStructure 关闭的部署仍需显式建表（安装向导的 Schema 步骤只覆盖
+            // EntityMappings.ConfiguredTypes，此处是启动期兜底）
+            fsql.CodeFirst.SyncStructure<SysAiPrompt>();
+            fsql.CodeFirst.SyncStructure<SysAiAgent>();
+            fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
+            fsql.CodeFirst.SyncStructure<AgentKnowledgeRef>();
+
+            var aiSeeds = scope.ServiceProvider.GetRequiredService<AiAssetSeedBundle>();
+            await scope.ServiceProvider.GetRequiredService<AiAssetSeedService>()
+                .SyncAsync(aiSeeds, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning6(logger, ex);
+        }
+
+        return true;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "模块种子自动补种已关闭（Seeds:AutoSync=false）")]
+        public static partial void LogInformation1(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "尚未配置数据库连接（首次安装前），跳过模块种子自动补种")]
+        public static partial void LogInformation2(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "数据库尚未完成安装，跳过模块种子自动补种")]
+        public static partial void LogInformation3(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "模块种子自动补种完成但存在错误：{Errors}")]
+        public static partial void LogWarning4(ILogger logger, string errors);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 内置资产补种失败，本次跳过（可稍后手工同步）")]
+        public static partial void LogWarning6(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "内置客户端访问路径补种失败，本次跳过")]
+        public static partial void LogWarning7(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "内置客户端 {ClientId} 策略缓存失效失败，等待缓存自然过期")]
+        public static partial void LogWarning8(ILogger logger, Exception exception, string clientId);
+    }
+}

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Application.Install;
+using MudAdmin.Infrastructure.Configuration;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -34,7 +35,8 @@ public static class InstallExtensions
             }
             if (string.IsNullOrWhiteSpace(options.ConfigFile))
             {
-                options.ConfigFile = Path.Combine(contentRoot, "appsettings.Install.json");
+                // 与配置源加载（ConfigFileExtensions.AddMudAdminInstallConfiguration）共用同一路径解析
+                options.ConfigFile = ConfigFileExtensions.ResolveInstallConfigPath(contentRoot);
             }
             if (string.IsNullOrWhiteSpace(options.LogFile))
             {
@@ -55,6 +57,10 @@ public static class InstallExtensions
         // 种子同步：安装向导、“同步模块数据”接口与启动自动补种共用
         services.AddSingleton<ModuleSeedSynchronizer>();
         services.AddScoped<IModuleSeedService, ModuleSeedService>();
+        // 启动期数据同步（内置客户端/唯一索引/模块种子/AI 资产）：宿主启动与安装完成热加载共用
+        services.AddSingleton<StartupDataSynchronizer>();
+        // 运行期配置热加载：配置源 → 数据库连接 → 缓存连接
+        services.AddSingleton<IRuntimeConfigurationReloader, RuntimeConfigurationReloader>();
         services.AddSingleton<InstallService>();
         services.AddSingleton<IInstallService>(sp => sp.GetRequiredService<InstallService>());
         services.AddHostedService<InstallStateInitializer>();
@@ -106,7 +112,8 @@ public sealed partial class InstallStateInitializer : IHostedService
             var state = await _installService.EnsureStateAsync(cancellationToken);
             if (state.Status == InstallStatuses.Installed)
             {
-                // 服务已重启并完成加载，重启提示不再成立
+                // 服务已重启并重新加载了配置，重启提示不再成立；
+                // 热加载成功时安装流程本就不会置位 RequiresRestart，这里只覆盖"热加载失败 → 用户重启"的路径
                 if (state.RequiresRestart)
                 {
                     state.RequiresRestart = false;

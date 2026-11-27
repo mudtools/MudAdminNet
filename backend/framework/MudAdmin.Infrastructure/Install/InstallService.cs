@@ -34,6 +34,9 @@ public sealed partial class InstallService : IInstallService, IDisposable
     private readonly IConfiguration _configuration;
     private readonly ILogger<InstallService> _logger;
     private readonly ModuleSeedSynchronizer _seedSynchronizer;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IRuntimeConfigurationReloader _reloader;
+    private readonly StartupDataSynchronizer _startupSynchronizer;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Lazy<bool> _configWritable;
     private int _activeRun;
@@ -44,13 +47,19 @@ public sealed partial class InstallService : IInstallService, IDisposable
         InstallStateStore store,
         IConfiguration configuration,
         ILogger<InstallService> logger,
-        ModuleSeedSynchronizer seedSynchronizer)
+        ModuleSeedSynchronizer seedSynchronizer,
+        IServiceScopeFactory scopeFactory,
+        IRuntimeConfigurationReloader reloader,
+        StartupDataSynchronizer startupSynchronizer)
     {
         _options = options.Value;
         _store = store;
         _configuration = configuration;
         _logger = logger;
         _seedSynchronizer = seedSynchronizer;
+        _scopeFactory = scopeFactory;
+        _reloader = reloader;
+        _startupSynchronizer = startupSynchronizer;
         _configWritable = new Lazy<bool>(ProbeConfigWritable);
     }
 
@@ -419,26 +428,36 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 return await SeedAdminAsync(fsql, spec.Admin, cancellationToken);
             }, cancellationToken);
 
+            // 热加载是否成功：失败只降级为"需重启"，不把已完成的安装标记为失败
+            var reloadOk = false;
+
             await RunStepAsync(state, InstallSteps.Config, async () =>
             {
+                // 复用部署配置（含托管部署：Mode=managed 时 useCurrentConfig 恒为 true）无需写文件
                 if (useCurrentConfig)
                 {
                     return "连接配置来自部署配置（appsettings.json / 环境变量），未修改；无需重启即可登录";
                 }
-                if (IsManagedMode || !IsConfigWritable)
-                {
-                    return "当前配置由部署环境管理，未修改连接配置；请重启服务后生效";
-                }
 
                 await WriteConfigFileAsync(spec, cancellationToken);
-                return "运行配置已写入 appsettings.Install.json";
-            }, cancellationToken);
+                var result = await _reloader.ReloadAsync(cancellationToken);
+                reloadOk = result.Success;
+                return result.Success
+                    ? "运行配置已写入并已热加载生效（数据库与缓存连接无需重启）"
+                    : $"运行配置已写入，但热加载未生效（{result.Failure}），需重启服务";
+            }, cancellationToken, forceRun: true);
 
+            // 运行期连接是否可用：复用部署配置时本来就指向当前进程，写入文件后则取决于热加载结果
+            var runtimeWired = useCurrentConfig || reloadOk;
             await RunStepAsync(state, InstallSteps.Verify, async () =>
+                await VerifyInstallAsync(spec, runtimeWired, cancellationToken), cancellationToken);
+
+            // 启动期动作补跑：HostedService 在安装前已因"无连接/未安装"退出，装完不会再跑。
+            // 仅在运行期连接确实可用时执行，避免对"旧连接/部署配置里的其它库"误做同步。
+            if (!runtimeWired || !await _startupSynchronizer.SyncAsync("install", disableOrphanedMenus: false, cancellationToken))
             {
-                var detail = await VerifyInstallAsync(spec, cancellationToken);
-                return detail;
-            }, cancellationToken);
+                Log.LogWarning11(_logger);
+            }
 
             await _gate.WaitAsync(cancellationToken);
             try
@@ -448,12 +467,13 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 state.CompletedAt = DateTimeOffset.UtcNow;
                 state.AdminUserName = spec.Admin.UserName;
                 state.Version = _options.Version;
-                state.RequiresRestart = !useCurrentConfig && Mode == "single";
-                state.RestartHint = state.RequiresRestart
-                    ? "连接配置已写入，请重启服务后使用管理员账号登录"
-                    : useCurrentConfig
+                // 复用部署配置时运行期连接本来就指向新库；写文件时以热加载结果为准
+                state.RequiresRestart = !useCurrentConfig && !reloadOk;
+                state.RestartHint = !state.RequiresRestart
+                    ? useCurrentConfig
                         ? "连接配置来自部署配置，无需重启，可直接使用管理员账号登录"
-                        : "请由运维重启容器/服务，使安装数据生效";
+                        : "运行配置已自动生效，无需重启，可直接使用管理员账号登录"
+                    : "连接配置已写入，但运行期热加载未通过自检，请重启服务后登录";
                 await _store.WriteAsync(state, cancellationToken);
             }
             finally
@@ -482,7 +502,8 @@ public sealed partial class InstallService : IInstallService, IDisposable
         }
     }
 
-    private async Task RunStepAsync(InstallState state, string stepKey, Func<Task<string>> action, CancellationToken cancellationToken)
+    private async Task RunStepAsync(InstallState state, string stepKey, Func<Task<string>> action,
+        CancellationToken cancellationToken, bool forceRun = false)
     {
         var step = state.Steps.FirstOrDefault(s => s.Key == stepKey);
         if (step is null)
@@ -491,7 +512,9 @@ public sealed partial class InstallService : IInstallService, IDisposable
             state.Steps.Add(step);
         }
 
-        if (step.Status == InstallStepStatuses.Success)
+        // 重试时跳过已成功步骤；写配置 + 热加载步骤例外（forceRun）——它要对**当前进程**生效，
+        // 跳过会让状态机误判"运行期已切换"，而实际进程可能仍持有旧连接
+        if (step.Status == InstallStepStatuses.Success && !forceRun)
         {
             return;
         }
@@ -873,6 +896,9 @@ public sealed partial class InstallService : IInstallService, IDisposable
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "检测到已安装标记但部署数据库不可用（连接配置缺失或库已不存在），已重新开放安装入口。安装令牌：{Token}")]
         public static partial void LogWarning10(ILogger logger, string token);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "安装完成后的启动期数据同步未执行（运行期连接未生效、Seeds:AutoSync 关闭或数据库未就绪），请重启服务或稍后在管理端手工同步")]
+        public static partial void LogWarning11(ILogger logger);
 
     }
 }

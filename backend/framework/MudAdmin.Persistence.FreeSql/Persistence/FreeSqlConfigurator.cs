@@ -41,18 +41,27 @@ public static class FreeSqlConfigurator
     public static IServiceCollection AddMudAdminFreeSql(this IServiceCollection services, Action<FreeSqlOptions>? configure = null,
         Action<IFreeSql, IServiceProvider>? postBuild = null, Assembly[]? moduleAssemblies = null)
     {
-        var options = new FreeSqlOptions();
-        configure?.Invoke(options);
+        // 配置唯一来源是 IOptions<FreeSqlOptions>（宿主从 "FreeSql" 节绑定）；configure 只作为
+        // 追加的代码内配置动作（测试指定 SQLite 连接），不再在注册期快照成局部变量——
+        // 否则安装向导写入配置并重载后，工厂闭包里仍是启动期的空连接串。
+        if (configure is not null)
+        {
+            services.AddOptions<FreeSqlOptions>().Configure(configure);
+        }
 
-        // 延迟构建（首个使用者触发）：确保 postBuild（如加密字段 AOP）可解析容器内全部已注册服务
+        services.AddSingleton(new FreeSqlBuildContext(moduleAssemblies ?? [], postBuild));
+
+        // 实例句柄：主库/从库的唯一持有者，安装完成后由组合根调用 Reload() 热替换
+        services.AddSingleton<FreeSqlHandle>();
+
+        // 延迟构建（首个使用者触发）：句柄按 IOptionsMonitor 的当前值构建实例，
+        // 因此"安装向导写入配置 → 重载配置 → 首次解析"能直接拿到新连接（首次安装的主路径）。
         services.AddKeyedSingleton<IFreeSql>(FreeSqlRawKey, (sp, _) =>
-            Build(options, sp, moduleAssemblies, postBuild, options.ConnectionString, options.AutoSyncStructure));
+            sp.GetRequiredService<FreeSqlHandle>().Primary);
 
         // 从库（只读）：未开启读写分离或未配置连接串时复用主库原始实例，读侧代码无需分支
         services.AddKeyedSingleton<IFreeSql>(FreeSqlSlaveKey, (sp, _) =>
-            options.SlaveEnabled && !string.IsNullOrWhiteSpace(options.SlaveConnectionString)
-                ? Build(options, sp, moduleAssemblies, postBuild, options.SlaveConnectionString!, autoSyncStructure: false)
-                : sp.GetRequiredKeyedService<IFreeSql>(FreeSqlRawKey));
+            sp.GetRequiredService<FreeSqlHandle>().Replica);
 
         // 事务引擎（Scoped）：必须从 keyed 原始实例构建——解析默认 IFreeSql 会形成循环依赖
         services.AddScoped<UnitOfWorkManager>(sp =>
@@ -90,8 +99,9 @@ public static class FreeSqlConfigurator
     /// <summary>
     /// 构建 FreeSql 实例（主库/从库共用）：显式映射 + 逻辑删除过滤器 + 审计/UTC AOP + 宿主横切。
     /// 从库 <paramref name="autoSyncStructure"/>=false，避免对只读副本执行 DDL。
+    /// 由 <see cref="FreeSqlHandle"/> 调用（单例句柄负责持有与运行期替换）。
     /// </summary>
-    private static IFreeSql Build(FreeSqlOptions options, IServiceProvider sp, Assembly[]? moduleAssemblies,
+    internal static IFreeSql Build(FreeSqlOptions options, IServiceProvider sp, Assembly[]? moduleAssemblies,
         Action<IFreeSql, IServiceProvider>? postBuild, string connectionString, bool autoSyncStructure)
     {
         var dataType = options.Provider.ToLowerInvariant() switch

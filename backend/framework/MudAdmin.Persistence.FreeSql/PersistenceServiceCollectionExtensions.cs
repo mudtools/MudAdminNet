@@ -2,6 +2,8 @@ using System.Reflection;
 
 using FreeSql;
 
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
@@ -36,12 +38,10 @@ public static class PersistenceServiceCollectionExtensions
         Assembly[]? moduleAssemblies = null,
         Action<IFreeSql, IServiceProvider>? postBuild = null)
     {
-        // IOptions 与构建快照必须来自同一配置节，否则启动期种子补种会误判为“未配置数据库连接”。
+        // 配置唯一来源：IOptions<FreeSqlOptions>（FreeSqlHandle 构建实例时读取当前值），
+        // 不在注册期再做一次 Bind 快照，否则安装向导写入配置后运行期仍用启动期连接串。
         services.Configure<FreeSqlOptions>(configuration.GetSection("FreeSql"));
-        services.AddMudAdminFreeSql(
-            options => configuration.GetSection("FreeSql").Bind(options),
-            postBuild,
-            moduleAssemblies);
+        services.AddMudAdminFreeSql(postBuild: postBuild, moduleAssemblies: moduleAssemblies);
 
         // 发件箱中继：所有宿主启动（多实例经行级租约抢占）；可用 Outbox:RelayEnabled 关闭
         services.Configure<DomainEventOutboxOptions>(configuration.GetSection("Outbox"));
@@ -104,8 +104,12 @@ public static class PersistenceServiceCollectionExtensions
         // 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();
 
-        // 就绪探针：数据库可用性
-        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+        // 就绪探针：数据库可用性（解析包装见 LazyDatabaseHealthCheck——未配置连接时必须返回 503 而不是抛异常）
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            "database",
+            static provider => new LazyDatabaseHealthCheck(provider),
+            HealthStatus.Unhealthy,
+            tags: ["ready"]));
 
         return services;
     }

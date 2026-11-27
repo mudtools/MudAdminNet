@@ -21,14 +21,15 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
 
     private readonly IConnectionMultiplexer _connection;
     private readonly JsonSerializerOptions _jsonOptions;
-    private readonly int _database;
+    private readonly IOptionsMonitor<RedisOptions> _options;
     private readonly ILogger _logger;
 
-    public RedisService(IConnectionMultiplexer connection, IOptions<RedisOptions> options,
+    public RedisService(IConnectionMultiplexer connection, IOptionsMonitor<RedisOptions> options,
         ILogger<RedisService> logger)
     {
         _connection = connection;
-        _database = options.Value.Database;
+        // 库号按调用读取当前配置：安装向导改写 Redis:Database 并热替换连接后，无需重启即落新库
+        _options = options;
         _logger = logger;
         _jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
@@ -36,7 +37,9 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
         };
     }
 
-    private IDatabase Database => _connection.GetDatabase(_database);
+    private int DatabaseIndex => _options.CurrentValue.Database;
+
+    private IDatabase Database => _connection.GetDatabase(DatabaseIndex);
 
     // —— ICacheStore ——
 
@@ -123,7 +126,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
     {
         // SCAN 逐批匹配并删除（避免 KEYS 阻塞；对应源 CacheUtils.clear(SYS_CONFIG/SYS_DICT) 语义）
         var server = _connection.GetServer(_connection.GetEndPoints().First());
-        await foreach (var key in server.KeysAsync(_database, pattern: pattern, pageSize: 200).WithCancellation(ct))
+        await foreach (var key in server.KeysAsync(DatabaseIndex, pattern: pattern, pageSize: 200).WithCancellation(ct))
         {
             await Database.KeyDeleteAsync(key).WaitAsync(ct);
         }

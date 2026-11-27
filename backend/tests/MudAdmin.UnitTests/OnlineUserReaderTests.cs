@@ -41,8 +41,9 @@ public sealed class OnlineUserReaderTests
         var multiplexer = Substitute.For<IConnectionMultiplexer>();
         multiplexer.GetEndPoints().Returns([new IPEndPoint(IPAddress.Loopback, 6379)]);
         multiplexer.GetServer(Arg.Any<EndPoint>()).Returns(server);
-        return new RedisCacheAdmin(multiplexer,
-            Options.Create(new RedisOptions { Database = 0, MonitorScanMaxKeys = monitorScanMaxKeys }));
+        var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
+        monitor.CurrentValue.Returns(new RedisOptions { Database = 0, MonitorScanMaxKeys = monitorScanMaxKeys });
+        return new RedisCacheAdmin(multiplexer, monitor);
     }
 
     [Fact]
