@@ -8,6 +8,8 @@ const routes: RouteRecordRaw[] = [
     meta: {
       domain: BIZ_DOMAIN,
       icon: 'lucide:layout-dashboard',
+      // 工作台固定在菜单首位
+      order: -1,
       title: '工作台',
     },
     name: 'BizDashboard',

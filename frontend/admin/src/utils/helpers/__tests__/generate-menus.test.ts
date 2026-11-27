@@ -4,9 +4,8 @@ import { mount } from '@vue/test-utils';
 import { createRouter, createWebHistory } from 'vue-router';
 
 import { Icon } from '@iconify/vue/offline';
+import { generateMenus } from '@mud/shell/router';
 import { describe, expect, it, vi } from 'vitest';
-
-import { generateMenus } from '../generate-menus';
 
 import '@mud/ui/icons';
 

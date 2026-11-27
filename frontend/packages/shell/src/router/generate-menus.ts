@@ -1,6 +1,8 @@
-import type { ExRouteRecordRaw, MenuRecordRaw, RouteMeta } from '@/types';
+import type { ExRouteRecordRaw, MenuRecordRaw } from '@mud/stores';
 
 import type { Router, RouteRecordRaw } from 'vue-router';
+
+import type { RouteMeta } from './types';
 
 import { filterTree, mapTree, sortTree } from '@mud/foundation';
 
@@ -23,12 +25,9 @@ function generateMenus(
     // 获取最终的路由路径
     const path = finalRoutesMap[route.name as string] ?? route.path ?? '';
 
-    const {
-      meta = {} as RouteMeta,
-      name: routeName,
-      redirect,
-      children = [],
-    } = route;
+    const { name: routeName, redirect, children = [] } = route;
+    // shell 不依赖应用的 vue-router RouteMeta 模块增强，这里显式收敛到共享类型
+    const meta = (route.meta ?? {}) as unknown as RouteMeta;
     const {
       activeIcon,
       badge,

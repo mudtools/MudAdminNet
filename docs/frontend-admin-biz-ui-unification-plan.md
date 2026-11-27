@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.2（2026-11-27，含 P2 实施记录，见 §12） |
+| 文档版本 | v1.3（2026-11-27，P2-4 路由生成下沉完成，见 §12.4） |
 | 文档定位 | `docs/frontend-split-implementation-plan.md` F0~F4 之后的增量收敛方案（记为 F5），只解决「同一底座、不同菜单」未闭环的部分 |
 | 适用约束 | 不新增应用、不引入微前端/iframe 套壳、不推翻 9 包决策；所有共享能力以子路径出口扩展 |
 | 依据 | 本仓库前端源码核验；`docs/frontend-split-implementation-plan.md` §2.3 / §5.2；`docs/frontend-form-ui-consistency-plan.md` |
@@ -386,7 +386,7 @@ export default defineConfig(async () => ({
 | 任务 | 内容 | 前置条件 |
 | --- | --- | --- |
 | P2-1 | `@mud/ui/grid` 下沉（vxe 封装） | 业务端确认需要 vxe 列表；体积基线可接受 —— **已完成（§12.2）** |
-| P2-2 | `generateAccess` 下沉 `@mud/shell/router` | 两端路由测试迁移完成 —— **待办（§12.3）** |
+| P2-2 | `generateAccess` 下沉 `@mud/shell/router` | 两端路由测试迁移完成 —— **已完成（§12.4）** |
 | P2-3 | 认证页/个人中心/403/404 共享（Provider 注入 API） | 两端 API 契约稳定 —— 403/404 **已完成**，其余待办（§12.3） |
 | P2-4 | 视觉回归：两端同组件截图 + CSS 变量断言 | P1 完成 —— 手工矩阵保留（§6.3） |
 | P2-5 | 产物门禁扩展：biz 禁止 `vxe-vendor` 等 | P1 完成 —— **已由 `check-artifacts` 覆盖（§12.4）** |
@@ -634,14 +634,14 @@ node scripts/check-size.mjs --update
 ### 11.4 P2 待办（实施状态见 §12）
 
 1. `@mud/ui/grid`（vxe 封装）下沉与 biz 体积专项 —— **已完成**（§12）。
-2. `generateAccess` 下沉（需先迁移 `@/utils/generateMenus` 等纯函数）—— **待办**（§12.3）。
+2. `generateAccess` 下沉（需先迁移 `@/utils/generateMenus` 等纯函数）—— **已完成**（§12.5）。
 3. `@mud/workflow/views` 列表页 `Page` + `SearchForm` 外壳统一（D12）—— **已完成**（§12.2）。
 4. 认证页/个人中心/403/404 共享（ProfileProvider 注入 API）—— 403/404 **已完成**，认证/个人中心 **待办**（§12.3）。
 5. biz 首屏体积优化：为业务端单独配置 antd 组件按需与 vendor 分组 —— **已完成第一版**（§12.1）。
 
 ---
 
-## 12. P2 实施记录（v1.2，2026-11-27）
+## 12. P2 实施记录（v1.3，2026-11-27）
 
 ### 12.1 P2-1 biz 首屏体积优化（已完成）
 
@@ -665,18 +665,38 @@ node scripts/check-size.mjs --update
 - **workflow**：`WorkflowTaskView`、`LeaveApplicationsView` 增加 `#filters` 命名插槽（默认内容保持原样，移动端零变化）；home 新增 `views/workflow/**` 包装页（4 个任务列表 + 请假申请），统一使用 `Page` + `SearchForm`，并把 `sharedPages` 中对应映射移除交给本地包装页。admin 另有 `TaskWorkbench`（本身已用 `Page`），不受影响。
 - **403/404**：`admin/src/components/fallback/*` 下沉 `@mud/shell/fallback`；admin 转发、home 的 `_core/fallback` 改为使用 shell `Fallback` + 自定义 action，两端兜底页同源。
 
-### 12.3 未完成的 P2 项与原因
+### 12.3 剩余项：P2-5 认证页/个人中心
 
-**P2-4 菜单/路由生成下沉（待办）**：核验后发现两端模型不同——admin 是「`Menu[]` → `RouteRecordStringComponent[]` + layoutMap/pageMap + 角色过滤 + 前端路由合并」，home 是「`BizMenu[]` → 直接构造 `RouteRecordRaw` + domain 过滤 + 本地组件表」。统一需要：
-1. 把 admin 的 `RouteMeta`/`RouteRecordStringComponent`/`GenerateMenuAndRoutesOptions` 迁到 `@mud/shell/router`；
-2. 为 home 增加 `BizMenu[] → RouteRecordStringComponent[]` 适配器（保留 `domain/businessAppId/mobile/query` 元数据）；
-3. 迁移 `generate-menus`/`generate-routes-*` 测试到 shell，并补两端路由行为回归。
+**P2-5 认证页/个人中心（部分待办）**：认证页视觉外壳（`AuthPageLayout`）与 403/404 已共享；登录流程（验证码/票据/社交登录）与个人中心（资料/绑定/设备/安全）仍各自实现。共享需要 `ProfileProvider`/`AuthProvider` 接口与两端 API 注入，且 admin 个人中心是「左资料 + 右 Tab」双栏结构、home 是单列卡片，属于页面级重构，不适合与路由下沉混做。
 
-该链路直接参与登录后路由挂载与 403 处理，风险高于视觉层，故本轮未在收尾阶段强行合入；建议单独立项（含 `home/src/router/access.test.ts` 的契约扩展）。
+---
 
-**P2-5 认证页/个人中心（部分待办）**：认证页视觉外壳（`AuthPageLayout`）已共享；登录流程（验证码/票据/社交登录）与个人中心（资料/绑定/设备/安全）仍各自实现。共享需要 `ProfileProvider`/`AuthProvider` 接口与两端 API 注入，属独立改造。
+### 12.4 P2-4 菜单/路由生成下沉（已完成）
 
-### 12.4 P2 验证结果
+**落点**：`packages/shell/src/router/`
+- `generate-menus.ts` / `generate-routes-backend.ts` / `generate-routes-frontend.ts` / `merge-route-modules.ts` / `generate-access.ts`：自 admin 迁移，`generateAccessible`、`removeGeneratedRoutes`、`setObjToUrlParams` 统一导出。
+- `types.ts`：`RouteMeta`、`RouteRecordStringComponent`、`ComponentRecordType`、`GenerateMenuAndRoutesOptions`（不再依赖应用的 `vue-router` 模块增强）。
+
+**admin**：`utils/helpers/index.ts` 改为从 `@mud/shell/router` 转发；删除本地生成器实现与 `request.ts`；`components/access/accessible.ts` 仅转发。测试仍留在 admin（导入共享实现），`router/access.test.ts` / helper 测试全部通过。
+
+**home**：新增 `router/biz-menu-to-routes.ts` 适配器（`BizMenu[] → RouteRecordStringComponent[]`，保留 domain / businessAppId / mobile / query / keepAlive）；`router/access.ts` 改为调用同一个 `generateAccessible`，`pageMap` 由本地 views 与共享页组成，`layoutMap` 提供 `BasicLayout` / `NotFoundComponent`。登出清理路由通过记录最近 router 的 `removeGeneratedRoutes()` 保持原调用契约。
+
+**行为变化**：
+- home 的路由/菜单现在与管理端使用同一套 redirect 计算、keep-alive 包装与菜单排序；`工作台` 通过 `meta.order: -1` 固定首位，不再手工合成菜单。
+- home 的 `generateAccess({ router, routes })` 签名与返回值保持不变，`access.test.ts` 直接通过。
+
+### 12.5 P2-4 验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm lint` | 0 error（21 个既有 warning） |
+| `pnpm typecheck` | 全 workspace 通过 |
+| 串行单测 | shell 5、home 56、admin 273、core/ui/workflow/app 全绿 |
+| 四个构建 | 全部成功 |
+| `check:artifacts` | 4/4 通过 |
+| `check:size` | 通过（biz 555.0 / 833.3 KiB，较基线 100.2%，在 5% 容差内） |
+
+### 12.6 P2 验证结果
 
 | 检查 | 结果 |
 | --- | --- |

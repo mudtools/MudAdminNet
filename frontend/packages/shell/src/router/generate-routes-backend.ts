@@ -1,10 +1,10 @@
+import type { RouteRecordRaw } from 'vue-router';
+
 import type {
   ComponentRecordType,
   GenerateMenuAndRoutesOptions,
   RouteRecordStringComponent,
-} from '@/types';
-
-import type { RouteRecordRaw } from 'vue-router';
+} from './types';
 
 import { mapTree } from '@mud/foundation';
 

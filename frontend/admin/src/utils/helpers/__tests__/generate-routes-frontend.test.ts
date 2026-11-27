@@ -1,11 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router';
 
+import { generateRoutesByFrontend, hasAuthority } from '@mud/shell/router';
 import { describe, expect, it } from 'vitest';
-
-import {
-  generateRoutesByFrontend,
-  hasAuthority,
-} from '../generate-routes-frontend';
 
 // Mock 路由数据
 const mockRoutes = [
