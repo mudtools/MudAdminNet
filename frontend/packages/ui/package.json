@@ -43,6 +43,10 @@
       "types": "./src/ui/grid/index.d.ts",
       "default": "./src/ui/grid/index.ts"
     },
+    "./grid/bootstrap": {
+      "types": "./src/ui/grid/bootstrap.d.ts",
+      "default": "./src/ui/grid/bootstrap.ts"
+    },
     "./icons": {
       "types": "./src/icons/index.d.ts",
       "default": "./src/icons/index.ts"

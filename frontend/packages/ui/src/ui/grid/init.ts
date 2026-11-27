@@ -37,6 +37,8 @@ import {
   VxeToolbar,
 } from 'vxe-table';
 
+import { getVxePreferenceManager } from './bootstrap';
+
 import '@vxe-ui/plugin-render-antd/dist/style.css';
 
 export interface SetupVxeTable {
@@ -109,7 +111,7 @@ export function setupVbenVxeTable(setupOptions: SetupVxeTable) {
 
   initVxeTable();
 
-  const { isDark, locale } = usePreferences();
+  const { isDark, locale } = usePreferences(getVxePreferenceManager());
 
   const localMap = {
     'zh-CN': normalizeVxeLocale(zhCN),
