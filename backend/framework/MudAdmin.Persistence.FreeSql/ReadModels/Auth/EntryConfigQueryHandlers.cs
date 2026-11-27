@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Dtos.Auth;
 using MudAdmin.Application.Auth;
@@ -14,7 +15,8 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Auth;
 /// </summary>
 public sealed class GetEntryConfigQueryHandler(
     IClientPolicyReader clientPolicyReader,
-    IOptions<AuthOptions> options)
+    IOptions<AuthOptions> options,
+    IClientInfo clientInfo)
     : IQueryHandler<GetEntryConfigQuery, EntryConfigVo>
 {
     public async ValueTask<EntryConfigVo> Handle(GetEntryConfigQuery query, CancellationToken cancellationToken)
@@ -28,6 +30,11 @@ public sealed class GetEntryConfigQueryHandler(
         if (policy is null)
         {
             return new EntryConfigVo { ClientId = query.ClientId.Trim(), Enabled = false };
+        }
+
+        if (policy.Enabled)
+        {
+            ClientPolicyValidator.ValidateRequest(policy, clientInfo.Ip, clientInfo.RequestPath);
         }
 
         return new EntryConfigVo

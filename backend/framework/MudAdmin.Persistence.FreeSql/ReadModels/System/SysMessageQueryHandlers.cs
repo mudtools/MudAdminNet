@@ -66,10 +66,7 @@ public sealed class GetSysMessageBoxQueryHandler(
                 .ToListAsync(cancellationToken);
         var readStateMap = readStates.ToDictionary(a => a.MessageId, a => a.ReadAt);
 
-        var unreadCount = await windowQuery
-            .Where(a => !fsql.Select<SysMessageRead>()
-                .Where(read => read.UserId == userId && read.MessageId == a.MessageId)
-                .Any())
+        var unreadCount = await ExcludeReadMessages(fsql, windowQuery, userId)
             .CountAsync(cancellationToken);
 
         return new SysMessageBoxVo
@@ -92,6 +89,16 @@ public sealed class GetSysMessageBoxQueryHandler(
             HasMore = rows.Count > pageSize,
             UnreadCount = unreadCount
         };
+    }
+
+    internal static ISelect<SysMessage> ExcludeReadMessages(
+        IFreeSql fsql,
+        ISelect<SysMessage> query,
+        long userId)
+    {
+        return query.Where(a => !fsql.Select<SysMessageRead>()
+            .Where(readState => readState.UserId == userId && readState.MessageId == a.MessageId)
+            .Any());
     }
 
     private static string NormalizeCategory(string? category)

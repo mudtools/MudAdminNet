@@ -148,7 +148,7 @@ YARP 网关转发时将真实客户端 IP **追加**到 XFF 尾部，取首段�
 1. 已认证请求且 token 含 `clientid` claim 时：header 与 query 均未携带 clientid → 拒绝（HTTP 200 + `{"code":403, "msg":"客户端id不能为空"}`，文案对齐源端）；
 2. 匿名请求（`IsAuthenticated != true`）与 token 无 clientid claim 的请求维持现有跳过逻辑不变。
 
-**前端现状核对（2026-11-20）**：alova 实例已全局注入 `ClientID` header（`frontend/admin/src/utils/http/index.ts:107`，HTTP 头大小写不敏感），SSE URL 已追加 clientid query（`src/utils/message.ts:21`），`/resource/message/close`、`/resource/message/box` 走 alova 实例天然带头——**无需前端改动，无需豁免通道**（原方案的 `ClientCheck:SkipPaths` 属冗余设计，已删除；项目未发布，不存在需兼容的存量连接）。
+**前端现状核对（2026-11-27）**：三端 HTTP 统一由 `frontend/packages/core/src/runtime/http.ts` 注入 `ClientID` header（HTTP 头大小写不敏感），SSE URL 由 `frontend/packages/core/src/sse/url.ts` 追加 clientid query；管理端旧的 `src/utils/http` 兼容入口已删除。`/resource/message/close` 已下线，`/resource/message/box` 走统一 runtime 天然带头——**无需豁免通道**（原方案的 `ClientCheck:SkipPaths` 属冗余设计，已删除；项目未发布，不存在需兼容的存量连接）。
 
 > **2026-11-21 更新**：SSE 前端已改为 `fetch` 流式读取（`src/utils/sse/`），令牌走 `Authorization` 头、`clientid` 走 Query；
 > `/resource/message/close` 已下线（客户端 abort + `RequestAborted` 收口）。详见 `sse-push-remediation-plan.md` v2。
@@ -168,7 +168,7 @@ YARP 网关转发时将真实客户端 IP **追加**到 XFF 尾部，取首段�
 | 项 | 位置 | 改动 | 说明 |
 |---|---|---|---|
 | S4.1 Revoke 顺序 fail-closed | `TokenService.RevokeAsync` | 读会话后**先删 refresh 记录再删会话**（P1(S2) 重构 `RevokeAsync` 复用 `RevokeRefreshTokenAsync` 时自然达成） | 缩小 TOCTOU 窗口：即使中途失败，refresh 已不可用（安全方向偏移）。彻底原子化需 Lua 脚本端口，成本高于收益，不做 |
-| S4.2 fail-open 可配置 | `ClientIdCheckMiddleware.cs:51-56` | 新增 `ClientCheck:FailOpen`（默认 true 保持现状） | 策略读取失败时按开关决定放行或拒绝；配置了 IP 白名单的敏感 clientid 可设 false |
+| S4.2 fail-open 可配置 | `ClientIdCheckMiddleware.cs:51-56` | 新增 `ClientCheck:FailOpen`（默认 false） | 策略读取失败默认拒绝；仅显式配置 true 时放行 |
 | S4.3 注释失实修正 | `PermissionAuthorizationFilter.cs:14` | "已由 JwtBearer OnTokenValidated 填充" → "已由 CurrentUserScopeMiddleware 写入环境值（OnTokenValidated 仅交接 Items）" | 防止维护者按错误注释在认证事件内读环境值 |
 | ~~S4.4 标注冲突检测~~ | `tests/RuoYi.ArchTests` | **已存在，无需实施** | `AuthorizationArchitectureTests.匿名端点不得携带权限特性` 已覆盖 `[AllowAnonymous]` 与 `RequirePermission`/`RequireRole` 并存的检测（2026-11-20 复核确认） |
 | S4.5 `RevokeByUserAsync` 遍历原子性 | `UserSessionManager.cs:26-34` | 不改 | 遍历期间并发 refresh 的新 token 漏撤概率极低且 refresh 有效期兜底（S2 修复后改密/停用场景已闭环），记录为已知限制 |

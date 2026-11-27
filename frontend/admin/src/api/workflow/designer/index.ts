@@ -12,7 +12,7 @@ import type {
   NodeExtVo,
 } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /**
  * 保存流程定义 JSON
@@ -20,7 +20,7 @@ import { alovaInstance } from '@/utils/http';
  * @param onlyNodeSkip 仅保存节点跳转（true 时后端只更新 skip 相关数据）
  */
 export function saveDesignerJson(data: DefJson, onlyNodeSkip = false) {
-  return alovaInstance.postWithMsg<void>('/workflow/designer/save-json', data, {
+  return runtime.http.postWithMsg<void>('/workflow/designer/save-json', data, {
     headers: { onlyNodeSkip: String(onlyNodeSkip) },
   });
 }
@@ -30,7 +30,7 @@ export function saveDesignerJson(data: DefJson, onlyNodeSkip = false) {
  * @param id 流程定义 id
  */
 export function queryDefById(id: ID) {
-  return alovaInstance.get<DefJson>(`/workflow/designer/query-def/${id}`);
+  return runtime.http.get<DefJson>(`/workflow/designer/query-def/${id}`);
 }
 
 /**
@@ -38,16 +38,14 @@ export function queryDefById(id: ID) {
  * @param id 流程实例 id
  */
 export function queryFlowChart(id: ID) {
-  return alovaInstance.get<DefJson>(
-    `/workflow/designer/query-flow-chart/${id}`,
-  );
+  return runtime.http.get<DefJson>(`/workflow/designer/query-flow-chart/${id}`);
 }
 
 /**
  * 办理人类型列表（用户/角色/部门/岗位/SpEL表达式）
  */
 export function handlerType() {
-  return alovaInstance.get<string[]>('/workflow/designer/handler-type');
+  return runtime.http.get<string[]>('/workflow/designer/handler-type');
 }
 
 /**
@@ -55,7 +53,7 @@ export function handlerType() {
  * @param params 查询参数
  */
 export function handlerResult(params: HandlerQueryBo) {
-  return alovaInstance.get<HandlerSelectVo>(
+  return runtime.http.get<HandlerSelectVo>(
     '/workflow/designer/handler-result',
     {
       params,
@@ -68,7 +66,7 @@ export function handlerResult(params: HandlerQueryBo) {
  * @param storageIds 入库主键列表
  */
 export function handlerFeedback(storageIds: string[]) {
-  return alovaInstance.get<HandlerFeedBackVo[]>(
+  return runtime.http.get<HandlerFeedBackVo[]>(
     '/workflow/designer/handler-feedback',
     {
       params: { storageIds },
@@ -80,14 +78,14 @@ export function handlerFeedback(storageIds: string[]) {
  * 节点扩展属性页签
  */
 export function nodeExt() {
-  return alovaInstance.get<NodeExtVo[]>('/workflow/designer/node-ext');
+  return runtime.http.get<NodeExtVo[]>('/workflow/designer/node-ext');
 }
 
 /**
  * 监听器列表
  */
 export function listenerList() {
-  return alovaInstance.get<ListenerVo[]>('/workflow/designer/listener-list');
+  return runtime.http.get<ListenerVo[]>('/workflow/designer/listener-list');
 }
 
 /**
@@ -97,7 +95,7 @@ export function listenerList() {
  * @param taskId 任务 id
  */
 export function executeLoad(taskId: ID) {
-  return alovaInstance.get<FlowExecuteVo>(
+  return runtime.http.get<FlowExecuteVo>(
     `/workflow/designer/execute/load/${taskId}`,
   );
 }
@@ -107,7 +105,7 @@ export function executeLoad(taskId: ID) {
  * @param hisTaskId 历史任务 id
  */
 export function executeHisLoad(hisTaskId: ID) {
-  return alovaInstance.get<FlowExecuteVo>(
+  return runtime.http.get<FlowExecuteVo>(
     `/workflow/designer/execute/hisLoad/${hisTaskId}`,
   );
 }
@@ -117,7 +115,7 @@ export function executeHisLoad(hisTaskId: ID) {
  * @param instanceId 流程实例 id
  */
 export function executeInstance(instanceId: ID) {
-  return alovaInstance.get<FlowExecuteVo>(
+  return runtime.http.get<FlowExecuteVo>(
     `/workflow/designer/execute/instance/${instanceId}`,
   );
 }
@@ -133,7 +131,7 @@ export function executeHandle(
   query: ExecuteHandleQuery,
   body?: ExecuteHandleBody,
 ) {
-  return alovaInstance.postWithMsg<void>(
+  return runtime.http.postWithMsg<void>(
     '/workflow/designer/execute/handle',
     body ?? {},
     { params: query },

@@ -2,6 +2,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.Auth;
@@ -30,14 +31,17 @@ public class RefreshTokenCommandHandlerTests
         return reader;
     }
 
-    private static (RefreshTokenCommandHandler Handler, ITokenService Tokens, IUserSessionManager Sessions) Build()
+    private static (RefreshTokenCommandHandler Handler, ITokenService Tokens, IUserSessionManager Sessions) Build(
+        IClientPolicyReader? policies = null, IClientInfo? clientInfo = null)
     {
         var tokens = Substitute.For<ITokenService>();
         var sessions = Substitute.For<IUserSessionManager>();
+        clientInfo ??= Substitute.For<IClientInfo>();
         tokens.CreateAccessTokenAsync(Arg.Any<LoginUser>(), Arg.Any<string>(), Arg.Any<long>(),
             Arg.Any<CancellationToken>()).Returns("new-access");
         tokens.CreateRefreshToken().Returns("new-refresh");
-        return (new RefreshTokenCommandHandler(tokens, sessions, PolicyReader()), tokens, sessions);
+        return (new RefreshTokenCommandHandler(tokens, sessions, policies ?? PolicyReader(), clientInfo),
+            tokens, sessions);
     }
 
     private static LoginUser User() => new() { UserId = 100, UserType = "sys_user", Username = "tester" };
@@ -64,6 +68,36 @@ public class RefreshTokenCommandHandlerTests
             await handler.Handle(new RefreshTokenCommand("r1"), CancellationToken.None));
 
         Assert.Equal("刷新令牌无效或已使用", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("192.168.1.10", "/auth/refresh", new[] { "/auth/refresh" }, new[] { "10.0.0.0/8" })]
+    [InlineData("10.0.0.10", "/system/user/getInfo", new[] { "/auth/**" }, new string[0])]
+    public async Task 刷新令牌应执行客户端IP和路径策略(string ip, string path,
+        string[] accessPaths, string[] ipWhitelist)
+    {
+        var policies = Substitute.For<IClientPolicyReader>();
+        policies.GetAsync("c1", Arg.Any<CancellationToken>()).Returns(
+            new ClientPolicy("c1", true, accessPaths, ipWhitelist)
+            {
+                GrantTypes = ["password"],
+                DeviceType = "pc",
+                ActiveTimeout = 1800,
+                Timeout = 86400
+            });
+        var clientInfo = Substitute.For<IClientInfo>();
+        clientInfo.Ip.Returns(ip);
+        clientInfo.RequestPath.Returns(path);
+        var (handler, tokens, _) = Build(policies, clientInfo);
+        tokens.RedeemRefreshTokenAsync("r1", Arg.Any<CancellationToken>())
+            .Returns(new RefreshTokenInfo(100, "old-access", "c1"));
+
+        var error = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new RefreshTokenCommand("r1"), CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.ClientDisabled, error.ErrorCode);
+        await tokens.DidNotReceive().CreateAccessTokenAsync(Arg.Any<LoginUser>(), Arg.Any<string>(),
+            Arg.Any<long>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

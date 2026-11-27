@@ -80,5 +80,8 @@ export function captchaImage() {
 }
 
 export function logout() {
-  return runtime.http.post<void>('/auth/logout');
+  return runtime.http.post<void>('/auth/logout', undefined, {
+    errorMessageMode: 'none',
+    skipUnauthorizedHandler: true,
+  });
 }

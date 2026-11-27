@@ -1,4 +1,9 @@
-import type { Router } from 'vue-router';
+import type {
+  RouteLocationNormalized,
+  Router,
+  RouteRecordName,
+  RouteRecordRaw,
+} from 'vue-router';
 
 import { getInstallStatusApi } from '@/api/install';
 import { preferences } from '@/core/preferences';
@@ -12,6 +17,31 @@ import { generateAccess } from './access';
 
 const ADMIN_CLIENT_ID = 'mud-admin-2026';
 const isAdminClient = runtime.clientId === ADMIN_CLIENT_ID;
+
+/** 收集当前账号授权路由及子路由的名称。 */
+function authorizedRouteNames(routes: RouteRecordRaw[]) {
+  const names = new Set<RouteRecordName>();
+  for (const route of routes) {
+    if (route.name) {
+      names.add(route.name);
+    }
+    if (route.children) {
+      authorizedRouteNames(route.children).forEach((name) => names.add(name));
+    }
+  }
+  return names;
+}
+
+/** 已生成路由后仍按当前账号授权集合校验目标，包括子路由。 */
+function isTargetAuthorized(
+  to: RouteLocationNormalized,
+  routes: RouteRecordRaw[],
+) {
+  if (to.meta.ignoreAccess || to.name === null) {
+    return Boolean(to.meta.ignoreAccess);
+  }
+  return authorizedRouteNames(routes).has(to.name);
+}
 
 /** 读取安装状态；后端不可达时不影响正常登录流程 */
 async function getInstallStatusSafe() {
@@ -116,8 +146,13 @@ function setupAccessGuard(router: Router) {
       return { path: '/install', replace: true };
     }
 
-    // 基本路由，这些路由不需要进入权限拦截
-    if (coreRouteNames.includes(to.name as string)) {
+    // 基本路由，这些路由不需要进入权限拦截。已登录但尚未生成动态路由时，
+    // 404 兜底需先参与路由生成，避免默认首页被误判为不存在的静态地址。
+    const needsDynamicRoutes =
+      to.name === 'FallbackNotFound' &&
+      Boolean(accessStore.accessToken) &&
+      !accessStore.isAccessChecked;
+    if (coreRouteNames.includes(to.name as string) && !needsDynamicRoutes) {
       if (to.path === LOGIN_PATH && !accessStore.accessToken) {
         return true;
       }
@@ -161,7 +196,9 @@ function setupAccessGuard(router: Router) {
 
     // 是否已经生成过动态路由
     if (accessStore.isAccessChecked) {
-      return true;
+      return isTargetAuthorized(to, accessStore.accessRoutes)
+        ? true
+        : { path: '/403', replace: true };
     }
 
     // 生成路由表

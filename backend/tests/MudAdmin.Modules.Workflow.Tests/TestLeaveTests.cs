@@ -269,7 +269,7 @@ public class TestLeaveTests
         var planner = new WorkflowNextTaskPlanner(runtime, taskWriter, null!, null!, null!, null!, user,
             timeProvider, displayOptions, NullLogger<WorkflowNextTaskPlanner>.Instance);
         var mutations = new WorkflowTaskMutationService(definitions, runtime, taskWriter, notifier, null!, user,
-            timeProvider, NullLogger<WorkflowTaskMutationService>.Instance);
+            null!, timeProvider, NullLogger<WorkflowTaskMutationService>.Instance);
         return new WorkflowEngine(
             mutations,
             new WorkflowInterventionService(definitions, runtime, taskWriter, planner, notifier, null!, null!, user,

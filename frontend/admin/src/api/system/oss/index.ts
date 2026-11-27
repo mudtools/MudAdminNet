@@ -3,7 +3,7 @@ import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 import type { OssFile } from './model';
 
 import { ContentTypeEnum } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   ossDownload = '/resource/oss/download',
@@ -19,7 +19,7 @@ enum Api {
  * @returns 分页
  */
 export function ossList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<OssFile>>(Api.ossList, { params });
+  return runtime.http.get<PageResult<OssFile>>(Api.ossList, { params });
 }
 
 /**
@@ -28,7 +28,7 @@ export function ossList(params?: PageQuery) {
  * @returns 信息数组
  */
 export function ossInfo(ossIds: ID | IDS) {
-  return alovaInstance.get<OssFile[]>(`${Api.ossInfo}/${ossIds}`);
+  return runtime.http.get<OssFile[]>(`${Api.ossInfo}/${ossIds}`);
 }
 
 /**
@@ -39,7 +39,7 @@ export function ossInfo(ossIds: ID | IDS) {
 export function ossUpload(file: Blob | File) {
   const formData = new FormData();
   formData.append('file', file);
-  return alovaInstance.postWithMsg(Api.ossUpload, formData, {
+  return runtime.http.postWithMsg(Api.ossUpload, formData, {
     headers: { 'Content-Type': ContentTypeEnum.FORM_DATA },
     timeout: 30 * 1000,
   });
@@ -51,7 +51,7 @@ export function ossUpload(file: Blob | File) {
  * @returns blob
  */
 export function ossDownload(ossId: ID) {
-  return alovaInstance.get<Blob>(`${Api.ossDownload}/${ossId}`, {
+  return runtime.http.get<Blob>(`${Api.ossDownload}/${ossId}`, {
     responseType: 'blob',
     timeout: 30 * 1000,
     isTransformResponse: false,
@@ -67,7 +67,7 @@ export function ossDownload(ossId: ID) {
  * @returns void
  */
 export function checkLoginBeforeDownload() {
-  return alovaInstance.get<OssFile[]>(`${Api.ossInfo}/1`, {
+  return runtime.http.get<OssFile[]>(`${Api.ossInfo}/1`, {
     errorMessageMode: 'none',
   });
 }
@@ -78,5 +78,5 @@ export function checkLoginBeforeDownload() {
  * @returns void
  */
 export function ossRemove(ossIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${ossIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${ossIds}`);
 }

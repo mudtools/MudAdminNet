@@ -3,7 +3,7 @@ import type { IDS, PageQuery, PageResult } from '@/api/common';
 import type { OperationLog } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   operLogClean = '/monitor/operlog/clean',
@@ -18,7 +18,7 @@ enum Api {
  * @returns 分页结果
  */
 export function operLogList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<OperationLog>>(Api.operLogList, {
+  return runtime.http.get<PageResult<OperationLog>>(Api.operLogList, {
     params,
   });
 }
@@ -28,14 +28,14 @@ export function operLogList(params?: PageQuery) {
  * @param operIds id/ids
  */
 export function operLogDelete(operIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${operIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${operIds}`);
 }
 
 /**
  * 清空全部分页日志
  */
 export function operLogClean() {
-  return alovaInstance.deleteWithMsg<void>(Api.operLogClean);
+  return runtime.http.deleteWithMsg<void>(Api.operLogClean);
 }
 
 /**

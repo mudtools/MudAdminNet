@@ -1,4 +1,4 @@
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 export interface CommandStats {
   name: string;
@@ -20,5 +20,5 @@ export interface CacheInfo {
  * @returns redis信息
  */
 export function redisCacheInfo() {
-  return alovaInstance.get<CacheInfo>('/monitor/cache');
+  return runtime.http.get<CacheInfo>('/monitor/cache');
 }

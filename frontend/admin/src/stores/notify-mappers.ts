@@ -1,4 +1,4 @@
-import type { NoticeList, SystemList, WorkflowList } from '@/api';
+import type { NotificationMessage } from '@/api';
 import type { NotificationItem, SSEMessage } from '@mud/contracts';
 
 import { createLocalNotificationId } from '@mud/core/sse';
@@ -31,20 +31,19 @@ export function getSseNotificationCategory(
  * 缺失（历史数据）时回退到统一的「消息」。
  */
 export function toNotificationItem(
-  m: NoticeList | SystemList | WorkflowList,
-  readIds: (number | string)[],
+  m: NotificationMessage,
   fallbackTitle: string,
 ): NotificationItem {
   return {
     avatar: SvgMessageUrl,
-    date: m.createTime,
-    isRead: readIds.includes(m.messageId),
-    message: m.message,
+    date: m.createTime ?? '',
+    isRead: m.isRead,
+    message: m.message ?? m.content ?? '',
     title: m.title || fallbackTitle,
-    type: m.category,
+    type: m.category ?? 'system',
     id: m.messageId,
-    link: m.path,
-    extra: m?.data,
+    link: m.path ?? undefined,
+    extra: m.data,
   };
 }
 

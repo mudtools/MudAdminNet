@@ -15,7 +15,7 @@ namespace MudAdmin.Api.Middleware;
 ///    header/Query 均缺失即拒绝（对齐源端"必传"语义，缺失即跳过会使一致性校验成为可选防线）；
 ///    请求头/Query 的 clientid 必须与 token 声明一致（SSE EventSource 走 Query 传参）；
 /// 2) 按 sys_client 运行期策略校验：未登记或停用即拒绝，再校验 IP 白名单、访问路径前缀（access_path）。
-/// 只对已认证请求生效；FailOpen 仅作用于策略读取异常（默认放行并告警），不得放行未知或停用客户端。
+/// 只对已认证请求生效；匿名认证端点由各自 Handler 校验策略。FailOpen 仅作用于策略读取异常，默认拒绝。
 /// </summary>
 public sealed partial class ClientIdCheckMiddleware(
     RequestDelegate next,
@@ -69,9 +69,7 @@ public sealed partial class ClientIdCheckMiddleware(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // 策略读取失败按 ClientCheck:FailOpen 决定放行/拒绝（auth-security-remediation-plan S4.2）：
-            // 默认放行（认证/会话校验已前置，不因目录库抖动拒绝全部请求）；
-            // 配置了 IP 白名单的敏感 clientid 可设 false 收紧为 fail-closed。
+            // 策略读取失败默认拒绝；仅显式配置 FailOpen=true 时应急放行。
             if (clientCheck.Value.FailOpen)
             {
                 Log.LogWarning1(logger, ex, tokenClientId);

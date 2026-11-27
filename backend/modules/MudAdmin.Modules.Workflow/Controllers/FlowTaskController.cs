@@ -188,11 +188,15 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>驳回到申请人（POST /workflow/task/backProcess）</summary>
     [HttpPost("backProcess")]
-    [RepeatSubmit]
+    [RepeatSubmit(UseIdempotencyKey = true)]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "退回流程", Target = "流程实例")]
-    public async Task<R<bool>> BackProcess([FromBody] FlowBackProcessBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new BackProcessCommand(body), ct));
+    public async Task<R<bool>> BackProcess([FromBody] FlowBackProcessBo body,
+        [FromHeader(Name = "X-Expected-Version")] string? expectedVersion,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken ct)
+        => R.Ok(await mediator.Send(new BackProcessCommand(body,
+            FlowTaskWriteCoordinator.ParseExpectedVersion(expectedVersion),
+            FlowTaskWriteCoordinator.NormalizeIdempotencyKey(idempotencyKey)), ct));
 
     /// <summary>
     /// 拿回（POST /workflow/task/takeBack；本端新增）：
@@ -211,11 +215,15 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// 仅节点「无人可审」兜底为 candidate 且尚无办理人的待办可认领，认领后按普通待办办理。
     /// </summary>
     [HttpPost("claimTask/{taskId:long}")]
-    [RepeatSubmit]
+    [RepeatSubmit(UseIdempotencyKey = true)]
     [RequirePermission("workflow:task:edit")]
     [OperLog("流程任务", BusinessType.Update, Action = "认领任务", Target = "流程任务", TargetRouteKey = "taskId")]
-    public async Task<R<bool>> ClaimTask(long taskId, CancellationToken ct)
-        => R.Ok(await mediator.Send(new ClaimFlowTaskCommand(taskId), ct));
+    public async Task<R<bool>> ClaimTask(long taskId,
+        [FromHeader(Name = "X-Expected-Version")] string? expectedVersion,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ClaimFlowTaskCommand(taskId,
+            FlowTaskWriteCoordinator.ParseExpectedVersion(expectedVersion),
+            FlowTaskWriteCoordinator.NormalizeIdempotencyKey(idempotencyKey)), ct));
 
     /// <summary>
     /// 标记抄送已读（POST /workflow/task/ccRead/{hisTaskId}；本端新增）：

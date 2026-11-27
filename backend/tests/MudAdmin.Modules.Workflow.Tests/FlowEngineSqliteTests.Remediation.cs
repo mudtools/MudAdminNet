@@ -79,6 +79,8 @@ public sealed partial class FlowEngineSqliteTests
         var row = Assert.Single(page.Rows);
         Assert.Equal(backTask.Id, row.Id);
         Assert.Equal(WorkflowStatus.Back, row.FlowStatus);
+        Assert.Equal("1", row.Version);
+        Assert.Equal(backTask.Version, row.TaskVersion);
 
         // 重新提交后回到主管待办
         await engine.CompleteAsync(new FlowCompleteBo
@@ -147,6 +149,7 @@ public sealed partial class FlowEngineSqliteTests
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
 
         // 当前节点加签：写入一条 NodeCode=approve、skip_type=NONE 的协作留痕
+        await SeedUserAsync(fsql, newSigner, SpelDeptId);
         _currentUser.LoginUser = User(SpelLeader);
         await engine.AddSignatureAsync(approveTask.Id, [newSigner.ToString(CultureInfo.InvariantCulture)], "加签", default);
 
@@ -603,6 +606,8 @@ public sealed partial class FlowEngineSqliteTests
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
 
         // 106 委派给 232：106 失去待办，232 成为受托人
+        await SeedUserAsync(fsql, delegatee, SpelDeptId);
+        await SeedUserAsync(fsql, SpelLeader, SpelDeptId);
         _currentUser.LoginUser = User(SpelLeader);
         Assert.True(await engine.DeputeAsync(approveTask.Id, [delegatee.ToString(CultureInfo.InvariantCulture)], "出差", default));
 

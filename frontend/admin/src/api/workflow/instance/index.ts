@@ -10,14 +10,14 @@ import type {
 } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /**
  * @param businessId 业务ID
  * @returns TaskInfo
  */
 export function getTaskByBusinessId(businessId: string) {
-  return alovaInstance.get<FlowInstanceInfo>(
+  return runtime.http.get<FlowInstanceInfo>(
     `/workflow/instance/getInfo/${businessId}`,
   );
 }
@@ -28,7 +28,7 @@ export function getTaskByBusinessId(businessId: string) {
  * @returns
  */
 export function pageByRunning(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowInstanceInfo>>(
+  return runtime.http.get<PageResult<FlowInstanceInfo>>(
     '/workflow/instance/pageByRunning',
     { params },
   );
@@ -40,7 +40,7 @@ export function pageByRunning(params?: PageQuery) {
  * @returns
  */
 export function pageByFinish(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowInstanceInfo>>(
+  return runtime.http.get<PageResult<FlowInstanceInfo>>(
     '/workflow/instance/pageByFinish',
     { params },
   );
@@ -51,7 +51,7 @@ export function pageByFinish(params?: PageQuery) {
  * @param businessIds 业务id
  */
 export function deleteByBusinessIds(businessIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(
+  return runtime.http.deleteWithMsg<void>(
     `/workflow/instance/deleteByBusinessIds/${businessIds}`,
   );
 }
@@ -60,7 +60,7 @@ export function deleteByBusinessIds(businessIds: IDS) {
  * 实例列表表单筛选选项（定义级在线表单去重，值与 formPath 查询参数同域）
  */
 export function instanceFormOptions() {
-  return alovaInstance.get<FlowFormOption[]>('/workflow/instance/formOptions');
+  return runtime.http.get<FlowFormOption[]>('/workflow/instance/formOptions');
 }
 
 /**
@@ -76,7 +76,7 @@ export function instanceExport(params?: Record<string, any>) {
  * @param instanceIds 实例id
  */
 export function deleteByInstanceIds(instanceIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(
+  return runtime.http.deleteWithMsg<void>(
     `/workflow/instance/deleteByInstanceIds/${instanceIds}`,
   );
 }
@@ -86,7 +86,7 @@ export function deleteByInstanceIds(instanceIds: IDS) {
  * @param instanceIds 实例id
  */
 export function deleteHisByInstanceIds(instanceIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(
+  return runtime.http.deleteWithMsg<void>(
     `/workflow/instance/deleteHisByInstanceIds/${instanceIds}`,
   );
 }
@@ -96,7 +96,7 @@ export function deleteHisByInstanceIds(instanceIds: IDS) {
  * @param data
  */
 export function cancelProcessApply(data: { businessId: ID; message?: string }) {
-  return alovaInstance.putWithMsg<void>(
+  return runtime.http.putWithMsg<void>(
     '/workflow/instance/cancelProcessApply',
     data,
   );
@@ -108,7 +108,7 @@ export function cancelProcessApply(data: { businessId: ID; message?: string }) {
  * @param active
  */
 export function workflowInstanceActive(instanceId: ID, active: boolean) {
-  return alovaInstance.putWithMsg<void>(
+  return runtime.http.putWithMsg<void>(
     `/workflow/instance/active/${instanceId}?active=${active}`,
   );
 }
@@ -119,7 +119,7 @@ export function workflowInstanceActive(instanceId: ID, active: boolean) {
  * @returns PageResult<Flow>
  */
 export function pageByCurrent(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowInstanceInfo>>(
+  return runtime.http.get<PageResult<FlowInstanceInfo>>(
     '/workflow/instance/pageByCurrent',
     { params },
   );
@@ -131,7 +131,7 @@ export function pageByCurrent(params?: PageQuery) {
  * @returns 流程图，流程记录
  */
 export function flowInfo(businessId: string) {
-  return alovaInstance.get<FlowInfoResponse>(
+  return runtime.http.get<FlowInfoResponse>(
     `/workflow/instance/flowHisTaskList/${businessId}`,
   );
 }
@@ -142,7 +142,7 @@ export function flowInfo(businessId: string) {
  * @returns Map<string,any>
  */
 export function instanceVariable(instanceId: string) {
-  return alovaInstance.get<FlowInstanceVariableResp>(
+  return runtime.http.get<FlowInstanceVariableResp>(
     `/workflow/instance/instanceVariable/${instanceId}`,
   );
 }
@@ -152,7 +152,7 @@ export function instanceVariable(instanceId: string) {
  * @param instanceId 实例ID
  */
 export function getReviveNode(instanceId: ID) {
-  return alovaInstance.get<{ nodeCode: string; nodeName: string }[]>(
+  return runtime.http.get<{ nodeCode: string; nodeName: string }[]>(
     `/workflow/instance/getReviveNode/${instanceId}`,
   );
 }
@@ -166,7 +166,7 @@ export function reviveInstance(data: {
   message?: string;
   nodeCode?: string;
 }) {
-  return alovaInstance.postWithMsg<boolean>('/workflow/instance/revive', data);
+  return runtime.http.postWithMsg<boolean>('/workflow/instance/revive', data);
 }
 
 /**
@@ -174,7 +174,7 @@ export function reviveInstance(data: {
  * @param instanceId 实例ID
  */
 export function getMigrateInfo(instanceId: ID) {
-  return alovaInstance.get<FlowMigrateInfo>(
+  return runtime.http.get<FlowMigrateInfo>(
     `/workflow/instance/getMigrateInfo/${instanceId}`,
   );
 }
@@ -184,7 +184,7 @@ export function getMigrateInfo(instanceId: ID) {
  * @param data 实例ID、目标版本、节点映射与迁移说明
  */
 export function migrateInstance(data: FlowMigrateReqData) {
-  return alovaInstance.postWithMsg<boolean>('/workflow/instance/migrate', data);
+  return runtime.http.postWithMsg<boolean>('/workflow/instance/migrate', data);
 }
 
 /**
@@ -194,7 +194,7 @@ export function workflowInstanceInvalid(data: {
   comment?: string;
   id: string;
 }) {
-  return alovaInstance.postWithMsg<void>('/workflow/instance/invalid', data);
+  return runtime.http.postWithMsg<void>('/workflow/instance/invalid', data);
 }
 
 /**
@@ -210,7 +210,7 @@ export function updateFlowVariable(data: {
   key: string;
   value: any;
 }) {
-  return alovaInstance.putWithMsg<void>(
+  return runtime.http.putWithMsg<void>(
     '/workflow/instance/updateVariable',
     data,
   );

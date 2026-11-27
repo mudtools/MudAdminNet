@@ -19,9 +19,9 @@ describe('业务端消息 API', () => {
     vi.resetAllMocks();
   });
 
-  it('消息分页传递分类与页码并保留响应形状', async () => {
+  it('消息分页传递分类与页码并保留字符串未读数', async () => {
     const params = { category: 'workflow', pageNum: 2, pageSize: 20 } as const;
-    const page = { hasMore: true, list: [], unreadCount: 7 };
+    const page = { hasMore: true, list: [], unreadCount: '7' };
     http.get.mockResolvedValue(page);
 
     await expect(getMessageBox(params)).resolves.toBe(page);

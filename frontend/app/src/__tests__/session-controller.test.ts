@@ -105,6 +105,27 @@ describe('移动端会话控制器', () => {
     expect(harness.router.replace).not.toHaveBeenCalled();
   });
 
+  it('刷新令牌写入失败时撤销已写入的半登录会话', async () => {
+    const harness = createHarness();
+    vi.mocked(harness.api.login).mockResolvedValue(loginResult);
+    vi.mocked(harness.api.logout).mockResolvedValue(undefined);
+    const setItem = harness.storage.setItem.bind(harness.storage);
+    vi.spyOn(harness.storage, 'setItem').mockImplementation((key, value) => {
+      if (key === 'refresh-token') throw new Error('存储不可用');
+      setItem(key, value);
+    });
+
+    await expect(
+      harness.controller.login({ password: 'secret', username: 'mobile-user' }),
+    ).rejects.toThrow('存储不可用');
+
+    expect(harness.api.getInfo).not.toHaveBeenCalled();
+    expect(harness.api.logout).toHaveBeenCalledTimes(1);
+    expect(harness.controller.authenticated).toBe(false);
+    expect(harness.controller.refreshToken).toBeNull();
+    expect(harness.controller.refreshExpireIn).toBeNull();
+  });
+
   it('getInfo 401 已由 runtime 清会话时不再二次调用 logout', async () => {
     const harness = createHarness();
     vi.mocked(harness.api.login).mockResolvedValue(loginResult);
@@ -136,6 +157,41 @@ describe('移动端会话控制器', () => {
 
     expect(harness.controller.authenticated).toBe(false);
     expect(harness.controller.refreshToken).toBeNull();
+  });
+
+  it('半登录会话撤销返回 401 时不额外报告撤销失败', async () => {
+    const harness = createHarness();
+    vi.mocked(harness.api.login).mockResolvedValue(loginResult);
+    vi.mocked(harness.api.getInfo).mockRejectedValue(new Error('初始化失败'));
+    vi.mocked(harness.api.logout).mockRejectedValue(
+      new UnauthorizedException('会话已不存在'),
+    );
+
+    const error = await harness.controller
+      .login({ password: 'secret', username: 'mobile-user' })
+      .catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain('初始化失败');
+    expect((error as Error).message).not.toContain('服务端会话撤销失败');
+    expect(harness.controller.authenticated).toBe(false);
+    expect(harness.controller.refreshToken).toBeNull();
+  });
+
+  it('退出接口 401 视为已登出且不报告撤销失败', async () => {
+    const harness = createHarness();
+    harness.runtime.session.setAccessToken('access-token');
+    harness.storage.setItem('refresh-token', 'refresh-token');
+    vi.mocked(harness.api.logout).mockRejectedValue(
+      new UnauthorizedException('会话已不存在'),
+    );
+
+    await expect(harness.controller.logout()).resolves.toBeUndefined();
+
+    expect(harness.controller.authenticated).toBe(false);
+    expect(harness.controller.refreshToken).toBeNull();
+    expect(harness.controller.userInfo).toBeNull();
+    expect(harness.router.replace).toHaveBeenCalledWith({ name: 'login' });
   });
 
   it('退出接口失败仍完成 SSE、本地与原生清理并跳转登录页', async () => {

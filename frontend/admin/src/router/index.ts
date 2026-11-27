@@ -4,6 +4,7 @@ import {
   createWebHistory,
 } from 'vue-router';
 
+import { removeGeneratedRoutes } from '@/components/access/accessible';
 import { resetStaticRoutes } from '@/utils';
 
 import { createRouterGuard } from './guard';
@@ -29,7 +30,10 @@ const router = createRouter({
   // strict: true,
 });
 
-const resetRoutes = () => resetStaticRoutes(router, routes);
+const resetRoutes = () => {
+  removeGeneratedRoutes(router);
+  resetStaticRoutes(router, routes);
+};
 
 // 创建路由守卫
 createRouterGuard(router);

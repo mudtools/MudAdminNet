@@ -50,7 +50,8 @@ public sealed record DeleteFlowInstancesByBusinessIdsCommand(string[] BusinessId
 public sealed record DeleteHistoryFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>驳回到申请人（对应源 POST /workflow/task/backProcess）</summary>
-public sealed record BackProcessCommand(FlowBackProcessBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record BackProcessCommand(FlowBackProcessBo Body, int? ExpectedVersion = null,
+    string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>批量改派（对应源 PUT /workflow/task/updateAssignee/{userId}）</summary>
 public sealed record UpdateTaskAssigneeCommand(IReadOnlyList<long> TaskIdList, string UserId)
@@ -66,7 +67,8 @@ public sealed record UrgeFlowTaskCommand(FlowUrgeTaskBo Body) : ICommand<int>, I
 public sealed record TakeBackFlowTaskCommand(FlowTakeBackBo Body) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>候选任务认领（本端新增端点 POST /workflow/task/claimTask/{taskId}）：仅无人可审的候选池待办可认领</summary>
-public sealed record ClaimFlowTaskCommand(long TaskId) : ICommand<bool>, ITransactionalCommand;
+public sealed record ClaimFlowTaskCommand(long TaskId, int? ExpectedVersion = null,
+    string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>强制跳转（本端新增端点 POST /workflow/task/jump）：管理员把当前待办推到指定审批节点</summary>
 public sealed record JumpFlowTaskCommand(FlowJumpBo Body) : ICommand<bool>, ITransactionalCommand;
@@ -266,7 +268,8 @@ public sealed class DeleteHistoryFlowInstancesCommandHandler(WorkflowEngine engi
 }
 
 /// <summary>驳回到申请人 Handler</summary>
-public sealed class BackProcessCommandHandler(WorkflowEngine engine) : ICommandHandler<BackProcessCommand, bool>
+public sealed class BackProcessCommandHandler(WorkflowEngine engine, FlowTaskWriteCoordinator writes)
+    : ICommandHandler<BackProcessCommand, bool>
 {
     public async ValueTask<bool> Handle(BackProcessCommand command, CancellationToken cancellationToken)
     {
@@ -274,8 +277,10 @@ public sealed class BackProcessCommandHandler(WorkflowEngine engine) : ICommandH
         {
             throw new DomainException("任务id不能为空");
         }
-        return await engine.BackProcessAsync(taskId, command.Body.NodeCode, command.Body.Message,
-            command.Body.FileId, cancellationToken);
+        return await writes.ExecuteAsync(taskId, command.ExpectedVersion, command.IdempotencyKey,
+            "backProcess", command.Body,
+            ct => engine.BackProcessAsync(taskId, command.Body.NodeCode, command.Body.Message,
+                command.Body.FileId, ct), cancellationToken);
     }
 }
 
@@ -305,11 +310,13 @@ public sealed class TakeBackFlowTaskCommandHandler(WorkflowEngine engine)
 }
 
 /// <summary>候选任务认领 Handler</summary>
-public sealed class ClaimFlowTaskCommandHandler(WorkflowEngine engine)
+public sealed class ClaimFlowTaskCommandHandler(WorkflowEngine engine, FlowTaskWriteCoordinator writes)
     : ICommandHandler<ClaimFlowTaskCommand, bool>
 {
     public async ValueTask<bool> Handle(ClaimFlowTaskCommand command, CancellationToken cancellationToken)
-        => await engine.ClaimTaskAsync(command.TaskId, cancellationToken);
+        => await writes.ExecuteAsync(command.TaskId, command.ExpectedVersion, command.IdempotencyKey,
+            "claimTask", command,
+            ct => engine.ClaimTaskAsync(command.TaskId, ct), cancellationToken);
 }
 
 /// <summary>强制跳转 Handler（节点白名单与状态合法性由引擎判定）</summary>

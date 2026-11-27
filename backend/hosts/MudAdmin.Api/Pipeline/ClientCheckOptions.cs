@@ -10,8 +10,8 @@ public sealed class ClientCheckOptions
 
     /// <summary>
     /// sys_client 策略读取失败（目录库抖动）时的行为：
-    /// true（默认）= 放行并告警——认证/会话校验已前置，不因目录库抖动拒绝全部请求；
-    /// false = 拒绝——配置了 IP 白名单的敏感 clientid 可收紧为 fail-closed。
+    /// false（默认）= 拒绝并告警，避免 IP、入口域和路径限制失效；
+    /// true = 应急时放行，仅应在明确接受策略校验缺口时启用。
     /// </summary>
-    public bool FailOpen { get; set; } = true;
+    public bool FailOpen { get; set; }
 }

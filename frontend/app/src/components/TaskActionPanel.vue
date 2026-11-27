@@ -19,6 +19,10 @@ import {
   resolveTaskIdempotencyKeyInBrowser,
 } from '@/utils/idempotency';
 import { useNetwork, useProjection, useRuntime } from '@/utils/inject';
+import {
+  getWorkflowTaskErrorCode,
+  WORKFLOW_TASK_ALREADY_PROCESSED,
+} from '@mud/workflow/core';
 
 const props = defineProps<{ task: MobileTaskDetail }>();
 const emit = defineEmits<{
@@ -179,7 +183,12 @@ async function submit(type: TaskActionType) {
 }
 
 function isWriteRetrySafe(reason: unknown) {
-  return !network.online || isOfflineError(reason) || isTimeoutError(reason);
+  return (
+    !network.online ||
+    isOfflineError(reason) ||
+    isTimeoutError(reason) ||
+    getWorkflowTaskErrorCode(reason) === WORKFLOW_TASK_ALREADY_PROCESSED
+  );
 }
 </script>
 
@@ -220,7 +229,6 @@ function isWriteRetrySafe(reason: unknown) {
         type="warning"
         @click="transferOpen = true"
         >转办</Button
-      >
       >
       <Button
         v-if="allowed.has('approve')"

@@ -1,4 +1,4 @@
-import type { SystemList } from '@/api';
+import type { NotificationMessage } from '@/api';
 import type { SSEMessage } from '@/api/common';
 
 import { describe, expect, it } from 'vitest';
@@ -12,18 +12,24 @@ import {
 const FALLBACK = '消息';
 
 function boxItem(
-  overrides: { category?: string; messageId?: string; title?: string } = {},
-): SystemList {
+  overrides: {
+    category?: NotificationMessage['category'];
+    isRead?: boolean;
+    messageId?: string;
+    title?: string;
+  } = {},
+): NotificationMessage {
   return {
     category: 'system',
     createTime: '2026-11-22 10:00:00',
+    isRead: false,
     message: '账号已停用',
     messageId: '9',
     source: 'backend',
     title: '系统消息',
     type: 'message',
     ...overrides,
-  } as SystemList;
+  };
 }
 
 function sseFrame(overrides: Partial<SSEMessage> = {}): SSEMessage {
@@ -39,21 +45,20 @@ function sseFrame(overrides: Partial<SSEMessage> = {}): SSEMessage {
 
 describe('toNotificationItem', () => {
   it('优先使用服务端标题（三个分组条目不再同质）', () => {
-    const item = toNotificationItem(boxItem(), [], FALLBACK);
+    const item = toNotificationItem(boxItem(), FALLBACK);
 
     expect(item.title).toBe('系统消息');
   });
 
   it('服务端标题缺失时回退到调用方传入的 i18n 文案', () => {
-    const item = toNotificationItem(boxItem({ title: '' }), [], FALLBACK);
+    const item = toNotificationItem(boxItem({ title: '' }), FALLBACK);
 
     expect(item.title).toBe(FALLBACK);
   });
 
-  it('按服务端 category 落分组，且 readIds 命中即已读', () => {
+  it('按服务端 category 落分组且已读状态以服务端为准', () => {
     const item = toNotificationItem(
-      boxItem({ category: 'workflow', messageId: '77' }),
-      ['77'],
+      boxItem({ category: 'workflow', isRead: true, messageId: '77' }),
       FALLBACK,
     );
 
@@ -62,8 +67,8 @@ describe('toNotificationItem', () => {
     expect(item.id).toBe('77');
   });
 
-  it('未命中 readIds 时未读', () => {
-    expect(toNotificationItem(boxItem(), ['1'], FALLBACK).isRead).toBe(false);
+  it('服务端未读时保持未读', () => {
+    expect(toNotificationItem(boxItem(), FALLBACK).isRead).toBe(false);
   });
 });
 

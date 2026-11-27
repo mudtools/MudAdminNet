@@ -22,6 +22,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     /// <summary>登录（POST /auth/login，body=LoginBody，grantType 路由到 IAuthStrategy；源 @ApiEncrypt 加密请求体）</summary>
     [HttpPost("login")]
     [AllowAnonymous]
+    [RateLimit(5, 60, Partition = RateLimitPartition.Ip)]
     [ApiEncrypt]
     public async Task<R<LoginVo>> Login([FromBody] LoginBody body, CancellationToken ct)
     {
@@ -37,6 +38,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     /// <summary>登出（POST /auth/logout；token 从 Header/Query/Cookie 提取）</summary>
     [HttpPost("logout")]
     [AllowAnonymous]
+    [RateLimit(30, 60, Partition = RateLimitPartition.Ip)]
     public async Task<R<object?>> Logout(CancellationToken ct)
     {
         var token = AuthenticationExtensions.ExtractToken(Request);
@@ -47,6 +49,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     /// <summary>刷新令牌（POST /auth/refresh；refresh 单次使用，轮换 access + refresh）</summary>
     [HttpPost("refresh")]
     [AllowAnonymous]
+    [RateLimit(10, 60, Partition = RateLimitPartition.Ip)]
     public async Task<R<LoginVo>> Refresh([FromBody] RefreshTokenBody body, CancellationToken ct)
     {
         var version = FirstNonEmpty(body.ClientVersion, Request.Headers["X-Client-Version"]);
@@ -56,6 +59,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     /// <summary>入口公开配置（POST /auth/entry/config；匿名，不返回 secret）</summary>
     [HttpPost("entry/config")]
     [AllowAnonymous]
+    [RateLimit(60, 60, Partition = RateLimitPartition.Ip)]
     public async Task<R<MudAdmin.Api.Contracts.Dtos.Auth.EntryConfigVo>> EntryConfig(
         [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryConfigBody body, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetEntryConfigQuery(body.ClientId), ct));
@@ -74,6 +78,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [OperLog("入口切换", BusinessType.Other, Action = "兑换入口票据", Target = "业务入口",
         IsSaveRequestData = false, IsSaveResponseData = false)]
     [AllowAnonymous]
+    [RateLimit(10, 60, Partition = RateLimitPartition.Ip)]
     public async Task<R<LoginVo>> EntryExchange(
         [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryExchangeBody body, CancellationToken ct)
         => R.Ok(await mediator.Send(new ExchangeEntryTicketCommand(body), ct));
@@ -81,6 +86,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     /// <summary>用户注册（POST /auth/register；源 @ApiEncrypt 加密请求体）</summary>
     [HttpPost("register")]
     [AllowAnonymous]
+    [RateLimit(5, 300, Partition = RateLimitPartition.Ip)]
     [ApiEncrypt]
     public async Task<R<object?>> Register([FromBody] RegisterBody body, CancellationToken ct)
     {
@@ -92,6 +98,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [OperLog("账号授权", BusinessType.Other, Action = "查询绑定跳转地址", Target = "第三方账号", TargetRouteKey = "source")]
     [HttpGet("binding/{source}")]
     [AllowAnonymous]
+    [RateLimit(20, 60, Partition = RateLimitPartition.Ip)]
     public async Task<R<string>> Binding(string source, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSocialBindingUrlQuery(source), ct));
 

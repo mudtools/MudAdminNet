@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.SharedKernel.Options;
 
@@ -17,6 +18,7 @@ public sealed record LogoutCommand(string? Token) : ICommand<bool>;
 public sealed class LoginCommandHandler(
     IEnumerable<IAuthStrategy> strategies,
     IClientPolicyReader clientPolicyReader,
+    IClientInfo clientInfo,
     IOptions<AuthOptions> options)
     : ICommandHandler<LoginCommand, LoginVo>
 {
@@ -35,7 +37,8 @@ public sealed class LoginCommandHandler(
             : command.Body.ClientId.Trim();
         var policy = ClientPolicyValidator.RequireEnabled(
             await clientPolicyReader.GetAsync(clientId, cancellationToken), clientId);
-        ClientPolicyValidator.Validate(policy, grantType, command.Body.DeviceType, command.Body.ClientVersion);
+        ClientPolicyValidator.Validate(policy, grantType, command.Body.DeviceType, command.Body.ClientVersion,
+            clientInfo.Ip, clientInfo.RequestPath);
 
         command.Body.ClientId = clientId;
         command.Body.DeviceType = string.IsNullOrWhiteSpace(command.Body.DeviceType)
@@ -75,7 +78,8 @@ public sealed record RefreshTokenCommand(string? RefreshToken, string? ClientVer
 public sealed class RefreshTokenCommandHandler(
     ITokenService tokenService,
     IUserSessionManager sessionManager,
-    IClientPolicyReader clientPolicyReader)
+    IClientPolicyReader clientPolicyReader,
+    IClientInfo clientInfo)
     : ICommandHandler<RefreshTokenCommand, LoginVo>
 {
     public async ValueTask<LoginVo> Handle(RefreshTokenCommand command, CancellationToken cancellationToken)
@@ -95,7 +99,7 @@ public sealed class RefreshTokenCommandHandler(
             throw new ServiceException(ErrorCodes.DomainMismatch, "客户端入口已变更，请重新登录");
         }
         ClientPolicyValidator.Validate(policy, policy.GrantTypes.FirstOrDefault() ?? "password",
-            policy.DeviceType, command.ClientVersion ?? info.ClientVersion);
+            policy.DeviceType, command.ClientVersion ?? info.ClientVersion, clientInfo.Ip, clientInfo.RequestPath);
 
         var now = DateTimeOffset.UtcNow;
         var absoluteExpire = info.AbsoluteExpireTime

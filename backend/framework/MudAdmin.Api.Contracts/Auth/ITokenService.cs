@@ -36,6 +36,9 @@ public interface ITokenService
     /// <summary>撤销指定设备的全部会话与刷新令牌，并返回被撤销的访问令牌用于 SSE 广播。</summary>
     Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default);
 
+    /// <summary>设备是否已被撤销；入口兑换与刷新不得重新开放该设备。</summary>
+    Task<bool> IsDeviceRevokedAsync(long userId, string? deviceId, CancellationToken ct = default);
+
     /// <summary>新登录允许复用设备标识，清除既有设备撤销标记。</summary>
     Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default);
 

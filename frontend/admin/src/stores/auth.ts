@@ -8,11 +8,7 @@ import { doLogout, getUserInfoApi, loginApi } from '@/api';
 import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
 import { runtime } from '@/runtime';
-import {
-  BusinessException,
-  ImpossibleReturn401Exception,
-  UnauthorizedException,
-} from '@mud/contracts/http';
+import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import { LOGIN_PATH } from '@mud/foundation';
 import { defineStore } from 'pinia';
 
@@ -39,6 +35,8 @@ export const useAuthStore = defineStore('auth', () => {
   ) {
     // 异步处理用户登录操作并获取 accessToken
     let userInfo: null | UserInfo = null;
+    let tokenStored = false;
+    let initialized = false;
     try {
       loginLoading.value = true;
       const result = await loginApi(params);
@@ -51,6 +49,7 @@ export const useAuthStore = defineStore('auth', () => {
 
       // 将 accessToken 存储到 accessStore 中
       accessStore.setAccessToken(result.access_token);
+      tokenStored = true;
 
       // 获取用户信息并存储到 accessStore 中
       userInfo = await fetchUserInfo();
@@ -62,6 +61,7 @@ export const useAuthStore = defineStore('auth', () => {
        * 在这里设置权限
        */
       accessStore.setAccessCodes(userInfo.permissions);
+      initialized = true;
 
       if (accessStore.loginExpired) {
         accessStore.setLoginExpired(false);
@@ -78,6 +78,27 @@ export const useAuthStore = defineStore('auth', () => {
           title: $t('authentication.loginSuccess'),
         });
       }
+    } catch (error) {
+      if (tokenStored && !initialized) {
+        runtime.sse.stopListening();
+        try {
+          await doLogout();
+        } catch (revokeError) {
+          if (!(revokeError instanceof UnauthorizedException)) {
+            console.error('登录初始化失败，服务端会话撤销失败。', revokeError);
+            window.notification.warning({
+              description:
+                '登录初始化失败，服务端会话撤销失败，请重新登录后检查在线设备。',
+              duration: 5,
+              title: '登录失败',
+            });
+          }
+        } finally {
+          await resetAllStores();
+          userInfo = null;
+        }
+      }
+      throw error;
     } finally {
       loginLoading.value = false;
     }
@@ -89,6 +110,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   const loadingStore = useGlobalLoadingStore();
   async function logout(redirect: boolean = true) {
+    let failureMessage = '';
     try {
       loadingStore.globalLoading = true;
       // 先摘除本标签的 SSE 监听：服务端登出会立刻广播 session-revoked，
@@ -97,28 +119,37 @@ export const useAuthStore = defineStore('auth', () => {
       runtime.sse.stopListening();
       await doLogout();
     } catch (error) {
-      console.error(error);
-      /**
-       * 这两个接口按正常逻辑不可能返回401
-       * 在微服务版本配置错误的情况下 这里会抛出401
-       * 在这里抛出自定义异常供上层处理
-       */
-      if (error instanceof UnauthorizedException) {
-        throw new ImpossibleReturn401Exception(error.message);
+      // 登出返回 401 表示服务端会话已不存在，按已登出继续本端清理。
+      if (!(error instanceof UnauthorizedException)) {
+        console.error(error);
+        failureMessage = '服务端会话撤销失败，请重新登录后检查在线设备。';
       }
     } finally {
       loadingStore.globalLoading = false;
-      resetAllStores();
+      await resetAllStores();
       accessStore.setLoginExpired(false);
 
       // 回登陆页带上当前路由地址
-      await router.replace({
-        path: LOGIN_PATH,
-        query: redirect
-          ? {
-              redirect: encodeURIComponent(router.currentRoute.value.fullPath),
-            }
-          : {},
+      try {
+        await router.replace({
+          path: LOGIN_PATH,
+          query: redirect
+            ? {
+                redirect: encodeURIComponent(
+                  router.currentRoute.value.fullPath,
+                ),
+              }
+            : {},
+        });
+      } catch {
+        failureMessage ||= '登录页跳转失败，请手动返回登录页。';
+      }
+    }
+    if (failureMessage) {
+      window.notification.error({
+        description: `${failureMessage} 本端会话已清理。`,
+        duration: 5,
+        title: '退出失败',
       });
     }
   }

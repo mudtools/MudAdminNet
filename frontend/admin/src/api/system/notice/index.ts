@@ -3,7 +3,7 @@ import type { ID, IDS, PageQuery } from '@/api/common';
 import type { Notice } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   noticeExport = '/system/notice/export',
@@ -18,7 +18,7 @@ enum Api {
  * @returns 分页结果
  */
 export function noticeList(params?: PageQuery) {
-  return alovaInstance.get<Notice[]>(Api.noticeList, { params });
+  return runtime.http.get<Notice[]>(Api.noticeList, { params });
 }
 
 /**
@@ -45,7 +45,7 @@ export function noticeExportPdf(data: Record<string, any>) {
  * @returns 详情
  */
 export function noticeInfo(noticeId: ID) {
-  return alovaInstance.get<Notice>(`${Api.root}/${noticeId}`);
+  return runtime.http.get<Notice>(`${Api.root}/${noticeId}`);
 }
 
 /**
@@ -53,7 +53,7 @@ export function noticeInfo(noticeId: ID) {
  * @param data 参数
  */
 export function noticeAdd(data: Partial<Notice>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -61,7 +61,7 @@ export function noticeAdd(data: Partial<Notice>) {
  * @param data 参数
  */
 export function noticeUpdate(data: any) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -69,5 +69,5 @@ export function noticeUpdate(data: any) {
  * @param noticeIds ids
  */
 export function noticeRemove(noticeIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${noticeIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${noticeIds}`);
 }

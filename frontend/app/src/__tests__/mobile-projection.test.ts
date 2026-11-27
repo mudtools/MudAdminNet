@@ -68,14 +68,13 @@ describe('移动任务投影', () => {
     await expect(write).rejects.toThrow('任务状态已变化，请刷新后重新办理');
   });
 
-  it('TASK_ALREADY_PROCESSED 展示首次办理结果而不重复推进', async () => {
+  it('TASK_ALREADY_PROCESSED 保留正在办理提示且允许同一幂等键重试', async () => {
     const gateway = createGateway();
-    gateway.complete.mockRejectedValue(
-      new WorkflowTaskActionError(
-        WORKFLOW_TASK_ALREADY_PROCESSED,
-        '任务已办理',
-      ),
+    const pending = new WorkflowTaskActionError(
+      WORKFLOW_TASK_ALREADY_PROCESSED,
+      '相同请求正在办理，请稍后重试',
     );
+    gateway.complete.mockRejectedValue(pending);
     const resolver = createMobileProjectionResolver(gateway);
 
     await expect(
@@ -87,9 +86,21 @@ describe('移动任务投影', () => {
         idempotencyKey: 'mud-workflow:reject:9007199254740993:attempt-1',
         taskId: '9007199254740993',
       }),
-    ).resolves.toEqual({
-      message: '任务已办理，已展示首次办理结果',
-      replayed: true,
-    });
+    ).rejects.toBe(pending);
+  });
+
+  it('已完成请求正常返回服务端首次办理结果', async () => {
+    const gateway = createGateway();
+    gateway.complete.mockResolvedValue(true);
+    const resolver = createMobileProjectionResolver(gateway);
+
+    await expect(
+      resolver.complete({
+        action: 'approve',
+        expectedVersion: 7,
+        idempotencyKey: 'mud-workflow:approve:9007199254740993:attempt-1',
+        taskId: '9007199254740993',
+      }),
+    ).resolves.toEqual({ message: '办理成功', replayed: false });
   });
 });

@@ -8,7 +8,7 @@ import type {
 } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /**
  * 单据分页（按表单 + 数据权限，状态由实例派生）
@@ -19,7 +19,7 @@ export function flowFormDataList(
   formId: ID,
   params: FlowFormDataQueryBo & PageQuery,
 ) {
-  return alovaInstance.get<PageResult<FlowFormDataVo>>(
+  return runtime.http.get<PageResult<FlowFormDataVo>>(
     `/workflow/form/${formId}/data/list`,
     { params },
   );
@@ -30,7 +30,7 @@ export function flowFormDataList(
  * @param dataId 单据主键
  */
 export function flowFormDataDetail(dataId: ID) {
-  return alovaInstance.get<FlowFormDataDetailVo>(
+  return runtime.http.get<FlowFormDataDetailVo>(
     `/workflow/form/data/${dataId}`,
   );
 }
@@ -40,7 +40,7 @@ export function flowFormDataDetail(dataId: ID) {
  * @param params formId 为空时统计全部可见单据
  */
 export function flowFormDataStatistics(params?: { formId?: ID }) {
-  return alovaInstance.get<FlowFormDataStatisticsVo>(
+  return runtime.http.get<FlowFormDataStatisticsVo>(
     '/workflow/form/data/statistics',
     { params },
   );

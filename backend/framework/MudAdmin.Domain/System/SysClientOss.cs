@@ -102,7 +102,8 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     public void UpdateDetails(string? clientId, string? clientKey, string? clientSecret,
         string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
         List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
-        int? activeTimeout, int? timeout, string? status, string? domain = null, string? minClientVersion = null)
+        int? activeTimeout, int? timeout, string? status, string? domain = null, string? minClientVersion = null,
+        bool minClientVersionSpecified = false)
     {
         if (clientKey is not null && string.IsNullOrWhiteSpace(clientKey))
         {
@@ -158,7 +159,10 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
         {
             Domain = NormalizeDomain(domain);
         }
-        MinClientVersion = minClientVersion;
+        if (minClientVersionSpecified)
+        {
+            MinClientVersion = minClientVersion;
+        }
         EnsureAccessPathLength(AccessPath);
         RaisePolicyChanged(previousClientId);
     }

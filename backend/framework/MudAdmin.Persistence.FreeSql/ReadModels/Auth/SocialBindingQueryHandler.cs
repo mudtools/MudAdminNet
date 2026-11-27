@@ -1,5 +1,7 @@
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Application.Auth;
 using MudAdmin.SharedKernel.Constants;
 
@@ -11,13 +13,20 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Auth;
 /// </summary>
 public sealed class GetSocialBindingUrlQueryHandler(
     ISocialAuthProvider socialProvider,
-    ICacheStore cache) : IQueryHandler<GetSocialBindingUrlQuery, string>
+    ICacheStore cache,
+    IClientPolicyReader policies,
+    IClientInfo clientInfo) : IQueryHandler<GetSocialBindingUrlQuery, string>
 {
     // 对应源 AuthStateUtils.createState() + 前端 10 分钟窗口（源 JustAuth 默认 state 有效期）
     private static readonly TimeSpan StateExpiry = TimeSpan.FromMinutes(10);
 
     public async ValueTask<string> Handle(GetSocialBindingUrlQuery query, CancellationToken cancellationToken)
     {
+        var clientId = clientInfo.ClientId ?? string.Empty;
+        var policy = ClientPolicyValidator.RequireEnabled(
+            await policies.GetAsync(clientId, cancellationToken), clientId);
+        ClientPolicyValidator.ValidateRequest(policy, clientInfo.Ip, clientInfo.RequestPath);
+
         var source = query.Source?.Trim();
         if (string.IsNullOrEmpty(source))
         {

@@ -2,7 +2,7 @@ import type { ID, IDS, PageQuery } from '@/api/common';
 
 import type { OssConfig } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   ossConfigChangeStatus = '/resource/oss/config/changeStatus',
@@ -12,27 +12,27 @@ enum Api {
 
 // 获取OSS配置列表
 export function ossConfigList(params?: PageQuery) {
-  return alovaInstance.get<OssConfig[]>(Api.ossConfigList, { params });
+  return runtime.http.get<OssConfig[]>(Api.ossConfigList, { params });
 }
 
 // 获取OSS配置的信息
 export function ossConfigInfo(ossConfigId: ID) {
-  return alovaInstance.get<OssConfig>(`${Api.root}/${ossConfigId}`);
+  return runtime.http.get<OssConfig>(`${Api.root}/${ossConfigId}`);
 }
 
 // 添加新的OSS配置
 export function ossConfigAdd(data: Partial<OssConfig>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 // 更新现有的OSS配置
 export function ossConfigUpdate(data: Partial<OssConfig>) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 // 删除OSS配置
 export function ossConfigRemove(ossConfigIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${ossConfigIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${ossConfigIds}`);
 }
 
 // 更改OSS配置的状态
@@ -42,5 +42,5 @@ export function ossConfigChangeStatus(data: any) {
     status: data.status,
     configKey: data.configKey,
   };
-  return alovaInstance.putWithMsg(Api.ossConfigChangeStatus, requestData);
+  return runtime.http.putWithMsg(Api.ossConfigChangeStatus, requestData);
 }

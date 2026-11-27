@@ -21,17 +21,19 @@ public sealed record DeleteSysMenuCascadeCommand(long[] MenuIds) : ICommand<obje
 /// <summary>路由唯一性判定（源 checkRouteConfigUnique：同级路径、根目录路径、同类菜单路由名称）</summary>
 internal static class SysMenuRouteRules
 {
-    public static async Task<bool> HasConflictAsync(ISysMenuReader reader, SysMenuBo body, CancellationToken ct)
+    public static Task<bool> HasConflictAsync(ISysMenuReader reader, SysMenuBo body, CancellationToken ct)
+        => HasConflictAsync(reader, body.MenuId ?? -1L, body.ParentId ?? SystemConstants.TopParentId,
+            body.MenuType, body.IsFrame, body.Path, ct);
+
+    public static async Task<bool> HasConflictAsync(ISysMenuReader reader, long menuId, long parentId,
+        string? menuType, string? isFrame, string? path, CancellationToken ct)
     {
-        if (body.MenuType == SystemConstants.TypeButton)
+        if (menuType == SystemConstants.TypeButton)
         {
             return false;
         }
 
-        var menuId = body.MenuId ?? -1L;
-        var parentId = body.ParentId ?? SystemConstants.TopParentId;
-        var path = body.Path;
-        var routeName = SysMenuPresentation.RouteNameOf(parentId, body.MenuType, body.IsFrame, path);
+        var routeName = SysMenuPresentation.RouteNameOf(parentId, menuType, isFrame, path);
         if (string.IsNullOrEmpty(routeName))
         {
             routeName = path;
@@ -65,7 +67,7 @@ internal static class SysMenuRouteRules
                 return true;
             }
             // 路由名称需全局唯一（同类菜单）
-            if (Same(routeName, dbRouteName) && candidate.MenuType == body.MenuType)
+            if (Same(routeName, dbRouteName) && candidate.MenuType == menuType)
             {
                 return true;
             }
@@ -150,9 +152,9 @@ public sealed class AddSysMenuCommandHandler(
     }
 
     /// <summary>子菜单必须与上级同域；顶级菜单缺省为管理域。</summary>
-    internal static string ResolveDomain(SysMenuBo body, SysMenu? parent)
+    internal static string ResolveDomain(SysMenuBo body, SysMenu? parent, string? currentDomain = null)
     {
-        var domain = body.Domain ?? parent?.Domain ?? SysMenuDomains.Admin;
+        var domain = body.Domain ?? currentDomain ?? parent?.Domain ?? SysMenuDomains.Admin;
         if (parent is not null && domain != parent.Domain)
         {
             throw new ServiceException("子菜单必须与上级菜单同域");
@@ -176,12 +178,16 @@ public sealed class UpdateSysMenuCommandHandler(
             throw new ServiceException("菜单主键不能为空");
         }
 
-        var parentId = body.ParentId ?? SystemConstants.TopParentId;
+        var entity = await repository.GetAsync(menuId, cancellationToken) ?? throw new ServiceException("菜单不存在，无法修改");
+        var parentId = body.ParentId ?? entity.ParentId;
+        var menuType = body.MenuType ?? entity.MenuType;
+        var path = body.Path ?? entity.Path;
+        var isFrame = body.IsFrame ?? entity.IsFrame;
         if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, menuId, cancellationToken))
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，菜单名称已存在");
         }
-        if (body.IsFrame == SystemConstants.Yes && !SysMenu.IsHttp(body.Path))
+        if (isFrame == SystemConstants.Yes && !SysMenu.IsHttp(path))
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，地址必须以http(s)://开头");
         }
@@ -189,20 +195,25 @@ public sealed class UpdateSysMenuCommandHandler(
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，上级菜单不能选择自己");
         }
-        if (await SysMenuRouteRules.HasConflictAsync(reader, body, cancellationToken))
+        if (await SysMenuRouteRules.HasConflictAsync(reader, menuId, parentId, menuType, isFrame, path,
+                cancellationToken))
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，路由名称或地址已存在");
         }
 
-        var entity = await repository.GetAsync(menuId, cancellationToken) ?? throw new ServiceException("菜单不存在，无法修改");
         var parent = await AddSysMenuCommandHandler.LoadParentAsync(repository, parentId, cancellationToken);
         await AddSysMenuCommandHandler.EnsureBusinessAppExistsAsync(businessAppRepository, body, cancellationToken);
-        var domain = AddSysMenuCommandHandler.ResolveDomain(body, parent);
+        var domain = menuType == SystemConstants.TypeButton
+            ? AddSysMenuCommandHandler.ResolveDomain(body, parent)
+            : AddSysMenuCommandHandler.ResolveDomain(body, parent, entity.Domain);
+        var previousDomain = entity.Domain;
+        var previousBusinessAppId = entity.BusinessAppId;
+        var previousMobile = entity.Mobile;
 
         entity.UpdateDetails(body.MenuName, body.ParentId, body.OrderNum, body.MenuType, body.Path,
             body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
             body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark,
-            domain, body.BusinessAppId, body.Mobile);
+            domain, body.BusinessAppId, body.Mobile, body.HasBusinessAppId);
         if (entity.MenuType == SystemConstants.TypeButton)
         {
             if (parent is null)
@@ -216,7 +227,27 @@ public sealed class UpdateSysMenuCommandHandler(
         {
             throw new ServiceException("操作失败");
         }
+        if (entity.MenuType is SystemConstants.TypeDir or SystemConstants.TypeMenu
+            && (entity.Domain != previousDomain || entity.BusinessAppId != previousBusinessAppId
+                || entity.Mobile != previousMobile))
+        {
+            await UpdateChildButtonBoundariesAsync(repository, entity, cancellationToken);
+        }
         return null;
+    }
+
+    private static async Task UpdateChildButtonBoundariesAsync(ISysMenuRepository repository,
+        SysMenu parent, CancellationToken ct)
+    {
+        var children = await repository.GetByParentIdAsync(parent.MenuId, ct);
+        foreach (var child in children.Where(child => child.MenuType == SystemConstants.TypeButton))
+        {
+            child.InheritDomainBoundary(parent);
+            if (!await repository.UpdateAsync(child, ct))
+            {
+                throw new ServiceException("操作失败");
+            }
+        }
     }
 }
 

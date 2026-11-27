@@ -38,7 +38,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     public async Task<R<IReadOnlyList<SysMenuVo>>> List([FromQuery] SysMenuBo menu,
         [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysMenuListQuery(menu.MenuName, menu.Visible, menu.Status,
-            menu.MenuType, menu.ParentId, keyword), ct));
+            menu.MenuType, menu.ParentId, keyword, menu.Domain, menu.BusinessAppId, menu.Mobile), ct));
 
     /// <summary>根据菜单编号获取详细信息（GET /system/menu/{menuId}）</summary>
     [OperLog("菜单管理", BusinessType.Other, Action = "查询菜单详情", Target = "菜单", TargetRouteKey = "menuId")]

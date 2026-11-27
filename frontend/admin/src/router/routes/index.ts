@@ -31,7 +31,7 @@ const routes: RouteRecordRaw[] = [
 ];
 
 /** 基本路由(登录, 第三方登录, 注册等)  */
-const basicRoutes = [...coreRoutes];
+const basicRoutes = [...coreRoutes, fallbackNotFoundRoute];
 /** 基本路由列表，这些路由不需要进入权限拦截 */
 const coreRouteNames = traverseTreeValues(basicRoutes, (route) => route.name);
 

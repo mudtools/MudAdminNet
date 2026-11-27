@@ -3,7 +3,7 @@ import type { ID, IDS, PageResult } from '@/api/common';
 import type { LeaveForm, LeaveQuery, LeaveVO } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /**
  * 查询请假申请列表
@@ -11,7 +11,7 @@ import { alovaInstance } from '@/utils/http';
  * @returns 请假申请列表
  */
 export function leaveList(params?: LeaveQuery) {
-  return alovaInstance.get<PageResult<LeaveVO>>('/workflow/leave/list', {
+  return runtime.http.get<PageResult<LeaveVO>>('/workflow/leave/list', {
     params,
   });
 }
@@ -31,7 +31,7 @@ export function leaveExport(params?: LeaveQuery) {
  * @returns 请假申请详情
  */
 export function leaveInfo(id: ID) {
-  return alovaInstance.get<LeaveVO>(`/workflow/leave/${id}`);
+  return runtime.http.get<LeaveVO>(`/workflow/leave/${id}`);
 }
 
 /**
@@ -40,7 +40,7 @@ export function leaveInfo(id: ID) {
  * @returns void
  */
 export function leaveAdd(data: LeaveForm) {
-  return alovaInstance.postWithMsg<LeaveVO>('/workflow/leave', data);
+  return runtime.http.postWithMsg<LeaveVO>('/workflow/leave', data);
 }
 
 /**
@@ -49,7 +49,7 @@ export function leaveAdd(data: LeaveForm) {
  * @returns void
  */
 export function leaveUpdate(data: LeaveForm) {
-  return alovaInstance.putWithMsg<LeaveVO>('/workflow/leave', data);
+  return runtime.http.putWithMsg<LeaveVO>('/workflow/leave', data);
 }
 
 /**
@@ -58,7 +58,7 @@ export function leaveUpdate(data: LeaveForm) {
  * @returns void
  */
 export function leaveRemove(id: ID | IDS) {
-  return alovaInstance.deleteWithMsg<void>(`/workflow/leave/${id}`);
+  return runtime.http.deleteWithMsg<void>(`/workflow/leave/${id}`);
 }
 
 /**
@@ -67,7 +67,7 @@ export function leaveRemove(id: ID | IDS) {
  * @returns void
  */
 export function submitAndStartWorkflow(data: LeaveForm) {
-  return alovaInstance.postWithMsg<void>(
+  return runtime.http.postWithMsg<void>(
     '/workflow/leave/submitAndFlowStart',
     data,
   );

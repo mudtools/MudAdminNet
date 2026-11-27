@@ -1,63 +1,57 @@
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
-/**
- * 持久化通知提醒
- * @returns
- */
-export function getNotificationList() {
-  return alovaInstance.get<NotificationResp>('/resource/message/box');
+export type NotificationCategory = 'notice' | 'system' | 'workflow';
+
+export interface NotificationQuery {
+  category: NotificationCategory;
+  pageNum: number;
+  pageSize: number;
 }
 
-export interface NoticeData {
-  noticeContent: string;
-  noticeTypeLabel: string;
-  noticeType: string;
-  noticeTitle: string;
-  noticeId: string;
-  status: string;
-}
-
-export interface NoticeList {
-  category: 'notice';
-  content: string;
-  createTime: string;
-  data: NoticeData;
-  message: string;
+export interface NotificationMessage {
+  category?: NotificationCategory | null;
+  content?: null | string;
+  createTime?: null | string;
+  data?: unknown;
+  isRead: boolean;
+  message?: null | string;
   messageId: string;
-  path: string;
-  source: string;
-  title: string;
-  type: string;
-}
-
-export interface SystemList {
-  category: 'system';
-  content?: any;
-  createTime: string;
-  data?: any;
-  message: string;
-  messageId: string;
-  path?: any;
-  source: string;
-  title: string;
-  type: string;
-}
-
-export interface WorkflowList {
-  category: 'workflow';
-  content?: any;
-  createTime: string;
-  data?: any;
-  message: string;
-  messageId: string;
-  path: string;
-  source: string;
-  title: string;
-  type: string;
+  path?: null | string;
+  readAt?: null | string;
+  source?: null | string;
+  title?: null | string;
+  type?: null | string;
 }
 
 export interface NotificationResp {
-  noticeList: NoticeList[];
-  systemList: SystemList[];
-  workflowList: WorkflowList[];
+  hasMore: boolean;
+  list: NotificationMessage[];
+  unreadCount: number | string;
+}
+
+/** 按分类分页拉取消息盒子 */
+export function getNotificationList(query: NotificationQuery) {
+  return runtime.http.get<NotificationResp>('/resource/message/box', {
+    params: query,
+  });
+}
+
+/** 单条已读，返回服务端是否首次标记已读 */
+export function markNotificationRead(messageId: string) {
+  return runtime.http.put<boolean>(
+    `/resource/message/read/${encodeURIComponent(messageId)}`,
+    undefined,
+    { errorMessageMode: 'none' },
+  );
+}
+
+/** 批量已读，返回服务端实际影响条数 */
+export function batchMarkNotificationsRead(messageIds: string[]) {
+  return runtime.http.post<number>(
+    '/resource/message/read/batch',
+    {
+      messageIds,
+    },
+    { errorMessageMode: 'none' },
+  );
 }

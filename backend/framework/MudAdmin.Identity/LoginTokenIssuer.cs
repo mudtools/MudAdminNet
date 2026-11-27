@@ -21,17 +21,22 @@ public sealed partial class LoginTokenIssuer(
         string? deviceId, string? clientVersion, CancellationToken ct = default)
     {
         var policy = await RequirePolicyAsync(clientId, ct);
-        var vo = await IssueCoreAsync(loginUser, clientId, policy, deviceId, clientVersion, ct);
+        var vo = await IssueCoreAsync(loginUser, clientId, policy, deviceId, clientVersion, ct: ct);
         await TryIssueWelcomeTicketAsync(loginUser.UserId, ct);
         return vo;
     }
 
     public async Task<LoginVo> IssueCoreAsync(LoginUser loginUser, string clientId, ClientPolicy policy,
-        string? deviceId, string? clientVersion, CancellationToken ct = default)
+        string? deviceId, string? clientVersion, bool resetDeviceRevocation = true, CancellationToken ct = default)
     {
         var now = timeProvider.GetUtcNow();
         var accessSeconds = Math.Min(policy.ActiveTimeout, policy.Timeout);
         var device = NormalizeDeviceId(deviceId, policy.DeviceType);
+        if (!resetDeviceRevocation
+            && await tokenService.IsDeviceRevokedAsync(loginUser.UserId ?? 0, device, ct))
+        {
+            throw new NotLoginException("当前设备已被撤销，请重新登录");
+        }
         // 令牌 claims 与 session 快照共用 LoginUser，客户端和设备字段必须在签发前就绪。
         loginUser.ClientId = clientId;
         loginUser.ClientKey = clientId;
@@ -48,12 +53,23 @@ public sealed partial class LoginTokenIssuer(
         loginUser.ExpireTime = now.AddSeconds(accessSeconds).ToUnixTimeMilliseconds();
         loginUser.AbsoluteExpireTime = absoluteExpire;
 
-        await tokenService.ClearDeviceRevocationAsync(loginUser.UserId ?? 0, device, ct);
+        if (resetDeviceRevocation)
+        {
+            await tokenService.ClearDeviceRevocationAsync(loginUser.UserId ?? 0, device, ct);
+        }
         await tokenService.SaveSessionAsync(accessToken, loginUser, TimeSpan.FromSeconds(accessSeconds), ct);
-        await tokenService.StoreRefreshTokenAsync(refreshToken,
-            new RefreshTokenInfo(loginUser.UserId ?? 0, accessToken, clientId, policy.Domain,
-                device, clientVersion, absoluteExpire),
-            TimeSpan.FromSeconds(policy.Timeout), ct);
+        try
+        {
+            await tokenService.StoreRefreshTokenAsync(refreshToken,
+                new RefreshTokenInfo(loginUser.UserId ?? 0, accessToken, clientId, policy.Domain,
+                    device, clientVersion, absoluteExpire),
+                TimeSpan.FromSeconds(policy.Timeout), ct);
+        }
+        catch
+        {
+            await tokenService.RevokeAsync(accessToken, ct);
+            throw;
+        }
 
         return new LoginVo
         {

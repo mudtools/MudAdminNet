@@ -52,6 +52,9 @@ public class FlowTaskVo
     /// <summary>流程版本</summary>
     public string? Version { get; set; }
 
+    /// <summary>任务实体版本（用于办理时的乐观锁校验）</summary>
+    public int? TaskVersion { get; set; }
+
     /// <summary>流程状态（实例维度）</summary>
     public string? FlowStatus { get; set; }
 

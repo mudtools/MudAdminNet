@@ -3,7 +3,7 @@ import type { ID, IDS, PageQuery } from '@/api/common';
 import type { GenInfo } from './model';
 
 import { ContentTypeEnum } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   batchGenCode = '/tool/gen/batchGenCode',
@@ -19,22 +19,22 @@ enum Api {
 }
 // 查询代码生成列表
 export function generatedList(params?: PageQuery) {
-  return alovaInstance.get(Api.generatedList, { params });
+  return runtime.http.get(Api.generatedList, { params });
 }
 
 // 修改代码生成业务
 export function genInfo(tableId: ID) {
-  return alovaInstance.get<GenInfo>(`${Api.root}/${tableId}`);
+  return runtime.http.get<GenInfo>(`${Api.root}/${tableId}`);
 }
 
 // 查询数据库列表
 export function readyToGenList(params?: PageQuery) {
-  return alovaInstance.get(Api.readyToGenList, { params });
+  return runtime.http.get(Api.readyToGenList, { params });
 }
 
 // 查询数据表字段列表
 export function columnList(tableId: ID) {
-  return alovaInstance.get(`${Api.columnList}/${tableId}`);
+  return runtime.http.get(`${Api.columnList}/${tableId}`);
 }
 
 /**
@@ -44,7 +44,7 @@ export function columnList(tableId: ID) {
  * @returns ret
  */
 export function importTable(tables: string | string[], dataName: string) {
-  return alovaInstance.postWithMsg(
+  return runtime.http.postWithMsg(
     Api.importTable,
     { dataName, tables },
     {
@@ -55,36 +55,36 @@ export function importTable(tables: string | string[], dataName: string) {
 
 // 修改保存代码生成业务
 export function editSave(data: any) {
-  return alovaInstance.putWithMsg(Api.root, data);
+  return runtime.http.putWithMsg(Api.root, data);
 }
 
 // 删除代码生成
 export function genRemove(tableIds: IDS) {
-  return alovaInstance.deleteWithMsg(`${Api.root}/${tableIds}`);
+  return runtime.http.deleteWithMsg(`${Api.root}/${tableIds}`);
 }
 
 // 预览代码
 export function previewCode(tableId: ID) {
-  return alovaInstance.get<{ [key: string]: string }>(
+  return runtime.http.get<{ [key: string]: string }>(
     `${Api.preview}/${tableId}`,
   );
 }
 
 // 生成代码（下载方式）
 export function genDownload(tableId: ID) {
-  return alovaInstance.get<Blob>(`${Api.download}/${tableId}`);
+  return runtime.http.get<Blob>(`${Api.download}/${tableId}`);
 }
 
 // 同步数据库
 export function syncDb(tableId: ID) {
-  return alovaInstance.get(`${Api.syncDb}/${tableId}`, {
+  return runtime.http.get(`${Api.syncDb}/${tableId}`, {
     successMessageMode: 'message',
   });
 }
 
 // 批量生成代码
 export function batchGenCode(tableIdStr: ID | IDS) {
-  return alovaInstance.get<Blob>(Api.batchGenCode, {
+  return runtime.http.get<Blob>(Api.batchGenCode, {
     isTransformResponse: false,
     params: { tableIdStr },
     responseType: 'blob',
@@ -93,5 +93,5 @@ export function batchGenCode(tableIdStr: ID | IDS) {
 
 // 查询数据源名称列表
 export function getDataSourceNames() {
-  return alovaInstance.get<string[]>(Api.dataSourceNames);
+  return runtime.http.get<string[]>(Api.dataSourceNames);
 }

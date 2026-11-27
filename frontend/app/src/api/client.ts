@@ -51,7 +51,7 @@ export interface RawMobileMessage {
 export interface MessageBoxResponse {
   hasMore: boolean;
   list: RawMobileMessage[];
-  unreadCount: number;
+  unreadCount: number | string;
 }
 
 export interface UserInfoResponse {
@@ -163,10 +163,11 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
     async logout() {
       return client.post<void>('/auth/logout', undefined, {
         errorMessageMode: 'none',
+        skipUnauthorizedHandler: true,
       });
     },
     async markMessageRead(messageId: string) {
-      return client.put<void>(
+      return client.put<boolean>(
         `/resource/message/read/${encodeURIComponent(messageId)}`,
         undefined,
         {
@@ -191,7 +192,7 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
       return {
         hasMore: Boolean(page.hasMore),
         items: (page.list ?? []).map(mapMobileMessage),
-        unreadCount: page.unreadCount ?? 0,
+        unreadCount: Number(page.unreadCount ?? 0),
       };
     },
     async mobileTask(taskId: string) {
@@ -232,7 +233,10 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
           }),
         ),
       );
-      return pages.reduce((total, page) => total + (page.unreadCount ?? 0), 0);
+      return pages.reduce(
+        (total, page) => total + Number(page.unreadCount ?? 0),
+        0,
+      );
     },
   };
 }

@@ -1,6 +1,6 @@
 import type { AxiosRequestConfig } from 'axios';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 import { ContentTypeEnum } from '@mud/contracts/http';
 
 /**
@@ -31,7 +31,7 @@ export function uploadApi(
   },
 ) {
   const { otherData = {} } = options ?? {};
-  return alovaInstance.post<UploadResult>(
+  return runtime.http.post<UploadResult>(
     '/resource/oss/upload',
     { file, ...otherData },
     {

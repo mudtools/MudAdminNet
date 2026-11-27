@@ -1,5 +1,6 @@
 import type { SseEvent } from '../parse';
 
+import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSseConnection } from '../connection';
@@ -103,25 +104,86 @@ describe('createSseConnection', () => {
     expect(delays.slice(0, 4)).toEqual([1000, 2000, 4000, 8000]);
   });
 
-  it('401 视为凭证失效不再重试', async () => {
+  it('401 抛未登录异常并停止重连', async () => {
     let calls = 0;
+    const errors: unknown[] = [];
+    const sleep = vi.fn(neverSleep);
     createSseConnection({
       fetchImpl: async () => {
         calls += 1;
         return streamResponse([], 401);
       },
+      onError: (error) => errors.push(error),
       onEvent: () => {},
-      sleepImpl: neverSleep,
+      sleepImpl: sleep,
       url: '/resource/message',
     });
 
-    await vi.waitFor(() => {
-      expect(calls).toBe(1);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0]).toBeInstanceOf(UnauthorizedException);
+    expect(calls).toBe(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('403 抛业务异常并保留稳定错误码后停止重连', async () => {
+    let calls = 0;
+    const errors: unknown[] = [];
+    const sleep = vi.fn(neverSleep);
+    createSseConnection({
+      fetchImpl: async () => {
+        calls += 1;
+        return streamResponse(
+          [
+            JSON.stringify({
+              code: 403,
+              errorCode: 'SSE_FORBIDDEN',
+              msg: '无权连接',
+            }),
+          ],
+          403,
+          'application/json',
+        );
+      },
+      onError: (error) => errors.push(error),
+      onEvent: () => {},
+      sleepImpl: sleep,
+      url: '/resource/message',
     });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
+
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0]).toBeInstanceOf(BusinessException);
+    expect(errors[0]).toMatchObject({
+      code: 403,
+      errorCode: 'SSE_FORBIDDEN',
+      message: '无权连接',
     });
     expect(calls).toBe(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('HTTP 200 非事件流中的 401 业务码停止重连', async () => {
+    let calls = 0;
+    const errors: unknown[] = [];
+    const sleep = vi.fn(neverSleep);
+    createSseConnection({
+      fetchImpl: async () => {
+        calls += 1;
+        return streamResponse(
+          [JSON.stringify({ code: 401, msg: '登录状态已失效' })],
+          200,
+          'application/json',
+        );
+      },
+      onError: (error) => errors.push(error),
+      onEvent: () => {},
+      sleepImpl: sleep,
+      url: '/resource/message',
+    });
+
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0]).toBeInstanceOf(UnauthorizedException);
+    expect(calls).toBe(1);
+    expect(sleep).not.toHaveBeenCalled();
   });
 
   it('close 后停止发起连接', async () => {
@@ -173,7 +235,13 @@ describe('createSseConnection', () => {
       fetchImpl: async () => {
         calls += 1;
         return streamResponse(
-          ['{"code":500,"msg":"推送功能未启用"}'],
+          [
+            JSON.stringify({
+              code: 500,
+              errorCode: 'SSE_DISABLED',
+              msg: '推送功能未启用',
+            }),
+          ],
           200,
           'application/json; charset=utf-8',
         );
@@ -197,7 +265,12 @@ describe('createSseConnection', () => {
     // 业务错误体不得当作连接成功，也不重复告警（推送关闭时控制台只出现一条）
     expect(onOpen).not.toHaveBeenCalled();
     expect(errors).toHaveLength(1);
-    expect(errors[0]?.message).toBe('推送功能未启用');
+    expect(errors[0]).toBeInstanceOf(BusinessException);
+    expect(errors[0]).toMatchObject({
+      code: 500,
+      errorCode: 'SSE_DISABLED',
+      message: '推送功能未启用',
+    });
     expect(calls).toBeGreaterThanOrEqual(3);
     expect(delays.slice(0, 3)).toEqual([1000, 2000, 4000]);
   });

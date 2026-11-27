@@ -77,6 +77,7 @@ export interface RequestConfig extends AxiosRequestConfig {
   idempotencyKey?: string;
   isReturnNativeResponse?: boolean;
   isTransformResponse?: boolean;
+  skipUnauthorizedHandler?: boolean;
   successMessageMode?: MessageMode;
   withToken?: boolean;
 }

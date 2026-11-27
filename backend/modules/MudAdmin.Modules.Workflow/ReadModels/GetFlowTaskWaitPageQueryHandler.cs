@@ -67,6 +67,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(
                 FormBindingSnapshot = t.FormBinding,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
+                TaskVersion = t.Version,
                 FlowStatus = i.FlowStatus,
                 Category = d.Category,
                 CreateBy = i.CreateBy,

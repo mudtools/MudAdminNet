@@ -5,6 +5,7 @@ import {
   captchaImage,
   exchangeEntryTicket,
   login,
+  logout,
 } from './auth';
 
 const http = vi.hoisted(() => ({
@@ -49,6 +50,17 @@ describe('业务端登录入口', () => {
     expect(http.post.mock.calls[0]?.[2]).toEqual({
       encrypt: true,
       withToken: false,
+    });
+  });
+
+  it('登出跳过全局 401 处理并关闭自动错误提示', async () => {
+    http.post.mockResolvedValue(undefined);
+
+    await logout();
+
+    expect(http.post).toHaveBeenCalledWith('/auth/logout', undefined, {
+      errorMessageMode: 'none',
+      skipUnauthorizedHandler: true,
     });
   });
 

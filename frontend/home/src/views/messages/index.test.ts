@@ -1,0 +1,224 @@
+import type { SysMessageVo } from '@/api/system/message';
+
+import { createApp, nextTick } from 'vue';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import MessagesView from './index.vue';
+
+const mocks = vi.hoisted(() => ({
+  batchMarkMessageRead: vi.fn(),
+  getMessageBox: vi.fn(),
+  markMessageRead: vi.fn(),
+  messageError: vi.fn(),
+  push: vi.fn(),
+}));
+
+vi.mock('@/api/system/message', () => ({
+  batchMarkMessageRead: mocks.batchMarkMessageRead,
+  getMessageBox: mocks.getMessageBox,
+  markMessageRead: mocks.markMessageRead,
+}));
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mocks.push }),
+}));
+
+vi.mock('./deep-link', () => ({
+  MESSAGE_LINK_UNAVAILABLE_TEXT: '无法打开相关页面',
+  resolveMessageLink: () => null,
+}));
+
+vi.mock('antdv-next', async () => {
+  const { defineComponent, h } = await import('vue');
+  const Slot = defineComponent({
+    setup(_, { slots }) {
+      return () => h('div', slots.default?.());
+    },
+  });
+  const Button = defineComponent({
+    emits: ['click'],
+    setup(_, { emit, slots }) {
+      return () =>
+        h('button', { onClick: () => emit('click') }, slots.default?.());
+    },
+  });
+  const Checkbox = defineComponent({
+    props: ['checked', 'disabled'],
+    emits: ['change', 'update:checked'],
+    setup(props, { emit }) {
+      return () =>
+        h('input', {
+          checked: Boolean(props.checked),
+          disabled: Boolean(props.disabled),
+          onChange: (event: Event) => {
+            const target = event.target as HTMLInputElement;
+            emit('update:checked', target.checked);
+            emit('change', { target });
+          },
+          type: 'checkbox',
+        });
+    },
+  });
+  const Badge = defineComponent({
+    props: ['count'],
+    setup(props, { slots }) {
+      return () =>
+        h('span', { 'data-unread-count': props.count }, slots.default?.());
+    },
+  });
+  const Empty = Object.assign(
+    defineComponent({
+      setup() {
+        return () => h('div', '暂无消息');
+      },
+    }),
+    { PRESENTED_IMAGE_SIMPLE: 'empty' },
+  );
+
+  return {
+    Alert: Slot,
+    Badge,
+    Button,
+    Checkbox,
+    Descriptions: Slot,
+    DescriptionsItem: Slot,
+    Drawer: Slot,
+    Empty,
+    Pagination: Slot,
+    Spin: Slot,
+    Tabs: Slot,
+    Tag: Slot,
+    message: { error: mocks.messageError },
+  };
+});
+
+function message(messageId: string, isRead: boolean): SysMessageVo {
+  return {
+    category: 'notice',
+    content: `内容 ${messageId}`,
+    createTime: '2026-11-22 10:00:00',
+    data: {},
+    isRead,
+    message: `摘要 ${messageId}`,
+    messageId,
+    path: null,
+    readAt: isRead ? '2026-11-22 10:01:00' : null,
+    source: 'backend',
+    title: `标题 ${messageId}`,
+    type: 'message',
+  };
+}
+
+const mounted: ReturnType<typeof createApp>[] = [];
+
+function mountView() {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const app = createApp(MessagesView);
+  app.mount(root);
+  mounted.push(app);
+  return root;
+}
+
+function button(root: HTMLElement, text: string) {
+  const element = [...root.querySelectorAll('button')].find((candidate) =>
+    candidate.textContent?.trim().startsWith(text),
+  );
+  if (!element) throw new Error(`未找到按钮：${text}`);
+  return element;
+}
+
+async function flush() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await nextTick();
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+afterEach(() => {
+  for (const app of mounted.splice(0)) app.unmount();
+  document.body.replaceChildren();
+});
+
+describe('业务端消息中心已读状态', () => {
+  it('单条返回 false 表示此前已读，未读数以重新拉取的服务端值为准', async () => {
+    mocks.getMessageBox
+      .mockResolvedValueOnce({
+        hasMore: false,
+        list: [message('1', false)],
+        unreadCount: 9,
+      })
+      .mockResolvedValueOnce({
+        hasMore: false,
+        list: [message('1', true)],
+        unreadCount: 2,
+      });
+    mocks.markMessageRead.mockResolvedValue(false);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('article')).toHaveLength(1),
+    );
+
+    button(root, '标记已读').click();
+    await vi.waitFor(() =>
+      expect(mocks.getMessageBox).toHaveBeenCalledTimes(2),
+    );
+
+    expect(mocks.markMessageRead).toHaveBeenCalledWith('1');
+    expect(mocks.getMessageBox).toHaveBeenLastCalledWith({
+      category: 'notice',
+      pageNum: 1,
+      pageSize: 20,
+    });
+    expect(
+      root
+        .querySelector('[data-unread-count]')
+        ?.getAttribute('data-unread-count'),
+    ).toBe('2');
+    expect(root.querySelector('article')?.textContent).toContain('已读');
+  });
+
+  it('批量实际影响一条时按刷新结果更新，不按请求两条扣减', async () => {
+    mocks.getMessageBox
+      .mockResolvedValueOnce({
+        hasMore: false,
+        list: [message('1', false), message('2', false)],
+        unreadCount: 5,
+      })
+      .mockResolvedValueOnce({
+        hasMore: false,
+        list: [message('1', true), message('2', false)],
+        unreadCount: 1,
+      });
+    mocks.batchMarkMessageRead.mockResolvedValue(1);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('article')).toHaveLength(2),
+    );
+
+    for (const checkbox of root.querySelectorAll<HTMLInputElement>(
+      'article input',
+    )) {
+      checkbox.click();
+    }
+    await nextTick();
+    button(root, '批量已读').click();
+    await vi.waitFor(() =>
+      expect(mocks.getMessageBox).toHaveBeenCalledTimes(2),
+    );
+    await flush();
+
+    expect(mocks.batchMarkMessageRead).toHaveBeenCalledWith(['1', '2']);
+    const articles = root.querySelectorAll('article');
+    expect(articles[0]?.textContent).toContain('已读');
+    expect(articles[1]?.textContent).toContain('未读');
+    expect(
+      root
+        .querySelector('[data-unread-count]')
+        ?.getAttribute('data-unread-count'),
+    ).toBe('1');
+  });
+});

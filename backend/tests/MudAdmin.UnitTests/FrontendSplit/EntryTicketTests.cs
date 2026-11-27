@@ -4,6 +4,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Dtos.Auth;
 using MudAdmin.Api.Contracts.Models;
@@ -20,22 +21,27 @@ public class EntryTicketTests
     private const string DeviceId = "pc-device-1";
 
     private static (ExchangeEntryTicketCommandHandler Handler, ICacheStore Cache,
-        ITokenService Tokens, IUserSessionManager Sessions, IEntryAccessReader Access) Build(EntryTicketPayload? payload)
+        ITokenService Tokens, IUserSessionManager Sessions, IEntryAccessReader Access) Build(
+            EntryTicketPayload? payload, IClientPolicyReader? policies = null, IClientInfo? clientInfo = null)
     {
         var cache = Substitute.For<ICacheStore>();
         cache.TakeAsync<EntryTicketPayload>(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(payload);
 
-        var policies = Substitute.For<IClientPolicyReader>();
-        policies.GetAsync(ClientId, Arg.Any<CancellationToken>()).Returns(
-            new ClientPolicy(ClientId, true, [], [])
-            {
-                Domain = "biz",
-                GrantTypes = ["password"],
-                DeviceType = "pc",
-                ActiveTimeout = 7200,
-                Timeout = 604800
-            });
+        if (policies is null)
+        {
+            policies = Substitute.For<IClientPolicyReader>();
+            policies.GetAsync(ClientId, Arg.Any<CancellationToken>()).Returns(
+                new ClientPolicy(ClientId, true, [], [])
+                {
+                    Domain = "biz",
+                    GrantTypes = ["password"],
+                    DeviceType = "pc",
+                    ActiveTimeout = 7200,
+                    Timeout = 604800
+                });
+        }
+        clientInfo ??= Substitute.For<IClientInfo>();
 
         var access = Substitute.For<IEntryAccessReader>();
         access.CanEnterAsync(100, false, "biz", "pc", Arg.Any<CancellationToken>()).Returns(true);
@@ -52,7 +58,7 @@ public class EntryTicketTests
 
         var issuer = new LoginTokenIssuer(tokens, TimeProvider.System, cache, policies,
             NullLogger<LoginTokenIssuer>.Instance);
-        var handler = new ExchangeEntryTicketCommandHandler(policies, access, sessions, issuer, cache);
+        var handler = new ExchangeEntryTicketCommandHandler(policies, access, sessions, issuer, cache, clientInfo);
         return (handler, cache, tokens, sessions, access);
     }
 
@@ -80,6 +86,37 @@ public class EntryTicketTests
             ClientId,
             7200,
             Arg.Any<CancellationToken>());
+        await tokens.DidNotReceive().ClearDeviceRevocationAsync(Arg.Any<long>(), Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 已撤销设备不得通过入口兑换重新开放()
+    {
+        var policies = Substitute.For<IClientPolicyReader>();
+        policies.GetAsync(ClientId, Arg.Any<CancellationToken>()).Returns(
+            new ClientPolicy(ClientId, true, [], [])
+            {
+                Domain = "biz",
+                GrantTypes = ["password"],
+                DeviceType = "pc",
+                ActiveTimeout = 7200,
+                Timeout = 604800
+            });
+        var (handler, _, tokens, sessions, _) = Build(Payload(), policies);
+        tokens.IsDeviceRevokedAsync(100, DeviceId, Arg.Any<CancellationToken>()).Returns(true);
+
+        var error = await Assert.ThrowsAsync<NotLoginException>(async () =>
+            await handler.Handle(Command(), CancellationToken.None));
+
+        Assert.Equal("当前设备已被撤销，请重新登录", error.Message);
+        await tokens.DidNotReceive().CreateAccessTokenAsync(Arg.Any<LoginUser>(), Arg.Any<string>(),
+            Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await tokens.DidNotReceive().SaveSessionAsync(Arg.Any<string>(), Arg.Any<LoginUser>(),
+            Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+        await tokens.DidNotReceive().ClearDeviceRevocationAsync(Arg.Any<long>(), Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+        await sessions.Received(1).RebuildAsync(100, ClientId, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -113,6 +150,37 @@ public class EntryTicketTests
             await handler.Handle(Command(deviceId), CancellationToken.None));
 
         Assert.Equal(ErrorCodes.EntryForbidden, error.ErrorCode);
+        await sessions.DidNotReceive().RebuildAsync(Arg.Any<long>(), Arg.Any<string?>(),
+            Arg.Any<CancellationToken>());
+        await tokens.DidNotReceive().CreateAccessTokenAsync(Arg.Any<LoginUser>(), Arg.Any<string>(),
+            Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("192.168.1.10", "/auth/entry/exchange", new[] { "/auth/entry/exchange" }, new[] { "10.0.0.0/8" })]
+    [InlineData("10.0.0.10", "/system/user/getInfo", new[] { "/auth/**" }, new string[0])]
+    public async Task 匿名兑换应执行客户端IP和路径策略(string ip, string path,
+        string[] accessPaths, string[] ipWhitelist)
+    {
+        var policies = Substitute.For<IClientPolicyReader>();
+        policies.GetAsync(ClientId, Arg.Any<CancellationToken>()).Returns(
+            new ClientPolicy(ClientId, true, accessPaths, ipWhitelist)
+            {
+                Domain = "biz",
+                GrantTypes = ["password"],
+                DeviceType = "pc",
+                ActiveTimeout = 7200,
+                Timeout = 604800
+            });
+        var clientInfo = Substitute.For<IClientInfo>();
+        clientInfo.Ip.Returns(ip);
+        clientInfo.RequestPath.Returns(path);
+        var (handler, _, tokens, sessions, _) = Build(Payload(), policies, clientInfo);
+
+        var error = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(Command(), CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.ClientDisabled, error.ErrorCode);
         await sessions.DidNotReceive().RebuildAsync(Arg.Any<long>(), Arg.Any<string?>(),
             Arg.Any<CancellationToken>());
         await tokens.DidNotReceive().CreateAccessTokenAsync(Arg.Any<LoginUser>(), Arg.Any<string>(),

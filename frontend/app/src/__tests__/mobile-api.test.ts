@@ -106,11 +106,11 @@ describe('移动端 API 契约', () => {
     ).toBe('notice');
   });
 
-  it('消息已读使用 PUT 接口', async () => {
+  it('消息已读使用 PUT 接口并返回服务端 bool', async () => {
     const { api, client } = createClient();
-    client.put.mockResolvedValue(undefined);
+    client.put.mockResolvedValue(false);
 
-    await api.markMessageRead('9007199254740993');
+    await expect(api.markMessageRead('9007199254740993')).resolves.toBe(false);
 
     expect(client.put).toHaveBeenCalledWith(
       '/resource/message/read/9007199254740993',
@@ -118,6 +118,18 @@ describe('移动端 API 契约', () => {
       { errorMessageMode: 'none' },
     );
     expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('登出跳过全局 401 处理并关闭自动错误提示', async () => {
+    const { api, client } = createClient();
+    client.post.mockResolvedValue(undefined);
+
+    await api.logout();
+
+    expect(client.post).toHaveBeenCalledWith('/auth/logout', undefined, {
+      errorMessageMode: 'none',
+      skipUnauthorizedHandler: true,
+    });
   });
 
   it.each([
@@ -262,7 +274,7 @@ describe('移动端 API 契约', () => {
     client.get
       .mockResolvedValueOnce({ hasMore: false, list: [], unreadCount: 2 })
       .mockResolvedValueOnce({ hasMore: false, list: [], unreadCount: 1 })
-      .mockResolvedValueOnce({ hasMore: false, list: [], unreadCount: 4 });
+      .mockResolvedValueOnce({ hasMore: false, list: [], unreadCount: '4' });
 
     await expect(api.unreadMessages()).resolves.toBe(7);
     expect(client.get).toHaveBeenCalledTimes(3);

@@ -67,7 +67,7 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 管理端单文件
 - 要求 Node `^22.18.0 || ^24.0.0`、pnpm `>= 11.0.0`；根 `package.json` 的 `packageManager` 固定为 pnpm@12.21.0，统一使用 pnpm。
 - workspace 成员为 `admin`、`home`、`app`、`packages/*`、`internal/*`、`internal/lint-configs/*`、`scripts/*`。新增/升级依赖用 `pnpm add -w`，版本写进 `frontend/pnpm-workspace.yaml` 的 `catalog:`；各 `package.json` 统一引用 `catalog:`，不要直接写版本。
 - 三端开发代理均使用 `/dev-api` 前缀并指向 `http://127.0.0.1:5000`；APP 可用 `VITE_DEV_API_PROXY` 覆盖。生产基址分别为管理端 `/admin/`、业务端 `/biz/`、移动 H5 `/m/`，默认 API 前缀为 `/prod-api`；原生包改用完整 HTTPS API 地址。
-- 请求实现统一在 `frontend/packages/core/src/runtime/http.ts`，类型与导出配置在 `@mud/contracts/http`，加密算法在 `@mud/foundation`。管理端 `src/utils/http` 只是 `runtime.http` 的转发入口；业务端直接用 `runtime.http`；APP 通过 `createMobileApi(runtime.http)` 封装。接口模块放各端 `src/api/`，不要另起 axios 实例。
+- 请求实现统一在 `frontend/packages/core/src/runtime/http.ts`，类型与导出配置在 `@mud/contracts/http`，加密算法在 `@mud/foundation`。管理端从 `@/runtime` 使用 `runtime.http`；业务端直接用 `runtime.http`；APP 通过 `createMobileApi(runtime.http)` 封装。接口模块放各端 `src/api/`，不要另起 axios 实例。
 - 访问令牌由 `@mud/core` 的 `RuntimeSession` 按 namespace 隔离，存储键为 `mud:${namespace}:access-token`；请求头使用 `Authorization: Bearer`、`ClientID`、`X-Client-Version`。SSE 令牌不进 URL，`clientid`/`connectionId` 走 Query。管理端与业务端当前不做前端 refreshToken 续期，401 走各端会话清理；APP 的 refresh token 由 `frontend/app/src/session/controller.ts` 单独管理。
 - 三端 clientId 分别为 `mud-admin-2026`、`mud-biz-2026`、`mud-app-2026`；登录/登出走 `/auth/login`、`/auth/logout`，跨端授权票据走 `/auth/entry/ticket` 与 `/auth/entry/exchange`。
 - 共享包禁止读取 `import.meta.env` 或使用应用别名 `@/`；APP 与 `mobile-ui` 禁止依赖 antdv-next、`@mud/shell`、`@mud/ui`、`@mud/workflow/views` 等 PC UI 包。修改共享依赖后运行 `pnpm check:boundaries`。

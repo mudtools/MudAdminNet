@@ -908,6 +908,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         var applyVo = await handler.Handle(new GetFlowTaskQuery(applyTask.Id), default);
         Assert.True(applyVo!.ApplyNode);
+        Assert.Equal("1", applyVo.Version);
+        Assert.Equal(applyTask.Version, applyVo.TaskVersion);
         // apply 节点未配置 ext：按设计器默认集兜底（W-01），不再返回空按钮集
         Assert.Equal(WorkflowConstants.DefaultButtonPermissions.ToArray(), applyVo.ButtonList!.ToArray());
 
@@ -922,6 +924,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(["back", "copy", "file"], shortVo.ButtonList!);
         Assert.Equal("1", shortVo.VarList!["leaveDays"]);
         Assert.Equal("1", shortVo.VarList!["leaveType"]);
+        Assert.Equal("1", shortVo.Version);
+        Assert.Equal(shortTask.Version, shortVo.TaskVersion);
+
+        // 契约字段名保持 camelCase，且任务实体版本与流程定义版本互不覆盖。
+        var json = JsonSerializer.Serialize(shortVo, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal("1", document.RootElement.GetProperty("version").GetString());
+        Assert.Equal(shortTask.Version, document.RootElement.GetProperty("taskVersion").GetInt32());
 
         // 无关用户读取任务详情应被拒绝
         _currentUser.LoginUser = User(999);
@@ -2245,6 +2255,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new PageQuery { PageNum = 1, PageSize = 10 }, new FlowTaskBo()), default);
         var row = Assert.Single(copyResult.Rows);
         Assert.Equal(instanceId, row.InstanceId);
+        Assert.Equal("1", row.Version);
+        Assert.Null(row.TaskVersion);
 
         _currentUser.LoginUser = User(Initiator);
         var otherResult = await copyPage.Handle(new GetFlowTaskCopyPageQuery(
@@ -2262,6 +2274,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             Mediator.ICommandHandler<FlowTaskOperationCommand, bool>>();
 
         const long newHandler = 230;
+        await SeedUserAsync(fsql, newHandler, SpelDeptId);
         _currentUser.LoginUser = User(Initiator);
         var instanceId = await engine.StartAsync(new FlowStartBo
         {
@@ -2656,6 +2669,19 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     }
 
     private static LoginUser User(long userId) => new() { UserId = userId, Username = $"u{userId}", Nickname = $"用户{userId}" };
+
+    private static async Task SeedUserAsync(IFreeSql fsql, long userId, long deptId,
+        string status = SystemConstants.Normal)
+    {
+        await fsql.Insert(new SysUser
+        {
+            UserId = userId,
+            UserName = $"u{userId}",
+            NickName = $"用户{userId}",
+            DeptId = deptId,
+            Status = status
+        }).ExecuteAffrowsAsync();
+    }
 
     private static async Task<FlowInstance?> InstanceAsync(IFreeSql fsql, long instanceId)
         => await fsql.Select<FlowInstance>().Where(a => a.Id == instanceId).FirstAsync();

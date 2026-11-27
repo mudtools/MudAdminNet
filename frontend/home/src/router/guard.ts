@@ -1,4 +1,4 @@
-import type { Router } from 'vue-router';
+import type { Router, RouteRecordRaw } from 'vue-router';
 
 import { BIZ_DOMAIN } from '@/config';
 import { preferences } from '@/core/preferences';
@@ -7,6 +7,14 @@ import { useAccessStore, useAuthStore } from '@/stores';
 import { LOGIN_PATH } from '@mud/foundation';
 
 import { generateAccess } from './access';
+
+function hasAuthorizedRoute(name: unknown, routes: RouteRecordRaw[]): boolean {
+  return routes.some(
+    (route) =>
+      route.name === name ||
+      (route.children ? hasAuthorizedRoute(name, route.children) : false),
+  );
+}
 
 function createRouterGuard(router: Router) {
   router.beforeEach(async (to) => {
@@ -53,6 +61,30 @@ function createRouterGuard(router: Router) {
         ...router.resolve(to.fullPath),
         replace: true,
       };
+    }
+
+    if (to.matched.some((route) => route.meta.businessAppId)) {
+      try {
+        const routeInfo = await generateAccess({
+          router,
+          routes: accessRoutes,
+        });
+        accessStore.setAccessMenus(routeInfo.accessibleMenus);
+        accessStore.setAccessRoutes(routeInfo.accessibleRoutes);
+        const resolved = router.resolve(to.fullPath);
+        if (
+          resolved.matched.some((route) => route.meta.businessAppId) &&
+          hasAuthorizedRoute(resolved.name, routeInfo.accessibleRoutes)
+        ) {
+          return true;
+        }
+      } catch {
+        return { path: '/403', replace: true };
+      }
+    }
+
+    if (!hasAuthorizedRoute(to.name, accessStore.accessRoutes)) {
+      return { path: '/403', replace: true };
     }
 
     return true;

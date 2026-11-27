@@ -1,4 +1,4 @@
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /**
  * @description: 菜单meta
@@ -48,5 +48,5 @@ export interface Menu {
  * 获取用户所有菜单
  */
 export async function getAllMenusApi() {
-  return alovaInstance.get<Menu[]>('/system/menu/getRouters');
+  return runtime.http.get<Menu[]>('/system/menu/getRouters');
 }

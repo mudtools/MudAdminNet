@@ -2,7 +2,7 @@ import type { PageQuery, PageResult } from '@/api/common';
 
 import type { OnlineUser } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   onlineList = '/monitor/online/list',
@@ -14,7 +14,7 @@ enum Api {
  * @returns OnlineUser[]
  */
 export function onlineDeviceList() {
-  return alovaInstance.get<PageResult<OnlineUser>>(Api.root);
+  return runtime.http.get<PageResult<OnlineUser>>(Api.root);
 }
 
 /**
@@ -23,7 +23,7 @@ export function onlineDeviceList() {
  * @returns 结果
  */
 export function onlineList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<OnlineUser>>(Api.onlineList, { params });
+  return runtime.http.get<PageResult<OnlineUser>>(Api.onlineList, { params });
 }
 
 /**
@@ -32,7 +32,7 @@ export function onlineList(params?: PageQuery) {
  * @returns void
  */
 export function forceLogout(tokenId: string) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${tokenId}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${tokenId}`);
 }
 
 /**
@@ -41,5 +41,5 @@ export function forceLogout(tokenId: string) {
  * @returns void
  */
 export function forceLogout2(tokenId: string) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/myself/${tokenId}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/myself/${tokenId}`);
 }

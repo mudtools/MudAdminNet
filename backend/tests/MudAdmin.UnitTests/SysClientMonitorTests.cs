@@ -293,10 +293,12 @@ public class MonitorQueryHandlerTests
             ]);
 
         var tokens = Substitute.For<ITokenService>();
-        // t1/t2 同一设备重复登录，t3 同账号另一设备，t4 为其他账号
+        // t1/t2 同一设备重复登录，t3 与 t1 环境相同但设备标识不同，t4 为其他账号
         tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 10));
         tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 20));
-        tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.2", 15));
+        var otherDevice = Session(1, "admin", "10.0.0.1", 15);
+        otherDevice.DeviceId = "device-2";
+        tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns(otherDevice);
         tokens.LoadSessionAsync("t4", Arg.Any<CancellationToken>()).Returns(Session(2, "zhangsan", "10.0.0.1", 30));
 
         var currentUser = Substitute.For<ICurrentUser>();
@@ -310,13 +312,40 @@ public class MonitorQueryHandlerTests
     }
 
     [Fact]
+    public async Task 当前用户无设备标识时相同环境会话不得合并()
+    {
+        var admin = Substitute.For<ICacheAdmin>();
+        admin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", Arg.Any<int?>(), Arg.Any<CancellationToken>())
+            .Returns([
+                TokenConstants.LoginTokenPrefix + "t1",
+                TokenConstants.LoginTokenPrefix + "t2"
+            ]);
+        var tokens = Substitute.For<ITokenService>();
+        var first = Session(1, "admin", "10.0.0.1", 10);
+        first.DeviceId = null;
+        first.Token = "t1";
+        var second = Session(1, "admin", "10.0.0.1", 20);
+        second.DeviceId = null;
+        second.Token = "t2";
+        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(first);
+        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(second);
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(1L);
+        var handler = new GetSysOnlineSelfQueryHandler(admin, tokens, currentUser);
+
+        var result = await handler.Handle(new GetSysOnlineSelfQuery(), CancellationToken.None);
+
+        Assert.Equal(["t2", "t1"], result.Rows.Select(row => row.TokenId));
+    }
+
+    [Fact]
     public async Task 强退非本人会话应拒绝()
     {
         var (admin, tokens) = FakeSessions();
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
 
         await Assert.ThrowsAsync<NotLoginException>(async () =>
             await handler.Handle(new RemoveSelfOnlineCommand("t2"), CancellationToken.None));
@@ -330,7 +359,7 @@ public class MonitorQueryHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns((long?)null);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
 
         await Assert.ThrowsAsync<NotLoginException>(async () =>
             await handler.Handle(new RemoveSelfOnlineCommand("t1"), CancellationToken.None));
@@ -338,61 +367,91 @@ public class MonitorQueryHandlerTests
     }
 
     [Fact]
-    public async Task 强退自身设备应经会话管理撤销()
+    public async Task 强退自身设备应经设备级会话撤销()
     {
         var (admin, tokens) = FakeSessions();
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
 
         await handler.Handle(new RemoveSelfOnlineCommand("t1"), CancellationToken.None);
 
-        await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
+        await sessions.Received(1).RevokeByDeviceAsync(1, "device-1",
+            Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+        await sessions.DidNotReceive().RevokeByTokenAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task 强退自身设备应清理推送令牌登记()
+    public async Task 强退自身设备撤销标记应覆盖刷新令牌有效期()
     {
         var (admin, tokens) = FakeSessions();
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var devices = Substitute.For<IUserDeviceStore>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, devices);
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
 
         await handler.Handle(new RemoveSelfOnlineCommand("t1"), CancellationToken.None);
 
-        await devices.Received(1).DeleteByDeviceAsync(1, "device-1", Arg.Any<CancellationToken>());
+        await sessions.Received(1).RevokeByDeviceAsync(1, "device-1",
+            Arg.Is<TimeSpan>(ttl => ttl >= TimeSpan.FromSeconds(TokenConstants.RefreshTokenExpireSeconds)),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task 强退自身设备应撤销同设备全部历史会话()
+    public async Task 强退自身设备应交由设备索引撤销全部历史会话()
     {
-        var admin = Substitute.For<ICacheAdmin>();
-        admin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", Arg.Any<int?>(), Arg.Any<CancellationToken>())
-            .Returns([
-                TokenConstants.LoginTokenPrefix + "t1",
-                TokenConstants.LoginTokenPrefix + "t2",
-                TokenConstants.LoginTokenPrefix + "t3"
-            ]);
-
         var tokens = Substitute.For<ITokenService>();
-        // t1/t2 同一设备重复登录，t3 同账号另一设备
-        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 10));
-        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 20));
-        tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.2", 15));
-
+        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>())
+            .Returns(Session(1, "admin", "10.0.0.1", 20));
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
 
         await handler.Handle(new RemoveSelfOnlineCommand("t2"), CancellationToken.None);
 
-        await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
+        await sessions.Received(1).RevokeByDeviceAsync(1, "device-1",
+            Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+        await sessions.DidNotReceive().RevokeByTokenAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 强退自身设备不得按环境指纹误撤其他设备()
+    {
+        var tokens = Substitute.For<ITokenService>();
+        var target = Session(1, "admin", "10.0.0.1", 20);
+        target.DeviceId = "device-2";
+        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(target);
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(1L);
+        var sessions = Substitute.For<IUserSessionManager>();
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
+
+        await handler.Handle(new RemoveSelfOnlineCommand("t2"), CancellationToken.None);
+
+        await sessions.Received(1).RevokeByDeviceAsync(1, "device-2",
+            Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+        await sessions.DidNotReceive().RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 强退无设备标识会话应只撤销目标令牌()
+    {
+        var tokens = Substitute.For<ITokenService>();
+        var target = Session(1, "admin", "10.0.0.1", 20);
+        target.DeviceId = null;
+        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(target);
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(1L);
+        var sessions = Substitute.For<IUserSessionManager>();
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
+
+        await handler.Handle(new RemoveSelfOnlineCommand("t2"), CancellationToken.None);
+
         await sessions.Received(1).RevokeByTokenAsync("t2", Arg.Any<CancellationToken>());
-        await sessions.DidNotReceive().RevokeByTokenAsync("t3", Arg.Any<CancellationToken>());
+        await sessions.DidNotReceive().RevokeByDeviceAsync(Arg.Any<long>(), Arg.Any<string>(),
+            Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -402,7 +461,7 @@ public class MonitorQueryHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
 
         await handler.Handle(new RemoveSelfOnlineCommand("t3"), CancellationToken.None);
 

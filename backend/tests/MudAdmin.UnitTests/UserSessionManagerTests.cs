@@ -16,6 +16,7 @@ using MudAdmin.Identity;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
@@ -105,10 +106,18 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
             Username = "tester",
             Token = token,
             RefreshToken = "r-" + token,
+            ClientId = "c1",
             ClientKey = "c1",
             DeviceType = "pc",
             DeviceId = "app-device",
+            ClientVersion = "1.2.3",
             ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3_600_000,
+            AbsoluteExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 7_200_000,
+            LoginTime = 1_700_000_000_000,
+            Ipaddr = "10.0.0.1",
+            LoginLocation = "测试地点",
+            Browser = "test-browser",
+            Os = "test-os",
             MenuPermission = new HashSet<string> { "old:perm" }
         };
         await _tokens.SaveSessionAsync(token, user, TimeSpan.FromHours(1));
@@ -143,7 +152,16 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
         Assert.Equal("t1", loaded.Token);
         Assert.Equal("r-t1", loaded.RefreshToken);
         Assert.Equal(original.ExpireTime, loaded.ExpireTime);
+        Assert.Equal(original.AbsoluteExpireTime, loaded.AbsoluteExpireTime);
+        Assert.Equal("c1", loaded.ClientId);
+        Assert.Equal("c1", loaded.ClientKey);
         Assert.Equal("pc", loaded.DeviceType);
+        Assert.Equal("app-device", loaded.DeviceId);
+        Assert.Equal("1.2.3", loaded.ClientVersion);
+        Assert.Equal(original.LoginTime, loaded.LoginTime);
+        Assert.Equal("10.0.0.1", loaded.Ipaddr);
+        Assert.Equal("test-browser", loaded.Browser);
+        Assert.Equal("test-os", loaded.Os);
         Assert.Contains("new:perm", loaded.MenuPermission);
         Assert.DoesNotContain("old:perm", loaded.MenuPermission);
     }
@@ -223,6 +241,21 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
 
         Assert.Null(await _tokens.LoadSessionAsync("t1"));
         await _devices.Received(1).DeleteByDeviceAsync(100, "app-device", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 设备撤销后竞态写入的会话不得再次生效()
+    {
+        await SaveSessionAsync("t1", 100);
+        await _manager.RevokeByDeviceAsync(100, "app-device", TimeSpan.FromHours(1));
+
+        await SaveSessionAsync("t2", 100);
+
+        Assert.Null(await _tokens.LoadSessionAsync("t2"));
+        await Assert.ThrowsAsync<NotLoginException>(async () =>
+            await _tokens.StoreRefreshTokenAsync("r-t2",
+                new RefreshTokenInfo(100, "t2", "c1", "admin", "app-device", "1.2.3"),
+                TimeSpan.FromHours(1)));
     }
 
     [Fact]

@@ -77,7 +77,7 @@ frontend/admin/
 │   ├── router/                 # 路由：guard / access / routes / component-views
 │   ├── stores/                 # 管理端 Pinia stores
 │   ├── styles/global/          # 仅引入 @mud/styles/global
-│   ├── types/  utils/          # http 兼容入口、SSE Hook 与管理端工具
+│   ├── types/  utils/          # 类型定义、SSE Hook 与管理端工具
 │   ├── views/                  # 页面
 │   ├── app.vue  bootstrap.ts  main.ts  preferences.ts
 │   ├── runtime.ts              # 创建管理端 ApplicationRuntime
@@ -185,11 +185,11 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts
 | `useNotifyStore`        | 通知中心（SSE 消息）                   |
 | `useGlobalLoadingStore` | 全局 loading 遮罩                      |
 
-`src/stores/setup.ts` 的 `initStores()` 委托 `@mud/stores` 的 `installStores()`；`resetAllStores()` 先调用 `runtime.session.clear()`，再重置共享 Pinia 状态。访问令牌由 `@mud/core` 的 `RuntimeSession` 管理，存储键为 `mud:${namespace}:access-token`，管理端 auth store 不保存或刷新 `refreshToken`。生产存储由 `src/runtime-storage.ts` 使用 `secure-ls`（AES 加密 + 压缩），密钥来自 `VITE_APP_STORE_SECURE_KEY`；权限码与锁屏状态的持久化由共享 store 负责。
+`src/stores/setup.ts` 的 `initStores()` 委托 `@mud/stores` 的 `installStores()`；`resetAllStores()` 先调用 `runtime.session.clear()` 和 `resetRoutes()`，再重置共享 Pinia 状态。访问令牌由 `@mud/core` 的 `RuntimeSession` 管理，存储键为 `mud:${namespace}:access-token`，管理端 auth store 不保存或刷新 `refreshToken`。生产存储由 `src/runtime-storage.ts` 使用 `secure-ls`（AES 加密 + 压缩），密钥来自 `VITE_APP_STORE_SECURE_KEY`；权限码与锁屏状态的持久化由共享 store 负责。
 
 ### 请求与加密
 
-`src/runtime.ts` 使用 `@mud/core` 的 `createRuntime()` 创建管理端 runtime（超时 10 秒）。统一 HTTP 实现在 `../packages/core/src/runtime/http.ts`，`src/utils/http/index.ts` 只是将 `runtime.http` 暴露为 `alovaInstance` 的兼容入口：
+`src/runtime.ts` 使用 `@mud/core` 的 `createRuntime()` 创建管理端 runtime（超时 10 秒）。统一 HTTP 实现在 `../packages/core/src/runtime/http.ts`，API 模块直接从 `@/runtime` 使用 `runtime.http`：
 
 - 请求阶段注入 `Authorization: Bearer`、`Accept-Language` / `Content-Language`、`ClientID`、`X-Client-Version`；可选注入 `Idempotency-Key` 与 `X-Expected-Version`；
 - POST/PUT 仅在 `encrypt: true`、加密开关启用且密钥齐全时执行 **RSA + AES 混合加密**（AES-ECB/PKCS7），密钥经 `encrypt-key` 头传递；
@@ -253,7 +253,7 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts
 | `workflow/` | `/workflow/*` |
 | `ai/chat/` | `/ai/chat`、`/ai/config`、`/ai/preference`、`/ai/session` |
 
-> 约定：接口模块一律放在 `src/api/` 下，请求统一使用 `src/utils/http` 暴露的 `runtime.http` 兼容入口，不要另起 axios 实例。
+> 约定：接口模块一律放在 `src/api/` 下，请求统一从 `@/runtime` 使用 `runtime.http`，不要另起 axios 实例。
 
 ---
 
@@ -326,7 +326,7 @@ workspace 级部署脚本位于 `../scripts/deploy/`：
 ## 约定
 
 - 在 `frontend/` 根新增依赖使用 `pnpm add -w`，版本写进 `pnpm-workspace.yaml` 的 `catalog:`。
-- 请求统一使用 `runtime.http`（管理端兼容入口为 `src/utils/http`），接口模块放 `src/api/`。
+- 请求统一使用 `@/runtime` 暴露的 `runtime.http`，接口模块放 `src/api/`。
 - 业务页面放 `src/views/<模块>/`，框架级页面放 `src/views/_core/`。
 - 通用组件优先复用 `src/components/` 与 `@mud/ui`，框架布局和通用 widgets 复用 `@mud/shell`。
 - 注释与用户可见文案使用中文。

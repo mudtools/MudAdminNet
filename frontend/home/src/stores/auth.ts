@@ -6,8 +6,9 @@ import { useRouter } from 'vue-router';
 
 import { exchangeEntryTicket, getUserInfo, login, logout } from '@/api';
 import { preferences } from '@/core/preferences';
+import { removeGeneratedRoutes as resetRoutes } from '@/router/access';
 import { runtime } from '@/runtime';
-import { BusinessException } from '@mud/contracts/http';
+import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import { LOGIN_PATH } from '@mud/foundation';
 import { useUserStore } from '@mud/stores';
 import { message } from 'antdv-next';
@@ -47,8 +48,11 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await logout();
     } catch (error) {
-      console.error('登录初始化失败，服务端会话撤销失败。', error);
+      if (!(error instanceof UnauthorizedException)) {
+        console.error('登录初始化失败，服务端会话撤销失败。', error);
+      }
     } finally {
+      resetRoutes();
       resetAllStores();
     }
   }
@@ -60,6 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (result.client_id !== runtime.clientId) {
       throw new BusinessException(403, '当前账号无权访问业务工作台。');
     }
+    resetRoutes();
     accessStore.setAccessToken(result.access_token);
     try {
       await fetchUserInfo();
@@ -102,6 +107,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function clearExpiredSession() {
     runtime.sse.stopListening();
+    resetRoutes();
     resetAllStores();
     await router.replace({ path: LOGIN_PATH });
   }
@@ -112,10 +118,13 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await logout();
     } catch (error) {
-      console.error(error);
-      message.error('退出失败，服务端会话尚未撤销，请检查网络后重试。');
-      return false;
+      if (!(error instanceof UnauthorizedException)) {
+        console.error(error);
+        message.error('退出失败，服务端会话尚未撤销，请检查网络后重试。');
+        return false;
+      }
     }
+    resetRoutes();
     resetAllStores();
     await router.replace({
       path: LOGIN_PATH,

@@ -2,7 +2,7 @@ import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type { ProcessDefinition } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /**
  * 全部的流程定义
@@ -10,7 +10,7 @@ import { alovaInstance } from '@/utils/http';
  * @returns 分页
  */
 export function workflowDefinitionList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<ProcessDefinition>>(
+  return runtime.http.get<PageResult<ProcessDefinition>>(
     '/workflow/definition/list',
     { params },
   );
@@ -22,7 +22,7 @@ export function workflowDefinitionList(params?: PageQuery) {
  * @returns 分页
  */
 export function unPublishList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<ProcessDefinition>>(
+  return runtime.http.get<PageResult<ProcessDefinition>>(
     '/workflow/definition/unPublishList',
     { params },
   );
@@ -34,7 +34,7 @@ export function unPublishList(params?: PageQuery) {
  * @returns ProcessDefinition[]
  */
 export function getHisListByKey(flowCode: string) {
-  return alovaInstance.get<ProcessDefinition[]>(
+  return runtime.http.get<ProcessDefinition[]>(
     `/workflow/definition/getHisListByKey/${flowCode}`,
   );
 }
@@ -45,7 +45,7 @@ export function getHisListByKey(flowCode: string) {
  * @returns ProcessDefinition
  */
 export function workflowDefinitionInfo(id: ID) {
-  return alovaInstance.get<ProcessDefinition>(`/workflow/definition/${id}`);
+  return runtime.http.get<ProcessDefinition>(`/workflow/definition/${id}`);
 }
 
 /**
@@ -53,7 +53,7 @@ export function workflowDefinitionInfo(id: ID) {
  * @param data
  */
 export function workflowDefinitionAdd(data: any) {
-  return alovaInstance.postWithMsg<string>('/workflow/definition', data);
+  return runtime.http.postWithMsg<string>('/workflow/definition', data);
 }
 
 /**
@@ -61,7 +61,7 @@ export function workflowDefinitionAdd(data: any) {
  * @param data
  */
 export function workflowDefinitionUpdate(data: any) {
-  return alovaInstance.putWithMsg<void>('/workflow/definition', data);
+  return runtime.http.putWithMsg<void>('/workflow/definition', data);
 }
 
 /**
@@ -70,9 +70,7 @@ export function workflowDefinitionUpdate(data: any) {
  * @returns boolean
  */
 export function workflowDefinitionPublish(id: ID) {
-  return alovaInstance.putWithMsg<boolean>(
-    `/workflow/definition/publish/${id}`,
-  );
+  return runtime.http.putWithMsg<boolean>(`/workflow/definition/publish/${id}`);
 }
 
 /**
@@ -81,7 +79,7 @@ export function workflowDefinitionPublish(id: ID) {
  * @returns boolean
  */
 export function workflowDefinitionUnPublish(id: ID) {
-  return alovaInstance.putWithMsg<boolean>(
+  return runtime.http.putWithMsg<boolean>(
     `/workflow/definition/unPublish/${id}`,
   );
 }
@@ -91,7 +89,7 @@ export function workflowDefinitionUnPublish(id: ID) {
  * @param ids idList
  */
 export function workflowDefinitionDelete(ids: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`/workflow/definition/${ids}`);
+  return runtime.http.deleteWithMsg<void>(`/workflow/definition/${ids}`);
 }
 
 /**
@@ -99,7 +97,7 @@ export function workflowDefinitionDelete(ids: IDS) {
  * @param id id
  */
 export function workflowDefinitionCopy(id: ID) {
-  return alovaInstance.postWithMsg<void>(`/workflow/definition/copy/${id}`);
+  return runtime.http.postWithMsg<void>(`/workflow/definition/copy/${id}`);
 }
 
 /**
@@ -110,7 +108,7 @@ export function workflowDefinitionImport(data: {
   category: ID;
   file: Blob | File;
 }) {
-  return alovaInstance.postWithMsg<boolean>(
+  return runtime.http.postWithMsg<boolean>(
     '/workflow/definition/importDef',
     data,
     { headers: { 'Content-Type': 'multipart/form-data' } },
@@ -123,7 +121,7 @@ export function workflowDefinitionImport(data: {
  * @returns blob
  */
 export function workflowDefinitionExport(id: ID) {
-  return alovaInstance.post<Blob>(
+  return runtime.http.post<Blob>(
     `/workflow/definition/exportDef/${id}`,
     {},
     {
@@ -163,7 +161,7 @@ export function workflowDefinitionSimulate(
   id: ID,
   variables: Record<string, unknown>,
 ) {
-  return alovaInstance.post<WorkflowSimulationResult>(
+  return runtime.http.post<WorkflowSimulationResult>(
     `/workflow/definition/${id}/simulate`,
     { variables },
   );
@@ -176,7 +174,7 @@ export function workflowDefinitionSimulate(
  * @returns boolean
  */
 export function workflowDefinitionActive(id: ID, active: boolean) {
-  return alovaInstance.putWithMsg<boolean>(
+  return runtime.http.putWithMsg<boolean>(
     `/workflow/definition/active/${id}?active=${active}`,
   );
 }
