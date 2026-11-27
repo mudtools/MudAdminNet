@@ -22,6 +22,9 @@ public interface IAiModelCatalog
 {
     Task<AiModelCatalogItem?> FindAsync(string modelKey, CancellationToken ct = default);
 
+    Task<IReadOnlyList<AiModelCatalogItem>> ListAsync(IReadOnlyCollection<string> modelKeys,
+        CancellationToken ct = default);
+
     Task<AiModelCatalogItem?> GetDefaultAsync(string modelType, CancellationToken ct = default);
 
     Task<PageResult<AiModelCatalogItem>> PageAsync(PageQuery query, string? modelType, CancellationToken ct = default);

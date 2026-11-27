@@ -1,0 +1,121 @@
+using Mediator;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Dtos;
+using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Web;
+
+namespace MudAdmin.Modules.AiKnowledge.Controllers;
+
+[ApiController]
+[Route("ai/knowledge")]
+[Authorize]
+public sealed class AiKnowledgeController(IMediator mediator, ICurrentUser currentUser,
+    IAiKnowledgeContentReader contentReader) : ControllerBase
+{
+    [HttpGet("list")]
+    [RequirePermission("ai:knowledge:list")]
+    [OperLog("查询知识库", BusinessType.Other, Action = "查询", Target = "知识库")]
+    public async Task<R<PageResult<AiKnowledgeVo>>> List([FromQuery] PageQuery page,
+        [FromQuery] string? name, [FromQuery] string? status, [FromQuery] string? keyword, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgePageQuery(page, name, status, keyword), ct));
+
+    [HttpGet("embedding-models")]
+    [RequirePermission("ai:knowledge:list")]
+    [OperLog("查询向量模型", BusinessType.Other, Action = "查询", Target = "知识库")]
+    public async Task<R<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>> EmbeddingModels(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeEmbeddingModelsQuery(), ct));
+
+    [HttpGet("{id:long}")]
+    [RequirePermission("ai:knowledge:query")]
+    [OperLog("知识库详情", BusinessType.Other, Action = "查询", Target = "知识库")]
+    public async Task<R<AiKnowledgeVo?>> Get(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeQuery(id), ct));
+
+    [HttpPost]
+    [RequirePermission("ai:knowledge:add")]
+    [OperLog("新增知识库", BusinessType.Insert, Action = "新增", Target = "知识库")]
+    public async Task<R<long>> Add([FromBody] AiKnowledgeBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new AddAiKnowledgeCommand(body), ct));
+
+    [HttpPut]
+    [RequirePermission("ai:knowledge:edit")]
+    [OperLog("修改知识库", BusinessType.Update, Action = "修改", Target = "知识库")]
+    public async Task<R<long>> Update([FromBody] AiKnowledgeUpdateBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateAiKnowledgeCommand(body), ct));
+
+    [HttpPut("{id:long}/status")]
+    [RequirePermission("ai:knowledge:status")]
+    [OperLog("切换知识库状态", BusinessType.Update, Action = "启停", Target = "知识库")]
+    public async Task<R<long>> SetStatus(long id, [FromBody] AiKnowledgeStatusBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new SetAiKnowledgeStatusCommand(id, body.Version, body.Enabled), ct));
+
+    [HttpDelete("{id:long}")]
+    [RequirePermission("ai:knowledge:remove")]
+    [OperLog("删除知识库", BusinessType.Delete, Action = "删除", Target = "知识库")]
+    public async Task<R<bool>> Delete(long id, [FromQuery] int version, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteAiKnowledgeCommand(id, version), ct));
+
+    [HttpGet("{id:long}/documents")]
+    [RequirePermission("ai:knowledge:document:list")]
+    [OperLog("查询知识文档", BusinessType.Other, Action = "查询", Target = "知识文档")]
+    public async Task<R<IReadOnlyList<AiKnowledgeDocumentVo>>> Documents(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeDocumentsQuery(id), ct));
+
+    [HttpPost("{id:long}/documents")]
+    [RequirePermission("ai:knowledge:document:upload")]
+    [OperLog("上传知识文档", BusinessType.Import, Action = "上传", Target = "知识文档")]
+    public async Task<R<AiKnowledgeDocumentVo>> Upload(long id, IFormFile file, CancellationToken ct)
+    {
+        await using var content = file.OpenReadStream();
+        var document = await mediator.Send(new UploadAiKnowledgeDocumentCommand(id, file.FileName, file.ContentType,
+            file.Length, content), ct);
+        return R.Ok(document);
+    }
+
+    [HttpPost("{id:long}/documents/{documentId:long}/reprocess")]
+    [RequirePermission("ai:knowledge:document:reprocess")]
+    [OperLog("重新索引知识文档", BusinessType.Update, Action = "重新索引", Target = "知识文档")]
+    public async Task<R<bool>> Reprocess(long id, long documentId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(id, documentId), ct));
+
+    [HttpDelete("{id:long}/documents/{documentId:long}")]
+    [RequirePermission("ai:knowledge:document:remove")]
+    [OperLog("删除知识文档", BusinessType.Delete, Action = "删除", Target = "知识文档")]
+    public async Task<R<bool>> DeleteDocument(long id, long documentId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteAiKnowledgeDocumentCommand(id, documentId), ct));
+
+    [HttpGet("{id:long}/references")]
+    [RequirePermission("ai:knowledge:reference:list")]
+    [OperLog("查询知识库引用", BusinessType.Other, Action = "查询", Target = "知识库")]
+    public async Task<R<IReadOnlyList<AiAgentVersionReference>>> References(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeReferencesQuery(id), ct));
+
+    [HttpGet("{id:long}/documents/{documentId:long}/content")]
+    [RequirePermission("ai:knowledge:read")]
+    [OperLog("下载知识文档", BusinessType.Export, Action = "下载", Target = "知识文档")]
+    public async Task<FileContentResult> Content(long id, long documentId, CancellationToken ct)
+    {
+        var userId = currentUser.UserId ?? throw new ServiceException("请先登录");
+        var file = await contentReader.GetForUserAsync(userId, currentUser.IsAdmin, id, documentId, ct);
+        if (file is null)
+        {
+            throw new NotPermissionException("无权读取该知识文档或文档尚未就绪");
+        }
+        using (file.Content)
+        {
+            using var buffer = new MemoryStream();
+            await file.Content.CopyToAsync(buffer, ct);
+            return File(buffer.ToArray(), file.ContentType ?? "application/octet-stream", file.FileName);
+        }
+    }
+}

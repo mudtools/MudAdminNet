@@ -172,7 +172,8 @@ public sealed class PublishSysAiAgentCommandHandler(
     ISysAiAgentRepository repository,
     ISysAiPromptRepository promptRepository,
     IAiModelCatalog modelCatalog,
-    TimeProvider timeProvider) : ICommandHandler<PublishSysAiAgentCommand, object?>
+    TimeProvider timeProvider,
+    IAiKnowledgeCatalog? knowledgeCatalog = null) : ICommandHandler<PublishSysAiAgentCommand, object?>
 {
     public async ValueTask<object?> Handle(PublishSysAiAgentCommand command, CancellationToken cancellationToken)
     {
@@ -210,6 +211,18 @@ public sealed class PublishSysAiAgentCommandHandler(
         if (!string.Equals(model.ModelType, AiModelTypes.Chat, StringComparison.OrdinalIgnoreCase))
         {
             throw new ServiceException("智能体只能使用 Chat 类型模型");
+        }
+        var knowledgeIds = draft.Knowledge?.Ids ?? [];
+        if (knowledgeIds.Count > 0 && knowledgeCatalog is null)
+        {
+            throw new ServiceException("知识库模块未启用，无法发布绑定了知识库的智能体");
+        }
+        var unavailableKnowledgeIds = knowledgeCatalog is null
+            ? []
+            : await knowledgeCatalog.FindUnavailableAsync(knowledgeIds, cancellationToken);
+        if (unavailableKnowledgeIds.Count > 0)
+        {
+            throw new ServiceException($"知识库不存在或已停用：{string.Join("、", unavailableKnowledgeIds)}");
         }
 
         var parameters = draft.Parameters ?? new AiAgentModelParameters();

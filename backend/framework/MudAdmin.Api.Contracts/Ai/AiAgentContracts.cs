@@ -3,25 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-using MudAdmin.SharedKernel.Domain;
-
 namespace MudAdmin.Api.Contracts.Ai;
-
-/// <summary>
-/// 智能体版本与知识库的归一关系。当前暂存于 Contracts，避免核心提前引用尚未交付的
-/// MudAdmin.Modules.AiKnowledge.Domain；知识模块落地后应原样迁入模块，表名与列契约保持不变。
-/// </summary>
-public sealed class AgentKnowledgeRef : AuditableEntity
-{
-    /// <summary>关系主键（应用侧雪花）</summary>
-    public long Id { get; set; }
-
-    /// <summary>智能体版本</summary>
-    public long AgentVersionId { get; set; }
-
-    /// <summary>知识库</summary>
-    public long KnowledgeId { get; set; }
-}
 
 /// <summary>草稿引用的提示词；Version 是提示词乐观锁版本，可空。</summary>
 public sealed record AiAgentPromptReference(string PromptKey, int? Version = null);

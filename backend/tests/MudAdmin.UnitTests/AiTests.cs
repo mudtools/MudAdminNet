@@ -50,6 +50,8 @@ public class AiTests
 
         public List<string?> Instructions { get; } = [];
 
+        public List<ChatOptions?> Options { get; } = [];
+
         /// <summary>流式调用收到的消息（Workflows 内部走流式）</summary>
         public List<IReadOnlyList<ChatMessage>> StreamCalls { get; } = [];
 
@@ -63,6 +65,7 @@ public class AiTests
             var list = messages.ToList();
             Calls.Add(list);
             Instructions.Add(options?.Instructions);
+            Options.Add(options);
             ToolCounts.Add(options?.Tools?.Count ?? 0);
             var reply = new ChatMessage(ChatRole.Assistant, Reply(options, list));
             return Task.FromResult(new ChatResponse(reply) { ModelId = "fake-model" });
@@ -74,9 +77,14 @@ public class AiTests
         {
             MaybeFail();
             Instructions.Add(options?.Instructions);
+            Options.Add(options);
             ToolCounts.Add(options?.Tools?.Count ?? 0);
             StreamCalls.Add(messages.ToList());
             await Task.Yield();
+            if (CancelBeforeFirstChunk)
+            {
+                throw new OperationCanceledException("首帧前取消");
+            }
 
             // E-6/E-5：按给定序列流式下发（验证掩码与摘要场景）
             if (StreamTexts is not null)
@@ -120,6 +128,9 @@ public class AiTests
         /// <summary>首个增量后抛取消：用于验证"流式中途断开仍保存会话快照"</summary>
         public bool AbortAfterFirstChunk { get; set; }
 
+        /// <summary>首个增量前取消：验证预扣归还与首帧枚举器清理</summary>
+        public bool CancelBeforeFirstChunk { get; set; }
+
         /// <summary>还有多少次调用要在"产出任何内容之前"失败（降级链测试用；每次失败自减）</summary>
         public int FailuresRemaining { get; set; }
 
@@ -151,6 +162,62 @@ public class AiTests
 
         public void Dispose()
         {
+        }
+    }
+
+    private sealed class DisposeThrowingChatClient : IChatClient
+    {
+        public bool StreamDisposed { get; private set; }
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "你好世界")));
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => new DisposeThrowingEnumerable(() => StreamDisposed = true);
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class DisposeThrowingEnumerable(Action onDispose) : IAsyncEnumerable<ChatResponseUpdate>
+    {
+        public IAsyncEnumerator<ChatResponseUpdate> GetAsyncEnumerator(
+            CancellationToken cancellationToken = default)
+            => new Enumerator(onDispose);
+
+        private sealed class Enumerator(Action onDispose) : IAsyncEnumerator<ChatResponseUpdate>
+        {
+            private int _index = -1;
+            private int _disposeCount;
+
+            public ChatResponseUpdate Current { get; private set; } = null!;
+
+            public ValueTask<bool> MoveNextAsync()
+            {
+                _index++;
+                if (_index != 0)
+                {
+                    return ValueTask.FromResult(false);
+                }
+                Current = new ChatResponseUpdate(ChatRole.Assistant, "你好世界");
+                return ValueTask.FromResult(true);
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                onDispose();
+                if (++_disposeCount > 1)
+                {
+                    throw new InvalidOperationException("流式枚举器清理失败");
+                }
+                return ValueTask.CompletedTask;
+            }
         }
     }
 
@@ -245,6 +312,8 @@ public class AiTests
             public List<string?> Attachments { get; } = [];
 
             public List<string?> DegradedFrom { get; } = [];
+
+            public List<IReadOnlyList<AiChatCitation>?> Citations { get; } = [];
         }
 
         public Dictionary<(long UserId, string SessionId), Session> Sessions { get; } = [];
@@ -257,6 +326,8 @@ public class AiTests
                 UserId = TestUserId,
                 SessionId = sessionId,
                 ModelKey = "test-model",
+                AgentId = 100,
+                AgentVersionId = 200,
                 LastMessageAt = DateTime.UtcNow
             };
             Sessions[(TestUserId, sessionId)] = session;
@@ -269,6 +340,8 @@ public class AiTests
 
         public List<(string Summary, long ThroughSeq)> SavedSummaries { get; } = [];
 
+        public List<int> CharacterBudgets { get; } = [];
+
         /// <summary>E-5：注入"存在被裁剪历史"的模拟参数（null = 无裁剪）</summary>
         public List<AiChatHistoryMessage>? Dropped { get; set; }
 
@@ -280,6 +353,7 @@ public class AiTests
             long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
             CancellationToken ct = default)
         {
+            CharacterBudgets.Add(maxChars);
             if (!Sessions.TryGetValue((userId, sessionId), out var session))
             {
                 return Task.FromResult<AiChatSessionContext?>(null);
@@ -316,6 +390,7 @@ public class AiTests
                 session.Messages.Clear();
                 session.Attachments.Clear();
                 session.DegradedFrom.Clear();
+                session.Citations.Clear();
                 session.TurnCount = 0;
                 session.LastMessageAt = nowUtc;
             }
@@ -343,6 +418,7 @@ public class AiTests
             session.Messages.Add(new AiChatHistoryMessage("assistant", write.AssistantContent));
             session.Attachments.Add(write.AttachmentsJson);
             session.DegradedFrom.Add(write.DegradedFrom);
+            session.Citations.Add(AiCitationJson.Deserialize(write.CitationsJson));
             session.ModelKey = write.ModelKey;
             session.AgentId = write.AgentId;
             session.AgentVersionId = write.AgentVersionId;
@@ -367,6 +443,7 @@ public class AiTests
                 session.Messages.RemoveRange(session.Messages.Count - 2, 2);
                 session.Attachments.RemoveAt(session.Attachments.Count - 1);
                 session.DegradedFrom.RemoveAt(session.DegradedFrom.Count - 1);
+                session.Citations.RemoveAt(session.Citations.Count - 1);
                 session.TurnCount = Math.Max(0, session.TurnCount - 1);
             }
 
@@ -458,11 +535,21 @@ public class AiTests
         => new(1, modelKey, modelKey + "（测试）", "openai", "https://api.example.com/v1", modelKey, "sk-test",
             60, maxContextMessages, systemPrompt, supportsTools, true, fallbackModelKey, dailyQuota, supportsVision);
 
+    private static AiPublishedAgent Agent(string modelKey = "test-model", string prompt = "你是MudAdmin 助手",
+        AiAgentKnowledgeConfig? knowledge = null, IReadOnlyList<long>? knowledgeIds = null,
+        AiAgentOrchestrationConfig? orchestration = null, AiAgentSkillsConfig? skills = null,
+        AiAgentModelParameters? parameters = null)
+        => new(100, 200, AiBuiltInAgent.SystemAssistantKey, "系统助手", null, 1, "test-hash",
+            new AiAgentSnapshot("single", modelKey, new AiAgentPromptSnapshot("test.prompt", 1, prompt),
+                parameters ?? new AiAgentModelParameters(), knowledge ?? new AiAgentKnowledgeConfig(),
+                skills ?? new AiAgentSkillsConfig(), orchestration ?? new AiAgentOrchestrationConfig(),
+                new AiAgentBasicConfig()), knowledgeIds ?? []);
+
     /// <summary>
     /// 构造被测客户端：会话落库经 <see cref="IMediator"/> 转发到内存存储（真实命令管道由集成测试覆盖）。
     /// <paramref name="store"/> 传入同一实例可验证跨请求续接。
     /// </summary>
-    private static MafAiChatClient Client(RecordingChatClient chat, FakeSessionStore? store = null,
+    private static MafAiChatClient Client(IChatClient chat, FakeSessionStore? store = null,
         bool enabled = true, int maxMessages = 20, bool multiAgent = false,
         bool specialistRouting = false, string systemPrompt = "你是MudAdmin 助手",
         AiModelDescriptor? model = null, StubModelRegistry? registry = null,
@@ -473,15 +560,49 @@ public class AiTests
         StubQuotaReserver? quotaReserver = null,
         IAiContentMasker? contentMasker = null,
         IAiContextSummarizer? summarizer = null,
+        IAiAgentRuntimeReader? agentReader = null,
+        IKnowledgeRetriever? knowledgeRetriever = null,
+        bool omitKnowledgeRetriever = false,
         params AIFunction[] functions)
     {
         var sessionStore = store ?? new FakeSessionStore();
+        var resolvedModel = model ?? Model();
+        var runtimeReader = agentReader ?? Substitute.For<IAiAgentRuntimeReader>();
+        var retriever = omitKnowledgeRetriever ? null : knowledgeRetriever ?? Substitute.For<IKnowledgeRetriever>();
+        var publishedAgent = new AiPublishedAgent(100, 200, AiBuiltInAgent.SystemAssistantKey, "系统助手", null, 1,
+            "test-hash",
+            new AiAgentSnapshot(multiAgent ? "multi" : "single", resolvedModel.ModelKey,
+                new AiAgentPromptSnapshot("test.prompt", 1, resolvedModel.SystemPrompt ?? systemPrompt ?? string.Empty),
+                new AiAgentModelParameters(), new AiAgentKnowledgeConfig(),
+                new AiAgentSkillsConfig(ToolNames: functions.Length == 0 ? null : functions.Select(f => f.Name).ToArray()),
+                new AiAgentOrchestrationConfig(maxMessages, 24_000), new AiAgentBasicConfig()), []);
+        if (agentReader is null)
+        {
+            runtimeReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+                .Returns(publishedAgent);
+            runtimeReader.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(publishedAgent);
+        }
+
+        if (!omitKnowledgeRetriever && knowledgeRetriever is null)
+        {
+            retriever!.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+                .Returns(new AiKnowledgeRetrievalResult([], []));
+        }
+
         var mediator = Substitute.For<IMediator>();
         mediator.Send(Arg.Any<AppendAiChatTurnCommand>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 var command = call.Arg<AppendAiChatTurnCommand>();
                 sessionStore.AppendTurnAsync(command.Turn, CancellationToken.None).GetAwaiter().GetResult();
+                return ValueTask.FromResult(true);
+            });
+        mediator.Send(Arg.Any<ResetAiChatContextCommand>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var command = call.Arg<ResetAiChatContextCommand>();
+                sessionStore.ResetContextAsync(TestUserId, command.SessionId, command.ModelKey, command.AgentId,
+                    command.AgentVersionId, command.NowUtc, CancellationToken.None).GetAwaiter().GetResult();
                 return ValueTask.FromResult(true);
             });
 
@@ -497,6 +618,7 @@ public class AiTests
             summarizer ?? new NeverSummarizer(),
             attachmentLoader ?? new EmptyAttachmentLoader(),
             preferenceStore ?? new StubPreferenceStore(),
+            runtimeReader,
             new StubCurrentUser(new LoginUser { UserId = TestUserId }),
             mediator,
             TimeProvider.System,
@@ -512,7 +634,8 @@ public class AiTests
                 GeneralPrompt = "通用助手",
                 Attachment = attachmentOptions ?? new AiAttachmentOptions(),
             }),
-            NullLoggerFactory.Instance);
+            NullLoggerFactory.Instance,
+            retriever);
     }
 
     /// <summary>配额预留桩：记录预扣/归还调用（E-7）</summary>
@@ -588,6 +711,195 @@ public class AiTests
         Assert.Equal("test-model", reply.Model);
         Assert.Equal(32, reply.SessionId.Length);
         Assert.Single(chat.Calls);
+    }
+
+    [Fact]
+    public async Task 发布快照应冻结模型提示词和采样参数并注入脱敏知识上下文()
+    {
+        var chat = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        var registry = new StubModelRegistry(Model(systemPrompt: "模型实时指令"));
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(prompt: "发布时冻结的提示词", knowledgeIds: [42],
+                orchestration: new AiAgentOrchestrationConfig(12, 8_000),
+                parameters: new AiAgentModelParameters(0.3, 0.8, 123)));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        AiKnowledgeRetrievalRequest? captured = null;
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                captured = call.Arg<AiKnowledgeRetrievalRequest>();
+                return Task.FromResult(new AiKnowledgeRetrievalResult(
+                    [new AiChatHistoryMessage("system", "<knowledge_context>敏感知识</knowledge_context>")],
+                    [new AiChatCitation(42, "敏感知识库", 9, "敏感文件.txt", 10, 1, "敏感片段", 0.9)]));
+            });
+        var masker = Substitute.For<IAiContentMasker>();
+        masker.MaskAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(call.Arg<string>().Replace("敏感", "***")));
+
+        var reply = await Client(chat, store, registry: registry, agentReader: reader,
+            knowledgeRetriever: retriever, contentMasker: masker).ChatAsync(Request(null, "敏感问题"));
+
+        Assert.Equal(["test-model"], registry.RequestedKeys);
+        Assert.Equal("发布时冻结的提示词", chat.Instructions[0]);
+        Assert.Equal(0.3f, chat.Options[0]!.Temperature);
+        Assert.Equal(0.8f, chat.Options[0]!.TopP);
+        Assert.Equal(123, chat.Options[0]!.MaxOutputTokens);
+        Assert.Equal(ChatRole.System, chat.Calls[0][0].Role);
+        Assert.Contains("***知识", chat.Calls[0][0].Text);
+        Assert.Equal("***片段", Assert.Single(reply.Citations!).Snippet);
+        Assert.Equal("***片段", Assert.Single(Assert.Single(store.Sessions.Values).Citations[0]!).Snippet);
+        Assert.NotNull(captured);
+        Assert.Equal(TestUserId, captured.UserId);
+        Assert.Equal(100, captured.AgentId);
+        Assert.Equal(200, captured.AgentVersionId);
+        Assert.Equal([42], captured.KnowledgeIds);
+        Assert.Equal("***问题", captured.Question);
+        Assert.Equal(8_000, captured.MaxContextChars);
+    }
+
+    [Fact]
+    public async Task 知识上下文应占用发布快照的总字符预算()
+    {
+        const string knowledgeContext = "知识内容";
+        var chat = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42], orchestration: new AiAgentOrchestrationConfig(20, 5_000)));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeRetrievalResult(
+                [new AiChatHistoryMessage("system", knowledgeContext)],
+                [new AiChatCitation(42, "知识库", 9, "文件.txt", 10, 1, "片段", 0.9)]));
+
+        await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever)
+            .ChatAsync(Request(null, "问题"));
+
+        Assert.Equal(5_000 - knowledgeContext.Length, Assert.Single(store.CharacterBudgets));
+    }
+
+    [Fact]
+    public async Task 知识零命中应合成回复且不调用模型但计入配额和用量()
+    {
+        var chat = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        var usage = new FakeUsageStore();
+        var quota = new StubQuotaReserver();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42],
+                knowledge: new AiAgentKnowledgeConfig(NoHitReply: "没有找到答案")));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeRetrievalResult([], []));
+
+        var reply = await Client(chat, store, model: Model(dailyQuota: 1), usageStore: usage,
+            quotaReserver: quota, agentReader: reader, knowledgeRetriever: retriever)
+            .ChatAsync(Request(null, "问题"));
+
+        Assert.Equal("没有找到答案", reply.Content);
+        Assert.Empty(reply.Citations!);
+        Assert.Empty(chat.Calls);
+        Assert.Single(quota.Reserved);
+        Assert.Empty(quota.Released);
+        var entry = Assert.Single(usage.Entries);
+        Assert.True(entry.Success);
+        Assert.Equal(0, entry.InputTokens);
+        Assert.Equal(0, entry.OutputTokens);
+        Assert.Equal("没有找到答案", Assert.Single(store.Sessions.Values).Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task 流式零命中应下发阶段帧并在结束帧携带智能体版本()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42]));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeRetrievalResult([], []));
+        var chunks = new List<AiChatStreamChunk>();
+
+        await foreach (var chunk in Client(chat, agentReader: reader, knowledgeRetriever: retriever)
+                           .ChatStreamAsync(Request(null, "问题")))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.Empty(chat.StreamCalls);
+        Assert.Contains(chunks, chunk => chunk.Phase == "no_hit" && chunk.Delta.Length > 0);
+        var done = Assert.Single(chunks, chunk => chunk.Done);
+        Assert.Equal(100, done.AgentId);
+        Assert.Equal(200, done.AgentVersionId);
+    }
+
+    [Fact]
+    public async Task 知识模块缺席且未绑定知识时应正常调用模型()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent());
+
+        var reply = await Client(chat, agentReader: reader, omitKnowledgeRetriever: true)
+            .ChatAsync(Request(null, "问题"));
+
+        Assert.Equal("回复：问题", reply.Content);
+        Assert.Single(chat.Calls);
+    }
+
+    [Fact]
+    public async Task 知识模块缺席时绑定知识应返回检索不可用且不调用模型()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42]));
+
+        var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
+            await Client(chat, agentReader: reader, omitKnowledgeRetriever: true)
+                .ChatAsync(Request(null, "问题")));
+
+        Assert.Equal(AiChatErrorCodes.RetrievalUnavailable, ex.ErrorCode);
+        Assert.Empty(chat.Calls);
+    }
+
+    [Fact]
+    public async Task 检索故障应返回专用错误码且不得降级为零命中()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42]));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<AiKnowledgeRetrievalResult>(new HttpRequestException("向量库故障")));
+
+        var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
+            await Client(chat, agentReader: reader, knowledgeRetriever: retriever)
+                .ChatAsync(Request(null, "问题")));
+
+        Assert.Equal(AiChatErrorCodes.RetrievalUnavailable, ex.ErrorCode);
+        Assert.Empty(chat.Calls);
+    }
+
+    [Fact]
+    public async Task 召回关闭时不得调用检索器()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42], knowledge: new AiAgentKnowledgeConfig(Recall: "off")));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+
+        var reply = await Client(chat, agentReader: reader, knowledgeRetriever: retriever)
+            .ChatAsync(Request(null, "问题"));
+
+        Assert.Equal("回复：问题", reply.Content);
+        await retriever.DidNotReceive().RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -699,33 +1011,37 @@ public class AiTests
     }
 
     [Fact]
-    public async Task 专家路由_运维问题应挂工具并使用运维指令()
+    public async Task 发布快照_指定工具应挂载并使用冻结指令()
     {
         var chat = new RecordingChatClient();
         var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
-        var client = Client(chat, specialistRouting: true, functions: tool);
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(prompt: "运维专家", skills: new AiAgentSkillsConfig([tool.Name])));
 
-        await client.ChatAsync(Request(null, "服务器现在几点"));
+        await Client(chat, functions: tool, agentReader: reader).ChatAsync(Request(null, "服务器现在几点"));
 
         Assert.Equal("运维专家", chat.Instructions[0]);
         Assert.Equal(1, chat.ToolCounts[0]);
     }
 
     [Fact]
-    public async Task 专家路由_闲聊不应挂工具()
+    public async Task 发布快照_空工具集不得挂载()
     {
         var chat = new RecordingChatClient();
         var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
-        var client = Client(chat, specialistRouting: true, functions: tool);
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            .Returns(Agent(prompt: "通用助手", skills: new AiAgentSkillsConfig([])));
 
-        await client.ChatAsync(Request(null, "讲个笑话"));
+        await Client(chat, functions: tool, agentReader: reader).ChatAsync(Request(null, "讲个笑话"));
 
         Assert.Equal("通用助手", chat.Instructions[0]);
         Assert.Equal(0, chat.ToolCounts[0]);
     }
 
     [Fact]
-    public async Task 专家路由关闭时应使用全局指令与全量工具()
+    public async Task 发布快照_未指定工具筛选时应使用全量工具()
     {
         var chat = new RecordingChatClient();
         var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
@@ -860,6 +1176,11 @@ public class AiTests
         }
 
         Assert.Equal("context_reset", chunks[0].Phase);
+        var session = Assert.Single(store.Sessions.Values);
+        Assert.Equal(1, session.ContextGeneration);
+        Assert.Equal(100, session.AgentId);
+        Assert.Equal(200, session.AgentVersionId);
+        Assert.Equal(["第二句", "你好世界"], session.Messages.Select(message => message.Content));
         var messages = chatB.StreamCalls[0];
         Assert.DoesNotContain(messages, message => message.Text == "第一句");
         Assert.Equal("第二句", messages[^1].Text);
@@ -870,7 +1191,8 @@ public class AiTests
     {
         var chat = new RecordingChatClient { AbortAfterFirstChunk = true };
         var store = new FakeSessionStore();
-        var client = Client(chat, store);
+        var quota = new StubQuotaReserver();
+        var client = Client(chat, store, model: Model(dailyQuota: 5), quotaReserver: quota);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
@@ -882,6 +1204,8 @@ public class AiTests
         var session = Assert.Single(store.Sessions.Values);
         Assert.Equal(1, session.TurnCount);
         Assert.Equal("你好", session.Messages[1].Content);
+        Assert.Single(quota.Reserved);
+        Assert.Empty(quota.Released);
     }
 
     // ── P3：用量归因 · 每日配额 · 单层降级 ──────────────────
@@ -1156,9 +1480,139 @@ public class AiTests
         Assert.Equal("test-model", released.ModelKey);
     }
 
+    [Fact]
+    public async Task E7_流式枚举器清理失败仍应保留成功配额并记录用量()
+    {
+        var chat = new DisposeThrowingChatClient();
+        var store = new FakeSessionStore();
+        var quota = new StubQuotaReserver();
+        var usage = new FakeUsageStore();
+
+        var deltas = new List<string>();
+        await foreach (var chunk in Client(chat, store: store, model: Model(dailyQuota: 5),
+                           quotaReserver: quota, usageStore: usage).ChatStreamAsync(Request(null, "你好")))
+        {
+            deltas.Add(chunk.Delta);
+        }
+
+        Assert.True(chat.StreamDisposed);
+        Assert.Equal("你好世界", string.Concat(deltas));
+        Assert.Single(quota.Reserved);
+        Assert.Empty(quota.Released);
+        Assert.True(Assert.Single(usage.Entries).Success);
+        Assert.Equal("你好世界", store.Sessions.Values.Single().Messages[^1].Content);
+    }
+
+    [Fact]
+    public async Task E7_非流式掩码失败应归还预扣且不触发模型降级()
+    {
+        var chat = new RecordingChatClient();
+        var quota = new StubQuotaReserver();
+        var usage = new FakeUsageStore();
+        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup", dailyQuota: 5))
+        {
+            Fallback = Model(modelKey: "backup", dailyQuota: 5)
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await Client(chat, registry: registry, quotaReserver: quota, usageStore: usage,
+                contentMasker: new FailSecondMasker()).ChatAsync(Request(null, "你好")));
+
+        Assert.Single(chat.Calls);
+        Assert.Equal("test-model", Assert.Single(quota.Released).ModelKey);
+        Assert.False(Assert.Single(usage.Entries).Success);
+    }
+
+    [Fact]
+    public async Task E7_流式掩码会话启动失败应归还预扣且不记模型用量()
+    {
+        var chat = new RecordingChatClient();
+        var quota = new StubQuotaReserver();
+        var usage = new FakeUsageStore();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await foreach (var _ in Client(chat, model: Model(dailyQuota: 5), quotaReserver: quota,
+                           usageStore: usage, contentMasker: new ThrowingStartMasker())
+                           .ChatStreamAsync(Request(null, "你好")))
+            {
+            }
+        });
+
+        Assert.Empty(chat.StreamCalls);
+        Assert.Equal("test-model", Assert.Single(quota.Released).ModelKey);
+        Assert.Empty(usage.Entries);
+    }
+
+    [Fact]
+    public async Task E7_流式首帧前取消应归还预扣并记录失败用量()
+    {
+        var chat = new RecordingChatClient { CancelBeforeFirstChunk = true };
+        var quota = new StubQuotaReserver();
+        var usage = new FakeUsageStore();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in Client(chat, model: Model(dailyQuota: 5), quotaReserver: quota,
+                           usageStore: usage).ChatStreamAsync(Request(null, "你好")))
+            {
+            }
+        });
+
+        Assert.Single(chat.StreamCalls);
+        Assert.Equal("test-model", Assert.Single(quota.Released).ModelKey);
+        Assert.False(Assert.Single(usage.Entries).Success);
+    }
+
+    [Fact]
+    public async Task E7_上下文重置后主动停止应归还预扣()
+    {
+        var chatA = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        var first = await Client(chatA, store, model: Model() with { ModelKey = "model-a" })
+            .ChatAsync(Request(null, "第一句"));
+        var quota = new StubQuotaReserver();
+        var clientB = Client(new RecordingChatClient(), store,
+            model: Model() with { ModelKey = "model-b", DailyQuota = 5 }, quotaReserver: quota);
+
+        await foreach (var chunk in clientB.ChatStreamAsync(Request(first.SessionId, "第二句")))
+        {
+            Assert.Equal("context_reset", chunk.Phase);
+            break;
+        }
+
+        Assert.Equal("model-b", Assert.Single(quota.Released).ModelKey);
+    }
+
     // ── E-6：内容敏感词掩码 ────────────────────────────────────
 
     /// <summary>掩码桩：术语 → 别名的一次性/流式替换（滑窗正确性由宿主侧测试覆盖）</summary>
+    private sealed class FailSecondMasker : IAiContentMasker
+    {
+        private int _calls;
+
+        public Task<string> MaskAsync(string content, CancellationToken ct = default)
+        {
+            if (++_calls == 2)
+            {
+                throw new InvalidOperationException("掩码失败");
+            }
+            return Task.FromResult(content);
+        }
+
+        public Task<IAiStreamingMask> StartAsync(CancellationToken ct = default)
+            => Task.FromResult<IAiStreamingMask>(new ReplaceMasker.Streaming("机密", "***"));
+    }
+
+    private sealed class ThrowingStartMasker : IAiContentMasker
+    {
+        public Task<string> MaskAsync(string content, CancellationToken ct = default)
+            => Task.FromResult(content);
+
+        public Task<IAiStreamingMask> StartAsync(CancellationToken ct = default)
+            => throw new InvalidOperationException("掩码会话启动失败");
+    }
+
     private sealed class ReplaceMasker(string from, string to) : IAiContentMasker
     {
         public Task<string> MaskAsync(string content, CancellationToken ct = default)
@@ -1167,7 +1621,7 @@ public class AiTests
         public Task<IAiStreamingMask> StartAsync(CancellationToken ct = default)
             => Task.FromResult<IAiStreamingMask>(new Streaming(from, to));
 
-        private sealed class Streaming(string from, string to) : IAiStreamingMask
+        internal sealed class Streaming(string from, string to) : IAiStreamingMask
         {
             public string Push(string delta) => delta.Replace(from, to, StringComparison.Ordinal);
 

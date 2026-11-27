@@ -3,9 +3,6 @@ using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Application.Ai.Ports;
 
-/// <summary>服务端历史消息（只含模型需要的最小字段）</summary>
-public sealed record AiChatHistoryMessage(string Role, string Content);
-
 /// <summary>
 /// 会话上下文（读取侧）：<paramref name="ContextReset"/>=true 表示模型变更或超过活跃窗口，
 /// 调用方必须<b>不带</b>历史重开上下文（并向前端下发一次性提示）。

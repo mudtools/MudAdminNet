@@ -12,7 +12,10 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// 智能体仓储。所有写操作只执行 CAS SQL，事务边界由调用方负责；
 /// 发布时父聚合 Version 作为互斥哨兵，旧版归档与新版发布任一失败都会随根事务回滚。
 /// </summary>
-public sealed class SysAiAgentRepository(IFreeSql fsql, IIdGenerator idGenerator, TimeProvider timeProvider)
+public sealed class SysAiAgentRepository(
+    IFreeSql fsql,
+    IAiAgentKnowledgeStore knowledgeStore,
+    TimeProvider timeProvider)
     : ISysAiAgentRepository
 {
     public async Task<SysAiAgent?> GetAsync(long id, CancellationToken ct = default)
@@ -214,45 +217,12 @@ public sealed class SysAiAgentRepository(IFreeSql fsql, IIdGenerator idGenerator
         {
             throw new DomainException("只有草稿版本可以修改知识引用");
         }
-
-        await fsql.Delete<AgentKnowledgeRef>()
-            .Where(a => a.AgentVersionId == agentVersionId)
-            .ExecuteAffrowsAsync(ct);
-
-        var ids = knowledgeIds.Where(id => id > 0).Distinct().ToArray();
-        if (ids.Length == 0)
-        {
-            return;
-        }
-        var rows = ids.Select(knowledgeId => new AgentKnowledgeRef
-        {
-            Id = idGenerator.NextId(),
-            AgentVersionId = agentVersionId,
-            KnowledgeId = knowledgeId
-        }).ToArray();
-        await fsql.Insert(rows).ExecuteAffrowsAsync(ct);
+        await knowledgeStore.ReplaceAsync(agentVersionId, knowledgeIds, ct);
     }
 
-    public async Task<IReadOnlyList<long>> GetKnowledgeIdsAsync(long agentVersionId, CancellationToken ct = default)
-        => await fsql.Select<AgentKnowledgeRef>()
-            .Where(a => a.AgentVersionId == agentVersionId)
-            .OrderBy(a => a.KnowledgeId)
-            .ToListAsync(a => a.KnowledgeId, ct);
+    public Task<IReadOnlyList<long>> GetKnowledgeIdsAsync(long agentVersionId, CancellationToken ct = default)
+        => knowledgeStore.GetIdsAsync(agentVersionId, ct);
 
-    public async Task<bool> IsKnowledgeReferencedAsync(long knowledgeId, CancellationToken ct = default)
-    {
-        var versionIds = await fsql.Select<AgentKnowledgeRef>()
-            .Where(a => a.KnowledgeId == knowledgeId)
-            .ToListAsync(a => a.AgentVersionId, ct);
-        if (versionIds.Count == 0)
-        {
-            return false;
-        }
-        return await fsql.Select<SysAiAgentVersion>()
-            .InnerJoin<SysAiAgent>((version, agent) => version.AgentId == agent.Id)
-            .Where(version => versionIds.Contains(version.Id)
-                              && (version.Status == SysAiAgentVersion.Draft
-                                  || version.Status == SysAiAgentVersion.Published))
-            .AnyAsync(ct);
-    }
+    public Task<bool> IsKnowledgeReferencedAsync(long knowledgeId, CancellationToken ct = default)
+        => knowledgeStore.IsReferencedAsync(knowledgeId, ct);
 }

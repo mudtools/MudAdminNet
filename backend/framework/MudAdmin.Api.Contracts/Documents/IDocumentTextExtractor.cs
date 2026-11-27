@@ -18,11 +18,16 @@ public sealed record DocumentTextResult(string Text, bool Truncated, bool IsScan
 }
 
 /// <summary>
-/// 文档文本抽取端口（对话附件用）：按文件名后缀选择实现，只依赖契约。
+/// 文档文本抽取端口（对话附件与知识索引用）：按文件名后缀选择实现，只依赖契约。
 /// 实现见 <c>MudAdmin.Documents.Extraction.DocumentTextExtractor</c>。
 /// </summary>
+public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages);
+
 public interface IDocumentTextExtractor
 {
     /// <summary>解析文件内容为纯文本；不支持的类型/解析失败返回失败结果而不抛异常</summary>
     Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName, CancellationToken ct = default);
+
+    Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
+        DocumentExtractionLimits limits, CancellationToken ct = default);
 }

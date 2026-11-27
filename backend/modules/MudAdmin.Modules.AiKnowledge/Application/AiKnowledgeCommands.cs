@@ -1,0 +1,228 @@
+using Mediator;
+
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Dtos;
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Modules.AiKnowledge.Application;
+
+public sealed record AddAiKnowledgeCommand(AiKnowledgeBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record UpdateAiKnowledgeCommand(AiKnowledgeUpdateBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record SetAiKnowledgeStatusCommand(long Id, int Version, bool Enabled)
+    : ICommand<long>, ITransactionalCommand;
+public sealed record DeleteAiKnowledgeCommand(long Id, int Version) : ICommand<bool>, ITransactionalCommand;
+
+public sealed class AddAiKnowledgeCommandHandler(
+    IAiKnowledgeRepository repository,
+    IAiModelCatalog modelCatalog,
+    ICurrentUser currentUser) : ICommandHandler<AddAiKnowledgeCommand, long>
+{
+    public async ValueTask<long> Handle(AddAiKnowledgeCommand command, CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId ?? throw new ServiceException("请先登录");
+        await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, command.Body.EmbeddingModelKey, cancellationToken);
+        var entity = AiKnowledgeRow.Create(command.Body.Name, command.Body.Description,
+            command.Body.EmbeddingModelKey, userId);
+        await repository.AddAsync(entity, cancellationToken);
+        return entity.Id;
+    }
+}
+
+public sealed class UpdateAiKnowledgeCommandHandler(
+    IAiKnowledgeRepository repository,
+    IAiModelCatalog modelCatalog,
+    IAiAgentKnowledgeStore knowledgeStore,
+    TimeProvider timeProvider) : ICommandHandler<UpdateAiKnowledgeCommand, long>
+{
+    public async ValueTask<long> Handle(UpdateAiKnowledgeCommand command, CancellationToken cancellationToken)
+    {
+        var body = command.Body;
+        var entity = await repository.GetAsync(body.Id, cancellationToken)
+                     ?? throw new ServiceException("知识库不存在");
+        entity.MarkExpectedVersion(body.Version);
+        await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, body.EmbeddingModelKey, cancellationToken);
+        var modelChanged = !string.Equals(entity.EmbeddingModelKey, body.EmbeddingModelKey, StringComparison.Ordinal);
+        if (modelChanged && await knowledgeStore.IsReferencedAsync(entity.Id, cancellationToken))
+        {
+            throw new ServiceException("知识库仍被草稿或已发布智能体引用，不能更换 Embedding 模型");
+        }
+        entity.UpdateDetails(body.Name, body.Description);
+        entity.ChangeEmbeddingModel(body.EmbeddingModelKey);
+        if (!await repository.UpdateAsync(entity, modelChanged, timeProvider.GetUtcNow().UtcDateTime,
+                cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
+        return entity.Id;
+    }
+}
+
+public sealed class SetAiKnowledgeStatusCommandHandler(
+    IAiKnowledgeRepository repository,
+    TimeProvider timeProvider)
+    : ICommandHandler<SetAiKnowledgeStatusCommand, long>
+{
+    public async ValueTask<long> Handle(SetAiKnowledgeStatusCommand command, CancellationToken cancellationToken)
+    {
+        var entity = await repository.GetAsync(command.Id, cancellationToken)
+                     ?? throw new ServiceException("知识库不存在");
+        entity.MarkExpectedVersion(command.Version);
+        if (command.Enabled)
+        {
+            entity.Enable();
+        }
+        else
+        {
+            entity.Disable();
+        }
+        if (!await repository.UpdateAsync(entity, false, timeProvider.GetUtcNow().UtcDateTime,
+                cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
+        return entity.Id;
+    }
+}
+
+public sealed class DeleteAiKnowledgeCommandHandler(
+    IAiKnowledgeRepository repository,
+    IAiAgentKnowledgeStore knowledgeStore) : ICommandHandler<DeleteAiKnowledgeCommand, bool>
+{
+    public async ValueTask<bool> Handle(DeleteAiKnowledgeCommand command, CancellationToken cancellationToken)
+    {
+        var entity = await repository.GetAsync(command.Id, cancellationToken)
+                     ?? throw new ServiceException("知识库不存在");
+        entity.MarkExpectedVersion(command.Version);
+        if (await knowledgeStore.IsReferencedAsync(command.Id, cancellationToken))
+        {
+            throw new ServiceException("知识库仍被草稿或已发布智能体引用，不能删除");
+        }
+        return await repository.DeleteAsync(entity, cancellationToken);
+    }
+}
+
+public sealed record UploadAiKnowledgeDocumentCommand(long KnowledgeId, string FileName, string? ContentType,
+    long FileSize, Stream Content) : ICommand<AiKnowledgeDocumentVo>, ITransactionalCommand;
+
+public sealed class UploadAiKnowledgeDocumentCommandHandler(
+    IAiKnowledgeRepository repository,
+    IKnowledgeFileWriter fileWriter,
+    ICurrentUser currentUser,
+    IOptions<AiRagOptions> ragOptions) : ICommandHandler<UploadAiKnowledgeDocumentCommand, AiKnowledgeDocumentVo>
+{
+    public async ValueTask<AiKnowledgeDocumentVo> Handle(UploadAiKnowledgeDocumentCommand command,
+        CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId ?? throw new ServiceException("请先登录");
+        var limits = ragOptions.Value;
+        if (command.FileSize <= 0 || command.FileSize > limits.MaxDocumentBytes)
+        {
+            throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节");
+        }
+        var knowledge = await repository.GetAsync(command.KnowledgeId, cancellationToken)
+                         ?? throw new ServiceException("知识库不存在");
+        var stored = await fileWriter.WriteAsync(command.FileName, command.ContentType, command.FileSize,
+            command.Content, cancellationToken);
+        var document = AiKnowledgeDocument.Create(knowledge.Id, stored.OssId, stored.FileName,
+            stored.ContentType, stored.Size, userId);
+        await repository.AddDocumentAsync(document, cancellationToken);
+        return AiKnowledgeMapping.ToDocumentVo(document);
+    }
+}
+
+public sealed record ReprocessAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId)
+    : ICommand<bool>, ITransactionalCommand;
+
+public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
+    IAiKnowledgeRepository repository,
+    TimeProvider timeProvider) : ICommandHandler<ReprocessAiKnowledgeDocumentCommand, bool>
+{
+    public async ValueTask<bool> Handle(ReprocessAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
+        => await repository.ReprocessAsync(command.KnowledgeId, command.DocumentId,
+            timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+}
+
+public sealed record DeleteAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId)
+    : ICommand<bool>, ITransactionalCommand;
+
+public sealed class DeleteAiKnowledgeDocumentCommandHandler(IAiKnowledgeRepository repository)
+    : ICommandHandler<DeleteAiKnowledgeDocumentCommand, bool>
+{
+    public async ValueTask<bool> Handle(DeleteAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
+        => await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
+}
+
+public sealed record ClaimAiKnowledgeDocumentCommand(long DocumentId) : ICommand<AiKnowledgeIndexLease?>;
+
+public sealed class ClaimAiKnowledgeDocumentCommandHandler(
+    IAiKnowledgeRepository repository,
+    IOptions<AiRagOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<ClaimAiKnowledgeDocumentCommand, AiKnowledgeIndexLease?>
+{
+    public async ValueTask<AiKnowledgeIndexLease?> Handle(ClaimAiKnowledgeDocumentCommand command,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        return await repository.ClaimAsync(command.DocumentId, now, options.Value.IndexLeaseMinutes,
+            options.Value.MaxIndexAttempts, cancellationToken);
+    }
+}
+
+public sealed record CompleteAiKnowledgeDocumentCommand(
+    AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks) : ICommand<bool>, ITransactionalCommand;
+
+public sealed class CompleteAiKnowledgeDocumentCommandHandler(
+    IAiKnowledgeRepository repository,
+    TimeProvider timeProvider) : ICommandHandler<CompleteAiKnowledgeDocumentCommand, bool>
+{
+    public async ValueTask<bool> Handle(CompleteAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
+    {
+        var document = await repository.GetDocumentAsync(command.Lease.DocumentId, cancellationToken)
+                         ?? throw new ServiceException("知识文档不存在");
+        if (document.IndexGeneration != command.Lease.Generation
+            || document.LeaseUntil != command.Lease.LeaseUntil
+            || document.Status != AiKnowledgeDocumentStatus.Processing)
+        {
+            throw new ConcurrencyConflictException("文档索引租约或代次已变化");
+        }
+        await repository.ReplaceChunksAsync(document, command.Chunks.Select((chunk, index) =>
+            AiKnowledgeChunk.Create(document.Id, document.KnowledgeId, chunk.ChunkNo, chunk.Content,
+                chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray())).ToArray(),
+            timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+        return true;
+    }
+}
+
+public sealed record FailAiKnowledgeDocumentCommand(AiKnowledgeIndexLease Lease, string Error) : ICommand<bool>;
+
+public sealed class FailAiKnowledgeDocumentCommandHandler(IAiKnowledgeRepository repository)
+    : ICommandHandler<FailAiKnowledgeDocumentCommand, bool>
+{
+    public async ValueTask<bool> Handle(FailAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
+        => await repository.FailAsync(command.Lease, command.Error, cancellationToken);
+}
+
+internal static class EnsureAiEmbeddingModelAsync
+{
+    public static async Task InvokeAsync(IAiModelCatalog catalog, string modelKey, CancellationToken ct)
+    {
+        var model = await catalog.FindAsync(modelKey, ct);
+        if (model is null || !model.Enabled)
+        {
+            throw new ServiceException($"Embedding 模型'{modelKey}'不存在或未启用");
+        }
+        if (!string.Equals(model.ModelType, AiModelTypes.Embedding, StringComparison.OrdinalIgnoreCase)
+            || model.Dimension is not > 0)
+        {
+            throw new ServiceException("知识库只能使用已配置维度的 Embedding 模型");
+        }
+    }
+}

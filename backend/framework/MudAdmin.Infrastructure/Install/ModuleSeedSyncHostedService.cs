@@ -80,7 +80,8 @@ public sealed partial class ModuleSeedSyncHostedService(
                 fsql.CodeFirst.SyncStructure<SysAiPrompt>();
                 fsql.CodeFirst.SyncStructure<SysAiAgent>();
                 fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
-                fsql.CodeFirst.SyncStructure<AgentKnowledgeRef>();
+                await scope.ServiceProvider.GetRequiredService<IAiAgentKnowledgeStore>()
+                    .EnsureSchemaAsync(stoppingToken);
 
                 var aiSeeds = scope.ServiceProvider.GetRequiredService<AiAssetSeedBundle>();
                 await scope.ServiceProvider.GetRequiredService<AiAssetSeedService>()

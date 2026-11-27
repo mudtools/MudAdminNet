@@ -80,7 +80,7 @@ public sealed class PermissionCatalogTests
         "FlowDesignerController.HandlerResult",
         "FlowDesignerController.HandlerType",
         "FlowDesignerController.ListenerList",
-        "FlowDesignerController.NodeExt",
+        "FlowDesignerController.NodeExt",
         "WorkflowFormUploadController.Upload"
     };
 
@@ -89,7 +89,8 @@ public sealed class PermissionCatalogTests
     [
         typeof(Program).Assembly,
         typeof(MudAdmin.Modules.Demo.DemoModule).Assembly,
-        typeof(MudAdmin.Modules.Workflow.WorkflowModule).Assembly
+        typeof(MudAdmin.Modules.Workflow.WorkflowModule).Assembly,
+        typeof(MudAdmin.Modules.AiKnowledge.AiKnowledgeModule).Assembly
     ];
 
     /// <summary>动作 → 权限码集合（键为 Controller.Action，值按字母序）</summary>

@@ -44,6 +44,7 @@ try {
         'tests/MudAdmin.ContractTests',
         'tests/MudAdmin.UnitTests',
         'tests/MudAdmin.Modules.Demo.Tests',
+        'tests/MudAdmin.Modules.AiKnowledge.Tests',
         'tests/MudAdmin.Modules.Workflow.Tests'
     )
     foreach ($suite in $suites) {
@@ -66,7 +67,7 @@ try {
             'SseSessionConcurrencyTests', 'AuthenticationExtensionsTests',
             'CurrentUserScopeMiddlewareTests', 'SensitivePipelineTests', 'RepeatSubmitMiddlewareTests',
             'OperLogMiddlewareTests', 'WebPipelineTests', 'ObservabilityTests', 'OssS3EndpointTests',
-            'ForwardedHeadersTests', 'ClientIdCheckMiddlewareTests'
+            'ForwardedHeadersTests', 'ClientIdCheckMiddlewareTests', 'AiToolCatalogTests'
         ) | ForEach-Object { "FullyQualifiedName~$_" }
         Write-Host '== IntegrationTests(offline) ==' -ForegroundColor Cyan
         dotnet test 'tests/MudAdmin.IntegrationTests' --nologo --no-build `

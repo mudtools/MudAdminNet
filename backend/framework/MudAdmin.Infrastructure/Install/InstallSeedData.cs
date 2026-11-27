@@ -108,6 +108,8 @@ internal static class InstallSeedData
     private const long AiToolMenu = 1761400000000000137L;
     /// <summary>AI 提示词资产（M1 隐藏入口，设计器页面交付后再开放导航）</summary>
     private const long AiPromptMenu = 1761400000000000138L;
+    /// <summary>AI 知识库（独立 RAG 管理入口）</summary>
+    private const long AiKnowledgeMenu = 1761400000000000139L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;
@@ -154,6 +156,7 @@ internal static class InstallSeedData
                 new(SensitiveTermMenu, SystemDirId, "敏感词规则", 15, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
                 new(AiToolMenu, SystemDirId, "AI 工具授权", 16, "C", "ai-tool", "system/ai-tool/index", "ai:tool:list", "lucide:wrench", Hidden: true),
                 new(AiPromptMenu, SystemDirId, "AI 提示词资产", 17, "C", "ai-prompt", "system/ai-prompt/index", "ai:prompt:list", "lucide:notebook-pen", Hidden: true),
+                new(AiKnowledgeMenu, SystemDirId, "AI 知识库", 18, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text"),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -287,6 +290,18 @@ internal static class InstallSeedData
             Btn(1761400000000001081L, AiPromptMenu, "提示词新增", "ai:prompt:add", 2),
             Btn(1761400000000001082L, AiPromptMenu, "提示词修改", "ai:prompt:edit", 3),
             Btn(1761400000000001083L, AiPromptMenu, "提示词删除", "ai:prompt:remove", 4),
+            // AI 知识库（list 由菜单权限覆盖）
+            Btn(1761400000000001650L, AiKnowledgeMenu, "知识库查询", "ai:knowledge:query", 1),
+            Btn(1761400000000001651L, AiKnowledgeMenu, "知识库新增", "ai:knowledge:add", 2),
+            Btn(1761400000000001652L, AiKnowledgeMenu, "知识库修改", "ai:knowledge:edit", 3),
+            Btn(1761400000000001653L, AiKnowledgeMenu, "知识库状态", "ai:knowledge:status", 4),
+            Btn(1761400000000001654L, AiKnowledgeMenu, "知识库删除", "ai:knowledge:remove", 5),
+            Btn(1761400000000001655L, AiKnowledgeMenu, "知识文档查询", "ai:knowledge:document:list", 6),
+            Btn(1761400000000001656L, AiKnowledgeMenu, "知识文档上传", "ai:knowledge:document:upload", 7),
+            Btn(1761400000000001657L, AiKnowledgeMenu, "知识文档重建", "ai:knowledge:document:reprocess", 8),
+            Btn(1761400000000001658L, AiKnowledgeMenu, "知识文档删除", "ai:knowledge:document:remove", 9),
+            Btn(1761400000000001659L, AiKnowledgeMenu, "知识引用查询", "ai:knowledge:reference:list", 10),
+            Btn(1761400000000001660L, AiKnowledgeMenu, "知识原文读取", "ai:knowledge:read", 11),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),

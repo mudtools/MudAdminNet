@@ -3,6 +3,7 @@ using System.Reflection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 
+using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.ArchTests;
@@ -72,10 +73,9 @@ public class OperLogDeclarationArchitectureTests
     [Fact]
     public void 写操作接口必须显式声明业务类型与动作()
     {
-        var assembly = typeof(MudAdmin.Api.Controllers.System.SysUserController).Assembly;
         var violations = new List<string>();
 
-        foreach (var controller in EnumerateControllers(assembly))
+        foreach (var controller in EnumerateControllers())
         {
             foreach (var method in EnumerateWriteActions(controller))
             {
@@ -110,10 +110,9 @@ public class OperLogDeclarationArchitectureTests
     [Fact]
     public void 查询接口必须动作级声明业务类型与动作()
     {
-        var assembly = typeof(MudAdmin.Api.Controllers.System.SysUserController).Assembly;
         var violations = new List<string>();
 
-        foreach (var controller in EnumerateControllers(assembly))
+        foreach (var controller in EnumerateControllers())
         {
             foreach (var method in EnumerateQueryActions(controller))
             {
@@ -148,8 +147,7 @@ public class OperLogDeclarationArchitectureTests
     [Fact]
     public void 查询豁免清单不得引用不存在的查询操作()
     {
-        var assembly = typeof(MudAdmin.Api.Controllers.System.SysUserController).Assembly;
-        var actual = EnumerateControllers(assembly)
+        var actual = EnumerateControllers()
             .SelectMany(controller => EnumerateQueryActions(controller).Select(method => KeyOf(controller, method)))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -161,8 +159,7 @@ public class OperLogDeclarationArchitectureTests
     [Fact]
     public void 豁免清单不得引用不存在的写操作()
     {
-        var assembly = typeof(MudAdmin.Api.Controllers.System.SysUserController).Assembly;
-        var actual = EnumerateControllers(assembly)
+        var actual = EnumerateControllers()
             .SelectMany(controller => EnumerateWriteActions(controller).Select(method => KeyOf(controller, method)))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -171,8 +168,14 @@ public class OperLogDeclarationArchitectureTests
             "操作日志豁免清单已失效（对应端点不存在或其已不再是写操作），请清理：\n" + string.Join("\n", stale));
     }
 
-    private static IEnumerable<Type> EnumerateControllers(Assembly assembly)
-        => assembly.GetTypes().Where(static type => !type.IsAbstract && typeof(ControllerBase).IsAssignableFrom(type));
+    private static IEnumerable<Type> EnumerateControllers()
+        => new[]
+            {
+                typeof(MudAdmin.Api.Controllers.System.SysUserController).Assembly,
+                typeof(AiKnowledgeModule).Assembly
+            }
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(static type => !type.IsAbstract && typeof(ControllerBase).IsAssignableFrom(type));
 
     private static IEnumerable<MethodInfo> EnumerateWriteActions(Type controller)
         => controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
