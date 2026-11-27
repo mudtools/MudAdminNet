@@ -16,9 +16,17 @@
       "types": "./src/access/index.d.ts",
       "default": "./src/access/index.ts"
     },
+    "./auth": {
+      "types": "./src/auth/index.d.ts",
+      "default": "./src/auth/index.ts"
+    },
     "./fallback": {
       "types": "./src/fallback/index.d.ts",
       "default": "./src/fallback/index.ts"
+    },
+    "./profile": {
+      "types": "./src/profile/index.d.ts",
+      "default": "./src/profile/index.ts"
     },
     "./router": {
       "types": "./src/router/index.d.ts",

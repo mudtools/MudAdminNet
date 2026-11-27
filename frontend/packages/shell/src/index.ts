@@ -3,6 +3,7 @@ export {
   registerAccessDirective,
   useAccess,
 } from './access/index.js';
+export { AuthFormShell, type AuthFormShellProps } from './auth/index.js';
 export { createShell, type ShellOptions } from './context.js';
 export { Fallback, type FallbackProps } from './fallback/index.js';
 export {
@@ -31,3 +32,17 @@ export {
   useOpenPreferences,
   UserDropdown,
 } from './layouts/widgets/index.js';
+export {
+  type ProfileBinding,
+  ProfileBindingsCard,
+  ProfilePage,
+  type ProfileProvider,
+  type ProfileSummary,
+  ProfileSummaryCard,
+} from './profile/index.js';
+export {
+  generateAccessible,
+  type GenerateMenuAndRoutesOptions,
+  generateMenus,
+  type RouteMeta,
+} from './router/index.js';

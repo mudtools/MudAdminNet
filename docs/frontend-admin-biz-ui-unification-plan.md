@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.3（2026-11-27，P2-4 路由生成下沉完成，见 §12.4） |
+| 文档版本 | v1.4（2026-11-27，P2-5 认证/个人中心骨架共享完成，见 §12.3） |
 | 文档定位 | `docs/frontend-split-implementation-plan.md` F0~F4 之后的增量收敛方案（记为 F5），只解决「同一底座、不同菜单」未闭环的部分 |
 | 适用约束 | 不新增应用、不引入微前端/iframe 套壳、不推翻 9 包决策；所有共享能力以子路径出口扩展 |
 | 依据 | 本仓库前端源码核验；`docs/frontend-split-implementation-plan.md` §2.3 / §5.2；`docs/frontend-form-ui-consistency-plan.md` |
@@ -387,7 +387,7 @@ export default defineConfig(async () => ({
 | --- | --- | --- |
 | P2-1 | `@mud/ui/grid` 下沉（vxe 封装） | 业务端确认需要 vxe 列表；体积基线可接受 —— **已完成（§12.2）** |
 | P2-2 | `generateAccess` 下沉 `@mud/shell/router` | 两端路由测试迁移完成 —— **已完成（§12.4）** |
-| P2-3 | 认证页/个人中心/403/404 共享（Provider 注入 API） | 两端 API 契约稳定 —— 403/404 **已完成**，其余待办（§12.3） |
+| P2-3 | 认证页/个人中心/403/404 共享（Provider 注入 API） | 两端 API 契约稳定 —— **已完成（§12.3）** |
 | P2-4 | 视觉回归：两端同组件截图 + CSS 变量断言 | P1 完成 —— 手工矩阵保留（§6.3） |
 | P2-5 | 产物门禁扩展：biz 禁止 `vxe-vendor` 等 | P1 完成 —— **已由 `check-artifacts` 覆盖（§12.4）** |
 
@@ -636,7 +636,7 @@ node scripts/check-size.mjs --update
 1. `@mud/ui/grid`（vxe 封装）下沉与 biz 体积专项 —— **已完成**（§12）。
 2. `generateAccess` 下沉（需先迁移 `@/utils/generateMenus` 等纯函数）—— **已完成**（§12.5）。
 3. `@mud/workflow/views` 列表页 `Page` + `SearchForm` 外壳统一（D12）—— **已完成**（§12.2）。
-4. 认证页/个人中心/403/404 共享（ProfileProvider 注入 API）—— 403/404 **已完成**，认证/个人中心 **待办**（§12.3）。
+4. 认证页/个人中心/403/404 共享（ProfileProvider 注入 API）—— **已完成**（§12.3）。
 5. biz 首屏体积优化：为业务端单独配置 antd 组件按需与 vendor 分组 —— **已完成第一版**（§12.1）。
 
 ---
@@ -665,9 +665,19 @@ node scripts/check-size.mjs --update
 - **workflow**：`WorkflowTaskView`、`LeaveApplicationsView` 增加 `#filters` 命名插槽（默认内容保持原样，移动端零变化）；home 新增 `views/workflow/**` 包装页（4 个任务列表 + 请假申请），统一使用 `Page` + `SearchForm`，并把 `sharedPages` 中对应映射移除交给本地包装页。admin 另有 `TaskWorkbench`（本身已用 `Page`），不受影响。
 - **403/404**：`admin/src/components/fallback/*` 下沉 `@mud/shell/fallback`；admin 转发、home 的 `_core/fallback` 改为使用 shell `Fallback` + 自定义 action，两端兜底页同源。
 
-### 12.3 剩余项：P2-5 认证页/个人中心
+### 12.3 P2-5 认证页/个人中心骨架共享（已完成）
 
-**P2-5 认证页/个人中心（部分待办）**：认证页视觉外壳（`AuthPageLayout`）与 403/404 已共享；登录流程（验证码/票据/社交登录）与个人中心（资料/绑定/设备/安全）仍各自实现。共享需要 `ProfileProvider`/`AuthProvider` 接口与两端 API 注入，且 admin 个人中心是「左资料 + 右 Tab」双栏结构、home 是单列卡片，属于页面级重构，不适合与路由下沉混做。
+**认证页**：新增 `@mud/shell/auth` 的 `AuthFormShell`（加载态 + 错误/信息提示 + 默认插槽），admin 与 home 的 `login.vue` 均改为使用它；标题、表单字段、验证码、OAuth、记住我等业务逻辑仍由各端注入。403/404 已下沉 `@mud/shell/fallback`。
+
+**个人中心**：新增 `@mud/shell/profile`：
+- `ProfileProvider`（`loadSummary / loadBindings / unbind`）与 `ProfileSummary`、`ProfileBinding` 契约；
+- `ProfileSummaryCard`、`ProfileBindingsCard`、`ProfilePage`（Page 骨架 + 加载/错误/解绑交互）。
+
+接入：
+- home `views/profile` 改为薄适配器（home API → Provider），页面完全由 shell 骨架渲染；
+- admin `profile-panel` 改用共享 `ProfileSummaryCard`（保留 CropperAvatar 上传与诗词副标题插槽），右侧设置/设备/安全 Tab 仍由 admin 实现。
+
+未迁移：admin 的渠道绑定目录（平台绑定/解绑目录，与 home 的「已绑定账号列表」语义不同）保留原实现。
 
 ---
 
@@ -694,7 +704,7 @@ node scripts/check-size.mjs --update
 | 串行单测 | shell 5、home 56、admin 273、core/ui/workflow/app 全绿 |
 | 四个构建 | 全部成功 |
 | `check:artifacts` | 4/4 通过 |
-| `check:size` | 通过（biz 555.0 / 833.3 KiB，较基线 100.2%，在 5% 容差内） |
+| `check:size` | 通过（biz 555.0 / 833.8 KiB，较基线 100.2%，在 5% 容差内） |
 
 ### 12.6 P2 验证结果
 
