@@ -1,4 +1,5 @@
 export * from './http/index.js';
+export type { RouteMenu, RouteMenuMeta } from './menu.js';
 export type { SSEMessage } from './sse/index.js';
 export type { DictData, NotificationItem } from './system.js';
 export type {

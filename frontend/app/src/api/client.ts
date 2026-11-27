@@ -15,6 +15,7 @@ import type {
   TaskKind,
   WorkflowTaskRecord,
 } from '@/types/mobile';
+import type { RouteMenu } from '@mud/contracts';
 import type { ApplicationRuntime } from '@mud/core';
 import type { BasicUserInfo } from '@mud/foundation';
 
@@ -215,6 +216,13 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
           errorMessageMode: 'none',
         },
       );
+    },
+    /**
+     * 本端授权路由（deviceType=app 由服务端按菜单 Mobile 标记剪枝）。
+     * 只用于首页入口目录与深链许可判断，不注册动态路由。
+     */
+    async routers() {
+      return client.get<RouteMenu[]>('/system/menu/getRouters');
     },
     async tasks(kind: TaskKind, query: PageQuery) {
       return client.get<PageResult<WorkflowTaskRecord>>(taskEndpoints[kind], {

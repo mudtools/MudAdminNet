@@ -44,12 +44,13 @@ public sealed class GetSysMenuTreeSelectQueryHandler(IFreeSql fsql, ICurrentUser
     public async ValueTask<IReadOnlyList<SysMenuTreeVo>> Handle(GetSysMenuTreeSelectQuery query, CancellationToken cancellationToken)
     {
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, false,
-            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, cancellationToken);
+            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, cancellationToken,
+            domain: query.Domain);
         return SysMenuPresentation.BuildTree(menus.Select(MenuQueries.Map).ToList());
     }
 }
 
-/// <summary>角色菜单树 Handler（对应源 roleMenuTreeselect：checkedKeys + 当前用户可见菜单树）</summary>
+/// <summary>角色菜单树 Handler（对应源 roleMenuTreeselect：checkedKeys + 当前用户可见菜单树，按域裁剪）</summary>
 public sealed class GetRoleMenuTreeSelectQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
@@ -62,9 +63,11 @@ public sealed class GetRoleMenuTreeSelectQueryHandler(
         var role = await roleRepository.GetAsync(query.RoleId, cancellationToken);
         var checkedKeys = role is null
             ? []
-            : await menuReader.GetRoleMenuIdsAsync(query.RoleId, role.MenuCheckStrictly == true, cancellationToken);
+            : await menuReader.GetRoleMenuIdsAsync(query.RoleId, role.MenuCheckStrictly == true, query.Domain,
+                cancellationToken);
 
-        var menus = await MenuQueries.LoadAsync(fsql, currentUser, false, null, null, null, null, null, cancellationToken);
+        var menus = await MenuQueries.LoadAsync(fsql, currentUser, false, null, null, null, null, null,
+            cancellationToken, domain: query.Domain);
         return new SysRoleMenuTreeVo
         {
             CheckedKeys = checkedKeys,

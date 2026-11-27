@@ -13,6 +13,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Controllers.Monitor;
 using MudAdmin.Api.Controllers.Push;
+using MudAdmin.Api.Controllers.System;
 using MudAdmin.Api.Controllers.Workflow;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Context;
@@ -264,6 +265,10 @@ public class ClientIdCheckMiddlewareTests
     [InlineData(typeof(SysUserOnlineController), nameof(SysUserOnlineController.RemovePushToken), "biz", "app", true)]
     [InlineData(typeof(SysUserOnlineController), nameof(SysUserOnlineController.RegisterPushToken), "biz", "pc", false)]
     [InlineData(typeof(SysUserOnlineController), nameof(SysUserOnlineController.RemovePushToken), "admin", "app", false)]
+    // APP 首页入口目录依赖 getRouters（deviceType=app 由 Handler 按 Mobile 剪枝）
+    [InlineData(typeof(SysMenuController), nameof(SysMenuController.GetRouters), "biz", "app", true)]
+    [InlineData(typeof(SysMenuController), nameof(SysMenuController.GetRouters), "biz", "pc", true)]
+    [InlineData(typeof(SysMenuController), nameof(SysMenuController.GetRouters), "admin", "pc", true)]
     public async Task 实时连接表单附件与推送端点按真实客户端声明放行(
         Type controller, string action, string domain, string device, bool expected)
     {
@@ -310,8 +315,11 @@ public class ClientIdCheckMiddlewareTests
         }
 
         var appRules = SysClient.SplitRules(clients["app"].AccessPath, SysClient.NormalizeAccessPath);
-        Assert.False(ClientPolicyMatcher.MatchAnyPath(appRules, "/system/menu/getRouters"));
+        // APP 首页入口目录由 getRouters（deviceType=app 剪枝）驱动，必须放行
+        Assert.True(ClientPolicyMatcher.MatchAnyPath(appRules, "/system/menu/getRouters"));
         Assert.False(ClientPolicyMatcher.MatchAnyPath(appRules, "/workflow/leave/list"));
+        // 治理接口不得因放行 getRouters 而扩大
+        Assert.False(ClientPolicyMatcher.MatchAnyPath(appRules, "/system/menu/list"));
     }
 
     private sealed class GovernanceController

@@ -42,8 +42,12 @@ public interface ISysRoleRepository
     /// <summary>读取角色已授权菜单ID</summary>
     Task<IReadOnlyList<long>> GetMenuIdsAsync(long roleId, CancellationToken ct = default);
 
-    /// <summary>重建角色菜单授权（先清后插，源 insertRoleMenu 语义）</summary>
-    Task ReplaceMenusAsync(long roleId, IReadOnlyCollection<long> menuIds, CancellationToken ct = default);
+    /// <summary>
+    /// 按域重建角色菜单授权：只清理该角色在 <paramref name="domain"/> 域内的关联后插入本次集合，
+    /// 另一域既有授权保持不变（域真相源为 sys_menu.domain）。
+    /// </summary>
+    Task ReplaceMenusAsync(long roleId, string domain, IReadOnlyCollection<long> menuIds,
+        CancellationToken ct = default);
 
     /// <summary>读取角色自定义数据权限部门ID</summary>
     Task<IReadOnlyList<long>> GetDeptIdsAsync(long roleId, CancellationToken ct = default);

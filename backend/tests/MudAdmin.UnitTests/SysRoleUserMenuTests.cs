@@ -42,7 +42,7 @@ public class SysRoleCommandHandlerTests
     }
 
     [Fact]
-    public async Task 新增角色应写入菜单授权()
+    public async Task 新增角色只落基础信息不写菜单授权()
     {
         var repository = Substitute.For<ISysRoleRepository>();
         repository.ExistsByNameAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>()).Returns(false);
@@ -53,14 +53,14 @@ public class SysRoleCommandHandlerTests
         {
             RoleName = "普通角色",
             RoleKey = "common",
-            RoleSort = 2,
-            MenuIds = [1, 2, 3]
+            RoleSort = 2
         }), CancellationToken.None);
 
         await repository.Received(1).AddAsync(Arg.Is<SysRole>(r => r.RoleKey == "common"),
             Arg.Any<CancellationToken>());
-        await repository.Received(1).ReplaceMenusAsync(Arg.Any<long>(),
-            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 3), Arg.Any<CancellationToken>());
+        // 菜单授权改由 PUT /system/role/menus 按域完成，新增不再写关联表
+        await repository.DidNotReceive().ReplaceMenusAsync(Arg.Any<long>(), Arg.Any<string>(),
+            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -765,11 +765,13 @@ public class SysUserRoleDomainTests
     public void 角色数据范围非法应违例()
     {
         var role = SysRole.Create("普通角色", "common", 1, "1", true, true, SystemConstants.Normal, null);
-        Assert.Throws<DomainException>(() => role.UpdatePermissionSettings("9", null, null));
+        Assert.Throws<DomainException>(() => role.UpdateDataScopeSettings("9", null));
 
-        role.UpdatePermissionSettings("2", false, false);
+        role.UpdateDataScopeSettings("2", false);
+        role.UpdateMenuSettings(false);
         Assert.Equal("2", role.DataScope);
         Assert.False(role.MenuCheckStrictly);
+        Assert.False(role.DeptCheckStrictly);
     }
 
     [Fact]
@@ -871,61 +873,93 @@ public class SysSessionHookTests
     }
 
     [Fact]
-    public async Task 修改角色权限成功应刷新该角色在线会话()
+    public async Task 按域重建菜单授权成功应刷新该角色在线会话并回传新版本()
     {
         var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
         role.RoleId = 9;
+        role.Version = 1;
         var repository = Substitute.For<ISysRoleRepository>();
         repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
-        repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>()).Returns(true);
+        repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                call.Arg<SysRole>().Version = 2;
+                return true;
+            });
         var menuReader = Substitute.For<ISysMenuReader>();
-        menuReader.CountExistingAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
-            .Returns(2);
+        menuReader.CountInDomainAsync(SysMenuDomains.Admin, Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>()).Returns(2);
         var sessionManager = Substitute.For<IUserSessionManager>();
 
-        var handler = new UpdateSysRolePermissionCommandHandler(repository, menuReader, Admin(), sessionManager);
-        await handler.Handle(new UpdateSysRolePermissionCommand(new SysRoleBo
+        var handler = new UpdateSysRoleMenusCommandHandler(repository, menuReader, Admin(), sessionManager);
+        var version = await handler.Handle(new UpdateSysRoleMenusCommand(new SysRoleMenusBo
         {
-                Version = 1,
+            Version = 1,
             RoleId = 9,
             RoleName = "普通角色",
-            RoleKey = "common",
-            DataScope = "2",
-            MenuIds = [1, 2],
-            DeptIds = [10]
+            Domain = SysMenuDomains.Admin,
+            MenuIds = [1, 2]
         }), CancellationToken.None);
 
+        Assert.Equal(2, version);
+        await repository.Received(1).ReplaceMenusAsync(9, SysMenuDomains.Admin,
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 2), Arg.Any<CancellationToken>());
         await sessionManager.Received(1).RefreshByRoleAsync(9, Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task 修改角色权限含不存在菜单应拒绝()
+    public async Task 按域重建菜单授权含域外或不存在菜单应拒绝()
     {
         var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
         role.RoleId = 9;
+        role.Version = 1;
         var repository = Substitute.For<ISysRoleRepository>();
         repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
         repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>()).Returns(true);
         var menuReader = Substitute.For<ISysMenuReader>();
-        menuReader.CountExistingAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
-            .Returns(1);
+        menuReader.CountInDomainAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>()).Returns(1);
 
-        var handler = new UpdateSysRolePermissionCommandHandler(repository, menuReader, Admin(),
+        var handler = new UpdateSysRoleMenusCommandHandler(repository, menuReader, Admin(),
             Substitute.For<IUserSessionManager>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
-            await handler.Handle(new UpdateSysRolePermissionCommand(new SysRoleBo
+            await handler.Handle(new UpdateSysRoleMenusCommand(new SysRoleMenusBo
             {
                 Version = 1,
                 RoleId = 9,
                 RoleName = "普通角色",
-                RoleKey = "common",
-                DataScope = "2",
+                Domain = SysMenuDomains.Admin,
                 MenuIds = [1, 999]
             }), CancellationToken.None));
 
-        Assert.Equal("包含不存在或已删除的菜单", ex.Message);
-        await repository.DidNotReceive().ReplaceMenusAsync(Arg.Any<long>(),
+        Assert.Equal("包含不存在、已删除或不属于该域的菜单", ex.Message);
+        await repository.DidNotReceive().ReplaceMenusAsync(Arg.Any<long>(), Arg.Any<string>(),
             Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 数据权限非自定义档位应清空部门集合()
+    {
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
+        role.RoleId = 9;
+        role.Version = 1;
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
+        repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        var handler = new UpdateSysRoleDataScopeCommandHandler(repository, Admin(),
+            Substitute.For<IUserSessionManager>());
+        await handler.Handle(new UpdateSysRoleDataScopeCommand(new SysRoleDataScopeBo
+        {
+            Version = 1,
+            RoleId = 9,
+            RoleName = "普通角色",
+            DataScope = "5",
+            DeptIds = [10, 11]
+        }), CancellationToken.None);
+
+        await repository.Received(1).ReplaceDeptScopesAsync(9,
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 0), Arg.Any<CancellationToken>());
     }
 
     [Fact]

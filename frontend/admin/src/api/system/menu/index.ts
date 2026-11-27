@@ -1,4 +1,5 @@
 import type { ID, IDS } from '@/api/common';
+import type { MenuDomain } from '@mud/foundation';
 
 import type { Menu, MenuOption, MenuQuery, MenuResp } from './model';
 
@@ -54,20 +55,26 @@ export function menuRemove(menuIds: IDS) {
 }
 
 /**
- * 返回对应角色的菜单
- * @param roleId id
+ * 返回对应角色在指定域的菜单树与勾选集合
+ * @param roleId 角色id
+ * @param domain 菜单所属域（admin/biz）
  * @returns resp
  */
-export function roleMenuTreeSelect(roleId: ID) {
-  return runtime.http.get<MenuResp>(`${Api.roleMenuTree}/${roleId}`);
+export function roleMenuTreeSelect(roleId: ID, domain: MenuDomain) {
+  return runtime.http.get<MenuResp>(`${Api.roleMenuTree}/${roleId}`, {
+    params: { domain },
+  });
 }
 
 /**
- * 下拉框使用  返回所有的菜单
+ * 下拉框使用  返回所有的菜单（可按域裁剪）
+ * @param domain 菜单所属域
  * @returns []
  */
-export function menuTreeSelect() {
-  return runtime.http.get<MenuOption[]>(Api.menuTreeSelect);
+export function menuTreeSelect(domain?: MenuDomain) {
+  return runtime.http.get<MenuOption[]>(Api.menuTreeSelect, {
+    params: domain ? { domain } : undefined,
+  });
 }
 
 /**

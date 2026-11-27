@@ -126,9 +126,20 @@ public sealed class SysRoleRepository(
     public async Task<IReadOnlyList<long>> GetMenuIdsAsync(long roleId, CancellationToken ct = default)
         => await ScopedSelectMenu().Where(a => a.RoleId == roleId).ToListAsync(a => a.MenuId, ct);
 
-    public async Task ReplaceMenusAsync(long roleId, IReadOnlyCollection<long> menuIds, CancellationToken ct = default)
+    public async Task ReplaceMenusAsync(long roleId, string domain, IReadOnlyCollection<long> menuIds,
+        CancellationToken ct = default)
     {
-        await DeleteMenuLinksAsync([roleId], ct);
+        // 域真相源是 sys_menu.domain：先取该域菜单集合，再只清理本角色在该域上的关联，
+        // 另一域的既有授权不受影响。
+        var domainMenuIds = await fsql.Select<SysMenu>()
+            .Where(a => a.Domain == domain)
+            .ToListAsync(a => a.MenuId, ct);
+        if (domainMenuIds.Count > 0)
+        {
+            await fsql.Delete<SysRoleMenu>()
+                .Where(a => a.RoleId == roleId && domainMenuIds.Contains(a.MenuId))
+                .ExecuteAffrowsAsync(ct);
+        }
 
         var rows = (menuIds as long[] ?? menuIds.ToArray())
             .Distinct()

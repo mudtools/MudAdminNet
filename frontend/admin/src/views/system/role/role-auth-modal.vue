@@ -1,66 +1,114 @@
 <script setup lang="ts">
 import type { MenuOption } from '@/api/system/menu/model';
 import type { DeptOption } from '@/api/system/role/model';
+import type {MenuDomain} from '@mud/foundation';
 
-import { nextTick, ref } from 'vue';
+import { nextTick, reactive, ref, watch } from 'vue';
 
 import { roleMenuTreeSelect } from '@/api/system/menu';
-import { roleDeptTree, roleInfo, roleSetPermissions } from '@/api/system/role';
+import {
+  roleDeptTree,
+  roleInfo,
+  roleSetDataScope,
+  roleSetMenus,
+} from '@/api/system/role';
 import { useVbenModal } from '@/components';
 import { MenuSelectTable, TreeSelectPanel } from '@/components/tree';
 import { $t } from '@/locales';
-import { cloneDeep, eachTree, findGroupParentIds } from '@/utils';
+import { cloneDeep, eachTree } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { Descriptions, DescriptionsItem, Segmented, Select } from 'antdv-next';
-import { uniq } from 'lodash-es';
+import { MENU_DOMAINS  } from '@mud/foundation';
+import {
+  Button,
+  Descriptions,
+  DescriptionsItem,
+  Segmented,
+  Select,
+} from 'antdv-next';
 
+import { resolveDeptScopeIds } from './auth-payload';
 import { authScopeOptions } from './data';
 
 const emit = defineEmits<{ reload: [] }>();
 
-const activeTab = ref<string>('menu');
-const tabOptions = [
-  { label: '菜单权限', value: 'menu' },
+/**
+ * 一级三页签：管理端菜单 / 业务端·APP 菜单 / 数据权限。
+ * 菜单按域裁剪、按域独立保存（只替换本域关联），数据权限与菜单授权解耦。
+ * 保存接口会回传新版本号，这里写回表单，保证连续保存多个页签不会撞乐观锁。
+ */
+type TabKey = 'data' | MenuDomain;
+
+const activeTab = ref<TabKey>(MENU_DOMAINS.admin);
+const tabOptions: { label: string; value: TabKey }[] = [
+  { label: '管理端菜单', value: MENU_DOMAINS.admin },
+  { label: '业务端·APP 菜单', value: MENU_DOMAINS.biz },
   { label: '数据权限', value: 'data' },
 ];
+const menuDomains: MenuDomain[] = [MENU_DOMAINS.admin, MENU_DOMAINS.biz];
 
 interface RolePermissionData {
   roleId?: number | string;
   roleKey?: string;
   roleName?: string;
-  // 菜单权限
+  /** 菜单树选择项是否关联显示（角色级，两域共用一个值） */
   menuCheckStrictly: boolean;
-  // 数据权限
   dataScope?: string;
   deptCheckStrictly: boolean;
   deptIds: (number | string)[];
-  // 乐观锁版本号（编辑提交回传做强 CAS）
+  /** 乐观锁版本号（每次保存后由接口回传的最新值覆盖） */
   version?: number;
 }
 
 function getDefaultValues(): RolePermissionData {
   return {
-    menuCheckStrictly: true,
     deptCheckStrictly: true,
     deptIds: [],
+    menuCheckStrictly: true,
   };
 }
 
 const formData = ref<RolePermissionData>(getDefaultValues());
 
-// 菜单权限
-const menuTree = ref<MenuOption[]>([]);
-const menuCheckedKeys = ref<(number | string)[]>([]);
-const menuSelectRef = ref<InstanceType<typeof MenuSelectTable>>();
+interface DomainMenuState {
+  checkedKeys: (number | string)[];
+  loaded: boolean;
+  menus: MenuOption[];
+}
+
+const menuStates = reactive<Record<MenuDomain, DomainMenuState>>({
+  [MENU_DOMAINS.admin]: { checkedKeys: [], loaded: false, menus: [] },
+  [MENU_DOMAINS.biz]: { checkedKeys: [], loaded: false, menus: [] },
+});
+
+const adminTableRef = ref<InstanceType<typeof MenuSelectTable>>();
+const bizTableRef = ref<InstanceType<typeof MenuSelectTable>>();
+
+function tableRefOf(domain: MenuDomain) {
+  return domain === MENU_DOMAINS.admin ? adminTableRef : bizTableRef;
+}
+
+function checkedKeysOf(domain: MenuDomain): (number | string)[] {
+  return (
+    tableRefOf(domain).value?.getCheckedKeys?.() ??
+    menuStates[domain].checkedKeys
+  );
+}
 
 // 数据权限
 let deptTreeData: DeptOption[] = [];
 const deptTree = ref<DeptOption[]>([]);
 
+const saving = ref(false);
+
 function customFormValueGetter() {
   return JSON.stringify({
     formData: formData.value,
-    menuIds: menuSelectRef.value?.getCheckedKeys?.() ?? menuCheckedKeys.value,
+    menu: menuDomains.map((domain) => ({
+      domain,
+      keys: menuStates[domain].loaded
+        ? checkedKeysOf(domain)
+        : menuStates[domain].checkedKeys,
+    })),
   });
 }
 
@@ -72,23 +120,27 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
 );
 
 const [BasicModal, modalApi] = useVbenModal({
-  width: 800,
+  width: 820,
   fullscreenButton: true,
   onBeforeClose,
-  onConfirm: handleConfirm,
+  onConfirm: handleClose,
   onClosed: handleClosed,
   onOpenChange: async (isOpen) => {
     if (!isOpen) {
       return null;
     }
     modalApi.modalLoading(true);
-    activeTab.value = 'menu';
+    activeTab.value = MENU_DOMAINS.admin;
+    for (const domain of menuDomains) {
+      menuStates[domain].loaded = false;
+      menuStates[domain].menus = [];
+      menuStates[domain].checkedKeys = [];
+    }
 
     const { id } = modalApi.getData() as { id: number | string };
 
-    const [record, menuResp, deptResp] = await Promise.all([
+    const [record, deptResp] = await Promise.all([
       roleInfo(id),
-      roleMenuTreeSelect(id),
       roleDeptTree(id),
     ]);
 
@@ -103,72 +155,123 @@ const [BasicModal, modalApi] = useVbenModal({
       version: record.version,
     };
 
-    // 菜单树
-    eachTree(menuResp.menus, (node) => {
-      node.label = $t(node.label);
-    });
-    menuTree.value = menuResp.menus;
-    await nextTick();
-    menuCheckedKeys.value = menuResp.checkedKeys;
-    await nextTick();
-
-    // 部门树
     deptTreeData = deptResp.depts;
     deptTree.value = deptResp.depts;
 
+    await ensureMenuTree(MENU_DOMAINS.admin);
     await markInitialized();
     modalApi.modalLoading(false);
   },
 });
 
-async function handleConfirm() {
+/** 按域懒加载授权树（每个页签一次请求，树与勾选集合都只含本域） */
+async function ensureMenuTree(domain: MenuDomain) {
+  const state = menuStates[domain];
+  if (state.loaded || formData.value.roleId == null) {
+    return;
+  }
+  const resp = await roleMenuTreeSelect(formData.value.roleId, domain);
+  eachTree(resp.menus, (node) => {
+    node.label = $t(node.label);
+  });
+  state.menus = resp.menus;
+  await nextTick();
+  state.checkedKeys = resp.checkedKeys;
+  state.loaded = true;
+}
+
+watch(activeTab, (value) => {
+  if (value !== 'data') {
+    void ensureMenuTree(value);
+  }
+});
+
+function handleClose() {
+  modalApi.close();
+}
+
+function handleMenuCheckStrictlyChange(value: boolean) {
+  formData.value.menuCheckStrictly = value;
+}
+
+async function saveMenus(domain: MenuDomain) {
+  const roleId = formData.value.roleId;
+  if (roleId == null) {
+    return;
+  }
+  saving.value = true;
   try {
-    modalApi.lock(true);
-
-    const data = cloneDeep(formData.value);
-
-    // 收集菜单权限
-    const menuIds = menuSelectRef.value?.getCheckedKeys?.() ?? [];
-    (data as any).menuIds = menuIds;
-
-    // 处理数据权限
-    if (data.dataScope === '2') {
-      let { deptIds, deptCheckStrictly } = data;
-      if (deptCheckStrictly) {
-        const parentIds = findGroupParentIds(
-          deptTreeData,
-          deptIds as number[],
-          { id: 'id' },
-        );
-        deptIds = uniq([...parentIds, ...deptIds]);
-      }
-      data.deptIds = deptIds;
-    } else {
-      data.deptIds = [];
-    }
-
-    await roleSetPermissions(data);
+    const version = await roleSetMenus({
+      domain,
+      menuCheckStrictly: formData.value.menuCheckStrictly,
+      menuIds: checkedKeysOf(domain),
+      roleId,
+      roleName: formData.value.roleName,
+      version: formData.value.version,
+    });
+    applyVersion(version);
+    window.message.success(
+      domain === MENU_DOMAINS.admin
+        ? '管理端菜单授权已保存'
+        : '业务端菜单授权已保存',
+    );
+    await markInitialized();
     emit('reload');
-    resetInitialized();
-    modalApi.close();
-  } catch (error) {
-    console.error(error);
   } finally {
-    modalApi.lock(false);
+    saving.value = false;
+  }
+}
+
+async function saveDataScope() {
+  const roleId = formData.value.roleId;
+  if (roleId == null) {
+    return;
+  }
+  saving.value = true;
+  try {
+    const data = cloneDeep(formData.value);
+    const deptIds = resolveDeptScopeIds(
+      data.dataScope,
+      data.deptCheckStrictly,
+      data.deptIds,
+      deptTreeData,
+    );
+
+    const version = await roleSetDataScope({
+      dataScope: data.dataScope,
+      deptCheckStrictly: data.deptCheckStrictly,
+      deptIds,
+      roleId,
+      roleName: data.roleName,
+      version: data.version,
+    });
+    applyVersion(version);
+    window.message.success('数据权限已保存');
+    await markInitialized();
+    emit('reload');
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** 保存接口回传最新版本号：写回表单，后续页签保存沿用，避免第二次保存撞 CAS */
+function applyVersion(version?: null | number | string) {
+  const parsed = Number(version);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    formData.value.version = parsed;
   }
 }
 
 function handleClosed() {
   formData.value = getDefaultValues();
-  menuTree.value = [];
-  menuCheckedKeys.value = [];
+  for (const domain of menuDomains) {
+    menuStates[domain].loaded = false;
+    menuStates[domain].menus = [];
+    menuStates[domain].checkedKeys = [];
+  }
   deptTree.value = [];
   deptTreeData = [];
   resetInitialized();
-}
-
-function handleMenuCheckStrictlyChange(value: boolean) {
-  formData.value.menuCheckStrictly = value;
 }
 </script>
 
@@ -185,29 +288,76 @@ function handleMenuCheckStrictlyChange(value: boolean) {
         </DescriptionsItem>
       </Descriptions>
 
-      <!-- 分段器 -->
+      <!-- 分段器：菜单按域分页签，数据权限独立 -->
       <Segmented v-model:value="activeTab" :options="tabOptions" block />
 
-      <!-- 菜单权限 -->
-      <div v-show="activeTab === 'menu'" class="h-[500px]">
-        <MenuSelectTable
-          ref="menuSelectRef"
-          :checked-keys="menuCheckedKeys"
-          :association="formData.menuCheckStrictly"
-          :menus="menuTree"
-          @update:association="handleMenuCheckStrictlyChange"
-        />
+      <!-- 菜单权限：管理端 / 业务端各一棵域裁剪树 -->
+      <div
+        v-show="activeTab === MENU_DOMAINS.admin"
+        class="flex flex-col gap-2"
+      >
+        <div class="flex items-center justify-between text-xs opacity-70">
+          <span>仅展示管理端菜单；保存只替换管理域授权，业务域不受影响</span>
+          <Button
+            :loading="saving"
+            size="small"
+            type="primary"
+            @click="saveMenus(MENU_DOMAINS.admin)"
+          >
+            保存本页签
+          </Button>
+        </div>
+        <div class="h-[500px]">
+          <MenuSelectTable
+            ref="adminTableRef"
+            :association="formData.menuCheckStrictly"
+            :checked-keys="menuStates[MENU_DOMAINS.admin].checkedKeys"
+            :menus="menuStates[MENU_DOMAINS.admin].menus"
+            @update:association="handleMenuCheckStrictlyChange"
+          />
+        </div>
+      </div>
+
+      <div v-show="activeTab === MENU_DOMAINS.biz" class="flex flex-col gap-2">
+        <div class="flex items-center justify-between text-xs opacity-70">
+          <span
+            >仅展示业务端 / APP 菜单；保存只替换业务域授权，管理域不受影响</span
+          >
+          <Button
+            :loading="saving"
+            size="small"
+            type="primary"
+            @click="saveMenus(MENU_DOMAINS.biz)"
+          >
+            保存本页签
+          </Button>
+        </div>
+        <div class="h-[500px]">
+          <MenuSelectTable
+            ref="bizTableRef"
+            :association="formData.menuCheckStrictly"
+            :checked-keys="menuStates[MENU_DOMAINS.biz].checkedKeys"
+            :menus="menuStates[MENU_DOMAINS.biz].menus"
+            @update:association="handleMenuCheckStrictlyChange"
+          />
+        </div>
       </div>
 
       <!-- 数据权限 -->
       <div v-show="activeTab === 'data'" class="flex flex-col gap-4">
+        <div class="flex items-center justify-between text-xs opacity-70">
+          <span>数据权限是角色级设置，与端无关；保存后需刷新在线会话生效</span>
+          <Button
+            :loading="saving"
+            size="small"
+            type="primary"
+            @click="saveDataScope"
+          >
+            保存本页签
+          </Button>
+        </div>
         <div>
-          <div class="mb-1 text-sm">
-            权限范围
-            <span class="ml-1 text-xs opacity-50">
-              更改后需要用户重新登录才能生效
-            </span>
-          </div>
+          <div class="mb-1 text-sm">权限范围</div>
           <Select
             v-model:value="formData.dataScope"
             :options="authScopeOptions"
@@ -215,10 +365,7 @@ function handleMenuCheckStrictlyChange(value: boolean) {
           />
         </div>
         <div v-if="formData.dataScope === '2'">
-          <div class="mb-1 text-sm">
-            部门权限
-            <span class="ml-1 text-xs opacity-50"> 更改后立即生效 </span>
-          </div>
+          <div class="mb-1 text-sm">部门权限</div>
           <TreeSelectPanel
             v-model:value="formData.deptIds"
             v-model:check-strictly="formData.deptCheckStrictly"

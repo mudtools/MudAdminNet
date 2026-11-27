@@ -1,6 +1,8 @@
-export const BIZ_CLIENT_ID = 'mud-biz-2026';
+import { CLIENT_IDS, MENU_DOMAINS } from '@mud/foundation';
+
+export const BIZ_CLIENT_ID = CLIENT_IDS.biz;
 export const BIZ_NAMESPACE = 'mud-biz-dotnet-vben';
-export const BIZ_DOMAIN = 'biz';
+export const BIZ_DOMAIN = MENU_DOMAINS.biz;
 export const BIZ_APP_NAME = 'MudAdmin 业务工作台';
 export const BIZ_HOME_PATH = '/dashboard';
 export const BIZ_LOGIN_PATH = '/auth/login';
@@ -16,12 +18,12 @@ export const BIZ_SSE_ENABLE =
 
 export const ENTRY_TARGETS = {
   admin: {
-    clientId: 'mud-admin-2026',
+    clientId: CLIENT_IDS.admin,
     label: '管理端',
     url: import.meta.env.VITE_BIZ_ADMIN_ENTRY_URL ?? '/admin/',
   },
   app: {
-    clientId: 'mud-app-2026',
+    clientId: CLIENT_IDS.app,
     label: '移动端',
     url: import.meta.env.VITE_BIZ_APP_ENTRY_URL ?? '/m/',
   },

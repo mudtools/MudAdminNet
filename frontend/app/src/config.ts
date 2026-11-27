@@ -1,6 +1,8 @@
 import type { ImportMetaEnv } from '@/env';
 
-export const APP_CLIENT_ID = 'mud-app-2026';
+import { CLIENT_IDS } from '@mud/foundation';
+
+export const APP_CLIENT_ID = CLIENT_IDS.app;
 export const APP_VERSION = '1.0.0';
 
 export interface MobileAppConfig {

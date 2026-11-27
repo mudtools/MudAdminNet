@@ -41,7 +41,8 @@ public sealed class InstallSeedDomainScopeTests
         Assert.Equal("1.0.0", app.MinClientVersion);
         Assert.Contains("/system/business-app/my", app.AccessPath);
         Assert.DoesNotContain("/system/business-app/**", app.AccessPath);
-        Assert.DoesNotContain("/system/menu/getRouters", app.AccessPath);
+        // APP 首页入口目录由 getRouters（deviceType=app 剪枝）驱动
+        Assert.Contains("/system/menu/getRouters", app.AccessPath);
         Assert.DoesNotContain("/workflow/leave", app.AccessPath);
     }
 

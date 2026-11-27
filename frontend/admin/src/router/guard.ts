@@ -11,12 +11,11 @@ import { accessRoutes, coreRouteNames } from '@/router/routes';
 import { runtime } from '@/runtime';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { startProgress, stopProgress } from '@/utils';
-import { LOGIN_PATH } from '@mud/foundation';
+import { CLIENT_IDS, LOGIN_PATH } from '@mud/foundation';
 
 import { generateAccess } from './access';
 
-const ADMIN_CLIENT_ID = 'mud-admin-2026';
-const isAdminClient = runtime.clientId === ADMIN_CLIENT_ID;
+const isAdminClient = runtime.clientId === CLIENT_IDS.admin;
 
 /** 收集当前账号授权路由及子路由的名称。 */
 function authorizedRouteNames(routes: RouteRecordRaw[]) {

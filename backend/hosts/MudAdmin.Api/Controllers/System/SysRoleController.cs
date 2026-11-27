@@ -112,16 +112,24 @@ public sealed class SysRoleController(
         return R.Ok();
     }
 
-    /// <summary>修改角色权限信息（PUT /system/role/permission；菜单授权 + 数据权限）</summary>
-    [HttpPut("permission")]
+    /// <summary>
+    /// 按域重建角色菜单授权（PUT /system/role/menus；返回新版本号供前端回写）。
+    /// 只替换 body.domain 域的关联，另一域既有授权不受影响。
+    /// </summary>
+    [HttpPut("menus")]
     [RepeatSubmit]
     [RequirePermission("system:role:edit")]
     [OperLog("角色管理", BusinessType.Grant, Action = "分配菜单权限", Target = "角色")]
-    public async Task<R<object?>> EditPermission([FromBody] SysRoleBo body, CancellationToken ct)
-    {
-        await mediator.Send(new UpdateSysRolePermissionCommand(body), ct);
-        return R.Ok();
-    }
+    public async Task<R<int>> EditMenus([FromBody] SysRoleMenusBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateSysRoleMenusCommand(body), ct));
+
+    /// <summary>修改角色数据权限（PUT /system/role/data-scope；返回新版本号供前端回写）</summary>
+    [HttpPut("data-scope")]
+    [RepeatSubmit]
+    [RequirePermission("system:role:edit")]
+    [OperLog("角色管理", BusinessType.Grant, Action = "分配数据权限", Target = "角色")]
+    public async Task<R<int>> EditDataScope([FromBody] SysRoleDataScopeBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateSysRoleDataScopeCommand(body), ct));
 
     /// <summary>修改角色状态（PUT /system/role/changeStatus；已分配禁止停用）</summary>
     [HttpPut("changeStatus")]

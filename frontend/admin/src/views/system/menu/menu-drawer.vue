@@ -143,8 +143,9 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
 }));
 
 async function setupMenuSelect() {
-  // menu
-  const menuArray = await menuList();
+  // 上级菜单树按当前表单域拉取：跨域选父会被服务端拒绝（按钮继承父菜单域边界），
+  // 因此在源头上就只提供同域节点。
+  const menuArray = await menuList({ domain: formData.value.domain });
   // support i18n
   menuArray.forEach((item) => {
     item.menuName = $t(item.menuName);
@@ -214,19 +215,15 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       };
     } else if (id) {
       formData.value.parentId = id;
-      // 创建元组(不是数组 元素位置固定)
-      const promise = [
-        update ? menuInfo(id) : null,
-        setupMenuSelect(),
-      ] as const;
-      // 并行获取菜单树选择和菜单信息
-      const [record] = await Promise.all(promise);
-      if (record) {
+      if (update) {
+        // 先取详情再建树：上级菜单树按详情里的域裁剪，顺序不能反（否则 biz 菜单会拿到 admin 树）
+        const record = await menuInfo(id);
         formData.value = {
           ...getDefaultValues(),
           ...record,
         };
       }
+      await setupMenuSelect();
     } else {
       // 加载菜单树选择
       await setupMenuSelect();
@@ -281,6 +278,9 @@ function handleDomainChange() {
     formData.value.businessAppId = undefined;
     formData.value.mobile = false;
   }
+  // 切域后上级菜单树必须重载：另一域的节点不可作为父级
+  formData.value.parentId = 0;
+  void setupMenuSelect();
 }
 
 type JsonEditorVueRef = { jsonEditor: { validate: () => object | undefined } };

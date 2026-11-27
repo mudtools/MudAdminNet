@@ -497,8 +497,9 @@ internal static class InstallSeedData
         + "/system/social/list,/workflow/designer/user-options," + WorkflowTaskAccessPath
         + ",/workflow/leave,/workflow/leave/**";
 
+    // APP 也消费 getRouters（deviceType=app 由服务端按 Mobile 标记剪枝）驱动首页入口目录
     private const string AppAccessPath =
-        PersonalAccessPath + ",/workflow/designer/user-options," + WorkflowTaskAccessPath;
+        PersonalAccessPath + ",/system/menu/getRouters,/workflow/designer/user-options," + WorkflowTaskAccessPath;
 
     public static IReadOnlyList<ClientSeed> Clients =>
     [

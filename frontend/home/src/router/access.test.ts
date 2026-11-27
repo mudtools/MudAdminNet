@@ -33,6 +33,7 @@ describe('业务端动态菜单', () => {
 
   it('只挂载业务域菜单并保留父子路径与正式元数据', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 契约与后端 RouterVo 一致：只有 path/component/meta/domain/mobile 等字段
     getRouters.mockResolvedValue([
       {
         children: [
@@ -40,33 +41,23 @@ describe('业务端动态菜单', () => {
             businessAppId: '1761400000000020001',
             component: 'workflow/task/taskWaiting',
             domain: 'biz',
-            menuId: '2',
-            menuName: '我的待办',
-            menuType: 'C',
             meta: { title: '我的待办' },
             mobile: true,
             name: 'taskWaiting',
-            parentId: '1',
             path: 'taskWaiting',
           },
         ],
-        component: null,
+        component: 'Layout',
         domain: 'biz',
-        menuId: '1',
-        menuName: '我的任务',
-        menuType: 'M',
+        meta: { title: '我的任务' },
         name: 'task',
-        parentId: '0',
         path: 'task',
       },
       {
         component: 'system/user/index',
         domain: 'admin',
-        menuId: '3',
-        menuName: '用户管理',
-        menuType: 'C',
+        meta: { title: '用户管理' },
         name: 'user',
-        parentId: '0',
         path: 'system/user',
       },
     ]);

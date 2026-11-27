@@ -4,7 +4,7 @@ import type { SearchField, SearchFormInstance } from '@/components/table';
 import { useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
-import { DictEnum } from '@mud/foundation';
+import { DictEnum, MENU_DOMAINS } from '@mud/foundation';
 
 const emit = defineEmits<{
   reset: [];
@@ -13,6 +13,15 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   // 菜单名称/路由/权限标识/组件已由关键词覆盖
+  {
+    label: '所属域',
+    name: 'domain',
+    type: 'select',
+    options: [
+      { label: '管理端', value: MENU_DOMAINS.admin },
+      { label: '业务端 / APP', value: MENU_DOMAINS.biz },
+    ],
+  },
   {
     label: '菜单状态',
     name: 'status',

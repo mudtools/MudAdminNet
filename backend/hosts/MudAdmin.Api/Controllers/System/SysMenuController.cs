@@ -24,10 +24,14 @@ namespace MudAdmin.Api.Controllers.System;
 [Authorize]
 public sealed class SysMenuController(IMediator mediator) : ControllerBase
 {
-    /// <summary>获取当前用户路由信息（GET /system/menu/getRouters）</summary>
+    /// <summary>
+    /// 获取当前用户路由信息（GET /system/menu/getRouters）。
+    /// 三端共用：pc 两端取全量导航，APP（deviceType=app）由 Handler 按 Mobile 标记剪枝，
+    /// 因此设备类型必须放行 app，否则 APP 入口目录拿不到数据。
+    /// </summary>
     [OperLog("菜单管理", BusinessType.Other, Action = "查询当前用户路由", Target = "菜单")]
     [HttpGet("getRouters")]
-    [ClientAccess("admin,biz", "pc")]
+    [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<IReadOnlyList<RouterVo>>> GetRouters(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetRoutersQuery(), ct));
 
@@ -47,20 +51,21 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     public async Task<R<SysMenuVo?>> GetInfo(long menuId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysMenuQuery(menuId), ct));
 
-    /// <summary>获取菜单下拉树列表（GET /system/menu/treeselect）</summary>
+    /// <summary>获取菜单下拉树列表（GET /system/menu/treeselect；domain 与列表口径一致）</summary>
     [OperLog("菜单管理", BusinessType.Other, Action = "查询菜单树", Target = "菜单")]
     [HttpGet("treeselect")]
     [RequirePermission("system:menu:query")]
     public async Task<R<IReadOnlyList<SysMenuTreeVo>>> Treeselect([FromQuery] SysMenuBo menu, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysMenuTreeSelectQuery(menu.MenuName, menu.Visible, menu.Status,
-            menu.MenuType, menu.ParentId), ct));
+            menu.MenuType, menu.ParentId, menu.Domain), ct));
 
-    /// <summary>加载对应角色菜单列表树（GET /system/menu/roleMenuTreeselect/{roleId}）</summary>
+    /// <summary>加载对应角色菜单列表树（GET /system/menu/roleMenuTreeselect/{roleId}?domain=；按域裁剪树与勾选集合）</summary>
     [OperLog("菜单管理", BusinessType.Other, Action = "查询角色菜单树", Target = "菜单", TargetRouteKey = "roleId")]
     [HttpGet("roleMenuTreeselect/{roleId:long}")]
     [RequirePermission("system:menu:query")]
-    public async Task<R<SysRoleMenuTreeVo>> RoleMenuTreeselect(long roleId, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetRoleMenuTreeSelectQuery(roleId), ct));
+    public async Task<R<SysRoleMenuTreeVo>> RoleMenuTreeselect(long roleId, [FromQuery] string? domain,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetRoleMenuTreeSelectQuery(roleId, domain), ct));
 
     /// <summary>新增菜单（POST /system/menu；名称唯一 + 外链地址 + 路由唯一）</summary>
     [HttpPost]
