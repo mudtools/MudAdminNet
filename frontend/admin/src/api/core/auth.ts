@@ -5,11 +5,11 @@ import type {
 } from '@mud/core';
 
 import { useAppConfig } from '@/hooks';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 import { createAuthEntryApi } from '@mud/core';
 
 const { clientId } = useAppConfig(import.meta.env, import.meta.env.PROD);
-const entryApi = createAuthEntryApi(alovaInstance);
+const entryApi = createAuthEntryApi(runtime.http);
 
 export type { AuthEntryConfig, AuthEntryTicket, AuthLoginResult };
 
@@ -113,7 +113,7 @@ function getLoginDeviceId() {
  * 登录
  */
 export async function loginApi(data: AuthApi.LoginParams) {
-  return alovaInstance.post<AuthApi.LoginResult>(
+  return runtime.http.post<AuthApi.LoginResult>(
     '/auth/login',
     {
       ...data,
@@ -167,7 +167,10 @@ export function issueBizEntryTicket() {
  * @returns void
  */
 export function doLogout() {
-  return alovaInstance.post<void>('/auth/logout');
+  return runtime.http.post<void>('/auth/logout', undefined, {
+    errorMessageMode: 'none',
+    skipUnauthorizedHandler: true,
+  });
 }
 
 // 说明：/resource/message/close 已下线 —— SSE 由前端 abort 请求关闭，
@@ -179,7 +182,7 @@ export function doLogout() {
  * @returns 跳转url
  */
 export function authBinding(source: string) {
-  return alovaInstance.get<string>(`/auth/binding/${source}`, {
+  return runtime.http.get<string>(`/auth/binding/${source}`, {
     params: {
       domain: window.location.host,
     },
@@ -191,7 +194,7 @@ export function authBinding(source: string) {
  * @param id id
  */
 export function authUnbinding(id: string) {
-  return alovaInstance.deleteWithMsg<void>(`/auth/unlock/${id}`);
+  return runtime.http.deleteWithMsg<void>(`/auth/unlock/${id}`);
 }
 
 /**
@@ -200,5 +203,5 @@ export function authUnbinding(id: string) {
  * @returns void
  */
 export function authCallback(data: AuthApi.OAuthLoginParams) {
-  return alovaInstance.post<void>('/auth/social/callback', data);
+  return runtime.http.post<void>('/auth/social/callback', data);
 }

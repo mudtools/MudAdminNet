@@ -57,8 +57,8 @@ const selectedMessage = ref<null | SysMessageVo>(null);
 const unreadCounts = ref<Partial<Record<MessageCategory, number>>>({});
 let loadSequence = 0;
 
-const currentUnreadCount = computed(
-  () => unreadCounts.value[activeCategory.value] ?? 0,
+const currentUnreadCount = computed(() =>
+  Number(unreadCounts.value[activeCategory.value] ?? 0),
 );
 const selectableUnreadMessages = computed(() =>
   messages.value.filter(
@@ -138,8 +138,14 @@ async function loadMessages() {
     hasMore.value = result.hasMore;
     unreadCounts.value = {
       ...unreadCounts.value,
-      [category]: result.unreadCount,
+      [category]: Number(result.unreadCount ?? 0),
     };
+    if (selectedMessage.value) {
+      selectedMessage.value =
+        result.list.find(
+          (item) => item.messageId === selectedMessage.value?.messageId,
+        ) ?? selectedMessage.value;
+    }
     selectedIds.value = [];
   } catch (cause) {
     if (sequence !== loadSequence) {
@@ -204,7 +210,7 @@ function toggleMessageSelection(
     : selectedIds.value.filter((id) => id !== messageId);
 }
 
-function applyReadState(messageIds: string[], category: MessageCategory) {
+function applyReadState(messageIds: string[]) {
   const idSet = new Set(messageIds);
   const readAt = formatTime(new Date());
   messages.value = messages.value.map((item) =>
@@ -224,24 +230,19 @@ function applyReadState(messageIds: string[], category: MessageCategory) {
     };
   }
   selectedIds.value = selectedIds.value.filter((id) => !idSet.has(id));
-  unreadCounts.value = {
-    ...unreadCounts.value,
-    [category]: Math.max(
-      0,
-      (unreadCounts.value[category] ?? 0) - messageIds.length,
-    ),
-  };
 }
 
 async function markMessageRead(item: SysMessageVo) {
   if (item.isRead || isPending(item.messageId) || loading.value) {
     return;
   }
-  const category = activeCategory.value;
   pendingReadIds.value = [...pendingReadIds.value, item.messageId];
   try {
-    await markMessageReadRequest(item.messageId);
-    applyReadState([item.messageId], category);
+    const firstRead = await markMessageReadRequest(item.messageId);
+    if (firstRead) {
+      applyReadState([item.messageId]);
+    }
+    await loadMessages();
   } catch (cause) {
     console.error(cause);
     message.error('标记已读失败，请稍后重试。');
@@ -267,11 +268,13 @@ async function batchMarkSelected() {
   if (messageIds.length === 0 || batchMarking.value) {
     return;
   }
-  const category = activeCategory.value;
   batchMarking.value = true;
   try {
-    await batchMarkMessageReadRequest(messageIds);
-    applyReadState(messageIds, category);
+    const affected = await batchMarkMessageReadRequest(messageIds);
+    if (Number(affected) === messageIds.length) {
+      applyReadState(messageIds);
+    }
+    await loadMessages();
   } catch (cause) {
     console.error(cause);
     message.error('批量标记已读失败，请稍后重试。');
@@ -456,7 +459,7 @@ onMounted(loadMessages);
     <Drawer
       :open="selectedMessage !== null"
       :title="selectedMessage?.title || '消息详情'"
-      width="min(640px, 100vw)"
+      size="min(640px, 100vw)"
       @close="selectedMessage = null"
     >
       <div v-if="selectedMessage" class="flex flex-col gap-4">

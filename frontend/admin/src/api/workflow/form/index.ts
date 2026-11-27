@@ -17,7 +17,7 @@ import type {
   StartableDefinitionVo,
 } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 import { ContentTypeEnum } from '@mud/contracts/http';
 
 /** 在线表单附件上传结果（与 sys_oss 上传响应一致） */
@@ -32,7 +32,7 @@ export interface FlowFormUploadResult {
  * @param file 附件文件
  */
 export function flowFormUpload(file: Blob | File) {
-  return alovaInstance.post<FlowFormUploadResult>(
+  return runtime.http.post<FlowFormUploadResult>(
     '/workflow/form/upload',
     { file },
     {
@@ -49,7 +49,7 @@ export function flowFormUpload(file: Blob | File) {
  * @param params 查询条件 + 分页/排序
  */
 export function flowFormList(params: FlowFormQueryBo & PageQuery) {
-  return alovaInstance.get<PageResult<FlowFormVo>>('/workflow/form/list', {
+  return runtime.http.get<PageResult<FlowFormVo>>('/workflow/form/list', {
     params,
   });
 }
@@ -59,7 +59,7 @@ export function flowFormList(params: FlowFormQueryBo & PageQuery) {
  * @param id 表单主键
  */
 export function flowFormInfo(id: ID) {
-  return alovaInstance.get<FlowFormVo>(`/workflow/form/${id}`);
+  return runtime.http.get<FlowFormVo>(`/workflow/form/${id}`);
 }
 
 /**
@@ -67,7 +67,7 @@ export function flowFormInfo(id: ID) {
  * @param id 表单主键
  */
 export function flowFormFields(id: ID) {
-  return alovaInstance.get<FlowFormFieldVo[]>(`/workflow/form/${id}/fields`);
+  return runtime.http.get<FlowFormFieldVo[]>(`/workflow/form/${id}/fields`);
 }
 
 /**
@@ -75,7 +75,7 @@ export function flowFormFields(id: ID) {
  * @param id 表单主键
  */
 export function flowFormReferences(id: ID) {
-  return alovaInstance.get<FlowFormReferencesVo>(
+  return runtime.http.get<FlowFormReferencesVo>(
     `/workflow/form/${id}/references`,
   );
 }
@@ -85,23 +85,21 @@ export function flowFormReferences(id: ID) {
  * @param id 表单主键
  */
 export function flowFormVersions(id: ID) {
-  return alovaInstance.get<FlowFormVersionVo[]>(
-    `/workflow/form/${id}/versions`,
-  );
+  return runtime.http.get<FlowFormVersionVo[]>(`/workflow/form/${id}/versions`);
 }
 
 /**
  * 已发布表单（设计器/选择场景）
  */
 export function flowFormPublished() {
-  return alovaInstance.get<FlowFormVo[]>('/workflow/form/published');
+  return runtime.http.get<FlowFormVo[]>('/workflow/form/published');
 }
 
 /**
  * 已登记的远程数据源（设计器只显示 sourceKey）
  */
 export function flowFormOptionSources() {
-  return alovaInstance.get<RemoteOptionSourceInfo[]>('/workflow/form/options');
+  return runtime.http.get<RemoteOptionSourceInfo[]>('/workflow/form/options');
 }
 
 /**
@@ -109,7 +107,7 @@ export function flowFormOptionSources() {
  * @param sourceKey 后台登记的远程数据源键
  */
 export function flowFormOptions(sourceKey: string) {
-  return alovaInstance.get<RemoteOptionItem[]>(
+  return runtime.http.get<RemoteOptionItem[]>(
     `/workflow/form/options/${encodeURIComponent(sourceKey)}`,
   );
 }
@@ -118,12 +116,12 @@ export function flowFormOptions(sourceKey: string) {
  * 可发起的在线表单流程
  */
 export function flowFormStartable() {
-  return alovaInstance.get<StartableDefinitionVo[]>('/workflow/form/startable');
+  return runtime.http.get<StartableDefinitionVo[]>('/workflow/form/startable');
 }
 
 /** 按已发布流程定义读取当前发布版表单，不使用表单库草稿 */
 export function flowFormStartableInfo(definitionId: ID) {
-  return alovaInstance.get<FlowFormVo>(
+  return runtime.http.get<FlowFormVo>(
     `/workflow/form/startable/${encodeURIComponent(String(definitionId))}`,
   );
 }
@@ -133,7 +131,7 @@ export function flowFormStartableInfo(definitionId: ID) {
  * @param data 表单基础信息
  */
 export function flowFormAdd(data: FlowFormBo) {
-  return alovaInstance.postWithMsg<string>('/workflow/form', data);
+  return runtime.http.postWithMsg<string>('/workflow/form', data);
 }
 
 /**
@@ -141,7 +139,7 @@ export function flowFormAdd(data: FlowFormBo) {
  * @param data 表单基础信息
  */
 export function flowFormUpdate(data: FlowFormBo) {
-  return alovaInstance.putWithMsg<void>('/workflow/form', data);
+  return runtime.http.putWithMsg<void>('/workflow/form', data);
 }
 
 /**
@@ -150,7 +148,7 @@ export function flowFormUpdate(data: FlowFormBo) {
  * @param formContent 包装后的 rule JSON
  */
 export function flowFormSaveContent(id: ID, formContent: string) {
-  return alovaInstance.putWithMsg<void>(`/workflow/form/${id}/content`, {
+  return runtime.http.putWithMsg<void>(`/workflow/form/${id}/content`, {
     formContent,
   });
 }
@@ -160,7 +158,7 @@ export function flowFormSaveContent(id: ID, formContent: string) {
  * @param ids 表单主键集合
  */
 export function flowFormRemove(ids: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`/workflow/form/${ids}`);
+  return runtime.http.deleteWithMsg<void>(`/workflow/form/${ids}`);
 }
 
 /**
@@ -168,7 +166,7 @@ export function flowFormRemove(ids: IDS) {
  * @param id 表单主键
  */
 export function flowFormPublish(id: ID) {
-  return alovaInstance.putWithMsg<void>(`/workflow/form/publish/${id}`);
+  return runtime.http.putWithMsg<void>(`/workflow/form/publish/${id}`);
 }
 
 /**
@@ -176,7 +174,7 @@ export function flowFormPublish(id: ID) {
  * @param id 表单主键
  */
 export function flowFormInvalid(id: ID) {
-  return alovaInstance.putWithMsg<void>(`/workflow/form/invalid/${id}`);
+  return runtime.http.putWithMsg<void>(`/workflow/form/invalid/${id}`);
 }
 
 /**
@@ -184,7 +182,7 @@ export function flowFormInvalid(id: ID) {
  * @param id 表单主键
  */
 export function flowFormCopy(id: ID) {
-  return alovaInstance.postWithMsg<string>(`/workflow/form/copy/${id}`);
+  return runtime.http.postWithMsg<string>(`/workflow/form/copy/${id}`);
 }
 
 /**
@@ -199,7 +197,7 @@ export function flowFormAiSchema(
   const url = formId
     ? `/workflow/form/ai/schema?formId=${encodeURIComponent(formId)}`
     : '/workflow/form/ai/schema';
-  return alovaInstance.post<FlowFormAiSchemaVo>(url, data, {
+  return runtime.http.post<FlowFormAiSchemaVo>(url, data, {
     timeout: 120_000,
   });
 }
@@ -209,14 +207,14 @@ export function flowFormAiSchema(
  * @param data 流程定义 + 表单数据
  */
 export function flowFormStart(data: OnlineFormStartBo) {
-  return alovaInstance.postWithMsg<FlowStartVo>('/workflow/form/start', data);
+  return runtime.http.postWithMsg<FlowStartVo>('/workflow/form/start', data);
 }
 
 /**
  * 表单分类树（列表左侧树/设计器下拉/发起页分组）
  */
 export function flowFormCategoryTree() {
-  return alovaInstance.get<FlowFormCategoryTreeVo[]>(
+  return runtime.http.get<FlowFormCategoryTreeVo[]>(
     '/workflow/form/category/tree',
   );
 }
@@ -226,7 +224,7 @@ export function flowFormCategoryTree() {
  * @param data 分类信息（parentId 为 0 表示顶级）
  */
 export function flowFormCategoryAdd(data: FlowFormCategoryBo) {
-  return alovaInstance.postWithMsg<void>('/workflow/form/category', data);
+  return runtime.http.postWithMsg<void>('/workflow/form/category', data);
 }
 
 /**
@@ -234,7 +232,7 @@ export function flowFormCategoryAdd(data: FlowFormCategoryBo) {
  * @param data 分类信息（categoryId 必填，顶级分类不可改父级）
  */
 export function flowFormCategoryUpdate(data: FlowFormCategoryBo) {
-  return alovaInstance.putWithMsg<void>('/workflow/form/category', data);
+  return runtime.http.putWithMsg<void>('/workflow/form/category', data);
 }
 
 /**
@@ -242,5 +240,5 @@ export function flowFormCategoryUpdate(data: FlowFormCategoryBo) {
  * @param id 分类主键
  */
 export function flowFormCategoryRemove(id: ID) {
-  return alovaInstance.deleteWithMsg<void>(`/workflow/form/category/${id}`);
+  return runtime.http.deleteWithMsg<void>(`/workflow/form/category/${id}`);
 }

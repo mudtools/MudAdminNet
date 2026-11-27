@@ -1,4 +1,4 @@
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 export interface Role {
   dataScope: string;
@@ -42,5 +42,5 @@ export interface UserInfoResp {
  * 存在返回null的情况(401) 不会抛出异常 需要手动抛异常
  */
 export async function getUserInfoApi() {
-  return alovaInstance.get<null | UserInfoResp>('/system/user/getInfo');
+  return runtime.http.get<null | UserInfoResp>('/system/user/getInfo');
 }

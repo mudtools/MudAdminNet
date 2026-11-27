@@ -17,6 +17,9 @@ public interface ISysMenuRepository
     /// <summary>按业务应用加载已归属菜单（解除归属与发布校验使用）</summary>
     Task<IReadOnlyList<SysMenu>> GetByBusinessAppAsync(long businessAppId, CancellationToken ct = default);
 
+    /// <summary>按父菜单加载直属子节点（边界变更时同步按钮）</summary>
+    Task<IReadOnlyList<SysMenu>> GetByParentIdAsync(long parentId, CancellationToken ct = default);
+
     /// <summary>同父级下菜单名称是否已存在（源 checkMenuNameUnique）</summary>
     Task<bool> ExistsByNameAsync(string menuName, long parentId, long? excludeId = null,
         CancellationToken ct = default);

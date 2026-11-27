@@ -4,6 +4,7 @@ import {
   authEntryConfig,
   authEntryExchange,
   authEntryTicket,
+  doLogout,
   issueBizEntryTicket,
   loginApi,
 } from '../core/auth';
@@ -14,8 +15,8 @@ vi.mock('@/hooks', () => ({
   useAppConfig: () => ({ clientId: 'mud-admin-2026' }),
 }));
 
-vi.mock('@/utils/http', () => ({
-  alovaInstance: { post },
+vi.mock('@/runtime', () => ({
+  runtime: { http: { post } },
 }));
 
 describe('认证入口 API', () => {
@@ -46,6 +47,17 @@ describe('认证入口 API', () => {
     expect(post.mock.calls[0]?.[2]).toEqual({
       encrypt: true,
       withToken: false,
+    });
+  });
+
+  it('登出跳过全局 401 处理并关闭自动错误提示', async () => {
+    post.mockResolvedValue(undefined);
+
+    await doLogout();
+
+    expect(post).toHaveBeenCalledWith('/auth/logout', undefined, {
+      errorMessageMode: 'none',
+      skipUnauthorizedHandler: true,
     });
   });
 

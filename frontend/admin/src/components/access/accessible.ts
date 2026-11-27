@@ -1,6 +1,7 @@
 import type { GenerateMenuAndRoutesOptions, RouteRecordRaw } from '@/types';
 
 import type { Component, DefineComponent } from 'vue';
+import type { Router } from 'vue-router';
 
 import { defineComponent, h } from 'vue';
 
@@ -13,10 +14,23 @@ import {
 } from '@/utils';
 import { isFunction, isString, mapTree } from '@mud/foundation';
 
+const routeRemovers = new WeakMap<Router, Array<() => void>>();
+
+/** 移除当前账号上一次生成的动态路由。 */
+export function removeGeneratedRoutes(router: Router) {
+  routeRemovers
+    .get(router)
+    ?.splice(0)
+    .forEach((remove) => remove());
+}
+
 async function generateAccessible(options: GenerateMenuAndRoutesOptions) {
   const { router } = options;
 
   options.routes = cloneDeep(options.routes);
+
+  // 每次生成前移除旧账号的动态路由，避免切换账号后访问残留地址。
+  removeGeneratedRoutes(router);
 
   // 生成路由
   const accessibleRoutes = await generateRoutes(options);
@@ -24,9 +38,8 @@ async function generateAccessible(options: GenerateMenuAndRoutesOptions) {
   const root = router
     .getRoutes()
     .find((item) => item.name === 'Root' && item.path === '/');
-
-  // 获取已有的路由名称列表
-  const names = root?.children?.map((item) => item.name) ?? [];
+  const removers = routeRemovers.get(router) ?? [];
+  routeRemovers.set(router, removers);
 
   // 动态添加到router实例内
   accessibleRoutes.forEach((route) => {
@@ -43,29 +56,17 @@ async function generateAccessible(options: GenerateMenuAndRoutesOptions) {
       if (route.children && route.children.length > 0) {
         delete route.component;
       }
-      // 根据router name判断，如果路由已经存在，则不再添加
-      if (names?.includes(route.name)) {
-        // 找到已存在的路由索引并更新，不更新会造成切换用户时，一级目录未更新，homePath 在二级目录导致的404问题
-        const index = root.children?.findIndex(
-          (item) => item.name === route.name,
-        );
-        if (index !== undefined && index !== -1 && root.children) {
-          root.children[index] = route;
-        }
-      } else {
-        root.children?.push(route);
+      const remove = router.addRoute('Root', route);
+      if (remove) {
+        removers.push(remove);
       }
     } else {
-      router.addRoute(route);
+      const remove = router.addRoute(route);
+      if (remove) {
+        removers.push(remove);
+      }
     }
   });
-
-  if (root) {
-    if (root.name) {
-      router.removeRoute(root.name);
-    }
-    router.addRoute(root);
-  }
 
   // 生成菜单
   const accessibleMenus = generateMenus(accessibleRoutes, options.router);

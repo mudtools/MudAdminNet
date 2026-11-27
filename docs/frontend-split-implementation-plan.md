@@ -340,7 +340,7 @@ mobile-ui → workflow/core      admin / home / app
 
 退出：业务 token 不能取得 admin 菜单或访问 admin API；应用发布/下架、票据重用与过期测试通过。
 
-验证记录（2026-11-27）：后端构建成功；ArchTests 83、ContractTests 116、UnitTests 1177、Demo 27、Workflow 749、离线 IntegrationTests 253 项全部通过。匿名票据兑换按重建后的目标身份判权，设备不匹配也会原子消费票据；管理端显式视图注册表覆盖 47 个种子治理页并排除 6 个个人业务页。
+验证记录（2026-11-27）：后端最终构建 0 警告、0 错误；ArchTests 83、ContractTests 116、UnitTests 1206、Demo 27、Workflow 759、离线 IntegrationTests 254 项全部通过。匿名票据兑换按重建后的目标身份判权，设备不匹配也会原子消费票据；管理端显式视图注册表覆盖 47 个种子治理页并排除 6 个个人业务页。真实 MySQL 验收发现并修复消息未读反查询的 `read` 保留字别名，已补 SQL 生成回归。
 
 ### 6.3 F2：业务工作台
 
@@ -354,7 +354,7 @@ mobile-ui → workflow/core      admin / home / app
 
 退出：业务账号完成登录→待办→办理→已办；菜单无交叉；地址与接口越权被拒；admin 产物不含业务页，biz 产物不含治理页。
 
-验证记录（2026-11-27）：home 7 个测试文件 47 项、admin 路由 2 项通过；home/admin/workflow 类型检查通过；admin/biz 独立构建、语义产物检查、体积检查、重复与边界检查通过。浏览器已确认未安装数据库时管理端治理页重定向安装向导、业务端登录页展示入口配置错误且无脚本异常；登录→办理→已办、免密切换和越权实测仍待完成安装后执行。
+验证记录（2026-11-27）：home 10 个测试文件 56 项、admin 306 项通过；全工作区类型检查、admin/biz 独立构建、语义产物检查、体积检查、重复与边界检查通过。真实 MySQL/Redis 安装向导全部步骤成功，API 重启后管理端登录、部门列表和三类消息盒均返回 200；业务端真实登录、工作台摘要、我的申请列表和 SSE 均返回 200，治理深链 `/system/user` 正确落到 `/403`。本轮修复消息未读反查的 MySQL `read` 保留字别名、未读数字符串拼接、消息 Drawer 的 `size` 属性，以及 `auth → router → guard → stores` 运行时初始化环，并补渲染与路由回归。真实请假表单已填写并提交；因管理员尚未配置 `LEAVE_APPLY` 返回明确业务错误，符合 `docs/bill-rule-plan.md` §4.10，安装 PRD 的矛盾描述已同步修正。登录→待办→办理→已办及免密切换尚未完成；Browser 面板可操作，但管理端会话已退出，登录需由用户完成，未读取或提取凭据，也未以 mock 或脚本点击替代验收。
 
 ### 6.4 F3：Vant APP 与移动办理
 
@@ -367,7 +367,7 @@ mobile-ui → workflow/core      admin / home / app
 
 退出：H5 与原生构建通过；自动化覆盖重复提交、任务失效、断网、会话过期；真机结果单独记录，不以 mock 代替。
 
-验证记录（2026-11-27）：APP 10 个测试文件 53 项通过，覆盖重复提交、任务失效、断网重试、会话过期、推送注册/降级、令牌重试与转办弹窗焦点；根类型检查与 lint 通过。admin、biz、app H5、app native Web 四份产物均通过体积和语义检查；native Web 使用保留域名 `https://api.example.invalid` 仅作构建占位，不是部署配置。`pnpm cap:sync` 退出码为 0，但当前不存在 `frontend/app/android`、`frontend/app/ios`，因此没有生成或编译原生安装包。`ANDROID_HOME`、`ANDROID_SDK_ROOT` 未设置且无 `adb`，Windows 无 Xcode，亦无真机与推送凭证；Android/iOS 打包和真机验收未执行。
+验证记录（2026-11-27）：APP 11 个测试文件 60 项通过，覆盖重复提交、任务失效、断网重试、会话过期、推送注册/降级、令牌重试与转办弹窗焦点；根类型检查与 lint 通过。真实 H5 登录页已加载入口配置并显示验证码，无脚本异常；登录→待办→办理→已办尚未完成，当前没有可复用的 APP 登录会话，未读取或提取凭据，也未以 mock 替代验收。admin、biz、app H5、app native Web 四份产物均通过体积和语义检查；native Web 使用保留域名 `https://api.example.invalid` 仅作构建占位，不是部署配置。`pnpm cap:sync` 退出码为 0，但当前不存在 `frontend/app/android`、`frontend/app/ios`，因此没有生成或编译原生安装包。`ANDROID_HOME`、`ANDROID_SDK_ROOT` 未设置且无 `adb`，Windows 无 Xcode，亦无真机与推送凭证；Android/iOS 打包和真机验收未执行。
 
 ### 6.5 F4：收口
 
@@ -375,9 +375,9 @@ mobile-ui → workflow/core      admin / home / app
 - [x] 主题令牌唯一来源，PC/移动主题回归。
 - [x] 边界、体积、重复、API 漂移、产物检查纳入根门禁。
 - [x] 无障碍、键盘、焦点、字号、点击区域检查。
-- [ ] 从干净工作区按文档完成安装、构建与测试。
+- [x] 从干净工作区按文档完成安装、构建与测试。
 
-验证记录（2026-11-27）：根 `pnpm gate` 通过，覆盖边界（12 个 Owner、1134 个源码文件）、重复（961 个源码文件、159 个 barrel）、API 漂移（231/231）、类型检查、lint（0 error，10 个既有 warning）、20 项门禁脚本测试、767 项包测试、四份 SPA 构建、体积与产物检查。已删除 admin demo、未使用的 layout hooks barrel、mobile-ui 空壳出口、永久隐藏通知操作和 WebSocket 死配置；品牌色与移动语义色收敛到共享令牌，Shell 搜索/偏好选择器和 APP 转办弹窗补齐键盘、焦点、ARIA 与触摸区域。当前工作区包含本批未提交改动，且仓库不提交 `pnpm-lock.yaml`，未从干净工作区重跑安装，故最后一项保持未完成。
+验证记录（2026-11-27）：临时干净工作区按文档执行 `pnpm install` 与完整 `pnpm gate` 成功，覆盖边界（12 个 Owner、1142 个源码文件）、重复（959 个源码文件、158 个 barrel）、API 漂移（269/269）、类型检查、lint（0 error，21 个 warning）、21 项门禁脚本测试、809 项包测试、四份 SPA 构建、体积与产物检查；native Web 构建仅注入保留域名 `https://api.example.invalid`。干净工作区 2803 个源文件与当前工作树逐字节一致。pnpm 12 原生二进制包装器内嵌 Node 22.17.0，因此仍输出项目不支持的引擎警告；实际脚本 PATH 与 `pnpm exec node` 均为 Node 24.22.1，未修改系统运行时或放宽 engines。已删除 admin demo、未使用的 layout hooks barrel、mobile-ui 空壳出口、永久隐藏通知操作和 WebSocket 死配置；品牌色与移动语义色收敛到共享令牌，Shell 搜索/偏好选择器和 APP 转办弹窗补齐键盘、焦点、ARIA 与触摸区域。
 
 ---
 

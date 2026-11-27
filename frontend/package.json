@@ -16,7 +16,7 @@
     "check": "pnpm check:boundaries && pnpm check:dup && pnpm check:api-drift",
     "lint": "pnpm check && node scripts/lint.mjs",
     "format": "node scripts/lint.mjs --format",
-    "test:gates": "node --test scripts/check-artifacts.test.mjs scripts/check-boundaries.test.mjs scripts/check-duplicates.test.mjs",
+    "test:gates": "node --test scripts/check-artifacts.test.mjs scripts/check-api-drift.test.mjs scripts/check-boundaries.test.mjs scripts/check-duplicates.test.mjs",
     "test:artifacts": "node --test scripts/check-artifacts.test.mjs",
     "test:unit": "pnpm check && pnpm test:gates && node scripts/test-unit.mjs",
     "gate": "pnpm check && pnpm typecheck && node scripts/lint.mjs && pnpm test:gates && node scripts/test-unit.mjs && pnpm build:admin && pnpm build:biz && pnpm build:app:h5 && pnpm build:app:native && pnpm check:size && pnpm check:artifacts",

@@ -1,6 +1,6 @@
 import type { SocialInfo } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   socialList = '/system/social/list',
@@ -11,5 +11,5 @@ enum Api {
  * @returns info
  */
 export function socialList() {
-  return alovaInstance.get<SocialInfo[]>(Api.socialList);
+  return runtime.http.get<SocialInfo[]>(Api.socialList);
 }

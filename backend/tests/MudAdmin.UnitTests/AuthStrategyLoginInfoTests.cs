@@ -357,12 +357,31 @@ public class RegisterLoginInfoTests
     private readonly MemoryCacheStore _cache = new();
     private readonly IClientInfo _clientInfo = Substitute.For<IClientInfo>();
 
-    private RegisterCommandHandler Handler(bool captchaEnabled = false)
+    private RegisterCommandHandler Handler(bool captchaEnabled = false, ClientPolicy? policy = null)
     {
         _verifier.Hash(Arg.Any<string>()).Returns("hash");
-        return new RegisterCommandHandler(_users, _configs, _verifier, _cache, _mediator, _clientInfo,
+        _clientInfo.ClientId.Returns("mud-admin-2026");
+        var policies = Substitute.For<IClientPolicyReader>();
+        policies.GetAsync("mud-admin-2026", Arg.Any<CancellationToken>())
+            .Returns(policy ?? new ClientPolicy("mud-admin-2026", true, ["/**"], []));
+        return new RegisterCommandHandler(_users, _configs, _verifier, _cache, _mediator, _clientInfo, policies,
             Options.Create(new AuthOptions { CaptchaEnabled = captchaEnabled }),
             NullLogger<RegisterCommandHandler>.Instance, TimeProvider.System);
+    }
+
+    [Theory]
+    [InlineData("10.0.0.2", "/auth/register")]
+    [InlineData("10.0.0.1", "/auth/login")]
+    public async Task 注册请求必须通过客户端IP与路径策略(string ip, string path)
+    {
+        _clientInfo.Ip.Returns(ip);
+        _clientInfo.RequestPath.Returns(path);
+        var policy = new ClientPolicy("mud-admin-2026", true, ["/auth/register"], ["10.0.0.1"]);
+
+        await Assert.ThrowsAsync<ServiceException>(() => Handler(policy: policy)
+            .Handle(new RegisterCommand(Body()), CancellationToken.None).AsTask());
+
+        await _users.DidNotReceive().AddAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
     }
 
     /// <summary>注册开关（sys.account.registerUser）：与验证码开关相互独立的两条闸门</summary>

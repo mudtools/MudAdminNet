@@ -7,7 +7,7 @@ import type {
   FlowPrintTemplateQueryBo,
 } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 import { EXPORT_TIMEOUT } from '@mud/contracts/http';
 
 /**
@@ -17,7 +17,7 @@ import { EXPORT_TIMEOUT } from '@mud/contracts/http';
 export function flowPrintTemplateList(
   params?: FlowPrintTemplateQueryBo & PageQuery,
 ) {
-  return alovaInstance.get<PageResult<FlowPrintTemplate>>(
+  return runtime.http.get<PageResult<FlowPrintTemplate>>(
     '/workflow/print-templates/list',
     { params },
   );
@@ -28,9 +28,7 @@ export function flowPrintTemplateList(
  * @param id 模板主键
  */
 export function flowPrintTemplateInfo(id: ID) {
-  return alovaInstance.get<FlowPrintTemplate>(
-    `/workflow/print-templates/${id}`,
-  );
+  return runtime.http.get<FlowPrintTemplate>(`/workflow/print-templates/${id}`);
 }
 
 /**
@@ -38,7 +36,7 @@ export function flowPrintTemplateInfo(id: ID) {
  * @param data 模板信息
  */
 export function flowPrintTemplateAdd(data: FlowPrintTemplateBo) {
-  return alovaInstance.postWithMsg<ID>('/workflow/print-templates', data);
+  return runtime.http.postWithMsg<ID>('/workflow/print-templates', data);
 }
 
 /**
@@ -46,7 +44,7 @@ export function flowPrintTemplateAdd(data: FlowPrintTemplateBo) {
  * @param data 模板信息（id 必填）
  */
 export function flowPrintTemplateUpdate(data: FlowPrintTemplateBo) {
-  return alovaInstance.putWithMsg<void>('/workflow/print-templates', data);
+  return runtime.http.putWithMsg<void>('/workflow/print-templates', data);
 }
 
 /**
@@ -54,7 +52,7 @@ export function flowPrintTemplateUpdate(data: FlowPrintTemplateBo) {
  * @param ids 模板主键集合
  */
 export function flowPrintTemplateRemove(ids: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`/workflow/print-templates/${ids}`);
+  return runtime.http.deleteWithMsg<void>(`/workflow/print-templates/${ids}`);
 }
 
 /**
@@ -64,7 +62,7 @@ export function flowPrintTemplateRemove(ids: IDS) {
  * @returns 文件二进制
  */
 export function flowPrintTemplateRender(id: ID, data: FlowPrintRenderBo) {
-  return alovaInstance.post<Blob>(
+  return runtime.http.post<Blob>(
     `/workflow/print-templates/${id}/render`,
     data,
     {

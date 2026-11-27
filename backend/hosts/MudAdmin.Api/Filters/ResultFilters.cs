@@ -42,7 +42,8 @@ public sealed partial class GlobalExceptionFilter(ILogger<GlobalExceptionFilter>
 
         // 操作日志成败标记：HTTP 200 包装的业务异常经此交接给 OperLogMiddleware（异常标记优先判定）
         context.HttpContext.Items[OperLogConstants.ErrorItemKey] = message;
-        context.Result = new ObjectResult(R.Fail(code, message))
+        context.Result = new ObjectResult(R.Fail(code, message,
+            exception is ServiceException serviceException ? serviceException.ErrorCode : null))
         {
             StatusCode = (int)HttpStatusCode.OK
         };

@@ -29,6 +29,10 @@ public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository
         CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.BusinessAppId == businessAppId).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<SysMenu>> GetByParentIdAsync(long parentId,
+        CancellationToken ct = default)
+        => await ScopedSelect().Where(a => a.ParentId == parentId).ToListAsync(ct);
+
     public async Task<bool> ExistsByNameAsync(string menuName, long parentId, long? excludeId = null,
         CancellationToken ct = default)
     {

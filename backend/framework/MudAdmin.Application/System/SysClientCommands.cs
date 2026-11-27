@@ -58,7 +58,8 @@ public sealed class UpdateSysClientCommandHandler(
         var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("客户端不存在，无法修改");
         entity.UpdateDetails(body.ClientId, body.ClientKey, body.ClientSecret, body.GrantType,
             body.GrantTypeList, body.DeviceType, body.AccessPath, body.AccessPathList, body.IpWhitelist,
-            body.IpWhitelistList, body.ActiveTimeout, body.Timeout, body.Status, body.Domain, body.MinClientVersion);
+            body.IpWhitelistList, body.ActiveTimeout, body.Timeout, body.Status, body.Domain, body.MinClientVersion,
+            body.HasMinClientVersion);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {

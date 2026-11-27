@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Security;
@@ -30,6 +31,7 @@ public sealed partial class RegisterCommandHandler(
     ICacheStore cache,
     IMediator mediator,
     IClientInfo clientInfo,
+    IClientPolicyReader policies,
     IOptions<AuthOptions> options,
     ILogger<RegisterCommandHandler> logger,
     TimeProvider timeProvider)
@@ -41,6 +43,11 @@ public sealed partial class RegisterCommandHandler(
     public async ValueTask<object?> Handle(RegisterCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
+        var clientId = clientInfo.ClientId ?? string.Empty;
+        var policy = ClientPolicyValidator.RequireEnabled(
+            await policies.GetAsync(clientId, cancellationToken), clientId);
+        ClientPolicyValidator.ValidateRequest(policy, clientInfo.Ip, clientInfo.RequestPath);
+
         var username = body.Username?.Trim();
         var password = body.Password;
 

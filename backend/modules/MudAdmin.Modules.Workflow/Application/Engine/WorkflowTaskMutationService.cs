@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -23,6 +24,7 @@ public sealed partial class WorkflowTaskMutationService(
     WorkflowNotifier notifier,
     IWorkflowSpelBeanResolver spelBeans,
     ICurrentUser currentUser,
+    ISystemDirectory directory,
     TimeProvider timeProvider,
     ILogger<WorkflowTaskMutationService> logger)
 {
@@ -381,10 +383,6 @@ public sealed partial class WorkflowTaskMutationService(
                        ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
         var userId = currentUser.UserId ?? throw new NotLoginException();
         await EnsureAssigneeAsync(taskId, userId, ct);
-        if (!await runtime.TryReserveTaskAsync(task, ct))
-        {
-            throw new DomainException(WorkflowMessages.TaskAlreadyDone);
-        }
 
         var users = await runtime.GetTaskUsersAsync([taskId], ct);
         var todoUsers = users
@@ -441,6 +439,17 @@ public sealed partial class WorkflowTaskMutationService(
                     throw new DomainException("减签后至少保留一位办理人!");
                 }
                 break;
+        }
+
+        // 目录校验必须先于版本抢占与任何留痕/删除/新增，非法目标不能留下半截写入。
+        await EnsureAddTargetsAsync(add, ct);
+        if (cooperateType == "remove_signer")
+        {
+            await EnsureReduceTargetsExistAsync(reduce, ct);
+        }
+        if (!await runtime.TryReserveTaskAsync(task, ct))
+        {
+            throw new DomainException(WorkflowMessages.TaskAlreadyDone);
         }
 
         await runtime.AddHisTasksAsync([new FlowHisTask
@@ -514,6 +523,54 @@ public sealed partial class WorkflowTaskMutationService(
         }
         await taskWriter.SyncApproverSnapshotAsync(task, ct);
         return true;
+    }
+
+    /// <summary>新增办理人必须存在且启用；移动端还限定为操作人的直属部门。</summary>
+    private async Task EnsureAddTargetsAsync(List<long> add, CancellationToken ct)
+    {
+        if (add.Count == 0)
+        {
+            return;
+        }
+
+        var enabled = (await directory.GetEnabledUserIdsAsync(add, ct)).ToHashSet();
+        if (enabled.Count != add.Count)
+        {
+            throw new DomainException("目标用户不存在或已停用!");
+        }
+
+        if (!string.Equals(currentUser.LoginUser?.DeviceType, "app", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        if (currentUser.DeptId is not { } deptId || deptId <= 0)
+        {
+            throw new DomainException("当前用户未配置部门，无法选择转办/委派/加签目标!");
+        }
+
+        foreach (var userId in add)
+        {
+            var targetDeptId = await directory.GetUserDeptIdAsync(userId, ct);
+            if (targetDeptId != deptId)
+            {
+                throw new DomainException("转办/委派/加签目标必须属于当前用户的直属部门!");
+            }
+        }
+    }
+
+    /// <summary>减签只移除既有权限，目标只需存在（停用用户也允许被清理）。</summary>
+    private async Task EnsureReduceTargetsExistAsync(List<long> reduce, CancellationToken ct)
+    {
+        if (reduce.Count == 0)
+        {
+            return;
+        }
+
+        var existing = await directory.GetUserNamesAsync(reduce, ct);
+        if (existing.Count != reduce.Count)
+        {
+            throw new DomainException("减签目标用户不存在!");
+        }
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

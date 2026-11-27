@@ -79,8 +79,7 @@ public sealed class GetSysOnlineSelfQueryHandler(
 
         var sessions = (await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, cancellationToken))
             .Where(a => a.Session.UserId == userId)
-            // 同一设备重复登录/关闭浏览器未登出会在 Redis 中留下多条历史会话；
-            // 个人中心展示“设备”，每个设备只保留最近一次会话，避免几十条重复行。
+            // 有设备标识时合并重复登录；无标识时每个令牌独立成行，避免误合并不同设备。
             .GroupBy(a => OnlineDeviceSignature.Of(a.Session))
             .Select(g => g.MaxBy(a => a.Session.LoginTime ?? 0))
             .OrderByDescending(a => a.Session.LoginTime ?? 0)

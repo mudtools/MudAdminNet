@@ -4,7 +4,7 @@ import type {
   UserProfile,
 } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   root = '/system/user/profile',
@@ -16,7 +16,7 @@ enum Api {
  * @returns userInformation
  */
 export function userProfile() {
-  return alovaInstance.get<UserProfile>(Api.root);
+  return runtime.http.get<UserProfile>(Api.root);
 }
 
 /**
@@ -25,7 +25,7 @@ export function userProfile() {
  * @returns void
  */
 export function userProfileUpdate(data: UpdateProfileParam) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -34,7 +34,7 @@ export function userProfileUpdate(data: UpdateProfileParam) {
  * @returns void
  */
 export function userUpdatePassword(data: UpdatePasswordParam) {
-  return alovaInstance.putWithMsg<void>(Api.updatePassword, data, {
+  return runtime.http.putWithMsg<void>(Api.updatePassword, data, {
     encrypt: true,
   });
 }

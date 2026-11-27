@@ -2,7 +2,7 @@ import type { ID, IDS } from '@/api/common';
 
 import type { Menu, MenuOption, MenuQuery, MenuResp } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   menuList = '/system/menu/list',
@@ -17,7 +17,7 @@ enum Api {
  * @returns 列表
  */
 export function menuList(params?: MenuQuery) {
-  return alovaInstance.get<Menu[]>(Api.menuList, { params });
+  return runtime.http.get<Menu[]>(Api.menuList, { params });
 }
 
 /**
@@ -26,7 +26,7 @@ export function menuList(params?: MenuQuery) {
  * @returns 菜单详情
  */
 export function menuInfo(menuId: ID) {
-  return alovaInstance.get<Menu>(`${Api.root}/${menuId}`);
+  return runtime.http.get<Menu>(`${Api.root}/${menuId}`);
 }
 
 /**
@@ -34,7 +34,7 @@ export function menuInfo(menuId: ID) {
  * @param data 参数
  */
 export function menuAdd(data: Partial<Menu>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -42,7 +42,7 @@ export function menuAdd(data: Partial<Menu>) {
  * @param data 参数
  */
 export function menuUpdate(data: Partial<Menu>) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -50,7 +50,7 @@ export function menuUpdate(data: Partial<Menu>) {
  * @param menuIds ids
  */
 export function menuRemove(menuIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${menuIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${menuIds}`);
 }
 
 /**
@@ -59,7 +59,7 @@ export function menuRemove(menuIds: IDS) {
  * @returns resp
  */
 export function roleMenuTreeSelect(roleId: ID) {
-  return alovaInstance.get<MenuResp>(`${Api.roleMenuTree}/${roleId}`);
+  return runtime.http.get<MenuResp>(`${Api.roleMenuTree}/${roleId}`);
 }
 
 /**
@@ -67,7 +67,7 @@ export function roleMenuTreeSelect(roleId: ID) {
  * @returns []
  */
 export function menuTreeSelect() {
-  return alovaInstance.get<MenuOption[]>(Api.menuTreeSelect);
+  return runtime.http.get<MenuOption[]>(Api.menuTreeSelect);
 }
 
 /**
@@ -76,5 +76,5 @@ export function menuTreeSelect() {
  * @returns void
  */
 export function menuCascadeRemove(menuIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/cascade/${menuIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/cascade/${menuIds}`);
 }

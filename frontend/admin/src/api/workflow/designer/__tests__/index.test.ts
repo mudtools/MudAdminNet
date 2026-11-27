@@ -20,8 +20,8 @@ const { get, postWithMsg } = vi.hoisted(() => ({
   postWithMsg: vi.fn(),
 }));
 
-vi.mock('@/utils/http', () => ({
-  alovaInstance: { get, postWithMsg },
+vi.mock('@/runtime', () => ({
+  runtime: { http: { get, postWithMsg } },
 }));
 
 describe('设计器 api 参数序列化', () => {

@@ -1,6 +1,6 @@
 import type { ModuleSeed, ModuleSeedSyncResult } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   list = '/system/module-seed/list',
@@ -11,12 +11,12 @@ enum Api {
  * 模块种子登记列表
  */
 export function moduleSeedList() {
-  return alovaInstance.get<ModuleSeed[]>(Api.list);
+  return runtime.http.get<ModuleSeed[]>(Api.list);
 }
 
 /**
  * 同步核心与已启用模块的种子数据（只补缺）
  */
 export function moduleSeedSync() {
-  return alovaInstance.postWithMsg<ModuleSeedSyncResult>(Api.sync);
+  return runtime.http.postWithMsg<ModuleSeedSyncResult>(Api.sync);
 }

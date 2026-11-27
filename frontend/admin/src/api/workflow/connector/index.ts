@@ -6,11 +6,11 @@ import type {
   FlowConnectorTestResult,
 } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /** 连接器分页（keyword 匹配编码/名称/基础地址） */
 export function flowConnectorList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowConnector>>(
+  return runtime.http.get<PageResult<FlowConnector>>(
     '/workflow/connectors/list',
     { params },
   );
@@ -18,26 +18,26 @@ export function flowConnectorList(params?: PageQuery) {
 
 /** 启用中的连接器选项（设计器引用） */
 export function flowConnectorOptions() {
-  return alovaInstance.get<FlowConnectorOption[]>(
+  return runtime.http.get<FlowConnectorOption[]>(
     '/workflow/connectors/options',
   );
 }
 
 /** 连接器详情（密钥不回显） */
 export function flowConnectorInfo(id: ID) {
-  return alovaInstance.get<FlowConnector>(`/workflow/connectors/${id}`);
+  return runtime.http.get<FlowConnector>(`/workflow/connectors/${id}`);
 }
 
 export function flowConnectorAdd(data: Partial<FlowConnector>) {
-  return alovaInstance.postWithMsg<FlowConnector>('/workflow/connectors', data);
+  return runtime.http.postWithMsg<FlowConnector>('/workflow/connectors', data);
 }
 
 export function flowConnectorUpdate(data: Partial<FlowConnector>) {
-  return alovaInstance.putWithMsg<FlowConnector>('/workflow/connectors', data);
+  return runtime.http.putWithMsg<FlowConnector>('/workflow/connectors', data);
 }
 
 export function flowConnectorDelete(ids: ID[]) {
-  return alovaInstance.deleteWithMsg<FlowConnector>(
+  return runtime.http.deleteWithMsg<FlowConnector>(
     `/workflow/connectors/${ids}`,
   );
 }
@@ -47,7 +47,7 @@ export function flowConnectorTest(
   id: ID,
   data: { body?: string; path?: string },
 ) {
-  return alovaInstance.post<FlowConnectorTestResult>(
+  return runtime.http.post<FlowConnectorTestResult>(
     `/workflow/connectors/${id}/test`,
     data,
   );

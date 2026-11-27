@@ -4,7 +4,7 @@ import type { DeptTree } from '../user/model';
 import type { Post } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   postExport = '/system/post/export',
@@ -20,7 +20,7 @@ enum Api {
  * @returns Post[]
  */
 export function postList(params?: PageQuery) {
-  return alovaInstance.get<Post[]>(Api.postList, { params });
+  return runtime.http.get<Post[]>(Api.postList, { params });
 }
 
 /**
@@ -47,7 +47,7 @@ export function postExportPdf(data: Partial<Post>) {
  * @returns 岗位信息
  */
 export function postInfo(postId: ID) {
-  return alovaInstance.get<Post>(`${Api.root}/${postId}`);
+  return runtime.http.get<Post>(`${Api.root}/${postId}`);
 }
 
 /**
@@ -56,7 +56,7 @@ export function postInfo(postId: ID) {
  * @returns void
  */
 export function postAdd(data: Partial<Post>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -65,7 +65,7 @@ export function postAdd(data: Partial<Post>) {
  * @returns void
  */
 export function postUpdate(data: Partial<Post>) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -74,7 +74,7 @@ export function postUpdate(data: Partial<Post>) {
  * @returns void
  */
 export function postRemove(postIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${postIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${postIds}`);
 }
 
 /**
@@ -83,7 +83,7 @@ export function postRemove(postIds: IDS) {
  * @returns 岗位
  */
 export function postOptionSelect(deptId: ID) {
-  return alovaInstance.get<Post[]>(Api.postSelect, { params: { deptId } });
+  return runtime.http.get<Post[]>(Api.postSelect, { params: { deptId } });
 }
 
 /**
@@ -91,5 +91,5 @@ export function postOptionSelect(deptId: ID) {
  * @returns 部门树
  */
 export function postDeptTreeSelect() {
-  return alovaInstance.get<DeptTree[]>('/system/post/deptTree');
+  return runtime.http.get<DeptTree[]>('/system/post/deptTree');
 }

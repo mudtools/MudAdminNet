@@ -55,13 +55,13 @@ public class ClientIdCheckMiddlewareTests
     }
 
     private static ClientIdCheckMiddleware Build(
-        Action? onCalled = null, bool failOpen = true)
+        Action? onCalled = null, bool? failOpen = null)
         => new(_ =>
         {
             onCalled?.Invoke();
             return Task.CompletedTask;
         }, NullLogger<ClientIdCheckMiddleware>.Instance,
-            Options.Create(new ClientCheckOptions { FailOpen = failOpen }));
+            Options.Create(new ClientCheckOptions { FailOpen = failOpen ?? new ClientCheckOptions().FailOpen }));
 
     /// <summary>已认证上下文：token 含 clientid=client-a claim</summary>
     private static DefaultHttpContext AuthedContext()
@@ -326,6 +326,20 @@ public class ClientIdCheckMiddlewareTests
 
         [ClientAccess("admin,biz", "pc")]
         public void PcOnly() { }
+    }
+
+    [Fact]
+    public async Task 策略读取失败默认应拒绝()
+    {
+        var called = false;
+        var context = AuthedContext();
+        context.Request.Headers[TokenConstants.ClientId] = "client-a";
+
+        await Build(() => called = true).InvokeAsync(
+            WithPolicyReader(context, new ThrowingPolicyReader()), new FakeClientInfo("10.0.0.1"));
+
+        Assert.False(called);
+        Assert.Contains("客户端策略校验暂不可用", await ReadBodyAsync(context));
     }
 
     [Fact]

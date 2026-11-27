@@ -343,7 +343,7 @@ pnpm check:boundaries
 - 注释、日志、用户可见错误文案统一使用中文。
 - 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 使用无版本 `<PackageReference>`。
 - 前端新增/升级依赖在 `frontend/` 根使用 `pnpm add -w`，版本写入 `frontend/pnpm-workspace.yaml` 的 `catalog:`；锁文件被仓库忽略。
-- 前端请求统一由 `frontend/packages/core/src/runtime/http.ts` 创建（alova + axios adapter，含 JWT、接口加解密、401 处理）；管理端 `src/utils/http` 仅为兼容入口，接口模块放在各端 `src/api/`。
+- 前端请求统一由 `frontend/packages/core/src/runtime/http.ts` 创建（alova + axios adapter，含 JWT、接口加解密、401 处理）；管理端从 `@/runtime` 使用 `runtime.http`，接口模块放在各端 `src/api/`。
 - 访问令牌由 `@mud/core` 的 `RuntimeSession` 按端 namespace 隔离；管理端和业务端当前不做前端 refreshToken 续期。SSE 令牌通过 `Authorization` 请求头传递，不进 URL。
 - 业务代码禁止 `DateTime.Now` / `DateTimeOffset.Now`，统一注入 `TimeProvider`；持久化基准为 UTC。
 - 仓库没有 CI 配置，本地门禁是唯一把关：交付前后端跑全部门禁套件。

@@ -1,6 +1,6 @@
 import type { ID, PageQuery, PageResult } from '@/api/common';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /** 事件等待状态码（后端 flow_event_wait.status 大写常量） */
 export type EventWaitStatus =
@@ -60,7 +60,7 @@ export interface EventWaitQuery extends PageQuery {
 
 /** 分页查询事件等待记录 */
 export function eventWaitList(params?: EventWaitQuery) {
-  return alovaInstance.get<PageResult<EventWaitItem>>(
+  return runtime.http.get<PageResult<EventWaitItem>>(
     '/workflow/eventWait/list',
     {
       params,
@@ -73,7 +73,7 @@ export function eventWaitList(params?: EventWaitQuery) {
  * 后端返回 IReadOnlyDictionary<string, long>，全局 JSON 管线把 long 转成字符串。
  */
 export function eventWaitSummary(params?: EventWaitQuery) {
-  return alovaInstance.get<Record<string, number | string>>(
+  return runtime.http.get<Record<string, number | string>>(
     '/workflow/eventWait/summary',
     { params },
   );
@@ -81,7 +81,7 @@ export function eventWaitSummary(params?: EventWaitQuery) {
 
 /** 等待记录详情 */
 export function eventWaitDetail(id: ID) {
-  return alovaInstance.get<EventWaitItem>(`/workflow/eventWait/${id}`);
+  return runtime.http.get<EventWaitItem>(`/workflow/eventWait/${id}`);
 }
 
 /** 手动补发定时启动任务（返回新建实例 id） */
@@ -90,17 +90,17 @@ export function eventWaitTrigger(data: {
   variables?: Record<string, any>;
   waitId: ID;
 }) {
-  return alovaInstance.postWithMsg<string>('/workflow/eventWait/trigger', data);
+  return runtime.http.postWithMsg<string>('/workflow/eventWait/trigger', data);
 }
 
 /** 复活已死(DEAD)等待记录 */
 export function eventWaitRevive(id: ID) {
-  return alovaInstance.postWithMsg<void>(`/workflow/eventWait/${id}/revive`);
+  return runtime.http.postWithMsg<void>(`/workflow/eventWait/${id}/revive`);
 }
 
 /** 立即扫描到期定时事件（返回触发条数） */
 export function eventWaitScanTimers(limit?: number) {
-  return alovaInstance.post<number>('/workflow/event/timer/scan', undefined, {
+  return runtime.http.post<number>('/workflow/event/timer/scan', undefined, {
     params: limit ? { limit } : undefined,
   });
 }
@@ -114,7 +114,7 @@ export interface EventMessageBo {
 
 /** 投递消息事件（返回触发的实例/等待条数） */
 export function eventMessageDeliver(eventName: string, data: EventMessageBo) {
-  return alovaInstance.postWithMsg<number>(
+  return runtime.http.postWithMsg<number>(
     `/workflow/event/message/${encodeURIComponent(eventName)}`,
     data,
   );

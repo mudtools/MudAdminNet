@@ -19,7 +19,6 @@ import { TaskStaleError } from '@/utils/errors';
 import {
   getWorkflowTaskErrorCode,
   getWorkflowTaskErrorMessage,
-  WORKFLOW_TASK_ALREADY_PROCESSED,
   WORKFLOW_TASK_STALE,
 } from '@mud/workflow/core';
 
@@ -166,9 +165,6 @@ async function resolveWrite(
     return { message: '办理成功', replayed: false };
   } catch (error) {
     const code = getWorkflowTaskErrorCode(error);
-    if (code === WORKFLOW_TASK_ALREADY_PROCESSED) {
-      return { message: '任务已办理，已展示首次办理结果', replayed: true };
-    }
     if (code === WORKFLOW_TASK_STALE) {
       throw new TaskStaleError(getWorkflowTaskErrorMessage(error));
     }

@@ -121,6 +121,8 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
             FormPath = formPath,
             FlowCode = item.FlowCode,
             Version = item.Version,
+            // 抄送来自历史任务，不关联待办实体，TaskVersion 保持 null。
+            TaskVersion = null,
             FlowStatus = item.FlowStatus,
             Category = item.Category,
             ProcessedBy = item.CcUserId.ToString(CultureInfo.InvariantCulture),

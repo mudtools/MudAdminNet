@@ -1,6 +1,4 @@
-using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.Monitor;
@@ -43,9 +41,7 @@ public sealed class ForceLogoutCommandHandler(
 public sealed class RemoveSelfOnlineCommandHandler(
     ITokenService tokenService,
     IUserSessionManager sessionManager,
-    ICurrentUser currentUser,
-    ICacheAdmin cacheAdmin,
-    IUserDeviceStore devices)
+    ICurrentUser currentUser)
     : ICommandHandler<RemoveSelfOnlineCommand, object?>
 {
     public async ValueTask<object?> Handle(RemoveSelfOnlineCommand command, CancellationToken cancellationToken)
@@ -66,38 +62,15 @@ public sealed class RemoveSelfOnlineCommandHandler(
             throw new NotLoginException();
         }
 
-        // 个人中心按设备展示：强制下线语义是“踢掉这台设备”，
-        // 同一设备重复登录留下的历史令牌一并撤销，否则刷新后旧会话会再次顶上来。
-        var signature = OnlineDeviceSignature.Of(session);
-        foreach (var token in await CollectDeviceTokensAsync(currentId, signature, cancellationToken))
+        if (!string.IsNullOrWhiteSpace(session.DeviceId))
         {
-            await sessionManager.RevokeByTokenAsync(token, cancellationToken);
+            await sessionManager.RevokeByDeviceAsync(currentId, session.DeviceId,
+                TimeSpan.FromSeconds(TokenConstants.RefreshTokenExpireSeconds), cancellationToken);
         }
-        if (!string.IsNullOrEmpty(session.DeviceId))
+        else
         {
-            await devices.DeleteByDeviceAsync(currentId, session.DeviceId, cancellationToken);
+            await sessionManager.RevokeByTokenAsync(command.TokenId, cancellationToken);
         }
         return null;
-    }
-
-    /// <summary>枚举当前用户名下与目标设备指纹一致的全部会话令牌</summary>
-    private async Task<HashSet<string>> CollectDeviceTokensAsync(long userId, string signature,
-        CancellationToken ct)
-    {
-        var tokens = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var key in await cacheAdmin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", ct: ct))
-        {
-            var token = key.StartsWith(TokenConstants.LoginTokenPrefix, StringComparison.Ordinal)
-                ? key[TokenConstants.LoginTokenPrefix.Length..]
-                : key;
-            var session = await tokenService.LoadSessionAsync(token, ct);
-            if (session is not null
-                && session.UserId == userId
-                && OnlineDeviceSignature.Of(session) == signature)
-            {
-                tokens.Add(token);
-            }
-        }
-        return tokens;
     }
 }

@@ -189,7 +189,8 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     public void UpdateDetails(string? menuName, long? parentId, int? orderNum, string? menuType, string? path,
         string? component, string? queryParam, string? isFrame, string? isCache, string? visible, string? status,
         string? perms, string? icon, string? activeMenu, string? ext, string? remark,
-        string? domain = null, long? businessAppId = null, bool? mobile = null)
+        string? domain = null, long? businessAppId = null, bool? mobile = null,
+        bool businessAppIdSpecified = false)
     {
         if (menuName is { Length: > MaxMenuNameLength })
         {
@@ -209,9 +210,8 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         {
             ConfigureDomain(domain ?? Domain, mobile ?? Mobile);
         }
-        if (IsRouteContainer())
+        if (IsRouteContainer() && businessAppIdSpecified)
         {
-            // PUT 的 null 表示显式解除归属；按钮仍由命令处理器从父节点继承边界。
             AssignToBusinessApp(businessAppId);
         }
     }

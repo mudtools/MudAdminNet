@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Dtos.Auth;
 using MudAdmin.Application.Auth;
@@ -17,7 +18,8 @@ public sealed class ExchangeEntryTicketCommandHandler(
     IEntryAccessReader entryAccessReader,
     IUserSessionManager sessionManager,
     LoginTokenIssuer tokenIssuer,
-    ICacheStore cache)
+    ICacheStore cache,
+    IClientInfo clientInfo)
     : ICommandHandler<ExchangeEntryTicketCommand, LoginVo>
 {
     private const string Purpose = "entry";
@@ -54,7 +56,7 @@ public sealed class ExchangeEntryTicketCommandHandler(
         var policy = ClientPolicyValidator.RequireEnabled(
             await clientPolicyReader.GetAsync(payload.TargetClientId, cancellationToken), payload.TargetClientId);
         ClientPolicyValidator.Validate(policy, policy.GrantTypes.FirstOrDefault() ?? "password",
-            policy.DeviceType, command.Body.ClientVersion);
+            policy.DeviceType, command.Body.ClientVersion, clientInfo.Ip, clientInfo.RequestPath);
         if (!string.Equals(policy.Domain, payload.Domain, StringComparison.Ordinal))
         {
             throw new ServiceException(ErrorCodes.DomainMismatch, "客户端入口已变更，请重新登录");
@@ -68,6 +70,6 @@ public sealed class ExchangeEntryTicketCommandHandler(
         }
 
         return await tokenIssuer.IssueCoreAsync(loginUser, policy.ClientId, policy, payload.DeviceId,
-            command.Body.ClientVersion, cancellationToken);
+            command.Body.ClientVersion, resetDeviceRevocation: false, ct: cancellationToken);
     }
 }

@@ -4,7 +4,7 @@ import type { User } from '../user/model';
 import type { DeptResp, Role } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   roleAllocatedList = '/system/role/authUser/allocatedList',
@@ -28,7 +28,7 @@ enum Api {
  * @returns 分页列表
  */
 export function roleList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<Role>>(Api.roleList, { params });
+  return runtime.http.get<PageResult<Role>>(Api.roleList, { params });
 }
 
 /**
@@ -55,7 +55,7 @@ export function roleExportPdf(data: Partial<Role>) {
  * @returns 角色信息
  */
 export function roleInfo(roleId: ID) {
-  return alovaInstance.get<Role>(`${Api.root}/${roleId}`);
+  return runtime.http.get<Role>(`${Api.root}/${roleId}`);
 }
 
 /**
@@ -64,7 +64,7 @@ export function roleInfo(roleId: ID) {
  * @returns void
  */
 export function roleAdd(data: Partial<Role>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -73,7 +73,7 @@ export function roleAdd(data: Partial<Role>) {
  * @returns void
  */
 export function roleUpdate(data: Partial<Role>) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -86,7 +86,7 @@ export function roleChangeStatus(data: Partial<Role>) {
     roleId: data.roleId,
     status: data.status,
   };
-  return alovaInstance.putWithMsg<void>(Api.roleChangeStatus, requestData);
+  return runtime.http.putWithMsg<void>(Api.roleChangeStatus, requestData);
 }
 
 /**
@@ -95,7 +95,7 @@ export function roleChangeStatus(data: Partial<Role>) {
  * @returns void
  */
 export function roleRemove(roleIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${roleIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${roleIds}`);
 }
 
 /**
@@ -104,7 +104,7 @@ export function roleRemove(roleIds: IDS) {
  * @returns void
  */
 export function roleDataScope(data: any) {
-  return alovaInstance.putWithMsg<void>(Api.roleDataScope, data);
+  return runtime.http.putWithMsg<void>(Api.roleDataScope, data);
 }
 
 /**
@@ -113,7 +113,7 @@ export function roleDataScope(data: any) {
  * @returns 角色精简列表
  */
 export function roleOptionSelect(params?: { roleIds?: IDS }) {
-  return alovaInstance.get<Role[]>(Api.roleOptionSelect, { params });
+  return runtime.http.get<Role[]>(Api.roleOptionSelect, { params });
 }
 
 /**
@@ -122,7 +122,7 @@ export function roleOptionSelect(params?: { roleIds?: IDS }) {
  * @returns 分页
  */
 export function roleAllocatedList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<User>>(Api.roleAllocatedList, { params });
+  return runtime.http.get<PageResult<User>>(Api.roleAllocatedList, { params });
 }
 
 /**
@@ -131,7 +131,7 @@ export function roleAllocatedList(params?: PageQuery) {
  * @returns void
  */
 export function roleUnallocatedList(params: any) {
-  return alovaInstance.get<PageResult<User>>(Api.roleUnallocatedList, {
+  return runtime.http.get<PageResult<User>>(Api.roleUnallocatedList, {
     params,
   });
 }
@@ -141,7 +141,7 @@ export function roleUnallocatedList(params: any) {
  * @returns void
  */
 export function roleAuthCancel(data: { roleId: ID; userId: ID }) {
-  return alovaInstance.putWithMsg<void>(Api.roleAuthCancel, data);
+  return runtime.http.putWithMsg<void>(Api.roleAuthCancel, data);
 }
 
 /**
@@ -151,7 +151,7 @@ export function roleAuthCancel(data: { roleId: ID; userId: ID }) {
  * @returns void
  */
 export function roleAuthCancelAll(roleId: ID, userIds: IDS) {
-  return alovaInstance.putWithMsg<void>(
+  return runtime.http.putWithMsg<void>(
     `${Api.roleAuthCancelAll}?roleId=${roleId}&userIds=${userIds.join(',')}`,
   );
 }
@@ -163,7 +163,7 @@ export function roleAuthCancelAll(roleId: ID, userIds: IDS) {
  * @returns void
  */
 export function roleSelectAll(roleId: ID, userIds: IDS) {
-  return alovaInstance.putWithMsg<void>(
+  return runtime.http.putWithMsg<void>(
     `${Api.roleAuthSelectAll}?roleId=${roleId}&userIds=${userIds.join(',')}`,
   );
 }
@@ -174,7 +174,7 @@ export function roleSelectAll(roleId: ID, userIds: IDS) {
  * @returns DeptResp
  */
 export function roleDeptTree(roleId: ID) {
-  return alovaInstance.get<DeptResp>(`${Api.roleDeptTree}/${roleId}`);
+  return runtime.http.get<DeptResp>(`${Api.roleDeptTree}/${roleId}`);
 }
 
 /**
@@ -183,5 +183,5 @@ export function roleDeptTree(roleId: ID) {
  * @returns void
  */
 export function roleSetPermissions(data: any) {
-  return alovaInstance.putWithMsg<void>('/system/role/permission', data);
+  return runtime.http.putWithMsg<void>('/system/role/permission', data);
 }

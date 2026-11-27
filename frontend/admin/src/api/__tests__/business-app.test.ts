@@ -4,8 +4,8 @@ import { myBusinessApps } from '../system/business-app';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 
-vi.mock('@/utils/http', () => ({
-  alovaInstance: { get },
+vi.mock('@/runtime', () => ({
+  runtime: { http: { get } },
 }));
 
 describe('业务应用 API', () => {

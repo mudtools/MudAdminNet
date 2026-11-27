@@ -175,7 +175,7 @@
 
 Query/Command 定义在 `Application/Monitor/SysJobLogQueries.cs`，读侧 handler 落 `Infrastructure/ReadModels/Monitor`（注入 `ReadOnlyDatabase`，属可接受复制延迟的读模型）；删除命令标 `ITransactionalCommand`。
 
-**种子与前端**：`InstallSeedData` 新增菜单 `1761400000000018010L`（父 `MonitorDirId`，"调度日志"，order 9，组件 `monitor/jobLog/index`，perms `monitor:jobLog:list`）与按钮 `1761400000000018011L`（查询）/ `1761400000000018012L`（删除）——三个 ID 均未占用（任务调度菜单为 18000 段）；`SeedVersion` 1.4.0 → 1.5.0，运行期经 `ModuleSeedSynchronizer` 自动补种。前端新增 `src/api/monitor/joblog/`（alova，走 `src/utils/http`）与 `src/views/monitor/jobLog/index.vue`（列表 + 详情抽屉 + 清空，参照 `monitor/operlog` 页面范式）。
+**种子与前端**：`InstallSeedData` 新增菜单 `1761400000000018010L`（父 `MonitorDirId`，"调度日志"，order 9，组件 `monitor/jobLog/index`，perms `monitor:jobLog:list`）与按钮 `1761400000000018011L`（查询）/ `1761400000000018012L`（删除）——三个 ID 均未占用（任务调度菜单为 18000 段）；`SeedVersion` 1.4.0 → 1.5.0，运行期经 `ModuleSeedSynchronizer` 自动补种。前端新增 `src/api/monitor/joblog/`（alova；三端拆分后统一走 `runtime.http`）与 `src/views/monitor/jobLog/index.vue`（列表 + 详情抽屉 + 清空，参照 `monitor/operlog` 页面范式）。
 
 ### 6.2 J2 失败语义与重试修正
 

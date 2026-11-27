@@ -15,7 +15,9 @@ export async function initStores(app: App, options: InitStoreOptions) {
   return pinia;
 }
 
-export function resetAllStores() {
+export async function resetAllStores() {
   runtime.session.clear();
+  const { resetRoutes } = await import('@/router');
+  resetRoutes();
   resetPiniaStores(pinia);
 }

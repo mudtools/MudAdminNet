@@ -3,7 +3,7 @@ import type { ID, IDS, PageQuery } from '@/api/common';
 import type { DictData } from './dict-data-model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   dictDataExport = '/system/dict/data/export',
@@ -17,7 +17,7 @@ enum Api {
  * @returns 字典数据
  */
 export function dictDataInfo(dictType: string) {
-  return alovaInstance.get<DictData[]>(`${Api.root}/type/${dictType}`);
+  return runtime.http.get<DictData[]>(`${Api.root}/type/${dictType}`);
 }
 
 /**
@@ -26,7 +26,7 @@ export function dictDataInfo(dictType: string) {
  * @returns 字典数据列表
  */
 export function dictDataList(params?: PageQuery) {
-  return alovaInstance.get<DictData[]>(Api.dictDataList, { params });
+  return runtime.http.get<DictData[]>(Api.dictDataList, { params });
 }
 
 /**
@@ -44,7 +44,7 @@ export function dictDataExport(data: Partial<DictData>) {
  * @returns void
  */
 export function dictDataRemove(dictIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${dictIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${dictIds}`);
 }
 
 /**
@@ -53,7 +53,7 @@ export function dictDataRemove(dictIds: IDS) {
  * @returns void
  */
 export function dictDataAdd(data: Partial<DictData>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -62,7 +62,7 @@ export function dictDataAdd(data: Partial<DictData>) {
  * @returns void
  */
 export function dictDataUpdate(data: Partial<DictData>) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -71,5 +71,5 @@ export function dictDataUpdate(data: Partial<DictData>) {
  * @returns 字典数据
  */
 export function dictDetailInfo(dictCode: ID) {
-  return alovaInstance.get<DictData>(`${Api.root}/${dictCode}`);
+  return runtime.http.get<DictData>(`${Api.root}/${dictCode}`);
 }

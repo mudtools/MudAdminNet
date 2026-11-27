@@ -26,7 +26,7 @@ export interface SysMessageVo {
 export interface SysMessageBoxVo {
   hasMore: boolean;
   list: SysMessageVo[];
-  unreadCount: number;
+  unreadCount: number | string;
 }
 
 export function getMessageBox(

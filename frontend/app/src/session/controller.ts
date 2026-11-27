@@ -176,13 +176,13 @@ export function createSessionController(
         const result = await options.api.login(params, controller.deviceId);
         requestVersion += 1;
         options.runtime.session.setAccessToken(result.access_token);
+        pendingAccessToken = true;
         options.storage.setItem(refreshTokenKey, result.refresh_token);
         options.storage.setItem(
           refreshExpireKey,
           String(result.refresh_expire_in),
         );
         state.loginExpired = false;
-        pendingAccessToken = true;
         const version = requestVersion;
         const info = await options.api.getInfo();
         if (version !== requestVersion) {
@@ -208,8 +208,11 @@ export function createSessionController(
         } else if (pendingAccessToken) {
           try {
             await options.api.logout();
-          } catch {
-            revokeFailure = '；服务端会话撤销失败，请重新登录后检查在线设备。';
+          } catch (revokeError) {
+            if (!(revokeError instanceof UnauthorizedException)) {
+              revokeFailure =
+                '；服务端会话撤销失败，请重新登录后检查在线设备。';
+            }
           } finally {
             clearSession('logout');
           }
@@ -237,8 +240,10 @@ export function createSessionController(
       }
       try {
         await options.api.logout();
-      } catch {
-        failureMessage = '服务端会话撤销失败，请重新登录后检查在线设备。';
+      } catch (error) {
+        if (!(error instanceof UnauthorizedException)) {
+          failureMessage = '服务端会话撤销失败，请重新登录后检查在线设备。';
+        }
       } finally {
         clearSession('logout');
         try {

@@ -4,6 +4,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.System;
+using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -86,11 +87,12 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         CreateTime = DateTime.UtcNow
     };
 
-    private ICurrentUser User(long userId)
+    private ICurrentUser User(long userId, string deviceType = "pc")
     {
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.IsAdmin.Returns(false);
         currentUser.UserId.Returns(userId);
+        currentUser.LoginUser.Returns(new LoginUser { UserId = userId, DeviceType = deviceType });
         return currentUser;
     }
 
@@ -187,6 +189,172 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         Assert.Empty(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId))
             .Handle(new GetMySysBusinessAppsQuery(), CancellationToken.None));
         Assert.Equal(SysBusinessAppStatuses.Offline, (await _appRepository.GetAsync(appId))!.Status);
+    }
+
+    [Fact]
+    public async Task 停用角色不得扩大业务应用可见范围()
+    {
+        var app = new SysBusinessApp { Id = 503, Code = "role-only", Name = "角色应用" };
+        await _fsql.Insert(app).ExecuteAffrowsAsync();
+        await _fsql.Insert(new SysBusinessAppScope
+        {
+            BusinessAppId = app.Id,
+            ScopeType = SysBusinessAppScopeTypes.Role,
+            ScopeId = RoleId
+        }).ExecuteAffrowsAsync();
+
+        var scopes = await _fsql.Select<SysBusinessAppScope>().Where(a => a.BusinessAppId == app.Id).ToListAsync();
+        Assert.Contains(app.Id, await BusinessAppVisibility.ResolveVisibleAppIdsAsync(_fsql,
+            GrantedUserId, [app], scopes, CancellationToken.None));
+
+        await _fsql.Update<SysRole>().Set(a => a.Status, SystemConstants.Disable)
+            .Where(a => a.RoleId == RoleId).ExecuteAffrowsAsync();
+
+        Assert.Empty(await BusinessAppVisibility.ResolveVisibleAppIdsAsync(_fsql,
+            GrantedUserId, [app], scopes, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 我的应用仅向APP返回Mobile入口()
+    {
+        var appId = await AddDraftAsync();
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+            .Handle(new UpdateSysBusinessAppMenusCommand(appId,
+                new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
+        await new PublishSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql))
+            .Handle(new PublishSysBusinessAppCommand(appId, 2), CancellationToken.None);
+
+        Assert.Empty(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId, "app"))
+            .Handle(new GetMySysBusinessAppsQuery(), CancellationToken.None));
+        Assert.Single(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId))
+            .Handle(new GetMySysBusinessAppsQuery(), CancellationToken.None));
+
+        await _fsql.Update<SysMenu>().Set(a => a.Mobile, true)
+            .Where(a => a.MenuId == BizLeafMenuId).ExecuteAffrowsAsync();
+
+        var entry = Assert.Single(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId, "app"))
+            .Handle(new GetMySysBusinessAppsQuery(), CancellationToken.None));
+        Assert.Equal(BizLeafMenuId, entry.Entry!.MenuId);
+        Assert.True(entry.Entry.Mobile);
+    }
+
+    [Fact]
+    public async Task 菜单局部更新保留省略的父级域应用与移动标识()
+    {
+        var appId = await AddDraftAsync();
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+            .Handle(new UpdateSysBusinessAppMenusCommand(appId,
+                new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
+        await _fsql.Update<SysMenu>().Set(a => a.Mobile, true)
+            .Where(a => a.MenuId == BizLeafMenuId).ExecuteAffrowsAsync();
+
+        await new UpdateSysMenuCommandHandler(_menuRepository, new SysMenuReader(_fsql), _appRepository)
+            .Handle(new UpdateSysMenuCommand(new SysMenuBo
+            {
+                MenuId = BizLeafMenuId,
+                MenuName = "合同管理（改）"
+            }), CancellationToken.None);
+
+        var saved = await _menuRepository.GetAsync(BizLeafMenuId);
+        Assert.NotNull(saved);
+        Assert.Equal(BizRootMenuId, saved.ParentId);
+        Assert.Equal(SysMenuDomains.Biz, saved.Domain);
+        Assert.Equal(appId, saved.BusinessAppId);
+        Assert.True(saved.Mobile);
+        Assert.Equal("contract", saved.Path);
+        Assert.Equal("biz/contract/index", saved.Component);
+    }
+
+    [Fact]
+    public async Task 替换应用菜单跳过旧按钮并拒绝新按钮归属()
+    {
+        var appId = await AddDraftAsync();
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+            .Handle(new UpdateSysBusinessAppMenusCommand(appId,
+                new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
+        await _fsql.Insert(new SysMenu
+        {
+            MenuId = 3,
+            ParentId = BizLeafMenuId,
+            MenuName = "合同按钮",
+            OrderNum = 1,
+            MenuType = SystemConstants.TypeButton,
+            Domain = SysMenuDomains.Biz,
+            BusinessAppId = appId,
+            Mobile = true,
+            Status = SystemConstants.Normal,
+            CreateTime = DateTime.UtcNow
+        }).ExecuteAffrowsAsync();
+        var handler = new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository);
+
+        await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
+            new UpdateSysBusinessAppMenusCommand(appId,
+                new SysBusinessAppMenusBo { MenuIds = [3], Version = 2 }), CancellationToken.None).AsTask());
+        await handler.Handle(new UpdateSysBusinessAppMenusCommand(appId,
+            new SysBusinessAppMenusBo { MenuIds = [], Version = 2 }), CancellationToken.None);
+
+        Assert.Null((await _menuRepository.GetAsync(BizLeafMenuId))!.BusinessAppId);
+        Assert.Null((await _menuRepository.GetAsync(3))!.BusinessAppId);
+    }
+
+    [Fact]
+    public async Task 父菜单边界变更同步直属按钮()
+    {
+        await _fsql.Update<SysMenu>().Set(a => a.BusinessAppId, 999L).Set(a => a.Mobile, true)
+            .Where(a => a.MenuId == BizLeafMenuId).ExecuteAffrowsAsync();
+        await _fsql.Insert(new SysMenu
+        {
+            MenuId = 3,
+            ParentId = BizLeafMenuId,
+            MenuName = "合同按钮",
+            OrderNum = 1,
+            MenuType = SystemConstants.TypeButton,
+            Domain = SysMenuDomains.Biz,
+            BusinessAppId = 999L,
+            Mobile = true,
+            Status = SystemConstants.Normal,
+            CreateTime = DateTime.UtcNow
+        }).ExecuteAffrowsAsync();
+        var handler = new UpdateSysMenuCommandHandler(_menuRepository, new SysMenuReader(_fsql), _appRepository);
+
+        await handler.Handle(new UpdateSysMenuCommand(new SysMenuBo
+        {
+            MenuId = BizLeafMenuId,
+            Mobile = false
+        }), CancellationToken.None);
+
+        var button = await _menuRepository.GetAsync(3);
+        Assert.NotNull(button);
+        Assert.Equal(999L, button.BusinessAppId);
+        Assert.False(button.Mobile);
+    }
+
+    [Fact]
+    public async Task 应用详情菜单清单不返回按钮边界()
+    {
+        var appId = await AddDraftAsync();
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+            .Handle(new UpdateSysBusinessAppMenusCommand(appId,
+                new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
+        await _fsql.Insert(new SysMenu
+        {
+            MenuId = 3,
+            ParentId = BizLeafMenuId,
+            MenuName = "合同按钮",
+            OrderNum = 1,
+            MenuType = SystemConstants.TypeButton,
+            Domain = SysMenuDomains.Biz,
+            BusinessAppId = appId,
+            Mobile = true,
+            Status = SystemConstants.Normal,
+            CreateTime = DateTime.UtcNow
+        }).ExecuteAffrowsAsync();
+
+        var detail = await new GetSysBusinessAppQueryHandler(_fsql)
+            .Handle(new GetSysBusinessAppQuery(appId), CancellationToken.None);
+
+        Assert.NotNull(detail);
+        Assert.Equal(new[] { BizRootMenuId, BizLeafMenuId }, detail.MenuIds.OrderBy(id => id));
     }
 
     [Fact]

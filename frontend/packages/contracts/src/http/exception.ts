@@ -3,10 +3,12 @@
  */
 export class BusinessException extends Error {
   code: number;
+  errorCode?: string;
 
-  constructor(code: number, message: string) {
+  constructor(code: number, message: string, errorCode?: string) {
     super(message);
     this.code = code;
+    this.errorCode = errorCode;
   }
 }
 

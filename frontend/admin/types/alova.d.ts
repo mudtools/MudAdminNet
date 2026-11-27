@@ -1,4 +1,4 @@
-import type { AlovaInstanceType } from '@/utils/http';
+import type { AlovaInstanceType } from '@mud/contracts/http';
 
 import 'alova';
 

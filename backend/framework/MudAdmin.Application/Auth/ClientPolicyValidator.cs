@@ -11,8 +11,10 @@ public static class ClientPolicyValidator
             ? policy
             : throw new ServiceException(ErrorCodes.ClientDisabled, "客户端不存在或已停用");
 
-    public static void Validate(ClientPolicy policy, string grantType, string? deviceType, string? clientVersion)
+    public static void Validate(ClientPolicy policy, string grantType, string? deviceType, string? clientVersion,
+        string? clientIp = null, string? requestPath = null)
     {
+        ValidateRequest(policy, clientIp, requestPath);
         if (!policy.GrantTypes.Contains(grantType, StringComparer.OrdinalIgnoreCase))
         {
             throw new ServiceException(ErrorCodes.ClientDisabled, "当前客户端不支持该授权方式");
@@ -34,6 +36,18 @@ public static class ClientPolicyValidator
         if (policy.ActiveTimeout <= 0 || policy.Timeout <= 0 || policy.ActiveTimeout > policy.Timeout)
         {
             throw new ServiceException(ErrorCodes.ClientDisabled, "客户端超时配置无效");
+        }
+    }
+
+    public static void ValidateRequest(ClientPolicy policy, string? clientIp, string? requestPath)
+    {
+        if (!ClientPolicyRules.MatchAnyIp(policy.IpWhitelist, clientIp))
+        {
+            throw new ServiceException(ErrorCodes.ClientDisabled, "非法请求，客户端IP不在白名单");
+        }
+        if (!ClientPolicyRules.MatchAnyPath(policy.AccessPaths, requestPath ?? string.Empty))
+        {
+            throw new ServiceException(ErrorCodes.ClientDisabled, "非法请求，客户端无该接口访问权限");
         }
     }
 

@@ -107,7 +107,17 @@ public sealed partial class UserSessionManager(
             snapshot.Token = session.Token;
             snapshot.RefreshToken = session.RefreshToken;
             snapshot.ExpireTime = session.ExpireTime;
+            snapshot.AbsoluteExpireTime = session.AbsoluteExpireTime;
+            snapshot.ClientId = session.ClientId;
+            snapshot.ClientKey = session.ClientKey;
             snapshot.DeviceType = session.DeviceType;
+            snapshot.DeviceId = session.DeviceId;
+            snapshot.ClientVersion = session.ClientVersion;
+            snapshot.LoginTime = session.LoginTime;
+            snapshot.Ipaddr = session.Ipaddr;
+            snapshot.LoginLocation = session.LoginLocation;
+            snapshot.Browser = session.Browser;
+            snapshot.Os = session.Os;
             await tokenService.SaveSessionAsync(token, snapshot, remaining, ct);
         }
     }

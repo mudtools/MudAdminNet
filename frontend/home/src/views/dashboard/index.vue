@@ -85,7 +85,10 @@ async function loadSummary() {
   const messageResults = [notices, systemMessages, workflowMessages];
   unreadTotal.value = messageResults.reduce(
     (total, result) =>
-      total + (result.status === 'fulfilled' ? result.value.unreadCount : 0),
+      total +
+      (result.status === 'fulfilled'
+        ? Number(result.value.unreadCount ?? 0)
+        : 0),
     0,
   );
   summaryError.value =

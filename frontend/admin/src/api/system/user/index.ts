@@ -9,7 +9,7 @@ import type {
 } from './model';
 
 import { commonExport, ContentTypeEnum } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   deptTree = '/system/user/deptTree',
@@ -31,7 +31,7 @@ enum Api {
  * @returns User
  */
 export function userList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<User>>(Api.userList, { params });
+  return runtime.http.get<PageResult<User>>(Api.userList, { params });
 }
 
 /**
@@ -58,7 +58,7 @@ export function userExportPdf(data: Partial<User>) {
  * @returns void
  */
 export function userImportData(data: UserImportParam) {
-  return alovaInstance.post<{ code: number; msg: string }>(
+  return runtime.http.post<{ code: number; msg: string }>(
     Api.userImport,
     data,
     {
@@ -75,7 +75,7 @@ export function userImportData(data: UserImportParam) {
  * @returns blob
  */
 export function downloadImportTemplate() {
-  return alovaInstance.post<Blob>(
+  return runtime.http.post<Blob>(
     Api.userImportTemplate,
     {},
     {
@@ -91,7 +91,7 @@ export function downloadImportTemplate() {
  * @returns 用户信息
  */
 export function findUserInfo(userId: ID) {
-  return alovaInstance.get<UserInfoResponse>(`${Api.root}/${userId}`);
+  return runtime.http.get<UserInfoResponse>(`${Api.root}/${userId}`);
 }
 
 /**
@@ -100,7 +100,7 @@ export function findUserInfo(userId: ID) {
  * @returns void
  */
 export function userAdd(data: Partial<User>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -109,7 +109,7 @@ export function userAdd(data: Partial<User>) {
  * @returns void
  */
 export function userUpdate(data: Partial<User>) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -122,7 +122,7 @@ export function userStatusChange(data: Partial<User>) {
     userId: data.userId,
     status: data.status,
   };
-  return alovaInstance.putWithMsg<void>(Api.userStatusChange, requestData);
+  return runtime.http.putWithMsg<void>(Api.userStatusChange, requestData);
 }
 
 /**
@@ -131,7 +131,7 @@ export function userStatusChange(data: Partial<User>) {
  * @returns void
  */
 export function userRemove(userIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${userIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${userIds}`);
 }
 
 /**
@@ -140,7 +140,7 @@ export function userRemove(userIds: IDS) {
  * @returns void
  */
 export function userResetPassword(data: ResetPwdParam) {
-  return alovaInstance.putWithMsg<void>(Api.userResetPassword, data, {
+  return runtime.http.putWithMsg<void>(Api.userResetPassword, data, {
     encrypt: true,
   });
 }
@@ -151,7 +151,7 @@ export function userResetPassword(data: ResetPwdParam) {
  * @returns void
  */
 export function getUserAuthRole(userId: ID) {
-  return alovaInstance.get(`${Api.userAuthRole}/${userId}`);
+  return runtime.http.get(`${Api.userAuthRole}/${userId}`);
 }
 
 /**
@@ -160,7 +160,7 @@ export function getUserAuthRole(userId: ID) {
  * @returns void
  */
 export function userAuthRoleUpdate(userId: ID, roleIds: number[]) {
-  return alovaInstance.putWithMsg(Api.userAuthRole, { roleIds, userId });
+  return runtime.http.putWithMsg(Api.userAuthRole, { roleIds, userId });
 }
 
 /**
@@ -168,12 +168,12 @@ export function userAuthRoleUpdate(userId: ID, roleIds: number[]) {
  * @returns 部门树数组
  */
 export function getDeptTree() {
-  return alovaInstance.get<DeptTree[]>(Api.deptTree);
+  return runtime.http.get<DeptTree[]>(Api.deptTree);
 }
 
 /**
  * 获取部门下的所有用户信息
  */
 export function listUserByDeptId(deptId: ID) {
-  return alovaInstance.get<User[]>(`${Api.listDeptUsers}/${deptId}`);
+  return runtime.http.get<User[]>(`${Api.listDeptUsers}/${deptId}`);
 }

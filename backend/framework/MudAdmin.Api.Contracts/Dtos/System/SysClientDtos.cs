@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
@@ -103,6 +105,20 @@ public class SysClientBo
     /// <summary>客户端所属域（admin/biz；新增缺省为 admin）</summary>
     public string? Domain { get; set; }
 
+    /// <summary>最低客户端版本是否由请求显式提供</summary>
+    [JsonIgnore]
+    public bool HasMinClientVersion { get; private set; }
+
     /// <summary>支持的最低客户端版本（可空）</summary>
-    public string? MinClientVersion { get; set; }
+    public string? MinClientVersion
+    {
+        get => _minClientVersion;
+        set
+        {
+            _minClientVersion = value;
+            HasMinClientVersion = true;
+        }
+    }
+
+    private string? _minClientVersion;
 }

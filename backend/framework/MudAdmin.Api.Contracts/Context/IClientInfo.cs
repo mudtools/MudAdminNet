@@ -14,4 +14,10 @@ public interface IClientInfo
 
     /// <summary>操作系统（源端 Os 字段）</summary>
     string? Os { get; }
+
+    /// <summary>当前请求路径；无 HTTP 上下文或测试替身未提供时返回 null。</summary>
+    string? RequestPath => null;
+
+    /// <summary>请求头 ClientID；无 HTTP 上下文或测试替身未提供时返回 null。</summary>
+    string? ClientId => null;
 }

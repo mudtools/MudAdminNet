@@ -8,7 +8,7 @@ import type {
 } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   billRuleExport = '/system/billRule/export',
@@ -27,7 +27,7 @@ enum Api {
  * @param params 查询参数
  */
 export function billRuleList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<SysBillRule>>(Api.billRuleList, {
+  return runtime.http.get<PageResult<SysBillRule>>(Api.billRuleList, {
     params,
   });
 }
@@ -37,14 +37,14 @@ export function billRuleList(params?: PageQuery) {
  * @param id 规则 id
  */
 export function billRuleInfo(id: ID) {
-  return alovaInstance.get<SysBillRule>(`${Api.root}/${id}`);
+  return runtime.http.get<SysBillRule>(`${Api.root}/${id}`);
 }
 
 /**
  * 规则选择器（在线表单 billCode 控件使用，仅返回可用规则）
  */
 export function billRuleOptions() {
-  return alovaInstance.get<SysBillRuleOption[]>(Api.billRuleOptions);
+  return runtime.http.get<SysBillRuleOption[]>(Api.billRuleOptions);
 }
 
 /**
@@ -52,7 +52,7 @@ export function billRuleOptions() {
  * @param id 规则 id
  */
 export function billRuleSequence(id: ID) {
-  return alovaInstance.get<null | SysBillRuleSequence>(
+  return runtime.http.get<null | SysBillRuleSequence>(
     `${Api.root}/${id}/sequence`,
   );
 }
@@ -65,7 +65,7 @@ export function billRulePreview(data: {
   ruleCode?: string;
   variables?: Record<string, null | string>;
 }) {
-  return alovaInstance.post<BillCodePreview>(Api.billRulePreview, data);
+  return runtime.http.post<BillCodePreview>(Api.billRulePreview, data);
 }
 
 /**
@@ -73,7 +73,7 @@ export function billRulePreview(data: {
  * @param data 参数
  */
 export function billRuleAdd(data: Partial<SysBillRule>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -81,7 +81,7 @@ export function billRuleAdd(data: Partial<SysBillRule>) {
  * @param data 参数（必须回传 version）
  */
 export function billRuleUpdate(data: Partial<SysBillRule>) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -91,7 +91,7 @@ export function billRuleUpdate(data: Partial<SysBillRule>) {
  * @param version 乐观锁版本号（列表行回传）
  */
 export function billRuleChangeStatus(id: ID, status: string, version?: number) {
-  return alovaInstance.putWithMsg<void>(Api.billRuleStatus, undefined, {
+  return runtime.http.putWithMsg<void>(Api.billRuleStatus, undefined, {
     params: { id, status, version },
   });
 }
@@ -101,7 +101,7 @@ export function billRuleChangeStatus(id: ID, status: string, version?: number) {
  * @param ids 规则 id 串
  */
 export function billRuleRemove(ids: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${ids}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${ids}`);
 }
 
 /**
@@ -109,7 +109,7 @@ export function billRuleRemove(ids: IDS) {
  * @param data 规则 id 与原因
  */
 export function billRuleResetSequence(data: { id: ID; reason: string }) {
-  return alovaInstance.putWithMsg<void>(Api.billRuleResetSequence, data);
+  return runtime.http.putWithMsg<void>(Api.billRuleResetSequence, data);
 }
 
 /**

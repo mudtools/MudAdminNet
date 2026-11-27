@@ -17,12 +17,13 @@ export {
 } from './auth';
 export { getAllMenusApi, type Menu, type MenuMeta } from './menu';
 export {
+  batchMarkNotificationsRead,
   getNotificationList,
-  type NoticeData,
-  type NoticeList,
+  markNotificationRead,
+  type NotificationCategory,
+  type NotificationMessage,
+  type NotificationQuery,
   type NotificationResp,
-  type SystemList,
-  type WorkflowList,
 } from './notification';
 export {
   type AxiosProgressEvent,

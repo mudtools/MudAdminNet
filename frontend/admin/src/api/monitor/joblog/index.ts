@@ -3,7 +3,7 @@ import type { IDS, PageQuery, PageResult } from '@/api/common';
 import type { JobLog } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   jobLogClean = '/monitor/jobLog/clean',
@@ -18,7 +18,7 @@ enum Api {
  * @returns 分页结果
  */
 export function jobLogList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<JobLog>>(Api.jobLogList, {
+  return runtime.http.get<PageResult<JobLog>>(Api.jobLogList, {
     params,
   });
 }
@@ -37,12 +37,12 @@ export function jobLogExport(data: Record<string, any>) {
  * @param jobLogIds id/ids
  */
 export function jobLogDelete(jobLogIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${jobLogIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${jobLogIds}`);
 }
 
 /**
  * 清空全部调度日志
  */
 export function jobLogClean() {
-  return alovaInstance.deleteWithMsg<void>(Api.jobLogClean);
+  return runtime.http.deleteWithMsg<void>(Api.jobLogClean);
 }

@@ -670,7 +670,7 @@ app.Run();
 | 8 | hutool 210 文件销项清单 | **已逐文件销项**：主源码 193 文件 / 386 import / 74 类，全部有 .NET 替代，0 未映射；`tools/hutool-inventory.ps1 -Check` 已入 gate | 210 为含 `src/test` 的全量口径（17 个测试文件不参与迁移）；4 处语义差异已列明 |
 | 10 | 性能基线用 NBomber | 自研零依赖 `tools/LoadSmoke`（登录 → N 并发 → RPS/P50/P95/P99），同一参数可指向 Java 与 .NET | 本机无 NBomber 包缓存；后续接 CI 时可替换为 NBomber 场景，指标口径不变 |
 | 9 | 日期出站格式 `yyyy-MM-dd HH:mm:ss`（§5.4/§6.3 与源 JacksonConfig 对齐） | **ISO 8601**：Utc 带 `Z`、浮空值无后缀、`DateTimeOffset` 保留偏移（`DateTimeFormatConverter`） | 实现与 `DateTimePipelineTests`/`JsonPipelineTests` 已固化；如需回到源格式须同步前端与全部契约测试 |
-| 11 | 前端 plus-ui 零改动（接口签名保持一致即可复用） | **前端按 Vben 5.7 单仓版重写**（antdv-next + alova + vxe-table），请求统一走 `src/utils/http`；仅后端路由/报文保持源端契约 | 新前端补齐了源端缺失的服务监控原生页、调度中心四 Tab 与工作流表单；后端契约不变，因此“接口零改动”仍成立，但“plus-ui 代码零改动”不再适用 |
+| 11 | 前端 plus-ui 零改动（接口签名保持一致即可复用） | **前端按 Vben 5.7 演进并完成三端拆分**（antdv-next + alova + vxe-table），请求统一走 `frontend/packages/core/src/runtime/http.ts`；仅后端路由/报文保持源端契约 | 新前端补齐了源端缺失的服务监控原生页、调度中心四 Tab 与工作流表单；后端契约不变，因此“接口零改动”仍成立，但“plus-ui 代码零改动”不再适用 |
 | 12 | 原方案按 warm-flow 12 表移植，并通过 Java 侧车 HTTP 回调回写业务状态 | 已采用 .NET 原生轻量令牌模型；定义关系表与 `flow_token` 为真源，业务状态经 `IBusinessStatusSink` 同事务回写，当前仅请假示例 | 不保留 `flow_user`、`flow_instance_biz_ext`、`def_config`、实例 `def_json` 或 `/workflow/callback/processEvent`；高级未实现路线以主文档能力矩阵为准 |
 
 ### A.3 尚未完成（GA 阻塞项）

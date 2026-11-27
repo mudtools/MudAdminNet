@@ -2,7 +2,7 @@ import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type { AiModel, AiModelTestPayload, AiModelTestResult } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   changeStatus = '/ai/model/changeStatus',
@@ -18,12 +18,12 @@ enum Api {
  * 空态引导也需要 `total` 判断"从未配置"与"筛选无结果"。
  */
 export function aiModelList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<AiModel>>(Api.list, { params });
+  return runtime.http.get<PageResult<AiModel>>(Api.list, { params });
 }
 
 /** AI 模型详情（密钥为掩码） */
 export function aiModelInfo(id: ID) {
-  return alovaInstance.get<AiModel>(`${Api.root}/${id}`);
+  return runtime.http.get<AiModel>(`${Api.root}/${id}`);
 }
 
 /**
@@ -31,22 +31,22 @@ export function aiModelInfo(id: ID) {
  * 本地推理无需密钥，公网端点留空会在对话与测试时提示"未配置密钥"）
  */
 export function aiModelAdd(data: Partial<AiModel>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /** 修改模型（apiKey 留空 = 保持原值） */
 export function aiModelUpdate(data: Partial<AiModel>) {
-  return alovaInstance.putWithMsg<void>(Api.root, data);
+  return runtime.http.putWithMsg<void>(Api.root, data);
 }
 
 /** 启用/停用（停用默认模型会被后端拒绝） */
 export function aiModelChangeStatus(data: Partial<AiModel>) {
-  return alovaInstance.putWithMsg(Api.changeStatus, data);
+  return runtime.http.putWithMsg(Api.changeStatus, data);
 }
 
 /** 设为默认（要求已启用） */
 export function aiModelSetDefault(id: ID) {
-  return alovaInstance.putWithMsg(Api.setDefault, { id });
+  return runtime.http.putWithMsg(Api.setDefault, { id });
 }
 
 /**
@@ -59,12 +59,12 @@ export function aiModelSetDefault(id: ID) {
  */
 export function aiModelTest(data: AiModelTestPayload) {
   const seconds = Math.min(120, (data.timeoutSeconds ?? 60) + 10);
-  return alovaInstance.post<AiModelTestResult>(Api.test, data, {
+  return runtime.http.post<AiModelTestResult>(Api.test, data, {
     timeout: seconds * 1000,
   });
 }
 
 /** 批量删除（默认模型不可删） */
 export function aiModelRemove(ids: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${ids}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${ids}`);
 }

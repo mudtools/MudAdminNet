@@ -1,4 +1,4 @@
-import { BusinessException } from '@mud/contracts/http';
+import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   resetAllStores: vi.fn(),
+  resetRoutes: vi.fn(),
   stopListening: vi.fn(),
   userStore: {
     setUserInfo: vi.fn(),
@@ -31,6 +32,10 @@ vi.mock('@/api', () => ({
 
 vi.mock('@/core/preferences', () => ({
   preferences: { app: { defaultHomePath: '/dashboard' } },
+}));
+
+vi.mock('@/router/access', () => ({
+  removeGeneratedRoutes: mocks.resetRoutes,
 }));
 
 vi.mock('@/runtime', () => ({
@@ -77,8 +82,25 @@ describe('业务端认证会话', () => {
     mocks.replace.mockResolvedValue(undefined);
   });
 
+  it('接受新账号会话前清理旧账号动态路由', async () => {
+    mocks.getUserInfo.mockResolvedValue({
+      permissions: [],
+      roles: [],
+      user: { userId: '1', userName: 'tester' },
+    });
+
+    await useAuthStore().exchangeLogin('ticket', 'device');
+
+    expect(mocks.resetRoutes).toHaveBeenCalledOnce();
+    expect(mocks.resetRoutes.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.accessStore.setAccessToken.mock.invocationCallOrder[0] ??
+        Number.POSITIVE_INFINITY,
+    );
+  });
+
   it('票据兑换后用户信息初始化失败应撤销并清理半登录会话', async () => {
     mocks.getUserInfo.mockRejectedValue(new Error('network'));
+    mocks.logout.mockRejectedValue(new UnauthorizedException('会话已不存在'));
 
     await expect(
       useAuthStore().exchangeLogin('ticket', 'device'),
@@ -89,8 +111,24 @@ describe('业务端认证会话', () => {
 
     expect(mocks.logout).toHaveBeenCalledOnce();
     expect(mocks.stopListening).toHaveBeenCalledOnce();
+    expect(mocks.resetRoutes).toHaveBeenCalledTimes(2);
     expect(mocks.resetAllStores).toHaveBeenCalledOnce();
     expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.messageError).not.toHaveBeenCalled();
+  });
+
+  it('退出接口 401 视为已登出并继续清理与跳转', async () => {
+    mocks.logout.mockRejectedValue(new UnauthorizedException('会话已不存在'));
+
+    await expect(useAuthStore().signOut()).resolves.toBe(true);
+
+    expect(mocks.messageError).not.toHaveBeenCalled();
+    expect(mocks.resetRoutes).toHaveBeenCalledOnce();
+    expect(mocks.resetAllStores).toHaveBeenCalledOnce();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      path: '/auth/login',
+      query: { redirect: '%2Fmessages' },
+    });
   });
 
   it('服务端退出失败时应保留会话并明确提示', async () => {
@@ -128,6 +166,7 @@ describe('业务端认证会话', () => {
 
     expect(mocks.logout).not.toHaveBeenCalled();
     expect(mocks.stopListening).toHaveBeenCalledTimes(2);
+    expect(mocks.resetRoutes).toHaveBeenCalledTimes(2);
     expect(mocks.resetAllStores).toHaveBeenCalledTimes(2);
     expect(mocks.replace).toHaveBeenCalledWith({ path: '/auth/login' });
   });

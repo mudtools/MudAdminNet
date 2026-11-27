@@ -87,8 +87,7 @@ public sealed class TokenService : ITokenService
     public async Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry,
         CancellationToken ct = default)
     {
-        if (!string.IsNullOrEmpty(info.DeviceId)
-            && await _cache.ExistsAsync(DeviceRevokedKey(info.UserId, info.DeviceId), ct))
+        if (await IsDeviceRevokedAsync(info.UserId, info.DeviceId, ct))
         {
             throw new NotLoginException("当前设备已被撤销，请重新登录");
         }
@@ -115,7 +114,7 @@ public sealed class TokenService : ITokenService
         if (!string.IsNullOrEmpty(info.DeviceId))
         {
             await _cache.SetRemoveAsync(DeviceRefreshIndexKey(info.UserId, info.DeviceId), refreshToken, ct);
-            if (await _cache.ExistsAsync(DeviceRevokedKey(info.UserId, info.DeviceId), ct))
+            if (await IsDeviceRevokedAsync(info.UserId, info.DeviceId, ct))
             {
                 return null;
             }
@@ -140,6 +139,16 @@ public sealed class TokenService : ITokenService
 
     public async Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
     {
+        var session = await LoadSessionCoreAsync(token, ct);
+        if (session is not null && await IsDeviceRevokedAsync(session.UserId ?? 0, session.DeviceId, ct))
+        {
+            return null;
+        }
+        return session;
+    }
+
+    private async Task<LoginUser?> LoadSessionCoreAsync(string token, CancellationToken ct)
+    {
         var session = await _cache.GetAsync<LoginUser>(SessionKey(token), ct);
         if (session?.AbsoluteExpireTime is { } absolute
             && _timeProvider.GetUtcNow().ToUnixTimeMilliseconds() >= absolute)
@@ -151,7 +160,7 @@ public sealed class TokenService : ITokenService
 
     public async Task RemoveSessionAsync(string token, CancellationToken ct = default)
     {
-        var user = await LoadSessionAsync(token, ct);
+        var user = await LoadSessionCoreAsync(token, ct);
         await _cache.RemoveAsync(SessionKey(token), ct);
         if (user?.UserId is { } userId)
         {
@@ -165,7 +174,7 @@ public sealed class TokenService : ITokenService
 
     public async Task RevokeAsync(string accessToken, CancellationToken ct = default)
     {
-        var loginUser = await LoadSessionAsync(accessToken, ct);
+        var loginUser = await LoadSessionCoreAsync(accessToken, ct);
         var refreshToken = loginUser?.RefreshToken;
         if (string.IsNullOrEmpty(refreshToken))
         {
@@ -213,6 +222,11 @@ public sealed class TokenService : ITokenService
         await _cache.RemoveAsync(DeviceRefreshIndexKey(userId, deviceId), ct);
         return accessTokens;
     }
+
+    public Task<bool> IsDeviceRevokedAsync(long userId, string? deviceId, CancellationToken ct = default)
+        => string.IsNullOrWhiteSpace(deviceId)
+            ? Task.FromResult(false)
+            : _cache.ExistsAsync(DeviceRevokedKey(userId, deviceId), ct);
 
     public Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default)
         => string.IsNullOrWhiteSpace(deviceId)

@@ -4,7 +4,6 @@ import {
   createWebHistory,
 } from 'vue-router';
 
-import { removeGeneratedRoutes } from './access';
 import { createRouterGuard } from './guard';
 import { routes } from './routes';
 
@@ -22,10 +21,6 @@ const router = createRouter({
   },
 });
 
-function resetRoutes() {
-  removeGeneratedRoutes();
-}
-
 createRouterGuard(router);
 
-export { resetRoutes, router };
+export { router };

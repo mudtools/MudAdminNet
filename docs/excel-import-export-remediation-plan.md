@@ -1,6 +1,8 @@
 # Excel 导入导出缺陷修复与能力完善方案（excel-import-export-remediation-plan）
 
 > **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+>
+> **前端路径更新（2026-11-27）**：三端拆分后，管理端旧的 `src/utils/http` 请求实例已删除；现行导出链路为 `frontend/admin/src/api/helper.ts` → `frontend/packages/core/src/runtime/http.ts`，共享 query 序列化与导出配置位于 `frontend/packages/contracts/src/http/query.ts`。文中旧路径仅保留为历史决策背景。
 
 - 版本：**v2.1（2026-11-21 复核补记版）**，在 v2.0 基础上修正文档偏差并补 3 处实现/测试缺口（见 §22）；v2.0 取代 v1.0，v1.0 的缺陷清单仍然成立，但**三条技术判断与两条边界被证伪**，见 §19「v1.0 勘误」。
 - 适用范围：`backend/src/RuoYi.Infrastructure/Excel`、`backend/src/RuoYi.SharedKernel/Excel`、`backend/hosts/RuoYi.Api/Controllers`（10 个导出 + 1 个导入/模板入口）、`backend/modules/RuoYi.Modules.Workflow/Controllers`（分类/请假导出）、`frontend/admin` 导出请求层与 11 个导出调用点。
@@ -118,15 +120,15 @@ v1.0 的用例矩阵（§13 表）方向正确，但有 4 个缺口，v2.0 已�
 
 **链路事实（实测）**：`alovaInstance.post(url, {}, { params, paramsSerializer })` → alova 把 `method.url` 与 `config`（含 `params`/`paramsSerializer`）交给 `@alova/adapter-axios` → adapter **忽略** alova 自建的 URL，axios 按 `paramsSerializer` 拼 query。因此必须**在调用点显式传 `paramsSerializer`**（`index.ts` 的自动注入只覆盖 GET/DELETE）。
 
-**落点**：`frontend/admin/src/api/helper.ts`、`frontend/admin/src/utils/http/index.ts`、新增 `frontend/admin/src/utils/http/query.ts`
+**落点**：`frontend/admin/src/api/helper.ts`、`frontend/packages/contracts/src/http/query.ts`、`frontend/packages/core/src/runtime/http.ts`
 
 1. 共享序列化器：
    ```ts
-   // utils/http/query.ts
+   // packages/contracts/src/http/query.ts
    export const serializeQueryParams = (params: Record<string, any>) =>
      stringify(params, { arrayFormat: 'repeat' });
    ```
-   `index.ts` 的 `config.paramsSerializer` 与导出复用同一函数，杜绝两套序列化。
+   `runtime/http.ts` 的 `config.paramsSerializer` 与导出复用同一函数，杜绝两套序列化。
 2. `commonExport` 改 query 传参、保留 POST 语义，并放宽超时：
    ```ts
    export function commonExport(url: string, data: Record<string, any>) {
@@ -411,8 +413,8 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 | `backend/hosts/RuoYi.Api/Controllers/**`（10 个）、`modules/RuoYi.Modules.Workflow/Controllers/{FlowCategory,TestLeave}Controller.cs` | 注入 `IExcelExportNaming`，统一 `ExcelFile` + `File(...)` 下载出口 |
 | `backend/hosts/RuoYi.Api/Controllers/System/SysUserController.cs` | 导入体积在拷贝前拦截（`IOptions<ExcelOptions>`） |
 | `backend/src/RuoYi.Application/System/SysUserImport.cs` | 合并 `ExcelReadResult.Errors` 到 `FailureMessages` |
-| `frontend/admin/src/utils/http/query.ts` | 新增（共享 query 序列化器） |
-| `frontend/admin/src/utils/http/index.ts` | GET/DELETE 复用共享序列化器 |
+| `frontend/packages/contracts/src/http/query.ts` | 共享 query 序列化器与导出请求配置 |
+| `frontend/packages/core/src/runtime/http.ts` | GET/DELETE 复用共享序列化器 |
 | `frontend/admin/src/api/helper.ts` | `commonExport` 改 query 传参 + 放宽超时 |
 | `frontend/admin/src/views/demo/demo/api/index.ts` | 删除不存在的 `demoExport` |
 | `backend/tests/RuoYi.UnitTests/Excel*.cs` | 按 §14.1 拆分与新增 |

@@ -8,7 +8,6 @@ import { issueBizEntryTicket } from '@/api';
 import { preferences, usePreferences } from '@/core/preferences';
 import { useWatermark } from '@/hooks';
 import { $t } from '@/locales';
-import { resetRoutes } from '@/router';
 import { useAuthStore, useUserStore } from '@/stores';
 import { openWindow } from '@/utils';
 import { useVersionUpdate } from '@/utils/check-update';
@@ -99,7 +98,6 @@ async function handleLogout() {
    * 主动登出不需要带跳转地址
    */
   await authStore.logout(false);
-  resetRoutes();
 }
 
 const {

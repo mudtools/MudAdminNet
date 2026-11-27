@@ -3,7 +3,7 @@ import type { IDS, PageQuery, PageResult } from '@/api/common';
 import type { LoginLog } from './model';
 
 import { commonExport } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   loginInfoClean = '/monitor/loginInfo/clean',
@@ -19,7 +19,7 @@ enum Api {
  * @returns list[]
  */
 export function loginInfoList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<LoginLog>>(Api.loginInfoList, { params });
+  return runtime.http.get<PageResult<LoginLog>>(Api.loginInfoList, { params });
 }
 
 /**
@@ -37,7 +37,7 @@ export function loginInfoExport(data: any) {
  * @returns void
  */
 export function loginInfoRemove(infoIds: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${infoIds}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${infoIds}`);
 }
 
 /**
@@ -46,7 +46,7 @@ export function loginInfoRemove(infoIds: IDS) {
  * @returns void
  */
 export function userUnlock(username: string) {
-  return alovaInstance.get<void>(`${Api.userUnlock}/${username}`, {
+  return runtime.http.get<void>(`${Api.userUnlock}/${username}`, {
     successMessageMode: 'message',
   });
 }
@@ -56,5 +56,5 @@ export function userUnlock(username: string) {
  * @returns void
  */
 export function loginInfoClean() {
-  return alovaInstance.deleteWithMsg<void>(Api.loginInfoClean);
+  return runtime.http.deleteWithMsg<void>(Api.loginInfoClean);
 }

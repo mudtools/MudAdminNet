@@ -1,10 +1,15 @@
+using System.Globalization;
 using System.Text.Json;
+
+using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using MudAdmin.Domain.System;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
@@ -210,5 +215,287 @@ public sealed partial class FlowEngineSqliteTests
             .Where(item => item.IdempotencyKey == "mobile-online-required").AnyAsync());
         var pending = await fsql.Select<FlowTask>().Where(item => item.Id == approveTask.Id).FirstAsync();
         Assert.Equal(WorkflowTaskStatus.Pending, pending.FlowStatus);
+    }
+
+    [Theory]
+    [InlineData("transfer")]
+    [InlineData("delegate")]
+    [InlineData("add_signer")]
+    public async Task 移动协作_不存在或停用目标在写入前拒绝且任务保持不变(string operation)
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var task = await StartLeaveToShortAsync(engine, fsql, $"mobile-target-{operation}");
+        await SeedUserAsync(fsql, ShortApprover, SpelDeptId);
+        await SeedUserAsync(fsql, 240, SpelDeptId, SystemConstants.Disable);
+
+        var appUser = User(ShortApprover);
+        appUser.DeptId = SpelDeptId;
+        appUser.DeviceType = "app";
+        _currentUser.LoginUser = appUser;
+
+        foreach (var targetId in new[] { 999999L, 240L })
+        {
+            var error = await Assert.ThrowsAsync<DomainException>(() => ChangeHandlerAsync(operation, targetId));
+            Assert.Contains("不存在或已停用", error.Message);
+        }
+
+        var unchanged = await fsql.Select<FlowTask>().Where(item => item.Id == task.Id).FirstAsync();
+        Assert.Equal(task.Version, unchanged.Version);
+        Assert.Equal([ShortApprover],
+            (await TaskUsersAsync(fsql, task.Id)).Select(user => user.UserId).OrderBy(id => id));
+        Assert.False(await fsql.Select<FlowHisTask>().Where(item => item.TaskId == task.Id).AnyAsync());
+
+        Task<bool> ChangeHandlerAsync(string operationName, long targetId)
+            => operationName switch
+            {
+                "transfer" => engine.TransferAsync(task.Id,
+                    [targetId.ToString(CultureInfo.InvariantCulture)], "转办", default),
+                "delegate" => engine.DeputeAsync(task.Id,
+                    [targetId.ToString(CultureInfo.InvariantCulture)], "委派", default),
+                "add_signer" => engine.AddSignatureAsync(task.Id,
+                    [targetId.ToString(CultureInfo.InvariantCulture)], "加签", default),
+                _ => throw new InvalidOperationException("未知测试操作")
+            };
+    }
+
+    [Fact]
+    public async Task 移动转办_非法目标时业务写入与回执共同回滚()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var sender = scope.ServiceProvider.GetRequiredService<Mediator.ISender>();
+        var task = await StartLeaveToShortAsync(scope.ServiceProvider.GetRequiredService<WorkflowEngine>(),
+            fsql, "mobile-target-rollback");
+        await SeedUserAsync(fsql, ShortApprover, SpelDeptId);
+
+        var appUser = User(ShortApprover);
+        appUser.DeptId = SpelDeptId;
+        appUser.DeviceType = "app";
+        _currentUser.LoginUser = appUser;
+        const string key = "mobile-target-rollback-key";
+
+        await Assert.ThrowsAsync<DomainException>(() => sender.Send(new FlowTaskOperationCommand("transferTask",
+            new FlowTaskOperationBo { TaskId = task.Id, UserId = "999999", Message = "非法转办" },
+            ExpectedVersion: task.Version, IdempotencyKey: key), default).AsTask());
+
+        Assert.False(await fsql.Select<FlowTaskWriteReceipt>()
+            .Where(item => item.IdempotencyKey == key).AnyAsync());
+        var pending = await fsql.Select<FlowTask>().Where(item => item.Id == task.Id).FirstAsync();
+        Assert.Equal(WorkflowTaskStatus.Pending, pending.FlowStatus);
+        Assert.Equal(task.Version, pending.Version);
+        Assert.Equal([ShortApprover], (await TaskUsersAsync(fsql, task.Id)).Select(user => user.UserId));
+        Assert.False(await fsql.Select<FlowHisTask>().Where(item => item.TaskId == task.Id).AnyAsync());
+    }
+
+    [Fact]
+    public async Task 移动转办_跨部门无部门目标拒绝且同部门目标成功()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var task = await StartLeaveToShortAsync(engine, fsql, "mobile-target-dept");
+        await SeedUserAsync(fsql, ShortApprover, SpelDeptId);
+        await SeedUserAsync(fsql, 241, SpelDeptId);
+        await SeedUserAsync(fsql, 242, SpelDeptId + 1);
+
+        var appUser = User(ShortApprover);
+        appUser.DeptId = SpelDeptId;
+        appUser.DeviceType = "APP";
+        _currentUser.LoginUser = appUser;
+
+        var crossDeptError = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.TransferAsync(task.Id, ["242"], "跨部门转办", default));
+        Assert.Contains("直属部门", crossDeptError.Message);
+
+        appUser.DeptId = null;
+        var noDeptError = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.TransferAsync(task.Id, ["241"], "无部门转办", default));
+        Assert.Contains("未配置部门", noDeptError.Message);
+
+        appUser.DeptId = SpelDeptId;
+        Assert.True(await engine.TransferAsync(task.Id, ["241"], "同部门转办", default));
+
+        var transferred = await fsql.Select<FlowTask>().Where(item => item.Id == task.Id).FirstAsync();
+        Assert.True(transferred.Version.GetValueOrDefault() > task.Version.GetValueOrDefault());
+        Assert.Equal([241], (await TaskUsersAsync(fsql, task.Id)).Select(user => user.UserId));
+        var trace = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(item => item.TaskId == task.Id && (item.DelFlag == null || item.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal("transfer", trace.CooperateType);
+    }
+
+    [Fact]
+    public async Task 移动减签_不存在目标拒绝且不删除权限或写留痕()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var task = await StartLeaveToShortAsync(engine, fsql, "mobile-reduce-target");
+        await SeedUserAsync(fsql, ShortApprover, SpelDeptId);
+        await SeedUserAsync(fsql, 243, SpelDeptId);
+
+        var appUser = User(ShortApprover);
+        appUser.DeptId = SpelDeptId;
+        appUser.DeviceType = "app";
+        _currentUser.LoginUser = appUser;
+        Assert.True(await engine.AddSignatureAsync(task.Id, ["243"], "加签", default));
+
+        var before = await fsql.Select<FlowTask>().Where(item => item.Id == task.Id).FirstAsync();
+        var beforeUsers = (await TaskUsersAsync(fsql, task.Id)).Select(user => user.UserId).OrderBy(id => id).ToArray();
+        var beforeHistoryCount = await fsql.Select<FlowHisTask>()
+            .Where(item => item.TaskId == task.Id && (item.DelFlag == null || item.DelFlag != "1"))
+            .CountAsync();
+
+        var error = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.ReduceSignatureAsync(task.Id, ["999999"], "减签", default));
+        Assert.Contains("减签目标用户不存在", error.Message);
+
+        var after = await fsql.Select<FlowTask>().Where(item => item.Id == task.Id).FirstAsync();
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(beforeUsers, (await TaskUsersAsync(fsql, task.Id)).Select(user => user.UserId).OrderBy(id => id));
+        Assert.Equal(beforeHistoryCount, await fsql.Select<FlowHisTask>()
+            .Where(item => item.TaskId == task.Id && (item.DelFlag == null || item.DelFlag != "1"))
+            .CountAsync());
+    }
+
+    [Fact]
+    public async Task 移动退回_版本与幂等回执同事务提交且重复请求只退回一次()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var sender = scope.ServiceProvider.GetRequiredService<Mediator.ISender>();
+        var task = await StartLeaveToShortAsync(scope.ServiceProvider.GetRequiredService<WorkflowEngine>(),
+            fsql, "mobile-back-replay");
+        _currentUser.LoginUser = User(ShortApprover);
+        var command = new BackProcessCommand(new FlowBackProcessBo
+        {
+            TaskId = task.Id,
+            Message = "退回"
+        }, ExpectedVersion: task.Version, IdempotencyKey: "mobile-back-key-1");
+
+        Assert.True(await sender.Send(command, default));
+        Assert.True(await sender.Send(command, default));
+
+        Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(item => item.TaskId == task.Id && (item.DelFlag == null || item.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal(WorkflowStatus.Back, (await InstanceAsync(fsql, task.InstanceId))!.FlowStatus);
+        Assert.Single(await TasksByNodeAsync(fsql, task.InstanceId, "apply"));
+        var receipt = await fsql.Select<FlowTaskWriteReceipt>()
+            .Where(item => item.UserId == ShortApprover && item.IdempotencyKey == "mobile-back-key-1")
+            .FirstAsync();
+        Assert.Equal(FlowTaskWriteReceiptStatus.Completed, receipt.Status);
+        Assert.Equal("boolean", receipt.ResultType);
+        Assert.Equal("true", receipt.ResultJson);
+    }
+
+    [Fact]
+    public async Task 移动退回_新键旧版本返回任务过期且不产生回执()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var sender = scope.ServiceProvider.GetRequiredService<Mediator.ISender>();
+        var task = await StartLeaveToShortAsync(scope.ServiceProvider.GetRequiredService<WorkflowEngine>(),
+            fsql, "mobile-back-stale");
+        _currentUser.LoginUser = User(ShortApprover);
+
+        var error = await Assert.ThrowsAsync<ServiceException>(() => sender.Send(
+            new BackProcessCommand(new FlowBackProcessBo { TaskId = task.Id },
+                ExpectedVersion: (task.Version ?? 1) + 1, IdempotencyKey: "mobile-back-key-2"), default).AsTask());
+
+        Assert.Equal(ErrorCodes.TaskStale, error.ErrorCode);
+        Assert.False(await fsql.Select<FlowTaskWriteReceipt>()
+            .Where(item => item.IdempotencyKey == "mobile-back-key-2").AnyAsync());
+        var pending = await fsql.Select<FlowTask>().Where(item => item.Id == task.Id).FirstAsync();
+        Assert.Equal(WorkflowTaskStatus.Pending, pending.FlowStatus);
+        Assert.Equal(task.Version, pending.Version);
+        Assert.False(await fsql.Select<FlowHisTask>().Where(item => item.TaskId == task.Id).AnyAsync());
+    }
+
+    [Fact]
+    public async Task 移动认领_版本与幂等回执同事务提交且重复请求只认领一次()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var sender = scope.ServiceProvider.GetRequiredService<Mediator.ISender>();
+        var task = await StartCandidateTaskAsync(scope.ServiceProvider.GetRequiredService<WorkflowEngine>(),
+            fsql, "mobile-claim-replay");
+        _currentUser.LoginUser = User(CounterSign1);
+        var command = new ClaimFlowTaskCommand(task.Id, ExpectedVersion: task.Version,
+            IdempotencyKey: "mobile-claim-key-1");
+
+        Assert.True(await sender.Send(command, default));
+        Assert.True(await sender.Send(command, default));
+
+        Assert.Equal([CounterSign1], (await TaskUsersAsync(fsql, task.Id)).Select(user => user.UserId));
+        var claimed = await fsql.Select<FlowTask>().Where(item => item.Id == task.Id).FirstAsync();
+        Assert.Equal(CounterSign1, claimed.ClaimedBy);
+        Assert.Equal((task.Version ?? 1) + 1, claimed.Version.GetValueOrDefault());
+        var receipt = await fsql.Select<FlowTaskWriteReceipt>()
+            .Where(item => item.UserId == CounterSign1 && item.IdempotencyKey == "mobile-claim-key-1")
+            .FirstAsync();
+        Assert.Equal(FlowTaskWriteReceiptStatus.Completed, receipt.Status);
+        Assert.Equal("boolean", receipt.ResultType);
+        Assert.Equal("true", receipt.ResultJson);
+    }
+
+    [Fact]
+    public async Task 移动认领_新键旧版本返回任务过期且不产生回执()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var sender = scope.ServiceProvider.GetRequiredService<Mediator.ISender>();
+        var task = await StartCandidateTaskAsync(scope.ServiceProvider.GetRequiredService<WorkflowEngine>(),
+            fsql, "mobile-claim-stale");
+        _currentUser.LoginUser = User(CounterSign1);
+
+        var error = await Assert.ThrowsAsync<ServiceException>(() => sender.Send(
+            new ClaimFlowTaskCommand(task.Id, ExpectedVersion: (task.Version ?? 1) + 1,
+                IdempotencyKey: "mobile-claim-key-2"), default).AsTask());
+
+        Assert.Equal(ErrorCodes.TaskStale, error.ErrorCode);
+        Assert.False(await fsql.Select<FlowTaskWriteReceipt>()
+            .Where(item => item.IdempotencyKey == "mobile-claim-key-2").AnyAsync());
+        var pending = await fsql.Select<FlowTask>().Where(item => item.Id == task.Id).FirstAsync();
+        Assert.Null(pending.ClaimedBy);
+        Assert.Equal(task.Version, pending.Version);
+        Assert.Empty(await TaskUsersAsync(fsql, task.Id));
+    }
+
+    private async Task<FlowTask> StartLeaveToShortAsync(WorkflowEngine engine, IFreeSql fsql, string businessId)
+    {
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = businessId,
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.Pass
+        }, default);
+        return await SingleTaskAsync(fsql, instanceId, "short");
+    }
+
+    private async Task<FlowTask> StartCandidateTaskAsync(WorkflowEngine engine, IFreeSql fsql, string businessId)
+    {
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_fallback_candidate",
+            BusinessId = businessId
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.Pass
+        }, default);
+        return await SingleTaskAsync(fsql, instanceId, "review");
     }
 }

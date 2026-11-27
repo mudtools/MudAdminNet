@@ -2,7 +2,7 @@ import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type { BusinessApp, BusinessAppScope } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   root = '/system/business-app',
@@ -13,7 +13,7 @@ enum Api {
  * @param params 查询参数
  */
 export function businessAppList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<BusinessApp>>(Api.root, { params });
+  return runtime.http.get<PageResult<BusinessApp>>(Api.root, { params });
 }
 
 /**
@@ -21,12 +21,12 @@ export function businessAppList(params?: PageQuery) {
  * @param id 应用 id
  */
 export function businessAppInfo(id: ID) {
-  return alovaInstance.get<BusinessApp>(`${Api.root}/${id}`);
+  return runtime.http.get<BusinessApp>(`${Api.root}/${id}`);
 }
 
 /** 当前用户可见且可进入的业务应用 */
 export function myBusinessApps() {
-  return alovaInstance.get<BusinessApp[]>(`${Api.root}/my`);
+  return runtime.http.get<BusinessApp[]>(`${Api.root}/my`);
 }
 
 /**
@@ -34,7 +34,7 @@ export function myBusinessApps() {
  * @param data 应用参数
  */
 export function businessAppAdd(data: Partial<BusinessApp>) {
-  return alovaInstance.postWithMsg<void>(Api.root, data);
+  return runtime.http.postWithMsg<void>(Api.root, data);
 }
 
 /**
@@ -42,7 +42,7 @@ export function businessAppAdd(data: Partial<BusinessApp>) {
  * @param data 应用参数（必须带 version）
  */
 export function businessAppUpdate(data: Partial<BusinessApp>) {
-  return alovaInstance.putWithMsg<void>(`${Api.root}/${data.id}`, data);
+  return runtime.http.putWithMsg<void>(`${Api.root}/${data.id}`, data);
 }
 
 /**
@@ -54,7 +54,7 @@ export function businessAppUpdateMenus(data: {
   menuIds: ID[];
   version?: number;
 }) {
-  return alovaInstance.putWithMsg<void>(`${Api.root}/${data.id}/menus`, {
+  return runtime.http.putWithMsg<void>(`${Api.root}/${data.id}/menus`, {
     menuIds: data.menuIds,
     version: data.version,
   });
@@ -65,7 +65,7 @@ export function businessAppUpdateMenus(data: {
  * @param data 应用 id 与版本
  */
 export function businessAppPublish(data: { id: ID; version?: number }) {
-  return alovaInstance.postWithMsg<void>(`${Api.root}/${data.id}/publish`, {
+  return runtime.http.postWithMsg<void>(`${Api.root}/${data.id}/publish`, {
     version: data.version,
   });
 }
@@ -75,7 +75,7 @@ export function businessAppPublish(data: { id: ID; version?: number }) {
  * @param data 应用 id 与版本
  */
 export function businessAppOffline(data: { id: ID; version?: number }) {
-  return alovaInstance.postWithMsg<void>(`${Api.root}/${data.id}/offline`, {
+  return runtime.http.postWithMsg<void>(`${Api.root}/${data.id}/offline`, {
     version: data.version,
   });
 }
@@ -85,7 +85,7 @@ export function businessAppOffline(data: { id: ID; version?: number }) {
  * @param ids 应用 id 集合
  */
 export function businessAppRemove(ids: IDS) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${ids}`);
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${ids}`);
 }
 
 /** 可见范围类型常量 */

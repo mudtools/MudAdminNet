@@ -132,6 +132,25 @@ public sealed class SysMessageBoxPagingTests : IDisposable
         Assert.False(page.HasMore);
     }
 
+    [Fact]
+    public void MySql未读数子查询不使用保留字别名()
+    {
+        using var mysql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.MySql, "Server=127.0.0.1;Database=unused;User ID=unused;Password=unused")
+            .UseAutoSyncStructure(false)
+            .Build();
+        mysql.ConfigureCoreEntityMappings();
+        var query = mysql.Select<SysMessage>().Where(a => a.Category == "notice");
+
+        var sql = GetSysMessageBoxQueryHandler
+            .ExcludeReadMessages(mysql, query, UserId)
+            .ToSql();
+
+        Assert.Contains("sys_message_read", sql);
+        Assert.Contains("readState", sql);
+        Assert.DoesNotContain("`read`", sql);
+    }
+
     public void Dispose()
     {
         _fsql.Dispose();

@@ -17,7 +17,6 @@ import { axiosRequestAdapter } from '@alova/adapter-axios';
 import {
   BusinessException,
   ContentTypeEnum,
-  ImpossibleReturn401Exception,
   serializeQueryParams,
   UnauthorizedException,
 } from '@mud/contracts/http';
@@ -71,6 +70,35 @@ const defaultRequestConfig: AxiosRequestConfig & RequestConfig = {
   withToken: true,
 };
 
+function isBusinessPayload(value: unknown): value is HttpResponse {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { code?: unknown }).code === 'number'
+  );
+}
+
+function parseBusinessPayload(raw: string): HttpResponse | undefined {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return isBusinessPayload(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function readBusinessPayload(
+  data: unknown,
+): Promise<HttpResponse | undefined> {
+  if (data instanceof Blob) {
+    return parseBusinessPayload(await data.text());
+  }
+  if (typeof data === 'string') {
+    return parseBusinessPayload(data);
+  }
+  return isBusinessPayload(data) ? data : undefined;
+}
+
 export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
   const {
     apiBaseUrl,
@@ -88,7 +116,6 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
 
   let unauthorizedHandler: (() => Promise<void> | void) | null = null;
   let unauthorizedProcessing = false;
-  let unauthorizedLocked = false;
 
   const notify = (
     config: RequestConfig,
@@ -104,7 +131,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
 
   const handleUnauthorized = (): never => {
     const message = translate('ui.fallback.http.unauthorized');
-    if (unauthorizedLocked || unauthorizedProcessing || !unauthorizedHandler) {
+    if (unauthorizedProcessing || !unauthorizedHandler) {
       throw new UnauthorizedException(message);
     }
 
@@ -112,9 +139,6 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
     void Promise.resolve()
       .then(() => unauthorizedHandler?.())
       .catch((error) => {
-        if (error instanceof ImpossibleReturn401Exception) {
-          unauthorizedLocked = true;
-        }
         onUnauthorizedFailure?.(error);
       })
       .finally(() => {
@@ -125,22 +149,55 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
     throw new UnauthorizedException(message);
   };
 
-  const checkStatus = (
-    status: number | undefined,
-    msg: string,
-    config: RequestConfig,
-  ) => {
-    if (status === UNAUTHORIZED_CODE) {
-      handleUnauthorized();
-    }
+  const fallbackStatusMessage = (status: number | undefined) => {
     const messages: Record<number, string> = {
       400: 'ui.fallback.http.badRequest',
       403: 'ui.fallback.http.forbidden',
       404: 'ui.fallback.http.notFound',
       408: 'ui.fallback.http.requestTimeout',
     };
-    const key = messages[status ?? 0] ?? 'ui.fallback.http.internalServerError';
-    notify(config, msg || translate(key), 'error');
+    return translate(
+      messages[status ?? 0] ?? 'ui.fallback.http.internalServerError',
+    );
+  };
+
+  const throwBusinessError = (
+    payload: HttpResponse | undefined,
+    config: RequestConfig,
+    fallbackCode: number,
+    fallbackMessage: string,
+  ): never => {
+    const code = payload?.code ?? fallbackCode;
+    const message = payload?.msg || fallbackMessage;
+    if (code === UNAUTHORIZED_CODE) {
+      if (config.skipUnauthorizedHandler) {
+        throw new UnauthorizedException(message);
+      }
+      handleUnauthorized();
+    }
+    notify(config, message, 'error');
+    throw new BusinessException(code, message, payload?.errorCode);
+  };
+
+  const rejectErrorResponse = async (
+    response: AxiosResponse,
+    config: RequestConfig,
+  ): Promise<never> => {
+    const payload = await readBusinessPayload(response.data);
+    if (response.status === UNAUTHORIZED_CODE) {
+      const message =
+        payload?.msg || translate('ui.fallback.http.unauthorized');
+      if (config.skipUnauthorizedHandler) {
+        throw new UnauthorizedException(message);
+      }
+      handleUnauthorized();
+    }
+    return throwBusinessError(
+      payload,
+      config,
+      response.status,
+      fallbackStatusMessage(response.status),
+    );
   };
 
   const asymmetricEncryption: BaseAsymmetricEncryption | undefined =
@@ -207,7 +264,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
       axiosInstance ? { axios: axiosInstance } : undefined,
     ),
     responded: {
-      onError: (error, method) => {
+      onError: async (error, method) => {
         if (axios.isCancel(error)) {
           return Promise.reject(error);
         }
@@ -223,17 +280,15 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
         if (axiosError.toString().includes('Network Error')) {
           networkMessage = translate('ui.fallback.http.networkError');
         }
-        if (networkMessage) {
-          notify(config, networkMessage, 'error');
+        if (!axiosError.response) {
+          notify(
+            config,
+            networkMessage || translate('http.apiRequestFailed'),
+            'error',
+          );
           return Promise.reject(error);
         }
-        checkStatus(
-          axiosError.response?.status,
-          (axiosError.response?.data as undefined | { msg?: string })?.msg ??
-            '',
-          config,
-        );
-        return Promise.reject(error);
+        return rejectErrorResponse(axiosError.response, config);
       },
       onSuccess: async (response, instance) => {
         const encryptKey = (response.headers ?? {})['encrypt-key'];
@@ -248,66 +303,57 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
         }
 
         const config = instance.config as RequestConfig;
+        const isJsonResponse = (
+          response.headers['content-type'] as string | undefined
+        )?.includes('application/json');
+
         if (config.isReturnNativeResponse) {
-          if (
-            config.responseType === 'blob' &&
-            (response.headers['content-type'] as string | undefined)?.includes(
-              'application/json',
-            )
-          ) {
-            let payload: HttpResponse | undefined;
-            try {
-              payload = JSON.parse(
-                await (response.data as unknown as Blob).text(),
-              ) as HttpResponse;
-            } catch {
-              payload = undefined;
+          if (config.responseType === 'blob' && isJsonResponse) {
+            const blob = response.data as unknown as Blob;
+            const raw = await blob.text();
+            const payload = parseBusinessPayload(raw);
+            if (payload && payload.code !== BUSINESS_SUCCESS_CODE) {
+              throwBusinessError(
+                payload,
+                config,
+                response.status,
+                translate('http.apiRequestFailed'),
+              );
             }
-            if (payload?.code === UNAUTHORIZED_CODE) {
-              handleUnauthorized();
-            }
-            const message = payload?.msg ?? translate('http.apiRequestFailed');
-            notify(config, message, 'error');
-            throw new BusinessException(payload?.code ?? -1, message);
+            // 错误检测已读取流，成功时还原 Blob，避免原生响应调用方拿到空流。
+            response.data = new Blob([raw], { type: blob.type });
           }
           return response as AxiosResponse;
         }
 
         if (!config.isTransformResponse) {
-          if (
-            (response.headers['content-type'] as string | undefined)?.includes(
-              'application/json',
-            )
-          ) {
-            const payload = response.data as unknown as HttpResponse;
-            if (
-              payload &&
-              typeof payload === 'object' &&
-              Reflect.has(payload, 'code')
-            ) {
-              if (payload.code === UNAUTHORIZED_CODE) {
-                handleUnauthorized();
-              }
-              if (config.responseType !== 'blob') {
-                return payload;
-              }
-              response.data = JSON.parse(
-                await (response.data as unknown as Blob).text(),
+          let data: unknown = response.data;
+          if (isJsonResponse) {
+            if (data instanceof Blob) {
+              data = parseBusinessPayload(await data.text()) ?? data;
+            } else if (typeof data === 'string') {
+              data = parseBusinessPayload(data) ?? data;
+            }
+          }
+          if (isBusinessPayload(data)) {
+            if (data.code !== BUSINESS_SUCCESS_CODE) {
+              throwBusinessError(
+                data,
+                config,
+                response.status,
+                translate('http.apiRequestFailed'),
               );
             }
-          } else {
-            return response.data;
+            return data;
           }
+          return data;
         }
 
         const payload = response.data as HttpResponse | null | undefined;
-        if (!payload) {
+        if (!isBusinessPayload(payload)) {
           throw new Error(translate('http.apiRequestFailed'));
         }
-        if (
-          Reflect.has(payload, 'code') &&
-          payload.code === BUSINESS_SUCCESS_CODE
-        ) {
+        if (payload.code === BUSINESS_SUCCESS_CODE) {
           const message =
             isNull(payload.msg) || isEmpty(payload.msg)
               ? translate('http.operationSuccess')
@@ -315,12 +361,12 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
           notify(config, message, 'success');
           return payload.data;
         }
-        if (payload.code === UNAUTHORIZED_CODE) {
-          handleUnauthorized();
-        }
-        const message = payload.msg || translate('http.apiRequestFailed');
-        notify(config, message, 'error');
-        throw new BusinessException(payload.code, message);
+        throwBusinessError(
+          payload,
+          config,
+          response.status,
+          translate('http.apiRequestFailed'),
+        );
       },
     },
     shareRequest: false,

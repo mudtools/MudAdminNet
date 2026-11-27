@@ -22,6 +22,17 @@ public sealed class HttpClientInfoAccessor(IHttpContextAccessor accessor) : ICli
 
     public string? Os => ParseOs(UserAgent);
 
+    public string? RequestPath => accessor.HttpContext?.Request.Path.Value;
+
+    public string? ClientId
+    {
+        get
+        {
+            var value = accessor.HttpContext?.Request.Headers["ClientID"].ToString();
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+    }
+
     private string? UserAgent => accessor.HttpContext?.Request.Headers.UserAgent.ToString();
 
     internal static string? ParseBrowser(string? userAgent)

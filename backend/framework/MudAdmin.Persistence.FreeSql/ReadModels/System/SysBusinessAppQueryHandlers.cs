@@ -94,6 +94,7 @@ public sealed class GetMySysBusinessAppsQueryHandler(IFreeSql fsql, ICurrentUser
 
         var authorizedMenus = await BusinessAppVisibility.ResolveAuthorizedMenusAsync(fsql, currentUser.IsAdmin,
             userId, cancellationToken);
+        var isApp = string.Equals(currentUser.LoginUser?.DeviceType, "app", StringComparison.OrdinalIgnoreCase);
         // 同时读取正常目录祖先；应用目录本身并不构成有效入口。
         var menus = await fsql.Select<SysMenu>()
             .Where(a => a.Domain == SysMenuDomains.Biz && a.Status == SystemConstants.Normal)
@@ -107,6 +108,7 @@ public sealed class GetMySysBusinessAppsQueryHandler(IFreeSql fsql, ICurrentUser
         {
             var entry = entries.FirstOrDefault(candidate =>
                 menuById[candidate.MenuId].BusinessAppId == app.Id
+                && (!isApp || candidate.Mobile)
                 && (authorizedMenus is null || authorizedMenus.Contains(candidate.MenuId)));
             if (entry is null)
             {
@@ -179,6 +181,7 @@ internal static class SysBusinessAppMapping
         {
             var menus = await fsql.Select<SysMenu>()
                 .Where(a => a.BusinessAppId != null && ids.Contains(a.BusinessAppId.Value))
+                .Where(a => a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu)
                 .ToListAsync(ct);
             var byApp = menus.GroupBy(a => a.BusinessAppId!.Value)
                 .ToDictionary(g => g.Key, g => g.Select(m => m.MenuId).ToList());
@@ -199,8 +202,13 @@ internal static class BusinessAppVisibility
         CancellationToken ct)
     {
         var appIds = apps.Select(app => app.Id).ToHashSet();
-        var roleIds = await fsql.Select<SysUserRole>().Where(a => a.UserId == userId)
+        var assignedRoleIds = await fsql.Select<SysUserRole>().Where(a => a.UserId == userId)
             .ToListAsync(a => a.RoleId, ct);
+        var roleIds = assignedRoleIds.Count == 0
+            ? []
+            : await fsql.Select<SysRole>()
+                .Where(a => assignedRoleIds.Contains(a.RoleId) && a.Status == SystemConstants.Normal)
+                .ToListAsync(a => a.RoleId, ct);
         var deptIds = await ResolveDeptChainAsync(fsql, userId, ct);
 
         // All 只对范围记录所属应用生效；陈旧范围记录也不能扩大本次已发布应用集合。

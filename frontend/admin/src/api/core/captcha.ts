@@ -1,4 +1,4 @@
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /**
  * 发送短信验证码
@@ -6,7 +6,7 @@ import { alovaInstance } from '@/utils/http';
  * @returns void
  */
 export function sendSmsCode(phoneNumber: string) {
-  return alovaInstance.get<void>('/resource/sms/code', {
+  return runtime.http.get<void>('/resource/sms/code', {
     params: { phoneNumber },
   });
 }
@@ -17,7 +17,7 @@ export function sendSmsCode(phoneNumber: string) {
  * @returns void
  */
 export function sendEmailCode(email: string) {
-  return alovaInstance.get<void>('/resource/email/code', {
+  return runtime.http.get<void>('/resource/email/code', {
     params: { email },
   });
 }
@@ -38,5 +38,5 @@ export interface CaptchaResponse {
  * @returns resp
  */
 export function captchaImage() {
-  return alovaInstance.get<CaptchaResponse>('/auth/code');
+  return runtime.http.get<CaptchaResponse>('/auth/code');
 }

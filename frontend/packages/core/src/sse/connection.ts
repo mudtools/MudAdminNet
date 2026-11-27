@@ -1,5 +1,7 @@
 import type { SseEvent } from './parse';
 
+import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
+
 import { parseSseFrames } from './parse';
 
 export interface SseConnectionOptions {
@@ -35,16 +37,31 @@ const defaultSleep = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-/** 从 `R` 错误体（`{ code, msg }`）中取提示语；非 JSON 返回 null */
-function readBusinessMessage(raw: string): null | string {
+/** 从 `R` 错误体中保留稳定错误码；非 JSON 返回 null */
+function readBusinessError(
+  raw: string,
+  fallback: string,
+): BusinessException | null {
   const text = raw?.trim();
   if (!text || !text.startsWith('{')) {
     return null;
   }
 
   try {
-    const value = JSON.parse(text) as { message?: string; msg?: string };
-    return value?.msg ?? value?.message ?? null;
+    const value = JSON.parse(text) as {
+      code?: number;
+      errorCode?: string;
+      message?: string;
+      msg?: string;
+    };
+    if (typeof value?.code !== 'number') {
+      return null;
+    }
+    return new BusinessException(
+      value.code,
+      value.msg ?? value.message ?? fallback,
+      value.errorCode,
+    );
   } catch {
     return null;
   }
@@ -60,7 +77,8 @@ function readBusinessMessage(raw: string): null | string {
  * 重连策略：指数退避 1s→2s→4s→…→30s 上限，无限重试（连接成功即重置）；
  * 401/403 视为凭证失效，停止重试交由令牌联动重建连接（避免无意义刷接口）；
  * HTTP 200 但非事件流（推送关闭 / clientid 校验失败 / 连接限流等业务错误体）不算连接成功：
- * 只告警一次，按退避继续重试（限流窗口过去或配置恢复后自愈，不要求用户刷新页面）。
+ * 普通业务错误只告警一次，按退避继续重试（限流窗口过去或配置恢复后自愈）；
+ * 错误体中的 401/403 与 HTTP 401/403 一致，停止重试并交由会话联动处理。
  */
 export function createSseConnection(
   options: SseConnectionOptions,
@@ -128,27 +146,54 @@ export function createSseConnection(
         });
 
         if (response.status === 401 || response.status === 403) {
-          onError?.(new Error(`SSE 鉴权失败：HTTP ${response.status}`));
+          const fallback = `SSE 鉴权失败：HTTP ${response.status}`;
+          const businessError = readBusinessError(
+            await response.text().catch(() => ''),
+            fallback,
+          );
+          if (response.status === 401) {
+            onError?.(
+              new UnauthorizedException(businessError?.message ?? fallback),
+            );
+          } else {
+            onError?.(
+              new BusinessException(
+                403,
+                businessError?.message ?? fallback,
+                businessError?.errorCode,
+              ),
+            );
+          }
           return;
         }
 
         if (!response.ok || !response.body) {
-          throw new Error(`SSE 连接失败：HTTP ${response.status}`);
+          const fallback = `SSE 连接失败：HTTP ${response.status}`;
+          const businessError = readBusinessError(
+            await response.text().catch(() => ''),
+            fallback,
+          );
+          throw businessError ?? new Error(fallback);
         }
 
         // 业务异常走 HTTP 200 + `R` 错误体（推送未启用 / clientid 校验失败 / 建连限流等）：
-        // 不是事件流就不能当"连接成功"（否则既不告警也不重连），也不重复告警。
+        // 不是事件流就不能当“连接成功”；普通错误只告警一次，鉴权错误直接停止重连。
         const contentType = response.headers?.get?.('content-type') ?? '';
         if (contentType && !contentType.includes('text/event-stream')) {
           if (!warnedNonStream) {
             warnedNonStream = true;
+            const fallback = `SSE 端点返回非事件流响应：HTTP ${response.status}`;
             const body = await response.text().catch(() => '');
-            onError?.(
-              new Error(
-                readBusinessMessage(body) ??
-                  `SSE 端点返回非事件流响应：HTTP ${response.status}`,
-              ),
-            );
+            const businessError = readBusinessError(body, fallback);
+            if (businessError?.code === 401) {
+              onError?.(new UnauthorizedException(businessError.message));
+              return;
+            }
+            if (businessError?.code === 403) {
+              onError?.(businessError);
+              return;
+            }
+            onError?.(businessError ?? new Error(fallback));
           }
         } else {
           warnedNonStream = false;

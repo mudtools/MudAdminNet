@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
@@ -135,8 +137,22 @@ public class SysMenuBo
     /// <summary>所属域（admin/biz；目录/菜单可配置，按钮继承父菜单）</summary>
     public string? Domain { get; set; }
 
+    /// <summary>业务应用ID是否由请求显式提供</summary>
+    [JsonIgnore]
+    public bool HasBusinessAppId { get; private set; }
+
     /// <summary>业务应用ID；显式传 null 并在编辑提交时解除归属</summary>
-    public long? BusinessAppId { get; set; }
+    public long? BusinessAppId
+    {
+        get => _businessAppId;
+        set
+        {
+            _businessAppId = value;
+            HasBusinessAppId = true;
+        }
+    }
+
+    private long? _businessAppId;
 
     /// <summary>是否为业务应用移动入口</summary>
     public bool? Mobile { get; set; }

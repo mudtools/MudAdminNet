@@ -69,9 +69,16 @@ describe('runtimeHttp', () => {
   it('将 blob 中的 JSON 业务错误转换为业务异常', async () => {
     const { http, showMessage } = createHttp(async (config) => ({
       config,
-      data: new Blob([JSON.stringify({ code: 500, msg: '导出失败' })], {
-        type: 'application/json',
-      }),
+      data: new Blob(
+        [
+          JSON.stringify({
+            code: 500,
+            errorCode: 'EXPORT_FAILED',
+            msg: '导出失败',
+          }),
+        ],
+        { type: 'application/json' },
+      ),
       headers: { 'content-type': 'application/json' },
       status: 200,
       statusText: 'OK',
@@ -84,6 +91,7 @@ describe('runtimeHttp', () => {
       }),
     ).rejects.toMatchObject({
       code: 500,
+      errorCode: 'EXPORT_FAILED',
       message: '导出失败',
     });
     expect(showMessage).toHaveBeenCalledWith({
@@ -121,17 +129,148 @@ describe('runtimeHttp', () => {
     await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
   });
 
-  it('业务异常保留服务端错误码和消息', async () => {
+  it('业务异常保留服务端错误码、稳定错误码和消息', async () => {
     const { http } = createHttp(async (config) => ({
       config,
-      data: { code: 4001, msg: '单据已处理' },
+      data: { code: 4001, errorCode: 'TASK_STALE', msg: '单据已处理' },
       headers: {},
       status: 200,
       statusText: 'OK',
     }));
 
-    await expect(http.post('/submit', {})).rejects.toBeInstanceOf(
-      BusinessException,
+    await expect(http.post('/submit', {})).rejects.toMatchObject({
+      code: 4001,
+      errorCode: 'TASK_STALE',
+      message: '单据已处理',
+    });
+  });
+
+  it('axios 错误响应转换为带稳定错误码的业务异常', async () => {
+    const { http, showMessage } = createHttp(async (config) => {
+      throw new AxiosError(
+        '请求失败，令牌 secret-token',
+        undefined,
+        config,
+        undefined,
+        {
+          config,
+          data: {
+            code: 409,
+            errorCode: 'TASK_ALREADY_PROCESSED',
+            msg: '任务已经处理',
+          },
+          headers: {},
+          status: 409,
+          statusText: 'Conflict',
+        },
+      );
+    });
+
+    const error = await http
+      .post('/task/complete', {})
+      .catch((reason) => reason);
+
+    expect(error).toBeInstanceOf(BusinessException);
+    expect(error).toMatchObject({
+      code: 409,
+      errorCode: 'TASK_ALREADY_PROCESSED',
+      message: '任务已经处理',
+    });
+    expect((error as BusinessException).message).not.toContain('secret-token');
+    expect(showMessage).toHaveBeenCalledWith({
+      message: '任务已经处理',
+      mode: 'message',
+      type: 'error',
+    });
+  });
+
+  it('axios blob 错误响应保留稳定错误码', async () => {
+    const { http } = createHttp(async (config) => {
+      throw new AxiosError('Request failed', undefined, config, undefined, {
+        config,
+        data: new Blob(
+          [
+            JSON.stringify({
+              code: 500,
+              errorCode: 'EXPORT_FAILED',
+              msg: '导出失败',
+            }),
+          ],
+          { type: 'application/json' },
+        ),
+        headers: { 'content-type': 'application/json' },
+        status: 500,
+        statusText: 'Internal Server Error',
+      });
+    });
+
+    await expect(http.get('/export')).rejects.toMatchObject({
+      code: 500,
+      errorCode: 'EXPORT_FAILED',
+      message: '导出失败',
+    });
+  });
+
+  it('跳过全局 401 处理时仍抛未登录异常且不弹错误消息', async () => {
+    const { http, setUnauthorizedHandler, showMessage } = createHttp(
+      async (config) => {
+        throw new AxiosError('Request failed', undefined, config, undefined, {
+          config,
+          data: { code: 401, msg: '登录状态已失效' },
+          headers: {},
+          status: 401,
+          statusText: 'Unauthorized',
+        });
+      },
     );
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+
+    await expect(
+      http.post('/auth/logout', undefined, {
+        errorMessageMode: 'none',
+        skipUnauthorizedHandler: true,
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await Promise.resolve();
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(showMessage).not.toHaveBeenCalled();
+  });
+
+  it('HTTP 403 转换为业务异常并保留稳定错误码', async () => {
+    const { http } = createHttp(async (config) => {
+      throw new AxiosError('Request failed', undefined, config, undefined, {
+        config,
+        data: { code: 403, errorCode: 'FORBIDDEN', msg: '没有访问权限' },
+        headers: {},
+        status: 403,
+        statusText: 'Forbidden',
+      });
+    });
+
+    await expect(http.get('/protected')).rejects.toMatchObject({
+      code: 403,
+      errorCode: 'FORBIDDEN',
+      message: '没有访问权限',
+    });
+  });
+
+  it('关闭响应转换时仍识别 HTTP 200 业务错误', async () => {
+    const { http } = createHttp(async (config) => ({
+      config,
+      data: { code: 409, errorCode: 'TASK_STALE', msg: '任务已过期' },
+      headers: { 'content-type': 'application/json' },
+      status: 200,
+      statusText: 'OK',
+    }));
+
+    await expect(
+      http.get('/task', { isTransformResponse: false }),
+    ).rejects.toMatchObject({
+      code: 409,
+      errorCode: 'TASK_STALE',
+      message: '任务已过期',
+    });
   });
 });

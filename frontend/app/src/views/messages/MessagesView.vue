@@ -90,9 +90,23 @@ async function load(reset = false) {
 async function open(message: MobileMessage) {
   if (!message.isRead) {
     try {
+      // false 表示该消息此前已被标记；两种返回都按服务端已读状态处理。
       await api.markMessageRead(message.messageId);
       message.isRead = true;
-      unreadCount.value = Math.max(0, unreadCount.value - 1);
+      try {
+        const page = await api.messages({
+          category: message.category,
+          pageNum: 1,
+          pageSize: 20,
+        });
+        const latest = page.items.find(
+          (item) => item.messageId === message.messageId,
+        );
+        message.isRead = latest?.isRead ?? true;
+        unreadCount.value = page.unreadCount;
+      } catch {
+        showToast('已读状态已更新，未读数刷新失败，请下拉重试。');
+      }
     } catch {
       showToast('标记已读失败，请稍后重试');
     }

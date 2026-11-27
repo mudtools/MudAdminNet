@@ -1,5 +1,5 @@
 import { useAppConfig } from '@/hooks';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
@@ -133,7 +133,7 @@ function tokenHeaders(token = getInstallToken()): Record<string, string> {
 
 /** 读取安装状态（携带已保存令牌，安装完成后无需令牌） */
 export function getInstallStatusApi() {
-  return alovaInstance.get<InstallApi.InstallStatus>('/install/status', {
+  return runtime.http.get<InstallApi.InstallStatus>('/install/status', {
     errorMessageMode: 'none',
     headers: tokenHeaders(),
   });
@@ -141,7 +141,7 @@ export function getInstallStatusApi() {
 
 /** 环境预检（需要令牌或本机访问） */
 export function precheckInstallApi(token = getInstallToken()) {
-  return alovaInstance.get<InstallApi.PrecheckResult>('/install/precheck', {
+  return runtime.http.get<InstallApi.PrecheckResult>('/install/precheck', {
     errorMessageMode: 'none',
     headers: tokenHeaders(token),
   });
@@ -149,7 +149,7 @@ export function precheckInstallApi(token = getInstallToken()) {
 
 /** 校验并保存安装令牌 */
 export async function verifyInstallTokenApi(token: string) {
-  await alovaInstance.post<void>(
+  await runtime.http.post<void>(
     '/install/token/verify',
     { token },
     { errorMessageMode: 'none', headers: tokenHeaders(token) },
@@ -159,7 +159,7 @@ export async function verifyInstallTokenApi(token: string) {
 
 /** 测试数据库连接 */
 export function testInstallDatabaseApi(database: InstallApi.DatabaseConfig) {
-  return alovaInstance.post<InstallApi.InstallTestResult>(
+  return runtime.http.post<InstallApi.InstallTestResult>(
     '/install/database/test',
     database,
     {
@@ -172,7 +172,7 @@ export function testInstallDatabaseApi(database: InstallApi.DatabaseConfig) {
 
 /** 测试缓存连接 */
 export function testInstallRedisApi(redis: InstallApi.RedisConfig) {
-  return alovaInstance.post<InstallApi.InstallTestResult>(
+  return runtime.http.post<InstallApi.InstallTestResult>(
     '/install/redis/test',
     redis,
     {
@@ -185,7 +185,7 @@ export function testInstallRedisApi(redis: InstallApi.RedisConfig) {
 
 /** 启动安装（后台执行，返回当前进度） */
 export function executeInstallApi(params: InstallApi.ExecuteParams) {
-  return alovaInstance.post<InstallApi.InstallStatus>(
+  return runtime.http.post<InstallApi.InstallStatus>(
     '/install/execute',
     params,
     {

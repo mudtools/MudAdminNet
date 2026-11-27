@@ -2,6 +2,7 @@ using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -114,6 +115,10 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
         }
         foreach (var menu in targetMenus)
         {
+            if (menu.MenuType is not (SystemConstants.TypeDir or SystemConstants.TypeMenu))
+            {
+                throw new ServiceException($"菜单'{menu.MenuName}'不是目录或菜单，不能挂载到业务应用");
+            }
             if (menu.Domain != SysMenuDomains.Biz)
             {
                 throw new ServiceException($"菜单'{menu.MenuName}'不属于业务域，不能挂载到业务应用");
@@ -127,15 +132,25 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
         // 旧归属中不在目标集合内的菜单显式解除，避免下架应用后仍残留可见入口。
         var previous = await menuRepository.GetByBusinessAppAsync(entity.Id, cancellationToken);
         var targetSet = targetIds.ToHashSet();
-        foreach (var menu in previous.Where(menu => !targetSet.Contains(menu.MenuId)))
+        foreach (var menu in previous.Where(menu =>
+                     menu.MenuType is SystemConstants.TypeDir or SystemConstants.TypeMenu
+                     && !targetSet.Contains(menu.MenuId)))
         {
             menu.AssignToBusinessApp(null);
-            await menuRepository.UpdateAsync(menu, cancellationToken);
+            if (!await menuRepository.UpdateAsync(menu, cancellationToken))
+            {
+                throw new ServiceException("操作失败");
+            }
+            await UpdateChildButtonBoundariesAsync(menuRepository, menu, cancellationToken);
         }
         foreach (var menu in targetMenus.Where(menu => menu.BusinessAppId != entity.Id))
         {
             menu.AssignToBusinessApp(entity.Id);
-            await menuRepository.UpdateAsync(menu, cancellationToken);
+            if (!await menuRepository.UpdateAsync(menu, cancellationToken))
+            {
+                throw new ServiceException("操作失败");
+            }
+            await UpdateChildButtonBoundariesAsync(menuRepository, menu, cancellationToken);
         }
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
@@ -143,6 +158,20 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
             throw new ConcurrencyConflictException();
         }
         return null;
+    }
+
+    private static async Task UpdateChildButtonBoundariesAsync(ISysMenuRepository repository,
+        SysMenu parent, CancellationToken ct)
+    {
+        var children = await repository.GetByParentIdAsync(parent.MenuId, ct);
+        foreach (var child in children.Where(child => child.MenuType == SystemConstants.TypeButton))
+        {
+            child.InheritDomainBoundary(parent);
+            if (!await repository.UpdateAsync(child, ct))
+            {
+                throw new ServiceException("操作失败");
+            }
+        }
     }
 }
 

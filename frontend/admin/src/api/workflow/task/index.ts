@@ -13,14 +13,14 @@ import type {
   TaskOperationType,
 } from './model';
 
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 /**
  * 启动任务
  * @param data
  */
 export function startWorkFlow(data: StartWorkFlowReqData) {
-  return alovaInstance.post<{
+  return runtime.http.post<{
     processInstanceId: string;
     taskId: string;
   }>('/workflow/task/startWorkFlow', data);
@@ -31,7 +31,7 @@ export function startWorkFlow(data: StartWorkFlowReqData) {
  * @param data
  */
 export function completeTask(data: CompleteTaskReqData) {
-  return alovaInstance.postWithMsg<void>('/workflow/task/completeTask', data);
+  return runtime.http.postWithMsg<void>('/workflow/task/completeTask', data);
 }
 
 /**
@@ -39,7 +39,7 @@ export function completeTask(data: CompleteTaskReqData) {
  * @param data taskIds 为待办任务 id 集合；message 统一写入每条办理意见
  */
 export function batchApprove(data: BatchApproveReqData) {
-  return alovaInstance.post<BatchApproveResult>(
+  return runtime.http.post<BatchApproveResult>(
     '/workflow/task/batchApprove',
     data,
   );
@@ -50,7 +50,7 @@ export function batchApprove(data: BatchApproveReqData) {
  * @param params
  */
 export function pageByTaskWait(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowTaskInfo>>(
+  return runtime.http.get<PageResult<FlowTaskInfo>>(
     '/workflow/task/pageByTaskWait',
     { params },
   );
@@ -61,7 +61,7 @@ export function pageByTaskWait(params?: PageQuery) {
  * @param params
  */
 export function pageByTaskFinish(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowHisTaskInfo>>(
+  return runtime.http.get<PageResult<FlowHisTaskInfo>>(
     '/workflow/task/pageByTaskFinish',
     { params },
   );
@@ -72,7 +72,7 @@ export function pageByTaskFinish(params?: PageQuery) {
  * @param params
  */
 export function pageByAllTaskWait(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowTaskInfo>>(
+  return runtime.http.get<PageResult<FlowTaskInfo>>(
     '/workflow/task/pageByAllTaskWait',
     { params },
   );
@@ -83,7 +83,7 @@ export function pageByAllTaskWait(params?: PageQuery) {
  * @param params
  */
 export function pageByAllTaskFinish(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowHisTaskInfo>>(
+  return runtime.http.get<PageResult<FlowHisTaskInfo>>(
     '/workflow/task/pageByAllTaskFinish',
     { params },
   );
@@ -94,7 +94,7 @@ export function pageByAllTaskFinish(params?: PageQuery) {
  * @param params
  */
 export function pageByTaskCopy(params?: PageQuery) {
-  return alovaInstance.get<PageResult<FlowTaskInfo>>(
+  return runtime.http.get<PageResult<FlowTaskInfo>>(
     '/workflow/task/pageByTaskCopy',
     { params },
   );
@@ -106,17 +106,14 @@ export function pageByTaskCopy(params?: PageQuery) {
  * @returns info
  */
 export function getTaskByTaskId(taskId: string) {
-  return alovaInstance.get<FlowTaskInfo>(`/workflow/task/getTask/${taskId}`);
+  return runtime.http.get<FlowTaskInfo>(`/workflow/task/getTask/${taskId}`);
 }
 
 /**
  * 终止任务
  */
 export function terminationTask(data: { comment?: string; taskId: string }) {
-  return alovaInstance.postWithMsg<void>(
-    '/workflow/task/terminationTask',
-    data,
-  );
+  return runtime.http.postWithMsg<void>('/workflow/task/terminationTask', data);
 }
 
 /**
@@ -128,7 +125,7 @@ export function taskOperation(
   taskOperationData: TaskOperationData,
   taskOperation: TaskOperationType,
 ) {
-  return alovaInstance.postWithMsg<void>(
+  return runtime.http.postWithMsg<void>(
     `/workflow/task/taskOperation/${taskOperation}`,
     taskOperationData,
   );
@@ -140,7 +137,7 @@ export function taskOperation(
  * @param userId 办理人id
  */
 export function updateAssignee(taskIdList: IDS, userId: ID) {
-  return alovaInstance.putWithMsg<void>(
+  return runtime.http.putWithMsg<void>(
     `/workflow/task/updateAssignee/${userId}`,
     taskIdList,
   );
@@ -151,7 +148,7 @@ export function updateAssignee(taskIdList: IDS, userId: ID) {
  * @param data 参数
  */
 export function backProcess(data: BackProcessReqData) {
-  return alovaInstance.postWithMsg<void>('/workflow/task/backProcess', data);
+  return runtime.http.postWithMsg<void>('/workflow/task/backProcess', data);
 }
 
 /**
@@ -159,7 +156,7 @@ export function backProcess(data: BackProcessReqData) {
  * @param taskId 任务id
  */
 export function claimTask(taskId: ID) {
-  return alovaInstance.postWithMsg<boolean>(
+  return runtime.http.postWithMsg<boolean>(
     `/workflow/task/claimTask/${taskId}`,
   );
 }
@@ -169,7 +166,7 @@ export function claimTask(taskId: ID) {
  * @param hisTaskId 抄送列表行 id（历史任务 id）
  */
 export function markCcRead(hisTaskId: ID) {
-  return alovaInstance.postWithMsg<boolean>(
+  return runtime.http.postWithMsg<boolean>(
     `/workflow/task/ccRead/${hisTaskId}`,
   );
 }
@@ -179,7 +176,7 @@ export function markCcRead(hisTaskId: ID) {
  * @param data hisTaskId 为「已办」列表行 id；后续节点已办理时后端拒绝
  */
 export function takeBack(data: { hisTaskId: string; message?: string }) {
-  return alovaInstance.postWithMsg<void>('/workflow/task/takeBack', data);
+  return runtime.http.postWithMsg<void>('/workflow/task/takeBack', data);
 }
 
 /**
@@ -188,7 +185,7 @@ export function takeBack(data: { hisTaskId: string; message?: string }) {
  * @returns 实际通知人数
  */
 export function urgeTask(data: { message?: string; taskIdList: string[] }) {
-  return alovaInstance.post<number>('/workflow/task/urgeTask', data);
+  return runtime.http.post<number>('/workflow/task/urgeTask', data);
 }
 
 /**
@@ -197,7 +194,7 @@ export function urgeTask(data: { message?: string; taskIdList: string[] }) {
  * @param nodeCode 当前节点编码
  */
 export function getBackTaskNode(taskId: string, nodeCode: string) {
-  return alovaInstance.get<{ nodeCode: string; nodeName: string }[]>(
+  return runtime.http.get<{ nodeCode: string; nodeName: string }[]>(
     `/workflow/task/getBackTaskNode/${taskId}/${nodeCode}`,
   );
 }
@@ -207,7 +204,7 @@ export function getBackTaskNode(taskId: string, nodeCode: string) {
  * @param taskId 任务ID
  */
 export function getJumpTaskNode(taskId: ID) {
-  return alovaInstance.get<{ nodeCode: string; nodeName: string }[]>(
+  return runtime.http.get<{ nodeCode: string; nodeName: string }[]>(
     `/workflow/task/getJumpTaskNode/${taskId}`,
   );
 }
@@ -221,7 +218,7 @@ export function jumpTask(data: {
   nodeCode: string;
   taskId: ID;
 }) {
-  return alovaInstance.postWithMsg<boolean>('/workflow/task/jump', data);
+  return runtime.http.postWithMsg<boolean>('/workflow/task/jump', data);
 }
 
 /** 任务办理人（后端 WorkflowTaskUserVo） */
@@ -235,7 +232,7 @@ export interface WorkflowTaskUser {
  * @param taskId 任务id
  */
 export function currentTaskAllUser(taskId: ID) {
-  return alovaInstance.get<WorkflowTaskUser[]>(
+  return runtime.http.get<WorkflowTaskUser[]>(
     `/workflow/task/currentTaskAllUser/${taskId}`,
   );
 }
@@ -250,7 +247,7 @@ export function getNextNodeList(data: {
   taskId: string;
   variables?: Record<string, any>;
 }) {
-  return alovaInstance.post<NextNodeInfo[]>(
+  return runtime.http.post<NextNodeInfo[]>(
     '/workflow/task/getNextNodeList',
     data,
   );
