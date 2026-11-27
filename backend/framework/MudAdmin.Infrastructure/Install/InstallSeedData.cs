@@ -4,10 +4,10 @@ using MudAdmin.Infrastructure.Abstractions.Install;
 namespace MudAdmin.Infrastructure.Install;
 
 /// <summary>部门种子。</summary>
-public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order);
+public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order, bool Demo = false);
 
 /// <summary>岗位种子。</summary>
-public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null);
+public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null, bool Demo = false);
 
 /// <summary>角色种子（不含内置超级管理员）。</summary>
 public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
@@ -44,6 +44,18 @@ internal static class InstallSeedData
     /// <summary>安装版本参数键。</summary>
     public const string InstallVersionKey = "sys.install.version";
 
+    /// <summary>演示数据标记参数键（true=已写入演示数据；运行期缺补同步不读它、也不补演示数据）。</summary>
+    public const string DemoDataKey = "sys.install.demoData";
+
+    /// <summary>演示数据标记参数行主键。</summary>
+    public const long DemoDataConfigId = 1761700000000000009L;
+
+    /// <summary>演示数据：示例请假流程所需单据规则的主键（演示数据专用段 1761900000000000000 起）。</summary>
+    public const long DemoLeaveBillRuleId = 1761900000000000001L;
+
+    /// <summary>演示数据：示例请假单据规则的计数器主键（与规则同属演示段）。</summary>
+    public const long DemoLeaveBillRuleSequenceId = 1761900000000000002L;
+
     /// <summary>演示账号统一初始密码（对照源端 ry_vue.sql 的 test/test1）。</summary>
     public const string DemoUserPassword = "666666";
 
@@ -58,27 +70,27 @@ internal static class InstallSeedData
     [
         new(RootDeptId, 0, "0", "XXX科技", 0),
         new(1761000000000000101L, RootDeptId, "0,1761000000000000100", "深圳总公司", 1),
-        new(1761000000000000102L, RootDeptId, "0,1761000000000000100", "长沙分公司", 2),
+        new(1761000000000000102L, RootDeptId, "0,1761000000000000100", "长沙分公司", 2, Demo: true),
         new(AdminDeptId, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "研发部门", 1),
-        new(1761000000000000104L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "市场部门", 2),
-        new(1761000000000000105L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "测试部门", 3),
-        new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4),
-        new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5),
-        new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1),
-        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2)
+        new(1761000000000000104L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "市场部门", 2, Demo: true),
+        new(1761000000000000105L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "测试部门", 3, Demo: true),
+        new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4, Demo: true),
+        new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5, Demo: true),
+        new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1, Demo: true),
+        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true)
     ];
 
     // —— 岗位（对照源端 sys_post） ——
 
     public const long DefaultPostId = 1761200000000000001L;
 
-    /// <summary>岗位（管理员默认关联董事长岗位，与源端一致）。</summary>
+    /// <summary>岗位（管理员默认关联董事长岗位，与源端一致；其余为演示数据）。</summary>
     public static IReadOnlyList<PostSeed> Posts =>
     [
         new(DefaultPostId, AdminDeptId, "ceo", "董事长", 1),
-        new(1761200000000000002L, RootDeptId, "se", "项目经理", 2),
-        new(1761200000000000003L, RootDeptId, "hr", "人力资源", 3),
-        new(1761200000000000004L, RootDeptId, "user", "普通员工", 4)
+        new(1761200000000000002L, RootDeptId, "se", "项目经理", 2, Demo: true),
+        new(1761200000000000003L, RootDeptId, "hr", "人力资源", 3, Demo: true),
+        new(1761200000000000004L, RootDeptId, "user", "普通员工", 4, Demo: true)
     ];
 
     // —— 角色（对照源端 sys_role；超级管理员由安装步骤单独创建） ——
@@ -127,6 +139,8 @@ internal static class InstallSeedData
     private const long AiToolMenu = 1761400000000000137L;
     /// <summary>AI 提示词资产</summary>
     private const long AiPromptMenu = 1761400000000000138L;
+    /// <summary>AI 知识库（独立 RAG 管理入口）</summary>
+    private const long AiKnowledgeMenu = 1761400000000000142L;
     /// <summary>AI 智能体</summary>
     private const long AiAgentMenu = 1761400000000000139L;
     /// <summary>AI 用量分析</summary>
@@ -167,6 +181,7 @@ internal static class InstallSeedData
                 new(AiToolMenu, AiDirId, "工具授权", 3, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench"),
                 new(AiAgentMenu, AiDirId, "AI 智能体", 4, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit"),
                 new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column"),
+                new(AiKnowledgeMenu, AiDirId, "AI 知识库", 6, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text"),
 
                 // 系统管理
                 new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined"),
@@ -323,8 +338,23 @@ internal static class InstallSeedData
             Btn(1761400000000001644L, AiAgentMenu, "智能体修改", "ai:agent:edit", 3),
             Btn(1761400000000001645L, AiAgentMenu, "智能体删除", "ai:agent:remove", 4),
             Btn(1761400000000001646L, AiAgentMenu, "智能体发布", "ai:agent:publish", 5),
+            Btn(1761400000000001647L, AiAgentMenu, "智能体回滚", "ai:agent:rollback", 6),
+            Btn(1761400000000001648L, AiAgentMenu, "智能体归档", "ai:agent:archive", 7),
             // AI 用量分析（只读，独立于 ai:model:*：看用量不含 apiKey 编辑能力）
             Btn(1761400000000001650L, AiUsageMenu, "用量查询", "ai:usage:list", 1),
+            // AI 知识库
+            Btn(1761400000000001661L, AiKnowledgeMenu, "知识库查询", "ai:knowledge:query", 1),
+            Btn(1761400000000001672L, AiKnowledgeMenu, "知识库列表", "ai:knowledge:list", 12),
+            Btn(1761400000000001662L, AiKnowledgeMenu, "知识库新增", "ai:knowledge:add", 2),
+            Btn(1761400000000001663L, AiKnowledgeMenu, "知识库修改", "ai:knowledge:edit", 3),
+            Btn(1761400000000001664L, AiKnowledgeMenu, "知识库状态", "ai:knowledge:status", 4),
+            Btn(1761400000000001665L, AiKnowledgeMenu, "知识库删除", "ai:knowledge:remove", 5),
+            Btn(1761400000000001666L, AiKnowledgeMenu, "知识文档查询", "ai:knowledge:document:list", 6),
+            Btn(1761400000000001667L, AiKnowledgeMenu, "知识文档上传", "ai:knowledge:document:upload", 7),
+            Btn(1761400000000001668L, AiKnowledgeMenu, "知识文档重建", "ai:knowledge:document:reprocess", 8),
+            Btn(1761400000000001669L, AiKnowledgeMenu, "知识文档删除", "ai:knowledge:document:remove", 9),
+            Btn(1761400000000001670L, AiKnowledgeMenu, "知识引用查询", "ai:knowledge:reference:list", 10),
+            Btn(1761400000000001671L, AiKnowledgeMenu, "知识原文读取", "ai:knowledge:read", 11),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),

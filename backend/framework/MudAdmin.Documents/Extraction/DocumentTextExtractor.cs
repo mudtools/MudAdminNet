@@ -24,10 +24,18 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
         ".txt", ".md", ".markdown", ".csv", ".json", ".log", ".xml", ".yaml", ".yml",
     };
 
-    public async Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
+    public Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
         CancellationToken ct = default)
+        => ExtractAsync(content, fileName,
+            new DocumentExtractionLimits(options.Value.Attachment.MaxFileChars, options.Value.Attachment.MaxPdfPages), ct);
+
+    public async Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
+        DocumentExtractionLimits limits, CancellationToken ct = default)
     {
-        var limits = options.Value.Attachment;
+        if (limits.MaxChars <= 0 || limits.MaxPdfPages <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limits), "文档抽取上限必须大于零");
+        }
         var extension = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
 
         try
@@ -72,7 +80,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
     }
 
     /// <summary>判定"有内容才成功"：抽取为空视为失败，避免给模型塞空上下文</summary>
-    private static DocumentTextResult BuildResult(string text, AiAttachmentOptions limits)
+    private static DocumentTextResult BuildResult(string text, DocumentExtractionLimits limits)
     {
         var normalized = text.Replace("\r\n", "\n").Trim();
         if (normalized.Length == 0)
@@ -80,14 +88,14 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
             return DocumentTextResult.Fail("文件未包含可提取的文本");
         }
 
-        if (normalized.Length > limits.MaxFileChars)
+        if (normalized.Length > limits.MaxChars)
         {
-            return DocumentTextResult.Ok(normalized[..limits.MaxFileChars], truncated: true);
+            return DocumentTextResult.Ok(normalized[..limits.MaxChars], truncated: true);
         }
         return DocumentTextResult.Ok(normalized);
     }
 
-    private static DocumentTextResult FromWord(byte[] bytes, AiAttachmentOptions limits)
+    private static DocumentTextResult FromWord(byte[] bytes, DocumentExtractionLimits limits)
     {
         using var document = new XWPFDocument(new MemoryStream(bytes));
         var builder = new StringBuilder();
@@ -105,7 +113,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
         return BuildResult(builder.ToString(), limits);
     }
 
-    private static DocumentTextResult FromExcel(byte[] bytes, AiAttachmentOptions limits)
+    private static DocumentTextResult FromExcel(byte[] bytes, DocumentExtractionLimits limits)
     {
         using var workbook = new XSSFWorkbook(new MemoryStream(bytes));
         var evaluator = workbook.GetCreationHelper().CreateFormulaEvaluator();
@@ -125,7 +133,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
                 }
                 builder.AppendLine(string.Join('\t', cells));
                 // 提前止损：超过单文件上限后无需继续遍历（BuildResult 会再精确截断）
-                if (builder.Length > limits.MaxFileChars * 2)
+                if (builder.Length > limits.MaxChars * 2)
                 {
                     return BuildResult(builder.ToString(), limits);
                 }
@@ -134,7 +142,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
         return BuildResult(builder.ToString(), limits);
     }
 
-    private async Task<DocumentTextResult> FromPdfAsync(ReadOnlyMemory<byte> content, AiAttachmentOptions limits,
+    private async Task<DocumentTextResult> FromPdfAsync(ReadOnlyMemory<byte> content, DocumentExtractionLimits limits,
         CancellationToken ct)
     {
         await Task.Yield();
@@ -153,7 +161,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
             }
 
             builder.AppendLine(page.Text);
-            if (builder.Length > limits.MaxFileChars)
+            if (builder.Length > limits.MaxChars)
             {
                 truncated = true;
                 break;
@@ -167,9 +175,9 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
                 "该 PDF 未包含可提取的文本（可能是扫描件），请上传截图或可复制文本的 PDF", scanned: true);
         }
 
-        if (normalized.Length > limits.MaxFileChars)
+        if (normalized.Length > limits.MaxChars)
         {
-            return DocumentTextResult.Ok(normalized[..limits.MaxFileChars], truncated: true);
+            return DocumentTextResult.Ok(normalized[..limits.MaxChars], truncated: true);
         }
         return DocumentTextResult.Ok(normalized, truncated);
     }

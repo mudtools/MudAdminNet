@@ -10,6 +10,7 @@ import {
   getMessageBox,
   markMessageRead as markMessageReadRequest,
 } from '@/api/system/message';
+import { Page } from '@mud/ui/business';
 import {
   Alert,
   Badge,
@@ -301,14 +302,11 @@ onMounted(loadMessages);
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 p-4 lg:p-6">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="m-0 text-2xl font-semibold">消息中心</h1>
-        <p class="mt-2 text-[var(--ant-color-text-secondary)]">
-          查看最近 30 天的公告、系统通知与工作流消息
-        </p>
-      </div>
+  <Page
+    description="查看最近 30 天的公告、系统通知与工作流消息"
+    title="消息中心"
+  >
+    <template #extra>
       <div class="flex items-center gap-4">
         <Badge :count="currentUnreadCount" :overflow-count="99" show-zero>
           <span class="text-[var(--ant-color-text-secondary)]">未读消息</span>
@@ -321,7 +319,7 @@ onMounted(loadMessages);
           刷新
         </Button>
       </div>
-    </header>
+    </template>
 
     <Alert v-if="loadError" :message="loadError" show-icon type="error" />
 
@@ -524,5 +522,5 @@ onMounted(loadMessages);
         </div>
       </template>
     </Drawer>
-  </div>
+  </Page>
 </template>

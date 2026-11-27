@@ -53,7 +53,7 @@ export function login(data: LoginParams) {
       deviceId: data.deviceId ?? getLoginDeviceId(),
       deviceType: data.deviceType ?? 'pc',
     },
-    { encrypt: true, withToken: false },
+    { encrypt: true, skipUnauthorizedHandler: true, withToken: false },
   );
 }
 
@@ -75,6 +75,7 @@ export function exchangeEntryTicket(ticket: string, deviceId?: string) {
 
 export function captchaImage() {
   return runtime.http.get<CaptchaResponse>('/auth/code', {
+    skipUnauthorizedHandler: true,
     withToken: false,
   });
 }

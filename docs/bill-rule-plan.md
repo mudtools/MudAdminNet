@@ -736,7 +736,7 @@ var code = await billCodes.NextAsync(new BillCodeRequest("LEAVE_APPLY"));
 
 - 首个试点：`TestLeave.ApplyCode`（替换毫秒时间戳），验证“模块 -> Contracts -> 系统域”的完整链路；规则编码集中在 `TestLeaveCodes.LeaveApplyRuleCode`，申请编号在领域层留空、由应用层命令经 `IBillCodeGenerator` 取号后写入（新增与提交发起两个入口一致）。
 - 同时删除 `TestLeave.Create` 的 `applyCode` 入参和 `TestLeaveBo.ApplyCode`（客户端不再能传号），同步 `TestLeaveTests`（含“新增命令_申请编号经取号器生成”假实现用例）。
-- 试点不带变量（模板只用常量/日期/流水），避免业务字段名与请假单字段耦合；规则需管理员先在系统页配置 `LEAVE_APPLY`，缺失时取号报“单据规则[LEAVE_APPLY]不存在”。
+- 试点不带变量（模板只用常量/日期/流水），避免业务字段名与请假单字段耦合；`LEAVE_APPLY` 规则随**安装演示数据包**写入（安装勾选演示数据，或管理端「模块数据 → 导入演示数据」，见 `docs/install-demo-data-plan.md`），未导入演示数据时由管理员在系统页配置，缺失时取号报“单据规则[LEAVE_APPLY]不存在”。
 - 代码生成（P3）：`/tool/gen` 字段配置新增“自动编号 + 规则编码”，`GenTemplates.cs` 生成上述注入代码；`tools/GenCompileSmoke` 验证产物可编译；生成列长度取模板 `MaxLength`。
 - v1 以本节示例为准，不改 `GenTemplates.cs`，避免扩大门禁面；P3 再落模板。
 

@@ -2,8 +2,8 @@
 import { workflowApiResolver } from '@/api/workflow';
 import { antdLocale } from '@/locales';
 import { useAccessStore } from '@/stores';
+import { MudThemeProvider, PopupContext } from '@mud/ui/theme';
 import { WorkflowProvider } from '@mud/workflow/provider';
-import { App, ConfigProvider } from 'antdv-next';
 
 defineOptions({ name: 'BizApp' });
 
@@ -15,14 +15,10 @@ function hasAccess(codes: string[]) {
 </script>
 
 <template>
-  <ConfigProvider
-    :locale="antdLocale"
-    :theme="{ cssVar: { key: 'ant' }, hashed: false }"
-  >
-    <App>
-      <WorkflowProvider :api="workflowApiResolver" :has-access="hasAccess">
-        <RouterView />
-      </WorkflowProvider>
-    </App>
-  </ConfigProvider>
+  <MudThemeProvider :locale="antdLocale">
+    <WorkflowProvider :api="workflowApiResolver" :has-access="hasAccess">
+      <RouterView />
+    </WorkflowProvider>
+    <PopupContext />
+  </MudThemeProvider>
 </template>

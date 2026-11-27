@@ -14,7 +14,8 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 /// 已发布智能体运行时读取器。只依赖资产表与归一知识关系表，不解析聊天、MCP 或模型凭据。
 /// 快照哈希不匹配时拒绝返回损坏数据，避免把被篡改的正文交给执行端。
 /// </summary>
-public sealed class AiAgentRuntimeReader(IFreeSql fsql) : IAiAgentRuntimeReader
+public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
+    : IAiAgentRuntimeReader
 {
     public Task<AiPublishedAgent?> GetAsync(long agentId, CancellationToken ct = default)
         => GetCoreAsync(a => a.Id == agentId, ct);
@@ -66,9 +67,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql) : IAiAgentRuntimeReader
             return [];
         }
         var versionIds = pairs.Select(pair => pair.Version.Id).ToArray();
-        var refs = await fsql.Select<AgentKnowledgeRef>()
-            .Where(a => versionIds.Contains(a.AgentVersionId))
-            .OrderBy(a => a.KnowledgeId).ToListAsync(ct);
+        var refs = await knowledgeStore.GetIdsByVersionsAsync(versionIds, ct);
         return pairs.Select(pair =>
         {
             var (agent, version) = pair;
@@ -88,7 +87,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql) : IAiAgentRuntimeReader
             }
             return new AiPublishedAgent(agent.Id, version.Id, agent.AgentKey, agent.Name, agent.Description,
                 version.VersionNo, version.ConfigHash, config,
-                refs.Where(a => a.AgentVersionId == version.Id).Select(a => a.KnowledgeId).ToArray());
+                refs.TryGetValue(version.Id, out var knowledgeIds) ? knowledgeIds : []);
         }).ToList();
     }
 }

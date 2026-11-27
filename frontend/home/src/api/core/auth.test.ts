@@ -49,6 +49,7 @@ describe('业务端登录入口', () => {
     expect(second.deviceId).toBe(first.deviceId);
     expect(http.post.mock.calls[0]?.[2]).toEqual({
       encrypt: true,
+      skipUnauthorizedHandler: true,
       withToken: false,
     });
   });
@@ -77,7 +78,11 @@ describe('业务端登录入口', () => {
         targetClientId: 'mud-biz-2026',
         ticket: 'ticket',
       },
-      { errorMessageMode: 'none', withToken: false },
+      {
+        errorMessageMode: 'none',
+        skipUnauthorizedHandler: true,
+        withToken: false,
+      },
     );
   });
 
@@ -90,7 +95,10 @@ describe('业务端登录入口', () => {
 
     await captchaImage();
 
-    expect(http.get).toHaveBeenCalledWith('/auth/code', { withToken: false });
+    expect(http.get).toHaveBeenCalledWith('/auth/code', {
+      skipUnauthorizedHandler: true,
+      withToken: false,
+    });
   });
 
   it('读取公开入口配置时不携带会话令牌', async () => {
@@ -101,7 +109,11 @@ describe('业务端登录入口', () => {
     expect(http.post).toHaveBeenCalledWith(
       '/auth/entry/config',
       { clientId: 'mud-biz-2026', deviceType: 'pc' },
-      { errorMessageMode: 'none', withToken: false },
+      {
+        errorMessageMode: 'none',
+        skipUnauthorizedHandler: true,
+        withToken: false,
+      },
     );
   });
 });

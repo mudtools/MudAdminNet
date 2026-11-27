@@ -1,0 +1,275 @@
+using System.Runtime.InteropServices;
+
+using FreeSql;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.ReadModels;
+using MudAdmin.SharedKernel.Domain;
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+using NSubstitute;
+
+namespace MudAdmin.Modules.AiKnowledge.Tests;
+
+public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_ai_knowledge_{Guid.NewGuid():N}.db");
+    private readonly IFreeSql _fsql;
+    private readonly AiKnowledgeRepository _repository;
+    private readonly DateTime _now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
+
+    public AiKnowledgeRepositorySqliteTests()
+    {
+        _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+            .UseAutoSyncStructure(false).Build();
+        new AiKnowledgeEntityMappings().Configure(_fsql);
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
+        _repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
+            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>());
+    }
+
+    public void Dispose()
+    {
+        _fsql.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { File.Delete(_dbPath); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task 更新应使用强版本条件并拒绝过期表单()
+    {
+        var row = await AddKnowledgeAsync();
+        row.Name = "新名称";
+
+        Assert.True(await _repository.UpdateAsync(row, false, _now, default));
+        row.MarkExpectedVersion(1);
+        row.Name = "过期修改";
+        Assert.False(await _repository.UpdateAsync(row, false, _now.AddMinutes(1), default));
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Equal("新名称", saved!.Name);
+        Assert.Equal(2, saved.Version);
+    }
+
+    [Fact]
+    public async Task 更换模型应重置全部文档并递增索引代次()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        document.Status = AiKnowledgeDocumentStatus.Ready;
+        document.Attempts = 2;
+        document.IndexGeneration = 4;
+        document.LeaseUntil = _now.AddMinutes(10);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument
+            {
+                Status = document.Status,
+                Attempts = document.Attempts,
+                IndexGeneration = document.IndexGeneration,
+                LeaseUntil = document.LeaseUntil
+            }).Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        row.ChangeEmbeddingModel("new-embedding");
+        Assert.True(await _repository.UpdateAsync(row, true, _now, default));
+
+        var saved = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Pending, saved!.Status);
+        Assert.Equal(5, saved.IndexGeneration);
+        Assert.Equal(0, saved.Attempts);
+        Assert.Null(saved.LeaseUntil);
+    }
+
+    [Fact]
+    public async Task 租约应阻止重复抢占并允许过期文档重抢()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var first = await _repository.ClaimAsync(document.Id, _now, 10, 3, default);
+        Assert.NotNull(first);
+        Assert.Null(await _repository.ClaimAsync(document.Id, _now.AddMinutes(1), 10, 3, default));
+
+        var reclaimed = await _repository.ClaimAsync(document.Id, _now.AddMinutes(11), 10, 3, default);
+        Assert.NotNull(reclaimed);
+        Assert.Equal(2, reclaimed.Attempts);
+        Assert.Equal(_now.AddMinutes(21), reclaimed.LeaseUntil);
+    }
+
+    [Fact]
+    public async Task 亚毫秒租约应使用数据库读回精度并支持完成与失败()
+    {
+        var now = _now.AddTicks(1_234_567);
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var lease = await _repository.ClaimAsync(document.Id, now, 10, 3, default);
+        var saved = await _repository.GetDocumentAsync(document.Id);
+
+        Assert.NotNull(lease);
+        Assert.Equal(saved!.LeaseUntil, lease.LeaseUntil);
+        var chunks = new[]
+        {
+            new AiKnowledgeIndexChunk(1, "第一段", 3, new ReadOnlyMemory<float>(new float[] { 1, 0, 0 }))
+        };
+        Assert.True(await new CompleteAiKnowledgeDocumentCommandHandler(_repository,
+            new FixedTimeProvider(now)).Handle(new CompleteAiKnowledgeDocumentCommand(lease, chunks), default));
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, (await _repository.GetDocumentAsync(document.Id))!.Status);
+
+        var failedRow = await AddKnowledgeAsync();
+        var failedDocument = await AddDocumentAsync(failedRow.Id);
+        var failedLease = await _repository.ClaimAsync(failedDocument.Id, now, 10, 3, default);
+        Assert.True(await new FailAiKnowledgeDocumentCommandHandler(_repository)
+            .Handle(new FailAiKnowledgeDocumentCommand(failedLease!, "测试失败"), default));
+        var failed = await _repository.GetDocumentAsync(failedDocument.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Failed, failed!.Status);
+        Assert.Equal("测试失败", failed.LastError);
+        Assert.Null(failed.LeaseUntil);
+    }
+
+    [Fact]
+    public async Task 完成索引应原子替换分段并拒绝失效租约()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var lease = await _repository.ClaimAsync(document.Id, _now, 10, 3, default);
+        var current = await _repository.GetDocumentAsync(document.Id);
+        var vector = MemoryMarshal.AsBytes(new float[] { 1, 0, 0 }.AsSpan()).ToArray();
+        var chunks = new[] { AiKnowledgeChunk.Create(document.Id, row.Id, 1, "第一段", 3, vector) };
+        chunks[0].Id = row.Id + 3000;
+
+        await _repository.ReplaceChunksAsync(current!, chunks, _now.AddSeconds(1), default);
+        var saved = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, saved!.Status);
+        Assert.Equal(1, saved.ChunkCount);
+        Assert.Single(await _fsql.Select<AiKnowledgeChunk>().ToListAsync());
+
+        await Assert.ThrowsAnyAsync<MudAdmin.SharedKernel.Exceptions.DomainException>(
+            () => _repository.ReplaceChunksAsync(current!, chunks, _now.AddSeconds(2), default));
+        Assert.Single(await _fsql.Select<AiKnowledgeChunk>().ToListAsync());
+        Assert.NotNull(lease);
+    }
+
+    [Fact]
+    public async Task 仅本人数据范围应阻止越权读取和写入()
+    {
+        var visible = await AddKnowledgeAsync(ownerId: 1);
+        var hidden = await AddKnowledgeAsync(ownerId: 2);
+        var document = await AddDocumentAsync(hidden.Id);
+        var currentUser = new SelfUser(1);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
+            currentUser, Substitute.For<IDataScopeService>());
+
+        Assert.NotNull(await repository.GetAsync(visible.Id));
+        Assert.Null(await repository.GetAsync(hidden.Id));
+        Assert.False(await repository.UpdateAsync(hidden, false, _now));
+        Assert.False(await repository.DeleteAsync(hidden));
+        Assert.False(await repository.ReprocessAsync(hidden.Id, document.Id, _now));
+        Assert.False(await repository.DeleteDocumentAsync(hidden.Id, document.Id));
+        Assert.NotNull(await _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == hidden.Id).FirstAsync());
+    }
+
+    [Fact]
+    public async Task 本人数据范围应过滤列表详情文档与原文下载()
+    {
+        var visible = await AddKnowledgeAsync(ownerId: 1);
+        var hidden = await AddKnowledgeAsync(ownerId: 2);
+        var visibleDocument = await AddDocumentAsync(visible.Id);
+        var hiddenDocument = await AddDocumentAsync(hidden.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument { Status = AiKnowledgeDocumentStatus.Ready })
+            .Where(a => a.Id == visibleDocument.Id || a.Id == hiddenDocument.Id)
+            .ExecuteAffrowsAsync();
+        var currentUser = new SelfUser(1);
+        var dataScope = Substitute.For<IDataScopeService>();
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, dataScope);
+        var models = Substitute.For<IAiModelCatalog>();
+        models.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns([new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding,
+                false, true, 60, 2)]);
+        var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
+        knowledgeStore.ListActiveKnowledgeIdsAsync(Arg.Any<CancellationToken>()).Returns([]);
+        knowledgeStore.ListPublishedKnowledgeIdsAsync(Arg.Any<CancellationToken>())
+            .Returns([visible.Id, hidden.Id]);
+        var files = Substitute.For<IStoredFileReader>();
+        files.ReadAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(new StoredFileContent("原文"u8.ToArray(), "text/plain", "测试.txt"));
+
+        var page = await new GetAiKnowledgePageQueryHandler(_fsql, models, knowledgeStore,
+                currentUser, dataScope)
+            .Handle(new GetAiKnowledgePageQuery(new PageQuery { PageNum = 1, PageSize = 10 },
+                null, null, null), default);
+        var detail = await new GetAiKnowledgeQueryHandler(_fsql, models, knowledgeStore,
+                currentUser, dataScope).Handle(new GetAiKnowledgeQuery(hidden.Id), default);
+        var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository)
+            .Handle(new GetAiKnowledgeDocumentsQuery(hidden.Id), default);
+        var reader = new AiKnowledgeContentReader(_fsql, repository, knowledgeStore, files);
+
+        Assert.Equal(1, page.Total);
+        Assert.Equal(visible.Id, Assert.Single(page.Rows).Id);
+        Assert.Null(detail);
+        Assert.Empty(documents);
+        Assert.NotNull(await reader.GetForUserAsync(1, false, visible.Id, visibleDocument.Id));
+        Assert.Null(await reader.GetForUserAsync(1, false, hidden.Id, hiddenDocument.Id));
+        await files.DidNotReceive().ReadAsync(hiddenDocument.OssId, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 过期租约达到最大次数应终结为失败()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument
+            {
+                Status = AiKnowledgeDocumentStatus.Processing,
+                Attempts = 3,
+                LeaseUntil = _now.AddMinutes(-1)
+            }).Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        Assert.Null(await _repository.ClaimAsync(document.Id, _now, 10, 3));
+        var saved = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Failed, saved!.Status);
+        Assert.Equal(3, saved.Attempts);
+        Assert.Null(saved.LeaseUntil);
+        Assert.Contains("最大重试次数", saved.LastError);
+    }
+
+    private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)
+    {
+        var row = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId);
+        row.Id = 100 + Random.Shared.Next(10000);
+        row.CreateDept = 100;
+        await _repository.AddAsync(row);
+        return row;
+    }
+
+    private async Task<AiKnowledgeDocument> AddDocumentAsync(long knowledgeId)
+    {
+        var document = AiKnowledgeDocument.Create(knowledgeId, knowledgeId + 1000, "测试.txt", "text/plain", 10, 1);
+        document.Id = knowledgeId + 2000;
+        await _repository.AddDocumentAsync(document);
+        return document;
+    }
+
+    private sealed class SelfUser(long userId) : ICurrentUser
+    {
+        public LoginUser LoginUser { get; } = new()
+        {
+            UserId = userId,
+            DeptId = 100,
+            Roles = [new RoleDto(1, "测试角色", "tester", "5", "0")]
+        };
+    }
+
+    private sealed class FixedTimeProvider(DateTime now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(now, TimeSpan.Zero);
+    }
+}

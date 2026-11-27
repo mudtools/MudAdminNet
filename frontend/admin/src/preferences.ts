@@ -54,22 +54,12 @@ export const overridesPreferences = defineOverridesPreferences({
     /** 默认主题模式 */
     mode: 'light',
     /**
-     * 浅色sidebar
+     * 浅色 sidebar
      */
     semiDarkSidebar: false,
-    /**
-     * 圆角大小，直接使用 px(与 antd borderRadius 一致)
-     */
-    borderRadius: 6,
-    // 这些颜色与 antd 默认色保持一致(hex)
-    // 错误色
-    colorError: '#ff4d4f',
-    // 主题色
-    colorPrimary: '#1476ff',
-    // 成功色
-    colorSuccess: '#53c71a',
-    // 警告色
-    colorWarning: '#faae14',
+    // 主题种子色（colorPrimary / colorSuccess / colorWarning / colorError）
+    // 与圆角由 @mud/core/preferences 的默认值唯一决定，应用侧不再重复声明，
+    // 避免应用覆盖变成第二真相源。
   },
   /**
    * !!! 更改配置后请清空浏览器缓存

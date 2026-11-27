@@ -1,5 +1,5 @@
 import type { DictData } from '@/api/system/dict/dict-data-model';
-import type { DictFallback } from '@/components/dict/src/type';
+import type { DictFallback } from '@mud/ui/business';
 
 import type { Component as ComponentType } from 'vue';
 

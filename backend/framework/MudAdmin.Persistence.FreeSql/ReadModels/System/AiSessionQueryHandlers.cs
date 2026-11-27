@@ -51,7 +51,7 @@ public sealed class GetAiSessionTurnsQueryHandler(
         foreach (var turn in result.Turns)
         {
             var citations = turn.Citations is { Count: > 0 }
-                ? await checker.FilterAsync(userId, turn.Citations, ct)
+                ? await checker.FilterAsync(userId, result.AgentId, result.AgentVersionId, turn.Citations, ct)
                 : [];
             turns.Add(turn with { Citations = citations.Count > 0 ? citations : null });
         }

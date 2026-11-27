@@ -47,7 +47,7 @@ function defineApplicationConfig(userConfigPromise?: DefineApplicationOptions) {
       ...application,
     });
 
-    const { injectGlobalScss = true } = application;
+    const { injectGlobalScss = true, codeSplittingProfile } = application;
 
     const applicationConfig: UserConfig = {
       base,
@@ -56,7 +56,7 @@ function defineApplicationConfig(userConfigPromise?: DefineApplicationOptions) {
           output: {
             assetFileNames: '[ext]/[name]-[hash].[ext]',
             chunkFileNames: 'js/[name]-[hash].js',
-            codeSplitting: createApplicationCodeSplitting(),
+            codeSplitting: createApplicationCodeSplitting(codeSplittingProfile),
             entryFileNames: 'jse/index-[name]-[hash].js',
             minify: isBuild
               ? {

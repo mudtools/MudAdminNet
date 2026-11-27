@@ -1,8 +1,11 @@
+using System.Text.Json;
+
 using Mediator;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
@@ -31,6 +34,19 @@ public sealed class AiAgentController(IMediator mediator) : ControllerBase
     [RequirePermission("ai:agent:query")]
     public async Task<R<SysAiAgentVo?>> GetInfo(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiAgentQuery(id), ct));
+
+    [HttpGet("config-schema")]
+    [OperLog("AI 智能体", BusinessType.Other, Action = "查询智能体配置 Schema", Target = "AI 智能体")]
+    [RequirePermission("ai:agent:query")]
+    public Task<R<JsonElement>> ConfigSchema(CancellationToken ct)
+        => Task.FromResult(R.Ok(AiAgentConfigSchema.Create()));
+
+    [HttpGet("compare")]
+    [OperLog("AI 智能体", BusinessType.Other, Action = "对比智能体版本", Target = "AI 智能体")]
+    [RequirePermission("ai:agent:query")]
+    public async Task<R<SysAiAgentVersionCompareResult>> Compare([FromQuery] long baseVersionId,
+        [FromQuery] long targetVersionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysAiAgentVersionCompareQuery(baseVersionId, targetVersionId), ct));
 
     [HttpGet("{agentId:long}/versions")]
     [OperLog("AI 智能体", BusinessType.Other, Action = "查询智能体版本", Target = "AI 智能体",
@@ -65,13 +81,13 @@ public sealed class AiAgentController(IMediator mediator) : ControllerBase
     [OperLog("AI 智能体", BusinessType.Insert, Action = "保存智能体草稿", Target = "AI 智能体")]
     [RequirePermission("ai:agent:add")]
     public async Task<R<SysAiAgentDraftResult>> SaveDraft([FromBody] SysAiAgentDraftBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new SaveSysAiAgentDraftCommand(body), ct));
+        => R.Ok(await mediator.Send(new CreateSysAiAgentDraftCommand(body), ct));
 
     [HttpPut("draft")]
     [OperLog("AI 智能体", BusinessType.Update, Action = "保存智能体草稿", Target = "AI 智能体")]
     [RequirePermission("ai:agent:edit")]
     public async Task<R<SysAiAgentDraftResult>> UpdateDraft([FromBody] SysAiAgentDraftBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new SaveSysAiAgentDraftCommand(body), ct));
+        => R.Ok(await mediator.Send(new UpdateSysAiAgentDraftCommand(body), ct));
 
     [HttpPut("{agentId:long}/publish")]
     [OperLog("AI 智能体", BusinessType.Update, Action = "发布智能体", Target = "AI 智能体",
@@ -80,6 +96,35 @@ public sealed class AiAgentController(IMediator mediator) : ControllerBase
     public async Task<R<object?>> Publish(long agentId, [FromBody] SysAiAgentPublishBo body, CancellationToken ct)
     {
         await mediator.Send(new PublishSysAiAgentCommand(agentId, body.AgentVersionId, body.Version), ct);
+        return R.Ok();
+    }
+
+    [HttpPost("{agentId:long}/rollback")]
+    [OperLog("AI 智能体", BusinessType.Insert, Action = "回滚智能体版本", Target = "AI 智能体",
+        TargetRouteKey = "agentId")]
+    [RequirePermission("ai:agent:rollback")]
+    public async Task<R<SysAiAgentDraftResult>> Rollback(long agentId, [FromBody] SysAiAgentRollbackBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new RollbackSysAiAgentCommand(agentId, body.SourceVersionId, body.AgentVersion), ct));
+
+    [HttpPut("{agentId:long}/archive")]
+    [OperLog("AI 智能体", BusinessType.Update, Action = "归档智能体版本", Target = "AI 智能体",
+        TargetRouteKey = "agentId")]
+    [RequirePermission("ai:agent:archive")]
+    public async Task<R<object?>> Archive(long agentId, [FromBody] SysAiAgentArchiveBo body, CancellationToken ct)
+    {
+        await mediator.Send(new ArchiveSysAiAgentCommand(agentId, body.AgentVersionId, body.Version), ct);
+        return R.Ok();
+    }
+
+    [HttpDelete("{agentId:long}/draft")]
+    [OperLog("AI 智能体", BusinessType.Delete, Action = "丢弃智能体草稿", Target = "AI 智能体",
+        TargetRouteKey = "agentId")]
+    [RequirePermission("ai:agent:remove")]
+    public async Task<R<object?>> DiscardDraft(long agentId, [FromBody] SysAiAgentDiscardDraftBo body,
+        CancellationToken ct)
+    {
+        await mediator.Send(new DiscardSysAiAgentDraftCommand(agentId, body.AgentVersionId, body.Version), ct);
         return R.Ok();
     }
 

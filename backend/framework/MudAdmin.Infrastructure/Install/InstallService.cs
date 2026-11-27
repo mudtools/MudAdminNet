@@ -34,6 +34,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
     private readonly IConfiguration _configuration;
     private readonly ILogger<InstallService> _logger;
     private readonly ModuleSeedSynchronizer _seedSynchronizer;
+    private readonly DemoDataSeeder _demoSeeder;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IRuntimeConfigurationReloader _reloader;
     private readonly StartupDataSynchronizer _startupSynchronizer;
@@ -48,6 +49,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
         IConfiguration configuration,
         ILogger<InstallService> logger,
         ModuleSeedSynchronizer seedSynchronizer,
+        DemoDataSeeder demoSeeder,
         IServiceScopeFactory scopeFactory,
         IRuntimeConfigurationReloader reloader,
         StartupDataSynchronizer startupSynchronizer)
@@ -57,6 +59,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
         _configuration = configuration;
         _logger = logger;
         _seedSynchronizer = seedSynchronizer;
+        _demoSeeder = demoSeeder;
         _scopeFactory = scopeFactory;
         _reloader = reloader;
         _startupSynchronizer = startupSynchronizer;
@@ -249,7 +252,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
             // 托管部署与“已手工配置连接串”两种情形都直接使用部署配置，不写回配置文件
             useCurrentConfig = Mode == "managed" || request.UseCurrentConfig;
             spec = useCurrentConfig
-                ? BuildConfiguredSpec(request.Admin)
+                ? BuildConfiguredSpec(request.Admin, request.DemoData)
                 : NormalizeSpec(request);
             // 上次安装失败后重试同一目标库时，已存在的表/安装标记来自本次未完成的安装，允许继续
             allowExistingTables = state.Status == InstallStatuses.Failed
@@ -419,13 +422,13 @@ public sealed partial class InstallService : IInstallService, IDisposable
             await RunStepAsync(state, InstallSteps.Seed, async () =>
             {
                 using var fsql = BuildInstallSql(spec.Database);
-                return await SeedBaseDataAsync(state, fsql, cancellationToken);
+                return await SeedBaseDataAsync(state, fsql, spec.DemoData, cancellationToken);
             }, cancellationToken);
 
             await RunStepAsync(state, InstallSteps.Admin, async () =>
             {
                 using var fsql = BuildInstallSql(spec.Database);
-                return await SeedAdminAsync(fsql, spec.Admin, cancellationToken);
+                return await SeedAdminAsync(fsql, spec.Admin, spec.DemoData, cancellationToken);
             }, cancellationToken);
 
             // 热加载是否成功：失败只降级为"需重启"，不把已完成的安装标记为失败
@@ -467,6 +470,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 state.CompletedAt = DateTimeOffset.UtcNow;
                 state.AdminUserName = spec.Admin.UserName;
                 state.Version = _options.Version;
+                state.DemoData = spec.DemoData;
                 // 复用部署配置时运行期连接本来就指向新库；写文件时以热加载结果为准
                 state.RequiresRestart = !useCurrentConfig && !reloadOk;
                 state.RestartHint = !state.RequiresRestart
@@ -755,7 +759,8 @@ public sealed partial class InstallService : IInstallService, IDisposable
             state.RequiresRestart,
             state.RestartHint,
             ResolveConnectionVo(state, configured),
-            configured is not null);
+            configured is not null,
+            state.DemoData);
     }
 
     /// <summary>

@@ -1,0 +1,83 @@
+using Mediator;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Application.Ai;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Exceptions;
+
+namespace MudAdmin.Api.Ai;
+
+/// <summary>
+/// 工具授权命令处理器：工具是否存在/是否需授权由 Web 宿主装配的运行时目录裁决，
+/// 执行端不引入管理工具目录。
+/// </summary>
+public sealed class SaveAiToolGrantCommandHandler(IAiToolCatalog catalog, IAiToolGrantProvider grants)
+    : ICommandHandler<SaveAiToolGrantCommand, bool>
+{
+    public async ValueTask<bool> Handle(SaveAiToolGrantCommand command, CancellationToken cancellationToken)
+    {
+        var toolName = command.ToolName?.Trim();
+        if (string.IsNullOrEmpty(toolName))
+        {
+            throw new DomainException("工具名称不能为空");
+        }
+
+        var tool = (await catalog.ListAsync(cancellationToken))
+            .FirstOrDefault(item => string.Equals(item.Name, toolName, StringComparison.Ordinal));
+        if (tool is null)
+        {
+            throw new ServiceException("工具不存在或已下线");
+        }
+
+        if (!tool.RequiresGrant)
+        {
+            throw new ServiceException("内置工具对所有登录用户开放，无需授权");
+        }
+
+        var roleIds = (command.RoleIds ?? [])
+            .Where(roleId => roleId > 0)
+            .Distinct()
+            .ToArray();
+        await grants.ReplaceAsync(tool.Name, roleIds, cancellationToken);
+        return true;
+    }
+}
+
+/// <summary>
+/// 工具清单读模型（GET /ai/tool/list）：工具元数据来自运行时目录，
+/// 授权行来自 sys_ai_tool_grant，角色选项由只读目录端口提供（前端无需角色查询权限）。
+/// </summary>
+public sealed class GetAiToolListQueryHandler(
+    IAiToolCatalog catalog,
+    IAiToolGrantProvider grants,
+    ISystemDirectory directory) : IQueryHandler<GetAiToolListQuery, AiToolListResult>
+{
+    /// <summary>角色选项上限（管理端一次选择足够，防止大租户全表拉取）</summary>
+    private const int RolePageSize = 200;
+
+    public async ValueTask<AiToolListResult> Handle(GetAiToolListQuery query, CancellationToken ct)
+    {
+        var tools = await catalog.ListAsync(ct);
+        var grantRows = await grants.ListAsync(ct);
+        var roles = await directory.ListRolesAsync(null, null, 1, RolePageSize, ct);
+
+        var rolesByTool = grantRows
+            .GroupBy(row => row.ToolName, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<long>)group.Select(row => row.RoleId).Distinct().OrderBy(id => id).ToList(),
+                StringComparer.Ordinal);
+
+        var items = tools
+            .Select(tool => new AiToolItem(tool.Name, tool.Description, tool.Source, tool.RequiresGrant,
+                rolesByTool.TryGetValue(tool.Name, out var roleIds) ? roleIds : Array.Empty<long>()))
+            .ToList();
+
+        var roleOptions = roles.Items
+            .Select(role => new AiToolRoleOption(role.Id, role.Name ?? string.Empty))
+            .ToList();
+
+        return new AiToolListResult(items, roleOptions);
+    }
+}

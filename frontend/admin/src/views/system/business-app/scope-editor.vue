@@ -5,6 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 
 import { ScopeTypes } from '@/api/system/business-app';
 import { roleOptionSelect } from '@/api/system/role';
+import { getDeptTree } from '@/api/system/user';
 import { DeptTreeSelect } from '@/components/dept-tree-select';
 import { Button, Select, Switch } from 'antdv-next';
 
@@ -101,6 +102,7 @@ onMounted(loadRoleOptions);
         <DeptTreeSelect
           v-else-if="scope.scopeType === ScopeTypes.Dept"
           class="flex-1"
+          :api="getDeptTree"
           v-model:value="scope.scopeId"
         />
         <Select

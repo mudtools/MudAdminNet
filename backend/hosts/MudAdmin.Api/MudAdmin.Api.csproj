@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\MudAdmin.Modules.AiKnowledge.csproj" />
     <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\MudAdmin.Modules.Demo.csproj" />
     <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\MudAdmin.Modules.Workflow.csproj" />
   </ItemGroup>

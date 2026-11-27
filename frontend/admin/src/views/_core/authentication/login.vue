@@ -13,15 +13,14 @@ import { useAuthStore } from '@/stores';
 import { LockOutlined, UserOutlined } from '@antdv-next/icons';
 import { isClientVersionSupported } from '@mud/core';
 import { cn } from '@mud/foundation';
+import { AuthFormShell } from '@mud/shell/auth';
 import {
-  Alert,
   Button,
   Checkbox,
   Form,
   FormItem,
   Input,
   InputPassword,
-  Spin,
 } from 'antdv-next';
 
 import InputCaptcha from './input-captcha.vue';
@@ -200,21 +199,15 @@ onMounted(() => {
       </p>
     </div>
 
-    <Spin :spinning="entryLoading">
-      <Alert
-        v-if="entryError"
-        class="mb-4"
-        show-icon
-        :message="entryError"
-        type="error"
-      />
-      <Alert
-        v-else-if="entryConfig && !passwordLoginEnabled"
-        class="mb-4"
-        show-icon
-        message="当前入口未开放密码登录，请使用其他登录方式"
-        type="info"
-      />
+    <AuthFormShell
+      :error="entryError"
+      :info="
+        entryConfig && !passwordLoginEnabled
+          ? '当前入口未开放密码登录，请使用其他登录方式'
+          : ''
+      "
+      :loading="entryLoading"
+    >
       <Form
         v-if="passwordLoginEnabled"
         :model="formState"
@@ -291,7 +284,7 @@ onMounted(() => {
           {{ $t('common.login') }}
         </Button>
       </Form>
-    </Spin>
+    </AuthFormShell>
 
     <!-- 第三方登录 -->
     <OAuthLogin v-if="entryConfig?.grantTypes.includes('social')" />

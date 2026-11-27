@@ -29,7 +29,8 @@ vi.mock('./deep-link', () => ({
   resolveMessageLink: () => null,
 }));
 
-vi.mock('antdv-next', async () => {
+vi.mock('antdv-next', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('antdv-next')>();
   const { defineComponent, h } = await import('vue');
   const Slot = defineComponent({
     setup(_, { slots }) {
@@ -77,6 +78,7 @@ vi.mock('antdv-next', async () => {
   );
 
   return {
+    ...actual,
     Alert: Slot,
     Badge,
     Button,

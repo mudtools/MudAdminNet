@@ -1,0 +1,72 @@
+import type { BizMenu } from '@/api';
+import type { RouteRecordStringComponent } from '@mud/shell/router';
+
+import { BIZ_DOMAIN } from '@/config';
+
+const DIRECTORY_COMPONENTS = new Set(['Layout', 'ParentView', 'RootMenu']);
+
+/** 菜单 query 为 JSON 字符串，解析失败时忽略 */
+export function parseMenuQuery(query?: null | string) {
+  if (!query) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(query) as Record<string, unknown>;
+  } catch {
+    console.error('菜单 query 不是合法 JSON', query);
+    return undefined;
+  }
+}
+
+/**
+ * 业务端菜单树（BizMenu）→ 通用路由描述（RouteRecordStringComponent）。
+ *
+ * 作用：让业务端也能复用 `@mud/shell/router` 的 `generateAccessible`，
+ * 同时保留 domain / businessAppId / mobile / query 等业务元数据。
+ */
+export function bizMenuToRoutes(
+  list: BizMenu[],
+  parentPath = '',
+): RouteRecordStringComponent[] {
+  const result: RouteRecordStringComponent[] = [];
+
+  for (const menu of list) {
+    if (menu.menuType === 'F' || (menu.domain && menu.domain !== BIZ_DOMAIN)) {
+      continue;
+    }
+
+    const segment = (menu.path ?? '').replace(/^\/+|\/+$/g, '');
+    const path = menu.path?.startsWith('/')
+      ? menu.path
+      : parentPath
+        ? `${parentPath}/${segment}`
+        : `/${segment}`;
+
+    const children = menu.children?.length
+      ? bizMenuToRoutes(menu.children, path)
+      : [];
+
+    const isDirectory =
+      !menu.component || DIRECTORY_COMPONENTS.has(menu.component);
+
+    result.push({
+      children: children.length > 0 ? children : undefined,
+      component: isDirectory ? '' : (menu.component ?? ''),
+      meta: {
+        activePath: menu.meta?.activeMenu,
+        businessAppId: menu.businessAppId,
+        domain: menu.domain ?? BIZ_DOMAIN,
+        hideInMenu: menu.hidden,
+        icon: menu.meta?.icon,
+        keepAlive: !menu.meta?.noCache,
+        mobile: menu.mobile,
+        query: parseMenuQuery(menu.query),
+        title: menu.meta?.title ?? menu.menuName,
+      },
+      name: menu.name,
+      path,
+    });
+  }
+
+  return result;
+}

@@ -7,6 +7,7 @@ export * from './utils/diff.js';
 export * from './utils/dom.js';
 export * from './utils/inference.js';
 export * from './utils/letter.js';
+export * from './utils/loading.js';
 export * from './utils/merge.js';
 export * from './utils/stack.js';
 export * from './utils/state-handler.js';

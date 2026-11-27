@@ -8,19 +8,21 @@ import {
   issueBizEntryTicket,
   loginApi,
 } from '../core/auth';
+import { captchaImage } from '../core/captcha';
 
-const { post } = vi.hoisted(() => ({ post: vi.fn() }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
 vi.mock('@/hooks', () => ({
   useAppConfig: () => ({ clientId: 'mud-admin-2026' }),
 }));
 
 vi.mock('@/runtime', () => ({
-  runtime: { http: { post } },
+  runtime: { http: { get, post } },
 }));
 
 describe('认证入口 API', () => {
   beforeEach(() => {
+    get.mockReset();
     post.mockReset();
     localStorage.clear();
   });
@@ -46,6 +48,16 @@ describe('认证入口 API', () => {
     expect(secondBody.deviceId).toBe(firstBody.deviceId);
     expect(post.mock.calls[0]?.[2]).toEqual({
       encrypt: true,
+      skipUnauthorizedHandler: true,
+      withToken: false,
+    });
+  });
+
+  it('读取公开验证码时不携带会话令牌或触发全局登出', async () => {
+    await captchaImage();
+
+    expect(get).toHaveBeenCalledWith('/auth/code', {
+      skipUnauthorizedHandler: true,
       withToken: false,
     });
   });

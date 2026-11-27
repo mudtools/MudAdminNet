@@ -1,0 +1,178 @@
+using Mediator;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Modules.AiKnowledge.Tests;
+
+public sealed class AiKnowledgeIndexerTests
+{
+    private const long KnowledgeId = 100;
+    private const long DocumentId = 200;
+    private const string ModelKey = "embedding";
+    private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly int[] ExpectedChunkNumbers = [1, 2];
+
+    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IStoredFileReader _fileReader = Substitute.For<IStoredFileReader>();
+    private readonly IDocumentTextExtractor _textExtractor = Substitute.For<IDocumentTextExtractor>();
+    private readonly IEmbeddingClient _embeddingClient = Substitute.For<IEmbeddingClient>();
+    private readonly IAiModelCatalog _modelCatalog = Substitute.For<IAiModelCatalog>();
+    private readonly IMediator _mediator = Substitute.For<IMediator>();
+    private readonly AiKnowledgeIndexLease _lease = new(DocumentId, KnowledgeId, 300, "文件.txt",
+        "text/plain", 150, 1, 1, Now.AddMinutes(5));
+
+    public AiKnowledgeIndexerTests()
+    {
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1);
+        knowledge.Id = KnowledgeId;
+        _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
+        var document = AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1);
+        document.Id = DocumentId;
+        _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(document);
+        _modelCatalog.FindAsync(ModelKey, Arg.Any<CancellationToken>()).Returns(
+            new AiModelCatalogItem(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true, 60, 2));
+        _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
+            .Returns(new StoredFileContent(new byte[150], "text/plain", "文件.txt", 1));
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok(new string('文', 150)));
+        ReadOnlyMemory<float> vector = new float[] { 1, 0 };
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new AiEmbeddingResult(ModelKey, 2, [vector]));
+        _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult<AiKnowledgeIndexLease?>(_lease));
+        _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult(true));
+        _mediator.Send(Arg.Any<FailAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult(true));
+    }
+
+    [Fact]
+    public async Task 成功索引应按批次向量化并提交连续分段()
+    {
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Equal(_lease, completed.Lease);
+        Assert.Equal(ExpectedChunkNumbers, completed.Chunks.Select(chunk => chunk.ChunkNo));
+        Assert.All(completed.Chunks, chunk => Assert.Equal(2, chunk.Vector.Length));
+        await _embeddingClient.Received(2).EmbedAsync(ModelKey,
+            Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 扫描PDF应标记失败且不调用向量服务()
+    {
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Fail("扫描版 PDF 需要先进行 OCR", scanned: true));
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
+            command.Lease == _lease && command.Error == "扫描版 PDF 需要先进行 OCR"), Arg.Any<CancellationToken>());
+        await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 0)]
+    public async Task Embedding数量或维度错误应标记失败且不提交分段(int dimension, int count)
+    {
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new AiEmbeddingResult(ModelKey, dimension,
+                Enumerable.Range(0, count).Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray()));
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
+            command.Error == "Embedding 返回数量或维度与模型配置不一致"), Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 模型缺失或停用应拒绝索引()
+    {
+        _modelCatalog.FindAsync(ModelKey, Arg.Any<CancellationToken>()).Returns((AiModelCatalogItem?)null);
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
+            command.Error == "Embedding 模型不存在"), Arg.Any<CancellationToken>());
+        await _fileReader.DidNotReceive().ReadAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 租约抢占失败不应读取文件或向量化()
+    {
+        _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult<AiKnowledgeIndexLease?>(null));
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _fileReader.DidNotReceive().ReadAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 取消应向上传播且不把文档写成失败()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromCanceled<AiEmbeddingResult>(cancellation.Token));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateIndexer().IndexAsync(DocumentId, cancellation.Token));
+
+        await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 旧代次完成冲突应静默放弃且不覆盖为失败()
+    {
+        _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromException<bool>(new ConcurrencyConflictException()));
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    private AiKnowledgeIndexer CreateIndexer() => new(_repository, _fileReader, _textExtractor,
+        _embeddingClient, _modelCatalog, _mediator, Options.Create(new AiRagOptions
+        {
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 20,
+            IndexBatchSize = 1
+        }), NullLogger<AiKnowledgeIndexer>.Instance);
+}

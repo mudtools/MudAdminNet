@@ -32,6 +32,10 @@ public class AiAttachmentContentLoaderTests
         public Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
             CancellationToken ct = default)
             => Task.FromResult(DocumentTextResult.Ok(System.Text.Encoding.UTF8.GetString(content.Span)));
+
+        public Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
+            DocumentExtractionLimits limits, CancellationToken ct = default)
+            => ExtractAsync(content, fileName, ct);
     }
 
     private static IStoredFileReader Reader(long? ownerId, byte[]? content = null, string? contentType = null,

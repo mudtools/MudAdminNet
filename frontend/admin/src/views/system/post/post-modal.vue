@@ -6,6 +6,7 @@ import type { FormInstance } from 'antdv-next';
 import { computed, ref } from 'vue';
 
 import { postAdd, postInfo, postUpdate } from '@/api/system/post';
+import { getDeptTree } from '@/api/system/user';
 import { DeptTreeSelect, useVbenModal } from '@/components';
 import {
   FormInput as Input,
@@ -123,6 +124,7 @@ async function handleClosed() {
       <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
         <DeptTreeSelect
           ref="deptTreeSelectRef"
+          :api="getDeptTree"
           v-model:value="formData.deptId"
         />
       </FormItem>

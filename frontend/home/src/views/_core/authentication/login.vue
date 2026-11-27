@@ -8,15 +8,8 @@ import { BIZ_APP_VERSION } from '@/config';
 import { runtime } from '@/runtime';
 import { useAuthStore } from '@/stores';
 import { isClientVersionSupported } from '@mud/core';
-import {
-  Alert,
-  Button,
-  Form,
-  FormItem,
-  Input,
-  InputPassword,
-  Spin,
-} from 'antdv-next';
+import { AuthFormShell } from '@mud/shell/auth';
+import { Button, Form, FormItem, Input, InputPassword } from 'antdv-next';
 
 const authStore = useAuthStore();
 const entryConfig = ref<AuthEntryConfig>();
@@ -117,23 +110,13 @@ onMounted(loadEntryConfig);
 </script>
 
 <template>
-  <Spin :spinning="entryLoading">
+  <AuthFormShell
+    :error="loginError || entryError"
+    :info="entryConfig && !passwordLoginEnabled ? '当前入口未开放密码登录' : ''"
+    :loading="entryLoading"
+  >
     <div class="w-full max-w-sm">
       <h2 class="mb-6 text-2xl font-semibold">登录业务工作台</h2>
-      <Alert v-if="entryError" :message="entryError" show-icon type="error" />
-      <Alert
-        v-else-if="entryConfig && !passwordLoginEnabled"
-        message="当前入口未开放密码登录"
-        show-icon
-        type="info"
-      />
-      <Alert
-        v-if="loginError"
-        class="mb-4"
-        :message="loginError"
-        show-icon
-        type="error"
-      />
       <Form
         v-if="passwordLoginEnabled"
         :model="formState"
@@ -183,5 +166,5 @@ onMounted(loadEntryConfig);
         </Button>
       </Form>
     </div>
-  </Spin>
+  </AuthFormShell>
 </template>

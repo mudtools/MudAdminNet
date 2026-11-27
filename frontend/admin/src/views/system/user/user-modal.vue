@@ -9,7 +9,13 @@ import { uploadApi } from '@/api/core/upload';
 import { configInfoByKey } from '@/api/system/config';
 import { postOptionSelect } from '@/api/system/post';
 import { roleOptionSelect } from '@/api/system/role';
-import { findUserInfo, userAdd, userList, userUpdate } from '@/api/system/user';
+import {
+  findUserInfo,
+  getDeptTree,
+  userAdd,
+  userList,
+  userUpdate,
+} from '@/api/system/user';
 import { DeptTreeSelect, useVbenModal } from '@/components';
 import { CropperAvatar } from '@/components/cropper';
 import {
@@ -363,6 +369,7 @@ function handleClosed() {
         <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
           <DeptTreeSelect
             ref="deptTreeSelectRef"
+            :api="getDeptTree"
             placeholder="选择部门后, 将自动加载该部门下所有的岗位"
             v-model:value="formData.deptId"
             @select="handleDeptSelect"

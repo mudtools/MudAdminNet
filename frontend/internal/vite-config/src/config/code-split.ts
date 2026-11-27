@@ -125,6 +125,22 @@ const matchAntdvNextLayoutChunk = createChunkMatcher(
     'watermark',
   ),
 );
+const matchAntdvNextChunk = createChunkMatcher(['antdv-next']);
+// 业务端专用：把表格/描述列表等重组件从首屏 data 组剥离
+const matchAntdvNextTableChunk = createChunkMatcher(
+  fromAntdvDist(
+    'descriptions',
+    'image',
+    'list',
+    'pagination',
+    'progress',
+    'qrcode',
+    'skeleton',
+    'table',
+    'timeline',
+    'tree',
+  ),
+);
 const matchAntdvNextSharedChunk = createChunkMatcher([
   '/node_modules/.pnpm/antdv-next@',
   ...fromPnpm('@v-c'),
@@ -132,7 +148,6 @@ const matchAntdvNextSharedChunk = createChunkMatcher([
 const matchAntdvNextMarkdownChunk = createChunkMatcher(
   fromPnpm('@antdv-next/x-markdown'),
 );
-const matchAntdvNextChunk = createChunkMatcher(['antdv-next']);
 // @form-create/antdv-next 的 id 同样包含 "antdv-next"，必须先排除，
 // 否则会被 antdv-vendor（优先级 47）抢走，把仅懒加载的表单渲染器钉进首屏。
 const matchFormCreateChunk = createChunkMatcher([
@@ -140,18 +155,22 @@ const matchFormCreateChunk = createChunkMatcher([
   '/node_modules/.pnpm/@form-create+',
   'form-create-antd-designer-next',
 ]);
+// 业务端拆分 antd 时，每一组都要排除 form-create / x-markdown，避免被高优先级组抢走
+const guardAntdvGroup = (matcher: (id: string) => boolean) => (id: string) =>
+  !matchFormCreateChunk(id) && !matchAntdvNextMarkdownChunk(id) && matcher(id);
 const matchAntdvNextVendorChunk = (id: string) =>
-  !matchFormCreateChunk(id) &&
-  !matchAntdvNextMarkdownChunk(id) &&
-  (matchAntdvNextIconsChunk(id) ||
-    matchAntdvNextThemeChunk(id) ||
-    matchAntdvNextFormChunk(id) ||
-    matchAntdvNextOverlayChunk(id) ||
-    matchAntdvNextDataChunk(id) ||
-    matchAntdvNextLayoutChunk(id) ||
-    matchAntdvNextFormExtChunk(id) ||
-    matchAntdvNextSharedChunk(id) ||
-    matchAntdvNextChunk(id));
+  guardAntdvGroup(
+    (moduleId: string) =>
+      matchAntdvNextIconsChunk(moduleId) ||
+      matchAntdvNextThemeChunk(moduleId) ||
+      matchAntdvNextFormChunk(moduleId) ||
+      matchAntdvNextOverlayChunk(moduleId) ||
+      matchAntdvNextDataChunk(moduleId) ||
+      matchAntdvNextLayoutChunk(moduleId) ||
+      matchAntdvNextFormExtChunk(moduleId) ||
+      matchAntdvNextSharedChunk(moduleId) ||
+      matchAntdvNextChunk(moduleId),
+  )(id);
 const matchFrameworkChunk = createChunkMatcher(
   fromPnpm(
     '@vue',
@@ -169,6 +188,8 @@ const matchFrameworkChunk = createChunkMatcher(
 const matchVxeVendorChunk = createChunkMatcher([
   ...fromPnpm('vxe-table', 'vxe-pc-ui', '@vxe-ui', 'xe-utils', 'dom-zindex'),
   '/src/components/vxe-table/',
+  // grid 封装已下沉 @mud/ui/grid（业务端不引用）
+  '/src/ui/grid/',
 ]);
 const matchChartVendorChunk = createChunkMatcher(
   fromPnpm('echarts', 'zrender'),
@@ -309,7 +330,69 @@ const matchAppWorkflowComponentsChunk = createChunkMatcher([
 ]);
 const matchAppViewsChunk = createChunkMatcher(['/src/views/']);
 
-function createApplicationCodeSplitting() {
+function createAntdvGroups(profile?: 'biz' | 'default') {
+  if (profile !== 'biz') {
+    return [
+      {
+        name: 'antdv-vendor',
+        priority: 47,
+        test: matchAntdvNextVendorChunk,
+      },
+    ];
+  }
+  // 业务端：按组件族拆分 antd，首屏只 preload 入口真正静态依赖的族，
+  // 表格/表单扩展等仅懒加载页面使用的族按路由加载。
+  return [
+    {
+      name: 'antdv-theme',
+      priority: 50,
+      test: guardAntdvGroup(matchAntdvNextThemeChunk),
+    },
+    {
+      name: 'antdv-icons',
+      priority: 49,
+      test: guardAntdvGroup(matchAntdvNextIconsChunk),
+    },
+    {
+      // 必须高于 antdv-data，否则 table/descriptions 会被 data 组先 claim
+      name: 'antdv-table',
+      priority: 48,
+      test: guardAntdvGroup(matchAntdvNextTableChunk),
+    },
+    {
+      name: 'antdv-layout',
+      priority: 47,
+      test: guardAntdvGroup(matchAntdvNextLayoutChunk),
+    },
+    {
+      name: 'antdv-overlay',
+      priority: 46,
+      test: guardAntdvGroup(matchAntdvNextOverlayChunk),
+    },
+    {
+      name: 'antdv-form',
+      priority: 45,
+      test: guardAntdvGroup(matchAntdvNextFormChunk),
+    },
+    {
+      name: 'antdv-data',
+      priority: 44,
+      test: guardAntdvGroup(matchAntdvNextDataChunk),
+    },
+    {
+      name: 'antdv-form-ext',
+      priority: 43,
+      test: guardAntdvGroup(matchAntdvNextFormExtChunk),
+    },
+    {
+      name: 'antdv-shared',
+      priority: 42,
+      test: guardAntdvGroup(matchAntdvNextSharedChunk),
+    },
+  ];
+}
+
+function createApplicationCodeSplitting(profile?: 'biz' | 'default') {
   return {
     groups: [
       {
@@ -326,11 +409,7 @@ function createApplicationCodeSplitting() {
         priority: 50,
         test: matchDayjsVendorChunk,
       },
-      {
-        name: 'antdv-vendor',
-        priority: 47,
-        test: matchAntdvNextVendorChunk,
-      },
+      ...createAntdvGroups(profile),
       {
         // crypto 登录即用,属首屏;高优先级确保其独占 chunk,
         // 不被下方懒加载 vendor 组(递归)顺走或污染

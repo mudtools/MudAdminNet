@@ -2,12 +2,17 @@ import type { ID, PageQuery, PageResult } from '@/api/common';
 
 import type {
   AiAgent,
+  AiAgentArchivePayload,
+  AiAgentConfigSchema,
   AiAgentDeletePayload,
+  AiAgentDiscardDraftPayload,
   AiAgentDraftPayload,
   AiAgentDraftResult,
   AiAgentPayload,
   AiAgentPublishPayload,
+  AiAgentRollbackPayload,
   AiAgentVersion,
+  AiAgentVersionCompareResult,
 } from './model';
 
 import { runtime } from '@/runtime';
@@ -62,6 +67,39 @@ export function aiAgentUpdateDraft(data: AiAgentDraftPayload) {
 /** 发布：把指定草稿版本冻结为已发布快照 */
 export function aiAgentPublish(agentId: ID, data: AiAgentPublishPayload) {
   return runtime.http.putWithMsg<void>(`${Api.root}/${agentId}/publish`, data);
+}
+
+/** 服务端配置 Schema；表单数值、枚举与长度约束以该声明为准 */
+export function aiAgentConfigSchema() {
+  return runtime.http.get<AiAgentConfigSchema>(`${Api.root}/config-schema`);
+}
+
+/** 同一智能体两个版本的配置语义对比 */
+export function aiAgentCompare(baseVersionId: ID, targetVersionId: ID) {
+  return runtime.http.get<AiAgentVersionCompareResult>(`${Api.root}/compare`, {
+    params: { baseVersionId, targetVersionId },
+  });
+}
+
+/** 从历史已发布/归档版本创建新草稿，不改变当前已发布版本 */
+export function aiAgentRollback(agentId: ID, data: AiAgentRollbackPayload) {
+  return runtime.http.postWithMsg<AiAgentDraftResult>(
+    `${Api.root}/${agentId}/rollback`,
+    data,
+  );
+}
+
+/** 归档当前已发布版本，归档后助手入口不可用 */
+export function aiAgentArchive(agentId: ID, data: AiAgentArchivePayload) {
+  return runtime.http.putWithMsg<void>(`${Api.root}/${agentId}/archive`, data);
+}
+
+/** 丢弃草稿并清理知识引用，不影响当前已发布版本 */
+export function aiAgentDiscardDraft(
+  agentId: ID,
+  data: AiAgentDiscardDraftPayload,
+) {
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${agentId}/draft`, data);
 }
 
 /**

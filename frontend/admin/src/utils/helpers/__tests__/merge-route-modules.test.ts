@@ -1,10 +1,9 @@
+import type { RouteModuleType } from '@mud/shell/router';
+
 import type { RouteRecordRaw } from 'vue-router';
 
-import type { RouteModuleType } from '../merge-route-modules';
-
+import { mergeRouteModules } from '@mud/shell/router';
 import { describe, expect, it } from 'vitest';
-
-import { mergeRouteModules } from '../merge-route-modules';
 
 describe('mergeRouteModules', () => {
   it('should merge route modules correctly', () => {
