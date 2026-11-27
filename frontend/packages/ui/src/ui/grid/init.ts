@@ -2,7 +2,7 @@ import type { VxeUIExport } from 'vxe-pc-ui';
 
 import { defineComponent, watch } from 'vue';
 
-import { usePreferences } from '@/core/preferences';
+import { usePreferences } from '@mud/core/preferences';
 /**
  * 该插件提供了在表格中渲染第三方组件，用于兼容 antdv-next 组件库
  *

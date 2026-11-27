@@ -9,7 +9,7 @@ import { appStorage } from '@/runtime-storage';
 import { initStores } from '@/stores';
 import { getDictOptions } from '@/utils/dict';
 import { preferenceManagerKey } from '@mud/core/preferences';
-import { dictOptionsResolverKey } from '@mud/ui/business';
+import { dictOptionsResolverKey } from '@mud/ui/business/search-form';
 import { localeRuntimeKey } from '@mud/ui/locales';
 import { initGlobalPopupContext } from '@mud/ui/theme';
 import { useTitle } from '@vueuse/core';

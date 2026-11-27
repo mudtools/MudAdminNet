@@ -4,24 +4,24 @@
   "version": 1,
   "apps": {
     "admin": {
-      "initialGzipBytes": 877416,
-      "totalGzipBytes": 2920028,
-      "totalRawBytes": 9678072
+      "initialGzipBytes": 876719,
+      "totalGzipBytes": 2921017,
+      "totalRawBytes": 9678764
     },
     "biz": {
-      "initialGzipBytes": 657877,
-      "totalGzipBytes": 789181,
-      "totalRawBytes": 2734893
+      "initialGzipBytes": 567065,
+      "totalGzipBytes": 851804,
+      "totalRawBytes": 2925720
     },
     "app": {
-      "initialGzipBytes": 227754,
-      "totalGzipBytes": 271695,
-      "totalRawBytes": 780301
+      "initialGzipBytes": 230132,
+      "totalGzipBytes": 274393,
+      "totalRawBytes": 787801
     },
     "app-native": {
-      "initialGzipBytes": 227761,
-      "totalGzipBytes": 271704,
-      "totalRawBytes": 780339
+      "initialGzipBytes": 230148,
+      "totalGzipBytes": 274416,
+      "totalRawBytes": 787831
     }
   }
 }

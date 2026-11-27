@@ -119,32 +119,42 @@ void reload();
 <template>
   <div class="space-y-3">
     <Alert v-if="error" :message="error" show-icon type="error" />
-    <div class="flex flex-wrap items-end gap-2">
-      <label
-        class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
-      >
-        申请编号
-        <Input
-          v-model:value="draft.applyCode"
-          allow-clear
-          placeholder="申请编号"
-          @press-enter="search"
-        />
-      </label>
-      <label
-        class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
-      >
-        发起日期
-        <DatePicker v-model:value="draft.leaveType" disabled />
-      </label>
-      <Space>
-        <Button type="primary" @click="search">查询</Button>
-        <Button @click="reset">重置</Button>
-        <Button v-if="canCreate" type="primary" @click="openCreate"
-          >发起请假</Button
+    <!-- 默认查询区（移动端/未注入外壳时使用）；PC 端可由应用传入 SearchForm 覆盖 -->
+    <slot
+      name="filters"
+      :can-create="canCreate"
+      :draft="draft"
+      :open-create="openCreate"
+      :reset="reset"
+      :search="search"
+    >
+      <div class="flex flex-wrap items-end gap-2">
+        <label
+          class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
         >
-      </Space>
-    </div>
+          申请编号
+          <Input
+            v-model:value="draft.applyCode"
+            allow-clear
+            placeholder="申请编号"
+            @press-enter="search"
+          />
+        </label>
+        <label
+          class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+        >
+          发起日期
+          <DatePicker v-model:value="draft.leaveType" disabled />
+        </label>
+        <Space>
+          <Button type="primary" @click="search">查询</Button>
+          <Button @click="reset">重置</Button>
+          <Button v-if="canCreate" type="primary" @click="openCreate"
+            >发起请假</Button
+          >
+        </Space>
+      </div>
+    </slot>
 
     <Table
       :columns="columns"

@@ -90,56 +90,59 @@ watch(
 
 <template>
   <div class="flex min-h-0 flex-col gap-3">
-    <div class="flex flex-wrap items-end gap-2">
-      <label
-        class="flex min-w-44 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
-      >
-        流程名称
-        <Input
-          v-model:value="draftFilters.flowName"
-          allow-clear
-          placeholder="流程名称"
-          @press-enter="search"
-        />
-      </label>
-      <label
-        class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
-      >
-        当前节点
-        <Input
-          v-model:value="draftFilters.nodeName"
-          allow-clear
-          placeholder="节点名称"
-          @press-enter="search"
-        />
-      </label>
-      <label
-        class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
-      >
-        流程编码
-        <Input
-          v-model:value="draftFilters.flowCode"
-          allow-clear
-          placeholder="flowCode"
-          @press-enter="search"
-        />
-      </label>
-      <label
-        class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
-      >
-        分类
-        <Input
-          v-model:value="draftFilters.category"
-          allow-clear
-          placeholder="分类 ID"
-          @press-enter="search"
-        />
-      </label>
-      <Space>
-        <Button type="primary" @click="search">查询</Button>
-        <Button @click="reset">重置</Button>
-      </Space>
-    </div>
+    <!-- 默认查询区（移动端/未注入外壳时使用）；PC 端可由应用传入 SearchForm 覆盖 -->
+    <slot name="filters" :draft="draftFilters" :reset="reset" :search="search">
+      <div class="flex flex-wrap items-end gap-2">
+        <label
+          class="flex min-w-44 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+        >
+          流程名称
+          <Input
+            v-model:value="draftFilters.flowName"
+            allow-clear
+            placeholder="流程名称"
+            @press-enter="search"
+          />
+        </label>
+        <label
+          class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+        >
+          当前节点
+          <Input
+            v-model:value="draftFilters.nodeName"
+            allow-clear
+            placeholder="节点名称"
+            @press-enter="search"
+          />
+        </label>
+        <label
+          class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+        >
+          流程编码
+          <Input
+            v-model:value="draftFilters.flowCode"
+            allow-clear
+            placeholder="flowCode"
+            @press-enter="search"
+          />
+        </label>
+        <label
+          class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+        >
+          分类
+          <Input
+            v-model:value="draftFilters.category"
+            allow-clear
+            placeholder="分类 ID"
+            @press-enter="search"
+          />
+        </label>
+        <Space>
+          <Button type="primary" @click="search">查询</Button>
+          <Button @click="reset">重置</Button>
+        </Space>
+      </div>
+    </slot>
 
     <Alert
       v-if="list.error.value"

@@ -18,6 +18,8 @@ export default defineConfig(async () => {
       i18n: true,
       injectAppLoading: true,
       injectMetadata: true,
+      // 业务端按组件族拆分 antd，避免 table/表单扩展进入首屏 preload
+      codeSplittingProfile: 'biz',
       tailwindReference: '@mud/styles/design/theme.css',
     },
     vite: {

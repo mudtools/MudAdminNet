@@ -4,9 +4,9 @@ import type { FallbackProps } from './fallback';
 import { computed, defineAsyncComponent } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { $t } from '@/locales';
 import { VbenButton } from '@mud/ui/adapter';
 import { ArrowLeft, RotateCw } from '@mud/ui/icons';
+import { useI18n } from '@mud/ui/locales';
 
 interface Props extends FallbackProps {}
 
@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<Props>(), {
   status: 'coming-soon',
   title: '',
 });
+
+const { t: $t } = useI18n();
 
 const Icon403 = defineAsyncComponent(() => import('./icons/icon-403.vue'));
 const Icon404 = defineAsyncComponent(() => import('./icons/icon-404.vue'));

@@ -9,7 +9,7 @@ import { appStorage } from '@/runtime-storage';
 import { initStores } from '@/stores';
 import { preferenceManagerKey } from '@mud/core/preferences';
 import { registerAccessDirective } from '@mud/shell/access';
-import { setupGlobalComponent } from '@mud/ui/business';
+import { setupGlobalComponent } from '@mud/ui/business/global';
 import { registerLoadingDirective } from '@mud/ui/loading';
 import { localeRuntimeKey } from '@mud/ui/locales';
 import { initGlobalPopupContext } from '@mud/ui/theme';

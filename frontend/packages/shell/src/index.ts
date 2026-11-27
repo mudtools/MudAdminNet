@@ -4,6 +4,7 @@ export {
   useAccess,
 } from './access/index.js';
 export { createShell, type ShellOptions } from './context.js';
+export { Fallback, type FallbackProps } from './fallback/index.js';
 export {
   AuthPageLayout,
   type ToolbarType,

@@ -16,6 +16,10 @@
       "types": "./src/access/index.d.ts",
       "default": "./src/access/index.ts"
     },
+    "./fallback": {
+      "types": "./src/fallback/index.d.ts",
+      "default": "./src/fallback/index.ts"
+    },
     "./widgets": {
       "types": "./src/layouts/widgets/index.d.ts",
       "default": "./src/layouts/widgets/index.ts"

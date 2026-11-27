@@ -13,18 +13,8 @@ const localPages = import.meta.glob('../views/**/*.vue') as Record<
 >;
 
 const sharedPages: Record<string, () => Promise<Component>> = {
-  'workflow/leave/index': async () =>
-    (await import('@mud/workflow/views')).LeaveApplicationsView,
   'workflow/start/index': async () =>
     (await import('@mud/workflow/views')).LeaveStartView,
-  'workflow/task/myDocument': async () =>
-    (await import('@mud/workflow/views')).MyApplicationsView,
-  'workflow/task/taskCopyList': async () =>
-    (await import('@mud/workflow/views')).TaskCopyView,
-  'workflow/task/taskFinish': async () =>
-    (await import('@mud/workflow/views')).TaskFinishedView,
-  'workflow/task/taskWaiting': async () =>
-    (await import('@mud/workflow/views')).TaskWaitingView,
 };
 
 const routeRemovers: Array<() => void> = [];

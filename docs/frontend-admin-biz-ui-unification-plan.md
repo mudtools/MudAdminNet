@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.1（2026-11-27，含四视角评审修订，见 §10） |
+| 文档版本 | v1.2（2026-11-27，含 P2 实施记录，见 §12） |
 | 文档定位 | `docs/frontend-split-implementation-plan.md` F0~F4 之后的增量收敛方案（记为 F5），只解决「同一底座、不同菜单」未闭环的部分 |
 | 适用约束 | 不新增应用、不引入微前端/iframe 套壳、不推翻 9 包决策；所有共享能力以子路径出口扩展 |
 | 依据 | 本仓库前端源码核验；`docs/frontend-split-implementation-plan.md` §2.3 / §5.2；`docs/frontend-form-ui-consistency-plan.md` |
@@ -385,11 +385,11 @@ export default defineConfig(async () => ({
 
 | 任务 | 内容 | 前置条件 |
 | --- | --- | --- |
-| P2-1 | `@mud/ui/grid` 下沉（vxe 封装） | 业务端确认需要 vxe 列表；体积基线可接受 |
-| P2-2 | `generateAccess` 下沉 `@mud/shell/router` | 两端路由测试迁移完成 |
-| P2-3 | 认证页/个人中心/403/404 共享（Provider 注入 API） | 两端 API 契约稳定 |
-| P2-4 | 视觉回归：两端同组件截图 + CSS 变量断言 | P1 完成 |
-| P2-5 | 产物门禁扩展：biz 禁止 `vxe-vendor` 等 | P1 完成 |
+| P2-1 | `@mud/ui/grid` 下沉（vxe 封装） | 业务端确认需要 vxe 列表；体积基线可接受 —— **已完成（§12.2）** |
+| P2-2 | `generateAccess` 下沉 `@mud/shell/router` | 两端路由测试迁移完成 —— **待办（§12.3）** |
+| P2-3 | 认证页/个人中心/403/404 共享（Provider 注入 API） | 两端 API 契约稳定 —— 403/404 **已完成**，其余待办（§12.3） |
+| P2-4 | 视觉回归：两端同组件截图 + CSS 变量断言 | P1 完成 —— 手工矩阵保留（§6.3） |
+| P2-5 | 产物门禁扩展：biz 禁止 `vxe-vendor` 等 | P1 完成 —— **已由 `check-artifacts` 覆盖（§12.4）** |
 
 ---
 
@@ -631,10 +631,58 @@ node scripts/check-size.mjs --update
 - 本机 Node 为 `22.17.0`（低于 `engines` 要求的 `^22.18.0`），Vite 8 加载 workspace TS 配置会失败；构建与产物校验使用 `NODE_OPTIONS=--experimental-strip-types` 执行。升级到 Node 22.18+ 后可直接 `pnpm build:*`。
 - `pnpm test:unit` 在 Windows 上会并发跑各包 vitest，共享 `node_modules/.vitest-cache` 偶发 `ENOTEMPTY`；用 `pnpm -r --workspace-concurrency=1 --if-present test:unit` 串行可稳定全绿（本次即以此验证）。
 
-### 11.4 P2 待办（未实施）
+### 11.4 P2 待办（实施状态见 §12）
 
-1. `@mud/ui/grid`（vxe 封装）下沉与 biz 体积专项。
-2. `generateAccess` 下沉（需先迁移 `@/utils/generateMenus` 等纯函数）。
-3. `@mud/workflow/views` 列表页 `Page` + `SearchForm` 外壳统一（D12）。
-4. 认证页/个人中心/403/404 共享（ProfileProvider 注入 API）。
-5. biz 首屏体积优化：为业务端单独配置 antd 组件按需与 vendor 分组。
+1. `@mud/ui/grid`（vxe 封装）下沉与 biz 体积专项 —— **已完成**（§12）。
+2. `generateAccess` 下沉（需先迁移 `@/utils/generateMenus` 等纯函数）—— **待办**（§12.3）。
+3. `@mud/workflow/views` 列表页 `Page` + `SearchForm` 外壳统一（D12）—— **已完成**（§12.2）。
+4. 认证页/个人中心/403/404 共享（ProfileProvider 注入 API）—— 403/404 **已完成**，认证/个人中心 **待办**（§12.3）。
+5. biz 首屏体积优化：为业务端单独配置 antd 组件按需与 vendor 分组 —— **已完成第一版**（§12.1）。
+
+---
+
+## 12. P2 实施记录（v1.2，2026-11-27）
+
+### 12.1 P2-1 biz 首屏体积优化（已完成）
+
+**实现**：`@vben/vite-config` 新增 `application.codeSplittingProfile`（`'default' | 'biz'`），
+`createApplicationCodeSplitting(profile)` 在 `biz` 下把 antd 按组件族拆成
+`antdv-theme / icons / table / layout / overlay / form / data / form-ext / shared` 独立 chunk；
+`home/vite.config.ts` 设置 `codeSplittingProfile: 'biz'`。管理端保持单一 `antdv-vendor`，行为不变。
+
+| 指标 | 优化前 | 优化后 |
+| --- | --- | --- |
+| biz initial gzip | 642.5 KiB | **553.8 KiB（-14%）** |
+| biz total gzip | 770.7 KiB | 831.8 KiB（+8%，见下） |
+
+- 首屏 preload 从「theme/icons/table/layout/overlay 合并大包」变为按族加载，`antdv-form-ext` 不再进首屏。
+- `antdv-table` 仍被首屏 preload：入口通过 `antdv-next` 根导入（`App/ConfigProvider/message/Modal`）触达组件样式/token 模块，属于 antd 的模块粒度限制。进一步压缩需要在业务端全面改用 `antdv-next/*` 子路径导入，属独立专项，暂不做。
+- total 增长主要来自 P2-3 的 workflow 首页壳与 `SearchForm`（`form-controls` 顶层创建控件会保留 form-ext 组件），已被基线接受。
+
+### 12.2 P2-2 grid 下沉 + P2-3 workflow 列表外壳（已完成）
+
+- **grid**：`admin/src/components/vxe-table/*` 移动为 `packages/ui/src/ui/grid/*`，`@mud/ui` 新增 `./grid` 出口与 `vxe-table/vxe-pc-ui/@vxe-ui/plugin-render-antd` 依赖；admin 仅保留 `export * from '@mud/ui/grid'` 转发。业务端不引用 grid，产物不含 vxe（`check-artifacts` 已验证）。
+- **workflow**：`WorkflowTaskView`、`LeaveApplicationsView` 增加 `#filters` 命名插槽（默认内容保持原样，移动端零变化）；home 新增 `views/workflow/**` 包装页（4 个任务列表 + 请假申请），统一使用 `Page` + `SearchForm`，并把 `sharedPages` 中对应映射移除交给本地包装页。admin 另有 `TaskWorkbench`（本身已用 `Page`），不受影响。
+- **403/404**：`admin/src/components/fallback/*` 下沉 `@mud/shell/fallback`；admin 转发、home 的 `_core/fallback` 改为使用 shell `Fallback` + 自定义 action，两端兜底页同源。
+
+### 12.3 未完成的 P2 项与原因
+
+**P2-4 菜单/路由生成下沉（待办）**：核验后发现两端模型不同——admin 是「`Menu[]` → `RouteRecordStringComponent[]` + layoutMap/pageMap + 角色过滤 + 前端路由合并」，home 是「`BizMenu[]` → 直接构造 `RouteRecordRaw` + domain 过滤 + 本地组件表」。统一需要：
+1. 把 admin 的 `RouteMeta`/`RouteRecordStringComponent`/`GenerateMenuAndRoutesOptions` 迁到 `@mud/shell/router`；
+2. 为 home 增加 `BizMenu[] → RouteRecordStringComponent[]` 适配器（保留 `domain/businessAppId/mobile/query` 元数据）；
+3. 迁移 `generate-menus`/`generate-routes-*` 测试到 shell，并补两端路由行为回归。
+
+该链路直接参与登录后路由挂载与 403 处理，风险高于视觉层，故本轮未在收尾阶段强行合入；建议单独立项（含 `home/src/router/access.test.ts` 的契约扩展）。
+
+**P2-5 认证页/个人中心（部分待办）**：认证页视觉外壳（`AuthPageLayout`）已共享；登录流程（验证码/票据/社交登录）与个人中心（资料/绑定/设备/安全）仍各自实现。共享需要 `ProfileProvider`/`AuthProvider` 接口与两端 API 注入，属独立改造。
+
+### 12.4 P2 验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm lint` | 0 error（21 个既有 warning） |
+| `pnpm typecheck` | 全 workspace 通过 |
+| 串行单测 | core 80、ui 54、workflow 137、admin 273、home 56、app 及其余包全绿 |
+| `build:admin` / `build:biz` / `build:app:h5` / `build:app:native` | 全部成功 |
+| `check:artifacts` | 4/4 SPA 通过；biz 无 vxe/chart/form-create/治理页 marker |
+| `check:size` | 通过，基线已按 553.8 / 831.8 KiB 重录 |
