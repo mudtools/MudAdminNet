@@ -1,4 +1,3 @@
-export { default as TimeZoneSelect } from './src/index.vue';
 export {
   getRuntimeTimeZone,
   getTimeZoneLabel,
@@ -6,4 +5,5 @@ export {
   getTimeZoneOptions,
   listTimeZones,
   type TimeZoneOption,
-} from './src/time-zone';
+  TimeZoneSelect,
+} from '@mud/ui/business';

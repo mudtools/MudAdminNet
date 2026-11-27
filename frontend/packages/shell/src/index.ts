@@ -1,3 +1,8 @@
+export {
+  AccessControl,
+  registerAccessDirective,
+  useAccess,
+} from './access/index.js';
 export { createShell, type ShellOptions } from './context.js';
 export {
   AuthPageLayout,
@@ -15,8 +20,13 @@ export {
   Breadcrumb,
   GlobalSearch,
   LanguageToggle,
+  LockScreen,
+  LockScreenModal,
+  Notification,
+  type NotificationItem,
   Preferences,
   PreferencesButton,
   ThemeToggle,
   useOpenPreferences,
+  UserDropdown,
 } from './layouts/widgets/index.js';

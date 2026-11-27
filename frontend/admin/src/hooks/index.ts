@@ -1,4 +1,3 @@
-export { useAntdvNextTokens } from './use-antdv-next-tokens';
 export { useAppConfig } from './use-app-config';
 export { useContentMaximize } from './use-content-maximize';
 export { useHoverToggle } from './use-hover-toggle';

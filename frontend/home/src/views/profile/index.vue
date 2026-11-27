@@ -4,6 +4,7 @@ import type { SocialBinding, UserProfile } from '@/api';
 import { computed, onMounted, ref } from 'vue';
 
 import { getUserProfile, listSocialBindings, unbindSocial } from '@/api';
+import { Page } from '@mud/ui/business';
 import {
   Avatar,
   Button,
@@ -110,9 +111,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 p-4 lg:p-6">
-    <h1 class="m-0 text-2xl font-semibold">个人中心</h1>
-
+  <Page title="个人中心">
     <Card title="基本信息">
       <Spin :spinning="loadingProfile">
         <Empty v-if="profileError" :description="profileError" />
@@ -230,5 +229,5 @@ onMounted(() => {
         </div>
       </Spin>
     </Card>
-  </div>
+  </Page>
 </template>

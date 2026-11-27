@@ -3,7 +3,8 @@ import type { VxeGridProps, VxeGridPropTypes } from 'vxe-table';
 import { reactive, toRaw } from 'vue';
 
 import { cloneDeep } from '@/utils';
-import { cn, mergeWithArrayOverride } from '@mud/foundation';
+import { mergeWithArrayOverride } from '@mud/foundation';
+import { tableSeachClass } from '@mud/ui/business';
 import { VxeUI } from 'vxe-table';
 
 import { setupVbenVxeTable } from './init';
@@ -32,15 +33,7 @@ export function withDefaultVxeGridOptions<T extends Record<string, any>>(
 export { resolveQueryFormValues, useTableQuery } from './use-table-query';
 export type { VxeTableSearchFormInstance } from './use-table-query';
 
-export const tableSeachClass = cn(
-  // 语义钩子类：供 styles/antdv-next/index.css 定位本搜索表单
-  'table-search-grid',
-  // 响应式栅格：随断点 1/2/3/4 列
-  'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
-  // 行/列间距统一由 grid gap 提供；FormItem 默认下 margin 的清除见
-  // styles/antdv-next/index.css 中的 .table-search-grid 规则
-  'gap-x-4 gap-y-6',
-);
+export { tableSeachClass };
 
 /**
  * 通用的 排序参数添加到请求参数中

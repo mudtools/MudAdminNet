@@ -6,10 +6,10 @@ import { ref, shallowRef } from 'vue';
 import { Page } from '@/components';
 import { TinyColor } from '@ctrl/tinycolor';
 import { brandTokens } from '@mud/styles/theme';
+import { StatCard } from '@mud/ui/business';
 import { Card, Segmented } from 'antdv-next';
 
 import BaseChart from './components/base-chart.vue';
-import StatCard from './components/stat-card.vue';
 
 defineOptions({ name: 'DashboardAnalytics' });
 

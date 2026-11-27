@@ -10,6 +10,7 @@ import { myBusinessApps } from '@/api';
 import { getMessageBox } from '@/api/system/message';
 import { workflowApiResolver } from '@/api/workflow';
 import { useUserStore } from '@/stores';
+import { AppCard, Page } from '@mud/ui/business';
 import {
   Alert,
   Button,
@@ -130,18 +131,12 @@ onMounted(refreshAll);
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 p-4 lg:p-6">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="m-0 text-2xl font-semibold">工作台</h1>
-        <p class="mt-2 text-[var(--ant-color-text-secondary)]">
-          {{ greeting }}
-        </p>
-      </div>
+  <Page :description="greeting" title="工作台">
+    <template #extra>
       <Button :loading="loadingApps || loadingSummary" @click="refreshAll">
         刷新
       </Button>
-    </header>
+    </template>
 
     <Alert v-if="appError" :message="appError" show-icon type="error" />
     <Alert
@@ -258,25 +253,25 @@ onMounted(refreshAll);
           :image="Empty.PRESENTED_IMAGE_SIMPLE"
         />
         <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <article
+          <AppCard
             v-for="app in apps"
             :key="app.id ?? app.code"
-            class="rounded-xl border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-5"
+            :description="app.description || '暂无应用说明'"
+            :disabled="!app.canEnter || !app.entry?.path"
+            :title="app.name"
           >
-            <h3 class="m-0 text-base font-semibold">{{ app.name }}</h3>
-            <p class="min-h-10 text-sm text-[var(--ant-color-text-secondary)]">
-              {{ app.description || '暂无应用说明' }}
-            </p>
-            <Button
-              type="primary"
-              :disabled="!app.canEnter || !app.entry?.path"
-              @click="openApp(app)"
-            >
-              {{ app.canEnter ? '进入应用' : '暂无可用菜单' }}
-            </Button>
-          </article>
+            <template #action>
+              <Button
+                type="primary"
+                :disabled="!app.canEnter || !app.entry?.path"
+                @click="openApp(app)"
+              >
+                {{ app.canEnter ? '进入应用' : '暂无可用菜单' }}
+              </Button>
+            </template>
+          </AppCard>
         </div>
       </Spin>
     </section>
-  </div>
+  </Page>
 </template>

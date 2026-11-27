@@ -1,37 +1,46 @@
 import { resolve } from 'node:path';
 
-import tailwindcss from '@tailwindcss/vite';
-import Vue from '@vitejs/plugin-vue';
-import { defineConfig } from 'vite';
+import { defineConfig } from '@vben/vite-config';
 
-export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/biz/' : '/',
-  plugins: [Vue(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': resolve(import.meta.dirname, 'src'),
-      crypto: resolve(
-        import.meta.dirname,
-        '../internal/vite-config/src/shims/crypto.ts',
-      ),
+export default defineConfig(async () => {
+  return {
+    application: {
+      // 业务端无 src/styles/global，关闭全局 scss 注入
+      injectGlobalScss: false,
+      // 业务端不引 vxe-table，关闭其懒加载插件
+      vxeTableLazyImport: false,
+      // 业务端不消费 window._VBEN_ADMIN_PRO_APP_CONF_
+      extraAppConfig: false,
+      archiver: false,
+      license: false,
+      print: false,
+      html: true,
+      i18n: true,
+      injectAppLoading: true,
+      injectMetadata: true,
+      tailwindReference: '@mud/styles/design/theme.css',
     },
-  },
-  server: {
-    host: true,
-    port: 5667,
-    proxy: {
-      '/dev-api': {
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/dev-api/, ''),
-        target: 'http://127.0.0.1:5000',
-        ws: true,
+    vite: {
+      resolve: {
+        alias: {
+          '@': resolve(import.meta.dirname, 'src'),
+          crypto: resolve(
+            import.meta.dirname,
+            '../internal/vite-config/src/shims/crypto.ts',
+          ),
+        },
+      },
+      server: {
+        proxy: {
+          // 统一走 /dev-api 前缀；必须剥离前缀后再转发（业务端 runtime 的 apiBaseUrl 为 /dev-api）
+          '/dev-api': {
+            changeOrigin: true,
+            rewrite: (path) => path.replace(/^\/dev-api/, ''),
+            target: 'http://127.0.0.1:5000',
+            ws: true,
+          },
+        },
       },
     },
-  },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-    target: 'es2022',
-    chunkSizeWarningLimit: 2000,
-  },
-}));
+  };
+});
