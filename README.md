@@ -35,6 +35,34 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 ---
 
+## 界面预览
+
+以下截图来自管理端运行时，按功能分组展示。
+
+### 登录与工作台
+
+| 登录 | 工作台 | 偏好设置 |
+| :--: | :----: | :------: |
+| <img src="images/login.png" alt="登录" width="300"> | <img src="images/home.png" alt="工作台" width="300"> | <img src="images/Preferences_Setting.png" alt="偏好设置" width="300"> |
+
+### 组织与权限
+
+| 用户管理 | 角色管理 | 部门管理 |
+| :------: | :------: | :------: |
+| <img src="images/user.png" alt="用户管理" width="300"> | <img src="images/role.png" alt="角色管理" width="300"> | <img src="images/dept.png" alt="部门管理" width="300"> |
+
+| 岗位管理 | 菜单管理 | 字典管理 |
+| :------: | :------: | :------: |
+| <img src="images/post.png" alt="岗位管理" width="300"> | <img src="images/menu.png" alt="菜单管理" width="300"> | <img src="images/dict.png" alt="字典管理" width="300"> |
+
+### 调度、工作流与 AI
+
+| 调度任务 | 工作流定义 | AI 助手 |
+| :------: | :--------: | :-----: |
+| <img src="images/scheduler.png" alt="调度任务" width="300"> | <img src="images/workflow_definition.png" alt="工作流定义" width="300"> | <img src="images/assistant.png" alt="AI 助手" width="300"> |
+
+---
+
 ## 技术栈
 
 ### 后端
