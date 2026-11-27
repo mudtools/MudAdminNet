@@ -30,7 +30,7 @@
 | 没有管理员、角色、菜单、字典、参数的初始数据 | 基础数据初始化必须纳入安装范围，否则装完不可用 |
 | 登录会话依赖缓存服务 | 缓存不可用则无法登录，缓存配置不能跳过 |
 | 对象存储、消息队列、邮件已有登录后的配置入口 | 不纳入安装向导，完成后引导到后台配置 |
-| 连接配置在服务启动时生效 | 安装完成后通常需要重启服务才能生效，完成页必须处理这一动作 |
+| 连接配置写在 `appsettings.Install.json`（向导可写时）或由部署环境注入 | 单机部署由向导写入后**运行期热加载生效，无需重启**；进程若已按另一套连接构建过实例则降级为提示重启（见 `docs/install-hot-reload-plan.md`） |
 
 ---
 
@@ -132,9 +132,9 @@ stateDiagram-v2
 
 | 形态 | 配置来源 | 向导能力 | 生效方式 |
 |---|---|---|---|
-| 单机/裸机部署 | 部署目录内配置文件，向导可写 | 完整向导：连接配置、管理员、执行安装 | 安装完成后提示重启服务，重启后配置生效 |
+| 单机/裸机部署 | 部署目录内配置文件，向导可写 | 完整向导：连接配置、管理员、执行安装 | 写入 `appsettings.Install.json` 后**自动热加载**，装完即登录；仅当进程已按旧连接构建过实例时提示重启 |
 | 单机/裸机 + 已手工配置连接 | 部署配置文件中已填写 `FreeSql` / `Redis` | 复用连接：连接信息只读回显，只填写管理员并执行初始化；也可切换为手工填写覆盖 | 配置未改动，**无需重启**，安装完成即可登录 |
-| 容器/编排部署 | 环境变量或编排密钥，向导只读 | 受限向导：只做环境检查、管理员创建与基础数据初始化，连接配置只读展示 | 提示由运维重启容器，页面保留完成状态 |
+| 容器/编排部署 | 环境变量或编排密钥，向导只读 | 受限向导：只做环境检查、管理员创建与基础数据初始化，连接配置只读展示 | 配置来自部署环境（进程内已生效），安装完成即可登录；配置本身变更仍需运维重启/滚动更新 |
 | 混合/其他 | `[TBD]` | 按实际能力降级为受限向导 | `[TBD]` |
 
 设计原则：**向导必须先识别部署形态，再决定能改哪些配置。** 不允许在环境变量托管模式下假装写入成功。
@@ -336,8 +336,9 @@ flowchart TD
 | 3 | 同步数据表结构 | 表结构创建完成 |
 | 4 | 初始化基础数据 | 部门、岗位、角色与角色权限、菜单、字典、参数、客户端及工作流种子就绪 |
 | 5 | 创建超级管理员 | 管理员及数据权限演示账号创建成功 |
-| 6 | 写入运行配置 | 单机模式写入成功；复用部署配置或托管模式跳过并说明“无需重启” |
-| 7 | 安装后自检 | 数据库、缓存、管理员可用性校验通过 |
+| 6 | 写入运行配置 | 单机模式写入后**自动热加载**（提示“已热加载生效，无需重启”）；复用部署配置或托管模式跳过写入并说明“无需重启” |
+| 7 | 安装后自检 | 用**运行期容器**校验数据库 `SELECT 1`、缓存读写往返、管理员与基础数据可用性 |
+| 8 | 启动期动作补跑 | 内置客户端访问路径、业务唯一索引、模块种子、AI 内置资产按缺失补齐（`Seeds:AutoSync=false` 时跳过并提示） |
 
 **交互规则**：
 
@@ -360,7 +361,7 @@ flowchart TD
 1. 成功标识、“安装完成”标题、完成时间、系统版本。
 2. 管理员用户名与“前往登录”主按钮。
 3. 生效方式：
-   - 单机模式（向导写入配置）：展示“请重启服务后生效”与重启命令/操作说明；重启后由用户手动刷新进入登录页。
+   - 单机模式（向导写入配置）：默认展示“运行配置已自动生效，无需重启”，可直接“前往登录”；仅当进程已按旧连接构建过实例（`Reload` 判定为需重启）时展示“请重启服务后生效”与重启说明。
    - 复用部署配置 / 托管模式：连接配置未被修改，页面显示“无需重启”，可直接“前往登录”。
 4. 安全提示：妥善保管管理员密码；安装入口已关闭；建议启用 HTTPS 并修改默认端口。
 5. 后续配置引导：对象存储、邮件、消息队列、模块参数需登录后在后台配置，提供入口链接或文档链接。
@@ -409,7 +410,7 @@ flowchart TD
 **单机/裸机模式**：
 
 - 向导可读取并写入连接配置。
-- 安装完成后提示重启服务，并展示重启命令/操作步骤；P0 不自动重启、不轮询健康状态。
+- 写入后运行期自动热加载（配置源重载 → 数据库 → 缓存），完成页显示“已自动生效，无需重启”；仅当进程已按旧连接构建过实例时提示重启，P0 不自动重启。
 
 **容器/编排模式**：
 
@@ -541,7 +542,7 @@ flowchart TD
 | D2 | 安装入口默认一次性令牌保护，服务器本机访问可免令牌 |
 | D3 | 允许向导自动创建数据库，且默认开启 |
 | D4 | 令牌在安装完成前有效，不做空闲会话过期 |
-| D5 | P0 不自动重启服务，完成页展示手动重启步骤 |
+| D5 | P0 不自动重启服务；单机模式写入配置后自动热加载并显示“无需重启”，仅热加载未生效（进程已按旧连接构建过实例）时提示重启 |
 | D6 | 目标库存在未知表时直接阻断，不提供风险确认覆盖 |
 | D7 | 安装执行不提供取消；中断后由失败重试继续 |
 | D8 | 报告与日志在安装完成后仍需令牌或本机访问 |
@@ -570,24 +571,26 @@ flowchart TD
 
 ---
 
-## 13. 实现对照（2026-11-19）
+## 13. 实现对照（2026-11-27）
 
 | 内容 | 位置 |
 |---|---|
-| 安装契约 | `backend/src/RuoYi.Api.Contracts/Dtos/Install/InstallDtos.cs` |
-| 应用端口 | `backend/src/RuoYi.Application/Install/IInstallService.cs` |
-| 状态存储 / 令牌 | `backend/src/RuoYi.Infrastructure/Install/InstallStateStore.cs` |
-| 探测与执行 | `backend/src/RuoYi.Infrastructure/Install/InstallService.Probes.cs` |
-| 基础数据与报告 | `backend/src/RuoYi.Infrastructure/Install/InstallService.Seeding.cs` |
-| 种子定义 | `backend/src/RuoYi.Infrastructure/Install/InstallSeedData.cs` |
-| 接口 | `backend/hosts/RuoYi.Api/Controllers/Install/InstallController.cs` |
+| 安装契约 | `backend/framework/MudAdmin.Api.Contracts/Dtos/Install/InstallDtos.cs` |
+| 应用端口 | `backend/framework/MudAdmin.Application/Install/IInstallService.cs` |
+| 状态存储 / 令牌 | `backend/framework/MudAdmin.Infrastructure/Install/InstallStateStore.cs` |
+| 探测与执行 | `backend/framework/MudAdmin.Infrastructure/Install/InstallService.Probes.cs` |
+| 基础数据与报告 | `backend/framework/MudAdmin.Infrastructure/Install/InstallService.Seeding.cs` |
+| 种子定义 | `backend/framework/MudAdmin.Infrastructure/Install/InstallSeedData.cs` |
+| 配置加载 / 热加载 | `backend/framework/MudAdmin.Infrastructure/Configuration/ConfigFileExtensions.cs`、`Install/RuntimeConfigurationReloader.cs` |
+| 启动期数据同步 | `backend/framework/MudAdmin.Infrastructure/Install/StartupDataSynchronizer.cs` |
+| 接口 | `backend/hosts/MudAdmin.Api/Controllers/Install/InstallController.cs` |
 | 前端页面 / API | `frontend/admin/src/views/_core/install/index.vue`、`frontend/admin/src/api/install/index.ts` |
 | 路由与门禁 | `frontend/admin/src/router/routes/core.ts`、`frontend/admin/src/router/guard.ts` |
 
 实现说明：
 
 - 安装状态保存在部署目录 `install-state.json`（不可写时降级系统临时目录并判定为托管模式），通过原子替换写入；状态文件缺失时用数据库 `sys.install.time` 标记识别已安装。
-- 单机模式写入 `appsettings.Install.json`（含 `FreeSql:Provider`，取值 `mysql` / `sqlserver` / `postgresql` / `oracle` / `sqlite`），启动时在 `appsettings.json` 之后、环境变量之前加载；安装完成后需重启服务生效。
+- 单机模式写入 `appsettings.Install.json`（含 `FreeSql:Provider`，取值 `mysql` / `sqlserver` / `postgresql` / `oracle` / `sqlite`），该文件在 `appsettings.json` 之后、环境变量之前加载；写入方与配置源读取方共用 `ConfigFileExtensions.ResolveInstallConfigPath`，写入后显式重载配置，运行期数据库/缓存连接随之切换（详见 `docs/install-hot-reload-plan.md`）。仅在进程已按旧连接构建过 `IFreeSql` 时降级为"需重启"。
 - 连接配置复用：`InstallStatusVo.CurrentConfigAvailable` 表示部署配置中已能同时解析出 `FreeSql` 与 `Redis` 连接；前端据此默认选中“使用部署配置中的连接”，`InstallExecuteBo.UseCurrentConfig = true` 时服务端直接使用当前配置（忽略表单字段），跳过写配置步骤且不要求重启。
 - 空库放行：校验步骤在目标库“有表但无 `sys.install.time` 标记”时，比对现有表名与本系统实体映射表名；全部属于本系统则继续初始化，存在陌生表仍按数据冲突阻断。`DbSpec.AutoCreate` 对复用连接默认开启（Oracle 除外），库/文件不存在时由安装步骤创建。
 - 无连接配置也能进向导：数据库与缓存都未配置时宿主仍须正常启动，安装接口（`/install/*`）不解析数据库/缓存依赖 —— 引用发布订阅改为懒连接（`RedisPubSub`）、SSE 订阅失败降级为仅本节点并告警、`clientid` 策略读取器与翻译服务改为按需解析；前端路由守卫在任意地址上先行判定安装状态，未安装（含未配置连接）一律跳转 `/install`，安装完成后清空该状态缓存再回登录页。

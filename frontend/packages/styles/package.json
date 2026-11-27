@@ -8,7 +8,10 @@
     "test:unit": "vitest run --passWithNoTests"
   },
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "./src/index.ts",
+    "./src/design/index.ts",
+    "./src/design/design-tokens/index.ts"
   ],
   "exports": {
     ".": {

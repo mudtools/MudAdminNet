@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* 共享包的 Vue 类名位于应用根目录之外，需显式纳入扫描。 */
+@source '../../../shell/src';
+@source '../../../ui/src';
+@source '../../../workflow/src';
+
 @plugin '@tailwindcss/typography';
 @plugin '@iconify/tailwind4';
 

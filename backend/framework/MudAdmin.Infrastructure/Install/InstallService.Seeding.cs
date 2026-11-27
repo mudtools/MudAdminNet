@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 
@@ -369,9 +370,40 @@ public sealed partial class InstallService
 
     // ———————————————————— 自检与报告 ————————————————————
 
-    private async Task<string> VerifyInstallAsync(InstallSpec spec, CancellationToken cancellationToken)
+    /// <summary>
+    /// 安装后自检：数据完整性用<b>运行期容器</b>里的 IFreeSql 校验（证明"装完就能用的那套连接"真的可用），
+    /// 而不是安装期的临时实例。热加载未生效时退回安装期实例，并在结果里如实标注需重启。
+    /// </summary>
+    private async Task<string> VerifyInstallAsync(InstallSpec spec, bool runtimeWired, CancellationToken cancellationToken)
     {
-        using var fsql = BuildInstallSql(spec.Database);
+        using var scope = runtimeWired ? _scopeFactory.CreateScope() : null;
+        using var installSql = runtimeWired ? null : BuildInstallSql(spec.Database);
+        IFreeSql fsql;
+        if (scope is null)
+        {
+            fsql = installSql!;
+        }
+        else
+        {
+            try
+            {
+                // 首次解析会真正建连（AutoSyncStructure 生效），失败即"装完也用不了"，按自检失败上报
+                fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new InstallStepException("verify", "安装后自检未通过：运行期数据库连接不可用",
+                    "请确认数据库连接配置正确后重试；若配置无误，请下载安装日志并联系技术支持。", ex);
+            }
+        }
+
+        var detail = await VerifyDataAsync(fsql, spec, scope?.ServiceProvider, cancellationToken);
+        return runtimeWired ? $"{detail}；运行期容器自检通过" : $"{detail}；运行期连接未切换，需重启服务后生效";
+    }
+
+    private async Task<string> VerifyDataAsync(IFreeSql fsql, InstallSpec spec, IServiceProvider? runtimeServices,
+        CancellationToken cancellationToken)
+    {
         var bundles = _seedSynchronizer.BuildBundles();
         var expectedMenuIds = bundles.SelectMany(bundle => bundle.Data.Menus).Select(menu => menu.Id).Distinct().ToList();
         var expectedDictTypes = bundles.SelectMany(bundle => bundle.Data.DictTypes).Select(dictType => dictType.Type).Distinct().ToList();
@@ -396,7 +428,22 @@ public sealed partial class InstallService
         var postCount = await fsql.Select<SysPost>().CountAsync(cancellationToken);
         var adminExists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SuperAdminUserId).AnyAsync(cancellationToken);
         var marker = await fsql.Select<SysConfig>().Where(c => c.ConfigKey == InstallSeedData.InstallTimeKey).AnyAsync(cancellationToken);
-        var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
+
+        // 缓存自检：热加载成功时用运行期连接做一次真实读写往返（证明"装完即可用"），
+        // 否则退回按安装参数探测（此时运行期连接还指向旧配置/空配置）
+        bool cacheOk;
+        string cacheFailure;
+        if (runtimeServices is null)
+        {
+            var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
+            cacheOk = redis.Success;
+            cacheFailure = "缓存连接异常";
+        }
+        else
+        {
+            cacheOk = await ProbeCacheRoundTripAsync(runtimeServices, cancellationToken);
+            cacheFailure = "缓存读写异常（运行期连接）";
+        }
 
         var existingMenuIds = await fsql.Select<SysMenu>()
             .Where(menu => expectedMenuIds.Contains(menu.MenuId))
@@ -448,9 +495,9 @@ public sealed partial class InstallService
         {
             problems.Add("缺少安装完成标记");
         }
-        if (!redis.Success)
+        if (!cacheOk)
         {
-            problems.Add("缓存连接异常");
+            problems.Add(cacheFailure);
         }
 
         var missingMenuModules = bundles
@@ -521,6 +568,24 @@ public sealed partial class InstallService
         return $"自检通过：菜单 {menuCount} 项（核心与模块种子齐全）、模块登记 {bundles.Count} 个、岗位 {postCount} 个、"
                + $"字典 {expectedDictTypes.Count} 类/{expectedDictData.Count} 条、参数 {expectedConfigKeys.Count} 个、"
                + $"权限点 {expectedPerms.Count} 个、角色 1/3/4 授权完整、数据库与缓存连接正常";
+    }
+
+    /// <summary>缓存读写往返自检（走运行期 ICacheStore，即与业务完全相同的连接与序列化路径）。</summary>
+    private static async Task<bool> ProbeCacheRoundTripAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var cache = services.GetRequiredService<ICacheStore>();
+            var key = $"install:verify:{Guid.NewGuid():N}";
+            await cache.SetAsync(key, "ok", TimeSpan.FromMinutes(1), cancellationToken);
+            var value = await cache.GetAsync<string>(key, cancellationToken);
+            await cache.RemoveAsync(key, cancellationToken);
+            return value == "ok";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     private async Task WriteReportAsync(InstallState state, CancellationToken cancellationToken)

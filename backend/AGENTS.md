@@ -310,6 +310,8 @@ AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式�
     由 `ArchTests.ConfigConsumptionArchitectureTests` 守护。新增配置节必须同时新增 Options 类。
   - 跨宿主公共键只写 `backend/appsettings.Shared.json`（`Outbox`/`Observability`/`Mqtt` 连接参数/`Display`），宿主文件只放差异键。
   - 配置加载顺序（两宿主共用 `ConfigFileExtensions`）：共享文件（最低）→ `appsettings.json` → `{Env}` → `appsettings.Install.json` → 环境变量。
+    安装期文件**始终注册**（`optional: true` + `reloadOnChange`），且"写"与"读"共用 `ResolveInstallConfigPath`（内容根下绝对路径）；
+    安装向导写入后显式 `TryReload` 才生效（文件事后创建不保证触达文件监听），FreeSql 实例由 `FreeSqlHandle` 懒构建并读 `IOptionsMonitor` 当前值。
   - 启动自检：`SecretGovernance`（密钥，结构性校验任何环境生效）+ `ConfigConsistencyValidator`（跨键一致性，Error 拒绝启动 / Warning 打日志）。
   - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey/PublicKey`；
     仓库内不得出现可用密钥，也不存在"关掉校验"的开关。

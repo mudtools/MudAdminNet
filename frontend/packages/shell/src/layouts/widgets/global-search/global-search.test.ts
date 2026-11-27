@@ -99,7 +99,7 @@ afterEach(() => {
 });
 
 describe('GlobalSearch 无障碍', () => {
-  it('触发器可聚焦、具有 44px 区域与 dialog 展开语义', async () => {
+  it('触发器可聚焦、保持 32px 工具栏尺寸与 dialog 展开语义', async () => {
     const root = mountSearch();
     const trigger = root.querySelector<HTMLButtonElement>(
       'button[aria-haspopup="dialog"]',
@@ -109,7 +109,8 @@ describe('GlobalSearch 无障碍', () => {
     expect(trigger.type).toBe('button');
     expect(trigger.tabIndex).toBe(0);
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(trigger.classList.contains('h-11')).toBe(true);
+    expect(trigger.classList.contains('h-8')).toBe(true);
+    expect(trigger.classList.contains('min-w-8')).toBe(true);
     expect(trigger.classList.contains('focus-visible:ring-2')).toBe(true);
     trigger.focus();
     expect(document.activeElement).toBe(trigger);
