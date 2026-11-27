@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
@@ -81,7 +82,7 @@ public sealed class GetSysAiAgentQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>版本列表/详情读模型；知识 ID 只从归一关系表回填。</summary>
-public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql)
+public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
     : IQueryHandler<GetSysAiAgentVersionsQuery, IReadOnlyList<SysAiAgentVersionVo>>
 {
     public async ValueTask<IReadOnlyList<SysAiAgentVersionVo>> Handle(GetSysAiAgentVersionsQuery query,
@@ -89,11 +90,11 @@ public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql)
     {
         var rows = await fsql.Select<SysAiAgentVersion>().Where(a => a.AgentId == query.AgentId)
             .OrderByDescending(a => a.VersionNo).ToListAsync(cancellationToken);
-        return await SysAiAssetMapper.ToVersionVosAsync(fsql, rows, cancellationToken);
+        return await SysAiAssetMapper.ToVersionVosAsync(knowledgeStore, rows, cancellationToken);
     }
 }
 
-public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql)
+public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
     : IQueryHandler<GetSysAiAgentVersionQuery, SysAiAgentVersionVo?>
 {
     public async ValueTask<SysAiAgentVersionVo?> Handle(GetSysAiAgentVersionQuery query,
@@ -104,8 +105,41 @@ public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql)
         {
             return null;
         }
-        var items = await SysAiAssetMapper.ToVersionVosAsync(fsql, [row], cancellationToken);
+        var items = await SysAiAssetMapper.ToVersionVosAsync(knowledgeStore, [row], cancellationToken);
         return items[0];
+    }
+}
+
+public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
+    : IQueryHandler<GetSysAiAgentVersionCompareQuery, SysAiAgentVersionCompareResult>
+{
+    public async ValueTask<SysAiAgentVersionCompareResult> Handle(GetSysAiAgentVersionCompareQuery query,
+        CancellationToken cancellationToken)
+    {
+        var baseVersion = await fsql.Select<SysAiAgentVersion>()
+            .Where(version => version.Id == query.BaseVersionId).FirstAsync(cancellationToken);
+        var targetVersion = await fsql.Select<SysAiAgentVersion>()
+            .Where(version => version.Id == query.TargetVersionId).FirstAsync(cancellationToken);
+        if (baseVersion is null || targetVersion is null)
+        {
+            throw new ServiceException("对比的智能体版本不存在");
+        }
+        if (baseVersion.AgentId != targetVersion.AgentId)
+        {
+            throw new ServiceException("只能对比同一智能体的版本");
+        }
+
+        var baseKnowledgeIds = await knowledgeStore.GetIdsAsync(baseVersion.Id, cancellationToken);
+        var targetKnowledgeIds = await knowledgeStore.GetIdsAsync(targetVersion.Id, cancellationToken);
+        return new SysAiAgentVersionCompareResult(
+            baseVersion.Id,
+            baseVersion.VersionNo,
+            baseVersion.ConfigHash,
+            targetVersion.Id,
+            targetVersion.VersionNo,
+            targetVersion.ConfigHash,
+            AiAgentConfigComparer.CompareVersions(baseVersion.ConfigJson, targetVersion.ConfigJson,
+                baseKnowledgeIds, targetKnowledgeIds));
     }
 }
 
@@ -146,16 +180,14 @@ internal static class SysAiAssetMapper
         };
     }
 
-    public static async Task<IReadOnlyList<SysAiAgentVersionVo>> ToVersionVosAsync(IFreeSql fsql,
+    public static async Task<IReadOnlyList<SysAiAgentVersionVo>> ToVersionVosAsync(IAiAgentKnowledgeStore knowledgeStore,
         IReadOnlyList<SysAiAgentVersion> rows, CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
         {
             return [];
         }
-        var ids = rows.Select(row => row.Id).ToArray();
-        var refs = await fsql.Select<AgentKnowledgeRef>().Where(a => ids.Contains(a.AgentVersionId))
-            .OrderBy(a => a.KnowledgeId).ToListAsync(cancellationToken);
+        var refs = await knowledgeStore.GetIdsByVersionsAsync(rows.Select(row => row.Id).ToArray(), cancellationToken);
         return rows.Select(row => new SysAiAgentVersionVo
         {
             Id = row.Id,
@@ -165,7 +197,7 @@ internal static class SysAiAssetMapper
             ConfigJson = row.ConfigJson,
             ConfigHash = row.ConfigHash,
             PublishedAt = row.PublishedAt,
-            KnowledgeIds = refs.Where(a => a.AgentVersionId == row.Id).Select(a => a.KnowledgeId).ToArray(),
+            KnowledgeIds = refs.TryGetValue(row.Id, out var knowledgeIds) ? knowledgeIds : [],
             Version = row.Version,
             CreateTime = row.CreateTime,
             UpdateTime = row.UpdateTime

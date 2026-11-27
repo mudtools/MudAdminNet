@@ -1,12 +1,13 @@
 using Microsoft.Extensions.AI;
 
+using MudAdmin.Api.Ai;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.UnitTests;
+namespace MudAdmin.IntegrationTests;
 
 /// <summary>
 /// AI 工具治理测试（docs/ai-assistant-remediation-plan.md ADR-13 / E-2）：

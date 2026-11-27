@@ -129,6 +129,24 @@ describe('runtimeHttp', () => {
     await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
   });
 
+  it('公开端点返回 401 时不触发全局登出', async () => {
+    const { http, setUnauthorizedHandler } = createHttp(async (config) => ({
+      config,
+      data: { code: 401, data: null, msg: '入口配置不可用' },
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+    }));
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+
+    await expect(
+      http.post('/auth/entry/config', {}, { skipUnauthorizedHandler: true }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('业务异常保留服务端错误码、稳定错误码和消息', async () => {
     const { http } = createHttp(async (config) => ({
       config,

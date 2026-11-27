@@ -356,6 +356,85 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
         return bundles;
     }
 
+    [Fact]
+    public async Task 关闭演示时不写入演示行且不调用模块演示种子()
+    {
+        var contributor = new DemoAwareContributor();
+        var synchronizer = CreateSynchronizer(contributor);
+
+        var result = await synchronizer.SyncAsync(_fsql, DemoFlaggedBundles(),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+
+        Assert.Empty(result.Errors);
+        Assert.Null(await _fsql.Select<SysMenu>().Where(menu => menu.MenuId == DemoMenuId).FirstAsync());
+        Assert.Null(await _fsql.Select<SysDictType>().Where(dict => dict.DictType == "demo_status").FirstAsync());
+        Assert.NotNull(await _fsql.Select<SysMenu>().Where(menu => menu.MenuId == DemoFlagPlatformMenuId).FirstAsync());
+        Assert.False(contributor.DemoCalled);
+        Assert.DoesNotContain(result.Modules, module => module.Message?.Contains("示例流程") == true);
+
+        // 注册表详情仍记录完整声明（模块裁剪治理要覆盖演示菜单）
+        var registry = await _fsql.Select<SysModuleSeed>().Where(row => row.ModuleName == "Demo").FirstAsync();
+        Assert.Contains(DemoMenuId.ToString(), registry!.Detail);
+    }
+
+    [Fact]
+    public async Task 开启演示时写入演示行并授权且调用模块演示种子()
+    {
+        var contributor = new DemoAwareContributor();
+        var synchronizer = CreateSynchronizer(contributor);
+
+        var result = await synchronizer.SyncAsync(_fsql, DemoFlaggedBundles(),
+            new ModuleSeedSyncOptions("test", RunDemoData: true), CancellationToken.None);
+
+        Assert.Empty(result.Errors);
+        Assert.NotNull(await _fsql.Select<SysMenu>().Where(menu => menu.MenuId == DemoMenuId).FirstAsync());
+        Assert.NotNull(await _fsql.Select<SysDictData>().Where(dict => dict.DictType == "demo_status").FirstAsync());
+        Assert.True(contributor.DemoCalled);
+        Assert.Contains(result.Modules, module => module.Message?.Contains("示例流程") == true);
+
+        var selfScopeMenus = await _fsql.Select<SysRoleMenu>()
+            .Where(roleMenu => roleMenu.RoleId == InstallSeedData.SelfScopeRoleId)
+            .ToListAsync(roleMenu => roleMenu.MenuId);
+        Assert.Contains(DemoMenuId, selfScopeMenus);
+    }
+
+    private const long DemoFlagPlatformMenuId = 1761400000000020010L;
+
+    private static List<SeedBundle> DemoFlaggedBundles() =>
+    [
+        new SeedBundle("Demo", new ModuleSeedData(
+            [
+                new MenuSeed(DemoFlagPlatformMenuId, 0, "平台菜单", 1, "M", "system", null, null, "lucide:settings"),
+                new MenuSeed(DemoMenuId, 0, "演示菜单", 3, "C", "demo-module", "demo/module/index",
+                    "demo:module:list", "#", Demo: true)
+            ],
+            [new DictTypeSeed(DemoDictTypeId, "演示状态", "demo_status", Demo: true)],
+            [new DictDataSeed(DemoDictDataId, "demo_status", "正常", "1", 1, Demo: true)],
+            [],
+            [DemoMenuId]))
+    ];
+
+    /// <summary>模块自有表：平台种子与演示种子分别记录是否被调用。</summary>
+    private sealed class DemoAwareContributor : IInstallSeedContributor
+    {
+        public bool DemoCalled { get; private set; }
+
+        public string ModuleName => "Demo";
+
+        public int Order => 10;
+
+        public ModuleSeedData GetSeedData() => new([], [], [], [], []);
+
+        public Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+            => Task.FromResult<string?>("平台种子已就绪");
+
+        public Task<string?> SeedDemoAsync(IFreeSql fsql, CancellationToken cancellationToken)
+        {
+            DemoCalled = true;
+            return Task.FromResult<string?>("示例流程已创建");
+        }
+    }
+
     public void Dispose()
     {
         _fsql.Dispose();

@@ -25,7 +25,7 @@ public static class MultiAgentAssistantWorkflow
 
     /// <summary>构建工作流 Agent，并返回最终回答 Agent 的 id（流式过滤用）</summary>
     public static (AIAgent Agent, string AnswerAgentId) Create(IChatClient chatClient, AiOptions settings,
-        IReadOnlyList<AITool> tools, ILoggerFactory loggerFactory)
+        IReadOnlyList<AITool> tools, string? instructions, ILoggerFactory loggerFactory)
     {
         var planner = new ChatClientAgent(chatClient, new ChatClientAgentOptions
         {
@@ -45,7 +45,7 @@ public static class MultiAgentAssistantWorkflow
             Description = "最终回答：带工具作答",
             ChatOptions = new ChatOptions
             {
-                Instructions = string.IsNullOrWhiteSpace(settings.SystemPrompt) ? null : settings.SystemPrompt,
+                Instructions = string.IsNullOrWhiteSpace(instructions) ? null : instructions,
                 Tools = tools.ToList(),
             }
         }, loggerFactory);

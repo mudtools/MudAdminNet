@@ -1,5 +1,18 @@
 {
   "operations": {
+    "DELETE /ai/agent/{agentId}/draft": {
+      "parameters": [
+        "path:agentId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/agent/{ids}": {
       "parameters": [
         "path:ids"
@@ -15,6 +28,26 @@
     },
     "DELETE /ai/consent": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /ai/knowledge/{id}": {
+      "parameters": [
+        "path:id",
+        "query:version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /ai/knowledge/{id}/documents/{documentId}": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -453,6 +486,23 @@
         "200"
       ]
     },
+    "GET /ai/agent/compare": {
+      "parameters": [
+        "query:baseVersionId",
+        "query:targetVersionId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent/config-schema": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/agent/list": {
       "parameters": [
         "query:AgentKey",
@@ -499,6 +549,65 @@
     },
     "GET /ai/config": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/embedding-models": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:keyword",
+        "query:name",
+        "query:status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}/documents": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}/documents/{documentId}/content": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}/references": {
+      "parameters": [
+        "path:id"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -1163,6 +1272,7 @@
         "query:Domain",
         "query:GrantType",
         "query:GrantTypeList",
+        "query:HasMinClientVersion",
         "query:Id",
         "query:IpWhitelist",
         "query:IpWhitelistList",
@@ -1353,6 +1463,7 @@
         "query:Component",
         "query:Domain",
         "query:Ext",
+        "query:HasBusinessAppId",
         "query:Icon",
         "query:IsCache",
         "query:IsFrame",
@@ -1391,6 +1502,7 @@
         "query:Component",
         "query:Domain",
         "query:Ext",
+        "query:HasBusinessAppId",
         "query:Icon",
         "query:IsCache",
         "query:IsFrame",
@@ -2810,6 +2922,19 @@
         "200"
       ]
     },
+    "POST /ai/agent/{agentId}/rollback": {
+      "parameters": [
+        "path:agentId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/chat": {
       "parameters": [],
       "requestBodies": [
@@ -2834,6 +2959,38 @@
     },
     "POST /ai/consent": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/{id}/documents": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "multipart/form-data"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/{id}/documents/{documentId}/reprocess": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -3335,6 +3492,7 @@
         "query:Domain",
         "query:GrantType",
         "query:GrantTypeList",
+        "query:HasMinClientVersion",
         "query:Id",
         "query:IpWhitelist",
         "query:IpWhitelistList",
@@ -4126,7 +4284,10 @@
       ]
     },
     "POST /workflow/task/backProcess": {
-      "parameters": [],
+      "parameters": [
+        "header:Idempotency-Key",
+        "header:X-Expected-Version"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -4158,6 +4319,8 @@
     },
     "POST /workflow/task/claimTask/{taskId}": {
       "parameters": [
+        "header:Idempotency-Key",
+        "header:X-Expected-Version",
         "path:taskId"
       ],
       "requestBodies": [],
@@ -4293,9 +4456,46 @@
         "200"
       ]
     },
+    "PUT /ai/agent/{agentId}/archive": {
+      "parameters": [
+        "path:agentId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/agent/{agentId}/publish": {
       "parameters": [
         "path:agentId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/knowledge": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/knowledge/{id}/status": {
+      "parameters": [
+        "path:id"
       ],
       "requestBodies": [
         "application/*+json",
@@ -5029,6 +5229,14 @@
       "toolNames": "array<string>?",
       "mcpServerIds": "array<string>?"
     },
+    "AiAgentVersionReference": {
+      "agentId": "any",
+      "agentKey": "string",
+      "agentName": "string",
+      "agentVersionId": "any",
+      "versionNo": "union(integer|string)",
+      "status": "string"
+    },
     "AiChatAttachment": {
       "kind": "string",
       "ossId": "any",
@@ -5063,6 +5271,63 @@
       "messages": "array<$ref:AiChatMessage>",
       "modelKey": "string?",
       "agentId": "any"
+    },
+    "AiKnowledgeBo": {
+      "name": "string",
+      "description": "string?",
+      "embeddingModelKey": "string"
+    },
+    "AiKnowledgeDocumentVo": {
+      "id": "any",
+      "knowledgeId": "any",
+      "ossId": "any",
+      "fileName": "string",
+      "contentType": "string?",
+      "fileSize": "any",
+      "ownerId": "any",
+      "status": "string",
+      "indexGeneration": "union(integer|string)",
+      "attempts": "union(integer|string)",
+      "leaseUntil": "any",
+      "lastError": "string?",
+      "chunkCount": "union(integer|string)",
+      "indexedAt": "any",
+      "version": "union(integer|string)?",
+      "createTime": "any",
+      "updateTime": "any"
+    },
+    "AiKnowledgeEmbeddingModelOption": {
+      "modelKey": "string",
+      "displayName": "string",
+      "dimension": "union(integer|string)?",
+      "enabled": "boolean"
+    },
+    "AiKnowledgeStatusBo": {
+      "version": "union(integer|string)",
+      "enabled": "boolean"
+    },
+    "AiKnowledgeUpdateBo": {
+      "id": "any",
+      "version": "union(integer|string)",
+      "name": "string",
+      "description": "string?",
+      "embeddingModelKey": "string"
+    },
+    "AiKnowledgeVo": {
+      "id": "any",
+      "name": "string",
+      "description": "string?",
+      "embeddingModelKey": "string",
+      "embeddingModelName": "string",
+      "embeddingDimension": "union(integer|string)",
+      "status": "string",
+      "ownerId": "any",
+      "documentCount": "union(integer|string)",
+      "readyDocumentCount": "union(integer|string)",
+      "isReferenced": "boolean",
+      "version": "union(integer|string)?",
+      "createTime": "any",
+      "updateTime": "any"
     },
     "AiModelOption": {
       "modelKey": "string",
@@ -5846,6 +6111,7 @@
       "formPath": "string?",
       "flowCode": "string?",
       "version": "string?",
+      "taskVersion": "union(integer|string)?",
       "flowStatus": "string?",
       "flowStatusName": "string?",
       "category": "string?",
@@ -6011,6 +6277,7 @@
       "handlerAuths": "$ref:FlowPageVoOfHandlerAuthVo",
       "treeSelections": "array<$ref:TreeVo>"
     },
+    "IFormFile": {},
     "InstallAdminBo": {
       "userName": "string?",
       "nickName": "string?",
@@ -6163,6 +6430,7 @@
       "cron": "string?",
       "intervalSeconds": "union(integer|string)?"
     },
+    "JsonElement": {},
     "ListenerVo": {
       "type": "string?",
       "path": "string?",
@@ -6333,6 +6601,10 @@
       "formData": "object?",
       "fileId": "string?",
       "flowCopyList": "array<$ref:FlowCopyUserBo>?"
+    },
+    "PageResultOfAiKnowledgeVo": {
+      "total": "any",
+      "rows": "array<$ref:AiKnowledgeVo>?"
     },
     "PageResultOfAiSessionSummaryItem": {
       "total": "any",
@@ -6511,6 +6783,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiChatReply|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeDocumentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeDocumentVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeVo|null)",
       "errorCode": "string?"
     },
     "ROfAiModelTestResult": {
@@ -6739,6 +7023,24 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "object?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiAgentVersionReference": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiAgentVersionReference>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiKnowledgeDocumentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiKnowledgeDocumentVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiKnowledgeEmbeddingModelOption": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiKnowledgeEmbeddingModelOption>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfCacheNameVo": {
@@ -6987,6 +7289,12 @@
       "data": "oneOf($ref:JobOverviewVo|null)",
       "errorCode": "string?"
     },
+    "ROfJsonElement": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "$ref:JsonElement",
+      "errorCode": "string?"
+    },
     "ROfListOfJobInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -7015,6 +7323,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "any",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiKnowledgeVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiKnowledgeVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiSessionSummaryItem": {
@@ -7273,6 +7587,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:SysAiAgentDraftResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfSysAiAgentVersionCompareResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiAgentVersionCompareResult|null)",
       "errorCode": "string?"
     },
     "ROfSysAiAgentVersionVo": {
@@ -7585,6 +7905,10 @@
       "formCategoryName": "string?",
       "fieldPermissions": "object?"
     },
+    "SysAiAgentArchiveBo": {
+      "agentVersionId": "any",
+      "version": "union(integer|string)"
+    },
     "SysAiAgentBo": {
       "id": "any",
       "agentKey": "string?",
@@ -7592,6 +7916,16 @@
       "description": "string?",
       "status": "string?",
       "version": "union(integer|string)?"
+    },
+    "SysAiAgentConfigDiff": {
+      "path": "string",
+      "type": "string",
+      "before": "oneOf($ref:JsonElement|null)",
+      "after": "oneOf($ref:JsonElement|null)"
+    },
+    "SysAiAgentDiscardDraftBo": {
+      "agentVersionId": "any",
+      "version": "union(integer|string)"
     },
     "SysAiAgentDraftBo": {
       "agentId": "any",
@@ -7614,6 +7948,19 @@
     "SysAiAgentPublishBo": {
       "agentVersionId": "any",
       "version": "union(integer|string)"
+    },
+    "SysAiAgentRollbackBo": {
+      "sourceVersionId": "any",
+      "agentVersion": "union(integer|string)"
+    },
+    "SysAiAgentVersionCompareResult": {
+      "baseVersionId": "any",
+      "baseVersionNo": "union(integer|string)",
+      "baseConfigHash": "string",
+      "targetVersionId": "any",
+      "targetVersionNo": "union(integer|string)",
+      "targetConfigHash": "string",
+      "differences": "array<$ref:SysAiAgentConfigDiff>"
     },
     "SysAiAgentVersionVo": {
       "id": "any",

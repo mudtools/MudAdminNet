@@ -19,9 +19,9 @@ export interface AiAgentModelParameters {
   topP?: null | number;
 }
 
-/** 知识召回配置；ids 仅在草稿入参中使用（本项目暂无知识库模块，页面禁用该字段） */
+/** 知识召回配置；ids 仅用于草稿入参与已有引用保留，发布快照以关系表为准 */
 export interface AiAgentKnowledgeConfig {
-  ids?: null | number[];
+  ids?: ID[] | null;
   noHitReply?: null | string;
   recall: string;
   rerankModelKey?: null | string;
@@ -91,7 +91,7 @@ export interface AiAgentVersion {
   configJson: string;
   createTime?: string;
   id: ID;
-  knowledgeIds: number[];
+  knowledgeIds: ID[];
   publishedAt?: null | string;
   status: string;
   updateTime?: string;
@@ -117,7 +117,7 @@ export interface AiAgentDraftPayload {
   config?: AiAgentDraftConfig;
   description?: null | string;
   draftVersion?: null | number;
-  knowledgeIds?: null | number[];
+  knowledgeIds?: ID[] | null;
   name?: string;
   status?: string;
   version?: null | number;
@@ -141,3 +141,52 @@ export interface AiAgentDeletePayload {
   ids: ID[];
   versions: number[];
 }
+
+/** 版本配置语义差异；数组作为整体比较，路径使用稳定 JSON Path */
+export interface AiAgentConfigDiff {
+  path: string;
+  type: 'added' | 'changed' | 'removed';
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface AiAgentVersionCompareResult {
+  baseVersionId: ID;
+  baseVersionNo: number;
+  baseConfigHash: string;
+  targetVersionId: ID;
+  targetVersionNo: number;
+  targetConfigHash: string;
+  differences: AiAgentConfigDiff[];
+}
+
+export interface AiAgentRollbackPayload {
+  agentVersion: number;
+  sourceVersionId: ID;
+}
+
+export interface AiAgentArchivePayload {
+  agentVersionId: ID;
+  version: number;
+}
+
+export interface AiAgentDiscardDraftPayload {
+  agentVersionId: ID;
+  version: number;
+}
+
+interface AiAgentJsonSchema {
+  [key: string]: unknown;
+  enum?: unknown[];
+  exclusiveMinimum?: number;
+  items?: AiAgentJsonSchema;
+  maximum?: number;
+  maxItems?: number;
+  maxLength?: number;
+  minimum?: number;
+  minItems?: number;
+  minLength?: number;
+  properties?: Record<string, AiAgentJsonSchema>;
+}
+
+export type AiAgentConfigSchema = AiAgentJsonSchema;

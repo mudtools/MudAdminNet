@@ -53,11 +53,13 @@ export function createAuthEntryApi(client: AlovaInstanceType): AuthEntryApi {
     exchange: (data) =>
       client.post<AuthLoginResult>('/auth/entry/exchange', data, {
         errorMessageMode: 'none',
+        skipUnauthorizedHandler: true,
         withToken: false,
       }),
     getConfig: (data) =>
       client.post<AuthEntryConfig>('/auth/entry/config', data, {
         errorMessageMode: 'none',
+        skipUnauthorizedHandler: true,
         withToken: false,
       }),
     issueTicket: (data) =>

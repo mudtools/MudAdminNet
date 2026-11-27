@@ -27,10 +27,16 @@ public interface ISysAiAgentRepository
     Task<bool> PublishAsync(SysAiAgent agent, SysAiAgentVersion version,
         SysAiAgentVersion? previousPublished, DateTime publishedAtUtc, CancellationToken ct = default);
 
+    /// <summary>父聚合与目标已发布版本双 CAS 归档；任一未命中即由事务回滚。</summary>
+    Task<bool> ArchiveAsync(SysAiAgent agent, SysAiAgentVersion version, CancellationToken ct = default);
+
+    /// <summary>父聚合与草稿双 CAS 后删除草稿并清理知识引用；任一未命中即由事务回滚。</summary>
+    Task<bool> DiscardDraftAsync(SysAiAgent agent, SysAiAgentVersion version, CancellationToken ct = default);
+
     Task ReplaceKnowledgeRefsAsync(long agentVersionId, IReadOnlyCollection<long> knowledgeIds,
         CancellationToken ct = default);
     Task<IReadOnlyList<long>> GetKnowledgeIdsAsync(long agentVersionId, CancellationToken ct = default);
 
-    /// <summary>供未来知识模块删除前校验；只统计有效智能体的 Draft/Published 引用。</summary>
+    /// <summary>供知识模块删除前校验；历史草稿、已发布与归档快照引用均参与保护。</summary>
     Task<bool> IsKnowledgeReferencedAsync(long knowledgeId, CancellationToken ct = default);
 }

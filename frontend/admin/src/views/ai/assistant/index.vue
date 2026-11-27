@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   AiChatAttachment,
+  AiChatCitation,
   AiRuntimeInfo,
   AiSessionSummaryItem,
 } from '@/api/ai/chat/model';
@@ -14,6 +15,7 @@ import { useAccess } from '@/components/access';
 import { RobotOutlined, SettingOutlined } from '@antdv-next/icons';
 import { Alert, Button, Empty, message, Spin } from 'antdv-next';
 
+import ChatCitationModal from './components/chat-citation-modal.vue';
 import ChatComposer from './components/chat-composer.vue';
 import ChatHeader from './components/chat-header.vue';
 import ChatMessageList from './components/chat-message-list.vue';
@@ -36,6 +38,8 @@ const configLoading = ref(true);
 const configError = ref('');
 const draft = ref('');
 const messageListRef = ref<InstanceType<typeof ChatMessageList>>();
+const citationOpen = ref(false);
+const activeCitation = ref<AiChatCitation | null>(null);
 
 const {
   messages,
@@ -140,6 +144,11 @@ function attachmentUrl(ossId: string) {
 
 function goModelConfig() {
   router.push('/ai/model');
+}
+
+function handleOpenCitation(citation: AiChatCitation) {
+  activeCitation.value = citation;
+  citationOpen.value = true;
 }
 
 async function loadConfig() {
@@ -447,6 +456,7 @@ onBeforeUnmount(stop);
               :tools="config?.tools ?? []"
               @configure="goModelConfig"
               @edit-resend="handleEditResend"
+              @open-citation="handleOpenCitation"
               @regenerate="handleRegenerate"
             />
             <ChatComposer
@@ -470,6 +480,10 @@ onBeforeUnmount(stop);
         :open="consentOpen"
         @cancel="handleConsentCancel"
         @confirm="handleConsentConfirm"
+      />
+      <ChatCitationModal
+        v-model:open="citationOpen"
+        :citation="activeCitation"
       />
     </div>
   </Page>

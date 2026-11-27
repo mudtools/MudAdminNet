@@ -29,6 +29,12 @@ public static class InstallSeedCatalog
     /// <summary>“仅本人”演示角色 ID（安装默认授权模块声明的自助菜单）</summary>
     public const long SelfScopeRoleId = InstallSeedData.SelfScopeRoleId;
 
+    /// <summary>
+    /// 演示数据：示例请假流程使用的单据规则编码（与 Workflow 的 <c>TestLeaveCodes.LeaveApplyRuleCode</c> 一致）。
+    /// 规则随演示包写入，安装未勾选演示数据时不存在。
+    /// </summary>
+    public const string DemoLeaveBillRuleCode = "LEAVE_APPLY";
+
     /// <summary>核心声明式种子（菜单/字典/参数；核心没有模块自助菜单范围）。</summary>
     public static ModuleSeedData CoreSeedData => new(
         InstallSeedData.Menus,

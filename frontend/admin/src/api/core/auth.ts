@@ -125,6 +125,7 @@ export async function loginApi(data: AuthApi.LoginParams) {
     },
     {
       encrypt: true,
+      skipUnauthorizedHandler: true,
       withToken: false,
     },
   );

@@ -94,10 +94,33 @@ public sealed class DeleteSysAiAgentCommandValidator : AbstractValidator<DeleteS
     }
 }
 
-public sealed class SaveSysAiAgentDraftCommandValidator : AbstractValidator<SaveSysAiAgentDraftCommand>
+public sealed class CreateSysAiAgentDraftCommandValidator : AbstractValidator<CreateSysAiAgentDraftCommand>
 {
-    public SaveSysAiAgentDraftCommandValidator()
+    public CreateSysAiAgentDraftCommandValidator()
     {
+        RuleFor(x => x.Body.AgentId).Null().WithMessage("新增草稿不能指定现有智能体");
+        RuleFor(x => x.Body.AgentVersionId).Null().WithMessage("新增草稿不能指定现有版本");
+        RuleFor(x => x.Body.AgentKey).NotEmpty().WithMessage("智能体标识不能为空")
+            .Must(SysAiAgent.IsValidKey).WithMessage("智能体标识格式不合法");
+        RuleFor(x => x.Body.Name).NotEmpty().WithMessage("智能体名称不能为空")
+            .MaximumLength(SysAiAgent.MaxNameLength).WithMessage("智能体名称过长");
+        RuleFor(x => x.Body.Description).MaximumLength(SysAiAgent.MaxDescriptionLength).WithMessage("智能体说明过长");
+        RuleFor(x => x.Body.Status).Must(static value => string.IsNullOrWhiteSpace(value)
+                || value.Trim() == SystemConstants.Normal || value.Trim() == SystemConstants.Disable)
+            .WithMessage("智能体状态只支持 0（启用）或 1（停用）");
+        RuleFor(x => x.Body).Must(x => x.Config is not null || !string.IsNullOrWhiteSpace(x.ConfigJson))
+            .WithMessage("智能体配置不能为空");
+        RuleFor(x => x.Body.ConfigJson).MaximumLength(200_000).WithMessage("智能体配置 JSON 过长");
+        RuleForEach(x => x.Body.KnowledgeIds!).GreaterThan(0).When(x => x.Body.KnowledgeIds is not null)
+            .WithMessage("知识库标识必须大于零");
+    }
+}
+
+public sealed class UpdateSysAiAgentDraftCommandValidator : AbstractValidator<UpdateSysAiAgentDraftCommand>
+{
+    public UpdateSysAiAgentDraftCommandValidator()
+    {
+        RuleFor(x => x.Body.AgentId).NotNull().WithMessage("修改草稿必须指定智能体主键");
         RuleFor(x => x.Body.AgentKey).Must(static value => string.IsNullOrWhiteSpace(value) || SysAiAgent.IsValidKey(value))
             .WithMessage("智能体标识格式不合法");
         RuleFor(x => x.Body.Name).Must(static value => string.IsNullOrWhiteSpace(value) || value.Trim().Length <= SysAiAgent.MaxNameLength)
@@ -106,13 +129,11 @@ public sealed class SaveSysAiAgentDraftCommandValidator : AbstractValidator<Save
         RuleFor(x => x.Body.Status).Must(static value => string.IsNullOrWhiteSpace(value)
                 || value.Trim() == SystemConstants.Normal || value.Trim() == SystemConstants.Disable)
             .WithMessage("智能体状态只支持 0（启用）或 1（停用）");
-        RuleFor(x => x.Body).Must(x => x.AgentId.HasValue || (!string.IsNullOrWhiteSpace(x.AgentKey) && !string.IsNullOrWhiteSpace(x.Name)))
-            .WithMessage("新增智能体必须填写标识与名称");
         RuleFor(x => x.Body).Must(x => x.Config is not null || !string.IsNullOrWhiteSpace(x.ConfigJson))
             .WithMessage("智能体配置不能为空");
         RuleFor(x => x.Body.ConfigJson).MaximumLength(200_000).WithMessage("智能体配置 JSON 过长");
-        RuleFor(x => x.Body.Version).GreaterThanOrEqualTo(1).When(x => x.Body.AgentId.HasValue)
-            .WithMessage("数据版本非法，请刷新后重试");
+        RuleFor(x => x.Body.Version).NotNull().WithMessage("数据版本不能为空，请刷新后重试")
+            .GreaterThanOrEqualTo(1).WithMessage("数据版本非法，请刷新后重试");
         RuleFor(x => x.Body.DraftVersion).GreaterThanOrEqualTo(1).When(x => x.Body.DraftVersion.HasValue)
             .WithMessage("草稿版本非法");
         RuleForEach(x => x.Body.KnowledgeIds!).GreaterThan(0).When(x => x.Body.KnowledgeIds is not null)
@@ -127,5 +148,35 @@ public sealed class PublishSysAiAgentCommandValidator : AbstractValidator<Publis
         RuleFor(x => x.AgentId).GreaterThan(0).WithMessage("智能体主键必须大于零");
         RuleFor(x => x.AgentVersionId).GreaterThan(0).WithMessage("智能体版本主键必须大于零");
         RuleFor(x => x.Version).GreaterThanOrEqualTo(1).WithMessage("数据版本非法，请刷新后重试");
+    }
+}
+
+public sealed class RollbackSysAiAgentCommandValidator : AbstractValidator<RollbackSysAiAgentCommand>
+{
+    public RollbackSysAiAgentCommandValidator()
+    {
+        RuleFor(x => x.AgentId).GreaterThan(0).WithMessage("智能体主键必须大于零");
+        RuleFor(x => x.SourceVersionId).GreaterThan(0).WithMessage("回滚源版本主键必须大于零");
+        RuleFor(x => x.AgentVersion).GreaterThanOrEqualTo(1).WithMessage("智能体数据版本非法，请刷新后重试");
+    }
+}
+
+public sealed class ArchiveSysAiAgentCommandValidator : AbstractValidator<ArchiveSysAiAgentCommand>
+{
+    public ArchiveSysAiAgentCommandValidator()
+    {
+        RuleFor(x => x.AgentId).GreaterThan(0).WithMessage("智能体主键必须大于零");
+        RuleFor(x => x.AgentVersionId).GreaterThan(0).WithMessage("智能体版本主键必须大于零");
+        RuleFor(x => x.Version).GreaterThanOrEqualTo(1).WithMessage("版本数据版本非法，请刷新后重试");
+    }
+}
+
+public sealed class DiscardSysAiAgentDraftCommandValidator : AbstractValidator<DiscardSysAiAgentDraftCommand>
+{
+    public DiscardSysAiAgentDraftCommandValidator()
+    {
+        RuleFor(x => x.AgentId).GreaterThan(0).WithMessage("智能体主键必须大于零");
+        RuleFor(x => x.AgentVersionId).GreaterThan(0).WithMessage("智能体版本主键必须大于零");
+        RuleFor(x => x.Version).GreaterThanOrEqualTo(1).WithMessage("版本数据版本非法，请刷新后重试");
     }
 }

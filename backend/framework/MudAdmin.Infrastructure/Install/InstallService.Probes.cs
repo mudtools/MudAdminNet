@@ -34,7 +34,7 @@ public sealed partial class InstallService
     internal sealed record AdminSpec(string UserName, string NickName, string Password, string? Email);
 
     /// <summary>一次安装所需的全部配置。</summary>
-    internal sealed record InstallSpec(DbSpec Database, RedisSpec Redis, AdminSpec Admin);
+    internal sealed record InstallSpec(DbSpec Database, RedisSpec Redis, AdminSpec Admin, bool DemoData);
 
     /// <summary>部署配置中已写入的连接（数据库 + 缓存）。</summary>
     internal sealed record ConfiguredConnection(DbSpec Database, RedisSpec Redis);
@@ -64,7 +64,8 @@ public sealed partial class InstallService
     // ———————————————————— 规范化 ————————————————————
 
     private static InstallSpec NormalizeSpec(InstallExecuteBo request)
-        => new(NormalizeDatabase(request.Database), NormalizeRedis(request.Redis), NormalizeAdmin(request.Admin));
+        => new(NormalizeDatabase(request.Database), NormalizeRedis(request.Redis), NormalizeAdmin(request.Admin),
+            request.DemoData);
 
     /// <summary>
     /// 读取部署配置中已有的数据库与缓存连接（appsettings.json / appsettings.Install.json / 环境变量）。
@@ -133,7 +134,7 @@ public sealed partial class InstallService
     /// <summary>
     /// 使用部署配置中的连接执行安装（托管部署，或运维已手工填写连接串的场景），管理员仍由用户填写。
     /// </summary>
-    private InstallSpec BuildConfiguredSpec(InstallAdminBo? admin)
+    private InstallSpec BuildConfiguredSpec(InstallAdminBo? admin, bool demoData)
     {
         var configured = ReadConfiguredConnection();
         if (configured is null)
@@ -141,7 +142,7 @@ public sealed partial class InstallService
             throw new ServiceException("当前部署未同时提供数据库与缓存连接配置，请在向导中填写连接信息，或联系运维检查部署环境");
         }
 
-        return new InstallSpec(configured.Database, configured.Redis, NormalizeAdmin(admin));
+        return new InstallSpec(configured.Database, configured.Redis, NormalizeAdmin(admin), demoData);
     }
 
     private static DbSpec ParseDatabaseConnectionString(string connectionString, string? provider)

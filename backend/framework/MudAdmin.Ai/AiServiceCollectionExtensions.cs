@@ -16,7 +16,7 @@ public static class AiServiceCollectionExtensions
 {
     public static IServiceCollection AddMudAdminAi(this IServiceCollection services, IConfiguration configuration)
     {
-        services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
+        services.AddMudAdminAiEmbedding(configuration);
         services.AddSingleton<IAiChatClientProvider, OpenAiChatClientProvider>();
         // 模型清单：Singleton（快照跨请求复用）+ 端口转发，便于失效服务/命令共用同一实例
         services.AddSingleton<AiModelRegistry>();

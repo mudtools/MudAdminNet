@@ -68,18 +68,11 @@ public sealed class AiAssetEntityMappings : EntityMappingsContributor
             a.Index("idx_sys_ai_agent_version_status", "agent_id,status");
         });
 
-        Map<AgentKnowledgeRef>(fsql, "sys_ai_agent_knowledge_ref", ["DomainEvents"], a =>
+        Map<AgentKnowledgeRef>(fsql, "ai_agent_knowledge_ref", ["DomainEvents"], a =>
         {
-            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
-            a.Property(p => p.AgentVersionId).Name("agent_version_id").IsNullable(false).Position(2);
-            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(3);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(4);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(5);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(6);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(7);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(8);
-            a.Index("uk_sys_ai_agent_knowledge_ref", "agent_version_id,knowledge_id", true);
-            a.Index("idx_sys_ai_agent_knowledge_ref_knowledge", "knowledge_id");
+            a.Property(p => p.AgentVersionId).Name("agent_version_id").IsPrimary(true).IsNullable(false).Position(1);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsPrimary(true).IsNullable(false).Position(2);
+            a.Index("idx_ai_agent_knowledge_ref_knowledge", "knowledge_id");
         });
     }
 }

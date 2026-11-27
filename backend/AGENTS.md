@@ -317,5 +317,7 @@ AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式�
     仓库内不得出现可用密钥，也不存在"关掉校验"的开关。
 - AI 依赖 MAF NuGet 发行版（`Microsoft.Agents.AI` 1.25.0，版本统一写在 `Directory.Packages.props`），
   随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/ai-maf-integration.md`。
+- 演示数据：`Demo` 标记 + `DemoDataSeeder`，只经安装勾选（`DemoData`）或管理端 `POST /system/module-seed/demo-data` 写入；
+  `ModuleSeedSyncOptions.RunDemoData` 除这两个入口外恒为 false，自动补种不得补演示数据。详见 `../docs/install-demo-data-plan.md`。
 - 交付门槛：改动收尾必须五套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），
   工作流改动另跑 `Modules.Workflow.Tests`。
