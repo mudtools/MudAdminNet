@@ -4,8 +4,6 @@ import type {
   HandlerAuthVo,
   TreeVo,
 } from '@/api/workflow/designer/model';
-
-import type { FlowEditorContext } from './composables/use-flow-editor';
 import type {
   ApprovalStep,
   Branch,
@@ -14,7 +12,9 @@ import type {
   FlowStep,
   InsertKind,
   Selection,
-} from './model/types';
+} from '@mud/workflow/core';
+
+import type { FlowEditorContext } from './composables/use-flow-editor';
 
 import {
   computed,
@@ -40,11 +40,21 @@ import { flowFormFields } from '@/api/workflow/form';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { downloadByData } from '@/utils/file/download';
+import {
+  branchEndCode,
+  createNodeStep,
+  FlowParseError,
+  mergeNodeEvents,
+  newNodeCode,
+  parseDefinition,
+  serializeDocument,
+  validateDocument,
+} from '@mud/workflow/core';
+import { FlowPreviewList, PreviewDetail } from '@mud/workflow/views';
 import { useMediaQuery } from '@vueuse/core';
 import { Alert, Drawer, Modal, Spin } from 'antdv-next';
 
 import HandlerSelectModal from '../handler/handler-select-modal.vue';
-import { mergeNodeEvents } from '../property/property-format';
 import ApplicantCard from './components/ApplicantCard.vue';
 import DesignerHeader from './components/DesignerHeader.vue';
 import EndCard from './components/EndCard.vue';
@@ -74,19 +84,12 @@ import {
 } from './composables/use-flow-editor';
 import { useFlowSelection } from './composables/use-flow-selection';
 import { useFlowShortcuts } from './composables/use-flow-shortcuts';
-import { branchEndCode } from './model/layout';
-import { FlowParseError, parseDefinition } from './model/parse';
-import { serializeDocument } from './model/serialize';
-import { createNodeStep, newNodeCode } from './model/types';
-import { validateDocument } from './model/validate';
 import ApplicantPanel from './panels/ApplicantPanel.vue';
 import ApprovalNodePanel from './panels/ApprovalNodePanel.vue';
 import BranchPanel from './panels/BranchPanel.vue';
 import FlowAdvancedPanel from './panels/FlowAdvancedPanel.vue';
 import FlowPropertiesPanel from './panels/FlowPropertiesPanel.vue';
 import NodeKindPanel from './panels/NodeKindPanel.vue';
-import FlowPreviewList from './preview/FlowPreviewList.vue';
-import PreviewDetail from './preview/PreviewDetail.vue';
 
 defineOptions({ name: 'MimicDesigner' });
 

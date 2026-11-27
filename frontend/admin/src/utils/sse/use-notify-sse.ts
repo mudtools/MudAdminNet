@@ -1,15 +1,11 @@
-import type { SSEMessage } from '@/api/common';
-
-import type { SseConnection } from './connection';
+import type { SSEMessage } from '@mud/contracts/sse';
+import type { SseConnection } from '@mud/core/sse';
 
 import { watch } from 'vue';
 
-import { useAppConfig } from '@/hooks';
+import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
-
-import { createSseConnection } from './connection';
-import { parseCloseReason, parsePushPayload } from './parse';
-import { buildSseUrl } from './url';
+import { parseCloseReason, parsePushPayload } from '@mud/core/sse';
 
 export interface NotifySseHandlers {
   /** 业务消息（已完成 JSON 校验与类型收窄） */
@@ -25,15 +21,6 @@ export interface NotifySseHandlers {
   onReconnected: () => void;
 }
 
-/** 生成本标签页的连接标识：同一页面生命周期内恒定，重连复用 → 服务端幂等替换 */
-export function createConnectionId(): string {
-  const cryptoObj = globalThis.crypto;
-  if (cryptoObj && typeof cryptoObj.randomUUID === 'function') {
-    return cryptoObj.randomUUID();
-  }
-  return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 /**
  * 通知中心的 SSE 组合式：负责令牌联动与事件分派，不做业务状态管理。
  *
@@ -44,12 +31,7 @@ export function createConnectionId(): string {
 export function useNotifySse(handlers: NotifySseHandlers): {
   close: () => void;
 } {
-  const { apiURL, clientId, sseEnable } = useAppConfig(
-    import.meta.env,
-    import.meta.env.PROD,
-  );
   const accessStore = useAccessStore();
-  const connectionId = createConnectionId();
 
   let connection: null | SseConnection = null;
 
@@ -60,7 +42,7 @@ export function useNotifySse(handlers: NotifySseHandlers): {
 
   const start = (token?: null | string) => {
     stop();
-    if (!sseEnable || !token) {
+    if (!runtime.sse.enabled || !token) {
       return;
     }
 
@@ -69,9 +51,7 @@ export function useNotifySse(handlers: NotifySseHandlers): {
     /** 本次连接实例是否发生过失败（首次建连失败后恢复同样需要补拉） */
     let failed = false;
 
-    connection = createSseConnection({
-      headers: { Authorization: `Bearer ${token}` },
-      url: buildSseUrl({ apiURL, clientId, connectionId }),
+    connection = runtime.sse.createConnection({
       onError(error) {
         // 可能是可重试的瞬时故障（内部自动退避重连），也可能是凭证失效（已停止重试，交由令牌联动重建）
         failed = true;

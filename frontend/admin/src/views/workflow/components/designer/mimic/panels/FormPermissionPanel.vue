@@ -3,12 +3,8 @@ import type { ChildNodeVo } from '@/api/workflow/designer/model';
 
 import { computed } from 'vue';
 
+import { isKnownPermissionCode, permissionCodeLabel } from '@mud/workflow/core';
 import { CheckboxGroup, Input, RadioGroup, Select } from 'antdv-next';
-
-import {
-  isKnownPermissionCode,
-  permissionCodeLabel,
-} from '../../property/property-format';
 
 defineOptions({ name: 'FormPermissionPanel' });
 

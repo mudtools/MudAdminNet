@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MudAdmin.SharedKernel.Domain;
 
 /// <summary>
@@ -15,6 +17,10 @@ public class R<T>
 
     /// <summary>响应业务数据</summary>
     public T? Data { get; set; }
+
+    /// <summary>稳定字符串错误码；成功或旧错误响应不序列化该字段。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ErrorCode { get; set; }
 }
 
 /// <summary>
@@ -43,6 +49,10 @@ public static class R
 
     /// <summary>失败（自定义业务码 + 提示）</summary>
     public static R<object?> Fail(int code, string msg) => new() { Code = code, Msg = msg };
+
+    /// <summary>失败（数字业务码 + 稳定字符串错误码 + 提示）</summary>
+    public static R<object?> Fail(int code, string msg, string? errorCode)
+        => new() { Code = code, Msg = msg, ErrorCode = errorCode };
 
     /// <summary>警告（自定义提示）</summary>
     public static R<T> Warn<T>(string msg) => new() { Code = HttpStatus.Warn, Msg = msg };

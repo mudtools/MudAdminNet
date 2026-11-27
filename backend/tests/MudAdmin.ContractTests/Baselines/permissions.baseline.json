@@ -145,10 +145,19 @@
       "ai:tool:list"
     ],
     "AiUsageController.Overview": [
-      "ai:model:list"
+      "ai:usage:list"
     ],
     "AuthController.Binding": [
       "<anonymous>"
+    ],
+    "AuthController.EntryConfig": [
+      "<anonymous>"
+    ],
+    "AuthController.EntryExchange": [
+      "<anonymous>"
+    ],
+    "AuthController.EntryTicket": [
+      "<authenticated>"
     ],
     "AuthController.Login": [
       "<anonymous>"
@@ -371,6 +380,9 @@
     ],
     "FlowDesignerController.SaveJson": [
       "workflow:definition:edit"
+    ],
+    "FlowDesignerController.UserOptions": [
+      "workflow:task:list"
     ],
     "FlowEventController.List": [
       "workflow:eventWait:list"
@@ -603,6 +615,9 @@
     "FlowTaskController.GetJumpTaskNode": [
       "workflow:task:list"
     ],
+    "FlowTaskController.GetMobileTask": [
+      "workflow:task:list"
+    ],
     "FlowTaskController.GetNextNodeList": [
       "workflow:task:list"
     ],
@@ -825,6 +840,33 @@
     "SysBillRuleController.Sequence": [
       "system:billRule:query"
     ],
+    "SysBusinessAppController.Add": [
+      "system:business-app:add"
+    ],
+    "SysBusinessAppController.Edit": [
+      "system:business-app:edit"
+    ],
+    "SysBusinessAppController.GetInfo": [
+      "system:business-app:query"
+    ],
+    "SysBusinessAppController.List": [
+      "system:business-app:list"
+    ],
+    "SysBusinessAppController.My": [
+      "<authenticated>"
+    ],
+    "SysBusinessAppController.Offline": [
+      "system:business-app:publish"
+    ],
+    "SysBusinessAppController.Publish": [
+      "system:business-app:publish"
+    ],
+    "SysBusinessAppController.Remove": [
+      "system:business-app:remove"
+    ],
+    "SysBusinessAppController.UpdateMenus": [
+      "system:business-app:edit"
+    ],
     "SysClientController.Add": [
       "system:client:add"
     ],
@@ -981,7 +1023,13 @@
     "SysMenuController.Treeselect": [
       "system:menu:query"
     ],
+    "SysMessageController.BatchMarkRead": [
+      "<authenticated>"
+    ],
     "SysMessageController.GetBox": [
+      "<authenticated>"
+    ],
+    "SysMessageController.MarkRead": [
       "<authenticated>"
     ],
     "SysNoticeController.Add": [
@@ -1218,6 +1266,12 @@
     "SysUserOnlineController.List": [
       "monitor:online:list"
     ],
+    "SysUserOnlineController.RegisterPushToken": [
+      "<authenticated>"
+    ],
+    "SysUserOnlineController.RemovePushToken": [
+      "<authenticated>"
+    ],
     "SysUserOnlineController.RemoveSelf": [
       "<authenticated>"
     ],
@@ -1302,6 +1356,7 @@
     "ai:prompt:remove",
     "ai:tool:edit",
     "ai:tool:list",
+    "ai:usage:list",
     "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",
@@ -1328,6 +1383,12 @@
     "system:billRule:query",
     "system:billRule:remove",
     "system:billRule:reset",
+    "system:business-app:add",
+    "system:business-app:edit",
+    "system:business-app:list",
+    "system:business-app:publish",
+    "system:business-app:query",
+    "system:business-app:remove",
     "system:client:add",
     "system:client:edit",
     "system:client:export",

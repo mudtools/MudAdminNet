@@ -3,96 +3,17 @@
  * 契约红线见 docs/specs/workflow-dingtalk-refactor/spec.md §2：coordinate / ext / @@ 分隔符等格式不可破坏。
  */
 
-/** 流程定义 JSON（源 warm-flow DefJson） */
-/** 流程表单（表单库契约见 api/workflow/form/model.d.ts） */
-import type { FlowFormVo } from '../form/model';
+import type { FlowFormVo, TreeVo } from '@mud/contracts/workflow';
 
-export interface DefJson {
-  /** 雪花 ID 在接口中以字符串返回（LongToStringConverter），避免 JS 精度丢失 */
-  id?: null | number | string;
-  flowCode?: string;
-  flowName?: string;
-  /** 设计器模型（当前仅 MIMIC；CLASSICS 经典画布已移除） */
-  modelValue?: string;
-  category?: string;
-  version?: string;
-  /** 0未发布 1已发布 9已失效 */
-  isPublish?: number;
-  /** Y是 N否 */
-  formCustom?: string;
-  formPath?: string;
-  listenerType?: string;
-  listenerPath?: string;
-  ext?: string;
-  createBy?: string;
-  updateBy?: string;
-  nodeList: NodeJson[];
-  /** 仅流程图接口返回 */
-  instance?: unknown;
-  /** 仅流程图接口返回：未办理/待办理/已办理 三原色 */
-  chartStatusColor?: string[];
-  /** 仅流程图接口返回 */
-  topTextShow?: boolean;
-  /** 仅设计器 query-def 返回 */
-  categoryList?: TreeVo[];
-  /** 仅设计器 query-def 返回；来自表单库已发布表单（在线表单绑定下拉） */
-  formPathList?: TreeVo[];
-  /** 仅流程图接口返回 */
-  topText?: string;
-}
-
-/** 流程节点 JSON（源 warm-flow NodeJson） */
-export interface NodeJson {
-  /** 0开始 1中间 2结束 3互斥网关 4并行网关 5包容网关 */
-  nodeType?: number;
-  nodeCode?: string;
-  nodeName?: string;
-  /** 办理人表达式，多个用 @@ 隔开 */
-  permissionFlag?: string;
-  nodeRatio?: string;
-  coordinate?: string;
-  anyNodeSkip?: string;
-  listenerType?: string;
-  listenerPath?: string;
-  formCustom?: string;
-  formPath?: string;
-  /** [{code,value}] JSON 字符串 */
-  ext?: string;
-  eventType?: string;
-  eventName?: string;
-  attachedToNodeCode?: string;
-  interrupting?: string;
-  createBy?: string;
-  updateBy?: string;
-  skipList: SkipJson[];
-  /** 仅流程图接口返回：0未办理 1待办理 2已办理 */
-  status?: number;
-  /** 仅流程图接口返回 */
-  promptContent?: PromptContentVo;
-}
-
-/** 流程图悬浮提示 */
-export interface PromptContentVo {
-  info: PromptInfoItemVo[];
-}
-
-export interface PromptInfoItemVo {
-  prefix?: string;
-  content?: string;
-}
-
-/** 节点跳转 JSON（源 warm-flow SkipJson） */
-export interface SkipJson {
-  nowNodeCode?: string;
-  nextNodeCode?: string;
-  skipName?: string;
-  /** PASS审批通过 REJECT退回 */
-  skipType?: string;
-  skipCondition?: string;
-  coordinate?: string;
-  createBy?: string;
-  updateBy?: string;
-}
+export type {
+  DefJson,
+  FlowFormVo,
+  NodeJson,
+  PromptContentVo,
+  PromptInfoItemVo,
+  SkipJson,
+  TreeVo,
+} from '@mud/contracts/workflow';
 
 /** 办理人列表查询参数 */
 export interface HandlerQueryBo {
@@ -131,14 +52,6 @@ export interface HandlerFeedBackVo {
   handlerName?: null | string;
 }
 
-/** 树节点 */
-export interface TreeVo {
-  id?: string;
-  name?: string;
-  parentId?: string;
-  children: TreeVo[];
-}
-
 /** 节点扩展属性页签 */
 export interface NodeExtVo {
   code?: string;
@@ -173,8 +86,6 @@ export interface ListenerVo {
   path?: string;
   description?: string;
 }
-
-export type { FlowFormVo };
 
 /** 表单执行视图 */
 export interface FlowExecuteVo {

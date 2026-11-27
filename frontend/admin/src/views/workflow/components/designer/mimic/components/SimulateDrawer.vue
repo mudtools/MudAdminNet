@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import type { WorkflowSimulationResult } from '@/api/workflow/definition';
-
-import type { FlowDocument, FlowStep } from '../model/types';
+import type { FlowDocument, FlowStep } from '@mud/workflow/core';
 
 import { computed, ref, watch } from 'vue';
 
 import { workflowDefinitionSimulate } from '@/api/workflow/definition';
+import { SUGGESTED_VARIABLES } from '@mud/workflow/core';
 import { Button, Drawer, Input, Spin, Tag } from 'antdv-next';
-
-import { SUGGESTED_VARIABLES } from '../model/variables';
 
 defineOptions({ name: 'SimulateDrawer' });
 

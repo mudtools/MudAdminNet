@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import type { ConditionParts, ConditionType } from '../model/condition';
+import type { ConditionParts, ConditionType } from '@mud/workflow/core';
 
 import { computed, ref, watch } from 'vue';
-
-import { Button, Input, InputNumber, Select, TextArea } from 'antdv-next';
 
 import {
   buildCondition,
   conditionSummary,
   isComparisonType,
   isExpressionType,
+  mergeVariableOptions,
   parseCondition,
   validateConditionDsl,
-} from '../model/condition';
-import { mergeVariableOptions, variableType } from '../model/variables';
+  variableType,
+} from '@mud/workflow/core';
+import { Button, Input, InputNumber, Select, TextArea } from 'antdv-next';
 
 defineOptions({ name: 'ConditionEditor' });
 

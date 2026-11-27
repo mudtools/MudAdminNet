@@ -1,9 +1,12 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 
@@ -14,12 +17,14 @@ namespace MudAdmin.Identity;
 /// 经用户令牌索引（login_user_tokens:{userId}）定位全部会话，撤销走 ITokenService.RevokeAsync
 /// 并广播 session-revoked（SSE 按令牌联动关闭），刷新经 ILoginUserBuilder 重建快照并保留令牌三元组与剩余 TTL。
 /// </summary>
-public sealed class UserSessionManager(
+public sealed partial class UserSessionManager(
     ICacheStore cache,
     ITokenService tokenService,
     IFreeSql fsql,
     ILoginUserBuilder loginUserBuilder,
-    IPubSubBus bus) : IUserSessionManager
+    IPubSubBus bus,
+    IUserDeviceStore devices,
+    ILogger<UserSessionManager> logger) : IUserSessionManager
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
@@ -39,6 +44,8 @@ public sealed class UserSessionManager(
         {
             await tokenService.RevokeRefreshTokenAsync(refreshToken, ct);
         }
+
+        await RemovePushTokensAsync(() => devices.DeleteByUserAsync(userId, ct));
     }
 
     public async Task RevokeByTokenAsync(string accessToken, CancellationToken ct = default)
@@ -50,7 +57,24 @@ public sealed class UserSessionManager(
         {
             await bus.PublishAsync(TokenConstants.SessionRevokedTopic,
                 JsonSerializer.Serialize(new SessionRevoked(userId, accessToken), WebJson), ct);
+            if (!string.IsNullOrEmpty(session.DeviceId)
+                && (await cache.SetMembersAsync(TokenService.DeviceAccessIndexKey(userId, session.DeviceId), ct)).Count == 0)
+            {
+                await RemovePushTokensAsync(() => devices.DeleteByDeviceAsync(userId, session.DeviceId, ct));
+            }
         }
+    }
+
+    public async Task RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl,
+        CancellationToken ct = default)
+    {
+        var tokens = await tokenService.RevokeByDeviceAsync(userId, deviceId, revokedMarkerTtl, ct);
+        foreach (var token in tokens)
+        {
+            await bus.PublishAsync(TokenConstants.SessionRevokedTopic,
+                JsonSerializer.Serialize(new SessionRevoked(userId, token), WebJson), ct);
+        }
+        await RemovePushTokensAsync(() => devices.DeleteByDeviceAsync(userId, deviceId, ct));
     }
 
     public async Task RefreshByUserAsync(long userId, CancellationToken ct = default)
@@ -119,10 +143,28 @@ public sealed class UserSessionManager(
         => fsql.Select<SysUserRole>().Where(a => a.RoleId == roleId).ToListAsync(a => a.UserId, ct);
 
     /// <summary>撤销会话并逐令牌广播（SSE 各节点按 (userId, token) 关闭匹配连接）</summary>
+    private async Task RemovePushTokensAsync(Func<Task> remove)
+    {
+        try
+        {
+            await remove();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.PushTokenCleanupFailed(logger, ex.GetType().Name);
+        }
+    }
+
     private async Task RevokeAndNotifyAsync(long userId, string token, CancellationToken ct)
     {
         await tokenService.RevokeAsync(token, ct);
         await bus.PublishAsync(TokenConstants.SessionRevokedTopic,
             JsonSerializer.Serialize(new SessionRevoked(userId, token), WebJson), ct);
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "会话撤销后的设备推送令牌清理失败（异常 {ExceptionType}）")]
+        public static partial void PushTokenCleanupFailed(ILogger logger, string exceptionType);
     }
 }

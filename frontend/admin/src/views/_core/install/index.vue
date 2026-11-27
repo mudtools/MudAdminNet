@@ -20,8 +20,8 @@ import {
   testInstallRedisApi,
   verifyInstallTokenApi,
 } from '@/api/install';
-import { LOGIN_PATH } from '@/constants';
 import { invalidateInstallStatusCache } from '@/router/guard';
+import { LOGIN_PATH } from '@mud/foundation';
 import { Button, Checkbox, Input, InputPassword, RadioGroup } from 'antdv-next';
 
 defineOptions({ name: 'Install' });

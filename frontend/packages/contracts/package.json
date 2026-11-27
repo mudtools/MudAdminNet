@@ -1,0 +1,44 @@
+{
+  "name": "@mud/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./http": {
+      "types": "./src/http/index.d.ts",
+      "default": "./src/http/index.ts"
+    },
+    "./sse": {
+      "types": "./src/sse/index.d.ts",
+      "default": "./src/sse/index.ts"
+    },
+    "./workflow": {
+      "types": "./src/workflow.d.ts",
+      "default": "./src/workflow.ts"
+    }
+  },
+  "dependencies": {
+    "@alova/adapter-axios": "catalog:",
+    "@mud/foundation": "workspace:*",
+    "alova": "catalog:",
+    "axios": "catalog:",
+    "qs": "catalog:"
+  },
+  "devDependencies": {
+    "@types/qs": "catalog:",
+    "@vben/tsconfig": "workspace:*",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

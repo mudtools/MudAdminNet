@@ -7,6 +7,16 @@ import type {
 
 import { computed } from 'vue';
 
+import {
+  ApartmentOutlined,
+  ApiOutlined,
+  ClearOutlined,
+  PictureOutlined,
+  RobotOutlined,
+  ToolOutlined,
+  UndoOutlined,
+  WarningOutlined,
+} from '@antdv-next/icons';
 import { Button, Select, Tag } from 'antdv-next';
 
 const props = defineProps<{
@@ -57,16 +67,29 @@ const agentSelectOptions = computed(() =>
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
-        <span class="text-base font-medium">AI 助手</span>
-        <Tag v-if="config?.multiAgent" color="purple">多智能体</Tag>
+        <span class="flex items-center gap-1.5 text-base font-medium">
+          <RobotOutlined class="text-primary" />
+          AI 助手
+        </span>
+        <Tag v-if="config?.multiAgent" color="purple">
+          <template #icon><ApartmentOutlined /></template>
+          多智能体
+        </Tag>
         <Tag
           v-if="selectedModel && !selectedModel.supportsTools"
           color="orange"
         >
+          <template #icon><ToolOutlined /></template>
           当前模型不调用工具
         </Tag>
-        <Tag v-if="config?.tools.length">{{ config.tools.length }} 个工具</Tag>
-        <Tag v-if="selectedModel?.supportsVision" color="blue">支持图片</Tag>
+        <Tag v-if="config?.tools.length">
+          <template #icon><ApiOutlined /></template>
+          {{ config.tools.length }} 个工具
+        </Tag>
+        <Tag v-if="selectedModel?.supportsVision" color="blue">
+          <template #icon><PictureOutlined /></template>
+          支持图片
+        </Tag>
         <span
           v-if="config?.maxMessages"
           class="text-muted-foreground text-xs whitespace-nowrap"
@@ -88,12 +111,14 @@ const agentSelectOptions = computed(() =>
           type="link"
           @click="emit('revokeConsent')"
         >
+          <template #icon><UndoOutlined /></template>
           撤回附件同意
         </Button>
         <Button
           :disabled="streaming || messageCount === 0"
           @click="emit('clear')"
         >
+          <template #icon><ClearOutlined /></template>
           清空对话
         </Button>
         <Select
@@ -115,8 +140,12 @@ const agentSelectOptions = computed(() =>
         />
       </div>
     </div>
-    <div v-if="degradedFrom" class="text-xs text-orange-500">
-      模型调用失败，已降级到 {{ modelLabel }}
+    <div
+      v-if="degradedFrom"
+      class="flex items-center gap-1 text-xs text-orange-500"
+    >
+      <WarningOutlined />
+      <span>模型调用失败，已降级到 {{ modelLabel }}</span>
     </div>
   </div>
 </template>

@@ -20,6 +20,7 @@ import {
 } from '@/api/system/dict/dict-data';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
+import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -39,11 +40,10 @@ import { VxeGrid } from 'vxe-table';
 import { emitter } from '../mitt';
 import { columns } from './data';
 import dictDataModal from './dict-data-modal.vue';
-import DictDataSearchForm from './dict-data-search.vue';
 
 const dictType = ref('');
 
-const searchFormRef = ref<InstanceType<typeof DictDataSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
 const { hasAccessByCodes } = useAccess();
 
@@ -247,8 +247,10 @@ function syncCheckedRows() {
     :delay="300"
   >
     <div class="flex h-full flex-col gap-3">
-      <DictDataSearchForm
+      <SearchForm
         ref="searchFormRef"
+        compact
+        :fields="[]"
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
       >
@@ -273,7 +275,7 @@ function syncCheckedRows() {
             <a-button :icon="h(MoreOutlined)">更多</a-button>
           </Dropdown>
         </template>
-      </DictDataSearchForm>
+      </SearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"

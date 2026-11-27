@@ -1,0 +1,137 @@
+import type { AuthLoginResult, LoginParams } from '@/api';
+import type { BasicUserInfo } from '@mud/foundation';
+
+import { ref } from 'vue';
+import { useRouter } from 'vue-router';
+
+import { exchangeEntryTicket, getUserInfo, login, logout } from '@/api';
+import { preferences } from '@/core/preferences';
+import { runtime } from '@/runtime';
+import { BusinessException } from '@mud/contracts/http';
+import { LOGIN_PATH } from '@mud/foundation';
+import { useUserStore } from '@mud/stores';
+import { message } from 'antdv-next';
+import { defineStore } from 'pinia';
+
+import { useAccessStore } from './modules';
+import { resetAllStores } from './setup';
+
+export const useAuthStore = defineStore('auth', () => {
+  const accessStore = useAccessStore();
+  const userStore = useUserStore();
+  const router = useRouter();
+  const loginLoading = ref(false);
+
+  async function fetchUserInfo() {
+    const response = await getUserInfo();
+    if (!response.user) {
+      throw new Error('获取用户信息失败。');
+    }
+    const userInfo: BasicUserInfo = {
+      avatar: response.user.avatarUrl ?? '',
+      avatarUrl: response.user.avatarUrl ?? '',
+      email: response.user.email ?? '',
+      permissions: response.permissions ?? [],
+      realName: response.user.realName ?? response.user.nickName,
+      roles: response.roles ?? [],
+      userId: response.user.userId,
+      username: response.user.userName,
+    };
+    userStore.setUserInfo(userInfo);
+    accessStore.setAccessCodes(userInfo.permissions);
+    return userInfo;
+  }
+
+  async function discardUninitializedSession() {
+    runtime.sse.stopListening();
+    try {
+      await logout();
+    } catch (error) {
+      console.error('登录初始化失败，服务端会话撤销失败。', error);
+    } finally {
+      resetAllStores();
+    }
+  }
+
+  async function acceptLoginResult(result: AuthLoginResult) {
+    if (!result?.access_token) {
+      throw new Error('登录响应缺少访问令牌。');
+    }
+    if (result.client_id !== runtime.clientId) {
+      throw new BusinessException(403, '当前账号无权访问业务工作台。');
+    }
+    accessStore.setAccessToken(result.access_token);
+    try {
+      await fetchUserInfo();
+    } catch (error) {
+      console.error('工作台初始化失败。', error);
+      await discardUninitializedSession();
+      throw new BusinessException(
+        503,
+        '登录已完成，但工作台初始化失败，请重新登录。',
+      );
+    }
+    try {
+      await router.push(preferences.app.defaultHomePath);
+    } catch (error) {
+      console.error(error);
+      throw new BusinessException(
+        502,
+        '登录已完成，但页面跳转失败，请刷新重试。',
+      );
+    }
+  }
+
+  async function authLogin(params: LoginParams) {
+    loginLoading.value = true;
+    try {
+      await acceptLoginResult(await login(params));
+    } finally {
+      loginLoading.value = false;
+    }
+  }
+
+  async function exchangeLogin(ticket: string, deviceId?: string) {
+    loginLoading.value = true;
+    try {
+      await acceptLoginResult(await exchangeEntryTicket(ticket, deviceId));
+    } finally {
+      loginLoading.value = false;
+    }
+  }
+
+  async function clearExpiredSession() {
+    runtime.sse.stopListening();
+    resetAllStores();
+    await router.replace({ path: LOGIN_PATH });
+  }
+
+  async function signOut(redirect = true) {
+    // 先摘除本页监听，避免服务端撤销广播再次触发会话失效清理。
+    runtime.sse.stopListening();
+    try {
+      await logout();
+    } catch (error) {
+      console.error(error);
+      message.error('退出失败，服务端会话尚未撤销，请检查网络后重试。');
+      return false;
+    }
+    resetAllStores();
+    await router.replace({
+      path: LOGIN_PATH,
+      query: redirect
+        ? { redirect: encodeURIComponent(router.currentRoute.value.fullPath) }
+        : {},
+    });
+    return true;
+  }
+
+  return {
+    authLogin,
+    clearExpiredSession,
+    exchangeLogin,
+    fetchUserInfo,
+    loginLoading,
+    signOut,
+  };
+});

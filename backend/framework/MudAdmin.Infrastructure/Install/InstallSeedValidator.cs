@@ -37,6 +37,24 @@ public static class InstallSeedValidator
             {
                 errors.Add($"模块 {moduleName} 的菜单 {menu.Name}（{menu.Id}）父级 {menu.ParentId} 不存在");
             }
+
+            if (menu.Type == "F")
+            {
+                continue;
+            }
+
+            if (menu.Domain is not (MenuSeed.AdminDomain or MenuSeed.BizDomain))
+            {
+                errors.Add($"模块 {moduleName} 的菜单 {menu.Name}（{menu.Id}）域 {menu.Domain} 非法");
+            }
+            if (menu.BusinessAppId is { } appId && (appId <= 0 || menu.Domain != MenuSeed.BizDomain))
+            {
+                errors.Add($"模块 {moduleName} 的菜单 {menu.Name}（{menu.Id}）只能以业务域挂载到有效业务应用");
+            }
+            if (menu.Mobile && menu.Domain != MenuSeed.BizDomain)
+            {
+                errors.Add($"模块 {moduleName} 的菜单 {menu.Name}（{menu.Id}）为移动端菜单但不是业务域");
+            }
         }
 
         var dictTypeIds = new HashSet<long>();

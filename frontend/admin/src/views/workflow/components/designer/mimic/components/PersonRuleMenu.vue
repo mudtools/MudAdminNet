@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import type { PersonRule } from '../model/person';
+import type { PersonRule } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
+import { PERSON_RULES } from '@mud/workflow/core';
 import { Button, Tooltip } from 'antdv-next';
-
-import { PERSON_RULES } from '../model/person';
 
 defineOptions({ name: 'PersonRuleMenu' });
 

@@ -43,20 +43,20 @@ public sealed partial class XcxAuthStrategy(
 
         try
         {
-            var (loginVo, userName) = await AuthenticateAsync(clientId, appid, xcxCode, ct);
+            var (loginVo, userName) = await AuthenticateAsync(body, clientId, appid, xcxCode, ct);
             // 成功日志用户名取装配结果（入参 appid 是小程序标识，不是账号）
-            await TryPublishLoginEventAsync(userName, clientId, "0", "登录成功");
+            await TryPublishLoginEventAsync(userName, clientId, body.DeviceType, "0", "登录成功");
             return loginVo;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 失败时账号尚不可知：保留提交标识，Msg 携带平台名
-            await TryPublishLoginEventAsync(appid, clientId, "1", $"[xcx] {ex.Message}");
+            await TryPublishLoginEventAsync(appid, clientId, body.DeviceType, "1", $"[xcx] {ex.Message}");
             throw;
         }
     }
 
-    private async Task<(LoginVo Vo, string? UserName)> AuthenticateAsync(string clientId, string? appid, string? xcxCode, CancellationToken ct)
+    private async Task<(LoginVo Vo, string? UserName)> AuthenticateAsync(LoginBody body, string clientId, string? appid, string? xcxCode, CancellationToken ct)
     {
         // 1) 参数校验（源 @NotBlank）
         if (string.IsNullOrWhiteSpace(xcxCode))
@@ -98,19 +98,19 @@ public sealed partial class XcxAuthStrategy(
         }
 
         // 5) 装配 LoginUser（openid 随会话快照保存）+ 签发令牌（openid 回传前端）
-        var loginUser = await loginUserBuilder.BuildAsync(user, clientId, options.Value.DefaultDeviceType, ct)
+        var loginUser = await loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
         await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
         loginUser.OpenId = openid;
 
-        var loginVo = await tokenIssuer.IssueAsync(loginUser, clientId, ct);
+        var loginVo = await tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct);
         loginVo.Openid = openid;
         return (loginVo, loginUser.Username);
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果</summary>
-    private Task TryPublishLoginEventAsync(string? appid, string clientId, string status, string message)
-        => LoginEventPublisher.TryPublishAsync(mediator, clientInfo, options.Value, timeProvider, logger,
+    private Task TryPublishLoginEventAsync(string? appid, string clientId, string? deviceType, string status, string message)
+        => LoginEventPublisher.TryPublishAsync(mediator, clientInfo, deviceType ?? options.Value.DefaultDeviceType, timeProvider, logger,
             appid, clientId, status, message);
 
 }

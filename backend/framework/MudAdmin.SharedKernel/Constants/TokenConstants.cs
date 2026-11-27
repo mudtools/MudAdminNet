@@ -37,6 +37,21 @@ public static class TokenConstants
     /// <summary>设备类型 claim</summary>
     public const string DeviceClaim = "device";
 
+    /// <summary>设备实例 claim</summary>
+    public const string DeviceIdClaim = "device_id";
+
+    /// <summary>客户端版本 claim</summary>
+    public const string ClientVersionClaim = "client_version";
+
+    /// <summary>设备会话索引前缀</summary>
+    public const string DeviceAccessTokensPrefix = "device_access_tokens:";
+
+    /// <summary>设备刷新令牌索引前缀</summary>
+    public const string DeviceRefreshTokensPrefix = "device_refresh_tokens:";
+
+    /// <summary>设备撤销标记前缀</summary>
+    public const string DeviceRevokedPrefix = "device_revoked:";
+
     /// <summary>用户ID claim</summary>
     public const string UserIdClaim = "userId";
 

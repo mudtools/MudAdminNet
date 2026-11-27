@@ -1,4 +1,4 @@
-import { serializeQueryParams } from '@/utils/http/query';
+import { serializeQueryParams } from '@mud/contracts/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));

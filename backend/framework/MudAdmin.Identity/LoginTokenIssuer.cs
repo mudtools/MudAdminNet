@@ -1,66 +1,96 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Identity;
 
-/// <summary>
-/// 登录令牌签发辅助（各登录策略共用：签发 access/refresh → 写 Redis 会话与 refresh 记录 → 组装 LoginVo）。
-/// 源端对应 LoginHelper.login + StpUtil 后处理；职责与 PasswordAuthStrategy 的原内联逻辑一致，抽离供 sms/email/social/xcx 复用。
-/// <para>
-/// 同时是"登录成功"的唯一漏斗：登录欢迎票据在这里写入，因此新增登录方式只要走本类就不会漏推欢迎消息
-/// （刷新令牌不经本类 → 天然不重复推，见 docs/login-welcome-push-plan.md ADR-3）。
-/// </para>
-/// </summary>
+/// <summary>登录令牌签发辅助；欢迎消息仅由密码等登录入口触发，入口兑换不重复推送。</summary>
 public sealed partial class LoginTokenIssuer(
     ITokenService tokenService,
-    IOptions<AuthOptions> options,
     TimeProvider timeProvider,
     ICacheStore cache,
+    IClientPolicyReader clientPolicyReader,
     ILogger<LoginTokenIssuer> logger)
 {
-    /// <summary>票据有效期（秒）：覆盖"登录 → 首屏加载 → 建连"的慢网尾部，过期即自然丢弃</summary>
     private const int WelcomeTicketTtlSeconds = 120;
 
-    public async Task<LoginVo> IssueAsync(LoginUser loginUser, string clientId, CancellationToken ct = default)
+    public async Task<LoginVo> IssueAsync(LoginUser loginUser, string clientId,
+        string? deviceId, string? clientVersion, CancellationToken ct = default)
     {
-        var auth = options.Value;
+        var policy = await RequirePolicyAsync(clientId, ct);
+        var vo = await IssueCoreAsync(loginUser, clientId, policy, deviceId, clientVersion, ct);
+        await TryIssueWelcomeTicketAsync(loginUser.UserId, ct);
+        return vo;
+    }
 
-        var accessToken = await tokenService.CreateAccessTokenAsync(loginUser, clientId,
-            auth.AccessTokenExpiresSeconds, ct);
+    public async Task<LoginVo> IssueCoreAsync(LoginUser loginUser, string clientId, ClientPolicy policy,
+        string? deviceId, string? clientVersion, CancellationToken ct = default)
+    {
+        var now = timeProvider.GetUtcNow();
+        var accessSeconds = Math.Min(policy.ActiveTimeout, policy.Timeout);
+        var device = NormalizeDeviceId(deviceId, policy.DeviceType);
+        // 令牌 claims 与 session 快照共用 LoginUser，客户端和设备字段必须在签发前就绪。
+        loginUser.ClientId = clientId;
+        loginUser.ClientKey = clientId;
+        loginUser.DeviceType = policy.DeviceType;
+        loginUser.DeviceId = device;
+        loginUser.ClientVersion = clientVersion;
+
+        var accessToken = await tokenService.CreateAccessTokenAsync(loginUser, clientId, accessSeconds, ct);
         var refreshToken = tokenService.CreateRefreshToken();
+        var absoluteExpire = now.AddSeconds(policy.Timeout).ToUnixTimeMilliseconds();
 
         loginUser.Token = accessToken;
         loginUser.RefreshToken = refreshToken;
-        loginUser.ExpireTime = timeProvider.GetUtcNow().ToUnixTimeMilliseconds()
-                               + auth.AccessTokenExpiresSeconds * 1000;
+        loginUser.ExpireTime = now.AddSeconds(accessSeconds).ToUnixTimeMilliseconds();
+        loginUser.AbsoluteExpireTime = absoluteExpire;
 
-        // 会话必须在 Token/RefreshToken/ExpireTime 补齐后写入（登出/续期依赖完整快照）
-        await tokenService.SaveSessionAsync(accessToken, loginUser,
-            TimeSpan.FromSeconds(auth.AccessTokenExpiresSeconds), ct);
+        await tokenService.ClearDeviceRevocationAsync(loginUser.UserId ?? 0, device, ct);
+        await tokenService.SaveSessionAsync(accessToken, loginUser, TimeSpan.FromSeconds(accessSeconds), ct);
         await tokenService.StoreRefreshTokenAsync(refreshToken,
-            new RefreshTokenInfo(loginUser.UserId ?? 0, accessToken, clientId),
-            TimeSpan.FromSeconds(auth.RefreshTokenExpiresSeconds), ct);
-
-        await TryIssueWelcomeTicketAsync(loginUser.UserId, ct);
+            new RefreshTokenInfo(loginUser.UserId ?? 0, accessToken, clientId, policy.Domain,
+                device, clientVersion, absoluteExpire),
+            TimeSpan.FromSeconds(policy.Timeout), ct);
 
         return new LoginVo
         {
             AccessToken = accessToken,
             RefreshToken = refreshToken,
-            ExpireIn = auth.AccessTokenExpiresSeconds,
-            RefreshExpireIn = auth.RefreshTokenExpiresSeconds,
+            ExpireIn = accessSeconds,
+            RefreshExpireIn = policy.Timeout,
             ClientId = clientId,
             Scope = string.Join(",", loginUser.MenuPermission)
         };
     }
 
-    /// <summary>
-    /// 写登录欢迎票据（SSE 建连时 GETDEL 一次性消费）。
-    /// 推送是旁路能力：缓存抖动不得让登录失败，故整体兜底为 Warning 日志。
-    /// </summary>
+    public async Task<ClientPolicy> RequirePolicyAsync(string clientId, CancellationToken ct = default)
+    {
+        var policy = await clientPolicyReader.GetAsync(clientId, ct);
+        if (policy is not { Enabled: true })
+        {
+            throw new ServiceException(ErrorCodes.ClientDisabled, "客户端不存在或已停用");
+        }
+        return policy;
+    }
+
+    private static string NormalizeDeviceId(string? deviceId, string deviceType)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return $"{(deviceType == "app" ? "app" : "web")}-{Guid.NewGuid():N}";
+        }
+        var value = deviceId.Trim();
+        if (value.Length > 128 || value.Any(character => !char.IsAsciiLetterOrDigit(character)
+                                                         && character is not ('-' or '_' or '.' or ':')))
+        {
+            throw new ServiceException("设备标识格式无效");
+        }
+        return value;
+    }
+
     private async Task TryIssueWelcomeTicketAsync(long? userId, CancellationToken ct)
     {
         if (userId is not { } id)
@@ -79,7 +109,6 @@ public sealed partial class LoginTokenIssuer(
         }
     }
 
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "登录欢迎票据写入失败（不影响登录结果）：userId={UserId}")]

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
+import { permissionSummary } from '@mud/workflow/core';
+
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { permissionSummary } from '../model/summary';
 import NodeCardShell from './NodeCardShell.vue';
 
 defineOptions({ name: 'ApplicantCard' });

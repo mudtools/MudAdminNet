@@ -1,0 +1,225 @@
+<script setup lang="ts">
+import type {
+  BusinessApp,
+  BusinessAppScope,
+} from '@/api/system/business-app/model';
+import type { AntdFormRules } from '@/types/form';
+import type { FormInstance } from 'antdv-next';
+
+import { computed, ref } from 'vue';
+
+import {
+  businessAppAdd,
+  businessAppInfo,
+  businessAppUpdate,
+  normalizeScope,
+} from '@/api/system/business-app';
+import { useVbenModal } from '@/components';
+import {
+  FormInput as Input,
+  FormSelect as Select,
+  FormTextArea as TextArea,
+} from '@/components/global/form';
+import { $t } from '@/locales';
+import { cloneDeep } from '@/utils';
+import { useBeforeCloseDiff } from '@/utils/popup';
+import { formLabelCol } from '@mud/foundation';
+import { Form, FormItem } from 'antdv-next';
+
+import ScopeEditor from './scope-editor.vue';
+import { useUserOptions } from './user-options';
+
+const emit = defineEmits<{ reload: [] }>();
+
+const isUpdate = ref(false);
+const title = computed(() =>
+  isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add'),
+);
+
+interface FormData {
+  code: string;
+  description: string;
+  id?: number | string;
+  name: string;
+  ownerUserId?: number | string;
+  version?: number;
+}
+
+function getDefaultValues(): FormData {
+  return {
+    code: '',
+    description: '',
+    id: undefined,
+    name: '',
+    ownerUserId: undefined,
+    version: undefined,
+  };
+}
+
+const formData = ref<FormData>(getDefaultValues());
+const scopes = ref<BusinessAppScope[]>([]);
+const formInstance = ref<FormInstance>();
+
+const {
+  loadByIds: loadOwner,
+  loading: ownerLoading,
+  options: ownerOptions,
+  search: searchOwner,
+} = useUserOptions();
+
+const formRules = ref<AntdFormRules<FormData>>({
+  code: [
+    { required: true, message: $t('ui.formRules.required') },
+    {
+      max: 64,
+      message: '应用编码长度不能超过 64 个字符',
+      trigger: 'blur',
+    },
+  ],
+  name: [
+    { required: true, message: $t('ui.formRules.required') },
+    {
+      max: 50,
+      message: '应用名称长度不能超过 50 个字符',
+      trigger: 'blur',
+    },
+  ],
+  ownerUserId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
+});
+
+function customFormValueGetter() {
+  return JSON.stringify({ form: formData.value, scopes: scopes.value });
+}
+
+const { markInitialized, onBeforeClose, resetInitialized } = useBeforeCloseDiff(
+  {
+    currentGetter: customFormValueGetter,
+    initializedGetter: customFormValueGetter,
+  },
+);
+
+const [BasicModal, modalApi] = useVbenModal({
+  onBeforeClose,
+  onClosed: handleClosed,
+  onConfirm: handleConfirm,
+  async onOpenChange(isOpen) {
+    if (!isOpen) {
+      return null;
+    }
+    modalApi.modalLoading(true);
+    try {
+      const { id } = modalApi.getData() as { id?: number | string };
+      isUpdate.value = !!id;
+      if (isUpdate.value && id) {
+        const record = await businessAppInfo(id);
+        formData.value = {
+          code: record.code ?? '',
+          description: record.description ?? '',
+          id: record.id,
+          name: record.name ?? '',
+          ownerUserId: record.ownerUserId
+            ? String(record.ownerUserId)
+            : undefined,
+          version: record.version,
+        };
+        scopes.value = cloneDeep(record.scopes ?? []);
+        if (formData.value.ownerUserId) {
+          await loadOwner([formData.value.ownerUserId]);
+        }
+      } else {
+        formData.value = getDefaultValues();
+        scopes.value = [];
+      }
+      await markInitialized();
+    } finally {
+      modalApi.modalLoading(false);
+    }
+  },
+});
+
+async function handleConfirm() {
+  try {
+    modalApi.lock(true);
+    await formInstance.value?.validate();
+    const data: Partial<BusinessApp> = {
+      ...formData.value,
+      scopes: normalizeScope(scopes.value),
+    };
+    await (isUpdate.value ? businessAppUpdate(data) : businessAppAdd(data));
+    resetInitialized();
+    emit('reload');
+    modalApi.close();
+  } catch (error) {
+    console.error(error);
+  } finally {
+    modalApi.lock(false);
+  }
+}
+
+async function handleClosed() {
+  formData.value = getDefaultValues();
+  scopes.value = [];
+  formInstance.value?.resetFields();
+  resetInitialized();
+}
+</script>
+
+<template>
+  <BasicModal :title="title" :width="760">
+    <Form
+      ref="formInstance"
+      :label-col="formLabelCol(140)"
+      :model="formData"
+      class="grid grid-cols-1 gap-x-4 lg:grid-cols-2"
+    >
+      <FormItem
+        label="应用编码"
+        name="code"
+        :rules="formRules.code"
+        tooltip="创建后不可修改，作为永久唯一标识"
+      >
+        <Input
+          allow-clear
+          class="w-full"
+          :disabled="isUpdate"
+          placeholder="如 contract-portal"
+          v-model:value="formData.code"
+        />
+      </FormItem>
+      <FormItem label="应用名称" name="name" :rules="formRules.name">
+        <Input allow-clear class="w-full" v-model:value="formData.name" />
+      </FormItem>
+      <FormItem
+        label="负责人"
+        name="ownerUserId"
+        :rules="formRules.ownerUserId"
+        tooltip="仅用于标识负责人，不构成数据权限"
+      >
+        <Select
+          allow-clear
+          class="w-full"
+          :filter-option="false"
+          :loading="ownerLoading"
+          :options="ownerOptions"
+          placeholder="输入昵称/账号搜索用户"
+          show-search
+          v-model:value="formData.ownerUserId"
+          @search="searchOwner"
+        />
+      </FormItem>
+      <FormItem label="应用描述" name="description" class="lg:col-span-2">
+        <TextArea
+          allow-clear
+          class="w-full"
+          :maxlength="500"
+          :rows="3"
+          show-count
+          v-model:value="formData.description"
+        />
+      </FormItem>
+      <FormItem label="可见范围" class="lg:col-span-2">
+        <ScopeEditor v-model="scopes" />
+      </FormItem>
+    </Form>
+  </BasicModal>
+</template>

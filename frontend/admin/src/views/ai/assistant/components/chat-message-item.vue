@@ -3,6 +3,17 @@ import type { AiChatBubble } from '../hooks/use-ai-chat';
 
 import { nextTick, ref } from 'vue';
 
+import {
+  CheckOutlined,
+  CloseOutlined,
+  CopyOutlined,
+  EditOutlined,
+  ExclamationCircleOutlined,
+  FileImageOutlined,
+  FileTextOutlined,
+  ReloadOutlined,
+  SendOutlined,
+} from '@antdv-next/icons';
 import { Alert, Button, Image, Tag, TextArea } from 'antdv-next';
 
 import ChatCitations from './chat-citations.vue';
@@ -83,8 +94,12 @@ function submitEdit() {
             @keydown.enter.exact.prevent="submitEdit"
           />
           <div class="mt-2 flex justify-end gap-2">
-            <Button size="small" @click="cancelEdit">取消</Button>
+            <Button size="small" @click="cancelEdit">
+              <template #icon><CloseOutlined /></template>
+              取消
+            </Button>
             <Button size="small" type="primary" @click="submitEdit">
+              <template #icon><SendOutlined /></template>
               保存并重发
             </Button>
           </div>
@@ -114,6 +129,10 @@ function submitEdit() {
                 :color="file.kind === 'image' ? 'blue' : 'default'"
                 class="max-w-[200px] truncate"
               >
+                <template #icon>
+                  <FileImageOutlined v-if="file.kind === 'image'" />
+                  <FileTextOutlined v-else />
+                </template>
                 {{ file.name || '附件' }}
               </Tag>
             </template>
@@ -124,7 +143,10 @@ function submitEdit() {
             :streaming="streaming"
           />
           <div v-if="item.retrievalPhase === 'no_hit'" class="mt-2">
-            <Tag color="orange">知识库未命中 · 无召回回答</Tag>
+            <Tag color="orange">
+              <template #icon><ExclamationCircleOutlined /></template>
+              知识库未命中 · 无召回回答
+            </Tag>
           </div>
         </template>
 
@@ -136,6 +158,7 @@ function submitEdit() {
             size="small"
             @click="emit('regenerate')"
           >
+            <template #icon><ReloadOutlined /></template>
             重试
           </Button>
         </div>
@@ -153,6 +176,10 @@ function submitEdit() {
         class="mt-1 flex gap-2 text-xs opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
       >
         <Button size="small" type="link" @click="copyContent">
+          <template #icon>
+            <CheckOutlined v-if="copied" />
+            <CopyOutlined v-else />
+          </template>
           {{ copied ? '已复制' : '复制' }}
         </Button>
         <Button
@@ -162,6 +189,7 @@ function submitEdit() {
           type="link"
           @click="emit('regenerate')"
         >
+          <template #icon><ReloadOutlined /></template>
           重新生成
         </Button>
         <Button
@@ -171,6 +199,7 @@ function submitEdit() {
           type="link"
           @click="startEdit"
         >
+          <template #icon><EditOutlined /></template>
           编辑
         </Button>
       </div>

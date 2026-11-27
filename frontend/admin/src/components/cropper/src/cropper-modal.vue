@@ -3,10 +3,10 @@ import type { CropendResult, Cropper } from './typing';
 
 import { ref } from 'vue';
 
-import { useVbenModal } from '@/core/ui/popup';
 import { $t } from '@/locales';
-import { cn } from '@/utils/cn';
 import { dataURLtoBlob } from '@/utils/file/base64Conver';
+import { cn } from '@mud/foundation';
+import { useVbenModal } from '@mud/ui/popup';
 import { Avatar, Space, Tooltip, Upload } from 'antdv-next';
 import { isFunction } from 'lodash-es';
 

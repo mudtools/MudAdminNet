@@ -6,12 +6,12 @@ import { ref, useTemplateRef } from 'vue';
 
 import { roleSelectAll, roleUnallocatedList } from '@/api/system/role';
 import { useVbenDrawer } from '@/components';
+import { SearchForm } from '@/components/table';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
-import RoleAssignSearchForm from './role-assign-search.vue';
 
 const emit = defineEmits<{ reload: [] }>();
 const drawerRoleId = ref('');
@@ -21,7 +21,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
   destroyOnClose: true,
 });
 
-const searchFormRef = ref<InstanceType<typeof RoleAssignSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 const searchParams = ref<Record<string, any>>({});
 const tableLoading = ref(false);
 const gridOptions = withDefaultVxeGridOptions<User>({
@@ -118,8 +118,9 @@ async function reload(params: Record<string, any> = {}) {
 <template>
   <BasicDrawer :size="600" title="选择用户">
     <div class="flex h-full flex-col gap-3">
-      <RoleAssignSearchForm
+      <SearchForm
         ref="searchFormRef"
+        :fields="[]"
         @submit="handleSearch"
         @reset="handleSearchReset"
       />

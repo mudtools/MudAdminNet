@@ -7,10 +7,10 @@ import { h } from 'vue';
 
 import { JsonPreview } from '@/components';
 import { DictTag } from '@/components/dict';
-import { IconifyIcon, VbenIcon } from '@/icons';
+import { cn } from '@mud/foundation';
+import { IconifyIcon, VbenIcon } from '@mud/ui/icons';
 import { Tag } from 'antdv-next';
 
-import { cn } from './cn';
 import { getDictOptions } from './dict';
 
 /**

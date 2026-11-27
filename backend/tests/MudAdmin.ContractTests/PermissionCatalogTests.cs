@@ -58,20 +58,26 @@ public sealed class PermissionCatalogTests
         "TestDemoController.Update",
 
         // 所有登录用户均需要的全局能力。
+        "AuthController.EntryTicket",
         "FlowCategoryController.CategoryTree",
         "SseController.Connect",
         "SysAboutController.Info",
+        "SysBusinessAppController.My",
         "SysConfigController.GetConfigKey",
         "SysDictDataController.DictType",
         "SysDictTypeController.Optionselect",
         "SysMenuController.GetRouters",
+        "SysMessageController.BatchMarkRead",
         "SysMessageController.GetBox",
+        "SysMessageController.MarkRead",
         "SysSocialController.List",
         "SysUserController.Profile",
         "SysUserController.UpdateAvatar",
         "SysUserController.UpdateProfile",
         "SysUserController.UpdatePwd",
         "SysUserOnlineController.GetInfo",
+        "SysUserOnlineController.RegisterPushToken",
+        "SysUserOnlineController.RemovePushToken",
         "SysUserOnlineController.RemoveSelf",
 
         // 流程设计器只读元数据与附件上传（具体实例/任务数据仍由应用层对象守卫保护）。

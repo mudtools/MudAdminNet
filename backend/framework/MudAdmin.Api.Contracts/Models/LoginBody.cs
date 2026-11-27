@@ -12,6 +12,15 @@ public class LoginBody
     /// <summary>客户端id</summary>
     public string? ClientId { get; set; }
 
+    /// <summary>设备类型（pc/app/xcx）</summary>
+    public string? DeviceType { get; set; }
+
+    /// <summary>设备实例标识</summary>
+    public string? DeviceId { get; set; }
+
+    /// <summary>客户端版本</summary>
+    public string? ClientVersion { get; set; }
+
     /// <summary>授权类型（password/sms/email/social/xcx）</summary>
     public string? GrantType { get; set; }
 

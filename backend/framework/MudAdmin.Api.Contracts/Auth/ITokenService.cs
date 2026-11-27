@@ -33,6 +33,12 @@ public interface ITokenService
     /// <summary>按 token 加载会话（JwtBearer OnTokenValidated 调用；不存在即 401）</summary>
     Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default);
 
+    /// <summary>撤销指定设备的全部会话与刷新令牌，并返回被撤销的访问令牌用于 SSE 广播。</summary>
+    Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default);
+
+    /// <summary>新登录允许复用设备标识，清除既有设备撤销标记。</summary>
+    Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default);
+
     /// <summary>删除会话（登出/踢人即时失效）</summary>
     Task RemoveSessionAsync(string token, CancellationToken ct = default);
 

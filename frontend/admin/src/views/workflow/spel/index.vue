@@ -7,6 +7,7 @@ import { h, ref, useTemplateRef } from 'vue';
 import { spelDelete, spelList } from '@/api/workflow/spel';
 import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
+import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -18,9 +19,8 @@ import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
 import spelModal from './spel-modal.vue';
-import SpelSearchForm from './spel-search.vue';
 
-const searchFormRef = ref<InstanceType<typeof SpelSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
 /** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
 const { hasAccessByCodes } = useAccess();
@@ -152,8 +152,9 @@ function syncCheckedRows() {
       :delay="300"
     >
       <div class="flex h-full flex-col gap-3">
-        <SpelSearchForm
+        <SearchForm
           ref="searchFormRef"
+          :fields="[]"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
         >
@@ -179,7 +180,7 @@ function syncCheckedRows() {
               </a-button>
             </Space>
           </template>
-        </SpelSearchForm>
+        </SearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"

@@ -1,0 +1,47 @@
+{
+  "name": "@mud/shell",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./widgets": {
+      "types": "./src/layouts/widgets/index.d.ts",
+      "default": "./src/layouts/widgets/index.ts"
+    }
+  },
+  "dependencies": {
+    "@antdv-next/icons": "catalog:",
+    "@mud/contracts": "workspace:*",
+    "@mud/core": "workspace:*",
+    "@mud/foundation": "workspace:*",
+    "@mud/stores": "workspace:*",
+    "@mud/styles": "workspace:*",
+    "@mud/ui": "workspace:*",
+    "@vueuse/core": "catalog:",
+    "antdv-next": "catalog:",
+    "lodash-es": "catalog:",
+    "nprogress": "catalog:",
+    "pinia": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:",
+    "vue-router": "catalog:"
+  },
+  "devDependencies": {
+    "@types/lodash-es": "catalog:",
+    "@vben/tsconfig": "workspace:*",
+    "@vitejs/plugin-vue": "catalog:",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

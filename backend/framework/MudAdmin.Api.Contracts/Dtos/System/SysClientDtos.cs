@@ -47,6 +47,12 @@ public class SysClientVo
 
     /// <summary>状态（0正常 1停用）</summary>
     public string? Status { get; set; }
+
+    /// <summary>客户端所属域（admin/biz）</summary>
+    public string Domain { get; set; } = "admin";
+
+    /// <summary>支持的最低客户端版本</summary>
+    public string? MinClientVersion { get; set; }
 }
 
 /// <summary>客户端业务对象（对应源 SysClientBo；新增/修改与列表筛选共用）</summary>
@@ -93,4 +99,10 @@ public class SysClientBo
 
     /// <summary>状态（0正常 1停用）</summary>
     public string? Status { get; set; }
+
+    /// <summary>客户端所属域（admin/biz；新增缺省为 admin）</summary>
+    public string? Domain { get; set; }
+
+    /// <summary>支持的最低客户端版本（可空）</summary>
+    public string? MinClientVersion { get; set; }
 }

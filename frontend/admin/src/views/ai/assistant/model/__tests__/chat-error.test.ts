@@ -1,4 +1,4 @@
-import { SseStreamError } from '@/utils/sse/post-stream';
+import { SseStreamError } from '@mud/core/sse';
 import { describe, expect, it } from 'vitest';
 
 import { resolveChatError, resolveTransportError } from '../chat-error';

@@ -1,0 +1,26 @@
+**/dist
+**/dev-dist
+**/.local
+**/.output
+**/.nitro
+**/.turbo
+**/.claude
+**/.agent
+**/.agents
+**/.codex
+**/node_modules
+**/coverage
+**/CHANGELOG.md
+**/*-lock.yaml
+**/pnpm-lock.yaml
+**/public
+**/.npmrc
+**/.nvmrc
+**/.gitignore
+**/*.svg
+**/*.sh
+**/LICENSE
+**/.tmp
+
+# 离线图标清单由脚本生成，排版由脚本决定
+packages/ui/src/icons/iconify-offline/offline-icons.ts

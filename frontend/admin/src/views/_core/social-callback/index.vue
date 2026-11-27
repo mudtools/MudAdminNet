@@ -5,10 +5,9 @@ import { onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { authCallback } from '@/api';
-import { LOGIN_PATH } from '@/constants';
 import { preferences } from '@/core/preferences';
 import { useAccessStore, useAuthStore } from '@/stores';
-import { cn } from '@/utils';
+import { cn, LOGIN_PATH } from '@mud/foundation';
 import { Spin } from 'antdv-next';
 
 import { accountBindList } from '../oauth-common';

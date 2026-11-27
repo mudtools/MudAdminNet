@@ -1,10 +1,10 @@
-import type { Ref } from 'vue';
+import type { FlowDocument } from '@mud/workflow/core';
 
-import type { FlowDocument } from '../model/types';
+import type { Ref } from 'vue';
 
 import { computed, ref } from 'vue';
 
-import { cloneDocument, createEmptyDocument } from '../model/types';
+import { cloneDocument, createEmptyDocument } from '@mud/workflow/core';
 
 export interface CommitOptions {
   /** 同一 historyKey 在 mergeMs 内合并为一条历史（连续输入） */

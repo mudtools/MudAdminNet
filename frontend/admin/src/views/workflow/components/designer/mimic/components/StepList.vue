@@ -1,14 +1,13 @@
 <script setup lang="ts">
+import type { FlowStep } from '@mud/workflow/core';
 import type Sortable from 'sortablejs';
-
-import type { FlowStep } from '../model/types';
 
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
-import { useSortable } from '@/core/composables/use-sortable';
+import { useSortable } from '@mud/core/composables';
+import { branchEndCode } from '@mud/workflow/core';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { branchEndCode } from '../model/layout';
 import ApprovalCard from './ApprovalCard.vue';
 import BranchBlock from './BranchBlock.vue';
 import InsertLine from './InsertLine.vue';

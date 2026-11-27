@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.Monitor;
@@ -43,7 +44,8 @@ public sealed class RemoveSelfOnlineCommandHandler(
     ITokenService tokenService,
     IUserSessionManager sessionManager,
     ICurrentUser currentUser,
-    ICacheAdmin cacheAdmin)
+    ICacheAdmin cacheAdmin,
+    IUserDeviceStore devices)
     : ICommandHandler<RemoveSelfOnlineCommand, object?>
 {
     public async ValueTask<object?> Handle(RemoveSelfOnlineCommand command, CancellationToken cancellationToken)
@@ -70,6 +72,10 @@ public sealed class RemoveSelfOnlineCommandHandler(
         foreach (var token in await CollectDeviceTokensAsync(currentId, signature, cancellationToken))
         {
             await sessionManager.RevokeByTokenAsync(token, cancellationToken);
+        }
+        if (!string.IsNullOrEmpty(session.DeviceId))
+        {
+            await devices.DeleteByDeviceAsync(currentId, session.DeviceId, cancellationToken);
         }
         return null;
     }

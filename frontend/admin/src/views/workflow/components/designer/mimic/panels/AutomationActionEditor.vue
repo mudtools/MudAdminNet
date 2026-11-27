@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { FlowConnectorOption } from '@/api/workflow/connector/model';
-
-import type { AutomationAction } from '../model/types';
+import type { AutomationAction } from '@mud/workflow/core';
 
 import { computed, onMounted, ref } from 'vue';
 

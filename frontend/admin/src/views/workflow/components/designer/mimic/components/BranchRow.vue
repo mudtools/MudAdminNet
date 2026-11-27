@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Branch } from '../model/types';
+import type { Branch } from '@mud/workflow/core';
 
 import { computed, ref } from 'vue';
 
@@ -10,11 +10,10 @@ import {
   RightOutlined,
   UpOutlined,
 } from '@antdv-next/icons';
+import { conditionSummary, firstBranchError } from '@mud/workflow/core';
 import { Button, Modal, Tooltip } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { conditionSummary } from '../model/condition';
-import { firstBranchError } from '../model/issues';
 
 defineOptions({ name: 'BranchRow' });
 

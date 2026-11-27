@@ -3,7 +3,6 @@ import type { ID } from '@/api/common';
 import type { SysSensitiveTermRule } from '@/api/system/sensitive-term/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
-import type { Dayjs } from 'dayjs';
 
 import { computed, ref } from 'vue';
 
@@ -20,10 +19,11 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
-import { cloneDeep, parseDate, toIsoString } from '@/utils';
+import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { FORM_LABEL_COL, parseDate, toIsoString } from '@mud/foundation';
 import { DatePicker, Form, FormItem, Switch } from 'antdv-next';
+import { Dayjs } from 'dayjs';
 
 const emit = defineEmits<{ reload: [] }>();
 

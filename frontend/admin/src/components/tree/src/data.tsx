@@ -4,8 +4,8 @@ import type { VxeGridProps } from 'vxe-table';
 
 import { h } from 'vue';
 
-import { VbenIcon } from '@/icons';
 import { menuTypes } from '@/views/system/menu/data';
+import { VbenIcon } from '@mud/ui/icons';
 
 export interface Permission {
   checked: boolean;

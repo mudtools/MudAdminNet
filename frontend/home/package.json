@@ -1,0 +1,52 @@
+{
+  "name": "@mud/biz-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --mode development",
+    "build": "vite build --mode production",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --dom"
+  },
+  "dependencies": {
+    "@antdv-next/icons": "catalog:",
+    "@mud/contracts": "workspace:*",
+    "@mud/core": "workspace:*",
+    "@mud/foundation": "workspace:*",
+    "@mud/shell": "workspace:*",
+    "@mud/stores": "workspace:*",
+    "@mud/styles": "workspace:*",
+    "@mud/ui": "workspace:*",
+    "@mud/workflow": "workspace:*",
+    "@vueuse/core": "catalog:",
+    "antdv-next": "catalog:",
+    "dayjs": "catalog:",
+    "pinia": "catalog:",
+    "pinia-plugin-persistedstate": "catalog:",
+    "secure-ls": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:",
+    "vue-router": "catalog:"
+  },
+  "devDependencies": {
+    "@iconify/tailwind4": "catalog:",
+    "@tailwindcss/typography": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "happy-dom": "catalog:",
+    "sass": "catalog:",
+    "tw-animate-css": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

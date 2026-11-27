@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { generateMenus } from '../generate-menus';
 
-import '../../../icons/iconify-offline/offline-icons';
+import '@mud/ui/icons';
 
 // Nested route setup to test child inclusion and hideChildrenInMenu functionality
 

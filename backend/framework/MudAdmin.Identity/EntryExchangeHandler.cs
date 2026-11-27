@@ -1,0 +1,73 @@
+using MudAdmin.Api.Contracts.Auth;
+using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Dtos.Auth;
+using MudAdmin.Application.Auth;
+using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
+
+namespace MudAdmin.Identity;
+
+/// <summary>
+/// 入口票据兑换 Handler：GETDEL 原子消费，重复/过期票据统一拒绝。
+/// 放在 Identity 是因为签发目标端令牌必须复用 <see cref="LoginTokenIssuer"/> 的会话与超时语义。
+/// </summary>
+public sealed class ExchangeEntryTicketCommandHandler(
+    IClientPolicyReader clientPolicyReader,
+    IEntryAccessReader entryAccessReader,
+    IUserSessionManager sessionManager,
+    LoginTokenIssuer tokenIssuer,
+    ICacheStore cache)
+    : ICommandHandler<ExchangeEntryTicketCommand, LoginVo>
+{
+    private const string Purpose = "entry";
+
+    public async ValueTask<LoginVo> Handle(ExchangeEntryTicketCommand command, CancellationToken cancellationToken)
+    {
+        var ticket = command.Body.Ticket?.Trim();
+        if (string.IsNullOrEmpty(ticket))
+        {
+            throw new ServiceException(ErrorCodes.EntryForbidden, "入口票据无效或已过期");
+        }
+
+        var payload = await cache.TakeAsync<EntryTicketPayload>(CacheConstants.EntryTicketKey + ticket,
+            cancellationToken);
+        if (payload is null || payload.Purpose != Purpose)
+        {
+            throw new ServiceException(ErrorCodes.EntryForbidden, "入口票据无效或已过期");
+        }
+
+        var requestedClientId = command.Body.TargetClientId?.Trim();
+        if (!string.IsNullOrEmpty(requestedClientId)
+            && !string.Equals(requestedClientId, payload.TargetClientId, StringComparison.Ordinal))
+        {
+            throw new ServiceException(ErrorCodes.DomainMismatch, "入口票据与目标端不匹配");
+        }
+
+        var requestedDeviceId = command.Body.DeviceId?.Trim();
+        if (string.IsNullOrEmpty(requestedDeviceId)
+            || !string.Equals(requestedDeviceId, payload.DeviceId, StringComparison.Ordinal))
+        {
+            throw new ServiceException(ErrorCodes.EntryForbidden, "入口票据与设备不匹配");
+        }
+
+        var policy = ClientPolicyValidator.RequireEnabled(
+            await clientPolicyReader.GetAsync(payload.TargetClientId, cancellationToken), payload.TargetClientId);
+        ClientPolicyValidator.Validate(policy, policy.GrantTypes.FirstOrDefault() ?? "password",
+            policy.DeviceType, command.Body.ClientVersion);
+        if (!string.Equals(policy.Domain, payload.Domain, StringComparison.Ordinal))
+        {
+            throw new ServiceException(ErrorCodes.DomainMismatch, "客户端入口已变更，请重新登录");
+        }
+        var loginUser = await sessionManager.RebuildAsync(payload.UserId, policy.ClientId, cancellationToken)
+                        ?? throw new NotLoginException();
+        if (!await entryAccessReader.CanEnterAsync(payload.UserId, loginUser.IsSuperAdmin, policy.Domain,
+                policy.DeviceType, cancellationToken))
+        {
+            throw new ServiceException(ErrorCodes.EntryForbidden, "当前账号没有该入口权限");
+        }
+
+        return await tokenIssuer.IssueCoreAsync(loginUser, policy.ClientId, policy, payload.DeviceId,
+            command.Body.ClientVersion, cancellationToken);
+    }
+}

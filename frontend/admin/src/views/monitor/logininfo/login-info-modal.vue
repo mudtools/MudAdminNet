@@ -5,8 +5,8 @@ import type { DescriptionsProps } from 'antdv-next';
 import { computed, ref } from 'vue';
 
 import { useVbenModal } from '@/components';
-import { DictEnum } from '@/constants';
 import { renderBrowserIcon, renderDict, renderOsIcon } from '@/utils/render';
+import { DictEnum } from '@mud/foundation';
 import { Descriptions } from 'antdv-next';
 
 const loginInfo = ref<LoginLog>();

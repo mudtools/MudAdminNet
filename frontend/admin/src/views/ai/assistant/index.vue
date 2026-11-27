@@ -12,6 +12,7 @@ import { useRouter } from 'vue-router';
 import { getAiConfig, grantAiConsent, revokeAiConsent } from '@/api/ai/chat';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
+import { RobotOutlined, SettingOutlined } from '@antdv-next/icons';
 import { Alert, Button, Empty, message, Spin } from 'antdv-next';
 
 import ChatCitationModal from './components/chat-citation-modal.vue';
@@ -142,7 +143,7 @@ function attachmentUrl(ossId: string) {
 }
 
 function goModelConfig() {
-  router.push('/system/ai-model');
+  router.push('/ai/model');
 }
 
 function handleOpenCitation(citation: AiChatCitation) {
@@ -402,6 +403,9 @@ onBeforeUnmount(stop);
           class="flex h-full items-center justify-center py-16"
         >
           <Empty description="AI 助手暂未就绪">
+            <template #image>
+              <RobotOutlined class="text-muted-foreground text-6xl" />
+            </template>
             <div
               class="text-muted-foreground mt-2 max-w-[560px] text-sm leading-6"
             >
@@ -415,6 +419,7 @@ onBeforeUnmount(stop);
               type="primary"
               @click="goModelConfig"
             >
+              <template #icon><SettingOutlined /></template>
               前往 AI 模型配置
             </Button>
           </Empty>

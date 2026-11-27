@@ -1,0 +1,51 @@
+{
+  "name": "@mud/workflow",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./core": {
+      "types": "./src/core/index.ts",
+      "default": "./src/core/index.ts"
+    },
+    "./provider": {
+      "types": "./src/views/provider.ts",
+      "default": "./src/views/provider.ts"
+    },
+    "./views": {
+      "types": "./src/views/index.ts",
+      "default": "./src/views/index.ts"
+    }
+  },
+  "dependencies": {
+    "@antdv-next/icons": "catalog:",
+    "@mud/contracts": "workspace:*",
+    "@mud/core": "workspace:*",
+    "@mud/foundation": "workspace:*",
+    "@mud/stores": "workspace:*",
+    "@mud/ui": "workspace:*",
+    "@vueuse/core": "catalog:",
+    "antdv-next": "catalog:",
+    "dayjs": "catalog:",
+    "lodash-es": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:",
+    "vue-router": "catalog:"
+  },
+  "devDependencies": {
+    "@vben/tsconfig": "workspace:*",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

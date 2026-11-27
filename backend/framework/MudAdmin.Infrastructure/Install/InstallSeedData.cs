@@ -12,6 +12,19 @@ public sealed record PostSeed(long Id, long DeptId, string PostCode, string Post
 /// <summary>角色种子（不含内置超级管理员）。</summary>
 public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
 
+/// <summary>客户端种子（三端独立 clientId，domain 决定入口与菜单域）。</summary>
+public sealed record ClientSeed(
+    long Id,
+    string ClientKey,
+    string ClientId,
+    string Domain,
+    string DeviceType,
+    string AccessPath,
+    string GrantType,
+    int ActiveTimeout,
+    int Timeout,
+    string? MinClientVersion = null);
+
 /// <summary>演示用户种子。</summary>
 public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
 
@@ -102,14 +115,24 @@ internal static class InstallSeedData
     private const long ClientMenu = 1761400000000000123L;
     private const long OssConfigMenu = 1761400000000000133L;
 
-    /// <summary>AI 模型配置（隐藏入口，与「文件配置管理」同款；docs/ai-config-remediation-plan.md §11.2）</summary>
+    /// <summary>业务应用目录（system:business-app:*，治理端维护）</summary>
+    private const long BusinessAppMenu = 1761400000000000141L;
+
+    /// <summary>AI 管理（一级目录；治理类入口：模型 / 提示词 / 工具 / 智能体 / 用量）</summary>
+    public const long AiDirId = 1761400000000000005L;
+
+    /// <summary>AI 模型配置</summary>
     private const long AiModelMenu = 1761400000000000134L;
-    /// <summary>AI 工具授权（隐藏入口；ADR-13，独立授权表不与菜单权限混用）</summary>
+    /// <summary>AI 工具授权（ADR-13：独立授权表不与菜单权限混用）</summary>
     private const long AiToolMenu = 1761400000000000137L;
-    /// <summary>AI 提示词资产（M1 隐藏入口，设计器页面交付后再开放导航）</summary>
+    /// <summary>AI 提示词资产</summary>
     private const long AiPromptMenu = 1761400000000000138L;
     /// <summary>AI 知识库（独立 RAG 管理入口）</summary>
-    private const long AiKnowledgeMenu = 1761400000000000139L;
+    private const long AiKnowledgeMenu = 1761400000000000142L;
+    /// <summary>AI 智能体</summary>
+    private const long AiAgentMenu = 1761400000000000139L;
+    /// <summary>AI 用量分析</summary>
+    private const long AiUsageMenu = 1761400000000000140L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;
@@ -137,6 +160,16 @@ internal static class InstallSeedData
                 new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "solar:monitor-camera-outline"),
                 new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined"),
                 new(AssistantMenu, 0, "AI 助手", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
+                new(AiDirId, 0, "AI 管理", 6, "M", "ai", null, null, "lucide:sparkles"),
+
+                // AI 管理（治理类：使用者入口「AI 助手」保持独立一级菜单）
+                // 菜单 C 型 perms 规则：必须等于该页 list 端点实际使用的权限码，否则「授了菜单却调不动接口」
+                new(AiModelMenu, AiDirId, "AI 模型", 1, "C", "model", "ai/model/index", "ai:model:list", "lucide:bot-message-square"),
+                new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen"),
+                new(AiToolMenu, AiDirId, "工具授权", 3, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench"),
+                new(AiAgentMenu, AiDirId, "AI 智能体", 4, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit"),
+                new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column"),
+                new(AiKnowledgeMenu, AiDirId, "AI 知识库", 6, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text"),
 
                 // 系统管理
                 new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined"),
@@ -151,12 +184,9 @@ internal static class InstallSeedData
                 new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline"),
                 new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline"),
                 new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true),
-                new(AiModelMenu, SystemDirId, "AI 模型配置", 13, "C", "ai-model", "system/ai-model/index", "ai:model:list", "lucide:bot-message-square", Hidden: true),
-                new(BillRuleMenu, SystemDirId, "单据规则", 14, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
-                new(SensitiveTermMenu, SystemDirId, "敏感词规则", 15, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
-                new(AiToolMenu, SystemDirId, "AI 工具授权", 16, "C", "ai-tool", "system/ai-tool/index", "ai:tool:list", "lucide:wrench", Hidden: true),
-                new(AiPromptMenu, SystemDirId, "AI 提示词资产", 17, "C", "ai-prompt", "system/ai-prompt/index", "ai:prompt:list", "lucide:notebook-pen", Hidden: true),
-                new(AiKnowledgeMenu, SystemDirId, "AI 知识库", 18, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text"),
+                new(BillRuleMenu, SystemDirId, "单据规则", 13, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
+                new(SensitiveTermMenu, SystemDirId, "敏感词规则", 14, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
+                new(BusinessAppMenu, SystemDirId, "业务应用", 15, "C", "business-app", "system/business-app/index", "system:business-app:list", "material-symbols:apps"),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -285,29 +315,43 @@ internal static class InstallSeedData
             // AI 工具授权（工具清单 + 覆盖式授权；权限码与菜单同源，无孤儿权限点）
             Btn(1761400000000001640L, AiToolMenu, "工具查询", "ai:tool:list", 1),
             Btn(1761400000000001641L, AiToolMenu, "工具授权", "ai:tool:edit", 2),
-            // AI 提示词资产（list 由菜单权限覆盖）
+            // AI 提示词资产（菜单 perms 与 list 端点同码 ai:prompt:query，无孤儿权限点）
             Btn(1761400000000001080L, AiPromptMenu, "提示词查询", "ai:prompt:query", 1),
             Btn(1761400000000001081L, AiPromptMenu, "提示词新增", "ai:prompt:add", 2),
             Btn(1761400000000001082L, AiPromptMenu, "提示词修改", "ai:prompt:edit", 3),
             Btn(1761400000000001083L, AiPromptMenu, "提示词删除", "ai:prompt:remove", 4),
+            // AI 智能体（草稿/版本/发布各自独立，不复用 edit）
+            Btn(1761400000000001642L, AiAgentMenu, "智能体查询", "ai:agent:query", 1),
+            Btn(1761400000000001643L, AiAgentMenu, "智能体新增", "ai:agent:add", 2),
+            Btn(1761400000000001644L, AiAgentMenu, "智能体修改", "ai:agent:edit", 3),
+            Btn(1761400000000001645L, AiAgentMenu, "智能体删除", "ai:agent:remove", 4),
+            Btn(1761400000000001646L, AiAgentMenu, "智能体发布", "ai:agent:publish", 5),
+            // AI 用量分析（只读，独立于 ai:model:*：看用量不含 apiKey 编辑能力）
+            Btn(1761400000000001650L, AiUsageMenu, "用量查询", "ai:usage:list", 1),
             // AI 知识库（list 由菜单权限覆盖）
-            Btn(1761400000000001650L, AiKnowledgeMenu, "知识库查询", "ai:knowledge:query", 1),
-            Btn(1761400000000001651L, AiKnowledgeMenu, "知识库新增", "ai:knowledge:add", 2),
-            Btn(1761400000000001652L, AiKnowledgeMenu, "知识库修改", "ai:knowledge:edit", 3),
-            Btn(1761400000000001653L, AiKnowledgeMenu, "知识库状态", "ai:knowledge:status", 4),
-            Btn(1761400000000001654L, AiKnowledgeMenu, "知识库删除", "ai:knowledge:remove", 5),
-            Btn(1761400000000001655L, AiKnowledgeMenu, "知识文档查询", "ai:knowledge:document:list", 6),
-            Btn(1761400000000001656L, AiKnowledgeMenu, "知识文档上传", "ai:knowledge:document:upload", 7),
-            Btn(1761400000000001657L, AiKnowledgeMenu, "知识文档重建", "ai:knowledge:document:reprocess", 8),
-            Btn(1761400000000001658L, AiKnowledgeMenu, "知识文档删除", "ai:knowledge:document:remove", 9),
-            Btn(1761400000000001659L, AiKnowledgeMenu, "知识引用查询", "ai:knowledge:reference:list", 10),
-            Btn(1761400000000001660L, AiKnowledgeMenu, "知识原文读取", "ai:knowledge:read", 11),
+            Btn(1761400000000001661L, AiKnowledgeMenu, "知识库查询", "ai:knowledge:query", 1),
+            Btn(1761400000000001662L, AiKnowledgeMenu, "知识库新增", "ai:knowledge:add", 2),
+            Btn(1761400000000001663L, AiKnowledgeMenu, "知识库修改", "ai:knowledge:edit", 3),
+            Btn(1761400000000001664L, AiKnowledgeMenu, "知识库状态", "ai:knowledge:status", 4),
+            Btn(1761400000000001665L, AiKnowledgeMenu, "知识库删除", "ai:knowledge:remove", 5),
+            Btn(1761400000000001666L, AiKnowledgeMenu, "知识文档查询", "ai:knowledge:document:list", 6),
+            Btn(1761400000000001667L, AiKnowledgeMenu, "知识文档上传", "ai:knowledge:document:upload", 7),
+            Btn(1761400000000001668L, AiKnowledgeMenu, "知识文档重建", "ai:knowledge:document:reprocess", 8),
+            Btn(1761400000000001669L, AiKnowledgeMenu, "知识文档删除", "ai:knowledge:document:remove", 9),
+            Btn(1761400000000001670L, AiKnowledgeMenu, "知识引用查询", "ai:knowledge:reference:list", 10),
+            Btn(1761400000000001671L, AiKnowledgeMenu, "知识原文读取", "ai:knowledge:read", 11),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),
             Btn(1761400000000001063L, ClientMenu, "客户端管理修改", "system:client:edit", 3),
             Btn(1761400000000001064L, ClientMenu, "客户端管理删除", "system:client:remove", 4),
             Btn(1761400000000001065L, ClientMenu, "客户端管理导出", "system:client:export", 5),
+            // 业务应用（列表由菜单权限覆盖；发布与下架同一权限点）
+            Btn(1761400000000001075L, BusinessAppMenu, "应用查询", "system:business-app:query", 1),
+            Btn(1761400000000001076L, BusinessAppMenu, "应用新增", "system:business-app:add", 2),
+            Btn(1761400000000001077L, BusinessAppMenu, "应用修改", "system:business-app:edit", 3),
+            Btn(1761400000000001078L, BusinessAppMenu, "应用删除", "system:business-app:remove", 4),
+            Btn(1761400000000001079L, BusinessAppMenu, "应用发布/下架", "system:business-app:publish", 5),
             // 单据规则（无导入；重置独立权限点）
             Btn(1761400000000001066L, BillRuleMenu, "单据规则查询", "system:billRule:query", 1),
             Btn(1761400000000001067L, BillRuleMenu, "单据规则新增", "system:billRule:add", 2),
@@ -407,11 +451,52 @@ internal static class InstallSeedData
             Remark: "账号锁定时长（分钟），unlock 端点可即时解锁")
     ];
 
-    // —— 客户端 ——
+    // —— 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口） ——
 
-    public const long DefaultClientRowId = 1761800000000000001L;
+    public const long AdminClientRowId = 1761800000000000001L;
+    public const long BizClientRowId = 1761800000000000002L;
+    public const long AppClientRowId = 1761800000000000003L;
 
-    public const string DefaultClientId = "e5cd7e4891bf95d1d19206ce24a7b32e";
+    public const string AdminClientId = "mud-admin-2026";
+    public const string BizClientId = "mud-biz-2026";
+    public const string AppClientId = "mud-app-2026";
+
+    private const string PersonalAccessPath =
+        "/auth/**,/system/user/getInfo,/system/user/profile/**,/system/business-app/my,"
+        + "/monitor/online,/monitor/online/myself/**,/resource/message,/resource/message/**";
+
+    private const string WorkflowTaskAccessPath =
+        "/workflow/task/pageByTaskWait,/workflow/task/pageByTaskFinish,/workflow/task/pageByTaskCopy,"
+        + "/workflow/task/mobile/**,/workflow/task/getTask/*,/workflow/task/startWorkFlow,"
+        + "/workflow/task/completeTask,/workflow/task/backProcess,/workflow/form/upload,"
+        + "/workflow/task/taskOperation/transferTask,/workflow/task/claimTask/*,/workflow/task/ccRead/*,"
+        + "/workflow/task/getNextNodeList,/workflow/task/getBackTaskNode/*/*,"
+        + "/workflow/instance/pageByCurrent,/workflow/instance/getInfo/*,"
+        + "/workflow/instance/flowHisTaskList/*,"
+        + "/workflow/designer/execute/load/*,/workflow/designer/execute/hisLoad/*,"
+        + "/workflow/designer/execute/instance/*,/workflow/designer/execute/handle";
+
+    private const string BizAccessPath =
+        PersonalAccessPath + ",/system/menu/getRouters,"
+        + "/system/message/**,/system/notice/**,/system/dict/**,/system/config/configKey/**,"
+        + "/system/social/list,/workflow/designer/user-options," + WorkflowTaskAccessPath
+        + ",/workflow/leave,/workflow/leave/**";
+
+    private const string AppAccessPath =
+        PersonalAccessPath + ",/workflow/designer/user-options," + WorkflowTaskAccessPath;
+
+    public static IReadOnlyList<ClientSeed> Clients =>
+    [
+        // 管理端：治理与设计，唯一可访问全部接口的入口
+        new(AdminClientRowId, "admin", AdminClientId, "admin", "pc", "/**",
+            "password,sms,email,social", 1800, 28800),
+        // 业务端：个人作业与业务应用
+        new(BizClientRowId, "biz", BizClientId, "biz", "pc", BizAccessPath,
+            "password,sms,email,social", 7200, 604800),
+        // APP：移动审批，版本协商从 1.0.0 起
+        new(AppClientRowId, "app", AppClientId, "biz", "app", AppAccessPath,
+            "password,sms,email,social", 604800, 2592000, "1.0.0")
+    ];
 }
 
 /// <summary>

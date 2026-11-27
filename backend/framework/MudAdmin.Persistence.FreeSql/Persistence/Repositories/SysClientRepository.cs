@@ -5,8 +5,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 客户端仓储实现（对应源 SysClientMapper；sys_client 有 del_flag，逻辑删除）。
-/// 源端 queryByClientId 带 Spring Cache（SYS_CLIENT）；本实现由登录链路直查库（客户端数量极少），
-/// 缓存化留待统一缓存策略（docs §5.5），行为等价。
+/// 策略变更登记为领域事件，由根事务提交后的消费者清除运行期缓存。
 /// </summary>
 public sealed class SysClientRepository(IFreeSql fsql)
     : ISysClientRepository
@@ -44,6 +43,8 @@ public sealed class SysClientRepository(IFreeSql fsql)
             .Set(a => a.ActiveTimeout, entity.ActiveTimeout)
             .Set(a => a.Timeout, entity.Timeout)
             .Set(a => a.Status, entity.Status)
+            .Set(a => a.Domain, entity.Domain)
+            .Set(a => a.MinClientVersion, entity.MinClientVersion)
             .Where(a => a.Id == entity.Id)
             .ExecuteAffrowsAsync(ct);
 
@@ -62,6 +63,15 @@ public sealed class SysClientRepository(IFreeSql fsql)
         if (idArray.Length == 0)
         {
             return 0;
+        }
+
+        var entities = await ScopedSelect()
+            .Where(a => idArray.Contains(a.Id))
+            .ToListAsync(ct);
+        foreach (var entity in entities)
+        {
+            entity.MarkDeleted();
+            AggregateEvents.MarkSaved(entity);
         }
 
         return await Update()

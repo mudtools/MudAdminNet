@@ -1,9 +1,9 @@
 import type { Component, CSSProperties } from 'vue';
 
 import { authBinding } from '@/api/core/auth';
-import { VbenIcon } from '@/icons';
 import { useGlobalLoadingStore } from '@/stores/loading';
-import { cn } from '@/utils';
+import { cn } from '@mud/foundation';
+import { VbenIcon } from '@mud/ui/icons';
 import { storeToRefs } from 'pinia';
 
 /**

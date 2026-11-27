@@ -16,6 +16,7 @@ namespace MudAdmin.Api.Controllers.System;
 [ApiController]
 [Route("system/social")]
 [Authorize]
+[ClientAccess("admin,biz", "pc,app")]
 public sealed class SysSocialController(IMediator mediator) : ControllerBase
 {
     /// <summary>当前用户社会化账号绑定列表（GET /system/social/list）</summary>

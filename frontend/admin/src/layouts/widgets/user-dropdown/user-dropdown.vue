@@ -6,17 +6,17 @@ import type { Component } from 'vue';
 import { computed, ref, useTemplateRef } from 'vue';
 
 import { preferences, usePreferences } from '@/core/preferences';
-import { VbenAvatar, VbenIcon } from '@/core/ui/adapter';
-import { useVbenModal } from '@/core/ui/popup';
-import { LockKeyhole, LogOut, Settings } from '@/icons';
 import { $t } from '@/locales';
 import { useAccessStore } from '@/stores';
-import { cn, isWindowsOs } from '@/utils';
+import { cn, isWindowsOs } from '@mud/foundation';
+import { Preferences } from '@mud/shell/widgets';
+import { VbenAvatar, VbenIcon } from '@mud/ui/adapter';
+import { LockKeyhole, LogOut, Settings } from '@mud/ui/icons';
+import { useVbenModal } from '@mud/ui/popup';
 import { useMagicKeys, whenever } from '@vueuse/core';
 import { Dropdown, Tag } from 'antdv-next';
 
 import { LockScreenModal } from '../lock-screen';
-import { Preferences } from '../preferences';
 
 interface Props {
   /**

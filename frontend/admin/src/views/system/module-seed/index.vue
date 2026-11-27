@@ -14,7 +14,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { moduleSeedList, moduleSeedSync } from '@/api/system/module-seed';
 import { Page } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
-import { dateCell } from '@/utils';
+import { dateCell } from '@mud/foundation';
 import { Alert, Button } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

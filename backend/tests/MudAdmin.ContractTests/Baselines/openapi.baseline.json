@@ -133,6 +133,17 @@
         "200"
       ]
     },
+    "DELETE /monitor/online/myself/push-token": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /monitor/online/myself/{tokenId}": {
       "parameters": [
         "path:tokenId"
@@ -188,6 +199,15 @@
     "DELETE /system/billRule/{ids}": {
       "parameters": [
         "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /system/business-app/{id}": {
+      "parameters": [
+        "path:id"
       ],
       "requestBodies": [],
       "responses": [
@@ -824,6 +844,7 @@
         "query:IsAsc",
         "query:JobGroup",
         "query:JobName",
+        "query:LogType",
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
@@ -935,7 +956,11 @@
       ]
     },
     "GET /resource/message/box": {
-      "parameters": [],
+      "parameters": [
+        "query:category",
+        "query:pageNum",
+        "query:pageSize"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -1089,6 +1114,43 @@
         "200"
       ]
     },
+    "GET /system/business-app": {
+      "parameters": [
+        "query:Code",
+        "query:Description",
+        "query:Id",
+        "query:IsAsc",
+        "query:Name",
+        "query:OrderByColumn",
+        "query:OwnerUserId",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Scopes",
+        "query:Status",
+        "query:Version",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/business-app/my": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/business-app/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /system/client/list": {
       "parameters": [
         "query:AccessPath",
@@ -1098,12 +1160,14 @@
         "query:ClientKey",
         "query:ClientSecret",
         "query:DeviceType",
+        "query:Domain",
         "query:GrantType",
         "query:GrantTypeList",
         "query:Id",
         "query:IpWhitelist",
         "query:IpWhitelistList",
         "query:IsAsc",
+        "query:MinClientVersion",
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
@@ -1285,7 +1349,9 @@
     "GET /system/menu/list": {
       "parameters": [
         "query:ActiveMenu",
+        "query:BusinessAppId",
         "query:Component",
+        "query:Domain",
         "query:Ext",
         "query:Icon",
         "query:IsCache",
@@ -1293,6 +1359,7 @@
         "query:MenuId",
         "query:MenuName",
         "query:MenuType",
+        "query:Mobile",
         "query:OrderNum",
         "query:ParentId",
         "query:Path",
@@ -1320,7 +1387,9 @@
     "GET /system/menu/treeselect": {
       "parameters": [
         "query:ActiveMenu",
+        "query:BusinessAppId",
         "query:Component",
+        "query:Domain",
         "query:Ext",
         "query:Icon",
         "query:IsCache",
@@ -1328,6 +1397,7 @@
         "query:MenuId",
         "query:MenuName",
         "query:MenuType",
+        "query:Mobile",
         "query:OrderNum",
         "query:ParentId",
         "query:Path",
@@ -2072,6 +2142,19 @@
         "200"
       ]
     },
+    "GET /workflow/designer/user-options": {
+      "parameters": [
+        "query:deptId",
+        "query:nickName",
+        "query:pageNum",
+        "query:pageSize",
+        "query:userName"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/event/wait/list": {
       "parameters": [
         "query:IsAsc",
@@ -2542,6 +2625,15 @@
         "200"
       ]
     },
+    "GET /workflow/task/mobile/{taskId}": {
+      "parameters": [
+        "path:taskId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/task/pageByAllTaskFinish": {
       "parameters": [
         "query:BeginTime",
@@ -2800,6 +2892,39 @@
         "200"
       ]
     },
+    "POST /auth/entry/config": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /auth/entry/exchange": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /auth/entry/ticket": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /auth/login": {
       "parameters": [],
       "requestBodies": [
@@ -3000,6 +3125,7 @@
         "query:ExecutorName",
         "query:JobGroup",
         "query:JobName",
+        "query:LogType",
         "query:Status",
         "query:keyword",
         "query:params[beginTime]",
@@ -3043,6 +3169,17 @@
         "query:params[endTime]"
       ],
       "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /resource/message/read/batch": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -3138,6 +3275,43 @@
         "200"
       ]
     },
+    "POST /system/business-app": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/business-app/{id}/offline": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/business-app/{id}/publish": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/client": {
       "parameters": [],
       "requestBodies": [
@@ -3158,11 +3332,13 @@
         "query:ClientKey",
         "query:ClientSecret",
         "query:DeviceType",
+        "query:Domain",
         "query:GrantType",
         "query:GrantTypeList",
         "query:Id",
         "query:IpWhitelist",
         "query:IpWhitelistList",
+        "query:MinClientVersion",
         "query:Status",
         "query:Timeout",
         "query:keyword"
@@ -3664,6 +3840,8 @@
     },
     "POST /workflow/designer/execute/handle": {
       "parameters": [
+        "header:Idempotency-Key",
+        "header:X-Expected-Version",
         "query:message",
         "query:nodeCode",
         "query:skipType",
@@ -3988,7 +4166,10 @@
       ]
     },
     "POST /workflow/task/completeTask": {
-      "parameters": [],
+      "parameters": [
+        "header:Idempotency-Key",
+        "header:X-Expected-Version"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -4044,6 +4225,8 @@
     },
     "POST /workflow/task/taskOperation/{taskOperation}": {
       "parameters": [
+        "header:Idempotency-Key",
+        "header:X-Expected-Version",
         "path:taskOperation"
       ],
       "requestBodies": [
@@ -4189,6 +4372,26 @@
         "200"
       ]
     },
+    "PUT /monitor/online/myself/push-token": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /resource/message/read/{messageId}": {
+      "parameters": [
+        "path:messageId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /resource/oss/config": {
       "parameters": [],
       "requestBodies": [
@@ -4235,6 +4438,32 @@
     },
     "PUT /system/billRule/resetSequence": {
       "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/business-app/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/business-app/{id}/menus": {
+      "parameters": [
+        "path:id"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -5017,6 +5246,15 @@
       "formPathList": "array<$ref:TreeVo>?",
       "topText": "string?"
     },
+    "DevicePushRegistrationBo": {
+      "deviceId": "string",
+      "pushToken": "any",
+      "platform": "string",
+      "deviceName": "string?",
+      "osName": "string?",
+      "osVersion": "string?",
+      "appVersion": "string?"
+    },
     "DictItemVo": {
       "label": "string",
       "value": "string",
@@ -5026,6 +5264,39 @@
       "label": "string?",
       "value": "string?",
       "childList": "array<$ref:DictVo>?"
+    },
+    "EntryConfigBody": {
+      "clientId": "string?",
+      "deviceType": "string?"
+    },
+    "EntryConfigVo": {
+      "clientId": "string",
+      "name": "string",
+      "domain": "string",
+      "deviceType": "string",
+      "grantTypes": "array<string>",
+      "captchaEnabled": "boolean",
+      "minClientVersion": "string?",
+      "activeTimeout": "union(integer|string)",
+      "timeout": "union(integer|string)",
+      "enabled": "boolean"
+    },
+    "EntryExchangeBody": {
+      "ticket": "string?",
+      "targetClientId": "string?",
+      "deviceId": "string?",
+      "clientVersion": "string?"
+    },
+    "EntryTicketBody": {
+      "targetClientId": "string?",
+      "deviceId": "string?",
+      "clientVersion": "string?"
+    },
+    "EntryTicketVo": {
+      "ticket": "string",
+      "targetClientId": "string",
+      "deviceId": "string",
+      "expiresIn": "union(integer|string)"
     },
     "FlowBackProcessBo": {
       "taskId": "any",
@@ -5235,7 +5506,8 @@
       "flowCopyList": "array<$ref:FlowCopyUserBo>?",
       "assigneeMap": "object?",
       "messageType": "array<string>?",
-      "notice": "string?"
+      "notice": "string?",
+      "preserveFormData": "boolean"
     },
     "FlowExecuteVo": {
       "form": "oneOf($ref:FlowFormVo|null)",
@@ -5862,7 +6134,9 @@
       "intervalSeconds": "union(integer|string)?",
       "nextFireTime": "any",
       "paused": "boolean",
-      "manageable": "boolean"
+      "manageable": "boolean",
+      "jobParams": "string?",
+      "registered": "boolean"
     },
     "JobInstanceVo": {
       "instanceId": "string",
@@ -5896,6 +6170,9 @@
     },
     "LoginBody": {
       "clientId": "string?",
+      "deviceType": "string?",
+      "deviceId": "string?",
+      "clientVersion": "string?",
       "grantType": "string?",
       "code": "string?",
       "uuid": "string?",
@@ -5920,6 +6197,71 @@
       "client_id": "string?",
       "scope": "string?",
       "openid": "string?"
+    },
+    "MobileAttachmentVo": {
+      "id": "string",
+      "name": "string",
+      "url": "string",
+      "size": "any"
+    },
+    "MobileFormFieldVo": {
+      "label": "string",
+      "value": "any"
+    },
+    "MobileFormSectionVo": {
+      "title": "string?",
+      "fields": "array<$ref:MobileFormFieldVo>"
+    },
+    "MobileTaskActionVo": {
+      "code": "string",
+      "type": "string",
+      "label": "string",
+      "targets": "array<$ref:MobileTransferTargetVo>?"
+    },
+    "MobileTaskDetailVo": {
+      "id": "any",
+      "taskId": "any",
+      "definitionId": "any",
+      "instanceId": "any",
+      "definitionVersion": "string?",
+      "flowName": "string?",
+      "flowCode": "string?",
+      "businessId": "string?",
+      "businessCode": "string?",
+      "businessTitle": "string?",
+      "title": "string?",
+      "nodeCode": "string?",
+      "nodeName": "string?",
+      "nodeType": "union(integer|string)?",
+      "formCustom": "string?",
+      "formPath": "string?",
+      "flowStatus": "string?",
+      "flowTaskStatus": "string?",
+      "createTime": "any",
+      "updateTime": "any",
+      "createBy": "any",
+      "createByName": "string?",
+      "unread": "boolean",
+      "version": "union(integer|string)",
+      "readOnly": "boolean",
+      "invalidReason": "string?",
+      "actions": "array<$ref:MobileTaskActionVo>",
+      "availableActions": "array<$ref:MobileTaskActionVo>",
+      "formSections": "array<$ref:MobileFormSectionVo>",
+      "formValues": "object",
+      "fieldPermissions": "object",
+      "attachments": "array<$ref:MobileAttachmentVo>",
+      "timeline": "array<$ref:MobileTimelineItemVo>"
+    },
+    "MobileTimelineItemVo": {
+      "action": "string",
+      "actor": "string",
+      "comment": "string?",
+      "time": "any"
+    },
+    "MobileTransferTargetVo": {
+      "userId": "string",
+      "userName": "string"
     },
     "ModuleSeedSyncModuleVo": {
       "moduleName": "string",
@@ -6076,6 +6418,10 @@
       "total": "any",
       "rows": "array<$ref:SysBillRuleVo>?"
     },
+    "PageResultOfSysBusinessAppVo": {
+      "total": "any",
+      "rows": "array<$ref:SysBusinessAppVo>?"
+    },
     "PageResultOfSysClientVo": {
       "total": "any",
       "rows": "array<$ref:SysClientVo>?"
@@ -6144,6 +6490,10 @@
       "total": "any",
       "rows": "array<$ref:TestLeaveVo>?"
     },
+    "PageResultOfWorkflowUserOptionVo": {
+      "total": "any",
+      "rows": "array<$ref:WorkflowUserOptionVo>?"
+    },
     "PromptContentVo": {
       "info": "array<$ref:PromptInfoItemVo>"
     },
@@ -6154,780 +6504,978 @@
     "ROfAboutInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AboutInfoVo|null)"
+      "data": "oneOf($ref:AboutInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfAiChatReply": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AiChatReply|null)"
+      "data": "oneOf($ref:AiChatReply|null)",
+      "errorCode": "string?"
     },
     "ROfAiModelTestResult": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AiModelTestResult|null)"
+      "data": "oneOf($ref:AiModelTestResult|null)",
+      "errorCode": "string?"
     },
     "ROfAiRuntimeInfo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AiRuntimeInfo|null)"
+      "data": "oneOf($ref:AiRuntimeInfo|null)",
+      "errorCode": "string?"
     },
     "ROfAiSessionTurnsResult": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AiSessionTurnsResult|null)"
+      "data": "oneOf($ref:AiSessionTurnsResult|null)",
+      "errorCode": "string?"
     },
     "ROfAiToolListResult": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AiToolListResult|null)"
+      "data": "oneOf($ref:AiToolListResult|null)",
+      "errorCode": "string?"
     },
     "ROfAiUsageOverview": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AiUsageOverview|null)"
+      "data": "oneOf($ref:AiUsageOverview|null)",
+      "errorCode": "string?"
     },
     "ROfBillCodePreviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:BillCodePreviewVo|null)"
+      "data": "oneOf($ref:BillCodePreviewVo|null)",
+      "errorCode": "string?"
     },
     "ROfCacheInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:CacheInfoVo|null)"
+      "data": "oneOf($ref:CacheInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfCacheListInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:CacheListInfoVo|null)"
+      "data": "oneOf($ref:CacheListInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfCaptchaVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:CaptchaVo|null)"
+      "data": "oneOf($ref:CaptchaVo|null)",
+      "errorCode": "string?"
     },
     "ROfDefJson": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:DefJson|null)"
+      "data": "oneOf($ref:DefJson|null)",
+      "errorCode": "string?"
+    },
+    "ROfEntryConfigVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:EntryConfigVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfEntryTicketVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:EntryTicketVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowBatchApproveVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowBatchApproveVo|null)"
+      "data": "oneOf($ref:FlowBatchApproveVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowCategoryVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowCategoryVo|null)"
+      "data": "oneOf($ref:FlowCategoryVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowConnectorTestVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowConnectorTestVo|null)"
+      "data": "oneOf($ref:FlowConnectorTestVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowConnectorVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowConnectorVo|null)"
+      "data": "oneOf($ref:FlowConnectorVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowDefinitionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowDefinitionVo|null)"
+      "data": "oneOf($ref:FlowDefinitionVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowDelegateVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowDelegateVo|null)"
+      "data": "oneOf($ref:FlowDelegateVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowEventWaitVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowEventWaitVo|null)"
+      "data": "oneOf($ref:FlowEventWaitVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowExecuteVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowExecuteVo|null)"
+      "data": "oneOf($ref:FlowExecuteVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowFormAiSchemaVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowFormAiSchemaVo|null)"
+      "data": "oneOf($ref:FlowFormAiSchemaVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowFormDataDetailVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowFormDataDetailVo|null)"
+      "data": "oneOf($ref:FlowFormDataDetailVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowFormDataStatisticsVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowFormDataStatisticsVo|null)"
+      "data": "oneOf($ref:FlowFormDataStatisticsVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowFormReferencesVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowFormReferencesVo|null)"
+      "data": "oneOf($ref:FlowFormReferencesVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowFormVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowFormVo|null)"
+      "data": "oneOf($ref:FlowFormVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowHisTaskTimelineVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowHisTaskTimelineVo|null)"
+      "data": "oneOf($ref:FlowHisTaskTimelineVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowInstanceVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowInstanceVo|null)"
+      "data": "oneOf($ref:FlowInstanceVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowMigrateInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowMigrateInfoVo|null)"
+      "data": "oneOf($ref:FlowMigrateInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowPrintTemplateVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowPrintTemplateVo|null)"
+      "data": "oneOf($ref:FlowPrintTemplateVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowSpelVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowSpelVo|null)"
+      "data": "oneOf($ref:FlowSpelVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowStartVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowStartVo|null)"
+      "data": "oneOf($ref:FlowStartVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowTaskVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowTaskVo|null)"
+      "data": "oneOf($ref:FlowTaskVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowTriggerVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowTriggerVo|null)"
+      "data": "oneOf($ref:FlowTriggerVo|null)",
+      "errorCode": "string?"
     },
     "ROfFlowWebhookResultVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:FlowWebhookResultVo|null)"
+      "data": "oneOf($ref:FlowWebhookResultVo|null)",
+      "errorCode": "string?"
     },
     "ROfGenTableInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:GenTableInfoVo|null)"
+      "data": "oneOf($ref:GenTableInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfHandlerSelectVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:HandlerSelectVo|null)"
+      "data": "oneOf($ref:HandlerSelectVo|null)",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyDictionaryOfstringAndlong": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "object?"
+      "data": "object?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyDictionaryOfstringAndstring": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "object?"
+      "data": "object?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfCacheNameVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:CacheNameVo>?"
+      "data": "array<$ref:CacheNameVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfDictVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:DictVo>?"
+      "data": "array<$ref:DictVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowCategoryTreeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:FlowCategoryTreeVo>?"
+      "data": "array<$ref:FlowCategoryTreeVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowCategoryVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:FlowCategoryVo>?"
+      "data": "array<$ref:FlowCategoryVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowConnectorOptionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:FlowConnectorOptionVo>?"
+      "data": "array<$ref:FlowConnectorOptionVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowDefinitionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:FlowDefinitionVo>?"
+      "data": "array<$ref:FlowDefinitionVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowFormFieldVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:FlowFormFieldVo>?"
+      "data": "array<$ref:FlowFormFieldVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowFormOptionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:FlowFormOptionVo>?"
+      "data": "array<$ref:FlowFormOptionVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowFormVersionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:FlowFormVersionVo>?"
+      "data": "array<$ref:FlowFormVersionVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowFormVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:FlowFormVo>?"
+      "data": "array<$ref:FlowFormVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfHandlerFeedBackVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:HandlerFeedBackVo>?"
+      "data": "array<$ref:HandlerFeedBackVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfJobInstanceVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:JobInstanceVo>?"
+      "data": "array<$ref:JobInstanceVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfListenerVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:ListenerVo>?"
+      "data": "array<$ref:ListenerVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfModuleSeedVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:ModuleSeedVo>?"
+      "data": "array<$ref:ModuleSeedVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfNodeExtVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:NodeExtVo>?"
+      "data": "array<$ref:NodeExtVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfRemoteOptionItem": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:RemoteOptionItem>?"
+      "data": "array<$ref:RemoteOptionItem>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfRemoteOptionSourceInfo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:RemoteOptionSourceInfo>?"
+      "data": "array<$ref:RemoteOptionSourceInfo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfRouterVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:RouterVo>?"
+      "data": "array<$ref:RouterVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfStartableDefinitionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:StartableDefinitionVo>?"
+      "data": "array<$ref:StartableDefinitionVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysAiAgentVersionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysAiAgentVersionVo>?"
+      "data": "array<$ref:SysAiAgentVersionVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysBillRuleOptionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysBillRuleOptionVo>?"
+      "data": "array<$ref:SysBillRuleOptionVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfSysBusinessAppVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:SysBusinessAppVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysDeptTreeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysDeptTreeVo>?"
+      "data": "array<$ref:SysDeptTreeVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysDeptVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysDeptVo>?"
+      "data": "array<$ref:SysDeptVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysDictDataVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysDictDataVo>?"
+      "data": "array<$ref:SysDictDataVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysDictTypeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysDictTypeVo>?"
+      "data": "array<$ref:SysDictTypeVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysMenuTreeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysMenuTreeVo>?"
+      "data": "array<$ref:SysMenuTreeVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysMenuVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysMenuVo>?"
+      "data": "array<$ref:SysMenuVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysOssVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysOssVo>?"
+      "data": "array<$ref:SysOssVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysPostVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysPostVo>?"
+      "data": "array<$ref:SysPostVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysRoleVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysRoleVo>?"
+      "data": "array<$ref:SysRoleVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysSocialVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysSocialVo>?"
+      "data": "array<$ref:SysSocialVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysUserVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:SysUserVo>?"
+      "data": "array<$ref:SysUserVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfWorkflowNodeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:WorkflowNodeVo>?"
+      "data": "array<$ref:WorkflowNodeVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfWorkflowTaskUserVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:WorkflowTaskUserVo>?"
+      "data": "array<$ref:WorkflowTaskUserVo>?",
+      "errorCode": "string?"
     },
     "ROfIReadOnlyListOfstring": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<string>?"
+      "data": "array<string>?",
+      "errorCode": "string?"
     },
     "ROfInstallPrecheckVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:InstallPrecheckVo|null)"
+      "data": "oneOf($ref:InstallPrecheckVo|null)",
+      "errorCode": "string?"
     },
     "ROfInstallStatusVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:InstallStatusVo|null)"
+      "data": "oneOf($ref:InstallStatusVo|null)",
+      "errorCode": "string?"
     },
     "ROfInstallTestResultVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:InstallTestResultVo|null)"
+      "data": "oneOf($ref:InstallTestResultVo|null)",
+      "errorCode": "string?"
     },
     "ROfInstanceVariableVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:InstanceVariableVo|null)"
+      "data": "oneOf($ref:InstanceVariableVo|null)",
+      "errorCode": "string?"
     },
     "ROfJobOverviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:JobOverviewVo|null)"
+      "data": "oneOf($ref:JobOverviewVo|null)",
+      "errorCode": "string?"
     },
     "ROfListOfJobInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:JobInfoVo>?"
+      "data": "array<$ref:JobInfoVo>?",
+      "errorCode": "string?"
     },
     "ROfLoginVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:LoginVo|null)"
+      "data": "oneOf($ref:LoginVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfMobileTaskDetailVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:MobileTaskDetailVo|null)",
+      "errorCode": "string?"
     },
     "ROfModuleSeedSyncResultVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:ModuleSeedSyncResultVo|null)"
+      "data": "oneOf($ref:ModuleSeedSyncResultVo|null)",
+      "errorCode": "string?"
     },
     "ROfObject": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "any"
+      "data": "any",
+      "errorCode": "string?"
     },
     "ROfPageResultOfAiSessionSummaryItem": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfAiSessionSummaryItem|null)"
+      "data": "oneOf($ref:PageResultOfAiSessionSummaryItem|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowConnectorVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowConnectorVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowConnectorVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowDefinitionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowDefinitionVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowDefinitionVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowDelegateVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowDelegateVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowDelegateVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowEventWaitVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowEventWaitVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowEventWaitVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowFormDataVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowFormDataVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowFormDataVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowFormVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowFormVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowFormVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowHisTaskVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowHisTaskVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowHisTaskVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowInstanceVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowInstanceVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowInstanceVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowPrintTemplateVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowPrintTemplateVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowPrintTemplateVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowSpelVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowSpelVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowSpelVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowTaskVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowTaskVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowTaskVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowTriggerRecordVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowTriggerRecordVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowTriggerRecordVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfFlowTriggerVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfFlowTriggerVo|null)"
+      "data": "oneOf($ref:PageResultOfFlowTriggerVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfGenTableColumnVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfGenTableColumnVo|null)"
+      "data": "oneOf($ref:PageResultOfGenTableColumnVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfGenTableDbVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfGenTableDbVo|null)"
+      "data": "oneOf($ref:PageResultOfGenTableDbVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfGenTableVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfGenTableVo|null)"
+      "data": "oneOf($ref:PageResultOfGenTableVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysAiAgentVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysAiAgentVo|null)"
+      "data": "oneOf($ref:PageResultOfSysAiAgentVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysAiModelVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysAiModelVo|null)"
+      "data": "oneOf($ref:PageResultOfSysAiModelVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysAiPromptVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysAiPromptVo|null)"
+      "data": "oneOf($ref:PageResultOfSysAiPromptVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysBillRuleVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysBillRuleVo|null)"
+      "data": "oneOf($ref:PageResultOfSysBillRuleVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfSysBusinessAppVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysBusinessAppVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysClientVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysClientVo|null)"
+      "data": "oneOf($ref:PageResultOfSysClientVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysConfigVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysConfigVo|null)"
+      "data": "oneOf($ref:PageResultOfSysConfigVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysDictDataVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysDictDataVo|null)"
+      "data": "oneOf($ref:PageResultOfSysDictDataVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysDictTypeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysDictTypeVo|null)"
+      "data": "oneOf($ref:PageResultOfSysDictTypeVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysJobLogVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysJobLogVo|null)"
+      "data": "oneOf($ref:PageResultOfSysJobLogVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysLoginInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysLoginInfoVo|null)"
+      "data": "oneOf($ref:PageResultOfSysLoginInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysNoticeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysNoticeVo|null)"
+      "data": "oneOf($ref:PageResultOfSysNoticeVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysOperLogVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysOperLogVo|null)"
+      "data": "oneOf($ref:PageResultOfSysOperLogVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysOssConfigVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysOssConfigVo|null)"
+      "data": "oneOf($ref:PageResultOfSysOssConfigVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysOssVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysOssVo|null)"
+      "data": "oneOf($ref:PageResultOfSysOssVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysPostVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysPostVo|null)"
+      "data": "oneOf($ref:PageResultOfSysPostVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysRoleVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysRoleVo|null)"
+      "data": "oneOf($ref:PageResultOfSysRoleVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysSensitiveTermRuleVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysSensitiveTermRuleVo|null)"
+      "data": "oneOf($ref:PageResultOfSysSensitiveTermRuleVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysUserOnlineVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysUserOnlineVo|null)"
+      "data": "oneOf($ref:PageResultOfSysUserOnlineVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfSysUserVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfSysUserVo|null)"
+      "data": "oneOf($ref:PageResultOfSysUserVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfTestDemoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfTestDemoVo|null)"
+      "data": "oneOf($ref:PageResultOfTestDemoVo|null)",
+      "errorCode": "string?"
     },
     "ROfPageResultOfTestLeaveVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfTestLeaveVo|null)"
+      "data": "oneOf($ref:PageResultOfTestLeaveVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfWorkflowUserOptionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfWorkflowUserOptionVo|null)",
+      "errorCode": "string?"
     },
     "ROfSensitiveSample": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SensitiveSample|null)"
+      "data": "oneOf($ref:SensitiveSample|null)",
+      "errorCode": "string?"
     },
     "ROfServerInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:ServerInfoVo|null)"
+      "data": "oneOf($ref:ServerInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysAiAgentDraftResult": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysAiAgentDraftResult|null)"
+      "data": "oneOf($ref:SysAiAgentDraftResult|null)",
+      "errorCode": "string?"
     },
     "ROfSysAiAgentVersionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysAiAgentVersionVo|null)"
+      "data": "oneOf($ref:SysAiAgentVersionVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysAiAgentVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysAiAgentVo|null)"
+      "data": "oneOf($ref:SysAiAgentVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysAiModelVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysAiModelVo|null)"
+      "data": "oneOf($ref:SysAiModelVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysAiPromptVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysAiPromptVo|null)"
+      "data": "oneOf($ref:SysAiPromptVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysBillRuleSequenceVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysBillRuleSequenceVo|null)"
+      "data": "oneOf($ref:SysBillRuleSequenceVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysBillRuleVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysBillRuleVo|null)"
+      "data": "oneOf($ref:SysBillRuleVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfSysBusinessAppVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysBusinessAppVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysClientVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysClientVo|null)"
+      "data": "oneOf($ref:SysClientVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysConfigVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysConfigVo|null)"
+      "data": "oneOf($ref:SysConfigVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysDeptVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysDeptVo|null)"
+      "data": "oneOf($ref:SysDeptVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysDictDataVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysDictDataVo|null)"
+      "data": "oneOf($ref:SysDictDataVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysDictTypeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysDictTypeVo|null)"
+      "data": "oneOf($ref:SysDictTypeVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysMenuVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysMenuVo|null)"
+      "data": "oneOf($ref:SysMenuVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysMessageBoxVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysMessageBoxVo|null)"
+      "data": "oneOf($ref:SysMessageBoxVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysNoticeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysNoticeVo|null)"
+      "data": "oneOf($ref:SysNoticeVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysOssConfigVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysOssConfigVo|null)"
+      "data": "oneOf($ref:SysOssConfigVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysOssUploadVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysOssUploadVo|null)"
+      "data": "oneOf($ref:SysOssUploadVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysPostVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysPostVo|null)"
+      "data": "oneOf($ref:SysPostVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysProfileVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysProfileVo|null)"
+      "data": "oneOf($ref:SysProfileVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysRoleDeptTreeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysRoleDeptTreeVo|null)"
+      "data": "oneOf($ref:SysRoleDeptTreeVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysRoleMenuTreeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysRoleMenuTreeVo|null)"
+      "data": "oneOf($ref:SysRoleMenuTreeVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysRoleVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysRoleVo|null)"
+      "data": "oneOf($ref:SysRoleVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysSensitiveTermRuleVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysSensitiveTermRuleVo|null)"
+      "data": "oneOf($ref:SysSensitiveTermRuleVo|null)",
+      "errorCode": "string?"
     },
     "ROfSysUserInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:SysUserInfoVo|null)"
+      "data": "oneOf($ref:SysUserInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfTestDemoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:TestDemoVo|null)"
+      "data": "oneOf($ref:TestDemoVo|null)",
+      "errorCode": "string?"
     },
     "ROfTestLeaveVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:TestLeaveVo|null)"
+      "data": "oneOf($ref:TestLeaveVo|null)",
+      "errorCode": "string?"
     },
     "ROfUserInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:UserInfoVo|null)"
+      "data": "oneOf($ref:UserInfoVo|null)",
+      "errorCode": "string?"
     },
     "ROfWorkflowMonitorOverviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:WorkflowMonitorOverviewVo|null)"
+      "data": "oneOf($ref:WorkflowMonitorOverviewVo|null)",
+      "errorCode": "string?"
     },
     "ROfWorkflowSimulationVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:WorkflowSimulationVo|null)"
+      "data": "oneOf($ref:WorkflowSimulationVo|null)",
+      "errorCode": "string?"
     },
     "ROfboolean": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "boolean"
+      "data": "boolean",
+      "errorCode": "string?"
     },
     "ROfint": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "union(integer|string)"
+      "data": "union(integer|string)",
+      "errorCode": "string?"
     },
     "ROflong": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "any"
+      "data": "any",
+      "errorCode": "string?"
     },
     "ROfstring": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "string?"
+      "data": "string?",
+      "errorCode": "string?"
     },
     "RefreshTokenBody": {
-      "refresh_token": "string?"
+      "refresh_token": "string?",
+      "clientVersion": "string?"
     },
     "RegisterBody": {
       "username": "string?",
@@ -6958,6 +7506,9 @@
       "component": "string?",
       "query": "string?",
       "ext": "string?",
+      "domain": "string",
+      "businessAppId": "any",
+      "mobile": "boolean",
       "alwaysShow": "boolean?",
       "meta": "oneOf($ref:RouterMetaVo|null)",
       "children": "array<$ref:RouterVo>?"
@@ -7217,6 +7768,54 @@
       "updateTime": "any",
       "version": "union(integer|string)?"
     },
+    "SysBusinessAppBo": {
+      "id": "any",
+      "code": "string?",
+      "name": "string?",
+      "ownerUserId": "any",
+      "description": "string?",
+      "status": "string?",
+      "scopes": "array<$ref:SysBusinessAppScopeBo>",
+      "version": "union(integer|string)?"
+    },
+    "SysBusinessAppEntryVo": {
+      "menuId": "any",
+      "menuName": "string?",
+      "path": "string?",
+      "component": "string?",
+      "mobile": "boolean"
+    },
+    "SysBusinessAppMenusBo": {
+      "menuIds": "array<any>",
+      "version": "union(integer|string)?"
+    },
+    "SysBusinessAppScopeBo": {
+      "scopeType": "string?",
+      "scopeId": "any"
+    },
+    "SysBusinessAppScopeVo": {
+      "businessAppId": "any",
+      "scopeType": "string",
+      "scopeId": "any"
+    },
+    "SysBusinessAppVersionBo": {
+      "version": "union(integer|string)?"
+    },
+    "SysBusinessAppVo": {
+      "id": "any",
+      "code": "string",
+      "name": "string",
+      "ownerUserId": "any",
+      "status": "string",
+      "description": "string?",
+      "createTime": "any",
+      "updateTime": "any",
+      "version": "union(integer|string)?",
+      "menuIds": "array<any>",
+      "scopes": "array<$ref:SysBusinessAppScopeVo>",
+      "canEnter": "boolean?",
+      "entry": "oneOf($ref:SysBusinessAppEntryVo|null)"
+    },
     "SysClientBo": {
       "id": "any",
       "clientId": "string?",
@@ -7231,7 +7830,9 @@
       "ipWhitelistList": "array<string>?",
       "activeTimeout": "union(integer|string)?",
       "timeout": "union(integer|string)?",
-      "status": "string?"
+      "status": "string?",
+      "domain": "string?",
+      "minClientVersion": "string?"
     },
     "SysClientVo": {
       "id": "any",
@@ -7247,7 +7848,9 @@
       "ipWhitelistList": "array<string>?",
       "activeTimeout": "union(integer|string)?",
       "timeout": "union(integer|string)?",
-      "status": "string?"
+      "status": "string?",
+      "domain": "string",
+      "minClientVersion": "string?"
     },
     "SysConfigBo": {
       "configId": "any",
@@ -7351,7 +7954,8 @@
       "exceptionInfo": "string?",
       "startTime": "any",
       "stopTime": "any",
-      "costTime": "any"
+      "costTime": "any",
+      "logType": "string?"
     },
     "SysLoginInfoVo": {
       "infoId": "any",
@@ -7383,7 +7987,10 @@
       "icon": "string?",
       "activeMenu": "string?",
       "ext": "string?",
-      "remark": "string?"
+      "remark": "string?",
+      "domain": "string?",
+      "businessAppId": "any",
+      "mobile": "boolean?"
     },
     "SysMenuTreeVo": {
       "id": "any",
@@ -7394,7 +8001,10 @@
       "menuType": "string?",
       "icon": "string?",
       "visible": "string?",
-      "status": "string?"
+      "status": "string?",
+      "domain": "string",
+      "businessAppId": "any",
+      "mobile": "boolean"
     },
     "SysMenuVo": {
       "menuId": "any",
@@ -7416,12 +8026,18 @@
       "createDept": "any",
       "remark": "string?",
       "createTime": "any",
+      "domain": "string",
+      "businessAppId": "any",
+      "mobile": "boolean",
       "children": "array<$ref:SysMenuVo>"
     },
     "SysMessageBoxVo": {
-      "systemList": "array<$ref:SysMessageVo>",
-      "noticeList": "array<$ref:SysMessageVo>",
-      "workflowList": "array<$ref:SysMessageVo>"
+      "list": "array<$ref:SysMessageVo>",
+      "hasMore": "boolean",
+      "unreadCount": "any"
+    },
+    "SysMessageReadBatchBo": {
+      "messageIds": "array<any>"
     },
     "SysMessageVo": {
       "messageId": "any",
@@ -7433,7 +8049,9 @@
       "content": "string?",
       "data": "any",
       "path": "string?",
-      "createTime": "any"
+      "createTime": "any",
+      "isRead": "boolean",
+      "readAt": "any"
     },
     "SysNoticeBo": {
       "noticeId": "any",
@@ -7868,6 +8486,12 @@
     "WorkflowTaskUserVo": {
       "userId": "any",
       "nickName": "string?"
+    },
+    "WorkflowUserOptionVo": {
+      "userId": "any",
+      "userName": "string",
+      "nickName": "string?",
+      "deptId": "any"
     }
   }
 }

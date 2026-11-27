@@ -24,6 +24,10 @@ import {
 } from '@/api/workflow/form';
 import { useAccess } from '@/components/access';
 import {
+  extractFormulaReferences,
+  validateFormulaExpression,
+} from '@mud/workflow/core';
+import {
   Alert,
   Button,
   Input,
@@ -40,10 +44,6 @@ import JsonEditorVue from 'json-editor-vue';
 
 import { loadFormRuntime } from '../components/form-runtime';
 import { installDesignerControls } from './components/designer-controls';
-import {
-  extractFormulaReferences,
-  validateFormulaExpression,
-} from './components/formula';
 import {
   CONTROL_CONDITIONS,
   CONTROL_METHODS,

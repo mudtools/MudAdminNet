@@ -3,10 +3,10 @@ import type { NotificationItem } from './types';
 
 import { computed } from 'vue';
 
-import VbenScrollbar from '@/core/ui/adapter/scrollbar.vue';
-import { Bell, CircleCheckBig, CircleX, MailCheck } from '@/icons';
 import { $t } from '@/locales';
-import { cn } from '@/utils';
+import { cn } from '@mud/foundation';
+import { VbenScrollbar } from '@mud/ui/adapter';
+import { Bell, MailCheck } from '@mud/ui/icons';
 import { useToggle } from '@vueuse/core';
 import { Button, Popover, Segmented } from 'antdv-next';
 
@@ -28,33 +28,19 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  clear: [];
   click: [NotificationItem];
   makeAll: [];
-  read: [NotificationItem];
-  remove: [NotificationItem];
-  viewAll: [];
 }>();
 
 const [open, toggle] = useToggle();
-const close = () => {
-  open.value = false;
-};
 
 const handleOpenUpdate = (val: boolean) => {
   if (!val && props.keepOpen) return;
   open.value = val;
 };
 
-const handleViewAll = () => {
-  emit('viewAll');
-  close();
-};
 const handleMakeAll = () => {
   emit('makeAll');
-};
-const handleClear = () => {
-  emit('clear');
 };
 
 const currentTab = defineModel<string>('currentTab', { default: '' });
@@ -151,34 +137,6 @@ const computedNotificationList = computed(() => {
                       {{ item.date }}
                     </p>
                   </div>
-                  <div
-                    class="absolute top-1/2 right-3 flex -translate-y-1/2 flex-row gap-1"
-                  >
-                    <slot name="action" :item="item">
-                      <slot name="action-prepend" :item="item"></slot>
-                      <Button
-                        v-if="false"
-                        type="text"
-                        shape="circle"
-                        size="small"
-                        :class="cn('!text-lg', 'flex-center')"
-                        @click.stop="emit('read', item)"
-                      >
-                        <CircleCheckBig class="size-4" />
-                      </Button>
-                      <Button
-                        v-if="false"
-                        type="text"
-                        shape="circle"
-                        size="small"
-                        :class="cn('text-destructive !text-lg', 'flex-center')"
-                        @click.stop="emit('remove', item)"
-                      >
-                        <CircleX class="size-4" />
-                      </Button>
-                      <slot name="action-append" :item="item"></slot>
-                    </slot>
-                  </div>
                 </slot>
               </li>
             </template>
@@ -190,23 +148,6 @@ const computedNotificationList = computed(() => {
             {{ $t('common.noData') }}
           </div>
         </template>
-
-        <div
-          v-if="false"
-          class="border-border flex items-center justify-between border-t px-4 py-3"
-        >
-          <Button
-            :disabled="notifications.length <= 0"
-            size="small"
-            type="text"
-            @click="handleClear"
-          >
-            {{ $t('ui.widgets.clearNotifications') }}
-          </Button>
-          <Button size="small" @click="handleViewAll">
-            {{ $t('ui.widgets.viewAll') }}
-          </Button>
-        </div>
       </div>
     </template>
   </Popover>

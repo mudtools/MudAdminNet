@@ -26,6 +26,14 @@ public interface ISysMenuReader
     /// <summary>菜单是否已分配给角色（源 checkMenuExistRole）</summary>
     Task<bool> ExistsRoleAssignmentAsync(long menuId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 业务应用关联的目录/菜单数量；usableOnly=true 时只统计状态正常、可参与路由的菜单（发布校验）。
+    /// </summary>
+    Task<long> CountBusinessAppMenusAsync(long businessAppId, bool usableOnly, CancellationToken ct = default);
+
+    /// <summary>是否至少存在一个目录链完整、路径有效的业务应用 C 型入口（发布校验）。</summary>
+    Task<bool> HasValidBusinessAppEntryAsync(long businessAppId, CancellationToken ct = default);
+
     /// <summary>取全部目录/菜单类候选行（源 checkRouteConfigUnique 的候选集：menu_type in M/C）</summary>
     Task<IReadOnlyList<SysMenuRouteCandidate>> GetRouteCandidatesAsync(CancellationToken ct = default);
 

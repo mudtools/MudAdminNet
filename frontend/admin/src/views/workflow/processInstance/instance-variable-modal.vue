@@ -11,9 +11,9 @@ import {
   FormInput as Input,
   FormSelect as Select,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
-import { cn, getPopupContainer } from '@/utils';
+import { getPopupContainer } from '@/utils';
+import { cn, FORM_LABEL_COL } from '@mud/foundation';
 import { Button, Form, FormItem, Spin, Tag } from 'antdv-next';
 
 interface ModalData {

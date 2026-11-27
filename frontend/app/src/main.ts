@@ -1,0 +1,228 @@
+import { createApp } from 'vue';
+
+import { showToast } from '@/adapters/mobile-ui';
+import { createMobileApi } from '@/api/client';
+import App from '@/App.vue';
+import { createNetworkMonitor } from '@/composables/network';
+import { resolveAppConfig } from '@/config';
+import { createPushTokenPayload, getDeviceDescriptor } from '@/native/device';
+import { installNativeLifecycle, openMobileDeepLink } from '@/native/lifecycle';
+import { registerNativePush } from '@/native/push';
+import { createAppProviders } from '@/providers';
+import { router } from '@/router';
+import { installRouterGuards } from '@/router/guards';
+import { createBrowserStorage, createMobileRuntime } from '@/runtime';
+import { createMobileProjectionResolver } from '@/services/mobile-projection';
+import { createPushSync } from '@/services/push-sync';
+import { createRuntimeProjectionGateway } from '@/services/runtime-gateway';
+import { createSessionController } from '@/session/controller';
+import { createAppEventBus } from '@/utils/event-bus';
+import { safeRedirect } from '@/utils/route';
+import { Capacitor } from '@capacitor/core';
+import { Network } from '@capacitor/network';
+import { brandTokens } from '@mud/styles/theme';
+import { createPinia } from 'pinia';
+
+import '@mud/styles/tokens.css';
+import '@mud/styles/mobile.css';
+import 'vant/lib/index.css';
+import '@mud/mobile-ui/styles.css';
+
+document
+  .querySelector('meta[name="theme-color"]')
+  ?.setAttribute('content', brandTokens.primary);
+
+const config = resolveAppConfig(import.meta.env, import.meta.env.MODE);
+const storage = createBrowserStorage(config.namespace);
+const runtime = createMobileRuntime(config, storage);
+const pinia = createPinia();
+const eventBus = createAppEventBus();
+const native = Capacitor.isNativePlatform();
+const network = createNetworkMonitor({
+  eventBus,
+  source: native ? 'native' : 'h5',
+  ...(native
+    ? {
+        native: {
+          getStatus: () => Network.getStatus(),
+          addListener: (listener: (status: { connected: boolean }) => void) =>
+            Network.addListener('networkStatusChange', listener).then(
+              (handle) => () => handle.remove(),
+            ),
+        },
+      }
+    : {}),
+});
+const api = createMobileApi(runtime.http);
+let nativePush: Awaited<ReturnType<typeof registerNativePush>> | undefined;
+let nativePushQueue = Promise.resolve();
+let destroyed = false;
+let pushTokenReportsEnabled = true;
+
+async function disposeNativePush() {
+  const current = nativePush;
+  nativePush = undefined;
+  await current?.destroy();
+}
+
+function notifyNativePush(notice: { message: string; type?: 'fail' | 'text' }) {
+  showToast({ message: notice.message, type: notice.type ?? 'text' });
+}
+
+async function reportDevicePushToken(pushToken: string) {
+  const value = pushToken.trim();
+  if (!value || !pushTokenReportsEnabled || destroyed) return;
+  const descriptor = await getDeviceDescriptor(
+    session.deviceId,
+    config.clientVersion,
+  );
+  const payload = createPushTokenPayload(descriptor, value);
+  if (!payload) return;
+  await api.registerPushToken(payload);
+}
+
+async function cleanupNativePush() {
+  pushTokenReportsEnabled = false;
+  try {
+    await pushSync.waitForPushTokenReport();
+    const pushToken = pushSync.getPushToken();
+    if (!pushToken) return;
+    const descriptor = await getDeviceDescriptor(
+      session.deviceId,
+      config.clientVersion,
+    );
+    const payload = createPushTokenPayload(descriptor, pushToken);
+    if (payload) await api.unregisterPushToken(payload);
+  } finally {
+    await disposeNativePush();
+  }
+}
+
+function syncNativePush(enabled: boolean) {
+  nativePushQueue = nativePushQueue
+    .then(async () => {
+      if (!native || destroyed) return;
+      if (!enabled) {
+        await disposeNativePush();
+        return;
+      }
+      if (!nativePush) {
+        nativePush = await registerNativePush({
+          eventBus,
+          notify: notifyNativePush,
+        });
+      }
+    })
+    .catch(() => {
+      notifyNativePush({
+        message: '原生推送初始化失败，请在“我的”页面重试；站内信仍可使用。',
+        type: 'fail',
+      });
+    });
+}
+
+const session = createSessionController({
+  api,
+  beforeLogout: cleanupNativePush,
+  eventBus,
+  namespace: config.namespace,
+  pinia,
+  router,
+  runtime,
+  storage,
+});
+const gateway = createRuntimeProjectionGateway(api, runtime.http);
+const projection = createMobileProjectionResolver(gateway);
+
+runtime.setUnauthorizedHandler(() => {
+  session.expireSession();
+  void router.replace({
+    name: 'session-expired',
+    query: { redirect: safeRedirect(router.currentRoute.value.fullPath) },
+  });
+});
+
+const pushSync = createPushSync({
+  eventBus,
+  isOnline: () => network.online,
+  notify: notifyNativePush,
+  onExpire: () => {
+    session.expireSession();
+    void router.replace({
+      name: 'session-expired',
+      query: { redirect: safeRedirect(router.currentRoute.value.fullPath) },
+    });
+  },
+  onKicked: () => {
+    showToast('当前连接已被其他设备替换，已停止本端实时推送；站内信仍可使用。');
+  },
+  reportPushToken: reportDevicePushToken,
+  runtime,
+});
+
+const app = createApp(App);
+app.use(pinia);
+app.use(router);
+const providers = createAppProviders({
+  api,
+  eventBus,
+  network,
+  projection,
+  runtime,
+  session,
+});
+for (const key of Object.getOwnPropertySymbols(providers)) {
+  app.provide(key, Reflect.get(providers, key));
+}
+
+const removeGuard = installRouterGuards(router, session, network);
+const removeLifecycle = installNativeLifecycle(router, eventBus);
+const removePushAction = eventBus.on('push:action', (input) => {
+  if (input) openMobileDeepLink(router, input);
+});
+const removePushRetry = eventBus.on('push:retry', () => {
+  if (nativePush) void nativePush.retry();
+  else void syncNativePush(true);
+  void pushSync.retryPushToken();
+});
+const removeNativeSession = eventBus.on('session:changed', (enabled) => {
+  if (enabled) pushTokenReportsEnabled = true;
+  syncNativePush(enabled);
+});
+
+function stopLocalConnections() {
+  pushSync.stop();
+  runtime.sse.stopListening();
+}
+
+async function destroy() {
+  if (destroyed) return;
+  destroyed = true;
+  pushTokenReportsEnabled = false;
+  window.removeEventListener('pagehide', stopLocalConnections);
+  removeGuard();
+  removePushAction();
+  removePushRetry();
+  removeNativeSession();
+  await removeLifecycle();
+  await nativePushQueue;
+  await disposeNativePush();
+  pushSync.destroy();
+  await network.stop();
+  runtime.destroy();
+  app.unmount();
+}
+
+async function start() {
+  await network.start();
+  window.addEventListener('pagehide', stopLocalConnections);
+  if (session.authenticated) pushSync.start();
+  syncNativePush(session.authenticated);
+  await router.isReady();
+  app.mount('#app');
+  if (import.meta.hot) import.meta.hot.dispose(() => void destroy());
+}
+
+void start().catch(() => {
+  showToast('移动应用启动失败，请检查网络后重试。');
+});

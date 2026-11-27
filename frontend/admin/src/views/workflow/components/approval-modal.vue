@@ -16,8 +16,8 @@ import { completeTask, getNextNodeList } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FormTextArea as TextArea } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
-import { FORM_LABEL_COL } from '@/constants';
 import { cloneDeep } from '@/utils';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Alert, Form, FormItem } from 'antdv-next';
 
 import { CopyComponent } from '.';

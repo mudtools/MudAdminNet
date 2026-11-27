@@ -1,11 +1,11 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { LOGIN_PATH } from '@/constants';
 import { preferences } from '@/core/preferences';
 // BasicLayout 已被 router/access.ts 静态引用（经 @/layouts），此处同步用静态导入，
 // 避免 INEFFECTIVE_DYNAMIC_IMPORT 警告（根布局属首屏，本就不需 lazy）
 import { BasicLayout } from '@/layouts';
 import { $t } from '@/locales';
+import { LOGIN_PATH } from '@mud/foundation';
 
 const AuthPageLayout = () => import('@/layouts/auth.vue');
 /** 全局404页面 */
@@ -38,6 +38,17 @@ const coreRoutes: RouteRecordRaw[] = [
     path: '/',
     redirect: preferences.app.defaultHomePath,
     children: [],
+  },
+  {
+    component: () => import('@/views/_core/fallback/forbidden.vue'),
+    meta: {
+      hideInBreadcrumb: true,
+      hideInMenu: true,
+      hideInTab: true,
+      title: '403',
+    },
+    name: 'Forbidden',
+    path: '/403',
   },
   {
     component: () => import('@/views/_core/social-callback/index.vue'),

@@ -1,7 +1,7 @@
 import type { AxiosRequestConfig } from 'axios';
 
 import { alovaInstance } from '@/utils/http';
-import { ContentTypeEnum } from '@/utils/http/helper';
+import { ContentTypeEnum } from '@mud/contracts/http';
 
 /**
  * Axios上传进度事件

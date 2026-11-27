@@ -11,7 +11,17 @@ public sealed record MenuSeed(
     string? Component,
     string? Perms,
     string? Icon,
-    bool Hidden = false);
+    bool Hidden = false,
+    string Domain = MenuSeed.AdminDomain,
+    long? BusinessAppId = null,
+    bool Mobile = false)
+{
+    /// <summary>管理域（平台治理与设计）。</summary>
+    public const string AdminDomain = "admin";
+
+    /// <summary>业务域（个人作业与业务应用）。</summary>
+    public const string BizDomain = "biz";
+}
 
 /// <summary>字典类型种子。</summary>
 public sealed record DictTypeSeed(long Id, string Name, string Type);

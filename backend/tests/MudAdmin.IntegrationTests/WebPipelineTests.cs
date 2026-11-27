@@ -500,6 +500,11 @@ public class WebPipelineTests
     [InlineData("/auth/**", "/auth/login", true)]
     [InlineData("/auth/**", "/authx/login", false)]
     [InlineData("/system/*", "/system/user/list", true)]
+    [InlineData("/workflow/task/getBackTaskNode/*/*", "/workflow/task/getBackTaskNode/123/apply", true)]
+    [InlineData("/workflow/task/getBackTaskNode/*/*", "/workflow/task/getBackTaskNode/123/apply/extra", false)]
+    [InlineData("/workflow/task/getBackTaskNode/*/*", "/workflow/task/getBackTaskNode/123", false)]
+    [InlineData("/files/*.json", "/files/report.json", true)]
+    [InlineData("/files/*.json", "/files/report.json/more", false)]
     [InlineData("/system/user", "/system/user", true)]
     [InlineData("/system/user", "/system/user/1", false)]
     public void 路径规则匹配(string rule, string path, bool expected)

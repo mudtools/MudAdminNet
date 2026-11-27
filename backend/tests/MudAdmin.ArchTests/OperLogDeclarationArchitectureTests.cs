@@ -36,6 +36,7 @@ public class OperLogDeclarationArchitectureTests
             ["AuthController.Refresh"] = "令牌刷新无业务副作用，登录日志已覆盖会话变更",
             ["AuthController.Register"] = "注册为匿名入口，用户上下文尚不存在",
             ["AuthController.SocialCallback"] = "社交登录回调，登录日志独立留痕",
+            ["AuthController.EntryConfig"] = "入口配置为匿名只读探测，无操作人上下文",
             // AI 助手：会话内容属于用户隐私（可能含业务数据），且流式响应无法作为常规响应体采集；
             // 模型配置的运维审计由 AiModelController 承担。
             ["AiChatController.Chat"] = "聊天内容属用户隐私，不写入操作日志",
@@ -69,6 +70,30 @@ public class OperLogDeclarationArchitectureTests
             // SSE 长连接：建连/断开不是查询语义，且连接期间可能持续数分钟到数小时。
             ["SseController.Connect"] = "SSE 长连接建连，非查询语义",
         };
+
+    [Theory]
+    [InlineData("EntryTicket")]
+    [InlineData("EntryExchange")]
+    public void 入口票据审计不得采集票据或令牌(string action)
+    {
+        var method = typeof(MudAdmin.Api.Controllers.AuthController).GetMethod(action)!;
+        var attribute = method.GetCustomAttributes<OperLogAttribute>(true).Single();
+
+        Assert.False(attribute.IsSaveRequestData);
+        Assert.False(attribute.IsSaveResponseData);
+    }
+
+    [Theory]
+    [InlineData("RegisterPushToken")]
+    [InlineData("RemovePushToken")]
+    public void 设备推送令牌审计不得采集请求或响应(string action)
+    {
+        var method = typeof(MudAdmin.Api.Controllers.Monitor.SysUserOnlineController).GetMethod(action)!;
+        var attribute = method.GetCustomAttributes<OperLogAttribute>(true).Single();
+
+        Assert.False(attribute.IsSaveRequestData);
+        Assert.False(attribute.IsSaveResponseData);
+    }
 
     [Fact]
     public void 写操作接口必须显式声明业务类型与动作()

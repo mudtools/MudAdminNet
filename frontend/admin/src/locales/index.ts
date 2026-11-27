@@ -1,17 +1,25 @@
+import type { LocaleSetupOptions } from '@mud/ui/locales';
+
+import type { App } from 'vue';
+
+import { createLocaleRuntime } from '@mud/ui/locales';
+
+export const localeRuntime = createLocaleRuntime();
+
+export const { $t, $te, antdLocale, i18n, loadLocaleMessages } = localeRuntime;
+
+export function setupI18n(app: App, options: LocaleSetupOptions = {}) {
+  return localeRuntime.setupI18n(app, options);
+}
+
 export {
-  $t,
-  $te,
-  antdLocale,
-  i18n,
-  loadLocaleMessages,
+  I18nT,
+  type ImportLocaleFn,
   loadLocalesMap,
   loadLocalesMapFromDir,
-  setupI18n,
-} from './i18n';
-export {
-  type ImportLocaleFn,
-  type LocaleSetupOptions,
+  type LoadMessageFn,
+  type Locale,
+  type LocaleRuntime,
   type SupportedLanguagesType,
-} from './typing';
-export { I18nT, useI18n } from 'vue-i18n';
-export type { Locale } from 'vue-i18n';
+  useI18n,
+} from '@mud/ui/locales';

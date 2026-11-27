@@ -23,7 +23,7 @@ import {
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
-import { cn, getPopupContainer } from '@/utils';
+import { getPopupContainer } from '@/utils';
 import {
   ArrowLeftOutlined,
   BellOutlined,
@@ -36,6 +36,7 @@ import {
   UsergroupDeleteOutlined,
   UserOutlined,
 } from '@antdv-next/icons';
+import { cn } from '@mud/foundation';
 import { Dropdown, Space } from 'antdv-next';
 
 import { approvalModal, approvalRejectionModal, flowInterfereModal } from '..';

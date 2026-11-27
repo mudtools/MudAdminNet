@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FlowIssue } from '../model/types';
+import type { FlowIssue } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
@@ -8,9 +8,8 @@ import {
   InfoCircleOutlined,
   WarningFilled,
 } from '@antdv-next/icons';
+import { groupIssues, issueLocationLabel } from '@mud/workflow/core';
 import { Button, Drawer } from 'antdv-next';
-
-import { groupIssues, issueLocationLabel } from '../model/issues';
 
 defineOptions({ name: 'ProblemDrawer' });
 

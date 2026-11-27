@@ -5,4 +5,13 @@ public static class ErrorCodes
 {
     /// <summary>系统警告消息</summary>
     public const int Warn = Domain.HttpStatus.Warn;
+
+    public const string EntryForbidden = "ENTRY_FORBIDDEN";
+    public const string ClientDisabled = "CLIENT_DISABLED";
+    public const string SessionRevoked = "SESSION_REVOKED";
+    public const string VersionUnsupported = "VERSION_UNSUPPORTED";
+    public const string DomainMismatch = "DOMAIN_MISMATCH";
+    public const string TaskAlreadyProcessed = "TASK_ALREADY_PROCESSED";
+    public const string TaskStale = "TASK_STALE";
+    public const string IdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED";
 }

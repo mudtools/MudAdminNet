@@ -1,9 +1,8 @@
 import type { FlowPrintTemplate } from '@/api/workflow/print/model';
 import type { VxeGridProps } from 'vxe-table';
 
-import { DictEnum } from '@/constants';
-import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
+import { dateCell, DictEnum } from '@mud/foundation';
 
 /** 模板引擎选项（与后端 PrintTemplateEngine 对齐） */
 export const engineOptions = [

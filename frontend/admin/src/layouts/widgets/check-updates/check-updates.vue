@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 
-import { useVbenModal } from '@/core/ui/popup';
 import { $t } from '@/locales';
+import { useVbenModal } from '@mud/ui/popup';
 
 interface Props {
   // 轮询时间，分钟

@@ -3,6 +3,11 @@ import type { AiChatBubble } from '../hooks/use-ai-chat';
 
 import { computed, nextTick, ref, watch } from 'vue';
 
+import {
+  MessageOutlined,
+  SettingOutlined,
+  VerticalAlignBottomOutlined,
+} from '@antdv-next/icons';
 import { Button, Empty, Tag } from 'antdv-next';
 
 import ChatMessageItem from './chat-message-item.vue';
@@ -86,6 +91,9 @@ defineExpose({ scrollToBottom });
     >
       <div v-if="messages.length === 0" class="py-16">
         <Empty description="开始一段对话吧">
+          <template #image>
+            <MessageOutlined class="text-muted-foreground text-6xl" />
+          </template>
           <div
             v-if="tools.length"
             class="mt-2 flex flex-wrap justify-center gap-1"
@@ -98,6 +106,7 @@ defineExpose({ scrollToBottom });
             type="primary"
             @click="emit('configure')"
           >
+            <template #icon><SettingOutlined /></template>
             前往 AI 模型配置
           </Button>
         </Empty>
@@ -124,6 +133,7 @@ defineExpose({ scrollToBottom });
       size="small"
       @click="scrollToBottom"
     >
+      <template #icon><VerticalAlignBottomOutlined /></template>
       回到最新
     </Button>
   </div>

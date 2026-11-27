@@ -673,7 +673,8 @@ public class SysMenuDomainTests
         reader.GetRouteCandidatesAsync(Arg.Any<CancellationToken>())
             .Returns([new SysMenuRouteCandidate(9, 0, "system", SystemConstants.TypeDir, SystemConstants.No, "系统管理")]);
 
-        var handler = new AddSysMenuCommandHandler(repository, reader);
+        var handler = new AddSysMenuCommandHandler(repository, reader,
+            Substitute.For<ISysBusinessAppRepository>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysMenuCommand(new SysMenuBo
             {
@@ -695,7 +696,8 @@ public class SysMenuDomainTests
             .Returns(false);
         var reader = Substitute.For<ISysMenuReader>();
 
-        var handler = new AddSysMenuCommandHandler(repository, reader);
+        var handler = new AddSysMenuCommandHandler(repository, reader,
+            Substitute.For<ISysBusinessAppRepository>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysMenuCommand(new SysMenuBo
             {

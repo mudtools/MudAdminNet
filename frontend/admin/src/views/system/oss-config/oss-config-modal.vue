@@ -15,11 +15,11 @@ import {
   FormInput as Input,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum, formLabelCol, YesNo } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { DictEnum, formLabelCol, YesNo } from '@mud/foundation';
 import { useClipboard } from '@vueuse/core';
 import {
   Divider,

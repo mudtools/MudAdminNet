@@ -34,7 +34,6 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     /// <summary>"仅本人"演示角色可用的自助入口（与核心授权策略配合）。</summary>
     private static readonly long[] SelfServiceMenuIds =
     [
-        WorkflowDirId,
         TaskDirId,
         1761400000000011619L, // 我的待办
         1761400000000011629L, // 我发起的
@@ -43,6 +42,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         1761400000000011638L, // 请假申请
         1761400000000011660L, // 待办任务修改（申请人提交自己的申请任务）
         1761400000000011659L, // 流程实例撤销（申请人撤销自己的申请，引擎侧校验 CreateBy 归属）
+        1761400000000011679L, // 个人实例查询（详情与轨迹仍由参与人守卫限制）
         1761400000000011639L, // 请假查询
         1761400000000011640L, // 请假新增
         1761400000000011641L, // 请假修改
@@ -65,14 +65,18 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         {
             // 一级菜单
             new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline"),
-            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved"),
+            // 个人作业树归业务域：管理端不再出现，业务端与 APP 复用
+            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved",
+                Domain: MenuSeed.BizDomain, Mobile: true),
 
-            // 工作流分组目录（隐藏页与请假示例保持挂在工作流根下，URL 不变）
+            // 工作流分组目录（隐藏页保持挂在工作流根下，URL 不变）
             new(WorkflowProcessDirId, WorkflowDirId, "流程管理", 1, "M", "process", null, null, "material-symbols:account-tree-outline"),
             new(WorkflowFormCenterDirId, WorkflowDirId, "表单中心", 2, "M", "formCenter", null, null, "fluent:form-24-regular"),
             new(WorkflowMonitorDirId, WorkflowDirId, "运行监控", 3, "M", "runtime", null, null, "icon-park-outline:monitor"),
             new(WorkflowPlatformDirId, WorkflowDirId, "平台能力", 4, "M", "platform", null, null, "material-symbols:extension-outline"),
-            new(1761400000000011638L, WorkflowDirId, "请假申请（示例）", 5, "C", "leave", "workflow/leave/index", "workflow:leave:list", "fluent-mdl2:leave-user"),
+            // 请假示例属于个人作业：归业务域，管理端不再出现，业务端与 APP 复用
+            new(1761400000000011638L, TaskDirId, "请假申请（示例）", 6, "C", "leave", "workflow/leave/index", "workflow:leave:list", "fluent-mdl2:leave-user",
+                Domain: MenuSeed.BizDomain, Mobile: true),
             new(1761400000000011700L, WorkflowDirId, "流程设计", 90, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
             new(1761400000000011671L, WorkflowDirId, "表单设计", 91, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
             new(1761400000000011684L, WorkflowDirId, "表单详情", 92, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
@@ -101,11 +105,16 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011850L, WorkflowPlatformDirId, "委托代理", 5, "C", "delegate", "workflow/delegate/index", "workflow:delegate:list", "mdi:account-switch-outline"),
 
             // 我的任务（发起置顶）
-            new(1761400000000011678L, TaskDirId, "发起流程", 1, "C", "start", "workflow/start/index", "workflow:task:edit", "lucide:play-circle"),
-            new(1761400000000011629L, TaskDirId, "我发起的", 2, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
-            new(1761400000000011619L, TaskDirId, "我的待办", 3, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "ri:todo-line"),
-            new(1761400000000011632L, TaskDirId, "我的已办", 4, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "material-symbols:cloud-done-outline-rounded"),
-            new(1761400000000011633L, TaskDirId, "我的抄送", 5, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "mdi:cc-outline")
+            new(1761400000000011678L, TaskDirId, "发起流程", 1, "C", "start", "workflow/start/index", "workflow:task:edit", "lucide:play-circle",
+                Domain: MenuSeed.BizDomain, Mobile: true),
+            new(1761400000000011629L, TaskDirId, "我发起的", 2, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch",
+                Domain: MenuSeed.BizDomain, Mobile: true),
+            new(1761400000000011619L, TaskDirId, "我的待办", 3, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "ri:todo-line",
+                Domain: MenuSeed.BizDomain, Mobile: true),
+            new(1761400000000011632L, TaskDirId, "我的已办", 4, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "material-symbols:cloud-done-outline-rounded",
+                Domain: MenuSeed.BizDomain, Mobile: true),
+            new(1761400000000011633L, TaskDirId, "我的抄送", 5, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "mdi:cc-outline",
+                Domain: MenuSeed.BizDomain, Mobile: true)
         };
 
         static MenuSeed Button(long id, long parentId, string name, string perms, int order) =>
@@ -136,7 +145,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011656L, 1761400000000011621L, "流程实例激活/挂起", "workflow:instance:active", 4),
             Button(1761400000000011657L, 1761400000000011621L, "流程实例删除", "workflow:instance:remove", 5),
             Button(1761400000000011658L, 1761400000000011621L, "流程实例作废", "workflow:instance:invalid", 6),
-            Button(1761400000000011659L, 1761400000000011621L, "流程实例撤销", "workflow:instance:cancel", 7),
+            Button(1761400000000011659L, 1761400000000011629L, "流程实例撤销", "workflow:instance:cancel", 7),
             Button(1761400000000011667L, 1761400000000011621L, "流程实例导出", "workflow:instance:export", 8),
             Button(1761400000000011669L, 1761400000000011621L, "流程实例迁移", "workflow:instance:intervene", 9),
             // 流程表达式
@@ -144,9 +153,10 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011803L, 1761400000000011801L, "流程表达式新增", "workflow:spel:add", 2),
             Button(1761400000000011804L, 1761400000000011801L, "流程表达式修改", "workflow:spel:edit", 3),
             Button(1761400000000011805L, 1761400000000011801L, "流程表达式删除", "workflow:spel:remove", 4),
-            // 待办任务（管理端）
-            Button(1761400000000011660L, TaskWaitingMenuId, "待办任务修改", "workflow:task:edit", 1),
-            Button(1761400000000011664L, TaskWaitingMenuId, "全部待办查看", "workflow:task:all", 2),
+            // 个人办理按钮归业务域；全部任务仅保留管理端查看权限
+            Button(1761400000000011660L, 1761400000000011619L, "待办任务修改", "workflow:task:edit", 1),
+            Button(1761400000000011679L, 1761400000000011619L, "个人实例查询", "workflow:instance:query", 2),
+            Button(1761400000000011664L, TaskWaitingMenuId, "全部待办查看", "workflow:task:all", 3),
             // 批量审批 UI 只在「我的待办」出现，按钮随之挂到该菜单下（权限码不变）
             Button(1761400000000011668L, 1761400000000011619L, "我的待办-批量审批", "workflow:task:batch", 3),
             // 事件等待（运维）：投递/扫描同样挂在运维菜单下，避免按钮挂在一级目录上导致授权树层级混乱

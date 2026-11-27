@@ -1,0 +1,56 @@
+{
+  "name": "@mud/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./cache": {
+      "types": "./src/cache/index.d.ts",
+      "default": "./src/cache/index.ts"
+    },
+    "./composables": {
+      "types": "./src/composables/index.d.ts",
+      "default": "./src/composables/index.ts"
+    },
+    "./preferences": {
+      "types": "./src/preferences/index.d.ts",
+      "default": "./src/preferences/index.ts"
+    },
+    "./sse": {
+      "types": "./src/sse/index.d.ts",
+      "default": "./src/sse/index.ts"
+    }
+  },
+  "dependencies": {
+    "@alova/adapter-axios": "catalog:",
+    "@mud/contracts": "workspace:*",
+    "@mud/foundation": "workspace:*",
+    "@mud/styles": "workspace:*",
+    "@vueuse/core": "catalog:",
+    "alova": "catalog:",
+    "axios": "catalog:",
+    "dayjs": "catalog:",
+    "lodash-es": "catalog:",
+    "pinia": "catalog:",
+    "sortablejs": "catalog:",
+    "vue": "catalog:"
+  },
+  "devDependencies": {
+    "@types/lodash-es": "catalog:",
+    "@types/sortablejs": "catalog:",
+    "@vben/tsconfig": "workspace:*",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

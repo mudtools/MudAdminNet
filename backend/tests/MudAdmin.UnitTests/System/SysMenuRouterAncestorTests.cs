@@ -3,6 +3,7 @@ using FreeSql;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Install;
@@ -62,7 +63,11 @@ public sealed class SysMenuRouterAncestorTests : IDisposable
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.IsAdmin.Returns(false);
         currentUser.UserId.Returns(UserId);
-        var handler = new GetRoutersQueryHandler(_fsql, currentUser);
+        currentUser.ClientId.Returns("admin-client");
+        var policyReader = Substitute.For<IClientPolicyReader>();
+        policyReader.GetAsync("admin-client", Arg.Any<CancellationToken>())
+            .Returns(new ClientPolicy("admin-client", true, [], []) { Domain = SysMenuDomains.Admin });
+        var handler = new GetRoutersQueryHandler(_fsql, currentUser, policyReader);
 
         var routers = await handler.Handle(new GetRoutersQuery(), CancellationToken.None);
 

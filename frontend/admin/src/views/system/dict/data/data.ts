@@ -1,8 +1,8 @@
 import type { DictData } from '@/api/system/dict/dict-data-model';
 import type { VxeGridProps } from 'vxe-table';
 
-import { dateCell } from '@/utils';
 import { renderDictTag } from '@/utils/render';
+import { dateCell } from '@mud/foundation';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 40 },

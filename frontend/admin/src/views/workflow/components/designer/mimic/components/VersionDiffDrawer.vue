@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import type { FlowDocument } from '../model/types';
-import type { DiffEntry, NodeDiff } from '../model/version-diff';
+import type { DiffEntry, FlowDocument, NodeDiff } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
+import { diffDocuments } from '@mud/workflow/core';
 import { Drawer, Tag } from 'antdv-next';
-
-import { diffDocuments } from '../model/version-diff';
 
 defineOptions({ name: 'VersionDiffDrawer' });
 

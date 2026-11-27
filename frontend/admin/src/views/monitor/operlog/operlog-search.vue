@@ -4,7 +4,7 @@ import type { SearchField, SearchFormInstance } from '@/components/table';
 import { useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
-import { DictEnum } from '@/constants';
+import { DictEnum } from '@mud/foundation';
 
 const emit = defineEmits<{
   reset: [];

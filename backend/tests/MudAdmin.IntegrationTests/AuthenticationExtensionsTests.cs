@@ -51,6 +51,10 @@ public class AuthenticationExtensionsTests
             => throw new NotSupportedException();
         public Task RevokeAsync(string accessToken, CancellationToken ct = default)
             => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default)
+            => throw new NotSupportedException();
         public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
     }
 
@@ -106,6 +110,10 @@ public class AuthenticationExtensionsTests
         public Task RemoveSessionAsync(string token, CancellationToken ct = default)
             => throw new NotSupportedException();
         public Task RevokeAsync(string accessToken, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default)
             => throw new NotSupportedException();
         public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
     }
@@ -303,7 +311,10 @@ public class AuthenticationExtensionsTests
         await options.Events.OnTokenValidated(validated);
 
         Assert.Null(validated.Result?.Failure);
-        Assert.Equal(1, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
+        var loginUser = Assert.IsType<LoginUser>(http.Items[TokenConstants.LoginUserKey]);
+        Assert.Equal(1, loginUser.UserId);
+        Assert.Equal("c1", loginUser.ClientId);
+        Assert.Equal("c1", loginUser.ClientKey);
     }
 
     [Fact]
@@ -324,6 +335,55 @@ public class AuthenticationExtensionsTests
         await options.Events.OnTokenValidated(validated);
 
         Assert.NotNull(validated.Result?.Failure);
+    }
+
+    [Fact]
+    public async Task 已验签clientid应覆盖会话旧快照()
+    {
+        var (options, tokens, http) = CreatePipeline();
+        var stale = User(1);
+        stale.ClientId = "old-client";
+        stale.ClientKey = "old-client";
+        tokens.Sessions["t1"] = stale;
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
+        http.Request.Headers[TokenConstants.ClientId] = "c1";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JwtWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.Null(validated.Result?.Failure);
+        var loginUser = Assert.IsType<LoginUser>(http.Items[TokenConstants.LoginUserKey]);
+        Assert.Equal("c1", loginUser.ClientId);
+        Assert.Equal("c1", loginUser.ClientKey);
+    }
+
+    [Fact]
+    public async Task 令牌缺少clientid声明时应Fail()
+    {
+        var (options, tokens, http) = CreatePipeline();
+        tokens.Sessions["t1"] = User(1);
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = new JwtSecurityToken(),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.NotNull(validated.Result?.Failure);
+        Assert.Equal("非法请求，客户端id无效", validated.Result!.Failure!.Message);
+        Assert.False(http.Items.ContainsKey(TokenConstants.LoginUserKey));
     }
 
     [Fact]

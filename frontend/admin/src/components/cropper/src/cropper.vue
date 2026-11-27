@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { CropperOptions, CropperSelection } from 'cropperjs';
+import type { CropperOptions } from 'cropperjs';
 
 import type { CSSProperties, ImgHTMLAttributes } from 'vue';
 
@@ -8,7 +8,7 @@ import type { CropendResult } from './typing';
 import { computed, onMounted, onUnmounted, ref, unref, useAttrs } from 'vue';
 
 import { useDebounceFn } from '@vueuse/core';
-import Cropper from 'cropperjs';
+import Cropper, { CropperSelection } from 'cropperjs';
 
 defineOptions({ name: 'CropperImage' });
 

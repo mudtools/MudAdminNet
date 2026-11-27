@@ -1,9 +1,8 @@
 import type { NoticeList, SystemList, WorkflowList } from '@/api';
-import type { SSEMessage } from '@/api/common';
-import type { NotificationItem } from '@/layouts';
+import type { NotificationItem, SSEMessage } from '@mud/contracts';
 
-import { SvgMessageUrl } from '@/icons';
-import { createLocalNotificationId } from '@/utils/sse/notification';
+import { createLocalNotificationId } from '@mud/core/sse';
+import { SvgMessageUrl } from '@mud/ui/icons';
 import dayjs from 'dayjs';
 
 /**

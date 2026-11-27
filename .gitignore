@@ -21,4 +21,5 @@ __pycache__/
 .DS_Store
 .trae-html-share-packages
 .docs
+.qoder
 Thumbs.db

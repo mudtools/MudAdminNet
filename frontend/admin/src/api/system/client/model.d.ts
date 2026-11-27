@@ -17,4 +17,8 @@ export interface Client {
   ipWhitelist: string;
   /** IP白名单(列表, 后端展示用) */
   ipWhitelistList: string[];
+  /** 客户端所属域（admin/biz） */
+  domain?: string;
+  /** 支持的最低客户端版本 */
+  minClientVersion?: string;
 }

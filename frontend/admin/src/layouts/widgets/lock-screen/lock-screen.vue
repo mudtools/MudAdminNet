@@ -3,11 +3,11 @@ import type { FormInstance } from 'antdv-next';
 
 import { computed, nextTick, ref } from 'vue';
 
-import { useScrollLock } from '@/core/composables';
-import { VbenAvatar, VbenButton } from '@/core/ui/adapter';
-import { LockKeyhole } from '@/icons';
 import { $t, useI18n } from '@/locales';
 import { storeToRefs, useAccessStore } from '@/stores';
+import { useScrollLock } from '@mud/core/composables';
+import { VbenAvatar, VbenButton } from '@mud/ui/adapter';
+import { LockKeyhole } from '@mud/ui/icons';
 import { useDateFormat, useNow } from '@vueuse/core';
 import { Form, FormItem, InputPassword } from 'antdv-next';
 

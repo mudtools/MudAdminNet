@@ -1,12 +1,10 @@
 using MudAdmin.Api.Contracts.Commands;
-using Mediator;
 using MudAdmin.Api.Contracts.Persistence;
 
 namespace MudAdmin.Application.Behaviors;
 
 /// <summary>
-/// 事务管道（对应源 @Transactional 语义）：
-/// 仅对实现了 <see cref="ITransactionalCommand"/> 的 Command 生效；事务边界由 IUnitOfWork 端口表达，
+/// 事务管道，仅对实现了 <see cref="ITransactionalCommand"/> 的 Command 生效；事务边界由 IUnitOfWork 端口表达，
 /// Handler 不感知事务。提交成功后由工作单元派发聚合领域事件。
 /// 顺序（用例级）：Validation → Transaction → Handler；请求级限流/鉴权/操作日志在中间件管道。
 /// </summary>

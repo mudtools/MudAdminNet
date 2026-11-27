@@ -2,7 +2,7 @@ import type { ExRouteRecordRaw, MenuRecordRaw, RouteMeta } from '@/types';
 
 import type { Router, RouteRecordRaw } from 'vue-router';
 
-import { filterTree, mapTree, sortTree } from '../tree';
+import { filterTree, mapTree, sortTree } from '@mud/foundation';
 
 /**
  * 根据 routes 生成菜单列表

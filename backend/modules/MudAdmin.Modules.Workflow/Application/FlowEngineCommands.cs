@@ -17,7 +17,8 @@ namespace MudAdmin.Modules.Workflow.Application;
 public sealed record StartFlowCommand(FlowStartBo Body) : ICommand<FlowStartVo>, ITransactionalCommand;
 
 /// <summary>办理任务（对应源 POST /workflow/task/completeTask：通过/退回/任意跳转）</summary>
-public sealed record CompleteFlowTaskCommand(FlowCompleteBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record CompleteFlowTaskCommand(FlowCompleteBo Body, int? ExpectedVersion = null,
+    string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>终止流程（对应源 POST /workflow/task/terminationTask）</summary>
 public sealed record TerminateFlowTaskCommand(FlowTerminateBo Body) : ICommand<bool>, ITransactionalCommand;
@@ -35,8 +36,8 @@ public sealed record ActivateFlowCommand(long InstanceId, bool Active) : IComman
 public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>任务协作操作（对应源 POST /workflow/task/taskOperation/{taskOperation}：转办/委派/加签/减签）</summary>
-public sealed record FlowTaskOperationCommand(string Operation, FlowTaskOperationBo Body)
-    : ICommand<bool>, ITransactionalCommand;
+public sealed record FlowTaskOperationCommand(string Operation, FlowTaskOperationBo Body,
+    int? ExpectedVersion = null, string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>按实例 id 删除流程实例（对应源 DELETE /workflow/instance/deleteByInstanceIds/{ids}）</summary>
 public sealed record DeleteFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>, ITransactionalCommand;
@@ -108,12 +109,18 @@ public sealed class StartFlowCommandHandler(WorkflowEngine engine, IFlowEngineRe
 /// </summary>
 public sealed class CompleteFlowTaskCommandHandler(
     WorkflowEngine engine,
-    IFlowEngineRepository runtime) : ICommandHandler<CompleteFlowTaskCommand, bool>
+    IFlowEngineRepository runtime,
+    FlowTaskWriteCoordinator writes) : ICommandHandler<CompleteFlowTaskCommand, bool>
 {
     public async ValueTask<bool> Handle(CompleteFlowTaskCommand command, CancellationToken cancellationToken)
     {
-        await EnsureNotOnlineFormNode(command.Body.TaskId, cancellationToken);
-        return await engine.CompleteAsync(command.Body, cancellationToken);
+        var taskId = command.Body.TaskId ?? throw new DomainException("任务id不能为空");
+        return await writes.ExecuteAsync(taskId, command.ExpectedVersion, command.IdempotencyKey,
+            "completeTask", command.Body, async ct =>
+            {
+                await EnsureNotOnlineFormNode(taskId, ct);
+                return await engine.CompleteAsync(command.Body, ct);
+            }, cancellationToken);
     }
 
     private async Task EnsureNotOnlineFormNode(long? taskId, CancellationToken cancellationToken)
@@ -174,16 +181,25 @@ public sealed class UpdateFlowVariableCommandHandler(WorkflowEngine engine)
 }
 
 /// <summary>任务协作操作 Handler（路由 taskOperation/{taskOperation}，对应源 TaskOperationBo）</summary>
-public sealed class FlowTaskOperationCommandHandler(WorkflowEngine engine)
+public sealed class FlowTaskOperationCommandHandler(WorkflowEngine engine, FlowTaskWriteCoordinator writes)
     : ICommandHandler<FlowTaskOperationCommand, bool>
 {
     public async ValueTask<bool> Handle(FlowTaskOperationCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         var taskId = body.TaskId ?? throw new DomainException("任务id不能为空");
+        return await writes.ExecuteAsync(taskId, command.ExpectedVersion, command.IdempotencyKey,
+            $"taskOperation:{command.Operation}", body,
+            ct => ExecuteAsync(command, engine, ct), cancellationToken);
+    }
+
+    private static async Task<bool> ExecuteAsync(FlowTaskOperationCommand command, WorkflowEngine engine,
+        CancellationToken cancellationToken)
+    {
+        var body = command.Body;
+        var taskId = body.TaskId!.Value;
         var operation = command.Operation?.Trim().ToLowerInvariant().Replace("_", string.Empty);
         var message = body.Message;
-
         return operation switch
         {
             "transfertask" or "transfer" =>

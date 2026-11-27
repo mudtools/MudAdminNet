@@ -47,6 +47,13 @@ public sealed partial class SysMenuBoValidator : AbstractValidator<SysMenuBo>
             .Must(BeJsonObject)
             .When(x => !string.IsNullOrEmpty(x.QueryParam))
             .WithMessage("路由参数必须符合JSON格式");
+
+        RuleFor(x => x.Domain)
+            .Must(domain => domain is null or SysMenuDomains.Admin or SysMenuDomains.Biz)
+            .WithMessage("菜单所属域非法");
+        RuleFor(x => x.BusinessAppId)
+            .Must(id => id is null or > 0)
+            .WithMessage("业务应用ID非法");
     }
 
     /// <summary>路由参数必须是 JSON 对象（源 @JsonPattern(type = OBJECT)）</summary>

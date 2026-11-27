@@ -1,10 +1,9 @@
 import { axiosRequestAdapter } from '@alova/adapter-axios';
+import { buildExportRequestConfig, EXPORT_TIMEOUT } from '@mud/contracts/http';
 import { createAlova } from 'alova';
 import VueHook from 'alova/vue';
 import axios from 'axios';
 import { describe, expect, it } from 'vitest';
-
-import { buildExportRequestConfig, EXPORT_TIMEOUT } from '../query';
 
 /** 假 axios 捕到的配置（alova 适配器 spread 给 axios 的那一份） */
 interface CapturedConfig {

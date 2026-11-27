@@ -36,18 +36,18 @@ public sealed partial class EmailAuthStrategy(
 
         try
         {
-            var loginVo = await AuthenticateAsync(clientId, email, emailCode, ct);
-            await TryPublishLoginEventAsync(email, clientId, "0", "登录成功");
+            var loginVo = await AuthenticateAsync(body, clientId, email, emailCode, ct);
+            await TryPublishLoginEventAsync(email, clientId, body.DeviceType, "0", "登录成功");
             return loginVo;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await TryPublishLoginEventAsync(email, clientId, "1", ex.Message);
+            await TryPublishLoginEventAsync(email, clientId, body.DeviceType, "1", ex.Message);
             throw;
         }
     }
 
-    private async Task<LoginVo> AuthenticateAsync(string clientId, string? email, string? emailCode, CancellationToken ct)
+    private async Task<LoginVo> AuthenticateAsync(LoginBody body, string clientId, string? email, string? emailCode, CancellationToken ct)
     {
         // 1) 参数校验（源 @NotBlank + 邮箱格式）
         if (string.IsNullOrWhiteSpace(email) || !ValidationPatterns.Email().IsMatch(email))
@@ -76,10 +76,10 @@ public sealed partial class EmailAuthStrategy(
         await ValidateEmailCodeAsync(email, emailCode, ct);
 
         // 4) 装配 LoginUser + 签发令牌
-        var loginUser = await loginUserBuilder.BuildAsync(user, clientId, options.Value.DefaultDeviceType, ct)
+        var loginUser = await loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
         await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
-        return await tokenIssuer.IssueAsync(loginUser, clientId, ct);
+        return await tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct);
     }
 
     private async Task ValidateEmailCodeAsync(string email, string emailCode, CancellationToken ct)
@@ -99,8 +99,8 @@ public sealed partial class EmailAuthStrategy(
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果</summary>
-    private Task TryPublishLoginEventAsync(string? email, string clientId, string status, string message)
-        => LoginEventPublisher.TryPublishAsync(mediator, clientInfo, options.Value, timeProvider, logger,
+    private Task TryPublishLoginEventAsync(string? email, string clientId, string? deviceType, string status, string message)
+        => LoginEventPublisher.TryPublishAsync(mediator, clientInfo, deviceType ?? options.Value.DefaultDeviceType, timeProvider, logger,
             email, clientId, status, message);
 
 }

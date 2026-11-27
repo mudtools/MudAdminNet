@@ -3,8 +3,7 @@ import { computed } from 'vue';
 
 import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
-
-import { AuthPageLayout } from './authentication';
+import { AuthPageLayout } from '@mud/shell';
 
 const appName = computed(() => preferences.app.name);
 const logo = computed(() => preferences.logo.source);

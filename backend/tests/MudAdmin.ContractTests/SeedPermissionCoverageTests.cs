@@ -5,16 +5,22 @@ using MudAdmin.Infrastructure.Install;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// 核心种子权限一致性门禁（docs/ai-config-remediation-plan.md §11.1 / N5）：
+/// 核心种子权限一致性门禁（docs/ai-menu-permission-restructure-plan.md §7）：
 /// <list type="bullet">
 /// <item>种子里的按钮权限码必须被某个控制器动作使用（否则是孤儿权限点，永远授了也没用）；</item>
-/// <item>反过来，AI 模型管理的权限码必须有对应按钮种子（否则超管之外无法授权）。</item>
+/// <item>反过来，AI 各域的权限码必须有对应按钮种子（否则超管之外无法授权）；</item>
+/// <item>AI 治理页统一挂在「AI 管理」目录且可见，权限码必须与 list 端点实际使用的一致。</item>
 /// </list>
 /// 说明：<c>SeedPermissionCoverageTests</c> 在 <c>MudAdmin.Modules.Workflow.Tests</c> 只覆盖 workflow 模块，
-/// 核心段（含本次新增的 <c>ai:model:*</c>）此前没有任何门禁，故在此补齐。
+/// 核心段（含 <c>ai:*</c>）此前没有任何门禁，故在此补齐。
 /// </summary>
 public sealed class SeedPermissionCoverageTests
 {
+    private static readonly string[] UsageOverviewPermissions = ["ai:usage:list"];
+
+    private static readonly string[] AgentPermissions =
+        ["ai:agent:query", "ai:agent:add", "ai:agent:edit", "ai:agent:remove", "ai:agent:publish"];
+
     /// <summary>核心种子中全部"按钮"权限码</summary>
     private static HashSet<string> SeededButtonPermissions()
         => InstallSeedData.Menus
@@ -32,6 +38,16 @@ public sealed class SeedPermissionCoverageTests
             .ToHashSet(StringComparer.Ordinal);
     }
 
+    /// <summary>「AI 管理」目录下的菜单：菜单权限码 / 菜单名 / 组件路径</summary>
+    public static TheoryData<string, string, string> AiDirMenus => new()
+    {
+        { "ai:model:list", "AI 模型", "ai/model/index" },
+        { "ai:prompt:query", "提示词资产", "ai/prompt/index" },
+        { "ai:tool:list", "工具授权", "ai/tool/index" },
+        { "ai:agent:query", "AI 智能体", "ai/agent/index" },
+        { "ai:usage:list", "用量分析", "ai/usage/index" }
+    };
+
     [Fact]
     public void 种子按钮权限码必须被控制器使用()
     {
@@ -42,37 +58,73 @@ public sealed class SeedPermissionCoverageTests
             "以下种子按钮权限码没有任何控制器动作使用（孤儿权限点）：\n  " + string.Join("\n  ", orphan));
     }
 
+    [Theory]
+    [MemberData(nameof(AiDirMenus))]
+    public void AI管理菜单必须挂在AI目录且可见_权限码与物理组件一致(string perms, string name, string component)
+    {
+        var menu = InstallSeedData.Menus.Single(item => item.Perms == perms && item.Type == "C");
+
+        Assert.Equal(InstallSeedData.AiDirId, menu.ParentId);
+        Assert.Equal(name, menu.Name);
+        Assert.Equal(component, menu.Component);
+        Assert.False(menu.Hidden);
+    }
+
+    [Theory]
+    [MemberData(nameof(AiDirMenus))]
+    public void AI管理菜单权限码必须有对应按钮种子且被基线收录(string perms, string name, string component)
+    {
+        _ = name;
+        _ = component;
+
+        Assert.Contains(perms, SeededButtonPermissions());
+        Assert.Contains(perms, BaselinePermissions());
+    }
+
     [Fact]
-    public void AI模型权限点必须有对应按钮种子()
+    public void AI菜单不得残留在系统管理目录()
+    {
+        var stragglers = InstallSeedData.Menus
+            .Where(menu => menu.ParentId == InstallSeedData.SystemDirId)
+            .Where(menu => menu.Perms?.StartsWith("ai:", StringComparison.Ordinal) == true)
+            .Select(menu => $"{menu.Name}({menu.Perms})")
+            .ToList();
+
+        Assert.True(stragglers.Count == 0,
+            "以下 AI 菜单仍挂在「系统管理」目录，应迁至「AI 管理」：\n  " + string.Join("\n  ", stragglers));
+    }
+
+    [Fact]
+    public void AI管理目录下全部菜单必须可见且子项数量符合预期()
+    {
+        var children = InstallSeedData.Menus.Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C").ToList();
+
+        Assert.Equal(5, children.Count);
+        Assert.All(children, menu => Assert.False(menu.Hidden));
+    }
+
+    [Fact]
+    public void AI智能体权限码必须全部有按钮种子()
     {
         var seeded = SeededButtonPermissions();
 
-        foreach (var code in new[] { "ai:model:list", "ai:model:add", "ai:model:edit", "ai:model:remove" })
+        foreach (var code in AgentPermissions)
         {
             Assert.Contains(code, seeded);
         }
     }
 
     [Fact]
-    public void AI模型菜单应挂在系统目录且为隐藏入口()
+    public void AI用量权限码必须与模型配置权限码分离()
     {
-        var menu = InstallSeedData.Menus.Single(item => item.Perms == "ai:model:list" && item.Type == "C");
+        var baseline = OpenApiSurface.TryReadBaseline("permissions.baseline.json");
+        Assert.True(baseline is not null, "缺少 permissions.baseline.json（先执行 MUDADMIN_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests）");
 
-        Assert.Equal(InstallSeedData.SystemDirId, menu.ParentId);
-        Assert.Equal("system/ai-model/index", menu.Component);
-        Assert.True(menu.Hidden);
-    }
+        var actions = baseline!["actions"] as JsonObject ?? new JsonObject();
+        var overview = actions["AiUsageController.Overview"] as JsonArray;
 
-    [Fact]
-    public void AI工具授权权限点必须有对应按钮种子且菜单隐藏()
-    {
-        var seeded = SeededButtonPermissions();
-        Assert.Contains("ai:tool:list", seeded);
-        Assert.Contains("ai:tool:edit", seeded);
-
-        var menu = InstallSeedData.Menus.Single(item => item.Perms == "ai:tool:list" && item.Type == "C");
-        Assert.Equal(InstallSeedData.SystemDirId, menu.ParentId);
-        Assert.Equal("system/ai-tool/index", menu.Component);
-        Assert.True(menu.Hidden);
+        Assert.NotNull(overview);
+        Assert.Equal(UsageOverviewPermissions, overview!.Select(node => node!.GetValue<string>()).ToArray());
+        Assert.Contains("ai:usage:list", BaselinePermissions());
     }
 }

@@ -3,28 +3,7 @@
  * rule JSON 统一包装为 {schemaVersion, engine, engineVersion, rule, option}，由 rule-schema.ts 解析。
  */
 
-/** 流程表单（表单库/设计器/运行时共用） */
-export interface FlowFormVo {
-  id: string;
-  formCode?: string;
-  formName?: string;
-  version?: string;
-  /** 0未发布 1已发布 9已失效（表头生命周期状态） */
-  isPublish: number;
-  /** 是否存在未发布草稿版本（工作版本为草稿） */
-  hasDraft?: boolean;
-  /** 0内置表单 1业务表单 */
-  formType: number;
-  formPath?: null | string;
-  formContent?: null | string;
-  ext?: null | string;
-  createTime?: null | string;
-  updateTime?: null | string;
-  /** 被多少个活流程定义引用（定义级或节点级绑定） */
-  referenceCount?: number;
-  /** 所属表单分类（可空，空为未分类） */
-  categoryId?: null | string;
-}
+export type { FlowFormVo } from '@mud/contracts/workflow';
 
 /** 表单版本历史行（同一表头全部版本） */
 export interface FlowFormVersionVo {

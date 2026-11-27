@@ -1,23 +1,4 @@
-import type { ComputedRef, MaybeRef } from 'vue';
-
-/**
- * 类型级递归中增加深度计数
- */
-type Increment<A extends unknown[]> = [...A, unknown];
-/**
- * 深层递归所有属性为可选
- */
-type DeepPartial<
-  T,
-  D extends number = 10,
-  C extends unknown[] = [],
-> = C['length'] extends D
-  ? T
-  : T extends object
-    ? {
-        [P in keyof T]?: DeepPartial<T[P], D, Increment<C>>;
-      }
-    : T;
+import { ComputedRef, MaybeRef } from 'vue';
 
 /**
  * 深层递归所有属性为只读
@@ -132,7 +113,6 @@ export type {
   AnyFunction,
   AnyNormalFunction,
   AnyPromiseFunction,
-  DeepPartial,
   DeepReadonly,
   EmitType,
   IntervalHandle,

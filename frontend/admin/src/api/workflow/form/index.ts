@@ -18,7 +18,7 @@ import type {
 } from './model';
 
 import { alovaInstance } from '@/utils/http';
-import { ContentTypeEnum } from '@/utils/http/helper';
+import { ContentTypeEnum } from '@mud/contracts/http';
 
 /** 在线表单附件上传结果（与 sys_oss 上传响应一致） */
 export interface FlowFormUploadResult {

@@ -29,6 +29,12 @@ public class SysMenu : AuditableEntity, IAggregateRoot
 
     private readonly List<SysMenu> _children = [];
 
+    /// <summary>管理端域</summary>
+    public const string DomainAdmin = SysMenuDomains.Admin;
+
+    /// <summary>业务应用域</summary>
+    public const string DomainBiz = SysMenuDomains.Biz;
+
     /// <summary>菜单ID</summary>
     public long MenuId { get; set; }
 
@@ -79,6 +85,15 @@ public class SysMenu : AuditableEntity, IAggregateRoot
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
+
+    /// <summary>所属域（admin/biz）</summary>
+    public string Domain { get; set; } = SysMenuDomains.Admin;
+
+    /// <summary>业务应用ID；null 表示跨应用通用菜单</summary>
+    public long? BusinessAppId { get; set; }
+
+    /// <summary>是否业务应用入口（移动端可见）</summary>
+    public bool Mobile { get; set; }
 
     /// <summary>子菜单（运行时装配的导航结构，不参与持久化映射）</summary>
     public IReadOnlyList<SysMenu> Children => _children;
@@ -154,20 +169,27 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     /// <summary>新增菜单（对应源 insertMenu 的实体装配）</summary>
     public static SysMenu Create(string? menuName, long parentId, int orderNum, string? menuType, string? path,
         string? component, string? queryParam, string? isFrame, string? isCache, string? visible, string? status,
-        string? perms, string? icon, string? activeMenu, string? ext, string? remark)
+        string? perms, string? icon, string? activeMenu, string? ext, string? remark,
+        string? domain = null, long? businessAppId = null, bool? mobile = null)
     {
         var entity = new SysMenu();
         entity.ApplyDetails(menuName, menuType, path, component, queryParam, isFrame, isCache,
             visible, status, perms, icon, activeMenu, ext, remark, requireName: true);
         entity.ParentId = parentId;
         entity.OrderNum = orderNum;
+        entity.ConfigureDomain(domain ?? SysMenuDomains.Admin, mobile ?? false);
+        if (businessAppId.HasValue)
+        {
+            entity.AssignToBusinessApp(businessAppId);
+        }
         return entity;
     }
 
     /// <summary>修改菜单（对应源 updateMenu；与源 MP 默认 NOT_NULL 策略一致：null 字段不参与 SET）</summary>
     public void UpdateDetails(string? menuName, long? parentId, int? orderNum, string? menuType, string? path,
         string? component, string? queryParam, string? isFrame, string? isCache, string? visible, string? status,
-        string? perms, string? icon, string? activeMenu, string? ext, string? remark)
+        string? perms, string? icon, string? activeMenu, string? ext, string? remark,
+        string? domain = null, long? businessAppId = null, bool? mobile = null)
     {
         if (menuName is { Length: > MaxMenuNameLength })
         {
@@ -183,7 +205,68 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         }
         ApplyDetails(menuName, menuType, path, component, queryParam, isFrame, isCache,
             visible, status, perms, icon, activeMenu, ext, remark, requireName: false);
+        if (domain is not null || mobile.HasValue)
+        {
+            ConfigureDomain(domain ?? Domain, mobile ?? Mobile);
+        }
+        if (IsRouteContainer())
+        {
+            // PUT 的 null 表示显式解除归属；按钮仍由命令处理器从父节点继承边界。
+            AssignToBusinessApp(businessAppId);
+        }
     }
+
+    /// <summary>配置菜单所属域和移动端入口标识；应用菜单只能位于业务域</summary>
+    public void ConfigureDomain(string? domain, bool mobile)
+    {
+        var normalized = domain ?? SysMenuDomains.Admin;
+        if (normalized is not (SysMenuDomains.Admin or SysMenuDomains.Biz))
+        {
+            throw new DomainException("菜单所属域非法");
+        }
+        if (normalized == SysMenuDomains.Admin)
+        {
+            BusinessAppId = null;
+        }
+
+        Domain = normalized;
+        Mobile = mobile;
+    }
+
+    /// <summary>显式设置业务应用归属；只有业务域的目录/菜单允许归属，null 表示显式解除</summary>
+    public void AssignToBusinessApp(long? businessAppId)
+    {
+        if (!IsRouteContainer())
+        {
+            throw new DomainException("只有目录和菜单可以归属业务应用");
+        }
+        if (businessAppId.HasValue && Domain != SysMenuDomains.Biz)
+        {
+            throw new DomainException("只有业务域菜单可以归属业务应用");
+        }
+        if (businessAppId is <= 0)
+        {
+            throw new DomainException("业务应用ID非法");
+        }
+
+        BusinessAppId = businessAppId;
+    }
+
+    /// <summary>按钮等非路由节点继承父目录的有效边界，避免形成独立可见域</summary>
+    public void InheritDomainBoundary(SysMenu parent)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        if (IsRouteContainer())
+        {
+            throw new DomainException("目录和菜单不能继承父菜单的应用归属");
+        }
+
+        Domain = parent.Domain;
+        BusinessAppId = parent.BusinessAppId;
+        Mobile = parent.Mobile;
+    }
+
+    private bool IsRouteContainer() => MenuType is SystemConstants.TypeDir or SystemConstants.TypeMenu;
 
     /// <summary>内链域名特殊字符替换（源 innerLinkReplaceEach：协议头/www/点/冒号）</summary>
     public static string? InnerLinkReplaceEach(string? path)
@@ -301,5 +384,11 @@ public class SysMenu : AuditableEntity, IAggregateRoot
             Remark = remark;
         }
     }
+}
 
+/// <summary>菜单域常量。</summary>
+public static class SysMenuDomains
+{
+    public const string Admin = "admin";
+    public const string Biz = "biz";
 }

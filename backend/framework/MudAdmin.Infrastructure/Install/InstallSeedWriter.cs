@@ -23,6 +23,8 @@ internal static class InstallSeedWriter
             return MenuSeedWriteResult.Empty;
         }
 
+        // 按钮继承父菜单边界：域/应用/移动端标记只声明在可导航节点上。
+        seeds = InheritButtonBoundary(seeds);
         var ids = seeds.Select(menu => menu.Id).ToArray();
         var existing = await fsql.Select<SysMenu>()
             .Where(menu => ids.Contains(menu.MenuId))
@@ -46,6 +48,9 @@ internal static class InstallSeedWriter
                 Status = SystemConstants.Normal,
                 Perms = menu.Perms,
                 Icon = menu.Icon ?? "#",
+                Domain = menu.Domain,
+                BusinessAppId = menu.BusinessAppId,
+                Mobile = menu.Mobile,
                 CreateDept = InstallSeedData.RootDeptId,
                 CreateBy = SystemConstants.SuperAdminUserId,
                 CreateTime = now
@@ -119,6 +124,21 @@ internal static class InstallSeedWriter
             menu.Icon = icon;
             changed = true;
         }
+        if (!string.Equals(menu.Domain, seed.Domain, StringComparison.Ordinal))
+        {
+            menu.Domain = seed.Domain;
+            changed = true;
+        }
+        if (menu.BusinessAppId != seed.BusinessAppId)
+        {
+            menu.BusinessAppId = seed.BusinessAppId;
+            changed = true;
+        }
+        if (menu.Mobile != seed.Mobile)
+        {
+            menu.Mobile = seed.Mobile;
+            changed = true;
+        }
 
         if (changed)
         {
@@ -126,6 +146,27 @@ internal static class InstallSeedWriter
             menu.UpdateTime = now;
         }
         return changed;
+    }
+
+    /// <summary>把按钮的域/应用/移动端标记对齐到其父菜单（父未声明时保持自身声明）。</summary>
+    private static List<MenuSeed> InheritButtonBoundary(IReadOnlyList<MenuSeed> seeds)
+    {
+        var seedById = seeds.ToDictionary(menu => menu.Id);
+        return seeds.Select(menu =>
+        {
+            if (menu.Type != SystemConstants.TypeButton ||
+                !seedById.TryGetValue(menu.ParentId, out var parent))
+            {
+                return menu;
+            }
+
+            return menu with
+            {
+                Domain = parent.Domain,
+                BusinessAppId = parent.BusinessAppId,
+                Mobile = parent.Mobile
+            };
+        }).ToList();
     }
 
     /// <summary>

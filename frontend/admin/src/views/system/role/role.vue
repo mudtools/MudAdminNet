@@ -20,12 +20,6 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import {
-  ADMIN_ROLE_KEY,
-  EnableStatus,
-  SUPERADMIN_ROLE_ID,
-  SUPERADMIN_ROLE_KEY,
-} from '@/constants';
 import { $t } from '@/locales';
 import { useBlobExport } from '@/utils/file/export';
 import {
@@ -34,6 +28,12 @@ import {
   MoreOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
+import {
+  ADMIN_ROLE_KEY,
+  EnableStatus,
+  SUPERADMIN_ROLE_ID,
+  SUPERADMIN_ROLE_KEY,
+} from '@mud/foundation';
 import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

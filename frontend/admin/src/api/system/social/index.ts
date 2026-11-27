@@ -1,11 +1,8 @@
-import type { ID } from '@/api/common';
-
 import type { SocialInfo } from './model';
 
 import { alovaInstance } from '@/utils/http';
 
 enum Api {
-  root = '/system/social',
   socialList = '/system/social/list',
 }
 
@@ -15,11 +12,4 @@ enum Api {
  */
 export function socialList() {
   return alovaInstance.get<SocialInfo[]>(Api.socialList);
-}
-
-/**
- * @deprecated 并没有用到这个方法
- */
-export function socialInfo(id: ID) {
-  return alovaInstance.get(`${Api.root}/${id}`);
 }

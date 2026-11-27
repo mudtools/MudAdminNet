@@ -18,6 +18,9 @@ public static class CacheConstants
     /// <summary>登录欢迎票据（key = login:welcome:{userId}；登录写入、SSE 建连 GETDEL 消费，一次性）</summary>
     public const string WelcomeTicketKey = "login:welcome:";
 
+    /// <summary>入口一次性票据 key 前缀。</summary>
+    public const string EntryTicketKey = "auth:entry:ticket:";
+
     /// <summary>防重提交 redis key</summary>
     public const string RepeatSubmitKey = "repeat_submit:";
 

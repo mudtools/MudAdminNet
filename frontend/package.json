@@ -1,0 +1,47 @@
+{
+  "name": "@mud/frontend-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:admin": "pnpm --dir admin dev",
+    "dev:biz": "pnpm --dir home dev",
+    "dev:app": "pnpm --dir app dev",
+    "build:admin": "pnpm --dir admin build",
+    "build:biz": "pnpm --dir home build",
+    "build:app:h5": "pnpm --dir app build",
+    "build:app:native": "pnpm --dir app build:native",
+    "cap:sync": "pnpm --dir app cap:sync",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "check": "pnpm check:boundaries && pnpm check:dup && pnpm check:api-drift",
+    "lint": "pnpm check && node scripts/lint.mjs",
+    "format": "node scripts/lint.mjs --format",
+    "test:gates": "node --test scripts/check-artifacts.test.mjs scripts/check-boundaries.test.mjs scripts/check-duplicates.test.mjs",
+    "test:artifacts": "node --test scripts/check-artifacts.test.mjs",
+    "test:unit": "pnpm check && pnpm test:gates && node scripts/test-unit.mjs",
+    "gate": "pnpm check && pnpm typecheck && node scripts/lint.mjs && pnpm test:gates && node scripts/test-unit.mjs && pnpm build:admin && pnpm build:biz && pnpm build:app:h5 && pnpm build:app:native && pnpm check:size && pnpm check:artifacts",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:dup": "node scripts/check-duplicates.mjs",
+    "check:size": "node scripts/check-size.mjs",
+    "check:artifacts": "node scripts/check-artifacts.mjs",
+    "check:api-drift": "node scripts/check-api-drift.mjs",
+    "clean": "node scripts/clean.mjs"
+  },
+  "devDependencies": {
+    "@vben/eslint-config": "workspace:*",
+    "@vben/stylelint-config": "workspace:*",
+    "@vben/tsconfig": "workspace:*",
+    "cspell": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "prettier": "catalog:",
+    "prettier-plugin-tailwindcss": "catalog:",
+    "stylelint": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

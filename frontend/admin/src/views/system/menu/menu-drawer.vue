@@ -12,14 +12,14 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { DictEnum, FORM_LABEL_COL } from '@/constants';
-import { VbenIcon } from '@/icons';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import { VbenIcon } from '@mud/ui/icons';
 import { useClipboard } from '@vueuse/core';
-import { Form, FormItem, RadioGroup, Skeleton } from 'antdv-next';
+import { Checkbox, Form, FormItem, RadioGroup, Skeleton } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';
 
 import { menuTypeOptions } from './data';
@@ -47,12 +47,15 @@ type FormData = Partial<Menu> & {
 function getDefaultValues(): FormData {
   return {
     activeMenu: '',
+    businessAppId: undefined,
     component: '',
+    domain: 'admin',
     ext: '',
     icon: '',
     isCache: 'Y',
     isFrame: 'N',
     menuId: undefined,
+    mobile: false,
     menuName: '',
     menuType: 'M',
     orderNum: 1,
@@ -72,6 +75,10 @@ const menuTreeData = ref<any[]>([]);
 const showNotButton = computed(() => formData.value.menuType !== 'F');
 const showMenu = computed(() => formData.value.menuType === 'C');
 const showMenuOrButton = computed(() => formData.value.menuType !== 'M');
+const domainOptions = [
+  { label: '管理端', value: 'admin' },
+  { label: '业务端 / APP', value: 'biz' },
+];
 const pathPlaceholder = computed(() => {
   return formData.value.isFrame === '0'
     ? '填写链接地址http(s)://  使用新页面打开'
@@ -81,7 +88,10 @@ const pathPlaceholder = computed(() => {
 const formTooltips = {
   activeMenu:
     '适用于隐藏菜单, 用于打开隐藏菜单时 左侧激活的菜单 如: /system/oss-config/index',
+  businessAppId: '业务应用归属请在“业务应用目录”中维护',
   component: '填写./src/views下的组件路径, 如system/menu/index',
+  domain: '正式菜单域；按钮继承上级菜单边界',
+  mobile: '允许业务域菜单进入 APP 待办与消息导航',
   ext: 'vben5支持的路由meta参数 json格式',
   icon: '点击搜索图标跳转到iconify & 粘贴',
   isCache: '路由的keepAlive属性',
@@ -110,6 +120,7 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
           },
         ]
       : [],
+  domain: [{ required: true, message: $t('ui.formRules.selectRequired') }],
   menuName: [{ required: true, message: $t('ui.formRules.required') }],
   orderNum: [{ required: true, message: $t('ui.formRules.required') }],
   parentId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
@@ -265,6 +276,13 @@ function handleMenuTypeChange() {
   (formInstance.value as any)?.clearValidate?.();
 }
 
+function handleDomainChange() {
+  if (formData.value.domain !== 'biz') {
+    formData.value.businessAppId = undefined;
+    formData.value.mobile = false;
+  }
+}
+
 type JsonEditorVueRef = { jsonEditor: { validate: () => object | undefined } };
 const queryParamJsonRef = ref<JsonEditorVueRef>();
 const extJsonRef = ref<JsonEditorVueRef>();
@@ -312,6 +330,42 @@ async function handleCopyConfig() {
           v-model:value="formData.menuType"
           @change="handleMenuTypeChange"
         />
+      </FormItem>
+      <FormItem
+        v-if="showNotButton"
+        label="所属域"
+        name="domain"
+        :rules="formRules.domain"
+        :tooltip="formTooltips.domain"
+      >
+        <RadioGroup
+          button-style="solid"
+          option-type="button"
+          :options="domainOptions"
+          v-model:value="formData.domain"
+          @change="handleDomainChange"
+        />
+      </FormItem>
+      <FormItem
+        v-if="showNotButton && formData.domain === 'biz'"
+        label="业务应用"
+        name="businessAppId"
+        :tooltip="formTooltips.businessAppId"
+      >
+        <Input
+          allow-clear
+          class="w-full"
+          disabled
+          v-model:value="formData.businessAppId"
+        />
+      </FormItem>
+      <FormItem
+        v-if="showNotButton && formData.domain === 'biz'"
+        label="APP入口"
+        name="mobile"
+        :tooltip="formTooltips.mobile"
+      >
+        <Checkbox v-model:checked="formData.mobile">允许移动端访问</Checkbox>
       </FormItem>
       <FormItem
         v-if="showNotButton"

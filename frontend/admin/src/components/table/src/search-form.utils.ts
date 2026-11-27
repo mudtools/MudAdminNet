@@ -1,6 +1,6 @@
 import type { SearchField } from './search-form.types';
 
-import { toDayRangeParam } from '@/utils';
+import { toDayRangeParam } from '@mud/foundation';
 
 /** 按字段声明生成初始模型（未声明 defaultValue 的字段为 undefined） */
 export function createSearchModel(fields: SearchField[]) {

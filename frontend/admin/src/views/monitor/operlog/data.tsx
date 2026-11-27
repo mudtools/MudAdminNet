@@ -1,9 +1,8 @@
 import type { OperationLog } from '@/api/monitor/operlog/model';
 import type { VxeGridProps } from 'vxe-table';
 
-import { DictEnum } from '@/constants';
-import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
+import { dateCell, DictEnum } from '@mud/foundation';
 import { useClipboard } from '@vueuse/core';
 
 const { copy } = useClipboard({ legacy: true });

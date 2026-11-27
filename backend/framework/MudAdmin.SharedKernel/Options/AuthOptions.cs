@@ -11,7 +11,7 @@ public sealed class AuthOptions
     public bool CaptchaEnabled { get; set; } = true;
 
     /// <summary>默认客户端ID（未传 clientId 时兜底）</summary>
-    public string DefaultClientId { get; set; } = "e5cd7e4891bf95d1d19206ce24a7b32e";
+    public string DefaultClientId { get; set; } = "mud-admin-2026";
 
     /// <summary>access_token 有效期（秒）</summary>
     public long AccessTokenExpiresSeconds { get; set; } = MudAdmin.SharedKernel.Constants.TokenConstants.AccessTokenExpireSeconds;

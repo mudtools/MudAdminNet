@@ -196,8 +196,9 @@ public sealed record AiAgentOption(
 
 /// <summary>
 /// AI 能力与运行时信息（前端据此决定展示对话区、智能体选择还是引导态）：
-/// <paramref name="Enabled"/> = 总开关 <c>Ai:Enabled</c> 且至少存在一个可用的已发布智能体；
-/// <paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP）；<paramref name="Models"/> 为启用模型清单；
+/// <paramref name="Enabled"/> = 总开关 <c>Ai:Enabled</c> 且至少存在一个启用模型（已发布智能体是可选增强，
+/// 缺失时不影响对话）；<paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP）；
+/// <paramref name="Models"/> 为启用模型清单；
 /// <paramref name="UserDefaultModelKey"/> 为当前用户上次选择的模型（悬空/已停用时为 null，前端回落系统默认）。
 /// </summary>
 public sealed record AiRuntimeInfo(

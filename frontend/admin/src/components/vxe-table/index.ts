@@ -2,7 +2,8 @@ import type { VxeGridProps, VxeGridPropTypes } from 'vxe-table';
 
 import { reactive, toRaw } from 'vue';
 
-import { cloneDeep, cn, mergeWithArrayOverride } from '@/utils';
+import { cloneDeep } from '@/utils';
+import { cn, mergeWithArrayOverride } from '@mud/foundation';
 import { VxeUI } from 'vxe-table';
 
 import { setupVbenVxeTable } from './init';

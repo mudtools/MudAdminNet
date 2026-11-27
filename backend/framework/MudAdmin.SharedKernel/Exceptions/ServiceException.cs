@@ -8,6 +8,9 @@ public class ServiceException : Exception
     /// <summary>业务错误码（默认系统内部错误）</summary>
     public int Code { get; set; } = Domain.HttpStatus.Error;
 
+    /// <summary>稳定字符串错误码；为空时不出现在响应中。</summary>
+    public string? ErrorCode { get; init; }
+
     public ServiceException()
     {
     }
@@ -23,6 +26,12 @@ public class ServiceException : Exception
     public ServiceException(int code, string message) : base(message)
     {
         Code = code;
+    }
+
+    public ServiceException(string errorCode, string message, int code = Domain.HttpStatus.Forbidden) : base(message)
+    {
+        Code = code;
+        ErrorCode = errorCode;
     }
 
     /// <summary>仅返回 message（源端 message 语义）</summary>

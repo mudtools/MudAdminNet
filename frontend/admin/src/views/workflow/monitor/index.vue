@@ -7,6 +7,7 @@ import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue';
 import { workflowMonitorOverview } from '@/api/workflow/monitor';
 import { Page } from '@/components';
 import { ReloadOutlined } from '@antdv-next/icons';
+import { brandTokens } from '@mud/styles/theme';
 import { Button, Card, Segmented, Spin } from 'antdv-next';
 import dayjs from 'dayjs';
 
@@ -68,7 +69,7 @@ const statCards = computed(() => {
 const trendOption = computed<EChartsOption>(() => {
   const trend = overview.value?.dailyTrend ?? [];
   return {
-    color: ['#1677ff', '#52c41a'],
+    color: [brandTokens.primary, brandTokens.success],
     grid: { top: 40, left: 10, right: 20, bottom: 10, containLabel: true },
     legend: {
       data: ['发起数', '结束数'],
@@ -120,15 +121,7 @@ const statusOption = computed<EChartsOption>(() => {
     (item) => item.count > 0,
   );
   return {
-    color: [
-      '#1677ff',
-      '#faad14',
-      '#ff4d4f',
-      '#722ed1',
-      '#52c41a',
-      '#13c2c2',
-      '#8c8c8c',
-    ],
+    color: brandTokens.statusPalette,
     tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
     legend: {
       orient: 'vertical',

@@ -78,12 +78,12 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
         try
         {
             var loginVo = await AuthenticateAsync(body, clientId, username, ct);
-            await TryPublishLoginEventAsync(username, clientId, "0", "登录成功");
+            await TryPublishLoginEventAsync(username, clientId, body.DeviceType, "0", "登录成功");
             return loginVo;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await TryPublishLoginEventAsync(username, clientId, "1", ex.Message);
+            await TryPublishLoginEventAsync(username, clientId, body.DeviceType, "1", ex.Message);
             throw;
         }
     }
@@ -122,11 +122,11 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
         }
 
         // 5) 装配 LoginUser + 签发令牌（走统一漏斗：会话写入 + 登录欢迎票据在同一处完成）
-        var loginUser = await _loginUserBuilder.BuildAsync(user, clientId, _options.DefaultDeviceType, ct)
+        var loginUser = await _loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? _options.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
         await LoginRecordWriter.RecordAsync(_fsql, user, _clientInfo.Ip, _logger, ct);
 
-        return await _tokenIssuer.IssueAsync(loginUser, clientId, ct);
+        return await _tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct);
     }
 
     /// <summary>读取锁定参数（sys_config，缺失/非法回退默认值：最大错误 5 次、锁定 10 分钟）</summary>
@@ -144,8 +144,8 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果，故整体兜底</summary>
-    private Task TryPublishLoginEventAsync(string? userName, string clientId, string status, string message)
-        => LoginEventPublisher.TryPublishAsync(_mediator, _clientInfo, _options, _timeProvider, _logger,
+    private Task TryPublishLoginEventAsync(string? userName, string clientId, string? deviceType, string status, string message)
+        => LoginEventPublisher.TryPublishAsync(_mediator, _clientInfo, deviceType ?? _options.DefaultDeviceType, _timeProvider, _logger,
             userName, clientId, status, message);
 
     private async Task ValidateCaptchaAsync(string? code, string? uuid, CancellationToken ct)

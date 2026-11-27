@@ -3,9 +3,9 @@ import type { FormInstance } from 'antdv-next';
 
 import { computed, nextTick, ref } from 'vue';
 
-import { VbenAvatar, VbenButton } from '@/core/ui/adapter';
-import { useVbenModal } from '@/core/ui/popup';
 import { $t } from '@/locales';
+import { VbenAvatar, VbenButton } from '@mud/ui/adapter';
+import { useVbenModal } from '@mud/ui/popup';
 import { Form, FormItem, InputPassword } from 'antdv-next';
 
 interface Props {

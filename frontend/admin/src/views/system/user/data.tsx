@@ -2,7 +2,7 @@ import type { User } from '@/api/system/user/model';
 import type { VxeGridProps } from 'vxe-table';
 
 import { UserInfoCell } from '@/components';
-import { dateCell } from '@/utils';
+import { dateCell } from '@mud/foundation';
 
 export const columns: VxeGridProps['columns'] = [
   {

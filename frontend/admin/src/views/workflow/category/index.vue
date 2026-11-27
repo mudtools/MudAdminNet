@@ -11,6 +11,7 @@ import {
 } from '@/api/workflow/category';
 import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
+import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -21,10 +22,9 @@ import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import categoryModal from './category-modal.vue';
-import CategorySearchForm from './category-search.vue';
 import { columns } from './data';
 
-const searchFormRef = ref<InstanceType<typeof CategorySearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
 /** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
 const { hasAccessByCodes } = useAccess();
@@ -140,8 +140,9 @@ function handleSearchReset() {
       :delay="300"
     >
       <div class="flex h-full flex-col gap-3">
-        <CategorySearchForm
+        <SearchForm
           ref="searchFormRef"
+          :fields="[]"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
         >
@@ -163,7 +164,7 @@ function handleSearchReset() {
               />
             </Space>
           </template>
-        </CategorySearchForm>
+        </SearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>

@@ -1,7 +1,10 @@
+using FreeSql;
+
 using NSubstitute;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.Monitor;
@@ -9,6 +12,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
@@ -86,6 +90,7 @@ public class SysClientCommandHandlerTests
         var client = SysClient.Create("app", "app-key", "secret", null, ["password"], null, null, null, null, null,
             null, null, null);
         client.Id = 3;
+        client.ClearDomainEvents();
         var repository = Substitute.For<ISysClientRepository>();
         repository.GetAsync(3L, Arg.Any<CancellationToken>()).Returns(client);
         repository.UpdateAsync(client, Arg.Any<CancellationToken>()).Returns(true);
@@ -99,6 +104,84 @@ public class SysClientCommandHandlerTests
 
         Assert.True(client.IsDisabled);
         await repository.Received(1).UpdateAsync(client, Arg.Any<CancellationToken>());
+        Assert.Equal(["app"], Assert.IsType<SysClientPolicyChangedEvent>(Assert.Single(client.DomainEvents)).ClientIds);
+    }
+
+    [Fact]
+    public async Task 新增客户端成功后应失效对应策略缓存()
+    {
+        var repository = Substitute.For<ISysClientRepository>();
+        var handler = new AddSysClientCommandHandler(repository);
+
+        await handler.Handle(new AddSysClientCommand(new SysClientBo
+        {
+            ClientId = "app",
+            ClientKey = "app-key",
+            ClientSecret = "secret",
+            GrantTypeList = ["password"]
+        }), CancellationToken.None);
+
+        var created = Assert.IsType<SysClient>(repository.ReceivedCalls()
+            .Single(call => call.GetMethodInfo().Name == nameof(ISysClientRepository.AddAsync))
+            .GetArguments()[0]);
+        Assert.Equal(["app"], Assert.IsType<SysClientPolicyChangedEvent>(Assert.Single(created.DomainEvents)).ClientIds);
+    }
+
+    [Fact]
+    public async Task 修改客户端id后应同时失效新旧策略缓存()
+    {
+        var client = SysClient.Create("old-app", "app-key", "secret", null, ["password"], null, null, null, null,
+            null, null, null, null);
+        client.Id = 3;
+        client.ClearDomainEvents();
+        var repository = Substitute.For<ISysClientRepository>();
+        repository.GetAsync(3L, Arg.Any<CancellationToken>()).Returns(client);
+        repository.UpdateAsync(client, Arg.Any<CancellationToken>()).Returns(true);
+        var handler = new UpdateSysClientCommandHandler(repository);
+
+        await handler.Handle(new UpdateSysClientCommand(new SysClientBo
+        {
+            Id = 3,
+            ClientId = "new-app"
+        }), CancellationToken.None);
+
+        Assert.Equal(["old-app", "new-app"],
+            Assert.IsType<SysClientPolicyChangedEvent>(Assert.Single(client.DomainEvents)).ClientIds);
+    }
+
+    [Fact]
+    public async Task 删除客户端后应失效全部已删除客户端缓存()
+    {
+        var first = SysClient.Create("app-a", "key-a", "secret", null, ["password"], null, null, null, null,
+            null, null, null, null);
+        first.Id = 1;
+        var second = SysClient.Create("app-b", "key-b", "secret", null, ["password"], null, null, null, null,
+            null, null, null, null);
+        second.Id = 2;
+        var repository = Substitute.For<ISysClientRepository>();
+        repository.GetAsync(1L, Arg.Any<CancellationToken>()).Returns(first);
+        repository.GetAsync(2L, Arg.Any<CancellationToken>()).Returns(second);
+        repository.DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>()).Returns(2);
+        var handler = new DeleteSysClientCommandHandler(repository);
+
+        await handler.Handle(new DeleteSysClientCommand([1, 2]), CancellationToken.None);
+
+        await repository.Received(1).DeleteAsync(Arg.Is<IReadOnlyCollection<long>>(ids =>
+            ids.Count == 2 && ids.Contains(1L) && ids.Contains(2L)), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 策略缓存失效应删除sys_client对应键()
+    {
+        var cache = Substitute.For<ICacheStore>();
+        var distributedLock = Substitute.For<IDistributedLock>();
+        distributedLock.LockTakeAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<TimeSpan>(),
+            Arg.Any<CancellationToken>()).Returns(true);
+        var reader = new ClientPolicyReader(Substitute.For<IFreeSql>(), cache, distributedLock);
+
+        await reader.InvalidateAsync("app");
+
+        await cache.Received(1).RemoveAsync(CacheConstants.SysClientKey + "app", Arg.Any<CancellationToken>());
     }
 }
 
@@ -113,6 +196,7 @@ public class MonitorQueryHandlerTests
         DeptName = "研发部",
         ClientKey = "pc",
         DeviceType = "pc",
+        DeviceId = "device-1",
         LoginTime = loginTime
     };
 
@@ -232,7 +316,7 @@ public class MonitorQueryHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin);
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
 
         await Assert.ThrowsAsync<NotLoginException>(async () =>
             await handler.Handle(new RemoveSelfOnlineCommand("t2"), CancellationToken.None));
@@ -246,7 +330,7 @@ public class MonitorQueryHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns((long?)null);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin);
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
 
         await Assert.ThrowsAsync<NotLoginException>(async () =>
             await handler.Handle(new RemoveSelfOnlineCommand("t1"), CancellationToken.None));
@@ -260,11 +344,26 @@ public class MonitorQueryHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin);
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
 
         await handler.Handle(new RemoveSelfOnlineCommand("t1"), CancellationToken.None);
 
         await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 强退自身设备应清理推送令牌登记()
+    {
+        var (admin, tokens) = FakeSessions();
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(1L);
+        var sessions = Substitute.For<IUserSessionManager>();
+        var devices = Substitute.For<IUserDeviceStore>();
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, devices);
+
+        await handler.Handle(new RemoveSelfOnlineCommand("t1"), CancellationToken.None);
+
+        await devices.Received(1).DeleteByDeviceAsync(1, "device-1", Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -287,7 +386,7 @@ public class MonitorQueryHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin);
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
 
         await handler.Handle(new RemoveSelfOnlineCommand("t2"), CancellationToken.None);
 
@@ -303,7 +402,7 @@ public class MonitorQueryHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin);
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser, admin, Substitute.For<IUserDeviceStore>());
 
         await handler.Handle(new RemoveSelfOnlineCommand("t3"), CancellationToken.None);
 

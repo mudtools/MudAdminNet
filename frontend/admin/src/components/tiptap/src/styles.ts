@@ -2,7 +2,7 @@ import type { TiptapProps } from './type';
 
 import { computed } from 'vue';
 
-import { cn } from '@/utils';
+import { cn } from '@mud/foundation';
 
 import { normalizeSize } from './helpers';
 

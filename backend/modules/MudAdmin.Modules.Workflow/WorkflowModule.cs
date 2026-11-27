@@ -57,6 +57,8 @@ public static class WorkflowModule
 
         // 引擎运行时（实例/任务/办理人/历史任务）与流转引擎
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();
+        services.AddScoped<IFlowTaskWriteReceiptStore, FlowTaskWriteReceiptStore>();
+        services.AddScoped<FlowTaskWriteCoordinator>();
         services.AddScoped<WorkflowTaskAccessGuard>();
         services.AddScoped<WorkflowAssigneeService>();
         services.AddScoped<IWorkflowCompletionStep, CompletionLoadStep>();
@@ -141,7 +143,7 @@ public static class WorkflowModule
     /// </summary>
     private sealed class DeferredSubProcessLauncher(IServiceProvider provider) : IWorkflowSubProcessLauncher
     {
-        private IWorkflowSubProcessLauncher Inner => provider.GetRequiredService<WorkflowSubProcessService>();
+        private WorkflowSubProcessService Inner => provider.GetRequiredService<WorkflowSubProcessService>();
 
         public Task LaunchAsync(FlowInstance parent, FlowNode node, WorkflowSubProcessConfig config,
             FlowToken token, IReadOnlyDictionary<string, object?>? variables, CancellationToken ct)

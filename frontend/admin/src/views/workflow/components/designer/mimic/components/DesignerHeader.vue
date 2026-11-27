@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FlowIssue } from '../model/types';
+import type { FlowIssue } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Client } from '@/api/system/client/model';
+import type { SearchField } from '@/components/table';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
@@ -14,21 +15,29 @@ import {
 import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
+import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { DEFAULT_CLIENT_ID, EnableStatus } from '@/constants';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { DEFAULT_CLIENT_ID, DictEnum, EnableStatus } from '@mud/foundation';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import clientModal from './client-modal.vue';
-import ClientSearchForm from './client-search.vue';
 import { columns } from './data';
 
-const searchFormRef = ref<InstanceType<typeof ClientSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof SearchForm>>();
+const searchFields: SearchField[] = [
+  {
+    label: '状态',
+    name: 'status',
+    type: 'select',
+    dict: DictEnum.SYS_NORMAL_DISABLE,
+  },
+];
 
 const tableLoading = ref(false);
 
@@ -40,7 +49,7 @@ const gridOptions = withDefaultVxeGridOptions<Client>({
     reserve: true,
     // 点击行选中
     // trigger: 'row',
-    checkMethod: ({ row }) => (row as Client)?.id !== DEFAULT_CLIENT_ID,
+    checkMethod: ({ row }) => (row as Client)?.clientId !== DEFAULT_CLIENT_ID,
   },
   columns,
   height: 'auto',
@@ -175,8 +184,9 @@ function syncCheckedRows() {
       :delay="300"
     >
       <div class="flex h-full flex-col gap-3">
-        <ClientSearchForm
+        <SearchForm
           ref="searchFormRef"
+          :fields="searchFields"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
         >
@@ -208,7 +218,7 @@ function syncCheckedRows() {
               </a-button>
             </Space>
           </template>
-        </ClientSearchForm>
+        </SearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -226,7 +236,7 @@ function syncCheckedRows() {
                 :value="row.status === EnableStatus.Enable"
                 :api="(checked) => handleChangeStatus(checked, row)"
                 :disabled="
-                  row.id === DEFAULT_CLIENT_ID ||
+                  row.clientId === DEFAULT_CLIENT_ID ||
                   !hasAccessByCodes(['system:client:edit'])
                 "
                 @reload="() => query()"
@@ -241,13 +251,13 @@ function syncCheckedRows() {
                   {{ $t('pages.common.edit') }}
                 </action-button>
                 <Popconfirm
-                  :disabled="row.id === 1"
+                  :disabled="row.clientId === DEFAULT_CLIENT_ID"
                   placement="left"
                   title="确认删除？"
                   @confirm="handleDelete(row)"
                 >
                   <action-button
-                    :disabled="row.id === 1"
+                    :disabled="row.clientId === DEFAULT_CLIENT_ID"
                     danger
                     v-access:code="['system:client:remove']"
                     @click.stop=""

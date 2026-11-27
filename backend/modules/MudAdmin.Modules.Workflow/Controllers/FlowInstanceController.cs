@@ -6,9 +6,9 @@ using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
-using MudAdmin.SharedKernel.Utils;
-
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Utils;
+using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Modules.Workflow.Controllers;
 
@@ -44,6 +44,7 @@ public sealed class FlowInstanceController(
     /// <summary>我发起的流程实例（GET /workflow/instance/pageByCurrent）</summary>
     [OperLog("流程实例", BusinessType.Other, Action = "查询我发起的实例", Target = "流程实例")]
     [HttpGet("pageByCurrent")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:instance:currentList")]
     public async Task<R<PageResult<FlowInstanceVo>>> PageByCurrent([FromQuery] FlowInstanceBo instance,
         [FromQuery] PageQuery page, CancellationToken ct)
@@ -78,6 +79,7 @@ public sealed class FlowInstanceController(
     /// <summary>按业务 id 获取实例详情（GET /workflow/instance/getInfo/{businessId}）</summary>
     [OperLog("流程实例", BusinessType.Other, Action = "查询实例详情", Target = "流程实例", TargetRouteKey = "businessId")]
     [HttpGet("getInfo/{businessId}")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:instance:query")]
     public async Task<R<FlowInstanceVo?>> GetInfo([FromRoute] string businessId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowInstanceByBusinessIdQuery(businessId), ct));
@@ -85,6 +87,7 @@ public sealed class FlowInstanceController(
     /// <summary>按业务 id 获取办理轨迹（GET /workflow/instance/flowHisTaskList/{businessId}）</summary>
     [OperLog("流程实例", BusinessType.Other, Action = "查询办理轨迹", Target = "流程实例", TargetRouteKey = "businessId")]
     [HttpGet("flowHisTaskList/{businessId}")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:instance:query")]
     public async Task<R<FlowHisTaskTimelineVo>> HisTaskListByBusinessId([FromRoute] string businessId,
         CancellationToken ct)

@@ -12,7 +12,6 @@ import {
   refreshDictTypeCache,
 } from '@/api/system/dict/dict-type';
 import { useVbenModal } from '@/components';
-import { cn } from '@/utils';
 import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
@@ -21,6 +20,7 @@ import {
   PlusOutlined,
   SyncOutlined,
 } from '@antdv-next/icons';
+import { cn } from '@mud/foundation';
 import { Alert, Input, Popconfirm, Space, Tooltip } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

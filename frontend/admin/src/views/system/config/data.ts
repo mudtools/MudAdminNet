@@ -1,7 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { DictEnum } from '@/constants';
 import { renderDict } from '@/utils/render';
+import { DictEnum } from '@mud/foundation';
 
 export const columns: VxeGridProps['columns'] = [
   {

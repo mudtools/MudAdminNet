@@ -1,6 +1,6 @@
+import { createEmptyDocument } from '@mud/workflow/core';
 import { describe, expect, it } from 'vitest';
 
-import { createEmptyDocument } from '../../model/types';
 import { useFlowDocument } from '../use-flow-document';
 
 describe('useFlowDocument', () => {

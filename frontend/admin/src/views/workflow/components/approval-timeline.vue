@@ -5,8 +5,8 @@ import type { TimelineItemProps, TimelineProps } from 'antdv-next';
 import { computed } from 'vue';
 
 import { VbenAvatar } from '@/components';
-import { cn } from '@/utils';
 import { UsergroupAddOutlined } from '@antdv-next/icons';
+import { cn } from '@mud/foundation';
 import { Avatar, Empty, Timeline } from 'antdv-next';
 
 import ApprovalTimelineItem from './approval-timeline-item.vue';

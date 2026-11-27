@@ -11,6 +11,8 @@ import { generateAccessible } from '@/components/access';
 import { BasicLayout, IFrameView } from '@/layouts';
 import { $t } from '@/locales';
 
+import { componentViews } from './component-views';
+
 const forbiddenComponent = () => import('@/views/_core/fallback/forbidden.vue');
 const NotFoundComponent = () => import('@/views/_core/fallback/not-found.vue');
 
@@ -87,6 +89,9 @@ function backMenuToVbenMenu(
         keepAlive: !menu.meta?.noCache,
         title: menu.meta?.title,
         activePath: menu.meta?.activeMenu,
+        businessAppId: menu.businessAppId,
+        domain: menu.domain,
+        mobile: menu.mobile,
       },
       name: menu.name,
       path: menu.path,
@@ -182,7 +187,7 @@ function backMenuToVbenMenu(
        * 其他自定义组件 如system/user/index 拼接/
        */
       default: {
-        vbenRoute.component = `/${menu.component}`;
+        vbenRoute.component = menu.component;
         break;
       }
     }
@@ -198,8 +203,6 @@ function backMenuToVbenMenu(
 }
 
 async function generateAccess(options: GenerateMenuAndRoutesOptions) {
-  const pageMap: ComponentRecordType = import.meta.glob('../views/**/*.vue');
-
   const layoutMap: ComponentRecordType = {
     BasicLayout: () => Promise.resolve(BasicLayout),
     IFrameView: () => Promise.resolve(IFrameView),
@@ -225,8 +228,8 @@ async function generateAccess(options: GenerateMenuAndRoutesOptions) {
     forbiddenComponent,
     // 如果 route.meta.menuVisibleWithForbidden = true
     layoutMap,
-    pageMap,
+    pageMap: componentViews,
   });
 }
 
-export { generateAccess };
+export { backMenuToVbenMenu, generateAccess };

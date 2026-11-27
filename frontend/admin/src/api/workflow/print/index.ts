@@ -8,7 +8,7 @@ import type {
 } from './model';
 
 import { alovaInstance } from '@/utils/http';
-import { EXPORT_TIMEOUT } from '@/utils/http/query';
+import { EXPORT_TIMEOUT } from '@mud/contracts/http';
 
 /**
  * 打印模板分页（keyword 匹配名称；formId/formVersionId/enabled 精确）

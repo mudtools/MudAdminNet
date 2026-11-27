@@ -119,3 +119,36 @@ public class SysMessage : AuditableEntity
     /// <summary>目标用户ID串，0表示全局</summary>
     public string? SendUserIds { get; set; } = "0";
 }
+
+/// <summary>用户消息已读记录（sys_message_read）；复合主键保证同一用户、同一消息仅一条记录。</summary>
+public class SysMessageRead : AuditableEntity
+{
+    /// <summary>用户ID（仅由当前登录用户写入）</summary>
+    public long UserId { get; set; }
+
+    /// <summary>消息ID</summary>
+    public long MessageId { get; set; }
+
+    /// <summary>首次阅读时间</summary>
+    public DateTime ReadAt { get; set; }
+
+    /// <summary>创建首次已读记录；重复标记由持久化层的唯一键与存在即跳过语义保证幂等</summary>
+    public static SysMessageRead Create(long userId, long messageId, DateTime readAt)
+    {
+        if (userId <= 0)
+        {
+            throw new DomainException("用户ID必须大于 0");
+        }
+        if (messageId <= 0)
+        {
+            throw new DomainException("消息ID必须大于 0");
+        }
+
+        return new SysMessageRead
+        {
+            UserId = userId,
+            MessageId = messageId,
+            ReadAt = readAt
+        };
+    }
+}

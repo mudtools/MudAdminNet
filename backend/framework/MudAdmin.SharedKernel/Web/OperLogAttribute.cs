@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.SharedKernel.Web;
 
 /// <summary>
-/// 操作日志标记（对应源 @Log）。
+/// 操作日志标记。
 /// 可标注在 Controller（模块标题，业务类型按请求方法推导）或 Action（标题 + 显式业务类型）。
 /// 由宿主 OperLogMiddleware 在响应完成后发布 OperLogEvent，异步落库 sys_oper_log。
 /// 查询类端点（GET/HEAD/OPTIONS）只有 Action 级显式标注才会记录。

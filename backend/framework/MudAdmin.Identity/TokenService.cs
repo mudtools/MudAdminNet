@@ -9,6 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Identity;
 
@@ -21,31 +22,31 @@ namespace MudAdmin.Identity;
 public sealed class TokenService : ITokenService
 {
     private const string RefreshKeyPrefix = "refresh_token:";
-
-    /// <summary>反向索引：accessToken → refreshToken（TTL 与 refresh 记录一致），会话过期后 Revoke 仍能清到 refresh</summary>
     private const string ReverseKeyPrefix = "access_refresh:";
-
     private readonly JwtOptions _jwt;
     private readonly ICacheStore _cache;
+    private readonly TimeProvider _timeProvider;
 
-    public TokenService(IOptions<JwtOptions> jwt, ICacheStore cache)
+    public TokenService(IOptions<JwtOptions> jwt, ICacheStore cache, TimeProvider? timeProvider = null)
     {
         _jwt = jwt.Value;
         _cache = cache;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds,
         CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var claims = new List<Claim>
         {
-            // sa-token jwt 语义：loginId = userType-userId
             new(JwtRegisteredClaimNames.Sub, user.GetLoginId()),
             new(TokenConstants.UserIdClaim, user.UserId?.ToString(CultureInfo.CurrentCulture)!, ClaimValueTypes.Integer64),
             new(TokenConstants.DeptIdClaim, (user.DeptId ?? 0).ToString(CultureInfo.CurrentCulture), ClaimValueTypes.Integer64),
             new(TokenConstants.ClientIdClaim, clientId),
             new(TokenConstants.DeviceClaim, user.DeviceType ?? string.Empty),
+            new(TokenConstants.DeviceIdClaim, user.DeviceId ?? string.Empty),
+            new(TokenConstants.ClientVersionClaim, user.ClientVersion ?? string.Empty),
             new(TokenConstants.LoginUserKey, user.UserId?.ToString(CultureInfo.CurrentCulture)!),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new(JwtRegisteredClaimNames.Iat, new DateTimeOffset(now).ToUnixTimeSeconds().ToString(CultureInfo.CurrentCulture), ClaimValueTypes.Integer64)
@@ -66,7 +67,6 @@ public sealed class TokenService : ITokenService
 
     public string CreateRefreshToken()
     {
-        // 自研 refresh 语义：随机 256bit，仅存 Redis 且单次使用（防重放）
         var bytes = RandomNumberGenerator.GetBytes(32);
         return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
@@ -76,36 +76,55 @@ public sealed class TokenService : ITokenService
         await _cache.SetAsync(SessionKey(token), user, expiry, ct);
         if (user.UserId is { } userId)
         {
-            // 用户令牌索引：撤销/刷新按用户定位全部会话；TTL 与会话同步续期
             await _cache.SetAddAsync(UserIndexKey(userId), token, expiry, ct);
+            if (!string.IsNullOrEmpty(user.DeviceId))
+            {
+                await _cache.SetAddAsync(DeviceAccessIndexKey(userId, user.DeviceId), token, expiry, ct);
+            }
         }
     }
 
     public async Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry,
         CancellationToken ct = default)
     {
+        if (!string.IsNullOrEmpty(info.DeviceId)
+            && await _cache.ExistsAsync(DeviceRevokedKey(info.UserId, info.DeviceId), ct))
+        {
+            throw new NotLoginException("当前设备已被撤销，请重新登录");
+        }
+
         await _cache.SetAsync(RefreshKey(refreshToken), info, expiry, ct);
-        // 全部签发路径的唯一汇点：反向键与 user 索引和 refresh 记录同 TTL，兑换/撤销时清理
         await _cache.SetAsync(ReverseKey(info.AccessToken), refreshToken, expiry, ct);
         await _cache.SetAddAsync(UserRefreshIndexKey(info.UserId), refreshToken, expiry, ct);
+        if (!string.IsNullOrEmpty(info.DeviceId))
+        {
+            await _cache.SetAddAsync(DeviceRefreshIndexKey(info.UserId, info.DeviceId), refreshToken, expiry, ct);
+        }
     }
 
     public async Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
     {
-        // GETDEL 原子兑换：并发双请求仅一方拿到记录（单次使用防重放）
         var info = await _cache.TakeAsync<RefreshTokenInfo>(RefreshKey(refreshToken), ct);
-        if (info is not null)
+        if (info is null)
         {
-            // 轮换语义：旧 refresh 出索引（user 维度），新 refresh 经 Store 重新入索引
-            await _cache.RemoveAsync(ReverseKey(info.AccessToken), ct);
-            await _cache.SetRemoveAsync(UserRefreshIndexKey(info.UserId), refreshToken, ct);
+            return null;
+        }
+
+        await _cache.RemoveAsync(ReverseKey(info.AccessToken), ct);
+        await _cache.SetRemoveAsync(UserRefreshIndexKey(info.UserId), refreshToken, ct);
+        if (!string.IsNullOrEmpty(info.DeviceId))
+        {
+            await _cache.SetRemoveAsync(DeviceRefreshIndexKey(info.UserId, info.DeviceId), refreshToken, ct);
+            if (await _cache.ExistsAsync(DeviceRevokedKey(info.UserId, info.DeviceId), ct))
+            {
+                return null;
+            }
         }
         return info;
     }
 
     public async Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
     {
-        // GETDEL 原子删除：并发兑换与吊销仅一方成功；幂等（记录不存在直接返回）
         var info = await _cache.TakeAsync<RefreshTokenInfo>(RefreshKey(refreshToken), ct);
         if (info is null)
         {
@@ -113,10 +132,22 @@ public sealed class TokenService : ITokenService
         }
         await _cache.RemoveAsync(ReverseKey(info.AccessToken), ct);
         await _cache.SetRemoveAsync(UserRefreshIndexKey(info.UserId), refreshToken, ct);
+        if (!string.IsNullOrEmpty(info.DeviceId))
+        {
+            await _cache.SetRemoveAsync(DeviceRefreshIndexKey(info.UserId, info.DeviceId), refreshToken, ct);
+        }
     }
 
-    public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
-        => _cache.GetAsync<LoginUser>(SessionKey(token), ct);
+    public async Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
+    {
+        var session = await _cache.GetAsync<LoginUser>(SessionKey(token), ct);
+        if (session?.AbsoluteExpireTime is { } absolute
+            && _timeProvider.GetUtcNow().ToUnixTimeMilliseconds() >= absolute)
+        {
+            return null;
+        }
+        return session;
+    }
 
     public async Task RemoveSessionAsync(string token, CancellationToken ct = default)
     {
@@ -125,16 +156,16 @@ public sealed class TokenService : ITokenService
         if (user?.UserId is { } userId)
         {
             await _cache.SetRemoveAsync(UserIndexKey(userId), token, ct);
+            if (!string.IsNullOrEmpty(user.DeviceId))
+            {
+                await _cache.SetRemoveAsync(DeviceAccessIndexKey(userId, user.DeviceId), token, ct);
+            }
         }
     }
 
     public async Task RevokeAsync(string accessToken, CancellationToken ct = default)
     {
         var loginUser = await LoadSessionAsync(accessToken, ct);
-
-        // fail-closed 顺序（auth-security-remediation-plan S4.1）：先删 refresh 再删会话，
-        // 中途失败时 refresh 已不可用（安全方向偏移），压缩"读会话到删会话"之间 refresh 被兑换的 TOCTOU 窗口。
-        // 会话快照优先定位 refresh；会话已过期时经反向键兜底，堵住"refresh 残留可复活会话"。
         var refreshToken = loginUser?.RefreshToken;
         if (string.IsNullOrEmpty(refreshToken))
         {
@@ -153,15 +184,55 @@ public sealed class TokenService : ITokenService
         if (loginUser?.UserId is { } userId)
         {
             await _cache.SetRemoveAsync(UserIndexKey(userId), accessToken, ct);
+            if (!string.IsNullOrEmpty(loginUser.DeviceId))
+            {
+                await _cache.SetRemoveAsync(DeviceAccessIndexKey(userId, loginUser.DeviceId), accessToken, ct);
+            }
         }
     }
+
+    public async Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId,
+        TimeSpan revokedMarkerTtl, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return [];
+        }
+
+        await _cache.SetAsync(DeviceRevokedKey(userId, deviceId), "1", revokedMarkerTtl, ct);
+        var accessTokens = await _cache.SetMembersAsync(DeviceAccessIndexKey(userId, deviceId), ct);
+        foreach (var token in accessTokens)
+        {
+            await RevokeAsync(token, ct);
+        }
+        foreach (var refreshToken in await _cache.SetMembersAsync(DeviceRefreshIndexKey(userId, deviceId), ct))
+        {
+            await RevokeRefreshTokenAsync(refreshToken, ct);
+        }
+        await _cache.RemoveAsync(DeviceAccessIndexKey(userId, deviceId), ct);
+        await _cache.RemoveAsync(DeviceRefreshIndexKey(userId, deviceId), ct);
+        return accessTokens;
+    }
+
+    public Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default)
+        => string.IsNullOrWhiteSpace(deviceId)
+            ? Task.CompletedTask
+            : _cache.RemoveAsync(DeviceRevokedKey(userId, deviceId), ct);
 
     public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
 
     public static string UserIndexKey(long userId) => TokenConstants.LoginUserTokensPrefix + userId;
 
-    /// <summary>user 维度 refresh 反向索引（refresh_tokens:{userId}，成员 = refreshToken）</summary>
     public static string UserRefreshIndexKey(long userId) => TokenConstants.RefreshTokensPrefix + userId;
+
+    public static string DeviceAccessIndexKey(long userId, string deviceId)
+        => TokenConstants.DeviceAccessTokensPrefix + userId + ":" + deviceId;
+
+    public static string DeviceRefreshIndexKey(long userId, string deviceId)
+        => TokenConstants.DeviceRefreshTokensPrefix + userId + ":" + deviceId;
+
+    private static string DeviceRevokedKey(long userId, string deviceId)
+        => TokenConstants.DeviceRevokedPrefix + userId + ":" + deviceId;
 
     private static string RefreshKey(string refreshToken) => RefreshKeyPrefix + refreshToken;
 

@@ -25,6 +25,10 @@ public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository
         return await ScopedSelect().Where(a => idArray.Contains(a.MenuId)).ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<SysMenu>> GetByBusinessAppAsync(long businessAppId,
+        CancellationToken ct = default)
+        => await ScopedSelect().Where(a => a.BusinessAppId == businessAppId).ToListAsync(ct);
+
     public async Task<bool> ExistsByNameAsync(string menuName, long parentId, long? excludeId = null,
         CancellationToken ct = default)
     {
@@ -61,6 +65,9 @@ public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository
             .Set(a => a.ActiveMenu, entity.ActiveMenu)
             .Set(a => a.Ext, entity.Ext)
             .Set(a => a.Remark, entity.Remark)
+            .Set(a => a.Domain, entity.Domain)
+            .Set(a => a.BusinessAppId, entity.BusinessAppId)
+            .Set(a => a.Mobile, entity.Mobile)
             .Where(a => a.MenuId == entity.MenuId)
             .ExecuteAffrowsAsync(ct);
 

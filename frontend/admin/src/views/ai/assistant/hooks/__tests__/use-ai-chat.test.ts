@@ -10,18 +10,13 @@ const mocks = vi.hoisted(() => ({
   logout: vi.fn(),
 }));
 
-vi.mock('@/utils/sse/post-stream', () => ({
-  postSseStream: (...args: unknown[]) => mocks.stream(...args),
-  SseStreamError: class SseStreamError extends Error {
-    constructor(
-      message: string,
-      readonly code?: number,
-    ) {
-      super(message);
-      this.name = 'SseStreamError';
-    }
-  },
-}));
+vi.mock('@mud/core/sse', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mud/core/sse')>();
+  return {
+    ...actual,
+    postSseStream: (...args: unknown[]) => mocks.stream(...args),
+  };
+});
 
 vi.mock('@/api/ai/chat', () => ({
   deleteAiSession: (...args: unknown[]) => mocks.remove(...args),

@@ -18,6 +18,9 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     /// <summary>通配访问路径</summary>
     public const string AccessPathAll = "/**";
 
+    /// <summary>访问路径规则串上限</summary>
+    public const int MaxAccessPathLength = 4000;
+
     /// <summary>id</summary>
     public long Id { get; set; }
 
@@ -51,6 +54,12 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     /// <summary>状态（0正常 1停用）</summary>
     public string? Status { get; set; } = "0";
 
+    /// <summary>客户端所属域（admin/biz）</summary>
+    public string Domain { get; set; } = SysMenuDomains.Admin;
+
+    /// <summary>支持的最低客户端版本（可空，由主控登录策略消费）</summary>
+    public string? MinClientVersion { get; set; }
+
     /// <summary>是否停用</summary>
     public bool IsDisabled => Status == SystemConstants.Disable;
 
@@ -58,7 +67,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     public static SysClient Create(string? clientId, string? clientKey, string? clientSecret,
         string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
         List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
-        int? activeTimeout, int? timeout, string? status)
+        int? activeTimeout, int? timeout, string? status, string? domain = null, string? minClientVersion = null)
     {
         if (string.IsNullOrWhiteSpace(clientKey))
         {
@@ -69,7 +78,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
             throw new DomainException("客户端秘钥不能为空");
         }
 
-        return new SysClient
+        var entity = new SysClient
         {
             ClientId = clientId,
             ClientKey = clientKey,
@@ -80,15 +89,20 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
             IpWhitelist = ResolveRules(ipWhitelist, ipWhitelistList, NormalizeRule),
             ActiveTimeout = activeTimeout ?? 1800,
             Timeout = timeout ?? 604800,
-            Status = status ?? SystemConstants.Normal
+            Status = status ?? SystemConstants.Normal,
+            Domain = NormalizeDomain(domain),
+            MinClientVersion = minClientVersion
         };
+        EnsureAccessPathLength(entity.AccessPath);
+        entity.RaisePolicyChanged();
+        return entity;
     }
 
     /// <summary>修改客户端（对应源 updateByBo；null 字段不参与变更，规则串重新归一化）</summary>
     public void UpdateDetails(string? clientId, string? clientKey, string? clientSecret,
         string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
         List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
-        int? activeTimeout, int? timeout, string? status)
+        int? activeTimeout, int? timeout, string? status, string? domain = null, string? minClientVersion = null)
     {
         if (clientKey is not null && string.IsNullOrWhiteSpace(clientKey))
         {
@@ -99,6 +113,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
             throw new DomainException("客户端秘钥不能为空");
         }
 
+        var previousClientId = ClientId;
         if (clientId is not null)
         {
             ClientId = clientId;
@@ -139,6 +154,13 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
         {
             Status = status;
         }
+        if (domain is not null)
+        {
+            Domain = NormalizeDomain(domain);
+        }
+        MinClientVersion = minClientVersion;
+        EnsureAccessPathLength(AccessPath);
+        RaisePolicyChanged(previousClientId);
     }
 
     /// <summary>切换启停状态（源 updateClientStatus）</summary>
@@ -147,7 +169,42 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
         if (status is not null)
         {
             Status = status == SystemConstants.Disable ? SystemConstants.Disable : SystemConstants.Normal;
+            RaisePolicyChanged();
         }
+    }
+
+    /// <summary>标记逻辑删除，供仓储提交后清除该客户端的运行期策略。</summary>
+    public void MarkDeleted() => RaisePolicyChanged();
+
+    private void RaisePolicyChanged(string? previousClientId = null)
+    {
+        var clientIds = new[] { previousClientId, ClientId }
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (clientIds.Length > 0)
+        {
+            RaiseDomainEvent(new SysClientPolicyChangedEvent(clientIds));
+        }
+    }
+
+    private static void EnsureAccessPathLength(string? accessPath)
+    {
+        if (accessPath is { Length: > MaxAccessPathLength })
+        {
+            throw new DomainException($"访问路径规则串不能超过 {MaxAccessPathLength} 个字符");
+        }
+    }
+
+    private static string NormalizeDomain(string? domain)
+    {
+        var normalized = domain ?? SysMenuDomains.Admin;
+        if (normalized is not (SysMenuDomains.Admin or SysMenuDomains.Biz))
+        {
+            throw new DomainException("客户端所属域非法");
+        }
+        return normalized;
     }
 
     /// <summary>规则串拆分（源 parseRuleList：逗号/分号/换行，去空去重）</summary>
@@ -222,6 +279,9 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     [GeneratedRegex(@"[,;\r\n]+", RegexOptions.Compiled)]
     private static partial Regex GetRuleSplitter();
 }
+
+/// <summary>客户端策略已变更；仅在根事务提交后消费，避免旧策略回填到新缓存。</summary>
+public sealed record SysClientPolicyChangedEvent(IReadOnlyList<string> ClientIds) : DomainEvent;
 
 /// <summary>OSS对象存储表（sys_oss）</summary>
 public class SysOss

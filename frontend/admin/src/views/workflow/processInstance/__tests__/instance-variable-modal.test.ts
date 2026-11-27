@@ -55,7 +55,10 @@ vi.mock('@/components/global/form', () => ({
   FormInput: { name: 'FormInput', render: () => null },
   FormSelect: { name: 'FormSelect', render: () => null },
 }));
-vi.mock('@/constants', () => ({ FORM_LABEL_COL: {} }));
+vi.mock('@mud/foundation', () => ({
+  cn: (...values: string[]) => values.join(' '),
+  FORM_LABEL_COL: {},
+}));
 vi.mock('@/locales', () => ({
   $t: (key: string) => key,
 }));

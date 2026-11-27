@@ -1,5 +1,3 @@
-import type { ComputedRef, InjectionKey, Ref } from 'vue';
-
 import type {
   ApprovalStep,
   Branch,
@@ -10,7 +8,10 @@ import type {
   FlowStep,
   InsertKind,
   Selection,
-} from '../model/types';
+} from '@mud/workflow/core';
+
+import type { ComputedRef, InjectionKey, Ref } from 'vue';
+
 import type { CommitOptions } from './use-flow-document';
 
 import { inject, provide } from 'vue';
@@ -20,7 +21,7 @@ import {
   createBranch,
   createBranchStep,
   createDecisionBranchStep,
-} from '../model/types';
+} from '@mud/workflow/core';
 
 export interface FlowEditorContext {
   commit: (

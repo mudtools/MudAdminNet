@@ -6,7 +6,7 @@ import { computed, ref, shallowRef } from 'vue';
 import { triggerJob } from '@/api/monitor/job';
 import { useVbenModal } from '@/components';
 import { FormTextArea as Textarea } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem, Switch, Tag } from 'antdv-next';
 
 const [BasicModal, modalApi] = useVbenModal({

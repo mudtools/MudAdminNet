@@ -1,6 +1,7 @@
 using FluentValidation;
 
 using MudAdmin.Api.Contracts.Dtos.System;
+using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.System;
 
@@ -17,6 +18,12 @@ public sealed class SysClientBoValidator : AbstractValidator<SysClientBo>
         RuleFor(x => x.GrantTypeList)
             .Must(list => list is { Count: > 0 })
             .WithMessage("授权类型不能为空");
+        RuleFor(x => x.Domain)
+            .Must(domain => domain is null or "admin" or "biz")
+            .WithMessage("客户端所属域非法");
+        RuleFor(x => x.AccessPath)
+            .MaximumLength(SysClient.MaxAccessPathLength)
+            .WithMessage($"访问路径规则串不能超过 {SysClient.MaxAccessPathLength} 个字符");
     }
 }
 

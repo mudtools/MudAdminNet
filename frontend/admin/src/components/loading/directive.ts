@@ -2,8 +2,8 @@ import type { App, Directive, DirectiveBinding } from 'vue';
 
 import { h, render } from 'vue';
 
-import { VbenLoading, VbenSpinner } from '@/core/ui/adapter';
-import { isString } from '@/utils';
+import { isString } from '@mud/foundation';
+import { VbenLoading, VbenSpinner } from '@mud/ui/adapter';
 
 const LOADING_INSTANCE_KEY = Symbol('loading');
 const SPINNER_INSTANCE_KEY = Symbol('spinner');

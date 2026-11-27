@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
@@ -65,6 +66,27 @@ public sealed partial class ModuleSeedSyncHostedService(
                 return;
             }
 
+            try
+            {
+                var changedClientIds = await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, stoppingToken);
+                var cacheInvalidator = scope.ServiceProvider.GetRequiredService<IClientPolicyCacheInvalidator>();
+                foreach (var clientId in changedClientIds)
+                {
+                    try
+                    {
+                        await cacheInvalidator.InvalidateAsync(clientId, stoppingToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.LogWarning8(logger, ex, clientId);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning7(logger, ex);
+            }
+
             var synchronizer = scope.ServiceProvider.GetRequiredService<ModuleSeedSynchronizer>();
             // 业务唯一索引幂等安装（W5/B6）：与种子补种同时机，先建索引再补数据
             await UniqueIndexInstaller.InstallAsync(fsql, logger, stoppingToken);
@@ -122,5 +144,11 @@ public sealed partial class ModuleSeedSyncHostedService(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 内置资产补种失败，本次启动跳过（可稍后手工同步）")]
         public static partial void LogWarning6(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "内置客户端访问路径补种失败，本次启动跳过")]
+        public static partial void LogWarning7(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "内置客户端 {ClientId} 策略缓存失效失败，等待缓存自然过期")]
+        public static partial void LogWarning8(ILogger logger, Exception exception, string clientId);
     }
 }

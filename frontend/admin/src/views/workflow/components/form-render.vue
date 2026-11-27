@@ -9,9 +9,9 @@ import type { FieldPermission } from '../form/components/rule-schema';
 
 import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 
+import { applyFormulaValues } from '@mud/workflow/core';
 import { Alert } from 'antdv-next';
 
-import { applyFormulaValues } from '../form/components/formula';
 import {
   applyFieldPermissions,
   parseFormRule,

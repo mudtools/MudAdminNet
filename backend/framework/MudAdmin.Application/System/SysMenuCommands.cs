@@ -78,7 +78,10 @@ internal static class SysMenuRouteRules
 }
 
 /// <summary>新增菜单 Handler（校验顺序与源控制器一致：名称 → 外链地址 → 路由唯一）</summary>
-public sealed class AddSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
+public sealed class AddSysMenuCommandHandler(
+    ISysMenuRepository repository,
+    ISysMenuReader reader,
+    ISysBusinessAppRepository businessAppRepository)
     : ICommandHandler<AddSysMenuCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysMenuCommand command, CancellationToken cancellationToken)
@@ -99,16 +102,70 @@ public sealed class AddSysMenuCommandHandler(ISysMenuRepository repository, ISys
             throw new ServiceException($"新增菜单'{body.MenuName}'失败，路由名称或地址已存在");
         }
 
+        var parent = await LoadParentAsync(repository, parentId, cancellationToken);
+        await EnsureBusinessAppExistsAsync(businessAppRepository, body, cancellationToken);
+        var domain = ResolveDomain(body, parent);
+        if (body.MenuType == SystemConstants.TypeButton && parent is null)
+        {
+            throw new ServiceException("按钮必须挂在目录或菜单下");
+        }
+
         var entity = SysMenu.Create(body.MenuName, parentId, body.OrderNum ?? 0, body.MenuType, body.Path,
             body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
-            body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark);
+            body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark,
+            domain, body.BusinessAppId, body.Mobile);
+        if (body.MenuType == SystemConstants.TypeButton)
+        {
+            entity.InheritDomainBoundary(parent!);
+        }
         await repository.AddAsync(entity, cancellationToken);
         return null;
+    }
+
+    internal static async Task<SysMenu?> LoadParentAsync(ISysMenuRepository repository, long parentId,
+        CancellationToken ct)
+    {
+        if (parentId == SystemConstants.TopParentId)
+        {
+            return null;
+        }
+        return await repository.GetAsync(parentId, ct) ?? throw new ServiceException("上级菜单不存在");
+    }
+
+    internal static async Task EnsureBusinessAppExistsAsync(ISysBusinessAppRepository repository,
+        SysMenuBo body, CancellationToken ct)
+    {
+        if (body.BusinessAppId is not { } appId)
+        {
+            return;
+        }
+        if (body.Domain is not null && body.Domain != SysMenuDomains.Biz)
+        {
+            throw new ServiceException("只有业务域菜单可以归属业务应用");
+        }
+        if (await repository.GetAsync(appId, ct) is null)
+        {
+            throw new ServiceException("业务应用不存在");
+        }
+    }
+
+    /// <summary>子菜单必须与上级同域；顶级菜单缺省为管理域。</summary>
+    internal static string ResolveDomain(SysMenuBo body, SysMenu? parent)
+    {
+        var domain = body.Domain ?? parent?.Domain ?? SysMenuDomains.Admin;
+        if (parent is not null && domain != parent.Domain)
+        {
+            throw new ServiceException("子菜单必须与上级菜单同域");
+        }
+        return domain;
     }
 }
 
 /// <summary>修改菜单 Handler（校验顺序与源控制器一致）</summary>
-public sealed class UpdateSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
+public sealed class UpdateSysMenuCommandHandler(
+    ISysMenuRepository repository,
+    ISysMenuReader reader,
+    ISysBusinessAppRepository businessAppRepository)
     : ICommandHandler<UpdateSysMenuCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysMenuCommand command, CancellationToken cancellationToken)
@@ -138,9 +195,22 @@ public sealed class UpdateSysMenuCommandHandler(ISysMenuRepository repository, I
         }
 
         var entity = await repository.GetAsync(menuId, cancellationToken) ?? throw new ServiceException("菜单不存在，无法修改");
+        var parent = await AddSysMenuCommandHandler.LoadParentAsync(repository, parentId, cancellationToken);
+        await AddSysMenuCommandHandler.EnsureBusinessAppExistsAsync(businessAppRepository, body, cancellationToken);
+        var domain = AddSysMenuCommandHandler.ResolveDomain(body, parent);
+
         entity.UpdateDetails(body.MenuName, body.ParentId, body.OrderNum, body.MenuType, body.Path,
             body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
-            body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark);
+            body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark,
+            domain, body.BusinessAppId, body.Mobile);
+        if (entity.MenuType == SystemConstants.TypeButton)
+        {
+            if (parent is null)
+            {
+                throw new ServiceException("按钮必须挂在目录或菜单下");
+            }
+            entity.InheritDomainBoundary(parent);
+        }
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {

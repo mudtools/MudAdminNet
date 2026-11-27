@@ -12,11 +12,11 @@ import {
   FormInputNumber as InputNumber,
   FormSelect as Select,
 } from '@/components/global/form';
-import { DEFAULT_CLIENT_ID, DictEnum, formLabelCol } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { DEFAULT_CLIENT_ID, DictEnum, formLabelCol } from '@mud/foundation';
 import { Form, FormItem, RadioGroup, theme } from 'antdv-next';
 
 import SecretInput from './secret-input.vue';
@@ -41,6 +41,7 @@ function getDefaultValues(): FormData {
     clientKey: '',
     clientSecret: '',
     deviceType: undefined,
+    domain: 'admin',
     grantTypeList: [],
     id: undefined,
     ipWhitelist: [],
@@ -69,6 +70,7 @@ const formRules = ref<AntdFormRules<FormData>>({
   clientKey: [{ required: true, message: $t('ui.formRules.required') }],
   clientSecret: [{ required: true, message: $t('ui.formRules.required') }],
   deviceType: [{ required: true, message: $t('ui.formRules.selectRequired') }],
+  domain: [{ required: true, message: $t('ui.formRules.selectRequired') }],
   grantTypeList: [
     {
       message: $t('ui.formRules.selectRequired'),
@@ -78,6 +80,11 @@ const formRules = ref<AntdFormRules<FormData>>({
   ],
   timeout: [{ required: true, message: $t('ui.formRules.required') }],
 });
+
+const domainOptions = [
+  { label: '管理端', value: 'admin' },
+  { label: '业务端 / APP', value: 'biz' },
+];
 
 function customFormValueGetter() {
   return JSON.stringify(formData.value);
@@ -106,7 +113,7 @@ const [BasicModal, modalApi] = useVbenModal({
 
     if (isUpdate.value && id) {
       const record = await clientInfo(id);
-      statusDisabled.value = record.id === DEFAULT_CLIENT_ID;
+      statusDisabled.value = record.clientId === DEFAULT_CLIENT_ID;
       formData.value = {
         ...getDefaultValues(),
         ...record,
@@ -224,6 +231,34 @@ const radius = computed(() => antdToken.token.value.borderRadius);
           :get-popup-container="getPopupContainer"
           :options="getDictOptions(DictEnum.SYS_DEVICE_TYPE)"
           v-model:value="formData.deviceType"
+        />
+      </FormItem>
+      <FormItem
+        label="所属域"
+        name="domain"
+        :rules="formRules.domain"
+        tooltip="admin 仅返回管理域菜单；biz 仅返回业务域菜单与已发布应用入口"
+        class="col-span-1 lg:col-span-2"
+      >
+        <Select
+          :allow-clear="false"
+          class="w-full"
+          :get-popup-container="getPopupContainer"
+          :options="domainOptions"
+          v-model:value="formData.domain"
+        />
+      </FormItem>
+      <FormItem
+        label="最低客户端版本"
+        name="minClientVersion"
+        tooltip="留空表示不校验；填写后低于该版本的登录请求会被拒绝"
+        class="col-span-1 lg:col-span-2"
+      >
+        <Input
+          allow-clear
+          class="w-full"
+          placeholder="如 1.0.0"
+          v-model:value="formData.minClientVersion"
         />
       </FormItem>
       <FormItem

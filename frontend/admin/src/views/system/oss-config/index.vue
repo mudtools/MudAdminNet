@@ -18,12 +18,12 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { YesNo } from '@/constants';
 import {
   DeleteOutlined,
   PlusOutlined,
   SettingOutlined,
 } from '@antdv-next/icons';
+import { YesNo } from '@mud/foundation';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

@@ -1,4 +1,4 @@
-import { SseStreamError } from '@/utils/sse/post-stream';
+import { SseStreamError } from '@mud/core/sse';
 
 /** SSE `error` 帧载荷（ADR-03：前端只按 code 分流，不解析文案） */
 export interface ChatErrorPayload {

@@ -1,23 +1,24 @@
 <script lang="ts" setup>
 import type { CSSProperties } from 'vue';
 
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { GITEE_LINK } from '@/constants';
+import { issueBizEntryTicket } from '@/api';
 import { preferences, usePreferences } from '@/core/preferences';
 import { useWatermark } from '@/hooks';
-import { GiteeIcon } from '@/icons';
 import { $t } from '@/locales';
 import { resetRoutes } from '@/router';
 import { useAuthStore, useUserStore } from '@/stores';
 import { openWindow } from '@/utils';
 import { useVersionUpdate } from '@/utils/check-update';
 import { UserOutlined } from '@antdv-next/icons';
-import { Badge, Watermark } from 'antdv-next';
+import { GITEE_LINK } from '@mud/foundation';
+import { GiteeIcon, LayoutGrid } from '@mud/ui/icons';
+import { Badge, message, Watermark } from 'antdv-next';
 
-import { BasicLayout } from './basic';
 import { useNotification } from './hooks/notification';
+import { ShellBasicLayout } from './shell';
 import { LockScreen, Notification, UserDropdown } from './widgets';
 
 const userStore = useUserStore();
@@ -25,6 +26,7 @@ const authStore = useAuthStore();
 const router = useRouter();
 const { destroyWatermark, updateWatermark, watermark } = useWatermark();
 const { isDark } = usePreferences();
+const switchingToBiz = ref(false);
 
 const watermarkStyle: CSSProperties = {
   height: '100vh',
@@ -37,6 +39,13 @@ const watermarkStyle: CSSProperties = {
 
 const menus = computed(() => {
   const defaultMenus = [
+    {
+      handler: () => {
+        void handleEnterBiz();
+      },
+      icon: LayoutGrid,
+      text: '进入业务工作台',
+    },
     {
       handler: () => {
         router.push('/profile');
@@ -62,6 +71,29 @@ const avatar = computed(() => {
   return userStore.userInfo?.avatarUrl || preferences.app.defaultAvatar;
 });
 
+async function handleEnterBiz() {
+  if (switchingToBiz.value) {
+    return;
+  }
+  switchingToBiz.value = true;
+  try {
+    const ticket = await issueBizEntryTicket();
+    const baseUrl =
+      import.meta.env.VITE_BIZ_ENTRY_URL ??
+      (import.meta.env.DEV ? 'http://127.0.0.1:5667/' : '/biz/');
+    const entryUrl = new URL(baseUrl, window.location.origin);
+    entryUrl.pathname = `${entryUrl.pathname.replace(/\/+$/, '')}/auth/entry`;
+    entryUrl.searchParams.set('ticket', ticket.ticket);
+    entryUrl.searchParams.set('deviceId', ticket.deviceId);
+    openWindow(entryUrl.toString(), { target: '_blank' });
+  } catch (error) {
+    console.error(error);
+    message.error('无法进入业务工作台，请稍后重试。');
+  } finally {
+    switchingToBiz.value = false;
+  }
+}
+
 async function handleLogout() {
   /**
    * 主动登出不需要带跳转地址
@@ -74,7 +106,6 @@ const {
   notifyStore,
   notificationTabList,
   currentTab,
-  handleViewAll,
   handleNotificationClick,
   isPreviewOpen,
   NoticePreviewModal,
@@ -106,7 +137,7 @@ useVersionUpdate();
 </script>
 
 <template>
-  <BasicLayout @clear-preferences-and-logout="handleLogout">
+  <ShellBasicLayout @clear-preferences-and-logout="handleLogout">
     <template #user-dropdown>
       <UserDropdown
         :avatar
@@ -131,11 +162,7 @@ useVersionUpdate();
           :tab-list="notificationTabList"
           v-model:current-tab="currentTab"
           @click="handleNotificationClick"
-          @clear="notifyStore.clearAllMessage"
           @make-all="notifyStore.setAllRead"
-          @read="notifyStore.setRead"
-          @view-all="handleViewAll"
-          @remove="notifyStore.removeMessage"
         />
       </Badge>
 
@@ -144,7 +171,7 @@ useVersionUpdate();
     <template #lock-screen>
       <LockScreen :avatar @to-login="handleLogout" />
     </template>
-  </BasicLayout>
+  </ShellBasicLayout>
   <Watermark
     v-if="watermark.visible"
     v-bind="watermark.props"

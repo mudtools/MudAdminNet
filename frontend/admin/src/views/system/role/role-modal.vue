@@ -13,11 +13,11 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { DictEnum } from '@mud/foundation';
 import { Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();

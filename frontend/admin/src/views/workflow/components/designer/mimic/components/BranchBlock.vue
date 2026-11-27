@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import type { Branch, BranchStep } from '../model/types';
+import type { Branch, BranchStep } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
 import { PlusOutlined } from '@antdv-next/icons';
+import { branchEndCode, branchTypeLabel } from '@mud/workflow/core';
 import { useMediaQuery } from '@vueuse/core';
 import { Button } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { branchEndCode } from '../model/layout';
-import { branchTypeLabel } from '../model/summary';
 import BranchRow from './BranchRow.vue';
 import NodeCardShell from './NodeCardShell.vue';
 

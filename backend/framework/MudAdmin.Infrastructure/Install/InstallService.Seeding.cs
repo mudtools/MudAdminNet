@@ -169,30 +169,37 @@ public sealed partial class InstallService
             markerInserted = true;
         }
 
-        // 默认登录客户端
-        var clientId = string.IsNullOrWhiteSpace(_authOptions.DefaultClientId)
-            ? InstallSeedData.DefaultClientId
-            : _authOptions.DefaultClientId;
-        if (!await fsql.Select<SysClient>().Where(c => c.Id == InstallSeedData.DefaultClientRowId).AnyAsync(cancellationToken))
-        {
-            await fsql.Insert(new SysClient
+        // 三端登录客户端（管理端 / 业务端 / APP）
+        var clientRowIds = InstallSeedData.Clients.Select(c => c.Id).ToArray();
+        var existingClientRowIds = await fsql.Select<SysClient>()
+            .Where(c => clientRowIds.Contains(c.Id))
+            .ToListAsync(c => c.Id, cancellationToken);
+        var clients = InstallSeedData.Clients
+            .Where(client => !existingClientRowIds.Contains(client.Id))
+            .Select(client => new SysClient
             {
-                Id = InstallSeedData.DefaultClientRowId,
-                ClientId = clientId,
-                ClientKey = "pc",
+                Id = client.Id,
+                ClientId = client.ClientId,
+                ClientKey = client.ClientKey,
                 ClientSecret = Guid.NewGuid().ToString("N"),
-                GrantType = "password,sms,email,social",
-                DeviceType = "pc",
-                AccessPath = SysClient.AccessPathAll,
-                ActiveTimeout = 1800,
-                Timeout = 604800,
+                GrantType = client.GrantType,
+                DeviceType = client.DeviceType,
+                AccessPath = client.AccessPath,
+                ActiveTimeout = client.ActiveTimeout,
+                Timeout = client.Timeout,
                 Status = SystemConstants.Normal,
+                Domain = client.Domain,
+                MinClientVersion = client.MinClientVersion,
                 DelFlag = "0",
                 CreateDept = InstallSeedData.RootDeptId,
                 CreateBy = createBy,
                 CreateTime = now
-            }).ExecuteAffrowsAsync(cancellationToken);
+            }).ToList();
+        if (clients.Count > 0)
+        {
+            await fsql.Insert(clients).ExecuteAffrowsAsync(cancellationToken);
         }
+        await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, cancellationToken);
 
         var moduleMessages = seedResult.Modules
             .Where(module => !string.IsNullOrWhiteSpace(module.Message))

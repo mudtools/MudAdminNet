@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Utils;
+using MudAdmin.SharedKernel.Web;
 
 using MudAdmin.SharedKernel.Log;
 
@@ -20,6 +21,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 [OperLog("请假")]
 [Route("workflow/leave")]
 [Authorize]
+[ClientAccess("admin,biz", "pc")]
 public sealed class TestLeaveController(
     IMediator mediator,
     IExcelExporter excelExporter,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FieldPermissionRow } from '../model/types';
+import type { FieldPermissionRow } from '@mud/workflow/core';
 
 import { Button, Select } from 'antdv-next';
 

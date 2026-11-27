@@ -12,10 +12,10 @@ import { noticeAdd, noticeInfo, noticeUpdate } from '@/api/system/notice';
 import { useVbenModal } from '@/components';
 import { FormInput } from '@/components/global/form';
 import { contentWithOssIdTransform, Tiptap } from '@/components/tiptap';
-import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem, RadioGroup } from 'antdv-next';
 import { cloneDeep, pick } from 'lodash-es';
 

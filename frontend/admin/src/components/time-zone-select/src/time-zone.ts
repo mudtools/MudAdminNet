@@ -95,6 +95,9 @@ function normalizeOffset(name: string): string {
   if (!name) {
     return '';
   }
+  if (name === 'GMT' || name === 'UTC') {
+    return 'UTC+00:00';
+  }
   const match = name.match(/^(?:GMT|UTC)([+-])(\d{1,2})(?::?(\d{2}))?$/);
   if (!match) {
     return '';

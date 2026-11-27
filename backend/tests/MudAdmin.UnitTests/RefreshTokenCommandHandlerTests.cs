@@ -1,14 +1,12 @@
-using Microsoft.Extensions.Options;
-
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.Auth;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Exceptions;
-using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
 
@@ -18,11 +16,19 @@ namespace MudAdmin.UnitTests;
 /// </summary>
 public class RefreshTokenCommandHandlerTests
 {
-    private static readonly AuthOptions Auth = new()
+    private static IClientPolicyReader PolicyReader()
     {
-        AccessTokenExpiresSeconds = 1800,
-        RefreshTokenExpiresSeconds = 86400
-    };
+        var reader = Substitute.For<IClientPolicyReader>();
+        reader.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ClientPolicy("c1", true, [], [])
+            {
+                GrantTypes = ["password"],
+                DeviceType = "pc",
+                ActiveTimeout = 1800,
+                Timeout = 86400
+            });
+        return reader;
+    }
 
     private static (RefreshTokenCommandHandler Handler, ITokenService Tokens, IUserSessionManager Sessions) Build()
     {
@@ -31,7 +37,7 @@ public class RefreshTokenCommandHandlerTests
         tokens.CreateAccessTokenAsync(Arg.Any<LoginUser>(), Arg.Any<string>(), Arg.Any<long>(),
             Arg.Any<CancellationToken>()).Returns("new-access");
         tokens.CreateRefreshToken().Returns("new-refresh");
-        return (new RefreshTokenCommandHandler(tokens, sessions, Options.Create(Auth)), tokens, sessions);
+        return (new RefreshTokenCommandHandler(tokens, sessions, PolicyReader()), tokens, sessions);
     }
 
     private static LoginUser User() => new() { UserId = 100, UserType = "sys_user", Username = "tester" };
@@ -80,6 +86,47 @@ public class RefreshTokenCommandHandlerTests
             Arg.Is<RefreshTokenInfo>(i => i.UserId == 100 && i.AccessToken == "new-access" && i.ClientId == "c1"),
             Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
         await sessions.DidNotReceive().RebuildAsync(Arg.Any<long>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 创建访问令牌前应写入刷新记录中的客户端与设备字段()
+    {
+        var (handler, tokens, _) = Build();
+        tokens.RedeemRefreshTokenAsync("r1", Arg.Any<CancellationToken>())
+            .Returns(new RefreshTokenInfo(100, "old-access", "c1", "admin", "device-1", "1.0.0"));
+        var stale = User();
+        stale.ClientId = "stale-client";
+        stale.ClientKey = "stale-client";
+        stale.DeviceType = "app";
+        stale.DeviceId = "stale-device";
+        stale.ClientVersion = "0.1.0";
+        tokens.LoadSessionAsync("old-access", Arg.Any<CancellationToken>()).Returns(stale);
+
+        LoginUser? snapshot = null;
+        tokens.CreateAccessTokenAsync(Arg.Any<LoginUser>(), "c1", Arg.Any<long>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var user = call.Arg<LoginUser>();
+                snapshot = new LoginUser
+                {
+                    ClientId = user.ClientId,
+                    ClientKey = user.ClientKey,
+                    DeviceType = user.DeviceType,
+                    DeviceId = user.DeviceId,
+                    ClientVersion = user.ClientVersion
+                };
+                return Task.FromResult("new-access");
+            });
+
+        await handler.Handle(new RefreshTokenCommand("r1", "1.1.0"), CancellationToken.None);
+
+        Assert.NotNull(snapshot);
+        Assert.Equal("c1", snapshot.ClientId);
+        Assert.Equal("c1", snapshot.ClientKey);
+        Assert.Equal("pc", snapshot.DeviceType);
+        Assert.Equal("device-1", snapshot.DeviceId);
+        Assert.Equal("1.1.0", snapshot.ClientVersion);
     }
 
     [Fact]

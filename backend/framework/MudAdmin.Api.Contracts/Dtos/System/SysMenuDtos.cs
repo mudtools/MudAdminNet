@@ -63,6 +63,15 @@ public class SysMenuVo
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
     public DateTime? CreateTime { get; set; }
 
+    /// <summary>所属域（admin/biz）</summary>
+    public string Domain { get; set; } = "admin";
+
+    /// <summary>业务应用ID；null 表示通用菜单</summary>
+    public long? BusinessAppId { get; set; }
+
+    /// <summary>是否为业务应用移动入口</summary>
+    public bool Mobile { get; set; }
+
     /// <summary>子菜单</summary>
     public List<SysMenuVo> Children { get; set; } = [];
 }
@@ -122,6 +131,15 @@ public class SysMenuBo
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
+
+    /// <summary>所属域（admin/biz；目录/菜单可配置，按钮继承父菜单）</summary>
+    public string? Domain { get; set; }
+
+    /// <summary>业务应用ID；显式传 null 并在编辑提交时解除归属</summary>
+    public long? BusinessAppId { get; set; }
+
+    /// <summary>是否为业务应用移动入口</summary>
+    public bool? Mobile { get; set; }
 }
 
 /// <summary>
@@ -150,6 +168,15 @@ public class RouterVo
 
     /// <summary>扩展字段</summary>
     public string? Ext { get; set; }
+
+    /// <summary>所属域（admin/biz）</summary>
+    public string Domain { get; set; } = "admin";
+
+    /// <summary>业务应用ID；null 表示跨应用通用菜单</summary>
+    public long? BusinessAppId { get; set; }
+
+    /// <summary>是否为业务应用移动入口</summary>
+    public bool Mobile { get; set; }
 
     /// <summary>子路由多于一个时始终显示父级</summary>
     public bool? AlwaysShow { get; set; }
@@ -212,6 +239,15 @@ public class SysMenuTreeVo
 
     /// <summary>菜单状态</summary>
     public string? Status { get; set; }
+
+    /// <summary>所属域（admin/biz）</summary>
+    public string Domain { get; set; } = "admin";
+
+    /// <summary>业务应用ID；null 表示通用菜单</summary>
+    public long? BusinessAppId { get; set; }
+
+    /// <summary>是否为业务应用移动入口</summary>
+    public bool Mobile { get; set; }
 }
 
 /// <summary>角色菜单树下拉（对应源 MenuTreeSelectVo：checkedKeys + menus）</summary>

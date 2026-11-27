@@ -1,9 +1,8 @@
 import type { FlowConnector } from '@/api/workflow/connector/model';
 import type { VxeGridProps } from 'vxe-table';
 
-import { DictEnum } from '@/constants';
-import { dateCell } from '@/utils';
 import { renderDict, renderHttpMethodTag } from '@/utils/render';
+import { dateCell, DictEnum } from '@mud/foundation';
 
 /** HTTP 方法（与后端 AllowedMethods 对齐） */
 export const methodOptions = ['GET', 'POST', 'PUT', 'PATCH'].map((value) => ({

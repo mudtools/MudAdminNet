@@ -7,8 +7,8 @@ import { ref } from 'vue';
 import { workflowInstanceInvalid } from '@/api/workflow/instance';
 import { useVbenModal } from '@/components';
 import { FormTextArea as Textarea } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 

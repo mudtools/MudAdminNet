@@ -24,11 +24,11 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { Alert, Form, FormItem, RadioGroup, TabPane, Tabs } from 'antdv-next';
 
 import SegmentEditor from './segment-editor.vue';

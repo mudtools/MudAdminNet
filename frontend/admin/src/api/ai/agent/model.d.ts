@@ -1,0 +1,143 @@
+import type { ID } from '@/api/common';
+
+/** 智能体状态：0 启用 / 1 停用（与后端 SysAiAgent 一致） */
+export type AiAgentStatus = '0' | '1';
+
+/** 智能体版本状态（与后端 SysAiAgentVersion 常量一致） */
+export type AiAgentVersionStatus = 'Archived' | 'Draft' | 'Published';
+
+/** 草稿引用的提示词；version 为提示词乐观锁版本 */
+export interface AiAgentPromptReference {
+  promptKey: string;
+  version?: null | number;
+}
+
+/** 冻结的模型采样参数；null / 缺省表示使用模型资产当前默认值 */
+export interface AiAgentModelParameters {
+  maxOutputTokens?: null | number;
+  temperature?: null | number;
+  topP?: null | number;
+}
+
+/** 知识召回配置；ids 仅在草稿入参中使用（本项目暂无知识库模块，页面禁用该字段） */
+export interface AiAgentKnowledgeConfig {
+  ids?: null | number[];
+  noHitReply?: null | string;
+  recall: string;
+  rerankModelKey?: null | string;
+  threshold: number;
+  topK: number;
+}
+
+/** 工具与 MCP 服务标识；不保存实时发现的工具明细 */
+export interface AiAgentSkillsConfig {
+  mcpServerIds?: null | string[];
+  toolNames?: null | string[];
+}
+
+/** 编排预算 */
+export interface AiAgentOrchestrationConfig {
+  maxContextChars: number;
+  maxMessages: number;
+}
+
+export interface AiAgentQuestionRecommend {
+  enabled: boolean;
+  prompt?: null | string;
+}
+
+/** 基础交互配置 */
+export interface AiAgentBasicConfig {
+  backgroundImg?: null | string;
+  commands?: null | string[];
+  openQuestions?: null | string[];
+  openScript?: null | string;
+  questionRecommend?: AiAgentQuestionRecommend | null;
+  webSearch: boolean;
+}
+
+/** 智能体草稿配置（后端 AiAgentDraftConfig） */
+export interface AiAgentDraftConfig {
+  basic?: AiAgentBasicConfig | null;
+  knowledge?: AiAgentKnowledgeConfig | null;
+  mode: string;
+  modelKey: string;
+  orchestration?: AiAgentOrchestrationConfig | null;
+  parameters?: AiAgentModelParameters | null;
+  prompt?: AiAgentPromptReference | null;
+  skills?: AiAgentSkillsConfig | null;
+}
+
+/** 智能体视图（后端 SysAiAgentVo） */
+export interface AiAgent {
+  agentKey: string;
+  createTime?: string;
+  description?: null | string;
+  draftVersionId?: ID | null;
+  id: ID;
+  isBuiltIn: boolean;
+  name: string;
+  publishedVersionId?: ID | null;
+  publishedVersionNo?: null | number;
+  status: string;
+  updateTime?: string;
+  version?: null | number;
+}
+
+/** 智能体版本视图（后端 SysAiAgentVersionVo） */
+export interface AiAgentVersion {
+  agentId: ID;
+  configHash: string;
+  configJson: string;
+  createTime?: string;
+  id: ID;
+  knowledgeIds: number[];
+  publishedAt?: null | string;
+  status: string;
+  updateTime?: string;
+  versionNo: number;
+  version?: null | number;
+}
+
+/** 新增/修改智能体基础信息（agentKey 创建后不可修改） */
+export interface AiAgentPayload {
+  agentKey?: string;
+  description?: null | string;
+  id?: ID;
+  name?: string;
+  status?: string;
+  version?: null | number;
+}
+
+/** 保存草稿入参：config 与后端 SysAiAgentDraftBo 对齐 */
+export interface AiAgentDraftPayload {
+  agentId?: ID;
+  agentKey?: string;
+  agentVersionId?: ID | null;
+  config?: AiAgentDraftConfig;
+  description?: null | string;
+  draftVersion?: null | number;
+  knowledgeIds?: null | number[];
+  name?: string;
+  status?: string;
+  version?: null | number;
+}
+
+/** 草稿保存结果（后端 SysAiAgentDraftResult） */
+export interface AiAgentDraftResult {
+  agentId: ID;
+  agentVersionId: ID;
+  versionNo: number;
+}
+
+/** 发布入参：agentVersionId 指向要发布的草稿版本 */
+export interface AiAgentPublishPayload {
+  agentVersionId: ID;
+  version?: null | number;
+}
+
+/** 删除入参：versions 必须与 ids 一一对应（后端强校验长度） */
+export interface AiAgentDeletePayload {
+  ids: ID[];
+  versions: number[];
+}

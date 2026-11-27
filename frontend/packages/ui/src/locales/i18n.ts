@@ -1,0 +1,208 @@
+import type { Locale as AntdLocale } from 'antdv-next/dist/locale/index';
+
+import type { App, Ref } from 'vue';
+import type { Composer, I18n, Locale } from 'vue-i18n';
+
+import type {
+  ImportLocaleFn,
+  LoadMessageFn,
+  LocaleSetupOptions,
+  SupportedLanguagesType,
+} from './typing';
+
+import { ref, unref } from 'vue';
+import { createI18n } from 'vue-i18n';
+
+import antdEnLocale from 'antdv-next/locale/en_US';
+import antdDefaultLocale from 'antdv-next/locale/zh_CN';
+import dayjs from 'dayjs';
+
+const modules = import.meta.glob('./langs/**/*.json');
+
+const localesMap = loadLocalesMapFromDir(
+  /\.\/langs\/([^/]+)\/(.*)\.json$/,
+  modules,
+);
+
+type LocaleI18n = I18n<
+  Record<string, unknown>,
+  Record<string, unknown>,
+  Record<string, unknown>,
+  string,
+  false
+> & {
+  global: Composer;
+};
+
+export interface LocaleRuntime {
+  $t: Composer['t'];
+  $te: Composer['te'];
+  antdLocale: Ref<AntdLocale>;
+  i18n: LocaleI18n;
+  loadLocaleMessages: (lang: SupportedLanguagesType) => Promise<void>;
+  setupI18n: (app: App, options?: LocaleSetupOptions) => Promise<void>;
+}
+
+function loadLocalesMap(modules: Record<string, () => Promise<unknown>>) {
+  const localesMap: Record<Locale, ImportLocaleFn> = {};
+
+  for (const [path, loadLocale] of Object.entries(modules)) {
+    const key = path.match(/([\w-]*)\.(json)/)?.[1];
+    if (key) {
+      localesMap[key] = loadLocale as ImportLocaleFn;
+    }
+  }
+  return localesMap;
+}
+
+function loadLocalesMapFromDir(
+  regexp: RegExp,
+  modules: Record<string, () => Promise<unknown>>,
+): Record<Locale, ImportLocaleFn> {
+  const localesRaw: Record<Locale, Record<string, () => Promise<unknown>>> = {};
+  const localesMap: Record<Locale, ImportLocaleFn> = {};
+
+  for (const path in modules) {
+    const match = path.match(regexp);
+    if (match) {
+      const [_, locale, fileName] = match;
+      if (locale && fileName) {
+        if (!localesRaw[locale]) {
+          localesRaw[locale] = {};
+        }
+        if (modules[path]) {
+          localesRaw[locale][fileName] = modules[path];
+        }
+      }
+    }
+  }
+
+  for (const [locale, files] of Object.entries(localesRaw)) {
+    localesMap[locale] = async () => {
+      const messages: Record<string, any> = {};
+      for (const [fileName, importFn] of Object.entries(files)) {
+        messages[fileName] = ((await importFn()) as any)?.default;
+      }
+      return { default: messages };
+    };
+  }
+
+  return localesMap;
+}
+
+function createLocaleRuntime(): LocaleRuntime {
+  const i18n = createI18n({
+    globalInjection: true,
+    legacy: false,
+    locale: '',
+    messages: {},
+  }) as unknown as LocaleI18n;
+  const antdLocale = ref<AntdLocale>(antdDefaultLocale);
+  let loadMessages: LoadMessageFn = async () => ({});
+
+  function setI18nLanguage(locale: Locale) {
+    i18n.global.locale.value = locale;
+    document?.querySelector('html')?.setAttribute('lang', locale);
+  }
+
+  function getLocaleMessages(lang: SupportedLanguagesType) {
+    return localesMap[lang]?.();
+  }
+
+  async function loadDayjsLocale(lang: SupportedLanguagesType) {
+    let locale;
+    switch (lang) {
+      case 'en-US': {
+        locale = await import('dayjs/locale/en');
+        break;
+      }
+      case 'zh-CN': {
+        locale = await import('dayjs/locale/zh-cn');
+        break;
+      }
+      default: {
+        locale = await import('dayjs/locale/en');
+      }
+    }
+
+    if (locale) {
+      dayjs.locale(locale);
+    } else {
+      console.error(`Failed to load dayjs locale for ${lang}`);
+    }
+  }
+
+  async function loadAntdLocale(lang: SupportedLanguagesType) {
+    switch (lang) {
+      case 'en-US': {
+        antdLocale.value = antdEnLocale;
+        break;
+      }
+      case 'zh-CN': {
+        antdLocale.value = antdDefaultLocale;
+        break;
+      }
+    }
+  }
+
+  async function loadThirdPartyMessage(lang: SupportedLanguagesType) {
+    await Promise.all([loadAntdLocale(lang), loadDayjsLocale(lang)]);
+  }
+
+  async function loadMessagesWithThirdParty(lang: SupportedLanguagesType) {
+    const [appLocaleMessages] = await Promise.all([
+      getLocaleMessages(lang),
+      loadThirdPartyMessage(lang),
+    ]);
+    return appLocaleMessages?.default;
+  }
+
+  async function loadLocaleMessages(lang: SupportedLanguagesType) {
+    if (unref(i18n.global.locale) === lang) {
+      return setI18nLanguage(lang);
+    }
+
+    const message = await localesMap[lang]?.();
+    if (message?.default) {
+      i18n.global.setLocaleMessage(lang, message.default);
+    }
+
+    const mergeMessage = await loadMessages(lang);
+    i18n.global.mergeLocaleMessage(lang, mergeMessage);
+    return setI18nLanguage(lang);
+  }
+
+  async function setupCoreI18n(app: App, options: LocaleSetupOptions = {}) {
+    const { defaultLocale = 'zh-CN' } = options;
+    loadMessages = options.loadMessages || loadMessagesWithThirdParty;
+    app.use(i18n);
+    await loadLocaleMessages(defaultLocale);
+    i18n.global.setMissingHandler((locale, key) => {
+      if (options.missingWarn && key.includes('.')) {
+        console.warn(
+          `[intlify] Not found '${key}' key in '${locale}' locale messages.`,
+        );
+      }
+    });
+  }
+
+  return {
+    $t: i18n.global.t,
+    $te: i18n.global.te,
+    antdLocale,
+    i18n,
+    loadLocaleMessages,
+    setupI18n: setupCoreI18n,
+  };
+}
+
+function getLocaleMessages(lang: SupportedLanguagesType) {
+  return localesMap[lang]?.();
+}
+
+export {
+  createLocaleRuntime,
+  getLocaleMessages,
+  loadLocalesMap,
+  loadLocalesMapFromDir,
+};

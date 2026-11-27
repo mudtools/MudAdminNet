@@ -1,6 +1,7 @@
 using FreeSql;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.System;
+using MudAdmin.Application.Auth;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
@@ -20,7 +21,8 @@ public sealed class GetSysMenuListQueryHandler(IFreeSql fsql, ICurrentUser curre
     public async ValueTask<IReadOnlyList<SysMenuVo>> Handle(GetSysMenuListQuery query, CancellationToken cancellationToken)
     {
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, false,
-            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, cancellationToken, query.Keyword);
+            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, cancellationToken, query.Keyword,
+            domain: query.Domain, businessAppId: query.BusinessAppId, mobile: query.Mobile);
         return menus.Select(MenuQueries.Map).ToList();
     }
 }
@@ -75,13 +77,52 @@ public sealed class GetRoleMenuTreeSelectQueryHandler(
 /// 当前用户动态路由 Handler（对应源 getRouters）：
 /// 仅目录/菜单（M/C）且状态正常；超管取全量，普通用户按角色授权过滤；先按 parentId 建树再转 RouterVo。
 /// </summary>
-public sealed class GetRoutersQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
+public sealed class GetRoutersQueryHandler(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    MudAdmin.Api.Contracts.Directory.IClientPolicyReader clientPolicyReader)
     : IQueryHandler<GetRoutersQuery, IReadOnlyList<RouterVo>>
 {
     public async ValueTask<IReadOnlyList<RouterVo>> Handle(GetRoutersQuery query, CancellationToken cancellationToken)
     {
+        // 域以已验签 token 的 clientid 为真相源；缺失、未登记或停用客户端一律拒绝，不得回退管理域。
+        var clientId = currentUser.ClientId ?? string.Empty;
+        var policy = ClientPolicyValidator.RequireEnabled(
+            string.IsNullOrWhiteSpace(clientId)
+                ? null
+                : await clientPolicyReader.GetAsync(clientId, cancellationToken),
+            clientId);
+        var domain = policy.Domain;
+
+        HashSet<long>? visibleApps = null;
+        if (domain == SysMenuDomains.Biz && currentUser.UserId is { } userId)
+        {
+            var apps = await fsql.Select<SysBusinessApp>()
+                .Where(a => a.Status == SysBusinessAppStatuses.Published)
+                .ToListAsync(cancellationToken);
+            if (apps.Count > 0)
+            {
+                var appIds = apps.Select(a => a.Id).ToArray();
+                var scopes = await fsql.Select<SysBusinessAppScope>()
+                    .Where(a => appIds.Contains(a.BusinessAppId))
+                    .ToListAsync(cancellationToken);
+                visibleApps = await BusinessAppVisibility.ResolveVisibleAppIdsAsync(fsql, userId, apps,
+                    scopes, cancellationToken);
+            }
+            else
+            {
+                visibleApps = [];
+            }
+        }
+
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, true, null, null,
-            SystemConstants.Normal, null, null, cancellationToken, includeAncestorDirs: true);
+            SystemConstants.Normal, null, null, cancellationToken, includeAncestorDirs: true, domain: domain,
+            visibleBusinessApps: visibleApps);
+        if (string.Equals(policy.DeviceType, "app", StringComparison.OrdinalIgnoreCase))
+        {
+            // APP 以 Mobile 菜单为种子重建目录闭包，非 Mobile 菜单与无入口目录一律剪除。
+            menus = MenuQueries.FilterAppRoutes(menus);
+        }
         if (menus.Count == 0)
         {
             return [];
@@ -97,7 +138,8 @@ internal static class MenuQueries
 {
     public static async Task<List<SysMenu>> LoadAsync(IFreeSql fsql, ICurrentUser currentUser, bool onlyDirAndMenu,
         string? menuName, string? visible, string? status, string? menuType, long? parentId, CancellationToken cancellationToken,
-        string? keyword = null, bool includeAncestorDirs = false)
+        string? keyword = null, bool includeAncestorDirs = false, string? domain = null, long? businessAppId = null,
+        bool? mobile = null, HashSet<long>? visibleBusinessApps = null)
     {
         var select = fsql.Select<SysMenu>();
 
@@ -136,6 +178,7 @@ internal static class MenuQueries
             {
                 // 路由读侧闭包：只补正常状态的容器目录，不写 sys_role_menu，不扩大功能授权
                 var navigable = await fsql.Select<SysMenu>()
+                    .WhereIf(!string.IsNullOrEmpty(domain), a => a.Domain == domain)
                     .Where(a => a.Status == SystemConstants.Normal
                                 && (a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu))
                     .ToListAsync(cancellationToken);
@@ -161,6 +204,9 @@ internal static class MenuQueries
             .WhereIf(!string.IsNullOrEmpty(status), a => a.Status == status)
             .WhereIf(!string.IsNullOrEmpty(menuType), a => a.MenuType == menuType)
             .WhereIf(parentId.HasValue, a => a.ParentId == parentId)
+            .WhereIf(!string.IsNullOrEmpty(domain), a => a.Domain == domain)
+            .WhereIf(businessAppId.HasValue, a => a.BusinessAppId == businessAppId)
+            .WhereIf(mobile.HasValue, a => a.Mobile == mobile!.Value)
             .WhereIf(!string.IsNullOrWhiteSpace(keyword), a =>
                 a.MenuName.Contains(keyword!) ||
                 a.Path!.Contains(keyword!) ||
@@ -170,7 +216,38 @@ internal static class MenuQueries
             .OrderBy(a => a.OrderNum)
             .ToListAsync(cancellationToken);
 
+        if (visibleBusinessApps is not null)
+        {
+            // 通用菜单（未挂应用）保持可用；应用菜单只保留已发布且当前用户可见的应用。
+            rows = rows
+                .Where(menu => menu.BusinessAppId is not { } appId || visibleBusinessApps.Contains(appId))
+                .ToList();
+        }
+
         return rows;
+    }
+
+    /// <summary>APP 路由仅保留 Mobile 菜单及其正常目录祖先，避免空目录树和非移动端入口。</summary>
+    public static List<SysMenu> FilterAppRoutes(List<SysMenu> menus)
+    {
+        var normalMenus = menus.Where(menu => menu.Status == SystemConstants.Normal
+                                               && string.Equals(menu.Domain, SysMenuDomains.Biz, StringComparison.Ordinal)).ToList();
+        var seedIds = normalMenus
+            .Where(menu => menu.MenuType == SystemConstants.TypeMenu && menu.Mobile)
+            .Select(menu => menu.MenuId)
+            .ToList();
+        if (seedIds.Count == 0)
+        {
+            return [];
+        }
+
+        var parentById = normalMenus.ToDictionary(menu => menu.MenuId, menu => menu.ParentId);
+        var directoryIds = normalMenus
+            .Where(menu => menu.MenuType == SystemConstants.TypeDir)
+            .Select(menu => menu.MenuId)
+            .ToHashSet();
+        var visibleIds = SysMenuPresentation.ExpandWithAncestors(seedIds, parentById, directoryIds).ToHashSet();
+        return normalMenus.Where(menu => visibleIds.Contains(menu.MenuId)).ToList();
     }
 
     /// <summary>按 parentId 装配领域树（源 TreeBuildUtils.build(menus, TOP_PARENT_ID, ...)）</summary>
@@ -202,6 +279,9 @@ internal static class MenuQueries
         Icon = a.Icon,
         ActiveMenu = a.ActiveMenu,
         Ext = a.Ext,
+        Domain = a.Domain,
+        BusinessAppId = a.BusinessAppId,
+        Mobile = a.Mobile,
         CreateDept = a.CreateDept,
         Remark = a.Remark,
         CreateTime = a.CreateTime

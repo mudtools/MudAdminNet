@@ -1,9 +1,8 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { OptionsTag } from '@/components/table';
-import { DictEnum } from '@/constants';
-import { dayCell } from '@/utils';
 import { renderDict } from '@/utils/render';
+import { dayCell, DictEnum } from '@mud/foundation';
 
 export const leaveTypeOptions = [
   { label: '病假 😷', value: '1' },

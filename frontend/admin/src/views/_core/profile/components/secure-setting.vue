@@ -7,8 +7,8 @@ import { ref } from 'vue';
 
 import { userUpdatePassword } from '@/api/system/profile';
 import { FormInputPassword as InputPassword } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { useAuthStore } from '@/stores';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import { Button, Form, FormItem } from 'antdv-next';
 import { omit } from 'lodash-es';
 

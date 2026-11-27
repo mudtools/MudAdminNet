@@ -27,6 +27,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     /// <summary>获取当前用户路由信息（GET /system/menu/getRouters）</summary>
     [OperLog("菜单管理", BusinessType.Other, Action = "查询当前用户路由", Target = "菜单")]
     [HttpGet("getRouters")]
+    [ClientAccess("admin,biz", "pc")]
     public async Task<R<IReadOnlyList<RouterVo>>> GetRouters(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetRoutersQuery(), ct));
 

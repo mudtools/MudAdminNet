@@ -1,6 +1,6 @@
-import type { Ref } from 'vue';
+import type { Selection } from '@mud/workflow/core';
 
-import type { Selection } from '../model/types';
+import type { Ref } from 'vue';
 
 import { ref } from 'vue';
 

@@ -1,6 +1,6 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { dateCell } from '@/utils';
+import { dateCell } from '@mud/foundation';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 40 },

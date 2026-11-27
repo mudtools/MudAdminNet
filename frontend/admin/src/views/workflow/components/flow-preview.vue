@@ -1,18 +1,25 @@
 <!-- 流程图预览：仿钉钉竖向列表。历史 CLASSICS 定义同样按 MIMIC 结构解析，不兼容时给出明确错误 -->
 <script setup lang="ts">
-import type { PreviewRuntime } from './designer/mimic/composables/use-preview-model';
-import type { FlowDocument } from './designer/mimic/model/types';
+import type { FlowHisTaskInfo } from '@mud/contracts/workflow';
+import type { FlowDocument, PreviewRuntime } from '@mud/workflow/core';
+import type {
+  AttachmentResolver,
+  HandlerNameResolver,
+} from '@mud/workflow/views';
 
 import { ref, watch } from 'vue';
 
-import { queryFlowChart } from '@/api/workflow/designer';
+import { ossInfo } from '@/api/system/oss';
+import { handlerFeedback, queryFlowChart } from '@/api/workflow/designer';
 import { flowInfo } from '@/api/workflow/instance';
+import {
+  buildPreviewRuntime,
+  FlowParseError,
+  parseDefinition,
+} from '@mud/workflow/core';
+import { FlowPreviewList } from '@mud/workflow/views';
 import { Alert, Spin } from 'antdv-next';
 import { motion } from 'motion-v';
-
-import { buildPreviewRuntime } from './designer/mimic/composables/use-preview-model';
-import { FlowParseError, parseDefinition } from './designer/mimic/model/parse';
-import FlowPreviewList from './designer/mimic/preview/FlowPreviewList.vue';
 
 defineOptions({ name: 'FlowPreview' });
 
@@ -22,6 +29,13 @@ const props = defineProps<{
   /** 流程实例ID */
   instanceId: string;
 }>();
+
+const resolveHandlerNames: HandlerNameResolver = async (flags) =>
+  handlerFeedback(flags);
+const resolveAttachments: AttachmentResolver = async (fileIds) => {
+  const files = await ossInfo(fileIds);
+  return files.map((file) => ({ name: file.originalName, url: file.url }));
+};
 
 const loading = ref(true);
 const parseError = ref('');
@@ -38,7 +52,7 @@ async function load() {
     if (!data) {
       return;
     }
-    let history: any[] = [];
+    let history: FlowHisTaskInfo[] = [];
     if (props.businessId) {
       try {
         const info = await flowInfo(props.businessId);
@@ -94,7 +108,12 @@ watch(() => props.instanceId, load);
       v-else-if="mimicDocument"
       class="bg-card border-border rounded-md border p-4"
     >
-      <FlowPreviewList :document="mimicDocument" :runtime="mimicRuntime" />
+      <FlowPreviewList
+        :document="mimicDocument"
+        :resolve-attachments="resolveAttachments"
+        :resolve-handler-names="resolveHandlerNames"
+        :runtime="mimicRuntime"
+      />
     </div>
     <div
       v-else

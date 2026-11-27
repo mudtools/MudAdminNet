@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import type { ApprovalStep } from '../model/types';
+import type { ApprovalStep } from '@mud/workflow/core';
 
 import { computed, nextTick, ref } from 'vue';
 
-import { Input, Modal } from 'antdv-next';
-
-import { useFlowEditor } from '../composables/use-flow-editor';
 import {
   approvalStepSummary,
   collaborativeWayLabel,
   nodeKindLabel,
   nodeKindSummary,
   permissionSummary,
-} from '../model/summary';
+} from '@mud/workflow/core';
+import { Input, Modal } from 'antdv-next';
+
+import { useFlowEditor } from '../composables/use-flow-editor';
 import NodeActions from './NodeActions.vue';
 import NodeCardShell from './NodeCardShell.vue';
 

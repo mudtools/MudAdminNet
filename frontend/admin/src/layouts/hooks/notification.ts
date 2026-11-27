@@ -1,4 +1,4 @@
-import type { NotificationItem } from '../widgets';
+import type { NotificationItem } from '@mud/contracts';
 
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -31,10 +31,6 @@ export function useNotification() {
     });
   });
   const currentTab = ref('system');
-
-  function handleViewAll() {
-    window.message.warning('暂未开放');
-  }
 
   const router = useRouter();
   function navigateTo(
@@ -78,7 +74,6 @@ export function useNotification() {
     notifyStore,
     notificationTabList,
     currentTab,
-    handleViewAll,
     handleNotificationClick,
     isPreviewOpen,
     NoticePreviewModal,

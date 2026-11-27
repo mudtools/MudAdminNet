@@ -1,8 +1,8 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { OptionsTag } from '@/components/table';
-import { DictEnum } from '@/constants';
 import { renderDict } from '@/utils/render';
+import { DictEnum } from '@mud/foundation';
 
 import { activityStatusOptions } from '../processDefinition/constant';
 

@@ -14,9 +14,9 @@ import {
   FormTextArea as Textarea,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { addFullName, getPopupContainer, listToTree } from '@/utils';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import {
   Col,
   Divider,

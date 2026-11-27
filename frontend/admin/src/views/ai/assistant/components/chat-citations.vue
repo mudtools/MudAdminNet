@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AiChatCitation } from '@/api/ai/chat/model';
 
+import { FileSearchOutlined, FileTextOutlined } from '@antdv-next/icons';
 import { Button, Tag } from 'antdv-next';
 
 defineProps<{
@@ -14,8 +15,9 @@ const emit = defineEmits<{
 
 <template>
   <div class="mt-3 w-full max-w-[720px]">
-    <div class="text-muted-foreground mb-1 text-xs">
-      引用来源 · {{ citations.length }}
+    <div class="text-muted-foreground mb-1 flex items-center gap-1 text-xs">
+      <FileSearchOutlined />
+      <span>引用来源 · {{ citations.length }}</span>
     </div>
     <div class="grid gap-2 sm:grid-cols-2">
       <Button
@@ -27,6 +29,7 @@ const emit = defineEmits<{
       >
         <div class="flex w-full min-w-0 flex-col gap-1">
           <div class="flex items-center gap-2">
+            <FileTextOutlined class="text-muted-foreground shrink-0" />
             <Tag class="shrink-0" color="blue">{{
               citation.knowledgeName
             }}</Tag>

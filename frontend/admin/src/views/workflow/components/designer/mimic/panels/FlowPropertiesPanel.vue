@@ -3,10 +3,10 @@ import type { TreeVo } from '@/api/workflow/designer/model';
 
 import { computed } from 'vue';
 
+import { firstFieldError } from '@mud/workflow/core';
 import { Input, RadioGroup, Tag, TreeSelect } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { firstFieldError } from '../model/issues';
 
 defineOptions({ name: 'FlowPropertiesPanel' });
 

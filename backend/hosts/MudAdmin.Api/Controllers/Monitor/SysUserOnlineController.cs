@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Filters;
 using MudAdmin.Application.Monitor;
+using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Web;
@@ -31,6 +32,7 @@ public sealed class SysUserOnlineController(IMediator mediator) : ControllerBase
     /// <summary>当前登录用户的在线设备（GET /monitor/online）</summary>
     [OperLog("在线用户", BusinessType.Other, Action = "查询我的在线设备", Target = "在线用户")]
     [HttpGet]
+    [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<PageResult<SysUserOnlineVo>>> GetInfo(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysOnlineSelfQuery(), ct));
 
@@ -44,8 +46,31 @@ public sealed class SysUserOnlineController(IMediator mediator) : ControllerBase
         return R.Ok();
     }
 
+    /// <summary>登记当前设备的原生推送令牌；不返回或审计令牌。</summary>
+    [HttpPut("myself/push-token")]
+    [ClientAccess("biz", "app")]
+    [OperLog("在线用户", BusinessType.Update, Action = "登记设备推送令牌", Target = "当前设备",
+        IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<object?>> RegisterPushToken([FromBody] DevicePushRegistrationBo body, CancellationToken ct)
+    {
+        await mediator.Send(new RegisterDevicePushTokenCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>注销当前设备的原生推送令牌；旧令牌不能误删新登记。</summary>
+    [HttpDelete("myself/push-token")]
+    [ClientAccess("biz", "app")]
+    [OperLog("在线用户", BusinessType.Delete, Action = "注销设备推送令牌", Target = "当前设备",
+        IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<object?>> RemovePushToken([FromBody] DevicePushRegistrationBo body, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveDevicePushTokenCommand(body), ct);
+        return R.Ok();
+    }
+
     /// <summary>强退当前账号下指定设备（DELETE /monitor/online/myself/{tokenId}）</summary>
     [HttpDelete("myself/{tokenId}")]
+    [ClientAccess("admin,biz", "pc,app")]
     [OperLog("在线用户", BusinessType.Force, Action = "退出设备", Target = "会话", TargetRouteKey = "tokenId")]
     public async Task<R<object?>> RemoveSelf([FromRoute] string tokenId, CancellationToken ct)
     {

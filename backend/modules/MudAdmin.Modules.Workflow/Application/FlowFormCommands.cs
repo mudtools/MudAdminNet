@@ -50,7 +50,8 @@ public sealed record StartOnlineFormFlowCommand(OnlineFormStartBo Body) : IComma
 /// 返回办理后的实例（源端返回 Instance）。
 /// </summary>
 public sealed record ExecuteFlowFormCommand(long TaskId, string? SkipType, string? Message, string? NodeCode,
-    FlowExecuteHandleBo Body) : ICommand<object?>, ITransactionalCommand;
+    FlowExecuteHandleBo Body, int? ExpectedVersion = null, string? IdempotencyKey = null)
+    : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>保存表单内容处理器：领域方法做状态校验，保存前校验 rule 结构白名单与远程数据源登记</summary>
 public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms,
@@ -316,10 +317,21 @@ public sealed class ExecuteFlowFormCommandHandler(
     WorkflowTaskAccessGuard taskGuard,
     WorkflowFormAttachmentGuard attachmentGuard,
     IBillCodeGenerator billCodes,
-    ILogger<ExecuteFlowFormCommandHandler> logger)
+    ILogger<ExecuteFlowFormCommandHandler> logger,
+    FlowTaskWriteCoordinator writes)
     : ICommandHandler<ExecuteFlowFormCommand, object?>
 {
     public async ValueTask<object?> Handle(ExecuteFlowFormCommand command, CancellationToken cancellationToken)
+        => await writes.ExecuteAsync<object?>(command.TaskId, command.ExpectedVersion, command.IdempotencyKey,
+            "executeForm", new
+            {
+                command.SkipType,
+                command.Message,
+                command.NodeCode,
+                command.Body
+            }, async ct => await ExecuteCoreAsync(command, ct), cancellationToken);
+
+    private async ValueTask<object?> ExecuteCoreAsync(ExecuteFlowFormCommand command, CancellationToken cancellationToken)
     {
         // 先做只读授权与运行态守卫，确保非办理人不会触发取号、附件查询、公式或投影写入
         var (task, instance, _) = await taskGuard.EnsureAsync(command.TaskId, cancellationToken);
@@ -329,7 +341,9 @@ public sealed class ExecuteFlowFormCommandHandler(
             .FirstOrDefault(item => item.NodeCode == task.NodeCode);
 
         var body = command.Body ?? new FlowExecuteHandleBo();
-        var formData = body.FormData;
+        var formData = body.PreserveFormData
+            ? WorkflowFormRuleValidator.ToDataDictionary(WorkflowVariables.ReadFormData(instance.Variable))
+            : body.FormData;
         FlowForm? onlineForm = null;
         FlowFormVersionRecord? onlineVersion = null;
         // 任务行绑定快照即生效绑定（发起时已把定义级默认落到开始节点）

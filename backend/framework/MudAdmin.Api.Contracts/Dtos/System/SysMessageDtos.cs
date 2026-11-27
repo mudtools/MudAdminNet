@@ -35,17 +35,31 @@ public class SysMessageVo
 
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
     public DateTime? CreateTime { get; set; }
+
+    /// <summary>当前用户是否已读</summary>
+    public bool IsRead { get; set; }
+
+    /// <summary>当前用户首次阅读时间</summary>
+    public DateTime? ReadAt { get; set; }
 }
 
-/// <summary>消息盒子（对应源 SysMessageBoxVo：按分组返回最近消息）</summary>
+/// <summary>当前分类、当前页的消息盒子</summary>
 public class SysMessageBoxVo
 {
-    /// <summary>系统消息</summary>
-    public List<SysMessageVo> SystemList { get; set; } = [];
+    /// <summary>当前页消息</summary>
+    public List<SysMessageVo> List { get; set; } = [];
 
-    /// <summary>通知公告</summary>
-    public List<SysMessageVo> NoticeList { get; set; } = [];
+    /// <summary>是否还有下一页</summary>
+    public bool HasMore { get; set; }
 
-    /// <summary>工作流消息</summary>
-    public List<SysMessageVo> WorkflowList { get; set; } = [];
+    /// <summary>当前分类在消息窗口内的未读数量</summary>
+    public long UnreadCount { get; set; }
+}
+
+/// <summary>消息盒子查询参数</summary>
+/// <summary>批量已读请求（用户身份仅取当前登录用户，不接受请求传入）</summary>
+public sealed class SysMessageReadBatchBo
+{
+    /// <summary>消息 ID 列表</summary>
+    public List<long> MessageIds { get; set; } = [];
 }

@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 
-import { defineConfig } from './build/vite/index.js';
+import { defineConfig } from '@vben/vite-config';
 
 // 自行取消注释来启用按需导入功能
 // import { AntdvNextResolver } from '@antdv-next/auto-import-resolver'
@@ -8,7 +8,9 @@ import { defineConfig } from './build/vite/index.js';
 
 export default defineConfig(async () => {
   return {
-    application: {},
+    application: {
+      tailwindReference: '@mud/styles/design/theme.css',
+    },
     vite: {
       plugins: [
         // Components({
@@ -27,7 +29,10 @@ export default defineConfig(async () => {
           '@': resolve(import.meta.dirname, 'src'),
           // sm-crypto 的 rng.js 在 Node 环境 require('crypto') 兜底,浏览器端实际走 window.crypto,
           // 用浏览器 shim 替换,消除 "Module crypto has been externalized" 打包警告
-          crypto: resolve(import.meta.dirname, 'build/vite/shims/crypto.ts'),
+          crypto: resolve(
+            import.meta.dirname,
+            '../internal/vite-config/src/shims/crypto.ts',
+          ),
         },
       },
       server: {

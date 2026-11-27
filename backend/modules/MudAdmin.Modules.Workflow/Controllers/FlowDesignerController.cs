@@ -55,6 +55,16 @@ public sealed class FlowDesignerController(IMediator mediator) : ControllerBase
     public async Task<R<IReadOnlyList<string>>> HandlerType(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHandlerTypeQuery(), ct));
 
+    /// <summary>工作流人员目录（GET /workflow/designer/user-options；最小投影 + 数据权限）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询工作流人员", Target = "流程设计器")]
+    [HttpGet("user-options")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:task:list")]
+    public async Task<R<PageResult<WorkflowUserOptionVo>>> UserOptions(
+        [FromQuery] string? userName, [FromQuery] string? nickName, [FromQuery] long? deptId,
+        [FromQuery] int pageNum, [FromQuery] int pageSize, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetWorkflowUserOptionsQuery(userName, nickName, deptId, pageNum, pageSize), ct));
+
     /// <summary>办理人列表（GET /workflow/designer/handler-result）</summary>
     [OperLog("流程设计器", BusinessType.Other, Action = "查询办理人列表", Target = "流程设计器")]
     [HttpGet("handler-result")]
@@ -92,6 +102,7 @@ public sealed class FlowDesignerController(IMediator mediator) : ControllerBase
     /// </summary>
     [OperLog("流程设计器", BusinessType.Other, Action = "查询待办表单", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("execute/load/{taskId:long}")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<FlowExecuteVo>> ExecuteLoad(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetTaskFormQuery(taskId), ct));
@@ -99,6 +110,7 @@ public sealed class FlowDesignerController(IMediator mediator) : ControllerBase
     /// <summary>已办任务表单与数据（GET /workflow/designer/execute/hisLoad/{hisTaskId}）</summary>
     [OperLog("流程设计器", BusinessType.Other, Action = "查询已办表单", Target = "流程任务", TargetRouteKey = "hisTaskId")]
     [HttpGet("execute/hisLoad/{hisTaskId:long}")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<FlowExecuteVo>> ExecuteHisLoad(long hisTaskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHisTaskFormQuery(hisTaskId), ct));
@@ -106,6 +118,7 @@ public sealed class FlowDesignerController(IMediator mediator) : ControllerBase
     /// <summary>实例只读表单与数据（GET /workflow/designer/execute/instance/{instanceId}；含参与人归属校验）</summary>
     [OperLog("流程设计器", BusinessType.Other, Action = "查询实例表单", Target = "流程实例", TargetRouteKey = "instanceId")]
     [HttpGet("execute/instance/{instanceId:long}")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<FlowExecuteVo>> ExecuteInstance(long instanceId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetInstanceFormQuery(instanceId), ct));
@@ -113,11 +126,16 @@ public sealed class FlowDesignerController(IMediator mediator) : ControllerBase
     /// <summary>通用表单办理（POST /workflow/designer/execute/handle?taskId=&amp;skipType=&amp;message=&amp;nodeCode=）</summary>
     [OperLog("流程设计器", BusinessType.Update, Action = "办理流程任务", Target = "流程任务")]
     [HttpPost("execute/handle")]
-    [RepeatSubmit]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RepeatSubmit(UseIdempotencyKey = true)]
     [RequirePermission("workflow:task:edit")]
     public async Task<R<object?>> ExecuteHandle([FromQuery] long taskId, [FromQuery] string? skipType,
         [FromQuery] string? message, [FromQuery] string? nodeCode,
-        [FromBody] FlowExecuteHandleBo? body, CancellationToken ct)
+        [FromBody] FlowExecuteHandleBo? body,
+        [FromHeader(Name = "X-Expected-Version")] string? expectedVersion,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken ct)
         => R.Ok(await mediator.Send(
-            new ExecuteFlowFormCommand(taskId, skipType, message, nodeCode, body ?? new FlowExecuteHandleBo()), ct));
+            new ExecuteFlowFormCommand(taskId, skipType, message, nodeCode, body ?? new FlowExecuteHandleBo(),
+                FlowTaskWriteCoordinator.ParseExpectedVersion(expectedVersion),
+                FlowTaskWriteCoordinator.NormalizeIdempotencyKey(idempotencyKey)), ct));
 }

@@ -1,10 +1,9 @@
-import type { Editor } from '@tiptap/core';
-
 import type { Ref } from 'vue';
 
 import { computed, h, ref } from 'vue';
 
-import { cn } from '@/utils';
+import { cn } from '@mud/foundation';
+import { Editor } from '@tiptap/core';
 import { Input } from 'antdv-next';
 
 export type ToolbarBlock =

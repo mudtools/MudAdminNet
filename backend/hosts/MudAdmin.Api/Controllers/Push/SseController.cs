@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Authentication;
 using MudAdmin.Api.Push;
+using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Controllers.Push;
 
@@ -20,6 +21,7 @@ namespace MudAdmin.Api.Controllers.Push;
 [ApiController]
 [Route("resource/message")]
 [Authorize]
+[ClientAccess("admin,biz", "pc,app")]
 public sealed class SseController(SseSessionManager sessionManager, LoginWelcomeNotifier welcomeNotifier,
     ICurrentUser currentUser, TimeProvider timeProvider) : ControllerBase
 {

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
+import { firstFieldError, permissionSummary } from '@mud/workflow/core';
 import { Input, Tag } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { firstFieldError } from '../model/issues';
-import { permissionSummary } from '../model/summary';
 
 defineOptions({ name: 'ApplicantPanel' });
 

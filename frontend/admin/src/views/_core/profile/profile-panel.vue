@@ -8,7 +8,8 @@ import { uploadApi } from '@/api/core/upload';
 import { userProfileUpdate } from '@/api/system/profile';
 import { CropperAvatar } from '@/components/cropper';
 import { preferences, usePreferences } from '@/core/preferences';
-import { buildUUID, formatDateTime } from '@/utils';
+import { buildUUID } from '@/utils';
+import { formatDateTime } from '@mud/foundation';
 import { Card, Descriptions, Tag, Tooltip } from 'antdv-next';
 
 const props = defineProps<{ profile?: UserProfile }>();

@@ -1,0 +1,83 @@
+{
+  "name": "@mud/ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./adapter": {
+      "types": "./src/ui/adapter/index.d.ts",
+      "default": "./src/ui/adapter/index.ts"
+    },
+    "./default-avatar": {
+      "types": "./src/default-avatar.d.ts",
+      "default": "./src/default-avatar.ts"
+    },
+    "./icons": {
+      "types": "./src/icons/index.d.ts",
+      "default": "./src/icons/index.ts"
+    },
+    "./kit": {
+      "types": "./src/ui/adapter/index.d.ts",
+      "default": "./src/ui/adapter/index.ts"
+    },
+    "./layout": {
+      "types": "./src/ui/layout/index.d.ts",
+      "default": "./src/ui/layout/index.ts"
+    },
+    "./locales": {
+      "types": "./src/locales/index.d.ts",
+      "default": "./src/locales/index.ts"
+    },
+    "./menu": {
+      "types": "./src/ui/menu/index.d.ts",
+      "default": "./src/ui/menu/index.ts"
+    },
+    "./popup": {
+      "types": "./src/ui/popup/index.d.ts",
+      "default": "./src/ui/popup/index.ts"
+    },
+    "./tabs": {
+      "types": "./src/ui/tabs/index.d.ts",
+      "default": "./src/ui/tabs/index.ts"
+    }
+  },
+  "dependencies": {
+    "@antdv-next/icons": "catalog:",
+    "@iconify/icons-simple-icons": "catalog:",
+    "@iconify/vue": "catalog:",
+    "@mud/contracts": "workspace:*",
+    "@mud/core": "workspace:*",
+    "@mud/foundation": "workspace:*",
+    "@mud/stores": "workspace:*",
+    "@tanstack/vue-store": "catalog:",
+    "@vueuse/core": "catalog:",
+    "antdv-next": "catalog:",
+    "clsx": "catalog:",
+    "dayjs": "catalog:",
+    "lodash-es": "catalog:",
+    "nprogress": "catalog:",
+    "tailwind-merge": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:"
+  },
+  "devDependencies": {
+    "@types/lodash-es": "catalog:",
+    "@vben/tsconfig": "workspace:*",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}
