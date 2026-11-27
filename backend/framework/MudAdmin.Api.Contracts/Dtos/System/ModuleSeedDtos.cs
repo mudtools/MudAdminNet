@@ -47,6 +47,7 @@ public sealed record ModuleSeedSyncResultVo(
 /// <param name="DictTypeInserted">本次新增的演示字典类型数</param>
 /// <param name="DictDataInserted">本次新增的演示字典数据数</param>
 /// <param name="RoleMenuInserted">本次新增的角色菜单授权数</param>
+/// <param name="AlreadyInstalled">调用前是否已导入过演示数据（false 表示首次导入）</param>
 /// <param name="Messages">各模块演示数据摘要（如示例流程创建结果）</param>
 public sealed record DemoDataResultVo(
     int Depts,
@@ -58,4 +59,5 @@ public sealed record DemoDataResultVo(
     int DictTypeInserted,
     int DictDataInserted,
     int RoleMenuInserted,
+    bool AlreadyInstalled,
     IReadOnlyList<string> Messages);

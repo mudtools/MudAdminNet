@@ -32,6 +32,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
         int DictTypes,
         int DictData,
         int RoleMenus,
+        bool AlreadyInstalled,
         IReadOnlyList<string> Messages);
 
     /// <summary>
@@ -48,15 +49,19 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
         return new DemoOrganizationResult(depts, posts, roles, rules);
     }
 
-    /// <summary>写入演示账号（test/test1）；已存在时保留原密码。</summary>
+    /// <summary>写入演示账号（test/test1）；已存在时保留原密码，已删除的演示账号会被恢复。</summary>
     public async Task<int> SeedUsersAsync(IFreeSql fsql, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var created = 0;
         foreach (var demo in InstallSeedData.DemoUsers)
         {
-            var exists = await fsql.Select<SysUser>().Where(user => user.UserId == demo.Id).AnyAsync(cancellationToken);
-            if (!exists)
+            // 含逻辑删除行：用户删掉演示账号后再点导入，应恢复该账号而不是用固定主键重复插入
+            var existing = await fsql.Select<SysUser>()
+                .DisableGlobalFilter()
+                .Where(user => user.UserId == demo.Id)
+                .FirstAsync(cancellationToken);
+            if (existing is null)
             {
                 await fsql.Insert(new SysUser
                 {
@@ -76,6 +81,16 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
                     CreateBy = SystemConstants.SuperAdminUserId,
                     CreateTime = now
                 }).ExecuteAffrowsAsync(cancellationToken);
+                created++;
+            }
+            else if (existing.DelFlag != "0")
+            {
+                await fsql.Update<SysUser>()
+                    .DisableGlobalFilter()
+                    .Set(user => user.DelFlag, "0")
+                    .Set(user => user.UpdateTime, now)
+                    .Where(user => user.UserId == demo.Id)
+                    .ExecuteAffrowsAsync(cancellationToken);
                 created++;
             }
 
@@ -131,6 +146,12 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
     /// </summary>
     public async Task<DemoDataResult> SeedAsync(IFreeSql fsql, string trigger, CancellationToken cancellationToken)
     {
+        var alreadyInstalled = string.Equals(
+            await fsql.Select<SysConfig>()
+                .Where(config => config.ConfigKey == InstallSeedData.DemoDataKey)
+                .FirstAsync(config => config.ConfigValue, cancellationToken),
+            "true", StringComparison.Ordinal);
+
         var organization = await SeedOrganizationAsync(fsql, cancellationToken);
 
         var sync = await synchronizer.SyncAsync(fsql,
@@ -150,7 +171,8 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             .Select(module => $"{module.ModuleName}：{module.Message}")
             .ToList();
         return new DemoDataResult(organization.Depts, organization.Posts, organization.Roles, organization.BillRules,
-            users, sync.MenuInserted, sync.DictTypeInserted, sync.DictDataInserted, sync.RoleMenuInserted, messages);
+            users, sync.MenuInserted, sync.DictTypeInserted, sync.DictDataInserted, sync.RoleMenuInserted,
+            alreadyInstalled, messages);
     }
 
     private static async Task<int> EnsureDeptsAsync(IFreeSql fsql, DateTime now, CancellationToken cancellationToken)
@@ -162,11 +184,25 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
         }
 
         var ids = seeds.Select(dept => dept.Id).ToArray();
+        // 含逻辑删除行：演示部门被删除后再次导入应恢复（清 del_flag），否则固定主键插入会报重复键
         var existing = await fsql.Select<SysDept>()
+            .DisableGlobalFilter()
             .Where(dept => ids.Contains(dept.DeptId))
-            .ToListAsync(dept => dept.DeptId, cancellationToken);
+            .ToListAsync(cancellationToken);
+        var existingIds = existing.Select(dept => dept.DeptId).ToHashSet();
+        var revived = existing.Where(dept => dept.DelFlag != "0").Select(dept => dept.DeptId).ToArray();
+        if (revived.Length > 0)
+        {
+            await fsql.Update<SysDept>()
+                .DisableGlobalFilter()
+                .Set(dept => dept.DelFlag, "0")
+                .Set(dept => dept.UpdateTime, now)
+                .Where(dept => revived.Contains(dept.DeptId))
+                .ExecuteAffrowsAsync(cancellationToken);
+        }
+
         var rows = seeds
-            .Where(dept => !existing.Contains(dept.Id))
+            .Where(dept => !existingIds.Contains(dept.Id))
             .Select(dept => new SysDept
             {
                 DeptId = dept.Id,
@@ -185,7 +221,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             await fsql.Insert(rows).ExecuteAffrowsAsync(cancellationToken);
         }
 
-        return rows.Count;
+        return rows.Count + revived.Length;
     }
 
     private static async Task<int> EnsurePostsAsync(IFreeSql fsql, DateTime now, CancellationToken cancellationToken)
@@ -198,10 +234,23 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
 
         var ids = seeds.Select(post => post.Id).ToArray();
         var existing = await fsql.Select<SysPost>()
+            .DisableGlobalFilter()
             .Where(post => ids.Contains(post.PostId))
-            .ToListAsync(post => post.PostId, cancellationToken);
+            .ToListAsync(cancellationToken);
+        var existingIds = existing.Select(post => post.PostId).ToHashSet();
+        var revived = existing.Where(post => post.DelFlag != "0").Select(post => post.PostId).ToArray();
+        if (revived.Length > 0)
+        {
+            await fsql.Update<SysPost>()
+                .DisableGlobalFilter()
+                .Set(post => post.DelFlag, "0")
+                .Set(post => post.UpdateTime, now)
+                .Where(post => revived.Contains(post.PostId))
+                .ExecuteAffrowsAsync(cancellationToken);
+        }
+
         var rows = seeds
-            .Where(post => !existing.Contains(post.Id))
+            .Where(post => !existingIds.Contains(post.Id))
             .Select(post => new SysPost
             {
                 PostId = post.Id,
@@ -221,7 +270,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             await fsql.Insert(rows).ExecuteAffrowsAsync(cancellationToken);
         }
 
-        return rows.Count;
+        return rows.Count + revived.Length;
     }
 
     private static async Task<int> EnsureRolesAsync(IFreeSql fsql, DateTime now, CancellationToken cancellationToken)
@@ -234,10 +283,23 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
 
         var ids = seeds.Select(role => role.Id).ToArray();
         var existing = await fsql.Select<SysRole>()
+            .DisableGlobalFilter()
             .Where(role => ids.Contains(role.RoleId))
-            .ToListAsync(role => role.RoleId, cancellationToken);
+            .ToListAsync(cancellationToken);
+        var existingIds = existing.Select(role => role.RoleId).ToHashSet();
+        var revived = existing.Where(role => role.DelFlag != "0").Select(role => role.RoleId).ToArray();
+        if (revived.Length > 0)
+        {
+            await fsql.Update<SysRole>()
+                .DisableGlobalFilter()
+                .Set(role => role.DelFlag, "0")
+                .Set(role => role.UpdateTime, now)
+                .Where(role => revived.Contains(role.RoleId))
+                .ExecuteAffrowsAsync(cancellationToken);
+        }
+
         var rows = seeds
-            .Where(role => !existing.Contains(role.Id))
+            .Where(role => !existingIds.Contains(role.Id))
             .Select(role => new SysRole
             {
                 RoleId = role.Id,
@@ -259,7 +321,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             await fsql.Insert(rows).ExecuteAffrowsAsync(cancellationToken);
         }
 
-        return rows.Count;
+        return rows.Count + revived.Length;
     }
 
     /// <summary>
@@ -270,7 +332,11 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
     {
         var code = InstallSeedCatalog.DemoLeaveBillRuleCode;
         var created = 0;
-        var rule = await fsql.Select<SysBillRule>().Where(item => item.RuleCode == code).FirstAsync(cancellationToken);
+        // 含逻辑删除行：规则被删除后再导入应恢复，避免固定主键插入冲突或规则编码唯一索引冲突
+        var rule = await fsql.Select<SysBillRule>()
+            .DisableGlobalFilter()
+            .Where(item => item.RuleCode == code)
+            .FirstAsync(cancellationToken);
         if (rule is null)
         {
             rule = SysBillRule.Create(
@@ -295,6 +361,16 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             created = 1;
             Log.LogInformation1(logger, code);
         }
+        else if (rule.DelFlag != "0")
+        {
+            await fsql.Update<SysBillRule>()
+                .DisableGlobalFilter()
+                .Set(item => item.DelFlag, "0")
+                .Set(item => item.UpdateTime, now)
+                .Where(item => item.RuleCode == code)
+                .ExecuteAffrowsAsync(cancellationToken);
+            created = 1;
+        }
 
         // 计数器按模板初始化（current_value = start - step），缺失时补建，修复“有规则没计数器”的半成品状态
         var sequenceExists = await fsql.Select<SysBillRuleSequence>()
@@ -303,7 +379,11 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
         if (!sequenceExists)
         {
             var sequence = SysBillRuleSequence.CreateInitial(rule);
-            sequence.Id = InstallSeedData.DemoLeaveBillRuleSequenceId;
+            // 仅当规则就是演示规则时使用固定计数器 ID，用户自建同编码规则走雪花主键
+            if (rule.Id == InstallSeedData.DemoLeaveBillRuleId)
+            {
+                sequence.Id = InstallSeedData.DemoLeaveBillRuleSequenceId;
+            }
             sequence.CreateDept = InstallSeedData.RootDeptId;
             sequence.CreateBy = SystemConstants.SuperAdminUserId;
             sequence.CreateTime = now;

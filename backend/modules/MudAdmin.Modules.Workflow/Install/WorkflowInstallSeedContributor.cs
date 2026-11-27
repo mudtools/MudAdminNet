@@ -386,16 +386,26 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     /// <summary>
     /// 写入请假示例流程：定义、节点、跳转按固定 ID 分别幂等补齐，
     /// 避免安装中断后重跑时出现"定义已存在但节点/跳转缺失"导致流程不可用。
-    /// 若 demo_leave 已由用户自行创建（ID 与本种子不一致），保留用户数据不做改动。
+    /// 若 demo_leave 已由用户自行创建（ID 与本种子不一致），保留用户数据不做改动；
+    /// 已被逻辑删除的示例流程（定义/节点/跳转）在显式导入时恢复，避免固定主键重复插入。
     /// </summary>
     private static async Task<string> SeedDemoFlowAsync(IFreeSql fsql, DateTime now, long createBy, long createDept,
         CancellationToken cancellationToken)
     {
+        // 含逻辑删除行：显式导入演示数据时，"删掉的示例流程"应当恢复
         var definitions = await fsql.Select<FlowDefinition>()
+            .DisableGlobalFilter()
             .Where(d => d.Id == DemoDefinitionId || d.FlowCode == DemoFlowCode)
             .ToListAsync(cancellationToken);
-        var definition = definitions.FirstOrDefault(d => d.Id == DemoDefinitionId) ?? definitions.FirstOrDefault();
+        var active = definitions.FirstOrDefault(d => d.DelFlag == "0");
+        if (active is not null && active.Id != DemoDefinitionId)
+        {
+            return "请假示例流程已存在（编码 demo_leave，保留现有定义）";
+        }
+
+        var definition = active ?? definitions.FirstOrDefault(d => d.Id == DemoDefinitionId);
         var definitionCreated = definition is null;
+        var definitionRevived = false;
         if (definition is null)
         {
             definition = new FlowDefinition
@@ -415,16 +425,35 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             };
             await fsql.Insert(definition).ExecuteAffrowsAsync(cancellationToken);
         }
-        else if (definition.Id != DemoDefinitionId)
+        else if (definition.DelFlag != "0")
         {
-            return "请假示例流程已存在（编码 demo_leave，保留现有定义）";
+            await fsql.Update<FlowDefinition>()
+                .DisableGlobalFilter()
+                .Set(d => d.DelFlag, "0")
+                .Set(d => d.UpdateTime, now)
+                .Where(d => d.Id == definition.Id)
+                .ExecuteAffrowsAsync(cancellationToken);
+            definitionRevived = true;
         }
 
         var nodes = BuildDemoNodes(definition.Id, now, createBy, createDept);
         var nodeIds = nodes.Select(n => n.Id).ToArray();
-        var existingNodeIds = await fsql.Select<FlowNode>()
+        var existingNodes = await fsql.Select<FlowNode>()
+            .DisableGlobalFilter()
             .Where(n => nodeIds.Contains(n.Id))
-            .ToListAsync(n => n.Id, cancellationToken);
+            .ToListAsync(cancellationToken);
+        var existingNodeIds = existingNodes.Select(n => n.Id).ToHashSet();
+        var revivedNodeIds = existingNodes.Where(n => n.DelFlag != "0").Select(n => n.Id).ToArray();
+        if (revivedNodeIds.Length > 0)
+        {
+            await fsql.Update<FlowNode>()
+                .DisableGlobalFilter()
+                .Set(n => n.DelFlag, "0")
+                .Set(n => n.UpdateTime, now)
+                .Where(n => revivedNodeIds.Contains(n.Id))
+                .ExecuteAffrowsAsync(cancellationToken);
+        }
+
         var newNodes = nodes.Where(n => !existingNodeIds.Contains(n.Id)).ToList();
         if (newNodes.Count > 0)
         {
@@ -433,9 +462,22 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
 
         var skips = BuildDemoSkips(definition.Id, now, createBy, createDept);
         var skipIds = skips.Select(s => s.Id).ToArray();
-        var existingSkipIds = await fsql.Select<FlowSkip>()
+        var existingSkips = await fsql.Select<FlowSkip>()
+            .DisableGlobalFilter()
             .Where(s => skipIds.Contains(s.Id))
-            .ToListAsync(s => s.Id, cancellationToken);
+            .ToListAsync(cancellationToken);
+        var existingSkipIds = existingSkips.Select(s => s.Id).ToHashSet();
+        var revivedSkipIds = existingSkips.Where(s => s.DelFlag != "0").Select(s => s.Id).ToArray();
+        if (revivedSkipIds.Length > 0)
+        {
+            await fsql.Update<FlowSkip>()
+                .DisableGlobalFilter()
+                .Set(s => s.DelFlag, "0")
+                .Set(s => s.UpdateTime, now)
+                .Where(s => revivedSkipIds.Contains(s.Id))
+                .ExecuteAffrowsAsync(cancellationToken);
+        }
+
         var newSkips = skips.Where(s => !existingSkipIds.Contains(s.Id)).ToList();
         if (newSkips.Count > 0)
         {
@@ -446,8 +488,11 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         {
             return "请假示例流程已创建";
         }
-        return newNodes.Count > 0 || newSkips.Count > 0
-            ? $"请假示例流程已补齐 {newNodes.Count} 个节点、{newSkips.Count} 条跳转"
+
+        var touchedNodes = newNodes.Count + revivedNodeIds.Length;
+        var touchedSkips = newSkips.Count + revivedSkipIds.Length;
+        return definitionRevived || touchedNodes > 0 || touchedSkips > 0
+            ? $"请假示例流程已就绪（恢复/补齐 {touchedNodes} 个节点、{touchedSkips} 条跳转）"
             : "请假示例流程已存在";
     }
 

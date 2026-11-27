@@ -1,6 +1,11 @@
+using FreeSql;
+
 using MudAdmin.Infrastructure.Install;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Install;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.Workflow.Tests.Install;
 
@@ -26,6 +31,52 @@ public sealed class WorkflowInstallSeedContributorTests
         // 平台能力菜单与字典不属于演示数据
         Assert.False(data.Menus.Single(menu => menu.Id == 1761400000000011620L).Demo);
         Assert.False(data.DictTypes.Single(dictType => dictType.Type == "wf_task_status").Demo);
+    }
+
+    [Fact]
+    public async Task 示例流程被逻辑删除后重新导入应恢复()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"mudadmin-wf-seed-{Guid.NewGuid():N}.db");
+        var fsql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, $"Data Source={databasePath}")
+            .UseAutoSyncStructure(false)
+            .Build();
+        fsql.ConfigureEntityMappings(
+            typeof(MudAdmin.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly,
+            typeof(WorkflowInstallSeedContributor).Assembly);
+        fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
+        fsql.CodeFirst.SyncStructure(typeof(FlowDefinition), typeof(FlowNode), typeof(FlowSkip));
+
+        try
+        {
+            var contributor = new WorkflowInstallSeedContributor();
+            Assert.Equal("请假示例流程已创建", await contributor.SeedDemoAsync(fsql, CancellationToken.None));
+
+            // 模拟用户删除示例流程（定义/节点/跳转均为逻辑删除）
+            await fsql.Update<FlowDefinition>().DisableGlobalFilter().Set(d => d.DelFlag, "1")
+                .Where(d => d.Id == 900001L).ExecuteAffrowsAsync();
+            await fsql.Update<FlowNode>().DisableGlobalFilter().Set(n => n.DelFlag, "1")
+                .Where(n => n.DefinitionId == 900001L).ExecuteAffrowsAsync();
+            await fsql.Update<FlowSkip>().DisableGlobalFilter().Set(s => s.DelFlag, "1")
+                .Where(s => s.DefinitionId == 900001L).ExecuteAffrowsAsync();
+
+            // 显式导入应恢复，而不是固定主键重复插入
+            Assert.Contains("已就绪", await contributor.SeedDemoAsync(fsql, CancellationToken.None));
+            Assert.NotNull(await fsql.Select<FlowDefinition>().Where(d => d.Id == 900001L).FirstAsync());
+            Assert.Equal(4L, await fsql.Select<FlowNode>().Where(n => n.DefinitionId == 900001L).CountAsync());
+            Assert.Equal(4L, await fsql.Select<FlowSkip>().Where(s => s.DefinitionId == 900001L).CountAsync());
+        }
+        finally
+        {
+            fsql.Dispose();
+            try
+            {
+                File.Delete(databasePath);
+            }
+            catch (IOException)
+            {
+            }
+        }
     }
 
     [Fact]

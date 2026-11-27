@@ -21,6 +21,7 @@ public sealed class DemoDataService(DemoDataSeeder seeder, IFreeSql fsql) : IDem
             result.DictTypes,
             result.DictData,
             result.RoleMenus,
+            result.AlreadyInstalled,
             result.Messages);
     }
 }

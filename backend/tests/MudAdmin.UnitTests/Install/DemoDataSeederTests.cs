@@ -9,6 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Infrastructure.Install;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.UnitTests.Install;
 
@@ -26,6 +27,8 @@ public sealed class DemoDataSeederTests : IDisposable
             .UseAutoSyncStructure(false)
             .Build();
         _fsql.ConfigureCoreEntityMappings();
+        // 与宿主一致：逻辑删除全局过滤器（演示数据被删除后重导入的用例依赖它）
+        _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         _fsql.CodeFirst.SyncStructure(typeof(SysDept), typeof(SysPost), typeof(SysRole), typeof(SysUser),
             typeof(SysUserRole), typeof(SysConfig), typeof(SysBillRule), typeof(SysBillRuleSequence));
 
@@ -103,6 +106,47 @@ public sealed class DemoDataSeederTests : IDisposable
             .FirstAsync();
         Assert.NotNull(sequence);
         Assert.Equal(rule.Template.Start - rule.Template.Step, sequence!.CurrentValue);
+    }
+
+    [Fact]
+    public async Task 演示行被逻辑删除后重新导入应恢复()
+    {
+        await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
+        await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
+
+        var deptId = InstallSeedData.Depts.First(dept => dept.Demo).Id;
+        var postId = InstallSeedData.Posts.First(post => post.Demo).Id;
+        var roleId = InstallSeedData.ExtraRoles[0].Id;
+        var userId = InstallSeedData.DemoUsers[0].Id;
+
+        // 模拟用户在管理端删除演示数据（均为逻辑删除，del_flag=1）
+        await _fsql.Update<SysDept>().DisableGlobalFilter().Set(dept => dept.DelFlag, "1")
+            .Where(dept => dept.DeptId == deptId).ExecuteAffrowsAsync();
+        await _fsql.Update<SysPost>().DisableGlobalFilter().Set(post => post.DelFlag, "1")
+            .Where(post => post.PostId == postId).ExecuteAffrowsAsync();
+        await _fsql.Update<SysRole>().DisableGlobalFilter().Set(role => role.DelFlag, "1")
+            .Where(role => role.RoleId == roleId).ExecuteAffrowsAsync();
+        await _fsql.Update<SysUser>().DisableGlobalFilter().Set(user => user.DelFlag, "1")
+            .Where(user => user.UserId == userId).ExecuteAffrowsAsync();
+        await _fsql.Update<SysBillRule>().DisableGlobalFilter().Set(rule => rule.DelFlag, "1")
+            .Where(rule => rule.Id == InstallSeedData.DemoLeaveBillRuleId).ExecuteAffrowsAsync();
+
+        // 再次显式导入：应恢复删除的演示行，而不是固定主键重复插入
+        var second = await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
+        var secondUsers = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
+
+        Assert.Equal(1, second.Depts);
+        Assert.Equal(1, second.Posts);
+        Assert.Equal(1, second.Roles);
+        Assert.Equal(1, second.BillRules);
+        Assert.Equal(1, secondUsers);
+
+        Assert.Equal("0", (await _fsql.Select<SysDept>().Where(dept => dept.DeptId == deptId).FirstAsync())!.DelFlag);
+        Assert.Equal("0", (await _fsql.Select<SysPost>().Where(post => post.PostId == postId).FirstAsync())!.DelFlag);
+        Assert.Equal("0", (await _fsql.Select<SysRole>().Where(role => role.RoleId == roleId).FirstAsync())!.DelFlag);
+        Assert.Equal("0", (await _fsql.Select<SysUser>().Where(user => user.UserId == userId).FirstAsync())!.DelFlag);
+        Assert.Equal("0", (await _fsql.Select<SysBillRule>()
+            .Where(rule => rule.Id == InstallSeedData.DemoLeaveBillRuleId).FirstAsync())!.DelFlag);
     }
 
     public void Dispose()

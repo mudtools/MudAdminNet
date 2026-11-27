@@ -49,5 +49,7 @@ export interface DemoDataResult {
   dictTypeInserted: number;
   dictDataInserted: number;
   roleMenuInserted: number;
+  /** 调用前是否已导入过演示数据 */
+  alreadyInstalled: boolean;
   messages: string[];
 }

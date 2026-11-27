@@ -435,6 +435,9 @@ public sealed partial class InstallService
         var selfScopeRoleExists = await fsql.Select<SysRole>()
             .Where(role => role.RoleId == InstallSeedData.SelfScopeRoleId)
             .AnyAsync(cancellationToken);
+        var deptScopeRoleExists = await fsql.Select<SysRole>()
+            .Where(role => role.RoleId == InstallSeedData.DeptScopeRoleId)
+            .AnyAsync(cancellationToken);
         var selfScopeMenuIds = new List<long>();
         if (selfScopeRoleExists)
         {
@@ -535,9 +538,21 @@ public sealed partial class InstallService
                 "请重试安装；若仍失败，请下载安装日志并联系技术支持。");
         }
 
-        var roleSummary = selfScopeRoleExists
-            ? "角色 1/3/4 授权完整"
-            : "超级管理员授权完整（未写入演示角色）";
+        // 按本次实际存在的演示角色生成文案，避免未写入演示角色时仍宣称"角色 1/3/4 授权完整"
+        var demoRoleLabels = new List<string> { "1" };
+        if (deptScopeRoleExists)
+        {
+            demoRoleLabels.Add("3");
+        }
+
+        if (selfScopeRoleExists)
+        {
+            demoRoleLabels.Add("4");
+        }
+
+        var roleSummary = demoRoleLabels.Count == 1
+            ? "超级管理员授权完整（未写入演示角色）"
+            : $"角色 {string.Join("/", demoRoleLabels)} 授权完整";
         return $"自检通过：菜单 {menuCount} 项（核心与模块种子齐全）、模块登记 {bundles.Count} 个、岗位 {postCount} 个、"
                + $"字典 {expectedDictTypes.Count} 类/{expectedDictData.Count} 条、参数 {expectedConfigKeys.Count} 个、"
                + $"权限点 {expectedPerms.Count} 个、{roleSummary}、"

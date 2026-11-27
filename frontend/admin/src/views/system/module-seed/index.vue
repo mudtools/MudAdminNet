@@ -155,7 +155,13 @@ function handleImportDemoData() {
       </Alert>
 
       <Alert v-if="demoResult" show-icon type="success">
-        <template #message>演示数据导入完成</template>
+        <template #message>
+          {{
+            demoResult.alreadyInstalled
+              ? '演示数据已存在，本次仅补齐缺失项'
+              : '演示数据导入完成'
+          }}
+        </template>
         <template #description>
           <div>
             新增：部门 {{ demoResult.depts }}、岗位 {{ demoResult.posts }}、角色
