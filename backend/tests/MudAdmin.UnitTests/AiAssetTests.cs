@@ -59,6 +59,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_ai_asset_{Guid.NewGuid():N}.db");
     private IFreeSql _fsql = null!;
     private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
+    private readonly FakeAgentKnowledgeStore _knowledge = new();
     private long _nextId = 10_000;
 
     public Task InitializeAsync()
@@ -68,8 +69,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
             .Build();
         new AiAssetEntityMappings().Configure(_fsql);
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        _fsql.CodeFirst.SyncStructure(typeof(SysAiPrompt), typeof(SysAiAgent), typeof(SysAiAgentVersion),
-            typeof(AgentKnowledgeRef));
+        _fsql.CodeFirst.SyncStructure(typeof(SysAiPrompt), typeof(SysAiAgent), typeof(SysAiAgentVersion));
         return Task.CompletedTask;
     }
 
@@ -97,7 +97,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         => new(orm ?? _fsql, _time);
 
     private SysAiAgentRepository AgentRepository(IFreeSql? orm = null)
-        => new(orm ?? _fsql, IdGenerator(), _time);
+        => new(orm ?? _fsql, _knowledge, _time);
 
     private async Task<SysAiPrompt> InsertPromptAsync(string content = "初始正文")
     {
@@ -122,6 +122,14 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
             new AiModelCatalogItem(200, "chat-main", "主模型", AiModelTypes.Chat, true, true, 30, null));
         catalog.GetDefaultAsync(AiModelTypes.Chat, Arg.Any<CancellationToken>()).Returns(
             new AiModelCatalogItem(200, "chat-main", "主模型", AiModelTypes.Chat, true, true, 30, null));
+        return catalog;
+    }
+
+    private IAiKnowledgeCatalog KnowledgeCatalog()
+    {
+        var catalog = Substitute.For<IAiKnowledgeCatalog>();
+        catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns([]);
         return catalog;
     }
 
@@ -184,12 +192,12 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
 
-        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time);
+        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time, KnowledgeCatalog());
         await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
 
         prompt.UpdateDetails("系统助手", "发布后的新正文", null);
         Assert.True(await prompts.UpdateAsync(prompt));
-        var runtime = new AiAgentRuntimeReader(uow.Orm);
+        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge);
         var published = await runtime.GetByKeyAsync("test-agent");
         Assert.NotNull(published);
         Assert.Equal("初始正文", published.Config.Prompt.Content);
@@ -207,6 +215,39 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
 
         string publishedVersionJson(long versionId) =>
             uow.Orm.Select<SysAiAgentVersion>().Where(v => v.Id == versionId).First().ConfigJson;
+    }
+
+    [Fact]
+    public async Task 知识模块缺席时应拒绝有绑定发布并允许无绑定发布()
+    {
+        using var uow = _fsql.CreateUnitOfWork();
+        var prompts = PromptRepository(uow.Orm);
+        var agents = AgentRepository(uow.Orm);
+        await InsertPromptAsync();
+        var agent = SysAiAgent.Create("optional-knowledge-agent", "可选知识智能体", null, null);
+        agent.Id = 300;
+        await agents.AddAsync(agent);
+        var config = DraftConfig();
+        var (json, hash) = AiAgentConfigCodecAccess.SerializeDraft(config);
+        var draft = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        draft.Id = 400;
+        await agents.AddVersionAsync(draft);
+        await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
+        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None)
+                .AsTask());
+        Assert.Contains("知识库模块未启用", ex.Message);
+        Assert.Equal(SysAiAgentVersion.Draft, (await agents.GetVersionAsync(draft.Id))!.Status);
+
+        var (plainJson, plainHash) = AiAgentConfigCodecAccess.SerializeDraft(config with { Knowledge = null });
+        draft.UpdateDraft(plainJson, plainHash);
+        Assert.True(await agents.UpdateVersionAsync(draft));
+        await agents.ReplaceKnowledgeRefsAsync(draft.Id, []);
+        await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 2), CancellationToken.None);
+        Assert.Equal(SysAiAgentVersion.Published, (await agents.GetVersionAsync(draft.Id))!.Status);
+        uow.Commit();
     }
 
     [Fact]
@@ -228,7 +269,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
             draft.Id = 400 + versionNo;
             await agents.AddVersionAsync(draft);
             await agents.ReplaceKnowledgeRefsAsync(draft.Id, [700, 701]);
-            var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time);
+            var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time, KnowledgeCatalog());
             await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
             return draft.Id;
         }
@@ -245,7 +286,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 知识引用组合键唯一且删除校验只统计草稿和已发布版本()
+    public async Task 知识引用替换应去重且已发布版本不可修改()
     {
         var agents = AgentRepository();
         var agent = SysAiAgent.Create("knowledge-agent", "知识智能体", null, null);
@@ -255,17 +296,68 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         var draft = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
         draft.Id = 400;
         await agents.AddVersionAsync(draft);
-        await agents.ReplaceKnowledgeRefsAsync(draft.Id, [700, 701]);
+        await agents.ReplaceKnowledgeRefsAsync(draft.Id, [700, 701, 700]);
+        Assert.Equal([700, 701], await agents.GetKnowledgeIdsAsync(draft.Id));
         Assert.True(await agents.IsKnowledgeReferencedAsync(700));
 
-        var duplicate = new AgentKnowledgeRef { Id = 999, AgentVersionId = 400, KnowledgeId = 700 };
-        await Assert.ThrowsAnyAsync<Exception>(() => _fsql.Insert(duplicate).ExecuteAffrowsAsync());
-
         draft.Publish(_time.GetUtcNow().UtcDateTime);
-        draft.Archive();
-        await _fsql.Update<SysAiAgentVersion>().Set(v => v.Status, SysAiAgentVersion.Archived)
+        await _fsql.Update<SysAiAgentVersion>().Set(v => v.Status, SysAiAgentVersion.Published)
             .Where(v => v.Id == draft.Id).ExecuteAffrowsAsync();
-        Assert.False(await agents.IsKnowledgeReferencedAsync(700));
+        await Assert.ThrowsAsync<DomainException>(() => agents.ReplaceKnowledgeRefsAsync(draft.Id, [702]));
+    }
+
+    [Fact]
+    public async Task 已归档版本的知识引用仍必须阻止知识删除()
+    {
+        var directory = new AiAgentVersionDirectory(_fsql);
+        var store = new AiAgentKnowledgeStore(_fsql, directory);
+        await store.EnsureSchemaAsync();
+        var agents = new SysAiAgentRepository(_fsql, store, _time);
+        var agent = SysAiAgent.Create("archived-reference", "归档引用", null, null);
+        agent.Id = 300;
+        await agents.AddAsync(agent);
+        var (json, hash) = AiAgentConfigCodecAccess.SerializeDraft(DraftConfig());
+        var version = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        version.Id = 400;
+        version.Publish(_time.GetUtcNow().UtcDateTime);
+        version.Archive();
+        await agents.AddVersionAsync(version);
+        await store.ReplaceAsync(version.Id, [700]);
+
+        Assert.Empty(await directory.ListPublishedVersionIdsAsync());
+        Assert.True(await store.IsReferencedAsync(700));
+        Assert.True(await agents.IsKnowledgeReferencedAsync(700));
+    }
+
+    [Fact]
+    public async Task 版本目录应排除已停用父智能体()
+    {
+        var agents = AgentRepository();
+        var agent = SysAiAgent.Create("version-directory", "版本目录", null, null);
+        agent.Id = 300;
+        await agents.AddAsync(agent);
+        var (json, hash) = AiAgentConfigCodecAccess.SerializeDraft(DraftConfig());
+        var draft = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        draft.Id = 400;
+        await agents.AddVersionAsync(draft);
+        var published = SysAiAgentVersion.CreateDraft(agent.Id, 2, json, hash);
+        published.Id = 401;
+        published.Publish(_time.GetUtcNow().UtcDateTime);
+        await agents.AddVersionAsync(published);
+        var directory = new AiAgentVersionDirectory(_fsql);
+
+        Assert.True(await directory.IsActiveAsync(draft.Id));
+        Assert.Equal([400, 401], await directory.ListActiveVersionIdsAsync());
+        Assert.Equal([401], await directory.ListPublishedVersionIdsAsync());
+
+        agent.ChangeStatus("1");
+        await _fsql.Update<SysAiAgent>().Set(a => a.Status, "1").Where(a => a.Id == agent.Id)
+            .ExecuteAffrowsAsync();
+
+        Assert.False(await directory.IsActiveAsync(draft.Id));
+        Assert.Empty(await directory.ListActiveVersionIdsAsync());
+        Assert.Empty(await directory.ListPublishedVersionIdsAsync());
+        Assert.Empty(await directory.ListActiveVersionsAsync());
     }
 
     [Fact]
@@ -322,6 +414,42 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         Assert.Single(await _fsql.Select<SysAiPrompt>().Where(p => p.PromptKey == seeds.Prompt.PromptKey).ToListAsync());
         Assert.Single(await _fsql.Select<SysAiAgent>().Where(a => a.AgentKey == seeds.Agent.AgentKey).ToListAsync());
     }
+}
+
+internal sealed class FakeAgentKnowledgeStore : IAiAgentKnowledgeStore
+{
+    private readonly Dictionary<long, IReadOnlyList<long>> _refs = [];
+
+    public Task EnsureSchemaAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task ReplaceAsync(long agentVersionId, IReadOnlyCollection<long> knowledgeIds,
+        CancellationToken ct = default)
+    {
+        _refs[agentVersionId] = knowledgeIds.Distinct().Order().ToArray();
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<long>> GetIdsAsync(long agentVersionId, CancellationToken ct = default)
+        => Task.FromResult(_refs.TryGetValue(agentVersionId, out var ids) ? ids : []);
+
+    public Task<IReadOnlyDictionary<long, IReadOnlyList<long>>> GetIdsByVersionsAsync(
+        IReadOnlyCollection<long> agentVersionIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<long, IReadOnlyList<long>>>(agentVersionIds
+            .Where(_refs.ContainsKey).ToDictionary(id => id, id => _refs[id]));
+
+    public Task<bool> IsReferencedAsync(long knowledgeId, CancellationToken ct = default)
+        => Task.FromResult(_refs.Values.Any(ids => ids.Contains(knowledgeId)));
+
+    public Task<IReadOnlyList<long>> ListVersionIdsByKnowledgeAsync(long knowledgeId,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<long>>(_refs.Where(pair => pair.Value.Contains(knowledgeId))
+            .Select(pair => pair.Key).Order().ToArray());
+
+    public Task<IReadOnlyList<long>> ListPublishedKnowledgeIdsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<long>>([]);
+
+    public Task<IReadOnlyList<long>> ListActiveKnowledgeIdsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<long>>(_refs.Values.SelectMany(ids => ids).Distinct().Order().ToArray());
 }
 
 /// <summary>测试侧复用配置归一入口，避免测试自行复制业务规则。</summary>

@@ -124,6 +124,7 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
     async captcha() {
       return client.get<CaptchaResponse>('/auth/code', {
         errorMessageMode: 'none',
+        skipUnauthorizedHandler: true,
         withToken: false,
       });
     },
@@ -149,6 +150,7 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         {
           encrypt: true,
           errorMessageMode: 'none',
+          skipUnauthorizedHandler: true,
           withToken: false,
         },
       );

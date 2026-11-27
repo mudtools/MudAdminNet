@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>会话列表项（GET /ai/session/list；不返回消息正文，避免列表过大）</summary>
@@ -25,4 +27,6 @@ public sealed record AiSessionTurnItem(
 public sealed record AiSessionTurnsResult(
     string SessionId,
     IReadOnlyList<AiSessionTurnItem> Turns,
-    bool HasMore);
+    bool HasMore,
+    [property: JsonIgnore] long? AgentId = null,
+    [property: JsonIgnore] long? AgentVersionId = null);

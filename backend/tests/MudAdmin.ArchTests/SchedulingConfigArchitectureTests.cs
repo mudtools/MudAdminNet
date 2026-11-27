@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Quartz;
 
+using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.SharedKernel.Attributes;
@@ -142,6 +143,7 @@ public sealed class SchedulingConfigArchitectureTests
             typeof(MudAdminJob).Assembly,
             typeof(MudAdmin.Platform.Scheduling.QuartzSchemaInitializer).Assembly,
             typeof(WorkflowModule).Assembly,
+            typeof(AiKnowledgeModule).Assembly,
             typeof(DemoModule).Assembly);
 
     private static IEnumerable<(string Host, string File)> HostConfigFiles()

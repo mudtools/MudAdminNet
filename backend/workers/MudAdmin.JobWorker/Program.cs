@@ -1,10 +1,13 @@
 using System.Globalization;
 
 using MudAdmin.Application;
+using MudAdmin.Ai;
+using MudAdmin.Documents;
 using MudAdmin.Infrastructure;
 using MudAdmin.Infrastructure.Configuration;
 using MudAdmin.Infrastructure.Observability;
 using MudAdmin.Platform.Scheduling;
+using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.Workflow;
 
@@ -56,6 +59,8 @@ MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow
     builder.Environment.EnvironmentName,
     warning => Console.WriteLine($"[配置自检] {warning}"));
 
+builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
+builder.Services.AddMudAdminDocuments(builder.Configuration);
 builder.Services.AddMudAdminApplication();
 builder.Services.AddMediator(options =>
 {
@@ -66,7 +71,8 @@ builder.Services.AddMediator(options =>
 });
 
 // 业务模块（可裁剪）：与 Api 同一清单语义；Worker 无 MVC，不需要 ApplicationPart
-var moduleAssemblies = new[] { DemoModule.Assembly, WorkflowModule.Assembly };
+var moduleAssemblies = new[] { AiKnowledgeModule.Assembly, DemoModule.Assembly, WorkflowModule.Assembly };
+builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 builder.Services.AddMudAdminDemoModule();
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);

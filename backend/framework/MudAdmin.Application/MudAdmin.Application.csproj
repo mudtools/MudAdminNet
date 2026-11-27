@@ -21,6 +21,10 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.UnitTests" />
+  </ItemGroup>
+
 
   <!--
     对象映射：当前模块使用手写投影（可读、可调试、无源生成器耦合）；

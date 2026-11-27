@@ -18,6 +18,18 @@ public sealed class AiModelCatalog(IFreeSql fsql) : IAiModelCatalog
         return model is null ? null : ToItem(model);
     }
 
+    public async Task<IReadOnlyList<AiModelCatalogItem>> ListAsync(IReadOnlyCollection<string> modelKeys,
+        CancellationToken ct = default)
+    {
+        var keys = modelKeys.Distinct().ToArray();
+        if (keys.Length == 0)
+        {
+            return [];
+        }
+        var models = await fsql.Select<SysAiModel>().Where(item => keys.Contains(item.ModelKey)).ToListAsync(ct);
+        return models.Select(ToItem).ToArray();
+    }
+
     public async Task<AiModelCatalogItem?> GetDefaultAsync(string modelType, CancellationToken ct = default)
     {
         var model = await fsql.Select<SysAiModel>()

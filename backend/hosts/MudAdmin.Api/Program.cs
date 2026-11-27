@@ -26,6 +26,7 @@ using MudAdmin.Infrastructure.Configuration;
 using MudAdmin.Infrastructure.Install;
 using MudAdmin.Infrastructure.Observability;
 using MudAdmin.Platform.Scheduling;
+using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.SharedKernel.Options;
@@ -90,7 +91,8 @@ builder.Services.AddControllers(options =>
     options.Filters.Add<GlobalExceptionFilter>();
     options.Filters.Add<PermissionAuthorizationFilter>();
     options.Filters.Add<MudAdmin.Api.Serialization.TranslationResultFilter>();
-}).AddApplicationPart(MudAdmin.Modules.Demo.DemoModule.Assembly)
+}).AddApplicationPart(MudAdmin.Modules.AiKnowledge.AiKnowledgeModule.Assembly)
+    .AddApplicationPart(MudAdmin.Modules.Demo.DemoModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.Workflow.WorkflowModule.Assembly);
 
 // —— OpenAPI：全量 v1 文档 + 源端 5 分组（docs §6.1；v1 保留给契约基线与 plus-ui 全量抓取）——
@@ -118,7 +120,8 @@ builder.Services.AddMediator(options =>
 });
 
 // —— 业务模块（可裁剪）：清单供实体映射/调度扫描共用；新增模块 = 清单加一项 + 一行装配 ——
-var moduleAssemblies = new[] { DemoModule.Assembly, WorkflowModule.Assembly };
+var moduleAssemblies = new[] { AiKnowledgeModule.Assembly, DemoModule.Assembly, WorkflowModule.Assembly };
+builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 builder.Services.AddMudAdminDemoModule();
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 

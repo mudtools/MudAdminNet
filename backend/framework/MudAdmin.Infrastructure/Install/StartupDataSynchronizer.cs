@@ -126,7 +126,8 @@ public sealed partial class StartupDataSynchronizer(
             fsql.CodeFirst.SyncStructure<SysAiPrompt>();
             fsql.CodeFirst.SyncStructure<SysAiAgent>();
             fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
-            fsql.CodeFirst.SyncStructure<AgentKnowledgeRef>();
+            await scope.ServiceProvider.GetRequiredService<IAiAgentKnowledgeStore>()
+                .EnsureSchemaAsync(ct);
 
             var aiSeeds = scope.ServiceProvider.GetRequiredService<AiAssetSeedBundle>();
             await scope.ServiceProvider.GetRequiredService<AiAssetSeedService>()

@@ -3,6 +3,18 @@
     "AiAgentController.Add": [
       "ai:agent:add"
     ],
+    "AiAgentController.Archive": [
+      "ai:agent:archive"
+    ],
+    "AiAgentController.Compare": [
+      "ai:agent:query"
+    ],
+    "AiAgentController.ConfigSchema": [
+      "ai:agent:query"
+    ],
+    "AiAgentController.DiscardDraft": [
+      "ai:agent:remove"
+    ],
     "AiAgentController.Edit": [
       "ai:agent:edit"
     ],
@@ -17,6 +29,9 @@
     ],
     "AiAgentController.Remove": [
       "ai:agent:remove"
+    ],
+    "AiAgentController.Rollback": [
+      "ai:agent:rollback"
     ],
     "AiAgentController.SaveDraft": [
       "ai:agent:add"
@@ -47,6 +62,45 @@
     ],
     "AiChatController.SavePreference": [
       "ai:chat:use"
+    ],
+    "AiKnowledgeController.Add": [
+      "ai:knowledge:add"
+    ],
+    "AiKnowledgeController.Content": [
+      "ai:knowledge:read"
+    ],
+    "AiKnowledgeController.Delete": [
+      "ai:knowledge:remove"
+    ],
+    "AiKnowledgeController.DeleteDocument": [
+      "ai:knowledge:document:remove"
+    ],
+    "AiKnowledgeController.Documents": [
+      "ai:knowledge:document:list"
+    ],
+    "AiKnowledgeController.EmbeddingModels": [
+      "ai:knowledge:list"
+    ],
+    "AiKnowledgeController.Get": [
+      "ai:knowledge:query"
+    ],
+    "AiKnowledgeController.List": [
+      "ai:knowledge:list"
+    ],
+    "AiKnowledgeController.References": [
+      "ai:knowledge:reference:list"
+    ],
+    "AiKnowledgeController.Reprocess": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeController.SetStatus": [
+      "ai:knowledge:status"
+    ],
+    "AiKnowledgeController.Update": [
+      "ai:knowledge:edit"
+    ],
+    "AiKnowledgeController.Upload": [
+      "ai:knowledge:document:upload"
     ],
     "AiModelController.Add": [
       "ai:model:add"
@@ -1293,11 +1347,25 @@
   },
   "codes": [
     "ai:agent:add",
+    "ai:agent:archive",
     "ai:agent:edit",
     "ai:agent:publish",
     "ai:agent:query",
     "ai:agent:remove",
+    "ai:agent:rollback",
     "ai:chat:use",
+    "ai:knowledge:add",
+    "ai:knowledge:document:list",
+    "ai:knowledge:document:remove",
+    "ai:knowledge:document:reprocess",
+    "ai:knowledge:document:upload",
+    "ai:knowledge:edit",
+    "ai:knowledge:list",
+    "ai:knowledge:query",
+    "ai:knowledge:read",
+    "ai:knowledge:reference:list",
+    "ai:knowledge:remove",
+    "ai:knowledge:status",
     "ai:model:add",
     "ai:model:edit",
     "ai:model:list",

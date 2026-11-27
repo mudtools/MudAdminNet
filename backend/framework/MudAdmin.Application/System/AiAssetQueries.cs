@@ -21,3 +21,6 @@ public sealed record GetSysAiAgentQuery(long Id) : IQuery<SysAiAgentVo?>;
 public sealed record GetSysAiAgentVersionsQuery(long AgentId) : IQuery<IReadOnlyList<SysAiAgentVersionVo>>;
 
 public sealed record GetSysAiAgentVersionQuery(long Id) : IQuery<SysAiAgentVersionVo?>;
+
+public sealed record GetSysAiAgentVersionCompareQuery(long BaseVersionId, long TargetVersionId)
+    : IQuery<SysAiAgentVersionCompareResult>;

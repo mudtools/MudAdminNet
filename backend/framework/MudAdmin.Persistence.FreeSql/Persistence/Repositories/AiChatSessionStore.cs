@@ -297,7 +297,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
                     citations.Count > 0 ? citations : null);
             })
             .ToList();
-        return new AiSessionTurnsResult(sessionId, turns, hasMore);
+        return new AiSessionTurnsResult(sessionId, turns, hasMore, session.AgentId, session.AgentVersionId);
     }
 
     /// <summary>取最近 <paramref name="maxTurns"/> 轮（消息级），按时间正序返回</summary>

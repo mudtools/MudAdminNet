@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
@@ -16,7 +17,7 @@ internal static class AiAgentConfigCodec
         try
         {
             config = !string.IsNullOrWhiteSpace(body.ConfigJson)
-                ? AiAgentConfigJson.Deserialize<AiAgentDraftConfig>(body.ConfigJson)
+                ? DeserializeDraft(body.ConfigJson)
                 : body.Config ?? throw new ServiceException("智能体配置不能为空");
         }
         catch (JsonException ex)
@@ -33,13 +34,37 @@ internal static class AiAgentConfigCodec
         return (json, AiAgentConfigJson.ComputeHash(json));
     }
 
+    public static (string Json, string Hash) SerializeDraft(AiAgentDraftConfig config,
+        AiAgentPromptSnapshot? frozenPrompt)
+    {
+        var normalized = Normalize(config, config.Knowledge?.Ids);
+        var (json, hash) = SerializeDraft(normalized);
+        if (frozenPrompt is null || normalized.Prompt is null
+            || !string.Equals(normalized.Prompt.PromptKey, frozenPrompt.PromptKey, StringComparison.Ordinal)
+            || normalized.Prompt.Version != frozenPrompt.Version)
+        {
+            return (json, hash);
+        }
+
+        var node = JsonNode.Parse(json) as JsonObject
+                   ?? throw new ServiceException("智能体配置必须是 JSON 对象");
+        var prompt = node["prompt"] as JsonObject ?? new JsonObject();
+        prompt["content"] = frozenPrompt.Content;
+        node["prompt"] = prompt;
+        json = node.ToJsonString();
+        return (json, AiAgentConfigJson.ComputeHash(json));
+    }
+
     public static (string Json, string Hash) Freeze(AiAgentDraftConfig draft, SysAiPrompt prompt)
+        => Freeze(draft, new AiAgentPromptSnapshot(prompt.PromptKey, prompt.Version ?? 1, prompt.Content));
+
+    public static (string Json, string Hash) Freeze(AiAgentDraftConfig draft, AiAgentPromptSnapshot prompt)
     {
         var config = Normalize(draft, draft.Knowledge?.Ids);
         var snapshot = new AiAgentSnapshot(
             config.Mode,
             config.ModelKey,
-            new AiAgentPromptSnapshot(prompt.PromptKey, prompt.Version ?? 1, prompt.Content),
+            prompt,
             config.Parameters ?? new AiAgentModelParameters(),
             config.Knowledge is null
                 ? new AiAgentKnowledgeConfig()
@@ -49,6 +74,33 @@ internal static class AiAgentConfigCodec
             config.Basic ?? new AiAgentBasicConfig());
         var json = AiAgentConfigJson.Serialize(snapshot);
         return (json, AiAgentConfigJson.ComputeHash(json));
+    }
+
+    public static AiAgentPromptSnapshot? GetFrozenPrompt(string json)
+    {
+        try
+        {
+            var snapshot = AiAgentConfigJson.Deserialize<AiAgentSnapshot>(json);
+            return string.IsNullOrEmpty(snapshot.Prompt?.Content) ? null : snapshot.Prompt;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static AiAgentDraftConfig DeserializeDraft(string json)
+    {
+        if (GetFrozenPrompt(json) is null)
+        {
+            return AiAgentConfigJson.Deserialize<AiAgentDraftConfig>(json);
+        }
+
+        var node = JsonNode.Parse(json) as JsonObject
+                   ?? throw new JsonException("智能体配置必须是 JSON 对象");
+        var prompt = node["prompt"] as JsonObject;
+        prompt?.Remove("content");
+        return AiAgentConfigJson.Deserialize<AiAgentDraftConfig>(node.ToJsonString());
     }
 
     private static AiAgentDraftConfig Normalize(AiAgentDraftConfig config, IReadOnlyList<long>? knowledgeIds)
@@ -108,11 +160,16 @@ internal static class AiAgentConfigCodec
     private static AiAgentKnowledgeConfig NormalizeKnowledge(AiAgentKnowledgeConfig knowledge,
         IReadOnlyList<long>? knowledgeIds)
     {
-        var ids = (knowledgeIds ?? knowledge.Ids ?? []).Where(id => id > 0).Distinct().ToArray();
-        if (ids.Length > 100)
+        var sourceIds = knowledgeIds ?? knowledge.Ids ?? [];
+        if (sourceIds.Count > 100)
         {
             throw new ServiceException("单个智能体最多引用 100 个知识库");
         }
+        if (sourceIds.Any(id => id <= 0))
+        {
+            throw new ServiceException("知识库标识必须大于零");
+        }
+        var ids = sourceIds.Distinct().Order().ToArray();
         var recall = knowledge.Recall?.Trim().ToLowerInvariant() ?? "auto";
         if (recall is not ("auto" or "always" or "off"))
         {
@@ -148,24 +205,29 @@ internal static class AiAgentConfigCodec
     private static AiAgentSkillsConfig NormalizeSkills(AiAgentSkillsConfig skills)
         => skills with
         {
-            ToolNames = NormalizeNames(skills.ToolNames, 100, "工具"),
-            McpServerIds = NormalizeNames(skills.McpServerIds, 100, "MCP 服务")
+            ToolNames = NormalizeNames(skills.ToolNames, 100, 100, "工具"),
+            McpServerIds = NormalizeNames(skills.McpServerIds, 100, 100, "MCP 服务")
         };
 
-    private static IReadOnlyList<string>? NormalizeNames(IReadOnlyList<string>? values, int maxLength, string label)
+    private static IReadOnlyList<string>? NormalizeNames(IReadOnlyList<string>? values, int maxCount,
+        int maxItemLength, string label)
     {
         if (values is null)
         {
             return null;
         }
+        if (values.Count > maxCount)
+        {
+            throw new ServiceException($"{label}最多 {maxCount} 项");
+        }
+        if (values.Any(value => value is null || value.Length > maxItemLength))
+        {
+            throw new ServiceException($"{label}单项不能超过 {maxItemLength} 个字符");
+        }
         var normalized = values.Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value.Trim())
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        if (normalized.Length > maxLength || normalized.Any(value => value.Length > 100))
-        {
-            throw new ServiceException($"{label}标识数量或长度超出限制");
-        }
         return normalized.Length == 0 ? null : normalized;
     }
 
@@ -175,16 +237,8 @@ internal static class AiAgentConfigCodec
         {
             throw new ServiceException("开场白不能超过 2000 个字符");
         }
-        var questions = NormalizeNames(basic.OpenQuestions, 20, "开场问题");
-        if (questions?.Any(value => value.Length > 500) == true)
-        {
-            throw new ServiceException("开场问题不能超过 500 个字符");
-        }
-        var commands = NormalizeNames(basic.Commands, 20, "快捷命令");
-        if (commands?.Any(value => value.Length > 100) == true)
-        {
-            throw new ServiceException("快捷命令不能超过 100 个字符");
-        }
+        var questions = NormalizeNames(basic.OpenQuestions, 20, 500, "开场问题");
+        var commands = NormalizeNames(basic.Commands, 20, 100, "快捷命令");
         if (basic.BackgroundImg?.Length > 500)
         {
             throw new ServiceException("背景图地址不能超过 500 个字符");

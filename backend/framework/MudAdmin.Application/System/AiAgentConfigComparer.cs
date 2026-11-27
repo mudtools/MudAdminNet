@@ -1,0 +1,151 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+using MudAdmin.Api.Contracts.Dtos.System;
+using MudAdmin.SharedKernel.Exceptions;
+
+namespace MudAdmin.Application.System;
+
+/// <summary>按稳定 JSON Path 比较智能体配置；对象属性无序，数组作为整体值。</summary>
+public static class AiAgentConfigComparer
+{
+    private static readonly Regex IdentifierPattern = new("^[A-Za-z_$][A-Za-z0-9_$]*$", RegexOptions.Compiled);
+
+    public static IReadOnlyList<SysAiAgentConfigDiff> Compare(string baseJson, string targetJson)
+    {
+        var baseNode = Parse(baseJson);
+        var targetNode = Parse(targetJson);
+        var differences = new List<SysAiAgentConfigDiff>();
+        CompareNode(baseNode, targetNode, "$", differences);
+        return differences.OrderBy(item => item.Path, StringComparer.Ordinal).ToArray();
+    }
+
+    public static IReadOnlyList<SysAiAgentConfigDiff> CompareVersions(string baseJson, string targetJson,
+        IReadOnlyList<long> baseKnowledgeIds, IReadOnlyList<long> targetKnowledgeIds)
+    {
+        var baseNode = ParseObject(baseJson);
+        var targetNode = ParseObject(targetJson);
+        var basePrompt = baseNode["prompt"] as JsonObject;
+        var targetPrompt = targetNode["prompt"] as JsonObject;
+        var baseFrozen = basePrompt?["content"] is not null;
+        var targetFrozen = targetPrompt?["content"] is not null;
+        if (baseFrozen != targetFrozen)
+        {
+            basePrompt?.Remove("content");
+            targetPrompt?.Remove("content");
+        }
+
+        SetKnowledgeIds(baseNode, baseKnowledgeIds);
+        SetKnowledgeIds(targetNode, targetKnowledgeIds);
+        var differences = new List<SysAiAgentConfigDiff>();
+        CompareNode(baseNode, targetNode, "$", differences);
+        return differences.OrderBy(item => item.Path, StringComparer.Ordinal).ToArray();
+    }
+
+    private static JsonObject ParseObject(string json)
+        => Parse(json) as JsonObject ?? throw new ServiceException("智能体配置必须是 JSON 对象");
+
+    private static void SetKnowledgeIds(JsonObject config, IReadOnlyList<long> knowledgeIds)
+    {
+        var knowledge = config["knowledge"] as JsonObject ?? new JsonObject();
+        knowledge["ids"] = new JsonArray(knowledgeIds.Distinct().Order()
+            .Select(id => JsonValue.Create(id.ToString(CultureInfo.InvariantCulture))).ToArray());
+        config["knowledge"] = knowledge;
+    }
+
+    private static JsonNode Parse(string json)
+    {
+        try
+        {
+            return JsonNode.Parse(json) ?? throw new JsonException("配置 JSON 不能为空");
+        }
+        catch (JsonException ex)
+        {
+            throw new ServiceException($"智能体配置 JSON 不合法：{ex.Message}");
+        }
+    }
+
+    private static void CompareNode(JsonNode? baseNode, JsonNode? targetNode, string path,
+        ICollection<SysAiAgentConfigDiff> differences)
+    {
+        if (SemanticEqual(baseNode, targetNode))
+        {
+            return;
+        }
+
+        if (baseNode is JsonObject baseObject && targetNode is JsonObject targetObject)
+        {
+            foreach (var name in baseObject.Select(item => item.Key)
+                         .Union(targetObject.Select(item => item.Key), StringComparer.Ordinal)
+                         .OrderBy(item => item, StringComparer.Ordinal))
+            {
+                var childPath = PropertyPath(path, name);
+                var hasBase = baseObject.TryGetPropertyValue(name, out var baseValue);
+                var hasTarget = targetObject.TryGetPropertyValue(name, out var targetValue);
+                if (!hasBase)
+                {
+                    differences.Add(new SysAiAgentConfigDiff(childPath, "added", null, ToElement(targetValue)));
+                }
+                else if (!hasTarget)
+                {
+                    differences.Add(new SysAiAgentConfigDiff(childPath, "removed", ToElement(baseValue), null));
+                }
+                else
+                {
+                    CompareNode(baseValue, targetValue, childPath, differences);
+                }
+            }
+            return;
+        }
+
+        differences.Add(new SysAiAgentConfigDiff(path, "changed", ToElement(baseNode), ToElement(targetNode)));
+    }
+
+    private static bool SemanticEqual(JsonNode? left, JsonNode? right)
+    {
+        if (left is null || right is null)
+        {
+            return left is null && right is null;
+        }
+        if (left is JsonObject leftObject && right is JsonObject rightObject)
+        {
+            return leftObject.Count == rightObject.Count
+                   && leftObject.All(item => rightObject.TryGetPropertyValue(item.Key, out var value)
+                                              && SemanticEqual(item.Value, value));
+        }
+        if (left is JsonArray leftArray && right is JsonArray rightArray)
+        {
+            return leftArray.Count == rightArray.Count
+                   && leftArray.Zip(rightArray).All(pair => SemanticEqual(pair.First, pair.Second));
+        }
+        if (left is JsonValue leftValue && right is JsonValue rightValue)
+        {
+            var kind = leftValue.GetValueKind();
+            if (kind != rightValue.GetValueKind())
+            {
+                return false;
+            }
+            return kind switch
+            {
+                JsonValueKind.True => leftValue.GetValue<bool>() == rightValue.GetValue<bool>(),
+                JsonValueKind.False => leftValue.GetValue<bool>() == rightValue.GetValue<bool>(),
+                JsonValueKind.String => string.Equals(leftValue.GetValue<string>(), rightValue.GetValue<string>(),
+                    StringComparison.Ordinal),
+                JsonValueKind.Number => decimal.Parse(leftValue.ToJsonString(), CultureInfo.InvariantCulture)
+                                        == decimal.Parse(rightValue.ToJsonString(), CultureInfo.InvariantCulture),
+                _ => true
+            };
+        }
+        return false;
+    }
+
+    private static string PropertyPath(string parent, string property)
+        => IdentifierPattern.IsMatch(property)
+            ? $"{parent}.{property}"
+            : $"{parent}['{property.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal)}']";
+
+    private static JsonElement? ToElement(JsonNode? node)
+        => node is null ? null : JsonSerializer.SerializeToElement(node);
+}

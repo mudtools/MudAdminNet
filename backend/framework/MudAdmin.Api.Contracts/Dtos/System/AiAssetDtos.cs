@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using MudAdmin.Api.Contracts.Ai;
 
 namespace MudAdmin.Api.Contracts.Dtos.System;
@@ -112,3 +114,36 @@ public sealed class SysAiAgentPublishBo
     public long AgentVersionId { get; set; }
     public int Version { get; set; }
 }
+
+public sealed class SysAiAgentRollbackBo
+{
+    public long SourceVersionId { get; set; }
+    public int AgentVersion { get; set; }
+}
+
+public sealed class SysAiAgentArchiveBo
+{
+    public long AgentVersionId { get; set; }
+    public int Version { get; set; }
+}
+
+public sealed class SysAiAgentDiscardDraftBo
+{
+    public long AgentVersionId { get; set; }
+    public int Version { get; set; }
+}
+
+public sealed record SysAiAgentConfigDiff(
+    string Path,
+    string Type,
+    JsonElement? Before,
+    JsonElement? After);
+
+public sealed record SysAiAgentVersionCompareResult(
+    long BaseVersionId,
+    int BaseVersionNo,
+    string BaseConfigHash,
+    long TargetVersionId,
+    int TargetVersionNo,
+    string TargetConfigHash,
+    IReadOnlyList<SysAiAgentConfigDiff> Differences);

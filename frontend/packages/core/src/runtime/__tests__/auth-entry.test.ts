@@ -21,6 +21,7 @@ describe('createAuthEntryApi', () => {
 
     expect(post).toHaveBeenCalledWith('/auth/entry/config', body, {
       errorMessageMode: 'none',
+      skipUnauthorizedHandler: true,
       withToken: false,
     });
   });
@@ -53,6 +54,7 @@ describe('createAuthEntryApi', () => {
 
     expect(post).toHaveBeenCalledWith('/auth/entry/exchange', body, {
       errorMessageMode: 'none',
+      skipUnauthorizedHandler: true,
       withToken: false,
     });
   });

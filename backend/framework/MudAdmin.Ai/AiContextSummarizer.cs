@@ -2,6 +2,7 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
 namespace MudAdmin.Ai;

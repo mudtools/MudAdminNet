@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import type { AiAgentDraftConfig } from '@/api/ai/agent/model';
+import type {
+  AiAgentConfigSchema,
+  AiAgentDraftConfig,
+} from '@/api/ai/agent/model';
 import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -7,6 +10,7 @@ import type { FormInstance } from 'antdv-next';
 import { computed, ref } from 'vue';
 
 import {
+  aiAgentConfigSchema,
   aiAgentInfo,
   aiAgentSaveDraft,
   aiAgentUpdateDraft,
@@ -29,11 +33,14 @@ const emit = defineEmits<{ reload: [] }>();
 
 type FormData = {
   agentKey: string;
+  backgroundImg: string;
   commands: string[];
   description: string;
+  knowledgeIds: ID[];
   maxContextChars: number;
   maxMessages: number;
   maxOutputTokens: null | number;
+  mcpServerIds: string[];
   modelKey: string;
   name: string;
   noHitReply: string;
@@ -57,6 +64,7 @@ type FormData = {
 function getDefaultValues(): FormData {
   return {
     agentKey: '',
+    backgroundImg: '',
     name: '',
     description: '',
     status: '0',
@@ -66,6 +74,8 @@ function getDefaultValues(): FormData {
     temperature: null,
     topP: null,
     maxOutputTokens: null,
+    knowledgeIds: [],
+    mcpServerIds: [],
     recall: 'auto',
     topK: 5,
     threshold: 0.2,
@@ -97,6 +107,27 @@ const assetVersion = ref<number>();
 const modelOptions = ref<{ label: string; value: string }[]>([]);
 const promptOptions = ref<{ label: string; value: string }[]>([]);
 const toolOptions = ref<{ label: string; value: string }[]>([]);
+const configSchema = ref<AiAgentConfigSchema>();
+
+function schemaProperty(...path: string[]) {
+  let current = configSchema.value;
+  for (const key of path) {
+    current = current?.properties?.[key];
+  }
+  return current;
+}
+
+const recallOptions = computed(() =>
+  (
+    schemaProperty('knowledge', 'recall')?.enum ?? ['auto', 'always', 'off']
+  ).map((value) => ({ label: String(value), value: String(value) })),
+);
+
+const topPMin = computed(
+  () =>
+    (schemaProperty('parameters', 'topP')?.exclusiveMinimum ?? 0) +
+    Number.EPSILON,
+);
 
 const title = computed(() =>
   isUpdate.value ? '编辑智能体配置' : '新增智能体',
@@ -116,59 +147,136 @@ const formRules: AntdFormRules<FormData> = {
   ],
   modelKey: [{ required: true, message: '请选择模型' }],
   promptKey: [{ required: true, message: '请选择提示词' }],
-  maxContextChars: [
+  openQuestions: [
     {
-      type: 'number',
-      message: '上下文字符预算必须在 1000–1000000 之间',
-      min: 1000,
-      max: 1_000_000,
-      trigger: 'change',
+      validator: async (_rule, value: string[]) => {
+        const schema = schemaProperty('basic', 'openQuestions');
+        if (
+          (value?.length ?? 0) > (schema?.maxItems ?? 20) ||
+          value?.some((item) => item.length > (schema?.items?.maxLength ?? 500))
+        ) {
+          throw new Error(
+            `开场问题最多 ${schema?.maxItems ?? 20} 项，每项不能超过 ${schema?.items?.maxLength ?? 500} 个字符`,
+          );
+        }
+      },
+    },
+  ],
+  commands: [
+    {
+      validator: async (_rule, value: string[]) => {
+        const schema = schemaProperty('basic', 'commands');
+        if (
+          (value?.length ?? 0) > (schema?.maxItems ?? 20) ||
+          value?.some((item) => item.length > (schema?.items?.maxLength ?? 100))
+        ) {
+          throw new Error(
+            `快捷指令最多 ${schema?.maxItems ?? 20} 项，每项不能超过 ${schema?.items?.maxLength ?? 100} 个字符`,
+          );
+        }
+      },
+    },
+  ],
+  toolNames: [
+    {
+      validator: async (_rule, value: string[]) => {
+        const schema = schemaProperty('skills', 'toolNames');
+        if (
+          (value?.length ?? 0) > (schema?.maxItems ?? 100) ||
+          value?.some((item) => item.length > (schema?.items?.maxLength ?? 100))
+        ) {
+          throw new Error(
+            `工具最多 ${schema?.maxItems ?? 100} 项，每项标识不能超过 ${schema?.items?.maxLength ?? 100} 个字符`,
+          );
+        }
+      },
     },
   ],
 };
 
+const contextRules = computed(() => {
+  const schema = schemaProperty('orchestration', 'maxContextChars');
+  return [
+    {
+      type: 'number' as const,
+      message: `上下文字符预算必须在 ${schema?.minimum ?? 1000}–${schema?.maximum ?? 1_000_000} 之间`,
+      min: schema?.minimum ?? 1000,
+      max: schema?.maximum ?? 1_000_000,
+      trigger: 'change' as const,
+    },
+  ];
+});
+
 async function loadOptions() {
-  const [models, prompts, tools] = await Promise.all([
+  const [models, prompts, tools, schema] = await Promise.allSettled([
     aiModelList({ pageSize: 200, status: '0' }),
     aiPromptList({ pageSize: 200 }),
     getAiToolList(),
+    aiAgentConfigSchema(),
   ]);
-  modelOptions.value = (models?.rows ?? []).map((item) => ({
-    label: `${item.displayName}（${item.modelKey}）`,
-    value: item.modelKey,
-  }));
-  promptOptions.value = (prompts?.rows ?? []).map((item) => ({
-    label: `${item.name}（${item.promptKey}）`,
-    value: item.promptKey,
-  }));
-  toolOptions.value = (tools?.items ?? []).map((item) => ({
-    label: item.description ? `${item.name} - ${item.description}` : item.name,
-    value: item.name,
-  }));
+  if (schema.status === 'fulfilled') {
+    configSchema.value = schema.value;
+  }
+  if (models.status === 'fulfilled') {
+    modelOptions.value = (models.value?.rows ?? []).map((item) => ({
+      label: `${item.displayName}（${item.modelKey}）`,
+      value: item.modelKey,
+    }));
+  }
+  if (prompts.status === 'fulfilled') {
+    promptOptions.value = (prompts.value?.rows ?? []).map((item) => ({
+      label: `${item.name}（${item.promptKey}）`,
+      value: item.promptKey,
+    }));
+  }
+  if (tools.status === 'fulfilled') {
+    toolOptions.value = (tools.value?.items ?? []).map((item) => ({
+      label: item.description
+        ? `${item.name} - ${item.description}`
+        : item.name,
+      value: item.name,
+    }));
+  }
+  if (
+    [models, prompts, tools, schema].some(
+      (result) => result.status === 'rejected',
+    )
+  ) {
+    window.message.warning('部分关联资产或配置约束读取失败，已保留当前配置');
+  }
 }
 
 /** 快照/草稿 JSON → 扁平表单（缺字段回退默认值，避免历史配置缺键导致整表空白） */
-function applyConfig(json: string | undefined) {
+function applyConfig(json: string | undefined, knowledgeIds?: ID[]) {
   const defaults = getDefaultValues();
+  const parentFields = {
+    agentKey: formData.value.agentKey,
+    name: formData.value.name,
+    description: formData.value.description,
+    status: formData.value.status,
+  };
   if (!json) {
-    formData.value = defaults;
+    formData.value = { ...defaults, ...parentFields };
     return;
   }
   let config: AiAgentDraftConfig;
   try {
     config = JSON.parse(json) as AiAgentDraftConfig;
   } catch {
-    formData.value = defaults;
+    formData.value = { ...defaults, ...parentFields };
     return;
   }
   formData.value = {
     ...defaults,
+    ...parentFields,
     modelKey: config.modelKey ?? '',
     promptKey: config.prompt?.promptKey ?? '',
     promptVersion: config.prompt?.version ?? null,
     temperature: config.parameters?.temperature ?? null,
     topP: config.parameters?.topP ?? null,
     maxOutputTokens: config.parameters?.maxOutputTokens ?? null,
+    knowledgeIds: knowledgeIds ?? config.knowledge?.ids ?? [],
+    mcpServerIds: config.skills?.mcpServerIds ?? [],
     recall: config.knowledge?.recall ?? defaults.recall,
     topK: config.knowledge?.topK ?? defaults.topK,
     threshold: config.knowledge?.threshold ?? defaults.threshold,
@@ -179,12 +287,18 @@ function applyConfig(json: string | undefined) {
     maxContextChars:
       config.orchestration?.maxContextChars ?? defaults.maxContextChars,
     openScript: config.basic?.openScript ?? '',
+    backgroundImg: config.basic?.backgroundImg ?? '',
     openQuestions: config.basic?.openQuestions ?? [],
     commands: config.basic?.commands ?? [],
     questionRecommendEnabled: config.basic?.questionRecommend?.enabled ?? true,
     questionRecommendPrompt: config.basic?.questionRecommend?.prompt ?? '',
     webSearch: config.basic?.webSearch ?? false,
   };
+}
+
+// 提示词版本只对当前标识有效，切换提示词后由发布时重新解析。
+function resetPromptVersion() {
+  formData.value.promptVersion = null;
 }
 
 /** 扁平表单 → 后端 AiAgentDraftConfig（mode 固定 single：运行时不支持其它值） */
@@ -208,9 +322,11 @@ function buildConfig(): AiAgentDraftConfig {
       threshold: data.threshold,
       rerankModelKey: data.rerankModelKey.trim() || null,
       noHitReply: data.noHitReply.trim() || null,
+      ids: data.knowledgeIds,
     },
     skills: {
       toolNames: data.toolNames,
+      mcpServerIds: data.mcpServerIds,
     },
     orchestration: {
       maxMessages: data.maxMessages,
@@ -218,6 +334,7 @@ function buildConfig(): AiAgentDraftConfig {
     },
     basic: {
       openScript: data.openScript.trim() || null,
+      backgroundImg: data.backgroundImg.trim() || null,
       openQuestions: data.openQuestions,
       commands: data.commands,
       questionRecommend: {
@@ -259,11 +376,11 @@ const [BasicModal, modalApi] = useVbenModal({
           const draft = await aiAgentVersionInfo(agent.draftVersionId);
           agentVersionId.value = draft?.id;
           draftVersion.value = draft?.version ?? undefined;
-          applyConfig(draft?.configJson);
+          applyConfig(draft?.configJson, draft?.knowledgeIds);
         } else if (agent?.publishedVersionId) {
           // 无草稿（首次发布后/内置资产）：以已发布快照为初始值，保存时由后端新建下一版草稿
           const published = await aiAgentVersionInfo(agent.publishedVersionId);
-          applyConfig(published?.configJson);
+          applyConfig(published?.configJson, published?.knowledgeIds);
         }
       } else {
         isUpdate.value = false;
@@ -286,9 +403,10 @@ async function handleConfirm() {
     const base = {
       agentKey: data.agentKey.trim(),
       name: data.name.trim(),
-      description: data.description.trim() || null,
+      description: data.description.trim(),
       status: data.status,
       config: buildConfig(),
+      knowledgeIds: data.knowledgeIds.length > 0 ? data.knowledgeIds : null,
     };
     if (isUpdate.value) {
       await aiAgentUpdateDraft({
@@ -392,6 +510,7 @@ async function handleConfirm() {
           allow-clear
           placeholder="请选择提示词"
           show-search
+          @change="resetPromptVersion"
         />
       </FormItem>
       <FormItem
@@ -402,7 +521,8 @@ async function handleConfirm() {
         <FormInputNumber
           v-model:value="formData.promptVersion"
           class="w-full"
-          :min="1"
+          :max="schemaProperty('prompt', 'version')?.maximum ?? 2_147_483_647"
+          :min="schemaProperty('prompt', 'version')?.minimum ?? 1"
         />
       </FormItem>
 
@@ -413,8 +533,8 @@ async function handleConfirm() {
         <FormInputNumber
           v-model:value="formData.temperature"
           class="w-full"
-          :max="2"
-          :min="0"
+          :max="schemaProperty('parameters', 'temperature')?.maximum ?? 2"
+          :min="schemaProperty('parameters', 'temperature')?.minimum ?? 0"
           :step="0.1"
         />
       </FormItem>
@@ -422,8 +542,8 @@ async function handleConfirm() {
         <FormInputNumber
           v-model:value="formData.topP"
           class="w-full"
-          :max="1"
-          :min="0.01"
+          :max="schemaProperty('parameters', 'topP')?.maximum ?? 1"
+          :min="topPMin"
           :step="0.05"
         />
       </FormItem>
@@ -431,7 +551,11 @@ async function handleConfirm() {
         <FormInputNumber
           v-model:value="formData.maxOutputTokens"
           class="w-full"
-          :min="1"
+          :max="
+            schemaProperty('parameters', 'maxOutputTokens')?.maximum ??
+            1_000_000
+          "
+          :min="schemaProperty('parameters', 'maxOutputTokens')?.minimum ?? 1"
         />
       </FormItem>
 
@@ -439,36 +563,38 @@ async function handleConfirm() {
       <FormItem
         label="关联知识库"
         name="knowledgeIds"
-        extra="当前版本未提供知识库管理模块，该字段不可配置；召回阈值对已接入知识库的部署生效"
+        extra="当前设计器保留已有知识引用；新增或调整绑定请后续使用知识库配置"
       >
         <FormSelect
           disabled
           mode="multiple"
-          :options="[]"
-          placeholder="暂不支持（无知识库模块）"
+          :value="formData.knowledgeIds"
+          :options="
+            formData.knowledgeIds.map((id) => ({
+              label: `知识库 #${id}`,
+              value: id,
+            }))
+          "
+          placeholder="暂无关联知识库"
         />
       </FormItem>
       <FormItem label="召回策略" name="recall">
-        <FormInput
-          v-model:value="formData.recall"
-          :maxlength="20"
-          placeholder="auto"
-        />
+        <FormSelect v-model:value="formData.recall" :options="recallOptions" />
       </FormItem>
       <FormItem label="Top K" name="topK">
         <FormInputNumber
           v-model:value="formData.topK"
           class="w-full"
-          :max="50"
-          :min="1"
+          :max="schemaProperty('knowledge', 'topK')?.maximum ?? 50"
+          :min="schemaProperty('knowledge', 'topK')?.minimum ?? 1"
         />
       </FormItem>
       <FormItem label="相似度阈值" name="threshold">
         <FormInputNumber
           v-model:value="formData.threshold"
           class="w-full"
-          :max="1"
-          :min="0"
+          :max="schemaProperty('knowledge', 'threshold')?.maximum ?? 1"
+          :min="schemaProperty('knowledge', 'threshold')?.minimum ?? 0"
           :step="0.05"
         />
       </FormItem>
@@ -476,13 +602,18 @@ async function handleConfirm() {
         <FormInput
           v-model:value="formData.rerankModelKey"
           allow-clear
+          :maxlength="
+            schemaProperty('knowledge', 'rerankModelKey')?.maxLength ?? 50
+          "
           placeholder="留空表示不重排"
         />
       </FormItem>
       <FormItem label="无命中回复" name="noHitReply">
         <TextArea
           v-model:value="formData.noHitReply"
-          :maxlength="500"
+          :maxlength="
+            schemaProperty('knowledge', 'noHitReply')?.maxLength ?? 2000
+          "
           :rows="2"
           allow-clear
         />
@@ -492,11 +623,13 @@ async function handleConfirm() {
       <FormItem
         label="可用工具"
         name="toolNames"
+        :rules="formRules.toolNames"
         extra="实际可见范围还受「工具授权」的角色授权约束"
       >
         <FormSelect
           v-model:value="formData.toolNames"
           mode="multiple"
+          :max-count="schemaProperty('skills', 'toolNames')?.maxItems ?? 100"
           :options="toolOptions"
           allow-clear
           placeholder="留空表示不挂载业务工具"
@@ -507,21 +640,26 @@ async function handleConfirm() {
         <FormInputNumber
           v-model:value="formData.maxMessages"
           class="w-full"
-          :max="200"
-          :min="1"
+          :max="schemaProperty('orchestration', 'maxMessages')?.maximum ?? 200"
+          :min="schemaProperty('orchestration', 'maxMessages')?.minimum ?? 1"
         />
       </FormItem>
       <FormItem
         label="上下文预算"
         name="maxContextChars"
-        :rules="formRules.maxContextChars"
+        :rules="contextRules"
         extra="字符数，1000–1000000"
       >
         <FormInputNumber
           v-model:value="formData.maxContextChars"
           class="w-full"
-          :min="1000"
-          :step="1000"
+          :max="
+            schemaProperty('orchestration', 'maxContextChars')?.maximum ??
+            1_000_000
+          "
+          :min="
+            schemaProperty('orchestration', 'maxContextChars')?.minimum ?? 1000
+          "
         />
       </FormItem>
 
@@ -529,23 +667,39 @@ async function handleConfirm() {
       <FormItem label="开场白" name="openScript">
         <TextArea
           v-model:value="formData.openScript"
-          :maxlength="2000"
+          :maxlength="schemaProperty('basic', 'openScript')?.maxLength ?? 2000"
           :rows="2"
           allow-clear
         />
       </FormItem>
-      <FormItem label="推荐问题" name="openQuestions">
+      <FormItem label="背景图地址" name="backgroundImg">
+        <FormInput
+          v-model:value="formData.backgroundImg"
+          allow-clear
+          :maxlength="
+            schemaProperty('basic', 'backgroundImg')?.maxLength ?? 500
+          "
+          placeholder="留空使用默认背景"
+        />
+      </FormItem>
+      <FormItem
+        label="推荐问题"
+        name="openQuestions"
+        :rules="formRules.openQuestions"
+      >
         <FormSelect
           v-model:value="formData.openQuestions"
           mode="tags"
+          :max-count="schemaProperty('basic', 'openQuestions')?.maxItems ?? 20"
           :options="[]"
           placeholder="输入后回车添加"
         />
       </FormItem>
-      <FormItem label="快捷指令" name="commands">
+      <FormItem label="快捷指令" name="commands" :rules="formRules.commands">
         <FormSelect
           v-model:value="formData.commands"
           mode="tags"
+          :max-count="schemaProperty('basic', 'commands')?.maxItems ?? 20"
           :options="[]"
           placeholder="输入后回车添加"
         />
@@ -556,7 +710,10 @@ async function handleConfirm() {
       <FormItem label="追问推荐提示词" name="questionRecommendPrompt">
         <TextArea
           v-model:value="formData.questionRecommendPrompt"
-          :maxlength="2000"
+          :maxlength="
+            schemaProperty('basic', 'questionRecommend', 'prompt')?.maxLength ??
+            2000
+          "
           :rows="2"
           allow-clear
         />

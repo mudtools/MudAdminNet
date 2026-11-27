@@ -1,0 +1,162 @@
+namespace MudAdmin.Api.Contracts.Ai;
+
+/// <summary>服务端历史与知识检索共用的最小消息结构。</summary>
+public sealed record AiChatHistoryMessage(string Role, string Content);
+
+public static class AiKnowledgeStatus
+{
+    public const string Enabled = "0";
+    public const string Disabled = "1";
+}
+
+public static class AiKnowledgeDocumentStatus
+{
+    public const string Pending = "Pending";
+    public const string Processing = "Processing";
+    public const string Ready = "Ready";
+    public const string Failed = "Failed";
+}
+
+public sealed record AiVectorCollectionSpec(string Name, int Dimension, string Distance = "Cosine");
+
+public sealed record AiVectorRecord(
+    string Id,
+    long KnowledgeId,
+    long DocumentId,
+    long ChunkId,
+    ReadOnlyMemory<float> Vector);
+
+public sealed record AiVectorFilter(
+    IReadOnlyCollection<long> KnowledgeIds,
+    IReadOnlyCollection<long>? DocumentIds = null);
+
+public sealed record AiVectorMatch(
+    string Id,
+    long KnowledgeId,
+    long DocumentId,
+    long ChunkId,
+    double Score);
+
+/// <summary>可插拔向量存储；M1 仅 BuiltIn，外部适配器交付前不得静默回退。</summary>
+public interface IVectorStore
+{
+    string Provider { get; }
+
+    Task EnsureCollectionAsync(AiVectorCollectionSpec collection, CancellationToken ct = default);
+
+    Task UpsertAsync(string collection, IReadOnlyList<AiVectorRecord> records, CancellationToken ct = default);
+
+    Task DeleteAsync(string collection, IReadOnlyList<string> ids, CancellationToken ct = default);
+
+    Task DeleteByFilterAsync(string collection, AiVectorFilter filter, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AiVectorMatch>> SearchAsync(
+        string collection,
+        ReadOnlyMemory<float> query,
+        int topK,
+        AiVectorFilter filter,
+        CancellationToken ct = default);
+
+    Task<bool> IsHealthyAsync(CancellationToken ct = default);
+}
+
+/// <summary>发布前校验知识引用；返回不存在或已停用的知识库主键。</summary>
+public interface IAiKnowledgeCatalog
+{
+    Task<IReadOnlyList<long>> FindUnavailableAsync(IReadOnlyCollection<long> knowledgeIds,
+        CancellationToken ct = default);
+}
+
+/// <summary>智能体版本知识关系的唯一写入与读取端口。</summary>
+public interface IAiAgentKnowledgeStore
+{
+    Task EnsureSchemaAsync(CancellationToken ct = default);
+
+    Task ReplaceAsync(long agentVersionId, IReadOnlyCollection<long> knowledgeIds,
+        CancellationToken ct = default);
+
+    Task<IReadOnlyList<long>> GetIdsAsync(long agentVersionId, CancellationToken ct = default);
+
+    Task<IReadOnlyDictionary<long, IReadOnlyList<long>>> GetIdsByVersionsAsync(
+        IReadOnlyCollection<long> agentVersionIds, CancellationToken ct = default);
+
+    Task<bool> IsReferencedAsync(long knowledgeId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<long>> ListVersionIdsByKnowledgeAsync(long knowledgeId,
+        CancellationToken ct = default);
+
+    Task<IReadOnlyList<long>> ListPublishedKnowledgeIdsAsync(CancellationToken ct = default);
+
+    Task<IReadOnlyList<long>> ListActiveKnowledgeIdsAsync(CancellationToken ct = default);
+}
+
+public sealed record AiAgentVersionReference(
+    long AgentId,
+    string AgentKey,
+    string AgentName,
+    long AgentVersionId,
+    int VersionNo,
+    string Status);
+
+/// <summary>核心域向知识模块提供的智能体版本只读目录。</summary>
+public interface IAiAgentVersionDirectory
+{
+    Task<bool> IsActiveAsync(long agentVersionId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<long>> ListPublishedVersionIdsAsync(CancellationToken ct = default);
+
+    Task<IReadOnlyList<long>> ListActiveVersionIdsAsync(CancellationToken ct = default);
+
+    Task<IReadOnlyList<AiAgentVersionReference>> ListActiveVersionsAsync(CancellationToken ct = default);
+}
+
+public sealed record AiKnowledgeIndexChunk(
+    int ChunkNo,
+    string Content,
+    int TokenCount,
+    ReadOnlyMemory<float> Vector);
+
+/// <summary>索引租约；完成和失败必须携带相同 LeaseUntil，以 fencing 过期抢占者的迟到写入。</summary>
+public sealed record AiKnowledgeIndexLease(
+    long DocumentId,
+    long KnowledgeId,
+    long OssId,
+    string FileName,
+    string? ContentType,
+    long FileSize,
+    int Generation,
+    int Attempts,
+    DateTime LeaseUntil);
+
+public sealed record AiKnowledgeRetrievalRequest(
+    long UserId,
+    long AgentId,
+    long AgentVersionId,
+    string Question,
+    IReadOnlyList<long> KnowledgeIds,
+    AiAgentKnowledgeConfig Config,
+    int MaxContextChars = 24_000);
+
+public sealed record AiKnowledgeRetrievalResult(
+    IReadOnlyList<AiChatHistoryMessage> ContextMessages,
+    IReadOnlyList<AiChatCitation> Citations);
+
+/// <summary>对话运行时通过 Contracts 消费知识检索，不直接引用知识模块。</summary>
+public interface IKnowledgeRetriever
+{
+    Task<AiKnowledgeRetrievalResult> RetrieveAsync(AiKnowledgeRetrievalRequest request,
+        CancellationToken ct = default);
+}
+
+public sealed record AiKnowledgeFileContent(
+    long OssId,
+    string FileName,
+    string? ContentType,
+    Stream Content);
+
+/// <summary>原文读取先校验当前用户能否通过已发布智能体访问该知识库。</summary>
+public interface IAiKnowledgeContentReader
+{
+    Task<AiKnowledgeFileContent?> GetForUserAsync(long userId, bool isAdmin, long knowledgeId,
+        long documentId, CancellationToken ct = default);
+}

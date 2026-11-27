@@ -6,11 +6,11 @@ using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.Api.Ai;
 
 /// <summary>
-/// 工具授权命令处理器（ADR-13）：工具是否存在/是否需授权只有运行时目录知道，
-/// 因此处理器跟随目录放在适配器层；Application 仅保留命令契约。
+/// 工具授权命令处理器：工具是否存在/是否需授权由 Web 宿主装配的运行时目录裁决，
+/// 执行端不引入管理工具目录。
 /// </summary>
 public sealed class SaveAiToolGrantCommandHandler(IAiToolCatalog catalog, IAiToolGrantProvider grants)
     : ICommandHandler<SaveAiToolGrantCommand, bool>
