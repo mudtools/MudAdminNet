@@ -34,7 +34,7 @@ export {
   treeMapEach,
   treeToList,
 } from './tree';
-export { unmountGlobalLoading } from './unmount-global-loading';
+export { unmountGlobalLoading } from '@mud/foundation';
 export { buildShortUUID, buildUUID } from './uuid';
 export {
   generateMenus,

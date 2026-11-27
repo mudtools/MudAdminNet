@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.4（2026-11-27，P2-5 认证/个人中心骨架共享完成，见 §12.3） |
+| 文档版本 | v1.5（2026-11-27，复核 P0~P2 落地情况并修复业务端首屏遮罩阻断，见 §13） |
 | 文档定位 | `docs/frontend-split-implementation-plan.md` F0~F4 之后的增量收敛方案（记为 F5），只解决「同一底座、不同菜单」未闭环的部分 |
 | 适用约束 | 不新增应用、不引入微前端/iframe 套壳、不推翻 9 包决策；所有共享能力以子路径出口扩展 |
 | 依据 | 本仓库前端源码核验；`docs/frontend-split-implementation-plan.md` §2.3 / §5.2；`docs/frontend-form-ui-consistency-plan.md` |
@@ -716,3 +716,47 @@ node scripts/check-size.mjs --update
 | `build:admin` / `build:biz` / `build:app:h5` / `build:app:native` | 全部成功 |
 | `check:artifacts` | 4/4 SPA 通过；biz 无 vxe/chart/form-create/治理页 marker |
 | `check:size` | 通过，基线已按 553.8 / 831.8 KiB 重录 |
+
+---
+
+## 13. 落地复核与修复（v1.5，2026-11-27）
+
+### 13.1 复核范围与结果
+
+按 §1.2 差距清单与 §5 各阶段验收项逐项比对源码，并重跑全部门禁；结论是 **P0/P1/P2 的主体均已落地**，仅下列 13.3 所列条目与文档描述有出入。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm check`（边界/重复/漂移） | 通过：12 Owner / 1192 源文件；1003 源文件、177 barrel 无重复；277 端点无漂移 |
+| `pnpm typecheck` | 全 workspace 通过 |
+| `pnpm lint` | 0 error / 21 warning（与 §12.5 记录一致） |
+| 串行单测（`pnpm -r --workspace-concurrency=1 test:unit`） | 11 个包 833 项全绿（foundation 132、shell 5、core 81、ui 54、workflow 137、admin 292、app 61、home 56 等） |
+| `pnpm test:gates` | 21 项门禁脚本自测通过 |
+| 四个构建 | admin / biz / app:h5 / app:native 全部成功 |
+| `pnpm check:artifacts` | 4/4 SPA 通过 |
+| `pnpm check:size` | 通过（admin 856.4/2857.0 KiB、biz 555.1/833.8 KiB，均在 5% 容差内） |
+
+运行时对照（本工作区 dev server，`MudThemeProvider` 输出的 `--ant-*` 变量）：
+
+| 状态 | admin | home | 判定 |
+| --- | --- | --- | --- |
+| 亮色 | `#1677ff / #52c41a / #faad14 / #ff4d4f`、radius 6px、bg `#ffffff` | 同值 | 一致 |
+| 暗色 | `#1668dc`、bg `#141414`、text `rgba(255,255,255,0.85)` | 同值 | 一致 |
+| 暗色 + 紧凑 | controlHeight 28px、fontSize 12px、padding 8px | 同值 | 一致 |
+
+> 另确认 home 的 `theme.mode=auto` 在系统暗色下自动进入暗色，证明 P0-3「不再写死 light」生效。
+
+### 13.2 修复：业务端首屏遮罩阻断（P0-6 回归）
+
+- **现象**：`home` 接入 `injectAppLoading: true` 后，`index.html` 被注入 `#__app-loading__`（`position: fixed; inset: 0; z-index: 9999` 且不透明），但移除函数 `unmountGlobalLoading()` 只存在于 `admin/src/main.ts`，业务端从未调用 —— dev 与生产产物都只剩全屏 loading，业务端无法登录（`home/dist/index.html` 同样含该节点）。
+- **修复**：把该工具迁到共享包（`packages/foundation/src/core/utils/loading.ts`，经 `@mud/foundation` 导出），admin 改为转发（删除本地重复实现，避免 `check-duplicates` 触发），`home/src/main.ts` 在 `bootstrap()` 之后调用。
+- **验证**：业务端 dev 登录页正常渲染；生产产物（`vite preview`，注入占位 `VITE_BIZ_STORE_SECURE_KEY`）加载后 `#__app-loading__` 已移除、`.ant-app` 正常挂载。修复后重跑 §13.1 全部门禁与四个构建，仍全绿，体积变化 <0.1%。
+
+### 13.3 与文档描述不一致的遗留项
+
+1. **`DescriptionsCard` 未交付**：§3.3 / §5.2（P1-1）把 `DescriptionsCard` 列入首批业务件，`@mud/ui/business` 实际只有 `Page/SearchForm/StatCard/AppCard/ActionButton/DictTag/DeptTreeSelect/TimeZoneSelect/表单控件`，§11.1/§11.2 未记录该调整。
+2. **`check-artifacts` 未覆盖 vxe/chart 禁入**：§5.3（P2-5）称「已由 `check-artifacts` 覆盖」，实际 `scripts/check-artifacts.mjs` 对 biz 只禁 `form-create-*`、设计器与治理页 marker，没有 `vxe-vendor`/`chart-vendor` 断言（当前 biz 产物确实不含 vxe/chart，原因是无人 import，而非门禁保证）。
+3. **DoD 7 反向引用缺失**：`docs/frontend-split-implementation-plan.md` 中没有 F5 或本文档名，仅本文单向引用。
+4. **P1-5 的「应用禁止覆盖种子色」静态门禁未落地**：`packages/core/src/preferences/__tests__/theme-defaults.test.ts` 只断言「默认值 = `brandTokens`」，没有扫描两端 `preferences.ts` 是否重复声明种子色/圆角（当前两端确实没有重复声明，属实现正确但无门禁保护）。
+5. **§6.2 中 shell 侧建议用例未实现**：`Notification` / `UserDropdown` / `LockScreen` 挂载测试与 `@mud/shell/access` 指令测试均不存在（shell 仅 5 项测试，集中在 global-search 与 preferences）。
+6. **P0-6 验收项未实际用例化**：home 自身 SFC 中没有 `@apply`（仅 shell/styles 等共享包内有），能证明工程链已解锁（biz 构建通过），但没有 P0-6 描述的「home 页面 `@apply bg-card`」实例。
