@@ -34,15 +34,17 @@ class PreferenceManager {
   private customPreferencesExtension: null | PreferencesExtension<any> = null;
   private customState = reactive<CustomPreferencesRecord>({});
   private debouncedSave: () => void;
-  private readonly driver: IStorageDriver;
+  private readonly driver?: IStorageDriver;
   private initialCustomPreferences: CustomPreferencesRecord = {};
   private initialPreferences: Preferences = defaultPreferences;
   private isInitialized = false;
   private state: Preferences;
 
-  constructor(driver: IStorageDriver = new MemoryStorageDriver()) {
+  constructor(driver?: IStorageDriver) {
     this.driver = driver;
-    this.cache = new StorageManager({ driver });
+    this.cache = new StorageManager({
+      driver: driver ?? new MemoryStorageDriver(),
+    });
     // 构造函数不再同步读取缓存，使用默认值初始化
     // 真正的缓存加载在 initPreferences 中完成（已经是 async）
     this.state = reactive<Preferences>({ ...defaultPreferences });
@@ -124,7 +126,10 @@ class PreferenceManager {
     }
 
     // 使用命名空间初始化存储管理器
-    this.cache = new StorageManager({ driver: this.driver, prefix: namespace });
+    this.cache = new StorageManager({
+      driver: this.driver,
+      prefix: namespace,
+    });
 
     // 合并初始偏好设置：前面的对象优先，后面的对象仅补齐缺失字段
     this.initialPreferences = merge({}, overrides, defaultPreferences);

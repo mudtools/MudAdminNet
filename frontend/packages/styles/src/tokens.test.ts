@@ -1,12 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
+import packageJson from '../package.json';
 import { brandTokens } from './theme';
 import themeSource from './theme.ts?raw';
 
+import themeCss from './design/theme.css?raw';
 import mobileCss from './mobile.css?raw';
 import tokensCss from './tokens.css?raw';
 
 describe('共享品牌令牌', () => {
+  it('样式桶入口保留副作用，避免生产构建摇树丢失全局 CSS', () => {
+    expect(packageJson.sideEffects).toEqual(
+      expect.arrayContaining([
+        './src/index.ts',
+        './src/design/index.ts',
+        './src/design/design-tokens/index.ts',
+      ]),
+    );
+  });
+
+  it('Tailwind 显式扫描应用目录之外的共享包', () => {
+    expect(themeCss).toContain("@source '../../../shell/src';");
+    expect(themeCss).toContain("@source '../../../ui/src';");
+    expect(themeCss).toContain("@source '../../../workflow/src';");
+  });
+
   it('颜色字面量只存在于 tokens.css，TS 从同一 CSS 解析', () => {
     expect(tokensCss.match(/#1677ff/g)).toHaveLength(1);
     expect(themeSource).not.toMatch(/#[\da-f]{3,8}/i);
