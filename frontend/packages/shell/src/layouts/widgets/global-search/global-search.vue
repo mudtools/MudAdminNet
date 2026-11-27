@@ -135,7 +135,7 @@ onMounted(() => {
       aria-haspopup="dialog"
       :aria-expanded="open"
       aria-label="打开全局搜索"
-      class="group md:bg-accent focus-visible:ring-ring/50 flex h-11 min-w-11 cursor-pointer items-center gap-3 rounded-2xl border-none bg-none px-2 py-0.5 focus-visible:ring-2 focus-visible:outline-none"
+      class="group md:bg-accent focus-visible:ring-ring/50 flex h-8 min-w-8 cursor-pointer items-center gap-3 rounded-2xl border-none bg-none px-2 py-0.5 focus-visible:ring-2 focus-visible:outline-none"
       @click="toggleOpen()"
     >
       <Search
