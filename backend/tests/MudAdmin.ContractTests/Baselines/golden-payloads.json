@@ -89,5 +89,35 @@
     "missingVariables": [
       "deptCode"
     ]
+  },
+  "ai-agent-compare": {
+    "code": 200,
+    "msg": "操作成功",
+    "data": {
+      "baseVersionId": "1700000000000000001",
+      "baseVersionNo": 1,
+      "baseConfigHash": "base-hash",
+      "targetVersionId": "1700000000000000002",
+      "targetVersionNo": 2,
+      "targetConfigHash": "target-hash",
+      "differences": [
+        {
+          "path": "$.parameters.temperature",
+          "type": "changed",
+          "before": 0.2,
+          "after": 0.7
+        },
+        {
+          "path": "$.knowledge.ids",
+          "type": "changed",
+          "before": [
+            "1761400000000001661"
+          ],
+          "after": [
+            "1761400000000001662"
+          ]
+        }
+      ]
+    }
   }
 }

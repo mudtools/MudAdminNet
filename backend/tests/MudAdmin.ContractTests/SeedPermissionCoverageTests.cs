@@ -19,7 +19,10 @@ public sealed class SeedPermissionCoverageTests
     private static readonly string[] UsageOverviewPermissions = ["ai:usage:list"];
 
     private static readonly string[] AgentPermissions =
-        ["ai:agent:query", "ai:agent:add", "ai:agent:edit", "ai:agent:remove", "ai:agent:publish"];
+    [
+        "ai:agent:query", "ai:agent:add", "ai:agent:edit", "ai:agent:remove", "ai:agent:publish",
+        "ai:agent:rollback", "ai:agent:archive"
+    ];
 
     /// <summary>核心种子中全部"按钮"权限码</summary>
     private static HashSet<string> SeededButtonPermissions()
@@ -45,7 +48,8 @@ public sealed class SeedPermissionCoverageTests
         { "ai:prompt:query", "提示词资产", "ai/prompt/index" },
         { "ai:tool:list", "工具授权", "ai/tool/index" },
         { "ai:agent:query", "AI 智能体", "ai/agent/index" },
-        { "ai:usage:list", "用量分析", "ai/usage/index" }
+        { "ai:usage:list", "用量分析", "ai/usage/index" },
+        { "ai:knowledge:list", "AI 知识库", "system/ai-knowledge/index" }
     };
 
     [Fact]
@@ -99,7 +103,7 @@ public sealed class SeedPermissionCoverageTests
     {
         var children = InstallSeedData.Menus.Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C").ToList();
 
-        Assert.Equal(5, children.Count);
+        Assert.Equal(6, children.Count);
         Assert.All(children, menu => Assert.False(menu.Hidden));
     }
 

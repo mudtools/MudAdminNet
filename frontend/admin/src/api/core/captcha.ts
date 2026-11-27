@@ -38,5 +38,8 @@ export interface CaptchaResponse {
  * @returns resp
  */
 export function captchaImage() {
-  return runtime.http.get<CaptchaResponse>('/auth/code');
+  return runtime.http.get<CaptchaResponse>('/auth/code', {
+    skipUnauthorizedHandler: true,
+    withToken: false,
+  });
 }

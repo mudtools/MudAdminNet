@@ -307,6 +307,29 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 已归档版本的知识引用仍必须阻止知识删除()
+    {
+        var directory = new AiAgentVersionDirectory(_fsql);
+        var store = new AiAgentKnowledgeStore(_fsql, directory);
+        await store.EnsureSchemaAsync();
+        var agents = new SysAiAgentRepository(_fsql, store, _time);
+        var agent = SysAiAgent.Create("archived-reference", "归档引用", null, null);
+        agent.Id = 300;
+        await agents.AddAsync(agent);
+        var (json, hash) = AiAgentConfigCodecAccess.SerializeDraft(DraftConfig());
+        var version = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        version.Id = 400;
+        version.Publish(_time.GetUtcNow().UtcDateTime);
+        version.Archive();
+        await agents.AddVersionAsync(version);
+        await store.ReplaceAsync(version.Id, [700]);
+
+        Assert.Empty(await directory.ListPublishedVersionIdsAsync());
+        Assert.True(await store.IsReferencedAsync(700));
+        Assert.True(await agents.IsKnowledgeReferencedAsync(700));
+    }
+
+    [Fact]
     public async Task 版本目录应排除已停用父智能体()
     {
         var agents = AgentRepository();

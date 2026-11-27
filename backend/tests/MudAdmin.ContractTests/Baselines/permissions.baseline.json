@@ -3,6 +3,18 @@
     "AiAgentController.Add": [
       "ai:agent:add"
     ],
+    "AiAgentController.Archive": [
+      "ai:agent:archive"
+    ],
+    "AiAgentController.Compare": [
+      "ai:agent:query"
+    ],
+    "AiAgentController.ConfigSchema": [
+      "ai:agent:query"
+    ],
+    "AiAgentController.DiscardDraft": [
+      "ai:agent:remove"
+    ],
     "AiAgentController.Edit": [
       "ai:agent:edit"
     ],
@@ -17,6 +29,9 @@
     ],
     "AiAgentController.Remove": [
       "ai:agent:remove"
+    ],
+    "AiAgentController.Rollback": [
+      "ai:agent:rollback"
     ],
     "AiAgentController.SaveDraft": [
       "ai:agent:add"
@@ -1329,10 +1344,12 @@
   },
   "codes": [
     "ai:agent:add",
+    "ai:agent:archive",
     "ai:agent:edit",
     "ai:agent:publish",
     "ai:agent:query",
     "ai:agent:remove",
+    "ai:agent:rollback",
     "ai:chat:use",
     "ai:knowledge:add",
     "ai:knowledge:document:list",

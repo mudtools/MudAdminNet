@@ -160,6 +160,7 @@ async function handleToggleStatus(row: AiAgent) {
   const agent = await aiAgentInfo(row.id);
   await aiAgentUpdate({
     id: agent.id,
+    agentKey: agent.agentKey,
     name: agent.name,
     description: agent.description ?? null,
     status: agent.status === '0' ? '1' : '0',
@@ -276,6 +277,6 @@ async function handleToggleStatus(row: AiAgent) {
       </div>
     </Spin>
     <AgentDraftModalComponent @reload="reload" />
-    <AgentVersionModalComponent />
+    <AgentVersionModalComponent @reload="reload" />
   </Page>
 </template>

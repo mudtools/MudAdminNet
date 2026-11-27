@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
@@ -106,6 +107,39 @@ public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql, IAiAgentKnow
         }
         var items = await SysAiAssetMapper.ToVersionVosAsync(knowledgeStore, [row], cancellationToken);
         return items[0];
+    }
+}
+
+public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
+    : IQueryHandler<GetSysAiAgentVersionCompareQuery, SysAiAgentVersionCompareResult>
+{
+    public async ValueTask<SysAiAgentVersionCompareResult> Handle(GetSysAiAgentVersionCompareQuery query,
+        CancellationToken cancellationToken)
+    {
+        var baseVersion = await fsql.Select<SysAiAgentVersion>()
+            .Where(version => version.Id == query.BaseVersionId).FirstAsync(cancellationToken);
+        var targetVersion = await fsql.Select<SysAiAgentVersion>()
+            .Where(version => version.Id == query.TargetVersionId).FirstAsync(cancellationToken);
+        if (baseVersion is null || targetVersion is null)
+        {
+            throw new ServiceException("对比的智能体版本不存在");
+        }
+        if (baseVersion.AgentId != targetVersion.AgentId)
+        {
+            throw new ServiceException("只能对比同一智能体的版本");
+        }
+
+        var baseKnowledgeIds = await knowledgeStore.GetIdsAsync(baseVersion.Id, cancellationToken);
+        var targetKnowledgeIds = await knowledgeStore.GetIdsAsync(targetVersion.Id, cancellationToken);
+        return new SysAiAgentVersionCompareResult(
+            baseVersion.Id,
+            baseVersion.VersionNo,
+            baseVersion.ConfigHash,
+            targetVersion.Id,
+            targetVersion.VersionNo,
+            targetVersion.ConfigHash,
+            AiAgentConfigComparer.CompareVersions(baseVersion.ConfigJson, targetVersion.ConfigJson,
+                baseKnowledgeIds, targetKnowledgeIds));
     }
 }
 

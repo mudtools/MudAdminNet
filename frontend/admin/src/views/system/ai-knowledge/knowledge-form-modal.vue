@@ -13,7 +13,7 @@ import {
   aiKnowledgeEmbeddingModels,
   aiKnowledgeUpdate,
 } from '@/api/ai/knowledge';
-import { FORM_LABEL_COL } from '@/constants';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import {
   Empty,
   Form,

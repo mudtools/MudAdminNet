@@ -326,10 +326,13 @@ internal static class InstallSeedData
             Btn(1761400000000001644L, AiAgentMenu, "智能体修改", "ai:agent:edit", 3),
             Btn(1761400000000001645L, AiAgentMenu, "智能体删除", "ai:agent:remove", 4),
             Btn(1761400000000001646L, AiAgentMenu, "智能体发布", "ai:agent:publish", 5),
+            Btn(1761400000000001647L, AiAgentMenu, "智能体回滚", "ai:agent:rollback", 6),
+            Btn(1761400000000001648L, AiAgentMenu, "智能体归档", "ai:agent:archive", 7),
             // AI 用量分析（只读，独立于 ai:model:*：看用量不含 apiKey 编辑能力）
             Btn(1761400000000001650L, AiUsageMenu, "用量查询", "ai:usage:list", 1),
-            // AI 知识库（list 由菜单权限覆盖）
+            // AI 知识库
             Btn(1761400000000001661L, AiKnowledgeMenu, "知识库查询", "ai:knowledge:query", 1),
+            Btn(1761400000000001672L, AiKnowledgeMenu, "知识库列表", "ai:knowledge:list", 12),
             Btn(1761400000000001662L, AiKnowledgeMenu, "知识库新增", "ai:knowledge:add", 2),
             Btn(1761400000000001663L, AiKnowledgeMenu, "知识库修改", "ai:knowledge:edit", 3),
             Btn(1761400000000001664L, AiKnowledgeMenu, "知识库状态", "ai:knowledge:status", 4),

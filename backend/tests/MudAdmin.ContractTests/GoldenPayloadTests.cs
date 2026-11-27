@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos;
 using MudAdmin.Api.Contracts.Dtos.Auth;
 using MudAdmin.Api.Contracts.Dtos.System;
@@ -107,6 +108,21 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
                 Serial = 13,
                 MissingVariables = ["deptCode"],
             },
+            ["ai-agent-compare"] = R.Ok(new SysAiAgentVersionCompareResult(
+                1700000000000000001L,
+                1,
+                "base-hash",
+                1700000000000000002L,
+                2,
+                "target-hash",
+                [
+                    new SysAiAgentConfigDiff("$.parameters.temperature", "changed",
+                        JsonSerializer.SerializeToElement(0.2),
+                        JsonSerializer.SerializeToElement(0.7)),
+                    new SysAiAgentConfigDiff("$.knowledge.ids", "changed",
+                        JsonSerializer.SerializeToElement(new[] { "1761400000000001661" }),
+                        JsonSerializer.SerializeToElement(new[] { "1761400000000001662" }))
+                ])),
         };
     }
 

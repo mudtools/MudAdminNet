@@ -10,34 +10,34 @@ import type {
 } from './model';
 
 import { ContentTypeEnum } from '@/api/helper';
-import { alovaInstance } from '@/utils/http';
+import { runtime } from '@/runtime';
 
 enum Api {
   root = '/ai/knowledge',
 }
 
 export function aiKnowledgeList(params?: PageQuery) {
-  return alovaInstance.get<PageResult<AiKnowledge>>(`${Api.root}/list`, {
+  return runtime.http.get<PageResult<AiKnowledge>>(`${Api.root}/list`, {
     params,
   });
 }
 
 export function aiKnowledgeEmbeddingModels() {
-  return alovaInstance.get<AiKnowledgeEmbeddingModelOption[]>(
+  return runtime.http.get<AiKnowledgeEmbeddingModelOption[]>(
     `${Api.root}/embedding-models`,
   );
 }
 
 export function aiKnowledgeInfo(id: ID) {
-  return alovaInstance.get<AiKnowledge>(`${Api.root}/${id}`);
+  return runtime.http.get<AiKnowledge>(`${Api.root}/${id}`);
 }
 
 export function aiKnowledgeAdd(data: AiKnowledgePayload) {
-  return alovaInstance.postWithMsg<ID>(Api.root, data);
+  return runtime.http.postWithMsg<ID>(Api.root, data);
 }
 
 export function aiKnowledgeUpdate(data: AiKnowledgeUpdatePayload) {
-  return alovaInstance.putWithMsg<ID>(Api.root, data);
+  return runtime.http.putWithMsg<ID>(Api.root, data);
 }
 
 export function aiKnowledgeChangeStatus(
@@ -45,28 +45,26 @@ export function aiKnowledgeChangeStatus(
   enabled: boolean,
   version: number,
 ) {
-  return alovaInstance.putWithMsg<ID>(`${Api.root}/${id}/status`, {
+  return runtime.http.putWithMsg<ID>(`${Api.root}/${id}/status`, {
     enabled,
     version,
   });
 }
 
 export function aiKnowledgeRemove(id: ID, version: number) {
-  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${id}`, {
+  return runtime.http.deleteWithMsg<void>(`${Api.root}/${id}`, {
     params: { version },
   });
 }
 
 export function aiKnowledgeDocuments(id: ID) {
-  return alovaInstance.get<AiKnowledgeDocument[]>(
-    `${Api.root}/${id}/documents`,
-  );
+  return runtime.http.get<AiKnowledgeDocument[]>(`${Api.root}/${id}/documents`);
 }
 
 export function aiKnowledgeUpload(id: ID, file: Blob) {
   const formData = new FormData();
   formData.append('file', file);
-  return alovaInstance.postWithMsg<AiKnowledgeDocument>(
+  return runtime.http.postWithMsg<AiKnowledgeDocument>(
     `${Api.root}/${id}/documents`,
     formData,
     {
@@ -77,25 +75,25 @@ export function aiKnowledgeUpload(id: ID, file: Blob) {
 }
 
 export function aiKnowledgeReprocess(id: ID, documentId: ID) {
-  return alovaInstance.postWithMsg<void>(
+  return runtime.http.postWithMsg<void>(
     `${Api.root}/${id}/documents/${documentId}/reprocess`,
   );
 }
 
 export function aiKnowledgeRemoveDocument(id: ID, documentId: ID) {
-  return alovaInstance.deleteWithMsg<void>(
+  return runtime.http.deleteWithMsg<void>(
     `${Api.root}/${id}/documents/${documentId}`,
   );
 }
 
 export function aiKnowledgeReferences(id: ID) {
-  return alovaInstance.get<AiAgentVersionReference[]>(
+  return runtime.http.get<AiAgentVersionReference[]>(
     `${Api.root}/${id}/references`,
   );
 }
 
 export function aiKnowledgeDownload(id: ID, documentId: ID) {
-  return alovaInstance.get<Blob>(
+  return runtime.http.get<Blob>(
     `${Api.root}/${id}/documents/${documentId}/content`,
     {
       isTransformResponse: false,

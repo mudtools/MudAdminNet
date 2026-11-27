@@ -52,8 +52,28 @@ describe('移动端 API 契约', () => {
         deviceId: 'device-id',
         uuid: 'captcha-id',
       }),
-      expect.objectContaining({ withToken: false }),
+      expect.objectContaining({
+        skipUnauthorizedHandler: true,
+        withToken: false,
+      }),
     );
+  });
+
+  it('读取公开验证码时不触发全局未登录处理', async () => {
+    const { api, client } = createClient();
+    client.get.mockResolvedValue({
+      captchaEnabled: false,
+      img: '',
+      uuid: 'captcha-id',
+    });
+
+    await api.captcha();
+
+    expect(client.get).toHaveBeenCalledWith('/auth/code', {
+      errorMessageMode: 'none',
+      skipUnauthorizedHandler: true,
+      withToken: false,
+    });
   });
 
   it('按消息盒子字段映射分类、内容与未读状态', async () => {

@@ -207,6 +207,74 @@ public sealed class SysAiAgentRepository(
         return true;
     }
 
+    public async Task<bool> ArchiveAsync(SysAiAgent agent, SysAiAgentVersion version, CancellationToken ct = default)
+    {
+        var agentVersion = agent.Version ?? 1;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var agentLocked = await fsql.Update<SysAiAgent>()
+            .Set(a => a.Version, agentVersion + 1)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.Id == agent.Id && a.Version == agentVersion)
+            .ExecuteAffrowsAsync(ct);
+        if (agentLocked == 0)
+        {
+            return false;
+        }
+
+        var currentVersion = version.Version ?? 1;
+        var archived = await fsql.Update<SysAiAgentVersion>()
+            .Set(a => a.Status, SysAiAgentVersion.Archived)
+            .Set(a => a.Version, currentVersion + 1)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.Id == version.Id && a.AgentId == agent.Id && a.Version == currentVersion
+                        && a.Status == SysAiAgentVersion.Published)
+            .ExecuteAffrowsAsync(ct);
+        if (archived == 0)
+        {
+            return false;
+        }
+
+        agent.Version = agentVersion + 1;
+        agent.UpdateTime = now;
+        version.Version = currentVersion + 1;
+        version.UpdateTime = now;
+        AggregateEvents.MarkSaved(agent);
+        AggregateEvents.MarkSaved(version);
+        return true;
+    }
+
+    public async Task<bool> DiscardDraftAsync(SysAiAgent agent, SysAiAgentVersion version,
+        CancellationToken ct = default)
+    {
+        var agentVersion = agent.Version ?? 1;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var agentLocked = await fsql.Update<SysAiAgent>()
+            .Set(a => a.Version, agentVersion + 1)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.Id == agent.Id && a.Version == agentVersion)
+            .ExecuteAffrowsAsync(ct);
+        if (agentLocked == 0)
+        {
+            return false;
+        }
+
+        await ReplaceKnowledgeRefsAsync(version.Id, [], ct);
+        var currentVersion = version.Version ?? 1;
+        var deleted = await fsql.Delete<SysAiAgentVersion>()
+            .Where(a => a.Id == version.Id && a.AgentId == agent.Id && a.Version == currentVersion
+                        && a.Status == SysAiAgentVersion.Draft)
+            .ExecuteAffrowsAsync(ct);
+        if (deleted == 0)
+        {
+            return false;
+        }
+
+        agent.Version = agentVersion + 1;
+        agent.UpdateTime = now;
+        AggregateEvents.MarkSaved(agent);
+        return true;
+    }
+
     public async Task ReplaceKnowledgeRefsAsync(long agentVersionId, IReadOnlyCollection<long> knowledgeIds,
         CancellationToken ct = default)
     {

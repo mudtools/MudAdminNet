@@ -6,12 +6,15 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>草稿引用的提示词；Version 是提示词乐观锁版本，可空。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentPromptReference(string PromptKey, int? Version = null);
 
 /// <summary>发布快照冻结的提示词正文。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentPromptSnapshot(string PromptKey, int Version, string Content);
 
 /// <summary>冻结的模型采样参数；null 表示使用模型资产当前默认值。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentModelParameters(
     double? Temperature = null,
     double? TopP = null,
@@ -20,6 +23,7 @@ public sealed record AiAgentModelParameters(
 /// <summary>
 /// 知识召回配置。Ids 只用于草稿入参；发布快照不写 Ids，知识引用唯一真相是关系表。
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentKnowledgeConfig(
     string Recall = "auto",
     int TopK = 5,
@@ -29,16 +33,20 @@ public sealed record AiAgentKnowledgeConfig(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Ids = null);
 
 /// <summary>工具与 MCP 服务标识；不保存实时发现的工具明细。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentSkillsConfig(
     IReadOnlyList<string>? ToolNames = null,
     IReadOnlyList<string>? McpServerIds = null);
 
 /// <summary>编排预算。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentOrchestrationConfig(int MaxMessages = 20, int MaxContextChars = 24_000);
 
 /// <summary>基础交互配置。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentQuestionRecommend(bool Enabled = true, string? Prompt = null);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentBasicConfig(
     string? OpenScript = null,
     IReadOnlyList<string>? OpenQuestions = null,
@@ -48,6 +56,7 @@ public sealed record AiAgentBasicConfig(
     bool WebSearch = false);
 
 /// <summary>M1 最小智能体草稿配置。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentDraftConfig(
     string Mode = "single",
     string ModelKey = "",
@@ -59,6 +68,7 @@ public sealed record AiAgentDraftConfig(
     AiAgentBasicConfig? Basic = null);
 
 /// <summary>不可变发布快照；知识 ID 由 AgentKnowledgeRef 单独读取。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentSnapshot(
     string Mode,
     string ModelKey,
@@ -104,7 +114,8 @@ public static class AiAgentConfigJson
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
     public static string Serialize<T>(T config) => JsonSerializer.Serialize(config, Options);

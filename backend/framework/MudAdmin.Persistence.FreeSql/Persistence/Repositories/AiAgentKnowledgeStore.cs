@@ -45,17 +45,8 @@ public sealed class AiAgentKnowledgeStore(IFreeSql fsql, IAiAgentVersionDirector
             .ToDictionary(g => g.Key, g => (IReadOnlyList<long>)g.Select(a => a.KnowledgeId).ToArray());
     }
 
-    public async Task<bool> IsReferencedAsync(long knowledgeId, CancellationToken ct = default)
-    {
-        var referencedVersionIds = await fsql.Select<AgentKnowledgeRef>()
-            .Where(a => a.KnowledgeId == knowledgeId).ToListAsync(a => a.AgentVersionId, ct);
-        if (referencedVersionIds.Count == 0)
-        {
-            return false;
-        }
-        var activeVersionIds = (await versionDirectory.ListActiveVersionIdsAsync(ct)).ToHashSet();
-        return referencedVersionIds.Any(activeVersionIds.Contains);
-    }
+    public Task<bool> IsReferencedAsync(long knowledgeId, CancellationToken ct = default)
+        => fsql.Select<AgentKnowledgeRef>().Where(a => a.KnowledgeId == knowledgeId).AnyAsync(ct);
 
     public async Task<IReadOnlyList<long>> ListVersionIdsByKnowledgeAsync(long knowledgeId,
         CancellationToken ct = default)

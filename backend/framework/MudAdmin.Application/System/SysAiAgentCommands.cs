@@ -17,12 +17,28 @@ public sealed record UpdateSysAiAgentCommand(SysAiAgentBo Body) : ICommand<objec
 public sealed record DeleteSysAiAgentCommand(long[] Ids, int[] Versions)
     : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>新增智能体并保存首个草稿，或更新现有智能体及其草稿。</summary>
-public sealed record SaveSysAiAgentDraftCommand(SysAiAgentDraftBo Body)
+/// <summary>新增智能体并保存首个草稿。</summary>
+public sealed record CreateSysAiAgentDraftCommand(SysAiAgentDraftBo Body)
+    : ICommand<SysAiAgentDraftResult>, ITransactionalCommand;
+
+/// <summary>修改现有智能体及其草稿。</summary>
+public sealed record UpdateSysAiAgentDraftCommand(SysAiAgentDraftBo Body)
     : ICommand<SysAiAgentDraftResult>, ITransactionalCommand;
 
 /// <summary>冻结提示词与配置并发布草稿；同事务归档旧已发布版本。</summary>
 public sealed record PublishSysAiAgentCommand(long AgentId, long AgentVersionId, int Version)
+    : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>从历史已发布/归档版本创建新草稿，不改变当前已发布版本。</summary>
+public sealed record RollbackSysAiAgentCommand(long AgentId, long SourceVersionId, int AgentVersion)
+    : ICommand<SysAiAgentDraftResult>, ITransactionalCommand;
+
+/// <summary>显式归档当前已发布版本；归档后助手入口不可用。</summary>
+public sealed record ArchiveSysAiAgentCommand(long AgentId, long AgentVersionId, int Version)
+    : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>丢弃草稿；父智能体与草稿双 CAS，并同事务清理知识引用。</summary>
+public sealed record DiscardSysAiAgentDraftCommand(long AgentId, long AgentVersionId, int Version)
     : ICommand<object?>, ITransactionalCommand;
 
 public sealed class AddSysAiAgentCommandHandler(ISysAiAgentRepository repository)
@@ -54,7 +70,8 @@ public sealed class UpdateSysAiAgentCommandHandler(ISysAiAgentRepository reposit
         var entity = await repository.GetAsync(id, cancellationToken)
                      ?? throw new ServiceException("智能体不存在，无法修改");
         entity.MarkExpectedVersion(body.Version);
-        entity.UpdateDetails(body.Name, body.Description, body.Status);
+        entity.UpdateDetails(body.Name ?? entity.Name, body.Description ?? entity.Description,
+            body.Status ?? entity.Status);
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -94,55 +111,85 @@ public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository reposit
     }
 }
 
-/// <summary>草稿保存：资产 CAS 与版本 CAS 分开，知识关系在同一事务内覆盖替换。</summary>
-public sealed class SaveSysAiAgentDraftCommandHandler(
-    ISysAiAgentRepository repository) : ICommandHandler<SaveSysAiAgentDraftCommand, SysAiAgentDraftResult>
+/// <summary>草稿保存：创建与更新分权，资产 CAS 与版本 CAS 分开，知识关系在同一事务内覆盖替换。</summary>
+public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository repository)
+    : ICommandHandler<CreateSysAiAgentDraftCommand, SysAiAgentDraftResult>,
+        ICommandHandler<UpdateSysAiAgentDraftCommand, SysAiAgentDraftResult>
 {
-    public async ValueTask<SysAiAgentDraftResult> Handle(SaveSysAiAgentDraftCommand command,
+    public async ValueTask<SysAiAgentDraftResult> Handle(CreateSysAiAgentDraftCommand command,
         CancellationToken cancellationToken)
     {
         var body = command.Body;
+        if (body.AgentId.HasValue || body.AgentVersionId.HasValue)
+        {
+            throw new ServiceException("新增草稿不能指定现有智能体或版本");
+        }
+
         var config = AiAgentConfigCodec.Parse(body);
         var (json, hash) = AiAgentConfigCodec.SerializeDraft(config);
-        var knowledgeIds = config.Knowledge?.Ids ?? [];
-
-        SysAiAgent agent;
-        if (body.AgentId is { } agentId)
+        var agent = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status);
+        if (await repository.ExistsByKeyAsync(agent.AgentKey, null, cancellationToken))
         {
-            agent = await repository.GetAsync(agentId, cancellationToken)
+            throw new ServiceException($"智能体标识'{agent.AgentKey}'已存在");
+        }
+        await repository.AddAsync(agent, cancellationToken);
+        return await SaveVersionAsync(body, agent, null, json, hash, config.Knowledge?.Ids ?? [], cancellationToken);
+    }
+
+    public async ValueTask<SysAiAgentDraftResult> Handle(UpdateSysAiAgentDraftCommand command,
+        CancellationToken cancellationToken)
+    {
+        var body = command.Body;
+        if (body.AgentId is not { } agentId)
+        {
+            throw new ServiceException("修改草稿必须指定智能体主键");
+        }
+
+        var config = AiAgentConfigCodec.Parse(body);
+        var agent = await repository.GetAsync(agentId, cancellationToken)
                      ?? throw new ServiceException("智能体不存在，无法保存草稿");
-            agent.MarkExpectedVersion(body.Version);
-            agent.UpdateDetails(body.Name ?? agent.Name, body.Description, body.Status);
-            if (!await repository.UpdateAsync(agent, cancellationToken))
-            {
-                throw new ConcurrencyConflictException();
-            }
-        }
-        else
+        var existingVersion = await ResolveUpdateSourceAsync(body, agent.Id, cancellationToken);
+        var frozenPrompt = existingVersion is null
+            ? null : AiAgentConfigCodec.GetFrozenPrompt(existingVersion.ConfigJson);
+        var (json, hash) = AiAgentConfigCodec.SerializeDraft(config, frozenPrompt);
+        agent.MarkExpectedVersion(body.Version);
+        agent.UpdateDetails(body.Name ?? agent.Name, body.Description ?? agent.Description,
+            body.Status ?? agent.Status);
+        if (!await repository.UpdateAsync(agent, cancellationToken))
         {
-            agent = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status);
-            if (await repository.ExistsByKeyAsync(agent.AgentKey, null, cancellationToken))
-            {
-                throw new ServiceException($"智能体标识'{agent.AgentKey}'已存在");
-            }
-            await repository.AddAsync(agent, cancellationToken);
+            throw new ConcurrencyConflictException();
+        }
+        var targetVersion = existingVersion?.Status == SysAiAgentVersion.Draft ? existingVersion : null;
+        return await SaveVersionAsync(body, agent, targetVersion, json, hash, config.Knowledge?.Ids ?? [],
+            cancellationToken);
+    }
+
+    private async ValueTask<SysAiAgentVersion?> ResolveUpdateSourceAsync(SysAiAgentDraftBo body,
+        long agentId, CancellationToken cancellationToken)
+    {
+        if (body.AgentVersionId is not { } versionId)
+        {
+            return await repository.GetDraftAsync(agentId, cancellationToken)
+                   ?? await repository.GetPublishedAsync(agentId, cancellationToken);
         }
 
-        SysAiAgentVersion? version;
-        if (body.AgentVersionId is { } versionId)
-        {
-            version = await repository.GetVersionAsync(versionId, cancellationToken)
+        var version = await repository.GetVersionAsync(versionId, cancellationToken)
                        ?? throw new ServiceException("智能体版本不存在");
-            if (version.AgentId != agent.Id)
-            {
-                throw new ServiceException("智能体版本不属于当前智能体");
-            }
-        }
-        else
+        if (version.AgentId != agentId)
         {
-            version = await repository.GetDraftAsync(agent.Id, cancellationToken);
+            throw new ServiceException("智能体版本不属于当前智能体");
         }
+        if (version.Status != SysAiAgentVersion.Draft)
+        {
+            throw new ServiceException("只有草稿版本可以修改配置");
+        }
+        return version;
+    }
 
+    private async ValueTask<SysAiAgentDraftResult> SaveVersionAsync(SysAiAgentDraftBo body, SysAiAgent agent,
+        SysAiAgentVersion? version, string json, string hash, IReadOnlyList<long> knowledgeIds,
+        CancellationToken cancellationToken)
+    {
         if (version is null)
         {
             var versionNo = await repository.GetNextVersionNoAsync(agent.Id, cancellationToken);
@@ -196,11 +243,21 @@ public sealed class PublishSysAiAgentCommandHandler(
             ConfigJson = version.ConfigJson,
             KnowledgeIds = await repository.GetKnowledgeIdsAsync(version.Id, cancellationToken)
         });
-        var prompt = await promptRepository.GetByKeyAsync(draft.Prompt!.PromptKey, cancellationToken)
-                     ?? throw new ServiceException($"提示词'{draft.Prompt.PromptKey}'不存在或已删除");
-        if (draft.Prompt.Version.HasValue)
+        var frozenPrompt = AiAgentConfigCodec.GetFrozenPrompt(version.ConfigJson);
+        AiAgentPromptSnapshot promptSnapshot;
+        if (frozenPrompt is not null)
         {
-            prompt.MarkExpectedVersion(draft.Prompt.Version);
+            promptSnapshot = frozenPrompt;
+        }
+        else
+        {
+            var prompt = await promptRepository.GetByKeyAsync(draft.Prompt!.PromptKey, cancellationToken)
+                         ?? throw new ServiceException($"提示词'{draft.Prompt.PromptKey}'不存在或已删除");
+            if (draft.Prompt.Version is { } expectedPromptVersion && prompt.Version != expectedPromptVersion)
+            {
+                throw new ConcurrencyConflictException("提示词版本已更新，请刷新后重试");
+            }
+            promptSnapshot = new AiAgentPromptSnapshot(prompt.PromptKey, prompt.Version ?? 1, prompt.Content);
         }
 
         var model = await modelCatalog.FindAsync(draft.ModelKey, cancellationToken);
@@ -235,7 +292,7 @@ public sealed class PublishSysAiAgentCommandHandler(
                 MaxOutputTokens = parameters.MaxOutputTokens ?? model.MaxOutputTokens
             }
         };
-        var (json, hash) = AiAgentConfigCodec.Freeze(draft, prompt);
+        var (json, hash) = AiAgentConfigCodec.Freeze(draft, promptSnapshot);
         version.UpdateDraft(json, hash);
         var publishedAt = timeProvider.GetUtcNow().UtcDateTime;
         version.Publish(publishedAt);
@@ -243,6 +300,99 @@ public sealed class PublishSysAiAgentCommandHandler(
         previous?.Archive();
 
         if (!await repository.PublishAsync(agent, version, previous, publishedAt, cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
+        return null;
+    }
+}
+
+public sealed class RollbackSysAiAgentCommandHandler(ISysAiAgentRepository repository)
+    : ICommandHandler<RollbackSysAiAgentCommand, SysAiAgentDraftResult>
+{
+    public async ValueTask<SysAiAgentDraftResult> Handle(RollbackSysAiAgentCommand command,
+        CancellationToken cancellationToken)
+    {
+        var agent = await repository.GetAsync(command.AgentId, cancellationToken)
+                     ?? throw new ServiceException("智能体不存在");
+        var source = await repository.GetVersionAsync(command.SourceVersionId, cancellationToken)
+                     ?? throw new ServiceException("回滚源版本不存在");
+        if (source.AgentId != agent.Id)
+        {
+            throw new ServiceException("回滚源版本不属于当前智能体");
+        }
+        if (source.Status is not (SysAiAgentVersion.Published or SysAiAgentVersion.Archived))
+        {
+            throw new ServiceException("只能从已发布或已归档版本回滚");
+        }
+        if (await repository.GetDraftAsync(agent.Id, cancellationToken) is not null)
+        {
+            throw new ServiceException("智能体已有草稿，请先发布或丢弃草稿后再回滚");
+        }
+
+        agent.MarkExpectedVersion(command.AgentVersion);
+        if (!await repository.UpdateAsync(agent, cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
+
+        var versionNo = await repository.GetNextVersionNoAsync(agent.Id, cancellationToken);
+        var draft = SysAiAgentVersion.CreateDraft(agent.Id, versionNo, source.ConfigJson, source.ConfigHash);
+        await repository.AddVersionAsync(draft, cancellationToken);
+        var knowledgeIds = await repository.GetKnowledgeIdsAsync(source.Id, cancellationToken);
+        await repository.ReplaceKnowledgeRefsAsync(draft.Id, knowledgeIds, cancellationToken);
+        return new SysAiAgentDraftResult(agent.Id, draft.Id, draft.VersionNo);
+    }
+}
+
+public sealed class ArchiveSysAiAgentCommandHandler(ISysAiAgentRepository repository)
+    : ICommandHandler<ArchiveSysAiAgentCommand, object?>
+{
+    public async ValueTask<object?> Handle(ArchiveSysAiAgentCommand command, CancellationToken cancellationToken)
+    {
+        var agent = await repository.GetAsync(command.AgentId, cancellationToken)
+                     ?? throw new ServiceException("智能体不存在");
+        var version = await repository.GetVersionAsync(command.AgentVersionId, cancellationToken)
+                     ?? throw new ServiceException("智能体版本不存在");
+        if (version.AgentId != agent.Id)
+        {
+            throw new ServiceException("智能体版本不属于当前智能体");
+        }
+        if (version.Status != SysAiAgentVersion.Published)
+        {
+            throw new ServiceException("只有已发布版本可以归档");
+        }
+
+        version.MarkExpectedVersion(command.Version);
+        version.Archive();
+        if (!await repository.ArchiveAsync(agent, version, cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
+        return null;
+    }
+}
+
+public sealed class DiscardSysAiAgentDraftCommandHandler(ISysAiAgentRepository repository)
+    : ICommandHandler<DiscardSysAiAgentDraftCommand, object?>
+{
+    public async ValueTask<object?> Handle(DiscardSysAiAgentDraftCommand command, CancellationToken cancellationToken)
+    {
+        var agent = await repository.GetAsync(command.AgentId, cancellationToken)
+                     ?? throw new ServiceException("智能体不存在");
+        var version = await repository.GetVersionAsync(command.AgentVersionId, cancellationToken)
+                       ?? throw new ServiceException("智能体版本不存在");
+        if (version.AgentId != agent.Id)
+        {
+            throw new ServiceException("智能体版本不属于当前智能体");
+        }
+        if (version.Status != SysAiAgentVersion.Draft)
+        {
+            throw new ServiceException("只有草稿版本可以丢弃");
+        }
+
+        version.MarkExpectedVersion(command.Version);
+        if (!await repository.DiscardDraftAsync(agent, version, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }

@@ -129,18 +129,19 @@ export const useAuthStore = defineStore('auth', () => {
       await resetAllStores();
       accessStore.setLoginExpired(false);
 
-      // 回登陆页带上当前路由地址
+      // 回登陆页带上当前路由地址；已在登录页时不再嵌套 redirect
+      const currentRoute = router.currentRoute.value;
       try {
-        await router.replace({
-          path: LOGIN_PATH,
-          query: redirect
-            ? {
-                redirect: encodeURIComponent(
-                  router.currentRoute.value.fullPath,
-                ),
-              }
-            : {},
-        });
+        if (currentRoute.path !== LOGIN_PATH) {
+          await router.replace({
+            path: LOGIN_PATH,
+            query: redirect
+              ? {
+                  redirect: encodeURIComponent(currentRoute.fullPath),
+                }
+              : {},
+          });
+        }
       } catch {
         failureMessage ||= '登录页跳转失败，请手动返回登录页。';
       }
