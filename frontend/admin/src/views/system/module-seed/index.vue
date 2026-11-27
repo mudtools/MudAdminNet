@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import type {
+  DemoDataResult,
   ModuleSeed,
   ModuleSeedSyncResult,
 } from '@/api/system/module-seed/model';
@@ -11,7 +12,11 @@ import type {
 
 import { computed, ref, useTemplateRef } from 'vue';
 
-import { moduleSeedList, moduleSeedSync } from '@/api/system/module-seed';
+import {
+  demoDataImport,
+  moduleSeedList,
+  moduleSeedSync,
+} from '@/api/system/module-seed';
 import { Page } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { dateCell } from '@mud/foundation';
@@ -19,7 +24,9 @@ import { Alert, Button } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 const syncing = ref(false);
+const importingDemo = ref(false);
 const result = ref<ModuleSeedSyncResult>();
+const demoResult = ref<DemoDataResult>();
 
 const columns: VxeGridProps['columns'] = [
   { type: 'seq', title: '序号', width: 50, align: 'center' },
@@ -89,6 +96,25 @@ async function handleSync() {
     syncing.value = false;
   }
 }
+
+/** 导入演示数据：安装时未勾选的场景下补装；幂等，重复点击只补缺 */
+function handleImportDemoData() {
+  window.modal.confirm({
+    title: '导入演示数据',
+    content:
+      '将写入演示部门与岗位、演示账号 test / test1（初始密码 666666）、请假示例流程与示例单据规则。生产环境请谨慎使用，导入后请及时修改或停用演示账号。',
+    okText: '导入',
+    onOk: async () => {
+      importingDemo.value = true;
+      try {
+        demoResult.value = await demoDataImport();
+        await tableRef.value?.commitProxy('query');
+      } finally {
+        importingDemo.value = false;
+      }
+    },
+  });
+}
 </script>
 
 <template>
@@ -128,6 +154,25 @@ async function handleSync() {
         </template>
       </Alert>
 
+      <Alert v-if="demoResult" show-icon type="success">
+        <template #message>演示数据导入完成</template>
+        <template #description>
+          <div>
+            新增：部门 {{ demoResult.depts }}、岗位 {{ demoResult.posts }}、角色
+            {{ demoResult.roles }}、演示账号
+            {{ demoResult.users }}、示例单据规则
+            {{ demoResult.billRules }}、菜单
+            {{ demoResult.menuInserted }}、字典类型
+            {{ demoResult.dictTypeInserted }}、字典数据
+            {{ demoResult.dictDataInserted }}、授权
+            {{ demoResult.roleMenuInserted }}
+          </div>
+          <div v-for="(message, index) in demoResult.messages" :key="index">
+            {{ message }}
+          </div>
+        </template>
+      </Alert>
+
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"
@@ -145,6 +190,14 @@ async function handleSync() {
                 @click="tableRef?.commitProxy('query')"
               >
                 刷新
+              </Button>
+              <Button
+                v-access:code="['system:moduleSeed:sync']"
+                :loading="importingDemo"
+                :disabled="syncing"
+                @click="handleImportDemoData"
+              >
+                导入演示数据
               </Button>
               <Button
                 v-access:code="['system:moduleSeed:sync']"

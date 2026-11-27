@@ -37,3 +37,17 @@ export interface ModuleSeedSyncResult {
   disabledModules: string[];
   elapsedMs: number;
 }
+
+/** 演示数据导入结果 */
+export interface DemoDataResult {
+  depts: number;
+  posts: number;
+  roles: number;
+  billRules: number;
+  users: number;
+  menuInserted: number;
+  dictTypeInserted: number;
+  dictDataInserted: number;
+  roleMenuInserted: number;
+  messages: string[];
+}

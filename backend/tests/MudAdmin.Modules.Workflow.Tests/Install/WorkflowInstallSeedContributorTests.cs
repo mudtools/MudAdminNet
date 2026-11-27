@@ -8,6 +8,27 @@ namespace MudAdmin.Modules.Workflow.Tests.Install;
 public sealed class WorkflowInstallSeedContributorTests
 {
     [Fact]
+    public void 示例请假数据应标记为演示数据()
+    {
+        var data = new WorkflowInstallSeedContributor().GetSeedData();
+        long[] demoMenuIds =
+        [
+            1761400000000011638L, // 请假申请（示例）
+            1761400000000011639L, 1761400000000011640L, 1761400000000011641L,
+            1761400000000011642L, 1761400000000011643L // 请假按钮
+        ];
+
+        Assert.All(demoMenuIds, id => Assert.True(data.Menus.Single(menu => menu.Id == id).Demo));
+        Assert.True(data.DictTypes.Single(dictType => dictType.Type == "leave_type").Demo);
+        Assert.All(data.DictData.Where(dictData => dictData.Type == "leave_type"),
+            dictData => Assert.True(dictData.Demo));
+
+        // 平台能力菜单与字典不属于演示数据
+        Assert.False(data.Menus.Single(menu => menu.Id == 1761400000000011620L).Demo);
+        Assert.False(data.DictTypes.Single(dictType => dictType.Type == "wf_task_status").Demo);
+    }
+
+    [Fact]
     public void 声明数据_应通过种子校验()
     {
         var contributor = new WorkflowInstallSeedContributor();

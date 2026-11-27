@@ -741,6 +741,9 @@
     "JobLogController.Remove": [
       "monitor:jobLog:remove"
     ],
+    "ModuleSeedController.ImportDemoData": [
+      "system:moduleSeed:sync"
+    ],
     "ModuleSeedController.List": [
       "system:moduleSeed:list"
     ],

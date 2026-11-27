@@ -4,10 +4,10 @@ using MudAdmin.Infrastructure.Abstractions.Install;
 namespace MudAdmin.Infrastructure.Install;
 
 /// <summary>部门种子。</summary>
-public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order);
+public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order, bool Demo = false);
 
 /// <summary>岗位种子。</summary>
-public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null);
+public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null, bool Demo = false);
 
 /// <summary>角色种子（不含内置超级管理员）。</summary>
 public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
@@ -44,6 +44,18 @@ internal static class InstallSeedData
     /// <summary>安装版本参数键。</summary>
     public const string InstallVersionKey = "sys.install.version";
 
+    /// <summary>演示数据标记参数键（true=已写入演示数据；运行期缺补同步不读它、也不补演示数据）。</summary>
+    public const string DemoDataKey = "sys.install.demoData";
+
+    /// <summary>演示数据标记参数行主键。</summary>
+    public const long DemoDataConfigId = 1761700000000000009L;
+
+    /// <summary>演示数据：示例请假流程所需单据规则的主键（演示数据专用段 1761900000000000000 起）。</summary>
+    public const long DemoLeaveBillRuleId = 1761900000000000001L;
+
+    /// <summary>演示数据：示例请假单据规则的计数器主键（与规则同属演示段）。</summary>
+    public const long DemoLeaveBillRuleSequenceId = 1761900000000000002L;
+
     /// <summary>演示账号统一初始密码（对照源端 ry_vue.sql 的 test/test1）。</summary>
     public const string DemoUserPassword = "666666";
 
@@ -58,27 +70,27 @@ internal static class InstallSeedData
     [
         new(RootDeptId, 0, "0", "XXX科技", 0),
         new(1761000000000000101L, RootDeptId, "0,1761000000000000100", "深圳总公司", 1),
-        new(1761000000000000102L, RootDeptId, "0,1761000000000000100", "长沙分公司", 2),
+        new(1761000000000000102L, RootDeptId, "0,1761000000000000100", "长沙分公司", 2, Demo: true),
         new(AdminDeptId, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "研发部门", 1),
-        new(1761000000000000104L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "市场部门", 2),
-        new(1761000000000000105L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "测试部门", 3),
-        new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4),
-        new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5),
-        new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1),
-        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2)
+        new(1761000000000000104L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "市场部门", 2, Demo: true),
+        new(1761000000000000105L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "测试部门", 3, Demo: true),
+        new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4, Demo: true),
+        new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5, Demo: true),
+        new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1, Demo: true),
+        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true)
     ];
 
     // —— 岗位（对照源端 sys_post） ——
 
     public const long DefaultPostId = 1761200000000000001L;
 
-    /// <summary>岗位（管理员默认关联董事长岗位，与源端一致）。</summary>
+    /// <summary>岗位（管理员默认关联董事长岗位，与源端一致；其余为演示数据）。</summary>
     public static IReadOnlyList<PostSeed> Posts =>
     [
         new(DefaultPostId, AdminDeptId, "ceo", "董事长", 1),
-        new(1761200000000000002L, RootDeptId, "se", "项目经理", 2),
-        new(1761200000000000003L, RootDeptId, "hr", "人力资源", 3),
-        new(1761200000000000004L, RootDeptId, "user", "普通员工", 4)
+        new(1761200000000000002L, RootDeptId, "se", "项目经理", 2, Demo: true),
+        new(1761200000000000003L, RootDeptId, "hr", "人力资源", 3, Demo: true),
+        new(1761200000000000004L, RootDeptId, "user", "普通员工", 4, Demo: true)
     ];
 
     // —— 角色（对照源端 sys_role；超级管理员由安装步骤单独创建） ——

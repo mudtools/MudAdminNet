@@ -49,6 +49,8 @@ export namespace InstallApi {
     mode: 'managed' | 'single';
     requiresRestart: boolean;
     restartHint?: string;
+    /** 本次安装是否写入了演示数据 */
+    demoData?: boolean;
     startedAt?: string;
     status: InstallStatusValue;
     steps: InstallStep[];
@@ -112,6 +114,8 @@ export namespace InstallApi {
     redis: RedisConfig;
     /** 使用部署配置中已有的连接（忽略 database / redis），数据库为空时直接初始化 */
     useCurrentConfig?: boolean;
+    /** 同时写入演示数据（默认 false；生产安装不应带演示账号与示例业务数据） */
+    demoData?: boolean;
   }
 }
 

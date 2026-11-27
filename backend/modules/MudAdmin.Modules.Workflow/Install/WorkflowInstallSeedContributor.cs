@@ -74,9 +74,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(WorkflowFormCenterDirId, WorkflowDirId, "表单中心", 2, "M", "formCenter", null, null, "fluent:form-24-regular"),
             new(WorkflowMonitorDirId, WorkflowDirId, "运行监控", 3, "M", "runtime", null, null, "icon-park-outline:monitor"),
             new(WorkflowPlatformDirId, WorkflowDirId, "平台能力", 4, "M", "platform", null, null, "material-symbols:extension-outline"),
-            // 请假示例属于个人作业：归业务域，管理端不再出现，业务端与 APP 复用
+            // 请假示例属于个人作业：归业务域，管理端不再出现，业务端与 APP 复用；演示数据，安装未勾选时不落库
             new(1761400000000011638L, TaskDirId, "请假申请（示例）", 6, "C", "leave", "workflow/leave/index", "workflow:leave:list", "fluent-mdl2:leave-user",
-                Domain: MenuSeed.BizDomain, Mobile: true),
+                Domain: MenuSeed.BizDomain, Mobile: true, Demo: true),
             new(1761400000000011700L, WorkflowDirId, "流程设计", 90, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
             new(1761400000000011671L, WorkflowDirId, "表单设计", 91, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
             new(1761400000000011684L, WorkflowDirId, "表单详情", 92, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
@@ -117,8 +117,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
                 Domain: MenuSeed.BizDomain, Mobile: true)
         };
 
-        static MenuSeed Button(long id, long parentId, string name, string perms, int order) =>
-            new(id, parentId, name, order, "F", string.Empty, null, perms, "#");
+        static MenuSeed Button(long id, long parentId, string name, string perms, int order, bool demo = false) =>
+            new(id, parentId, name, order, "F", string.Empty, null, perms, "#", Demo: demo);
 
         menus.AddRange(
         [
@@ -177,12 +177,12 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             // 表单数据（单据）
             Button(1761400000000011686L, 1761400000000011685L, "单据查询", "workflow:form:data:query", 1),
             Button(1761400000000011687L, 1761400000000011685L, "单据导出", "workflow:form:data:export", 2),
-            // 请假申请
-            Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1),
-            Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),
-            Button(1761400000000011641L, 1761400000000011638L, "请假修改", "workflow:leave:edit", 3),
-            Button(1761400000000011642L, 1761400000000011638L, "请假删除", "workflow:leave:remove", 4),
-            Button(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5),
+            // 请假申请（示例数据）
+            Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1, demo: true),
+            Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2, demo: true),
+            Button(1761400000000011641L, 1761400000000011638L, "请假修改", "workflow:leave:edit", 3, demo: true),
+            Button(1761400000000011642L, 1761400000000011638L, "请假删除", "workflow:leave:remove", 4, demo: true),
+            Button(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5, demo: true),
             // 流程触发器
             Button(1761400000000011811L, 1761400000000011810L, "触发器查询", "workflow:trigger:query", 1),
             Button(1761400000000011812L, 1761400000000011810L, "触发器新增", "workflow:trigger:add", 2),
@@ -215,7 +215,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     [
         new(2100, "流程业务状态", "wf_business_status"),
         new(2101, "流程任务状态", "wf_task_status"),
-        new(2102, "请假类型", "leave_type"),
+        new(2102, "请假类型", "leave_type", Demo: true),
         new(2103, "表单类型", "wf_form_type"),
         new(2104, "表单发布状态", "wf_form_publish_status"),
         new(2105, "触发器来源类型", "wf_trigger_source"),
@@ -247,13 +247,13 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2131, "wf_task_status", "已终止", "termination", 12, "danger"),
         new(2132, "wf_task_status", "审批中", "approval", 13, "primary"),
         new(2133, "wf_task_status", "已跳转", "jump", 14, "info"),
-        new(2140, "leave_type", "事假", "1", 1, "info", Default: true),
-        new(2141, "leave_type", "病假", "2", 2, "info"),
-        new(2142, "leave_type", "年假", "3", 3, "info"),
-        new(2143, "leave_type", "调休", "4", 4, "info"),
-        new(2144, "leave_type", "婚假", "5", 5, "info"),
-        new(2145, "leave_type", "产假", "6", 6, "info"),
-        new(2146, "leave_type", "丧假", "7", 7, "info"),
+        new(2140, "leave_type", "事假", "1", 1, "info", Default: true, Demo: true),
+        new(2141, "leave_type", "病假", "2", 2, "info", Demo: true),
+        new(2142, "leave_type", "年假", "3", 3, "info", Demo: true),
+        new(2143, "leave_type", "调休", "4", 4, "info", Demo: true),
+        new(2144, "leave_type", "婚假", "5", 5, "info", Demo: true),
+        new(2145, "leave_type", "产假", "6", 6, "info", Demo: true),
+        new(2146, "leave_type", "丧假", "7", 7, "info", Demo: true),
         new(2150, "wf_form_type", "内置表单", "0", 1, "primary", Default: true),
         new(2151, "wf_form_type", "业务表单", "1", 2, "info"),
         new(2152, "wf_form_publish_status", "未发布", "0", 1, "info", Default: true),
@@ -309,9 +309,18 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             await fsql.Insert(newSpels).ExecuteAffrowsAsync(cancellationToken);
         }
 
-        var flowMessage = await SeedDemoFlowAsync(fsql, now, createBy, createDept, cancellationToken);
+        return $"工作流种子 {newCategories.Count} 个分类、{newSpels.Count} 个表达式";
+    }
 
-        return $"工作流种子 {newCategories.Count} 个分类、{newSpels.Count} 个表达式、{flowMessage}";
+    /// <summary>
+    /// 演示数据：请假示例流程（定义/节点/跳转）。只在安装勾选演示或管理端手工导入时写入，
+    /// 运行期自动补种不会调用，避免用户删除示例流程后又被复活。
+    /// </summary>
+    public async Task<string?> SeedDemoAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        return await SeedDemoFlowAsync(fsql, now, SystemConstants.SuperAdminUserId, 1761000000000000103L,
+            cancellationToken);
     }
 
     private static List<FlowCategory> BuildCategories(DateTime now, long createBy, long createDept) =>
