@@ -97,7 +97,7 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
             }
         }
 
-        Log.LogInformation2(_logger, current.Database);
+        Log.LogInformation2(_logger, current.Database, (int)DrainDelay.TotalSeconds);
         return true;
     }
 
@@ -157,7 +157,7 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
         [LoggerMessage(Level = LogLevel.Information, Message = "Redis 连接生效库号：{Database}（来源：Redis:Database）")]
         public static partial void LogInformation1(ILogger logger, int database);
 
-        [LoggerMessage(Level = LogLevel.Information, Message = "运行期缓存连接已切换：库号 {Database}，旧连接将在在途命令结束后释放")]
-        public static partial void LogInformation2(ILogger logger, int database);
+        [LoggerMessage(Level = LogLevel.Information, Message = "运行期缓存连接已切换：库号 {Database}，旧连接 {DrainSeconds} 秒后释放（在途命令不受影响）")]
+        public static partial void LogInformation2(ILogger logger, int database, int drainSeconds);
     }
 }

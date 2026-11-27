@@ -1,6 +1,6 @@
 # 安装完成后热更新配置 — 评审结论与实施记录
 
-> 状态：评审完成，**P0 热更新底座已实施**（2026-11-27）
+> 状态：评审完成，**P0 热更新底座已实施**（2026-11-27），并已在 SQLite + 本地 Redis 上完成"装完不重启直接登录"的端到端实测（§6.2）
 > 关联：`docs/install-wizard-prd.md`、`backend/AGENTS.md`、`docs/config-governance-remediation-plan.md`、`docs/config-manifest.md`
 > 前置约束：项目未发布，不需要兼容存量数据或保留过渡开关，按"一步到位"重构。
 
@@ -166,6 +166,10 @@
 - `DomainEventOutboxRelay` 每轮重新读 `FreeSql:ConnectionString` 与安装状态 → 配置重载后下一轮自动恢复派发。已在代码注释中说明"不得改成启动即固化"。
 - `ReadConfiguredConnection` 的磁盘回读保留为"热加载失败时的安全网"。
 
+### 3.8 就绪探针的异常语义（实测后修正）
+
+`DatabaseHealthCheck` 的 `IFreeSql` 原来由 `AddCheck<T>` 的注册工厂解析：空连接串时解析即抛，异常会穿出 `HealthCheckService`，被全局异常处理成 **HTTP 200 + code 500** —— 就绪探针失去 503 语义，负载均衡会照常放流量。改为 `LazyDatabaseHealthCheck`：把解析放进检查内部，解析失败即 `Unhealthy`。实测：修复前 `GET /health/ready` → `HTTP 200` + `code:500`；修复后 → `HTTP 503` + `"status":"Unhealthy"`。
+
 ## 4. 与原方案的差异（逐条）
 
 | # | 原方案 | 现实现 | 原因 |
@@ -195,7 +199,7 @@
 ```powershell
 dotnet test tests/MudAdmin.ArchTests          # 83
 dotnet test tests/MudAdmin.ContractTests      # 116
-dotnet test tests/MudAdmin.UnitTests          # 1215（含新增 9 条）
+dotnet test tests/MudAdmin.UnitTests          # 1216（含新增 10 条）
 dotnet test tests/MudAdmin.Modules.Demo.Tests # 27
 dotnet test tests/MudAdmin.Modules.Workflow.Tests # 759
 dotnet test tests/MudAdmin.IntegrationTests --filter "<离线子集>"   # 254
@@ -214,24 +218,46 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "<离线子集>"   # 254
 | `FreeSqlHandleTests.已按旧配置构建实例时重载应降级为需重启` | `Reload=RestartRequired`，且不去碰新库 |
 | `RedisConnectionReloadTests.替换连接工厂后应指向新连接并释放旧连接` | 换工厂后访问落到新连接，旧连接被释放 |
 | `RedisConnectionReloadTests.未配置缓存连接时热替换应返回false` | 不抛异常，返回 false 交安装向导降级 |
+| `HealthCheckTests.数据库连接未配置时就绪检查应返回不健康而非抛异常` | 解析 `IFreeSql` 失败落在检查内部（Unhealthy），不穿出中间件 |
 
-### 6.2 手工矩阵（必须按此顺序执行，未自动化）
+### 6.2 手工矩阵（已在 SQLite + 本地 Redis 上实测）
 
-> 本次未执行：开发机无 Docker daemon / MySQL / Redis，离线只能跑 §6.1。交付前须在具备依赖的环境按下列顺序走完整套，`RequiresRestart` 与 `/health/ready` 两条结论以实测为准。
+> 执行方式：`ASPNETCORE_ENVIRONMENT=Development dotnet run --project hosts/MudAdmin.Api`，库为 SQLite 文件（`E:\temp\mudadmin-e2e\*.db`），缓存为 `127.0.0.1:6379`，**全程不重启进程**。验证码用 `Auth__CaptchaEnabled=false` 临时关闭（仅为了脚本化登录，与本方案无关）。登录请求按 `[ApiEncrypt]` 契约做了 RSA+AES 加密。
 
-1. 空目录（无 `appsettings.Install.json`）启动 Api；
-2. **先访问 `/health/ready`**（制造"提前解析 FreeSql"的最坏顺序）→ 503；
-3. 走完安装向导（MySQL + Redis）；
-4. 不重启，直接 `POST /auth/login` 用管理员账号登录成功；
-5. 日志确认三条：`运行期数据库连接将按新配置构建`（或 `运行期缓存连接已切换`）、`运行期容器自检通过`、安装日志中的 Seed 步骤与启动期同步；
-6. 完成页显示"无需重启"，`/health/ready` 返回 200；
-7. 反例：先用一份指向不可达库的连接串启动并让 `/health/ready` 解析过 `IFreeSql`，再改配置走安装 → 完成页应显示"需重启"，重启后一致。
+**正例（向导写配置 → 热加载，7/7）**
+
+| # | 步骤 | 实测结果 |
+| --- | --- | --- |
+| 1 | 无 `appsettings.Install.json` 启动 | `status=notInstalled`；启动日志两条降级提示（AI 失效订阅、SSE 单节点），符合预期 |
+| 2 | **先**访问 `/health/ready`（制造"提前解析 FreeSql"的最坏顺序） | `HTTP 503`，体 `Unhealthy`，`database="数据库连接未配置或不可用"` |
+| 3 | 走完向导（SQLite + Redis） | 7 步全 success；Config 步骤 61 ms，Schema 步骤 18 s |
+| 4 | 不重启直接登录 | `/auth/login` 200；带 token 调 `/system/user/list` 200（total=3）、`/system/user/getInfo` 200 |
+| 5 | 日志三行 | `运行期数据库连接将按新配置构建（provider=sqlite），无需重启` / `运行期缓存连接已切换：库号 0，旧连接 30 秒后释放（在途命令不受影响）` / `自检通过…运行期容器自检通过` |
+| 6 | 完成页与探针 | `requiresRestart=false`、`restartHint=运行配置已自动生效，无需重启，可直接使用管理员账号登录`；`/health/ready` 200 `Healthy`（database 与 redis 两项均 Healthy） |
+| 7 | 缓存确实换了连接 | 安装前进程完全没配 Redis；登录后 `Authorization:login:token:<jwt>` 出现在本地 Redis 键里（连上 Redis 直查确认） |
+
+**反例（进程已按另一套连接串构建过 `IFreeSql`）**
+
+| # | 步骤 | 实测结果 |
+| --- | --- | --- |
+| 1 | `--FreeSql:Provider=sqlite --FreeSql:ConnectionString=…old.db` 启动 | 启动成功（**坑**：只给连接串不给 provider 会回落 mysql，Quartz 建表阶段直接启动失败） |
+| 2 | 访问 `/health/ready` 让实例落地 | `database=Healthy`（已连 old.db）、`redis=Unhealthy`、整体 503 |
+| 3 | 向导指向另一库 `hotreload2.db` | `requiresRestart=true`；Config 步骤 `运行配置已写入，但热加载未生效（数据库连接已按旧配置建立），需重启服务` |
+| 4 | 自检与启动期同步 | `自检通过…运行期连接未切换，需重启服务后生效`（回退安装期实例）；日志 `安装完成后的启动期数据同步未执行…请重启服务` |
+
+结论：**"能证明才承诺"成立**——未提前构建时真的免重启，提前构建过就老实要求重启，两条路径都在真实进程上跑通了。
 
 ### 6.3 未覆盖（如实登记）
 
-- 真 MySQL/Redis 的端到端热加载（离线不可跑，仅手工矩阵）；
+- MySQL / PostgreSQL / SQL Server / Oracle 的真实库（SQLite 走同一 `IFreeSql` 抽象，但建库、字符集、权限路径不同）；
 - JobWorker 侧的配置跟进（本方案不改，设计上要求重启）；
-- 集群多实例一致性（滚动更新负责）。
+- 集群多实例一致性（滚动更新负责）；
+- 安装期 `Encryption`/`Oss` 等启动期键切换（本方案不再让向导写这些键）。
+
+### 6.4 实测中发现的两个环境问题（与本方案无关，未改）
+
+1. **本机 Redis 没有密码**：直连 `AUTH letmein` 回 `ERR Client sent AUTH, but no password is set`。StackExchange.Redis 把这条回包当作"服务端无密码"继续使用，所以 `password=letmein` 的连通性测试仍然成功——本次验证的是"换连接后能写能读"，**不是**"真的完成了一次成功的 AUTH"。要覆盖密码路径，需在 `redis.conf` 打开 `requirepass letmein` 后重跑 §6.2。
+2. **开发配置里的 `ApiDecrypt` 公私钥不配对**：`appsettings.Development.json` 与 `appsettings.Local.json` 的 `PublicKey` 都不是自身 `PrivateKey` 的那一把（模数比较不相等，公钥加密后私钥解出乱码）。真正的客户端用 `frontend/admin/.env.development` 的 `VITE_GLOB_RSA_PUBLIC_KEY`，它与后端私钥配套，所以登录正常；后端这个 `PublicKey` 只服务 `[ApiEncrypt(Response=true)]`（当前无端点使用），属陈旧示例值。建议后续把两处后端配置的公钥换成与私钥配套的那把，否则将来启用响应加密会立刻踩坑。
 
 ## 7. 风险与已知限制
 
@@ -255,7 +281,8 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "<离线子集>"   # 254
 | `framework/MudAdmin.Infrastructure/Install/InstallService.Probes.cs` | 磁盘回读注释改为"热加载失败安全网" |
 | `framework/MudAdmin.Persistence.FreeSql/Persistence/FreeSqlHandle.cs` | 新增：实例句柄 + `FreeSqlReloadResult` 三态 |
 | `framework/MudAdmin.Persistence.FreeSql/Persistence/FreeSqlConfigurator.cs` | 工厂改为读 `IOptionsMonitor`，keyed 单例委托句柄 |
-| `framework/MudAdmin.Persistence.FreeSql/PersistenceServiceCollectionExtensions.cs` | 去掉重复 Bind |
+| `framework/MudAdmin.Persistence.FreeSql/PersistenceServiceCollectionExtensions.cs` | 去掉重复 Bind；数据库就绪检查改注册 `LazyDatabaseHealthCheck` |
+| `framework/MudAdmin.Persistence.FreeSql/Health/LazyDatabaseHealthCheck.cs` | 新增：解析失败落在检查内部，保证探针返回 503 而不是抛异常 |
 | `framework/MudAdmin.Caching.Redis/LazyConnectionMultiplexer.cs` | `TryReload` + 延迟释放旧连接 |
 | `framework/MudAdmin.Caching.Redis/RedisConnectionReloader.cs` | 新增：连接持有者 + 重连驱动 |
 | `framework/MudAdmin.Caching.Redis/RedisPubSub.cs` | 订阅登记 + 重连重放 |

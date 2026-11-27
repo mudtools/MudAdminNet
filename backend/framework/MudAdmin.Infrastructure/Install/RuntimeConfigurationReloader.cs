@@ -60,7 +60,7 @@ public sealed partial class RuntimeConfigurationReloader(
                     case FreeSqlReloadResult.NotConfigured:
                         return new RuntimeReloadResult(true, false, false, "尚未配置数据库连接");
                     default:
-                        return new RuntimeReloadResult(true, false, false, "数据库连接已按旧配置建立，需重启服务");
+                        return new RuntimeReloadResult(true, false, false, "数据库连接已按旧配置建立");
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

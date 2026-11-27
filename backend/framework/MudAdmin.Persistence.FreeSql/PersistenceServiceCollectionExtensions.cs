@@ -2,6 +2,8 @@ using System.Reflection;
 
 using FreeSql;
 
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
@@ -102,8 +104,12 @@ public static class PersistenceServiceCollectionExtensions
         // 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();
 
-        // 就绪探针：数据库可用性
-        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+        // 就绪探针：数据库可用性（解析包装见 LazyDatabaseHealthCheck——未配置连接时必须返回 503 而不是抛异常）
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            "database",
+            static provider => new LazyDatabaseHealthCheck(provider),
+            HealthStatus.Unhealthy,
+            tags: ["ready"]));
 
         return services;
     }

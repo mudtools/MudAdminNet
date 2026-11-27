@@ -58,6 +58,19 @@ public sealed class HealthCheckTests
     }
 
     [Fact]
+    public async Task 数据库连接未配置时就绪检查应返回不健康而非抛异常()
+    {
+        using var provider = new ServiceCollection()
+            .AddSingleton<IFreeSql>(_ => throw new InvalidOperationException("尚未配置数据库连接（FreeSql:ConnectionString）"))
+            .BuildServiceProvider();
+
+        var result = await new LazyDatabaseHealthCheck(provider).CheckHealthAsync(Context);
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.Contains("数据库连接", result.Description);
+    }
+
+    [Fact]
     public async Task RedisPing成功应返回健康()
     {
         var database = Substitute.For<IDatabase>();
