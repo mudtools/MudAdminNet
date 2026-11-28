@@ -10,7 +10,7 @@ import { useWatermark } from '@/hooks';
 import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { useAuthStore, useUserStore } from '@/stores';
-import { openWindow } from '@/utils';
+import { openWindow, resolveAssetUrl } from '@/utils';
 import { useVersionUpdate } from '@/utils/check-update';
 import { UserOutlined } from '@antdv-next/icons';
 import { getBrandTexts, loadBrandSettings } from '@mud/core/branding';
@@ -69,7 +69,10 @@ const menus = computed(() => {
 });
 
 const avatar = computed(() => {
-  return userStore.userInfo?.avatarUrl || preferences.app.defaultAvatar;
+  return (
+    resolveAssetUrl(userStore.userInfo?.avatarUrl) ||
+    preferences.app.defaultAvatar
+  );
 });
 
 async function handleEnterBiz() {

@@ -8,7 +8,7 @@ import { uploadApi } from '@/api/core/upload';
 import { userProfileUpdate } from '@/api/system/profile';
 import { CropperAvatar } from '@/components/cropper';
 import { preferences, usePreferences } from '@/core/preferences';
-import { buildUUID } from '@/utils';
+import { buildUUID, resolveAssetUrl } from '@/utils';
 import { formatDateTime } from '@mud/foundation';
 import { ProfileSummaryCard } from '@mud/shell/profile';
 import { Tag, Tooltip } from 'antdv-next';
@@ -21,7 +21,9 @@ const emit = defineEmits<{
 }>();
 
 const avatar = computed(
-  () => props.profile?.user.avatarUrl || preferences.app.defaultAvatar,
+  () =>
+    resolveAssetUrl(props.profile?.user.avatarUrl) ||
+    preferences.app.defaultAvatar,
 );
 
 /**

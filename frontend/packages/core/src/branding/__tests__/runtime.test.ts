@@ -14,7 +14,7 @@ describe('品牌运行期读取', () => {
 
     expect(getBrandTexts('admin')).toEqual({
       name: 'MudAdmin.net',
-      subtitle: '管理端',
+      subtitle: '平台管理端',
     });
     expect(getBrandTexts('biz').subtitle).toBe('业务平台端');
     expect(getBrandTexts('app').subtitle).toBe('APP端');

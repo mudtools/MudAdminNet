@@ -3,7 +3,7 @@ import type { User } from '@/api/system/user/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
 
-import { computed, h, onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { uploadApi } from '@/api/core/upload';
 import { configInfoByKey } from '@/api/system/config';
@@ -14,6 +14,7 @@ import {
   getDeptTree,
   userAdd,
   userList,
+  userStatusChange,
   userUpdate,
 } from '@/api/system/user';
 import { DeptTreeSelect, useVbenModal } from '@/components';
@@ -26,12 +27,17 @@ import {
 } from '@/components/global/form';
 import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
-import { buildUUID, cloneDeep, getBodyPopupContainer } from '@/utils';
+import {
+  buildUUID,
+  cloneDeep,
+  getBodyPopupContainer,
+  resolveAssetUrl,
+} from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { authScopeOptions } from '@/views/system/role/data';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
-import { Divider, Form, FormItem, RadioGroup, Tag } from 'antdv-next';
+import { Divider, Form, FormItem, RadioGroup, Switch, Tag } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -73,7 +79,9 @@ const currentAvatarUrl = ref('');
 
 /** CropperAvatar 显示用的值：上传后用自己的 base64，否则用已有 URL */
 const avatarDisplayValue = computed(() => {
-  return currentAvatarUrl.value || preferences.app.defaultAvatar;
+  return (
+    resolveAssetUrl(currentAvatarUrl.value) || preferences.app.defaultAvatar
+  );
 });
 
 /**
@@ -107,7 +115,11 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
   email: [{ message: '请输入正确的邮箱', type: 'email' }],
   nickName: [{ required: true, message: $t('ui.formRules.required') }],
   password: [
-    { required: !isUpdate.value, message: $t('ui.formRules.required') },
+    {
+      // 留空时后端回退系统初始密码；仅当初始密码不可用时才强制填写
+      required: !isUpdate.value && !defaultPassword.value,
+      message: $t('ui.formRules.required'),
+    },
   ],
   phoneNumber: [{ message: '请输入正确的手机号码', pattern: /^1[3-9]\d{9}$/ }],
   roleIds: [
@@ -120,22 +132,13 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
   userName: [{ required: true, message: $t('ui.formRules.required') }],
 }));
 
-/**
- * 生成角色的自定义label
- * 也可以用option插槽来做
- * renderComponentContent: () => ({
-    option: ({value, label, [disabled, key, title]}) => '',
-  }),
- */
-function genRoleOptionlabel(role: { dataScope: string; roleName: string }) {
-  const found = authScopeOptions.find((item) => item.value === role.dataScope);
-  if (!found) {
-    return role.roleName;
-  }
-  return h('div', { class: 'flex items-center gap-[6px]' }, [
-    h('span', null, role.roleName),
-    h(Tag, { color: found.color }, () => found.label),
-  ]);
+/** 角色值 → 数据范围：选中态只显示角色名，权限标签仅在下拉项渲染 */
+const roleScopeMap = new Map<string, string>();
+
+function getRoleScopeTag(value: string) {
+  return authScopeOptions.find(
+    (item) => item.value === roleScopeMap.get(value),
+  );
 }
 
 /**
@@ -179,24 +182,23 @@ async function setupManagerOptions() {
 }
 
 const defaultPassword = ref('');
-onMounted(async () => {
+
+/** 初始密码只用于校验与占位提示，不回填明文到输入框（后端留空即回退该密码） */
+async function ensureDefaultPassword() {
+  if (defaultPassword.value) {
+    return;
+  }
   const password = await configInfoByKey('sys.user.initPassword');
   if (password) {
     defaultPassword.value = password;
   }
-});
-
-/**
- * 新增时候 从参数设置获取默认密码
- */
-async function loadDefaultPassword(update: boolean) {
-  if (!update && defaultPassword.value) {
-    formData.value.password = defaultPassword.value;
-  }
 }
 
+onMounted(ensureDefaultPassword);
+
 function customFormValueGetter() {
-  return JSON.stringify(formData.value);
+  // 状态在标题栏即时保存，不纳入"未保存修改"判定
+  return JSON.stringify({ ...formData.value, status: undefined });
 }
 
 const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
@@ -235,15 +237,21 @@ const [BasicModal, modalApi] = useVbenModal({
       label: item.postName,
       value: item.postId,
     }));
-    roleOptions.value = roles.map((item) => ({
-      label: genRoleOptionlabel(item),
-      // title用于选中后回填到输入框 默认为label
-      title: item.roleName,
-      value: String(item.roleId),
-    }));
+    roleScopeMap.clear();
+    roleOptions.value = roles.map((item) => {
+      if (item.dataScope) {
+        roleScopeMap.set(String(item.roleId), item.dataScope);
+      }
+      return {
+        // label 必须是纯文本：多选选中态直接取 label，VNode 会渲染成错误文案
+        label: item.roleName,
+        title: item.roleName,
+        value: String(item.roleId),
+      };
+    });
 
     // 初始密码及用户相关操作并行处理
-    const promises: Promise<unknown>[] = [loadDefaultPassword(isUpdate.value)];
+    const promises: Promise<unknown>[] = [ensureDefaultPassword()];
     // 部门可能在其它页面被增删：模态框常驻时每次打开重新拉取（未挂载则由组件首选加载）
     if (deptTreeSelectRef.value) {
       promises.push(deptTreeSelectRef.value.reload());
@@ -270,6 +278,28 @@ const [BasicModal, modalApi] = useVbenModal({
   },
 });
 
+/** 标题栏状态开关：编辑态即时保存，不随表单提交 */
+const statusChanging = ref(false);
+
+async function handleStatusChange(checked: boolean) {
+  const { userId } = formData.value;
+  if (!userId) {
+    return;
+  }
+  const status = checked ? '0' : '1';
+  statusChanging.value = true;
+  try {
+    await userStatusChange({ status, userId });
+    formData.value.status = status;
+    emit('reload');
+  } catch (error) {
+    // 失败保持原状态（开关受控于 formData.status），错误提示由请求层统一给出
+    console.error(error);
+  } finally {
+    statusChanging.value = false;
+  }
+}
+
 async function handleConfirm() {
   try {
     modalApi.lock(true);
@@ -292,6 +322,7 @@ function handleClosed() {
   formInstance.value?.resetFields();
   postOptions.value = [];
   roleOptions.value = [];
+  roleScopeMap.clear();
   managerOptions.value = [];
   postPlaceholder.value = '请先选择部门';
   resetInitialized();
@@ -300,6 +331,20 @@ function handleClosed() {
 
 <template>
   <BasicModal :title="title" width="800">
+    <template #title>
+      <div class="flex items-center gap-2">
+        <span>{{ title }}</span>
+        <template v-if="isUpdate">
+          <span class="text-muted-foreground text-xs">账号状态</span>
+          <Switch
+            size="small"
+            :checked="formData.status === '0'"
+            :loading="statusChanging"
+            @change="handleStatusChange"
+          />
+        </template>
+      </div>
+    </template>
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem name="userId" hidden>
         <Input v-model:value="formData.userId" />
@@ -337,6 +382,9 @@ function handleClosed() {
             <InputPassword
               allow-clear
               class="w-full"
+              :placeholder="
+                defaultPassword ? '留空使用系统初始密码' : '请输入密码'
+              "
               v-model:value="formData.password"
             />
           </FormItem>
@@ -383,6 +431,7 @@ function handleClosed() {
           <Select
             allow-clear
             class="w-full"
+            :disabled="postOptions.length === 0"
             :get-popup-container="getBodyPopupContainer"
             mode="multiple"
             option-filter-prop="label"
@@ -404,7 +453,19 @@ function handleClosed() {
           :options="roleOptions"
           placeholder="请选择"
           v-model:value="formData.roleIds"
-        />
+        >
+          <template #optionRender="{ option }">
+            <div class="flex items-center gap-[6px]">
+              <span>{{ option.label }}</span>
+              <Tag
+                v-if="getRoleScopeTag(String(option.value))"
+                :color="getRoleScopeTag(String(option.value))?.color"
+              >
+                {{ getRoleScopeTag(String(option.value))?.label }}
+              </Tag>
+            </div>
+          </template>
+        </Select>
       </FormItem>
       <FormItem
         extra="工作流「直属上级/逐级审批」按此汇报线解析；留空则回退所属部门负责人"
@@ -425,7 +486,7 @@ function handleClosed() {
         />
       </FormItem>
 
-      <Divider title-placement="left">状态与备注</Divider>
+      <Divider title-placement="left">其他信息</Divider>
       <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
         <FormItem label="用户性别" name="sex">
           <RadioGroup
@@ -435,23 +496,15 @@ function handleClosed() {
             v-model:value="formData.sex"
           />
         </FormItem>
-        <FormItem label="用户状态" name="status">
-          <RadioGroup
-            button-style="solid"
-            option-type="button"
-            :options="getDictOptions(DictEnum.SYS_NORMAL_DISABLE)"
-            v-model:value="formData.status"
+        <FormItem label="备注信息" name="remark">
+          <TextArea
+            :rows="3"
+            allow-clear
+            class="w-full"
+            v-model:value="formData.remark"
           />
         </FormItem>
       </div>
-      <FormItem label="备注信息" name="remark">
-        <TextArea
-          :rows="3"
-          allow-clear
-          class="w-full"
-          v-model:value="formData.remark"
-        />
-      </FormItem>
     </Form>
   </BasicModal>
 </template>

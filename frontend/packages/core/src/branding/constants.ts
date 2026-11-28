@@ -1,5 +1,5 @@
 const BRAND_NAME = 'MudAdmin.net';
-const ADMIN_APP_SUFFIX = '管理端';
+const ADMIN_APP_SUFFIX = '平台管理端';
 const BIZ_APP_SUFFIX = '业务平台端';
 const MOBILE_APP_SUFFIX = 'APP端';
 const ADMIN_APP_NAME = `${BRAND_NAME} ${ADMIN_APP_SUFFIX}`;

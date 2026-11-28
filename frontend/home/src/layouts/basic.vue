@@ -4,12 +4,14 @@ import type { NotificationItem } from '@mud/shell/widgets';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { BIZ_API_BASE_URL } from '@/config';
 import { preferences } from '@/core/preferences';
 import { runtime } from '@/runtime';
 import { createPushSync } from '@/services/push-sync';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { MessageOutlined, UserOutlined } from '@antdv-next/icons';
 import { getBrandTexts, loadBrandSettings } from '@mud/core/branding';
+import { resolveStorageUrl } from '@mud/foundation';
 import { LockScreen, Notification, UserDropdown } from '@mud/shell/widgets';
 import { Badge, message, notification } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -22,7 +24,9 @@ const userStore = useUserStore();
 const router = useRouter();
 
 const avatar = computed(
-  () => userStore.userInfo?.avatarUrl || preferences.app.defaultAvatar,
+  () =>
+    resolveStorageUrl(userStore.userInfo?.avatarUrl, BIZ_API_BASE_URL) ||
+    preferences.app.defaultAvatar,
 );
 
 /** 业务端不建 notify store：把本次会话的实时推送消息作为通知数据源 */

@@ -79,7 +79,7 @@ const showNotButton = computed(() => formData.value.menuType !== 'F');
 const showMenu = computed(() => formData.value.menuType === 'C');
 const showMenuOrButton = computed(() => formData.value.menuType !== 'M');
 const domainOptions = [
-  { label: '管理端', value: 'admin' },
+  { label: '平台管理端', value: 'admin' },
   { label: '业务端 / APP', value: 'biz' },
 ];
 const pathPlaceholder = computed(() => {
