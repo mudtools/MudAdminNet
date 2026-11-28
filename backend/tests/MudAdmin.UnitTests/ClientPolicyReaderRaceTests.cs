@@ -49,6 +49,34 @@ public class ClientPolicyReaderRaceTests
             Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData("admin", "MudAdmin.net 管理端")]
+    [InlineData("biz", "MudAdmin.net 业务平台端")]
+    [InlineData("app", "MudAdmin.net APP端")]
+    [InlineData("custom", "custom")]
+    public async Task 客户端策略应使用统一品牌显示名(string clientKey, string expectedName)
+    {
+        var clientId = $"mud-{clientKey}-2026";
+        var cache = Substitute.For<ICacheStore>();
+        cache.GetAsync<ClientPolicy?>(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns((ClientPolicy?)null);
+        var fsql = Substitute.For<IFreeSql>();
+        var select = Substitute.For<ISelect<SysClient>>();
+        fsql.Select<SysClient>().Returns(select);
+        select.Where(Arg.Any<Expression<Func<SysClient, bool>>>()).Returns(select);
+        select.FirstAsync(Arg.Any<CancellationToken>()).Returns(new SysClient
+        {
+            ClientId = clientId,
+            ClientKey = clientKey
+        });
+        var reader = new ClientPolicyReader(fsql, cache, new ControlledLock());
+
+        var policy = await reader.GetAsync(clientId);
+
+        Assert.NotNull(policy);
+        Assert.Equal(expectedName, policy.Name);
+    }
+
     [Fact]
     public async Task 缓存读取异常必须上抛以保留FailOpen语义()
     {

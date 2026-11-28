@@ -1,3 +1,5 @@
+using MudAdmin.SharedKernel.Constants;
+
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
@@ -60,11 +62,11 @@ public sealed class AiOptions
 
     /// <summary>运维专家指令（挂全部工具）</summary>
     public string OpsPrompt { get; set; } =
-        "你是MudAdmin 系统的运维助手，回答要给出可执行步骤；需要实时信息时调用工具，不要臆造数据。";
+        $"你是{BrandingConstants.ProductName} 系统的运维助手，回答要给出可执行步骤；需要实时信息时调用工具，不要臆造数据。";
 
     /// <summary>通用助手指令（不挂工具）</summary>
     public string GeneralPrompt { get; set; } =
-        "你是MudAdmin 系统的通用助手，回答简洁准确；涉及系统实时数据时提示用户改用运维类提问。";
+        $"你是{BrandingConstants.ProductName} 系统的通用助手，回答简洁准确；涉及系统实时数据时提示用户改用运维类提问。";
 
     /// <summary>附件能力（配置节 <c>Ai:Attachment</c>；关闭后对话页不显示上传入口）</summary>
     public AiAttachmentOptions Attachment { get; set; } = new();

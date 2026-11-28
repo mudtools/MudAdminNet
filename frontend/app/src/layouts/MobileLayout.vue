@@ -3,6 +3,7 @@ import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { Tabbar, TabbarItem } from '@/adapters/mobile-ui';
+import { MOBILE_APP_NAME } from '@mud/core/branding';
 
 const route = useRoute();
 const active = computed(() =>
@@ -25,7 +26,9 @@ const items = [
 watch(
   () => route.meta.title,
   (title) => {
-    document.title = title ? `${String(title)} - MudAdmin` : 'MudAdmin';
+    document.title = title
+      ? `${String(title)} - ${MOBILE_APP_NAME}`
+      : MOBILE_APP_NAME;
   },
   { immediate: true },
 );

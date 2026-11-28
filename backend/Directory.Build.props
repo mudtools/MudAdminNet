@@ -19,7 +19,7 @@
 
   <PropertyGroup>
     <!-- 产品标识与版本：管理端「关于」页经 GET /system/about 展示（不设置时 SDK 默认 1.0.0，无产品名可读） -->
-    <Product>MudAdmin.Net</Product>
+    <Product>MudAdmin.net</Product>
     <Version>1.0.1</Version>
     <Authors>MudTools</Authors>
 	<Company>Mud Studio</Company>

@@ -68,7 +68,7 @@ public sealed partial class ClientPolicyReader(
                 SysClient.SplitRules(entity.AccessPath, SysClient.NormalizeAccessPath),
                 SysClient.SplitRules(entity.IpWhitelist))
             {
-                Name = entity.ClientKey ?? entity.ClientId ?? clientId,
+                Name = BrandingConstants.ResolveClientName(entity.ClientKey),
                 Domain = entity.Domain,
                 GrantTypes = SysClient.SplitRules(entity.GrantType),
                 DeviceType = entity.DeviceType ?? "pc",

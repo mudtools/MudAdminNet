@@ -7,7 +7,7 @@ namespace MudAdmin.Api.Contracts.Dtos.System;
 /// </summary>
 public sealed class AboutInfoVo
 {
-    /// <summary>产品标识（程序集 Product，如 MudAdmin.Net）</summary>
+    /// <summary>产品标识（程序集 Product，如 MudAdmin.net）</summary>
     public string? Product { get; set; }
 
     /// <summary>服务版本（程序集信息版本）</summary>

@@ -6,6 +6,7 @@ import { computed, h, onMounted, ref } from 'vue';
 
 import { aboutInfo } from '@/api/system/about';
 import { Page } from '@/components';
+import { BRAND_NAME } from '@mud/core/branding';
 import { GITEE_LINK } from '@mud/foundation';
 import { Alert, Button, Card, Descriptions, Table, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -35,7 +36,7 @@ const infoColumn = { sm: 2, xs: 1 };
 
 const description =
   'Java RuoYi-Vue-Plus 6.x 的 .NET 10 + Vue 3 全量重写版：后端以 DDD + CQRS（Mediator）+ FreeSql 分层承载系统管理、监控调度、工作流、AI 助手与代码生成；前端基于 Vben 5.7 单仓重构，采用 Vue 3 + TypeScript + antdv-next + Tailwind CSS v4 + alova。';
-const name = 'MudAdmin.Net';
+const name = BRAND_NAME;
 const title = '关于项目';
 const repositoryUrl = GITEE_LINK;
 const docsUrl = `${GITEE_LINK}/tree/master/docs`;

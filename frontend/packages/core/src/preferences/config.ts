@@ -2,6 +2,8 @@ import type { Preferences } from './types';
 
 import { brandTokens } from '@mud/styles/theme';
 
+import { BRAND_LOGO_URL, BRAND_NAME } from '../branding/index.js';
+
 const defaultPreferences: Preferences = {
   app: {
     authPageLayout: 'panel-right',
@@ -27,7 +29,7 @@ const defaultPreferences: Preferences = {
     layout: 'sidebar-nav',
     locale: 'zh-CN',
     loginExpiredMode: 'page',
-    name: 'MudAdmin',
+    name: BRAND_NAME,
     preferencesButtonPosition: 'auto',
     watermark: false,
     watermarkContent: '',
@@ -49,7 +51,7 @@ const defaultPreferences: Preferences = {
   logo: {
     enable: true,
     fit: 'contain',
-    source: '',
+    source: BRAND_LOGO_URL,
   },
   navigation: {
     accordion: true,
