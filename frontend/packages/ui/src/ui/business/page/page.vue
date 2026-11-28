@@ -76,9 +76,15 @@ onMounted(() => {
         <slot name="title">
           <div
             v-if="title"
-            class="text-foreground mb-2 flex text-lg font-semibold"
+            class="text-foreground mb-2 flex items-center gap-2 text-lg font-semibold"
           >
-            {{ title }}
+            <span
+              v-if="icon"
+              aria-hidden="true"
+              class="text-primary size-5 shrink-0"
+              :class="icon"
+            ></span>
+            <span>{{ title }}</span>
           </div>
         </slot>
 

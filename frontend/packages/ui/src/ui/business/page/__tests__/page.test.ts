@@ -15,6 +15,19 @@ describe('page.vue', () => {
     expect(wrapper.text()).toContain('Test Title');
   });
 
+  it('renders icon when passed', () => {
+    const wrapper = mount(Page, {
+      props: {
+        icon: 'icon-[lucide--inbox]',
+        title: 'Test Title',
+      },
+    });
+
+    const icon = wrapper.find('span[aria-hidden="true"]');
+    expect(icon.exists()).toBe(true);
+    expect(icon.classes()).toContain('icon-[lucide--inbox]');
+  });
+
   it('renders description when passed', () => {
     const wrapper = mount(Page, {
       props: {

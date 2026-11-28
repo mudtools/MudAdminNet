@@ -1,5 +1,7 @@
 export interface PageProps {
   title?: string;
+  /** 标题图标类名（如 `icon-[lucide--inbox]`）；需在调用方以静态字面量书写以便样式扫描 */
+  icon?: string;
   description?: string;
   contentClass?: string;
   /**

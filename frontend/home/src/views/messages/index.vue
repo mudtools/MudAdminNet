@@ -337,6 +337,7 @@ onMounted(loadMessages);
   <Page
     content-class="flex min-h-0 flex-1 flex-col gap-3"
     description="查看最近 30 天的公告、系统通知与工作流消息"
+    icon="icon-[lucide--inbox]"
     title="消息中心"
   >
     <template #extra>
