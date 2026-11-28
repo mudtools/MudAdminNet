@@ -98,12 +98,17 @@ public sealed partial class ModuleSeedSynchronizer
 
     private static IReadOnlyList<SeedBundle> StripDemo(IReadOnlyList<SeedBundle> bundles)
         => bundles
-            .Select(bundle => new SeedBundle(bundle.ModuleName, new ModuleSeedData(
-                bundle.Data.Menus.Where(menu => !menu.Demo).ToList(),
-                bundle.Data.DictTypes.Where(dictType => !dictType.Demo).ToList(),
-                bundle.Data.DictData.Where(dictData => !dictData.Demo).ToList(),
-                bundle.Data.Configs,
-                bundle.Data.SelfServiceMenuIds), bundle.IdRange))
+            .Select(bundle =>
+            {
+                var menus = bundle.Data.Menus.Where(menu => !menu.Demo).ToList();
+                var menuIds = menus.Select(menu => menu.Id).ToHashSet();
+                return new SeedBundle(bundle.ModuleName, new ModuleSeedData(
+                    menus,
+                    bundle.Data.DictTypes.Where(dictType => !dictType.Demo).ToList(),
+                    bundle.Data.DictData.Where(dictData => !dictData.Demo).ToList(),
+                    bundle.Data.Configs,
+                    bundle.Data.SelfServiceMenuIds.Where(menuIds.Contains).Distinct().ToList()), bundle.IdRange);
+            })
             .ToList();
 
     /// <summary>同步全部已启用模块（默认选项）。</summary>
@@ -149,8 +154,10 @@ public sealed partial class ModuleSeedSynchronizer
         var dictData = bundles.SelectMany(bundle => bundle.Data.DictData)
             .Where(data => options.RunDemoData || !data.Demo)
             .ToList();
+        var menuIds = menus.Select(menu => menu.Id).ToHashSet();
         var selfServiceMenuIds = bundles
             .SelectMany(bundle => bundle.Data.SelfServiceMenuIds)
+            .Where(menuIds.Contains)
             .Distinct()
             .ToList();
 

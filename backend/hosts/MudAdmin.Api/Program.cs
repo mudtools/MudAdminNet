@@ -3,7 +3,6 @@ using Mediator;
 using System.Diagnostics;
 using System.Globalization;
 
-using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Ai;
@@ -44,7 +43,8 @@ var builder = WebApplication.CreateBuilder(args);
 // —— 配置加载顺序（与 JobWorker 完全一致，单一入口 ConfigFileExtensions）：
 //    公共配置（最低优先级） → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
 builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath);
-builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath);
+builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
+    builder.Configuration.GetValue<string>("Install:ConfigFile"));
 
 // —— 密钥治理（docs §7.3）：签名密钥缺失/过短在任何环境都拒绝启动；
 //    非 Development 环境额外拒绝仓库示例密钥/口令。---
@@ -193,16 +193,13 @@ if (pushOptions.Enabled)
 {
     builder.Services.Replace(ServiceDescriptor.Singleton<MudAdmin.Api.Contracts.Push.IPushSessionManager>(
         sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>()));
+    builder.Services.AddSingleton<MudAdmin.Api.Contracts.Caching.IRedisReconnectHandler>(
+        sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>());
 }
 
-// —— 二级缓存（HybridCache L1 内存 + L2 Redis）：复用基础设施的单一 Redis 连接 ——
-// 库号由该连接的 DefaultDatabase 决定（RedisConnectionFactory 以 Redis:Database 为准），此处无需重复设置
-builder.Services.AddHybridCache();
-builder.Services.AddStackExchangeRedisCache(_ => { });
-builder.Services.AddOptions<RedisCacheOptions>()
-    .Configure<IConnectionMultiplexer>((options, multiplexer) =>
-        options.ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer));
+// —— 二级缓存（HybridCache L1 内存 + L2 Redis）由 AddMudAdminInfrastructure 注册，
+// L2 使用动态解析当前 Redis 库号的 RedisDistributedCache，避免热切换后持有旧 IDatabase。 ——
 
 // 启动自检：Outbox 幂等依赖自定义通知发布器，防止宿主漏配 NotificationPublisherType 导致静默失去去重。
 // 只检查注册描述符，不实例化（避免拖起懒加载的数据库连接，DiSmoke 无连接串也能启动）。

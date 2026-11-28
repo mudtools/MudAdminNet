@@ -2,9 +2,13 @@ using System.Runtime.CompilerServices;
 
 using FreeSql;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Caching.Redis;
+using MudAdmin.Infrastructure.Install;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Options;
 
@@ -93,6 +97,125 @@ public sealed class FreeSqlHandleTests
         // keyed 单例已被 DI 缓存：句柄不再替换，明确要求重启，避免"新旧连接混用"的静默分裂
         Assert.Equal(FreeSqlReloadResult.RestartRequired, provider.GetRequiredService<FreeSqlHandle>().Reload());
         Assert.False(File.Exists(nextDb));
+    }
+
+    [Fact]
+    public void 关闭自动建表后解析实例不得创建业务表()
+    {
+        var database = TempDbPath();
+        var (monitor, _) = CreateMonitor(SqliteOptions(database));
+        using var provider = BuildProvider(monitor);
+
+        using var scope = provider.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        var tableCount = fsql.Ado.ExecuteScalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sys_user'");
+        Assert.Equal(0L, tableCount);
+    }
+
+    [Fact]
+    public void 从库尚未解析时允许按新配置启用并切换目标()
+    {
+        var primaryDb = TempDbPath();
+        var firstReplicaDb = TempDbPath();
+        var nextReplicaDb = TempDbPath();
+        var initial = SqliteOptions(primaryDb);
+        initial.SlaveEnabled = true;
+        initial.SlaveConnectionString = $"Data Source={firstReplicaDb}";
+        var (monitor, apply) = CreateMonitor(initial);
+        using var provider = BuildProvider(monitor);
+
+        using (var scope = provider.CreateScope())
+        {
+            _ = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        }
+
+        var enabled = SqliteOptions(primaryDb);
+        enabled.SlaveEnabled = true;
+        enabled.SlaveConnectionString = $"Data Source={firstReplicaDb}";
+        apply(enabled);
+        Assert.Equal(FreeSqlReloadResult.Applied, provider.GetRequiredService<FreeSqlHandle>().Reload());
+
+        using (var scope = provider.CreateScope())
+        {
+            _ = scope.ServiceProvider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlSlaveKey);
+        }
+
+        enabled.SlaveConnectionString = $"Data Source={nextReplicaDb}";
+        Assert.Equal(FreeSqlReloadResult.RestartRequired, provider.GetRequiredService<FreeSqlHandle>().Reload());
+        Assert.False(File.Exists(nextReplicaDb));
+    }
+
+    [Fact]
+    public void 从库已经解析后禁用从库应要求重启()
+    {
+        var primaryDb = TempDbPath();
+        var replicaDb = TempDbPath();
+        var initial = SqliteOptions(primaryDb);
+        initial.SlaveEnabled = true;
+        initial.SlaveConnectionString = $"Data Source={replicaDb}";
+        var (monitor, apply) = CreateMonitor(initial);
+        using var provider = BuildProvider(monitor);
+
+        using (var scope = provider.CreateScope())
+        {
+            _ = scope.ServiceProvider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlSlaveKey);
+        }
+
+        apply(SqliteOptions(primaryDb));
+        Assert.Equal(FreeSqlReloadResult.RestartRequired, provider.GetRequiredService<FreeSqlHandle>().Reload());
+    }
+
+    [Fact]
+    public void 主库已构建后切换自动建表开关应要求重启()
+    {
+        var database = TempDbPath();
+        var initial = SqliteOptions(database);
+        var (monitor, apply) = CreateMonitor(initial);
+        using var provider = BuildProvider(monitor);
+
+        using (var scope = provider.CreateScope())
+        {
+            _ = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        }
+
+        initial.AutoSyncStructure = true;
+        Assert.Equal(FreeSqlReloadResult.RestartRequired, provider.GetRequiredService<FreeSqlHandle>().Reload());
+    }
+
+    [Fact]
+    public async Task 数据库需要重启时仍应尝试切换缓存()
+    {
+        var currentDb = TempDbPath();
+        var nextDb = TempDbPath();
+        var (monitor, apply) = CreateMonitor(SqliteOptions(currentDb));
+        var configuration = new ConfigurationBuilder().Build();
+        var redis = Substitute.For<IRedisConnectionReloader>();
+        redis.ReloadAsync(Arg.Any<CancellationToken>()).Returns(true);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(monitor);
+        services.AddSingleton(redis);
+        services.AddMudAdminFreeSql();
+        using var provider = services.BuildServiceProvider();
+
+        using (var scope = provider.CreateScope())
+        {
+            _ = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        }
+
+        apply(SqliteOptions(nextDb));
+        var reloader = new RuntimeConfigurationReloader(configuration, provider,
+            NullLogger<RuntimeConfigurationReloader>.Instance);
+
+        var result = await reloader.ReloadAsync();
+
+        Assert.False(result.DatabaseReady);
+        Assert.True(result.CacheReady);
+        Assert.Equal("数据库连接已按旧配置建立", result.Failure);
+        await redis.Received(1).ReloadAsync(Arg.Any<CancellationToken>());
     }
 
     private static FreeSqlOptions SqliteOptions(string database) => new()

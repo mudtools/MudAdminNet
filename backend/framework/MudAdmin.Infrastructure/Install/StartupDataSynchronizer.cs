@@ -33,22 +33,25 @@ public sealed partial class StartupDataSynchronizer(
 
     /// <summary>按 Seeds 配置执行同步（宿主启动路径）。</summary>
     public Task<bool> SyncAsync(string trigger, CancellationToken ct)
-        => SyncAsync(trigger, seedsOptions.Value.DisableOrphanedMenus, ct);
+        => SyncAsync(trigger, seedsOptions.Value.DisableOrphanedMenus, requireInstalled: true, ct);
 
-    /// <summary>执行同步；返回 false 表示未执行（开关关闭 / 未配置连接 / 未完成安装）。</summary>
+    /// <summary>执行同步；返回 false 表示未执行或执行过程中存在失败。</summary>
     public async Task<bool> SyncAsync(string trigger, bool disableOrphanedMenus, CancellationToken ct)
-    {
-        var seeds = seedsOptions.Value;
-        if (!seeds.AutoSync)
-        {
-            Log.LogInformation1(logger);
-            return false;
-        }
+        => await SyncAsync(trigger, disableOrphanedMenus, requireInstalled: true, ct);
 
+    /// <summary>安装完成前的同步入口；此时安装标记尚未写入，由安装状态机保证目标库正确。</summary>
+    internal async Task<bool> SyncAsync(string trigger, bool disableOrphanedMenus, bool requireInstalled,
+        CancellationToken ct)
+    {
         await _gate.WaitAsync(ct);
         try
         {
-            return await SyncCoreAsync(trigger, disableOrphanedMenus, ct);
+            return await SyncCoreAsync(trigger, disableOrphanedMenus, requireInstalled, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning10(logger, ex);
+            return false;
         }
         finally
         {
@@ -65,7 +68,8 @@ public sealed partial class StartupDataSynchronizer(
         }
     }
 
-    private async Task<bool> SyncCoreAsync(string trigger, bool disableOrphanedMenus, CancellationToken ct)
+    private async Task<bool> SyncCoreAsync(string trigger, bool disableOrphanedMenus, bool requireInstalled,
+        CancellationToken ct)
     {
         // 首次安装前部署配置里没有连接串：直接跳过，避免解析 IFreeSql 抛"尚未配置数据库连接"
         // 把异常堆栈写进启动日志。安装完成后的热加载路径由安装向导直接调用本方法。
@@ -78,15 +82,15 @@ public sealed partial class StartupDataSynchronizer(
 
         using var scope = scopeFactory.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-        var installed = await fsql.Select<SysConfig>()
-            .Where(config => config.ConfigKey == InstallSeedData.InstallTimeKey)
-            .AnyAsync(ct);
-        if (!installed)
+        if (requireInstalled && !await fsql.Select<SysConfig>()
+                .Where(config => config.ConfigKey == InstallSeedData.InstallTimeKey)
+                .AnyAsync(ct))
         {
             Log.LogInformation3(logger);
             return false;
         }
 
+        var success = true;
         try
         {
             var changedClientIds = await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, ct);
@@ -99,24 +103,42 @@ public sealed partial class StartupDataSynchronizer(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
+                    success = false;
                     Log.LogWarning8(logger, ex, clientId);
                 }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            success = false;
             Log.LogWarning7(logger, ex);
         }
 
         // 业务唯一索引幂等安装（W5/B6）：先建索引再补数据，避免补数据期间出现重复行
-        await UniqueIndexInstaller.InstallAsync(fsql, logger, ct);
-
-        var synchronizer = scope.ServiceProvider.GetRequiredService<ModuleSeedSynchronizer>();
-        var result = await synchronizer.SyncAsync(fsql,
-            new ModuleSeedSyncOptions(trigger, disableOrphanedMenus), ct);
-        if (result.Errors.Count > 0)
+        try
         {
-            Log.LogWarning4(logger, string.Join("；", result.Errors));
+            await UniqueIndexInstaller.InstallAsync(fsql, logger, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            success = false;
+            Log.LogWarning9(logger, ex);
+        }
+
+        if (seedsOptions.Value.AutoSync)
+        {
+            var synchronizer = scope.ServiceProvider.GetRequiredService<ModuleSeedSynchronizer>();
+            var result = await synchronizer.SyncAsync(fsql,
+                new ModuleSeedSyncOptions(trigger, disableOrphanedMenus), ct);
+            if (result.Errors.Count > 0)
+            {
+                success = false;
+                Log.LogWarning4(logger, string.Join("；", result.Errors));
+            }
+        }
+        else
+        {
+            Log.LogInformation1(logger);
         }
 
         try
@@ -135,10 +157,11 @@ public sealed partial class StartupDataSynchronizer(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            success = false;
             Log.LogWarning6(logger, ex);
         }
 
-        return true;
+        return success;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
@@ -156,6 +179,9 @@ public sealed partial class StartupDataSynchronizer(
         [LoggerMessage(Level = LogLevel.Warning, Message = "模块种子自动补种完成但存在错误：{Errors}")]
         public static partial void LogWarning4(ILogger logger, string errors);
 
+        [LoggerMessage(Level = LogLevel.Warning, Message = "业务唯一索引安装失败，本次同步未完成")]
+        public static partial void LogWarning9(ILogger logger, Exception exception);
+
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 内置资产补种失败，本次跳过（可稍后手工同步）")]
         public static partial void LogWarning6(ILogger logger, Exception exception);
 
@@ -164,5 +190,8 @@ public sealed partial class StartupDataSynchronizer(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "内置客户端 {ClientId} 策略缓存失效失败，等待缓存自然过期")]
         public static partial void LogWarning8(ILogger logger, Exception exception, string clientId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "启动期数据同步执行失败")]
+        public static partial void LogWarning10(ILogger logger, Exception exception);
     }
 }
