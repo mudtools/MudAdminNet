@@ -10,7 +10,7 @@ interface Props {
   prefix?: string;
   suffix?: string;
   title: string;
-  trend: number;
+  trend?: number;
   value: number;
 }
 
@@ -71,6 +71,7 @@ const colorClasses = computed(() => COLOR_MAP[props.color]);
         </div>
         <div class="mt-3 flex items-center gap-2 text-xs">
           <span
+            v-if="trend !== undefined"
             class="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium"
             :class="
               trend >= 0
@@ -98,6 +99,9 @@ const colorClasses = computed(() => COLOR_MAP[props.color]);
       >
         <span class="size-6" :class="icon"></span>
       </div>
+    </div>
+    <div v-if="$slots.action" class="border-border relative mt-4 border-t pt-3">
+      <slot name="action"></slot>
     </div>
   </div>
 </template>

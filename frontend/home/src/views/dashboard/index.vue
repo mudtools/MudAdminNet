@@ -10,17 +10,8 @@ import { myBusinessApps } from '@/api';
 import { getMessageBox } from '@/api/system/message';
 import { workflowApiResolver } from '@/api/workflow';
 import { useUserStore } from '@/stores';
-import { AppCard, Page } from '@mud/ui/business';
-import {
-  Alert,
-  Button,
-  Card,
-  Empty,
-  message,
-  Spin,
-  Statistic,
-  Tag,
-} from 'antdv-next';
+import { AppCard, Page, StatCard } from '@mud/ui/business';
+import { Alert, Button, Card, Empty, message, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 
 const apps = ref<BusinessApp[]>([]);
@@ -147,24 +138,38 @@ onMounted(refreshAll);
     />
 
     <section class="grid gap-4 md:grid-cols-3">
-      <Card>
-        <Statistic title="我的待办" :value="pendingTotal" />
-        <Button class="mt-3" type="link" @click="openPendingTasks">
-          查看待办
-        </Button>
-      </Card>
-      <Card>
-        <Statistic title="未读消息" :value="unreadTotal" />
-        <Button class="mt-3" type="link" @click="openMessages">
-          消息中心
-        </Button>
-      </Card>
-      <Card>
-        <Statistic title="可见应用" :value="apps.length" />
-        <div class="mt-3 text-sm text-[var(--ant-color-text-secondary)]">
-          仅显示已发布且在可见范围内的应用
-        </div>
-      </Card>
+      <StatCard
+        class="dashboard-stat"
+        color="primary"
+        desc="需要处理的流程任务"
+        icon="icon-[lucide--clipboard-check]"
+        title="我的待办"
+        :value="pendingTotal"
+      >
+        <template #action>
+          <Button type="link" @click="openPendingTasks">查看待办</Button>
+        </template>
+      </StatCard>
+      <StatCard
+        class="dashboard-stat"
+        color="warning"
+        desc="站内信与业务通知"
+        icon="icon-[lucide--bell]"
+        title="未读消息"
+        :value="unreadTotal"
+      >
+        <template #action>
+          <Button type="link" @click="openMessages">消息中心</Button>
+        </template>
+      </StatCard>
+      <StatCard
+        class="dashboard-stat"
+        color="success"
+        desc="仅显示已发布且在可见范围内的应用"
+        icon="icon-[lucide--layout-grid]"
+        title="可见应用"
+        :value="apps.length"
+      />
     </section>
 
     <section class="grid gap-6 xl:grid-cols-2">
@@ -275,3 +280,9 @@ onMounted(refreshAll);
     </section>
   </Page>
 </template>
+
+<style scoped>
+.dashboard-stat {
+  @apply bg-card;
+}
+</style>

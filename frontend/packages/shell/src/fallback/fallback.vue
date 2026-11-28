@@ -109,7 +109,7 @@ const fallbackIcon = computed(() => {
 });
 
 const showBack = computed(() => {
-  return props.status === '403' || props.status === '404';
+  return props.showBack && (props.status === '403' || props.status === '404');
 });
 
 const showRefresh = computed(() => {

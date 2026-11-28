@@ -94,6 +94,51 @@ describe('业务端路由守卫', () => {
     });
   });
 
+  it('已登录访问未知路径时显示 404 而不是 403', async () => {
+    const router = createTestRouter();
+
+    await router.push('/missing-page');
+
+    expect(router.currentRoute.value.name).toBe('FallbackNotFound');
+  });
+
+  it('未登录访问未知路径时携带原路径进入登录页', async () => {
+    mocks.accessStore.accessToken = '';
+    const router = createTestRouter();
+
+    await router.push('/missing-page?from=message');
+
+    expect(router.currentRoute.value.name).toBe('Login');
+    expect(router.currentRoute.value.query.redirect).toBe(
+      '%2Fmissing-page%3Ffrom%3Dmessage',
+    );
+  });
+
+  it('已登录访问登录页时消费安全的 redirect', async () => {
+    const router = createTestRouter();
+
+    await router.push({
+      path: '/auth/login',
+      query: { redirect: '/workflow/leave?businessId=leave%3A12' },
+    });
+
+    expect(router.currentRoute.value.path).toBe('/workflow/leave');
+    expect(router.currentRoute.value.name).toBe('FallbackNotFound');
+    expect(router.currentRoute.value.query.businessId).toBe('leave:12');
+  });
+
+  it('已登录访问登录页时拒绝外部 redirect', async () => {
+    const router = createTestRouter();
+
+    await router.push({
+      path: '/auth/login',
+      query: { redirect: 'https://example.com' },
+    });
+
+    expect(router.currentRoute.value.path).toBe('/dashboard');
+    expect(router.currentRoute.value.name).toBe('BizDashboard');
+  });
+
   it('拒绝不在当前账号授权集合中的业务路由', async () => {
     const router = createTestRouter();
 

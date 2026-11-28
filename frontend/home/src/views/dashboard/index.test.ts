@@ -33,6 +33,24 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 
+vi.mock('@mud/ui/business', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mud/ui/business')>();
+  const { defineComponent, h } = await import('vue');
+  const StatCard = defineComponent({
+    props: ['desc', 'title', 'value'],
+    setup(props, { slots }) {
+      return () =>
+        h('section', { 'data-stat-title': props.title }, [
+          h('span', String(props.title)),
+          h('span', { 'data-stat-value': true }, String(props.value)),
+          h('span', props.desc),
+          slots.action?.(),
+        ]);
+    },
+  });
+  return { ...actual, StatCard };
+});
+
 vi.mock('antdv-next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('antdv-next')>();
   const { defineComponent, h } = await import('vue');
@@ -56,16 +74,6 @@ vi.mock('antdv-next', async (importOriginal) => {
     }),
     { PRESENTED_IMAGE_SIMPLE: 'empty' },
   );
-  const Statistic = defineComponent({
-    props: ['title', 'value'],
-    setup(props) {
-      return () =>
-        h('section', { 'data-statistic-title': props.title }, [
-          h('span', String(props.title)),
-          h('span', { 'data-statistic-value': true }, String(props.value)),
-        ]);
-    },
-  });
 
   return {
     ...actual,
@@ -74,7 +82,6 @@ vi.mock('antdv-next', async (importOriginal) => {
     Card: Slot,
     Empty,
     Spin: Slot,
-    Statistic,
     Tag: Slot,
     message: { error: vi.fn() },
   };
@@ -99,7 +106,13 @@ async function flush() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.myBusinessApps.mockResolvedValue([]);
+  mocks.getMessageBox.mockResolvedValue({
+    hasMore: false,
+    list: [],
+    unreadCount: 0,
+  });
   mocks.pageWaiting.mockResolvedValue({ rows: [], total: 0 });
+  mocks.push.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -130,9 +143,27 @@ describe('业务端工作台摘要', () => {
     await flush();
 
     expect(
-      root.querySelector(
-        '[data-statistic-title="未读消息"] [data-statistic-value]',
-      )?.textContent,
+      root.querySelector('[data-stat-title="未读消息"] [data-stat-value]')
+        ?.textContent,
     ).toBe('6');
+  });
+
+  it('统计卡操作区保留待办与消息中心跳转', async () => {
+    const root = mountView();
+    await flush();
+
+    const clickButton = (text: string) => {
+      const element = [...root.querySelectorAll('button')].find((candidate) =>
+        candidate.textContent?.includes(text),
+      );
+      if (!element) throw new Error(`未找到按钮：${text}`);
+      element.click();
+    };
+
+    clickButton('查看待办');
+    clickButton('消息中心');
+
+    expect(mocks.push).toHaveBeenNthCalledWith(1, '/task/taskWaiting');
+    expect(mocks.push).toHaveBeenNthCalledWith(2, '/messages');
   });
 });

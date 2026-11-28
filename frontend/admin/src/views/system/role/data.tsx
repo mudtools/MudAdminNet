@@ -72,7 +72,7 @@ export const columns: VxeGridProps['columns'] = [
           return <span class="text-xs opacity-50">未授权</span>;
         }
         return domains.map((domain: string) => (
-          <Tag key={domain} color={domain === 'admin' ? 'blue' : 'green'}>
+          <Tag color={domain === 'admin' ? 'blue' : 'green'} key={domain}>
             {domain === 'admin' ? '管理端' : '业务端 / APP'}
           </Tag>
         ));

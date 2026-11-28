@@ -1,8 +1,8 @@
 # 管理端与业务端前端底座统一及业务端完善方案
 
 | 项目 | 内容 |
-| --- | --- |
-| 文档版本 | v1.5（2026-11-27，复核 P0~P2 落地情况并修复业务端首屏遮罩阻断，见 §13） |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 文档版本 | v1.7（2026-11-28，全量复核 P0~P2、修复认证/工作流/共享组件缺陷并回填验证证据，见 §13）                                     |
 | 文档定位 | `docs/frontend-split-implementation-plan.md` F0~F4 之后的增量收敛方案（记为 F5），只解决「同一底座、不同菜单」未闭环的部分 |
 | 适用约束 | 不新增应用、不引入微前端/iframe 套壳、不推翻 9 包决策；所有共享能力以子路径出口扩展 |
 | 依据 | 本仓库前端源码核验；`docs/frontend-split-implementation-plan.md` §2.3 / §5.2；`docs/frontend-form-ui-consistency-plan.md` |
@@ -15,7 +15,7 @@
 1. **Layout 已经是同一套**：`admin` 与 `home` 都通过 `createShell`（`packages/shell/src/context.ts`）挂载 `BasicLayout`，差异来自「外壳内部」而非骨架。
 2. **真正未统一的是四层**：主题 Token 装配、业务组件层、Shell 配套页面（通知/锁屏/个人中心/菜单生成）、Vite 工程链。四项都可以在现有 9 包架构内收敛，**不需要新增包**。
 3. **业务端的「原生感」有明确技术根因**：`home/src/app.vue` 没有把 `preferences.theme` 的种子色注入 antd（无 `useAntdvNextTokens` / 无 dark、compact algorithm），因此两端 `--ant-*` 变量不同；`home` 也没有 `@mud/ui/business` 可用，页面只能直接写 `antdv-next` 组件。这两点是主因，其余是配套缺失。
-4. **建议分三阶段**：P0（皮肤与外壳，1~2 人日，收益最大）→ P1（业务件下沉与页面改造，3~5 人日）→ P2（表格/路由/个人中心深化，按需）。P0 完成即可消除「像两个系统」的观感。
+4. **建议分三阶段**：P0（皮肤与外壳，1~~2 人日，收益最大）→ P1（业务件下沉与页面改造，3~~5 人日）→ P2（表格/路由/个人中心深化，按需）。P0 完成即可消除「像两个系统」的观感。
 
 ---
 
@@ -24,7 +24,7 @@
 ### 1.1 已共享的能力
 
 | 能力 | 落点 | 证据 |
-| --- | --- | --- |
+| ----------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
 | Layout 骨架与依赖注入 | `@mud/shell` `createShell` | `packages/shell/src/context.ts`、两端 `src/layouts/shell.ts` |
 | 认证页外壳 | `AuthPageLayout` | `packages/shell/src/layouts/authentication`、两端 `src/layouts/auth.vue` |
 | 偏好运行时 | `@mud/core/preferences` | `packages/core/src/preferences/config.ts` |
@@ -36,7 +36,7 @@
 ### 1.2 未统一的能力（差距清单）
 
 | # | 能力 | admin | home | 影响 |
-| --- | --- | --- | --- | --- |
+| --- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | 1 | antd 主题装配 | `useAntdvNextTokens()` + dark/compact algorithm + `cssVar` + `hashed:false` + `Form.itemMarginBottom`（`admin/src/app.vue`、`admin/src/hooks/use-antdv-next-tokens.ts`） | 只有 `cssVar`/`hashed:false`，无 token、无 algorithm（`home/src/app.vue`） | 两端主色/圆角/暗色不一致，`themeToggle` 在 home 无效 |
 | 2 | 业务组件层 | `admin/src/components`：`Page`、`SearchForm`、`VxeGrid` 封装、`ExportButton`、`DeptTreeSelect`、`DictTag`、`TimeZoneSelect`、`UserInfoCell`、`Upload`、`Cropper` 等 | 无；页面直接 `import { Card, Button, Tag } from 'antdv-next'` | home 页面手写样式，交互规范与管理端不一致 |
 | 3 | 共享 UI 出口 | `@mud/ui` 实际只有 `.`/`adapter`/`kit`/`layout`/`menu`/`popup`/`tabs`/`icons`/`locales`/`default-avatar` | 仅使用 `@mud/ui/locales` | 拆分文档要求的 `./business` 未落地 |
@@ -53,12 +53,12 @@
 ### 1.3 门禁约束（方案必须遵守）
 
 | 脚本 | 约束 | 对本方案的影响 |
-| --- | --- | --- |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `scripts/check-boundaries.mjs` | 共享包出口必须在 `package.json` 的 `exports` 声明；共享包禁止 `import.meta.env` 与 `@/`；应用之间禁止互引；共享包依赖必须声明；Owner 依赖禁止成环 | 新增 `./business`、`./theme`、`./grid` 必须登记 exports；业务件下沉时不能保留 `@/` 引用 |
 | `scripts/check-duplicates.mjs` | 重复源码、重复 `defineOptions name`、重复 barrel 均失败 | 不允许「复制后改色」，必须移动；`admin` 只保留薄转发壳 |
 | `scripts/check-artifacts.mjs` | `biz` 已断言不含设计器/治理页 marker | 新增依赖需确认不会把 `vxe-vendor`、`form-create-render`、`chart-vendor` 带进 biz |
 | `scripts/check-size.mjs` + `scripts/size-baseline.json` | 体积超基线 5% 失败（biz 首屏基线 145593 gzip / 总量 791906） | P0 后若体积变化，需一次性重录基线并在文档留理由 |
-| `scripts/check-api-drift.mjs` | OpenAPI/类型漂移 | 本方案不改后端，无影响 |
+| `scripts/check-api-drift.mjs`                           | OpenAPI/类型漂移                                                                                                                                  | 前端 API 类型不得漂移；v1.6 同步收窄 biz 客户端登录能力种子，需补跑后端契约与种子测试   |
 
 ---
 
@@ -83,7 +83,7 @@ admin / home               只提供：clientId、namespace、菜单 domain、�
 ### 2.2 包职责调整表
 
 | 包/出口 | 现状 | 目标 | 备注 |
-| --- | --- | --- | --- |
+| ---------------------- | ---------------------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
 | `@mud/ui/theme` | 不存在 | 新增 | 依赖 `@mud/core/preferences`、`antdv-next`；不读 `import.meta.env` |
 | `@mud/ui/business` | 不存在 | 新增第一批业务件 | 不依赖 vxe-table / echarts / form-create |
 | `@mud/ui/grid` | 不存在 | 新增（P2 可选） | 依赖 `vxe-table`、`vxe-pc-ui`、`@mud/foundation`；仅治理端使用 |
@@ -115,7 +115,7 @@ admin / home               只提供：clientId、namespace、菜单 domain、�
 新增 `packages/ui/src/ui/theme/`：
 
 | 文件 | 职责 |
-| --- | --- |
+| --------------------- | --------------------------------------------------------------------------------- |
 | `theme-provider.vue` | 读取 `preferences`，组装 `ConfigProvider` 的 `theme`，渲染 `App` 容器与默认 slot |
 | `use-antdv-tokens.ts` | 从 `admin/src/hooks/use-antdv-next-tokens.ts` 迁移，改为 `@mud/ui/theme` 内部实现 |
 | `types.ts` | `MudThemeProviderProps`（`locale?`、`messageMaxCount?`） |
@@ -149,7 +149,7 @@ admin / home               只提供：clientId、namespace、菜单 domain、�
 **Level 1（`@mud/ui/business`，无重依赖）**
 
 | 组件/能力 | 来源 | 迁移改造点 |
-| --- | --- | --- |
+| ------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Page` | `admin/src/components/page` | 已只依赖 `@mud/foundation` 的 `cn` 与 CSS 变量，直接移动 |
 | `SearchForm` + `SearchButtonGroup` + `OptionsTag` | `admin/src/components/table` | `@/locales` → `@mud/ui/locales`；`@/utils/dict` → `@mud/stores` 的 dict store；`tableSeachClass` 从 grid 上移到 business（**禁止 business → grid 反向依赖**） |
 | `StatCard` | `admin/src/views/dashboard/analytics/components/stat-card.vue` | 去掉业务字段，改为 props |
@@ -174,7 +174,7 @@ admin / home               只提供：clientId、namespace、菜单 domain、�
 新增 `packages/shell/src/layouts/widgets/` 下的：
 
 | 组件 | 迁移来源 | 数据契约（props / 依赖） |
-| --- | --- | --- |
+| -------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Notification` | `admin/src/layouts/widgets/notification` | `notifications`、`tabList`、`currentTab`、`keepOpen`；事件 `click`、`makeAll`；i18n 改用 `@mud/ui/locales` 的 `useI18n` |
 | `LockScreen` + `LockScreenModal` | `admin/src/layouts/widgets/lock-screen` | `avatar`、`userName`；事件 `toLogin`、`unlock`；access store 改用 `useShell().useAccessStore()` |
 | `UserDropdown` | `admin/src/layouts/widgets/user-dropdown` | `avatar`、`text`、`description`、`tagText`、`menus`（含 `handler/icon/text`）；事件 `logout`、`clearPreferencesAndLogout`；`usePreferences` 改用 `@mud/core/preferences`，access store 走 `useShell()`，原有的 `window.modal` 需在 shell 包内补类型声明 |
@@ -219,13 +219,13 @@ interface GenerateAccessOptions {
 `home/vite.config.ts` 改为使用 `@vben/vite-config` 的 `defineConfig`：
 
 ```ts
-import { resolve } from 'node:path';
+import { resolve } from "node:path";
 
-import { defineConfig } from '@vben/vite-config';
+import { defineConfig } from "@vben/vite-config";
 
 export default defineConfig(async () => ({
   application: {
-    tailwindReference: '@mud/styles/design/theme.css',
+    tailwindReference: "@mud/styles/design/theme.css",
     injectGlobalScss: false,      // home 无 src/styles/global，必须关闭
     vxeTableLazyImport: false,    // 业务端不引 vxe
     extraAppConfig: false,        // home 不消费 window._VBEN_ADMIN_PRO_APP_CONF_
@@ -240,10 +240,10 @@ export default defineConfig(async () => ({
   vite: {
     resolve: {
       alias: {
-        '@': resolve(import.meta.dirname, 'src'),
+        "@": resolve(import.meta.dirname, "src"),
         crypto: resolve(
           import.meta.dirname,
-          '../internal/vite-config/src/shims/crypto.ts',
+          "../internal/vite-config/src/shims/crypto.ts",
         ),
       },
     },
@@ -252,10 +252,10 @@ export default defineConfig(async () => ({
       proxy: {
         // 必须保留 rewrite：home 运行时 apiBaseUrl 为 /dev-api，
         // 代理需剥离前缀后再转发给后端，否则请求落到 /dev-api/... 会 404
-        '/dev-api': {
+        "/dev-api": {
           changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/dev-api/, ''),
-          target: 'http://127.0.0.1:5000',
+          rewrite: (path) => path.replace(/^\/dev-api/, ""),
+          target: "http://127.0.0.1:5000",
           ws: true,
         },
       },
@@ -290,7 +290,7 @@ export default defineConfig(async () => ({
 ### 4.1 新增文件
 
 | 路径 | 说明 |
-| --- | --- |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `frontend/packages/ui/src/ui/theme/theme-provider.vue` | 主题 Provider |
 | `frontend/packages/ui/src/ui/theme/theme.ts` | 纯函数 `createAntdvTheme`（algorithm + token 组装，便于单测） |
 | `frontend/packages/ui/src/ui/theme/use-antdv-tokens.ts` | seed token 组装（自 admin 迁移，改用 `@mud/core/preferences`） |
@@ -310,7 +310,7 @@ export default defineConfig(async () => ({
 ### 4.2 修改文件
 
 | 路径 | 改动 |
-| --- | --- |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `frontend/packages/ui/package.json` | `exports` 增加 `./theme`、`./business`、`./grid`、`./loading`；重型/独立子路径按需追加 `./business/json-preview`、`./business/upload`；`dependencies` 按需增加 `vxe-table`、`vxe-pc-ui`（grid 专用） |
 | `frontend/packages/shell/package.json` | `exports` 增加 `./access`（widgets 出口已存在，仅追加组件） |
 | `frontend/packages/ui/src/index.ts` | 增加 `theme/business` 的 re-export（grid 不放入主出口，保持按需） |
@@ -332,7 +332,7 @@ export default defineConfig(async () => ({
 ### 4.3 admin 组件去向对照
 
 | admin 现有组件 | 去向 | 是否留在 admin |
-| --- | --- | --- |
+| ----------------------------- | --------------------------------------------------------------------------------- | -------------- |
 | `page` | `@mud/ui/business`（统一出口） | 否（转发） |
 | `table`（SearchForm） | `@mud/ui/business`（统一出口） | 否（转发） |
 | `vxe-table` | `@mud/ui/grid` | 否（转发） |
@@ -358,7 +358,7 @@ export default defineConfig(async () => ({
 ### 5.1 P0：皮肤与外壳统一（预计 1~2 人日）
 
 | 任务 | 内容 | 验收 |
-| --- | --- | --- |
+| ---- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | P0-1 | 新增 `@mud/ui/theme`，迁移 `useAntdvNextTokens` 与 `ConfigProvider` 配置 | 单测覆盖 token 计算与 dark/compact 分支 |
 | P0-2 | 两端 `app.vue` 切换为 `MudThemeProvider` | 两端 DOM 上 `--ant-color-primary`、`--ant-border-radius` 一致 |
 | P0-3 | 偏好收敛：home 打开 `enablePreferences`；`theme.mode` 不写死；admin 删除重复种子色 | 两端暗色切换、紧凑模式、圆角一致 |
@@ -372,7 +372,7 @@ export default defineConfig(async () => ({
 ### 5.2 P1：业务件下沉与页面改造（预计 3~5 人日）
 
 | 任务 | 内容 | 验收 |
-| --- | --- | --- |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | P1-1 | 新增 `@mud/ui/business` 第一批（`Page`、`SearchForm`、`StatCard`、`DescriptionsCard`、`AppCard`、`ActionButton`、`ExportButton`、`DictTag`、`DeptTreeSelect`；表单标签常量从 `@mud/foundation` re-export） | 组件单测；`check-boundaries`/`check:dup` 通过 |
 | P1-2 | admin 组件改为薄转发，页面 import 保持兼容 | admin 306 项测试通过 |
 | P1-3 | home 工作台/消息/个人中心改用 `Page` + 共享卡片/统计/描述组件 | 页面无内联手写卡片样式；截图与管理端同规范 |
@@ -384,7 +384,7 @@ export default defineConfig(async () => ({
 ### 5.3 P2：深化（按需，逐项立评审）
 
 | 任务 | 内容 | 前置条件 |
-| --- | --- | --- |
+| ---- | ------------------------------------------------- | -------------------------------------------------------------- |
 | P2-1 | `@mud/ui/grid` 下沉（vxe 封装） | 业务端确认需要 vxe 列表；体积基线可接受 —— **已完成（§12.2）** |
 | P2-2 | `generateAccess` 下沉 `@mud/shell/router` | 两端路由测试迁移完成 —— **已完成（§12.4）** |
 | P2-3 | 认证页/个人中心/403/404 共享（Provider 注入 API） | 两端 API 契约稳定 —— **已完成（§12.3）** |
@@ -404,6 +404,8 @@ pnpm lint
 pnpm test:unit
 pnpm build:admin
 pnpm build:biz
+pnpm build:app:h5
+VITE_API_BASE_URL='https://api.example.invalid' pnpm build:app:native
 pnpm check:artifacts
 pnpm check:size
 # 仅当体积变化已评审通过时执行
@@ -411,12 +413,12 @@ node scripts/check-size.mjs --update
 ```
 
 > 执行全量 `pnpm gate` 时，需按 `docs/frontend-split-implementation-plan.md` §7.3 注入 `VITE_API_BASE_URL='https://api.example.invalid'`（仅构建校验，非部署地址）。
-> 本方案不改后端，无需执行 `dotnet test`；若顺带调整了 `@mud/contracts` 类型，则补跑 `dotnet test backend/tests/MudAdmin.ContractTests`。
+> v1.6 将 biz 客户端登录能力种子收窄为前端真实支持的 `password`，因此还需在 `backend/` 执行 ArchTests、ContractTests、UnitTests、Modules.Demo.Tests、Modules.Workflow.Tests 与离线 IntegrationTests。
 
 ### 6.2 新增测试建议
 
 | 类型 | 用例 |
-| --- | --- |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 单元 | `createAntdvTheme`（`@mud/ui/theme` 的纯函数）在 light/dark/compact 组合下的 `algorithm` 顺序与 `token` 输出；`useAntdvNextTokens` 输出种子色 |
 | 单元 | `defaultPreferences.theme` 的种子色等于 `brandTokens`；应用 `overrides` 不含 `colorPrimary/colorSuccess/colorWarning/colorError/borderRadius`（静态门禁） |
 | 组件 | `Page`、`SearchForm`（含 `dictResolver` 注入）、`AppCard`、`StatCard` 的渲染与空态 |
@@ -427,7 +429,7 @@ node scripts/check-size.mjs --update
 ### 6.3 手工对照矩阵
 
 | 检查项 | admin | home | 判定 |
-| --- | --- | --- | --- |
+| ---------------- | --------------------- | ------------------------------ | ---------- |
 | 主色/圆角/成功色 | `--ant-color-primary` | 同值 | 一致 |
 | 暗色切换 | 侧边栏/头部/卡片 | 同表现 | 一致 |
 | 紧凑模式 | 表格/表单间距 | 同表现 | 一致 |
@@ -441,7 +443,7 @@ node scripts/check-size.mjs --update
 ## 7. 风险与控制
 
 | 风险 | 影响 | 控制 |
-| --- | --- | --- |
+| ------------------------------------------ | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | biz 体积增长 | `check:size` 失败 | **已发生**：方案 A 合入后 biz initial 142.2 → 642.5 KiB（antdv-vendor 进入首屏 preload），已重录基线并记录理由；不引入 vxe/echarts，`check-artifacts` 禁止 marker 已验证；P2 做 biz 专项拆分 |
 | `SearchForm` 迁移残留 `@/`、`@/utils/dict` | `check-boundaries` 失败 | 迁移时改用 `@mud/ui/locales` 与 `@mud/stores` dict store |
 | `business` 与 `grid` 反向依赖 | 业务端被迫引入 vxe | `tableSeachClass` 上移 business；`grid → business` 单向 |
@@ -470,7 +472,7 @@ node scripts/check-size.mjs --update
 ### 9.1 关键文件索引
 
 | 用途 | 路径 |
-| --- | --- |
+| ------------- | ------------------------------------------------------------------------------------- |
 | Shell 装配 | `frontend/packages/shell/src/context.ts` |
 | 布局 | `frontend/packages/shell/src/layouts/basic/layout.vue` |
 | 头部插槽 | `frontend/packages/shell/src/layouts/basic/header/header.vue` |
@@ -487,7 +489,7 @@ node scripts/check-size.mjs --update
 ### 9.2 决策记录
 
 | 编号 | 决策 | 理由 |
-| --- | --- | --- |
+| ---- | ----------------------------------------- | ---------------------------------------------------------------- |
 | D1 | 不新增第 10 个包，用 `@mud/ui` 子路径扩展 | 保持拆分方案 §0.2 的 9 包决策；`check-boundaries` 已支持子路径 |
 | D2 | 业务端不使用 vxe-table | biz 首屏基线仅 145KB，vxe 属重型依赖；业务列表用 antd Table 足够 |
 | D3 | 表格「外壳统一、实现可不同」 | 兼顾治理端复杂表格能力与业务端体积约束 |
@@ -559,7 +561,7 @@ node scripts/check-size.mjs --update
 ### 10.5 评审裁决（新增决策）
 
 | 编号 | 决策 | 理由 |
-| --- | --- | --- |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | D6 | `v-access`/`AccessControl`/`useAccess` 放 `@mud/shell/access`，不放 `@mud/ui` | 需要应用级 access store 实例；`@mud/ui → @mud/shell` 会成环 |
 | D7 | 主题对象组装抽成纯函数 `createAntdvTheme`，Provider 只读偏好并渲染 | 可单测、避免渲染黑盒 |
 | D8 | `SearchForm` 的字典取数改为注入式（`dictResolver`），不 import 应用 API | 共享包禁止依赖应用；dict store 只负责缓存 |
@@ -575,7 +577,7 @@ node scripts/check-size.mjs --update
 ### 11.1 已完成
 
 | 阶段 | 内容 | 关键落点 |
-| --- | --- | --- |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P0-1 | 新增 `@mud/ui/theme`：`MudThemeProvider`、纯函数 `createAntdvTheme`、`useAntdvNextTokens`、`PopupContext` | `packages/ui/src/ui/theme/*`；`packages/ui/package.json` 增加 `./theme` |
 | P0-2 | 两端 `app.vue` 切换为 `MudThemeProvider`；admin 的 `Spin`/`PopupContext` 保留在 Provider 内 | `admin/src/app.vue`、`home/src/app.vue` |
 | P0-3 | home 打开 `enablePreferences`、移除写死的 `theme.mode`；admin 删除重复种子色/圆角 | `home/src/preferences.ts`、`admin/src/preferences.ts` |
@@ -583,9 +585,9 @@ node scripts/check-size.mjs --update
 | P0-5 | `Notification`/`LockScreen`/`LockScreenModal`/`UserDropdown` 下沉 `@mud/shell/widgets`；home 头部接线（通知数据来自会话内 SSE 推送） | `packages/shell/src/layouts/widgets/*`、`home/src/layouts/basic.vue` |
 | P0-6 | home 接入 `@vben/vite-config`（`tailwindReference`、统一 codeSplitting、dev proxy 保留 `rewrite`）；新增 `home/.env` 与 `VITE_BASE` | `home/vite.config.ts`、`home/.env*`、`home/package.json` |
 | P0-7 | 门禁与体积基线重录 | `scripts/size-baseline.json` |
-| P1-1 | `@mud/ui/business` 第一批：`Page`、`SearchForm`（注入式字典取数）、表单控件、`DictTag`、`DeptTreeSelect`、`TimeZoneSelect`、`StatCard`、`AppCard`、`ActionButton`、`setupGlobalComponent` | `packages/ui/src/ui/business/*` |
+| P1-1 | `@mud/ui/business` 第一批：`Page`、`SearchForm`（注入式字典取数）、表单控件、`DictTag`、`DeptTreeSelect`、`TimeZoneSelect`、`StatCard`、`AppCard`、`ActionButton`、`setupGlobalComponent`；v1.6 补齐 `DescriptionsCard` | `packages/ui/src/ui/business/*`                                                                                                                                                                |
 | P1-2 | admin 组件改为薄转发（保留页面 import 与既有契约） | `admin/src/components/{page,table,dict,dept-tree-select,time-zone-select,global}` |
-| P1-3 | home 工作台/消息/个人中心改用 `Page` 外壳；应用卡片改用 `AppCard` | `home/src/views/{dashboard,messages,profile}` |
+| P1-3 | home 工作台/消息/个人中心改用 `Page` 外壳；应用卡片改用 `AppCard`；v1.6 工作台统计卡改用 `StatCard`、消息详情改用 `DescriptionsCard`                                                                                    | `home/src/views/{dashboard,messages,profile}`                                                                                                                                                  |
 | P1-5 | 门禁级测试 | `packages/ui/src/ui/theme/__tests__`、`business/{page,search-form,dept-tree-select}/__tests__`、`packages/core/src/preferences/__tests__/theme-defaults.test.ts`（默认种子色 = `brandTokens`） |
 
 ### 11.2 与计划的差异（均已在上文记录理由）
@@ -601,7 +603,7 @@ node scripts/check-size.mjs --update
 ### 11.3 验证结果
 
 | 检查 | 结果 |
-| --- | --- |
+| ------------------------------------ | ------------------------------------------------------------------------------------ |
 | `pnpm check`（边界/重复/API 漂移） | 通过；共享包出口、依赖声明与 barrel 均合法 |
 | `pnpm typecheck`（全 workspace） | 通过（contracts/core/stores/ui/shell/workflow/app/admin/home 全绿） |
 | `pnpm lint` | 0 error（仅既有 `vue/one-component-per-file`、`v-no-html` 等 warning） |
@@ -617,7 +619,7 @@ node scripts/check-size.mjs --update
 **体积变化（`size-baseline.json`）**：
 
 | 应用 | 指标 | 旧基线 | 新基线 | 说明 |
-| --- | --- | --- | --- | --- |
+| ---------------- | ------------ | ---------- | ---------- | --------------------------------------------------------------------------------------------------- |
 | admin | initial gzip | 984.5 KiB | 856.9 KiB | 统一装配后首次分块更优 |
 | admin | total gzip | 2936.0 KiB | 2851.6 KiB | — |
 | biz | initial gzip | 142.2 KiB | 642.5 KiB | 首次进入统一 `codeSplitting`：`antdv-vendor` 被 `MudThemeProvider`/Shell 静态依赖，进入首屏 preload |
@@ -651,7 +653,7 @@ node scripts/check-size.mjs --update
 `home/vite.config.ts` 设置 `codeSplittingProfile: 'biz'`。管理端保持单一 `antdv-vendor`，行为不变。
 
 | 指标 | 优化前 | 优化后 |
-| --- | --- | --- |
+| ---------------- | --------- | ---------------------- |
 | biz initial gzip | 642.5 KiB | **553.8 KiB（-14%）** |
 | biz total gzip | 770.7 KiB | 831.8 KiB（+8%，见下） |
 
@@ -670,10 +672,12 @@ node scripts/check-size.mjs --update
 **认证页**：新增 `@mud/shell/auth` 的 `AuthFormShell`（加载态 + 错误/信息提示 + 默认插槽），admin 与 home 的 `login.vue` 均改为使用它；标题、表单字段、验证码、OAuth、记住我等业务逻辑仍由各端注入。403/404 已下沉 `@mud/shell/fallback`。
 
 **个人中心**：新增 `@mud/shell/profile`：
+
 - `ProfileProvider`（`loadSummary / loadBindings / unbind`）与 `ProfileSummary`、`ProfileBinding` 契约；
 - `ProfileSummaryCard`、`ProfileBindingsCard`、`ProfilePage`（Page 骨架 + 加载/错误/解绑交互）。
 
 接入：
+
 - home `views/profile` 改为薄适配器（home API → Provider），页面完全由 shell 骨架渲染；
 - admin `profile-panel` 改用共享 `ProfileSummaryCard`（保留 CropperAvatar 上传与诗词副标题插槽），右侧设置/设备/安全 Tab 仍由 admin 实现。
 
@@ -684,6 +688,7 @@ node scripts/check-size.mjs --update
 ### 12.4 P2-4 菜单/路由生成下沉（已完成）
 
 **落点**：`packages/shell/src/router/`
+
 - `generate-menus.ts` / `generate-routes-backend.ts` / `generate-routes-frontend.ts` / `merge-route-modules.ts` / `generate-access.ts`：自 admin 迁移，`generateAccessible`、`removeGeneratedRoutes`、`setObjToUrlParams` 统一导出。
 - `types.ts`：`RouteMeta`、`RouteRecordStringComponent`、`ComponentRecordType`、`GenerateMenuAndRoutesOptions`（不再依赖应用的 `vue-router` 模块增强）。
 
@@ -692,13 +697,14 @@ node scripts/check-size.mjs --update
 **home**：新增 `router/biz-menu-to-routes.ts` 适配器（`BizMenu[] → RouteRecordStringComponent[]`，保留 domain / businessAppId / mobile / query / keepAlive）；`router/access.ts` 改为调用同一个 `generateAccessible`，`pageMap` 由本地 views 与共享页组成，`layoutMap` 提供 `BasicLayout` / `NotFoundComponent`。登出清理路由通过记录最近 router 的 `removeGeneratedRoutes()` 保持原调用契约。
 
 **行为变化**：
+
 - home 的路由/菜单现在与管理端使用同一套 redirect 计算、keep-alive 包装与菜单排序；`工作台` 通过 `meta.order: -1` 固定首位，不再手工合成菜单。
 - home 的 `generateAccess({ router, routes })` 签名与返回值保持不变，`access.test.ts` 直接通过。
 
 ### 12.5 P2-4 验证
 
 | 检查 | 结果 |
-| --- | --- |
+| ----------------- | ---------------------------------------------------------- |
 | `pnpm lint` | 0 error（21 个既有 warning） |
 | `pnpm typecheck` | 全 workspace 通过 |
 | 串行单测 | shell 5、home 56、admin 273、core/ui/workflow/app 全绿 |
@@ -706,10 +712,12 @@ node scripts/check-size.mjs --update
 | `check:artifacts` | 4/4 通过 |
 | `check:size` | 通过（biz 555.0 / 833.8 KiB，较基线 100.2%，在 5% 容差内） |
 
+> 本节为 P2 阶段快照；v1.7 最终复核结果见 §13.5。
+
 ### 12.6 P2 验证结果
 
 | 检查 | 结果 |
-| --- | --- |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `pnpm lint` | 0 error（21 个既有 warning） |
 | `pnpm typecheck` | 全 workspace 通过 |
 | 串行单测 | core 80、ui 54、workflow 137、admin 273、home 56、app 及其余包全绿 |
@@ -717,16 +725,18 @@ node scripts/check-size.mjs --update
 | `check:artifacts` | 4/4 SPA 通过；biz 无 vxe/chart/form-create/治理页 marker |
 | `check:size` | 通过，基线已按 553.8 / 831.8 KiB 重录 |
 
+> 本节为 P2 阶段快照；v1.7 最终复核结果见 §13.5。
+
 ---
 
-## 13. 落地复核与修复（v1.5，2026-11-27）
+## 13. 落地复核与修复（v1.7，2026-11-28）
 
 ### 13.1 复核范围与结果
 
 按 §1.2 差距清单与 §5 各阶段验收项逐项比对源码，并重跑全部门禁；结论是 **P0/P1/P2 的主体均已落地**，仅下列 13.3 所列条目与文档描述有出入。
 
 | 检查 | 结果 |
-| --- | --- |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `pnpm check`（边界/重复/漂移） | 通过：12 Owner / 1192 源文件；1003 源文件、177 barrel 无重复；277 端点无漂移 |
 | `pnpm typecheck` | 全 workspace 通过 |
 | `pnpm lint` | 0 error / 21 warning（与 §12.5 记录一致） |
@@ -739,7 +749,7 @@ node scripts/check-size.mjs --update
 运行时对照（本工作区 dev server，`MudThemeProvider` 输出的 `--ant-*` 变量）：
 
 | 状态 | admin | home | 判定 |
-| --- | --- | --- | --- |
+| ----------- | ----------------------------------------------------------------- | ---- | ---- |
 | 亮色 | `#1677ff / #52c41a / #faad14 / #ff4d4f`、radius 6px、bg `#ffffff` | 同值 | 一致 |
 | 暗色 | `#1668dc`、bg `#141414`、text `rgba(255,255,255,0.85)` | 同值 | 一致 |
 | 暗色 + 紧凑 | controlHeight 28px、fontSize 12px、padding 8px | 同值 | 一致 |
@@ -752,11 +762,59 @@ node scripts/check-size.mjs --update
 - **修复**：把该工具迁到共享包（`packages/foundation/src/core/utils/loading.ts`，经 `@mud/foundation` 导出），admin 改为转发（删除本地重复实现，避免 `check-duplicates` 触发），`home/src/main.ts` 在 `bootstrap()` 之后调用。
 - **验证**：业务端 dev 登录页正常渲染；生产产物（`vite preview`，注入占位 `VITE_BIZ_STORE_SECURE_KEY`）加载后 `#__app-loading__` 已移除、`.ant-app` 正常挂载。修复后重跑 §13.1 全部门禁与四个构建，仍全绿，体积变化 <0.1%。
 
-### 13.3 与文档描述不一致的遗留项
+### 13.3 遗留项闭环
 
-1. **`DescriptionsCard` 未交付**：§3.3 / §5.2（P1-1）把 `DescriptionsCard` 列入首批业务件，`@mud/ui/business` 实际只有 `Page/SearchForm/StatCard/AppCard/ActionButton/DictTag/DeptTreeSelect/TimeZoneSelect/表单控件`，§11.1/§11.2 未记录该调整。
-2. **`check-artifacts` 未覆盖 vxe/chart 禁入**：§5.3（P2-5）称「已由 `check-artifacts` 覆盖」，实际 `scripts/check-artifacts.mjs` 对 biz 只禁 `form-create-*`、设计器与治理页 marker，没有 `vxe-vendor`/`chart-vendor` 断言（当前 biz 产物确实不含 vxe/chart，原因是无人 import，而非门禁保证）。
-3. **DoD 7 反向引用缺失**：`docs/frontend-split-implementation-plan.md` 中没有 F5 或本文档名，仅本文单向引用。
-4. **P1-5 的「应用禁止覆盖种子色」静态门禁未落地**：`packages/core/src/preferences/__tests__/theme-defaults.test.ts` 只断言「默认值 = `brandTokens`」，没有扫描两端 `preferences.ts` 是否重复声明种子色/圆角（当前两端确实没有重复声明，属实现正确但无门禁保护）。
-5. **§6.2 中 shell 侧建议用例未实现**：`Notification` / `UserDropdown` / `LockScreen` 挂载测试与 `@mud/shell/access` 指令测试均不存在（shell 仅 5 项测试，集中在 global-search 与 preferences）。
-6. **P0-6 验收项未实际用例化**：home 自身 SFC 中没有 `@apply`（仅 shell/styles 等共享包内有），能证明工程链已解锁（biz 构建通过），但没有 P0-6 描述的「home 页面 `@apply bg-card`」实例。
+| #   | 原遗留项                    | v1.7 结果                 | 证据                                                                                                             |
+| --- | --------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1   | `DescriptionsCard` 未交付   | 已补齐并接入消息详情      | `@mud/ui/business/descriptions-card`、`home/src/views/messages/index.vue`；4 项组件测试                          |
+| 2   | biz 缺少 vxe/chart 禁入     | 已补齐三类重型 chunk 门禁 | `scripts/check-artifacts.mjs` 禁止 `vxe-vendor`、`chart-vendor`、`form-create-render`；含 admin 不误伤的反向夹具 |
+| 3   | 拆分文档缺少 F5 反向引用    | 已补齐                    | `docs/frontend-split-implementation-plan.md` §6.6                                                                |
+| 4   | 应用种子色/圆角缺少静态保护 | 已落地                    | `packages/core/src/preferences/__tests__/theme-defaults.test.ts` 以 TypeScript AST 扫描两端 `preferences.ts`     |
+| 5   | Shell 关键交互测试缺失      | 已补齐                    | access、loading、Fallback、Notification、UserDropdown、LockScreen 共 8 个测试文件                                |
+| 6   | home 无真实 `@apply` 实例   | 已补齐                    | `home/src/views/dashboard/index.vue` 的 `.dashboard-stat { @apply bg-card; }`                                    |
+
+### 13.4 全量链路复核与新发现修复
+
+| 缺陷                                                      | 影响                                              | 修复与回归证据                                                                                                                         |
+| --------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 登录成功与登录页守卫未消费安全 `redirect`                 | 登录后丢失原目标页；外部 redirect 有开放跳转风险  | 新增 `home/src/router/redirect.ts`，登录与票据兑换共用；拒绝外部、协议相对、反斜杠、控制字符和非法编码，15 项 helper 测试              |
+| 票据入口 `router.replace` 丢失 `redirect`                 | 免密切换后无法回到原业务页                        | `home/src/views/entry/index.vue` 显式保留字符串 query；auth store 测试覆盖内部/外部/默认回退                                           |
+| 已登录访问未知路径仍走权限判断                            | 未知页被误跳 403                                  | `guard.ts` 在权限判断前放行 `FallbackNotFound`；未登录未知路径仍编码原路径进入登录                                                     |
+| 清除偏好后未真正登出                                      | 用户认为已退出，实际会话仍保留                    | `home/src/layouts/basic.vue` 同时处理 `logout` 与 `clear-preferences-and-logout`                                                       |
+| 工作流“打开业务表单”事件未接线                            | 待办点击无响应                                    | `workflow-task-page.vue` 接收 `open-business`，经 `openBusinessForm` 校验真实路由后仅携带 `businessId` 跳转；7 项测试                  |
+| 请假页不读取 `businessId`                                 | 工作流深链无法打开请假详情                        | 请假 Drawer 从 query 读取 `leave:{id}`；关闭时仅移除 `businessId`，保留其他 query/hash；路由 query 单测覆盖                            |
+| `Fallback.showBack` 计算属性未读取 prop                   | 404 返回首页按钮隐藏逻辑失效                      | 修正 computed 并补 prop 类型；2 项组件测试                                                                                             |
+| `AccessControl` 默认空数组使“未声明权限码”分支不可达      | 未配置权限的容器被错误隐藏                        | 移除空数组默认值，`!codes` 时直接放行；指令与组件正反例测试                                                                            |
+| biz 种子声明前端未实现的多种登录能力                      | 入口配置与登录实现不一致                          | `InstallSeedData.cs` 仅保留 `password`，活跃/固定超时保持 7200/604800；种子域测试新增断言                                              |
+| `DescriptionsCard` 缺失、工作台与消息详情未完全复用业务件 | P1 验收不完整                                     | 新增支持加载/错误/空态的 `DescriptionsCard`；工作台使用 `StatCard`，消息详情使用 `DescriptionsCard`                                    |
+| 首屏遮罩只等待 `transitionend`                            | 样式表未及时注入或浏览器跳过过渡时节点永久残留    | `unmountGlobalLoading` 直接写 `opacity:0`/`pointer-events:none`，保留过渡事件并增加 1 秒兜底移除；浏览器确认节点消失，新增计时回归测试 |
+| biz 重型 chunk 与主题覆盖缺少门禁                         | 后续可能重新引入 vxe/chart 或应用级第二真相源     | 补三类产物 marker、AST 静态种子色/圆角扫描及门禁脚本正反夹具                                                                           |
+| Shell 关键组件缺少交互测试                                | 通知、锁屏、退出、权限与 loading 回归无法自动发现 | 补 access/loading/Fallback/Notification/UserDropdown/LockScreen 测试                                                                   |
+| `StatCard.action` 与正文、图标同处横向 flex                 | 操作区无法保证独占一行，窄屏布局异常              | action 移出横向行并补父级结构断言；统计卡 7 项测试通过                                                                                |
+| 任务详情仅按路由注册请假表单                              | 无 `workflow:leave:query` 权限时仍请求详情并触发 403 | 从 `WorkflowProvider` 注入的 `hasAccess` 按权限选择 `LeaveDescription`/`WorkflowReadonlyForm`；新增首页两项正反例测试                 |
+| 主题 AST 仅识别直接对象字面量                              | theme 变量、shorthand、spread、动态参数等可绕过门禁 | 拒绝无法静态证明安全的 theme 写法，识别括号/类型断言包装、导入重命名与命名空间调用；新增 12 项反向与合法展开用例                             |
+
+项目未发布，因此以上修复均直接替换最终实现，不增加旧数据迁移、双写、feature flag 或兼容分支。
+
+### 13.5 v1.7 最终验证结果
+
+| 检查                                                                                                             | 结果                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                                                                                                     | 通过：12 Owner / 1221 源码文件；1015 源码文件、179 barrel 无重复；280 静态端点无漂移                                                      |
+| `pnpm typecheck`                                                                                                 | 全 workspace 通过                                                                                                                         |
+| `pnpm lint`                                                                                                      | 0 error / 13 warning                                                                                                                      |
+| `pnpm test:gates`                                                                                                | 24 项通过                                                                                                                                 |
+| `pnpm test:unit`                                                                                                 | 11 个包共 952 项通过：styles 5、foundation 132、contracts 6、core 103、stores 4、ui 73、workflow 137、app 70、shell 35、home 90、admin 297 |
+| `build:admin` / `build:biz` / `build:app:h5` / `build:app:native`                                                | 全部成功；native 仅注入 `https://api.example.invalid` 作为构建校验占位地址                                                                |
+| `pnpm check:artifacts`                                                                                           | 4/4 SPA 通过；biz 无 vxe/chart/form-create/治理页 marker                                                                                  |
+| `pnpm check:size`                                                                                                | 通过；admin 857.1/2861.4 KiB、biz 556.8/841.0 KiB、app 与 app-native 225.8/269.6 KiB，均在基线 5% 容差内，无需重录                        |
+| 后端 ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / Modules.Workflow.Tests / 离线 IntegrationTests | 全部通过：83 / 119 / 1272 / 27 / 762 / 257，共 2520 项，0 失败、0 跳过                                                                    |
+
+**浏览器验收（Node 24.22.1，业务端 dev server）**：
+
+- 登录页标题与品牌为 `MudAdmin.net 业务平台端`，欢迎语、入口配置错误态和 Logo 正常渲染；未安装数据库时入口配置按既有错误契约提示。
+- 未登录访问 `/missing-page?from=message` 跳转 `/auth/login?redirect=%252Fmissing-page%253Ffrom%253Dmessage`，守卫保留完整原路径。
+- 清除测试用旧偏好缓存后，当前默认主题生效；亮色主色 `#1677ff`、背景 `#ffffff`，暗色主色 `#1668dc`、背景 `#141414`，圆角均为 `6px`。首屏遮罩修复后 `#__app-loading__` 在 1.4 秒内移除，`.ant-app` 保持挂载。
+- 本机 API 处于首次安装前状态且未配置数据库/Redis，无法执行真实账号登录、工作台数据、消息与请假深链验收；这些链路由首页组件测试、路由守卫测试、工作流 helper 测试及后端契约/种子测试覆盖。内置浏览器面板未打开，无法截图，本轮使用 AX/DOM、网络与控制台完成结构验收。
+
+**结论**：§5 的 P0/P1/P2 任务、§8 DoD 与 §13.3 六项遗留均已闭环；未发现仍待实现的文档任务。真实数据库环境下的已登录端到端冒烟仍属部署环境验收项，不以 mock 数据伪装通过。

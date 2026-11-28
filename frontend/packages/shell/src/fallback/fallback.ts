@@ -18,6 +18,11 @@ interface FallbackProps {
    */
   status?: '403' | '404' | '500' | 'coming-soon' | 'offline';
   /**
+   *  @zh_CN 是否显示返回首页按钮
+   *  @default true
+   */
+  showBack?: boolean;
+  /**
    *  @zh_CN 页面提示语
    */
   title?: string;

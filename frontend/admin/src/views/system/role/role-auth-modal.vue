@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MenuOption } from '@/api/system/menu/model';
 import type { DeptOption } from '@/api/system/role/model';
-import type {MenuDomain} from '@mud/foundation';
+import type { MenuDomain } from '@mud/foundation';
 
 import { nextTick, reactive, ref, watch } from 'vue';
 
@@ -17,7 +17,7 @@ import { MenuSelectTable, TreeSelectPanel } from '@/components/tree';
 import { $t } from '@/locales';
 import { cloneDeep, eachTree } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { MENU_DOMAINS  } from '@mud/foundation';
+import { MENU_DOMAINS } from '@mud/foundation';
 import {
   Button,
   Descriptions,
