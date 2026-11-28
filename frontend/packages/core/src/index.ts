@@ -1,3 +1,4 @@
+export * from './branding/index.js';
 export * from './cache/index.js';
 export * from './composables/index.js';
 export * from './preferences/index.js';

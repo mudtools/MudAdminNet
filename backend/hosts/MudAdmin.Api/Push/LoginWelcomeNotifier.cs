@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Utils;
 
@@ -25,9 +26,6 @@ public sealed partial class LoginWelcomeNotifier(
     TimeProvider timeProvider,
     ILogger<LoginWelcomeNotifier> logger)
 {
-    /// <summary>品牌名（与登录页/页面标题一致；改字只改这里）</summary>
-    private const string BrandName = "MudAdmin 后台管理系统";
-
     /// <summary>
     /// 尝试投递欢迎消息：票据未命中（刷新/重连/二次建连/票据过期）即静默返回。
     /// </summary>
@@ -46,7 +44,7 @@ public sealed partial class LoginWelcomeNotifier(
             // 问候时段按展示时区换算（Display:TimeZone 全仓唯一时区事实源，非法标识回退 UTC）
             var local = TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), display.Value.Resolve());
             var payload = PushPayload.Of(PushType.Message, PushSource.Backend,
-                $"{GreetingUtils.DayPeriod(local)}好，欢迎登录 {BrandName}");
+                $"{GreetingUtils.DayPeriod(local)}好，欢迎登录 {BrandingConstants.ProductName}");
 
             // 跨节点 + 不落库（与源端 publishMessage 等价；主题未就绪时端口内部降级本节点投递）
             await push.PublishMessageAsync(PushDto.Of([userId], payload), ct);

@@ -34,7 +34,7 @@ public class LoginWelcomeEndToEndTests
 {
     private const long UserId = 1;
     private const string TicketKey = CacheConstants.WelcomeTicketKey + "1";
-    private const string ExpectedMessage = "晚上好，欢迎登录 MudAdmin 后台管理系统";
+    private const string ExpectedMessage = "晚上好，欢迎登录 MudAdmin.net";
 
     /// <summary>固定时刻：UTC 15:00 = 东八区 23:00（验证按展示时区取时段）</summary>
     private static readonly DateTimeOffset FixedUtc = new(2026, 1, 2, 15, 0, 0, TimeSpan.Zero);

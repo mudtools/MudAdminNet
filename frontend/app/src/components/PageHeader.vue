@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { NavBar } from '@/adapters/mobile-ui';
+import { MOBILE_APP_NAME } from '@mud/core/branding';
 
 const props = withDefaults(defineProps<{ back?: boolean; title?: string }>(), {
   back: false,
@@ -11,7 +12,7 @@ const props = withDefaults(defineProps<{ back?: boolean; title?: string }>(), {
 const route = useRoute();
 const router = useRouter();
 const pageTitle = computed(
-  () => props.title || String(route.meta.title || 'MudAdmin'),
+  () => props.title || String(route.meta.title || MOBILE_APP_NAME),
 );
 
 function goBack() {

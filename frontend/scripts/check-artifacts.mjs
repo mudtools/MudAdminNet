@@ -34,7 +34,10 @@ const appDefinitions = [
     base: '/biz/',
     forbidden: ['/admin/', '/m/', '/src/', '/dev-api/'],
     forbiddenChunkMarkers: [
+      'vxe-vendor',
+      'chart-vendor',
       'form-create-designer',
+      'form-create-render',
       'MimicDesigner',
       'ApprovalNodePanel',
       'NodeKindPanel',

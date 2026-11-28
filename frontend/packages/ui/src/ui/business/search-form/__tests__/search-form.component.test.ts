@@ -3,9 +3,10 @@ import { nextTick } from 'vue';
 import { createI18n } from 'vue-i18n';
 
 import { FormItem } from 'antdv-next';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { SearchForm } from '..';
+import { dictOptionsResolverKey } from '../dict-resolver';
 import SearchButtonGroup from '../search-button-group.vue';
 
 // shallowMount 默认不渲染子组件插槽，这里需要真实展开 Card/Form 才能检查组内的字段
@@ -71,6 +72,37 @@ describe('search-form 折叠逻辑', () => {
     expect(wrapper.findComponent(SearchButtonGroup).props('collapsible')).toBe(
       false,
     );
+  });
+});
+
+describe('search-form 字典选项', () => {
+  it('使用注入的解析器加载字典选项', () => {
+    const options = [
+      { label: '启用', value: '1' },
+      { label: '停用', value: '0' },
+    ];
+    const resolver = vi.fn(() => options);
+    shallowMount(SearchForm, {
+      props: {
+        fields: [
+          {
+            alwaysVisible: true,
+            dict: 'sys_status',
+            label: '状态',
+            name: 'status',
+            type: 'select',
+          },
+        ],
+      },
+      global: {
+        provide: {
+          [dictOptionsResolverKey as symbol]: resolver,
+        },
+      },
+    });
+
+    expect(resolver).toHaveBeenCalledWith('sys_status');
+    expect(resolver).toHaveReturnedWith(options);
   });
 });
 

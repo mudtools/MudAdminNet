@@ -77,3 +77,19 @@ test('admin 不允许 /biz/ 之外的跨端路径字面量', (t) => {
     ),
   );
 });
+
+for (const marker of ['vxe-vendor', 'chart-vendor', 'form-create-render']) {
+  test(`biz 禁止 ${marker} chunk，admin 允许同名 chunk`, (t) => {
+    const root = createFixture(t);
+    const chunk = `${marker}.js`;
+    for (const directory of ['admin/dist/assets', 'home/dist/assets']) {
+      writeFileSync(join(root, directory, chunk), 'console.log("fixture");');
+    }
+
+    const result = checkArtifacts(root);
+    assert.equal(result.checked, 4);
+    assert.deepEqual(result.errors, [
+      `${join('home', 'dist', 'assets', chunk)} 含跨端 chunk 标记 ${marker}。`,
+    ]);
+  });
+}

@@ -125,6 +125,7 @@ async function handleLogout() {
         :menus
         :tag-text="userStore.userInfo?.username"
         :text="userStore.userInfo?.realName"
+        @clear-preferences-and-logout="handleLogout"
         @logout="handleLogout"
       />
     </template>

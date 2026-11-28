@@ -1,4 +1,5 @@
 import { defineOverridesPreferences } from '@/core/preferences';
+import { ADMIN_APP_NAME } from '@mud/core/branding';
 import defaultAvatar from '@mud/ui/default-avatar';
 
 /**
@@ -35,7 +36,7 @@ export const overridesPreferences = defineOverridesPreferences({
     /**
      * 在这里设置应用标题
      */
-    name: import.meta.env.VITE_APP_TITLE,
+    name: ADMIN_APP_NAME,
     /**
      * 不支持modal模式 需要改动的地方太多
      * 1. 正常重新登录后不会再触发接口请求 即触发登录超时的页面为空数据
@@ -60,20 +61,5 @@ export const overridesPreferences = defineOverridesPreferences({
     // 主题种子色（colorPrimary / colorSuccess / colorWarning / colorError）
     // 与圆角由 @mud/core/preferences 的默认值唯一决定，应用侧不再重复声明，
     // 避免应用覆盖变成第二真相源。
-  },
-  /**
-   * !!! 更改配置后请清空浏览器缓存
-   * 在这里更换logo
-   * source可选值：
-   * 1. 本地public目录下的图片 需要加上/ 比如：/logo.png
-   * 2. 网络图片链接
-   * 3. vite导入的图片 import xxx from 'xxx.png'
-   *
-   * !!! 更改配置后请清空浏览器缓存
-   */
-  logo: {
-    enable: true,
-    // iconify twemoji:cowboy-hat-face
-    source: `${import.meta.env.VITE_BASE?.replace(/\/$/, '')}/mud.svg`,
   },
 });

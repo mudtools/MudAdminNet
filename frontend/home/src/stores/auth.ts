@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router';
 import { exchangeEntryTicket, getUserInfo, login, logout } from '@/api';
 import { preferences } from '@/core/preferences';
 import { removeGeneratedRoutes as resetRoutes } from '@/router/access';
+import { resolveSafeRedirect } from '@/router/redirect';
 import { runtime } from '@/runtime';
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import { LOGIN_PATH } from '@mud/foundation';
@@ -77,7 +78,12 @@ export const useAuthStore = defineStore('auth', () => {
       );
     }
     try {
-      await router.push(preferences.app.defaultHomePath);
+      await router.push(
+        resolveSafeRedirect(
+          router.currentRoute.value.query.redirect,
+          preferences.app.defaultHomePath,
+        ),
+      );
     } catch (error) {
       console.error(error);
       throw new BusinessException(

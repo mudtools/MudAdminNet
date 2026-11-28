@@ -18,6 +18,7 @@ using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -1062,6 +1063,15 @@ public class AiTests
     {
         var settings = new AiOptions { OpsKeywords = ["服务器", "系统"] };
         Assert.Equal(expected, SpecialistRouter.Route(text, settings));
+    }
+
+    [Fact]
+    public void 默认专家提示词应使用统一品牌()
+    {
+        var settings = new AiOptions();
+
+        Assert.StartsWith("你是MudAdmin.net 系统", settings.OpsPrompt);
+        Assert.StartsWith("你是MudAdmin.net 系统", settings.GeneralPrompt);
     }
 
     [Fact]

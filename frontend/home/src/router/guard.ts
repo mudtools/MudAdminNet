@@ -7,6 +7,7 @@ import { useAccessStore, useAuthStore } from '@/stores';
 import { LOGIN_PATH } from '@mud/foundation';
 
 import { generateAccess } from './access';
+import { resolveSafeRedirect } from './redirect';
 
 function hasAuthorizedRoute(name: unknown, routes: RouteRecordRaw[]): boolean {
   return routes.some(
@@ -24,7 +25,10 @@ function createRouterGuard(router: Router) {
     if (coreRouteNames.includes(to.name as string)) {
       if (to.name === 'Login') {
         if (accessStore.accessToken) {
-          return preferences.app.defaultHomePath;
+          return resolveSafeRedirect(
+            to.query.redirect,
+            preferences.app.defaultHomePath,
+          );
         }
         return true;
       }
@@ -81,6 +85,10 @@ function createRouterGuard(router: Router) {
       } catch {
         return { path: '/403', replace: true };
       }
+    }
+
+    if (to.name === 'FallbackNotFound') {
+      return true;
     }
 
     if (!hasAuthorizedRoute(to.name, accessStore.accessRoutes)) {

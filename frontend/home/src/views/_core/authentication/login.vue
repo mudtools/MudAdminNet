@@ -4,12 +4,28 @@ import type { AuthEntryConfig, CaptchaResponse } from '@/api';
 import { computed, onMounted, reactive, ref } from 'vue';
 
 import { authEntryConfig, captchaImage } from '@/api';
-import { BIZ_APP_VERSION } from '@/config';
+import { BIZ_APP_VERSION, BIZ_CLIENT_ID } from '@/config';
 import { runtime } from '@/runtime';
 import { useAuthStore } from '@/stores';
+import { LoadingOutlined, LockOutlined, UserOutlined } from '@antdv-next/icons';
 import { isClientVersionSupported } from '@mud/core';
 import { AuthFormShell } from '@mud/shell/auth';
-import { Button, Form, FormItem, Input, InputPassword } from 'antdv-next';
+import {
+  Button,
+  Checkbox,
+  Form,
+  FormItem,
+  Input,
+  InputPassword,
+} from 'antdv-next';
+
+const REMEMBER_USERNAME_KEY = `mud:${BIZ_CLIENT_ID}:remember-username`;
+let rememberedUsername = '';
+try {
+  rememberedUsername = localStorage.getItem(REMEMBER_USERNAME_KEY) || '';
+} catch (error) {
+  console.warn('无法读取本机保存的账号。', error);
+}
 
 const authStore = useAuthStore();
 const entryConfig = ref<AuthEntryConfig>();
@@ -17,13 +33,14 @@ const entryError = ref('');
 const entryLoading = ref(true);
 const loginError = ref('');
 const captchaLoading = ref(false);
+const rememberMe = ref(!!rememberedUsername);
 const captcha = ref<CaptchaResponse>({
   captchaEnabled: false,
   img: '',
   uuid: '',
 });
 const formState = reactive({
-  username: '',
+  username: rememberedUsername,
   password: '',
   code: '',
 });
@@ -103,6 +120,17 @@ async function handleSubmit() {
     if (captcha.value.captchaEnabled) {
       await loadCaptcha();
     }
+    return;
+  }
+
+  try {
+    if (rememberMe.value) {
+      localStorage.setItem(REMEMBER_USERNAME_KEY, formState.username);
+    } else {
+      localStorage.removeItem(REMEMBER_USERNAME_KEY);
+    }
+  } catch (error) {
+    console.warn('无法更新本机保存的账号。', error);
   }
 }
 
@@ -110,13 +138,27 @@ onMounted(loadEntryConfig);
 </script>
 
 <template>
-  <AuthFormShell
-    :error="loginError || entryError"
-    :info="entryConfig && !passwordLoginEnabled ? '当前入口未开放密码登录' : ''"
-    :loading="entryLoading"
-  >
-    <div class="w-full max-w-sm">
-      <h2 class="mb-6 text-2xl font-semibold">登录业务工作台</h2>
+  <div class="w-full">
+    <div class="mb-8">
+      <h2
+        class="text-foreground mb-2.5 text-[26px] leading-9 font-semibold tracking-tight lg:text-[28px]"
+      >
+        欢迎回来
+      </h2>
+      <p class="text-muted-foreground text-sm leading-relaxed">
+        使用企业账号登录业务工作台
+      </p>
+    </div>
+
+    <AuthFormShell
+      :error="loginError || entryError"
+      :info="
+        entryConfig && !passwordLoginEnabled
+          ? '当前入口未开放密码登录，请联系管理员'
+          : ''
+      "
+      :loading="entryLoading"
+    >
       <Form
         v-if="passwordLoginEnabled"
         :model="formState"
@@ -128,43 +170,178 @@ onMounted(loadEntryConfig);
           label="账号"
           :rules="[{ required: true, message: '请输入账号' }]"
         >
-          <Input v-model:value="formState.username" size="large" />
+          <Input
+            v-model:value="formState.username"
+            allow-clear
+            autocomplete="username"
+            class="auth-field"
+            placeholder="请输入账号"
+            size="large"
+          >
+            <template #prefix>
+              <UserOutlined class="text-muted-foreground" />
+            </template>
+          </Input>
         </FormItem>
+
         <FormItem
           name="password"
           label="密码"
           :rules="[{ required: true, message: '请输入密码' }]"
         >
-          <InputPassword v-model:value="formState.password" size="large" />
+          <InputPassword
+            v-model:value="formState.password"
+            autocomplete="current-password"
+            class="auth-field"
+            placeholder="请输入密码"
+            size="large"
+          >
+            <template #prefix>
+              <LockOutlined class="text-muted-foreground" />
+            </template>
+          </InputPassword>
         </FormItem>
+
         <FormItem
           v-if="captcha.captchaEnabled"
           name="code"
           label="验证码"
           :rules="[{ required: true, message: '请输入验证码' }]"
         >
-          <div class="flex gap-2">
-            <Input v-model:value="formState.code" size="large" />
-            <img
-              class="h-10 w-28 cursor-pointer rounded-md border border-[var(--ant-color-border-secondary)] object-cover"
-              :src="captcha.img"
-              alt="点击刷新验证码"
-              @click="loadCaptcha"
+          <div class="flex w-full items-stretch">
+            <Input
+              v-model:value="formState.code"
+              autocomplete="off"
+              class="auth-field captcha-field min-w-0 flex-1"
+              placeholder="请输入验证码"
+              size="large"
             />
+            <button
+              class="captcha-trigger relative h-10 w-[108px] shrink-0"
+              type="button"
+              :aria-busy="captchaLoading"
+              :aria-label="captchaLoading ? '正在加载验证码' : '刷新验证码'"
+              :disabled="captchaLoading"
+              @click="loadCaptcha"
+            >
+              <img
+                class="size-full object-contain"
+                :src="captcha.img"
+                alt="验证码"
+              />
+              <LoadingOutlined
+                v-if="captchaLoading"
+                class="captcha-mask absolute inset-0"
+                spin
+                aria-hidden="true"
+              />
+            </button>
           </div>
         </FormItem>
+
+        <div class="mt-1 mb-6 flex items-center justify-between gap-3">
+          <Checkbox v-model:checked="rememberMe" name="rememberMe">
+            记住账号
+          </Checkbox>
+          <span class="text-muted-foreground text-xs">仅在本机保存账号</span>
+        </div>
+
         <Button
-          class="mt-2"
-          block
+          :class="{ 'cursor-wait': authStore.loginLoading }"
+          class="auth-submit h-11 w-full rounded-xl text-sm font-medium"
           html-type="submit"
           :disabled="loginBlocked || captchaLoading"
           :loading="authStore.loginLoading"
+          aria-label="登录业务工作台"
           size="large"
           type="primary"
         >
           登录
         </Button>
       </Form>
-    </div>
-  </AuthFormShell>
+    </AuthFormShell>
+  </div>
 </template>
+
+<style scoped>
+.auth-field.ant-input,
+.auth-field.ant-input-affix-wrapper {
+  border-radius: 12px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.auth-field.ant-input-affix-wrapper-focused {
+  box-shadow: 0 0 0 3px var(--ant-color-primary-bg);
+}
+
+.captcha-field.ant-input {
+  border-radius: 12px 0 0 12px;
+}
+
+.captcha-trigger,
+.captcha-mask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.captcha-trigger {
+  overflow: hidden;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 0 12px 12px 0;
+  transition: border-color 0.2s ease;
+}
+
+.captcha-trigger:hover:not(:disabled) {
+  border-color: var(--ant-color-primary);
+}
+
+.captcha-trigger:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 2px;
+}
+
+.captcha-trigger:disabled {
+  cursor: not-allowed;
+}
+
+.captcha-mask {
+  color: var(--ant-color-primary);
+  background: color-mix(
+    in srgb,
+    var(--ant-color-bg-container) 68%,
+    transparent
+  );
+}
+
+.auth-submit {
+  box-shadow: 0 8px 20px -10px
+    color-mix(in srgb, var(--ant-color-primary) 65%, transparent);
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.auth-submit:hover {
+  box-shadow: 0 12px 26px -10px
+    color-mix(in srgb, var(--ant-color-primary) 75%, transparent);
+  transform: translateY(-1px);
+}
+
+.auth-submit:active {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-submit {
+    transition: none;
+  }
+
+  .auth-submit:hover {
+    transform: none;
+  }
+}
+</style>

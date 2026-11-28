@@ -15,6 +15,7 @@ import {
   useSession,
 } from '@/utils/inject';
 import { mapWorkspaceEntries } from '@/workspace/entries';
+import { MOBILE_APP_NAME } from '@mud/core/branding';
 
 const session = useSession();
 const api = useMobileApi();
@@ -101,7 +102,7 @@ onUnmounted(() => {
 
 <template>
   <div class="home-page">
-    <PageHeader title="MudAdmin" />
+    <PageHeader :title="MOBILE_APP_NAME" />
     <header class="hero">
       <div>
         <p>

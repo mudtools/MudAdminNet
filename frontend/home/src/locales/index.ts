@@ -5,13 +5,14 @@ import type {
 
 import type { App } from 'vue';
 
+import { BIZ_APP_NAME } from '@mud/core/branding';
 import { createLocaleRuntime, getLocaleMessages } from '@mud/ui/locales';
 
 const bizMessages = {
   biz: {
-    appName: '业务工作台',
+    appName: BIZ_APP_NAME,
     login: {
-      title: '登录业务工作台',
+      title: `登录${BIZ_APP_NAME}`,
       subtitle: '使用企业账号继续',
       username: '请输入用户名',
       password: '请输入密码',

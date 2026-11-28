@@ -68,7 +68,7 @@ public class LoginWelcomeNotifierTests
 
         await push.Received(1).PublishMessageAsync(
             Arg.Is<PushDto>(dto => IsWelcomeTo(dto, 1)
-                                   && dto.Payload.Message == "晚上好，欢迎登录 MudAdmin 后台管理系统"),
+                                   && dto.Payload.Message == "晚上好，欢迎登录 MudAdmin.net"),
             Arg.Any<CancellationToken>());
         await cache.Received(1).TakeAsync<string>(CacheConstants.WelcomeTicketKey + "1",
             Arg.Any<CancellationToken>());
@@ -118,7 +118,7 @@ public class LoginWelcomeNotifierTests
         // 不拼接用户名/昵称/IP（源端文案同样只有时段 + 系统名），避免昵称等个人信息进入推送帧
         await push.Received(1).PublishMessageAsync(
             Arg.Is<PushDto>(dto => dto.Payload.Message!.StartsWith("晚上好，欢迎登录 ", StringComparison.Ordinal)
-                                   && dto.Payload.Message.EndsWith("MudAdmin 后台管理系统", StringComparison.Ordinal)),
+                                   && dto.Payload.Message.EndsWith("MudAdmin.net", StringComparison.Ordinal)),
             Arg.Any<CancellationToken>());
     }
 }

@@ -22,7 +22,6 @@ defineOptions({
 });
 
 const props = withDefaults(defineProps<Props>(), {
-  codes: () => [],
   type: 'role',
 });
 
@@ -30,6 +29,9 @@ const { hasAccessByCodes, hasAccessByRoles } = useAccess();
 
 const hasAuth = computed(() => {
   const { codes, type } = props;
+  if (!codes) {
+    return true;
+  }
   return type === 'role' ? hasAccessByRoles(codes) : hasAccessByCodes(codes);
 });
 </script>

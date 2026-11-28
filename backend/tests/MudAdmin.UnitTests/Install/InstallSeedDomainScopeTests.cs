@@ -27,6 +27,7 @@ public sealed class InstallSeedDomainScopeTests
         Assert.Equal("biz", biz.Domain);
         Assert.Equal("pc", biz.DeviceType);
         Assert.Equal((7200, 604800), (biz.ActiveTimeout, biz.Timeout));
+        Assert.Equal("password", biz.GrantType);
         Assert.Contains("/system/business-app/my", biz.AccessPath);
         Assert.DoesNotContain("/system/business-app/**", biz.AccessPath);
         Assert.DoesNotContain("/workflow/**", biz.AccessPath);

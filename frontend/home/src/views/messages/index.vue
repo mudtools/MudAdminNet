@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { MessageCategory, SysMessageVo } from '@/api/system/message';
-import type { TabsProps } from 'antdv-next';
+import type { DescriptionsItemType, TabsProps } from 'antdv-next';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, h, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -10,14 +10,12 @@ import {
   getMessageBox,
   markMessageRead as markMessageReadRequest,
 } from '@/api/system/message';
-import { Page } from '@mud/ui/business';
+import { DescriptionsCard, Page } from '@mud/ui/business';
 import {
   Alert,
   Badge,
   Button,
   Checkbox,
-  Descriptions,
-  DescriptionsItem,
   Drawer,
   Empty,
   message,
@@ -99,6 +97,40 @@ const paginationTotal = computed(() => {
 const deepLink = computed(() =>
   resolveMessageLink(router, selectedMessage.value?.path),
 );
+const messageDetails = computed<DescriptionsItemType[]>(() => {
+  const current = selectedMessage.value;
+  if (!current) {
+    return [];
+  }
+  return [
+    {
+      content: categoryName(current.category),
+      key: 'category',
+      label: '分类',
+    },
+    { content: current.source || '-', key: 'source', label: '来源' },
+    { content: current.type || '-', key: 'type', label: '类型' },
+    {
+      content: formatTime(current.createTime),
+      key: 'createTime',
+      label: '发送时间',
+    },
+    {
+      content: h(
+        Tag,
+        { color: current.isRead ? 'default' : 'processing' },
+        () => (current.isRead ? '已读' : '未读'),
+      ),
+      key: 'status',
+      label: '状态',
+    },
+    {
+      content: formatTime(current.readAt),
+      key: 'readAt',
+      label: '阅读时间',
+    },
+  ];
+});
 
 function isMessageCategory(value: string): value is MessageCategory {
   return value === 'notice' || value === 'system' || value === 'workflow';
@@ -461,28 +493,13 @@ onMounted(loadMessages);
       @close="selectedMessage = null"
     >
       <div v-if="selectedMessage" class="flex flex-col gap-4">
-        <Descriptions bordered :column="1" size="small">
-          <DescriptionsItem label="分类">
-            {{ categoryName(selectedMessage.category) }}
-          </DescriptionsItem>
-          <DescriptionsItem label="来源">
-            {{ selectedMessage.source || '-' }}
-          </DescriptionsItem>
-          <DescriptionsItem label="类型">
-            {{ selectedMessage.type || '-' }}
-          </DescriptionsItem>
-          <DescriptionsItem label="发送时间">
-            {{ formatTime(selectedMessage.createTime) }}
-          </DescriptionsItem>
-          <DescriptionsItem label="状态">
-            <Tag :color="selectedMessage.isRead ? 'default' : 'processing'">
-              {{ selectedMessage.isRead ? '已读' : '未读' }}
-            </Tag>
-          </DescriptionsItem>
-          <DescriptionsItem label="阅读时间">
-            {{ formatTime(selectedMessage.readAt) }}
-          </DescriptionsItem>
-        </Descriptions>
+        <DescriptionsCard
+          bordered
+          :column="1"
+          :items="messageDetails"
+          size="small"
+          title="消息信息"
+        />
 
         <section>
           <h3 class="m-0 mb-2 text-base font-semibold">消息内容</h3>

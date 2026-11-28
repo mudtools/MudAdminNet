@@ -508,7 +508,7 @@ internal static class InstallSeedData
             "password,sms,email,social", 1800, 28800),
         // 业务端：个人作业与业务应用
         new(BizClientRowId, "biz", BizClientId, "biz", "pc", BizAccessPath,
-            "password,sms,email,social", 7200, 604800),
+            "password", 7200, 604800),
         // APP：移动审批，版本协商从 1.0.0 起
         new(AppClientRowId, "app", AppClientId, "biz", "app", AppAccessPath,
             "password,sms,email,social", 604800, 2592000, "1.0.0")

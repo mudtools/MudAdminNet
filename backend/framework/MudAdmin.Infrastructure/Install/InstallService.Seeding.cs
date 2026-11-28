@@ -591,7 +591,7 @@ public sealed partial class InstallService
         var config = state?.LastConfig;
         return new
         {
-            product = "MudAdmin",
+            product = BrandingConstants.ProductName,
             version = state?.Version ?? _options.Version,
             seedVersion = InstallSeedData.SeedVersion,
             generatedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
