@@ -29,7 +29,7 @@ namespace MudAdmin.Api.Controllers.Ai;
 public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) : ControllerBase
 {
     /// <summary>分页查询模型列表（GET /ai/model/list）</summary>
-    [OperLog("AI 模型配置", BusinessType.Other, Action = "查询模型列表", Target = "AI 模型")]
+    [OperLog("AI 模型配置", BusinessType.Query, Action = "查询模型列表", Target = "AI 模型")]
     [HttpGet("list")]
     [RequirePermission("ai:model:list")]
     public async Task<R<PageResult<SysAiModelVo>>> List([FromQuery] SysAiModelQueryBo query, [FromQuery] PageQuery page,
@@ -37,7 +37,7 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
         => R.Ok(await mediator.Send(new GetSysAiModelPageQuery(page, query, keyword), ct));
 
     /// <summary>模型详情（GET /ai/model/{id}；密钥只回掩码）</summary>
-    [OperLog("AI 模型配置", BusinessType.Other, Action = "查询模型详情", Target = "AI 模型", TargetRouteKey = "id")]
+    [OperLog("AI 模型配置", BusinessType.Query, Action = "查询模型详情", Target = "AI 模型", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("ai:model:list")]
     public async Task<R<SysAiModelVo?>> GetInfo(long id, CancellationToken ct)

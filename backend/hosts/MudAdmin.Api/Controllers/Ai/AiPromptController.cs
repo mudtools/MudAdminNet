@@ -20,14 +20,14 @@ namespace MudAdmin.Api.Controllers.Ai;
 public sealed class AiPromptController(IMediator mediator) : ControllerBase
 {
     [HttpGet("list")]
-    [OperLog("AI 提示词", BusinessType.Other, Action = "查询提示词列表", Target = "AI 提示词")]
+    [OperLog("AI 提示词", BusinessType.Query, Action = "查询提示词列表", Target = "AI 提示词")]
     [RequirePermission("ai:prompt:query")]
     public async Task<R<PageResult<SysAiPromptVo>>> List([FromQuery] SysAiPromptQueryBo query,
         [FromQuery] PageQuery page, [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiPromptPageQuery(page, query, keyword), ct));
 
     [HttpGet("{id:long}")]
-    [OperLog("AI 提示词", BusinessType.Other, Action = "查询提示词详情", Target = "AI 提示词", TargetRouteKey = "id")]
+    [OperLog("AI 提示词", BusinessType.Query, Action = "查询提示词详情", Target = "AI 提示词", TargetRouteKey = "id")]
     [RequirePermission("ai:prompt:query")]
     public async Task<R<SysAiPromptVo?>> GetInfo(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiPromptQuery(id), ct));

@@ -43,7 +43,7 @@ public sealed class SysUserController(
     IOptions<ExcelOptions> excelOptions) : ControllerBase
 {
     /// <summary>分页查询用户列表（GET /system/user/list）</summary>
-    [OperLog("用户管理", BusinessType.Other, Action = "查询用户列表", Target = "用户")]
+    [OperLog("用户管理", BusinessType.Query, Action = "查询用户列表", Target = "用户")]
     [HttpGet("list")]
     [RequirePermission("system:user:list")]
     public async Task<R<PageResult<SysUserVo>>> List(
@@ -136,14 +136,14 @@ public sealed class SysUserController(
     }
 
     /// <summary>当前登录用户信息 + 角色 + 权限（GET /system/user/getInfo）</summary>
-    [OperLog("用户管理", BusinessType.Other, Action = "查询当前用户信息", Target = "用户")]
+    [OperLog("用户管理", BusinessType.Query, Action = "查询当前用户信息", Target = "用户")]
     [HttpGet("getInfo")]
     [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<UserInfoVo>> GetInfo(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetUserInfoQuery(), ct));
 
     /// <summary>用户详情（GET /system/user/{userId}；含角色ID、可授角色、岗位）</summary>
-    [OperLog("用户管理", BusinessType.Other, Action = "查询用户详情", Target = "用户", TargetRouteKey = "userId")]
+    [OperLog("用户管理", BusinessType.Query, Action = "查询用户详情", Target = "用户", TargetRouteKey = "userId")]
     [HttpGet("{userId:long}")]
     [RequirePermission("system:user:query")]
     public async Task<R<SysUserInfoVo>> GetInfo(long userId, CancellationToken ct)
@@ -182,7 +182,7 @@ public sealed class SysUserController(
     }
 
     /// <summary>用户下拉选择（GET /system/user/optionselect；仅正常状态）</summary>
-    [OperLog("用户管理", BusinessType.Other, Action = "查询用户选项", Target = "用户")]
+    [OperLog("用户管理", BusinessType.Query, Action = "查询用户选项", Target = "用户")]
     [HttpGet("optionselect")]
     [RequirePermission("system:user:query")]
     public async Task<R<IReadOnlyList<SysUserVo>>> Optionselect([FromQuery] long[]? userIds,
@@ -221,7 +221,7 @@ public sealed class SysUserController(
     }
 
     /// <summary>用户授权角色回显（GET /system/user/authRole/{userId}）</summary>
-    [OperLog("用户管理", BusinessType.Other, Action = "查询用户授权角色", Target = "用户", TargetRouteKey = "userId")]
+    [OperLog("用户管理", BusinessType.Query, Action = "查询用户授权角色", Target = "用户", TargetRouteKey = "userId")]
     [HttpGet("authRole/{userId:long}")]
     [RequirePermission("system:user:query")]
     public async Task<R<SysUserInfoVo>> AuthRole(long userId, CancellationToken ct)
@@ -239,7 +239,7 @@ public sealed class SysUserController(
     }
 
     /// <summary>用户筛选用的部门树（GET /system/user/deptTree）</summary>
-    [OperLog("用户管理", BusinessType.Other, Action = "查询用户部门树", Target = "用户")]
+    [OperLog("用户管理", BusinessType.Query, Action = "查询用户部门树", Target = "用户")]
     [HttpGet("deptTree")]
     [RequirePermission("system:user:list")]
     public async Task<R<IReadOnlyList<SysDeptTreeVo>>> DeptTree([FromQuery] SysDeptBo dept, CancellationToken ct)
@@ -247,7 +247,7 @@ public sealed class SysUserController(
             dept.DeptCategory, dept.Status, dept.BelongDeptId), ct));
 
     /// <summary>查询指定部门下的全部用户（GET /system/user/list/dept/{deptId}）</summary>
-    [OperLog("用户管理", BusinessType.Other, Action = "查询部门用户", Target = "用户", TargetRouteKey = "deptId")]
+    [OperLog("用户管理", BusinessType.Query, Action = "查询部门用户", Target = "用户", TargetRouteKey = "deptId")]
     [HttpGet("list/dept/{deptId:long}")]
     [RequirePermission("system:user:list")]
     public async Task<R<IReadOnlyList<SysUserVo>>> ListByDept(long deptId, CancellationToken ct)
@@ -256,7 +256,7 @@ public sealed class SysUserController(
     // ── 个人中心（对应源 SysProfileController 的 /system/user/profile/*）───────────
 
     /// <summary>个人中心信息（GET /system/user/profile；user + roleGroup + postGroup）</summary>
-    [OperLog("用户管理", BusinessType.Other, Action = "查询个人中心", Target = "用户", IsSaveResponseData = false)]
+    [OperLog("用户管理", BusinessType.Query, Action = "查询个人中心", Target = "用户", IsSaveResponseData = false)]
     [HttpGet("profile")]
     [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<SysProfileVo>> Profile(CancellationToken ct)

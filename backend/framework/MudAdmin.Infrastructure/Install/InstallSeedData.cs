@@ -442,6 +442,11 @@ internal static class InstallSeedData
             Add("bill_rule_category", ("业务单据", "business", "primary"), ("表单", "form", "success"),
                 ("系统编码", "system", "info"));
 
+            // sys_oper_type 的扩展项（业务类型 10=查询）：不能插在上面的 sys_oper_type 组内——
+            // 该组的 ID 由 id++ 连续生成，中间插入会让其后所有字典项主键漂移、已安装库出现重复项。
+            // 因此固定在列表末尾用显式 ID 追加，保证既有主键不变、运行期补种可幂等识别。
+            list.Add(new DictDataSeed(1761601000000000900L, "sys_oper_type", "查询", "10", 11, "success"));
+
             return list;
         }
     }

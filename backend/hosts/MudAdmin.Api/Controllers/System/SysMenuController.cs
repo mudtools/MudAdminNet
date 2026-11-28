@@ -29,14 +29,14 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     /// 三端共用：pc 两端取全量导航，APP（deviceType=app）由 Handler 按 Mobile 标记剪枝，
     /// 因此设备类型必须放行 app，否则 APP 入口目录拿不到数据。
     /// </summary>
-    [OperLog("菜单管理", BusinessType.Other, Action = "查询当前用户路由", Target = "菜单")]
+    [OperLog("菜单管理", BusinessType.Query, Action = "查询当前用户路由", Target = "菜单")]
     [HttpGet("getRouters")]
     [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<IReadOnlyList<RouterVo>>> GetRouters(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetRoutersQuery(), ct));
 
     /// <summary>查询菜单列表（GET /system/menu/list；超管全量，普通用户按角色过滤）</summary>
-    [OperLog("菜单管理", BusinessType.Other, Action = "查询菜单列表", Target = "菜单")]
+    [OperLog("菜单管理", BusinessType.Query, Action = "查询菜单列表", Target = "菜单")]
     [HttpGet("list")]
     [RequirePermission("system:menu:list")]
     public async Task<R<IReadOnlyList<SysMenuVo>>> List([FromQuery] SysMenuBo menu,
@@ -45,14 +45,14 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
             menu.MenuType, menu.ParentId, keyword, menu.Domain, menu.BusinessAppId, menu.Mobile), ct));
 
     /// <summary>根据菜单编号获取详细信息（GET /system/menu/{menuId}）</summary>
-    [OperLog("菜单管理", BusinessType.Other, Action = "查询菜单详情", Target = "菜单", TargetRouteKey = "menuId")]
+    [OperLog("菜单管理", BusinessType.Query, Action = "查询菜单详情", Target = "菜单", TargetRouteKey = "menuId")]
     [HttpGet("{menuId:long}")]
     [RequirePermission("system:menu:query")]
     public async Task<R<SysMenuVo?>> GetInfo(long menuId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysMenuQuery(menuId), ct));
 
     /// <summary>获取菜单下拉树列表（GET /system/menu/treeselect；domain 与列表口径一致）</summary>
-    [OperLog("菜单管理", BusinessType.Other, Action = "查询菜单树", Target = "菜单")]
+    [OperLog("菜单管理", BusinessType.Query, Action = "查询菜单树", Target = "菜单")]
     [HttpGet("treeselect")]
     [RequirePermission("system:menu:query")]
     public async Task<R<IReadOnlyList<SysMenuTreeVo>>> Treeselect([FromQuery] SysMenuBo menu, CancellationToken ct)
@@ -60,7 +60,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
             menu.MenuType, menu.ParentId, menu.Domain), ct));
 
     /// <summary>加载对应角色菜单列表树（GET /system/menu/roleMenuTreeselect/{roleId}?domain=；domain 必填，按域裁剪树与勾选集合）</summary>
-    [OperLog("菜单管理", BusinessType.Other, Action = "查询角色菜单树", Target = "菜单", TargetRouteKey = "roleId")]
+    [OperLog("菜单管理", BusinessType.Query, Action = "查询角色菜单树", Target = "菜单", TargetRouteKey = "roleId")]
     [HttpGet("roleMenuTreeselect/{roleId:long}")]
     [RequirePermission("system:menu:query")]
     public async Task<R<SysRoleMenuTreeVo>> RoleMenuTreeselect(long roleId, [FromQuery] string? domain,

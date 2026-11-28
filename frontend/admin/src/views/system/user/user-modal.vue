@@ -31,7 +31,7 @@ import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { authScopeOptions } from '@/views/system/role/data';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
-import { Form, FormItem, RadioGroup, Tag } from 'antdv-next';
+import { Divider, Form, FormItem, RadioGroup, Tag } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -304,78 +304,82 @@ function handleClosed() {
       <FormItem name="userId" hidden>
         <Input v-model:value="formData.userId" />
       </FormItem>
-      <FormItem label="用户头像">
-        <CropperAvatar
-          :show-btn="false"
-          :upload-api="handleAvatarUpload"
-          :value="avatarDisplayValue"
-          width="80"
-        />
-      </FormItem>
-      <div class="grid grid-cols-1 gap-2 lg:grid-cols-2">
-        <FormItem label="用户账号" name="userName" :rules="formRules.userName">
-          <Input
-            allow-clear
-            class="w-full"
-            :disabled="isUpdate"
-            v-model:value="formData.userName"
+      <!-- 头像与基础资料同处首屏，避免头像独占一整行造成大片留白 -->
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+        <div class="flex shrink-0 flex-col items-center gap-1.5">
+          <CropperAvatar
+            :show-btn="false"
+            :upload-api="handleAvatarUpload"
+            :value="avatarDisplayValue"
+            width="72"
           />
-        </FormItem>
-        <FormItem
-          v-if="!isUpdate"
-          label="用户密码"
-          name="password"
-          :rules="formRules.password"
-        >
-          <InputPassword
-            allow-clear
-            class="w-full"
-            v-model:value="formData.password"
-          />
-        </FormItem>
-        <FormItem label="用户昵称" name="nickName" :rules="formRules.nickName">
-          <Input allow-clear class="w-full" v-model:value="formData.nickName" />
-        </FormItem>
-        <FormItem
-          label="手机号码"
-          name="phoneNumber"
-          :rules="formRules.phoneNumber"
-        >
-          <Input
-            allow-clear
-            class="w-full"
-            v-model:value="formData.phoneNumber"
-          />
-        </FormItem>
-        <FormItem label="所属角色" name="roleIds" :rules="formRules.roleIds">
-          <Select
-            allow-clear
-            class="w-full"
-            :get-popup-container="getBodyPopupContainer"
-            mode="multiple"
-            option-filter-prop="title"
-            option-label-prop="title"
-            :options="roleOptions"
-            placeholder="请选择"
-            v-model:value="formData.roleIds"
-          />
-        </FormItem>
-        <FormItem label="电子邮箱" name="email" :rules="formRules.email">
-          <Input allow-clear class="w-full" v-model:value="formData.email" />
-        </FormItem>
+          <span class="text-muted-foreground text-xs">点击更换</span>
+        </div>
+        <div class="grid flex-1 grid-cols-1 gap-x-4 sm:grid-cols-2">
+          <FormItem
+            label="用户账号"
+            name="userName"
+            :rules="formRules.userName"
+          >
+            <Input
+              allow-clear
+              class="w-full"
+              :disabled="isUpdate"
+              v-model:value="formData.userName"
+            />
+          </FormItem>
+          <FormItem
+            v-if="!isUpdate"
+            label="用户密码"
+            name="password"
+            :rules="formRules.password"
+          >
+            <InputPassword
+              allow-clear
+              class="w-full"
+              v-model:value="formData.password"
+            />
+          </FormItem>
+          <FormItem
+            label="用户昵称"
+            name="nickName"
+            :rules="formRules.nickName"
+          >
+            <Input
+              allow-clear
+              class="w-full"
+              v-model:value="formData.nickName"
+            />
+          </FormItem>
+          <FormItem
+            label="手机号码"
+            name="phoneNumber"
+            :rules="formRules.phoneNumber"
+          >
+            <Input
+              allow-clear
+              class="w-full"
+              v-model:value="formData.phoneNumber"
+            />
+          </FormItem>
+          <FormItem label="电子邮箱" name="email" :rules="formRules.email">
+            <Input allow-clear class="w-full" v-model:value="formData.email" />
+          </FormItem>
+        </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-2 lg:grid-cols-2">
+      <Divider title-placement="left">组织与权限</Divider>
+      <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
         <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
           <DeptTreeSelect
             ref="deptTreeSelectRef"
             :api="getDeptTree"
-            placeholder="选择部门后, 将自动加载该部门下所有的岗位"
+            placeholder="请选择部门"
             v-model:value="formData.deptId"
             @select="handleDeptSelect"
           />
         </FormItem>
-        <FormItem extra="" label="所属岗位" name="postIds">
+        <FormItem label="所属岗位" name="postIds">
           <Select
             allow-clear
             class="w-full"
@@ -389,6 +393,19 @@ function handleClosed() {
           />
         </FormItem>
       </div>
+      <FormItem label="所属角色" name="roleIds" :rules="formRules.roleIds">
+        <Select
+          allow-clear
+          class="w-full"
+          :get-popup-container="getBodyPopupContainer"
+          mode="multiple"
+          option-filter-prop="title"
+          option-label-prop="title"
+          :options="roleOptions"
+          placeholder="请选择"
+          v-model:value="formData.roleIds"
+        />
+      </FormItem>
       <FormItem
         extra="工作流「直属上级/逐级审批」按此汇报线解析；留空则回退所属部门负责人"
         label="直属上级"
@@ -402,12 +419,14 @@ function handleClosed() {
           option-filter-prop="label"
           option-label-prop="label"
           :options="managerOptions"
-          placeholder="请选择直属上级（可选）"
+          placeholder="请选择直属上级"
           show-search
           v-model:value="formData.managerId"
         />
       </FormItem>
-      <div class="grid grid-cols-1 gap-2 lg:grid-cols-2">
+
+      <Divider title-placement="left">状态与备注</Divider>
+      <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
         <FormItem label="用户性别" name="sex">
           <RadioGroup
             button-style="solid"
@@ -427,7 +446,7 @@ function handleClosed() {
       </div>
       <FormItem label="备注信息" name="remark">
         <TextArea
-          :rows="4"
+          :rows="3"
           allow-clear
           class="w-full"
           v-model:value="formData.remark"

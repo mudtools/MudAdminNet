@@ -15,7 +15,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 public sealed class WorkflowMonitorController(IMediator mediator) : ControllerBase
 {
     /// <summary>监控概览（GET /workflow/monitor/overview；近 30 天实例 + 当前积压 + 每日趋势）</summary>
-    [OperLog("流程监控", BusinessType.Other, Action = "查询监控概览", Target = "流程监控")]
+    [OperLog("流程监控", BusinessType.Query, Action = "查询监控概览", Target = "流程监控")]
     [HttpGet("overview")]
     [RequirePermission("workflow:monitor:overview")]
     public async Task<R<WorkflowMonitorOverviewVo>> Overview([FromQuery] int? trendDays, CancellationToken ct)

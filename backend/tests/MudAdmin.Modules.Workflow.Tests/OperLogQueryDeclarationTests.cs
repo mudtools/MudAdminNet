@@ -66,6 +66,11 @@ public class OperLogQueryDeclarationTests
                 {
                     violations.Add($"{controller.Name}.{method.Name}: 未声明 Action");
                 }
+
+                if (attribute.BusinessType == BusinessType.Other)
+                {
+                    violations.Add($"{controller.Name}.{method.Name}: 查询端点应声明 BusinessType.Query 而不是 Other");
+                }
             }
         }
 

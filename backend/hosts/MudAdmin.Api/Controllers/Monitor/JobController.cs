@@ -35,7 +35,7 @@ public sealed class JobController(
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>调度任务列表（GET /monitor/job/list）：执行器元数据 + 触发器运行态</summary>
-    [OperLog("调度任务", BusinessType.Other, Action = "查询任务列表", Target = "调度任务")]
+    [OperLog("调度任务", BusinessType.Query, Action = "查询任务列表", Target = "调度任务")]
     [HttpGet("list")]
     [RequirePermission("monitor:job:list")]
     public async Task<R<List<JobInfoVo>>> List(CancellationToken ct)
@@ -56,14 +56,14 @@ public sealed class JobController(
     }
 
     /// <summary>调度概览（GET /monitor/job/overview?hours=1|24|168）</summary>
-    [OperLog("调度任务", BusinessType.Other, Action = "查询调度概览", Target = "调度任务")]
+    [OperLog("调度任务", BusinessType.Query, Action = "查询调度概览", Target = "调度任务")]
     [HttpGet("overview")]
     [RequirePermission("monitor:job:list")]
     public async Task<R<JobOverviewVo>> Overview([FromQuery] int hours = 24, CancellationToken ct = default)
         => R.Ok(await mediator.Send(new GetJobOverviewQuery(hours), ct));
 
     /// <summary>在线实例列表（GET /monitor/job/instances）</summary>
-    [OperLog("调度任务", BusinessType.Other, Action = "查询在线实例", Target = "调度任务")]
+    [OperLog("调度任务", BusinessType.Query, Action = "查询在线实例", Target = "调度任务")]
     [HttpGet("instances")]
     [RequirePermission("monitor:job:list")]
     public async Task<R<IReadOnlyList<JobInstanceVo>>> Instances(CancellationToken ct)
@@ -98,7 +98,7 @@ public sealed class JobController(
 
     /// <summary>暂停指定分组任务（POST /monitor/job/pause，body: { group }）</summary>
     [HttpPost("pause")]
-    [OperLog("调度任务", BusinessType.Other, Action = "暂停任务分组", Target = "任务分组")]
+    [OperLog("调度任务", BusinessType.Update, Action = "暂停任务分组", Target = "任务分组")]
     [RequirePermission("monitor:job:pause")]
     public async Task<R<object?>> Pause([FromBody] JobGroupRequest request, CancellationToken ct)
     {
@@ -113,7 +113,7 @@ public sealed class JobController(
 
     /// <summary>恢复指定分组任务（POST /monitor/job/resume，body: { group }）</summary>
     [HttpPost("resume")]
-    [OperLog("调度任务", BusinessType.Other, Action = "恢复任务分组", Target = "任务分组")]
+    [OperLog("调度任务", BusinessType.Update, Action = "恢复任务分组", Target = "任务分组")]
     [RequirePermission("monitor:job:resume")]
     public async Task<R<object?>> Resume([FromBody] JobGroupRequest request, CancellationToken ct)
     {
@@ -128,7 +128,7 @@ public sealed class JobController(
 
     /// <summary>暂停单个任务（POST /monitor/job/{name}/pause?group=mudadmin）</summary>
     [HttpPost("{name}/pause")]
-    [OperLog("调度任务", BusinessType.Other, Action = "暂停任务", Target = "任务", TargetRouteKey = "name")]
+    [OperLog("调度任务", BusinessType.Update, Action = "暂停任务", Target = "任务", TargetRouteKey = "name")]
     [RequirePermission("monitor:job:pause")]
     public async Task<R<object?>> PauseJob([FromRoute] string name, [FromQuery] string group = "mudadmin",
         CancellationToken ct = default)
@@ -156,7 +156,7 @@ public sealed class JobController(
 
     /// <summary>恢复单个任务（POST /monitor/job/{name}/resume?group=mudadmin）</summary>
     [HttpPost("{name}/resume")]
-    [OperLog("调度任务", BusinessType.Other, Action = "恢复任务", Target = "任务", TargetRouteKey = "name")]
+    [OperLog("调度任务", BusinessType.Update, Action = "恢复任务", Target = "任务", TargetRouteKey = "name")]
     [RequirePermission("monitor:job:resume")]
     public async Task<R<object?>> ResumeJob([FromRoute] string name, [FromQuery] string group = "mudadmin",
         CancellationToken ct = default)

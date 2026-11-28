@@ -23,7 +23,7 @@ namespace MudAdmin.Api.Controllers.Tool;
 public sealed class GenController(IMediator mediator) : ControllerBase
 {
     /// <summary>查询当前库可导入的表（GET /tool/gen/db/list；已导入表与系统前缀表不展示）</summary>
-    [OperLog("代码生成", BusinessType.Other, Action = "查询可导入表", Target = "代码生成")]
+    [OperLog("代码生成", BusinessType.Query, Action = "查询可导入表", Target = "代码生成")]
     [HttpGet("db/list")]
     [RequirePermission("tool:gen:list")]
     public async Task<R<PageResult<GenTableDbVo>>> DbList(
@@ -35,7 +35,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetGenDbTableListQuery(tableName, tableComment, page, keyword), ct));
 
     /// <summary>已导入表分页（GET /tool/gen/list；默认 update_time 倒序）</summary>
-    [OperLog("代码生成", BusinessType.Other, Action = "查询已导入表", Target = "代码生成")]
+    [OperLog("代码生成", BusinessType.Query, Action = "查询已导入表", Target = "代码生成")]
     [HttpGet("list")]
     [RequirePermission("tool:gen:list")]
     public async Task<R<PageResult<GenTableVo>>> List(
@@ -50,7 +50,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>表与字段详情（GET /tool/gen/{tableId}；返回 {info, rows} 包装）</summary>
-    [OperLog("代码生成", BusinessType.Other, Action = "查询表详情", Target = "代码生成", TargetRouteKey = "tableId")]
+    [OperLog("代码生成", BusinessType.Query, Action = "查询表详情", Target = "代码生成", TargetRouteKey = "tableId")]
     [HttpGet("{tableId:long}")]
     [RepeatSubmit]
     [RequirePermission("tool:gen:query")]
@@ -58,7 +58,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetGenTableQuery(tableId), ct));
 
     /// <summary>字段列表（GET /tool/gen/column/{tableId}；按 sort 升序）</summary>
-    [OperLog("代码生成", BusinessType.Other, Action = "查询字段列表", Target = "代码生成", TargetRouteKey = "tableId")]
+    [OperLog("代码生成", BusinessType.Query, Action = "查询字段列表", Target = "代码生成", TargetRouteKey = "tableId")]
     [HttpGet("column/{tableId:long}")]
     [RequirePermission("tool:gen:list")]
     public async Task<R<PageResult<GenTableColumnVo>>> ColumnList(long tableId, CancellationToken ct)
@@ -109,7 +109,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>生成预览（GET /tool/gen/preview/{tableId}；返回「产物路径 → 渲染内容」）</summary>
-    [OperLog("代码生成", BusinessType.Other, Action = "预览生成代码", Target = "代码生成", TargetRouteKey = "tableId", IsSaveResponseData = false)]
+    [OperLog("代码生成", BusinessType.Query, Action = "预览生成代码", Target = "代码生成", TargetRouteKey = "tableId", IsSaveResponseData = false)]
     [HttpGet("preview/{tableId:long}")]
     [RequirePermission("tool:gen:preview")]
     public async Task<R<IReadOnlyDictionary<string, string>>> Preview(long tableId, CancellationToken ct)
@@ -141,7 +141,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>当前可用数据源名称（GET /tool/gen/getDataNames；单数据源固定 master）</summary>
-    [OperLog("代码生成", BusinessType.Other, Action = "查询数据源名称", Target = "代码生成")]
+    [OperLog("代码生成", BusinessType.Query, Action = "查询数据源名称", Target = "代码生成")]
     [HttpGet("getDataNames")]
     [RequirePermission("tool:gen:list")]
     public async Task<R<IReadOnlyList<string>>> GetDataNames(CancellationToken ct)
