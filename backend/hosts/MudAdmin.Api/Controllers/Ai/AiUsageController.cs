@@ -21,7 +21,7 @@ namespace MudAdmin.Api.Controllers.Ai;
 public sealed class AiUsageController(IMediator mediator) : ControllerBase
 {
     /// <summary>用量总览（GET /ai/usage/overview?days=7；窗口夹在 [1, 90]）</summary>
-    [OperLog("AI 用量", BusinessType.Other, Action = "查询用量总览", Target = "AI 用量")]
+    [OperLog("AI 用量", BusinessType.Query, Action = "查询用量总览", Target = "AI 用量")]
     [HttpGet("overview")]
     [RequirePermission("ai:usage:list")]
     public async Task<R<AiUsageOverview>> Overview([FromQuery] int days, CancellationToken ct)

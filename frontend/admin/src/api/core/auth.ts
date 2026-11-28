@@ -7,6 +7,7 @@ import type {
 import { useAppConfig } from '@/hooks';
 import { runtime } from '@/runtime';
 import { createAuthEntryApi } from '@mud/core';
+import { CLIENT_IDS } from '@mud/foundation';
 
 const { clientId } = useAppConfig(import.meta.env, import.meta.env.PROD);
 const entryApi = createAuthEntryApi(runtime.http);
@@ -158,8 +159,8 @@ export function authEntryExchange(data: {
 export function issueBizEntryTicket() {
   return authEntryTicket({
     clientVersion: import.meta.env.VITE_APP_VERSION || '1.0.0',
-    deviceId: getClientDeviceId('mud-biz-2026'),
-    targetClientId: 'mud-biz-2026',
+    deviceId: getClientDeviceId(CLIENT_IDS.biz),
+    targetClientId: CLIENT_IDS.biz,
   });
 }
 

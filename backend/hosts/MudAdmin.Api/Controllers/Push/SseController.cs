@@ -68,7 +68,7 @@ public sealed class SseController(SseSessionManager sessionManager, LoginWelcome
             await sessionManager.ConnectAsync(client, ct);
             // 登录欢迎消息：票据一次性消费，命中后经主题跨节点投递（失败静默，不影响连接）。
             // 顺序不可颠倒 —— 会话必须先登记，投递才可能命中本连接。
-            await welcomeNotifier.TryDeliverAsync(userId, ct);
+            await welcomeNotifier.TryDeliverAsync(userId, currentUser.ClientId, ct);
             await client.WaitForCloseAsync();
         }
         finally

@@ -373,6 +373,22 @@ public class PushSseTests
     }
 
     [Fact]
+    public async Task 首次安装未配置缓存时重连处理器仍应补订阅()
+    {
+        var bus = new FakeBus();
+        var manager = CreateManager(bus, redisConfigured: false);
+
+        await manager.StartAsync(CancellationToken.None);
+        Assert.Empty(bus.Handlers);
+
+        await manager.OnRedisReconnectedAsync(CancellationToken.None);
+
+        Assert.Equal("global:message", bus.SubscribedChannel);
+        Assert.True(bus.Handlers.ContainsKey(TokenConstants.SessionRevokedTopic));
+        await manager.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task 消息推送开关关闭时应标记为未启用()
     {
         var manager = CreateManager(new FakeBus(), new PushOptions { Enabled = false });

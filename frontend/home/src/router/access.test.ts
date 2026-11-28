@@ -33,6 +33,7 @@ describe('业务端动态菜单', () => {
 
   it('只挂载业务域菜单并保留父子路径与正式元数据', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 契约与后端 RouterVo 一致：只有 path/component/meta/domain/mobile 等字段
     getRouters.mockResolvedValue([
       {
         children: [
@@ -40,33 +41,23 @@ describe('业务端动态菜单', () => {
             businessAppId: '1761400000000020001',
             component: 'workflow/task/taskWaiting',
             domain: 'biz',
-            menuId: '2',
-            menuName: '我的待办',
-            menuType: 'C',
             meta: { title: '我的待办' },
             mobile: true,
             name: 'taskWaiting',
-            parentId: '1',
             path: 'taskWaiting',
           },
         ],
-        component: null,
+        component: 'Layout',
         domain: 'biz',
-        menuId: '1',
-        menuName: '我的任务',
-        menuType: 'M',
+        meta: { title: '我的任务' },
         name: 'task',
-        parentId: '0',
         path: 'task',
       },
       {
         component: 'system/user/index',
         domain: 'admin',
-        menuId: '3',
-        menuName: '用户管理',
-        menuType: 'C',
+        meta: { title: '用户管理' },
         name: 'user',
-        parentId: '0',
         path: 'system/user',
       },
     ]);
@@ -92,5 +83,42 @@ describe('业务端动态菜单', () => {
 
     removeGeneratedRoutes();
     expect(router.hasRoute('task')).toBe(false);
+  });
+
+  it('共享包页面按菜单 component 解析，不回退成 404 组件', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 发起流程的页面来自 @mud/workflow/views，不在业务端 views 目录下；
+    // pageMap 的 key 少写 .vue 会让生成器匹配不到组件，静默换成 404 组件
+    // （现象就是菜单能点、路由能进，整页却是 404）。
+    getRouters.mockResolvedValue([
+      {
+        children: [
+          {
+            component: 'workflow/start/index',
+            domain: 'biz',
+            meta: { title: '发起流程' },
+            mobile: true,
+            name: 'start',
+            path: 'start',
+          },
+        ],
+        component: 'Layout',
+        domain: 'biz',
+        meta: { title: '我的任务' },
+        name: 'task',
+        path: 'task',
+      },
+    ]);
+    const router = createTestRouter();
+
+    await generateAccess({ router, routes: [] });
+
+    expect(router.hasRoute('start')).toBe(true);
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain(
+      '未找到对应组件',
+    );
+    expect(router.resolve('/task/start').name).toBe('start');
+
+    removeGeneratedRoutes();
   });
 });

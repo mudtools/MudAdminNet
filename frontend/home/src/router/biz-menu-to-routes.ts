@@ -31,7 +31,8 @@ export function bizMenuToRoutes(
   const result: RouteRecordStringComponent[] = [];
 
   for (const menu of list) {
-    if (menu.menuType === 'F' || (menu.domain && menu.domain !== BIZ_DOMAIN)) {
+    // 服务端 getRouters 只下发目录/菜单（不含按钮），这里只需做域双保险。
+    if (menu.domain && menu.domain !== BIZ_DOMAIN) {
       continue;
     }
 
@@ -61,7 +62,7 @@ export function bizMenuToRoutes(
         keepAlive: !menu.meta?.noCache,
         mobile: menu.mobile,
         query: parseMenuQuery(menu.query),
-        title: menu.meta?.title ?? menu.menuName,
+        title: menu.meta?.title ?? '',
       },
       name: menu.name,
       path,

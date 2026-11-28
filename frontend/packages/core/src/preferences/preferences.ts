@@ -138,12 +138,24 @@ class PreferenceManager {
       this.customPreferencesExtension,
     );
 
-    // 加载缓存的偏好设置，并仅用缓存补齐初始化配置中未显式设置的字段
+    // 加载缓存的偏好设置；品牌标识由构建配置统一决定，避免历史缓存沿用旧名称或空 Logo。
     const cachedPreferences = (await this.loadFromCache()) || {};
     const mergedPreference = merge(
       {},
-      cachedPreferences, // 用户缓存的设置优先
-      this.initialPreferences, // 初始设置仅补齐缺失字段
+      {
+        app: {
+          name: this.initialPreferences.app.name,
+          subtitle: this.initialPreferences.app.subtitle ?? '',
+        },
+        logo: {
+          source: this.initialPreferences.logo.source,
+          sourceDark:
+            this.initialPreferences.logo.sourceDark ??
+            this.initialPreferences.logo.source,
+        },
+      },
+      cachedPreferences,
+      this.initialPreferences,
     );
 
     // 更新偏好设置

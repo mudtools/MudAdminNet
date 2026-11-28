@@ -20,6 +20,8 @@
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
     <!-- 引擎主链路集成测试：Sqlite 临时库承载真实映射与审计 AOP（免装数据库） -->
     <PackageReference Include="FreeSql.Provider.SqliteCore" />
+    <!-- 方言回归：PostgreSQL 保留字别名会直接 42601，用 ToSql 离线校验生成的 SQL 形状 -->
+    <PackageReference Include="FreeSql.Provider.PostgreSQL" />
   </ItemGroup>
 
   <ItemGroup>

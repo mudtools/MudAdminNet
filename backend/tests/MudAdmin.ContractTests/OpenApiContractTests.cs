@@ -139,4 +139,19 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
         Assert.Null(schemas?["WarmFlowConfigVo"]);
         Assert.Null(schemas?["ROfWarmFlowConfigVo"]);
     }
+
+    /// <summary>
+    /// 角色授权接口已按域拆分（menu-permission-tri-client-plan D6）：旧的混合端点必须消失，
+    /// 两个新端点必须存在，避免回退成"菜单+数据权限一次提交"。
+    /// </summary>
+    [Fact]
+    public async Task 角色授权接口应为按域拆分的两个端点()
+    {
+        var document = await LoadDocumentAsync();
+        var paths = document["paths"] as JsonObject;
+
+        Assert.Null(paths?["/system/role/permission"]);
+        Assert.NotNull(paths?["/system/role/menus"]);
+        Assert.NotNull(paths?["/system/role/data-scope"]);
+    }
 }

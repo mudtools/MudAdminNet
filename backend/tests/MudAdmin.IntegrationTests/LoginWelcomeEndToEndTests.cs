@@ -33,8 +33,8 @@ namespace MudAdmin.IntegrationTests;
 public class LoginWelcomeEndToEndTests
 {
     private const long UserId = 1;
-    private const string TicketKey = CacheConstants.WelcomeTicketKey + "1";
-    private const string ExpectedMessage = "晚上好，欢迎登录 MudAdmin 后台管理系统";
+    private static readonly string TicketKey = CacheConstants.WelcomeTicket("mud-admin-2026", UserId);
+    private const string ExpectedMessage = "晚上好，欢迎登录 MudAdmin.net";
 
     /// <summary>固定时刻：UTC 15:00 = 东八区 23:00（验证按展示时区取时段）</summary>
     private static readonly DateTimeOffset FixedUtc = new(2026, 1, 2, 15, 0, 0, TimeSpan.Zero);
@@ -114,12 +114,15 @@ public class LoginWelcomeEndToEndTests
             => throw new NotSupportedException();
     }
 
-    /// <summary>当前用户桩：只提供 <see cref="ICurrentUser.LoginUser"/>，UserId 走接口默认实现</summary>
-    private sealed class StubCurrentUser(long? userId) : ICurrentUser
+    /// <summary>当前用户桩：只提供 <see cref="ICurrentUser.LoginUser"/>，UserId/ClientId 走接口默认实现</summary>
+    private sealed class StubCurrentUser(long? userId, string? clientId) : ICurrentUser
     {
         public LoginUser? LoginUser => userId is null
             ? null
-            : new LoginUser { UserId = userId, UserType = "sys_user", Username = "tester" };
+            : new LoginUser
+            {
+                UserId = userId, ClientId = clientId, UserType = "sys_user", Username = "tester"
+            };
     }
 
     private static SseSessionManager CreateManager(FakeBus bus, PushOptions? options = null)
@@ -137,7 +140,8 @@ public class LoginWelcomeEndToEndTests
     }
 
     private static (SseController Controller, MemoryStream Body, CancellationTokenSource Cts) CreateController(
-        SseSessionManager manager, ICacheStore cache, long? userId = UserId)
+        SseSessionManager manager, ICacheStore cache, long? userId = UserId,
+        string? clientId = "mud-admin-2026")
     {
         var body = new MemoryStream();
         var context = new DefaultHttpContext { Response = { Body = body } };
@@ -150,7 +154,7 @@ public class LoginWelcomeEndToEndTests
             Options.Create(new DisplayOptions { TimeZone = "Asia/Shanghai" }), clock,
             NullLogger<LoginWelcomeNotifier>.Instance);
 
-        var controller = new SseController(manager, notifier, new StubCurrentUser(userId), clock)
+        var controller = new SseController(manager, notifier, new StubCurrentUser(userId, clientId), clock)
         {
             ControllerContext = new ControllerContext { HttpContext = context }
         };
@@ -285,6 +289,29 @@ public class LoginWelcomeEndToEndTests
         // 未写 SSE 响应头/帧：异常交由 GlobalExceptionFilter 输出 R 错误体
         Assert.Equal(string.Empty, ReadBody(body));
         cts.Dispose();
+    }
+
+    [Fact]
+    public async Task 其他客户端建连不得消费本端票据()
+    {
+        var bus = new FakeBus();
+        var manager = CreateManager(bus);
+        await manager.StartAsync(CancellationToken.None);
+
+        var cache = new TicketCache();
+        await cache.SetAsync(TicketKey, "1", TimeSpan.FromMinutes(2)); // 管理端票据
+
+        // 业务端连接只读业务端键：不得消费管理端票据（多端同用户在线时互不抢占）
+        var (controller, body, cts) = CreateController(manager, cache, clientId: "mud-biz-2026");
+        var connect = controller.Connect("c1", cts.Token);
+        await WaitForAsync(() => ReadBody(body).Contains(": connected", StringComparison.Ordinal), "业务端建连");
+        cts.Cancel();
+        await connect;
+        await manager.StopAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("event: message", ReadBody(body), StringComparison.Ordinal);
+        Assert.True(await cache.ExistsAsync(TicketKey));
+        Assert.Empty(bus.Published);
     }
 
     private static int CountOccurrences(string text, string token)

@@ -121,6 +121,9 @@ public sealed class InstallState
     /// <summary>本次安装是否写入了演示数据（完成页与安装报告回显）</summary>
     public bool DemoData { get; set; }
 
+    /// <summary>当前数据库目标是否已开始执行演示种子（配置指纹重置步骤后仍保留，防止误关闭演示开关）</summary>
+    public bool DemoDataSeedStarted { get; set; }
+
     public InstallConnectionState? LastConfig { get; set; }
 
     /// <summary>种子步骤的分模块结果（报告 seedModules 明细）</summary>

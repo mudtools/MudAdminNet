@@ -36,7 +36,7 @@ public sealed class SysRoleController(
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询角色列表（GET /system/role/list）</summary>
-    [OperLog("角色管理", BusinessType.Other, Action = "查询角色列表", Target = "角色")]
+    [OperLog("角色管理", BusinessType.Query, Action = "查询角色列表", Target = "角色")]
     [HttpGet("list")]
     [RequirePermission("system:role:list")]
     public async Task<R<PageResult<SysRoleVo>>> List(
@@ -84,7 +84,7 @@ public sealed class SysRoleController(
     }
 
     /// <summary>根据角色编号获取详细信息（GET /system/role/{roleId}；含数据范围校验）</summary>
-    [OperLog("角色管理", BusinessType.Other, Action = "查询角色详情", Target = "角色", TargetRouteKey = "roleId")]
+    [OperLog("角色管理", BusinessType.Query, Action = "查询角色详情", Target = "角色", TargetRouteKey = "roleId")]
     [HttpGet("{roleId:long}")]
     [RequirePermission("system:role:query")]
     public async Task<R<SysRoleVo?>> GetInfo(long roleId, CancellationToken ct)
@@ -112,16 +112,24 @@ public sealed class SysRoleController(
         return R.Ok();
     }
 
-    /// <summary>修改角色权限信息（PUT /system/role/permission；菜单授权 + 数据权限）</summary>
-    [HttpPut("permission")]
+    /// <summary>
+    /// 按域重建角色菜单授权（PUT /system/role/menus；返回新版本号供前端回写）。
+    /// 只替换 body.domain 域的关联，另一域既有授权不受影响。
+    /// </summary>
+    [HttpPut("menus")]
     [RepeatSubmit]
     [RequirePermission("system:role:edit")]
     [OperLog("角色管理", BusinessType.Grant, Action = "分配菜单权限", Target = "角色")]
-    public async Task<R<object?>> EditPermission([FromBody] SysRoleBo body, CancellationToken ct)
-    {
-        await mediator.Send(new UpdateSysRolePermissionCommand(body), ct);
-        return R.Ok();
-    }
+    public async Task<R<int>> EditMenus([FromBody] SysRoleMenusBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateSysRoleMenusCommand(body), ct));
+
+    /// <summary>修改角色数据权限（PUT /system/role/data-scope；返回新版本号供前端回写）</summary>
+    [HttpPut("data-scope")]
+    [RepeatSubmit]
+    [RequirePermission("system:role:edit")]
+    [OperLog("角色管理", BusinessType.Grant, Action = "分配数据权限", Target = "角色")]
+    public async Task<R<int>> EditDataScope([FromBody] SysRoleDataScopeBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateSysRoleDataScopeCommand(body), ct));
 
     /// <summary>修改角色状态（PUT /system/role/changeStatus；已分配禁止停用）</summary>
     [HttpPut("changeStatus")]
@@ -145,21 +153,21 @@ public sealed class SysRoleController(
     }
 
     /// <summary>角色选择框列表（GET /system/role/optionselect；仅正常状态）</summary>
-    [OperLog("角色管理", BusinessType.Other, Action = "查询角色选项", Target = "角色")]
+    [OperLog("角色管理", BusinessType.Query, Action = "查询角色选项", Target = "角色")]
     [HttpGet("optionselect")]
     [RequirePermission("system:role:query")]
     public async Task<R<IReadOnlyList<SysRoleVo>>> Optionselect([FromQuery] long[]? roleIds, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysRoleOptionsQuery(roleIds), ct));
 
     /// <summary>角色部门树（GET /system/role/deptTree/{roleId}；checkedKeys + depts）</summary>
-    [OperLog("角色管理", BusinessType.Other, Action = "查询角色部门树", Target = "角色", TargetRouteKey = "roleId")]
+    [OperLog("角色管理", BusinessType.Query, Action = "查询角色部门树", Target = "角色", TargetRouteKey = "roleId")]
     [HttpGet("deptTree/{roleId:long}")]
     [RequirePermission("system:role:list")]
     public async Task<R<SysRoleDeptTreeVo>> RoleDeptTreeselect(long roleId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysRoleDeptTreeQuery(roleId), ct));
 
     /// <summary>查询已分配用户角色列表（GET /system/role/authUser/allocatedList）</summary>
-    [OperLog("角色管理", BusinessType.Other, Action = "查询已分配用户", Target = "角色")]
+    [OperLog("角色管理", BusinessType.Query, Action = "查询已分配用户", Target = "角色")]
     [HttpGet("authUser/allocatedList")]
     [RequirePermission("system:role:list")]
     public async Task<R<PageResult<SysUserVo>>> AllocatedList(
@@ -171,7 +179,7 @@ public sealed class SysRoleController(
             user.PhoneNumber, user.RoleId, keyword), ct));
 
     /// <summary>查询未分配用户角色列表（GET /system/role/authUser/unallocatedList）</summary>
-    [OperLog("角色管理", BusinessType.Other, Action = "查询未分配用户", Target = "角色")]
+    [OperLog("角色管理", BusinessType.Query, Action = "查询未分配用户", Target = "角色")]
     [HttpGet("authUser/unallocatedList")]
     [RequirePermission("system:role:list")]
     public async Task<R<PageResult<SysUserVo>>> UnallocatedList(

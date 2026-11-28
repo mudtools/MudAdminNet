@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 
 using Microsoft.Extensions.Configuration;
@@ -19,25 +20,56 @@ public sealed class SecretGovernanceTests
             .AddInMemoryCollection(values.ToDictionary(pair => pair.Key, pair => (string?)pair.Value))
             .Build();
 
-    private static IConfiguration DevelopmentSamples() => Config(
-        ("Jwt:IssuerSigningKey", SecretGovernance.DevelopmentJwtKey),
-        ("Redis:Configuration", "127.0.0.1:6379,password=letmein"),
-        ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=ry;Uid=root;Pwd=root;"),
-        ("Encryption:Enabled", "true"),
-        ("Encryption:Password", SecretGovernance.DevelopmentEncryptionPassword),
-        ("ApiDecrypt:Enabled", "true"),
-        ("ApiDecrypt:PublicKey", "sample-public"),
-        ("ApiDecrypt:PrivateKey", "short-1024-bit-sample"));
+    private static IConfiguration DevelopmentSamples()
+    {
+        var (publicKey, privateKey) = CreateRsaPair(1024);
+        return Config(
+            ("Jwt:IssuerSigningKey", SecretGovernance.DevelopmentJwtKey),
+            ("Redis:Configuration", "127.0.0.1:6379,password=letmein"),
+            ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=ry;Uid=root;Pwd=root;"),
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Password", SecretGovernance.DevelopmentEncryptionPassword),
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", publicKey),
+            ("ApiDecrypt:PrivateKey", privateKey));
+    }
 
-    private static IConfiguration StrongSecrets() => Config(
-        ("Jwt:IssuerSigningKey", new string('k', 64)),
-        ("Redis:Configuration", "10.0.0.8:6379,password=StrongP@ss"),
-        ("FreeSql:ConnectionString", "Server=10.0.0.9;Database=ry;Uid=mudadmin;Pwd=StrongP@ss;"),
-        ("Encryption:Enabled", "true"),
-        ("Encryption:Password", "another-strong-password"),
-        ("ApiDecrypt:Enabled", "true"),
-        ("ApiDecrypt:PublicKey", new string('B', 400)),
-        ("ApiDecrypt:PrivateKey", new string('A', 1600)));
+    private static IConfiguration StrongSecrets()
+    {
+        var (publicKey, privateKey) = CreateRsaPair(2048);
+        return Config(
+            ("Jwt:IssuerSigningKey", new string('k', 64)),
+            ("Redis:Configuration", "10.0.0.8:6379,password=StrongP@ss"),
+            ("FreeSql:ConnectionString", "Server=10.0.0.9;Database=ry;Uid=mudadmin;Pwd=StrongP@ss;"),
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Password", "another-strong-password"),
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", publicKey),
+            ("ApiDecrypt:PrivateKey", privateKey));
+    }
+
+    private static IConfiguration RepositoryDevelopmentConfiguration()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null
+               && !File.Exists(Path.Combine(directory.FullName, "backend", "config.manifest.json")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        return new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(directory!.FullName, "backend", "hosts", "MudAdmin.Api",
+                "appsettings.Development.json"), optional: false)
+            .Build();
+    }
+
+    private static (string PublicKey, string PrivateKey) CreateRsaPair(int keySize)
+    {
+        using var rsa = RSA.Create(keySize);
+        return (Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo()),
+            Convert.ToBase64String(rsa.ExportPkcs8PrivateKey()));
+    }
 
     [Fact]
     public void Development环境不应拦截示例密钥()
@@ -69,6 +101,35 @@ public sealed class SecretGovernanceTests
         Assert.Contains("FreeSql:ConnectionString", exception.Message);
         Assert.Contains("ApiDecrypt:PrivateKey", exception.Message);
         Assert.Contains("Encryption:Password", exception.Message);
+    }
+
+    [Fact]
+    public void Production环境使用仓库开发RSA密钥对应拒绝启动()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
+            "Production", RepositoryDevelopmentConfiguration(), requireJwt: true));
+
+        Assert.Contains("ApiDecrypt:PrivateKey 仍为仓库示例密钥对", exception.Message);
+    }
+
+    [Fact]
+    public void Production环境使用带尾部冗余字节的仓库开发RSA密钥仍应拒绝启动()
+    {
+        var source = RepositoryDevelopmentConfiguration();
+        var privateKey = Convert.ToBase64String([
+            .. Convert.FromBase64String(source["ApiDecrypt:PrivateKey"]!), 0
+        ]);
+        var configuration = Config(
+            ("Jwt:IssuerSigningKey", new string('k', 64)),
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", source["ApiDecrypt:PublicKey"]!),
+            ("ApiDecrypt:PrivateKey", privateKey));
+
+        Assert.Empty(SecretGovernance.FindStructuralViolations(configuration, requireJwt: true));
+        var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
+            "Production", configuration, requireJwt: true));
+
+        Assert.Contains("ApiDecrypt:PrivateKey 仍为仓库示例密钥对", exception.Message);
     }
 
     [Fact]
@@ -170,6 +231,35 @@ public sealed class SecretGovernanceTests
             "Development", configuration, requireJwt: true));
 
         Assert.Contains("ApiDecrypt:PrivateKey 未配置", exception.Message);
+    }
+
+    [Fact]
+    public void 接口加解密启用但Rsa公私钥不配对应拒绝()
+    {
+        var (publicKey, _) = CreateRsaPair(2048);
+        var (_, privateKey) = CreateRsaPair(2048);
+        var configuration = Config(
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", publicKey),
+            ("ApiDecrypt:PrivateKey", privateKey));
+
+        var violations = SecretGovernance.FindStructuralViolations(configuration, requireJwt: false);
+
+        Assert.Contains("不是同一对 RSA 密钥", Assert.Single(violations));
+    }
+
+    [Fact]
+    public void 接口加解密启用但Rsa私钥不是Pkcs8应拒绝()
+    {
+        using var rsa = RSA.Create(2048);
+        var configuration = Config(
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo())),
+            ("ApiDecrypt:PrivateKey", Convert.ToBase64String(rsa.ExportRSAPrivateKey())));
+
+        var violations = SecretGovernance.FindStructuralViolations(configuration, requireJwt: false);
+
+        Assert.Contains("密钥格式无效", Assert.Single(violations));
     }
 
     [Fact]

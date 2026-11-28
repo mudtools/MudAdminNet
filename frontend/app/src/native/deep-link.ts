@@ -1,3 +1,15 @@
+/**
+ * 站内信 / 推送里的跳转目标在不同端写法不同：
+ * 后端消息落库的是 PC 菜单路径（`/workflow/task/taskWaiting`，见 WorkflowConstants），
+ * APP 的平台页面是 `/tasks/wait`。这里做一次显式别名转换，未命中的目标一律返回 undefined，
+ * 由消息页给出"该消息在当前端不可打开"的提示，避免点开空白页。
+ */
+const PC_PATH_ALIASES: Record<string, string> = {
+  '/workflow/task/taskCopyList': '/tasks/copy',
+  '/workflow/task/taskFinish': '/tasks/done',
+  '/workflow/task/taskWaiting': '/tasks/wait',
+};
+
 export function mobileDeepLink(input?: null | string) {
   if (!input) return undefined;
   const value = input.trim();
@@ -23,10 +35,12 @@ export function mobileDeepLink(input?: null | string) {
   }
   path = (path.split('?')[0] ?? '')
     .replace(/^\/?m\//, '/')
-    .replace(/^\/+/, '/');
+    .replace(/^\/+/, '/')
+    .replace(/\/+$/, '');
   if (!path) return undefined;
-  if (path === '/' || path === '') return '/';
-  if (/^\/tasks\/(wait|copy|done)(\/[^/?#]+)?\/?$/.test(path)) return path;
-  if (/^\/(messages|profile|devices)\/?$/.test(path)) return path;
+  if (path === '/') return '/';
+  path = PC_PATH_ALIASES[path] ?? path;
+  if (/^\/tasks\/(wait|copy|done)(\/[^/?#]+)?$/.test(path)) return path;
+  if (/^\/(messages|profile|devices)$/.test(path)) return path;
   return undefined;
 }

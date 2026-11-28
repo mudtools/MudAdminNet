@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   appId: 'net.mudadmin.app',
-  appName: 'MudAdmin',
+  appName: 'MudAdmin.net APP端',
   backgroundColor: '#f7f8fa',
   ios: {
     contentInset: 'never',

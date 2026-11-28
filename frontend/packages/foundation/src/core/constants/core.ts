@@ -48,9 +48,26 @@ export const SUPERADMIN_ROLE_KEY = 'superadmin';
 export const ADMIN_ROLE_KEY = 'admin';
 
 /**
- * 默认客户端ID
+ * 默认客户端ID（管理端，内置受保护，不可删除/停用）
  */
 export const DEFAULT_CLIENT_ID = 'mud-admin-2026';
+
+/**
+ * 三端客户端标识（与后端 InstallSeedData 种子一一对应，改一处即可全局生效）
+ */
+export const CLIENT_IDS = {
+  admin: 'mud-admin-2026',
+  app: 'mud-app-2026',
+  biz: 'mud-biz-2026',
+} as const;
+
+/** 菜单域：管理端治理域 / 业务端与 APP 业务域（后端 SysMenuDomains） */
+export const MENU_DOMAINS = {
+  admin: 'admin',
+  biz: 'biz',
+} as const;
+
+export type MenuDomain = (typeof MENU_DOMAINS)[keyof typeof MENU_DOMAINS];
 
 /**
  * 对应 字典-S系统开关的状态

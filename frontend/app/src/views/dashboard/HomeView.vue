@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import type { WorkspaceEntry } from '@/workspace/entries';
+
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 import { Cell, CellGroup, Icon, Tag } from '@/adapters/mobile-ui';
 import ErrorState from '@/components/ErrorState.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import {
   useAppEventBus,
@@ -11,7 +14,8 @@ import {
   useNetwork,
   useSession,
 } from '@/utils/inject';
-import { brandTokens } from '@mud/styles/theme';
+import { mapWorkspaceEntries } from '@/workspace/entries';
+import { MOBILE_APP_NAME } from '@mud/core/branding';
 
 const session = useSession();
 const api = useMobileApi();
@@ -20,8 +24,10 @@ const events = useAppEventBus();
 const loading = ref(false);
 const loaded = ref(false);
 const loadError = ref('');
+const entryError = ref('');
 const unread = ref(0);
 const pendingCount = ref<null | number>(null);
+const entries = ref<WorkspaceEntry[]>([]);
 const greeting = computed(() => {
   const hour = new Date().getHours();
   return hour < 6
@@ -33,24 +39,13 @@ const greeting = computed(() => {
         : '晚上好';
 });
 
-const shortcuts = [
-  {
-    color: brandTokens.primary,
-    icon: 'todo-list-o',
-    title: '待办任务',
-    to: { name: 'tasks', params: { kind: 'wait' } },
-  },
+/** 平台级入口始终可用；业务入口由角色授权 + 菜单 mobile 标记驱动 */
+const platformShortcuts: WorkspaceEntry[] = [
   {
     color: '#ff976a',
     icon: 'envelop-o',
     title: '消息中心',
     to: { name: 'messages' },
-  },
-  {
-    color: '#7235dd',
-    icon: 'description-o',
-    title: '已办任务',
-    to: { name: 'tasks', params: { kind: 'done' } },
   },
   {
     color: '#07c160',
@@ -60,17 +55,31 @@ const shortcuts = [
   },
 ];
 
+const shortcuts = computed<WorkspaceEntry[]>(() => [
+  ...entries.value,
+  ...platformShortcuts,
+]);
+
 async function load() {
   if (loading.value || !network.online) return;
   loading.value = true;
   loadError.value = '';
+  entryError.value = '';
   try {
-    const [messages, tasks] = await Promise.allSettled([
+    const [messages, tasks, routers] = await Promise.allSettled([
       api.unreadMessages(),
       api.tasks('wait', { pageNum: 1, pageSize: 1 }),
+      api.routers(),
     ]);
     if (messages.status === 'fulfilled') unread.value = messages.value;
     if (tasks.status === 'fulfilled') pendingCount.value = tasks.value.total;
+    if (routers.status === 'fulfilled') {
+      entries.value = mapWorkspaceEntries(routers.value, (message) =>
+        console.warn(message),
+      );
+    } else {
+      entryError.value = '入口加载失败，请重试';
+    }
     if (messages.status === 'rejected' && tasks.status === 'rejected') {
       loadError.value = errorMessage(messages.reason);
     }
@@ -93,7 +102,7 @@ onUnmounted(() => {
 
 <template>
   <div class="home-page">
-    <PageHeader title="MudAdmin" />
+    <PageHeader :title="MOBILE_APP_NAME" />
     <header class="hero">
       <div>
         <p>
@@ -121,16 +130,25 @@ onUnmounted(() => {
     </section>
 
     <section class="shortcut-grid">
-      <RouterLink v-for="item in shortcuts" :key="item.title" :to="item.to">
+      <RouterLink
+        v-for="item in shortcuts"
+        :key="`${item.title}:${String(item.to)}`"
+        :to="item.to"
+      >
         <Icon :color="item.color" :name="item.icon" size="25" />
         <span>{{ item.title }}</span>
       </RouterLink>
     </section>
 
+    <p v-if="entryError" class="inline-error" role="status">
+      {{ entryError }}
+      <button class="entry-retry" type="button" @click="load">重试</button>
+    </p>
+
     <section class="panel">
       <h3>应用信息</h3>
       <CellGroup inset>
-        <Cell title="客户端" value="mud-app-2026" />
+        <Cell title="客户端" :value="APP_CLIENT_ID" />
         <Cell
           title="会话命名空间"
           :value="network.source === 'native' ? 'APP 独立存储' : 'H5 独立存储'"
@@ -257,5 +275,16 @@ onUnmounted(() => {
   padding: 0 16px;
   font-size: 12px;
   color: var(--van-danger-color);
+}
+
+.entry-retry {
+  padding: 0;
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--van-primary-color);
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: none;
 }
 </style>

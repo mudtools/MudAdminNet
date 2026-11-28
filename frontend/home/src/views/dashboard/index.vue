@@ -10,17 +10,8 @@ import { myBusinessApps } from '@/api';
 import { getMessageBox } from '@/api/system/message';
 import { workflowApiResolver } from '@/api/workflow';
 import { useUserStore } from '@/stores';
-import { AppCard, Page } from '@mud/ui/business';
-import {
-  Alert,
-  Button,
-  Card,
-  Empty,
-  message,
-  Spin,
-  Statistic,
-  Tag,
-} from 'antdv-next';
+import { AppCard, Page, StatCard } from '@mud/ui/business';
+import { Alert, Button, Card, Empty, message, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 
 const apps = ref<BusinessApp[]>([]);
@@ -138,140 +129,173 @@ onMounted(refreshAll);
       </Button>
     </template>
 
-    <Alert v-if="appError" :message="appError" show-icon type="error" />
-    <Alert
-      v-if="summaryError"
-      :message="summaryError"
-      show-icon
-      type="warning"
-    />
+    <div class="flex flex-col gap-4">
+      <Alert v-if="appError" :message="appError" show-icon type="error" />
+      <Alert
+        v-if="summaryError"
+        :message="summaryError"
+        show-icon
+        type="warning"
+      />
 
-    <section class="grid gap-4 md:grid-cols-3">
-      <Card>
-        <Statistic title="我的待办" :value="pendingTotal" />
-        <Button class="mt-3" type="link" @click="openPendingTasks">
-          查看待办
-        </Button>
-      </Card>
-      <Card>
-        <Statistic title="未读消息" :value="unreadTotal" />
-        <Button class="mt-3" type="link" @click="openMessages">
-          消息中心
-        </Button>
-      </Card>
-      <Card>
-        <Statistic title="可见应用" :value="apps.length" />
-        <div class="mt-3 text-sm text-[var(--ant-color-text-secondary)]">
-          仅显示已发布且在可见范围内的应用
-        </div>
-      </Card>
-    </section>
-
-    <section class="grid gap-6 xl:grid-cols-2">
-      <Card title="最近待办">
-        <template #extra>
-          <a @click="openPendingTasks">全部待办</a>
-        </template>
-        <Spin :spinning="loadingSummary">
-          <Empty
-            v-if="!loadingSummary && pendingTasks.length === 0"
-            description="暂无待办任务"
-            :image="Empty.PRESENTED_IMAGE_SIMPLE"
-          />
-          <div v-else class="flex flex-col">
-            <button
-              v-for="task in pendingTasks"
-              :key="task.id"
-              type="button"
-              class="flex items-center justify-between gap-3 border-b border-[var(--ant-color-border-secondary)] py-3 text-left last:border-b-0"
-              @click="openPendingTasks"
-            >
-              <span class="min-w-0">
-                <span class="block truncate font-medium">
-                  {{ task.businessTitle || task.flowName || '待办任务' }}
-                </span>
-                <span
-                  class="mt-1 block text-sm text-[var(--ant-color-text-secondary)]"
-                >
-                  {{ task.nodeName || task.flowCode || '流程节点' }}
-                </span>
-              </span>
-              <span
-                class="shrink-0 text-xs text-[var(--ant-color-text-secondary)]"
-              >
-                {{ formatTime(task.createTime) }}
-              </span>
-            </button>
-          </div>
-        </Spin>
-      </Card>
-
-      <Card title="最新公告">
-        <template #extra>
-          <a @click="openMessages">全部消息</a>
-        </template>
-        <Spin :spinning="loadingSummary">
-          <Empty
-            v-if="!loadingSummary && latestNotices.length === 0"
-            description="暂无公告"
-            :image="Empty.PRESENTED_IMAGE_SIMPLE"
-          />
-          <div v-else class="flex flex-col">
-            <button
-              v-for="notice in latestNotices"
-              :key="notice.messageId"
-              type="button"
-              class="flex items-center justify-between gap-3 border-b border-[var(--ant-color-border-secondary)] py-3 text-left last:border-b-0"
-              @click="openMessages"
-            >
-              <span class="min-w-0">
-                <span class="block truncate font-medium">
-                  {{ notice.title || notice.message || '站内公告' }}
-                </span>
-                <span
-                  class="mt-1 block text-sm text-[var(--ant-color-text-secondary)]"
-                >
-                  {{ notice.content || '打开消息中心查看详情' }}
-                </span>
-              </span>
-              <Tag v-if="!notice.isRead" color="red">未读</Tag>
-            </button>
-          </div>
-        </Spin>
-      </Card>
-    </section>
-
-    <section>
-      <div class="mb-3 flex items-center justify-between">
-        <h2 class="m-0 text-lg font-semibold">我的应用</h2>
-        <Button :loading="loadingApps" @click="loadApps">刷新应用</Button>
-      </div>
-      <Spin :spinning="loadingApps">
-        <Empty
-          v-if="!loadingApps && apps.length === 0"
-          description="暂无可见应用"
-          :image="Empty.PRESENTED_IMAGE_SIMPLE"
+      <section class="grid gap-4 md:grid-cols-3">
+        <StatCard
+          class="dashboard-stat"
+          color="primary"
+          desc="需要处理的流程任务"
+          icon="icon-[lucide--clipboard-check]"
+          title="我的待办"
+          :value="pendingTotal"
+        >
+          <template #action>
+            <Button type="link" @click="openPendingTasks">查看待办</Button>
+          </template>
+        </StatCard>
+        <StatCard
+          class="dashboard-stat"
+          color="warning"
+          desc="站内信与业务通知"
+          icon="icon-[lucide--bell]"
+          title="未读消息"
+          :value="unreadTotal"
+        >
+          <template #action>
+            <Button type="link" @click="openMessages">消息中心</Button>
+          </template>
+        </StatCard>
+        <StatCard
+          class="dashboard-stat"
+          color="success"
+          desc="仅显示已发布且在可见范围内的应用"
+          icon="icon-[lucide--layout-grid]"
+          title="可见应用"
+          :value="apps.length"
         />
-        <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <AppCard
-            v-for="app in apps"
-            :key="app.id ?? app.code"
-            :description="app.description || '暂无应用说明'"
-            :disabled="!app.canEnter || !app.entry?.path"
-            :title="app.name"
-          >
-            <template #action>
-              <Button
-                type="primary"
-                :disabled="!app.canEnter || !app.entry?.path"
-                @click="openApp(app)"
+      </section>
+
+      <section class="grid gap-4 xl:grid-cols-2">
+        <Card class="h-full" title="最近待办">
+          <template #extra>
+            <a @click="openPendingTasks">全部待办</a>
+          </template>
+          <Spin :spinning="loadingSummary">
+            <div
+              v-if="!loadingSummary && pendingTasks.length === 0"
+              class="flex min-h-[240px] items-center justify-center"
+            >
+              <Empty
+                description="暂无待办任务"
+                :image="Empty.PRESENTED_IMAGE_SIMPLE"
+              />
+            </div>
+            <div v-else class="flex min-h-[240px] flex-col">
+              <button
+                v-for="task in pendingTasks"
+                :key="task.id"
+                type="button"
+                class="flex items-center justify-between gap-3 border-b border-[var(--ant-color-border-secondary)] py-3 text-left last:border-b-0"
+                @click="openPendingTasks"
               >
-                {{ app.canEnter ? '进入应用' : '暂无可用菜单' }}
-              </Button>
-            </template>
-          </AppCard>
-        </div>
-      </Spin>
-    </section>
+                <span class="min-w-0">
+                  <span class="block truncate font-medium">
+                    {{ task.businessTitle || task.flowName || '待办任务' }}
+                  </span>
+                  <span
+                    class="mt-1 block text-sm text-[var(--ant-color-text-secondary)]"
+                  >
+                    {{ task.nodeName || task.flowCode || '流程节点' }}
+                  </span>
+                </span>
+                <span
+                  class="shrink-0 text-xs text-[var(--ant-color-text-secondary)]"
+                >
+                  {{ formatTime(task.createTime) }}
+                </span>
+              </button>
+            </div>
+          </Spin>
+        </Card>
+
+        <Card class="h-full" title="最新公告">
+          <template #extra>
+            <a @click="openMessages">全部消息</a>
+          </template>
+          <Spin :spinning="loadingSummary">
+            <div
+              v-if="!loadingSummary && latestNotices.length === 0"
+              class="flex min-h-[240px] items-center justify-center"
+            >
+              <Empty
+                description="暂无公告"
+                :image="Empty.PRESENTED_IMAGE_SIMPLE"
+              />
+            </div>
+            <div v-else class="flex min-h-[240px] flex-col">
+              <button
+                v-for="notice in latestNotices"
+                :key="notice.messageId"
+                type="button"
+                class="flex items-center justify-between gap-3 border-b border-[var(--ant-color-border-secondary)] py-3 text-left last:border-b-0"
+                @click="openMessages"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate font-medium">
+                    {{ notice.title || notice.message || '站内公告' }}
+                  </span>
+                  <span
+                    class="mt-1 block text-sm text-[var(--ant-color-text-secondary)]"
+                  >
+                    {{ notice.content || '打开消息中心查看详情' }}
+                  </span>
+                </span>
+                <Tag v-if="!notice.isRead" color="red">未读</Tag>
+              </button>
+            </div>
+          </Spin>
+        </Card>
+      </section>
+
+      <Card title="我的应用">
+        <template #extra>
+          <Button :loading="loadingApps" @click="loadApps">刷新应用</Button>
+        </template>
+        <Spin :spinning="loadingApps">
+          <div
+            v-if="!loadingApps && apps.length === 0"
+            class="flex min-h-[160px] items-center justify-center"
+          >
+            <Empty
+              description="暂无可见应用"
+              :image="Empty.PRESENTED_IMAGE_SIMPLE"
+            />
+          </div>
+          <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <AppCard
+              v-for="app in apps"
+              :key="app.id ?? app.code"
+              :description="app.description || '暂无应用说明'"
+              :disabled="!app.canEnter || !app.entry?.path"
+              :title="app.name"
+            >
+              <template #action>
+                <Button
+                  type="primary"
+                  :disabled="!app.canEnter || !app.entry?.path"
+                  @click="openApp(app)"
+                >
+                  {{ app.canEnter ? '进入应用' : '暂无可用菜单' }}
+                </Button>
+              </template>
+            </AppCard>
+          </div>
+        </Spin>
+      </Card>
+    </div>
   </Page>
 </template>
+
+<style scoped>
+.dashboard-stat {
+  @apply bg-card;
+}
+</style>

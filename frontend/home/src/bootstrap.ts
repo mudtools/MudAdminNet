@@ -6,7 +6,7 @@ import { BIZ_NAMESPACE } from '@/config';
 import { preferences, preferencesManager } from '@/core/preferences';
 import { localeRuntime, setupI18n } from '@/locales';
 import { appStorage } from '@/runtime-storage';
-import { initStores } from '@/stores';
+import { initStores, useAccessStore } from '@/stores';
 import { preferenceManagerKey } from '@mud/core/preferences';
 import { registerAccessDirective } from '@mud/shell/access';
 import { setupGlobalComponent } from '@mud/ui/business/global';
@@ -40,7 +40,7 @@ async function bootstrap() {
   await initStores(app, { namespace: BIZ_NAMESPACE, storage: appStorage });
 
   // 安装权限指令（依赖 pinia 已初始化）
-  registerAccessDirective(app);
+  registerAccessDirective(app, useAccessStore);
 
   // 初始化全局弹窗方法(静态API fallback, 防止路由守卫中访问undefined)
   initGlobalPopupContext();

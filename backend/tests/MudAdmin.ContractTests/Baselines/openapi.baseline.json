@@ -1488,7 +1488,8 @@
     },
     "GET /system/menu/roleMenuTreeselect/{roleId}": {
       "parameters": [
-        "path:roleId"
+        "path:roleId",
+        "query:domain"
       ],
       "requestBodies": [],
       "responses": [
@@ -1708,10 +1709,8 @@
       "parameters": [
         "query:DataScope",
         "query:DeptCheckStrictly",
-        "query:DeptIds",
         "query:IsAsc",
         "query:MenuCheckStrictly",
-        "query:MenuIds",
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
@@ -3598,6 +3597,13 @@
         "200"
       ]
     },
+    "POST /system/module-seed/demo-data": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/module-seed/sync": {
       "parameters": [],
       "requestBodies": [],
@@ -3714,9 +3720,7 @@
       "parameters": [
         "query:DataScope",
         "query:DeptCheckStrictly",
-        "query:DeptIds",
         "query:MenuCheckStrictly",
-        "query:MenuIds",
         "query:Remark",
         "query:RoleId",
         "query:RoleKey",
@@ -3737,9 +3741,7 @@
       "parameters": [
         "query:DataScope",
         "query:DeptCheckStrictly",
-        "query:DeptIds",
         "query:MenuCheckStrictly",
-        "query:MenuIds",
         "query:Remark",
         "query:RoleId",
         "query:RoleKey",
@@ -4836,7 +4838,18 @@
         "200"
       ]
     },
-    "PUT /system/role/permission": {
+    "PUT /system/role/data-scope": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/role/menus": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -5510,6 +5523,19 @@
       "categoryList": "array<$ref:TreeVo>?",
       "formPathList": "array<$ref:TreeVo>?",
       "topText": "string?"
+    },
+    "DemoDataResultVo": {
+      "depts": "union(integer|string)",
+      "posts": "union(integer|string)",
+      "roles": "union(integer|string)",
+      "billRules": "union(integer|string)",
+      "users": "union(integer|string)",
+      "menuInserted": "union(integer|string)",
+      "dictTypeInserted": "union(integer|string)",
+      "dictDataInserted": "union(integer|string)",
+      "roleMenuInserted": "union(integer|string)",
+      "alreadyInstalled": "boolean",
+      "messages": "array<string>"
     },
     "DevicePushRegistrationBo": {
       "deviceId": "string",
@@ -6314,7 +6340,8 @@
       "redis": "oneOf($ref:InstallRedisBo|null)",
       "admin": "oneOf($ref:InstallAdminBo|null)",
       "confirm": "boolean",
-      "useCurrentConfig": "boolean"
+      "useCurrentConfig": "boolean",
+      "demoData": "boolean"
     },
     "InstallPrecheckItemVo": {
       "key": "string",
@@ -6353,7 +6380,8 @@
       "requiresRestart": "boolean",
       "restartHint": "string?",
       "currentConfig": "oneOf($ref:InstallConnectionVo|null)",
-      "currentConfigAvailable": "boolean"
+      "currentConfigAvailable": "boolean",
+      "demoData": "boolean"
     },
     "InstallStepVo": {
       "key": "string",
@@ -6855,6 +6883,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:DefJson|null)",
+      "errorCode": "string?"
+    },
+    "ROfDemoDataResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DemoDataResultVo|null)",
       "errorCode": "string?"
     },
     "ROfEntryConfigVo": {
@@ -8554,9 +8588,15 @@
       "deptCheckStrictly": "boolean?",
       "status": "string?",
       "remark": "string?",
-      "menuIds": "array<any>?",
-      "deptIds": "array<any>?",
       "version": "union(integer|string)?"
+    },
+    "SysRoleDataScopeBo": {
+      "roleId": "any",
+      "dataScope": "string?",
+      "deptCheckStrictly": "boolean?",
+      "deptIds": "array<any>?",
+      "version": "union(integer|string)?",
+      "roleName": "string?"
     },
     "SysRoleDeptTreeVo": {
       "checkedKeys": "array<any>",
@@ -8565,6 +8605,14 @@
     "SysRoleMenuTreeVo": {
       "checkedKeys": "array<any>",
       "menus": "array<$ref:SysMenuTreeVo>"
+    },
+    "SysRoleMenusBo": {
+      "roleId": "any",
+      "domain": "string?",
+      "menuIds": "array<any>?",
+      "menuCheckStrictly": "boolean?",
+      "version": "union(integer|string)?",
+      "roleName": "string?"
     },
     "SysRoleVo": {
       "roleId": "any",
@@ -8579,7 +8627,8 @@
       "createTime": "any",
       "version": "union(integer|string)?",
       "flag": "boolean",
-      "superAdmin": "boolean"
+      "superAdmin": "boolean",
+      "authorizedDomains": "array<string>"
     },
     "SysSensitiveTermPreviewBo": {
       "text": "string?"

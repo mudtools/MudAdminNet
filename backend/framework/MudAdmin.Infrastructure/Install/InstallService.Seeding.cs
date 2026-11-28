@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -139,25 +140,6 @@ public sealed partial class InstallService
             })
             .ToList();
 
-        // 安装完成标记最后写入，避免半成品被识别为已安装
-        var markerInserted = false;
-        if (!await fsql.Select<SysConfig>().Where(c => c.ConfigKey == InstallSeedData.InstallTimeKey).AnyAsync(cancellationToken))
-        {
-            await fsql.Insert(new SysConfig
-            {
-                ConfigId = 1761700000000000005L,
-                ConfigName = "安装完成时间",
-                ConfigKey = InstallSeedData.InstallTimeKey,
-                ConfigValue = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-                ConfigType = SystemConstants.Yes,
-                Remark = "系统安装完成后写入，用于识别数据库是否已完成安装",
-                CreateDept = InstallSeedData.RootDeptId,
-                CreateBy = createBy,
-                CreateTime = now
-            }).ExecuteAffrowsAsync(cancellationToken);
-            markerInserted = true;
-        }
-
         // 三端登录客户端（管理端 / 业务端 / APP）
         var clientRowIds = InstallSeedData.Clients.Select(c => c.Id).ToArray();
         var existingClientRowIds = await fsql.Select<SysClient>()
@@ -198,7 +180,7 @@ public sealed partial class InstallService
                       + $"菜单 {seedResult.MenuInserted} 项（更新 {seedResult.MenuUpdated} 项）、"
                       + $"角色权限 {seedResult.RoleMenuInserted} 条、"
                       + $"字典类型 {seedResult.DictTypeInserted} 个、字典数据 {seedResult.DictDataInserted} 条、"
-                      + $"参数 {seedResult.ConfigInserted + (markerInserted ? 1 : 0)} 个、登录客户端已就绪";
+                      + $"参数 {seedResult.ConfigInserted} 个、登录客户端已就绪";
         if (demoOrganization is not null)
         {
             summary += $"；演示数据：部门 {demoOrganization.Depts} 个、岗位 {demoOrganization.Posts} 个、"
@@ -214,10 +196,12 @@ public sealed partial class InstallService
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var exists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SuperAdminUserId).AnyAsync(cancellationToken);
-        if (!exists)
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(admin.Password);
+        var adminUser = await fsql.Select<SysUser>()
+            .Where(user => user.UserId == SystemConstants.SuperAdminUserId)
+            .FirstAsync(cancellationToken);
+        if (adminUser is null)
         {
-            var passwordHash = BCrypt.Net.BCrypt.HashPassword(admin.Password);
             await fsql.Insert(new SysUser
             {
                 UserId = SystemConstants.SuperAdminUserId,
@@ -236,6 +220,28 @@ public sealed partial class InstallService
                 CreateBy = SystemConstants.SuperAdminUserId,
                 CreateTime = now
             }).ExecuteAffrowsAsync(cancellationToken);
+        }
+        else
+        {
+            adminUser.UserName = admin.UserName;
+            adminUser.NickName = admin.NickName;
+            adminUser.Email = admin.Email;
+            adminUser.Password = passwordHash;
+            adminUser.Status = SystemConstants.Normal;
+            adminUser.DelFlag = "0";
+            adminUser.UpdateBy = SystemConstants.SuperAdminUserId;
+            adminUser.UpdateTime = now;
+            await fsql.Update<SysUser>()
+                .Set(user => user.UserName, adminUser.UserName)
+                .Set(user => user.NickName, adminUser.NickName)
+                .Set(user => user.Email, adminUser.Email)
+                .Set(user => user.Password, adminUser.Password)
+                .Set(user => user.Status, adminUser.Status)
+                .Set(user => user.DelFlag, adminUser.DelFlag)
+                .Set(user => user.UpdateBy, adminUser.UpdateBy)
+                .Set(user => user.UpdateTime, adminUser.UpdateTime)
+                .Where(user => user.UserId == adminUser.UserId)
+                .ExecuteAffrowsAsync(cancellationToken);
         }
 
         var roleAssigned = await fsql.Select<SysUserRole>()
@@ -268,12 +274,44 @@ public sealed partial class InstallService
         var demoCreated = demoData ? await _demoSeeder.SeedUsersAsync(fsql, cancellationToken) : 0;
         await _demoSeeder.MarkAppliedAsync(fsql, demoData, cancellationToken);
 
-        var adminMessage = exists
-            ? $"超级管理员 {admin.UserName} 已存在，保留原账号"
-            : $"超级管理员 {admin.UserName} 已创建";
+        var adminMessage = adminUser is null
+            ? $"超级管理员 {admin.UserName} 已创建"
+            : $"超级管理员 {admin.UserName} 已按本次安装配置更新";
         return demoCreated > 0
             ? $"{adminMessage}；已创建 {demoCreated} 个演示账号（test/test1，初始密码 {InstallSeedData.DemoUserPassword}）"
             : adminMessage;
+    }
+
+    private async Task MarkInstallCompletedAsync(InstallSpec spec, CancellationToken cancellationToken)
+    {
+        using var fsql = BuildInstallSql(spec.Database);
+        var now = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        var existing = await fsql.Select<SysConfig>()
+            .Where(config => config.ConfigKey == InstallSeedData.InstallTimeKey)
+            .FirstAsync(cancellationToken);
+        if (existing is null)
+        {
+            await fsql.Insert(new SysConfig
+            {
+                ConfigId = 1761700000000000005L,
+                ConfigName = "安装完成时间",
+                ConfigKey = InstallSeedData.InstallTimeKey,
+                ConfigValue = now,
+                ConfigType = SystemConstants.Yes,
+                Remark = "系统安装完成后写入，用于识别数据库是否已完成安装",
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = SystemConstants.SuperAdminUserId,
+                CreateTime = DateTime.UtcNow
+            }).ExecuteAffrowsAsync(cancellationToken);
+            return;
+        }
+
+        await fsql.Update<SysConfig>()
+            .Set(config => config.ConfigValue, now)
+            .Set(config => config.UpdateTime, DateTime.UtcNow)
+            .Set(config => config.UpdateBy, SystemConstants.SuperAdminUserId)
+            .Where(config => config.ConfigId == existing.ConfigId)
+            .ExecuteAffrowsAsync(cancellationToken);
     }
 
     // ———————————————————— 配置写入 ————————————————————
@@ -320,9 +358,12 @@ public sealed partial class InstallService
         builder.Append(redis.Host).Append(':').Append(redis.Port);
         if (!string.IsNullOrEmpty(redis.Password))
         {
-            builder.Append(",password=");
-            var password = redis.Password;
-            builder.Append(password.IndexOfAny([',', ' ', '"']) >= 0 ? $"\"{password.Replace("\"", "\\\"")}\"" : password);
+            if (!IsRedisPasswordRepresentable(redis.Password))
+            {
+                throw new ServiceException("缓存密码不能包含逗号、双引号或首尾空格（缓存连接串不支持转义）");
+            }
+
+            builder.Append(",password=").Append(redis.Password);
         }
         // 库号只经 Redis:Database 表达（安装写入同批的 "database" 键），连接串不再重复 defaultDatabase
         builder.Append(",abortConnect=false");
@@ -365,8 +406,15 @@ public sealed partial class InstallService
     private async Task<string> VerifyDataAsync(IFreeSql fsql, InstallSpec spec, IServiceProvider? runtimeServices,
         CancellationToken cancellationToken)
     {
-        // 期望集合按本次是否写入演示数据推导：关闭演示时演示菜单/字典不算"缺失"
+        // 期望集合按本次是否写入演示数据推导：关闭演示时演示菜单/字典不算"缺失"，
+        // 但下面会反向检查目标库，防止同一失败目标从 true 切成 false 后残留演示内容却假报成功。
         var bundles = _seedSynchronizer.BuildBundles(spec.DemoData);
+        var demoBundles = _seedSynchronizer.BuildBundles(true);
+        var demoMenuIds = demoBundles.SelectMany(bundle => bundle.Data.Menus)
+            .Where(menu => menu.Demo).Select(menu => menu.Id).Distinct().ToList();
+        var demoDictTypes = demoBundles.SelectMany(bundle => bundle.Data.DictTypes)
+            .Where(dictType => dictType.Demo).Select(dictType => dictType.Type).Distinct().ToList();
+        var demoUserIds = InstallSeedData.DemoUsers.Select(user => user.Id).Distinct().ToList();
         var expectedMenuIds = bundles.SelectMany(bundle => bundle.Data.Menus).Select(menu => menu.Id).Distinct().ToList();
         var expectedDictTypes = bundles.SelectMany(bundle => bundle.Data.DictTypes).Select(dictType => dictType.Type).Distinct().ToList();
         var expectedConfigKeys = bundles.SelectMany(bundle => bundle.Data.Configs).Select(config => config.Key).Distinct().ToList();
@@ -388,8 +436,27 @@ public sealed partial class InstallService
 
         var menuCount = await fsql.Select<SysMenu>().CountAsync(cancellationToken);
         var postCount = await fsql.Select<SysPost>().CountAsync(cancellationToken);
-        var adminExists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SuperAdminUserId).AnyAsync(cancellationToken);
-        var marker = await fsql.Select<SysConfig>().Where(c => c.ConfigKey == InstallSeedData.InstallTimeKey).AnyAsync(cancellationToken);
+        var adminUserName = await fsql.Select<SysUser>()
+            .Where(user => user.UserId == SystemConstants.SuperAdminUserId)
+            .FirstAsync(user => user.UserName, cancellationToken);
+        var adminPostAssigned = await fsql.Select<SysUserPost>()
+            .Where(userPost => userPost.UserId == SystemConstants.SuperAdminUserId
+                               && userPost.PostId == InstallSeedData.DefaultPostId)
+            .AnyAsync(cancellationToken);
+        var clientIds = InstallSeedData.Clients.Select(client => client.Id).ToArray();
+        var existingClientIds = await fsql.Select<SysClient>()
+            .Where(client => clientIds.Contains(client.Id))
+            .ToListAsync(client => client.Id, cancellationToken);
+        var existingDemoUserIds = await fsql.Select<SysUser>()
+            .DisableGlobalFilter()
+            .Where(user => demoUserIds.Contains(user.UserId))
+            .ToListAsync(user => user.UserId, cancellationToken);
+        var existingDemoMenuIds = await fsql.Select<SysMenu>()
+            .Where(menu => demoMenuIds.Contains(menu.MenuId))
+            .ToListAsync(menu => menu.MenuId, cancellationToken);
+        var existingDemoDictTypes = await fsql.Select<SysDictType>()
+            .Where(dictType => demoDictTypes.Contains(dictType.DictType!))
+            .ToListAsync(dictType => dictType.DictType!, cancellationToken);
         var demoFlag = await fsql.Select<SysConfig>()
             .Where(c => c.ConfigKey == InstallSeedData.DemoDataKey)
             .FirstAsync(c => c.ConfigValue, cancellationToken);
@@ -439,10 +506,17 @@ public sealed partial class InstallService
             .Where(role => role.RoleId == InstallSeedData.DeptScopeRoleId)
             .AnyAsync(cancellationToken);
         var selfScopeMenuIds = new List<long>();
+        var deptScopeMenuIds = new List<long>();
         if (selfScopeRoleExists)
         {
             selfScopeMenuIds.AddRange(await fsql.Select<SysRoleMenu>()
                 .Where(roleMenu => roleMenu.RoleId == InstallSeedData.SelfScopeRoleId)
+                .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken));
+        }
+        if (deptScopeRoleExists)
+        {
+            deptScopeMenuIds.AddRange(await fsql.Select<SysRoleMenu>()
+                .Where(roleMenu => roleMenu.RoleId == InstallSeedData.DeptScopeRoleId)
                 .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken));
         }
 
@@ -455,18 +529,48 @@ public sealed partial class InstallService
         {
             problems.Add("岗位为空");
         }
-        if (!adminExists)
+        if (string.IsNullOrWhiteSpace(adminUserName))
         {
             problems.Add("超级管理员不存在");
         }
-        if (!marker)
+        else if (!string.Equals(adminUserName, spec.Admin.UserName, StringComparison.Ordinal))
         {
-            problems.Add("缺少安装完成标记");
+            problems.Add($"超级管理员账号与本次安装配置不一致（期望 {spec.Admin.UserName}）");
+        }
+        if (!adminPostAssigned)
+        {
+            problems.Add("超级管理员默认岗位关联缺失");
+        }
+        if (clientIds.Except(existingClientIds).Count() > 0)
+        {
+            problems.Add("三端登录客户端初始化不完整");
         }
         var expectedDemoFlag = spec.DemoData ? "true" : "false";
         if (!string.Equals(demoFlag, expectedDemoFlag, StringComparison.Ordinal))
         {
             problems.Add($"演示数据标记与本次安装不一致（期望 {expectedDemoFlag}，实际 {demoFlag ?? "缺失"}）");
+        }
+
+        if (spec.DemoData)
+        {
+            if (!selfScopeRoleExists || !deptScopeRoleExists)
+            {
+                problems.Add("演示角色初始化不完整");
+            }
+            var missingDemoUsers = demoUserIds.Except(existingDemoUserIds).ToList();
+            if (missingDemoUsers.Count > 0)
+            {
+                problems.Add($"缺少 {missingDemoUsers.Count} 个演示账号");
+            }
+        }
+        else if (string.Equals(demoFlag, "true", StringComparison.Ordinal)
+                 || existingDemoMenuIds.Count > 0
+                 || existingDemoDictTypes.Count > 0
+                 || existingDemoUserIds.Count > 0
+                 || selfScopeRoleExists
+                 || deptScopeRoleExists)
+        {
+            problems.Add("目标库残留演示数据，不能在未卸载演示数据时关闭演示开关");
         }
         if (!cacheOk)
         {
@@ -512,6 +616,15 @@ public sealed partial class InstallService
         if (ungrantedMenuIds.Count > 0)
         {
             problems.Add($"超级管理员缺少 {ungrantedMenuIds.Count} 项菜单授权");
+        }
+
+        if (deptScopeRoleExists)
+        {
+            var ungrantedDeptScope = expectedMenuIds.Except(deptScopeMenuIds).ToList();
+            if (ungrantedDeptScope.Count > 0)
+            {
+                problems.Add($"“本部门及以下”角色缺少 {ungrantedDeptScope.Count} 项菜单授权");
+            }
         }
 
         if (selfScopeRoleExists)
@@ -578,12 +691,21 @@ public sealed partial class InstallService
         }
     }
 
-    private async Task WriteReportAsync(InstallState state, CancellationToken cancellationToken)
+    internal async Task WriteReportAsync(InstallState state, CancellationToken cancellationToken)
     {
-        var report = BuildReport(state);
-        var path = _options.ReportFile;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, ReportJsonOptions), Encoding.UTF8, cancellationToken);
+        try
+        {
+            var report = BuildReport(state);
+            var path = _options.ReportFile;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, ReportJsonOptions), Encoding.UTF8,
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // 报告文件只是运维辅助产物，安装状态已经落盘，写入失败不能反向把已安装改为失败。
+            Log.LogWarning13(_logger, ex);
+        }
     }
 
     private object BuildReport(InstallState? state)
@@ -591,7 +713,7 @@ public sealed partial class InstallService
         var config = state?.LastConfig;
         return new
         {
-            product = "MudAdmin",
+            product = BrandingConstants.ProductName,
             version = state?.Version ?? _options.Version,
             seedVersion = InstallSeedData.SeedVersion,
             generatedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),

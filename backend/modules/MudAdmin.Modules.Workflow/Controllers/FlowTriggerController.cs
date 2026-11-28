@@ -20,7 +20,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 public sealed class FlowTriggerController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询触发器（GET /workflow/triggers/list）</summary>
-    [OperLog("流程触发器", BusinessType.Other, Action = "查询触发器列表", Target = "触发器")]
+    [OperLog("流程触发器", BusinessType.Query, Action = "查询触发器列表", Target = "触发器")]
     [HttpGet("list")]
     [RequirePermission("workflow:trigger:list")]
     public async Task<R<PageResult<FlowTriggerVo>>> List([FromQuery] PageQuery page,
@@ -29,7 +29,7 @@ public sealed class FlowTriggerController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetFlowTriggerPageQuery(page, keyword, sourceType, enabled, definitionId), ct));
 
     /// <summary>获取触发器详情（GET /workflow/triggers/{id}；密钥不回显）</summary>
-    [OperLog("流程触发器", BusinessType.Other, Action = "查询触发器详情", Target = "触发器", TargetRouteKey = "id")]
+    [OperLog("流程触发器", BusinessType.Query, Action = "查询触发器详情", Target = "触发器", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:trigger:query")]
     public async Task<R<FlowTriggerVo?>> GetInfo(long id, CancellationToken ct)
@@ -68,7 +68,7 @@ public sealed class FlowTriggerController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>分页查询触发记录（GET /workflow/triggers/{id}/records）</summary>
-    [OperLog("流程触发器", BusinessType.Other, Action = "查询触发记录", Target = "触发器", TargetRouteKey = "id")]
+    [OperLog("流程触发器", BusinessType.Query, Action = "查询触发记录", Target = "触发器", TargetRouteKey = "id")]
     [HttpGet("{id:long}/records")]
     [RequirePermission("workflow:trigger:records")]
     public async Task<R<PageResult<FlowTriggerRecordVo>>> Records(long id, [FromQuery] PageQuery page,

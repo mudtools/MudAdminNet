@@ -442,6 +442,11 @@ internal static class InstallSeedData
             Add("bill_rule_category", ("业务单据", "business", "primary"), ("表单", "form", "success"),
                 ("系统编码", "system", "info"));
 
+            // sys_oper_type 的扩展项（业务类型 10=查询）：不能插在上面的 sys_oper_type 组内——
+            // 该组的 ID 由 id++ 连续生成，中间插入会让其后所有字典项主键漂移、已安装库出现重复项。
+            // 因此固定在列表末尾用显式 ID 追加，保证既有主键不变、运行期补种可幂等识别。
+            list.Add(new DictDataSeed(1761601000000000900L, "sys_oper_type", "查询", "10", 11, "success"));
+
             return list;
         }
     }
@@ -463,7 +468,11 @@ internal static class InstallSeedData
         new(1761700000000000007L, "账号自助-密码最大错误次数", "sys.account.maxRetryCount", "5",
             Remark: "连续密码错误达到该次数后锁定账号"),
         new(1761700000000000008L, "账号自助-账号锁定时长", "sys.account.lockTime", "10",
-            Remark: "账号锁定时长（分钟），unlock 端点可即时解锁")
+            Remark: "账号锁定时长（分钟），unlock 端点可即时解锁"),
+        new(1761700000000000010L, "品牌-应用名称", "sys.brand.name", "MudAdmin.net",
+            Remark: "侧边栏/登录页展示的品牌名称，三端共用；前端以构建期默认值兜底"),
+        new(1761700000000000011L, "品牌-平台类型", "sys.brand.platform", "",
+            Remark: "平台类型副标题；留空时各端使用内置默认（管理端/业务平台端/APP端）")
     ];
 
     // —— 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口） ——
@@ -497,8 +506,9 @@ internal static class InstallSeedData
         + "/system/social/list,/workflow/designer/user-options," + WorkflowTaskAccessPath
         + ",/workflow/leave,/workflow/leave/**";
 
+    // APP 也消费 getRouters（deviceType=app 由服务端按 Mobile 标记剪枝）驱动首页入口目录
     private const string AppAccessPath =
-        PersonalAccessPath + ",/workflow/designer/user-options," + WorkflowTaskAccessPath;
+        PersonalAccessPath + ",/system/menu/getRouters,/workflow/designer/user-options," + WorkflowTaskAccessPath;
 
     public static IReadOnlyList<ClientSeed> Clients =>
     [
@@ -507,7 +517,7 @@ internal static class InstallSeedData
             "password,sms,email,social", 1800, 28800),
         // 业务端：个人作业与业务应用
         new(BizClientRowId, "biz", BizClientId, "biz", "pc", BizAccessPath,
-            "password,sms,email,social", 7200, 604800),
+            "password", 7200, 604800),
         // APP：移动审批，版本协商从 1.0.0 起
         new(AppClientRowId, "app", AppClientId, "biz", "app", AppAccessPath,
             "password,sms,email,social", 604800, 2592000, "1.0.0")

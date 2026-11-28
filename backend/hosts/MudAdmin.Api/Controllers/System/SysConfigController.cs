@@ -31,7 +31,7 @@ namespace MudAdmin.Api.Controllers.System;
 public sealed class SysConfigController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询参数配置列表（GET /system/config/list）</summary>
-    [OperLog("参数管理", BusinessType.Other, Action = "查询参数列表", Target = "参数")]
+    [OperLog("参数管理", BusinessType.Query, Action = "查询参数列表", Target = "参数")]
     [HttpGet("list")]
     [RequirePermission("system:config:list")]
     public async Task<R<PageResult<SysConfigVo>>> List(
@@ -67,14 +67,15 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     }
 
     /// <summary>根据参数编号获取详细信息（GET /system/config/{configId}）</summary>
-    [OperLog("参数管理", BusinessType.Other, Action = "查询参数详情", Target = "参数", TargetRouteKey = "configId")]
+    [OperLog("参数管理", BusinessType.Query, Action = "查询参数详情", Target = "参数", TargetRouteKey = "configId")]
     [HttpGet("{configId:long}")]
     [RequirePermission("system:config:query")]
     public async Task<R<SysConfigVo?>> GetInfo(long configId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysConfigQuery(configId), ct));
 
     /// <summary>根据参数键名查询参数值（GET /system/config/configKey/{configKey}；源端无权限注解）</summary>
-    [OperLog("参数管理", BusinessType.Other, Action = "查询参数值", Target = "参数", TargetRouteKey = "configKey")]
+    [OperLog("参数管理", BusinessType.Query, Action = "查询参数值", Target = "参数", TargetRouteKey = "configKey")]
+    [ClientAccess("admin,biz", "pc")]
     [HttpGet("configKey/{configKey}")]
     public async Task<R<string?>> GetConfigKey(string configKey, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetConfigByKeyQuery(configKey), ct));

@@ -1,17 +1,18 @@
+import type { createAccessStore } from '@mud/stores';
+
 import { useUserStore } from '@mud/stores';
 
 import { useShell } from '../context';
 
+type AccessStore = ReturnType<ReturnType<typeof createAccessStore>>;
+
 /**
- * 权限判断。
+ * 构建权限判断函数。
  *
  * access store 是「每应用一份」的实例（`createAccessStore(runtime.session)`），
- * 因此通过 `createShell` 注入的 `useShell().useAccessStore()` 获取；
- * user store 是 `@mud/stores` 的全局 store，可直接使用。
+ * 因此调用方需显式传入；user store 是 `@mud/stores` 的全局 store，可直接使用。
  */
-function useAccess() {
-  const { useAccessStore } = useShell();
-  const accessStore = useAccessStore();
+function createAccessChecker(accessStore: AccessStore) {
   const userStore = useUserStore();
 
   /**
@@ -48,4 +49,12 @@ function useAccess() {
   };
 }
 
-export { useAccess };
+/**
+ * 在组件 setup 中使用：access store 由应用组合根经 `createShell` 注入。
+ */
+function useAccess() {
+  const { useAccessStore } = useShell();
+  return createAccessChecker(useAccessStore());
+}
+
+export { type AccessStore, createAccessChecker, useAccess };

@@ -54,6 +54,15 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             return;
         }
 
+        // 查询记录开关（Logs:OperLog:RecordQueries，默认 false）：只读查询不进入采集与发布链路，
+        // 既省掉响应体旁路缓冲，也避免页面刷新把审计表写成访问流水。
+        if (!options.Value.RecordQueries && IsQueryRequest(context, attribute))
+        {
+            OperLogMetrics.OnSkipped("query-disabled");
+            await next(context);
+            return;
+        }
+
         var stopwatch = Stopwatch.StartNew();
         var requestParam = attribute.IsSaveRequestData ? await ReadRequestBodyAsync(context) : null;
         if (attribute.IsSaveRequestData && string.IsNullOrEmpty(requestParam))
@@ -214,10 +223,27 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
                || contentType.Contains("+xml", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>只读查询判定：显式 <see cref="BusinessType.Query"/>，或未声明业务类型时的 GET/HEAD/OPTIONS 兜底</summary>
+    private static bool IsQueryRequest(HttpContext context, OperLogAttribute attribute)
+    {
+        if (attribute.BusinessType == BusinessType.Query)
+        {
+            return true;
+        }
+
+        if (attribute.BusinessType is not null)
+        {
+            return false;
+        }
+
+        var method = context.Request.Method;
+        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
+    }
+
     /// <summary>
     /// 业务类型推导（兜底路径：写操作未显式声明时按路由末段与方法推断，并计入 inferred 指标）。
     /// /export → 导出；/importData|/importTemplate|/import → 导入；/clean → 清空；/authRole → 授权；
-    /// 其余 POST → 新增、PUT/PATCH → 修改、DELETE → 删除。
+    /// 其余 POST → 新增、PUT/PATCH → 修改、DELETE → 删除，GET/HEAD/OPTIONS → 查询。
     /// </summary>
     private static BusinessType InferBusinessType(HttpContext context)
     {
@@ -253,7 +279,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             "POST" => BusinessType.Insert,
             "PUT" or "PATCH" => BusinessType.Update,
             "DELETE" => BusinessType.Delete,
-            _ => BusinessType.Other
+            _ => BusinessType.Query
         };
     }
 
@@ -269,6 +295,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         BusinessType.Force => "强退",
         BusinessType.GenCode => "生成代码",
         BusinessType.Clean => "清空数据",
+        BusinessType.Query => "查询",
         _ => "其它"
     };
 

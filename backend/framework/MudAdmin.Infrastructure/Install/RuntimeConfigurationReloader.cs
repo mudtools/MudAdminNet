@@ -48,6 +48,7 @@ public sealed partial class RuntimeConfigurationReloader(
         }
 
         var database = false;
+        string? failure = null;
         if (services.GetService<FreeSqlHandle>() is { } handle)
         {
             try
@@ -58,16 +59,22 @@ public sealed partial class RuntimeConfigurationReloader(
                         database = true;
                         break;
                     case FreeSqlReloadResult.NotConfigured:
-                        return new RuntimeReloadResult(true, false, false, "尚未配置数据库连接");
+                        failure = "尚未配置数据库连接";
+                        break;
                     default:
-                        return new RuntimeReloadResult(true, false, false, "数据库连接已按旧配置建立");
+                        failure = "数据库连接已按旧配置建立";
+                        break;
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.LogWarning2(logger, ex);
-                return new RuntimeReloadResult(true, false, false, "数据库连接自检失败");
+                failure = "数据库连接自检失败";
             }
+        }
+        else
+        {
+            database = true;
         }
 
         var redis = false;
@@ -80,16 +87,20 @@ public sealed partial class RuntimeConfigurationReloader(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.LogWarning3(logger, ex);
-                return new RuntimeReloadResult(true, database, false, "缓存连接重建失败");
+                failure ??= "缓存连接重建失败";
             }
 
             if (!redis)
             {
-                return new RuntimeReloadResult(true, database, false, "缓存连接重建失败");
+                failure ??= "缓存连接重建失败";
             }
         }
+        else
+        {
+            redis = true;
+        }
 
-        return new RuntimeReloadResult(true, database, redis, null);
+        return new RuntimeReloadResult(true, database, redis, failure);
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

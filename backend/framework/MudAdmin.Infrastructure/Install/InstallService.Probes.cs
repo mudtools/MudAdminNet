@@ -1,5 +1,8 @@
+using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -11,6 +14,8 @@ using MudAdmin.Caching.Redis;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Install;
 using MudAdmin.SharedKernel.Utils;
+
+using StackExchange.Redis;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -75,6 +80,7 @@ public sealed partial class InstallService
     {
         var connectionString = _configuration["FreeSql:ConnectionString"];
         var redisConfiguration = _configuration["Redis:Configuration"];
+        var redisDatabaseText = _configuration["Redis:Database"];
         var provider = _configuration["FreeSql:Provider"];
 
         // 安全网：热加载失败（RequiresRestart=true）时进程内的 IConfiguration 仍是旧快照，
@@ -87,6 +93,7 @@ public sealed partial class InstallService
             {
                 connectionString = NullIfWhiteSpace(connectionString) ?? fromFile["FreeSql:ConnectionString"];
                 redisConfiguration = NullIfWhiteSpace(redisConfiguration) ?? fromFile["Redis:Configuration"];
+                redisDatabaseText = NullIfWhiteSpace(redisDatabaseText) ?? fromFile["Redis:Database"];
                 provider ??= fromFile["FreeSql:Provider"];
             }
         }
@@ -96,11 +103,21 @@ public sealed partial class InstallService
             return null;
         }
 
+        // Redis 库号只认 Redis:Database（默认 0），连接串里的 defaultDatabase 不参与运行期目标。
+        var redisDatabase = 0;
+        if (!string.IsNullOrWhiteSpace(redisDatabaseText)
+            && (!int.TryParse(redisDatabaseText, NumberStyles.Integer, CultureInfo.InvariantCulture,
+                    out redisDatabase)
+                || redisDatabase < 0))
+        {
+            return null;
+        }
+
         try
         {
             return new ConfiguredConnection(
                 ParseDatabaseConnectionString(connectionString, provider),
-                ParseRedisConfiguration(redisConfiguration));
+                ParseRedisConfiguration(redisConfiguration, redisDatabase));
         }
         catch
         {
@@ -145,17 +162,15 @@ public sealed partial class InstallService
         return new InstallSpec(configured.Database, configured.Redis, NormalizeAdmin(admin), demoData);
     }
 
-    private static DbSpec ParseDatabaseConnectionString(string connectionString, string? provider)
+    internal static DbSpec ParseDatabaseConnectionString(string connectionString, string? provider)
     {
         var normalizedProvider = string.IsNullOrWhiteSpace(provider) ? "mysql" : provider.Trim().ToLowerInvariant();
+        // 交给通用连接串解析器处理引号、转义与值内分隔符，避免含 ; 或 = 的口令被截断。
+        var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var segment in connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string key in builder.Keys)
         {
-            var index = segment.IndexOf('=');
-            if (index > 0)
-            {
-                values[segment[..index].Trim()] = segment[(index + 1)..].Trim().Trim('"', '\'');
-            }
+            values[key] = Convert.ToString(builder[key], CultureInfo.InvariantCulture) ?? string.Empty;
         }
 
         string Get(params string[] keys)
@@ -184,7 +199,7 @@ public sealed partial class InstallService
         if (normalizedProvider == "oracle")
         {
             // ODP.NET 连接串：Data Source=host:port/service
-            var dataSource = Get("Data Source", "DataSource");
+            var dataSource = Get("Data Source", "DataSource").Trim();
             var service = string.Empty;
             var oracleHost = dataSource;
             var oraclePort = 1521;
@@ -200,7 +215,7 @@ public sealed partial class InstallService
                 oracleHost = oracleHost[..oracleColon];
                 oraclePort = parsedOraclePort;
             }
-            var oracleUser = Get("User Id", "Uid", "User");
+            var oracleUser = Get("User Id", "Uid", "User").Trim();
             if (string.IsNullOrWhiteSpace(oracleHost) || string.IsNullOrWhiteSpace(service))
             {
                 throw new ServiceException("当前部署的数据库连接配置不完整，请联系运维检查部署环境");
@@ -209,19 +224,19 @@ public sealed partial class InstallService
                 AutoCreate: false);
         }
 
-        var host = normalizedProvider == "postgresql"
+        var host = (normalizedProvider == "postgresql"
             ? Get("Host", "Server", "Data Source")
-            : Get("Server", "Data Source", "Host");
-        var database = Get("Database", "Initial Catalog");
-        var userName = normalizedProvider == "postgresql"
+            : Get("Server", "Data Source", "Host")).Trim();
+        var database = Get("Database", "Initial Catalog").Trim();
+        var userName = (normalizedProvider == "postgresql"
             ? Get("Username", "User ID", "Uid", "User")
-            : Get("Uid", "User ID", "User", "Username");
+            : Get("Uid", "User ID", "User", "Username")).Trim();
         if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(database) || string.IsNullOrWhiteSpace(userName))
         {
             throw new ServiceException("当前部署的数据库连接配置不完整，请联系运维检查部署环境");
         }
 
-        var portText = Get("Port");
+        var portText = Get("Port").Trim();
         var port = int.TryParse(portText, out var parsedPort) ? parsedPort : DefaultPort(normalizedProvider);
         // 兼容 Server=host:port 与 SQL Server 的 Data Source=host,port 写法（避免误拆 IPv6）
         var separator = host.Count(c => c == ':') == 1 ? ':' : host.Count(c => c == ',') == 1 ? ',' : '\0';
@@ -238,46 +253,26 @@ public sealed partial class InstallService
         return new DbSpec(normalizedProvider, host, port, database, userName, Get("Pwd", "Password"), AutoCreate: true);
     }
 
-    private static RedisSpec ParseRedisConfiguration(string configuration)
+    internal static RedisSpec ParseRedisConfiguration(string configuration, int database)
     {
-        var parts = configuration.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var endpoint = parts.FirstOrDefault() ?? string.Empty;
-        var host = endpoint;
-        var port = 6379;
-        var colon = endpoint.LastIndexOf(':');
-        if (colon > 0)
+        // 与运行期使用同一解析器；该格式不支持转义，含逗号/双引号/首尾空格的口令无法无损表达。
+        var options = ConfigurationOptions.Parse(configuration);
+        var endpoint = options.EndPoints.FirstOrDefault()
+            ?? throw new ServiceException("当前部署的缓存连接配置不完整，请联系运维检查部署环境");
+        var (host, port) = endpoint switch
         {
-            host = endpoint[..colon];
-            if (int.TryParse(endpoint[(colon + 1)..], out var parsedPort))
-            {
-                port = parsedPort;
-            }
-        }
-
-        string? password = null;
-        var database = 0;
-        foreach (var part in parts.Skip(1))
-        {
-            var index = part.IndexOf('=');
-            if (index <= 0)
-            {
-                continue;
-            }
-            var key = part[..index].Trim();
-            var value = part[(index + 1)..].Trim().Trim('"');
-            if (string.Equals(key, "password", StringComparison.OrdinalIgnoreCase))
-            {
-                password = value;
-            }
-            else if (string.Equals(key, "defaultDatabase", StringComparison.OrdinalIgnoreCase)
-                     && int.TryParse(value, out var parsedDatabase))
-            {
-                database = parsedDatabase;
-            }
-        }
-
+            DnsEndPoint dns => (dns.Host, dns.Port),
+            IPEndPoint ip => (FormatIpHost(ip), ip.Port),
+            _ => throw new ServiceException("当前部署的缓存连接配置不完整，请联系运维检查部署环境")
+        };
+        var password = string.IsNullOrEmpty(options.Password) ? null : options.Password;
         return new RedisSpec(host, port, password, database);
     }
+
+    private static string FormatIpHost(IPEndPoint endpoint)
+        => endpoint.AddressFamily == AddressFamily.InterNetworkV6
+            ? $"[{endpoint.Address}]"
+            : endpoint.Address.ToString();
 
     private static DbSpec NormalizeDatabase(InstallDatabaseBo? request)
     {
@@ -429,9 +424,18 @@ public sealed partial class InstallService
         {
             throw new ServiceException("缓存密码不能包含换行等控制字符");
         }
+        if (password is not null && !IsRedisPasswordRepresentable(password))
+        {
+            throw new ServiceException("缓存密码不能包含逗号、双引号或首尾空格（缓存连接串不支持转义）");
+        }
 
         return new RedisSpec(host, port, password, database);
     }
+
+    /// <summary>StackExchange.Redis 连接串按逗号分隔且不识别引号转义，这些字符无法无损写入。</summary>
+    internal static bool IsRedisPasswordRepresentable(string password)
+        => password.IndexOfAny([',', '"']) < 0
+           && string.Equals(password, password.Trim(), StringComparison.Ordinal);
 
     private static AdminSpec NormalizeAdmin(InstallAdminBo? request)
     {
@@ -681,10 +685,10 @@ public sealed partial class InstallService
     }
 
     /// <summary>
-    /// 现有表是否全部属于本系统（连接配置已手工填写时，服务启动会按 CodeFirst 先同步出空表）。
-    /// 存在任何陌生表即返回 false，仍按 PRD D6 阻断安装。
+    /// 现有表是否全部属于本系统且均为空表（连接配置已手工填写时，服务启动会按 CodeFirst 先同步出空表）。
+    /// 存在陌生表或任一业务数据即返回 false，避免首次安装覆盖已有系统数据。
     /// </summary>
-    private async Task<bool> OnlyOwnTablesAsync(DbSpec database, CancellationToken cancellationToken)
+    private async Task<bool> OnlyEmptyOwnTablesAsync(DbSpec database, CancellationToken cancellationToken)
     {
         try
         {
@@ -697,14 +701,39 @@ public sealed partial class InstallService
 
             var own = OwnTableNames();
             // Quartz AdoJobStore 表（QRTZ_ 前缀）同属本系统部署，允许随安装继续
-            return tables.All(name => own.Contains(name)
-                || name.StartsWith("qrtz_", StringComparison.OrdinalIgnoreCase));
+            foreach (var table in tables)
+            {
+                if (!own.Contains(table) && !table.StartsWith("qrtz_", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                if (await fsql.Ado.ExecuteScalarAsync(BuildHasRowsSql(database.Provider, table),
+                        cancellationToken: cancellationToken) is not null)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
         catch (Exception ex)
         {
             Log.LogProbeReadTableFailed(_logger, ex);
             return false;
         }
+    }
+
+    internal static string BuildHasRowsSql(string provider, string table)
+    {
+        var name = table.Replace("\"", "\"\"", StringComparison.Ordinal);
+        return provider.Trim().ToLowerInvariant() switch
+        {
+            "sqlserver" => $"SELECT TOP 1 1 FROM [{name.Replace("]", "]]", StringComparison.Ordinal)}]",
+            "oracle" => $"SELECT 1 FROM \"{name}\" WHERE ROWNUM <= 1",
+            "mysql" => $"SELECT 1 FROM `{name.Replace("`", "``", StringComparison.Ordinal)}` LIMIT 1",
+            _ => $"SELECT 1 FROM \"{name}\" LIMIT 1"
+        };
     }
 
     /// <summary>检查安装标记；Oracle 的表/列名由 FreeSql 以小写引号创建，需保持大小写。</summary>
@@ -1091,10 +1120,16 @@ public sealed partial class InstallService
             spec.Database.Database,
             spec.Database.UserName,
             spec.Database.Password,
+            spec.Database.AutoCreate,
             spec.Redis.Host,
             spec.Redis.Port,
             spec.Redis.Password,
-            spec.Redis.Database);
+            spec.Redis.Database,
+            spec.Admin.UserName,
+            spec.Admin.NickName,
+            spec.Admin.Password,
+            spec.Admin.Email,
+            spec.DemoData);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
     }
 
@@ -1107,16 +1142,16 @@ public sealed partial class InstallService
            && string.Equals(previous.DatabaseName, database.Database, StringComparison.Ordinal)
            && string.Equals(previous.DatabaseUserName, database.UserName, StringComparison.OrdinalIgnoreCase);
 
-    private static InstallConnectionState ToConnectionState(InstallSpec spec) => new()
+    private static InstallConnectionState ToConnectionState(DbSpec database, RedisSpec redis) => new()
     {
-        DatabaseProvider = spec.Database.Provider,
-        DatabaseHost = spec.Database.Host,
-        DatabasePort = spec.Database.IsSqlite ? null : spec.Database.Port,
-        DatabaseName = spec.Database.Database,
-        DatabaseUserName = spec.Database.UserName,
-        RedisHost = spec.Redis.Host,
-        RedisPort = spec.Redis.Port,
-        RedisDatabase = spec.Redis.Database
+        DatabaseProvider = database.Provider,
+        DatabaseHost = database.Host,
+        DatabasePort = database.IsSqlite ? null : database.Port,
+        DatabaseName = database.Database,
+        DatabaseUserName = database.UserName,
+        RedisHost = redis.Host,
+        RedisPort = redis.Port,
+        RedisDatabase = redis.Database
     };
 
     private static InstallConnectionVo? ToConnectionVo(InstallConnectionState? state)

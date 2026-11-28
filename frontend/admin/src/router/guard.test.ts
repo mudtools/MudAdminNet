@@ -46,6 +46,9 @@ vi.mock('@/stores', () => ({
     setAccessRoutes: (routes: RouteRecordRaw[]) => {
       state.accessRoutes = routes;
     },
+    setAccessToken: (token: null | string) => {
+      state.accessToken = token;
+    },
     setIsAccessChecked: (checked: boolean) => {
       state.isAccessChecked = checked;
     },
@@ -160,6 +163,50 @@ describe('账号切换后的路由访问守卫', () => {
     expect(router.currentRoute.value.name).toBe('FallbackNotFound');
 
     await router.push('/low/child');
+    expect(router.currentRoute.value.name).toBe('LowChild');
+  });
+
+  it('未登录访问尚未注册的地址时进入登录页而不是停在 404', async () => {
+    // 会话超时/登出后 token 为空、动态路由已移除，刷新旧地址会被 404 兜底匹配；
+    // 此时必须继续走鉴权回到登录页（历史缺陷：直接放行 404 且无法自救）。
+    state.accessToken = null;
+    state.isAccessChecked = false;
+
+    await router.push('/analytics');
+
+    expect(router.currentRoute.value.name).toBe('Login');
+    expect(router.currentRoute.value.query.redirect).toBe('%2Fanalytics');
+  });
+
+  it('生成路由失败时清理本端会话并回登录页', async () => {
+    state.accessToken = 'stale-token';
+    state.isAccessChecked = false;
+    state.userInfo = null;
+    state.fetchUserInfo.mockRejectedValue(new Error('401 未登录'));
+
+    await router.push('/analytics');
+
+    expect(router.currentRoute.value.name).toBe('Login');
+    expect(state.accessToken).toBeNull();
+    expect(state.isAccessChecked).toBe(false);
+    expect(state.accessRoutes).toEqual([]);
+  });
+
+  it('登录后回跳目标已不可达时回首页而不是 404', async () => {
+    await router.push({
+      path: '/auth/login',
+      query: { redirect: '/gone/page' },
+    });
+    expect(router.currentRoute.value.name).toBe('Login');
+
+    // 模拟重新登录：token 恢复、路由需重新生成，from.query.redirect 仍指向已下线的页面
+    currentRoutes = lowRoutes;
+    state.accessToken = 'new-token';
+    state.isAccessChecked = false;
+    state.userInfo = { homePath: '/low/child' };
+
+    await router.push('/dashboard');
+
     expect(router.currentRoute.value.name).toBe('LowChild');
   });
 });

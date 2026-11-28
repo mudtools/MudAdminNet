@@ -15,12 +15,16 @@ const error = ref('');
 onMounted(async () => {
   const ticket = route.query.ticket;
   const deviceId = route.query.deviceId;
+  const redirect = route.query.redirect;
   if (typeof ticket !== 'string' || !ticket) {
     error.value = '入口票据缺失，请从管理端重新进入。';
     return;
   }
 
-  await router.replace({ path: '/auth/entry' });
+  await router.replace({
+    path: '/auth/entry',
+    query: typeof redirect === 'string' ? { redirect } : {},
+  });
   exchanging.value = true;
   try {
     await authStore.exchangeLogin(

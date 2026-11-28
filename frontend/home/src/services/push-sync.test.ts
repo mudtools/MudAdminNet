@@ -142,6 +142,16 @@ describe('业务端 SSE 生命周期', () => {
     );
   });
 
+  it('连接仍然存活时 pageshow 不重复建连', () => {
+    const harness = setup();
+    harness.sync.start();
+    expect(harness.createConnection).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new Event('pageshow'));
+
+    expect(harness.createConnection).toHaveBeenCalledTimes(1);
+  });
+
   it('断网和页面隐藏停连，恢复后重建，销毁后移除全部监听', () => {
     const harness = setup();
     harness.sync.start();

@@ -10,6 +10,7 @@ import { getAllMenusApi } from '@/api';
 import { generateAccessible } from '@/components/access';
 import { BasicLayout, IFrameView } from '@/layouts';
 import { $t } from '@/locales';
+import { MENU_DOMAINS } from '@mud/foundation';
 
 import { componentViews } from './component-views';
 
@@ -28,6 +29,12 @@ function backMenuToVbenMenu(
 ): RouteRecordStringComponent[] {
   const resultList: RouteRecordStringComponent[] = [];
   menuList.forEach((menu) => {
+    // 域双保险：服务端 getRouters 已按 token 客户端域过滤，这里再按管理域裁剪一次。
+    // 后端过滤失效或菜单被误配到 biz 域时，不会把业务菜单塞进管理端路由表与侧栏。
+    if (menu.domain && menu.domain !== MENU_DOMAINS.admin) {
+      return;
+    }
+
     // 根目录为菜单形式
     // 固定有一个children  children为当前菜单
     if (menu.path === '/' && menu.children && menu.children.length === 1) {

@@ -130,7 +130,9 @@ const techTags = [
               class="animate-float h-64 w-2/5"
             />
           </template>
-          <PelicanBike v-else :alt="appName" />
+          <slot v-else name="illustration">
+            <PelicanBike :alt="appName" />
+          </slot>
 
           <h1
             class="text-foreground mt-6 max-w-[15em] text-center text-3xl font-semibold tracking-tight lg:text-[32px] lg:leading-[1.3]"

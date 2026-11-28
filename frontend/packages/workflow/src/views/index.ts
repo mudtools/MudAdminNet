@@ -6,6 +6,7 @@ export type {
   WorkflowViewContext,
 } from './api.js';
 export { default as LeaveApplicationsView } from './leave/LeaveApplicationsView.vue';
+export { default as LeaveDescription } from './leave/LeaveDescription.vue';
 export { default as LeaveStartView } from './leave/LeaveStartView.vue';
 export { default as FlowPreviewList } from './preview/FlowPreviewList.vue';
 export { default as PreviewApprovalCard } from './preview/PreviewApprovalCard.vue';
@@ -22,3 +23,4 @@ export { default as MyApplicationsView } from './task/MyApplicationsView.vue';
 export { default as TaskCopyView } from './task/TaskCopyView.vue';
 export { default as TaskFinishedView } from './task/TaskFinishedView.vue';
 export { default as TaskWaitingView } from './task/TaskWaitingView.vue';
+export { default as WorkflowReadonlyForm } from './task/WorkflowReadonlyForm.vue';

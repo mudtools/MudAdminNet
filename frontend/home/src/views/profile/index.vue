@@ -2,6 +2,8 @@
 import type { ProfileProvider } from '@mud/shell/profile';
 
 import { getUserProfile, listSocialBindings, unbindSocial } from '@/api';
+import { BIZ_API_BASE_URL } from '@/config';
+import { resolveStorageUrl } from '@mud/foundation';
 import { ProfilePage } from '@mud/shell/profile';
 
 defineOptions({ name: 'BizProfile' });
@@ -44,7 +46,7 @@ const provider: ProfileProvider = {
       throw new Error('个人资料不可用');
     }
     return {
-      avatar: user.avatarUrl,
+      avatar: resolveStorageUrl(user.avatarUrl, BIZ_API_BASE_URL),
       items: [
         { label: '账号', content: user.userName || '未设置' },
         { label: '昵称', content: user.nickName || '未设置' },

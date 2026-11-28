@@ -1,6 +1,6 @@
 # 安装演示数据开关 — 实施方案
 
-> 状态：已实施并验证（2026-11-27），自动化门禁全绿 + SQLite/本地 Redis 端到端实测通过
+> 状态：已实施并完成全链路审计修复（2026-11-28）；§6.2 的 SQLite/本地 Redis 端到端结果为 2026-11-27 历史实测，本轮回归门禁结果见 §6.1
 > 关联：`docs/install-wizard-prd.md`、`docs/install-hot-reload-plan.md`、`backend/AGENTS.md`（种子数据规范）
 > 前置结论：项目未发布，不需要兼容存量库；默认值按「不勾选」。
 
@@ -71,12 +71,14 @@
 
 ```text
 SeedAsync(IFreeSql fsql, string trigger, CancellationToken ct)
+  0) 获取进程内导入闸门；管理端补装由 DemoDataService 开启工作单元事务
   1) 演示组织：部门 → 岗位 → 角色 → 示例单据规则（缺则补）
   2) 演示声明式数据：ModuleSeedSynchronizer.SyncAsync(..., RunDemoData = true)
      → 演示菜单/字典（写入 + 授给「本部门及以下」「仅本人」）
      → 各模块 SeedDemoAsync（示例流程等模块自有表演示数据）
-  3) 演示账号：test / test1（BCrypt，已存在保留原密码）
-  4) 打标：sys_config `sys.install.demoData = true`
+  3) 任一种子错误立即失败：不创建演示账号、不写成功标记；补装事务整体回滚
+  4) 演示账号：test / test1（BCrypt，已存在保留原密码）
+  5) 打标：sys_config `sys.install.demoData = true`
 ```
 
 `IInstallSeedContributor` 新增默认实现的 `SeedDemoAsync`，把"模块自有表演示数据"从 `SeedAsync` 中拆出：
@@ -107,26 +109,30 @@ Workflow 的实现：`demo_leave` 流程从 `SeedAsync` 移到 `SeedDemoAsync`�
 | 请求 | `InstallExecuteBo.DemoData`（bool，默认 false） | 向导勾选 |
 | 规格 | `InstallSpec.DemoData` | 安装期内部传递 |
 | 状态文件 | `InstallState.DemoData` | `install-state.json`，供完成页/报告回显 |
-| 接口返回 | `InstallStatusVo.DemoData` | 追加在参数末尾，默认 false，前端可据此渲染 |
-| 配置 | `sys_config: sys.install.demoData` = true/false | 运行期唯一权威记录；导入接口改为 true |
+| 状态文件 | `InstallState.DemoDataSeedStarted` | 当前数据库目标是否已开始执行演示种子；配置指纹重置步骤后仍保留，用于阻断不安全的演示开关回切 |
+| 接口返回 | `InstallStatusVo.DemoData` | 安装时快照，供完成页/报告回显；事后补装不会改写该快照，当前是否已补装以 `sys_config` 结果标记为准 |
+| 配置 | `sys_config: sys.install.demoData` = true/false | 演示写入结果与安装自检标记；补装成功改为 true，不是“是否允许导入”的权限闸门 |
 | 安装报告 | `report.demoData` | 报告与 `install.log` 可见 |
 
 不新增 `appsettings` 配置键，因此 **不需要** 改 `backend/config.manifest.json`。
+
+同一数据库目标一旦开始执行演示种子，就不允许再从“开启演示”切回“关闭演示”：模块自有表演示数据无法由核心自检穷尽识别，安装会明确要求使用新库，避免残留数据被误报为干净安装。尚未开始 Seed 或切换到全新数据库目标时不受此限制。
 
 ### 3.5 安装流程时序（Seed 步骤）
 
 ```text
 SeedBaseDataAsync(spec.DemoData)
-  ├─ 部门：Depts.Where(d => !d.Demo || demoData)
-  ├─ 岗位：Posts.Where(p => !p.Demo || demoData)
-  ├─ 角色：demoData ? ExtraRoles : []
+  ├─ 部门/岗位/超管角色：只写结构骨架
+  ├─ demoData ? DemoDataSeeder.SeedOrganizationAsync（演示部门/岗位/角色/示例规则）
   ├─ ModuleSeedSynchronizer.SyncAsync(RunDemoData: demoData)
   │    ├─ 菜单/字典/参数/客户端 + 角色授权
-  │    └─ demoData ? 各模块 SeedDemoAsync（示例流程 + LEAVE_APPLY）
-  └─ 写 sys_config sys.install.demoData
+  │    └─ demoData ? 各模块 SeedDemoAsync（示例流程等）
 SeedAdminAsync(spec.Admin, spec.DemoData)
-  ├─ 超管 + 角色 + 默认岗位
-  └─ demoData ? test/test1
+  ├─ 按本次安装请求创建或更新超管 + 角色 + 默认岗位
+  ├─ demoData ? test/test1
+  └─ 写 sys_config sys.install.demoData = demoData
+启动同步（运行期连接可用时，不要求已写安装标记） → Verify → 写安装完成标记
+运行期连接不可用时：Verify → 写安装完成标记（保留 RequiresRestart），由重启后的 HostedService 补跑启动同步
 ```
 
 勾选演示时，Seed 步骤摘要追加一段“演示数据：部门 7、岗位 3、角色 2、账号 2、示例流程 1、单据规则 1”。
@@ -141,7 +147,7 @@ SeedAdminAsync(spec.Admin, spec.DemoData)
 ### 3.7 管理端导入入口
 
 - 接口：`POST /system/module-seed/demo-data`，权限复用 `system:moduleSeed:sync`，`OperLog` 记为「导入演示数据」。
-- 服务：`IDemoDataService.ImportAsync` → `DemoDataSeeder.SeedAsync(fsql, "manual", ct)`。
+- 服务：`IDemoDataService.ImportAsync` → 工作单元事务 → `DemoDataSeeder.SeedAsync(fsql, "demo", ct)`；进程内闸门串行化重复导入，任一步失败整体回滚。
 - 返回：`DemoDataResultVo`（部门/岗位/角色/账号/菜单/字典/授权/规则 各新增数 + 模块消息 + 是否已存在）。
 - 前端：「系统工具 → 模块数据」工具栏新增「导入演示数据」按钮（二次确认），结果沿用现有 `Alert` 展示。
 
@@ -242,13 +248,21 @@ SeedAdminAsync(spec.Admin, spec.DemoData)
 | 单测 | `ModuleSeedSynchronizerTests.关闭演示时不写入演示行且不调用模块演示种子` | 演示菜单/字典不落库、平台菜单正常、`SeedDemoAsync` 未被调用、注册表详情仍记录完整声明 |
 | 单测 | `ModuleSeedSynchronizerTests.开启演示时写入演示行并授权且调用模块演示种子` | `RunDemoData:true` 写入演示行，「仅本人」角色拿到演示菜单，模块消息含示例流程 |
 | 单测 | `DemoDataSeederTests.导入演示组织与账号应幂等且写入标记` | 首次 7/3/2/1 + 2 账号；二次全 0；标记 `true` |
+| 单测 | `DemoDataSeederTests.完整导入应同时写入核心菜单与演示账号并幂等` | 完整导入同时落核心菜单与演示账号；重复导入不新增账号 |
+| 单测 | `DemoDataSeederTests.并发导入应串行执行且只有首次真正写入账号` | 进程内闸门避免并发重复写入 |
+| 单测 | `DemoDataSeederTests.模块种子失败时不得创建演示账号或写入成功标记` | 任一种子错误立即终止，不留下成功假象 |
+| 单测 | `DemoDataSeederTests.补装服务在种子失败时应回滚且不得提交` | 补装工作单元失败时回滚且不提交 |
+| 单测 | `DemoDataSeederTests.补装服务真实事务应回滚已写入的模块数据` | 使用真实 `UnitOfWorkManager` / `FreeSqlUnitOfWork` 与 SQLite，模块写入探针后抛错，回滚后探针不存在 |
+| 单测 | `DemoDataSeederTests.只补建缺失计数器时也应计入导入统计` | 规则与计数器成对修复只计一条规则 |
 | 单测 | `DemoDataSeederTests.关闭演示时应写入false标记` | 标记 `false`，且不写任何演示组织数据 |
 | 单测 | `DemoDataSeederTests.示例请假单据规则应存在且可渲染单号` | 规则可渲染 `QJ202612010001`；计数器已初始化（`current_value = start - step`） |
 | 模块测 | `WorkflowInstallSeedContributorTests.示例请假数据应标记为演示数据` | 请假菜单 6 项 + `leave_type` 字典全部 `Demo=true`，平台菜单/字典不受影响 |
 | 契约 | `permissions.baseline.json` 重生 | 仅新增 `ModuleSeedController.ImportDemoData` 一条 |
 | 前端 | `vue-tsc` / `eslint` / `prettier` / `stylelint`（改动文件） | 全部通过 |
 
-### 6.2 手工矩阵（已执行：SQLite + 本地 Redis，真实进程不重启）
+2026-11-28 全量回归：后端 ArchTests / ContractTests / UnitTests / Demo / Workflow / AiKnowledge / 离线 IntegrationTests 均通过；前端 `typecheck`、`lint` 与 `test:unit` 均通过，数量与本轮实现同步详见 `docs/install-hot-reload-plan.md` §6.1。
+
+### 6.2 手工矩阵（2026-11-27 历史实测：SQLite + 本地 Redis，真实进程不重启）
 
 **A. 不勾选演示数据安装**
 
@@ -265,10 +279,20 @@ SeedAdminAsync(spec.Admin, spec.DemoData)
 
 **C. 未复现风险项**：删除演示数据后重启不复活——由"运行期 `RunDemoData` 恒为 false"的代码路径保证，单测已覆盖（`关闭演示时不写入演示行`），未做破坏性手工验证。
 
+### 6.3 审计复验（2026-11-28：隔离 SQLite + 本地 Redis）
+
+- 第二套隔离安装未勾选演示数据：`report-2.json` 为 `status=installed`、`requiresRestart=false`、安装快照 `demoData=false`；`/health/ready` 的数据库与 Redis 均为 `Healthy`，管理员登录后进入分析页。
+- 首次补装：部门 7、岗位 3、角色 2、演示账号 2、示例单据规则 1、菜单 6、字典类型 1、字典数据 7、授权 274；Workflow 提示「请假示例流程已创建」。
+- 重复补装：`alreadyInstalled=true`，所有新增计数均为 0，Workflow 提示「请假示例流程已存在」。
+- 补装后直接查询 SQLite，`sys_config:sys.install.demoData=true`。`/install/status.demoData` 仍为安装时的 `false`，这是第 3.4 节定义的状态快照，不是补装失败。
+- 模块登记表展示完整种子声明（含演示声明）：Core 155 菜单/13 字典类型/42 字典数据，Workflow 98/9/47；与安装时实际落库数不同符合第 3.3 节约定。
+- 管理端 `/ai/ai-knowledge` 实际加载知识库列表，未再出现「未找到对应组件」。
+- 修复补装确认框等待 Vxe `commitProxy('query')` Promise 的问题：接口成功提示出现后确认操作即结束，登记表刷新不再阻塞弹窗关闭。内置浏览器标签页处于隐藏状态（`visibilityState=hidden`），CSS 离场动画时间不推进，连「取消」也停留在 `leave-active`；业务请求、成功提示、幂等结果和控制台均已验证，未把该环境限制误判为补装逻辑缺陷。
+
 ## 7. 风险与取舍
 
 1. **演示菜单不进运行期注册表详情？** 保留完整声明，确保模块裁剪治理能停用演示菜单；仅落库时过滤。
 2. **演示数据删了又点导入会回来**：这是显式操作，符合预期；自动同步不会。
 3. **关闭演示后公司名仍是「XXX科技」**：属骨架命名，本期不改（另需"安装时填公司名"需求）。
-4. **`sys.install.demoData` 只作展示与报告**，不作为"是否允许导入"的闸门——导入接口始终幂等可执行。
+4. **`sys.install.demoData` 是结果标记**，用于查询当前是否已补装与安装自检一致性核对，不作为“是否允许导入”的闸门；完成页/报告回显取安装状态快照。导入接口始终幂等可执行；用户删除演示行后自动同步不会复活，显式补装仍可恢复。
 5. **单据规则必须"规则 + 计数器"成对初始化**：只插规则会在首次取号时报「计数器缺失」（本次实测踩到并修掉）。

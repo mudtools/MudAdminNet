@@ -371,6 +371,10 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
         Assert.NotNull(await _fsql.Select<SysMenu>().Where(menu => menu.MenuId == DemoFlagPlatformMenuId).FirstAsync());
         Assert.False(contributor.DemoCalled);
         Assert.DoesNotContain(result.Modules, module => module.Message?.Contains("示例流程") == true);
+        var selfScopeMenus = await _fsql.Select<SysRoleMenu>()
+            .Where(roleMenu => roleMenu.RoleId == InstallSeedData.SelfScopeRoleId)
+            .ToListAsync(roleMenu => roleMenu.MenuId);
+        Assert.Empty(selfScopeMenus);
 
         // 注册表详情仍记录完整声明（模块裁剪治理要覆盖演示菜单）
         var registry = await _fsql.Select<SysModuleSeed>().Where(row => row.ModuleName == "Demo").FirstAsync();

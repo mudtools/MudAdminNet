@@ -40,6 +40,8 @@ public sealed partial class FreeSqlHandle : IDisposable
     private IFreeSql? _primary;
     private IFreeSql? _replica;
     private FreeSqlTarget? _primaryTarget;
+    private FreeSqlTarget? _replicaTarget;
+    private bool _replicaResolved;
     private bool _disposed;
 
     public FreeSqlHandle(IServiceProvider services, IOptionsMonitor<FreeSqlOptions> options,
@@ -62,8 +64,7 @@ public sealed partial class FreeSqlHandle : IDisposable
                 if (_primary is null)
                 {
                     var current = _options.CurrentValue;
-                    _primary = Build(current, slave: false);
-                    _primaryTarget = FreeSqlTarget.From(current, slave: false);
+                    _primary = BuildPrimary(current);
                 }
 
                 return _primary;
@@ -76,18 +77,20 @@ public sealed partial class FreeSqlHandle : IDisposable
     {
         get
         {
-            var current = _options.CurrentValue;
-            if (!UsesReplica(current))
-            {
-                return Primary;
-            }
-
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
+                var current = _options.CurrentValue;
+                _replicaResolved = true;
+                if (!UsesReplica(current))
+                {
+                    return _primary ??= BuildPrimary(current);
+                }
+
                 if (_replica is null)
                 {
                     _replica = Build(current, slave: true);
+                    _replicaTarget = FreeSqlTarget.From(current, slave: true);
                 }
 
                 return _replica;
@@ -101,7 +104,7 @@ public sealed partial class FreeSqlHandle : IDisposable
     /// 已按旧配置构建过实例时返回 <see cref="FreeSqlReloadResult.RestartRequired"/>
     /// （实例被 DI 缓存、无法原子替换），由调用方降级为"需重启"。
     /// </summary>
-    public FreeSqlReloadResult Reload()
+    public FreeSqlReloadResult Reload(bool log = true)
     {
         var current = _options.CurrentValue;
         if (string.IsNullOrWhiteSpace(current.ConnectionString))
@@ -116,21 +119,39 @@ public sealed partial class FreeSqlHandle : IDisposable
                 return FreeSqlReloadResult.RestartRequired;
             }
 
-            if (_primary is null)
+            if (_primary is not null
+                && (_primaryTarget is not { } built
+                    || !built.Matches(FreeSqlTarget.From(current, slave: false))))
             {
-                // 尚未构建：下一次解析即按新配置构建，无需任何动作
+                if (log)
+                {
+                    Log.LogWarning2(_logger);
+                }
+                return FreeSqlReloadResult.RestartRequired;
+            }
+
+            // keyed 从库一旦被解析就会被 DI 永久缓存。只有在尚未解析时才允许按新配置构建，
+            // 否则启用/禁用/更换从库都必须重启，避免容器继续持有旧从库或主库实例。
+            if (_replicaResolved)
+            {
+                var usesReplica = UsesReplica(current);
+                if (usesReplica != (_replicaTarget is not null)
+                    || (usesReplica && !_replicaTarget!.Matches(FreeSqlTarget.From(current, slave: true))))
+                {
+                    if (log)
+                    {
+                        Log.LogWarning2(_logger);
+                    }
+                    return FreeSqlReloadResult.RestartRequired;
+                }
+            }
+
+            if (_primary is null && log)
+            {
                 Log.LogInformation1(_logger, current.Provider);
-                return FreeSqlReloadResult.Applied;
             }
 
-            if (_primaryTarget is { } built && built.Matches(FreeSqlTarget.From(current, slave: false)))
-            {
-                // 目标一致（典型场景：运维预填连接串指向空库，安装后库已就绪）——现有实例本来就是对的
-                return FreeSqlReloadResult.Applied;
-            }
-
-            Log.LogWarning2(_logger);
-            return FreeSqlReloadResult.RestartRequired;
+            return FreeSqlReloadResult.Applied;
         }
     }
 
@@ -157,6 +178,13 @@ public sealed partial class FreeSqlHandle : IDisposable
         replica?.Dispose();
     }
 
+    private IFreeSql BuildPrimary(FreeSqlOptions options)
+    {
+        var primary = Build(options, slave: false);
+        _primaryTarget = FreeSqlTarget.From(options, slave: false);
+        return primary;
+    }
+
     private static bool UsesReplica(FreeSqlOptions options)
         => options.SlaveEnabled && !string.IsNullOrWhiteSpace(options.SlaveConnectionString);
 
@@ -170,7 +198,7 @@ public sealed partial class FreeSqlHandle : IDisposable
         }
 
         return FreeSqlConfigurator.Build(options, _services, _buildContext.ModuleAssemblies,
-            _buildContext.PostBuild, connectionString, autoSyncStructure: !slave);
+            _buildContext.PostBuild, connectionString, autoSyncStructure: !slave && options.AutoSyncStructure);
     }
 
     /// <summary>实例构建时的目标快照（判断"新配置是否等价于已建实例"用）</summary>

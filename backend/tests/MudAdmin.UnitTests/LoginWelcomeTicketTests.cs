@@ -55,7 +55,7 @@ public class LoginWelcomeTicketTests
         await issuer.IssueAsync(User(), "c1", null, null);
 
         await cache.Received(1).SetAsync(
-            CacheConstants.WelcomeTicketKey + "100",
+            CacheConstants.WelcomeTicket("c1", 100),
             "1",
             TimeSpan.FromSeconds(120),
             Arg.Any<CancellationToken>());
@@ -68,6 +68,18 @@ public class LoginWelcomeTicketTests
 
         await issuer.IssueAsync(User(userId: null), "c1", null, null);
 
+        await cache.DidNotReceive().SetAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 客户端标识缺失时不得写入票据()
+    {
+        var (issuer, cache, _) = Build();
+
+        await issuer.IssueAsync(User(), "", null, null);
+
+        // 无客户端标识无法定位建连端，写票只会在其他端被误消费
         await cache.DidNotReceive().SetAsync(
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }

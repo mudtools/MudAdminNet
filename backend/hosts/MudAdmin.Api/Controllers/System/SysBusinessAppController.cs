@@ -23,14 +23,14 @@ namespace MudAdmin.Api.Controllers.System;
 public sealed class SysBusinessAppController(IMediator mediator) : ControllerBase
 {
     /// <summary>我的应用（GET /system/business-app/my；登录即可访问）</summary>
-    [OperLog("业务应用", BusinessType.Other, Action = "查询我的应用", Target = "业务应用")]
+    [OperLog("业务应用", BusinessType.Query, Action = "查询我的应用", Target = "业务应用")]
     [HttpGet("my")]
     [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<IReadOnlyList<SysBusinessAppVo>>> My(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetMySysBusinessAppsQuery(), ct));
 
     /// <summary>业务应用分页（GET /system/business-app）</summary>
-    [OperLog("业务应用", BusinessType.Other, Action = "查询业务应用列表", Target = "业务应用")]
+    [OperLog("业务应用", BusinessType.Query, Action = "查询业务应用列表", Target = "业务应用")]
     [HttpGet]
     [RequirePermission("system:business-app:list")]
     public async Task<R<PageResult<SysBusinessAppVo>>> List([FromQuery] SysBusinessAppBo app,
@@ -38,7 +38,7 @@ public sealed class SysBusinessAppController(IMediator mediator) : ControllerBas
         => R.Ok(await mediator.Send(new GetSysBusinessAppPageQuery(page, app.Code, app.Name, app.Status, keyword), ct));
 
     /// <summary>业务应用详情（GET /system/business-app/{id}）</summary>
-    [OperLog("业务应用", BusinessType.Other, Action = "查询业务应用详情", Target = "业务应用",
+    [OperLog("业务应用", BusinessType.Query, Action = "查询业务应用详情", Target = "业务应用",
         TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("system:business-app:query")]

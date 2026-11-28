@@ -13,6 +13,7 @@ interface Props {
   shape?: 'circle' | 'square';
   src?: string;
   srcDark?: string;
+  subtitle?: string;
   text: string;
   theme?: string;
 }
@@ -29,6 +30,7 @@ const props = withDefaults(defineProps<Props>(), {
   shape: 'square',
   src: '',
   srcDark: '',
+  subtitle: '',
   theme: 'light',
 });
 
@@ -60,7 +62,25 @@ const logoSrc = computed(() => {
       />
       <template v-if="!collapsed">
         <slot name="text">
-          <span class="text-foreground truncate font-semibold text-nowrap">
+          <div
+            v-if="subtitle"
+            class="flex min-w-0 flex-col justify-center gap-1 leading-none"
+          >
+            <span
+              class="text-foreground w-full truncate text-sm font-semibold tracking-tight"
+            >
+              {{ text }}
+            </span>
+            <span
+              class="text-muted-foreground bg-muted/60 inline-flex w-fit items-center rounded px-1.5 py-px text-[10px] font-medium tracking-wide"
+            >
+              {{ subtitle }}
+            </span>
+          </div>
+          <span
+            v-else
+            class="text-foreground truncate font-semibold text-nowrap"
+          >
             {{ text }}
           </span>
         </slot>

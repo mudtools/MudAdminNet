@@ -1,7 +1,37 @@
 import { theme as antdTheme } from 'antdv-next';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAntdvTheme } from '../theme';
+import { useAntdvNextTokens } from '../use-antdv-tokens';
+
+const mocks = vi.hoisted(() => ({
+  preferences: {
+    theme: {
+      borderRadius: 8,
+      colorError: '#ff4d4f',
+      colorPrimary: '#1677ff',
+      colorSuccess: '#52c41a',
+      colorWarning: '#faad14',
+    },
+  },
+}));
+
+vi.mock('@mud/core/preferences', async () => {
+  const { reactive } = await import('vue');
+  return {
+    usePreferences: () => ({ preferences: reactive(mocks.preferences) }),
+  };
+});
+
+beforeEach(() => {
+  mocks.preferences.theme = {
+    borderRadius: 8,
+    colorError: '#ff4d4f',
+    colorPrimary: '#1677ff',
+    colorSuccess: '#52c41a',
+    colorWarning: '#faad14',
+  };
+});
 
 describe('createAntdvTheme', () => {
   it('浅色模式只使用 defaultAlgorithm', () => {
@@ -35,5 +65,30 @@ describe('createAntdvTheme', () => {
     });
 
     expect(theme?.token).toEqual({ borderRadius: 6, colorPrimary: '#1476ff' });
+  });
+});
+
+describe('useAntdvNextTokens', () => {
+  it('输出偏好中的种子色、圆角与弹层层级', () => {
+    const { tokens } = useAntdvNextTokens();
+
+    expect(tokens.value).toEqual({
+      borderRadius: 8,
+      colorError: '#ff4d4f',
+      colorInfo: '#1677ff',
+      colorPrimary: '#1677ff',
+      colorSuccess: '#52c41a',
+      colorWarning: '#faad14',
+      zIndexPopupBase: 2000,
+    });
+  });
+
+  it('偏好种子色变化后同步更新 token', () => {
+    const { tokens } = useAntdvNextTokens();
+
+    mocks.preferences.theme.colorPrimary = '#722ed1';
+
+    expect(tokens.value.colorPrimary).toBe('#722ed1');
+    expect(tokens.value.colorInfo).toBe('#722ed1');
   });
 });

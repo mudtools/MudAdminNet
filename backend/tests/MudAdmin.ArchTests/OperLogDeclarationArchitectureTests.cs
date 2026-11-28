@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 
 using MudAdmin.Modules.AiKnowledge;
+using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.ArchTests;
@@ -161,6 +162,13 @@ public class OperLogDeclarationArchitectureTests
                 if (string.IsNullOrWhiteSpace(attribute.Action))
                 {
                     violations.Add($"{controller.Name}.{method.Name}: 未声明 Action（列表无法展示「做了什么」）");
+                }
+
+                // 查询一律归 Query：Other 会把查询与「连通性测试/票据签发」等杂项混在一起，
+                // 前端类型列与筛选失去区分能力（历史缺陷：所有查询都落 Other）。
+                if (attribute.BusinessType == BusinessType.Other)
+                {
+                    violations.Add($"{controller.Name}.{method.Name}: 查询端点应声明 BusinessType.Query 而不是 Other");
                 }
             }
         }

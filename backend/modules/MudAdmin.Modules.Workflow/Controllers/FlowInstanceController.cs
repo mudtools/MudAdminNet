@@ -26,7 +26,7 @@ public sealed class FlowInstanceController(
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>运行中的流程实例（GET /workflow/instance/pageByRunning）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询运行中实例", Target = "流程实例")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询运行中实例", Target = "流程实例")]
     [HttpGet("pageByRunning")]
     [RequirePermission("workflow:instance:list")]
     public async Task<R<PageResult<FlowInstanceVo>>> PageByRunning([FromQuery] FlowInstanceBo instance,
@@ -34,7 +34,7 @@ public sealed class FlowInstanceController(
         => R.Ok(await mediator.Send(new GetFlowInstancePageQuery(page, instance, FlowInstanceScope.Running), ct));
 
     /// <summary>已结束的流程实例（GET /workflow/instance/pageByFinish）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询已结束实例", Target = "流程实例")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询已结束实例", Target = "流程实例")]
     [HttpGet("pageByFinish")]
     [RequirePermission("workflow:instance:list")]
     public async Task<R<PageResult<FlowInstanceVo>>> PageByFinish([FromQuery] FlowInstanceBo instance,
@@ -42,7 +42,7 @@ public sealed class FlowInstanceController(
         => R.Ok(await mediator.Send(new GetFlowInstancePageQuery(page, instance, FlowInstanceScope.Finished), ct));
 
     /// <summary>我发起的流程实例（GET /workflow/instance/pageByCurrent）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询我发起的实例", Target = "流程实例")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询我发起的实例", Target = "流程实例")]
     [HttpGet("pageByCurrent")]
     [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:instance:currentList")]
@@ -70,14 +70,14 @@ public sealed class FlowInstanceController(
     }
 
     /// <summary>实例列表表单筛选选项（GET /workflow/instance/formOptions；定义级在线表单去重）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询表单筛选项", Target = "流程实例")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询表单筛选项", Target = "流程实例")]
     [HttpGet("formOptions")]
     [RequirePermission("workflow:instance:list")]
     public async Task<R<IReadOnlyList<FlowFormOptionVo>>> FormOptions(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowInstanceFormOptionsQuery(), ct));
 
     /// <summary>按业务 id 获取实例详情（GET /workflow/instance/getInfo/{businessId}）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询实例详情", Target = "流程实例", TargetRouteKey = "businessId")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询实例详情", Target = "流程实例", TargetRouteKey = "businessId")]
     [HttpGet("getInfo/{businessId}")]
     [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:instance:query")]
@@ -85,7 +85,7 @@ public sealed class FlowInstanceController(
         => R.Ok(await mediator.Send(new GetFlowInstanceByBusinessIdQuery(businessId), ct));
 
     /// <summary>按业务 id 获取办理轨迹（GET /workflow/instance/flowHisTaskList/{businessId}）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询办理轨迹", Target = "流程实例", TargetRouteKey = "businessId")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询办理轨迹", Target = "流程实例", TargetRouteKey = "businessId")]
     [HttpGet("flowHisTaskList/{businessId}")]
     [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("workflow:instance:query")]
@@ -94,7 +94,7 @@ public sealed class FlowInstanceController(
         => R.Ok(await mediator.Send(new GetFlowHisTaskTimelineQuery(null, businessId), ct));
 
     /// <summary>按实例 id 获取办理轨迹（GET /workflow/instance/flowHisTaskList?instanceId=&amp;businessId=）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询办理轨迹", Target = "流程实例")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询办理轨迹", Target = "流程实例")]
     [HttpGet("flowHisTaskList")]
     [RequirePermission("workflow:instance:query")]
     public async Task<R<FlowHisTaskTimelineVo>> HisTaskList([FromQuery] long? instanceId,
@@ -102,7 +102,7 @@ public sealed class FlowInstanceController(
         => R.Ok(await mediator.Send(new GetFlowHisTaskTimelineQuery(instanceId, businessId), ct));
 
     /// <summary>流程变量（GET /workflow/instance/instanceVariable/{instanceId}）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询流程变量", Target = "流程实例", TargetRouteKey = "instanceId")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询流程变量", Target = "流程实例", TargetRouteKey = "instanceId")]
     [HttpGet("instanceVariable/{instanceId:long}")]
     [RequirePermission("workflow:instance:variableQuery")]
     public async Task<R<InstanceVariableVo>> InstanceVariable(long instanceId, CancellationToken ct)
@@ -144,14 +144,14 @@ public sealed class FlowInstanceController(
         => R.Ok(await mediator.Send(new ReviveFlowInstanceCommand(body), ct));
 
     /// <summary>复活候选节点（GET /workflow/instance/getReviveNode/{instanceId}；实例所在定义的中间节点）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询复活节点", Target = "流程实例", TargetRouteKey = "instanceId")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询复活节点", Target = "流程实例", TargetRouteKey = "instanceId")]
     [HttpGet("getReviveNode/{instanceId:long}")]
     [RequirePermission("workflow:instance:list")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetReviveNode(long instanceId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetReviveTargetNodesQuery(instanceId), ct));
 
     /// <summary>实例版本迁移选项（GET /workflow/instance/getMigrateInfo/{instanceId}；当前待办节点 + 同编码已发布版本）</summary>
-    [OperLog("流程实例", BusinessType.Other, Action = "查询迁移选项", Target = "流程实例", TargetRouteKey = "instanceId")]
+    [OperLog("流程实例", BusinessType.Query, Action = "查询迁移选项", Target = "流程实例", TargetRouteKey = "instanceId")]
     [HttpGet("getMigrateInfo/{instanceId:long}")]
     [RequirePermission("workflow:instance:intervene")]
     public async Task<R<FlowMigrateInfoVo>> GetMigrateInfo(long instanceId, CancellationToken ct)

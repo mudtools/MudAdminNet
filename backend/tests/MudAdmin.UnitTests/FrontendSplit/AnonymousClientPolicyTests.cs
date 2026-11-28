@@ -39,7 +39,7 @@ public sealed class AnonymousClientPolicyTests
     {
         var policies = Policies(new ClientPolicy(ClientId, true, ["/auth/**"], ["10.0.0.0/8"])
         {
-            Name = "管理端",
+            Name = BrandingConstants.AdminAppName,
             Domain = "admin",
             GrantTypes = ["password", "sms"],
             DeviceType = "pc",
@@ -55,7 +55,7 @@ public sealed class AnonymousClientPolicyTests
 
         Assert.True(result.Enabled);
         Assert.Equal(ClientId, result.ClientId);
-        Assert.Equal("管理端", result.Name);
+        Assert.Equal(BrandingConstants.AdminAppName, result.Name);
         Assert.Equal("admin", result.Domain);
         Assert.Equal(new[] { "password", "sms" }, result.GrantTypes);
         Assert.Equal("pc", result.DeviceType);

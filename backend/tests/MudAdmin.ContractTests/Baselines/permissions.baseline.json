@@ -1164,7 +1164,10 @@
     "SysRoleController.Edit": [
       "system:role:edit"
     ],
-    "SysRoleController.EditPermission": [
+    "SysRoleController.EditDataScope": [
+      "system:role:edit"
+    ],
+    "SysRoleController.EditMenus": [
       "system:role:edit"
     ],
     "SysRoleController.Export": [

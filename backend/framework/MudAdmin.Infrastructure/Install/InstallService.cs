@@ -8,7 +8,9 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Dtos.Install;
 using MudAdmin.Application.Install;
+using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -254,17 +256,29 @@ public sealed partial class InstallService : IInstallService, IDisposable
             spec = useCurrentConfig
                 ? BuildConfiguredSpec(request.Admin, request.DemoData)
                 : NormalizeSpec(request);
-            // 上次安装失败后重试同一目标库时，已存在的表/安装标记来自本次未完成的安装，允许继续
-            allowExistingTables = state.Status == InstallStatuses.Failed
-                                  && SameTarget(state.LastConfig, spec.Database);
+            if (!SameTarget(state.LastConfig, spec.Database))
+            {
+                state.DemoDataSeedStarted = false;
+            }
+
+            if (!spec.DemoData && !CanDisableDemoData(state, spec.Database))
+            {
+                throw new ServiceException("上次安装已开始写入演示数据，不能在原数据库关闭演示开关");
+            }
+
+            // 仅允许上次已通过目标校验的未完成安装续跑；首次校验失败后重试不能绕过冲突保护。
+            allowExistingTables = CanResumeInterruptedInstall(state, spec.Database);
             var fingerprint = Fingerprint(spec);
             if (!string.Equals(state.ConfigFingerprint, fingerprint, StringComparison.Ordinal))
             {
                 state.Steps = InstallSteps.Create();
+                state.SeedModules = [];
                 state.ConfigFingerprint = fingerprint;
             }
 
             state.Status = InstallStatuses.Installing;
+            state.AdminUserName = spec.Admin.UserName;
+            state.DemoData = spec.DemoData;
             state.StartedAt = DateTimeOffset.UtcNow;
             state.CompletedAt = null;
             state.ErrorStepKey = null;
@@ -273,7 +287,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
             state.ErrorAdvice = null;
             state.RequiresRestart = false;
             state.RestartHint = null;
-            state.LastConfig = ToConnectionState(spec);
+            state.LastConfig = ToConnectionState(spec.Database, spec.Redis);
             await _store.WriteAsync(state, cancellationToken);
             // 在持锁期间置位，避免并发请求把刚开始的安装误判为“上次任务已中断”
             Interlocked.Exchange(ref _activeRun, 1);
@@ -309,14 +323,17 @@ public sealed partial class InstallService : IInstallService, IDisposable
     {
         await RequireDownloadAccessAsync(token, localRequest, cancellationToken);
 
-        if (File.Exists(_options.ReportFile))
+        await _gate.WaitAsync(cancellationToken);
+        try
         {
-            return await File.ReadAllBytesAsync(_options.ReportFile, cancellationToken);
+            var state = await _store.ReadAsync(cancellationToken);
+            var report = BuildReport(state);
+            return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(report, ReportJsonOptions));
         }
-
-        var state = await _store.ReadAsync(cancellationToken);
-        var report = BuildReport(state);
-        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(report, ReportJsonOptions));
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -347,6 +364,23 @@ public sealed partial class InstallService : IInstallService, IDisposable
             _gate.Release();
         }
     }
+
+    internal static bool CanResumeInterruptedInstall(InstallState state, DbSpec database)
+        => state.Status is InstallStatuses.Failed or InstallStatuses.Installing
+           && SameTarget(state.LastConfig, database)
+           && state.Steps.Any(step => step.Key == InstallSteps.Validate
+                                      && step.Status == InstallStepStatuses.Success);
+
+    /// <summary>已安装状态必须记录了与当前部署配置一致的数据库目标。</summary>
+    internal static bool InstalledTargetMatches(InstallState state, DbSpec database)
+        => state.LastConfig is not null && SameTarget(state.LastConfig, database);
+
+    internal static bool CanDisableDemoData(InstallState state, DbSpec database)
+        => !SameTarget(state.LastConfig, database)
+           || (!state.DemoDataSeedStarted
+               && (!state.DemoData
+                   || !state.Steps.Any(step => step.Key == InstallSteps.Seed
+                                               && step.Status != InstallStepStatuses.Pending)));
 
     // ———————————————————— 执行编排 ————————————————————
 
@@ -385,13 +419,13 @@ public sealed partial class InstallService : IInstallService, IDisposable
                     // 连接配置已手工填写时，服务可能先于安装启动并按 CodeFirst 自动同步出空表；
                     // 只要现有表全部属于本系统映射，即按“空库初始化”处理，缺失数据由幂等步骤补齐；
                     // 出现任何非本系统表仍阻断，避免覆盖他人数据（PRD D6）。
-                    if (!await OnlyOwnTablesAsync(spec.Database, cancellationToken))
+                    if (!await OnlyEmptyOwnTablesAsync(spec.Database, cancellationToken))
                     {
-                        throw new InstallStepException("conflict", "目标数据库已存在与本系统无关的数据表，为避免覆盖现有数据已停止安装",
+                        throw new InstallStepException("conflict", "目标数据库已存在陌生数据表或业务数据，为避免覆盖现有数据已停止安装",
                             "请使用一个全新的数据库；如确认要使用该数据库，请先由运维备份并清理其中的业务表。");
                     }
 
-                    tableNotice = $"（检测到本系统自动同步生成的表 {probe.TableCount} 张，将按缺失补齐初始化）";
+                    tableNotice = $"（检测到本系统自动同步生成的空表 {probe.TableCount} 张，将按缺失补齐初始化）";
                 }
 
                 var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
@@ -418,6 +452,12 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 var quartzMessage = await InitializeQuartzSchemaAsync(spec.Database, cancellationToken);
                 return $"数据表结构已同步（{types.Length} 个实体）{quartzMessage}";
             }, cancellationToken);
+
+            if (spec.DemoData)
+            {
+                state.DemoDataSeedStarted = true;
+                await SaveStateAsync(state, cancellationToken);
+            }
 
             await RunStepAsync(state, InstallSteps.Seed, async () =>
             {
@@ -452,15 +492,27 @@ public sealed partial class InstallService : IInstallService, IDisposable
 
             // 运行期连接是否可用：复用部署配置时本来就指向当前进程，写入文件后则取决于热加载结果
             var runtimeWired = useCurrentConfig || reloadOk;
-            await RunStepAsync(state, InstallSteps.Verify, async () =>
-                await VerifyInstallAsync(spec, runtimeWired, cancellationToken), cancellationToken);
-
             // 启动期动作补跑：HostedService 在安装前已因"无连接/未安装"退出，装完不会再跑。
-            // 仅在运行期连接确实可用时执行，避免对"旧连接/部署配置里的其它库"误做同步。
-            if (!runtimeWired || !await _startupSynchronizer.SyncAsync("install", disableOrphanedMenus: false, cancellationToken))
+            // 必须先同步成功再写安装标记，避免其它进程把尚未同步完成的库识别为已安装。
+            if (!runtimeWired)
             {
                 Log.LogWarning11(_logger);
             }
+
+            await RunStepAsync(state, InstallSteps.Verify, async () =>
+            {
+                if (runtimeWired && !await _startupSynchronizer.SyncAsync("install", disableOrphanedMenus: false,
+                        requireInstalled: false, cancellationToken))
+                {
+                    throw new InstallStepException("verify", "安装后启动数据同步未通过",
+                        "请重试安装；若仍失败，请下载安装日志并联系技术支持。");
+                }
+
+                return await VerifyInstallAsync(spec, runtimeWired, cancellationToken);
+            }, cancellationToken, forceRun: true);
+
+            // 只有管理员、配置、启动同步与运行期自检全部通过后才写安装标记。
+            await MarkInstallCompletedAsync(spec, cancellationToken);
 
             await _gate.WaitAsync(cancellationToken);
             try
@@ -589,18 +641,41 @@ public sealed partial class InstallService : IInstallService, IDisposable
         var state = await _store.ReadAsync(cancellationToken);
         if (state is not null)
         {
-            if (state.Status == InstallStatuses.Installed
-                && await IsInstalledConfigurationMissingAsync(cancellationToken))
+            if (state.Status == InstallStatuses.Installed)
             {
-                ResetToNotInstalled(state);
-                await _store.WriteAsync(state, cancellationToken);
-                Log.LogWarning10(_logger, state.Token);
+                if (state.RequiresRestart)
+                {
+                    // 待重启时进程内仍是旧连接，不能用旧配置否定已写入的安装目标。
+                    if (await RestartTargetAppliedAsync(state, cancellationToken))
+                    {
+                        state.RequiresRestart = false;
+                        state.RestartHint = null;
+                        await _store.WriteAsync(state, cancellationToken);
+                    }
+
+                    return state;
+                }
+
+                var configured = ReadConfiguredConnection();
+                if (configured is null || !InstalledTargetMatches(state, configured.Database))
+                {
+                    ResetToNotInstalled(state);
+                    await _store.WriteAsync(state, cancellationToken);
+                    Log.LogWarning12(_logger, state.Token);
+                }
+                else if (await IsInstalledDatabaseMissingAsync(configured.Database, cancellationToken))
+                {
+                    ResetToNotInstalled(state);
+                    await _store.WriteAsync(state, cancellationToken);
+                    Log.LogWarning10(_logger, state.Token);
+                }
             }
 
             return state;
         }
 
-        if (await DetectInstalledDatabaseAsync(cancellationToken))
+        var current = ReadConfiguredConnection();
+        if (current is not null && await DetectInstalledDatabaseAsync(current.Database, cancellationToken))
         {
             state = new InstallState
             {
@@ -608,7 +683,8 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 Steps = InstallSteps.Create(),
                 CompletedAt = DateTimeOffset.UtcNow,
                 Version = _options.Version,
-                RequiresRestart = false
+                RequiresRestart = false,
+                LastConfig = ToConnectionState(current.Database, current.Redis)
             };
             foreach (var step in state.Steps)
             {
@@ -627,15 +703,29 @@ public sealed partial class InstallService : IInstallService, IDisposable
     /// 网络库只在探活**明确**回答"库不存在"时才判定缺失；连不上、认证失败、超时、方言不支持
     /// 一律按"库仍在"处理，避免数据库短暂不可用时误把已安装系统打回安装向导。
     /// </summary>
-    private async Task<bool> IsInstalledConfigurationMissingAsync(CancellationToken cancellationToken)
+    private async Task<bool> RestartTargetAppliedAsync(InstallState state, CancellationToken cancellationToken)
     {
         var configured = ReadConfiguredConnection();
-        if (configured is null)
+        if (configured is null || state.LastConfig is null
+            || !SameTarget(state.LastConfig, configured.Database)
+            || !string.Equals(state.LastConfig.RedisHost, configured.Redis.Host, StringComparison.OrdinalIgnoreCase)
+            || state.LastConfig.RedisPort != configured.Redis.Port
+            || state.LastConfig.RedisDatabase != configured.Redis.Database)
         {
-            return true;
+            return false;
         }
 
-        var spec = configured.Database;
+        if (!await DetectInstalledDatabaseAsync(configured.Database, cancellationToken))
+        {
+            return false;
+        }
+
+        var reloaded = await _reloader.ReloadAsync(cancellationToken);
+        return reloaded is { Success: true, ConfigurationReloaded: true, DatabaseReady: true, CacheReady: true };
+    }
+
+    private async Task<bool> IsInstalledDatabaseMissingAsync(DbSpec spec, CancellationToken cancellationToken)
+    {
         if (spec.IsSqlite)
         {
             return !File.Exists(spec.Database);
@@ -803,15 +893,8 @@ public sealed partial class InstallService : IInstallService, IDisposable
     }
 
     /// <summary>状态文件缺失时，通过当前配置的数据库识别是否已经完成安装。</summary>
-    private async Task<bool> DetectInstalledDatabaseAsync(CancellationToken cancellationToken)
+    private async Task<bool> DetectInstalledDatabaseAsync(DbSpec spec, CancellationToken cancellationToken)
     {
-        var configured = ReadConfiguredConnection();
-        if (configured is null)
-        {
-            return false;
-        }
-
-        var spec = configured.Database;
         if (spec.IsSqlite && !File.Exists(spec.Database))
         {
             return false;
@@ -826,7 +909,20 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 return false;
             }
 
-            return await HasInstallMarkerAsync(fsql, spec.Provider, cancellationToken);
+            var marker = await HasInstallMarkerAsync(fsql, spec.Provider, cancellationToken);
+            if (!marker)
+            {
+                return false;
+            }
+
+            var adminExists = await fsql.Select<SysUser>()
+                .Where(user => user.UserId == SystemConstants.SuperAdminUserId)
+                .AnyAsync(cancellationToken);
+            var clientIds = InstallSeedData.Clients.Select(client => client.Id).ToArray();
+            var clientsReady = await fsql.Select<SysClient>()
+                .Where(client => clientIds.Contains(client.Id))
+                .CountAsync(cancellationToken) == clientIds.Length;
+            return adminExists && clientsReady;
         }
         catch
         {
@@ -904,6 +1000,12 @@ public sealed partial class InstallService : IInstallService, IDisposable
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "安装完成后的启动期数据同步未执行（运行期连接未生效、Seeds:AutoSync 关闭或数据库未就绪），请重启服务或稍后在管理端手工同步")]
         public static partial void LogWarning11(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "部署数据库目标已变化或安装记录缺少目标信息，已重新开放安装入口。安装令牌：{Token}")]
+        public static partial void LogWarning12(ILogger logger, string token);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "写入安装报告文件失败，安装状态不受影响")]
+        public static partial void LogWarning13(ILogger logger, Exception exception);
 
     }
 }

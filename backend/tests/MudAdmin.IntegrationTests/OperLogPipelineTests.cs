@@ -20,6 +20,7 @@ using MudAdmin.Api.Filters;
 using MudAdmin.Api.Middleware;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.IntegrationTests;
@@ -71,6 +72,8 @@ public class OperLogPipelineTests
         builder.Services.AddSingleton<ICurrentUser>(new FakeCurrentUser(user ?? new LoginUser { UserId = 1, Username = "admin" }));
         builder.Services.AddSingleton<IClientInfo>(new FakeClientInfo("10.0.0.1", "Edge", "Windows"));
         builder.Services.AddSingleton(TimeProvider.System);
+        // 本测试聚焦查询日志的采集内容，显式打开 RecordQueries（生产默认关闭，见 OperLogOptions）
+        builder.Services.Configure<OperLogOptions>(options => options.RecordQueries = true);
         builder.Services.AddControllers(options =>
             {
                 options.Filters.Add<GlobalExceptionFilter>();
@@ -173,7 +176,7 @@ public class OperLogPipelineTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
-        Assert.Equal((int)BusinessType.Other, evt.BusinessType);
+        Assert.Equal((int)BusinessType.Query, evt.BusinessType);
         Assert.Equal("查询明细", evt.Action);
         Assert.Equal("数据", evt.TargetType);
         Assert.Equal("7", evt.TargetId);
@@ -305,7 +308,7 @@ public sealed class ClassLevelOperLogController : ControllerBase
     public IActionResult Query() => Content("{\"code\":200}", "application/json");
 
     [HttpGet("q-explicit")]
-    [OperLog("类级模块", BusinessType.Other, Action = "查询明细", Target = "数据", TargetRouteKey = "id")]
+    [OperLog("类级模块", BusinessType.Query, Action = "查询明细", Target = "数据", TargetRouteKey = "id")]
     public IActionResult QueryExplicit()
         => Content("{\"code\":200,\"keyword\":\"abc\"}", "application/json");
 

@@ -1,3 +1,5 @@
+import type { RouteMenu, RouteMenuMeta } from '@mud/contracts';
+
 import { runtime } from '@/runtime';
 
 /**
@@ -6,42 +8,26 @@ import { runtime } from '@/runtime';
  * @param icon 菜单图标
  * @param noCache 是否不缓存
  * @param link 外链链接
+ *
+ * 契约来源：@mud/contracts 的 RouteMenuMeta；这里把管理端必定存在的字段收窄为必填。
  */
-export interface MenuMeta {
+export interface MenuMeta extends RouteMenuMeta {
   icon: string;
-  link?: string;
   noCache: boolean;
   title: string;
-  // 激活的路径
-  activeMenu?: string;
 }
 
 /**
- * @description: 菜单
- * @param name 菜单名
- * @param path 菜单路径
- * @param hidden 是否隐藏
- * @param component 组件名称 Layout
- * @param alwaysShow 总是显示
- * @param query 路由参数(json形式)
- * @param meta 路由信息
- * @param children 子路由信息
+ * @description: 路由菜单（后端 getRouters 的 RouterVo）
+ * 契约来源：@mud/contracts 的 RouteMenu；这里把管理端必定存在的字段收窄为必填。
  */
-export interface Menu {
-  alwaysShow?: boolean;
+export interface Menu extends RouteMenu {
   children: Menu[];
   component: string;
   hidden: boolean;
   meta: MenuMeta;
   name: string;
   path: string;
-  query?: string;
-  redirect?: string;
-  // 拓展字段
-  ext?: string;
-  businessAppId?: null | number | string;
-  domain?: string;
-  mobile?: boolean;
 }
 
 /**

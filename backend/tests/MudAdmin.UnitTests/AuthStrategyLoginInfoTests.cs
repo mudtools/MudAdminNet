@@ -87,6 +87,7 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
         _builder.BuildAsync(Arg.Any<SysUser>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(new LoginUser { UserId = 100, UserType = "sys_user", Username = "tester", MenuPermission = new HashSet<string>() });
         _verifier.Verify(Arg.Any<string>(), Arg.Any<string>()).Returns(true);
+        _clientInfo.ClientId.Returns("mud-admin-2026");
         _clientInfo.Ip.Returns("127.0.0.1");
         _clientInfo.Browser.Returns("Chrome");
         _clientInfo.Os.Returns("Windows");
@@ -275,7 +276,7 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
     {
         await LoginAsync(grantType);
 
-        Assert.Equal("1", await _cache.GetAsync<string>(CacheConstants.WelcomeTicketKey + "100"));
+        Assert.Equal("1", await _cache.GetAsync<string>(CacheConstants.WelcomeTicket("mud-admin-2026", 100)));
     }
 
     [Theory]
@@ -288,7 +289,7 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
     {
         await Assert.ThrowsAnyAsync<Exception>(() => LoginAsync(grantType, success: false));
 
-        Assert.Null(await _cache.GetAsync<string>(CacheConstants.WelcomeTicketKey + "100"));
+        Assert.Null(await _cache.GetAsync<string>(CacheConstants.WelcomeTicket("mud-admin-2026", 100)));
     }
 
     /// <summary>按授权类型驱动一次真实登录（success=false 时制造失败前置条件，验证"失败不写票"）。</summary>

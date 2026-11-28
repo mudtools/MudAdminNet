@@ -6,7 +6,33 @@ import { backMenuToVbenMenu } from './access';
 import { componentViews } from './component-views';
 
 describe('backMenuToVbenMenu', () => {
-  it('保留正式菜单域、应用归属与移动端标记', () => {
+  it('保留正式菜单域与路由元数据', () => {
+    const menu: Menu = {
+      children: [],
+      component: 'system/user/index',
+      domain: 'admin',
+      hidden: false,
+      meta: {
+        icon: 'lucide:menu',
+        noCache: false,
+        title: '用户管理',
+      },
+      mobile: false,
+      name: 'SystemUser',
+      path: 'user',
+    };
+
+    const [route] = backMenuToVbenMenu([menu]);
+
+    expect(route?.component).toBe('system/user/index');
+    expect(route?.meta).toMatchObject({
+      domain: 'admin',
+      mobile: false,
+      title: '用户管理',
+    });
+  });
+
+  it('业务域菜单不得进入管理端路由表', () => {
     const menu: Menu = {
       businessAppId: '1761400000000020001',
       children: [],
@@ -23,15 +49,38 @@ describe('backMenuToVbenMenu', () => {
       path: 'task',
     };
 
-    const [route] = backMenuToVbenMenu([menu]);
+    expect(backMenuToVbenMenu([menu])).toHaveLength(0);
+  });
 
-    expect(route?.component).toBe('workflow/task/index');
-    expect(route?.meta).toMatchObject({
-      businessAppId: '1761400000000020001',
-      domain: 'biz',
-      mobile: true,
-      title: '待办',
-    });
+  it('业务域子菜单同样被裁剪（递归生效）', () => {
+    const parent: Menu = {
+      children: [
+        {
+          children: [],
+          component: 'workflow/task/index',
+          domain: 'biz',
+          hidden: false,
+          meta: { icon: '', noCache: false, title: '待办' },
+          name: 'WorkflowTask',
+          path: 'task',
+        },
+      ],
+      component: 'Layout',
+      domain: 'admin',
+      hidden: false,
+      meta: { icon: '', noCache: false, title: '工作流' },
+      name: 'Workflow',
+      path: 'workflow',
+    };
+
+    const [route] = backMenuToVbenMenu([parent]);
+
+    expect(route?.children).toEqual([]);
+  });
+
+  it('安装相关菜单必须注册可加载视图', () => {
+    expect(componentViews).toHaveProperty('system/ai-knowledge/index.vue');
+    expect(componentViews).toHaveProperty('system/module-seed/index.vue');
   });
 
   it('管理端视图注册表不得包含个人业务办理页', () => {

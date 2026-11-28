@@ -19,8 +19,23 @@ describe('移动端深链', () => {
     expect(mobileDeepLink('https://app.example.com/m/#/messages')).toBe(
       '/messages',
     );
-    expect(mobileDeepLink('/m/tasks/copy/7/')).toBe('/tasks/copy/7/');
+    expect(mobileDeepLink('/m/tasks/copy/7/')).toBe('/tasks/copy/7');
     expect(mobileDeepLink('#/profile')).toBe('/profile');
+  });
+
+  it('后端消息里的 PC 菜单路径映射为 APP 平台路由', () => {
+    // 工作流站内信写的是 PC 路径（WorkflowConstants.TaskWaitingPath 等）
+    expect(mobileDeepLink('/workflow/task/taskWaiting')).toBe('/tasks/wait');
+    expect(mobileDeepLink('/workflow/task/taskFinish')).toBe('/tasks/done');
+    expect(mobileDeepLink('/workflow/task/taskCopyList')).toBe('/tasks/copy');
+    expect(
+      mobileDeepLink('https://app.example.com/workflow/task/taskWaiting'),
+    ).toBe('/tasks/wait');
+  });
+
+  it('未映射的 PC 路径不可在 APP 打开（由消息页给出解释）', () => {
+    expect(mobileDeepLink('/workflow/task/myDocument')).toBeUndefined();
+    expect(mobileDeepLink('/system/user')).toBeUndefined();
   });
 
   it('拒绝外部地址和未注册路径', () => {

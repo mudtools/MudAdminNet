@@ -100,4 +100,12 @@ public sealed class InstallConfigWriterTests
         Assert.DoesNotContain("defaultDatabase", connection, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("abortConnect=false", connection, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [InlineData("p,a")]
+    [InlineData("p\"a")]
+    [InlineData(" p")]
+    public void 缓存密码无法无损写入连接串时应拒绝(string password)
+        => Assert.Throws<ServiceException>(() => InstallService.BuildRedisConfiguration(
+            new InstallService.RedisSpec("127.0.0.1", 6379, password, 3)));
 }

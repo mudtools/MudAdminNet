@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Numbering;
 
 namespace MudAdmin.Infrastructure.Install;
@@ -16,8 +17,10 @@ namespace MudAdmin.Infrastructure.Install;
 /// </para>
 /// <para>全部写入按固定主键"缺则补"，重复执行幂等；已存在的行保留用户修改。</para>
 /// </summary>
-public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, ILogger<DemoDataSeeder> logger)
+public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, ILogger<DemoDataSeeder> logger) : IDisposable
 {
+    private readonly SemaphoreSlim _importGate = new(1, 1);
+    private int _disposed;
     /// <summary>演示组织数据写入结果。</summary>
     public sealed record DemoOrganizationResult(int Depts, int Posts, int Roles, int BillRules);
 
@@ -145,6 +148,10 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
     /// 幂等：重复导入只补缺，不改用户已有数据。
     /// </summary>
     public async Task<DemoDataResult> SeedAsync(IFreeSql fsql, string trigger, CancellationToken cancellationToken)
+        => await RunExclusiveAsync(() => SeedCoreAsync(fsql, trigger, cancellationToken), cancellationToken);
+
+    internal async Task<DemoDataResult> SeedCoreAsync(IFreeSql fsql, string trigger,
+        CancellationToken cancellationToken)
     {
         var alreadyInstalled = string.Equals(
             await fsql.Select<SysConfig>()
@@ -159,8 +166,9 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             cancellationToken);
         if (sync.Errors.Count > 0)
         {
-            // 演示数据是可选内容：失败不阻断，但必须如实回报，由调用方决定是否重试
-            Log.LogWarning2(logger, string.Join("；", sync.Errors));
+            var detail = string.Join("；", sync.Errors);
+            Log.LogWarning2(logger, detail);
+            throw new ServiceException($"演示数据导入失败：{detail}");
         }
 
         var users = await SeedUsersAsync(fsql, cancellationToken);
@@ -173,6 +181,27 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
         return new DemoDataResult(organization.Depts, organization.Posts, organization.Roles, organization.BillRules,
             users, sync.MenuInserted, sync.DictTypeInserted, sync.DictDataInserted, sync.RoleMenuInserted,
             alreadyInstalled, messages);
+    }
+
+    internal async Task<T> RunExclusiveAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        await _importGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            _importGate.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _importGate.Dispose();
+        }
     }
 
     private static async Task<int> EnsureDeptsAsync(IFreeSql fsql, DateTime now, CancellationToken cancellationToken)
@@ -331,7 +360,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
     private async Task<int> EnsureLeaveBillRuleAsync(IFreeSql fsql, DateTime now, CancellationToken cancellationToken)
     {
         var code = InstallSeedCatalog.DemoLeaveBillRuleCode;
-        var created = 0;
+        var repaired = false;
         // 含逻辑删除行：规则被删除后再导入应恢复，避免固定主键插入冲突或规则编码唯一索引冲突
         var rule = await fsql.Select<SysBillRule>()
             .DisableGlobalFilter()
@@ -358,7 +387,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             rule.CreateBy = SystemConstants.SuperAdminUserId;
             rule.CreateTime = now;
             await fsql.Insert(rule).ExecuteAffrowsAsync(cancellationToken);
-            created = 1;
+            repaired = true;
             Log.LogInformation1(logger, code);
         }
         else if (rule.DelFlag != "0")
@@ -369,7 +398,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
                 .Set(item => item.UpdateTime, now)
                 .Where(item => item.RuleCode == code)
                 .ExecuteAffrowsAsync(cancellationToken);
-            created = 1;
+            repaired = true;
         }
 
         // 计数器按模板初始化（current_value = start - step），缺失时补建，修复“有规则没计数器”的半成品状态
@@ -388,9 +417,10 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             sequence.CreateBy = SystemConstants.SuperAdminUserId;
             sequence.CreateTime = now;
             await fsql.Insert(sequence).ExecuteAffrowsAsync(cancellationToken);
+            repaired = true;
         }
 
-        return created;
+        return repaired ? 1 : 0;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

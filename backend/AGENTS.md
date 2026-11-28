@@ -272,7 +272,7 @@ dotnet run --project workers/MudAdmin.JobWorker
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
 **`infrastructure-decomposition-plan.md`（基础设施拆分：模块可引用面 + 适配器边界，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
-工作流设计：`specs/workflow-designer-ux/spec.md`（设计器 UX）、`specs/workflow-dingtalk-refactor/spec.md`（流程编辑与预览）、`specs/workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）；
+工作流设计：`specs/workflow-designer-ux/spec.md`（设计器 UX）、`specs/workflow-dingtalk-refactor/spec.md`（流程编辑与预览）、`specs/workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）、`workflow-start-permission-plan.md`（发起中心 / 业务表单进列表 / 流程发起范围）；
 工作流模块治理：`workflow-module-remediation-plan.md`（缺陷台账 / 引擎解构 / 子域化 / 内部门禁；不动物理程序集边界）；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 AI 模型配置（供应商预设 / 保存前连通性测试 / 本地无鉴权端点）：`ai-model-config-ux-remediation-plan.md`（增量于 `ai-config-remediation-plan.md`）。

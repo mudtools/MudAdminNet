@@ -21,6 +21,7 @@ import {
   verifyInstallTokenApi,
 } from '@/api/install';
 import { invalidateInstallStatusCache } from '@/router/guard';
+import { BRAND_NAME } from '@mud/core/branding';
 import { LOGIN_PATH } from '@mud/foundation';
 import { Button, Checkbox, Input, InputPassword, RadioGroup } from 'antdv-next';
 
@@ -580,7 +581,7 @@ onBeforeUnmount(stopPolling);
     <div class="install-shell">
       <header class="install-header">
         <div class="brand-block">
-          <p class="install-brand">MudAdmin.Net</p>
+          <p class="install-brand">{{ BRAND_NAME }}</p>
           <h1 class="install-title">系统安装向导</h1>
           <p class="install-subtitle">
             首次部署请完成数据库、缓存与管理员配置，安装完成后即可登录使用。

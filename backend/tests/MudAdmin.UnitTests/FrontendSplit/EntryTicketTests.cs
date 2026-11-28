@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Dtos.Auth;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.Auth;
 using MudAdmin.Identity;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -88,6 +89,18 @@ public class EntryTicketTests
             Arg.Any<CancellationToken>());
         await tokens.DidNotReceive().ClearDeviceRevocationAsync(Arg.Any<long>(), Arg.Any<string>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 兑换成功应写入目标端欢迎票据()
+    {
+        var (handler, cache, _, _, _) = Build(Payload());
+
+        await handler.Handle(Command(), CancellationToken.None);
+
+        // 入口兑换也是"进入目标端"：按目标 clientId 签发一次性票据，业务端建连即可收到欢迎消息
+        await cache.Received(1).SetAsync(CacheConstants.WelcomeTicket(ClientId, 100), "1",
+            TimeSpan.FromSeconds(120), Arg.Any<CancellationToken>());
     }
 
     [Fact]

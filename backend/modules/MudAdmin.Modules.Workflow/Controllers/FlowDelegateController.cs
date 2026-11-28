@@ -20,7 +20,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 public sealed class FlowDelegateController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询委托代理（GET /workflow/delegate/list）</summary>
-    [OperLog("委托代理", BusinessType.Other, Action = "查询委托代理列表", Target = "委托代理")]
+    [OperLog("委托代理", BusinessType.Query, Action = "查询委托代理列表", Target = "委托代理")]
     [HttpGet("list")]
     [RequirePermission("workflow:delegate:list")]
     public async Task<R<PageResult<FlowDelegateVo>>> List([FromQuery] PageQuery page,
@@ -30,7 +30,7 @@ public sealed class FlowDelegateController(IMediator mediator) : ControllerBase
             delegateId, keyword), ct));
 
     /// <summary>委托代理详情（GET /workflow/delegate/{id}）</summary>
-    [OperLog("委托代理", BusinessType.Other, Action = "查询委托代理详情", Target = "委托代理",
+    [OperLog("委托代理", BusinessType.Query, Action = "查询委托代理详情", Target = "委托代理",
         TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:delegate:query")]
