@@ -71,6 +71,33 @@ public sealed class ConfigFileExtensionsTests
     }
 
     [Fact]
+    public void 自定义安装配置路径应同时用于配置源监听与重载()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mudadmin-install-cfg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var relativePath = Path.Combine("config", "install.json");
+            var expected = ConfigFileExtensions.ResolveInstallConfigPath(directory, relativePath);
+            Assert.Equal(Path.Combine(directory, relativePath), expected);
+            Directory.CreateDirectory(Path.GetDirectoryName(expected)!);
+
+            var configuration = new ConfigurationManager();
+            configuration.AddMudAdminInstallConfiguration(directory, relativePath);
+            File.WriteAllText(expected,
+                """{ "FreeSql": { "Provider": "sqlite", "ConnectionString": "Data Source=custom.db" } }""");
+
+            Assert.True(configuration.TryReload(out var error));
+            Assert.Null(error);
+            Assert.Equal("Data Source=custom.db", configuration["FreeSql:ConnectionString"]);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void 向导写入配置后显式重载即可读到新值()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mudadmin-install-cfg-" + Guid.NewGuid().ToString("N"));

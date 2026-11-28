@@ -13,7 +13,7 @@ namespace MudAdmin.Caching.Redis;
 public static class LazyConnection
 {
     /// <summary>创建懒连接代理</summary>
-    public static IConnectionMultiplexer Create(Func<IConnectionMultiplexer> factory)
+    public static IConnectionMultiplexer Create(Func<LazyConnectionTarget> factory)
     {
         var proxy = DispatchProxy.Create<IConnectionMultiplexerProxy, LazyDispatchProxy>();
         ((LazyDispatchProxy)(object)proxy).Factory = factory;
@@ -24,9 +24,31 @@ public static class LazyConnection
     /// 运行期替换连接工厂（安装向导写入缓存配置后热切换）：返回 false 表示代理已释放。
     /// 旧连接延迟关闭——在途命令仍可能引用它，立即 Dispose 会让请求抛 <see cref="ObjectDisposedException"/>。
     /// </summary>
-    public static bool TryReload(IConnectionMultiplexer multiplexer, Func<IConnectionMultiplexer> factory,
+    public static bool TryReload(IConnectionMultiplexer multiplexer, LazyConnectionTarget target,
         TimeSpan drainDelay)
-        => multiplexer is LazyDispatchProxy proxy && proxy.Swap(factory, drainDelay);
+        => multiplexer is LazyDispatchProxy proxy && proxy.Swap(target, drainDelay);
+
+    /// <summary>连接与库号的原子快照，避免配置热切换时混用不同目标的连接和数据库。</summary>
+    public sealed record LazyConnectionTarget(IConnectionMultiplexer Connection, int DatabaseIndex);
+
+    /// <summary>从同一连接快照解析数据库对象。</summary>
+    public static IDatabase GetDatabase(IConnectionMultiplexer multiplexer, int fallbackDatabaseIndex)
+        => multiplexer is LazyDispatchProxy proxy
+            ? proxy.ResolveDatabase()
+            : multiplexer.GetDatabase(fallbackDatabaseIndex);
+
+    /// <summary>从同一连接快照解析库号。</summary>
+    public static int GetDatabaseIndex(IConnectionMultiplexer multiplexer, int fallbackDatabaseIndex)
+        => multiplexer is LazyDispatchProxy proxy
+            ? proxy.ResolveDatabaseIndex()
+            : fallbackDatabaseIndex;
+
+    /// <summary>从同一连接快照解析服务端与库号，供 SCAN/DBSIZE 等联合操作使用。</summary>
+    public static (IServer Server, int DatabaseIndex) GetServerTarget(IConnectionMultiplexer multiplexer,
+        int fallbackDatabaseIndex)
+        => multiplexer is LazyDispatchProxy proxy
+            ? proxy.ResolveServerTarget()
+            : (multiplexer.GetServer(multiplexer.GetEndPoints().First()), fallbackDatabaseIndex);
 
     /// <summary>被代理的接口类型标记（DispatchProxy.Create 的 T 必须为接口）</summary>
     public interface IConnectionMultiplexerProxy : IConnectionMultiplexer;
@@ -36,13 +58,14 @@ public static class LazyConnection
     {
         private readonly Lock _gate = new();
         private IConnectionMultiplexer? _inner;
+        private int _databaseIndex;
         private bool _disposed;
 
         /// <summary>真实连接工厂（由 <see cref="LazyConnection.Create"/> 注入）</summary>
-        internal Func<IConnectionMultiplexer>? Factory { get; set; }
+        internal Func<LazyConnectionTarget>? Factory { get; set; }
 
-        /// <summary>替换连接工厂并丢弃当前内部实例（下一次访问时才真正建连）。</summary>
-        internal bool Swap(Func<IConnectionMultiplexer> factory, TimeSpan drainDelay)
+        /// <summary>替换连接与库号快照，旧连接延迟释放以降低在途命令立即失效的风险。</summary>
+        internal bool Swap(LazyConnectionTarget target, TimeSpan drainDelay)
         {
             IConnectionMultiplexer? previous;
             lock (_gate)
@@ -53,8 +76,9 @@ public static class LazyConnection
                 }
 
                 previous = _inner;
-                _inner = null;
-                Factory = factory;
+                _inner = target.Connection;
+                _databaseIndex = target.DatabaseIndex;
+                Factory = () => target;
             }
 
             if (previous is not null)
@@ -102,8 +126,37 @@ public static class LazyConnection
                 {
                     ObjectDisposedException.ThrowIf(_disposed, this);
                     var factory = Factory ?? throw new InvalidOperationException("Redis 懒连接未配置工厂");
-                    return _inner ??= factory();
+                    var target = factory();
+                    _inner = target.Connection;
+                    _databaseIndex = target.DatabaseIndex;
+                    return _inner;
                 }
+            }
+        }
+
+        internal IDatabase ResolveDatabase()
+        {
+            lock (_gate)
+            {
+                return Inner.GetDatabase(_databaseIndex);
+            }
+        }
+
+        internal int ResolveDatabaseIndex()
+        {
+            lock (_gate)
+            {
+                _ = Inner;
+                return _databaseIndex;
+            }
+        }
+
+        internal (IServer Server, int DatabaseIndex) ResolveServerTarget()
+        {
+            lock (_gate)
+            {
+                var inner = Inner;
+                return (inner.GetServer(inner.GetEndPoints().First()), _databaseIndex);
             }
         }
 

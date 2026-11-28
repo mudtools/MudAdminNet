@@ -12,7 +12,7 @@ public interface IPubSubBus
 
     /// <summary>
     /// 订阅通道（对应源 RedisUtils.subscribe；回调在 Redis 订阅线程触发，须自行处理并发/异常）。
-    /// 同一通道重复订阅会追加处理机，调用方自行去重。
+    /// 同一通道重复订阅会替换为最新处理机，调用方无需自行去重。
     /// </summary>
     Task SubscribeAsync(string channel, Func<string, CancellationToken, Task> handler,
         CancellationToken ct = default);

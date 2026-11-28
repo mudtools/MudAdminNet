@@ -37,9 +37,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
         };
     }
 
-    private int DatabaseIndex => _options.CurrentValue.Database;
-
-    private IDatabase Database => _connection.GetDatabase(DatabaseIndex);
+    private IDatabase Database => LazyConnection.GetDatabase(_connection, _options.CurrentValue.Database);
 
     // —— ICacheStore ——
 
@@ -125,10 +123,12 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
     public async Task RemoveByPatternAsync(string pattern, CancellationToken ct = default)
     {
         // SCAN 逐批匹配并删除（避免 KEYS 阻塞；对应源 CacheUtils.clear(SYS_CONFIG/SYS_DICT) 语义）
-        var server = _connection.GetServer(_connection.GetEndPoints().First());
-        await foreach (var key in server.KeysAsync(DatabaseIndex, pattern: pattern, pageSize: 200).WithCancellation(ct))
+        var (server, databaseIndex) = LazyConnection.GetServerTarget(_connection, _options.CurrentValue.Database);
+        // 删除必须沿用扫描时的连接与库号，避免热切换后跨库误删。
+        var database = server.Multiplexer.GetDatabase(databaseIndex);
+        await foreach (var key in server.KeysAsync(databaseIndex, pattern: pattern, pageSize: 200).WithCancellation(ct))
         {
-            await Database.KeyDeleteAsync(key).WaitAsync(ct);
+            await database.KeyDeleteAsync(key).WaitAsync(ct);
         }
     }
 

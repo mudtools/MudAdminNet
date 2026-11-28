@@ -108,7 +108,7 @@ function handleImportDemoData() {
       importingDemo.value = true;
       try {
         demoResult.value = await demoDataImport();
-        await tableRef.value?.commitProxy('query');
+        tableRef.value?.commitProxy('query');
       } finally {
         importingDemo.value = false;
       }

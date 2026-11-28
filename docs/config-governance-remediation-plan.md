@@ -235,7 +235,7 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 | 编号 | 变更 | 裁决 | 理由 |
 | --- | --- | --- | --- |
 | D1 | refresh token 有效期 | **60 天**（`5184000`），显式写在 `Auth` | 保持原实际行为，仅消除"配置里写 30 天"的误导 |
-| D2 | `ApiDecrypt:Enabled` | **基线默认 false 且不含任何密钥**；`appsettings.Development.json` 启用并携带开发专用 1024 位密钥对，与 `frontend/admin/.env.development` 配对；生产由 `ApiDecrypt__PrivateKey/PublicKey` 注入 2048 位密钥对 | 开发必须能联调加解密（前后端密钥必须成对，缺一即整链失效）；生产不得携带仓库密钥（`SecretGovernance` 的 1024 位判定兜底） |
+| D2 | `ApiDecrypt:Enabled` | **基线默认 false 且不含任何密钥**；`appsettings.Development.json` 启用并携带开发专用 2048 位 PKCS#8/SPKI 密钥对，与 `frontend/admin/.env.development` 配对；生产由 `ApiDecrypt__PrivateKey/PublicKey` 注入 2048 位密钥对 | 开发必须能联调加解密（前后端密钥必须成对，缺一即整链失效）；生产不得携带仓库密钥（`SecretGovernance` 的密钥长度与配对校验兜底） |
 | D3 | `sys.oss.previewListResource` | **实现**，默认 `true`（=返回全部，行为不变） | 消死键且不改变现网可见性；需要收紧时管理端直接关 |
 | D4 | 时区归一 | **单键** `Display:TimeZone`（不做回落链） | 未发布无需双读过渡；单一来源即最优 |
 | D5 | Development 免装库 | **不实现**，改为注释如实说明 | Redis 是登录硬依赖，纯 SQLite 无法"开箱可用"，实现即制造新的不一致 |
@@ -263,7 +263,7 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 | --- | --- | --- | --- |
 | `SecretGovernanceTests`（重写，13 例：Development 放行 / 示例密钥逐项拒绝 / 强密钥放行 / 缺密钥任何环境拒绝 / <32 字节拒绝 / 字段加密未启用不误伤 / 启用即拒绝 / ApiDecrypt 关闭不误伤 / 启用缺公钥拒绝 / 启用缺私钥任何环境拒绝 / 执行端不强制 Jwt / 开发密钥长度自证） | UnitTests | CGF-A1 | ✅ |
 | `ConfigConsistencyValidatorTests`（12 例，含金丝雀"错误级配置必须拦住启动"） | UnitTests | CGF-A3 | ✅ |
-| `InstallConfigWriterTests`（5 例：全新生成 / 手工键保留（含同节内兄弟键）/ 大小写覆盖 / 非法 JSON 拒绝 / 空文件） | UnitTests | CGF-B7 | ✅ |
+| `InstallConfigWriterTests`（9 例：全新生成 / 手工键保留（含同节内兄弟键）/ 大小写覆盖 / 非法 JSON 拒绝 / 空文件 / 缓存连接串不重复库号 / 缓存口令不可无损写入拒绝（逗号、双引号、首尾空格 3 组）） | UnitTests | CGF-B7 | ✅ |
 | `ConfigFileExtensionsTests`（4 例：缺失返回 null / 存在返回绝对路径 / 必需文件抛带提示异常 / 约定文件名） | UnitTests | CGF-A4 | ✅ |
 | `RegisterLoginInfoTests` 扩展（2 例：开关 false 拒绝注册且不落库 / 参数缺失放行） | UnitTests | CGF-A5 | ✅ |
 | `SysOssCommandHandlerTests` 扩展（超限返回业务错误、不写盘不落库） | UnitTests | CGF-B4 | ✅ |
@@ -358,7 +358,7 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 | `Web:HttpsRedirection` / `Web:KnownProxies` | 否 | `false` / `[]` | 恒生效；`KnownProxies` 空则忽略 XFF | 是 |
 | `Security:AllowInsecureSecrets` | — | **已删除** | 不再存在 | — |
 | `Encryption:Enabled` + `Password`/`PrivateKey` | 条件必填 | `false` | 启用 AES/SM4 需 Password；RSA/SM2 需密钥对 | 是 |
-| `ApiDecrypt:Enabled` + `PrivateKey`/`PublicKey` | 条件必填 | 基线 `false`/无密钥；`Development.json` 为 `true` + 1024 位开发密钥对 | 启用即要求成对的公私钥（结构性校验任何环境生效）；非 Development 下 1024 位私钥被判违规，生产须注入 2048 位 | 是 |
+| `ApiDecrypt:Enabled` + `PrivateKey`/`PublicKey` | 条件必填 | 基线 `false`/无密钥；`Development.json` 为 `true` + 2048 位开发密钥对 | 启用即要求成对的公私钥（结构性校验任何环境生效）；非 Development 下低于 2048 位的私钥被判违规，生产须注入 2048 位 | 是 |
 | `ApiDecrypt:HeaderFlag` | 否 | `encrypt-key` | 启用时生效；与前端硬契约，禁止修改 | 是 |
 | `Display:TimeZone` | 否 | `Asia/Shanghai` | 恒生效（Excel/导出文件名/Cron/工作流定时共用） | 是 |
 | `Scheduling:UseAdoStore` / `AdoProvider` / `ConnectionString` | 条件必填 | `false` / `mysql` / 空 | `UseAdoStore=true` 时连接串必填，否则拒绝启动 | 是 |
@@ -411,12 +411,12 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 - [x] MQTT 默认不含测试主题
 - [x] `JwtOptions`/`EncryptionOptions`/`RedisOptions` 各 1 处绑定
 - [x] 惰性节全部有节级生效条件注释
-- [x] 前后端加密开关对齐：开发环境可用（前端 `ENABLE_ENCRYPT=true` + 1024 位密钥对 ↔ 后端 `Development.json` 的 `ApiDecrypt` 成对启用），生产/测试/分析环境关闭且不含密钥
+- [x] 前后端加密开关对齐：开发环境可用（前端 `ENABLE_ENCRYPT=true` + 2048 位密钥对 ↔ 后端 `Development.json` 的 `ApiDecrypt` 成对启用），生产/测试/分析环境关闭且不含密钥
 - [x] 配置速查表随文档交付（§11）
 
 门禁
 
-- [x] 后端六套门禁全绿（Arch 47 / Contract 39 / Unit 684 / Demo 22 / Workflow 306 / 离线 Integration 199）
+- [x] 后端门禁复验全绿（2026-11-28：Arch 83 / Contract 119 / Unit 1336 / Demo 27 / Workflow 762 / AiKnowledge 34 / 离线 Integration 258）
 - [x] 新增用例全部通过，`ArchTests` 新门禁为绿且带自证
-- [x] 前端 `pnpm typecheck` 通过、`pnpm test:unit` 通过（354/354）
-- [ ] 前端 `pnpm lint` 仍有 35 个存量错误（29 个文件的 Prettier 格式、25 处非空断言、若干导入排序与 stylelint 属性顺序），均属本次配置治理之外的既有代码，未在本次改动中扩大 diff；需单独安排一次格式化与规则修复批次
+- [x] 前端 `pnpm typecheck` 通过、`pnpm test:unit` 通过（145 个测试文件、954 条用例）
+- [x] 前端 `pnpm lint` 通过（0 error，13 warning；warning 为既有 `v-html`、多组件单文件与 prop 类型提示）

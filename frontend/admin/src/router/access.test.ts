@@ -78,6 +78,11 @@ describe('backMenuToVbenMenu', () => {
     expect(route?.children).toEqual([]);
   });
 
+  it('安装相关菜单必须注册可加载视图', () => {
+    expect(componentViews).toHaveProperty('system/ai-knowledge/index.vue');
+    expect(componentViews).toHaveProperty('system/module-seed/index.vue');
+  });
+
   it('管理端视图注册表不得包含个人业务办理页', () => {
     expect(componentViews).toHaveProperty('workflow/task/allTaskWaiting.vue');
     for (const component of [

@@ -19,7 +19,7 @@ public sealed partial class AiModelInvalidationService(
     AiModelRegistry registry,
     IPubSubBus bus,
     IOptions<RedisOptions> redisOptions,
-    ILogger<AiModelInvalidationService> logger) : IHostedService
+    ILogger<AiModelInvalidationService> logger) : IHostedService, IRedisReconnectHandler
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -35,11 +35,7 @@ public sealed partial class AiModelInvalidationService(
         {
             try
             {
-                await bus.SubscribeAsync(AiModelRegistry.ChangedChannel, (_, _) =>
-                {
-                    registry.InvalidateLocal();
-                    return Task.CompletedTask;
-                }, CancellationToken.None);
+                await SubscribeAsync(CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -51,6 +47,17 @@ public sealed partial class AiModelInvalidationService(
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task OnRedisReconnectedAsync(CancellationToken cancellationToken) => SubscribeAsync(cancellationToken);
+
+    private async Task SubscribeAsync(CancellationToken cancellationToken)
+    {
+        await bus.SubscribeAsync(AiModelRegistry.ChangedChannel, (_, _) =>
+        {
+            registry.InvalidateLocal();
+            return Task.CompletedTask;
+        }, cancellationToken);
+    }
 
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

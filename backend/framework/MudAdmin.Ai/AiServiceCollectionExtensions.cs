@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudAdmin.Ai;
 using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
@@ -69,5 +70,10 @@ public static class AiServiceCollectionExtensions
     /// 仅 Web 宿主需要：执行端不处理 AI 会话，注册后只会多一个无用的订阅。
     /// </summary>
     public static IServiceCollection AddMudAdminAiModelInvalidation(this IServiceCollection services)
-        => services.AddHostedService<AiModelInvalidationService>();
+    {
+        services.AddSingleton<AiModelInvalidationService>();
+        services.AddHostedService(sp => sp.GetRequiredService<AiModelInvalidationService>());
+        services.AddSingleton<IRedisReconnectHandler>(sp => sp.GetRequiredService<AiModelInvalidationService>());
+        return services;
+    }
 }

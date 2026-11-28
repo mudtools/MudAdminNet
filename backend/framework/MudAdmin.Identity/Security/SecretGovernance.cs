@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 
 using Microsoft.Extensions.Configuration;
@@ -35,8 +36,11 @@ public static class SecretGovernance
     /// <summary>仓库示例 Redis 口令</summary>
     private const string DevelopmentRedisPassword = "password=letmein";
 
-    /// <summary>开发用 1024 位 RSA 私钥长度上限（生产要求 2048 位及以上，约 1600+ 字符）</summary>
-    private const int MinimumRsaPrivateKeyLength = 1200;
+    private const int MinimumProductionRsaKeySize = 2048;
+
+    /// <summary>仓库开发 RSA 私钥规范化后的 PKCS#8 DER SHA-256 指纹，避免把私钥内容再复制进治理代码。</summary>
+    private const string DevelopmentRsaPrivateKeySha256 =
+        "bf15432067272a7419a700165267b4dab2418b675141459d0d2d2d61f143a7d1";
 
     /// <summary>结构性违规（任何环境都拒绝启动）：收集违规项，空集合表示通过</summary>
     public static IReadOnlyList<string> FindStructuralViolations(IConfiguration configuration, bool requireJwt)
@@ -60,14 +64,38 @@ public static class SecretGovernance
 
         if (configuration.GetValue("ApiDecrypt:Enabled", false))
         {
-            if (string.IsNullOrWhiteSpace(configuration["ApiDecrypt:PublicKey"]))
+            var publicKey = configuration["ApiDecrypt:PublicKey"];
+            var privateKey = configuration["ApiDecrypt:PrivateKey"];
+            if (string.IsNullOrWhiteSpace(publicKey))
             {
                 violations.Add("ApiDecrypt:PublicKey 未配置（已启用接口加解密，响应加密需要公钥）");
             }
 
-            if (string.IsNullOrWhiteSpace(configuration["ApiDecrypt:PrivateKey"]))
+            if (string.IsNullOrWhiteSpace(privateKey))
             {
                 violations.Add("ApiDecrypt:PrivateKey 未配置（已启用接口加解密，请求解密需要私钥）");
+            }
+
+            if (!string.IsNullOrWhiteSpace(publicKey) && !string.IsNullOrWhiteSpace(privateKey))
+            {
+                try
+                {
+                    using var publicRsa = RSA.Create();
+                    using var privateRsa = RSA.Create();
+                    publicRsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
+                    privateRsa.ImportPkcs8PrivateKey(Convert.FromBase64String(privateKey), out _);
+                    var publicParameters = publicRsa.ExportParameters(false);
+                    var privateParameters = privateRsa.ExportParameters(false);
+                    if (!publicParameters.Modulus.AsSpan().SequenceEqual(privateParameters.Modulus)
+                        || !publicParameters.Exponent.AsSpan().SequenceEqual(privateParameters.Exponent))
+                    {
+                        violations.Add("ApiDecrypt:PublicKey 与 ApiDecrypt:PrivateKey 不是同一对 RSA 密钥");
+                    }
+                }
+                catch (Exception ex) when (ex is CryptographicException or FormatException)
+                {
+                    violations.Add("ApiDecrypt RSA 密钥格式无效（私钥必须为 PKCS#8，公钥必须为 SPKI，且内容须为 Base64）");
+                }
             }
         }
 
@@ -115,11 +143,27 @@ public static class SecretGovernance
 
         if (configuration.GetValue("ApiDecrypt:Enabled", false))
         {
-            // 私钥缺失属结构性违规（已在 FindStructuralViolations 拦截），此处只判定"示例密钥上生产"
             var privateKey = configuration["ApiDecrypt:PrivateKey"];
-            if (!string.IsNullOrWhiteSpace(privateKey) && privateKey.Length < MinimumRsaPrivateKeyLength)
+            if (!string.IsNullOrWhiteSpace(privateKey))
             {
-                violations.Add("ApiDecrypt:PrivateKey 疑似开发用 1024 位示例密钥（生产要求 2048 位及以上）");
+                try
+                {
+                    using var rsa = RSA.Create();
+                    rsa.ImportPkcs8PrivateKey(Convert.FromBase64String(privateKey), out _);
+                    if (rsa.KeySize < MinimumProductionRsaKeySize)
+                    {
+                        violations.Add($"ApiDecrypt:PrivateKey 密钥长度不足（生产要求 {MinimumProductionRsaKeySize} 位及以上）");
+                    }
+
+                    if (IsDevelopmentRsaPrivateKey(rsa))
+                    {
+                        violations.Add("ApiDecrypt:PrivateKey 仍为仓库示例密钥对");
+                    }
+                }
+                catch (Exception ex) when (ex is CryptographicException or FormatException)
+                {
+                    // 格式问题已由结构性校验报告，这里不重复追加。
+                }
             }
         }
 
@@ -133,6 +177,12 @@ public static class SecretGovernance
         return violations;
     }
 
+    private static bool IsDevelopmentRsaPrivateKey(RSA rsa)
+    {
+        var fingerprint = SHA256.HashData(rsa.ExportPkcs8PrivateKey());
+        return fingerprint.AsSpan().SequenceEqual(Convert.FromHexString(DevelopmentRsaPrivateKeySha256));
+    }
+
     /// <summary>
     /// 启动期校验：结构性违规在任何环境都抛异常；示例值违规在非 Development/Local 且未显式放行时抛异常。
     /// 异常消息含逐项原因与整改方式。
@@ -144,7 +194,8 @@ public static class SecretGovernance
         {
             throw new InvalidOperationException(
                 $"密钥配置不完整（环境 {environmentName}）：{string.Join("；", structural)}。" +
-                "请通过环境变量或 user-secrets 注入签名密钥（Jwt__IssuerSigningKey，至少 32 字节）。");
+                "请通过环境变量或 user-secrets 注入签名密钥（Jwt__IssuerSigningKey，至少 32 字节）；"
+                + "接口加解密启用时还需注入格式正确且配对的 PKCS#8 私钥与 SPKI 公钥。");
         }
 
         // Local 为本地调试环境（显式 opt-in），与 Development 同等放行仓库示例密钥

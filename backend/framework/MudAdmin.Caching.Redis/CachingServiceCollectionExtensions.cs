@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Caching;
@@ -38,6 +39,7 @@ public static class CachingServiceCollectionExtensions
         // 二级缓存（L1 内存 + L2 IDistributedCache，宿主注册 Redis backplane 后自动接入）：
         // 数据权限部门子树等读多写少场景使用；TryAdd 语义，宿主重复注册无副作用
         services.AddHybridCache();
+        services.AddSingleton<IDistributedCache, RedisDistributedCache>();
         services.AddSingleton<IRateLimiter, RedisRateLimiter>();
 
         // 就绪探针：Redis 可用性

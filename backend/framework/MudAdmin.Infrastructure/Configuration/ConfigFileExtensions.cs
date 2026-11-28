@@ -49,20 +49,27 @@ public static class ConfigFileExtensions
     /// 即可读到新值（<c>optional: true</c> 只影响首次加载）。注册时必须开启 <c>reloadOnChange</c>，
     /// 否则运行期重载不会重新读盘。
     /// </remarks>
-    public static void AddMudAdminInstallConfiguration(this ConfigurationManager configuration, string? contentRoot = null)
+    /// <param name="configFile">可选的自定义安装配置文件路径；相对路径按内容根解析。</param>
+    public static void AddMudAdminInstallConfiguration(this ConfigurationManager configuration, string? contentRoot = null,
+        string? configFile = null)
     {
-        configuration.AddJsonFile(ResolveInstallConfigPath(contentRoot), optional: true, reloadOnChange: true);
+        configuration.AddJsonFile(ResolveInstallConfigPath(contentRoot, configFile), optional: true, reloadOnChange: true);
         configuration.AddEnvironmentVariables();
     }
 
     /// <summary>
-    /// 安装期配置文件的唯一路径（内容根下的绝对路径，文件不存在也返回该路径）。
-    /// 安装向导写入（<c>InstallOptions.ConfigFile</c>）与配置源加载必须共用它，避免"写一处、读另一处"。
+    /// 安装期配置文件的唯一路径：未指定时取内容根下的约定文件名，指定时按内容根解析相对路径。
+    /// 配置源注册与安装向导写入必须共用它，避免出现"写 A 文件、监听 B 文件"的静默失效。
     /// </summary>
-    public static string ResolveInstallConfigPath(string? contentRoot)
+    public static string ResolveInstallConfigPath(string? contentRoot, string? configFile = null)
     {
         var root = string.IsNullOrWhiteSpace(contentRoot) ? AppContext.BaseDirectory : contentRoot;
-        return Path.Combine(Path.GetFullPath(root), InstallFileName);
+        if (string.IsNullOrWhiteSpace(configFile))
+        {
+            return Path.Combine(Path.GetFullPath(root), InstallFileName);
+        }
+
+        return Path.GetFullPath(configFile, Path.GetFullPath(root));
     }
 
     /// <summary>
