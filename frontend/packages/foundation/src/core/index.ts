@@ -14,4 +14,5 @@ export * from './utils/state-handler.js';
 export * from './utils/to.js';
 export * from './utils/tree.js';
 export * from './utils/unique.js';
+export * from './utils/url.js';
 export * from './utils/util.js';

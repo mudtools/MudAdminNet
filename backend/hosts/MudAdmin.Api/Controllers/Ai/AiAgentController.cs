@@ -23,40 +23,40 @@ namespace MudAdmin.Api.Controllers.Ai;
 public sealed class AiAgentController(IMediator mediator) : ControllerBase
 {
     [HttpGet("list")]
-    [OperLog("AI 智能体", BusinessType.Other, Action = "查询智能体列表", Target = "AI 智能体")]
+    [OperLog("AI 智能体", BusinessType.Query, Action = "查询智能体列表", Target = "AI 智能体")]
     [RequirePermission("ai:agent:query")]
     public async Task<R<PageResult<SysAiAgentVo>>> List([FromQuery] SysAiAgentQueryBo query,
         [FromQuery] PageQuery page, [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiAgentPageQuery(page, query, keyword), ct));
 
     [HttpGet("{id:long}")]
-    [OperLog("AI 智能体", BusinessType.Other, Action = "查询智能体详情", Target = "AI 智能体", TargetRouteKey = "id")]
+    [OperLog("AI 智能体", BusinessType.Query, Action = "查询智能体详情", Target = "AI 智能体", TargetRouteKey = "id")]
     [RequirePermission("ai:agent:query")]
     public async Task<R<SysAiAgentVo?>> GetInfo(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiAgentQuery(id), ct));
 
     [HttpGet("config-schema")]
-    [OperLog("AI 智能体", BusinessType.Other, Action = "查询智能体配置 Schema", Target = "AI 智能体")]
+    [OperLog("AI 智能体", BusinessType.Query, Action = "查询智能体配置 Schema", Target = "AI 智能体")]
     [RequirePermission("ai:agent:query")]
     public Task<R<JsonElement>> ConfigSchema(CancellationToken ct)
         => Task.FromResult(R.Ok(AiAgentConfigSchema.Create()));
 
     [HttpGet("compare")]
-    [OperLog("AI 智能体", BusinessType.Other, Action = "对比智能体版本", Target = "AI 智能体")]
+    [OperLog("AI 智能体", BusinessType.Query, Action = "对比智能体版本", Target = "AI 智能体")]
     [RequirePermission("ai:agent:query")]
     public async Task<R<SysAiAgentVersionCompareResult>> Compare([FromQuery] long baseVersionId,
         [FromQuery] long targetVersionId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiAgentVersionCompareQuery(baseVersionId, targetVersionId), ct));
 
     [HttpGet("{agentId:long}/versions")]
-    [OperLog("AI 智能体", BusinessType.Other, Action = "查询智能体版本", Target = "AI 智能体",
+    [OperLog("AI 智能体", BusinessType.Query, Action = "查询智能体版本", Target = "AI 智能体",
         TargetRouteKey = "agentId")]
     [RequirePermission("ai:agent:query")]
     public async Task<R<IReadOnlyList<SysAiAgentVersionVo>>> Versions(long agentId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiAgentVersionsQuery(agentId), ct));
 
     [HttpGet("version/{id:long}")]
-    [OperLog("AI 智能体", BusinessType.Other, Action = "查询智能体版本详情", Target = "AI 智能体",
+    [OperLog("AI 智能体", BusinessType.Query, Action = "查询智能体版本详情", Target = "AI 智能体",
         TargetRouteKey = "id")]
     [RequirePermission("ai:agent:query")]
     public async Task<R<SysAiAgentVersionVo?>> Version(long id, CancellationToken ct)

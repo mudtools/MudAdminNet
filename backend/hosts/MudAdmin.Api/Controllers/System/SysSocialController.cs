@@ -20,7 +20,7 @@ namespace MudAdmin.Api.Controllers.System;
 public sealed class SysSocialController(IMediator mediator) : ControllerBase
 {
     /// <summary>当前用户社会化账号绑定列表（GET /system/social/list）</summary>
-    [OperLog("账号授权", BusinessType.Other, Action = "查询社交绑定", Target = "第三方账号")]
+    [OperLog("账号授权", BusinessType.Query, Action = "查询社交绑定", Target = "第三方账号")]
     [HttpGet("list")]
     public async Task<R<IReadOnlyList<SysSocialVo>>> List(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysSocialListQuery(), ct));

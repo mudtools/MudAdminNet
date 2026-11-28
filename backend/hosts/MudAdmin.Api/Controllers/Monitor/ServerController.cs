@@ -22,7 +22,7 @@ namespace MudAdmin.Api.Controllers.Monitor;
 public sealed class ServerController(IMediator mediator) : ControllerBase
 {
     /// <summary>服务节点运行信息（GET /monitor/server/info）</summary>
-    [OperLog("服务监控", BusinessType.Other, Action = "查询服务节点", Target = "服务监控")]
+    [OperLog("服务监控", BusinessType.Query, Action = "查询服务节点", Target = "服务监控")]
     [HttpGet("info")]
     [RequirePermission("monitor:admin:list")]
     public async Task<R<ServerInfoVo>> Info(CancellationToken ct)

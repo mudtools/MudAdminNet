@@ -31,7 +31,7 @@ public sealed class SysBillRuleController(
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询规则（GET /system/billRule/list）</summary>
-    [OperLog("单据规则", BusinessType.Other, Action = "查询单据规则列表", Target = "单据规则")]
+    [OperLog("单据规则", BusinessType.Query, Action = "查询单据规则列表", Target = "单据规则")]
     [HttpGet("list")]
     [RequirePermission("system:billRule:list")]
     public async Task<R<PageResult<SysBillRuleVo>>> List(
@@ -42,21 +42,21 @@ public sealed class SysBillRuleController(
             new GetSysBillRulePageQuery(page, query.Keyword, query.Category, query.Status), ct));
 
     /// <summary>规则详情（GET /system/billRule/{id}）</summary>
-    [OperLog("单据规则", BusinessType.Other, Action = "查询单据规则详情", Target = "单据规则", TargetRouteKey = "id")]
+    [OperLog("单据规则", BusinessType.Query, Action = "查询单据规则详情", Target = "单据规则", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("system:billRule:query")]
     public async Task<R<SysBillRuleVo?>> GetInfo(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysBillRuleQuery(id), ct));
 
     /// <summary>规则选择器（GET /system/billRule/options；仅正常状态）</summary>
-    [OperLog("单据规则", BusinessType.Other, Action = "查询单据规则选项", Target = "单据规则")]
+    [OperLog("单据规则", BusinessType.Query, Action = "查询单据规则选项", Target = "单据规则")]
     [HttpGet("options")]
     [RequirePermission("system:billRule:query")]
     public async Task<R<IReadOnlyList<SysBillRuleOptionVo>>> Options(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysBillRuleOptionsQuery(), ct));
 
     /// <summary>计数器视图（GET /system/billRule/{id}/sequence；无流水段返回 null）</summary>
-    [OperLog("单据规则", BusinessType.Other, Action = "查询单据流水", Target = "单据规则", TargetRouteKey = "id")]
+    [OperLog("单据规则", BusinessType.Query, Action = "查询单据流水", Target = "单据规则", TargetRouteKey = "id")]
     [HttpGet("{id:long}/sequence")]
     [RequirePermission("system:billRule:query")]
     public async Task<R<SysBillRuleSequenceVo?>> Sequence(long id, CancellationToken ct)

@@ -176,10 +176,11 @@ public sealed record OperLogEvent(
 public async Task<R<object?>> ResetPwd(...)
 ```
 
-**类型映射约定**（保持 `BusinessType` 0–9 不扩展，理由见 §9）：
+**类型映射约定**（`BusinessType` 在源端 0–9 之外扩展 `Query=10`，理由见 §9）：
 
 | 动作 | BusinessType |
 | --- | --- |
+| 只读查询（GET/HEAD/OPTIONS 与以 POST 承载查询语义的端点） | `Query` |
 | 新增 / 上传 / 导入落库 | `Insert` |
 | 修改 / 状态变更 / 重置密码 / 分配角色之外的编辑 | `Update` |
 | 删除 / 批量删除 | `Delete` |
@@ -232,6 +233,7 @@ public async Task<R<object?>> ResetPwd(...)
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
+| `RecordQueries` | `false` | 是否记录只读查询；关闭时查询请求不进入采集与发布链路 |
 | `CaptureResponse` | `true` | 总开关；关闭后一律不记响应体 |
 | `MaxParamChars` | `2000` | 请求体上限（≤2000，受列宽约束） |
 | `MaxResultChars` | `512` | 成功响应体上限 |
@@ -383,9 +385,9 @@ public async Task<R<object?>> ResetPwd(...)
 
 ## 9. 风险与取舍
 
-- **不扩展 `sys_oper_type` 字典**：`InstallSeedData.DictData` 的主键按声明顺序连续生成，在 `sys_oper_type` 中间插入新值会让后续所有字典项主键漂移，违反"已安装库字典主键不漂移"约束；且新增值需后端枚举、字典种子、前端展示三端同步。细粒度语义改由 `oper_action` 承载，粗分类保持源端 0–9，跨端兼容性最好。
+- **`sys_oper_type` 扩展 `10=查询`（修订）**：源端把查询归入 `Other`，导致 `business_type` 长期为 0，列表类型列与筛选失去区分能力（查询与「连通性测试」等杂项混在一起）。现扩展 `BusinessType.Query=10` 与字典项「查询」，三端同时生效（前端读字典渲染，不需要改页面）。为不违反「已安装库字典主键不漂移」约束，该字典项不插进 `sys_oper_type` 组内（该组 ID 由 `id++` 连续生成），而是在 `DictData` 列表末尾用显式 ID `1761601000000000900` 追加；原 0–9 及后续所有字典项主键保持不变，运行期补种按 ID 幂等识别。
 - **不做应用内归档**：OSS provider 可能未启用（默认本地磁盘），归档会把敏感参数外送；运营侧数据库备份 + 导出已能满足留存诉求，应用内只负责"按期清理"。
-- **查询日志体量**：页面每次加载会触发多条 GET（`getInfo` / `getRouters` / 字典查询等），`sys_oper_log` 写量与访问量线性相关；操作日志/登录日志页自身查询会产生自放大。保留期 180 天 + `OperLogCleanJob` 兜底；若写量成为瓶颈，再按 `written` / `skipped` 指标评估抽样或异步批写，不预先牺牲审计完整性。
+- **查询日志体量**：页面每次加载会触发多条 GET（`getInfo` / `getRouters` / 字典查询等），`sys_oper_log` 写量与访问量线性相关，操作日志/登录日志页自身查询还会自放大。现由 `Logs:OperLog:RecordQueries`（默认 `false`）直接关闭查询落库，审计只保留写操作（与本节最初「只有写操作产生日志」的定位一致）；需要「谁查了什么」时按部署开启，并同步评估保留期与索引。`skipped{reason="query-disabled"}` 指标可观测跳过量。
 - **不做批量异步写**：当前单条 INSERT 无压力，批写引入丢日志与顺序问题；以 `written` / `write_failed` 指标作为后续决策依据。
 - **CodeFirst 加列/加索引**：项目未发布，自动同步无数据风险；生产环境首次升级需评估 `ALTER TABLE` 窗口（文档见部署章节）。
 - **前端表格宽度**：新增三列后 10 列在 1366px 下需横向滚动，列宽按 §4.6 固定并保留"操作"列 fixed right。
@@ -394,7 +396,7 @@ public async Task<R<object?>> ResetPwd(...)
 
 ## 10. 验收清单
 
-- [x] 业务查询产生「模块 · 动作」日志并带脱敏查询串；安装/验证码/SSE 等豁免端点零写入（I1）——`OperLogPipelineTests.动作级标注的查询请求应记录并采集查询串`、`OperLogDeclarationArchitectureTests.查询接口必须动作级声明业务类型与动作`。
+- [x] 查询与写操作按 `Query` / `Insert`… 分型；`RecordQueries=true` 时业务查询产生「模块 · 动作」日志并带脱敏查询串，默认（`false`）查询零写入；安装/验证码/SSE 等豁免端点零写入（I1）——`OperLogPipelineTests.动作级标注的查询请求应记录并采集查询串`、`OperLogMiddlewareTests.查询记录关闭时只读请求不落库`、`OperLogDeclarationArchitectureTests.查询接口必须动作级声明业务类型与动作`。
 - [x] 每条写操作日志具备模块 / 动作 / 类型 / 对象 / 追踪 ID（I2、I3）。
 - [x] 导出端点不再写入二进制 `json_result`（I4）——`二进制导出端点应记录动作但不采集响应体`；超过旁路缓冲的响应整体放弃采集（不写半截 JSON）。
 - [x] `token` / `secret` / `apiKey` / `Authorization` 等字段落库为 `******`（I4）。

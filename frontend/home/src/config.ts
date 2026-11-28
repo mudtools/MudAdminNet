@@ -21,7 +21,7 @@ export const BIZ_SSE_ENABLE =
 export const ENTRY_TARGETS = {
   admin: {
     clientId: CLIENT_IDS.admin,
-    label: '管理端',
+    label: '平台管理端',
     url: import.meta.env.VITE_BIZ_ADMIN_ENTRY_URL ?? '/admin/',
   },
   app: {

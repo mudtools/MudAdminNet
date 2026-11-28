@@ -1,5 +1,5 @@
 import { defineOverridesPreferences } from '@/core/preferences';
-import { ADMIN_APP_NAME } from '@mud/core/branding';
+import { ADMIN_APP_NAME, ADMIN_APP_SUFFIX } from '@mud/core/branding';
 import defaultAvatar from '@mud/ui/default-avatar';
 
 /**
@@ -15,10 +15,10 @@ import defaultAvatar from '@mud/ui/default-avatar';
  * !!! Por favor, borre la caché de localStorage después de cambiar la configuración
  * !!! Veuillez effacer le cache localStorage après avoir modifié la configuration
  * !!! Bitte leeren Sie den localStorage-Cache nach Änderung der Konfiguration
- * !!! Si prega di cancellare la cache di localStorage dopo aver modificato la configurazione
+ * !!! Si prega di cancellare la cache di localStorage dopo aver cambiato la configurazione
  * !!! Пожалуйста, очистите кэш localStorage после изменения конфигурации
  * !!! Por favor, limpe o cache do localStorage após alterar a configuração
- * !!! Vui lòng xóa bộ nhớ cache localStorage sau khi thay đổi cấu hình
+ * !!! Vui lòng xóa bộ nhớ cache sau khi thay đổi cấu hình
  * !!! โปรดล้างแคช localStorage หลังจากเปลี่ยนการกำหนดค่า
  * !!! Harap bersihkan cache localStorage setelah mengubah konfigurasi
  * !!! يرجى مسح ذاكرة التخزين المؤقت localStorage بعد تغيير التكوين
@@ -37,6 +37,10 @@ export const overridesPreferences = defineOverridesPreferences({
      * 在这里设置应用标题
      */
     name: ADMIN_APP_NAME,
+    /**
+     * 端类型作为侧边栏 Logo 第二行副标题
+     */
+    subtitle: ADMIN_APP_SUFFIX,
     /**
      * 不支持modal模式 需要改动的地方太多
      * 1. 正常重新登录后不会再触发接口请求 即触发登录超时的页面为空数据

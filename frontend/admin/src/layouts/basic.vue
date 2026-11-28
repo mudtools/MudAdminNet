@@ -1,17 +1,19 @@
 <script lang="ts" setup>
 import type { CSSProperties } from 'vue';
 
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { issueBizEntryTicket } from '@/api';
 import { preferences, usePreferences } from '@/core/preferences';
 import { useWatermark } from '@/hooks';
 import { $t } from '@/locales';
+import { runtime } from '@/runtime';
 import { useAuthStore, useUserStore } from '@/stores';
-import { openWindow } from '@/utils';
+import { openWindow, resolveAssetUrl } from '@/utils';
 import { useVersionUpdate } from '@/utils/check-update';
 import { UserOutlined } from '@antdv-next/icons';
+import { getBrandTexts, loadBrandSettings } from '@mud/core/branding';
 import { GITEE_LINK } from '@mud/foundation';
 import { GiteeIcon, LayoutGrid } from '@mud/ui/icons';
 import { Badge, message, Watermark } from 'antdv-next';
@@ -67,7 +69,10 @@ const menus = computed(() => {
 });
 
 const avatar = computed(() => {
-  return userStore.userInfo?.avatarUrl || preferences.app.defaultAvatar;
+  return (
+    resolveAssetUrl(userStore.userInfo?.avatarUrl) ||
+    preferences.app.defaultAvatar
+  );
 });
 
 async function handleEnterBiz() {
@@ -132,6 +137,17 @@ watch(
 );
 // 检测版本更新
 useVersionUpdate();
+
+// 登录后按系统参数覆盖品牌名与端类型（读取失败时保持构建期默认值）
+onMounted(() => {
+  void loadBrandSettings((key) =>
+    runtime.http.get<string>(`/system/config/configKey/${key}`),
+  ).then(() => {
+    const { name, subtitle } = getBrandTexts('admin');
+    preferences.app.subtitle = subtitle;
+    preferences.app.name = `${name} ${subtitle}`;
+  });
+});
 </script>
 
 <template>

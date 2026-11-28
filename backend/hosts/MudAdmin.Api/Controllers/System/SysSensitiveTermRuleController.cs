@@ -29,7 +29,7 @@ public sealed class SysSensitiveTermRuleController(
     TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>分页查询规则列表</summary>
-    [OperLog("敏感词规则", BusinessType.Other, Action = "查询敏感词规则", Target = "敏感词规则")]
+    [OperLog("敏感词规则", BusinessType.Query, Action = "查询敏感词规则", Target = "敏感词规则")]
     [HttpGet("list")]
     [RequirePermission("system:sensitiveTerm:list")]
     public async Task<R<PageResult<SysSensitiveTermRuleVo>>> List(
@@ -42,7 +42,7 @@ public sealed class SysSensitiveTermRuleController(
         => R.Ok(await mediator.Send(new GetSysSensitiveTermRulePageQuery(page, term, alias, enabled, keyword), ct));
 
     /// <summary>规则详情</summary>
-    [OperLog("敏感词规则", BusinessType.Other, Action = "查询敏感词规则详情", Target = "敏感词规则",
+    [OperLog("敏感词规则", BusinessType.Query, Action = "查询敏感词规则详情", Target = "敏感词规则",
         TargetRouteKey = "ruleId")]
     [HttpGet("{ruleId:long}")]
     [RequirePermission("system:sensitiveTerm:query")]

@@ -29,7 +29,7 @@ namespace MudAdmin.Api.Controllers.System;
 public sealed class SysDictDataController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询字典数据列表（GET /system/dict/data/list）</summary>
-    [OperLog("字典数据", BusinessType.Other, Action = "查询字典数据列表", Target = "字典数据")]
+    [OperLog("字典数据", BusinessType.Query, Action = "查询字典数据列表", Target = "字典数据")]
     [HttpGet("list")]
     [RequirePermission("system:dict:list")]
     public async Task<R<PageResult<SysDictDataVo>>> List(
@@ -55,7 +55,7 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     }
 
     /// <summary>根据字典编码获取字典数据详细信息（GET /system/dict/data/{dictCode}）</summary>
-    [OperLog("字典数据", BusinessType.Other, Action = "查询字典数据详情", Target = "字典数据", TargetRouteKey = "dictCode")]
+    [OperLog("字典数据", BusinessType.Query, Action = "查询字典数据详情", Target = "字典数据", TargetRouteKey = "dictCode")]
     [HttpGet("{dictCode:long}")]
     [RequirePermission("system:dict:query")]
     public async Task<R<SysDictDataVo?>> GetInfo(long dictCode, CancellationToken ct)
@@ -65,7 +65,7 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     /// 根据字典类型查询字典数据信息（GET /system/dict/data/type/{dictType}；源端无权限注解，
     /// 缓存优先 sys_dict:{type}，未命中查询并回填；无数据返回空列表）。
     /// </summary>
-    [OperLog("字典数据", BusinessType.Other, Action = "查询字典数据", Target = "字典数据", TargetRouteKey = "dictType")]
+    [OperLog("字典数据", BusinessType.Query, Action = "查询字典数据", Target = "字典数据", TargetRouteKey = "dictType")]
     [HttpGet("type/{dictType}")]
     public async Task<R<IReadOnlyList<SysDictDataVo>>> DictType(string dictType, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetDictDataByTypeQuery(dictType), ct));

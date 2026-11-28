@@ -29,7 +29,7 @@ namespace MudAdmin.Api.Controllers.Monitor;
 public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询登录日志（GET /monitor/loginInfo/list）</summary>
-    [OperLog("登录日志", BusinessType.Other, Action = "查询登录日志", Target = "登录日志")]
+    [OperLog("登录日志", BusinessType.Query, Action = "查询登录日志", Target = "登录日志")]
     [HttpGet("list")]
     [RequirePermission("monitor:logininfo:list")]
     public async Task<R<PageResult<SysLoginInfoVo>>> List(

@@ -22,7 +22,7 @@ namespace MudAdmin.Api.Controllers.Monitor;
 public sealed class SysUserOnlineController(IMediator mediator) : ControllerBase
 {
     /// <summary>在线用户列表（GET /monitor/online/list；ipaddr/userName 精确过滤）</summary>
-    [OperLog("在线用户", BusinessType.Other, Action = "查询在线用户", Target = "在线用户")]
+    [OperLog("在线用户", BusinessType.Query, Action = "查询在线用户", Target = "在线用户")]
     [HttpGet("list")]
     [RequirePermission("monitor:online:list")]
     public async Task<R<PageResult<SysUserOnlineVo>>> List([FromQuery] string? ipaddr,
@@ -30,7 +30,7 @@ public sealed class SysUserOnlineController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysOnlineUserPageQuery(ipaddr, userName, keyword), ct));
 
     /// <summary>当前登录用户的在线设备（GET /monitor/online）</summary>
-    [OperLog("在线用户", BusinessType.Other, Action = "查询我的在线设备", Target = "在线用户")]
+    [OperLog("在线用户", BusinessType.Query, Action = "查询我的在线设备", Target = "在线用户")]
     [HttpGet]
     [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<PageResult<SysUserOnlineVo>>> GetInfo(CancellationToken ct)

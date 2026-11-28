@@ -23,7 +23,7 @@ public sealed class AiToolController(IMediator mediator) : ControllerBase
 {
     /// <summary>工具清单 + 可授权角色（GET /ai/tool/list）</summary>
     [HttpGet("list")]
-    [OperLog("AI 工具", BusinessType.Other, Action = "查询工具清单", Target = "AI 工具",
+    [OperLog("AI 工具", BusinessType.Query, Action = "查询工具清单", Target = "AI 工具",
         IsSaveResponseData = false)]
     [RequirePermission("ai:tool:list")]
     public async Task<R<AiToolListResult>> List(CancellationToken ct)

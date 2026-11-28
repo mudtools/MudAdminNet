@@ -24,7 +24,7 @@ namespace MudAdmin.Api.Controllers.Ai;
 public sealed class AiSessionController(IMediator mediator) : ControllerBase
 {
     /// <summary>会话列表（GET /ai/session/list；按最后消息时间倒序分页）</summary>
-    [OperLog("AI 助手", BusinessType.Other, Action = "查询会话列表", Target = "AI 会话",
+    [OperLog("AI 助手", BusinessType.Query, Action = "查询会话列表", Target = "AI 会话",
         IsSaveResponseData = false)]
     [HttpGet("list")]
     public async Task<R<PageResult<AiSessionSummaryItem>>> List([FromQuery] int pageNum = 1,
@@ -32,7 +32,7 @@ public sealed class AiSessionController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetAiSessionListQuery(pageNum, pageSize), ct));
 
     /// <summary>会话轮次（GET /ai/session/{sessionId}/turns；beforeSeq 向上翻页）</summary>
-    [OperLog("AI 助手", BusinessType.Other, Action = "查询会话轮次", Target = "AI 会话",
+    [OperLog("AI 助手", BusinessType.Query, Action = "查询会话轮次", Target = "AI 会话",
         TargetRouteKey = "sessionId", IsSaveResponseData = false)]
     [HttpGet("{sessionId}/turns")]
     public async Task<R<AiSessionTurnsResult>> Turns([FromRoute] string sessionId,
