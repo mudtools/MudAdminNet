@@ -463,7 +463,11 @@ internal static class InstallSeedData
         new(1761700000000000007L, "账号自助-密码最大错误次数", "sys.account.maxRetryCount", "5",
             Remark: "连续密码错误达到该次数后锁定账号"),
         new(1761700000000000008L, "账号自助-账号锁定时长", "sys.account.lockTime", "10",
-            Remark: "账号锁定时长（分钟），unlock 端点可即时解锁")
+            Remark: "账号锁定时长（分钟），unlock 端点可即时解锁"),
+        new(1761700000000000010L, "品牌-应用名称", "sys.brand.name", "MudAdmin.net",
+            Remark: "侧边栏/登录页展示的品牌名称，三端共用；前端以构建期默认值兜底"),
+        new(1761700000000000011L, "品牌-平台类型", "sys.brand.platform", "",
+            Remark: "平台类型副标题；留空时各端使用内置默认（管理端/业务平台端/APP端）")
     ];
 
     // —— 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口） ——

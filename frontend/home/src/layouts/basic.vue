@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { NotificationItem } from '@mud/shell/widgets';
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { preferences } from '@/core/preferences';
@@ -9,6 +9,7 @@ import { runtime } from '@/runtime';
 import { createPushSync } from '@/services/push-sync';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { MessageOutlined, UserOutlined } from '@antdv-next/icons';
+import { getBrandTexts, loadBrandSettings } from '@mud/core/branding';
 import { LockScreen, Notification, UserDropdown } from '@mud/shell/widgets';
 import { Badge, message, notification } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -114,6 +115,17 @@ onBeforeUnmount(() => {
 async function handleLogout() {
   await authStore.signOut(false);
 }
+
+// 登录后按系统参数覆盖品牌名与端类型（读取失败时保持构建期默认值）
+onMounted(() => {
+  void loadBrandSettings((key) =>
+    runtime.http.get<string>(`/system/config/configKey/${key}`),
+  ).then(() => {
+    const { name, subtitle } = getBrandTexts('biz');
+    preferences.app.subtitle = subtitle;
+    preferences.app.name = `${name} ${subtitle}`;
+  });
+});
 </script>
 
 <template>
@@ -141,9 +153,6 @@ async function handleLogout() {
     </template>
     <template #lock-screen>
       <LockScreen :avatar @to-login="handleLogout" />
-    </template>
-    <template #logo-text>
-      <span class="hidden sm:inline">{{ preferences.app.name }}</span>
     </template>
   </ShellBasicLayout>
 </template>

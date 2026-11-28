@@ -143,7 +143,10 @@ class PreferenceManager {
     const mergedPreference = merge(
       {},
       {
-        app: { name: this.initialPreferences.app.name },
+        app: {
+          name: this.initialPreferences.app.name,
+          subtitle: this.initialPreferences.app.subtitle ?? '',
+        },
         logo: {
           source: this.initialPreferences.logo.source,
           sourceDark:

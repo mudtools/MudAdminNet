@@ -63,6 +63,18 @@ const sidebarThemeSub = computed(() => {
   return dark ? 'dark' : 'light';
 });
 
+/**
+ * 侧边栏 Logo 主标题：从应用全称中剥离端类型后缀，
+ * 实现「品牌名 + 端类型」两行展示，避免单行被截断。
+ */
+const logoTitle = computed(() => {
+  const { name, subtitle } = preferences.app;
+  if (!subtitle) {
+    return name;
+  }
+  return name.replace(subtitle, '').trim() || name;
+});
+
 const headerTheme = computed(() => {
   return isDark.value ? 'dark' : 'light';
 });
@@ -269,7 +281,8 @@ const headerSlots = computed(() => {
         :collapsed="logoCollapsed"
         :src="preferences.logo.source"
         :src-dark="preferences.logo.sourceDark"
-        :text="preferences.app.name"
+        :subtitle="preferences.app.subtitle"
+        :text="logoTitle"
         :theme="logoTheme"
         @click="clickLogo"
       >
@@ -355,7 +368,8 @@ const headerSlots = computed(() => {
       <VbenLogo
         v-if="preferences.logo.enable"
         :fit="preferences.logo.fit"
-        :text="preferences.app.name"
+        :subtitle="preferences.app.subtitle"
+        :text="logoTitle"
         :theme="sidebarThemeSub"
       >
         <template v-if="$slots['logo-text']" #text>

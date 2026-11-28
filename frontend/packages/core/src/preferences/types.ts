@@ -156,6 +156,8 @@ interface AppPreferences {
   loginExpiredMode: LoginExpiredModeType;
   /** 应用名 */
   name: string;
+  /** 应用副标题（品牌端类型，展示在侧边栏 Logo 第二行） */
+  subtitle?: string;
   /** 偏好设置按钮位置 */
   preferencesButtonPosition: PreferencesButtonPositionType;
   /**

@@ -1,4 +1,5 @@
 import { defineOverridesPreferences } from '@/core/preferences';
+import { BIZ_APP_SUFFIX } from '@mud/core/branding';
 
 import { BIZ_APP_NAME, BIZ_HOME_PATH } from './config';
 
@@ -16,6 +17,7 @@ export const overridesPreferences = defineOverridesPreferences({
     locale: 'zh-CN',
     loginExpiredMode: 'page',
     name: BIZ_APP_NAME,
+    subtitle: BIZ_APP_SUFFIX,
   },
   navigation: {
     split: false,

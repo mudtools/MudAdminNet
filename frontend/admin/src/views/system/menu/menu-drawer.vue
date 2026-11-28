@@ -16,7 +16,7 @@ import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import { DictEnum, FORM_LABEL_COL, MENU_DOMAINS } from '@mud/foundation';
 import { VbenIcon } from '@mud/ui/icons';
 import { useClipboard } from '@vueuse/core';
 import { Checkbox, Form, FormItem, RadioGroup, Skeleton } from 'antdv-next';
@@ -25,12 +25,15 @@ import JsonEditorVue from 'json-editor-vue';
 import { menuTypeOptions } from './data';
 
 interface ModalProps {
+  /** 新增时的默认域（跟随当前页签或父行），缺省管理端 */
+  domain?: string;
   id?: number | string;
   record?: FormData;
   update?: boolean;
 }
 
-const emit = defineEmits<{ reload: [] }>();
+/** 保存后回传该记录所属域，供列表按域落位 */
+const emit = defineEmits<{ reload: [domain?: string] }>();
 
 const isUpdate = ref(false);
 const title = computed(() => {
@@ -44,12 +47,12 @@ type FormData = Partial<Menu> & {
   queryParam?: string;
 };
 
-function getDefaultValues(): FormData {
+function getDefaultValues(domain?: null | string): FormData {
   return {
     activeMenu: '',
     businessAppId: undefined,
     component: '',
-    domain: 'admin',
+    domain: domain ?? MENU_DOMAINS.admin,
     ext: '',
     icon: '',
     isCache: 'Y',
@@ -192,6 +195,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     loading.value = true;
 
     const {
+      domain: defaultDomain,
       id,
       record: importRecord,
       update,
@@ -200,8 +204,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
 
     if (importRecord) {
       // 导入配置: 仅取表单已知字段(白名单)预填, 清空主键, 走新增流程
-      await setupMenuSelect();
-      const defaults = getDefaultValues();
+      const defaults = getDefaultValues(importRecord.domain ?? defaultDomain);
       const picked: FormData = {};
       for (const key of Object.keys(defaults) as (keyof FormData)[]) {
         if (importRecord[key] !== undefined) {
@@ -213,18 +216,26 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
         ...picked,
         menuId: undefined,
       };
+      // 先定域再建树：上级菜单树按当前域的裁剪，顺序不能反
+      await setupMenuSelect();
     } else if (id) {
-      formData.value.parentId = id;
       if (update) {
         // 先取详情再建树：上级菜单树按详情里的域裁剪，顺序不能反（否则 biz 菜单会拿到 admin 树）
         const record = await menuInfo(id);
         formData.value = {
-          ...getDefaultValues(),
+          ...getDefaultValues(record.domain ?? defaultDomain),
           ...record,
+        };
+      } else {
+        // 子菜单不能跨域：默认域跟随父行
+        formData.value = {
+          ...getDefaultValues(defaultDomain),
+          parentId: id,
         };
       }
       await setupMenuSelect();
     } else {
+      formData.value = getDefaultValues(defaultDomain);
       // 加载菜单树选择
       await setupMenuSelect();
     }
@@ -253,7 +264,7 @@ async function handleConfirm() {
     const data = cloneDeep(formData.value);
     await (isUpdate.value ? menuUpdate(data) : menuAdd(data));
     resetInitialized();
-    emit('reload');
+    emit('reload', formData.value.domain);
     drawerApi.close();
   } catch (error) {
     console.error(error);

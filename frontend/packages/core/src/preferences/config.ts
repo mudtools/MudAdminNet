@@ -31,6 +31,7 @@ const defaultPreferences: Preferences = {
     loginExpiredMode: 'page',
     name: BRAND_NAME,
     preferencesButtonPosition: 'auto',
+    subtitle: '',
     watermark: false,
     watermarkContent: '',
     zIndex: 200,
