@@ -38,7 +38,14 @@ async function generateRoutesByBackend(
     const normalizePageMap: ComponentRecordType = {};
 
     for (const [key, value] of Object.entries(pageMap)) {
-      normalizePageMap[normalizeViewPath(key)] = value;
+      const viewPath = normalizeViewPath(key);
+      normalizePageMap[viewPath] = value;
+      // 调用方注册的 key 可能不带扩展名（如共享包页面 `workflow/start/index`），
+      // 而下方查表时会统一补 `.vue`；两种形式都登记，避免匹配不到而静默回退成
+      // NotFoundComponent——表现是路由能进、整页却是 404，排查成本很高。
+      normalizePageMap[
+        viewPath.endsWith('.vue') ? viewPath.slice(0, -4) : `${viewPath}.vue`
+      ] = value;
     }
 
     let routes = convertRoutes(menuRoutes, layoutMap, normalizePageMap);

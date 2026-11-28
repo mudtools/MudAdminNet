@@ -64,14 +64,40 @@ public class LoginWelcomeNotifierTests
         var cache = TicketCache("1");
         var (notifier, push) = Build(cache);
 
-        await notifier.TryDeliverAsync(1);
+        await notifier.TryDeliverAsync(1, "mud-admin-2026");
 
         await push.Received(1).PublishMessageAsync(
             Arg.Is<PushDto>(dto => IsWelcomeTo(dto, 1)
                                    && dto.Payload.Message == "晚上好，欢迎登录 MudAdmin.net"),
             Arg.Any<CancellationToken>());
-        await cache.Received(1).TakeAsync<string>(CacheConstants.WelcomeTicketKey + "1",
+        await cache.Received(1).TakeAsync<string>(CacheConstants.WelcomeTicket("mud-admin-2026", 1),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 只能消费当前客户端的票据()
+    {
+        var cache = TicketCache("1");
+        var (notifier, _) = Build(cache);
+
+        await notifier.TryDeliverAsync(1, "mud-biz-2026");
+
+        // 票据键按客户端隔离：业务端只读业务端键，管理端票据不会被顺带消费
+        await cache.Received(1).TakeAsync<string>(CacheConstants.WelcomeTicket("mud-biz-2026", 1),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 客户端标识缺失时不得触碰票据()
+    {
+        var cache = TicketCache("1");
+        var (notifier, push) = Build(cache);
+
+        await notifier.TryDeliverAsync(1, null);
+
+        // 无法定位客户端时宁可不推送，也不能消费掉其他端的票据
+        await cache.DidNotReceive().TakeAsync<string>(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await push.DidNotReceive().PublishMessageAsync(Arg.Any<PushDto>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -79,7 +105,7 @@ public class LoginWelcomeNotifierTests
     {
         var (notifier, push) = Build(TicketCache(null));
 
-        await notifier.TryDeliverAsync(1);
+        await notifier.TryDeliverAsync(1, "mud-admin-2026");
 
         await push.DidNotReceive().PublishMessageAsync(Arg.Any<PushDto>(), Arg.Any<CancellationToken>());
     }
@@ -89,8 +115,8 @@ public class LoginWelcomeNotifierTests
     {
         var (notifier, push) = Build(TicketCache("1"));
 
-        await notifier.TryDeliverAsync(1);
-        await notifier.TryDeliverAsync(1);
+        await notifier.TryDeliverAsync(1, "mud-admin-2026");
+        await notifier.TryDeliverAsync(1, "mud-admin-2026");
 
         await push.Received(1).PublishMessageAsync(Arg.Any<PushDto>(), Arg.Any<CancellationToken>());
     }
@@ -103,7 +129,7 @@ public class LoginWelcomeNotifierTests
             .Returns<Task<string?>>(_ => throw new InvalidOperationException("缓存不可用"));
         var (notifier, push) = Build(cache);
 
-        await notifier.TryDeliverAsync(1);
+        await notifier.TryDeliverAsync(1, "mud-admin-2026");
 
         await push.DidNotReceive().PublishMessageAsync(Arg.Any<PushDto>(), Arg.Any<CancellationToken>());
     }
@@ -113,7 +139,7 @@ public class LoginWelcomeNotifierTests
     {
         var (notifier, push) = Build(TicketCache("1"));
 
-        await notifier.TryDeliverAsync(1);
+        await notifier.TryDeliverAsync(1, "mud-admin-2026");
 
         // 不拼接用户名/昵称/IP（源端文案同样只有时段 + 系统名），避免昵称等个人信息进入推送帧
         await push.Received(1).PublishMessageAsync(
