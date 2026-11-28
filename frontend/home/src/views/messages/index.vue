@@ -335,6 +335,7 @@ onMounted(loadMessages);
 
 <template>
   <Page
+    content-class="flex min-h-0 flex-1 flex-col gap-3"
     description="查看最近 30 天的公告、系统通知与工作流消息"
     title="消息中心"
   >
@@ -353,9 +354,16 @@ onMounted(loadMessages);
       </div>
     </template>
 
-    <Alert v-if="loadError" :message="loadError" show-icon type="error" />
+    <Alert
+      v-if="loadError"
+      class="shrink-0"
+      :message="loadError"
+      show-icon
+      type="error"
+    />
 
     <Tabs
+      class="shrink-0"
       :active-key="activeCategory"
       :items="categoryTabs"
       @change="handleCategoryChange"
@@ -363,10 +371,10 @@ onMounted(loadMessages);
 
     <section
       aria-label="消息列表"
-      class="rounded-xl border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]"
+      class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]"
     >
       <div
-        class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ant-color-border-secondary)] p-4"
+        class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--ant-color-border-secondary)] p-4"
       >
         <Checkbox
           v-model:checked="allUnreadSelected"
@@ -390,17 +398,23 @@ onMounted(loadMessages);
         </Button>
       </div>
 
-      <Spin :spinning="loading">
-        <Empty
-          v-if="!loading && !loadError && messages.length === 0"
-          :description="`暂无${categoryLabels[activeCategory]}`"
-          :image="Empty.PRESENTED_IMAGE_SIMPLE"
-          class="py-12"
-        />
+      <div class="min-h-0 flex-1 overflow-y-auto">
         <div
-          v-else-if="messages.length > 0"
-          class="divide-y divide-[var(--ant-color-border-secondary)]"
+          v-if="loading && messages.length === 0"
+          class="flex min-h-full items-center justify-center"
         >
+          <Spin />
+        </div>
+        <div
+          v-else-if="!loadError && messages.length === 0"
+          class="flex min-h-full items-center justify-center py-12"
+        >
+          <Empty
+            :description="`暂无${categoryLabels[activeCategory]}`"
+            :image="Empty.PRESENTED_IMAGE_SIMPLE"
+          />
+        </div>
+        <div v-else class="divide-y divide-[var(--ant-color-border-secondary)]">
           <article
             v-for="item in messages"
             :key="item.messageId"
@@ -469,11 +483,11 @@ onMounted(loadMessages);
             </div>
           </article>
         </div>
-      </Spin>
+      </div>
 
       <div
         v-if="hasMore || pageNum > 1"
-        class="flex justify-end border-t border-[var(--ant-color-border-secondary)] p-4"
+        class="flex shrink-0 justify-end border-t border-[var(--ant-color-border-secondary)] p-4"
       >
         <Pagination
           :current="pageNum"
