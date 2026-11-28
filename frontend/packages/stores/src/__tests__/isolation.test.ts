@@ -2,13 +2,13 @@ import { createApp as createVueApp, nextTick } from 'vue';
 
 import { createMemoryStorage, RuntimeSession } from '@mud/core';
 import { defaultPreferences } from '@mud/core/preferences';
-import { createPinia, setActivePinia } from 'pinia';
+import { createPinia, defineStore, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAccessStore } from '../access.js';
 import { useDictStore } from '../dict.js';
 import { useGlobalLoadingStore } from '../loading.js';
-import { installStores } from '../setup.js';
+import { installStores, resetPiniaStores } from '../setup.js';
 import { createTabbarStore } from '../tabbar.js';
 import { useUserStore } from '../user.js';
 
@@ -164,5 +164,26 @@ describe('shared stores', () => {
     expect(tabStorageA.getItem('biz-core-tabbar')).toBeNull();
     expect(tabStorageB.getItem('biz-core-tabbar')).toContain('workspace');
     expect(tabStorageB.getItem('admin-core-tabbar')).toBeNull();
+  });
+
+  it('setup store 抛错不得中断整轮重置', () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    // 先注册未实现 $reset 的 setup store：pinia 会对它抛错，后续 store 仍须被重置
+    const useBroken = defineStore('probe-setup-without-reset', () => ({
+      flag: true,
+    }));
+    useBroken();
+    const useProbe = defineStore('probe-options', {
+      state: () => ({ token: 'initial' }),
+    });
+    const probe = useProbe();
+    probe.token = 'changed';
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(() => resetPiniaStores(pinia)).not.toThrow();
+    expect(probe.token).toBe('initial');
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });

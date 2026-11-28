@@ -182,6 +182,24 @@ describe('业务端认证会话', () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
+  it('本地状态清理失败仍应返回登录页', async () => {
+    mocks.resetAllStores.mockImplementation(() => {
+      throw new Error('store reset failed');
+    });
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    await expect(useAuthStore().signOut()).resolves.toBe(true);
+
+    expect(mocks.resetRoutes).toHaveBeenCalledOnce();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      path: '/auth/login',
+      query: { redirect: '%2Fmessages' },
+    });
+    consoleError.mockRestore();
+  });
+
   it('服务端退出前先停止监听，避免撤销广播触发二次清理', async () => {
     await expect(useAuthStore().signOut()).resolves.toBe(true);
 
@@ -207,6 +225,11 @@ describe('业务端认证会话', () => {
     expect(mocks.resetRoutes).toHaveBeenCalledTimes(2);
     expect(mocks.resetAllStores).toHaveBeenCalledTimes(2);
     expect(mocks.replace).toHaveBeenCalledWith({ path: '/auth/login' });
+  });
+
+  it('auth store 必须提供可用的 $reset，避免退出时中断整轮重置', () => {
+    const authStore = useAuthStore();
+    expect(() => authStore.$reset()).not.toThrow();
   });
 
   it('初始化失败不得把后续跳转失败误报为票据错误', async () => {
