@@ -16,9 +16,15 @@ import { normalizeBusinessFormPath, openBusinessForm } from './business-form';
 
 defineOptions({ name: 'WorkflowTaskPage' });
 
-withDefaults(defineProps<{ title?: string; view: Component }>(), {
-  title: '任务',
-});
+withDefaults(
+  defineProps<{
+    description?: string;
+    icon?: string;
+    title?: string;
+    view: Component;
+  }>(),
+  { title: '任务' },
+);
 
 const router = useRouter();
 const { hasAccess } = useWorkflowContext();
@@ -67,7 +73,7 @@ function handleSubmit(
 </script>
 
 <template>
-  <Page :title="title">
+  <Page :description="description" :icon="icon" :title="title">
     <component :is="view" @open-business="handleOpenBusiness">
       <template #filters="{ draft, reset, search }">
         <SearchForm

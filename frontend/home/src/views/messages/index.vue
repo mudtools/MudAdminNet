@@ -10,6 +10,7 @@ import {
   getMessageBox,
   markMessageRead as markMessageReadRequest,
 } from '@/api/system/message';
+import { CheckOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DescriptionsCard, Page } from '@mud/ui/business';
 import {
   Alert,
@@ -350,6 +351,7 @@ onMounted(loadMessages);
           :loading="loading"
           @click="loadMessages"
         >
+          <template #icon><ReloadOutlined /></template>
           刷新
         </Button>
       </div>
@@ -363,17 +365,17 @@ onMounted(loadMessages);
       type="error"
     />
 
-    <Tabs
-      class="shrink-0"
-      :active-key="activeCategory"
-      :items="categoryTabs"
-      @change="handleCategoryChange"
-    />
-
     <section
       aria-label="消息列表"
       class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]"
     >
+      <Tabs
+        class="message-tabs shrink-0"
+        :active-key="activeCategory"
+        :items="categoryTabs"
+        @change="handleCategoryChange"
+      />
+
       <div
         class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--ant-color-border-secondary)] p-4"
       >
@@ -391,6 +393,7 @@ onMounted(loadMessages);
           :loading="batchMarking"
           @click="batchMarkSelected"
         >
+          <template #icon><CheckOutlined /></template>
           批量已读{{
             selectedUnreadIds.length > 0
               ? `（${selectedUnreadIds.length}）`
@@ -556,3 +559,23 @@ onMounted(loadMessages);
     </Drawer>
   </Page>
 </template>
+
+<style scoped>
+/*
+ * 标签栏与工作区背景融合：
+ * 标签栏位于消息卡片顶部，作为卡片标题区，背景继承卡片色（--ant-color-bg-container），
+ * 与页面头部、列表区域同色；antd 默认的 16px 下外边距与 1px 底部分隔线会把标题区
+ * 从卡片上割裂出来，这里一并去掉，让标签栏与列表融为一体。
+ */
+.message-tabs :deep(.ant-tabs-nav) {
+  /* antd 的 resetComponent 会把 .ant-tabs 的 padding 重置为 0，
+   * 外部 Tailwind 的 px-4 会被其 CSS-in-JS 覆盖，故内边距直接写在 nav 上。 */
+  padding-inline: 16px;
+  margin: 0;
+  background: transparent;
+}
+
+.message-tabs :deep(.ant-tabs-nav::before) {
+  border-bottom: none;
+}
+</style>

@@ -7,5 +7,10 @@ defineOptions({ name: 'BizTaskWaiting' });
 </script>
 
 <template>
-  <WorkflowTaskPage :view="TaskWaitingView" title="待办任务" />
+  <WorkflowTaskPage
+    :view="TaskWaitingView"
+    description="处理分配给您的审批任务，按提交时间优先办理"
+    icon="icon-[lucide--list-todo]"
+    title="待办任务"
+  />
 </template>

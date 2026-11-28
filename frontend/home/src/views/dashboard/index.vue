@@ -30,6 +30,11 @@ const greeting = computed(
     `您好，${userStore.userInfo?.realName || userStore.userInfo?.username || '用户'}`,
 );
 
+/** 页头副标题：问候 + 页面用途，与其它业务页保持「说明本页能做什么」的口径 */
+const pageDescription = computed(
+  () => `${greeting.value}，这里汇总您的待办任务、最新公告与可用应用`,
+);
+
 function formatTime(value?: null | string) {
   if (!value) {
     return '';
@@ -122,7 +127,11 @@ onMounted(refreshAll);
 </script>
 
 <template>
-  <Page :description="greeting" title="工作台">
+  <Page
+    :description="pageDescription"
+    icon="icon-[lucide--layout-dashboard]"
+    title="工作台"
+  >
     <template #extra>
       <Button :loading="loadingApps || loadingSummary" @click="refreshAll">
         刷新

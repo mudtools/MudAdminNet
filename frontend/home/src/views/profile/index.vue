@@ -74,5 +74,9 @@ const provider: ProfileProvider = {
 </script>
 
 <template>
-  <ProfilePage :provider="provider" />
+  <ProfilePage
+    :provider="provider"
+    description="查看与维护您的账号资料、安全设置与第三方账号绑定"
+    icon="icon-[lucide--user-round]"
+  />
 </template>

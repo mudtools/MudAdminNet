@@ -7,5 +7,10 @@ defineOptions({ name: 'BizTaskCopy' });
 </script>
 
 <template>
-  <WorkflowTaskPage :view="TaskCopyView" title="我的抄送" />
+  <WorkflowTaskPage
+    :view="TaskCopyView"
+    description="查看抄送给您的审批，随时了解流程进展"
+    icon="icon-[lucide--copy]"
+    title="我的抄送"
+  />
 </template>
