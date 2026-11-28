@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v2.0（2026-11-27，v1.0 经产品/架构/程序/测试四视角审查后重写；M1~M4 已实施，见 §7.1） |
+| 文档版本 | v2.1（2026-11-28，v2.0 实施后复核复验并修复 6 处缺陷，见 §7.2） |
 | 文档状态 | 代码已落地：后端五套测试 + 前端 lint/typecheck/test:unit 全绿；仅剩浏览器/真机验收（M5） |
 | 文档定位 | 三端拆分后菜单管理与角色权限管理的现状诊断、方案修订与实施计划 |
 | 产品依据 | `docs/frontend-split-implementation-plan.md` v2.2（F0~F4 已落地，三端已拆分） |
@@ -130,7 +130,7 @@ getRouters → clientid → ClientPolicy.RequireEnabled（缺失/停用一律拒
 | **P2-3** | 跨端兑换重建会话不重算权限集合 | `EntryExchangeHandler.cs:64-70` | 随 P0-1 修复自然解决，需测试锁定 |
 | **P2-4** | 冗余/死代码：`roleDataScope` 无调用、`SysRoleBo.MenuIds/DeptIds` 三用途重载、新增角色时 `ReplaceMenusAsync` 恒空、`treeselect` 无消费方 | 见 §0.2 E1/E7 | 拆分接口后与旧代码并存，双真相源 |
 
-> 实施状态：上表 P0/P1/P2 已全部随 §7 闭环（P2-3 由 P0-1 修复自然解决）；`treeselect` 按 B2 保留并补 `domain` 参数（源契约 1:1，不删端点）。
+> 实施状态：上表 P0/P1/P2 已全部随 §7 闭环（P2-3 由 P0-1 修复自然解决）；`treeselect` 按 B2 保留并补 `domain` 参数（源契约 1:1，不删端点）。v2.1 复核在 P2-4（死代码）与前端行为上补修 6 项，见 §7.2。
 
 ---
 
@@ -171,7 +171,7 @@ PUT /system/role/data-scope { roleId, dataScope, deptCheckStrictly, deptIds, ver
 | --- | --- | --- | --- |
 | B1 | `ILoginUserBuilder.BuildAsync` 参数更名 `clientKey`→`clientId`；注入 `IClientPolicyReader`；菜单查询加 `m.Domain == domain`；`DataScopeRoleMap` 同步只取本域；超管 `*:*:*` 不变 | `MudAdmin.Identity/LoginUserBuilder.cs` | 客户端解析失败返回 null（会话刷新→撤销）；参数语义即 token 里的 clientid |
 | B2 | `GetSysMenuTreeSelectQuery` 增加 `Domain`，透传 `LoadAsync` | `Application/System/SysMenuQueries.cs`、`ReadModels/System/SysMenuQueryHandlers.cs`、`SysMenuController.Treeselect` | 与 `list` 口径对齐（端点当前无消费方，仅契约一致性） |
-| B3 | `GetRoleMenuTreeSelectQuery` 增加 `Domain`（必填），树与 `checkedKeys` 均按域裁剪 | 同上 + `ISysMenuReader.GetRoleMenuIdsAsync(roleId, menuCheckStrictly, domain)` | 授权弹窗每页签一次调用 |
+| B3 | `GetRoleMenuTreeSelectQuery` 增加 `Domain`（必填），树与 `checkedKeys` 均按域裁剪；缺失/非法域直接拒绝（不得退化为全端混排树） | 同上 + `ISysMenuReader.GetRoleMenuIdsAsync(roleId, menuCheckStrictly, domain)` | 授权弹窗每页签一次调用；服务端强校验见 §7.2 R1 |
 | B4 | 拆接口：`PUT /system/role/menus`（`SysRoleMenusBo`）、`PUT /system/role/data-scope`（`SysRoleDataScopeBo`）；删除 `PUT /system/role/permission` 与 `UpdateSysRolePermissionCommand`；两接口返回 `R<int>`（新 version） | `SysRoleController.cs`、`SysRoleCommands.cs`、`SysRoleDtos.cs` | 均为 `ITransactionalCommand`；授权后仍 `RefreshByRoleAsync` |
 | B5 | `ISysRoleRepository.ReplaceMenusAsync(roleId, domain, menuIds)`：只删目标域关联后插入 | `SysRoleRepository.cs` | `sys_menu.domain` 为真相源，关联表不加列 |
 | B6 | 域一致性校验：`ISysMenuReader.CountInDomainAsync(menuIds, domain)`，数量不符 → `ServiceException("包含不属于该域的菜单")` | `SysMenuReader.cs`、`SysRoleCommands.cs` | 防前端越域提交 |
@@ -186,7 +186,7 @@ PUT /system/role/data-scope { roleId, dataScope, deptCheckStrictly, deptIds, ver
 
 | # | 端/包 | 改造 | 说明 |
 | --- | --- | --- | --- |
-| F1 | admin | `role-auth-modal` 改为一级三页签（管理端菜单 / 业务端菜单 / 数据权限），每页签独立数据源与独立保存；保存成功后回写 `version`；关闭前对未保存页签提示 | 树已单域，不再需要"所属域"列徽标（单域树里是噪音） |
+| F1 | admin | `role-auth-modal` 改为一级三页签（管理端菜单 / 业务端菜单 / 数据权限），每页签独立数据源与独立保存；保存成功后回写 `version`；关闭前对未保存页签提示（按页签脏标记，见 §7.2 R2） | 树已单域，不再需要"所属域"列徽标（单域树里是噪音） |
 | F2 | admin | `backMenuToVbenMenu` 前置过滤 `menu.domain !== 'admin'`，与 home 对齐 | 消除 P1-2 |
 | F3 | admin | 菜单抽屉上级树按当前表单域拉取（`menuList({ domain })`，切域重载）；菜单列表搜索增加"所属域" | 复用后端既有 `list?domain=`，零后端改动 |
 | F4 | contracts | 新增 `RouteMenu`/`RouteMeta` 契约，admin `api/core/menu.ts` 与 home `api/core/menu.ts` 同步引用；home 删除幻影字段 `menuId/menuName/menuType/parentId` | DB 实体 `Menu` 保持在 admin，不合并 |
@@ -239,13 +239,13 @@ PUT /system/role/data-scope { roleId, dataScope, deptCheckStrictly, deptIds, ver
 ### M4 APP 入口目录
 
 - [x] F6/F7/F8 + 后端 B8（端点 `[ClientAccess("admin,biz","pc,app")]` + app 种子 `access_path` 放行 `getRouters`）。
-- [x] 测试：`workspace-entries.test.ts`（映射/未映射告警/非 Mobile 跳过/同页去重/空授权）、`deep-link.test.ts`（PC 路径别名 + 未映射拒绝）、`session-controller.test.ts`（超管通配与逐项判断）。
+- [x] 测试：`workspace-entries.test.ts`（映射/未映射告警/非 Mobile 跳过/同页去重/空授权）、`deep-link.test.ts`（PC 路径别名 + 未映射拒绝）、`session-controller.test.ts`（超管通配与逐项判断）、`messages-view.test.ts`（深链未命中给出提示且不跳转，见 §7.2 R3）。
 
 **退出**：APP 首页入口由角色授权驱动；无权限入口不出现；消息点击可解释。
 
 ### M5 收口
 
-- [x] 后端全量套件 + 前端 `pnpm lint` + `typecheck` + `test:unit` 本地全绿。
+- [x] 后端全量套件 + 前端 `pnpm lint` + `typecheck` + `test:unit` 本地全绿（2026-11-28 复验，见 §7.2）。
 - [ ] 浏览器/真机验收：admin 分域授权 → biz 登录只见业务菜单与权限码 → APP 登录只见授权入口 → 跨端票据切换权限集合各自正确。
 - [x] 回填本文件勾选状态。
 
@@ -261,10 +261,31 @@ PUT /system/role/data-scope { roleId, dataScope, deptCheckStrictly, deptIds, ver
 | B6 域校验 | `ISysMenuReader.CountInDomainAsync` 取代原 `CountExistingAsync`（唯一调用点已随接口拆分迁移），错误文案"包含不存在、已删除或不属于该域的菜单"。 |
 | B7 投影 | `SysRoleVo.AuthorizedDomains`，列表与详情共用 `SysRoleDomainProjection.FillAsync`（单条聚合查询，无 N+1）。 |
 | B9 清理 | 新增角色不再写 `sys_role_menu`（前端从未提交 menuIds）；`roleSetPermissions`、`roleDataScope` 死方法删除，数据权限改走 `roleSetDataScope`。 |
-| F1 UX | 一级三页签，每个页签内嵌"保存本页签"按钮；弹窗底部确认仅关闭，未保存改动由既有 `useBeforeCloseDiff` 提示。 |
+| F1 UX | 一级三页签，每个页签内嵌"保存本页签"按钮；弹窗底部确认仅关闭，未保存改动由 `useBeforeCloseDiff` 提示（v2.1 起比较函数改为按页签脏标记，见 §7.2 R2）。 |
 | F4 契约 | 新增 `@mud/contracts` 的 `RouteMenu`/`RouteMenuMeta`；admin 的 `Menu` 扩展它并收窄必填字段，home 的 `BizMenu` 改为别名并删除幻影字段（`menuId/menuName/menuType/parentId`）与失效的 `menuType === 'F'` 判断。 |
 | 基线 diff | `openapi.baseline.json` 重写时顺带纳入此前已存在但基线缺失的条目（`POST /system/module-seed/demo-data`、`DemoDataResultVo`、`InstallExecuteBo.demoData` 等）。这些属"允许新增"范围，非本次接口变更；一并纳入是为消除基线落后于代码的漂移。 |
-| 未覆盖 | 浏览器/真机端到端验收（M5 第二项）需在具备 MySQL/Redis 的环境执行；本次本地仅完成自动化门禁。
+| 未覆盖 | 浏览器/真机端到端验收（M5 第二项）需在具备 MySQL/Redis 的环境执行；本次本地仅完成自动化门禁。 |
+
+---
+
+## 7.2 v2.0 复核发现与修复（2026-11-28）
+
+复核口径：逐条比对 §4 后端清单与 §5 前端清单的落点、读写链路闭环、门禁实际执行结果。B1~B10 / F1~F9 主体均已落地，以下 6 处属"文档声称已完成但行为不符"的缺陷，本次全部修复。
+
+| # | 缺陷 | 影响 | 修复 |
+| --- | --- | --- | --- |
+| R1 | `roleMenuTreeselect` 的 `domain` 声明可空，缺省时静默返回**全端混排树** | 与 B3"必填"不符：直连接口或漏传参数的客户端仍可绕过"按域勾选"，P0-2 的核心问题会被重新打开 | `GetRoleMenuTreeSelectQueryHandler` 校验 `domain ∈ {admin, biz}`，否则 `ServiceException("菜单所属域非法")`；用例 `授权树缺少或非法域应拒绝`（null / 空串 / mobile） |
+| R2 | 授权弹窗用**整表单快照 + 保存后 `markInitialized()`** 判断未保存改动 | ① 仅切换页签（懒加载回填勾选集合）就被判定"有未保存改动"，正常关闭也弹确认；② 保存 A 页签后整体基线被重置，B 页签的真实改动不再提示，直接丢失 | 改为**按页签脏标记**（管理端菜单 / 业务端菜单 / 关联模式 / 数据权限各一笔）：`MenuSelectTable` 新增 `change` 事件，仅在用户勾选、全选、切换关联时上报，回显与程序化设置不上报；保存只清理本页签（关联模式随菜单页签落库） |
+| R3 | F8 只做了 PC→APP 路径别名，未映射消息点击后**静默无反应** | 与 F8"由消息页给出'该消息在当前端不可打开'提示"不符 | 消息页在解析失败且消息带路径时 `showToast('该消息在当前端不可打开')`；新增 `messages-view.test.ts` 用例（断言提示且不跳转） |
+| R4 | APP 首页"客户端"单元格仍硬编码 `mud-app-2026` | F5（clientId 常量收敛）遗漏点，改 clientId 需多点同步 | 改用 `APP_CLIENT_ID`（`@/config`） |
+| R5 | `role-modal.vue` 仍以 `menuIds: []` / `deptIds: []` 随基础信息提交 | B9 残留：后端已删除这两个字段，前端保留死字段易被误读为"编辑角色会清空授权" | 删除字段定义与默认值，表单只提交基础信息 + `version` |
+| R6 | `pnpm lint` 实际未通过：`role/data.tsx` JSX 属性顺序报错 1 处、4 个文件 prettier 偏差 | 与 M5"lint 全绿"不符，门禁形同失效 | 修正 `Tag` 属性顺序；按 prettier 格式化 `admin/src/api/system/{menu,role}/index.ts`、`role-auth-modal.vue`、`app/src/workspace/entries.ts` |
+
+复核确认无误的部分：B1 按域装配（登录 / `RefreshByUserAsync` / 票据兑换 / refresh 四条重建路径均经 `BuildAsync`，未登记或停用客户端返回 null→撤销）、B4 两接口均回传新 version、B5 只删目标域关联、B6 域校验文案、B7 列表与详情共用单次聚合查询、B8 端点与 app 种子双放行、B10 契约基线（旧 `/permission` 已消失）、F2 递归域过滤、F3 上级树按域重载 + 列表域筛选、F4 契约统一（home 幻影字段已删）、F6 入口映射与去重、F7 超管通配。
+
+门禁结果（2026-11-28）：后端 `UnitTests` 1270 / `ArchTests` 83 / `ContractTests` 119 / `Modules.Demo.Tests` 27 / `Modules.Workflow.Tests` 762 / 离线 `IntegrationTests` 257 全绿；前端 `pnpm lint` 0 error、`pnpm typecheck` 全包通过、`pnpm test:unit` 各包通过（admin 297 / app 71 / home 56 / packages 汇总 288）。
+
+> 本地 `pnpm test:unit` 以默认并发执行时，多个子包会同时清理同一 vitest 缓存目录而触发沙箱的批量删除拦截（`SAFE_DELETE_BULK_CONFIRM_REQUIRED`），属环境限制而非用例失败；串行 `pnpm -r --workspace-concurrency=1 test:unit` 可全绿复现。
 
 ---
 
@@ -272,10 +293,10 @@ PUT /system/role/data-scope { roleId, dataScope, deptCheckStrictly, deptIds, ver
 
 | 层次 | 必测项 | 执行 |
 | --- | --- | --- |
-| 单元（后端） | 按域装配 / 按域替换 / 域校验 601 / 树域裁剪 / 超管不变 / 数据权限独立 / 两接口版本回传 | `dotnet test tests/MudAdmin.UnitTests` |
+| 单元（后端） | 按域装配 / 按域替换 / 域校验 601 / 树域裁剪 / 授权树域参数必填 / 超管不变 / 数据权限独立 / 两接口版本回传 | `dotnet test tests/MudAdmin.UnitTests` |
 | 契约 | 新端点 OpenAPI 增量、删除端点守护、权限目录无新增 | `dotnet test tests/MudAdmin.ContractTests` |
 | 架构 | 分层依赖、种子权限覆盖 | `dotnet test tests/MudAdmin.ArchTests` |
-| 单元/组件（前端） | admin 路由域过滤（含递归子节点）、数据权限提交载荷（非自定义清空/关联补父/独立原样）、APP 入口映射与去重、深链别名、`hasPermission` 通配 | `pnpm test:unit` |
+| 单元/组件（前端） | admin 路由域过滤（含递归子节点）、数据权限提交载荷（非自定义清空/关联补父/独立原样）、APP 入口映射与去重、深链别名、深链未命中提示、`hasPermission` 通配 | `pnpm test:unit` |
 | 集成（离线） | 会话刷新后按端重算、票据兑换目标端权限 | AGENTS.md 离线清单 |
 | 浏览器/真机 | 三端登录 → 授权变更 → 在线会话即时刷新（`RefreshByRoleAsync`） | 人工验收 |
 

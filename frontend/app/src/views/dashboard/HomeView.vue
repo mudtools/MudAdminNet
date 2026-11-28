@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Cell, CellGroup, Icon, Tag } from '@/adapters/mobile-ui';
 import ErrorState from '@/components/ErrorState.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import {
   useAppEventBus,
@@ -146,7 +147,7 @@ onUnmounted(() => {
     <section class="panel">
       <h3>应用信息</h3>
       <CellGroup inset>
-        <Cell title="客户端" value="mud-app-2026" />
+        <Cell title="客户端" :value="APP_CLIENT_ID" />
         <Cell
           title="会话命名空间"
           :value="network.source === 'native' ? 'APP 独立存储' : 'H5 独立存储'"

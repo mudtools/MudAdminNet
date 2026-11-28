@@ -27,15 +27,14 @@ const title = computed(() => {
   return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
 });
 
-type FormData = Partial<Role> & {
-  deptIds?: (number | string)[];
-  menuIds?: (number | string)[];
-};
+/**
+ * 角色基础信息表单：菜单授权与数据权限已拆到「权限」弹窗按域提交（PUT /system/role/menus、
+ * PUT /system/role/data-scope），这里不再携带 menuIds/deptIds。
+ */
+type FormData = Partial<Role>;
 
 function getDefaultValues(): FormData {
   return {
-    deptIds: [],
-    menuIds: [],
     remark: '',
     roleId: undefined,
     roleKey: '',
@@ -84,8 +83,6 @@ const [BasicModal, modalApi] = useVbenModal({
       const record = await roleInfo(id);
       formData.value = {
         ...getDefaultValues(),
-        deptIds: [],
-        menuIds: [],
         remark: record.remark ?? '',
         roleId: record.roleId,
         roleKey: record.roleKey,

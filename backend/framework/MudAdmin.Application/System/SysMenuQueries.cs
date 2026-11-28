@@ -31,7 +31,8 @@ public sealed record GetSysMenuTreeSelectQuery(
 
 /// <summary>
 /// 角色菜单树（对应源 GET /system/menu/roleMenuTreeselect/{roleId}；checkedKeys + menus）。
-/// Domain 为授权页签所属域：树与 checkedKeys 同时按域裁剪，另一域授权不进入该页签。
+/// Domain 为授权页签所属域（admin/biz，必填）：树与 checkedKeys 同时按域裁剪，另一域授权不进入该页签；
+/// 缺失或非法域直接拒绝，禁止退化为全端混排树。
 /// </summary>
 public sealed record GetRoleMenuTreeSelectQuery(long RoleId, string? Domain = null) : IQuery<SysRoleMenuTreeVo>;
 

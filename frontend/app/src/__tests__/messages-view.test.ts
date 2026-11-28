@@ -6,6 +6,7 @@ import MessagesView from '@/views/messages/MessagesView.vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  deepLink: vi.fn(),
   markMessageRead: vi.fn(),
   messages: vi.fn(),
   off: vi.fn(),
@@ -42,7 +43,7 @@ vi.mock('@/components/PageHeader.vue', async () => {
   return { default: defineComponent({ render: () => null }) };
 });
 vi.mock('@/native/deep-link', () => ({
-  mobileDeepLink: () => null,
+  mobileDeepLink: mocks.deepLink,
 }));
 
 vi.mock('@/utils/inject', () => ({
@@ -60,7 +61,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 
-function message(isRead: boolean): MobileMessage {
+function message(isRead: boolean, path: null | string = null): MobileMessage {
   return {
     category: 'notice',
     content: '消息内容',
@@ -68,7 +69,7 @@ function message(isRead: boolean): MobileMessage {
     isRead,
     message: '消息摘要',
     messageId: '9007199254740993',
-    path: null,
+    path,
     title: '消息标题',
     type: 'message',
   };
@@ -87,6 +88,8 @@ function mountView() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // 默认：消息不带可跳转路径（深链解析必然失败）
+  mocks.deepLink.mockReturnValue(null);
 });
 
 afterEach(() => {
@@ -149,5 +152,24 @@ describe('移动端消息中心已读状态', () => {
       root.querySelector('.message-card')?.classList.contains('unread'),
     ).toBe(true);
     expect(mocks.showToast).toHaveBeenCalledWith('标记已读失败，请稍后重试');
+  });
+
+  it('深链未映射时给出可解释提示且不跳转', async () => {
+    mocks.messages.mockResolvedValueOnce({
+      hasMore: false,
+      items: [message(true, '/workflow/task/myDocument')],
+      unreadCount: 0,
+    });
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.message-card')).not.toBeNull(),
+    );
+
+    root.querySelector<HTMLButtonElement>('.message-card')?.click();
+    await vi.waitFor(() =>
+      expect(mocks.showToast).toHaveBeenCalledWith('该消息在当前端不可打开'),
+    );
+
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 });

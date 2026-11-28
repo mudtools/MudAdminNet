@@ -11,6 +11,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.FrontendSplit;
 
@@ -126,6 +127,18 @@ public sealed class SysRoleDomainAuthorizationTests : IDisposable
 
         Assert.Equal([BizLeafId], biz.CheckedKeys.ToArray());
         Assert.Equal("我的任务", Assert.Single(biz.Menus).Label);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("mobile")]
+    public async Task 授权树缺少或非法域应拒绝(string? domain)
+    {
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await TreeHandler().Handle(new GetRoleMenuTreeSelectQuery(RoleId, domain), CancellationToken.None));
+
+        Assert.Equal("菜单所属域非法", ex.Message);
     }
 
     [Fact]

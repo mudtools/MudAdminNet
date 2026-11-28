@@ -59,7 +59,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysMenuTreeSelectQuery(menu.MenuName, menu.Visible, menu.Status,
             menu.MenuType, menu.ParentId, menu.Domain), ct));
 
-    /// <summary>加载对应角色菜单列表树（GET /system/menu/roleMenuTreeselect/{roleId}?domain=；按域裁剪树与勾选集合）</summary>
+    /// <summary>加载对应角色菜单列表树（GET /system/menu/roleMenuTreeselect/{roleId}?domain=；domain 必填，按域裁剪树与勾选集合）</summary>
     [OperLog("菜单管理", BusinessType.Other, Action = "查询角色菜单树", Target = "菜单", TargetRouteKey = "roleId")]
     [HttpGet("roleMenuTreeselect/{roleId:long}")]
     [RequirePermission("system:menu:query")]

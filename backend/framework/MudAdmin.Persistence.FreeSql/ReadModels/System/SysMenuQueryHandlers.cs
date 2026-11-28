@@ -60,14 +60,21 @@ public sealed class GetRoleMenuTreeSelectQueryHandler(
 {
     public async ValueTask<SysRoleMenuTreeVo> Handle(GetRoleMenuTreeSelectQuery query, CancellationToken cancellationToken)
     {
+        // 授权树必须单域：缺省域会退化为"全端混排树"，正是按域授权要消除的口径（D6/B3）。
+        var domain = query.Domain?.Trim();
+        if (domain is not (SysMenuDomains.Admin or SysMenuDomains.Biz))
+        {
+            throw new ServiceException("菜单所属域非法");
+        }
+
         var role = await roleRepository.GetAsync(query.RoleId, cancellationToken);
         var checkedKeys = role is null
             ? []
-            : await menuReader.GetRoleMenuIdsAsync(query.RoleId, role.MenuCheckStrictly == true, query.Domain,
+            : await menuReader.GetRoleMenuIdsAsync(query.RoleId, role.MenuCheckStrictly == true, domain,
                 cancellationToken);
 
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, false, null, null, null, null, null,
-            cancellationToken, domain: query.Domain);
+            cancellationToken, domain: domain);
         return new SysRoleMenuTreeVo
         {
             CheckedKeys = checkedKeys,
