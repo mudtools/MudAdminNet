@@ -54,6 +54,7 @@ public sealed class InstallSeedDomainScopeTests
         string[] allowedRules =
         [
             "/workflow/task/pageByTaskWait", "/workflow/task/getTask/*", "/workflow/task/mobile/**",
+            "/workflow/task/startContext/*", "/workflow/task/startWorkFlow",
             "/workflow/form/upload", "/workflow/task/taskOperation/transferTask", "/workflow/task/claimTask/*",
             "/workflow/instance/pageByCurrent", "/workflow/instance/getInfo/*",
             "/workflow/designer/execute/load/*", "/workflow/designer/execute/hisLoad/*",

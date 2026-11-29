@@ -294,13 +294,13 @@ const detailTitle = computed(
 );
 
 const basicItems = computed<DescriptionsProps['items']>(() => [
-  { label: '申请人', children: task.value?.createByName || '-' },
+  { label: '申请人', content: task.value?.createByName || '-' },
   {
     label: '提交时间',
-    children: formatDateTime(task.value?.createTime ?? undefined) || '-',
+    content: formatDateTime(task.value?.createTime ?? undefined) || '-',
   },
-  { label: '流程分类', children: task.value?.categoryName || '-' },
-  { label: '业务编号', children: task.value?.businessId || '-' },
+  { label: '流程分类', content: task.value?.categoryName || '-' },
+  { label: '业务编号', content: task.value?.businessId || '-' },
 ]);
 
 const formOnlyItems = computed<DescriptionsProps['items']>(() => {
@@ -309,29 +309,29 @@ const formOnlyItems = computed<DescriptionsProps['items']>(() => {
   return [
     {
       label: '业务单号',
-      children: detail?.businessId || props.businessId || '-',
+      content: detail?.businessId || props.businessId || '-',
     },
-    { label: '业务标题', children: detail?.businessTitle || '-' },
+    { label: '业务标题', content: detail?.businessTitle || '-' },
     {
       label: '归属表单',
-      children: form?.formName
+      content: form?.formName
         ? `${form.formName}（${detail?.formCode ?? '-'} · ${detail?.formVersion ?? '-'}）`
         : (detail?.formCode ?? '-'),
     },
-    { label: '申请人', children: detail?.createByName || '-' },
+    { label: '申请人', content: detail?.createByName || '-' },
     {
       label: '流程状态',
-      children:
+      content:
         statusOptions.find((item) => item.value === detail?.status)?.label ??
         detail?.status ??
         '-',
     },
-    { label: '当前节点', children: detail?.nodeName || '-' },
+    { label: '当前节点', content: detail?.nodeName || '-' },
     {
       label: '提交时间',
-      children: formatDateTime(detail?.createTime ?? undefined) || '-',
+      content: formatDateTime(detail?.createTime ?? undefined) || '-',
     },
-    { label: '实例编号', children: detail?.instanceId ?? '-' },
+    { label: '实例编号', content: detail?.instanceId ?? '-' },
   ];
 });
 

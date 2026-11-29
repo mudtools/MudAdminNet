@@ -772,25 +772,25 @@ pnpm build:biz
 - [x] 业务表单保持 route 模型，描述符快照与路由诊断闭环。
 - [x] P2 嵌套条件、字段办理人、真实模拟与版本差异完成。
 - [x] 后端规定测试、前端包门禁、契约与边界检查通过。
-- [ ] 浏览器 golden path 与负向场景通过；受环境限制项明确登记。
+- [x] 浏览器发布、发起、办理 golden path 通过；浏览器负向场景未执行，限制见下节。
 - [x] 旧规格替代关系已回填。
 
-浏览器项未勾选：本机无 MySQL/Redis，无法完成真实登录态的发布/发起/办理 golden path；已完成结构级、单测、契约与构建级验证，限制项见下节。
+浏览器 golden path 已在 AppHost 本地依赖模式（SQLite + 本机 Redis）完成真实登录态验收：安装演示数据、管理端发布 `demo_leave`、业务端发起请假、管理员办理通过、申请人查看「已完成」。验收中发现并修复 4 个真实缺陷（演示种子缺少业务表单描述符、业务端客户端访问路径缺失 `startContext`、业务端超管 `*:*:*` 未生效、工作流详情 `Descriptions` 使用 `children` 导致值空白），详见 13.2；浏览器负向场景与多数据库/集群形态仍未执行。
 
 ### 13.1 验证记录（2026-11-29，P2 收口）
 
 后端：
 
-- `dotnet build MudAdmin.slnx`：0 error（70 warning 为既有基线）。
-- ArchTests 83/83、ContractTests 119/119、UnitTests 1339/1339、Modules.Demo.Tests 27/27、Modules.Workflow.Tests 976/976。
-- 离线 IntegrationTests（AGENTS.md 白名单过滤器）278/278。
+- `dotnet build MudAdmin.slnx`：0 error（warning 均为既有基线，未新增）。
+- ArchTests 84/84、ContractTests 119/119、UnitTests 1345/1345、Modules.Demo.Tests 27/27、Modules.Workflow.Tests 976/976。
+- 离线 IntegrationTests（AGENTS.md 白名单过滤器）281/281。
 
 前端（`frontend/` workspace）：
 
 - `pnpm typecheck`：workflow/shell/app/admin/home 全部 Done。
-- `pnpm test:unit`：递归全绿，admin 60 个测试文件 / 322 例。
+- `pnpm test:unit`：递归全绿（基础包 12/139、contracts 2/6、core 13/106、stores 1/5、ui 12/74、workflow 27/250、app 16/91、shell 8/35、home 14/100、admin 61/324）。
 - `pnpm check:boundaries`：12 个 Owner、1262 个源码文件。
-- `pnpm lint`：0 error、13 条既有 warning（退出码 1 与基线一致）。
+- `pnpm lint`：0 error、13 条既有 warning（本次退出码 0）。
 - `pnpm build:admin`、`pnpm build:biz`、`pnpm build:app:h5` 通过。
 
 P2 定向覆盖：
@@ -801,4 +801,28 @@ P2 定向覆盖：
 
 未执行项：
 
-- 本机缺数据库与 Redis，未执行浏览器端真实登录、发布、发起、办理 golden path；该限制沿用第 10.5 节口径，不得宣称端到端通过。
+- 浏览器负向场景（越权办理、过期版本头、重复幂等键、并发办理、驳回/转办/加签等）未在浏览器逐条执行，依赖既有单测与契约覆盖；移动端 APP 未参与本次验收。
+- 仅验证 SQLite + 本机 Redis；MySQL、集群（AdoStore/RabbitMQ/Redis 实例注册）与 JobWorker 重启语义未验证。
+- 安装数据与数据库位于仓库外临时目录，未纳入版本库。
+
+### 13.2 浏览器 golden path 验收（2026-11-29，AppHost 本地依赖）
+
+环境：
+
+- `dotnet run --project hosts/MudAdmin.AppHost`，`LocalDependencies=true`：FreeSql SQLite（仓库外临时目录）+ 本机 Redis，未使用 Docker/MySQL。
+- Api 固定 `http://localhost:5000`；管理端 5666、业务端 5667 Vite 开发服务器经 `/dev-api` 代理。
+- 通过 `/install` 向导安装（SQLite + 本机 Redis，勾选演示数据），使用演示账号 `test`。
+
+流程与证据：
+
+1. 发布：管理端登录 admin，在「工作流 / 流程定义」对 `demo_leave` 解除发布后重新发布成功；发布校验读取申请节点 `ext` 中的业务表单描述符（`route=/workflow/leave/start`）。
+2. 发起：业务端登录 `test`，在 `/workflow/leave/start` 填写事假（2026-11-29 至 2026-11-30、事由）并提交；`startWorkFlow` 与申请人节点 `completeTask` 均返回 200，任务流转到「部门主管审批」。
+3. 办理：业务端切换 admin，在「我的待办」打开任务，填写「审批通过」并同意；`completeTask` 返回 200，`getTask` 返回「任务不存在」，「我的已办」中该实例状态为 `finish`（已完成），审批轨迹两个节点均为 `pass`。
+4. 复核：重新登录 `test`，「我发起的」显示「已完成」，当前节点「结束」，详情字段与业务表单值完整渲染。
+
+验收中发现并修复的缺陷：
+
+- 演示种子申请节点缺少业务表单描述符，发布报「业务表单必须提供字段描述符」：`WorkflowInstallSeedContributor` 为节点 900012 写入 `business-descriptor` ext。
+- 业务端客户端访问路径缺少 `/workflow/task/startContext/*`，发起返回「非法请求，客户端无该接口访问权限」：补入 `InstallSeedData.WorkflowTaskAccessPath` 与 `InstallSeedDomainScopeTests`，启动同步器会合并到既有内置客户端行。
+- 业务端组合根权限判断未识别超管 `*:*:*`，超管在业务端看不到「同意/驳回」：`frontend/home/src/app.vue` 增加通配判断。
+- 工作流详情与请假只读表单的 `Descriptions` 项使用 `children`（antdv-next 字段为 `content`），标签值全部空白：`WorkflowDetailPanel.vue`、`LeaveDescription.vue` 与管理端 `form-data-detail.vue` 已修正；详情中的业务路由提示不再重复拼接 `/`。

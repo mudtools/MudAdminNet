@@ -42,25 +42,25 @@ const headerItems = computed<DescriptionsProps['items']>(() => {
   const item = projection.value?.item;
   if (!item) return [];
   return [
-    { key: 'flowName', label: '流程名称', children: item.flowName || '—' },
+    { key: 'flowName', label: '流程名称', content: item.flowName || '—' },
     {
       key: 'status',
       label: '流程状态',
-      children: item.flowStatusName || item.flowStatus || '—',
+      content: item.flowStatusName || item.flowStatus || '—',
     },
-    { key: 'applicant', label: '申请人', children: item.createByName || '—' },
-    { key: 'category', label: '流程分类', children: item.categoryName || '—' },
+    { key: 'applicant', label: '申请人', content: item.createByName || '—' },
+    { key: 'category', label: '流程分类', content: item.categoryName || '—' },
     {
       key: 'businessCode',
       label: '业务编号',
-      children: item.businessCode || '—',
+      content: item.businessCode || '—',
     },
     {
       key: 'createTime',
       label: '发起时间',
-      children: formatDateTime(item.createTime ?? undefined) || '—',
+      content: formatDateTime(item.createTime ?? undefined) || '—',
     },
-    { key: 'id', label: '流程实例', children: item.id },
+    { key: 'id', label: '流程实例', content: item.id },
   ];
 });
 
@@ -131,7 +131,7 @@ function openBusiness(): void {
           </div>
           <Alert
             v-if="item.formCustom !== 'Y' && item.formPath"
-            :message="`业务表单路由：/${projection.businessRoute}。组合根可通过 form 插槽注册共享或业务只读组件。`"
+            :message="`业务表单路由：${projection.businessRoute}。组合根可通过 form 插槽注册共享或业务只读组件。`"
             class="mb-3"
             show-icon
             type="info"

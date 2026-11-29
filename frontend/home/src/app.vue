@@ -11,6 +11,10 @@ defineOptions({ name: 'BizApp' });
 const accessStore = useAccessStore();
 
 function hasAccess(codes: string[]) {
+  // 与后端超管约定一致：`*:*:*` 表示全部按钮权限。
+  if (accessStore.accessCodes.includes('*:*:*')) {
+    return true;
+  }
   return codes.every((code) => accessStore.accessCodes.includes(code));
 }
 </script>

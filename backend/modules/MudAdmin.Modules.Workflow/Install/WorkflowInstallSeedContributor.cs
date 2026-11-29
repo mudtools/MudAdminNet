@@ -519,7 +519,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         // 业务页面真实路由（业务端隐藏静态路由），前端 register.ts 的 flowComponentsMap 用同一字符串作 key；
         // 定义级默认绑定落在申请人节点（开始节点的 PASS 后继）
         Node(900012L, WorkflowNodeType.Between, definitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", "0", now, createBy, createDept,
-            permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0", formPath: "/workflow/leave/start"),
+            permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0", formPath: "/workflow/leave/start",
+            ext: WorkflowDemoFormDescriptor.ApplyFormExt),
         Node(900013L, WorkflowNodeType.Between, definitionId, "manager", "部门主管审批", "450,200|450,200|0,0|0,0", "0", now, createBy, createDept,
             permissionFlag: $"role:{SystemConstants.SuperAdminRoleId}", nodeRatio: "100", ext: ManagerExt),
         Node(900014L, WorkflowNodeType.End, definitionId, "end", "结束", "600,200|600,200|0,0|0,0", "0", now, createBy, createDept,

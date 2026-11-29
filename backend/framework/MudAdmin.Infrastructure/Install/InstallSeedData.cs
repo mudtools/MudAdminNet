@@ -491,7 +491,8 @@ internal static class InstallSeedData
 
     private const string WorkflowTaskAccessPath =
         "/workflow/task/pageByTaskWait,/workflow/task/pageByTaskFinish,/workflow/task/pageByTaskCopy,"
-        + "/workflow/task/mobile/**,/workflow/task/getTask/*,/workflow/task/startWorkFlow,"
+        + "/workflow/task/mobile/**,/workflow/task/getTask/*,/workflow/task/startContext/*,"
+        + "/workflow/task/startWorkFlow,"
         + "/workflow/task/completeTask,/workflow/task/backProcess,/workflow/form/upload,"
         + "/workflow/task/taskOperation/transferTask,/workflow/task/claimTask/*,/workflow/task/ccRead/*,"
         + "/workflow/task/getNextNodeList,/workflow/task/getBackTaskNode/*/*,"
