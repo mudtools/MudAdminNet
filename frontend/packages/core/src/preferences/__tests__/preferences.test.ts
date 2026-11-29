@@ -31,13 +31,13 @@ describe('PreferenceManager', () => {
     await first.initPreferences({
       namespace: 'brand-test',
       overrides: {
-        app: { name: '旧名称' },
+        app: { defaultAvatar: '/old-avatar.svg', name: '旧名称' },
         logo: { source: '' },
         theme: { colorPrimary: '#1677ff' },
       },
     });
     first.updatePreferences({
-      app: { name: '缓存旧名称' },
+      app: { defaultAvatar: '/stale-avatar.svg', name: '缓存旧名称' },
       logo: { source: '/old-logo.svg' },
       theme: { colorPrimary: '#1476ff' },
     });
@@ -47,12 +47,14 @@ describe('PreferenceManager', () => {
     await second.initPreferences({
       namespace: 'brand-test',
       overrides: {
-        app: { name: 'MudAdmin.net 管理端' },
+        app: { defaultAvatar: '/new-avatar.svg', name: 'MudAdmin.net 管理端' },
         logo: { source: '/mud.svg' },
       },
     });
 
     expect(second.getPreferences().app.name).toBe('MudAdmin.net 管理端');
+    // 默认头像是构建期静态资源地址，历史缓存里的旧地址会 404（全站头像裂图）
+    expect(second.getPreferences().app.defaultAvatar).toBe('/new-avatar.svg');
     expect(second.getPreferences().logo.source).toBe('/mud.svg');
     expect(second.getPreferences().logo.sourceDark).toBe('/mud.svg');
     expect(second.getPreferences().theme.colorPrimary).toBe('#1476ff');

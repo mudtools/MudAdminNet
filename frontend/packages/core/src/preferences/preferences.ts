@@ -139,11 +139,14 @@ class PreferenceManager {
     );
 
     // 加载缓存的偏好设置；品牌标识由构建配置统一决定，避免历史缓存沿用旧名称或空 Logo。
+    // defaultAvatar 同样是构建期静态资源地址（dev 为 /@fs 路径、生产为带哈希的文件名），
+    // 一旦仓库迁移或重新构建，历史缓存里的旧地址必然 404，表现为全站头像裂图；必须与品牌标识一样强制覆盖。
     const cachedPreferences = (await this.loadFromCache()) || {};
     const mergedPreference = merge(
       {},
       {
         app: {
+          defaultAvatar: this.initialPreferences.app.defaultAvatar,
           name: this.initialPreferences.app.name,
           subtitle: this.initialPreferences.app.subtitle ?? '',
         },
