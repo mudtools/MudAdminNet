@@ -242,11 +242,19 @@ export function createBranch(gateway: GatewayKind, index: number): Branch {
 }
 
 export function createBranchStep(gateway: GatewayKind): BranchStep {
+  // 互斥网关默认一条待填条件 + 一条其他情况，避免初始就有两条无条件线
+  const branches =
+    gateway === 'serial'
+      ? [
+          { ...createBranch(gateway, 0), condition: 'eq@@|' },
+          createBranch(gateway, 1),
+        ]
+      : [createBranch(gateway, 0), createBranch(gateway, 1)];
   return {
     kind: 'branch',
     id: newNodeCode(),
     gateway,
-    branches: [createBranch(gateway, 0), createBranch(gateway, 1)],
+    branches,
   };
 }
 

@@ -21,8 +21,13 @@ describe('结构化表单绑定', () => {
     expect(contractBinding).toBe(binding);
   });
 
-  it('NONE 归一为 null，ONLINE/BUSINESS 去除首尾空白', () => {
+  it('NONE、null 与缺失属性都归一为无表单', () => {
     expect(normalizeFormBinding({ kind: 'NONE' })).toEqual({
+      binding: null,
+      error: null,
+    });
+    expect(normalizeFormBinding(null)).toEqual({ binding: null, error: null });
+    expect(normalizeFormBinding(undefined)).toEqual({
       binding: null,
       error: null,
     });

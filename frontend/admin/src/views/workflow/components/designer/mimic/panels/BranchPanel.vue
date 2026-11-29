@@ -135,6 +135,10 @@ function handleAdd() {
   if (block.value) editor.addBranch(block.value.id);
 }
 
+function handleAddDefault() {
+  if (block.value) editor.addDefaultBranch(block.value.id);
+}
+
 function handleRemove(branchId: string) {
   const branch = block.value?.branches.find((item) => item.id === branchId);
   const isDefault = branch?.condition !== undefined && !branch.condition.trim();
@@ -158,6 +162,14 @@ function handleRemove(branchId: string) {
 function isDefaultBranch(condition?: string): boolean {
   return condition !== undefined && !condition.trim();
 }
+
+const missingDefault = computed(
+  () =>
+    Boolean(block.value) &&
+    block.value?.gateway === 'serial' &&
+    !block.value.decision &&
+    !block.value.branches.some((branch) => isDefaultBranch(branch.condition)),
+);
 
 function handleRemoveBlock() {
   if (block.value) editor.remove(block.value.id);
@@ -214,6 +226,9 @@ function handleRemoveBlock() {
                 : `条件${index + 1}`
           }}
         </span>
+        <Tag v-if="isDefaultBranch(branch.condition)" color="blue">
+          其他情况
+        </Tag>
         <span class="bg-muted text-muted-foreground rounded px-1 text-[11px]">
           {{ block.decision ? `匹配${index + 1}` : `优先级${index + 1}` }}
         </span>
@@ -233,6 +248,14 @@ function handleRemoveBlock() {
     </div>
     <Button v-if="!editor.disabled" dashed block @click="handleAdd">
       {{ block.decision ? '添加规则' : '添加条件' }}
+    </Button>
+    <Button
+      v-if="!editor.disabled && missingDefault"
+      type="dashed"
+      block
+      @click="handleAddDefault"
+    >
+      添加其他情况分支
     </Button>
     <Button v-if="!editor.disabled" danger block @click="handleRemoveBlock">
       删除分支块

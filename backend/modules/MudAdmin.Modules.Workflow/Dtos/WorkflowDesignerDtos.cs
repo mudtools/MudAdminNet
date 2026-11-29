@@ -38,6 +38,7 @@ public sealed class DesignerSaveFormBo
 public sealed class DesignerSaveVo
 {
     public string DefinitionId { get; set; } = string.Empty;
+    /// <summary>落库后的设计修订号：新增为 0，更新为 expectedRevision + 1</summary>
     public string Revision { get; set; } = "0";
     public WorkflowFormBindingDto? FormBinding { get; set; }
     public string? FormVersionId { get; set; }

@@ -29,6 +29,7 @@ public sealed class ValidateDesignerDefinitionQueryHandler(
         try
         {
             FlowDefinitionRules.Structure(definition, nodes, skips);
+            FlowDefinitionRules.EnsureSerialGatewaysHaveDefaultBranch(nodes, skips);
             WorkflowNodeTimeout.EnsureNodesValid(nodes);
             var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
             var applyNodeCode = FlowDefinitionRules.ResolveApplyNodeCode(nodes, skips);

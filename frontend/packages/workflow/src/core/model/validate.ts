@@ -319,17 +319,25 @@ export function validateDocument(
         field: 'branch',
       });
     }
-    if (
-      step.gateway === 'serial' &&
-      !step.decision &&
-      !step.branches.some((branch) => !(branch.condition ?? '').trim())
-    ) {
-      issues.push({
-        level: 'warning',
-        message: '条件分支未设置默认条件（其他情况）',
-        stepId: step.id,
-        field: 'branch',
-      });
+    if (step.gateway === 'serial' && !step.decision) {
+      const defaultCount = step.branches.filter(
+        (branch) => !(branch.condition ?? '').trim(),
+      ).length;
+      if (defaultCount === 0) {
+        issues.push({
+          level: 'warning',
+          message: '条件分支未设置默认条件（其他情况），发布将被阻断',
+          stepId: step.id,
+          field: 'branch',
+        });
+      } else if (defaultCount > 1) {
+        issues.push({
+          level: 'warning',
+          message: `条件分支存在 ${defaultCount} 条默认条件（其他情况），只允许保留一条，发布将被阻断`,
+          stepId: step.id,
+          field: 'branch',
+        });
+      }
     }
 
     const conditions = new Set<string>();

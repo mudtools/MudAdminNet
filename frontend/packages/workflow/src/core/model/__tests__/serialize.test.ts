@@ -3,7 +3,7 @@ import type { ApprovalStep, FlowDocument } from '../types.js';
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- 测试夹具已断言结构 */
 import { describe, expect, it } from 'vitest';
 
-import { FlowParseError, parseDefinition } from '../parse.js';
+import { parseDefinition } from '../parse.js';
 import { serializeDocument } from '../serialize.js';
 import { createEmptyDocument } from '../types.js';
 
@@ -510,11 +510,11 @@ describe('serializeDocument 分支结构', () => {
       }
     });
 
-    it('序列化拒绝缺失或非法的定义级、节点级绑定', () => {
+    it('序列化容忍缺失的定义级绑定，但拒绝非法节点级绑定', () => {
       const doc = createEmptyDocument();
       const invalid = { ...doc } as unknown as FlowDocument;
       delete (invalid as Partial<FlowDocument>).formBinding;
-      expect(() => serializeDocument(invalid)).toThrow(FlowParseError);
+      expect(serializeDocument(invalid).formBinding).toBeNull();
 
       doc.steps = [
         {

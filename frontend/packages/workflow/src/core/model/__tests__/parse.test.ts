@@ -342,6 +342,15 @@ describe('parseDefinition', () => {
       ).toThrow(/formVersionId/);
     });
 
+    it('表单绑定属性缺失时按无表单解析', () => {
+      const { formBinding: _formBinding, ...withoutBinding } = emptyDef();
+
+      const document = parseDefinition(withoutBinding as DefJson);
+
+      expect(document.formBinding).toBeNull();
+      expect(serializeDocument(document).formBinding).toBeNull();
+    });
+
     it('定义级绑定缺失时阻断，不回退旧文本字段', () => {
       const def = emptyDef();
       const { formBinding: _formBinding, ...withoutBinding } = def;

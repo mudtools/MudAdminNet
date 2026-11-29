@@ -520,6 +520,37 @@ function addBranch(stepId: string) {
   }
 }
 
+function addDefaultBranch(stepId: string) {
+  if (disabled.value) return;
+  let newBranchId = '';
+  let newBranchIndex = 0;
+  commit((draft) => {
+    const step = findStep(draft.steps, stepId);
+    if (
+      !step ||
+      step.kind !== 'branch' ||
+      step.gateway !== 'serial' ||
+      step.decision ||
+      step.branches.some(isDefaultBranch)
+    ) {
+      return;
+    }
+    const branch = createBranch('serial', step.branches.length);
+    branch.name = '其他情况';
+    branch.condition = '';
+    step.branches.push(branch);
+    newBranchId = branch.id;
+    newBranchIndex = step.branches.length - 1;
+  });
+  if (newBranchId) {
+    select({
+      type: 'condition',
+      branchId: newBranchId,
+      branchIndex: newBranchIndex,
+    });
+  }
+}
+
 function isDefaultBranch(branch?: Branch): boolean {
   return Boolean(
     branch && branch.condition !== undefined && !branch.condition.trim(),
@@ -578,6 +609,7 @@ function updateBranch(branchId: string, patch: Partial<Branch>) {
 
 provide<FlowEditorContext>(FLOW_EDITOR_KEY, {
   addBranch,
+  addDefaultBranch,
   closePanel: () => {
     panelOpen.value = false;
   },
@@ -906,7 +938,7 @@ async function handleSave(): Promise<boolean> {
     applySaveResult(result);
     if (activeDraftKey.value) clearDraft(activeDraftKey.value);
     emit('saved', { id: currentId.value ?? null });
-    notify('保存成功');
+    notify(`保存成功（revision ${result.revision}）`);
     return true;
   } catch (error) {
     saveError.value =

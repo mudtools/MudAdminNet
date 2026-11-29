@@ -135,7 +135,8 @@ public sealed class SaveDesignerDefinitionCommandHandler(
         return new DesignerSaveVo
         {
             DefinitionId = definition.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Revision = (definition.DesignRevision + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            // 仓储写入时已把修订号 +1，这里必须回传落库值，否则前端下次保存会带着过期凭据
+            Revision = definition.DesignRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
             FormBinding = WorkflowFormBindingMapper.ToDto(binding),
             FormVersionId = prepared?.Version.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
             FormContentHash = prepared?.ContentHash,

@@ -209,6 +209,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
 
         // 经典画布已移除：发布同样过结构校验（模型归一/拒绝），避免历史 CLASSICS 定义被原样发布回写
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        FlowDefinitionRules.EnsureSerialGatewaysHaveDefaultBranch(nodes, skips);
         WorkflowNodeTimeout.EnsureNodesValid(nodes);
         WorkflowFormBinding.EnsureDefinitionOnlineForm(nodes, skips);
         await semanticValidator.EnsureValidAsync(nodes, skips, cancellationToken);

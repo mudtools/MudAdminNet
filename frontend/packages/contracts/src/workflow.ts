@@ -122,8 +122,8 @@ export interface DefJson {
   category?: string;
   version?: string;
   isPublish?: number;
-  /** 定义级默认绑定；缺失或非法时不得回退旧文本字段。 */
-  formBinding: null | WorkflowFormBinding;
+  /** 定义级默认绑定；null 或因全局忽略 null 而缺失的属性都表示无表单。 */
+  formBinding?: null | WorkflowFormBinding;
   /** 单调设计 revision，雪花 ID 规则同样按字符串传输。 */
   designRevision?: string;
   /** 服务端定义状态（草稿/发布/失效），不使用 isPublish 推断可编辑性。 */
@@ -166,6 +166,7 @@ export interface DesignerSaveBo {
 
 export interface DesignerSaveVo {
   definitionId: string;
+  /** 落库后的设计 revision：新增为 "0"，更新为 expectedRevision + 1；下次保存/发布必须回传该值。 */
   revision: string;
   formBinding: null | WorkflowFormBinding;
   formVersionId?: string;

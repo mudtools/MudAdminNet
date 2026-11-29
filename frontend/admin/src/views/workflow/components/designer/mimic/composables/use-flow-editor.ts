@@ -47,6 +47,7 @@ export interface FlowEditorContext {
   updateApproval: (id: string, patch: Partial<ApprovalStep>) => void;
   updateApplicant: (patch: Partial<FlowApplicant>) => void;
   addBranch: (stepId: string) => void;
+  addDefaultBranch: (stepId: string) => void;
   moveBranch: (branchId: string, delta: number) => void;
   removeCondition: (branchId: string) => void;
   updateBranch: (branchId: string, patch: Partial<Branch>) => void;

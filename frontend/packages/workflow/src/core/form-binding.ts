@@ -9,7 +9,8 @@ import { validateFieldDescriptor } from './form-field-descriptor.js';
 export type { WorkflowFormBinding } from '@mud/contracts/workflow';
 
 export function validateFormBinding(value: unknown): null | string {
-  if (value === null) return null;
+  // 后端全局 JSON 忽略 null，无表单绑定的属性会被整个省略。
+  if (value === null || value === undefined) return null;
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return '表单绑定格式非法';
   const binding = value as Record<string, unknown>;
@@ -56,7 +57,8 @@ export function normalizeFormBinding(value: unknown): {
 } {
   const error = validateFormBinding(value);
   if (error) return { binding: null, error };
-  if (value === null) return { binding: null, error: null };
+  if (value === null || value === undefined)
+    return { binding: null, error: null };
   const source = value as WorkflowFormBinding;
   if (source.kind === 'NONE') return { binding: null, error: null };
   if (source.kind === 'ONLINE') {

@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -85,6 +86,37 @@ public sealed class FlowDefinitionCommandRevisionTests
     }
 
     [Fact]
+    public async Task 设计器保存_新增定义响应返回落库修订号()
+    {
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        var (nodes, skips) = FlowSkeleton.Build(0);
+        repository.GetByFlowCodeAsync("designer-revision", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<FlowDefinition>>([]));
+        repository.AddAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                call.Arg<FlowDefinition>().Id = 9001;
+                return Task.CompletedTask;
+            });
+        var handler = new SaveDesignerDefinitionCommandHandler(repository,
+            Substitute.For<IWorkflowDefinitionSemanticValidator>(),
+            new WorkflowSubProcessGraphValidator(repository),
+            new WorkflowDesignerFormService(Substitute.For<IFlowFormRepository>(), []),
+            Substitute.For<ICurrentUser>(), TimeProvider.System);
+
+        var result = await handler.Handle(new SaveDesignerDefinitionCommand(new DesignerSaveBo
+        {
+            ExpectedRevision = "0",
+            Definition = ToDesignerJson(nodes, skips),
+            Form = new DesignerSaveFormBo { Mode = "NONE" }
+        }), CancellationToken.None);
+
+        // 新增定义库内修订号为 0，响应必须与落库值一致；返回 +1 会让前端下次保存误报冲突
+        Assert.Equal("9001", result.DefinitionId);
+        Assert.Equal("0", result.Revision);
+    }
+
+    [Fact]
     public async Task 发布_先锁版本族再重读并拒绝过期修订号()
     {
         var repository = Substitute.For<IFlowDefinitionRepository>();
@@ -115,6 +147,57 @@ public sealed class FlowDefinitionCommandRevisionTests
         await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
         await repository.DidNotReceive().UpdatePublishStatusAsync(Arg.Any<IReadOnlyList<long>>(),
             Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 发布_互斥网关缺少默认分支时拒绝且不写入()
+    {
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        var current = Definition("leave", 0);
+        var nodes = new List<FlowNode>
+        {
+            new() { DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new()
+            {
+                DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply",
+                NodeName = "发起人", PermissionFlag = "${initiator}"
+            },
+            new() { DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "条件网关" },
+            new() { DefinitionId = DefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
+        };
+        var skips = new List<FlowSkip>
+        {
+            new()
+            {
+                DefinitionId = DefinitionId, NowNodeCode = "start", NextNodeCode = "apply",
+                SkipType = WorkflowSkipType.Pass
+            },
+            new()
+            {
+                DefinitionId = DefinitionId, NowNodeCode = "apply", NextNodeCode = "gw",
+                SkipType = WorkflowSkipType.Pass
+            },
+            new()
+            {
+                DefinitionId = DefinitionId, NowNodeCode = "gw", NextNodeCode = "end",
+                SkipType = WorkflowSkipType.Pass, SkipCondition = "gt@@amount|1000"
+            }
+        };
+        repository.GetAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowDefinition?>(current));
+        repository.GetForUpdateAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowDefinition?>(current));
+        repository.GetNodesAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<FlowNode>>(nodes));
+        repository.GetSkipsAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<FlowSkip>>(skips));
+
+        var error = await Assert.ThrowsAsync<DomainException>(() => PublishHandler(repository).Handle(
+            new PublishFlowDefinitionCommand(DefinitionId, new PublishFlowDefinitionBo { ExpectedRevision = "0" }),
+            CancellationToken.None).AsTask());
+
+        Assert.Contains("默认分支", error.Message, StringComparison.Ordinal);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -176,6 +259,28 @@ public sealed class FlowDefinitionCommandRevisionTests
         Assert.Contains("仅已发布", error.Message, StringComparison.Ordinal);
         await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
     }
+
+    private static DefJson ToDesignerJson(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips) => new()
+    {
+        FlowCode = "designer-revision",
+        FlowName = "设计器保存",
+        NodeList = nodes.Select(node => new NodeJson
+        {
+            NodeType = (int)node.NodeType,
+            NodeCode = node.NodeCode,
+            NodeName = node.NodeName,
+            PermissionFlag = node.PermissionFlag,
+            NodeRatio = node.NodeRatio,
+            Ext = node.Ext,
+            SkipList = skips.Where(skip => skip.NowNodeCode == node.NodeCode).Select(skip => new SkipJson
+            {
+                NowNodeCode = skip.NowNodeCode,
+                NextNodeCode = skip.NextNodeCode,
+                SkipType = skip.SkipType,
+                SkipCondition = skip.SkipCondition
+            }).ToList()
+        }).ToList()
+    };
 
     private static FlowDefinition Definition(string flowCode, long revision) => new()
     {

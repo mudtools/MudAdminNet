@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { serializeConditionAst } from '../../condition-ast.js';
 import { deriveFieldDescriptor } from '../../form-field-descriptor.js';
-import { createEmptyDocument } from '../types.js';
+import { createBranchStep, createEmptyDocument } from '../types.js';
 import { validateDocument } from '../validate.js';
 
 const amountField = deriveFieldDescriptor({
@@ -740,5 +740,40 @@ describe('validateDocument', () => {
         (issue) => issue.level === 'error' && issue.field === 'assignments',
       ),
     ).toHaveLength(0);
+  });
+
+  it('新建互斥网关默认一条待填条件与一条其他情况', () => {
+    const step = createBranchStep('serial');
+    expect(step.branches[0]?.condition).toBe('eq@@|');
+    expect(
+      step.branches.filter((branch) => !(branch.condition ?? '').trim()),
+    ).toHaveLength(1);
+  });
+
+  it('互斥网关多条默认条件时提示只允许保留一条', () => {
+    const doc = conditionDocument('gt@@amount|1000');
+    const step = doc.steps[0];
+    if (step?.kind !== 'branch') {
+      throw new Error('测试夹具缺少分支');
+    }
+    step.branches.push({
+      id: 'else2',
+      name: '其他情况2',
+      condition: '',
+      steps: [
+        {
+          kind: 'approval',
+          id: 'fallback2',
+          name: '兜底2',
+          permissionFlag: ['role:3'],
+          collaborativeWay: 'or',
+        },
+      ],
+    });
+
+    const messages = validateDocument(doc).map((issue) => issue.message);
+    expect(messages.some((message) => message.includes('只允许保留一条'))).toBe(
+      true,
+    );
   });
 });

@@ -61,6 +61,18 @@ interface ParseContext {
 }
 
 export function parseDefinition(def: DefJson): FlowDocument {
+  const legacy = def as DefJson & { formCustom?: unknown; formPath?: unknown };
+  if (
+    def.formBinding === undefined &&
+    (legacy.formCustom !== undefined || legacy.formPath !== undefined)
+  ) {
+    throw new FlowParseError([
+      {
+        message:
+          '定义级表单绑定错误：缺少结构化表单绑定，且存在已废弃的表单文本字段',
+      },
+    ]);
+  }
   const normalized = normalizeFormBinding(def.formBinding);
   if (normalized.error) {
     throw new FlowParseError([
