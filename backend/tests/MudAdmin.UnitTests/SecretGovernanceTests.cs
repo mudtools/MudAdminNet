@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -36,7 +37,8 @@ public sealed class SecretGovernanceTests
 
     private static IConfiguration StrongSecrets()
     {
-        var (publicKey, privateKey) = CreateRsaPair(2048);
+        var (_, requestPrivateKey) = CreateRsaPair(2048);
+        var (responsePublicKey, _) = CreateRsaPair(2048);
         return Config(
             ("Jwt:IssuerSigningKey", new string('k', 64)),
             ("Redis:Configuration", "10.0.0.8:6379,password=StrongP@ss"),
@@ -44,8 +46,8 @@ public sealed class SecretGovernanceTests
             ("Encryption:Enabled", "true"),
             ("Encryption:Password", "another-strong-password"),
             ("ApiDecrypt:Enabled", "true"),
-            ("ApiDecrypt:PublicKey", publicKey),
-            ("ApiDecrypt:PrivateKey", privateKey));
+            ("ApiDecrypt:PublicKey", responsePublicKey),
+            ("ApiDecrypt:PrivateKey", requestPrivateKey));
     }
 
     private static IConfiguration RepositoryDevelopmentConfiguration()
@@ -69,6 +71,48 @@ public sealed class SecretGovernanceTests
         using var rsa = RSA.Create(keySize);
         return (Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo()),
             Convert.ToBase64String(rsa.ExportPkcs8PrivateKey()));
+    }
+
+    private static string ReencodeRsaPrivateKeyWithSwappedPrimes(string privateKey)
+    {
+        using var rsa = RSA.Create();
+        rsa.ImportPkcs8PrivateKey(Convert.FromBase64String(privateKey), out _);
+        var parameters = rsa.ExportParameters(true);
+        var originalP = parameters.P!;
+        var originalQ = parameters.Q!;
+        var originalDp = parameters.DP!;
+        var originalDq = parameters.DQ!;
+        var p = new BigInteger(originalP, isUnsigned: true, isBigEndian: true);
+        var q = new BigInteger(originalQ, isUnsigned: true, isBigEndian: true);
+
+        parameters.P = originalQ;
+        parameters.Q = originalP;
+        parameters.DP = originalDq;
+        parameters.DQ = originalDp;
+        parameters.InverseQ = ModInverse(p, q).ToByteArray(isUnsigned: true, isBigEndian: true);
+        rsa.ImportParameters(parameters);
+        return Convert.ToBase64String(rsa.ExportPkcs8PrivateKey());
+    }
+
+    private static BigInteger ModInverse(BigInteger value, BigInteger modulus)
+    {
+        BigInteger t = 0;
+        BigInteger newT = 1;
+        BigInteger r = modulus;
+        BigInteger newR = value;
+        while (newR != 0)
+        {
+            var quotient = r / newR;
+            (t, newT) = (newT, t - quotient * newT);
+            (r, newR) = (newR, r - quotient * newR);
+        }
+
+        if (r != 1)
+        {
+            throw new InvalidOperationException("RSA 素数必须互质");
+        }
+
+        return t < 0 ? t + modulus : t;
     }
 
     [Fact]
@@ -109,7 +153,8 @@ public sealed class SecretGovernanceTests
         var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
             "Production", RepositoryDevelopmentConfiguration(), requireJwt: true));
 
-        Assert.Contains("ApiDecrypt:PrivateKey 仍为仓库示例密钥对", exception.Message);
+        Assert.Contains("ApiDecrypt:PrivateKey 仍为仓库示例请求解密密钥", exception.Message);
+        Assert.Contains("ApiDecrypt:PublicKey 仍为仓库示例响应加密密钥", exception.Message);
     }
 
     [Fact]
@@ -129,7 +174,35 @@ public sealed class SecretGovernanceTests
         var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
             "Production", configuration, requireJwt: true));
 
-        Assert.Contains("ApiDecrypt:PrivateKey 仍为仓库示例密钥对", exception.Message);
+        Assert.Contains("ApiDecrypt:PrivateKey 仍为仓库示例请求解密密钥", exception.Message);
+        Assert.Contains("ApiDecrypt:PublicKey 仍为仓库示例响应加密密钥", exception.Message);
+    }
+
+    [Fact]
+    public void Production环境使用交换素数重编码的仓库开发Rsa私钥仍应拒绝启动()
+    {
+        var source = RepositoryDevelopmentConfiguration();
+        using var originalRsa = RSA.Create();
+        originalRsa.ImportPkcs8PrivateKey(Convert.FromBase64String(source["ApiDecrypt:PrivateKey"]!), out _);
+        var originalPrivateKey = originalRsa.ExportPkcs8PrivateKey();
+        var originalPublicKey = originalRsa.ExportSubjectPublicKeyInfo();
+        var reencodedPrivateKey = ReencodeRsaPrivateKeyWithSwappedPrimes(source["ApiDecrypt:PrivateKey"]!);
+        using var reencodedRsa = RSA.Create();
+        reencodedRsa.ImportPkcs8PrivateKey(Convert.FromBase64String(reencodedPrivateKey), out _);
+
+        Assert.True(originalPublicKey.SequenceEqual(reencodedRsa.ExportSubjectPublicKeyInfo()));
+        Assert.False(originalPrivateKey.SequenceEqual(reencodedRsa.ExportPkcs8PrivateKey()));
+
+        var configuration = Config(
+            ("Jwt:IssuerSigningKey", new string('k', 64)),
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", StrongSecrets()["ApiDecrypt:PublicKey"]!),
+            ("ApiDecrypt:PrivateKey", reencodedPrivateKey));
+
+        Assert.Empty(SecretGovernance.FindStructuralViolations(configuration, requireJwt: true));
+        var violations = SecretGovernance.FindViolations(configuration, requireJwt: true);
+
+        Assert.Contains("ApiDecrypt:PrivateKey 仍为仓库示例请求解密密钥", violations);
     }
 
     [Fact]
@@ -234,18 +307,75 @@ public sealed class SecretGovernanceTests
     }
 
     [Fact]
-    public void 接口加解密启用但Rsa公私钥不配对应拒绝()
+    public void 接口加解密请求与响应使用独立Rsa密钥对应放行()
     {
-        var (publicKey, _) = CreateRsaPair(2048);
+        var (_, requestPrivateKey) = CreateRsaPair(2048);
+        var (responsePublicKey, _) = CreateRsaPair(2048);
+        var configuration = Config(
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", responsePublicKey),
+            ("ApiDecrypt:PrivateKey", requestPrivateKey));
+
+        var violations = SecretGovernance.FindStructuralViolations(configuration, requireJwt: false);
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void 接口加解密启用但响应公钥格式无效应拒绝()
+    {
         var (_, privateKey) = CreateRsaPair(2048);
+        var configuration = Config(
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", "not-a-public-key"),
+            ("ApiDecrypt:PrivateKey", privateKey));
+
+        var violations = SecretGovernance.FindStructuralViolations(configuration, requireJwt: false);
+
+        Assert.Contains("ApiDecrypt:PublicKey 格式无效", Assert.Single(violations));
+    }
+
+    [Fact]
+    public void 接口加解密密钥支持Hex编码()
+    {
+        var (publicKey, privateKey) = CreateRsaPair(2048);
+        var configuration = Config(
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", Convert.ToHexString(Convert.FromBase64String(publicKey))),
+            ("ApiDecrypt:PrivateKey", Convert.ToHexString(Convert.FromBase64String(privateKey))));
+
+        var violations = SecretGovernance.FindStructuralViolations(configuration, requireJwt: false);
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Production环境响应公钥短于2048位应拒绝()
+    {
+        var (_, privateKey) = CreateRsaPair(2048);
+        var (publicKey, _) = CreateRsaPair(1024);
         var configuration = Config(
             ("ApiDecrypt:Enabled", "true"),
             ("ApiDecrypt:PublicKey", publicKey),
             ("ApiDecrypt:PrivateKey", privateKey));
 
-        var violations = SecretGovernance.FindStructuralViolations(configuration, requireJwt: false);
+        var violations = SecretGovernance.FindViolations(configuration, requireJwt: false);
 
-        Assert.Contains("不是同一对 RSA 密钥", Assert.Single(violations));
+        Assert.Contains("ApiDecrypt:PublicKey 密钥长度不足", Assert.Single(violations));
+    }
+
+    [Fact]
+    public void Production环境使用仓库示例响应公钥应拒绝()
+    {
+        var (_, privateKey) = CreateRsaPair(2048);
+        var configuration = Config(
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", RepositoryDevelopmentConfiguration()["ApiDecrypt:PublicKey"]!),
+            ("ApiDecrypt:PrivateKey", privateKey));
+
+        var violations = SecretGovernance.FindViolations(configuration, requireJwt: false);
+
+        Assert.Contains("ApiDecrypt:PublicKey 仍为仓库示例响应加密密钥", violations);
     }
 
     [Fact]
@@ -259,7 +389,7 @@ public sealed class SecretGovernanceTests
 
         var violations = SecretGovernance.FindStructuralViolations(configuration, requireJwt: false);
 
-        Assert.Contains("密钥格式无效", Assert.Single(violations));
+        Assert.Contains("ApiDecrypt:PrivateKey 格式无效", Assert.Single(violations));
     }
 
     [Fact]

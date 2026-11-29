@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
@@ -354,6 +355,70 @@ public class ApiCryptoMiddlewareTests
         // 响应方向：服务端响应加密公钥(ServerPublicKey) → 前端解密私钥(ClientPrivateKey)
         var responseKey = GenerateAesKey();
         Assert.Equal(responseKey, DecryptKeyHeader(EncryptKeyHeader(responseKey, ServerPublicKey), ClientPrivateKey));
+    }
+
+    [Theory]
+    [InlineData("admin/.env.development", "VITE_GLOB_RSA_PUBLIC_KEY", "VITE_GLOB_RSA_PRIVATE_KEY")]
+    [InlineData("home/.env.development", "VITE_BIZ_RSA_PUBLIC_KEY", "VITE_BIZ_RSA_PRIVATE_KEY")]
+    [InlineData("app/.env.development", "VITE_RSA_PUBLIC_KEY", "VITE_RSA_PRIVATE_KEY")]
+    public void 真实开发配置_三端请求与响应加密链路均可往返(
+        string envPath, string publicKeyName, string privateKeyName)
+    {
+        var options = LoadDevelopmentOptions();
+        Assert.True(options.Enabled);
+        var clientPublicKey = ReadEnvValue(envPath, publicKeyName);
+        var clientPrivateKey = ReadEnvValue(envPath, privateKeyName);
+        var aesKey = GenerateAesKey();
+
+        Assert.Equal(aesKey,
+            DecryptKeyHeader(EncryptKeyHeader(aesKey, clientPublicKey), options.PrivateKey!));
+        Assert.Equal(aesKey,
+            DecryptKeyHeader(EncryptKeyHeader(aesKey, options.PublicKey!), clientPrivateKey));
+    }
+
+    private static ApiDecryptOptions LoadDevelopmentOptions()
+    {
+        var path = Path.Combine(FindRepositoryRoot(), "backend", "hosts", "MudAdmin.Api",
+            "appsettings.Development.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
+        });
+        var section = document.RootElement.GetProperty("ApiDecrypt");
+        return new ApiDecryptOptions
+        {
+            Enabled = section.GetProperty("Enabled").GetBoolean(),
+            PublicKey = section.GetProperty("PublicKey").GetString(),
+            PrivateKey = section.GetProperty("PrivateKey").GetString()
+        };
+    }
+
+    private static string ReadEnvValue(string relativePath, string key)
+    {
+        var path = Path.Combine(FindRepositoryRoot(), "frontend", relativePath);
+        var prefix = $"{key}=";
+        var line = File.ReadLines(path).FirstOrDefault(item =>
+            item.StartsWith(prefix, StringComparison.Ordinal));
+        if (line is null)
+        {
+            throw new FileNotFoundException($"开发环境配置缺少 {key}", path);
+        }
+        return line[prefix.Length..].Trim();
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
+            {
+                return directory.FullName;
+            }
+            directory = directory.Parent;
+        }
+        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根");
     }
 
     // ── 启动期密钥校验 ────────────────────────────────────────────────

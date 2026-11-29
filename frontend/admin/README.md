@@ -156,11 +156,11 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts
 | 文件 | 关键变量 |
 | --- | --- |
 | `.env` | `VITE_APP_TITLE`、`VITE_APP_NAMESPACE`、`VITE_APP_STORE_SECURE_KEY` |
-| `.env.development` | `VITE_PORT=5666`、`VITE_GLOB_API_URL=/dev-api`、`VITE_GLOB_ENABLE_ENCRYPT=true`、RSA 密钥对、`VITE_GLOB_APP_CLIENT_ID`、`VITE_GLOB_SSE_ENABLE=true` |
+| `.env.development` | `VITE_PORT=5666`、`VITE_GLOB_API_URL=/dev-api`、`VITE_GLOB_ENABLE_ENCRYPT=true`、请求/响应两套 RSA 密钥、`VITE_GLOB_APP_CLIENT_ID`、`VITE_GLOB_SSE_ENABLE=true` |
 | `.env.production` | `VITE_GLOB_API_URL=/prod-api`、`VITE_COMPRESS=gzip`、`VITE_ROUTER_HISTORY=history`、加密关闭 |
 | `.env.test` / `.env.analyze` | 各自的 API 前缀与 clientid |
 
-> `VITE_GLOB_ENABLE_ENCRYPT` 必须与后端 `ApiDecrypt:Enabled` 一致。开发环境使用内置的 1024 位 RSA 密钥对，与 `backend/hosts/MudAdmin.Api/appsettings.Development.json` 成对；生产需按「2048 位 RSA 密钥对 + 后端同步开启」同批次注入。
+> `VITE_GLOB_ENABLE_ENCRYPT` 必须与后端 `ApiDecrypt:Enabled` 一致。开发环境使用内置的 1024 位请求/响应两套 RSA 密钥，分别与 `backend/hosts/MudAdmin.Api/appsettings.Development.json` 的请求私钥、响应公钥配对；生产需按「两套 2048 位 RSA 密钥 + 后端同步开启」同批次注入。
 
 ---
 

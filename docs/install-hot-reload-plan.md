@@ -246,10 +246,10 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "<离线子集>"   # 258
 | `FreeSqlHandleTests.从库尚未解析时允许按新配置启用并切换目标` / `从库已经解析后禁用从库应要求重启` | 从库启用状态与目标变化均按是否已解析判定 |
 | `FreeSqlHandleTests.主库已构建后切换自动建表开关应要求重启` | 主库建表开关变化不静默生效 |
 | `FreeSqlHandleTests.数据库需要重启时仍应尝试切换缓存` | 数据库 `RestartRequired` 不阻断 Redis 热加载 |
-| `SecretGovernanceTests` | 开发 RSA 为 2048 位 PKCS#8/SPKI 且前后端配对；非法格式、短密钥与不配对配置被拒绝 |
+| `SecretGovernanceTests` | 开发请求/响应两套 1024 位 RSA 密钥独立配对；非法格式、Base64/Hex、生产短密钥与示例密钥（含等价重编码）被拒绝，两方向不同源放行 |
 | `HealthCheckTests.数据库连接未配置时就绪检查应返回不健康而非抛异常` | 解析 `IFreeSql` 失败落在检查内部（Unhealthy），不穿出中间件 |
 | `RedisServiceTests.模式删除应固定使用扫描时的连接与库号` | 配置库号在扫描后变化时，SCAN 与删除仍落在同一目标库，不跨库误删 |
-| `SecretGovernanceTests.生产环境使用仓库开发RSA私钥应拒绝启动` | 通过规范化 PKCS#8 DER 的 SHA-256 指纹识别仓库示例私钥，合法格式或尾部冗余字节也不能绕过生产治理 |
+| `SecretGovernanceTests.生产环境使用仓库开发RSA私钥应拒绝启动` | 通过示例私钥对应公钥的规范化 SPKI DER SHA-256 指纹识别仓库示例密钥，尾部冗余字节或交换 P/Q 的等价 PKCS#8 重编码也不能绕过生产治理 |
 | `InstallStateSafetyTests` | `Failed` 与进程崩溃遗留的 `Installing` 在“同数据库目标且 Validate 曾成功”时允许续跑；演示种子已开始后禁止在原库关闭演示开关，切换数据库目标不受影响 |
 | `AiModelInvalidationServiceTests` | HostedService 与 `IRedisReconnectHandler` 解析到同一个 Singleton，重连订阅不会丢失 |
 | 前端 `access.test.ts` / 浏览器路由复验 | `system/ai-knowledge/index.vue` 已注册；`/ai/ai-knowledge` 实际加载列表 |
@@ -294,7 +294,7 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "<离线子集>"   # 258
 ### 6.4 实测中发现的环境问题（已处理 / 待复测）
 
 1. **Redis 认证路径**：2026-11-27 历史实测时本机 Redis 未设置密码，`password=letmein` 被 StackExchange.Redis 按“服务端无密码”继续使用；2026-11-28 复查时本机 Redis 已要求认证，因此本轮不能沿用历史结论，需在认证启用状态复跑“换连接后能写能读”。
-2. **开发配置 RSA 公私钥不配对**：已在 2026-11-28 审计中修复，`appsettings.Development.json`、`appsettings.Local.json` 统一为 2048 位、PKCS#8 私钥与 SPKI 公钥，管理端/业务端开发公钥同步更新；`SecretGovernance` 现在会在启动期校验真实格式、配对关系与生产密钥长度，不再只检查非空。
+2. **开发配置 RSA 方向错配**：已在 2026-11-29 审计中修复，`appsettings.Development.json`、`appsettings.Local.json` 与三端开发环境统一为请求/响应两套 1024 位开发密钥，分别配对且互不同源；`SecretGovernance` 分别校验两把密钥的格式，生产环境分别要求至少 2048 位并按公钥指纹拒绝示例密钥，不再要求请求私钥与响应公钥同源。
 
 ## 7. 风险与已知限制
 

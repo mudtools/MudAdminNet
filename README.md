@@ -292,7 +292,7 @@ pnpm check:boundaries
   `ArchTests.ConfigManifestArchitectureTests` 双向校验（配置文件中未登记的键、登记了却不存在的键都会让测试变红）。
 - **公共配置**：`backend/appsettings.Shared.json` 存放跨宿主公共键（`Outbox` / `Display` / `Observability` / `Mqtt` / `Scheduling:Broadcast`），宿主文件只放差异键。
 - **启动自检**：`SecretGovernance`（密钥结构性校验）+ `ConfigConsistencyValidator`（跨键一致性，`Error` 拒绝启动、`Warning` 打印后继续），Api 与 JobWorker 同时执行。
-- **密钥治理**：JWT 签发密钥、字段加密密码、接口加解密 RSA 密钥对一律由部署注入，仓库内不保留可用密钥。
+- **密钥治理**：JWT 签发密钥、字段加密密码、接口加解密请求/响应 RSA 密钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。
 - **部署形态**：`Deployment:Profile` 表达 `Single` / `ApiOnly` / `Cluster`；`Cluster` 要求 AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动。
 
 ---
