@@ -5,19 +5,20 @@
   - 字段权限：hidden → 不渲染，readonly → 禁用（服务端仍会二次兜底）
 -->
 <script setup lang="ts">
-import type { FieldPermission } from '../form/components/rule-schema';
+import type { FieldPermission } from './rule-schema';
 
 import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 
 import { applyFormulaValues } from '@mud/workflow/core';
 import { Alert } from 'antdv-next';
 
+import { useWorkflowContext } from '../context.js';
+import { loadFormRuntime, waitForFormUploadTasks } from './form-runtime';
 import {
   applyFieldPermissions,
   parseFormRule,
   stripHiddenFields,
-} from '../form/components/rule-schema';
-import { loadFormRuntime, waitForFormUploadTasks } from './form-runtime';
+} from './rule-schema';
 
 const props = withDefaults(
   defineProps<{
@@ -38,8 +39,9 @@ const props = withDefaults(
   },
 );
 
-/** 用户改动后抛出完整 formData（发起页草稿暂存用；程序化 setValue 也会触发） */
 const emit = defineEmits<{ change: [data: Record<string, any>] }>();
+
+const context = useWorkflowContext();
 
 const container = useTemplateRef<HTMLDivElement>('container');
 const error = ref('');
@@ -62,7 +64,7 @@ async function rebuild() {
       parseFormRule(props.content),
       props.fieldPermissions,
     );
-    const formCreate = await loadFormRuntime();
+    const formCreate = await loadFormRuntime(undefined, context.api.form);
     if (current !== generation) {
       return;
     }

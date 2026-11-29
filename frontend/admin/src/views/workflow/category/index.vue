@@ -21,6 +21,7 @@ import { PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import StartScopeModalComponent from '../components/start-scope-modal.vue';
 import categoryModal from './category-modal.vue';
 import { columns } from './data';
 
@@ -92,6 +93,19 @@ const { query, reload } = useTableQuery(searchFormRef, tableRef);
 const [CategoryModal, modalApi] = useVbenModal({
   connectedComponent: categoryModal,
 });
+
+const [StartScopeModal, startScopeModalApi] = useVbenModal({
+  connectedComponent: StartScopeModalComponent,
+});
+
+function handleStartScope(row: Recordable<any>) {
+  startScopeModalApi.setData({
+    id: String(row.categoryId),
+    target: 'category',
+    title: `发起范围 - ${row.categoryName}`,
+  });
+  startScopeModalApi.open();
+}
 
 function handleAdd(row?: Recordable<any>) {
   modalApi.setData({ parentId: row?.categoryId });
@@ -183,6 +197,12 @@ function handleSearchReset() {
             <template #action="{ row }">
               <Space>
                 <action-button
+                  v-if="hasAccessByCodes(['workflow:definition:scope'])"
+                  @click.stop="handleStartScope(row)"
+                >
+                  发起范围
+                </action-button>
+                <action-button
                   v-access:code="['workflow:category:edit']"
                   @click.stop="handleEdit(row)"
                 >
@@ -220,5 +240,6 @@ function handleSearchReset() {
       </div>
     </Spin>
     <CategoryModal @reload="() => query()" />
+    <StartScopeModal @reload="() => query()" />
   </Page>
 </template>

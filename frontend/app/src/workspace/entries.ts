@@ -28,9 +28,14 @@ interface EntryDefinition {
 
 /**
  * 后端菜单 component → APP 平台页面映射。
- * 未登记的后端菜单不会出现在宫格（例如"发起流程""我发起的"在 APP 端尚未实现页面）。
+ * 未登记的后端菜单不会出现在宫格，只有已发布的 APP 页面才建立映射。
  */
 const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
+  'workflow/start/index': {
+    color: '#1989fa',
+    icon: 'plus-o',
+    routeName: 'start',
+  },
   'workflow/task/taskCopyList': {
     color: '#7235dd',
     icon: 'description-o',

@@ -36,6 +36,7 @@ import {
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import StartScopeModalComponent from '../components/start-scope-modal.vue';
 import CategoryTree from './category-tree.vue';
 import { columns } from './data';
 import processDefinitionDeployModal from './process-definition-deploy-modal.vue';
@@ -269,6 +270,19 @@ const [ProcessDefinitionDeployModal, deployModalApi] = useVbenModal({
   connectedComponent: processDefinitionDeployModal,
 });
 
+const [StartScopeModal, startScopeModalApi] = useVbenModal({
+  connectedComponent: StartScopeModalComponent,
+});
+
+function handleStartScope(row: Recordable<any>) {
+  startScopeModalApi.setData({
+    id: String(row.id),
+    target: 'definition',
+    title: `发起范围 - ${row.flowName}`,
+  });
+  startScopeModalApi.open();
+}
+
 /**
  * 导入流程定义（JSON）；分类在弹窗内选择，页面已选分类仅作为默认值
  */
@@ -434,6 +448,14 @@ function syncCheckedRows() {
                     >
                       编辑信息
                     </a-button>
+                    <a-button
+                      v-if="hasAccessByCodes(['workflow:definition:scope'])"
+                      size="small"
+                      type="link"
+                      @click="handleStartScope(row)"
+                    >
+                      发起范围
+                    </a-button>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:definition:remove'])"
                       placement="left"
@@ -507,5 +529,6 @@ function syncCheckedRows() {
     </Spin>
     <ProcessDefinitionModal @reload="handleReload" />
     <ProcessDefinitionDeployModal @reload="handleImportSuccess" />
+    <StartScopeModal @reload="() => query()" />
   </Page>
 </template>

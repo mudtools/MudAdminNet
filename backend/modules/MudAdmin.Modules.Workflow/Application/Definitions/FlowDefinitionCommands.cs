@@ -243,6 +243,7 @@ public sealed class UnPublishFlowDefinitionCommandHandler(
 /// </summary>
 public sealed class DeleteFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
+    IFlowStartScopeRepository scopes,
     WorkflowTimerStartService timerStart)
     : ICommandHandler<DeleteFlowDefinitionCommand, bool>
 {
@@ -276,20 +277,24 @@ public sealed class DeleteFlowDefinitionCommandHandler(
             await timerStart.CancelAsync(id, cancellationToken);
         }
 
+        await scopes.DeleteByDefinitionsAsync(ids, cancellationToken);
         await repository.DeleteAsync(ids, cancellationToken);
         return true;
     }
 }
 
 /// <summary>复制 Handler（对应源 copyDef：定义复制升版本，节点/跳转整体复制到新定义）</summary>
-public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+public sealed class CopyFlowDefinitionCommandHandler(
+    IFlowDefinitionRepository repository,
+    IFlowStartScopeRepository scopes)
     : ICommandHandler<CopyFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(CopyFlowDefinitionCommand command, CancellationToken cancellationToken)
     {
         var source = await repository.GetAsync(command.Id, cancellationToken)
                      ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
-        await FlowDefinitionVersionCopy.CopyAsync(repository, source, cancellationToken);
+        var copied = await FlowDefinitionVersionCopy.CopyAsync(repository, source, cancellationToken);
+        await scopes.CopyForDefinitionAsync(source.Id, copied.Id, cancellationToken);
         return true;
     }
 }

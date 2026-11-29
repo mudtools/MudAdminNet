@@ -4,12 +4,14 @@
   存储值为服务端选项的 value（字符串），不允许多选。
 -->
 <script setup lang="ts">
-import type { RemoteOptionItem } from '@/api/workflow/form/model';
+import type { WorkflowRemoteOptionItem } from '../../../core/index.js';
+import type { WorkflowFormRuntimeApi } from '../../api.js';
 
-import { onMounted, ref, watch } from 'vue';
+import { inject, onMounted, ref, watch } from 'vue';
 
-import { flowFormOptions, flowFormOptionSources } from '@/api/workflow/form';
 import { Select } from 'antdv-next';
+
+import { workflowFormRuntimeKey } from '../form-runtime';
 
 const props = withDefaults(
   defineProps<{
@@ -39,44 +41,53 @@ const emit = defineEmits<{
 
 const SOURCE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
-const options = ref<RemoteOptionItem[]>([]);
+const options = ref<WorkflowRemoteOptionItem[]>([]);
 const loading = ref(false);
+const formApi = inject(workflowFormRuntimeKey, null);
 let requestSeq = 0;
-let sourceKeysRequest: Promise<Set<string>> | undefined;
-const sourceKeys = new Set<string>();
+const sourceKeysCache = new WeakMap<
+  WorkflowFormRuntimeApi,
+  Promise<Set<string>>
+>();
 
 async function loadSourceKeys() {
-  if (!sourceKeysRequest) {
-    sourceKeysRequest = flowFormOptionSources().then((rows) => {
-      sourceKeys.clear();
+  if (!formApi) {
+    throw new Error('未提供工作流远程选项能力');
+  }
+  let request = sourceKeysCache.get(formApi);
+  if (!request) {
+    request = formApi.listOptionSources().then((rows) => {
+      const keys = new Set<string>();
       for (const row of rows ?? []) {
         const key = row?.sourceKey?.trim();
         if (key && SOURCE_KEY_PATTERN.test(key)) {
-          sourceKeys.add(key);
+          keys.add(key);
         }
       }
-      return sourceKeys;
+      return keys;
     });
-    void sourceKeysRequest.catch(() => {
-      sourceKeys.clear();
-      sourceKeysRequest = undefined;
+    sourceKeysCache.set(formApi, request);
+    void request.catch(() => {
+      if (sourceKeysCache.get(formApi) === request) {
+        sourceKeysCache.delete(formApi);
+      }
     });
   }
-  return sourceKeysRequest;
+  return request;
 }
 
-function normalizeOptions(rows: unknown): RemoteOptionItem[] {
+function normalizeOptions(rows: unknown): WorkflowRemoteOptionItem[] {
   if (!Array.isArray(rows)) {
     return [];
   }
-  const result: RemoteOptionItem[] = [];
+  const result: WorkflowRemoteOptionItem[] = [];
   for (const row of rows) {
-    const value = String((row as RemoteOptionItem)?.value ?? '');
+    const value = String((row as WorkflowRemoteOptionItem)?.value ?? '');
     if (!value) {
       continue;
     }
     result.push({
-      label: String((row as RemoteOptionItem)?.label ?? value),
+      label: String((row as WorkflowRemoteOptionItem)?.label ?? value),
       value,
     });
   }
@@ -87,6 +98,9 @@ async function loadOptions() {
   const current = ++requestSeq;
   options.value = [];
   loading.value = false;
+  if (!formApi) {
+    return;
+  }
   const sourceKey = props.sourceKey.trim();
   if (!SOURCE_KEY_PATTERN.test(sourceKey)) {
     return;
@@ -97,7 +111,7 @@ async function loadOptions() {
     if (current !== requestSeq || !registeredKeys.has(sourceKey)) {
       return;
     }
-    const rows = await flowFormOptions(sourceKey);
+    const rows = await formApi.listOptions(sourceKey);
     if (current === requestSeq) {
       options.value = normalizeOptions(rows);
     }

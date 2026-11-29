@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
 using FreeSql;
+using Mediator;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,7 +60,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
                 ["Encryption:Algorithm"] = "AES",
                 ["Encryption:Password"] = TestEncryptionPassword,
                 // Webhook 限流依赖 Redis；离线用例关闭限流，其余安全校验照常
-                ["Workflow:Integration:WebhookRateLimitPerMinute"] = "0"
+                ["Workflow:Integration:WebhookRateLimitPerMinute"] = "0",
+                ["Workflow:StartScope:UnconfiguredPolicy"] = WorkflowStartScopeOptions.Everyone
             })
             .Build();
 
@@ -82,6 +84,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         var raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
         raw.CodeFirst.SyncStructure<FlowDefinition>();
+        raw.CodeFirst.SyncStructure<FlowCategory>();
+        raw.CodeFirst.SyncStructure<FlowStartScope>();
+        raw.CodeFirst.SyncStructure<FlowStartScopeLock>();
         raw.CodeFirst.SyncStructure<FlowNode>();
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();
@@ -148,6 +153,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     /// </summary>
     private static void Seed(IFreeSql raw)
     {
+        raw.Insert(new SysUser
+        {
+            UserId = Initiator,
+            UserName = "initiator",
+            NickName = "流程发起人",
+            Status = SystemConstants.Normal,
+            DelFlag = "0"
+        }).ExecuteAffrows();
         raw.Insert(new FlowDefinition
         {
             Id = DefinitionId,
@@ -1009,11 +1022,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
-        var copyHandler = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         // 源 copyDef：定义 + 节点 + 跳转整体复制，事件节点配置不得丢失
-        Assert.True(await copyHandler.Handle(new CopyFlowDefinitionCommand(2), default));
+        Assert.True(await mediator.Send(new CopyFlowDefinitionCommand(2), default));
 
         var definitions = await repository.GetByFlowCodeAsync("demo_timer", default);
         var copy = definitions.Where(definition => definition.Id != 2).OrderByDescending(item => item.Id).First();
@@ -1041,11 +1053,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
-        var copyHandler = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         await Assert.ThrowsAsync<DomainException>(
-            async () => await copyHandler.Handle(new CopyFlowDefinitionCommand(9), default));
+            async () => await mediator.Send(new CopyFlowDefinitionCommand(9), default));
 
         // 结构校验先于落库：拒绝后不得产生新版本
         Assert.Single(await repository.GetByFlowCodeAsync("demo_classics", default));
@@ -1056,10 +1067,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
-        var copyHandler = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
-        Assert.True(await copyHandler.Handle(new CopyFlowDefinitionCommand(10), default));
+        Assert.True(await mediator.Send(new CopyFlowDefinitionCommand(10), default));
 
         var definitions = await repository.GetByFlowCodeAsync("demo_classics_linear", default);
         var copy = definitions.Single(definition => definition.Id != 10);
@@ -1218,14 +1228,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson())
             .Where(a => a.Id == 61)
             .ExecuteAffrowsAsync();
-        await fsql.Insert(new SysUser
-        {
-            UserId = Initiator,
-            UserName = "timer_user",
-            NickName = "定时发起人",
-            DeptId = SpelDeptId,
-            Status = SystemConstants.Normal
-        }).ExecuteAffrowsAsync();
+        await fsql.Update<SysUser>()
+            .Set(a => a.DeptId, SpelDeptId)
+            .Where(a => a.UserId == Initiator)
+            .ExecuteAffrowsAsync();
         var wait = new FlowEventWait
         {
             Id = 9001,

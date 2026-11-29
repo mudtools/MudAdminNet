@@ -202,8 +202,14 @@ public class StartableDefinitionVo
     /// <summary>流程定义版本</summary>
     public string? Version { get; set; }
 
-    /// <summary>绑定表单 id</summary>
-    public long FormId { get; set; }
+    /// <summary>绑定在线表单 id；业务表单为空</summary>
+    public long? FormId { get; set; }
+
+    /// <summary>表单类型（0内置表单 1业务表单）</summary>
+    public int FormType { get; set; }
+
+    /// <summary>业务表单路由；在线表单为空</summary>
+    public string? FormPath { get; set; }
 
     /// <summary>绑定表单名称</summary>
     public string? FormName { get; set; }

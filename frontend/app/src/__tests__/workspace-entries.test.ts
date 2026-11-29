@@ -52,15 +52,36 @@ describe('APP 首页入口目录', () => {
     ]);
   });
 
+  it('发起流程映射到已发布的 APP 平台页', () => {
+    const entries = mapWorkspaceEntries([
+      menu({
+        component: 'workflow/start/index',
+        meta: { title: '发起流程' },
+        mobile: true,
+        path: 'start',
+      }),
+    ]);
+
+    expect(entries).toEqual([
+      {
+        color: '#1989fa',
+        icon: 'plus-o',
+        title: '发起流程',
+        to: { name: 'start' },
+      },
+    ]);
+    expect(isMappedComponent('workflow/start/index')).toBe(true);
+  });
+
   it('未映射的 Mobile 菜单不进宫格但会告警', () => {
     const warn = vi.fn();
     const entries = mapWorkspaceEntries(
       [
         menu({
-          component: 'workflow/start/index',
-          meta: { title: '发起流程' },
+          component: 'workflow/task/myDocument',
+          meta: { title: '我发起的' },
           mobile: true,
-          path: 'start',
+          path: 'myDocument',
         }),
       ],
       warn,
@@ -68,9 +89,9 @@ describe('APP 首页入口目录', () => {
 
     expect(entries).toHaveLength(0);
     expect(warn).toHaveBeenCalledWith(
-      'APP 入口未映射组件：workflow/start/index',
+      'APP 入口未映射组件：workflow/task/myDocument',
     );
-    expect(isMappedComponent('workflow/start/index')).toBe(false);
+    expect(isMappedComponent('workflow/task/myDocument')).toBe(false);
   });
 
   it('非 Mobile 菜单即使组件已登记也不进宫格', () => {

@@ -42,4 +42,23 @@ describe('共享请假纯函数', () => {
       variables: { leaveDays: 4, leaveType: '3' },
     });
   });
+
+  it('发起中心传入 definitionId 时优先使用字符串定义 ID', () => {
+    const leave: LeaveVO = {
+      endDate: '2026-03-10',
+      id: 12,
+      leaveDays: 4,
+      leaveType: '3',
+      startDate: '2026-03-07',
+    };
+    expect(buildLeaveStartRequest(leave, '9007199254740992')).toEqual({
+      businessId: 'leave:12',
+      businessTitle: '请假申请 2026-03-07~2026-03-10',
+      definitionId: '9007199254740992',
+      variables: { leaveDays: 4, leaveType: '3' },
+    });
+    expect(buildLeaveStartRequest(leave, '  ')).toMatchObject({
+      flowCode: 'demo_leave',
+    });
+  });
 });

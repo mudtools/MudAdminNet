@@ -49,12 +49,20 @@ public interface ISystemDirectory
     Task<IReadOnlyList<long>> GetEnabledUserIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
 
+    /// <summary>存在且启用的角色 id（供跨模块写入前校验）</summary>
+    Task<IReadOnlyList<long>> GetEnabledRoleIdsAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
     /// <summary>角色名称映射（id → 名称）</summary>
     Task<IReadOnlyDictionary<long, string>> GetRoleNamesAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
 
     /// <summary>岗位名称映射（id → 名称）</summary>
     Task<IReadOnlyDictionary<long, string>> GetPostNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
+    /// <summary>存在且启用的部门 id（供跨模块写入前校验）</summary>
+    Task<IReadOnlyList<long>> GetEnabledDeptIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
 
     /// <summary>部门名称映射（id → 名称）</summary>
@@ -72,6 +80,9 @@ public interface ISystemDirectory
     /// <summary>岗位下用户 id（流程办理人 post: 前缀解析）</summary>
     Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
         CancellationToken ct = default);
+
+    /// <summary>当前用户的启用角色 id；用户停用或不存在的返回空集合。</summary>
+    Task<IReadOnlyList<long>> GetUserRoleIdsAsync(long userId, CancellationToken ct = default);
 
     /// <summary>用户直属部门 id（后台触发器按实际发起人解析，不依赖当前登录用户；用户不存在返回 null）。</summary>
     Task<long?> GetUserDeptIdAsync(long userId, CancellationToken ct = default);

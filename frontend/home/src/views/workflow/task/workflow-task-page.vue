@@ -38,6 +38,7 @@ const router = useRouter();
 const { hasAccess } = useWorkflowContext();
 const businessForms: Record<string, Component> = {
   '/workflow/leave': LeaveDescription,
+  '/workflow/leave/start': LeaveDescription,
 };
 /**
  * 高级筛选字段（默认收起，首行只留 SearchForm 自带的「关键词」输入）。
@@ -66,7 +67,10 @@ const fields = computed<SearchField[]>(() => {
 
 function registeredBusinessForm(formPath: string) {
   const path = normalizeBusinessFormPath(formPath);
-  if (path === '/workflow/leave' && !hasAccess(['workflow:leave:query'])) {
+  if (
+    (path === '/workflow/leave' || path === '/workflow/leave/start') &&
+    !hasAccess(['workflow:leave:query'])
+  ) {
     return undefined;
   }
   return path ? businessForms[path] : undefined;

@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Install;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
-/// <summary>工作流种子域归属：个人作业树归业务域并支持移动端，治理与设计树留在管理域。</summary>
+/// <summary>工作流种子域归属：个人作业树归业务域，未适配页面不发布到移动端。</summary>
 public sealed class WorkflowSeedDomainTests
 {
     private const long WorkflowDirId = 1761400000000011616L;
@@ -12,17 +12,19 @@ public sealed class WorkflowSeedDomainTests
     private static ModuleSeedData Seeds() => new WorkflowInstallSeedContributor().GetSeedData();
 
     [Fact]
-    public void 个人作业树全部为业务域移动菜单()
+    public void 个人作业树全部为业务域菜单且未适配页面不发布到移动端()
     {
         var menus = Seeds().Menus;
         var personal = menus.Where(menu => menu.ParentId == TaskDirId).ToList();
 
         Assert.NotEmpty(personal);
-        Assert.All(personal, menu =>
-        {
-            Assert.Equal(MenuSeed.BizDomain, menu.Domain);
-            Assert.True(menu.Mobile);
-        });
+        Assert.All(personal, menu => Assert.Equal(MenuSeed.BizDomain, menu.Domain));
+
+        var myDocument = Assert.Single(
+            menus,
+            menu => menu.Id == 1761400000000011629L
+        );
+        Assert.False(myDocument.Mobile);
 
         var taskRoot = Assert.Single(menus, menu => menu.Id == TaskDirId);
         Assert.Equal(MenuSeed.BizDomain, taskRoot.Domain);

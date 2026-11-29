@@ -78,7 +78,7 @@ test('admin 不允许 /biz/ 之外的跨端路径字面量', (t) => {
   );
 });
 
-for (const marker of ['vxe-vendor', 'chart-vendor', 'form-create-render']) {
+for (const marker of ['vxe-vendor', 'chart-vendor', 'form-create-designer']) {
   test(`biz 禁止 ${marker} chunk，admin 允许同名 chunk`, (t) => {
     const root = createFixture(t);
     const chunk = `${marker}.js`;
@@ -93,3 +93,15 @@ for (const marker of ['vxe-vendor', 'chart-vendor', 'form-create-render']) {
     ]);
   });
 }
+
+test('biz 允许共享在线表单运行时 chunk', (t) => {
+  const root = createFixture(t);
+  for (const directory of ['admin/dist/assets', 'home/dist/assets']) {
+    writeFileSync(
+      join(root, directory, 'form-create-render.js'),
+      'console.log("fixture");',
+    );
+  }
+
+  assert.deepEqual(checkArtifacts(root).errors, []);
+});

@@ -28,6 +28,7 @@ describe('移动端深链', () => {
     expect(mobileDeepLink('/workflow/task/taskWaiting')).toBe('/tasks/wait');
     expect(mobileDeepLink('/workflow/task/taskFinish')).toBe('/tasks/done');
     expect(mobileDeepLink('/workflow/task/taskCopyList')).toBe('/tasks/copy');
+    expect(mobileDeepLink('/workflow/task/start')).toBe('/start');
     expect(
       mobileDeepLink('https://app.example.com/workflow/task/taskWaiting'),
     ).toBe('/tasks/wait');
@@ -35,6 +36,7 @@ describe('移动端深链', () => {
 
   it('未映射的 PC 路径不可在 APP 打开（由消息页给出解释）', () => {
     expect(mobileDeepLink('/workflow/task/myDocument')).toBeUndefined();
+    expect(mobileDeepLink('/workflow/start/index')).toBeUndefined();
     expect(mobileDeepLink('/system/user')).toBeUndefined();
   });
 

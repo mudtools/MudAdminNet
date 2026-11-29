@@ -3,15 +3,18 @@
   表单值只保存 { ossId, name, url } 引用；提交时后端校验附件存在性与本人上传归属。
 -->
 <script setup lang="ts">
-import type { FlowFormUploadResult } from '@/api/workflow/form';
 import type { UploadChangeParam, UploadFile } from 'antdv-next';
 
-import { computed, getCurrentInstance, ref, watch } from 'vue';
+import type { WorkflowFormUploadResult } from '../../../core/index.js';
 
-import { flowFormUpload } from '@/api/workflow/form';
+import { computed, getCurrentInstance, inject, ref, watch } from 'vue';
+
 import { Button, message, Upload } from 'antdv-next';
 
-import { registerFormUploadTask } from '../form-runtime';
+import {
+  registerFormUploadTask,
+  workflowFormRuntimeKey,
+} from '../form-runtime';
 
 /** 表单值中的附件引用（与后端 upload 字段校验结构一致） */
 export interface FormAttachment {
@@ -49,8 +52,9 @@ const emit = defineEmits<{
   'update:modelValue': [value: FormAttachment[]];
 }>();
 
-const fileList = ref<UploadFile<FlowFormUploadResult>[]>([]);
+const fileList = ref<UploadFile<WorkflowFormUploadResult>[]>([]);
 const instance = getCurrentInstance();
+const formApi = inject(workflowFormRuntimeKey, null);
 
 function toAttachments(value?: FormAttachment[] | null): FormAttachment[] {
   return (value ?? []).filter(
@@ -79,7 +83,7 @@ watch(() => props.modelValue, syncFromModel, { deep: true, immediate: true });
 
 function handleChange({
   fileList: next,
-}: UploadChangeParam<UploadFile<FlowFormUploadResult>>) {
+}: UploadChangeParam<UploadFile<WorkflowFormUploadResult>>) {
   fileList.value = next;
   const existing = toAttachments(props.modelValue);
   const attachments: FormAttachment[] = [];
@@ -111,7 +115,10 @@ function customRequest(options: any) {
       : null;
   const task = (async () => {
     try {
-      const result = await flowFormUpload(options.file);
+      if (!formApi) {
+        throw new Error('未提供工作流表单上传能力');
+      }
+      const result = await formApi.upload(options.file);
       options.onSuccess?.(result);
     } catch (error) {
       message.error(error instanceof Error ? error.message : '附件上传失败');

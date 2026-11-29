@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.SharedKernel.Options;
@@ -74,7 +75,8 @@ public sealed partial class StartupDataSynchronizer(
         // 首次安装前部署配置里没有连接串：直接跳过，避免解析 IFreeSql 抛"尚未配置数据库连接"
         // 把异常堆栈写进启动日志。安装完成后的热加载路径由安装向导直接调用本方法。
         // 读 CurrentValue 而非 Value：安装向导写入配置后要看到重载后的最新值。
-        if (string.IsNullOrWhiteSpace(freeSqlOptions.CurrentValue.ConnectionString))
+        var currentFreeSqlOptions = freeSqlOptions.CurrentValue;
+        if (string.IsNullOrWhiteSpace(currentFreeSqlOptions.ConnectionString))
         {
             Log.LogInformation2(logger);
             return false;
@@ -88,6 +90,12 @@ public sealed partial class StartupDataSynchronizer(
         {
             Log.LogInformation3(logger);
             return false;
+        }
+
+        if (currentFreeSqlOptions.AutoSyncStructure)
+        {
+            // 自动建表为惰性触发，唯一索引必须先于实体首次访问安装。
+            fsql.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
         }
 
         var success = true;

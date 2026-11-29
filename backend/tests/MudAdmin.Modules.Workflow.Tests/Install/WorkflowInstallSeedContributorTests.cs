@@ -48,7 +48,8 @@ public sealed class WorkflowInstallSeedContributorTests
             typeof(MudAdmin.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly,
             typeof(WorkflowInstallSeedContributor).Assembly);
         fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        fsql.CodeFirst.SyncStructure(typeof(FlowDefinition), typeof(FlowNode), typeof(FlowSkip));
+        fsql.CodeFirst.SyncStructure(typeof(FlowDefinition), typeof(FlowNode), typeof(FlowSkip),
+            typeof(FlowStartScope));
 
         try
         {

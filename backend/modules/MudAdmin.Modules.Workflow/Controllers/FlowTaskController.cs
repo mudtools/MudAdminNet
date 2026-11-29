@@ -122,7 +122,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>发起流程（POST /workflow/task/startWorkFlow；返回实例 id 与申请节点待办 id）</summary>
     [HttpPost("startWorkFlow")]
     [RepeatSubmit]
-    [RequirePermission("workflow:task:edit")]
+    [RequirePermission("workflow:task:start")]
     [OperLog("流程任务", BusinessType.Insert, Action = "发起流程", Target = "流程实例")]
     public async Task<R<FlowStartVo>> StartWorkFlow([FromBody] FlowStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartFlowCommand(body), ct));

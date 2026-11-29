@@ -9,6 +9,7 @@ using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
 
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Modules.Workflow.Controllers;
 
@@ -75,7 +76,8 @@ public sealed class FlowFormController(
     /// <summary>已登记的表单远程数据源（GET /workflow/form/options；设计器只显示 sourceKey）</summary>
     [OperLog("表单库", BusinessType.Query, Action = "查询表单数据源", Target = "表单数据源")]
     [HttpGet("options")]
-    [RequirePermission("workflow:form:list", "workflow:form:query")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:form:list", "workflow:form:query", "workflow:task:start")]
     public async Task<R<IReadOnlyList<RemoteOptionSourceInfo>>> OptionSources(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetRemoteFormOptionSourcesQuery(), ct));
 
@@ -83,7 +85,9 @@ public sealed class FlowFormController(
     [OperLog("表单库", BusinessType.Query, Action = "读取表单数据源选项", Target = "表单数据源",
         IsSaveResponseData = false)]
     [HttpGet("options/{sourceKey}")]
-    [RequirePermission("workflow:form:query", "workflow:form:data:list", "workflow:task:list", "workflow:task:edit")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:form:query", "workflow:form:data:list", "workflow:task:list", "workflow:task:edit",
+        "workflow:task:start")]
     public async Task<R<IReadOnlyList<RemoteOptionItem>>> Options(string sourceKey, CancellationToken ct)
     {
         var parameters = Request.Query
@@ -92,24 +96,27 @@ public sealed class FlowFormController(
         return R.Ok(await mediator.Send(new GetRemoteFormOptionsQuery(sourceKey, parameters), ct));
     }
 
-    /// <summary>可发起的在线表单流程（GET /workflow/form/startable）</summary>
-    [OperLog("表单库", BusinessType.Query, Action = "查询可发起表单", Target = "表单")]
+    /// <summary>当前用户可发起的流程（GET /workflow/form/startable）</summary>
+    [OperLog("表单库", BusinessType.Query, Action = "查询可发起流程", Target = "表单")]
     [HttpGet("startable")]
-    [RequirePermission("workflow:task:edit")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:task:start")]
     public async Task<R<IReadOnlyList<StartableDefinitionVo>>> Startable(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetStartableFormDefinitionsQuery(), ct));
 
     /// <summary>按已发布定义读取发起表单（GET /workflow/form/startable/{definitionId}）</summary>
     [OperLog("表单库", BusinessType.Query, Action = "查询流程发起表单", Target = "表单", TargetRouteKey = "definitionId")]
     [HttpGet("startable/{definitionId:long}")]
-    [RequirePermission("workflow:task:edit")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:task:start")]
     public async Task<R<FlowFormVo>> StartableForm(long definitionId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetStartableDefinitionFormQuery(definitionId), ct));
 
     /// <summary>在线表单发起（POST /workflow/form/start）</summary>
     [HttpPost("start")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RepeatSubmit]
-    [RequirePermission("workflow:task:edit")]
+    [RequirePermission("workflow:task:start")]
     [OperLog("表单库", BusinessType.Insert, Action = "表单发起流程", Target = "流程实例")]
     public async Task<R<FlowStartVo>> Start([FromBody] OnlineFormStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartOnlineFormFlowCommand(body), ct));

@@ -138,6 +138,20 @@ public sealed class SystemDirectory(
         return rows.Distinct().ToArray();
     }
 
+    public async Task<IReadOnlyList<long>> GetEnabledRoleIdsAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+        var rows = await fsql.Select<SysRole>()
+            .Where(a => idArray.Contains(a.RoleId) && a.Status == SystemConstants.Normal)
+            .ToListAsync(a => a.RoleId, ct);
+        return rows.Distinct().ToArray();
+    }
+
     public async Task<IReadOnlyDictionary<long, string>> GetRoleNamesAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
     {
@@ -166,6 +180,20 @@ public sealed class SystemDirectory(
             .Where(a => idArray.Contains(a.PostId))
             .ToListAsync(a => new { a.PostId, a.PostName }, ct);
         return rows.ToDictionary(row => row.PostId, row => row.PostName);
+    }
+
+    public async Task<IReadOnlyList<long>> GetEnabledDeptIdsAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+        var rows = await fsql.Select<SysDept>()
+            .Where(a => idArray.Contains(a.DeptId) && a.Status == SystemConstants.Normal)
+            .ToListAsync(a => a.DeptId, ct);
+        return rows.Distinct().ToArray();
     }
 
     public async Task<IReadOnlyDictionary<long, string>> GetDeptNamesAsync(IReadOnlyCollection<long> ids,
@@ -245,6 +273,20 @@ public sealed class SystemDirectory(
             .Where(a => idArray.Contains(a.PostId))
             .ToListAsync(a => a.UserId, ct);
         return rows.Distinct().ToArray();
+    }
+
+    public async Task<IReadOnlyList<long>> GetUserRoleIdsAsync(long userId, CancellationToken ct = default)
+    {
+        if (!(await GetEnabledUserIdsAsync([userId], ct)).Contains(userId))
+        {
+            return [];
+        }
+        var assigned = await fsql.Select<SysUserRole>()
+            .Where(a => a.UserId == userId)
+            .ToListAsync(a => a.RoleId, ct);
+        return assigned.Count == 0
+            ? []
+            : await GetEnabledRoleIdsAsync(assigned, ct);
     }
 
     public async Task<long?> GetUserDeptIdAsync(long userId, CancellationToken ct = default)

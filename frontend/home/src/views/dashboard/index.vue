@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BusinessApp } from '@/api';
 import type { SysMessageVo } from '@/api/system/message';
-import type { FlowTaskInfo } from '@mud/workflow/core';
+import type { FlowTaskInfo, StartableDefinition } from '@mud/workflow/core';
 
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -9,18 +9,27 @@ import { useRouter } from 'vue-router';
 import { myBusinessApps } from '@/api';
 import { getMessageBox } from '@/api/system/message';
 import { workflowApiResolver } from '@/api/workflow';
+import { BIZ_NAMESPACE } from '@/config';
 import { useUserStore } from '@/stores';
 import { AppCard, Page, StatCard } from '@mud/ui/business';
+import {
+  openBusinessForm,
+  rankStartableDefinitions,
+  readWorkflowStartUsage,
+} from '@mud/workflow/core';
 import { Alert, Button, Card, Empty, message, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 
 const apps = ref<BusinessApp[]>([]);
 const pendingTasks = ref<FlowTaskInfo[]>([]);
+const startableDefinitions = ref<StartableDefinition[]>([]);
 const latestNotices = ref<SysMessageVo[]>([]);
 const appError = ref('');
 const summaryError = ref('');
 const loadingApps = ref(false);
 const loadingSummary = ref(false);
+const loadingStartable = ref(false);
+const startableFailed = ref(false);
 const pendingTotal = ref(0);
 const unreadTotal = ref(0);
 const router = useRouter();
@@ -53,6 +62,24 @@ async function loadApps() {
     appError.value = '应用目录加载失败，请稍后重试。';
   } finally {
     loadingApps.value = false;
+  }
+}
+
+async function loadStartable() {
+  loadingStartable.value = true;
+  startableFailed.value = false;
+  try {
+    const items = await workflowApiResolver.start.list();
+    startableDefinitions.value = rankStartableDefinitions(
+      items,
+      readWorkflowStartUsage(BIZ_NAMESPACE),
+    );
+  } catch (cause) {
+    console.error(cause);
+    startableDefinitions.value = [];
+    startableFailed.value = true;
+  } finally {
+    loadingStartable.value = false;
   }
 }
 
@@ -99,6 +126,7 @@ async function loadSummary() {
 function refreshAll() {
   void loadApps();
   void loadSummary();
+  void loadStartable();
 }
 
 function openApp(app: BusinessApp) {
@@ -111,6 +139,27 @@ function openApp(app: BusinessApp) {
     return;
   }
   void router.push(resolved.fullPath);
+}
+
+async function openStart(item: StartableDefinition) {
+  const definitionId = String(item.definitionId);
+  if (item.formType === 1) {
+    const opened = await openBusinessForm(router, {
+      definitionId,
+      flowCode: item.flowCode,
+      formPath: item.formPath ?? '',
+      from: 'dashboard',
+    });
+    if (!opened) {
+      message.error('业务页面暂不可用，请联系管理员。');
+    }
+    return;
+  }
+  void router
+    .push(`/task/start?definitionId=${encodeURIComponent(definitionId)}`)
+    .catch(() => {
+      message.error('发起页面暂不可用，请联系管理员。');
+    });
 }
 
 function openPendingTasks() {
@@ -133,7 +182,10 @@ onMounted(refreshAll);
     title="工作台"
   >
     <template #extra>
-      <Button :loading="loadingApps || loadingSummary" @click="refreshAll">
+      <Button
+        :loading="loadingApps || loadingSummary || loadingStartable"
+        @click="refreshAll"
+      >
         刷新
       </Button>
     </template>
@@ -181,6 +233,39 @@ onMounted(refreshAll);
           :value="apps.length"
         />
       </section>
+
+      <Card v-if="!startableFailed" title="常用流程">
+        <template #extra>
+          <a @click="router.push('/task/start')">全部流程</a>
+        </template>
+        <Spin :spinning="loadingStartable">
+          <div
+            v-if="!loadingStartable && startableDefinitions.length === 0"
+            class="flex min-h-[120px] items-center justify-center"
+          >
+            <Empty
+              description="暂无可发起的流程"
+              :image="Empty.PRESENTED_IMAGE_SIMPLE"
+            />
+          </div>
+          <div v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <button
+              v-for="item in startableDefinitions"
+              :key="String(item.definitionId)"
+              type="button"
+              class="quick-start-card"
+              @click="openStart(item)"
+            >
+              <span class="block font-medium">{{ item.flowName }}</span>
+              <span
+                class="mt-1 block text-sm text-[var(--ant-color-text-secondary)]"
+              >
+                {{ item.formType === 0 ? '在线表单' : '业务表单' }}
+              </span>
+            </button>
+          </div>
+        </Spin>
+      </Card>
 
       <section class="grid gap-4 xl:grid-cols-2">
         <Card class="h-full" title="最近待办">
@@ -306,5 +391,17 @@ onMounted(refreshAll);
 <style scoped>
 .dashboard-stat {
   @apply bg-card;
+}
+
+.quick-start-card {
+  padding: 16px;
+  text-align: left;
+  background: var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+}
+
+.quick-start-card:hover {
+  border-color: var(--ant-color-primary);
 }
 </style>

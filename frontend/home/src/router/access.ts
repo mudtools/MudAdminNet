@@ -26,7 +26,7 @@ const localPages = import.meta.glob('../views/**/*.vue') as Record<
  */
 const sharedPages: Record<string, () => Promise<Component>> = {
   'workflow/start/index.vue': async () =>
-    (await import('@mud/workflow/views')).LeaveStartView,
+    (await import('@mud/workflow/views')).FlowStartCenter,
 };
 
 const pageMap = {

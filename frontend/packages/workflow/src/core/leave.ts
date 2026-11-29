@@ -35,12 +35,18 @@ export function calculateLeaveDays(
   return Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
 }
 
-export function buildLeaveStartRequest(leave: LeaveVO): StartWorkFlowReqData {
+export function buildLeaveStartRequest(
+  leave: LeaveVO,
+  definitionId?: string,
+): StartWorkFlowReqData {
+  const normalizedDefinitionId = definitionId?.trim();
   return {
     businessId: toLeaveBusinessId(leave.id),
     businessCode: leave.applyCode ?? undefined,
     businessTitle: `请假申请 ${leave.startDate}~${leave.endDate}`,
-    flowCode: LEAVE_FLOW_CODE,
+    ...(normalizedDefinitionId
+      ? { definitionId: normalizedDefinitionId }
+      : { flowCode: LEAVE_FLOW_CODE }),
     variables: {
       leaveDays: leave.leaveDays,
       leaveType: leave.leaveType,

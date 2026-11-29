@@ -2020,6 +2020,15 @@
         "200"
       ]
     },
+    "GET /workflow/category/{categoryId}/start-scope": {
+      "parameters": [
+        "path:categoryId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/connectors/list": {
       "parameters": [
         "query:IsAsc",
@@ -2116,6 +2125,15 @@
       ]
     },
     "GET /workflow/definition/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/definition/{id}/start-scope": {
       "parameters": [
         "path:id"
       ],
@@ -4966,6 +4984,19 @@
         "200"
       ]
     },
+    "PUT /workflow/category/{categoryId}/start-scope": {
+      "parameters": [
+        "path:categoryId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /workflow/connectors": {
       "parameters": [],
       "requestBodies": [
@@ -5012,6 +5043,19 @@
         "path:id"
       ],
       "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /workflow/definition/{id}/start-scope": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -6112,6 +6156,30 @@
       "businessTitle": "string?",
       "variables": "object?"
     },
+    "FlowStartScopeBo": {
+      "allUsers": "boolean",
+      "roleIds": "array<any>",
+      "deptIds": "array<any>",
+      "userIds": "array<any>"
+    },
+    "FlowStartScopeConfigVo": {
+      "targetType": "union(integer|string)",
+      "targetId": "any",
+      "allUsers": "boolean",
+      "roleIds": "array<any>",
+      "deptIds": "array<any>",
+      "userIds": "array<any>",
+      "inherited": "array<$ref:FlowStartScopeInheritedVo>",
+      "unconfiguredPolicy": "string"
+    },
+    "FlowStartScopeInheritedVo": {
+      "categoryId": "any",
+      "categoryName": "string?",
+      "allUsers": "boolean",
+      "roleIds": "array<any>",
+      "deptIds": "array<any>",
+      "userIds": "array<any>"
+    },
     "FlowStartVo": {
       "processInstanceId": "any",
       "taskId": "any"
@@ -7014,6 +7082,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:FlowSpelVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfFlowStartScopeConfigVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowStartScopeConfigVo|null)",
       "errorCode": "string?"
     },
     "ROfFlowStartVo": {
@@ -7939,6 +8013,8 @@
       "category": "string?",
       "version": "string?",
       "formId": "any",
+      "formType": "union(integer|string)",
+      "formPath": "string?",
       "formName": "string?",
       "formCategoryId": "any",
       "formCategoryName": "string?",

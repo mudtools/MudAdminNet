@@ -4,12 +4,13 @@
   存储值为办理人存储标识（用户为纯 id，部门为 dept:<id>），与流程办理人同一套语义。
 -->
 <script setup lang="ts">
-import type { HandlerAuthVo } from '@/api/workflow/designer/model';
+import type { WorkflowHandlerInfo } from '../../../core/index.js';
 
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-import { handlerFeedback, handlerResult } from '@/api/workflow/designer';
 import { Select } from 'antdv-next';
+
+import { workflowFormRuntimeKey } from '../form-runtime';
 
 interface OptionItem {
   label: string;
@@ -44,6 +45,7 @@ const emit = defineEmits<{
 
 const options = ref<OptionItem[]>([]);
 const loading = ref(false);
+const formApi = inject(workflowFormRuntimeKey, null);
 let requestSeq = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -59,9 +61,7 @@ function selectedIds(): string[] {
 }
 
 /** 合并选项：保留已有项，按存储标识去重 */
-function mergeOptions(
-  rows: Array<Pick<HandlerAuthVo, 'handlerCode' | 'handlerName' | 'storageId'>>,
-) {
+function mergeOptions(rows: WorkflowHandlerInfo[]) {
   const next = [...options.value];
   for (const row of rows) {
     if (!row.storageId || next.some((item) => item.value === row.storageId)) {
@@ -80,7 +80,10 @@ async function loadOptions(keyword: string) {
   const current = ++requestSeq;
   loading.value = true;
   try {
-    const result = await handlerResult({
+    if (!formApi) {
+      throw new Error('未提供工作流办理人查询能力');
+    }
+    const rows = await formApi.searchHandlers({
       // 仅允许两种办理人类型，避免规则被手工改成非法值后直接打到后端
       handlerType: props.handlerType === '部门' ? '部门' : '用户',
       handlerName: keyword.trim() || undefined,
@@ -88,7 +91,7 @@ async function loadOptions(keyword: string) {
       pageSize: 20,
     });
     if (current === requestSeq) {
-      mergeOptions(result.handlerAuths?.rows ?? []);
+      mergeOptions(rows);
     }
   } finally {
     if (current === requestSeq) {
@@ -105,7 +108,10 @@ async function ensureLabels() {
   if (missing.length === 0) {
     return;
   }
-  const rows = await handlerFeedback(missing);
+  if (!formApi) {
+    return;
+  }
+  const rows = await formApi.resolveHandlers(missing);
   mergeOptions(rows);
 }
 

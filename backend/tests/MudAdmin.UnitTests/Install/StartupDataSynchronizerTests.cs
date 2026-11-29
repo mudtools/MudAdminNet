@@ -43,7 +43,6 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         "CREATE TABLE IF NOT EXISTS flow_connector (code TEXT, del_flag TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_trigger_record (trigger_id INTEGER, dedupe_key TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_trigger_delivery (outbox_id INTEGER, trigger_id INTEGER)",
-        "CREATE TABLE IF NOT EXISTS sys_bill_rule (rule_code TEXT, del_flag TEXT)",
         "CREATE TABLE IF NOT EXISTS sys_bill_rule_sequence (rule_id INTEGER)",
         "CREATE TABLE IF NOT EXISTS sys_sensitive_term_rule (term TEXT, alias TEXT, del_flag TEXT)"
     ];
@@ -122,6 +121,17 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         await _knowledgeStore.Received(1).EnsureSchemaAsync(Arg.Any<CancellationToken>());
         await _services.GetRequiredService<ISysAiPromptRepository>().Received().AddAsync(
             Arg.Any<SysAiPrompt>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 自动同步开启时先创建映射表再安装唯一索引()
+    {
+        var result = await _synchronizer.SyncAsync("install", false, false, CancellationToken.None);
+
+        Assert.True(result);
+        var indexCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_sys_bill_rule_code_del_flag'");
+        Assert.Equal(1, Convert.ToInt32(indexCount));
     }
 
     [Fact]
