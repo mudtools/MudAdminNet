@@ -12,6 +12,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Listeners;
@@ -19,6 +20,8 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Controllers;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Persistence;
+
+using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -101,6 +104,7 @@ public sealed partial class FlowEngineSqliteTests
             .Returns(Task.FromException(new ServiceException("人工发起范围拒绝")));
         var starter = new WorkflowInstanceStarter(
             services.GetRequiredService<IFlowDefinitionRepository>(),
+            new WorkflowDefinitionStartGuard(services.GetRequiredService<IFlowDefinitionRepository>()),
             services.GetRequiredService<IFlowEngineRepository>(),
             services.GetRequiredService<WorkflowTaskWriter>(),
             services.GetRequiredService<WorkflowNextTaskPlanner>(),
@@ -111,7 +115,8 @@ public sealed partial class FlowEngineSqliteTests
             services.GetRequiredService<WorkflowTriggerInitiatorDirectory>(),
             denied,
             services.GetRequiredService<ICurrentUser>(),
-            TimeProvider.System);
+            TimeProvider.System,
+            services.GetRequiredService<IUnitOfWork>());
         var definition = await services.GetRequiredService<IFlowDefinitionRepository>()
             .GetAsync(TriggerDefinitionId, CancellationToken.None);
 
@@ -136,6 +141,7 @@ public sealed partial class FlowEngineSqliteTests
             .Returns(Task.FromException(new ServiceException("人工发起范围拒绝")));
         var starter = new WorkflowInstanceStarter(
             services.GetRequiredService<IFlowDefinitionRepository>(),
+            new WorkflowDefinitionStartGuard(services.GetRequiredService<IFlowDefinitionRepository>()),
             services.GetRequiredService<IFlowEngineRepository>(),
             services.GetRequiredService<WorkflowTaskWriter>(),
             services.GetRequiredService<WorkflowNextTaskPlanner>(),
@@ -146,7 +152,8 @@ public sealed partial class FlowEngineSqliteTests
             services.GetRequiredService<WorkflowTriggerInitiatorDirectory>(),
             denied,
             services.GetRequiredService<ICurrentUser>(),
-            TimeProvider.System);
+            TimeProvider.System,
+            services.GetRequiredService<IUnitOfWork>());
         var wait = new FlowEventWait
         {
             Id = 9200,

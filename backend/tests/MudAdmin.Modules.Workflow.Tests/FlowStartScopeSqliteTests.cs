@@ -440,9 +440,9 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         SeedDefinition(105, null);
         SeedDefinition(106, null);
         SeedDefinition(107, null);
-        SeedGraph(100, new WorkflowFormBinding(WorkflowFormBindingKind.Online, 900, null));
-        SeedGraph(101, new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, "business/start"));
-        SeedGraph(106, new WorkflowFormBinding(WorkflowFormBindingKind.Online, 901, null));
+        SeedGraph(100, WorkflowFormBinding.Online(900, 900_900));
+        SeedGraph(101, WorkflowFormBinding.Business("business/start"));
+        SeedGraph(106, WorkflowFormBinding.Online(901, 900_901));
         _fsql.Insert(new List<FlowNode>
         {
             new()
@@ -578,8 +578,14 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         denied.EnsureCanStartAsync(101, Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new ServiceException(HttpStatus.Forbidden, "无权发起该流程")));
         var runtime = Substitute.For<IFlowEngineRepository>();
-        var starter = new WorkflowInstanceStarter(_definitions, runtime, null!, null!, null!, null!, null!,
-            null!, null!, denied, new TestCurrentUser(UserId), TimeProvider.System);
+        // FlowCode 解析会先锁流程编码：仓储行锁必须在真实事务内执行
+        using var uowManager = new UnitOfWorkManager(_fsql);
+        using var root = uowManager.Begin(Propagation.Required);
+        var definitions = new FlowDefinitionRepository(uowManager.Orm, TimeProvider.System,
+            new FreeSqlTransactionState(uowManager));
+        var starter = new WorkflowInstanceStarter(definitions, new WorkflowDefinitionStartGuard(definitions),
+            runtime, null!, null!, null!, null!, null!, null!, null!, denied, new TestCurrentUser(UserId),
+            TimeProvider.System, ActiveUnitOfWork());
 
         var error = await Assert.ThrowsAsync<ServiceException>(() =>
             starter.StartAsync(new FlowStartBo { FlowCode = "same_flow", BusinessId = "flow-code-1" },

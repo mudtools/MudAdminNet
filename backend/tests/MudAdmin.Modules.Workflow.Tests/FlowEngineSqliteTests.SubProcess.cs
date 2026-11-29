@@ -262,11 +262,11 @@ public sealed partial class FlowEngineSqliteTests
 
         // 3) 子实例办结 → 输出映射 parentResult=result 写回父变量，父流程从子流程节点继续到 after
         _currentUser.LoginUser = User(SubChildApprover);
-        await engine.CompleteAsync(new FlowCompleteBo
+        await InTransactionAsync(scope.ServiceProvider, () => engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = checkTask.Id, SkipType = WorkflowSkipType.Pass, Message = "子流程同意",
             Variables = new Dictionary<string, object?> { ["result"] = "approved" }
-        }, default);
+        }, default));
 
         child = Assert.Single(await ChildInstancesAsync(fsql, parentId));
         Assert.Equal(WorkflowStatus.Finish, child.FlowStatus);
