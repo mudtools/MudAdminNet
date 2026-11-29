@@ -37,6 +37,13 @@ public static class WorkflowModule
         IConfiguration configuration)
     {
         services.Configure<WorkflowDesignerOptions>(configuration.GetSection(WorkflowDesignerOptions.SectionName));
+        services.AddOptions<WorkflowStartScopeOptions>()
+            .Configure<IConfiguration>((options, configuration) =>
+                configuration.GetSection(WorkflowStartScopeOptions.SectionName).Bind(options))
+            .Validate(options => options.UnconfiguredPolicy is WorkflowStartScopeOptions.AdminOnly
+                    or WorkflowStartScopeOptions.Everyone,
+                "工作流未配置发起范围策略必须为 AdminOnly 或 Everyone")
+            .ValidateOnStart();
 
         services.AddHttpClient(AutomationHttpClient, client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("自动化 HTTP "));
@@ -113,6 +120,10 @@ public static class WorkflowModule
 
         // 委托代理（有效期内任务创建时把委托人替换为代理人）
         services.AddScoped<IFlowDelegateRepository, FlowDelegateRepository>();
+
+        // 人工发起范围：列表/详情/提交共用同一授权端口
+        services.AddScoped<IFlowStartScopeRepository, FlowStartScopeRepository>();
+        services.AddScoped<IWorkflowStartAuthorizer, WorkflowStartAuthorizer>();
 
         services.AddScoped<IWorkflowSpelBeanResolver, WorkflowSpelBeanResolver>();
         services.AddScoped<IWorkflowSpelBean, SpelRuleComponentBean>();

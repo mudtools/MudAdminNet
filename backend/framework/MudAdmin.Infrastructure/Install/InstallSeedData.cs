@@ -495,6 +495,8 @@ internal static class InstallSeedData
         + "/workflow/task/completeTask,/workflow/task/backProcess,/workflow/form/upload,"
         + "/workflow/task/taskOperation/transferTask,/workflow/task/claimTask/*,/workflow/task/ccRead/*,"
         + "/workflow/task/getNextNodeList,/workflow/task/getBackTaskNode/*/*,"
+        + "/workflow/form/startable,/workflow/form/startable/*,/workflow/form/start,"
+        + "/workflow/form/options,/workflow/form/options/*,"
         + "/workflow/instance/pageByCurrent,/workflow/instance/getInfo/*,"
         + "/workflow/instance/flowHisTaskList/*,"
         + "/workflow/designer/execute/load/*,/workflow/designer/execute/hisLoad/*,"

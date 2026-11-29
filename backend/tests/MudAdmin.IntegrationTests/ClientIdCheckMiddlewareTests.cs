@@ -21,6 +21,7 @@ using MudAdmin.Api.Middleware;
 using MudAdmin.Api.Pipeline;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Install;
+using MudAdmin.Modules.Workflow.Controllers;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Web;
 
@@ -289,6 +290,45 @@ public class ClientIdCheckMiddlewareTests
         Assert.Equal(expected, called);
     }
 
+    [Theory]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Startable), "biz", "pc", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Startable), "biz", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.StartableForm), "biz", "pc", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.StartableForm), "biz", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Start), "biz", "pc", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Start), "biz", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.OptionSources), "biz", "pc", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.OptionSources), "biz", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Options), "biz", "pc", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Options), "biz", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Startable), "admin", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.StartableForm), "admin", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Start), "admin", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.OptionSources), "admin", "app", true)]
+    [InlineData(typeof(FlowFormController), nameof(FlowFormController.Options), "admin", "app", true)]
+    [InlineData(typeof(FlowTaskController), nameof(FlowTaskController.StartWorkFlow), "biz", "pc", true)]
+    [InlineData(typeof(FlowTaskController), nameof(FlowTaskController.StartWorkFlow), "biz", "app", true)]
+    [InlineData(typeof(FlowTaskController), nameof(FlowTaskController.StartWorkFlow), "admin", "app", true)]
+    public async Task 在线发起与远程选项端点按真实客户端声明放行(
+        Type controller, string action, string domain, string device, bool expected)
+    {
+        var called = false;
+        var context = AuthedContext();
+        context.Request.Path = "/workflow/form/startable";
+        context.Request.Headers[TokenConstants.ClientId] = "client-a";
+        WithEndpoint(context, controller, action);
+        var policy = new ClientPolicy("client-a", true, ["/**"], [])
+        {
+            Domain = domain,
+            DeviceType = device
+        };
+
+        await Build(() => called = true).InvokeAsync(
+            WithPolicyReader(context, new FakeClientPolicyReader(policy)), new FakeClientInfo("10.0.0.1"));
+
+        Assert.Equal(expected, called);
+    }
+
     [Fact]
     public void 业务端与APP种子路径必须通过真实匹配器且不扩大治理权限()
     {
@@ -298,7 +338,9 @@ public class ClientIdCheckMiddlewareTests
             "/system/business-app/my", "/workflow/form/upload", "/workflow/designer/user-options",
             "/workflow/task/mobile/123", "/workflow/designer/execute/handle",
             "/workflow/task/getBackTaskNode/123/apply", "/workflow/instance/flowHisTaskList/456",
-            "/monitor/online/myself/push-token", "/resource/message/box"
+            "/workflow/form/startable", "/workflow/form/startable/123", "/workflow/form/start",
+            "/workflow/form/options", "/workflow/form/options/demo-source",
+            "/workflow/task/startWorkFlow", "/monitor/online/myself/push-token", "/resource/message/box"
         ];
         string[] forbiddenPaths =
         [

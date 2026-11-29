@@ -4,8 +4,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { workflowFormControls as controlsManifest } from '@mud/workflow/core';
-import { describe, expect, it } from 'vitest';
-
 import {
   ALLOWED_TYPES,
   applyFieldPermissions,
@@ -26,7 +24,8 @@ import {
   VALIDATE_TRIGGERS,
   VALIDATE_TYPES,
   validateFormRule,
-} from '../rule-schema';
+} from '@mud/workflow/views/start';
+import { describe, expect, it } from 'vitest';
 
 const validRule = {
   schemaVersion: 1,

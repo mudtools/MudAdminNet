@@ -20,6 +20,7 @@ import LeaveForm from './LeaveForm.vue';
 
 const props = withDefaults(
   defineProps<{
+    definitionId?: string;
     initialValue?: LeaveVO;
     leaveId?: number | string;
     startOnly?: boolean;
@@ -40,6 +41,7 @@ const emit = defineEmits<{
 const context = useWorkflowContext();
 const leaveState = useWorkflowLeave({
   context,
+  definitionId: () => props.definitionId,
   initialValue: props.initialValue,
   leaveId: props.leaveId,
 });

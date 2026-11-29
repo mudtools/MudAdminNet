@@ -1,15 +1,10 @@
 import { flushPromises } from '@vue/test-utils';
 
-import { describe, expect, it, vi } from 'vitest';
-
 import {
   registerFormUploadTask,
   waitForFormUploadTasks,
-} from '../form-runtime';
-
-vi.mock('@/views/workflow/components/form-controls', () => ({
-  registerFormControls: vi.fn(),
-}));
+} from '@mud/workflow/views/start';
+import { describe, expect, it } from 'vitest';
 
 function deferred() {
   let resolve!: () => void;

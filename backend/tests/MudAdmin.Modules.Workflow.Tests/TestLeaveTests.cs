@@ -3,6 +3,7 @@ using System.Globalization;
 using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
@@ -283,7 +284,7 @@ public class TestLeaveTests
                 planner, notifier, null!, null!, null!, null!, user, timeProvider),
             new WorkflowInstanceStarter(definitions, runtime, taskWriter, planner,
                 new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
-                notifier, null!, null!, null!, user, timeProvider));
+                notifier, null!, null!, null!, Substitute.For<IWorkflowStartAuthorizer>(), user, timeProvider));
     }
 
     [Fact]

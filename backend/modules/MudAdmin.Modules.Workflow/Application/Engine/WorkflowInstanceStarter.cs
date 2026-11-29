@@ -28,6 +28,7 @@ public sealed class WorkflowInstanceStarter(
     WorkflowListenerDispatcher listeners,
     WorkflowFormStartService formStarts,
     WorkflowTriggerInitiatorDirectory initiatorDirectory,
+    IWorkflowStartAuthorizer startAuthorizer,
     ICurrentUser currentUser,
     TimeProvider timeProvider)
 {
@@ -222,6 +223,7 @@ public sealed class WorkflowInstanceStarter(
         {
             throw new DomainException("流程定义已挂起，不允许发起!");
         }
+        await startAuthorizer.EnsureCanStartAsync(definition.Id, ct);
 
         // 同一业务单据不允许并行存在多个未结束实例（撤回/作废/终止/完成后可重新发起）
         var existing = await runtime.GetInstanceByBusinessIdAsync(bo.BusinessId!, ct);

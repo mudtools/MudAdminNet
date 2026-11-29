@@ -16,6 +16,7 @@ import {
   buildLeaveStartRequest,
   calculateLeaveDays,
 } from '../../core/leave.js';
+import { recordWorkflowStartUsage } from '../../core/start-history.js';
 import { useWorkflowContext } from '../context.js';
 
 export interface WorkflowLeaveSubmitResult {
@@ -26,6 +27,7 @@ export interface WorkflowLeaveSubmitResult {
 export interface UseWorkflowLeaveOptions {
   api?: WorkflowApiResolver;
   context?: WorkflowViewContext;
+  definitionId?: () => string | undefined;
   initialValue?: LeaveVO;
   leaveId?: number | string;
 }
@@ -101,10 +103,17 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
     submitting.value = true;
     error.value = '';
     try {
+      const definitionId = options.definitionId?.();
       const saved = await save(values);
       const workflow = await api.task.startWorkflow(
-        buildLeaveStartRequest(saved),
+        buildLeaveStartRequest(saved, definitionId),
       );
+      if (definitionId) {
+        recordWorkflowStartUsage(
+          context.namespace?.trim() || 'workflow',
+          definitionId,
+        );
+      }
       return { leave: saved, workflow };
     } catch (cause) {
       error.value = toErrorMessage(cause, '请假申请发起失败');

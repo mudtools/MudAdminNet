@@ -1,8 +1,7 @@
 <!-- 在线表单设计器：FcDesigner 拖拽 + JSON 高级模式；保存前走统一 rule 校验 -->
 <script setup lang="ts">
 import type { FlowFormVo } from '@/api/workflow/form/model';
-
-import type { FormRuleSchema } from './components/rule-schema';
+import type { FormRuleSchema } from '@mud/workflow/views/start';
 
 import {
   computed,
@@ -27,6 +26,19 @@ import {
   extractFormulaReferences,
   validateFormulaExpression,
 } from '@mud/workflow/core';
+import { useWorkflowContext } from '@mud/workflow/provider';
+import {
+  CONTROL_CONDITIONS,
+  CONTROL_METHODS,
+  emptyFormRule,
+  HIDDEN_DESIGNER_ITEMS,
+  loadFormRuntime,
+  normalizeFormRule,
+  parseFormRule,
+  stringifyFormRule,
+  toDesignerRule,
+  validateFormRule,
+} from '@mud/workflow/views/start';
 import {
   Alert,
   Button,
@@ -42,19 +54,7 @@ import {
 } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';
 
-import { loadFormRuntime } from '../components/form-runtime';
 import { installDesignerControls } from './components/designer-controls';
-import {
-  CONTROL_CONDITIONS,
-  CONTROL_METHODS,
-  emptyFormRule,
-  HIDDEN_DESIGNER_ITEMS,
-  normalizeFormRule,
-  parseFormRule,
-  stringifyFormRule,
-  toDesignerRule,
-  validateFormRule,
-} from './components/rule-schema';
 
 // 设计器自带样式写死浅色字面量，暗色模式由 fc-designer-dark.css 按宿主 --ant-* token 覆盖
 import 'form-create-antd-designer-next/src/style/index.css';
@@ -63,6 +63,7 @@ import './components/fc-designer-dark.css';
 const jsonEditorMode: any = 'text';
 
 const currentApp = getCurrentInstance()?.appContext.app;
+const workflowContext = useWorkflowContext();
 
 /**
  * 设计器模板与画布都通过 resolveComponent('a-layout' / 'aInput' ...) 解析 antdv 组件，
@@ -70,7 +71,7 @@ const currentApp = getCurrentInstance()?.appContext.app;
  * 设计器模块加载后追加自定义控件（人员/部门/字典/金额）的面板项与画布预览组件。
  */
 const FcDesigner = defineAsyncComponent(async () => {
-  await loadFormRuntime(currentApp);
+  await loadFormRuntime(currentApp, workflowContext.api.form);
   const designer = await import('form-create-antd-designer-next');
   installDesignerControls(designer.default);
   return designer;

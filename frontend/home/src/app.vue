@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { workflowApiResolver } from '@/api/workflow';
+import { BIZ_NAMESPACE } from '@/config';
 import { antdLocale } from '@/locales';
 import { useAccessStore } from '@/stores';
 import { MudThemeProvider, PopupContext } from '@mud/ui/theme';
@@ -16,7 +17,11 @@ function hasAccess(codes: string[]) {
 
 <template>
   <MudThemeProvider :locale="antdLocale">
-    <WorkflowProvider :api="workflowApiResolver" :has-access="hasAccess">
+    <WorkflowProvider
+      :api="workflowApiResolver"
+      :has-access="hasAccess"
+      :namespace="BIZ_NAMESPACE"
+    >
       <RouterView />
     </WorkflowProvider>
     <PopupContext />

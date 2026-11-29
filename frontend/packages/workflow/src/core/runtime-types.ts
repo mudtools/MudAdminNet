@@ -92,7 +92,9 @@ export interface BackProcessReqData {
 
 export interface StartWorkFlowReqData {
   businessId?: number | string;
-  flowCode: string;
+  /** 存在时优先于 flowCode；雪花 ID 必须保持字符串。 */
+  definitionId?: string;
+  flowCode?: string;
   variables: Record<string, unknown>;
   businessCode?: string;
   businessTitle?: string;
@@ -140,6 +142,64 @@ export interface WorkflowStartResult {
   taskId: string;
   instanceId?: string;
   message?: string;
+}
+
+/** 可发起定义：在线表单与业务表单共用，雪花 ID 均为字符串。 */
+export interface StartableDefinition {
+  definitionId: string;
+  flowCode?: null | string;
+  flowName?: null | string;
+  category?: null | string;
+  version?: null | string;
+  formId?: null | string;
+  formName?: null | string;
+  formCategoryId?: null | string;
+  formCategoryName?: null | string;
+  /** 0=在线表单，1=业务表单。 */
+  formType: number;
+  formPath?: null | string;
+  fieldPermissions?: null | Record<string, string> | string;
+}
+
+export interface WorkflowOnlineStartRequest {
+  definitionId: string;
+  businessTitle?: string;
+  formData?: Record<string, unknown>;
+  fileId?: string;
+  flowCopyList?: { userId: string; userName?: string }[];
+}
+
+export interface WorkflowRemoteOptionSource {
+  sourceKey: string;
+}
+
+export interface WorkflowRemoteOptionItem {
+  label: string;
+  value: string;
+}
+
+export interface WorkflowDictOption {
+  label: string;
+  value: number | string;
+}
+
+export interface WorkflowHandlerInfo {
+  storageId: string;
+  handlerCode?: string;
+  handlerName?: null | string;
+}
+
+export interface WorkflowHandlerQuery {
+  handlerName?: string;
+  handlerType?: string;
+  pageNum?: number;
+  pageSize?: number;
+}
+
+export interface WorkflowFormUploadResult {
+  fileName?: string;
+  ossId?: string;
+  url?: string;
 }
 
 export interface WorkflowTaskActionResult {

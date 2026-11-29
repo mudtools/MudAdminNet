@@ -76,6 +76,37 @@ describe('移动端 API 契约', () => {
     });
   });
 
+  it('可发起流程列表保持定义与表单雪花 ID 为字符串', async () => {
+    const { api, client } = createClient();
+    client.get.mockResolvedValue([
+      {
+        definitionId: '1761400000000020001',
+        flowCode: 'demo_leave',
+        flowName: '请假申请',
+        formId: '1761400000000020002',
+        formType: 0,
+      },
+      {
+        definitionId: '1761400000000020003',
+        flowCode: 'business',
+        flowName: '业务申请',
+        formId: null,
+        formPath: '/business/start',
+        formType: 1,
+      },
+    ]);
+
+    const rows = await api.listStartable();
+
+    expect(client.get).toHaveBeenCalledWith('/workflow/form/startable');
+    expect(rows.map((row) => row.definitionId)).toEqual([
+      '1761400000000020001',
+      '1761400000000020003',
+    ]);
+    expect(rows[0]?.formId).toBe('1761400000000020002');
+    expect(rows[1]?.formId).toBeNull();
+  });
+
   it('按消息盒子字段映射分类、内容与未读状态', async () => {
     const { api, client } = createClient();
     client.get.mockResolvedValue({

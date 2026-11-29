@@ -37,7 +37,6 @@ const appDefinitions = [
       'vxe-vendor',
       'chart-vendor',
       'form-create-designer',
-      'form-create-render',
       'MimicDesigner',
       'ApprovalNodePanel',
       'NodeKindPanel',

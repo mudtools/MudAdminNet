@@ -28,6 +28,7 @@ import { DictTag } from '@/components/dict';
 import { getDictOptions } from '@/utils/dict';
 import { PrinterOutlined } from '@antdv-next/icons';
 import { DictEnum, formatDateTime } from '@mud/foundation';
+import { FormRender } from '@mud/workflow/views/start';
 import {
   Alert,
   Button,
@@ -40,7 +41,6 @@ import {
 
 import { flowComponentsMap } from '../register';
 import ApprovalTimeline from './approval-timeline.vue';
-import FormRender from './form-render.vue';
 
 defineOptions({
   name: 'FormDataDetail',

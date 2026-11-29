@@ -1,12 +1,25 @@
+import type { Component } from 'vue';
+
+import { createApp } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { generateAccess, removeGeneratedRoutes } from './access';
+import workflowRoutes from './routes/modules/workflow';
 
 const getRouters = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api', () => ({ getRouters }));
+vi.mock('@/views/workflow/leave/start.vue', async () => {
+  const { h } = await import('vue');
+  return {
+    default: {
+      name: 'LeaveStartRouteTest',
+      render: () => h('div', { 'data-leave-start': true }),
+    },
+  };
+});
 
 function createTestRouter() {
   return createRouter({
@@ -83,6 +96,43 @@ describe('业务端动态菜单', () => {
 
     removeGeneratedRoutes();
     expect(router.hasRoute('task')).toBe(false);
+  });
+
+  it('请假发起页注册为隐藏静态路由且不回退到 404', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getRouters.mockResolvedValue([]);
+    const router = createTestRouter();
+
+    const result = await generateAccess({ router, routes: workflowRoutes });
+
+    const resolved = router.resolve('/workflow/leave/start');
+    expect(resolved.name).toBe('WorkflowLeaveStart');
+    expect(resolved.meta).toMatchObject({
+      domain: 'biz',
+      hideInMenu: true,
+    });
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain(
+      '未找到对应组件',
+    );
+    expect(JSON.stringify(result.accessibleMenus)).not.toContain('请假申请');
+
+    const loadComponent = resolved.matched.at(-1)?.components?.default;
+    expect(loadComponent).toBeTypeOf('function');
+    const loadedModule = await (
+      loadComponent as () => Promise<Component | { default: Component }>
+    )();
+    const loaded =
+      'default' in loadedModule ? loadedModule.default : loadedModule;
+    const root = document.createElement('div');
+    const app = createApp(loaded);
+    try {
+      app.mount(root);
+      expect(root.querySelector('[data-leave-start]')).not.toBeNull();
+    } finally {
+      app.unmount();
+    }
+
+    removeGeneratedRoutes();
   });
 
   it('共享包页面按菜单 component 解析，不回退成 404 组件', async () => {

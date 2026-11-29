@@ -8,6 +8,7 @@ const PC_PATH_ALIASES: Record<string, string> = {
   '/workflow/task/taskCopyList': '/tasks/copy',
   '/workflow/task/taskFinish': '/tasks/done',
   '/workflow/task/taskWaiting': '/tasks/wait',
+  '/workflow/task/start': '/start',
 };
 
 export function mobileDeepLink(input?: null | string) {
@@ -41,6 +42,6 @@ export function mobileDeepLink(input?: null | string) {
   if (path === '/') return '/';
   path = PC_PATH_ALIASES[path] ?? path;
   if (/^\/tasks\/(wait|copy|done)(\/[^/?#]+)?$/.test(path)) return path;
-  if (/^\/(messages|profile|devices)$/.test(path)) return path;
+  if (/^\/(messages|profile|devices|start)$/.test(path)) return path;
   return undefined;
 }

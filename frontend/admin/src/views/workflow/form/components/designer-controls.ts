@@ -11,15 +11,14 @@ import { defineComponent, h, reactive } from 'vue';
 
 import { billRuleOptions } from '@/api/system/bill-rule';
 import { flowFormOptionSources } from '@/api/workflow/form';
-import { Button, Input, Select, Upload } from 'antdv-next';
-
 import {
   BillCodeField,
   DictSelect,
   HandlerSelect,
   RemoteSelect,
   UploadField,
-} from '../../components/form-controls';
+} from '@mud/workflow/views/start';
+import { Button, Input, Select, Upload } from 'antdv-next';
 
 interface DragRule {
   icon: string;

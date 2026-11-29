@@ -1,6 +1,10 @@
 <script lang="ts" setup>
+import { workflowApiResolver } from '@/api/workflow/resolver';
 import { antdLocale } from '@/locales';
+import { appNamespace } from '@/runtime-storage';
+import { useAccessStore } from '@/stores/modules/access';
 import { MudThemeProvider, PopupContext } from '@mud/ui/theme';
+import { WorkflowProvider } from '@mud/workflow/provider';
 import { Spin } from 'antdv-next';
 import { storeToRefs } from 'pinia';
 
@@ -9,12 +13,23 @@ import { useGlobalLoadingStore } from './stores/loading';
 defineOptions({ name: 'App' });
 
 const loadingStore = useGlobalLoadingStore();
+const accessStore = useAccessStore();
 const { globalLoading } = storeToRefs(loadingStore);
+
+function hasAccess(codes: string[]) {
+  return codes.every((code) => accessStore.accessCodes.includes(code));
+}
 </script>
 
 <template>
   <MudThemeProvider :locale="antdLocale">
-    <RouterView />
+    <WorkflowProvider
+      :api="workflowApiResolver"
+      :has-access="hasAccess"
+      :namespace="appNamespace"
+    >
+      <RouterView />
+    </WorkflowProvider>
     <PopupContext />
     <!-- 全局 loading 遮罩 -->
     <Spin

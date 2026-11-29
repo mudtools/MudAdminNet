@@ -65,7 +65,7 @@ vi.mock('@mud/workflow/views', async () => {
 });
 
 const projection = {
-  businessRoute: '/workflow/leave',
+  businessRoute: '/workflow/leave/start',
   form: { fields: [], invalidReason: null },
   item: { businessId: 'leave:1' },
 };

@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   getMessageBox: vi.fn(),
   myBusinessApps: vi.fn(),
   pageWaiting: vi.fn(),
+  listStartable: vi.fn(),
+  openBusinessForm: vi.fn(),
   push: vi.fn(),
 }));
 
@@ -22,8 +24,16 @@ vi.mock('@/api/system/message', () => ({
 }));
 
 vi.mock('@/api/workflow', () => ({
-  workflowApiResolver: { task: { pageWaiting: mocks.pageWaiting } },
+  workflowApiResolver: {
+    start: { list: mocks.listStartable },
+    task: { pageWaiting: mocks.pageWaiting },
+  },
 }));
+
+vi.mock('@mud/workflow/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mud/workflow/core')>();
+  return { ...actual, openBusinessForm: mocks.openBusinessForm };
+});
 
 vi.mock('@/stores', () => ({
   useUserStore: () => ({ userInfo: { realName: '测试用户' } }),
@@ -66,6 +76,12 @@ vi.mock('antdv-next', async (importOriginal) => {
         h('button', { onClick: () => emit('click') }, slots.default?.());
     },
   });
+  const Card = defineComponent({
+    props: ['title'],
+    setup(props, { slots }) {
+      return () => h('section', [h('h2', props.title), slots.default?.()]);
+    },
+  });
   const Empty = Object.assign(
     defineComponent({
       setup() {
@@ -79,7 +95,7 @@ vi.mock('antdv-next', async (importOriginal) => {
     ...actual,
     Alert: Slot,
     Button,
-    Card: Slot,
+    Card,
     Empty,
     Spin: Slot,
     Tag: Slot,
@@ -112,6 +128,9 @@ beforeEach(() => {
     unreadCount: 0,
   });
   mocks.pageWaiting.mockResolvedValue({ rows: [], total: 0 });
+  mocks.listStartable.mockResolvedValue([]);
+  mocks.openBusinessForm.mockResolvedValue(true);
+  localStorage.clear();
   mocks.push.mockResolvedValue(undefined);
 });
 
@@ -146,6 +165,89 @@ describe('业务端工作台摘要', () => {
       root.querySelector('[data-stat-title="未读消息"] [data-stat-value]')
         ?.textContent,
     ).toBe('6');
+  });
+
+  it('常用流程保留雪花 ID 字符串并跳转到指定发起项', async () => {
+    mocks.listStartable.mockResolvedValue([
+      {
+        definitionId: '1761400000000020001',
+        flowCode: 'demo_leave',
+        flowName: '请假申请',
+        formType: 0,
+      },
+    ]);
+
+    const root = mountView();
+    await flush();
+    const start = [...root.querySelectorAll('button')].find((candidate) =>
+      candidate.textContent?.includes('请假申请'),
+    );
+    if (!start) throw new Error('未找到常用流程卡片');
+    start.click();
+
+    expect(mocks.push).toHaveBeenCalledWith(
+      '/task/start?definitionId=1761400000000020001',
+    );
+  });
+
+  it('常用流程按本地使用记录排序并最多展示六项', async () => {
+    localStorage.setItem(
+      'mud-biz-dotnet-vben:start:usage',
+      JSON.stringify({
+        '1761400000000020002': { count: 8, lastAt: 20 },
+        '1761400000000020003': { count: 3, lastAt: 10 },
+      }),
+    );
+    mocks.listStartable.mockResolvedValue(
+      Array.from({ length: 8 }, (_, index) => ({
+        definitionId: String(1761400000000020000n + BigInt(index + 1)),
+        flowCode: `flow_${index}`,
+        flowName: `流程${index}`,
+        formType: 0,
+      })),
+    );
+    const root = mountView();
+    await flush();
+
+    const cards = [...root.querySelectorAll('.quick-start-card')];
+    expect(cards).toHaveLength(6);
+    expect(cards[0]?.textContent).toContain('流程1');
+    expect(cards[1]?.textContent).toContain('流程2');
+  });
+
+  it('业务流程直达受信业务路由，不再绕行发起中心', async () => {
+    mocks.listStartable.mockResolvedValue([
+      {
+        definitionId: '1761400000000020001',
+        flowCode: 'demo_leave',
+        flowName: '请假申请',
+        formPath: '/workflow/leave/start',
+        formType: 1,
+      },
+    ]);
+    const root = mountView();
+    await flush();
+    root.querySelector<HTMLButtonElement>('.quick-start-card')?.click();
+    await flush();
+
+    expect(mocks.openBusinessForm).toHaveBeenCalledWith(expect.anything(), {
+      definitionId: '1761400000000020001',
+      flowCode: 'demo_leave',
+      formPath: '/workflow/leave/start',
+      from: 'dashboard',
+    });
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it('常用流程独立请求失败时隐藏卡片且不阻塞其他摘要', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.listStartable.mockRejectedValue(new Error('startable unavailable'));
+    const root = mountView();
+    await flush();
+
+    expect(root.textContent).not.toContain('常用流程');
+    expect(root.textContent).toContain('我的待办');
+    expect(root.textContent).toContain('最新公告');
   });
 
   it('统计卡操作区保留待办与消息中心跳转', async () => {

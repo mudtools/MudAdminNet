@@ -4,9 +4,8 @@ import {
   extractFormulaReferences,
   validateFormulaExpression,
 } from '@mud/workflow/core';
+import { validateFormRule } from '@mud/workflow/views/start';
 import { describe, expect, it } from 'vitest';
-
-import { validateFormRule } from '../rule-schema';
 
 const schema = (rule: any[]) => ({
   engine: 'form-create',

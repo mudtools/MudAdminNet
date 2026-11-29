@@ -1,4 +1,5 @@
 using FreeSql;
+using NSubstitute;
 
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -111,7 +112,8 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
             new() { Id = 102, DefinitionId = 10, NowNodeCode = "apply", NextNodeCode = "end", SkipType = "PASS" }
         }).ExecuteAffrows();
 
-        var handler = new GetStartableDefinitionFormQueryHandler(_fsql, _repository);
+        var handler = new GetStartableDefinitionFormQueryHandler(_fsql, _repository,
+            Substitute.For<IWorkflowStartAuthorizer>());
         var result = await handler.Handle(new GetStartableDefinitionFormQuery(10), CancellationToken.None);
 
         Assert.Equal("v1", result.Version);

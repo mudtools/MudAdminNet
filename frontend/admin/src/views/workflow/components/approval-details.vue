@@ -14,11 +14,11 @@ import type { OnlineFormHandle } from './type';
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { FormRender } from '@mud/workflow/views/start';
 import { Divider, Spin } from 'antdv-next';
 
 import { ApprovalTimeline } from '.';
 import { flowComponentsMap } from '../register';
-import FormRender from './form-render.vue';
 
 defineOptions({
   name: 'ApprovalDetails',

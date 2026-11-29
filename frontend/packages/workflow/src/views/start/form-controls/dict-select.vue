@@ -3,10 +3,13 @@
   存储值为字典值；multiple=true 时提交值数组。
 -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import type { WorkflowDictOption } from '../../../core/index.js';
 
-import { getDictOptions } from '@/utils/dict';
+import { inject, ref, watch } from 'vue';
+
 import { Select } from 'antdv-next';
+
+import { workflowFormRuntimeKey } from '../form-runtime';
 
 const props = withDefaults(
   defineProps<{
@@ -36,14 +39,41 @@ const emit = defineEmits<{
   ];
 }>();
 
-/** 字典项（store 内为响应式数组，字典加载完成后自动刷新） */
-const options = computed(() =>
-  props.dictType
-    ? getDictOptions(props.dictType).map((item) => ({
-        label: item.label,
-        value: item.value,
-      }))
-    : [],
+/** 字典项由应用适配层缓存，加载完成后自动刷新当前选项 */
+const options = ref<WorkflowDictOption[]>([]);
+const loading = ref(false);
+const formApi = inject(workflowFormRuntimeKey, null);
+let requestSeq = 0;
+
+async function loadOptions() {
+  const current = ++requestSeq;
+  options.value = [];
+  loading.value = false;
+  if (!props.dictType || !formApi) {
+    return;
+  }
+  loading.value = true;
+  try {
+    const rows = await formApi.listDictOptions(props.dictType);
+    if (current === requestSeq) {
+      options.value = rows;
+    }
+  } catch {
+    // 字典不可用时保持空选项；错误文案由请求层统一提示
+    if (current === requestSeq) {
+      options.value = [];
+    }
+  } finally {
+    if (current === requestSeq) {
+      loading.value = false;
+    }
+  }
+}
+
+watch(
+  () => props.dictType,
+  () => void loadOptions(),
+  { immediate: true },
 );
 
 function onChange(value: unknown) {
@@ -57,6 +87,7 @@ function onChange(value: unknown) {
 <template>
   <Select
     :disabled="disabled"
+    :loading="loading"
     :mode="multiple ? 'multiple' : undefined"
     :options="options"
     :placeholder="dictType ? placeholder : '未配置字典类型'"

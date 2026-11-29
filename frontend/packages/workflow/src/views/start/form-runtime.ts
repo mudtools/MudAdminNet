@@ -1,10 +1,16 @@
-import type { App, Plugin } from 'vue';
+import type { App, InjectionKey, Plugin } from 'vue';
+
+import type { WorkflowFormRuntimeApi } from '../api.js';
 
 import { defineComponent, h } from 'vue';
 
 import { registerFormControls } from './form-controls';
 
 type UseApp = (fn: (factory: any, app: App) => void) => void;
+
+/** form-create 会创建独立 Vue 应用，自定义控件从该应用注入表单 API。 */
+export const workflowFormRuntimeKey: InjectionKey<null | WorkflowFormRuntimeApi> =
+  Symbol('mud-workflow-form-runtime');
 
 /** 当前表单的上传任务按 DOM 根隔离，兼容 form-create 创建独立 Vue 应用 */
 const formUploadTasks = new WeakMap<HTMLElement, Set<Promise<void>>>();
@@ -34,6 +40,8 @@ export async function waitForFormUploadTasks(root: HTMLElement | null) {
 }
 
 const antdvApplied = new WeakSet<App>();
+const isolatedRuntimes = new WeakMap<WorkflowFormRuntimeApi, Promise<any>>();
+let runtimeModules: Promise<{ antdv: Plugin; formCreate: any }> | undefined;
 let formCreateReady = false;
 let layoutReady = false;
 let controlsReady = false;
@@ -151,20 +159,22 @@ function applyAntdv(app: App, antdv: Plugin) {
   app.use(antdv);
 }
 
-/**
- * 加载 form-create 运行时，并保证 antdv 组件可被解析：
- * - formCreate.create() 会新建独立的 Vue 应用，必须在其中注册 antdv，否则 aInput 等解析失败；
- * - 表单设计器画布在宿主应用内渲染，需要显式传入宿主应用。
- */
-export async function loadFormRuntime(hostApp?: App) {
-  const [{ default: formCreate }, antdv] = await Promise.all([
+function loadRuntimeModules() {
+  runtimeModules ??= Promise.all([
     import('@form-create/antdv-next'),
     import('antdv-next'),
-  ]);
+  ]).then(([{ default: formCreate }, antdv]) => ({
+    antdv: antdv.default,
+    formCreate,
+  }));
+  return runtimeModules;
+}
+
+function prepareFormCreate(formCreate: any, antdv: Plugin) {
   if (!formCreateReady) {
     // 运行时 useApp(fn) 只接收一个回调，但包内 typings 误标为 useApp(factory, app)
     (formCreate.useApp as unknown as UseApp)((_, app) =>
-      applyAntdv(app, antdv.default),
+      applyAntdv(app, antdv),
     );
     formCreateReady = true;
   }
@@ -173,8 +183,43 @@ export async function loadFormRuntime(hostApp?: App) {
     controlsReady = true;
     registerFormControls(formCreate);
   }
-  if (hostApp) {
-    applyAntdv(hostApp, antdv.default);
+}
+
+/**
+ * 加载 form-create 运行时，并保证 antdv 组件可被解析：
+ * - formCreate.create() 会新建独立的 Vue 应用，必须在其中注册 antdv，否则 aInput 等解析失败；
+ * - 每个表单 API 使用独立 factory，避免并发表单共享模块级注入状态；
+ * - 表单设计器画布在宿主应用内渲染，需要显式传入宿主应用。
+ */
+export async function loadFormRuntime(
+  hostApp?: App,
+  formApi?: WorkflowFormRuntimeApi,
+): Promise<any> {
+  const { antdv, formCreate } = await loadRuntimeModules();
+  prepareFormCreate(formCreate, antdv);
+
+  let runtime = formCreate;
+  if (formApi) {
+    let ready = isolatedRuntimes.get(formApi);
+    if (!ready) {
+      ready = Promise.resolve().then(() => {
+        const isolated = formCreate.factory(true);
+        (isolated.useApp as unknown as UseApp)((_, app) => {
+          applyAntdv(app, antdv);
+          app.provide(workflowFormRuntimeKey, formApi);
+        });
+        return isolated;
+      });
+      isolatedRuntimes.set(formApi, ready);
+    }
+    runtime = await ready;
   }
-  return formCreate;
+
+  if (hostApp) {
+    applyAntdv(hostApp, antdv);
+    if (formApi) {
+      hostApp.provide(workflowFormRuntimeKey, formApi);
+    }
+  }
+  return runtime;
 }

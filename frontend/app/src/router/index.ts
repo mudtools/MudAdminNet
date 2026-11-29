@@ -46,6 +46,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '工作台' },
       },
       {
+        path: 'start',
+        name: 'start',
+        component: () => import('@/views/start/StartListView.vue'),
+        meta: { title: '发起流程' },
+      },
+      {
         path: 'tasks/:kind(wait|copy|done)',
         name: 'tasks',
         component: () => import('@/views/tasks/TaskListView.vue'),

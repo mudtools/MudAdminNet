@@ -47,6 +47,22 @@ public sealed class FlowCategoryController(
         return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
+    /// <summary>查询流程分类的直接发起范围（GET /workflow/category/{categoryId}/start-scope）</summary>
+    [OperLog("流程分类", BusinessType.Query, Action = "查询分类发起范围", Target = "流程分类", TargetRouteKey = "categoryId")]
+    [HttpGet("{categoryId:long}/start-scope")]
+    [RequirePermission("workflow:definition:scope")]
+    public async Task<R<FlowStartScopeConfigVo>> GetStartScope(long categoryId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowStartScopeQuery(null, categoryId), ct));
+
+    /// <summary>全量保存流程分类的直接发起范围（PUT /workflow/category/{categoryId}/start-scope）</summary>
+    [HttpPut("{categoryId:long}/start-scope")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:definition:scope")]
+    [OperLog("流程分类", BusinessType.Grant, Action = "配置分类发起范围", Target = "流程分类", TargetRouteKey = "categoryId")]
+    public async Task<R<object?>> SaveStartScope(long categoryId, [FromBody] FlowStartScopeBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new SaveFlowCategoryStartScopeCommand(categoryId, body), ct));
+
     /// <summary>获取单个流程分类详情（GET /workflow/category/{categoryId}；含 parentName）</summary>
     [OperLog("流程分类", BusinessType.Query, Action = "查询分类详情", Target = "流程分类", TargetRouteKey = "categoryId")]
     [HttpGet("{categoryId:long}")]

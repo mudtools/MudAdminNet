@@ -22,6 +22,7 @@ import {
 } from '@/api/workflow/form';
 import { useAccess } from '@/components/access';
 import { formatDateTime } from '@mud/foundation';
+import { FormRender } from '@mud/workflow/views/start';
 import {
   Alert,
   Button,
@@ -36,7 +37,6 @@ import {
   Tag,
 } from 'antdv-next';
 
-import FormRender from '../components/form-render.vue';
 import { formTypeOptions, publishOptions } from './data';
 
 const route = useRoute();
