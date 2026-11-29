@@ -7,10 +7,14 @@ using FreeSql;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Integration;
+using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Controllers;
 using MudAdmin.Modules.Workflow.Domain;
@@ -86,6 +90,85 @@ public sealed partial class FlowEngineSqliteTests
 
     private static Task<List<FlowTriggerRecord>> RecordsAsync(IFreeSql fsql, long triggerId)
         => fsql.Select<FlowTriggerRecord>().Where(a => a.TriggerId == triggerId).ToListAsync();
+
+    [Fact]
+    public async Task 触发器发起_不经过人工发起范围授权()
+    {
+        using var scope = _provider!.CreateScope();
+        var services = scope.ServiceProvider;
+        var denied = Substitute.For<IWorkflowStartAuthorizer>();
+        denied.EnsureCanStartAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new ServiceException("人工发起范围拒绝")));
+        var starter = new WorkflowInstanceStarter(
+            services.GetRequiredService<IFlowDefinitionRepository>(),
+            services.GetRequiredService<IFlowEngineRepository>(),
+            services.GetRequiredService<WorkflowTaskWriter>(),
+            services.GetRequiredService<WorkflowNextTaskPlanner>(),
+            services.GetRequiredService<WorkflowAdvancementService>(),
+            services.GetRequiredService<WorkflowNotifier>(),
+            services.GetRequiredService<WorkflowListenerDispatcher>(),
+            services.GetRequiredService<WorkflowFormStartService>(),
+            services.GetRequiredService<WorkflowTriggerInitiatorDirectory>(),
+            denied,
+            services.GetRequiredService<ICurrentUser>(),
+            TimeProvider.System);
+        var definition = await services.GetRequiredService<IFlowDefinitionRepository>()
+            .GetAsync(TriggerDefinitionId, CancellationToken.None);
+
+        var instanceId = await starter.StartFromTriggerAsync(definition!, "AUTO-SCOPE-BYPASS",
+            null, Initiator, "范围回归", CancellationToken.None);
+
+        Assert.True(instanceId > 0);
+        await denied.DidNotReceive().EnsureCanStartAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+        var instance = await InstanceAsync(services.GetRequiredService<IFreeSql>(), instanceId);
+        Assert.Equal(TriggerDefinitionId, instance!.DefinitionId);
+    }
+
+    [Fact]
+    public async Task 定时或消息等待触发_不经过人工发起范围授权()
+    {
+        using var scope = _provider!.CreateScope();
+        var services = scope.ServiceProvider;
+        var fsql = services.GetRequiredService<IFreeSql>();
+        _currentUser.LoginUser = User(Initiator);
+        var denied = Substitute.For<IWorkflowStartAuthorizer>();
+        denied.EnsureCanStartAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new ServiceException("人工发起范围拒绝")));
+        var starter = new WorkflowInstanceStarter(
+            services.GetRequiredService<IFlowDefinitionRepository>(),
+            services.GetRequiredService<IFlowEngineRepository>(),
+            services.GetRequiredService<WorkflowTaskWriter>(),
+            services.GetRequiredService<WorkflowNextTaskPlanner>(),
+            services.GetRequiredService<WorkflowAdvancementService>(),
+            services.GetRequiredService<WorkflowNotifier>(),
+            services.GetRequiredService<WorkflowListenerDispatcher>(),
+            services.GetRequiredService<WorkflowFormStartService>(),
+            services.GetRequiredService<WorkflowTriggerInitiatorDirectory>(),
+            denied,
+            services.GetRequiredService<ICurrentUser>(),
+            TimeProvider.System);
+        var wait = new FlowEventWait
+        {
+            Id = 9200,
+            DefinitionId = TriggerDefinitionId,
+            NodeCode = "start",
+            EventType = WorkflowEventType.TimerStart,
+            TriggerType = WorkflowEventTriggerType.Fixed,
+            TriggerInterval = "R1/PT1M",
+            MaxRepeatCount = 1,
+            Status = WorkflowEventWaitStatus.Waiting
+        };
+        await fsql.Insert(wait).ExecuteAffrowsAsync();
+
+        var instanceId = await starter.TryStartFromWaitAsync(wait.Id, "AUTO-WAIT-SCOPE-BYPASS",
+            null, advanceWait: true, CancellationToken.None);
+
+        Assert.True(instanceId > 0);
+        var startedId = Assert.IsType<long>(instanceId);
+        await denied.DidNotReceive().EnsureCanStartAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+        var instance = await InstanceAsync(fsql, startedId);
+        Assert.Equal(TriggerDefinitionId, instance!.DefinitionId);
+    }
 
     [Fact]
     public async Task Webhook触发_签名正确应发起实例且同一业务键幂等收敛()

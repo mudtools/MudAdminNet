@@ -285,6 +285,15 @@ function handleStartScope(row: Recordable<any>) {
   startScopeModalApi.open();
 }
 
+function handleCategoryStartScope(id: string, label: string) {
+  startScopeModalApi.setData({
+    id,
+    target: 'category',
+    title: `发起范围 - ${label}`,
+  });
+  startScopeModalApi.open();
+}
+
 /**
  * 导入流程定义（JSON）；分类在弹窗内选择，页面已选分类仅作为默认值
  */
@@ -364,8 +373,10 @@ function syncCheckedRows() {
         <CategoryTree
           v-model:select-code="selectedCode"
           class="w-[260px]"
+          :show-start-scope="hasAccessByCodes(['workflow:definition:scope'])"
           @reload="() => reload()"
           @select="handleCategorySelect"
+          @start-scope="handleCategoryStartScope"
         />
         <div class="flex flex-1 flex-col gap-3 overflow-hidden">
           <SearchForm

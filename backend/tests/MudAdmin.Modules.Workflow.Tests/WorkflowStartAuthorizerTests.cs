@@ -11,6 +11,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Persistence;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
@@ -41,6 +42,28 @@ public sealed class WorkflowStartAuthorizerTests
     }
 
     [Theory]
+    [InlineData("Nobody")]
+    [InlineData("")]
+    public void 模块注册_非法未配置策略拒绝启动(string policy)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"{WorkflowStartScopeOptions.SectionName}:UnconfiguredPolicy"] = policy
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddMudAdminWorkflowModule(configuration);
+
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<WorkflowStartScopeOptions>>().Value);
+    }
+
+    [Theory]
     [InlineData(FlowStartScopeSubject.Everyone, 0, true)]
     [InlineData(FlowStartScopeSubject.Role, 42, true)]
     [InlineData(FlowStartScopeSubject.Role, 99, false)]
@@ -66,8 +89,10 @@ public sealed class WorkflowStartAuthorizerTests
         var authorizer = CreateAuthorizer([Row(100, FlowStartScopeSubject.Role, 99)],
             policy, CreateDirectory());
 
-        await Assert.ThrowsAsync<ServiceException>(() =>
+        var error = await Assert.ThrowsAsync<ServiceException>(() =>
             authorizer.EnsureCanStartAsync(100, CancellationToken.None));
+
+        Assert.Equal(HttpStatus.Forbidden, error.Code);
     }
 
     [Theory]
@@ -140,6 +165,27 @@ public sealed class WorkflowStartAuthorizerTests
 
         Assert.Empty(visible);
         await directory.Received().GetUserRoleIdsAsync(UserId, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 同定义命中全员或用户时不再查询角色与部门目录()
+    {
+        var rows = new[]
+        {
+            Row(100, FlowStartScopeSubject.Everyone, 0),
+            Row(100, FlowStartScopeSubject.Role, 42),
+            Row(100, FlowStartScopeSubject.Dept, 500),
+            Row(101, FlowStartScopeSubject.User, UserId),
+            Row(101, FlowStartScopeSubject.Role, 99)
+        };
+        var directory = CreateDirectory();
+        var authorizer = CreateAuthorizer(rows, directory: directory);
+
+        var visible = await authorizer.GetVisibleDefinitionIdsAsync([100, 101], CancellationToken.None);
+
+        Assert.Equal([100L, 101L], visible);
+        await directory.DidNotReceive().GetUserRoleIdsAsync(UserId, Arg.Any<CancellationToken>());
+        await directory.DidNotReceive().GetUserDeptIdAsync(UserId, Arg.Any<CancellationToken>());
     }
 
     [Fact]

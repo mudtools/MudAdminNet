@@ -103,45 +103,12 @@ export interface FlowFormDesignVo {
   categoryId?: null | string;
 }
 
-/** 可发起的在线表单流程 */
-export interface StartableDefinitionVo {
-  definitionId: string;
-  designRevision: string;
-  flowCode?: string;
-  flowName?: string;
-  category?: string;
-  version?: string;
-  formId: string;
-  formName?: string;
-  /** 申请节点字段权限（键为字段路径） */
-  fieldPermissions?: null | Record<string, string>;
-  /** 表单所属分类（发起页分组用，空为未分类） */
-  formCategoryId?: null | string;
-  formCategoryName?: null | string;
-}
-
-/** 在线表单发起入参 */
-export interface OnlineFormStartBo {
-  definitionId: string;
-  expectedRevision: string;
-  businessTitle?: string;
-  formData?: Record<string, any>;
-  fileId?: string;
-  flowCopyList?: { userId: string; userName?: string }[];
-}
-
 /** 表单结构 AI 生成结果（schema 为包装后的 rule JSON 文本，仍需二次校验） */
 export interface FlowFormAiSchemaVo {
   success: boolean;
   schema?: null | string;
   message?: null | string;
   modelKey?: null | string;
-}
-
-/** 发起结果 */
-export interface FlowStartVo {
-  processInstanceId: string;
-  taskId?: null | string;
 }
 
 /** 分页结果（与后端 PageResult 对齐） */

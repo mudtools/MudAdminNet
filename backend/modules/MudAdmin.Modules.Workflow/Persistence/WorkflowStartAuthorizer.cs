@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.Workflow.Persistence;
 
@@ -40,6 +41,13 @@ public sealed class WorkflowStartAuthorizer(
         var visible = ids.Where(id => !configured.Contains(id) && options.Value.AllowsEveryoneByDefault)
             .ToHashSet();
         var relevant = rows.Where(row => visible.Contains(row.DefinitionId) == false).ToArray();
+        foreach (var row in relevant.Where(row =>
+                     row.SubjectType == FlowStartScopeSubject.Everyone ||
+                     row.SubjectType == FlowStartScopeSubject.User && row.SubjectId == userId))
+        {
+            visible.Add(row.DefinitionId);
+        }
+        relevant = relevant.Where(row => visible.Contains(row.DefinitionId) == false).ToArray();
         if (relevant.Length == 0)
         {
             return ids.Where(visible.Contains).ToArray();
@@ -87,7 +95,7 @@ public sealed class WorkflowStartAuthorizer(
         var visible = await GetVisibleDefinitionIdsAsync([definitionId], ct);
         if (!visible.Contains(definitionId))
         {
-            throw new ServiceException("无权发起该流程");
+            throw new ServiceException(HttpStatus.Forbidden, "无权发起该流程");
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
     private readonly ServiceProvider _services;
     private readonly IClientPolicyCacheInvalidator _cacheInvalidator;
     private readonly IAiAgentKnowledgeStore _knowledgeStore;
+    private readonly IOptionsMonitor<FreeSqlOptions> _freeSqlOptions;
     private readonly StartupDataSynchronizer _synchronizer;
 
     private static readonly string[] UniqueIndexTables =
@@ -35,6 +37,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         "CREATE TABLE IF NOT EXISTS sys_dept (parent_id INTEGER, dept_name TEXT, del_flag TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_form (form_code TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_form_version (form_id INTEGER, version INTEGER)",
+        "CREATE TABLE IF NOT EXISTS flow_start_scope (target_type INTEGER, target_id INTEGER, subject_type INTEGER, subject_id INTEGER)",
         "CREATE TABLE IF NOT EXISTS flow_form_data (instance_id TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_instance (active_business_key TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_token (instance_id INTEGER, join_group TEXT, branch_key TEXT)",
@@ -78,6 +81,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         _knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
         var freeSqlOptions = Substitute.For<IOptionsMonitor<FreeSqlOptions>>();
         freeSqlOptions.CurrentValue.Returns(new FreeSqlOptions { ConnectionString = $"Data Source={_dbPath}" });
+        _freeSqlOptions = freeSqlOptions;
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -124,14 +128,52 @@ public sealed class StartupDataSynchronizerTests : IDisposable
     }
 
     [Fact]
-    public async Task 自动同步开启时先创建映射表再安装唯一索引()
+    public async Task 自动同步开启时先创建映射表再安装核心业务唯一索引()
     {
         var result = await _synchronizer.SyncAsync("install", false, false, CancellationToken.None);
 
         Assert.True(result);
+        var tableCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'sys_bill_rule'");
+        Assert.Equal(1, Convert.ToInt32(tableCount, CultureInfo.InvariantCulture));
         var indexCount = await _fsql.Ado.ExecuteScalarAsync(
             "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_sys_bill_rule_code_del_flag'");
-        Assert.Equal(1, Convert.ToInt32(indexCount));
+        Assert.Equal(1, Convert.ToInt32(indexCount, CultureInfo.InvariantCulture));
+        var scopeTableCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_start_scope'");
+        Assert.Equal(1, Convert.ToInt32(scopeTableCount, CultureInfo.InvariantCulture));
+        var scopeIndexCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_start_scope'");
+        Assert.Equal(1, Convert.ToInt32(scopeIndexCount, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task 自动同步关闭时不创建缺失表并安装既有索引但跳过范围索引()
+    {
+        _freeSqlOptions.CurrentValue.Returns(new FreeSqlOptions
+        {
+            AutoSyncStructure = false,
+            ConnectionString = $"Data Source={_dbPath}"
+        });
+
+        var result = await _synchronizer.SyncAsync("install", false, false, CancellationToken.None);
+
+        Assert.True(result);
+        var tableCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'sys_bill_rule'");
+        Assert.Equal(0, Convert.ToInt32(tableCount, CultureInfo.InvariantCulture));
+        var indexCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_sys_bill_rule_code_del_flag'");
+        Assert.Equal(0, Convert.ToInt32(indexCount, CultureInfo.InvariantCulture));
+        var existingIndexCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_sys_user_user_name_del_flag'");
+        Assert.Equal(1, Convert.ToInt32(existingIndexCount, CultureInfo.InvariantCulture));
+        var scopeTableCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_start_scope'");
+        Assert.Equal(1, Convert.ToInt32(scopeTableCount, CultureInfo.InvariantCulture));
+        var scopeIndexCount = await _fsql.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_start_scope'");
+        Assert.Equal(0, Convert.ToInt32(scopeIndexCount, CultureInfo.InvariantCulture));
     }
 
     [Fact]

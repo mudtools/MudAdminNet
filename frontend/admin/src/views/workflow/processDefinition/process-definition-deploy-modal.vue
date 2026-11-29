@@ -43,9 +43,9 @@ function toOptions(nodes: CategoryTree[]): CategoryOption[] {
   return nodes.map((node) => ({
     children: node.children?.length ? toOptions(node.children) : undefined,
     // 根目录仅用于挂载分类，不能作为导入目标
-    disabled: node.id === 0,
+    disabled: Number(node.id) === 0,
     title: node.label,
-    value: node.id,
+    value: Number(node.id),
   }));
 }
 

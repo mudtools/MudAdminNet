@@ -16,7 +16,7 @@
 | 默认策略 | 未配置任何有效规则时按 `Workflow:StartScope:UnconfiguredPolicy` 处理，默认 `AdminOnly`；超管恒可见、恒可发起 |
 | 授权闭环 | 列表、在线表单详情、在线表单发起、业务表单发起共用模块端口 `IWorkflowStartAuthorizer`；自动启动不经过人工授权 |
 | 业务表单 | `startable` 同时返回在线表单和业务表单；业务表单不反查表单库元数据，直接使用绑定中的 `route` |
-| 菜单收敛 | 左侧只保留任务域入口；请假示例菜单隐藏且不进入移动端菜单，业务入口由统一发起中心或工作台卡片承载 |
+| 菜单收敛 | 左侧只保留任务域入口；请假示例不再声明菜单，业务入口由统一发起中心或工作台卡片承载 |
 | 权限点 | 发起类端点统一使用 `workflow:task:start`；办理仍使用 `workflow:task:edit`；范围配置使用 `workflow:definition:scope` |
 | 客户端访问 | `[ClientAccess]` 与 `sys_client` 路径白名单同时放行管理端、业务端和 APP 的发起接口 |
 | 缓存 | 首版不缓存用户可见集；角色、部门、用户启用状态在授权时从目录端口重读，配置保存后立即生效 |
@@ -242,16 +242,17 @@ Biz 域「我的任务」保留：
 | `Domain/FlowStartScope.cs` | 实体、目标/主体常量、形状校验 |
 | `Application/Ports/IFlowStartScopeRepository.cs` | 范围读写、有效规则投影、复制与清理 |
 | `Application/Ports/IWorkflowStartAuthorizer.cs` | 可见集与单定义发起鉴权 |
-| `Application/FlowStartScopeCommands.cs` | 保存命令、查询、DTO 映射、主体校验 |
+| `Application/FlowStartScopeCommands.cs` | 保存命令、范围查询定义、DTO 映射、主体校验 |
 | `Application/WorkflowStartScopeOptions.cs` | 默认策略 Options 与启动校验 |
 | `Persistence/FlowStartScopeRepository.cs` | 事务内删旧插新、目标互斥锁、分类祖先展开、物理清理 |
 | `Persistence/WorkflowStartAuthorizer.cs` | 目录重读、主体匹配、默认策略 |
+| `ReadModels/FlowStartScopeQueryHandlers.cs` | 定义/分类范围查询与直接配置、分类继承回显 |
 | `ReadModels/WorkflowStartableFormResolver.cs` | 已发布且激活的可发起候选解析，供列表与远程数据源授权复用 |
 | `ReadModels/FlowFormQueryHandlers.cs` | 候选流程解析、范围过滤、在线/业务表单分型 |
 | `Persistence/WorkflowEntityMappings.StartScope.cs` | 发起范围与互斥行表映射 |
 | `framework/.../Install/UniqueIndexInstaller.cs` | 安装复合唯一索引 |
 
-`AutoSyncStructure=true` 时，`StartupDataSynchronizer` 先按 `EntityMappings.ConfiguredTypes` 显式同步表结构，再安装唯一索引；避免 CodeFirst 惰性建表导致新表首次启动时索引安装失败。`AutoSyncStructure=false` 不执行 DDL，由部署预先提供结构。
+`AutoSyncStructure=true` 时，`StartupDataSynchronizer` 先按 `EntityMappings.ConfiguredTypes` 显式同步表结构，再安装唯一索引；避免 CodeFirst 惰性建表导致新表首次启动时索引安装失败。`AutoSyncStructure=false` 时不执行流程范围表结构与 `uk_flow_start_scope` DDL，由部署预先提供结构；既有业务唯一索引仍按幂等方式安装，AI 资产表仍按既有安装流程显式初始化。
 
 `IWorkflowStartAuthorizer` 固定提供：
 
@@ -328,7 +329,7 @@ await startAuthorizer.EnsureCanStartAsync(definition.Id, ct);
 - 请求内主体去重；全员实体固定 `subject_id=0`。
 - 删除与插入必须处于同一命令事务。
 
-范围写入与目标删除共用 `flow_start_scope_lock` 互斥行，并固定加锁顺序：保存先锁定目标，再校验存在性并替换范围；删除先清理并锁定范围，再删除目标。双方均在命令事务内完成，任一步失败整体回滚，避免并发保存与删除留下孤立范围。复制定义按源、目标 ID 升序加锁，避免反向复制死锁。
+范围写入与目标删除共用 `flow_start_scope_lock` 互斥行，并固定加锁顺序：保存先锁定目标，再校验存在性并替换范围；删除先清理并锁定范围，再删除目标。复制定义在读取源定义前先锁定源，复制完成后按源、目标 ID 升序补齐范围锁，再读取并复制范围，避免与删除交错得到空范围或反向复制死锁。双方均在命令事务内完成，任一步失败整体回滚。
 
 定义删除同事务删除 `target_type=1` 的范围；分类删除同事务删除 `target_type=5` 的范围；复制定义同事务复制直接范围，新定义保持未发布状态。
 
@@ -377,7 +378,7 @@ Task<IReadOnlyList<long>> GetUserRoleIdsAsync(
 - 发起菜单 `1678` 权限改为 `workflow:task:start`。
 - 新增范围配置按钮 `workflow:definition:scope`，挂流程定义菜单；不加入自助发起授权范围。
 - Demo 定义只在 `SeedDemoAsync` 写入全员范围；运行期自动补种不补演示授权。
-- 请假示例菜单 `Hidden: true`、`Mobile: false`。
+- 请假示例不再声明菜单；`/workflow/leave/start` 仅保留业务端隐藏静态路由。
 - `WorkflowTaskAccessPath` 增加 `/workflow/form/startable`、`/workflow/form/startable/*`、`/workflow/form/start`。
 - `appsettings.Shared.json` 增加：
 
@@ -544,21 +545,21 @@ interface WorkflowStartApi {
 
 ## 10. 最终验收清单
 
-- [ ] 业务端「发起流程」显示统一列表，不再直接显示请假表单。
-- [ ] 列表同时包含在线表单与业务表单，业务项不依赖表单库元数据。
-- [ ] 业务表单跳转携带字符串 `definitionId`，提交后实例定义与选择一致。
-- [ ] 未配置定义默认仅超管可见；切换 `Everyone` 后具有发起权限的用户可见。
-- [ ] 全员/角色/部门含子部门/用户/分类含子分类规则正确，直接与分类规则取并集。
-- [ ] 超管在任何配置下可见并可发起。
-- [ ] 列表可见的定义可读详情并可人工发起；不可见定义按 ID 读详情或提交均被拒绝。
-- [ ] 自动启动不依赖人工发起范围。
-- [ ] 管理端与业务端共用一套发起中心和在线表单运行时。
-- [ ] 范围配置支持直接配置与分类继承展示、事务内全量替换及并发锁顺序保护。
-- [ ] 工作台常用流程可直达；失败不阻塞其他模块。
-- [ ] APP 展示发起列表，在线表单提示电脑端，业务流程按移动路由能力分流。
-- [ ] 新端点均有动作级 OperLog，新权限码有种子按钮，新配置键已登记。
+- [x] 业务端「发起流程」显示统一列表，不再直接显示请假表单。
+- [x] 列表同时包含在线表单与业务表单，业务项不依赖表单库元数据。
+- [x] 业务表单跳转携带字符串 `definitionId`，提交后实例定义与选择一致。
+- [x] 未配置定义默认仅超管可见；切换 `Everyone` 后具有发起权限的用户可见。
+- [x] 全员/角色/部门含子部门/用户/分类含子分类规则正确，直接与分类规则取并集。
+- [x] 超管在任何配置下可见并可发起。
+- [x] 列表可见的定义可读详情并可人工发起；不可见定义按 ID 读详情或提交均被拒绝。
+- [x] 自动启动不依赖人工发起范围。
+- [x] 管理端与业务端共用一套发起中心和在线表单运行时。
+- [x] 范围配置支持直接配置与分类继承展示、事务内全量替换及并发锁顺序保护。
+- [x] 工作台常用流程可直达；失败不阻塞其他模块。
+- [x] APP 展示发起列表，在线表单提示电脑端，业务流程按移动路由能力分流。
+- [x] 新端点均有动作级 OperLog，新权限码有种子按钮，新配置键已登记。
 - [x] 后端 ArchTests、ContractTests、UnitTests、Modules.Demo.Tests、Modules.Workflow.Tests、规定离线 IntegrationTests 全绿。
 - [x] 前端 boundaries、typecheck、lint、test:unit 全绿。
 - [x] 管理端、业务端、移动 H5 生产构建成功。
 - [x] API 启动后映射表先同步、发起范围唯一索引安装成功，健康检查返回 200。
-- [ ] 三端登录态浏览器验收完成：发起中心、范围配置、共享表单、工作台与 APP 分流均无控制台或网络错误。
+- [x] 三端登录态浏览器验收完成：发起中心、范围配置、共享表单、工作台与 APP 分流均无控制台或网络错误。

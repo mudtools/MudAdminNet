@@ -350,6 +350,8 @@ public sealed class CopyFlowDefinitionCommandHandler(
 {
     public async ValueTask<bool> Handle(CopyFlowDefinitionCommand command, CancellationToken cancellationToken)
     {
+        // 源定义加锁必须早于读取；目标 ID 分配后仍由范围仓储按升序补锁并复制。
+        await scopes.AcquireTargetLockAsync(FlowStartScopeTarget.Definition, command.Id, cancellationToken);
         var source = await repository.GetAsync(command.Id, cancellationToken)
                      ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
         var copied = await FlowDefinitionVersionCopy.CopyAsync(repository, source, cancellationToken);

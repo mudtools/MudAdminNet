@@ -74,12 +74,21 @@ public sealed class WorkflowInstallSeedContributorTests
                 .Where(n => n.DefinitionId == 900001L).ExecuteAffrowsAsync();
             await fsql.Update<FlowSkip>().DisableGlobalFilter().Set(s => s.DelFlag, "1")
                 .Where(s => s.DefinitionId == 900001L).ExecuteAffrowsAsync();
+            await fsql.Delete<FlowStartScope>()
+                .Where(scope => scope.TargetType == FlowStartScopeTarget.Definition && scope.TargetId == 900001L)
+                .ExecuteAffrowsAsync();
 
             // 显式导入应恢复，而不是固定主键重复插入
             Assert.Contains("已就绪", await contributor.SeedDemoAsync(fsql, CancellationToken.None));
             Assert.NotNull(await fsql.Select<FlowDefinition>().Where(d => d.Id == 900001L).FirstAsync());
             Assert.Equal(4L, await fsql.Select<FlowNode>().Where(n => n.DefinitionId == 900001L).CountAsync());
             Assert.Equal(4L, await fsql.Select<FlowSkip>().Where(s => s.DefinitionId == 900001L).CountAsync());
+            var scope = await fsql.Select<FlowStartScope>()
+                .Where(item => item.TargetType == FlowStartScopeTarget.Definition && item.TargetId == 900001L)
+                .FirstAsync();
+            Assert.NotNull(scope);
+            Assert.Equal(FlowStartScopeSubject.Everyone, scope.SubjectType);
+            Assert.Equal(0, scope.SubjectId);
         }
         finally
         {

@@ -1,8 +1,10 @@
 import { createMemoryHistory, createRouter } from 'vue-router';
 
+import {
+  normalizeBusinessFormPath,
+  openBusinessForm,
+} from '@mud/workflow/core';
 import { describe, expect, it } from 'vitest';
-
-import { normalizeBusinessFormPath, openBusinessForm } from './business-form';
 
 const component = { render: () => null };
 
@@ -10,14 +12,19 @@ function createTestRouter() {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
-      { component, name: 'BizLeave', path: '/workflow/leave' },
+      {
+        component,
+        meta: { domain: 'biz' },
+        name: 'BizLeave',
+        path: '/workflow/leave',
+      },
       { component, name: 'FallbackNotFound', path: '/:path(.*)*' },
     ],
   });
 }
 
 describe('工作流业务表单跳转', () => {
-  it('规范化相对路径并只携带业务主键', async () => {
+  it('规范化相对业务路径并只携带业务主键', async () => {
     const router = createTestRouter();
 
     await expect(
@@ -56,7 +63,7 @@ describe('工作流业务表单跳转', () => {
     ).resolves.toBe(false);
   });
 
-  it('路径规范化拒绝协议相对地址与反斜杠', () => {
+  it('路径规范化保留可信业务路由并拒绝协议相对地址与反斜杠', () => {
     expect(normalizeBusinessFormPath('workflow/leave')).toBe('/workflow/leave');
     expect(normalizeBusinessFormPath('//example.com')).toBeNull();
     expect(normalizeBusinessFormPath('/\\example.com')).toBeNull();

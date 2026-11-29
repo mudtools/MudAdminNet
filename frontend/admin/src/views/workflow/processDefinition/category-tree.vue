@@ -12,6 +12,15 @@ import { Input, Skeleton, SpaceCompact, Tree } from 'antdv-next';
 
 defineOptions({ inheritAttrs: false });
 
+withDefaults(
+  defineProps<{
+    showStartScope?: boolean;
+  }>(),
+  {
+    showStartScope: false,
+  },
+);
+
 const emit = defineEmits<{
   /**
    * 点击刷新按钮的事件
@@ -21,6 +30,7 @@ const emit = defineEmits<{
    * 点击节点的事件
    */
   select: [keys: string[]];
+  startScope: [id: string, label: string];
 }>();
 
 const selectCode = defineModel('selectCode', {
@@ -100,17 +110,31 @@ function handleSelect(keys: Key[]) {
               },
             }"
           >
-            <template #titleRender="{ label }">
-              <span v-if="label.includes(searchValue)">
-                {{ label.substring(0, label.indexOf(searchValue)) }}
-                <span class="text-primary">{{ searchValue }}</span>
-                {{
-                  label.substring(
-                    label.indexOf(searchValue) + searchValue.length,
-                  )
-                }}
+            <template #titleRender="{ id, label }">
+              <span class="flex w-full items-center justify-between gap-2">
+                <span class="min-w-0">
+                  <span v-if="label.includes(searchValue)">
+                    {{ label.substring(0, label.indexOf(searchValue)) }}
+                    <span class="text-primary">{{ searchValue }}</span>
+                    {{
+                      label.substring(
+                        label.indexOf(searchValue) + searchValue.length,
+                      )
+                    }}
+                  </span>
+                  <span v-else>{{ label }}</span>
+                </span>
+                <a-button
+                  v-if="showStartScope"
+                  :aria-label="`配置${label}的发起范围`"
+                  class="shrink-0"
+                  size="small"
+                  type="link"
+                  @click.stop="emit('startScope', String(id), label)"
+                >
+                  发起范围
+                </a-button>
               </span>
-              <span v-else>{{ label }}</span>
             </template>
           </Tree>
         </div>

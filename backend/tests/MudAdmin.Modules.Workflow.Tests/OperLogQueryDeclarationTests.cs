@@ -30,6 +30,53 @@ public class OperLogQueryDeclarationTests
         Assert.False(string.IsNullOrWhiteSpace(attribute.Action));
     }
 
+    [Theory]
+    [InlineData("FlowFormController", "Startable", "GET", "workflow:task:start", BusinessType.Query, true)]
+    [InlineData("FlowFormController", "StartableForm", "GET", "workflow:task:start", BusinessType.Query, true)]
+    [InlineData("FlowFormController", "Start", "POST", "workflow:task:start", BusinessType.Insert, true)]
+    [InlineData("FlowTaskController", "StartWorkFlow", "POST", "workflow:task:start", BusinessType.Insert, true)]
+    [InlineData("FlowDefinitionController", "GetStartScope", "GET", "workflow:definition:scope", BusinessType.Query, false)]
+    [InlineData("FlowDefinitionController", "SaveStartScope", "PUT", "workflow:definition:scope", BusinessType.Grant, false)]
+    [InlineData("FlowCategoryController", "GetStartScope", "GET", "workflow:definition:scope", BusinessType.Query, false)]
+    [InlineData("FlowCategoryController", "SaveStartScope", "PUT", "workflow:definition:scope", BusinessType.Grant, false)]
+    public void 发起与范围端点必须动作级声明权限日志及访问策略(
+        string controllerName, string actionName, string httpMethod, string permission,
+        BusinessType businessType, bool crossClient)
+    {
+        var controller = typeof(WorkflowModule).Assembly.GetTypes()
+            .Single(type => type.Name == controllerName);
+        var method = controller.GetMethod(actionName)!;
+        var http = method.GetCustomAttributes<HttpMethodAttribute>(true)
+            .SelectMany(attribute => attribute.HttpMethods).ToArray();
+        var permissionAttribute = method.GetCustomAttributes<RequirePermissionAttribute>(true).FirstOrDefault();
+        var operLog = method.GetCustomAttributes<OperLogAttribute>(true).FirstOrDefault();
+
+        Assert.Contains(httpMethod, http);
+        Assert.NotNull(permissionAttribute);
+        Assert.Equal([permission], permissionAttribute.Permissions);
+        Assert.NotNull(operLog);
+        Assert.Equal(businessType, operLog.BusinessType);
+        Assert.False(string.IsNullOrWhiteSpace(operLog.Action));
+
+        if (httpMethod is "POST" or "PUT")
+        {
+            Assert.NotNull(method.GetCustomAttributes<RepeatSubmitAttribute>(true).FirstOrDefault());
+        }
+
+        var access = method.GetCustomAttributes<ClientAccessAttribute>(true).FirstOrDefault()
+                     ?? controller.GetCustomAttributes<ClientAccessAttribute>(true).FirstOrDefault();
+        if (crossClient)
+        {
+            Assert.NotNull(access);
+            Assert.Equal(["admin", "biz"], access.Domains.OrderBy(domain => domain));
+            Assert.Equal(["app", "pc"], access.DeviceTypes.OrderBy(device => device));
+        }
+        else
+        {
+            Assert.Null(access);
+        }
+    }
+
     [Fact]
     public void 工作流查询接口必须动作级声明()
     {

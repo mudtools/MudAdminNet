@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import type { SearchField } from '@mud/ui/business';
-import type { WorkflowTaskPanel } from '@mud/workflow/core';
+import type { BusinessFormTarget, WorkflowTaskPanel } from '@mud/workflow/core';
 
 import type { Component } from 'vue';
-
-import type { BusinessFormTarget } from './business-form';
 
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Page, SearchForm } from '@mud/ui/business';
+import {
+  normalizeBusinessFormPath,
+  openBusinessForm,
+} from '@mud/workflow/core';
 import { useWorkflowContext } from '@mud/workflow/provider';
 import { LeaveDescription, WorkflowReadonlyForm } from '@mud/workflow/views';
 import { message } from 'antdv-next';
-
-import { normalizeBusinessFormPath, openBusinessForm } from './business-form';
 
 defineOptions({ name: 'WorkflowTaskPage' });
 

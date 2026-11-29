@@ -92,13 +92,25 @@ public sealed partial class StartupDataSynchronizer(
             return false;
         }
 
+        var success = true;
         if (currentFreeSqlOptions.AutoSyncStructure)
         {
             // 自动建表为惰性触发，唯一索引必须先于实体首次访问安装。
             fsql.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
         }
 
-        var success = true;
+        // 既有业务唯一索引不依赖自动建表；仅范围表及其索引遵循 AutoSyncStructure 开关。
+        try
+        {
+            await UniqueIndexInstaller.InstallAsync(fsql, logger, ct,
+                includeStartScopeIndex: currentFreeSqlOptions.AutoSyncStructure);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            success = false;
+            Log.LogWarning9(logger, ex);
+        }
+
         try
         {
             var changedClientIds = await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, ct);
@@ -120,17 +132,6 @@ public sealed partial class StartupDataSynchronizer(
         {
             success = false;
             Log.LogWarning7(logger, ex);
-        }
-
-        // 业务唯一索引幂等安装（W5/B6）：先建索引再补数据，避免补数据期间出现重复行
-        try
-        {
-            await UniqueIndexInstaller.InstallAsync(fsql, logger, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            success = false;
-            Log.LogWarning9(logger, ex);
         }
 
         if (seedsOptions.Value.AutoSync)

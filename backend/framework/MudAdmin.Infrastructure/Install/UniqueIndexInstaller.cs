@@ -48,11 +48,17 @@ internal static partial class UniqueIndexInstaller
     ];
 
     private const string TaskWriteReceiptUniqueIndex = "uk_flow_task_write_receipt_user_key";
+    private const string StartScopeTable = "flow_start_scope";
 
-    public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct)
+    public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct,
+        bool includeStartScopeIndex = true)
     {
         foreach (var (table, name, columns) in Indexes)
         {
+            if (!includeStartScopeIndex && table == StartScopeTable)
+            {
+                continue;
+            }
             ct.ThrowIfCancellationRequested();
             try
             {

@@ -15,6 +15,14 @@ type ResolvedOverride = Omit<Partial<BusinessFormResolvedRoute>, 'matched'> & {
   matched?: Partial<BusinessFormResolvedRoute['matched'][number]>[];
 };
 
+function encodeSegment(value: string, rounds: number) {
+  let encoded = value;
+  for (let round = 0; round < rounds; round += 1) {
+    encoded = encodeURIComponent(encoded);
+  }
+  return encoded;
+}
+
 function routerWith(
   resolved: Error | ResolvedOverride,
   push = vi.fn().mockResolvedValue(undefined),
@@ -35,9 +43,15 @@ function routerWith(
 }
 
 describe('业务表单路由安全', () => {
-  it('仅规范化可信的内部相对路由', () => {
+  it('规范化可信的内部路由并保留 query', () => {
     expect(normalizeBusinessFormPath('/workflow/leave/start?from=start')).toBe(
       '/workflow/leave/start?from=start',
+    );
+    expect(normalizeBusinessFormPath('workflow/leave/start')).toBe(
+      '/workflow/leave/start',
+    );
+    expect(normalizeBusinessFormPath('/workflow/%6c%65ave/start')).toBe(
+      '/workflow/leave/start',
     );
   });
 
@@ -46,16 +60,43 @@ describe('业务表单路由安全', () => {
     ' /workflow/leave/start',
     '/workflow/leave/start ',
     '//evil.example/path',
+    '/%2Fevil.example',
+    '/%252F%252Fevil.example',
+    '/%2525252Fevil',
+    '/workflow/%252Fleave',
+    '/workflow/%2525255Cleave/start',
     'https://evil.example/path',
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'C:\\Windows\\win.ini',
+    'C:/Windows/win.ini',
     '/workflow\\leave/start',
     '/workflow/leave/start#fragment',
     '/workflow/leave/start\n',
-    '/%2Fevil.example',
-    '/workflow/%252Fleave',
+    '/workflow/leave/start\u0085',
+    '/workflow/leave/start\u009f',
+    '/workflow/leave/start%C2%85',
+    '/workflow/leave/start%85',
+    '/workflow/leave/start%25C2%2585',
     '/workflow/%2e%2e/admin',
     '/workflow/%zz',
+    '/workflow/%E0%A4%A',
+    '/workflow/leave/start%25',
   ])('拒绝不安全路径 %j', (path) => {
     expect(normalizeBusinessFormPath(path)).toBeNull();
+  });
+
+  it('最多解码十轮，达到上限仍在变化时拒绝', () => {
+    expect(
+      normalizeBusinessFormPath(
+        `/workflow/${encodeSegment('leave@', 10)}/start`,
+      ),
+    ).toBe('/workflow/leave@/start');
+    expect(
+      normalizeBusinessFormPath(
+        `/workflow/${encodeSegment('leave@', 11)}/start`,
+      ),
+    ).toBeNull();
   });
 
   it('拒绝外域、重定向、404 与路由解析异常', () => {
@@ -65,10 +106,38 @@ describe('业务表单路由安全', () => {
     const redirect = routerWith({
       matched: [{ meta: { domain: 'biz' }, redirect: '/login' }],
     });
+    const externalRedirect = routerWith({
+      matched: [
+        { meta: { domain: 'biz' }, redirect: 'https://evil.example/login' },
+      ],
+    });
     const notFound = routerWith({ name: 'FallbackNotFound' });
     const broken = routerWith(new Error('resolve failed'));
 
-    for (const { router } of [foreign, redirect, notFound, broken]) {
+    for (const { router } of [
+      foreign,
+      redirect,
+      externalRedirect,
+      notFound,
+      broken,
+    ]) {
+      expect(
+        resolveBusinessFormRoute(router, {
+          definitionId: '100',
+          formPath: '/workflow/leave/start',
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it('拒绝非 Biz 父路由、缺少域声明与无匹配路由', () => {
+    const foreignParent = routerWith({
+      matched: [{ meta: { domain: 'admin' } }, { meta: { domain: 'biz' } }],
+    });
+    const missingDomain = routerWith({ matched: [{ meta: {} }] });
+    const unmatched = routerWith({ matched: [] });
+
+    for (const { router } of [foreignParent, missingDomain, unmatched]) {
       expect(
         resolveBusinessFormRoute(router, {
           definitionId: '100',

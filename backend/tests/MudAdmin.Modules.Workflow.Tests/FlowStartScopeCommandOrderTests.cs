@@ -61,6 +61,44 @@ public sealed class FlowStartScopeCommandOrderTests
     }
 
     [Fact]
+    public async Task 复制定义_必须先锁定源再读取并复制范围()
+    {
+        const long sourceId = 100;
+        const long copiedId = 101;
+        var source = new FlowDefinition
+        {
+            Id = sourceId,
+            FlowCode = "copy_scope",
+            FlowName = "复制范围",
+            Version = "1"
+        };
+        var (nodes, skips) = FlowSkeleton.Build(sourceId);
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        repository.GetAsync(sourceId, Arg.Any<CancellationToken>()).Returns(Task.FromResult<FlowDefinition?>(source));
+        repository.GetByFlowCodeAsync(source.FlowCode, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<FlowDefinition>>([source]));
+        repository.GetNodesAsync(sourceId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<FlowNode>>(nodes));
+        repository.GetSkipsAsync(sourceId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<FlowSkip>>(skips));
+        repository.When(item => item.AddAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>()))
+            .Do(call => call.Arg<FlowDefinition>().Id = copiedId);
+        var scopes = Substitute.For<IFlowStartScopeRepository>();
+        var handler = new CopyFlowDefinitionCommandHandler(repository, scopes);
+
+        Assert.True(await handler.Handle(new CopyFlowDefinitionCommand(sourceId), CancellationToken.None));
+
+        Received.InOrder(() =>
+        {
+            _ = scopes.AcquireTargetLockAsync(FlowStartScopeTarget.Definition, sourceId,
+                Arg.Any<CancellationToken>());
+            _ = repository.GetAsync(sourceId, Arg.Any<CancellationToken>());
+            _ = repository.AddAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
+            _ = scopes.CopyForDefinitionAsync(sourceId, copiedId, Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
     public async Task 删除定义_必须先清理并锁定范围再删除目标()
     {
         var repository = Substitute.For<IFlowDefinitionRepository>();

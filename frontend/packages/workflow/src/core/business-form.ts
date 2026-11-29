@@ -1,6 +1,9 @@
 import { MENU_DOMAINS } from '@mud/foundation';
 
 const LINK_ORIGIN = 'https://biz.invalid';
+const MAX_DECODE_ROUNDS = 10;
+const UNSAFE_PERCENT_ENCODING = /%(?:2f|5c|00|0a|0d|23|3f)/i;
+const ABSOLUTE_URL_SCHEME = /^[A-Za-z][A-Za-z\d+.-]*:/;
 
 export interface BusinessFormTarget {
   /** 任务/详情跳转使用业务主键。 */
@@ -30,71 +33,74 @@ export interface BusinessFormRouter {
 
 function hasControlCharacters(value: string): boolean {
   return Array.from(value).some((character) => {
-    const code = character.charCodeAt(0);
+    const code = character.codePointAt(0) ?? 0;
     return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
   });
 }
 
-/** 拒绝协议结构字符的编码与双重编码，避免路由解析前被浏览器改写。 */
-function hasUnsafeEncoding(value: string): boolean {
-  let current = value;
-  for (let depth = 0; depth < 3; depth += 1) {
-    if (/%(?:2f|5c|00|0a|0d|23|3f)/i.test(current)) {
-      return true;
+function hasUnsafePathStructure(value: string): boolean {
+  if (
+    !value ||
+    value.trim() !== value ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value.includes('\\') ||
+    value.includes('#') ||
+    /\s/.test(value) ||
+    hasControlCharacters(value) ||
+    UNSAFE_PERCENT_ENCODING.test(value) ||
+    ABSOLUTE_URL_SCHEME.test(value)
+  ) {
+    return true;
+  }
+  try {
+    const url = new URL(value, LINK_ORIGIN);
+    return url.origin !== LINK_ORIGIN || url.pathname !== value.split('?')[0];
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * 规范化内部路由；不接受外链、片段、空白、编码绕过或浏览器专有路径写法。
+ * 任务页既有裸相对路径统一补根斜杠；每轮解码后立即复核路径结构。
+ */
+export function normalizeBusinessFormPath(value: string): null | string {
+  if (!value || ABSOLUTE_URL_SCHEME.test(value)) {
+    return null;
+  }
+  let current = value.startsWith('/') ? value : `/${value}`;
+  for (let round = 0; round <= MAX_DECODE_ROUNDS; round += 1) {
+    if (hasUnsafePathStructure(current)) {
+      return null;
     }
     let decoded: string;
     try {
       decoded = decodeURIComponent(current);
     } catch {
-      return true;
+      return null;
     }
     if (decoded === current) {
-      break;
+      return current;
+    }
+    if (round === MAX_DECODE_ROUNDS) {
+      return null;
     }
     current = decoded;
   }
-  return (
-    hasControlCharacters(current) ||
-    current.includes('\\') ||
-    current.startsWith('//')
-  );
+  return null;
 }
 
-/** 规范化内部路由；不接受外链、片段、空白、编码绕过或浏览器专有路径写法。 */
-export function normalizeBusinessFormPath(value: string): null | string {
-  if (
-    !value ||
-    value.trim() !== value ||
-    !value.startsWith('/') ||
-    value.includes('\\') ||
-    value.includes('#') ||
-    /\s/.test(value) ||
-    hasControlCharacters(value) ||
-    hasUnsafeEncoding(value) ||
-    /^[A-Za-z][A-Za-z\d+.-]*:/.test(value)
-  ) {
-    return null;
-  }
-  const path = value.startsWith('/') ? value : `/${value}`;
-  if (path.startsWith('//')) {
-    return null;
-  }
-  try {
-    const url = new URL(path, LINK_ORIGIN);
-    if (url.origin !== LINK_ORIGIN || url.pathname !== path.split('?')[0]) {
-      return null;
-    }
-  } catch {
-    return null;
-  }
-  return path;
-}
-
-/** 解析并校验目标属于 Biz 域，且不是重定向或 404。 */
-export function resolveBusinessFormRoute(
-  router: Pick<BusinessFormRouter, 'resolve'>,
+/**
+ * 路由 meta.domain 是 Biz 域判定真源：叶子必须为 Biz，父路由不得声明外域。
+ * 同时拒绝重定向与 404，避免校验通过后仍离开业务域。
+ */
+export function resolveBusinessFormRoute<
+  TResolved extends BusinessFormResolvedRoute,
+>(
+  router: { resolve(path: string): TResolved },
   target: BusinessFormTarget,
-): BusinessFormResolvedRoute | null {
+): null | TResolved {
   const path = normalizeBusinessFormPath(target.formPath);
   if (!path) {
     return null;

@@ -249,6 +249,7 @@ function saveDraft() {
       updatedAt: Date.now(),
     }),
   );
+  dirty = false;
 }
 
 /** 标题输入/表单改动后防抖落草稿 */
@@ -276,7 +277,8 @@ function recordUsage(item: StartableDefinition) {
 async function refreshAfterAccessFailure(error: unknown) {
   const denied =
     error instanceof UnauthorizedException ||
-    (error instanceof BusinessException && [401, 403].includes(error.code));
+    (error instanceof BusinessException &&
+      [401, 403, 601].includes(error.code));
   if (!denied) return;
   try {
     items.value = await context.api.start.list();
@@ -288,6 +290,8 @@ async function refreshAfterAccessFailure(error: unknown) {
       )
     ) {
       ++chooseToken;
+      cancelDraftTimer();
+      dirty = false;
       selected.value = undefined;
       form.value = undefined;
       formError.value = '';
@@ -353,24 +357,26 @@ async function load() {
   selectionError.value = '';
   try {
     items.value = await context.api.start.list();
-    if (items.value.length > 0) {
-      if (route.query.definitionId !== undefined) {
-        await selectRequestedDefinition();
-      } else {
-        const lastId = String(safeRead(LAST_KEY) ?? '');
-        const last = items.value.find(
-          (item) => String(item.definitionId) === lastId,
-        );
-        await choose(last ?? items.value[0]!);
-      }
-    } else if (requestedDefinitionId()) {
-      selectionError.value = '未找到指定的可发起流程，请检查链接或刷新列表。';
-    }
   } catch (error) {
     loadError.value =
       error instanceof Error ? error.message : '可发起流程加载失败';
   } finally {
     loading.value = false;
+  }
+
+  if (loadError.value) {
+    return;
+  }
+  if (requestedDefinitionId()) {
+    await selectRequestedDefinition();
+    return;
+  }
+  const lastId = String(safeRead(LAST_KEY) ?? '');
+  const last = items.value.find((item) => String(item.definitionId) === lastId);
+  if (last) {
+    await choose(last);
+  } else if (items.value[0]) {
+    await choose(items.value[0]);
   }
 }
 
@@ -518,14 +524,11 @@ async function openSelectedBusinessForm() {
   }
 }
 
-watch(
-  () => route.query.definitionId,
-  () => {
-    if (!loading.value && items.value.length > 0) {
-      void selectRequestedDefinition();
-    }
-  },
-);
+watch(requestedDefinitionId, (definitionId) => {
+  if (definitionId && !loading.value && !loadError.value) {
+    void selectRequestedDefinition();
+  }
+});
 
 onMounted(() => {
   void load();

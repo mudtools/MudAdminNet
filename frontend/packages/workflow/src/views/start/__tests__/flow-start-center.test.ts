@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { nextTick, reactive } from 'vue';
 
 import { BusinessException } from '@mud/contracts/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -128,7 +129,7 @@ function render(items: any[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  state.route.query = {};
+  state.route = reactive({ query: {} });
   state.renderer.getData.mockReturnValue({ leaveDays: 1 });
   state.renderer.validate.mockResolvedValue(true);
   api.loadOnlineForm.mockResolvedValue({
@@ -264,6 +265,180 @@ describe('共享发起中心', () => {
     expect(api.list).toHaveBeenCalledTimes(2);
     expect(wrapper.text()).toContain('暂无可发起的流程');
     expect(wrapper.findComponent({ name: 'FormRender' }).exists()).toBe(false);
+  });
+
+  it('空列表后新增 definitionId 深链仍提示指定流程不存在', async () => {
+    const wrapper = render([]);
+    await flushPromises();
+
+    state.route.query.definitionId = online.definitionId;
+    await nextTick();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('未找到指定的可发起流程');
+  });
+
+  it('详情加载期间切换深链时以最新 definitionId 为准', async () => {
+    const second = {
+      ...online,
+      definitionId: '9007199254740994',
+      flowCode: 'demo_second',
+      flowName: '第二流程',
+      formId: '9007199254740995',
+      formName: '第二表单',
+    };
+    let resolveFirst!: (value: any) => void;
+    const firstDetail = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    api.loadOnlineForm.mockImplementation((definitionId: string) =>
+      definitionId === online.definitionId
+        ? firstDetail
+        : Promise.resolve({
+            form: { formContent: '{}', formName: '第二表单' },
+          }),
+    );
+    state.route.query.definitionId = online.definitionId;
+    const wrapper = render([online, second]);
+    await flushPromises();
+
+    state.route.query.definitionId = second.definitionId;
+    await nextTick();
+    await flushPromises();
+
+    expect(api.loadOnlineForm.mock.calls.map(([id]) => id)).toEqual([
+      online.definitionId,
+      second.definitionId,
+    ]);
+    resolveFirst({ form: { formContent: '{}', formName: '请假表单' } });
+    await flushPromises();
+
+    const selectedButton = wrapper
+      .findAll('button')
+      .find((button) => button.classes().includes('border-primary'));
+    expect(selectedButton?.text()).toContain('第二流程');
+  });
+
+  it('切换在线表单后卸载不会把新表单初始值写成草稿', async () => {
+    vi.useFakeTimers();
+    try {
+      const second = {
+        ...online,
+        definitionId: '9007199254740994',
+        flowCode: 'demo_second',
+        flowName: '第二流程',
+        formId: '9007199254740995',
+        formName: '第二表单',
+      };
+      const wrapper = render([online, second]);
+      await flushPromises();
+      const titleInput = wrapper.findAll('input')[1];
+      expect(titleInput).toBeDefined();
+      await titleInput?.setValue('已编辑第一流程');
+
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text().includes('第二流程'))
+        ?.trigger('click');
+      await flushPromises();
+      wrapper.unmount();
+      await vi.advanceTimersByTimeAsync(500);
+
+      const firstDraft = localStorage.getItem(
+        `workflow-test:start:draft:${online.definitionId}:${online.formId}`,
+      );
+      const secondDraft = localStorage.getItem(
+        `workflow-test:start:draft:${second.definitionId}:${second.formId}`,
+      );
+      expect(JSON.parse(firstDraft ?? '{}').title).toBe('已编辑第一流程');
+      expect(secondDraft).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('流程下线返回警告码时刷新可发起列表并移除失效选择', async () => {
+    api.list.mockResolvedValueOnce([online]).mockResolvedValueOnce([]);
+    api.loadOnlineForm.mockRejectedValueOnce(
+      new BusinessException(601, '流程不存在或当前不可发起'),
+    );
+    const wrapper = render([online]);
+    await flushPromises();
+
+    expect(api.list).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain('暂无可发起的流程');
+    expect(wrapper.findComponent({ name: 'FormRender' }).exists()).toBe(false);
+  });
+
+  it('搜索同时匹配流程名称、表单名称与流程编码', async () => {
+    const wrapper = render([
+      online,
+      {
+        definitionId: '9007199254740994',
+        flowCode: 'expense_flow',
+        flowName: '费用报销',
+        formCategoryName: '财务',
+        formId: '9007199254740995',
+        formName: '差旅报销单',
+        formType: 0,
+        version: 'V1',
+      },
+    ]);
+    await flushPromises();
+    const search = wrapper.findAll('input')[0];
+    expect(search).toBeDefined();
+
+    await search?.setValue('差旅');
+    expect(wrapper.text()).toContain('搜索结果（1）');
+    expect(wrapper.text()).toContain('费用报销');
+    expect(wrapper.text()).not.toContain('请假申请');
+
+    await search?.setValue('expense_flow');
+    expect(wrapper.text()).toContain('搜索结果（1）');
+    expect(wrapper.text()).toContain('费用报销');
+
+    await search?.setValue('不存在的流程');
+    expect(wrapper.text()).toContain('没有匹配的流程');
+  });
+
+  it('常用与最近各取三条且最近排除常用流程', async () => {
+    const names = ['常用', '最近一', '最近二', '最近三', '最近四', '其他'];
+    const items = names.map((flowName, index) => ({
+      definitionId: String(9007199254740992n + BigInt(index)),
+      flowCode: `flow_${index}`,
+      flowName,
+      formPath: `/workflow/flow-${index}/start`,
+      formType: 1,
+      version: 'V1',
+    }));
+    localStorage.setItem(
+      'workflow-test:start:usage',
+      JSON.stringify({
+        [items[0]?.definitionId ?? '']: { count: 9, lastAt: 100 },
+        [items[1]?.definitionId ?? '']: { count: 0, lastAt: 400 },
+        [items[2]?.definitionId ?? '']: { count: 0, lastAt: 600 },
+        [items[3]?.definitionId ?? '']: { count: 0, lastAt: 500 },
+        [items[4]?.definitionId ?? '']: { count: 0, lastAt: 300 },
+        [items[5]?.definitionId ?? '']: { count: 0, lastAt: 200 },
+      }),
+    );
+    const wrapper = render(items);
+    await flushPromises();
+
+    expect(
+      wrapper
+        .findAll('button')
+        .slice(0, 4)
+        .map((button) => button.text().replace(/\s+/g, ' ').trim()),
+    ).toEqual([
+      '常用 业务表单 业务填报页面 · V1',
+      '最近二 业务表单 业务填报页面 · V1',
+      '最近三 业务表单 业务填报页面 · V1',
+      '最近一 业务表单 业务填报页面 · V1',
+    ]);
+    expect(wrapper.text()).toContain('常用');
+    expect(wrapper.text()).toContain('最近');
+    expect(api.loadOnlineForm).not.toHaveBeenCalled();
   });
 
   it('列表为空时展示明确空态', async () => {
