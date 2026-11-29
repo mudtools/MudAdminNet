@@ -46,6 +46,9 @@ public sealed class WorkflowDesignerValidationService(
                 }
             }
 
+            await ValidateAssigneeFieldsAsync(node, binding, issues, descriptors, businessFields,
+                onlinePreviewFields, ct);
+
             var raw = WorkflowNodeEventConfig.ReadExt(node.Ext)
                 .GetValueOrDefault(WorkflowFormFieldPermissionConfig.ExtCode);
             if (string.IsNullOrWhiteSpace(raw))
@@ -119,6 +122,82 @@ public sealed class WorkflowDesignerValidationService(
             return;
         }
         issues.AddRange(await conditions.ValidateAsync(condition, boundFields, node.NodeCode, branchId, ct));
+    }
+
+    /// <summary>表单人员/部门办理人：字段必须存在于绑定表单且值类型匹配，避免运行期才失败</summary>
+    private async Task ValidateAssigneeFieldsAsync(FlowNode node, WorkflowFormBinding binding,
+        List<WorkflowValidationIssue> issues,
+        Dictionary<long, IReadOnlyList<WorkflowFieldDescriptor>> descriptors,
+        IReadOnlyList<WorkflowFieldDescriptor> businessFields,
+        IReadOnlyList<WorkflowFieldDescriptor>? onlinePreviewFields, CancellationToken ct)
+    {
+        var formAssignees = WorkflowAssigneeStorage.Split(node.PermissionFlag ?? "")
+            .Select(WorkflowAssigneeStorage.Parse)
+            .Where(parsed => parsed is
+            {
+                Type: WorkflowAssigneeType.FormUser or WorkflowAssigneeType.FormDept
+            })
+            .Select(parsed => parsed!.Value)
+            .ToList();
+        if (formAssignees.Count == 0)
+        {
+            return;
+        }
+
+        IReadOnlyList<WorkflowFieldDescriptor> boundFields;
+        if (binding.IsOnline && binding.FormId is { } formId && binding.FormVersionId is { } versionId)
+        {
+            if (onlinePreviewFields is not null)
+            {
+                boundFields = onlinePreviewFields;
+            }
+            else
+            {
+                if (!await TryLoadDescriptorsAsync(formId, versionId, descriptors, issues, node.NodeCode, ct))
+                {
+                    return;
+                }
+                boundFields = descriptors[versionId];
+            }
+        }
+        else if (binding.IsBusiness)
+        {
+            boundFields = businessFields;
+        }
+        else
+        {
+            issues.Add(WorkflowValidationIssue.Error(
+                $"节点 [{node.DisplayName}] 的办理人引用了表单字段，但未绑定可校验的表单",
+                node.NodeCode, field: WorkflowFormFieldPermissionConfig.ExtCode));
+            return;
+        }
+
+        foreach (var (type, key) in formAssignees)
+        {
+            if (!WorkflowConditionPath.TryParseFormData(key, out var location))
+            {
+                continue; // 路径语法由 WorkflowAssigneeStorage.Validate 统一拦截
+            }
+            var expected = type == WorkflowAssigneeType.FormUser
+                ? WorkflowFieldValueTypes.User
+                : WorkflowFieldValueTypes.Dept;
+            var label = type == WorkflowAssigneeType.FormUser ? "人员" : "部门";
+            var descriptor = boundFields.FirstOrDefault(field =>
+                string.Equals(field.Path, location.SchemaPath, StringComparison.Ordinal));
+            if (descriptor is null)
+            {
+                issues.Add(WorkflowValidationIssue.Error(
+                    $"节点 [{node.DisplayName}] 的办理人表单{label}字段[{key}]未在绑定表单中声明",
+                    node.NodeCode, field: key));
+                continue;
+            }
+            if (!string.Equals(descriptor.ValueType, expected, StringComparison.Ordinal))
+            {
+                issues.Add(WorkflowValidationIssue.Error(
+                    $"节点 [{node.DisplayName}] 的办理人表单{label}字段[{key}]类型为 [{descriptor.ValueType}]，需要 {expected} 类型字段",
+                    node.NodeCode, field: key));
+            }
+        }
     }
 
     private async Task<bool> TryLoadDescriptorsAsync(long formId, long versionId,

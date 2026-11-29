@@ -1,5 +1,4 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
-
 import type { PublishFlowDefinitionBo } from '@mud/contracts/workflow';
 
 import type { ProcessDefinition } from './model';
@@ -71,7 +70,10 @@ export function workflowDefinitionUpdate(data: any) {
  * @param id id
  * @param body 定义修订号与在线表单草稿哈希
  */
-export function workflowDefinitionPublish(id: ID, body: PublishFlowDefinitionBo) {
+export function workflowDefinitionPublish(
+  id: ID,
+  body: PublishFlowDefinitionBo,
+) {
   return runtime.http.putWithMsg<boolean>(
     `/workflow/definition/publish/${id}`,
     body,

@@ -6,6 +6,7 @@
  * - 直属上级：`manager`（未配置直属上级时回退部门负责人）
  * - 部门负责人：`deptLeader`
  * - 逐级审批：`level:dept:起..止|*` / `level:manager:起..止|*`
+ * - 表单人员/部门字段：`formUser:formData.{path}` / `formDept:formData.{path}`
  * - 发起人部门负责人（SpEL 兼容写法）
  * - 角色/部门/岗位：`role:{id}` / `dept:{id}` / `post:{id}`
  */
@@ -13,6 +14,14 @@ export const INITIATOR_FLAG = '${initiator}';
 
 export const DEPT_LEADER_FLAG =
   '#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}';
+
+/** 表单人员/部门字段办理人标识（path 可带或不带 formData. 前缀） */
+export function formFieldRuleFlag(type: 'dept' | 'user', path: string): string {
+  const normalized = path.startsWith('formData.')
+    ? path
+    : `formData.${path.trim()}`;
+  return `${type === 'user' ? 'formUser' : 'formDept'}:${normalized}`;
+}
 
 /**
  * 是否为「节点面板直接写入、人员选择弹窗无法选到」的规则标识。
@@ -30,13 +39,17 @@ export function isNodeRuleFlag(flag?: string): boolean {
     flag === 'manager' ||
     flag === 'deptLeader' ||
     flag.startsWith('level:dept:') ||
-    flag.startsWith('level:manager:')
+    flag.startsWith('level:manager:') ||
+    flag.startsWith('formUser:') ||
+    flag.startsWith('formDept:')
   );
 }
 
 export type PersonRuleKind =
   | 'dept'
   | 'dept-leader'
+  | 'form-dept'
+  | 'form-user'
   | 'initiator'
   | 'level'
   | 'level-manager'
@@ -57,6 +70,8 @@ export interface PersonRule {
   flag?: string;
   /** 需要配置层级范围时由面板弹窗生成标识 */
   needsLevel?: boolean;
+  /** 需要选择表单字段时，可选的字段值类型 */
+  needsField?: 'dept' | 'user';
   /** 悬停说明 */
   hint: string;
 }
@@ -110,6 +125,18 @@ export const PERSON_RULES: PersonRule[] = [
     label: '逐级审批',
     needsLevel: true,
     hint: '按部门层级或汇报线逐级向上，可限定起止层级',
+  },
+  {
+    kind: 'form-user',
+    label: '表单人员',
+    needsField: 'user',
+    hint: '按表单中的人员选择字段动态指定办理人，支持多选',
+  },
+  {
+    kind: 'form-dept',
+    label: '表单部门',
+    needsField: 'dept',
+    hint: '按表单中的部门选择字段动态指定办理人，字段多选时展开全部成员',
   },
   {
     kind: 'spel',

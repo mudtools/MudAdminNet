@@ -40,6 +40,10 @@ public class WorkflowAssigneeOrgTests
             .Returns(Task.FromResult<long?>(400));
         directory.GetUserManagerIdAsync(400, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<long?>(null));
+        directory.GetUserIdsByDeptIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), true,
+                Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult<IReadOnlyList<long>>(
+                call.Arg<IReadOnlyCollection<long>>().SelectMany(id => new[] { id * 10, id * 10 + 1 }).ToArray()));
         return directory;
     }
 
@@ -138,6 +142,8 @@ public class WorkflowAssigneeOrgTests
     [InlineData("level:dept:*")]
     [InlineData("level:manager:2..*")]
     [InlineData("role:1,dept:2,post:3")]
+    [InlineData("formUser:formData.approver")]
+    [InlineData("formDept:formData.deptIds")]
     [InlineData("${initiator}")]
     [InlineData("#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}")]
     public void Validate_接受合法标识(string flag) => WorkflowAssigneeStorage.Validate(flag);
@@ -148,9 +154,59 @@ public class WorkflowAssigneeOrgTests
     [InlineData("level:dept:1..100")]
     [InlineData("level:dept:abc")]
     [InlineData("role:abc")]
+    [InlineData("formUser:approver")]
+    [InlineData("formUser:formData")]
+    [InlineData("formDept:formData.")]
     [InlineData("nobody")]
     public void Validate_拒绝非法标识(string flag)
         => Assert.Throws<DomainException>(() => WorkflowAssigneeStorage.Validate(flag));
+
+    [Fact]
+    public async Task formUser_单值与多值字段展开为用户id()
+    {
+        var service = new WorkflowAssigneeService(Directory());
+        var variables = new Dictionary<string, object?>
+        {
+            ["formData"] = new Dictionary<string, object?>
+            {
+                ["approver"] = 201,
+                ["approvers"] = new List<object?> { "202", 203m }
+            }
+        };
+
+        Assert.Equal<long>([201L], await service.ResolveAsync("formUser:formData.approver", Initiator,
+            variables));
+        Assert.Equal<long>([202L, 203L], await service.ResolveAsync("formUser:formData.approvers", Initiator,
+            variables));
+    }
+
+    [Fact]
+    public async Task formDept_多值部门字段展开为部门成员()
+    {
+        var service = new WorkflowAssigneeService(Directory());
+        var variables = new Dictionary<string, object?>
+        {
+            ["formData"] = new Dictionary<string, object?>
+            {
+                ["deptIds"] = new List<object?> { 11, "12" }
+            }
+        };
+
+        var users = await service.ResolveAsync("formDept:formData.deptIds", Initiator, variables);
+
+        Assert.Equal<long>([110L, 111L, 120L, 121L], users);
+    }
+
+    [Fact]
+    public async Task formUser_字段缺失时明确报错()
+    {
+        var service = new WorkflowAssigneeService(Directory());
+
+        var error = await Assert.ThrowsAsync<DomainException>(() =>
+            service.ResolveAsync("formUser:formData.approver", Initiator, Variables()));
+
+        Assert.Contains("未填写", error.Message);
+    }
 
     [Fact]
     public void ParseLevel_支持单层与不限()

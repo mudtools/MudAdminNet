@@ -29,15 +29,30 @@ function createContext() {
   const startWorkflow = vi.fn(async (_request: StartWorkFlowReqData) => ({
     taskId: 'task-1',
   }));
+  let definitionId = '9007199254740992';
+  const startContext = vi.fn(async (flowCode: string) => ({
+    definitionId,
+    designRevision: '0',
+    flowCode,
+  }));
   const context = {
     api: {
       leave: { add, get: vi.fn(), list: vi.fn(), remove: vi.fn(), update },
-      task: { startWorkflow },
+      task: { startContext, startWorkflow },
     },
     hasAccess: vi.fn(() => true),
     namespace: 'biz-test',
   } as unknown as WorkflowViewContext;
-  return { add, context, startWorkflow, update };
+  return {
+    add,
+    context,
+    setStartDefinitionId: (value: string) => {
+      definitionId = value;
+    },
+    startContext,
+    startWorkflow,
+    update,
+  };
 }
 
 beforeEach(() => {
@@ -45,7 +60,7 @@ beforeEach(() => {
 });
 
 describe('共享请假发起组合式函数', () => {
-  it('每次提交读取最新 definitionId，并只记录发起成功的流程', async () => {
+  it('每次提交读取最新发起上下文，并只记录发起成功的流程', async () => {
     const fakes = createContext();
     let definitionId = '9007199254740992';
     const state = useWorkflowLeave({
@@ -55,11 +70,19 @@ describe('共享请假发起组合式函数', () => {
 
     await state.submitAndStart(values);
     definitionId = '9007199254740993';
+    fakes.setStartDefinitionId(definitionId);
     await state.submitAndStart(values);
 
+    expect(fakes.startContext).toHaveBeenCalledTimes(2);
     expect(fakes.startWorkflow.mock.calls.map(([request]) => request)).toEqual([
-      expect.objectContaining({ definitionId: '9007199254740992' }),
-      expect.objectContaining({ definitionId: '9007199254740993' }),
+      expect.objectContaining({
+        definitionId: '9007199254740992',
+        expectedRevision: '0',
+      }),
+      expect.objectContaining({
+        definitionId: '9007199254740993',
+        expectedRevision: '0',
+      }),
     ]);
     expect(fakes.add).toHaveBeenCalledOnce();
     expect(fakes.update).toHaveBeenCalledOnce();

@@ -176,9 +176,11 @@ export function parseDefinition(def: DefJson): FlowDocument {
     designRevision: def.designRevision ?? '0',
     definitionStatus:
       def.definitionStatus ?? definitionStatusFromPublish(def.isPublish),
-    canEdit: def.canEdit ?? (def.definitionStatus
-      ? def.definitionStatus.toLowerCase() === 'draft'
-      : def.isPublish !== 1 && def.isPublish !== 9),
+    canEdit:
+      def.canEdit ??
+      (def.definitionStatus
+        ? def.definitionStatus.toLowerCase() === 'draft'
+        : def.isPublish !== 1 && def.isPublish !== 9),
     formDesign: def.formDesign,
     listenerType: def.listenerType,
     listenerPath: def.listenerPath,
@@ -222,7 +224,10 @@ export function parseDefinition(def: DefJson): FlowDocument {
  * 节点编码沿用 serializeDocument 的默认值（start / apply / end），首次保存即可补齐骨架。
  * @param def 后端 query-def 返回的定义 JSON
  */
-function emptyDocumentOf(def: DefJson, formBinding: FlowDocument['formBinding']): FlowDocument {
+function emptyDocumentOf(
+  def: DefJson,
+  formBinding: FlowDocument['formBinding'],
+): FlowDocument {
   const draft = createEmptyDocument();
   return {
     ...draft,
@@ -234,9 +239,11 @@ function emptyDocumentOf(def: DefJson, formBinding: FlowDocument['formBinding'])
     designRevision: def.designRevision ?? '0',
     definitionStatus:
       def.definitionStatus ?? definitionStatusFromPublish(def.isPublish),
-    canEdit: def.canEdit ?? (def.definitionStatus
-      ? def.definitionStatus.toLowerCase() === 'draft'
-      : def.isPublish !== 1 && def.isPublish !== 9),
+    canEdit:
+      def.canEdit ??
+      (def.definitionStatus
+        ? def.definitionStatus.toLowerCase() === 'draft'
+        : def.isPublish !== 1 && def.isPublish !== 9),
     formDesign: def.formDesign,
     listenerType: def.listenerType,
     listenerPath: def.listenerPath,
@@ -272,7 +279,7 @@ function parseBusinessDescriptorSnapshot(
   raw: unknown,
   binding: FlowDocument['formBinding'],
   nodeCode?: string,
-): WorkflowBusinessFormDescriptor | undefined {
+): undefined | WorkflowBusinessFormDescriptor {
   if (raw === undefined) return undefined;
   let value: unknown = raw;
   if (typeof raw === 'string') {

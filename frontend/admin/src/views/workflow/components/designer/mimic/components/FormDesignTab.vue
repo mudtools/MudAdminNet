@@ -1,23 +1,23 @@
 <script setup lang="ts">
 import type { FlowFormCategoryTreeVo } from '@/api/workflow/form/model';
-import type { FormRuleSchema } from '@mud/workflow/views/start';
 import type {
   WorkflowBusinessFormDescriptor,
   WorkflowFormDesign,
 } from '@mud/contracts/workflow';
+import type { FormRuleSchema } from '@mud/workflow/views/start';
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { flowFormCategoryTree, flowFormVersion } from '@/api/workflow/form';
+import WorkflowFormDesigner from '@/views/workflow/form/components/WorkflowFormDesigner.vue';
+import { validateBusinessFormDescriptor } from '@mud/workflow/core';
 import {
   emptyFormRule,
   parseFormRule,
   stringifyFormRule,
   validateFormRule,
 } from '@mud/workflow/views/start';
-import WorkflowFormDesigner from '@/views/workflow/form/components/WorkflowFormDesigner.vue';
-import { validateBusinessFormDescriptor } from '@mud/workflow/core';
 import {
   Alert,
   Button,
@@ -171,8 +171,10 @@ function applyBusinessDescriptor(): string[] {
     descriptorText.value = JSON.stringify(parsed, null, 2);
     return [];
   } catch (error) {
-    descriptorError.value =
-      error instanceof Error ? error.message : '业务表单描述符不是合法 JSON';
+    const detail = error instanceof Error ? error.message : '';
+    descriptorError.value = detail
+      ? `业务表单描述符不是合法 JSON：${detail}`
+      : '业务表单描述符不是合法 JSON';
     return [descriptorError.value];
   }
 }

@@ -43,7 +43,12 @@ export function diffDocuments(
   const flow: DiffEntry[] = [];
   compareProperty(flow, '流程名称', base.flowName, target.flowName);
   compareProperty(flow, '分类', base.category ?? '', target.category ?? '');
-  compareProperty(flow, '表单', formLabel(base.formBinding), formLabel(target.formBinding));
+  compareProperty(
+    flow,
+    '表单',
+    formLabel(base.formBinding),
+    formLabel(target.formBinding),
+  );
   compareProperty(
     flow,
     '发起人表单',
@@ -404,7 +409,9 @@ function formLabel(
   if (binding === undefined) return followable ? '跟随流程表单' : '无表单';
   if (binding === null || binding.kind === 'NONE') return '无表单';
   if (binding.kind === 'BUSINESS') {
-    return binding.route ? `业务表单：${binding.route}` : '业务表单（未指定路由）';
+    return binding.route
+      ? `业务表单：${binding.route}`
+      : '业务表单（未指定路由）';
   }
   return binding.formId && binding.formVersionId
     ? `在线表单：${binding.formId} / ${binding.formVersionId}`

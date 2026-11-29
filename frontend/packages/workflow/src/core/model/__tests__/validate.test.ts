@@ -56,7 +56,7 @@ function conditionDocument(condition: string): FlowDocument {
               name: '审批',
               permissionFlag: ['role:1'],
               collaborativeWay: 'or',
-                          },
+            },
           ],
         },
         {
@@ -70,7 +70,7 @@ function conditionDocument(condition: string): FlowDocument {
               name: '兜底',
               permissionFlag: ['role:2'],
               collaborativeWay: 'or',
-                          },
+            },
           ],
         },
       ],
@@ -109,7 +109,7 @@ function parallelThenApproval(endCode?: string): FlowDocument {
               name: '甲',
               permissionFlag: ['role:1'],
               collaborativeWay: 'or',
-                          },
+            },
           ],
         },
         {
@@ -122,7 +122,7 @@ function parallelThenApproval(endCode?: string): FlowDocument {
               name: '乙',
               permissionFlag: ['role:2'],
               collaborativeWay: 'or',
-                          },
+            },
           ],
         },
       ],
@@ -133,7 +133,7 @@ function parallelThenApproval(endCode?: string): FlowDocument {
       name: '归档',
       permissionFlag: ['role:3'],
       collaborativeWay: 'or',
-          },
+    },
   ];
   return doc;
 }
@@ -159,7 +159,7 @@ describe('validateDocument', () => {
         name: '经理',
         permissionFlag: [],
         collaborativeWay: 'vote',
-              },
+      },
     ];
     const issues = validateDocument(doc);
     expect(issues.some((issue) => issue.message.includes('未配置办理人'))).toBe(
@@ -182,7 +182,7 @@ describe('validateDocument', () => {
         permissionFlag: ['role:1'],
         collaborativeWay: 'or',
         rejectTo: 'a',
-              },
+      },
     ];
     const issues = validateDocument(doc);
     expect(issues.some((issue) => issue.message.includes('不能驳回自身'))).toBe(
@@ -232,7 +232,7 @@ describe('validateDocument', () => {
                         name: '甲',
                         permissionFlag: ['role:1'],
                         collaborativeWay: 'or',
-                                              },
+                      },
                     ],
                   },
                   {
@@ -245,7 +245,7 @@ describe('validateDocument', () => {
                         name: '乙',
                         permissionFlag: ['role:2'],
                         collaborativeWay: 'or',
-                                              },
+                      },
                     ],
                   },
                 ],
@@ -263,7 +263,7 @@ describe('validateDocument', () => {
                 name: '丙',
                 permissionFlag: ['role:3'],
                 collaborativeWay: 'or',
-                              },
+              },
             ],
           },
         ],
@@ -285,7 +285,7 @@ describe('validateDocument', () => {
           name: '经理',
           permissionFlag: ['role:1'],
           collaborativeWay: 'or',
-                    ext: { timeout: 'PT1H', timeoutAction },
+          ext: { timeout: 'PT1H', timeoutAction },
         },
       ];
       expect(
@@ -358,14 +358,17 @@ describe('validateDocument', () => {
     } as unknown as FlowDocument['formBinding'];
     expect(
       validateDocument(doc).some(
-        (issue) => issue.field === 'formBinding' && issue.message.includes('formVersionId'),
+        (issue) =>
+          issue.field === 'formBinding' &&
+          issue.message.includes('formVersionId'),
       ),
     ).toBe(true);
 
     doc.formBinding = { kind: 'BUSINESS', route: '' };
     expect(
       validateDocument(doc).some(
-        (issue) => issue.field === 'formBinding' && issue.message.includes('route'),
+        (issue) =>
+          issue.field === 'formBinding' && issue.message.includes('route'),
       ),
     ).toBe(true);
   });
@@ -408,7 +411,7 @@ describe('validateDocument', () => {
         name: '经理',
         permissionFlag: ['role:1'],
         collaborativeWay: 'or',
-              },
+      },
     ];
     const issues = validateDocument(doc);
     expect(issues.some((issue) => issue.message === '节点编码重复：end')).toBe(
@@ -428,7 +431,7 @@ describe('validateDocument', () => {
         nodeKind: 'subProcess',
         permissionFlag: [],
         collaborativeWay: 'or',
-                ext: {},
+        ext: {},
       },
     ];
     const issues = validateDocument(doc);
@@ -458,7 +461,7 @@ describe('validateDocument', () => {
         nodeKind: 'subProcess',
         permissionFlag: [],
         collaborativeWay: 'or',
-                ext: {
+        ext: {
           SubProcessCode: 'leave_sub',
           SubProcessVersionPolicy: 'fixed',
           SubProcessInput: 'childDays:leaveDays',
@@ -490,7 +493,7 @@ describe('validateDocument', () => {
         nodeKind: 'subProcess',
         permissionFlag: [],
         collaborativeWay: 'or',
-                ext: {
+        ext: {
           SubProcessCode: 'leave_sub',
           SubProcessVersionPolicy: 'latest',
           SubProcessInput: 'childDays=leaveDays',
@@ -530,7 +533,7 @@ describe('validateDocument', () => {
                 name: '经理',
                 permissionFlag: ['role:2'],
                 collaborativeWay: 'or',
-                              },
+              },
             ],
           },
           {
@@ -544,7 +547,7 @@ describe('validateDocument', () => {
                 name: '财务',
                 permissionFlag: ['role:3'],
                 collaborativeWay: 'or',
-                              },
+              },
             ],
           },
         ],
@@ -585,7 +588,7 @@ describe('validateDocument', () => {
                 name: '经理',
                 permissionFlag: ['role:2'],
                 collaborativeWay: 'or',
-                              },
+              },
             ],
           },
           {
@@ -599,7 +602,7 @@ describe('validateDocument', () => {
                 name: '财务',
                 permissionFlag: ['role:3'],
                 collaborativeWay: 'or',
-                              },
+              },
             ],
           },
         ],

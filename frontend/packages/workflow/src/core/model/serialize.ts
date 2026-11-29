@@ -25,7 +25,13 @@ import {
   validateBusinessFormDescriptor,
 } from '../form-binding.js';
 import { joinPermissionFlag } from '../property-format.js';
-import { branchEndCode, branchStartCode, buildCoordinateMap, edgeCoordinate, nodeCoordinate } from './layout.js';
+import {
+  branchEndCode,
+  branchStartCode,
+  buildCoordinateMap,
+  edgeCoordinate,
+  nodeCoordinate,
+} from './layout.js';
 import { FlowParseError } from './parse.js';
 
 interface BuiltUnit {

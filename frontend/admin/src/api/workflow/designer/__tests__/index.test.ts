@@ -47,7 +47,10 @@ describe('设计器 api 参数序列化', () => {
   });
 
   it('validate 使用 POST 且不显示成功消息', () => {
-    const body = { definition: { nodeList: [] }, form: { mode: 'none' } } as any;
+    const body = {
+      definition: { nodeList: [] },
+      form: { mode: 'none' },
+    } as any;
     validateDesignerDefinition(body);
     expect(post).toHaveBeenCalledWith('/workflow/designer/validate', body);
     expect(postWithMsg).not.toHaveBeenCalled();

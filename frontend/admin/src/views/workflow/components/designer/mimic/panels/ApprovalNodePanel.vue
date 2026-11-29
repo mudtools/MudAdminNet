@@ -23,8 +23,8 @@ import {
   buildFieldPermissionMap,
   FIELD_PERMISSION_EXT_CODE,
   firstFieldError,
-  formBindingSummary,
   formatNodeEventLabel,
+  formBindingSummary,
   initExtDefaults,
   isKnownPermissionCode,
   joinListenerPath,
@@ -816,6 +816,7 @@ function collectPreceding(
             <span class="text-muted-foreground text-xs">审批人</span>
             <PersonRuleMenu
               :disabled="editor.disabled"
+              :field-descriptors="fieldDescriptors"
               :selected="flags"
               @add="addRuleFlag"
               @level="openLevelDialog"
@@ -972,7 +973,10 @@ function collectPreceding(
             >
               使用流程定义级表单绑定
             </span>
-            <span v-if="formMode === 'none'" class="text-muted-foreground text-xs">
+            <span
+              v-if="formMode === 'none'"
+              class="text-muted-foreground text-xs"
+            >
               此节点不绑定表单
             </span>
             <span v-if="formBindingError" class="text-xs text-red-500">

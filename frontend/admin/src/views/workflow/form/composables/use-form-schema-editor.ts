@@ -1,6 +1,6 @@
-import type { Ref } from 'vue';
-
 import type { FormRuleSchema } from '@mud/workflow/views/start';
+
+import type { Ref } from 'vue';
 
 import { nextTick, ref, watch } from 'vue';
 

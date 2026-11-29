@@ -59,11 +59,10 @@ function publishButton(wrapper: ReturnType<typeof createWrapper>) {
 describe('ReleasePanel', () => {
   it('预检通过后按精确 revision 和表单哈希发布', async () => {
     vi.mocked(validateDesignerDefinition).mockResolvedValue({
-      fields: [],
       issues: [],
       valid: true,
     });
-    vi.mocked(workflowDefinitionPublish).mockResolvedValue(undefined);
+    vi.mocked(workflowDefinitionPublish).mockResolvedValue(true);
     const payload = createPayload();
     payload.form = {
       expectedFormContentHash: 'sha256:abc',
@@ -94,7 +93,6 @@ describe('ReleasePanel', () => {
 
   it('预检后载荷变化必须重新预检且不能发布', async () => {
     vi.mocked(validateDesignerDefinition).mockResolvedValue({
-      fields: [],
       issues: [],
       valid: true,
     });
@@ -114,7 +112,6 @@ describe('ReleasePanel', () => {
 
   it('服务端错误阻断发布而警告允许继续', async () => {
     vi.mocked(validateDesignerDefinition).mockResolvedValue({
-      fields: [],
       issues: [
         { level: 'warning', message: '存在提醒' },
         { level: 'error', message: '节点缺少办理人' },
@@ -129,7 +126,6 @@ describe('ReleasePanel', () => {
     expect(publishButton(wrapper).attributes('disabled')).toBeDefined();
 
     vi.mocked(validateDesignerDefinition).mockResolvedValue({
-      fields: [],
       issues: [{ level: 'warning', message: '存在提醒' }],
       valid: true,
     });

@@ -758,19 +758,47 @@ pnpm build:biz
 
 ## 13. 实施完成清单
 
-- [ ] 字段描述符前后端一致，并有共同 fixture。
-- [ ] 选项条件可选，禁止选项字段手输。
-- [ ] `formData.*` 路径与类型化求值通过正反向测试。
-- [ ] 发布校验覆盖字段、运算符、选项与字段权限。
-- [ ] `WorkflowFormDesigner` 被表单库和流程工作台共用。
-- [ ] 工作台具备基础、表单、流程、发布四个 Tab。
-- [ ] `save-json` 原子保存流程与在线表单，并支持 revision/Hash CAS。
-- [ ] `WorkflowFormBinding` 固化精确在线表单版本。
-- [ ] `FlowDefinition.DesignRevision` 在发布/发起链路生效。
-- [ ] 已发布定义与已发布/失效表单版本服务端不可变。
-- [ ] 在线表单升级不改变旧流程发布的精确绑定。
-- [ ] 业务表单保持 route 模型，描述符快照与路由诊断闭环。
-- [ ] P2 嵌套条件、字段办理人、真实模拟与版本差异完成。
-- [ ] 后端规定测试、前端包门禁、契约与边界检查通过。
+- [x] 字段描述符前后端一致，并有共同 fixture。
+- [x] 选项条件可选，禁止选项字段手输。
+- [x] `formData.*` 路径与类型化求值通过正反向测试。
+- [x] 发布校验覆盖字段、运算符、选项与字段权限。
+- [x] `WorkflowFormDesigner` 被表单库和流程工作台共用。
+- [x] 工作台具备基础、表单、流程、发布四个 Tab。
+- [x] `save-json` 原子保存流程与在线表单，并支持 revision/Hash CAS。
+- [x] `WorkflowFormBinding` 固化精确在线表单版本。
+- [x] `FlowDefinition.DesignRevision` 在发布/发起链路生效。
+- [x] 已发布定义与已发布/失效表单版本服务端不可变。
+- [x] 在线表单升级不改变旧流程发布的精确绑定。
+- [x] 业务表单保持 route 模型，描述符快照与路由诊断闭环。
+- [x] P2 嵌套条件、字段办理人、真实模拟与版本差异完成。
+- [x] 后端规定测试、前端包门禁、契约与边界检查通过。
 - [ ] 浏览器 golden path 与负向场景通过；受环境限制项明确登记。
-- [ ] 旧规格替代关系已回填。
+- [x] 旧规格替代关系已回填。
+
+浏览器项未勾选：本机无 MySQL/Redis，无法完成真实登录态的发布/发起/办理 golden path；已完成结构级、单测、契约与构建级验证，限制项见下节。
+
+### 13.1 验证记录（2026-11-29，P2 收口）
+
+后端：
+
+- `dotnet build MudAdmin.slnx`：0 error（70 warning 为既有基线）。
+- ArchTests 83/83、ContractTests 119/119、UnitTests 1339/1339、Modules.Demo.Tests 27/27、Modules.Workflow.Tests 976/976。
+- 离线 IntegrationTests（AGENTS.md 白名单过滤器）278/278。
+
+前端（`frontend/` workspace）：
+
+- `pnpm typecheck`：workflow/shell/app/admin/home 全部 Done。
+- `pnpm test:unit`：递归全绿，admin 60 个测试文件 / 322 例。
+- `pnpm check:boundaries`：12 个 Owner、1262 个源码文件。
+- `pnpm lint`：0 error、13 条既有 warning（退出码 1 与基线一致）。
+- `pnpm build:admin`、`pnpm build:biz`、`pnpm build:app:h5` 通过。
+
+P2 定向覆盖：
+
+- `formUser:`/`formDept:` 存储解析、发布期字段类型校验、运行时单值与多值展开、字段缺失报错（Workflow 模块测试）。
+- 模拟运行接入真实在线表单精确版本 Schema，缺失必填字段拒绝模拟、表单数据参与条件推演（Workflow 模拟用例）。
+- 设计器「表单人员/部门」规则入口、节点面板透传描述符、模拟抽屉提交嵌套 `formData`、发起链路读取最新上下文（workflow 包与 admin 单测）。
+
+未执行项：
+
+- 本机缺数据库与 Redis，未执行浏览器端真实登录、发布、发起、办理 golden path；该限制沿用第 10.5 节口径，不得宣称端到端通过。

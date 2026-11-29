@@ -464,6 +464,7 @@ defineExpose({ validate });
           </span>
           <PersonRuleMenu
             :disabled="editor.disabled"
+            :field-descriptors="fieldDescriptors"
             :selected="flags"
             @add="addRuleFlag"
             @pick="openSelect"
@@ -648,7 +649,10 @@ defineExpose({ validate });
           >
             使用流程定义级表单绑定
           </span>
-          <span v-if="formMode === 'none'" class="text-muted-foreground text-xs">
+          <span
+            v-if="formMode === 'none'"
+            class="text-muted-foreground text-xs"
+          >
             此节点不绑定表单
           </span>
           <span v-if="formBindingError" class="text-xs text-red-500">

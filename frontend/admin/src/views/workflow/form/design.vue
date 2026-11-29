@@ -12,14 +12,13 @@ import {
   flowFormSaveContent,
 } from '@/api/workflow/form';
 import { useAccess } from '@/components/access';
-import { Alert, Button, message, Space, Spin, Tag } from 'antdv-next';
-
 import {
   emptyFormRule,
   parseFormRule,
   stringifyFormRule,
   validateFormRule,
 } from '@mud/workflow/views/start';
+import { Alert, Button, message, Space, Spin, Tag } from 'antdv-next';
 
 import WorkflowFormDesigner from './components/WorkflowFormDesigner.vue';
 

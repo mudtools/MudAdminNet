@@ -20,6 +20,7 @@ describe('DesignerHeader', () => {
 
   it('已发布或失效定义不展示原地发布按钮', async () => {
     const wrapper = shallowMount(DesignerHeader, {
+      global: { renderStubDefaultSlot: true },
       props: {
         canEdit: true,
         canPublish: true,

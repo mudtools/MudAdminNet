@@ -177,16 +177,44 @@ function coerce(value: string): unknown {
   return text;
 }
 
+function assignPath(
+  target: Record<string, unknown>,
+  path: string,
+  value: unknown,
+) {
+  const segments = path.split('.').filter(Boolean);
+  if (segments.length === 0) return;
+  let current = target;
+  for (const segment of segments.slice(0, -1)) {
+    const next = current[segment];
+    if (next && typeof next === 'object' && !Array.isArray(next)) {
+      current = next as Record<string, unknown>;
+    } else {
+      const created: Record<string, unknown> = {};
+      current[segment] = created;
+      current = created;
+    }
+  }
+  current[segments.at(-1) as string] = value;
+}
+
 async function run() {
   if (!props.definitionId) {
     window.message?.warning('请先保存流程后再模拟运行');
     return;
   }
   const vars: Record<string, unknown> = {};
+  const formData: Record<string, unknown> = {};
   for (const row of variables.value) {
     const key = row.key.trim();
-    if (key) vars[key] = coerce(row.value);
+    if (!key) continue;
+    if (key.startsWith('formData.')) {
+      assignPath(formData, key.slice('formData.'.length), coerce(row.value));
+      continue;
+    }
+    vars[key] = coerce(row.value);
   }
+  if (Object.keys(formData).length > 0) vars.formData = formData;
   loading.value = true;
   try {
     result.value = await workflowDefinitionSimulate(props.definitionId, vars);

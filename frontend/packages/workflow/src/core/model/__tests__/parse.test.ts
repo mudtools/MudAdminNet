@@ -356,7 +356,9 @@ describe('parseDefinition', () => {
 
     it('业务绑定仅保存 route 并可往返', () => {
       const document = parseDefinition(
-        emptyDef({ formBinding: { kind: 'BUSINESS', route: '/workflow/leave' } }),
+        emptyDef({
+          formBinding: { kind: 'BUSINESS', route: '/workflow/leave' },
+        }),
       );
       expect(document.formBinding).toEqual({
         kind: 'BUSINESS',

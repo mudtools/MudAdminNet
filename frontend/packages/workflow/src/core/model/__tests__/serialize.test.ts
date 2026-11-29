@@ -46,7 +46,7 @@ function documentWithNestedBranch(): FlowDocument {
               permissionFlag: ['role:2'],
               collaborativeWay: 'vote',
               vote: { type: 'ratio', value: '60' },
-                      },
+            },
           ],
         },
         {
@@ -380,7 +380,7 @@ describe('serializeDocument 分支结构', () => {
         name: '顺签节点',
         permissionFlag: ['role:1', 'role:2'],
         collaborativeWay: 'sequence',
-          },
+      },
     ];
     const output = serializeDocument(doc);
     const node = output.nodeList.find((item) => item.nodeCode === 's')!;
@@ -399,7 +399,7 @@ describe('serializeDocument 分支结构', () => {
         permissionFlag: ['role:1', 'role:2', 'role:3'],
         collaborativeWay: 'vote',
         vote: { type: 'expression', value: '#{#pass > 1}' },
-          },
+      },
     ];
     const output = serializeDocument(doc);
     const node = output.nodeList.find((item) => item.nodeCode === 'v')!;
@@ -453,7 +453,11 @@ describe('serializeDocument 分支结构', () => {
     });
 
     it('显式在线绑定保留同一份精确表单版本', () => {
-      const binding = { formId: '88', formVersionId: 'v3', kind: 'ONLINE' as const };
+      const binding = {
+        formId: '88',
+        formVersionId: 'v3',
+        kind: 'ONLINE' as const,
+      };
       const doc = createEmptyDocument();
       doc.formBinding = binding;
       doc.steps = [

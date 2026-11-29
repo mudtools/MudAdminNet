@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.Modules.Workflow.Domain.Conditions;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -8,6 +9,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 把节点 permissionFlag 解析为实际用户 id，支持纯用户 id、"role:/dept:/post:" 前缀、
 /// 组织类标识 <c>manager</c>（直属上级，空回退部门负责人）、<c>deptLeader</c>（发起人部门负责人）、
 /// <c>level:dept:1..3|*</c>（部门逐级负责人）与 <c>level:manager:1..3|*</c>（汇报线逐级上级），
+/// <c>formUser:formData.*</c> / <c>formDept:formData.*</c>（表单人员/部门字段，支持多值），
 /// <c>${变量}</c> 变量取值（源 DefaultHandlerStrategy）与 <c>#{@bean.method(...)}</c>
 /// SpEL Bean 调用（如 <c>#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}</c>）。
 /// 分隔符为 "," 与源端 "@@"，括号/表达式内部的逗号不拆分。
@@ -108,6 +110,13 @@ public sealed class WorkflowAssigneeService
                         await ResolveManagerChainAsync(initiatorId, managerLevels.Start, managerLevels.End, ct),
                         initiatorId, allowSelf);
                     break;
+                case WorkflowAssigneeType.FormUser:
+                    users.AddRange(ResolveFormIds(assignee.Key, variables, "人员"));
+                    break;
+                case WorkflowAssigneeType.FormDept:
+                    var formDeptIds = ResolveFormIds(assignee.Key, variables, "部门");
+                    users.AddRange(await _directory.GetUserIdsByDeptIdsAsync(formDeptIds, true, ct));
+                    break;
                 default:
                     throw new DomainException($"未知的办理人类型[{token}]");
             }
@@ -191,6 +200,22 @@ public sealed class WorkflowAssigneeService
             cursor = manager;
         }
         return result;
+    }
+
+    /// <summary>按 formData 路径读取办理人字段并展开单值/多值为 ID 集合</summary>
+    private static List<long> ResolveFormIds(string path, IReadOnlyDictionary<string, object?>? variables,
+        string label)
+    {
+        if (!WorkflowConditionPath.Parse(path).TryResolve(variables, out var value) || value is null)
+        {
+            throw new DomainException($"办理人表单{label}字段[{path}]未填写，无法解析办理人");
+        }
+        var ids = WorkflowAssigneeStorage.ToUserIds(value);
+        if (ids.Count == 0)
+        {
+            throw new DomainException($"办理人表单{label}字段[{path}]未解析到有效{label}，请检查填写内容");
+        }
+        return ids;
     }
 
     /// <summary>读取流程变量中的长整型值（兼容 long/int/字符串/JsonElement）</summary>

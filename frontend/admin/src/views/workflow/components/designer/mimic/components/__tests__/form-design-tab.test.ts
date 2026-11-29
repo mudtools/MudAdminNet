@@ -1,13 +1,11 @@
+/* eslint-disable vue/one-component-per-file -- 测试使用多个轻量桩组件 */
 import type { FlowDocument } from '@mud/workflow/core';
 
-import { flushPromises, shallowMount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 
 import { flowFormCategoryTree } from '@/api/workflow/form';
-import {
-  createEmptyDocument,
-  deriveFieldDescriptor,
-} from '@mud/workflow/core';
+import { createEmptyDocument, deriveFieldDescriptor } from '@mud/workflow/core';
 import { TextArea } from 'antdv-next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,9 +20,57 @@ vi.mock('@/api/workflow/form', () => ({
   flowFormVersion: vi.fn(),
 }));
 
-vi.mock('../composables/use-flow-editor', () => ({
+vi.mock('../../composables/use-flow-editor', () => ({
   useFlowEditor: () => editor,
 }));
+
+vi.mock('antdv-next', async () => {
+  const { defineComponent, h } = await import('vue');
+  const passthrough = (name: string) =>
+    defineComponent({
+      name,
+      setup(_, { slots }) {
+        return () => h('div', slots.default?.());
+      },
+    });
+  const Button = defineComponent({
+    name: 'AntButtonStub',
+    inheritAttrs: false,
+    emits: ['click'],
+    setup(_, { attrs, emit, slots }) {
+      return () =>
+        h(
+          'button',
+          { ...attrs, onClick: () => emit('click') },
+          slots.default?.(),
+        );
+    },
+  });
+  const TextArea = defineComponent({
+    name: 'AntTextAreaStub',
+    props: { value: { default: '', type: String } },
+    emits: ['update:value'],
+    setup(props) {
+      return () => h('textarea', { value: props.value });
+    },
+  });
+  const Alert = defineComponent({
+    name: 'AntAlertStub',
+    props: { message: { default: '', type: String } },
+    setup(props) {
+      return () => h('div', props.message);
+    },
+  });
+  return {
+    Alert,
+    Button,
+    Input: passthrough('AntInputStub'),
+    Spin: passthrough('AntSpinStub'),
+    Tag: passthrough('AntTagStub'),
+    TextArea,
+    TreeSelect: passthrough('AntTreeSelectStub'),
+  };
+});
 
 const document = ref<FlowDocument>(createEmptyDocument());
 const editor = {
@@ -41,7 +87,9 @@ function createWrapper() {
     route: 'system/process/approve',
   };
   editor.commit.mockClear();
-  return shallowMount(FormDesignTab);
+  return mount(FormDesignTab, {
+    global: { stubs: { WorkflowFormDesigner: true } },
+  });
 }
 
 function applyButton(wrapper: ReturnType<typeof createWrapper>) {

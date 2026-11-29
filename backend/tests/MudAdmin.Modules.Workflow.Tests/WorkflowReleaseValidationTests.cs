@@ -38,6 +38,9 @@ public sealed class WorkflowReleaseValidationTests
             ] },
             { "type": "remoteSelect", "field": "sourceDept", "title": "来源部门",
               "props": { "sourceKey": "department-options" } },
+            { "type": "userSelect", "field": "approver", "title": "审批人",
+              "props": { "multiple": true } },
+            { "type": "deptSelect", "field": "targetDept", "title": "目标部门" },
             { "type": "billCode", "field": "billCode", "title": "单据编号" }
           ]
         }
@@ -104,6 +107,45 @@ public sealed class WorkflowReleaseValidationTests
         fixture.ApplyToEnd.SkipCondition = "eq@@formData.missing|1";
         Assert.Contains(await fixture.Semantic.ValidateAsync(fixture.Nodes, fixture.Skips),
             issue => issue.Message.Contains("未在绑定表单", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 表单办理人_字段存在且类型匹配()
+    {
+        var fixture = CreateFixture();
+        fixture.Apply.PermissionFlag = "formUser:formData.approver";
+        Assert.Empty(await fixture.Semantic.ValidateAsync(fixture.Nodes, fixture.Skips));
+
+        fixture.Apply.PermissionFlag = "formDept:formData.approver";
+        Assert.Contains(await fixture.Semantic.ValidateAsync(fixture.Nodes, fixture.Skips),
+            issue => issue.Message.Contains("需要 dept 类型字段", StringComparison.Ordinal));
+
+        fixture.Apply.PermissionFlag = "formUser:formData.missing";
+        Assert.Contains(await fixture.Semantic.ValidateAsync(fixture.Nodes, fixture.Skips),
+            issue => issue.Message.Contains("未在绑定表单中声明", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 表单办理人_无表单绑定时明确拒绝()
+    {
+        var fixture = CreateFixture();
+        fixture.Apply.FormBinding = null;
+        fixture.Apply.PermissionFlag = "formUser:formData.approver";
+
+        Assert.Contains(await fixture.Semantic.ValidateAsync(fixture.Nodes, fixture.Skips),
+            issue => issue.Message.Contains("未绑定可校验的表单", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 业务表单办理人_使用描述符字段()
+    {
+        var fixture = CreateFixture();
+        fixture.Apply.FormBinding = WorkflowFormBinding.Business("/business/demo")
+            .ToStorageJson();
+        WorkflowBusinessFormDescriptorValidator.Apply(fixture.Apply, BusinessDescriptor(), "/business/demo");
+        fixture.Apply.PermissionFlag = "formUser:formData.amount";
+        Assert.Contains(await fixture.Semantic.ValidateAsync(fixture.Nodes, fixture.Skips),
+            issue => issue.Message.Contains("需要 user 类型字段", StringComparison.Ordinal));
     }
 
     [Fact]

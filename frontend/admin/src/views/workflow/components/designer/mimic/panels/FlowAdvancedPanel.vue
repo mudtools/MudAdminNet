@@ -99,7 +99,9 @@ function downloadJson() {
         定义 ID：{{ document.id || '保存后生成' }} · 当前版本：{{
           document.version || '-'
         }}
-        · 状态：{{ statusText }} · 可编辑：{{ document.canEdit ? '是' : '否' }}
+        · 状态：{{ statusText }} · 可编辑：{{
+          document.canEdit ? '是' : '否'
+        }}
         · 设计 revision：{{ document.designRevision }}
       </div>
     </section>

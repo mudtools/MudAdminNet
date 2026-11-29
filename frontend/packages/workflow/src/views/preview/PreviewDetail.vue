@@ -5,8 +5,8 @@ import { computed } from 'vue';
 
 import {
   collaborativeWayLabel,
-  formBindingSummary,
   formatNodeEventLabel,
+  formBindingSummary,
   permissionSummary,
   voteSummary,
 } from '@mud/workflow/core';

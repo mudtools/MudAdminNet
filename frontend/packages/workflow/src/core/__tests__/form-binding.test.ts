@@ -1,5 +1,7 @@
 import type { WorkflowFormBinding } from '@mud/contracts/workflow';
 
+import type { WorkflowFormBinding as CoreWorkflowFormBinding } from '../form-binding.js';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,7 +9,6 @@ import {
   normalizeFormBinding,
   validateFormBinding,
 } from '../form-binding.js';
-import type { WorkflowFormBinding as CoreWorkflowFormBinding } from '../form-binding.js';
 
 describe('结构化表单绑定', () => {
   it('核心层复用契约中的唯一绑定类型', () => {

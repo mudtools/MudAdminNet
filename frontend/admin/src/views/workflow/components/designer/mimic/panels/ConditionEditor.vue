@@ -20,6 +20,11 @@ import {
   validateConditionDsl,
 } from '@mud/workflow/core';
 import {
+  DictSelect,
+  HandlerSelect,
+  RemoteSelect,
+} from '@mud/workflow/views/start';
+import {
   Button,
   DatePicker,
   DateRangePicker,
@@ -29,10 +34,6 @@ import {
   Switch,
   TextArea,
 } from 'antdv-next';
-
-import DictSelect from '../../../form-controls/dict-select.vue';
-import HandlerSelect from '../../../form-controls/handler-select.vue';
-import RemoteSelect from '../../../form-controls/remote-select.vue';
 
 defineOptions({ name: 'ConditionEditor' });
 

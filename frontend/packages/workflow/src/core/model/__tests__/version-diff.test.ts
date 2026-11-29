@@ -22,7 +22,7 @@ describe('版本结构对比', () => {
         name: '初审',
         permissionFlag: ['1'],
         collaborativeWay: 'or',
-              },
+      },
     ];
     const target = docWith('V2');
     target.steps = [
@@ -32,14 +32,14 @@ describe('版本结构对比', () => {
         name: '初审',
         permissionFlag: ['1'],
         collaborativeWay: 'or',
-              },
+      },
       {
         kind: 'approval',
         id: 'b',
         name: '复审',
         permissionFlag: ['2'],
         collaborativeWay: 'or',
-              },
+      },
     ];
 
     const diff = diffDocuments(base, target);

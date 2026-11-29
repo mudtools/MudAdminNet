@@ -70,7 +70,7 @@ const branchStep: FlowStep = {
           name: '财务审批',
           permissionFlag: ['role:2'],
           collaborativeWay: 'or',
-                },
+        },
       ],
     },
     {

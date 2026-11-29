@@ -93,7 +93,11 @@ export function validateBusinessFormDescriptor(
   }
   const descriptor = value as Record<string, unknown>;
   const keys = Object.keys(descriptor);
-  if (keys.some((key) => !['engine', 'fields', 'route', 'schemaVersion'].includes(key))) {
+  if (
+    keys.some(
+      (key) => !['engine', 'fields', 'route', 'schemaVersion'].includes(key),
+    )
+  ) {
     return '业务表单描述符包含不支持的属性';
   }
   if (descriptor.schemaVersion !== 1) {

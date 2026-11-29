@@ -4,9 +4,9 @@ import type { FormRuleSchema } from '@mud/workflow/views/start';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 
+import { toDesignerRule } from '@mud/workflow/views/start';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { toDesignerRule } from '@mud/workflow/views/start';
 import WorkflowFormDesigner from '../WorkflowFormDesigner.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -21,9 +21,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/workflow/form', () => ({
   flowFormAiSchema: mocks.flowFormAiSchema,
 }));
-vi.mock('@/views/workflow/components/form-runtime', () => ({
-  loadFormRuntime: mocks.loadFormRuntime,
-}));
+vi.mock('@mud/workflow/views/start', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@mud/workflow/views/start')>();
+  return { ...actual, loadFormRuntime: mocks.loadFormRuntime };
+});
 vi.mock('../designer-controls', () => ({
   installDesignerControls: mocks.installDesignerControls,
 }));

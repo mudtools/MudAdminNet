@@ -32,9 +32,9 @@ const props = withDefaults(
     canRedo?: boolean;
     canUndo?: boolean;
     currentId?: null | string;
+    definitionStatus?: string;
     dirty?: boolean;
     disabled?: boolean;
-    definitionStatus?: string;
     flowCode?: string;
     isPublish?: number;
     issues?: FlowIssue[];
@@ -148,7 +148,16 @@ function formatTime(value: Date): string {
         placeholder="流程名称"
         @update:value="(value: string) => emit('update:name', value)"
       />
-      <Tag v-if="!mobile" :color="statusText === '已发布' ? 'green' : statusText === '已失效' ? 'red' : 'default'">
+      <Tag
+        v-if="!mobile"
+        :color="
+          statusText === '已发布'
+            ? 'green'
+            : statusText === '已失效'
+              ? 'red'
+              : 'default'
+        "
+      >
         {{ statusText }}
       </Tag>
       <span v-if="!mobile" class="text-muted-foreground text-xs">

@@ -49,7 +49,9 @@ export function buildLeaveStartRequest(
   contextOrDefinitionId?: string | WorkflowStartContext,
 ): StartWorkFlowReqData {
   const context =
-    typeof contextOrDefinitionId === 'object' ? contextOrDefinitionId : undefined;
+    typeof contextOrDefinitionId === 'object'
+      ? contextOrDefinitionId
+      : undefined;
   const definitionId = (
     context?.definitionId ??
     (typeof contextOrDefinitionId === 'string'
@@ -62,9 +64,7 @@ export function buildLeaveStartRequest(
     businessId: toLeaveBusinessId(leave.id),
     businessCode: leave.applyCode ?? undefined,
     businessTitle: `请假申请 ${leave.startDate}~${leave.endDate}`,
-    ...(definitionId
-      ? { definitionId }
-      : { flowCode: LEAVE_FLOW_CODE }),
+    ...(definitionId ? { definitionId } : { flowCode: LEAVE_FLOW_CODE }),
     ...(context
       ? {
           expectedRevision: context.designRevision,

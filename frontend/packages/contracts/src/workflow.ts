@@ -8,7 +8,7 @@ export type WorkflowFormBinding =
       kind: 'ONLINE';
       route?: never;
     }
-  | { formId?: never; formVersionId?: never; kind: 'BUSINESS'; route: string; }
+  | { formId?: never; formVersionId?: never; kind: 'BUSINESS'; route: string }
   | { formId?: never; formVersionId?: never; kind: 'NONE'; route?: never };
 
 export type WorkflowFormBindingKind = WorkflowFormBinding['kind'];

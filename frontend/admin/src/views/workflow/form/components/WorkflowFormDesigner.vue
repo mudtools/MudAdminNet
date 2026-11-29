@@ -17,6 +17,15 @@ import {
   validateFormulaExpression,
 } from '@mud/workflow/core';
 import {
+  CONTROL_CONDITIONS,
+  CONTROL_METHODS,
+  HIDDEN_DESIGNER_ITEMS,
+  loadFormRuntime,
+  normalizeFormRule,
+  stringifyFormRule,
+  validateFormRule,
+} from '@mud/workflow/views/start';
+import {
   Alert,
   Button,
   Input,
@@ -29,17 +38,8 @@ import {
 } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';
 
-import { loadFormRuntime } from '../../components/form-runtime';
 import { useFormSchemaEditor } from '../composables/use-form-schema-editor';
 import { installDesignerControls } from './designer-controls';
-import {
-  CONTROL_CONDITIONS,
-  CONTROL_METHODS,
-  HIDDEN_DESIGNER_ITEMS,
-  normalizeFormRule,
-  stringifyFormRule,
-  validateFormRule,
-} from '@mud/workflow/views/start';
 
 // 设计器自带样式写死浅色字面量，暗色模式由 fc-designer-dark.css 按宿主 --ant-* token 覆盖
 import 'form-create-antd-designer-next/src/style/index.css';

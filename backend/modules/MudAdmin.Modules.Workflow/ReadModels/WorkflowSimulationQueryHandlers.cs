@@ -13,6 +13,7 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 /// </summary>
 public sealed class SimulateFlowDefinitionQueryHandler(
     IFlowDefinitionRepository definitions,
+    IFlowFormRepository forms,
     WorkflowAssigneeService assignees,
     IWorkflowSpelBeanResolver spelBeans,
     ISystemDirectory directory,
@@ -44,8 +45,10 @@ public sealed class SimulateFlowDefinitionQueryHandler(
             }
         }
 
-        var result = new WorkflowSimulationVo();
         var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
+        await ValidateFormDataAsync(applyNode, variables, cancellationToken);
+
+        var result = new WorkflowSimulationVo();
 
         await AddUserStepAsync(result, applyNode, "apply", initiatorId, variables, cancellationToken);
 
@@ -241,6 +244,33 @@ public sealed class SimulateFlowDefinitionQueryHandler(
                 });
                 await WalkAsync(skip.NextNodeCode, depth + 1);
             }
+        }
+    }
+
+    /// <summary>在线表单绑定按精确版本 Schema 校验示例 formData；业务/无表单跳过</summary>
+    private async Task ValidateFormDataAsync(FlowNode applyNode, IReadOnlyDictionary<string, object?> variables,
+        CancellationToken ct)
+    {
+        var binding = WorkflowFormBinding.ResolveForStart(applyNode);
+        if (!binding.IsOnline || binding.FormId is not { } formId || binding.FormVersionId is not { } versionId)
+        {
+            return;
+        }
+        var version = await forms.GetVersionAsync(versionId, ct);
+        if (version is null || version.FormId != formId || string.IsNullOrWhiteSpace(version.FormContent))
+        {
+            throw new ServiceException("流程绑定的在线表单精确版本不存在，无法按真实 Schema 模拟");
+        }
+        var formData = variables.TryGetValue(WorkflowVariables.FormData, out var raw)
+            ? WorkflowFormRuleValidator.ToDataDictionary(raw)
+            : null;
+        try
+        {
+            WorkflowFormRuleValidator.ValidateData(version.FormContent, formData);
+        }
+        catch (DomainException ex)
+        {
+            throw new ServiceException($"表单数据校验失败：{ex.Message}");
         }
     }
 
