@@ -652,3 +652,98 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 |---|---|---|
 | v1 | 2026-11-29 | 原方案：缺陷台账 + 钉钉式改造 + 四阶段实施 |
 | v2 | 2026-11-29 | 四方评审修订：新增 A3（详情修订号闭环）、B13（抄送目录权限）、B14（附件归属）、B15（`WORKFLOW_REVISION_CONFLICT` 分流）、B16（图标契约）、B17（成功结果类型）、B18（跨端路由硬编码/产物门禁）；修正分类字段/翻译复用/分类树权限/Tab 层级/幂等/统计/预览口径；删除收藏、`start_sort`、虚拟滚动、`task/summary`、「最近」；补充复用抽取与测试矩阵 |
+| v3 | 2026-11-29 | 按本方案完成 A-D 全部代码实施，见第 13 节实施记录与门禁结果 |
+
+---
+
+## 13. 实施记录（v3，2026-11-29）
+
+> 项目未发布，本次按「一步到位」实施，不保留兼容字段与旧交互。
+
+### 13.1 后端落地
+
+| 项 | 落地位置 | 说明 |
+|---|---|---|
+| 发起上下文 | `Dtos/FlowFormDtos.cs`（`FlowFormVo.StartContext` + `StartableFormContextVo`）、`ReadModels/FlowFormQueryHandlers.cs` | 详情返回 `designRevision/formVersionId/fieldPermissions`，与表单内容同源；未新增响应 DTO |
+| 列表展示元数据 | `StartableDefinitionVo`、`FlowDefinition` 实体、`WorkflowEntityMappings`（`icon/color/description`，Position 19-21）、`DefJson` 往返 | 图标只校验 `^[a-z][a-z0-9-]*$`，颜色 `#RRGGBB`，说明 ≤500；未知图标由前端回退 `general` |
+| 分类口径 | `StartableDefinitionVo.Category + [Translation] CategoryName`；`FlowFormQueryHandlers` 一次加载 `FlowCategoryProjection` 快照排序 | Tab/分组用定义分类；`FormCategoryId/FormCategoryName` 与其查询已删除（C-7） |
+| 常用统计 | `StartableDefinitionVo.UsageCount/LastStartAt`；`flow_instance(create_by, create_time)` 索引（`idx_flow_instance_creator_time`） | 90 天窗口一次 `GROUP BY`，当前用户维度；未引入 `task/summary` |
+| 修订冲突错误码 | `ErrorCodes.WorkflowRevisionConflict`；`ConcurrencyConflictException` 新增受保护构造；`Application/WorkflowRevisionConflictException`；`FlowDefinitionRevision.Ensure` | 仍为 601，但带 `WORKFLOW_REVISION_CONFLICT`；设计器保存与发起提交共用 |
+| 抄送目录权限 | `FlowDesignerController.UserOptions` 权限改为 `workflow:task:list / workflow:task:start / workflow:task:edit` 任一 | 仅 `workflow:task:start` 的发起人可选抄送人 |
+| 流程附件归属 | `WorkflowFormAttachmentGuard.ValidateAttachmentsAsync`；`StartOnlineFormFlowCommandHandler`、`ExecuteFlowFormCommandHandler` 提交前调用 | 逗号分隔 ossId 去重、存在性 + 上传人校验（超管跳过）；非法标识拒绝 |
+| 发起前预览 | `GetStartableFlowPreviewQuery` + `ReadModels/GetStartablePreviewQueryHandler` + `GET /workflow/form/startable/{definitionId}/preview` | 只读脱敏 `DefJson`（清空 ext/监听器/表单绑定/审计字段，跳转条件也不下发），校验发布状态与发起范围，不产生实例 |
+
+### 13.2 前端落地
+
+| 项 | 落地位置 | 说明 |
+|---|---|---|
+| 类型闭环 | `contracts/workflow.ts`（`StartableFormContext`）、`core/runtime-types.ts`（列表新字段、`WorkflowOnlineStartResult`）、`views/api.ts`（`startOnline` 类型化 + `preview`）、admin/home 适配器 | `startOnline` 校验响应缺少实例号即抛错，并统一返回 `{instanceId, taskId?}` |
+| 发起中心拆分 | `views/start/FlowStartCenter.vue`（编排）+ `components/StartFlowToolbar/StartFlowGrid/StartFlowCard/StartFormDrawer/StartDraftPrompt/StartFlowPreview` + `composables/use-start-catalog|use-start-draft|use-start-submit` | 首屏只请求列表；卡片点击才加载详情；组件均 ≤300 行 |
+| 修订号闭环 | `use-start-submit.expectedRevisionOf` + `StartFormDrawer.submit` | 只用详情 `startContext.designRevision`；缺失即阻断并提示刷新 |
+| 成功态 | `StartFormDrawer` 的 `Result` | 展示实例号；「查看待办」仅在宿主注入 `openTaskList` 时出现；不再 push 任何任务路由 |
+| 失败分流 | `classifyStartFailure` + `FlowStartCenter.loadDetail/onAccessFailed/onRevisionConflict` | 401/403 → 关闭抽屉并刷新列表；`WORKFLOW_REVISION_CONFLICT` → 保留输入 + 重载列表与详情；普通错误仅提示 |
+| 搜索/分组/Tab | `core/start-presentation.ts` + `use-start-catalog.ts` | 名称/表单名/编码/分类名匹配、命中分段高亮（不用 `v-html`）、分类 Tab 超 8 个折叠、未分类置底 |
+| 草稿 | `use-start-draft.ts` | 按定义 + 表单隔离；三选（继续/重新/删除）；仅 `formVersionId` 失配时标注旧版本 |
+| 附件/抄送复用 | `views/task/WorkflowAttachmentCopy.vue`，`WorkflowActionDialog` 与发起抽屉共用 | 目录端口可选；上传中禁止提交；流程附件 `fileId` 进入提交载荷 |
+| 深链 | `FlowStartCenter` 的 `?definitionId=` 双向同步 | 在线表单自动打开；业务表单只提示、不自动跳转 |
+| 跨端路由 | `WorkflowViewContext.openTaskList`、`WorkflowProvider` prop、`home/src/app.vue` 注入 | 共享包零路由字面量，`check-artifacts` 不再因 `/task/taskWaiting` 失败 |
+| 设计器展示配置 | `FlowPropertiesPanel.vue`（图标下拉/主题色/说明）+ `core/model/{types,parse,serialize}.ts` + 契约 `DefJson` | 图标下拉取 `START_ICON_KEYS` 白名单；颜色前端即时校验 `#RRGGBB`；三字段随保存往返，`serialize.test.ts` 覆盖 |
+| 工作台/APP | `home/src/views/dashboard/index.vue` 复用 `StartFlowCard` + 统一排序；`app/.../StartListView.vue` 按分类分组 | 工作台保留固定前 6 条（`includeUnused`）；APP 去掉表单分类字段 |
+| 删除项 | 收藏、`start_sort`、虚拟滚动、`task/summary`、「最近」区块、表单分类字段与查询 | `rg formCategory` 仅剩历史文档 |
+
+### 13.3 与方案的差异（实施期决策）
+
+1. 事件名统一 camelCase（`revisionConflict` / `accessFailed` / `statClick` / `selectTab` / `validationError`），模板监听仍可写 kebab。
+2. `WorkflowAttachmentCopy` 以 `defineExpose` 暴露 `fileId()/flowCopyList()/isUploading()`，避免父组件重复维护一份附件状态。
+3. 预览在方案要求外额外清空 `skipCondition`（分支表达式属设计细节），保留 `permissionFlag` 以便办理人回显。
+4. `WorkflowRevisionConflictException` 放在 `Application` 命名空间（`Domain` 下会被「领域实体必须显式映射」架构测试误判）。
+5. 本地使用记录仍写入（`recordWorkflowStartUsage`），仅作为服务端统计缺失时的兜底，不参与「最近」区块（已删除）。
+
+### 13.4 门禁结果
+
+| 门禁 | 结果 |
+|---|---|
+| `dotnet build MudAdmin.slnx` | 通过（0 error） |
+| `MudAdmin.ArchTests` | 84/84 通过 |
+| `MudAdmin.ContractTests` | 119/119 通过（OpenAPI 与权限目录基线已按新增/删除项重生成并审查） |
+| `MudAdmin.UnitTests` | 1345/1345 通过 |
+| `MudAdmin.Modules.Demo.Tests` | 27/27 通过 |
+| `MudAdmin.Modules.Workflow.Tests` | 996/996 通过（含新增附件归属用例） |
+| 离线 `MudAdmin.IntegrationTests` 过滤集 | 281/281 通过 |
+| `pnpm lint` / `typecheck` | 通过（0 error，仅既有 warning） |
+| `pnpm test:unit` | 全 workspace 通过（workflow 256、admin 336、home 100、app 91 等） |
+| `pnpm build:admin` / `build:biz` / `build:app:h5` | 通过；`check:api-drift` 323 端点全部命中基线 |
+| `check-artifacts` | admin/biz/app-h5 通过；app-native 因未注入 HTTPS API 地址未构建（与本次改动无关） |
+
+### 13.5 残留与后续
+
+- 手工双端验收（9.4）需在真实环境执行：分类 Tab 名称、图标、成功态与深链刷新。
+- 强幂等未纳入（保持 `[RepeatSubmit]` 5 秒窗口），如需跨窗口幂等另立方案。
+
+### 13.6 端到端实测记录（PostgreSQL + 浏览器）
+
+环境：PostgreSQL 17（库 `mud_admin_plus`）+ 本地 Redis；Api 以 Development 启动（`ApiDecrypt` 保持开启，仅把 `Auth__CaptchaEnabled` 置 false 以便自动化登录）；管理端 `pnpm dev:admin`（5666）。数据为安装向导写入的种子（含演示流程「请假流程」）。
+
+| 验收项 | 结果 | 证据 |
+|---|---|---|
+| 管理端登录（admin/admin123） | PASS | 浏览器登录后进入 `/analytics`，侧边栏与用户信息正常 |
+| 设计器页面与「流程属性」面板 | PASS | `/workflow/design/index?definitionId=…` 正常加载画布与节点面板；右侧含流程名称/编码/分类/发起页图标（下拉）/主题色/说明（多行）六项 |
+| 三字段保存往返 | PASS（修复后） | `POST /workflow/designer/save-json` 后 `flow_definition.icon/color/description` 落库，`query-def` 回读一致 |
+| 修订号递增 | PASS（修复后） | 保存返回 revision 与库内 `design_revision` 一致，连续保存逐次 +1 |
+| 过期修订拒绝 | PASS | 旧 revision 保存返回 `code=601` + `errorCode=WORKFLOW_REVISION_CONFLICT`，不落库 |
+| 发布使用保存返回的 revision | PASS（修复后） | `PUT /workflow/definition/publish/{id}` 一次成功，`is_publish=1` |
+| 可发起列表展示元数据 | PASS | `GET /workflow/form/startable` 返回 `categoryName=假勤管理`、`icon/color/description`、`usageCount`，未分类置底逻辑由单测覆盖 |
+| 发起前预览脱敏 | PASS | `GET /workflow/form/startable/{id}/preview` 响应不含 `ext`/`listenerType`/`listenerPath` |
+| 业务表单发起拦截 | 符合设计 | `POST /workflow/form/start` 返回 601「该流程绑定的是业务表单，请使用业务页面发起」 |
+| 在线表单端到端发起 | 未覆盖 | 环境内无已发布的在线表单流程（表单库仅有失效表单），本轮未验证 |
+
+**实测中发现并修复的缺陷（已复跑 Workflow.Tests 996/996、ArchTests 84/84）**
+
+1. `FlowDefinitionRepository.UpdateAsync` 的部分列 SET 列表漏了 `icon/color/description`：新增保存能写入，但设计器再次保存时三字段被忽略，`flow_definition` 始终为空 → 保存往返断链。已补齐三个 `Set`。
+2. `SaveDesignerDefinitionCommandHandler` 返回 `Revision = definition.DesignRevision + 1`，而仓储已自增过一次 → 返回值比库内大 1（库 6 返回 7）。前端 `MimicDesigner` 会把该值写回 `document.designRevision` 并作为发布/再次保存的 `expectedRevision`，导致紧接着的发布必报 601。已改为返回实体当前 `DesignRevision`。
+
+**待确认（未改代码）**
+
+- 种子流程节点 `ext` 使用 `[{code,value}]` 数组格式，而设计器保存后归一为 `{"BusinessFormDescriptor":"…"}` 对象格式；浏览器内从种子复制的流程曾出现「业务表单描述符缺少有效属性 [schemaVersion]」提示，需确认前端对两种格式的兼容是否完整。
+- 可发起中心的 Tab/卡片/抽屉/成功态仅完成接口侧验证，页面级手工验收（§9.4）仍需补齐。
+

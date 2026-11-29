@@ -33,8 +33,11 @@ public sealed record GetPublishedFlowFormQuery : IQuery<IReadOnlyList<FlowFormVo
 /// <summary>可发起的在线表单流程（GET /workflow/form/startable）</summary>
 public sealed record GetStartableFormDefinitionsQuery : IQuery<IReadOnlyList<StartableDefinitionVo>>;
 
-/// <summary>按已发布定义读取发起表单（GET /workflow/form/startable/{definitionId}；只返回当前发布版本）</summary>
+/// <summary>按已发布定义读取发起表单（GET /workflow/form/startable/{definitionId}；内容为流程绑定的精确版本，并返回发起上下文）</summary>
 public sealed record GetStartableDefinitionFormQuery(long DefinitionId) : IQuery<FlowFormVo>;
+
+/// <summary>发起前流程预览（GET /workflow/form/startable/{definitionId}/preview；只读脱敏 DefJson）</summary>
+public sealed record GetStartableFlowPreviewQuery(long DefinitionId) : IQuery<DefJson>;
 
 /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树/设计器/发起页分组）</summary>
 public sealed record GetFlowFormCategoryTreeQuery : IQuery<IReadOnlyList<FlowCategoryTreeVo>>;

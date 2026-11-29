@@ -43,6 +43,15 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
     /// <summary>业务详情（业务表对象 json 字符串）</summary>
     public string? Ext { get; set; }
 
+    /// <summary>发起页图标键（前端白名单，未知键回退 general）</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>发起页主题色（#RRGGBB）</summary>
+    public string? Color { get; set; }
+
+    /// <summary>发起页说明</summary>
+    public string? Description { get; set; }
+
     /// <summary>已发布或已失效定义禁止原地修改，必须复制为新版本后编辑</summary>
     public void EnsureEditable()
     {

@@ -55,10 +55,11 @@ public sealed partial class FlowEngineSqliteTests
             .Where(a => a.Id == context.DefinitionId)
             .ExecuteAffrowsAsync();
 
-        var error = await Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
+        var error = await Assert.ThrowsAsync<WorkflowRevisionConflictException>(async () =>
             await mediator.Send(new SubmitTestLeaveCommand(LeaveRevisionBody(leave.Id, context.DesignRevision)),
                 default));
 
+        Assert.Equal(ErrorCodes.WorkflowRevisionConflict, error.ErrorCode);
         Assert.Contains("刷新", error.Message, StringComparison.Ordinal);
         Assert.False(await fsql.Select<FlowInstance>()
             .Where(a => a.BusinessId == TestLeaveCodes.BusinessIdOf(leave.Id))

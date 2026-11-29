@@ -174,7 +174,7 @@ internal static class FlowDefinitionRevision
     {
         if (definition.DesignRevision != expectedRevision)
         {
-            throw new ConcurrencyConflictException("流程定义已被其他操作修改，请刷新后重试");
+            throw new WorkflowRevisionConflictException();
         }
     }
 }

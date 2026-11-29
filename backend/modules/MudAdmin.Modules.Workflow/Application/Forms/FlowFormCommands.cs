@@ -377,6 +377,9 @@ public sealed class ExecuteFlowFormCommandHandler(
             ? null
             : new Dictionary<string, object?> { [WorkflowVariables.FormData] = formData };
 
+        // 流程附件（fileId）不受表单模式限制，统一在落盘前校验存在性与上传人
+        await attachmentGuard.ValidateAttachmentsAsync(body.FileId, cancellationToken);
+
         await facade.CompleteAsync(new FlowCompleteBo
         {
             TaskId = command.TaskId,
@@ -432,6 +435,7 @@ public sealed class StartOnlineFormFlowCommandHandler(
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     WorkflowDefinitionStartGuard definitionGuard,
+    WorkflowFormAttachmentGuard attachmentGuard,
     IIdGenerator idGenerator,
     WorkflowFormStartService formStarts)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
@@ -464,6 +468,8 @@ public sealed class StartOnlineFormFlowCommandHandler(
         // 可读业务单号：{form_code}-{雪花}，同时作为实例 business_id 与单据投影主键关联字段
         var businessId = $"{preparation.Form.FormCode}-{idGenerator.NextId().ToString(CultureInfo.InvariantCulture)}";
         var variables = preparation.Variables;
+        // 流程附件（fileId）必须真实存在且由发起人上传，避免提交他人 ossId
+        await attachmentGuard.ValidateAttachmentsAsync(body.FileId, cancellationToken);
         var instanceId = await facade.StartPreparedAsync(new FlowStartBo
         {
             DefinitionId = definition.Id,

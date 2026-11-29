@@ -1,3 +1,6 @@
+using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Attributes;
+
 namespace MudAdmin.Modules.Workflow.Dtos;
 
 /// <summary>流程表单（对应源 warm-flow Form 实体；表单库/设计器/运行时共用同一视图）</summary>
@@ -44,6 +47,25 @@ public class FlowFormVo
 
     /// <summary>被多少个活流程定义引用（列表"引用数"列；定义级或节点级绑定）</summary>
     public int ReferenceCount { get; set; }
+
+    /// <summary>
+    /// 发起上下文（仅可发起流程详情填充）：与本次返回的表单内容同源。
+    /// 表单库接口为 null，序列化时忽略，不改变既有响应。
+    /// </summary>
+    public StartableFormContextVo? StartContext { get; set; }
+}
+
+/// <summary>发起上下文：详情返回的表单内容对应的修订号、精确版本与字段权限</summary>
+public class StartableFormContextVo
+{
+    /// <summary>设计修订号（提交时作为 expectedRevision）</summary>
+    public string DesignRevision { get; set; } = string.Empty;
+
+    /// <summary>流程绑定的精确表单版本 id</summary>
+    public long FormVersionId { get; set; }
+
+    /// <summary>申请节点字段权限（键为字段路径）；未配置时为 null</summary>
+    public Dictionary<string, string>? FieldPermissions { get; set; }
 }
 
 /// <summary>表单版本历史行（同一表头的全部版本，详情页版本列表）</summary>
@@ -180,6 +202,19 @@ public class StartableDefinitionVo
     /// <summary>流程分类 id</summary>
     public string? Category { get; set; }
 
+    /// <summary>流程分类名称（翻译回填）</summary>
+    [Translation(WorkflowConstants.CategoryIdToName, Mapper = nameof(Category))]
+    public string? CategoryName { get; set; }
+
+    /// <summary>发起页图标键（前端白名单，未知键回退 general）</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>发起页主题色（#RRGGBB）</summary>
+    public string? Color { get; set; }
+
+    /// <summary>发起页说明</summary>
+    public string? Description { get; set; }
+
     /// <summary>流程定义版本</summary>
     public string? Version { get; set; }
 
@@ -204,14 +239,14 @@ public class StartableDefinitionVo
     /// <summary>绑定表单名称</summary>
     public string? FormName { get; set; }
 
-    /// <summary>表单分类 id（发起中心分组）</summary>
-    public long? FormCategoryId { get; set; }
-
-    /// <summary>表单分类名称</summary>
-    public string? FormCategoryName { get; set; }
-
     /// <summary>申请节点字段权限（键为字段路径，值与 node.ext 一致）；未配置时为 null</summary>
     public Dictionary<string, string>? FieldPermissions { get; set; }
+
+    /// <summary>近 90 天发起次数（当前用户，服务端聚合）</summary>
+    public int UsageCount { get; set; }
+
+    /// <summary>近 90 天最近一次发起时间（当前用户；无记录时为 null）</summary>
+    public DateTime? LastStartAt { get; set; }
 }
 
 /// <summary>在线表单发起入参</summary>

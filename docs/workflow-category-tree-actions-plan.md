@@ -44,19 +44,28 @@
 
 ## 2. 目标交互设计
 
-### 2.1 节点行结构
+### 2.1 面板结构与节点行
 
 ```
-[▾] 假勤管理            ⋯
- ├─ [ ] 请假            ⋯
- └─ [ ] 出差            ⋯
+┌────────────────────────────────┐
+│ 流程分类                    新增 │  标题栏（border-b，与表单分类树一致）
+├────────────────────────────────┤
+│ [搜索                  ] [刷新] │  搜索区（固定）
+├────────────────────────────────┤
+│ ▾ 📁 假勤管理               ⋯  │  树区（唯一滚动容器）
+│    📄 请假                  ⋯  │
+│    📄 出差                  ⋯  │
+└────────────────────────────────┘
 ```
 
+- **标题栏**：左侧面板标题「流程分类」，右侧「新增」（顶级分类，复用 `pages.common.add`），按 `workflow:category:add`（即 `actions` 含 `create-child`）显隐。标题栏与搜索区固定，仅树区滚动。
+- **节点图标**：有子节点用 `FolderOutlined`，叶子用 `FileTextOutlined`，统一 `--ant-color-text-tertiary` 灰色，`shrink-0` 不参与省略。
 - 左侧：原有 `label`，保留搜索关键词高亮。
 - 右侧：单个图标按钮（`MoreOutlined`），`size="small"`、`type="text"`。
 - 默认 `opacity-0`；`group-hover`、`group-focus-within`、节点选中（`selectCode[0] === id`）时 `opacity-100`。
 - 按钮 `aria-label` = "更多操作"，键盘可达；点击 `@click.stop`，不触发节点筛选。
 - 图标按钮不占文字宽度：`shrink-0`，节点名 `min-w-0` 单行省略。
+- 图标按钮必须靠右贴齐树右边缘：`Tree` 开启 `block-node`（节点背景占满整行），并用 `:deep(.ant-tree-title) { flex: 1; min-width: 0 }` 让标题撑满，否则 `justify-between` 没有剩余空间，`⋯` 会紧贴节点名。
 
 ### 2.2 菜单项（流程定义页）
 
@@ -113,6 +122,7 @@ export type CategoryTreeAction =
 | `createChild` | emit `[parentId, parentLabel]` | 新增子分类 |
 | `rename` | emit `[id, label]` | 重命名 |
 | `remove` | emit `[id, label]` | 删除分类（确认与调用由页面负责） |
+| `createRoot` | emit `[]` | 标题栏「新增」，由页面决定顶级分类的默认上级 |
 | `refresh`（expose） | `() => Promise<void>` | 分类增删改后刷新树，**不重置选中与搜索词** |
 
 删除 `showStartScope` prop（无其它调用方，直接移除）。
@@ -126,12 +136,14 @@ export type CategoryTreeAction =
 | # | 文件 | 改动 |
 |---|---|---|
 | 1 | `processDefinition/category-tree.types.ts`（新） | 导出 `CategoryTreeAction` |
-| 2 | `processDefinition/category-tree.vue` | 移除常驻按钮；`titleRender` 右侧改 `Dropdown + MoreOutlined`；新增 4 个 emit 与 `refresh()` expose；删除 `showStartScope` |
-| 3 | `processDefinition/index.vue` | `categoryActions` computed（按权限裁剪）；接入发起权限 / 重命名 / 新增子分类 / 删除四个 handler；引入 `category-modal`；树 ref + `refresh()`；表格操作列文案改 i18n"发起权限" |
+| 2 | `processDefinition/category-tree.vue` | 新增标题栏（标题 + 新增）与节点图标；`titleRender` 右侧改 `Dropdown + MoreOutlined`；新增 5 个 emit 与 `refresh()` expose；删除 `showStartScope`；标题栏/搜索区固定、仅树区滚动 |
+| 3 | `processDefinition/index.vue` | `categoryActions` computed（按权限裁剪）；接入发起权限 / 重命名 / 新增子分类 / 新增顶级分类 / 删除五个 handler；引入 `category-modal`；树 ref + `refresh()`；表格操作列文案改 i18n"发起权限" |
 | 4 | `category/index.vue` | 表格操作列文案改 i18n"发起权限" |
-| 5 | `packages/ui/src/locales/langs/zh-CN/pages.json`、`en-US/pages.json` | 新增 `pages.workflow.category.{actions,startScope,rename,createChild,remove,removeConfirm}`；`pages.workflow.startScope.title` 改为"发起权限" |
-| 6 | `processDefinition/category-tree.test.ts` | 重写：空 actions 不渲染、菜单项按 actions 生成、三个 emit 断言 |
+| 5 | `packages/ui/src/locales/langs/zh-CN/pages.json`、`en-US/pages.json` | 新增 `pages.workflow.category.{actions,startScope,rename,createChild,remove,removeConfirm,title}`；`pages.workflow.startScope.title` 改为"发起权限" |
+| 6 | `processDefinition/category-tree.test.ts` | 重写：空 actions 不渲染、菜单项按 actions 生成、四类 emit 断言、标题栏与图标断言 |
 | 7 | `components/__tests__/start-scope-modal.test.ts` | 标题断言随文案调整 |
+| 8 | `views/workflow/utils/filter-tree.ts`（新） | 共享 `filterTreeByKeyword` / `collectTreeKeys`，两棵分类树共用 |
+| 9 | `form/category-tree.vue` | 同步改造：搜索框 + 本地过滤 + 命中自动展开 + 节点图标（应用/文件夹/文件）+ 空态；与流程分类树保持同一交互 |
 
 ### 4.2 后端
 
@@ -152,6 +164,8 @@ export type CategoryTreeAction =
 | 含 `remove` | 菜单含分隔线与"删除分类"，item 带 `danger: true`，emit `remove` |
 | 键盘可达 | 图标按钮有 `aria-label`，`focus-within` 下可见 |
 | 点击不筛选 | 图标按钮点击不触发 `select` emit |
+| 标题栏 | 展示「流程分类」；有 `create-child` 权限时显示「新增」并 emit `createRoot`，否则不显示 |
+| 节点图标 | 有子节点用 `FolderOutlined`，叶子用 `FileTextOutlined` |
 | 现有能力不回退 | 搜索高亮、刷新按钮、节点选中筛选保持原行为 |
 
 ---
@@ -194,3 +208,5 @@ export type CategoryTreeAction =
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | v1.0 | 2026-11-29 | 方案 C 落盘：节点「⋯」菜单、权限裁剪、删除二次确认、文案统一"发起权限" |
+| v1.1 | 2026-11-29 | 补面板标题栏（标题 + 新增顶级分类）与节点图标（文件夹/文件）；树区改为唯一滚动容器；「⋯」靠右对齐 |
+| v1.2 | 2026-11-29 | 搜索从"仅高亮"升级为"本地过滤 + 命中自动展开 + 空态"；表单分类树镜像同一套搜索与图标，过滤逻辑抽到 `views/workflow/utils/filter-tree.ts` |

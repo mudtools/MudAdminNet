@@ -409,7 +409,9 @@
       "workflow:definition:edit"
     ],
     "FlowDesignerController.UserOptions": [
-      "workflow:task:list"
+      "workflow:task:edit",
+      "workflow:task:list",
+      "workflow:task:start"
     ],
     "FlowDesignerController.Validate": [
       "workflow:definition:query"
@@ -526,6 +528,9 @@
       "workflow:task:start"
     ],
     "FlowFormController.StartableForm": [
+      "workflow:task:start"
+    ],
+    "FlowFormController.StartablePreview": [
       "workflow:task:start"
     ],
     "FlowFormController.Version": [

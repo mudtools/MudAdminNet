@@ -2435,6 +2435,15 @@
         "200"
       ]
     },
+    "GET /workflow/form/startable/{definitionId}/preview": {
+      "parameters": [
+        "path:definitionId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/form/{id}": {
       "parameters": [
         "path:id"
@@ -5601,6 +5610,9 @@
       "flowName": "string?",
       "modelValue": "string?",
       "category": "string?",
+      "icon": "string?",
+      "color": "string?",
+      "description": "string?",
       "version": "string?",
       "isPublish": "union(integer|string)?",
       "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
@@ -6046,7 +6058,8 @@
       "ext": "string?",
       "createTime": "any",
       "updateTime": "any",
-      "referenceCount": "union(integer|string)"
+      "referenceCount": "union(integer|string)",
+      "startContext": "oneOf($ref:StartableFormContextVo|null)"
     },
     "FlowHisTaskFieldChangeVo": {
       "field": "string",
@@ -8124,6 +8137,10 @@
       "flowCode": "string?",
       "flowName": "string?",
       "category": "string?",
+      "categoryName": "string?",
+      "icon": "string?",
+      "color": "string?",
+      "description": "string?",
       "version": "string?",
       "formId": "any",
       "formType": "union(integer|string)",
@@ -8132,8 +8149,13 @@
       "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
       "designRevision": "string?",
       "formName": "string?",
-      "formCategoryId": "any",
-      "formCategoryName": "string?",
+      "fieldPermissions": "object?",
+      "usageCount": "union(integer|string)",
+      "lastStartAt": "any"
+    },
+    "StartableFormContextVo": {
+      "designRevision": "string",
+      "formVersionId": "any",
       "fieldPermissions": "object?"
     },
     "SysAiAgentArchiveBo": {

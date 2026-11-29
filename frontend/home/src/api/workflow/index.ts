@@ -1,5 +1,5 @@
 import type { DictData } from '@mud/contracts';
-import type { FlowFormVo } from '@mud/contracts/workflow';
+import type { DefJson, FlowFormVo } from '@mud/contracts/workflow';
 import type {
   FlowInfoResponse,
   FlowInstanceInfo,
@@ -152,10 +152,29 @@ const start: WorkflowStartApi = {
   },
 
   async startOnline(data) {
-    return runtime.http.post<WorkflowStartResponse>('/workflow/form/start', {
-      ...data,
-      definitionId: toId(data.definitionId),
-    });
+    const result = await runtime.http.post<WorkflowStartResponse>(
+      '/workflow/form/start',
+      {
+        ...data,
+        definitionId: toId(data.definitionId),
+      },
+    );
+    if (
+      result.processInstanceId === undefined ||
+      result.processInstanceId === null
+    ) {
+      throw new Error('发起流程响应缺少实例 ID。');
+    }
+    return {
+      instanceId: toId(result.processInstanceId),
+      ...(result.taskId == null ? {} : { taskId: toId(result.taskId) }),
+    };
+  },
+
+  async preview(definitionId) {
+    return runtime.http.get<DefJson>(
+      `/workflow/form/startable/${encodeURIComponent(definitionId)}/preview`,
+    );
   },
 };
 

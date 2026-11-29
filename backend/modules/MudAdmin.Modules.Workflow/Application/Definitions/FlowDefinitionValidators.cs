@@ -107,3 +107,22 @@ public sealed class ImportFlowDefinitionCommandValidator : AbstractValidator<Imp
         RuleFor(x => x.Json).NotEmpty().WithMessage("流程定义文件内容为空");
     }
 }
+
+/// <summary>设计器保存的发起页展示元数据校验（图标白名单只在前端，服务端只校验格式）</summary>
+public sealed class SaveDesignerDefinitionCommandValidator : AbstractValidator<SaveDesignerDefinitionCommand>
+{
+    public SaveDesignerDefinitionCommandValidator()
+    {
+        RuleFor(x => x.Body.Definition.Icon)
+            .MaximumLength(40).WithMessage("发起页图标键长度不能超过 40 个字符")
+            .Matches("^[a-z][a-z0-9-]*$")
+            .When(x => !string.IsNullOrWhiteSpace(x.Body.Definition.Icon))
+            .WithMessage("发起页图标键只能由小写字母、数字或短横线组成");
+        RuleFor(x => x.Body.Definition.Color)
+            .Matches("^#[0-9a-fA-F]{6}$")
+            .When(x => !string.IsNullOrWhiteSpace(x.Body.Definition.Color))
+            .WithMessage("发起页主题色必须为 #RRGGBB");
+        RuleFor(x => x.Body.Definition.Description)
+            .MaximumLength(500).WithMessage("发起页说明长度不能超过 500 个字符");
+    }
+}

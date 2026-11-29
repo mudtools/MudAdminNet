@@ -4,6 +4,8 @@ export type WorkflowTaskAction = 'approve' | 'claim' | 'reject' | 'transfer';
 
 export const WORKFLOW_TASK_ALREADY_PROCESSED = 'TASK_ALREADY_PROCESSED';
 export const WORKFLOW_TASK_STALE = 'TASK_STALE';
+/** 设计修订号冲突：仍是 601，但需与普通并发冲突/权限收回区分。 */
+export const WORKFLOW_REVISION_CONFLICT = 'WORKFLOW_REVISION_CONFLICT';
 
 export class WorkflowTaskActionError extends Error {
   constructor(
@@ -156,6 +158,8 @@ export function getWorkflowTaskErrorMessage(
 
 function isTaskErrorCode(value: string): boolean {
   return (
-    value === WORKFLOW_TASK_ALREADY_PROCESSED || value === WORKFLOW_TASK_STALE
+    value === WORKFLOW_TASK_ALREADY_PROCESSED ||
+    value === WORKFLOW_TASK_STALE ||
+    value === WORKFLOW_REVISION_CONFLICT
   );
 }

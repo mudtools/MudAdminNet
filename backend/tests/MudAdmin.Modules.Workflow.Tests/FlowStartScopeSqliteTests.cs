@@ -409,7 +409,8 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         SeedScope(FlowStartScopeTarget.Definition, 102, FlowStartScopeSubject.User, 8);
         var authorizer = CreateAuthorizer();
 
-        var result = await new GetStartableFormDefinitionsQueryHandler(_fsql, authorizer)
+        var result = await new GetStartableFormDefinitionsQueryHandler(_fsql, authorizer,
+                new TestCurrentUser(UserId), TimeProvider.System)
             .Handle(new GetStartableFormDefinitionsQuery(), CancellationToken.None);
 
         Assert.Equal([100L, 101L], result.Select(item => item.DefinitionId).OrderBy(id => id));
@@ -422,8 +423,6 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         Assert.Equal(FlowForm.TypeBusiness, business.FormType);
         Assert.Null(business.FormId);
         Assert.Null(business.FormName);
-        Assert.Null(business.FormCategoryId);
-        Assert.Null(business.FormCategoryName);
         Assert.Equal("business/start", business.FormPath);
     }
 
@@ -463,7 +462,8 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         _fsql.Update<FlowDefinition>().DisableGlobalFilter().Set(definition => definition.DelFlag, "1")
             .Where(definition => definition.Id == 104).ExecuteAffrows();
 
-        var result = await new GetStartableFormDefinitionsQueryHandler(_fsql, CreateAuthorizer(WorkflowStartScopeOptions.Everyone))
+        var result = await new GetStartableFormDefinitionsQueryHandler(_fsql,
+                CreateAuthorizer(WorkflowStartScopeOptions.Everyone), new TestCurrentUser(UserId), TimeProvider.System)
             .Handle(new GetStartableFormDefinitionsQuery(), CancellationToken.None);
 
         Assert.Equal([100L, 101L], result.Select(item => item.DefinitionId).OrderBy(id => id));

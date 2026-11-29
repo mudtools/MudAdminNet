@@ -184,6 +184,9 @@ export function parseDefinition(def: DefJson): FlowDocument {
     flowName: def.flowName ?? '',
     modelValue: 'MIMIC',
     category: def.category,
+    icon: def.icon ?? undefined,
+    color: def.color ?? undefined,
+    description: def.description ?? undefined,
     formBinding,
     designRevision: def.designRevision ?? '0',
     definitionStatus:
@@ -247,6 +250,9 @@ function emptyDocumentOf(
     flowCode: def.flowCode ?? '',
     flowName: def.flowName ?? '',
     category: def.category,
+    icon: def.icon ?? undefined,
+    color: def.color ?? undefined,
+    description: def.description ?? undefined,
     formBinding,
     designRevision: def.designRevision ?? '0',
     definitionStatus:

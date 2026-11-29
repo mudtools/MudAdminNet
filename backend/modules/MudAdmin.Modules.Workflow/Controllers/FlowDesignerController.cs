@@ -63,7 +63,8 @@ public sealed class FlowDesignerController(IMediator mediator) : ControllerBase
     [OperLog("流程设计器", BusinessType.Query, Action = "查询工作流人员", Target = "流程设计器")]
     [HttpGet("user-options")]
     [ClientAccess("admin,biz", "pc,app")]
-    [RequirePermission("workflow:task:list")]
+    // 发起人选择与流程办理人选择共用本目录：仅待办查询权限会导致发起中心选不到人
+    [RequirePermission("workflow:task:list", "workflow:task:start", "workflow:task:edit")]
     public async Task<R<PageResult<WorkflowUserOptionVo>>> UserOptions(
         [FromQuery] string? userName, [FromQuery] string? nickName, [FromQuery] long? deptId,
         [FromQuery] int pageNum, [FromQuery] int pageSize, CancellationToken ct)

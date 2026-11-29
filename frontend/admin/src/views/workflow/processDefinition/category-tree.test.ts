@@ -13,12 +13,15 @@ const api = vi.hoisted(() => ({
 
 const i18n = vi.hoisted(() => {
   const messages: Record<string, string> = {
+    'pages.common.add': '新增',
     'pages.common.search': '搜索',
     'pages.workflow.category.actions': '更多操作',
     'pages.workflow.category.createChild': '新增子分类',
     'pages.workflow.category.remove': '删除分类',
     'pages.workflow.category.rename': '重命名',
+    'pages.workflow.category.noMatch': '无匹配分类',
     'pages.workflow.category.startScope': '发起权限',
+    'pages.workflow.category.title': '流程分类',
   };
   return {
     $t: (key: string) => messages[key] ?? key,
@@ -32,6 +35,8 @@ vi.mock('@/locales', () => ({
   $t: i18n.$t,
 }));
 vi.mock('@antdv-next/icons', () => ({
+  FileTextOutlined: { name: 'FileTextOutlined', template: '<span />' },
+  FolderOutlined: { name: 'FolderOutlined', template: '<span />' },
   MoreOutlined: { template: '<span />' },
   SyncOutlined: { template: '<span />' },
 }));
@@ -95,15 +100,19 @@ const treeData = [
 const AButton = {
   emits: ['click'],
   props: ['icon', 'size', 'type'],
-  setup(_: unknown, { attrs, emit }: any) {
+  setup(_: unknown, { attrs, emit, slots }: any) {
     return () =>
-      h('button', {
-        'aria-label': attrs['aria-label'],
-        onClick: (event: MouseEvent) => {
-          event.stopPropagation();
-          emit('click', event);
+      h(
+        'button',
+        {
+          'aria-label': attrs['aria-label'],
+          onClick: (event: MouseEvent) => {
+            event.stopPropagation();
+            emit('click', event);
+          },
         },
-      });
+        slots.default?.(),
+      );
   },
 };
 
@@ -193,5 +202,111 @@ describe('流程分类树节点操作菜单', () => {
 
     expect(wrapper.emitted('select')).toBeUndefined();
     expect(wrapper.emitted('startScope')).toBeUndefined();
+  });
+});
+
+describe('流程分类树面板外壳', () => {
+  it('展示面板标题，新增入口按权限显示并派发 createRoot', async () => {
+    const wrapper = await mountTree(['create-child']);
+    expect(wrapper.text()).toContain('流程分类');
+
+    const addButton = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '新增');
+    expect(addButton).toBeDefined();
+    await addButton?.trigger('click');
+
+    expect(wrapper.emitted('createRoot')).toHaveLength(1);
+  });
+
+  it('没有新增权限时不显示标题栏新增入口', async () => {
+    const wrapper = await mountTree(['start-scope']);
+
+    expect(
+      wrapper.findAll('button').some((button) => button.text() === '新增'),
+    ).toBe(false);
+  });
+
+  it('搜索关键字过滤树并保留命中父链', async () => {
+    api.categoryTree.mockResolvedValue([
+      {
+        children: [
+          {
+            children: [],
+            id: '2',
+            key: '2',
+            label: '请假',
+            parentId: '1',
+            weight: 1,
+          },
+        ],
+        id: '1',
+        key: '1',
+        label: '假勤管理',
+        parentId: '0',
+        weight: 1,
+      },
+      {
+        children: [],
+        id: '3',
+        key: '3',
+        label: '人事管理',
+        parentId: '0',
+        weight: 2,
+      },
+    ]);
+    const wrapper = await mountTree(['start-scope']);
+
+    wrapper
+      .findComponent({ name: 'AntInput' })
+      .vm.$emit('update:value', '请假');
+    await flushPromises();
+
+    const tree = wrapper.findComponent({ name: 'AntTree' });
+    const nodes = tree.props('treeData') as any[];
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].label).toBe('假勤管理');
+    expect(nodes[0].children[0].label).toBe('请假');
+  });
+
+  it('搜索无命中时展示空态提示', async () => {
+    const wrapper = await mountTree(['start-scope']);
+
+    wrapper
+      .findComponent({ name: 'AntInput' })
+      .vm.$emit('update:value', '不存在');
+    await flushPromises();
+
+    expect(wrapper.findComponent({ name: 'AntTree' }).exists()).toBe(false);
+    expect(wrapper.text()).toContain('无匹配分类');
+  });
+
+  it('父节点用文件夹图标，叶子节点用文件图标', async () => {
+    api.categoryTree.mockResolvedValue([
+      {
+        children: [],
+        id: '2',
+        key: '2',
+        label: '叶子分类',
+        parentId: '0',
+        weight: 2,
+      },
+      {
+        children: [{ id: '3', key: '3', label: '子分类', parentId: '1' }],
+        id: '1',
+        key: '1',
+        label: '根分类',
+        parentId: '0',
+        weight: 1,
+      },
+    ]);
+    const wrapper = await mountTree(['start-scope']);
+
+    expect(wrapper.findComponent({ name: 'FileTextOutlined' }).exists()).toBe(
+      true,
+    );
+    expect(wrapper.findComponent({ name: 'FolderOutlined' }).exists()).toBe(
+      true,
+    );
   });
 });
