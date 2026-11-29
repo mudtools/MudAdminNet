@@ -32,6 +32,18 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
             .Where((a, b, c, d) => (a.DelFlag == null || a.DelFlag != "1")
                                        && a.UserId == userId);
 
+        // 关键字：与「我的申请」同口径，另外补上任务节点名称（任务列表按节点办理）
+        if (!string.IsNullOrWhiteSpace(filter.Keyword))
+        {
+            var keyword = filter.Keyword.Trim();
+            select = select.Where((a, b, c, d) =>
+                d.FlowName.Contains(keyword)
+                || d.FlowCode.Contains(keyword)
+                || b.NodeName!.Contains(keyword)
+                || c.BusinessId.Contains(keyword)
+                || (c.BusinessCode != null && c.BusinessCode.Contains(keyword))
+                || (c.BusinessTitle != null && c.BusinessTitle.Contains(keyword)));
+        }
         if (!string.IsNullOrWhiteSpace(filter.NodeName))
         {
             select = select.Where((a, b, c, d) => b.NodeName!.Contains(filter.NodeName!));
