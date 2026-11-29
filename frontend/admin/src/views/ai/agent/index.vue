@@ -15,6 +15,7 @@ import {
 import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { PlusOutlined } from '@antdv-next/icons';
+import { dateCell } from '@mud/foundation';
 import { Input, Select, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -54,7 +55,7 @@ const columns: VxeGridProps['columns'] = [
     title: '已发布版本',
     width: 120,
   },
-  { field: 'updateTime', title: '更新时间', width: 180 },
+  { field: 'updateTime', title: '更新时间', width: 180, formatter: dateCell },
   {
     align: 'center',
     fixed: 'right',

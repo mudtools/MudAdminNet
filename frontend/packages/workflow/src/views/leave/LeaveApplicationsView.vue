@@ -5,6 +5,7 @@ import type { LeaveVO } from '../../core/index.js';
 
 import { onScopeDispose, reactive, ref } from 'vue';
 
+import { formatDateTime } from '@mud/foundation';
 import {
   Alert,
   Button,
@@ -47,7 +48,12 @@ const columns: TableColumnsType<LeaveVO> = [
   { key: 'range', title: '请假日期' },
   { dataIndex: 'leaveDays', key: 'leaveDays', title: '天数', width: 90 },
   { dataIndex: 'status', key: 'status', title: '状态', width: 100 },
-  { dataIndex: 'createTime', key: 'createTime', title: '创建时间' },
+  {
+    dataIndex: 'createTime',
+    key: 'createTime',
+    title: '创建时间',
+    render: (value: string) => formatDateTime(value) || '-',
+  },
   { key: 'actions', title: '操作', width: 100 },
 ];
 

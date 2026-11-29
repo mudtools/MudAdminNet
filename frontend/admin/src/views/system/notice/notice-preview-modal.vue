@@ -8,7 +8,7 @@ import { useAccess } from '@/components/access';
 // 直接从 helper 引入, 避免经 barrel 连带打包重型 tiptap 编辑器
 import { contentWithOssIdTransform } from '@/components/tiptap/src/helper';
 import { renderDict } from '@/utils/render';
-import { DictEnum } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { Divider, Empty } from 'antdv-next';
 const currentNotice = shallowRef<Notice | null>(null);
 const { hasAccessByCodes } = useAccess();
@@ -56,7 +56,7 @@ const [BasicModal, modalApi] = useVbenModal({
               "
             />
             <span>{{ currentNotice?.createByName }} </span>
-            <span>{{ currentNotice?.createTime }}</span>
+            <span>{{ formatDateTime(currentNotice?.createTime) }}</span>
           </div>
           <Divider />
           <div v-html="currentNotice?.noticeContent" class="pb-16"></div>

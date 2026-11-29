@@ -7,7 +7,7 @@ import { ossInfo } from '@/api/system/oss';
 import { DictTag } from '@/components/dict';
 import { getDictOptions } from '@/utils/dict';
 import { MessageOutlined, UserOutlined } from '@antdv-next/icons';
-import { cn, DictEnum } from '@mud/foundation';
+import { cn, DictEnum, formatDateTime } from '@mud/foundation';
 import { Avatar } from 'antdv-next';
 
 defineOptions({
@@ -74,7 +74,7 @@ const flowStatusOptions = getDictOptions(DictEnum.WF_TASK_STATUS);
       </div>
       <div v-else>{{ item.approverName || '系统' }}</div>
 
-      <div>{{ item.updateTime }}</div>
+      <div>{{ formatDateTime(item.updateTime ?? undefined) }}</div>
       <div
         v-if="item.message"
         class="rounded-lg border px-3 py-1"

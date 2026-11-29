@@ -9,6 +9,7 @@ import type {
 
 import { computed } from 'vue';
 
+import { formatDateTime } from '@mud/foundation';
 import { Alert, Button, Descriptions, Empty, Spin, Tag } from 'antdv-next';
 
 import { useWorkflowTaskDetail } from '../composables/use-workflow-task-detail.js';
@@ -54,7 +55,11 @@ const headerItems = computed<DescriptionsProps['items']>(() => {
       label: '业务编号',
       children: item.businessCode || '—',
     },
-    { key: 'createTime', label: '发起时间', children: item.createTime || '—' },
+    {
+      key: 'createTime',
+      label: '发起时间',
+      children: formatDateTime(item.createTime ?? undefined) || '—',
+    },
     { key: 'id', label: '流程实例', children: item.id },
   ];
 });

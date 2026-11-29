@@ -3,7 +3,7 @@ import type { ProfileProvider } from '@mud/shell/profile';
 
 import { getUserProfile, listSocialBindings, unbindSocial } from '@/api';
 import { BIZ_API_BASE_URL } from '@/config';
-import { resolveStorageUrl } from '@mud/foundation';
+import { formatDateTime, resolveStorageUrl } from '@mud/foundation';
 import { ProfilePage } from '@mud/shell/profile';
 
 defineOptions({ name: 'BizProfile' });
@@ -54,7 +54,10 @@ const provider: ProfileProvider = {
         { label: '手机号码', content: user.phoneNumber || '未设置' },
         { label: '性别', content: genderLabel(user.gender) },
         { label: '部门', content: user.deptName || '未设置' },
-        { label: '最后登录时间', content: user.loginDate || '暂无记录' },
+        {
+          label: '最后登录时间',
+          content: formatDateTime(user.loginDate) || '暂无记录',
+        },
         { label: '用户 ID', content: user.userId },
       ],
       name: user.nickName || user.userName || '用户',

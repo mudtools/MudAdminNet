@@ -27,7 +27,7 @@ import { flowInfo, getTaskByBusinessId } from '@/api/workflow/instance';
 import { DictTag } from '@/components/dict';
 import { getDictOptions } from '@/utils/dict';
 import { PrinterOutlined } from '@antdv-next/icons';
-import { DictEnum } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import {
   Alert,
   Button,
@@ -295,7 +295,10 @@ const detailTitle = computed(
 
 const basicItems = computed<DescriptionsProps['items']>(() => [
   { label: '申请人', children: task.value?.createByName || '-' },
-  { label: '提交时间', children: task.value?.createTime || '-' },
+  {
+    label: '提交时间',
+    children: formatDateTime(task.value?.createTime ?? undefined) || '-',
+  },
   { label: '流程分类', children: task.value?.categoryName || '-' },
   { label: '业务编号', children: task.value?.businessId || '-' },
 ]);
@@ -324,7 +327,10 @@ const formOnlyItems = computed<DescriptionsProps['items']>(() => {
         '-',
     },
     { label: '当前节点', children: detail?.nodeName || '-' },
-    { label: '提交时间', children: detail?.createTime || '-' },
+    {
+      label: '提交时间',
+      children: formatDateTime(detail?.createTime ?? undefined) || '-',
+    },
     { label: '实例编号', children: detail?.instanceId ?? '-' },
   ];
 });
@@ -589,7 +595,7 @@ async function handlePrint() {
             >
               <span class="font-medium">{{ group.nodeName }}</span>
               <span v-if="group.approver">{{ group.approver }}</span>
-              <span>{{ group.time }}</span>
+              <span>{{ formatDateTime(group.time) }}</span>
             </div>
             <div class="flex flex-wrap gap-x-4 gap-y-2">
               <a
@@ -647,7 +653,11 @@ async function handlePrint() {
           <div class="text-foreground/60 text-sm">
             {{ record.approverName || record.approver || '系统' }}
             <Divider type="vertical" />
-            {{ record.updateTime || record.createTime }}
+            {{
+              formatDateTime(
+                record.updateTime || record.createTime || undefined,
+              )
+            }}
           </div>
           <div v-if="record.message" class="mt-2 text-sm break-all">
             {{ record.message }}

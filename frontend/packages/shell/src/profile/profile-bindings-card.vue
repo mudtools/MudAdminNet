@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ProfileBinding } from './types';
 
+import { formatDateTime } from '@mud/foundation';
 import { Button, Card, Empty, Popconfirm, Spin, Tag } from 'antdv-next';
 
 interface Props {
@@ -53,7 +54,7 @@ const emit = defineEmits<{
               {{ binding.accountLabel || '已绑定' }}
             </div>
             <div class="text-muted-foreground truncate text-sm">
-              {{ binding.createTime || '绑定时间未知' }}
+              {{ formatDateTime(binding.createTime) || '绑定时间未知' }}
             </div>
           </div>
         </div>

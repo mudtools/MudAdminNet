@@ -13,17 +13,20 @@ namespace MudAdmin.Modules.Workflow.Tests.Install;
 public sealed class WorkflowInstallSeedContributorTests
 {
     [Fact]
-    public void 示例请假数据应标记为演示数据()
+    public void 请假示例菜单应已移除_演示字典仍标记为演示数据()
     {
         var data = new WorkflowInstallSeedContributor().GetSeedData();
-        long[] demoMenuIds =
+        long[] removedMenuIds =
         [
             1761400000000011638L, // 请假申请（示例）
             1761400000000011639L, 1761400000000011640L, 1761400000000011641L,
             1761400000000011642L, 1761400000000011643L // 请假按钮
         ];
 
-        Assert.All(demoMenuIds, id => Assert.True(data.Menus.Single(menu => menu.Id == id).Demo));
+        // 请假示例菜单与其按钮不再声明，避免业务端出现示例入口
+        Assert.All(removedMenuIds, id => Assert.DoesNotContain(data.Menus, menu => menu.Id == id));
+        Assert.DoesNotContain(1761400000000011638L, data.SelfServiceMenuIds);
+
         Assert.True(data.DictTypes.Single(dictType => dictType.Type == "leave_type").Demo);
         Assert.All(data.DictData.Where(dictData => dictData.Type == "leave_type"),
             dictData => Assert.True(dictData.Demo));
@@ -171,15 +174,10 @@ public sealed class WorkflowInstallSeedContributorTests
         Assert.Equal(1761400000000011703L, ParentOf(1761400000000011810L));
         Assert.Equal(1761400000000011703L, ParentOf(1761400000000011801L));
 
-        // 隐藏页留在工作流根下，请假示例归入业务域我的任务
+        // 隐藏页留在工作流根下
         Assert.Equal(1761400000000011616L, ParentOf(1761400000000011700L));
         Assert.Equal(1761400000000011616L, ParentOf(1761400000000011671L));
         Assert.Equal(1761400000000011616L, ParentOf(1761400000000011684L));
-        Assert.Equal(1761400000000011618L, ParentOf(1761400000000011638L));
-        var leave = menus.Single(menu => menu.Id == 1761400000000011638L);
-        Assert.Equal("请假申请（示例）", leave.Name);
-        Assert.Equal(MenuSeed.BizDomain, leave.Domain);
-        Assert.True(leave.Mobile);
 
         var batch = menus.Single(menu => menu.Id == 1761400000000011668L);
         Assert.Equal(1761400000000011619L, batch.ParentId);

@@ -11,6 +11,7 @@ import {
 } from '@/api/ai/knowledge';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
+import { formatDateTime } from '@mud/foundation';
 import {
   Alert,
   Button,
@@ -151,7 +152,7 @@ function handleTableChange(pagination: TablePaginationConfig) {
 }
 
 function formatTime(value?: null | string) {
-  return value ? value.replace('T', ' ').slice(0, 19) : '-';
+  return formatDateTime(value ?? undefined) || '-';
 }
 
 onMounted(load);

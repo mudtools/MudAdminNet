@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue';
 
 import { getHisListByKey } from '@/api/workflow/definition';
 import { CheckOutlined, DownOutlined } from '@antdv-next/icons';
+import { formatDateTime } from '@mud/foundation';
 import { Button, Popover, Tag, Tooltip } from 'antdv-next';
 
 defineOptions({ name: 'VersionSelect' });
@@ -123,7 +124,7 @@ function handleCompare(item: ProcessDefinition) {
               <span
                 class="text-muted-foreground min-w-0 flex-1 truncate text-xs"
               >
-                {{ item.createTime || '' }}
+                {{ formatDateTime(item.createTime) }}
               </span>
               <CheckOutlined
                 v-if="isCurrent(item)"

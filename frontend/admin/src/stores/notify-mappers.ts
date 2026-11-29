@@ -2,6 +2,7 @@ import type { NotificationMessage } from '@/api';
 import type { NotificationItem, SSEMessage } from '@mud/contracts';
 
 import { createLocalNotificationId } from '@mud/core/sse';
+import { formatDateTime } from '@mud/foundation';
 import { SvgMessageUrl } from '@mud/ui/icons';
 import dayjs from 'dayjs';
 
@@ -36,7 +37,7 @@ export function toNotificationItem(
 ): NotificationItem {
   return {
     avatar: SvgMessageUrl,
-    date: m.createTime ?? '',
+    date: formatDateTime(m.createTime ?? undefined) || '',
     isRead: m.isRead,
     message: m.message ?? m.content ?? '',
     title: m.title || fallbackTitle,

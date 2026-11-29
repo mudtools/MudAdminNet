@@ -21,6 +21,7 @@ import {
   flowFormVersions,
 } from '@/api/workflow/form';
 import { useAccess } from '@/components/access';
+import { formatDateTime } from '@mud/foundation';
 import {
   Alert,
   Button,
@@ -88,7 +89,11 @@ const basicItems = computed<DescriptionsProps['items']>(() => [
     label: '引用数',
     content: `${references.value?.definitions.length ?? 0} 个定义 / ${references.value?.instanceCount ?? 0} 个实例`,
   },
-  { key: 'updateTime', label: '更新时间', content: form.value?.updateTime },
+  {
+    key: 'updateTime',
+    label: '更新时间',
+    content: formatDateTime(form.value?.updateTime ?? undefined) || '-',
+  },
   { key: 'ext', label: '扩展', content: form.value?.ext || '-' },
   ...(isInternal.value
     ? []
@@ -312,6 +317,12 @@ onMounted(load);
               >
                 {{ statusOption(record.isPublish)?.label ?? record.isPublish }}
               </Tag>
+              <span v-else-if="column.key === 'publishedAt'">
+                {{ formatDateTime(record.publishedAt) || '-' }}
+              </span>
+              <span v-else-if="column.key === 'updateTime'">
+                {{ formatDateTime(record.updateTime) || '-' }}
+              </span>
             </template>
           </Table>
         </TabPane>

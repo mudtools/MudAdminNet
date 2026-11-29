@@ -39,15 +39,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         1761400000000011629L, // 我发起的
         1761400000000011632L, // 我的已办
         1761400000000011633L, // 我的抄送
-        1761400000000011638L, // 请假申请
         1761400000000011660L, // 待办任务修改（申请人提交自己的申请任务）
         1761400000000011659L, // 流程实例撤销（申请人撤销自己的申请，引擎侧校验 CreateBy 归属）
         1761400000000011679L, // 个人实例查询（详情与轨迹仍由参与人守卫限制）
-        1761400000000011639L, // 请假查询
-        1761400000000011640L, // 请假新增
-        1761400000000011641L, // 请假修改
-        1761400000000011642L, // 请假删除
-        1761400000000011643L, // 请假导出
         1761400000000011678L  // 发起流程（在线表单发起）
     ];
 
@@ -74,9 +68,6 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(WorkflowFormCenterDirId, WorkflowDirId, "表单中心", 2, "M", "formCenter", null, null, "fluent:form-24-regular"),
             new(WorkflowMonitorDirId, WorkflowDirId, "运行监控", 3, "M", "runtime", null, null, "icon-park-outline:monitor"),
             new(WorkflowPlatformDirId, WorkflowDirId, "平台能力", 4, "M", "platform", null, null, "material-symbols:extension-outline"),
-            // 请假示例属于个人作业：归业务域，管理端不再出现，业务端与 APP 复用；演示数据，安装未勾选时不落库
-            new(1761400000000011638L, TaskDirId, "请假申请（示例）", 6, "C", "leave", "workflow/leave/index", "workflow:leave:list", "fluent-mdl2:leave-user",
-                Domain: MenuSeed.BizDomain, Mobile: true, Demo: true),
             new(1761400000000011700L, WorkflowDirId, "流程设计", 90, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
             new(1761400000000011671L, WorkflowDirId, "表单设计", 91, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
             new(1761400000000011684L, WorkflowDirId, "表单详情", 92, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
@@ -177,12 +168,6 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             // 表单数据（单据）
             Button(1761400000000011686L, 1761400000000011685L, "单据查询", "workflow:form:data:query", 1),
             Button(1761400000000011687L, 1761400000000011685L, "单据导出", "workflow:form:data:export", 2),
-            // 请假申请（示例数据）
-            Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1, demo: true),
-            Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2, demo: true),
-            Button(1761400000000011641L, 1761400000000011638L, "请假修改", "workflow:leave:edit", 3, demo: true),
-            Button(1761400000000011642L, 1761400000000011638L, "请假删除", "workflow:leave:remove", 4, demo: true),
-            Button(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5, demo: true),
             // 流程触发器
             Button(1761400000000011811L, 1761400000000011810L, "触发器查询", "workflow:trigger:query", 1),
             Button(1761400000000011812L, 1761400000000011810L, "触发器新增", "workflow:trigger:add", 2),

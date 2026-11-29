@@ -17,6 +17,7 @@ import {
 } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
 import { downloadFileFromBlob } from '@/utils/download';
+import { formatDateTime } from '@mud/foundation';
 import {
   Alert,
   Button,
@@ -127,7 +128,7 @@ function formatSize(bytes: number) {
 }
 
 function formatTime(value?: null | string) {
-  return value ? value.replace('T', ' ').slice(0, 19) : '-';
+  return formatDateTime(value ?? undefined) || '-';
 }
 
 async function loadDocuments() {
