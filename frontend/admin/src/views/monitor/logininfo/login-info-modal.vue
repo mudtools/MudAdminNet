@@ -6,7 +6,7 @@ import { computed, ref } from 'vue';
 
 import { useVbenModal } from '@/components';
 import { renderBrowserIcon, renderDict, renderOsIcon } from '@/utils/render';
-import { DictEnum } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { Descriptions } from 'antdv-next';
 
 const loginInfo = ref<LoginLog>();
@@ -53,7 +53,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: '登录时间',
-      content: data.loginTime,
+      content: formatDateTime(data.loginTime) || '-',
     },
     {
       label: '登录信息',

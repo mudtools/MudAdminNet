@@ -10,7 +10,7 @@ import {
   renderHttpMethodTag,
   renderJsonPreview,
 } from '@/utils/render';
-import { DictEnum } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useClipboard } from '@vueuse/core';
 import { Descriptions, Tag } from 'antdv-next';
 
@@ -141,7 +141,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: '操作时间',
-      content: `${data.operTime}`,
+      content: formatDateTime(data.operTime) || '-',
     },
   ].filter(Boolean) as DescriptionsProps['items'];
 });
