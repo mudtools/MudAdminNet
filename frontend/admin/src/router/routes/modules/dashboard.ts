@@ -33,8 +33,8 @@ const routes: RouteRecordRaw[] = [
         component: IFrameView,
         meta: {
           icon: 'lucide:book-open-text',
-          iframeSrc: 'https://dapdap.top',
           keepAlive: true,
+          link: 'https://www.mudtools.cn/',
           title: $t('demos.vben.document'),
         },
       },
