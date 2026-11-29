@@ -66,7 +66,9 @@ export function leaveRemove(id: ID | IDS) {
  * @param data data
  * @returns void
  */
-export function submitAndStartWorkflow(data: LeaveForm) {
+export function submitAndStartWorkflow(
+  data: LeaveForm & { expectedRevision: string },
+) {
   return runtime.http.postWithMsg<void>(
     '/workflow/leave/submitAndFlowStart',
     data,

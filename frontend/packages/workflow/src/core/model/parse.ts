@@ -5,7 +5,13 @@
  * 结构损坏属于阻断错误：抛出 FlowParseError，由页面展示诊断并提示重新搭建；
  * 无节点的空定义（新建流程/历史空壳）不算损坏，返回带定义元信息的空白草稿。
  */
-import type { DefJson, NodeJson, SkipJson } from '@mud/contracts/workflow';
+import type {
+  DefJson,
+  NodeJson,
+  SkipJson,
+  WorkflowBusinessFormDescriptor,
+  WorkflowFormBinding,
+} from '@mud/contracts/workflow';
 
 import type {
   ApprovalStep,
@@ -20,6 +26,10 @@ import type {
   VoteRule,
 } from './types.js';
 
+import {
+  normalizeFormBinding,
+  validateBusinessFormDescriptor,
+} from '../form-binding.js';
 import {
   collaborativeWayFromRatio,
   hasNodeEvent,
@@ -51,11 +61,18 @@ interface ParseContext {
 }
 
 export function parseDefinition(def: DefJson): FlowDocument {
+  const normalized = normalizeFormBinding(def.formBinding);
+  if (normalized.error) {
+    throw new FlowParseError([
+      { message: `定义级表单绑定错误：${normalized.error}` },
+    ]);
+  }
+  const formBinding = normalized.binding;
   const nodeList = def.nodeList ?? [];
   if (nodeList.length === 0) {
     // 无节点定义（新建流程/历史空壳）不是损坏数据：返回带定义元信息的空白草稿。
     // 若在此抛错，设计器会退化成无 id 草稿，随后「保存」会另建一条新定义、表单绑定随刷新丢失。
-    return emptyDocumentOf(def);
+    return emptyDocumentOf(def, formBinding);
   }
 
   const nodes = new Map<string, NodeJson>();
@@ -68,6 +85,7 @@ export function parseDefinition(def: DefJson): FlowDocument {
         { message: `节点编码重复：${code}`, nodeCode: code },
       ]);
     }
+    parseNodeFormBinding(node);
     nodes.set(code, node);
   }
 
@@ -139,18 +157,33 @@ export function parseDefinition(def: DefJson): FlowDocument {
     steps.push(...body.steps);
   }
 
+  const startExt = parseExt(start.ext);
+  const descriptor = parseBusinessDescriptorSnapshot(
+    startExt?.BusinessFormDescriptor,
+    formBinding,
+    start.nodeCode,
+  );
+  if (descriptor) startExt!.BusinessFormDescriptor = descriptor;
+  const applicantBinding = parseNodeFormBinding(applicantNode);
+
   return {
     id: def.id === null || def.id === undefined ? null : String(def.id),
     flowCode: def.flowCode ?? '',
     flowName: def.flowName ?? '',
     modelValue: 'MIMIC',
     category: def.category,
-    formCustom: def.formCustom === 'Y' ? 'Y' : 'N',
-    formPath: def.formPath,
+    formBinding,
+    designRevision: def.designRevision ?? '0',
+    definitionStatus:
+      def.definitionStatus ?? definitionStatusFromPublish(def.isPublish),
+    canEdit: def.canEdit ?? (def.definitionStatus
+      ? def.definitionStatus.toLowerCase() === 'draft'
+      : def.isPublish !== 1 && def.isPublish !== 9),
+    formDesign: def.formDesign,
     listenerType: def.listenerType,
     listenerPath: def.listenerPath,
     ext: def.ext,
-    startExt: parseExt(start.ext),
+    startExt,
     startListenerType: start.listenerType,
     startListenerPath: start.listenerPath,
     ...(hasNodeEvent(start as unknown as Record<string, any>)
@@ -166,7 +199,9 @@ export function parseDefinition(def: DefJson): FlowDocument {
       permissionFlag: parsePermissionFlag(applicantNode.permissionFlag).filter(
         Boolean,
       ),
-      formPath: applicantNode.formPath,
+      ...(applicantBinding === undefined
+        ? {}
+        : { formBinding: applicantBinding }),
       listenerType: applicantNode.listenerType,
       listenerPath: applicantNode.listenerPath,
       ext: parseExt(applicantNode.ext),
@@ -187,7 +222,7 @@ export function parseDefinition(def: DefJson): FlowDocument {
  * 节点编码沿用 serializeDocument 的默认值（start / apply / end），首次保存即可补齐骨架。
  * @param def 后端 query-def 返回的定义 JSON
  */
-function emptyDocumentOf(def: DefJson): FlowDocument {
+function emptyDocumentOf(def: DefJson, formBinding: FlowDocument['formBinding']): FlowDocument {
   const draft = createEmptyDocument();
   return {
     ...draft,
@@ -195,14 +230,73 @@ function emptyDocumentOf(def: DefJson): FlowDocument {
     flowCode: def.flowCode ?? '',
     flowName: def.flowName ?? '',
     category: def.category,
-    formCustom: def.formCustom === 'Y' ? 'Y' : 'N',
-    formPath: def.formPath,
+    formBinding,
+    designRevision: def.designRevision ?? '0',
+    definitionStatus:
+      def.definitionStatus ?? definitionStatusFromPublish(def.isPublish),
+    canEdit: def.canEdit ?? (def.definitionStatus
+      ? def.definitionStatus.toLowerCase() === 'draft'
+      : def.isPublish !== 1 && def.isPublish !== 9),
+    formDesign: def.formDesign,
     listenerType: def.listenerType,
     listenerPath: def.listenerPath,
     ext: def.ext,
     version: def.version,
     isPublish: def.isPublish,
   };
+}
+
+function definitionStatusFromPublish(status?: number): string {
+  if (status === 1) return 'published';
+  if (status === 9) return 'invalid';
+  return 'draft';
+}
+
+function parseNodeFormBinding(
+  node: NodeJson,
+): null | undefined | WorkflowFormBinding {
+  if (node.formBinding === undefined) return undefined;
+  const normalized = normalizeFormBinding(node.formBinding);
+  if (normalized.error) {
+    throw new FlowParseError([
+      {
+        message: `节点「${node.nodeName ?? node.nodeCode ?? '未命名'}」表单绑定错误：${normalized.error}`,
+        nodeCode: node.nodeCode,
+      },
+    ]);
+  }
+  return normalized.binding;
+}
+
+function parseBusinessDescriptorSnapshot(
+  raw: unknown,
+  binding: FlowDocument['formBinding'],
+  nodeCode?: string,
+): WorkflowBusinessFormDescriptor | undefined {
+  if (raw === undefined) return undefined;
+  let value: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      throw new FlowParseError([
+        {
+          message: '开始节点业务表单描述符不是合法 JSON',
+          nodeCode,
+        },
+      ]);
+    }
+  }
+  const error = validateBusinessFormDescriptor(
+    value,
+    binding?.kind === 'BUSINESS' ? binding.route : undefined,
+  );
+  if (error) {
+    throw new FlowParseError([
+      { message: `开始节点业务表单描述符错误：${error}`, nodeCode },
+    ]);
+  }
+  return value as WorkflowBusinessFormDescriptor;
 }
 
 interface SequenceResult {
@@ -631,9 +725,9 @@ function parseApproval(node: NodeJson): ApprovalStep {
     name: node.nodeName || '审批人',
     permissionFlag: parsePermissionFlag(node.permissionFlag).filter(Boolean),
     collaborativeWay: way,
-    formCustom:
-      node.formCustom === 'Y' ? 'Y' : node.formCustom === 'N' ? 'N' : '',
   };
+  const formBinding = parseNodeFormBinding(node);
+  if (formBinding !== undefined) step.formBinding = formBinding;
   if (nodeKind !== 'approval') step.nodeKind = nodeKind;
   if (nodeKind === 'automation') {
     step.automation = parseAutomation(ext?.AutomationEnum);
@@ -641,7 +735,6 @@ function parseApproval(node: NodeJson): ApprovalStep {
   if (vote) step.vote = vote;
   if (rejectTo) step.rejectTo = rejectTo;
   if (ext) step.ext = ext;
-  if (node.formPath) step.formPath = node.formPath;
   if (node.listenerType) step.listenerType = node.listenerType;
   if (node.listenerPath) step.listenerPath = node.listenerPath;
   // 事件字段只透传不编辑：不读取的话，保存时必然丢失
@@ -686,6 +779,7 @@ function parseVote(nodeRatio?: string): undefined | VoteRule {
 /** 这些扩展值本身就是 JSON 字符串，不能按逗号拆分 */
 const JSON_EXT_CODES = new Set([
   'AutomationEnum',
+  'BusinessFormDescriptor',
   'DecisionEnum',
   'FormFieldPermissionEnum',
 ]);

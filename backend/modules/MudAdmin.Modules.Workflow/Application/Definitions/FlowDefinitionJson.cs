@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -42,8 +43,7 @@ public static class FlowDefinitionJson
                 AnyNodeSkip = node.AnyNodeSkip,
                 ListenerType = node.ListenerType,
                 ListenerPath = node.ListenerPath,
-                FormCustom = WorkflowFormBinding.FromStorage(node.FormBinding).FormCustomText,
-                FormPath = WorkflowFormBinding.FromStorage(node.FormBinding).FormPathText,
+                FormBinding = WorkflowFormBindingMapper.ToDto(WorkflowFormBinding.FromStorage(node.FormBinding)),
                 Ext = node.Ext,
                 EventType = node.EventType,
                 EventName = node.EventName,
@@ -86,8 +86,10 @@ public static class FlowDefinitionJson
             Category = definition.Category,
             Version = definition.Version,
             IsPublish = definition.IsPublish,
-            FormCustom = defaultBinding.FormCustomText,
-            FormPath = defaultBinding.FormPathText,
+            FormBinding = WorkflowFormBindingMapper.ToDto(defaultBinding),
+            DesignRevision = definition.DesignRevision.ToString(CultureInfo.InvariantCulture),
+            DefinitionStatus = definition.IsPublish,
+            CanEdit = definition.IsPublish == WorkflowPublishStatus.Unpublished,
             ListenerType = definition.ListenerType,
             ListenerPath = definition.ListenerPath,
             Ext = definition.Ext,
@@ -131,7 +133,7 @@ public static class FlowDefinitionJson
                 AnyNodeSkip = nodeJson.AnyNodeSkip,
                 ListenerType = nodeJson.ListenerType,
                 ListenerPath = nodeJson.ListenerPath,
-                FormBinding = WorkflowFormBinding.FromParts(nodeJson.FormCustom, nodeJson.FormPath).ToStorageJson(),
+                FormBinding = WorkflowFormBindingMapper.Parse(nodeJson.FormBinding).ToStorageJson(),
                 Ext = nodeJson.Ext,
                 EventType = nodeJson.EventType,
                 EventName = nodeJson.EventName,
@@ -155,8 +157,8 @@ public static class FlowDefinitionJson
             }
         }
 
-        // 定义级绑定（源导出文件可能只写定义级）= 开始节点的默认绑定
-        var defaultBinding = WorkflowFormBinding.FromParts(defJson.FormCustom, defJson.FormPath);
+        // 定义级绑定只作为申请节点空绑定时的默认值，节点显式绑定优先。
+        var defaultBinding = WorkflowFormBindingMapper.Parse(defJson.FormBinding);
         if (defaultBinding.Kind != WorkflowFormBindingKind.None)
         {
             var applyNode = TryResolveApplyNode(nodes, skips);

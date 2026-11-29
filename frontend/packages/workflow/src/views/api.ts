@@ -22,8 +22,9 @@ import type {
   WorkflowOnlineStartRequest,
   WorkflowPageQuery,
   WorkflowPageResult,
-  WorkflowRemoteOptionItem,
+WorkflowRemoteOptionItem,
   WorkflowRemoteOptionSource,
+  WorkflowStartContext,
   WorkflowStartResult,
   WorkflowUserQuery,
   WorkflowWriteMeta,
@@ -82,6 +83,7 @@ export interface WorkflowTaskApi {
     data: BackProcessReqData,
     meta?: WorkflowWriteMeta,
   ): Promise<unknown>;
+  startContext(flowCode: string): Promise<WorkflowStartContext>;
   startWorkflow(data: StartWorkFlowReqData): Promise<WorkflowStartResult>;
   transferTask(
     data: TaskOperationData,

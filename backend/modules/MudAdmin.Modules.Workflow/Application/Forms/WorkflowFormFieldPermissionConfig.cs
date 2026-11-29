@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using MudAdmin.Api.Contracts.Workflow;
+
 using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Application;
@@ -30,7 +32,7 @@ public static class WorkflowFormFieldPermissionConfig
     public static readonly IReadOnlySet<string> Modes =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Hidden, Readonly, Required, Editable };
 
-    /// <summary>取节点上指定权限模式的字段路径（已归一，大小写不敏感）</summary>
+    /// <summary>取节点上指定权限模式的字段路径（已归一）</summary>
     public static IReadOnlyList<string> FieldsWithMode(FlowNode? node, string mode)
         => Parse(node)
             .Where(pair => string.Equals(pair.Value, mode, StringComparison.OrdinalIgnoreCase))
@@ -40,7 +42,7 @@ public static class WorkflowFormFieldPermissionConfig
     /// <summary>解析节点字段权限</summary>
     public static IReadOnlyDictionary<string, string> Parse(FlowNode? node)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
         var raw = WorkflowNodeEventConfig.ReadExt(node?.Ext).GetValueOrDefault(ExtCode);
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -101,7 +103,7 @@ public static class WorkflowFormFieldPermissionConfig
                 return errors;
             }
 
-            var known = new HashSet<string>(fieldPaths, StringComparer.OrdinalIgnoreCase);
+            var known = new HashSet<string>(fieldPaths, StringComparer.Ordinal);
             foreach (var property in document.RootElement.EnumerateObject())
             {
                 var value = property.Value.ValueKind == JsonValueKind.String
@@ -116,6 +118,37 @@ public static class WorkflowFormFieldPermissionConfig
                     errors.Add($"字段 [{property.Name}] 在绑定表单中不存在");
                 }
             }
+        }
+        return errors;
+    }
+
+    /// <summary>基于统一描述符校验字段权限，并拒绝容器/服务端托管等不可授权字段。</summary>
+    public static IReadOnlyList<string> Validate(string? raw, IReadOnlyList<WorkflowFieldDescriptor> descriptors)
+    {
+        var errors = Validate(raw, descriptors.Select(field => field.Path).ToList()).ToList();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return errors;
+        }
+        try
+        {
+            using var document = JsonDocument.Parse(raw);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return errors;
+            }
+            var fields = descriptors.ToDictionary(field => field.Path, StringComparer.Ordinal);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (fields.TryGetValue(property.Name, out var field) && !field.Permissionable)
+                {
+                    errors.Add($"字段 [{property.Name}] 不支持字段权限");
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // 基础校验已返回 JSON 结构错误。
         }
         return errors;
     }

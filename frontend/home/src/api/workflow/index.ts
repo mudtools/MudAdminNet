@@ -13,8 +13,9 @@ import type {
   WorkflowFormUploadResult,
   WorkflowHandlerInfo,
   WorkflowPageResult,
-  WorkflowRemoteOptionItem,
+WorkflowRemoteOptionItem,
   WorkflowRemoteOptionSource,
+  WorkflowStartContext,
   WorkflowStartResult,
   WorkflowWriteMeta,
 } from '@mud/workflow/core';
@@ -333,6 +334,12 @@ const task: WorkflowTaskApi = {
       '/workflow/task/backProcess',
       { ...data, taskId: toId(data.taskId) },
       createWriteConfig(meta),
+    );
+  },
+
+  async startContext(flowCode) {
+    return runtime.http.get<WorkflowStartContext>(
+      `/workflow/task/startContext/${encodeURIComponent(flowCode)}`,
     );
   },
 

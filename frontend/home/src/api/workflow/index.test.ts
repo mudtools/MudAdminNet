@@ -35,7 +35,23 @@ describe('业务端工作流 API resolver', () => {
     });
   });
 
-  it('发起流程保持字符串 businessId 并适配实例 ID 字段', async () => {
+  it('发起上下文按流程编码读取最新定义修订号', async () => {
+    const context = {
+      definitionId: '1761400000000011500',
+      designRevision: '7',
+      flowCode: 'demo leave',
+    };
+    http.get.mockResolvedValue(context);
+
+    await expect(
+      workflowApiResolver.task.startContext('demo leave'),
+    ).resolves.toBe(context);
+    expect(http.get).toHaveBeenCalledWith(
+      '/workflow/task/startContext/demo%20leave',
+    );
+  });
+
+  it('发起流程保持字符串 ID 并透传精确定义与修订号', async () => {
     http.post.mockResolvedValue({
       processInstanceId: instanceId,
       taskId,
@@ -43,6 +59,8 @@ describe('业务端工作流 API resolver', () => {
     const data = {
       businessId,
       businessTitle: '请假申请',
+      definitionId: '1761400000000011500',
+      expectedRevision: '7',
       flowCode: 'demo_leave',
       variables: { leaveDays: 2 },
     };

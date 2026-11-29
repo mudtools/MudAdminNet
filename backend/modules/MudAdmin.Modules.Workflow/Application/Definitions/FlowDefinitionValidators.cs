@@ -1,5 +1,6 @@
 using FluentValidation;
 
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -25,10 +26,23 @@ public sealed class FlowDefinitionBoValidator : AbstractValidator<FlowDefinition
             .WithMessage(WorkflowMessages.DesignerModelUnsupported);
         RuleFor(x => x.Category)
             .MaximumLength(100).WithMessage("流程分类长度不能超过 100 个字符");
-        RuleFor(x => x.FormCustom)
-            .MaximumLength(1).WithMessage("表单类型长度不能超过 1 个字符");
-        RuleFor(x => x.FormPath)
-            .MaximumLength(100).WithMessage("表单路径长度不能超过 100 个字符");
+        RuleFor(x => x.FormBinding)
+            .Must(binding =>
+            {
+                if (binding is null)
+                {
+                    return true;
+                }
+                try
+                {
+                    WorkflowFormBindingMapper.Parse(binding);
+                    return true;
+                }
+                catch (DomainException)
+                {
+                    return false;
+                }
+            }).WithMessage("表单绑定必须为完整的 ONLINE/BUSINESS/NONE 结构");
         RuleFor(x => x.ListenerType)
             .MaximumLength(100).WithMessage("监听器类型长度不能超过 100 个字符");
         RuleFor(x => x.ListenerPath)
@@ -54,6 +68,25 @@ public sealed class UpdateFlowDefinitionCommandValidator : AbstractValidator<Upd
     {
         RuleFor(x => x.Body).SetValidator(new FlowDefinitionBoValidator());
         RuleFor(x => x.Body.Id).NotNull().WithMessage("流程定义id不能为空!");
+        RuleFor(x => x.Body.ExpectedRevision).NotEmpty().WithMessage("期望设计修订号不能为空!");
+    }
+}
+
+/// <summary>发布流程定义命令校验（并发修订号必填）</summary>
+public sealed class PublishFlowDefinitionCommandValidator : AbstractValidator<PublishFlowDefinitionCommand>
+{
+    public PublishFlowDefinitionCommandValidator()
+    {
+        RuleFor(x => x.Body.ExpectedRevision).NotEmpty().WithMessage("期望设计修订号不能为空!");
+    }
+}
+
+/// <summary>取消发布命令校验（并发修订号必填）</summary>
+public sealed class UnPublishFlowDefinitionCommandValidator : AbstractValidator<UnPublishFlowDefinitionCommand>
+{
+    public UnPublishFlowDefinitionCommandValidator()
+    {
+        RuleFor(x => x.ExpectedRevision).NotEmpty().WithMessage("期望设计修订号不能为空!");
     }
 }
 

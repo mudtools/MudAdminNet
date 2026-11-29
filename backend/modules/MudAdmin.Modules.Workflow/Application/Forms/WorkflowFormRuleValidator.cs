@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -233,6 +234,7 @@ public static partial class WorkflowFormRuleValidator
         var fields = new HashSet<string>(StringComparer.Ordinal);
         var remoteSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         ValidateNodes(rule, 1, ref nodes, fields, remoteSources);
+        ValidateFieldDescriptors(rule);
         ValidateCalculationGraph(rule);
 
         if (registeredRemoteSources is not null)
@@ -384,26 +386,9 @@ public static partial class WorkflowFormRuleValidator
                                       && string.Equals(rule.Path, path, StringComparison.Ordinal)
                                       && string.Equals(rule.RowPath, rowPath, StringComparison.Ordinal));
 
-    /// <summary>提取字段元数据（递归 children，路径用 parent.child）</summary>
-    public static IReadOnlyList<FlowFormFieldVo> ExtractFields(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return [];
-        }
-
-        using var document = ParseDocument(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Object
-            || !document.RootElement.TryGetProperty("rule", out var rule)
-            || rule.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        var result = new List<FlowFormFieldVo>();
-        WalkFields(rule, null, result);
-        return result;
-    }
+    /// <summary>提取表单字段描述符；附件、条件与字段权限共用同一目录。</summary>
+    public static IReadOnlyList<WorkflowFieldDescriptor> ExtractFields(string? json)
+        => BuildFieldDescriptors(json);
 
     /// <summary>
     /// 按节点字段权限处理提交数据：

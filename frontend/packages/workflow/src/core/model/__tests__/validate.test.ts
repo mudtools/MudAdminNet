@@ -1,9 +1,92 @@
+import type { ConditionComparisonValue } from '../../condition-ast.js';
+import type { WorkflowConditionOperator } from '../../form-field-descriptor.js';
 import type { FlowDocument } from '../types.js';
 
 import { describe, expect, it } from 'vitest';
 
+import { serializeConditionAst } from '../../condition-ast.js';
+import { deriveFieldDescriptor } from '../../form-field-descriptor.js';
 import { createEmptyDocument } from '../types.js';
 import { validateDocument } from '../validate.js';
+
+const amountField = deriveFieldDescriptor({
+  field: 'amount',
+  path: 'amount',
+  title: '金额',
+  type: 'inputNumber',
+});
+
+const leaveTypeField = deriveFieldDescriptor({
+  field: 'leaveType',
+  options: [
+    { label: '年假', value: 'annual' },
+    { label: '事假', value: 'personal', disabled: true },
+  ],
+  path: 'leaveType',
+  title: '请假类型',
+  type: 'radio',
+});
+
+function astCondition(
+  field: string,
+  operator: WorkflowConditionOperator,
+  value: ConditionComparisonValue,
+): string {
+  return serializeConditionAst({ field, op: 'compare', operator, value });
+}
+
+function conditionDocument(condition: string): FlowDocument {
+  const doc = createEmptyDocument();
+  doc.flowName = '条件校验';
+  doc.flowCode = 'condition-validation';
+  doc.steps = [
+    {
+      kind: 'branch',
+      id: 'branch',
+      gateway: 'serial',
+      branches: [
+        {
+          id: 'matched',
+          name: '命中',
+          condition,
+          steps: [
+            {
+              kind: 'approval',
+              id: 'approval',
+              name: '审批',
+              permissionFlag: ['role:1'],
+              collaborativeWay: 'or',
+                          },
+          ],
+        },
+        {
+          id: 'else',
+          name: '其他情况',
+          condition: '',
+          steps: [
+            {
+              kind: 'approval',
+              id: 'fallback',
+              name: '兜底',
+              permissionFlag: ['role:2'],
+              collaborativeWay: 'or',
+                          },
+          ],
+        },
+      ],
+    },
+  ];
+  return doc;
+}
+
+function conditionErrors(
+  condition: string,
+  fieldDescriptors = [amountField, leaveTypeField],
+): string[] {
+  return validateDocument(conditionDocument(condition), { fieldDescriptors })
+    .filter((issue) => issue.level === 'error' && issue.field === 'condition')
+    .map((issue) => issue.message);
+}
 
 function parallelThenApproval(endCode?: string): FlowDocument {
   const doc = createEmptyDocument();
@@ -26,8 +109,7 @@ function parallelThenApproval(endCode?: string): FlowDocument {
               name: '甲',
               permissionFlag: ['role:1'],
               collaborativeWay: 'or',
-              formCustom: 'N',
-            },
+                          },
           ],
         },
         {
@@ -40,8 +122,7 @@ function parallelThenApproval(endCode?: string): FlowDocument {
               name: '乙',
               permissionFlag: ['role:2'],
               collaborativeWay: 'or',
-              formCustom: 'N',
-            },
+                          },
           ],
         },
       ],
@@ -52,8 +133,7 @@ function parallelThenApproval(endCode?: string): FlowDocument {
       name: '归档',
       permissionFlag: ['role:3'],
       collaborativeWay: 'or',
-      formCustom: 'N',
-    },
+          },
   ];
   return doc;
 }
@@ -79,8 +159,7 @@ describe('validateDocument', () => {
         name: '经理',
         permissionFlag: [],
         collaborativeWay: 'vote',
-        formCustom: 'N',
-      },
+              },
     ];
     const issues = validateDocument(doc);
     expect(issues.some((issue) => issue.message.includes('未配置办理人'))).toBe(
@@ -103,8 +182,7 @@ describe('validateDocument', () => {
         permissionFlag: ['role:1'],
         collaborativeWay: 'or',
         rejectTo: 'a',
-        formCustom: 'N',
-      },
+              },
     ];
     const issues = validateDocument(doc);
     expect(issues.some((issue) => issue.message.includes('不能驳回自身'))).toBe(
@@ -154,8 +232,7 @@ describe('validateDocument', () => {
                         name: '甲',
                         permissionFlag: ['role:1'],
                         collaborativeWay: 'or',
-                        formCustom: 'N',
-                      },
+                                              },
                     ],
                   },
                   {
@@ -168,8 +245,7 @@ describe('validateDocument', () => {
                         name: '乙',
                         permissionFlag: ['role:2'],
                         collaborativeWay: 'or',
-                        formCustom: 'N',
-                      },
+                                              },
                     ],
                   },
                 ],
@@ -187,8 +263,7 @@ describe('validateDocument', () => {
                 name: '丙',
                 permissionFlag: ['role:3'],
                 collaborativeWay: 'or',
-                formCustom: 'N',
-              },
+                              },
             ],
           },
         ],
@@ -210,8 +285,7 @@ describe('validateDocument', () => {
           name: '经理',
           permissionFlag: ['role:1'],
           collaborativeWay: 'or',
-          formCustom: 'N',
-          ext: { timeout: 'PT1H', timeoutAction },
+                    ext: { timeout: 'PT1H', timeoutAction },
         },
       ];
       expect(
@@ -225,12 +299,11 @@ describe('validateDocument', () => {
     }
   });
 
-  it('节点在线表单必须与流程默认表单一致', () => {
+  it('节点在线表单必须与流程默认精确表单版本一致', () => {
     const doc = createEmptyDocument();
     doc.flowName = '请假';
     doc.flowCode = 'leave';
-    doc.formCustom = 'Y';
-    doc.formPath = '100';
+    doc.formBinding = { formId: '100', formVersionId: 'v1', kind: 'ONLINE' };
     doc.steps = [
       {
         kind: 'approval',
@@ -238,16 +311,15 @@ describe('validateDocument', () => {
         name: '经理',
         permissionFlag: ['role:1'],
         collaborativeWay: 'or',
-        formCustom: 'Y',
-        formPath: '200',
+        formBinding: { formId: '100', formVersionId: 'v2', kind: 'ONLINE' },
       },
     ];
     expect(
       validateDocument(doc).some(
         (issue) =>
           issue.stepId === 'a' &&
-          issue.field === 'formPath' &&
-          issue.message.includes('只能使用一张在线表单'),
+          issue.field === 'formBinding' &&
+          issue.message.includes('精确在线表单'),
       ),
     ).toBe(true);
   });
@@ -256,7 +328,6 @@ describe('validateDocument', () => {
     const doc = createEmptyDocument();
     doc.flowName = '请假';
     doc.flowCode = 'leave';
-    doc.formCustom = 'N';
     doc.steps = [
       {
         kind: 'approval',
@@ -264,18 +335,66 @@ describe('validateDocument', () => {
         name: '经理',
         permissionFlag: ['role:1'],
         collaborativeWay: 'or',
-        formCustom: 'Y',
-        formPath: '100',
+        formBinding: { formId: '100', formVersionId: 'v1', kind: 'ONLINE' },
       },
     ];
     expect(
       validateDocument(doc).some(
         (issue) =>
           issue.stepId === 'a' &&
-          issue.field === 'formPath' &&
+          issue.field === 'formBinding' &&
           issue.message.includes('流程未绑定默认在线表单'),
       ),
     ).toBe(true);
+  });
+
+  it('在线绑定缺少版本与业务绑定缺少路由均报错', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.formBinding = {
+      kind: 'ONLINE',
+      formId: '100',
+    } as unknown as FlowDocument['formBinding'];
+    expect(
+      validateDocument(doc).some(
+        (issue) => issue.field === 'formBinding' && issue.message.includes('formVersionId'),
+      ),
+    ).toBe(true);
+
+    doc.formBinding = { kind: 'BUSINESS', route: '' };
+    expect(
+      validateDocument(doc).some(
+        (issue) => issue.field === 'formBinding' && issue.message.includes('route'),
+      ),
+    ).toBe(true);
+  });
+
+  it('节点 undefined 跟随默认，null 显式无表单，均不产生绑定错误', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'a',
+        name: '跟随',
+        permissionFlag: ['role:1'],
+        collaborativeWay: 'or',
+      },
+      {
+        kind: 'approval',
+        id: 'b',
+        name: '无表单',
+        permissionFlag: ['role:2'],
+        collaborativeWay: 'or',
+        formBinding: null,
+      },
+    ];
+    expect(
+      validateDocument(doc).filter((issue) => issue.field === 'formBinding'),
+    ).toEqual([]);
   });
 
   it('节点编码不能与开始/结束节点重复', () => {
@@ -289,8 +408,7 @@ describe('validateDocument', () => {
         name: '经理',
         permissionFlag: ['role:1'],
         collaborativeWay: 'or',
-        formCustom: 'N',
-      },
+              },
     ];
     const issues = validateDocument(doc);
     expect(issues.some((issue) => issue.message === '节点编码重复：end')).toBe(
@@ -310,8 +428,7 @@ describe('validateDocument', () => {
         nodeKind: 'subProcess',
         permissionFlag: [],
         collaborativeWay: 'or',
-        formCustom: '',
-        ext: {},
+                ext: {},
       },
     ];
     const issues = validateDocument(doc);
@@ -341,8 +458,7 @@ describe('validateDocument', () => {
         nodeKind: 'subProcess',
         permissionFlag: [],
         collaborativeWay: 'or',
-        formCustom: '',
-        ext: {
+                ext: {
           SubProcessCode: 'leave_sub',
           SubProcessVersionPolicy: 'fixed',
           SubProcessInput: 'childDays:leaveDays',
@@ -374,8 +490,7 @@ describe('validateDocument', () => {
         nodeKind: 'subProcess',
         permissionFlag: [],
         collaborativeWay: 'or',
-        formCustom: '',
-        ext: {
+                ext: {
           SubProcessCode: 'leave_sub',
           SubProcessVersionPolicy: 'latest',
           SubProcessInput: 'childDays=leaveDays',
@@ -415,8 +530,7 @@ describe('validateDocument', () => {
                 name: '经理',
                 permissionFlag: ['role:2'],
                 collaborativeWay: 'or',
-                formCustom: 'N',
-              },
+                              },
             ],
           },
           {
@@ -430,8 +544,7 @@ describe('validateDocument', () => {
                 name: '财务',
                 permissionFlag: ['role:3'],
                 collaborativeWay: 'or',
-                formCustom: 'N',
-              },
+                              },
             ],
           },
         ],
@@ -472,8 +585,7 @@ describe('validateDocument', () => {
                 name: '经理',
                 permissionFlag: ['role:2'],
                 collaborativeWay: 'or',
-                formCustom: 'N',
-              },
+                              },
             ],
           },
           {
@@ -487,8 +599,7 @@ describe('validateDocument', () => {
                 name: '财务',
                 permissionFlag: ['role:3'],
                 collaborativeWay: 'or',
-                formCustom: 'N',
-              },
+                              },
             ],
           },
         ],
@@ -542,6 +653,34 @@ describe('validateDocument', () => {
     ).toHaveLength(0);
   });
 
+  it('AST 校验表单字段、静态选项与显式系统变量类型', () => {
+    expect(
+      conditionErrors(astCondition('formData.amount', 'gt', 1000)),
+    ).toEqual([]);
+    expect(
+      conditionErrors(astCondition('formData.leaveType', 'eq', 'annual')),
+    ).toEqual([]);
+    expect(
+      conditionErrors(
+        astCondition('formData.leaveType', 'eq', 'personal'),
+      ).join(''),
+    ).toContain('不在有效静态选项');
+    expect(
+      conditionErrors(astCondition('formData.missing', 'eq', 'x')).join(''),
+    ).toContain('条件字段不存在');
+    expect(conditionErrors(astCondition('initiator', 'gt', 1))).toEqual([]);
+    expect(
+      conditionErrors(astCondition('initiator', 'eq', '1')).join(''),
+    ).toContain('比较值类型或形状不匹配');
+    expect(conditionErrors(astCondition('businessId', 'eq', 'B1'))).toEqual([]);
+    expect(
+      conditionErrors(astCondition('businessId', 'eq', 1)).join(''),
+    ).toContain('比较值类型或形状不匹配');
+    expect(
+      conditionErrors(astCondition('applicantUserId', 'eq', '1')).join(''),
+    ).toContain('系统变量不存在');
+  });
+
   it('规则赋值校验真实表达式语法，并在字段目录可用时校验目标存在', () => {
     const doc = createEmptyDocument();
     doc.flowName = '规则集';
@@ -572,9 +711,9 @@ describe('validateDocument', () => {
         ],
       },
     ];
-    const messages = validateDocument(doc, { decisionFields: ['amount'] }).map(
-      (issue) => issue.message,
-    );
+    const messages = validateDocument(doc, {
+      fieldDescriptors: [amountField],
+    }).map((issue) => issue.message);
     expect(
       messages.some((message) => message.includes('目标字段不存在：level')),
     ).toBe(true);
@@ -594,7 +733,7 @@ describe('validateDocument', () => {
       { variable: 'amount', expression: '金额：#{amount * 2}' },
     ];
     expect(
-      validateDocument(doc, { decisionFields: ['amount'] }).filter(
+      validateDocument(doc, { fieldDescriptors: [amountField] }).filter(
         (issue) => issue.level === 'error' && issue.field === 'assignments',
       ),
     ).toHaveLength(0);

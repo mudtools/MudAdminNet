@@ -69,6 +69,9 @@ export interface LeaveForm extends BaseEntity {
    */
   remark?: string;
 
+  /** 提交发起时使用的设计修订号 */
+  expectedRevision?: string;
+
   /**
    *
    */

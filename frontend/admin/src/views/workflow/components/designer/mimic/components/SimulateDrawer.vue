@@ -5,7 +5,11 @@ import type { FlowDocument, FlowStep } from '@mud/workflow/core';
 import { computed, ref, watch } from 'vue';
 
 import { workflowDefinitionSimulate } from '@/api/workflow/definition';
-import { SUGGESTED_VARIABLES } from '@mud/workflow/core';
+import {
+  decodeConditionAst,
+  SYSTEM_VARIABLES,
+  walkConditionAst,
+} from '@mud/workflow/core';
 import { Button, Drawer, Input, Spin, Tag } from 'antdv-next';
 
 defineOptions({ name: 'SimulateDrawer' });
@@ -103,6 +107,13 @@ function collectExpressionKeys(expression: string, target: Set<string>) {
 function collectKeys(steps: FlowStep[], target: Set<string>) {
   const scan = (condition?: string) => {
     if (!condition) return;
+    const decoded = decodeConditionAst(condition);
+    if (decoded.ast) {
+      walkConditionAst(decoded.ast, (comparison) => {
+        target.add(comparison.field);
+      });
+      return;
+    }
     const comparison = condition.match(/^(?:eq|ne|gt|ge|lt|le)@@([^|]+)\|/);
     if (comparison) {
       target.add(comparison[1]!.trim());
@@ -132,7 +143,7 @@ function resetVariables() {
   if (props.document) collectKeys(props.document.steps, keys);
   const ordered = [
     ...keys,
-    ...SUGGESTED_VARIABLES.filter((item) => !keys.has(item.value)).map(
+    ...SYSTEM_VARIABLES.filter((item) => !keys.has(item.value)).map(
       (item) => item.value,
     ),
   ];

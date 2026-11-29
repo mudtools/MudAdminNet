@@ -1,56 +1,83 @@
-/**
- * 条件字段字典。
- *
- * 这里提供常用业务变量作为可选建议；在线表单字段可切换到“自定义变量”输入任意字段名，
- * 不改变 skipCondition 契约。
- */
-export type VariableValueType = 'number' | 'string';
+/** 显式系统变量目录；类型由声明式描述符提供，不按变量名猜测。 */
+
+import type {
+  WorkflowConditionOperator,
+  WorkflowFieldDescriptor,
+} from '../form-field-descriptor.js';
 
 export interface VariableOption {
-  value: string;
   label: string;
-  type: VariableValueType;
+  value: string;
 }
 
-export const SUGGESTED_VARIABLES: VariableOption[] = [
-  { value: 'amount', label: '金额', type: 'number' },
-  { value: 'leaveDays', label: '请假天数', type: 'number' },
-  { value: 'days', label: '天数', type: 'number' },
-  { value: 'hours', label: '时长（小时）', type: 'number' },
-  { value: 'leaveType', label: '请假类型', type: 'string' },
-  { value: 'expenseType', label: '费用类型', type: 'string' },
-  { value: 'applicantDeptId', label: '发起人部门', type: 'string' },
-  { value: 'applicantUserId', label: '发起人', type: 'string' },
+const ORDERING: WorkflowConditionOperator[] = [
+  'eq',
+  'ne',
+  'gt',
+  'ge',
+  'lt',
+  'le',
+];
+const TEXT: WorkflowConditionOperator[] = [...ORDERING, 'like', 'notLike'];
+
+export const SYSTEM_VARIABLE_DESCRIPTORS: readonly WorkflowFieldDescriptor[] = [
+  {
+    allowedOperators: TEXT,
+    conditionable: true,
+    controlType: 'system',
+    field: 'businessId',
+    path: 'businessId',
+    permissionable: false,
+    serverOwned: false,
+    title: '业务标识',
+    valueShape: 'scalar',
+    valueType: 'string',
+  },
+  {
+    allowedOperators: ORDERING,
+    conditionable: true,
+    controlType: 'system',
+    field: 'initiator',
+    path: 'initiator',
+    permissionable: false,
+    serverOwned: false,
+    title: '发起人',
+    valueShape: 'scalar',
+    valueType: 'number',
+  },
+  {
+    allowedOperators: ORDERING,
+    conditionable: true,
+    controlType: 'system',
+    field: 'initiatorDeptId',
+    path: 'initiatorDeptId',
+    permissionable: false,
+    serverOwned: false,
+    title: '发起人部门',
+    valueShape: 'scalar',
+    valueType: 'number',
+  },
 ];
 
-const NUMBER_PATTERN = /(amount|count|days|hours|money|num|price|score|total)/i;
+export const SYSTEM_VARIABLES: VariableOption[] =
+  SYSTEM_VARIABLE_DESCRIPTORS.map((item) => ({
+    label: item.title,
+    value: item.path,
+  }));
 
-/** 根据变量名推断值控件类型 */
-export function variableType(name?: null | string): VariableValueType {
-  if (!name) return 'string';
-  const matched = SUGGESTED_VARIABLES.find((item) => item.value === name);
-  if (matched) return matched.type;
-  return NUMBER_PATTERN.test(name) ? 'number' : 'string';
-}
-
-/** 变量显示名；未知变量回退为变量名本身 */
 export function variableLabel(name?: null | string): string {
   if (!name) return '';
-  const matched = SUGGESTED_VARIABLES.find((item) => item.value === name);
+  const matched = SYSTEM_VARIABLES.find((item) => item.value === name);
   return matched ? `${matched.label}（${name}）` : name;
 }
 
-/** 合并建议变量与当前自定义变量，保证下拉能回显已配置值 */
+/** 合并显式系统变量与当前值，保证高级表达式中的已配置变量能够回显。 */
 export function mergeVariableOptions(
   current?: null | string,
 ): VariableOption[] {
-  const options = [...SUGGESTED_VARIABLES];
+  const options = [...SYSTEM_VARIABLES];
   if (current && !options.some((item) => item.value === current)) {
-    options.push({
-      value: current,
-      label: current,
-      type: variableType(current),
-    });
+    options.push({ label: current, value: current });
   }
   return options;
 }

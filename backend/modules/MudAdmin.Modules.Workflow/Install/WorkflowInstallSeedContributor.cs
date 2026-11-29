@@ -552,7 +552,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         Coordinate = coordinate,
         FormBinding = formPath is null
             ? null
-            : new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, formPath).ToStorageJson(),
+            : WorkflowFormBinding.Business(formPath).ToStorageJson(),
         Ext = ext,
         DelFlag = delFlag,
         CreateDept = createDept,

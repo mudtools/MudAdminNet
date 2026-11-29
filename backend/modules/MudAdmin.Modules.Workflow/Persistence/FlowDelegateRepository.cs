@@ -1,10 +1,12 @@
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Persistence;
 
 /// <summary>委托代理仓储实现；事务随工作单元传递，生效映射按时间窗与范围在内存收敛</summary>
-public sealed class FlowDelegateRepository(IFreeSql fsql, TimeProvider timeProvider) : IFlowDelegateRepository
+public sealed class FlowDelegateRepository(IFreeSql fsql, TimeProvider timeProvider,
+    IUnitOfWork unitOfWork) : IFlowDelegateRepository
 {
     private static ISelect<FlowDelegation> LiveDelegates(IFreeSql fsql)
         => fsql.Select<FlowDelegation>().Where(a => a.DelFlag == null || a.DelFlag != "1");
@@ -27,7 +29,7 @@ public sealed class FlowDelegateRepository(IFreeSql fsql, TimeProvider timeProvi
 
     public async Task AcquireDelegatorLockAsync(long delegatorId, CancellationToken ct = default)
     {
-        if (fsql.Ado.TransactionCurrentThread is null)
+        if (!unitOfWork.IsActive)
         {
             throw new InvalidOperationException("委托写入必须在事务内执行，才能串行化时间窗校验");
         }

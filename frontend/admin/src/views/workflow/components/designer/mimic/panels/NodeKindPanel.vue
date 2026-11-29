@@ -19,6 +19,7 @@ import {
   extText,
   FIELD_PERMISSION_EXT_CODE,
   firstFieldError,
+  formBindingSummary,
   initExtDefaults,
   joinListenerPath,
   joinListenerType,
@@ -45,6 +46,7 @@ const emit = defineEmits<{ done: [] }>();
 
 const editor = useFlowEditor();
 const selection = editor.selection;
+const fieldDescriptors = computed(() => editor.fieldDescriptors.value);
 
 const step = computed(() => {
   if (selection.value.type !== 'step') return null;
@@ -74,8 +76,8 @@ const nameError = computed(() =>
 const permissionError = computed(() =>
   firstFieldError(editor.issues.value, stepId.value, 'permissionFlag'),
 );
-const formPathError = computed(() =>
-  firstFieldError(editor.issues.value, stepId.value, 'formPath'),
+const formBindingError = computed(() =>
+  firstFieldError(editor.issues.value, stepId.value, 'formBinding'),
 );
 const automationError = computed(() =>
   firstFieldError(editor.issues.value, stepId.value, 'automation'),
@@ -107,11 +109,6 @@ const subProcessOutputError = computed(() =>
 const name = computed({
   get: () => step.value?.name ?? '',
   set: (value: string) => commitStep((target) => (target.name = value)),
-});
-
-const formPath = computed({
-  get: () => step.value?.formPath ?? '',
-  set: (value: string) => commitStep((target) => (target.formPath = value)),
 });
 
 const codeDraft = ref('');
@@ -148,31 +145,46 @@ const subProcessVersion = subProcessField('SubProcessVersion');
 const subProcessInput = subProcessField('SubProcessInput');
 const subProcessOutput = subProcessField('SubProcessOutput');
 
-type FormMode = 'business' | 'follow' | 'online';
+type FormMode = 'business' | 'follow' | 'none' | 'online';
 
 const formMode = computed<FormMode>(() => {
-  if (step.value?.formCustom === 'Y') return 'online';
-  if (step.value?.formCustom === 'N') return 'business';
-  return 'follow';
+  const binding = step.value?.formBinding;
+  if (binding === undefined) return 'follow';
+  if (binding === null || binding.kind === 'NONE') return 'none';
+  return binding.kind === 'ONLINE' ? 'online' : 'business';
+});
+const defaultOnlineBinding = computed(() => {
+  const binding = editor.document.value.formBinding;
+  return binding?.kind === 'ONLINE' ? binding : null;
 });
 const formModeOptions = computed(() => [
   { label: '跟随流程', value: 'follow' },
   { label: '业务表单', value: 'business' },
   {
-    label: '在线表单（沿用流程默认表单）',
+    label: '在线表单（沿用流程默认精确版本）',
     value: 'online',
-    disabled: editor.document.value.formCustom !== 'Y',
+    disabled: defaultOnlineBinding.value === null,
   },
+  { label: '无表单', value: 'none' },
 ]);
-const publishedFormOptions = computed(() => {
-  const id = editor.document.value.formPath;
-  return editor.document.value.formCustom === 'Y' && id
-    ? [{ label: '流程默认在线表单', value: id }]
-    : [];
+const businessRoute = computed({
+  get: () =>
+    step.value?.formBinding?.kind === 'BUSINESS'
+      ? step.value.formBinding.route
+      : '',
+  set: (value: string) =>
+    commitStep((target) => {
+      target.formBinding = { kind: 'BUSINESS', route: value.trim() };
+    }),
 });
 
 function changeFormMode(value: unknown) {
-  if (value === 'follow' || value === 'business' || value === 'online') {
+  if (
+    value === 'follow' ||
+    value === 'none' ||
+    value === 'business' ||
+    value === 'online'
+  ) {
     setFormMode(value);
   }
 }
@@ -180,18 +192,23 @@ function changeFormMode(value: unknown) {
 function setFormMode(mode: FormMode) {
   commitStep((target) => {
     if (mode === 'follow') {
-      target.formCustom = '';
-      target.formPath = '';
+      delete target.formBinding;
       return;
     }
-    target.formCustom = mode === 'business' ? 'N' : 'Y';
+    if (mode === 'none') {
+      target.formBinding = null;
+      return;
+    }
     if (mode === 'online') {
-      target.formPath = editor.document.value.formPath ?? '';
+      const binding = editor.document.value.formBinding;
+      if (binding?.kind === 'ONLINE') target.formBinding = { ...binding };
       return;
     }
-    if (/^\d+$/.test(target.formPath ?? '')) {
-      target.formPath = '';
-    }
+    const current = target.formBinding;
+    target.formBinding = {
+      kind: 'BUSINESS',
+      route: current?.kind === 'BUSINESS' ? current.route : '',
+    };
   });
 }
 
@@ -613,30 +630,29 @@ defineExpose({ validate });
           />
           <Input
             v-if="formMode === 'business'"
-            v-model:value="formPath"
+            v-model:value="businessRoute"
             size="small"
             placeholder="业务表单路由，如 /workflow/leave"
             :disabled="editor.disabled"
-            :status="formPathError ? 'error' : undefined"
+            :status="formBindingError ? 'error' : undefined"
           />
-          <Select
-            v-if="formMode === 'online'"
-            v-model:value="formPath"
-            size="small"
-            :options="publishedFormOptions"
-            :disabled="editor.disabled"
-            show-search
-            allow-clear
-            placeholder="选择已发布的在线表单"
-          />
+          <span
+            v-if="formMode === 'online' && defaultOnlineBinding"
+            class="text-muted-foreground text-xs"
+          >
+            {{ formBindingSummary(defaultOnlineBinding) }}
+          </span>
           <span
             v-if="formMode === 'follow'"
             class="text-muted-foreground text-xs"
           >
             使用流程定义级表单绑定
           </span>
-          <span v-if="formPathError" class="text-xs text-red-500">
-            {{ formPathError }}
+          <span v-if="formMode === 'none'" class="text-muted-foreground text-xs">
+            此节点不绑定表单
+          </span>
+          <span v-if="formBindingError" class="text-xs text-red-500">
+            {{ formBindingError }}
           </span>
         </div>
         <div class="flex flex-col gap-1">
@@ -662,6 +678,7 @@ defineExpose({ validate });
           <span class="text-muted-foreground text-xs">字段级表单权限</span>
           <FieldPermissionEditor
             v-model="fieldPermissions"
+            :field-descriptors="fieldDescriptors"
             :disabled="editor.disabled"
           />
         </div>

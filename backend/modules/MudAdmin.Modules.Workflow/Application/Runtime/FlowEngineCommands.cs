@@ -457,6 +457,7 @@ public sealed class FlowStartBoValidator : FluentValidation.AbstractValidator<Fl
     public FlowStartBoValidator()
     {
         RuleFor(x => x.BusinessId).NotEmpty().WithMessage("业务id不能为空");
+        RuleFor(x => x.ExpectedRevision).NotEmpty().WithMessage("期望设计修订号不能为空");
         RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.FlowCode) || x.DefinitionId.HasValue)
             .WithMessage("流程编码与流程定义id不能同时为空");
     }

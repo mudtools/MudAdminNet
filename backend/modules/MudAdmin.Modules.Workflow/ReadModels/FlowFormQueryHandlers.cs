@@ -1,9 +1,13 @@
+using System.Globalization;
+
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Definitions;
+using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -104,14 +108,38 @@ public sealed class GetFlowFormVersionHistoryQueryHandler(IFlowFormRepository fo
 
 /// <summary>表单字段元数据 Handler（解析工作版本 rule，供字段权限下拉）</summary>
 public sealed class GetFlowFormFieldsQueryHandler(IFlowFormRepository forms)
-    : IQueryHandler<GetFlowFormFieldsQuery, IReadOnlyList<FlowFormFieldVo>>
+    : IQueryHandler<GetFlowFormFieldsQuery, IReadOnlyList<WorkflowFieldDescriptor>>
 {
-    public async ValueTask<IReadOnlyList<FlowFormFieldVo>> Handle(GetFlowFormFieldsQuery query,
+    public async ValueTask<IReadOnlyList<WorkflowFieldDescriptor>> Handle(GetFlowFormFieldsQuery query,
         CancellationToken cancellationToken)
     {
         var form = await forms.GetAsync(query.Id, cancellationToken) ?? throw new ServiceException("表单不存在");
-        var version = await forms.GetWorkingVersionAsync(form.Id, cancellationToken);
-        return WorkflowFormRuleValidator.ExtractFields(version?.FormContent);
+        var version = query.VersionId is { } versionId
+            ? await forms.GetVersionAsync(versionId, cancellationToken)
+            : await forms.GetWorkingVersionAsync(form.Id, cancellationToken);
+        if (version is not null && version.FormId != form.Id)
+        {
+            throw new DomainException("表单版本不属于该表单");
+        }
+        return WorkflowFormFieldDescriptorBuilder.Build(version?.FormContent);
+    }
+}
+
+/// <summary>按表头与版本主键读取设计内容，拒绝跨表单版本。</summary>
+public sealed class GetFlowFormVersionDesignQueryHandler(IFlowFormRepository forms)
+    : IQueryHandler<GetFlowFormVersionDesignQuery, WorkflowFormDesignVo>
+{
+    public async ValueTask<WorkflowFormDesignVo> Handle(GetFlowFormVersionDesignQuery query,
+        CancellationToken cancellationToken)
+    {
+        var form = await forms.GetAsync(query.FormId, cancellationToken) ?? throw new ServiceException("表单不存在");
+        var version = await forms.GetVersionAsync(query.VersionId, cancellationToken)
+                      ?? throw new ServiceException("表单版本不存在");
+        if (version.FormId != form.Id)
+        {
+            throw new DomainException("表单版本不属于该表单");
+        }
+        return WorkflowFormDesignMapper.Map(form, version);
     }
 }
 
@@ -152,17 +180,26 @@ public sealed class GetStartableFormDefinitionsQueryHandler(
             return [];
         }
 
-        var formIds = authorized.Where(item => item.Binding.IsOnline)
+var formIds = authorized.Where(item => item.Binding.IsOnline)
             .Select(item => item.Binding.FormId!.Value).Distinct().ToArray();
+        var versionIds = authorized.Where(item => item.Binding.IsOnline)
+            .Select(item => item.Binding.FormVersionId!.Value).Distinct().ToArray();
         var forms = formIds.Length == 0
             ? []
             : await fsql.Select<FlowForm>()
                 .Where(a => formIds.Contains(a.Id) && (a.DelFlag == null || a.DelFlag != "1"))
                 .ToListAsync(cancellationToken);
         var formMap = forms
-            .Where(form => form.IsPublish == FlowForm.Published && form.FormType == FlowForm.TypeInternal)
+            .Where(form => form.FormType == FlowForm.TypeInternal)
             .ToDictionary(form => form.Id);
-        var categoryNames = formIds.Length == 0
+        var versions = versionIds.Length == 0
+            ? []
+            : await fsql.Select<FlowFormVersionRecord>()
+                .Where(version => versionIds.Contains(version.Id)
+                                  && version.IsPublish != FlowFormVersionRecord.Draft)
+                .ToListAsync(cancellationToken);
+        var versionMap = versions.ToDictionary(version => version.Id);
+        var categoryNames = formMap.Count == 0
             ? new Dictionary<long, string>()
             : (await fsql.Select<FlowFormCategory>()
                 .Where(a => a.DelFlag == null || a.DelFlag != "1")
@@ -170,7 +207,11 @@ public sealed class GetStartableFormDefinitionsQueryHandler(
                 .ToDictionary(item => item.CategoryId, item => item.CategoryName);
 
         return authorized
-            .Where(item => item.Binding.IsBusiness || formMap.ContainsKey(item.Binding.FormId!.Value))
+            .Where(item => item.Binding.IsBusiness
+                           || (formMap.ContainsKey(item.Binding.FormId!.Value)
+                               && item.Binding.FormVersionId is { } versionId
+                               && versionMap.TryGetValue(versionId, out var version)
+                               && version.FormId == item.Binding.FormId))
             .Select(item =>
             {
                 var form = item.Binding.IsOnline ? formMap[item.Binding.FormId!.Value] : null;
@@ -182,6 +223,9 @@ public sealed class GetStartableFormDefinitionsQueryHandler(
                     Category = item.Definition.Category,
                     Version = item.Definition.Version,
                     FormId = item.Binding.IsOnline ? item.Binding.FormId : null,
+                    FormVersionId = item.Binding.IsOnline ? item.Binding.FormVersionId!.Value : 0,
+                    FormBinding = item.Binding.IsOnline ? WorkflowFormBindingMapper.ToDto(item.Binding) : null,
+                    DesignRevision = item.Definition.DesignRevision.ToString(CultureInfo.InvariantCulture),
                     FormType = item.Binding.IsOnline ? FlowForm.TypeInternal : FlowForm.TypeBusiness,
                     FormPath = item.Binding.IsBusiness ? item.Binding.Route : null,
                     FormName = form?.FormName,
@@ -193,7 +237,6 @@ public sealed class GetStartableFormDefinitionsQueryHandler(
                 };
             }).ToList();
     }
-
 }
 
 /// <summary>按指定已发布定义读取发起表单，内容始终取表单当前发布版本。</summary>
@@ -232,13 +275,17 @@ public sealed class GetStartableDefinitionFormQueryHandler(
 
         var form = await forms.GetAsync(binding.FormId!.Value, cancellationToken)
                    ?? throw new DomainException("流程绑定的表单不存在");
-        if (form.IsPublish != FlowForm.Published || form.FormType != FlowForm.TypeInternal)
+        if (form.FormType != FlowForm.TypeInternal)
         {
-            throw new DomainException("流程绑定的表单未发布");
+            throw new DomainException("流程绑定的是业务表单");
         }
 
-        var version = await forms.GetCurrentVersionAsync(form, cancellationToken)
-                      ?? throw new DomainException("流程绑定的表单没有发布版本");
+        var version = await forms.GetVersionAsync(binding.FormVersionId!.Value, cancellationToken)
+                      ?? throw new DomainException("流程绑定的精确表单版本不存在");
+        if (version.FormId != form.Id || version.IsPublish == FlowFormVersionRecord.Draft)
+        {
+            throw new DomainException("流程绑定的精确表单版本尚未发布");
+        }
         return DesignerDefaults.MapForm(form, version);
     }
 }

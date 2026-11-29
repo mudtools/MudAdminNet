@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Web;
@@ -17,16 +18,19 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 [Authorize]
 public sealed class FlowDesignerController(IMediator mediator) : ControllerBase
 {
-    /// <summary>保存流程定义（POST /workflow/designer/save-json；onlyNodeSkip 走请求头，源端契约一致）</summary>
+    /// <summary>组合保存流程定义与表单草稿。</summary>
     [OperLog("流程设计器", BusinessType.Update, Action = "保存流程设计", Target = "流程定义")]
     [HttpPost("save-json")]
     [RequirePermission("workflow:definition:edit")]
-    public async Task<R<object?>> SaveJson([FromBody] DefJson body,
-        [FromHeader(Name = "onlyNodeSkip")] bool onlyNodeSkip, CancellationToken ct)
-    {
-        await mediator.Send(new SaveDesignerDefinitionCommand(body, onlyNodeSkip), ct);
-        return R.Ok();
-    }
+    public async Task<R<DesignerSaveVo>> SaveJson([FromBody] DesignerSaveBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new SaveDesignerDefinitionCommand(body), ct));
+
+    /// <summary>设计器只读预检，不创建表单草稿或改写定义。</summary>
+    [OperLog("流程设计器", BusinessType.Query, Action = "校验流程设计", Target = "流程定义")]
+    [HttpPost("validate")]
+    [RequirePermission("workflow:definition:query")]
+    public async Task<R<DesignerValidationVo>> Validate([FromBody] DesignerSaveBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ValidateDesignerDefinitionQuery(body), ct));
 
     /// <summary>读取流程定义（GET /workflow/designer/query-def；无 id 时返回新建草稿）</summary>
     [OperLog("流程设计器", BusinessType.Query, Action = "查询流程定义草稿", Target = "流程定义")]

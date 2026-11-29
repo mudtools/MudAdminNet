@@ -12,11 +12,20 @@ public interface IFlowDefinitionRepository
     /// <summary>按主键加载定义</summary>
     Task<FlowDefinition?> GetAsync(long id, CancellationToken ct = default);
 
+    /// <summary>事务内锁定并加载定义；SQLite 通过写锁兼容行锁语义</summary>
+    Task<FlowDefinition?> GetForUpdateAsync(long id, CancellationToken ct = default);
+
+    /// <summary>事务内锁定同一流程编码的全部版本，串行化版本生成与发布切换</summary>
+    Task LockFlowCodeAsync(string flowCode, CancellationToken ct = default);
+
     /// <summary>按主键批量加载定义</summary>
     Task<IReadOnlyList<FlowDefinition>> GetByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
 
     /// <summary>按流程编码加载全部版本（版本号计算与发布互斥的依据）</summary>
     Task<IReadOnlyList<FlowDefinition>> GetByFlowCodeAsync(string flowCode, CancellationToken ct = default);
+
+    /// <summary>按流程编码加载最新已发布且激活的定义；无可用定义时返回 null</summary>
+    Task<FlowDefinition?> GetLatestStartableByFlowCodeAsync(string flowCode, CancellationToken ct = default);
 
     /// <summary>加载定义的全部节点（按主键升序，即设计器保存顺序）</summary>
     Task<IReadOnlyList<FlowNode>> GetNodesAsync(long definitionId, CancellationToken ct = default);
@@ -42,10 +51,10 @@ public interface IFlowDefinitionRepository
     /// <summary>新增定义（主键由持久化层雪花算法回填）</summary>
     Task AddAsync(FlowDefinition definition, CancellationToken ct = default);
 
-    /// <summary>整行更新定义（调用方先合并未提交字段，等价源 MyBatis-Plus updateById 的非空更新语义）</summary>
+    /// <summary>按实体携带的 DesignRevision 执行 CAS 更新；成功递增 revision，冲突抛并发异常</summary>
     Task<bool> UpdateAsync(FlowDefinition definition, CancellationToken ct = default);
 
-    /// <summary>批量更新发布状态（0未发布 1已发布 9已失效）</summary>
+    /// <summary>批量更新发布状态；仅实际发生变化的行递增 DesignRevision</summary>
     Task<int> UpdatePublishStatusAsync(IReadOnlyCollection<long> ids, int publishStatus,
         CancellationToken ct = default);
 

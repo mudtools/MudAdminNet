@@ -22,8 +22,7 @@ describe('版本结构对比', () => {
         name: '初审',
         permissionFlag: ['1'],
         collaborativeWay: 'or',
-        formCustom: 'N',
-      },
+              },
     ];
     const target = docWith('V2');
     target.steps = [
@@ -33,16 +32,14 @@ describe('版本结构对比', () => {
         name: '初审',
         permissionFlag: ['1'],
         collaborativeWay: 'or',
-        formCustom: 'N',
-      },
+              },
       {
         kind: 'approval',
         id: 'b',
         name: '复审',
         permissionFlag: ['2'],
         collaborativeWay: 'or',
-        formCustom: 'N',
-      },
+              },
     ];
 
     const diff = diffDocuments(base, target);
@@ -62,7 +59,6 @@ describe('版本结构对比', () => {
       name: '初审',
       permissionFlag: ['1'],
       collaborativeWay: 'or' as const,
-      formCustom: 'N' as const,
     };
     base.steps = [step];
     target.steps = [{ ...step, permissionFlag: ['2'], name: '初审（改）' }];
@@ -298,6 +294,81 @@ describe('版本结构对比', () => {
     expect(labels).toContain('分支类型变更');
     expect(labels.some((label) => label.startsWith('分支名称变更'))).toBe(true);
     expect(labels.some((label) => label.startsWith('规则赋值变更'))).toBe(true);
+  });
+
+  it('精确表单版本、FormDesign 与业务描述符参与流程差异', () => {
+    const base = docWith('V1');
+    base.formBinding = { formId: '88', formVersionId: 'v1', kind: 'ONLINE' };
+    base.formDesign = {
+      formId: '88',
+      formVersionId: 'v1',
+      version: 1,
+      status: 1,
+      schema: '{"rule":[{"field":"amount"}]}',
+    };
+    const target = docWith('V1');
+    target.formBinding = { formId: '88', formVersionId: 'v2', kind: 'ONLINE' };
+    target.formDesign = {
+      ...base.formDesign,
+      formVersionId: 'v2',
+      version: 2,
+      schema: { rule: [{ field: 'amount', title: '金额' }] },
+    };
+    const labels = diffDocuments(base, target).flow.map((item) => item.label);
+    expect(labels).toContain('表单');
+    expect(labels).toContain('表单设计');
+
+    target.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+    target.startExt = {
+      BusinessFormDescriptor: {
+        schemaVersion: 1,
+        engine: 'business-descriptor',
+        route: '/workflow/leave',
+        fields: [],
+      },
+    };
+    expect(
+      diffDocuments(base, target).flow.map((item) => item.label),
+    ).toContain('业务表单描述符');
+  });
+
+  it('节点跟随绑定与显式无表单可区分，精确版本变化可识别', () => {
+    const base = docWith('V1');
+    const target = docWith('V1');
+    const step: ApprovalStep = {
+      kind: 'approval',
+      id: 'a',
+      name: '审批',
+      permissionFlag: ['role:1'],
+      collaborativeWay: 'or',
+    };
+    base.steps = [step];
+    target.steps = [{ ...step, formBinding: null }];
+    expect(diffDocuments(base, target).nodes[0]?.changes).toContainEqual({
+      type: 'changed',
+      label: '表单',
+      before: '跟随流程表单',
+      after: '无表单',
+    });
+
+    base.steps = [
+      {
+        ...step,
+        formBinding: { formId: '88', formVersionId: 'v1', kind: 'ONLINE' },
+      },
+    ];
+    target.steps = [
+      {
+        ...step,
+        formBinding: { formId: '88', formVersionId: 'v2', kind: 'ONLINE' },
+      },
+    ];
+    expect(diffDocuments(base, target).nodes[0]?.changes).toContainEqual({
+      type: 'changed',
+      label: '表单',
+      before: '在线表单：88 / v1',
+      after: '在线表单：88 / v2',
+    });
   });
 
   it('损坏的自动化原文仍参与版本比较', () => {

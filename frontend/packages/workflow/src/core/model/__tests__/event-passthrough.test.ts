@@ -13,6 +13,7 @@ function definitionWithTimerBoundary(): DefJson {
     flowCode: 'event_demo',
     flowName: '事件流程',
     modelValue: 'MIMIC',
+    formBinding: null,
     nodeList: [
       {
         nodeCode: 'start',
@@ -73,6 +74,7 @@ describe('事件字段透传（W-04）', () => {
 
   it('保存兜底应把设计器丢弃的事件字段按 nodeCode 合并回来', () => {
     const original: DefJson = {
+      formBinding: null,
       nodeList: [
         {
           attachedToNodeCode: 'review',
@@ -86,6 +88,7 @@ describe('事件字段透传（W-04）', () => {
     };
     // 模拟设计器丢失四字段后的序列化结果
     const serialized: DefJson = {
+      formBinding: null,
       nodeList: [{ nodeCode: 'review', skipList: [] }],
     };
 
@@ -101,12 +104,14 @@ describe('事件字段透传（W-04）', () => {
 
   it('保存兜底不应覆盖设计器显式写入的值，也不应给新节点凭空补事件', () => {
     const original: DefJson = {
+      formBinding: null,
       nodeList: [
         { eventType: 'TIMER_CATCH', nodeCode: 'review', skipList: [] },
         { eventType: 'MESSAGE_CATCH', nodeCode: 'removed', skipList: [] },
       ],
     };
     const serialized: DefJson = {
+      formBinding: null,
       nodeList: [
         { eventType: 'MESSAGE_BOUNDARY', nodeCode: 'review', skipList: [] },
         { nodeCode: 'brand_new', skipList: [] },

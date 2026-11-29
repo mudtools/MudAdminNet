@@ -212,9 +212,17 @@ public sealed class FlowFormController(
     /// <summary>表单字段元数据（GET /workflow/form/{id}/fields；字段权限下拉与单据动态列共用）</summary>
     [OperLog("表单库", BusinessType.Query, Action = "查询表单字段", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}/fields")]
-    [RequirePermission("workflow:form:query", "workflow:form:data:list")]
-    public async Task<R<IReadOnlyList<FlowFormFieldVo>>> Fields(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetFlowFormFieldsQuery(id), ct));
+    [RequirePermission("workflow:form:query", "workflow:form:data:list", "workflow:definition:query")]
+    public async Task<R<IReadOnlyList<WorkflowFieldDescriptor>>> Fields(long id,
+        [FromQuery] long? versionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormFieldsQuery(id, versionId), ct));
+
+    /// <summary>精确版本内容（GET /workflow/form/{id}/version/{versionId}）</summary>
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单版本内容", Target = "表单版本", TargetRouteKey = "versionId")]
+    [HttpGet("{id:long}/version/{versionId:long}")]
+    [RequirePermission("workflow:form:query", "workflow:definition:query")]
+    public async Task<R<WorkflowFormDesignVo>> Version(long id, long versionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormVersionDesignQuery(id, versionId), ct));
 
     /// <summary>新增表单草稿（POST /workflow/form）</summary>
     [HttpPost]

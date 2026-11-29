@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using MudAdmin.Api.Contracts.Workflow;
+
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -70,7 +72,9 @@ public static partial class WorkflowFormRuleValidator
         }
     }
 
-    private static void WalkFields(JsonElement nodes, string? parent, List<FlowFormFieldVo> result)
+    /// <summary>唯一在线 Schema 描述符遍历：布局 children 不产生数据层级，props.rule 进入子表单。</summary>
+    private static void WalkFields(JsonElement nodes, string? parent, bool insideSubForm,
+        List<WorkflowFieldDescriptor> result)
     {
         foreach (var node in nodes.EnumerateArray())
         {
@@ -78,32 +82,57 @@ public static partial class WorkflowFormRuleValidator
             {
                 continue;
             }
-            var type = node.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : null;
             string? currentPath = parent;
             if (node.TryGetProperty("field", out var fieldElement)
                 && fieldElement.ValueKind == JsonValueKind.String)
             {
                 var field = fieldElement.GetString()!;
                 currentPath = parent is null ? field : $"{parent}.{field}";
-                result.Add(new FlowFormFieldVo
-                {
-                    Field = field,
-                    Path = currentPath,
-                    Title = node.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String
-                        ? title.GetString()
-                        : field,
-                    Type = type,
-                    ServerOwned = string.Equals(type, "billCode", StringComparison.Ordinal)
-                });
+                result.Add(WorkflowFormFieldDescriptorBuilder.Create(node, currentPath, insideSubForm));
             }
             if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
             {
-                WalkFields(children, currentPath, result);
+                WalkFields(children, currentPath, insideSubForm, result);
             }
             if (node.TryGetProperty("props", out var props) && props.ValueKind == JsonValueKind.Object
                 && props.TryGetProperty("rule", out var subRules) && subRules.ValueKind == JsonValueKind.Array)
             {
-                WalkFields(subRules, currentPath, result);
+                WalkFields(subRules, currentPath, true, result);
+            }
+        }
+    }
+
+    internal static IReadOnlyList<WorkflowFieldDescriptor> BuildFieldDescriptors(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+        using var document = ParseDocument(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty("rule", out var rule)
+            || rule.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        return BuildFieldDescriptors(rule);
+    }
+
+    internal static IReadOnlyList<WorkflowFieldDescriptor> BuildFieldDescriptors(JsonElement rule)
+    {
+        var result = new List<WorkflowFieldDescriptor>();
+        WalkFields(rule, null, false, result);
+        return result;
+    }
+
+    internal static void ValidateFieldDescriptors(JsonElement rule)
+    {
+        foreach (var descriptor in BuildFieldDescriptors(rule))
+        {
+            var error = WorkflowFormFieldDescriptorBuilder.ValidateDescriptor(descriptor);
+            if (error is not null)
+            {
+                throw new DomainException($"字段 {descriptor.Path} {error}");
             }
         }
     }

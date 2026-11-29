@@ -1,4 +1,7 @@
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Modules.Workflow.Application.Definitions;
+using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -18,10 +21,10 @@ public sealed record UpdateFlowDefinitionCommand(FlowDefinitionBo Body) : IComma
 /// 发布流程定义（对应源 PUT /workflow/definition/publish/{id}）：
 /// 办理人齐全校验 → 同 flowCode 旧版本按占用情况置失效/未发布 → 自身置已发布。
 /// </summary>
-public sealed record PublishFlowDefinitionCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+public sealed record PublishFlowDefinitionCommand(long Id, PublishFlowDefinitionBo Body) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>取消发布（对应源 PUT /workflow/definition/unPublish/{id}；已被实例使用时禁止）</summary>
-public sealed record UnPublishFlowDefinitionCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+public sealed record UnPublishFlowDefinitionCommand(long Id, string? ExpectedRevision) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>批量删除流程定义（对应源 DELETE /workflow/definition/{ids}）</summary>
 public sealed record DeleteFlowDefinitionCommand(long[] Ids) : ICommand<bool>, ITransactionalCommand;
@@ -47,16 +50,19 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
             throw new DomainException("流程编码不能为空!");
         }
 
-        var siblings = await repository.GetByFlowCodeAsync(body.FlowCode.Trim(), cancellationToken);
+        var flowCode = body.FlowCode.Trim();
+        await repository.LockFlowCodeAsync(flowCode, cancellationToken);
+        var siblings = await repository.GetByFlowCodeAsync(flowCode, cancellationToken);
         var definition = new FlowDefinition
         {
-            FlowCode = body.FlowCode.Trim(),
+            FlowCode = flowCode,
             FlowName = body.FlowName ?? string.Empty,
             // 设计器模型只有 MIMIC 一种；非 MIMIC 入参由 FlowDefinitionBoValidator 显式拒绝
             ModelValue = WorkflowConstants.DesignerModelMimic,
             Category = body.Category,
             Version = FlowDefinitionRules.NextVersion(siblings.Select(d => ((string?)d.Version, d.CreateTime))),
             IsPublish = WorkflowPublishStatus.Unpublished,
+            DesignRevision = 0,
             ListenerType = body.ListenerType,
             ListenerPath = body.ListenerPath,
             Ext = body.Ext
@@ -69,7 +75,8 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
         var (nodes, skips) = FlowSkeleton.Build(definition.Id);
         FlowDefinitionRules.Structure(definition, nodes, skips);
         WorkflowNodeTimeout.EnsureNodesValid(nodes);
-        FlowDefinitionBinding.ApplyDefaultBinding(nodes, skips, body.FormCustom, body.FormPath);
+        FlowDefinitionBinding.ApplyDefaultBinding(nodes, skips,
+            body.FormBinding is null ? null : WorkflowFormBindingMapper.Parse(body.FormBinding));
         await repository.AddNodesAsync(nodes, cancellationToken);
         await repository.AddSkipsAsync(skips, cancellationToken);
         return definition.Id;
@@ -88,8 +95,12 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
             throw new ServiceException("流程定义id不能为空!");
         }
 
-        var definition = await repository.GetAsync(id, cancellationToken)
+        var expectedRevision = FlowDefinitionRevision.Require(body.ExpectedRevision);
+        var definition = await repository.GetForUpdateAsync(id, cancellationToken)
                          ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
+        FlowDefinitionRevision.Ensure(definition, expectedRevision);
+        definition.EnsureEditable();
+        var formBinding = body.FormBinding is null ? (WorkflowFormBinding?)null : WorkflowFormBindingMapper.Parse(body.FormBinding);
 
         if (!string.IsNullOrWhiteSpace(body.FlowCode))
         {
@@ -118,11 +129,11 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
             definition.Ext = body.Ext;
         }
         var updated = await repository.UpdateAsync(definition, cancellationToken);
-        if (body.FormCustom is not null || body.FormPath is not null)
+        if (formBinding is not null)
         {
             var nodes = await repository.GetNodesAsync(definition.Id, cancellationToken);
             var skips = await repository.GetSkipsAsync(definition.Id, cancellationToken);
-            if (FlowDefinitionBinding.ApplyDefaultBinding(nodes, skips, body.FormCustom, body.FormPath) is { } applyNode)
+            if (FlowDefinitionBinding.ApplyDefaultBinding(nodes, skips, formBinding) is { } applyNode)
             {
                 await repository.UpdateNodeFormBindingAsync([applyNode], cancellationToken);
             }
@@ -135,9 +146,9 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
 internal static class FlowDefinitionBinding
 {
     public static FlowNode? ApplyDefaultBinding(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
-        string? formCustom, string? formPath)
+        WorkflowFormBinding? formBinding)
     {
-        if (formCustom is null && formPath is null)
+        if (formBinding is null)
         {
             return null;
         }
@@ -150,7 +161,7 @@ internal static class FlowDefinitionBinding
         {
             return null;
         }
-        applyNode.FormBinding = WorkflowFormBinding.FromParts(formCustom, formPath).ToStorageJson();
+        applyNode.FormBinding = formBinding.Value.ToStorageJson();
         return applyNode;
     }
 }
@@ -158,11 +169,30 @@ internal static class FlowDefinitionBinding
 /// <summary>发布 Handler（移植源 DefServiceImpl.publish + MudAdmin 办理人前置校验）</summary>
 public sealed class PublishFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
+    IWorkflowDefinitionSemanticValidator semanticValidator,
+    IFlowFormRepository forms,
+    WorkflowFormPublishService formPublisher,
+    ICurrentUser currentUser,
     WorkflowTimerStartService timerStart)
     : ICommandHandler<PublishFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(PublishFlowDefinitionCommand command, CancellationToken cancellationToken)
     {
+        var expectedRevision = FlowDefinitionRevision.Require(command.Body.ExpectedRevision);
+        var initial = await repository.GetAsync(command.Id, cancellationToken)
+                       ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
+
+        // 先锁同编码版本族，再按主键重读；避免两个版本并发发布或版本号校验期间状态漂移
+        await repository.LockFlowCodeAsync(initial.FlowCode, cancellationToken);
+        var definition = await repository.GetForUpdateAsync(command.Id, cancellationToken)
+                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
+        FlowDefinitionRevision.Ensure(definition, expectedRevision);
+        definition.EnsureEditable();
+        if (definition.IsPublish != WorkflowPublishStatus.Unpublished)
+        {
+            throw new DomainException("仅未发布的流程定义可以发布，已发布或已失效定义请复制为新版本");
+        }
+
         var nodes = await repository.GetNodesAsync(command.Id, cancellationToken);
         if (nodes.Count == 0)
         {
@@ -177,12 +207,35 @@ public sealed class PublishFlowDefinitionCommandHandler(
             throw new DomainException($"节点【{string.Join("、", missing)}】未配置办理人!");
         }
 
-        var definition = await repository.GetAsync(command.Id, cancellationToken)
-                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
-
         // 经典画布已移除：发布同样过结构校验（模型归一/拒绝），避免历史 CLASSICS 定义被原样发布回写
         FlowDefinitionRules.Structure(definition, nodes, skips);
         WorkflowNodeTimeout.EnsureNodesValid(nodes);
+        WorkflowFormBinding.EnsureDefinitionOnlineForm(nodes, skips);
+        await semanticValidator.EnsureValidAsync(nodes, skips, cancellationToken);
+
+        var applyNode = nodes.First(item => item.NodeCode == applyNodeCode);
+        var binding = WorkflowFormBinding.ResolveForStart(applyNode);
+        if (binding.IsOnline && binding.FormId is { } formId && binding.FormVersionId is { } formVersionId)
+        {
+            var form = await forms.GetAsync(formId, cancellationToken)
+                       ?? throw new DomainException("流程绑定的表单不存在");
+            var version = await forms.GetVersionAsync(formVersionId, cancellationToken)
+                          ?? throw new DomainException("流程绑定的精确表单版本不存在");
+            if (version.FormId != form.Id || form.FormType != FlowForm.TypeInternal)
+            {
+                throw new DomainException("流程绑定的在线表单版本无效");
+            }
+            if (version.IsDraft())
+            {
+                SaveDesignerDefinitionCommandHandler.RequirePermission(currentUser, "workflow:form:publish");
+                await formPublisher.PublishAsync(formId, formVersionId, command.Body.ExpectedFormContentHash,
+                    cancellationToken);
+            }
+            else if (version.IsPublish is not (FlowFormVersionRecord.Published or FlowFormVersionRecord.Invalid))
+            {
+                throw new DomainException("流程绑定的表单版本状态无效");
+            }
+        }
 
         // 同编码的其他已发布版本：被实例使用过 → 已失效(9)；未使用 → 回退未发布(0)
         var siblings = await repository.GetByFlowCodeAsync(definition.FlowCode, cancellationToken);
@@ -222,8 +275,14 @@ public sealed class UnPublishFlowDefinitionCommandHandler(
 {
     public async ValueTask<bool> Handle(UnPublishFlowDefinitionCommand command, CancellationToken cancellationToken)
     {
-        var definition = await repository.GetAsync(command.Id, cancellationToken)
+        var expectedRevision = FlowDefinitionRevision.Require(command.ExpectedRevision);
+        var definition = await repository.GetForUpdateAsync(command.Id, cancellationToken)
                          ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
+        FlowDefinitionRevision.Ensure(definition, expectedRevision);
+        if (definition.IsPublish != WorkflowPublishStatus.Published)
+        {
+            throw new DomainException("仅已发布的流程定义可以取消发布");
+        }
 
         if (await repository.HasInstanceAsync(definition.Id, cancellationToken))
         {
@@ -307,7 +366,7 @@ public sealed class ActivateFlowDefinitionCommandHandler(
 {
     public async ValueTask<bool> Handle(ActivateFlowDefinitionCommand command, CancellationToken cancellationToken)
     {
-        var definition = await repository.GetAsync(command.Id, cancellationToken)
+        var definition = await repository.GetForUpdateAsync(command.Id, cancellationToken)
                          ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
         if (command.Active)
@@ -345,6 +404,7 @@ public sealed class ActivateFlowDefinitionCommandHandler(
 
 /// <summary>导入 Handler（移植源 importJson → importDef：结构校验通过后一次性落定义/节点/跳转）</summary>
 public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository repository,
+    IWorkflowDefinitionSemanticValidator semanticValidator,
     WorkflowSubProcessGraphValidator subProcessGraph)
     : ICommandHandler<ImportFlowDefinitionCommand, bool>
 {
@@ -367,6 +427,7 @@ public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository
         FlowDefinitionRules.Structure(definition, nodes, skips);
         WorkflowNodeTimeout.EnsureNodesValid(nodes);
         await subProcessGraph.ValidateAsync(definition, nodes, cancellationToken);
+        await semanticValidator.EnsureValidAsync(nodes, skips, cancellationToken);
 
         await repository.AddAsync(definition, cancellationToken);
 

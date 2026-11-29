@@ -2,6 +2,9 @@ import type { ID } from '@/api/common';
 
 import type {
   DefJson,
+  DesignerSaveBo,
+  DesignerSaveVo,
+  DesignerValidationVo,
   ExecuteHandleBody,
   ExecuteHandleQuery,
   FlowExecuteVo,
@@ -14,15 +17,20 @@ import type {
 
 import { runtime } from '@/runtime';
 
-/**
- * 保存流程定义 JSON
- * @param data 定义 JSON
- * @param onlyNodeSkip 仅保存节点跳转（true 时后端只更新 skip 相关数据）
- */
-export function saveDesignerJson(data: DefJson, onlyNodeSkip = false) {
-  return runtime.http.postWithMsg<void>('/workflow/designer/save-json', data, {
-    headers: { onlyNodeSkip: String(onlyNodeSkip) },
-  });
+/** 原子保存流程定义与在线表单草稿。 */
+export function saveDesignerJson(data: DesignerSaveBo) {
+  return runtime.http.postWithMsg<DesignerSaveVo>(
+    '/workflow/designer/save-json',
+    data,
+  );
+}
+
+/** 只读预检，不创建或更新任何流程与表单数据。 */
+export function validateDesignerDefinition(data: DesignerSaveBo) {
+  return runtime.http.post<DesignerValidationVo>(
+    '/workflow/designer/validate',
+    data,
+  );
 }
 
 /**

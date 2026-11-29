@@ -5,6 +5,7 @@ import type {
   FlowFormBo,
   FlowFormCategoryBo,
   FlowFormCategoryTreeVo,
+  FlowFormDesignVo,
   FlowFormFieldVo,
   FlowFormQueryBo,
   FlowFormReferencesVo,
@@ -66,8 +67,17 @@ export function flowFormInfo(id: ID) {
  * 表单字段元数据（字段权限下拉来源）
  * @param id 表单主键
  */
-export function flowFormFields(id: ID) {
-  return runtime.http.get<FlowFormFieldVo[]>(`/workflow/form/${id}/fields`);
+export function flowFormFields(id: ID, versionId?: ID) {
+  return runtime.http.get<FlowFormFieldVo[]>(`/workflow/form/${id}/fields`, {
+    params: versionId === undefined ? undefined : { versionId },
+  });
+}
+
+/** 读取精确表单版本，不读取或改写工作草稿。 */
+export function flowFormVersion(id: ID, versionId: ID) {
+  return runtime.http.get<FlowFormDesignVo>(
+    `/workflow/form/${id}/version/${versionId}`,
+  );
 }
 
 /**

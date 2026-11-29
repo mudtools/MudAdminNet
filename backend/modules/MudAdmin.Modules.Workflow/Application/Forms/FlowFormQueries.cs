@@ -13,8 +13,13 @@ public sealed record GetFlowFormPageQuery(PageQuery Page, FlowFormQueryBo Query)
 /// <summary>表单详情（GET /workflow/form/{id}）</summary>
 public sealed record GetFlowFormQuery(long Id) : IQuery<FlowFormVo?>;
 
-/// <summary>表单字段元数据（GET /workflow/form/{id}/fields；设计器字段权限下拉来源）</summary>
-public sealed record GetFlowFormFieldsQuery(long Id) : IQuery<IReadOnlyList<FlowFormFieldVo>>;
+/// <summary>表单字段元数据（GET /workflow/form/{id}/fields；可指定精确版本）</summary>
+public sealed record GetFlowFormFieldsQuery(long Id, long? VersionId = null)
+    : IQuery<IReadOnlyList<WorkflowFieldDescriptor>>;
+
+/// <summary>精确表单版本内容（GET /workflow/form/{id}/version/{versionId}）</summary>
+public sealed record GetFlowFormVersionDesignQuery(long FormId, long VersionId)
+    : IQuery<WorkflowFormDesignVo>;
 
 /// <summary>表单引用清单（GET /workflow/form/{id}/references；失效/删除前展示与后端同口径）</summary>
 public sealed record GetFlowFormReferencesQuery(long Id) : IQuery<FlowFormReferencesVo>;

@@ -329,6 +329,7 @@ public class DependencyTests
             // 排除编译器生成的闭包/匿名类型（<>c、<>c__DisplayClass 等）：它们不是实体
             .Where(t => t.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is null)
             .Where(t => !typeof(MudAdmin.SharedKernel.Domain.IDomainEvent).IsAssignableFrom(t))
+            .Where(t => t.GetCustomAttribute<MudAdmin.SharedKernel.Domain.NonPersistentDomainTypeAttribute>() is null)
             .ToList();
 
         var missing = domainEntities.Where(e => !configured.Contains(e)).Select(e => e.Name).ToList();

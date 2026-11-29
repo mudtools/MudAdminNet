@@ -211,6 +211,7 @@ public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repositor
         await engine.StartAsync(new FlowStartBo
         {
             FlowCode = TestLeaveCodes.DefaultFlowCode,
+            ExpectedRevision = body.ExpectedRevision,
             BusinessId = TestLeaveCodes.BusinessIdOf(leave.Id),
             BusinessCode = leave.ApplyCode,
             BusinessTitle = $"{leave.LeaveType} {leave.LeaveDays}天",

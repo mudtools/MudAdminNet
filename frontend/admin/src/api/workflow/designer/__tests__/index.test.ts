@@ -13,42 +13,44 @@ import {
   queryDefById,
   queryFlowChart,
   saveDesignerJson,
+  validateDesignerDefinition,
 } from '../index';
 
-const { get, postWithMsg } = vi.hoisted(() => ({
+const { get, post, postWithMsg } = vi.hoisted(() => ({
   get: vi.fn(),
+  post: vi.fn(),
   postWithMsg: vi.fn(),
 }));
 
 vi.mock('@/runtime', () => ({
-  runtime: { http: { get, postWithMsg } },
+  runtime: { http: { get, post, postWithMsg } },
 }));
 
 describe('设计器 api 参数序列化', () => {
   beforeEach(() => {
     get.mockReset();
+    post.mockReset();
     postWithMsg.mockReset();
   });
 
-  it('save-json 默认携带 onlyNodeSkip=false 头', () => {
-    const def = { flowCode: 'demo_leave', nodeList: [] };
-    saveDesignerJson(def as any);
+  it('save-json 原子保存定义与表单组合载荷', () => {
+    const body = {
+      definition: { flowCode: 'demo_leave', nodeList: [] },
+      expectedRevision: '0',
+      form: { mode: 'none' },
+    } as any;
+    saveDesignerJson(body);
     expect(postWithMsg).toHaveBeenCalledWith(
       '/workflow/designer/save-json',
-      def,
-      {
-        headers: { onlyNodeSkip: 'false' },
-      },
+      body,
     );
   });
 
-  it('save-json 仅保存跳转时 onlyNodeSkip=true', () => {
-    saveDesignerJson({ nodeList: [] } as any, true);
-    expect(postWithMsg).toHaveBeenCalledWith(
-      '/workflow/designer/save-json',
-      { nodeList: [] },
-      { headers: { onlyNodeSkip: 'true' } },
-    );
+  it('validate 使用 POST 且不显示成功消息', () => {
+    const body = { definition: { nodeList: [] }, form: { mode: 'none' } } as any;
+    validateDesignerDefinition(body);
+    expect(post).toHaveBeenCalledWith('/workflow/designer/validate', body);
+    expect(postWithMsg).not.toHaveBeenCalled();
   });
 
   it.each([

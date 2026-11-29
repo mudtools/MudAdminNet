@@ -28,6 +28,8 @@ internal static partial class FlowDefinitionProjection
         Category = definition.Category,
         Version = definition.Version,
         IsPublish = definition.IsPublish,
+        DesignRevision = definition.DesignRevision,
+        FormBinding = defaultBinding,
         FormCustom = defaultBinding.FormCustomText,
         FormPath = defaultBinding.FormPathText,
         ActivityStatus = definition.ActivityStatus,

@@ -9,10 +9,13 @@
  * 设计器保存、JSON 模式、运行时渲染共用本模块；任何一方不得绕过校验直接落库。
  */
 
+import type { WorkflowFieldDescriptor } from '@mud/workflow/core';
+
 import {
   CALCULATE_KEYS,
   collectFormulaDefinitions,
   workflowFormControls as controlsManifest,
+  deriveFieldDescriptor,
   validateFormulaExpression,
 } from '@mud/workflow/core';
 
@@ -203,14 +206,8 @@ export interface FormRuleSchema {
   option: Record<string, any>;
 }
 
-export interface FormFieldMeta {
-  field: string;
-  title: string;
-  type: string;
-  path: string;
-  /** 服务端托管字段（单据编号）：值由发起/办理流程生成，客户端不可编辑 */
-  serverOwned?: boolean;
-}
+/** 字段提取统一返回工作流描述符，不再降级为字段名字符串。 */
+export type FormFieldMeta = WorkflowFieldDescriptor;
 
 export type FieldPermission = 'editable' | 'hidden' | 'readonly' | 'required';
 
@@ -767,12 +764,12 @@ function measureValidationValue(value: unknown): number | undefined {
 /** 提取字段元数据（递归 children 与子表单 props.rule，路径用 parent.child） */
 export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
   const result: FormFieldMeta[] = [];
-  const walk = (nodes: any[], parent?: string) => {
+  const walk = (nodes: any[], parent?: string, insideSubForm = false) => {
     if (!Array.isArray(nodes)) {
       return;
     }
     for (const node of nodes) {
-      if (!node || typeof node !== 'object') {
+      if (!node || typeof node !== 'object' || Array.isArray(node)) {
         continue;
       }
       const path =
@@ -782,21 +779,32 @@ export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
             : node.field
           : parent;
       if (typeof node.field === 'string') {
-        result.push({
-          field: node.field,
-          title: typeof node.title === 'string' ? node.title : node.field,
-          type: typeof node.type === 'string' ? node.type : 'input',
-          path: parent ? `${parent}.${node.field}` : node.field,
-          serverOwned: node.type === 'billCode',
-        });
+        result.push(
+          deriveFieldDescriptor(
+            {
+              field: node.field,
+              options: node.options,
+              path,
+              props:
+                node.props &&
+                typeof node.props === 'object' &&
+                !Array.isArray(node.props)
+                  ? node.props
+                  : {},
+              title: typeof node.title === 'string' ? node.title : node.field,
+              type: typeof node.type === 'string' ? node.type : 'input',
+            },
+            { insideSubForm },
+          ),
+        );
       }
       // 布局容器的 children 与子表单的 props.rule 都继承当前累积路径
       if (Array.isArray(node.children)) {
-        walk(node.children, path);
+        walk(node.children, path, insideSubForm);
       }
       const subRules = subRulesOf(node);
       if (subRules) {
-        walk(subRules, path);
+        walk(subRules, path, true);
       }
     }
   };

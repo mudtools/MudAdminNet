@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { FieldPermissionRow } from '@mud/workflow/core';
+import type {
+  FieldPermissionRow,
+  WorkflowFieldDescriptor,
+} from '@mud/workflow/core';
+
+import { computed } from 'vue';
 
 import { Button, Select } from 'antdv-next';
 
@@ -8,14 +13,12 @@ defineOptions({ name: 'FieldPermissionEditor' });
 const props = withDefaults(
   defineProps<{
     disabled?: boolean;
-    /** 在线表单字段选项（来自 /workflow/form/{id}/fields） */
-    fields?: { label: string; value: string }[];
+    /** 当前绑定表单的统一字段描述符目录。 */
+    fieldDescriptors?: readonly WorkflowFieldDescriptor[];
     /** 字段权限行 */
     modelValue: FieldPermissionRow[];
-    /** 服务端托管字段路径（单据编号）：只允许配置隐藏，值始终由服务端生成 */
-    serverOwnedFields?: string[];
   }>(),
-  { disabled: false, fields: () => [], serverOwnedFields: () => [] },
+  { disabled: false, fieldDescriptors: () => [] },
 );
 
 const emit = defineEmits<{
@@ -29,12 +32,14 @@ const defaultModes = [
   { label: '隐藏', value: 'hidden' },
 ];
 
-/** 单据编号等托管字段只开放“隐藏”（其余模式对服务端生成值无意义） */
-function modesOf(field: string) {
-  return props.serverOwnedFields.includes(field)
-    ? [{ label: '隐藏', value: 'hidden' }]
-    : defaultModes;
-}
+const fieldOptions = computed(() =>
+  props.fieldDescriptors
+    .filter((field) => field.permissionable)
+    .map((field) => ({
+      label: `${field.title} (${field.path})`,
+      value: field.path,
+    })),
+);
 
 function addRow() {
   emit('update:modelValue', [
@@ -59,12 +64,12 @@ function updateRow(index: number, patch: Partial<FieldPermissionRow>) {
   );
 }
 
-function changeField(index: number, value: any) {
+function changeField(index: number, value: unknown) {
   const field = String(value ?? '');
-  const mode = props.serverOwnedFields.includes(field)
-    ? 'hidden'
-    : (props.modelValue[index]?.mode ?? 'readonly');
-  updateRow(index, { field, mode });
+  updateRow(index, {
+    field,
+    mode: props.modelValue[index]?.mode ?? 'readonly',
+  });
 }
 </script>
 
@@ -92,9 +97,9 @@ function changeField(index: number, value: any) {
         show-search
         allow-clear
         class="flex-1"
-        placeholder="字段键，如 amount"
+        placeholder="请选择字段"
         :disabled="disabled"
-        :options="fields"
+        :options="fieldOptions"
         @update:value="(value: any) => changeField(index, value)"
       />
       <Select
@@ -102,7 +107,7 @@ function changeField(index: number, value: any) {
         size="small"
         class="w-24"
         :disabled="disabled"
-        :options="modesOf(row.field)"
+        :options="defaultModes"
         @update:value="(value: any) => updateRow(index, { mode: value })"
       />
       <Button

@@ -79,7 +79,9 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowTaskUser>();
         raw.CodeFirst.SyncStructure<FlowHisTask>();
         raw.CodeFirst.SyncStructure<FlowEventWait>();
-        raw.CodeFirst.SyncStructure<SysUser>();
+raw.CodeFirst.SyncStructure<SysUser>();
+        raw.CodeFirst.SyncStructure<FlowToken>();
+        raw.CodeFirst.SyncStructure<FlowCc>();
 
         Seed(raw);
         return Task.CompletedTask;

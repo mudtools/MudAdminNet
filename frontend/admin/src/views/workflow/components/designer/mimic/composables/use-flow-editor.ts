@@ -8,6 +8,7 @@ import type {
   FlowStep,
   InsertKind,
   Selection,
+  WorkflowFieldDescriptor,
 } from '@mud/workflow/core';
 
 import type { ComputedRef, InjectionKey, Ref } from 'vue';
@@ -31,6 +32,8 @@ export interface FlowEditorContext {
   disabled: boolean;
   document: Ref<FlowDocument>;
   errors: ComputedRef<Map<string, string[]>>;
+  /** 当前绑定表单的统一字段描述符目录。 */
+  fieldDescriptors: Ref<readonly WorkflowFieldDescriptor[] | undefined>;
   issues: ComputedRef<FlowIssue[]>;
   nameMap: Ref<Record<string, string>>;
   selection: Ref<Selection>;

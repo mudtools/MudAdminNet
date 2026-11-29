@@ -1,3 +1,4 @@
+using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
@@ -36,7 +37,13 @@ public class FlowDefinitionVo
     /// <summary>是否发布（0未发布 1已发布 9失效）</summary>
     public int IsPublish { get; set; }
 
-    /// <summary>审批表单是否自定义（Y是 N否）</summary>
+    /// <summary>设计修订号；每次成功设计写入递增</summary>
+    public long DesignRevision { get; set; }
+
+    /// <summary>精确表单绑定</summary>
+    public WorkflowFormBinding FormBinding { get; set; }
+
+    /// <summary>审批表单是否自定义（Y是 N否，仅兼容读视图）</summary>
     public string? FormCustom { get; set; }
 
     /// <summary>审批表单路径</summary>
@@ -76,11 +83,11 @@ public class FlowDefinitionBo
     /// <summary>流程分类id</summary>
     public string? Category { get; set; }
 
-    /// <summary>审批表单是否自定义（Y是 N否）</summary>
-    public string? FormCustom { get; set; }
+    /// <summary>定义级结构化表单绑定；缺省表示不修改，NONE 表示显式清除</summary>
+    public WorkflowFormBindingDto? FormBinding { get; set; }
 
-    /// <summary>审批表单路径</summary>
-    public string? FormPath { get; set; }
+    /// <summary>期望设计修订号（全局 JSON 使用字符串；更新写路径必填）</summary>
+    public string? ExpectedRevision { get; set; }
 
     /// <summary>监听器类型</summary>
     public string? ListenerType { get; set; }
@@ -90,4 +97,11 @@ public class FlowDefinitionBo
 
     /// <summary>扩展字段，预留给业务系统使用</summary>
     public string? Ext { get; set; }
+}
+
+/// <summary>取消发布请求；期望修订号用于拒绝过期页面操作</summary>
+public sealed class UnPublishFlowDefinitionBo
+{
+    /// <summary>期望设计修订号（字符串）</summary>
+    public string? ExpectedRevision { get; set; }
 }

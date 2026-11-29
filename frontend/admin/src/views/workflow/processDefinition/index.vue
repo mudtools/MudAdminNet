@@ -203,7 +203,9 @@ async function handleActive(row: any, checked: boolean) {
  * @param row row
  */
 async function handlePublish(row: any) {
-  await workflowDefinitionPublish(row.id);
+  await workflowDefinitionPublish(row.id, {
+    expectedRevision: String(row.designRevision),
+  });
   await query();
 }
 
@@ -243,7 +245,7 @@ function handleEdit(row: any) {
  * @param row row
  */
 async function handleUnPublish(row: any) {
-  await workflowDefinitionUnPublish(row.id);
+  await workflowDefinitionUnPublish(row.id, String(row.designRevision));
   await reload();
 }
 

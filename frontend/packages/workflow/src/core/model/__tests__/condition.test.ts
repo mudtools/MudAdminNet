@@ -87,3 +87,41 @@ describe('condition DSL', () => {
     expect(validateConditionDsl('in@@status|1')).toBe('不支持的条件类型：in');
   });
 });
+
+describe('condition-v1 与条件模型', () => {
+  it('AST 编解码保持类型化比较值与 formData 路径', () => {
+    const raw =
+      'condition-v1@@{"op":"compare","field":"formData.amount","operator":"gt","value":1000}';
+    const parts = parseCondition(raw);
+    expect(parts.type).toBe('condition-v1');
+    expect(parts.variable).toBe('formData.amount');
+    expect(parts.ast).toEqual({
+      field: 'formData.amount',
+      op: 'compare',
+      operator: 'gt',
+      value: 1000,
+    });
+    expect(buildCondition(parts)).toBe(raw);
+    expect(conditionSummary(raw)).toBe('formData.amount > 1000');
+    expect(validateConditionDsl(raw)).toBeNull();
+  });
+
+  it('条件组可往返并生成递归摘要', () => {
+    const raw =
+      'condition-v1@@{"op":"all","children":[{"op":"compare","field":"formData.urgent","operator":"eq","value":true},{"op":"compare","field":"formData.leaveType","operator":"in","value":["annual","sick"]}]}';
+    expect(buildCondition(parseCondition(raw))).toBe(raw);
+    expect(conditionSummary(raw)).toContain('且');
+    expect(conditionSummary(raw)).toContain('formData.urgent = true');
+  });
+
+  it('非法 AST 保留错误类型，不降级成 SpEL', () => {
+    const raw =
+      'condition-v1@@{"op":"compare","field":"formData","operator":"eq","value":1}';
+    const parsed = parseCondition(raw);
+    expect(parsed).toMatchObject({ type: 'condition-v1' });
+    expect(parsed).not.toHaveProperty('ast');
+    expect(conditionSummary(raw)).toBe('条件格式错误');
+    expect(validateConditionDsl(raw)).toContain('路径');
+    expect(buildCondition(parsed)).toBe(raw);
+  });
+});

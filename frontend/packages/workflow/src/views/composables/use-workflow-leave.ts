@@ -15,6 +15,7 @@ import { ref } from 'vue';
 import {
   buildLeaveStartRequest,
   calculateLeaveDays,
+  LEAVE_FLOW_CODE,
 } from '../../core/leave.js';
 import { recordWorkflowStartUsage } from '../../core/start-history.js';
 import { useWorkflowContext } from '../context.js';
@@ -105,8 +106,9 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
     try {
       const definitionId = options.definitionId?.();
       const saved = await save(values);
+      const startContext = await api.task.startContext(LEAVE_FLOW_CODE);
       const workflow = await api.task.startWorkflow(
-        buildLeaveStartRequest(saved, definitionId),
+        buildLeaveStartRequest(saved, startContext),
       );
       if (definitionId) {
         recordWorkflowStartUsage(

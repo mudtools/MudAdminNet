@@ -19,11 +19,7 @@ public sealed class WorkflowStructureArchitectureTests
     /// 存量超限白名单（只减不增）：值为本次登记时的行数。
     /// 文件降到上限以内后必须从白名单移除，否则门禁失败——避免"拆了却忘了摘牌"。
     /// </summary>
-    private static readonly Dictionary<string, int> SizeWhitelist = new(StringComparer.Ordinal)
-    {
-        // 表达式内核：按设计保持单文件（拆分会把词法/语法/求值三态打散），登记为长期豁免而非待办
-        ["Domain/WorkflowCondition.cs"] = 1033
-    };
+    private static readonly Dictionary<string, int> SizeWhitelist = [];
 
     [Fact]
     public void 工作流模块单文件不得超过行数上限且白名单只减不增()

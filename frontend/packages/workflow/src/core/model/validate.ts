@@ -1,3 +1,7 @@
+import type { WorkflowFormBinding } from '@mud/contracts/workflow';
+
+import type { ConditionCompareAst } from '../condition-ast.js';
+import type { WorkflowFieldDescriptor } from '../form-field-descriptor.js';
 import type {
   ApprovalStep,
   BranchStep,
@@ -9,25 +13,33 @@ import type {
 /**
  * 前端结构与业务规则校验（与后端 FlowDefinitionRules 对齐）。
  */
+import { decodeConditionAst, walkConditionAst } from '../condition-ast.js';
+import { parseConditionPath } from '../condition-path.js';
+import {
+  validateBusinessFormDescriptor,
+  validateFormBinding,
+} from '../form-binding.js';
+import { validateFieldDescriptor } from '../form-field-descriptor.js';
 import {
   validateAssignmentExpression,
   validateConditionDsl,
 } from './condition.js';
+import {
+  FIELD_PERMISSION_EXT_CODE,
+  parseFieldPermissions,
+} from './field-permission.js';
 import { branchEndCode, branchStartCode } from './layout.js';
 import { extText } from './summary.js';
+import { SYSTEM_VARIABLE_DESCRIPTORS, SYSTEM_VARIABLES } from './variables.js';
 
 export interface ValidateDocumentOptions {
-  /** 已加载的在线表单字段；业务表单无法读取字段目录时不传，避免误拒合法流程变量。 */
-  decisionFields?: readonly string[];
+  /** 已加载的统一字段描述符；业务表单无目录时不传，避免误拒合法变量。 */
+  fieldDescriptors?: readonly WorkflowFieldDescriptor[];
 }
 
-const BUILTIN_DECISION_FIELDS = new Set([
-  'applicantDeptId',
-  'applicantUserId',
-  'businessId',
-  'initiator',
-  'initiatorDeptId',
-]);
+const BUILTIN_DECISION_FIELDS = new Set(
+  SYSTEM_VARIABLES.map((item) => item.value),
+);
 
 export function validateDocument(
   document: FlowDocument,
@@ -48,20 +60,36 @@ export function validateDocument(
       field: 'flowCode',
     });
   }
-  if (document.formCustom === 'Y') {
-    if (!document.formPath) {
-      issues.push({
-        level: 'error',
-        message: '在线表单必须选择已发布的表单',
-        field: 'formPath',
-      });
-    } else if (!/^\d+$/.test(document.formPath)) {
-      issues.push({
-        level: 'error',
-        message: '在线表单必须选择表单库中的表单，不能填写业务路由',
-        field: 'formPath',
-      });
-    }
+  const bindingError = validateFormBinding(document.formBinding);
+  if (bindingError) {
+    issues.push({
+      level: 'error',
+      message: `定义级表单绑定错误：${bindingError}`,
+      field: 'formBinding',
+    });
+  }
+  validateBindingConsistency(
+    document.applicant.formBinding,
+    document.formBinding,
+    `发起人节点「${document.applicant.name || document.applicant.id}」`,
+    issues,
+    'applicant.formBinding',
+  );
+  const descriptorError =
+    document.startExt?.BusinessFormDescriptor === undefined
+      ? null
+      : validateBusinessFormDescriptor(
+          document.startExt.BusinessFormDescriptor,
+          document.formBinding?.kind === 'BUSINESS'
+            ? document.formBinding.route
+            : undefined,
+        );
+  if (descriptorError) {
+    issues.push({
+      level: 'error',
+      message: `开始节点业务表单描述符错误：${descriptorError}`,
+      field: 'BusinessFormDescriptor',
+    });
   }
   if (!document.applicant.name.trim()) {
     issues.push({
@@ -78,6 +106,26 @@ export function validateDocument(
   ]);
   if (!document.applicant.id) {
     issues.push({ level: 'error', message: '发起人节点编码不能为空' });
+  }
+
+  const descriptorsByPath = new Map<string, WorkflowFieldDescriptor>();
+  for (const descriptor of options.fieldDescriptors ?? []) {
+    const descriptorError = validateFieldDescriptor(descriptor);
+    if (descriptorError) {
+      issues.push({
+        level: 'error',
+        message: `字段描述符错误：${descriptorError}`,
+      });
+      continue;
+    }
+    if (descriptorsByPath.has(descriptor.path)) {
+      issues.push({
+        level: 'error',
+        message: `字段路径重复：${descriptor.path}`,
+      });
+    } else {
+      descriptorsByPath.set(descriptor.path, descriptor);
+    }
   }
 
   let approvalCount = 0;
@@ -146,30 +194,20 @@ export function validateDocument(
       context.preceding.push(step.id);
       return;
     }
-    if (step.formCustom === 'Y') {
-      if (!/^\d+$/.test(step.formPath ?? '')) {
-        issues.push({
-          level: 'error',
-          message: `节点「${step.name || step.id}」选择在线表单时必须指定表单库中的表单`,
-          stepId: step.id,
-          field: 'formPath',
-        });
-      } else if (document.formCustom !== 'Y') {
-        issues.push({
-          level: 'error',
-          message: `节点「${step.name || step.id}」绑定了在线表单，但流程未绑定默认在线表单`,
-          stepId: step.id,
-          field: 'formPath',
-        });
-      } else if (step.formPath !== document.formPath) {
-        issues.push({
-          level: 'error',
-          message: `节点「${step.name || step.id}」绑定的在线表单与流程默认表单不一致，同一流程只能使用一张在线表单`,
-          stepId: step.id,
-          field: 'formPath',
-        });
-      }
-    }
+    validateBindingConsistency(
+      step.formBinding,
+      document.formBinding,
+      `节点「${step.name || step.id}」`,
+      issues,
+      'formBinding',
+      step.id,
+    );
+    validateNodeFieldPermissions(
+      step,
+      descriptorsByPath,
+      issues,
+      options.fieldDescriptors !== undefined,
+    );
     const timeoutError = timeoutActionError(step);
     if (timeoutError) {
       issues.push({
@@ -177,14 +215,6 @@ export function validateDocument(
         message: `节点「${step.name || step.id}」${timeoutError}`,
         stepId: step.id,
         field: 'timeoutAction',
-      });
-    }
-    if (step.formCustom === 'N' && !step.formPath?.trim()) {
-      issues.push({
-        level: 'warning',
-        message: `节点「${step.name || step.id}」未填写业务表单路径`,
-        stepId: step.id,
-        field: 'formPath',
       });
     }
     if (
@@ -274,7 +304,12 @@ export function validateDocument(
       });
     }
     if (step.decision) {
-      validateDecision(step, issues, options.decisionFields);
+      validateDecision(
+        step,
+        issues,
+        descriptorsByPath,
+        options.fieldDescriptors !== undefined,
+      );
     }
     if (mergedToEnd && index < length - 1) {
       issues.push({
@@ -318,6 +353,25 @@ export function validateDocument(
           field: 'condition',
         });
       }
+      const decoded = decodeConditionAst(branch.condition);
+      if (decoded.ast) {
+        walkConditionAst(decoded.ast, (comparison) => {
+          const error = validateComparison(
+            comparison,
+            descriptorsByPath,
+            options.fieldDescriptors !== undefined,
+          );
+          if (error) {
+            issues.push({
+              level: 'error',
+              message: `第 ${branchIndex + 1} 条分支条件错误：${error}`,
+              stepId: step.id,
+              branchId: branch.id,
+              field: 'condition',
+            });
+          }
+        });
+      }
       const conditionKey = (branch.condition ?? '').trim();
       if (conditionKey) {
         if (conditions.has(conditionKey)) {
@@ -340,14 +394,58 @@ export function validateDocument(
   }
 }
 
+/** 节点 undefined 表示跟随；显式在线绑定必须与定义级精确表单版本一致。 */
+function validateBindingConsistency(
+  binding: null | undefined | WorkflowFormBinding,
+  defaultBinding: null | WorkflowFormBinding,
+  label: string,
+  issues: FlowIssue[],
+  field: string,
+  stepId?: string,
+): void {
+  if (binding === undefined) return;
+  const error = validateFormBinding(binding);
+  if (error) {
+    issues.push({
+      level: 'error',
+      message: `${label}表单绑定错误：${error}`,
+      stepId,
+      field,
+    });
+    return;
+  }
+  if (binding?.kind !== 'ONLINE') return;
+  if (defaultBinding?.kind !== 'ONLINE') {
+    issues.push({
+      level: 'error',
+      message: `${label}绑定了在线表单，但流程未绑定默认在线表单`,
+      stepId,
+      field,
+    });
+    return;
+  }
+  if (
+    binding.formId !== defaultBinding.formId ||
+    binding.formVersionId !== defaultBinding.formVersionId
+  ) {
+    issues.push({
+      level: 'error',
+      message: `${label}绑定的在线表单或版本与流程默认绑定不一致，同一流程只能使用一份精确在线表单`,
+      stepId,
+      field,
+    });
+  }
+}
+
 /** 规则集：else 唯一且居末，赋值目标存在且表达式通过安全解析器校验。 */
 function validateDecision(
   step: BranchStep,
   issues: FlowIssue[],
-  decisionFields?: readonly string[],
+  descriptorsByPath: Map<string, WorkflowFieldDescriptor>,
+  hasFieldCatalog: boolean,
 ): void {
-  const fieldSet = decisionFields
-    ? new Set([...BUILTIN_DECISION_FIELDS, ...decisionFields])
+  const fieldSet = hasFieldCatalog
+    ? new Set([...BUILTIN_DECISION_FIELDS, ...descriptorsByPath.keys()])
     : null;
   const label = step.name?.trim() || '规则集';
   const elseIndexes = step.branches
@@ -393,6 +491,17 @@ function validateDecision(
           branchId: branch.id,
           field: 'assignments',
         });
+      } else {
+        const descriptor = descriptorsByPath.get(item.variable.trim());
+        if (descriptor && !descriptor.permissionable) {
+          issues.push({
+            level: 'error',
+            message: `规则集「${label}」${position}的目标字段不可赋值：${item.variable.trim()}`,
+            stepId: step.id,
+            branchId: branch.id,
+            field: 'assignments',
+          });
+        }
       }
       if (!item.expression.trim()) {
         issues.push({
@@ -416,6 +525,125 @@ function validateDecision(
       }
     });
   });
+}
+
+/** AST 比较与描述符的字段、运算符、类型、静态选项一致性校验。 */
+function validateComparison(
+  comparison: ConditionCompareAst,
+  descriptors: Map<string, WorkflowFieldDescriptor>,
+  hasFieldCatalog: boolean,
+): null | string {
+  const path = parseConditionPath(comparison.field);
+  if (!path) return '条件字段路径非法';
+  if (path.root !== 'formData') {
+    if (path.segments.length > 0) return '条件字段路径非法';
+    const descriptor = SYSTEM_VARIABLE_DESCRIPTORS.find(
+      (item) => item.path === comparison.field,
+    );
+    if (!descriptor) return `系统变量不存在：${comparison.field}`;
+    return validateDescriptorComparison(
+      comparison.field,
+      comparison,
+      descriptor,
+    );
+  }
+  if (!hasFieldCatalog) return null;
+  const fieldPath = path.segments
+    .map((segment) =>
+      segment.kind === 'key' ? segment.key : `[${segment.index}]`,
+    )
+    .reduce<string>(
+      (result, segment) =>
+        segment.startsWith('[')
+          ? `${result}${segment}`
+          : result
+            ? `${result}.${segment}`
+            : segment,
+      '',
+    );
+  const descriptor = descriptors.get(fieldPath);
+  if (!descriptor) return `条件字段不存在：${comparison.field}`;
+  return validateDescriptorComparison(fieldPath, comparison, descriptor);
+}
+
+function validateDescriptorComparison(
+  fieldPath: string,
+  comparison: ConditionCompareAst,
+  descriptor: WorkflowFieldDescriptor,
+): null | string {
+  if (!descriptor.conditionable) {
+    return descriptor.unsupportedReason ?? `字段 ${fieldPath} 不支持条件`;
+  }
+  if (!descriptor.allowedOperators.includes(comparison.operator)) {
+    return `字段 ${fieldPath} 不支持运算符 ${comparison.operator}`;
+  }
+  const values = Array.isArray(comparison.value)
+    ? comparison.value
+    : [comparison.value];
+  if (values.some((value) => !matchesDescriptorValue(value, descriptor))) {
+    return `字段 ${fieldPath} 的比较值类型或形状不匹配`;
+  }
+  if (descriptor.options?.length) {
+    const invalid = values.some(
+      (value) =>
+        value !== null &&
+        !descriptor.options?.some(
+          (option) => option.value === value && !option.disabled,
+        ),
+    );
+    if (invalid) return `字段 ${fieldPath} 的比较值不在有效静态选项中`;
+  }
+  return null;
+}
+
+function matchesDescriptorValue(
+  value: unknown,
+  descriptor: WorkflowFieldDescriptor,
+): boolean {
+  switch (descriptor.valueType) {
+    case 'boolean':
+      return typeof value === 'boolean';
+    case 'date':
+    case 'datetime':
+    case 'dept':
+    case 'string':
+    case 'user':
+      return typeof value === 'string';
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value);
+    default:
+      return false;
+  }
+}
+
+function validateNodeFieldPermissions(
+  step: ApprovalStep,
+  descriptors: Map<string, WorkflowFieldDescriptor>,
+  issues: FlowIssue[],
+  hasFieldCatalog: boolean,
+): void {
+  if (!hasFieldCatalog || step.ext?.[FIELD_PERMISSION_EXT_CODE] === undefined)
+    return;
+  for (const row of parseFieldPermissions(
+    step.ext[FIELD_PERMISSION_EXT_CODE],
+  )) {
+    const descriptor = descriptors.get(row.field);
+    if (!descriptor) {
+      issues.push({
+        level: 'error',
+        message: `节点「${step.name || step.id}」字段权限目标不存在：${row.field}`,
+        stepId: step.id,
+        field: FIELD_PERMISSION_EXT_CODE,
+      });
+    } else if (!descriptor.permissionable) {
+      issues.push({
+        level: 'error',
+        message: `节点「${step.name || step.id}」字段不支持权限配置：${row.field}`,
+        stepId: step.id,
+        field: FIELD_PERMISSION_EXT_CODE,
+      });
+    }
+  }
 }
 
 function nodeKindOf(

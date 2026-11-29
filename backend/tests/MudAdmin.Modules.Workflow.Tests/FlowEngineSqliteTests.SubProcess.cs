@@ -300,7 +300,7 @@ public sealed partial class FlowEngineSqliteTests
         using var scope = _provider!.CreateScope();
         var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-        var binding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson();
+        var binding = WorkflowFormBinding.Online(1, 11).ToStorageJson();
         await fsql.Update<FlowNode>().Where(a => a.Id == 621 || a.Id == 622)
             .Set(a => a.FormBinding, binding)
             .ExecuteAffrowsAsync();

@@ -91,16 +91,16 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [RepeatSubmit]
     [RequirePermission("workflow:definition:publish")]
     [OperLog("流程定义", BusinessType.Update, Action = "发布流程定义", Target = "流程定义", TargetRouteKey = "id")]
-    public async Task<R<bool>> Publish(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new PublishFlowDefinitionCommand(id), ct));
+    public async Task<R<bool>> Publish(long id, [FromBody] PublishFlowDefinitionBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new PublishFlowDefinitionCommand(id, body), ct));
 
     /// <summary>取消发布（PUT /workflow/definition/unPublish/{id}；已产生实例时禁止）</summary>
     [HttpPut("unPublish/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:publish")]
     [OperLog("流程定义", BusinessType.Update, Action = "取消发布", Target = "流程定义", TargetRouteKey = "id")]
-    public async Task<R<bool>> UnPublish(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new UnPublishFlowDefinitionCommand(id), ct));
+    public async Task<R<bool>> UnPublish(long id, [FromBody] UnPublishFlowDefinitionBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UnPublishFlowDefinitionCommand(id, body.ExpectedRevision), ct));
 
     /// <summary>批量删除流程定义（DELETE /workflow/definition/{ids}，逗号分隔）</summary>
     [HttpDelete("{ids}")]

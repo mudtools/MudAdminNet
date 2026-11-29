@@ -18,12 +18,12 @@ import {
   listenerList,
   nodeExt,
 } from '@/api/workflow/designer';
-import { flowFormFields } from '@/api/workflow/form';
 import { useVbenModal } from '@/components';
 import {
   buildFieldPermissionMap,
   FIELD_PERMISSION_EXT_CODE,
   firstFieldError,
+  formBindingSummary,
   formatNodeEventLabel,
   initExtDefaults,
   isKnownPermissionCode,
@@ -64,6 +64,7 @@ const emit = defineEmits<{ done: [] }>();
 const editor = useFlowEditor();
 const selection = editor.selection;
 const issues = editor.issues;
+const fieldDescriptors = computed(() => editor.fieldDescriptors.value);
 
 const activeTab = ref('approver');
 
@@ -88,110 +89,98 @@ const name = computed({
   },
 });
 
-const formPath = computed({
-  get: () => step.value?.formPath ?? '',
+type FormMode = 'business' | 'follow' | 'none' | 'online';
+
+/**
+ * 节点表单绑定：
+ * - follow：不写 formBinding，跟随流程定义级绑定
+ * - online：显式复制流程默认在线表单的精确版本
+ * - business：仅写业务 route
+ * - none：显式写 null，不跟随流程表单
+ */
+const formMode = computed<FormMode>(() => {
+  const binding = step.value?.formBinding;
+  if (binding === undefined) return 'follow';
+  if (binding === null || binding.kind === 'NONE') return 'none';
+  return binding.kind === 'ONLINE' ? 'online' : 'business';
+});
+const defaultOnlineBinding = computed(() => {
+  const binding = editor.document.value.formBinding;
+  return binding?.kind === 'ONLINE' ? binding : null;
+});
+const formModeOptions = computed(() => [
+  { label: '跟随流程', value: 'follow' },
+  { label: '业务表单', value: 'business' },
+  {
+    label: '在线表单（沿用流程默认精确版本）',
+    value: 'online',
+    disabled: defaultOnlineBinding.value === null,
+  },
+  { label: '无表单', value: 'none' },
+]);
+const businessRoute = computed({
+  get: () =>
+    step.value?.formBinding?.kind === 'BUSINESS'
+      ? step.value.formBinding.route
+      : '',
   set: (value: string) => {
     const id = stepId.value;
     editor.commit(
       (draft) => {
         const target = findApprovalStep(draft.steps, id);
-        if (target) target.formPath = value;
+        if (target) {
+          target.formBinding = { kind: 'BUSINESS', route: value.trim() };
+        }
       },
-      { historyKey: `approval.formPath.${id}` },
+      { historyKey: `approval.formBinding.route.${id}` },
     );
   },
 });
-
-/**
- * 节点表单绑定三态：
- * - follow：跟随流程定义级绑定（序列化不写 formCustom）
- * - business：业务表单（写 N + 业务路由）
- * - online：在线表单（写 Y + 表单库 id）
- */
-const formMode = computed<'business' | 'follow' | 'online'>(() => {
-  const mode = step.value?.formCustom;
-  if (mode === 'Y') return 'online';
-  if (mode === 'N') return 'business';
-  return 'follow';
-});
-
-const formModeOptions = computed(() => [
-  { label: '跟随流程', value: 'follow' },
-  { label: '业务表单', value: 'business' },
-  {
-    label: '在线表单（沿用流程默认表单）',
-    value: 'online',
-    disabled: editor.document.value.formCustom !== 'Y',
-  },
-]);
-
-const defaultFormId = computed(() =>
-  editor.document.value.formCustom === 'Y'
-    ? (editor.document.value.formPath ?? '')
-    : '',
+const formBindingError = computed(() =>
+  firstFieldError(issues.value, stepId.value, 'formBinding'),
 );
-const publishedFormOptions = computed(() =>
-  defaultFormId.value
-    ? [{ label: '流程默认在线表单', value: defaultFormId.value }]
-    : [],
-);
-const formFieldOptions = ref<{ label: string; value: string }[]>([]);
-const formServerOwnedFields = ref<string[]>([]);
 
-function setFormMode(mode: 'business' | 'follow' | 'online') {
+function setFormMode(mode: FormMode) {
   const id = stepId.value;
   editor.commit(
     (draft) => {
       const target = findApprovalStep(draft.steps, id);
       if (!target) return;
       if (mode === 'follow') {
-        target.formCustom = '';
-        target.formPath = '';
+        delete target.formBinding;
         return;
       }
-      target.formCustom = mode === 'business' ? 'N' : 'Y';
+      if (mode === 'none') {
+        target.formBinding = null;
+        return;
+      }
       if (mode === 'online') {
-        target.formPath = editor.document.value.formPath ?? '';
+        const binding = draft.formBinding;
+        if (binding?.kind === 'ONLINE') {
+          target.formBinding = { ...binding };
+        }
         return;
       }
-      // 切换为业务表单时清空旧表单 id
-      if (/^\d+$/.test(target.formPath ?? '')) {
-        target.formPath = '';
-      }
+      const current = target.formBinding;
+      target.formBinding = {
+        kind: 'BUSINESS',
+        route: current?.kind === 'BUSINESS' ? current.route : '',
+      };
     },
-    { historyKey: `approval.formCustom.${id}` },
+    { historyKey: `approval.formBinding.${id}` },
   );
-  if (mode === 'online' && !editor.document.value.formPath) {
-    return;
-  }
 }
 
-async function loadFields(formId: string) {
-  if (!formId || !/^\d+$/.test(formId)) {
-    formFieldOptions.value = [];
-    formServerOwnedFields.value = [];
-    return;
+function changeFormMode(value: unknown) {
+  if (
+    value === 'follow' ||
+    value === 'none' ||
+    value === 'online' ||
+    value === 'business'
+  ) {
+    setFormMode(value);
   }
-  const fields = await flowFormFields(formId);
-  formFieldOptions.value = (fields ?? [])
-    .filter((field) => field.path)
-    .map((field) => ({
-      label: `${field.title ?? field.path} (${field.path})`,
-      value: field.path!,
-    }));
-  // 单据编号等托管字段只允许配置隐藏
-  formServerOwnedFields.value = (fields ?? [])
-    .filter((field) => field.path && field.serverOwned)
-    .map((field) => field.path!);
 }
-
-watch(
-  () => [formMode.value, defaultFormId.value],
-  ([mode, formId]) => {
-    if (mode === 'online') void loadFields(String(formId ?? ''));
-  },
-  { immediate: true },
-);
 
 const collaborativeWay = computed({
   get: () => step.value?.collaborativeWay ?? 'or',
@@ -940,8 +929,7 @@ function collectPreceding(
         <div class="flex flex-col gap-4 pt-1">
           <FieldPermissionEditor
             v-model="fieldPermissions"
-            :fields="formFieldOptions"
-            :server-owned-fields="formServerOwnedFields"
+            :field-descriptors="fieldDescriptors"
             :disabled="editor.disabled"
           />
           <div class="flex flex-col gap-1">
@@ -963,28 +951,32 @@ function collectPreceding(
               :value="formMode"
               :options="formModeOptions"
               :disabled="editor.disabled"
-              @update:value="(value: any) => setFormMode(value)"
+              @update:value="changeFormMode"
             />
             <Input
               v-if="formMode === 'business'"
-              v-model:value="formPath"
+              v-model:value="businessRoute"
               :disabled="editor.disabled"
+              :status="formBindingError ? 'error' : undefined"
               placeholder="业务表单路由，如 /workflow/leave"
             />
-            <Select
-              v-if="formMode === 'online'"
-              v-model:value="formPath"
-              :options="publishedFormOptions"
-              :disabled="editor.disabled"
-              show-search
-              allow-clear
-              placeholder="选择已发布的在线表单"
-            />
+            <span
+              v-if="formMode === 'online' && defaultOnlineBinding"
+              class="text-muted-foreground text-xs"
+            >
+              {{ formBindingSummary(defaultOnlineBinding) }}
+            </span>
             <span
               v-if="formMode === 'follow'"
               class="text-muted-foreground text-xs"
             >
               使用流程定义级表单绑定
+            </span>
+            <span v-if="formMode === 'none'" class="text-muted-foreground text-xs">
+              此节点不绑定表单
+            </span>
+            <span v-if="formBindingError" class="text-xs text-red-500">
+              {{ formBindingError }}
             </span>
           </div>
 

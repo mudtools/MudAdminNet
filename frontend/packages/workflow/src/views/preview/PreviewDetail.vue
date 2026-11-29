@@ -5,6 +5,7 @@ import { computed } from 'vue';
 
 import {
   collaborativeWayLabel,
+  formBindingSummary,
   formatNodeEventLabel,
   permissionSummary,
   voteSummary,
@@ -83,6 +84,13 @@ const eventText = computed(() =>
 const extKeys = computed(() =>
   props.step?.ext ? Object.keys(props.step.ext).filter(Boolean) : [],
 );
+const stepFormSummary = computed(() =>
+  formBindingSummary(
+    props.step?.formBinding === undefined
+      ? props.document.formBinding
+      : props.step.formBinding,
+  ),
+);
 </script>
 
 <template>
@@ -112,8 +120,8 @@ const extKeys = computed(() =>
           <span>{{ rejectText }}</span>
         </div>
         <div>
-          <span class="text-muted-foreground">表单路径：</span>
-          <span>{{ step.formPath || '流程表单' }}</span>
+          <span class="text-muted-foreground">表单：</span>
+          <span>{{ stepFormSummary }}</span>
         </div>
         <div v-if="step.listenerType">
           <span class="text-muted-foreground">监听器：</span>

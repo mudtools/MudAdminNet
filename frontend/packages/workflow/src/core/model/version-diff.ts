@@ -1,3 +1,5 @@
+import type { WorkflowFormBinding } from '@mud/contracts/workflow';
+
 import type { ApprovalStep, FlowDocument, FlowStep } from './types.js';
 
 /**
@@ -41,7 +43,25 @@ export function diffDocuments(
   const flow: DiffEntry[] = [];
   compareProperty(flow, '流程名称', base.flowName, target.flowName);
   compareProperty(flow, '分类', base.category ?? '', target.category ?? '');
-  compareProperty(flow, '表单', formLabel(base), formLabel(target));
+  compareProperty(flow, '表单', formLabel(base.formBinding), formLabel(target.formBinding));
+  compareProperty(
+    flow,
+    '发起人表单',
+    formLabel(base.applicant.formBinding, true),
+    formLabel(target.applicant.formBinding, true),
+  );
+  compareProperty(
+    flow,
+    '表单设计',
+    stableValue(base.formDesign),
+    stableValue(target.formDesign),
+  );
+  compareProperty(
+    flow,
+    '业务表单描述符',
+    stableValue(base.startExt?.BusinessFormDescriptor),
+    stableValue(target.startExt?.BusinessFormDescriptor),
+  );
   compareProperty(
     flow,
     '流程监听器',
@@ -141,7 +161,12 @@ function diffApproval(before: ApprovalStep, after: ApprovalStep): DiffEntry[] {
     before.rejectTo ?? '',
     after.rejectTo ?? '',
   );
-  compareProperty(changes, '表单', formLabel(before), formLabel(after));
+  compareProperty(
+    changes,
+    '表单',
+    formLabel(before.formBinding, true),
+    formLabel(after.formBinding, true),
+  );
   compareProperty(
     changes,
     '节点监听器',
@@ -372,19 +397,18 @@ function sortSemantic(value: unknown): unknown {
   return value;
 }
 
-function formLabel(document: {
-  formCustom?: '' | 'N' | 'Y';
-  formPath?: string;
-}): string {
-  if (document.formCustom === 'Y') {
-    return document.formPath
-      ? `在线表单：${document.formPath}`
-      : '在线表单（未指定）';
+function formLabel(
+  binding: null | undefined | WorkflowFormBinding,
+  followable = false,
+): string {
+  if (binding === undefined) return followable ? '跟随流程表单' : '无表单';
+  if (binding === null || binding.kind === 'NONE') return '无表单';
+  if (binding.kind === 'BUSINESS') {
+    return binding.route ? `业务表单：${binding.route}` : '业务表单（未指定路由）';
   }
-  if (document.formCustom === 'N') {
-    return document.formPath || '业务表单（未指定路径）';
-  }
-  return '跟随流程表单';
+  return binding.formId && binding.formVersionId
+    ? `在线表单：${binding.formId} / ${binding.formVersionId}`
+    : '在线表单（未指定精确版本）';
 }
 
 function listenerLabel(type?: string, path?: string): string {

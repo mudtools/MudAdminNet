@@ -90,10 +90,18 @@ export interface BackProcessReqData {
   fileId?: string;
 }
 
+export interface WorkflowStartContext {
+  definitionId: number | string;
+  designRevision: string;
+  flowCode: string;
+}
+
 export interface StartWorkFlowReqData {
   businessId?: number | string;
-  /** 存在时优先于 flowCode；雪花 ID 必须保持字符串。 */
-  definitionId?: string;
+/** 存在时优先于 flowCode；雪花 ID 必须保持字符串。 */
+  definitionId?: number | string;
+  /** 发起页加载到的设计修订号；存在时服务端据此做并发校验。 */
+  expectedRevision?: string;
   flowCode?: string;
   variables: Record<string, unknown>;
   businessCode?: string;

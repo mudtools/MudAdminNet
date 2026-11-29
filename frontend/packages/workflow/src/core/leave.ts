@@ -2,6 +2,7 @@ import type {
   LeaveFormValues,
   LeaveVO,
   StartWorkFlowReqData,
+  WorkflowStartContext,
 } from './runtime-types.js';
 
 export const LEAVE_FLOW_CODE = 'demo_leave';
@@ -37,16 +38,39 @@ export function calculateLeaveDays(
 
 export function buildLeaveStartRequest(
   leave: LeaveVO,
+  context: WorkflowStartContext,
+): StartWorkFlowReqData;
+export function buildLeaveStartRequest(
+  leave: LeaveVO,
   definitionId?: string,
+): StartWorkFlowReqData;
+export function buildLeaveStartRequest(
+  leave: LeaveVO,
+  contextOrDefinitionId?: string | WorkflowStartContext,
 ): StartWorkFlowReqData {
-  const normalizedDefinitionId = definitionId?.trim();
+  const context =
+    typeof contextOrDefinitionId === 'object' ? contextOrDefinitionId : undefined;
+  const definitionId = (
+    context?.definitionId ??
+    (typeof contextOrDefinitionId === 'string'
+      ? contextOrDefinitionId
+      : undefined)
+  )
+    ?.toString()
+    .trim();
   return {
     businessId: toLeaveBusinessId(leave.id),
     businessCode: leave.applyCode ?? undefined,
     businessTitle: `请假申请 ${leave.startDate}~${leave.endDate}`,
-    ...(normalizedDefinitionId
-      ? { definitionId: normalizedDefinitionId }
+    ...(definitionId
+      ? { definitionId }
       : { flowCode: LEAVE_FLOW_CODE }),
+    ...(context
+      ? {
+          expectedRevision: context.designRevision,
+          flowCode: context.flowCode || LEAVE_FLOW_CODE,
+        }
+      : {}),
     variables: {
       leaveDays: leave.leaveDays,
       leaveType: leave.leaveType,

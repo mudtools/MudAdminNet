@@ -2,6 +2,7 @@ using System.Collections;
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -35,7 +36,7 @@ public sealed class WorkflowFormAttachmentGuard(
         long userId, bool isAdmin, CancellationToken ct)
     {
         var fields = WorkflowFormRuleValidator.ExtractFields(formContent)
-            .Where(field => string.Equals(field.Type, "upload", StringComparison.Ordinal)
+            .Where(field => string.Equals(field.ControlType, "upload", StringComparison.Ordinal)
                             && !string.IsNullOrWhiteSpace(field.Path))
             .ToArray();
         if (fields.Length == 0)
@@ -82,7 +83,7 @@ public sealed class WorkflowFormAttachmentGuard(
         }
     }
 
-    private static void CollectIds(FlowFormFieldVo field, IReadOnlyDictionary<string, object?>? data,
+    private static void CollectIds(WorkflowFieldDescriptor field, IReadOnlyDictionary<string, object?>? data,
         bool strict, Action<string, long> collect)
     {
         if (data is null || string.IsNullOrWhiteSpace(field.Path))

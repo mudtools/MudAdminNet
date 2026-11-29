@@ -14,6 +14,9 @@ public interface IFlowFormRepository
     /// <summary>按主键加载表单表头（逻辑删除排除）</summary>
     Task<FlowForm?> GetAsync(long id, CancellationToken ct = default);
 
+    /// <summary>事务内锁定表单表头，串行化草稿版本创建与发布</summary>
+    Task<FlowForm?> GetForUpdateAsync(long id, CancellationToken ct = default);
+
     /// <summary>按主键加载版本行</summary>
     Task<FlowFormVersionRecord?> GetVersionAsync(long versionId, CancellationToken ct = default);
 

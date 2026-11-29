@@ -17,6 +17,9 @@ public sealed record GetFlowTaskCopyPageQuery(PageQuery Page, FlowTaskBo Filter)
 /// <summary>任务详情（对应源 GET /workflow/task/getTask/{taskId}）</summary>
 public sealed record GetFlowTaskQuery(long TaskId) : IQuery<FlowTaskVo?>;
 
+/// <summary>按流程编码读取最新可发起定义及设计修订号，供业务发起页提交时校验</summary>
+public sealed record GetFlowStartContextQuery(string FlowCode) : IQuery<FlowStartContextVo>;
+
 /// <summary>任务办理人列表（对应源 GET /workflow/task/currentTaskAllUser/{taskId}）</summary>
 public sealed record GetCurrentTaskUsersQuery(long TaskId) : IQuery<IReadOnlyList<WorkflowTaskUserVo>>;
 

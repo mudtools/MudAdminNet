@@ -80,15 +80,27 @@ internal static class FlowInstanceProjection
             var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
             select = select.Where((fi, fd) => fd.Category != null && categoryIds.Contains(fd.Category));
         }
-        // 在线表单筛选：按实例默认绑定快照精确匹配（与列表「表单」列同口径）；
-        // 选项值只会是表单 id，业务表单路由不参与筛选（比较存储原文，必然不命中）
-        if (!string.IsNullOrWhiteSpace(filter.FormPath))
+        // 在线表单筛选：入参只有 formId，先收集节点上该表单的全部精确版本快照，再匹配实例固化快照。
+        // 业务表单路由不参与在线表单筛选，也不能用缺少版本的旧 JSON 做等值匹配。
+        if (!string.IsNullOrWhiteSpace(filter.FormPath) && long.TryParse(filter.FormPath.Trim(), out var formId))
         {
-            var formPath = filter.FormPath.Trim();
-            var formBinding = long.TryParse(formPath, out var formId)
-                ? new WorkflowFormBinding(WorkflowFormBindingKind.Online, formId, null).ToStorageJson()
-                : formPath;
-            select = select.Where((fi, fd) => fi.FormBinding == formBinding);
+            var nodeBindings = await fsql.Select<FlowNode>()
+                .Where(node => node.DelFlag == null || node.DelFlag != "1")
+                .ToListAsync(node => node.FormBinding, ct);
+            var bindings = nodeBindings
+                .Select(WorkflowFormBinding.FromStorage)
+                .Where(binding => binding.IsOnline && binding.FormId == formId)
+                .Select(binding => binding.ToStorageJson())
+                .Where(binding => binding is not null)
+                .Distinct()
+                .ToArray();
+            select = bindings.Length == 0
+                ? select.Where((fi, fd) => fi.Id == 0)
+                : select.Where((fi, fd) => fi.FormBinding != null && bindings.Contains(fi.FormBinding));
+        }
+        else if (!string.IsNullOrWhiteSpace(filter.FormPath))
+        {
+            select = select.Where((fi, fd) => fi.Id == 0);
         }
 
         return select;

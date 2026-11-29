@@ -66,13 +66,15 @@ public class WorkflowRemediationRegressionTests
         var nodes = new[]
         {
             Node("start", WorkflowNodeType.Start, null),
-            Node("apply", WorkflowNodeType.Between, """{"kind":"ONLINE","formId":7}""")
+            Node("apply", WorkflowNodeType.Between,
+                WorkflowFormBinding.Online(7, 8).ToStorageJson())
         };
         var skips = new[] { Skip("start", "apply") };
 
         Assert.True(WorkflowFormBinding.TryResolveForStart(nodes, skips, out var binding, out var reason));
         Assert.True(binding.IsOnline);
         Assert.Equal(7, binding.FormId);
+        Assert.Equal(8, binding.FormVersionId);
         Assert.Null(reason);
     }
 
@@ -82,7 +84,8 @@ public class WorkflowRemediationRegressionTests
         var nodes = new[]
         {
             Node("start", WorkflowNodeType.Start, null),
-            Node("apply", WorkflowNodeType.Between, """{"kind":"ONLINE","formId":7}""")
+            Node("apply", WorkflowNodeType.Between,
+                WorkflowFormBinding.Online(7, 8).ToStorageJson())
         };
 
         Assert.False(WorkflowFormBinding.TryResolveForStart(nodes, [], out var binding, out var reason));
@@ -93,22 +96,26 @@ public class WorkflowRemediationRegressionTests
     // ---------------- WF-BUG-04：状态拒绝统一为领域异常 ----------------
 
     [Fact]
-    public async Task 表单未发布应抛领域异常()
+    public async Task 表单精确版本未发布应抛领域异常()
     {
         var form = FlowForm.Create("leave_form", "请假表单", FlowForm.TypeInternal, null, null);
+        form.Id = 1;
+        var version = FlowFormVersionRecord.CreateDraft(1, 1, "{}");
+        version.Id = 2;
 
-        var exception = await Assert.ThrowsAsync<DomainException>(() => PrepareAsync(form));
-        Assert.Equal("表单未发布，不能发起", exception.Message);
+        var exception = await Assert.ThrowsAsync<DomainException>(() => PrepareAsync(form, version));
+        Assert.Equal("流程绑定的表单版本尚未发布，不能发起", exception.Message);
     }
 
     [Fact]
-    public async Task 表单已发布但缺少当前版本应抛领域异常()
+    public async Task 表单已发布但精确版本不存在应抛领域异常()
     {
         var form = FlowForm.Create("leave_form", "请假表单", FlowForm.TypeInternal, null, null);
+        form.Id = 1;
         form.MarkPublished(1);
 
-        var exception = await Assert.ThrowsAsync<DomainException>(() => PrepareAsync(form));
-        Assert.Equal("表单未发布，不能发起", exception.Message);
+        var exception = await Assert.ThrowsAsync<DomainException>(() => PrepareAsync(form, null));
+        Assert.Equal("流程绑定的表单版本不存在，不能发起", exception.Message);
     }
 
     // ---------------- S2b-1：超时策略与引擎的契约（返回 true 才由调用方推进） ----------------
@@ -125,7 +132,7 @@ public class WorkflowRemediationRegressionTests
             "autoPass 分支必须返回 true，否则引擎不会关闭待办也不会推进下一节点");
     }
 
-    private static async Task PrepareAsync(FlowForm form)
+    private static async Task PrepareAsync(FlowForm form, FlowFormVersionRecord? version)
     {
         var definition = new FlowDefinition
         {
@@ -135,8 +142,9 @@ public class WorkflowRemediationRegressionTests
             IsPublish = WorkflowPublishStatus.Published,
             ActivityStatus = WorkflowActivityStatus.Active
         };
-        var applyNode = Node("apply", WorkflowNodeType.Between, """{"kind":"ONLINE","formId":1}""");
-        var service = new WorkflowFormStartService(new StubFormRepository(form), null!, null!, null!, null!);
+        var applyNode = Node("apply", WorkflowNodeType.Between,
+            WorkflowFormBinding.Online(1, 2).ToStorageJson());
+        var service = new WorkflowFormStartService(new StubFormRepository(form, version), null!, null!, null!, null!);
 
         await service.PrepareAsync(definition, applyNode, new Dictionary<string, object?>());
     }
@@ -154,16 +162,19 @@ public class WorkflowRemediationRegressionTests
         };
 
     /// <summary>仅实现发起校验用到的两个成员，其余一律视为未使用。</summary>
-    private sealed class StubFormRepository(FlowForm form) : IFlowFormRepository
+    private sealed class StubFormRepository(FlowForm form, FlowFormVersionRecord? version) : IFlowFormRepository
     {
         public Task<FlowForm?> GetAsync(long id, CancellationToken ct = default)
+            => Task.FromResult<FlowForm?>(form);
+
+        public Task<FlowForm?> GetForUpdateAsync(long id, CancellationToken ct = default)
             => Task.FromResult<FlowForm?>(form);
 
         public Task<FlowFormVersionRecord?> GetCurrentVersionAsync(FlowForm source, CancellationToken ct = default)
             => Task.FromResult<FlowFormVersionRecord?>(null);
 
         public Task<FlowFormVersionRecord?> GetVersionAsync(long versionId, CancellationToken ct = default)
-            => throw new NotSupportedException();
+            => Task.FromResult(version?.Id == versionId ? version : null);
 
         public Task<IReadOnlyList<FlowFormVersionRecord>> GetVersionsAsync(long formId,
             CancellationToken ct = default)

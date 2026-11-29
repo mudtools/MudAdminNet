@@ -94,7 +94,7 @@ public class FlowDefinitionRulesTests
                 NodeCode = "apply",
                 NodeName = "申请人",
                 PermissionFlag = "${initiator}",
-                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 1, null).ToStorageJson()
+                FormBinding = WorkflowFormBinding.Online(1, 1001).ToStorageJson()
             },
             new()
             {
@@ -102,7 +102,7 @@ public class FlowDefinitionRulesTests
                 NodeCode = "approve",
                 NodeName = "审批",
                 PermissionFlag = "1",
-                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 2, null).ToStorageJson()
+                FormBinding = WorkflowFormBinding.Online(2, 1002).ToStorageJson()
             },
             Node(WorkflowNodeType.End, "end")
         };
@@ -115,7 +115,7 @@ public class FlowDefinitionRulesTests
 
         var error = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
 
-        Assert.Contains("同一流程只能使用一张在线表单", error.Message);
+        Assert.Contains("同一流程只能使用同一精确表单版本", error.Message);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class FlowDefinitionRulesTests
                 NodeCode = "approve",
                 NodeName = "审批",
                 PermissionFlag = "1",
-                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 1, null).ToStorageJson()
+                FormBinding = WorkflowFormBinding.Online(1, 1001).ToStorageJson()
             },
             Node(WorkflowNodeType.End, "end")
         };

@@ -1,3 +1,5 @@
+using MudAdmin.Modules.Workflow.Domain;
+
 namespace MudAdmin.Modules.Workflow.Dtos;
 
 /// <summary>
@@ -30,11 +32,20 @@ public class DefJson
     /// <summary>是否发布（0未发布 1已发布 9已失效；导出时不输出）</summary>
     public int? IsPublish { get; set; }
 
-    /// <summary>审批表单是否自定义（Y是 N否）</summary>
-    public string? FormCustom { get; set; }
+    /// <summary>定义级结构化表单绑定；存储真源为申请节点绑定</summary>
+    public WorkflowFormBindingDto? FormBinding { get; set; }
 
-    /// <summary>审批表单路径</summary>
-    public string? FormPath { get; set; }
+    /// <summary>设计 revision，使用字符串回传</summary>
+    public string? DesignRevision { get; set; }
+
+    /// <summary>定义真实发布状态</summary>
+    public int? DefinitionStatus { get; set; }
+
+    /// <summary>当前工作设计是否允许修改</summary>
+    public bool? CanEdit { get; set; }
+
+    /// <summary>在线表单精确版本设计载荷</summary>
+    public WorkflowFormDesignVo? FormDesign { get; set; }
 
     /// <summary>监听器类型</summary>
     public string? ListenerType { get; set; }
@@ -103,11 +114,8 @@ public class NodeJson
     /// <summary>监听器路径</summary>
     public string? ListenerPath { get; set; }
 
-    /// <summary>审批表单是否自定义（Y是 N否）</summary>
-    public string? FormCustom { get; set; }
-
-    /// <summary>审批表单路径</summary>
-    public string? FormPath { get; set; }
+    /// <summary>节点结构化表单绑定；空值表示沿用定义默认绑定</summary>
+    public WorkflowFormBindingDto? FormBinding { get; set; }
 
     /// <summary>节点扩展属性（json）</summary>
     public string? Ext { get; set; }

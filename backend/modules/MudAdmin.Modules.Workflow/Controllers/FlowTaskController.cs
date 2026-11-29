@@ -119,6 +119,13 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     public async Task<R<IReadOnlyList<WorkflowTaskUserVo>>> CurrentTaskAllUser(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetCurrentTaskUsersQuery(taskId), ct));
 
+    /// <summary>业务发起上下文（GET /workflow/task/startContext/{flowCode}）</summary>
+    [OperLog("流程任务", BusinessType.Query, Action = "查询流程发起上下文", Target = "流程定义", TargetRouteKey = "flowCode")]
+    [HttpGet("startContext/{flowCode}")]
+    [RequirePermission("workflow:task:edit")]
+    public async Task<R<FlowStartContextVo>> GetStartContext(string flowCode, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowStartContextQuery(flowCode), ct));
+
     /// <summary>发起流程（POST /workflow/task/startWorkFlow；返回实例 id 与申请节点待办 id）</summary>
     [HttpPost("startWorkFlow")]
     [RepeatSubmit]

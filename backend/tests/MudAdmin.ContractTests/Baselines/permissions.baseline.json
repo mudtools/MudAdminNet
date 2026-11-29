@@ -650,6 +650,9 @@
     "FlowTaskController.GetNextNodeList": [
       "workflow:task:list"
     ],
+    "FlowTaskController.GetStartContext": [
+      "workflow:task:edit"
+    ],
     "FlowTaskController.GetTask": [
       "workflow:task:list"
     ],

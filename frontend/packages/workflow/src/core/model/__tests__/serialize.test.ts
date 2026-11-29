@@ -1,9 +1,9 @@
-import type { FlowDocument } from '../types.js';
+import type { ApprovalStep, FlowDocument } from '../types.js';
 
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- 测试夹具已断言结构 */
 import { describe, expect, it } from 'vitest';
 
-import { parseDefinition } from '../parse.js';
+import { FlowParseError, parseDefinition } from '../parse.js';
 import { serializeDocument } from '../serialize.js';
 import { createEmptyDocument } from '../types.js';
 
@@ -18,7 +18,6 @@ function approval(
     name,
     permissionFlag,
     collaborativeWay: 'or',
-    formCustom: 'N',
   };
 }
 
@@ -47,8 +46,7 @@ function documentWithNestedBranch(): FlowDocument {
               permissionFlag: ['role:2'],
               collaborativeWay: 'vote',
               vote: { type: 'ratio', value: '60' },
-              formCustom: 'N',
-            },
+                      },
           ],
         },
         {
@@ -322,7 +320,7 @@ describe('serializeDocument 分支结构', () => {
     doc.steps = [
       {
         ...(approval('a', '经理', ['role:2', 'dept:3']) as any),
-        formPath: 'system/leave/approve',
+        formBinding: { kind: 'BUSINESS', route: '/workflow/leave' },
         listenerType: 'taskListener',
         listenerPath: 'com.demo.LeaveListener',
         ext: { timeout: 'PT12H', ButtonPermissionEnum: ['back', 'file'] },
@@ -382,8 +380,7 @@ describe('serializeDocument 分支结构', () => {
         name: '顺签节点',
         permissionFlag: ['role:1', 'role:2'],
         collaborativeWay: 'sequence',
-        formCustom: 'N',
-      },
+          },
     ];
     const output = serializeDocument(doc);
     const node = output.nodeList.find((item) => item.nodeCode === 's')!;
@@ -402,8 +399,7 @@ describe('serializeDocument 分支结构', () => {
         permissionFlag: ['role:1', 'role:2', 'role:3'],
         collaborativeWay: 'vote',
         vote: { type: 'expression', value: '#{#pass > 1}' },
-        formCustom: 'N',
-      },
+          },
     ];
     const output = serializeDocument(doc);
     const node = output.nodeList.find((item) => item.nodeCode === 'v')!;
@@ -429,13 +425,12 @@ describe('serializeDocument 分支结构', () => {
     expect(node.nodeRatio).toBe('default@@#{#pass > 1}');
   });
 
-  describe('节点表单三态', () => {
-    it('跟随流程：节点不写 formCustom，回退定义级绑定', () => {
+  describe('结构化节点表单绑定', () => {
+    it('跟随流程：节点不写 formBinding，定义级精确绑定独立保留', () => {
       const doc = createEmptyDocument();
       doc.flowCode = 'follow';
       doc.flowName = '跟随流程';
-      doc.formCustom = 'Y';
-      doc.formPath = '88';
+      doc.formBinding = { formId: '88', formVersionId: 'v3', kind: 'ONLINE' };
       doc.steps = [
         {
           kind: 'approval',
@@ -443,27 +438,24 @@ describe('serializeDocument 分支结构', () => {
           name: '审批',
           permissionFlag: ['role:1'],
           collaborativeWay: 'or',
-          formCustom: '',
         },
       ];
       const output = serializeDocument(doc);
       const node = output.nodeList.find((item) => item.nodeCode === 'a')!;
-      expect(node.formCustom).toBeUndefined();
-      expect(node.formPath).toBeUndefined();
-      // 申请节点承接定义级表单 id，保证发起时能按任务 formPath 加载
+      expect(node).not.toHaveProperty('formBinding');
+      expect(node).not.toHaveProperty('formCustom');
+      expect(node).not.toHaveProperty('formPath');
+      expect(output.formBinding).toEqual(doc.formBinding);
       const applicant = output.nodeList.find(
         (item) => item.nodeCode === 'apply',
       )!;
-      expect(applicant.formCustom).toBe('Y');
-      expect(applicant.formPath).toBe('88');
+      expect(applicant).not.toHaveProperty('formBinding');
     });
 
-    it('非审批节点在线表单沿用流程默认表单', () => {
+    it('显式在线绑定保留同一份精确表单版本', () => {
+      const binding = { formId: '88', formVersionId: 'v3', kind: 'ONLINE' as const };
       const doc = createEmptyDocument();
-      doc.flowCode = 'cc_online';
-      doc.flowName = '抄送在线表单';
-      doc.formCustom = 'Y';
-      doc.formPath = '88';
+      doc.formBinding = binding;
       doc.steps = [
         {
           kind: 'approval',
@@ -472,23 +464,17 @@ describe('serializeDocument 分支结构', () => {
           nodeKind: 'cc',
           permissionFlag: ['role:1'],
           collaborativeWay: 'or',
-          formCustom: 'Y',
-          formPath: '88',
+          formBinding: binding,
         },
       ];
       const node = serializeDocument(doc).nodeList.find(
         (item) => item.nodeCode === 'cc',
       )!;
-      expect(node.formCustom).toBe('Y');
-      expect(node.formPath).toBe('88');
+      expect(node.formBinding).toEqual(binding);
     });
 
-    it('业务表单：显式 N + 路由，不回退定义级', () => {
+    it('业务绑定只写 route，显式无表单写 null', () => {
       const doc = createEmptyDocument();
-      doc.flowCode = 'biz';
-      doc.flowName = '业务表单';
-      doc.formCustom = 'Y';
-      doc.formPath = '88';
       doc.steps = [
         {
           kind: 'approval',
@@ -496,14 +482,50 @@ describe('serializeDocument 分支结构', () => {
           name: '审批',
           permissionFlag: ['role:1'],
           collaborativeWay: 'or',
-          formCustom: 'N',
-          formPath: '/workflow/leave',
+          formBinding: { kind: 'BUSINESS', route: '/workflow/leave' },
+        },
+        {
+          kind: 'approval',
+          id: 'b',
+          name: '无表单审批',
+          permissionFlag: ['role:2'],
+          collaborativeWay: 'or',
+          formBinding: { kind: 'NONE' },
         },
       ];
       const output = serializeDocument(doc);
-      const node = output.nodeList.find((item) => item.nodeCode === 'a')!;
-      expect(node.formCustom).toBe('N');
-      expect(node.formPath).toBe('/workflow/leave');
+      expect(
+        output.nodeList.find((item) => item.nodeCode === 'a')?.formBinding,
+      ).toEqual({ kind: 'BUSINESS', route: '/workflow/leave' });
+      expect(
+        output.nodeList.find((item) => item.nodeCode === 'b')?.formBinding,
+      ).toBeNull();
+      for (const node of output.nodeList) {
+        expect(node).not.toHaveProperty('formCustom');
+        expect(node).not.toHaveProperty('formPath');
+      }
+    });
+
+    it('序列化拒绝缺失或非法的定义级、节点级绑定', () => {
+      const doc = createEmptyDocument();
+      const invalid = { ...doc } as unknown as FlowDocument;
+      delete (invalid as Partial<FlowDocument>).formBinding;
+      expect(() => serializeDocument(invalid)).toThrow(FlowParseError);
+
+      doc.steps = [
+        {
+          kind: 'approval',
+          id: 'a',
+          name: '审批',
+          permissionFlag: ['role:1'],
+          collaborativeWay: 'or',
+          formBinding: {
+            kind: 'ONLINE',
+            formId: '88',
+          } as unknown as ApprovalStep['formBinding'],
+        },
+      ];
+      expect(() => serializeDocument(doc)).toThrow(/formVersionId/);
     });
   });
 });

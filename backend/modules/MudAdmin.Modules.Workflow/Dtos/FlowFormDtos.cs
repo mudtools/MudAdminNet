@@ -165,25 +165,6 @@ public class FlowFormContentBo
     public string? FormContent { get; set; }
 }
 
-/// <summary>表单字段元数据（设计器字段权限下拉来源）</summary>
-public class FlowFormFieldVo
-{
-    /// <summary>字段键（rule.field）</summary>
-    public string? Field { get; set; }
-
-    /// <summary>字段标题</summary>
-    public string? Title { get; set; }
-
-    /// <summary>控件类型</summary>
-    public string? Type { get; set; }
-
-    /// <summary>字段路径（子表单为 parent.child）</summary>
-    public string? Path { get; set; }
-
-    /// <summary>服务端托管字段（单据编号）：值由发起/办理流程生成，客户端不可编辑</summary>
-    public bool ServerOwned { get; set; }
-}
-
 /// <summary>可发起的在线表单流程</summary>
 public class StartableDefinitionVo
 {
@@ -211,6 +192,15 @@ public class StartableDefinitionVo
     /// <summary>业务表单路由；在线表单为空</summary>
     public string? FormPath { get; set; }
 
+    /// <summary>流程绑定的精确表单版本 id</summary>
+    public long FormVersionId { get; set; }
+
+    /// <summary>结构化表单绑定</summary>
+    public WorkflowFormBindingDto? FormBinding { get; set; }
+
+    /// <summary>发起页加载到的设计修订号</summary>
+    public string? DesignRevision { get; set; }
+
     /// <summary>绑定表单名称</summary>
     public string? FormName { get; set; }
 
@@ -229,6 +219,9 @@ public class OnlineFormStartBo
 {
     /// <summary>流程定义 id</summary>
     public long? DefinitionId { get; set; }
+
+    /// <summary>发起页加载到的设计修订号</summary>
+    public string? ExpectedRevision { get; set; }
 
     /// <summary>业务标题（实例列表展示）</summary>
     public string? BusinessTitle { get; set; }

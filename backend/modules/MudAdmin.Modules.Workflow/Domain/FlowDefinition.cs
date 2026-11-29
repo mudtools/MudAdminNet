@@ -28,6 +28,9 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否发布（0未发布 1已发布 9已失效）</summary>
     public int IsPublish { get; set; }
 
+    /// <summary>设计修订号；成功更新定义或变更发布状态时递增，用于拒绝过期页面覆盖</summary>
+    public long DesignRevision { get; set; }
+
     /// <summary>流程激活状态（0挂起 1激活）</summary>
     public int ActivityStatus { get; set; } = WorkflowActivityStatus.Active;
 
@@ -39,4 +42,13 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
 
     /// <summary>业务详情（业务表对象 json 字符串）</summary>
     public string? Ext { get; set; }
+
+    /// <summary>已发布或已失效定义禁止原地修改，必须复制为新版本后编辑</summary>
+    public void EnsureEditable()
+    {
+        if (IsPublish != WorkflowPublishStatus.Unpublished)
+        {
+            throw new DomainException("已发布或已失效的流程定义禁止原地修改，请复制为新版本后编辑");
+        }
+    }
 }

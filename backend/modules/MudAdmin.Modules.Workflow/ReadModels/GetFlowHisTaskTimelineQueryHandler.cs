@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -149,7 +150,7 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(
     }
 
     /// <summary>单据对应的表单字段元数据（路径 → 标题）；无单据或无表单时为空，标签回退字段路径</summary>
-    private async Task<IReadOnlyList<FlowFormFieldVo>> LoadFormFieldsAsync(long instanceId, CancellationToken ct)
+    private async Task<IReadOnlyList<WorkflowFieldDescriptor>> LoadFormFieldsAsync(long instanceId, CancellationToken ct)
     {
         var formData = await fsql.Select<FlowFormData>()
             .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -205,7 +206,7 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(
     private static List<FlowHisTaskFieldChangeVo> DiffFormData(
         IReadOnlyDictionary<string, JsonNode?> previous,
         IReadOnlyDictionary<string, JsonNode?> current,
-        IReadOnlyList<FlowFormFieldVo> fields)
+        IReadOnlyList<WorkflowFieldDescriptor> fields)
     {
         var labels = new Dictionary<string, string>(StringComparer.Ordinal);
         var order = new List<string>();

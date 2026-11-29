@@ -36,24 +36,26 @@ public sealed class WorkflowFormStartService(
         }
 
         var binding = WorkflowFormBinding.ResolveForStart(applyNode);
-        if (!binding.IsOnline || binding.FormId is not { } formId)
+        if (!binding.IsOnline || binding.FormId is not { } formId || binding.FormVersionId is not { } versionId)
         {
             return null;
         }
 
         var form = await forms.GetAsync(formId, ct) ?? throw new ServiceException("表单不存在");
-        if (form.IsPublish != FlowForm.Published)
-        {
-            throw new DomainException("表单未发布，不能发起");
-        }
         if (form.FormType != FlowForm.TypeInternal)
         {
             throw new DomainException("业务表单不支持在线发起");
         }
-        // 发布状态与"当前版本"是同一语义的两处校验，必须同为领域拒绝（601 业务警告），
-        // 否则同一失败原因会按 ServiceException 返回 500，前端只能提示"系统异常"。
-        var version = await forms.GetCurrentVersionAsync(form, ct)
-                      ?? throw new DomainException("表单未发布，不能发起");
+        var version = await forms.GetVersionAsync(versionId, ct)
+                      ?? throw new DomainException("流程绑定的表单版本不存在，不能发起");
+        if (version.FormId != form.Id)
+        {
+            throw new DomainException("流程绑定的表单版本不属于该表单，不能发起");
+        }
+        if (version.IsPublish is not (FlowFormVersionRecord.Published or FlowFormVersionRecord.Invalid))
+        {
+            throw new DomainException("流程绑定的表单版本尚未发布，不能发起");
+        }
 
         inputVariables.TryGetValue(WorkflowVariables.FormData, out var submitted);
         var formData = submitted is null

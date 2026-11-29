@@ -1,3 +1,5 @@
+import type { WorkflowFormBinding } from '@mud/contracts/workflow';
+
 export interface ProcessDefinition {
   id: string;
   createTime: string;
@@ -9,8 +11,10 @@ export interface ProcessDefinition {
   categoryName: string;
   version: string;
   isPublish: number;
-  formCustom: string;
-  formPath: string;
+  designRevision: string;
+  definitionStatus: string;
+  canEdit: boolean;
+  formBinding: null | WorkflowFormBinding;
   activityStatus: number;
   listenerType?: any;
   listenerPath?: any;

@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.Workflow.Application;
@@ -290,7 +291,7 @@ public sealed class GetFlowFormDataExportQueryHandler(
         // 动态表头按结果集实际使用的各版本取字段并集（历史单据跨版本时列不丢失），同路径只保留首次出现
         var versionMap = await forms.GetVersionMapAsync(
             rows.Select(row => row.FormVersionId).Distinct().ToList(), cancellationToken);
-        var fieldMap = new Dictionary<string, FlowFormFieldVo>(StringComparer.Ordinal);
+        var fieldMap = new Dictionary<string, WorkflowFieldDescriptor>(StringComparer.Ordinal);
         foreach (var version in versionMap.Values.OrderBy(version => version.Version))
         {
             foreach (var field in WorkflowFormRuleValidator.ExtractFields(version.FormContent))

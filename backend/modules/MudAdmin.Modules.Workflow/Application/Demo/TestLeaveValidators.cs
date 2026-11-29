@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FluentValidation;
 
 using MudAdmin.Modules.Workflow.Domain;
@@ -50,5 +52,13 @@ public sealed class SubmitTestLeaveCommandValidator : AbstractValidator<SubmitTe
     public SubmitTestLeaveCommandValidator()
     {
         RuleFor(x => x.Body).SetValidator(new TestLeaveBoValidator());
+        RuleFor(x => x.Body.ExpectedRevision)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("期望设计修订号不能为空")
+            .Must(BeValidDesignRevision).WithMessage("期望设计修订号必须为非负整数");
     }
+
+    private static bool BeValidDesignRevision(string? value)
+        => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var revision)
+           && revision >= 0;
 }

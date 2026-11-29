@@ -9,6 +9,8 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Modules.Workflow.Application.Definitions;
+using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -178,15 +180,15 @@ public sealed class DeleteFlowFormCommandHandler(IFlowFormRepository forms)
 }
 
 /// <summary>发布表单：先校验 rule 结构，再发布最新草稿版本并固定为当前版本</summary>
-public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, TimeProvider timeProvider,
-    IEnumerable<IRemoteOptionSource> remoteSources, IBillCodeGenerator billCodes)
+public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, WorkflowFormPublishService publishService)
     : ICommandHandler<PublishFlowFormCommand, bool>
 {
     public async ValueTask<bool> Handle(PublishFlowFormCommand command, CancellationToken cancellationToken)
     {
-        var form = await forms.GetAsync(command.Id, cancellationToken) ?? throw new ServiceException("表单不存在");
-        var versions = await forms.GetVersionsAsync(form.Id, cancellationToken);
-        var draft = versions.Where(version => version.IsDraft()).MaxBy(version => version.Version);
+        var form = await forms.GetAsync(command.Id, cancellationToken)
+                   ?? throw new ServiceException("表单不存在");
+        var draft = (await forms.GetVersionsAsync(form.Id, cancellationToken))
+            .Where(version => version.IsDraft()).MaxBy(version => version.Version);
         if (draft is null)
         {
             throw new DomainException(form.IsPublish switch
@@ -196,21 +198,8 @@ public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, Tim
                 _ => "表单内容为空，不能发布"
             });
         }
-        if (form.FormType == FlowForm.TypeInternal)
-        {
-            WorkflowFormRuleValidator.ValidateSchema(draft.FormContent, RemoteOptionSources.Registered(remoteSources));
-            // 单据编号规则在草稿阶段允许为空，发布前必须可用（停用/不存在的规则直接拒绝）
-            await WorkflowFormBillCodes.EnsurePublishableAsync(draft.FormContent, billCodes, cancellationToken);
-        }
-        var expected = new FlowFormPublishExpected(form.IsPublish, form.CurrentVersionId, form.UpdateTime);
-        draft.Publish(timeProvider.GetUtcNow().UtcDateTime);
-        form.MarkPublished(draft.Id);
-        var updated = await forms.PublishAsync(form, draft, expected, cancellationToken);
-        if (updated)
-        {
-            AggregateEvents.MarkSaved(form);
-        }
-        return updated;
+        await publishService.PublishAsync(form.Id, draft.Id, null, cancellationToken);
+        return true;
     }
 }
 
@@ -435,13 +424,14 @@ public sealed class ExecuteFlowFormCommandHandler(
 }
 
 /// <summary>
-/// 在线表单发起处理器：定义/表单状态校验 → 生成业务 id → 启动实例 → 完成申请任务。
-/// 业务 id 由服务端生成，避免前端传重复值造成实例冲突；发起时固化当前发布版本到单据投影。
+/// 在线表单发起处理器：锁定定义并校验修订号 → 生成业务 id → 启动实例 → 完成申请任务。
+/// 业务 id 由服务端生成，避免前端传重复值造成实例冲突；发起时固化绑定版本到单据投影。
 /// </summary>
 public sealed class StartOnlineFormFlowCommandHandler(
     IWorkflowInstanceFacade facade,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
+    WorkflowDefinitionStartGuard definitionGuard,
     IIdGenerator idGenerator,
     WorkflowFormStartService formStarts)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
@@ -451,16 +441,7 @@ public sealed class StartOnlineFormFlowCommandHandler(
     {
         var body = command.Body;
         var definitionId = body.DefinitionId ?? throw new DomainException("流程定义id不能为空");
-        var definition = await definitions.GetAsync(definitionId, cancellationToken)
-                         ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
-        if (definition.IsPublish != WorkflowPublishStatus.Published)
-        {
-            throw new DomainException("流程定义未发布，不能发起");
-        }
-        if (definition.ActivityStatus != WorkflowActivityStatus.Active)
-        {
-            throw new DomainException("流程定义已挂起，不允许发起");
-        }
+        var definition = await definitionGuard.EnsureAsync(definitionId, body.ExpectedRevision, cancellationToken);
 
         var nodes = await definitions.GetNodesAsync(definition.Id, cancellationToken);
         var skips = await definitions.GetSkipsAsync(definition.Id, cancellationToken);
@@ -486,6 +467,7 @@ public sealed class StartOnlineFormFlowCommandHandler(
         var instanceId = await facade.StartPreparedAsync(new FlowStartBo
         {
             DefinitionId = definition.Id,
+            ExpectedRevision = body.ExpectedRevision,
             BusinessId = businessId,
             BusinessTitle = body.BusinessTitle,
             Variables = variables
@@ -520,6 +502,7 @@ public sealed class StartOnlineFormFlowCommandValidator : AbstractValidator<Star
     public StartOnlineFormFlowCommandValidator()
     {
         RuleFor(x => x.Body.DefinitionId).NotNull().GreaterThan(0).WithMessage("流程定义id不能为空");
+        RuleFor(x => x.Body.ExpectedRevision).NotEmpty().WithMessage("期望设计修订号不能为空");
         RuleFor(x => x.Body.BusinessTitle).NotEmpty().WithMessage("流程标题不能为空");
         RuleFor(x => x.Body.BusinessTitle).MaximumLength(1000).WithMessage("流程标题不能超过1000个字符");
     }

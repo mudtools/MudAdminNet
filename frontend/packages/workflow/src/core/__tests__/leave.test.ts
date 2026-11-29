@@ -25,7 +25,7 @@ describe('共享请假纯函数', () => {
     expect(calculateLeaveDays('2026-03-10', '2026-03-09')).toBeNull();
   });
 
-  it('使用统一的流程编码、业务标题和流程变量', () => {
+  it('发起请求绑定精确流程定义与设计修订号', () => {
     const leave: LeaveVO = {
       applyCode: 'QJ001',
       endDate: '2026-03-10',
@@ -34,10 +34,18 @@ describe('共享请假纯函数', () => {
       leaveType: '3',
       startDate: '2026-03-07',
     };
-    expect(buildLeaveStartRequest(leave)).toEqual({
+    expect(
+      buildLeaveStartRequest(leave, {
+        definitionId: '1761400000000011500',
+        designRevision: '7',
+        flowCode: 'demo_leave',
+      }),
+    ).toEqual({
       businessCode: 'QJ001',
       businessId: 'leave:12',
       businessTitle: '请假申请 2026-03-07~2026-03-10',
+      definitionId: '1761400000000011500',
+      expectedRevision: '7',
       flowCode: 'demo_leave',
       variables: { leaveDays: 4, leaveType: '3' },
     });
