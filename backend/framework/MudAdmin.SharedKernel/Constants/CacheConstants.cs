@@ -15,8 +15,11 @@ public static class CacheConstants
     /// <summary>密码错误锁定 redis key（达到最大错误次数后写入，TTL = 锁定时长）</summary>
     public const string PwdErrLockKey = "pwd_err_lock:";
 
-    /// <summary>登录欢迎票据（key = login:welcome:{userId}；登录写入、SSE 建连 GETDEL 消费，一次性）</summary>
+    /// <summary>登录欢迎票据前缀（key = login:welcome:{clientId}:{userId}；登录/入口兑换写入、SSE 建连 GETDEL 消费，一次性）</summary>
     public const string WelcomeTicketKey = "login:welcome:";
+
+    /// <summary>构造欢迎票据键：按客户端隔离，同用户多端在线时互不抢占彼此的欢迎消息</summary>
+    public static string WelcomeTicket(string clientId, long userId) => $"{WelcomeTicketKey}{clientId}:{userId}";
 
     /// <summary>入口一次性票据 key 前缀。</summary>
     public const string EntryTicketKey = "auth:entry:ticket:";

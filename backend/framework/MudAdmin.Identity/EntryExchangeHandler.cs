@@ -69,7 +69,10 @@ public sealed class ExchangeEntryTicketCommandHandler(
             throw new ServiceException(ErrorCodes.EntryForbidden, "当前账号没有该入口权限");
         }
 
-        return await tokenIssuer.IssueCoreAsync(loginUser, policy.ClientId, policy, payload.DeviceId,
+        var loginVo = await tokenIssuer.IssueCoreAsync(loginUser, policy.ClientId, policy, payload.DeviceId,
             command.Body.ClientVersion, resetDeviceRevocation: false, ct: cancellationToken);
+        // 入口兑换同样属于「进入目标端」：补发该端欢迎票据（按 clientId 隔离，不打扰已登录的其他端）
+        await tokenIssuer.IssueWelcomeTicketAsync(loginUser.UserId, policy.ClientId, cancellationToken);
+        return loginVo;
     }
 }

@@ -7,7 +7,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/messages/index.vue'),
     meta: {
       domain: BIZ_DOMAIN,
-      icon: 'lucide:bell',
+      icon: 'lucide:inbox',
       title: '消息中心',
     },
     name: 'BizMessages',

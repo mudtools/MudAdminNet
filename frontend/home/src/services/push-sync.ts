@@ -55,7 +55,13 @@ export function createPushSync(options: PushSyncOptions) {
   const handleOffline = () => stop();
   const handleOnline = () => start();
   const handlePageHide = () => stop();
-  const handlePageShow = () => start();
+  const handlePageShow = () => {
+    // pageshow 在首屏加载与 bfcache 恢复时都会触发；连接仍存活时重建只是无谓重连，
+    // 还会放大「欢迎票据被并发建连抢先消费」的窗口。
+    if (!current || current.closed) {
+      start();
+    }
+  };
 
   if (typeof window !== 'undefined') {
     window.addEventListener('offline', handleOffline);

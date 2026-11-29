@@ -87,6 +87,18 @@ public sealed class GetFlowTaskWaitPageQueryHandler(
     internal static ISelect<FlowTask, FlowDefinition, FlowInstance> ApplyFilters(
         ISelect<FlowTask, FlowDefinition, FlowInstance> select, FlowTaskBo filter)
     {
+        // 关键字：与「我的申请」同口径，另外补上任务节点名称（任务列表按节点办理）
+        if (!string.IsNullOrWhiteSpace(filter.Keyword))
+        {
+            var keyword = filter.Keyword.Trim();
+            select = select.Where((t, d, i) =>
+                d.FlowName.Contains(keyword)
+                || d.FlowCode.Contains(keyword)
+                || t.NodeName!.Contains(keyword)
+                || i.BusinessId.Contains(keyword)
+                || (i.BusinessCode != null && i.BusinessCode.Contains(keyword))
+                || (i.BusinessTitle != null && i.BusinessTitle.Contains(keyword)));
+        }
         if (!string.IsNullOrWhiteSpace(filter.NodeName))
         {
             select = select.Where((t, d, i) => t.NodeName!.Contains(filter.NodeName!));

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { SearchField } from '@mud/ui/business';
+import type { WorkflowTaskPanel } from '@mud/workflow/core';
 
 import type { Component } from 'vue';
 
 import type { BusinessFormTarget } from './business-form';
 
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Page, SearchForm } from '@mud/ui/business';
@@ -16,21 +18,51 @@ import { normalizeBusinessFormPath, openBusinessForm } from './business-form';
 
 defineOptions({ name: 'WorkflowTaskPage' });
 
-withDefaults(defineProps<{ title?: string; view: Component }>(), {
-  title: '任务',
-});
+const props = withDefaults(
+  defineProps<{
+    description?: string;
+    icon?: string;
+    /**
+     * 列表面板，需与视图内部 WorkflowTaskView 的 panel 一致：
+     * 决定可用筛选项（「我的申请」分页接口不支持时间范围）。
+     * 未指定时按不含时间范围的保守口径处理。
+     */
+    panel?: WorkflowTaskPanel;
+    title?: string;
+    view: Component;
+  }>(),
+  { title: '任务' },
+);
 
 const router = useRouter();
 const { hasAccess } = useWorkflowContext();
 const businessForms: Record<string, Component> = {
   '/workflow/leave': LeaveDescription,
 };
-const fields: SearchField[] = [
-  { label: '流程名称', name: 'flowName' },
-  { label: '当前节点', name: 'nodeName' },
-  { label: '流程编码', name: 'flowCode' },
-  { label: '分类', name: 'category' },
-];
+/**
+ * 高级筛选字段（默认收起，首行只留 SearchForm 自带的「关键词」输入）。
+ * - 关键词走后端 Keyword：模糊匹配流程名称/编码、业务编码/标题、当前节点；
+ * - 「分类」需传分类 ID（后端 long.TryParse 后才生效），业务端无分类列表接口，故不提供；
+ * - 时间范围仅 task 三类接口支持（绑定 params[beginTime]/params[endTime]，过滤任务创建时间）。
+ */
+const fields = computed<SearchField[]>(() => {
+  const baseFields: SearchField[] = [
+    { label: '当前节点', name: 'nodeName', placeholder: '请输入节点名称' },
+    { label: '流程编码', name: 'flowCode', placeholder: '请输入流程编码' },
+  ];
+  if (props.panel === 'instances') {
+    return baseFields;
+  }
+  return [
+    ...baseFields,
+    {
+      label: '提交时间',
+      name: 'submitTime',
+      transform: 'dayRange',
+      type: 'dateRange',
+    },
+  ];
+});
 
 function registeredBusinessForm(formPath: string) {
   const path = normalizeBusinessFormPath(formPath);
@@ -56,23 +88,24 @@ function handleSubmit(
   draft: Record<string, any>,
   search: () => void,
 ) {
-  Object.assign(draft, {
-    category: values.category ?? '',
-    flowCode: values.flowCode ?? '',
-    flowName: values.flowName ?? '',
-    nodeName: values.nodeName ?? '',
-  });
+  // SearchForm 已把时间范围转成 params.beginTime/endTime，这里整包同步；
+  // 同时清空本次未提交的旧条件，避免收起字段后残留上一次的筛选值。
+  for (const key of Object.keys(draft)) {
+    if (!(key in values)) {
+      draft[key] = '';
+    }
+  }
+  Object.assign(draft, values);
   search();
 }
 </script>
 
 <template>
-  <Page :title="title">
+  <Page :description="description" :icon="icon" :title="title">
     <component :is="view" @open-business="handleOpenBusiness">
       <template #filters="{ draft, reset, search }">
         <SearchForm
           :fields="fields"
-          :keyword="false"
           @reset="reset"
           @submit="handleSubmit($event, draft, search)"
         />

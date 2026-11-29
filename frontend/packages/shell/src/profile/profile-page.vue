@@ -12,6 +12,10 @@ import ProfileSummaryCard from './profile-summary-card.vue';
 interface Props {
   provider: ProfileProvider;
   title?: string;
+  /** 页头图标类名（如 `icon-[lucide--user-round]`） */
+  icon?: string;
+  /** 页头副标题说明 */
+  description?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -79,7 +83,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <Page :title="title">
+  <Page :description="description" :icon="icon" :title="title">
     <div class="flex flex-col gap-6">
       <ProfileSummaryCard
         :avatar="summary?.avatar"

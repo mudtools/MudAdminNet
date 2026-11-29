@@ -157,8 +157,8 @@ POST /auth/login
 
 延迟是"猜前端何时连上"：路由懒加载 + 首屏 chunk 在慢网下可超 5 秒，任务本身还是 fire-and-forget（本仓库已因未观察异常踩过坑）。改为：
 
-- 登录成功 → `SET login:welcome:{userId} 1 EX 120`；
-- SSE 建连成功 → `GETDEL login:welcome:{userId}`（`ICacheStore.TakeAsync`，原子）命中才推。
+- 登录成功（或入口兑换成功）→ `SET login:welcome:{clientId}:{userId} 1 EX 120`；
+- SSE 建连成功 → `GETDEL login:welcome:{clientId}:{userId}`（`ICacheStore.TakeAsync`，原子）命中才推。
 
 收益：无计时器、无竞态、天然幂等、跨节点安全（票据在共享缓存）。
 
@@ -197,17 +197,17 @@ POST /auth/login
 ## 6. 方案总览（改造后时序）
 
 ```
-① 登录（任一策略）
-   LoginTokenIssuer.IssueAsync
+① 登录（任一策略）或入口兑换（admin → biz/app）
+   LoginTokenIssuer.IssueAsync / EntryExchangeHandler
      ├─ 签发 access/refresh → 写会话              （不变）
-     └─ SET login:welcome:{userId}=1 EX 120s      （新增，失败仅 Warning）
+     └─ SET login:welcome:{clientId}:{userId}=1 EX 120s（失败仅 Warning）
         └─ 返回 LoginVo                            （不变，契约零变更）
 
 ② 前端进入布局 → 建 SSE
    GET /resource/message
      ├─ 鉴权 / 限流 / 登记会话 / `: connected`      （不变）
-     └─ LoginWelcomeNotifier.TryDeliverAsync
-          ├─ GETDEL login:welcome:{userId}
+     └─ LoginWelcomeNotifier.TryDeliverAsync(userId, clientId)
+          ├─ GETDEL login:welcome:{clientId}:{userId}
           │   └─ 未命中 → 返回（刷新/重连/二次建连均静默）
           └─ 命中 → PublishMessageAsync(
                      PushDto.Of([userId],
@@ -229,8 +229,11 @@ POST /auth/login
 在 `PwdErrLockKey` 之后追加（`login:` 命名空间与 `login:token:` 同域，便于排障与批量清理）：
 
 ```csharp
-/// <summary>登录欢迎票据（key = login:welcome:{userId}；登录写入、SSE 建连 GETDEL 消费，一次性）</summary>
+/// <summary>登录欢迎票据前缀（key = login:welcome:{clientId}:{userId}；登录/入口兑换写入、SSE 建连 GETDEL 消费，一次性）</summary>
 public const string WelcomeTicketKey = "login:welcome:";
+
+/// <summary>构造欢迎票据键：按客户端隔离，同用户多端在线时互不抢占彼此的欢迎消息</summary>
+public static string WelcomeTicket(string clientId, long userId) => $"{WelcomeTicketKey}{clientId}:{userId}";
 ```
 
 ### 7.2 问候语工具（`RuoYi.SharedKernel/Utils/GreetingUtils.cs`，新增）
@@ -350,10 +353,10 @@ public async Task TryDeliverAsync(long userId, CancellationToken ct = default)
 | `UnitTests/GreetingUtilsTests.cs`（新） | 时段边界 0/6/7/11/12/13/18/19/23 | 与源端映射逐值一致（`+08:00` 输入） |
 | 同上 | 时区换算：UTC 15:00 → 东八区 23:00 | `ConvertTime` 后为「晚上」（直接按 UTC 取会错成「下午」） |
 | 同上 | 非法时区回退 UTC | `DisplayOptions{TimeZone="Not/AZone"}.Resolve()` == UTC |
-| `UnitTests/LoginWelcomeTicketTests.cs`（新） | 签发即写票据 | `SetAsync("login:welcome:100","1",120s)` 恰好一次 |
+| `UnitTests/LoginWelcomeTicketTests.cs`（新） | 签发即写票据 | `SetAsync("login:welcome:mud-admin-2026:100","1",120s)` 恰好一次 |
 | 同上 | `UserId` 为空不写票 | `DidNotReceive().SetAsync(...)` |
 | 同上 | 缓存抛异常仍返回令牌 | `LoginVo` 正常 |
-| `UnitTests/AuthStrategyLoginInfoTests.cs`（扩） | 五策略成功各写一张票 | `MemoryCacheStore` 中 `login:welcome:100` == `"1"` |
+| `UnitTests/AuthStrategyLoginInfoTests.cs`（扩） | 五策略成功各写一张票 | `MemoryCacheStore` 中 `login:welcome:mud-admin-2026:100` == `"1"` |
 | 同上 | 登录失败（密码错/验证码错/未绑定）不写票 | 键不存在 |
 | `UnitTests/RefreshTokenCommandHandlerTests.cs`（扩） | 刷新令牌不得接入漏斗 | 反射断言构造参数不含 `ICacheStore` / `LoginTokenIssuer` |
 | `IntegrationTests/LoginWelcomeNotifierTests.cs`（新，离线 · 组件级） | 有票 → 投递一次 | `UserIds==[1]`、`Type=message`、`Source=backend`、`MessageId=null`、文案 == `晚上好，欢迎登录 RuoYi.Net 后台管理系统` |
@@ -457,10 +460,11 @@ pnpm test:unit
 | **P4** 前端 | `notify-mappers.ts` 下沉 + `title` 回退 + `SSEMessage.title` | 3 文件 + 1 测试文件 | `pnpm test:unit`/`lint`/`typecheck` 绿 |
 | **P5** 收口 | 离线集成用例 + 全量门禁 + 手工冒烟 | 1 测试文件 + 记录 | §9.3 全绿、AC-1～AC-10 通过 |
 
-### 12.2 修订记录（v1.0 → v2.0）
+### 12.2 修订记录（v1.0 → v2.1）
 
 | # | 修订 | 原因 |
 |---|---|---|
+| 9 | 票据键由 `login:welcome:{userId}` 改为 `login:welcome:{clientId}:{userId}`；入口兑换（`EntryExchangeHandler`）补签目标端票据；前端 `pageshow` 仅在连接关闭时重建 | 业务端收不到欢迎消息：入口兑换路径不写票；同用户多端在线时管理端重连会抢先消费业务端票据（2026-11-28） |
 | 1 | §0 新增三视角审查结论（PM/架构师/程序员） | 任务要求 + 为后续维护者保留判断依据 |
 | 2 | P1 缺陷登记（双 toast）与 ADR-7、F-05、AC-1 措辞 | 审查发现与既有登录 toast 重复，v1.0 未提及 |
 | 3 | §7.5 / §9.1 关闭开关的票据语义改为确定性描述 | v1.0 存在"TakeAsync 后键仍在（或端点直接拒绝）"二义 |

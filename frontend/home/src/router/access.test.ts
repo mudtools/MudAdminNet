@@ -84,4 +84,41 @@ describe('业务端动态菜单', () => {
     removeGeneratedRoutes();
     expect(router.hasRoute('task')).toBe(false);
   });
+
+  it('共享包页面按菜单 component 解析，不回退成 404 组件', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 发起流程的页面来自 @mud/workflow/views，不在业务端 views 目录下；
+    // pageMap 的 key 少写 .vue 会让生成器匹配不到组件，静默换成 404 组件
+    // （现象就是菜单能点、路由能进，整页却是 404）。
+    getRouters.mockResolvedValue([
+      {
+        children: [
+          {
+            component: 'workflow/start/index',
+            domain: 'biz',
+            meta: { title: '发起流程' },
+            mobile: true,
+            name: 'start',
+            path: 'start',
+          },
+        ],
+        component: 'Layout',
+        domain: 'biz',
+        meta: { title: '我的任务' },
+        name: 'task',
+        path: 'task',
+      },
+    ]);
+    const router = createTestRouter();
+
+    await generateAccess({ router, routes: [] });
+
+    expect(router.hasRoute('start')).toBe(true);
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain(
+      '未找到对应组件',
+    );
+    expect(router.resolve('/task/start').name).toBe('start');
+
+    removeGeneratedRoutes();
+  });
 });
