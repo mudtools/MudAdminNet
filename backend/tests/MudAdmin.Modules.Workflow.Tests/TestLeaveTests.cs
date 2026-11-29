@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Numbering;
 using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Engine;
@@ -267,8 +268,7 @@ public class TestLeaveTests
         var timeProvider = TimeProvider.System;
         var displayOptions = Options.Create(new DisplayOptions());
         var runtime = new FlowEngineRepository(fsql, timeProvider);
-        var definitions = new FlowDefinitionRepository(fsql, timeProvider,
-            Substitute.For<IUnitOfWork>());
+        var definitions = new FlowDefinitionRepository(fsql, timeProvider, Substitute.For<ITransactionState>());
         var taskWriter = new WorkflowTaskWriter(runtime, timeProvider, user);
         var notifier = new WorkflowNotifier(runtime, [], null!, user, timeProvider);
         var planner = new WorkflowNextTaskPlanner(runtime, taskWriter, null!, null!, null!, null!, user,

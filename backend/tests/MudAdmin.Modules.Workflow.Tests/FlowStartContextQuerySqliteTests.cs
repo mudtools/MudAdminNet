@@ -1,8 +1,8 @@
 using FreeSql;
 using NSubstitute;
 
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Persistence;
@@ -27,8 +27,7 @@ public sealed class FlowStartContextQuerySqliteTests : IAsyncLifetime
             .Build();
         new WorkflowEntityMappings().Configure(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();
-        _repository = new FlowDefinitionRepository(_fsql, TimeProvider.System,
-            Substitute.For<IUnitOfWork>());
+        _repository = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         return Task.CompletedTask;
     }
 

@@ -6,9 +6,9 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -142,8 +142,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         _fsql.CodeFirst.SyncStructure<FlowCc>();
         _fsql.CodeFirst.SyncStructure<FlowFormData>();
 
-        _forms = new FlowFormRepository(_fsql, TimeProvider.System,
-            Substitute.For<IUnitOfWork>());
+        _forms = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         _currentUser = new FakeCurrentUser();
         _directory = new FakeDirectory();
         _dataScope = Substitute.For<IDataScopeService>();

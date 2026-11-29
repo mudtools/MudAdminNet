@@ -2072,11 +2072,14 @@
     "GET /workflow/definition/list": {
       "parameters": [
         "query:Category",
+        "query:ExpectedRevision",
         "query:Ext",
         "query:FlowCode",
         "query:FlowName",
-        "query:FormCustom",
-        "query:FormPath",
+        "query:FormBinding.FormId",
+        "query:FormBinding.FormVersionId",
+        "query:FormBinding.Kind",
+        "query:FormBinding.Route",
         "query:Id",
         "query:IsAsc",
         "query:ListenerPath",
@@ -2095,11 +2098,14 @@
     "GET /workflow/definition/unPublishList": {
       "parameters": [
         "query:Category",
+        "query:ExpectedRevision",
         "query:Ext",
         "query:FlowCode",
         "query:FlowName",
-        "query:FormCustom",
-        "query:FormPath",
+        "query:FormBinding.FormId",
+        "query:FormBinding.FormVersionId",
+        "query:FormBinding.Kind",
+        "query:FormBinding.Route",
         "query:Id",
         "query:IsAsc",
         "query:ListenerPath",
@@ -2469,7 +2475,8 @@
     },
     "GET /workflow/form/{id}/fields": {
       "parameters": [
-        "path:id"
+        "path:id",
+        "query:versionId"
       ],
       "requestBodies": [],
       "responses": [
@@ -2479,6 +2486,16 @@
     "GET /workflow/form/{id}/references": {
       "parameters": [
         "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/{id}/version/{versionId}": {
+      "parameters": [
+        "path:id",
+        "path:versionId"
       ],
       "requestBodies": [],
       "responses": [
@@ -2620,6 +2637,7 @@
       "parameters": [
         "query:EndDate",
         "query:EndLeaveDays",
+        "query:ExpectedRevision",
         "query:Id",
         "query:IsAsc",
         "query:Keyword",
@@ -2877,6 +2895,15 @@
         "query:PageSize",
         "query:params[beginTime]",
         "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/task/startContext/{flowCode}": {
+      "parameters": [
+        "path:flowCode"
       ],
       "requestBodies": [],
       "responses": [
@@ -4040,9 +4067,18 @@
       ]
     },
     "POST /workflow/designer/save-json": {
-      "parameters": [
-        "header:onlyNodeSkip"
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
       ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/designer/validate": {
+      "parameters": [],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -4248,6 +4284,7 @@
       "parameters": [
         "query:EndDate",
         "query:EndLeaveDays",
+        "query:ExpectedRevision",
         "query:Id",
         "query:Keyword",
         "query:LeaveDays",
@@ -5033,7 +5070,11 @@
       "parameters": [
         "path:id"
       ],
-      "requestBodies": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -5042,7 +5083,11 @@
       "parameters": [
         "path:id"
       ],
-      "requestBodies": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -5558,8 +5603,11 @@
       "category": "string?",
       "version": "string?",
       "isPublish": "union(integer|string)?",
-      "formCustom": "string?",
-      "formPath": "string?",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
+      "designRevision": "string?",
+      "definitionStatus": "union(integer|string)?",
+      "canEdit": "boolean?",
+      "formDesign": "oneOf($ref:WorkflowFormDesignVo|null)",
       "listenerType": "string?",
       "listenerPath": "string?",
       "ext": "string?",
@@ -5585,6 +5633,35 @@
       "roleMenuInserted": "union(integer|string)",
       "alreadyInstalled": "boolean",
       "messages": "array<string>"
+    },
+    "DesignerSaveBo": {
+      "expectedRevision": "string?",
+      "definition": "$ref:DefJson",
+      "form": "$ref:DesignerSaveFormBo"
+    },
+    "DesignerSaveFormBo": {
+      "mode": "string",
+      "formId": "string?",
+      "formVersionId": "string?",
+      "schema": "string?",
+      "route": "string?",
+      "descriptor": "oneOf($ref:JsonElement|null)",
+      "expectedFormContentHash": "string?",
+      "formCode": "string?",
+      "formName": "string?",
+      "categoryId": "string?"
+    },
+    "DesignerSaveVo": {
+      "definitionId": "string",
+      "revision": "string",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
+      "formVersionId": "string?",
+      "formContentHash": "string?",
+      "savedAt": "any"
+    },
+    "DesignerValidationVo": {
+      "valid": "boolean",
+      "issues": "array<$ref:FlowIssueVo>"
     },
     "DevicePushRegistrationBo": {
       "deviceId": "string",
@@ -5757,8 +5834,8 @@
       "flowName": "string?",
       "modelValue": "string?",
       "category": "string?",
-      "formCustom": "string?",
-      "formPath": "string?",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
+      "expectedRevision": "string?",
       "listenerType": "string?",
       "listenerPath": "string?",
       "ext": "string?"
@@ -5774,6 +5851,8 @@
       "categoryName": "string?",
       "version": "string?",
       "isPublish": "union(integer|string)",
+      "designRevision": "any",
+      "formBinding": "$ref:WorkflowFormBinding",
       "formCustom": "string?",
       "formPath": "string?",
       "activityStatus": "union(integer|string)",
@@ -5926,13 +6005,6 @@
       "createByName": "string?",
       "createTime": "any"
     },
-    "FlowFormFieldVo": {
-      "field": "string?",
-      "title": "string?",
-      "type": "string?",
-      "path": "string?",
-      "serverOwned": "boolean"
-    },
     "FlowFormOptionVo": {
       "formPath": "string?",
       "formName": "string?"
@@ -6057,6 +6129,13 @@
       "id": "any",
       "comment": "string?"
     },
+    "FlowIssueVo": {
+      "level": "string",
+      "message": "string",
+      "stepId": "string?",
+      "branchId": "string?",
+      "field": "string?"
+    },
     "FlowJumpBo": {
       "taskId": "any",
       "nodeCode": "string?",
@@ -6151,10 +6230,16 @@
     "FlowStartBo": {
       "flowCode": "string?",
       "definitionId": "any",
+      "expectedRevision": "string?",
       "businessId": "string?",
       "businessCode": "string?",
       "businessTitle": "string?",
       "variables": "object?"
+    },
+    "FlowStartContextVo": {
+      "definitionId": "any",
+      "designRevision": "string",
+      "flowCode": "string"
     },
     "FlowStartScopeBo": {
       "allUsers": "boolean",
@@ -6683,8 +6768,7 @@
       "anyNodeSkip": "string?",
       "listenerType": "string?",
       "listenerPath": "string?",
-      "formCustom": "string?",
-      "formPath": "string?",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
       "ext": "string?",
       "eventType": "string?",
       "eventName": "string?",
@@ -6698,6 +6782,7 @@
     },
     "OnlineFormStartBo": {
       "definitionId": "any",
+      "expectedRevision": "string?",
       "businessTitle": "string?",
       "formData": "object?",
       "fileId": "string?",
@@ -6874,6 +6959,10 @@
       "prefix": "string?",
       "content": "string?"
     },
+    "PublishFlowDefinitionBo": {
+      "expectedRevision": "string?",
+      "expectedFormContentHash": "string?"
+    },
     "ROfAboutInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -6962,6 +7051,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:DemoDataResultVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDesignerSaveVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DesignerSaveVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDesignerValidationVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DesignerValidationVo|null)",
       "errorCode": "string?"
     },
     "ROfEntryConfigVo": {
@@ -7084,6 +7185,12 @@
       "data": "oneOf($ref:FlowSpelVo|null)",
       "errorCode": "string?"
     },
+    "ROfFlowStartContextVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowStartContextVo|null)",
+      "errorCode": "string?"
+    },
     "ROfFlowStartScopeConfigVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -7190,12 +7297,6 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:FlowDefinitionVo>?",
-      "errorCode": "string?"
-    },
-    "ROfIReadOnlyListOfFlowFormFieldVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "array<$ref:FlowFormFieldVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowFormOptionVo": {
@@ -7352,6 +7453,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:SysUserVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfWorkflowFieldDescriptor": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:WorkflowFieldDescriptor>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfWorkflowNodeVo": {
@@ -7870,6 +7977,12 @@
       "data": "oneOf($ref:UserInfoVo|null)",
       "errorCode": "string?"
     },
+    "ROfWorkflowFormDesignVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:WorkflowFormDesignVo|null)",
+      "errorCode": "string?"
+    },
     "ROfWorkflowMonitorOverviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8015,6 +8128,9 @@
       "formId": "any",
       "formType": "union(integer|string)",
       "formPath": "string?",
+      "formVersionId": "any",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
+      "designRevision": "string?",
       "formName": "string?",
       "formCategoryId": "any",
       "formCategoryName": "string?",
@@ -8866,6 +8982,7 @@
     },
     "TestLeaveBo": {
       "id": "any",
+      "expectedRevision": "string?",
       "leaveType": "string?",
       "startDate": "any",
       "endDate": "any",
@@ -8899,10 +9016,57 @@
       "jobParams": "string?",
       "wfContext": "string?"
     },
+    "UnPublishFlowDefinitionBo": {
+      "expectedRevision": "string?"
+    },
     "UserInfoVo": {
       "user": "any",
       "roles": "array<string>",
       "permissions": "array<string>"
+    },
+    "WorkflowFieldDescriptor": {
+      "field": "string",
+      "path": "string",
+      "title": "string",
+      "controlType": "string",
+      "valueType": "string",
+      "valueShape": "string",
+      "multiple": "boolean?",
+      "options": "array<$ref:WorkflowFieldOption>?",
+      "optionSource": "oneOf($ref:WorkflowFieldOptionSource|null)",
+      "allowedOperators": "array<string>",
+      "conditionable": "boolean",
+      "permissionable": "boolean",
+      "serverOwned": "boolean",
+      "unsupportedReason": "string?"
+    },
+    "WorkflowFieldOption": {
+      "value": "any",
+      "label": "string",
+      "disabled": "boolean?"
+    },
+    "WorkflowFieldOptionSource": {
+      "kind": "string",
+      "dictType": "string?",
+      "sourceKey": "string?"
+    },
+    "WorkflowFormBinding": {},
+    "WorkflowFormBindingDto": {
+      "kind": "string",
+      "formId": "string?",
+      "formVersionId": "string?",
+      "route": "string?"
+    },
+    "WorkflowFormDesignVo": {
+      "formId": "any",
+      "formVersionId": "any",
+      "version": "union(integer|string)",
+      "status": "union(integer|string)",
+      "schema": "string?",
+      "formContentHash": "string?",
+      "formCode": "string?",
+      "formName": "string?",
+      "categoryId": "string?"
     },
     "WorkflowMonitorOverviewVo": {
       "generatedAt": "any",

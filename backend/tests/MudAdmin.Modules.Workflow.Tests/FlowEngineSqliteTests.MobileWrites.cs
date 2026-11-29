@@ -134,6 +134,7 @@ public sealed partial class FlowEngineSqliteTests
         var start = await sender.Send(new StartOnlineFormFlowCommand(new OnlineFormStartBo
         {
             DefinitionId = 7,
+            ExpectedRevision = "0",
             BusinessTitle = "移动只读审批",
             FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
         }), default);
@@ -187,6 +188,7 @@ public sealed partial class FlowEngineSqliteTests
         var start = await sender.Send(new StartOnlineFormFlowCommand(new OnlineFormStartBo
         {
             DefinitionId = 7,
+            ExpectedRevision = "0",
             BusinessTitle = "移动必填校验",
             FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
         }), default);

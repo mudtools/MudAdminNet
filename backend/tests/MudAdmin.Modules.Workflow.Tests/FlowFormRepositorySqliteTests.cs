@@ -1,8 +1,8 @@
 using FreeSql;
 using NSubstitute;
 
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -40,8 +40,7 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         _fsql.Ado.ExecuteNonQuery("CREATE UNIQUE INDEX uk_flow_form_code ON flow_form (form_code)");
         _fsql.Ado.ExecuteNonQuery(
             "CREATE UNIQUE INDEX uk_flow_form_version ON flow_form_version (form_id, version)");
-        _repository = new FlowFormRepository(_fsql, TimeProvider.System,
-            Substitute.For<IUnitOfWork>());
+        _repository = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         return Task.CompletedTask;
     }
 

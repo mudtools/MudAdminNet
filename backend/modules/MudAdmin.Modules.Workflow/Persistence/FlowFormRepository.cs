@@ -1,8 +1,8 @@
 using System.Globalization;
 
-using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -16,7 +16,7 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// 分页排序必须经 <see cref="OrderByMapper"/> 白名单，禁止前端字符串直接作为列名。
 /// </summary>
 public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider,
-    IUnitOfWork unitOfWork) : IFlowFormRepository
+    ITransactionState transactionState) : IFlowFormRepository
 {
     public async Task<FlowForm?> GetAsync(long id, CancellationToken ct = default)
         => await fsql.Select<FlowForm>()
@@ -25,7 +25,7 @@ public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider,
 
     public async Task<FlowForm?> GetForUpdateAsync(long id, CancellationToken ct = default)
     {
-        if (!unitOfWork.IsActive)
+        if (!transactionState.IsActive)
         {
             throw new InvalidOperationException("锁定表单必须在事务内执行");
         }

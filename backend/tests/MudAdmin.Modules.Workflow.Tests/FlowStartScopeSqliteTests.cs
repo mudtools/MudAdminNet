@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using FreeSql;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
@@ -8,7 +8,9 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -17,6 +19,9 @@ using MudAdmin.Modules.Workflow.Persistence;
 using MudAdmin.Modules.Workflow.ReadModels;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Exceptions;
+
+using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
+
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -57,9 +62,9 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         _fsql.Ado.ExecuteNonQuery(
             "CREATE UNIQUE INDEX uk_flow_form_version ON flow_form_version (form_id, version)");
         _scopes = new FlowStartScopeRepository(_fsql);
-        _definitions = new FlowDefinitionRepository(_fsql, TimeProvider.System);
+        _definitions = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         _categories = new FlowCategoryRepository(_fsql);
-        _forms = new FlowFormRepository(_fsql, TimeProvider.System);
+        _forms = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         return Task.CompletedTask;
     }
 
@@ -160,7 +165,7 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
             using (var uow = uowm.Begin())
             {
                 var scopedScopes = new FlowStartScopeRepository(uowm.Orm);
-                var scopedDefinitions = new FlowDefinitionRepository(uowm.Orm, TimeProvider.System);
+                var scopedDefinitions = new FlowDefinitionRepository(uowm.Orm, TimeProvider.System, ActiveTransactionState());
                 var scopedHandler = new SaveFlowStartScopeCommandHandler(scopedScopes, scopedDefinitions,
                     EnabledDirectory());
                 await scopedHandler.Handle(new SaveFlowStartScopeCommand(100, new FlowStartScopeBo
@@ -185,7 +190,7 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
             using var unit = manager.Begin();
             var scopedHandler = new SaveFlowStartScopeCommandHandler(
                 new FlowStartScopeRepository(manager.Orm),
-                new FlowDefinitionRepository(manager.Orm, TimeProvider.System), EnabledDirectory());
+                new FlowDefinitionRepository(manager.Orm, TimeProvider.System, ActiveTransactionState()), EnabledDirectory());
             await Assert.ThrowsAsync<DomainException>(() =>
                 scopedHandler.Handle(new SaveFlowStartScopeCommand(100, body), CancellationToken.None).AsTask());
         }
@@ -397,9 +402,9 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         SeedDefinition(100, null);
         SeedDefinition(101, null);
         SeedDefinition(102, null);
-        SeedGraph(100, new WorkflowFormBinding(WorkflowFormBindingKind.Online, 900, null));
-        SeedGraph(101, new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, "business/start"));
-        SeedGraph(102, new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, "business/denied"));
+        SeedGraph(100, WorkflowFormBinding.Online(900, 900_900));
+        SeedGraph(101, WorkflowFormBinding.Business("business/start"));
+        SeedGraph(102, WorkflowFormBinding.Business("business/denied"));
         SeedScope(FlowStartScopeTarget.Definition, 100, FlowStartScopeSubject.User, UserId);
         SeedScope(FlowStartScopeTarget.Definition, 101, FlowStartScopeSubject.Role, RoleId);
         SeedScope(FlowStartScopeTarget.Definition, 102, FlowStartScopeSubject.User, 8);
@@ -428,7 +433,7 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
     {
         await SeedPublishedFormAsync(900, "online_form", "在线表单");
         SeedDefinition(100, null);
-        SeedGraph(100, new WorkflowFormBinding(WorkflowFormBindingKind.Online, 900, null));
+        SeedGraph(100, WorkflowFormBinding.Online(900, 900_900));
         SeedScope(FlowStartScopeTarget.Definition, 100, FlowStartScopeSubject.User, 8);
         var authorizer = CreateAuthorizer();
         var handler = new GetStartableDefinitionFormQueryHandler(_fsql, _forms, authorizer);
@@ -440,13 +445,26 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
     [Fact]
     public async Task 人工发起_在线与业务入口均在写入前执行同一授权()
     {
-        SeedDefinition(100, null);
+        // 只验证授权顺序：用替身跳过定义行锁，避免依赖真实事务
+        var definitions = Substitute.For<IFlowDefinitionRepository>();
+        definitions.GetForUpdateAsync(100, Arg.Any<CancellationToken>()).Returns(Task.FromResult<FlowDefinition?>(
+            new FlowDefinition
+            {
+                Id = 100,
+                FlowCode = "flow_100",
+                FlowName = "流程100",
+                Version = "1",
+                IsPublish = WorkflowPublishStatus.Published,
+                ActivityStatus = WorkflowActivityStatus.Active,
+                DelFlag = "0"
+            }));
         var denied = Substitute.For<IWorkflowStartAuthorizer>();
         denied.EnsureCanStartAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new ServiceException("无权发起该流程")));
         var runtime = Substitute.For<IFlowEngineRepository>();
-        var starter = new WorkflowInstanceStarter(_definitions, runtime, null!, null!, null!, null!, null!,
-            null!, null!, denied, new TestCurrentUser(UserId), TimeProvider.System);
+        var starter = new WorkflowInstanceStarter(definitions, new WorkflowDefinitionStartGuard(definitions),
+            runtime, null!, null!, null!, null!, null!, null!, null!, denied, new TestCurrentUser(UserId),
+            TimeProvider.System, ActiveUnitOfWork());
         var request = new FlowStartBo { DefinitionId = 100, BusinessId = "biz-1" };
 
         await Assert.ThrowsAsync<ServiceException>(() => starter.StartAsync(request, CancellationToken.None));
@@ -465,8 +483,8 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         await SeedPublishedFormAsync(901, "hidden_form", "隐藏表单", "source_hidden");
         SeedDefinition(100, null);
         SeedDefinition(101, null);
-        SeedGraph(100, new WorkflowFormBinding(WorkflowFormBindingKind.Online, 900, null));
-        SeedGraph(101, new WorkflowFormBinding(WorkflowFormBindingKind.Online, 901, null));
+        SeedGraph(100, WorkflowFormBinding.Online(900, 900_900));
+        SeedGraph(101, WorkflowFormBinding.Online(901, 900_901));
         SeedScope(FlowStartScopeTarget.Definition, 100, FlowStartScopeSubject.User, UserId);
         SeedScope(FlowStartScopeTarget.Definition, 101, FlowStartScopeSubject.User, 8);
         var source = Substitute.For<IRemoteOptionSource>();
@@ -499,6 +517,20 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         var all = await new GetRemoteFormOptionSourcesQueryHandler([source], _fsql, authorizer, manager)
             .Handle(new GetRemoteFormOptionSourcesQuery(), CancellationToken.None);
         Assert.Equal(["source_hidden", "source_visible"], all.Select(info => info.SourceKey).OrderBy(key => key));
+    }
+
+    private static ITransactionState ActiveTransactionState()
+    {
+        var state = Substitute.For<ITransactionState>();
+        state.IsActive.Returns(true);
+        return state;
+    }
+
+    private static IUnitOfWork ActiveUnitOfWork()
+    {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        unitOfWork.IsActive.Returns(true);
+        return unitOfWork;
     }
 
     private WorkflowStartAuthorizer CreateAuthorizer(string policy = WorkflowStartScopeOptions.AdminOnly)

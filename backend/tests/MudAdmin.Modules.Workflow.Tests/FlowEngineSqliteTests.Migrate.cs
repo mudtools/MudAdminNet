@@ -212,12 +212,13 @@ public sealed partial class FlowEngineSqliteTests
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "固化表单一",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = 7,
+                BusinessTitle = "固化表单一",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
         var task = await SingleTaskAsync(fsql, result.ProcessInstanceId, "approve");
         var projection = Assert.Single(await fsql.Select<FlowFormData>()
             .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
@@ -255,12 +256,13 @@ public sealed partial class FlowEngineSqliteTests
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "迁移后继续办理",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = 7,
+                BusinessTitle = "迁移后继续办理",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
         var task = await SingleTaskAsync(fsql, result.ProcessInstanceId, "approve");
 
         Assert.True(await engine.MigrateInstanceAsync(result.ProcessInstanceId, MigrateTargetDefinitionId,

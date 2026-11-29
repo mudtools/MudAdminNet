@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using MudAdmin.SharedKernel.Domain;
+
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>表单绑定种类</summary>
@@ -246,6 +248,7 @@ public readonly record struct WorkflowFormBinding(
     }
 
     /// <summary>DTO 使用字符串标识，存储 JSON 使用数字标识；两种形态共用同一严格解析规则</summary>
+    [NonPersistentDomainType]
     private sealed class WorkflowFormBindingJsonConverter : JsonConverter<WorkflowFormBinding>
     {
         public override WorkflowFormBinding Read(ref Utf8JsonReader reader, Type typeToConvert,

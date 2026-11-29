@@ -1,5 +1,5 @@
-using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
@@ -11,7 +11,7 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// 因此所有读写显式过滤 del_flag（等价 warm-flow 的 @TableLogic 语义）。
 /// </summary>
 public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timeProvider,
-    IUnitOfWork unitOfWork) : IFlowDefinitionRepository
+    ITransactionState transactionState) : IFlowDefinitionRepository
 {
     public async Task<FlowDefinition?> GetAsync(long id, CancellationToken ct = default)
         => await Alive<FlowDefinition>().Where(a => a.Id == id).FirstAsync(ct);
@@ -260,7 +260,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
     /// <summary>定义写入与版本族切换必须在同一事务内，避免校验和写入之间被并发插入</summary>
     private void EnsureTransaction()
     {
-        if (!unitOfWork.IsActive)
+        if (!transactionState.IsActive)
         {
             throw new InvalidOperationException("流程定义锁定与写入必须在事务内执行");
         }

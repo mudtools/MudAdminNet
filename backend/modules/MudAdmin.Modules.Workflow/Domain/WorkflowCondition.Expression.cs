@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 
 using MudAdmin.Modules.Workflow.Domain.Conditions;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.Workflow.Domain;
 
@@ -543,11 +544,14 @@ public static partial class WorkflowCondition
 
     internal enum ExpressionValueKind { Unknown, Null, Number, String, Boolean }
 
+    [NonPersistentDomainType]
     internal sealed record ExpressionOperand(string? Reference, ExpressionValueKind Kind, bool Dynamic);
 
+    [NonPersistentDomainType]
     internal sealed record ExpressionComparison(string Operator, ExpressionParser.Value Left,
         ExpressionParser.Value Right);
 
+    [NonPersistentDomainType]
     internal sealed record WorkflowConditionExpressionAnalysis(IReadOnlyList<string> References,
         IReadOnlyList<ExpressionOperand> Operands, IReadOnlyList<ExpressionComparison> Comparisons);
 

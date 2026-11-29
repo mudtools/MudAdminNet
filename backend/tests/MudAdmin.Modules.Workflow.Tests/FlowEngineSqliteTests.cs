@@ -146,6 +146,29 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         }
     }
 
+    /// <summary>直接调用引擎/处理器时补上与命令管道一致的根事务（定义锁定依赖事务上下文）。</summary>
+    private static async Task<T> InTransactionAsync<T>(IServiceProvider services, Func<Task<T>> action)
+    {
+        var unitOfWork = services.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
+        if (unitOfWork.Depth > 0)
+        {
+            return await action();
+        }
+
+        await unitOfWork.BeginAsync(default);
+        try
+        {
+            var result = await action();
+            await unitOfWork.CommitAsync(default);
+            return result;
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(default);
+            throw;
+        }
+    }
+
     /// <summary>
     /// 流程图：
     /// start → apply(申请人) → gw_c(互斥: 天数≤2 → short, 否则 long) → par(并行)
@@ -1946,12 +1969,13 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "请假申请",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = 7,
+                BusinessTitle = "请假申请",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
 
         var instance = await InstanceAsync(fsql, result.ProcessInstanceId);
         Assert.Matches("^f_demo-\\d+$", instance!.BusinessId);
@@ -1979,15 +2003,16 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "请假申请",
-            FormData = new Dictionary<string, object?>
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
             {
-                ["reason"] = "事假", ["days"] = 3, ["total"] = 999
-            }
-        }), default);
+                DefinitionId = 7,
+                BusinessTitle = "请假申请",
+                FormData = new Dictionary<string, object?>
+                {
+                    ["reason"] = "事假", ["days"] = 3, ["total"] = 999
+                }
+            }), default).AsTask());
 
         var projection = Assert.Single(await fsql.Select<FlowFormData>()
             .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
@@ -2006,12 +2031,13 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "请假申请",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = 7,
+                BusinessTitle = "请假申请",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
 
         // 跳转到白名单外节点：引擎在办理链内抛错，事务回滚（投影不被覆盖）
         await Assert.ThrowsAsync<DomainException>(() => handle.Handle(new ExecuteFlowFormCommand(
@@ -2058,12 +2084,13 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         _currentUser.LoginUser = User(Initiator);
         var start = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = definitionId,
-            BusinessTitle = "会签表单标题",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = definitionId,
+                BusinessTitle = "会签表单标题",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
         var task = await SingleTaskAsync(fsql, result.ProcessInstanceId, "countersign");
 
         _currentUser.LoginUser = User(CounterSign1);

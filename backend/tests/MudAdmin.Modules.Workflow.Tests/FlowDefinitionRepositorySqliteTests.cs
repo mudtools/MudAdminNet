@@ -1,8 +1,8 @@
 using FreeSql;
 using NSubstitute;
 
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Persistence;
@@ -24,8 +24,7 @@ public sealed class FlowDefinitionRepositorySqliteTests : IAsyncLifetime
             .Build();
         new WorkflowEntityMappings().Configure(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();
-        _repository = new FlowDefinitionRepository(_fsql, TimeProvider.System,
-            Substitute.For<IUnitOfWork>());
+        _repository = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         return Task.CompletedTask;
     }
 
@@ -85,9 +84,7 @@ public sealed class FlowDefinitionRepositorySqliteTests : IAsyncLifetime
         using var uowManager = new UnitOfWorkManager(_fsql);
         using var uow = uowManager.Begin(Propagation.Required);
         uow.GetOrBeginTransaction();
-        var unitOfWork = Substitute.For<IUnitOfWork>();
-        unitOfWork.IsActive.Returns(true);
-        var transactional = new FlowDefinitionRepository(uowManager.Orm, TimeProvider.System, unitOfWork);
+        var transactional = new FlowDefinitionRepository(uowManager.Orm, TimeProvider.System, ActiveTransactionState());
         var locked = await transactional.GetForUpdateAsync(definition.Id);
         await transactional.LockFlowCodeAsync(definition.FlowCode);
 
@@ -109,5 +106,12 @@ public sealed class FlowDefinitionRepositorySqliteTests : IAsyncLifetime
         };
         await _repository.AddAsync(definition);
         return definition;
+    }
+
+    private static ITransactionState ActiveTransactionState()
+    {
+        var state = Substitute.For<ITransactionState>();
+        state.IsActive.Returns(true);
+        return state;
     }
 }
