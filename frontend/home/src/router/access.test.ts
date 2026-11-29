@@ -118,7 +118,11 @@ describe('业务端动态菜单', () => {
 
     const loadComponent = resolved.matched.at(-1)?.components?.default;
     expect(loadComponent).toBeTypeOf('function');
-    const loaded = await (loadComponent as () => Promise<Component>)();
+    const loadedModule = await (
+      loadComponent as () => Promise<Component | { default: Component }>
+    )();
+    const loaded =
+      'default' in loadedModule ? loadedModule.default : loadedModule;
     const root = document.createElement('div');
     const app = createApp(loaded);
     try {

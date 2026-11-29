@@ -13,19 +13,30 @@ namespace MudAdmin.Modules.Workflow.Tests.Install;
 public sealed class WorkflowInstallSeedContributorTests
 {
     [Fact]
-    public void 请假示例菜单应已移除_演示字典仍标记为演示数据()
+    public void 请假示例菜单应已移除_接口权限与演示字典仍保留()
     {
         var data = new WorkflowInstallSeedContributor().GetSeedData();
         long[] removedMenuIds =
         [
             1761400000000011638L, // 请假申请（示例）
             1761400000000011639L, 1761400000000011640L, 1761400000000011641L,
-            1761400000000011642L, 1761400000000011643L // 请假按钮
+            1761400000000011642L, 1761400000000011643L // 旧请假按钮
         ];
 
-        // 请假示例菜单与其按钮不再声明，避免业务端出现示例入口
+        // 请假示例菜单不再声明，避免业务端出现示例入口
         Assert.All(removedMenuIds, id => Assert.DoesNotContain(data.Menus, menu => menu.Id == id));
         Assert.DoesNotContain(1761400000000011638L, data.SelfServiceMenuIds);
+
+        long[] leavePermissionIds =
+        [
+            1761400000000011689L, 1761400000000011690L, 1761400000000011691L,
+            1761400000000011692L, 1761400000000011693L, 1761400000000011694L
+        ];
+        Assert.All(leavePermissionIds, id =>
+        {
+            Assert.Contains(data.Menus, menu => menu.Id == id && menu.Type == "F");
+            Assert.Contains(id, data.SelfServiceMenuIds);
+        });
 
         Assert.True(data.DictTypes.Single(dictType => dictType.Type == "leave_type").Demo);
         Assert.All(data.DictData.Where(dictData => dictData.Type == "leave_type"),

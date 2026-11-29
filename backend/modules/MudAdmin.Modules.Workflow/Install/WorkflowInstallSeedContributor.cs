@@ -39,6 +39,12 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         1761400000000011629L, // 我发起的
         1761400000000011632L, // 我的已办
         1761400000000011633L, // 我的抄送
+        1761400000000011689L, // 请假查询
+        1761400000000011690L, // 请假导出
+        1761400000000011691L, // 请假详情
+        1761400000000011692L, // 请假新增
+        1761400000000011693L, // 请假修改
+        1761400000000011694L, // 请假删除
         1761400000000011660L, // 待办任务修改（申请人提交自己的申请任务）
         1761400000000011659L, // 流程实例撤销（申请人撤销自己的申请，引擎侧校验 CreateBy 归属）
         1761400000000011679L, // 个人实例查询（详情与轨迹仍由参与人守卫限制）
@@ -169,6 +175,13 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             // 表单数据（单据）
             Button(1761400000000011686L, 1761400000000011685L, "单据查询", "workflow:form:data:query", 1),
             Button(1761400000000011687L, 1761400000000011685L, "单据导出", "workflow:form:data:export", 2),
+            // 请假示例仅保留接口权限，不生成可视菜单
+            new(1761400000000011689L, TaskDirId, "请假查询", 6, "F", string.Empty, null, "workflow:leave:list", "#", Domain: MenuSeed.BizDomain),
+            new(1761400000000011690L, TaskDirId, "请假导出", 7, "F", string.Empty, null, "workflow:leave:export", "#", Domain: MenuSeed.BizDomain),
+            new(1761400000000011691L, TaskDirId, "请假详情", 8, "F", string.Empty, null, "workflow:leave:query", "#", Domain: MenuSeed.BizDomain),
+            new(1761400000000011692L, TaskDirId, "请假新增", 9, "F", string.Empty, null, "workflow:leave:add", "#", Domain: MenuSeed.BizDomain),
+            new(1761400000000011693L, TaskDirId, "请假修改", 10, "F", string.Empty, null, "workflow:leave:edit", "#", Domain: MenuSeed.BizDomain),
+            new(1761400000000011694L, TaskDirId, "请假删除", 11, "F", string.Empty, null, "workflow:leave:remove", "#", Domain: MenuSeed.BizDomain),
             // 流程触发器
             Button(1761400000000011811L, 1761400000000011810L, "触发器查询", "workflow:trigger:query", 1),
             Button(1761400000000011812L, 1761400000000011810L, "触发器新增", "workflow:trigger:add", 2),
