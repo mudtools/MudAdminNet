@@ -119,7 +119,10 @@ onBeforeUnmount(() => {
           >
             填写业务表单
           </Button>
-          <p v-else class="desktop-hint">请在电脑端发起</p>
+          <p v-else-if="item.formType === 0" class="desktop-hint">
+            请在电脑端发起
+          </p>
+          <p v-else class="desktop-hint">请前往电脑端</p>
         </article>
         <Empty
           v-if="loaded && !loading && !loadError && items.length === 0"

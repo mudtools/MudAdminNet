@@ -130,7 +130,8 @@ describe('APP 发起流程列表', () => {
     const root = mountView();
     await flush();
 
-    expect(root.textContent).toContain('请在电脑端发起');
+    expect(root.textContent).toContain('请前往电脑端');
+    expect(root.textContent).not.toContain('请在电脑端发起');
     expect(root.querySelector('button')).toBeNull();
   });
 

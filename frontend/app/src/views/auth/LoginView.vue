@@ -117,7 +117,7 @@ function relogin() {
       <p>移动审批工作台</p>
     </section>
 
-    <Form class="login-form" @submit.prevent="submit">
+    <Form class="login-form" @submit="submit">
       <Field
         v-model="form.username"
         :disabled="session.loginLoading"
