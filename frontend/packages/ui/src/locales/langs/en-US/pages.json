@@ -27,5 +27,42 @@
     "disable": "Off",
     "beforeCloseTip": "You have unsaved changes. Are you sure you want to exit?",
     "cancel": "Cancel"
+  },
+  "workflow": {
+    "category": {
+      "actions": "More actions",
+      "createChild": "New sub-category",
+      "remove": "Delete category",
+      "removeConfirm": "Delete category \"{name}\"? Flows under it will not be deleted but become uncategorized. Categories with sub-categories or bound process definitions cannot be deleted.",
+      "rename": "Rename",
+      "startScope": "Start permission"
+    },
+    "startScope": {
+      "title": "Start Permission",
+      "policyAdminOnly": "When neither a direct scope nor a category scope matches, only super administrators can start this process.",
+      "policyEveryone": "When neither a direct scope nor a category scope matches, all users with start permission can start this process.",
+      "allUsers": "Allow everyone",
+      "allUsersTip": "Roles, departments and users cannot be specified when enabled",
+      "role": "Role",
+      "rolePlaceholder": "Select roles; multiple choices are merged",
+      "dept": "Department",
+      "deptPlaceholder": "Select departments, including sub-departments",
+      "user": "User",
+      "selectUsers": "Select users",
+      "userEmpty": "No user selected",
+      "inherited": "Category inheritance (read only)",
+      "inheritedTip": "Category inheritance is merged with the direct scope; edit inheritance rules on the process category page.",
+      "inheritedEmpty": "No category inheritance rule matched",
+      "inheritedNone": "No direct scope or category inheritance rule",
+      "unnamedCategory": "Unnamed category",
+      "emptyScope": "The direct scope is empty: saving removes this level's configuration and falls back to the default policy or category inheritance.",
+      "scopeEveryone": "Everyone",
+      "scopeRole": "Role: {names}",
+      "scopeDept": "Department: {names}",
+      "scopeUser": "User: {names}",
+      "scopeSeparator": ", ",
+      "scopePartSeparator": "; ",
+      "scopeNone": "Not configured"
+    }
   }
 }

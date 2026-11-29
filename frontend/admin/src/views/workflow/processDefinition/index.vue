@@ -4,9 +4,12 @@ import type { Recordable } from '@/types';
 import type { RadioChangeEvent } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
+import type { CategoryTreeAction } from './category-tree.types';
+
 import { computed, h, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { categoryRemove } from '@/api/workflow/category';
 import {
   unPublishList,
   workflowDefinitionActive,
@@ -36,6 +39,7 @@ import {
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import categoryModal from '../category/category-modal.vue';
 import StartScopeModalComponent from '../components/start-scope-modal.vue';
 import CategoryTree from './category-tree.vue';
 import { columns } from './data';
@@ -47,8 +51,27 @@ const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 /** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
 const { hasAccessByCodes } = useAccess();
 
+/** 分类树「⋯」菜单项：按页面上下文与权限码裁剪，组件不感知权限 */
+const categoryActions = computed<CategoryTreeAction[]>(() => {
+  const actions: CategoryTreeAction[] = [];
+  if (hasAccessByCodes(['workflow:definition:scope'])) {
+    actions.push('start-scope');
+  }
+  if (hasAccessByCodes(['workflow:category:edit'])) {
+    actions.push('rename');
+  }
+  if (hasAccessByCodes(['workflow:category:add'])) {
+    actions.push('create-child');
+  }
+  if (hasAccessByCodes(['workflow:category:remove'])) {
+    actions.push('remove');
+  }
+  return actions;
+});
+
 // 左边部门用
 const selectedCode = ref<number[] | string[]>([]);
+const categoryTreeRef = ref<InstanceType<typeof CategoryTree>>();
 
 // 缓存最近一次搜索参数，分类树切换时重新查询用
 const currentSearchParams = ref<Record<string, any>>({});
@@ -276,11 +299,48 @@ const [StartScopeModal, startScopeModalApi] = useVbenModal({
   connectedComponent: StartScopeModalComponent,
 });
 
+const [CategoryModal, categoryModalApi] = useVbenModal({
+  connectedComponent: categoryModal,
+});
+
+/** 分类增删改后：刷新树（保留选中与搜索词）并重查列表 */
+async function refreshCategoryTree() {
+  await categoryTreeRef.value?.refresh();
+  await query();
+}
+
+function handleCategoryCreateChild(parentId: string) {
+  categoryModalApi.setData({ parentId });
+  categoryModalApi.open();
+}
+
+function handleCategoryRename(id: string) {
+  categoryModalApi.setData({ id });
+  categoryModalApi.open();
+}
+
+function handleCategoryRemove(id: string, label: string) {
+  window.modal.confirm({
+    content: $t('pages.workflow.category.removeConfirm', { name: label }),
+    okButtonProps: { danger: true },
+    title: $t('pages.workflow.category.remove'),
+    onOk: async () => {
+      await categoryRemove(id);
+      // 删的是当前筛选分类时，回到「全部」再刷新，避免选中已不存在的节点
+      if (String(selectedCode.value[0] ?? '') === id) {
+        selectedCode.value = [];
+      }
+      await query();
+      await categoryTreeRef.value?.refresh();
+    },
+  });
+}
+
 function handleStartScope(row: Recordable<any>) {
   startScopeModalApi.setData({
     id: String(row.id),
+    name: row.flowName,
     target: 'definition',
-    title: `发起范围 - ${row.flowName}`,
   });
   startScopeModalApi.open();
 }
@@ -288,8 +348,8 @@ function handleStartScope(row: Recordable<any>) {
 function handleCategoryStartScope(id: string, label: string) {
   startScopeModalApi.setData({
     id,
+    name: label,
     target: 'category',
-    title: `发起范围 - ${label}`,
   });
   startScopeModalApi.open();
 }
@@ -371,10 +431,14 @@ function syncCheckedRows() {
     >
       <div class="flex h-full gap-3">
         <CategoryTree
+          ref="categoryTreeRef"
           v-model:select-code="selectedCode"
+          :actions="categoryActions"
           class="w-[260px]"
-          :show-start-scope="hasAccessByCodes(['workflow:definition:scope'])"
+          @create-child="handleCategoryCreateChild"
           @reload="() => reload()"
+          @remove="handleCategoryRemove"
+          @rename="handleCategoryRename"
           @select="handleCategorySelect"
           @start-scope="handleCategoryStartScope"
         />
@@ -467,7 +531,7 @@ function syncCheckedRows() {
                       type="link"
                       @click="handleStartScope(row)"
                     >
-                      发起范围
+                      {{ $t('pages.workflow.category.startScope') }}
                     </a-button>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:definition:remove'])"
@@ -543,5 +607,6 @@ function syncCheckedRows() {
     <ProcessDefinitionModal @reload="handleReload" />
     <ProcessDefinitionDeployModal @reload="handleImportSuccess" />
     <StartScopeModal @reload="() => query()" />
+    <CategoryModal @reload="refreshCategoryTree" />
   </Page>
 </template>

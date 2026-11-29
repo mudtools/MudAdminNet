@@ -101,8 +101,8 @@ const [StartScopeModal, startScopeModalApi] = useVbenModal({
 function handleStartScope(row: Recordable<any>) {
   startScopeModalApi.setData({
     id: String(row.categoryId),
+    name: row.categoryName,
     target: 'category',
-    title: `发起范围 - ${row.categoryName}`,
   });
   startScopeModalApi.open();
 }
@@ -200,7 +200,7 @@ function handleSearchReset() {
                   v-if="hasAccessByCodes(['workflow:definition:scope'])"
                   @click.stop="handleStartScope(row)"
                 >
-                  发起范围
+                  {{ $t('pages.workflow.category.startScope') }}
                 </action-button>
                 <action-button
                   v-access:code="['workflow:category:edit']"

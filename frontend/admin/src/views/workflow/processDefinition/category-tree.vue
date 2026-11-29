@@ -4,28 +4,36 @@ import type { Key } from 'antdv-next/dist/table/interface';
 
 import type { PropType } from 'vue';
 
-import { onMounted, ref } from 'vue';
+import type { CategoryTreeAction } from './category-tree.types';
+
+import { computed, h, onMounted, ref } from 'vue';
 
 import { categoryTree } from '@/api/workflow/category';
-import { SyncOutlined } from '@antdv-next/icons';
-import { Input, Skeleton, SpaceCompact, Tree } from 'antdv-next';
+import { $t } from '@/locales';
+import { MoreOutlined, SyncOutlined } from '@antdv-next/icons';
+import { Dropdown, Input, Skeleton, SpaceCompact, Tree } from 'antdv-next';
 
 defineOptions({ inheritAttrs: false });
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
-    showStartScope?: boolean;
+    /** 节点「⋯」菜单提供的操作；空数组时不渲染入口 */
+    actions?: CategoryTreeAction[];
   }>(),
   {
-    showStartScope: false,
+    actions: () => [],
   },
 );
 
 const emit = defineEmits<{
+  /** 分类增删改后通知父级刷新列表 */
+  createChild: [parentId: string, parentLabel: string];
   /**
    * 点击刷新按钮的事件
    */
   reload: [];
+  remove: [id: string, label: string];
+  rename: [id: string, label: string];
   /**
    * 点击节点的事件
    */
@@ -47,6 +55,38 @@ const categoryTreeArray = ref<CategoryTree[]>([]);
 /** 骨架屏加载 */
 const showTreeSkeleton = ref<boolean>(true);
 
+const ACTION_LABELS: Record<CategoryTreeAction, string> = {
+  'create-child': 'pages.workflow.category.createChild',
+  remove: 'pages.workflow.category.remove',
+  rename: 'pages.workflow.category.rename',
+  'start-scope': 'pages.workflow.category.startScope',
+};
+
+type MenuItem =
+  { danger?: boolean; key: string; label: string } | { type: 'divider' };
+
+/** 菜单项只由 actions 决定，与具体节点无关（节点信息在点击时回传） */
+const menuItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = [];
+  for (const action of props.actions) {
+    if (action === 'remove') {
+      continue;
+    }
+    items.push({ key: action, label: $t(ACTION_LABELS[action]) });
+  }
+  if (props.actions.includes('remove')) {
+    if (items.length > 0) {
+      items.push({ type: 'divider' });
+    }
+    items.push({
+      danger: true,
+      key: 'remove',
+      label: $t(ACTION_LABELS.remove),
+    });
+  }
+  return items;
+});
+
 async function loadTree() {
   showTreeSkeleton.value = true;
   searchValue.value = '';
@@ -56,6 +96,11 @@ async function loadTree() {
 
   categoryTreeArray.value = treeData;
   showTreeSkeleton.value = false;
+}
+
+/** 分类增删改后刷新树，保留当前选中与搜索词 */
+async function refresh() {
+  categoryTreeArray.value = await categoryTree();
 }
 
 async function handleReload() {
@@ -68,6 +113,41 @@ onMounted(loadTree);
 function handleSelect(keys: Key[]) {
   emit('select', keys as string[]);
 }
+
+function isActive(id: number | string) {
+  return String(selectCode.value[0] ?? '') === String(id);
+}
+
+function handleMenuClick(
+  info: { key: number | string },
+  id: number | string,
+  label: string,
+) {
+  const value = String(id);
+  switch (String(info.key) as CategoryTreeAction) {
+    case 'create-child': {
+      emit('createChild', value, label);
+      break;
+    }
+    case 'remove': {
+      emit('remove', value, label);
+      break;
+    }
+    case 'rename': {
+      emit('rename', value, label);
+      break;
+    }
+    case 'start-scope': {
+      emit('startScope', value, label);
+      break;
+    }
+    default: {
+      break;
+    }
+  }
+}
+
+defineExpose({ refresh });
 </script>
 
 <template>
@@ -111,7 +191,9 @@ function handleSelect(keys: Key[]) {
             }"
           >
             <template #titleRender="{ id, label }">
-              <span class="flex w-full items-center justify-between gap-2">
+              <span
+                class="group flex w-full items-center justify-between gap-1"
+              >
                 <span class="min-w-0">
                   <span v-if="label.includes(searchValue)">
                     {{ label.substring(0, label.indexOf(searchValue)) }}
@@ -124,16 +206,27 @@ function handleSelect(keys: Key[]) {
                   </span>
                   <span v-else>{{ label }}</span>
                 </span>
-                <a-button
-                  v-if="showStartScope"
-                  :aria-label="`配置${label}的发起范围`"
-                  class="shrink-0"
-                  size="small"
-                  type="link"
-                  @click.stop="emit('startScope', String(id), label)"
+                <Dropdown
+                  v-if="menuItems.length > 0"
+                  :menu="{ items: menuItems }"
+                  :trigger="['click']"
+                  placement="bottomRight"
+                  @menu-click="(info) => handleMenuClick(info, id, label)"
                 >
-                  发起范围
-                </a-button>
+                  <a-button
+                    :aria-label="$t('pages.workflow.category.actions')"
+                    :class="
+                      isActive(id)
+                        ? 'opacity-100'
+                        : 'pointer-events-none opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100'
+                    "
+                    class="shrink-0 transition-opacity"
+                    :icon="h(MoreOutlined)"
+                    size="small"
+                    type="text"
+                    @click.stop
+                  />
+                </Dropdown>
               </span>
             </template>
           </Tree>

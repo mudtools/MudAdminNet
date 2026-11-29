@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DeptTree } from '@/api/system/user/model';
+import type { DeptTree, User } from '@/api/system/user/model';
 import type {
   FlowStartScopeBo,
   FlowStartScopeConfig,
@@ -10,30 +10,31 @@ import type {
 import { computed, ref } from 'vue';
 
 import { roleOptionSelect } from '@/api/system/role';
-import { getDeptTree } from '@/api/system/user';
+import { getDeptTree, userList } from '@/api/system/user';
 import {
   getFlowStartScope,
   saveFlowStartScope,
 } from '@/api/workflow/start-scope';
 import { useVbenModal } from '@/components';
+import { DeptTreeSelect } from '@/components/dept-tree-select';
+import { $t } from '@/locales';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { useUserOptions } from '@/views/system/business-app/user-options';
+import { FORM_LABEL_COL } from '@mud/foundation';
 import {
   Alert,
-  Divider,
+  Button,
+  Collapse,
+  CollapsePanel,
   Empty,
+  Form,
+  FormItem,
   message,
   Select,
   Switch,
   Tag,
-  TreeSelect,
 } from 'antdv-next';
 
-interface DeptTreeOption {
-  children?: DeptTreeOption[];
-  label: string;
-  value: string;
-}
+import userSelectModal from './user-select-modal.vue';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -47,25 +48,35 @@ const emptyForm = (): FlowStartScopeBo => ({
 const form = ref<FlowStartScopeBo>(emptyForm());
 const config = ref<FlowStartScopeConfig>();
 const roleOptions = ref<{ label: string; value: string }[]>([]);
-const deptTree = ref<DeptTreeOption[]>([]);
 const deptNames = ref<Record<string, string>>({});
-const {
-  loadByIds,
-  loading: userLoading,
-  options: userOptions,
-  search: searchUsers,
-} = useUserOptions();
+/** 已选用户的详情缓存：用于标签文案，缺失时回退为 id */
+const userDetails = ref<Record<string, User>>({});
 
 interface OpenTarget {
   id: string;
+  name?: string;
   target: FlowStartScopeTarget;
-  title: string;
 }
 
 const target = ref<FlowStartScopeTarget>('definition');
-const title = ref('发起范围');
+const targetName = ref('');
 const activeTarget = ref<OpenTarget>();
 let openToken = 0;
+
+/** 部门树同时供选择器渲染与只读继承信息取名，同一次打开只请求一次 */
+let deptTreeRequest: Promise<DeptTree[]> | undefined;
+
+const title = computed(() => {
+  const base = $t('pages.workflow.startScope.title');
+  return targetName.value ? `${base} - ${targetName.value}` : base;
+});
+
+const policyText = computed(() =>
+  config.value?.unconfiguredPolicy === 'Everyone'
+    ? $t('pages.workflow.startScope.policyEveryone')
+    : $t('pages.workflow.startScope.policyAdminOnly'),
+);
+
 const hasDirectScope = computed(
   () =>
     form.value.allUsers ||
@@ -82,12 +93,53 @@ const { markInitialized, onBeforeClose, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-function toDeptTree(rows: DeptTree[]): DeptTreeOption[] {
-  return rows.map((row) => ({
-    label: row.label,
-    value: String(row.id),
-    children: row.children ? toDeptTree(row.children) : undefined,
-  }));
+const roleNames = computed(() =>
+  Object.fromEntries(roleOptions.value.map((item) => [item.value, item.label])),
+);
+
+function labels(ids: string[], names: Record<string, string>) {
+  return ids.map((id) => names[id] ?? id);
+}
+
+function describeScope(scope: FlowStartScopeBo | FlowStartScopeInherited) {
+  if (scope.allUsers) {
+    return $t('pages.workflow.startScope.scopeEveryone');
+  }
+  const separator = $t('pages.workflow.startScope.scopeSeparator');
+  const parts: string[] = [];
+  if (scope.roleIds.length > 0) {
+    parts.push(
+      $t('pages.workflow.startScope.scopeRole', {
+        names: labels(scope.roleIds, roleNames.value).join(separator),
+      }),
+    );
+  }
+  if (scope.deptIds.length > 0) {
+    parts.push(
+      $t('pages.workflow.startScope.scopeDept', {
+        names: labels(scope.deptIds, deptNames.value).join(separator),
+      }),
+    );
+  }
+  if (scope.userIds.length > 0) {
+    parts.push(
+      $t('pages.workflow.startScope.scopeUser', {
+        names: scope.userIds.map((id) => userLabel(id)).join(separator),
+      }),
+    );
+  }
+  return (
+    parts.join($t('pages.workflow.startScope.scopePartSeparator')) ||
+    $t('pages.workflow.startScope.scopeNone')
+  );
+}
+
+function userLabel(id: string) {
+  const user = userDetails.value[id];
+  if (!user) {
+    return id;
+  }
+  return user.nickName ? `${user.nickName}(${user.userName})` : user.userName;
 }
 
 function collectDeptNames(rows: DeptTree[]) {
@@ -99,52 +151,84 @@ function collectDeptNames(rows: DeptTree[]) {
   }
 }
 
-async function loadLookups(scope: FlowStartScopeConfig, token: number) {
-  const allUserIds = [
-    ...scope.userIds,
-    ...scope.inherited.flatMap((item) => item.userIds),
+function loadDeptTree() {
+  deptTreeRequest ??= getDeptTree().catch(() => [] as DeptTree[]);
+  return deptTreeRequest;
+}
+
+async function loadDeptNames(token: number) {
+  const rows = await loadDeptTree();
+  if (token !== openToken) {
+    return;
+  }
+  deptNames.value = {};
+  collectDeptNames(rows);
+}
+
+async function loadUserDetails(ids: string[], token: number) {
+  const wanted = [
+    ...new Set(ids.map(String).filter((id) => /^[1-9]\d*$/.test(id))),
   ];
-  const [roles, depts] = await Promise.all([
+  if (wanted.length === 0) {
+    return;
+  }
+  const result = await userList({
+    pageNum: 1,
+    pageSize: Math.min(wanted.length, 100),
+    userIds: wanted.join(','),
+  }).catch(() => undefined);
+  if (token !== openToken) {
+    return;
+  }
+  const map = { ...userDetails.value };
+  for (const user of result?.rows ?? []) {
+    map[String(user.userId)] = user;
+  }
+  userDetails.value = map;
+}
+
+async function loadLookups(scope: FlowStartScopeConfig, token: number) {
+  const [roles] = await Promise.all([
     roleOptionSelect().catch(() => []),
-    getDeptTree().catch(() => []),
-    loadByIds(allUserIds).catch(() => undefined),
+    loadDeptNames(token),
+    loadUserDetails(
+      [...scope.userIds, ...scope.inherited.flatMap((item) => item.userIds)],
+      token,
+    ),
   ]);
-  if (token !== openToken) return;
+  if (token !== openToken) {
+    return;
+  }
   roleOptions.value = roles.map((role) => ({
     label: role.roleName,
     value: String(role.roleId),
   }));
-  deptNames.value = {};
-  collectDeptNames(depts);
-  deptTree.value = toDeptTree(depts);
 }
 
-const roleNames = computed(() =>
-  Object.fromEntries(roleOptions.value.map((item) => [item.value, item.label])),
-);
-const userNames = computed(() =>
-  Object.fromEntries(
-    userOptions.value.map((item) => [String(item.value), item.label]),
-  ),
-);
+const [UserSelectModal, userSelectModalApi] = useVbenModal({
+  connectedComponent: userSelectModal,
+});
 
-function labels(ids: string[], names: Record<string, string>) {
-  return ids.map((id) => names[id] ?? id);
+function openUserSelect() {
+  userSelectModalApi.setData({
+    userList: form.value.userIds
+      .map((id) => userDetails.value[id])
+      .filter((user): user is User => Boolean(user)),
+  });
+  userSelectModalApi.open();
 }
 
-function describeScope(scope: FlowStartScopeBo | FlowStartScopeInherited) {
-  if (scope.allUsers) return '全员';
-  const parts: string[] = [];
-  if (scope.roleIds.length > 0) {
-    parts.push(`角色：${labels(scope.roleIds, roleNames.value).join('、')}`);
+function handleUsersSelected(users: User[]) {
+  const map = { ...userDetails.value };
+  for (const user of users) {
+    map[String(user.userId)] = user;
   }
-  if (scope.deptIds.length > 0) {
-    parts.push(`部门：${labels(scope.deptIds, deptNames.value).join('、')}`);
-  }
-  if (scope.userIds.length > 0) {
-    parts.push(`用户：${labels(scope.userIds, userNames.value).join('、')}`);
-  }
-  return parts.join('；') || '未配置';
+  userDetails.value = map;
+  form.value.userIds = users.map((user) => String(user.userId));
+}
+
+function removeUser(id: string) {
+  form.value.userIds = form.value.userIds.filter((item) => item !== id);
 }
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -155,8 +239,10 @@ const [BasicModal, modalApi] = useVbenModal({
     form.value = emptyForm();
     config.value = undefined;
     roleOptions.value = [];
-    deptTree.value = [];
     deptNames.value = {};
+    userDetails.value = {};
+    targetName.value = '';
+    deptTreeRequest = undefined;
     resetInitialized();
   },
   async onOpenChange(isOpen) {
@@ -169,12 +255,13 @@ const [BasicModal, modalApi] = useVbenModal({
     const snapshot = { ...data };
     activeTarget.value = snapshot;
     target.value = snapshot.target;
-    title.value = snapshot.title;
+    targetName.value = snapshot.name ?? '';
     form.value = emptyForm();
     config.value = undefined;
     roleOptions.value = [];
-    deptTree.value = [];
     deptNames.value = {};
+    userDetails.value = {};
+    deptTreeRequest = undefined;
     resetInitialized();
     modalApi.modalLoading(true);
     try {
@@ -243,114 +330,127 @@ function updateAllUsers(checked: unknown) {
     form.value.deptIds = [];
     form.value.roleIds = [];
     form.value.userIds = [];
+    userDetails.value = {};
   }
 }
 </script>
 
 <template>
-  <BasicModal :fullscreen-button="false" :title="title" :width="760">
-    <div v-if="config" class="flex flex-col gap-4">
-      <Alert
-        :message="
-          config.unconfiguredPolicy === 'Everyone'
-            ? '未配置直接范围且未命中分类范围时，所有具备发起权限的用户可发起。'
-            : '未配置直接范围且未命中分类范围时，仅超级管理员可发起。'
-        "
-        type="info"
-        show-icon
-      />
-      <div class="flex items-center gap-3">
-        <Switch :checked="form.allUsers" @update:checked="updateAllUsers" />
-        <div>
-          <div class="font-medium">全员可发起</div>
-          <div class="text-xs opacity-60">
-            开启后不能同时指定角色、部门或用户
-          </div>
-        </div>
-      </div>
-      <div v-if="!form.allUsers" class="grid grid-cols-1 gap-4">
-        <div>
-          <div class="mb-2 font-medium">角色</div>
+  <BasicModal :fullscreen-button="false" :title="title" :width="550">
+    <div v-if="config" class="min-h-[400px]">
+      <Alert class="mb-6" :message="policyText" show-icon type="info" />
+      <Form :label-col="FORM_LABEL_COL" :model="form">
+        <FormItem
+          :extra="$t('pages.workflow.startScope.allUsersTip')"
+          :label="$t('pages.workflow.startScope.allUsers')"
+        >
+          <Switch :checked="form.allUsers" @update:checked="updateAllUsers" />
+        </FormItem>
+        <FormItem
+          v-if="!form.allUsers"
+          :label="$t('pages.workflow.startScope.role')"
+        >
           <Select
             :options="roleOptions"
+            :placeholder="$t('pages.workflow.startScope.rolePlaceholder')"
             :value="form.roleIds"
             allow-clear
             class="w-full"
             mode="multiple"
             option-filter-prop="label"
-            placeholder="选择角色，多选取并集"
             show-search
             @update:value="updateIds('roleIds', $event)"
           />
-        </div>
-        <div>
-          <div class="mb-2 font-medium">部门</div>
-          <TreeSelect
-            :tree-data="deptTree"
-            :value="form.deptIds"
-            allow-clear
-            class="w-full"
-            mode="multiple"
-            placeholder="选择部门，包含下级部门"
-            show-search
-            tree-default-expand-all
-            tree-node-filter-prop="label"
-            @update:value="updateIds('deptIds', $event)"
+        </FormItem>
+        <FormItem
+          v-if="!form.allUsers"
+          :label="$t('pages.workflow.startScope.dept')"
+        >
+          <DeptTreeSelect
+            :api="loadDeptTree"
+            :multiple="true"
+            :placeholder="$t('pages.workflow.startScope.deptPlaceholder')"
+            :values="form.deptIds"
+            @update:values="updateIds('deptIds', $event)"
           />
-        </div>
-        <div>
-          <div class="mb-2 font-medium">用户</div>
-          <Select
-            :filter-option="false"
-            :loading="userLoading"
-            :options="userOptions"
-            :value="form.userIds"
-            allow-clear
-            class="w-full"
-            mode="multiple"
-            placeholder="输入昵称或账号搜索用户"
-            show-search
-            @search="searchUsers"
-            @update:value="updateIds('userIds', $event)"
-          />
-        </div>
-      </div>
+        </FormItem>
+        <FormItem
+          v-if="!form.allUsers"
+          :label="$t('pages.workflow.startScope.user')"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <Tag
+              v-for="id in form.userIds"
+              :key="id"
+              closable
+              @close="removeUser(id)"
+            >
+              {{ userLabel(id) }}
+            </Tag>
+            <span v-if="form.userIds.length === 0" class="text-xs opacity-60">
+              {{ $t('pages.workflow.startScope.userEmpty') }}
+            </span>
+            <Button size="small" @click="openUserSelect">
+              {{ $t('pages.workflow.startScope.selectUsers') }}
+            </Button>
+          </div>
+        </FormItem>
+      </Form>
       <Alert
         v-if="!hasDirectScope"
-        message="直接范围为空：保存后删除本层级配置，再按默认策略或分类继承生效。"
-        type="warning"
+        class="mt-4"
+        :message="$t('pages.workflow.startScope.emptyScope')"
         show-icon
+        type="warning"
       />
-      <template v-if="target === 'definition'">
-        <Divider>分类继承（只读）</Divider>
-        <div v-if="config.inherited.length > 0" class="flex flex-col gap-3">
-          <div
-            v-for="item in config.inherited"
-            :key="item.categoryId"
-            class="rounded-lg border border-solid p-3"
-          >
-            <div class="mb-2 font-medium">
-              {{ item.categoryName || '未命名分类' }}
-              <span class="ml-2 text-xs opacity-50">{{ item.categoryId }}</span>
+      <Collapse
+        v-if="target === 'definition'"
+        class="mt-6"
+        :default-active-key="['inherited']"
+        ghost
+      >
+        <CollapsePanel
+          key="inherited"
+          :header="$t('pages.workflow.startScope.inherited')"
+        >
+          <div v-if="config.inherited.length > 0" class="flex flex-col gap-3">
+            <div
+              v-for="item in config.inherited"
+              :key="item.categoryId"
+              class="rounded-lg border border-solid p-3"
+            >
+              <div class="mb-2 font-medium">
+                {{
+                  item.categoryName ||
+                  $t('pages.workflow.startScope.unnamedCategory')
+                }}
+                <span class="ml-2 text-xs opacity-50">{{
+                  item.categoryId
+                }}</span>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <Tag>{{ describeScope(item) }}</Tag>
+              </div>
             </div>
-            <div class="flex flex-wrap gap-1">
-              <Tag>{{ describeScope(item) }}</Tag>
+            <div class="text-xs opacity-60">
+              {{ $t('pages.workflow.startScope.inheritedTip') }}
             </div>
           </div>
-          <div class="text-xs opacity-60">
-            分类继承与直接配置取并集；修改继承规则请前往流程分类页面。
-          </div>
-        </div>
-        <Empty
-          v-else
-          :description="
-            hasDirectScope
-              ? '没有命中的分类继承规则'
-              : '没有直接配置或分类继承规则'
-          "
-          :image="Empty.PRESENTED_IMAGE_SIMPLE"
-        />
-      </template>
+          <Empty
+            v-else
+            :description="
+              hasDirectScope
+                ? $t('pages.workflow.startScope.inheritedEmpty')
+                : $t('pages.workflow.startScope.inheritedNone')
+            "
+            :image="Empty.PRESENTED_IMAGE_SIMPLE"
+          />
+        </CollapsePanel>
+      </Collapse>
     </div>
+    <UserSelectModal
+      :modal-title="$t('pages.workflow.startScope.selectUsers')"
+      @finish="handleUsersSelected"
+    />
   </BasicModal>
 </template>

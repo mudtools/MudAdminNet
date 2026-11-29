@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import type { DeptTreeNode, ID } from './tree-data';
 
-import { h, onMounted, ref } from 'vue';
+import { computed, h, onMounted, ref } from 'vue';
 
 import { ApartmentOutlined, TeamOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -32,6 +32,12 @@ const props = withDefaults(
     fullNameSeparator?: string;
     /** 挂载后是否自动加载；需要按参数重新加载时用 ref 调用 reload() */
     immediate?: boolean;
+    /**
+     * 是否多选：
+     * - 单选（默认）绑定 `v-model:value`，值为单个 ID；
+     * - 多选绑定 `v-model:values`，值为字符串数组（与后端 id 数组对齐）。
+     */
+    multiple?: boolean;
     /** 扁平列表的父级字段名（如 parentId）；提供时组件内部先建树 */
     pidField?: string;
     placeholder?: string;
@@ -47,6 +53,7 @@ const props = withDefaults(
     fieldNames: () => ({ children: 'children', label: 'label', value: 'id' }),
     fullNameSeparator: ' / ',
     immediate: true,
+    multiple: false,
     pidField: undefined,
     placeholder: undefined,
     popupToBody: true,
@@ -75,6 +82,21 @@ const { t: $t } = useI18n();
 
 /** 表单里统一用 v-model:value 绑定，保持与其它表单控件写法一致 */
 const value = defineModel<ID | undefined>('value');
+/** 多选绑定值；统一回传字符串数组，避免 number / string 混用导致回填失败 */
+const values = defineModel<string[]>('values');
+
+/** 单选 / 多选共用同一棵树，按 multiple 切换绑定通道 */
+const modelValue = computed<ID | ID[] | undefined>({
+  get: () => (props.multiple ? (values.value ?? []) : value.value),
+  set: (raw) => {
+    if (props.multiple) {
+      const list = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
+      values.value = list.map((item) => String(item));
+      return;
+    }
+    value.value = Array.isArray(raw) ? raw[0] : (raw ?? undefined);
+  },
+});
 
 const treeData = ref<DeptTreeNode[]>([]);
 
@@ -124,6 +146,7 @@ defineExpose({ reload });
     class="w-full"
     :field-names="{ children: 'children', label: 'label', value: 'value' }"
     :get-popup-container="getPopupContainerByMode"
+    :multiple="multiple"
     :placeholder="placeholder ?? $t('ui.placeholder.select')"
     :show-search="showSearch"
     :tree-data="treeData"
@@ -132,6 +155,6 @@ defineExpose({ reload });
     tree-node-filter-prop="label"
     tree-node-label-prop="fullName"
     :tree-title-render="showNodeIcon ? renderNode : undefined"
-    v-model:value="value"
+    v-model:value="modelValue"
   />
 </template>
