@@ -1,0 +1,107 @@
+import type {
+  AiPageResult,
+  AiRuntimeInfo,
+  AiSessionSummaryItem,
+  AiSessionTurnsResult,
+  AiUploadResult,
+} from '@mud/contracts/ai';
+
+/**
+ * AI 对话 HTTP 客户端（`@mud/core/ai`）：
+ * 只依赖注入进来的 http 适配器，三端各自传 `runtime.http`（或移动端封装），
+ * 避免共享包直接引用某个应用的运行时实例。
+ *
+ * 返回值用 `PromiseLike`：各端 http 实现（alova / fetch）返回的都是 thenable，
+ * 统一由本层 `await` 收敛成 Promise，调用方只需 `await`。
+ */
+export interface AiHttp {
+  get<T>(url: string, config?: Record<string, unknown>): PromiseLike<T>;
+  post<T>(
+    url: string,
+    data?: unknown,
+    config?: Record<string, unknown>,
+  ): PromiseLike<T>;
+  delete<T>(url: string, config?: Record<string, unknown>): PromiseLike<T>;
+}
+
+/** 上传适配器：默认走 `/ai/attachment`，APP 可注入自己的实现。 */
+export interface AiUploader {
+  (file: File): Promise<AiUploadResult>;
+}
+
+export enum AiApiPath {
+  Attachment = '/ai/attachment',
+  Config = '/ai/config',
+  Consent = '/ai/consent',
+  Preference = '/ai/preference',
+  Session = '/ai/session',
+}
+
+export interface AiApi {
+  config(): Promise<AiRuntimeInfo>;
+  deleteSession(sessionId: string): Promise<boolean>;
+  grantConsent(): Promise<void>;
+  listSessions(
+    pageNum?: number,
+    pageSize?: number,
+  ): Promise<AiPageResult<AiSessionSummaryItem>>;
+  revokeConsent(): Promise<void>;
+  rollbackTurn(sessionId: string): Promise<boolean>;
+  savePreference(modelKey?: null | string): Promise<void>;
+  sessionTurns(
+    sessionId: string,
+    beforeSeq?: null | number,
+    limit?: number,
+  ): Promise<AiSessionTurnsResult>;
+  upload(file: File): Promise<AiUploadResult>;
+}
+
+/** 上传实现（multipart）：仅在调用方没有注入自定义上传时使用。 */
+export function createAiUpload(http: AiHttp): AiUploader {
+  return async (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    // 不手写 Content-Type：交给 http 适配器按 FormData 自动补 boundary
+    return await http.post<AiUploadResult>(AiApiPath.Attachment, body);
+  };
+}
+
+/**
+ * 创建 AI 对话 API 客户端。
+ * @param http 任意满足 {@link AiHttp} 的适配器（各端 `runtime.http`）
+ * @param upload 可选自定义上传；缺省走 `/ai/attachment` + multipart
+ */
+export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
+  const uploader = upload ?? createAiUpload(http);
+  return {
+    config: async () => await http.get<AiRuntimeInfo>(AiApiPath.Config),
+    savePreference: async (modelKey) => {
+      await http.post<void>(AiApiPath.Preference, { modelKey });
+    },
+    grantConsent: async () => {
+      await http.post<void>(AiApiPath.Consent);
+    },
+    revokeConsent: async () => {
+      await http.delete<void>(AiApiPath.Consent);
+    },
+    listSessions: async (pageNum = 1, pageSize = 20) =>
+      await http.get<AiPageResult<AiSessionSummaryItem>>(
+        `${AiApiPath.Session}/list`,
+        { params: { pageNum, pageSize } },
+      ),
+    sessionTurns: async (sessionId, beforeSeq, limit = 20) =>
+      await http.get<AiSessionTurnsResult>(
+        `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/turns`,
+        { params: { beforeSeq, limit } },
+      ),
+    rollbackTurn: async (sessionId) =>
+      await http.post<boolean>(
+        `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/rollback`,
+      ),
+    deleteSession: async (sessionId) =>
+      await http.delete<boolean>(
+        `${AiApiPath.Session}/${encodeURIComponent(sessionId)}`,
+      ),
+    upload: uploader,
+  };
+}

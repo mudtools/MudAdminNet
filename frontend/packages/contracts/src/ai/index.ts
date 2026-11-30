@@ -1,0 +1,200 @@
+/**
+ * AI 对话共享契约（三端唯一类型来源）。
+ *
+ * 与后端对应关系：
+ * - `AiChatRequest/AiChatReply/AiChatStreamChunk` → `MudAdmin.Api.Contracts.Ai`（/ai/chat、/ai/chat/stream）
+ * - `AiRuntimeInfo/AiModelOption/AiAgentOption` → `IAiRuntimeInfoProvider`（/ai/config）
+ * - `AiSession*` → `AiSessionController`（/ai/session/**）
+ * - `AiAgentBasicConfig/AiAgentQuestionRecommend` → `AiAgentContracts`（智能体基础交互配置）
+ *
+ * 该文件禁止引入任何运行时依赖：只用 type/interface，供 admin / home / APP 三端与
+ * `@mud/core/ai`、`@mud/ai/views` 共同引用。
+ */
+
+/** 雪花 ID 在全局 JSON 管线中按字符串返回，同时兼容测试或旧端点中的数字。 */
+export type AiChatId = number | string;
+
+/** 聊天角色（与后端 AiChatMessage.Role 对齐；服务端历史唯一真相，客户端只能提交 user） */
+export type AiChatRole = 'assistant' | 'user';
+
+/** 回答引用的知识片段；chunkId 是稳定去重键。 */
+export interface AiChatCitation {
+  knowledgeId: AiChatId;
+  knowledgeName: string;
+  documentId: AiChatId;
+  fileName: string;
+  chunkId: AiChatId;
+  chunkNo: number;
+  snippet: string;
+  /** 检索原始分数，不强制映射为百分比。 */
+  score: number;
+}
+
+/** 智能体推荐追问配置。 */
+export interface AiAgentQuestionRecommend {
+  enabled: boolean;
+  prompt?: null | string;
+}
+
+/** 智能体基础交互配置（与后端 `AiAgentBasicConfig` 字段一致）。 */
+export interface AiAgentBasicConfig {
+  backgroundImg?: null | string;
+  commands?: null | string[];
+  openQuestions?: null | string[];
+  openScript?: null | string;
+  questionRecommend?: AiAgentQuestionRecommend | null;
+}
+
+/** 已发布智能体选项；至少包含内置系统助手。 */
+export interface AiAgentOption {
+  agentId: AiChatId;
+  agentKey: string;
+  name: string;
+  description?: null | string;
+  versionNo: number;
+  modelKey: string;
+  basic: AiAgentBasicConfig;
+  isBuiltIn?: boolean;
+}
+
+/** 附件类型（与后端 AiAttachmentKind 对齐） */
+export type AiAttachmentKind = 'image' | 'text';
+
+/** 附件引用（只传 ossId 与展示元数据；服务端校验归属后读内容） */
+export interface AiChatAttachment {
+  kind: AiAttachmentKind;
+  /** OSS 主键（雪花 ID，超过 JS 安全整数，沿用上传接口的字符串口径） */
+  ossId: string;
+  name?: null | string;
+  mimeType?: null | string;
+}
+
+/** 聊天消息 */
+export interface AiChatMessage {
+  role: AiChatRole;
+  content: string;
+  /** 本轮附件（仅 user 消息有效；服务端只接受元数据） */
+  attachments?: AiChatAttachment[] | null;
+}
+
+/** 聊天请求（agentId 标识已发布智能体；会话按 Agent 与发布版本隔离） */
+export interface AiChatRequest {
+  sessionId?: null | string;
+  messages: AiChatMessage[];
+  modelKey?: null | string;
+  agentId?: AiChatId | null;
+}
+
+/** 非流式回复 */
+export interface AiChatReply {
+  sessionId: string;
+  content: string;
+  /** 上游模型名 */
+  model: string;
+  /** 实际服务的模型标识（降级后即被降级到的模型） */
+  modelKey?: null | string;
+  /** 非空表示主模型首字节前失败、已单层降级（值为原模型标识） */
+  degradedFrom?: null | string;
+  citations?: AiChatCitation[] | null;
+}
+
+/** 流式增量（SSE data 负载） */
+export interface AiChatStreamChunk {
+  sessionId: string;
+  delta: string;
+  done: boolean;
+  /** 实际服务的模型标识 */
+  modelKey?: null | string;
+  /** 非空表示已降级（值为原模型标识） */
+  degradedFrom?: null | string;
+  /** 一次性阶段帧：当前仅 context_reset（模型变更或超过活跃窗口，本轮不带历史） */
+  phase?: null | string;
+  /** 阶段帧的展示文案（如"上下文已重置"） */
+  phaseText?: null | string;
+  /** 首帧携带本轮引用；后续帧可能补充，前端需按 chunkId 去重。 */
+  citations?: AiChatCitation[] | null;
+  agentId?: AiChatId | null;
+  agentVersionId?: AiChatId | null;
+}
+
+/** 会话列表项（GET /ai/session/list；不含消息正文） */
+export interface AiSessionSummaryItem {
+  sessionId: string;
+  modelKey: string;
+  agentId?: AiChatId | null;
+  agentVersionId?: AiChatId | null;
+  title: string;
+  turnCount: number;
+  lastMessageAt: string;
+}
+
+/** 单条历史消息（GET /ai/session/{id}/turns；seq 会话内递增） */
+export interface AiSessionTurnItem {
+  seq: number;
+  role: AiChatRole;
+  content: string;
+  modelKey?: null | string;
+  degradedFrom?: null | string;
+  createTime: string;
+  /** 本轮附件元数据（历史回显；不返回字节） */
+  attachments?: AiChatAttachment[] | null;
+  /** 服务端按当前用户与知识库权限过滤后的引用。 */
+  citations?: AiChatCitation[] | null;
+}
+
+/** 轮次分页结果（hasMore=true 表示还有更早轮次可加载） */
+export interface AiSessionTurnsResult {
+  sessionId: string;
+  turns: AiSessionTurnItem[];
+  hasMore: boolean;
+}
+
+/** 可选模型（对话页下拉；不含端点与密钥） */
+export interface AiModelOption {
+  modelKey: string;
+  displayName: string;
+  provider?: null | string;
+  supportsTools: boolean;
+  isDefault: boolean;
+  /** 是否支持图片输入（视觉模型）；false 时带图会被服务端显式拒绝 */
+  supportsVision?: boolean;
+}
+
+/** 运行时信息（GET /ai/config） */
+export interface AiRuntimeInfo {
+  /** 总开关开启且至少有一个启用模型 */
+  enabled: boolean;
+  /** 系统默认模型 */
+  defaultModelKey?: null | string;
+  /** 当前用户上次选择的模型（悬空时为 null） */
+  userDefaultModelKey?: null | string;
+  maxMessages: number;
+  sessionTtlMinutes: number;
+  tools: string[];
+  models: AiModelOption[];
+  /** 已发布智能体（服务端已按当前端适用性过滤）。 */
+  agents?: AiAgentOption[];
+  /** 默认已发布智能体。 */
+  defaultAgentId?: AiChatId | null;
+  /** 是否开放对话附件（管理员开关） */
+  attachmentEnabled: boolean;
+  /** 单轮附件数量上限 */
+  attachmentMaxFiles: number;
+  /** 是否要求显式同意"上传内容将发送给第三方模型" */
+  attachmentRequireConsent: boolean;
+  /** 当前用户是否已确认同意（requireConsent=true 时才有意义） */
+  attachmentConsented: boolean;
+}
+
+/** 分页结果（与后端 PageResult 一致，避免各端重复声明） */
+export interface AiPageResult<T> {
+  rows: T[];
+  total: number;
+}
+
+/** 附件上传结果（/ai/attachment；与后端 SysOssUploadVo 对齐） */
+export interface AiUploadResult {
+  ossId: string;
+  url: string;
+  fileName?: null | string;
+}

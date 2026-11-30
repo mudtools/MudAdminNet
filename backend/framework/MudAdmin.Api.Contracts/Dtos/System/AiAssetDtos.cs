@@ -45,6 +45,8 @@ public sealed class SysAiAgentVo
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string Status { get; set; } = string.Empty;
+    /// <summary>适用端（逗号分隔：admin/biz/app）</summary>
+    public string VisibleDomains { get; set; } = string.Empty;
     public bool IsBuiltIn { get; set; }
     public long? DraftVersionId { get; set; }
     public long? PublishedVersionId { get; set; }
@@ -62,6 +64,8 @@ public sealed class SysAiAgentBo
     public string? Name { get; set; }
     public string? Description { get; set; }
     public string? Status { get; set; }
+    /// <summary>适用端（逗号分隔：admin/biz/app；空值 = 保持原值/admin）</summary>
+    public string? VisibleDomains { get; set; }
     public int? Version { get; set; }
 }
 
@@ -81,6 +85,8 @@ public sealed class SysAiAgentDraftBo
     public string? Name { get; set; }
     public string? Description { get; set; }
     public string? Status { get; set; }
+    /// <summary>适用端（逗号分隔：admin/biz/app；空值 = 保持原值/admin）</summary>
+    public string? VisibleDomains { get; set; }
     public int? Version { get; set; }
     public long? AgentVersionId { get; set; }
     public int? DraftVersion { get; set; }

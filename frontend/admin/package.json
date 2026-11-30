@@ -44,6 +44,7 @@
     "@form-create/antdv-next": "catalog:",
     "@iconify/json": "catalog:",
     "@iconify/vue": "catalog:",
+    "@mud/ai": "workspace:*",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
     "@mud/foundation": "workspace:*",

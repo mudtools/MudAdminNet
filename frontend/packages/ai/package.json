@@ -1,0 +1,41 @@
+{
+  "name": "@mud/ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./views": {
+      "types": "./src/views/index.ts",
+      "default": "./src/views/index.ts"
+    }
+  },
+  "dependencies": {
+    "@antdv-next/icons": "catalog:",
+    "@antdv-next/x-markdown": "catalog:",
+    "@mud/contracts": "workspace:*",
+    "@mud/core": "workspace:*",
+    "@mud/foundation": "workspace:*",
+    "antdv-next": "catalog:",
+    "prismjs": "catalog:",
+    "vue": "catalog:"
+  },
+  "devDependencies": {
+    "@types/prismjs": "catalog:",
+    "@vben/tsconfig": "workspace:*",
+    "@vitejs/plugin-vue": "catalog:",
+    "@vue/test-utils": "catalog:",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

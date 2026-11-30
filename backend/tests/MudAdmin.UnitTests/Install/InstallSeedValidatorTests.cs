@@ -54,16 +54,49 @@ public sealed class InstallSeedValidatorTests
     }
 
     [Fact]
-    public void 核心种子_包含AI助手菜单且不残留死链菜单()
+    public void 核心种子_包含AI对话菜单且不残留死链菜单()
     {
         var assistant = InstallSeedData.Menus.Single(m => m.Id == 1761400000000000004L);
-        Assert.Equal("AI 助手", assistant.Name);
+        Assert.Equal("AI 对话", assistant.Name);
         Assert.Equal("ai:chat:use", assistant.Perms);
         Assert.Equal("ai/assistant/index", assistant.Component);
+        Assert.Equal(MenuSeed.AdminDomain, assistant.Domain);
 
         Assert.DoesNotContain(InstallSeedData.Menus, menu => menu.Id is 1761400000000000120L or 1761400000000000121L);
         Assert.DoesNotContain(InstallSeedData.Menus,
             menu => menu.Perms is "monitor:snailjob:list" or "monitor:snailai:list");
+    }
+
+    [Fact]
+    public void 核心种子_业务域存在AI对话入口且与管理域同权限码()
+    {
+        var biz = InstallSeedData.Menus.Single(
+            menu => menu.Type == "C" && menu.Perms == "ai:chat:use" && menu.Domain == MenuSeed.BizDomain);
+
+        Assert.Equal(0, biz.ParentId);
+        Assert.Equal("ai/dialog/index", biz.Component);
+        Assert.False(biz.Hidden);
+        // 页面未就绪前不得在 APP 首页露出死入口
+        Assert.False(biz.Mobile);
+    }
+
+    [Fact]
+    public void 客户端种子_业务端与APP必须放行AI对话路径()
+    {
+        static string[] Paths(string accessPath)
+            => accessPath.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        foreach (var client in InstallSeedData.Clients.Where(c => c.Domain == "biz"))
+        {
+            var paths = Paths(client.AccessPath);
+            Assert.Contains("/ai/chat", paths);
+            Assert.Contains("/ai/chat/**", paths);
+            Assert.Contains("/ai/config", paths);
+            Assert.Contains("/ai/session/**", paths);
+            Assert.Contains("/ai/attachment", paths);
+            // 治理端点在客户端路径层也不放行（纵深防御）
+            Assert.DoesNotContain("/ai/**", paths);
+        }
     }
 
     [Fact]

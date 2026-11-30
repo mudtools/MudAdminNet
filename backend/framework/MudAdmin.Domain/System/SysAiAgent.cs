@@ -8,6 +8,7 @@ namespace MudAdmin.Domain.System;
 /// <summary>
 /// AI 智能体资产（sys_ai_agent）。Key 稳定且全局唯一；内置助手只允许停用和编辑，不可删除。
 /// 发布版本独立保存，源资产变更不改变已发布快照。
+/// 可见端是<b>资产级治理属性</b>（与状态同级），变更立即影响已发布版本对外可见性。
 /// </summary>
 public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
 {
@@ -15,7 +16,29 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
     public const int MaxNameLength = 100;
     public const int MaxDescriptionLength = 500;
 
+    /// <summary>可见端分隔符（与 sys_client.access_path 同构，保持逗号串形态）</summary>
+    public const string VisibleDomainsSeparator = ",";
+
+    /// <summary>可见端串最大长度（admin,biz,app 全集 13 字符，留冗余）</summary>
+    public const int MaxVisibleDomainsLength = 32;
+
     private static readonly Regex KeyPattern = new("^[a-z][a-z0-9._-]*$", RegexOptions.Compiled);
+
+    /// <summary>支持的端取值（新增端必须同步 SysMenuDomains 与客户端种子）</summary>
+    public static IReadOnlySet<string> SupportedDomains { get; } =
+        new HashSet<string>(StringComparer.Ordinal) { AdminDomain, BizDomain, AppDomain };
+
+    /// <summary>管理域（治理侧）</summary>
+    public const string AdminDomain = "admin";
+
+    /// <summary>业务端域</summary>
+    public const string BizDomain = "biz";
+
+    /// <summary>移动端域</summary>
+    public const string AppDomain = "app";
+
+    /// <summary>默认可见端：未显式配置时只在治理侧可见，避免新智能体意外对外暴露</summary>
+    public const string DefaultVisibleDomains = AdminDomain;
 
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
@@ -32,13 +55,19 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
     /// <summary>状态（0 启用 / 1 停用）</summary>
     public string Status { get; set; } = SystemConstants.Normal;
 
+    /// <summary>
+    /// 适用端（逗号分隔，取值 admin/biz/app，规范化后按固定顺序排列）。
+    /// 为空视为 admin，绝不允许"空 = 全部可见"。
+    /// </summary>
+    public string VisibleDomains { get; set; } = DefaultVisibleDomains;
+
     /// <summary>是否内置（内置助手不可删除）</summary>
     public bool IsBuiltIn { get; set; }
 
     public bool IsEnabled => Status == SystemConstants.Normal;
 
     public static SysAiAgent Create(string? agentKey, string? name, string? description, string? status,
-        bool isBuiltIn = false)
+        bool isBuiltIn = false, string? visibleDomains = null)
     {
         return new SysAiAgent
         {
@@ -46,6 +75,7 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
             Name = NormalizeName(name),
             Description = NormalizeDescription(description),
             Status = NormalizeStatus(status),
+            VisibleDomains = NormalizeVisibleDomains(visibleDomains),
             IsBuiltIn = isBuiltIn
         };
     }
@@ -55,6 +85,23 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
         Name = NormalizeName(name);
         Description = NormalizeDescription(description);
         Status = NormalizeStatus(status);
+    }
+
+    /// <summary>更新适用端；<c>null</c> 表示不变更（PATCH 语义），空串回落到默认 admin。</summary>
+    public void UpdateVisibleDomains(string? visibleDomains)
+    {
+        if (visibleDomains is null)
+        {
+            return;
+        }
+        VisibleDomains = NormalizeVisibleDomains(visibleDomains);
+    }
+
+    /// <summary>当前端是否可用（<paramref name="domain"/> 为空按管理端处理）</summary>
+    public bool AllowsDomain(string? domain)
+    {
+        var target = string.IsNullOrWhiteSpace(domain) ? AdminDomain : domain.Trim().ToLowerInvariant();
+        return SplitDomains(VisibleDomains).Contains(target, StringComparer.Ordinal);
     }
 
     public void ChangeStatus(string? status) => Status = NormalizeStatus(status);
@@ -109,6 +156,42 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
         var value = description.Trim();
         return value.Length > MaxDescriptionLength ? value[..MaxDescriptionLength] : value;
     }
+
+    /// <summary>
+    /// 规范化可见端：小写、去重、按 admin→biz→app 固定顺序拼接，保证同集合只有一种落库形态。
+    /// 空值回落 <see cref="DefaultVisibleDomains"/>；出现未知端直接拒绝（防止拼写错误导致"永久不可见"）。
+    /// </summary>
+    public static string NormalizeVisibleDomains(string? visibleDomains)
+    {
+        var values = SplitDomains(visibleDomains);
+        if (values.Count == 0)
+        {
+            return DefaultVisibleDomains;
+        }
+
+        var unknown = values.Where(value => !SupportedDomains.Contains(value)).ToArray();
+        if (unknown.Length > 0)
+        {
+            throw new DomainException($"智能体适用端只支持 admin/biz/app，非法取值：{string.Join("、", unknown)}");
+        }
+
+        var ordered = SupportedDomains.Where(values.Contains);
+        var normalized = string.Join(VisibleDomainsSeparator, ordered);
+        if (normalized.Length > MaxVisibleDomainsLength)
+        {
+            throw new DomainException($"智能体适用端配置不能超过 {MaxVisibleDomainsLength} 个字符");
+        }
+        return normalized;
+    }
+
+    private static List<string> SplitDomains(string? visibleDomains)
+        => string.IsNullOrWhiteSpace(visibleDomains)
+            ? []
+            : visibleDomains.Split([VisibleDomainsSeparator, ";"],
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(value => value.ToLowerInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
 
     private static string NormalizeStatus(string? status)
     {
