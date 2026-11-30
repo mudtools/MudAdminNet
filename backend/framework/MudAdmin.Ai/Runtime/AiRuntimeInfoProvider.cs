@@ -58,9 +58,9 @@ public sealed partial class AiRuntimeInfoProvider(
         agents = agents.Where(agent => modelKeys.Contains(agent.Config.ModelKey)).ToArray();
         var defaultAgent = agents.FirstOrDefault(agent =>
                               string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal))
-                          ?? agents.FirstOrDefault();
+                          ?? (agents.Count > 0 ? agents[0] : null);
         // 没有已发布智能体时仍按部署级配置收集工具（与 MafAiChatClient 的实际挂载同口径）
-        var tools = await CollectToolNamesAsync(defaultAgent?.Config.Skills, ct);
+        var tools = await CollectToolNamesAsync(defaultAgent?.RuntimeSkills, ct);
 
         var attachment = settings.Attachment;
         var consented = await ResolveAttachmentConsentAsync(attachment, ct);
@@ -70,9 +70,6 @@ public sealed partial class AiRuntimeInfoProvider(
             defaultAgent?.Config.ModelKey ?? models.FirstOrDefault(model => model.IsDefault)?.ModelKey,
             defaultAgent?.Config.Orchestration.MaxMessages ?? settings.MaxMessages,
             settings.SessionTtlMinutes,
-            defaultAgent is null
-                ? settings.UseMultiAgent
-                : !string.Equals(defaultAgent.Config.Mode, "single", StringComparison.OrdinalIgnoreCase),
             tools,
             models.Select(model => new AiModelOption(model.ModelKey, model.DisplayName, model.Provider,
                 model.SupportsTools, model.IsDefault, model.SupportsVision)).ToList(),
@@ -88,6 +85,7 @@ public sealed partial class AiRuntimeInfoProvider(
                 agent.Description,
                 agent.VersionNo,
                 agent.Config.ModelKey,
+                agent.Config.Basic ?? new AiAgentBasicConfig(),
                 string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal))).ToList(),
             defaultAgent?.AgentId);
     }

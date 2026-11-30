@@ -248,7 +248,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         _started.TrySetResult();
     }
 
-    public Task OnRedisReconnectedAsync(CancellationToken cancellationToken)
+    public Task OnRedisReconnectedAsync(CancellationToken ct)
     {
         _busReady = false;
         return SubscribeBusAsync();

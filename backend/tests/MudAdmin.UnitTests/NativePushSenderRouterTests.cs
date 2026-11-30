@@ -79,7 +79,7 @@ public class NativePushSenderRouterTests
     }
 
     [Fact]
-    public void 平台装配应注册原生推送选项与启动校验()
+    public async Task 平台装配应注册原生推送选项与启动校验()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -92,7 +92,7 @@ public class NativePushSenderRouterTests
 
         var sender = provider.GetRequiredService<INativePushSender>();
         var options = provider.GetRequiredService<IOptions<NativePushOptions>>();
-        var validationError = Record.Exception(() => provider.GetRequiredService<IStartupValidator>().Validate());
+        var validationError = await Record.ExceptionAsync(() => ValidateStartupAsync(provider));
 
         Assert.IsType<NativePushSenderRouter>(sender);
         Assert.False(options.Value.Enabled);
@@ -103,7 +103,7 @@ public class NativePushSenderRouterTests
     }
 
     [Fact]
-    public void 开启但未配置供应商时启动校验应失败()
+    public async Task 开启但未配置供应商时启动校验应失败()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -114,9 +114,20 @@ public class NativePushSenderRouterTests
         services.AddMudAdminPlatform(configuration);
         using var provider = services.BuildServiceProvider();
 
-        var exception = Assert.Throws<OptionsValidationException>(() =>
-            provider.GetRequiredService<IStartupValidator>().Validate());
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(() =>
+            ValidateStartupAsync(provider));
 
         Assert.Contains("至少配置", exception.Message, StringComparison.Ordinal);
+    }
+
+    // net11 起 IStartupValidator 过时（SYSLIB0066），改用 IAsyncStartupValidator；net10 仍走同步校验。
+    private static async Task ValidateStartupAsync(IServiceProvider provider)
+    {
+#if NET11_0_OR_GREATER
+        await provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
+#else
+        provider.GetRequiredService<IStartupValidator>().Validate();
+        await Task.CompletedTask;
+#endif
     }
 }

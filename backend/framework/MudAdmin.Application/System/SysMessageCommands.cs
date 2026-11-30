@@ -50,10 +50,10 @@ public sealed class MarkSysMessageReadCommandHandler(
         return await MarkAsync(distinctIds, cancellationToken);
     }
 
-    private async Task<int> MarkAsync(IReadOnlyCollection<long> messageIds, CancellationToken cancellationToken)
+    private async Task<int> MarkAsync(long[] messageIds, CancellationToken cancellationToken)
     {
         var userId = RequireUserId();
-        if (messageIds.Count == 1 && messageIds.First() <= 0)
+        if (messageIds.Length == 1 && messageIds[0] <= 0)
         {
             throw new ServiceException("消息ID必须大于 0");
         }

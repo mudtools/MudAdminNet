@@ -134,6 +134,9 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(16);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
+            a.Property(p => p.Icon).Name("icon").IsNullable(true).StringLength(40).Position(19);
+            a.Property(p => p.Color).Name("color").IsNullable(true).StringLength(7).Position(20);
+            a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(500).Position(21);
 
             a.Index("idx_flow_definition_category", "category");
             a.Index("idx_flow_definition_code", "flow_code");
@@ -282,6 +285,8 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_instance_definition", "definition_id");
             a.Index("idx_flow_instance_business", "business_id");
             a.Index("idx_flow_instance_parent", "parent_instance_id");
+            // 发起中心「常用流程」按当前用户 + 90 天窗口聚合
+            a.Index("idx_flow_instance_creator_time", "create_by,create_time");
         });
 
         EntityMappings.Map<FlowHisTask>(fsql, "flow_his_task", ["DomainEvents"], a =>

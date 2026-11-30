@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Context;
@@ -29,6 +30,55 @@ public sealed class WorkflowFormAttachmentGuard(
         IReadOnlyDictionary<string, object?>? previous,
         long userId, bool isAdmin, CancellationToken ct = default)
         => ValidateCoreAsync(formContent, submitted, previous, userId, isAdmin, ct);
+
+    /// <summary>
+    /// 流程级附件归属校验：发起/办理携带的 fileId（逗号分隔 ossId）必须真实存在且由当前用户上传。
+    /// 表单 upload 字段走 <see cref="ValidateAsync"/>，本方法覆盖流程附件栏。
+    /// </summary>
+    public async Task ValidateAttachmentsAsync(string? fileId, CancellationToken ct = default)
+    {
+        var ids = ParseAttachmentIds(fileId);
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var userId = currentUser.UserId ?? 0;
+        var ownership = await lookup.GetOwnershipAsync(ids, userId, ct);
+        foreach (var ossId in ids)
+        {
+            if (!ownership.TryGetValue(ossId, out var state) || !state.Exists)
+            {
+                throw new DomainException($"流程附件 {ossId} 不存在或已删除，请重新上传");
+            }
+            if (!currentUser.IsAdmin && !state.OwnedByUser)
+            {
+                throw new DomainException($"流程附件 {ossId} 不是本人上传，无法提交");
+            }
+        }
+    }
+
+    private static List<long> ParseAttachmentIds(string? fileId)
+    {
+        if (string.IsNullOrWhiteSpace(fileId))
+        {
+            return [];
+        }
+
+        var ids = new List<long>();
+        foreach (var item in fileId.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!long.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ossId) || ossId <= 0)
+            {
+                throw new DomainException("流程附件标识非法，请重新上传");
+            }
+            if (!ids.Contains(ossId))
+            {
+                ids.Add(ossId);
+            }
+        }
+        return ids;
+    }
 
     private async Task ValidateCoreAsync(string? formContent,
         IReadOnlyDictionary<string, object?>? submitted,

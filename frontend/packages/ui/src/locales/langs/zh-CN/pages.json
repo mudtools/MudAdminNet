@@ -34,8 +34,10 @@
       "createChild": "新增子分类",
       "remove": "删除分类",
       "removeConfirm": "确认删除分类「{name}」？删除后该分类下的流程不受影响，但会变为未分类；存在子分类或已绑定流程定义时不可删除。",
+      "noMatch": "无匹配分类",
       "rename": "重命名",
-      "startScope": "发起权限"
+      "startScope": "发起权限",
+      "title": "流程分类"
     },
     "startScope": {
       "title": "发起权限",

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -30,7 +31,7 @@ internal static class AiAgentConfigCodec
 
     public static (string Json, string Hash) SerializeDraft(AiAgentDraftConfig config)
     {
-        var json = AiAgentConfigJson.Serialize(Normalize(config, config.Knowledge?.Ids));
+        var json = AiAgentConfigJson.Serialize(WithoutReferences(Normalize(config, config.Knowledge?.Ids)));
         return (json, AiAgentConfigJson.ComputeHash(json));
     }
 
@@ -60,15 +61,13 @@ internal static class AiAgentConfigCodec
 
     public static (string Json, string Hash) Freeze(AiAgentDraftConfig draft, AiAgentPromptSnapshot prompt)
     {
-        var config = Normalize(draft, draft.Knowledge?.Ids);
+        var config = WithoutReferences(Normalize(draft, draft.Knowledge?.Ids));
         var snapshot = new AiAgentSnapshot(
             config.Mode,
             config.ModelKey,
             prompt,
             config.Parameters ?? new AiAgentModelParameters(),
-            config.Knowledge is null
-                ? new AiAgentKnowledgeConfig()
-                : config.Knowledge with { Ids = null },
+            config.Knowledge ?? new AiAgentKnowledgeConfig(),
             config.Skills ?? new AiAgentSkillsConfig(),
             config.Orchestration ?? new AiAgentOrchestrationConfig(),
             config.Basic ?? new AiAgentBasicConfig());
@@ -103,12 +102,23 @@ internal static class AiAgentConfigCodec
         return AiAgentConfigJson.Deserialize<AiAgentDraftConfig>(node.ToJsonString());
     }
 
+    /// <summary>
+    /// 知识库与 MCP 服务引用只以归一关系表为唯一真相：持久化配置 JSON（草稿与发布快照）不写这两类 ID，
+    /// 读取方统一从关系表回填。
+    /// </summary>
+    private static AiAgentDraftConfig WithoutReferences(AiAgentDraftConfig config)
+        => config with
+        {
+            Knowledge = config.Knowledge is null ? null : config.Knowledge with { Ids = null },
+            Skills = config.Skills is null ? null : config.Skills with { McpServerIds = null }
+        };
+
     private static AiAgentDraftConfig Normalize(AiAgentDraftConfig config, IReadOnlyList<long>? knowledgeIds)
     {
         var mode = config.Mode?.Trim().ToLowerInvariant() ?? "single";
         if (mode != "single")
         {
-            throw new ServiceException("M1 仅支持 single 编排模式");
+            throw new ServiceException("智能体编排模式只支持 single");
         }
 
         var modelKey = config.ModelKey?.Trim() ?? string.Empty;
@@ -183,10 +193,6 @@ internal static class AiAgentConfigCodec
         {
             throw new ServiceException("知识相似度阈值必须在 0–1 之间");
         }
-        if (!string.IsNullOrWhiteSpace(knowledge.RerankModelKey))
-        {
-            SysAiModel.ValidateModelKey(knowledge.RerankModelKey);
-        }
         if (knowledge.NoHitReply?.Length > 2_000)
         {
             throw new ServiceException("无命中回复不能超过 2000 个字符");
@@ -195,8 +201,6 @@ internal static class AiAgentConfigCodec
         return knowledge with
         {
             Recall = recall,
-            RerankModelKey = string.IsNullOrWhiteSpace(knowledge.RerankModelKey)
-                ? null : knowledge.RerankModelKey.Trim(),
             NoHitReply = string.IsNullOrWhiteSpace(knowledge.NoHitReply) ? null : knowledge.NoHitReply,
             Ids = ids.Length == 0 ? null : ids
         };
@@ -206,10 +210,34 @@ internal static class AiAgentConfigCodec
         => skills with
         {
             ToolNames = NormalizeNames(skills.ToolNames, 100, 100, "工具"),
-            McpServerIds = NormalizeNames(skills.McpServerIds, 100, 100, "MCP 服务")
+            McpServerIds = NormalizeMcpServerIds(skills.McpServerIds)
         };
 
-    private static IReadOnlyList<string>? NormalizeNames(IReadOnlyList<string>? values, int maxCount,
+    private static string[]? NormalizeMcpServerIds(IReadOnlyList<string>? values)
+    {
+        if (values is null)
+        {
+            return null;
+        }
+        if (values.Count > 100)
+        {
+            throw new ServiceException("MCP 服务最多 100 项");
+        }
+        var ids = new List<long>(values.Count);
+        foreach (var value in values)
+        {
+            if (string.IsNullOrWhiteSpace(value)
+                || !long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
+            {
+                throw new ServiceException("MCP 服务标识必须是大于零的整数字符串");
+            }
+            ids.Add(id);
+        }
+        var normalized = ids.Distinct().Order().Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray();
+        return normalized.Length == 0 ? null : normalized;
+    }
+
+    private static string[]? NormalizeNames(IReadOnlyList<string>? values, int maxCount,
         int maxItemLength, string label)
     {
         if (values is null)

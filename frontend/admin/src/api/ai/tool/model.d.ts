@@ -6,9 +6,11 @@ export interface AiToolItem {
   description: string;
   /** 来源：内置 / 业务 / MCP */
   source: string;
-  /** 是否需按角色授权（内置与 MCP 为 false） */
+  /** 稳定授权键，用于行标识与授权保存 */
+  toolKey: string;
+  /** 是否需按角色授权（内置为 false，业务与 MCP 为 true） */
   requiresGrant: boolean;
-  /** 已授权角色 ID（空 = 仅超级管理员可见） */
+  /** 已授权角色 ID（需授权工具为空时仅超级管理员可见） */
   roleIds: number[];
 }
 

@@ -1,12 +1,20 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import type { TreeVo } from '@/api/workflow/designer/model';
 import type { FlowFormVersionVo } from '@/api/workflow/form/model';
 
 import { computed, ref, watch } from 'vue';
 
 import { flowFormVersions } from '@/api/workflow/form';
-import { firstFieldError } from '@mud/workflow/core';
-import { AutoComplete, Input, RadioGroup, Tag, TreeSelect } from 'antdv-next';
+import { firstFieldError, START_ICON_KEYS } from '@mud/workflow/core';
+import {
+  AutoComplete,
+  Input,
+  RadioGroup,
+  Select,
+  Tag,
+  TextArea,
+  TreeSelect,
+} from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
 
@@ -56,6 +64,50 @@ const category = computed({
       draft.category = value;
     }),
 });
+
+const icon = computed({
+  get: () => document.value.icon,
+  set: (value: string | undefined) =>
+    editor.commit((draft) => {
+      draft.icon = value?.trim() || undefined;
+    }),
+});
+
+const color = computed({
+  get: () => document.value.color,
+  set: (value: string) =>
+    editor.commit((draft) => {
+      draft.color = value.trim() || undefined;
+    }),
+});
+
+const description = computed({
+  get: () => document.value.description,
+  set: (value: string) =>
+    editor.commit((draft) => {
+      draft.description = value.trim() || undefined;
+    }),
+});
+
+const iconOptions = [
+  { label: '通用', value: 'general' },
+  { label: '日程', value: 'calendar' },
+  { label: '请假', value: 'leave' },
+  { label: '出差', value: 'travel' },
+  { label: '加班', value: 'overtime' },
+  { label: '报销', value: 'expense' },
+  { label: '采购', value: 'purchase' },
+  { label: '用章', value: 'seal' },
+  { label: '合同', value: 'contract' },
+].filter((option) =>
+  (START_ICON_KEYS as readonly string[]).includes(option.value),
+);
+
+const colorError = computed(() =>
+  color.value && !/^#[0-9a-f]{6}$/i.test(color.value)
+    ? '主题色必须为 #RRGGBB'
+    : '',
+);
 
 type FormMode = 'business' | 'none' | 'online';
 
@@ -276,6 +328,41 @@ const formBindingError = computed(() =>
         allow-clear
         placeholder="请选择流程分类"
         tree-default-expand-all
+      />
+    </div>
+    <div class="flex flex-col gap-1">
+      <span class="text-muted-foreground text-xs">发起页图标</span>
+      <Select
+        v-model:value="icon"
+        :options="iconOptions"
+        :disabled="editor.disabled"
+        allow-clear
+        placeholder="默认按分类色块 + 通用图标"
+      />
+    </div>
+    <div class="flex flex-col gap-1">
+      <span class="text-muted-foreground text-xs">发起页主题色</span>
+      <Input
+        v-model:value="color"
+        :disabled="editor.disabled"
+        :status="colorError ? 'error' : undefined"
+        placeholder="#2f6bff"
+      />
+      <span v-if="colorError" class="text-xs text-red-500">{{
+        colorError
+      }}</span>
+      <span v-else class="text-muted-foreground text-xs">
+        留空时按分类自动取色，刷新不跳色。
+      </span>
+    </div>
+    <div class="flex flex-col gap-1">
+      <span class="text-muted-foreground text-xs">发起页说明</span>
+      <TextArea
+        v-model:value="description"
+        :disabled="editor.disabled"
+        :maxlength="500"
+        :rows="2"
+        placeholder="一句话说明用途，最长 500 字"
       />
     </div>
     <div class="flex flex-col gap-1">

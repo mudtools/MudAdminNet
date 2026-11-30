@@ -1,4 +1,4 @@
-/** 工作流设计器与运行态预览共享契约。 */
+﻿/** 工作流设计器与运行态预览共享契约。 */
 
 /** 流程表单的唯一结构化绑定；NONE 的持久化值为 null。 */
 export type WorkflowFormBinding =
@@ -90,6 +90,13 @@ export interface WorkflowFormDesign {
   categoryId?: string;
 }
 
+/** 发起上下文：与详情返回的表单内容同源；提交时用作 expectedRevision。 */
+export interface StartableFormContext {
+  designRevision: string;
+  formVersionId: string;
+  fieldPermissions?: null | Record<string, string> | string;
+}
+
 export interface FlowFormVo {
   id: string;
   formCode?: string;
@@ -105,6 +112,8 @@ export interface FlowFormVo {
   updateTime?: null | string;
   referenceCount?: number;
   categoryId?: null | string;
+  /** 仅「可发起流程详情」返回；表单库接口为 null。 */
+  startContext?: null | StartableFormContext;
 }
 
 export interface TreeVo {
@@ -120,6 +129,10 @@ export interface DefJson {
   flowName?: string;
   modelValue?: string;
   category?: string;
+  /** 发起页展示元数据：受控图标键 / #RRGGBB / 说明（≤500）。 */
+  icon?: null | string;
+  color?: null | string;
+  description?: null | string;
   version?: string;
   isPublish?: number;
   /** 定义级默认绑定；null 或因全局忽略 null 而缺失的属性都表示无表单。 */

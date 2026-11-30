@@ -11,6 +11,7 @@ export type {
   PromptContentVo,
   PromptInfoItemVo,
   SkipJson,
+  StartableFormContext,
   TreeVo,
   WorkflowItemBase,
 } from './workflow.js';

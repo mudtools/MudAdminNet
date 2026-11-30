@@ -1,4 +1,4 @@
-/**
+﻿/**
  * MIMIC（仿钉钉）设计器文档模型。
  *
  * 该模型是「结构化的顺序 + 分支树」，不包含画布坐标；
@@ -125,6 +125,10 @@ export interface FlowDocument {
   flowName: string;
   modelValue: 'MIMIC';
   category?: string;
+  /** 发起页展示元数据：受控图标键 / #RRGGBB / 说明（≤500）。 */
+  icon?: null | string;
+  color?: null | string;
+  description?: null | string;
   /** 定义级默认绑定；NONE 存储为 null。 */
   formBinding: null | WorkflowFormBinding;
   /** 单调设计 revision，按字符串避免雪花 ID 精度丢失。 */

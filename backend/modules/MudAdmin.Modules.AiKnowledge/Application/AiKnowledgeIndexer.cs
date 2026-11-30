@@ -5,6 +5,7 @@ using Mediator;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
@@ -20,7 +21,9 @@ public sealed partial class AiKnowledgeIndexer(
     IEmbeddingClient embeddingClient,
     IAiModelCatalog modelCatalog,
     IMediator mediator,
+    IIdGenerator idGenerator,
     IOptions<AiRagOptions> ragOptions,
+    IOptions<AiVectorStoreOptions> vectorOptions,
     ILogger<AiKnowledgeIndexer> logger)
 {
     public async Task<bool> IndexAsync(long documentId, CancellationToken ct = default)
@@ -78,8 +81,16 @@ public sealed partial class AiKnowledgeIndexer(
             }
             var chunks = texts.Select((text, index) => new AiKnowledgeIndexChunk(index + 1, text,
                 AiKnowledgeTextChunker.EstimateTokens(text), vectors[index])).ToArray();
-            var completed = await mediator.Send(new CompleteAiKnowledgeDocumentCommand(lease, chunks), ct);
-            return completed;
+            var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
+            var target = new AiVectorTargetSnapshot(idGenerator.NextId(), knowledge.Id, lease.DocumentId,
+                lease.Generation, lease.Attempts, vectorOptions.Value.Provider, collection,
+                model.Dimension.Value, knowledge.EmbeddingModelKey);
+            if (string.Equals(target.Provider, AiVectorStoreOptions.BuiltIn, StringComparison.OrdinalIgnoreCase))
+            {
+                return await mediator.Send(new CompleteAiKnowledgeDocumentCommand(lease, chunks, target), ct);
+            }
+            await mediator.Send(new PrepareExternalAiKnowledgeDocumentCommand(lease, chunks, target), ct);
+            return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

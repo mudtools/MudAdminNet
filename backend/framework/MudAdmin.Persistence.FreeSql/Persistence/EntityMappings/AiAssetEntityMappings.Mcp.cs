@@ -1,0 +1,44 @@
+using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+
+namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
+
+public sealed partial class AiAssetEntityMappings
+{
+    private static void ConfigureMcpAssets(IFreeSql fsql)
+    {
+        Map<SysAiMcpServer>(fsql, "sys_ai_mcp_server", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(SysAiMcpServer.MaxNameLength).Position(2);
+            a.Property(p => p.Endpoint).Name("endpoint").IsNullable(false).StringLength(SysAiMcpServer.MaxEndpointLength).Position(3);
+            a.Property(p => p.HeadersJson).Name("headers_json").IsNullable(true)
+                .StringLength(SysAiMcpServer.MaxEncryptedHeadersJsonLength).Position(4);
+            a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(-1).Position(5);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(6);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(12);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
+            a.Index("uk_sys_ai_mcp_server_name", "name", true);
+            a.Index("idx_sys_ai_mcp_server_status", "status");
+        });
+
+        Map<SysAiAgentMcpRef>(fsql, "sys_ai_agent_mcp_ref", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.AgentVersionId).Name("agent_version_id").IsNullable(false).Position(2);
+            a.Property(p => p.McpServerId).Name("mcp_server_id").IsNullable(false).Position(3);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(4);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(5);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(6);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(7);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(8);
+            a.Index("uk_sys_ai_agent_mcp_ref_version_server", "agent_version_id,mcp_server_id", true);
+            a.Index("idx_sys_ai_agent_mcp_ref_server", "mcp_server_id");
+        });
+    }
+}

@@ -1,4 +1,4 @@
-/* eslint-disable vue/one-component-per-file, vue/require-prop-types -- 轻量组件替身集中定义，避免为测试拆出多个文件。 */
+﻿/* eslint-disable vue/one-component-per-file, vue/require-prop-types -- 轻量组件替身集中定义，避免为测试拆出多个文件。 */
 
 import { createApp, nextTick } from 'vue';
 
@@ -209,7 +209,7 @@ describe('业务端工作台摘要', () => {
     const root = mountView();
     await flush();
 
-    const cards = [...root.querySelectorAll('.quick-start-card')];
+    const cards = [...root.querySelectorAll('.start-flow-card')];
     expect(cards).toHaveLength(6);
     expect(cards[0]?.textContent).toContain('流程1');
     expect(cards[1]?.textContent).toContain('流程2');
@@ -227,7 +227,7 @@ describe('业务端工作台摘要', () => {
     ]);
     const root = mountView();
     await flush();
-    root.querySelector<HTMLButtonElement>('.quick-start-card')?.click();
+    root.querySelector<HTMLButtonElement>('.start-flow-card')?.click();
     await flush();
 
     expect(mocks.openBusinessForm).toHaveBeenCalledWith(expect.anything(), {

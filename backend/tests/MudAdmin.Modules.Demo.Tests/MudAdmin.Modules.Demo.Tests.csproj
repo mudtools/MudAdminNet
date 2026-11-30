@@ -5,6 +5,8 @@
     <RootNamespace>MudAdmin.Modules.Demo.Tests</RootNamespace>
     <!-- 自包含组合冒烟不依赖 Api：自装 Mediator 源生成器扫描模块 Handler（docs/module-refactor-plan.md §7.3） -->
     <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+    <!-- AI 消息（SaveAiToolGrantCommand/GetAiToolListQuery）的 Handler 注册在 Api 宿主，测试工程不引用宿主，MSG0005 属预期误报 -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

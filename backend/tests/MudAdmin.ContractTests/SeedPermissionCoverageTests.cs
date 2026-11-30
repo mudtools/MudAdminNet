@@ -24,6 +24,9 @@ public sealed class SeedPermissionCoverageTests
         "ai:agent:rollback", "ai:agent:archive"
     ];
 
+    private static readonly string[] McpPermissions =
+        ["ai:mcp:query", "ai:mcp:add", "ai:mcp:edit", "ai:mcp:remove", "ai:mcp:probe"];
+
     /// <summary>核心种子中全部"按钮"权限码</summary>
     private static HashSet<string> SeededButtonPermissions()
         => InstallSeedData.Menus
@@ -49,7 +52,8 @@ public sealed class SeedPermissionCoverageTests
         { "ai:tool:list", "工具授权", "ai/tool/index" },
         { "ai:agent:query", "AI 智能体", "ai/agent/index" },
         { "ai:usage:list", "用量分析", "ai/usage/index" },
-        { "ai:knowledge:list", "AI 知识库", "system/ai-knowledge/index" }
+        { "ai:knowledge:list", "AI 知识库", "system/ai-knowledge/index" },
+        { "ai:mcp:query", "MCP 服务", "ai/mcp-server/index" }
     };
 
     [Fact]
@@ -103,7 +107,7 @@ public sealed class SeedPermissionCoverageTests
     {
         var children = InstallSeedData.Menus.Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C").ToList();
 
-        Assert.Equal(6, children.Count);
+        Assert.Equal(7, children.Count);
         Assert.All(children, menu => Assert.False(menu.Hidden));
     }
 
@@ -113,6 +117,17 @@ public sealed class SeedPermissionCoverageTests
         var seeded = SeededButtonPermissions();
 
         foreach (var code in AgentPermissions)
+        {
+            Assert.Contains(code, seeded);
+        }
+    }
+
+    [Fact]
+    public void MCP服务权限码必须全部有按钮种子()
+    {
+        var seeded = SeededButtonPermissions();
+
+        foreach (var code in McpPermissions)
         {
             Assert.Contains(code, seeded);
         }

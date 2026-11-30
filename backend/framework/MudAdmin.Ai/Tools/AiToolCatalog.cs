@@ -1,3 +1,7 @@
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+
 using Microsoft.Extensions.AI;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -11,8 +15,8 @@ namespace MudAdmin.Ai;
 /// 并在<b>此一处</b>完成可见性过滤——<c>MafAiChatClient</c> 与 <c>AiRuntimeInfoProvider</c> 共用，
 /// 避免两处各拼一次工具集导致口径漂移。
 /// <para>
-/// 可见性规则：内置无害工具与 MCP 工具对登录用户恒可见；业务工具默认拒绝，超管旁路，
-/// 其余按 <c>sys_ai_tool_grant</c> 的角色授权命中。
+/// 可见性规则：内置无害工具对登录用户恒可见；业务与 MCP 工具默认拒绝，超管旁路，
+/// 其余按 <c>sys_ai_tool_authorization</c> 的角色授权命中。
 /// </para>
 /// </summary>
 public sealed class AiToolCatalog : IAiToolCatalog
@@ -72,7 +76,7 @@ public sealed class AiToolCatalog : IAiToolCatalog
         return entries.Select(entry => entry.Descriptor).ToList();
     }
 
-    /// <summary>当前用户可见工具的实际函数（超管全量；业务工具按角色授权）</summary>
+    /// <summary>当前用户可见工具的实际函数（超管全量；业务与 MCP 工具按角色授权）</summary>
     public Task<IReadOnlyList<AIFunction>> GetVisibleFunctionsAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
         => GetVisibleFunctionsAsync(isSuperAdmin, roleIds, null, ct);
@@ -109,17 +113,17 @@ public sealed class AiToolCatalog : IAiToolCatalog
 
         var granted = roleIds.Count == 0
             ? EmptyGranted
-            : await _grantProvider.GetGrantedToolNamesAsync(roleIds, ct);
+            : await _grantProvider.GetGrantedToolKeysAsync(roleIds, ct);
         return entries
-            .Where(entry => !entry.Descriptor.RequiresGrant || granted.Contains(entry.Descriptor.Name))
+            .Where(entry => !entry.Descriptor.RequiresGrant || granted.Contains(entry.Descriptor.ToolKey))
             .ToList();
     }
 
-    /// <summary>合并三类工具：同名以先出现者为准（内置 → 业务 → MCP），避免模型收到重复定义</summary>
+    /// <summary>合并三类工具：按 ToolKey 去重（内置 → 业务 → MCP），避免同一工具重复定义</summary>
     private async Task<IReadOnlyList<AiToolEntry>> CollectAsync(AiAgentSkillsConfig? skills,
         CancellationToken ct)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         var entries = new List<AiToolEntry>();
         var selectedNames = skills is null
             ? null
@@ -127,55 +131,49 @@ public sealed class AiToolCatalog : IAiToolCatalog
 
         foreach (var function in _builtinFunctions)
         {
-            if ((selectedNames is null || selectedNames.Contains(function.Name)) && seen.Add(function.Name))
+            var toolKey = AiToolKeys.Builtin(function.Name);
+            if ((selectedNames is null || selectedNames.Contains(function.Name)) && seen.Add(toolKey))
             {
                 entries.Add(new AiToolEntry(
-                    new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "内置", RequiresGrant: false),
+                    new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "内置", toolKey,
+                        RequiresGrant: false),
                     function));
             }
         }
 
         foreach (var tool in _businessTools)
         {
-            if ((selectedNames is null || selectedNames.Contains(tool.Function.Name)) && seen.Add(tool.Function.Name))
+            var toolKey = AiToolKeys.Business(tool.Function.Name);
+            if ((selectedNames is null || selectedNames.Contains(tool.Function.Name)) && seen.Add(toolKey))
             {
                 entries.Add(new AiToolEntry(
-                    new AiToolDescriptor(tool.Function.Name, tool.Function.Description ?? string.Empty, "业务",
+                    new AiToolDescriptor(tool.Function.Name, tool.Function.Description ?? string.Empty, "业务", toolKey,
                         tool.RequiresGrant),
                     tool.Function));
             }
         }
 
-        if (skills is null)
+        var selectedServers = skills is null
+            ? null
+            : skills.McpServerIds?.ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
+        if (selectedServers is null || selectedServers.Count > 0)
         {
-            foreach (var function in await _mcpToolSource.GetToolsAsync(ct))
-            {
-                if (seen.Add(function.Name))
-                {
-                    entries.Add(new AiToolEntry(
-                        new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "MCP", RequiresGrant: false),
-                        function));
-                }
-            }
-        }
-        else if (skills.McpServerIds is { Count: > 0 } serverIds)
-        {
-            var selectedServers = serverIds.ToHashSet(StringComparer.Ordinal);
             foreach (var group in await _mcpToolSource.GetToolsByServerAsync(ct))
             {
-                if (!selectedServers.Contains(group.ServerName))
+                if (selectedServers is not null && !selectedServers.Contains(group.ServerId))
                 {
                     continue;
                 }
 
                 foreach (var function in group.Tools)
                 {
-                    if (seen.Add(function.Name))
+                    var toolKey = AiToolKeys.Mcp(group.ServerId, function.Name);
+                    if (seen.Add(toolKey))
                     {
                         entries.Add(new AiToolEntry(
-                            new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "MCP",
-                                RequiresGrant: false),
-                            function));
+                            new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "MCP", toolKey,
+                                RequiresGrant: true),
+                            new McpScopedFunction(function, group.ServerId)));
                     }
                 }
             }
@@ -187,4 +185,22 @@ public sealed class AiToolCatalog : IAiToolCatalog
     private sealed record AiToolFunction(AIFunction Function, bool RequiresGrant);
 
     private sealed record AiToolEntry(AiToolDescriptor Descriptor, AIFunction Function);
+
+    private sealed class McpScopedFunction(AIFunction inner, string serverId) : AIFunction
+    {
+        private readonly string _runtimeName = $"mcp_{serverId}_{Convert.ToBase64String(
+            Encoding.UTF8.GetBytes(inner.Name)).TrimEnd('=').Replace('+', '-').Replace('/', '_')}";
+
+        public override string Name => _runtimeName;
+        public override string Description => inner.Description;
+        public override MethodInfo? UnderlyingMethod => inner.UnderlyingMethod;
+        public override JsonSerializerOptions JsonSerializerOptions => inner.JsonSerializerOptions;
+        public override JsonElement JsonSchema => inner.JsonSchema;
+        public override JsonElement? ReturnJsonSchema => inner.ReturnJsonSchema;
+        public override IReadOnlyDictionary<string, object?> AdditionalProperties => inner.AdditionalProperties;
+
+        protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments,
+            CancellationToken cancellationToken)
+            => inner.InvokeAsync(arguments, cancellationToken);
+    }
 }

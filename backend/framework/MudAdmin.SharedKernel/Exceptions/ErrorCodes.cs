@@ -14,4 +14,7 @@ public static class ErrorCodes
     public const string TaskAlreadyProcessed = "TASK_ALREADY_PROCESSED";
     public const string TaskStale = "TASK_STALE";
     public const string IdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED";
+
+    /// <summary>流程设计修订号冲突（与普通 601 区分，前端据此提示刷新设计器/发起页）</summary>
+    public const string WorkflowRevisionConflict = "WORKFLOW_REVISION_CONFLICT";
 }

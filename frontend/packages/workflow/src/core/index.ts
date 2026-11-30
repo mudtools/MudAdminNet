@@ -21,6 +21,7 @@ export * from './model/version-diff.js';
 export * from './property-format.js';
 export * from './runtime-types.js';
 export * from './start-history.js';
+export * from './start-presentation.js';
 export * from './task-actions.js';
 export * from './use-preview-model.js';
 export { default as workflowFormControls } from './workflow-form-controls.json';

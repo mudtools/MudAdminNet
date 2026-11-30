@@ -1,4 +1,8 @@
 <script lang="ts" setup>
+import type { WorkflowTaskListKind } from '@mud/workflow/views';
+
+import { useRouter } from 'vue-router';
+
 import { workflowApiResolver } from '@/api/workflow';
 import { BIZ_NAMESPACE } from '@/config';
 import { antdLocale } from '@/locales';
@@ -9,6 +13,20 @@ import { WorkflowProvider } from '@mud/workflow/provider';
 defineOptions({ name: 'BizApp' });
 
 const accessStore = useAccessStore();
+const router = useRouter();
+
+const TASK_LIST_ROUTES: Record<WorkflowTaskListKind, string> = {
+  waiting: '/task/taskWaiting',
+  finished: '/task/taskFinish',
+  copy: '/task/taskCopyList',
+  started: '/task/myDocument',
+};
+
+/** 发起中心/统计徽标的跳转由业务端注入，共享包内不出现路由字面量。 */
+function openTaskList(kind: WorkflowTaskListKind) {
+  const path = TASK_LIST_ROUTES[kind];
+  if (path) void router.push(path).catch(() => undefined);
+}
 
 function hasAccess(codes: string[]) {
   // 与后端超管约定一致：`*:*:*` 表示全部按钮权限。
@@ -25,6 +43,7 @@ function hasAccess(codes: string[]) {
       :api="workflowApiResolver"
       :has-access="hasAccess"
       :namespace="BIZ_NAMESPACE"
+      :open-task-list="openTaskList"
     >
       <RouterView />
     </WorkflowProvider>

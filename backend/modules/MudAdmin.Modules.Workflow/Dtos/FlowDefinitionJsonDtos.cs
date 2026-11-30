@@ -26,6 +26,15 @@ public class DefJson
     /// <summary>流程类别（分类 id 字符串）</summary>
     public string? Category { get; set; }
 
+    /// <summary>发起页图标键（前端白名单，未知键回退 general）</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>发起页主题色（#RRGGBB）</summary>
+    public string? Color { get; set; }
+
+    /// <summary>发起页说明</summary>
+    public string? Description { get; set; }
+
     /// <summary>流程版本</summary>
     public string? Version { get; set; }
 

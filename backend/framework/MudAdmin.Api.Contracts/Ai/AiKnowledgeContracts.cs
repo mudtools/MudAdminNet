@@ -17,6 +17,14 @@ public static class AiKnowledgeDocumentStatus
     public const string Failed = "Failed";
 }
 
+public static class AiKnowledgeVectorSyncStatus
+{
+    public const string Pending = "Pending";
+    public const string Syncing = "Syncing";
+    public const string Synced = "Synced";
+    public const string Failed = "Failed";
+}
+
 public sealed record AiVectorCollectionSpec(string Name, int Dimension, string Distance = "Cosine");
 
 public sealed record AiVectorRecord(
@@ -24,11 +32,13 @@ public sealed record AiVectorRecord(
     long KnowledgeId,
     long DocumentId,
     long ChunkId,
+    int IndexGeneration,
     ReadOnlyMemory<float> Vector);
 
 public sealed record AiVectorFilter(
     IReadOnlyCollection<long> KnowledgeIds,
-    IReadOnlyCollection<long>? DocumentIds = null);
+    IReadOnlyCollection<long>? DocumentIds = null,
+    IReadOnlyDictionary<long, int>? DocumentGenerations = null);
 
 public sealed record AiVectorMatch(
     string Id,
@@ -36,6 +46,23 @@ public sealed record AiVectorMatch(
     long DocumentId,
     long ChunkId,
     double Score);
+
+public sealed record AiVectorTargetSnapshot(
+    long TargetId,
+    long KnowledgeId,
+    long DocumentId,
+    int Generation,
+    int Attempts,
+    string Provider,
+    string Collection,
+    int Dimension,
+    string EmbeddingModelKey);
+
+/// <summary>按索引时冻结的 target 快照解析向量提供程序，禁止运行时静默换库。</summary>
+public interface IAiVectorStoreResolver
+{
+    Task<IVectorStore> ResolveAsync(AiVectorTargetSnapshot target, CancellationToken ct = default);
+}
 
 /// <summary>可插拔向量存储；M1 仅 BuiltIn，外部适配器交付前不得静默回退。</summary>
 public interface IVectorStore

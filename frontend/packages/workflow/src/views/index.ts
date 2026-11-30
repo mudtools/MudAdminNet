@@ -5,6 +5,7 @@ export type {
   WorkflowLeaveApi,
   WorkflowStartApi,
   WorkflowTaskApi,
+  WorkflowTaskListKind,
   WorkflowViewContext,
 } from './api.js';
 export { default as LeaveApplicationsView } from './leave/LeaveApplicationsView.vue';
@@ -21,6 +22,7 @@ export type {
   HandlerNameFeedback,
   HandlerNameResolver,
 } from './preview/types.js';
+export { default as StartFlowCard } from './start/components/StartFlowCard.vue';
 export { default as FlowStartCenter } from './start/FlowStartCenter.vue';
 export { default as MyApplicationsView } from './task/MyApplicationsView.vue';
 export { default as TaskCopyView } from './task/TaskCopyView.vue';

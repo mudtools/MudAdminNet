@@ -35,6 +35,9 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
         _vectorStore = new BuiltInVectorStore(_fsql,
             Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }));
     }
@@ -162,9 +165,12 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
                 return new AiEmbeddingResult(ModelKey, 2, [vector]);
             });
         var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System,
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>());
-        return new AiKnowledgeRetriever(repository, catalog, models, embeddings, _vectorStore,
-            Options.Create(new AiRagOptions()), Options.Create(new AiVectorStoreOptions()));
+            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(),
+            Options.Create(new AiRagOptions()));
+        var resolver = Substitute.For<IAiVectorStoreResolver>();
+        resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
+        return new AiKnowledgeRetriever(repository, catalog, models, embeddings, resolver,
+            Options.Create(new AiRagOptions()));
     }
 
     private static AiKnowledgeRetrievalRequest Request(double threshold, int maxContextChars = 24_000,
@@ -179,10 +185,24 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var document = AiKnowledgeDocument.Create(KnowledgeId, KnowledgeId + 1, "文件.txt", "text/plain", 10, 7);
         document.Id = DocumentId;
         document.Status = AiKnowledgeDocumentStatus.Ready;
+        document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
+        document.PublishedTargetId = 400;
         document.ChunkCount = 2;
         await _fsql.Insert(document).ExecuteAffrowsAsync();
-        var first = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 1, "第一段", 3, Bytes(1, 0));
-        var second = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 2, "第二段", 3, Bytes(0, 1));
+        await _fsql.Insert(new AiKnowledgeVectorTarget
+        {
+            Id = 400,
+            KnowledgeId = KnowledgeId,
+            DocumentId = DocumentId,
+            IndexGeneration = 1,
+            Attempts = 1,
+            Provider = AiVectorStoreOptions.BuiltIn,
+            CollectionName = "collection",
+            Dimension = 2,
+            EmbeddingModelKey = ModelKey
+        }).ExecuteAffrowsAsync();
+        var first = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 1, "第一段", 3, Bytes(1, 0), 1, 400);
+        var second = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 2, "第二段", 3, Bytes(0, 1), 1, 400);
         first.Id = 300;
         second.Id = 301;
         await _fsql.Insert(new[] { first, second }).ExecuteAffrowsAsync();

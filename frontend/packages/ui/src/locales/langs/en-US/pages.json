@@ -34,8 +34,10 @@
       "createChild": "New sub-category",
       "remove": "Delete category",
       "removeConfirm": "Delete category \"{name}\"? Flows under it will not be deleted but become uncategorized. Categories with sub-categories or bound process definitions cannot be deleted.",
+      "noMatch": "No matching category",
       "rename": "Rename",
-      "startScope": "Start permission"
+      "startScope": "Start permission",
+      "title": "Flow categories"
     },
     "startScope": {
       "title": "Start Permission",

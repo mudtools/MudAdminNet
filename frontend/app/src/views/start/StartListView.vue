@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { StartableDefinition } from '@mud/workflow/core';
 
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -17,12 +17,15 @@ import PageHeader from '@/components/PageHeader.vue';
 import { errorMessage } from '@/utils/errors';
 import { useAppEventBus, useMobileApi, useNetwork } from '@/utils/inject';
 import { resolveRegisteredAppRoute } from '@/utils/route';
+import { groupStartables } from '@mud/workflow/core';
 
 const api = useMobileApi();
 const network = useNetwork();
 const events = useAppEventBus();
 const router = useRouter();
 const items = ref<StartableDefinition[]>([]);
+// 移动端只做分组，不做常用/搜索，保持首屏轻量
+const sections = computed(() => groupStartables(items.value));
 const loading = ref(false);
 const refreshing = ref(false);
 const loaded = ref(false);
@@ -94,36 +97,39 @@ onBeforeUnmount(() => {
     <PullRefresh v-model="refreshing" @refresh="load()">
       <Loading v-if="loading && items.length === 0" class="page-loading" />
       <div v-else class="start-list">
-        <article
-          v-for="item in items"
-          :key="String(item.definitionId)"
-          class="start-card"
-        >
-          <div class="start-card-heading">
-            <h3>{{ item.flowName }}</h3>
-            <Tag type="primary">
-              {{ item.formType === 0 ? '在线表单' : '业务表单' }}
-            </Tag>
-          </div>
-          <p class="start-description">
-            {{ item.formName || item.formCategoryName || item.flowCode }}
-          </p>
-          <Button
-            v-if="
-              item.formType !== 0 &&
-              resolveRegisteredAppRoute(router, item.formPath)
-            "
-            size="small"
-            type="primary"
-            @click="openBusinessForm(item)"
+        <section v-for="section in sections" :key="section.key">
+          <h2 class="start-group-title">{{ section.title }}</h2>
+          <article
+            v-for="item in section.items"
+            :key="String(item.definitionId)"
+            class="start-card"
           >
-            填写业务表单
-          </Button>
-          <p v-else-if="item.formType === 0" class="desktop-hint">
-            请在电脑端发起
-          </p>
-          <p v-else class="desktop-hint">请前往电脑端</p>
-        </article>
+            <div class="start-card-heading">
+              <h3>{{ item.flowName }}</h3>
+              <Tag type="primary">
+                {{ item.formType === 0 ? '在线表单' : '业务表单' }}
+              </Tag>
+            </div>
+            <p class="start-description">
+              {{ item.description || item.formName || item.flowCode }}
+            </p>
+            <Button
+              v-if="
+                item.formType !== 0 &&
+                resolveRegisteredAppRoute(router, item.formPath)
+              "
+              size="small"
+              type="primary"
+              @click="openBusinessForm(item)"
+            >
+              填写业务表单
+            </Button>
+            <p v-else-if="item.formType === 0" class="desktop-hint">
+              请在电脑端发起
+            </p>
+            <p v-else class="desktop-hint">请前往电脑端</p>
+          </article>
+        </section>
         <Empty
           v-if="loaded && !loading && !loadError && items.length === 0"
           description="暂无可发起的流程"
@@ -151,6 +157,13 @@ onBeforeUnmount(() => {
 
 .start-list {
   padding: 10px 12px 24px;
+}
+
+.start-group-title {
+  margin: 12px 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--van-text-color-2);
 }
 
 .start-card {

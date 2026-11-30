@@ -54,10 +54,11 @@ public sealed class FlowDefinitionCommandRevisionTests
                 DesignRevision = 2
             }));
 
-        var error = await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+        var error = await Assert.ThrowsAsync<WorkflowRevisionConflictException>(() =>
             new UpdateFlowDefinitionCommandHandler(repository).Handle(new UpdateFlowDefinitionCommand(
                 new FlowDefinitionBo { Id = DefinitionId, ExpectedRevision = "1" }), CancellationToken.None).AsTask());
 
+        Assert.Equal(ErrorCodes.WorkflowRevisionConflict, error.ErrorCode);
         Assert.Contains("刷新", error.Message, StringComparison.Ordinal);
         await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
     }
@@ -139,9 +140,10 @@ public sealed class FlowDefinitionCommandRevisionTests
             });
         var handler = PublishHandler(repository);
 
-        var error = await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+        var error = await Assert.ThrowsAsync<WorkflowRevisionConflictException>(() =>
             handler.Handle(new PublishFlowDefinitionCommand(DefinitionId, new PublishFlowDefinitionBo { ExpectedRevision = "1" }), CancellationToken.None).AsTask());
 
+        Assert.Equal(ErrorCodes.WorkflowRevisionConflict, error.ErrorCode);
         Assert.Equal(["lock", "reread"], calls);
         Assert.Contains("刷新", error.Message, StringComparison.Ordinal);
         await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());

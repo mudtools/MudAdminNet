@@ -1,9 +1,12 @@
+using System.Globalization;
+
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
@@ -81,8 +84,9 @@ public sealed class GetSysAiAgentQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>版本列表/详情读模型；知识 ID 只从归一关系表回填。</summary>
-public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
+/// <summary>版本列表/详情读模型；知识与 MCP 引用只从归一关系表批量回填。</summary>
+public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
+    IAiAgentMcpStore mcpStore)
     : IQueryHandler<GetSysAiAgentVersionsQuery, IReadOnlyList<SysAiAgentVersionVo>>
 {
     public async ValueTask<IReadOnlyList<SysAiAgentVersionVo>> Handle(GetSysAiAgentVersionsQuery query,
@@ -90,11 +94,12 @@ public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql, IAiAgentKno
     {
         var rows = await fsql.Select<SysAiAgentVersion>().Where(a => a.AgentId == query.AgentId)
             .OrderByDescending(a => a.VersionNo).ToListAsync(cancellationToken);
-        return await SysAiAssetMapper.ToVersionVosAsync(knowledgeStore, rows, cancellationToken);
+        return await SysAiAssetMapper.ToVersionVosAsync(knowledgeStore, mcpStore, rows, cancellationToken);
     }
 }
 
-public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
+public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
+    IAiAgentMcpStore mcpStore)
     : IQueryHandler<GetSysAiAgentVersionQuery, SysAiAgentVersionVo?>
 {
     public async ValueTask<SysAiAgentVersionVo?> Handle(GetSysAiAgentVersionQuery query,
@@ -105,12 +110,13 @@ public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql, IAiAgentKnow
         {
             return null;
         }
-        var items = await SysAiAssetMapper.ToVersionVosAsync(knowledgeStore, [row], cancellationToken);
+        var items = await SysAiAssetMapper.ToVersionVosAsync(knowledgeStore, mcpStore, [row], cancellationToken);
         return items[0];
     }
 }
 
-public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
+public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
+    IAiAgentMcpStore mcpStore)
     : IQueryHandler<GetSysAiAgentVersionCompareQuery, SysAiAgentVersionCompareResult>
 {
     public async ValueTask<SysAiAgentVersionCompareResult> Handle(GetSysAiAgentVersionCompareQuery query,
@@ -131,6 +137,8 @@ public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAg
 
         var baseKnowledgeIds = await knowledgeStore.GetIdsAsync(baseVersion.Id, cancellationToken);
         var targetKnowledgeIds = await knowledgeStore.GetIdsAsync(targetVersion.Id, cancellationToken);
+        var baseMcpServerIds = await mcpStore.GetServerIdsAsync(baseVersion.Id, cancellationToken);
+        var targetMcpServerIds = await mcpStore.GetServerIdsAsync(targetVersion.Id, cancellationToken);
         return new SysAiAgentVersionCompareResult(
             baseVersion.Id,
             baseVersion.VersionNo,
@@ -139,7 +147,9 @@ public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAg
             targetVersion.VersionNo,
             targetVersion.ConfigHash,
             AiAgentConfigComparer.CompareVersions(baseVersion.ConfigJson, targetVersion.ConfigJson,
-                baseKnowledgeIds, targetKnowledgeIds));
+                baseKnowledgeIds, targetKnowledgeIds,
+                baseMcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray(),
+                targetMcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray()));
     }
 }
 
@@ -181,13 +191,15 @@ internal static class SysAiAssetMapper
     }
 
     public static async Task<IReadOnlyList<SysAiAgentVersionVo>> ToVersionVosAsync(IAiAgentKnowledgeStore knowledgeStore,
-        IReadOnlyList<SysAiAgentVersion> rows, CancellationToken cancellationToken)
+        IAiAgentMcpStore mcpStore, IReadOnlyList<SysAiAgentVersion> rows, CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
         {
             return [];
         }
-        var refs = await knowledgeStore.GetIdsByVersionsAsync(rows.Select(row => row.Id).ToArray(), cancellationToken);
+        var versionIds = rows.Select(row => row.Id).ToArray();
+        var refs = await knowledgeStore.GetIdsByVersionsAsync(versionIds, cancellationToken);
+        var mcpRefs = await mcpStore.GetServerIdsByVersionsAsync(versionIds, cancellationToken);
         return rows.Select(row => new SysAiAgentVersionVo
         {
             Id = row.Id,
@@ -198,6 +210,8 @@ internal static class SysAiAssetMapper
             ConfigHash = row.ConfigHash,
             PublishedAt = row.PublishedAt,
             KnowledgeIds = refs.TryGetValue(row.Id, out var knowledgeIds) ? knowledgeIds : [],
+            McpServerIds = mcpRefs.TryGetValue(row.Id, out var mcpServerIds)
+                ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : [],
             Version = row.Version,
             CreateTime = row.CreateTime,
             UpdateTime = row.UpdateTime

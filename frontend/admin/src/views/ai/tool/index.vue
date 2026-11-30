@@ -29,7 +29,7 @@ const roleOptions = computed(() =>
   roles.value.map((role) => ({ label: role.name, value: role.id })),
 );
 
-/** 可见范围文案：内置工具对所有登录用户开放，业务工具按角色授权 */
+/** 可见范围文案：内置工具对所有登录用户开放，业务与 MCP 工具按角色授权 */
 function roleSummary(row: AiToolItem) {
   if (!row.requiresGrant) {
     return '所有登录用户';
@@ -85,7 +85,7 @@ const gridOptions = withDefaultVxeGridOptions<AiToolItem>({
   ],
   height: 'auto',
   id: 'system-ai-tool-index',
-  rowConfig: { keyField: 'name' },
+  rowConfig: { keyField: 'toolKey' },
 } as VxeGridProps<AiToolItem>);
 
 async function load() {
@@ -113,7 +113,7 @@ async function handleSave() {
   try {
     await saveAiToolGrant({
       roleIds: selectedRoleIds.value,
-      toolName: editing.value.name,
+      toolKey: editing.value.toolKey,
     });
     window.message.success('工具授权已保存');
     modalOpen.value = false;
@@ -142,9 +142,11 @@ onMounted(load);
           <span class="text-muted-foreground">工具：</span>
           {{ editing?.name }}
         </div>
+        <div class="text-muted-foreground text-xs break-all">
+          授权标识：{{ editing?.toolKey }}
+        </div>
         <div class="text-muted-foreground text-xs leading-5">
-          未选择任何角色时仅超级管理员可见；内置工具与 MCP
-          工具对所有登录用户开放，无需配置。
+          内置对所有登录用户开放；业务与 MCP 默认仅超管，按角色显式授权。
         </div>
         <Select
           v-model:value="selectedRoleIds"

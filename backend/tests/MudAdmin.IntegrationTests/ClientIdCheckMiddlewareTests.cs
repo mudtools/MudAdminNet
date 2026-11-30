@@ -84,7 +84,7 @@ public class ClientIdCheckMiddlewareTests
 
     private static HttpContext WithEndpoint(HttpContext context, Type controller, string actionName)
     {
-        var method = controller.GetMethod(actionName, BindingFlags.Public | BindingFlags.Instance)!;
+        var method = controller.GetMethod(actionName, BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)!;
         var descriptor = new ControllerActionDescriptor
         {
             ControllerTypeInfo = controller.GetTypeInfo(),
@@ -366,16 +366,16 @@ public class ClientIdCheckMiddlewareTests
 
     private sealed class GovernanceController
     {
-        public void List() { }
+        public static void List() { }
     }
 
     [ClientAccess("admin,biz", "pc,app")]
     private sealed class BusinessController
     {
-        public void Business() { }
+        public static void Business() { }
 
         [ClientAccess("admin,biz", "pc")]
-        public void PcOnly() { }
+        public static void PcOnly() { }
     }
 
     [Fact]

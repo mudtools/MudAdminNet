@@ -893,7 +893,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
     }
 
     /// <summary>状态文件缺失时，通过当前配置的数据库识别是否已经完成安装。</summary>
-    private async Task<bool> DetectInstalledDatabaseAsync(DbSpec spec, CancellationToken cancellationToken)
+    private static async Task<bool> DetectInstalledDatabaseAsync(DbSpec spec, CancellationToken cancellationToken)
     {
         if (spec.IsSqlite && !File.Exists(spec.Database))
         {

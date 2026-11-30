@@ -14,9 +14,10 @@ import { useUserStore } from '@/stores';
 import { AppCard, Page, StatCard } from '@mud/ui/business';
 import {
   openBusinessForm,
-  rankStartableDefinitions,
+  rankFrequentStartables,
   readWorkflowStartUsage,
 } from '@mud/workflow/core';
+import { StartFlowCard } from '@mud/workflow/views';
 import { Alert, Button, Card, Empty, message, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 
@@ -70,9 +71,12 @@ async function loadStartable() {
   startableFailed.value = false;
   try {
     const items = await workflowApiResolver.start.list();
-    startableDefinitions.value = rankStartableDefinitions(
+    // 与服务端 90 天统计共用同一排序函数；未发起过的流程仍按服务端顺序补足
+    startableDefinitions.value = rankFrequentStartables(
       items,
       readWorkflowStartUsage(BIZ_NAMESPACE),
+      6,
+      true,
     );
   } catch (cause) {
     console.error(cause);
@@ -249,20 +253,13 @@ onMounted(refreshAll);
             />
           </div>
           <div v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <button
+            <StartFlowCard
               v-for="item in startableDefinitions"
               :key="String(item.definitionId)"
-              type="button"
-              class="quick-start-card"
-              @click="openStart(item)"
-            >
-              <span class="block font-medium">{{ item.flowName }}</span>
-              <span
-                class="mt-1 block text-sm text-[var(--ant-color-text-secondary)]"
-              >
-                {{ item.formType === 0 ? '在线表单' : '业务表单' }}
-              </span>
-            </button>
+              compact
+              :item="item"
+              @select="openStart"
+            />
           </div>
         </Spin>
       </Card>
@@ -391,17 +388,5 @@ onMounted(refreshAll);
 <style scoped>
 .dashboard-stat {
   @apply bg-card;
-}
-
-.quick-start-card {
-  padding: 16px;
-  text-align: left;
-  background: var(--ant-color-fill-quaternary);
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: 8px;
-}
-
-.quick-start-card:hover {
-  border-color: var(--ant-color-primary);
 }
 </style>

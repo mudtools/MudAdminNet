@@ -192,7 +192,7 @@ public sealed partial class InstallService
 
     // ———————————————————— 管理员 ————————————————————
 
-    private async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, bool demoData,
+    private static async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, bool demoData,
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
@@ -271,8 +271,8 @@ public sealed partial class InstallService
         }
 
         // 演示账号（test/test1）与"演示数据已写入"标记：只在本次勾选演示时创建，关闭时明确写入 false
-        var demoCreated = demoData ? await _demoSeeder.SeedUsersAsync(fsql, cancellationToken) : 0;
-        await _demoSeeder.MarkAppliedAsync(fsql, demoData, cancellationToken);
+        var demoCreated = demoData ? await DemoDataSeeder.SeedUsersAsync(fsql, cancellationToken) : 0;
+        await DemoDataSeeder.MarkAppliedAsync(fsql, demoData, cancellationToken);
 
         var adminMessage = adminUser is null
             ? $"超级管理员 {admin.UserName} 已创建"
@@ -541,7 +541,7 @@ public sealed partial class InstallService
         {
             problems.Add("超级管理员默认岗位关联缺失");
         }
-        if (clientIds.Except(existingClientIds).Count() > 0)
+        if (clientIds.Except(existingClientIds).Any())
         {
             problems.Add("三端登录客户端初始化不完整");
         }

@@ -13,6 +13,8 @@ namespace MudAdmin.Modules.Workflow.Tests;
 public sealed class WorkflowFormAttachmentGuardTests
 {
     private static readonly long[] ExpectedRequestedIds = [11L];
+    private static readonly long[] ExpectedRowAttachmentIds = [22L, 22L];
+    private static readonly long[] ExpectedProcessAttachmentIds = [22L];
 
     private const string UploadForm =
         "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
@@ -122,7 +124,7 @@ public sealed class WorkflowFormAttachmentGuardTests
         await Assert.ThrowsAsync<DomainException>(() =>
             CreateGuard(lookup).ValidateAsync(UploadForm, movedAcrossRows, previous));
 
-        Assert.Equal(new[] { 22L, 22L }, lookup.Requested);
+        Assert.Equal(ExpectedRowAttachmentIds, lookup.Requested);
     }
 
     [Fact]
@@ -146,6 +148,51 @@ public sealed class WorkflowFormAttachmentGuardTests
         await CreateGuard(lookup).ValidateAsync(form,
             new Dictionary<string, object?> { ["reason"] = "出差" }, null);
         Assert.Empty(lookup.Requested);
+    }
+
+    [Fact]
+    public async Task 流程附件按逗号拆分去重并校验归属()
+    {
+        var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>
+        {
+            [11] = new(true, true),
+            [22] = new(true, false)
+        });
+
+        await CreateGuard(lookup).ValidateAttachmentsAsync("11, 11,11");
+        Assert.Equal(ExpectedRequestedIds, lookup.Requested);
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAttachmentsAsync("11,22"));
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAttachmentsAsync("33"));
+    }
+
+    [Fact]
+    public async Task 流程附件空值与非法标识()
+    {
+        var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>());
+
+        await CreateGuard(lookup).ValidateAttachmentsAsync(null);
+        await CreateGuard(lookup).ValidateAttachmentsAsync("  ");
+        Assert.Empty(lookup.Requested);
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAttachmentsAsync("abc"));
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAttachmentsAsync("0"));
+    }
+
+    [Fact]
+    public async Task 流程附件管理员跳过上传人校验()
+    {
+        var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>
+        {
+            [22] = new(true, false)
+        });
+
+        await CreateGuard(lookup, superAdmin: true).ValidateAttachmentsAsync("22");
+        Assert.Equal(ExpectedProcessAttachmentIds, lookup.Requested);
     }
 
     private sealed class FakeCurrentUser(LoginUser? loginUser) : ICurrentUser

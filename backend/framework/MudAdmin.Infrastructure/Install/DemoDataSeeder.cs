@@ -53,7 +53,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
     }
 
     /// <summary>写入演示账号（test/test1）；已存在时保留原密码，已删除的演示账号会被恢复。</summary>
-    public async Task<int> SeedUsersAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    public static async Task<int> SeedUsersAsync(IFreeSql fsql, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var created = 0;
@@ -111,7 +111,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
     }
 
     /// <summary>写入演示数据标记参数（<c>sys_config: sys.install.demoData</c>，缺则补、值不符则更新）。</summary>
-    public async Task MarkAppliedAsync(IFreeSql fsql, bool applied, CancellationToken cancellationToken)
+    public static async Task MarkAppliedAsync(IFreeSql fsql, bool applied, CancellationToken cancellationToken)
     {
         var value = applied ? "true" : "false";
         var existing = await fsql.Select<SysConfig>()

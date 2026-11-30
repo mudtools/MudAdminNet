@@ -233,8 +233,8 @@ MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` 
 ## AI 能力
 
 - 模型清单（端点 / 密钥 / 上游模型名）在「AI 模型配置」页面维护（`sys_ai_model`），配置节 `Ai` 只保留部署开关与护栏。
-- `Ai:Enabled` 是总熔断；`UseMultiAgent` 走 MAF Workflows（规划 → 回答），`UseSpecialistRouting` 走确定性关键词专家路由（两者互斥）。
-- MCP：`Ai/McpEndpoint.cs` 提供 MCP 服务端端点，`McpToolsetFactory` 装配工具集；`Ai:McpServers` 配置外部 MCP 客户端。
+- `Ai:Enabled` 是总熔断；智能体编排固定为单一 Agent，指令、工具与采样参数均来自发布快照。
+- MCP：`Ai/McpEndpoint.cs` 提供需鉴权的 MCP 服务端端点，`McpToolsetFactory` 仅装配内置只读工具；外部 MCP 服务由数据库 `sys_ai_mcp_server` 管理，运行时通过作用域目录与稳定 `toolKey` 授权消费。
 - 用量统计经 `AiUsageController` 暴露。
 
 ## 工作流模块

@@ -8,7 +8,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 /// AI 提示词/智能体/发布快照/知识引用的独立显式映射贡献者。
 /// 与 EntityMappings.System.cs 的 SysAiModel 段解耦，程序集扫描时自动装配。
 /// </summary>
-public sealed class AiAssetEntityMappings : EntityMappingsContributor
+public sealed partial class AiAssetEntityMappings : EntityMappingsContributor
 {
     public override void Configure(IFreeSql fsql)
     {
@@ -74,5 +74,7 @@ public sealed class AiAssetEntityMappings : EntityMappingsContributor
             a.Property(p => p.KnowledgeId).Name("knowledge_id").IsPrimary(true).IsNullable(false).Position(2);
             a.Index("idx_ai_agent_knowledge_ref_knowledge", "knowledge_id");
         });
+
+        ConfigureMcpAssets(fsql);
     }
 }

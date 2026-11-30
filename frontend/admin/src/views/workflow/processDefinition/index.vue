@@ -309,6 +309,12 @@ async function refreshCategoryTree() {
   await query();
 }
 
+function handleCategoryCreateRoot() {
+  // 不传 parentId：由分类弹窗使用默认顶级分类
+  categoryModalApi.setData({});
+  categoryModalApi.open();
+}
+
 function handleCategoryCreateChild(parentId: string) {
   categoryModalApi.setData({ parentId });
   categoryModalApi.open();
@@ -436,6 +442,7 @@ function syncCheckedRows() {
           :actions="categoryActions"
           class="w-[260px]"
           @create-child="handleCategoryCreateChild"
+          @create-root="handleCategoryCreateRoot"
           @reload="() => reload()"
           @remove="handleCategoryRemove"
           @rename="handleCategoryRename"

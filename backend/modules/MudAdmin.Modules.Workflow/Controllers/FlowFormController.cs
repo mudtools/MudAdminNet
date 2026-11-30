@@ -36,7 +36,7 @@ public sealed class FlowFormController(
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormPageQuery(page, query), ct));
 
-    /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树/设计器/发起页分组）</summary>
+    /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树与设计器选择，不参与发起页分组）</summary>
     [OperLog("表单库", BusinessType.Query, Action = "查询表单分类树", Target = "表单分类")]
     [HttpGet("category/tree")]
     [RequirePermission("workflow:form:list")]
@@ -111,6 +111,14 @@ public sealed class FlowFormController(
     [RequirePermission("workflow:task:start")]
     public async Task<R<FlowFormVo>> StartableForm(long definitionId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetStartableDefinitionFormQuery(definitionId), ct));
+
+    /// <summary>发起前流程预览（GET /workflow/form/startable/{definitionId}/preview；只读脱敏，不产生实例）</summary>
+    [OperLog("表单库", BusinessType.Query, Action = "预览流程发起", Target = "流程定义", TargetRouteKey = "definitionId")]
+    [HttpGet("startable/{definitionId:long}/preview")]
+    [ClientAccess("admin,biz", "pc")]
+    [RequirePermission("workflow:task:start")]
+    public async Task<R<DefJson>> StartablePreview(long definitionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetStartableFlowPreviewQuery(definitionId), ct));
 
     /// <summary>在线表单发起（POST /workflow/form/start）</summary>
     [HttpPost("start")]

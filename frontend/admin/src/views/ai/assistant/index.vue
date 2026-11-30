@@ -6,7 +6,7 @@ import type {
   AiSessionSummaryItem,
 } from '@/api/ai/chat/model';
 
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { getAiConfig, grantAiConsent, revokeAiConsent } from '@/api/ai/chat';
@@ -52,11 +52,13 @@ const {
   phases,
   degradedFrom,
   activeModelKey,
+  recommendedQuestions,
   send,
   stop,
   clear,
   setModel,
   setAgent,
+  setQuestionRecommend,
   switchAgent,
   switchModel,
   regenerate,
@@ -105,6 +107,18 @@ const canManageModels = computed(() => hasAccessByCodes(['ai:model:list']));
 const canUpload = computed(() => hasAccessByCodes(['system:oss:upload']));
 
 const agentOptions = computed(() => config.value?.agents ?? []);
+const selectedAgent = computed(() =>
+  agentOptions.value.find(
+    (item) => String(item.agentId) === String(agentId.value),
+  ),
+);
+const selectedAgentBasic = computed(() => selectedAgent.value?.basic);
+
+watch(
+  selectedAgentBasic,
+  (basic) => setQuestionRecommend(basic?.questionRecommend),
+  { immediate: true },
+);
 
 /** 模型下拉：后端按"默认项优先"返回，默认项带（默认）后缀便于识别 */
 const modelOptions = computed(() =>
@@ -280,6 +294,14 @@ async function deliver(text: string, attachments: AiChatAttachment[]) {
   void messageListRef.value?.scrollToBottom();
 }
 
+async function handleQuickSend(text: string) {
+  if (streaming.value || attachmentsUploading.value || !text.trim()) {
+    return;
+  }
+  draft.value = text;
+  await handleSend();
+}
+
 async function handleSend() {
   if (streaming.value || attachmentsUploading.value) {
     return;
@@ -450,14 +472,20 @@ onBeforeUnmount(stop);
             <ChatMessageList
               ref="messageListRef"
               :attachment-url="attachmentUrl"
+              :background-img="selectedAgentBasic?.backgroundImg"
               :can-manage-models="canManageModels"
+              :commands="selectedAgentBasic?.commands"
               :messages="messages"
+              :open-questions="selectedAgentBasic?.openQuestions"
+              :open-script="selectedAgentBasic?.openScript"
+              :recommended-questions="recommendedQuestions"
               :streaming="streaming"
               :tools="config?.tools ?? []"
               @configure="goModelConfig"
               @edit-resend="handleEditResend"
               @open-citation="handleOpenCitation"
               @regenerate="handleRegenerate"
+              @send-text="handleQuickSend"
             />
             <ChatComposer
               v-model="draft"

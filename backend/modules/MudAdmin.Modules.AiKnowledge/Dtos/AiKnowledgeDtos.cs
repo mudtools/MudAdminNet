@@ -58,6 +58,8 @@ public sealed class AiKnowledgeDocumentVo
     public long FileSize { get; set; }
     public long OwnerId { get; set; }
     public string Status { get; set; } = AiKnowledgeDocumentStatus.Pending;
+    public string VectorSyncStatus { get; set; } = AiKnowledgeVectorSyncStatus.Pending;
+    public string? VectorSyncError { get; set; }
     public int IndexGeneration { get; set; }
     public int Attempts { get; set; }
     public DateTime? LeaseUntil { get; set; }

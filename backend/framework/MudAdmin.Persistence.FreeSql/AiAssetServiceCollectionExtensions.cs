@@ -17,10 +17,25 @@ public static partial class AiAssetServiceCollectionExtensions
         services.TryAddScoped<ISysAiPromptRepository, SysAiPromptRepository>();
         services.TryAddScoped<ISysAiAgentRepository, SysAiAgentRepository>();
         services.TryAddScoped<IAiAgentKnowledgeStore, AiAgentKnowledgeStore>();
+        services.TryAddScoped<ISysAiMcpServerRepository, SysAiMcpServerRepository>();
+        services.TryAddScoped<IAiAgentMcpStore, AiAgentMcpStore>();
+        services.TryAddScoped<IAiMcpServerDirectory, AiMcpServerDirectory>();
+        services.TryAddScoped<IMcpServerProbe, UnavailableMcpServerProbe>();
         services.TryAddScoped<IAiAgentRuntimeReader, AiAgentRuntimeReader>();
         services.TryAddScoped<IAiAgentVersionDirectory, AiAgentVersionDirectory>();
         services.TryAddScoped<AiAssetSeedService>();
         services.TryAddSingleton(builtInSeeds);
         return services;
+    }
+
+    private sealed class UnavailableMcpServerProbe : IMcpServerProbe
+    {
+        public ValueTask<SysAiMcpServerProbeVo> ProbeAsync(SysAiMcpServerProbeBo body,
+            CancellationToken ct = default)
+            => ValueTask.FromResult(new SysAiMcpServerProbeVo
+            {
+                Connected = false,
+                ErrorMessage = "当前宿主未启用 MCP 连接探针"
+            });
     }
 }

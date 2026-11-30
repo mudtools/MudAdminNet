@@ -1,6 +1,5 @@
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Serialization.SensitiveTerms;
-using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Api.Contracts.Models;
 
@@ -14,7 +13,7 @@ public sealed class SensitiveAiContentMaskerTests
 {
     private static readonly FixedTimeProvider Now = new(new DateTimeOffset(2026, 11, 25, 0, 0, 0, TimeSpan.Zero));
 
-    private static IAiContentMasker Masker(params SensitiveTermRuleSnapshot[] snapshots)
+    private static SensitiveTermAiContentMasker Masker(params SensitiveTermRuleSnapshot[] snapshots)
         => new SensitiveTermAiContentMasker(new StaticProvider(SensitiveTermRuleSet.FromSnapshots(snapshots)), Now);
 
     private static SensitiveTermRuleSnapshot Rule(string term, string alias, bool enabled = true)

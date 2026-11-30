@@ -1,3 +1,5 @@
+import type { DefJson } from '@mud/contracts/workflow';
+
 import type {
   BackProcessReqData,
   CompleteTaskReqData,
@@ -20,6 +22,7 @@ import type {
   WorkflowHandlerInfo,
   WorkflowHandlerQuery,
   WorkflowOnlineStartRequest,
+  WorkflowOnlineStartResult,
   WorkflowPageQuery,
   WorkflowPageResult,
   WorkflowRemoteOptionItem,
@@ -114,7 +117,11 @@ export interface WorkflowDirectoryApi {
 export interface WorkflowStartApi {
   list(): Promise<StartableDefinition[]>;
   loadOnlineForm(definitionId: string): Promise<null | WorkflowExecutionForm>;
-  startOnline(data: WorkflowOnlineStartRequest): Promise<unknown>;
+  startOnline(
+    data: WorkflowOnlineStartRequest,
+  ): Promise<WorkflowOnlineStartResult>;
+  /** 发起前流程预览：只读脱敏 DefJson。 */
+  preview(definitionId: string): Promise<DefJson>;
 }
 
 /** 表单自定义控件所需的运行期能力，由各应用组合根适配。 */
@@ -140,7 +147,14 @@ export interface WorkflowViewContext {
   hasAccess: (codes: string[]) => boolean;
   /** 草稿、使用记录等浏览器存储的命名空间，避免管理端与业务端互相覆盖。 */
   namespace?: string;
+  /**
+   * 任务列表跳转（宿主注入）：管理端未注册业务端路由，不注入；
+   * 共享包因此不出现任何业务端路由字面量。
+   */
+  openTaskList?: (kind: WorkflowTaskListKind) => void;
 }
+
+export type WorkflowTaskListKind = 'copy' | 'finished' | 'started' | 'waiting';
 
 /** 兼容发起流程请求的类型命名。 */
 export type WorkflowStartRequest = StartWorkFlowReqData;

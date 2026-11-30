@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
 
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
@@ -11,10 +13,11 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
-/// 已发布智能体运行时读取器。只依赖资产表与归一知识关系表，不解析聊天、MCP 或模型凭据。
+/// 已发布智能体运行时读取器。只依赖资产表与归一知识/MCP 关系表，不解析聊天、MCP 连接或模型凭据。
 /// 快照哈希不匹配时拒绝返回损坏数据，避免把被篡改的正文交给执行端。
 /// </summary>
-public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore)
+public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
+    IAiAgentMcpStore mcpStore)
     : IAiAgentRuntimeReader
 {
     public Task<AiPublishedAgent?> GetAsync(long agentId, CancellationToken ct = default)
@@ -60,7 +63,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
     }
 
     private async Task<IReadOnlyList<AiPublishedAgent>> MapAsync(
-        IReadOnlyList<(SysAiAgent Agent, SysAiAgentVersion Version)> pairs, CancellationToken ct)
+        List<(SysAiAgent Agent, SysAiAgentVersion Version)> pairs, CancellationToken ct)
     {
         if (pairs.Count == 0)
         {
@@ -68,6 +71,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         }
         var versionIds = pairs.Select(pair => pair.Version.Id).ToArray();
         var refs = await knowledgeStore.GetIdsByVersionsAsync(versionIds, ct);
+        var mcpRefs = await mcpStore.GetServerIdsByVersionsAsync(versionIds, ct);
         return pairs.Select(pair =>
         {
             var (agent, version) = pair;
@@ -87,7 +91,9 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
             }
             return new AiPublishedAgent(agent.Id, version.Id, agent.AgentKey, agent.Name, agent.Description,
                 version.VersionNo, version.ConfigHash, config,
-                refs.TryGetValue(version.Id, out var knowledgeIds) ? knowledgeIds : []);
+                refs.TryGetValue(version.Id, out var knowledgeIds) ? knowledgeIds : [],
+                mcpRefs.TryGetValue(version.Id, out var mcpServerIds)
+                    ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : []);
         }).ToList();
     }
 }

@@ -67,11 +67,6 @@ public static class AiAgentConfigSchema
                 "recall": { "type": "string", "enum": ["auto", "always", "off"] },
                 "topK": { "type": "integer", "minimum": 1, "maximum": 50 },
                 "threshold": { "type": "number", "minimum": 0, "maximum": 1 },
-                "rerankModelKey": {
-                  "type": ["string", "null"],
-                  "maxLength": 50,
-                  "pattern": "^[a-z0-9][a-z0-9_-]*$"
-                },
                 "noHitReply": { "type": ["string", "null"], "maxLength": 2000 }
               }
             },
@@ -87,7 +82,7 @@ public static class AiAgentConfigSchema
                 "mcpServerIds": {
                   "type": ["array", "null"],
                   "maxItems": 100,
-                  "items": { "type": "string", "maxLength": 100 }
+                  "items": { "type": "string", "minLength": 1, "maxLength": 19, "pattern": "^[1-9][0-9]*$" }
                 }
               }
             },
@@ -122,8 +117,7 @@ public static class AiAgentConfigSchema
                     "prompt": { "type": ["string", "null"], "maxLength": 2000 }
                   }
                 },
-                "backgroundImg": { "type": ["string", "null"], "maxLength": 500 },
-                "webSearch": { "type": "boolean" }
+                "backgroundImg": { "type": ["string", "null"], "maxLength": 500 }
               }
             }
           }
@@ -131,5 +125,5 @@ public static class AiAgentConfigSchema
         """;
 
     public static JsonElement Create()
-        => JsonDocument.Parse(SchemaJson).RootElement.Clone();
+        => JsonElement.Parse(SchemaJson);
 }

@@ -108,7 +108,7 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
             var descriptor = Assert.Single(WorkflowFormFieldDescriptorBuilder.Build(
                 Envelope(Rule(control, "choice", options: options))));
 
-            Assert.Equal(WorkflowFieldValueTypes.String, descriptor.ValueType);
+            Assert.Equal(WorkflowFieldValueTypes.Text, descriptor.ValueType);
             Assert.Null(descriptor.Options);
             Assert.Null(descriptor.OptionSource);
             Assert.Null(WorkflowFormFieldDescriptorBuilder.ValidateDescriptor(descriptor));
@@ -201,7 +201,7 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
 
         var error = WorkflowFormFieldDescriptorBuilder.ValidateDescriptor(descriptor with
         {
-            ValueType = WorkflowFieldValueTypes.String
+            ValueType = WorkflowFieldValueTypes.Text
         });
 
         Assert.Equal("静态选项值与字段值类型不一致", error);
@@ -272,7 +272,7 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
                 options: OptionsFor("string")),
             Rule("remoteSelect", "invalidSource", props: "\"sourceKey\":\"https://example.com\""))).ToArray();
 
-        Assert.Equal(WorkflowFieldValueTypes.String, fields[0].ValueType);
+        Assert.Equal(WorkflowFieldValueTypes.Text, fields[0].ValueType);
         Assert.Null(fields[0].Options);
         Assert.Equal("sys_user_sex", fields[0].OptionSource?.DictType);
         Assert.Equal(WorkflowFieldValueTypes.Dept, fields[1].ValueType);
@@ -290,8 +290,8 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
         var descriptor = Assert.Single(WorkflowFormFieldDescriptorBuilder.Build(
             Envelope(Rule(control, "details"))));
 
-        Assert.Equal(WorkflowFieldValueTypes.Object, descriptor.ValueType);
-        Assert.Equal(WorkflowFieldValueShapes.Object, descriptor.ValueShape);
+        Assert.Equal(WorkflowFieldValueTypes.Composite, descriptor.ValueType);
+        Assert.Equal(WorkflowFieldValueShapes.Composite, descriptor.ValueShape);
         Assert.Empty(descriptor.AllowedOperators);
         Assert.False(descriptor.Conditionable);
         Assert.False(descriptor.Permissionable);
@@ -409,7 +409,7 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
 
     private static string? OptionValueType(object? value) => value switch
     {
-        string => WorkflowFieldValueTypes.String,
+        string => WorkflowFieldValueTypes.Text,
         bool => WorkflowFieldValueTypes.Boolean,
         decimal => WorkflowFieldValueTypes.Number,
         _ => null
@@ -417,7 +417,7 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
 
     private static string OptionsFor(string valueType) => valueType switch
     {
-        WorkflowFieldValueTypes.String => "[{\"label\":\"低\",\"value\":\"low\"},{\"label\":\"高\",\"value\":\"high\"}]",
+        WorkflowFieldValueTypes.Text => "[{\"label\":\"低\",\"value\":\"low\"},{\"label\":\"高\",\"value\":\"high\"}]",
         WorkflowFieldValueTypes.Number => "[{\"label\":\"低\",\"value\":1},{\"label\":\"高\",\"value\":2}]",
         WorkflowFieldValueTypes.Boolean => "[{\"label\":\"否\",\"value\":false},{\"label\":\"是\",\"value\":true}]",
         _ => throw new ArgumentOutOfRangeException(nameof(valueType))
