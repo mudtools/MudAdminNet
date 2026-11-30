@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 using Microsoft.Extensions.Options;
@@ -123,7 +124,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
         for (var sheetIndex = 0; sheetIndex < workbook.NumberOfSheets; sheetIndex++)
         {
             var sheet = workbook.GetSheetAt(sheetIndex);
-            builder.AppendLine($"[{sheet.SheetName}]");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"[{sheet.SheetName}]");
             foreach (var row in sheet)
             {
                 var cells = row.Select(cell => formatter.FormatCellValue(cell, evaluator)).ToList();
@@ -142,7 +143,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
         return BuildResult(builder.ToString(), limits);
     }
 
-    private async Task<DocumentTextResult> FromPdfAsync(ReadOnlyMemory<byte> content, DocumentExtractionLimits limits,
+    private static async Task<DocumentTextResult> FromPdfAsync(ReadOnlyMemory<byte> content, DocumentExtractionLimits limits,
         CancellationToken ct)
     {
         await Task.Yield();

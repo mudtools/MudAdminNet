@@ -591,21 +591,23 @@ public class AiTests
         }
 
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<AppendAiChatTurnCommand>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                var command = call.Arg<AppendAiChatTurnCommand>();
-                sessionStore.AppendTurnAsync(command.Turn, CancellationToken.None).GetAwaiter().GetResult();
-                return ValueTask.FromResult(true);
-            });
-        mediator.Send(Arg.Any<ResetAiChatContextCommand>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                var command = call.Arg<ResetAiChatContextCommand>();
-                sessionStore.ResetContextAsync(TestUserId, command.SessionId, command.ModelKey, command.AgentId,
-                    command.AgentVersionId, command.NowUtc, CancellationToken.None).GetAwaiter().GetResult();
-                return ValueTask.FromResult(true);
-            });
+        // NSubstitute 配置 ValueTask 返回值：先登记调用并消费该次 ValueTask（CA2012 要求单次消费），
+        // 再通过 Returns 把返回值挂接到最后一次调用。
+        _ = mediator.Send(Arg.Any<AppendAiChatTurnCommand>(), Arg.Any<CancellationToken>()).AsTask();
+        default(ValueTask<bool>).Returns(call =>
+        {
+            var command = call.Arg<AppendAiChatTurnCommand>();
+            sessionStore.AppendTurnAsync(command.Turn, CancellationToken.None).GetAwaiter().GetResult();
+            return ValueTask.FromResult(true);
+        });
+        _ = mediator.Send(Arg.Any<ResetAiChatContextCommand>(), Arg.Any<CancellationToken>()).AsTask();
+        default(ValueTask<bool>).Returns(call =>
+        {
+            var command = call.Arg<ResetAiChatContextCommand>();
+            sessionStore.ResetContextAsync(TestUserId, command.SessionId, command.ModelKey, command.AgentId,
+                command.AgentVersionId, command.NowUtc, CancellationToken.None).GetAwaiter().GetResult();
+            return ValueTask.FromResult(true);
+        });
 
         return new MafAiChatClient(
             registry ?? new StubModelRegistry(model ?? Model()),
@@ -1649,7 +1651,7 @@ public class AiTests
             .ChatAsync(Request(null, "机密项目进度如何"));
 
         // 送模型的正文已是别名
-        Assert.Contains("***项目进度如何", chat.Calls[^1].Last().Text);
+        Assert.Contains("***项目进度如何", chat.Calls[^1][^1].Text);
         // 落库的用户轮次是掩码后文本（敏感词不进历史表）
         Assert.Equal("***项目进度如何", store.Sessions.Values.Single().Messages[^2].Content);
     }

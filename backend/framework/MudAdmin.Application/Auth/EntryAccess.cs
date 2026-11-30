@@ -26,8 +26,7 @@ public sealed class IssueEntryTicketCommandHandler(
     ICurrentUser currentUser,
     IClientPolicyReader clientPolicyReader,
     IEntryAccessReader entryAccessReader,
-    ICacheStore cache,
-    TimeProvider timeProvider)
+    ICacheStore cache)
     : ICommandHandler<IssueEntryTicketCommand, EntryTicketVo>
 {
     private const int TicketTtlSeconds = 60;
@@ -47,7 +46,7 @@ public sealed class IssueEntryTicketCommandHandler(
 
         var policy = ClientPolicyValidator.RequireEnabled(
             await clientPolicyReader.GetAsync(clientId, cancellationToken), clientId);
-        ClientPolicyValidator.Validate(policy, policy.GrantTypes.FirstOrDefault() ?? "password",
+        ClientPolicyValidator.Validate(policy, policy.GrantTypes.Count > 0 ? policy.GrantTypes[0] : "password",
             policy.DeviceType, command.Body.ClientVersion);
         if (!await entryAccessReader.CanEnterAsync(userId, currentUser.IsAdmin, policy.Domain, policy.DeviceType,
                 cancellationToken))

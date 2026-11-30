@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.Time.Testing;
@@ -41,11 +43,11 @@ public sealed class SysMessageBoxPagingTests : IDisposable
         var now = _clock.GetUtcNow().UtcDateTime;
         _fsql.Insert(new[]
         {
-            Message(1L, "notice", now.AddDays(-1), UserId.ToString()),
+            Message(1L, "notice", now.AddDays(-1), UserId.ToString(CultureInfo.InvariantCulture)),
             Message(2L, "notice", now.AddDays(-2), "0"),
-            Message(3L, "notice", now.AddDays(-3), OtherUserId.ToString()),
-            Message(4L, "notice", now.AddDays(-40), UserId.ToString()),
-            Message(5L, "system", now.AddDays(-1), UserId.ToString())
+            Message(3L, "notice", now.AddDays(-3), OtherUserId.ToString(CultureInfo.InvariantCulture)),
+            Message(4L, "notice", now.AddDays(-40), UserId.ToString(CultureInfo.InvariantCulture)),
+            Message(5L, "system", now.AddDays(-1), UserId.ToString(CultureInfo.InvariantCulture))
         }).ExecuteAffrows();
     }
 

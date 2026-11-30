@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -58,7 +60,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_ai_asset_{Guid.NewGuid():N}.db");
     private IFreeSql _fsql = null!;
-    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
+    private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-01-02T03:04:05Z", CultureInfo.InvariantCulture));
     private readonly FakeAgentKnowledgeStore _knowledge = new();
     private long _nextId = 10_000;
 
@@ -115,7 +117,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
             new AiAgentOrchestrationConfig(10, 12_000),
             new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null, false));
 
-    private IAiModelCatalog ModelCatalog()
+    private static IAiModelCatalog ModelCatalog()
     {
         var catalog = Substitute.For<IAiModelCatalog>();
         catalog.FindAsync("chat-main", Arg.Any<CancellationToken>()).Returns(
@@ -125,7 +127,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         return catalog;
     }
 
-    private IAiKnowledgeCatalog KnowledgeCatalog()
+    private static IAiKnowledgeCatalog KnowledgeCatalog()
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
@@ -278,7 +280,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         var second = await PublishDraftAsync(2);
         agent = (await agents.GetAsync(agent.Id))!;
         var versions = await uow.Orm.Select<SysAiAgentVersion>().Where(v => v.AgentId == agent.Id).ToListAsync();
-        Assert.Single(versions.Where(v => v.Status == SysAiAgentVersion.Published));
+        Assert.Single(versions, v => v.Status == SysAiAgentVersion.Published);
         Assert.Equal(SysAiAgentVersion.Archived, versions.Single(v => v.Id == first).Status);
         Assert.Equal(SysAiAgentVersion.Published, versions.Single(v => v.Id == second).Status);
         Assert.NotNull(versions.Single(v => v.Id == first).PublishedAt);

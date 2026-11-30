@@ -58,7 +58,7 @@ public sealed partial class AiRuntimeInfoProvider(
         agents = agents.Where(agent => modelKeys.Contains(agent.Config.ModelKey)).ToArray();
         var defaultAgent = agents.FirstOrDefault(agent =>
                               string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal))
-                          ?? agents.FirstOrDefault();
+                          ?? (agents.Count > 0 ? agents[0] : null);
         // 没有已发布智能体时仍按部署级配置收集工具（与 MafAiChatClient 的实际挂载同口径）
         var tools = await CollectToolNamesAsync(defaultAgent?.Config.Skills, ct);
 

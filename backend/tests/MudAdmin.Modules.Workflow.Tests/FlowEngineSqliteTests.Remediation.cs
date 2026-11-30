@@ -521,7 +521,8 @@ public sealed partial class FlowEngineSqliteTests
         var ex = await Assert.ThrowsAsync<DomainException>(async () => await mediator.Send(
             new SaveDesignerDefinitionCommand(new DesignerSaveBo
             {
-                ExpectedRevision = (published.DesignRevision + 1).ToString(CultureInfo.InvariantCulture),
+                // published 在上方已取到且测试流程保证非空，容忍空引用
+                ExpectedRevision = (published!.DesignRevision + 1).ToString(CultureInfo.InvariantCulture),
                 Definition = used,
                 Form = new DesignerSaveFormBo { Mode = "NONE" }
             }), default));

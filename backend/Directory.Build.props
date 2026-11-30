@@ -7,7 +7,7 @@
     架构由 NetArchTest 守护（tests/MudAdmin.ArchTests：LayeringTests + DependencyTests）。
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

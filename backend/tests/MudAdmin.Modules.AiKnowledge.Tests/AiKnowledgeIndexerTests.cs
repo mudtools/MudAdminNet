@@ -51,20 +51,24 @@ public sealed class AiKnowledgeIndexerTests
         ReadOnlyMemory<float> vector = new float[] { 1, 0 };
         _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(new AiEmbeddingResult(ModelKey, 2, [vector]));
-        _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<AiKnowledgeIndexLease?>(_lease));
-        _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult(true));
-        _mediator.Send(Arg.Any<FailAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult(true));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<AiKnowledgeIndexLease?>(_lease));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<FailAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
     }
 
     [Fact]
     public async Task 成功索引应按批次向量化并提交连续分段()
     {
         CompleteAiKnowledgeDocumentCommand? completed = null;
-        _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
             {
                 completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
                 return ValueTask.FromResult(true);
@@ -131,8 +135,9 @@ public sealed class AiKnowledgeIndexerTests
     [Fact]
     public async Task 租约抢占失败不应读取文件或向量化()
     {
-        _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<AiKnowledgeIndexLease?>(null));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<AiKnowledgeIndexLease?>(null));
 
         Assert.False(await CreateIndexer().IndexAsync(DocumentId));
 
@@ -159,8 +164,9 @@ public sealed class AiKnowledgeIndexerTests
     [Fact]
     public async Task 旧代次完成冲突应静默放弃且不覆盖为失败()
     {
-        _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromException<bool>(new ConcurrencyConflictException()));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromException<bool>(new ConcurrencyConflictException()));
 
         Assert.False(await CreateIndexer().IndexAsync(DocumentId));
 
@@ -175,4 +181,18 @@ public sealed class AiKnowledgeIndexerTests
             ChunkOverlapChars = 20,
             IndexBatchSize = 1
         }), NullLogger<AiKnowledgeIndexer>.Instance);
+}
+
+/// <summary>
+/// 为返回 ValueTask 的替身方法配置返回值：先登记调用并消费该次 ValueTask（CA2012 要求单次消费），
+/// 再通过 Returns 把返回值挂接到最后一次调用。
+/// </summary>
+internal static class ValueTaskStub
+{
+    public static void ReturnsFor<TResponse>(Func<ValueTask<TResponse>> call,
+        Func<NSubstitute.Core.CallInfo, ValueTask<TResponse>> returns)
+    {
+        _ = call().AsTask();
+        default(ValueTask<TResponse>).Returns(returns);
+    }
 }

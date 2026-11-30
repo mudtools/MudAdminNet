@@ -16,6 +16,7 @@ namespace MudAdmin.UnitTests.FrontendSplit;
 public sealed class AnonymousClientPolicyTests
 {
     private const string ClientId = "mud-admin-2026";
+    private static readonly string[] PasswordSmsGrantTypes = ["password", "sms"];
 
     [Theory]
     [InlineData("192.168.1.10", "/auth/entry/config", new[] { "/auth/entry/config" }, new[] { "10.0.0.0/8" })]
@@ -57,7 +58,7 @@ public sealed class AnonymousClientPolicyTests
         Assert.Equal(ClientId, result.ClientId);
         Assert.Equal(BrandingConstants.AdminAppName, result.Name);
         Assert.Equal("admin", result.Domain);
-        Assert.Equal(new[] { "password", "sms" }, result.GrantTypes);
+        Assert.Equal(PasswordSmsGrantTypes, result.GrantTypes);
         Assert.Equal("pc", result.DeviceType);
         Assert.True(result.CaptchaEnabled);
         Assert.Equal("1.2.0", result.MinClientVersion);

@@ -844,7 +844,7 @@ public sealed partial class MafAiChatClient(
     /// </summary>
     private static List<ChatMessage> BuildTurnMessages(IReadOnlyList<AiChatHistoryMessage> history,
         IReadOnlyList<AiChatHistoryMessage> knowledgeContext, string userContent,
-        IReadOnlyList<AiResolvedAttachment> attachments, string? summary)
+        AiResolvedAttachment[] attachments, string? summary)
     {
         var messages = new List<ChatMessage>(history.Count + knowledgeContext.Count + 2);
         messages.AddRange(knowledgeContext.Select(item => new ChatMessage(ToRole(item.Role), item.Content)));
@@ -856,7 +856,7 @@ public sealed partial class MafAiChatClient(
 
         messages.AddRange(history.Select(item => new ChatMessage(ToRole(item.Role), item.Content)));
 
-        if (attachments.Count == 0)
+        if (attachments.Length == 0)
         {
             messages.Add(new ChatMessage(ChatRole.User, userContent));
             return messages;

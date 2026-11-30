@@ -4,6 +4,8 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>MudAdmin.Modules.AiKnowledge.Tests</RootNamespace>
     <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+    <!-- 系统事件（LoginInfo/OperLog）与 DomainEventObserved 的消费者在 Platform，测试工程不引用该适配器，MSG0005 属预期误报 -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

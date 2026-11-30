@@ -104,8 +104,8 @@ public sealed class AiKnowledgeRepository(
         return true;
     }
 
-    public Task<AiKnowledgeDocument?> GetDocumentAsync(long id, CancellationToken ct = default)
-        => fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == id).FirstAsync(ct);
+    public async Task<AiKnowledgeDocument?> GetDocumentAsync(long id, CancellationToken ct = default)
+        => await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == id).FirstAsync(ct);
 
     public async Task<IReadOnlyList<AiKnowledgeEmbeddingTarget>> ListEmbeddingTargetsAsync(
         IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default)
@@ -277,7 +277,7 @@ public sealed class AiKnowledgeRepository(
         document.UpdateTime = completedAtUtc;
     }
 
-    public async Task<bool> FailAsync(AiKnowledgeIndexLease lease, string error, CancellationToken ct = default)
+    public async Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default)
     {
         var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == lease.DocumentId).FirstAsync(ct);
         if (document is null || document.Status != AiKnowledgeDocumentStatus.Processing
@@ -287,7 +287,7 @@ public sealed class AiKnowledgeRepository(
             return false;
         }
         var currentVersion = document.Version ?? 1;
-        document.Fail(lease.Generation, error);
+        document.Fail(lease.Generation, errorMessage);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, AiKnowledgeDocumentStatus.Failed)
             .Set(a => a.LastError, document.LastError)

@@ -36,6 +36,9 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
 {
     private const string BaselineFile = "golden-payloads.json";
 
+    private static readonly string[] KnowledgeIdsBase = ["1761400000000001661"];
+    private static readonly string[] KnowledgeIdsTarget = ["1761400000000001662"];
+
     private JsonSerializerOptions JsonOptions()
         => factory.Services.GetRequiredService<IOptions<JsonOptions>>().Value.JsonSerializerOptions;
 
@@ -120,8 +123,8 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
                         JsonSerializer.SerializeToElement(0.2),
                         JsonSerializer.SerializeToElement(0.7)),
                     new SysAiAgentConfigDiff("$.knowledge.ids", "changed",
-                        JsonSerializer.SerializeToElement(new[] { "1761400000000001661" }),
-                        JsonSerializer.SerializeToElement(new[] { "1761400000000001662" }))
+                        JsonSerializer.SerializeToElement(KnowledgeIdsBase),
+                        JsonSerializer.SerializeToElement(KnowledgeIdsTarget))
                 ])),
         };
     }

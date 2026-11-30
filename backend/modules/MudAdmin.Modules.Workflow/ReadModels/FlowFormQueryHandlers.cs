@@ -256,7 +256,7 @@ public sealed class GetStartableFormDefinitionsQueryHandler(
             .ToList();
     }
 
-    private static int ResolveCategoryRank(string? category, IReadOnlyDictionary<long, int> order)
+    private static int ResolveCategoryRank(string? category, Dictionary<long, int> order)
         => !string.IsNullOrWhiteSpace(category)
            && long.TryParse(category, NumberStyles.Integer, CultureInfo.InvariantCulture, out var categoryId)
            && order.TryGetValue(categoryId, out var rank)

@@ -56,11 +56,11 @@ public sealed class GetAiToolListQueryHandler(
     /// <summary>角色选项上限（管理端一次选择足够，防止大租户全表拉取）</summary>
     private const int RolePageSize = 200;
 
-    public async ValueTask<AiToolListResult> Handle(GetAiToolListQuery query, CancellationToken ct)
+    public async ValueTask<AiToolListResult> Handle(GetAiToolListQuery query, CancellationToken cancellationToken)
     {
-        var tools = await catalog.ListAsync(ct);
-        var grantRows = await grants.ListAsync(ct);
-        var roles = await directory.ListRolesAsync(null, null, 1, RolePageSize, ct);
+        var tools = await catalog.ListAsync(cancellationToken);
+        var grantRows = await grants.ListAsync(cancellationToken);
+        var roles = await directory.ListRolesAsync(null, null, 1, RolePageSize, cancellationToken);
 
         var rolesByTool = grantRows
             .GroupBy(row => row.ToolName, StringComparer.Ordinal)

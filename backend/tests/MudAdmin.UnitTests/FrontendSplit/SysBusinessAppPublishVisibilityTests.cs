@@ -87,7 +87,7 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         CreateTime = DateTime.UtcNow
     };
 
-    private ICurrentUser User(long userId, string deviceType = "pc")
+    private static ICurrentUser User(long userId, string deviceType = "pc")
     {
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.IsAdmin.Returns(false);

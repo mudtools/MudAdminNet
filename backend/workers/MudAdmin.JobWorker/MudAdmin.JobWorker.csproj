@@ -3,6 +3,8 @@
   <PropertyGroup>
     <RootNamespace>MudAdmin.JobWorker</RootNamespace>
     <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+    <!-- AI 工具消息（SaveAiToolGrantCommand/GetAiToolListQuery）的 Handler 在 Web 宿主（Ai 仅 Api 装配），执行端不注册，MSG0005 属预期误报 -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -34,7 +34,7 @@ public sealed class GetSysBusinessAppPageQueryHandler(IFreeSql fsql)
             .ToListAsync(cancellationToken);
 
         var voList = rows.Select(SysBusinessAppMapping.Map).ToList();
-        await SysBusinessAppMapping.FillAsync(fsql, voList, cancellationToken, includeScopes: true, includeMenus: true);
+        await SysBusinessAppMapping.FillAsync(fsql, voList, includeScopes: true, includeMenus: true, cancellationToken);
         return PageResult.Build(voList, total);
     }
 }
@@ -52,7 +52,7 @@ public sealed class GetSysBusinessAppQueryHandler(IFreeSql fsql)
         }
 
         var vo = SysBusinessAppMapping.Map(entity);
-        await SysBusinessAppMapping.FillAsync(fsql, [vo], cancellationToken, includeScopes: true, includeMenus: true);
+        await SysBusinessAppMapping.FillAsync(fsql, [vo], includeScopes: true, includeMenus: true, cancellationToken);
         return vo;
     }
 }
@@ -149,7 +149,7 @@ internal static class SysBusinessAppMapping
     };
 
     public static async Task FillAsync(IFreeSql fsql, IReadOnlyCollection<SysBusinessAppVo> apps,
-        CancellationToken ct, bool includeScopes, bool includeMenus)
+        bool includeScopes, bool includeMenus, CancellationToken ct)
     {
         if (apps.Count == 0)
         {

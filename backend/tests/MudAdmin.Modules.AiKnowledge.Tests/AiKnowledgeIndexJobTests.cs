@@ -59,18 +59,21 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
         ReadOnlyMemory<float> vector = new float[] { 1, 0 };
         _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(new AiEmbeddingResult(ModelKey, 2, [vector]));
-        _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
             {
                 var documentId = call.Arg<ClaimAiKnowledgeDocumentCommand>().DocumentId;
                 var lease = new AiKnowledgeIndexLease(documentId, KnowledgeId, documentId + 100,
                     $"文件{documentId}.txt", "text/plain", 10, 1, 1, Now.AddMinutes(5));
                 return ValueTask.FromResult<AiKnowledgeIndexLease?>(lease);
             });
-        _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult(true));
-        _mediator.Send(Arg.Any<FailAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult(true));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<FailAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
         _retryPolicy.ExecuteAsync(Arg.Any<Func<CancellationToken, Task<JobExecutionResult>>>(),
                 Arg.Any<int>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<Func<CancellationToken, Task<JobExecutionResult>>>()(
@@ -80,8 +83,9 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
     [Fact]
     public async Task 批次应隔离单文档失败并继续处理后续文档()
     {
-        _mediator.Send(Arg.Any<GetPendingAiKnowledgeDocumentIdsQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<IReadOnlyList<long>>(new long[] { 100, 101 }));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<GetPendingAiKnowledgeDocumentIdsQuery>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<IReadOnlyList<long>>(new long[] { 100, 101 }));
         _fileReader.ReadAsync(200, Arg.Any<CancellationToken>())
             .Returns(new StoredFileContent(new byte[10], "text/plain", "文件100.txt", 1));
         _fileReader.ReadAsync(201, Arg.Any<CancellationToken>())
@@ -109,11 +113,14 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
     [Fact]
     public async Task 抢占阶段异常也应隔离并继续后续文档()
     {
-        _mediator.Send(Arg.Any<GetPendingAiKnowledgeDocumentIdsQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<IReadOnlyList<long>>(new long[] { 100, 101 }));
-        _mediator.Send(Arg.Is<ClaimAiKnowledgeDocumentCommand>(command => command.DocumentId == 100),
-                Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromException<AiKnowledgeIndexLease?>(new ServiceException("抢占失败")));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<GetPendingAiKnowledgeDocumentIdsQuery>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<IReadOnlyList<long>>(new long[] { 100, 101 }));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(
+                Arg.Is<ClaimAiKnowledgeDocumentCommand>(command => command.DocumentId == 100),
+                Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromException<AiKnowledgeIndexLease?>(new ServiceException("抢占失败")));
         _fileReader.ReadAsync(201, Arg.Any<CancellationToken>())
             .Returns(new StoredFileContent(new byte[10], "text/plain", "文件101.txt", 1));
         JobLogEntry? log = null;
@@ -135,8 +142,9 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
     [Fact]
     public async Task 已取消任务不应抢占任何文档()
     {
-        _mediator.Send(Arg.Any<GetPendingAiKnowledgeDocumentIdsQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<IReadOnlyList<long>>(new long[] { 100 }));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<GetPendingAiKnowledgeDocumentIdsQuery>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<IReadOnlyList<long>>(new long[] { 100 }));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 

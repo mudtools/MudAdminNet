@@ -13,6 +13,8 @@ namespace MudAdmin.Modules.Workflow.Tests;
 public sealed class WorkflowFormAttachmentGuardTests
 {
     private static readonly long[] ExpectedRequestedIds = [11L];
+    private static readonly long[] ExpectedRowAttachmentIds = [22L, 22L];
+    private static readonly long[] ExpectedProcessAttachmentIds = [22L];
 
     private const string UploadForm =
         "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
@@ -122,7 +124,7 @@ public sealed class WorkflowFormAttachmentGuardTests
         await Assert.ThrowsAsync<DomainException>(() =>
             CreateGuard(lookup).ValidateAsync(UploadForm, movedAcrossRows, previous));
 
-        Assert.Equal(new[] { 22L, 22L }, lookup.Requested);
+        Assert.Equal(ExpectedRowAttachmentIds, lookup.Requested);
     }
 
     [Fact]
@@ -190,7 +192,7 @@ public sealed class WorkflowFormAttachmentGuardTests
         });
 
         await CreateGuard(lookup, superAdmin: true).ValidateAttachmentsAsync("22");
-        Assert.Equal(new[] { 22L }, lookup.Requested);
+        Assert.Equal(ExpectedProcessAttachmentIds, lookup.Requested);
     }
 
     private sealed class FakeCurrentUser(LoginUser? loginUser) : ICurrentUser

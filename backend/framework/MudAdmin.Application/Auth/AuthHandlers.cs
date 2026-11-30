@@ -98,7 +98,7 @@ public sealed class RefreshTokenCommandHandler(
         {
             throw new ServiceException(ErrorCodes.DomainMismatch, "客户端入口已变更，请重新登录");
         }
-        ClientPolicyValidator.Validate(policy, policy.GrantTypes.FirstOrDefault() ?? "password",
+        ClientPolicyValidator.Validate(policy, policy.GrantTypes.Count > 0 ? policy.GrantTypes[0] : "password",
             policy.DeviceType, command.ClientVersion ?? info.ClientVersion, clientInfo.Ip, clientInfo.RequestPath);
 
         var now = DateTimeOffset.UtcNow;

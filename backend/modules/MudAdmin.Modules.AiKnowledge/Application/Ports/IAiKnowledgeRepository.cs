@@ -28,7 +28,7 @@ public interface IAiKnowledgeRepository
 
     Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
         DateTime completedAtUtc, CancellationToken ct = default);
-    Task<bool> FailAsync(AiKnowledgeIndexLease lease, string error, CancellationToken ct = default);
+    Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default);
 }
 
 public sealed record AiKnowledgeEmbeddingTarget(long KnowledgeId, string EmbeddingModelKey);

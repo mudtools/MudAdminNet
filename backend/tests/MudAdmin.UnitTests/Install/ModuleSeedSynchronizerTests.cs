@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using FreeSql;
@@ -378,7 +380,7 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
 
         // 注册表详情仍记录完整声明（模块裁剪治理要覆盖演示菜单）
         var registry = await _fsql.Select<SysModuleSeed>().Where(row => row.ModuleName == "Demo").FirstAsync();
-        Assert.Contains(DemoMenuId.ToString(), registry!.Detail);
+        Assert.Contains(DemoMenuId.ToString(CultureInfo.InvariantCulture), registry!.Detail);
     }
 
     [Fact]

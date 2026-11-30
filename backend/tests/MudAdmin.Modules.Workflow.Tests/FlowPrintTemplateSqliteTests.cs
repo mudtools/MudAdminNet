@@ -408,7 +408,7 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
         await SeedInstanceAsync(FormId);
     }
 
-    private Task SeedInstanceAsync(long formId) => _fsql.Insert(new FlowInstance
+    private Task<int> SeedInstanceAsync(long formId) => _fsql.Insert(new FlowInstance
     {
         Id = 1,
         DefinitionId = 1,

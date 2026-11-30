@@ -60,7 +60,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
     }
 
     private async Task<IReadOnlyList<AiPublishedAgent>> MapAsync(
-        IReadOnlyList<(SysAiAgent Agent, SysAiAgentVersion Version)> pairs, CancellationToken ct)
+        List<(SysAiAgent Agent, SysAiAgentVersion Version)> pairs, CancellationToken ct)
     {
         if (pairs.Count == 0)
         {

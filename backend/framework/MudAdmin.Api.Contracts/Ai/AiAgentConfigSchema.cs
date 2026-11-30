@@ -131,5 +131,5 @@ public static class AiAgentConfigSchema
         """;
 
     public static JsonElement Create()
-        => JsonDocument.Parse(SchemaJson).RootElement.Clone();
+        => JsonElement.Parse(SchemaJson);
 }

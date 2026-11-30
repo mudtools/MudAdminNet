@@ -9,7 +9,7 @@ public static class WorkflowFieldDescriptorContract
 /// <summary>字段值语义；人员/部门保存标识，日期保存 ISO 字符串。</summary>
 public static class WorkflowFieldValueTypes
 {
-    public const string String = "string";
+    public const string Text = "string";
     public const string Number = "number";
     public const string Boolean = "boolean";
     public const string Date = "date";
@@ -17,7 +17,7 @@ public static class WorkflowFieldValueTypes
     public const string User = "user";
     public const string Dept = "dept";
     public const string Array = "array";
-    public const string Object = "object";
+    public const string Composite = "object";
 }
 
 /// <summary>字段值形状。</summary>
@@ -27,7 +27,7 @@ public static class WorkflowFieldValueShapes
     public const string SingleSelect = "singleSelect";
     public const string MultiSelect = "multiSelect";
     public const string Range = "range";
-    public const string Object = "object";
+    public const string Composite = "object";
 }
 
 /// <summary>可视化条件支持的运算符。</summary>

@@ -99,28 +99,28 @@ public static partial class WorkflowFormFieldDescriptorBuilder
         bool Permissionable, bool ServerOwned, string? Reason) Semantics(string type, JsonElement? props, bool multiple)
         => type switch
         {
-            "input" or "textarea" => (WorkflowFieldValueTypes.String, WorkflowFieldValueShapes.Scalar, Text, true, true, false, null),
+            "input" or "textarea" => (WorkflowFieldValueTypes.Text, WorkflowFieldValueShapes.Scalar, Text, true, true, false, null),
             "inputNumber" or "rate" => (WorkflowFieldValueTypes.Number, WorkflowFieldValueShapes.Scalar, Ordering, true, true, false, null),
             "switch" => (WorkflowFieldValueTypes.Boolean, WorkflowFieldValueShapes.Scalar, Equality, true, true, false, null),
             "slider" when BoolProp(props, "range") => (WorkflowFieldValueTypes.Number, WorkflowFieldValueShapes.Range, Range, true, true, false, null),
             "slider" when multiple => (WorkflowFieldValueTypes.Number, WorkflowFieldValueShapes.MultiSelect, Membership, true, true, false, null),
             "slider" => (WorkflowFieldValueTypes.Number, WorkflowFieldValueShapes.Scalar, Ordering, true, true, false, null),
-            "checkbox" => (WorkflowFieldValueTypes.String, WorkflowFieldValueShapes.MultiSelect, Membership, true, true, false, null),
-            "radio" or "select" or "aTreeSelect" => Choice(WorkflowFieldValueTypes.String, multiple),
+            "checkbox" => (WorkflowFieldValueTypes.Text, WorkflowFieldValueShapes.MultiSelect, Membership, true, true, false, null),
+            "radio" or "select" or "aTreeSelect" => Choice(WorkflowFieldValueTypes.Text, multiple),
             "userSelect" => Choice(WorkflowFieldValueTypes.User, multiple),
             "deptSelect" => Choice(WorkflowFieldValueTypes.Dept, multiple),
-            "dictSelect" => Choice(WorkflowFieldValueTypes.String, multiple),
+            "dictSelect" => Choice(WorkflowFieldValueTypes.Text, multiple),
             "remoteSelect" => Choice(WorkflowFieldValueTypes.Dept, multiple),
-            "cascader" => (WorkflowFieldValueTypes.Object, WorkflowFieldValueShapes.Object,
+            "cascader" => (WorkflowFieldValueTypes.Composite, WorkflowFieldValueShapes.Composite,
                 [], false, true, false, "级联值包含路径数组，不支持字段条件"),
             "datePicker" or "timePicker" => DateSemantics(type, props, multiple),
-            "billCode" => (WorkflowFieldValueTypes.String, WorkflowFieldValueShapes.Scalar, [], false, false, true,
+            "billCode" => (WorkflowFieldValueTypes.Text, WorkflowFieldValueShapes.Scalar, [], false, false, true,
                 "服务端托管字段不参与设计态条件与字段权限"),
-            "subForm" or "group" => (WorkflowFieldValueTypes.Object, WorkflowFieldValueShapes.Object, [], false, false, false,
+            "subForm" or "group" => (WorkflowFieldValueTypes.Composite, WorkflowFieldValueShapes.Composite, [], false, false, false,
                 "子表单容器不支持字段条件"),
-            "upload" or "fcEditor" or "signaturePad" => (WorkflowFieldValueTypes.Object, WorkflowFieldValueShapes.Object,
+            "upload" or "fcEditor" or "signaturePad" => (WorkflowFieldValueTypes.Composite, WorkflowFieldValueShapes.Composite,
                 [], false, true, false, "附件、富文本与签名不支持字段条件"),
-            _ => (WorkflowFieldValueTypes.Object, WorkflowFieldValueShapes.Object, [], false, false, false,
+            _ => (WorkflowFieldValueTypes.Composite, WorkflowFieldValueShapes.Composite, [], false, false, false,
                 "布局或未登记控件不支持字段条件")
         };
 
@@ -189,12 +189,12 @@ public static partial class WorkflowFormFieldDescriptorBuilder
 
     private static string? OptionValueType(object? value) => value switch
     {
-        string => WorkflowFieldValueTypes.String,
+        string => WorkflowFieldValueTypes.Text,
         bool => WorkflowFieldValueTypes.Boolean,
         decimal or int or long or short or sbyte or byte or uint or ulong => WorkflowFieldValueTypes.Number,
         float number when float.IsFinite(number) => WorkflowFieldValueTypes.Number,
         double number when double.IsFinite(number) => WorkflowFieldValueTypes.Number,
-        JsonElement element when element.ValueKind == JsonValueKind.String => WorkflowFieldValueTypes.String,
+        JsonElement element when element.ValueKind == JsonValueKind.String => WorkflowFieldValueTypes.Text,
         JsonElement element when element.ValueKind is JsonValueKind.True or JsonValueKind.False
             => WorkflowFieldValueTypes.Boolean,
         JsonElement element when element.ValueKind == JsonValueKind.Number && element.TryGetDecimal(out _)
@@ -227,16 +227,16 @@ public static partial class WorkflowFormFieldDescriptorBuilder
         {
             return "字段控件类型不能为空";
         }
-        if (descriptor.ValueType is not (WorkflowFieldValueTypes.String or WorkflowFieldValueTypes.Number
+        if (descriptor.ValueType is not (WorkflowFieldValueTypes.Text or WorkflowFieldValueTypes.Number
                 or WorkflowFieldValueTypes.Boolean or WorkflowFieldValueTypes.Date or WorkflowFieldValueTypes.DateTime
                 or WorkflowFieldValueTypes.User or WorkflowFieldValueTypes.Dept or WorkflowFieldValueTypes.Array
-                or WorkflowFieldValueTypes.Object))
+                or WorkflowFieldValueTypes.Composite))
         {
             return "字段值类型非法";
         }
         if (descriptor.ValueShape is not (WorkflowFieldValueShapes.Scalar or WorkflowFieldValueShapes.SingleSelect
                 or WorkflowFieldValueShapes.MultiSelect or WorkflowFieldValueShapes.Range
-                or WorkflowFieldValueShapes.Object))
+                or WorkflowFieldValueShapes.Composite))
         {
             return "字段值形状非法";
         }

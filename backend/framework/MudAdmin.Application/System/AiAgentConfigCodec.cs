@@ -209,7 +209,7 @@ internal static class AiAgentConfigCodec
             McpServerIds = NormalizeNames(skills.McpServerIds, 100, 100, "MCP 服务")
         };
 
-    private static IReadOnlyList<string>? NormalizeNames(IReadOnlyList<string>? values, int maxCount,
+    private static string[]? NormalizeNames(IReadOnlyList<string>? values, int maxCount,
         int maxItemLength, string label)
     {
         if (values is null)

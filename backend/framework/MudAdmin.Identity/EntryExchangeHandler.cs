@@ -55,7 +55,7 @@ public sealed class ExchangeEntryTicketCommandHandler(
 
         var policy = ClientPolicyValidator.RequireEnabled(
             await clientPolicyReader.GetAsync(payload.TargetClientId, cancellationToken), payload.TargetClientId);
-        ClientPolicyValidator.Validate(policy, policy.GrantTypes.FirstOrDefault() ?? "password",
+        ClientPolicyValidator.Validate(policy, policy.GrantTypes.Count > 0 ? policy.GrantTypes[0] : "password",
             policy.DeviceType, command.Body.ClientVersion, clientInfo.Ip, clientInfo.RequestPath);
         if (!string.Equals(policy.Domain, payload.Domain, StringComparison.Ordinal))
         {
