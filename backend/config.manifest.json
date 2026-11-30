@@ -18,8 +18,15 @@
             "Rag:MaxIndexAttempts",
             "Rag:MaxPdfPages",
             "Rag:RetrievalTimeoutSeconds",
+            "Rag:VectorDeleteRetentionMinutes",
+            "Rag:VectorSyncBatchSize",
+            "Rag:VectorSyncLeaseMinutes",
+            "Rag:VectorSyncRetrySeconds",
             "VectorStore:CollectionPrefix",
-            "VectorStore:Provider"
+            "VectorStore:PgVectorConnectionString",
+            "VectorStore:Provider",
+            "VectorStore:QdrantApiKey",
+            "VectorStore:QdrantEndpoint"
           ]
         },
         {
@@ -217,14 +224,9 @@
             "Attachment:RequireConsent",
             "Enabled",
             "MaxMessages",
-            "McpAllowAnonymous",
-            "McpServers",
-            "PlannerPrompt",
             "SessionTtlMinutes",
             "SystemPrompt",
-            "TimeoutSeconds",
-            "UseMultiAgent",
-            "UseSpecialistRouting"
+            "TimeoutSeconds"
           ]
         },
         {

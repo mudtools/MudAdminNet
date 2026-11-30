@@ -2,117 +2,202 @@ using System.Collections.Concurrent;
 
 using Microsoft.Extensions.Options;
 
-using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+
+using MudAdmin.Api.Contracts.Models;
 
 namespace MudAdmin.Api.Ai;
 
 /// <summary>
-/// MCP 有状态会话表（Streamable HTTP 的 <c>Mcp-Session-Id</c>）：
-/// initialize 时创建「传输 + McpServer + 串行门」，后续请求按会话 id 复用同一传输；
-/// 空闲超过 <see cref="IdleTimeout"/> 自动回收，DELETE 立即销毁。
-/// 说明：会话保存在进程内，多实例部署时同一会话需粘在同一节点（工具为只读查询，跨节点重建无副作用）。
+/// MCP 有状态会话表：initialize 创建独立传输、服务端与 DI 作用域，后续请求按会话和登录用户复用。
+/// 空闲会话自动回收，DELETE 等待进行中的请求结束后再释放资源。
 /// </summary>
-public sealed class McpSessionStore(IServiceScopeFactory scopeFactory, ILoggerFactory loggerFactory)
+public sealed class McpSessionStore(
+    IServiceScopeFactory scopeFactory,
+    McpToolsetFactory toolsetFactory,
+    ILoggerFactory loggerFactory)
     : IAsyncDisposable
 {
-    /// <summary>会话空闲回收时长</summary>
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(30);
-
-    /// <summary>会话响应头名（MCP 规范）</summary>
     public const string SessionHeader = "Mcp-Session-Id";
+    public const int MaxSessionsPerUser = 8;
+    public const int MaxSessionsTotal = 256;
 
     private readonly ConcurrentDictionary<string, SessionEntry> _sessions = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private int _disposed;
 
-    /// <summary>创建会话（initialize 后由端点把 <see cref="SessionEntry.Id"/> 回写响应头）</summary>
-    public SessionEntry Create(McpServerOptions options)
+    public async Task<SessionEntry> Create(LoginUser user, CancellationToken ct = default)
     {
-        var id = Guid.NewGuid().ToString("N");
-        var transport = new StreamableHttpServerTransport(loggerFactory)
+        await _lifecycleGate.WaitAsync(ct);
+        try
         {
-            Stateless = false,
-            SessionId = id,
-        };
+            ThrowIfDisposed();
+            await SweepCoreAsync();
+            if (_sessions.Count(entry => entry.Value.UserId == user.UserId) >= MaxSessionsPerUser
+                || _sessions.Count >= MaxSessionsTotal)
+            {
+                throw new McpSessionLimitException();
+            }
 
-        // 会话必须持有自己的 DI 作用域：SDK 在后台循环里解析服务，若复用某个请求的容器，
-        // 请求结束即被释放，后续 tools/call 会解析失败
-        var scope = scopeFactory.CreateScope();
-        var lifetime = new CancellationTokenSource();
-        var server = McpServer.Create(transport, options, loggerFactory, scope.ServiceProvider);
-        _ = server.RunAsync(lifetime.Token);
-
-        var entry = new SessionEntry(id, transport, server, lifetime, scope);
-        _sessions[id] = entry;
-        return entry;
+            var id = Guid.NewGuid().ToString("N");
+            var transport = new StreamableHttpServerTransport(loggerFactory)
+            {
+                Stateless = false,
+                SessionId = id,
+            };
+            var scope = scopeFactory.CreateScope();
+            var lifetime = new CancellationTokenSource();
+            Task? runTask = null;
+            try
+            {
+                var options = toolsetFactory.Create(scope.ServiceProvider, user);
+                var server = McpServer.Create(transport, options, loggerFactory, scope.ServiceProvider);
+                runTask = server.RunAsync(lifetime.Token);
+                var entry = new SessionEntry(id, user.UserId!.Value, transport, server, lifetime, scope, runTask);
+                _sessions[id] = entry;
+                return entry;
+            }
+            catch
+            {
+                await lifetime.CancelAsync();
+                try
+                {
+                    try
+                    {
+                        await transport.DisposeAsync();
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    if (runTask is not null)
+                    {
+                        try
+                        {
+                            await runTask;
+                        }
+                        catch (Exception)
+                        {
+                        }
+                    }
+                }
+                finally
+                {
+                    lifetime.Dispose();
+                    scope.Dispose();
+                }
+                throw;
+            }
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
     }
 
-    /// <summary>按会话 id 取会话（不存在或已回收返回 null）</summary>
-    public SessionEntry? Get(string? sessionId)
+    public SessionEntry? Get(string? sessionId, long userId)
         => string.IsNullOrWhiteSpace(sessionId)
             ? null
-            : _sessions.TryGetValue(sessionId.Trim(), out var entry) ? entry : null;
+            : _sessions.TryGetValue(sessionId.Trim(), out var entry) && entry.UserId == userId ? entry : null;
 
-    /// <summary>销毁会话（DELETE / 到期回收）</summary>
-    public async Task<bool> RemoveAsync(string? sessionId)
+    public async Task<bool> RemoveAsync(string? sessionId, long userId)
     {
-        if (string.IsNullOrWhiteSpace(sessionId) || !_sessions.TryRemove(sessionId.Trim(), out var entry))
+        if (string.IsNullOrWhiteSpace(sessionId))
         {
             return false;
         }
-
-        await entry.DisposeAsync();
-        return true;
+        await _lifecycleGate.WaitAsync();
+        try
+        {
+            var key = sessionId.Trim();
+            if (!_sessions.TryGetValue(key, out var entry) || entry.UserId != userId
+                || !_sessions.TryRemove(key, out _))
+            {
+                return false;
+            }
+            await entry.DisposeAsync();
+            return true;
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
     }
 
-    /// <summary>回收空闲会话（每次请求前轻量扫描）</summary>
     public async Task SweepAsync()
+    {
+        await _lifecycleGate.WaitAsync();
+        try
+        {
+            await SweepCoreAsync();
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    private async Task SweepCoreAsync()
     {
         var now = Environment.TickCount64;
         foreach (var (id, entry) in _sessions)
         {
-            if (now - entry.LastAccessTicks <= (long)IdleTimeout.TotalMilliseconds)
+            if (now - entry.LastAccessTicks <= (long)IdleTimeout.TotalMilliseconds
+                || !_sessions.TryRemove(id, out var expired))
             {
                 continue;
             }
-            if (_sessions.TryRemove(id, out var expired))
-            {
-                await expired.DisposeAsync();
-            }
+            await expired.DisposeAsync();
         }
     }
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var entry in _sessions.Values)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
-            await entry.DisposeAsync();
+            return;
         }
-        _sessions.Clear();
+        await _lifecycleGate.WaitAsync();
+        try
+        {
+            var entries = _sessions.Values.ToArray();
+            _sessions.Clear();
+            foreach (var entry in entries)
+            {
+                await entry.DisposeAsync();
+            }
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+            _lifecycleGate.Dispose();
+        }
     }
 
-    /// <summary>单个会话：传输 + 服务端 + 串行门（同一会话的 POST 不可并发写响应）</summary>
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+    }
+
     public sealed class SessionEntry(
         string id,
+        long userId,
         StreamableHttpServerTransport transport,
         McpServer server,
         CancellationTokenSource lifetime,
-        IServiceScope scope) : IAsyncDisposable
+        IServiceScope scope,
+        Task runTask) : IAsyncDisposable
     {
         private long _lastAccessTicks = Environment.TickCount64;
+        private int _disposeStarted;
 
-        /// <summary>会话 id</summary>
         public string Id { get; } = id;
-
-        /// <summary>SDK 传输</summary>
+        public long UserId { get; } = userId;
         public StreamableHttpServerTransport Transport { get; } = transport;
-
-        /// <summary>SDK 服务端</summary>
         public McpServer Server { get; } = server;
-
-        /// <summary>会话串行门</summary>
         public SemaphoreSlim Gate { get; } = new(1, 1);
+        public bool IsDisposed => Volatile.Read(ref _disposeStarted) != 0;
 
-        /// <summary>最近一次访问（毫秒计时，用于空闲回收）</summary>
         public long LastAccessTicks
         {
             get => Interlocked.Read(ref _lastAccessTicks);
@@ -121,21 +206,50 @@ public sealed class McpSessionStore(IServiceScopeFactory scopeFactory, ILoggerFa
 
         public async ValueTask DisposeAsync()
         {
+            if (Interlocked.Exchange(ref _disposeStarted, 1) != 0)
+            {
+                return;
+            }
+            await Gate.WaitAsync();
             try
             {
                 await lifetime.CancelAsync();
-                await Transport.DisposeAsync();
-            }
-            catch (Exception)
-            {
-                // 会话销毁以清理为目的，异常不外抛
+                try
+                {
+                    try
+                    {
+                        await Transport.DisposeAsync();
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    try
+                    {
+                        await runTask;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+                finally
+                {
+                    lifetime.Dispose();
+                    scope.Dispose();
+                }
             }
             finally
             {
-                Gate.Dispose();
-                lifetime.Dispose();
-                scope.Dispose();
+                // 已取得会话引用的并发请求可能仍在等待 Gate，待其退出后由 GC 回收该信号量。
+                Gate.Release();
             }
         }
+    }
+}
+
+public sealed class McpSessionLimitException : Exception
+{
+    public McpSessionLimitException()
+        : base("MCP 会话数量已达上限，请先删除空闲会话")
+    {
     }
 }

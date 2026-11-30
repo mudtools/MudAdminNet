@@ -35,6 +35,9 @@ public sealed class SysMenuRouterDomainTests : IDisposable
     private const long BusinessAppId = 999L;
     private const long UserId = 100L;
     private const long RoleId = 3L;
+    private static readonly string[] BizPortalRootPaths = ["profile", "contract", "mobile-todo", "mobile-process", "empty"];
+    private static readonly string[] BizPortalOfflineRootPaths = ["profile", "mobile-todo", "mobile-process", "empty"];
+    private static readonly string[] AppPortalRootPaths = ["mobile-todo", "mobile-process"];
 
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"mudadmin-router-domain-{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
@@ -150,7 +153,7 @@ public sealed class SysMenuRouterDomainTests : IDisposable
         var routers = await handler.Handle(new GetRoutersQuery(), CancellationToken.None);
         var root = Assert.Single(routers);
         Assert.Equal("/portal", root.Path);
-        Assert.Equal(new[] { "profile", "contract", "mobile-todo", "mobile-process", "empty" },
+        Assert.Equal(BizPortalRootPaths,
             root.Children!.Select(child => child.Path).ToArray());
 
         await _fsql.Update<SysBusinessApp>()
@@ -160,7 +163,7 @@ public sealed class SysMenuRouterDomainTests : IDisposable
 
         var afterOffline = await handler.Handle(new GetRoutersQuery(), CancellationToken.None);
         var offlineRoot = Assert.Single(afterOffline);
-        Assert.Equal(new[] { "profile", "mobile-todo", "mobile-process", "empty" },
+        Assert.Equal(BizPortalOfflineRootPaths,
             offlineRoot.Children!.Select(child => child.Path).ToArray());
     }
 
@@ -172,7 +175,7 @@ public sealed class SysMenuRouterDomainTests : IDisposable
 
         var root = Assert.Single(routers);
         Assert.Equal("/portal", root.Path);
-        Assert.Equal(new[] { "mobile-todo", "mobile-process" },
+        Assert.Equal(AppPortalRootPaths,
             root.Children!.Select(child => child.Path).ToArray());
         var group = root.Children![1];
         Assert.Equal("mobile-detail", Assert.Single(group.Children!).Path);

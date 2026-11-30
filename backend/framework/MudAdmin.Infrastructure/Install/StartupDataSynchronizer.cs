@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql;
@@ -163,6 +164,11 @@ public sealed partial class StartupDataSynchronizer(
             var aiSeeds = scope.ServiceProvider.GetRequiredService<AiAssetSeedBundle>();
             await scope.ServiceProvider.GetRequiredService<AiAssetSeedService>()
                 .SyncAsync(aiSeeds, ct);
+
+            fsql.CodeFirst.SyncStructure<SysAiMcpServer>();
+            fsql.CodeFirst.SyncStructure<SysAiAgentMcpRef>();
+            await scope.ServiceProvider.GetRequiredService<IAiAgentMcpStore>()
+                .EnsureSchemaAsync(ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

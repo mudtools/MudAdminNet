@@ -7,7 +7,6 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
@@ -27,6 +26,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
         {
             throw new InvalidOperationException("内置向量集合配置无效");
         }
+        AiVectorCodec.ValidateCollection(collection.Name, collection.Dimension);
         return Task.CompletedTask;
     }
 
@@ -35,16 +35,17 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
     {
         foreach (var record in records)
         {
-            if (!long.TryParse(record.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var chunkId)
-                || chunkId <= 0 || record.Vector.Length == 0)
+            var chunkId = AiVectorCodec.GetBuiltInChunkId(record.Id);
+            if (chunkId <= 0 || record.Vector.Length == 0)
             {
                 throw new InvalidOperationException("内置向量记录标识或维度无效");
             }
-            var vectorBytes = MemoryMarshal.AsBytes(record.Vector.Span).ToArray();
+            var vectorBytes = AiVectorCodec.Encode(record.Vector, record.Vector.Length);
             var affected = await fsql.Update<AiKnowledgeChunk>()
                 .Set(a => new AiKnowledgeChunk { Vector = vectorBytes })
                 .Where(a => a.Id == chunkId && a.KnowledgeId == record.KnowledgeId
-                            && a.DocumentId == record.DocumentId)
+                            && a.DocumentId == record.DocumentId
+                            && a.IndexGeneration == record.IndexGeneration)
                 .ExecuteAffrowsAsync(ct);
             if (affected == 0)
             {
@@ -55,7 +56,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
 
     public async Task DeleteAsync(string collection, IReadOnlyList<string> ids, CancellationToken ct = default)
     {
-        var chunkIds = ids.Select(id => long.Parse(id, CultureInfo.InvariantCulture)).ToArray();
+        var chunkIds = ids.Select(AiVectorCodec.GetBuiltInChunkId).ToArray();
         if (chunkIds.Length > 0)
         {
             await fsql.Delete<AiKnowledgeChunk>().Where(a => chunkIds.Contains(a.Id)).ExecuteAffrowsAsync(ct);
@@ -64,6 +65,11 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
 
     public async Task DeleteByFilterAsync(string collection, AiVectorFilter filter, CancellationToken ct = default)
     {
+        if (filter.DocumentIds is not { Count: > 0 }
+            || filter.DocumentGenerations is not { Count: > 0 })
+        {
+            throw new InvalidOperationException("内置向量兜底删除必须指定文档与精确代次");
+        }
         if (filter.KnowledgeIds.Count == 0)
         {
             return;
@@ -73,7 +79,11 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
         {
             select = select.Where(a => filter.DocumentIds.Contains(a.DocumentId));
         }
-        var chunkIds = await select.ToListAsync(a => a.Id, ct);
+        var rows = await select.ToListAsync(a => new { a.Id, a.KnowledgeId, a.DocumentId, a.IndexGeneration }, ct);
+        var chunkIds = rows.Where(row => filter.DocumentGenerations is not { Count: > 0 }
+                || filter.DocumentGenerations.TryGetValue(row.DocumentId, out var generation)
+                && generation == row.IndexGeneration)
+            .Select(row => row.Id).ToList();
         if (chunkIds.Count > 0)
         {
             await fsql.Delete<AiKnowledgeChunk>().Where(a => chunkIds.Contains(a.Id)).ExecuteAffrowsAsync(ct);
@@ -92,19 +102,33 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
         {
             throw new InvalidOperationException("检索向量不能为零向量");
         }
-        var select = fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument>()
-            .InnerJoin<AiKnowledgeDocument>((chunk, document) => chunk.DocumentId == document.Id)
-            .Where((chunk, document) => filter.KnowledgeIds.Contains(chunk.KnowledgeId)
-                                       && document.Status == AiKnowledgeDocumentStatus.Ready);
+        var select = fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeVectorTarget>()
+            .InnerJoin((chunk, document, target) => chunk.DocumentId == document.Id)
+            .InnerJoin((chunk, document, target) => chunk.VectorTargetId == target.Id
+                && target.Id == document.PublishedTargetId)
+            .Where((chunk, document, target) => filter.KnowledgeIds.Contains(chunk.KnowledgeId)
+                && document.Status == AiKnowledgeDocumentStatus.Ready
+                && chunk.IndexGeneration == target.IndexGeneration);
         if (filter.DocumentIds is { Count: > 0 })
         {
-            select = select.Where((chunk, document) => filter.DocumentIds.Contains(chunk.DocumentId));
+            select = select.Where((chunk, document, target) => filter.DocumentIds.Contains(chunk.DocumentId));
         }
-        var rows = await select.ToListAsync((chunk, document) => new { Chunk = chunk, document.FileName }, ct);
+        var rows = await select.ToListAsync((chunk, document, target) => new
+        {
+            Chunk = chunk,
+            TargetId = target.Id,
+            document.FileName
+        }, ct);
         var matches = new List<AiVectorMatch>(rows.Count);
         foreach (var row in rows)
         {
             ct.ThrowIfCancellationRequested();
+            if (filter.DocumentGenerations is { Count: > 0 }
+                && (!filter.DocumentGenerations.TryGetValue(row.Chunk.DocumentId, out var generation)
+                    || row.Chunk.IndexGeneration != generation))
+            {
+                continue;
+            }
             var vector = row.Chunk.Vector;
             if (vector.Length != query.Length * sizeof(float))
             {
@@ -122,12 +146,16 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
             {
                 continue;
             }
-            matches.Add(new AiVectorMatch(row.Chunk.Id.ToString(CultureInfo.InvariantCulture),
+            matches.Add(new AiVectorMatch(
+                $"{row.TargetId.ToString(CultureInfo.InvariantCulture)}:{row.Chunk.Id.ToString(CultureInfo.InvariantCulture)}",
                 row.Chunk.KnowledgeId, row.Chunk.DocumentId, row.Chunk.Id, dot / (queryNorm * Math.Sqrt(norm))));
         }
         return matches.OrderByDescending(a => a.Score).ThenBy(a => a.ChunkId).Take(Math.Clamp(topK, 1, 100)).ToArray();
     }
 
-    public Task<bool> IsHealthyAsync(CancellationToken ct = default)
-        => fsql.Select<AiKnowledgeRow>().Limit(1).AnyAsync(ct);
+    public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
+    {
+        await fsql.Select<AiKnowledgeChunk>().Limit(1).CountAsync(ct);
+        return true;
+    }
 }

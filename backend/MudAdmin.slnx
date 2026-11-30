@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/hosts/">
-    <Project Path="hosts/MudAdmin.AppHost/MudAdmin.AppHost.csproj" />
     <Project Path="hosts/MudAdmin.Api/MudAdmin.Api.csproj" />
+    <Project Path="hosts/MudAdmin.AppHost/MudAdmin.AppHost.csproj" />
   </Folder>
   <Folder Name="/modules/">
     <Project Path="modules/MudAdmin.Modules.AiKnowledge/MudAdmin.Modules.AiKnowledge.csproj" />
@@ -10,27 +10,32 @@
     <Project Path="modules/MudAdmin.Modules.Workflow/MudAdmin.Modules.Workflow.csproj" />
   </Folder>
   <Folder Name="/framework/">
+    <Project Path="framework/MudAdmin.Ai/MudAdmin.Ai.csproj" />
     <Project Path="framework/MudAdmin.Api.Contracts/MudAdmin.Api.Contracts.csproj" />
     <Project Path="framework/MudAdmin.Application/MudAdmin.Application.csproj" />
-    <Project Path="framework/MudAdmin.Domain/MudAdmin.Domain.csproj" />
-    <Project Path="framework/MudAdmin.Infrastructure/MudAdmin.Infrastructure.csproj" />
-    <Project Path="framework/MudAdmin.Infrastructure.Abstractions/MudAdmin.Infrastructure.Abstractions.csproj" />
-    <Project Path="framework/MudAdmin.Persistence.FreeSql/MudAdmin.Persistence.FreeSql.csproj" />
     <Project Path="framework/MudAdmin.Caching.Redis/MudAdmin.Caching.Redis.csproj" />
     <Project Path="framework/MudAdmin.Documents/MudAdmin.Documents.csproj" />
+    <Project Path="framework/MudAdmin.Domain/MudAdmin.Domain.csproj" />
     <Project Path="framework/MudAdmin.Identity/MudAdmin.Identity.csproj" />
-    <Project Path="framework/MudAdmin.Ai/MudAdmin.Ai.csproj" />
+    <Project Path="framework/MudAdmin.Infrastructure.Abstractions/MudAdmin.Infrastructure.Abstractions.csproj" />
+    <Project Path="framework/MudAdmin.Infrastructure/MudAdmin.Infrastructure.csproj" />
+    <Project Path="framework/MudAdmin.Persistence.FreeSql/MudAdmin.Persistence.FreeSql.csproj" />
     <Project Path="framework/MudAdmin.Platform/MudAdmin.Platform.csproj" />
     <Project Path="framework/MudAdmin.SharedKernel/MudAdmin.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/solution/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="publish.bat" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MudAdmin.ArchTests/MudAdmin.ArchTests.csproj" />
     <Project Path="tests/MudAdmin.ContractTests/MudAdmin.ContractTests.csproj" />
     <Project Path="tests/MudAdmin.IntegrationTests/MudAdmin.IntegrationTests.csproj" />
+    <Project Path="tests/MudAdmin.Modules.AiKnowledge.Tests/MudAdmin.Modules.AiKnowledge.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Demo.Tests/MudAdmin.Modules.Demo.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.DocumentLibrary.Tests/MudAdmin.Modules.DocumentLibrary.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Workflow.Tests/MudAdmin.Modules.Workflow.Tests.csproj" />
-    <Project Path="tests/MudAdmin.Modules.AiKnowledge.Tests/MudAdmin.Modules.AiKnowledge.Tests.csproj" />
     <Project Path="tests/MudAdmin.UnitTests/MudAdmin.UnitTests.csproj" />
   </Folder>
   <Folder Name="/workers/">

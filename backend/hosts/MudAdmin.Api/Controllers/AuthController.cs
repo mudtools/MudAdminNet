@@ -32,7 +32,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
         return R.Ok(await mediator.Send(new LoginCommand(body), ct));
     }
 
-    private string? FirstNonEmpty(params string?[] values)
+    private static string? FirstNonEmpty(params string?[] values)
         => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
     /// <summary>登出（POST /auth/logout；token 从 Header/Query/Cookie 提取）</summary>

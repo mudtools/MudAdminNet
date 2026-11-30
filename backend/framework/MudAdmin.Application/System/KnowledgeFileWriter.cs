@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -20,6 +22,7 @@ public sealed class KnowledgeFileWriter(
     {
         var result = await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider,
             options.Value, content, length, originalName, contentType, ct);
-        return new AiStoredFileRef(long.Parse(result.OssId), result.FileName ?? originalName, contentType, length);
+        return new AiStoredFileRef(long.Parse(result.OssId!, CultureInfo.InvariantCulture),
+            result.FileName ?? originalName, contentType, length);
     }
 }

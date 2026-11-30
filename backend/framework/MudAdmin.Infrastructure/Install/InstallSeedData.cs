@@ -141,6 +141,8 @@ internal static class InstallSeedData
     private const long AiPromptMenu = 1761400000000000138L;
     /// <summary>AI 知识库（独立 RAG 管理入口）</summary>
     private const long AiKnowledgeMenu = 1761400000000000142L;
+    /// <summary>MCP 服务（数据库维护连接与加密请求头）</summary>
+    private const long AiMcpMenu = 1761400000000000143L;
     /// <summary>AI 智能体</summary>
     private const long AiAgentMenu = 1761400000000000139L;
     /// <summary>AI 用量分析</summary>
@@ -182,6 +184,7 @@ internal static class InstallSeedData
                 new(AiAgentMenu, AiDirId, "AI 智能体", 4, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit"),
                 new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column"),
                 new(AiKnowledgeMenu, AiDirId, "AI 知识库", 6, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text"),
+                new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug"),
 
                 // 系统管理
                 new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined"),
@@ -355,6 +358,12 @@ internal static class InstallSeedData
             Btn(1761400000000001669L, AiKnowledgeMenu, "知识文档删除", "ai:knowledge:document:remove", 9),
             Btn(1761400000000001670L, AiKnowledgeMenu, "知识引用查询", "ai:knowledge:reference:list", 10),
             Btn(1761400000000001671L, AiKnowledgeMenu, "知识原文读取", "ai:knowledge:read", 11),
+            // MCP 服务
+            Btn(1761400000000001680L, AiMcpMenu, "MCP 查询", "ai:mcp:query", 1),
+            Btn(1761400000000001681L, AiMcpMenu, "MCP 新增", "ai:mcp:add", 2),
+            Btn(1761400000000001682L, AiMcpMenu, "MCP 修改", "ai:mcp:edit", 3),
+            Btn(1761400000000001683L, AiMcpMenu, "MCP 删除", "ai:mcp:remove", 4),
+            Btn(1761400000000001684L, AiMcpMenu, "MCP 探针", "ai:mcp:probe", 5),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),

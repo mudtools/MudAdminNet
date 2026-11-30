@@ -248,7 +248,7 @@ public sealed class SimulateFlowDefinitionQueryHandler(
     }
 
     /// <summary>在线表单绑定按精确版本 Schema 校验示例 formData；业务/无表单跳过</summary>
-    private async Task ValidateFormDataAsync(FlowNode applyNode, IReadOnlyDictionary<string, object?> variables,
+    private async Task ValidateFormDataAsync(FlowNode applyNode, Dictionary<string, object?> variables,
         CancellationToken ct)
     {
         var binding = WorkflowFormBinding.ResolveForStart(applyNode);

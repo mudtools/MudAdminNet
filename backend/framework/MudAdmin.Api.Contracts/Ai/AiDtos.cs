@@ -36,8 +36,8 @@ public static class AiChatErrorCodes
 /// </summary>
 public sealed class AiChatException(string errorCode, string message) : ServiceException(message)
 {
-    /// <summary>业务错误码（取值见 <see cref="AiChatErrorCodes"/>）</summary>
-    public string ErrorCode { get; } = errorCode;
+    /// <summary>业务错误码（取值见 <see cref="AiChatErrorCodes"/>）；有意遮蔽基类字符串错误码，SSE 帧按本属性分流</summary>
+    public new string ErrorCode { get; } = errorCode;
 }
 
 /// <summary>聊天消息（role 仅 user/assistant；system 由服务端注入）</summary>
@@ -192,6 +192,7 @@ public sealed record AiAgentOption(
     string? Description,
     int VersionNo,
     string ModelKey,
+    AiAgentBasicConfig Basic,
     bool IsBuiltIn = false);
 
 /// <summary>
@@ -206,7 +207,6 @@ public sealed record AiRuntimeInfo(
     string? DefaultModelKey,
     int MaxMessages,
     int SessionTtlMinutes,
-    bool MultiAgent,
     IReadOnlyList<string> Tools,
     IReadOnlyList<AiModelOption> Models,
     string? UserDefaultModelKey = null,

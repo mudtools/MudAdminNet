@@ -14,7 +14,7 @@ public static class WorkflowBusinessFormDescriptorValidator
 
     private static readonly HashSet<string> ValueTypes = new(StringComparer.Ordinal)
     {
-        WorkflowFieldValueTypes.String, WorkflowFieldValueTypes.Number, WorkflowFieldValueTypes.Boolean,
+        WorkflowFieldValueTypes.Text, WorkflowFieldValueTypes.Number, WorkflowFieldValueTypes.Boolean,
         WorkflowFieldValueTypes.Date, WorkflowFieldValueTypes.DateTime, WorkflowFieldValueTypes.User,
         WorkflowFieldValueTypes.Dept
     };

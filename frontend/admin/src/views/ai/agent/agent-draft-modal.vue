@@ -16,6 +16,8 @@ import {
   aiAgentUpdateDraft,
   aiAgentVersionInfo,
 } from '@/api/ai/agent';
+import { aiKnowledgeList } from '@/api/ai/knowledge';
+import { aiMcpServerList } from '@/api/ai/mcp-server';
 import { aiModelList } from '@/api/ai/model';
 import { aiPromptList } from '@/api/ai/prompt';
 import { getAiToolList } from '@/api/ai/tool';
@@ -51,14 +53,12 @@ type FormData = {
   questionRecommendEnabled: boolean;
   questionRecommendPrompt: string;
   recall: string;
-  rerankModelKey: string;
   status: string;
   temperature: null | number;
   threshold: number;
   toolNames: string[];
   topK: number;
   topP: null | number;
-  webSearch: boolean;
 };
 
 function getDefaultValues(): FormData {
@@ -79,7 +79,6 @@ function getDefaultValues(): FormData {
     recall: 'auto',
     topK: 5,
     threshold: 0.2,
-    rerankModelKey: '',
     noHitReply: '',
     toolNames: [],
     maxMessages: 20,
@@ -89,7 +88,6 @@ function getDefaultValues(): FormData {
     commands: [],
     questionRecommendEnabled: true,
     questionRecommendPrompt: '',
-    webSearch: false,
   };
 }
 
@@ -104,9 +102,11 @@ const agentVersionId = ref<ID>();
 const draftVersion = ref<number>();
 const assetVersion = ref<number>();
 
+const knowledgeAssets = ref<{ id: ID; name: string }[]>([]);
 const modelOptions = ref<{ label: string; value: string }[]>([]);
 const promptOptions = ref<{ label: string; value: string }[]>([]);
 const toolOptions = ref<{ label: string; value: string }[]>([]);
+const mcpServers = ref<{ endpoint: string; id: ID; name: string }[]>([]);
 const configSchema = ref<AiAgentConfigSchema>();
 
 function schemaProperty(...path: string[]) {
@@ -116,6 +116,46 @@ function schemaProperty(...path: string[]) {
   }
   return current;
 }
+
+const knowledgeOptions = computed(() => {
+  const options = knowledgeAssets.value.map((item) => ({
+    label: item.name,
+    value: item.id,
+  }));
+  const availableIds = new Set(options.map((item) => item.value));
+  return [
+    ...options,
+    ...formData.value.knowledgeIds
+      .filter((id) => !availableIds.has(id))
+      .map((id) => ({ label: `知识库 #${id}（不可用）`, value: id })),
+  ];
+});
+
+/** 当前列表未返回的已保存引用保留为不可用占位，并按字符串 ID 去重。 */
+const mcpServerOptions = computed(() => {
+  const options: { label: string; value: string }[] = [];
+  const availableIds = new Set<string>();
+  for (const item of mcpServers.value) {
+    const value = String(item.id);
+    if (availableIds.has(value)) {
+      continue;
+    }
+    availableIds.add(value);
+    options.push({
+      label: `${item.name}（${item.endpoint}）`,
+      value,
+    });
+  }
+  for (const id of formData.value.mcpServerIds) {
+    const value = String(id);
+    if (availableIds.has(value)) {
+      continue;
+    }
+    availableIds.add(value);
+    options.push({ label: `MCP 服务 #${value}（不可用）`, value });
+  }
+  return options;
+});
 
 const recallOptions = computed(() =>
   (
@@ -192,6 +232,19 @@ const formRules: AntdFormRules<FormData> = {
       },
     },
   ],
+  mcpServerIds: [
+    {
+      validator: async (_rule, value: string[]) => {
+        const schema = schemaProperty('skills', 'mcpServerIds');
+        if ((value?.length ?? 0) > (schema?.maxItems ?? 100)) {
+          throw new Error(`MCP 服务最多 ${schema?.maxItems ?? 100} 项`);
+        }
+        if (value?.some((item) => !/^[1-9][0-9]*$/.test(item))) {
+          throw new Error('MCP 服务标识必须是大于零的整数字符串');
+        }
+      },
+    },
+  ],
 };
 
 const contextRules = computed(() => {
@@ -208,12 +261,15 @@ const contextRules = computed(() => {
 });
 
 async function loadOptions() {
-  const [models, prompts, tools, schema] = await Promise.allSettled([
-    aiModelList({ pageSize: 200, status: '0' }),
-    aiPromptList({ pageSize: 200 }),
-    getAiToolList(),
-    aiAgentConfigSchema(),
-  ]);
+  const [models, prompts, tools, mcpServersResult, knowledge, schema] =
+    await Promise.allSettled([
+      aiModelList({ pageSize: 200, status: '0' }),
+      aiPromptList({ pageSize: 200 }),
+      getAiToolList(),
+      aiMcpServerList({ pageSize: 200, status: '0' }),
+      aiKnowledgeList({ pageSize: 200, status: '0' }),
+      aiAgentConfigSchema(),
+    ]);
   if (schema.status === 'fulfilled') {
     configSchema.value = schema.value;
   }
@@ -237,8 +293,17 @@ async function loadOptions() {
       value: item.name,
     }));
   }
+  if (mcpServersResult.status === 'fulfilled') {
+    mcpServers.value = mcpServersResult.value?.rows ?? [];
+  }
+  if (knowledge.status === 'fulfilled') {
+    knowledgeAssets.value = (knowledge.value?.rows ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+    }));
+  }
   if (
-    [models, prompts, tools, schema].some(
+    [models, prompts, tools, mcpServersResult, knowledge, schema].some(
       (result) => result.status === 'rejected',
     )
   ) {
@@ -247,7 +312,11 @@ async function loadOptions() {
 }
 
 /** 快照/草稿 JSON → 扁平表单（缺字段回退默认值，避免历史配置缺键导致整表空白） */
-function applyConfig(json: string | undefined, knowledgeIds?: ID[]) {
+function applyConfig(
+  json: string | undefined,
+  knowledgeIds?: ID[],
+  mcpServerIds?: string[],
+) {
   const defaults = getDefaultValues();
   const parentFields = {
     agentKey: formData.value.agentKey,
@@ -255,15 +324,23 @@ function applyConfig(json: string | undefined, knowledgeIds?: ID[]) {
     description: formData.value.description,
     status: formData.value.status,
   };
+  const relationFields = {
+    knowledgeIds: knowledgeIds ?? formData.value.knowledgeIds,
+    mcpServerIds: mcpServerIds ?? formData.value.mcpServerIds,
+  };
   if (!json) {
-    formData.value = { ...defaults, ...parentFields };
+    formData.value = { ...defaults, ...parentFields, ...relationFields };
     return;
   }
   let config: AiAgentDraftConfig;
   try {
-    config = JSON.parse(json) as AiAgentDraftConfig;
+    const parsed: unknown = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('配置必须是 JSON 对象');
+    }
+    config = parsed as AiAgentDraftConfig;
   } catch {
-    formData.value = { ...defaults, ...parentFields };
+    formData.value = { ...defaults, ...parentFields, ...relationFields };
     return;
   }
   formData.value = {
@@ -276,11 +353,10 @@ function applyConfig(json: string | undefined, knowledgeIds?: ID[]) {
     topP: config.parameters?.topP ?? null,
     maxOutputTokens: config.parameters?.maxOutputTokens ?? null,
     knowledgeIds: knowledgeIds ?? config.knowledge?.ids ?? [],
-    mcpServerIds: config.skills?.mcpServerIds ?? [],
+    mcpServerIds: mcpServerIds ?? config.skills?.mcpServerIds ?? [],
     recall: config.knowledge?.recall ?? defaults.recall,
     topK: config.knowledge?.topK ?? defaults.topK,
     threshold: config.knowledge?.threshold ?? defaults.threshold,
-    rerankModelKey: config.knowledge?.rerankModelKey ?? '',
     noHitReply: config.knowledge?.noHitReply ?? '',
     toolNames: config.skills?.toolNames ?? [],
     maxMessages: config.orchestration?.maxMessages ?? defaults.maxMessages,
@@ -292,7 +368,6 @@ function applyConfig(json: string | undefined, knowledgeIds?: ID[]) {
     commands: config.basic?.commands ?? [],
     questionRecommendEnabled: config.basic?.questionRecommend?.enabled ?? true,
     questionRecommendPrompt: config.basic?.questionRecommend?.prompt ?? '',
-    webSearch: config.basic?.webSearch ?? false,
   };
 }
 
@@ -320,7 +395,6 @@ function buildConfig(): AiAgentDraftConfig {
       recall: data.recall || 'auto',
       topK: data.topK,
       threshold: data.threshold,
-      rerankModelKey: data.rerankModelKey.trim() || null,
       noHitReply: data.noHitReply.trim() || null,
       ids: data.knowledgeIds,
     },
@@ -341,7 +415,6 @@ function buildConfig(): AiAgentDraftConfig {
         enabled: data.questionRecommendEnabled,
         prompt: data.questionRecommendPrompt.trim() || null,
       },
-      webSearch: data.webSearch,
     },
   };
 }
@@ -376,11 +449,19 @@ const [BasicModal, modalApi] = useVbenModal({
           const draft = await aiAgentVersionInfo(agent.draftVersionId);
           agentVersionId.value = draft?.id;
           draftVersion.value = draft?.version ?? undefined;
-          applyConfig(draft?.configJson, draft?.knowledgeIds);
+          applyConfig(
+            draft?.configJson,
+            draft?.knowledgeIds,
+            draft?.mcpServerIds,
+          );
         } else if (agent?.publishedVersionId) {
           // 无草稿（首次发布后/内置资产）：以已发布快照为初始值，保存时由后端新建下一版草稿
           const published = await aiAgentVersionInfo(agent.publishedVersionId);
-          applyConfig(published?.configJson, published?.knowledgeIds);
+          applyConfig(
+            published?.configJson,
+            published?.knowledgeIds,
+            published?.mcpServerIds,
+          );
         }
       } else {
         isUpdate.value = false;
@@ -563,19 +644,20 @@ async function handleConfirm() {
       <FormItem
         label="关联知识库"
         name="knowledgeIds"
-        extra="当前设计器保留已有知识引用；新增或调整绑定请后续使用知识库配置"
+        extra="仅列出启用知识库；发布时再次校验引用有效性"
       >
         <FormSelect
-          disabled
+          v-model:value="formData.knowledgeIds"
           mode="multiple"
-          :value="formData.knowledgeIds"
-          :options="
-            formData.knowledgeIds.map((id) => ({
-              label: `知识库 #${id}`,
-              value: id,
-            }))
+          :max-count="schemaProperty('knowledge', 'ids')?.maxItems ?? 100"
+          :options="knowledgeOptions"
+          :filter-option="
+            (input: string, option: { label: string }) =>
+              option.label.toLowerCase().includes(input.toLowerCase())
           "
-          placeholder="暂无关联知识库"
+          allow-clear
+          placeholder="留空表示不关联知识库"
+          show-search
         />
       </FormItem>
       <FormItem label="召回策略" name="recall">
@@ -596,16 +678,6 @@ async function handleConfirm() {
           :max="schemaProperty('knowledge', 'threshold')?.maximum ?? 1"
           :min="schemaProperty('knowledge', 'threshold')?.minimum ?? 0"
           :step="0.05"
-        />
-      </FormItem>
-      <FormItem label="重排模型" name="rerankModelKey">
-        <FormInput
-          v-model:value="formData.rerankModelKey"
-          allow-clear
-          :maxlength="
-            schemaProperty('knowledge', 'rerankModelKey')?.maxLength ?? 50
-          "
-          placeholder="留空表示不重排"
         />
       </FormItem>
       <FormItem label="无命中回复" name="noHitReply">
@@ -633,6 +705,26 @@ async function handleConfirm() {
           :options="toolOptions"
           allow-clear
           placeholder="留空表示不挂载业务工具"
+          show-search
+        />
+      </FormItem>
+      <FormItem
+        label="MCP 服务"
+        name="mcpServerIds"
+        :rules="formRules.mcpServerIds"
+        extra="仅列出启用服务；发布时校验引用有效性，运行时还受工具授权约束"
+      >
+        <FormSelect
+          v-model:value="formData.mcpServerIds"
+          mode="multiple"
+          :max-count="schemaProperty('skills', 'mcpServerIds')?.maxItems ?? 100"
+          :options="mcpServerOptions"
+          :filter-option="
+            (input: string, option: { label: string }) =>
+              option.label.toLowerCase().includes(input.toLowerCase())
+          "
+          allow-clear
+          placeholder="留空表示不挂载外部 MCP 工具"
           show-search
         />
       </FormItem>
@@ -717,9 +809,6 @@ async function handleConfirm() {
           :rows="2"
           allow-clear
         />
-      </FormItem>
-      <FormItem label="联网搜索" name="webSearch">
-        <Switch v-model:checked="formData.webSearch" />
       </FormItem>
     </Form>
     <template #footer>

@@ -58,7 +58,7 @@ public sealed class WorkflowFormAttachmentGuard(
         }
     }
 
-    private static IReadOnlyList<long> ParseAttachmentIds(string? fileId)
+    private static List<long> ParseAttachmentIds(string? fileId)
     {
         if (string.IsNullOrWhiteSpace(fileId))
         {

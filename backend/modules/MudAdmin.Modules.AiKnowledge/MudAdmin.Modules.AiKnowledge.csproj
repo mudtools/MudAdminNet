@@ -15,9 +15,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.Modules.AiKnowledge.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
 
 </Project>

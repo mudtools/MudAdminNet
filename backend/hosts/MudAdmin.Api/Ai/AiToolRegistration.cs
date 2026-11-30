@@ -22,19 +22,21 @@ public static class AiToolRegistration
     public static IServiceCollection AddMudAdminAiTools(this IServiceCollection services)
     {
         services.AddScoped<AIFunction>(provider =>
-        {
-            var tools = provider.GetRequiredService<IAiToolService>();
-            return AIFunctionFactory.Create((Func<string>)tools.GetCurrentUserJson, CurrentUserToolName,
-                "获取当前登录用户信息（用户id、用户名、昵称、部门id）");
-        });
-
+            CreateCurrentUserFunction(provider.GetRequiredService<IAiToolService>()));
         services.AddScoped<AIFunction>(provider =>
-        {
-            var tools = provider.GetRequiredService<IAiToolService>();
-            return AIFunctionFactory.Create((Func<string>)tools.GetServerTimeJson, ServerTimeToolName,
-                "获取服务端当前时间（ISO 8601 与时区偏移）");
-        });
-
+            CreateServerTimeFunction(provider.GetRequiredService<IAiToolService>()));
         return services;
     }
+
+    /// <summary>按指定用户上下文构建内置工具，供跨请求 MCP 会话显式绑定用户。</summary>
+    public static AIFunction[] CreateFunctions(IAiToolService tools)
+        => [CreateCurrentUserFunction(tools), CreateServerTimeFunction(tools)];
+
+    private static AIFunction CreateCurrentUserFunction(IAiToolService tools)
+        => AIFunctionFactory.Create((Func<string>)tools.GetCurrentUserJson, CurrentUserToolName,
+            "获取当前登录用户信息（用户id、用户名、昵称、部门id）");
+
+    private static AIFunction CreateServerTimeFunction(IAiToolService tools)
+        => AIFunctionFactory.Create((Func<string>)tools.GetServerTimeJson, ServerTimeToolName,
+            "获取服务端当前时间（ISO 8601 与时区偏移）");
 }

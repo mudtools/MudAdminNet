@@ -69,6 +69,11 @@ public static class ClientPolicyValidator
         }
 
         var normalized = value.Trim().Split('+', 2)[0].Split('-', 2)[0];
-        return Version.TryParse(normalized, out version);
+        if (!Version.TryParse(normalized, out var parsed))
+        {
+            return false;
+        }
+        version = parsed;
+        return true;
     }
 }

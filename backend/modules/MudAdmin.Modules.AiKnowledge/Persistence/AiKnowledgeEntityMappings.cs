@@ -49,6 +49,9 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
+            a.Property(p => p.VectorSyncStatus).Name("vector_sync_status").IsNullable(false).StringLength(16).Position(22);
+            a.Property(p => p.VectorSyncError).Name("vector_sync_error").IsNullable(true).StringLength(AiKnowledgeDocument.MaxErrorLength).Position(23);
+            a.Property(p => p.PublishedTargetId).Name("published_target_id").IsNullable(true).Position(24);
             a.Index("idx_ai_knowledge_document_scan", "status,lease_until");
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);
@@ -60,17 +63,93 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
             a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(3);
             a.Property(p => p.ChunkNo).Name("chunk_no").IsNullable(false).Position(4);
-            a.Property(p => p.Content).Name("content").IsNullable(false).StringLength(-1).Position(5);
-            a.Property(p => p.TokenCount).Name("token_count").IsNullable(false).Position(6);
-            a.Property(p => p.Vector).Name("vector").IsNullable(false).StringLength(-1).Position(7);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(8);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(9);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(10);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(11);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(12);
-            a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
-            a.Index("uk_ai_knowledge_chunk_document_no", "document_id,chunk_no", true);
+            a.Property(p => p.IndexGeneration).Name("index_generation").IsNullable(false).Position(5);
+            a.Property(p => p.VectorTargetId).Name("vector_target_id").IsNullable(true).Position(6);
+            a.Property(p => p.Content).Name("content").IsNullable(false).StringLength(-1).Position(7);
+            a.Property(p => p.TokenCount).Name("token_count").IsNullable(false).Position(8);
+            a.Property(p => p.Vector).Name("vector").IsNullable(false).StringLength(-1).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(15);
+            a.Index("uk_ai_knowledge_chunk_document_no", "document_id,chunk_no,index_generation", true);
             a.Index("idx_ai_knowledge_chunk_knowledge", "knowledge_id,document_id");
+            a.Index("idx_ai_knowledge_chunk_target", "vector_target_id");
+        });
+
+        EntityMappings.Map<AiKnowledgeVectorTarget>(fsql, "ai_knowledge_vector_target", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(3);
+            a.Property(p => p.IndexGeneration).Name("index_generation").IsNullable(false).Position(4);
+            a.Property(p => p.Attempts).Name("attempts").IsNullable(false).Position(5);
+            a.Property(p => p.Provider).Name("provider").IsNullable(false).StringLength(32).Position(6);
+            a.Property(p => p.CollectionName).Name("collection_name").IsNullable(false).StringLength(255).Position(7);
+            a.Property(p => p.Dimension).Name("dimension").IsNullable(false).Position(8);
+            a.Property(p => p.EmbeddingModelKey).Name("embedding_model_key").IsNullable(false).StringLength(128).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Index("uk_ai_knowledge_vector_target", "document_id,index_generation,attempts", true);
+            a.Index("idx_ai_knowledge_vector_target_knowledge", "knowledge_id,document_id");
+        });
+
+        EntityMappings.Map<AiKnowledgeVectorOutbox>(fsql, "ai_knowledge_vector_outbox", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.TargetId).Name("target_id").IsNullable(false).Position(2);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(3);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(4);
+            a.Property(p => p.IndexGeneration).Name("index_generation").IsNullable(false).Position(5);
+            a.Property(p => p.Attempts).Name("attempts").IsNullable(false).Position(6);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(16).Position(7);
+            a.Property(p => p.OwnerId).Name("owner_id").IsNullable(true).StringLength(128).Position(8);
+            a.Property(p => p.LeaseUntil).Name("lease_until").IsNullable(true).Position(9);
+            a.Property(p => p.NextAttemptAt).Name("next_attempt_at").IsNullable(true).Position(10);
+            a.Property(p => p.LastError).Name("last_error").IsNullable(true).StringLength(AiKnowledgeVectorOutbox.MaxErrorLength).Position(11);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(17);
+            a.Index("uk_ai_knowledge_vector_outbox_target", "target_id", true);
+            a.Index("idx_ai_knowledge_vector_outbox_scan", "status,lease_until,next_attempt_at");
+        });
+
+        EntityMappings.Map<AiKnowledgeVectorDelete>(fsql, "ai_knowledge_vector_delete", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DedupeKey).Name("dedupe_key").IsNullable(false).StringLength(255).Position(2);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(3);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(4);
+            a.Property(p => p.IndexGeneration).Name("index_generation").IsNullable(false).Position(5);
+            a.Property(p => p.Attempts).Name("attempts").IsNullable(false).Position(6);
+            a.Property(p => p.Provider).Name("provider").IsNullable(false).StringLength(32).Position(7);
+            a.Property(p => p.CollectionName).Name("collection_name").IsNullable(false).StringLength(255).Position(8);
+            a.Property(p => p.Dimension).Name("dimension").IsNullable(false).Position(9);
+            a.Property(p => p.EmbeddingModelKey).Name("embedding_model_key").IsNullable(false).StringLength(128).Position(10);
+            a.Property(p => p.VectorIdsJson).Name("vector_ids_json").IsNullable(false).StringLength(-1).Position(11);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(16).Position(12);
+            a.Property(p => p.OwnerId).Name("owner_id").IsNullable(true).StringLength(128).Position(13);
+            a.Property(p => p.LeaseUntil).Name("lease_until").IsNullable(true).Position(14);
+            a.Property(p => p.RetainUntil).Name("retain_until").IsNullable(false).Position(15);
+            a.Property(p => p.LastCleanupAt).Name("last_cleanup_at").IsNullable(true).Position(16);
+            a.Property(p => p.NextAttemptAt).Name("next_attempt_at").IsNullable(true).Position(17);
+            a.Property(p => p.LastError).Name("last_error").IsNullable(true).StringLength(AiKnowledgeVectorDelete.MaxErrorLength).Position(18);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(19);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(20);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(21);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(22);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(23);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(24);
+            a.Index("uk_ai_knowledge_vector_delete_dedupe", "dedupe_key", true);
+            a.Index("idx_ai_knowledge_vector_delete_scan", "status,next_attempt_at,lease_until");
         });
     }
 }

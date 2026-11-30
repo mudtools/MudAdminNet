@@ -44,6 +44,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     private const long SpelLeader = 106;
     private const string TestEncryptionPassword = "0123456789abcdef";
 
+    private static readonly JsonSerializerOptions WebSerializerOptions = new(JsonSerializerDefaults.Web);
+
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_wf_{Guid.NewGuid():N}.db");
     private readonly FakeCurrentUser _currentUser = new();
     private ServiceProvider? _provider;
@@ -819,11 +821,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var seqTask = await SingleTaskAsync(fsql, instanceId, "seq");
         Assert.NotNull(seqTask.PendingHandlers);
 
-        Assert.True(await engine.UpdateAssigneeAsync([seqTask.Id], newAssignee.ToString(), default));
+        Assert.True(await engine.UpdateAssigneeAsync([seqTask.Id], newAssignee.ToString(CultureInfo.InvariantCulture), default));
         var reassigned = await fsql.Select<FlowTask>().Where(a => a.Id == seqTask.Id).FirstAsync();
         Assert.Null(reassigned!.PendingHandlers);
         Assert.Null(reassigned.ClaimedBy);
-        Assert.Equal(newAssignee.ToString(), reassigned.ApproverSnapshot);
+        Assert.Equal(newAssignee.ToString(CultureInfo.InvariantCulture), reassigned.ApproverSnapshot);
 
         _currentUser.LoginUser = User(newAssignee);
         await engine.CompleteAsync(new FlowCompleteBo
@@ -964,7 +966,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(shortTask.Version, shortVo.TaskVersion);
 
         // 契约字段名保持 camelCase，且任务实体版本与流程定义版本互不覆盖。
-        var json = JsonSerializer.Serialize(shortVo, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var json = JsonSerializer.Serialize(shortVo, WebSerializerOptions);
         using var document = JsonDocument.Parse(json);
         Assert.Equal("1", document.RootElement.GetProperty("version").GetString());
         Assert.Equal(shortTask.Version, document.RootElement.GetProperty("taskVersion").GetInt32());
@@ -2411,7 +2413,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 30_011, DefinitionId = definitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 30_012, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}" },
             new() { Id = 30_013, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "countersign", NodeName = "会签", PermissionFlag = $"{CounterSign1},{CounterSign2}", NodeRatio = "100" },
-            new() { Id = 30_014, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "终审", PermissionFlag = SpelLeader.ToString() },
+            new() { Id = 30_014, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "终审", PermissionFlag = SpelLeader.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 30_015, DefinitionId = definitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         fsql.Insert(new List<FlowSkip>

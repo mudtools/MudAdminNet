@@ -220,8 +220,6 @@ public sealed partial class MafAiChatClient(
             // 累积可见输出：用户中止时若已有增量，也要按"部分内容"落库（ADR-07）
             if (updates.HasCurrent)
             {
-                var pending = new List<AiChatStreamChunk>();
-                var matchedAnswerAgent = false;
                 do
                 {
                     var update = enumerator.Current;
@@ -233,31 +231,11 @@ public sealed partial class MafAiChatClient(
                         var text = mask.Push(update.Text);
                         if (text.Length > 0)
                         {
-                            var chunk = CreateStreamChunk(conversation, text, false, degradedFrom);
-                            if (conversation.AnswerAgentId is null
-                                || string.Equals(update.AgentId, conversation.AnswerAgentId,
-                                    StringComparison.Ordinal))
-                            {
-                                matchedAnswerAgent = true;
-                                answer.Append(text);
-                                yield return chunk;
-                            }
-                            else
-                            {
-                                pending.Add(chunk);
-                            }
+                            answer.Append(text);
+                            yield return CreateStreamChunk(conversation, text, false, degradedFrom);
                         }
                     }
                 } while (await enumerator.MoveNextAsync());
-
-                if (!matchedAnswerAgent)
-                {
-                    foreach (var chunk in pending)
-                    {
-                        answer.Append(chunk.Delta);
-                        yield return chunk;
-                    }
-                }
             }
 
             // 冲刷词边界窗口内的残余文本（无残余返回空串）
@@ -356,8 +334,7 @@ public sealed partial class MafAiChatClient(
 
     /// <summary>
     /// 一次对话的运行时上下文（模型 + Agent + 无状态会话 + 待发送消息 + 本轮原始输入）：
-    /// <see cref="AnswerAgentId"/> 仅多智能体模式有值，用于流式过滤「规划 Agent」的增量；
-    /// <see cref="UserContent"/>/<see cref="AttachmentsJson"/> 供产出后一次性落库。
+    /// 编排模式固定为发布快照声明的单一 Agent；<see cref="UserContent"/>/<see cref="AttachmentsJson"/> 供产出后一次性落库。
     /// </summary>
     private sealed record MafConversation(
         string SessionId,
@@ -365,7 +342,6 @@ public sealed partial class MafAiChatClient(
         AIAgent Agent,
         AgentSession Session,
         List<ChatMessage> Messages,
-        string? AnswerAgentId,
         string UserContent,
         string? AttachmentsJson,
         bool ContextReset,
@@ -456,16 +432,16 @@ public sealed partial class MafAiChatClient(
             resolvedAttachments = (await attachmentLoader.LoadAsync(attachmentUserId, attachments, ct)).ToArray();
         }
 
-        // 工具集同时受模型能力、发布快照和当前用户授权三重约束
+        // 工具集同时受模型能力、发布快照和当前用户授权三重约束；MCP 服务引用由关系表回填
         var allTools = new List<AITool>();
         if (model.SupportsTools)
         {
             allTools.AddRange(await toolCatalog.GetVisibleFunctionsAsync(currentUser.IsAdmin, RoleIds(currentUser),
-                publishedAgent.Config.Skills, ct));
+                publishedAgent.RuntimeSkills, ct));
         }
 
         var instructions = publishedAgent.Config.Prompt.Content;
-        var (agent, answerAgentId) = CreateAgent(settings, model, publishedAgent.Config.Mode, allTools, instructions);
+        var agent = CreateAgent(model, allTools, instructions);
 
         // 前端传入的会话序号必须与删除端点同口径校验（限长、不含 ':'），否则可拼接出越权键
         if (!string.IsNullOrWhiteSpace(request.SessionId) && !AiSessionKeys.IsValid(request.SessionId))
@@ -541,7 +517,7 @@ public sealed partial class MafAiChatClient(
         // Agent 每轮无状态：会话对象只承载本轮工具调用状态，上下文完全由服务端历史 + 本轮输入拼装
         var session = await agent.CreateSessionAsync(ct);
         return new MafConversation(sessionId, model, agent, session,
-            BuildTurnMessages(history, knowledgeContext, userContent, resolvedAttachments, summary), answerAgentId,
+            BuildTurnMessages(history, knowledgeContext, userContent, resolvedAttachments, summary),
             userContent, AiAttachmentJson.Serialize(attachments), context is { ContextReset: true },
             publishedAgent, knowledgeContext, citations, noHitReply);
     }
@@ -793,7 +769,7 @@ public sealed partial class MafAiChatClient(
         }
     }
 
-    /// <summary>多智能体模式会产出「规划 + 回答」两条助手消息，正文只取最后一条（最终回答）</summary>
+    /// <summary>取最后一条助手消息正文（多段助手输出时以末段为最终回答）</summary>
     private static string PickAnswer(AgentResponse response)
         => response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text
            ?? response.Text;
@@ -810,18 +786,13 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 构建 Agent：编排模式、指令、工具与采样参数均来自发布快照；部署级旧开关不参与运行时决策。
+    /// 构建 Agent：指令、工具与采样参数均来自发布快照；编排固定为单一 Agent（<c>single</c>），
+    /// 不保留部署级编排开关或第二套 Agent 实现。
     /// </summary>
-    private (AIAgent Agent, string? AnswerAgentId) CreateAgent(AiOptions settings, AiModelDescriptor model,
-        string mode, List<AITool> tools, string instructions)
+    private ChatClientAgent CreateAgent(AiModelDescriptor model, List<AITool> tools, string instructions)
     {
         var chatClient = clientProvider.GetClient(model);
-        if (string.Equals(mode, "multi", StringComparison.OrdinalIgnoreCase))
-        {
-            return MultiAgentAssistantWorkflow.Create(chatClient, settings, tools, instructions, loggerFactory);
-        }
-
-        var agent = new ChatClientAgent(chatClient, new ChatClientAgentOptions
+        return new ChatClientAgent(chatClient, new ChatClientAgentOptions
         {
             Name = "mudadmin-assistant",
             Description = "MudAdmin 系统智能助手",
@@ -834,8 +805,6 @@ public sealed partial class MafAiChatClient(
                 MaxOutputTokens = model.MaxOutputTokens,
             }
         }, loggerFactory);
-
-        return (agent, null);
     }
 
     /// <summary>
@@ -844,7 +813,7 @@ public sealed partial class MafAiChatClient(
     /// </summary>
     private static List<ChatMessage> BuildTurnMessages(IReadOnlyList<AiChatHistoryMessage> history,
         IReadOnlyList<AiChatHistoryMessage> knowledgeContext, string userContent,
-        IReadOnlyList<AiResolvedAttachment> attachments, string? summary)
+        AiResolvedAttachment[] attachments, string? summary)
     {
         var messages = new List<ChatMessage>(history.Count + knowledgeContext.Count + 2);
         messages.AddRange(knowledgeContext.Select(item => new ChatMessage(ToRole(item.Role), item.Content)));
@@ -856,7 +825,7 @@ public sealed partial class MafAiChatClient(
 
         messages.AddRange(history.Select(item => new ChatMessage(ToRole(item.Role), item.Content)));
 
-        if (attachments.Count == 0)
+        if (attachments.Length == 0)
         {
             messages.Add(new ChatMessage(ChatRole.User, userContent));
             return messages;

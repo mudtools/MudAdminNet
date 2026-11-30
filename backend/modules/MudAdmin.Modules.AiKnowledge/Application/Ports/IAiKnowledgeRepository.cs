@@ -30,8 +30,28 @@ public interface IAiKnowledgeRepository
         int maxAttempts, CancellationToken ct = default);
 
     Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
-        DateTime completedAtUtc, CancellationToken ct = default);
-    Task<bool> FailAsync(AiKnowledgeIndexLease lease, string error, CancellationToken ct = default);
+        AiVectorTargetSnapshot target, DateTime completedAtUtc, CancellationToken ct = default);
+    Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
+        AiVectorTargetSnapshot target, DateTime preparedAtUtc, CancellationToken ct = default);
+    Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AiKnowledgeRetrievalTarget>> ListRetrievalTargetsAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default);
+    Task<AiVectorOutboxWork?> ClaimVectorOutboxAsync(string ownerId, DateTime nowUtc,
+        TimeSpan leaseDuration, CancellationToken ct = default);
+    Task MarkVectorUpsertedAsync(long outboxId, int version, string ownerId, DateTime leaseUntil,
+        CancellationToken ct = default);
+    Task PublishVectorOutboxAsync(long outboxId, int version, string ownerId, DateTime leaseUntil,
+        DateTime nowUtc, TimeSpan deleteRetention, CancellationToken ct = default);
+    Task FailVectorOutboxAsync(long outboxId, int version, string ownerId, DateTime leaseUntil,
+        string errorMessage, DateTime nextAttemptAtUtc, CancellationToken ct = default);
+
+    Task<AiVectorDeleteWork?> ClaimVectorDeleteAsync(string ownerId, DateTime nowUtc,
+        TimeSpan leaseDuration, CancellationToken ct = default);
+    Task MarkVectorDeleteCleanedAsync(long deleteId, int version, string ownerId, DateTime leaseUntil,
+        DateTime nowUtc, TimeSpan deleteRetention, CancellationToken ct = default);
+    Task FailVectorDeleteAsync(long deleteId, int version, string ownerId, DateTime leaseUntil,
+        string errorMessage, DateTime nextAttemptAtUtc, CancellationToken ct = default);
 }
 
 public sealed record AiKnowledgeEmbeddingTarget(long KnowledgeId, string EmbeddingModelKey);
@@ -44,3 +64,26 @@ public sealed record AiKnowledgeCitationRow(
     string Content,
     string FileName,
     string KnowledgeName);
+
+public sealed record AiKnowledgeRetrievalTarget(
+    long KnowledgeId,
+    long DocumentId,
+    int Generation,
+    AiVectorTargetSnapshot Target);
+
+public sealed record AiVectorOutboxWork(
+    long OutboxId,
+    int Version,
+    string OwnerId,
+    DateTime LeaseUntil,
+    AiVectorTargetSnapshot Target,
+    IReadOnlyList<AiVectorRecord> Records,
+    bool RequiresUpsert);
+
+public sealed record AiVectorDeleteWork(
+    long DeleteId,
+    int Version,
+    string OwnerId,
+    DateTime LeaseUntil,
+    AiVectorTargetSnapshot Target,
+    IReadOnlyList<string> VectorIds);

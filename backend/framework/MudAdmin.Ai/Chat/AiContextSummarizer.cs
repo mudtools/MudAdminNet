@@ -30,6 +30,9 @@ public sealed partial class AiContextSummarizer(
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
+    /// <summary>实例级日志器：避免日志调用参数里重复构造（CA1873）</summary>
+    private readonly ILogger<AiContextSummarizer> _logger = loggerFactory.CreateLogger<AiContextSummarizer>();
+
     private const string Instruction =
         "你是对话摘要器。把用户提供的较早对话压缩为不超过 600 字的中文要点："
         + "保留用户的目标、已给出的结论与关键数据，省略寒暄与重复内容。只输出摘要正文，不要任何前后缀。";
@@ -62,7 +65,7 @@ public sealed partial class AiContextSummarizer(
                 return null;
             }
 
-            Log.LogSummaryProduced(loggerFactory.CreateLogger<AiContextSummarizer>(), dropped.Count, text.Length);
+            Log.LogSummaryProduced(_logger, dropped.Count, text.Length);
             return text.Length <= MaxSummaryChars ? text : text[..MaxSummaryChars];
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -72,7 +75,7 @@ public sealed partial class AiContextSummarizer(
         }
         catch (Exception ex)
         {
-            Log.LogSummaryFailed(loggerFactory.CreateLogger<AiContextSummarizer>(), ex, dropped.Count);
+            Log.LogSummaryFailed(_logger, ex, dropped.Count);
             return null;
         }
     }

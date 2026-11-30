@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Dtos.System;
@@ -37,7 +39,7 @@ public sealed record RollbackSysAiAgentCommand(long AgentId, long SourceVersionI
 public sealed record ArchiveSysAiAgentCommand(long AgentId, long AgentVersionId, int Version)
     : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>丢弃草稿；父智能体与草稿双 CAS，并同事务清理知识引用。</summary>
+/// <summary>丢弃草稿；父智能体与草稿双 CAS，并同事务清理知识与 MCP 引用。</summary>
 public sealed record DiscardSysAiAgentDraftCommand(long AgentId, long AgentVersionId, int Version)
     : ICommand<object?>, ITransactionalCommand;
 
@@ -111,8 +113,8 @@ public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository reposit
     }
 }
 
-/// <summary>草稿保存：创建与更新分权，资产 CAS 与版本 CAS 分开，知识关系在同一事务内覆盖替换。</summary>
-public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository repository)
+/// <summary>草稿保存：创建与更新分权，资产 CAS 与版本 CAS 分开，知识与 MCP 关系在同一事务内覆盖替换。</summary>
+public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository repository, IAiAgentMcpStore mcpStore)
     : ICommandHandler<CreateSysAiAgentDraftCommand, SysAiAgentDraftResult>,
         ICommandHandler<UpdateSysAiAgentDraftCommand, SysAiAgentDraftResult>
 {
@@ -133,7 +135,8 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
             throw new ServiceException($"智能体标识'{agent.AgentKey}'已存在");
         }
         await repository.AddAsync(agent, cancellationToken);
-        return await SaveVersionAsync(body, agent, null, json, hash, config.Knowledge?.Ids ?? [], cancellationToken);
+        return await SaveVersionAsync(body, agent, null, json, hash, config.Knowledge?.Ids ?? [],
+            config.Skills?.McpServerIds ?? [], cancellationToken);
     }
 
     public async ValueTask<SysAiAgentDraftResult> Handle(UpdateSysAiAgentDraftCommand command,
@@ -161,7 +164,7 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
         }
         var targetVersion = existingVersion?.Status == SysAiAgentVersion.Draft ? existingVersion : null;
         return await SaveVersionAsync(body, agent, targetVersion, json, hash, config.Knowledge?.Ids ?? [],
-            cancellationToken);
+            config.Skills?.McpServerIds ?? [], cancellationToken);
     }
 
     private async ValueTask<SysAiAgentVersion?> ResolveUpdateSourceAsync(SysAiAgentDraftBo body,
@@ -188,7 +191,7 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
 
     private async ValueTask<SysAiAgentDraftResult> SaveVersionAsync(SysAiAgentDraftBo body, SysAiAgent agent,
         SysAiAgentVersion? version, string json, string hash, IReadOnlyList<long> knowledgeIds,
-        CancellationToken cancellationToken)
+        IReadOnlyList<string> mcpServerIds, CancellationToken cancellationToken)
     {
         if (version is null)
         {
@@ -210,6 +213,8 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
         }
 
         await repository.ReplaceKnowledgeRefsAsync(version.Id, knowledgeIds, cancellationToken);
+        await mcpStore.ReplaceServerRefsAsync(version.Id,
+            mcpServerIds.Select(id => long.Parse(id, CultureInfo.InvariantCulture)).ToArray(), cancellationToken);
         return new SysAiAgentDraftResult(agent.Id, version.Id, version.VersionNo);
     }
 }
@@ -220,7 +225,9 @@ public sealed class PublishSysAiAgentCommandHandler(
     ISysAiPromptRepository promptRepository,
     IAiModelCatalog modelCatalog,
     TimeProvider timeProvider,
-    IAiKnowledgeCatalog? knowledgeCatalog = null) : ICommandHandler<PublishSysAiAgentCommand, object?>
+    IAiAgentMcpStore mcpStore,
+    IAiKnowledgeCatalog? knowledgeCatalog = null,
+    IAiMcpServerDirectory? mcpServerDirectory = null) : ICommandHandler<PublishSysAiAgentCommand, object?>
 {
     public async ValueTask<object?> Handle(PublishSysAiAgentCommand command, CancellationToken cancellationToken)
     {
@@ -281,6 +288,21 @@ public sealed class PublishSysAiAgentCommandHandler(
         {
             throw new ServiceException($"知识库不存在或已停用：{string.Join("、", unavailableKnowledgeIds)}");
         }
+        var mcpServerIds = (await mcpStore.GetServerIdsAsync(version.Id, cancellationToken)).ToArray();
+        if (mcpServerIds.Length > 0 && mcpServerDirectory is null)
+        {
+            throw new ServiceException("MCP 服务模块未启用，无法发布绑定了 MCP 服务的智能体");
+        }
+        if (mcpServerDirectory is not null)
+        {
+            var enabledServerIds = (await mcpServerDirectory.ListEnabledAsync(cancellationToken))
+                .Select(server => server.Id).ToHashSet();
+            var unavailableMcpServerIds = mcpServerIds.Where(id => !enabledServerIds.Contains(id)).ToArray();
+            if (unavailableMcpServerIds.Length > 0)
+            {
+                throw new ServiceException($"MCP 服务不存在或已停用：{string.Join("、", unavailableMcpServerIds)}");
+            }
+        }
 
         var parameters = draft.Parameters ?? new AiAgentModelParameters();
         draft = draft with
@@ -307,7 +329,7 @@ public sealed class PublishSysAiAgentCommandHandler(
     }
 }
 
-public sealed class RollbackSysAiAgentCommandHandler(ISysAiAgentRepository repository)
+public sealed class RollbackSysAiAgentCommandHandler(ISysAiAgentRepository repository, IAiAgentMcpStore mcpStore)
     : ICommandHandler<RollbackSysAiAgentCommand, SysAiAgentDraftResult>
 {
     public async ValueTask<SysAiAgentDraftResult> Handle(RollbackSysAiAgentCommand command,
@@ -341,6 +363,7 @@ public sealed class RollbackSysAiAgentCommandHandler(ISysAiAgentRepository repos
         await repository.AddVersionAsync(draft, cancellationToken);
         var knowledgeIds = await repository.GetKnowledgeIdsAsync(source.Id, cancellationToken);
         await repository.ReplaceKnowledgeRefsAsync(draft.Id, knowledgeIds, cancellationToken);
+        await mcpStore.CopyServerRefsAsync(source.Id, draft.Id, cancellationToken);
         return new SysAiAgentDraftResult(agent.Id, draft.Id, draft.VersionNo);
     }
 }
@@ -373,7 +396,7 @@ public sealed class ArchiveSysAiAgentCommandHandler(ISysAiAgentRepository reposi
     }
 }
 
-public sealed class DiscardSysAiAgentDraftCommandHandler(ISysAiAgentRepository repository)
+public sealed class DiscardSysAiAgentDraftCommandHandler(ISysAiAgentRepository repository, IAiAgentMcpStore mcpStore)
     : ICommandHandler<DiscardSysAiAgentDraftCommand, object?>
 {
     public async ValueTask<object?> Handle(DiscardSysAiAgentDraftCommand command, CancellationToken cancellationToken)
@@ -392,6 +415,7 @@ public sealed class DiscardSysAiAgentDraftCommandHandler(ISysAiAgentRepository r
         }
 
         version.MarkExpectedVersion(command.Version);
+        await mcpStore.ReplaceServerRefsAsync(version.Id, [], cancellationToken);
         if (!await repository.DiscardDraftAsync(agent, version, cancellationToken))
         {
             throw new ConcurrencyConflictException();

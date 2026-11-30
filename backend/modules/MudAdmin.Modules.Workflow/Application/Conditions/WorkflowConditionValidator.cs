@@ -17,7 +17,7 @@ public sealed class WorkflowConditionValidator(
 
     private static readonly WorkflowFieldDescriptor[] SystemFields =
     [
-        SystemField(WorkflowConstants.BusinessId, WorkflowFieldValueTypes.String),
+        SystemField(WorkflowConstants.BusinessId, WorkflowFieldValueTypes.Text),
         SystemField(WorkflowConstants.Initiator, WorkflowFieldValueTypes.Number),
         SystemField(WorkflowConstants.InitiatorDeptId, WorkflowFieldValueTypes.Number)
     ];
@@ -264,7 +264,7 @@ public sealed class WorkflowConditionValidator(
             WorkflowFieldValueTypes.Date or WorkflowFieldValueTypes.DateTime
                 when DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 => WorkflowConditionValue.Date(date.UtcDateTime),
-            WorkflowFieldValueTypes.String or WorkflowFieldValueTypes.User or WorkflowFieldValueTypes.Dept
+            WorkflowFieldValueTypes.Text or WorkflowFieldValueTypes.User or WorkflowFieldValueTypes.Dept
                 => new(WorkflowConditionValueKind.Text, raw),
             _ => null
         };
@@ -292,7 +292,7 @@ public sealed class WorkflowConditionValidator(
         ControlType = "system",
         ValueType = valueType,
         ValueShape = WorkflowFieldValueShapes.Scalar,
-        AllowedOperators = valueType == WorkflowFieldValueTypes.String
+        AllowedOperators = valueType == WorkflowFieldValueTypes.Text
             ? ["eq", "ne", "like", "notLike"]
             : ["eq", "ne", "gt", "ge", "lt", "le"],
         Conditionable = true,
@@ -353,7 +353,7 @@ public sealed class WorkflowConditionValidator(
         {
             var valid = descriptor.ValueType switch
             {
-                WorkflowFieldValueTypes.String => value.Kind == WorkflowConditionValueKind.Text,
+                WorkflowFieldValueTypes.Text => value.Kind == WorkflowConditionValueKind.Text,
                 WorkflowFieldValueTypes.Number => value.Kind == WorkflowConditionValueKind.Number,
                 WorkflowFieldValueTypes.Boolean => value.Kind == WorkflowConditionValueKind.Boolean,
                 WorkflowFieldValueTypes.Date or WorkflowFieldValueTypes.DateTime

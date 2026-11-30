@@ -404,6 +404,22 @@ public class OperLogMiddlewareTests
     }
 
     [Fact]
+    public async Task ExcludeParamNames应忽略大小写移除所有命中顶层属性()
+    {
+        var context = BuildContext("POST", "/ai/mcp-server",
+            "{\"name\":\"docs\",\"Headers\":{\"Authorization\":\"first\"},\"HEADERS\":{\"Api-Key\":\"second\"},\"headers\":{\"Token\":\"third\"}}",
+            new OperLogAttribute("MCP 服务") { ExcludeParamNames = "headers" });
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Contains("name", evt.OperParam);
+        Assert.DoesNotContain("first", evt.OperParam);
+        Assert.DoesNotContain("second", evt.OperParam);
+        Assert.DoesNotContain("third", evt.OperParam);
+    }
+
+    [Fact]
     public async Task 非JSON请求体不做排除按原文采集()
     {
         var context = BuildContext("POST", "/system/notice", "name=a&secret=s3cr3t",
@@ -418,7 +434,7 @@ public class OperLogMiddlewareTests
     }
 
     [Fact]
-    public async Task 非法JSON应透传原文不抛异常()
+    public async Task 非法JSON配置排除字段时应放弃采集不抛异常()
     {
         var context = BuildContext("POST", "/system/notice", "{invalid json",
             new OperLogAttribute("通知公告") { ExcludeParamNames = "secret" });
@@ -426,7 +442,20 @@ public class OperLogMiddlewareTests
         var (_, publisher) = await RunAsync(context);
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
-        Assert.Contains("{invalid json", evt.OperParam);
+        Assert.Null(evt.OperParam);
+    }
+
+    [Fact]
+    public async Task JSON请求体被截断且配置排除字段时不得记录敏感原文()
+    {
+        var body = $"{{\"name\":\"docs\",\"headers\":{{\"Authorization\":\"Bearer {new string('s', 20_000)}\"}}}}";
+        var context = BuildContext("POST", "/ai/mcp-server", body,
+            new OperLogAttribute("MCP 服务") { ExcludeParamNames = "headers" });
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Null(evt.OperParam);
     }
 
     [Fact]

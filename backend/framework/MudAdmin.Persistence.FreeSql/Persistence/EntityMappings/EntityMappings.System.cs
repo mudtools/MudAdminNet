@@ -412,12 +412,12 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Index("idx_sys_ai_chat_turn_session_generation_seq", "session_pk,context_generation,seq");
         });
 
-        // ── AI 工具授权（一行 = 工具 × 角色；ADR-13 默认不授权）──
-        Map<SysAiToolGrant>(fsql, "sys_ai_tool_grant", ["DomainEvents"], a =>
+        // ── AI 工具授权（一行 = 工具授权键 × 角色；ADR-13 默认不授权）──
+        Map<SysAiToolGrant>(fsql, "sys_ai_tool_authorization", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
-            a.Property(p => p.ToolName).Name("tool_name").IsNullable(false)
-                .StringLength(SysAiToolGrant.ToolNameMaxLength).Position(2);
+            a.Property(p => p.ToolKey).Name("tool_key").IsNullable(false)
+                .StringLength(SysAiToolGrant.ToolKeyMaxLength).Position(2);
             a.Property(p => p.RoleId).Name("role_id").IsNullable(false).Position(3);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(4);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(5);
@@ -426,9 +426,9 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(8);
 
             // 同一工具同一角色只能有一行（覆盖式保存的幂等前提）
-            a.Index("uk_sys_ai_tool_grant_tool_role", "tool_name,role_id", true);
+            a.Index("uk_sys_ai_tool_authorization_tool_role", "tool_key,role_id", true);
             // 按角色反查：登录时计算可见工具集合
-            a.Index("idx_sys_ai_tool_grant_role", "role_id");
+            a.Index("idx_sys_ai_tool_authorization_role", "role_id");
         });
 
         // ── 公告 ─────────────────────────────────────────────

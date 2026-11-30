@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
@@ -26,10 +27,10 @@ public sealed class AiAgentConfigSchemaTests
         "chat-main",
         new AiAgentPromptReference("system.assistant", 1),
         new AiAgentModelParameters(0.2, 0.9, 2_000),
-        new AiAgentKnowledgeConfig("always", 3, 0.4, null, null, [700, 701]),
-        new AiAgentSkillsConfig(["search"], ["mcp-docs"]),
+        new AiAgentKnowledgeConfig("always", 3, 0.4, null, [700, 701]),
+        new AiAgentSkillsConfig(["search"], ["9001"]),
         new AiAgentOrchestrationConfig(10, 12_000),
-        new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null, false));
+        new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null));
 
     [Fact]
     public void Schema应声明2020_12且所有对象禁止额外属性()
@@ -96,6 +97,18 @@ public sealed class AiAgentConfigSchemaTests
         {
             Knowledge = config.Knowledge! with { Ids = Enumerable.Repeat(700L, 100).ToArray() }
         });
+        AssertValid(config with
+        {
+            Skills = config.Skills! with { McpServerIds = ["2", "1", "2"] }
+        });
+        AssertInvalid(config with
+        {
+            Skills = config.Skills! with { McpServerIds = ["mcp-docs"] }
+        });
+        AssertInvalid(config with
+        {
+            Skills = config.Skills! with { McpServerIds = ["0"] }
+        });
     }
 
     [Fact]
@@ -107,6 +120,56 @@ public sealed class AiAgentConfigSchemaTests
         Assert.DoesNotContain(names, name => name.Contains("apiKey", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(names, name => name.Contains("connection", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(names, name => name.Contains("baseUrl", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Schema不得暴露未实现的检索与多智能体字段()
+    {
+        var names = new List<string>();
+        CollectNames(AiAgentConfigSchema.Create(), names);
+
+        Assert.DoesNotContain("webSearch", names);
+        Assert.DoesNotContain("rerankModelKey", names);
+        Assert.DoesNotContain("multiAgent", names);
+    }
+
+    [Fact]
+    public void 草稿与发布快照必须剥离知识及MCP引用并保留交互配置()
+    {
+        var basic = new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"],
+            new AiAgentQuestionRecommend(false, "按运维场景推荐"), "/assets/assistant.png");
+        var config = ValidConfig() with { Basic = basic };
+        var prompt = SysAiPrompt.Create("system.assistant", "系统助手", "冻结正文", null);
+
+        var (draftJson, _) = AiAgentConfigCodec.SerializeDraft(config);
+        using var draft = JsonDocument.Parse(draftJson);
+        Assert.False(draft.RootElement.GetProperty("knowledge").TryGetProperty("ids", out _));
+        Assert.False(draft.RootElement.GetProperty("skills").TryGetProperty("mcpServerIds", out _));
+
+        var (snapshotJson, _) = AiAgentConfigCodec.Freeze(config, prompt);
+        var snapshot = AiAgentConfigJson.Deserialize<AiAgentSnapshot>(snapshotJson);
+        Assert.Null(snapshot.Knowledge.Ids);
+        Assert.Null(snapshot.Skills.McpServerIds);
+        Assert.Equal(basic.OpenScript, snapshot.Basic.OpenScript);
+        Assert.Equal(basic.OpenQuestions, snapshot.Basic.OpenQuestions);
+        Assert.Equal(basic.Commands, snapshot.Basic.Commands);
+        Assert.Equal(basic.QuestionRecommend, snapshot.Basic.QuestionRecommend);
+        Assert.Equal(basic.BackgroundImg, snapshot.Basic.BackgroundImg);
+    }
+
+    [Fact]
+    public void 运行时MCP工具裁剪必须只使用关系表回填()
+    {
+        var snapshot = new AiAgentSnapshot("single", "chat-main",
+            new AiAgentPromptSnapshot("system.assistant", 1, "正文"),
+            new AiAgentModelParameters(), new AiAgentKnowledgeConfig(),
+            new AiAgentSkillsConfig(["search"]), new AiAgentOrchestrationConfig(),
+            new AiAgentBasicConfig());
+        var agent = new AiPublishedAgent(1, 2, "test-agent", "测试", null, 1, "hash", snapshot,
+            [700], ["9001"]);
+
+        Assert.Null(agent.Config.Skills.McpServerIds);
+        Assert.Equal(["9001"], agent.RuntimeSkills.McpServerIds);
     }
 
     [Fact]
@@ -144,6 +207,15 @@ public sealed class AiAgentConfigSchemaTests
         Assert.Equal("冻结正文", AiAgentConfigCodec.GetFrozenPrompt(preserved.Json)!.Content);
         Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(changedVersion.Json));
         Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(changedKey.Json));
+    }
+
+    [Fact]
+    public void 草稿入参仍应解析出两类关系引用()
+    {
+        var parsed = AiAgentConfigCodec.Parse(new SysAiAgentDraftBo { Config = ValidConfig() });
+
+        Assert.Equal([700, 701], parsed.Knowledge!.Ids);
+        Assert.Equal(["9001"], parsed.Skills!.McpServerIds);
     }
 
     private static void AssertValid(AiAgentDraftConfig config)
@@ -235,7 +307,7 @@ public sealed class AiAgentConfigComparerTests
         var differences = AiAgentConfigComparer.CompareVersions(
             """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1,"content":"正文"},"knowledge":{"recall":"auto"}}""",
             """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1},"knowledge":{"recall":"auto","ids":[9]}}""",
-            [8, 7], [7, 8]);
+            [8, 7], [7, 8], [], []);
 
         Assert.Empty(differences);
     }
@@ -246,10 +318,23 @@ public sealed class AiAgentConfigComparerTests
         var differences = AiAgentConfigComparer.CompareVersions(
             """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1},"knowledge":{"ids":[7]}}""",
             """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1},"knowledge":{"ids":[7]}}""",
-            [7], [8]);
+            [7], [8], [], []);
 
         var difference = Assert.Single(differences);
         Assert.Equal("$.knowledge.ids", difference.Path);
+        Assert.Equal("changed", difference.Type);
+    }
+
+    [Fact]
+    public void 版本比较应暴露关系表MCP引用变化()
+    {
+        var differences = AiAgentConfigComparer.CompareVersions(
+            """{"skills":{"toolNames":["search"]}}""",
+            """{"skills":{"toolNames":["search"]}}""",
+            [], [], ["9001"], ["9002"]);
+
+        var difference = Assert.Single(differences);
+        Assert.Equal("$.skills.mcpServerIds", difference.Path);
         Assert.Equal("changed", difference.Type);
     }
 
@@ -261,7 +346,9 @@ public sealed class AiAgentConfigComparerTests
             """{"knowledge":{}}""",
             """{"knowledge":{}}""",
             [knowledgeId],
-            [knowledgeId + 1]);
+            [knowledgeId + 1],
+            [],
+            []);
 
         var difference = Assert.Single(differences);
         Assert.Equal("$.knowledge.ids", difference.Path);
@@ -285,16 +372,22 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_ai_version_{Guid.NewGuid():N}.db");
     private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-01-02T03:04:05Z", CultureInfo.InvariantCulture));
     private readonly FakeAgentKnowledgeStore _knowledge = new();
+    private AiAgentMcpStore _mcp = null!;
     private IFreeSql _fsql = null!;
     private long _nextId = 10_000;
 
     public Task InitializeAsync()
     {
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}").Build();
+        AuditAop.Register(_fsql, _time);
         new AiAssetEntityMappings().Configure(_fsql);
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", value => value.DelFlag == "0");
         _fsql.CodeFirst.SyncStructure(typeof(SysAiPrompt), typeof(SysAiAgent), typeof(SysAiAgentVersion),
-            typeof(AgentKnowledgeRef));
+            typeof(AgentKnowledgeRef), typeof(SysAiAgentMcpRef), typeof(SysAiMcpServer));
+        var mcpServer = SysAiMcpServer.Create("mcp-docs", "https://example.com/mcp", null, null, null);
+        mcpServer.Id = 9001;
+        _fsql.Insert(mcpServer).ExecuteAffrowsAsync().GetAwaiter().GetResult();
+        _mcp = new AiAgentMcpStore(_fsql, new SnowflakeIdGenerator());
         return Task.CompletedTask;
     }
 
@@ -309,6 +402,14 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         catch (IOException)
         {
         }
+    }
+
+    private async Task ReplaceMcpRefsAsync(long versionId)
+    {
+        using var uow = _fsql.CreateUnitOfWork();
+        await new AiAgentMcpStore(uow.Orm, new SnowflakeIdGenerator())
+            .ReplaceServerRefsAsync(versionId, [9001]);
+        uow.Commit();
     }
 
     private SysAiPromptRepository Prompts(IFreeSql? orm = null) => new(orm ?? _fsql, _time);
@@ -334,10 +435,10 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         "chat-main",
         new AiAgentPromptReference("system.assistant", 1),
         new AiAgentModelParameters(0.2, 0.9, 2_000),
-        new AiAgentKnowledgeConfig("always", 3, 0.4, null, null, [700, 701]),
-        new AiAgentSkillsConfig(["search"], ["mcp-docs"]),
+        new AiAgentKnowledgeConfig("always", 3, 0.4, null, [700, 701]),
+        new AiAgentSkillsConfig(["search"], null),
         new AiAgentOrchestrationConfig(10, 12_000),
-        new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null, false));
+        new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null));
 
     private async Task<(SysAiAgent Agent, SysAiPrompt Prompt, SysAiAgentVersion Published)> PublishAsync(
         string agentKey = "test-agent")
@@ -351,15 +452,54 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         agent.Id = ++_nextId;
         await agents.AddAsync(agent);
         var config = Config();
+        var (json, hash) = AiAgentConfigCodec.SerializeDraft(config with
+        {
+            Skills = new AiAgentSkillsConfig(["search"], null)
+        });
+        var draft = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        draft.Id = ++_nextId;
+        await agents.AddVersionAsync(draft);
+        await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
+        var publisher = new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge());
+        await publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
+        return ((await agents.GetAsync(agent.Id))!, (await prompts.GetAsync(prompt.Id))!,
+            (await agents.GetVersionAsync(draft.Id))!);
+    }
+
+    [Fact]
+    public async Task 运行时应从关系表回填MCP服务引用()
+    {
+        var prompts = Prompts();
+        var agents = Agents();
+        var prompt = SysAiPrompt.Create("system.assistant", "系统助手", "冻结正文", null);
+        prompt.Id = ++_nextId;
+        await prompts.AddAsync(prompt);
+        var agent = SysAiAgent.Create("mcp-runtime", "MCP 运行时", null, null);
+        agent.Id = ++_nextId;
+        await agents.AddAsync(agent);
+        var config = Config() with { Skills = new AiAgentSkillsConfig(["search"], ["9001"]) };
         var (json, hash) = AiAgentConfigCodec.SerializeDraft(config);
         var draft = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
         draft.Id = ++_nextId;
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
-        var publisher = new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, Knowledge());
-        await publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
-        return ((await agents.GetAsync(agent.Id))!, (await prompts.GetAsync(prompt.Id))!,
-            (await agents.GetVersionAsync(draft.Id))!);
+        await ReplaceMcpRefsAsync(draft.Id);
+        var directory = Substitute.For<IAiMcpServerDirectory>();
+        directory.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns(
+        [
+            new AiMcpServerConnection(9001, "docs", "https://example.com/mcp",
+                new Dictionary<string, string>(), 1)
+        ]);
+        await new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge(), directory)
+            .Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
+
+        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
+        var published = (await runtime.GetAsync(agent.Id))!;
+
+        Assert.Null(published.Config.Skills.McpServerIds);
+        Assert.Equal(["9001"], published.McpServerIds);
+        Assert.Equal(["9001"], published.RuntimeSkills.McpServerIds);
+        Assert.Equal(["search"], published.RuntimeSkills.ToolNames);
     }
 
     [Fact]
@@ -367,7 +507,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     {
         var (agent, _, source) = await PublishAsync();
         var agents = Agents();
-        var handler = new RollbackSysAiAgentCommandHandler(agents);
+        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp);
 
         var result = await handler.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1),
             CancellationToken.None);
@@ -384,11 +524,107 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 回滚应复制MCP服务引用()
+    {
+        var prompts = Prompts();
+        var agents = Agents();
+        var prompt = SysAiPrompt.Create("system.assistant", "系统助手", "冻结正文", null);
+        prompt.Id = ++_nextId;
+        await prompts.AddAsync(prompt);
+        var agent = SysAiAgent.Create("mcp-rollback", "MCP 回滚", null, null);
+        agent.Id = ++_nextId;
+        await agents.AddAsync(agent);
+        var config = Config() with
+        {
+            Skills = new AiAgentSkillsConfig(["search"], ["9001"])
+        };
+        var (json, hash) = AiAgentConfigCodec.SerializeDraft(config);
+        var source = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        source.Id = ++_nextId;
+        await agents.AddVersionAsync(source);
+        await agents.ReplaceKnowledgeRefsAsync(source.Id, config.Knowledge!.Ids!);
+        await ReplaceMcpRefsAsync(source.Id);
+        var directory = Substitute.For<IAiMcpServerDirectory>();
+        directory.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns(
+        [
+            new AiMcpServerConnection(9001, "docs", "https://example.com/mcp",
+                new Dictionary<string, string>(), 1)
+        ]);
+        await new PublishSysAiAgentCommandHandler(
+                agents, prompts, Models(), _time, _mcp, Knowledge(), directory)
+            .Handle(new PublishSysAiAgentCommand(agent.Id, source.Id, 1), CancellationToken.None);
+
+        source = (await agents.GetVersionAsync(source.Id))!;
+        var snapshot = AiAgentConfigJson.Deserialize<AiAgentSnapshot>(source.ConfigJson);
+        Assert.Null(snapshot.Knowledge.Ids);
+        Assert.Null(snapshot.Skills.McpServerIds);
+        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
+        var published = await runtime.GetAsync(agent.Id);
+        Assert.NotNull(published);
+        Assert.Equal(["9001"], published.RuntimeSkills.McpServerIds);
+
+        agent = (await agents.GetAsync(agent.Id))!;
+        SysAiAgentDraftResult result;
+        using (var uow = _fsql.CreateUnitOfWork())
+        {
+            result = await new RollbackSysAiAgentCommandHandler(
+                    Agents(uow.Orm), new AiAgentMcpStore(uow.Orm, new SnowflakeIdGenerator()))
+                .Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1),
+                    CancellationToken.None);
+            uow.Commit();
+        }
+
+        Assert.Equal([9001], await _mcp.GetServerIdsAsync(result.AgentVersionId));
+    }
+
+    [Fact]
+    public async Task 发布应拒绝缺失停用或模块缺席的MCP服务()
+    {
+        var (agent, _, _) = await PublishAsync();
+        var agents = Agents();
+        var config = Config() with
+        {
+            Skills = new AiAgentSkillsConfig(["search"], ["9001"])
+        };
+        var (json, hash) = AiAgentConfigCodec.SerializeDraft(config);
+        var draft = SysAiAgentVersion.CreateDraft(agent.Id, 2, json, hash);
+        draft.Id = ++_nextId;
+        await agents.AddVersionAsync(draft);
+        await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
+        await ReplaceMcpRefsAsync(draft.Id);
+
+        var missingModule = new PublishSysAiAgentCommandHandler(
+            agents, Prompts(), Models(), _time, _mcp, Knowledge());
+        var moduleError = await Assert.ThrowsAsync<ServiceException>(() =>
+            missingModule.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None).AsTask());
+        Assert.Contains("MCP 服务模块未启用", moduleError.Message);
+
+        var directory = Substitute.For<IAiMcpServerDirectory>();
+        directory.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns([]);
+        var missingService = new PublishSysAiAgentCommandHandler(
+            agents, Prompts(), Models(), _time, _mcp, Knowledge(), directory);
+        var serviceError = await Assert.ThrowsAsync<ServiceException>(() =>
+            missingService.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None).AsTask());
+        Assert.Contains("不存在或已停用", serviceError.Message);
+        Assert.Equal(SysAiAgentVersion.Draft, (await agents.GetVersionAsync(draft.Id))!.Status);
+
+        directory.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns(
+        [
+            new AiMcpServerConnection(9001, "docs", "https://example.com/mcp",
+                new Dictionary<string, string>(), 1)
+        ]);
+        var publisher = new PublishSysAiAgentCommandHandler(
+            agents, Prompts(), Models(), _time, _mcp, Knowledge(), directory);
+        await publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
+        Assert.Equal(SysAiAgentVersion.Published, (await agents.GetVersionAsync(draft.Id))!.Status);
+    }
+
+    [Fact]
     public async Task 回滚父智能体CAS过期必须拒绝且不创建草稿()
     {
         var (agent, _, source) = await PublishAsync();
         var agents = Agents();
-        var handler = new RollbackSysAiAgentCommandHandler(agents);
+        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp);
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
             handler.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, (agent.Version ?? 1) + 1),
@@ -403,7 +639,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     {
         var (agent, _, source) = await PublishAsync();
         var agents = Agents();
-        var handler = new RollbackSysAiAgentCommandHandler(agents);
+        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp);
         var (json, hash) = AiAgentConfigCodec.SerializeDraft(Config());
         var draft = SysAiAgentVersion.CreateDraft(agent.Id, 2, json, hash);
         draft.Id = ++_nextId;
@@ -431,7 +667,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var existing = SysAiAgentVersion.CreateDraft(agent.Id, 2, json, hash);
         existing.Id = ++_nextId;
         await agents.AddVersionAsync(existing);
-        var handler = new RollbackSysAiAgentCommandHandler(agents);
+        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp);
 
         var error = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1), CancellationToken.None)
@@ -447,15 +683,15 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var (agent, prompt, source) = await PublishAsync();
         var agents = Agents();
         var prompts = Prompts();
-        var rollback = new RollbackSysAiAgentCommandHandler(agents);
+        var rollback = new RollbackSysAiAgentCommandHandler(agents, _mcp);
         var result = await rollback.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1),
             CancellationToken.None);
         var draft = (await agents.GetVersionAsync(result.AgentVersionId))!;
         await prompts.DeleteAsync(prompt);
-        var publisher = new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, Knowledge());
+        var publisher = new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge());
 
         await publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None);
-        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge);
+        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
         var published = await runtime.GetAsync(agent.Id);
 
         Assert.NotNull(published);
@@ -471,7 +707,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var agents = Agents();
         var prompts = Prompts();
         var agent = (await agents.GetAsync(source.AgentId))!;
-        var rollbackResult = await new RollbackSysAiAgentCommandHandler(agents)
+        var rollbackResult = await new RollbackSysAiAgentCommandHandler(agents, _mcp)
             .Handle(new RollbackSysAiAgentCommand(source.AgentId, source.Id, agent.Version ?? 1), CancellationToken.None);
         var draft = (await agents.GetVersionAsync(rollbackResult.AgentVersionId))!;
         agent = (await agents.GetAsync(source.AgentId))!;
@@ -483,7 +719,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             Parameters = new AiAgentModelParameters(0.7, 0.9, 2_000)
         };
 
-        var saved = await new SysAiAgentDraftCommandHandler(agents).Handle(
+        var saved = await new SysAiAgentDraftCommandHandler(agents, _mcp).Handle(
             new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
             {
                 AgentId = agent.Id,
@@ -495,10 +731,10 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var savedDraft = (await agents.GetVersionAsync(saved.AgentVersionId))!;
 
         Assert.Equal("冻结正文", AiAgentConfigCodec.GetFrozenPrompt(savedDraft.ConfigJson)!.Content);
-        await new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, Knowledge())
+        await new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge())
             .Handle(new PublishSysAiAgentCommand(agent.Id, savedDraft.Id, savedDraft.Version ?? 1),
                 CancellationToken.None);
-        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge);
+        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
         Assert.Equal("冻结正文", (await runtime.GetAsync(agent.Id))!.Config.Prompt.Content);
     }
 
@@ -514,7 +750,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             Parameters = new AiAgentModelParameters(0.6, 0.9, 2_000)
         };
 
-        var saved = await new SysAiAgentDraftCommandHandler(agents).Handle(
+        var saved = await new SysAiAgentDraftCommandHandler(agents, _mcp).Handle(
             new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
             {
                 AgentId = agent.Id,
@@ -524,9 +760,9 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var draft = (await agents.GetVersionAsync(saved.AgentVersionId))!;
 
         Assert.Equal("冻结正文", AiAgentConfigCodec.GetFrozenPrompt(draft.ConfigJson)!.Content);
-        await new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, Knowledge())
+        await new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge())
             .Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None);
-        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge);
+        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
         Assert.Equal("冻结正文", (await runtime.GetAsync(agent.Id))!.Config.Prompt.Content);
     }
 
@@ -535,13 +771,13 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     {
         var (agent, _, source) = await PublishAsync();
         var agents = Agents();
-        var result = await new RollbackSysAiAgentCommandHandler(agents)
+        var result = await new RollbackSysAiAgentCommandHandler(agents, _mcp)
             .Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1), CancellationToken.None);
         var draft = (await agents.GetVersionAsync(result.AgentVersionId))!;
         var models = Substitute.For<IAiModelCatalog>();
         models.FindAsync("chat-main", Arg.Any<CancellationToken>()).Returns(
             new AiModelCatalogItem(200, "chat-main", "主模型", AiModelTypes.Chat, false, false, 30, null));
-        var publisher = new PublishSysAiAgentCommandHandler(agents, Prompts(), models, _time, Knowledge());
+        var publisher = new PublishSysAiAgentCommandHandler(agents, Prompts(), models, _time, _mcp, Knowledge());
 
         await Assert.ThrowsAsync<ServiceException>(() =>
             publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None)
@@ -553,7 +789,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     [Fact]
     public async Task 新增草稿命令必须拒绝携带现有智能体或版本()
     {
-        var handler = new SysAiAgentDraftCommandHandler(Agents());
+        var handler = new SysAiAgentDraftCommandHandler(Agents(), _mcp);
 
         var withAgent = await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new CreateSysAiAgentDraftCommand(new SysAiAgentDraftBo
@@ -584,7 +820,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         agent.UpdateDetails("保留名称", "保留说明", "1");
         Assert.True(await agents.UpdateAsync(agent));
         agent = (await agents.GetAsync(agent.Id))!;
-        var handler = new SysAiAgentDraftCommandHandler(agents);
+        var handler = new SysAiAgentDraftCommandHandler(agents, _mcp);
 
         await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo { Config = Config() }),
@@ -610,7 +846,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         agent.UpdateDetails("保留名称", "保留说明", "1");
         Assert.True(await agents.UpdateAsync(agent));
         agent = (await agents.GetAsync(agent.Id))!;
-        var handler = new SysAiAgentDraftCommandHandler(agents);
+        var handler = new SysAiAgentDraftCommandHandler(agents, _mcp);
 
         await handler.Handle(new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
         {
@@ -637,7 +873,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         draft.Id = ++_nextId;
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
-        var publisher = new PublishSysAiAgentCommandHandler(agents, Prompts(), Models(), _time, Knowledge());
+        var publisher = new PublishSysAiAgentCommandHandler(agents, Prompts(), Models(), _time, _mcp, Knowledge());
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
             publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1),
@@ -655,7 +891,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         target.Id = ++_nextId;
         await agents.AddVersionAsync(target);
         await agents.ReplaceKnowledgeRefsAsync(target.Id, [700]);
-        var handler = new GetSysAiAgentVersionCompareQueryHandler(_fsql, _knowledge);
+        var handler = new GetSysAiAgentVersionCompareQueryHandler(_fsql, _knowledge, _mcp);
 
         var result = await handler.Handle(new GetSysAiAgentVersionCompareQuery(source.Id, target.Id),
             CancellationToken.None);
@@ -681,15 +917,18 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             draft.Id = ++_nextId;
             await agents.AddVersionAsync(draft);
             await agents.ReplaceKnowledgeRefsAsync(draft.Id, [700]);
+            var mcpStore = new AiAgentMcpStore(uow.Orm, new SnowflakeIdGenerator());
+            await mcpStore.ReplaceServerRefsAsync(draft.Id, [9001]);
             draftId = draft.Id;
 
-            await new DiscardSysAiAgentDraftCommandHandler(agents).Handle(
+            await new DiscardSysAiAgentDraftCommandHandler(agents, mcpStore).Handle(
                 new DiscardSysAiAgentDraftCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None);
             uow.Commit();
         }
 
         Assert.Null(await Agents().GetVersionAsync(draftId));
         Assert.Empty(await _fsql.Select<AgentKnowledgeRef>().Where(a => a.AgentVersionId == draftId).ToListAsync());
+        Assert.Empty(await _fsql.Select<SysAiAgentMcpRef>().Where(a => a.AgentVersionId == draftId).ToListAsync());
         Assert.Equal(SysAiAgentVersion.Published, (await Agents().GetVersionAsync(published.Id))!.Status);
         Assert.Equal(originalAgentVersion + 1, (await Agents().GetAsync(published.AgentId))!.Version);
     }
@@ -707,6 +946,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         draft.Id = ++_nextId;
         await setupAgents.AddVersionAsync(draft);
         await setupAgents.ReplaceKnowledgeRefsAsync(draft.Id, [700]);
+        await ReplaceMcpRefsAsync(draft.Id);
         await _fsql.Update<SysAiAgentVersion>().Set(v => v.Version, 2)
             .Where(v => v.Id == draft.Id).ExecuteAffrowsAsync();
 
@@ -717,7 +957,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             var agent = (await agents.GetAsync(published.AgentId))!;
 
             await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
-                new DiscardSysAiAgentDraftCommandHandler(agents).Handle(
+                new DiscardSysAiAgentDraftCommandHandler(agents, new AiAgentMcpStore(uow.Orm, new SnowflakeIdGenerator())).Handle(
                     new DiscardSysAiAgentDraftCommand(agent.Id, draft.Id, 1), CancellationToken.None).AsTask());
         }
 
@@ -725,6 +965,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         Assert.Equal(originalAgentVersion, (await Agents().GetAsync(published.AgentId))!.Version);
         Assert.Equal([700], await _fsql.Select<AgentKnowledgeRef>().Where(a => a.AgentVersionId == draft.Id)
             .ToListAsync(a => a.KnowledgeId));
+        Assert.Equal([9001], await _fsql.Select<SysAiAgentMcpRef>().Where(a => a.AgentVersionId == draft.Id)
+            .ToListAsync(a => a.McpServerId));
     }
 
     [Fact]
@@ -753,7 +995,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
 
         await handler.Handle(new ArchiveSysAiAgentCommand(agent.Id, published.Id, published.Version ?? 1),
             CancellationToken.None);
-        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge);
+        var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
 
         Assert.Null(await runtime.GetAsync(agent.Id));
         Assert.Equal(SysAiAgentVersion.Archived, (await agents.GetVersionAsync(published.Id))!.Status);
@@ -786,7 +1028,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         second.Id = 2;
         await _fsql.Insert(first).ExecuteAffrowsAsync();
         await _fsql.Insert(second).ExecuteAffrowsAsync();
-        var handler = new GetSysAiAgentVersionCompareQueryHandler(_fsql, _knowledge);
+        var handler = new GetSysAiAgentVersionCompareQueryHandler(_fsql, _knowledge, _mcp);
 
         await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new GetSysAiAgentVersionCompareQuery(1, 2), CancellationToken.None).AsTask());

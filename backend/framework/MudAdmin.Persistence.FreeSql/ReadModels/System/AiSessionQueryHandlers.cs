@@ -13,11 +13,12 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetAiSessionListQueryHandler(IAiChatSessionStore sessionStore, ICurrentUser currentUser)
     : IQueryHandler<GetAiSessionListQuery, PageResult<AiSessionSummaryItem>>
 {
-    public ValueTask<PageResult<AiSessionSummaryItem>> Handle(GetAiSessionListQuery query, CancellationToken ct)
+    public ValueTask<PageResult<AiSessionSummaryItem>> Handle(GetAiSessionListQuery query,
+        CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法读取会话列表");
         return new ValueTask<PageResult<AiSessionSummaryItem>>(
-            sessionStore.ListAsync(userId, query.PageNum, query.PageSize, ct));
+            sessionStore.ListAsync(userId, query.PageNum, query.PageSize, cancellationToken));
     }
 }
 
@@ -28,7 +29,8 @@ public sealed class GetAiSessionTurnsQueryHandler(
     IEnumerable<IAiCitationAccessChecker> citationCheckers)
     : IQueryHandler<GetAiSessionTurnsQuery, AiSessionTurnsResult>
 {
-    public async ValueTask<AiSessionTurnsResult> Handle(GetAiSessionTurnsQuery query, CancellationToken ct)
+    public async ValueTask<AiSessionTurnsResult> Handle(GetAiSessionTurnsQuery query,
+        CancellationToken cancellationToken)
     {
         var sessionId = query.SessionId?.Trim();
         if (!AiSessionKeys.IsValid(sessionId))
@@ -37,7 +39,7 @@ public sealed class GetAiSessionTurnsQueryHandler(
         }
 
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法读取会话");
-        var result = await sessionStore.GetTurnsAsync(userId, sessionId!, query.BeforeSeq, query.Limit, ct);
+        var result = await sessionStore.GetTurnsAsync(userId, sessionId!, query.BeforeSeq, query.Limit, cancellationToken);
         var checker = citationCheckers.LastOrDefault();
         if (checker is null)
         {
@@ -51,7 +53,7 @@ public sealed class GetAiSessionTurnsQueryHandler(
         foreach (var turn in result.Turns)
         {
             var citations = turn.Citations is { Count: > 0 }
-                ? await checker.FilterAsync(userId, result.AgentId, result.AgentVersionId, turn.Citations, ct)
+                ? await checker.FilterAsync(userId, result.AgentId, result.AgentVersionId, turn.Citations, cancellationToken)
                 : [];
             turns.Add(turn with { Citations = citations.Count > 0 ? citations : null });
         }

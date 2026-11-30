@@ -96,7 +96,7 @@ public sealed partial class ModuleSeedSynchronizer
         return includeDemo ? bundles : StripDemo(bundles);
     }
 
-    private static IReadOnlyList<SeedBundle> StripDemo(IReadOnlyList<SeedBundle> bundles)
+    private static List<SeedBundle> StripDemo(IReadOnlyList<SeedBundle> bundles)
         => bundles
             .Select(bundle =>
             {

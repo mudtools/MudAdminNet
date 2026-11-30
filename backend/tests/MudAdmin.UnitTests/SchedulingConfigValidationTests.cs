@@ -149,7 +149,7 @@ public class SchedulingConfigValidationTests
         Assert.Equal(TimeSpan.FromSeconds(expectedInterval), capturedInterval);
     }
 
-    private class RetryProbeJob : MudAdminJob
+    private sealed class RetryProbeJob : MudAdminJob
     {
         public RetryProbeJob(IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter)
             : base(NullLogger<RetryProbeJob>.Instance, retryPolicy, jobLogWriter)

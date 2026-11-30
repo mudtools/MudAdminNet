@@ -10,6 +10,8 @@ const api = vi.hoisted(() => ({
   aiAgentSaveDraft: vi.fn(),
   aiAgentUpdateDraft: vi.fn(),
   aiAgentVersionInfo: vi.fn(),
+  aiKnowledgeList: vi.fn(),
+  aiMcpServerList: vi.fn(),
   aiModelList: vi.fn(),
   aiPromptList: vi.fn(),
   getAiToolList: vi.fn(),
@@ -27,6 +29,12 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('@/api/ai/agent', () => api);
+vi.mock('@/api/ai/knowledge', () => ({
+  aiKnowledgeList: api.aiKnowledgeList,
+}));
+vi.mock('@/api/ai/mcp-server', () => ({
+  aiMcpServerList: api.aiMcpServerList,
+}));
 vi.mock('@/api/ai/model', () => ({ aiModelList: api.aiModelList }));
 vi.mock('@/api/ai/prompt', () => ({ aiPromptList: api.aiPromptList }));
 vi.mock('@/api/ai/tool', () => ({ getAiToolList: api.getAiToolList }));
@@ -92,8 +100,8 @@ const configJson = JSON.stringify({
   modelKey: 'chat-main',
   prompt: { promptKey: 'system.assistant', version: 1 },
   knowledge: { ids: ['700'], recall: 'always', topK: 3, threshold: 0.4 },
-  skills: { mcpServerIds: ['mcp-docs'], toolNames: ['search'] },
-  basic: { backgroundImg: '/background.png', webSearch: true },
+  skills: { mcpServerIds: ['9001'], toolNames: ['search'] },
+  basic: { backgroundImg: '/background.png' },
 });
 
 beforeEach(() => {
@@ -102,6 +110,8 @@ beforeEach(() => {
   state.modalApi.getData.mockReturnValue({ agentId: 'agent-1' });
   api.aiModelList.mockResolvedValue({ rows: [] });
   api.aiPromptList.mockResolvedValue({ rows: [] });
+  api.aiKnowledgeList.mockResolvedValue({ rows: [] });
+  api.aiMcpServerList.mockResolvedValue({ rows: [] });
   api.getAiToolList.mockResolvedValue({ items: [] });
   api.aiAgentConfigSchema.mockResolvedValue({ properties: {} });
   api.aiAgentInfo.mockResolvedValue({
@@ -116,6 +126,7 @@ beforeEach(() => {
     configJson,
     id: 'draft-1',
     knowledgeIds: ['700'],
+    mcpServerIds: ['9001'],
     version: 3,
   });
   api.aiAgentUpdateDraft.mockResolvedValue({
@@ -149,7 +160,7 @@ describe('智能体草稿编辑', () => {
       backgroundImg: '/background.png',
       description: '保留说明',
       knowledgeIds: ['700'],
-      mcpServerIds: ['mcp-docs'],
+      mcpServerIds: ['9001'],
       name: '知识助手',
       status: '1',
     });
@@ -162,7 +173,7 @@ describe('智能体草稿编辑', () => {
         config: expect.objectContaining({
           basic: expect.objectContaining({ backgroundImg: '/background.png' }),
           knowledge: expect.objectContaining({ ids: ['700'] }),
-          skills: expect.objectContaining({ mcpServerIds: ['mcp-docs'] }),
+          skills: expect.objectContaining({ mcpServerIds: ['9001'] }),
         }),
         description: '保留说明',
         name: '知识助手',
@@ -170,6 +181,66 @@ describe('智能体草稿编辑', () => {
         version: 7,
       }),
     );
+  });
+
+  it('读取启用知识库并保留已有不可用引用', async () => {
+    api.aiKnowledgeList.mockResolvedValue({
+      rows: [{ id: '701', name: '产品知识' }],
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+
+    expect(api.aiKnowledgeList).toHaveBeenCalledWith({
+      pageSize: 200,
+      status: '0',
+    });
+    expect((wrapper.vm as any).knowledgeOptions).toEqual([
+      { label: '产品知识', value: '701' },
+      { label: '知识库 #700（不可用）', value: '700' },
+    ]);
+  });
+
+  it('读取启用 MCP 服务并按字符串 ID 去重不可用引用', async () => {
+    api.aiMcpServerList.mockResolvedValue({
+      rows: [
+        {
+          id: 9001,
+          name: 'docs',
+          endpoint: 'http://127.0.0.1:5100/mcp',
+        },
+        {
+          id: '9001',
+          name: '重复服务',
+          endpoint: 'http://127.0.0.1:5101/mcp',
+        },
+      ],
+    });
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson,
+      id: 'draft-1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001', '9002', '9002'],
+      version: 3,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+
+    expect(api.aiMcpServerList).toHaveBeenCalledWith({
+      pageSize: 200,
+      status: '0',
+    });
+    expect((wrapper.vm as any).mcpServerOptions).toEqual([
+      {
+        label: 'docs（http://127.0.0.1:5100/mcp）',
+        value: '9001',
+      },
+      { label: 'MCP 服务 #9002（不可用）', value: '9002' },
+    ]);
+    expect((wrapper.vm as any).formData.mcpServerIds).toEqual([
+      '9001',
+      '9002',
+      '9002',
+    ]);
   });
 
   it('切换提示词后清除旧版本并在保存报文中使用最新版本', async () => {
@@ -202,23 +273,51 @@ describe('智能体草稿编辑', () => {
     );
   });
 
-  it.each([undefined, '{'])('空或损坏配置 %s 不得清空父资产字段', (json) => {
-    const wrapper = mountModal();
-    (wrapper.vm as any).formData = {
-      ...(wrapper.vm as any).formData,
-      agentKey: 'knowledge-assistant',
-      description: '保留说明',
-      name: '知识助手',
-      status: '1',
-    };
+  it.each([undefined, '{', 'null'])(
+    '空或损坏配置 %s 不得清空父资产与关系字段',
+    async (json) => {
+      api.aiAgentVersionInfo.mockResolvedValue({
+        configJson: json,
+        id: 'draft-1',
+        knowledgeIds: ['701'],
+        mcpServerIds: ['9002'],
+        version: 3,
+      });
+      const wrapper = mountModal();
+      await state.modalOptions.onOpenChange(true);
 
-    (wrapper.vm as any).applyConfig(json);
+      expect((wrapper.vm as any).formData).toMatchObject({
+        agentKey: 'knowledge-assistant',
+        description: '保留说明',
+        knowledgeIds: ['701'],
+        mcpServerIds: ['9002'],
+        name: '知识助手',
+        status: '1',
+      });
+
+      await (wrapper.vm as any).handleConfirm();
+      expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            knowledge: expect.objectContaining({ ids: ['701'] }),
+            skills: expect.objectContaining({ mcpServerIds: ['9002'] }),
+          }),
+          knowledgeIds: ['701'],
+        }),
+      );
+    },
+  );
+
+  it('配置缺失且未传关系参数时保留当前关联，避免误解绑', () => {
+    const wrapper = mountModal();
+    (wrapper.vm as any).formData.knowledgeIds = ['700'];
+    (wrapper.vm as any).formData.mcpServerIds = ['9001'];
+
+    (wrapper.vm as any).applyConfig(undefined);
 
     expect((wrapper.vm as any).formData).toMatchObject({
-      agentKey: 'knowledge-assistant',
-      description: '保留说明',
-      name: '知识助手',
-      status: '1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001'],
     });
   });
 

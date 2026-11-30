@@ -237,7 +237,7 @@ public sealed class WorkflowFormDeclarativeControlTests
         "{\"type\":\"inputNumber\",\"field\":\"amount\",\"title\":\"金额\"}," +
         "{\"type\":\"input\",\"field\":\"memo\",\"title\":\"行说明\",\"validate\":[{\"required\":true}]}]}}]}";
 
-    private static List<object?> Rows(params Dictionary<string, object?>[] rows)
+    private static List<object?> Rows(params Dictionary<string, object?>?[] rows)
         => rows.Select(row => (object?)row).ToList();
 
     [Fact]

@@ -38,7 +38,7 @@ public class AiAttachmentContentLoaderTests
             => ExtractAsync(content, fileName, ct);
     }
 
-    private static IStoredFileReader Reader(long? ownerId, byte[]? content = null, string? contentType = null,
+    private static StubFileReader Reader(long? ownerId, byte[]? content = null, string? contentType = null,
         string? fileName = "a.txt")
         => new StubFileReader(new StoredFileContent(content ?? TextBytes, contentType, fileName, ownerId));
 

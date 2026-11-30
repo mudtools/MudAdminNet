@@ -49,8 +49,8 @@ public sealed class DemoDataSeederTests : IDisposable
     public async Task 导入演示组织与账号应幂等且写入标记()
     {
         var first = await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
-        var users = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
-        await _seeder.MarkAppliedAsync(_fsql, true, CancellationToken.None);
+        var users = await DemoDataSeeder.SeedUsersAsync(_fsql, CancellationToken.None);
+        await DemoDataSeeder.MarkAppliedAsync(_fsql, true, CancellationToken.None);
 
         Assert.Equal(7, first.Depts);
         Assert.Equal(3, first.Posts);
@@ -59,7 +59,7 @@ public sealed class DemoDataSeederTests : IDisposable
         Assert.Equal(2, users);
 
         var second = await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
-        var secondUsers = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
+        var secondUsers = await DemoDataSeeder.SeedUsersAsync(_fsql, CancellationToken.None);
 
         Assert.Equal(new DemoDataSeeder.DemoOrganizationResult(0, 0, 0, 0), second);
         Assert.Equal(0, secondUsers);
@@ -79,7 +79,7 @@ public sealed class DemoDataSeederTests : IDisposable
     [Fact]
     public async Task 关闭演示时应写入false标记()
     {
-        await _seeder.MarkAppliedAsync(_fsql, false, CancellationToken.None);
+        await DemoDataSeeder.MarkAppliedAsync(_fsql, false, CancellationToken.None);
 
         var flag = await _fsql.Select<SysConfig>()
             .Where(config => config.ConfigKey == InstallSeedData.DemoDataKey)
@@ -119,7 +119,7 @@ public sealed class DemoDataSeederTests : IDisposable
     public async Task 演示行被逻辑删除后重新导入应恢复()
     {
         await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
-        await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
+        await DemoDataSeeder.SeedUsersAsync(_fsql, CancellationToken.None);
 
         var deptId = InstallSeedData.Depts.First(dept => dept.Demo).Id;
         var postId = InstallSeedData.Posts.First(post => post.Demo).Id;
@@ -140,7 +140,7 @@ public sealed class DemoDataSeederTests : IDisposable
 
         // 再次显式导入：应恢复删除的演示行，而不是固定主键重复插入
         var second = await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
-        var secondUsers = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
+        var secondUsers = await DemoDataSeeder.SeedUsersAsync(_fsql, CancellationToken.None);
 
         Assert.Equal(1, second.Depts);
         Assert.Equal(1, second.Posts);
@@ -267,7 +267,8 @@ public sealed class DemoDataSeederTests : IDisposable
         await firstCommitEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var second = secondService.ImportAsync(CancellationToken.None);
 
-        var early = await Task.WhenAny(secondCommitEntered.Task, Task.Delay(100));
+        using var timeoutSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        var early = await Task.WhenAny(secondCommitEntered.Task, Task.Delay(100, timeoutSource.Token));
         Assert.NotSame(secondCommitEntered.Task, early);
 
         releaseFirstCommit.SetResult();

@@ -7,6 +7,7 @@ public sealed record AiToolItem(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("description")] string Description,
     [property: JsonPropertyName("source")] string Source,
+    [property: JsonPropertyName("toolKey")] string ToolKey,
     [property: JsonPropertyName("requiresGrant")] bool RequiresGrant,
     [property: JsonPropertyName("roleIds")] IReadOnlyList<long> RoleIds);
 
@@ -22,5 +23,5 @@ public sealed record AiToolListResult(
 
 /// <summary>保存工具授权请求（PUT /ai/tool/grant；覆盖式：可见角色 = 给定集合）</summary>
 public sealed record AiToolGrantRequest(
-    [property: JsonPropertyName("toolName")] string ToolName,
+    [property: JsonPropertyName("toolKey")] string ToolKey,
     [property: JsonPropertyName("roleIds")] IReadOnlyList<long>? RoleIds);

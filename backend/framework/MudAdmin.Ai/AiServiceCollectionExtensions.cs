@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;
@@ -35,10 +36,11 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolCatalog>(provider => provider.GetRequiredService<AiToolCatalog>());
         // 对话附件装载（ADR-08）：读原文件 + 归属校验 + 文档文本抽取；依赖 Documents 的抽取端口
         services.AddScoped<IAiAttachmentContentLoader, AiAttachmentContentLoader>();
-        // 外部 MCP 工具（MCP 客户端）：未配置 Ai:McpServers 时零开销；连接失败只告警
+        // 外部 MCP 工具：Singleton 持有逐服务缓存，每次发现时创建作用域读取数据库服务目录
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<IMcpClientToolSource, McpClientToolSource>();
+        services.AddScoped<IMcpServerProbe, McpServerProbe>();
         // E-7 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript）
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
         // E-6 内容掩码：默认直通；Web 宿主在 AddMudAdminSensitiveTerms 中覆盖为真实实现

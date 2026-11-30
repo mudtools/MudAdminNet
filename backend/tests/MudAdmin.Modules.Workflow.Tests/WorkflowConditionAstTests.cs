@@ -10,6 +10,8 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// <summary>condition-v1 AST 的解析、类型化求值、序列化与安全限制。</summary>
 public sealed class WorkflowConditionAstTests
 {
+    private static readonly string[] DateRangeValues = ["2026-02-01", "2026-02-28"];
+
     [Fact]
     public void 单比较与WorkflowCondition分派()
     {
@@ -105,7 +107,7 @@ public sealed class WorkflowConditionAstTests
     [InlineData("notBetween", false)]
     public void 日期区间运算(string op, bool expected)
     {
-        var value = WorkflowConditionValue.FromObject(new[] { "2026-02-01", "2026-02-28" });
+        var value = WorkflowConditionValue.FromObject(DateRangeValues);
         Assert.Equal(WorkflowConditionValueKind.Text, value.Items[0].Kind);
         Assert.Equal(WorkflowConditionValueKind.Text, value.Items[1].Kind);
         Assert.Equal(expected, WorkflowConditionAst.Parse(Envelope(Compare("formData.range", op,

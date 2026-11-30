@@ -4,6 +4,8 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>MudAdmin.Modules.AiKnowledge.Tests</RootNamespace>
     <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+    <!-- 系统事件（LoginInfo/OperLog）与 DomainEventObserved 的消费者在 Platform，测试工程不引用该适配器，MSG0005 属预期误报 -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,10 +21,15 @@
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
     <PackageReference Include="FreeSql.Provider.SqliteCore" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="IdGen" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\MudAdmin.Modules.AiKnowledge.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Domain\MudAdmin.Domain.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform\MudAdmin.Platform.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />

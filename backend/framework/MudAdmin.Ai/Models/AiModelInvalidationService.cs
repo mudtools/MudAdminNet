@@ -48,7 +48,7 @@ public sealed partial class AiModelInvalidationService(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task OnRedisReconnectedAsync(CancellationToken cancellationToken) => SubscribeAsync(cancellationToken);
+    public Task OnRedisReconnectedAsync(CancellationToken ct) => SubscribeAsync(ct);
 
     private async Task SubscribeAsync(CancellationToken cancellationToken)
     {

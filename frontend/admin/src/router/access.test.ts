@@ -83,6 +83,11 @@ describe('backMenuToVbenMenu', () => {
     expect(componentViews).toHaveProperty('system/module-seed/index.vue');
   });
 
+  it('AI 知识库与 MCP 菜单应映射到正式页面', () => {
+    expect(componentViews).toHaveProperty('system/ai-knowledge/index.vue');
+    expect(componentViews).toHaveProperty('ai/mcp-server/index.vue');
+  });
+
   it('管理端视图注册表不得包含个人业务办理页', () => {
     expect(componentViews).toHaveProperty('workflow/task/allTaskWaiting.vue');
     for (const component of [
