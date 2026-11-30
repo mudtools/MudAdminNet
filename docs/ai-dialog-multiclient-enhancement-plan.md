@@ -247,6 +247,9 @@ packages/ai/
 - 静态路由 `/ai`（`MobileLayout` 子路由）+ 首页宫格 `ENTRY_DEFINITIONS['ai/dialog/index'] = { routeName:'ai', icon:'chat-o' }`；
 - 页面用 `mobile-ui`（Vant）+ `@mud/core/ai`，**不依赖** `@mud/ai`/antdv；
 - 菜单 `Mobile = true` 与页面同批上线（未实现就置 true 会让首页出现死入口并触发 `APP 入口未映射组件` 告警）。
+- 会话历史：左滑 `Popup` 列表（`useAiSessions` 分页 + 打开轮次 + 删除），打开历史前二次确认避免覆盖当前对话；
+- 附件：原生 `file input`（移动端直接唤起相机/相册）→ `useAiAttachments` 走 `/ai/attachment`，首次发送前 `Dialog.confirm` 做第三方发送同意（与 PC 共用服务端同意状态）；
+- 文本气泡 + 引用标签即可，不引 Markdown/高亮依赖（M4 首版不追求富文本）。
 
 ### 4.10 安全加固（D3，M4）
 
@@ -421,14 +424,15 @@ packages/ai/
 | M1 | `@mud/contracts/ai`（类型单一来源）；`@mud/core/ai`（`createAiApi`/`useAiChat`/`useAiSessions`/`useAiAttachments`，全部依赖注入）；admin hooks/model/api 迁出并删除 | `core` 19 个测试文件 146 用例通过（含对话状态机 14 个） |
 | M2 | 新建 `@mud/ai`（11 组件迁移 + `AiViewContext` 注入 + `AiDialog`/`AgentPicker`）；admin 页改为 `<Page><AiDialog/></Page>` + `platform.ts`；home 新增 `views/ai/dialog/index.vue`；`check-boundaries` 的 `pcPackages` 纳入 `@mud/ai` | `pnpm check`（边界/查重/API 漂移）、`pnpm typecheck`、`pnpm lint`（0 error）、`pnpm test:unit` 全绿 |
 | M3 | 首屏智能体卡片墙（多智能体才展示，单智能体直进对话，开场问题可直发）；`chat-header` 标题「AI 对话」；智能体配置页「适用端」列 + 草稿弹窗多选 | `@mud/ai` 组件单测通过；admin/home typecheck 通过 |
-| M4 | APP `views/ai/AiChatView.vue`（Vant + `@/adapters/mobile-ui`，复用 `@mud/core/ai`：流式/停止/降级/上下文重置/追问；纯文本气泡 + 引用标签，不引入 x-markdown/prismjs）；静态路由 `/ai`（`MobileLayout` 子路由）；`ENTRY_DEFINITIONS['ai/dialog/index']` 宫格映射（Vant `chat-o`）；业务域菜单 `Mobile=true`；深链别名 `/assistant`、`/ai/assistant/index`、`/ai/dialog/index` → `/ai`，白名单加 `ai` | APP 17 个测试文件全过（新增 `ai-chat-view.test.ts` 4 例）；`workspace-entries`/`deep-link` 各补 1 例；`pnpm typecheck`、`pnpm lint`(0 error)、`pnpm check` 全绿 |
+| M4 | APP `views/ai/AiChatView.vue`（Vant + `@/adapters/mobile-ui`，复用 `@mud/core/ai`：流式/停止/降级/上下文重置/追问；纯文本气泡 + 引用标签，不引入 x-markdown/prismjs）；静态路由 `/ai`（`MobileLayout` 子路由）；`ENTRY_DEFINITIONS['ai/dialog/index']` 宫格映射（Vant `chat-o`）；业务域菜单 `Mobile=true`；深链别名 `/assistant`、`/ai/assistant/index`、`/ai/dialog/index` → `/ai`，白名单加 `ai`；**会话历史抽屉**（`useAiSessions` 分页/打开/删除 + 切换确认）；**附件链路**（原生 file input → `useAiAttachments` → 首次发送同意 → 随轮次提交，失败 chip 可移除） | APP 17 个测试文件全过（`ai-chat-view.test.ts` 6 例：引导态/发送还原/停止/智能体切换/历史回填/附件发送）；`workspace-entries`/`deep-link` 各补 1 例；`pnpm typecheck`、`pnpm lint`(0 error)、`pnpm check`、`build:app:h5` 全绿 |
 | D3 | `ISystemDirectory` 增裁剪读端口（`GetScopedDeptsAsync`/`ListUsersInScopeAsync`，实现内复用数据权限扩展）；`AiBusinessToolService` 只走裁剪端口 + 权限码 `ai:chat:use` + 空范围返回空树；工具描述标注范围语义；`AiKnowledgeRetriever` 补公开资产口径注释 | `AiBusinessToolScopeTests` 3 例；`UnitTests` 1389 全绿 |
 
 ### 10.2 未完成（后续排期）
 
 | 项 | 状态 | 说明 |
 | --- | --- | --- |
-| APP 附件上传（图片/文档） | 待设计 | 当前 APP 对话仅文本；开放前需先定相机/相册选择、隐私同意弹窗与弱网上传进度，避免直接复用 PC 的 Uploader 语义 |
+| APP 附件上传（图片/文档） | 已完成 | 原生 `file input` + `useAiAttachments` + 首次同意弹窗；上传失败以红色 chip 保留可移除，不阻塞文本发送 |
+| APP 会话历史列表 | 已完成 | `Popup` 左滑抽屉：分页加载、点击回填轮次、删除确认；切换前二次确认 |
 | 已部署库的 `visible_domains` 列 | 自动 | `UseAutoSyncStructure(true)` 自动补列，默认值 `admin`（治理侧保守） |
 | 移动端/业务端"切换智能体"交互 | MVP 已可用 | APP 用 `Dialog.confirm`、home 用 `window.confirm`；后续可换 ActionSheet，接口 `platform.confirm` 已预留 |
-| APP 会话历史列表 | 待排期 | MVP 只有"新会话"；`@mud/core/ai` 的 `useAiSessions` 已可复用，需设计移动端抽屉/列表交互 |
+| APP 弱网上传进度/重试 | 待排期 | 当前只区分"上传中/成功/失败"，没有百分比与断点重试；10MB 上限内体验可接受 |
