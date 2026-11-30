@@ -87,6 +87,58 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task AI工具授权契约应使用稳定ToolKey()
+    {
+        var document = await LoadDocumentAsync();
+        var schemas = document["components"]?["schemas"] as JsonObject;
+        var requestProperties = schemas?["AiToolGrantRequest"]?["properties"] as JsonObject;
+        Assert.NotNull(requestProperties);
+        Assert.NotNull(requestProperties["toolKey"]);
+        Assert.Null(requestProperties["toolName"]);
+
+        var itemProperties = schemas?["AiToolItem"]?["properties"] as JsonObject;
+        Assert.NotNull(itemProperties);
+        Assert.NotNull(itemProperties["toolKey"]);
+    }
+
+    [Fact]
+    public async Task 智能体契约不得暴露未实现字段且选项应携带交互快照()
+    {
+        var document = await LoadDocumentAsync();
+        var schemas = document["components"]?["schemas"] as JsonObject;
+        var basic = schemas?["AiAgentBasicConfig"]?["properties"] as JsonObject;
+        var knowledge = schemas?["AiAgentKnowledgeConfig"]?["properties"] as JsonObject;
+        var agentOption = schemas?["AiAgentOption"]?["properties"] as JsonObject;
+        var runtime = schemas?["AiRuntimeInfo"]?["properties"] as JsonObject;
+
+        Assert.NotNull(basic);
+        Assert.NotNull(knowledge);
+        Assert.NotNull(agentOption);
+        Assert.NotNull(runtime);
+        Assert.Null(basic["webSearch"]);
+        Assert.Null(knowledge["rerankModelKey"]);
+        Assert.Null(runtime["multiAgent"]);
+        Assert.NotNull(agentOption["basic"]);
+    }
+
+    [Fact]
+    public async Task 智能体列表契约不得暴露配置或凭据()
+    {
+        var document = await LoadDocumentAsync();
+        var schemas = document["components"]?["schemas"] as JsonObject;
+        var properties = schemas?["SysAiAgentVo"]?["properties"] as JsonObject;
+        Assert.NotNull(properties);
+
+        Assert.Null(properties["config"]);
+        Assert.Null(properties["configJson"]);
+        Assert.DoesNotContain(properties.Select(pair => pair.Key), name =>
+            name.Contains("token", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("secret", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("header", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("apiKey", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task 消息盒子应暴露分页未读契约且已读请求不得接收用户身份()
     {
         var document = await LoadDocumentAsync();

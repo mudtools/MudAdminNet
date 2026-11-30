@@ -11,5 +11,5 @@ namespace MudAdmin.Application.Ai;
 /// 本层只保留契约，保持 Application 不依赖运行时工具装配。
 /// </para>
 /// </summary>
-public sealed record SaveAiToolGrantCommand(string ToolName, IReadOnlyList<long>? RoleIds)
+public sealed record SaveAiToolGrantCommand(string ToolKey, IReadOnlyList<long>? RoleIds)
     : ICommand<bool>, ITransactionalCommand;

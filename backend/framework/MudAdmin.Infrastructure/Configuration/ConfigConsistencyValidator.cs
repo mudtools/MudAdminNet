@@ -211,16 +211,7 @@ public static class ConfigConsistencyValidator
         // 9) XSS 清洗上限：不在此处与 Excel:MaxImportBytes 比较——导入是 multipart（本就不清洗），
         //    两者比较会在默认配置下永久告警（误报）。超限行为由 XssMiddleware 的按路径采样告警揭示。
 
-        // 10) AI：多智能体与专家路由同时开启时后者被静默忽略
-        if (configuration.GetValue("Ai:Enabled", false)
-            && configuration.GetValue("Ai:UseMultiAgent", false)
-            && configuration.GetValue("Ai:UseSpecialistRouting", false))
-        {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
-                "Ai:UseMultiAgent 与 Ai:UseSpecialistRouting 同时为 true：专家路由被静默忽略（多智能体优先）"));
-        }
-
-        // 10.1) AI：已启用但未开启列加密——模型密钥（sys_ai_model.api_key）会以明文落库
+        // 10) AI：已启用但未开启列加密——模型密钥（sys_ai_model.api_key）会以明文落库
         //       （docs/ai-config-remediation-plan.md §9.3；不阻断，保持"开发环境零依赖"体验）
         if (configuration.GetValue("Ai:Enabled", false)
             && !configuration.GetValue("Encryption:Enabled", false))
@@ -229,12 +220,13 @@ public static class ConfigConsistencyValidator
                 "Ai:Enabled=true 但 Encryption:Enabled=false：AI 模型密钥将以明文写入 sys_ai_model，生产环境必须开启列加密"));
         }
 
-        // 10.2) AI 知识库：M1 仅 BuiltIn；显式配置外部 provider 必须拒绝启动，不能静默回退
-        var vectorProvider = configuration.GetValue("Ai:VectorStore:Provider", AiVectorStoreOptions.BuiltIn);
-        if (!string.Equals(vectorProvider, AiVectorStoreOptions.BuiltIn, StringComparison.OrdinalIgnoreCase))
+        // 10.1) AI 知识库：外部向量提供程序必须一次性配齐连接信息，禁止静默回退
+        var vectorOptions = new AiVectorStoreOptions();
+        configuration.GetSection("Ai:VectorStore").Bind(vectorOptions);
+        var vectorError = vectorOptions.GetValidationError();
+        if (vectorError is not null)
         {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                $"Ai:VectorStore:Provider={vectorProvider} 尚未提供适配器，请使用 BuiltIn"));
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error, vectorError));
         }
 
         var rag = configuration.GetSection("Ai:Rag");

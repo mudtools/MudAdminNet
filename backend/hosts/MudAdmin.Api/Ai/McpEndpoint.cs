@@ -1,8 +1,15 @@
+using System.Globalization;
+using System.Security.Claims;
 using System.Text.Json;
+
+using Microsoft.AspNetCore.Authorization;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+
+using MudAdmin.Api.Contracts.Models;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Api.Ai;
 
@@ -13,7 +20,7 @@ namespace MudAdmin.Api.Ai;
 /// 会话语义：
 /// <list type="bullet">
 /// <item>initialize（无会话头）→ 新建会话并回写 <c>Mcp-Session-Id</c> 响应头；</item>
-/// <item>携带会话头 → 复用同一 transport/server（空闲 30 分钟回收）；未知会话返回 404；</item>
+/// <item>携带会话头 → 仅会话所属登录用户可复用同一 transport/server（空闲 30 分钟回收）；未知或跨用户会话返回 404；</item>
 /// <item>无会话头的非 initialize 请求 → 一次性无状态处理（兼容简单客户端/探针）；</item>
 /// <item>DELETE /mcp → 终止会话，返回 204。</item>
 /// </list>
@@ -39,6 +46,13 @@ public static class McpEndpoint
     private static async Task HandlePostAsync(HttpContext context, McpSessionStore sessions,
         McpToolsetFactory toolset, ILoggerFactory loggerFactory)
     {
+        if (!TryGetUserId(context.User, out var userId)
+            || context.Items[TokenConstants.LoginUserKey] is not LoginUser loginUser)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
         if (!context.Request.HasJsonContentType())
         {
             context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
@@ -86,7 +100,7 @@ public static class McpEndpoint
         var sessionId = context.Request.Headers[McpSessionStore.SessionHeader].ToString();
         if (!string.IsNullOrWhiteSpace(sessionId))
         {
-            var existing = sessions.Get(sessionId);
+            var existing = sessions.Get(sessionId, userId);
             if (existing is null)
             {
                 // 会话已过期/不存在：按规范让客户端重新 initialize
@@ -94,28 +108,95 @@ public static class McpEndpoint
                 return;
             }
 
-            await WriteSessionResponseAsync(existing, message, context, timeout.Token);
+            if (!await WriteSessionResponseAsync(existing, message, context, timeout.Token))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+            }
             return;
         }
 
-        var options = toolset.Create(context.RequestServices);
         if (string.Equals(method, "initialize", StringComparison.Ordinal))
         {
-            var created = sessions.Create(options);
-            context.Response.Headers[McpSessionStore.SessionHeader] = created.Id;
-            await WriteSessionResponseAsync(created, message, context, timeout.Token);
+            if (!IsValidInitialize(raw))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            McpSessionStore.SessionEntry created;
+            try
+            {
+                created = await sessions.Create(loginUser, timeout.Token);
+            }
+            catch (McpSessionLimitException)
+            {
+                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return;
+            }
+            context.Response.OnStarting(() =>
+            {
+                context.Response.Headers[McpSessionStore.SessionHeader] = created.Id;
+                return Task.CompletedTask;
+            });
+            try
+            {
+                if (!await WriteSessionResponseAsync(created, message, context, timeout.Token))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    await sessions.RemoveAsync(created.Id, userId);
+                }
+            }
+            catch
+            {
+                await sessions.RemoveAsync(created.Id, userId);
+                throw;
+            }
             return;
         }
 
         // 兼容模式：无会话头的非 initialize 请求一次性处理，不建立会话
+        var options = toolset.Create(context.RequestServices, loginUser);
         await WriteTransientResponseAsync(options, message, context, loggerFactory, timeout.Token);
+    }
+
+    private static bool IsValidInitialize(string raw)
+    {
+        using var document = JsonDocument.Parse(raw);
+        var root = document.RootElement;
+        return root.TryGetProperty("params", out var parameters)
+               && parameters.ValueKind == JsonValueKind.Object
+               && parameters.TryGetProperty("protocolVersion", out var protocolVersion)
+               && protocolVersion.ValueKind == JsonValueKind.String
+               && !string.IsNullOrWhiteSpace(protocolVersion.GetString())
+               && parameters.TryGetProperty("capabilities", out var capabilities)
+               && capabilities.ValueKind == JsonValueKind.Object
+               && parameters.TryGetProperty("clientInfo", out var clientInfo)
+               && clientInfo.ValueKind == JsonValueKind.Object
+               && clientInfo.TryGetProperty("name", out var name)
+               && name.ValueKind == JsonValueKind.String
+               && !string.IsNullOrWhiteSpace(name.GetString())
+               && clientInfo.TryGetProperty("version", out var version)
+               && version.ValueKind == JsonValueKind.String
+               && !string.IsNullOrWhiteSpace(version.GetString());
     }
 
     private static async Task HandleDeleteAsync(HttpContext context, McpSessionStore sessions)
     {
+        if (!TryGetUserId(context.User, out var userId))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
         var sessionId = context.Request.Headers[McpSessionStore.SessionHeader].ToString();
-        var removed = await sessions.RemoveAsync(sessionId);
+        var removed = await sessions.RemoveAsync(sessionId, userId);
         context.Response.StatusCode = removed ? StatusCodes.Status204NoContent : StatusCodes.Status404NotFound;
+    }
+
+    private static bool TryGetUserId(ClaimsPrincipal user, out long userId)
+    {
+        userId = 0;
+        var value = user.FindFirst(TokenConstants.UserIdClaim)?.Value;
+        return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out userId) && userId > 0;
     }
 
     /// <summary>MCP 不使用 GET（服务端主动推送流未启用）</summary>
@@ -127,14 +208,19 @@ public static class McpEndpoint
         }, statusCode: StatusCodes.Status405MethodNotAllowed);
 
     /// <summary>在会话上处理一次请求（同一会话串行写入）</summary>
-    private static async Task WriteSessionResponseAsync(McpSessionStore.SessionEntry entry, JsonRpcMessage message,
-        HttpContext context, CancellationToken ct)
+    private static async Task<bool> WriteSessionResponseAsync(McpSessionStore.SessionEntry entry,
+        JsonRpcMessage message, HttpContext context, CancellationToken ct)
     {
         await entry.Gate.WaitAsync(ct);
         try
         {
+            if (entry.IsDisposed)
+            {
+                return false;
+            }
             entry.LastAccessTicks = Environment.TickCount64;
             await WriteResponseAsync(entry.Transport, message, context, ct);
+            return true;
         }
         finally
         {
@@ -148,7 +234,7 @@ public static class McpEndpoint
     {
         var transport = new StreamableHttpServerTransport(loggerFactory) { Stateless = true };
         var server = McpServer.Create(transport, options, loggerFactory, context.RequestServices);
-        _ = server.RunAsync(ct);
+        var runTask = server.RunAsync(ct);
 
         try
         {
@@ -156,7 +242,20 @@ public static class McpEndpoint
         }
         finally
         {
-            await transport.DisposeAsync();
+            try
+            {
+                await transport.DisposeAsync();
+            }
+            finally
+            {
+                try
+                {
+                    await runTask;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                }
+            }
         }
     }
 

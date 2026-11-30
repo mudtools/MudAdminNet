@@ -2,6 +2,9 @@ using System.Reflection;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+using Microsoft.Extensions.Options;
 
 using FluentValidation;
 
@@ -24,10 +27,24 @@ public static class AiKnowledgeModule
         services.Configure<AiRagOptions>(configuration.GetSection("Ai:Rag"));
         services.AddOptions<AiVectorStoreOptions>()
             .Bind(configuration.GetSection("Ai:VectorStore"))
-            .Validate(value => string.Equals(value.Provider, AiVectorStoreOptions.BuiltIn, StringComparison.OrdinalIgnoreCase),
-                "当前仅支持 BuiltIn 向量存储")
+            .Validate(value => value.GetValidationError() is null, "Ai:VectorStore 配置无效，请检查 Provider、集合前缀与外部连接配置")
             .ValidateOnStart();
-        services.AddScoped<IVectorStore, BuiltInVectorStore>();
+        services.AddHttpClient(QdrantVectorStore.HttpClientName)
+            .ConfigureHttpClient((services, client) =>
+            {
+                var options = services.GetRequiredService<IOptions<AiVectorStoreOptions>>().Value;
+                if (Uri.TryCreate(options.QdrantEndpoint, UriKind.Absolute, out var endpoint))
+                {
+                    client.BaseAddress = new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/");
+                    client.Timeout = TimeSpan.FromSeconds(30);
+                }
+            });
+        services.AddKeyedScoped<IVectorStore, BuiltInVectorStore>(AiVectorStoreOptions.BuiltIn);
+        services.AddKeyedScoped<IVectorStore, PgVectorVectorStore>(AiVectorStoreOptions.PgVector);
+        services.AddKeyedScoped<IVectorStore, QdrantVectorStore>(AiVectorStoreOptions.Qdrant);
+        services.AddScoped<IAiVectorStoreResolver, AiVectorStoreResolver>();
+        services.AddHealthChecks().AddCheck<AiVectorStoreHealthCheck>("vectorstore", tags: ["ready", "vectorstore"]);
+        services.AddScoped<AiKnowledgeVectorSynchronizer>();
         services.AddScoped<AiKnowledgeIndexer>();
         services.AddScoped<IKnowledgeRetriever, AiKnowledgeRetriever>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();

@@ -14,8 +14,13 @@ import ChatMessageItem from './chat-message-item.vue';
 
 const props = defineProps<{
   attachmentUrl?: (ossId: string) => string | undefined;
+  backgroundImg?: null | string;
   canManageModels: boolean;
+  commands?: null | string[];
   messages: AiChatBubble[];
+  openQuestions?: null | string[];
+  openScript?: null | string;
+  recommendedQuestions?: string[];
   streaming: boolean;
   tools: string[];
 }>();
@@ -25,6 +30,7 @@ const emit = defineEmits<{
   editResend: [id: string, content: string];
   openCitation: [citation: NonNullable<AiChatBubble['citations']>[number]];
   regenerate: [];
+  sendText: [text: string];
 }>();
 
 const scrollRef = ref<HTMLElement>();
@@ -36,6 +42,42 @@ const showBackToLatest = ref(false);
 const lastUserId = computed(
   () => [...props.messages].reverse().find((item) => item.role === 'user')?.id,
 );
+
+const questions = computed(() => [
+  ...new Set(
+    (props.openQuestions ?? [])
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0),
+  ),
+]);
+
+const commands = computed(() => [
+  ...new Set(
+    (props.commands ?? [])
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0),
+  ),
+]);
+
+const backgroundStyle = computed(() => {
+  const value = props.backgroundImg?.trim();
+  if (!value) {
+    return undefined;
+  }
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return undefined;
+    }
+    return {
+      backgroundImage: `linear-gradient(rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.88)), url("${url.href}")`,
+      backgroundPosition: 'center',
+      backgroundSize: 'cover',
+    };
+  } catch {
+    return undefined;
+  }
+});
 
 async function scrollToBottom() {
   autoFollow.value = true;
@@ -87,16 +129,49 @@ defineExpose({ scrollToBottom });
       aria-relevant="additions text"
       class="bg-card h-full min-h-0 overflow-y-auto rounded-lg p-4"
       role="log"
+      :style="backgroundStyle"
       @scroll.passive="handleScroll"
     >
       <div v-if="messages.length === 0" class="py-16">
-        <Empty description="开始一段对话吧">
+        <Empty>
           <template #image>
             <MessageOutlined class="text-muted-foreground text-6xl" />
           </template>
           <div
+            class="text-muted-foreground mx-auto mt-3 max-w-[640px] text-sm leading-6 whitespace-pre-wrap"
+          >
+            {{ openScript?.trim() || '开始一段对话吧' }}
+          </div>
+          <div
+            v-if="questions.length"
+            class="mt-4 flex flex-wrap justify-center gap-2"
+          >
+            <Button
+              v-for="question of questions"
+              :key="question"
+              size="small"
+              @click="emit('sendText', question)"
+            >
+              {{ question }}
+            </Button>
+          </div>
+          <div
+            v-if="commands.length"
+            class="mt-3 flex flex-wrap justify-center gap-2"
+          >
+            <Button
+              v-for="command of commands"
+              :key="command"
+              size="small"
+              type="dashed"
+              @click="emit('sendText', command)"
+            >
+              {{ command }}
+            </Button>
+          </div>
+          <div
             v-if="tools.length"
-            class="mt-2 flex flex-wrap justify-center gap-1"
+            class="mt-4 flex flex-wrap justify-center gap-1"
           >
             <Tag v-for="tool of tools" :key="tool">{{ tool }}</Tag>
           </div>
@@ -124,6 +199,20 @@ defineExpose({ scrollToBottom });
           @open-citation="(citation) => emit('openCitation', citation)"
           @regenerate="emit('regenerate')"
         />
+        <div
+          v-if="!streaming && recommendedQuestions?.length"
+          class="mt-1 flex flex-wrap gap-2"
+        >
+          <Button
+            v-for="question of recommendedQuestions"
+            :key="question"
+            size="small"
+            type="dashed"
+            @click="emit('sendText', question)"
+          >
+            {{ question }}
+          </Button>
+        </div>
       </div>
     </div>
 

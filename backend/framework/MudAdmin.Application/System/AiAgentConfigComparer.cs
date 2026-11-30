@@ -23,7 +23,8 @@ public static class AiAgentConfigComparer
     }
 
     public static IReadOnlyList<SysAiAgentConfigDiff> CompareVersions(string baseJson, string targetJson,
-        IReadOnlyList<long> baseKnowledgeIds, IReadOnlyList<long> targetKnowledgeIds)
+        IReadOnlyList<long> baseKnowledgeIds, IReadOnlyList<long> targetKnowledgeIds,
+        IReadOnlyList<string> baseMcpServerIds, IReadOnlyList<string> targetMcpServerIds)
     {
         var baseNode = ParseObject(baseJson);
         var targetNode = ParseObject(targetJson);
@@ -39,6 +40,8 @@ public static class AiAgentConfigComparer
 
         SetKnowledgeIds(baseNode, baseKnowledgeIds);
         SetKnowledgeIds(targetNode, targetKnowledgeIds);
+        SetMcpServerIds(baseNode, baseMcpServerIds);
+        SetMcpServerIds(targetNode, targetMcpServerIds);
         var differences = new List<SysAiAgentConfigDiff>();
         CompareNode(baseNode, targetNode, "$", differences);
         return differences.OrderBy(item => item.Path, StringComparer.Ordinal).ToArray();
@@ -53,6 +56,15 @@ public static class AiAgentConfigComparer
         knowledge["ids"] = new JsonArray(knowledgeIds.Distinct().Order()
             .Select(id => JsonValue.Create(id.ToString(CultureInfo.InvariantCulture))).ToArray());
         config["knowledge"] = knowledge;
+    }
+
+    private static void SetMcpServerIds(JsonObject config, IReadOnlyList<string> mcpServerIds)
+    {
+        var skills = config["skills"] as JsonObject ?? new JsonObject();
+        skills["mcpServerIds"] = new JsonArray(mcpServerIds.Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(id => JsonValue.Create(id)).ToArray());
+        config["skills"] = skills;
     }
 
     private static JsonNode Parse(string json)

@@ -21,22 +21,23 @@ public sealed record AiAgentModelParameters(
     int? MaxOutputTokens = null);
 
 /// <summary>
-/// 知识召回配置。Ids 只用于草稿入参；发布快照不写 Ids，知识引用唯一真相是关系表。
+/// 知识召回配置。Ids 只用于草稿入参；持久化草稿与发布快照均不写 Ids，知识引用唯一真相是关系表。
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentKnowledgeConfig(
     string Recall = "auto",
     int TopK = 5,
     double Threshold = 0.2,
-    string? RerankModelKey = null,
     string? NoHitReply = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Ids = null);
 
-/// <summary>工具与 MCP 服务标识；不保存实时发现的工具明细。</summary>
+/// <summary>
+/// 工具与 MCP 服务标识。McpServerIds 只用于草稿入参与运行时回填，不写入持久化配置 JSON。
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentSkillsConfig(
     IReadOnlyList<string>? ToolNames = null,
-    IReadOnlyList<string>? McpServerIds = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? McpServerIds = null);
 
 /// <summary>编排预算。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -52,8 +53,7 @@ public sealed record AiAgentBasicConfig(
     IReadOnlyList<string>? OpenQuestions = null,
     IReadOnlyList<string>? Commands = null,
     AiAgentQuestionRecommend? QuestionRecommend = null,
-    string? BackgroundImg = null,
-    bool WebSearch = false);
+    string? BackgroundImg = null);
 
 /// <summary>M1 最小智能体草稿配置。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -67,7 +67,7 @@ public sealed record AiAgentDraftConfig(
     AiAgentOrchestrationConfig? Orchestration = null,
     AiAgentBasicConfig? Basic = null);
 
-/// <summary>不可变发布快照；知识 ID 由 AgentKnowledgeRef 单独读取。</summary>
+/// <summary>不可变发布快照；知识与 MCP 引用分别由 AgentKnowledgeRef、AgentMcpRef 单独读取。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentSnapshot(
     string Mode,
@@ -79,7 +79,10 @@ public sealed record AiAgentSnapshot(
     AiAgentOrchestrationConfig Orchestration,
     AiAgentBasicConfig Basic);
 
-/// <summary>聊天/检索运行时消费的已发布智能体，不依赖聊天会话、MCP 或模型注册表。</summary>
+/// <summary>
+/// 聊天/检索运行时消费的已发布智能体，不依赖聊天会话、MCP 或模型注册表。
+/// 知识库与 MCP 服务引用<b>只</b>来自归一关系表，快照 JSON 不保存这两类 ID。
+/// </summary>
 public sealed record AiPublishedAgent(
     long AgentId,
     long AgentVersionId,
@@ -89,7 +92,18 @@ public sealed record AiPublishedAgent(
     int VersionNo,
     string ConfigHash,
     AiAgentSnapshot Config,
-    IReadOnlyList<long> KnowledgeIds);
+    IReadOnlyList<long> KnowledgeIds,
+    IReadOnlyList<string>? McpServerIds = null)
+{
+    /// <summary>
+    /// 运行时工具裁剪口径：工具名取快照，MCP 服务 ID 由关系表回填。
+    /// 调用方统一使用该属性，避免快照与关系表两套口径漂移。
+    /// </summary>
+    public AiAgentSkillsConfig RuntimeSkills => (Config.Skills ?? new AiAgentSkillsConfig()) with
+    {
+        McpServerIds = McpServerIds is { Count: > 0 } ? McpServerIds : null
+    };
+}
 
 /// <summary>已发布智能体与冻结快照的纯读端口。</summary>
 public interface IAiAgentRuntimeReader

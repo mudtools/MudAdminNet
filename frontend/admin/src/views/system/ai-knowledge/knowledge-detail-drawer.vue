@@ -3,6 +3,7 @@ import type {
   AiAgentVersionReference,
   AiKnowledge,
   AiKnowledgeDocument,
+  AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -68,7 +69,10 @@ let timer: number | undefined;
 const hasActiveDocuments = computed(() =>
   documents.value.some(
     (document) =>
-      document.status === 'Pending' || document.status === 'Processing',
+      document.status === 'Pending' ||
+      document.status === 'Processing' ||
+      document.vectorSyncStatus === 'Pending' ||
+      document.vectorSyncStatus === 'Syncing',
   ),
 );
 
@@ -76,6 +80,12 @@ const columns = [
   { title: '文件', dataIndex: 'fileName', key: 'fileName', ellipsis: true },
   { title: '大小', dataIndex: 'fileSize', key: 'fileSize', width: 100 },
   { title: '状态', dataIndex: 'status', key: 'status', width: 110 },
+  {
+    title: '向量同步',
+    dataIndex: 'vectorSyncStatus',
+    key: 'vectorSyncStatus',
+    width: 110,
+  },
   { title: '分段', dataIndex: 'chunkCount', key: 'chunkCount', width: 75 },
   { title: '重试', dataIndex: 'attempts', key: 'attempts', width: 75 },
   { title: '索引时间', dataIndex: 'indexedAt', key: 'indexedAt', width: 170 },
@@ -112,6 +122,23 @@ function statusText(status: string) {
     }
     default: {
       return '待索引';
+    }
+  }
+}
+
+function vectorSyncText(status: AiKnowledgeVectorSyncStatus) {
+  switch (status) {
+    case 'Failed': {
+      return '同步失败';
+    }
+    case 'Synced': {
+      return '已同步';
+    }
+    case 'Syncing': {
+      return '同步中';
+    }
+    default: {
+      return '待同步';
     }
   }
 }
@@ -248,7 +275,7 @@ onBeforeUnmount(() => {
   >
     <Alert
       class="mb-4"
-      message="文档上传后由后台任务抽取、分段和向量化；Pending / Processing 状态每 5 秒自动刷新。"
+      message="文档上传后由后台任务抽取、分段和向量化；Pending / Processing / Syncing 状态每 5 秒自动刷新。"
       type="info"
       show-icon
     />
@@ -295,6 +322,19 @@ onBeforeUnmount(() => {
           <template v-else-if="column.key === 'status'">
             <Tag :color="statusColor(record.status)">
               {{ statusText(record.status) }}
+            </Tag>
+          </template>
+          <template v-else-if="column.key === 'vectorSyncStatus'">
+            <Tooltip
+              v-if="record.vectorSyncError"
+              :title="record.vectorSyncError"
+            >
+              <Tag :color="statusColor(record.vectorSyncStatus)">
+                {{ vectorSyncText(record.vectorSyncStatus) }}
+              </Tag>
+            </Tooltip>
+            <Tag v-else :color="statusColor(record.vectorSyncStatus)">
+              {{ vectorSyncText(record.vectorSyncStatus) }}
             </Tag>
           </template>
           <template v-else-if="column.key === 'indexedAt'">

@@ -192,6 +192,7 @@ public sealed record AiAgentOption(
     string? Description,
     int VersionNo,
     string ModelKey,
+    AiAgentBasicConfig Basic,
     bool IsBuiltIn = false);
 
 /// <summary>
@@ -206,7 +207,6 @@ public sealed record AiRuntimeInfo(
     string? DefaultModelKey,
     int MaxMessages,
     int SessionTtlMinutes,
-    bool MultiAgent,
     IReadOnlyList<string> Tools,
     IReadOnlyList<AiModelOption> Models,
     string? UserDefaultModelKey = null,

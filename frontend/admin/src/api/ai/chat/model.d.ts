@@ -1,3 +1,5 @@
+import type { AiAgentBasicConfig } from '@/api/ai/agent/model';
+
 /** 雪花 ID 在全局 JSON 管线中按字符串返回，同时兼容测试或旧端点中的数字。 */
 export type AiChatId = number | string;
 
@@ -25,6 +27,7 @@ export interface AiAgentOption {
   description?: null | string;
   versionNo: number;
   modelKey: string;
+  basic: AiAgentBasicConfig;
   isBuiltIn?: boolean;
 }
 
@@ -141,7 +144,6 @@ export interface AiRuntimeInfo {
   userDefaultModelKey?: null | string;
   maxMessages: number;
   sessionTtlMinutes: number;
-  multiAgent: boolean;
   tools: string[];
   models: AiModelOption[];
   /** 已发布智能体；字段上线前由前端回退到内置系统助手。 */

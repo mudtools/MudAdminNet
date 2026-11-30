@@ -13,7 +13,7 @@ namespace MudAdmin.ContractTests;
 /// 契约测试宿主：启动真实组合根（Program.cs），但关闭依赖外部中间件的后台服务，
 /// 让契约门禁在无 MySQL/Redis/RabbitMQ 的环境下也能跑（CI/本地即可执行）。
 /// </summary>
-public sealed class ApiHostFactory : WebApplicationFactory<Program>
+public class ApiHostFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -26,8 +26,7 @@ public sealed class ApiHostFactory : WebApplicationFactory<Program>
         builder.UseSetting("Mqtt:Enabled", "false");
         // 既不需要 SSE 订阅也不需要真实 Redis 连接（开关真实生效：不注册 HostedService，端口回落空实现）
         builder.UseSetting("Message:Enabled", "false");
-        // MCP 端点契约测试免登录（生产默认要求 Bearer JWT）
-        builder.UseSetting("Ai:McpAllowAnonymous", "true");
+        // MCP 端点与普通接口一致要求 Bearer JWT；测试认证仅在 ConfigureTestServices 中注册
 
         builder.ConfigureTestServices(services =>
         {

@@ -13,7 +13,7 @@ namespace MudAdmin.Api.Controllers.Ai;
 
 /// <summary>
 /// AI 工具治理控制器（docs/ai-assistant-remediation-plan.md ADR-13）：
-/// 管理端查看工具目录并按角色授权业务工具。授权表独立于菜单按钮权限，默认不授权、超管旁路。
+/// 管理端查看工具目录并按角色授权业务与 MCP 工具。授权表独立于菜单按钮权限，默认不授权、超管旁路。
 /// </summary>
 [ApiController]
 [OperLog("AI 工具")]
@@ -35,7 +35,7 @@ public sealed class AiToolController(IMediator mediator) : ControllerBase
     [RequirePermission("ai:tool:edit")]
     public async Task<R<object?>> Grant([FromBody] AiToolGrantRequest body, CancellationToken ct)
     {
-        await mediator.Send(new SaveAiToolGrantCommand(body.ToolName, body.RoleIds), ct);
+        await mediator.Send(new SaveAiToolGrantCommand(body.ToolKey, body.RoleIds), ct);
         return R.Ok();
     }
 }

@@ -7,6 +7,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -30,11 +31,13 @@ public sealed class AiKnowledgeIndexerTests
     private readonly IEmbeddingClient _embeddingClient = Substitute.For<IEmbeddingClient>();
     private readonly IAiModelCatalog _modelCatalog = Substitute.For<IAiModelCatalog>();
     private readonly IMediator _mediator = Substitute.For<IMediator>();
+    private readonly IIdGenerator _idGenerator = Substitute.For<IIdGenerator>();
     private readonly AiKnowledgeIndexLease _lease = new(DocumentId, KnowledgeId, 300, "文件.txt",
         "text/plain", 150, 1, 1, Now.AddMinutes(5));
 
     public AiKnowledgeIndexerTests()
     {
+        _idGenerator.NextId().Returns(900);
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1);
         knowledge.Id = KnowledgeId;
         _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
@@ -79,6 +82,19 @@ public sealed class AiKnowledgeIndexerTests
         await _embeddingClient.Received(2).EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<CancellationToken>());
         await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 外部提供程序应只准备本地代次并交给同步队列()
+    {
+        Assert.True(await CreateIndexer(AiVectorStoreOptions.Qdrant).IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(Arg.Is<PrepareExternalAiKnowledgeDocumentCommand>(command =>
+            command.Target.TargetId == 900 && command.Target.Provider == AiVectorStoreOptions.Qdrant
+            && command.Target.Generation == _lease.Generation && command.Chunks.Count == 2),
+            Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -168,11 +184,12 @@ public sealed class AiKnowledgeIndexerTests
             Arg.Any<CancellationToken>());
     }
 
-    private AiKnowledgeIndexer CreateIndexer() => new(_repository, _fileReader, _textExtractor,
-        _embeddingClient, _modelCatalog, _mediator, Options.Create(new AiRagOptions
+    private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn) => new(_repository,
+        _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
+        Options.Create(new AiRagOptions
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
             IndexBatchSize = 1
-        }), NullLogger<AiKnowledgeIndexer>.Instance);
+        }), Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance);
 }

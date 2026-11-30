@@ -177,7 +177,8 @@ public sealed class ClaimAiKnowledgeDocumentCommandHandler(
 }
 
 public sealed record CompleteAiKnowledgeDocumentCommand(
-    AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks) : ICommand<bool>, ITransactionalCommand;
+    AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target)
+    : ICommand<bool>, ITransactionalCommand;
 
 public sealed class CompleteAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
@@ -195,8 +196,142 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
         }
         await repository.ReplaceChunksAsync(document, command.Chunks.Select((chunk, index) =>
             AiKnowledgeChunk.Create(document.Id, document.KnowledgeId, chunk.ChunkNo, chunk.Content,
-                chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray())).ToArray(),
+                chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
+                command.Target.Generation, command.Target.TargetId)).ToArray(),
+            command.Target, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+        return true;
+    }
+}
+
+public sealed record PrepareExternalAiKnowledgeDocumentCommand(
+    AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target)
+    : ICommand<long>, ITransactionalCommand;
+
+public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
+    IAiKnowledgeRepository repository,
+    TimeProvider timeProvider) : ICommandHandler<PrepareExternalAiKnowledgeDocumentCommand, long>
+{
+    public async ValueTask<long> Handle(PrepareExternalAiKnowledgeDocumentCommand command,
+        CancellationToken cancellationToken)
+    {
+        var chunks = command.Chunks.Select(chunk =>
+            AiKnowledgeChunk.Create(command.Target.DocumentId, command.Target.KnowledgeId, chunk.ChunkNo,
+                chunk.Content, chunk.TokenCount,
+                System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
+                command.Target.Generation, command.Target.TargetId)).ToArray();
+        return await repository.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+    }
+}
+
+public sealed record ClaimVectorOutboxCommand(string OwnerId) : ICommand<AiVectorOutboxWork?>, ITransactionalCommand;
+
+public sealed class ClaimVectorOutboxCommandHandler(
+    IAiKnowledgeRepository repository,
+    IOptions<AiRagOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<ClaimVectorOutboxCommand, AiVectorOutboxWork?>
+{
+    public async ValueTask<AiVectorOutboxWork?> Handle(ClaimVectorOutboxCommand command,
+        CancellationToken cancellationToken)
+        => await repository.ClaimVectorOutboxAsync(command.OwnerId, timeProvider.GetUtcNow().UtcDateTime,
+            TimeSpan.FromMinutes(Math.Clamp(options.Value.VectorSyncLeaseMinutes, 1, 60)), cancellationToken);
+}
+
+public sealed record MarkVectorUpsertedCommand(long OutboxId, int Version, string OwnerId, DateTime LeaseUntil)
+    : ICommand<bool>, ITransactionalCommand;
+
+public sealed class MarkVectorUpsertedCommandHandler(IAiKnowledgeRepository repository)
+    : ICommandHandler<MarkVectorUpsertedCommand, bool>
+{
+    public async ValueTask<bool> Handle(MarkVectorUpsertedCommand command, CancellationToken cancellationToken)
+    {
+        await repository.MarkVectorUpsertedAsync(command.OutboxId, command.Version, command.OwnerId,
+            command.LeaseUntil, cancellationToken);
+        return true;
+    }
+}
+
+public sealed record PublishVectorOutboxCommand(long OutboxId, int Version, string OwnerId, DateTime LeaseUntil)
+    : ICommand<bool>, ITransactionalCommand;
+
+public sealed class PublishVectorOutboxCommandHandler(
+    IAiKnowledgeRepository repository,
+    IOptions<AiRagOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<PublishVectorOutboxCommand, bool>
+{
+    public async ValueTask<bool> Handle(PublishVectorOutboxCommand command, CancellationToken cancellationToken)
+    {
+        await repository.PublishVectorOutboxAsync(command.OutboxId, command.Version, command.OwnerId,
+            command.LeaseUntil, timeProvider.GetUtcNow().UtcDateTime,
+            TimeSpan.FromMinutes(Math.Clamp(options.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)),
+            cancellationToken);
+        return true;
+    }
+}
+
+public sealed record FailVectorOutboxCommand(long OutboxId, int Version, string OwnerId, DateTime LeaseUntil,
+    string Error) : ICommand<bool>, ITransactionalCommand;
+
+public sealed class FailVectorOutboxCommandHandler(
+    IAiKnowledgeRepository repository,
+    IOptions<AiRagOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<FailVectorOutboxCommand, bool>
+{
+    public async ValueTask<bool> Handle(FailVectorOutboxCommand command, CancellationToken cancellationToken)
+    {
+        await repository.FailVectorOutboxAsync(command.OutboxId, command.Version, command.OwnerId,
+            command.LeaseUntil, command.Error,
+            timeProvider.GetUtcNow().UtcDateTime.AddSeconds(Math.Clamp(options.Value.VectorSyncRetrySeconds, 1, 3_600)),
+            cancellationToken);
+        return true;
+    }
+}
+
+public sealed record ClaimVectorDeleteCommand(string OwnerId) : ICommand<AiVectorDeleteWork?>, ITransactionalCommand;
+
+public sealed class ClaimVectorDeleteCommandHandler(
+    IAiKnowledgeRepository repository,
+    IOptions<AiRagOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<ClaimVectorDeleteCommand, AiVectorDeleteWork?>
+{
+    public async ValueTask<AiVectorDeleteWork?> Handle(ClaimVectorDeleteCommand command,
+        CancellationToken cancellationToken)
+        => await repository.ClaimVectorDeleteAsync(command.OwnerId, timeProvider.GetUtcNow().UtcDateTime,
+            TimeSpan.FromMinutes(Math.Clamp(options.Value.VectorSyncLeaseMinutes, 1, 60)), cancellationToken);
+}
+
+public sealed record MarkVectorDeleteCleanedCommand(long DeleteId, int Version, string OwnerId, DateTime LeaseUntil)
+    : ICommand<bool>, ITransactionalCommand;
+
+public sealed class MarkVectorDeleteCleanedCommandHandler(
+    IAiKnowledgeRepository repository,
+    IOptions<AiRagOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<MarkVectorDeleteCleanedCommand, bool>
+{
+    public async ValueTask<bool> Handle(MarkVectorDeleteCleanedCommand command, CancellationToken cancellationToken)
+    {
+        await repository.MarkVectorDeleteCleanedAsync(command.DeleteId, command.Version, command.OwnerId,
+            command.LeaseUntil, timeProvider.GetUtcNow().UtcDateTime,
+            TimeSpan.FromMinutes(Math.Clamp(options.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)),
+            cancellationToken);
+        return true;
+    }
+}
+
+public sealed record FailVectorDeleteCommand(long DeleteId, int Version, string OwnerId, DateTime LeaseUntil,
+    string Error) : ICommand<bool>, ITransactionalCommand;
+
+public sealed class FailVectorDeleteCommandHandler(
+    IAiKnowledgeRepository repository,
+    IOptions<AiRagOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<FailVectorDeleteCommand, bool>
+{
+    public async ValueTask<bool> Handle(FailVectorDeleteCommand command, CancellationToken cancellationToken)
+    {
+        await repository.FailVectorDeleteAsync(command.DeleteId, command.Version, command.OwnerId,
+            command.LeaseUntil, command.Error,
+            timeProvider.GetUtcNow().UtcDateTime.AddSeconds(Math.Clamp(options.Value.VectorSyncRetrySeconds, 1, 3_600)),
+            cancellationToken);
         return true;
     }
 }

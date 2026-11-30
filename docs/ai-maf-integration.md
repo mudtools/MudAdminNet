@@ -70,28 +70,28 @@ P3 治理增强全部在 `MafAiChatClient` 收口（不散到控制器）：
 1. **会话续接**：`AIAgent.SerializeSessionAsync` 把 `AgentSession` 序列化为 JSON 存 Redis，下次按
    `ai:session:{userId}:{sessionId}` 反序列化恢复；缓存缺失/损坏时自动新建会话（不阻断对话）。
    前端有 `sessionId` 时只回传本轮用户消息（服务端快照已含历史），避免同一段对话下发两份。
-   `Ai:UseMultiAgent=true` 时 Agent 换成 MAF Workflows 的「规划 → 回答」顺序编排（`Workflow.AsAIAgent`），
-   会话、流式、工具集完全复用；非流式回复只取最后一条助手消息，流式只下发回答 Agent 的增量（`AgentId` 过滤）。
+   编排固定为发布快照声明的单一 Agent：模型、提示词、工具、MCP 服务与采样参数全部来自快照 + 关系表，
+   部署层不再保留编排开关，也不存在第二套 Agent 实现。
 2. **工具**：Api 侧通过 `AIFunctionFactory.Create` 注册 `AIFunction`（Scoped，闭包解析 `IAiToolService`），
-   Agent 的 `ChatOptions.Tools` 直接使用；MCP 侧 `McpToolsetFactory` 把**同一批 AIFunction** 转成 `McpServerTool`，
-   两条通道语义完全一致（新增工具只需要注册一个 AIFunction）。
-   另：`McpClientToolSource` 按 `Ai:McpServers` 连接**外部 MCP 服务**，把远端 `McpClientTool`（即 AIFunction）合并进
-   同一 `ChatOptions.Tools`，缓存 10 分钟，连接失败只告警不影响本地对话。
+   Agent 的 `ChatOptions.Tools` 直接使用；`/mcp` 的 `McpToolsetFactory` 只暴露内置只读工具
+   `get_current_user`、`get_server_time`，业务工具不进入外部 MCP 目录。
+   外部 MCP 服务由数据库 `sys_ai_mcp_server` 管理，`McpClientToolSource` 每次通过独立作用域读取启用目录，
+   按“服务 ID + 配置 Version”隔离客户端和发现缓存；单服务故障只回退该服务同版本最近成功目录，
+   停用或删除后不再返回旧工具。工具以稳定 `toolKey` 授权，默认拒绝，超管旁路。
 3. **无状态约束**：每次调用创建 `ChatClientAgent`（薄包装，不持有连接）；`IChatClient` 单例缓存，
    避免每请求重建 HttpClient。
 
 ## 3. MCP 端点（/mcp，Streamable HTTP + 会话）
 
-- 端点：`app.MapRuoYiMcp()` → `RuoYi.Api/Ai/McpEndpoint.cs`（POST 会话请求 / DELETE 终止会话 / GET 405）
-- 工具集：`McpToolsetFactory.Create(RequestServices)` 每次请求把 `IEnumerable<AIFunction>` 转成 `McpServerTool`
-  （避免长会话捕获已释放的请求作用域）
-- 会话：`McpSessionStore` 维护 `Mcp-Session-Id → transport/server/串行门/DI 作用域`
+- 端点：`app.MapMudAdminMcp().RequireAuthorization()` → `MudAdmin.Api/Ai/McpEndpoint.cs`（POST 会话请求 / DELETE 终止会话 / GET 405）
+- 工具集：`McpToolsetFactory.Create(scope.ServiceProvider)` 在会话独立 DI 作用域把内置 `IEnumerable<AIFunction>` 转成 `McpServerTool`
+- 会话：`McpSessionStore` 维护 `Mcp-Session-Id → userId/transport/server/串行门/DI 作用域`
   - initialize（无会话头）→ 新建会话，回写 `Mcp-Session-Id` 响应头
-  - 携带会话头 → 复用同一 `StreamableHttpServerTransport`（`Stateless=false`），同一会话串行处理
-  - 未知/过期会话 → 404；空闲 30 分钟自动回收；`DELETE /mcp` → 204
-  - 无会话头的非 initialize 请求 → 一次性无状态处理（兼容简单客户端）
+  - 携带会话头 → 按“会话 ID + 当前用户”复用；跨用户访问按未知会话返回 404
+  - 未知/过期/跨用户会话 → 404；空闲 30 分钟自动回收；`DELETE /mcp` → 204（同样校验会话归属）
+  - 无会话头的非 initialize 请求 → 使用当前请求作用域一次性处理
 - 响应：SDK 输出 `text/event-stream`；通知类请求返回 202
-- 鉴权：默认 `RequireAuthorization()`（Bearer JWT）；`Ai:McpAllowAnonymous=true` 仅用于联调/契约测试
+- 鉴权：强制 Bearer JWT；匿名请求不分配会话，无部署级免鉴权开关
 
 能力边界（当前）：
 
@@ -103,7 +103,7 @@ P3 治理增强全部在 `MafAiChatClient` 收口（不散到控制器）：
 | 断线续传（resumability / `Last-Event-ID`） | ❌ | 未启用事件存储；客户端重试即重新调用 |
 | 服务端推送流（GET /mcp） | ❌ | 返回 405；本端工具均为请求-响应式 |
 | resources / prompts | ⚠️ | SDK 支持，未注册资源与提示词 |
-| MCP 客户端（把外部 MCP 当工具） | ✅ | `McpClientToolSource`：`McpClient.CreateAsync` + `ListToolsAsync`，工具并入 Agent，10 分钟缓存、失败降级 |
+| MCP 客户端（把外部 MCP 当工具） | ✅ | 数据库目录、配置版本缓存、逐服务故障回退、稳定 `toolKey` 角色授权 |
 
 ## 4. 配置项（`Ai` 节）
 
@@ -117,18 +117,12 @@ P3 治理增强全部在 `MafAiChatClient` 收口（不散到控制器）：
 | `TimeoutSeconds` | 60 | 全局超时上限：模型级 `timeout_seconds` 取 `min` |
 | `MaxMessages` | 20 | 入站消息截断上限（模型级 `max_context_messages` 只能更小） |
 | `SessionTtlMinutes` | 120 | 会话快照缓存 TTL |
-| `McpAllowAnonymous` | false | MCP 端点免鉴权（仅联调；**启动期读取一次，热更无效**） |
-| `McpServers` | `[]` | 外部 MCP 服务清单：`{ Name, Endpoint, Headers }`；为空时不连接任何远端 |
-| `UseMultiAgent` | false | 启用 MAF Workflows 顺序编排（规划 Agent → 回答 Agent，多一次模型调用） |
-| `PlannerPrompt` | 提炼任务描述 | 规划 Agent 的指令（只输出描述，不直接回答、不用工具） |
-| `UseSpecialistRouting` | false | 确定性专家路由：命中 `OpsKeywords` 走运维（挂工具），否则通用（不挂工具）；与 `UseMultiAgent` 互斥 |
-| `OpsKeywords` | 时间/服务器/系统/… | 运维意图关键词 |
-| `OpsPrompt` / `GeneralPrompt` | 内置 | 两个专家的指令 |
 
-> `OpsKeywords`/`OpsPrompt`/`GeneralPrompt` 只存在于代码默认值：`config.manifest.json` 的双向校验会拦住"文件里写了但未登记"的键，
-> 因此它们实际上是"代码默认、不可文件覆盖"，属预期行为（若要可运维，需同时改 `appsettings.json` 与 manifest）。
+> 编排策略不再是部署配置：`UseMultiAgent`、`UseSpecialistRouting`、`PlannerPrompt`、`OpsKeywords`、`OpsPrompt`、
+> `GeneralPrompt` 已随旧多智能体/专家路由实现整体删除（智能体发布快照是唯一编排来源）。
 
-已删除键：`BaseUrl`、`ApiKey`、`Model`（模型三元组入 `sys_ai_model`，不再保留文件兜底）。
+已删除键：`BaseUrl`、`ApiKey`、`Model`（模型三元组入 `sys_ai_model`，不再保留文件兜底）、
+`McpAllowAnonymous`、`McpServers`（`/mcp` 强制鉴权，外部服务改由 `sys_ai_mcp_server` 管理）。
 
 ## 5. 扩展指引
 
@@ -141,7 +135,7 @@ P3 治理增强全部在 `MafAiChatClient` 收口（不散到控制器）：
 
 ### 5.2 升级 MAF
 
-- 直接修改 `backend/Directory.Packages.props` 中的 `Microsoft.Agents.AI` / `Microsoft.Agents.AI.Workflows` 版本后执行 `dotnet restore`；
+- 直接修改 `backend/Directory.Packages.props` 中的 `Microsoft.Agents.AI` 版本后执行 `dotnet restore`；
   无需本地源码或额外开关。
 - 换成 `Microsoft.Agents.AI.OpenAI`（官方 `AsAIAgent` 扩展）：替换 `OpenAiChatClientProvider.Create`
   内部实现即可，`IAiChatClient` 契约与前端无感。
@@ -154,8 +148,8 @@ P3 治理增强全部在 `MafAiChatClient` 收口（不散到控制器）：
 | 会话快照序列化/恢复 | ✅ | `SerializeSessionAsync`/`DeserializeSessionAsync` + Redis |
 | AIFunction 工具与自动调用 | ✅ | `AiToolRegistration` |
 | 流式输出（SSE） | ✅ | `RunStreamingAsync` + `SseClient`，`POST /ai/chat/stream` |
-| 多智能体编排（Workflows，顺序） | ✅ | `MultiAgentAssistantWorkflow`：`SequentialWorkflowBuilder`（规划→回答）+ `Workflow.AsAIAgent`，`Ai:UseMultiAgent` 开关 |
-| 专家路由（确定性） | ✅ | `SpecialistRouter`：关键词选运维/通用，运维挂工具、通用不挂工具（省 token），`Ai:UseSpecialistRouting` |
+| 多智能体编排（Workflows，顺序） | ❌ 已移除 | 旧部署开关与 `MultiAgentAssistantWorkflow` 已删除，编排来源统一为智能体发布快照 |
+| 专家路由（确定性） | ❌ 已移除 | 旧 `SpecialistRouter` 与关键词/双专家指令已删除，工具裁剪只由快照与关系表决定 |
 | 条件分支 / Handoff 编排 | ⏳ 未接 | 说明：`WorkflowHostAgent` 要求工作流入口支持 ChatProtocol（`List<ChatMessage>` + `TurnToken`），自定义 Executor 不能作为入口；条件路由需用 `HandoffWorkflowBuilder`（模型输出 `handoff_to_*` 工具调用）或前置 Agent 作为入口 |
 | 会话持久化到数据库 | ⏳ 未接 | 实现 `AgentSessionStore`，替换现有 `ICacheStore` 方案 |
 | MCP 客户端工具 | ✅ | `McpClientToolSource`：`McpClient` + `HttpClientTransport` + `ListToolsAsync`，并入 `ChatOptions.Tools` |

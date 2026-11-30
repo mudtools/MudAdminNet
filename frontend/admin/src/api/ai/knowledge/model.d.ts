@@ -3,6 +3,9 @@ import type { AiChatId } from '@/api/ai/chat/model';
 export type AiKnowledgeDocumentStatus =
   'Failed' | 'Pending' | 'Processing' | 'Ready';
 
+export type AiKnowledgeVectorSyncStatus =
+  'Failed' | 'Pending' | 'Synced' | 'Syncing';
+
 export interface AiKnowledgeEmbeddingModelOption {
   modelKey: string;
   displayName: string;
@@ -48,6 +51,8 @@ export interface AiKnowledgeDocument {
   fileSize: number;
   ownerId: AiChatId;
   status: AiKnowledgeDocumentStatus;
+  vectorSyncStatus: AiKnowledgeVectorSyncStatus;
+  vectorSyncError?: null | string;
   indexGeneration: number;
   attempts: number;
   leaseUntil?: null | string;

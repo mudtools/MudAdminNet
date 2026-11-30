@@ -337,16 +337,7 @@ app.UseMudAdminSensitiveTerms(); // 16
 app.MapControllers();
 
 // —— MCP 端点（Streamable HTTP，协议处理由 ModelContextProtocol SDK 承载）——
-// 匿名开关经已绑定的 AiOptions 读取（不绕过配置治理另行裸读配置节）
-var mcp = app.MapMudAdminMcp();
-if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AiOptions>>().Value.McpAllowAnonymous)
-{
-    mcp.AllowAnonymous();
-}
-else
-{
-    mcp.RequireAuthorization();
-}
+app.MapMudAdminMcp().RequireAuthorization();
 
 // 健康检查（M4 存活/就绪分离）：
 // /health 静态 liveness——进程存活即可应答，供负载均衡摘流判定，不触达数据库；

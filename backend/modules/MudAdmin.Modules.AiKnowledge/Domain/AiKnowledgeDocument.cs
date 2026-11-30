@@ -24,6 +24,9 @@ public sealed class AiKnowledgeDocument : AuditableEntity
     public string? LastError { get; set; }
     public int ChunkCount { get; set; }
     public DateTime? IndexedAt { get; set; }
+    public string VectorSyncStatus { get; set; } = AiKnowledgeVectorSyncStatus.Pending;
+    public string? VectorSyncError { get; set; }
+    public long? PublishedTargetId { get; set; }
     public int? Version { get; set; } = 1;
 
     public static AiKnowledgeDocument Create(long knowledgeId, long ossId, string fileName,
@@ -65,6 +68,7 @@ public sealed class AiKnowledgeDocument : AuditableEntity
             throw new DomainException("只有待索引或索引失败的文档可以重新索引");
         }
         Status = AiKnowledgeDocumentStatus.Processing;
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending;
         Attempts = attempts;
         LeaseUntil = leaseUntilUtc;
         LastError = null;
@@ -80,17 +84,54 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         LastError = null;
     }
 
-    public void Complete(int generation, int chunkCount, DateTime indexedAtUtc)
+    public void Complete(int generation, long publishedTargetId, int chunkCount, DateTime indexedAtUtc)
     {
-        if (Status != AiKnowledgeDocumentStatus.Processing || generation != IndexGeneration)
+        if (Status != AiKnowledgeDocumentStatus.Processing || generation != IndexGeneration
+            || publishedTargetId <= 0)
         {
             throw new DomainException("文档索引代次已变化，不能完成旧任务");
         }
         Status = AiKnowledgeDocumentStatus.Ready;
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
+        VectorSyncError = null;
+        PublishedTargetId = publishedTargetId;
         ChunkCount = chunkCount;
         IndexedAt = indexedAtUtc;
         LeaseUntil = null;
         LastError = null;
+    }
+
+    public void PrepareExternalIndex(long targetId, int chunkCount, DateTime indexedAtUtc)
+    {
+        if (Status != AiKnowledgeDocumentStatus.Processing || targetId <= 0)
+        {
+            throw new DomainException("文档正在索引或代次已变化");
+        }
+        Status = AiKnowledgeDocumentStatus.Ready;
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Syncing;
+        VectorSyncError = null;
+        ChunkCount = chunkCount;
+        IndexedAt = indexedAtUtc;
+        LeaseUntil = null;
+        LastError = null;
+    }
+
+    public void PublishExternalIndex(long targetId, DateTime publishedAtUtc)
+    {
+        if (Status != AiKnowledgeDocumentStatus.Ready || targetId <= 0)
+        {
+            throw new DomainException("文档尚未完成本地索引，不能发布向量代次");
+        }
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
+        VectorSyncError = null;
+        PublishedTargetId = targetId;
+        IndexedAt = publishedAtUtc;
+    }
+
+    public void MarkVectorSyncFailed(string error)
+    {
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Failed;
+        VectorSyncError = error.Length > MaxErrorLength ? error[..MaxErrorLength] : error;
     }
 
     public void Fail(int generation, string error)
@@ -100,7 +141,9 @@ public sealed class AiKnowledgeDocument : AuditableEntity
             throw new DomainException("文档索引代次已变化，不能写入旧任务结果");
         }
         Status = AiKnowledgeDocumentStatus.Failed;
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Failed;
         LastError = error.Length > MaxErrorLength ? error[..MaxErrorLength] : error;
+        VectorSyncError = LastError;
         LeaseUntil = null;
     }
 
@@ -111,6 +154,8 @@ public sealed class AiKnowledgeDocument : AuditableEntity
             throw new DomainException("文档正在索引中，不能重复提交");
         }
         Status = AiKnowledgeDocumentStatus.Pending;
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending;
+        VectorSyncError = null;
         IndexGeneration++;
         Attempts = 0;
         LeaseUntil = null;

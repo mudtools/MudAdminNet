@@ -34,7 +34,10 @@ public sealed class SysAiPromptQueryBo
     public string? Name { get; set; }
 }
 
-/// <summary>智能体视图；草稿与已发布版本 ID 供管理端定位当前配置。</summary>
+/// <summary>
+/// 智能体列表与基础信息视图；草稿与已发布版本 ID 供管理端定位当前配置。
+/// 禁止加入 Config/ConfigJson 或任何 Header、Token、Secret 凭据，列表调用方只需选择标识与名称。
+/// </summary>
 public sealed class SysAiAgentVo
 {
     public long Id { get; set; }
@@ -97,6 +100,7 @@ public sealed class SysAiAgentVersionVo
     public string ConfigHash { get; set; } = string.Empty;
     public DateTime? PublishedAt { get; set; }
     public IReadOnlyList<long> KnowledgeIds { get; set; } = [];
+    public IReadOnlyList<string> McpServerIds { get; set; } = [];
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }

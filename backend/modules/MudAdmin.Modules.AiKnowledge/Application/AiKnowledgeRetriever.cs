@@ -1,7 +1,4 @@
-using System.Globalization;
 using System.Text;
-
-using Mediator;
 
 using Microsoft.Extensions.Options;
 
@@ -17,9 +14,8 @@ public sealed class AiKnowledgeRetriever(
     IAiKnowledgeCatalog knowledgeCatalog,
     IAiModelCatalog modelCatalog,
     IEmbeddingClient embeddingClient,
-    IVectorStore vectorStore,
-    IOptions<AiRagOptions> ragOptions,
-    IOptions<AiVectorStoreOptions> vectorOptions) : IKnowledgeRetriever
+    IAiVectorStoreResolver vectorStoreResolver,
+    IOptions<AiRagOptions> ragOptions) : IKnowledgeRetriever
 {
     public async Task<AiKnowledgeRetrievalResult> RetrieveAsync(AiKnowledgeRetrievalRequest request,
         CancellationToken ct = default)
@@ -40,38 +36,60 @@ public sealed class AiKnowledgeRetriever(
         }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(ragOptions.Value.RetrievalTimeoutSeconds, 1, 120)));
-        var knowledgeRows = await repository.ListEmbeddingTargetsAsync(knowledgeIds, timeout.Token);
-        var models = await modelCatalog.ListAsync(knowledgeRows.Select(a => a.EmbeddingModelKey).Distinct().ToArray(),
+        var targets = await repository.ListRetrievalTargetsAsync(knowledgeIds, timeout.Token);
+        if (targets.Count == 0)
+        {
+            return Empty();
+        }
+        var models = await modelCatalog.ListAsync(targets.Select(a => a.Target.EmbeddingModelKey).Distinct().ToArray(),
             timeout.Token);
         var modelMap = models.ToDictionary(a => a.ModelKey);
-        var matches = new List<AiVectorMatch>();
-        foreach (var knowledge in knowledgeRows)
+        var rankings = new List<IReadOnlyList<AiVectorMatch>>();
+        foreach (var modelGroup in targets.GroupBy(a => a.Target.EmbeddingModelKey))
         {
             timeout.Token.ThrowIfCancellationRequested();
-            var model = modelMap[knowledge.EmbeddingModelKey];
-            if (!model.Enabled || model.Dimension is not > 0)
+            if (!modelMap.TryGetValue(modelGroup.Key, out var model) || !model.Enabled || model.Dimension is not > 0)
             {
                 throw new ServiceException("知识库 Embedding 模型不可用");
             }
-            var embedded = await embeddingClient.EmbedAsync(knowledge.EmbeddingModelKey, [request.Question],
-                timeout.Token);
+            var embedded = await embeddingClient.EmbedAsync(modelGroup.Key, [request.Question], timeout.Token);
             if (embedded.Vectors.Count != 1 || embedded.Vectors[0].Length != model.Dimension)
             {
                 throw new ServiceException("Embedding 返回维度与知识库配置不一致");
             }
-            var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.KnowledgeId}";
-            await vectorStore.EnsureCollectionAsync(new AiVectorCollectionSpec(collection, model.Dimension ?? 0),
-                timeout.Token);
-            var found = await vectorStore.SearchAsync(collection, embedded.Vectors[0],
-                Math.Clamp(request.Config.TopK, 1, 100), new AiVectorFilter([knowledge.KnowledgeId]), timeout.Token);
-            matches.AddRange(found.Where(a => a.Score >= request.Config.Threshold));
+            foreach (var storeGroup in modelGroup.GroupBy(a => (a.Target.Provider, a.Target.Collection,
+                         a.Target.Dimension)))
+            {
+                var first = storeGroup.First();
+                if (first.Target.Dimension != model.Dimension)
+                {
+                    throw new ServiceException("知识向量维度与冻结目标不一致");
+                }
+                try
+                {
+                    var store = await vectorStoreResolver.ResolveAsync(first.Target, timeout.Token);
+                    var generations = storeGroup.ToDictionary(a => a.DocumentId, a => a.Generation);
+                    var found = await store.SearchAsync(first.Target.Collection, embedded.Vectors[0],
+                        Math.Clamp(request.Config.TopK, 1, 100),
+                        new AiVectorFilter(storeGroup.Select(a => a.KnowledgeId).Distinct().ToArray(),
+                            generations.Keys.ToArray(), generations), timeout.Token);
+                    rankings.Add(found.Where(a => a.Score >= request.Config.Threshold).ToArray());
+                }
+                catch (OperationCanceledException) when (timeout.Token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    throw new ServiceException("retrieval_unavailable", "知识检索服务暂不可用", 503);
+                }
+            }
         }
-        if (matches.Count == 0)
+        var best = AiVectorRrf.Fuse(rankings, Math.Clamp(request.Config.TopK, 1, 100)).ToArray();
+        if (best.Length == 0)
         {
             return Empty();
         }
-        var best = matches.GroupBy(a => a.ChunkId).Select(group => group.OrderByDescending(a => a.Score).First())
-            .OrderByDescending(a => a.Score).ThenBy(a => a.ChunkId).ToArray();
         var chunkIds = best.Select(a => a.ChunkId).ToArray();
         var rows = await repository.ListReadyCitationRowsAsync(chunkIds, timeout.Token);
         var rowMap = rows.ToDictionary(a => a.ChunkId);
