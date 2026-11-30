@@ -24,8 +24,6 @@ export const componentViews: ComponentRecordType = {
   'system/ai-knowledge/index.vue': () =>
     import('@/views/system/ai-knowledge/index.vue'),
   'system/client/index.vue': () => import('@/views/system/client/index.vue'),
-  'system/ai-knowledge/index.vue': () =>
-    import('@/views/system/ai-knowledge/index.vue'),
   'system/config/index.vue': () => import('@/views/system/config/index.vue'),
   'system/dept/index.vue': () => import('@/views/system/dept/index.vue'),
   'system/dict/data.vue': () => import('@/views/system/dict/data.vue'),
