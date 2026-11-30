@@ -22,7 +22,7 @@ namespace MudAdmin.Api.Push;
 /// </list>
 /// 仅宿主持有（SSE 依赖 HttpContext 响应流），以 <see cref="IPushSessionManager"/> 端口暴露给业务侧。
 /// </summary>
-public sealed partial class SseSessionManager : IPushSessionManager, IHostedService, IDisposable
+public sealed partial class SseSessionManager : IPushSessionManager, IHostedService, IRedisReconnectHandler, IDisposable
 {
     private const string TopicName = "global:message";
     private const string KickedPayload = """{"reason":"kicked"}""";
@@ -234,11 +234,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         {
             try
             {
-                // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
-                await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
-                // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
-                await _bus.SubscribeAsync(TokenConstants.SessionRevokedTopic, OnSessionRevokedAsync, _shutdown.Token);
-                _busReady = true;
+                await SubscribeBusAsync();
                 Log.LogInformation7(_logger, Topic, _heartbeatInterval.TotalSeconds);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -250,6 +246,21 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
 
         _heartbeat = HeartbeatLoopAsync(_shutdown.Token);
         _started.TrySetResult();
+    }
+
+    public Task OnRedisReconnectedAsync(CancellationToken cancellationToken)
+    {
+        _busReady = false;
+        return SubscribeBusAsync();
+    }
+
+    private async Task SubscribeBusAsync()
+    {
+        // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
+        await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
+        // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
+        await _bus.SubscribeAsync(TokenConstants.SessionRevokedTopic, OnSessionRevokedAsync, _shutdown.Token);
+        _busReady = true;
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)

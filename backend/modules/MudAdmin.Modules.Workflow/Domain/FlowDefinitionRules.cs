@@ -207,6 +207,32 @@ public static class FlowDefinitionRules
     }
 
     /// <summary>
+    /// 发布期门禁：互斥网关必须恰好有一条无条件默认出线。
+    /// 运行期只把首条空条件出线当兜底，缺失会在变量未命中时直接失败，多条则静默忽略后配置项。
+    /// </summary>
+    public static void EnsureSerialGatewaysHaveDefaultBranch(IReadOnlyList<FlowNode> nodes,
+        IReadOnlyList<FlowSkip> skips)
+    {
+        foreach (var node in nodes.Where(node => node.NodeType == WorkflowNodeType.Serial))
+        {
+            var defaults = skips
+                .Where(skip => skip.NowNodeCode == node.NodeCode
+                               && skip.SkipType == WorkflowSkipType.Pass
+                               && string.IsNullOrWhiteSpace(skip.SkipCondition))
+                .ToList();
+            if (defaults.Count == 1)
+            {
+                continue;
+            }
+
+            var label = string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName;
+            throw new DomainException(defaults.Count == 0
+                ? $"互斥网关【{label}】必须配置一条默认分支（其他情况），否则条件未命中时无法流转"
+                : $"互斥网关【{label}】存在 {defaults.Count} 条默认分支，只允许保留一条");
+        }
+    }
+
+    /// <summary>
     /// 规则集配置保存期校验：规则语法、else 位置、目标节点存在且与 PASS 出线一一对应。
     /// 规则即路由，缺少出线或多出未声明出线都会在运行期选错分支，故一并前移。
     /// </summary>

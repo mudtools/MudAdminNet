@@ -8,7 +8,10 @@ using Microsoft.Extensions.DependencyInjection;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Completion;
+using MudAdmin.Modules.Workflow.Application.Conditions;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Engine;
+using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -37,6 +40,13 @@ public static class WorkflowModule
         IConfiguration configuration)
     {
         services.Configure<WorkflowDesignerOptions>(configuration.GetSection(WorkflowDesignerOptions.SectionName));
+        services.AddOptions<WorkflowStartScopeOptions>()
+            .Configure<IConfiguration>((options, configuration) =>
+                configuration.GetSection(WorkflowStartScopeOptions.SectionName).Bind(options))
+            .Validate(options => options.UnconfiguredPolicy is WorkflowStartScopeOptions.AdminOnly
+                    or WorkflowStartScopeOptions.Everyone,
+                "工作流未配置发起范围策略必须为 AdminOnly 或 Everyone")
+            .ValidateOnStart();
 
         services.AddHttpClient(AutomationHttpClient, client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("自动化 HTTP "));
@@ -54,6 +64,9 @@ public static class WorkflowModule
         services.AddScoped<IFlowFormAttachmentOwnerLookup, FlowFormAttachmentOwnerLookup>();
         services.AddScoped<WorkflowFormAttachmentGuard>();
         services.AddScoped<WorkflowFormStartService>();
+        services.AddScoped<WorkflowFormPublishService>();
+        services.AddScoped<WorkflowDesignerFormService>();
+        services.AddScoped<WorkflowDefinitionStartGuard>();
 
         // 引擎运行时（实例/任务/办理人/历史任务）与流转引擎
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();
@@ -92,6 +105,10 @@ public static class WorkflowModule
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();
         services.AddScoped<WorkflowSubProcessGraphValidator>();
+        services.AddScoped<WorkflowConditionValidator>();
+        services.AddScoped<WorkflowDesignerValidationService>();
+        services.AddScoped<IWorkflowDefinitionSemanticValidator>(sp =>
+            sp.GetRequiredService<WorkflowDesignerValidationService>());
 
         // 集成子系统：触发器（事件/Webhook/定时）与连接器
         services.AddOptions<WorkflowIntegrationOptions>()
@@ -113,6 +130,10 @@ public static class WorkflowModule
 
         // 委托代理（有效期内任务创建时把委托人替换为代理人）
         services.AddScoped<IFlowDelegateRepository, FlowDelegateRepository>();
+
+        // 人工发起范围：列表/详情/提交共用同一授权端口
+        services.AddScoped<IFlowStartScopeRepository, FlowStartScopeRepository>();
+        services.AddScoped<IWorkflowStartAuthorizer, WorkflowStartAuthorizer>();
 
         services.AddScoped<IWorkflowSpelBeanResolver, WorkflowSpelBeanResolver>();
         services.AddScoped<IWorkflowSpelBean, SpelRuleComponentBean>();

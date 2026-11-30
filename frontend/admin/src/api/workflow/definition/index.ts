@@ -1,4 +1,5 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
+import type { PublishFlowDefinitionBo } from '@mud/contracts/workflow';
 
 import type { ProcessDefinition } from './model';
 
@@ -67,20 +68,27 @@ export function workflowDefinitionUpdate(data: any) {
 /**
  * 发布流程定义
  * @param id id
- * @returns boolean
+ * @param body 定义修订号与在线表单草稿哈希
  */
-export function workflowDefinitionPublish(id: ID) {
-  return runtime.http.putWithMsg<boolean>(`/workflow/definition/publish/${id}`);
+export function workflowDefinitionPublish(
+  id: ID,
+  body: PublishFlowDefinitionBo,
+) {
+  return runtime.http.putWithMsg<boolean>(
+    `/workflow/definition/publish/${id}`,
+    body,
+  );
 }
 
 /**
  * 取消发布流程定义
  * @param id id
- * @returns boolean
+ * @param expectedRevision 当前设计修订号
  */
-export function workflowDefinitionUnPublish(id: ID) {
+export function workflowDefinitionUnPublish(id: ID, expectedRevision: string) {
   return runtime.http.putWithMsg<boolean>(
     `/workflow/definition/unPublish/${id}`,
+    { expectedRevision },
   );
 }
 

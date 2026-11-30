@@ -4,10 +4,10 @@ using MudAdmin.Infrastructure.Abstractions.Install;
 namespace MudAdmin.Infrastructure.Install;
 
 /// <summary>部门种子。</summary>
-public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order);
+public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order, bool Demo = false);
 
 /// <summary>岗位种子。</summary>
-public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null);
+public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null, bool Demo = false);
 
 /// <summary>角色种子（不含内置超级管理员）。</summary>
 public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
@@ -44,6 +44,18 @@ internal static class InstallSeedData
     /// <summary>安装版本参数键。</summary>
     public const string InstallVersionKey = "sys.install.version";
 
+    /// <summary>演示数据标记参数键（true=已写入演示数据；运行期缺补同步不读它、也不补演示数据）。</summary>
+    public const string DemoDataKey = "sys.install.demoData";
+
+    /// <summary>演示数据标记参数行主键。</summary>
+    public const long DemoDataConfigId = 1761700000000000009L;
+
+    /// <summary>演示数据：示例请假流程所需单据规则的主键（演示数据专用段 1761900000000000000 起）。</summary>
+    public const long DemoLeaveBillRuleId = 1761900000000000001L;
+
+    /// <summary>演示数据：示例请假单据规则的计数器主键（与规则同属演示段）。</summary>
+    public const long DemoLeaveBillRuleSequenceId = 1761900000000000002L;
+
     /// <summary>演示账号统一初始密码（对照源端 ry_vue.sql 的 test/test1）。</summary>
     public const string DemoUserPassword = "666666";
 
@@ -58,27 +70,27 @@ internal static class InstallSeedData
     [
         new(RootDeptId, 0, "0", "XXX科技", 0),
         new(1761000000000000101L, RootDeptId, "0,1761000000000000100", "深圳总公司", 1),
-        new(1761000000000000102L, RootDeptId, "0,1761000000000000100", "长沙分公司", 2),
+        new(1761000000000000102L, RootDeptId, "0,1761000000000000100", "长沙分公司", 2, Demo: true),
         new(AdminDeptId, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "研发部门", 1),
-        new(1761000000000000104L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "市场部门", 2),
-        new(1761000000000000105L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "测试部门", 3),
-        new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4),
-        new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5),
-        new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1),
-        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2)
+        new(1761000000000000104L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "市场部门", 2, Demo: true),
+        new(1761000000000000105L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "测试部门", 3, Demo: true),
+        new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4, Demo: true),
+        new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5, Demo: true),
+        new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1, Demo: true),
+        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true)
     ];
 
     // —— 岗位（对照源端 sys_post） ——
 
     public const long DefaultPostId = 1761200000000000001L;
 
-    /// <summary>岗位（管理员默认关联董事长岗位，与源端一致）。</summary>
+    /// <summary>岗位（管理员默认关联董事长岗位，与源端一致；其余为演示数据）。</summary>
     public static IReadOnlyList<PostSeed> Posts =>
     [
         new(DefaultPostId, AdminDeptId, "ceo", "董事长", 1),
-        new(1761200000000000002L, RootDeptId, "se", "项目经理", 2),
-        new(1761200000000000003L, RootDeptId, "hr", "人力资源", 3),
-        new(1761200000000000004L, RootDeptId, "user", "普通员工", 4)
+        new(1761200000000000002L, RootDeptId, "se", "项目经理", 2, Demo: true),
+        new(1761200000000000003L, RootDeptId, "hr", "人力资源", 3, Demo: true),
+        new(1761200000000000004L, RootDeptId, "user", "普通员工", 4, Demo: true)
     ];
 
     // —— 角色（对照源端 sys_role；超级管理员由安装步骤单独创建） ——
@@ -439,6 +451,11 @@ internal static class InstallSeedData
             Add("bill_rule_category", ("业务单据", "business", "primary"), ("表单", "form", "success"),
                 ("系统编码", "system", "info"));
 
+            // sys_oper_type 的扩展项（业务类型 10=查询）：不能插在上面的 sys_oper_type 组内——
+            // 该组的 ID 由 id++ 连续生成，中间插入会让其后所有字典项主键漂移、已安装库出现重复项。
+            // 因此固定在列表末尾用显式 ID 追加，保证既有主键不变、运行期补种可幂等识别。
+            list.Add(new DictDataSeed(1761601000000000900L, "sys_oper_type", "查询", "10", 11, "success"));
+
             return list;
         }
     }
@@ -460,7 +477,11 @@ internal static class InstallSeedData
         new(1761700000000000007L, "账号自助-密码最大错误次数", "sys.account.maxRetryCount", "5",
             Remark: "连续密码错误达到该次数后锁定账号"),
         new(1761700000000000008L, "账号自助-账号锁定时长", "sys.account.lockTime", "10",
-            Remark: "账号锁定时长（分钟），unlock 端点可即时解锁")
+            Remark: "账号锁定时长（分钟），unlock 端点可即时解锁"),
+        new(1761700000000000010L, "品牌-应用名称", "sys.brand.name", "MudAdmin.net",
+            Remark: "侧边栏/登录页展示的品牌名称，三端共用；前端以构建期默认值兜底"),
+        new(1761700000000000011L, "品牌-平台类型", "sys.brand.platform", "",
+            Remark: "平台类型副标题；留空时各端使用内置默认（管理端/业务平台端/APP端）")
     ];
 
     // —— 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口） ——
@@ -479,10 +500,13 @@ internal static class InstallSeedData
 
     private const string WorkflowTaskAccessPath =
         "/workflow/task/pageByTaskWait,/workflow/task/pageByTaskFinish,/workflow/task/pageByTaskCopy,"
-        + "/workflow/task/mobile/**,/workflow/task/getTask/*,/workflow/task/startWorkFlow,"
+        + "/workflow/task/mobile/**,/workflow/task/getTask/*,/workflow/task/startContext/*,"
+        + "/workflow/task/startWorkFlow,"
         + "/workflow/task/completeTask,/workflow/task/backProcess,/workflow/form/upload,"
         + "/workflow/task/taskOperation/transferTask,/workflow/task/claimTask/*,/workflow/task/ccRead/*,"
         + "/workflow/task/getNextNodeList,/workflow/task/getBackTaskNode/*/*,"
+        + "/workflow/form/startable,/workflow/form/startable/*,/workflow/form/start,"
+        + "/workflow/form/options,/workflow/form/options/*,"
         + "/workflow/instance/pageByCurrent,/workflow/instance/getInfo/*,"
         + "/workflow/instance/flowHisTaskList/*,"
         + "/workflow/designer/execute/load/*,/workflow/designer/execute/hisLoad/*,"
@@ -494,8 +518,9 @@ internal static class InstallSeedData
         + "/system/social/list,/workflow/designer/user-options," + WorkflowTaskAccessPath
         + ",/workflow/leave,/workflow/leave/**";
 
+    // APP 也消费 getRouters（deviceType=app 由服务端按 Mobile 标记剪枝）驱动首页入口目录
     private const string AppAccessPath =
-        PersonalAccessPath + ",/workflow/designer/user-options," + WorkflowTaskAccessPath;
+        PersonalAccessPath + ",/system/menu/getRouters,/workflow/designer/user-options," + WorkflowTaskAccessPath;
 
     public static IReadOnlyList<ClientSeed> Clients =>
     [
@@ -504,7 +529,7 @@ internal static class InstallSeedData
             "password,sms,email,social", 1800, 28800),
         // 业务端：个人作业与业务应用
         new(BizClientRowId, "biz", BizClientId, "biz", "pc", BizAccessPath,
-            "password,sms,email,social", 7200, 604800),
+            "password", 7200, 604800),
         // APP：移动审批，版本协商从 1.0.0 起
         new(AppClientRowId, "app", AppClientId, "biz", "app", AppAccessPath,
             "password,sms,email,social", 604800, 2592000, "1.0.0")

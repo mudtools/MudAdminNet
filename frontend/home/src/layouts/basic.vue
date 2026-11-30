@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue';
+import type { NotificationItem } from '@mud/shell/widgets';
+
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { BIZ_API_BASE_URL } from '@/config';
 import { preferences } from '@/core/preferences';
 import { runtime } from '@/runtime';
 import { createPushSync } from '@/services/push-sync';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
-import { Button, message, notification, Space } from 'antdv-next';
+import { MessageOutlined, UserOutlined } from '@antdv-next/icons';
+import { getBrandTexts, loadBrandSettings } from '@mud/core/branding';
+import { resolveStorageUrl } from '@mud/foundation';
+import { LockScreen, Notification, UserDropdown } from '@mud/shell/widgets';
+import { Badge, message, notification } from 'antdv-next';
+import dayjs from 'dayjs';
 
 import { ShellBasicLayout } from './shell';
 
@@ -14,9 +22,58 @@ const accessStore = useAccessStore();
 const authStore = useAuthStore();
 const userStore = useUserStore();
 const router = useRouter();
-const displayName = computed(
-  () => userStore.userInfo?.realName || userStore.userInfo?.username || '用户',
+
+const avatar = computed(
+  () =>
+    resolveStorageUrl(userStore.userInfo?.avatarUrl, BIZ_API_BASE_URL) ||
+    preferences.app.defaultAvatar,
 );
+
+/** 业务端不建 notify store：把本次会话的实时推送消息作为通知数据源 */
+const notifications = ref<NotificationItem[]>([]);
+const unreadCount = computed(
+  () => notifications.value.filter((item) => !item.isRead).length,
+);
+
+const menus = computed(() => [
+  {
+    handler: () => {
+      void router.push('/profile');
+    },
+    icon: UserOutlined,
+    text: '个人中心',
+  },
+  {
+    handler: () => {
+      void router.push('/messages');
+    },
+    icon: MessageOutlined,
+    text: '消息中心',
+  },
+]);
+
+function handleNotificationClick(item: NotificationItem) {
+  notifications.value = notifications.value.map((notification) =>
+    notification.id === item.id
+      ? { ...notification, isRead: true }
+      : notification,
+  );
+  if (item.link) {
+    void router.push(item.link).catch(() => {
+      message.error('相关页面暂不可用。');
+    });
+    return;
+  }
+  void router.push('/messages');
+}
+
+function markAllNotificationsRead() {
+  notifications.value = notifications.value.map((item) => ({
+    ...item,
+    isRead: true,
+  }));
+}
+
 const pushSync = createPushSync({
   isOnline: () => navigator.onLine,
   onExpire: () => authStore.clearExpiredSession(),
@@ -26,6 +83,19 @@ const pushSync = createPushSync({
     );
   },
   onMessage: (payload) => {
+    notifications.value = [
+      {
+        avatar: avatar.value,
+        date: dayjs(payload.timestamp).format('MM-DD HH:mm'),
+        id: payload.messageId,
+        isRead: false,
+        link: payload.path,
+        message: payload.message,
+        title: payload.title || '收到新消息',
+        type: payload.type === 'notice' ? 'notice' : 'system',
+      },
+      ...notifications.value,
+    ].slice(0, 20);
     notification.info({
       description: payload.message,
       duration: 4,
@@ -49,19 +119,44 @@ onBeforeUnmount(() => {
 async function handleLogout() {
   await authStore.signOut(false);
 }
+
+// 登录后按系统参数覆盖品牌名与端类型（读取失败时保持构建期默认值）
+onMounted(() => {
+  void loadBrandSettings((key) =>
+    runtime.http.get<string>(`/system/config/configKey/${key}`),
+  ).then(() => {
+    const { name, subtitle } = getBrandTexts('biz');
+    preferences.app.subtitle = subtitle;
+    preferences.app.name = `${name} ${subtitle}`;
+  });
+});
 </script>
 
 <template>
   <ShellBasicLayout @clear-preferences-and-logout="handleLogout">
     <template #user-dropdown>
-      <Space align="center">
-        <span class="text-sm">{{ displayName }}</span>
-        <Button type="link" @click="router.push('/profile')">个人中心</Button>
-        <Button type="link" danger @click="handleLogout">退出登录</Button>
-      </Space>
+      <UserDropdown
+        :avatar
+        :description="userStore.userInfo?.email || '未设置邮箱'"
+        :menus
+        :tag-text="userStore.userInfo?.username"
+        :text="userStore.userInfo?.realName"
+        @clear-preferences-and-logout="handleLogout"
+        @logout="handleLogout"
+      />
     </template>
-    <template #logo-text>
-      <span class="hidden sm:inline">{{ preferences.app.name }}</span>
+    <template #notification>
+      <Badge :count="unreadCount" :offset="[-5, 6]" size="small">
+        <Notification
+          :dot="false"
+          :notifications="notifications"
+          @click="handleNotificationClick"
+          @make-all="markAllNotificationsRead"
+        />
+      </Badge>
+    </template>
+    <template #lock-screen>
+      <LockScreen :avatar @to-login="handleLogout" />
     </template>
   </ShellBasicLayout>
 </template>

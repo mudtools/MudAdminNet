@@ -41,6 +41,18 @@ public sealed class GetFlowTaskFinishPageQueryHandler(
             select = select.Where((a, i, d) => a.NodeType == WorkflowNodeType.Between && a.Approver == userId);
         }
 
+        // 关键字：与「我的申请」同口径，另外补上任务节点名称（任务列表按节点办理）
+        if (!string.IsNullOrWhiteSpace(filter.Keyword))
+        {
+            var keyword = filter.Keyword.Trim();
+            select = select.Where((a, i, d) =>
+                d.FlowName.Contains(keyword)
+                || d.FlowCode.Contains(keyword)
+                || a.NodeName!.Contains(keyword)
+                || i.BusinessId.Contains(keyword)
+                || (i.BusinessCode != null && i.BusinessCode.Contains(keyword))
+                || (i.BusinessTitle != null && i.BusinessTitle.Contains(keyword)));
+        }
         if (!string.IsNullOrWhiteSpace(filter.NodeName))
         {
             select = select.Where((a, i, d) => a.NodeName!.Contains(filter.NodeName!));

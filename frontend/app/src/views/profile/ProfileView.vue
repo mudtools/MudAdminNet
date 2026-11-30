@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -14,12 +14,21 @@ import PageHeader from '@/components/PageHeader.vue';
 import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import { useAppEventBus, useNetwork, useSession } from '@/utils/inject';
+import { resolveStorageUrl } from '@mud/foundation';
 
 const session = useSession();
 const network = useNetwork();
 const events = useAppEventBus();
 const router = useRouter();
 const loggingOut = ref(false);
+
+/** 后端本地存储只返回 `/upload/...` 站点路径，原生包与 H5 都需补上 API 基址 */
+const avatarSrc = computed(() =>
+  resolveStorageUrl(
+    session.userInfo?.avatarUrl || session.userInfo?.avatar,
+    import.meta.env.VITE_API_BASE_URL || '',
+  ),
+);
 
 async function logout() {
   if (loggingOut.value) return;
@@ -45,13 +54,9 @@ async function logout() {
     <PageHeader title="我的" />
     <header class="profile-card">
       <div class="avatar">
-        <Icon
-          v-if="!session.userInfo?.avatarUrl && !session.userInfo?.avatar"
-          name="user-o"
-          size="34"
-        /><img
+        <Icon v-if="!avatarSrc" name="user-o" size="34" /><img
           v-else
-          :src="session.userInfo?.avatarUrl || session.userInfo?.avatar"
+          :src="avatarSrc"
           alt="用户头像"
         />
       </div>

@@ -1,5 +1,7 @@
 # Spec：仿钉钉工作流设计器 UX 优化（P0 全量 + P1 全量）
 
+> 2026-11-29 替代说明：本文的 MIMIC、节点、节点 `ext`、已发布只读与安全约束继续有效；「表单设计仅占位」「后端零改动」「三 Tab」边界已被 `docs/workflow-form-process-integration-plan.md` v2.0 替代。融合范围以该文档的统一工作台、字段描述符、精确版本和 revision 契约为准。
+
 > 状态：待批准
 > 定位：仿钉钉工作流设计器 UX 的最终设计规格（P0 + P1），本文为唯一口径。
 > 范围：`frontend/admin/src/views/workflow`，重点 `components/designer/mimic/**` 与 `processDefinition/**`

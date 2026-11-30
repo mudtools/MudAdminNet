@@ -10,9 +10,9 @@ import {
   ClockCircleOutlined,
   UserOutlined,
 } from '@antdv-next/icons';
+import { formatDateTime } from '@mud/foundation';
 import { approvalStepSummary } from '@mud/workflow/core';
 import { Tag } from 'antdv-next';
-
 defineOptions({ name: 'PreviewApprovalCard' });
 
 const props = withDefaults(
@@ -142,7 +142,7 @@ watch(
             {{ item.approverName || item.approver }}
           </span>
           <span class="text-muted-foreground text-xs">{{
-            item.createTime
+            formatDateTime(item.createTime ?? undefined)
           }}</span>
         </div>
         <div v-if="item.message" class="text-muted-foreground mt-1 text-xs">

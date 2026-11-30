@@ -7,6 +7,10 @@ import type { FlowFormVo, TreeVo } from '@mud/contracts/workflow';
 
 export type {
   DefJson,
+  DesignerSaveBo,
+  DesignerSaveFormBo,
+  DesignerSaveVo,
+  DesignerValidationVo,
   FlowFormVo,
   NodeJson,
   PromptContentVo,

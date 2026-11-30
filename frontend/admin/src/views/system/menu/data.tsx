@@ -17,6 +17,12 @@ export const yesNoOptions = [
   { label: '否', value: '1' },
 ];
 
+/**
+ * 业务应用筛选里"未归属任何应用"的哨兵值。
+ * 后端 businessAppId 为数值主键，用字符串哨兵不会与真实 ID 冲突。
+ */
+export const MENU_APP_UNASSIGNED = 'unassigned';
+
 // （M目录 C菜单 F按钮）
 export const menuTypes = {
   C: {
@@ -51,6 +57,15 @@ export const columns: VxeGridProps['columns'] = [
           {$t(row.menuName)}
         </div>
       ),
+    },
+  },
+  {
+    // 一行同时回答"哪个端 / 哪个业务应用 / 是否 APP 入口"，避免进明细才知道归属
+    title: '所属域 / 应用',
+    field: 'businessAppId',
+    width: 200,
+    slots: {
+      default: 'app',
     },
   },
   {

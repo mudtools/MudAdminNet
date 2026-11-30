@@ -1,6 +1,7 @@
 using NSubstitute;
 
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -22,8 +23,13 @@ public class AddFlowDefinitionCommandTests
         var repository = Substitute.For<IFlowDefinitionRepository>();
         repository.GetByFlowCodeAsync("demo", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<FlowDefinition>>([]));
+        FlowDefinition? saved = null;
         repository.When(x => x.AddAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>()))
-            .Do(call => call.Arg<FlowDefinition>().Id = DefinitionId);
+            .Do(call =>
+            {
+                saved = call.Arg<FlowDefinition>();
+                saved.Id = DefinitionId;
+            });
 
         var nodes = new List<FlowNode>();
         var skips = new List<FlowSkip>();
@@ -37,11 +43,16 @@ public class AddFlowDefinitionCommandTests
             {
                 FlowCode = "demo",
                 FlowName = "演示",
-                FormPath = "/workflow/leave"
+                FormBinding = WorkflowFormBindingMapper.ToDto(WorkflowFormBinding.Business("/workflow/leave"))
             }),
             CancellationToken.None);
 
         Assert.Equal(DefinitionId, id);
+        Assert.NotNull(saved);
+        Assert.Equal(0L, saved.DesignRevision);
+        Assert.Equal(
+            WorkflowFormBinding.Business("/workflow/leave"),
+            WorkflowFormBinding.FromStorage(nodes.Single(node => node.NodeCode == FlowSkeleton.ApplyCode).FormBinding));
 
         Assert.Equal(
             [FlowSkeleton.StartCode, FlowSkeleton.ApplyCode, FlowSkeleton.EndCode],

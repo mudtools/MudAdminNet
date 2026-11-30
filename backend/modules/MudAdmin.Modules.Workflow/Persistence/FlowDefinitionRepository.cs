@@ -1,4 +1,5 @@
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
@@ -9,10 +10,37 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// 引擎表不挂 MudAdmin 的 del_flag 全局过滤器（它们不继承 LogicalDeleteEntity），
 /// 因此所有读写显式过滤 del_flag（等价 warm-flow 的 @TableLogic 语义）。
 /// </summary>
-public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timeProvider) : IFlowDefinitionRepository
+public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timeProvider,
+    ITransactionState transactionState) : IFlowDefinitionRepository
 {
     public async Task<FlowDefinition?> GetAsync(long id, CancellationToken ct = default)
         => await Alive<FlowDefinition>().Where(a => a.Id == id).FirstAsync(ct);
+
+    public async Task<FlowDefinition?> GetForUpdateAsync(long id, CancellationToken ct = default)
+    {
+        EnsureTransaction();
+        await AcquireSqliteWriteLockAsync(fsql.Update<FlowDefinition>().Where(a => a.Id == id), ct);
+        return await Alive<FlowDefinition>()
+            .Where(a => a.Id == id)
+            .ForUpdate()
+            .FirstAsync(ct);
+    }
+
+    public async Task LockFlowCodeAsync(string flowCode, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(flowCode))
+        {
+            throw new DomainException("流程编码不能为空!");
+        }
+        EnsureTransaction();
+        var normalized = flowCode.Trim();
+        await AcquireSqliteWriteLockAsync(fsql.Update<FlowDefinition>().Where(a => a.FlowCode == normalized), ct);
+        await Alive<FlowDefinition>()
+            .Where(a => a.FlowCode == normalized)
+            .OrderBy(a => a.Id)
+            .ForUpdate()
+            .ToListAsync(ct);
+    }
 
     public async Task<IReadOnlyList<FlowDefinition>> GetByIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
@@ -31,6 +59,15 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             .Where(a => a.FlowCode == flowCode)
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
+
+    public async Task<FlowDefinition?> GetLatestStartableByFlowCodeAsync(string flowCode,
+        CancellationToken ct = default)
+        => await Alive<FlowDefinition>()
+            .Where(a => a.FlowCode == flowCode
+                        && a.IsPublish == WorkflowPublishStatus.Published
+                        && a.ActivityStatus == WorkflowActivityStatus.Active)
+            .OrderByDescending(a => a.Id)
+            .FirstAsync(ct);
 
     public async Task<IReadOnlyList<FlowNode>> GetNodesAsync(long definitionId, CancellationToken ct = default)
         => await Alive<FlowNode>()
@@ -105,26 +142,36 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
 
     public async Task<bool> UpdateAsync(FlowDefinition definition, CancellationToken ct = default)
     {
+        var expectedRevision = definition.DesignRevision;
+        var updateTime = timeProvider.GetUtcNow().UtcDateTime;
         var affected = await fsql.Update<FlowDefinition>()
             .Set(a => a.FlowCode, definition.FlowCode)
             .Set(a => a.FlowName, definition.FlowName)
             .Set(a => a.ModelValue, definition.ModelValue)
             .Set(a => a.Category, definition.Category)
+            .Set(a => a.Icon, definition.Icon)
+            .Set(a => a.Color, definition.Color)
+            .Set(a => a.Description, definition.Description)
             .Set(a => a.Version, definition.Version)
             .Set(a => a.IsPublish, definition.IsPublish)
+            .Set(a => a.DesignRevision, expectedRevision + 1)
             .Set(a => a.ActivityStatus, definition.ActivityStatus)
             .Set(a => a.ListenerType, definition.ListenerType)
             .Set(a => a.ListenerPath, definition.ListenerPath)
             .Set(a => a.Ext, definition.Ext)
-            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == definition.Id)
+            .Set(a => a.UpdateTime, updateTime)
+            .Where(a => a.Id == definition.Id
+                        && a.DesignRevision == expectedRevision
+                        && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
 
         if (affected == 0)
         {
-            return false;
+            throw new ConcurrencyConflictException("流程定义已被其他操作修改，请刷新后重试");
         }
 
+        definition.DesignRevision = expectedRevision + 1;
+        definition.UpdateTime = updateTime;
         AggregateEvents.MarkSaved(definition);
         return true;
     }
@@ -140,8 +187,9 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
 
         return await fsql.Update<FlowDefinition>()
             .Set(a => a.IsPublish, publishStatus)
+            .SetRaw("design_revision = design_revision + 1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => idArray.Contains(a.Id))
+            .Where(a => idArray.Contains(a.Id) && a.IsPublish != publishStatus)
             .ExecuteAffrowsAsync(ct);
     }
 
@@ -210,6 +258,24 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => idArray.Contains(a.Id))
             .ExecuteAffrowsAsync(ct);
+    }
+
+    /// <summary>定义写入与版本族切换必须在同一事务内，避免校验和写入之间被并发插入</summary>
+    private void EnsureTransaction()
+    {
+        if (!transactionState.IsActive)
+        {
+            throw new InvalidOperationException("流程定义锁定与写入必须在事务内执行");
+        }
+    }
+
+    /// <summary>SQLite 不支持行锁；无字段变化的 UPDATE 在事务内取得库级写锁后再执行兼容查询</summary>
+    private async Task AcquireSqliteWriteLockAsync(IUpdate<FlowDefinition> update, CancellationToken ct)
+    {
+        if (fsql.Ado.DataType == DataType.Sqlite)
+        {
+            await update.SetRaw("update_time = update_time").ExecuteAffrowsAsync(ct);
+        }
     }
 
     /// <summary>引擎表统一"未删除"过滤（del_flag 为 NULL 的历史数据按存在处理）</summary>

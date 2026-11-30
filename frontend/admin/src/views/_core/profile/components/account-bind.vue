@@ -7,6 +7,7 @@ import { onMounted, ref } from 'vue';
 
 import { authUnbinding } from '@/api';
 import { socialList } from '@/api/system/social';
+import { formatDateTime } from '@mud/foundation';
 import { Alert, Avatar, Card, Empty, Tooltip } from 'antdv-next';
 
 import { accountBindList, useOAuthBinding } from '../../oauth-common';
@@ -97,7 +98,9 @@ const { handleAuthBinding } = useOAuthBinding();
                     <template #title>
                       <div class="flex flex-col items-center gap-2 p-2">
                         <Avatar :size="36" :src="item.info.avatar" />
-                        <div>绑定时间: {{ item.info.createTime }}</div>
+                        <div>
+                          绑定时间: {{ formatDateTime(item.info.createTime) }}
+                        </div>
                       </div>
                     </template>
                     <div class="cursor-pointer">

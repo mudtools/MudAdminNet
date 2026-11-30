@@ -6,6 +6,7 @@ import type {
   BatchApproveResult,
   CompleteTaskReqData,
   FlowHisTaskInfo,
+  FlowStartContextVo,
   FlowTaskInfo,
   NextNodeInfo,
   StartWorkFlowReqData,
@@ -14,6 +15,12 @@ import type {
 } from './model';
 
 import { runtime } from '@/runtime';
+
+export function getStartContext(flowCode: string) {
+  return runtime.http.get<FlowStartContextVo>(
+    `/workflow/task/startContext/${encodeURIComponent(flowCode)}`,
+  );
+}
 
 /**
  * 启动任务

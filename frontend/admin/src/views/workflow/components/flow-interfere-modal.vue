@@ -11,6 +11,7 @@ import {
   terminationTask,
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
+import { formatDateTime } from '@mud/foundation';
 import { Descriptions } from 'antdv-next';
 
 import { userSelectModal } from '.';
@@ -157,7 +158,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       label: '节点编码',
     },
     {
-      content: data.createTime,
+      content: formatDateTime(data.createTime ?? undefined) || '-',
       label: '开始时间',
     },
     {

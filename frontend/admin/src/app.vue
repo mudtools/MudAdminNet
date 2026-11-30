@@ -1,74 +1,42 @@
 <script lang="ts" setup>
-import type { ConfigProviderProps } from 'antdv-next';
-
-import { computed } from 'vue';
-
-import { preferences, usePreferences } from '@/core/preferences';
-import { useAntdvNextTokens } from '@/hooks';
+import { workflowApiResolver } from '@/api/workflow/resolver';
 import { antdLocale } from '@/locales';
-import { App, ConfigProvider, Spin, theme } from 'antdv-next';
+import { appNamespace } from '@/runtime-storage';
+import { useAccessStore } from '@/stores/modules/access';
+import { MudThemeProvider, PopupContext } from '@mud/ui/theme';
+import { WorkflowProvider } from '@mud/workflow/provider';
+import { Spin } from 'antdv-next';
 import { storeToRefs } from 'pinia';
 
 import { useGlobalLoadingStore } from './stores/loading';
-import { PopupContext } from './utils/context';
 
 defineOptions({ name: 'App' });
 
-const { isDark } = usePreferences();
-const { tokens } = useAntdvNextTokens();
-
-const tokenTheme = computed<ConfigProviderProps['theme']>(() => {
-  const algorithm = isDark.value
-    ? [theme.darkAlgorithm]
-    : [theme.defaultAlgorithm];
-
-  // antd 紧凑模式算法
-  if (preferences.app.compact) {
-    algorithm.push(theme.compactAlgorithm);
-  }
-
-  return {
-    algorithm,
-    // 开启 antd cssVar:将全套 token 以 --ant-* 输出到 :root，作为颜色真相源
-    cssVar: { key: 'ant' },
-    components: {
-      // 弹窗/页面表单行间距统一收紧：antd 默认 24px，在 800px 宽的双列
-      // 编辑表单里视觉偏空。需要校验信息占位的个别表单可自行覆盖
-      // --ant-form-item-margin-bottom（参考 .table-search-grid）。
-      Form: { itemMarginBottom: 16 },
-    },
-    // 关闭样式 hash，保证 --ant-* 变量名稳定，可被 tailwind / 自定义层引用
-    hashed: false,
-    token: tokens.value,
-  };
-});
-
-const otherProps = computed<Omit<ConfigProviderProps, 'locale' | 'theme'>>(
-  () => {
-    // 目前不生效?
-    return {
-      modal: { mask: { blur: false } },
-      drawer: { mask: { blur: false } },
-    };
-  },
-);
-
 const loadingStore = useGlobalLoadingStore();
+const accessStore = useAccessStore();
 const { globalLoading } = storeToRefs(loadingStore);
+
+function hasAccess(codes: string[]) {
+  return codes.every((code) => accessStore.accessCodes.includes(code));
+}
 </script>
 
 <template>
-  <ConfigProvider :locale="antdLocale" :theme="tokenTheme" v-bind="otherProps">
-    <App :message="{ maxCount: 1 }">
+  <MudThemeProvider :locale="antdLocale">
+    <WorkflowProvider
+      :api="workflowApiResolver"
+      :has-access="hasAccess"
+      :namespace="appNamespace"
+    >
       <RouterView />
-      <PopupContext />
-      <!-- 全局loading遮罩 -->
-      <Spin
-        :fullscreen="true"
-        :spinning="globalLoading"
-        :delay="300"
-        size="large"
-      />
-    </App>
-  </ConfigProvider>
+    </WorkflowProvider>
+    <PopupContext />
+    <!-- 全局 loading 遮罩 -->
+    <Spin
+      :fullscreen="true"
+      :spinning="globalLoading"
+      :delay="300"
+      size="large"
+    />
+  </MudThemeProvider>
 </template>

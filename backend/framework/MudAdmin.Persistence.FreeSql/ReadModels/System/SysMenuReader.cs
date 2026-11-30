@@ -15,7 +15,8 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
     public async Task<long> CountChildrenAsync(long menuId, CancellationToken ct = default)
         => await Select().Where(a => a.ParentId == menuId).CountAsync(ct);
 
-    public async Task<long> CountExistingAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default)
+    public async Task<long> CountInDomainAsync(string domain, IReadOnlyCollection<long> menuIds,
+        CancellationToken ct = default)
     {
         var idArray = menuIds as long[] ?? menuIds.ToArray();
         if (idArray.Length == 0)
@@ -23,8 +24,8 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
             return 0;
         }
 
-        // 全局 DelFlag 过滤器已排除已删除菜单（W7/B5 存在性校验）
-        return await Select().Where(a => idArray.Contains(a.MenuId)).CountAsync(ct);
+        // 全局 DelFlag 过滤器已排除已删除菜单；域条件同时拦截跨域提交
+        return await Select().Where(a => idArray.Contains(a.MenuId) && a.Domain == domain).CountAsync(ct);
     }
 
     public async Task<long> CountChildrenOutsideAsync(IReadOnlyCollection<long> menuIds,
@@ -77,7 +78,7 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
             .ToListAsync(a => new SysMenuRouteCandidate(a.MenuId, a.ParentId, a.Path, a.MenuType, a.IsFrame,
                 a.MenuName), ct);
 
-    public async Task<IReadOnlyList<long>> GetRoleMenuIdsAsync(long roleId, bool menuCheckStrictly,
+    public async Task<IReadOnlyList<long>> GetRoleMenuIdsAsync(long roleId, bool menuCheckStrictly, string? domain,
         CancellationToken ct = default)
     {
         // 源 SQL：sys_menu ⟕ sys_role_menu ⟕ sys_role，且角色状态正常
@@ -98,6 +99,7 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
 
         var rows = await Select()
             .Where(a => menuIds.Contains(a.MenuId))
+            .WhereIf(!string.IsNullOrEmpty(domain), a => a.Domain == domain)
             .OrderBy(a => a.ParentId)
             .OrderBy(a => a.OrderNum)
             .ToListAsync(a => new { a.MenuId, a.ParentId }, ct);

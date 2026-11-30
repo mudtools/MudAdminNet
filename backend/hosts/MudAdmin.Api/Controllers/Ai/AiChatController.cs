@@ -121,7 +121,7 @@ public sealed partial class AiChatController(
     }
 
     /// <summary>AI 能力信息（GET /ai/config；前端据此决定是否展示对话区）</summary>
-    [OperLog("AI 助手", BusinessType.Other, Action = "查询 AI 能力", Target = "AI 助手",
+    [OperLog("AI 助手", BusinessType.Query, Action = "查询 AI 能力", Target = "AI 助手",
         IsSaveResponseData = false)]
     [HttpGet("config")]
     public async Task<R<AiRuntimeInfo>> Config(CancellationToken ct)

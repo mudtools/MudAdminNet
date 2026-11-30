@@ -75,6 +75,9 @@ public static class FreeSqlConfigurator
         // 日志/监控类读模型使用它，核心业务读仍走默认 IFreeSql（主库）。
         services.AddScoped<ReadOnlyDatabase>();
 
+        // 事务状态端口（Scoped）：需要 ForUpdate 的仓储只读确认事务已开启，不参与事务控制。
+        services.AddScoped<ITransactionState, FreeSqlTransactionState>();
+
         // 聚合事件环境注册表（Scoped）：仓储写成功后经 AggregateEvents.MarkSaved 登记，
         // 由 FreeSqlUnitOfWork 在根事务期间安装/卸载（aggregate-event-registry-plan §4）
         services.AddScoped<AggregateEventRegistry>();

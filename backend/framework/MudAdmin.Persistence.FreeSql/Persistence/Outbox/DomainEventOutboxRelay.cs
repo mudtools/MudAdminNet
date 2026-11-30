@@ -92,11 +92,18 @@ public sealed partial class DomainEventOutboxRelay(
     /// 是否可以访问数据库：未配置连接串（首次安装前）或未完成安装时均跳过本轮。
     /// 仅 Api 宿主注册安装状态；JobWorker 等宿主未注册时只校验连接串（保持原有行为）。
     /// </summary>
-    private static async Task<bool> IsDatabaseReadyAsync(IServiceProvider services, CancellationToken cancellationToken)
+    internal static async Task<bool> IsDatabaseReadyAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         var configuration = services.GetService<IConfiguration>();
         if (string.IsNullOrWhiteSpace(configuration?["FreeSql:ConnectionString"]))
         {
+            return false;
+        }
+
+        var handle = services.GetService<FreeSqlHandle>();
+        if (handle is not null && handle.Reload(log: false) is FreeSqlReloadResult.NotConfigured or FreeSqlReloadResult.RestartRequired)
+        {
+            // 配置文件可能已指向新库，但进程仍持有旧实例；此时派发或清理都会写错目标库。
             return false;
         }
 

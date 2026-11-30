@@ -285,4 +285,32 @@ describe('移动端会话控制器', () => {
     expect(withCleanup.authenticated).toBe(false);
     expect(harness.router.replace).toHaveBeenCalledWith({ name: 'login' });
   });
+
+  it('超管持有通配权限码时 hasPermission 恒为真', async () => {
+    const harness = createHarness();
+    harness.runtime.session.setAccessToken('access-token');
+    vi.mocked(harness.api.getInfo).mockResolvedValue({
+      ...userInfo,
+      permissions: ['*:*:*'],
+      roles: ['superadmin'],
+    });
+
+    await harness.controller.bootstrap();
+
+    expect(harness.controller.hasPermission('workflow:definition:edit')).toBe(
+      true,
+    );
+    expect(harness.controller.hasPermission('system:user:remove')).toBe(true);
+  });
+
+  it('普通用户按本端权限码逐项判断', async () => {
+    const harness = createHarness();
+    harness.runtime.session.setAccessToken('access-token');
+    vi.mocked(harness.api.getInfo).mockResolvedValue(userInfo);
+
+    await harness.controller.bootstrap();
+
+    expect(harness.controller.hasPermission('workflow:task:edit')).toBe(true);
+    expect(harness.controller.hasPermission('system:user:list')).toBe(false);
+  });
 });

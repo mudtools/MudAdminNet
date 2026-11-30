@@ -22,6 +22,8 @@ internal static partial class UniqueIndexInstaller
         // 草稿删除为物理删除，唯一键无需带 del_flag
         ("flow_form", "uk_flow_form_code", "form_code"),
         ("flow_form_version", "uk_flow_form_version", "form_id, version"),
+        // 发起范围按目标与主体唯一，分类目标与授权主体分别存储
+        ("flow_start_scope", "uk_flow_start_scope", "target_type, target_id, subject_type, subject_id"),
         // 单据投影：一个流程实例至多一张单据（发起/办理 upsert 的并发兜底）
         ("flow_form_data", "uk_flow_form_data_instance", "instance_id"),
         // 同一业务同时只允许一条运行中实例；终态清空 active_business_key 后可重新发起
@@ -46,11 +48,17 @@ internal static partial class UniqueIndexInstaller
     ];
 
     private const string TaskWriteReceiptUniqueIndex = "uk_flow_task_write_receipt_user_key";
+    private const string StartScopeTable = "flow_start_scope";
 
-    public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct)
+    public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct,
+        bool includeStartScopeIndex = true)
     {
         foreach (var (table, name, columns) in Indexes)
         {
+            if (!includeStartScopeIndex && table == StartScopeTable)
+            {
+                continue;
+            }
             ct.ThrowIfCancellationRequested();
             try
             {

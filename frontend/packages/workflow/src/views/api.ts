@@ -1,3 +1,5 @@
+import type { DefJson } from '@mud/contracts/workflow';
+
 import type {
   BackProcessReqData,
   CompleteTaskReqData,
@@ -9,13 +11,23 @@ import type {
   LeaveFormData,
   LeaveVO,
   NextNodeInfo,
+  StartableDefinition,
   StartWorkFlowReqData,
   TaskOperationData,
+  WorkflowDictOption,
   WorkflowDirectoryUser,
   WorkflowExecutionForm,
   WorkflowFormLoadSource,
+  WorkflowFormUploadResult,
+  WorkflowHandlerInfo,
+  WorkflowHandlerQuery,
+  WorkflowOnlineStartRequest,
+  WorkflowOnlineStartResult,
   WorkflowPageQuery,
   WorkflowPageResult,
+  WorkflowRemoteOptionItem,
+  WorkflowRemoteOptionSource,
+  WorkflowStartContext,
   WorkflowStartResult,
   WorkflowUserQuery,
   WorkflowWriteMeta,
@@ -74,6 +86,7 @@ export interface WorkflowTaskApi {
     data: BackProcessReqData,
     meta?: WorkflowWriteMeta,
   ): Promise<unknown>;
+  startContext(flowCode: string): Promise<WorkflowStartContext>;
   startWorkflow(data: StartWorkFlowReqData): Promise<WorkflowStartResult>;
   transferTask(
     data: TaskOperationData,
@@ -101,16 +114,47 @@ export interface WorkflowDirectoryApi {
   uploadFiles?(files: File[]): Promise<string[]>;
 }
 
+export interface WorkflowStartApi {
+  list(): Promise<StartableDefinition[]>;
+  loadOnlineForm(definitionId: string): Promise<null | WorkflowExecutionForm>;
+  startOnline(
+    data: WorkflowOnlineStartRequest,
+  ): Promise<WorkflowOnlineStartResult>;
+  /** 发起前流程预览：只读脱敏 DefJson。 */
+  preview(definitionId: string): Promise<DefJson>;
+}
+
+/** 表单自定义控件所需的运行期能力，由各应用组合根适配。 */
+export interface WorkflowFormRuntimeApi {
+  listDictOptions(dictType: string): Promise<WorkflowDictOption[]>;
+  listOptionSources(): Promise<WorkflowRemoteOptionSource[]>;
+  listOptions(sourceKey: string): Promise<WorkflowRemoteOptionItem[]>;
+  searchHandlers(query: WorkflowHandlerQuery): Promise<WorkflowHandlerInfo[]>;
+  resolveHandlers(storageIds: string[]): Promise<WorkflowHandlerInfo[]>;
+  upload(file: File): Promise<WorkflowFormUploadResult>;
+}
+
 export interface WorkflowApiResolver {
   directory: WorkflowDirectoryApi;
+  form: WorkflowFormRuntimeApi;
   leave?: WorkflowLeaveApi;
+  start: WorkflowStartApi;
   task: WorkflowTaskApi;
 }
 
 export interface WorkflowViewContext {
   api: WorkflowApiResolver;
   hasAccess: (codes: string[]) => boolean;
+  /** 草稿、使用记录等浏览器存储的命名空间，避免管理端与业务端互相覆盖。 */
+  namespace?: string;
+  /**
+   * 任务列表跳转（宿主注入）：管理端未注册业务端路由，不注入；
+   * 共享包因此不出现任何业务端路由字面量。
+   */
+  openTaskList?: (kind: WorkflowTaskListKind) => void;
 }
+
+export type WorkflowTaskListKind = 'copy' | 'finished' | 'started' | 'waiting';
 
 /** 兼容发起流程请求的类型命名。 */
 export type WorkflowStartRequest = StartWorkFlowReqData;

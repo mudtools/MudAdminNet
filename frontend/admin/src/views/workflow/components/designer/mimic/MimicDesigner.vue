@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import type {
   DefJson,
+  DesignerSaveBo,
+  DesignerSaveFormBo,
+  DesignerSaveVo,
   HandlerAuthVo,
   TreeVo,
 } from '@/api/workflow/designer/model';
+import type {
+  WorkflowBusinessFormDescriptor,
+  WorkflowFormDesign,
+} from '@mud/contracts/workflow';
 import type {
   ApprovalStep,
   Branch,
@@ -12,6 +19,7 @@ import type {
   FlowStep,
   InsertKind,
   Selection,
+  WorkflowFieldDescriptor,
 } from '@mud/workflow/core';
 
 import type { FlowEditorContext } from './composables/use-flow-editor';
@@ -29,7 +37,6 @@ import {
 import {
   getHisListByKey,
   workflowDefinitionCopy,
-  workflowDefinitionPublish,
 } from '@/api/workflow/definition';
 import {
   handlerFeedback,
@@ -51,6 +58,12 @@ import {
   validateDocument,
 } from '@mud/workflow/core';
 import { FlowPreviewList, PreviewDetail } from '@mud/workflow/views';
+import {
+  emptyFormRule,
+  extractFormFields,
+  parseFormRule,
+  stringifyFormRule,
+} from '@mud/workflow/views/start';
 import { useMediaQuery } from '@vueuse/core';
 import { Alert, Drawer, Modal, Spin } from 'antdv-next';
 
@@ -60,7 +73,9 @@ import DesignerHeader from './components/DesignerHeader.vue';
 import EndCard from './components/EndCard.vue';
 import FlowColumn from './components/FlowColumn.vue';
 import FlowOutline from './components/FlowOutline.vue';
+import FormDesignTab from './components/FormDesignTab.vue';
 import ProblemDrawer from './components/ProblemDrawer.vue';
+import ReleasePanel from './components/ReleasePanel.vue';
 import SimulateDrawer from './components/SimulateDrawer.vue';
 import StepList from './components/StepList.vue';
 import VersionDiffDrawer from './components/VersionDiffDrawer.vue';
@@ -110,7 +125,7 @@ const emit = defineEmits<{
   saved: [payload: { id: null | string }];
 }>();
 
-type DesignerTab = 'advanced' | 'basic' | 'flow';
+type DesignerTab = 'basic' | 'flow' | 'form' | 'release';
 
 const {
   canRedo,
@@ -132,10 +147,13 @@ const canPublish = computed(() =>
   hasAccessByCodes(['workflow:definition:publish']),
 );
 const canCopy = computed(() => hasAccessByCodes(['workflow:definition:copy']));
+const canEditForm = computed(() => hasAccessByCodes(['workflow:form:edit']));
+const canPublishForm = computed(() =>
+  hasAccessByCodes(['workflow:form:publish']),
+);
 
 const loading = ref(true);
 const saving = ref(false);
-const publishing = ref(false);
 const loadError = ref('');
 const saveError = ref('');
 /** 打开设计器时的原始定义（保存兜底合并事件字段用，见 mergeNodeEvents） */
@@ -143,16 +161,21 @@ const originalDef = ref<DefJson | null>(null);
 const categoryList = ref<TreeVo[]>([]);
 const formPathList = ref<TreeVo[]>([]);
 const nameMap = ref<Record<string, string>>({});
-const decisionFields = ref<readonly string[] | undefined>(undefined);
-let decisionFieldsRequest = 0;
+const fieldDescriptors = ref<readonly WorkflowFieldDescriptor[] | undefined>(
+  undefined,
+);
+const fieldCatalogError = ref('');
+const fieldCatalogLoading = ref(false);
+let fieldDescriptorsRequest = 0;
 const panelOpen = ref(false);
 const problemOpen = ref(false);
 const previewOpen = ref(false);
-const publishOpen = ref(false);
 const activeTab = ref<DesignerTab>('flow');
 const outlineCollapsed = ref(false);
 const desktopPanel = ref<null | { validate?: () => Promise<boolean> }>(null);
 const mobilePanel = ref<null | { validate?: () => Promise<boolean> }>(null);
+const formDesignTab = ref<null | { validate: () => string[] }>(null);
+const formSchemaBaseline = ref('');
 const previewDocument = ref<FlowDocument | null>(null);
 const previewStepId = ref<null | string>(null);
 const previewStatusText = ref('');
@@ -179,11 +202,25 @@ const [HandlerPicker, handlerPickerApi] = useVbenModal({
  */
 const loadFailed = computed(() => Boolean(loadError.value));
 const disabled = computed(
-  () => props.disabled || document.value.isPublish === 1 || loadFailed.value,
+  () => props.disabled || !document.value.canEdit || loadFailed.value,
 );
 
+const documentIssues = computed(() =>
+  validateDocument(document.value, {
+    fieldDescriptors: fieldDescriptors.value,
+  }),
+);
 const issues = computed(() =>
-  validateDocument(document.value, { decisionFields: decisionFields.value }),
+  fieldCatalogError.value
+    ? [
+        {
+          level: 'error' as const,
+          message: fieldCatalogError.value,
+          field: 'formBinding',
+        },
+        ...documentIssues.value,
+      ]
+    : documentIssues.value,
 );
 const errorIssues = computed(() =>
   issues.value.filter((issue) => issue.level === 'error'),
@@ -483,6 +520,37 @@ function addBranch(stepId: string) {
   }
 }
 
+function addDefaultBranch(stepId: string) {
+  if (disabled.value) return;
+  let newBranchId = '';
+  let newBranchIndex = 0;
+  commit((draft) => {
+    const step = findStep(draft.steps, stepId);
+    if (
+      !step ||
+      step.kind !== 'branch' ||
+      step.gateway !== 'serial' ||
+      step.decision ||
+      step.branches.some(isDefaultBranch)
+    ) {
+      return;
+    }
+    const branch = createBranch('serial', step.branches.length);
+    branch.name = '其他情况';
+    branch.condition = '';
+    step.branches.push(branch);
+    newBranchId = branch.id;
+    newBranchIndex = step.branches.length - 1;
+  });
+  if (newBranchId) {
+    select({
+      type: 'condition',
+      branchId: newBranchId,
+      branchIndex: newBranchIndex,
+    });
+  }
+}
+
 function isDefaultBranch(branch?: Branch): boolean {
   return Boolean(
     branch && branch.condition !== undefined && !branch.condition.trim(),
@@ -541,6 +609,7 @@ function updateBranch(branchId: string, patch: Partial<Branch>) {
 
 provide<FlowEditorContext>(FLOW_EDITOR_KEY, {
   addBranch,
+  addDefaultBranch,
   closePanel: () => {
     panelOpen.value = false;
   },
@@ -551,6 +620,7 @@ provide<FlowEditorContext>(FLOW_EDITOR_KEY, {
   document,
   duplicate,
   errors: errorsByStep,
+  fieldDescriptors,
   insert,
   issues,
   move,
@@ -611,6 +681,7 @@ async function loadDocument() {
     formPathList.value = def.formPathList ?? [];
     const doc = parseDefinition(def);
     load(doc);
+    formSchemaBaseline.value = currentFormSchemaText();
     await refreshNameMap();
     initDraft();
   } catch (error) {
@@ -657,21 +728,84 @@ function initDraft() {
   draftReady.value = true;
 }
 
-/** 仅在线表单可读取真实字段目录；业务表单变量无法枚举时不启用目标存在性校验。 */
+function parseDesignSchema(value: WorkflowFormDesign['schema']) {
+  return parseFormRule(
+    value && typeof value === 'object' ? JSON.stringify(value) : value,
+  );
+}
+
+function currentFormSchemaText(): string {
+  const schema = document.value.formDesign?.schema;
+  if (!schema) return '';
+  try {
+    return stringifyFormRule(parseDesignSchema(schema));
+  } catch {
+    return typeof schema === 'string' ? schema : JSON.stringify(schema);
+  }
+}
+
+function businessFormDescriptor(): undefined | WorkflowBusinessFormDescriptor {
+  const value = document.value.startExt?.BusinessFormDescriptor;
+  if (!value) return undefined;
+  try {
+    return (
+      typeof value === 'string' ? JSON.parse(value) : value
+    ) as WorkflowBusinessFormDescriptor;
+  } catch {
+    return undefined;
+  }
+}
+
 watch(
-  [() => document.value.formCustom, () => document.value.formPath],
-  async ([formCustom, formPath]) => {
-    const request = ++decisionFieldsRequest;
-    decisionFields.value = undefined;
-    if (formCustom !== 'Y' || !formPath || !/^\d+$/.test(formPath)) return;
+  [
+    () => document.value.formBinding,
+    () => document.value.formDesign?.schema,
+    () => document.value.startExt?.BusinessFormDescriptor,
+  ],
+  async () => {
+    const request = ++fieldDescriptorsRequest;
+    fieldDescriptors.value = undefined;
+    fieldCatalogError.value = '';
+    fieldCatalogLoading.value = false;
+    const binding = document.value.formBinding;
     try {
-      const fields = await flowFormFields(formPath);
-      if (request !== decisionFieldsRequest) return;
-      decisionFields.value = (fields ?? [])
-        .map((field) => field.path ?? field.field)
-        .filter((field): field is string => Boolean(field));
-    } catch {
-      // 字段目录加载失败时不误拒业务表单中合法的流程变量。
+      if (binding?.kind === 'ONLINE') {
+        const design = document.value.formDesign;
+        if (design?.schema) {
+          fieldDescriptors.value = extractFormFields(
+            parseDesignSchema(design.schema),
+          );
+          return;
+        }
+        if (!binding.formId) {
+          fieldDescriptors.value = [];
+          return;
+        }
+        if (!binding.formVersionId) {
+          throw new Error('请先选择在线表单的精确版本或工作草稿');
+        }
+        fieldCatalogLoading.value = true;
+        const fields = await flowFormFields(
+          binding.formId,
+          binding.formVersionId,
+        );
+        if (request !== fieldDescriptorsRequest) return;
+        fieldDescriptors.value = fields ?? [];
+      } else if (binding?.kind === 'BUSINESS') {
+        const descriptor = businessFormDescriptor();
+        if (!descriptor) {
+          throw new Error('业务表单缺少字段描述符，请在「表单设计」中配置');
+        }
+        fieldDescriptors.value = descriptor.fields;
+      }
+    } catch (error) {
+      if (request !== fieldDescriptorsRequest) return;
+      fieldCatalogError.value =
+        error instanceof Error ? error.message : '表单字段目录加载失败';
+    } finally {
+      if (request === fieldDescriptorsRequest) {
+        fieldCatalogLoading.value = false;
+      }
     }
   },
   { immediate: true },
@@ -691,8 +825,85 @@ watch(
   { deep: true },
 );
 
+function buildFormPayload(): DesignerSaveFormBo {
+  const binding = document.value.formBinding;
+  if (!binding || binding.kind === 'NONE') return { mode: 'none' };
+  if (binding.kind === 'BUSINESS') {
+    return {
+      mode: 'business',
+      route: binding.route,
+      descriptor: businessFormDescriptor(),
+    };
+  }
+  const design = document.value.formDesign;
+  const schema = currentFormSchemaText();
+  if (!binding.formId) {
+    return {
+      mode: 'online',
+      schema: schema || stringifyFormRule(emptyFormRule()),
+      formCode: design?.formCode,
+      formName: design?.formName,
+      categoryId: design?.categoryId,
+    };
+  }
+  return {
+    mode: 'online',
+    formId: binding.formId,
+    formVersionId: binding.formVersionId || undefined,
+    schema: schema && schema !== formSchemaBaseline.value ? schema : undefined,
+    expectedFormContentHash: design?.formContentHash || undefined,
+  };
+}
+
+const designerPayload = computed<DesignerSaveBo>(() => ({
+  expectedRevision: document.value.designRevision,
+  definition: mergeNodeEvents(
+    originalDef.value,
+    serializeDocument(document.value),
+  ),
+  form: buildFormPayload(),
+}));
+
+function applySaveResult(result: DesignerSaveVo) {
+  const schema = currentFormSchemaText();
+  document.value.id = result.definitionId;
+  document.value.designRevision = result.revision;
+  document.value.formBinding = result.formBinding;
+  if (result.formBinding?.kind === 'ONLINE') {
+    document.value.formDesign = {
+      version: document.value.formDesign?.version ?? 0,
+      status: document.value.formDesign?.status ?? 0,
+      formId: result.formBinding.formId,
+      formVersionId: result.formVersionId ?? result.formBinding.formVersionId,
+      schema: schema || document.value.formDesign?.schema,
+      formContentHash: result.formContentHash,
+    };
+  } else {
+    document.value.formDesign = undefined;
+  }
+  formSchemaBaseline.value = schema;
+  originalDef.value = {
+    ...designerPayload.value.definition,
+    id: result.definitionId,
+    designRevision: result.revision,
+    formBinding: result.formBinding,
+    formDesign: document.value.formDesign,
+  };
+  markSaved();
+}
+
 async function handleSave(): Promise<boolean> {
   if (disabled.value || loading.value) return false;
+  if (fieldCatalogLoading.value) {
+    notify('在线表单字段目录加载中，请稍后保存');
+    return false;
+  }
+  const formErrors = formDesignTab.value?.validate() ?? [];
+  if (formErrors.length > 0) {
+    notify(formErrors[0]!);
+    activeTab.value = 'form';
+    return false;
+  }
   const panel =
     isDesktop.value && activeTab.value === 'flow'
       ? desktopPanel.value
@@ -708,19 +919,26 @@ async function handleSave(): Promise<boolean> {
     notify(`还有 ${errorIssues.value.length} 个问题未修复`);
     return false;
   }
+  const payload = buildFormPayload();
+  if (payload.schema && !canEditForm.value) {
+    notify('没有在线表单编辑权限，不能保存表单结构修改');
+    return false;
+  }
   saving.value = true;
   saveError.value = '';
   try {
-    const payload = mergeNodeEvents(
-      originalDef.value,
-      serializeDocument(document.value),
-    );
-    await saveDesignerJson(payload);
-    originalDef.value = payload;
-    markSaved();
+    const result = await saveDesignerJson({
+      expectedRevision: document.value.designRevision,
+      definition: mergeNodeEvents(
+        originalDef.value,
+        serializeDocument(document.value),
+      ),
+      form: payload,
+    });
+    applySaveResult(result);
     if (activeDraftKey.value) clearDraft(activeDraftKey.value);
     emit('saved', { id: currentId.value ?? null });
-    notify('保存成功');
+    notify(`保存成功（revision ${result.revision}）`);
     return true;
   } catch (error) {
     saveError.value =
@@ -810,26 +1028,30 @@ async function handleVersionCopy(id: string) {
 
 async function handlePublish() {
   if (disabled.value || !currentId.value) return;
+  if (fieldCatalogLoading.value) {
+    notify('在线表单字段目录加载中，请稍后发布');
+    return;
+  }
   if (dirty.value) {
     const ok = await handleSave();
     if (!ok) return;
   }
-  publishOpen.value = true;
+  activeTab.value = 'release';
 }
 
-async function confirmPublish() {
+async function handlePublished() {
   const id = currentId.value;
-  if (!id || errorIssues.value.length > 0) return;
-  publishing.value = true;
+  if (!id) return;
   try {
-    await workflowDefinitionPublish(id);
-    load({ ...document.value, isPublish: 1 });
-    publishOpen.value = false;
-    notify('发布成功，流程已转为只读');
+    const def = await queryDefById(id);
+    originalDef.value = def;
+    const doc = parseDefinition(def);
+    load(doc);
+    formSchemaBaseline.value = currentFormSchemaText();
+    if (activeDraftKey.value) clearDraft(activeDraftKey.value);
+    await refreshNameMap();
   } catch {
-    notify('发布失败，请稍后重试');
-  } finally {
-    publishing.value = false;
+    notify('发布成功但页面刷新失败，请重新打开设计器');
   }
 }
 
@@ -877,14 +1099,8 @@ function handleLocate(issue: FlowIssue) {
     select({ type: 'flow' });
   }
   problemOpen.value = false;
-  publishOpen.value = false;
   if (!isDesktop.value && issue.stepId) panelOpen.value = true;
   scrollToStep(issue.stepId ?? '');
-}
-
-function handlePublishLocate(issue: FlowIssue) {
-  publishOpen.value = false;
-  handleLocate(issue);
 }
 
 function problemsRevalidate() {
@@ -1035,6 +1251,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  ++fieldDescriptorsRequest;
   window.removeEventListener('keydown', handleKeydown);
   window.removeEventListener('beforeunload', handleBeforeUnload);
   if (draftTimer) clearTimeout(draftTimer);
@@ -1047,18 +1264,21 @@ onBeforeUnmount(() => {
       v-model:active-tab="activeTab"
       v-model:name="titleName"
       :can-copy="canCopy"
+      :can-edit="document.canEdit"
       :can-publish="canPublish"
       :can-redo="canRedo"
       :can-undo="canUndo"
       :current-id="currentId"
       :dirty="dirty"
       :disabled="disabled"
+      :definition-status="document.definitionStatus"
       :flow-code="document.flowCode"
       :is-publish="document.isPublish"
       :issues="issues"
       :last-saved-at="lastSavedAt"
       :mobile="isMobile"
       :outline-collapsed="outlineCollapsed"
+      :revision="document.designRevision"
       :saving="saving"
       :show-outline="isDesktop && activeTab === 'flow'"
       @back="emit('close')"
@@ -1083,6 +1303,13 @@ onBeforeUnmount(() => {
       type="error"
       show-icon
       :message="loadError"
+    />
+    <Alert
+      v-if="fieldCatalogError"
+      class="mx-3 mt-3"
+      type="error"
+      show-icon
+      :message="fieldCatalogError"
     />
     <Alert
       v-if="saveError"
@@ -1144,13 +1371,36 @@ onBeforeUnmount(() => {
                 :category-list="categoryList"
                 :form-path-list="formPathList"
               />
+              <div class="border-border mt-6 border-t pt-6">
+                <FlowAdvancedPanel />
+              </div>
             </div>
           </div>
 
-          <div v-else class="min-h-0 flex-1 overflow-y-auto">
-            <FlowAdvancedPanel
-              :category-list="categoryList"
-              :form-path-list="formPathList"
+          <div
+            v-show="activeTab === 'form'"
+            class="min-h-0 flex-1 overflow-y-auto"
+          >
+            <FormDesignTab
+              ref="formDesignTab"
+              :disabled="disabled || saving"
+              @baseline="formSchemaBaseline = $event"
+            />
+          </div>
+
+          <div
+            v-show="activeTab === 'release'"
+            class="min-h-0 flex-1 overflow-y-auto"
+          >
+            <ReleasePanel
+              :can-publish="canPublish"
+              :can-publish-form="canPublishForm"
+              :dirty="dirty"
+              :disabled="disabled || loading"
+              :issues="issues"
+              :payload="designerPayload"
+              @published="handlePublished"
+              @save="handleSave"
             />
           </div>
         </div>
@@ -1196,56 +1446,6 @@ onBeforeUnmount(() => {
       :target="diffTarget"
       :target-label="diffLabel"
     />
-
-    <Modal
-      v-model:open="publishOpen"
-      title="发布前检查"
-      :confirm-loading="publishing"
-      :ok-button-props="{ disabled: errorIssues.length > 0 }"
-      ok-text="确认发布"
-      cancel-text="取消"
-      @ok="confirmPublish"
-    >
-      <div class="flex flex-col gap-3">
-        <Alert
-          v-if="errorIssues.length > 0"
-          type="error"
-          show-icon
-          :message="`存在 ${errorIssues.length} 个阻断发布的错误`"
-        />
-        <div v-if="errorIssues.length > 0" class="flex flex-col gap-1">
-          <button
-            v-for="(issue, index) in errorIssues"
-            :key="`publish-error-${index}`"
-            type="button"
-            class="hover:bg-muted/60 rounded px-2 py-1 text-left text-xs text-red-600"
-            @click="handlePublishLocate(issue)"
-          >
-            {{ issue.message }}
-          </button>
-        </div>
-        <Alert
-          v-if="warningIssues.length > 0"
-          type="warning"
-          show-icon
-          :message="`${warningIssues.length} 条提醒，确认后可继续发布`"
-        />
-        <div v-if="warningIssues.length > 0" class="flex flex-col gap-1">
-          <button
-            v-for="(issue, index) in warningIssues"
-            :key="`publish-warning-${index}`"
-            type="button"
-            class="hover:bg-muted/60 rounded px-2 py-1 text-left text-xs text-amber-600"
-            @click="handlePublishLocate(issue)"
-          >
-            {{ issue.message }}
-          </button>
-        </div>
-        <p class="text-muted-foreground text-xs">
-          发布后流程不可原地编辑；修改需复制新版本。确认发布？
-        </p>
-      </div>
-    </Modal>
 
     <Drawer
       :open="previewOpen"

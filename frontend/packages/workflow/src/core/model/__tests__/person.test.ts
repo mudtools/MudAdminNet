@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEPT_LEADER_FLAG,
+  formFieldRuleFlag,
   INITIATOR_FLAG,
   isNodeRuleFlag,
   PERSON_RULES,
@@ -26,7 +27,26 @@ describe('person rules', () => {
         'dept',
         'post',
         'dept-leader',
+        'form-user',
+        'form-dept',
       ]),
+    );
+  });
+
+  it('表单字段办理人生成 formData 路径标识', () => {
+    expect(formFieldRuleFlag('user', 'approver')).toBe(
+      'formUser:formData.approver',
+    );
+    expect(formFieldRuleFlag('dept', 'formData.deptIds')).toBe(
+      'formDept:formData.deptIds',
+    );
+    expect(isNodeRuleFlag('formUser:formData.approver')).toBe(true);
+    expect(isNodeRuleFlag('formDept:formData.deptIds')).toBe(true);
+    expect(permissionFlagLabel('formUser:formData.approver')).toBe(
+      '表单人员(formData.approver)',
+    );
+    expect(permissionFlagLabel('formDept:formData.deptIds')).toBe(
+      '表单部门(formData.deptIds)',
     );
   });
 

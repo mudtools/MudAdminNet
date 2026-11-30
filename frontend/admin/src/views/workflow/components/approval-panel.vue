@@ -22,7 +22,7 @@ import { Fallback, VbenAvatar } from '@/components';
 import { useAccess } from '@/components/access';
 import { renderDict } from '@/utils/render';
 import { CopyOutlined } from '@antdv-next/icons';
-import { cn, DictEnum } from '@mud/foundation';
+import { cn, DictEnum, formatDateTime } from '@mud/foundation';
 import { useClipboard } from '@vueuse/core';
 import { Alert, Button, Card, Divider, Tabs } from 'antdv-next';
 
@@ -363,7 +363,7 @@ const tabItems = computed<TabsProps['items']>(() => {
 
               <div class="flex items-center gap-1">
                 <span class="icon-[mdi--clock-outline] size-[16px]"></span>
-                提交时间: {{ task.createTime }}
+                提交时间: {{ formatDateTime(task.createTime ?? undefined) }}
               </div>
             </div>
           </div>

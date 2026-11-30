@@ -18,6 +18,7 @@ import {
   aiAgentVersions,
 } from '@/api/ai/agent';
 import { JsonPreview, useVbenModal } from '@/components';
+import { formatDateTime } from '@mud/foundation';
 import { Button, Select, Spin, Table, Tag } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
@@ -302,7 +303,7 @@ const [BasicModal, modalApi] = useVbenModal({
               }}</Tag>
             </template>
             <template v-else-if="column.key === 'publishedAt'">
-              {{ record.publishedAt || '—' }}
+              {{ formatDateTime(record.publishedAt ?? undefined) || '—' }}
             </template>
             <template v-else-if="column.key === 'configHash'">
               <span class="font-mono text-xs">{{

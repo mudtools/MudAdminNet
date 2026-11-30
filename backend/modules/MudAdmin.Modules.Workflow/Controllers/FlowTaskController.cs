@@ -23,7 +23,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 {
     /// <summary>我的待办（GET /workflow/task/pageByTaskWait）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询我的待办", Target = "流程任务")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询我的待办", Target = "流程任务")]
     [HttpGet("pageByTaskWait")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByTaskWait([FromQuery] FlowTaskBo task,
@@ -36,7 +36,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>我的已办（GET /workflow/task/pageByTaskFinish）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询我的已办", Target = "流程任务")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询我的已办", Target = "流程任务")]
     [HttpGet("pageByTaskFinish")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<PageResult<FlowHisTaskVo>>> PageByTaskFinish([FromQuery] FlowTaskBo task,
@@ -49,7 +49,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>全部待办（GET /workflow/task/pageByAllTaskWait）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询全部待办", Target = "流程任务")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询全部待办", Target = "流程任务")]
     [HttpGet("pageByAllTaskWait")]
     [ClientAccess("admin", "pc")]
     [RequirePermission("workflow:task:all")]
@@ -63,7 +63,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>全部已办（GET /workflow/task/pageByAllTaskFinish）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询全部已办", Target = "流程任务")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询全部已办", Target = "流程任务")]
     [HttpGet("pageByAllTaskFinish")]
     [ClientAccess("admin", "pc")]
     [RequirePermission("workflow:task:all")]
@@ -77,7 +77,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>我的抄送（GET /workflow/task/pageByTaskCopy）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询我的抄送", Target = "流程任务")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询我的抄送", Target = "流程任务")]
     [HttpGet("pageByTaskCopy")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByTaskCopy([FromQuery] FlowTaskBo task,
@@ -99,30 +99,37 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>移动任务只读详情与可用动作（待办 id 或已办/抄送历史任务 id）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询移动任务详情", Target = "流程任务", TargetRouteKey = "taskId")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询移动任务详情", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("mobile/{taskId:long}")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<MobileTaskDetailVo>> GetMobileTask(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetMobileTaskQuery(taskId), ct));
 
     /// <summary>任务详情（GET /workflow/task/getTask/{taskId}）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询任务详情", Target = "流程任务", TargetRouteKey = "taskId")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询任务详情", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("getTask/{taskId:long}")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<FlowTaskVo?>> GetTask(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowTaskQuery(taskId), ct));
 
     /// <summary>任务办理人列表（GET /workflow/task/currentTaskAllUser/{taskId}）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询任务办理人", Target = "流程任务", TargetRouteKey = "taskId")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询任务办理人", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("currentTaskAllUser/{taskId:long}")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<IReadOnlyList<WorkflowTaskUserVo>>> CurrentTaskAllUser(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetCurrentTaskUsersQuery(taskId), ct));
 
+    /// <summary>业务发起上下文（GET /workflow/task/startContext/{flowCode}）</summary>
+    [OperLog("流程任务", BusinessType.Query, Action = "查询流程发起上下文", Target = "流程定义", TargetRouteKey = "flowCode")]
+    [HttpGet("startContext/{flowCode}")]
+    [RequirePermission("workflow:task:edit")]
+    public async Task<R<FlowStartContextVo>> GetStartContext(string flowCode, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowStartContextQuery(flowCode), ct));
+
     /// <summary>发起流程（POST /workflow/task/startWorkFlow；返回实例 id 与申请节点待办 id）</summary>
     [HttpPost("startWorkFlow")]
     [RepeatSubmit]
-    [RequirePermission("workflow:task:edit")]
+    [RequirePermission("workflow:task:start")]
     [OperLog("流程任务", BusinessType.Insert, Action = "发起流程", Target = "流程实例")]
     public async Task<R<FlowStartVo>> StartWorkFlow([FromBody] FlowStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartFlowCommand(body), ct));
@@ -163,7 +170,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>下一节点列表（POST /workflow/task/getNextNodeList；条件按变量试算）</summary>
     [HttpPost("getNextNodeList")]
     [RequirePermission("workflow:task:list")]
-    [OperLog("流程任务", BusinessType.Other, Action = "查询下一节点", Target = "流程任务")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询下一节点", Target = "流程任务")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetNextNodeList([FromBody] FlowNextNodeBo body,
         CancellationToken ct)
     {
@@ -231,7 +238,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// </summary>
     [HttpPost("ccRead/{hisTaskId:long}")]
     [RequirePermission("workflow:task:list")]
-    [OperLog("流程任务", BusinessType.Other, Action = "标记抄送已读", Target = "流程任务", TargetRouteKey = "hisTaskId")]
+    [OperLog("流程任务", BusinessType.Update, Action = "标记抄送已读", Target = "流程任务", TargetRouteKey = "hisTaskId")]
     public async Task<R<bool>> MarkCcRead(long hisTaskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new MarkFlowCcReadCommand(hisTaskId), ct));
 
@@ -248,7 +255,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new JumpFlowTaskCommand(body), ct));
 
     /// <summary>强制跳转候选节点（GET /workflow/task/getJumpTaskNode/{taskId}；当前定义的中间节点）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询跳转节点", Target = "流程任务", TargetRouteKey = "taskId")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询跳转节点", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("getJumpTaskNode/{taskId:long}")]
     [ClientAccess("admin", "pc")]
     [RequirePermission("workflow:task:list")]
@@ -275,7 +282,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new UrgeFlowTaskCommand(body), ct));
 
     /// <summary>可退回节点列表（GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}）</summary>
-    [OperLog("流程任务", BusinessType.Other, Action = "查询可退回节点", Target = "流程任务", TargetRouteKey = "taskId")]
+    [OperLog("流程任务", BusinessType.Query, Action = "查询可退回节点", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("getBackTaskNode/{taskId:long}/{nowNodeCode}")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetBackTaskNode(long taskId, [FromRoute] string nowNodeCode,

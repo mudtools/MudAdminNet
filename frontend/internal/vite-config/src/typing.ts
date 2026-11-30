@@ -187,6 +187,13 @@ interface ApplicationPluginOptions extends CommonPluginOptions {
    * @default false
    */
   vxeTableLazyImport?: boolean;
+  /**
+   * 代码分块策略。
+   * - `default`：antd 合并为单一 `antdv-vendor`（管理端）
+   * - `biz`：antd 按组件族拆分，减少业务端首屏 preload（表格/表单扩展按路由加载）
+   * @default 'default'
+   */
+  codeSplittingProfile?: 'biz' | 'default';
 }
 
 /**

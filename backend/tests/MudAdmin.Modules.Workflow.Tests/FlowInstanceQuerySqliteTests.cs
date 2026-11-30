@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -77,6 +78,17 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             CancellationToken ct = default)
             => throw new NotSupportedException();
 
+        public Task<IReadOnlyList<long>> GetEnabledRoleIdsAsync(IReadOnlyCollection<long> ids,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<long>> GetEnabledDeptIdsAsync(IReadOnlyCollection<long> ids,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<long>> GetUserRoleIdsAsync(long userId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<IReadOnlyDictionary<long, string>> GetPostNamesAsync(IReadOnlyCollection<long> ids,
             CancellationToken ct = default)
             => throw new NotSupportedException();
@@ -122,6 +134,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         _fsql.CodeFirst.SyncStructure<FlowForm>();
         _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();
+        _fsql.CodeFirst.SyncStructure<FlowNode>();
         _fsql.CodeFirst.SyncStructure<FlowInstance>();
         _fsql.CodeFirst.SyncStructure<FlowTask>();
         _fsql.CodeFirst.SyncStructure<FlowTaskUser>();
@@ -129,7 +142,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         _fsql.CodeFirst.SyncStructure<FlowCc>();
         _fsql.CodeFirst.SyncStructure<FlowFormData>();
 
-        _forms = new FlowFormRepository(_fsql, TimeProvider.System);
+        _forms = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         _currentUser = new FakeCurrentUser();
         _directory = new FakeDirectory();
         _dataScope = Substitute.For<IDataScopeService>();
@@ -167,7 +180,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         await _forms.AddAsync(form, version);
     }
 
-    private void SeedDefinition(long id, string flowCode)
+    private void SeedDefinition(long id, string flowCode, WorkflowFormBinding? binding)
     {
         _fsql.Insert(new FlowDefinition
         {
@@ -176,6 +189,15 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             FlowName = $"{flowCode}流程",
             Version = "1",
             IsPublish = WorkflowPublishStatus.Published
+        }).ExecuteAffrows();
+        _fsql.Insert(new FlowNode
+        {
+            Id = id * 10,
+            DefinitionId = id,
+            NodeCode = "apply",
+            NodeName = "申请",
+            NodeType = WorkflowNodeType.Between,
+            FormBinding = binding?.ToStorageJson()
         }).ExecuteAffrows();
     }
 
@@ -220,17 +242,17 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
     }
 
     private static WorkflowFormBinding Online(long formId)
-        => new(WorkflowFormBindingKind.Online, formId, null);
+        => WorkflowFormBinding.Online(formId, 9_000_000 + formId);
 
     /// <summary>定义 A（在线表单 9001）、定义 B（业务表单）、定义 C（未绑定）；A 另有 1 条已结束实例</summary>
     private async Task SeedScenarioAsync()
     {
         await SeedFormAsync(9001, "leave", "请假申请单");
-        SeedDefinition(100, "leave_def");
-        SeedDefinition(101, "leave_biz");
-        SeedDefinition(102, "leave_none");
-
-        var business = new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, "biz/leave-edit");
+        var online = Online(9001);
+        var business = WorkflowFormBinding.Business("biz/leave-edit");
+        SeedDefinition(100, "leave_def", online);
+        SeedDefinition(101, "leave_biz", business);
+        SeedDefinition(102, "leave_none", null);
         var baseTime = new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc);
         SeedInstance(500, 100, 7, WorkflowStatus.Waiting, baseTime, Online(9001), "L001", "张三的请假");
         SeedInstance(501, 101, 8, WorkflowStatus.Waiting, baseTime.AddMinutes(1), business);

@@ -94,7 +94,7 @@ public class FlowDefinitionRulesTests
                 NodeCode = "apply",
                 NodeName = "申请人",
                 PermissionFlag = "${initiator}",
-                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 1, null).ToStorageJson()
+                FormBinding = WorkflowFormBinding.Online(1, 1001).ToStorageJson()
             },
             new()
             {
@@ -102,7 +102,7 @@ public class FlowDefinitionRulesTests
                 NodeCode = "approve",
                 NodeName = "审批",
                 PermissionFlag = "1",
-                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 2, null).ToStorageJson()
+                FormBinding = WorkflowFormBinding.Online(2, 1002).ToStorageJson()
             },
             Node(WorkflowNodeType.End, "end")
         };
@@ -115,7 +115,7 @@ public class FlowDefinitionRulesTests
 
         var error = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
 
-        Assert.Contains("同一流程只能使用一张在线表单", error.Message);
+        Assert.Contains("同一流程只能使用同一精确表单版本", error.Message);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class FlowDefinitionRulesTests
                 NodeCode = "approve",
                 NodeName = "审批",
                 PermissionFlag = "1",
-                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 1, null).ToStorageJson()
+                FormBinding = WorkflowFormBinding.Online(1, 1001).ToStorageJson()
             },
             Node(WorkflowNodeType.End, "end")
         };
@@ -849,6 +849,53 @@ public class FlowDefinitionRulesTests
 
         var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, DecisionSkips()));
         Assert.Contains("至少需要一条条件规则与一条 else 规则", ex.Message);
+    }
+
+    [Fact]
+    public void 发布门禁_互斥网关恰有一条默认分支时通过()
+    {
+        var nodes = new List<FlowNode> { Node(WorkflowNodeType.Serial, "gw", "条件网关") };
+        var skips = new List<FlowSkip>
+        {
+            Skip("gw", "a", condition: "gt@@amount|1000"),
+            Skip("gw", "b")
+        };
+
+        FlowDefinitionRules.EnsureSerialGatewaysHaveDefaultBranch(nodes, skips);
+    }
+
+    [Fact]
+    public void 发布门禁_互斥网关缺少默认分支应拒绝()
+    {
+        var nodes = new List<FlowNode> { Node(WorkflowNodeType.Serial, "gw", "条件网关") };
+        var skips = new List<FlowSkip>
+        {
+            Skip("gw", "a", condition: "gt@@amount|1000"),
+            Skip("gw", "b", condition: "le@@amount|1000")
+        };
+
+        var error = Assert.Throws<DomainException>(() =>
+            FlowDefinitionRules.EnsureSerialGatewaysHaveDefaultBranch(nodes, skips));
+
+        Assert.Contains("条件网关", error.Message);
+        Assert.Contains("默认分支", error.Message);
+    }
+
+    [Fact]
+    public void 发布门禁_互斥网关存在多条默认分支应拒绝()
+    {
+        var nodes = new List<FlowNode> { Node(WorkflowNodeType.Serial, "gw", "条件网关") };
+        var skips = new List<FlowSkip>
+        {
+            Skip("gw", "a", condition: "gt@@amount|1000"),
+            Skip("gw", "b"),
+            Skip("gw", "c")
+        };
+
+        var error = Assert.Throws<DomainException>(() =>
+            FlowDefinitionRules.EnsureSerialGatewaysHaveDefaultBranch(nodes, skips));
+
+        Assert.Contains("只允许保留一条", error.Message);
     }
 
     [Fact]

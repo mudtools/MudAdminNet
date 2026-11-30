@@ -6,6 +6,9 @@ defineOptions({ name: 'TaskCopyView' });
 
 <template>
   <WorkflowTaskView mark-read-on-open panel="copies">
+    <template #filters="filtersProps">
+      <slot name="filters" v-bind="filtersProps" />
+    </template>
     <template #form="slotProps">
       <slot name="form" v-bind="slotProps" />
     </template>

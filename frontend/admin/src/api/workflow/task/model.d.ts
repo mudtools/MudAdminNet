@@ -75,8 +75,16 @@ export interface BatchApproveResult {
   }[];
 }
 
+export interface FlowStartContextVo {
+  definitionId: ID;
+  designRevision: string;
+  flowCode: string;
+}
+
 export interface StartWorkFlowReqData {
   businessId?: ID;
+  definitionId?: ID;
+  expectedRevision: string;
   flowCode: string;
   variables: Record<string, any>;
   businessCode?: string;

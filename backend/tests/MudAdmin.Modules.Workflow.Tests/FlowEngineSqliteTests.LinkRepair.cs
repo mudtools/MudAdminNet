@@ -171,7 +171,7 @@ public sealed partial class FlowEngineSqliteTests
         }).ExecuteAffrows();
         await fsql.Update<FlowNode>()
             .Set(a => a.FormBinding,
-                new WorkflowFormBinding(WorkflowFormBindingKind.Online, 123, null).ToStorageJson())
+                WorkflowFormBinding.Online(123, 124).ToStorageJson())
             .Where(a => a.DefinitionId == DefinitionId && a.NodeCode == "apply")
             .ExecuteAffrowsAsync();
 

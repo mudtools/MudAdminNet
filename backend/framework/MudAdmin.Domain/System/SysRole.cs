@@ -83,8 +83,21 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
         ApplyDetails(roleName, roleKey, roleSort, status, remark);
     }
 
-    /// <summary>修改角色权限配置（对应源 updateRolePermission：数据范围 + 树联动；菜单/部门关联由用例重建）</summary>
-    public void UpdatePermissionSettings(string? dataScope, bool? menuCheckStrictly, bool? deptCheckStrictly)
+    /// <summary>
+    /// 修改菜单授权树联动开关（按域授权接口使用；菜单关联由用例按域重建，数据权限不在此处变更）。
+    /// </summary>
+    public void UpdateMenuSettings(bool? menuCheckStrictly)
+    {
+        if (menuCheckStrictly.HasValue)
+        {
+            MenuCheckStrictly = menuCheckStrictly.Value;
+        }
+    }
+
+    /// <summary>
+    /// 修改数据权限（数据范围 + 部门树联动；部门关联由用例重建，菜单授权不在此处变更）。
+    /// </summary>
+    public void UpdateDataScopeSettings(string? dataScope, bool? deptCheckStrictly)
     {
         if (dataScope is not null)
         {
@@ -93,10 +106,6 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
                 throw new DomainException($"角色数据范围异常 => {dataScope}");
             }
             DataScope = dataScope;
-        }
-        if (menuCheckStrictly.HasValue)
-        {
-            MenuCheckStrictly = menuCheckStrictly.Value;
         }
         if (deptCheckStrictly.HasValue)
         {

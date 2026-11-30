@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { preferences } from '@/core/preferences';
+import { resolveAssetUrl } from '@/utils';
 import { Avatar } from 'antdv-next';
 
 interface Props {
@@ -20,7 +21,10 @@ withDefaults(defineProps<Props>(), {
 
 <template>
   <div class="flex items-center">
-    <Avatar class="size-9" :src="avatar || preferences.app.defaultAvatar" />
+    <Avatar
+      class="size-9"
+      :src="resolveAssetUrl(avatar) || preferences.app.defaultAvatar"
+    />
     <div class="ml-2 flex flex-col items-start overflow-hidden">
       <span class="text-foreground text-sm font-medium" :title="title">
         {{ title }}

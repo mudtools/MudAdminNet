@@ -19,9 +19,33 @@
       "types": "./src/ui/adapter/index.d.ts",
       "default": "./src/ui/adapter/index.ts"
     },
+    "./business": {
+      "types": "./src/ui/business/index.d.ts",
+      "default": "./src/ui/business/index.ts"
+    },
+    "./business/global": {
+      "types": "./src/ui/business/global/index.d.ts",
+      "default": "./src/ui/business/global/index.ts"
+    },
+    "./business/page": {
+      "types": "./src/ui/business/page/index.d.ts",
+      "default": "./src/ui/business/page/index.ts"
+    },
+    "./business/search-form": {
+      "types": "./src/ui/business/search-form/index.d.ts",
+      "default": "./src/ui/business/search-form/index.ts"
+    },
     "./default-avatar": {
       "types": "./src/default-avatar.d.ts",
       "default": "./src/default-avatar.ts"
+    },
+    "./grid": {
+      "types": "./src/ui/grid/index.d.ts",
+      "default": "./src/ui/grid/index.ts"
+    },
+    "./grid/bootstrap": {
+      "types": "./src/ui/grid/bootstrap.d.ts",
+      "default": "./src/ui/grid/bootstrap.ts"
     },
     "./icons": {
       "types": "./src/icons/index.d.ts",
@@ -34,6 +58,10 @@
     "./layout": {
       "types": "./src/ui/layout/index.d.ts",
       "default": "./src/ui/layout/index.ts"
+    },
+    "./loading": {
+      "types": "./src/ui/loading/index.d.ts",
+      "default": "./src/ui/loading/index.ts"
     },
     "./locales": {
       "types": "./src/locales/index.d.ts",
@@ -50,6 +78,10 @@
     "./tabs": {
       "types": "./src/ui/tabs/index.d.ts",
       "default": "./src/ui/tabs/index.ts"
+    },
+    "./theme": {
+      "types": "./src/ui/theme/index.d.ts",
+      "default": "./src/ui/theme/index.ts"
     }
   },
   "dependencies": {
@@ -62,6 +94,7 @@
     "@mud/stores": "workspace:*",
     "@tanstack/vue-store": "catalog:",
     "@vueuse/core": "catalog:",
+    "@vxe-ui/plugin-render-antd": "catalog:",
     "antdv-next": "catalog:",
     "clsx": "catalog:",
     "dayjs": "catalog:",
@@ -69,12 +102,17 @@
     "nprogress": "catalog:",
     "tailwind-merge": "catalog:",
     "vue": "catalog:",
-    "vue-i18n": "catalog:"
+    "vue-i18n": "catalog:",
+    "vxe-pc-ui": "catalog:",
+    "vxe-table": "catalog:"
   },
   "devDependencies": {
     "@types/lodash-es": "catalog:",
     "@vben/tsconfig": "workspace:*",
+    "@vitejs/plugin-vue": "catalog:",
+    "@vue/test-utils": "catalog:",
     "happy-dom": "catalog:",
+    "sass": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

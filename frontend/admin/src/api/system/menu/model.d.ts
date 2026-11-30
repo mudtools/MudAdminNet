@@ -59,7 +59,13 @@ export interface MenuResp {
  * 菜单表单查询
  */
 export interface MenuQuery {
+  businessAppId?: ID;
+  /** 所属域（admin/biz） */
+  domain?: string;
+  /** 跨列关键词（名称/路由/权限标识/组件） */
+  keyword?: string;
   menuName?: string;
-  visible?: string;
+  mobile?: boolean;
   status?: string;
+  visible?: string;
 }

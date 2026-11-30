@@ -1,7 +1,10 @@
 using FreeSql;
 using FreeSql.Aop;
+using NSubstitute;
+
 
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -93,7 +96,7 @@ public sealed class FlowFormCategorySqliteTests : IAsyncLifetime
         _fsql.CodeFirst.SyncStructure<FlowForm>();
         _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _categories = new FlowFormCategoryRepository(_fsql);
-        _forms = new FlowFormRepository(_fsql, TimeProvider.System);
+        _forms = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         _add = new AddFlowFormCategoryCommandHandler(_categories);
         _update = new UpdateFlowFormCategoryCommandHandler(_categories);
         _delete = new DeleteFlowFormCategoryCommandHandler(_categories);

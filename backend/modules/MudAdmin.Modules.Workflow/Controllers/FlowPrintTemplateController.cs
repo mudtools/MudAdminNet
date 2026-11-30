@@ -23,7 +23,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 public sealed class FlowPrintTemplateController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询打印模板（GET /workflow/print-templates/list）</summary>
-    [OperLog("打印模板", BusinessType.Other, Action = "查询打印模板列表", Target = "打印模板")]
+    [OperLog("打印模板", BusinessType.Query, Action = "查询打印模板列表", Target = "打印模板")]
     [HttpGet("list")]
     [RequirePermission("workflow:print:list")]
     public async Task<R<PageResult<FlowPrintTemplateVo>>> List([FromQuery] PageQuery page,
@@ -33,7 +33,7 @@ public sealed class FlowPrintTemplateController(IMediator mediator) : Controller
             enabled), ct));
 
     /// <summary>获取打印模板详情（GET /workflow/print-templates/{id}）</summary>
-    [OperLog("打印模板", BusinessType.Other, Action = "查询打印模板详情", Target = "打印模板", TargetRouteKey = "id")]
+    [OperLog("打印模板", BusinessType.Query, Action = "查询打印模板详情", Target = "打印模板", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:print:query")]
     public async Task<R<FlowPrintTemplateVo?>> GetInfo(long id, CancellationToken ct)
@@ -77,7 +77,7 @@ public sealed class FlowPrintTemplateController(IMediator mediator) : Controller
     }
 
     /// <summary>模板引擎选项（GET /workflow/print-templates/engines；上传页提示扩展名）</summary>
-    [OperLog("打印模板", BusinessType.Other, Action = "查询模板引擎", Target = "打印模板")]
+    [OperLog("打印模板", BusinessType.Query, Action = "查询模板引擎", Target = "打印模板")]
     [HttpGet("engines")]
     [RequirePermission("workflow:print:list")]
     public R<IReadOnlyList<string>> Engines()

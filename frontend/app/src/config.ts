@@ -1,6 +1,8 @@
 import type { ImportMetaEnv } from '@/env';
 
-export const APP_CLIENT_ID = 'mud-app-2026';
+import { CLIENT_IDS } from '@mud/foundation';
+
+export const APP_CLIENT_ID = CLIENT_IDS.app;
 export const APP_VERSION = '1.0.0';
 
 export interface MobileAppConfig {
@@ -26,6 +28,14 @@ export function resolveAppConfig(
   }
   if (mode === 'native' && !apiBaseUrl.startsWith('https://')) {
     throw new Error('原生构建必须使用完整 HTTPS API 地址。');
+  }
+  if (
+    env.VITE_API_ENCRYPT === 'true' &&
+    (!env.VITE_RSA_PRIVATE_KEY || !env.VITE_RSA_PUBLIC_KEY)
+  ) {
+    throw new Error(
+      '启用接口加密时必须配置 VITE_RSA_PUBLIC_KEY 和 VITE_RSA_PRIVATE_KEY。',
+    );
   }
 
   return {

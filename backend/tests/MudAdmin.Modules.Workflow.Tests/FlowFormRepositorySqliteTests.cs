@@ -1,5 +1,8 @@
 using FreeSql;
+using NSubstitute;
 
+
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -37,7 +40,7 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         _fsql.Ado.ExecuteNonQuery("CREATE UNIQUE INDEX uk_flow_form_code ON flow_form (form_code)");
         _fsql.Ado.ExecuteNonQuery(
             "CREATE UNIQUE INDEX uk_flow_form_version ON flow_form_version (form_id, version)");
-        _repository = new FlowFormRepository(_fsql, TimeProvider.System);
+        _repository = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         return Task.CompletedTask;
     }
 
@@ -102,7 +105,7 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         {
             new() { Id = 11, DefinitionId = 10, NodeCode = "start", NodeType = WorkflowNodeType.Start },
             new() { Id = 12, DefinitionId = 10, NodeCode = "apply", NodeType = WorkflowNodeType.Between,
-                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 1, null).ToStorageJson() },
+                FormBinding = WorkflowFormBinding.Online(1, 1001).ToStorageJson() },
             new() { Id = 13, DefinitionId = 10, NodeCode = "end", NodeType = WorkflowNodeType.End }
         }).ExecuteAffrows();
         _fsql.Insert(new List<FlowSkip>
@@ -111,7 +114,8 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
             new() { Id = 102, DefinitionId = 10, NowNodeCode = "apply", NextNodeCode = "end", SkipType = "PASS" }
         }).ExecuteAffrows();
 
-        var handler = new GetStartableDefinitionFormQueryHandler(_fsql, _repository);
+        var handler = new GetStartableDefinitionFormQueryHandler(_fsql, _repository,
+            Substitute.For<IWorkflowStartAuthorizer>());
         var result = await handler.Handle(new GetStartableDefinitionFormQuery(10), CancellationToken.None);
 
         Assert.Equal("v1", result.Version);
@@ -313,5 +317,5 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
     }
 
     private static string Online(long formId)
-        => new WorkflowFormBinding(WorkflowFormBindingKind.Online, formId, null).ToStorageJson()!;
+        => WorkflowFormBinding.Online(formId, 1001).ToStorageJson()!;
 }

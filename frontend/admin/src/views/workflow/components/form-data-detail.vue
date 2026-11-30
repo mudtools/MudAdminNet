@@ -27,7 +27,8 @@ import { flowInfo, getTaskByBusinessId } from '@/api/workflow/instance';
 import { DictTag } from '@/components/dict';
 import { getDictOptions } from '@/utils/dict';
 import { PrinterOutlined } from '@antdv-next/icons';
-import { DictEnum } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
+import { FormRender } from '@mud/workflow/views/start';
 import {
   Alert,
   Button,
@@ -40,7 +41,6 @@ import {
 
 import { flowComponentsMap } from '../register';
 import ApprovalTimeline from './approval-timeline.vue';
-import FormRender from './form-render.vue';
 
 defineOptions({
   name: 'FormDataDetail',
@@ -294,10 +294,13 @@ const detailTitle = computed(
 );
 
 const basicItems = computed<DescriptionsProps['items']>(() => [
-  { label: '申请人', children: task.value?.createByName || '-' },
-  { label: '提交时间', children: task.value?.createTime || '-' },
-  { label: '流程分类', children: task.value?.categoryName || '-' },
-  { label: '业务编号', children: task.value?.businessId || '-' },
+  { label: '申请人', content: task.value?.createByName || '-' },
+  {
+    label: '提交时间',
+    content: formatDateTime(task.value?.createTime ?? undefined) || '-',
+  },
+  { label: '流程分类', content: task.value?.categoryName || '-' },
+  { label: '业务编号', content: task.value?.businessId || '-' },
 ]);
 
 const formOnlyItems = computed<DescriptionsProps['items']>(() => {
@@ -306,26 +309,29 @@ const formOnlyItems = computed<DescriptionsProps['items']>(() => {
   return [
     {
       label: '业务单号',
-      children: detail?.businessId || props.businessId || '-',
+      content: detail?.businessId || props.businessId || '-',
     },
-    { label: '业务标题', children: detail?.businessTitle || '-' },
+    { label: '业务标题', content: detail?.businessTitle || '-' },
     {
       label: '归属表单',
-      children: form?.formName
+      content: form?.formName
         ? `${form.formName}（${detail?.formCode ?? '-'} · ${detail?.formVersion ?? '-'}）`
         : (detail?.formCode ?? '-'),
     },
-    { label: '申请人', children: detail?.createByName || '-' },
+    { label: '申请人', content: detail?.createByName || '-' },
     {
       label: '流程状态',
-      children:
+      content:
         statusOptions.find((item) => item.value === detail?.status)?.label ??
         detail?.status ??
         '-',
     },
-    { label: '当前节点', children: detail?.nodeName || '-' },
-    { label: '提交时间', children: detail?.createTime || '-' },
-    { label: '实例编号', children: detail?.instanceId ?? '-' },
+    { label: '当前节点', content: detail?.nodeName || '-' },
+    {
+      label: '提交时间',
+      content: formatDateTime(detail?.createTime ?? undefined) || '-',
+    },
+    { label: '实例编号', content: detail?.instanceId ?? '-' },
   ];
 });
 
@@ -589,7 +595,7 @@ async function handlePrint() {
             >
               <span class="font-medium">{{ group.nodeName }}</span>
               <span v-if="group.approver">{{ group.approver }}</span>
-              <span>{{ group.time }}</span>
+              <span>{{ formatDateTime(group.time) }}</span>
             </div>
             <div class="flex flex-wrap gap-x-4 gap-y-2">
               <a
@@ -647,7 +653,11 @@ async function handlePrint() {
           <div class="text-foreground/60 text-sm">
             {{ record.approverName || record.approver || '系统' }}
             <Divider type="vertical" />
-            {{ record.updateTime || record.createTime }}
+            {{
+              formatDateTime(
+                record.updateTime || record.createTime || undefined,
+              )
+            }}
           </div>
           <div v-if="record.message" class="mt-2 text-sm break-all">
             {{ record.message }}

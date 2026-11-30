@@ -4,9 +4,12 @@ import type { Recordable } from '@/types';
 import type { RadioChangeEvent } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
+import type { CategoryTreeAction } from './category-tree.types';
+
 import { computed, h, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { categoryRemove } from '@/api/workflow/category';
 import {
   unPublishList,
   workflowDefinitionActive,
@@ -36,6 +39,8 @@ import {
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import categoryModal from '../category/category-modal.vue';
+import StartScopeModalComponent from '../components/start-scope-modal.vue';
 import CategoryTree from './category-tree.vue';
 import { columns } from './data';
 import processDefinitionDeployModal from './process-definition-deploy-modal.vue';
@@ -46,8 +51,27 @@ const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 /** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
 const { hasAccessByCodes } = useAccess();
 
+/** 分类树「⋯」菜单项：按页面上下文与权限码裁剪，组件不感知权限 */
+const categoryActions = computed<CategoryTreeAction[]>(() => {
+  const actions: CategoryTreeAction[] = [];
+  if (hasAccessByCodes(['workflow:definition:scope'])) {
+    actions.push('start-scope');
+  }
+  if (hasAccessByCodes(['workflow:category:edit'])) {
+    actions.push('rename');
+  }
+  if (hasAccessByCodes(['workflow:category:add'])) {
+    actions.push('create-child');
+  }
+  if (hasAccessByCodes(['workflow:category:remove'])) {
+    actions.push('remove');
+  }
+  return actions;
+});
+
 // 左边部门用
 const selectedCode = ref<number[] | string[]>([]);
+const categoryTreeRef = ref<InstanceType<typeof CategoryTree>>();
 
 // 缓存最近一次搜索参数，分类树切换时重新查询用
 const currentSearchParams = ref<Record<string, any>>({});
@@ -202,7 +226,9 @@ async function handleActive(row: any, checked: boolean) {
  * @param row row
  */
 async function handlePublish(row: any) {
-  await workflowDefinitionPublish(row.id);
+  await workflowDefinitionPublish(row.id, {
+    expectedRevision: String(row.designRevision),
+  });
   await query();
 }
 
@@ -242,7 +268,7 @@ function handleEdit(row: any) {
  * @param row row
  */
 async function handleUnPublish(row: any) {
-  await workflowDefinitionUnPublish(row.id);
+  await workflowDefinitionUnPublish(row.id, String(row.designRevision));
   await reload();
 }
 
@@ -268,6 +294,71 @@ async function handleExportJson(row: any) {
 const [ProcessDefinitionDeployModal, deployModalApi] = useVbenModal({
   connectedComponent: processDefinitionDeployModal,
 });
+
+const [StartScopeModal, startScopeModalApi] = useVbenModal({
+  connectedComponent: StartScopeModalComponent,
+});
+
+const [CategoryModal, categoryModalApi] = useVbenModal({
+  connectedComponent: categoryModal,
+});
+
+/** 分类增删改后：刷新树（保留选中与搜索词）并重查列表 */
+async function refreshCategoryTree() {
+  await categoryTreeRef.value?.refresh();
+  await query();
+}
+
+function handleCategoryCreateRoot() {
+  // 不传 parentId：由分类弹窗使用默认顶级分类
+  categoryModalApi.setData({});
+  categoryModalApi.open();
+}
+
+function handleCategoryCreateChild(parentId: string) {
+  categoryModalApi.setData({ parentId });
+  categoryModalApi.open();
+}
+
+function handleCategoryRename(id: string) {
+  categoryModalApi.setData({ id });
+  categoryModalApi.open();
+}
+
+function handleCategoryRemove(id: string, label: string) {
+  window.modal.confirm({
+    content: $t('pages.workflow.category.removeConfirm', { name: label }),
+    okButtonProps: { danger: true },
+    title: $t('pages.workflow.category.remove'),
+    onOk: async () => {
+      await categoryRemove(id);
+      // 删的是当前筛选分类时，回到「全部」再刷新，避免选中已不存在的节点
+      if (String(selectedCode.value[0] ?? '') === id) {
+        selectedCode.value = [];
+      }
+      await query();
+      await categoryTreeRef.value?.refresh();
+    },
+  });
+}
+
+function handleStartScope(row: Recordable<any>) {
+  startScopeModalApi.setData({
+    id: String(row.id),
+    name: row.flowName,
+    target: 'definition',
+  });
+  startScopeModalApi.open();
+}
+
+function handleCategoryStartScope(id: string, label: string) {
+  startScopeModalApi.setData({
+    id,
+    name: label,
+    target: 'category',
+  });
+  startScopeModalApi.open();
+}
 
 /**
  * 导入流程定义（JSON）；分类在弹窗内选择，页面已选分类仅作为默认值
@@ -346,10 +437,17 @@ function syncCheckedRows() {
     >
       <div class="flex h-full gap-3">
         <CategoryTree
+          ref="categoryTreeRef"
           v-model:select-code="selectedCode"
+          :actions="categoryActions"
           class="w-[260px]"
+          @create-child="handleCategoryCreateChild"
+          @create-root="handleCategoryCreateRoot"
           @reload="() => reload()"
+          @remove="handleCategoryRemove"
+          @rename="handleCategoryRename"
           @select="handleCategorySelect"
+          @start-scope="handleCategoryStartScope"
         />
         <div class="flex flex-1 flex-col gap-3 overflow-hidden">
           <SearchForm
@@ -434,6 +532,14 @@ function syncCheckedRows() {
                     >
                       编辑信息
                     </a-button>
+                    <a-button
+                      v-if="hasAccessByCodes(['workflow:definition:scope'])"
+                      size="small"
+                      type="link"
+                      @click="handleStartScope(row)"
+                    >
+                      {{ $t('pages.workflow.category.startScope') }}
+                    </a-button>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:definition:remove'])"
                       placement="left"
@@ -507,5 +613,7 @@ function syncCheckedRows() {
     </Spin>
     <ProcessDefinitionModal @reload="handleReload" />
     <ProcessDefinitionDeployModal @reload="handleImportSuccess" />
+    <StartScopeModal @reload="() => query()" />
+    <CategoryModal @reload="refreshCategoryTree" />
   </Page>
 </template>

@@ -7,6 +7,15 @@
  * - 空串：其他情况（兜底）
  */
 
+import type { ConditionAst } from '../condition-ast.js';
+
+import {
+  CONDITION_AST_PREFIX,
+  conditionAstSummary,
+  decodeConditionAst,
+  isConditionAstEnvelope,
+  serializeConditionAst,
+} from '../condition-ast.js';
 import { validateFormulaExpression } from '../formula.js';
 
 export const COMPARISON_TYPES = [
@@ -24,9 +33,12 @@ export const EXPRESSION_TYPES = ['spel', 'snel', 'default'] as const;
 
 export type ComparisonType = (typeof COMPARISON_TYPES)[number];
 export type ConditionExpressionType = (typeof EXPRESSION_TYPES)[number];
-export type ConditionType = '' | ComparisonType | ConditionExpressionType;
+export type ConditionType =
+  '' | 'condition-v1' | ComparisonType | ConditionExpressionType;
 
 export interface ConditionParts {
+  /** AST 模式的类型化节点；旧 DSL/表达式模式不设置。 */
+  ast?: ConditionAst;
   type: ConditionType;
   variable: string;
   value: string;
@@ -63,6 +75,17 @@ export function parseCondition(raw?: null | string): ConditionParts {
   const value = (raw ?? '').trim();
   if (!value) return { type: '', variable: '', value: '' };
   // 后端兼容无前缀的纯布尔表达式（如 #leaveDays > 2），按 spel 归一化避免条件丢失
+  if (isConditionAstEnvelope(value)) {
+    const body = value.slice(CONDITION_AST_PREFIX.length).trim();
+    const decoded = decodeConditionAst(value);
+    const ast = decoded.ast;
+    return {
+      type: 'condition-v1',
+      variable: ast?.op === 'compare' ? ast.field : '',
+      value: ast?.op === 'compare' ? JSON.stringify(ast.value) : body,
+      ...(ast ? { ast } : {}),
+    };
+  }
   if (!value.includes('@@')) {
     return { type: 'spel', variable: '', value };
   }
@@ -88,6 +111,10 @@ export function parseCondition(raw?: null | string): ConditionParts {
 export function buildCondition(parts: ConditionParts): string {
   const { type, variable, value } = parts;
   if (!type) return '';
+  if (type === 'condition-v1') {
+    if (parts.ast) return serializeConditionAst(parts.ast);
+    return value ? `${CONDITION_AST_PREFIX}${value}` : '';
+  }
   if (isExpressionType(type)) return `${type}@@${value ?? ''}`;
   return `${type}@@${variable ?? ''}|${value ?? ''}`;
 }
@@ -96,6 +123,9 @@ export function buildCondition(parts: ConditionParts): string {
 export function conditionSummary(raw?: null | string): string {
   const parts = parseCondition(raw);
   if (!parts.type) return '其他情况';
+  if (parts.type === 'condition-v1') {
+    return parts.ast ? conditionAstSummary(parts.ast) : '条件格式错误';
+  }
   if (isExpressionType(parts.type)) {
     if (!parts.value) return '其他情况';
     if (parts.type === 'default') return `默认: ${parts.value}`;
@@ -147,6 +177,7 @@ export function validateAssignmentExpression(
 export function validateConditionDsl(raw?: null | string): null | string {
   const text = (raw ?? '').trim();
   if (!text) return null;
+  if (isConditionAstEnvelope(text)) return decodeConditionAst(text).error;
   if (!text.includes('@@')) return validateWorkflowExpression(text);
   const separator = text.indexOf('@@');
   const parts = parseCondition(text);

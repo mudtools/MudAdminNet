@@ -2,6 +2,7 @@ using System.Globalization;
 
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -18,6 +19,7 @@ namespace MudAdmin.Modules.Workflow.Application.Engine;
 /// </summary>
 public sealed partial class WorkflowSubProcessService(
     IFlowDefinitionRepository definitions,
+    WorkflowDefinitionStartGuard definitionGuard,
     IFlowEngineRepository runtime,
     WorkflowTaskWriter taskWriter,
     WorkflowAdvancementService advancement,
@@ -57,24 +59,10 @@ public sealed partial class WorkflowSubProcessService(
             cursor = ancestor;
         }
 
-        var candidates = await definitions.GetByFlowCodeAsync(config.DefinitionCode, ct);
         var childDefinition = config.VersionPolicy == WorkflowSubProcessConfig.VersionPolicyFixed
-            ? candidates.FirstOrDefault(item => item.IsPublish == WorkflowPublishStatus.Published
-                                               && string.Equals(item.Version, config.Version,
-                                                   StringComparison.Ordinal))
-            : candidates.Where(item => item.IsPublish == WorkflowPublishStatus.Published)
-                .OrderByDescending(item => item.Id)
-                .FirstOrDefault();
-        if (childDefinition is null)
-        {
-            throw new DomainException(config.VersionPolicy == WorkflowSubProcessConfig.VersionPolicyFixed
-                ? $"子流程【{label}】引用的流程【{config.DefinitionCode}】版本[{config.Version}]未发布"
-                : $"子流程【{label}】引用的流程【{config.DefinitionCode}】未发布");
-        }
-        if (childDefinition.ActivityStatus != WorkflowActivityStatus.Active)
-        {
-            throw new DomainException($"子流程【{label}】引用的流程【{config.DefinitionCode}】已挂起，无法启动");
-        }
+            ? await definitionGuard.EnsureVersionAsync(config.DefinitionCode,
+                config.Version ?? throw new DomainException("子流程固定版本策略缺少版本号"), ct)
+            : await definitionGuard.EnsureByFlowCodeAsync(config.DefinitionCode, null, ct);
 
         var childNodes = await definitions.GetNodesAsync(childDefinition.Id, ct);
         var childSkips = await definitions.GetSkipsAsync(childDefinition.Id, ct);

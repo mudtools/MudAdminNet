@@ -20,7 +20,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 public sealed class FlowConnectorController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询连接器（GET /workflow/connectors/list；密钥不回显）</summary>
-    [OperLog("流程连接器", BusinessType.Other, Action = "查询连接器列表", Target = "连接器")]
+    [OperLog("流程连接器", BusinessType.Query, Action = "查询连接器列表", Target = "连接器")]
     [HttpGet("list")]
     [RequirePermission("workflow:connector:list")]
     public async Task<R<PageResult<FlowConnectorVo>>> List([FromQuery] PageQuery page,
@@ -29,14 +29,14 @@ public sealed class FlowConnectorController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetFlowConnectorPageQuery(page, keyword, enabled, credentialType), ct));
 
     /// <summary>启用中的连接器选项（GET /workflow/connectors/options；设计器引用）</summary>
-    [OperLog("流程连接器", BusinessType.Other, Action = "查询连接器选项", Target = "连接器")]
+    [OperLog("流程连接器", BusinessType.Query, Action = "查询连接器选项", Target = "连接器")]
     [HttpGet("options")]
     [RequirePermission("workflow:connector:list")]
     public async Task<R<IReadOnlyList<FlowConnectorOptionVo>>> Options(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowConnectorOptionsQuery(), ct));
 
     /// <summary>获取连接器详情（GET /workflow/connectors/{id}）</summary>
-    [OperLog("流程连接器", BusinessType.Other, Action = "查询连接器详情", Target = "连接器", TargetRouteKey = "id")]
+    [OperLog("流程连接器", BusinessType.Query, Action = "查询连接器详情", Target = "连接器", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:connector:query")]
     public async Task<R<FlowConnectorVo?>> GetInfo(long id, CancellationToken ct)

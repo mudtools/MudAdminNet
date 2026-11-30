@@ -138,12 +138,27 @@ class PreferenceManager {
       this.customPreferencesExtension,
     );
 
-    // 加载缓存的偏好设置，并仅用缓存补齐初始化配置中未显式设置的字段
+    // 加载缓存的偏好设置；品牌标识由构建配置统一决定，避免历史缓存沿用旧名称或空 Logo。
+    // defaultAvatar 同样是构建期静态资源地址（dev 为 /@fs 路径、生产为带哈希的文件名），
+    // 一旦仓库迁移或重新构建，历史缓存里的旧地址必然 404，表现为全站头像裂图；必须与品牌标识一样强制覆盖。
     const cachedPreferences = (await this.loadFromCache()) || {};
     const mergedPreference = merge(
       {},
-      cachedPreferences, // 用户缓存的设置优先
-      this.initialPreferences, // 初始设置仅补齐缺失字段
+      {
+        app: {
+          defaultAvatar: this.initialPreferences.app.defaultAvatar,
+          name: this.initialPreferences.app.name,
+          subtitle: this.initialPreferences.app.subtitle ?? '',
+        },
+        logo: {
+          source: this.initialPreferences.logo.source,
+          sourceDark:
+            this.initialPreferences.logo.sourceDark ??
+            this.initialPreferences.logo.source,
+        },
+      },
+      cachedPreferences,
+      this.initialPreferences,
     );
 
     // 更新偏好设置

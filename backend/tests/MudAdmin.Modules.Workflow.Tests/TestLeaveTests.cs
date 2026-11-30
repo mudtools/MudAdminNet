@@ -3,12 +3,16 @@ using System.Globalization;
 using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Numbering;
+using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -17,6 +21,7 @@ using MudAdmin.Modules.Workflow.Persistence;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using NSubstitute;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -263,7 +268,7 @@ public class TestLeaveTests
         var timeProvider = TimeProvider.System;
         var displayOptions = Options.Create(new DisplayOptions());
         var runtime = new FlowEngineRepository(fsql, timeProvider);
-        var definitions = new FlowDefinitionRepository(fsql, timeProvider);
+        var definitions = new FlowDefinitionRepository(fsql, timeProvider, Substitute.For<ITransactionState>());
         var taskWriter = new WorkflowTaskWriter(runtime, timeProvider, user);
         var notifier = new WorkflowNotifier(runtime, [], null!, user, timeProvider);
         var planner = new WorkflowNextTaskPlanner(runtime, taskWriter, null!, null!, null!, null!, user,
@@ -281,9 +286,10 @@ public class TestLeaveTests
             new WorkflowTaskCompletionService(definitions, runtime, taskWriter, mutations,
                 new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
                 planner, notifier, null!, null!, null!, null!, user, timeProvider),
-            new WorkflowInstanceStarter(definitions, runtime, taskWriter, planner,
+            new WorkflowInstanceStarter(definitions, new WorkflowDefinitionStartGuard(definitions), runtime, taskWriter, planner,
                 new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
-                notifier, null!, null!, null!, user, timeProvider));
+notifier, null!, null!, null!, Substitute.For<IWorkflowStartAuthorizer>(), user, timeProvider,
+                Substitute.For<IUnitOfWork>()));
     }
 
     [Fact]

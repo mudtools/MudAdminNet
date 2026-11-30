@@ -24,20 +24,20 @@ public sealed class AiKnowledgeController(IMediator mediator, ICurrentUser curre
 {
     [HttpGet("list")]
     [RequirePermission("ai:knowledge:list")]
-    [OperLog("查询知识库", BusinessType.Other, Action = "查询", Target = "知识库")]
+    [OperLog("查询知识库", BusinessType.Query, Action = "查询", Target = "知识库")]
     public async Task<R<PageResult<AiKnowledgeVo>>> List([FromQuery] PageQuery page,
         [FromQuery] string? name, [FromQuery] string? status, [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiKnowledgePageQuery(page, name, status, keyword), ct));
 
     [HttpGet("embedding-models")]
     [RequirePermission("ai:knowledge:list")]
-    [OperLog("查询向量模型", BusinessType.Other, Action = "查询", Target = "知识库")]
+    [OperLog("查询向量模型", BusinessType.Query, Action = "查询", Target = "知识库")]
     public async Task<R<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>> EmbeddingModels(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiKnowledgeEmbeddingModelsQuery(), ct));
 
     [HttpGet("{id:long}")]
     [RequirePermission("ai:knowledge:query")]
-    [OperLog("知识库详情", BusinessType.Other, Action = "查询", Target = "知识库")]
+    [OperLog("知识库详情", BusinessType.Query, Action = "查询", Target = "知识库")]
     public async Task<R<AiKnowledgeVo?>> Get(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiKnowledgeQuery(id), ct));
 
@@ -67,7 +67,7 @@ public sealed class AiKnowledgeController(IMediator mediator, ICurrentUser curre
 
     [HttpGet("{id:long}/documents")]
     [RequirePermission("ai:knowledge:document:list")]
-    [OperLog("查询知识文档", BusinessType.Other, Action = "查询", Target = "知识文档")]
+    [OperLog("查询知识文档", BusinessType.Query, Action = "查询", Target = "知识文档")]
     public async Task<R<IReadOnlyList<AiKnowledgeDocumentVo>>> Documents(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiKnowledgeDocumentsQuery(id), ct));
 
@@ -96,7 +96,7 @@ public sealed class AiKnowledgeController(IMediator mediator, ICurrentUser curre
 
     [HttpGet("{id:long}/references")]
     [RequirePermission("ai:knowledge:reference:list")]
-    [OperLog("查询知识库引用", BusinessType.Other, Action = "查询", Target = "知识库")]
+    [OperLog("查询知识库引用", BusinessType.Query, Action = "查询", Target = "知识库")]
     public async Task<R<IReadOnlyList<AiAgentVersionReference>>> References(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiKnowledgeReferencesQuery(id), ct));
 

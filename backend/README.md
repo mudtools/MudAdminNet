@@ -147,7 +147,7 @@ appsettings.Shared.json → appsettings.json → appsettings.{Environment}.json
 | ----------------- | ----------------------------------------------- | ------------------------------------------------------------- |
 | `Jwt`             | `appsettings.Development.json`                  | 开发专用签名密钥（≥32 字节）；非 Development 环境被密钥治理拒绝 |
 | `Cors`            | `appsettings.Development.json`                  | 本地放开任意来源；带到非 Development 环境会**启动失败**（预期） |
-| `ApiDecrypt`      | `appsettings.Development.json`                  | 开发专用 1024 位 RSA 密钥对，与前端 `.env.development` 配对   |
+| `ApiDecrypt`      | `appsettings.Development.json`                  | 开发专用请求/响应两套 RSA 密钥，分别与前端 `.env.development` 配对 |
 | `Scheduling`      | `appsettings.Development.json`                  | 开发默认 `UseAdoStore=true`（缺 `QRTZ_*` 表时启动期自动补建）  |
 | `FreeSql`         | `appsettings.json`                              | 仅声明 `SlaveConnectionString` / `SlaveEnabled`（读写分离可选） |
 | `Deployment`      | `appsettings.json`                              | `Profile`：`Single` / `ApiOnly` / `Cluster`                     |

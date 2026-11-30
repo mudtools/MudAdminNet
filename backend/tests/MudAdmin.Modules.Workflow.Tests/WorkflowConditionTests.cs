@@ -51,8 +51,63 @@ public class WorkflowConditionTests
         => Assert.Equal(expected, WorkflowCondition.Evaluate(condition, Variables()));
 
     [Fact]
-    public void 数值比较_右值非数字应返回false()
-        => Assert.False(WorkflowCondition.Evaluate("gt@@leaveType|2", Variables()));
+    public void 数值比较_旧模式右值无法解析时不命中()
+    {
+        Assert.False(WorkflowCondition.Evaluate("gt@@leaveDays|abc", Variables()));
+    }
+
+    [Fact]
+    public void formData路径_支持对象成员数组下标与类型化比较()
+    {
+        var variables = FormDataVariables();
+        Assert.True(WorkflowCondition.Evaluate("eq@@formData.details.amount|10", variables));
+        Assert.True(WorkflowCondition.Evaluate("gt@@formData.items[0].amount|15", variables));
+        Assert.True(WorkflowCondition.Evaluate("eq@@formData.details.approved|true", variables));
+        Assert.True(WorkflowCondition.Evaluate("gt@@formData.details.day|2026-01-01", variables));
+        Assert.True(WorkflowCondition.Evaluate("like@@formData.details.note|请假", variables));
+        Assert.True(WorkflowCondition.EvaluateExpression("formData.details.amount >= 10", variables));
+        Assert.Equal(20m, WorkflowCondition.EvaluateTemplate("${formData.items[0].amount}", variables));
+    }
+
+    [Fact]
+    public void formData路径_缺失字段返回false_结构损坏拒绝文本化比较()
+    {
+        var variables = FormDataVariables();
+        Assert.False(WorkflowCondition.Evaluate("eq@@formData.details.missing|x", variables));
+        Assert.False(WorkflowCondition.Evaluate("eq@@formData.items[9].amount|1", variables));
+        Assert.Throws<DomainException>(() =>
+            WorkflowCondition.Evaluate("eq@@formData.details|10", variables));
+        Assert.Throws<DomainException>(() =>
+            WorkflowCondition.Evaluate("eq@@formData.tags|a,b", variables));
+    }
+
+    [Fact]
+    public void formData路径_布尔数字日期类型损坏应拒绝()
+    {
+        var variables = FormDataVariables();
+        Assert.Throws<DomainException>(() =>
+            WorkflowCondition.Evaluate("gt@@formData.details.approved|1", variables));
+        Assert.Throws<DomainException>(() =>
+            WorkflowCondition.Evaluate("eq@@formData.details.amount|abc", variables));
+        Assert.Throws<DomainException>(() =>
+            WorkflowCondition.Evaluate("gt@@formData.details.day|not-a-date", variables));
+    }
+
+    private static Dictionary<string, object?> FormDataVariables() => new(StringComparer.Ordinal)
+    {
+        ["formData"] = new Dictionary<string, object?>
+        {
+            ["details"] = new Dictionary<string, object?>
+            {
+                ["amount"] = 10m,
+                ["approved"] = true,
+                ["day"] = "2026-02-01",
+                ["note"] = "家庭请假"
+            },
+            ["items"] = new List<object?> { new Dictionary<string, object?> { ["amount"] = 20m } },
+            ["tags"] = new[] { "a", "b" }
+        }
+    };
 
     [Fact]
     public void 包含与不包含()

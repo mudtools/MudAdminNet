@@ -219,10 +219,10 @@ public sealed partial class FlowEngineSqliteTests
             Variables = new Dictionary<string, object?> { ["leaveDays"] = 2, ["leaveType"] = "annual" }
         }, default);
         var applyTask = await SingleTaskAsync(fsql, parentId, "apply");
-        await engine.CompleteAsync(new FlowCompleteBo
+        await InTransactionAsync(scope.ServiceProvider, () => engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
-        }, default);
+        }, default));
 
         var parent = await InstanceAsync(fsql, parentId);
         Assert.Equal(WorkflowStatus.Waiting, parent!.FlowStatus);
@@ -262,11 +262,11 @@ public sealed partial class FlowEngineSqliteTests
 
         // 3) 子实例办结 → 输出映射 parentResult=result 写回父变量，父流程从子流程节点继续到 after
         _currentUser.LoginUser = User(SubChildApprover);
-        await engine.CompleteAsync(new FlowCompleteBo
+        await InTransactionAsync(scope.ServiceProvider, () => engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = checkTask.Id, SkipType = WorkflowSkipType.Pass, Message = "子流程同意",
             Variables = new Dictionary<string, object?> { ["result"] = "approved" }
-        }, default);
+        }, default));
 
         child = Assert.Single(await ChildInstancesAsync(fsql, parentId));
         Assert.Equal(WorkflowStatus.Finish, child.FlowStatus);
@@ -300,7 +300,7 @@ public sealed partial class FlowEngineSqliteTests
         using var scope = _provider!.CreateScope();
         var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-        var binding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson();
+        var binding = WorkflowFormBinding.Online(1, 11).ToStorageJson();
         await fsql.Update<FlowNode>().Where(a => a.Id == 621 || a.Id == 622)
             .Set(a => a.FormBinding, binding)
             .ExecuteAffrowsAsync();
@@ -327,11 +327,11 @@ public sealed partial class FlowEngineSqliteTests
             }
         }, default);
         var applyTask = await SingleTaskAsync(fsql, parentId, "apply");
-        await engine.CompleteAsync(new FlowCompleteBo
+        await InTransactionAsync(scope.ServiceProvider, () => engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id,
             SkipType = WorkflowSkipType.Pass
-        }, default);
+        }, default));
 
         var child = Assert.Single(await ChildInstancesAsync(fsql, parentId));
         var projection = Assert.Single(await fsql.Select<FlowFormData>()
@@ -347,7 +347,8 @@ public sealed partial class FlowEngineSqliteTests
         _currentUser.LoginUser = User(SubChildApprover);
         var handle = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
-        await handle.Handle(new ExecuteFlowFormCommand(task.Id, WorkflowSkipType.Pass, "子流程审批", null,
+        await InTransactionAsync(scope.ServiceProvider, () => handle.Handle(new ExecuteFlowFormCommand(
+            task.Id, WorkflowSkipType.Pass, "子流程审批", null,
             new FlowExecuteHandleBo
             {
                 FormData = new Dictionary<string, object?>
@@ -355,7 +356,7 @@ public sealed partial class FlowEngineSqliteTests
                     ["reason"] = "已核对",
                     ["days"] = 2
                 }
-            }), default);
+            }), default).AsTask());
 
         Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, child.Id))!.FlowStatus);
         projection = await fsql.Select<FlowFormData>().Where(a => a.InstanceId == child.Id).FirstAsync();
@@ -377,10 +378,10 @@ public sealed partial class FlowEngineSqliteTests
             FlowCode = "demo_sub_parent", BusinessId = "8002"
         }, default);
         var applyTask = await SingleTaskAsync(fsql, parentId, "apply");
-        await engine.CompleteAsync(new FlowCompleteBo
+        await InTransactionAsync(scope.ServiceProvider, () => engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
-        }, default);
+        }, default));
 
         var child = Assert.Single(await ChildInstancesAsync(fsql, parentId));
         Assert.Equal(WorkflowStatus.Waiting, child.FlowStatus);

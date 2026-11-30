@@ -3,9 +3,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { workflowFormControls as controlsManifest } from '@mud/workflow/core';
-import { describe, expect, it } from 'vitest';
-
+import {
+  workflowFormControls as controlsManifest,
+  validateFieldDescriptor,
+  WorkflowFieldDescriptorVersion,
+} from '@mud/workflow/core';
 import {
   ALLOWED_TYPES,
   applyFieldPermissions,
@@ -26,7 +28,8 @@ import {
   VALIDATE_TRIGGERS,
   VALIDATE_TYPES,
   validateFormRule,
-} from '../rule-schema';
+} from '@mud/workflow/views/start';
+import { describe, expect, it } from 'vitest';
 
 const validRule = {
   schemaVersion: 1,
@@ -65,6 +68,69 @@ describe('rule-schema 契约', () => {
     ].sort();
     expect([...ALLOWED_TYPES].sort()).toEqual(openTypes);
     expect(HIDDEN_DESIGNER_ITEMS).toContain('upload');
+  });
+
+  it('字段描述符与 docs 共同 fixture 一致', () => {
+    const shared = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          '../../docs/contracts/workflow-form-field-descriptors.json',
+        ),
+        'utf8',
+      ),
+    );
+    expect(shared.descriptorVersion).toBe(WorkflowFieldDescriptorVersion);
+    const schema = {
+      ...validRule,
+      rule: [
+        { type: 'textarea', field: 'reason', title: '请假原因' },
+        { type: 'inputNumber', field: 'amount', title: '金额' },
+        { type: 'switch', field: 'urgent', title: '紧急' },
+        {
+          type: 'radio',
+          field: 'leaveType',
+          title: '请假类型',
+          options: [
+            { label: '年假', value: 'annual' },
+            { label: '病假', value: 'sick' },
+            { label: '事假', value: 'personal', disabled: true },
+          ],
+        },
+        { type: 'userSelect', field: 'reviewer', title: '复核人' },
+        {
+          type: 'userSelect',
+          field: 'participants',
+          title: '参与人',
+          props: { multiple: true },
+        },
+        {
+          type: 'datePicker',
+          field: 'range',
+          title: '请假日期',
+          props: { type: 'daterange', valueFormat: 'YYYY-MM-DD' },
+        },
+        {
+          type: 'dictSelect',
+          field: 'sex',
+          title: '性别',
+          props: { dictType: 'sys_user_sex' },
+        },
+        {
+          type: 'remoteSelect',
+          field: 'sourceDept',
+          title: '来源部门',
+          props: { sourceKey: 'department-options' },
+        },
+        { type: 'subForm', field: 'details', title: '明细' },
+        { type: 'billCode', field: 'billCode', title: '单据编号' },
+      ],
+    };
+    const fields = extractFormFields(schema as any);
+    expect(fields).toEqual(shared.fields);
+    expect(fields.map(validateFieldDescriptor)).toEqual(
+      shared.fields.map(() => null),
+    );
   });
 
   it('解析空内容返回空包装', () => {
@@ -142,12 +208,9 @@ describe('rule-schema 契约', () => {
       ],
     };
     expect(validateFormRule(schema as any)).toEqual([]);
-    expect(extractFormFields(schema as any).map((item) => item.type)).toEqual([
-      'userSelect',
-      'deptSelect',
-      'dictSelect',
-      'inputNumber',
-    ]);
+    expect(
+      extractFormFields(schema as any).map((item) => item.controlType),
+    ).toEqual(['userSelect', 'deptSelect', 'dictSelect', 'inputNumber']);
   });
 
   it('字段权限：hidden 移除、readonly 禁用且提交剥离', () => {

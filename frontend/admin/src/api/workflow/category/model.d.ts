@@ -88,8 +88,8 @@ export interface CategoryQuery {
 }
 
 export interface CategoryTree {
-  id: number;
-  parentId: number;
+  id: number | string;
+  parentId: number | string;
   label: string;
   weight: number;
   children: CategoryTree[];

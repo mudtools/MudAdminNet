@@ -1,0 +1,149 @@
+{
+  "descriptorVersion": 1,
+  "fields": [
+    {
+      "field": "reason",
+      "path": "reason",
+      "title": "请假原因",
+      "controlType": "textarea",
+      "valueType": "string",
+      "valueShape": "scalar",
+      "allowedOperators": ["eq", "ne", "gt", "ge", "lt", "le", "like", "notLike"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "amount",
+      "path": "amount",
+      "title": "金额",
+      "controlType": "inputNumber",
+      "valueType": "number",
+      "valueShape": "scalar",
+      "allowedOperators": ["eq", "ne", "gt", "ge", "lt", "le"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "urgent",
+      "path": "urgent",
+      "title": "紧急",
+      "controlType": "switch",
+      "valueType": "boolean",
+      "valueShape": "scalar",
+      "allowedOperators": ["eq", "ne"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "leaveType",
+      "path": "leaveType",
+      "title": "请假类型",
+      "controlType": "radio",
+      "valueType": "string",
+      "valueShape": "singleSelect",
+      "options": [
+        { "label": "年假", "value": "annual" },
+        { "label": "病假", "value": "sick" },
+        { "label": "事假", "value": "personal", "disabled": true }
+      ],
+      "optionSource": { "kind": "static" },
+      "allowedOperators": ["eq", "ne"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "reviewer",
+      "path": "reviewer",
+      "title": "复核人",
+      "controlType": "userSelect",
+      "valueType": "user",
+      "valueShape": "singleSelect",
+      "allowedOperators": ["eq", "ne"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "participants",
+      "path": "participants",
+      "title": "参与人",
+      "controlType": "userSelect",
+      "valueType": "user",
+      "valueShape": "multiSelect",
+      "multiple": true,
+      "allowedOperators": ["in", "notIn"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "range",
+      "path": "range",
+      "title": "请假日期",
+      "controlType": "datePicker",
+      "valueType": "date",
+      "valueShape": "range",
+      "multiple": true,
+      "allowedOperators": ["between", "notBetween"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "sex",
+      "path": "sex",
+      "title": "性别",
+      "controlType": "dictSelect",
+      "valueType": "string",
+      "valueShape": "singleSelect",
+      "optionSource": { "kind": "dict", "dictType": "sys_user_sex" },
+      "allowedOperators": ["eq", "ne"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "sourceDept",
+      "path": "sourceDept",
+      "title": "来源部门",
+      "controlType": "remoteSelect",
+      "valueType": "dept",
+      "valueShape": "singleSelect",
+      "optionSource": { "kind": "remote", "sourceKey": "department-options" },
+      "allowedOperators": ["eq", "ne"],
+      "conditionable": true,
+      "permissionable": true,
+      "serverOwned": false
+    },
+    {
+      "field": "details",
+      "path": "details",
+      "title": "明细",
+      "controlType": "subForm",
+      "valueType": "object",
+      "valueShape": "object",
+      "allowedOperators": [],
+      "conditionable": false,
+      "permissionable": false,
+      "serverOwned": false,
+      "unsupportedReason": "子表单容器不支持字段条件"
+    },
+    {
+      "field": "billCode",
+      "path": "billCode",
+      "title": "单据编号",
+      "controlType": "billCode",
+      "valueType": "string",
+      "valueShape": "scalar",
+      "allowedOperators": [],
+      "conditionable": false,
+      "permissionable": false,
+      "serverOwned": true,
+      "unsupportedReason": "服务端托管字段不参与设计态条件与字段权限"
+    }
+  ]
+}

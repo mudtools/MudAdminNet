@@ -20,10 +20,10 @@ namespace MudAdmin.Api.Controllers.System;
 [OperLog("模块数据")]
 [Route("system/module-seed")]
 [Authorize]
-public sealed class ModuleSeedController(IModuleSeedService moduleSeed) : ControllerBase
+public sealed class ModuleSeedController(IModuleSeedService moduleSeed, IDemoDataService demoData) : ControllerBase
 {
     /// <summary>模块种子登记列表（GET /system/module-seed/list）</summary>
-    [OperLog("模块数据", BusinessType.Other, Action = "查询模块登记", Target = "模块数据")]
+    [OperLog("模块数据", BusinessType.Query, Action = "查询模块登记", Target = "模块数据")]
     [HttpGet("list")]
     [RequirePermission("system:moduleSeed:list")]
     public async Task<R<IReadOnlyList<ModuleSeedVo>>> List(CancellationToken ct)
@@ -35,4 +35,14 @@ public sealed class ModuleSeedController(IModuleSeedService moduleSeed) : Contro
     [OperLog("模块数据", BusinessType.Other, Action = "同步模块数据", Target = "模块数据")]
     public async Task<R<ModuleSeedSyncResultVo>> Sync(CancellationToken ct)
         => R.Ok(await moduleSeed.SyncAsync(ct));
+
+    /// <summary>
+    /// 导入演示数据（POST /system/module-seed/demo-data）：部门/岗位/演示角色与账号/示例菜单/示例流程/示例单据规则。
+    /// 幂等，可重复调用；只补缺，不覆盖用户已有修改。
+    /// </summary>
+    [HttpPost("demo-data")]
+    [RequirePermission("system:moduleSeed:sync")]
+    [OperLog("模块数据", BusinessType.Other, Action = "导入演示数据", Target = "模块数据")]
+    public async Task<R<DemoDataResultVo>> ImportDemoData(CancellationToken ct)
+        => R.Ok(await demoData.ImportAsync(ct));
 }

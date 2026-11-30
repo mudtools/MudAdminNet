@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router';
 import { exchangeEntryTicket, getUserInfo, login, logout } from '@/api';
 import { preferences } from '@/core/preferences';
 import { removeGeneratedRoutes as resetRoutes } from '@/router/access';
+import { resolveSafeRedirect } from '@/router/redirect';
 import { runtime } from '@/runtime';
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import { LOGIN_PATH } from '@mud/foundation';
@@ -77,7 +78,12 @@ export const useAuthStore = defineStore('auth', () => {
       );
     }
     try {
-      await router.push(preferences.app.defaultHomePath);
+      await router.push(
+        resolveSafeRedirect(
+          router.currentRoute.value.query.redirect,
+          preferences.app.defaultHomePath,
+        ),
+      );
     } catch (error) {
       console.error(error);
       throw new BusinessException(
@@ -108,7 +114,12 @@ export const useAuthStore = defineStore('auth', () => {
   async function clearExpiredSession() {
     runtime.sse.stopListening();
     resetRoutes();
-    resetAllStores();
+    try {
+      resetAllStores();
+    } catch (error) {
+      // 兜底：本地清理失败也必须回到登录页，不能把用户卡在已失效的会话里
+      console.error('清理本地会话状态失败，继续返回登录页。', error);
+    }
     await router.replace({ path: LOGIN_PATH });
   }
 
@@ -125,7 +136,12 @@ export const useAuthStore = defineStore('auth', () => {
       }
     }
     resetRoutes();
-    resetAllStores();
+    try {
+      resetAllStores();
+    } catch (error) {
+      // 兜底：本地清理失败也必须回到登录页，否则"退出登录"会看起来毫无反应
+      console.error('清理本地会话状态失败，继续返回登录页。', error);
+    }
     await router.replace({
       path: LOGIN_PATH,
       query: redirect
@@ -135,7 +151,16 @@ export const useAuthStore = defineStore('auth', () => {
     return true;
   }
 
+  /**
+   * 退出/会话失效时由 resetAllStores 调用。
+   * setup 语法 store 不实现 $reset 时 pinia 会抛错并中断整轮重置（退出卡住的主因）。
+   */
+  function $reset() {
+    loginLoading.value = false;
+  }
+
   return {
+    $reset,
     authLogin,
     clearExpiredSession,
     exchangeLogin,

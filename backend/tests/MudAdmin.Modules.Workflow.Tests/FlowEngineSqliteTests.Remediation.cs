@@ -494,21 +494,38 @@ public sealed partial class FlowEngineSqliteTests
         using var scope = _provider!.CreateScope();
         var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<Application.Ports.IFlowDefinitionRepository>();
-        var save = scope.ServiceProvider.GetRequiredService<
-            Mediator.ICommandHandler<SaveDesignerDefinitionCommand, object?>>();
-
-        // 定义 2（demo_timer）尚未产生实例 → 允许保存
-        var free = await BuildDefJsonAsync(repository, 2);
-        await save.Handle(new SaveDesignerDefinitionCommand(free, false), default);
+        var mediator = scope.ServiceProvider.GetRequiredService<Mediator.IMediator>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
         await engine.StartAsync(new FlowStartBo { FlowCode = "demo_timer", BusinessId = "T1000" }, default);
 
-        // 定义 2 已产生实例 → 原地编辑被拒绝
+        // 已发布定义禁止原地编辑；随后模拟回到未发布态，验证实例占用保护仍然生效。
+        var published = await repository.GetAsync(2, default);
+        var publishedJson = await BuildDefJsonAsync(repository, 2);
+        var publishedError = await Assert.ThrowsAsync<DomainException>(async () => await mediator.Send(
+            new SaveDesignerDefinitionCommand(new DesignerSaveBo
+            {
+                ExpectedRevision = published!.DesignRevision.ToString(CultureInfo.InvariantCulture),
+                Definition = publishedJson,
+                Form = new DesignerSaveFormBo { Mode = "NONE" }
+            }), default));
+        Assert.Contains("复制为新版本", publishedError.Message);
+
+        await fsql.Update<FlowDefinition>()
+            .Set(a => a.IsPublish, WorkflowPublishStatus.Unpublished)
+            .SetRaw("design_revision = design_revision + 1")
+            .Where(a => a.Id == 2)
+            .ExecuteAffrowsAsync();
         var used = await BuildDefJsonAsync(repository, 2);
-        var ex = await Assert.ThrowsAsync<DomainException>(async () =>
-            await save.Handle(new SaveDesignerDefinitionCommand(used, false), default));
-        Assert.Contains("复制为新版本", ex.Message);
+        var ex = await Assert.ThrowsAsync<DomainException>(async () => await mediator.Send(
+            new SaveDesignerDefinitionCommand(new DesignerSaveBo
+            {
+                ExpectedRevision = (published.DesignRevision + 1).ToString(CultureInfo.InvariantCulture),
+                Definition = used,
+                Form = new DesignerSaveFormBo { Mode = "NONE" }
+            }), default));
+        Assert.Contains(WorkflowMessages.DefinitionInUse, ex.Message);
     }
 
     // ── T-13 挂起语义（W-11） ───────────────────────────────────────────

@@ -24,7 +24,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 public sealed class FlowDefinitionController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询已发布的流程定义（GET /workflow/definition/list）</summary>
-    [OperLog("流程定义", BusinessType.Other, Action = "查询已发布定义", Target = "流程定义")]
+    [OperLog("流程定义", BusinessType.Query, Action = "查询已发布定义", Target = "流程定义")]
     [HttpGet("list")]
     [RequirePermission("workflow:definition:list")]
     public async Task<R<PageResult<FlowDefinitionVo>>> List([FromQuery] FlowDefinitionBo definition,
@@ -33,7 +33,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
             definition.Category, false, keyword), ct));
 
     /// <summary>分页查询未发布/已失效的流程定义（GET /workflow/definition/unPublishList）</summary>
-    [OperLog("流程定义", BusinessType.Other, Action = "查询未发布定义", Target = "流程定义")]
+    [OperLog("流程定义", BusinessType.Query, Action = "查询未发布定义", Target = "流程定义")]
     [HttpGet("unPublishList")]
     [RequirePermission("workflow:definition:list")]
     public async Task<R<PageResult<FlowDefinitionVo>>> UnPublishList([FromQuery] FlowDefinitionBo definition,
@@ -42,14 +42,29 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
             definition.Category, true, keyword), ct));
 
     /// <summary>同一流程编码的历史版本（GET /workflow/definition/getHisListByKey/{flowCode}）</summary>
-    [OperLog("流程定义", BusinessType.Other, Action = "查询历史版本", Target = "流程定义", TargetRouteKey = "flowCode")]
+    [OperLog("流程定义", BusinessType.Query, Action = "查询历史版本", Target = "流程定义", TargetRouteKey = "flowCode")]
     [HttpGet("getHisListByKey/{flowCode}")]
     [RequirePermission("workflow:definition:list")]
     public async Task<R<IReadOnlyList<FlowDefinitionVo>>> History([FromRoute] string flowCode, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowDefinitionHistoryQuery(flowCode), ct));
 
+    /// <summary>查询流程定义的直接发起范围与分类继承（GET /workflow/definition/{id}/start-scope）</summary>
+    [OperLog("流程定义", BusinessType.Query, Action = "查询流程发起范围", Target = "流程定义", TargetRouteKey = "id")]
+    [HttpGet("{id:long}/start-scope")]
+    [RequirePermission("workflow:definition:scope")]
+    public async Task<R<FlowStartScopeConfigVo>> GetStartScope(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowStartScopeQuery(id, null), ct));
+
+    /// <summary>全量保存流程定义的直接发起范围（PUT /workflow/definition/{id}/start-scope）</summary>
+    [HttpPut("{id:long}/start-scope")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:definition:scope")]
+    [OperLog("流程定义", BusinessType.Grant, Action = "配置流程发起范围", Target = "流程定义", TargetRouteKey = "id")]
+    public async Task<R<object?>> SaveStartScope(long id, [FromBody] FlowStartScopeBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new SaveFlowStartScopeCommand(id, body), ct));
+
     /// <summary>获取流程定义详情（GET /workflow/definition/{id}）</summary>
-    [OperLog("流程定义", BusinessType.Other, Action = "查询定义详情", Target = "流程定义", TargetRouteKey = "id")]
+    [OperLog("流程定义", BusinessType.Query, Action = "查询定义详情", Target = "流程定义", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:definition:query")]
     public async Task<R<FlowDefinitionVo?>> GetInfo(long id, CancellationToken ct)
@@ -76,16 +91,16 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [RepeatSubmit]
     [RequirePermission("workflow:definition:publish")]
     [OperLog("流程定义", BusinessType.Update, Action = "发布流程定义", Target = "流程定义", TargetRouteKey = "id")]
-    public async Task<R<bool>> Publish(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new PublishFlowDefinitionCommand(id), ct));
+    public async Task<R<bool>> Publish(long id, [FromBody] PublishFlowDefinitionBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new PublishFlowDefinitionCommand(id, body), ct));
 
     /// <summary>取消发布（PUT /workflow/definition/unPublish/{id}；已产生实例时禁止）</summary>
     [HttpPut("unPublish/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:publish")]
     [OperLog("流程定义", BusinessType.Update, Action = "取消发布", Target = "流程定义", TargetRouteKey = "id")]
-    public async Task<R<bool>> UnPublish(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new UnPublishFlowDefinitionCommand(id), ct));
+    public async Task<R<bool>> UnPublish(long id, [FromBody] UnPublishFlowDefinitionBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UnPublishFlowDefinitionCommand(id, body.ExpectedRevision), ct));
 
     /// <summary>批量删除流程定义（DELETE /workflow/definition/{ids}，逗号分隔）</summary>
     [HttpDelete("{ids}")]
@@ -130,7 +145,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     }
 
     /// <summary>获取流程定义 JSON 字符串（GET /workflow/definition/xmlString/{id}）</summary>
-    [OperLog("流程定义", BusinessType.Other, Action = "查询定义内容", Target = "流程定义", TargetRouteKey = "id")]
+    [OperLog("流程定义", BusinessType.Query, Action = "查询定义内容", Target = "流程定义", TargetRouteKey = "id")]
     [HttpGet("xmlString/{id:long}")]
     [RequirePermission("workflow:definition:query")]
     public async Task<R<string>> XmlString(long id, CancellationToken ct)

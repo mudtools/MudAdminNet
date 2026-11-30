@@ -9,6 +9,7 @@ using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
 
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Modules.Workflow.Controllers;
 
@@ -28,15 +29,15 @@ public sealed class FlowFormController(
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>表单库分页（GET /workflow/form/list）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询表单列表", Target = "表单")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单列表", Target = "表单")]
     [HttpGet("list")]
     [RequirePermission("workflow:form:list")]
     public async Task<R<PageResult<FlowFormVo>>> List([FromQuery] FlowFormQueryBo query, [FromQuery] PageQuery page,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormPageQuery(page, query), ct));
 
-    /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树/设计器/发起页分组）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询表单分类树", Target = "表单分类")]
+    /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树与设计器选择，不参与发起页分组）</summary>
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单分类树", Target = "表单分类")]
     [HttpGet("category/tree")]
     [RequirePermission("workflow:form:list")]
     public async Task<R<IReadOnlyList<FlowCategoryTreeVo>>> CategoryTree(CancellationToken ct)
@@ -66,24 +67,27 @@ public sealed class FlowFormController(
         => R.Ok(await mediator.Send(new DeleteFlowFormCategoryCommand(id), ct));
 
     /// <summary>已发布表单（GET /workflow/form/published；设计器/选择场景；单据页表单下拉共用）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询已发布表单", Target = "表单")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询已发布表单", Target = "表单")]
     [HttpGet("published")]
     [RequirePermission("workflow:form:list", "workflow:form:data:list")]
     public async Task<R<IReadOnlyList<FlowFormVo>>> Published(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetPublishedFlowFormQuery(), ct));
 
     /// <summary>已登记的表单远程数据源（GET /workflow/form/options；设计器只显示 sourceKey）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询表单数据源", Target = "表单数据源")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单数据源", Target = "表单数据源")]
     [HttpGet("options")]
-    [RequirePermission("workflow:form:list", "workflow:form:query")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:form:list", "workflow:form:query", "workflow:task:start")]
     public async Task<R<IReadOnlyList<RemoteOptionSourceInfo>>> OptionSources(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetRemoteFormOptionSourcesQuery(), ct));
 
     /// <summary>读取远程数据源选项（GET /workflow/form/options/{sourceKey}；设计器预览与运行期共用）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "读取表单数据源选项", Target = "表单数据源",
+    [OperLog("表单库", BusinessType.Query, Action = "读取表单数据源选项", Target = "表单数据源",
         IsSaveResponseData = false)]
     [HttpGet("options/{sourceKey}")]
-    [RequirePermission("workflow:form:query", "workflow:form:data:list", "workflow:task:list", "workflow:task:edit")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:form:query", "workflow:form:data:list", "workflow:task:list", "workflow:task:edit",
+        "workflow:task:start")]
     public async Task<R<IReadOnlyList<RemoteOptionItem>>> Options(string sourceKey, CancellationToken ct)
     {
         var parameters = Request.Query
@@ -92,44 +96,55 @@ public sealed class FlowFormController(
         return R.Ok(await mediator.Send(new GetRemoteFormOptionsQuery(sourceKey, parameters), ct));
     }
 
-    /// <summary>可发起的在线表单流程（GET /workflow/form/startable）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询可发起表单", Target = "表单")]
+    /// <summary>当前用户可发起的流程（GET /workflow/form/startable）</summary>
+    [OperLog("表单库", BusinessType.Query, Action = "查询可发起流程", Target = "表单")]
     [HttpGet("startable")]
-    [RequirePermission("workflow:task:edit")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:task:start")]
     public async Task<R<IReadOnlyList<StartableDefinitionVo>>> Startable(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetStartableFormDefinitionsQuery(), ct));
 
     /// <summary>按已发布定义读取发起表单（GET /workflow/form/startable/{definitionId}）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询流程发起表单", Target = "表单", TargetRouteKey = "definitionId")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询流程发起表单", Target = "表单", TargetRouteKey = "definitionId")]
     [HttpGet("startable/{definitionId:long}")]
-    [RequirePermission("workflow:task:edit")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [RequirePermission("workflow:task:start")]
     public async Task<R<FlowFormVo>> StartableForm(long definitionId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetStartableDefinitionFormQuery(definitionId), ct));
 
+    /// <summary>发起前流程预览（GET /workflow/form/startable/{definitionId}/preview；只读脱敏，不产生实例）</summary>
+    [OperLog("表单库", BusinessType.Query, Action = "预览流程发起", Target = "流程定义", TargetRouteKey = "definitionId")]
+    [HttpGet("startable/{definitionId:long}/preview")]
+    [ClientAccess("admin,biz", "pc")]
+    [RequirePermission("workflow:task:start")]
+    public async Task<R<DefJson>> StartablePreview(long definitionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetStartableFlowPreviewQuery(definitionId), ct));
+
     /// <summary>在线表单发起（POST /workflow/form/start）</summary>
     [HttpPost("start")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RepeatSubmit]
-    [RequirePermission("workflow:task:edit")]
+    [RequirePermission("workflow:task:start")]
     [OperLog("表单库", BusinessType.Insert, Action = "表单发起流程", Target = "流程实例")]
     public async Task<R<FlowStartVo>> Start([FromBody] OnlineFormStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartOnlineFormFlowCommand(body), ct));
 
     /// <summary>单据统计概览（GET /workflow/form/data/statistics；总数 + 状态分布，数据权限内）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "统计单据数据", Target = "表单单据")]
+    [OperLog("表单库", BusinessType.Query, Action = "统计单据数据", Target = "表单单据")]
     [HttpGet("data/statistics")]
     [RequirePermission("workflow:form:data:list")]
     public async Task<R<FlowFormDataStatisticsVo>> DataStatistics([FromQuery] long? formId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormDataStatisticsQuery(formId), ct));
 
     /// <summary>单据详情（GET /workflow/form/data/{dataId}；数据范围 + 实例参与人双重校验）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询单据详情", Target = "表单单据", TargetRouteKey = "dataId")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询单据详情", Target = "表单单据", TargetRouteKey = "dataId")]
     [HttpGet("data/{dataId:long}")]
     [RequirePermission("workflow:form:data:query")]
     public async Task<R<FlowFormDataDetailVo>> DataDetail(long dataId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormDataDetailQuery(dataId), ct));
 
     /// <summary>单据分页（GET /workflow/form/{id}/data/list；按表单 + 数据权限，状态由实例派生）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询单据列表", Target = "表单单据", TargetRouteKey = "id")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询单据列表", Target = "表单单据", TargetRouteKey = "id")]
     [HttpGet("{id:long}/data/list")]
     [RequirePermission("workflow:form:data:list")]
     public async Task<R<PageResult<FlowFormDataVo>>> DataList(long id, [FromQuery] FlowFormDataQueryBo query,
@@ -151,21 +166,21 @@ public sealed class FlowFormController(
     }
 
     /// <summary>表单引用清单（GET /workflow/form/{id}/references；失效/删除前展示）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询表单引用", Target = "表单", TargetRouteKey = "id")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单引用", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}/references")]
     [RequirePermission("workflow:form:query")]
     public async Task<R<FlowFormReferencesVo>> References(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormReferencesQuery(id), ct));
 
     /// <summary>表单版本历史（GET /workflow/form/{id}/versions；详情页版本列表）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询表单版本", Target = "表单", TargetRouteKey = "id")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单版本", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}/versions")]
     [RequirePermission("workflow:form:query")]
     public async Task<R<IReadOnlyList<FlowFormVersionVo>>> Versions(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormVersionHistoryQuery(id), ct));
 
     /// <summary>表单详情（GET /workflow/form/{id}）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询表单详情", Target = "表单", TargetRouteKey = "id")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单详情", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:form:query")]
     public async Task<R<FlowFormVo?>> GetInfo(long id, CancellationToken ct)
@@ -181,7 +196,7 @@ public sealed class FlowFormController(
         => R.Ok(await mediator.Send(new GenerateFormSchemaCommand(formId, body), ct));
 
     /// <summary>读取表单内容（GET /workflow/form/{id}/content）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询表单内容", Target = "表单", TargetRouteKey = "id")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单内容", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}/content")]
     [RequirePermission("workflow:form:query")]
     public async Task<R<string?>> GetContent(long id, CancellationToken ct)
@@ -203,11 +218,19 @@ public sealed class FlowFormController(
         }), ct));
 
     /// <summary>表单字段元数据（GET /workflow/form/{id}/fields；字段权限下拉与单据动态列共用）</summary>
-    [OperLog("表单库", BusinessType.Other, Action = "查询表单字段", Target = "表单", TargetRouteKey = "id")]
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单字段", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}/fields")]
-    [RequirePermission("workflow:form:query", "workflow:form:data:list")]
-    public async Task<R<IReadOnlyList<FlowFormFieldVo>>> Fields(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetFlowFormFieldsQuery(id), ct));
+    [RequirePermission("workflow:form:query", "workflow:form:data:list", "workflow:definition:query")]
+    public async Task<R<IReadOnlyList<WorkflowFieldDescriptor>>> Fields(long id,
+        [FromQuery] long? versionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormFieldsQuery(id, versionId), ct));
+
+    /// <summary>精确版本内容（GET /workflow/form/{id}/version/{versionId}）</summary>
+    [OperLog("表单库", BusinessType.Query, Action = "查询表单版本内容", Target = "表单版本", TargetRouteKey = "versionId")]
+    [HttpGet("{id:long}/version/{versionId:long}")]
+    [RequirePermission("workflow:form:query", "workflow:definition:query")]
+    public async Task<R<WorkflowFormDesignVo>> Version(long id, long versionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormVersionDesignQuery(id, versionId), ct));
 
     /// <summary>新增表单草稿（POST /workflow/form）</summary>
     [HttpPost]

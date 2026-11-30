@@ -4,6 +4,7 @@ import type { WorkflowAttachment } from '../api.js';
 
 import { ref, watch } from 'vue';
 
+import { formatDateTime } from '@mud/foundation';
 import { Alert, Spin, Tag } from 'antdv-next';
 
 import { useWorkflowApi } from '../context.js';
@@ -63,7 +64,7 @@ watch(
     <div class="text-xs text-[var(--ant-color-text-secondary)]">
       <span>办理人：{{ item.approverName || '系统' }}</span>
       <span class="mx-2">·</span>
-      <span>{{ item.createTime || '—' }}</span>
+      <span>{{ formatDateTime(item.createTime ?? undefined) || '—' }}</span>
       <span v-if="item.runDuration" class="mx-2">·</span>
       <span v-if="item.runDuration">耗时 {{ item.runDuration }}</span>
     </div>

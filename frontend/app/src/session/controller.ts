@@ -7,6 +7,7 @@ import type { Router } from 'vue-router';
 import { mapUserInfo } from '@/api/client';
 import { safeRedirect } from '@/utils/route';
 import { UnauthorizedException } from '@mud/contracts/http';
+import { SUPERADMIN_ROLE_KEY } from '@mud/foundation';
 import { useUserStore } from '@mud/stores';
 import { defineStore } from 'pinia';
 
@@ -166,7 +167,12 @@ export function createSessionController(
       clearSession('expired');
     },
     hasPermission(permission) {
-      return controller.userInfo?.permissions.includes(permission) ?? false;
+      // 与 PC 两端 use-access 语义对齐：超管持有通配权限码，不因未逐项授权而被拦。
+      const info = controller.userInfo;
+      if (!info) return false;
+      if (info.permissions.includes('*:*:*')) return true;
+      if (info.roles.includes(SUPERADMIN_ROLE_KEY)) return true;
+      return info.permissions.includes(permission);
     },
     async login(params, redirect) {
       if (state.loginLoading) return;

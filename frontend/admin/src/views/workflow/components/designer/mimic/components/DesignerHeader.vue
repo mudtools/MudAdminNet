@@ -19,7 +19,7 @@ import { Button, Input, Popover, Tag, Tooltip } from 'antdv-next';
 
 import VersionSelect from './VersionSelect.vue';
 
-type DesignerTab = 'advanced' | 'basic' | 'flow';
+type DesignerTab = 'basic' | 'flow' | 'form' | 'release';
 
 defineOptions({ name: 'DesignerHeader' });
 
@@ -27,10 +27,12 @@ const props = withDefaults(
   defineProps<{
     activeTab?: DesignerTab;
     canCopy?: boolean;
+    canEdit?: boolean;
     canPublish?: boolean;
     canRedo?: boolean;
     canUndo?: boolean;
     currentId?: null | string;
+    definitionStatus?: string;
     dirty?: boolean;
     disabled?: boolean;
     flowCode?: string;
@@ -40,6 +42,7 @@ const props = withDefaults(
     mobile?: boolean;
     name?: string;
     outlineCollapsed?: boolean;
+    revision?: string;
     saving?: boolean;
     showOutline?: boolean;
   }>(),
@@ -54,11 +57,14 @@ const props = withDefaults(
     activeTab: 'flow',
     canUndo: false,
     canRedo: false,
+    canEdit: false,
     canPublish: false,
     canCopy: false,
+    definitionStatus: 'draft',
     flowCode: '',
     currentId: null,
     isPublish: 0,
+    revision: '0',
     showOutline: false,
     outlineCollapsed: false,
   },
@@ -85,8 +91,9 @@ const emit = defineEmits<{
 
 const TABS: { label: string; value: DesignerTab }[] = [
   { label: '基础设置', value: 'basic' },
+  { label: '表单设计', value: 'form' },
   { label: '流程设计', value: 'flow' },
-  { label: '高级设置', value: 'advanced' },
+  { label: '发布设置', value: 'release' },
 ];
 
 const errorCount = computed(
@@ -96,8 +103,20 @@ const hasError = computed(() => errorCount.value > 0);
 const saveDisabled = computed(() => props.disabled || hasError.value);
 const showProblem = computed(() => props.issues.length > 0);
 const canPublishNow = computed(
-  () => props.canPublish && !props.isPublish && Boolean(props.currentId),
+  () =>
+    props.canPublish &&
+    props.canEdit &&
+    props.definitionStatus !== 'published' &&
+    props.definitionStatus !== 'invalid' &&
+    Boolean(props.currentId),
 );
+const statusText = computed(() => {
+  if (props.definitionStatus === 'published' || props.isPublish === 1)
+    return '已发布';
+  if (props.definitionStatus === 'invalid' || props.isPublish === 9)
+    return '已失效';
+  return '未发布';
+});
 const showSaveState = computed(() => !props.mobile);
 
 const saveState = computed(() => {
@@ -129,9 +148,21 @@ function formatTime(value: Date): string {
         placeholder="流程名称"
         @update:value="(value: string) => emit('update:name', value)"
       />
-      <Tag v-if="!mobile" :color="isPublish === 1 ? 'green' : 'default'">
-        {{ isPublish === 1 ? '已发布' : '未发布' }}
+      <Tag
+        v-if="!mobile"
+        :color="
+          statusText === '已发布'
+            ? 'green'
+            : statusText === '已失效'
+              ? 'red'
+              : 'default'
+        "
+      >
+        {{ statusText }}
       </Tag>
+      <span v-if="!mobile" class="text-muted-foreground text-xs">
+        revision {{ revision }}
+      </span>
       <span
         v-if="showSaveState"
         class="text-muted-foreground text-xs"

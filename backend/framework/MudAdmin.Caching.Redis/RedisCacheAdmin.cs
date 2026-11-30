@@ -14,15 +14,16 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsM
     : ICacheAdmin
 {
     /// <summary>库号按调用读取当前配置（安装期热替换连接后监控页不会仍指向旧库）</summary>
-    private int DatabaseIndex => options.CurrentValue.Database;
+    private (IServer Server, int DatabaseIndex) Target
+        => LazyConnection.GetServerTarget(connection, options.CurrentValue.Database);
 
     public async Task<IReadOnlyList<string>> ScanKeysAsync(string pattern, int? maxKeys = null,
         CancellationToken ct = default)
     {
-        var server = Server();
+        var (server, databaseIndex) = Target;
         var limit = maxKeys ?? options.CurrentValue.MonitorScanMaxKeys;
         var keys = new List<string>();
-        await foreach (var key in server.KeysAsync(DatabaseIndex, pattern: pattern, pageSize: 200)
+        await foreach (var key in server.KeysAsync(databaseIndex, pattern: pattern, pageSize: 200)
                            .WithCancellation(ct))
         {
             keys.Add(key.ToString());
@@ -35,12 +36,16 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsM
     }
 
     public async Task<long> GetDatabaseSizeAsync(CancellationToken ct = default)
-        => await Server().DatabaseSizeAsync(DatabaseIndex).WaitAsync(ct);
+    {
+        var (server, databaseIndex) = Target;
+        return await server.DatabaseSizeAsync(databaseIndex).WaitAsync(ct);
+    }
 
     public async Task<IReadOnlyDictionary<string, string>> GetServerInfoAsync(string? section = null,
         CancellationToken ct = default)
     {
-        var info = await Server().InfoAsync(section).WaitAsync(ct);
+        var (server, _) = Target;
+        var info = await server.InfoAsync(section).WaitAsync(ct);
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in info)
         {
@@ -72,7 +77,7 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsM
 
     public async Task<string?> GetValueAsync(string key, CancellationToken ct = default)
     {
-        var database = connection.GetDatabase(DatabaseIndex);
+        var database = LazyConnection.GetDatabase(connection, options.CurrentValue.Database);
         var type = await database.KeyTypeAsync(key).WaitAsync(ct);
         switch (type)
         {
@@ -102,14 +107,16 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsM
     }
 
     public async Task<bool> RemoveKeyAsync(string key, CancellationToken ct = default)
-        => await connection.GetDatabase(DatabaseIndex).KeyDeleteAsync(key).WaitAsync(ct);
+        => await LazyConnection.GetDatabase(connection, options.CurrentValue.Database)
+            .KeyDeleteAsync(key).WaitAsync(ct);
 
     public async Task<long> RemoveByPatternAsync(string pattern, CancellationToken ct = default)
     {
-        var database = connection.GetDatabase(DatabaseIndex);
+        var (server, databaseIndex) = Target;
+        var database = server.Multiplexer.GetDatabase(databaseIndex);
         long removed = 0;
         var batch = new List<RedisKey>(256);
-        await foreach (var key in Server().KeysAsync(DatabaseIndex, pattern: pattern, pageSize: 200)
+        await foreach (var key in server.KeysAsync(databaseIndex, pattern: pattern, pageSize: 200)
                            .WithCancellation(ct))
         {
             batch.Add(key);
@@ -125,8 +132,6 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsM
         }
         return removed;
     }
-
-    private IServer Server() => connection.GetServer(connection.GetEndPoints().First());
 
     /// <summary>从 "calls=12,usec=34,usec_per_call=2.8" 中截取数值（对应源 StringUtils.substringBetween）</summary>
     private static string ExtractNumber(string property, string start, string end)

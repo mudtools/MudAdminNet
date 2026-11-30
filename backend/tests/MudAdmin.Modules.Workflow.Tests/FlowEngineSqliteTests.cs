@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
 using FreeSql;
+using Mediator;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,7 +60,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
                 ["Encryption:Algorithm"] = "AES",
                 ["Encryption:Password"] = TestEncryptionPassword,
                 // Webhook 限流依赖 Redis；离线用例关闭限流，其余安全校验照常
-                ["Workflow:Integration:WebhookRateLimitPerMinute"] = "0"
+                ["Workflow:Integration:WebhookRateLimitPerMinute"] = "0",
+                ["Workflow:StartScope:UnconfiguredPolicy"] = WorkflowStartScopeOptions.Everyone
             })
             .Build();
 
@@ -82,6 +84,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         var raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
         raw.CodeFirst.SyncStructure<FlowDefinition>();
+        raw.CodeFirst.SyncStructure<FlowCategory>();
+        raw.CodeFirst.SyncStructure<FlowStartScope>();
+        raw.CodeFirst.SyncStructure<FlowStartScopeLock>();
         raw.CodeFirst.SyncStructure<FlowNode>();
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();
@@ -141,6 +146,29 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         }
     }
 
+    /// <summary>直接调用引擎/处理器时补上与命令管道一致的根事务（定义锁定依赖事务上下文）。</summary>
+    private static async Task<T> InTransactionAsync<T>(IServiceProvider services, Func<Task<T>> action)
+    {
+        var unitOfWork = services.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
+        if (unitOfWork.Depth > 0)
+        {
+            return await action();
+        }
+
+        await unitOfWork.BeginAsync(default);
+        try
+        {
+            var result = await action();
+            await unitOfWork.CommitAsync(default);
+            return result;
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(default);
+            throw;
+        }
+    }
+
     /// <summary>
     /// 流程图：
     /// start → apply(申请人) → gw_c(互斥: 天数≤2 → short, 否则 long) → par(并行)
@@ -148,6 +176,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     /// </summary>
     private static void Seed(IFreeSql raw)
     {
+        raw.Insert(new SysUser
+        {
+            UserId = Initiator,
+            UserName = "initiator",
+            NickName = "流程发起人",
+            Status = SystemConstants.Normal,
+            DelFlag = "0"
+        }).ExecuteAffrows();
         raw.Insert(new FlowDefinition
         {
             Id = DefinitionId,
@@ -398,7 +434,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             {
                 Id = 141, DefinitionId = 7, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人",
                 NodeRatio = "0", PermissionFlag = "${initiator}",
-                FormBinding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson()
+                FormBinding = WorkflowFormBinding.Online(1, 11).ToStorageJson()
             },
             new()
             {
@@ -1009,11 +1045,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
-        var copyHandler = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         // 源 copyDef：定义 + 节点 + 跳转整体复制，事件节点配置不得丢失
-        Assert.True(await copyHandler.Handle(new CopyFlowDefinitionCommand(2), default));
+        Assert.True(await mediator.Send(new CopyFlowDefinitionCommand(2), default));
 
         var definitions = await repository.GetByFlowCodeAsync("demo_timer", default);
         var copy = definitions.Where(definition => definition.Id != 2).OrderByDescending(item => item.Id).First();
@@ -1028,11 +1063,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 发布_历史经典画布定义应拒绝()
     {
         using var scope = _provider!.CreateScope();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         var ex = await Assert.ThrowsAsync<DomainException>(
-            async () => await publish.Handle(new PublishFlowDefinitionCommand(9), default));
+            async () => await publish.Send(new PublishFlowDefinitionCommand(9, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
         Assert.Contains("经典画布", ex.Message);
     }
 
@@ -1041,11 +1075,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
-        var copyHandler = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         await Assert.ThrowsAsync<DomainException>(
-            async () => await copyHandler.Handle(new CopyFlowDefinitionCommand(9), default));
+            async () => await mediator.Send(new CopyFlowDefinitionCommand(9), default));
 
         // 结构校验先于落库：拒绝后不得产生新版本
         Assert.Single(await repository.GetByFlowCodeAsync("demo_classics", default));
@@ -1056,10 +1089,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
-        var copyHandler = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
-        Assert.True(await copyHandler.Handle(new CopyFlowDefinitionCommand(10), default));
+        Assert.True(await mediator.Send(new CopyFlowDefinitionCommand(10), default));
 
         var definitions = await repository.GetByFlowCodeAsync("demo_classics_linear", default);
         var copy = definitions.Single(definition => definition.Id != 10);
@@ -1215,17 +1247,13 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .Where(a => a.Id == 3)
             .ExecuteAffrowsAsync();
         await fsql.Update<FlowNode>()
-            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson())
+            .Set(a => a.FormBinding, WorkflowFormBinding.Online(1, 11).ToStorageJson())
             .Where(a => a.Id == 61)
             .ExecuteAffrowsAsync();
-        await fsql.Insert(new SysUser
-        {
-            UserId = Initiator,
-            UserName = "timer_user",
-            NickName = "定时发起人",
-            DeptId = SpelDeptId,
-            Status = SystemConstants.Normal
-        }).ExecuteAffrowsAsync();
+        await fsql.Update<SysUser>()
+            .Set(a => a.DeptId, SpelDeptId)
+            .Where(a => a.UserId == Initiator)
+            .ExecuteAffrowsAsync();
         var wait = new FlowEventWait
         {
             Id = 9001,
@@ -1278,11 +1306,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         // 发布 → 开始节点上的 TIMER_START 生成等待行（无实例，按 FIXED R2 排期）
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(3), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(3, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
@@ -1347,12 +1374,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
         var trigger = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<TriggerTimerStartCommand, long>>();
 
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(3), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(3, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
@@ -1383,17 +1409,15 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
-        var unPublish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<UnPublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
+        var unPublish = scope.ServiceProvider.GetRequiredService<IMediator>();
 
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(3), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(3, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
 
-        Assert.True(await unPublish.Handle(new UnPublishFlowDefinitionCommand(3), default));
+        Assert.True(await unPublish.Send(new UnPublishFlowDefinitionCommand(3, "1"), default));
         var cancelled = await repository.GetEventWaitAsync(wait.Id, default);
         Assert.Equal(WorkflowEventWaitStatus.Cancelled, cancelled!.Status);
         Assert.Null(cancelled.NextTriggerAt);
@@ -1405,12 +1429,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
         var revive = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<ReviveEventWaitCommand, bool>>();
 
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(3), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(3, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
@@ -1520,13 +1543,12 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
         var deliver = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<DeliverEventMessageCommand, int>>();
 
         // 发布 → 开始节点 MESSAGE_START 生成常驻订阅行（无实例、无排期时间）
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(4), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(4, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 4 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
@@ -1588,12 +1610,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
         var trigger = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<TriggerTimerStartCommand, long>>();
 
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(4), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(4, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 4 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
@@ -1624,10 +1645,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
 
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(5), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(5, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
 
         _currentUser.LoginUser = User(Initiator);
         var instanceId = await engine.StartAsync(new FlowStartBo
@@ -1694,12 +1714,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
         var deliver = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<DeliverEventMessageCommand, int>>();
 
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(5), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(5, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
 
         _currentUser.LoginUser = User(Initiator);
         var instanceId = await engine.StartAsync(new FlowStartBo
@@ -1744,10 +1763,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
-        var publish = scope.ServiceProvider
-            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
 
-        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(5), default));
+        Assert.True(await publish.Send(new PublishFlowDefinitionCommand(5, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
 
         _currentUser.LoginUser = User(Initiator);
         var instanceId = await engine.StartAsync(new FlowStartBo
@@ -1927,7 +1945,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         // 模拟绕过保存校验或在途定义被改写，运行期仍必须阻止单据串到另一张表单
         await fsql.Update<FlowNode>().Where(a => a.Id == 142)
             .Set(a => a.FormBinding,
-                WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "3").ToStorageJson())
+                WorkflowFormBinding.Online(3, 13).ToStorageJson())
             .ExecuteAffrowsAsync();
 
         var error = await Assert.ThrowsAsync<DomainException>(() => engine.CompleteAsync(new FlowCompleteBo
@@ -1951,12 +1969,13 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "请假申请",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = 7,
+                BusinessTitle = "请假申请",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
 
         var instance = await InstanceAsync(fsql, result.ProcessInstanceId);
         Assert.Matches("^f_demo-\\d+$", instance!.BusinessId);
@@ -1984,15 +2003,16 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "请假申请",
-            FormData = new Dictionary<string, object?>
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
             {
-                ["reason"] = "事假", ["days"] = 3, ["total"] = 999
-            }
-        }), default);
+                DefinitionId = 7,
+                BusinessTitle = "请假申请",
+                FormData = new Dictionary<string, object?>
+                {
+                    ["reason"] = "事假", ["days"] = 3, ["total"] = 999
+                }
+            }), default).AsTask());
 
         var projection = Assert.Single(await fsql.Select<FlowFormData>()
             .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
@@ -2011,12 +2031,13 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "请假申请",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = 7,
+                BusinessTitle = "请假申请",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
 
         // 跳转到白名单外节点：引擎在办理链内抛错，事务回滚（投影不被覆盖）
         await Assert.ThrowsAsync<DomainException>(() => handle.Handle(new ExecuteFlowFormCommand(
@@ -2035,7 +2056,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         const long definitionId = 30_002;
-        var binding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson();
+        var binding = WorkflowFormBinding.Online(1, 11).ToStorageJson();
         fsql.Insert(new FlowDefinition
         {
             Id = definitionId,
@@ -2063,12 +2084,13 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         _currentUser.LoginUser = User(Initiator);
         var start = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = definitionId,
-            BusinessTitle = "会签表单标题",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = definitionId,
+                BusinessTitle = "会签表单标题",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
         var task = await SingleTaskAsync(fsql, result.ProcessInstanceId, "countersign");
 
         _currentUser.LoginUser = User(CounterSign1);

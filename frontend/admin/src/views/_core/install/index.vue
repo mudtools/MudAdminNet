@@ -21,6 +21,7 @@ import {
   verifyInstallTokenApi,
 } from '@/api/install';
 import { invalidateInstallStatusCache } from '@/router/guard';
+import { BRAND_NAME } from '@mud/core/branding';
 import { LOGIN_PATH } from '@mud/foundation';
 import { Button, Checkbox, Input, InputPassword, RadioGroup } from 'antdv-next';
 
@@ -105,6 +106,8 @@ const testingRedis = ref(false);
 // 连接配置来源：部署配置（appsettings.json / 环境变量）或向导手工填写
 const connectionSource = ref<'current' | 'manual'>('manual');
 const confirmed = ref(false);
+// 演示数据默认不写入：生产安装不应带已知口令的演示账号与示例业务数据，装完可在「模块数据」补装
+const demoData = ref(false);
 const executing = ref(false);
 const downloading = ref(false);
 
@@ -518,6 +521,7 @@ async function startInstall() {
       confirm: true,
       // 复用部署配置时服务端直接读取 appsettings.json / 环境变量中的连接串
       useCurrentConfig: fieldsLocked.value,
+      demoData: demoData.value,
     });
     step.value = 3;
     startPolling();
@@ -577,7 +581,7 @@ onBeforeUnmount(stopPolling);
     <div class="install-shell">
       <header class="install-header">
         <div class="brand-block">
-          <p class="install-brand">MudAdmin.Net</p>
+          <p class="install-brand">{{ BRAND_NAME }}</p>
           <h1 class="install-title">系统安装向导</h1>
           <p class="install-subtitle">
             首次部署请完成数据库、缓存与管理员配置，安装完成后即可登录使用。
@@ -643,6 +647,14 @@ onBeforeUnmount(stopPolling);
           <p class="notice-title">无需重启</p>
           <p class="notice-body">{{ status?.restartHint }}</p>
         </div>
+
+        <p class="center-tip small">
+          演示数据：{{
+            status?.demoData
+              ? '已写入（test / test1，初始密码 666666，请及时修改）'
+              : '未写入（可在「系统工具 → 模块数据」导入）'
+          }}
+        </p>
 
         <div class="complete-actions">
           <Button type="primary" size="large" @click="goLogin">
@@ -1118,6 +1130,20 @@ onBeforeUnmount(stopPolling);
                   }}</strong>
                 </div>
               </div>
+            </div>
+
+            <div class="field-group">
+              <div class="group-head">
+                <h3>演示数据</h3>
+                <p class="group-hint">
+                  演示部门与岗位、演示账号 test / test1（初始密码
+                  666666）、请假示例流程与示例单据规则。生产环境建议不勾选；装完可在「系统工具
+                  → 模块数据」补装。
+                </p>
+              </div>
+              <Checkbox v-model:checked="demoData">
+                同时写入演示数据（试用/演示环境推荐）
+              </Checkbox>
             </div>
 
             <div v-if="precheck" class="field-group">

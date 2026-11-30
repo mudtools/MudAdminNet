@@ -272,7 +272,7 @@ dotnet run --project workers/MudAdmin.JobWorker
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
 **`infrastructure-decomposition-plan.md`（基础设施拆分：模块可引用面 + 适配器边界，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
-工作流设计：`specs/workflow-designer-ux/spec.md`（设计器 UX）、`specs/workflow-dingtalk-refactor/spec.md`（流程编辑与预览）、`specs/workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）；
+工作流设计：`specs/workflow-designer-ux/spec.md`（设计器 UX）、`specs/workflow-dingtalk-refactor/spec.md`（流程编辑与预览）、`specs/workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）、`workflow-start-permission-plan.md`（发起中心 / 业务表单进列表 / 流程发起范围）、`workflow-start-center-redesign-plan.md`（发起中心缺陷修复与钉钉式卡片+抽屉重构）；
 工作流模块治理：`workflow-module-remediation-plan.md`（缺陷台账 / 引擎解构 / 子域化 / 内部门禁；不动物理程序集边界）；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 AI 模型配置（供应商预设 / 保存前连通性测试 / 本地无鉴权端点）：`ai-model-config-ux-remediation-plan.md`（增量于 `ai-config-remediation-plan.md`）。
@@ -317,5 +317,7 @@ AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式�
     仓库内不得出现可用密钥，也不存在"关掉校验"的开关。
 - AI 依赖 MAF NuGet 发行版（`Microsoft.Agents.AI` 1.25.0，版本统一写在 `Directory.Packages.props`），
   随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/ai-maf-integration.md`。
+- 演示数据：`Demo` 标记 + `DemoDataSeeder`，只经安装勾选（`DemoData`）或管理端 `POST /system/module-seed/demo-data` 写入；
+  `ModuleSeedSyncOptions.RunDemoData` 除这两个入口外恒为 false，自动补种不得补演示数据。详见 `../docs/install-demo-data-plan.md`。
 - 交付门槛：改动收尾必须五套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），
   工作流改动另跑 `Modules.Workflow.Tests`。

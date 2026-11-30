@@ -33,11 +33,7 @@ public static class InstallExtensions
             {
                 options.StateFile = Path.Combine(stateRoot, "install-state.json");
             }
-            if (string.IsNullOrWhiteSpace(options.ConfigFile))
-            {
-                // 与配置源加载（ConfigFileExtensions.AddMudAdminInstallConfiguration）共用同一路径解析
-                options.ConfigFile = ConfigFileExtensions.ResolveInstallConfigPath(contentRoot);
-            }
+            options.ConfigFile = ConfigFileExtensions.ResolveInstallConfigPath(contentRoot, options.ConfigFile);
             if (string.IsNullOrWhiteSpace(options.LogFile))
             {
                 options.LogFile = Path.Combine(stateRoot, "logs", "install.log");
@@ -57,6 +53,9 @@ public static class InstallExtensions
         // 种子同步：安装向导、“同步模块数据”接口与启动自动补种共用
         services.AddSingleton<ModuleSeedSynchronizer>();
         services.AddScoped<IModuleSeedService, ModuleSeedService>();
+        // 演示数据包：安装勾选与管理端补装共用同一实现（运行期缺补同步不调用）
+        services.AddSingleton<DemoDataSeeder>();
+        services.AddScoped<IDemoDataService, DemoDataService>();
         // 启动期数据同步（内置客户端/唯一索引/模块种子/AI 资产）：宿主启动与安装完成热加载共用
         services.AddSingleton<StartupDataSynchronizer>();
         // 运行期配置热加载：配置源 → 数据库连接 → 缓存连接
@@ -112,15 +111,7 @@ public sealed partial class InstallStateInitializer : IHostedService
             var state = await _installService.EnsureStateAsync(cancellationToken);
             if (state.Status == InstallStatuses.Installed)
             {
-                // 服务已重启并重新加载了配置，重启提示不再成立；
-                // 热加载成功时安装流程本就不会置位 RequiresRestart，这里只覆盖"热加载失败 → 用户重启"的路径
-                if (state.RequiresRestart)
-                {
-                    state.RequiresRestart = false;
-                    state.RestartHint = null;
-                    await _store.WriteAsync(state, cancellationToken);
-                }
-
+                // EnsureStateAsync 只有在当前配置目标与数据库完整性都核验通过后才清除重启提示。
                 Log.LogInformation1(_logger);
                 return;
             }

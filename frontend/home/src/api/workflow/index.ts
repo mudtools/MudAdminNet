@@ -1,3 +1,5 @@
+import type { DictData } from '@mud/contracts';
+import type { DefJson, FlowFormVo } from '@mud/contracts/workflow';
 import type {
   FlowInfoResponse,
   FlowInstanceInfo,
@@ -5,15 +7,24 @@ import type {
   LeaveFormData,
   LeaveVO,
   NextNodeInfo,
+  StartableDefinition,
+  WorkflowDictOption,
   WorkflowExecutionForm,
+  WorkflowFormUploadResult,
+  WorkflowHandlerInfo,
   WorkflowPageResult,
+  WorkflowRemoteOptionItem,
+  WorkflowRemoteOptionSource,
+  WorkflowStartContext,
   WorkflowStartResult,
   WorkflowWriteMeta,
 } from '@mud/workflow/core';
 import type {
   WorkflowApiResolver,
   WorkflowDirectoryApi,
+  WorkflowFormRuntimeApi,
   WorkflowLeaveApi,
+  WorkflowStartApi,
   WorkflowTaskApi,
 } from '@mud/workflow/views';
 
@@ -36,6 +47,18 @@ interface WorkflowStartResponse {
   processInstanceId?: string;
   taskId?: null | string;
 }
+
+interface WorkflowHandlerRow {
+  storageId?: string;
+  handlerCode?: string;
+  handlerName?: null | string;
+}
+
+interface WorkflowHandlerPage {
+  handlerAuths?: { rows?: WorkflowHandlerRow[] };
+}
+
+const dictOptionCache = new Map<string, Promise<WorkflowDictOption[]>>();
 
 function toId(id: number | string): string {
   return String(id);
@@ -106,6 +129,129 @@ const directory: WorkflowDirectoryApi = {
       }),
       total: page.total,
     };
+  },
+};
+
+const start: WorkflowStartApi = {
+  async list() {
+    const rows = await runtime.http.get<StartableDefinition[]>(
+      '/workflow/form/startable',
+    );
+    return rows.map((row) => ({
+      ...row,
+      definitionId: toId(row.definitionId),
+      formId: row.formId == null ? row.formId : toId(row.formId),
+    }));
+  },
+
+  async loadOnlineForm(definitionId) {
+    const onlineForm = await runtime.http.get<FlowFormVo>(
+      `/workflow/form/startable/${encodeURIComponent(definitionId)}`,
+    );
+    return { form: onlineForm };
+  },
+
+  async startOnline(data) {
+    const result = await runtime.http.post<WorkflowStartResponse>(
+      '/workflow/form/start',
+      {
+        ...data,
+        definitionId: toId(data.definitionId),
+      },
+    );
+    if (
+      result.processInstanceId === undefined ||
+      result.processInstanceId === null
+    ) {
+      throw new Error('发起流程响应缺少实例 ID。');
+    }
+    return {
+      instanceId: toId(result.processInstanceId),
+      ...(result.taskId == null ? {} : { taskId: toId(result.taskId) }),
+    };
+  },
+
+  async preview(definitionId) {
+    return runtime.http.get<DefJson>(
+      `/workflow/form/startable/${encodeURIComponent(definitionId)}/preview`,
+    );
+  },
+};
+
+const form: WorkflowFormRuntimeApi = {
+  async listDictOptions(dictType) {
+    let request = dictOptionCache.get(dictType);
+    if (!request) {
+      request = runtime.http
+        .get<DictData[]>(
+          `/system/dict/data/type/${encodeURIComponent(dictType)}`,
+        )
+        .then((rows) =>
+          rows.map((row) => ({
+            label: row.dictLabel,
+            value: row.dictValue,
+          })),
+        );
+      dictOptionCache.set(dictType, request);
+      void request.catch(() => dictOptionCache.delete(dictType));
+    }
+    return request;
+  },
+
+  async listOptionSources() {
+    return runtime.http.get<WorkflowRemoteOptionSource[]>(
+      '/workflow/form/options',
+    );
+  },
+
+  async listOptions(sourceKey) {
+    return runtime.http.get<WorkflowRemoteOptionItem[]>(
+      `/workflow/form/options/${encodeURIComponent(sourceKey)}`,
+    );
+  },
+
+  async searchHandlers(query) {
+    const result = await runtime.http.get<WorkflowHandlerPage>(
+      '/workflow/designer/handler-result',
+      { params: query },
+    );
+    return (result.handlerAuths?.rows ?? [])
+      .filter((row): row is WorkflowHandlerRow & { storageId: string } =>
+        Boolean(row.storageId),
+      )
+      .map((row) => ({
+        storageId: toId(row.storageId),
+        handlerCode: row.handlerCode,
+        handlerName: row.handlerName,
+      }));
+  },
+
+  async resolveHandlers(storageIds) {
+    const rows = await runtime.http.get<WorkflowHandlerRow[]>(
+      '/workflow/designer/handler-feedback',
+      { params: { storageIds } },
+    );
+    return rows
+      .filter((row): row is WorkflowHandlerRow & { storageId: string } =>
+        Boolean(row.storageId),
+      )
+      .map((row): WorkflowHandlerInfo => ({
+        storageId: toId(row.storageId),
+        handlerName: row.handlerName,
+      }));
+  },
+
+  async upload(file) {
+    const body = new FormData();
+    body.append('file', file);
+    return runtime.http.post<WorkflowFormUploadResult>(
+      '/workflow/form/upload',
+      body,
+      {
+        headers: { 'Content-Type': ContentTypeEnum.FORM_DATA },
+        timeout: 60_000,
+      },
+    );
   },
 };
 
@@ -210,11 +356,22 @@ const task: WorkflowTaskApi = {
     );
   },
 
+  async startContext(flowCode) {
+    return runtime.http.get<WorkflowStartContext>(
+      `/workflow/task/startContext/${encodeURIComponent(flowCode)}`,
+    );
+  },
+
   async startWorkflow(data) {
-    const request =
-      data.businessId === undefined
-        ? data
-        : { ...data, businessId: toId(data.businessId) };
+    const request = {
+      ...data,
+      ...(data.businessId === undefined
+        ? {}
+        : { businessId: toId(data.businessId) }),
+      ...(data.definitionId === undefined
+        ? {}
+        : { definitionId: toId(data.definitionId) }),
+    };
     const result = await runtime.http.post<WorkflowStartResponse>(
       '/workflow/task/startWorkFlow',
       request,
@@ -294,6 +451,8 @@ const leave: WorkflowLeaveApi = {
 
 export const workflowApiResolver: WorkflowApiResolver = {
   directory,
+  form,
   leave,
+  start,
   task,
 };

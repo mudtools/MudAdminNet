@@ -148,6 +148,51 @@ public sealed class WorkflowFormAttachmentGuardTests
         Assert.Empty(lookup.Requested);
     }
 
+    [Fact]
+    public async Task 流程附件按逗号拆分去重并校验归属()
+    {
+        var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>
+        {
+            [11] = new(true, true),
+            [22] = new(true, false)
+        });
+
+        await CreateGuard(lookup).ValidateAttachmentsAsync("11, 11,11");
+        Assert.Equal(ExpectedRequestedIds, lookup.Requested);
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAttachmentsAsync("11,22"));
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAttachmentsAsync("33"));
+    }
+
+    [Fact]
+    public async Task 流程附件空值与非法标识()
+    {
+        var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>());
+
+        await CreateGuard(lookup).ValidateAttachmentsAsync(null);
+        await CreateGuard(lookup).ValidateAttachmentsAsync("  ");
+        Assert.Empty(lookup.Requested);
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAttachmentsAsync("abc"));
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAttachmentsAsync("0"));
+    }
+
+    [Fact]
+    public async Task 流程附件管理员跳过上传人校验()
+    {
+        var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>
+        {
+            [22] = new(true, false)
+        });
+
+        await CreateGuard(lookup, superAdmin: true).ValidateAttachmentsAsync("22");
+        Assert.Equal(new[] { 22L }, lookup.Requested);
+    }
+
     private sealed class FakeCurrentUser(LoginUser? loginUser) : ICurrentUser
     {
         public LoginUser? LoginUser { get; } = loginUser;

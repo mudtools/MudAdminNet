@@ -15,6 +15,7 @@ import {
 import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { ReloadOutlined } from '@antdv-next/icons';
+import { dateCell, formatDateTime } from '@mud/foundation';
 import {
   Descriptions,
   DescriptionsItem,
@@ -111,7 +112,12 @@ const columns: VxeGridProps['columns'] = [
     },
     title: '状态',
   },
-  { field: 'nextTriggerAt', minWidth: 170, title: '下次触发' },
+  {
+    field: 'nextTriggerAt',
+    minWidth: 170,
+    title: '下次触发',
+    formatter: dateCell,
+  },
   {
     field: 'retryCount',
     minWidth: 120,
@@ -372,7 +378,7 @@ onMounted(loadSummary);
           {{ detail.triggerType }} / {{ detail.triggerInterval }}
         </DescriptionsItem>
         <DescriptionsItem label="下次触发">{{
-          detail.nextTriggerAt
+          formatDateTime(detail.nextTriggerAt) || '-'
         }}</DescriptionsItem>
         <DescriptionsItem label="重试次数">
           {{ detail.retryCount ?? 0 }}/{{ detail.maxRetryCount ?? 0 }}

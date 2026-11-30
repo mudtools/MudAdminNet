@@ -1,3 +1,6 @@
+using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Attributes;
+
 namespace MudAdmin.Modules.Workflow.Dtos;
 
 /// <summary>流程表单（对应源 warm-flow Form 实体；表单库/设计器/运行时共用同一视图）</summary>
@@ -44,6 +47,25 @@ public class FlowFormVo
 
     /// <summary>被多少个活流程定义引用（列表"引用数"列；定义级或节点级绑定）</summary>
     public int ReferenceCount { get; set; }
+
+    /// <summary>
+    /// 发起上下文（仅可发起流程详情填充）：与本次返回的表单内容同源。
+    /// 表单库接口为 null，序列化时忽略，不改变既有响应。
+    /// </summary>
+    public StartableFormContextVo? StartContext { get; set; }
+}
+
+/// <summary>发起上下文：详情返回的表单内容对应的修订号、精确版本与字段权限</summary>
+public class StartableFormContextVo
+{
+    /// <summary>设计修订号（提交时作为 expectedRevision）</summary>
+    public string DesignRevision { get; set; } = string.Empty;
+
+    /// <summary>流程绑定的精确表单版本 id</summary>
+    public long FormVersionId { get; set; }
+
+    /// <summary>申请节点字段权限（键为字段路径）；未配置时为 null</summary>
+    public Dictionary<string, string>? FieldPermissions { get; set; }
 }
 
 /// <summary>表单版本历史行（同一表头的全部版本，详情页版本列表）</summary>
@@ -165,25 +187,6 @@ public class FlowFormContentBo
     public string? FormContent { get; set; }
 }
 
-/// <summary>表单字段元数据（设计器字段权限下拉来源）</summary>
-public class FlowFormFieldVo
-{
-    /// <summary>字段键（rule.field）</summary>
-    public string? Field { get; set; }
-
-    /// <summary>字段标题</summary>
-    public string? Title { get; set; }
-
-    /// <summary>控件类型</summary>
-    public string? Type { get; set; }
-
-    /// <summary>字段路径（子表单为 parent.child）</summary>
-    public string? Path { get; set; }
-
-    /// <summary>服务端托管字段（单据编号）：值由发起/办理流程生成，客户端不可编辑</summary>
-    public bool ServerOwned { get; set; }
-}
-
 /// <summary>可发起的在线表单流程</summary>
 public class StartableDefinitionVo
 {
@@ -199,23 +202,51 @@ public class StartableDefinitionVo
     /// <summary>流程分类 id</summary>
     public string? Category { get; set; }
 
+    /// <summary>流程分类名称（翻译回填）</summary>
+    [Translation(WorkflowConstants.CategoryIdToName, Mapper = nameof(Category))]
+    public string? CategoryName { get; set; }
+
+    /// <summary>发起页图标键（前端白名单，未知键回退 general）</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>发起页主题色（#RRGGBB）</summary>
+    public string? Color { get; set; }
+
+    /// <summary>发起页说明</summary>
+    public string? Description { get; set; }
+
     /// <summary>流程定义版本</summary>
     public string? Version { get; set; }
 
-    /// <summary>绑定表单 id</summary>
-    public long FormId { get; set; }
+    /// <summary>绑定在线表单 id；业务表单为空</summary>
+    public long? FormId { get; set; }
+
+    /// <summary>表单类型（0内置表单 1业务表单）</summary>
+    public int FormType { get; set; }
+
+    /// <summary>业务表单路由；在线表单为空</summary>
+    public string? FormPath { get; set; }
+
+    /// <summary>流程绑定的精确表单版本 id</summary>
+    public long FormVersionId { get; set; }
+
+    /// <summary>结构化表单绑定</summary>
+    public WorkflowFormBindingDto? FormBinding { get; set; }
+
+    /// <summary>发起页加载到的设计修订号</summary>
+    public string? DesignRevision { get; set; }
 
     /// <summary>绑定表单名称</summary>
     public string? FormName { get; set; }
 
-    /// <summary>表单分类 id（发起中心分组）</summary>
-    public long? FormCategoryId { get; set; }
-
-    /// <summary>表单分类名称</summary>
-    public string? FormCategoryName { get; set; }
-
     /// <summary>申请节点字段权限（键为字段路径，值与 node.ext 一致）；未配置时为 null</summary>
     public Dictionary<string, string>? FieldPermissions { get; set; }
+
+    /// <summary>近 90 天发起次数（当前用户，服务端聚合）</summary>
+    public int UsageCount { get; set; }
+
+    /// <summary>近 90 天最近一次发起时间（当前用户；无记录时为 null）</summary>
+    public DateTime? LastStartAt { get; set; }
 }
 
 /// <summary>在线表单发起入参</summary>
@@ -223,6 +254,9 @@ public class OnlineFormStartBo
 {
     /// <summary>流程定义 id</summary>
     public long? DefinitionId { get; set; }
+
+    /// <summary>发起页加载到的设计修订号</summary>
+    public string? ExpectedRevision { get; set; }
 
     /// <summary>业务标题（实例列表展示）</summary>
     public string? BusinessTitle { get; set; }

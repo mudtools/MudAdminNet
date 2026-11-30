@@ -4,7 +4,13 @@
  * 保持后端契约：合成 start/between/gateway/end，生成 PASS 跳转，
  * 驳回只写 anyNodeSkip，不生成 REJECT 连线。
  */
-import type { DefJson, NodeJson, SkipJson } from '@mud/contracts/workflow';
+import type {
+  DefJson,
+  NodeJson,
+  SkipJson,
+  WorkflowBusinessFormDescriptor,
+  WorkflowFormBinding,
+} from '@mud/contracts/workflow';
 
 import type {
   ApprovalStep,
@@ -14,6 +20,10 @@ import type {
   GatewayKind,
 } from './types.js';
 
+import {
+  normalizeFormBinding,
+  validateBusinessFormDescriptor,
+} from '../form-binding.js';
 import { joinPermissionFlag } from '../property-format.js';
 import {
   branchEndCode,
@@ -22,6 +32,7 @@ import {
   edgeCoordinate,
   nodeCoordinate,
 } from './layout.js';
+import { FlowParseError } from './parse.js';
 
 interface BuiltUnit {
   first: string;
@@ -49,6 +60,14 @@ const GATEWAY_NAME: Record<GatewayKind, string> = {
 };
 
 export function serializeDocument(document: FlowDocument): DefJson {
+  const normalized = normalizeFormBinding(document.formBinding);
+  if (normalized.error) {
+    throw new FlowParseError([
+      { message: `定义级表单绑定错误：${normalized.error}` },
+    ]);
+  }
+  const formBinding = normalized.binding;
+  const startExt = serializeStartExt(document, formBinding);
   const coordinates = buildCoordinateMap(document);
   const nodes: NodeJson[] = [];
   const nodeMap = new Map<string, NodeJson>();
@@ -74,7 +93,7 @@ export function serializeDocument(document: FlowDocument): DefJson {
     nodeRatio: '0',
     listenerType: document.startListenerType || undefined,
     listenerPath: document.startListenerPath || undefined,
-    ext: serializeExt(document.startExt),
+    ext: serializeExt(startExt),
     ...(document.startEvent ?? {}),
     coordinate: nodeCoordinate(coordinates.get(startCode) ?? { x: 600, y: 60 }),
     skipList: [],
@@ -86,17 +105,7 @@ export function serializeDocument(document: FlowDocument): DefJson {
     permissionFlag:
       joinPermissionFlag(document.applicant.permissionFlag ?? []) || undefined,
     nodeRatio: '0',
-    // 定义级在线表单需要把表单 id 落到申请节点：运行时按任务 formPath 加载表单
-    formCustom:
-      document.formCustom === 'Y'
-        ? 'Y'
-        : document.applicant.formPath
-          ? 'N'
-          : undefined,
-    formPath:
-      document.formCustom === 'Y'
-        ? document.formPath || undefined
-        : document.applicant.formPath || undefined,
+    ...serializeNodeBinding(document.applicant.formBinding, '发起人'),
     ext: serializeExt(document.applicant.ext),
     listenerType: document.applicant.listenerType || undefined,
     listenerPath: document.applicant.listenerPath || undefined,
@@ -145,10 +154,16 @@ export function serializeDocument(document: FlowDocument): DefJson {
     flowName: document.flowName,
     modelValue: 'MIMIC',
     category: document.category,
+    icon: document.icon ?? undefined,
+    color: document.color ?? undefined,
+    description: document.description ?? undefined,
     version: document.version,
     isPublish: document.isPublish,
-    formCustom: document.formCustom ?? 'N',
-    formPath: document.formPath,
+    formBinding,
+    designRevision: document.designRevision,
+    definitionStatus: document.definitionStatus,
+    canEdit: document.canEdit,
+    formDesign: document.formDesign,
     listenerType: document.listenerType,
     listenerPath: document.listenerPath,
     ext: document.ext,
@@ -198,9 +213,7 @@ export function serializeDocument(document: FlowDocument): DefJson {
       anyNodeSkip: step.rejectTo || undefined,
       listenerType: step.listenerType || undefined,
       listenerPath: step.listenerPath || undefined,
-      // 三态：空表示跟随流程定义级绑定，序列化不写 formCustom（后端按空值回退定义级）
-      formCustom: step.formCustom || undefined,
-      formPath: step.formCustom ? step.formPath || undefined : undefined,
+      ...serializeNodeBinding(step.formBinding, step.name || step.id),
       ext: serializeExt(ext),
       // 事件四字段原样带回（parse 读取 → serialize 写回，保证往返幂等）
       ...(step.event ?? {}),
@@ -326,6 +339,53 @@ export function serializeDocument(document: FlowDocument): DefJson {
 
     return { first: decisionCode, last: terminal ? null : gwEnd };
   }
+}
+
+function serializeStartExt(
+  document: FlowDocument,
+  binding: FlowDocument['formBinding'],
+): Record<string, unknown> | undefined {
+  if (!document.startExt) return undefined;
+  const ext = { ...document.startExt };
+  const raw = ext.BusinessFormDescriptor;
+  if (raw === undefined) return ext;
+  let descriptor: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      descriptor = JSON.parse(raw);
+    } catch {
+      throw new FlowParseError([
+        { message: '开始节点业务表单描述符不是合法 JSON' },
+      ]);
+    }
+  }
+  const error = validateBusinessFormDescriptor(
+    descriptor,
+    binding?.kind === 'BUSINESS' ? binding.route : undefined,
+  );
+  if (error) {
+    throw new FlowParseError([
+      { message: `开始节点业务表单描述符错误：${error}` },
+    ]);
+  }
+  ext.BusinessFormDescriptor = descriptor as WorkflowBusinessFormDescriptor;
+  return ext;
+}
+
+function serializeNodeBinding(
+  value: null | undefined | WorkflowFormBinding,
+  nodeName: string,
+): { formBinding?: null | WorkflowFormBinding } {
+  if (value === undefined) return {};
+  const normalized = normalizeFormBinding(value);
+  if (normalized.error) {
+    throw new FlowParseError([
+      {
+        message: `节点「${nodeName}」表单绑定错误：${normalized.error}`,
+      },
+    ]);
+  }
+  return { formBinding: normalized.binding };
 }
 
 function ratioOf(step: ApprovalStep): string {

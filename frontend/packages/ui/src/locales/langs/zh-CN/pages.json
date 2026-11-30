@@ -27,5 +27,44 @@
     "disable": "禁用",
     "beforeCloseTip": "您有未保存的更改，确认要退出吗？",
     "cancel": "取消"
+  },
+  "workflow": {
+    "category": {
+      "actions": "更多操作",
+      "createChild": "新增子分类",
+      "remove": "删除分类",
+      "removeConfirm": "确认删除分类「{name}」？删除后该分类下的流程不受影响，但会变为未分类；存在子分类或已绑定流程定义时不可删除。",
+      "noMatch": "无匹配分类",
+      "rename": "重命名",
+      "startScope": "发起权限",
+      "title": "流程分类"
+    },
+    "startScope": {
+      "title": "发起权限",
+      "policyAdminOnly": "未配置直接范围且未命中分类范围时，仅超级管理员可发起。",
+      "policyEveryone": "未配置直接范围且未命中分类范围时，所有具备发起权限的用户可发起。",
+      "allUsers": "全员可发起",
+      "allUsersTip": "开启后不能同时指定角色、部门或用户",
+      "role": "角色",
+      "rolePlaceholder": "选择角色，多选取并集",
+      "dept": "部门",
+      "deptPlaceholder": "选择部门，包含下级部门",
+      "user": "用户",
+      "selectUsers": "选择人员",
+      "userEmpty": "未选择用户",
+      "inherited": "分类继承（只读）",
+      "inheritedTip": "分类继承与直接配置取并集；修改继承规则请前往流程分类页面。",
+      "inheritedEmpty": "没有命中的分类继承规则",
+      "inheritedNone": "没有直接配置或分类继承规则",
+      "unnamedCategory": "未命名分类",
+      "emptyScope": "直接范围为空：保存后删除本层级配置，再按默认策略或分类继承生效。",
+      "scopeEveryone": "全员",
+      "scopeRole": "角色：{names}",
+      "scopeDept": "部门：{names}",
+      "scopeUser": "用户：{names}",
+      "scopeSeparator": "、",
+      "scopePartSeparator": "；",
+      "scopeNone": "未配置"
+    }
   }
 }

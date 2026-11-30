@@ -23,7 +23,7 @@ namespace MudAdmin.Api.Controllers.System;
 public sealed class SysAboutController(IMediator mediator, IHostEnvironment hostEnvironment) : ControllerBase
 {
     /// <summary>后端服务信息（GET /system/about）</summary>
-    [OperLog("系统信息", BusinessType.Other, Action = "查看后端服务信息", Target = "系统信息")]
+    [OperLog("系统信息", BusinessType.Query, Action = "查看后端服务信息", Target = "系统信息")]
     [HttpGet]
     public async Task<R<AboutInfoVo>> Info(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAboutInfoQuery(hostEnvironment.EnvironmentName), ct));

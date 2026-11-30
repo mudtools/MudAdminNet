@@ -8,7 +8,7 @@ import type { LeaveForm } from './api/model';
 
 import { computed, ref, shallowRef } from 'vue';
 
-import { startWorkFlow } from '@/api/workflow/task';
+import { getStartContext, startWorkFlow } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import {
   FormInputNumber as InputNumber,
@@ -169,7 +169,11 @@ async function handleStartWorkFlow() {
       // 后端发起流程
       case 'backend': {
         const data = await getFormData();
-        await submitAndStartWorkflow(data);
+        const context = await getStartContext(LEAVE_FLOW_CODE);
+        await submitAndStartWorkflow({
+          ...data,
+          expectedRevision: context.designRevision,
+        });
         emit('reload');
         leaveModalApi.close();
         break;
@@ -183,8 +187,11 @@ async function handleStartWorkFlow() {
           leaveDays: leaveResp!.leaveDays,
           leaveType: leaveResp!.leaveType,
         };
+        const context = await getStartContext(LEAVE_FLOW_CODE);
         const startWorkFlowData: StartWorkFlowReqData = {
           businessId: toLeaveBusinessId(leaveResp!.id),
+          definitionId: context.definitionId,
+          expectedRevision: context.designRevision,
           flowCode: LEAVE_FLOW_CODE,
           variables: taskVariables,
           businessTitle: `请假申请 ${leaveResp!.startDate}~${leaveResp!.endDate}`,

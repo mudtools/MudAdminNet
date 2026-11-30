@@ -1,4 +1,5 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
+import type { MenuDomain } from '@mud/foundation';
 
 import type { User } from '../user/model';
 import type { DeptResp, Role } from './model';
@@ -12,11 +13,12 @@ enum Api {
   roleAuthCancelAll = '/system/role/authUser/cancelAll',
   roleAuthSelectAll = '/system/role/authUser/selectAll',
   roleChangeStatus = '/system/role/changeStatus',
-  roleDataScope = '/system/role/dataScope',
+  roleDataScope = '/system/role/data-scope',
   roleDeptTree = '/system/role/deptTree',
   roleExport = '/system/role/export',
   roleExportPdf = '/system/role/exportPdf',
   roleList = '/system/role/list',
+  roleMenus = '/system/role/menus',
   roleOptionSelect = '/system/role/optionselect',
   roleUnallocatedList = '/system/role/authUser/unallocatedList',
   root = '/system/role',
@@ -99,12 +101,35 @@ export function roleRemove(roleIds: IDS) {
 }
 
 /**
- * 更新数据权限
- * @param data
- * @returns void
+ * 按域重建角色菜单授权（只影响 data.domain 域，返回提交后的新版本号）
+ * @param data 角色、域、菜单集合与乐观锁版本
+ * @returns 新版本号（供连续保存其他页签时回写）
  */
-export function roleDataScope(data: any) {
-  return runtime.http.putWithMsg<void>(Api.roleDataScope, data);
+export function roleSetMenus(data: {
+  domain: MenuDomain;
+  menuCheckStrictly?: boolean;
+  menuIds: ID[];
+  roleId: ID;
+  roleName?: string;
+  version?: number;
+}) {
+  return runtime.http.put<number>(Api.roleMenus, data);
+}
+
+/**
+ * 更新角色数据权限（数据范围 + 自定义部门范围，返回提交后的新版本号）
+ * @param data 角色、数据范围与乐观锁版本
+ * @returns 新版本号
+ */
+export function roleSetDataScope(data: {
+  dataScope?: string;
+  deptCheckStrictly?: boolean;
+  deptIds: ID[];
+  roleId: ID;
+  roleName?: string;
+  version?: number;
+}) {
+  return runtime.http.put<number>(Api.roleDataScope, data);
 }
 
 /**
@@ -175,13 +200,4 @@ export function roleSelectAll(roleId: ID, userIds: IDS) {
  */
 export function roleDeptTree(roleId: ID) {
   return runtime.http.get<DeptResp>(`${Api.roleDeptTree}/${roleId}`);
-}
-
-/**
- * 设置角色权限 （单独接口）
- * @param data dat a
- * @returns void
- */
-export function roleSetPermissions(data: any) {
-  return runtime.http.putWithMsg<void>('/system/role/permission', data);
 }

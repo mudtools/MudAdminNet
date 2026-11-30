@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Identity;
 
-/// <summary>登录令牌签发辅助；欢迎消息仅由密码等登录入口触发，入口兑换不重复推送。</summary>
+/// <summary>登录令牌签发辅助；欢迎消息按「客户端 + 用户」签发一次性票据，登录入口与入口兑换共用。</summary>
 public sealed partial class LoginTokenIssuer(
     ITokenService tokenService,
     TimeProvider timeProvider,
@@ -22,7 +22,7 @@ public sealed partial class LoginTokenIssuer(
     {
         var policy = await RequirePolicyAsync(clientId, ct);
         var vo = await IssueCoreAsync(loginUser, clientId, policy, deviceId, clientVersion, ct: ct);
-        await TryIssueWelcomeTicketAsync(loginUser.UserId, ct);
+        await TryIssueWelcomeTicketAsync(loginUser.UserId, clientId, ct);
         return vo;
     }
 
@@ -107,16 +107,22 @@ public sealed partial class LoginTokenIssuer(
         return value;
     }
 
-    private async Task TryIssueWelcomeTicketAsync(long? userId, CancellationToken ct)
+    /// <summary>
+    /// 补签发欢迎票据（入口兑换等非登录入口使用）：与登录同样按客户端隔离、一次性、写失败不影响主流程。
+    /// </summary>
+    internal Task IssueWelcomeTicketAsync(long? userId, string clientId, CancellationToken ct = default)
+        => TryIssueWelcomeTicketAsync(userId, clientId, ct);
+
+    private async Task TryIssueWelcomeTicketAsync(long? userId, string clientId, CancellationToken ct)
     {
-        if (userId is not { } id)
+        if (userId is not { } id || string.IsNullOrWhiteSpace(clientId))
         {
             return;
         }
 
         try
         {
-            await cache.SetAsync(CacheConstants.WelcomeTicketKey + id, "1",
+            await cache.SetAsync(CacheConstants.WelcomeTicket(clientId, id), "1",
                 TimeSpan.FromSeconds(WelcomeTicketTtlSeconds), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

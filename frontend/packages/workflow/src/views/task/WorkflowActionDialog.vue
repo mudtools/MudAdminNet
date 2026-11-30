@@ -6,6 +6,7 @@ import type {
   WorkflowTaskAction,
 } from '../../core/index.js';
 import type { WorkflowTaskActionInput } from '../composables/use-workflow-task-actions.js';
+import type { WorkflowAttachmentFile } from './WorkflowAttachmentCopy.vue';
 
 import { computed, reactive, ref, watch } from 'vue';
 
@@ -23,6 +24,7 @@ import {
 
 import { hasNodeButton } from '../../core/index.js';
 import { useWorkflowContext } from '../context.js';
+import WorkflowAttachmentCopy from './WorkflowAttachmentCopy.vue';
 import WorkflowUserPicker from './WorkflowUserPicker.vue';
 
 const props = defineProps<{
@@ -45,6 +47,8 @@ const rejectNodes = ref<NextNodeInfo[]>([]);
 const nextNodes = ref<NextNodeInfo[]>([]);
 const transferUser = ref<WorkflowDirectoryUser>();
 const copyUsers = ref<WorkflowDirectoryUser[]>([]);
+const uploadedFiles = ref<WorkflowAttachmentFile[]>([]);
+const attachmentsRef = ref<InstanceType<typeof WorkflowAttachmentCopy>>();
 const assigneeUsers = ref<Record<string, WorkflowDirectoryUser[]>>({});
 const picker = ref<{
   allowUserIds?: string[];
@@ -56,8 +60,6 @@ const picker = ref<{
 const nodeLoading = ref(false);
 const nodeError = ref('');
 const validationError = ref('');
-const uploadedFiles = ref<{ id: string; name: string }[]>([]);
-const uploading = ref(false);
 let nodeToken = 0;
 
 const title = computed(() => {
@@ -135,14 +137,6 @@ function openTransferPicker(): void {
   };
 }
 
-function openCopyPicker(): void {
-  picker.value = {
-    multiple: true,
-    open: true,
-    selected: copyUsers.value,
-  };
-}
-
 function openAssigneePicker(node: NextNodeInfo): void {
   if (!node.nodeCode) return;
   picker.value = {
@@ -166,32 +160,6 @@ function confirmPicker(users: WorkflowDirectoryUser[]): void {
   }
 }
 
-async function upload(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement;
-  const files = [...(input.files ?? [])];
-  input.value = '';
-  if (files.length === 0 || !api.directory.uploadFiles) return;
-  uploading.value = true;
-  validationError.value = '';
-  try {
-    const ids = await api.directory.uploadFiles(files);
-    uploadedFiles.value.push(
-      ...files
-        .map((file, index) => ({ id: ids[index] ?? '', name: file.name }))
-        .filter((file) => file.id),
-    );
-  } catch (cause) {
-    validationError.value =
-      cause instanceof Error ? cause.message : '附件上传失败';
-  } finally {
-    uploading.value = false;
-  }
-}
-
-function removeFile(id: string): void {
-  uploadedFiles.value = uploadedFiles.value.filter((file) => file.id !== id);
-}
-
 function submit(): void {
   validationError.value = '';
   if (props.mode === 'transfer' && !transferUser.value) {
@@ -208,7 +176,7 @@ function submit(): void {
       return;
     }
   }
-  if (uploading.value) {
+  if (attachmentsRef.value?.isUploading()) {
     validationError.value = '附件正在上传，请稍后提交';
     return;
   }
@@ -220,14 +188,8 @@ function submit(): void {
         users.map((user) => user.userId).join(','),
       ]),
     ),
-    fileId: uploadedFiles.value.map((file) => file.id).join(',') || undefined,
-    flowCopyList:
-      showCopy.value && copyUsers.value.length > 0
-        ? copyUsers.value.map((user) => ({
-            userId: user.userId,
-            userName: user.userName,
-          }))
-        : undefined,
+    fileId: attachmentsRef.value?.fileId(),
+    flowCopyList: attachmentsRef.value?.flowCopyList(),
     message: draft.message?.trim() || undefined,
     userId: transferUser.value?.userId,
   });
@@ -334,49 +296,14 @@ function submit(): void {
           />
         </div>
 
-        <div v-if="showCopy && mode === 'approve'">
-          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">
-            抄送人
-          </div>
-          <Space wrap>
-            <Button :disabled="busy" @click="openCopyPicker">选择抄送人</Button>
-            <Tag
-              v-for="user in copyUsers"
-              :key="user.userId"
-              closable
-              color="blue"
-              @close="
-                copyUsers = copyUsers.filter(
-                  (row) => row.userId !== user.userId,
-                )
-              "
-            >
-              {{ user.nickName || user.userName }}
-            </Tag>
-          </Space>
-        </div>
-
-        <div v-if="api.directory.uploadFiles">
-          <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">
-            附件
-          </div>
-          <input
-            :disabled="busy || uploading"
-            multiple
-            type="file"
-            @change="upload"
-          />
-          <Space class="mt-2" wrap>
-            <Tag
-              v-for="file in uploadedFiles"
-              :key="file.id"
-              closable
-              @close="removeFile(file.id)"
-            >
-              {{ file.name }}
-            </Tag>
-          </Space>
-        </div>
+        <WorkflowAttachmentCopy
+          ref="attachmentsRef"
+          v-model:copy-users="copyUsers"
+          v-model:files="uploadedFiles"
+          :disabled="busy"
+          :show-copy="showCopy && mode === 'approve'"
+          @validation-error="validationError = $event"
+        />
 
         <div v-if="mode === 'approve'">
           <div class="mb-1 text-sm text-[var(--ant-color-text-secondary)]">

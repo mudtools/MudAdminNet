@@ -1,21 +1,25 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
 
-import { Button, Result } from 'antdv-next';
+import { Fallback } from '@mud/shell/fallback';
+import { Button } from 'antdv-next';
+
+defineOptions({ name: 'BizForbidden' });
 
 const router = useRouter();
 </script>
 
 <template>
-  <Result
+  <Fallback
+    description="当前账号没有此页面或业务应用的访问权限。"
+    home-path="/dashboard"
     status="403"
     title="无权访问"
-    sub-title="当前账号没有此页面或业务应用的访问权限。"
   >
-    <template #extra>
+    <template #action>
       <Button type="primary" @click="router.push('/dashboard')">
         返回工作台
       </Button>
     </template>
-  </Result>
+  </Fallback>
 </template>

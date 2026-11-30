@@ -104,7 +104,7 @@ public class DiSmokeTests
 
         // 设计器后端（/workflow/designer/**）
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Directory.ISystemDirectory>());
-        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<SaveDesignerDefinitionCommand, object?>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<SaveDesignerDefinitionCommand, DesignerSaveVo>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetDesignerDefinitionQuery, DefJson>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowChartQuery, DefJson>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetHandlerResultQuery, HandlerSelectVo>>());

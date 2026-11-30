@@ -29,6 +29,8 @@ public sealed partial class FreeSqlUnitOfWork(
 
     public int Depth => _depth;
 
+    public bool IsActive => _depth > 0 && _rootUow?.GetOrBeginTransaction(false) is not null;
+
     public Task BeginAsync(CancellationToken ct = default)
     {
         if (_depth == 0)

@@ -27,6 +27,7 @@ public sealed class InstallSeedDomainScopeTests
         Assert.Equal("biz", biz.Domain);
         Assert.Equal("pc", biz.DeviceType);
         Assert.Equal((7200, 604800), (biz.ActiveTimeout, biz.Timeout));
+        Assert.Equal("password", biz.GrantType);
         Assert.Contains("/system/business-app/my", biz.AccessPath);
         Assert.DoesNotContain("/system/business-app/**", biz.AccessPath);
         Assert.DoesNotContain("/workflow/**", biz.AccessPath);
@@ -41,7 +42,8 @@ public sealed class InstallSeedDomainScopeTests
         Assert.Equal("1.0.0", app.MinClientVersion);
         Assert.Contains("/system/business-app/my", app.AccessPath);
         Assert.DoesNotContain("/system/business-app/**", app.AccessPath);
-        Assert.DoesNotContain("/system/menu/getRouters", app.AccessPath);
+        // APP 首页入口目录由 getRouters（deviceType=app 剪枝）驱动
+        Assert.Contains("/system/menu/getRouters", app.AccessPath);
         Assert.DoesNotContain("/workflow/leave", app.AccessPath);
     }
 
@@ -52,6 +54,7 @@ public sealed class InstallSeedDomainScopeTests
         string[] allowedRules =
         [
             "/workflow/task/pageByTaskWait", "/workflow/task/getTask/*", "/workflow/task/mobile/**",
+            "/workflow/task/startContext/*", "/workflow/task/startWorkFlow",
             "/workflow/form/upload", "/workflow/task/taskOperation/transferTask", "/workflow/task/claimTask/*",
             "/workflow/instance/pageByCurrent", "/workflow/instance/getInfo/*",
             "/workflow/designer/execute/load/*", "/workflow/designer/execute/hisLoad/*",

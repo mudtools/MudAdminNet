@@ -24,7 +24,6 @@ function createDocument(): FlowDocument {
         name: '经理审批',
         permissionFlag: ['role:1'],
         collaborativeWay: 'or',
-        formCustom: 'N',
       },
       {
         kind: 'branch',
@@ -42,7 +41,6 @@ function createDocument(): FlowDocument {
                 name: '财务审批',
                 permissionFlag: ['role:2'],
                 collaborativeWay: 'or',
-                formCustom: 'N',
               },
             ],
           },

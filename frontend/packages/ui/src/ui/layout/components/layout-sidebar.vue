@@ -211,7 +211,7 @@ function calcMenuWidthStyle(isHiddenDom: boolean): CSSProperties {
       ? '0px'
       : `${width + (isSidebarMixed && fixedExtra && extraVisible.value ? extraWidth : 0)}px`;
 
-  if (isHiddenDom && expandOnHovering.value && !expandOnHover.value) {
+  if (isHiddenDom && show && expandOnHovering.value && !expandOnHover.value) {
     widthValue = isSidebarMixed ? `${mixedWidth}px` : `${collapseWidth}px`;
   }
   return {

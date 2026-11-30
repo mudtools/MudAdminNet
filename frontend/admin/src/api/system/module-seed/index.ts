@@ -1,8 +1,9 @@
-import type { ModuleSeed, ModuleSeedSyncResult } from './model';
+import type { DemoDataResult, ModuleSeed, ModuleSeedSyncResult } from './model';
 
 import { runtime } from '@/runtime';
 
 enum Api {
+  demoData = '/system/module-seed/demo-data',
   list = '/system/module-seed/list',
   sync = '/system/module-seed/sync',
 }
@@ -19,4 +20,11 @@ export function moduleSeedList() {
  */
 export function moduleSeedSync() {
   return runtime.http.postWithMsg<ModuleSeedSyncResult>(Api.sync);
+}
+
+/**
+ * 导入演示数据（部门/岗位/演示角色与账号/示例菜单/示例流程/示例单据规则；幂等）
+ */
+export function demoDataImport() {
+  return runtime.http.postWithMsg<DemoDataResult>(Api.demoData);
 }

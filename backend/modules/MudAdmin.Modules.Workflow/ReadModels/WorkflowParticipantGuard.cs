@@ -47,24 +47,26 @@ internal static class WorkflowParticipantGuard
 
         var userIdText = userId.ToString(CultureInfo.InvariantCulture);
         var surroundedUserId = $",{userIdText},";
+        // 注意：FreeSql 用 lambda 参数名作为子查询表别名，参数名不能是数据库保留字
+        // （user / read / row 等），否则 PostgreSQL 等方言会直接报语法错误。
         return select.Where(instance => instance.CreateBy == userId
             || fsql.Select<FlowTaskUser>()
-                .Where(user => user.UserId == userId
-                               && (user.DelFlag == null || user.DelFlag != "1")
-                               && fsql.Select<FlowTask>()
-                                   .Where(task => task.Id == user.TaskId
-                                                  && task.InstanceId == instance.Id
-                                                  && (task.DelFlag == null || task.DelFlag != "1"))
-                                   .Any())
+                .Where(taskUser => taskUser.UserId == userId
+                                   && (taskUser.DelFlag == null || taskUser.DelFlag != "1")
+                                   && fsql.Select<FlowTask>()
+                                       .Where(task => task.Id == taskUser.TaskId
+                                                      && task.InstanceId == instance.Id
+                                                      && (task.DelFlag == null || task.DelFlag != "1"))
+                                       .Any())
                 .Any()
             || fsql.Select<FlowTaskUser>()
-                .Where(user => user.UserId == userId
-                               && (user.DelFlag == null || user.DelFlag != "1")
-                               && fsql.Select<FlowHisTask>()
-                                   .Where(task => task.Id == user.TaskId
-                                                  && task.InstanceId == instance.Id
-                                                  && (task.DelFlag == null || task.DelFlag != "1"))
-                                   .Any())
+                .Where(taskUser => taskUser.UserId == userId
+                                   && (taskUser.DelFlag == null || taskUser.DelFlag != "1")
+                                   && fsql.Select<FlowHisTask>()
+                                       .Where(task => task.Id == taskUser.TaskId
+                                                      && task.InstanceId == instance.Id
+                                                      && (task.DelFlag == null || task.DelFlag != "1"))
+                                       .Any())
                 .Any()
             || fsql.Select<FlowHisTask>()
                 .Where(task => task.InstanceId == instance.Id

@@ -10,6 +10,8 @@ public class WorkflowAssigneeStorageTests
     [InlineData("dept:34", WorkflowAssigneeType.Dept, "34")]
     [InlineData("post:56", WorkflowAssigneeType.Post, "56")]
     [InlineData("789", WorkflowAssigneeType.User, "789")]
+    [InlineData("formUser:formData.approver", WorkflowAssigneeType.FormUser, "formData.approver")]
+    [InlineData("formDept:formData.deptIds", WorkflowAssigneeType.FormDept, "formData.deptIds")]
     [InlineData("${handler}", WorkflowAssigneeType.Spel, "${handler}")]
     [InlineData("#{@user.evalVar(#handler)}", WorkflowAssigneeType.Spel, "#{@user.evalVar(#handler)}")]
     public void 解析存储标识(string storageId, WorkflowAssigneeType expectedType, string expectedKey)

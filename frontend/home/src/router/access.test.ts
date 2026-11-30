@@ -1,12 +1,25 @@
+import type { Component } from 'vue';
+
+import { createApp } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { generateAccess, removeGeneratedRoutes } from './access';
+import workflowRoutes from './routes/modules/workflow';
 
 const getRouters = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api', () => ({ getRouters }));
+vi.mock('@/views/workflow/leave/start.vue', async () => {
+  const { h } = await import('vue');
+  return {
+    default: {
+      name: 'LeaveStartRouteTest',
+      render: () => h('div', { 'data-leave-start': true }),
+    },
+  };
+});
 
 function createTestRouter() {
   return createRouter({
@@ -33,6 +46,7 @@ describe('业务端动态菜单', () => {
 
   it('只挂载业务域菜单并保留父子路径与正式元数据', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 契约与后端 RouterVo 一致：只有 path/component/meta/domain/mobile 等字段
     getRouters.mockResolvedValue([
       {
         children: [
@@ -40,33 +54,23 @@ describe('业务端动态菜单', () => {
             businessAppId: '1761400000000020001',
             component: 'workflow/task/taskWaiting',
             domain: 'biz',
-            menuId: '2',
-            menuName: '我的待办',
-            menuType: 'C',
             meta: { title: '我的待办' },
             mobile: true,
             name: 'taskWaiting',
-            parentId: '1',
             path: 'taskWaiting',
           },
         ],
-        component: null,
+        component: 'Layout',
         domain: 'biz',
-        menuId: '1',
-        menuName: '我的任务',
-        menuType: 'M',
+        meta: { title: '我的任务' },
         name: 'task',
-        parentId: '0',
         path: 'task',
       },
       {
         component: 'system/user/index',
         domain: 'admin',
-        menuId: '3',
-        menuName: '用户管理',
-        menuType: 'C',
+        meta: { title: '用户管理' },
         name: 'user',
-        parentId: '0',
         path: 'system/user',
       },
     ]);
@@ -92,5 +96,79 @@ describe('业务端动态菜单', () => {
 
     removeGeneratedRoutes();
     expect(router.hasRoute('task')).toBe(false);
+  });
+
+  it('请假发起页注册为隐藏静态路由且不回退到 404', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getRouters.mockResolvedValue([]);
+    const router = createTestRouter();
+
+    const result = await generateAccess({ router, routes: workflowRoutes });
+
+    const resolved = router.resolve('/workflow/leave/start');
+    expect(resolved.name).toBe('WorkflowLeaveStart');
+    expect(resolved.meta).toMatchObject({
+      domain: 'biz',
+      hideInMenu: true,
+    });
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain(
+      '未找到对应组件',
+    );
+    expect(JSON.stringify(result.accessibleMenus)).not.toContain('请假申请');
+
+    const loadComponent = resolved.matched.at(-1)?.components?.default;
+    expect(loadComponent).toBeTypeOf('function');
+    const loadedModule = await (
+      loadComponent as () => Promise<Component | { default: Component }>
+    )();
+    const loaded =
+      'default' in loadedModule ? loadedModule.default : loadedModule;
+    const root = document.createElement('div');
+    const app = createApp(loaded);
+    try {
+      app.mount(root);
+      expect(root.querySelector('[data-leave-start]')).not.toBeNull();
+    } finally {
+      app.unmount();
+    }
+
+    removeGeneratedRoutes();
+  });
+
+  it('共享包页面按菜单 component 解析，不回退成 404 组件', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 发起流程的页面来自 @mud/workflow/views，不在业务端 views 目录下；
+    // pageMap 的 key 少写 .vue 会让生成器匹配不到组件，静默换成 404 组件
+    // （现象就是菜单能点、路由能进，整页却是 404）。
+    getRouters.mockResolvedValue([
+      {
+        children: [
+          {
+            component: 'workflow/start/index',
+            domain: 'biz',
+            meta: { title: '发起流程' },
+            mobile: true,
+            name: 'start',
+            path: 'start',
+          },
+        ],
+        component: 'Layout',
+        domain: 'biz',
+        meta: { title: '我的任务' },
+        name: 'task',
+        path: 'task',
+      },
+    ]);
+    const router = createTestRouter();
+
+    await generateAccess({ router, routes: [] });
+
+    expect(router.hasRoute('start')).toBe(true);
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain(
+      '未找到对应组件',
+    );
+    expect(router.resolve('/task/start').name).toBe('start');
+
+    removeGeneratedRoutes();
   });
 });

@@ -19,7 +19,7 @@ namespace MudAdmin.Api.Controllers.System;
 public sealed class SysMessageController(IMediator mediator) : ControllerBase
 {
     /// <summary>当前用户消息盒子（GET /resource/message/box；按分类分页返回）</summary>
-    [OperLog("消息盒子", BusinessType.Other, Action = "查询消息盒子", Target = "站内消息")]
+    [OperLog("消息盒子", BusinessType.Query, Action = "查询消息盒子", Target = "站内消息")]
     [HttpGet("box")]
     public async Task<R<SysMessageBoxVo>> GetBox(
         [FromQuery(Name = "category")] string? category,

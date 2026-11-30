@@ -1,6 +1,7 @@
 namespace MudAdmin.Infrastructure.Abstractions.Install;
 
 /// <summary>菜单种子行（安装向导初始化基础数据时使用）。</summary>
+/// <param name="Demo">演示数据：仅安装时勾选"写入演示数据"或管理端手工导入才落库，运行期缺补同步永不补。</param>
 public sealed record MenuSeed(
     long Id,
     long ParentId,
@@ -14,7 +15,8 @@ public sealed record MenuSeed(
     bool Hidden = false,
     string Domain = MenuSeed.AdminDomain,
     long? BusinessAppId = null,
-    bool Mobile = false)
+    bool Mobile = false,
+    bool Demo = false)
 {
     /// <summary>管理域（平台治理与设计）。</summary>
     public const string AdminDomain = "admin";
@@ -24,10 +26,10 @@ public sealed record MenuSeed(
 }
 
 /// <summary>字典类型种子。</summary>
-public sealed record DictTypeSeed(long Id, string Name, string Type);
+public sealed record DictTypeSeed(long Id, string Name, string Type, bool Demo = false);
 
 /// <summary>字典数据种子。</summary>
-public sealed record DictDataSeed(long Id, string Type, string Label, string Value, int Sort, string? ListClass = null, string? CssClass = null, bool Default = false);
+public sealed record DictDataSeed(long Id, string Type, string Label, string Value, int Sort, string? ListClass = null, string? CssClass = null, bool Default = false, bool Demo = false);
 
 /// <summary>系统参数种子。</summary>
 public sealed record ConfigSeed(long Id, string Name, string Key, string Value, string Type = "Y", string? Remark = null);

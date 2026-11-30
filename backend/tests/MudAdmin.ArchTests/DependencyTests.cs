@@ -142,6 +142,19 @@ public class DependencyTests
         Assert.Empty(offending);
     }
 
+    [Fact]
+    public void 模块应用命名空间不得包含查询处理器()
+    {
+        var offending = ModuleAssemblies.SelectMany(assembly => assembly.GetTypes())
+            .Where(t => t.Namespace?.Contains(".Application.", StringComparison.Ordinal) == true)
+            .Where(t => t is { IsAbstract: false, IsInterface: false } && t.GetInterfaces()
+                .Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IQueryHandler<,>)))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offending);
+    }
+
     /// <summary>领域层：实体/值对象不得依赖 ORM、Web 框架或契约层</summary>
     [Fact]
     public void 领域层不得依赖基础设施与契约程序集()
@@ -329,6 +342,7 @@ public class DependencyTests
             // 排除编译器生成的闭包/匿名类型（<>c、<>c__DisplayClass 等）：它们不是实体
             .Where(t => t.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is null)
             .Where(t => !typeof(MudAdmin.SharedKernel.Domain.IDomainEvent).IsAssignableFrom(t))
+            .Where(t => t.GetCustomAttribute<MudAdmin.SharedKernel.Domain.NonPersistentDomainTypeAttribute>() is null)
             .ToList();
 
         var missing = domainEntities.Where(e => !configured.Contains(e)).Select(e => e.Name).ToList();

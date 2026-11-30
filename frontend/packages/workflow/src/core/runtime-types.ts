@@ -90,9 +90,19 @@ export interface BackProcessReqData {
   fileId?: string;
 }
 
+export interface WorkflowStartContext {
+  definitionId: number | string;
+  designRevision: string;
+  flowCode: string;
+}
+
 export interface StartWorkFlowReqData {
   businessId?: number | string;
-  flowCode: string;
+  /** 存在时优先于 flowCode；雪花 ID 必须保持字符串。 */
+  definitionId?: number | string;
+  /** 发起页加载到的设计修订号；存在时服务端据此做并发校验。 */
+  expectedRevision?: string;
+  flowCode?: string;
   variables: Record<string, unknown>;
   businessCode?: string;
   businessTitle?: string;
@@ -140,6 +150,83 @@ export interface WorkflowStartResult {
   taskId: string;
   instanceId?: string;
   message?: string;
+}
+
+/** 可发起定义：在线表单与业务表单共用，雪花 ID 均为字符串。 */
+export interface StartableDefinition {
+  definitionId: string;
+  flowCode?: null | string;
+  flowName?: null | string;
+  /** 流程分类 id（既有字段，字符串雪花）；分组/Tab 的真源。 */
+  category?: null | string;
+  /** 流程分类名称，由后端 [Translation] 回填。 */
+  categoryName?: null | string;
+  version?: null | string;
+  formId?: null | string;
+  formName?: null | string;
+  /** 在线表单的精确版本 id；业务表单为 "0"。 */
+  formVersionId?: null | string;
+  /** 0=在线表单，1=业务表单。 */
+  formType: number;
+  formPath?: null | string;
+  /** 展示元数据（设计器「发起页展示」配置）。 */
+  icon?: null | string;
+  color?: null | string;
+  description?: null | string;
+  /** 列表加载时的设计修订号；提交必须使用详情返回的 startContext.designRevision。 */
+  designRevision?: null | string;
+  /** 近 90 天发起次数与最近发起时间（服务端按当前用户聚合）。 */
+  usageCount?: number;
+  lastStartAt?: null | string;
+  fieldPermissions?: null | Record<string, string> | string;
+}
+
+export interface WorkflowOnlineStartRequest {
+  definitionId: string;
+  /** 必填：来自详情的 form.startContext.designRevision，不是列表值。 */
+  expectedRevision: string;
+  businessTitle?: string;
+  formData?: Record<string, unknown>;
+  fileId?: string;
+  flowCopyList?: { userId: string; userName?: string }[];
+}
+
+export interface WorkflowOnlineStartResult {
+  instanceId: string;
+  taskId?: string;
+}
+
+export interface WorkflowRemoteOptionSource {
+  sourceKey: string;
+}
+
+export interface WorkflowRemoteOptionItem {
+  label: string;
+  value: string;
+}
+
+export interface WorkflowDictOption {
+  label: string;
+  value: number | string;
+}
+
+export interface WorkflowHandlerInfo {
+  storageId: string;
+  handlerCode?: string;
+  handlerName?: null | string;
+}
+
+export interface WorkflowHandlerQuery {
+  handlerName?: string;
+  handlerType?: string;
+  pageNum?: number;
+  pageSize?: number;
+}
+
+export interface WorkflowFormUploadResult {
+  fileName?: string;
+  ossId?: string;
+  url?: string;
 }
 
 export interface WorkflowTaskActionResult {

@@ -22,7 +22,7 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 | M5 | 遗漏缺陷：`JwtOptions` 默认值用 `TokenConstants.SECRET`（26 字节） | **新增 P0-7**：HS256 要求 ≥32 字节，缺配置时签名阶段必抛 `IDX10720`；且它构成第三份"示例密钥"。已删除常量、默认值置空，并在启动期做长度校验（任何环境都拒绝） |
 | M6 | §B4 落点写成 `SysOssController.Upload` + `UpdateAvatar` 挂在 OSS 控制器 | `UpdateAvatar` 实际在 `SysUserController`，且该路径**把整个文件读进内存**（无上限）。修正：上限校验下沉到唯一收口点 `SysOssUploader`（两个 Handler + 头像共用一个判断），头像改走流式命令 |
 | M7 | §B7"只覆盖 FreeSql、Redis 两节" | 整节覆盖仍会抹掉同节下的运维调优键（如 `Redis:MonitorScanMaxKeys`）。改为**递归合并**（同名键以安装值为准，兄弟键保留） |
-| M8 | 未覆盖前端 | 前端 4 个 `.env` 内置 1024 位 RSA 私钥且 `VITE_GLOB_ENABLE_ENCRYPT=true`，与"后端默认关闭"直接冲突。**处置**：生产/测试/分析环境关闭开关并清空密钥；**Development 保留可用密钥对**（前端 `.env.development` 两把 + 后端 `appsettings.Development.json` 的 `ApiDecrypt` 配对），否则本地无法联调加解密（密钥为空时前端 `RsaEncryption` 构造即抛错，所有请求连带失败） |
+| M8 | 未覆盖前端 | 前端 4 个 `.env` 内置 1024 位 RSA 私钥且 `VITE_GLOB_ENABLE_ENCRYPT=true`，与"后端默认关闭"直接冲突。**处置**：生产/测试/分析环境关闭开关并清空密钥；**Development 保留可用请求/响应两套密钥**（前端 `.env.development` 两把 + 后端 `appsettings.Development.json` 的 `ApiDecrypt` 请求私钥/响应公钥分别配对），否则本地无法联调加解密（密钥为空时前端 `RsaEncryption` 构造即抛错，所有请求连带失败） |
 | M9 | §7/§9 保留大量"过渡/兼容/双读"选项（D4 单键需迁移期双读、D5 兼容方言差异、§9.1 五步上线顺序） | 项目未发布：**全部过渡方案作废**，一步到位；Runbook 由"五步分批"收敛为"一批次发布 + 冷启动验证" |
 
 > **结论**：v1.0 的诊断可信，方案需按上表修正后才可执行。以下章节均为 v2.0 修订后的**实际落地状态**。
@@ -62,7 +62,7 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 | 检查项 | 结论 |
 | --- | --- |
 | 校验器放 Infrastructure 而非 Api | **合理**，与 `SecretGovernance` 同层同风格，可被 `RuoYi.UnitTests` 直接引用（UnitTests 不引用宿主程序集）。 |
-| 前后端闭环 | **原方案断裂**：后端关掉 `ApiDecrypt` 而前端仍 `ENABLE_ENCRYPT=true` 且持有配对私钥。已同批次修正。 |
+| 前后端闭环 | **原方案断裂**：后端关掉 `ApiDecrypt` 而前端仍 `ENABLE_ENCRYPT=true` 且持有两方向密钥。已同批次修正，请求与响应分别配对。 |
 | 令牌时长单源 | 采纳 `Auth`：4 处签发点（`TokenService`/`PasswordAuthStrategy`/`AuthHandlers`/`LoginTokenIssuer`）已全部读 `AuthOptions`，`Jwt` 只承担签名参数，删属性即"改不了"。 |
 | 时区单源 | 采用**更彻底的方案**：删除 `Scheduling:TimeZone`，统一 `Display:TimeZone`；工作流（`WarmFlowEngine`/`WorkflowTimerStartService`）不再依赖调度配置，顺带消除了"工作流模块耦合调度配置"的错误依赖。 |
 | 调度广播同构 | `SchedulingOptions.Broadcast` 嵌套 + `BroadcastRabbitMqOptions.Transport`，配置节与 Options 类 100% 同构，`RabbitMqBroadcastRouter` 只保留一个绑定点。 |
@@ -102,7 +102,7 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 | ID | 类型 | 问题 | 位置 | 级别 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | P0-1 | 安全治理冲突 | `Security:AllowInsecureSecrets=true` 被提交，短路密钥治理；JobWorker 为 `false` 两端不一致 | 两宿主 `appsettings.json` | P0 | ✅ 已删除该节与代码参数 |
-| P0-2 | 安全治理冲突 | 恢复开关后 Api 必拒启动（`Encryption:Password` 未启用也判违规、`ApiDecrypt` 1024 位私钥） | `SecretGovernance.cs`、`appsettings.json` | P0 | ✅ 改为"仅启用时判定" + 删除仓库内 RSA 对 |
+| P0-2 | 安全治理冲突 | 恢复开关后 Api 必拒启动（`Encryption:Password` 未启用也判违规、`ApiDecrypt` 1024 位私钥） | `SecretGovernance.cs`、`appsettings.json` | P0 | ✅ 改为“仅启用时判定” + 生产基线删除 RSA 对，Development/Local 保留两套开发密钥 |
 | P0-3 | 双源 + 值矛盾 | 令牌有效期：`Jwt:*ExpiresSeconds` 死键（写 30/30）vs `Auth:*` 生效但文件未声明（实际 30/60） | `JwtOptions.cs`、`AuthOptions.cs` | P0 | ✅ 删 Jwt 两属性，`Auth` 显式声明 30/60 天 |
 | P0-4 | 三源 + 可锁死登录 | 验证码开关三处：`Auth:CaptchaEnabled`/`Captcha:Enable`/`sys_config:sys.account.captchaEnabled` | 同 v1.0 | P0 | ✅ 唯一开关 `Auth:CaptchaEnabled`；DB 参数标注废弃 |
 | P0-5 | 部署一致性 | JobWorker 不加载 `Install.json`，向导写入的连接执行端读不到（且两宿主 ContentRoot 不同） | 两宿主 `Program.cs` | P0 | ✅ 共用 `AddRuoYiInstallConfiguration` |
@@ -120,7 +120,7 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 | P2-2 | 默认值污染 | MQTT 默认订阅混入 `/test/#`、`/qos1/#`、`/test/json` | `appsettings.json` | P2 | ✅ 只保留设备主题 |
 | P2-3 | 重复绑定 | `JwtOptions` 绑两次、`EncryptionOptions`/`RedisOptions` 先 Get 再 Configure | 多处 | P2 | ✅ 各 1 处绑定 |
 | P2-4 | 同节异义 | `Scheduling:ManageOnly` 两宿主语义相反 | 两宿主 | P2 | ✅ 注释写明"管理端=true / 执行端=false"，属宿主差异项 |
-| **P2-5** | **前后端不一致（新发现）** | 前端 `.env*` 内置 1024 位 RSA 私钥且 `ENABLE_ENCRYPT=true`，与后端默认关闭冲突 | `frontend/admin/.env*` | P2 | ✅ 4 个环境统一关闭并清空密钥 |
+| **P2-5** | **前后端不一致（新发现）** | 前端 `.env*` 内置 1024 位 RSA 私钥且 `ENABLE_ENCRYPT=true`，与后端默认关闭冲突 | `frontend/admin/.env*` | P2 | ✅ 生产/测试/分析环境统一关闭并清空密钥；Development 保留请求/响应两套开发密钥 |
 
 ---
 
@@ -134,8 +134,8 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 - 删除两宿主 `Security` 节与 `SecretGovernance.ValidateOrThrow(allowInsecure:)` 参数：**没有逃生门**，非 Development 使用示例密钥一律拒启动。
 - `Jwt:IssuerSigningKey` 从 `appsettings.json` 移除，改由 `appsettings.Development.json`（开发）或环境变量 `Jwt__IssuerSigningKey`（生产）提供。
 - 校验分两层：**结构性**（缺失/不足 32 字节，任何环境拒绝，消息直指 `Jwt__IssuerSigningKey`）与**示例值**（非 Development 拒绝）。
-- `Encryption:Password` 仅在 `Encryption:Enabled=true` 时判定；`ApiDecrypt` 仅在 `Enabled=true` 时要求密钥对，并新增 `PublicKey` 缺失判定（响应加密需要）。
-- 删除 1024 位 RSA 开发密钥对与 `TokenConstants.SECRET`；`AuthenticationExtensions` 在密钥不足时抛可读异常（替代 `IDX10703: key length is zero`）。
+- `Encryption:Password` 仅在 `Encryption:Enabled=true` 时判定；`ApiDecrypt` 仅在 `Enabled=true` 时要求请求私钥与响应公钥，并分别校验格式；两方向独立配对。
+- Development/Local 保留 1024 位开发请求/响应两套 RSA 密钥；生产环境分别要求两把密钥至少 2048 位，并按规范化 SPKI 公钥指纹拒绝仓库示例密钥。删除 `TokenConstants.SECRET`；`AuthenticationExtensions` 在密钥不足时抛可读异常（替代 `IDX10703: key length is zero`）。
 - 文件：`SecretGovernance.cs`、`JwtOptions.cs`、`TokenConstants.cs`、`AuthenticationExtensions.cs`、两宿主 `appsettings*.json`、`frontend/admin/.env*`、`SecretGovernanceTests.cs`。
 
 #### CGF-A2 令牌有效期单一来源（P0-3）
@@ -190,7 +190,7 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 | CGF-C2 MQTT 默认订阅清理 | 默认只保留 `/sys/+/+/thing/sub/register`，测试主题移出默认可执行文件 |
 | CGF-C3 绑定去重 | `JwtOptions`/`EncryptionOptions`/`RedisOptions` 各 1 处绑定；Redis 连接工厂从 `IOptions` 取值 |
 | CGF-C4 惰性键分级标注 | `Sms`/`Ai`/`Workflow:Callback`/`Encryption`/`ApiDecrypt`/`Mqtt`/`Scheduling:Broadcast` 均加节级"仅在 X:Enabled=true 时生效"注释 |
-| CGF-C5（新增）前后端加密对齐 | `.env.development` 保留 `ENABLE_ENCRYPT=true` 与开发密钥对（配合后端 `appsettings.Development.json` 的 `ApiDecrypt` 启用，本地可联调请求加密/响应解密）；`.env.production` / `.env.test` / `.env.analyze` 置 `false` 并清空密钥；基线 `appsettings.json` 不含密钥且 `Enabled=false` |
+| CGF-C5（新增）前后端加密对齐 | `.env.development` 保留 `ENABLE_ENCRYPT=true` 与开发请求/响应两套密钥（配合后端 `appsettings.Development.json` 的 `ApiDecrypt` 启用，本地可联调请求加密/响应解密）；`.env.production` / `.env.test` / `.env.analyze` 置 `false` 并清空密钥；基线 `appsettings.json` 不含密钥且 `Enabled=false` |
 
 ### 阶段 D：新增门禁
 
@@ -235,7 +235,7 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 | 编号 | 变更 | 裁决 | 理由 |
 | --- | --- | --- | --- |
 | D1 | refresh token 有效期 | **60 天**（`5184000`），显式写在 `Auth` | 保持原实际行为，仅消除"配置里写 30 天"的误导 |
-| D2 | `ApiDecrypt:Enabled` | **基线默认 false 且不含任何密钥**；`appsettings.Development.json` 启用并携带开发专用 1024 位密钥对，与 `frontend/admin/.env.development` 配对；生产由 `ApiDecrypt__PrivateKey/PublicKey` 注入 2048 位密钥对 | 开发必须能联调加解密（前后端密钥必须成对，缺一即整链失效）；生产不得携带仓库密钥（`SecretGovernance` 的 1024 位判定兜底） |
+| D2 | `ApiDecrypt:Enabled` | **基线默认 false 且不含任何密钥**；`appsettings.Development.json` 启用并携带开发专用请求/响应两套 RSA 密钥，分别与 `frontend/admin/home/app/.env.development` 配对；生产由 `ApiDecrypt__PrivateKey/PublicKey` 注入两套 2048 位密钥 | 开发必须能联调加解密（请求公钥/私钥、响应公钥/私钥分别配对，缺一即整链失效）；生产不得携带仓库密钥（`SecretGovernance` 的密钥长度、格式与示例指纹校验兜底） |
 | D3 | `sys.oss.previewListResource` | **实现**，默认 `true`（=返回全部，行为不变） | 消死键且不改变现网可见性；需要收紧时管理端直接关 |
 | D4 | 时区归一 | **单键** `Display:TimeZone`（不做回落链） | 未发布无需双读过渡；单一来源即最优 |
 | D5 | Development 免装库 | **不实现**，改为注释如实说明 | Redis 是登录硬依赖，纯 SQLite 无法"开箱可用"，实现即制造新的不一致 |
@@ -251,7 +251,7 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 2. **新增配置节必须同时新增 Options 类**，否则门禁会把它算作裸读（`Web`/`Seeds` 已按此补齐）。
 3. **跨宿主公共键只能进 `appsettings.Shared.json`**；宿主文件只放差异键，新增差异键须登记到 `ConfigConsumptionArchitectureTests.HostSpecificKeys`。
 4. **共享文件必须随输出目录发布**：新增宿主时记得加 `Content Include="..\..\appsettings.Shared.json" Link=... CopyToOutputDirectory="PreserveNewest"`，缺失即启动失败（有意为之）。
-5. **密钥只走部署注入**：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey/PublicKey`；仓库里出现的任何"可用密钥"都会被 `SecretGovernance` 判违规。
+5. **密钥只走部署注入**：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey/PublicKey`；非 Development/Local 环境使用仓库示例密钥会被 `SecretGovernance` 判违规，开发环境的两套示例密钥仅限本地联调。
 
 ---
 
@@ -261,9 +261,9 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 
 | 用例 | 项目 | 覆盖 | 结果 |
 | --- | --- | --- | --- |
-| `SecretGovernanceTests`（重写，13 例：Development 放行 / 示例密钥逐项拒绝 / 强密钥放行 / 缺密钥任何环境拒绝 / <32 字节拒绝 / 字段加密未启用不误伤 / 启用即拒绝 / ApiDecrypt 关闭不误伤 / 启用缺公钥拒绝 / 启用缺私钥任何环境拒绝 / 执行端不强制 Jwt / 开发密钥长度自证） | UnitTests | CGF-A1 | ✅ |
+| `SecretGovernanceTests`（23 例：Development/Local 放行 / 示例密钥逐项拒绝 / 强密钥放行 / 缺密钥任何环境拒绝 / <32 字节拒绝 / 字段加密开关条件校验 / ApiDecrypt 开关与缺失密钥 / 独立 RSA 密钥对放行 / Base64 与 Hex / 生产短密钥与示例公钥 / 尾部冗余字节 / 交换 P/Q 的等价私钥重编码 / 执行端不强制 Jwt / 开发密钥长度自证） | UnitTests | CGF-A1 | ✅ |
 | `ConfigConsistencyValidatorTests`（12 例，含金丝雀"错误级配置必须拦住启动"） | UnitTests | CGF-A3 | ✅ |
-| `InstallConfigWriterTests`（5 例：全新生成 / 手工键保留（含同节内兄弟键）/ 大小写覆盖 / 非法 JSON 拒绝 / 空文件） | UnitTests | CGF-B7 | ✅ |
+| `InstallConfigWriterTests`（9 例：全新生成 / 手工键保留（含同节内兄弟键）/ 大小写覆盖 / 非法 JSON 拒绝 / 空文件 / 缓存连接串不重复库号 / 缓存口令不可无损写入拒绝（逗号、双引号、首尾空格 3 组）） | UnitTests | CGF-B7 | ✅ |
 | `ConfigFileExtensionsTests`（4 例：缺失返回 null / 存在返回绝对路径 / 必需文件抛带提示异常 / 约定文件名） | UnitTests | CGF-A4 | ✅ |
 | `RegisterLoginInfoTests` 扩展（2 例：开关 false 拒绝注册且不落库 / 参数缺失放行） | UnitTests | CGF-A5 | ✅ |
 | `SysOssCommandHandlerTests` 扩展（超限返回业务错误、不写盘不落库） | UnitTests | CGF-B4 | ✅ |
@@ -322,7 +322,7 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 
 1. `openssl rand -base64 48` → `Jwt__IssuerSigningKey`。
 2. 字段加密启用时：`openssl rand -base64 24` → `Encryption__Password`。
-3. 接口加解密启用时：`openssl genrsa 2048` → `ApiDecrypt__PrivateKey`，公钥同步前端构建变量，**同批次切换**。
+3. 接口加解密启用时分别生成两套 2048 位 RSA 密钥：请求方向将私钥注入 `ApiDecrypt__PrivateKey`、公钥注入前端请求加密变量；响应方向将公钥注入 `ApiDecrypt__PublicKey`、私钥注入前端响应解密变量，**两方向同批次切换但互不成对**。
 4. 验证：非 Development 冷启动成功；`grep -rn "dev-only-jwt-signing-key" backend/src` 只应命中 `SecretGovernance` 常量与 `appsettings.Development.json`。
 
 ---
@@ -358,7 +358,7 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 | `Web:HttpsRedirection` / `Web:KnownProxies` | 否 | `false` / `[]` | 恒生效；`KnownProxies` 空则忽略 XFF | 是 |
 | `Security:AllowInsecureSecrets` | — | **已删除** | 不再存在 | — |
 | `Encryption:Enabled` + `Password`/`PrivateKey` | 条件必填 | `false` | 启用 AES/SM4 需 Password；RSA/SM2 需密钥对 | 是 |
-| `ApiDecrypt:Enabled` + `PrivateKey`/`PublicKey` | 条件必填 | 基线 `false`/无密钥；`Development.json` 为 `true` + 1024 位开发密钥对 | 启用即要求成对的公私钥（结构性校验任何环境生效）；非 Development 下 1024 位私钥被判违规，生产须注入 2048 位 | 是 |
+| `ApiDecrypt:Enabled` + `PrivateKey`/`PublicKey` | 条件必填 | 基线 `false`/无密钥；`Development.json` 为 `true` + 开发请求/响应两套密钥 | 启用即要求 PKCS#8 请求私钥与 SPKI 响应公钥（Base64 或 Hex，两方向独立，结构性校验任何环境生效）；非 Development/Local 下低于 2048 位的任一密钥或仓库示例公钥指纹被判违规，生产须注入两套 2048 位密钥 | 是 |
 | `ApiDecrypt:HeaderFlag` | 否 | `encrypt-key` | 启用时生效；与前端硬契约，禁止修改 | 是 |
 | `Display:TimeZone` | 否 | `Asia/Shanghai` | 恒生效（Excel/导出文件名/Cron/工作流定时共用） | 是 |
 | `Scheduling:UseAdoStore` / `AdoProvider` / `ConnectionString` | 条件必填 | `false` / `mysql` / 空 | `UseAdoStore=true` 时连接串必填，否则拒绝启动 | 是 |
@@ -411,12 +411,12 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 - [x] MQTT 默认不含测试主题
 - [x] `JwtOptions`/`EncryptionOptions`/`RedisOptions` 各 1 处绑定
 - [x] 惰性节全部有节级生效条件注释
-- [x] 前后端加密开关对齐：开发环境可用（前端 `ENABLE_ENCRYPT=true` + 1024 位密钥对 ↔ 后端 `Development.json` 的 `ApiDecrypt` 成对启用），生产/测试/分析环境关闭且不含密钥
+- [x] 前后端加密开关对齐：开发环境可用（前端 `ENABLE_ENCRYPT=true` + 请求/响应两套开发密钥 ↔ 后端 `Development.json` 的 `ApiDecrypt` 独立启用），生产/测试/分析环境关闭且不含密钥
 - [x] 配置速查表随文档交付（§11）
 
 门禁
 
-- [x] 后端六套门禁全绿（Arch 47 / Contract 39 / Unit 684 / Demo 22 / Workflow 306 / 离线 Integration 199）
+- [x] 后端门禁复验全绿（2026-11-28：Arch 83 / Contract 119 / Unit 1336 / Demo 27 / Workflow 762 / AiKnowledge 34 / 离线 Integration 258）
 - [x] 新增用例全部通过，`ArchTests` 新门禁为绿且带自证
-- [x] 前端 `pnpm typecheck` 通过、`pnpm test:unit` 通过（354/354）
-- [ ] 前端 `pnpm lint` 仍有 35 个存量错误（29 个文件的 Prettier 格式、25 处非空断言、若干导入排序与 stylelint 属性顺序），均属本次配置治理之外的既有代码，未在本次改动中扩大 diff；需单独安排一次格式化与规则修复批次
+- [x] 前端 `pnpm typecheck` 通过、`pnpm test:unit` 通过（145 个测试文件、954 条用例）
+- [x] 前端 `pnpm lint` 通过（0 error，13 warning；warning 为既有 `v-html`、多组件单文件与 prop 类型提示）

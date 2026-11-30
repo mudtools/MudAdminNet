@@ -1,4 +1,5 @@
 import { defineOverridesPreferences } from '@/core/preferences';
+import { ADMIN_APP_NAME, ADMIN_APP_SUFFIX } from '@mud/core/branding';
 import defaultAvatar from '@mud/ui/default-avatar';
 
 /**
@@ -14,10 +15,10 @@ import defaultAvatar from '@mud/ui/default-avatar';
  * !!! Por favor, borre la caché de localStorage después de cambiar la configuración
  * !!! Veuillez effacer le cache localStorage après avoir modifié la configuration
  * !!! Bitte leeren Sie den localStorage-Cache nach Änderung der Konfiguration
- * !!! Si prega di cancellare la cache di localStorage dopo aver modificato la configurazione
+ * !!! Si prega di cancellare la cache di localStorage dopo aver cambiato la configurazione
  * !!! Пожалуйста, очистите кэш localStorage после изменения конфигурации
  * !!! Por favor, limpe o cache do localStorage após alterar a configuração
- * !!! Vui lòng xóa bộ nhớ cache localStorage sau khi thay đổi cấu hình
+ * !!! Vui lòng xóa bộ nhớ cache sau khi thay đổi cấu hình
  * !!! โปรดล้างแคช localStorage หลังจากเปลี่ยนการกำหนดค่า
  * !!! Harap bersihkan cache localStorage setelah mengubah konfigurasi
  * !!! يرجى مسح ذاكرة التخزين المؤقت localStorage بعد تغيير التكوين
@@ -35,7 +36,11 @@ export const overridesPreferences = defineOverridesPreferences({
     /**
      * 在这里设置应用标题
      */
-    name: import.meta.env.VITE_APP_TITLE,
+    name: ADMIN_APP_NAME,
+    /**
+     * 端类型作为侧边栏 Logo 第二行副标题
+     */
+    subtitle: ADMIN_APP_SUFFIX,
     /**
      * 不支持modal模式 需要改动的地方太多
      * 1. 正常重新登录后不会再触发接口请求 即触发登录超时的页面为空数据
@@ -54,36 +59,11 @@ export const overridesPreferences = defineOverridesPreferences({
     /** 默认主题模式 */
     mode: 'light',
     /**
-     * 浅色sidebar
+     * 浅色 sidebar
      */
     semiDarkSidebar: false,
-    /**
-     * 圆角大小，直接使用 px(与 antd borderRadius 一致)
-     */
-    borderRadius: 6,
-    // 这些颜色与 antd 默认色保持一致(hex)
-    // 错误色
-    colorError: '#ff4d4f',
-    // 主题色
-    colorPrimary: '#1476ff',
-    // 成功色
-    colorSuccess: '#53c71a',
-    // 警告色
-    colorWarning: '#faae14',
-  },
-  /**
-   * !!! 更改配置后请清空浏览器缓存
-   * 在这里更换logo
-   * source可选值：
-   * 1. 本地public目录下的图片 需要加上/ 比如：/logo.png
-   * 2. 网络图片链接
-   * 3. vite导入的图片 import xxx from 'xxx.png'
-   *
-   * !!! 更改配置后请清空浏览器缓存
-   */
-  logo: {
-    enable: true,
-    // iconify twemoji:cowboy-hat-face
-    source: `${import.meta.env.VITE_BASE?.replace(/\/$/, '')}/mud.svg`,
+    // 主题种子色（colorPrimary / colorSuccess / colorWarning / colorError）
+    // 与圆角由 @mud/core/preferences 的默认值唯一决定，应用侧不再重复声明，
+    // 避免应用覆盖变成第二真相源。
   },
 });

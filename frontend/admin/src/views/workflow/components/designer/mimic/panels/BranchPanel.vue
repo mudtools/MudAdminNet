@@ -3,8 +3,12 @@ import type { BranchStep, DecisionAssignment } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
-import { conditionSummary, gatewayLabel } from '@mud/workflow/core';
-import { Button, Input, Modal, Tag } from 'antdv-next';
+import {
+  conditionSummary,
+  gatewayLabel,
+  SYSTEM_VARIABLES,
+} from '@mud/workflow/core';
+import { Button, Input, Modal, Select, Tag } from 'antdv-next';
 
 import {
   findBranchParent,
@@ -18,6 +22,7 @@ defineOptions({ name: 'BranchPanel' });
 const editor = useFlowEditor();
 const selection = editor.selection;
 const document = editor.document;
+const fieldDescriptors = computed(() => editor.fieldDescriptors.value);
 
 const block = computed<BranchStep | null>(() => {
   if (selection.value.type !== 'branch') return null;
@@ -43,6 +48,27 @@ const conditionIssues = computed(() =>
 const assignmentIssues = computed(() =>
   branchIssues.value.filter((issue) => issue.field === 'assignments'),
 );
+const assignmentFieldOptions = computed(() => {
+  const options = [
+    ...SYSTEM_VARIABLES.map((item) => ({
+      label: `${item.label}（${item.value}）`,
+      value: item.value,
+    })),
+    ...(fieldDescriptors.value ?? [])
+      .filter((field) => field.permissionable && !field.serverOwned)
+      .map((field) => ({
+        label: `${field.title} (${field.path})`,
+        value: field.path,
+      })),
+  ];
+  const known = new Set(options.map((item) => item.value));
+  for (const row of conditionRow.value?.branch.assignments ?? []) {
+    if (row.variable && !known.has(row.variable)) {
+      options.push({ label: `已配置：${row.variable}`, value: row.variable });
+    }
+  }
+  return options;
+});
 
 function updateCondition(branchId: string, condition: string) {
   editor.updateBranch(branchId, { condition });
@@ -109,6 +135,10 @@ function handleAdd() {
   if (block.value) editor.addBranch(block.value.id);
 }
 
+function handleAddDefault() {
+  if (block.value) editor.addDefaultBranch(block.value.id);
+}
+
 function handleRemove(branchId: string) {
   const branch = block.value?.branches.find((item) => item.id === branchId);
   const isDefault = branch?.condition !== undefined && !branch.condition.trim();
@@ -132,6 +162,14 @@ function handleRemove(branchId: string) {
 function isDefaultBranch(condition?: string): boolean {
   return condition !== undefined && !condition.trim();
 }
+
+const missingDefault = computed(
+  () =>
+    Boolean(block.value) &&
+    block.value?.gateway === 'serial' &&
+    !block.value.decision &&
+    !block.value.branches.some((branch) => isDefaultBranch(branch.condition)),
+);
 
 function handleRemoveBlock() {
   if (block.value) editor.remove(block.value.id);
@@ -188,6 +226,9 @@ function handleRemoveBlock() {
                 : `条件${index + 1}`
           }}
         </span>
+        <Tag v-if="isDefaultBranch(branch.condition)" color="blue">
+          其他情况
+        </Tag>
         <span class="bg-muted text-muted-foreground rounded px-1 text-[11px]">
           {{ block.decision ? `匹配${index + 1}` : `优先级${index + 1}` }}
         </span>
@@ -207,6 +248,14 @@ function handleRemoveBlock() {
     </div>
     <Button v-if="!editor.disabled" dashed block @click="handleAdd">
       {{ block.decision ? '添加规则' : '添加条件' }}
+    </Button>
+    <Button
+      v-if="!editor.disabled && missingDefault"
+      type="dashed"
+      block
+      @click="handleAddDefault"
+    >
+      添加其他情况分支
     </Button>
     <Button v-if="!editor.disabled" danger block @click="handleRemoveBlock">
       删除分支块
@@ -262,6 +311,7 @@ function handleRemoveBlock() {
     <ConditionEditor
       v-if="conditionRow.host.gateway !== 'parallel'"
       :model-value="conditionRow.branch.condition ?? ''"
+      :field-descriptors="fieldDescriptors"
       :disabled="editor.disabled"
       @update:model-value="
         (value: string) => updateCondition(conditionRow!.branch.id, value)
@@ -303,16 +353,21 @@ function handleRemoveBlock() {
         :key="assignmentIndex"
         class="flex items-center gap-1"
       >
-        <Input
-          :value="assignment.variable"
+        <Select
+          :value="assignment.variable || undefined"
           :disabled="editor.disabled"
           :status="assignmentIssues.length > 0 ? 'error' : undefined"
-          placeholder="变量名"
-          class="!w-28"
+          placeholder="目标字段"
+          class="!w-40"
+          show-search
+          allow-clear
+          option-filter-prop="label"
+          :options="assignmentFieldOptions"
           @update:value="
-            (value: string) =>
+            (value: unknown) =>
               patchAssignment(conditionRow!.branch.id, assignmentIndex, {
-                variable: value,
+                variable:
+                  value === null || value === undefined ? '' : String(value),
               })
           "
         />

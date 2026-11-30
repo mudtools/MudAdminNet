@@ -43,6 +43,11 @@ const sourceRoots = [
     dir: path.join(projectRoot, 'src'),
     extensions: ['.ts', '.tsx', '.vue', '.json'],
   },
+  // 业务端静态路由（dashboard/messages 等）的菜单图标同样走离线 Iconify
+  {
+    dir: path.join(workspaceRoot, 'home', 'src'),
+    extensions: ['.ts', '.tsx', '.vue', '.json'],
+  },
   {
     dir: path.join(workspaceRoot, 'packages'),
     extensions: ['.ts', '.tsx', '.vue', '.json'],

@@ -77,6 +77,12 @@ public sealed class InstallExecuteBo
     /// 适用于运维已手工在 appsettings.json 或环境变量中填写连接串、数据库为空需要初始化的场景。
     /// </summary>
     public bool UseCurrentConfig { get; set; }
+
+    /// <summary>
+    /// 是否同时写入演示数据（演示部门/岗位/账号 test、test1、请假示例流程与示例单据规则）。
+    /// 默认 false：生产安装不应带已知口令的演示账号与示例业务数据；装完可在「系统工具 → 模块数据」补装。
+    /// </summary>
+    public bool DemoData { get; set; }
 }
 
 /// <summary>安装令牌校验请求。</summary>
@@ -121,7 +127,8 @@ public sealed record InstallStatusVo(
     bool RequiresRestart,
     string? RestartHint,
     InstallConnectionVo? CurrentConfig,
-    bool CurrentConfigAvailable);
+    bool CurrentConfigAvailable,
+    bool DemoData = false);
 
 /// <summary>连接测试结果。</summary>
 public sealed record InstallTestResultVo(bool Success, string Message, string? Detail, string? Advice);

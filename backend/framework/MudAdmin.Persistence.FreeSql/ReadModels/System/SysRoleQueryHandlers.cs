@@ -66,7 +66,44 @@ public sealed class GetSysRolePageQueryHandler(
                 CreateTime = a.CreateTime
             }, cancellationToken);
 
+        await SysRoleDomainProjection.FillAsync(fsql, rows, cancellationToken);
         return PageResult.Build(rows, total);
+    }
+}
+
+/// <summary>
+/// 角色"已授权端"投影（menu-permission-tri-client-plan B7）：
+/// 单次聚合查询按 roleId 分组，避免逐行查询造成 N+1。域真相源为 sys_menu.domain。
+/// </summary>
+internal static class SysRoleDomainProjection
+{
+    public static async Task FillAsync(IFreeSql fsql, IReadOnlyList<SysRoleVo> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var roleIds = rows.Select(row => row.RoleId).ToArray();
+        var links = await fsql.Select<SysRoleMenu, SysMenu>()
+            .Where((rm, m) => rm.MenuId == m.MenuId && roleIds.Contains(rm.RoleId))
+            .ToListAsync((rm, m) => new { rm.RoleId, m.Domain }, ct);
+        if (links.Count == 0)
+        {
+            return;
+        }
+
+        var byRole = links
+            .GroupBy(link => link.RoleId)
+            .ToDictionary(group => group.Key,
+                group => (IReadOnlyList<string>)group.Select(link => link.Domain).Distinct().Order().ToList());
+        foreach (var row in rows)
+        {
+            if (byRole.TryGetValue(row.RoleId, out var domains))
+            {
+                row.AuthorizedDomains = domains;
+            }
+        }
     }
 }
 
@@ -74,7 +111,8 @@ public sealed class GetSysRolePageQueryHandler(
 /// 角色详情 Handler（对应源 selectRoleById + checkRoleDataScope）：
 /// 仓储加载自带数据权限，不可见等价于不存在。
 /// </summary>
-public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository) : IQueryHandler<GetSysRoleQuery, SysRoleVo?>
+public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository, IFreeSql fsql)
+    : IQueryHandler<GetSysRoleQuery, SysRoleVo?>
 {
     public async ValueTask<SysRoleVo?> Handle(GetSysRoleQuery query, CancellationToken cancellationToken)
     {
@@ -84,7 +122,7 @@ public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository) : IQue
             return null;
         }
 
-        return new SysRoleVo
+        var vo = new SysRoleVo
         {
             RoleId = entity.RoleId,
             RoleName = entity.RoleName,
@@ -99,6 +137,8 @@ public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository) : IQue
             // W8：编辑/权限表单回传做强 CAS 的期望版本
             Version = entity.Version
         };
+        await SysRoleDomainProjection.FillAsync(fsql, [vo], cancellationToken);
+        return vo;
     }
 }
 

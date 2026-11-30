@@ -2,6 +2,7 @@ using System.Globalization;
 
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -14,12 +15,30 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// 事务随工作单元传递；查询由 del_flag 显式排除已删行。
 /// 分页排序必须经 <see cref="OrderByMapper"/> 白名单，禁止前端字符串直接作为列名。
 /// </summary>
-public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider) : IFlowFormRepository
+public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider,
+    ITransactionState transactionState) : IFlowFormRepository
 {
     public async Task<FlowForm?> GetAsync(long id, CancellationToken ct = default)
         => await fsql.Select<FlowForm>()
             .Where(a => a.Id == id && (a.DelFlag == null || a.DelFlag != "1"))
             .FirstAsync(ct);
+
+    public async Task<FlowForm?> GetForUpdateAsync(long id, CancellationToken ct = default)
+    {
+        if (!transactionState.IsActive)
+        {
+            throw new InvalidOperationException("锁定表单必须在事务内执行");
+        }
+        if (fsql.Ado.DataType == DataType.Sqlite)
+        {
+            await fsql.Update<FlowForm>().Where(a => a.Id == id)
+                .SetRaw("update_time = update_time").ExecuteAffrowsAsync(ct);
+        }
+        return await fsql.Select<FlowForm>()
+            .Where(a => a.Id == id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ForUpdate()
+            .FirstAsync(ct);
+    }
 
     public async Task<FlowFormVersionRecord?> GetVersionAsync(long versionId, CancellationToken ct = default)
         => await fsql.Select<FlowFormVersionRecord>()

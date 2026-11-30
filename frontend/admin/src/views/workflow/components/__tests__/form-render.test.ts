@@ -1,19 +1,36 @@
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { workflowContextKey } from '@mud/workflow/provider';
+import { FormRender } from '@mud/workflow/views/start';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-import FormRender from '../form-render.vue';
 
 const runtime = vi.hoisted(() => ({
   create: vi.fn(),
-  loadFormRuntime: vi.fn(),
-  waitForFormUploadTasks: vi.fn(async () => undefined),
 }));
 
-vi.mock('@/views/workflow/components/form-runtime', () => ({
-  loadFormRuntime: runtime.loadFormRuntime,
-  waitForFormUploadTasks: runtime.waitForFormUploadTasks,
-}));
+vi.mock('@form-create/antdv-next', () => {
+  const formCreate: any = {
+    component: vi.fn(),
+    factory: vi.fn(),
+    useApp: vi.fn(),
+  };
+  formCreate.create = runtime.create;
+  formCreate.factory.mockReturnValue(formCreate);
+  return { default: formCreate };
+});
+
+const formRuntimeApi = {};
+
+function mountFormRender(props: Record<string, unknown>) {
+  return mount(FormRender, {
+    props,
+    global: {
+      provide: {
+        [workflowContextKey]: { api: { form: formRuntimeApi } },
+      },
+    },
+  });
+}
 
 const rawData = {
   secret: '根层隐藏值',
@@ -46,8 +63,6 @@ const content = JSON.stringify({
 
 beforeEach(() => {
   runtime.create.mockReset();
-  runtime.loadFormRuntime.mockReset();
-  runtime.waitForFormUploadTasks.mockClear();
   const api = {
     destroy: vi.fn(),
     disabled: vi.fn(),
@@ -57,16 +72,13 @@ beforeEach(() => {
     validate: vi.fn(async () => undefined),
   };
   runtime.create.mockReturnValue(api);
-  runtime.loadFormRuntime.mockResolvedValue({ create: runtime.create });
 });
 
 describe('FormRender', () => {
   it('getData 剥离根层和子表隐藏字段且不修改引擎原始数据', async () => {
-    const wrapper = mount(FormRender, {
-      props: {
-        content,
-        fieldPermissions: { secret: 'hidden', 'items.secret': 'hidden' },
-      },
+    const wrapper = mountFormRender({
+      content,
+      fieldPermissions: { secret: 'hidden', 'items.secret': 'hidden' },
     });
     await flushPromises();
 
@@ -79,11 +91,9 @@ describe('FormRender', () => {
   });
 
   it('change 事件同样不向草稿或提交链路泄露隐藏字段', async () => {
-    const wrapper = mount(FormRender, {
-      props: {
-        content,
-        fieldPermissions: { secret: 'hidden', 'items.secret': 'hidden' },
-      },
+    const wrapper = mountFormRender({
+      content,
+      fieldPermissions: { secret: 'hidden', 'items.secret': 'hidden' },
     });
     await flushPromises();
     const api = runtime.create.mock.results[0]?.value;
@@ -97,15 +107,5 @@ describe('FormRender', () => {
         items: [{ visible: '第一行可见值' }, { visible: '第二行可见值' }],
       },
     ]);
-  });
-
-  it('waitForUploads 等待当前渲染器根节点登记的上传任务', async () => {
-    const wrapper = mount(FormRender, { props: { content } });
-    await flushPromises();
-    const root = wrapper.get('[data-workflow-form-root]').element;
-
-    await (wrapper.vm as any).waitForUploads();
-
-    expect(runtime.waitForFormUploadTasks).toHaveBeenCalledWith(root);
   });
 });

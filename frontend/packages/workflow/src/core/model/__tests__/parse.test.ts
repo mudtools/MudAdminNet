@@ -12,6 +12,7 @@ function serialDef(): DefJson {
     flowCode: 'leave',
     flowName: '请假审批',
     modelValue: 'MIMIC',
+    formBinding: null,
     nodeList: [
       {
         nodeType: 0,
@@ -127,6 +128,101 @@ describe('parseDefinition', () => {
     expect(small.collaborativeWay).toBe('countersign');
   });
 
+  it('节点未配置绑定时保持 undefined，显式 NONE 归一为 null', () => {
+    const def = serialDef();
+    const document = parseDefinition(def);
+    const branch = document.steps[0];
+    if (branch?.kind !== 'branch') throw new Error('分支缺失');
+    const step = branch.branches[0]?.steps[0];
+    if (step?.kind !== 'approval') throw new Error('审批节点缺失');
+    expect(step.formBinding).toBeUndefined();
+
+    def.nodeList.find((node) => node.nodeCode === 'big')!.formBinding = {
+      kind: 'NONE',
+    };
+    const explicitNone = parseDefinition(def);
+    const noneBranch = explicitNone.steps[0];
+    if (noneBranch?.kind !== 'branch') throw new Error('分支缺失');
+    const noneStep = noneBranch.branches[0]?.steps[0];
+    if (noneStep?.kind !== 'approval') throw new Error('审批节点缺失');
+    expect(noneStep.formBinding).toBeNull();
+  });
+
+  it('节点绑定缺少精确版本时抛出带节点定位的 FlowParseError', () => {
+    const def = serialDef();
+    def.nodeList.find((node) => node.nodeCode === 'big')!.formBinding = {
+      kind: 'ONLINE',
+      formId: '88',
+    } as unknown as NonNullable<DefJson['nodeList'][number]['formBinding']>;
+    try {
+      parseDefinition(def);
+      throw new Error('应当解析失败');
+    } catch (error) {
+      expect(error).toBeInstanceOf(FlowParseError);
+      expect((error as FlowParseError).issues[0]).toMatchObject({
+        nodeCode: 'big',
+      });
+      expect((error as FlowParseError).message).toContain('formVersionId');
+    }
+  });
+
+  it('业务描述符快照校验并保留在开始节点 ext', () => {
+    const def = serialDef();
+    def.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+    const descriptor = {
+      schemaVersion: 1 as const,
+      engine: 'business-descriptor' as const,
+      route: '/workflow/leave',
+      fields: [
+        {
+          field: 'leaveDays',
+          path: 'leaveDays',
+          title: '请假天数',
+          controlType: 'inputNumber',
+          valueType: 'number' as const,
+          valueShape: 'scalar' as const,
+          allowedOperators: ['eq', 'gt'] as const,
+          conditionable: true,
+          permissionable: false,
+          serverOwned: false,
+        },
+      ],
+    };
+    const start = def.nodeList.find((node) => node.nodeType === 0)!;
+    start.ext = JSON.stringify([
+      { code: 'BusinessFormDescriptor', value: descriptor },
+    ]);
+    const document = parseDefinition(def);
+    expect(document.startExt?.BusinessFormDescriptor).toEqual(descriptor);
+    const output = serializeDocument(document);
+    expect(
+      JSON.parse(output.nodeList.find((node) => node.nodeType === 0)!.ext!),
+    ).toEqual([{ code: 'BusinessFormDescriptor', value: descriptor }]);
+
+    descriptor.route = '/workflow/other';
+    start.ext = JSON.stringify([
+      { code: 'BusinessFormDescriptor', value: descriptor },
+    ]);
+    expect(() => parseDefinition(def)).toThrow(/route 与流程绑定不一致/);
+  });
+
+  it('业务描述符字段结构损坏时阻断', () => {
+    const def = serialDef();
+    def.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+    def.nodeList.find((node) => node.nodeType === 0)!.ext = JSON.stringify([
+      {
+        code: 'BusinessFormDescriptor',
+        value: {
+          schemaVersion: 1,
+          engine: 'business-descriptor',
+          route: '/workflow/leave',
+          fields: [{ field: 'leaveDays' }],
+        },
+      },
+    ]);
+    expect(() => parseDefinition(def)).toThrow(/字段路径/);
+  });
+
   it('缺少开始节点时抛出带诊断的错误', () => {
     const def = serialDef();
     def.nodeList = def.nodeList.filter((node) => node.nodeType !== 0);
@@ -156,8 +252,7 @@ describe('parseDefinition', () => {
         flowCode: 'demo_online',
         flowName: '在线表单流程',
         modelValue: 'MIMIC',
-        formCustom: 'Y',
-        formPath: '8801',
+        formBinding: { formId: '8801', formVersionId: 'v2', kind: 'ONLINE' },
         version: '1',
         isPublish: 0,
         nodeList: [],
@@ -171,8 +266,11 @@ describe('parseDefinition', () => {
       expect(document.id).toBe('1002');
       expect(document.flowCode).toBe('demo_online');
       expect(document.flowName).toBe('在线表单流程');
-      expect(document.formCustom).toBe('Y');
-      expect(document.formPath).toBe('8801');
+      expect(document.formBinding).toEqual({
+        formId: '8801',
+        formVersionId: 'v2',
+        kind: 'ONLINE',
+      });
       expect(document.version).toBe('1');
       expect(document.steps).toEqual([]);
       expect(document.startCode).toBe('start');
@@ -184,8 +282,9 @@ describe('parseDefinition', () => {
       const output = serializeDocument(parseDefinition(emptyDef()));
 
       expect(output.id).toBe('1002');
-      expect(output.formCustom).toBe('Y');
-      expect(output.formPath).toBe('8801');
+      expect(output.formBinding).toEqual(emptyDef().formBinding);
+      expect(output).not.toHaveProperty('formCustom');
+      expect(output).not.toHaveProperty('formPath');
       expect(output.nodeList.map((node) => node.nodeCode)).toEqual([
         'start',
         'apply',
@@ -193,18 +292,121 @@ describe('parseDefinition', () => {
       ]);
 
       const apply = output.nodeList.find((node) => node.nodeCode === 'apply')!;
-      expect(apply.formCustom).toBe('Y');
-      expect(apply.formPath).toBe('8801');
+      expect(apply.formBinding).toBeUndefined();
       expect(() => parseDefinition(output)).not.toThrow();
     });
 
     it('无 id 的空草稿不伪造主键', () => {
-      const document = parseDefinition({ modelValue: 'MIMIC', nodeList: [] });
+      const document = parseDefinition({
+        modelValue: 'MIMIC',
+        formBinding: null,
+        nodeList: [],
+      });
 
       expect(document.id).toBeNull();
       expect(document.flowCode).toBe('');
-      expect(document.formCustom).toBe('N');
-      expect(document.formPath).toBeUndefined();
+      expect(document.formBinding).toBeNull();
+    });
+
+    it('结构化绑定在无节点定义中归一并往返', () => {
+      const binding = {
+        formId: ' 8801 ',
+        formVersionId: ' v2 ',
+        kind: 'ONLINE' as const,
+      };
+      const document = parseDefinition(emptyDef({ formBinding: binding }));
+      expect(document.formBinding).toEqual({
+        formId: '8801',
+        formVersionId: 'v2',
+        kind: 'ONLINE',
+      });
+      expect(serializeDocument(document).formBinding).toEqual(
+        document.formBinding,
+      );
+      expect(
+        parseDefinition(emptyDef({ formBinding: { kind: 'NONE' } }))
+          .formBinding,
+      ).toBeNull();
+    });
+
+    it('非法结构化绑定直接阻断', () => {
+      expect(() =>
+        parseDefinition(
+          emptyDef({
+            formBinding: {
+              kind: 'ONLINE',
+              formId: '88',
+            } as unknown as DefJson['formBinding'],
+          }),
+        ),
+      ).toThrow(/formVersionId/);
+    });
+
+    it('表单绑定属性缺失时按无表单解析', () => {
+      const { formBinding: _formBinding, ...withoutBinding } = emptyDef();
+
+      const document = parseDefinition(withoutBinding as DefJson);
+
+      expect(document.formBinding).toBeNull();
+      expect(serializeDocument(document).formBinding).toBeNull();
+    });
+
+    it('定义级绑定缺失时阻断，不回退旧文本字段', () => {
+      const def = emptyDef();
+      const { formBinding: _formBinding, ...withoutBinding } = def;
+      expect(() =>
+        parseDefinition({
+          ...withoutBinding,
+          formCustom: 'Y',
+          formPath: '8801',
+        } as unknown as DefJson),
+      ).toThrow(/定义级表单绑定/);
+    });
+
+    it('业务绑定仅保存 route 并可往返', () => {
+      const document = parseDefinition(
+        emptyDef({
+          formBinding: { kind: 'BUSINESS', route: '/workflow/leave' },
+        }),
+      );
+      expect(document.formBinding).toEqual({
+        kind: 'BUSINESS',
+        route: '/workflow/leave',
+      });
+      expect(serializeDocument(document).formBinding).toEqual(
+        document.formBinding,
+      );
+    });
+
+    it('revision、状态、可编辑性与 FormDesign 原样往返', () => {
+      const formDesign = {
+        formId: '8801',
+        formVersionId: 'v2',
+        version: 2,
+        status: 0,
+        schema: { rule: [] },
+        formContentHash: 'sha256:abc',
+        formCode: 'leave',
+        formName: '请假',
+        categoryId: '10',
+      };
+      const document = parseDefinition(
+        emptyDef({
+          designRevision: '1866123456789012345',
+          definitionStatus: 'draft',
+          canEdit: true,
+          formDesign,
+        }),
+      );
+      expect(document.designRevision).toBe('1866123456789012345');
+      expect(document.definitionStatus).toBe('draft');
+      expect(document.canEdit).toBe(true);
+      expect(document.formDesign).toEqual(formDesign);
+      const output = serializeDocument(document);
+      expect(output.designRevision).toBe(document.designRevision);
+      expect(output.definitionStatus).toBe(document.definitionStatus);
+      expect(output.canEdit).toBe(document.canEdit);
+      expect(output.formDesign).toEqual(formDesign);
     });
   });
 });
@@ -293,7 +495,7 @@ describe('演示种子定义（demo_leave）按 MIMIC 解析', () => {
       flowCode: 'demo_leave',
       flowName: '请假流程',
       modelValue: 'MIMIC',
-      formPath: '/workflow/leave',
+      formBinding: { kind: 'BUSINESS', route: '/workflow/leave' },
       nodeList: [
         {
           nodeType: 0,
@@ -310,7 +512,7 @@ describe('演示种子定义（demo_leave）按 MIMIC 解析', () => {
           nodeName: '请假申请',
           permissionFlag: '${initiator}',
           nodeRatio: '0',
-          formPath: '/workflow/leave',
+          formBinding: { kind: 'BUSINESS', route: '/workflow/leave' },
           skipList: [
             { nowNodeCode: 'apply', nextNodeCode: 'manager', skipType: 'PASS' },
           ],

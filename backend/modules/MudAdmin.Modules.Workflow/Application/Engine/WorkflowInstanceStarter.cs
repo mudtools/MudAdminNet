@@ -1,6 +1,8 @@
 using System.Globalization;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -20,6 +22,7 @@ namespace MudAdmin.Modules.Workflow.Application.Engine;
 /// </summary>
 public sealed class WorkflowInstanceStarter(
     IFlowDefinitionRepository definitions,
+    WorkflowDefinitionStartGuard definitionGuard,
     IFlowEngineRepository runtime,
     WorkflowTaskWriter taskWriter,
     WorkflowNextTaskPlanner planner,
@@ -28,17 +31,19 @@ public sealed class WorkflowInstanceStarter(
     WorkflowListenerDispatcher listeners,
     WorkflowFormStartService formStarts,
     WorkflowTriggerInitiatorDirectory initiatorDirectory,
+    IWorkflowStartAuthorizer startAuthorizer,
     ICurrentUser currentUser,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IUnitOfWork unitOfWork)
 {
     /// <summary>业务表单发起入口；在线表单必须先经过共享表单准备管线。</summary>
     public Task<long> StartAsync(FlowStartBo bo, CancellationToken ct)
-        => StartCoreAsync(bo, null, ct);
+        => InTransactionAsync(() => StartCoreAsync(bo, null, ct), ct);
 
     /// <summary>在线表单发起（变量已由准备管线归一化）。</summary>
     public Task<long> StartPreparedAsync(FlowStartBo bo, WorkflowFormStartPreparation preparation,
         CancellationToken ct)
-        => StartCoreAsync(bo, preparation, ct);
+        => InTransactionAsync(() => StartCoreAsync(bo, preparation, ct), ct);
 
     /// <summary>
     /// 启动事件触发（对应源 <c>InsService.startByTimer</c>，定时启动与消息启动共用）：按等待行定位开始节点 →
@@ -50,7 +55,12 @@ public sealed class WorkflowInstanceStarter(
     /// </para>
     /// 返回新建实例 id；扫描路径下定义/节点已不可用（等待行被置 DEAD）时返回 null。
     /// </summary>
-    public async Task<long?> TryStartFromWaitAsync(long eventWaitId, string? businessId,
+    public Task<long?> TryStartFromWaitAsync(long eventWaitId, string? businessId,
+        IReadOnlyDictionary<string, object?>? extraVariables, bool advanceWait, CancellationToken ct)
+        => InTransactionAsync(() => TryStartFromWaitCoreAsync(eventWaitId, businessId, extraVariables,
+            advanceWait, ct), ct);
+
+    private async Task<long?> TryStartFromWaitCoreAsync(long eventWaitId, string? businessId,
         IReadOnlyDictionary<string, object?>? extraVariables, bool advanceWait, CancellationToken ct)
     {
         var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
@@ -73,22 +83,22 @@ public sealed class WorkflowInstanceStarter(
                 $"等待记录状态为[{WorkflowEventNames.StatusName(wait.Status)}]，只有待触发的记录可以补发!");
         }
 
-        var definition = wait.DefinitionId is { } definitionId
-            ? await definitions.GetAsync(definitionId, ct)
-            : null;
-        if (definition is null
-            || definition.IsPublish != WorkflowPublishStatus.Published
-            || definition.ActivityStatus != WorkflowActivityStatus.Active)
+        FlowDefinition definition;
+        try
+        {
+            definition = wait.DefinitionId is { } definitionId
+                ? await definitionGuard.EnsureAsync(definitionId, null, ct)
+                : throw new DomainException(WorkflowMessages.DefinitionNotFound);
+        }
+        catch (DomainException ex)
         {
             if (!advanceWait)
             {
-                throw new DomainException(definition is null
-                    ? WorkflowMessages.DefinitionNotFound
-                    : "流程定义未发布或已挂起，无法执行定时启动!");
+                throw;
             }
             wait.Status = WorkflowEventWaitStatus.Dead;
             wait.NextTriggerAt = null;
-            wait.LastError = "流程定义未发布或已挂起，停止定时启动";
+            wait.LastError = ex.Message;
             WorkflowEventWaitService.ClearEventLock(wait);
             await runtime.UpdateEventWaitAsync(wait, ct);
             return null;
@@ -169,7 +179,12 @@ public sealed class WorkflowInstanceStarter(
     /// 触发器发起（Webhook / 事件观察 / 定时触发共用）：外部触发没有登录申请人，
     /// 申请节点按 AUTO_PASS 留痕后直接流转到首个审批节点；发起人由触发器配置人（回退定义创建人）承担。
     /// </summary>
-    public async Task<long> StartFromTriggerAsync(FlowDefinition definition, string businessId,
+    public Task<long> StartFromTriggerAsync(FlowDefinition definition, string businessId,
+        IReadOnlyDictionary<string, object?>? variables, long initiatorId, string sourceLabel, CancellationToken ct)
+        => InTransactionAsync(() => StartFromTriggerCoreAsync(definition, businessId, variables,
+            initiatorId, sourceLabel, ct), ct);
+
+    private async Task<long> StartFromTriggerCoreAsync(FlowDefinition definition, string businessId,
         IReadOnlyDictionary<string, object?>? variables, long initiatorId, string sourceLabel, CancellationToken ct)
     {
         using var activity = WorkflowTelemetry.StartActivity("workflow.instance.trigger_start", businessId);
@@ -181,11 +196,7 @@ public sealed class WorkflowInstanceStarter(
         {
             throw new DomainException("触发器发起人无效，请检查触发器配置");
         }
-        if (definition.IsPublish != WorkflowPublishStatus.Published
-            || definition.ActivityStatus != WorkflowActivityStatus.Active)
-        {
-            throw new DomainException("流程定义未发布或已挂起，无法由触发器发起!");
-        }
+        definition = await definitionGuard.EnsureAsync(definition.Id, null, ct);
 
         var nodes = await definitions.GetNodesAsync(definition.Id, ct);
         var skips = await definitions.GetSkipsAsync(definition.Id, ct);
@@ -204,6 +215,26 @@ public sealed class WorkflowInstanceStarter(
         return instanceId;
     }
 
+    private async Task<T> InTransactionAsync<T>(Func<Task<T>> operation, CancellationToken ct)
+    {
+        if (unitOfWork.Depth > 0)
+        {
+            return await operation();
+        }
+        await unitOfWork.BeginAsync(ct);
+        try
+        {
+            var result = await operation();
+            await unitOfWork.CommitAsync(ct);
+            return result;
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(ct);
+            throw;
+        }
+    }
+
     private async Task<long> StartCoreAsync(FlowStartBo bo, WorkflowFormStartPreparation? preparation,
         CancellationToken ct)
     {
@@ -214,14 +245,7 @@ public sealed class WorkflowInstanceStarter(
         }
 
         var definition = await ResolveDefinitionAsync(bo, ct);
-        if (definition.IsPublish != WorkflowPublishStatus.Published)
-        {
-            throw new DomainException("流程定义未发布，不能发起!");
-        }
-        if (definition.ActivityStatus != WorkflowActivityStatus.Active)
-        {
-            throw new DomainException("流程定义已挂起，不允许发起!");
-        }
+        await startAuthorizer.EnsureCanStartAsync(definition.Id, ct);
 
         // 同一业务单据不允许并行存在多个未结束实例（撤回/作废/终止/完成后可重新发起）
         var existing = await runtime.GetInstanceByBusinessIdAsync(bo.BusinessId!, ct);
@@ -241,8 +265,9 @@ public sealed class WorkflowInstanceStarter(
         {
             if (preparation is null
                 || preparation.Form.Id != binding.FormId
+                || preparation.Version.Id != binding.FormVersionId
                 || preparation.Version.FormId != binding.FormId
-                || preparation.Version.IsPublish != FlowFormVersionRecord.Published)
+                || preparation.Version.IsPublish is not (FlowFormVersionRecord.Published or FlowFormVersionRecord.Invalid))
             {
                 throw new DomainException("在线表单流程必须通过在线表单发起接口提交");
             }
@@ -339,19 +364,13 @@ public sealed class WorkflowInstanceStarter(
     {
         if (bo.DefinitionId is { } definitionId)
         {
-            return await definitions.GetAsync(definitionId, ct)
-                   ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
+            return await definitionGuard.EnsureAsync(definitionId, bo.ExpectedRevision, ct);
         }
         if (string.IsNullOrWhiteSpace(bo.FlowCode))
         {
             throw new DomainException("流程编码与流程定义id不能同时为空");
         }
-
-        var siblings = await definitions.GetByFlowCodeAsync(bo.FlowCode!, ct);
-        return siblings.Where(item => item.IsPublish == WorkflowPublishStatus.Published)
-                   .OrderByDescending(item => item.Id)
-                   .FirstOrDefault()
-               ?? throw new DomainException($"流程【{bo.FlowCode}】未发布，无法发起!");
+        return await definitionGuard.EnsureByFlowCodeAsync(bo.FlowCode!, bo.ExpectedRevision, ct);
     }
 
     private static Dictionary<string, object?> BuildAutoStartVariables(FlowNode startNode,

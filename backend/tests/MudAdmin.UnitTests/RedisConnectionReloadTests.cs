@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Caching.Redis;
 using MudAdmin.SharedKernel.Options;
 
@@ -25,12 +26,13 @@ public sealed class RedisConnectionReloadTests
     {
         var (first, firstState) = CreateStub("first");
         var (second, secondState) = CreateStub("second");
-        var multiplexer = LazyConnection.Create(() => first);
+        var multiplexer = LazyConnection.Create(() => new LazyConnection.LazyConnectionTarget(first, 0));
 
         _ = multiplexer.GetSubscriber();
         Assert.True(firstState.Invoked);
 
-        Assert.True(LazyConnection.TryReload(multiplexer, () => second, TimeSpan.Zero));
+        Assert.True(LazyConnection.TryReload(multiplexer,
+            new LazyConnection.LazyConnectionTarget(second, 1), TimeSpan.Zero));
         Assert.True(firstState.Disposed);
 
         // 换工厂后下一次访问必须落到新连接（旧连接已释放，仍指旧连接会直接失败）
@@ -52,6 +54,146 @@ public sealed class RedisConnectionReloadTests
         Assert.False(await reloader.ReloadAsync());
     }
 
+    [Fact]
+    public async Task 热替换应建连并探活同一目标快照()
+    {
+        var current = new RedisOptions { Configuration = "first:6379", Database = 1 };
+        var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
+        monitor.CurrentValue.Returns(_ => current);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var connection = CreateConnection();
+        RedisOptions? captured = null;
+        using var reloader = new RedisConnectionReloader(monitor, services,
+            NullLogger<RedisConnectionReloader>.Instance, options =>
+            {
+                captured = options;
+                return connection.Connection;
+            });
+
+        Assert.True(await reloader.ReloadAsync());
+
+        Assert.NotNull(captured);
+        Assert.Equal(1, captured.Database);
+        Assert.Equal([1], connection.State.PingedDatabases);
+        Assert.Same(connection.Database, LazyConnection.GetDatabase(reloader.Connection, 99));
+    }
+
+    [Fact]
+    public async Task 配置在建连期间变化时不应记录错误目标()
+    {
+        var current = new RedisOptions { Configuration = "first:6379", Database = 1 };
+        var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
+        monitor.CurrentValue.Returns(_ => current);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var first = CreateConnection();
+        var second = CreateConnection();
+        using var reloader = new RedisConnectionReloader(monitor, services,
+            NullLogger<RedisConnectionReloader>.Instance, options =>
+            {
+                if (options.Database == 1)
+                {
+                    current = new RedisOptions { Configuration = "second:6379", Database = 2 };
+                    return first.Connection;
+                }
+
+                return second.Connection;
+            });
+
+        Assert.False(await reloader.ReloadAsync());
+        Assert.Equal([1], first.State.PingedDatabases);
+        Assert.Same(first.Database, LazyConnection.GetDatabase(reloader.Connection, 99));
+
+        Assert.True(await reloader.ReloadAsync());
+        Assert.Equal([2], second.State.PingedDatabases);
+        Assert.Same(second.Database, LazyConnection.GetDatabase(reloader.Connection, 99));
+    }
+
+    [Fact]
+    public async Task 新连接探活失败时应保留旧连接并释放未采用的连接()
+    {
+        var current = new RedisOptions { Configuration = "first:6379", Database = 0 };
+        var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
+        monitor.CurrentValue.Returns(_ => current);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var first = CreateConnection();
+        var second = CreateConnection();
+        second.Database.PingAsync(Arg.Any<CommandFlags>())
+            .Returns<Task<TimeSpan>>(_ => throw new InvalidOperationException("test"));
+        using var reloader = new RedisConnectionReloader(monitor, services,
+            NullLogger<RedisConnectionReloader>.Instance, options =>
+                options.Database == 0 ? first.Connection : second.Connection);
+        _ = LazyConnection.GetDatabase(reloader.Connection, 0);
+
+        current = new RedisOptions { Configuration = "second:6379", Database = 1 };
+        Assert.False(await reloader.ReloadAsync());
+
+        Assert.Same(first.Database, LazyConnection.GetDatabase(reloader.Connection, 0));
+        second.Connection.Received(1).Dispose();
+    }
+
+    [Fact]
+    public async Task 重连处理器失败后同配置重试应只补处理器不重复建连()
+    {
+        var current = new RedisOptions { Configuration = "first:6379", Database = 0 };
+        var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
+        monitor.CurrentValue.Returns(_ => current);
+        var handler = Substitute.For<IRedisReconnectHandler>();
+        handler.OnRedisReconnectedAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        using var services = new ServiceCollection().AddSingleton(handler).BuildServiceProvider();
+        var connections = new Queue<IConnectionMultiplexer>();
+        for (var i = 0; i < 2; i++)
+        {
+            connections.Enqueue(CreateConnection().Connection);
+        }
+        var connectCalls = 0;
+        using var reloader = new RedisConnectionReloader(monitor, services,
+            NullLogger<RedisConnectionReloader>.Instance, _ =>
+            {
+                connectCalls++;
+                return connections.Dequeue();
+            });
+
+        Assert.True(await reloader.ReloadAsync());
+        current = new RedisOptions { Configuration = "second:6379", Database = 1 };
+        handler.OnRedisReconnectedAsync(Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new InvalidOperationException("test"));
+        Assert.False(await reloader.ReloadAsync());
+        handler.OnRedisReconnectedAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        Assert.True(await reloader.ReloadAsync());
+        Assert.True(await reloader.ReloadAsync());
+
+        Assert.Equal(2, connectCalls);
+        Assert.Empty(connections);
+        await handler.Received(3).OnRedisReconnectedAsync(Arg.Any<CancellationToken>());
+    }
+
+    private static (IConnectionMultiplexer Connection, IDatabase Database, ConnectionState State)
+        CreateConnection()
+    {
+        var state = new ConnectionState();
+        var database = Substitute.For<IDatabase>();
+        database.PingAsync(Arg.Any<CommandFlags>()).Returns(_ =>
+        {
+            state.PingedDatabases.Add(state.LastDatabase);
+            return Task.FromResult(TimeSpan.Zero);
+        });
+        var connection = Substitute.For<IConnectionMultiplexer>();
+        connection.GetDatabase(Arg.Any<int>()).Returns(call =>
+        {
+            state.LastDatabase = call.Arg<int>();
+            return database;
+        });
+        return (connection, database, state);
+    }
+
+    private sealed class ConnectionState
+    {
+        public int LastDatabase { get; set; }
+
+        public List<int> PingedDatabases { get; } = [];
+    }
     private static (IConnectionMultiplexer Multiplexer, StubState State) CreateStub(string name)
     {
         var state = new StubState { Name = name };

@@ -22,7 +22,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 public sealed class FlowSpelController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询表达式列表（GET /workflow/spel/list）</summary>
-    [OperLog("流程spel表达式定义", BusinessType.Other, Action = "查询表达式列表", Target = "表达式")]
+    [OperLog("流程spel表达式定义", BusinessType.Query, Action = "查询表达式列表", Target = "表达式")]
     [HttpGet("list")]
     [RequirePermission("workflow:spel:list")]
     public async Task<R<PageResult<FlowSpelVo>>> List([FromQuery] FlowSpelBo spel, [FromQuery] PageQuery page,
@@ -31,7 +31,7 @@ public sealed class FlowSpelController(IMediator mediator) : ControllerBase
             spel.MethodParams, spel.ViewSpel, spel.Status, spel.Remark, keyword), ct));
 
     /// <summary>获取表达式详情（GET /workflow/spel/{id}）</summary>
-    [OperLog("流程spel表达式定义", BusinessType.Other, Action = "查询表达式详情", Target = "表达式", TargetRouteKey = "id")]
+    [OperLog("流程spel表达式定义", BusinessType.Query, Action = "查询表达式详情", Target = "表达式", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:spel:query")]
     public async Task<R<FlowSpelVo?>> GetInfo(long id, CancellationToken ct)

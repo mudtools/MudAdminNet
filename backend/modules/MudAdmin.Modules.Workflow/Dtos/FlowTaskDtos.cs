@@ -128,6 +128,9 @@ public class FlowTaskVo
 /// <summary>流程任务查询条件（对应源 FlowTaskBo；beginTime/endTime 由 params[beginTime] 绑定）</summary>
 public class FlowTaskBo
 {
+    /// <summary>关键字（模糊匹配流程名称/编码、业务编码/标题、当前节点名称）</summary>
+    public string? Keyword { get; set; }
+
     /// <summary>节点名称</summary>
     public string? NodeName { get; set; }
 

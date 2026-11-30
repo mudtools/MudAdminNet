@@ -17,8 +17,11 @@ public interface ISysMenuReader
     /// <summary>是否存在子菜单（源 hasChildByMenuId）</summary>
     Task<long> CountChildrenAsync(long menuId, CancellationToken ct = default);
 
-    /// <summary>给定菜单ID中实际存在（未删除）的数量（W7/B5：角色菜单授权存在性校验）</summary>
-    Task<long> CountExistingAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default);
+    /// <summary>
+    /// 给定菜单ID中实际存在（未删除）且属于指定域的数量。
+    /// 用于角色按域授权时的存在性与域一致性校验（跨域提交必须拒绝）。
+    /// </summary>
+    Task<long> CountInDomainAsync(string domain, IReadOnlyCollection<long> menuIds, CancellationToken ct = default);
 
     /// <summary>给定集合之外是否仍有子菜单（源 hasChildByMenuId(Collection)：父在集合内则不算）</summary>
     Task<long> CountChildrenOutsideAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default);
@@ -39,7 +42,8 @@ public interface ISysMenuReader
 
     /// <summary>
     /// 角色已授权菜单ID（源 selectMenuListByRoleId：角色须正常；menuCheckStrictly=true 时剔除作为父节点的中间项）。
+    /// domain 非空时只返回该域菜单，供按域授权弹窗回显。
     /// </summary>
-    Task<IReadOnlyList<long>> GetRoleMenuIdsAsync(long roleId, bool menuCheckStrictly,
+    Task<IReadOnlyList<long>> GetRoleMenuIdsAsync(long roleId, bool menuCheckStrictly, string? domain,
         CancellationToken ct = default);
 }

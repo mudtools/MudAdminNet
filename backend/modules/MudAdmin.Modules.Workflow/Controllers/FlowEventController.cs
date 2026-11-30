@@ -25,7 +25,7 @@ public sealed class FlowEventController(IMediator mediator) : ControllerBase
     /// 与运维页 GET /workflow/eventWait/list 同源数据，统一使用事件等待权限码，
     /// 避免"有实例查看权限即可读事件等待"的权限错位。
     /// </summary>
-    [OperLog("流程事件", BusinessType.Other, Action = "查询等待事件", Target = "流程事件")]
+    [OperLog("流程事件", BusinessType.Query, Action = "查询等待事件", Target = "流程事件")]
     [HttpGet("wait/list")]
     [RequirePermission("workflow:eventWait:list")]
     public async Task<R<PageResult<FlowEventWaitVo>>> List([FromQuery] long? instanceId,

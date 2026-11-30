@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -33,8 +34,10 @@ public sealed class GetDesignerDefinitionQueryHandler(
             defJson = new DefJson
             {
                 ModelValue = WorkflowConstants.DesignerModelMimic,
-                FormCustom = "N",
-                IsPublish = null
+                IsPublish = WorkflowPublishStatus.Unpublished,
+                DefinitionStatus = WorkflowPublishStatus.Unpublished,
+                CanEdit = true,
+                DesignRevision = "0"
             };
         }
         else
@@ -54,7 +57,16 @@ public sealed class GetDesignerDefinitionQueryHandler(
                 .ToListAsync(cancellationToken);
 
             defJson = FlowDefinitionJson.FromEntities(definition, nodes, skips);
-            defJson.IsPublish = null;
+            var binding = WorkflowFormBinding.ResolveForStart(WorkflowPath.ResolveApplyNode(nodes, skips));
+            if (binding.IsOnline && binding.FormId is { } formId && binding.FormVersionId is { } versionId)
+            {
+                var form = await forms.GetAsync(formId, cancellationToken);
+                var version = await forms.GetVersionAsync(versionId, cancellationToken);
+                if (form is not null && version is not null && version.FormId == form.Id)
+                {
+                    defJson.FormDesign = WorkflowFormDesignMapper.Map(form, version);
+                }
+            }
         }
 
         var categories = await fsql.Select<FlowCategory>()

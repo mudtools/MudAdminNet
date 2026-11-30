@@ -55,9 +55,16 @@ public sealed partial class RedisPubSub(IConnectionMultiplexer connection, ILogg
     /// <summary>连接已替换：丢弃旧订阅器并按登记表重新订阅。</summary>
     public Task OnRedisReconnectedAsync(CancellationToken ct)
     {
+        ISubscriber? previous;
         lock (_gate)
         {
+            previous = _subscriber;
             _subscriber = null;
+        }
+
+        if (previous is not null)
+        {
+            previous.UnsubscribeAll();
         }
 
         foreach (var channel in _subscriptions.Keys)
@@ -75,7 +82,10 @@ public sealed partial class RedisPubSub(IConnectionMultiplexer connection, ILogg
             return;
         }
 
-        Subscriber.Subscribe(RedisChannel.Literal(channel), (_, value) => Dispatch(channel, subscription, value));
+        var subscriber = Subscriber;
+        var redisChannel = RedisChannel.Literal(channel);
+        subscriber.Unsubscribe(redisChannel);
+        subscriber.Subscribe(redisChannel, (_, value) => Dispatch(channel, subscription, value));
     }
 
     private void Dispatch(string channel, Subscription subscription, RedisValue value)

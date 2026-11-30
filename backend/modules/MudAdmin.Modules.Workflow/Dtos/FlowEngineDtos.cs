@@ -9,6 +9,9 @@ public class FlowStartBo
     /// <summary>流程定义 id（指定版本时使用）</summary>
     public long? DefinitionId { get; set; }
 
+    /// <summary>发起页加载到的设计修订号，过期时拒绝发起</summary>
+    public string? ExpectedRevision { get; set; }
+
     /// <summary>业务 id（业务表主键字符串）</summary>
     public string? BusinessId { get; set; }
 
@@ -258,6 +261,19 @@ public class FlowCopyUserBo
 
     /// <summary>用户昵称（前端 nickName）</summary>
     public string? NickName { get; set; }
+}
+
+/// <summary>业务发起页只读上下文：最新已发布且激活的定义及其设计修订号</summary>
+public sealed class FlowStartContextVo
+{
+    /// <summary>流程定义 id</summary>
+    public long DefinitionId { get; set; }
+
+    /// <summary>设计修订号（全局 JSON 按字符串传输，提交时原样回传）</summary>
+    public string DesignRevision { get; set; } = "0";
+
+    /// <summary>流程编码</summary>
+    public string FlowCode { get; set; } = string.Empty;
 }
 
 /// <summary>发起流程返回（源 StartProcessReturnDTO：流程实例 id + 首个待办 id）</summary>

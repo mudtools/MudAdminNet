@@ -2,6 +2,8 @@ using System.Collections;
 using System.Globalization;
 using System.Text.Json;
 
+using MudAdmin.Modules.Workflow.Domain.Conditions;
+
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>办理人类型（对应源 TaskAssigneeEnum：用户/角色/部门/岗位/SpEL 表达式）</summary>
@@ -32,7 +34,13 @@ public enum WorkflowAssigneeType
     LevelDept,
 
     /// <summary>汇报线逐级上级（level:manager:起..止|*）</summary>
-    LevelManager
+    LevelManager,
+
+    /// <summary>表单人员字段（storageId 前缀 formUser: 后跟 formData 路径）</summary>
+    FormUser,
+
+    /// <summary>表单部门字段（storageId 前缀 formDept: 后跟 formData 路径）</summary>
+    FormDept
 }
 
 /// <summary>逐级审批层级范围（起止均为 1 基；End 为 null 表示直到链路尽头）</summary>
@@ -72,6 +80,12 @@ public static class WorkflowAssigneeStorage
 
     /// <summary>汇报线逐级上级前缀（后接 起..止 或 起..*）</summary>
     public const string LevelManagerPrefix = "level:manager:";
+
+    /// <summary>表单人员字段前缀（后接 formData 路径）</summary>
+    public const string FormUserPrefix = "formUser:";
+
+    /// <summary>表单部门字段前缀（后接 formData 路径）</summary>
+    public const string FormDeptPrefix = "formDept:";
 
     /// <summary>层级上限（防误配超长链路）</summary>
     public const int MaxLevel = 99;
@@ -121,6 +135,14 @@ public static class WorkflowAssigneeStorage
         if (storageId.StartsWith(LevelManagerPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return (WorkflowAssigneeType.LevelManager, storageId[LevelManagerPrefix.Length..]);
+        }
+        if (storageId.StartsWith(FormUserPrefix, StringComparison.Ordinal))
+        {
+            return (WorkflowAssigneeType.FormUser, storageId[FormUserPrefix.Length..]);
+        }
+        if (storageId.StartsWith(FormDeptPrefix, StringComparison.Ordinal))
+        {
+            return (WorkflowAssigneeType.FormDept, storageId[FormDeptPrefix.Length..]);
         }
         return (WorkflowAssigneeType.User, storageId);
     }
@@ -191,6 +213,14 @@ public static class WorkflowAssigneeStorage
                 case WorkflowAssigneeType.LevelDept:
                 case WorkflowAssigneeType.LevelManager:
                     ParseLevel(assignee.Key);
+                    break;
+                case WorkflowAssigneeType.FormUser:
+                case WorkflowAssigneeType.FormDept:
+                    if (!WorkflowConditionPath.TryParseFormData(assignee.Key, out _))
+                    {
+                        throw new DomainException(
+                            $"表单办理人字段[{assignee.Key}]必须是 formData.* 路径");
+                    }
                     break;
                 default:
                     if (!long.TryParse(assignee.Key, out var id) || id <= 0)

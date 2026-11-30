@@ -34,17 +34,17 @@ const items = computed<DescriptionsProps['items']>(() => {
     {
       key: 'type',
       label: '请假类型',
-      children: getLeaveTypeLabel(value.leaveType),
+      content: getLeaveTypeLabel(value.leaveType),
     },
     {
       key: 'range',
       label: '请假日期',
-      children: `${value.startDate} 至 ${value.endDate}`,
+      content: `${value.startDate} 至 ${value.endDate}`,
     },
-    { key: 'days', label: '请假天数', children: `${value.leaveDays} 天` },
-    { key: 'reason', label: '请假事由', children: value.remark || '—' },
-    { key: 'code', label: '申请编号', children: value.applyCode || '—' },
-    { key: 'status', label: '状态', children: value.status ?? '—' },
+    { key: 'days', label: '请假天数', content: `${value.leaveDays} 天` },
+    { key: 'reason', label: '请假事由', content: value.remark || '—' },
+    { key: 'code', label: '申请编号', content: value.applyCode || '—' },
+    { key: 'status', label: '状态', content: value.status ?? '—' },
   ];
 });
 

@@ -3,6 +3,20 @@
 
 var builder = DistributedApplication.CreateBuilder(args);
 
+// 本地依赖模式（--LocalDependencies true）：不拉起容器，直接启动 Api。
+// 数据库用安装向导创建的 SQLite 文件，缓存连接本机 Redis；安装完成后热加载生效。
+if (string.Equals(builder.Configuration["LocalDependencies"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    // 不启用启动配置文件（避免 Aspire 在 5000 端口再建代理，与应用自身 Url 绑定冲突），
+    // 仅由应用 appsettings 固定监听 http://localhost:5000。
+    builder.AddProject<Projects.MudAdmin_Api>("api", launchProfileName: null)
+        .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Local")
+        .WithEnvironment("Auth__CaptchaEnabled", "false");
+
+    builder.Build().Run();
+    return;
+}
+
 // —— 依赖组件 ——
 var mysql = builder.AddMySql("mysql")
     .WithImageTag("8.4")

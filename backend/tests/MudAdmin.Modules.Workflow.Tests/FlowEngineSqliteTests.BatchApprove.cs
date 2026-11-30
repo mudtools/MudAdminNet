@@ -107,7 +107,7 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await fsql.Update<FlowTask>()
             .Where(a => a.Id == applyTask.Id)
-            .Set(a => a.FormBinding, "{\"kind\":\"ONLINE\",\"formId\":1}")
+            .Set(a => a.FormBinding, WorkflowFormBinding.Online(1, 11).ToStorageJson())
             .ExecuteAffrowsAsync();
 
         var result = await handler.Handle(new BatchApproveFlowTasksCommand(new FlowBatchApproveBo

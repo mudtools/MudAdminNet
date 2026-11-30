@@ -112,7 +112,12 @@ async function open(message: MobileMessage) {
     }
   }
   const link = mobileDeepLink(message.path);
-  if (link) void router.push(link);
+  if (link) {
+    void router.push(link);
+    return;
+  }
+  // 后端站内信落的是 PC 菜单路径，APP 未登记映射时不静默失败，给出可解释提示
+  if (message.path) showToast('该消息在当前端不可打开');
 }
 
 const removeChanged = events.on('messages:changed', () => void load(true));

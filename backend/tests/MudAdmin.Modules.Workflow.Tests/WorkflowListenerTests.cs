@@ -10,7 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Listeners;
@@ -42,7 +44,8 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
             {
                 ["FreeSql:Provider"] = "sqlite",
                 ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
-                ["Encryption:Enabled"] = "false"
+                ["Encryption:Enabled"] = "false",
+                ["Workflow:StartScope:UnconfiguredPolicy"] = WorkflowStartScopeOptions.Everyone
             })
             .Build();
 
@@ -67,6 +70,8 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
 
         var raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
         raw.CodeFirst.SyncStructure<FlowDefinition>();
+        raw.CodeFirst.SyncStructure<FlowCategory>();
+        raw.CodeFirst.SyncStructure<FlowStartScope>();
         raw.CodeFirst.SyncStructure<FlowNode>();
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();
@@ -74,6 +79,9 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowTaskUser>();
         raw.CodeFirst.SyncStructure<FlowHisTask>();
         raw.CodeFirst.SyncStructure<FlowEventWait>();
+raw.CodeFirst.SyncStructure<SysUser>();
+        raw.CodeFirst.SyncStructure<FlowToken>();
+        raw.CodeFirst.SyncStructure<FlowCc>();
 
         Seed(raw);
         return Task.CompletedTask;
@@ -103,6 +111,14 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     /// </summary>
     private static void Seed(IFreeSql raw)
     {
+        raw.Insert(new SysUser
+        {
+            UserId = Initiator,
+            UserName = "listener_user",
+            NickName = "监听器发起人",
+            Status = SystemConstants.Normal,
+            DelFlag = "0"
+        }).ExecuteAffrows();
         raw.Insert(new List<FlowDefinition>
         {
             new()

@@ -52,7 +52,6 @@ const approvalStep: FlowStep = {
   name: '经理审批',
   permissionFlag: ['role:1'],
   collaborativeWay: 'or',
-  formCustom: 'N',
 };
 
 const branchStep: FlowStep = {
@@ -71,7 +70,6 @@ const branchStep: FlowStep = {
           name: '财务审批',
           permissionFlag: ['role:2'],
           collaborativeWay: 'or',
-          formCustom: 'N',
         },
       ],
     },

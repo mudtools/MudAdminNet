@@ -2,12 +2,20 @@ namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
 /// 操作日志采集策略（配置节 <c>Logs:OperLog</c>）。
-/// 只影响「采集什么、留多少」，不决定「是否记录」——后者由 [OperLog] 标记与请求方法决定。
+/// 除 <see cref="RecordQueries"/> 外只影响「采集什么、留多少」，不决定「是否记录」；
+/// 是否记录由 [OperLog] 标记、请求方法与 <see cref="RecordQueries"/> 共同决定。
 /// </summary>
 public sealed class OperLogOptions
 {
     /// <summary>配置节名</summary>
     public const string SectionName = "Logs:OperLog";
+
+    /// <summary>
+    /// 是否记录只读查询（GET/HEAD/OPTIONS 与 <c>BusinessType.Query</c>）。
+    /// 默认 false：审计只保留写操作，避免页面每次刷新产生多条查询日志、把 180 天表撑大；
+    /// 需要「谁查了什么」的合规场景再置 true（查询日志量随访问量线性增长）。
+    /// </summary>
+    public bool RecordQueries { get; set; }
 
     /// <summary>响应体采集总开关；false 时任何端点都不记录 json_result</summary>
     public bool CaptureResponse { get; set; } = true;

@@ -1525,7 +1525,8 @@
     },
     "GET /system/menu/roleMenuTreeselect/{roleId}": {
       "parameters": [
-        "path:roleId"
+        "path:roleId",
+        "query:domain"
       ],
       "requestBodies": [],
       "responses": [
@@ -1745,10 +1746,8 @@
       "parameters": [
         "query:DataScope",
         "query:DeptCheckStrictly",
-        "query:DeptIds",
         "query:IsAsc",
         "query:MenuCheckStrictly",
-        "query:MenuIds",
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
@@ -2058,6 +2057,15 @@
         "200"
       ]
     },
+    "GET /workflow/category/{categoryId}/start-scope": {
+      "parameters": [
+        "path:categoryId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/connectors/list": {
       "parameters": [
         "query:IsAsc",
@@ -2101,11 +2109,14 @@
     "GET /workflow/definition/list": {
       "parameters": [
         "query:Category",
+        "query:ExpectedRevision",
         "query:Ext",
         "query:FlowCode",
         "query:FlowName",
-        "query:FormCustom",
-        "query:FormPath",
+        "query:FormBinding.FormId",
+        "query:FormBinding.FormVersionId",
+        "query:FormBinding.Kind",
+        "query:FormBinding.Route",
         "query:Id",
         "query:IsAsc",
         "query:ListenerPath",
@@ -2124,11 +2135,14 @@
     "GET /workflow/definition/unPublishList": {
       "parameters": [
         "query:Category",
+        "query:ExpectedRevision",
         "query:Ext",
         "query:FlowCode",
         "query:FlowName",
-        "query:FormCustom",
-        "query:FormPath",
+        "query:FormBinding.FormId",
+        "query:FormBinding.FormVersionId",
+        "query:FormBinding.Kind",
+        "query:FormBinding.Route",
         "query:Id",
         "query:IsAsc",
         "query:ListenerPath",
@@ -2154,6 +2168,15 @@
       ]
     },
     "GET /workflow/definition/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/definition/{id}/start-scope": {
       "parameters": [
         "path:id"
       ],
@@ -2449,6 +2472,15 @@
         "200"
       ]
     },
+    "GET /workflow/form/startable/{definitionId}/preview": {
+      "parameters": [
+        "path:definitionId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/form/{id}": {
       "parameters": [
         "path:id"
@@ -2489,7 +2521,8 @@
     },
     "GET /workflow/form/{id}/fields": {
       "parameters": [
-        "path:id"
+        "path:id",
+        "query:versionId"
       ],
       "requestBodies": [],
       "responses": [
@@ -2499,6 +2532,16 @@
     "GET /workflow/form/{id}/references": {
       "parameters": [
         "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/{id}/version/{versionId}": {
+      "parameters": [
+        "path:id",
+        "path:versionId"
       ],
       "requestBodies": [],
       "responses": [
@@ -2640,6 +2683,7 @@
       "parameters": [
         "query:EndDate",
         "query:EndLeaveDays",
+        "query:ExpectedRevision",
         "query:Id",
         "query:IsAsc",
         "query:Keyword",
@@ -2794,6 +2838,7 @@
         "query:FlowStatus",
         "query:InstanceId",
         "query:IsAsc",
+        "query:Keyword",
         "query:NodeName",
         "query:OrderByColumn",
         "query:PageNum",
@@ -2817,6 +2862,7 @@
         "query:FlowStatus",
         "query:InstanceId",
         "query:IsAsc",
+        "query:Keyword",
         "query:NodeName",
         "query:OrderByColumn",
         "query:PageNum",
@@ -2840,6 +2886,7 @@
         "query:FlowStatus",
         "query:InstanceId",
         "query:IsAsc",
+        "query:Keyword",
         "query:NodeName",
         "query:OrderByColumn",
         "query:PageNum",
@@ -2863,6 +2910,7 @@
         "query:FlowStatus",
         "query:InstanceId",
         "query:IsAsc",
+        "query:Keyword",
         "query:NodeName",
         "query:OrderByColumn",
         "query:PageNum",
@@ -2886,12 +2934,22 @@
         "query:FlowStatus",
         "query:InstanceId",
         "query:IsAsc",
+        "query:Keyword",
         "query:NodeName",
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
         "query:params[beginTime]",
         "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/task/startContext/{flowCode}": {
+      "parameters": [
+        "path:flowCode"
       ],
       "requestBodies": [],
       "responses": [
@@ -3657,6 +3715,13 @@
         "200"
       ]
     },
+    "POST /system/module-seed/demo-data": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/module-seed/sync": {
       "parameters": [],
       "requestBodies": [],
@@ -3773,9 +3838,7 @@
       "parameters": [
         "query:DataScope",
         "query:DeptCheckStrictly",
-        "query:DeptIds",
         "query:MenuCheckStrictly",
-        "query:MenuIds",
         "query:Remark",
         "query:RoleId",
         "query:RoleKey",
@@ -3796,9 +3859,7 @@
       "parameters": [
         "query:DataScope",
         "query:DeptCheckStrictly",
-        "query:DeptIds",
         "query:MenuCheckStrictly",
-        "query:MenuIds",
         "query:Remark",
         "query:RoleId",
         "query:RoleKey",
@@ -4074,9 +4135,18 @@
       ]
     },
     "POST /workflow/designer/save-json": {
-      "parameters": [
-        "header:onlyNodeSkip"
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
       ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/designer/validate": {
+      "parameters": [],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -4282,6 +4352,7 @@
       "parameters": [
         "query:EndDate",
         "query:EndLeaveDays",
+        "query:ExpectedRevision",
         "query:Id",
         "query:Keyword",
         "query:LeaveDays",
@@ -4906,7 +4977,18 @@
         "200"
       ]
     },
-    "PUT /system/role/permission": {
+    "PUT /system/role/data-scope": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/role/menus": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -5018,6 +5100,19 @@
         "200"
       ]
     },
+    "PUT /workflow/category/{categoryId}/start-scope": {
+      "parameters": [
+        "path:categoryId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /workflow/connectors": {
       "parameters": [],
       "requestBodies": [
@@ -5054,7 +5149,11 @@
       "parameters": [
         "path:id"
       ],
-      "requestBodies": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -5063,7 +5162,24 @@
       "parameters": [
         "path:id"
       ],
-      "requestBodies": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /workflow/definition/{id}/start-scope": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -5565,10 +5681,16 @@
       "flowName": "string?",
       "modelValue": "string?",
       "category": "string?",
+      "icon": "string?",
+      "color": "string?",
+      "description": "string?",
       "version": "string?",
       "isPublish": "union(integer|string)?",
-      "formCustom": "string?",
-      "formPath": "string?",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
+      "designRevision": "string?",
+      "definitionStatus": "union(integer|string)?",
+      "canEdit": "boolean?",
+      "formDesign": "oneOf($ref:WorkflowFormDesignVo|null)",
       "listenerType": "string?",
       "listenerPath": "string?",
       "ext": "string?",
@@ -5581,6 +5703,48 @@
       "categoryList": "array<$ref:TreeVo>?",
       "formPathList": "array<$ref:TreeVo>?",
       "topText": "string?"
+    },
+    "DemoDataResultVo": {
+      "depts": "union(integer|string)",
+      "posts": "union(integer|string)",
+      "roles": "union(integer|string)",
+      "billRules": "union(integer|string)",
+      "users": "union(integer|string)",
+      "menuInserted": "union(integer|string)",
+      "dictTypeInserted": "union(integer|string)",
+      "dictDataInserted": "union(integer|string)",
+      "roleMenuInserted": "union(integer|string)",
+      "alreadyInstalled": "boolean",
+      "messages": "array<string>"
+    },
+    "DesignerSaveBo": {
+      "expectedRevision": "string?",
+      "definition": "$ref:DefJson",
+      "form": "$ref:DesignerSaveFormBo"
+    },
+    "DesignerSaveFormBo": {
+      "mode": "string",
+      "formId": "string?",
+      "formVersionId": "string?",
+      "schema": "string?",
+      "route": "string?",
+      "descriptor": "oneOf($ref:JsonElement|null)",
+      "expectedFormContentHash": "string?",
+      "formCode": "string?",
+      "formName": "string?",
+      "categoryId": "string?"
+    },
+    "DesignerSaveVo": {
+      "definitionId": "string",
+      "revision": "string",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
+      "formVersionId": "string?",
+      "formContentHash": "string?",
+      "savedAt": "any"
+    },
+    "DesignerValidationVo": {
+      "valid": "boolean",
+      "issues": "array<$ref:FlowIssueVo>"
     },
     "DevicePushRegistrationBo": {
       "deviceId": "string",
@@ -5753,8 +5917,8 @@
       "flowName": "string?",
       "modelValue": "string?",
       "category": "string?",
-      "formCustom": "string?",
-      "formPath": "string?",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
+      "expectedRevision": "string?",
       "listenerType": "string?",
       "listenerPath": "string?",
       "ext": "string?"
@@ -5770,6 +5934,8 @@
       "categoryName": "string?",
       "version": "string?",
       "isPublish": "union(integer|string)",
+      "designRevision": "any",
+      "formBinding": "$ref:WorkflowFormBinding",
       "formCustom": "string?",
       "formPath": "string?",
       "activityStatus": "union(integer|string)",
@@ -5922,13 +6088,6 @@
       "createByName": "string?",
       "createTime": "any"
     },
-    "FlowFormFieldVo": {
-      "field": "string?",
-      "title": "string?",
-      "type": "string?",
-      "path": "string?",
-      "serverOwned": "boolean"
-    },
     "FlowFormOptionVo": {
       "formPath": "string?",
       "formName": "string?"
@@ -5970,7 +6129,8 @@
       "ext": "string?",
       "createTime": "any",
       "updateTime": "any",
-      "referenceCount": "union(integer|string)"
+      "referenceCount": "union(integer|string)",
+      "startContext": "oneOf($ref:StartableFormContextVo|null)"
     },
     "FlowHisTaskFieldChangeVo": {
       "field": "string",
@@ -6052,6 +6212,13 @@
     "FlowInvalidBo": {
       "id": "any",
       "comment": "string?"
+    },
+    "FlowIssueVo": {
+      "level": "string",
+      "message": "string",
+      "stepId": "string?",
+      "branchId": "string?",
+      "field": "string?"
     },
     "FlowJumpBo": {
       "taskId": "any",
@@ -6147,10 +6314,40 @@
     "FlowStartBo": {
       "flowCode": "string?",
       "definitionId": "any",
+      "expectedRevision": "string?",
       "businessId": "string?",
       "businessCode": "string?",
       "businessTitle": "string?",
       "variables": "object?"
+    },
+    "FlowStartContextVo": {
+      "definitionId": "any",
+      "designRevision": "string",
+      "flowCode": "string"
+    },
+    "FlowStartScopeBo": {
+      "allUsers": "boolean",
+      "roleIds": "array<any>",
+      "deptIds": "array<any>",
+      "userIds": "array<any>"
+    },
+    "FlowStartScopeConfigVo": {
+      "targetType": "union(integer|string)",
+      "targetId": "any",
+      "allUsers": "boolean",
+      "roleIds": "array<any>",
+      "deptIds": "array<any>",
+      "userIds": "array<any>",
+      "inherited": "array<$ref:FlowStartScopeInheritedVo>",
+      "unconfiguredPolicy": "string"
+    },
+    "FlowStartScopeInheritedVo": {
+      "categoryId": "any",
+      "categoryName": "string?",
+      "allUsers": "boolean",
+      "roleIds": "array<any>",
+      "deptIds": "array<any>",
+      "userIds": "array<any>"
     },
     "FlowStartVo": {
       "processInstanceId": "any",
@@ -6385,7 +6582,8 @@
       "redis": "oneOf($ref:InstallRedisBo|null)",
       "admin": "oneOf($ref:InstallAdminBo|null)",
       "confirm": "boolean",
-      "useCurrentConfig": "boolean"
+      "useCurrentConfig": "boolean",
+      "demoData": "boolean"
     },
     "InstallPrecheckItemVo": {
       "key": "string",
@@ -6424,7 +6622,8 @@
       "requiresRestart": "boolean",
       "restartHint": "string?",
       "currentConfig": "oneOf($ref:InstallConnectionVo|null)",
-      "currentConfigAvailable": "boolean"
+      "currentConfigAvailable": "boolean",
+      "demoData": "boolean"
     },
     "InstallStepVo": {
       "key": "string",
@@ -6653,8 +6852,7 @@
       "anyNodeSkip": "string?",
       "listenerType": "string?",
       "listenerPath": "string?",
-      "formCustom": "string?",
-      "formPath": "string?",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
       "ext": "string?",
       "eventType": "string?",
       "eventName": "string?",
@@ -6668,6 +6866,7 @@
     },
     "OnlineFormStartBo": {
       "definitionId": "any",
+      "expectedRevision": "string?",
       "businessTitle": "string?",
       "formData": "object?",
       "fileId": "string?",
@@ -6848,6 +7047,10 @@
       "prefix": "string?",
       "content": "string?"
     },
+    "PublishFlowDefinitionBo": {
+      "expectedRevision": "string?",
+      "expectedFormContentHash": "string?"
+    },
     "ROfAboutInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -6930,6 +7133,24 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:DefJson|null)",
+      "errorCode": "string?"
+    },
+    "ROfDemoDataResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DemoDataResultVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDesignerSaveVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DesignerSaveVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDesignerValidationVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DesignerValidationVo|null)",
       "errorCode": "string?"
     },
     "ROfEntryConfigVo": {
@@ -7052,6 +7273,18 @@
       "data": "oneOf($ref:FlowSpelVo|null)",
       "errorCode": "string?"
     },
+    "ROfFlowStartContextVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowStartContextVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfFlowStartScopeConfigVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowStartScopeConfigVo|null)",
+      "errorCode": "string?"
+    },
     "ROfFlowStartVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -7152,12 +7385,6 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:FlowDefinitionVo>?",
-      "errorCode": "string?"
-    },
-    "ROfIReadOnlyListOfFlowFormFieldVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "array<$ref:FlowFormFieldVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowFormOptionVo": {
@@ -7314,6 +7541,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:SysUserVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfWorkflowFieldDescriptor": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:WorkflowFieldDescriptor>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfWorkflowNodeVo": {
@@ -7850,6 +8083,12 @@
       "data": "oneOf($ref:UserInfoVo|null)",
       "errorCode": "string?"
     },
+    "ROfWorkflowFormDesignVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:WorkflowFormDesignVo|null)",
+      "errorCode": "string?"
+    },
     "ROfWorkflowMonitorOverviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -7991,11 +8230,25 @@
       "flowCode": "string?",
       "flowName": "string?",
       "category": "string?",
+      "categoryName": "string?",
+      "icon": "string?",
+      "color": "string?",
+      "description": "string?",
       "version": "string?",
       "formId": "any",
+      "formType": "union(integer|string)",
+      "formPath": "string?",
+      "formVersionId": "any",
+      "formBinding": "oneOf($ref:WorkflowFormBindingDto|null)",
+      "designRevision": "string?",
       "formName": "string?",
-      "formCategoryId": "any",
-      "formCategoryName": "string?",
+      "fieldPermissions": "object?",
+      "usageCount": "union(integer|string)",
+      "lastStartAt": "any"
+    },
+    "StartableFormContextVo": {
+      "designRevision": "string",
+      "formVersionId": "any",
       "fieldPermissions": "object?"
     },
     "SysAiAgentArchiveBo": {
@@ -8683,9 +8936,15 @@
       "deptCheckStrictly": "boolean?",
       "status": "string?",
       "remark": "string?",
-      "menuIds": "array<any>?",
-      "deptIds": "array<any>?",
       "version": "union(integer|string)?"
+    },
+    "SysRoleDataScopeBo": {
+      "roleId": "any",
+      "dataScope": "string?",
+      "deptCheckStrictly": "boolean?",
+      "deptIds": "array<any>?",
+      "version": "union(integer|string)?",
+      "roleName": "string?"
     },
     "SysRoleDeptTreeVo": {
       "checkedKeys": "array<any>",
@@ -8694,6 +8953,14 @@
     "SysRoleMenuTreeVo": {
       "checkedKeys": "array<any>",
       "menus": "array<$ref:SysMenuTreeVo>"
+    },
+    "SysRoleMenusBo": {
+      "roleId": "any",
+      "domain": "string?",
+      "menuIds": "array<any>?",
+      "menuCheckStrictly": "boolean?",
+      "version": "union(integer|string)?",
+      "roleName": "string?"
     },
     "SysRoleVo": {
       "roleId": "any",
@@ -8708,7 +8975,8 @@
       "createTime": "any",
       "version": "union(integer|string)?",
       "flag": "boolean",
-      "superAdmin": "boolean"
+      "superAdmin": "boolean",
+      "authorizedDomains": "array<string>"
     },
     "SysSensitiveTermPreviewBo": {
       "text": "string?"
@@ -8865,6 +9133,7 @@
     },
     "TestLeaveBo": {
       "id": "any",
+      "expectedRevision": "string?",
       "leaveType": "string?",
       "startDate": "any",
       "endDate": "any",
@@ -8898,10 +9167,57 @@
       "jobParams": "string?",
       "wfContext": "string?"
     },
+    "UnPublishFlowDefinitionBo": {
+      "expectedRevision": "string?"
+    },
     "UserInfoVo": {
       "user": "any",
       "roles": "array<string>",
       "permissions": "array<string>"
+    },
+    "WorkflowFieldDescriptor": {
+      "field": "string",
+      "path": "string",
+      "title": "string",
+      "controlType": "string",
+      "valueType": "string",
+      "valueShape": "string",
+      "multiple": "boolean?",
+      "options": "array<$ref:WorkflowFieldOption>?",
+      "optionSource": "oneOf($ref:WorkflowFieldOptionSource|null)",
+      "allowedOperators": "array<string>",
+      "conditionable": "boolean",
+      "permissionable": "boolean",
+      "serverOwned": "boolean",
+      "unsupportedReason": "string?"
+    },
+    "WorkflowFieldOption": {
+      "value": "any",
+      "label": "string",
+      "disabled": "boolean?"
+    },
+    "WorkflowFieldOptionSource": {
+      "kind": "string",
+      "dictType": "string?",
+      "sourceKey": "string?"
+    },
+    "WorkflowFormBinding": {},
+    "WorkflowFormBindingDto": {
+      "kind": "string",
+      "formId": "string?",
+      "formVersionId": "string?",
+      "route": "string?"
+    },
+    "WorkflowFormDesignVo": {
+      "formId": "any",
+      "formVersionId": "any",
+      "version": "union(integer|string)",
+      "status": "union(integer|string)",
+      "schema": "string?",
+      "formContentHash": "string?",
+      "formCode": "string?",
+      "formName": "string?",
+      "categoryId": "string?"
     },
     "WorkflowMonitorOverviewVo": {
       "generatedAt": "any",

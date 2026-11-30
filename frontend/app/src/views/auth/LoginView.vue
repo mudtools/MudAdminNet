@@ -14,6 +14,7 @@ import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import { useMobileApi, useNetwork, useSession } from '@/utils/inject';
 import { safeRedirect } from '@/utils/route';
+import { BRAND_LOGO_URL, MOBILE_APP_NAME } from '@mud/core/branding';
 
 const session = useSession();
 const network = useNetwork();
@@ -105,12 +106,18 @@ function relogin() {
 <template>
   <div class="login-page">
     <section class="brand">
-      <div class="logo">M</div>
-      <h1>MudAdmin</h1>
+      <img
+        class="logo"
+        :src="BRAND_LOGO_URL"
+        :alt="MOBILE_APP_NAME"
+        width="62"
+        height="62"
+      />
+      <h1>{{ MOBILE_APP_NAME }}</h1>
       <p>移动审批工作台</p>
     </section>
 
-    <Form class="login-form" @submit.prevent="submit">
+    <Form class="login-form" @submit="submit">
       <Field
         v-model="form.username"
         :disabled="session.loginLoading"
@@ -207,17 +214,11 @@ function relogin() {
 }
 
 .logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 62px;
   height: 62px;
   margin: 0 auto 16px;
-  font-size: 30px;
-  font-weight: 700;
-  color: #fff;
-  background: var(--van-primary-color);
-  border-radius: 18px;
+  object-fit: contain;
 }
 
 h1 {

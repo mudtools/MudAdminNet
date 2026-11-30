@@ -1,2 +1,6 @@
-export { tagSelectOptions, tagTypes } from './src/data';
-export { default as DictTag } from './src/index.vue';
+export {
+  type DictFallback,
+  DictTag,
+  tagSelectOptions,
+  tagTypes,
+} from '@mud/ui/business';

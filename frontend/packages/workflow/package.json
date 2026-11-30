@@ -23,10 +23,15 @@
     "./views": {
       "types": "./src/views/index.ts",
       "default": "./src/views/index.ts"
+    },
+    "./views/start": {
+      "types": "./src/views/start/index.ts",
+      "default": "./src/views/start/index.ts"
     }
   },
   "dependencies": {
     "@antdv-next/icons": "catalog:",
+    "@form-create/antdv-next": "catalog:",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
     "@mud/foundation": "workspace:*",
@@ -42,6 +47,8 @@
   },
   "devDependencies": {
     "@vben/tsconfig": "workspace:*",
+    "@vitejs/plugin-vue": "catalog:",
+    "@vue/test-utils": "catalog:",
     "happy-dom": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

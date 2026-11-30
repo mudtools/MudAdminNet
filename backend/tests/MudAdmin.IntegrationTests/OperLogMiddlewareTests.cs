@@ -154,10 +154,10 @@ public class OperLogMiddlewareTests
     public async Task GET查询参数应采集并脱敏()
     {
         var context = BuildContext("GET", "/system/user/list", null,
-            new OperLogAttribute("用户管理", BusinessType.Other) { Action = "查询用户列表", Target = "用户" });
+            new OperLogAttribute("用户管理", BusinessType.Query) { Action = "查询用户列表", Target = "用户" });
         context.Request.QueryString = new QueryString("?pageNum=1&userName=admin&token=tkn-123");
 
-        var (_, publisher) = await RunAsync(context);
+        var (_, publisher) = await RunAsync(context, options: new OperLogOptions { RecordQueries = true });
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.Contains("pageNum=1", evt.OperParam);
@@ -165,6 +165,30 @@ public class OperLogMiddlewareTests
         Assert.DoesNotContain("tkn-123", evt.OperParam);
         Assert.Contains("token=******", evt.OperParam);
         Assert.Equal("查询用户列表", evt.Action);
+        Assert.Equal((int)BusinessType.Query, evt.BusinessType);
+    }
+
+    [Fact]
+    public async Task 查询记录关闭时只读请求不落库()
+    {
+        var context = BuildContext("GET", "/system/user/list", null,
+            new OperLogAttribute("用户管理", BusinessType.Query) { Action = "查询用户列表", Target = "用户" });
+
+        var (_, publisher) = await RunAsync(context);
+
+        Assert.Empty(publisher.Events);
+    }
+
+    [Fact]
+    public async Task 查询记录关闭时写操作仍落库()
+    {
+        var context = BuildContext("POST", "/system/user", "{\"userName\":\"admin\"}",
+            new OperLogAttribute("用户管理", BusinessType.Insert) { Action = "新增用户", Target = "用户" });
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal((int)BusinessType.Insert, evt.BusinessType);
     }
 
     [Fact]

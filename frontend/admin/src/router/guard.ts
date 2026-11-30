@@ -11,12 +11,11 @@ import { accessRoutes, coreRouteNames } from '@/router/routes';
 import { runtime } from '@/runtime';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { startProgress, stopProgress } from '@/utils';
-import { LOGIN_PATH } from '@mud/foundation';
+import { CLIENT_IDS, LOGIN_PATH } from '@mud/foundation';
 
 import { generateAccess } from './access';
 
-const ADMIN_CLIENT_ID = 'mud-admin-2026';
-const isAdminClient = runtime.clientId === ADMIN_CLIENT_ID;
+const isAdminClient = runtime.clientId === CLIENT_IDS.admin;
 
 /** 收集当前账号授权路由及子路由的名称。 */
 function authorizedRouteNames(routes: RouteRecordRaw[]) {
@@ -146,13 +145,13 @@ function setupAccessGuard(router: Router) {
       return { path: '/install', replace: true };
     }
 
-    // 基本路由，这些路由不需要进入权限拦截。已登录但尚未生成动态路由时，
-    // 404 兜底需先参与路由生成，避免默认首页被误判为不存在的静态地址。
-    const needsDynamicRoutes =
-      to.name === 'FallbackNotFound' &&
-      Boolean(accessStore.accessToken) &&
-      !accessStore.isAccessChecked;
-    if (coreRouteNames.includes(to.name as string) && !needsDynamicRoutes) {
+    // 基本路由，这些路由不需要进入权限拦截。
+    // 但动态路由尚未生成时，404 兜底不能直接放行：它匹配的是「当前路由表里还不存在的地址」，
+    // 可能只是首页/菜单尚未注册。未登录（会话超时清理后 token 为空）同样必须继续走鉴权，
+    // 否则刷新就会停在全站 404 —— 历史缺陷：超时后一直显示 404 就是这个分支放行的。
+    const pendingDynamicRoutes =
+      to.name === 'FallbackNotFound' && !accessStore.isAccessChecked;
+    if (coreRouteNames.includes(to.name as string) && !pendingDynamicRoutes) {
       if (to.path === LOGIN_PATH && !accessStore.accessToken) {
         return true;
       }
@@ -203,33 +202,60 @@ function setupAccessGuard(router: Router) {
 
     // 生成路由表
     // 当前登录用户拥有的角色标识列表
-    const [userInfo, routeInfo] = await Promise.all([
-      userStore.userInfo || (await authStore.fetchUserInfo()),
-      generateAccess({
-        // 前端路由模式会需要 后端路由模式不需要
-        // roles: userRoles,
-        router,
-        // 则会在菜单中显示，但是访问会被重定向到403
-        routes: accessRoutes,
-      }),
-    ]);
+    try {
+      const [userInfo, routeInfo] = await Promise.all([
+        userStore.userInfo || (await authStore.fetchUserInfo()),
+        generateAccess({
+          // 前端路由模式会需要 后端路由模式不需要
+          // roles: userRoles,
+          router,
+          // 则会在菜单中显示，但是访问会被重定向到403
+          routes: accessRoutes,
+        }),
+      ]);
 
-    // 生成菜单和路由
-    const { accessibleMenus, accessibleRoutes } = routeInfo;
+      // 生成菜单和路由
+      const { accessibleMenus, accessibleRoutes } = routeInfo;
 
-    // 保存菜单信息和路由信息
-    accessStore.setAccessMenus(accessibleMenus);
-    accessStore.setAccessRoutes(accessibleRoutes);
-    accessStore.setIsAccessChecked(true);
-    const redirectPath = (from.query.redirect ??
-      (to.path === preferences.app.defaultHomePath
-        ? userInfo.homePath || preferences.app.defaultHomePath
-        : to.fullPath)) as string;
+      // 保存菜单信息和路由信息
+      accessStore.setAccessMenus(accessibleMenus);
+      accessStore.setAccessRoutes(accessibleRoutes);
+      accessStore.setIsAccessChecked(true);
 
-    return {
-      ...router.resolve(decodeURIComponent(redirectPath)),
-      replace: true,
-    };
+      const fallbackHome = userInfo.homePath || preferences.app.defaultHomePath;
+      const redirectPath = (from.query.redirect ??
+        (to.path === preferences.app.defaultHomePath
+          ? fallbackHome
+          : to.fullPath)) as string;
+
+      const resolved = router.resolve(decodeURIComponent(redirectPath));
+      // 重定向目标不在当前账号可访问路由里（如超时前停留的页面已被回收）时回首页，
+      // 不把用户直接送进 404 后无法自救。
+      if (resolved.name === 'FallbackNotFound') {
+        const home = router.resolve(fallbackHome);
+        if (home.name !== 'FallbackNotFound') {
+          return { ...home, replace: true };
+        }
+      }
+
+      return { ...resolved, replace: true };
+    } catch (error) {
+      // 401/请求超时/客户端停用等会让 generateAccess 先清空已注册的动态路由再抛错；
+      // 必须在这里收敛到登录页，避免「token 还在、路由却没了」的悬空态反复落 404。
+      console.error('生成访问路由失败，已清理本端会话并返回登录页。', error);
+      accessStore.setAccessMenus([]);
+      accessStore.setAccessRoutes([]);
+      accessStore.setAccessToken(null);
+      accessStore.setIsAccessChecked(false);
+      return {
+        path: LOGIN_PATH,
+        query:
+          to.fullPath === preferences.app.defaultHomePath
+            ? {}
+            : { redirect: encodeURIComponent(to.fullPath) },
+        replace: true,
+      };
+    }
   });
 }
 

@@ -54,6 +54,9 @@ public class TestLeaveBo
     /// <summary>主键（编辑必填）</summary>
     public long? Id { get; set; }
 
+    /// <summary>发起页加载到的设计修订号（仅提交发起时必填）</summary>
+    public string? ExpectedRevision { get; set; }
+
     /// <summary>请假类型</summary>
     public string? LeaveType { get; set; }
 

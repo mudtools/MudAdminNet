@@ -59,6 +59,27 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
+    title: '已授权端',
+    field: 'authorizedDomains',
+    minWidth: 150,
+    slots: {
+      default: ({ row }) => {
+        if (row.superAdmin) {
+          return <Tag color="gold">全部（超管）</Tag>;
+        }
+        const domains: string[] = row.authorizedDomains ?? [];
+        if (domains.length === 0) {
+          return <span class="text-xs opacity-50">未授权</span>;
+        }
+        return domains.map((domain: string) => (
+          <Tag color={domain === 'admin' ? 'blue' : 'green'} key={domain}>
+            {domain === 'admin' ? '管理端' : '业务端 / APP'}
+          </Tag>
+        ));
+      },
+    },
+  },
+  {
     title: '排序',
     field: 'roleSort',
     resizable: false,

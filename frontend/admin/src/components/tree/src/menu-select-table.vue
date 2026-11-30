@@ -57,6 +57,12 @@ const props = withDefaults(
 );
 
 /**
+ * 用户交互导致勾选变化时触发（仅用户操作，回显/程序化设置不触发）。
+ * 供上层判断"未保存改动"，避免用整表单快照对比误判。
+ */
+const emit = defineEmits<{ change: [] }>();
+
+/**
  * 是否节点关联
  */
 const association = defineModel<boolean>('association', {
@@ -131,6 +137,7 @@ const gridEvents: VxeGridListeners = {
       setPermissionsChecked(record, checked);
     }
     updateCheckedNumber();
+    emit('change');
   },
   // 全选事件
   checkboxAll: (params) => {
@@ -139,6 +146,7 @@ const gridEvents: VxeGridListeners = {
       rowAndChildrenChecked(item, params.checked);
     });
     updateCheckedNumber();
+    emit('change');
   },
 };
 
@@ -261,6 +269,7 @@ async function handleAssociationChange(e: RadioChangeEvent) {
   );
 
   updateCheckedNumber();
+  emit('change');
 }
 
 /**
@@ -269,6 +278,15 @@ async function handleAssociationChange(e: RadioChangeEvent) {
  */
 function setExpandOrCollapse(expand: boolean) {
   tableRef.value?.setAllTreeExpand(expand);
+}
+
+/**
+ * 权限列表 checkbox 勾选事件（用户点击）：回写行勾选状态并上报改动
+ * @param row 行
+ */
+function handlePermissionChecked(row: any) {
+  handlePermissionChange(row);
+  emit('change');
 }
 
 /**
@@ -411,7 +429,7 @@ defineExpose({
             v-for="permission in row.permissions"
             :key="permission.id"
             v-model:checked="permission.checked"
-            @change="() => handlePermissionChange(row)"
+            @change="() => handlePermissionChecked(row)"
           >
             {{ permission.label }}
           </Checkbox>

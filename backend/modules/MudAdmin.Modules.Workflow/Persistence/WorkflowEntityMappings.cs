@@ -29,6 +29,8 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_category_parent_id", "parent_id");
         });
 
+        ConfigureStartScopeMappings(fsql);
+
         // 表单分类：与流程分类同构的表单库分组，表单经 flow_form.category_id 归属
         EntityMappings.Map<FlowFormCategory>(fsql, "flow_form_category", ["DomainEvents"], a =>
         {
@@ -121,16 +123,20 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.Category).Name("category").IsNullable(true).StringLength(100).Position(5);
             a.Property(p => p.Version).Name("version").IsNullable(false).StringLength(20).Position(6);
             a.Property(p => p.IsPublish).Name("is_publish").IsNullable(false).Position(7);
-            a.Property(p => p.ActivityStatus).Name("activity_status").IsNullable(false).Position(8);
-            a.Property(p => p.ListenerType).Name("listener_type").IsNullable(true).StringLength(100).Position(9);
-            a.Property(p => p.ListenerPath).Name("listener_path").IsNullable(true).StringLength(400).Position(10);
-            a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(11);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(17);
+            a.Property(p => p.DesignRevision).Name("design_revision").IsNullable(false).Position(8);
+            a.Property(p => p.ActivityStatus).Name("activity_status").IsNullable(false).Position(9);
+            a.Property(p => p.ListenerType).Name("listener_type").IsNullable(true).StringLength(100).Position(10);
+            a.Property(p => p.ListenerPath).Name("listener_path").IsNullable(true).StringLength(400).Position(11);
+            a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(12);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(16);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
+            a.Property(p => p.Icon).Name("icon").IsNullable(true).StringLength(40).Position(19);
+            a.Property(p => p.Color).Name("color").IsNullable(true).StringLength(7).Position(20);
+            a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(500).Position(21);
 
             a.Index("idx_flow_definition_category", "category");
             a.Index("idx_flow_definition_code", "flow_code");
@@ -237,7 +243,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.NextNodeType).Name("next_node_type").IsNullable(true).Position(6);
             a.Property(p => p.SkipName).Name("skip_name").IsNullable(true).StringLength(100).Position(7);
             a.Property(p => p.SkipType).Name("skip_type").IsNullable(true).StringLength(40).Position(8);
-            a.Property(p => p.SkipCondition).Name("skip_condition").IsNullable(true).StringLength(200).Position(9);
+            a.Property(p => p.SkipCondition).Name("skip_condition").IsNullable(true).StringLength(4000).Position(9);
             a.Property(p => p.Coordinate).Name("coordinate").IsNullable(true).StringLength(100).Position(10);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
@@ -279,6 +285,8 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_instance_definition", "definition_id");
             a.Index("idx_flow_instance_business", "business_id");
             a.Index("idx_flow_instance_parent", "parent_instance_id");
+            // 发起中心「常用流程」按当前用户 + 90 天窗口聚合
+            a.Index("idx_flow_instance_creator_time", "create_by,create_time");
         });
 
         EntityMappings.Map<FlowHisTask>(fsql, "flow_his_task", ["DomainEvents"], a =>

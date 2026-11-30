@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import type { PersonRule } from '@mud/workflow/core';
+import type { PersonRule, WorkflowFieldDescriptor } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
-import { PERSON_RULES } from '@mud/workflow/core';
-import { Button, Tooltip } from 'antdv-next';
+import { formFieldRuleFlag, PERSON_RULES } from '@mud/workflow/core';
+import { Button, Popover, Tooltip } from 'antdv-next';
 
 defineOptions({ name: 'PersonRuleMenu' });
 
 const props = withDefaults(
-  defineProps<{ disabled?: boolean; selected?: string[] }>(),
-  { disabled: false, selected: () => [] },
+  defineProps<{
+    disabled?: boolean;
+    fieldDescriptors?: readonly WorkflowFieldDescriptor[];
+    selected?: string[];
+  }>(),
+  { disabled: false, fieldDescriptors: () => [], selected: () => [] },
 );
 
 const emit = defineEmits<{
@@ -22,6 +26,7 @@ const emit = defineEmits<{
 const GROUPS: { kinds: PersonRule['kind'][]; label: string }[] = [
   { label: '常用审批人', kinds: ['user', 'initiator'] },
   { label: '主管', kinds: ['manager', 'dept-leader', 'level'] },
+  { label: '表单字段', kinds: ['form-user', 'form-dept'] },
   { label: '其他', kinds: ['role', 'dept', 'post', 'spel'] },
 ];
 
@@ -33,7 +38,22 @@ function rulesOf(kinds: PersonRule['kind'][]): PersonRule[] {
     .filter((rule): rule is PersonRule => Boolean(rule));
 }
 
-function isPicked(rule: PersonRule): boolean {
+function fieldOptions(rule: PersonRule): WorkflowFieldDescriptor[] {
+  if (!rule.needsField) return [];
+  return props.fieldDescriptors.filter(
+    (field) => field.valueType === rule.needsField,
+  );
+}
+
+function fieldRuleFlag(
+  rule: PersonRule,
+  field: WorkflowFieldDescriptor,
+): string {
+  return formFieldRuleFlag(rule.needsField ?? 'user', field.path);
+}
+
+function isPicked(rule: PersonRule, flag?: string): boolean {
+  if (flag) return selectedSet.value.has(flag);
   return Boolean(rule.flag && selectedSet.value.has(rule.flag));
 }
 
@@ -50,6 +70,12 @@ function handlePick(rule: PersonRule) {
   }
   if (rule.tab) emit('pick', rule.tab);
 }
+
+function handleFieldPick(rule: PersonRule, field: WorkflowFieldDescriptor) {
+  const flag = fieldRuleFlag(rule, field);
+  if (props.disabled || isPicked(rule, flag)) return;
+  emit('add', flag);
+}
 </script>
 
 <template>
@@ -62,19 +88,56 @@ function handlePick(rule: PersonRule) {
       <span class="text-muted-foreground w-16 shrink-0 text-xs">
         {{ group.label }}
       </span>
-      <Tooltip
-        v-for="rule in rulesOf(group.kinds)"
-        :key="rule.kind"
-        :title="rule.hint"
-      >
-        <Button
-          size="small"
-          :disabled="disabled || isPicked(rule)"
-          @click="handlePick(rule)"
+      <template v-for="rule in rulesOf(group.kinds)" :key="rule.kind">
+        <Popover
+          v-if="rule.needsField"
+          trigger="click"
+          placement="bottomLeft"
+          :disabled="disabled || fieldOptions(rule).length === 0"
         >
-          {{ rule.label }}
-        </Button>
-      </Tooltip>
+          <Tooltip
+            :title="
+              fieldOptions(rule).length === 0
+                ? '当前表单没有可用的人员/部门选择字段'
+                : rule.hint
+            "
+          >
+            <Button
+              size="small"
+              :disabled="disabled || fieldOptions(rule).length === 0"
+            >
+              {{ rule.label }}
+            </Button>
+          </Tooltip>
+          <template #content>
+            <div class="flex max-h-64 w-56 flex-col gap-1 overflow-auto">
+              <Button
+                v-for="field in fieldOptions(rule)"
+                :key="field.path"
+                type="text"
+                size="small"
+                :disabled="isPicked(rule, fieldRuleFlag(rule, field))"
+                class="justify-start"
+                @click="handleFieldPick(rule, field)"
+              >
+                {{ field.title }}
+                <span class="text-muted-foreground ml-1 text-xs">
+                  {{ field.path }}
+                </span>
+              </Button>
+            </div>
+          </template>
+        </Popover>
+        <Tooltip v-else :title="rule.hint">
+          <Button
+            size="small"
+            :disabled="disabled || isPicked(rule)"
+            @click="handlePick(rule)"
+          >
+            {{ rule.label }}
+          </Button>
+        </Tooltip>
+      </template>
     </div>
   </div>
 </template>

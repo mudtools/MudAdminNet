@@ -2,7 +2,9 @@ namespace MudAdmin.SharedKernel.Log;
 
 /// <summary>
 /// 业务操作类型（对应源 org.dromara.common.log.enums.BusinessType）。
-/// 编码与源端一致，落库 sys_oper_log.business_type，前端按字典回显。
+/// 0–9 与源端一致；<see cref="Query"/>=10 是本仓库扩展值（源端把查询归入 Other，
+/// 导致 sys_oper_log.business_type 长期为 0、列表无法区分查询与其它动作）。
+/// 落库 sys_oper_log.business_type，前端按字典 sys_oper_type 回显。
 /// </summary>
 public enum BusinessType
 {
@@ -34,5 +36,8 @@ public enum BusinessType
     GenCode = 8,
 
     /// <summary>清空数据</summary>
-    Clean = 9
+    Clean = 9,
+
+    /// <summary>查询（本仓库扩展：只读请求统一归此类，不再落 Other）</summary>
+    Query = 10
 }

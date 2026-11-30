@@ -7,6 +7,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.Modules.Workflow.ReadModels;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -19,13 +20,19 @@ public class WorkflowSimulationTests
     private static FlowSkip Skip(string now, string next, string? condition = null)
         => new() { NowNodeCode = now, NextNodeCode = next, SkipType = WorkflowSkipType.Pass, SkipCondition = condition };
 
-    private static SimulateFlowDefinitionQueryHandler Handler(List<FlowNode> nodes, List<FlowSkip> skips)
+    private static SimulateFlowDefinitionQueryHandler Handler(List<FlowNode> nodes, List<FlowSkip> skips,
+        FlowFormVersionRecord? version = null)
     {
         var definitions = Substitute.For<IFlowDefinitionRepository>();
         definitions.GetAsync(1, Arg.Any<CancellationToken>())
             .Returns(new FlowDefinition { Id = 1, FlowCode = "demo", FlowName = "演示" });
         definitions.GetNodesAsync(1, Arg.Any<CancellationToken>()).Returns(nodes);
         definitions.GetSkipsAsync(1, Arg.Any<CancellationToken>()).Returns(skips);
+        var forms = Substitute.For<IFlowFormRepository>();
+        if (version is not null)
+        {
+            forms.GetVersionAsync(version.Id, Arg.Any<CancellationToken>()).Returns(version);
+        }
 
         var directory = Substitute.For<ISystemDirectory>();
         directory.GetUserNamesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
@@ -38,8 +45,8 @@ public class WorkflowSimulationTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
 
-        return new SimulateFlowDefinitionQueryHandler(definitions, new WorkflowAssigneeService(directory),
-            new WorkflowSpelBeanResolver([]), directory, currentUser);
+        return new SimulateFlowDefinitionQueryHandler(definitions, forms,
+            new WorkflowAssigneeService(directory), new WorkflowSpelBeanResolver([]), directory, currentUser);
     }
 
     [Fact]
@@ -96,6 +103,73 @@ public class WorkflowSimulationTests
         var cc = Assert.Single(result.Steps, step => step.NodeCode == "cc1");
         Assert.Equal("cc", cc.Action);
         Assert.Equal("用户2", cc.Approvers.Single().NickName);
+        Assert.Equal("end", result.Steps[^1].NodeCode);
+    }
+
+    private const string OnlineSchema = """
+        {
+          "schemaVersion": 1,
+          "engine": "form-create",
+          "rule": [
+            { "type": "inputNumber", "field": "amount", "title": "金额",
+              "validate": [{ "required": true }] }
+          ]
+        }
+        """;
+
+    private static FlowFormVersionRecord OnlineVersion() => new()
+    {
+        Id = 11, FormId = 1, FormContent = OnlineSchema
+    };
+
+    [Fact]
+    public async Task 真实Schema_缺失必填字段时拒绝模拟()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start", "开始"),
+            Node(WorkflowNodeType.Between, "apply", "发起人", "${initiator}"),
+            Node(WorkflowNodeType.End, "end", "结束")
+        };
+        nodes[1].FormBinding = WorkflowFormBinding.Online(1, 11).ToStorageJson();
+        var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "end") };
+
+        var error = await Assert.ThrowsAsync<ServiceException>(() =>
+            Handler(nodes, skips, OnlineVersion()).Handle(new SimulateFlowDefinitionQuery(1, null),
+                CancellationToken.None).AsTask());
+
+        Assert.Contains("表单数据校验失败", error.Message);
+    }
+
+    [Fact]
+    public async Task 真实Schema_表单数据参与条件推演()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start", "开始"),
+            Node(WorkflowNodeType.Between, "apply", "发起人", "${initiator}"),
+            Node(WorkflowNodeType.Serial, "gw", "金额分支"),
+            Node(WorkflowNodeType.Between, "high", "总监", "2"),
+            Node(WorkflowNodeType.End, "end", "结束")
+        };
+        nodes[1].FormBinding = WorkflowFormBinding.Online(1, 11).ToStorageJson();
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"),
+            Skip("apply", "gw"),
+            Skip("gw", "high", "gt@@formData.amount|1000"),
+            Skip("gw", "end"),
+            Skip("high", "end")
+        };
+        var variables = new Dictionary<string, object?>
+        {
+            ["formData"] = new Dictionary<string, object?> { ["amount"] = 1200m }
+        };
+
+        var result = await Handler(nodes, skips, OnlineVersion()).Handle(
+            new SimulateFlowDefinitionQuery(1, variables), CancellationToken.None);
+
+        Assert.Contains(result.Steps, step => step.NodeCode == "high" && step.Action == "approve");
         Assert.Equal("end", result.Steps[^1].NodeCode);
     }
 

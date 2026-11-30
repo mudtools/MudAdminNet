@@ -20,16 +20,21 @@ public sealed record GetSysMenuListQuery(
 /// <summary>菜单详情（对应源 GET /system/menu/{menuId}）</summary>
 public sealed record GetSysMenuQuery(long MenuId) : IQuery<SysMenuVo?>;
 
-/// <summary>菜单下拉树（对应源 GET /system/menu/treeselect；节点含 menuType/icon/visible/status）</summary>
+/// <summary>菜单下拉树（对应源 GET /system/menu/treeselect；节点含 menuType/icon/visible/status），Domain 与列表口径一致</summary>
 public sealed record GetSysMenuTreeSelectQuery(
     string? MenuName,
     string? Visible,
     string? Status,
     string? MenuType,
-    long? ParentId) : IQuery<IReadOnlyList<SysMenuTreeVo>>;
+    long? ParentId,
+    string? Domain = null) : IQuery<IReadOnlyList<SysMenuTreeVo>>;
 
-/// <summary>角色菜单树（对应源 GET /system/menu/roleMenuTreeselect/{roleId}；checkedKeys + menus）</summary>
-public sealed record GetRoleMenuTreeSelectQuery(long RoleId) : IQuery<SysRoleMenuTreeVo>;
+/// <summary>
+/// 角色菜单树（对应源 GET /system/menu/roleMenuTreeselect/{roleId}；checkedKeys + menus）。
+/// Domain 为授权页签所属域（admin/biz，必填）：树与 checkedKeys 同时按域裁剪，另一域授权不进入该页签；
+/// 缺失或非法域直接拒绝，禁止退化为全端混排树。
+/// </summary>
+public sealed record GetRoleMenuTreeSelectQuery(long RoleId, string? Domain = null) : IQuery<SysRoleMenuTreeVo>;
 
 /// <summary>当前用户动态路由（对应源 GET /system/menu/getRouters）</summary>
 public sealed record GetRoutersQuery : IQuery<IReadOnlyList<RouterVo>>;

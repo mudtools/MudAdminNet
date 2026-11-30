@@ -1,4 +1,9 @@
+/* eslint-disable vue/one-component-per-file, vue/require-prop-types -- 轻量组件替身集中定义，避免为测试拆出多个文件。 */
+
 import type { SysMessageVo } from '@/api/system/message';
+import type { DescriptionsItemType } from 'antdv-next';
+
+import type { VNode } from 'vue';
 
 import { createApp, nextTick } from 'vue';
 
@@ -29,7 +34,30 @@ vi.mock('./deep-link', () => ({
   resolveMessageLink: () => null,
 }));
 
-vi.mock('antdv-next', async () => {
+vi.mock('@mud/ui/business', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mud/ui/business')>();
+  const { defineComponent, h } = await import('vue');
+  const DescriptionsCard = defineComponent({
+    props: ['items', 'title'],
+    setup(props) {
+      return () =>
+        h(
+          'section',
+          { 'data-descriptions-card': props.title },
+          props.items.map((item: DescriptionsItemType) =>
+            h('div', { 'data-description-key': item.key }, [
+              h('span', [item.label as string]),
+              h('span', [item.content as string | VNode]),
+            ]),
+          ),
+        );
+    },
+  });
+  return { ...actual, DescriptionsCard };
+});
+
+vi.mock('antdv-next', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('antdv-next')>();
   const { defineComponent, h } = await import('vue');
   const Slot = defineComponent({
     setup(_, { slots }) {
@@ -77,12 +105,11 @@ vi.mock('antdv-next', async () => {
   );
 
   return {
+    ...actual,
     Alert: Slot,
     Badge,
     Button,
     Checkbox,
-    Descriptions: Slot,
-    DescriptionsItem: Slot,
     Drawer: Slot,
     Empty,
     Pagination: Slot,
@@ -220,5 +247,28 @@ describe('业务端消息中心已读状态', () => {
         .querySelector('[data-unread-count]')
         ?.getAttribute('data-unread-count'),
     ).toBe('1');
+  });
+
+  it('消息详情展示分类、来源、时间与已读状态', async () => {
+    mocks.getMessageBox.mockResolvedValue({
+      hasMore: false,
+      list: [message('1', true)],
+      unreadCount: 0,
+    });
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('article')).toHaveLength(1),
+    );
+
+    button(root, '查看详情').click();
+    await nextTick();
+
+    const details = root.querySelector('[data-descriptions-card="消息信息"]');
+    expect(details?.textContent).toContain('分类');
+    expect(details?.textContent).toContain('公告');
+    expect(details?.textContent).toContain('backend');
+    expect(details?.textContent).toContain('2026-11-22 10:00');
+    expect(details?.textContent).toContain('2026-11-22 10:01');
+    expect(details?.textContent).toContain('已读');
   });
 });

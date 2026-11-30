@@ -43,9 +43,10 @@ public class FlowFormVersionRecord : AuditableEntity
     /// <summary>创建草稿版本</summary>
     public static FlowFormVersionRecord CreateDraft(long formId, int version, string? formContent)
     {
-        if (formId <= 0)
+        // 初始草稿随新表头插入，插入前尚无雪花 id；负值仍非法。
+        if (formId < 0)
         {
-            throw new DomainException("表单id不能为空");
+            throw new DomainException("表单id不能为负数");
         }
         if (version <= 0)
         {

@@ -21,6 +21,8 @@ export const componentViews: ComponentRecordType = {
     import('@/views/system/bill-rule/index.vue'),
   'system/business-app/index.vue': () =>
     import('@/views/system/business-app/index.vue'),
+  'system/ai-knowledge/index.vue': () =>
+    import('@/views/system/ai-knowledge/index.vue'),
   'system/client/index.vue': () => import('@/views/system/client/index.vue'),
   'system/ai-knowledge/index.vue': () =>
     import('@/views/system/ai-knowledge/index.vue'),

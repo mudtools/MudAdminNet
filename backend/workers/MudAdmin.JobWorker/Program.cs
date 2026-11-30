@@ -22,7 +22,8 @@ var builder = Host.CreateApplicationBuilder(args);
 //    公共配置 → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
 // 执行端必须能读到安装向导写入的连接串，否则"只通过向导配置连接"时任务无法执行。
 builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath);
-builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath);
+builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
+    builder.Configuration.GetValue<string>("Install:ConfigFile"));
 
 // 日志装配与 Api 完全同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
 // HostApplicationBuilder 无 .Host，经 Services.AddSerilog 装配（Serilog.Extensions.Hosting）

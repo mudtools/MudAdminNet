@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
     setAccessCodes: vi.fn(),
     setAccessToken: vi.fn(),
   },
+  currentRoute: {
+    value: { fullPath: '/messages', query: {} as Record<string, unknown> },
+  },
   exchangeEntryTicket: vi.fn(),
   getUserInfo: vi.fn(),
   logout: vi.fn(),
@@ -59,7 +62,7 @@ vi.mock('antdv-next', () => ({
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({
-    currentRoute: { value: { fullPath: '/messages' } },
+    currentRoute: mocks.currentRoute,
     push: mocks.push,
     replace: mocks.replace,
   }),
@@ -73,6 +76,10 @@ describe('业务端认证会话', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setActivePinia(createPinia());
+    mocks.currentRoute.value = {
+      fullPath: '/messages',
+      query: {},
+    };
     mocks.exchangeEntryTicket.mockResolvedValue({
       access_token: 'biz-token',
       client_id: 'mud-biz-2026',
@@ -96,6 +103,37 @@ describe('业务端认证会话', () => {
       mocks.accessStore.setAccessToken.mock.invocationCallOrder[0] ??
         Number.POSITIVE_INFINITY,
     );
+    expect(mocks.push).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('票据兑换后跳转登录前保留的安全内部地址', async () => {
+    mocks.currentRoute.value.query = {
+      redirect: '/workflow/leave?businessId=leave%3A12',
+    };
+    mocks.getUserInfo.mockResolvedValue({
+      permissions: [],
+      roles: [],
+      user: { userId: '1', userName: 'tester' },
+    });
+
+    await useAuthStore().exchangeLogin('ticket', 'device');
+
+    expect(mocks.push).toHaveBeenCalledWith(
+      '/workflow/leave?businessId=leave%3A12',
+    );
+  });
+
+  it('票据兑换拒绝外部 redirect 并回到默认首页', async () => {
+    mocks.currentRoute.value.query = { redirect: 'https://example.com' };
+    mocks.getUserInfo.mockResolvedValue({
+      permissions: [],
+      roles: [],
+      user: { userId: '1', userName: 'tester' },
+    });
+
+    await useAuthStore().exchangeLogin('ticket', 'device');
+
+    expect(mocks.push).toHaveBeenCalledWith('/dashboard');
   });
 
   it('票据兑换后用户信息初始化失败应撤销并清理半登录会话', async () => {
@@ -144,6 +182,24 @@ describe('业务端认证会话', () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
+  it('本地状态清理失败仍应返回登录页', async () => {
+    mocks.resetAllStores.mockImplementation(() => {
+      throw new Error('store reset failed');
+    });
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    await expect(useAuthStore().signOut()).resolves.toBe(true);
+
+    expect(mocks.resetRoutes).toHaveBeenCalledOnce();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      path: '/auth/login',
+      query: { redirect: '%2Fmessages' },
+    });
+    consoleError.mockRestore();
+  });
+
   it('服务端退出前先停止监听，避免撤销广播触发二次清理', async () => {
     await expect(useAuthStore().signOut()).resolves.toBe(true);
 
@@ -169,6 +225,11 @@ describe('业务端认证会话', () => {
     expect(mocks.resetRoutes).toHaveBeenCalledTimes(2);
     expect(mocks.resetAllStores).toHaveBeenCalledTimes(2);
     expect(mocks.replace).toHaveBeenCalledWith({ path: '/auth/login' });
+  });
+
+  it('auth store 必须提供可用的 $reset，避免退出时中断整轮重置', () => {
+    const authStore = useAuthStore();
+    expect(() => authStore.$reset()).not.toThrow();
   });
 
   it('初始化失败不得把后续跳转失败误报为票据错误', async () => {

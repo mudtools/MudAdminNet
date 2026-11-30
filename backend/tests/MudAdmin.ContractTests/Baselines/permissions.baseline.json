@@ -285,11 +285,17 @@
     "FlowCategoryController.GetInfo": [
       "workflow:category:query"
     ],
+    "FlowCategoryController.GetStartScope": [
+      "workflow:definition:scope"
+    ],
     "FlowCategoryController.List": [
       "workflow:category:list"
     ],
     "FlowCategoryController.Remove": [
       "workflow:category:remove"
+    ],
+    "FlowCategoryController.SaveStartScope": [
+      "workflow:definition:scope"
     ],
     "FlowConnectorController.Add": [
       "workflow:connector:add"
@@ -330,6 +336,9 @@
     "FlowDefinitionController.GetInfo": [
       "workflow:definition:query"
     ],
+    "FlowDefinitionController.GetStartScope": [
+      "workflow:definition:scope"
+    ],
     "FlowDefinitionController.History": [
       "workflow:definition:list"
     ],
@@ -344,6 +353,9 @@
     ],
     "FlowDefinitionController.Remove": [
       "workflow:definition:remove"
+    ],
+    "FlowDefinitionController.SaveStartScope": [
+      "workflow:definition:scope"
     ],
     "FlowDefinitionController.Simulate": [
       "workflow:definition:query"
@@ -415,7 +427,12 @@
       "workflow:definition:edit"
     ],
     "FlowDesignerController.UserOptions": [
-      "workflow:task:list"
+      "workflow:task:edit",
+      "workflow:task:list",
+      "workflow:task:start"
+    ],
+    "FlowDesignerController.Validate": [
+      "workflow:definition:query"
     ],
     "FlowEventController.List": [
       "workflow:eventWait:list"
@@ -475,6 +492,7 @@
       "workflow:form:category:edit"
     ],
     "FlowFormController.Fields": [
+      "workflow:definition:query",
       "workflow:form:data:list",
       "workflow:form:query"
     ],
@@ -492,13 +510,15 @@
     ],
     "FlowFormController.OptionSources": [
       "workflow:form:list",
-      "workflow:form:query"
+      "workflow:form:query",
+      "workflow:task:start"
     ],
     "FlowFormController.Options": [
       "workflow:form:data:list",
       "workflow:form:query",
       "workflow:task:edit",
-      "workflow:task:list"
+      "workflow:task:list",
+      "workflow:task:start"
     ],
     "FlowFormController.Publish": [
       "workflow:form:publish"
@@ -520,13 +540,20 @@
       "workflow:form:edit"
     ],
     "FlowFormController.Start": [
-      "workflow:task:edit"
+      "workflow:task:start"
     ],
     "FlowFormController.Startable": [
-      "workflow:task:edit"
+      "workflow:task:start"
     ],
     "FlowFormController.StartableForm": [
-      "workflow:task:edit"
+      "workflow:task:start"
+    ],
+    "FlowFormController.StartablePreview": [
+      "workflow:task:start"
+    ],
+    "FlowFormController.Version": [
+      "workflow:definition:query",
+      "workflow:form:query"
     ],
     "FlowFormController.Versions": [
       "workflow:form:query"
@@ -654,6 +681,9 @@
     "FlowTaskController.GetNextNodeList": [
       "workflow:task:list"
     ],
+    "FlowTaskController.GetStartContext": [
+      "workflow:task:edit"
+    ],
     "FlowTaskController.GetTask": [
       "workflow:task:list"
     ],
@@ -679,7 +709,7 @@
       "workflow:task:list"
     ],
     "FlowTaskController.StartWorkFlow": [
-      "workflow:task:edit"
+      "workflow:task:start"
     ],
     "FlowTaskController.TakeBack": [
       "workflow:task:edit"
@@ -812,6 +842,9 @@
     ],
     "JobLogController.Remove": [
       "monitor:jobLog:remove"
+    ],
+    "ModuleSeedController.ImportDemoData": [
+      "system:moduleSeed:sync"
     ],
     "ModuleSeedController.List": [
       "system:moduleSeed:list"
@@ -1179,7 +1212,10 @@
     "SysRoleController.Edit": [
       "system:role:edit"
     ],
-    "SysRoleController.EditPermission": [
+    "SysRoleController.EditDataScope": [
+      "system:role:edit"
+    ],
+    "SysRoleController.EditMenus": [
       "system:role:edit"
     ],
     "SysRoleController.Export": [
@@ -1527,6 +1563,7 @@
     "workflow:definition:publish",
     "workflow:definition:query",
     "workflow:definition:remove",
+    "workflow:definition:scope",
     "workflow:delegate:add",
     "workflow:delegate:edit",
     "workflow:delegate:list",
@@ -1583,6 +1620,7 @@
     "workflow:task:batch",
     "workflow:task:edit",
     "workflow:task:list",
+    "workflow:task:start",
     "workflow:trigger:add",
     "workflow:trigger:edit",
     "workflow:trigger:list",

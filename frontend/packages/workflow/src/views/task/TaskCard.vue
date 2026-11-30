@@ -3,6 +3,7 @@ import type { WorkflowListItem } from '../../core/index.js';
 
 import { computed } from 'vue';
 
+import { formatDateTime } from '@mud/foundation';
 import { Checkbox, Tag, Tooltip } from 'antdv-next';
 
 import { projectWorkflowTaskCard } from '../../core/index.js';
@@ -83,7 +84,7 @@ function open(): void {
       </dd>
       <dt class="text-[var(--ant-color-text-tertiary)]">提交时间</dt>
       <dd class="truncate text-[var(--ant-color-text-secondary)]">
-        {{ card.createTime || '—' }}
+        {{ formatDateTime(card.createTime ?? undefined) || '—' }}
       </dd>
     </dl>
 
@@ -91,7 +92,7 @@ function open(): void {
       v-if="card.updateTime"
       class="mt-3 truncate text-[11px] text-[var(--ant-color-text-quaternary)]"
     >
-      更新于 {{ card.updateTime }}
+      更新于 {{ formatDateTime(card.updateTime ?? undefined) }}
     </div>
   </div>
 </template>

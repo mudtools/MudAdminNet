@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
 using MudAdmin.Identity;
@@ -18,8 +19,9 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 权限装配回归（auth-hardening-plan B1/B2，Sqlite 临时库 + 真实映射）：
-/// 停用角色/菜单不授权；DataScopeRoleMap 按菜单归属角色子集；停用 superadmin 角色不授超管。
+/// 权限装配回归（auth-hardening-plan B1/B2 + menu-permission-tri-client-plan M1，Sqlite 临时库 + 真实映射）：
+/// 停用角色/菜单不授权；DataScopeRoleMap 按菜单归属角色子集；停用 superadmin 角色不授超管；
+/// 权限码按会话客户端所属域过滤；客户端未登记/停用不装配。
 /// </summary>
 public sealed class LoginUserBuilderTests : IAsyncLifetime
 {
@@ -56,7 +58,18 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
         _raw.CodeFirst.SyncStructure<SysUserPost>();
 
         var clientInfo = Substitute.For<IClientInfo>();
-        _builder = new LoginUserBuilder(_raw, clientInfo, Substitute.For<IIpLocationService>());
+        // 客户端策略读取放在 Persistence.FreeSql（需 Redis 缓存），此处用替身只验证装配侧的域过滤语义；
+        // 读取实现本身由 SysClientMonitorTests 覆盖。
+        var policies = Substitute.For<IClientPolicyReader>();
+        policies.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<string>() switch
+            {
+                "c1" => new ClientPolicy("c1", true, ["/**"], []) { Domain = SysMenuDomains.Admin, DeviceType = "pc" },
+                "b1" => new ClientPolicy("b1", true, ["/**"], []) { Domain = SysMenuDomains.Biz, DeviceType = "pc" },
+                "d1" => new ClientPolicy("d1", false, ["/**"], []) { Domain = SysMenuDomains.Admin, DeviceType = "pc" },
+                _ => null
+            });
+        _builder = new LoginUserBuilder(_raw, clientInfo, Substitute.For<IIpLocationService>(), policies);
         Seed();
         return Task.CompletedTask;
     }
@@ -99,7 +112,13 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
         {
             new() { MenuId = 1000, MenuName = "用户查询", MenuType = "F", Perms = "system:user:list", Status = "0" },
             new() { MenuId = 1001, MenuName = "角色查询", MenuType = "F", Perms = "system:role:list", Status = "0" },
-            new() { MenuId = 1002, MenuName = "停用菜单", MenuType = "F", Perms = "system:menu:list", Status = "1" }
+            new() { MenuId = 1002, MenuName = "停用菜单", MenuType = "F", Perms = "system:menu:list", Status = "1" },
+            // 业务域菜单：由同一角色授予，但只应进入 biz 域会话
+            new()
+            {
+                MenuId = 1003, MenuName = "我的待办", MenuType = "F", Perms = "workflow:task:list", Status = "0",
+                Domain = SysMenuDomains.Biz
+            }
         }).ExecuteAffrows();
         _raw.Insert(new List<SysUserRole>
         {
@@ -112,7 +131,8 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
         {
             new() { RoleId = 2, MenuId = 1000 },
             new() { RoleId = 3, MenuId = 1001 },
-            new() { RoleId = 2, MenuId = 1002 }
+            new() { RoleId = 2, MenuId = 1002 },
+            new() { RoleId = 2, MenuId = 1003 }
         }).ExecuteAffrows();
     }
 
@@ -162,5 +182,37 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
         Assert.NotNull(login);
         Assert.True(login.IsSuperAdmin);
         Assert.Contains(PermissionConstants.AllPermission, login.MenuPermission);
+    }
+
+    [Fact]
+    public async Task 权限码应按会话客户端所属域过滤()
+    {
+        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+
+        var adminLogin = await _builder.BuildAsync(user!, "c1", "pc");
+        var bizLogin = await _builder.BuildAsync(user!, "b1", "pc");
+
+        Assert.NotNull(adminLogin);
+        Assert.NotNull(bizLogin);
+        // 管理域只含 admin 菜单权限码
+        Assert.Contains("system:user:list", adminLogin.MenuPermission);
+        Assert.DoesNotContain("workflow:task:list", adminLogin.MenuPermission);
+        // 业务域只含 biz 菜单权限码
+        Assert.Contains("workflow:task:list", bizLogin.MenuPermission);
+        Assert.DoesNotContain("system:user:list", bizLogin.MenuPermission);
+        // 数据权限映射同步按域过滤
+        Assert.False(adminLogin.DataScopeRoleMap.ContainsKey("workflow:task:list"));
+        Assert.True(bizLogin.DataScopeRoleMap.TryGetValue("workflow:task:list", out var ids));
+        Assert.Equal([2L], ids);
+    }
+
+    [Fact]
+    public async Task 客户端未登记或已停用不应装配登录用户()
+    {
+        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+
+        Assert.Null(await _builder.BuildAsync(user!, "not-registered", "pc"));
+        Assert.Null(await _builder.BuildAsync(user!, "d1", "pc"));
+        Assert.Null(await _builder.BuildAsync(user!, null, "pc"));
     }
 }

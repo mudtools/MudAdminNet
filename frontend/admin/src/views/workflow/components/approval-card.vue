@@ -6,7 +6,7 @@ import { computed } from 'vue';
 
 import { VbenAvatar } from '@/components';
 import { renderDict } from '@/utils/render';
-import { DictEnum } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { Checkbox, Descriptions, Tooltip } from 'antdv-next';
 
 import { getDiffTimeString } from './helper';
@@ -56,7 +56,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       label: '当前任务',
     },
     {
-      content: info.createTime,
+      content: formatDateTime(info.createTime ?? undefined) || '-',
       label: '提交时间',
     },
   ];
@@ -116,7 +116,10 @@ const items = computed<DescriptionsProps['items']>(() => {
         </span>
       </div>
       <div class="text-nowrap">
-        <Tooltip placement="top" :title="`更新时间: ${info.updateTime}`">
+        <Tooltip
+          placement="top"
+          :title="`更新时间: ${formatDateTime(info.updateTime ?? undefined)}`"
+        >
           <div
             class="flex items-center gap-1 text-[var(--ant-color-text-tertiary)]"
           >

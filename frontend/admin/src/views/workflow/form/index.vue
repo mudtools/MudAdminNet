@@ -5,9 +5,11 @@ import type {
   FlowFormCategoryTreeVo,
   FlowFormVo,
 } from '@/api/workflow/form/model';
+import type { AntdFormRules } from '@/types/form';
+import type { FormInstance } from 'antdv-next';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { h, reactive, ref, useTemplateRef } from 'vue';
+import { h, reactive, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -112,6 +114,26 @@ function handleCategorySelect(categoryId?: string) {
 const modalOpen = ref(false);
 const saving = ref(false);
 const editingId = ref<null | string>(null);
+const formRef = ref<FormInstance>();
+/** 与服务端 FlowForm 基础信息不变量同口径：编码字母开头、名称/路径长度上限。 */
+const rules: AntdFormRules<FlowFormBo> = {
+  formCode: [
+    { required: true, message: '表单编码不能为空', trigger: 'blur' },
+    {
+      pattern: /^[A-Za-z][A-Za-z0-9_]{0,39}$/,
+      message: '编码需字母开头，仅含字母、数字、下划线，最长 40 位',
+      trigger: 'blur',
+    },
+  ],
+  formName: [
+    { required: true, message: '表单名称不能为空', trigger: 'blur' },
+    { max: 100, message: '表单名称不能超过 100 个字符', trigger: 'blur' },
+  ],
+  formPath: [
+    { required: true, message: '业务表单路由不能为空', trigger: 'blur' },
+    { max: 100, message: '表单路由不能超过 100 个字符', trigger: 'blur' },
+  ],
+};
 const formModel = reactive<FlowFormBo>({
   formCode: '',
   formName: '',
@@ -153,7 +175,20 @@ async function openEdit(row: FlowFormVo) {
   await loadCategoryOptions();
 }
 
+watch(
+  () => formModel.formType,
+  (type) => {
+    if (type !== 1) formModel.formPath = '';
+  },
+);
+
 async function submit() {
+  if (saving.value) return;
+  try {
+    await formRef.value?.validate();
+  } catch {
+    return;
+  }
   saving.value = true;
   try {
     if (editingId.value) {
@@ -161,9 +196,11 @@ async function submit() {
     } else {
       await flowFormAdd({ ...formModel });
     }
-    message.success('保存成功');
     modalOpen.value = false;
+    message.success('保存成功');
     await query();
+  } catch {
+    // 业务错误由 runtime.http 统一提示，这里只保持弹窗便于修改
   } finally {
     saving.value = false;
   }
@@ -368,27 +405,37 @@ async function handleDelete(row: FlowFormVo) {
       destroy-on-close
       @ok="submit"
     >
-      <Form :model="formModel" :label-col="{ span: 6 }">
-        <FormItem label="表单编码" required>
+      <Form
+        ref="formRef"
+        :model="formModel"
+        :rules="rules"
+        :label-col="{ span: 6 }"
+      >
+        <FormItem label="表单编码" name="formCode" required>
           <Input
             v-model:value="formModel.formCode"
             :disabled="!!editingId"
             placeholder="字母开头，字母/数字/下划线"
           />
         </FormItem>
-        <FormItem label="表单名称" required>
+        <FormItem label="表单名称" name="formName" required>
           <Input
             v-model:value="formModel.formName"
             placeholder="请输入表单名称"
           />
         </FormItem>
-        <FormItem label="表单类型" required>
+        <FormItem label="表单类型" name="formType" required>
           <Select
             v-model:value="formModel.formType"
             :options="formTypeOptions"
           />
         </FormItem>
-        <FormItem v-if="formModel.formType === 1" label="业务表单路由" required>
+        <FormItem
+          v-if="formModel.formType === 1"
+          label="业务表单路由"
+          name="formPath"
+          required
+        >
           <Input
             v-model:value="formModel.formPath"
             placeholder="/workflow/xxx"

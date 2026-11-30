@@ -78,10 +78,10 @@ public sealed partial class FlowEngineSqliteTests
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         SeedMigrateVersions(fsql);
         await fsql.Update<FlowNode>().Where(a => a.Id == 7720)
-            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomN, "/v1/apply").ToStorageJson())
+            .Set(a => a.FormBinding, WorkflowFormBinding.Business("/v1/apply").ToStorageJson())
             .ExecuteAffrowsAsync();
         await fsql.Update<FlowNode>().Where(a => a.Id == 7721)
-            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomN, "/v2/apply").ToStorageJson())
+            .Set(a => a.FormBinding, WorkflowFormBinding.Business("/v2/apply").ToStorageJson())
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);
@@ -111,7 +111,7 @@ public sealed partial class FlowEngineSqliteTests
             new Dictionary<string, string> { ["apply"] = "apply_new" }, default));
 
         var migrated = await fsql.Select<FlowTask>().Where(a => a.Id == task.Id).FirstAsync();
-        Assert.Equal(WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomN, "/v2/apply").ToStorageJson(),
+        Assert.Equal(WorkflowFormBinding.Business("/v2/apply").ToStorageJson(),
             migrated!.FormBinding);
         Assert.Equal(WorkflowEventWaitStatus.Cancelled,
             (await repository.GetEventWaitAsync(oldWait.Id, default))!.Status);
@@ -173,7 +173,7 @@ public sealed partial class FlowEngineSqliteTests
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         SeedMigrateVersions(fsql);
         await fsql.Update<FlowNode>().Where(a => a.Id == 7721)
-            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson())
+            .Set(a => a.FormBinding, WorkflowFormBinding.Online(1, 11).ToStorageJson())
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);
@@ -208,16 +208,17 @@ public sealed partial class FlowEngineSqliteTests
             .Set(a => a.FlowCode, "demo_form")
             .ExecuteAffrowsAsync();
         await fsql.Update<FlowNode>().Where(a => a.Id == 7721)
-            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "3").ToStorageJson())
+            .Set(a => a.FormBinding, WorkflowFormBinding.Online(3, 13).ToStorageJson())
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "固化表单一",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = 7,
+                BusinessTitle = "固化表单一",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
         var task = await SingleTaskAsync(fsql, result.ProcessInstanceId, "approve");
         var projection = Assert.Single(await fsql.Select<FlowFormData>()
             .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
@@ -245,7 +246,7 @@ public sealed partial class FlowEngineSqliteTests
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
         var handle = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
-        var binding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson();
+        var binding = WorkflowFormBinding.Online(1, 11).ToStorageJson();
         SeedMigrateVersions(fsql);
         await fsql.Update<FlowDefinition>().Where(a => a.Id == MigrateTargetDefinitionId)
             .Set(a => a.FlowCode, "demo_form")
@@ -255,12 +256,13 @@ public sealed partial class FlowEngineSqliteTests
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);
-        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
-        {
-            DefinitionId = 7,
-            BusinessTitle = "迁移后继续办理",
-            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
-        }), default);
+        var result = await InTransactionAsync(scope.ServiceProvider,
+            () => start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+            {
+                DefinitionId = 7,
+                BusinessTitle = "迁移后继续办理",
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default).AsTask());
         var task = await SingleTaskAsync(fsql, result.ProcessInstanceId, "approve");
 
         Assert.True(await engine.MigrateInstanceAsync(result.ProcessInstanceId, MigrateTargetDefinitionId,

@@ -91,6 +91,12 @@ export function permissionFlagLabel(
   if (flag.startsWith('level:manager:')) {
     return `汇报线逐级(${flag.slice('level:manager:'.length)})`;
   }
+  if (flag.startsWith('formUser:')) {
+    return `表单人员(${flag.slice('formUser:'.length)})`;
+  }
+  if (flag.startsWith('formDept:')) {
+    return `表单部门(${flag.slice('formDept:'.length)})`;
+  }
   const named = nameMap?.[flag];
   if (named) return named;
   if (flag.startsWith('role:')) return `角色(${flag.slice(5)})`;

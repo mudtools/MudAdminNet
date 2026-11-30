@@ -1,9 +1,14 @@
-/**
+﻿/**
  * MIMIC（仿钉钉）设计器文档模型。
  *
  * 该模型是「结构化的顺序 + 分支树」，不包含画布坐标；
  * 序列化时才合成为后端 DefJson（start/between/gateway/end）。
  */
+import type {
+  WorkflowFormBinding,
+  WorkflowFormDesign,
+} from '@mud/contracts/workflow';
+
 import type { NodeEventFields } from '../property-format.js';
 
 /** 多人审批方式（sequence 为顺签：按配置顺序依次办理） */
@@ -25,7 +30,8 @@ export interface FlowApplicant {
   id: string;
   name: string;
   permissionFlag?: string[];
-  formPath?: string;
+  /** 发起人节点显式绑定；未配置时跟随定义级默认绑定。 */
+  formBinding?: null | WorkflowFormBinding;
   listenerType?: string;
   listenerPath?: string;
   ext?: Record<string, unknown>;
@@ -66,14 +72,8 @@ export interface ApprovalStep {
   vote?: VoteRule;
   /** 驳回目标（anyNodeSkip） */
   rejectTo?: string;
-  /**
-   * 节点表单绑定三态：
-   * - ''（或未设置）：跟随流程定义级绑定
-   * - 'N'：业务表单（formPath 为业务路由）
-   * - 'Y'：在线表单（formPath 为表单库 id）
-   */
-  formCustom?: '' | 'N' | 'Y';
-  formPath?: string;
+  /** 节点表单绑定；undefined 跟随定义级默认绑定，null 显式无表单。 */
+  formBinding?: null | WorkflowFormBinding;
   listenerType?: string;
   listenerPath?: string;
   ext?: Record<string, unknown>;
@@ -125,8 +125,18 @@ export interface FlowDocument {
   flowName: string;
   modelValue: 'MIMIC';
   category?: string;
-  formCustom: 'N' | 'Y';
-  formPath?: string;
+  /** 发起页展示元数据：受控图标键 / #RRGGBB / 说明（≤500）。 */
+  icon?: null | string;
+  color?: null | string;
+  description?: null | string;
+  /** 定义级默认绑定；NONE 存储为 null。 */
+  formBinding: null | WorkflowFormBinding;
+  /** 单调设计 revision，按字符串避免雪花 ID 精度丢失。 */
+  designRevision: string;
+  definitionStatus: string;
+  canEdit: boolean;
+  /** 在线表单精确版本载荷。 */
+  formDesign?: WorkflowFormDesign;
   listenerType?: string;
   listenerPath?: string;
   /** 定义级扩展字段，原样透传 */
@@ -204,7 +214,6 @@ export function createApprovalStep(name = '审批人'): ApprovalStep {
     permissionFlag: [],
     collaborativeWay: 'or',
     // 新节点默认跟随流程定义级表单绑定
-    formCustom: '',
   };
 }
 
@@ -237,11 +246,19 @@ export function createBranch(gateway: GatewayKind, index: number): Branch {
 }
 
 export function createBranchStep(gateway: GatewayKind): BranchStep {
+  // 互斥网关默认一条待填条件 + 一条其他情况，避免初始就有两条无条件线
+  const branches =
+    gateway === 'serial'
+      ? [
+          { ...createBranch(gateway, 0), condition: 'eq@@|' },
+          createBranch(gateway, 1),
+        ]
+      : [createBranch(gateway, 0), createBranch(gateway, 1)];
   return {
     kind: 'branch',
     id: newNodeCode(),
     gateway,
-    branches: [createBranch(gateway, 0), createBranch(gateway, 1)],
+    branches,
   };
 }
 
@@ -266,7 +283,10 @@ export function createEmptyDocument(): FlowDocument {
     flowCode: '',
     flowName: '',
     modelValue: 'MIMIC',
-    formCustom: 'N',
+    formBinding: null,
+    designRevision: '0',
+    definitionStatus: 'draft',
+    canEdit: true,
     startCode: 'start',
     endCode: 'end',
     applicant: {

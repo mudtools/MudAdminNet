@@ -5,16 +5,14 @@ import type {
   FlowFormBo,
   FlowFormCategoryBo,
   FlowFormCategoryTreeVo,
+  FlowFormDesignVo,
   FlowFormFieldVo,
   FlowFormQueryBo,
   FlowFormReferencesVo,
   FlowFormVersionVo,
   FlowFormVo,
-  FlowStartVo,
-  OnlineFormStartBo,
   RemoteOptionItem,
   RemoteOptionSourceInfo,
-  StartableDefinitionVo,
 } from './model';
 
 import { runtime } from '@/runtime';
@@ -66,8 +64,17 @@ export function flowFormInfo(id: ID) {
  * 表单字段元数据（字段权限下拉来源）
  * @param id 表单主键
  */
-export function flowFormFields(id: ID) {
-  return runtime.http.get<FlowFormFieldVo[]>(`/workflow/form/${id}/fields`);
+export function flowFormFields(id: ID, versionId?: ID) {
+  return runtime.http.get<FlowFormFieldVo[]>(`/workflow/form/${id}/fields`, {
+    params: versionId === undefined ? undefined : { versionId },
+  });
+}
+
+/** 读取精确表单版本，不读取或改写工作草稿。 */
+export function flowFormVersion(id: ID, versionId: ID) {
+  return runtime.http.get<FlowFormDesignVo>(
+    `/workflow/form/${id}/version/${versionId}`,
+  );
 }
 
 /**
@@ -109,20 +116,6 @@ export function flowFormOptionSources() {
 export function flowFormOptions(sourceKey: string) {
   return runtime.http.get<RemoteOptionItem[]>(
     `/workflow/form/options/${encodeURIComponent(sourceKey)}`,
-  );
-}
-
-/**
- * 可发起的在线表单流程
- */
-export function flowFormStartable() {
-  return runtime.http.get<StartableDefinitionVo[]>('/workflow/form/startable');
-}
-
-/** 按已发布流程定义读取当前发布版表单，不使用表单库草稿 */
-export function flowFormStartableInfo(definitionId: ID) {
-  return runtime.http.get<FlowFormVo>(
-    `/workflow/form/startable/${encodeURIComponent(String(definitionId))}`,
   );
 }
 
@@ -200,14 +193,6 @@ export function flowFormAiSchema(
   return runtime.http.post<FlowFormAiSchemaVo>(url, data, {
     timeout: 120_000,
   });
-}
-
-/**
- * 在线表单发起
- * @param data 流程定义 + 表单数据
- */
-export function flowFormStart(data: OnlineFormStartBo) {
-  return runtime.http.postWithMsg<FlowStartVo>('/workflow/form/start', data);
 }
 
 /**

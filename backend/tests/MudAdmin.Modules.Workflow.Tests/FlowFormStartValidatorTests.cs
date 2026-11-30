@@ -12,6 +12,7 @@ public class FlowFormStartValidatorTests
         => new(new OnlineFormStartBo
         {
             DefinitionId = definitionId,
+            ExpectedRevision = "0",
             BusinessTitle = title
         });
 

@@ -6,7 +6,7 @@ import type {
 } from '@/api/workflow/form/model';
 import type { Key } from 'antdv-next/dist/table/interface';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 
 import {
   flowFormCategoryAdd,
@@ -14,6 +14,11 @@ import {
   flowFormCategoryTree,
   flowFormCategoryUpdate,
 } from '@/api/workflow/form';
+import {
+  AppstoreOutlined,
+  FileTextOutlined,
+  FolderOutlined,
+} from '@antdv-next/icons';
 import {
   Form,
   FormItem,
@@ -25,6 +30,8 @@ import {
   Tree,
   TreeSelect,
 } from 'antdv-next';
+
+import { collectTreeKeys, filterTreeByKeyword } from '../utils/filter-tree';
 
 const emit = defineEmits<{
   /** 分类增删改后通知列表刷新 */
@@ -40,14 +47,48 @@ const loading = ref(true);
 const categories = ref<FlowFormCategoryTreeVo[]>([]);
 /** 树选中键：根节点 0 表示不筛选 */
 const selectedKeys = ref<Key[]>([ALL_KEY]);
+/** 分类搜索关键字：本地过滤，空关键字展示全量 */
+const searchValue = ref('');
+/** 展开键：搜索时自动展开全部命中结果 */
+const expandedKeys = ref<Key[]>([ALL_KEY]);
 
-const treeData = computed(() => [
-  {
-    id: ALL_KEY,
-    label: '全部表单',
-    children: categories.value,
-  } as unknown as FlowFormCategoryTreeVo,
-]);
+const filteredCategories = computed(() =>
+  filterTreeByKeyword(categories.value, searchValue.value),
+);
+
+const treeData = computed<FlowFormCategoryTreeVo[]>(() => {
+  // 搜索无命中时整棵树为空，由模板展示空态，避免误点「全部表单」清掉搜索
+  if (searchValue.value.trim() && filteredCategories.value.length === 0) {
+    return [];
+  }
+  return [
+    {
+      id: ALL_KEY,
+      label: '全部表单',
+      children: filteredCategories.value,
+    } as unknown as FlowFormCategoryTreeVo,
+  ];
+});
+
+watch(
+  treeData,
+  () => {
+    expandedKeys.value = collectTreeKeys(treeData.value);
+  },
+  { immediate: true },
+);
+
+function hasChildren(children?: unknown[]) {
+  return Array.isArray(children) && children.length > 0;
+}
+
+/** 「全部表单」用应用图标，分类用文件夹、叶子用文件，和流程分类树保持一致 */
+function nodeIcon(id: string, children?: unknown[]) {
+  if (id === ALL_KEY) {
+    return AppstoreOutlined;
+  }
+  return hasChildren(children) ? FolderOutlined : FileTextOutlined;
+}
 
 const selectedCategory = computed(() => {
   const key = String(selectedKeys.value[0] ?? '');
@@ -229,18 +270,50 @@ onMounted(load);
         新增
       </a-button>
     </div>
-    <div class="flex-1 overflow-y-auto px-2 py-2">
+    <div class="shrink-0 px-2 pt-2">
+      <Input
+        v-model:value="searchValue"
+        :placeholder="$t('pages.common.search')"
+        allow-clear
+      />
+    </div>
+    <div class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
       <Skeleton :loading="loading" :paragraph="{ rows: 6 }" active>
         <Tree
+          v-if="treeData.length > 0"
+          v-model:expanded-keys="expandedKeys"
           :field-names="{ title: 'label', key: 'id' }"
           :selected-keys="selectedKeys"
           :show-line="{ showLeafIcon: false }"
           :tree-data="treeData"
           :virtual="false"
           block-node
-          default-expand-all
           @select="handleSelect"
-        />
+        >
+          <template #titleRender="{ children, id, label }">
+            <span class="flex w-full items-center gap-1">
+              <component
+                :is="nodeIcon(id, children)"
+                class="shrink-0 text-[var(--ant-color-text-tertiary)]"
+              />
+              <span class="min-w-0">
+                <span v-if="searchValue && label.includes(searchValue)">
+                  {{ label.substring(0, label.indexOf(searchValue)) }}
+                  <span class="text-primary">{{ searchValue }}</span>
+                  {{
+                    label.substring(
+                      label.indexOf(searchValue) + searchValue.length,
+                    )
+                  }}
+                </span>
+                <span v-else>{{ label }}</span>
+              </span>
+            </span>
+          </template>
+        </Tree>
+        <div v-else class="px-3 py-6 text-center text-xs opacity-60">
+          {{ $t('pages.workflow.category.noMatch') }}
+        </div>
       </Skeleton>
     </div>
     <div

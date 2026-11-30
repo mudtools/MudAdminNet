@@ -8,9 +8,10 @@ import { uploadApi } from '@/api/core/upload';
 import { userProfileUpdate } from '@/api/system/profile';
 import { CropperAvatar } from '@/components/cropper';
 import { preferences, usePreferences } from '@/core/preferences';
-import { buildUUID } from '@/utils';
+import { buildUUID, resolveAssetUrl } from '@/utils';
 import { formatDateTime } from '@mud/foundation';
-import { Card, Descriptions, Tag, Tooltip } from 'antdv-next';
+import { ProfileSummaryCard } from '@mud/shell/profile';
+import { Tag, Tooltip } from 'antdv-next';
 
 const props = defineProps<{ profile?: UserProfile }>();
 
@@ -20,7 +21,9 @@ const emit = defineEmits<{
 }>();
 
 const avatar = computed(
-  () => props.profile?.user.avatarUrl || preferences.app.defaultAvatar,
+  () =>
+    resolveAssetUrl(props.profile?.user.avatarUrl) ||
+    preferences.app.defaultAvatar,
 );
 
 /**
@@ -92,37 +95,28 @@ const items = computed<DescriptionsProps['items']>(() => {
 </script>
 
 <template>
-  <Card
+  <ProfileSummaryCard
+    :items="(items as any)"
     :loading="!profile"
+    :name="profile?.user.nickName ?? '未知'"
     class="w-full lg:h-full lg:w-[320px] lg:shrink-0 xl:w-[360px]"
   >
-    <div
-      v-if="profile"
-      class="flex h-full flex-col items-center justify-center gap-[24px]"
-    >
-      <div class="flex flex-col items-center gap-[20px]">
-        <Tooltip title="点击上传头像">
-          <CropperAvatar
-            :show-btn="false"
-            :upload-api="handleAvatarUpload"
-            :value="avatar"
-            width="120"
-            @change="emit('uploadFinish')"
-          />
-        </Tooltip>
-        <div class="flex flex-col items-center gap-[8px]">
-          <span class="text-foreground text-xl font-bold">
-            {{ profile.user.nickName ?? '未知' }}
-          </span>
-          <!-- https://www.jinrishici.com/doc/#image -->
-          <img :src="poetrySrc" />
-        </div>
-      </div>
-      <div class="border-border w-full border-t px-6 pt-4">
-        <Descriptions :column="1" :items="items" />
-      </div>
-    </div>
-  </Card>
+    <template #avatar>
+      <Tooltip title="点击上传头像">
+        <CropperAvatar
+          :show-btn="false"
+          :upload-api="handleAvatarUpload"
+          :value="avatar"
+          width="120"
+          @change="emit('uploadFinish')"
+        />
+      </Tooltip>
+    </template>
+    <template #subtitle>
+      <!-- https://www.jinrishici.com/doc/#image -->
+      <img :src="poetrySrc" />
+    </template>
+  </ProfileSummaryCard>
 </template>
 
 <style lang="scss" scoped>

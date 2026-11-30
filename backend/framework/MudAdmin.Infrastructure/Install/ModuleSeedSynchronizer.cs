@@ -13,15 +13,20 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Infrastructure.Install;
 
 /// <summary>模块种子同步选项。</summary>
-/// <param name="Trigger">触发来源（install / startup / manual），用于日志与报告。</param>
+/// <param name="Trigger">触发来源（install / startup / manual / demo），用于日志与报告。</param>
 /// <param name="DisableOrphanedMenus">模块被裁剪后，是否把其已登记菜单停用（默认是，不删除）。</param>
-/// <param name="RunModuleTables">是否执行模块自有表种子（分类/表达式/示例流程等）。</param>
+/// <param name="RunModuleTables">是否执行模块自有表种子（分类/表达式等）。</param>
 /// <param name="RecordRegistry">是否写入 <c>sys_module_seed</c> 注册表。</param>
+/// <param name="RunDemoData">
+/// 是否写入演示数据（<c>Demo</c> 标记的菜单/字典与各模块 <c>SeedDemoAsync</c>）。
+/// 仅安装勾选演示或管理端手工导入时为 true；启动自动补种与手工"同步模块数据"恒为 false，避免复活用户已删除的演示数据。
+/// </param>
 public sealed record ModuleSeedSyncOptions(
     string Trigger = "manual",
     bool DisableOrphanedMenus = true,
     bool RunModuleTables = true,
-    bool RecordRegistry = true);
+    bool RecordRegistry = true,
+    bool RunDemoData = false);
 
 /// <summary>单个模块的同步结果。</summary>
 public sealed record ModuleSeedSyncModule(
@@ -76,9 +81,35 @@ public sealed partial class ModuleSeedSynchronizer
         _logger = logger;
     }
 
-    /// <summary>按当前程序集清单组装核心与模块种子包。</summary>
+    /// <summary>按当前程序集清单组装核心与模块种子包（含演示数据声明）。</summary>
     public IReadOnlyList<SeedBundle> BuildBundles()
         => InstallSeedCatalog.BuildBundles(_contributors, _options.ModuleAssemblies);
+
+    /// <summary>
+    /// 按演示数据开关组装种子包：关闭时剔除 <c>Demo</c> 标记的菜单/字典。
+    /// 供安装自检与需要"只关心会落库的行"的调用方使用；落库本身在 <see cref="SyncAsync(IFreeSql, IReadOnlyList{SeedBundle}, ModuleSeedSyncOptions, CancellationToken)"/>
+    /// 内按 <see cref="ModuleSeedSyncOptions.RunDemoData"/> 过滤，注册表详情仍记录完整声明。
+    /// </summary>
+    public IReadOnlyList<SeedBundle> BuildBundles(bool includeDemo)
+    {
+        var bundles = BuildBundles();
+        return includeDemo ? bundles : StripDemo(bundles);
+    }
+
+    private static IReadOnlyList<SeedBundle> StripDemo(IReadOnlyList<SeedBundle> bundles)
+        => bundles
+            .Select(bundle =>
+            {
+                var menus = bundle.Data.Menus.Where(menu => !menu.Demo).ToList();
+                var menuIds = menus.Select(menu => menu.Id).ToHashSet();
+                return new SeedBundle(bundle.ModuleName, new ModuleSeedData(
+                    menus,
+                    bundle.Data.DictTypes.Where(dictType => !dictType.Demo).ToList(),
+                    bundle.Data.DictData.Where(dictData => !dictData.Demo).ToList(),
+                    bundle.Data.Configs,
+                    bundle.Data.SelfServiceMenuIds.Where(menuIds.Contains).Distinct().ToList()), bundle.IdRange);
+            })
+            .ToList();
 
     /// <summary>同步全部已启用模块（默认选项）。</summary>
     public Task<ModuleSeedSyncResult> SyncAsync(IFreeSql fsql, CancellationToken cancellationToken)
@@ -113,18 +144,27 @@ public sealed partial class ModuleSeedSynchronizer
         }
 
         var now = DateTime.UtcNow;
-        var menus = bundles.SelectMany(bundle => bundle.Data.Menus).ToList();
+        // 演示数据只在本轮明确要求时落库；注册表详情仍用完整声明（模块裁剪治理要覆盖演示菜单）
+        var menus = bundles.SelectMany(bundle => bundle.Data.Menus)
+            .Where(menu => options.RunDemoData || !menu.Demo)
+            .ToList();
+        var dictTypes = bundles.SelectMany(bundle => bundle.Data.DictTypes)
+            .Where(dictType => options.RunDemoData || !dictType.Demo)
+            .ToList();
+        var dictData = bundles.SelectMany(bundle => bundle.Data.DictData)
+            .Where(data => options.RunDemoData || !data.Demo)
+            .ToList();
+        var menuIds = menus.Select(menu => menu.Id).ToHashSet();
         var selfServiceMenuIds = bundles
             .SelectMany(bundle => bundle.Data.SelfServiceMenuIds)
+            .Where(menuIds.Contains)
             .Distinct()
             .ToList();
 
         var menuWrite = await InstallSeedWriter.EnsureMenusAsync(fsql, menus, now, cancellationToken);
         var roleMenuInserted = await InstallSeedWriter.EnsureRoleGrantsAsync(fsql, menus, selfServiceMenuIds, cancellationToken);
-        var dictTypeInserted = await InstallSeedWriter.EnsureDictTypesAsync(fsql,
-            bundles.SelectMany(bundle => bundle.Data.DictTypes).ToList(), now, cancellationToken);
-        var dictDataInserted = await InstallSeedWriter.EnsureDictDataAsync(fsql,
-            bundles.SelectMany(bundle => bundle.Data.DictData).ToList(), now, cancellationToken);
+        var dictTypeInserted = await InstallSeedWriter.EnsureDictTypesAsync(fsql, dictTypes, now, cancellationToken);
+        var dictDataInserted = await InstallSeedWriter.EnsureDictDataAsync(fsql, dictData, now, cancellationToken);
         var configInserted = await InstallSeedWriter.EnsureConfigsAsync(fsql,
             bundles.SelectMany(bundle => bundle.Data.Configs).ToList(), now, cancellationToken);
 
@@ -142,6 +182,13 @@ public sealed partial class ModuleSeedSynchronizer
                 try
                 {
                     var message = await contributor.SeedAsync(fsql, cancellationToken);
+                    if (options.RunDemoData)
+                    {
+                        // 模块自有表的演示数据（示例流程、演示单据规则）只在明确要求时写入
+                        var demoMessage = await contributor.SeedDemoAsync(fsql, cancellationToken);
+                        message = string.Join("；", new[] { message, demoMessage }
+                            .Where(item => !string.IsNullOrWhiteSpace(item)));
+                    }
                     moduleOutcomes[contributor.ModuleName] = new ModuleSeedOutcome(message, null);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -353,9 +400,9 @@ public sealed partial class ModuleSeedSynchronizer
             return new ModuleSeedSyncModule(
                 bundle.ModuleName,
                 ResolveSeedVersion(bundle.ModuleName),
-                bundle.Data.Menus.Count,
-                bundle.Data.DictTypes.Count,
-                bundle.Data.DictData.Count,
+                bundle.Data.Menus.Count(menu => options.RunDemoData || !menu.Demo),
+                bundle.Data.DictTypes.Count(dictType => options.RunDemoData || !dictType.Demo),
+                bundle.Data.DictData.Count(dictData => options.RunDemoData || !dictData.Demo),
                 bundle.Data.Configs.Count,
                 outcome?.Message,
                 !blocked && outcome?.Error is null);
