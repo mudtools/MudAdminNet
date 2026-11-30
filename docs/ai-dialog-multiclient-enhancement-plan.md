@@ -238,7 +238,7 @@ packages/ai/
 
 ### 4.8 业务端落地清单（home）
 
-- 菜单：`InstallSeedData` 新增 `AI 对话`（`MenuSeed.BizDomain`，`component = "ai/dialog/index"`，`perms = "ai:chat:use"`，`icon = "lucide:bot"`，`Mobile = false` 待 APP 页面就绪后置 `true`）。
+- 菜单：`InstallSeedData` 新增 `AI 对话`（`MenuSeed.BizDomain`，`component = "ai/dialog/index"`，`perms = "ai:chat:use"`，`icon = "lucide:bot"`，`Mobile = true`——APP 页面已同批发布，`InstallSeedValidatorTests` 双向锁定该标记与页面存在性）。
 - 授权：业务角色授予该菜单（`ai:chat:use`）；未授予则菜单与接口同时不可用（双层一致）。
 - 路由：`sharedPages` 登记 + 页头按业务端规范（图标 + 说明）。
 
@@ -250,9 +250,9 @@ packages/ai/
 
 ### 4.10 安全加固（D3，M4）
 
-- 工具：`AiBusinessToolService` 注入 `ICurrentUser` + `IDataPermissionFilter`（或用 `ISystemDirectory` 的数据范围重载），部门树按可见部门裁剪，用户搜索限定在可见部门；无数据权限身份回落到"仅本部门"。
-- 知识库：`AiKnowledgeRetriever` 显式使用（或移除）`UserId`；若短期不加行级权限，必须在代码注释与文档写清"知识库为治理侧公开资产，检索不按行过滤"，避免后人误判为已隔离。
-- 验收用例：业务角色仅授权 `get_department_tree` 时不得返回全量部门。
+- 工具（已实施）：`ISystemDirectory` 新增 `GetScopedDeptsAsync` / `ListUsersInScopeAsync`（内部复用 `ApplyDeptDataPermissionAsync` / `ApplyDataPermissionAsync`，与后台列表同口径），`AiBusinessToolService` 只调用裁剪版本，权限码取 `ai:chat:use`；超管与无范围角色仍得全量，`SELF` 类范围在"仅部门列"语义下退化为 `1=0`（看不到他人部门，符合预期）。**不注入 `ICurrentUser`**——端口落在 Contracts、实现落在 Persistence.FreeSql，AI 框架不接触数据权限细节。
+- 知识库（已实施文档口径）：`AiKnowledgeRetriever` 不存在 `UserId` 参数，"检索丢弃 UserId" 是误判；已在类注释写清"知识库为治理侧公开资产，可问性由智能体绑定 + 启用状态决定，不做行级过滤"，并指明未来若需部门私有库应在资产侧加归属维度。
+- 验收用例（已落地）：`AiBusinessToolScopeTests` 断言工具只调用裁剪端口、条数上限收敛到 20、空范围为 `total=0` 而非全量。
 
 ---
 
@@ -413,20 +413,22 @@ packages/ai/
 
 > 完成即记录，未完成项显式标出，避免"文档已写完 = 已交付"的误判。
 
-### 10.1 已完成（M0 + M1 + M2 + M3）
+### 10.1 已完成（M0 + M1 + M2 + M3 + M4）
 
 | 阶段 | 交付内容 | 验证 |
 | --- | --- | --- |
-| M0 | `AiChatController`/`AiSessionController` 类级 `[ClientAccess("admin,biz","pc,app")]`；客户端种子新增 `AiChatAccessPath`（biz/app 同步合并）；新增 `POST /ai/attachment` 上传端点；`SysAiAgent.VisibleDomains`（领域规范化 + `AllowsDomain`）落地到映射/VO/BO/草稿/种子；`IAiAgentRuntimeReader` 增加带 `domain` 的重载并在 `AiRuntimeInfoProvider`、`MafAiChatClient.ResolvePublishedAgentAsync` 双点强制；新增 `ICurrentClientDomain` + `CurrentClientDomainAccessor`；菜单改名「AI 对话」+ 业务域菜单种子 | `dotnet build -p:TargetFrameworks=net10.0`、`UnitTests`(1372+)、`ArchTests`(85)、`ContractTests`(135)、`ClientIdCheckMiddlewareTests`(56) 全绿；OpenAPI/权限基线仅新增 `AiChatController.UploadAttachment` |
+| M0 | `AiChatController`/`AiSessionController` 类级 `[ClientAccess("admin,biz","pc,app")]`；客户端种子新增 `AiChatAccessPath`（biz/app 同步合并）；新增 `POST /ai/attachment` 上传端点；`SysAiAgent.VisibleDomains`（领域规范化 + `AllowsDomain`）落地到映射/VO/BO/草稿/种子；`IAiAgentRuntimeReader` 增加带 `domain` 的重载并在 `AiRuntimeInfoProvider`、`MafAiChatClient.ResolvePublishedAgentAsync` 双点强制；新增 `ICurrentClientDomain` + `CurrentClientDomainAccessor`；菜单改名「AI 对话」+ 业务域菜单种子 | `dotnet build -p:TargetFrameworks=net10.0`、`UnitTests`、`ArchTests`(85)、`ContractTests`(135)、`ClientIdCheckMiddlewareTests`(56) 全绿；OpenAPI/权限基线仅新增 `AiChatController.UploadAttachment` |
 | M1 | `@mud/contracts/ai`（类型单一来源）；`@mud/core/ai`（`createAiApi`/`useAiChat`/`useAiSessions`/`useAiAttachments`，全部依赖注入）；admin hooks/model/api 迁出并删除 | `core` 19 个测试文件 146 用例通过（含对话状态机 14 个） |
 | M2 | 新建 `@mud/ai`（11 组件迁移 + `AiViewContext` 注入 + `AiDialog`/`AgentPicker`）；admin 页改为 `<Page><AiDialog/></Page>` + `platform.ts`；home 新增 `views/ai/dialog/index.vue`；`check-boundaries` 的 `pcPackages` 纳入 `@mud/ai` | `pnpm check`（边界/查重/API 漂移）、`pnpm typecheck`、`pnpm lint`（0 error）、`pnpm test:unit` 全绿 |
 | M3 | 首屏智能体卡片墙（多智能体才展示，单智能体直进对话，开场问题可直发）；`chat-header` 标题「AI 对话」；智能体配置页「适用端」列 + 草稿弹窗多选 | `@mud/ai` 组件单测通过；admin/home typecheck 通过 |
+| M4 | APP `views/ai/AiChatView.vue`（Vant + `@/adapters/mobile-ui`，复用 `@mud/core/ai`：流式/停止/降级/上下文重置/追问；纯文本气泡 + 引用标签，不引入 x-markdown/prismjs）；静态路由 `/ai`（`MobileLayout` 子路由）；`ENTRY_DEFINITIONS['ai/dialog/index']` 宫格映射（Vant `chat-o`）；业务域菜单 `Mobile=true`；深链别名 `/assistant`、`/ai/assistant/index`、`/ai/dialog/index` → `/ai`，白名单加 `ai` | APP 17 个测试文件全过（新增 `ai-chat-view.test.ts` 4 例）；`workspace-entries`/`deep-link` 各补 1 例；`pnpm typecheck`、`pnpm lint`(0 error)、`pnpm check` 全绿 |
+| D3 | `ISystemDirectory` 增裁剪读端口（`GetScopedDeptsAsync`/`ListUsersInScopeAsync`，实现内复用数据权限扩展）；`AiBusinessToolService` 只走裁剪端口 + 权限码 `ai:chat:use` + 空范围返回空树；工具描述标注范围语义；`AiKnowledgeRetriever` 补公开资产口径注释 | `AiBusinessToolScopeTests` 3 例；`UnitTests` 1389 全绿 |
 
 ### 10.2 未完成（后续排期）
 
 | 项 | 状态 | 说明 |
 | --- | --- | --- |
-| APP 端 `/ai` 页面 + 宫格入口（M4） | 未开始 | 业务域菜单已就绪但 `Mobile=false`；实现页面时同批置 `true` 并登记 `ENTRY_DEFINITIONS`，避免首页死入口 |
-| D3 工具数据范围加固 | 未开始 | `AiBusinessToolService` 仍需按可见部门裁剪；`AiKnowledgeRetriever` 需显式注明"治理侧公开资产"口径 |
+| APP 附件上传（图片/文档） | 待设计 | 当前 APP 对话仅文本；开放前需先定相机/相册选择、隐私同意弹窗与弱网上传进度，避免直接复用 PC 的 Uploader 语义 |
 | 已部署库的 `visible_domains` 列 | 自动 | `UseAutoSyncStructure(true)` 自动补列，默认值 `admin`（治理侧保守） |
-| 移动端/业务端"切换智能体"交互 | 复用浏览器 confirm | 后续可按端接入 ActionSheet，接口已预留 `platform.confirm` |
+| 移动端/业务端"切换智能体"交互 | MVP 已可用 | APP 用 `Dialog.confirm`、home 用 `window.confirm`；后续可换 ActionSheet，接口 `platform.confirm` 已预留 |
+| APP 会话历史列表 | 待排期 | MVP 只有"新会话"；`@mud/core/ai` 的 `useAiSessions` 已可复用，需设计移动端抽屉/列表交互 |

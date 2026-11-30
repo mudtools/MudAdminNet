@@ -179,8 +179,9 @@ internal static class InstallSeedData
                 new(AssistantMenu, 0, "AI 对话", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
                 new(AiDirId, 0, "AI 管理", 6, "M", "ai", null, null, "lucide:sparkles"),
                 // 业务端入口：同一能力、同一权限码，挂在业务域（域由 token 的 clientid 决定，管理端不显示）
+                // Mobile=true：APP 首页宫格由 getRouters(deviceType=app) 驱动，映射见 app/src/workspace/entries.ts
                 new(BizAssistantMenu, 0, "AI 对话", 6, "C", "ai", "ai/dialog/index", "ai:chat:use", "lucide:bot",
-                    Domain: MenuSeed.BizDomain),
+                    Domain: MenuSeed.BizDomain, Mobile: true),
 
                 // AI 管理（治理类：使用者入口「AI 对话」保持独立一级菜单）
                 // 菜单 C 型 perms 规则：必须等于该页 list 端点实际使用的权限码，否则「授了菜单却调不动接口」

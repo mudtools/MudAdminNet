@@ -22,8 +22,24 @@ public sealed record DirectoryUserOptionPage(long Total, IReadOnlyList<Directory
 /// </summary>
 public interface ISystemDirectory
 {
-    /// <summary>部门树数据源（按排序号升序）</summary>
+    /// <summary>部门树数据源（按排序号升序；不裁剪数据范围，治理类用途）</summary>
     Task<IReadOnlyList<DirectoryDept>> GetDeptsAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// 部门树（按当前登录用户数据范围裁剪：与 <c>@DataPermission</c> 同口径）。
+    /// 超管、未登录或无参与角色时返回全量；范围解析为"仅本人"等无部门列语义时返回空集合。
+    /// 供"普通使用者"读取组织信息（如 AI 只读工具）使用，避免整表泄漏。
+    /// </summary>
+    /// <param name="permissionKey">菜单权限码（用于从 DataScopeRoleMap 解析参与角色；null 表示全部角色）</param>
+    Task<IReadOnlyList<DirectoryDept>> GetScopedDeptsAsync(string? permissionKey = null,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// 用户分页（叠加当前登录用户数据范围，口径同 <see cref="GetScopedDeptsAsync"/>）。
+    /// 与 <see cref="ListUsersAsync"/> 的区别：后者是治理/选择器用途，不裁剪。
+    /// </summary>
+    Task<DirectoryPage> ListUsersInScopeAsync(string? code, string? name, long? deptId, int pageNum,
+        int pageSize, string? permissionKey = null, CancellationToken ct = default);
 
     /// <summary>用户分页（code 匹配账号、name 匹配昵称；deptId 限定部门）</summary>
     Task<DirectoryPage> ListUsersAsync(string? code, string? name, long? deptId, int pageNum, int pageSize,

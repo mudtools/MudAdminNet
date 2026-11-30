@@ -5,6 +5,11 @@
  * 由消息页给出"该消息在当前端不可打开"的提示，避免点开空白页。
  */
 const PC_PATH_ALIASES: Record<string, string> = {
+  // AI 对话：PC 侧是 /assistant（管理域）或业务域菜单 ai/dialog/index，APP 统一落到 /ai
+  '/ai': '/ai',
+  '/ai/assistant/index': '/ai',
+  '/ai/dialog/index': '/ai',
+  '/assistant': '/ai',
   '/workflow/task/taskCopyList': '/tasks/copy',
   '/workflow/task/taskFinish': '/tasks/done',
   '/workflow/task/taskWaiting': '/tasks/wait',
@@ -42,6 +47,6 @@ export function mobileDeepLink(input?: null | string) {
   if (path === '/') return '/';
   path = PC_PATH_ALIASES[path] ?? path;
   if (/^\/tasks\/(wait|copy|done)(\/[^/?#]+)?$/.test(path)) return path;
-  if (/^\/(messages|profile|devices|start)$/.test(path)) return path;
+  if (/^\/(ai|messages|profile|devices|start)$/.test(path)) return path;
   return undefined;
 }

@@ -76,8 +76,9 @@ public sealed class InstallSeedValidatorTests
         Assert.Equal(0, biz.ParentId);
         Assert.Equal("ai/dialog/index", biz.Component);
         Assert.False(biz.Hidden);
-        // 页面未就绪前不得在 APP 首页露出死入口
-        Assert.False(biz.Mobile);
+        // APP 页面已发布（views/ai/AiChatView.vue + entries.ts 映射）：mobile 必须为 true 才有宫格入口。
+        // 反向约束：若再次回退 APP 页面，必须同步改回 false，否则首页出现死入口。
+        Assert.True(biz.Mobile);
     }
 
     [Fact]
