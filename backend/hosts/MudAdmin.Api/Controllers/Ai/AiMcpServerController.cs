@@ -21,14 +21,14 @@ namespace MudAdmin.Api.Controllers.Ai;
 public sealed class AiMcpServerController(IMediator mediator) : ControllerBase
 {
     [HttpGet("list")]
-    [OperLog("MCP 服务", BusinessType.Other, Action = "查询 MCP 服务列表", Target = "MCP 服务")]
+    [OperLog("MCP 服务", BusinessType.Query, Action = "查询 MCP 服务列表", Target = "MCP 服务")]
     [RequirePermission("ai:mcp:query")]
     public async Task<R<PageResult<SysAiMcpServerVo>>> List([FromQuery] SysAiMcpServerQueryBo query,
         [FromQuery] PageQuery page, [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiMcpServerPageQuery(page, query, keyword), ct));
 
     [HttpGet("{id:long}")]
-    [OperLog("MCP 服务", BusinessType.Other, Action = "查询 MCP 服务详情", Target = "MCP 服务",
+    [OperLog("MCP 服务", BusinessType.Query, Action = "查询 MCP 服务详情", Target = "MCP 服务",
         TargetRouteKey = "id")]
     [RequirePermission("ai:mcp:query")]
     public async Task<R<SysAiMcpServerVo?>> GetInfo(long id, CancellationToken ct)

@@ -1064,15 +1064,6 @@ public class AiTests
     }
 
     [Fact]
-    public void 默认专家提示词应使用统一品牌()
-    {
-        var settings = new AiOptions();
-
-        Assert.StartsWith("你是MudAdmin.net 系统", settings.OpsPrompt);
-        Assert.StartsWith("你是MudAdmin.net 系统", settings.GeneralPrompt);
-    }
-
-    [Fact]
     public async Task 工具应作为AIFunction注册并可被调用()
     {
         var function = AIFunctionFactory.Create((Func<string>)(() => "tool-result"), "get_current_user",

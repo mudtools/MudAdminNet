@@ -353,6 +353,8 @@ export function useAiChat() {
     );
     const requestController = new AbortController();
     recommendationController = requestController;
+    // 推荐生成期间仍占用本轮发送锁，避免下一轮清掉尚未投递的附件。
+    streaming.value = true;
     let temporarySessionId = '';
     let recommendationContent = '';
     try {
@@ -386,6 +388,9 @@ export function useAiChat() {
     } finally {
       if (recommendationController === requestController) {
         recommendationController = null;
+      }
+      if (generation === requestGeneration) {
+        streaming.value = false;
       }
       if (temporarySessionId) {
         try {
@@ -435,8 +440,12 @@ export function useAiChat() {
 
   /** 中止生成 */
   function stop() {
+    const recommending = recommendationController !== null;
     controller?.abort();
     cancelQuestionRecommendation();
+    if (recommending) {
+      streaming.value = false;
+    }
   }
 
   /**
