@@ -62,7 +62,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
         guard.LockAvailableAsync(900, Arg.Any<CancellationToken>()).Returns(true);
         var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(), guard);
+            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(), guard,
+            Options.Create(new AiRagOptions()));
         var request = new DocumentImportToKnowledgeRequestedEvent(900, 1900, "文档.txt", "text/plain", 10,
             [enabled.Id, disabled.Id, enabled.Id], 1);
 
@@ -84,7 +85,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
         guard.LockAvailableAsync(901, Arg.Any<CancellationToken>()).Returns(false);
         var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(), guard);
+            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(), guard,
+            Options.Create(new AiRagOptions()));
         var request = new DocumentImportToKnowledgeRequestedEvent(901, 1901, "文档.txt", "text/plain", 10,
             [knowledge.Id], 1);
 
