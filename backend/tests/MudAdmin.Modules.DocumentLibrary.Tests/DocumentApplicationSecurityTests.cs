@@ -1,0 +1,318 @@
+using System.Reflection;
+
+using Mediator;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Application.Behaviors;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Modules.DocumentLibrary.Application;
+using MudAdmin.Modules.DocumentLibrary.Application.Ports;
+using MudAdmin.Modules.DocumentLibrary.Controllers;
+using MudAdmin.Modules.DocumentLibrary.Domain;
+using MudAdmin.Modules.DocumentLibrary.Dtos;
+using MudAdmin.Modules.DocumentLibrary.Persistence;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Web;
+
+namespace MudAdmin.Modules.DocumentLibrary.Tests;
+
+public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
+{
+    private static readonly DateTime Now = new(2026, 11, 30, 4, 0, 0, DateTimeKind.Utc);
+    private readonly DocumentTestDatabase _database = new();
+    private readonly FakeCurrentUser _currentUser = new();
+
+    public Task InitializeAsync()
+    {
+        _database.InitializeAsync().GetAwaiter().GetResult();
+        _currentUser.LoginUser = User(1);
+        return Task.CompletedTask;
+    }
+
+    public Task DisposeAsync() => _database.DisposeAsync();
+
+    [Fact]
+    public async Task 上传成功应写入文件并绑定标签()
+    {
+        var fileStore = new FakeDocumentFileStore();
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.AddAsync(Arg.Any<Document>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            call.Arg<Document>().Id = 100;
+            return Task.CompletedTask;
+        });
+        var categories = Substitute.For<IDocumentCategoryRepository>();
+        categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(Category(1));
+        var tags = Substitute.For<IDocumentTagRepository>();
+        tags.GetAsync(2, Arg.Any<CancellationToken>()).Returns(new DocumentTag { Id = 2, Name = "合同" });
+        var handler = new UploadDocumentCommandHandler(fileStore, repository, categories, tags, _currentUser,
+            Options.Create(new DocumentLibraryOptions()), new FixedTimeProvider(Now));
+        using var content = new MemoryStream("hello"u8.ToArray());
+
+        var id = await handler.Handle(new UploadDocumentCommand("合同.txt", null, "text/plain", 5,
+            content, 1, [2, 2]), CancellationToken.None);
+
+        Assert.Equal(100, id);
+        Assert.Equal(1, fileStore.WriteCalls);
+        Assert.True(fileStore.Objects.ContainsKey(1));
+        await repository.Received(1).ReplaceTagsAsync(100, Arg.Is<IReadOnlyCollection<long>>(ids => ids.SequenceEqual(new long[] { 2, 2 })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void 上传接口标签参数必须支持重复表单值()
+    {
+        var upload = typeof(DocumentController).GetMethod(nameof(DocumentController.Upload));
+        var parameter = Assert.Single(upload!.GetParameters(), item => item.Name == "tagIds");
+
+        Assert.True(typeof(IEnumerable<long>).IsAssignableFrom(parameter.ParameterType));
+    }
+
+    [Fact]
+    public async Task 文档落库失败应登记OSS补偿且补偿重复调用安全()
+    {
+        var fileStore = new FakeDocumentFileStore();
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.AddAsync(Arg.Any<Document>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("database unavailable")));
+        var categories = Substitute.For<IDocumentCategoryRepository>();
+        categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(Category(1));
+        var handler = new UploadDocumentCommandHandler(fileStore, repository, categories,
+            Substitute.For<IDocumentTagRepository>(), _currentUser, Options.Create(new DocumentLibraryOptions()),
+            new FixedTimeProvider(Now));
+        var behavior = new TransactionPipelineBehavior<UploadDocumentCommand, long>(Substitute.For<IUnitOfWork>());
+        var command = new UploadDocumentCommand("合同.txt", null, "text/plain", 5,
+            new MemoryStream("hello"u8.ToArray()), 1, []);
+        using var content = (MemoryStream)command.Content;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await behavior.Handle(command,
+            (message, ct) => handler.Handle(message, ct), CancellationToken.None));
+        await command.CompensateAsync();
+        await command.CompensateAsync();
+
+        Assert.Equal(1, fileStore.DeleteCalls);
+        Assert.Empty(fileStore.Objects);
+    }
+
+    [Fact]
+    public async Task 事务提交失败应回滚并执行上传补偿()
+    {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        unitOfWork.CommitAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("commit failed")));
+        var behavior = new TransactionPipelineBehavior<UploadDocumentCommand, long>(unitOfWork);
+        var command = new UploadDocumentCommand("合同.txt", null, "text/plain", 5,
+            new MemoryStream("hello"u8.ToArray()), 1, []);
+        using var content = (MemoryStream)command.Content;
+        var compensations = 0;
+        command.SetCompensation(() =>
+        {
+            compensations++;
+            return Task.CompletedTask;
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await behavior.Handle(command,
+            (_, _) => ValueTask.FromResult(100L), CancellationToken.None));
+
+        Assert.Equal(1, compensations);
+        await unitOfWork.Received(1).RollbackAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非所有者不得设置ACL且不得改变版本()
+    {
+        var document = await InsertDocumentAsync(100, ownerId: 1);
+        _currentUser.LoginUser = User(2);
+        var handler = new SetDocumentPermissionsCommandHandler(Repository(), AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<NotPermissionException>(async () => await handler.Handle(
+            new SetDocumentPermissionsCommand(100, new SetDocumentPermissionsBo { Version = 1 }), CancellationToken.None));
+
+        Assert.Equal(1, (await Repository().GetAsync(100))!.Version);
+        Assert.Equal(0, await _database.Fsql.Select<DocumentPermission>().Where(a => a.DocumentId == 100).CountAsync());
+    }
+
+    [Fact]
+    public async Task ACL过期版本应冲突且重复主体应在写库前拒绝()
+    {
+        await InsertDocumentAsync(110, ownerId: 1);
+        var handler = new SetDocumentPermissionsCommandHandler(Repository(), AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+        var duplicate = new SetDocumentPermissionsBo
+        {
+            Version = 1,
+            Permissions =
+            [
+                new DocumentPermissionBo { SubjectType = DocumentPermissionSubjects.User, SubjectId = 2, CanView = true },
+                new DocumentPermissionBo { SubjectType = DocumentPermissionSubjects.User, SubjectId = 2, CanDownload = true }
+            ]
+        };
+
+        await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new SetDocumentPermissionsCommand(110, duplicate), CancellationToken.None));
+        Assert.Equal(1, (await Repository().GetAsync(110))!.Version);
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await handler.Handle(
+            new SetDocumentPermissionsCommand(110, new SetDocumentPermissionsBo { Version = 99 }),
+            CancellationToken.None));
+        Assert.Equal(1, (await Repository().GetAsync(110))!.Version);
+    }
+
+    [Fact]
+    public async Task 知识库仍引用文档时禁止彻底删除移除引用后可删除()
+    {
+        await InsertDocumentAsync(120, ownerId: 1, deleted: true);
+        var references = Substitute.For<IDocumentKnowledgeReferenceReader>();
+        references.HasReferenceAsync(120, Arg.Any<CancellationToken>()).Returns(true);
+        var handler = new PurgeDocumentsCommandHandler(Repository(), AccessChecker(), references, _currentUser);
+
+        var error = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new PurgeDocumentsCommand(new DocumentBatchBo { Ids = [120] }), CancellationToken.None));
+        Assert.Contains("知识库引用", error.Message, StringComparison.Ordinal);
+        Assert.NotNull(await Repository().GetAsync(120, true));
+
+        references.HasReferenceAsync(120, Arg.Any<CancellationToken>()).Returns(false);
+        var purged = await handler.Handle(new PurgeDocumentsCommand(new DocumentBatchBo { Ids = [120] }),
+            CancellationToken.None);
+
+        Assert.Equal(1, purged);
+        Assert.Null(await Repository().GetAsync(120, true));
+    }
+
+    [Fact]
+    public async Task 批量下载日志失败应释放当前及已打开文件流()
+    {
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.GetAsync(1, Arg.Any<CancellationToken>()).Returns(DocumentWithOss(1, 1));
+        repository.GetAsync(2, Arg.Any<CancellationToken>()).Returns(DocumentWithOss(2, 2));
+        var first = new MemoryStream("first"u8.ToArray());
+        var second = new MemoryStream("second"u8.ToArray());
+        var fileStore = Substitute.For<IDocumentFileStore>();
+        fileStore.ReadAsync(1, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DocumentStoredFile?>(new DocumentStoredFile(
+                1, "first.txt", "text/plain", 5, first)));
+        fileStore.ReadAsync(2, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DocumentStoredFile?>(new DocumentStoredFile(
+                2, "second.txt", "text/plain", 6, second)));
+        var logs = Substitute.For<IDocumentAccessLogRepository>();
+        var calls = 0;
+        logs.AddAsync(Arg.Any<DocumentAccessLog>(), Arg.Any<CancellationToken>()).Returns(call =>
+            ++calls == 1 ? Task.CompletedTask : Task.FromException(new InvalidOperationException("log failed")));
+        var handler = new ReadDocumentBatchCommandHandler(repository, Substitute.For<IDocumentAccessChecker>(),
+            logs, fileStore, _currentUser, new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await handler.Handle(
+            new ReadDocumentBatchCommand([1, 2]), CancellationToken.None));
+
+        Assert.False(first.CanRead);
+        Assert.False(second.CanRead);
+    }
+
+    [Fact]
+    public async Task 普通预览不得读取回收站文档而回收站预览可读取()
+    {
+        var document = await InsertDocumentAsync(130, ownerId: 1, deleted: true);
+        var fileStore = new FakeDocumentFileStore();
+        var stored = await fileStore.WriteAsync("文档.txt", "text/plain", 5,
+            new MemoryStream("hello"u8.ToArray()));
+        await _database.Fsql.Update<Document>().Set(a => a.OssId, stored.OssId)
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+        var logs = Substitute.For<IDocumentAccessLogRepository>();
+        var handler = new ReadDocumentContentCommandHandler(Repository(), AccessChecker(), logs, fileStore,
+            _currentUser, new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<NotPermissionException>(async () => await handler.Handle(
+            new ReadDocumentContentCommand(130, false, null, null), CancellationToken.None));
+        Assert.Equal(0, fileStore.ReadCalls);
+
+        var file = await handler.Handle(new ReadDocumentContentCommand(130, false, null, null,
+            IncludeDeleted: true), CancellationToken.None);
+
+        Assert.NotNull(file);
+        await using (file!.Content)
+        {
+            Assert.Equal("hello", await new StreamReader(file.Content!).ReadToEndAsync());
+        }
+        Assert.Equal(1, fileStore.ReadCalls);
+        await logs.Received(1).AddAsync(Arg.Is<DocumentAccessLog>(log =>
+            log.DocumentId == 130 && log.Action == "Preview"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void 回收站内容端点必须同时具备回收站与预览下载权限()
+    {
+        foreach (var (methodName, contentPermission) in new[]
+                 {
+                     ("RecyclePreview", "document:document:preview"),
+                     ("RecycleDownload", "document:document:download")
+                 })
+        {
+            var method = typeof(DocumentController).GetMethod(methodName)!;
+            var permission = method.GetCustomAttribute<RequirePermissionAttribute>()!;
+            Assert.Equal(new[] { "document:recycle:list", contentPermission }, permission.Permissions);
+            Assert.Equal(PermissionMode.All, permission.Mode);
+            Assert.NotNull(method.GetCustomAttribute<HttpGetAttribute>());
+        }
+    }
+
+    private DocumentRepository Repository()
+    {
+        var transactionState = Substitute.For<ITransactionState>();
+        transactionState.IsActive.Returns(true);
+        return new(_database.Fsql, TimeProvider.System, transactionState);
+    }
+
+    private DocumentAccessChecker AccessChecker() => new(_database.Fsql, _currentUser,
+        Substitute.For<IDataScopeService>());
+
+    private async Task<Document> InsertDocumentAsync(long id, long ownerId, bool deleted = false)
+    {
+        var document = Document.Create($"文档{id}", $"DOC_{id}", 1, id + 1000, ".txt", "text/plain", 10,
+            ownerId, 5, Now);
+        document.Id = id;
+        if (deleted)
+        {
+            document.SoftDelete(ownerId, Now.AddMinutes(-1));
+        }
+        await _database.Fsql.Insert(document).ExecuteAffrowsAsync();
+        return document;
+    }
+
+    private static Document DocumentWithOss(long id, long ossId)
+    {
+        var document = Document.Create($"文档{id}", $"DOC_{id}", 1, ossId, ".txt", "text/plain", 10, 1, 5, Now);
+        document.Id = id;
+        return document;
+    }
+
+    private static DocumentCategory Category(long id) => new()
+    {
+        Id = id,
+        ParentId = 0,
+        Name = "默认分类",
+        Code = "DEFAULT",
+        Version = 1,
+        CreateTime = Now
+    };
+
+    private static LoginUser User(long id) => new()
+    {
+        UserId = id,
+        DeptId = 5,
+        Username = $"user{id}",
+        Nickname = $"用户{id}"
+    };
+}

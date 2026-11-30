@@ -8,6 +8,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -162,7 +163,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
                 return new AiEmbeddingResult(ModelKey, 2, [vector]);
             });
         var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System,
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>());
+            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(),
+            Substitute.For<IDocumentKnowledgeImportGuard>());
         return new AiKnowledgeRetriever(repository, catalog, models, embeddings, _vectorStore,
             Options.Create(new AiRagOptions()), Options.Create(new AiVectorStoreOptions()));
     }

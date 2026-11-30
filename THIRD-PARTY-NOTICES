@@ -49,3 +49,15 @@ MudAdmin 是对以下开源项目的行为重写与衍生实现。本文件保�
 
 - NuGet 包：许可信息见 `backend/Directory.Packages.props` 中各包随附声明。
 - npm 包：许可信息见 `frontend/admin/package.json` 与 `pnpm-workspace.yaml`，各包随附声明优先。
+
+### 文档预览组件
+
+| 包 | 版本 | 许可 | 用途 |
+| --- | --- | --- | --- |
+| `@vue-office/docx` | 1.6.3 | MIT | DOCX 前端渲染 |
+| `@vue-office/excel` | 1.7.14 | MIT | XLSX/XLSM 前端渲染 |
+| `@vue-office/pdf` | 2.0.10 | MIT | PDF 前端渲染 |
+| `@file-viewer/pptx` | 3.3.7 | Apache-2.0 | PPTX Web Worker 解析与按页渲染 |
+| `vue-demi` | 0.14.10 | MIT | vue-office 的 Vue 2/3 适配 |
+
+各包完整许可证随 npm 制品分发；`@file-viewer/pptx` 的 Worker 第三方声明见其 `dist/worker.THIRD_PARTY_LICENSES.txt`。

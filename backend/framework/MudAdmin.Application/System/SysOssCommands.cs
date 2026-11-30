@@ -83,7 +83,9 @@ internal static class SysOssUploader
 {
     public static async Task<SysOssUploadVo> UploadAsync(IOssProviderResolver resolver,
         ISysOssRepository repository, ICurrentUser currentUser, TimeProvider timeProvider, OssOptions ossOptions,
-        Stream content, long length, string originalName, string? contentType, CancellationToken ct)
+        Stream content, long length, string originalName, string? contentType, CancellationToken ct,
+        Action<Exception, string, long?>? onCompensationFailure = null, string? objectKeyPrefix = null,
+        string? service = null, bool requirePrivate = false)
     {
         if (length <= 0)
         {
@@ -96,33 +98,57 @@ internal static class SysOssUploader
                 $"上传文件大小 {length / 1024d / 1024d:0.#}MB 超过上限 {ossOptions.MaxFileSizeText}");
         }
 
-        // 上传走默认配置（源 OssFactory.instance()）
-        var provider = await resolver.ResolveAsync(null, ct);
+        // 上传默认走默认配置；文档中心显式指定专用配置并要求私有桶。
+        var provider = requirePrivate
+            ? await resolver.ResolvePrivateAsync(service, ct)
+            : await resolver.ResolveAsync(service, ct);
         var safeOriginalName = Path.GetFileName(originalName);
         var suffix = Path.GetExtension(safeOriginalName);
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var key = $"{now:yyyy/MM/dd}/{Guid.NewGuid():N}{suffix}";
+        var keyPrefix = string.IsNullOrWhiteSpace(objectKeyPrefix)
+            ? string.Empty
+            : objectKeyPrefix.Trim().TrimEnd('/') + "/";
+        var key = $"{keyPrefix}{now:yyyy/MM/dd}/{Guid.NewGuid():N}{suffix}";
 
-        var result = await provider.PutAsync(content, key, contentType, ct);
-
-        var entity = new SysOss
+        long? ossId = null;
+        try
         {
-            FileName = key,
-            OriginalName = safeOriginalName,
-            FileSuffix = suffix,
-            Url = result.Url,
-            Service = provider.ServiceName,
-            CreateBy = currentUser.UserId,
-            CreateTime = now
-        };
-        await repository.AddAsync(entity, ct);
+            var result = await provider.PutAsync(content, key, contentType, ct);
 
-        return new SysOssUploadVo
+            var entity = new SysOss
+            {
+                FileName = key,
+                OriginalName = safeOriginalName,
+                FileSuffix = suffix,
+                Url = result.Url,
+                Service = provider.ServiceName,
+                CreateBy = currentUser.UserId,
+                CreateTime = now
+            };
+            await repository.AddAsync(entity, ct);
+            ossId = entity.OssId;
+
+            return new SysOssUploadVo
+            {
+                Url = entity.Url,
+                FileName = safeOriginalName,
+                OssId = entity.OssId.ToString(CultureInfo.CurrentCulture)
+            };
+        }
+        catch
         {
-            Url = entity.Url,
-            FileName = safeOriginalName,
-            OssId = entity.OssId.ToString(CultureInfo.CurrentCulture)
-        };
+            // 存储写入或元数据落库失败时补偿对象，避免文档中心继续上传时留下无主文件。
+            try
+            {
+                await provider.DeleteAsync(key, CancellationToken.None);
+            }
+            catch (Exception compensationException)
+            {
+                onCompensationFailure?.Invoke(compensationException, key, ossId);
+            }
+
+            throw;
+        }
     }
 }
 
@@ -139,6 +165,11 @@ public sealed class DeleteSysOssCommandHandler(IOssProviderResolver resolver, IS
         }
 
         var entities = await repository.GetByIdsAsync(command.Ids, cancellationToken);
+        if (entities.Any(a => a.FileName.StartsWith(DocumentFileStore.PrivateObjectPrefix,
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ServiceException("文档中心文件必须通过文档接口删除");
+        }
         foreach (var entity in entities)
         {
             try

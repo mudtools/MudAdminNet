@@ -12,6 +12,7 @@ public sealed class AiKnowledgeDocument : AuditableEntity
 
     public long Id { get; set; }
     public long KnowledgeId { get; set; }
+    public long SourceDocumentId { get; set; }
     public long OssId { get; set; }
     public string FileName { get; set; } = "";
     public string? ContentType { get; set; }
@@ -27,12 +28,13 @@ public sealed class AiKnowledgeDocument : AuditableEntity
     public int? Version { get; set; } = 1;
 
     public static AiKnowledgeDocument Create(long knowledgeId, long ossId, string fileName,
-        string? contentType, long fileSize, long ownerId)
+        string? contentType, long fileSize, long ownerId, long? sourceDocumentId = null)
     {
-        if (knowledgeId <= 0 || ossId <= 0)
+        if (knowledgeId <= 0 || ossId <= 0 || sourceDocumentId is <= 0)
         {
-            throw new DomainException("知识库或文件标识无效");
+            throw new DomainException("知识库、文件或源文档标识无效");
         }
+        var documentSourceId = sourceDocumentId ?? 0;
         if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > MaxFileNameLength)
         {
             throw new DomainException("文件名不能为空且不能超过 255 个字符");
@@ -44,6 +46,7 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         return new AiKnowledgeDocument
         {
             KnowledgeId = knowledgeId,
+            SourceDocumentId = documentSourceId,
             OssId = ossId,
             FileName = fileName,
             ContentType = contentType is { Length: > MaxContentTypeLength }

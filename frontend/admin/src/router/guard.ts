@@ -118,6 +118,11 @@ function setupCommonGuard(router: Router) {
  */
 function setupAccessGuard(router: Router) {
   router.beforeEach(async (to, from) => {
+    // 匿名分享等外部页面不依赖登录、安装状态或动态菜单，必须在安装门禁前放行。
+    if (to.meta.ignoreAccess) {
+      return true;
+    }
+
     const accessStore = useAccessStore();
     const userStore = useUserStore();
     const authStore = useAuthStore();

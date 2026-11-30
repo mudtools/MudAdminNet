@@ -6,9 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 using FluentValidation;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge;
@@ -34,6 +36,8 @@ public static class AiKnowledgeModule
         services.AddScoped<IAiKnowledgeRepository, AiKnowledgeRepository>();
         services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();
         services.AddScoped<IAiKnowledgeCatalog, AiKnowledgeCatalog>();
+        services.AddScoped<IDocumentKnowledgeImportReader, AiKnowledgeDocumentImportReader>();
+        services.AddScoped<IDocumentKnowledgeReferenceReader, AiKnowledgeDocumentReferenceReader>();
         return services;
     }
 }

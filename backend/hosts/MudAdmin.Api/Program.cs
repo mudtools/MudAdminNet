@@ -27,6 +27,7 @@ using MudAdmin.Infrastructure.Observability;
 using MudAdmin.Platform.Scheduling;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.SharedKernel.Options;
 
@@ -93,6 +94,7 @@ builder.Services.AddControllers(options =>
     options.Filters.Add<MudAdmin.Api.Serialization.TranslationResultFilter>();
 }).AddApplicationPart(MudAdmin.Modules.AiKnowledge.AiKnowledgeModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.Demo.DemoModule.Assembly)
+    .AddApplicationPart(DocumentLibraryModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.Workflow.WorkflowModule.Assembly);
 
 // —— OpenAPI：全量 v1 文档 + 源端 5 分组（docs §6.1；v1 保留给契约基线与 plus-ui 全量抓取）——
@@ -120,9 +122,16 @@ builder.Services.AddMediator(options =>
 });
 
 // —— 业务模块（可裁剪）：清单供实体映射/调度扫描共用；新增模块 = 清单加一项 + 一行装配 ——
-var moduleAssemblies = new[] { AiKnowledgeModule.Assembly, DemoModule.Assembly, WorkflowModule.Assembly };
+var moduleAssemblies = new[]
+{
+    AiKnowledgeModule.Assembly,
+    DemoModule.Assembly,
+    DocumentLibraryModule.Assembly,
+    WorkflowModule.Assembly
+};
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 builder.Services.AddMudAdminDemoModule();
+builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
@@ -149,13 +158,16 @@ builder.Services.AddMudAdminSensitiveTerms();
 builder.Services.AddMudAdminCaptcha(builder.Configuration);
 
 // —— 上传体积上限：Kestrel/FormOptions 默认 30MB，超限会变成 413 异常页而非业务错误。
-//    这里按 Oss:MaxFileSize 显式配置宿主上限（留 1MB 余量给 multipart 头部），
-//    超限的具体中文提示由上传用例（SysOssUploader）负责。
-//    MaxFileSize<=0 表示不限制（与上传用例判定一致），此时保留宿主默认上限，不能退化成 1MB。——
+//    通用 OSS 与文档中心各自声明上限，宿主取较大值并留 1MB 给 multipart 头部；
+//    具体用例仍按自身配置校验并返回中文业务错误。
+//    MaxFileSize<=0 / MaxUploadBytes<=0 表示对应通道不限制；两者均不限制时保留宿主默认上限。——
 var ossLimit = (builder.Configuration.GetSection("Oss").Get<OssOptions>() ?? new OssOptions()).MaxFileSize;
-if (ossLimit > 0)
+var documentLimit = (builder.Configuration.GetSection(DocumentLibraryOptions.SectionName)
+    .Get<DocumentLibraryOptions>() ?? new DocumentLibraryOptions()).MaxUploadBytes;
+var uploadLimit = ossLimit <= 0 || documentLimit <= 0 ? 0 : Math.Max(ossLimit, documentLimit);
+if (uploadLimit > 0)
 {
-    var multipartLimit = ossLimit + 1024 * 1024;
+    var multipartLimit = uploadLimit + 1024 * 1024;
     builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = multipartLimit);
     builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
         options.MultipartBodyLengthLimit = multipartLimit);
@@ -309,6 +321,15 @@ var ossRoot = Path.IsPathRooted(ossOptions.RootPath)
     ? ossOptions.RootPath
     : Path.Combine(app.Environment.ContentRootPath, ossOptions.RootPath);
 Directory.CreateDirectory(ossRoot);
+var privateDocumentPath = ossOptions.PublicBase.TrimEnd('/') + "/" +
+    MudAdmin.Application.System.DocumentFileStore.PrivateObjectPrefix;
+app.UseWhen(context => context.Request.Path.Value?.StartsWith(privateDocumentPath,
+        StringComparison.OrdinalIgnoreCase) == true,
+    branch => branch.Run(async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        await Task.CompletedTask;
+    }));
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(ossRoot),

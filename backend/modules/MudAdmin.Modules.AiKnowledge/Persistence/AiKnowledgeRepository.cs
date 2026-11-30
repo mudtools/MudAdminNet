@@ -1,6 +1,7 @@
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
@@ -16,7 +17,8 @@ public sealed class AiKnowledgeRepository(
     IFreeSql fsql,
     TimeProvider timeProvider,
     ICurrentUser currentUser,
-    IDataScopeService dataScope) : IAiKnowledgeRepository
+    IDataScopeService dataScope,
+    IDocumentKnowledgeImportGuard documentImportGuard) : IAiKnowledgeRepository
 {
     private const string PermissionKey = "ai:knowledge:list";
 
@@ -142,6 +144,41 @@ public sealed class AiKnowledgeRepository(
 
     public async Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default)
         => await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
+
+    public async Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var knowledgeIds = request.KnowledgeIds.Distinct().ToArray();
+        if (knowledgeIds.Length == 0)
+        {
+            return 0;
+        }
+        if (!await documentImportGuard.LockAvailableAsync(request.DocumentId, ct))
+        {
+            return 0;
+        }
+        var enabledIds = await fsql.Select<AiKnowledgeRow>()
+            .Where(a => knowledgeIds.Contains(a.Id) && a.Status == AiKnowledgeStatus.Enabled)
+            .ToListAsync(a => a.Id, ct);
+        var imported = 0;
+        foreach (var knowledgeId in enabledIds)
+        {
+            var exists = await fsql.Select<AiKnowledgeDocument>()
+                .Where(a => a.SourceDocumentId == request.DocumentId && a.KnowledgeId == knowledgeId)
+                .AnyAsync(ct);
+            if (exists)
+            {
+                continue;
+            }
+            var document = AiKnowledgeDocument.Create(knowledgeId, request.OssId, request.FileName,
+                request.ContentType, request.FileSize, request.OperatorId, request.DocumentId);
+            document.CreateBy = request.OperatorId;
+            document.CreateTime = nowUtc;
+            await fsql.Insert(document).ExecuteAffrowsAsync(ct);
+            imported++;
+        }
+        return imported;
+    }
 
     public async Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default)
     {

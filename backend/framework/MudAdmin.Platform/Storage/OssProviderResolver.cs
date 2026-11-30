@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Platform.Storage;
 
@@ -18,9 +19,13 @@ public sealed class OssProviderResolver(ISysOssConfigRepository configRepository
     private static readonly ConcurrentDictionary<string, S3OssStorageProvider> ProviderCache = new(StringComparer.Ordinal);
 
     public Task<IOssStorageProvider> ResolveAsync(string? service, CancellationToken ct = default)
-        => ResolveCoreAsync(service, ct);
+        => ResolveCoreAsync(service, ct, false);
 
-    private async Task<IOssStorageProvider> ResolveCoreAsync(string? service, CancellationToken ct)
+    public Task<IOssStorageProvider> ResolvePrivateAsync(string? service, CancellationToken ct = default)
+        => ResolveCoreAsync(service, ct, true);
+
+    private async Task<IOssStorageProvider> ResolveCoreAsync(string? service, CancellationToken ct,
+        bool requirePrivate)
     {
         var config = string.IsNullOrWhiteSpace(service)
             ? await configRepository.GetDefaultAsync(ct)
@@ -29,6 +34,11 @@ public sealed class OssProviderResolver(ISysOssConfigRepository configRepository
         if (config is null || string.IsNullOrEmpty(config.ConfigKey) || config.ConfigKey == "local")
         {
             return local;
+        }
+
+        if (requirePrivate && config.AccessPolicy != "0")
+        {
+            throw new ServiceException("文档中心专用 S3 配置必须使用私有桶");
         }
 
         var fingerprint = Fingerprint(config);

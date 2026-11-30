@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
@@ -18,6 +19,8 @@ public interface IAiKnowledgeRepository
     Task<IReadOnlyList<AiKnowledgeCitationRow>> ListReadyCitationRowsAsync(
         IReadOnlyCollection<long> chunkIds, CancellationToken ct = default);
     Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default);
+    Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request, DateTime nowUtc,
+        CancellationToken ct = default);
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc, CancellationToken ct = default);
 
