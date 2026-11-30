@@ -78,11 +78,14 @@ public sealed partial class AiAssetSeedService(
 
             var now = timeProvider.GetUtcNow().UtcDateTime;
             var versionNo = await agentRepository.GetNextVersionNoAsync(agent.Id, cancellationToken);
+            // 知识库与 MCP 服务引用只以关系表为唯一真相，内置快照同样不得写入这两类 ID。
             var snapshot = seeds.Version.Config with
             {
                 ModelKey = model.ModelKey,
                 Prompt = new AiAgentPromptSnapshot(prompt.PromptKey, prompt.Version ?? 1, prompt.Content),
-                Knowledge = seeds.Version.Config.Knowledge with { Ids = null }
+                Knowledge = seeds.Version.Config.Knowledge with { Ids = null },
+                // 发布快照的 Skills 为非空契约字段，只清空 MCP 引用
+                Skills = seeds.Version.Config.Skills with { McpServerIds = null }
             };
             var json = AiAgentConfigJson.Serialize(snapshot);
             var version = SysAiAgentVersion.CreateDraft(agent.Id, versionNo, json,

@@ -24,7 +24,6 @@ export interface AiAgentKnowledgeConfig {
   ids?: ID[] | null;
   noHitReply?: null | string;
   recall: string;
-  rerankModelKey?: null | string;
   threshold: number;
   topK: number;
 }
@@ -53,7 +52,6 @@ export interface AiAgentBasicConfig {
   openQuestions?: null | string[];
   openScript?: null | string;
   questionRecommend?: AiAgentQuestionRecommend | null;
-  webSearch: boolean;
 }
 
 /** 智能体草稿配置（后端 AiAgentDraftConfig） */
@@ -92,6 +90,7 @@ export interface AiAgentVersion {
   createTime?: string;
   id: ID;
   knowledgeIds: ID[];
+  mcpServerIds: string[];
   publishedAt?: null | string;
   status: string;
   updateTime?: string;

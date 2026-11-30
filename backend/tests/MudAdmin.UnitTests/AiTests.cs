@@ -35,6 +35,20 @@ public class AiTests
     /// <summary>测试登录用户 ID（会话键按用户分区：ai:session:{userId}:{sessionId}）</summary>
     private const long TestUserId = 7;
 
+    [Fact]
+    public void AI工具授权键应规范化并限制长度()
+    {
+        Assert.Equal(200, SysAiToolGrant.ToolKeyMaxLength);
+        Assert.Equal("mcp:1001:search_docs",
+            SysAiToolGrant.NormalizeToolKey(" mcp:1001:search_docs "));
+        Assert.Throws<DomainException>(() => SysAiToolGrant.NormalizeToolKey(" "));
+
+        var maxLengthKey = new string('k', SysAiToolGrant.ToolKeyMaxLength);
+        Assert.Equal(maxLengthKey, SysAiToolGrant.NormalizeToolKey(maxLengthKey));
+        var ex = Assert.Throws<DomainException>(() => SysAiToolGrant.NormalizeToolKey(maxLengthKey + "k"));
+        Assert.Contains("200", ex.Message);
+    }
+
     private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
         public T CurrentValue { get; } = value;
@@ -53,10 +67,10 @@ public class AiTests
 
         public List<ChatOptions?> Options { get; } = [];
 
-        /// <summary>流式调用收到的消息（Workflows 内部走流式）</summary>
+        /// <summary>流式调用收到的消息（掩码/摘要/取消场景复用）</summary>
         public List<IReadOnlyList<ChatMessage>> StreamCalls { get; } = [];
 
-        /// <summary>每次调用挂载的工具数量（专家路由断言用）</summary>
+        /// <summary>每次调用挂载的工具数量（快照工具白名单断言用）</summary>
         public List<int> ToolCounts { get; } = [];
 
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
@@ -68,7 +82,7 @@ public class AiTests
             Instructions.Add(options?.Instructions);
             Options.Add(options);
             ToolCounts.Add(options?.Tools?.Count ?? 0);
-            var reply = new ChatMessage(ChatRole.Assistant, Reply(options, list));
+            var reply = new ChatMessage(ChatRole.Assistant, Reply(list));
             return Task.FromResult(new ChatResponse(reply) { ModelId = "fake-model" });
         }
 
@@ -97,18 +111,6 @@ public class AiTests
 
                 yield break;
             }
-            if (options?.Instructions?.Contains("提炼", StringComparison.Ordinal) == true)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, "任务：提炼结果");
-                yield break;
-            }
-
-            if (options?.Instructions?.Contains("回答问题", StringComparison.Ordinal) == true)
-            {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, "最终回答");
-                yield break;
-            }
-
             yield return new ChatResponseUpdate(ChatRole.Assistant, "你好");
 
             // 已产出内容后上游断开：此时不得降级（避免"半句话换模型"）
@@ -151,13 +153,8 @@ public class AiTests
             throw new HttpRequestException("上游 503 Service Unavailable");
         }
 
-        private static string Reply(ChatOptions? options, IReadOnlyList<ChatMessage> messages)
-            => options?.Instructions switch
-            {
-                var text when text?.Contains("提炼", StringComparison.Ordinal) == true => "任务：提炼结果",
-                var text when text?.Contains("回答问题", StringComparison.Ordinal) == true => "最终回答",
-                _ => "回复：" + messages[^1].Text
-            };
+        private static string Reply(IReadOnlyList<ChatMessage> messages)
+            => "回复：" + messages[^1].Text;
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
@@ -471,6 +468,16 @@ public class AiTests
             => ValueTask.FromResult<IReadOnlyList<AiMcpServerTools>>([]);
     }
 
+    /// <summary>MCP 工具源桩：按服务 ID 返回一个工具，用于验证关系表回填后的裁剪口径</summary>
+    private sealed class StubMcpToolSource(string serverId, AIFunction tool) : IMcpClientToolSource
+    {
+        public ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
+            => ValueTask.FromResult<IReadOnlyList<AIFunction>>([tool]);
+
+        public ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default)
+            => ValueTask.FromResult<IReadOnlyList<AiMcpServerTools>>([new AiMcpServerTools(serverId, "docs", [tool])]);
+    }
+
     /// <summary>业务只读工具桩（返回空 JSON，单测不触达目录/字典）</summary>
     private sealed class StubBusinessTools : IAiBusinessToolService
     {
@@ -487,14 +494,14 @@ public class AiTests
     /// <summary>工具授权桩（默认不授权）</summary>
     private sealed class EmptyToolGrantProvider : IAiToolGrantProvider
     {
-        public Task<IReadOnlySet<string>> GetGrantedToolNamesAsync(IReadOnlyCollection<long> roleIds,
+        public Task<IReadOnlySet<string>> GetGrantedToolKeysAsync(IReadOnlyCollection<long> roleIds,
             CancellationToken ct = default)
             => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>(StringComparer.Ordinal));
 
         public Task<IReadOnlyList<AiToolGrantEntry>> ListAsync(CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<AiToolGrantEntry>>([]);
 
-        public Task ReplaceAsync(string toolName, IReadOnlyCollection<long> roleIds,
+        public Task ReplaceAsync(string toolKey, IReadOnlyCollection<long> roleIds,
             CancellationToken ct = default)
             => Task.CompletedTask;
     }
@@ -539,20 +546,19 @@ public class AiTests
     private static AiPublishedAgent Agent(string modelKey = "test-model", string prompt = "你是MudAdmin 助手",
         AiAgentKnowledgeConfig? knowledge = null, IReadOnlyList<long>? knowledgeIds = null,
         AiAgentOrchestrationConfig? orchestration = null, AiAgentSkillsConfig? skills = null,
-        AiAgentModelParameters? parameters = null)
+        AiAgentModelParameters? parameters = null, IReadOnlyList<string>? mcpServerIds = null)
         => new(100, 200, AiBuiltInAgent.SystemAssistantKey, "系统助手", null, 1, "test-hash",
             new AiAgentSnapshot("single", modelKey, new AiAgentPromptSnapshot("test.prompt", 1, prompt),
                 parameters ?? new AiAgentModelParameters(), knowledge ?? new AiAgentKnowledgeConfig(),
                 skills ?? new AiAgentSkillsConfig(), orchestration ?? new AiAgentOrchestrationConfig(),
-                new AiAgentBasicConfig()), knowledgeIds ?? []);
+                new AiAgentBasicConfig()), knowledgeIds ?? [], mcpServerIds);
 
     /// <summary>
     /// 构造被测客户端：会话落库经 <see cref="IMediator"/> 转发到内存存储（真实命令管道由集成测试覆盖）。
     /// <paramref name="store"/> 传入同一实例可验证跨请求续接。
     /// </summary>
     private static MafAiChatClient Client(IChatClient chat, FakeSessionStore? store = null,
-        bool enabled = true, int maxMessages = 20, bool multiAgent = false,
-        bool specialistRouting = false, string systemPrompt = "你是MudAdmin 助手",
+        bool enabled = true, int maxMessages = 20, string systemPrompt = "你是MudAdmin 助手",
         AiModelDescriptor? model = null, StubModelRegistry? registry = null,
         FakeUsageStore? usageStore = null,
         IAiAttachmentContentLoader? attachmentLoader = null,
@@ -572,7 +578,7 @@ public class AiTests
         var retriever = omitKnowledgeRetriever ? null : knowledgeRetriever ?? Substitute.For<IKnowledgeRetriever>();
         var publishedAgent = new AiPublishedAgent(100, 200, AiBuiltInAgent.SystemAssistantKey, "系统助手", null, 1,
             "test-hash",
-            new AiAgentSnapshot(multiAgent ? "multi" : "single", resolvedModel.ModelKey,
+            new AiAgentSnapshot("single", resolvedModel.ModelKey,
                 new AiAgentPromptSnapshot("test.prompt", 1, resolvedModel.SystemPrompt ?? systemPrompt ?? string.Empty),
                 new AiAgentModelParameters(), new AiAgentKnowledgeConfig(),
                 new AiAgentSkillsConfig(ToolNames: functions.Length == 0 ? null : functions.Select(f => f.Name).ToArray()),
@@ -630,11 +636,6 @@ public class AiTests
                 Enabled = enabled,
                 SystemPrompt = systemPrompt,
                 MaxMessages = maxMessages,
-                UseMultiAgent = multiAgent,
-                UseSpecialistRouting = specialistRouting,
-                OpsKeywords = ["时间", "服务器"],
-                OpsPrompt = "运维专家",
-                GeneralPrompt = "通用助手",
                 Attachment = attachmentOptions ?? new AiAttachmentOptions(),
             }),
             NullLoggerFactory.Instance,
@@ -980,40 +981,6 @@ public class AiTests
     }
 
     [Fact]
-    public async Task 多智能体模式应按规划再回答且只返回最终文本()
-    {
-        var chat = new RecordingChatClient();
-        var client = Client(chat, multiAgent: true, systemPrompt: "你负责回答问题。");
-
-        var reply = await client.ChatAsync(Request(null, "查一下服务器时间"));
-
-        Assert.Equal("最终回答", reply.Content);
-        Assert.Equal(2, chat.Instructions.Count);
-        Assert.Contains("提炼", chat.Instructions[0]);
-        Assert.Contains("回答问题", chat.Instructions[1]);
-        // 回答 Agent 收到的输入是规划结果（Workflows 内部以流式驱动各 Agent）
-        Assert.Contains(chat.StreamCalls[1], message => message.Text!.Contains("任务："));
-    }
-
-    [Fact]
-    public async Task 多智能体流式应只下发最终回答的增量()
-    {
-        var chat = new RecordingChatClient();
-        var client = Client(chat, multiAgent: true, systemPrompt: "你负责回答问题。");
-
-        var chunks = new List<AiChatStreamChunk>();
-        await foreach (var chunk in client.ChatStreamAsync(Request(null, "查一下服务器时间")))
-        {
-            chunks.Add(chunk);
-        }
-
-        var text = string.Concat(chunks.Where(chunk => !chunk.Done).Select(chunk => chunk.Delta));
-        Assert.Contains("最终回答", text);
-        // 规划 Agent 的增量不应下发（AgentId 可识别时过滤；不可识别时退化为全量，见实现注释）
-        Assert.DoesNotContain("任务：提炼结果", text);
-    }
-
-    [Fact]
     public async Task 发布快照_指定工具应挂载并使用冻结指令()
     {
         var chat = new RecordingChatClient();
@@ -1056,24 +1023,46 @@ public class AiTests
         Assert.Equal(1, chat.ToolCounts[0]);
     }
 
-    [Theory]
-    [InlineData("服务器现在几点", "ops")]
-    [InlineData("帮我查下系统日志", "ops")]
-    [InlineData("讲个笑话", "general")]
-    [InlineData("", "general")]
-    public void 路由应按关键词判定意图(string text, string expected)
+    [Fact]
+    public async Task 发布快照_关系表MCP服务引用应参与工具裁剪()
     {
-        var settings = new AiOptions { OpsKeywords = ["服务器", "系统"] };
-        Assert.Equal(expected, SpecialistRouter.Route(text, settings));
+        var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "search_docs", "检索文档");
+        var catalog = new AiToolCatalog([], new StubMcpToolSource("9001", tool), new StubBusinessTools(),
+            new EmptyToolGrantProvider());
+
+        var bound = Agent(skills: new AiAgentSkillsConfig(), mcpServerIds: ["9001"]);
+        var names = await catalog.GetVisibleNamesAsync(true, [], bound.RuntimeSkills);
+        Assert.Contains("search_docs", names);
+
+        // 快照未绑定任何 MCP 服务时不得回退为"全部服务可见"
+        var unbound = Agent(skills: new AiAgentSkillsConfig());
+        Assert.Empty(await catalog.GetVisibleNamesAsync(true, [], unbound.RuntimeSkills));
     }
 
     [Fact]
-    public void 默认专家提示词应使用统一品牌()
+    public async Task 运行时信息应透出发布快照的基础交互配置()
     {
-        var settings = new AiOptions();
+        var basic = new AiAgentBasicConfig("你好，我是知识助手。", ["你能做什么？"], ["/help"],
+            new AiAgentQuestionRecommend(true, null), "/assets/chat-bg.png");
+        var agent = Agent() with { Config = Agent().Config with { Basic = basic } };
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.ListPublishedAsync(Arg.Any<CancellationToken>()).Returns([agent]);
+        var provider = new AiRuntimeInfoProvider(
+            new StubModelRegistry(Model()),
+            reader,
+            new StubPreferenceStore(),
+            new StubCurrentUser(new LoginUser { UserId = TestUserId }),
+            new FakeOptionsMonitor<AiOptions>(new AiOptions { Enabled = true }),
+            new AiToolCatalog([], new EmptyMcpToolSource(), new StubBusinessTools(), new EmptyToolGrantProvider()),
+            NullLogger<AiRuntimeInfoProvider>.Instance);
 
-        Assert.StartsWith("你是MudAdmin.net 系统", settings.OpsPrompt);
-        Assert.StartsWith("你是MudAdmin.net 系统", settings.GeneralPrompt);
+        var info = await provider.GetAsync();
+
+        var option = Assert.Single(info.Agents!);
+        Assert.Equal("你好，我是知识助手。", option.Basic.OpenScript);
+        Assert.Equal(["/help"], option.Basic.Commands);
+        Assert.Equal("/assets/chat-bg.png", option.Basic.BackgroundImg);
+        Assert.Equal(agent.AgentId, info.DefaultAgentId);
     }
 
     [Fact]

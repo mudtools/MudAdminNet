@@ -13,6 +13,6 @@ export function getAiToolList() {
 }
 
 /** 保存工具授权（覆盖式：可见角色 = roleIds，空数组 = 仅超级管理员） */
-export function saveAiToolGrant(data: { roleIds: number[]; toolName: string }) {
+export function saveAiToolGrant(data: { roleIds: number[]; toolKey: string }) {
   return runtime.http.putWithMsg<void>(Api.grant, data);
 }

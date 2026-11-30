@@ -12,6 +12,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Install;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
@@ -71,7 +72,8 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
             .Build();
         new AiAssetEntityMappings().Configure(_fsql);
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        _fsql.CodeFirst.SyncStructure(typeof(SysAiPrompt), typeof(SysAiAgent), typeof(SysAiAgentVersion));
+        _fsql.CodeFirst.SyncStructure(typeof(SysAiPrompt), typeof(SysAiAgent), typeof(SysAiAgentVersion),
+            typeof(SysAiAgentMcpRef), typeof(SysAiMcpServer));
         return Task.CompletedTask;
     }
 
@@ -101,6 +103,9 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     private SysAiAgentRepository AgentRepository(IFreeSql? orm = null)
         => new(orm ?? _fsql, _knowledge, _time);
 
+    private AiAgentMcpStore McpStore(IFreeSql? orm = null)
+        => new(orm ?? _fsql, IdGenerator());
+
     private async Task<SysAiPrompt> InsertPromptAsync(string content = "初始正文")
     {
         var prompt = SysAiPrompt.Create("system.assistant", "系统助手", content, null);
@@ -112,10 +117,10 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     private static AiAgentDraftConfig DraftConfig()
         => new("single", "chat-main", new AiAgentPromptReference("system.assistant", 1),
             new AiAgentModelParameters(0.2, 0.9, 2_000),
-            new AiAgentKnowledgeConfig("always", 3, 0.4, null, null, [700, 701]),
-            new AiAgentSkillsConfig(["search"], ["mcp-docs"]),
+            new AiAgentKnowledgeConfig("always", 3, 0.4, null, [700, 701]),
+            new AiAgentSkillsConfig(["search"], null),
             new AiAgentOrchestrationConfig(10, 12_000),
-            new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null, false));
+            new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null));
 
     private static IAiModelCatalog ModelCatalog()
     {
@@ -194,12 +199,13 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
 
-        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time, KnowledgeCatalog());
+        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time,
+            McpStore(uow.Orm), KnowledgeCatalog());
         await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
 
         prompt.UpdateDetails("系统助手", "发布后的新正文", null);
         Assert.True(await prompts.UpdateAsync(prompt));
-        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge);
+        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm));
         var published = await runtime.GetByKeyAsync("test-agent");
         Assert.NotNull(published);
         Assert.Equal("初始正文", published.Config.Prompt.Content);
@@ -235,7 +241,8 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         draft.Id = 400;
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
-        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time);
+        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time,
+            McpStore(uow.Orm));
 
         var ex = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None)
@@ -271,7 +278,8 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
             draft.Id = 400 + versionNo;
             await agents.AddVersionAsync(draft);
             await agents.ReplaceKnowledgeRefsAsync(draft.Id, [700, 701]);
-            var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time, KnowledgeCatalog());
+            var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time,
+                McpStore(uow.Orm), KnowledgeCatalog());
             await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
             return draft.Id;
         }
@@ -403,7 +411,10 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
 
         await service.SyncAsync(seeds, CancellationToken.None);
         var first = await _fsql.Select<SysAiAgentVersion>().Where(v => v.AgentId == seeds.Agent.Id).FirstAsync();
-        Assert.Equal("chat-main", AiAgentConfigJson.Deserialize<AiAgentSnapshot>(first.ConfigJson).ModelKey);
+        var firstSnapshot = AiAgentConfigJson.Deserialize<AiAgentSnapshot>(first.ConfigJson);
+        Assert.Equal("chat-main", firstSnapshot.ModelKey);
+        Assert.Null(firstSnapshot.Knowledge.Ids);
+        Assert.Null(firstSnapshot.Skills.McpServerIds);
         var prompt = await prompts.GetByKeyAsync(seeds.Prompt.PromptKey);
         prompt!.UpdateDetails("用户修改", "用户正文", null);
         await prompts.UpdateAsync(prompt);

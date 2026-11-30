@@ -1,48 +1,37 @@
+using System.Globalization;
+
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
+using MudAdmin.Api.Contracts.Ai;
+
 namespace MudAdmin.Ai;
 
-/// <summary>
-/// 外部 MCP 工具来源（docs §5.8：MCP 客户端能力）：
-/// 通过 MCP C# SDK 以 Streamable HTTP 连接 <see cref="AiOptions.McpServers"/> 配置的服务，
-/// 拉取 <see cref="McpClientTool"/>（本质是 <see cref="AIFunction"/>）合并进 Agent 的工具集。
-/// 可靠性：结果缓存 10 分钟；连接/列举失败只告警并回退旧缓存（或空列表），绝不影响本地对话。
-/// </summary>
-public sealed record AiMcpServerTools(string ServerName, IReadOnlyList<AIFunction> Tools);
+public sealed record AiMcpServerTools(string ServerId, string ServerName, IReadOnlyList<AIFunction> Tools);
 
 public interface IMcpClientToolSource
 {
-    /// <summary>获取外部 MCP 工具（未配置/不可用返回空列表）</summary>
     ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default);
 
-    /// <summary>按服务标识获取工具，供已发布智能体快照精确裁剪工具集。</summary>
     ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default);
 }
 
-/// <inheritdoc />
 public sealed partial class McpClientToolSource(
-    IOptionsMonitor<AiOptions> options,
+    IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
     ILoggerFactory loggerFactory) : IMcpClientToolSource, IAsyncDisposable
 {
-    /// <summary>命名 HttpClient</summary>
     public const string HttpClientName = "mcp-client";
 
-    /// <summary>工具清单缓存时长</summary>
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
 
     private readonly ILogger _logger = loggerFactory.CreateLogger<McpClientToolSource>();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, McpClient> _clients = new(StringComparer.Ordinal);
-
-    private IReadOnlyList<AiMcpServerTools>? _cache;
-    private DateTimeOffset _expiresAt;
-    private string _fingerprint = string.Empty;
+    private readonly Dictionary<string, McpServerCacheEntry> _cache = new(StringComparer.Ordinal);
 
     public async ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
     {
@@ -52,53 +41,49 @@ public sealed partial class McpClientToolSource(
 
     public async ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default)
     {
-        var servers = options.CurrentValue.McpServers
-            .Where(server => !string.IsNullOrWhiteSpace(server.Endpoint))
-            .ToList();
-        if (servers.Count == 0)
-        {
-            return [];
-        }
-
-        var fingerprint = BuildFingerprint(servers);
-        if (_cache is not null && _fingerprint == fingerprint && DateTimeOffset.UtcNow < _expiresAt)
-        {
-            return _cache;
-        }
-
         await _gate.WaitAsync(ct);
         try
         {
-            if (_cache is not null && _fingerprint == fingerprint && DateTimeOffset.UtcNow < _expiresAt)
+            List<AiMcpServerConnection> servers;
+            using (var scope = scopeFactory.CreateScope())
             {
-                return _cache;
+                var directory = scope.ServiceProvider.GetRequiredService<IAiMcpServerDirectory>();
+                servers = (await directory.ListEnabledAsync(ct)).ToList();
             }
 
-            if (_fingerprint != fingerprint)
-            {
-                await DisposeClientsAsync();
-                _fingerprint = fingerprint;
-            }
+            var activeKeys = servers.Select(server => CacheKey(server.Id, server.Version)).ToHashSet(StringComparer.Ordinal);
+            await RemoveStaleClientsAsync(activeKeys);
 
-            var groups = new List<AiMcpServerTools>();
+            var groups = new List<AiMcpServerTools>(servers.Count);
             foreach (var server in servers)
             {
+                var key = CacheKey(server.Id, server.Version);
+                if (_cache.TryGetValue(key, out var cached)
+                    && DateTimeOffset.UtcNow < cached.ExpiresAt)
+                {
+                    groups.Add(new AiMcpServerTools(server.Id.ToString(CultureInfo.InvariantCulture), server.Name, cached.Tools));
+                    continue;
+                }
+
                 try
                 {
-                    var client = await GetOrConnectAsync(server, ct);
-                    var serverTools = await client.ListToolsAsync(cancellationToken: ct);
-                    groups.Add(new AiMcpServerTools(server.Name, serverTools.Cast<AIFunction>().ToArray()));
-                    Log.LogInformation1(_logger, server.Name, serverTools.Count);
+                    var client = await GetOrConnectAsync(server, key, ct);
+                    var discovered = await client.ListToolsAsync(cancellationToken: ct);
+                    var tools = discovered.Cast<AIFunction>().ToArray();
+                    _cache[key] = new McpServerCacheEntry(server.Version, tools, DateTimeOffset.UtcNow.Add(CacheTtl));
+                    groups.Add(new AiMcpServerTools(server.Id.ToString(CultureInfo.InvariantCulture), server.Name, tools));
+                    Log.LogInformation1(_logger, server.Id, server.Name, tools.Length);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    // 调用方未取消时的取消异常来自 HttpClient 超时，按远端不可用降级；调用方取消照常上抛
-                    Log.LogWarning2(_logger, ex, server.Name, server.Endpoint);
+                    Log.LogWarning2(_logger, ex, server.Id, server.Name);
+                    if (_cache.TryGetValue(key, out var fallback))
+                    {
+                        groups.Add(new AiMcpServerTools(server.Id.ToString(CultureInfo.InvariantCulture), server.Name, fallback.Tools));
+                    }
                 }
             }
 
-            _cache = groups;
-            _expiresAt = DateTimeOffset.UtcNow.Add(CacheTtl);
             return groups;
         }
         finally
@@ -107,9 +92,30 @@ public sealed partial class McpClientToolSource(
         }
     }
 
-    private async Task<McpClient> GetOrConnectAsync(AiMcpServerOptions server, CancellationToken ct)
+    private async Task RemoveStaleClientsAsync(HashSet<string> activeKeys)
     {
-        var key = server.Endpoint.Trim();
+        foreach (var key in _clients.Keys.Concat(_cache.Keys).Distinct(StringComparer.Ordinal)
+                     .Where(key => !activeKeys.Contains(key)).ToArray())
+        {
+            _cache.Remove(key);
+            if (!_clients.Remove(key, out var staleClient))
+            {
+                continue;
+            }
+            try
+            {
+                await staleClient.DisposeAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.LogDebug3(_logger, ex);
+            }
+        }
+    }
+
+    private async Task<McpClient> GetOrConnectAsync(AiMcpServerConnection server, string key,
+        CancellationToken ct)
+    {
         if (_clients.TryGetValue(key, out var existing))
         {
             return existing;
@@ -120,8 +126,9 @@ public sealed partial class McpClientToolSource(
             new HttpClientTransportOptions
             {
                 Name = server.Name,
-                Endpoint = new Uri(key),
-                AdditionalHeaders = server.Headers,
+                Endpoint = new Uri(server.Endpoint),
+                AdditionalHeaders = server.Headers.ToDictionary(header => header.Key,
+                    header => header.Value, StringComparer.OrdinalIgnoreCase),
             },
             httpClient,
             loggerFactory,
@@ -136,11 +143,9 @@ public sealed partial class McpClientToolSource(
         return client;
     }
 
-    private static string BuildFingerprint(IEnumerable<AiMcpServerOptions> servers)
-        => string.Join(';', servers.Select(server =>
-            $"{server.Name}|{server.Endpoint}|{string.Join(',', server.Headers.Select(h => $"{h.Key}={h.Value}"))}"));
+    private static string CacheKey(long serverId, int configVersion) => $"{serverId}:{configVersion}";
 
-    private async Task DisposeClientsAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (var client in _clients.Values)
         {
@@ -154,25 +159,22 @@ public sealed partial class McpClientToolSource(
             }
         }
         _clients.Clear();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await DisposeClientsAsync();
+        _cache.Clear();
         _gate.Dispose();
     }
 
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private sealed record McpServerCacheEntry(int ConfigVersion, IReadOnlyList<AIFunction> Tools,
+        DateTimeOffset ExpiresAt);
+
     private static partial class Log
     {
-        [LoggerMessage(Level = LogLevel.Information, Message = "已加载外部 MCP 工具：server={Server} count={Count}")]
-        public static partial void LogInformation1(ILogger logger, string server, int count);
+        [LoggerMessage(Level = LogLevel.Information, Message = "已加载外部 MCP 工具：serverId={ServerId} server={Server} count={Count}")]
+        public static partial void LogInformation1(ILogger logger, long serverId, string server, int count);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "外部 MCP 服务不可用，已跳过：server={Server} endpoint={Endpoint}")]
-        public static partial void LogWarning2(ILogger logger, Exception exception, string server, string endpoint);
+        [LoggerMessage(Level = LogLevel.Warning, Message = "外部 MCP 服务不可用：serverId={ServerId} server={Server}")]
+        public static partial void LogWarning2(ILogger logger, Exception exception, long serverId, string server);
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "关闭 MCP 客户端失败")]
         public static partial void LogDebug3(ILogger logger, Exception exception);
-
     }
 }

@@ -102,6 +102,24 @@
     "AiKnowledgeController.Upload": [
       "ai:knowledge:document:upload"
     ],
+    "AiMcpServerController.Add": [
+      "ai:mcp:add"
+    ],
+    "AiMcpServerController.Edit": [
+      "ai:mcp:edit"
+    ],
+    "AiMcpServerController.GetInfo": [
+      "ai:mcp:query"
+    ],
+    "AiMcpServerController.List": [
+      "ai:mcp:query"
+    ],
+    "AiMcpServerController.Probe": [
+      "ai:mcp:probe"
+    ],
+    "AiMcpServerController.Remove": [
+      "ai:mcp:remove"
+    ],
     "AiModelController.Add": [
       "ai:model:add"
     ],
@@ -1399,6 +1417,11 @@
     "ai:knowledge:reference:list",
     "ai:knowledge:remove",
     "ai:knowledge:status",
+    "ai:mcp:add",
+    "ai:mcp:edit",
+    "ai:mcp:probe",
+    "ai:mcp:query",
+    "ai:mcp:remove",
     "ai:model:add",
     "ai:model:edit",
     "ai:model:list",

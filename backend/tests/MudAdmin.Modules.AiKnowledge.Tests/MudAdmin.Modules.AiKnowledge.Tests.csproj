@@ -21,10 +21,15 @@
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
     <PackageReference Include="FreeSql.Provider.SqliteCore" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="IdGen" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\MudAdmin.Modules.AiKnowledge.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Domain\MudAdmin.Domain.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform\MudAdmin.Platform.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />

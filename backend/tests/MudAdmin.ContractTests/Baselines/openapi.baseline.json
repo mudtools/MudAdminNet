@@ -53,6 +53,19 @@
         "200"
       ]
     },
+    "DELETE /ai/mcp-server/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/model/{ids}": {
       "parameters": [
         "path:ids"
@@ -605,6 +618,30 @@
       ]
     },
     "GET /ai/knowledge/{id}/references": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/mcp-server/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:Name",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/mcp-server/{id}": {
       "parameters": [
         "path:id"
       ],
@@ -3054,6 +3091,28 @@
         "200"
       ]
     },
+    "POST /ai/mcp-server": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/mcp-server/probe": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/model": {
       "parameters": [],
       "requestBodies": [
@@ -4577,6 +4636,17 @@
         "200"
       ]
     },
+    "PUT /ai/mcp-server": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/model": {
       "parameters": [],
       "requestBodies": [
@@ -5294,8 +5364,7 @@
       "openQuestions": "array<string>?",
       "commands": "array<string>?",
       "questionRecommend": "oneOf($ref:AiAgentQuestionRecommend|null)",
-      "backgroundImg": "string?",
-      "webSearch": "boolean"
+      "backgroundImg": "string?"
     },
     "AiAgentDraftConfig": {
       "mode": "string",
@@ -5311,7 +5380,6 @@
       "recall": "string",
       "topK": "union(integer|string)",
       "threshold": "union(number|string)",
-      "rerankModelKey": "string?",
       "noHitReply": "string?",
       "ids": "array<any>?"
     },
@@ -5327,6 +5395,7 @@
       "description": "string?",
       "versionNo": "union(integer|string)",
       "modelKey": "string",
+      "basic": "$ref:AiAgentBasicConfig",
       "isBuiltIn": "boolean"
     },
     "AiAgentOrchestrationConfig": {
@@ -5402,6 +5471,8 @@
       "fileSize": "any",
       "ownerId": "any",
       "status": "string",
+      "vectorSyncStatus": "string",
+      "vectorSyncError": "string?",
       "indexGeneration": "union(integer|string)",
       "attempts": "union(integer|string)",
       "leaseUntil": "any",
@@ -5473,7 +5544,6 @@
       "defaultModelKey": "string?",
       "maxMessages": "union(integer|string)",
       "sessionTtlMinutes": "union(integer|string)",
-      "multiAgent": "boolean",
       "tools": "array<string>",
       "models": "array<$ref:AiModelOption>",
       "userDefaultModelKey": "string?",
@@ -5509,13 +5579,14 @@
       "hasMore": "boolean"
     },
     "AiToolGrantRequest": {
-      "toolName": "string",
+      "toolKey": "string",
       "roleIds": "array<any>?"
     },
     "AiToolItem": {
       "name": "string",
       "description": "string",
       "source": "string",
+      "toolKey": "string",
       "requiresGrant": "boolean",
       "roleIds": "array<any>"
     },
@@ -6877,6 +6948,10 @@
       "total": "any",
       "rows": "array<$ref:SysAiAgentVo>?"
     },
+    "PageResultOfSysAiMcpServerVo": {
+      "total": "any",
+      "rows": "array<$ref:SysAiMcpServerVo>?"
+    },
     "PageResultOfSysAiModelVo": {
       "total": "any",
       "rows": "array<$ref:SysAiModelVo>?"
@@ -7672,6 +7747,12 @@
       "data": "oneOf($ref:PageResultOfSysAiAgentVo|null)",
       "errorCode": "string?"
     },
+    "ROfPageResultOfSysAiMcpServerVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysAiMcpServerVo|null)",
+      "errorCode": "string?"
+    },
     "ROfPageResultOfSysAiModelVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -7838,6 +7919,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:SysAiAgentVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfSysAiMcpServerProbeVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiMcpServerProbeVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfSysAiMcpServerVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiMcpServerVo|null)",
       "errorCode": "string?"
     },
     "ROfSysAiModelVo": {
@@ -8224,6 +8317,7 @@
       "configHash": "string",
       "publishedAt": "any",
       "knowledgeIds": "array<any>",
+      "mcpServerIds": "array<string>",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -8244,6 +8338,41 @@
     },
     "SysAiAssetDeleteBo": {
       "versions": "array<union(integer|string)>"
+    },
+    "SysAiMcpServerBo": {
+      "id": "any",
+      "name": "string?",
+      "endpoint": "string?",
+      "headers": "object?",
+      "clearHeaders": "boolean",
+      "description": "string?",
+      "status": "string?",
+      "version": "union(integer|string)?"
+    },
+    "SysAiMcpServerDeleteBo": {
+      "versions": "array<union(integer|string)>"
+    },
+    "SysAiMcpServerProbeBo": {
+      "endpoint": "string",
+      "headers": "object?"
+    },
+    "SysAiMcpServerProbeVo": {
+      "connected": "boolean",
+      "serverName": "string?",
+      "serverVersion": "string?",
+      "toolCount": "union(integer|string)",
+      "errorMessage": "string?"
+    },
+    "SysAiMcpServerVo": {
+      "id": "any",
+      "name": "string",
+      "endpoint": "string",
+      "description": "string?",
+      "status": "string",
+      "headerNames": "array<string>",
+      "version": "union(integer|string)?",
+      "createTime": "any",
+      "updateTime": "any"
     },
     "SysAiModelBo": {
       "id": "any",

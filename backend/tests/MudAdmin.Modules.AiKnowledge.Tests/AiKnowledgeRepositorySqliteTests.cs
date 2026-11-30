@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 
 using FreeSql;
 
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
@@ -13,6 +15,7 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Options;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using NSubstitute;
 
@@ -33,8 +36,12 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
         _repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>());
+            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(),
+            Options.Create(new AiRagOptions()));
     }
 
     public void Dispose()
@@ -118,8 +125,10 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         {
             new AiKnowledgeIndexChunk(1, "第一段", 3, new ReadOnlyMemory<float>(new float[] { 1, 0, 0 }))
         };
+        var target = new AiVectorTargetSnapshot(900, row.Id, document.Id, lease.Generation, lease.Attempts,
+            AiVectorStoreOptions.BuiltIn, "collection", 3, "embedding");
         Assert.True(await new CompleteAiKnowledgeDocumentCommandHandler(_repository,
-            new FixedTimeProvider(now)).Handle(new CompleteAiKnowledgeDocumentCommand(lease, chunks), default));
+            new FixedTimeProvider(now)).Handle(new CompleteAiKnowledgeDocumentCommand(lease, chunks, target), default));
         Assert.Equal(AiKnowledgeDocumentStatus.Ready, (await _repository.GetDocumentAsync(document.Id))!.Status);
 
         var failedRow = await AddKnowledgeAsync();
@@ -144,14 +153,18 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var chunks = new[] { AiKnowledgeChunk.Create(document.Id, row.Id, 1, "第一段", 3, vector) };
         chunks[0].Id = row.Id + 3000;
 
-        await _repository.ReplaceChunksAsync(current!, chunks, _now.AddSeconds(1), default);
+        await _repository.ReplaceChunksAsync(current!, chunks, new AiVectorTargetSnapshot(900,
+            row.Id, document.Id, current!.IndexGeneration, current.Attempts, AiVectorStoreOptions.BuiltIn,
+            "collection", 3, "embedding"), _now.AddSeconds(1), default);
         var saved = await _repository.GetDocumentAsync(document.Id);
         Assert.Equal(AiKnowledgeDocumentStatus.Ready, saved!.Status);
         Assert.Equal(1, saved.ChunkCount);
         Assert.Single(await _fsql.Select<AiKnowledgeChunk>().ToListAsync());
 
         await Assert.ThrowsAnyAsync<MudAdmin.SharedKernel.Exceptions.DomainException>(
-            () => _repository.ReplaceChunksAsync(current!, chunks, _now.AddSeconds(2), default));
+            () => _repository.ReplaceChunksAsync(current!, chunks, new AiVectorTargetSnapshot(901,
+                row.Id, document.Id, current!.IndexGeneration, current.Attempts, AiVectorStoreOptions.BuiltIn,
+                "collection", 3, "embedding"), _now.AddSeconds(2), default));
         Assert.Single(await _fsql.Select<AiKnowledgeChunk>().ToListAsync());
         Assert.NotNull(lease);
     }
@@ -164,7 +177,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var document = await AddDocumentAsync(hidden.Id);
         var currentUser = new SelfUser(1);
         var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            currentUser, Substitute.For<IDataScopeService>());
+            currentUser, Substitute.For<IDataScopeService>(), Options.Create(new AiRagOptions()));
 
         Assert.NotNull(await repository.GetAsync(visible.Id));
         Assert.Null(await repository.GetAsync(hidden.Id));
@@ -188,7 +201,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
             .ExecuteAffrowsAsync();
         var currentUser = new SelfUser(1);
         var dataScope = Substitute.For<IDataScopeService>();
-        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, dataScope);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, dataScope,
+            Options.Create(new AiRagOptions()));
         var models = Substitute.For<IAiModelCatalog>();
         models.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns([new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding,

@@ -4,8 +4,8 @@ namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
 /// AI 配置（<b>仅部署层</b>，docs/ai-config-remediation-plan.md §9.1）：
-/// 模型清单（端点/密钥/上游模型名/模型级指令）保存在 <c>sys_ai_model</c> 表中由管理端维护，
-/// 本类只保留"改文件 + 重启"才该变的部署层开关与护栏——总熔断、超时上限、上下文上限、编排策略、MCP。
+/// 模型与 MCP 服务清单分别保存在 <c>sys_ai_model</c>、<c>sys_ai_mcp_server</c> 表中由管理端维护，
+/// 本类只保留"改文件 + 重启"才该变的部署层开关与护栏——总熔断、超时上限、上下文上限、编排策略。
 /// </summary>
 public sealed class AiOptions
 {
@@ -30,44 +30,6 @@ public sealed class AiOptions
     /// <summary>会话快照缓存 TTL（分钟）：AgentSession 序列化后存 Redis，过期即新会话</summary>
     public int SessionTtlMinutes { get; set; } = 120;
 
-    /// <summary>MCP 端点是否允许匿名（仅联调；生产必须 false，走 Bearer JWT）</summary>
-    public bool McpAllowAnonymous { get; set; }
-
-    /// <summary>
-    /// 外部 MCP 服务（把远端工具并入 Agent 的 ChatOptions.Tools）：
-    /// 默认空数组 = 不连接任何外部 MCP；连接失败只告警，不影响本地对话。
-    /// </summary>
-    public List<AiMcpServerOptions> McpServers { get; set; } = [];
-
-    /// <summary>
-    /// 是否启用多智能体工作流（MAF Workflows）：规划 Agent → 回答 Agent（顺序编排）。
-    /// 关闭（默认）时走单 Agent（更省一次模型调用）；开启后回复只取最终回答 Agent 的文本。
-    /// </summary>
-    public bool UseMultiAgent { get; set; }
-
-    /// <summary>多智能体模式下「规划 Agent」的指令（把问题提炼为一句任务描述，不直接回答）</summary>
-    public string PlannerPrompt { get; set; } =
-        "你负责把用户问题提炼为一句可执行的任务描述，只输出这句描述，不要直接回答问题，不要使用工具。";
-
-    /// <summary>
-    /// 专家路由（**确定性**关键词路由，非 MAF Handoff）：按意图选择不同指令与工具集。
-    /// 命中 <see cref="OpsKeywords"/> 走运维专家（挂工具），其余走通用助手（不挂工具，省 token）。
-    /// 与 <see cref="UseMultiAgent"/> 互斥：两者同时开启时优先多智能体编排。
-    /// </summary>
-    public bool UseSpecialistRouting { get; set; }
-
-    /// <summary>运维专家关键词（命中任一即路由到 ops）</summary>
-    public string[] OpsKeywords { get; set; } =
-        ["时间", "日期", "服务器", "系统", "用户", "权限", "日志", "部署", "缓存"];
-
-    /// <summary>运维专家指令（挂全部工具）</summary>
-    public string OpsPrompt { get; set; } =
-        $"你是{BrandingConstants.ProductName} 系统的运维助手，回答要给出可执行步骤；需要实时信息时调用工具，不要臆造数据。";
-
-    /// <summary>通用助手指令（不挂工具）</summary>
-    public string GeneralPrompt { get; set; } =
-        $"你是{BrandingConstants.ProductName} 系统的通用助手，回答简洁准确；涉及系统实时数据时提示用户改用运维类提问。";
-
     /// <summary>附件能力（配置节 <c>Ai:Attachment</c>；关闭后对话页不显示上传入口）</summary>
     public AiAttachmentOptions Attachment { get; set; } = new();
 
@@ -90,18 +52,55 @@ public sealed class AiRagOptions
     public int IndexBatchSize { get; set; } = 10;
     public int IndexLeaseMinutes { get; set; } = 5;
     public int MaxIndexAttempts { get; set; } = 3;
+    public int VectorSyncLeaseMinutes { get; set; } = 2;
+    public int VectorSyncBatchSize { get; set; } = 20;
+    public int VectorSyncRetrySeconds { get; set; } = 30;
+    public int VectorDeleteRetentionMinutes { get; set; } = 10;
 }
 
-/// <summary>向量存储配置；M1 仅支持 BuiltIn，外部提供程序在适配器交付前拒绝启动</summary>
+/// <summary>向量存储配置；外部连接信息仅由部署注入</summary>
 public sealed class AiVectorStoreOptions
 {
     public const string BuiltIn = "BuiltIn";
     public const string PgVector = "PgVector";
     public const string Qdrant = "Qdrant";
-    public const string Chroma = "Chroma";
 
     public string Provider { get; set; } = BuiltIn;
     public string CollectionPrefix { get; set; } = "mudadmin_ai";
+    public string PgVectorConnectionString { get; set; } = "";
+    public string QdrantEndpoint { get; set; } = "";
+    public string QdrantApiKey { get; set; } = "";
+
+    public string? GetValidationError()
+    {
+        if (!string.Equals(Provider, BuiltIn, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(Provider, PgVector, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(Provider, Qdrant, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ai:VectorStore:Provider 仅支持 BuiltIn、PgVector 或 Qdrant";
+        }
+        if (string.IsNullOrWhiteSpace(CollectionPrefix) || CollectionPrefix.Length > 48
+            || !char.IsAsciiLetter(CollectionPrefix[0]) && CollectionPrefix[0] != '_'
+            || CollectionPrefix.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+        {
+            return "Ai:VectorStore:CollectionPrefix 必须为不超过 48 位的字母、数字或下划线";
+        }
+        if (string.Equals(Provider, PgVector, StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(PgVectorConnectionString))
+        {
+            return "PgVector 需要部署配置 Ai:VectorStore:PgVectorConnectionString";
+        }
+        if (string.Equals(Provider, Qdrant, StringComparison.OrdinalIgnoreCase)
+            && (!Uri.TryCreate(QdrantEndpoint, UriKind.Absolute, out var endpoint)
+                || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps)
+                || !string.IsNullOrEmpty(endpoint.UserInfo)
+                || !string.IsNullOrEmpty(endpoint.Query)
+                || !string.IsNullOrEmpty(endpoint.Fragment)))
+        {
+            return "Qdrant 需要有效的 Ai:VectorStore:QdrantEndpoint";
+        }
+        return null;
+    }
 }
 
 /// <summary>
@@ -133,17 +132,4 @@ public sealed class AiAttachmentOptions
 
     /// <summary>是否要求用户先确认"内容将发送给第三方模型"（合规默认开启）</summary>
     public bool RequireConsent { get; set; } = true;
-}
-
-/// <summary>外部 MCP 服务配置（Streamable HTTP 客户端）</summary>
-public sealed class AiMcpServerOptions
-{
-    /// <summary>服务名称（用于日志与工具来源标识）</summary>
-    public string Name { get; set; } = "external";
-
-    /// <summary>MCP 端点（如 https://mcp.example.com/mcp）</summary>
-    public string Endpoint { get; set; } = string.Empty;
-
-    /// <summary>附加请求头（如 Authorization Bearer）</summary>
-    public Dictionary<string, string> Headers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

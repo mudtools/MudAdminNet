@@ -69,13 +69,24 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
-    public void 未实现的向量提供程序应拒绝启动()
+    public void 外部向量提供程序缺少连接配置应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Ai:VectorStore:Provider", "Qdrant")), "Production");
 
         Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
-            && issue.Message.Contains("VectorStore:Provider"));
+            && issue.Message.Contains("QdrantEndpoint"));
+    }
+
+    [Fact]
+    public void 外部向量提供程序配置完整时不应拒绝启动()
+    {
+        Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:VectorStore:Provider", "Qdrant"),
+            ("Ai:VectorStore:QdrantEndpoint", "http://127.0.0.1:6333")), "Production"));
+        Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:VectorStore:Provider", "PgVector"),
+            ("Ai:VectorStore:PgVectorConnectionString", "Host=127.0.0.1;Database=mudadmin")), "Production"));
     }
 
     [Fact]
@@ -348,22 +359,6 @@ public sealed class ConfigConsistencyValidatorTests
             ("Encryption:Password", "0123456789abcdef")), "Production");
 
         Assert.Empty(issues);
-    }
-
-    [Fact]
-    public void AI双开关同时开启应告警()
-    {
-        var issues = ConfigConsistencyValidator.FindIssues(Config(
-            ("Ai:Enabled", "true"),
-            ("Encryption:Enabled", "true"),
-            ("Encryption:Algorithm", "AES"),
-            ("Encryption:Password", "0123456789abcdef"),
-            ("Ai:UseMultiAgent", "true"),
-            ("Ai:UseSpecialistRouting", "true")), "Production");
-
-        var warning = Assert.Single(issues);
-        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
-        Assert.Contains("UseSpecialistRouting", warning.Message);
     }
 
     [Fact]

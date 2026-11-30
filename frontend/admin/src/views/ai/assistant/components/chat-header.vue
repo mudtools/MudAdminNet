@@ -8,7 +8,6 @@ import type {
 import { computed } from 'vue';
 
 import {
-  ApartmentOutlined,
   ApiOutlined,
   ClearOutlined,
   PictureOutlined,
@@ -71,10 +70,6 @@ const agentSelectOptions = computed(() =>
           <RobotOutlined class="text-primary" />
           AI 助手
         </span>
-        <Tag v-if="config?.multiAgent" color="purple">
-          <template #icon><ApartmentOutlined /></template>
-          多智能体
-        </Tag>
         <Tag
           v-if="selectedModel && !selectedModel.supportsTools"
           color="orange"

@@ -465,8 +465,8 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
     }
 
     /// <summary>
-    /// ExcludeParamNames 落地（源 excludeParamNames 语义）：仅对 JSON 对象请求体移除命中的顶层属性；
-    /// 非 JSON（表单等）不做排除，解析失败仅记日志、按原文采集。
+    /// ExcludeParamNames 落地：仅对完整 JSON 对象移除命中属性；解析失败或截断时放弃采集，避免敏感字段泄漏。
+    /// 非 JSON（表单等）不做属性排除，继续由敏感字段掩码处理。
     /// </summary>
     private string? ExcludeParams(HttpContext context, string? body, string? excludeParamNames)
     {
@@ -480,20 +480,22 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         {
             if (JsonNode.Parse(body) is not JsonObject obj)
             {
-                return body;
+                return null;
             }
 
-            var changed = false;
-            foreach (var name in excludeParamNames.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            var excludedNames = excludeParamNames.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var matchingKeys = obj.Where(pair => excludedNames.Contains(pair.Key)).Select(pair => pair.Key).ToArray();
+            foreach (var key in matchingKeys)
             {
-                changed |= obj.Remove(name);
+                obj.Remove(key);
             }
-            return changed ? obj.ToJsonString() : body;
+            return matchingKeys.Length > 0 ? obj.ToJsonString() : body;
         }
         catch (JsonException ex)
         {
             Log.LogWarning2(logger, ex, context.Request.Path);
-            return body;
+            return null;
         }
     }
 

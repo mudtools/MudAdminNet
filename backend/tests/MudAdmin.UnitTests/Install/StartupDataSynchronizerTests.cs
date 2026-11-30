@@ -88,6 +88,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         services.AddSingleton(_fsql);
         services.AddSingleton(_cacheInvalidator);
         services.AddSingleton(_knowledgeStore);
+        services.AddSingleton(Substitute.For<IAiAgentMcpStore>());
         services.AddSingleton(freeSqlOptions);
         services.AddSingleton(Options.Create(new SeedsOptions { AutoSync = false }));
         services.AddSingleton(Options.Create(new InstallOptions()));

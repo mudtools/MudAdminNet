@@ -1,5 +1,7 @@
 using FreeSql;
 
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Security;
@@ -9,14 +11,16 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
-public sealed class AiKnowledgeRepository(
+public sealed partial class AiKnowledgeRepository(
     IFreeSql fsql,
     TimeProvider timeProvider,
     ICurrentUser currentUser,
-    IDataScopeService dataScope) : IAiKnowledgeRepository
+    IDataScopeService dataScope,
+    IOptions<AiRagOptions> ragOptions) : IAiKnowledgeRepository
 {
     private const string PermissionKey = "ai:knowledge:list";
 
@@ -60,7 +64,9 @@ public sealed class AiKnowledgeRepository(
                 .Set(a => new AiKnowledgeDocument
                 {
                     IndexGeneration = a.IndexGeneration + 1,
-                    Version = a.Version + 1
+                    Version = (a.Version ?? 1) + 1,
+                    VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending,
+                    VectorSyncError = null
                 })
                 .Set(a => a.Attempts, 0)
                 .Set(a => a.LeaseUntil, null)
@@ -70,6 +76,9 @@ public sealed class AiKnowledgeRepository(
                 .Set(a => a.UpdateTime, nowUtc)
                 .Where(a => a.KnowledgeId == entity.Id)
                 .ExecuteAffrowsAsync(ct);
+            await CreateDeleteTombstonesAsync(entity.Id, null, nowUtc,
+                TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
+            await SupersedeOutboxesAsync(entity.Id, null, ct);
         }
         entity.Version = currentVersion + 1;
         entity.UpdateTime = nowUtc;
@@ -95,6 +104,19 @@ public sealed class AiKnowledgeRepository(
         {
             return false;
         }
+        await fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.Status, AiKnowledgeDocumentStatus.Processing)
+            .Set(a => new AiKnowledgeDocument
+            {
+                Version = (a.Version ?? 1) + 1,
+                LeaseUntil = null,
+                UpdateTime = now
+            })
+            .Where(a => a.KnowledgeId == entity.Id)
+            .ExecuteAffrowsAsync(ct);
+        await CreateDeleteTombstonesAsync(entity.Id, null, now,
+            TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
+        await SupersedeOutboxesAsync(entity.Id, null, ct);
         await fsql.Delete<AiKnowledgeChunk>().Where(a => a.KnowledgeId == entity.Id).ExecuteAffrowsAsync(ct);
         await fsql.Delete<AiKnowledgeDocument>().Where(a => a.KnowledgeId == entity.Id).ExecuteAffrowsAsync(ct);
         entity.DelFlag = "1";
@@ -129,13 +151,16 @@ public sealed class AiKnowledgeRepository(
         {
             return [];
         }
-        return await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow>()
-            .InnerJoin<AiKnowledgeDocument>((chunk, document) => chunk.DocumentId == document.Id)
-            .InnerJoin<AiKnowledgeRow>((chunk, knowledge) => chunk.KnowledgeId == knowledge.Id)
-            .Where((chunk, document, knowledge) => ids.Contains(chunk.Id)
-                                                     && document.Status == AiKnowledgeDocumentStatus.Ready
-                                                     && knowledge.Status == AiKnowledgeStatus.Enabled)
-            .ToListAsync((chunk, document, knowledge) => new AiKnowledgeCitationRow(
+        return await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget>()
+            .InnerJoin((chunk, document, knowledge, target) => chunk.DocumentId == document.Id)
+            .InnerJoin((chunk, document, knowledge, target) => chunk.KnowledgeId == knowledge.Id)
+            .InnerJoin((chunk, document, knowledge, target) =>
+                chunk.VectorTargetId == target.Id && target.Id == document.PublishedTargetId)
+            .Where((chunk, document, knowledge, target) => ids.Contains(chunk.Id)
+                && chunk.IndexGeneration == target.IndexGeneration
+                && document.Status == AiKnowledgeDocumentStatus.Ready
+                && knowledge.Status == AiKnowledgeStatus.Enabled)
+            .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeCitationRow(
                 chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.ChunkNo, chunk.Content,
                 document.FileName, knowledge.Name), ct);
     }
@@ -149,12 +174,24 @@ public sealed class AiKnowledgeRepository(
         {
             return false;
         }
-        var exists = await fsql.Select<AiKnowledgeDocument>()
-            .Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId).AnyAsync(ct);
-        if (!exists)
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var locked = await fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.Status, AiKnowledgeDocumentStatus.Processing)
+            .Set(a => new AiKnowledgeDocument
+            {
+                Version = (a.Version ?? 1) + 1,
+                LeaseUntil = null,
+                UpdateTime = now
+            })
+            .Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId)
+            .ExecuteAffrowsAsync(ct);
+        if (locked == 0)
         {
             return false;
         }
+        await CreateDeleteTombstonesAsync(knowledgeId, documentId, now,
+            TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
+        await SupersedeOutboxesAsync(knowledgeId, documentId, ct);
         await fsql.Delete<AiKnowledgeChunk>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         return await fsql.Delete<AiKnowledgeDocument>().Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId)
             .ExecuteAffrowsAsync(ct) > 0;
@@ -182,6 +219,11 @@ public sealed class AiKnowledgeRepository(
             .Set(a => a.LastError, null)
             .Set(a => a.ChunkCount, 0)
             .Set(a => a.IndexedAt, null)
+            .Set(a => new AiKnowledgeDocument
+            {
+                VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending,
+                VectorSyncError = null
+            })
             .Set(a => a.Version, (document.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, nowUtc)
             .Where(a => a.Id == document.Id && a.Version == document.Version)
@@ -192,6 +234,9 @@ public sealed class AiKnowledgeRepository(
         }
         document.Version = (document.Version ?? 1) + 1;
         document.UpdateTime = nowUtc;
+        await CreateUnpublishedDeleteTombstonesAsync(document.Id, document.PublishedTargetId, nowUtc,
+            TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
+        await SupersedeOutboxesAsync(knowledgeId, documentId, ct);
         return true;
     }
 
@@ -211,7 +256,12 @@ public sealed class AiKnowledgeRepository(
         leaseUntil = new DateTime(leaseUntil.Ticks - leaseUntil.Ticks % TimeSpan.TicksPerSecond, leaseUntil.Kind);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, AiKnowledgeDocumentStatus.Processing)
-            .Set(a => new AiKnowledgeDocument { Attempts = a.Attempts + 1 })
+            .Set(a => new AiKnowledgeDocument
+            {
+                Attempts = a.Attempts + 1,
+                VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending,
+                VectorSyncError = null
+            })
             .Set(a => a.LeaseUntil, leaseUntil)
             .Set(a => a.LastError, null)
             .Set(a => a.UpdateTime, nowUtc)
@@ -223,7 +273,12 @@ public sealed class AiKnowledgeRepository(
         {
             await fsql.Update<AiKnowledgeDocument>()
                 .Set(a => a.Status, AiKnowledgeDocumentStatus.Failed)
-                .Set(a => a.LastError, "索引已达到最大重试次数")
+                .Set(a => new AiKnowledgeDocument
+                {
+                    LastError = "索引已达到最大重试次数",
+                    VectorSyncStatus = AiKnowledgeVectorSyncStatus.Failed,
+                    VectorSyncError = "索引已达到最大重试次数"
+                })
                 .Set(a => a.LeaseUntil, null)
                 .Set(a => new AiKnowledgeDocument { Version = a.Version + 1 })
                 .Set(a => a.UpdateTime, nowUtc)
@@ -239,73 +294,6 @@ public sealed class AiKnowledgeRepository(
             document.FileName, document.ContentType, document.FileSize, document.IndexGeneration, document.Attempts,
             leaseUntil);
     }
-
-    public async Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
-        DateTime completedAtUtc, CancellationToken ct = default)
-    {
-        var currentVersion = document.Version ?? 1;
-        var currentLeaseUntil = document.LeaseUntil;
-        var currentGeneration = document.IndexGeneration;
-        document.Complete(currentGeneration, chunks.Count, completedAtUtc);
-        await fsql.Delete<AiKnowledgeChunk>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
-        if (chunks.Count > 0)
-        {
-            var inserted = await fsql.Insert(chunks.ToList()).ExecuteAffrowsAsync(ct);
-            if (inserted != chunks.Count)
-            {
-                throw new ServiceException("知识分段写入数量不一致");
-            }
-        }
-        var affected = await fsql.Update<AiKnowledgeDocument>()
-            .Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
-            .Set(a => a.ChunkCount, chunks.Count)
-            .Set(a => a.IndexedAt, completedAtUtc)
-            .Set(a => a.LeaseUntil, null)
-            .Set(a => a.LastError, null)
-            .Set(a => a.Version, currentVersion + 1)
-            .Set(a => a.UpdateTime, completedAtUtc)
-            .Where(a => a.Id == document.Id && a.Version == currentVersion
-                        && a.Status == AiKnowledgeDocumentStatus.Processing
-                        && a.IndexGeneration == currentGeneration
-                        && a.LeaseUntil == currentLeaseUntil)
-            .ExecuteAffrowsAsync(ct);
-        if (affected == 0)
-        {
-            throw new ConcurrencyConflictException("文档索引租约或版本已变化，请重新索引");
-        }
-        document.Version = currentVersion + 1;
-        document.UpdateTime = completedAtUtc;
-    }
-
-    public async Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default)
-    {
-        var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == lease.DocumentId).FirstAsync(ct);
-        if (document is null || document.Status != AiKnowledgeDocumentStatus.Processing
-                              || document.IndexGeneration != lease.Generation
-                              || document.LeaseUntil != lease.LeaseUntil)
-        {
-            return false;
-        }
-        var currentVersion = document.Version ?? 1;
-        document.Fail(lease.Generation, errorMessage);
-        var affected = await fsql.Update<AiKnowledgeDocument>()
-            .Set(a => a.Status, AiKnowledgeDocumentStatus.Failed)
-            .Set(a => a.LastError, document.LastError)
-            .Set(a => a.LeaseUntil, null)
-            .Set(a => a.Version, (document.Version ?? 1) + 1)
-            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == lease.DocumentId && a.Version == currentVersion
-                        && a.Status == AiKnowledgeDocumentStatus.Processing
-                        && a.IndexGeneration == lease.Generation && a.LeaseUntil == lease.LeaseUntil)
-            .ExecuteAffrowsAsync(ct);
-        if (affected == 0)
-        {
-            throw new ConcurrencyConflictException("文档索引租约或版本已变化");
-        }
-        document.Version = (document.Version ?? 1) + 1;
-        return true;
-    }
-
     private async Task<bool> IsVisibleAsync(long id, CancellationToken ct)
     {
         var select = await ApplyPermissionsAsync(fsql.Select<AiKnowledgeRow>().Where(a => a.Id == id), ct);

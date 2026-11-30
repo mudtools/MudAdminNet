@@ -15,6 +15,8 @@ internal static class AiKnowledgeMapping
         FileSize = entity.FileSize,
         OwnerId = entity.OwnerId,
         Status = entity.Status,
+        VectorSyncStatus = entity.VectorSyncStatus,
+        VectorSyncError = entity.VectorSyncError,
         IndexGeneration = entity.IndexGeneration,
         Attempts = entity.Attempts,
         LeaseUntil = entity.LeaseUntil,
