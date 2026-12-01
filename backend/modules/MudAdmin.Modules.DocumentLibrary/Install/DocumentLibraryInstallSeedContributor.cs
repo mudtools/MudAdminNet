@@ -1,0 +1,114 @@
+using FreeSql;
+
+using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Modules.DocumentLibrary.Domain;
+using MudAdmin.SharedKernel.Constants;
+
+namespace MudAdmin.Modules.DocumentLibrary.Install;
+
+/// <summary>文档中心菜单、按钮与内置分类种子；运行期只缺补，不覆盖用户修改。</summary>
+public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvider) : IInstallSeedContributor
+{
+    public string ModuleName => "DocumentLibrary";
+
+    public int Order => 120;
+
+    public ModuleSeedData GetSeedData() => new(BuildMenus(), [], [], [], []);
+
+    public async Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var categories = BuildCategories(now);
+        var ids = categories.Select(a => a.Id).ToArray();
+        var existing = await fsql.Select<DocumentCategory>().Where(a => ids.Contains(a.Id))
+            .ToListAsync(a => a.Id, cancellationToken);
+        var missing = categories.Where(a => !existing.Contains(a.Id)).ToArray();
+        if (missing.Length > 0)
+        {
+            await fsql.Insert(missing).ExecuteAffrowsAsync(cancellationToken);
+        }
+        return $"文档中心内置分类 {missing.Length} 个";
+    }
+
+    private static List<MenuSeed> BuildMenus()
+    {
+        const long root = 1761400000000020000L;
+        const long documentMenu = 1761400000000020001L;
+        const long categoryMenu = 1761400000000020002L;
+        const long tagMenu = 1761400000000020003L;
+        const long recycleMenu = 1761400000000020004L;
+        const long permissionMenu = 1761400000000020005L;
+        const long shareMenu = 1761400000000020006L;
+        const long reportMenu = 1761400000000020007L;
+        var menus = new List<MenuSeed>
+        {
+            new(root, 0, "文档中心", 8, "M", "document", null, null, "mdi:file-document-outline"),
+            new(documentMenu, root, "文档管理", 1, "C", "list", "document/list/index", "document:list",
+                "mdi:file-document-multiple-outline"),
+            new(categoryMenu, root, "文档分类", 2, "C", "category", "document/category/index",
+                "document:category:list", "mdi:folder-multiple-outline"),
+            new(tagMenu, root, "文档标签", 3, "C", "tag", "document/tag/index", "document:tag:list",
+                "mdi:tag-multiple-outline"),
+            new(recycleMenu, root, "回收站", 4, "C", "recycle", "document/recycle/index",
+                "document:recycle:list", "mdi:delete-restore"),
+            new(permissionMenu, root, "文档授权", 5, "C", "permission", "document/permission/index",
+                "document:permission:list", "mdi:shield-account-outline"),
+            new(shareMenu, root, "分享管理", 6, "C", "share", "document/share/index",
+                "document:share:list", "mdi:share-variant-outline"),
+            new(reportMenu, root, "文档统计", 7, "C", "report", "document/report/index",
+                "document:report:view", "mdi:chart-box-outline")
+        };
+
+        void Button(long id, long parentId, string name, string permission, int order)
+            => menus.Add(new MenuSeed(id, parentId, name, order, "F", string.Empty, null, permission, "#"));
+
+        Button(1761400000000020101L, documentMenu, "上传文档", "document:document:upload", 1);
+        Button(1761400000000020102L, documentMenu, "编辑文档", "document:document:edit", 2);
+        Button(1761400000000020103L, documentMenu, "删除文档", "document:document:remove", 3);
+        Button(1761400000000020104L, documentMenu, "预览文档", "document:document:preview", 4);
+        Button(1761400000000020105L, documentMenu, "下载文档", "document:document:download", 5);
+        Button(1761400000000020106L, documentMenu, "分享文档", "document:document:share", 6);
+        Button(1761400000000020107L, documentMenu, "发布文档", "document:document:publish", 7);
+        Button(1761400000000020108L, documentMenu, "归档文档", "document:document:archive", 8);
+        Button(1761400000000020201L, categoryMenu, "新增分类", "document:category:add", 1);
+        Button(1761400000000020202L, categoryMenu, "修改分类", "document:category:edit", 2);
+        Button(1761400000000020203L, categoryMenu, "删除分类", "document:category:remove", 3);
+        Button(1761400000000020301L, tagMenu, "新增标签", "document:tag:add", 1);
+        Button(1761400000000020302L, tagMenu, "修改标签", "document:tag:edit", 2);
+        Button(1761400000000020303L, tagMenu, "删除标签", "document:tag:remove", 3);
+        Button(1761400000000020401L, recycleMenu, "恢复文档", "document:recycle:restore", 1);
+        Button(1761400000000020402L, recycleMenu, "彻底删除文档", "document:recycle:purge", 2);
+        Button(1761400000000020501L, permissionMenu, "设置文档授权", "document:permission:set", 1);
+        Button(1761400000000020601L, shareMenu, "取消分享", "document:share:cancel", 1);
+        Button(1761400000000020602L, shareMenu, "删除分享", "document:share:remove", 2);
+        return menus;
+    }
+
+    private static DocumentCategory[] BuildCategories(DateTime nowUtc) =>
+    [
+        Category(1762300000000003000L, 0, "OFFICE", "办公文档", 1, nowUtc),
+        Category(1762300000000003001L, 1762300000000003000L, "WORD", "Word", 1, nowUtc),
+        Category(1762300000000003002L, 1762300000000003000L, "EXCEL", "Excel", 2, nowUtc),
+        Category(1762300000000003003L, 1762300000000003000L, "PPT", "PPT", 3, nowUtc),
+        Category(1762300000000003004L, 0, "IMAGE", "图片", 2, nowUtc),
+        Category(1762300000000003005L, 0, "PDF", "PDF", 3, nowUtc),
+        Category(1762300000000003006L, 0, "ARCHIVE", "压缩包", 4, nowUtc),
+        Category(1762300000000003007L, 0, "MEDIA", "音视频", 5, nowUtc),
+        Category(1762300000000003008L, 0, "OTHER", "其他", 6, nowUtc)
+    ];
+
+    private static DocumentCategory Category(long id, long parentId, string code, string name, int sort,
+        DateTime nowUtc) => new()
+    {
+        Id = id,
+        ParentId = parentId,
+        Code = code,
+        Name = name,
+        Sort = sort,
+        IsSystem = 1,
+        CreateBy = SystemConstants.SuperAdminUserId,
+        CreateDept = 1761000000000000103L,
+        CreateTime = nowUtc,
+        Version = 1
+    };
+}

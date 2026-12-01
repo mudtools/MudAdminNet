@@ -95,6 +95,7 @@ public sealed class PermissionCatalogTests
     [
         typeof(Program).Assembly,
         typeof(MudAdmin.Modules.Demo.DemoModule).Assembly,
+        typeof(MudAdmin.Modules.DocumentLibrary.DocumentLibraryModule).Assembly,
         typeof(MudAdmin.Modules.Workflow.WorkflowModule).Assembly,
         typeof(MudAdmin.Modules.AiKnowledge.AiKnowledgeModule).Assembly
     ];

@@ -1,0 +1,12 @@
+<script setup lang="ts">
+import VueOfficeDocx from '@vue-office/docx';
+
+import '@vue-office/docx/lib/v3/index.css';
+
+defineOptions({ name: 'DocxRenderer' });
+defineProps<{ src: string }>();
+</script>
+
+<template>
+  <VueOfficeDocx class="document-office-renderer block w-full" :src="src" />
+</template>

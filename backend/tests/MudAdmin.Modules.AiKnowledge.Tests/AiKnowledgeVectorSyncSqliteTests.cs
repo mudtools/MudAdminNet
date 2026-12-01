@@ -10,6 +10,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -43,7 +44,8 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
         _repository = new AiKnowledgeRepository(_fsql, _time, Substitute.For<ICurrentUser>(),
-            Substitute.For<IDataScopeService>(), Options.Create(new AiRagOptions()));
+            Substitute.For<IDataScopeService>(), Substitute.For<IDocumentKnowledgeImportGuard>(),
+            Options.Create(new AiRagOptions()));
     }
 
     public void Dispose()
@@ -179,7 +181,8 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         await PrepareAsync(lease, 500);
         using var uow = _fsql.CreateUnitOfWork();
         var repository = new AiKnowledgeRepository(uow.Orm, _time, Substitute.For<ICurrentUser>(),
-            Substitute.For<IDataScopeService>(), Options.Create(new AiRagOptions()));
+            Substitute.For<IDataScopeService>(), Substitute.For<IDocumentKnowledgeImportGuard>(),
+            Options.Create(new AiRagOptions()));
         Assert.True(await repository.DeleteDocumentAsync(KnowledgeId, DocumentId));
         uow.Rollback();
 

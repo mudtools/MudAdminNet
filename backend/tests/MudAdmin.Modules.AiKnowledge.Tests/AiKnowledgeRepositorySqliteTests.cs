@@ -5,6 +5,7 @@ using FreeSql;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Models;
@@ -41,7 +42,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
         _repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
             Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(),
-            Options.Create(new AiRagOptions()));
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
     }
 
     public void Dispose()
@@ -49,6 +50,55 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         _fsql.Dispose();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { File.Delete(_dbPath); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task 导入应只处理启用知识库且重复事件幂等()
+    {
+        var enabled = await AddKnowledgeAsync();
+        var disabled = await AddKnowledgeAsync();
+        await _fsql.Update<AiKnowledgeRow>().Set(a => a.Status, AiKnowledgeStatus.Disabled)
+            .Where(a => a.Id == disabled.Id).ExecuteAffrowsAsync();
+        var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
+        guard.LockAvailableAsync(900, Arg.Any<CancellationToken>()).Returns(true);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
+            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(), guard,
+            Options.Create(new AiRagOptions()));
+        var request = new DocumentImportToKnowledgeRequestedEvent(900, 1900, "文档.txt", "text/plain", 10,
+            [enabled.Id, disabled.Id, enabled.Id], 1);
+
+        Assert.Equal(1, await repository.ImportDocumentAsync(request, _now));
+        Assert.Equal(0, await repository.ImportDocumentAsync(request, _now));
+
+        var rows = await _fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.SourceDocumentId == 900).ToListAsync();
+        var row = Assert.Single(rows);
+        Assert.Equal(enabled.Id, row.KnowledgeId);
+        Assert.Equal(1900, row.OssId);
+        await guard.Received(2).LockAvailableAsync(900, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 文档无法锁定时应跳过导入且不产生引用()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
+        guard.LockAvailableAsync(901, Arg.Any<CancellationToken>()).Returns(false);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
+            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(), guard,
+            Options.Create(new AiRagOptions()));
+        var request = new DocumentImportToKnowledgeRequestedEvent(901, 1901, "文档.txt", "text/plain", 10,
+            [knowledge.Id], 1);
+
+        Assert.Equal(0, await repository.ImportDocumentAsync(request, _now));
+        Assert.Equal(0, await _fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.SourceDocumentId == 901).CountAsync());
+    }
+
+    [Fact]
+    public void 知识库导入命令必须进入事务管道()
+    {
+        Assert.True(typeof(ITransactionalCommand).IsAssignableFrom(typeof(ImportAiKnowledgeDocumentCommand)));
     }
 
     [Fact]
@@ -177,7 +227,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var document = await AddDocumentAsync(hidden.Id);
         var currentUser = new SelfUser(1);
         var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            currentUser, Substitute.For<IDataScopeService>(), Options.Create(new AiRagOptions()));
+            currentUser, Substitute.For<IDataScopeService>(), Substitute.For<IDocumentKnowledgeImportGuard>(),
+            Options.Create(new AiRagOptions()));
 
         Assert.NotNull(await repository.GetAsync(visible.Id));
         Assert.Null(await repository.GetAsync(hidden.Id));
@@ -202,7 +253,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var currentUser = new SelfUser(1);
         var dataScope = Substitute.For<IDataScopeService>();
         var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, dataScope,
-            Options.Create(new AiRagOptions()));
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
         var models = Substitute.For<IAiModelCatalog>();
         models.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns([new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding,

@@ -18,6 +18,7 @@ public class AuthorizationArchitectureTests
     [
         typeof(MudAdmin.Api.Controllers.AuthController).Assembly,
         MudAdmin.Modules.Demo.DemoModule.Assembly,
+        MudAdmin.Modules.DocumentLibrary.DocumentLibraryModule.Assembly,
         MudAdmin.Modules.Workflow.WorkflowModule.Assembly
     ];
 

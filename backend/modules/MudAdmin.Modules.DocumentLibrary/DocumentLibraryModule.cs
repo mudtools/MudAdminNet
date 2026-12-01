@@ -1,0 +1,37 @@
+using System.Reflection;
+
+using FluentValidation;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Modules.DocumentLibrary.Application.Ports;
+using MudAdmin.Modules.DocumentLibrary.Install;
+using MudAdmin.Modules.DocumentLibrary.Persistence;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Modules.DocumentLibrary;
+
+/// <summary>文档中心模块装配入口；实体映射与 Handler 由宿主模块清单扫描。</summary>
+public static class DocumentLibraryModule
+{
+    public static Assembly Assembly => typeof(DocumentLibraryModule).Assembly;
+
+    public static IServiceCollection AddMudAdminDocumentLibraryModule(this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddValidatorsFromAssembly(Assembly);
+        services.Configure<DocumentLibraryOptions>(configuration.GetSection(DocumentLibraryOptions.SectionName));
+        services.AddScoped<IDocumentAccessChecker, DocumentAccessChecker>();
+        services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddScoped<IDocumentCategoryRepository, DocumentCategoryRepository>();
+        services.AddScoped<IDocumentTagRepository, DocumentTagRepository>();
+        services.AddScoped<IDocumentShareRepository, DocumentShareRepository>();
+        services.AddScoped<IDocumentAccessLogRepository, DocumentAccessLogRepository>();
+        services.AddScoped<IDocumentKnowledgeImportGuard, DocumentKnowledgeImportGuard>();
+        services.AddSingleton<IInstallSeedContributor, DocumentLibraryInstallSeedContributor>();
+        return services;
+    }
+}

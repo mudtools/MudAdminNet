@@ -29,6 +29,7 @@ public sealed class GetSysOssPageQueryHandler(
         var previewAll = await PreviewAllAsync(configRepository, cancellationToken);
 
         var select = fsql.Select<SysOss>()
+            .Where(a => !a.FileName.StartsWith(DocumentFileStore.PrivateObjectPrefix))
             .WhereIf(!previewAll, a => a.CreateBy == currentUser.UserId)
             .WhereIf(!string.IsNullOrEmpty(query.FileName), a => a.FileName.Contains(query.FileName!))
             .WhereIf(!string.IsNullOrEmpty(query.OriginalName), a => a.OriginalName.Contains(query.OriginalName!))
@@ -87,6 +88,7 @@ public sealed class GetSysOssByIdsQueryHandler(IFreeSql fsql)
 
         return await fsql.Select<SysOss>()
             .Where(a => query.OssIds.Contains(a.OssId))
+            .Where(a => !a.FileName.StartsWith(DocumentFileStore.PrivateObjectPrefix))
             .OrderBy(a => a.OssId)
             .ToListAsync(a => new SysOssVo
             {
@@ -188,6 +190,10 @@ public sealed class DownloadSysOssQueryHandler(IOssProviderResolver resolver, IS
     {
         var entity = await repository.GetAsync(query.OssId, cancellationToken)
                      ?? throw new ServiceException("文件不存在或已被删除");
+        if (entity.FileName.StartsWith(DocumentFileStore.PrivateObjectPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotPermissionException("文档中心文件必须通过文档接口访问");
+        }
 
         var provider = await resolver.ResolveAsync(entity.Service, cancellationToken);
         var result = await provider.GetAsync(entity.FileName, cancellationToken);
@@ -218,6 +224,10 @@ public sealed class GetSysOssPresignedUrlQueryHandler(
     {
         var entity = await repository.GetAsync(query.OssId, cancellationToken)
                      ?? throw new ServiceException("文件不存在或已被删除");
+        if (entity.FileName.StartsWith(DocumentFileStore.PrivateObjectPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotPermissionException("文档中心文件必须通过文档接口访问");
+        }
 
         var seconds = query.ExpireSeconds <= 0
             ? DefaultExpireSeconds

@@ -31,7 +31,7 @@ public class BrandNamingArchitectureTests
 
             foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
             {
-                if (!IsScannedExtension(file) || IsBuildOutput(file) || IsSelf(file))
+                if (!IsScannedExtension(file) || IsBuildOutput(file) || IsRuntimeArtifact(file) || IsSelf(file))
                 {
                     continue;
                 }
@@ -152,6 +152,21 @@ public class BrandNamingArchitectureTests
             || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
             || normalized.Contains("/artifacts/", StringComparison.OrdinalIgnoreCase)
             || normalized.Contains("/publish/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>运行时产物（日志、本地上传目录、安装状态）可能记录部署绝对路径，不参与品牌扫描。</summary>
+    private static bool IsRuntimeArtifact(string path)
+    {
+        var normalized = path.Replace('\\', '/');
+        var fileName = Path.GetFileName(path);
+        var inHostRuntimeDirectory = (normalized.Contains("/hosts/", StringComparison.OrdinalIgnoreCase)
+                                      || normalized.Contains("/workers/", StringComparison.OrdinalIgnoreCase))
+                                     && (normalized.Contains("/logs/", StringComparison.OrdinalIgnoreCase)
+                                         || normalized.Contains("/upload/", StringComparison.OrdinalIgnoreCase));
+        return inHostRuntimeDirectory
+            || string.Equals(fileName, "install-state.json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "appsettings.Install.json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "install-report.json", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>

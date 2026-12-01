@@ -273,6 +273,119 @@
     "DemoSensitiveController.Test": [
       "<authenticated>"
     ],
+    "DocumentController.AddCategory": [
+      "document:category:add"
+    ],
+    "DocumentController.AddTag": [
+      "document:tag:add"
+    ],
+    "DocumentController.Archive": [
+      "document:document:archive"
+    ],
+    "DocumentController.BatchDownload": [
+      "document:document:download"
+    ],
+    "DocumentController.ByCategory": [
+      "document:report:view"
+    ],
+    "DocumentController.ByType": [
+      "document:report:view"
+    ],
+    "DocumentController.CancelShare": [
+      "document:share:cancel"
+    ],
+    "DocumentController.CategoryTree": [
+      "document:category:list"
+    ],
+    "DocumentController.CreateShare": [
+      "document:document:share"
+    ],
+    "DocumentController.Delete": [
+      "document:document:remove"
+    ],
+    "DocumentController.DeleteCategory": [
+      "document:category:remove"
+    ],
+    "DocumentController.DeleteShare": [
+      "document:share:remove"
+    ],
+    "DocumentController.DeleteTag": [
+      "document:tag:remove"
+    ],
+    "DocumentController.Download": [
+      "document:document:download"
+    ],
+    "DocumentController.Get": [
+      "document:list"
+    ],
+    "DocumentController.ImportKnowledge": [
+      "document:document:edit"
+    ],
+    "DocumentController.List": [
+      "document:list"
+    ],
+    "DocumentController.Move": [
+      "document:document:edit"
+    ],
+    "DocumentController.Overview": [
+      "document:report:view"
+    ],
+    "DocumentController.PermissionList": [
+      "document:permission:list"
+    ],
+    "DocumentController.Permissions": [
+      "document:permission:set"
+    ],
+    "DocumentController.Preview": [
+      "document:document:preview"
+    ],
+    "DocumentController.Publish": [
+      "document:document:publish"
+    ],
+    "DocumentController.Purge": [
+      "document:recycle:purge"
+    ],
+    "DocumentController.Recycle": [
+      "document:recycle:list"
+    ],
+    "DocumentController.RecycleDownload": [
+      "document:document:download",
+      "document:recycle:list"
+    ],
+    "DocumentController.RecyclePreview": [
+      "document:document:preview",
+      "document:recycle:list"
+    ],
+    "DocumentController.Restore": [
+      "document:recycle:restore"
+    ],
+    "DocumentController.SetPermissions": [
+      "document:permission:set"
+    ],
+    "DocumentController.Shares": [
+      "document:share:list"
+    ],
+    "DocumentController.Tags": [
+      "document:tag:list"
+    ],
+    "DocumentController.Update": [
+      "document:document:edit"
+    ],
+    "DocumentController.UpdateCategory": [
+      "document:category:edit"
+    ],
+    "DocumentController.UpdateTag": [
+      "document:tag:edit"
+    ],
+    "DocumentController.Upload": [
+      "document:document:upload"
+    ],
+    "DocumentPublicShareController.Content": [
+      "<anonymous>"
+    ],
+    "DocumentPublicShareController.Resolve": [
+      "<anonymous>"
+    ],
     "FlowCategoryController.Add": [
       "workflow:category:add"
     ],
@@ -1436,6 +1549,32 @@
     "ai:tool:edit",
     "ai:tool:list",
     "ai:usage:list",
+    "document:category:add",
+    "document:category:edit",
+    "document:category:list",
+    "document:category:remove",
+    "document:document:archive",
+    "document:document:download",
+    "document:document:edit",
+    "document:document:preview",
+    "document:document:publish",
+    "document:document:remove",
+    "document:document:share",
+    "document:document:upload",
+    "document:list",
+    "document:permission:list",
+    "document:permission:set",
+    "document:recycle:list",
+    "document:recycle:purge",
+    "document:recycle:restore",
+    "document:report:view",
+    "document:share:cancel",
+    "document:share:list",
+    "document:share:remove",
+    "document:tag:add",
+    "document:tag:edit",
+    "document:tag:list",
+    "document:tag:remove",
     "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",

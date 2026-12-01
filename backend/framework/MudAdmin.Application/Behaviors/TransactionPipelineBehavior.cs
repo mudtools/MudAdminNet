@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Persistence;
 
@@ -8,7 +10,9 @@ namespace MudAdmin.Application.Behaviors;
 /// Handler 不感知事务。提交成功后由工作单元派发聚合领域事件。
 /// 顺序（用例级）：Validation → Transaction → Handler；请求级限流/鉴权/操作日志在中间件管道。
 /// </summary>
-public sealed class TransactionPipelineBehavior<TRequest, TResponse>(IUnitOfWork unitOfWork)
+public sealed partial class TransactionPipelineBehavior<TRequest, TResponse>(
+    IUnitOfWork unitOfWork,
+    ILogger<TransactionPipelineBehavior<TRequest, TResponse>>? logger = null)
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IMessage
 {
@@ -33,7 +37,27 @@ public sealed class TransactionPipelineBehavior<TRequest, TResponse>(IUnitOfWork
         catch
         {
             await unitOfWork.RollbackAsync(cancellationToken);
+            if (message is ICompensatingCommand compensatingCommand)
+            {
+                try
+                {
+                    await compensatingCommand.CompensateAsync(CancellationToken.None);
+                }
+                catch (Exception compensationException)
+                {
+                    if (logger is not null)
+                    {
+                        Log.CompensationFailed(logger, compensationException, typeof(TRequest).FullName ?? "未知命令");
+                    }
+                }
+            }
             throw;
         }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "事务命令 {CommandType} 失败后的副作用补偿也失败")]
+        public static partial void CompensationFailed(ILogger logger, Exception exception, string commandType);
     }
 }

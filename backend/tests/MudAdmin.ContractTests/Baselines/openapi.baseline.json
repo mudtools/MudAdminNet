@@ -115,6 +115,53 @@
         "200"
       ]
     },
+    "DELETE /document/category/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /document/recycle/purge": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /document/share/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /document/tag/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /document/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /mcp": {
       "parameters": [],
       "requestBodies": [],
@@ -878,6 +925,166 @@
       ]
     },
     "GET /demo/testDemo/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/category/tree": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/list": {
+      "parameters": [
+        "query:CategoryId",
+        "query:IsAsc",
+        "query:Keyword",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status",
+        "query:TagIds"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/permission/list": {
+      "parameters": [
+        "query:CategoryId",
+        "query:IsAsc",
+        "query:Keyword",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status",
+        "query:TagIds"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/recycle/list": {
+      "parameters": [
+        "query:CategoryId",
+        "query:IsAsc",
+        "query:Keyword",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status",
+        "query:TagIds"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/recycle/{id}/download": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/recycle/{id}/preview": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/report/by-category": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/report/by-type": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/report/overview": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/share/list": {
+      "parameters": [
+        "query:CategoryId",
+        "query:DocumentId",
+        "query:DocumentName",
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:ShareCode",
+        "query:Status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/tag": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/{id}/download": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/{id}/permissions": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/{id}/preview": {
       "parameters": [
         "path:id"
       ],
@@ -3283,6 +3490,137 @@
         "200"
       ]
     },
+    "POST /document/batch/download": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/batch/move": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/category": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/public/share/content": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/public/share/resolve": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/recycle/restore": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/share": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/tag": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/upload": {
+      "parameters": [],
+      "requestBodies": [
+        "multipart/form-data"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/{id}/archive": {
+      "parameters": [
+        "path:id",
+        "query:archived",
+        "query:version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/{id}/knowledge-import": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/{id}/publish": {
+      "parameters": [
+        "path:id",
+        "query:version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /install/database/test": {
       "parameters": [],
       "requestBodies": [
@@ -4713,6 +5051,68 @@
         "200"
       ]
     },
+    "PUT /document/category/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /document/share/{id}/cancel": {
+      "parameters": [
+        "path:id",
+        "query:version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /document/tag/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /document/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /document/{id}/permissions": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /monitor/online/myself/push-token": {
       "parameters": [],
       "requestBodies": [
@@ -5675,6 +6075,13 @@
       "multiple": "boolean",
       "dict": "array<$ref:DictItemVo>?"
     },
+    "CreateDocumentShareBo": {
+      "documentId": "any",
+      "password": "string?",
+      "expireTime": "any",
+      "expireDays": "union(integer|string)?",
+      "maxVisit": "any"
+    },
     "DefJson": {
       "id": "any",
       "flowCode": "string?",
@@ -5764,6 +6171,161 @@
       "label": "string?",
       "value": "string?",
       "childList": "array<$ref:DictVo>?"
+    },
+    "DocumentBatchBo": {
+      "ids": "array<any>"
+    },
+    "DocumentBatchMoveBo": {
+      "ids": "array<any>",
+      "categoryId": "any"
+    },
+    "DocumentCategoryBo": {
+      "id": "any",
+      "parentId": "any",
+      "name": "string",
+      "code": "string",
+      "color": "string?",
+      "icon": "string?",
+      "sort": "union(integer|string)",
+      "description": "string?",
+      "version": "union(integer|string)?"
+    },
+    "DocumentCategoryReportItemVo": {
+      "categoryId": "any",
+      "categoryName": "string",
+      "documentCount": "union(integer|string)",
+      "totalSize": "any"
+    },
+    "DocumentCategoryVo": {
+      "id": "any",
+      "parentId": "any",
+      "name": "string",
+      "code": "string",
+      "color": "string?",
+      "icon": "string?",
+      "sort": "union(integer|string)",
+      "description": "string?",
+      "isSystem": "boolean",
+      "version": "union(integer|string)?",
+      "children": "array<$ref:DocumentCategoryVo>"
+    },
+    "DocumentImportKnowledgeBo": {
+      "knowledgeIds": "array<any>"
+    },
+    "DocumentKnowledgeImportStatus": {
+      "documentId": "any",
+      "knowledgeId": "any",
+      "knowledgeName": "string",
+      "status": "string",
+      "lastError": "string?"
+    },
+    "DocumentOverviewVo": {
+      "documentCount": "union(integer|string)",
+      "totalSize": "any",
+      "todayUploadCount": "union(integer|string)",
+      "todayAccessCount": "union(integer|string)",
+      "activeShareCount": "union(integer|string)",
+      "recycleCount": "union(integer|string)"
+    },
+    "DocumentPermissionBo": {
+      "subjectType": "string",
+      "subjectId": "any",
+      "canView": "boolean",
+      "canDownload": "boolean",
+      "canEdit": "boolean",
+      "canDelete": "boolean",
+      "canShare": "boolean"
+    },
+    "DocumentPermissionVo": {
+      "id": "any",
+      "documentId": "any",
+      "subjectType": "string",
+      "subjectId": "any",
+      "canView": "boolean",
+      "canDownload": "boolean",
+      "canEdit": "boolean",
+      "canDelete": "boolean",
+      "canShare": "boolean"
+    },
+    "DocumentShareContentBo": {
+      "code": "string",
+      "password": "string?",
+      "download": "boolean"
+    },
+    "DocumentShareResolveVo": {
+      "fileName": "string",
+      "fileSuffix": "string",
+      "contentType": "string",
+      "fileSize": "any",
+      "requiresPassword": "boolean",
+      "expireTime": "any"
+    },
+    "DocumentShareVo": {
+      "id": "any",
+      "documentId": "any",
+      "documentName": "string",
+      "categoryId": "any",
+      "categoryName": "string?",
+      "createBy": "any",
+      "createByName": "string?",
+      "shareCode": "string",
+      "hasPassword": "boolean",
+      "expireTime": "any",
+      "visitCount": "any",
+      "maxVisit": "any",
+      "isCancelled": "boolean",
+      "isExpired": "boolean",
+      "isExhausted": "boolean",
+      "version": "union(integer|string)",
+      "createTime": "any"
+    },
+    "DocumentTagBo": {
+      "id": "any",
+      "name": "string",
+      "color": "string?"
+    },
+    "DocumentTagVo": {
+      "id": "any",
+      "name": "string",
+      "color": "string?",
+      "useCount": "union(integer|string)"
+    },
+    "DocumentTypeReportItemVo": {
+      "fileSuffix": "string",
+      "documentCount": "union(integer|string)",
+      "totalSize": "any"
+    },
+    "DocumentUpdateBo": {
+      "id": "any",
+      "version": "union(integer|string)",
+      "name": "string",
+      "categoryId": "any",
+      "tagIds": "array<any>"
+    },
+    "DocumentVo": {
+      "id": "any",
+      "name": "string",
+      "code": "string",
+      "categoryId": "any",
+      "categoryName": "string?",
+      "ossId": "any",
+      "fileSuffix": "string",
+      "contentType": "string",
+      "fileSize": "any",
+      "status": "string",
+      "ownerId": "any",
+      "ownerDeptId": "any",
+      "ownerName": "string?",
+      "tagIds": "array<any>",
+      "tags": "array<$ref:DocumentTagVo>",
+      "knowledgeImports": "array<$ref:DocumentKnowledgeImportStatus>",
+      "version": "union(integer|string)",
+      "deleted": "boolean",
+      "deletedBy": "any",
+      "deletedByName": "string?",
+      "deletedTime": "any",
+      "createTime": "any",
+      "updateTime": "any"
     },
     "EntryConfigBody": {
       "clientId": "string?",
@@ -6880,6 +7442,18 @@
       "total": "any",
       "rows": "array<$ref:AiSessionSummaryItem>?"
     },
+    "PageResultOfDocumentShareVo": {
+      "total": "any",
+      "rows": "array<$ref:DocumentShareVo>?"
+    },
+    "PageResultOfDocumentTagVo": {
+      "total": "any",
+      "rows": "array<$ref:DocumentTagVo>?"
+    },
+    "PageResultOfDocumentVo": {
+      "total": "any",
+      "rows": "array<$ref:DocumentVo>?"
+    },
     "PageResultOfFlowConnectorVo": {
       "total": "any",
       "rows": "array<$ref:FlowConnectorVo>?"
@@ -7153,6 +7727,24 @@
       "data": "oneOf($ref:DesignerValidationVo|null)",
       "errorCode": "string?"
     },
+    "ROfDocumentOverviewVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DocumentOverviewVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDocumentShareResolveVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DocumentShareResolveVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDocumentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DocumentVo|null)",
+      "errorCode": "string?"
+    },
     "ROfEntryConfigVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -7361,6 +7953,30 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:DictVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfDocumentCategoryReportItemVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:DocumentCategoryReportItemVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfDocumentCategoryVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:DocumentCategoryVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfDocumentPermissionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:DocumentPermissionVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfDocumentTypeReportItemVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:DocumentTypeReportItemVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfFlowCategoryTreeVo": {
@@ -7643,6 +8259,24 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiSessionSummaryItem|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfDocumentShareVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfDocumentShareVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfDocumentTagVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfDocumentTagVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfDocumentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfDocumentVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfFlowConnectorVo": {
@@ -8143,6 +8777,10 @@
     "RemoteOptionSourceInfo": {
       "sourceKey": "string"
     },
+    "ResolveDocumentShareBo": {
+      "code": "string",
+      "password": "string?"
+    },
     "RouterMetaVo": {
       "title": "string?",
       "icon": "string?",
@@ -8214,6 +8852,10 @@
       "processArchitecture": "string?",
       "timeZone": "string?",
       "uptimeSeconds": "any"
+    },
+    "SetDocumentPermissionsBo": {
+      "version": "union(integer|string)",
+      "permissions": "array<$ref:DocumentPermissionBo>"
     },
     "SkipJson": {
       "nowNodeCode": "string?",
