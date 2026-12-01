@@ -26,6 +26,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   files: [files: File[]];
   removeAttachment: [uid: string];
+  retryAttachment: [uid: string];
   send: [];
   stop: [];
   'update:modelValue': [value: string];
@@ -88,6 +89,7 @@ defineExpose({ focus });
         :key="item.uid"
         :item="item"
         @remove="(uid) => emit('removeAttachment', uid)"
+        @retry="(uid) => emit('retryAttachment', uid)"
       />
     </div>
     <TextArea
@@ -115,11 +117,7 @@ defineExpose({ focus });
       <div class="flex items-center gap-2">
         <Tooltip
           v-if="attachmentEnabled"
-          :title="
-            canUpload
-              ? ''
-              : '缺少文件上传权限（system:oss:upload），请联系管理员'
-          "
+          :title="canUpload ? '添加附件' : '管理员未开启对话附件'"
         >
           <Button
             :disabled="streaming || !canUpload"

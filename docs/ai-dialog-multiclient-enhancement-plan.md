@@ -424,7 +424,7 @@ packages/ai/
 | M1 | `@mud/contracts/ai`（类型单一来源）；`@mud/core/ai`（`createAiApi`/`useAiChat`/`useAiSessions`/`useAiAttachments`，全部依赖注入）；admin hooks/model/api 迁出并删除 | `core` 19 个测试文件 146 用例通过（含对话状态机 14 个） |
 | M2 | 新建 `@mud/ai`（11 组件迁移 + `AiViewContext` 注入 + `AiDialog`/`AgentPicker`）；admin 页改为 `<Page><AiDialog/></Page>` + `platform.ts`；home 新增 `views/ai/dialog/index.vue`；`check-boundaries` 的 `pcPackages` 纳入 `@mud/ai` | `pnpm check`（边界/查重/API 漂移）、`pnpm typecheck`、`pnpm lint`（0 error）、`pnpm test:unit` 全绿 |
 | M3 | 首屏智能体卡片墙（多智能体才展示，单智能体直进对话，开场问题可直发）；`chat-header` 标题「AI 对话」；智能体配置页「适用端」列 + 草稿弹窗多选 | `@mud/ai` 组件单测通过；admin/home typecheck 通过 |
-| M4 | APP `views/ai/AiChatView.vue`（Vant + `@/adapters/mobile-ui`，复用 `@mud/core/ai`：流式/停止/降级/上下文重置/追问；纯文本气泡 + 引用标签，不引入 x-markdown/prismjs）；静态路由 `/ai`（`MobileLayout` 子路由）；`ENTRY_DEFINITIONS['ai/dialog/index']` 宫格映射（Vant `chat-o`）；业务域菜单 `Mobile=true`；深链别名 `/assistant`、`/ai/assistant/index`、`/ai/dialog/index` → `/ai`，白名单加 `ai`；**会话历史抽屉**（`useAiSessions` 分页/打开/删除 + 切换确认）；**附件链路**（原生 file input → `useAiAttachments` → 首次发送同意 → 随轮次提交，失败 chip 可移除） | APP 17 个测试文件全过（`ai-chat-view.test.ts` 6 例：引导态/发送还原/停止/智能体切换/历史回填/附件发送）；`workspace-entries`/`deep-link` 各补 1 例；`pnpm typecheck`、`pnpm lint`(0 error)、`pnpm check`、`build:app:h5` 全绿 |
+| M4 | APP `views/ai/AiChatView.vue`（Vant + `@/adapters/mobile-ui`，复用 `@mud/core/ai`：流式/停止/降级/上下文重置/追问；纯文本气泡 + 引用标签，不引入 x-markdown/prismjs）；静态路由 `/ai`（`MobileLayout` 子路由）；`ENTRY_DEFINITIONS['ai/dialog/index']` 宫格映射（Vant `chat-o`）；业务域菜单 `Mobile=true`；深链别名 `/assistant`、`/ai/assistant/index`、`/ai/dialog/index` → `/ai`，白名单加 `ai`；**会话历史抽屉**（`useAiSessions` 分页/打开/删除 + 切换确认）；**附件链路**（原生 file input → `useAiAttachments` → 首次发送同意 → 随轮次提交；上传进度百分比 + 失败原地重试） | APP 17 个测试文件全过（`ai-chat-view.test.ts` 6 例）；`core/ai` 43 例（新增进度/重试 3 例）；`workspace-entries`/`deep-link` 各补 1 例；`pnpm typecheck`、`pnpm lint`(0 error)、`pnpm check`、`build:app:h5` 全绿；后端 `Modules.Demo.Tests`(27)、`Modules.Workflow.Tests`(1002)、离线 `IntegrationTests` 子集(121) 回归通过 |
 | D3 | `ISystemDirectory` 增裁剪读端口（`GetScopedDeptsAsync`/`ListUsersInScopeAsync`，实现内复用数据权限扩展）；`AiBusinessToolService` 只走裁剪端口 + 权限码 `ai:chat:use` + 空范围返回空树；工具描述标注范围语义；`AiKnowledgeRetriever` 补公开资产口径注释 | `AiBusinessToolScopeTests` 3 例；`UnitTests` 1389 全绿 |
 
 ### 10.2 未完成（后续排期）
@@ -435,4 +435,5 @@ packages/ai/
 | APP 会话历史列表 | 已完成 | `Popup` 左滑抽屉：分页加载、点击回填轮次、删除确认；切换前二次确认 |
 | 已部署库的 `visible_domains` 列 | 自动 | `UseAutoSyncStructure(true)` 自动补列，默认值 `admin`（治理侧保守） |
 | 移动端/业务端"切换智能体"交互 | MVP 已可用 | APP 用 `Dialog.confirm`、home 用 `window.confirm`；后续可换 ActionSheet，接口 `platform.confirm` 已预留 |
-| APP 弱网上传进度/重试 | 待排期 | 当前只区分"上传中/成功/失败"，没有百分比与断点重试；10MB 上限内体验可接受 |
+| 附件进度与重试（三端） | 已完成 | `AiUploader` 增可选 `onProgress`（底层透传 `onUploadProgress`，不支持时退化为"上传中…"）；`AiPendingAttachment` 保留原始 `file` 并新增 `retry(uid)`；APP chip 显示百分比、失败点击重传，PC `attachment-chip` 同步（进度 + `RedoOutlined` + 点击重试）。**不做断点续传**：单文件上限 10MB，收益低于复杂度 |
+| PC 附件权限文案 | 已修正 | 附件已改走 `/ai/attachment`（只需 `ai:chat:use`），原"缺少 system:oss:upload 权限"提示会误导排障，改为"管理员未开启对话附件" |

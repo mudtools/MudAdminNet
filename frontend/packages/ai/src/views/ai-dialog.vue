@@ -108,6 +108,7 @@ const {
   items: pendingAttachments,
   uploading: attachmentsUploading,
   add: addAttachment,
+  retry: retryAttachment,
   remove: removeAttachment,
   clear: clearAttachments,
   toRequestAttachments,
@@ -314,6 +315,14 @@ async function handleModelChange(value: string) {
   ) {
     await switchModel(value);
     await refreshSessions();
+  }
+}
+
+/** 失败条目点击重试：只重传该文件，不触发"同意"流程（同意状态已在此前确认） */
+async function handleRetryAttachment(uid: string) {
+  const ok = await retryAttachment(uid);
+  if (!ok) {
+    message.warning('附件重试失败，请稍后再试或移除后重选');
   }
 }
 
@@ -558,6 +567,7 @@ onBeforeUnmount(stop);
               :uploading="attachmentsUploading"
               @files="handleFilesPicked"
               @remove-attachment="removeAttachment"
+              @retry-attachment="handleRetryAttachment"
               @send="handleSend"
               @stop="stop"
             />

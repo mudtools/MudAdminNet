@@ -4,10 +4,15 @@ import type {
   AiUploadResult,
 } from '@mud/contracts/ai';
 
+import type { AiUploadProgress } from './client.js';
+
 import { computed, ref } from 'vue';
 
 /** 上传适配器：由各端注入（`/ai/attachment`、APP 原生选择器等） */
-export type AiAttachmentUploader = (file: File) => Promise<AiUploadResult>;
+export type AiAttachmentUploader = (
+  file: File,
+  onProgress?: AiUploadProgress,
+) => Promise<AiUploadResult>;
 
 /** 允许的图片扩展名（与后端视觉模型能力对齐） */
 const IMAGE_EXTENSIONS = new Set(['gif', 'jpeg', 'jpg', 'png', 'webp']);
@@ -47,6 +52,10 @@ export interface AiPendingAttachment {
   url?: string;
   status: 'error' | 'ready' | 'uploading';
   error?: string;
+  /** 上传进度 0-100（底层不支持进度时恒为 0，UI 只展示"上传中"） */
+  progress: number;
+  /** 原始文件：仅内存持有，用于失败后重试，不随消息提交 */
+  file?: File;
 }
 
 let sequence = 0;
@@ -93,7 +102,32 @@ export function useAiAttachments(upload: AiAttachmentUploader) {
       kind: 'text',
       status: 'error',
       error,
+      progress: 0,
     });
+  }
+
+  /** 执行一次上传并把结果写回条目（add 与 retry 共用） */
+  async function uploadInto(pending: AiPendingAttachment, file: File) {
+    pending.status = 'uploading';
+    pending.error = undefined;
+    pending.progress = 0;
+    try {
+      const result = await upload(file, (percent) => {
+        pending.progress = percent;
+      });
+      pending.ossId = result.ossId;
+      pending.url = result.url;
+      pending.name = result.fileName || pending.name;
+      pending.progress = 100;
+      pending.status = 'ready';
+      return true;
+    } catch (caught) {
+      pending.status = 'error';
+      pending.progress = 0;
+      pending.error =
+        caught instanceof Error ? caught.message : '附件上传失败，请重试';
+      return false;
+    }
   }
 
   /**
@@ -133,22 +167,20 @@ export function useAiAttachments(upload: AiAttachmentUploader) {
       kind,
       mimeType: file.type || undefined,
       status: 'uploading',
+      progress: 0,
+      file,
     };
     items.value.push(pending);
+    return await uploadInto(pending, file);
+  }
 
-    try {
-      const result = await upload(file);
-      pending.ossId = result.ossId;
-      pending.url = result.url;
-      pending.name = result.fileName || pending.name;
-      pending.status = 'ready';
-      return true;
-    } catch (caught) {
-      pending.status = 'error';
-      pending.error =
-        caught instanceof Error ? caught.message : '附件上传失败，请重试';
+  /** 失败重试：只对"上传失败且有原始文件"的条目生效（弱网断流不必重选文件） */
+  async function retry(uid: string): Promise<boolean> {
+    const pending = items.value.find((item) => item.uid === uid);
+    if (!pending || pending.status !== 'error' || !pending.file) {
       return false;
     }
+    return await uploadInto(pending, pending.file);
   }
 
   function remove(uid: string) {
@@ -176,6 +208,7 @@ export function useAiAttachments(upload: AiAttachmentUploader) {
     uploading,
     ready,
     add,
+    retry,
     remove,
     clear,
     toRequestAttachments,

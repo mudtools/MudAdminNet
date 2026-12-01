@@ -110,6 +110,62 @@ describe('useAiAttachments', () => {
     expect(store.items.value.at(-1)?.error).toContain('4 张图片');
   });
 
+  it('上传过程中回调进度，完成后置 100', async () => {
+    uploadMock.mockImplementation(
+      async (
+        _file: File,
+        onProgress?: (percent: number) => void,
+      ): Promise<{ fileName: string; ossId: string; url: string }> => {
+        onProgress?.(42);
+        return { ossId: '1', fileName: 'a.txt', url: 'https://cdn/a' };
+      },
+    );
+    const store = useAiAttachments(uploadMock);
+
+    await store.add(fileFor('a.txt'), 5);
+
+    expect(uploadMock).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.any(Function),
+    );
+    expect(store.items.value[0]?.progress).toBe(100);
+    expect(store.items.value[0]?.status).toBe('ready');
+  });
+
+  it('上传失败后保留原文件，retry 可原地重传', async () => {
+    uploadMock.mockRejectedValueOnce(new Error('网络异常'));
+    const store = useAiAttachments(uploadMock);
+
+    expect(await store.add(fileFor('a.txt'), 5)).toBe(false);
+    const failed = store.items.value[0];
+    expect(failed?.status).toBe('error');
+    expect(failed?.file).toBeDefined();
+
+    uploadMock.mockResolvedValue({
+      ossId: '1',
+      fileName: 'a.txt',
+      url: 'https://cdn/a',
+    });
+    expect(failed).toBeDefined();
+    expect(await store.retry(failed?.uid ?? '')).toBe(true);
+    expect(store.items.value[0]?.status).toBe('ready');
+    expect(store.toRequestAttachments()).toHaveLength(1);
+  });
+
+  it('retry 对已成功或已移除的条目无效', async () => {
+    uploadMock.mockResolvedValue({
+      ossId: '1',
+      fileName: 'a.txt',
+      url: 'https://cdn/a',
+    });
+    const store = useAiAttachments(uploadMock);
+    await store.add(fileFor('a.txt'), 5);
+
+    const uid = store.items.value[0]?.uid ?? '';
+    expect(await store.retry(uid)).toBe(false);
+    expect(await store.retry('missing')).toBe(false);
+  });
+
   it('移除与清空', async () => {
     uploadMock.mockResolvedValue({
       ossId: '1',

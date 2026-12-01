@@ -408,14 +408,21 @@ onBeforeUnmount(chat.stop);
           :key="item.uid"
           class="ai-attachment"
           :class="{ 'ai-attachment--error': item.status === 'error' }"
+          @click="item.status === 'error' && attachments.retry(item.uid)"
         >
-          <Icon :name="item.kind === 'image' ? 'photo-o' : 'description' " size="13" />
-          {{ item.status === 'uploading' ? '上传中…' : item.name }}
+          <Icon :name="item.kind === 'image' ? 'photo-o' : 'description'" size="13" />
+          <template v-if="item.status === 'uploading'">
+            {{ item.progress > 0 ? `${item.progress}%` : '上传中…' }}
+          </template>
+          <template v-else-if="item.status === 'error'">
+            {{ item.name }}（点击重试）
+          </template>
+          <template v-else>{{ item.name }}</template>
           <Icon
             class="ai-attachment__del"
             name="cross"
             size="12"
-            @click="attachments.remove(item.uid)"
+            @click.stop="attachments.remove(item.uid)"
           />
         </span>
       </div>

@@ -24,9 +24,18 @@ export interface AiHttp {
   delete<T>(url: string, config?: Record<string, unknown>): PromiseLike<T>;
 }
 
-/** 上传适配器：默认走 `/ai/attachment`，APP 可注入自己的实现。 */
+/** 上传进度回调（0-100；弱网时用于展示进度，实现方可不调用） */
+export type AiUploadProgress = (percent: number) => void;
+
+/** 上传适配器：默认走 `/ai/attachment`，各端可注入自己的实现（如原生选择器）。 */
 export interface AiUploader {
-  (file: File): Promise<AiUploadResult>;
+  (file: File, onProgress?: AiUploadProgress): Promise<AiUploadResult>;
+}
+
+/** 上传进度事件（axios/alova 的 onUploadProgress 载荷，只取用到的字段） */
+interface UploadProgressEvent {
+  loaded: number;
+  total?: number;
 }
 
 export enum AiApiPath {
@@ -53,16 +62,28 @@ export interface AiApi {
     beforeSeq?: null | number,
     limit?: number,
   ): Promise<AiSessionTurnsResult>;
-  upload(file: File): Promise<AiUploadResult>;
+  upload(file: File, onProgress?: AiUploadProgress): Promise<AiUploadResult>;
 }
 
 /** 上传实现（multipart）：仅在调用方没有注入自定义上传时使用。 */
 export function createAiUpload(http: AiHttp): AiUploader {
-  return async (file: File) => {
+  return async (file, onProgress) => {
     const body = new FormData();
     body.append('file', file);
+    // 进度依赖底层 http 适配器透传 onUploadProgress（axios 系支持；不支持时不回调，仅少一个百分比）
+    const config = onProgress
+      ? {
+          onUploadProgress: (event: UploadProgressEvent) => {
+            if (event.total && event.total > 0) {
+              onProgress(
+                Math.min(100, Math.round((event.loaded / event.total) * 100)),
+              );
+            }
+          },
+        }
+      : undefined;
     // 不手写 Content-Type：交给 http 适配器按 FormData 自动补 boundary
-    return await http.post<AiUploadResult>(AiApiPath.Attachment, body);
+    return await http.post<AiUploadResult>(AiApiPath.Attachment, body, config);
   };
 }
 
