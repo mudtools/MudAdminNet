@@ -274,6 +274,13 @@ packages/ai/
    └── home 包裹 Page（domain=biz）
 ```
 
+> **硬约束（后续任何 AI 相关改动都适用）**：AI 能力必须复用 `@mud/core` 的运行时，不得自建网络层。
+> - HTTP：一律用 `@mud/core/ai` 的 `createAiApi(runtime.http)`；禁止 `axios.create`、裸 `fetch`、另起 baseURL/拦截器。
+> - 流式：一律走 `@mud/core/sse` 的 `postSseStream`（已处理鉴权头、事件解析、`SseStreamError` 归一）；禁止 `EventSource`（无法带 header、不能 POST）或自写 ReadableStream 解析。
+> - 会话/偏好/同意/上传的状态机复用 `useAiChat`/`useAiSessions`/`useAiAttachments`，视图层只做渲染与交互，不复制"每轮一条 user 消息""回滚后重发"等规则。
+> - 端差异通过注入表达（`AiChatDeps`/`AiDialogPlatform`/`AiUploader`），不通过 if-else 判断端类型，也不在共享包里读 `import.meta.env`。
+> - 新增能力（如语音、富文本、埋点）优先在 `core/ai` 加端口/组合式函数，再由各端视图消费；确需新运行时基座时先扩展 `@mud/core`，而不是在 AI 包内做第二套。
+
 ### 5.2 关键扩展点（下沉必须预留）
 
 1. **注入式依赖**：`http / token / clientId / confirm / upload / hasPermission / storage` 全部参数化；`@mud/core` 内禁止引用任何 admin 单例与 `@/`。
