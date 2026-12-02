@@ -105,7 +105,9 @@ public sealed class GetTagPageQueryHandler(
             Id = a.Id,
             Name = a.Name,
             Color = a.Color,
-            UseCount = countMap.TryGetValue(a.Id, out var count) ? count : 0
+            UseCount = countMap.TryGetValue(a.Id, out var count) ? count : 0,
+            CreateTime = a.CreateTime,
+            UpdateTime = a.UpdateTime
         }).ToList(), total);
     }
 }
@@ -285,11 +287,18 @@ public sealed class ResolveShareQueryHandler(
         var share = await shares.GetByCodeAsync(query.Body.Code, cancellationToken)
                     ?? throw new ServiceException("分享不存在");
         share.EnsureAccessible(timeProvider.GetUtcNow().UtcDateTime);
-        if (share.PasswordHash is not null
-            && (string.IsNullOrEmpty(query.Body.Password)
-                || !passwordVerifier.Verify(share.PasswordHash, query.Body.Password)))
+        if (share.PasswordHash is not null)
         {
-            throw new ServiceException("提取码错误");
+            // 未提交提取码时只回传"需要提取码"的信号，不泄露文件元数据；
+            // 提交了但校验失败才算错误，页面因此不会在首屏误报"提取码错误"。
+            if (string.IsNullOrEmpty(query.Body.Password))
+            {
+                return new DocumentShareResolveVo { RequiresPassword = true, ExpireTime = share.ExpireTime };
+            }
+            if (!passwordVerifier.Verify(share.PasswordHash, query.Body.Password))
+            {
+                throw new ServiceException("提取码错误");
+            }
         }
         var document = await documents.GetAsync(share.DocumentId, cancellationToken)
                        ?? throw new ServiceException("文档不存在");
@@ -473,6 +482,8 @@ internal static class DocumentCategoryTree
             Description = a.Description,
             IsSystem = a.IsSystem == 1,
             Version = a.Version,
+            CreateTime = a.CreateTime,
+            UpdateTime = a.UpdateTime,
             Children = new List<DocumentCategoryVo>()
         });
         foreach (var node in nodes.Values)

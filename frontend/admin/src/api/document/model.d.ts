@@ -95,6 +95,10 @@ export interface DocumentBatchMovePayload {
   ids: string[];
 }
 
+export interface DocumentKnowledgeImportPayload {
+  knowledgeIds: string[];
+}
+
 export interface DocumentCategoryPayload {
   code: string;
   color?: null | string;

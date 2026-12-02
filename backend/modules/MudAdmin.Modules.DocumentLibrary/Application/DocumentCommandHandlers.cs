@@ -279,6 +279,7 @@ public sealed class CreateDocumentCategoryCommandHandler(
     {
         var all = await repository.ListAsync(cancellationToken);
         DocumentCategory.ValidatePlacement(0, command.Body.ParentId, all);
+        DocumentCommandGuard.EnsureUniqueCategoryCode(all, 0, command.Body.Code);
         var category = DocumentCategory.Create(command.Body.ParentId, command.Body.Name, command.Body.Code,
             command.Body.Color, command.Body.Icon, command.Body.Sort, command.Body.Description,
             timeProvider.GetUtcNow().UtcDateTime);
@@ -297,6 +298,7 @@ public sealed class UpdateDocumentCategoryCommandHandler(
                       ?? throw new ServiceException("分类不存在");
         category.MarkExpectedVersion(command.Body.Version);
         var all = await repository.ListAsync(cancellationToken);
+        DocumentCommandGuard.EnsureUniqueCategoryCode(all, category.Id, command.Body.Code);
         category.Update(command.Body.Name, command.Body.Code, command.Body.Color, command.Body.Icon,
             command.Body.Sort, command.Body.Description, command.Body.ParentId, all);
         if (!await repository.UpdateAsync(category, timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
@@ -331,6 +333,10 @@ public sealed class CreateDocumentTagCommandHandler(
     public async ValueTask<long> Handle(CreateDocumentTagCommand command, CancellationToken cancellationToken)
     {
         var tag = DocumentTag.Create(command.Body.Name, command.Body.Color);
+        if (await repository.GetByNameAsync(tag.Name, cancellationToken) is not null)
+        {
+            throw new ServiceException("标签名称已存在");
+        }
         await repository.AddAsync(tag, cancellationToken);
         return tag.Id;
     }
@@ -345,6 +351,11 @@ public sealed class UpdateDocumentTagCommandHandler(
         var tag = await repository.GetAsync(command.Body.Id, cancellationToken)
                   ?? throw new ServiceException("标签不存在");
         tag.Update(command.Body.Name, command.Body.Color);
+        var duplicate = await repository.GetByNameAsync(tag.Name, cancellationToken);
+        if (duplicate is not null && duplicate.Id != tag.Id)
+        {
+            throw new ServiceException("标签名称已存在");
+        }
         if (!await repository.UpdateAsync(tag, timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -494,7 +505,11 @@ public sealed class ReadDocumentContentCommandHandler(
             await logs.AddAsync(DocumentAccessLog.Create(document.Id, null, user.UserId,
                 command.Download ? "Download" : "Preview", command.Ip, command.UserAgent,
                 timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
-            return file with { FileName = document.GetDownloadFileName() };
+            return file with
+            {
+                FileName = document.GetDownloadFileName(),
+                ContentType = document.ContentType
+            };
         }
         catch
         {
@@ -538,7 +553,11 @@ public sealed class ReadDocumentShareContentCommandHandler(
             await logs.AddAsync(DocumentAccessLog.Create(document.Id, share.Id, null,
                 command.Body.Download ? "ShareDownload" : "SharePreview", command.Ip, command.UserAgent, now),
                 cancellationToken);
-            return file with { FileName = document.GetDownloadFileName() };
+            return file with
+            {
+                FileName = document.GetDownloadFileName(),
+                ContentType = document.ContentType
+            };
         }
         catch
         {
@@ -588,7 +607,11 @@ public sealed class ReadDocumentBatchCommandHandler(
                 {
                     await logs.AddAsync(DocumentAccessLog.Create(id, null, user.UserId, "Download", null, null,
                         timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
-                    files.Add(file with { FileName = document.GetDownloadFileName() });
+                    files.Add(file with
+                    {
+                        FileName = document.GetDownloadFileName(),
+                        ContentType = document.ContentType
+                    });
                 }
                 catch
                 {
@@ -617,7 +640,8 @@ public sealed class ImportDocumentToKnowledgeCommandHandler(
     public async ValueTask<long> Handle(ImportDocumentToKnowledgeCommand command, CancellationToken cancellationToken)
     {
         var user = DocumentCommandGuard.RequireUser(currentUser);
-        var document = await repository.GetAsync(command.DocumentId, cancellationToken)
+        // 与彻底删除共用文档行锁：先导入则删除被引用检查拒绝，先删除则此处取不到文档。
+        var document = await repository.GetForUpdateAsync(command.DocumentId, ct: cancellationToken)
                      ?? throw new ServiceException("文档不存在");
         await accessChecker.CheckAsync(user, document.Id, DocumentActions.Edit, ct: cancellationToken);
         document.RequestKnowledgeImport(command.KnowledgeIds, user.UserId!.Value);
@@ -682,6 +706,16 @@ internal static class DocumentCommandGuard
         => value.Kind == DateTimeKind.Unspecified
             ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
             : value.ToUniversalTime();
+
+    /// <summary>分类编码唯一（忽略大小写），与数据库唯一索引同一判据但先给出业务提示。</summary>
+    public static void EnsureUniqueCategoryCode(IReadOnlyList<DocumentCategory> all, long selfId, string code)
+    {
+        var normalized = code.Trim();
+        if (all.Any(a => a.Id != selfId && string.Equals(a.Code, normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ServiceException("分类编码已存在");
+        }
+    }
 }
 
 internal static class DocumentCodes

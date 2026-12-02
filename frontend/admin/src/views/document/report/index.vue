@@ -147,7 +147,7 @@ async function load() {
       documentReportByType(),
       documentReportByCategory(),
     ]);
-    overview.value = overviewResult;
+    overview.value = overviewResult ?? overview.value;
     byType.value = typeResult ?? [];
     byCategory.value = categoryResult ?? [];
   } catch (caught) {

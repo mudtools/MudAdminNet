@@ -70,6 +70,8 @@ public sealed class DocumentCategoryVo
     public string? Description { get; set; }
     public bool IsSystem { get; set; }
     public int? Version { get; set; }
+    public DateTime? CreateTime { get; set; }
+    public DateTime? UpdateTime { get; set; }
     public IReadOnlyList<DocumentCategoryVo> Children { get; set; } = [];
 }
 
@@ -92,6 +94,8 @@ public sealed class DocumentTagVo
     public string Name { get; set; } = "";
     public string? Color { get; set; }
     public int UseCount { get; set; }
+    public DateTime? CreateTime { get; set; }
+    public DateTime? UpdateTime { get; set; }
 }
 
 public sealed class DocumentTagBo

@@ -207,6 +207,28 @@ public sealed class DocumentShareSecurityTests
     }
 
     [Fact]
+    public async Task 分享解析未提交提取码时应只回传需要提取码信号且不泄露元数据()
+    {
+        var share = Share(5, _passwords.Hash("correct"), Now.AddHours(1), null);
+        var shares = Substitute.For<IDocumentShareRepository>();
+        shares.GetByCodeAsync(share.ShareCode, Arg.Any<CancellationToken>()).Returns(share);
+        var documents = Substitute.For<IDocumentRepository>();
+        documents.GetAsync(1, Arg.Any<CancellationToken>()).Returns(DocumentEntity());
+        var handler = new ResolveShareQueryHandler(shares, documents, _passwords, new FixedTimeProvider(Now));
+
+        var result = await handler.Handle(new ResolveShareQuery(new ResolveDocumentShareBo
+        {
+            Code = share.ShareCode
+        }), CancellationToken.None);
+
+        Assert.True(result.RequiresPassword);
+        Assert.Equal(string.Empty, result.FileName);
+        Assert.Equal(string.Empty, result.FileSuffix);
+        Assert.Equal(0L, result.FileSize);
+        await documents.DidNotReceive().GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void 匿名分享端点必须为POSTBody并按IP限流()
     {
         var controller = typeof(DocumentPublicShareController);

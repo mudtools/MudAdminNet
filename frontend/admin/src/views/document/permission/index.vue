@@ -13,7 +13,7 @@ import { useAccess } from '@/components/access';
 import {
   buildCategoryTree,
   categorySelectOptions,
-  documentStatusMeta,
+  documentStatusTag,
   errorMessage,
 } from '@/views/document/shared';
 import { formatDateTime } from '@mud/foundation';
@@ -202,8 +202,8 @@ onMounted(() => {
                 {{ record.ownerName || record.ownerId }}
               </template>
               <template v-else-if="column.key === 'status'">
-                <Tag :color="documentStatusMeta[record.status].color">
-                  {{ documentStatusMeta[record.status].label }}
+                <Tag :color="documentStatusTag(record.status).color">
+                  {{ documentStatusTag(record.status).label }}
                 </Tag>
               </template>
               <template v-else-if="column.key === 'updateTime'">

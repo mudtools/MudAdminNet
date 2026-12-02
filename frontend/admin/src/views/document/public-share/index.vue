@@ -25,6 +25,12 @@ const downloading = ref(false);
 const error = ref('');
 const previewOpen = ref(false);
 
+// 需要提取码时后端只回传 requiresPassword 信号（不含文件元数据），
+// 因此"尚未校验通过"既包括没有响应，也包括响应里没有文件名。
+const needPassword = computed(
+  () => !share.value || (share.value.requiresPassword && !share.value.fileName),
+);
+
 async function resolveShare() {
   if (!code.value) {
     error.value = '分享码无效';
@@ -104,11 +110,17 @@ onBeforeUnmount(() => {
         />
         <Spin :spinning="resolving">
           <form
-            v-if="!share"
+            v-if="needPassword"
             class="flex flex-col gap-3"
             @submit.prevent="resolveShare"
           >
             <div>
+              <div
+                v-if="share?.requiresPassword"
+                class="text-muted-foreground mb-1 text-xs"
+              >
+                该分享已设置提取码，请输入后打开。
+              </div>
               <div class="mb-1 text-sm">提取码</div>
               <Input
                 v-model:value="password"
@@ -123,7 +135,7 @@ onBeforeUnmount(() => {
             </Button>
           </form>
 
-          <div v-else class="flex flex-col gap-4">
+          <div v-else-if="share" class="flex flex-col gap-4">
             <div>
               <div class="text-lg font-medium">{{ share.fileName }}</div>
               <div class="text-muted-foreground mt-1 text-xs">

@@ -113,10 +113,21 @@ function handleEdit(record: DocumentTag) {
   formOpen.value = true;
 }
 
-async function handleSubmit() {
+async function validateForm(): Promise<boolean> {
   try {
     await formRef.value?.validate?.();
-    saving.value = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function handleSubmit() {
+  if (!(await validateForm())) {
+    return;
+  }
+  saving.value = true;
+  try {
     const payload: DocumentTagPayload = {
       color: formData.value.color,
       name: formData.value.name.trim(),
@@ -134,9 +145,7 @@ async function handleSubmit() {
     formOpen.value = false;
     await load();
   } catch (caught) {
-    if (caught instanceof Error) {
-      message.error(caught.message);
-    }
+    message.error(errorMessage(caught, '标签保存失败'));
   } finally {
     saving.value = false;
   }

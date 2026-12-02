@@ -7,6 +7,7 @@ import type {
   DocumentCategoryReportItem,
   DocumentCategoryUpdatePayload,
   DocumentItem,
+  DocumentKnowledgeImportPayload,
   DocumentListQuery,
   DocumentPermission,
   DocumentPermissionQuery,
@@ -267,6 +268,16 @@ export function documentPublicShareContent(
       skipUnauthorizedHandler: true,
       withToken: false,
     },
+  );
+}
+
+export function documentKnowledgeImport(
+  id: string,
+  payload: DocumentKnowledgeImportPayload,
+) {
+  return runtime.http.postWithMsg<string>(
+    `${Api.root}/${id}/knowledge-import`,
+    payload,
   );
 }
 

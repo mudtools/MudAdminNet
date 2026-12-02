@@ -89,6 +89,15 @@ vi.mock('antdv-next', async () => {
   };
 });
 
+const passwordOnly = {
+  contentType: '',
+  expireTime: '2026-12-31T00:00:00Z',
+  fileName: '',
+  fileSize: '0',
+  fileSuffix: '',
+  requiresPassword: true,
+};
+
 const metadata = {
   contentType: 'application/pdf',
   expireTime: '2026-12-31T00:00:00Z',
@@ -100,11 +109,25 @@ const metadata = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.documentPublicShareResolve.mockRejectedValue(new Error('提取码错误'));
+  api.documentPublicShareResolve.mockResolvedValue(passwordOnly);
   api.documentPublicShareContent.mockResolvedValue(new Blob(['pdf']));
 });
 
 describe('公共分享页密码与内容 POST', () => {
+  it('首屏只探测是否需要提取码，不把空提取码当作错误', async () => {
+    const wrapper = mount(PublicSharePage);
+    await flushPromises();
+
+    expect(api.documentPublicShareResolve).toHaveBeenCalledWith({
+      code: 'public-code',
+      password: null,
+    });
+    expect(wrapper.find('form').exists()).toBe(true);
+    expect(wrapper.find('input').attributes('type')).toBe('password');
+    expect(wrapper.text()).toContain('该分享已设置提取码');
+    expect(wrapper.text()).not.toContain('提取码错误');
+  });
+
   it('提取码通过 POST Body 提交，成功后内容也通过 POST 获取 Blob', async () => {
     const wrapper = mount(PublicSharePage);
     await flushPromises();
@@ -141,8 +164,26 @@ describe('公共分享页密码与内容 POST', () => {
     const wrapper = mount(PublicSharePage);
     await flushPromises();
 
+    api.documentPublicShareResolve.mockRejectedValueOnce(
+      new Error('提取码错误'),
+    );
+    await wrapper.find('input').setValue('bad-code');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
     expect(wrapper.text()).toContain('提取码错误');
     expect(wrapper.find('form').exists()).toBe(true);
-    expect(wrapper.find('input').attributes('type')).toBe('password');
+  });
+
+  it('无需提取码的分享直接展示元数据', async () => {
+    api.documentPublicShareResolve.mockResolvedValue({
+      ...metadata,
+      requiresPassword: false,
+    });
+    const wrapper = mount(PublicSharePage);
+    await flushPromises();
+
+    expect(wrapper.find('form').exists()).toBe(false);
+    expect(wrapper.text()).toContain('项目说明书');
   });
 });

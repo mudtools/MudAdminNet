@@ -8,12 +8,14 @@ import type {
 
 import { computed, onMounted, reactive, ref } from 'vue';
 
+import { aiKnowledgeList } from '@/api/ai/knowledge';
 import {
   documentArchive,
   documentBatchDownload,
   documentBatchMove,
   documentCategoryTree,
   documentDownload,
+  documentKnowledgeImport,
   documentList,
   documentPublish,
   documentRemove,
@@ -30,7 +32,7 @@ import {
   buildCategoryTree,
   categorySelectOptions,
   documentDownloadName,
-  documentStatusMeta,
+  documentStatusTag,
   errorMessage,
   formatFileSize,
 } from '@/views/document/shared';
@@ -117,6 +119,15 @@ const permissionDocument = ref<DocumentItem | null>(null);
 const permissionOpen = ref(false);
 const batchDownloading = ref(false);
 const fileInputRef = ref<HTMLInputElement>();
+
+const knowledgeOpen = ref(false);
+const knowledgeLoading = ref(false);
+const knowledgeSaving = ref(false);
+const knowledgeDocuments = ref<DocumentItem[]>([]);
+const knowledgeOptions = ref<
+  Array<{ disabled: boolean; label: string; value: string }>
+>([]);
+const knowledgeIds = ref<string[]>([]);
 
 const hasSelection = computed(() => selectedKeys.value.length > 0);
 const selectedRows = computed(() =>
@@ -239,9 +250,7 @@ function setCardSelected(id: string, checked: boolean) {
   }
 }
 
-function handleViewModeChange() {
-  clearSelection();
-}
+// 卡片/列表共用同一份选中态（PRD §7.1）：切换视图不清空已勾选文档。
 
 function openUpload() {
   formMode.value = 'upload';
@@ -482,6 +491,59 @@ function openPermission(record: DocumentItem) {
   permissionOpen.value = true;
 }
 
+async function openKnowledgeImport(documents: DocumentItem[]) {
+  if (documents.length === 0) {
+    return;
+  }
+  knowledgeDocuments.value = documents;
+  knowledgeIds.value = [];
+  knowledgeOpen.value = true;
+  knowledgeLoading.value = true;
+  try {
+    const result = await aiKnowledgeList({ pageNum: 1, pageSize: 200 });
+    knowledgeOptions.value = (result?.rows ?? []).map((item) => ({
+      disabled: item.status !== '0',
+      label: item.status === '0' ? item.name : `${item.name}（已禁用）`,
+      value: String(item.id),
+    }));
+  } catch (caught) {
+    knowledgeOptions.value = [];
+    message.error(errorMessage(caught, '知识库选项加载失败'));
+  } finally {
+    knowledgeLoading.value = false;
+  }
+}
+
+async function handleKnowledgeImport() {
+  if (knowledgeIds.value.length === 0) {
+    message.error('请选择要导入的知识库');
+    return;
+  }
+  knowledgeSaving.value = true;
+  try {
+    const results = await Promise.allSettled(
+      knowledgeDocuments.value.map((document) =>
+        documentKnowledgeImport(document.id, {
+          knowledgeIds: knowledgeIds.value,
+        }),
+      ),
+    );
+    const successCount = results.filter(
+      (item) => item.status === 'fulfilled',
+    ).length;
+    const failedCount = results.length - successCount;
+    if (failedCount === 0) {
+      message.success(`已提交 ${successCount} 个文档的知识库导入`);
+    } else {
+      message.error(`成功 ${successCount} 个，失败 ${failedCount} 个`);
+    }
+    knowledgeOpen.value = false;
+    await load();
+  } finally {
+    knowledgeSaving.value = false;
+  }
+}
+
 function formatTime(value?: null | string) {
   return formatDateTime(value ?? undefined) || '-';
 }
@@ -563,7 +625,6 @@ onMounted(() => {
               { label: '卡片', value: 'card' },
               { label: '列表', value: 'table' },
             ]"
-            @change="handleViewModeChange"
           />
         </div>
       </div>
@@ -656,8 +717,8 @@ onMounted(() => {
                     {{ record.code }}
                   </div>
                 </div>
-                <Tag :color="documentStatusMeta[record.status].color">
-                  {{ documentStatusMeta[record.status].label }}
+                <Tag :color="documentStatusTag(record.status).color">
+                  {{ documentStatusTag(record.status).label }}
                 </Tag>
               </div>
               <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
@@ -737,6 +798,13 @@ onMounted(() => {
                   @click="openPermission(record)"
                   >权限</Button
                 >
+                <Button
+                  v-if="canEdit"
+                  size="small"
+                  type="link"
+                  @click="openKnowledgeImport([record])"
+                  >导入知识库</Button
+                >
                 <Popconfirm
                   title="确认将文档移入回收站？"
                   @confirm="handleRemove(record)"
@@ -809,8 +877,8 @@ onMounted(() => {
                 >
               </template>
               <template v-else-if="column.key === 'status'">
-                <Tag :color="documentStatusMeta[record.status].color">
-                  {{ documentStatusMeta[record.status].label }}
+                <Tag :color="documentStatusTag(record.status).color">
+                  {{ documentStatusTag(record.status).label }}
                 </Tag>
               </template>
               <template v-else-if="column.key === 'fileSize'">
@@ -872,6 +940,13 @@ onMounted(() => {
                     type="link"
                     @click="openPermission(record)"
                     >权限</Button
+                  >
+                  <Button
+                    v-if="canEdit"
+                    size="small"
+                    type="link"
+                    @click="openKnowledgeImport([record])"
+                    >导入知识库</Button
                   >
                   <Popconfirm
                     title="确认将文档移入回收站？"
@@ -1040,6 +1115,35 @@ onMounted(() => {
         :file-size="previewDocument.fileSize"
         :file-suffix="previewDocument.fileSuffix"
       />
+    </Modal>
+
+    <Modal
+      :confirm-loading="knowledgeSaving"
+      :open="knowledgeOpen"
+      title="导入知识库"
+      width="520px"
+      @cancel="knowledgeOpen = false"
+      @ok="handleKnowledgeImport"
+    >
+      <div class="flex flex-col gap-4">
+        <div class="text-muted-foreground text-xs">
+          仅登记 OSS
+          引用，不复制文件字节；导入后由知识库侧异步索引，可在列表“知识库”列查看状态。
+        </div>
+        <div>
+          <div class="mb-1 text-sm">目标知识库</div>
+          <Select
+            v-model:value="knowledgeIds"
+            class="w-full"
+            mode="multiple"
+            :loading="knowledgeLoading"
+            :options="knowledgeOptions"
+            option-filter-prop="label"
+            placeholder="请选择知识库"
+            show-search
+          />
+        </div>
+      </div>
     </Modal>
 
     <PermissionModal

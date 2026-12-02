@@ -104,14 +104,15 @@
 ```text
 MudAdmin.Modules.DocumentLibrary/
 ├─ Domain/                 Document、DocumentCategory、DocumentTag、DocumentShare、DocumentPermission、DocumentAccessLog
-├─ Application/            Commands、Queries、Validators、用例编排
-├─ Ports/                  IDocumentRepository、IDocumentAccessChecker
-├─ Persistence/            FreeSql 仓储、显式实体映射
+├─ Application/            Commands、Queries、Validators、上传白名单策略与用例编排
+│  └─ Ports/               IDocumentRepository、IDocumentAccessChecker 等模块内端口
+├─ Persistence/            FreeSql 仓储、显式实体映射、DocumentAccessChecker、IDocumentKnowledgeImportGuard 实现
 ├─ ReadModels/             IQueryHandler、投影 DTO
 ├─ Controllers/            管理端与匿名分享端点
 ├─ Dtos/                   Vo/Bo
-├─ Jobs/                   RecycleCleanupJob、AccessLogCleanupJob
+├─ Jobs/                   DocumentRecycleCleanupJob、DocumentAccessLogCleanupJob
 ├─ Events/                 DocumentPurgedEvent 等 Outbox 事件与消费者
+├─ Install/                IInstallSeedContributor（菜单、按钮权限码、内置分类）
 └─ DocumentLibraryModule.cs
 ```
 
@@ -267,7 +268,7 @@ public interface IDocumentFileStore
 4. 查看/下载未命中 ACL 时，使用 `ApplyDataPermissionAsync` 按 `owner_dept_id` 做部门子树兜底。
 5. 其他动作或未命中任何条件，抛 `NotPermissionException`。
 
-ACL 不设授权有效期；权限变更在下一请求生效。设置 ACL 仅允许超管或文档所有者，且必须同时具备 `document:permission:set` 功能权限。保存时携带文档 `version`，在事务内校验版本并更新文档版本后整体替换 ACL 行，避免并发覆盖。
+ACL 不设授权有效期；权限变更在下一请求生效。设置 ACL 仅允许超管或文档所有者，且必须同时具备 `document:permission:set` 功能权限。保存时携带文档 `version`，在事务内校验版本并更新文档版本后整体替换 ACL 行，避免并发覆盖。发布与归档在 ACL 矩阵中没有独立列，按“编辑”动作判定（授予 `can_edit` 即可发布/归档），不额外引入无消费者的 ACL 列。
 
 列表、详情、预览、下载、编辑、删除、分享、权限设置和统计必须使用同一可见性条件，避免“列表看不到但 ID 可猜”“统计泄露不可见文档”等问题。
 
@@ -290,7 +291,7 @@ ACL 不设授权有效期；权限变更在下一请求生效。设置 ACL 仅�
 #### 匿名分享
 
 1. 分享链接只包含 22 位分享码：`/#/s/{code}`。
-2. 页面通过 `POST /document/public/share/resolve` 提交 `{code,password}` 获取分享元数据。
+2. 页面通过 `POST /document/public/share/resolve` 提交 `{code,password}` 获取分享元数据；分享设有提取码而未提交时，只回传 `requiresPassword` 信号与有效期（不含文件名/大小/后缀），页面据此展示提取码表单而不是报错；提交了错误提取码才返回“提取码错误”。
 3. 预览/下载通过 `POST /document/public/share/content` 提交 `{code,password,download}`，服务端校验取消、过期、访问上限后原子增加访问次数并写日志，再返回文件流。
 4. 两个匿名端点均加入认证白名单和限流策略；密码不出现在 URL、日志或分享管理列表明文中。
 
@@ -376,6 +377,7 @@ public sealed record DocumentImportToKnowledgeRequestedEvent(
 | GET | `/document/{id}/preview` | 内联预览 | `document:document:preview` + ACL |
 | GET | `/document/{id}/download` | 附件下载 | `document:document:download` + ACL |
 | POST | `/document/batch/download` | 批量打包下载 | `document:document:download` + 逐文档 ACL |
+| POST | `/document/{id}/knowledge-import` | 请求导入到指定知识库（只发布集成事件） | `document:document:edit` + ACL |
 | GET/POST/PUT/DELETE | `/document/category[/{id}]` | 分类树与 CRUD | `document:category:*` |
 | GET | `/document/category/tree` | 分类树 | `document:category:list` |
 | GET/POST/PUT/DELETE | `/document/tag[/{id}]` | 标签 CRUD | `document:tag:*` |
@@ -526,6 +528,9 @@ src/components/office-preview/
 - 分享页：密码 POST、错误密码、过期、取消、内容 Blob 获取。
 - OfficePreview：按扩展名分发、动态加载、Object URL 释放、不支持类型降级。
 - 报表：指标卡、图表数据、空数据、权限过滤。
+- 工具函数：分类树构建/展开、分享状态推导边界、分享码脱敏、体积与下载名格式化。
+- 回收站：批量按钮按选中态禁用、恢复与彻底删除调用参数。
+- 列表补充：知识库导入入口加载可选知识库。
 
 ### 9.5 浏览器验收
 
@@ -578,3 +583,38 @@ src/components/office-preview/
 | 复杂 Office 保真度有限 | 复杂表格/SmartArt 展示差异 | 明确支持边界；大文件与失败降级；不承诺高保真编辑 |
 | 匿名分享暴露 | 暴力猜测或密码攻击 | 128-bit 码、提取码哈希、限流、有效期、取消、审计 |
 | 报表大表性能 | 查询慢 | 可见性条件下聚合、必要索引、限制时间范围与批量大小 |
+
+## 13. 实现核对结论（2026-12 全量走查）
+
+### 13.1 与方案一致的部分
+
+- 模块布局、依赖边界、实体/表/索引、OSS 私有前缀与通用 OSS 端点排除、Outbox 事件清理、两个清理 Job 及 `Scheduling:Jobs` 触发器、配置清单与消费者、菜单/按钮权限码与内置分类种子、OpenAPI `document` 分组均已按本方案落地。
+- 权限链路：功能权限（`RequirePermission`）+ `IDocumentAccessChecker`（所有者 / 显式 ACL / 部门数据权限兜底）在列表、详情、预览、下载、回收站、分享、报表间复用同一可见性条件；预览与下载端点、权限码分离；批量下载逐文档鉴权后打包。
+- 分享安全：128-bit 分享码、提取码仅 POST Body 且哈希存储、状态由时间实时推导、访问计数原子自增、匿名端点限流与白名单。
+- AiKnowledge 整合：`DocumentImportToKnowledgeRequestedEvent` 只发布事件，AiKnowledge 侧 Inbox + 唯一键幂等消费，删除前引用检查，导入与彻底删除共用文档行锁。
+
+### 13.2 本次走查修复的缺陷
+
+| # | 位置 | 缺陷 | 修复 |
+| --- | --- | --- | --- |
+| 1 | `DocumentCategory.ValidatePlacement` | `categoryId=0`（新建）与 `parentId=0`（根级）被判为“父节点无效”，导致**新建根级分类必然失败** | 仅当 `categoryId != 0` 时比较自身与父节点 |
+| 2 | `IDocumentAccessChecker` | 发布/归档未映射到任何 ACL 动作，只有所有者能发布，授予“编辑”的协作者无法发布 | 发布/归档按 `can_edit` 判定（含 `DocumentPermission.Allows`） |
+| 3 | `ResolveShareQueryHandler` | 未提交提取码直接报“提取码错误”，公共分享页首屏红屏；`RequiresPassword` 字段无消费者 | 未提交时只回传 `requiresPassword` 信号（不含文件元数据），提交错误提取码才报错 |
+| 4 | `ImportDocumentToKnowledgeCommandHandler` | 未取文档行锁，与彻底删除的“引用检查后插入引用”竞态未消除 | 改为 `GetForUpdateAsync`，与彻底删除串行化 |
+| 5 | 内容读取用例 | 预览/下载返回存储层 Content-Type，未使用文档记录的权威 MIME | 统一使用 `Document.ContentType` |
+| 6 | `DocumentUploadPolicy` | 客户端未声明或声明 `octet-stream` 即拒绝上传 | 仅当声明了具体类型且与扩展名不符时拒绝 |
+| 7 | 分类/标签命令 | 编码/名称重复落到唯一索引抛数据库异常 | 写库前给出“分类编码已存在”“标签名称已存在”业务提示 |
+| 8 | `DocumentCategoryVo` / `DocumentTagVo` | 缺少创建/更新时间，分类页与标签页“修改记录”列恒为空 | VO 补 `createTime/updateTime` 并投影 |
+| 9 | 文档列表页 | 无知识库导入入口，`POST /document/{id}/knowledge-import` 无前端消费者 | 增加导入入口、目标知识库选择与状态展示闭环 |
+| 10 | 文档列表页 | 未知状态值直接下标取值导致渲染崩溃；切换卡片/列表清空选中态 | 状态展示兜底 `documentStatusTag`；视图切换共用同一选中集合 |
+| 11 | 分类/标签页 | 表单校验失败被 `instanceof Error` 吞掉，保存无任何反馈 | 校验与提交分离，失败按业务错误提示 |
+| 12 | 公共分享页 | 首屏误报“提取码错误”；`requiresPassword` 未使用 | 按信号展示提取码表单，错误码才提示 |
+| 13 | OfficePreview | 文本渲染器静态引入，未按方案动态加载 | 改为 `defineAsyncComponent` |
+| 14 | 报表页 | 概览缺字段时整页白屏 | 概览空值兜底 |
+
+### 13.3 测试与门禁
+
+- 新增后端用例：根级分类创建、分类编码唯一、标签名称唯一与列表使用数量/时间、分享 resolve 未提交提取码只回信号、导入知识库先取行锁、编辑 ACL 可发布归档且不可分享。
+- 更新后端用例：ACL 动作矩阵（发布/归档归入编辑）。
+- 新增前端用例：`shared.ts` 工具函数、分类页只读与删除、回收站批量禁用与恢复/彻底删除、分享页脱敏与状态/取消、报表指标与空态/无权限、列表知识库导入入口；重写公共分享页用例（信号 → 表单 → 元数据 → 内容 Blob）。
+- 结果：`ArchTests` 85、`ContractTests` 135、`Modules.DocumentLibrary.Tests` 74、`Modules.AiKnowledge.Tests` 97 全绿；前端 `typecheck`、`eslint`、`prettier` 与文档相关 `test:unit`（10 个文件 42 例）全绿。

@@ -14,6 +14,15 @@ export const documentStatusMeta: Record<
   Published: { color: 'green', label: '已发布' },
 };
 
+/** 状态展示兜底：未知/脏数据不抛异常，原样展示。 */
+export function documentStatusTag(status: string): {
+  color: string;
+  label: string;
+} {
+  const meta = documentStatusMeta[status as DocumentStatus];
+  return meta ?? { color: 'default', label: status || '-' };
+}
+
 export function formatFileSize(bytes: number | string): string {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value <= 0) {

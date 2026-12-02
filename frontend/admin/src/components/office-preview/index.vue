@@ -17,7 +17,6 @@ import {
 import { downloadFileFromBlob } from '@/utils/download';
 import { Alert, Button, Spin } from 'antdv-next';
 
-import TextRenderer from './renderers/text.vue';
 import { useDocumentBlob } from './use-document-blob';
 
 const props = defineProps<{
@@ -35,6 +34,7 @@ const ExcelRenderer = defineAsyncComponent(
 );
 const PdfRenderer = defineAsyncComponent(() => import('./renderers/pdf.vue'));
 const PptxRenderer = defineAsyncComponent(() => import('./renderers/pptx.vue'));
+const TextRenderer = defineAsyncComponent(() => import('./renderers/text.vue'));
 
 const MAX_PREVIEW_BYTES = 50 * 1024 * 1024;
 const textExtensions = new Set([

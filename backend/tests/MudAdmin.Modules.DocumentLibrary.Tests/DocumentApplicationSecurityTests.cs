@@ -193,6 +193,44 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 导入知识库必须先锁定文档行再发布事件()
+    {
+        var document = DocumentWithOss(150, 1150);
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.GetForUpdateAsync(150, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(document);
+        var handler = new ImportDocumentToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), _currentUser);
+
+        await handler.Handle(new ImportDocumentToKnowledgeCommand(150, [7]), CancellationToken.None);
+
+        await repository.Received(1)
+            .GetForUpdateAsync(150, false, Arg.Any<CancellationToken>());
+        await repository.DidNotReceive().GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+        Assert.Contains(document.DomainEvents,
+            item => item is DocumentImportToKnowledgeRequestedEvent requested
+                && requested.DocumentId == 150 && requested.KnowledgeIds.SequenceEqual(new long[] { 7 }));
+    }
+
+    [Fact]
+    public async Task 授予编辑ACL的用户可以发布归档但不可分享()
+    {
+        await InsertDocumentAsync(140, ownerId: 2);
+        var permission = DocumentPermission.Create(140, DocumentPermissionSubjects.User, 1,
+            canView: false, canDownload: false, canEdit: true, canDelete: false, canShare: false);
+        permission.Id = 900;
+        await _database.Fsql.Insert(permission).ExecuteAffrowsAsync();
+        var checker = AccessChecker();
+
+        await checker.CheckAsync(User(1), 140, DocumentActions.Publish);
+        await checker.CheckAsync(User(1), 140, DocumentActions.Archive);
+        await checker.CheckAsync(User(1), 140, DocumentActions.Edit);
+        await Assert.ThrowsAsync<NotPermissionException>(async () =>
+            await checker.CheckAsync(User(1), 140, DocumentActions.Share));
+        await Assert.ThrowsAsync<NotPermissionException>(async () =>
+            await checker.CheckAsync(User(1), 140, DocumentActions.View));
+    }
+
+    [Fact]
     public async Task 批量下载日志失败应释放当前及已打开文件流()
     {
         var repository = Substitute.For<IDocumentRepository>();

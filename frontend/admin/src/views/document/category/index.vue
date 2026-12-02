@@ -21,7 +21,7 @@ import {
   errorMessage,
   flattenCategories,
 } from '@/views/document/shared';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { FORM_LABEL_COL, formatDateTime } from '@mud/foundation';
 import {
   Alert,
   Button,
@@ -177,15 +177,26 @@ function categoryDepth(parentId: string): number {
   return depth;
 }
 
-async function handleSubmit() {
+async function validateForm(): Promise<boolean> {
   try {
     await formRef.value?.validate?.();
-    const nextDepth = categoryDepth(formData.value.parentId) + 1;
-    if (nextDepth > 8) {
-      message.error('分类最大支持 8 层');
-      return;
-    }
-    saving.value = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function handleSubmit() {
+  if (!(await validateForm())) {
+    return;
+  }
+  const nextDepth = categoryDepth(formData.value.parentId) + 1;
+  if (nextDepth > 8) {
+    message.error('分类最大支持 8 层');
+    return;
+  }
+  saving.value = true;
+  try {
     const payload: DocumentCategoryPayload = {
       code: formData.value.code.trim(),
       color: formData.value.color || null,
@@ -209,9 +220,7 @@ async function handleSubmit() {
     formOpen.value = false;
     await load();
   } catch (caught) {
-    if (caught instanceof Error) {
-      message.error(caught.message);
-    }
+    message.error(errorMessage(caught, '分类保存失败'));
   } finally {
     saving.value = false;
   }
@@ -238,7 +247,7 @@ function handleExpand(expanded: boolean, record: DocumentCategory) {
 }
 
 function formatTime(value?: null | string) {
-  return value || '-';
+  return formatDateTime(value ?? undefined) || '-';
 }
 
 onMounted(load);

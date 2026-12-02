@@ -200,6 +200,9 @@ public sealed class DocumentTagRepository(IFreeSql fsql, TimeProvider timeProvid
     public Task<DocumentTag?> GetAsync(long id, CancellationToken ct = default)
         => fsql.Select<DocumentTag>().Where(a => a.Id == id).FirstAsync(ct);
 
+    public Task<DocumentTag?> GetByNameAsync(string name, CancellationToken ct = default)
+        => fsql.Select<DocumentTag>().Where(a => a.Name == name).FirstAsync(ct);
+
     public async Task AddAsync(DocumentTag tag, CancellationToken ct = default)
     {
         await fsql.Insert(tag).ExecuteAffrowsAsync(ct);

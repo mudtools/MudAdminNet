@@ -83,7 +83,8 @@ public sealed class DocumentPermission : AuditableEntity
     {
         DocumentActions.View => CanView,
         DocumentActions.Download => CanDownload,
-        DocumentActions.Edit => CanEdit,
+        // 发布/归档没有独立 ACL 列，按"编辑"动作判定。
+        DocumentActions.Edit or DocumentActions.Publish or DocumentActions.Archive => CanEdit,
         DocumentActions.Delete => CanDelete,
         DocumentActions.Share => CanShare,
         _ => false

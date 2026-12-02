@@ -50,8 +50,12 @@ public static class DocumentUploadPolicy
         {
             throw new ServiceException("该文件类型不在上传白名单中");
         }
+        // 客户端声明只作一致性抽样：缺省或通用 octet-stream 视为"未声明"，
+        // 落库与服务端回显始终使用按扩展名判定的安全 MIME。
         var declared = declaredContentType?.Split(';', 2)[0].Trim();
-        if (!string.Equals(declared, contentType, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(declared)
+            && !string.Equals(declared, "application/octet-stream", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(declared, contentType, StringComparison.OrdinalIgnoreCase))
         {
             throw new ServiceException("文件类型与扩展名不匹配");
         }

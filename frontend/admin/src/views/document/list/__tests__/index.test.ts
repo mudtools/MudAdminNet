@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   documentBatchMove: vi.fn(),
   documentCategoryTree: vi.fn(),
   documentDownload: vi.fn(),
+  documentKnowledgeImport: vi.fn(),
   documentList: vi.fn(),
   documentPublish: vi.fn(),
   documentRemove: vi.fn(),
@@ -20,7 +21,10 @@ const api = vi.hoisted(() => ({
   documentUpload: vi.fn(),
 }));
 
+const knowledgeApi = vi.hoisted(() => ({ aiKnowledgeList: vi.fn() }));
+
 vi.mock('@/api/document', () => api);
+vi.mock('@/api/ai/knowledge', () => knowledgeApi);
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
 }));
@@ -183,6 +187,10 @@ beforeEach(() => {
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentList.mockResolvedValue({ rows: [documentRow], total: 1 });
   api.documentTagList.mockResolvedValue({ rows: [], total: 0 });
+  knowledgeApi.aiKnowledgeList.mockResolvedValue({
+    rows: [{ id: '77', name: '企业知识库', status: '0' }],
+    total: 1,
+  });
 });
 
 function findButton(wrapper: ReturnType<typeof mount>, text: string) {
@@ -209,6 +217,17 @@ describe('文档列表批量操作', () => {
       expect(findButton(wrapper, text).attributes('disabled')).toBeUndefined();
     }
     expect(wrapper.text()).toContain('已选 1 项');
+  });
+
+  it('导入知识库入口加载可选知识库并展示弹窗', async () => {
+    const wrapper = mount(DocumentList);
+    await flushPromises();
+
+    await findButton(wrapper, '导入知识库').trigger('click');
+    await flushPromises();
+
+    expect(knowledgeApi.aiKnowledgeList).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('目标知识库');
   });
 
   it('卡片展示文档已导入的知识库', async () => {

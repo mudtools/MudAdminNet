@@ -111,7 +111,9 @@ public sealed class DocumentDomainTests
         Assert.True(permission.Allows(DocumentActions.Edit));
         Assert.False(permission.Allows(DocumentActions.Delete));
         Assert.True(permission.Allows(DocumentActions.Share));
-        Assert.False(permission.Allows(DocumentActions.Publish));
+        // 发布/归档没有独立 ACL 列，按"编辑"动作授权。
+        Assert.True(permission.Allows(DocumentActions.Publish));
+        Assert.True(permission.Allows(DocumentActions.Archive));
         Assert.Throws<DomainException>(() => DocumentPermission.Create(1, "Group", 2,
             true, true, true, true, true));
         Assert.Throws<DomainException>(() => DocumentPermission.Create(1, DocumentPermissionSubjects.User, 0,

@@ -55,7 +55,10 @@ public sealed class DocumentAccessChecker(
             case DocumentActions.Download:
                 permissionQuery = permissionQuery.Where(a => a.CanDownload);
                 break;
+            // 发布/归档在 ACL 矩阵中归属"编辑"动作：授权编辑者可以在草稿/归档之间切换状态。
             case DocumentActions.Edit:
+            case DocumentActions.Publish:
+            case DocumentActions.Archive:
                 permissionQuery = permissionQuery.Where(a => a.CanEdit);
                 break;
             case DocumentActions.Delete:
