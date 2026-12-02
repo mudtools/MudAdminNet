@@ -73,6 +73,27 @@ describe('APP 首页入口目录', () => {
     expect(isMappedComponent('workflow/start/index')).toBe(true);
   });
 
+  it('AI 对话（业务域菜单 ai/dialog/index）映射到 /ai 页面', () => {
+    const entries = mapWorkspaceEntries([
+      menu({
+        component: 'ai/dialog/index',
+        meta: { title: 'AI 对话' },
+        mobile: true,
+        path: 'ai',
+      }),
+    ]);
+
+    expect(entries).toEqual([
+      {
+        color: '#7c3aed',
+        icon: 'chat-o',
+        title: 'AI 对话',
+        to: { name: 'ai' },
+      },
+    ]);
+    expect(isMappedComponent('ai/dialog/index')).toBe(true);
+  });
+
   it('未映射的 Mobile 菜单不进宫格但会告警', () => {
     const warn = vi.fn();
     const entries = mapWorkspaceEntries(

@@ -62,6 +62,28 @@ public sealed class SysAiAgentBoValidator : AbstractValidator<SysAiAgentBo>
         RuleFor(x => x.Status).Must(static value => string.IsNullOrWhiteSpace(value)
                 || value.Trim() == SystemConstants.Normal || value.Trim() == SystemConstants.Disable)
             .WithMessage("智能体状态只支持 0（启用）或 1（停用）");
+        RuleFor(x => x.VisibleDomains).Must(AiAgentValidatorRules.IsValidVisibleDomains)
+            .WithMessage(AiAgentValidatorRules.VisibleDomainsMessage);
+    }
+}
+
+/// <summary>智能体适用端校验共用规则（新增/修改/草稿保存一致）。</summary>
+internal static class AiAgentValidatorRules
+{
+    public const string VisibleDomainsMessage = "智能体适用端只支持 admin/biz/app，多个用逗号分隔";
+
+    /// <summary>空值合法（保持原值或回落默认）；非空必须全部落在支持集合内。</summary>
+    public static bool IsValidVisibleDomains(string? value)
+    {
+        try
+        {
+            _ = SysAiAgent.NormalizeVisibleDomains(value);
+            return true;
+        }
+        catch (MudAdmin.SharedKernel.Exceptions.DomainException)
+        {
+            return false;
+        }
     }
 }
 
@@ -108,6 +130,8 @@ public sealed class CreateSysAiAgentDraftCommandValidator : AbstractValidator<Cr
         RuleFor(x => x.Body.Status).Must(static value => string.IsNullOrWhiteSpace(value)
                 || value.Trim() == SystemConstants.Normal || value.Trim() == SystemConstants.Disable)
             .WithMessage("智能体状态只支持 0（启用）或 1（停用）");
+        RuleFor(x => x.Body.VisibleDomains).Must(AiAgentValidatorRules.IsValidVisibleDomains)
+            .WithMessage(AiAgentValidatorRules.VisibleDomainsMessage);
         RuleFor(x => x.Body).Must(x => x.Config is not null || !string.IsNullOrWhiteSpace(x.ConfigJson))
             .WithMessage("智能体配置不能为空");
         RuleFor(x => x.Body.ConfigJson).MaximumLength(200_000).WithMessage("智能体配置 JSON 过长");
@@ -129,6 +153,8 @@ public sealed class UpdateSysAiAgentDraftCommandValidator : AbstractValidator<Up
         RuleFor(x => x.Body.Status).Must(static value => string.IsNullOrWhiteSpace(value)
                 || value.Trim() == SystemConstants.Normal || value.Trim() == SystemConstants.Disable)
             .WithMessage("智能体状态只支持 0（启用）或 1（停用）");
+        RuleFor(x => x.Body.VisibleDomains).Must(AiAgentValidatorRules.IsValidVisibleDomains)
+            .WithMessage(AiAgentValidatorRules.VisibleDomainsMessage);
         RuleFor(x => x.Body).Must(x => x.Config is not null || !string.IsNullOrWhiteSpace(x.ConfigJson))
             .WithMessage("智能体配置不能为空");
         RuleFor(x => x.Body.ConfigJson).MaximumLength(200_000).WithMessage("智能体配置 JSON 过长");

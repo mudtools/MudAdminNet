@@ -54,12 +54,12 @@ public sealed class AiToolCatalog : IAiToolCatalog
             new AiToolFunction(
                 AIFunctionFactory.Create((Func<CancellationToken, Task<string>>)businessToolService
                     .GetDepartmentTreeJsonAsync, DepartmentTreeToolName,
-                    "查询系统部门树（部门 id、名称与上下级关系），可用于回答组织架构相关问题"),
+                    "查询系统部门树（部门 id、名称与上下级关系），仅返回当前使用者数据权限范围内的部门，可用于回答组织架构相关问题"),
                 RequiresGrant: true),
             new AiToolFunction(
                 AIFunctionFactory.Create((Func<string?, int, CancellationToken, Task<string>>)businessToolService
                     .SearchUsersJsonAsync, SearchUsersToolName,
-                    "按昵称或账号搜索系统用户（最多 20 条），返回用户 id、账号与昵称"),
+                    "按昵称或账号搜索系统用户（最多 20 条），仅返回当前使用者数据权限范围内的用户，返回用户 id、账号与昵称"),
                 RequiresGrant: true),
             new AiToolFunction(
                 AIFunctionFactory.Create((Func<string, CancellationToken, Task<string>>)businessToolService

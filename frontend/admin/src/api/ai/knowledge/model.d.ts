@@ -1,4 +1,4 @@
-import type { AiChatId } from '@/api/ai/chat/model';
+import type { AiChatId } from '@mud/contracts/ai';
 
 export type AiKnowledgeDocumentStatus =
   'Failed' | 'Pending' | 'Processing' | 'Ready';
@@ -20,7 +20,7 @@ export interface AiKnowledge {
   embeddingModelKey: string;
   embeddingModelName: string;
   embeddingDimension: number;
-  /** 0 启用，1 停用 */
+  /** 0 鍚敤锛? 鍋滅敤 */
   status: '0' | '1';
   ownerId: AiChatId;
   documentCount: number;

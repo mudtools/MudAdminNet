@@ -63,6 +63,9 @@
     "AiChatController.SavePreference": [
       "ai:chat:use"
     ],
+    "AiChatController.UploadAttachment": [
+      "ai:chat:use"
+    ],
     "AiKnowledgeController.Add": [
       "ai:knowledge:add"
     ],

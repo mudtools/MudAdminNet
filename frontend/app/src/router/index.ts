@@ -64,6 +64,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '任务详情' },
       },
       {
+        // AI 对话：静态页面（组件复用 @mud/core/ai），入口由后端 mobile 菜单驱动
+        path: 'ai',
+        name: 'ai',
+        component: () => import('@/views/ai/AiChatView.vue'),
+        meta: { title: 'AI 对话' },
+      },
+      {
         path: 'messages',
         name: 'messages',
         component: () => import('@/views/messages/MessagesView.vue'),

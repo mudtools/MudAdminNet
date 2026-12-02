@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Controllers.Ai;
 using MudAdmin.Api.Controllers.Monitor;
 using MudAdmin.Api.Controllers.Push;
 using MudAdmin.Api.Controllers.System;
@@ -270,6 +271,18 @@ public class ClientIdCheckMiddlewareTests
     [InlineData(typeof(SysMenuController), nameof(SysMenuController.GetRouters), "biz", "app", true)]
     [InlineData(typeof(SysMenuController), nameof(SysMenuController.GetRouters), "biz", "pc", true)]
     [InlineData(typeof(SysMenuController), nameof(SysMenuController.GetRouters), "admin", "pc", true)]
+    // AI 对话是业务普惠入口：三端共用（治理端点仍只放行 admin/pc）
+    [InlineData(typeof(AiChatController), nameof(AiChatController.Config), "biz", "pc", true)]
+    [InlineData(typeof(AiChatController), nameof(AiChatController.Config), "biz", "app", true)]
+    [InlineData(typeof(AiChatController), nameof(AiChatController.Chat), "biz", "pc", true)]
+    [InlineData(typeof(AiChatController), nameof(AiChatController.ChatStream), "biz", "app", true)]
+    [InlineData(typeof(AiChatController), nameof(AiChatController.UploadAttachment), "biz", "pc", true)]
+    [InlineData(typeof(AiChatController), nameof(AiChatController.UploadAttachment), "biz", "app", true)]
+    [InlineData(typeof(AiSessionController), nameof(AiSessionController.List), "biz", "pc", true)]
+    [InlineData(typeof(AiSessionController), nameof(AiSessionController.Turns), "biz", "app", true)]
+    // 但治理端点不得因"同前缀"被一并放行
+    [InlineData(typeof(AiModelController), nameof(AiModelController.List), "biz", "pc", false)]
+    [InlineData(typeof(AiModelController), nameof(AiModelController.List), "biz", "app", false)]
     public async Task 实时连接表单附件与推送端点按真实客户端声明放行(
         Type controller, string action, string domain, string device, bool expected)
     {
@@ -340,12 +353,17 @@ public class ClientIdCheckMiddlewareTests
             "/workflow/task/getBackTaskNode/123/apply", "/workflow/instance/flowHisTaskList/456",
             "/workflow/form/startable", "/workflow/form/startable/123", "/workflow/form/start",
             "/workflow/form/options", "/workflow/form/options/demo-source",
-            "/workflow/task/startWorkFlow", "/monitor/online/myself/push-token", "/resource/message/box"
+            "/workflow/task/startWorkFlow", "/monitor/online/myself/push-token", "/resource/message/box",
+            // AI 对话（业务端与 APP 共用同一组路径）
+            "/ai/config", "/ai/chat", "/ai/chat/stream", "/ai/preference", "/ai/consent",
+            "/ai/session/list", "/ai/session/demo/turns", "/ai/attachment"
         ];
         string[] forbiddenPaths =
         [
             "/system/user/list", "/system/business-app/index", "/workflow/definition/list",
-            "/workflow/form/delete", "/monitor/online/list"
+            "/workflow/form/delete", "/monitor/online/list",
+            // AI 治理端点不得因放行对话路径而扩大
+            "/ai/model/list", "/ai/agent/list", "/ai/knowledge/list", "/ai/mcp/server/list"
         ];
 
         foreach (var key in new[] { "biz", "app" })

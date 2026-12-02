@@ -7,6 +7,9 @@ const sourceExtensions = new Set(['.js', '.mjs', '.ts', '.tsx', '.vue']);
 const mobileAppName = '@mud/mobile-app';
 const pcPackages = new Set([
   '@antdv-next/icons',
+  '@antdv-next/x-markdown',
+  '@mud/ai',
+  '@mud/ai/views',
   '@mud/shell',
   '@mud/ui',
   '@mud/workflow/views',

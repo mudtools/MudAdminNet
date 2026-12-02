@@ -24,6 +24,7 @@ public sealed partial class AiRuntimeInfoProvider(
     IAiAgentRuntimeReader agentReader,
     IAiUserPreferenceStore preferenceStore,
     ICurrentUser currentUser,
+    ICurrentClientDomain clientDomain,
     IOptionsMonitor<AiOptions> options,
     AiToolCatalog toolCatalog,
     ILogger<AiRuntimeInfoProvider> logger) : IAiRuntimeInfoProvider
@@ -46,7 +47,8 @@ public sealed partial class AiRuntimeInfoProvider(
 
             try
             {
-                agents = await agentReader.ListPublishedAsync(ct);
+                // 适用端过滤：业务端/APP 不得看到治理类智能体；域缺失按 admin 处理（保守口径）
+                agents = await agentReader.ListPublishedAsync(await clientDomain.GetDomainAsync(ct), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

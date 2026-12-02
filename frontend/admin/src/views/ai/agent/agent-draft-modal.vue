@@ -59,10 +59,29 @@ type FormData = {
   toolNames: string[];
   topK: number;
   topP: null | number;
+  /** 适用端（admin/biz/app 多选；落库为逗号串） */
+  visibleDomains: string[];
 };
+
+/** 适用端选项：与后端 SysAiAgent.SupportedDomains 一致 */
+const domainOptions = [
+  { label: '管理端', value: 'admin' },
+  { label: '业务端', value: 'biz' },
+  { label: '移动端', value: 'app' },
+];
+
+/** 逗号串 → 多选值；空/异常一律回落 admin（与后端默认一致） */
+function parseVisibleDomains(value?: null | string): string[] {
+  const items = (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return items.length > 0 ? items : ['admin'];
+}
 
 function getDefaultValues(): FormData {
   return {
+    visibleDomains: ['admin'],
     agentKey: '',
     backgroundImg: '',
     name: '',
@@ -323,6 +342,7 @@ function applyConfig(
     name: formData.value.name,
     description: formData.value.description,
     status: formData.value.status,
+    visibleDomains: formData.value.visibleDomains,
   };
   const relationFields = {
     knowledgeIds: knowledgeIds ?? formData.value.knowledgeIds,
@@ -443,6 +463,7 @@ const [BasicModal, modalApi] = useVbenModal({
           name: agent?.name ?? '',
           description: agent?.description ?? '',
           status: agent?.status ?? '0',
+          visibleDomains: parseVisibleDomains(agent?.visibleDomains),
         };
         if (agent?.draftVersionId) {
           // 有草稿：直接编辑草稿（带草稿版本乐观锁）
@@ -486,6 +507,7 @@ async function handleConfirm() {
       name: data.name.trim(),
       description: data.description.trim(),
       status: data.status,
+      visibleDomains: data.visibleDomains.join(','),
       config: buildConfig(),
       knowledgeIds: data.knowledgeIds.length > 0 ? data.knowledgeIds : null,
     };
@@ -762,6 +784,18 @@ async function handleConfirm() {
           :maxlength="schemaProperty('basic', 'openScript')?.maxLength ?? 2000"
           :rows="2"
           allow-clear
+        />
+      </FormItem>
+      <FormItem
+        label="适用端"
+        name="visibleDomains"
+        extra="仅在勾选端的 AI 对话页出现；未勾选任何端时按管理端处理"
+      >
+        <FormSelect
+          v-model:value="formData.visibleDomains"
+          mode="multiple"
+          :options="domainOptions"
+          placeholder="选择可使用的端"
         />
       </FormItem>
       <FormItem label="背景图地址" name="backgroundImg">
