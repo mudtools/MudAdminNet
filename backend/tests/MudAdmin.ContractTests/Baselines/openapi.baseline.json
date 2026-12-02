@@ -702,6 +702,7 @@
         "query:DisplayName",
         "query:IsAsc",
         "query:ModelKey",
+        "query:ModelType",
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
