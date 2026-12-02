@@ -270,7 +270,8 @@ function handleApplyPreset() {
     return;
   }
 
-  if (isUpdate.value) {
+  // 已有端点/模型名 = 再次套用会覆盖，先二次确认；首次套用空表单不打扰（矩阵 #2）
+  if (formData.value.baseUrl?.trim() || formData.value.modelName?.trim()) {
     window.modal.confirm({
       title: '确认套用模板？',
       content: `将把端点改为 ${preset.baseUrl}、上游模型名改为 ${model.name}。模型标识与展示名仅在未手改时联动。`,

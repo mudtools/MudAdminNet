@@ -7,7 +7,7 @@
   - [ai-config-remediation-plan.md](./ai-config-remediation-plan.md)（v2.0，`sys_ai_model` 三层配置模型；**本文是它的增量**，不改表结构、不改其 ADR，仅同步其 §7.1 端点表）
   - [ai-maf-integration.md](./ai-maf-integration.md)（MAF / M.E.AI 链路）
   - [frontend-form-ui-consistency-plan.md](./frontend-form-ui-consistency-plan.md)（§2.2 已裁定「AI 模型保留 Drawer」）
-- 实施范围：后端 `MudAdmin.Ai`、`MudAdmin.Api.Contracts`、`MudAdmin.Domain`、`hosts/MudAdmin.Api`、`tests/MudAdmin.UnitTests`、`tests/MudAdmin.ContractTests`；前端 `views/system/ai-model/**`、`api/system/ai-model/**`
+- 实施范围：后端 `MudAdmin.Ai`、`MudAdmin.Api.Contracts`、`MudAdmin.Domain`、`hosts/MudAdmin.Api`、`tests/MudAdmin.UnitTests`、`tests/MudAdmin.ContractTests`；前端 `views/ai/model/**`、`api/ai/model/**`（`ai-menu-permission-restructure-plan.md` 已将原 `views/system/ai-model` → `views/ai/model`、`api/system/ai-model` → `api/ai/model`，本文路径按迁移后口径）
 - 门禁影响：OpenAPI 基线（**新增** `POST /ai/model/test` + **移除** `POST /ai/model/{id}/test`，见 §5.1）、`SchedulerAiEndpointTests` 两处表项、单元测试、前端 `typecheck/lint/test:unit`；**权限基线不变、种子 ID 不变、配置清单不变、表结构不变**
 
 ---
@@ -78,7 +78,7 @@
                                                               └─ OpenAIClient(...).GetChatClient(modelName)
 ```
 
-证据：`views/system/ai-model/ai-model-drawer.vue`、`framework/MudAdmin.Ai/AiRuntimeSupport.cs:113-170`、`framework/MudAdmin.Ai/OpenAiChatClientProvider.cs:42-102`。
+证据：`views/ai/model/ai-model-drawer.vue`、`framework/MudAdmin.Ai/Models/AiModelProbe.cs`、`framework/MudAdmin.Ai/Models/OpenAiChatClientProvider.cs`、`framework/MudAdmin.Ai/Models/AiModelConnection.cs`。
 
 ### 2.2 缺陷与缺口清单（复核后）
 
@@ -181,7 +181,7 @@ public interface IAiModelProbe
 
 > 为什么合并（ADR-2）：`TestAsync(id)` 与 `TestDraftAsync(draft)` 的差异只有"描述符从哪来"，其余 90% 相同。并存会让契约、OpenAPI 基线、`SchedulerAiEndpointTests`、前端 API 各多一份，收益为零。
 
-#### 3.2.2 适配器（`framework/MudAdmin.Ai/AiRuntimeSupport.cs`）
+#### 3.2.2 适配器（`framework/MudAdmin.Ai/Models/AiModelProbe.cs`，原 `AiRuntimeSupport.cs` 已拆分）
 
 ```csharp
 public async Task<AiModelTestResult> TestAsync(AiModelTestRequest request, CancellationToken ct = default)
@@ -266,7 +266,7 @@ public async Task<R<AiModelTestResult>> Test([FromBody] AiModelTestRequest body,
 
 #### 3.2.4 前端
 
-- `api/system/ai-model/index.ts`：`aiModelTest(payload)` 走 `POST /ai/model/test`，**显式 `timeout`**（ADR-9，B9）：
+- `api/ai/model/index.ts`：`aiModelTest(payload)` 走 `POST /ai/model/test`，**显式 `timeout`**（ADR-9，B9）：
   ```ts
   export function aiModelTest(data: AiModelTestPayload) {
     // 本地推理冷启动/长推理模型可能超过全局 10s，按模型超时放宽（上限 120s）
@@ -296,7 +296,7 @@ public async Task<R<AiModelTestResult>> Test([FromBody] AiModelTestRequest body,
 
 ### 3.3 P1：供应商预设（B3）
 
-#### 3.3.1 数据形态（新增 `src/views/system/ai-model/provider-presets.ts`）
+#### 3.3.1 数据形态（新增 `src/views/ai/model/provider-presets.ts`）
 
 ```ts
 export interface ProviderModelPreset {
@@ -330,28 +330,31 @@ export interface ProviderPreset {
 #### 3.3.2 交互规则（关键在"不覆盖用户输入"）
 
 1. 抽屉顶部新增可折叠区块「快速填充（可选）」：`供应商 Select` + `模型 AutoComplete`（可输入）+「套用」+ 官方文档链接 + `note`；
-2. **新增态**默认展开；**编辑态**默认收起，标题改为「重新套用模板（会覆盖端点与上游模型名）」，套用前 `window.modal.confirm` 二次确认；
+2. **新增态**默认展开；**编辑态**默认收起，标题改为「重新套用模板（会覆盖端点与上游模型名）」；只要表单已有端点或上游模型名（新增态再次套用、编辑态套用均如此），套用前 `window.modal.confirm` 二次确认，空表单首次套用不弹窗；
 3. 套用只改：`provider`、`baseUrl`、`modelName`、`supportsTools`（模型给出时）、`timeoutSeconds`（预设给出且当前仍是默认 60 时）；
 4. `modelKey` / `displayName` 仅在"为空"或"仍等于上次自动生成值"时联动，否则保留用户手改；
 5. 联动算法抽成纯函数便于单测（`applyProviderPreset` / `slugifyModelKey`，实现见 §4.2）；
 6. 冲突兜底：`modelKey` 重复由后端报"模型标识'xxx'已存在"（`SysAiModelCommands.cs:47-50`），前端不预查。
 
-#### 3.3.3 预设清单（v2.0，仅稳定项）
+#### 3.3.3 预设清单（v2.1，2026-11-25 核对）
+
+> **唯一事实来源**：`frontend/admin/src/views/ai/model/provider-presets.ts`。下表为当前落地值摘要；厂商模型下线/端点迁移频繁，修改预设请直接改代码并同步本表。
 
 | 供应商 | `provider` | `baseUrl` | 常用模型 | 备注 |
 | --- | --- | --- | --- | --- |
-| DeepSeek | `deepseek` | `https://api.deepseek.com/v1` | `deepseek-chat`、`deepseek-reasoner` | 推荐冷启动首选 |
-| 通义千问（百炼） | `qwen` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus`、`qwen-max`、`qwen-turbo`、`qwen-long` | 兼容模式路径含 `compatible-mode`，最易填错 |
-| 智谱 GLM | `zhipu` | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-plus`、`glm-4-air`、`glm-4-flash` | 版本段是 `/v4` |
-| Moonshot Kimi | `moonshot` | `https://api.moonshot.cn/v1` | `moonshot-v1-8k`、`moonshot-v1-32k`、`kimi-latest` | — |
-| 硅基流动 | `siliconflow` | `https://api.siliconflow.cn/v1` | `deepseek-ai/DeepSeek-V3`、`Qwen/Qwen2.5-72B-Instruct` | 模型名含 `/`，依赖 slug 生成 modelKey |
-| 火山方舟（豆包） | `volces` | `https://ark.cn-beijing.volces.com/api/v3` | `ep-xxxxxxxx`（占位） | 模型名多为**推理接入点 ID**，`note` 必须说明"按控制台填写" |
-| 腾讯混元 | `hunyuan` | `https://api.hunyuan.cloud.tencent.com/v1` | `hunyuan-turbo`、`hunyuan-pro` | — |
-| 百度千帆 | `qianfan` | `https://qianfan.baidubce.com/v2` | `ernie-4.0-8k`、`ernie-speed-128k` | 版本段是 `/v2`；部分模型需先在控制台开通 |
-| MiniMax | `minimax` | `https://api.minimax.chat/v1` | `abab6.5s-chat` | — |
-| 阶跃星辰 | `stepfun` | `https://api.stepfun.com/v1` | `step-1-8k` | — |
-| Ollama（本地） | `ollama` | `http://localhost:11434/v1` | `qwen2.5:7b`、`llama3.1:8b` | `requiresApiKey: false`；依赖 §3.1 的 B1 修复 |
-| 自定义 / 自建网关 | — | 手填 | 手填 | 不出现在下拉，作为"自定义"项直接进入手填模式 |
+| DeepSeek | `deepseek` | `https://api.deepseek.com/v1` | `deepseek-v4-pro`、`deepseek-flash` | `deepseek-chat`/`deepseek-reasoner` 已于 2026-07-24 停用，改用 v4 系列 |
+| 通义千问（百炼） | `qwen` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen4-max`、`qwen3.7-plus`、`qwen3.8-flash` | 兼容模式路径含 `compatible-mode`，最易填错 |
+| 智谱 GLM | `zhipu` | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.3`、`glm-5.3-flash`、`glm-4.7-flash` | 版本段是 `/v4` |
+| Moonshot Kimi | `moonshot` | `https://api.moonshot.cn/v1` | `kimi-k3.1-pro`、`kimi-k3.1-pro-highspeed`、`kimi-k3` | `moonshot-v1`/`kimi-latest` 已下线，K2 仅老账号过渡 |
+| 硅基流动 | `siliconflow` | `https://api.siliconflow.cn/v1` | `deepseek-ai/DeepSeek-V4-Pro`、`Qwen/Qwen3-VL-32B-Instruct`、`zai/GLM-5.3` | 模型名含 `/`，依赖 slug 生成 modelKey |
+| 火山方舟（豆包） | `volces` | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-seed-2-1-pro-260915`、`doubao-seed-2-1-lite-260915` | 也可填控制台创建的推理接入点 ID（`ep-xxxxxxxx`） |
+| 腾讯混元 | `hunyuan` | `https://tokenhub.tencentmaas.com/v1` | `hy4`、`hy4-flash`、`hy3` | 已迁至 TokenHub；旧端点 `api.hunyuan.cloud.tencent.com/v1` 仅存量模型可用 |
+| 百度千帆 | `qianfan` | `https://qianfan.baidubce.com/v2` | `ernie-5.1`、`ernie-5.5-flash-preview`、`deepseek-v4-pro` | 版本段是 `/v2`；部分模型需先在控制台开通 |
+| MiniMax | `minimax` | `https://api.minimaxi.com/v1` | `MiniMax-M3`、`MiniMax-M3.1-Flash` | 国内站 `api.minimaxi.com`，海外站 `api.minimax.io` |
+| 蚂蚁百灵（Ling） | `antling` | `https://api.ant-ling.com/v1` | `Ling-3.2-flash`、`Ling-3.1-flash`、`Ling-3.0-flash-VL` 等 | 模型名区分大小写；按用户维度限流，非流式易超时 |
+| 阶跃星辰 | `stepfun` | `https://api.stepfun.com/v1` | `step-5-preview`、`step-3.7-flash`、`step-3.5-flash` | — |
+| Ollama（本地） | `ollama` | `http://localhost:11434/v1` | `qwen3:8b`、`gpt-oss:20b`、`gemma3:12b` | `requiresApiKey: false`、建议超时 120s；依赖 §3.1 的 B1 修复 |
+| 自定义 / 自建网关 | — | 手填 | 手填 | 不出现在下拉，直接手填（供应商输入框保留自由文本） |
 
 维护约定（写进文件头注释）：
 - 只放**长期稳定**的通用模型名，不追新；
@@ -384,16 +387,18 @@ export interface ProviderPreset {
 
 | 文件 | 变更 | 类型 |
 | --- | --- | --- |
-| `framework/MudAdmin.Ai/OpenAiChatClientProvider.cs` | `KeylessPlaceholder` / `ResolveApiKey` / `IsLocalEndpoint`（复用 `PublicAddressGuard.IsPrivate`）；`IAiChatClientProvider.CreateTransient` | 修 B1、支撑 B2 |
-| `framework/MudAdmin.Ai/AiRuntimeSupport.cs` | `AiModelProbe.TestAsync(AiModelTestRequest)`（草稿 + 已存双路径合一）、`IsDraft` / `BuildDraftAsync` | 改（合并） |
+| `framework/MudAdmin.Ai/Models/OpenAiChatClientProvider.cs` | `CreateTransient`（实现 `Create`）；缓存指纹/Release 不变 | 修 B1、支撑 B2 |
+| `framework/MudAdmin.Ai/Models/AiModelConnection.cs` | `KeylessPlaceholder` / `ResolveApiKey` / `IsLocalEndpoint`（复用 `PublicAddressGuard.IsPrivate`） | 修 B1 |
+| `framework/MudAdmin.Ai/Models/AiModelProbe.cs` | `AiModelProbe.TestAsync(AiModelTestRequest)`（草稿 + 已存双路径合一）、`IsDraft` / `BuildDraftAsync`；**网络超时按失败结果返回**（仅调用方取消向上抛） | 改（合并） |
 | `framework/MudAdmin.Api.Contracts/Ai/AiDtos.cs` | `AiModelTestRequest`；`IAiModelProbe.TestAsync` 签名改为请求对象 | 新增/改 |
 | `framework/MudAdmin.Domain/System/SysAiModel.cs` | `ValidateEndpoint` 提为 `public static`（行为不变） | 可见性 |
-| `framework/MudAdmin.Api.Contracts/Dtos/System/SysAiModelDtos.cs` | 密钥留空说明改为"仅本地/内网端点可用" | 文案 |
+| `framework/MudAdmin.Api.Contracts/Dtos/System/SysAiModelDtos.cs` | 密钥留空说明改为"仅本地/内网端点可用"；`SysAiModelQueryBo` 补 `ModelType`（筛选项原先被后端丢弃） | 文案/修缺陷 |
+| `framework/MudAdmin.Persistence.FreeSql/ReadModels/System/SysAiModelQueryHandlers.cs` | 分页查询补 `ModelType` 精确筛选 | 修缺陷 |
 | `hosts/MudAdmin.Api/Controllers/Ai/AiModelController.cs` | `POST /ai/model/test`（含 `[RateLimit]`/`[OperLog]`/`[RequirePermission]`）；**删除** `POST /ai/model/{id}/test` | 新增+移除 |
-| `tests/MudAdmin.UnitTests/AiModelTests.cs` | `FakeChatClientProvider` 补 `CreateTransient`；`probe.TestAsync(...)` 改入参；新增 B1 四组 + 草稿路径断言 | 改/新增 |
+| `tests/MudAdmin.UnitTests/AiModelTests.cs` | `FakeChatClientProvider` 补 `CreateTransient`；`probe.TestAsync(...)` 改入参；新增 B1 四组 + 草稿路径 + 超时/取消语义断言 | 改/新增 |
 | `tests/MudAdmin.ContractTests/SchedulerAiEndpointTests.cs` | 写端点 401 表 + OpenAPI 存在表：`/ai/model/test` 替换 `/ai/model/1/test`、`/ai/model/{id}/test` | 门禁 |
-| `tests/MudAdmin.ContractTests/Baselines/openapi.baseline.json` | 重新生成（**新增 1 条 + 移除 1 条**，需人工 diff） | 门禁 |
-| `docs/ai-config-remediation-plan.md` | §7.1 端点表同步（`{id}/test` → `test`） | 文档 |
+| `tests/MudAdmin.ContractTests/Baselines/openapi.baseline.json` | 重新生成（新增 `POST /ai/model/test` + `AiModelTestRequest`，移除旧测试端点；另含 `GET /ai/model/list` 新增 `ModelType` 查询参数） | 门禁 |
+| `docs/ai-config-remediation-plan.md` | §7.1 端点表同步（`{id}/test` → `test`；列表筛选补 `modelType`） | 文档 |
 
 不改：表结构（无 CodeFirst 变更）、权限种子、`config.manifest.json`、模块装配、ArchTests 白名单。
 
@@ -401,13 +406,13 @@ export interface ProviderPreset {
 
 | 文件 | 变更 |
 | --- | --- |
-| `api/system/ai-model/index.ts` | `aiModelList` 返回 `PageResult<AiModel>`（**合并** `aiModelPage`，去重 E7）；`aiModelTest(payload)` 走新端点并放宽超时；`Api.test` 常量 |
-| `api/system/ai-model/model.d.ts` | `AiModelTestPayload` |
-| `views/system/ai-model/provider-presets.ts` | 新增：预设数据 + `applyProviderPreset` + `slugifyModelKey` |
-| `views/system/ai-model/test-result.ts` | 新增：`showTestResult`（列表页与抽屉共用） |
-| `views/system/ai-model/__tests__/provider-presets.test.ts` | 新增：8 条单测 |
-| `views/system/ai-model/ai-model-drawer.vue` | 快速填充区块、测试连接按钮、密码框、状态/默认联动、端点提示、modelKey 说明、`presetKey` 入参、`loadFallbackOptions` 改用合并后的 `aiModelList` |
-| `views/system/ai-model/index.vue` | `totalCount` 回填 + `#empty` 冷启动引导 + 测试改用新 API/共享提示 |
+| `api/ai/model/index.ts` | `aiModelList` 返回 `PageResult<AiModel>`（**合并** `aiModelPage`，去重 E7）；`aiModelTest(payload)` 走新端点并放宽超时；`Api.test` 常量 |
+| `api/ai/model/model.d.ts` | `AiModelTestPayload`；`AiModelTestResult.latencyMs` 声明为 `number \| string`（后端 long 统一序列化为字符串） |
+| `views/ai/model/provider-presets.ts` | 新增：预设数据 + `applyProviderPreset` + `slugifyModelKey` + `missingVersionSegment` |
+| `views/ai/model/test-result.ts` | 新增：`showTestResult`（列表页与抽屉共用） |
+| `views/ai/model/__tests__/provider-presets.test.ts` | 新增：15 条单测 |
+| `views/ai/model/ai-model-drawer.vue` | 快速填充区块、测试连接按钮、密码框、状态/默认联动、端点提示、modelKey 说明、`presetKey` 入参、`loadFallbackOptions` 改用合并后的 `aiModelList` |
+| `views/ai/model/index.vue` | `totalCount`/`filtersActive` 回填 + `#empty` 冷启动引导 + 测试改用新 API/共享提示 |
 
 ---
 
@@ -434,7 +439,9 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 5. 已有密钥 + 任意端点 → 行为不变（回归）；
 6. 草稿探测缺端点/模型名 → `success=false` + 领域校验文案，**不抛业务异常**；
 7. 草稿探测**不入缓存**：`CreateTransient` 后 `provider` 的 `_clients` 不含草稿 key（用可观测桩或"再次 `GetClient(realKey)` 命中同指纹"断言）；
-8. `Id` 不存在且无端点 → 仍抛 `ServiceException`（与旧语义一致）。
+8. `Id` 不存在且无端点 → 仍抛 `ServiceException`（与旧语义一致）；
+9. 探测网络超时（`TaskCanceledException` 且调用方未取消）→ `success=false` + "超时"摘要，**不**变成接口级错误（慢模型/本地冷启动场景）；
+10. 调用方取消（传入已取消的 `ct`）→ 仍向上抛 `OperationCanceledException`，避免吞掉请求中止。
 
 契约门禁：
 - `SchedulerAiEndpointTests` 是手写路由表，**必须**把 `/ai/model/1/test` 换成 `/ai/model/test`（写端点 401 表）并把 `/ai/model/{id}/test` 换成 `/ai/model/test`（OpenAPI 存在表）；
@@ -449,10 +456,10 @@ Set-Location frontend/admin
 pnpm typecheck
 pnpm lint
 pnpm test:unit
-pnpm vitest run src/views/system/ai-model/__tests__/provider-presets.test.ts
+pnpm vitest run src/views/ai/model/__tests__/provider-presets.test.ts
 ```
 
-预设单测（14 条）：数据自检 5（`provider key` 唯一非空 / `baseUrl` 匹配 `^https?://` 且不以 `/` 结尾 / 单供应商内模型名唯一 / 除 `volces` 占位项外 `models` 非空 / 仅 Ollama 允许空密钥）+ `slugifyModelKey` 2（`Qwen/Qwen2.5-72B-Instruct → qwen-qwen2-5-72b-instruct`、全量结果满足 `^[a-z0-9][a-z0-9_-]*$` 且 ≤50）+ 套用联动 5（空表单填全并联动 / 手改 `modelKey` 不覆盖 / 仍等于上次自动值则继续联动 / 手改 `timeoutSeconds` 不被改写 / 手填展示名不被覆盖）+ 端点版本段提示 2。
+预设单测（15 条）：数据自检 6（`provider key` 唯一非空 / `baseUrl` 匹配 `^https?://` 且不以 `/` 结尾 / 单供应商内模型名唯一 / 每个供应商 `models` 非空 / 每个供应商声明合法 Iconify 图标 / 仅 Ollama 允许空密钥）+ `slugifyModelKey` 2（`Qwen/Qwen2.5-72B-Instruct → qwen-qwen2-5-72b-instruct`、全量结果满足 `^[a-z0-9][a-z0-9_-]*$` 且 ≤50）+ 套用联动 5（空表单填全并联动 / 手改 `modelKey` 不覆盖 / 仍等于上次自动值则继续联动 / 手改 `timeoutSeconds` 不被改写 / 手填展示名不被覆盖）+ 端点版本段提示 2。
 
 ### 5.3 手工矩阵
 
@@ -523,10 +530,19 @@ pnpm vitest run src/views/system/ai-model/__tests__/provider-presets.test.ts
 | S2 | `AiModelTestRequest` + `IAiModelProbe.TestAsync(request)` + `AiModelProbe` 双路径 + 控制器增删 + 门禁表 | `UnitTests` 931 通过；`ContractTests` 81 通过；`ArchTests` 71 通过 |
 | S3 | `aiModelList` 合并 `aiModelPage`（返回 `PageResult`）、`aiModelTest(payload)`（`timeout = min(120, t+10)`）、`showTestResult` 共享 | `vue-tsc` 0 错误 |
 | S4 | 抽屉：`#center-footer` 测试连接（不 lock 抽屉）、`FormInputPassword`+`autocomplete`、状态/默认联动、端点与 `modelKey` 提示 | 手工核对 3/4/5/6/7/11 |
-| S5 | `provider-presets.ts`（11 家 + 本地 Ollama）+ `applyProviderPreset` / `slugifyModelKey` / `missingVersionSegment` | `provider-presets.test.ts` 14 条全绿 |
+| S5 | `provider-presets.ts`（11 家 + 本地 Ollama，2026-11-25 核对模型名）+ `applyProviderPreset` / `slugifyModelKey` / `missingVersionSegment` | `provider-presets.test.ts` 15 条全绿 |
 | S6 | 列表 `#empty` 冷启动引导 + `totalCount`/`filtersActive` 回填 + 「接入 DeepSeek」直达 | `eslint`/`prettier`/`vue-tsc` 全绿 |
 
-**契约基线 diff（人工确认）**：仅 `POST /ai/model/{id}/test` → `POST /ai/model/test`（参数由 `path:id` 变为请求体）与新增 schema `AiModelTestRequest`，无其它增删。
+> 路径说明：S3–S6 落地时目录为 `views/system/ai-model` / `api/system/ai-model`，其后 `ai-menu-permission-restructure-plan.md` 已整体迁移到 `views/ai/model` / `api/ai/model`，代码与本文路径均以迁移后为准。
+
+**2026-12-02 复核修订**（验证本文任务时发现并修复）：
+1. `GET /ai/model/list` 的 `modelType` 筛选项此前只有前端（`ai-model-search.vue`），后端 `SysAiModelQueryBo` 未声明、处理器未过滤 → 已补 `ModelType` 精确筛选，列表空态 `filtersActive` 与实际筛选一致；
+2. `AiModelProbe` 原 `when (ex is not OperationCanceledException)` 会把 HttpClient 超时（`TaskCanceledException`）当成接口级错误 → 改为"调用方未取消时按失败结果返回 + 『上游请求超时』摘要，调用方取消仍向上抛"，并补 2 条单测；
+3. 前端 `AiModelTestResult.latencyMs` 由 `number` 改为 `number | string`（后端 `long` 统一序列化为字符串）；
+4. 本文 §4/§5/§8 的旧路径、预设清单、单测条数已与代码对齐；`docs/ai-config-remediation-plan.md` §7.1 列表筛选补 `modelType`；
+5. 套用模板的二次确认改为"表单已有端点/上游模型名即确认"：新增态首次套用不弹窗，新增态再次套用（矩阵 #2）与编辑态套用都会确认，避免与 §5.3 矩阵冲突。
+
+**契约基线 diff（人工确认）**：`POST /ai/model/{id}/test` → `POST /ai/model/test`（参数由 `path:id` 变为请求体）+ 新增 schema `AiModelTestRequest`；复核修订追加 `GET /ai/model/list` 的 `query:ModelType` 参数，其余无增删。
 
 **环境注意**：`tools/contract-gate.ps1` 含中文，Windows PowerShell 5.1 按 GBK 解码会报"字符串缺少终止符"。更新基线请直接：
 
@@ -537,4 +553,4 @@ dotnet test tests/MudAdmin.ContractTests/MudAdmin.ContractTests.csproj --nologo
 Remove-Item Env:\MUDADMIN_CONTRACT_UPDATE
 ```
 
-**遗留（不在本方案范围）**：`views/system/ai-model/ai-usage-modal.vue:73` 既有 prettier 格式告警（`vue/first-attribute-linebreak`），与本方案无关，未顺手修改以控制 diff。
+**遗留（不在本方案范围）**：原 `views/system/ai-model/ai-usage-modal.vue:73` 的 prettier 告警随菜单迁移已消除（用量页现为 `views/ai/usage/index.vue`，格式检查通过）。

@@ -274,7 +274,7 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 
 | 方法 | 路径 | 权限码 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/ai/model/list` | `ai:model:list` | 分页（`modelKey`/`displayName`/`status` 筛选） |
+| GET | `/ai/model/list` | `ai:model:list` | 分页（`modelKey`/`displayName`/`modelType`/`status` 筛选，`keyword` 覆盖标识/展示名/上游模型名/供应商） |
 | GET | `/ai/model/{id}` | `ai:model:list` | 详情（`apiKeyMasked="sk-****abcd"`、`hasApiKey`） |
 | POST | `/ai/model` | `ai:model:add` | 新增（`modelKey` 唯一；`isDefault=Y` 时同事务清零其它默认） |
 | PUT | `/ai/model` | `ai:model:edit` | 修改（`apiKey` 空 = 不变） |
