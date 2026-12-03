@@ -17,7 +17,7 @@ import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { DictEnum, FORM_LABEL_COL, MENU_DOMAINS } from '@mud/foundation';
-import { VbenIcon } from '@mud/ui/icons';
+import { IconPicker } from '@mud/ui/business/icon-picker';
 import { useClipboard } from '@vueuse/core';
 import { Checkbox, Form, FormItem, RadioGroup, Skeleton } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';
@@ -96,7 +96,7 @@ const formTooltips = {
   domain: '正式菜单域；按钮继承上级菜单边界',
   mobile: '允许业务域菜单进入 APP 待办与消息导航',
   ext: 'vben5支持的路由meta参数 json格式',
-  icon: '点击搜索图标跳转到iconify & 粘贴',
+  icon: '从系统图标库选择，留空则不显示图标',
   isCache: '路由的keepAlive属性',
   isFrame:
     '外链为http(s)://开头\n选择否时, 使用iframe从内部打开页面, 否则新窗口打开',
@@ -384,16 +384,7 @@ async function handleCopyConfig() {
         name="icon"
         :tooltip="formTooltips.icon"
       >
-        <Input allow-clear class="w-full" v-model:value="formData.icon">
-          <template #addonBefore>
-            <VbenIcon :icon="formData.icon" />
-          </template>
-          <template #addonAfter>
-            <a href="https://icon-sets.iconify.design/" target="_blank">
-              搜索图标
-            </a>
-          </template>
-        </Input>
+        <IconPicker v-model="formData.icon" placeholder="选择菜单图标" />
       </FormItem>
       <FormItem
         label="菜单名称"
