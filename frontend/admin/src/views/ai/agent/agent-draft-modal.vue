@@ -29,7 +29,7 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import { Form, FormItem, Switch } from 'antdv-next';
+import { Col, Form, FormItem, Row, Switch, TabPane, Tabs } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -118,6 +118,53 @@ const loading = ref(false);
 const saving = ref(false);
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
+
+/** 表单分组 Tab；字段较多，单页纵向滚动难以定位 */
+type TabKey = 'basic' | 'interaction' | 'knowledge' | 'runtime' | 'skills';
+
+const activeTab = ref<TabKey>('basic');
+
+/** 字段 → 所属 Tab：校验失败时自动切到首个出错字段所在页，避免"看不见的报错" */
+const FIELD_TAB: Record<string, TabKey> = {
+  agentKey: 'basic',
+  name: 'basic',
+  description: 'basic',
+  status: 'basic',
+  visibleDomains: 'basic',
+  mode: 'runtime',
+  modelKey: 'runtime',
+  promptKey: 'runtime',
+  promptVersion: 'runtime',
+  temperature: 'runtime',
+  topP: 'runtime',
+  maxOutputTokens: 'runtime',
+  knowledgeIds: 'knowledge',
+  recall: 'knowledge',
+  rerankModelKey: 'knowledge',
+  topK: 'knowledge',
+  threshold: 'knowledge',
+  noHitReply: 'knowledge',
+  toolNames: 'skills',
+  mcpServerIds: 'skills',
+  maxMessages: 'skills',
+  maxContextChars: 'skills',
+  openScript: 'interaction',
+  backgroundImg: 'interaction',
+  openQuestions: 'interaction',
+  commands: 'interaction',
+  questionRecommendEnabled: 'interaction',
+  questionRecommendPrompt: 'interaction',
+};
+
+function focusFirstError(error: unknown) {
+  const fields = (error as { errorFields?: { name?: (number | string)[] }[] })
+    ?.errorFields;
+  const field = fields?.[0]?.name?.[0];
+  const tab = typeof field === 'string' ? FIELD_TAB[field] : undefined;
+  if (tab) {
+    activeTab.value = tab;
+  }
+}
 
 /** 编辑态定位草稿版本所需的主键与乐观锁版本 */
 const agentVersionId = ref<ID>();
@@ -471,6 +518,7 @@ const [BasicModal, modalApi] = useVbenModal({
     modalApi.modalLoading(true);
     try {
       const { agentId } = modalApi.getData() as { agentId?: ID };
+      activeTab.value = 'basic';
       agentVersionId.value = undefined;
       draftVersion.value = undefined;
       assetVersion.value = undefined;
@@ -522,6 +570,12 @@ const [BasicModal, modalApi] = useVbenModal({
 async function handleConfirm() {
   try {
     await formInstance.value?.validate();
+  } catch (error) {
+    // 校验失败只切换 Tab，不再走保存分支（避免锁定按钮与重复提示）
+    focusFirstError(error);
+    return;
+  }
+  try {
     saving.value = true;
     modalApi.lock(true);
     const data = formData.value;
@@ -567,319 +621,424 @@ async function handleConfirm() {
       :label-col="FORM_LABEL_COL"
       :model="formData"
     >
-      <div class="text-muted-foreground mb-2 text-xs">基础信息</div>
-      <FormItem
-        label="智能体标识"
-        name="agentKey"
-        :rules="formRules.agentKey"
-        extra="创建后不可修改"
-      >
-        <FormInput
-          v-model:value="formData.agentKey"
-          allow-clear
-          :disabled="isUpdate"
-          :maxlength="100"
-          placeholder="如 knowledge-assistant"
-        />
-      </FormItem>
-      <FormItem label="名称" name="name" :rules="formRules.name">
-        <FormInput v-model:value="formData.name" allow-clear :maxlength="100" />
-      </FormItem>
-      <FormItem label="说明" name="description">
-        <TextArea
-          v-model:value="formData.description"
-          :maxlength="500"
-          :rows="2"
-          allow-clear
-        />
-      </FormItem>
-      <FormItem label="状态" name="status" extra="停用后助手端不再出现该智能体">
-        <FormSelect
-          v-model:value="formData.status"
-          :options="[
-            { label: '启用', value: '0' },
-            { label: '停用', value: '1' },
-          ]"
-        />
-      </FormItem>
+      <Tabs v-model:active-key="activeTab" size="small">
+        <TabPane key="basic" tab="基础信息" force-render>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem
+                label="智能体标识"
+                name="agentKey"
+                :rules="formRules.agentKey"
+                extra="创建后不可修改"
+              >
+                <FormInput
+                  v-model:value="formData.agentKey"
+                  allow-clear
+                  :disabled="isUpdate"
+                  :maxlength="100"
+                  placeholder="如 knowledge-assistant"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem label="名称" name="name" :rules="formRules.name">
+                <FormInput
+                  v-model:value="formData.name"
+                  allow-clear
+                  :maxlength="100"
+                />
+              </FormItem>
+            </Col>
+          </Row>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem
+                label="状态"
+                name="status"
+                extra="停用后助手端不再出现该智能体"
+              >
+                <FormSelect
+                  v-model:value="formData.status"
+                  :options="[
+                    { label: '启用', value: '0' },
+                    { label: '停用', value: '1' },
+                  ]"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem
+                label="适用端"
+                name="visibleDomains"
+                extra="仅在勾选端的 AI 对话页出现；未勾选任何端时按管理端处理"
+              >
+                <FormSelect
+                  v-model:value="formData.visibleDomains"
+                  mode="multiple"
+                  :options="domainOptions"
+                  placeholder="选择可使用的端"
+                />
+              </FormItem>
+            </Col>
+          </Row>
+          <FormItem label="说明" name="description">
+            <TextArea
+              v-model:value="formData.description"
+              :maxlength="500"
+              :rows="3"
+              allow-clear
+            />
+          </FormItem>
+        </TabPane>
 
-      <div class="text-muted-foreground mt-2 mb-2 text-xs">运行配置</div>
-      <FormItem
-        label="运行模式"
-        name="mode"
-        extra="运行时仅支持 single（单智能体），其它模式会被后端拒绝"
-      >
-        <FormSelect
-          disabled
-          :options="[{ label: 'single（单智能体）', value: 'single' }]"
-          value="single"
-        />
-      </FormItem>
-      <FormItem
-        label="模型"
-        name="modelKey"
-        :rules="formRules.modelKey"
-        extra="只列出已启用模型"
-      >
-        <FormSelect
-          v-model:value="formData.modelKey"
-          :options="modelOptions"
-          allow-clear
-          placeholder="请选择模型"
-          show-search
-        />
-      </FormItem>
-      <FormItem label="提示词" name="promptKey" :rules="formRules.promptKey">
-        <FormSelect
-          v-model:value="formData.promptKey"
-          :options="promptOptions"
-          allow-clear
-          placeholder="请选择提示词"
-          show-search
-          @change="resetPromptVersion"
-        />
-      </FormItem>
-      <FormItem
-        label="提示词版本"
-        name="promptVersion"
-        extra="留空使用发布时的最新版本"
-      >
-        <FormInputNumber
-          v-model:value="formData.promptVersion"
-          class="w-full"
-          :max="schemaProperty('prompt', 'version')?.maximum ?? 2_147_483_647"
-          :min="schemaProperty('prompt', 'version')?.minimum ?? 1"
-        />
-      </FormItem>
+        <TabPane key="runtime" tab="运行配置" force-render>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem
+                label="运行模式"
+                name="mode"
+                extra="运行时仅支持 single（单智能体），其它模式会被后端拒绝"
+              >
+                <FormSelect
+                  disabled
+                  :options="[{ label: 'single（单智能体）', value: 'single' }]"
+                  value="single"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem
+                label="模型"
+                name="modelKey"
+                :rules="formRules.modelKey"
+                extra="只列出已启用模型"
+              >
+                <FormSelect
+                  v-model:value="formData.modelKey"
+                  :options="modelOptions"
+                  allow-clear
+                  placeholder="请选择模型"
+                  show-search
+                />
+              </FormItem>
+            </Col>
+          </Row>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem
+                label="提示词"
+                name="promptKey"
+                :rules="formRules.promptKey"
+              >
+                <FormSelect
+                  v-model:value="formData.promptKey"
+                  :options="promptOptions"
+                  allow-clear
+                  placeholder="请选择提示词"
+                  show-search
+                  @change="resetPromptVersion"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem
+                label="提示词版本"
+                name="promptVersion"
+                extra="留空使用发布时的最新版本"
+              >
+                <FormInputNumber
+                  v-model:value="formData.promptVersion"
+                  class="w-full"
+                  :max="
+                    schemaProperty('prompt', 'version')?.maximum ??
+                    2_147_483_647
+                  "
+                  :min="schemaProperty('prompt', 'version')?.minimum ?? 1"
+                />
+              </FormItem>
+            </Col>
+          </Row>
+          <div class="text-muted-foreground mb-2 text-xs">
+            采样参数（留空使用模型默认值）
+          </div>
+          <Row :gutter="16">
+            <Col :span="8">
+              <FormItem label="温度" name="temperature">
+                <FormInputNumber
+                  v-model:value="formData.temperature"
+                  class="w-full"
+                  :max="
+                    schemaProperty('parameters', 'temperature')?.maximum ?? 2
+                  "
+                  :min="
+                    schemaProperty('parameters', 'temperature')?.minimum ?? 0
+                  "
+                  :step="0.1"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="8">
+              <FormItem label="Top P" name="topP">
+                <FormInputNumber
+                  v-model:value="formData.topP"
+                  class="w-full"
+                  :max="schemaProperty('parameters', 'topP')?.maximum ?? 1"
+                  :min="topPMin"
+                  :step="0.05"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="8">
+              <FormItem label="最大输出 Token" name="maxOutputTokens">
+                <FormInputNumber
+                  v-model:value="formData.maxOutputTokens"
+                  class="w-full"
+                  :max="
+                    schemaProperty('parameters', 'maxOutputTokens')?.maximum ??
+                    1_000_000
+                  "
+                  :min="
+                    schemaProperty('parameters', 'maxOutputTokens')?.minimum ??
+                    1
+                  "
+                />
+              </FormItem>
+            </Col>
+          </Row>
+        </TabPane>
 
-      <div class="text-muted-foreground mt-2 mb-2 text-xs">
-        采样参数（留空使用模型默认值）
-      </div>
-      <FormItem label="温度" name="temperature">
-        <FormInputNumber
-          v-model:value="formData.temperature"
-          class="w-full"
-          :max="schemaProperty('parameters', 'temperature')?.maximum ?? 2"
-          :min="schemaProperty('parameters', 'temperature')?.minimum ?? 0"
-          :step="0.1"
-        />
-      </FormItem>
-      <FormItem label="Top P" name="topP">
-        <FormInputNumber
-          v-model:value="formData.topP"
-          class="w-full"
-          :max="schemaProperty('parameters', 'topP')?.maximum ?? 1"
-          :min="topPMin"
-          :step="0.05"
-        />
-      </FormItem>
-      <FormItem label="最大输出 Token" name="maxOutputTokens">
-        <FormInputNumber
-          v-model:value="formData.maxOutputTokens"
-          class="w-full"
-          :max="
-            schemaProperty('parameters', 'maxOutputTokens')?.maximum ??
-            1_000_000
-          "
-          :min="schemaProperty('parameters', 'maxOutputTokens')?.minimum ?? 1"
-        />
-      </FormItem>
+        <TabPane key="knowledge" tab="知识召回" force-render>
+          <FormItem
+            label="关联知识库"
+            name="knowledgeIds"
+            extra="仅列出启用知识库；发布时再次校验引用有效性"
+          >
+            <FormSelect
+              v-model:value="formData.knowledgeIds"
+              mode="multiple"
+              :max-count="schemaProperty('knowledge', 'ids')?.maxItems ?? 100"
+              :options="knowledgeOptions"
+              :filter-option="
+                (input: string, option: { label: string }) =>
+                  option.label.toLowerCase().includes(input.toLowerCase())
+              "
+              allow-clear
+              placeholder="留空表示不关联知识库"
+              show-search
+            />
+          </FormItem>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem label="召回策略" name="recall">
+                <FormSelect
+                  v-model:value="formData.recall"
+                  :options="recallOptions"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem
+                label="重排模型"
+                name="rerankModelKey"
+                extra="仅可选择 Rerank 类型模型；留空表示按融合顺序直接返回"
+              >
+                <FormSelect
+                  v-model:value="formData.rerankModelKey"
+                  :options="rerankOptions"
+                  allow-clear
+                  placeholder="不启用重排"
+                  show-search
+                />
+              </FormItem>
+            </Col>
+          </Row>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem label="Top K" name="topK">
+                <FormInputNumber
+                  v-model:value="formData.topK"
+                  class="w-full"
+                  :max="schemaProperty('knowledge', 'topK')?.maximum ?? 50"
+                  :min="schemaProperty('knowledge', 'topK')?.minimum ?? 1"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem label="相似度阈值" name="threshold">
+                <FormInputNumber
+                  v-model:value="formData.threshold"
+                  class="w-full"
+                  :max="schemaProperty('knowledge', 'threshold')?.maximum ?? 1"
+                  :min="schemaProperty('knowledge', 'threshold')?.minimum ?? 0"
+                  :step="0.05"
+                />
+              </FormItem>
+            </Col>
+          </Row>
+          <FormItem label="无命中回复" name="noHitReply">
+            <TextArea
+              v-model:value="formData.noHitReply"
+              :maxlength="
+                schemaProperty('knowledge', 'noHitReply')?.maxLength ?? 2000
+              "
+              :rows="2"
+              allow-clear
+            />
+          </FormItem>
+        </TabPane>
 
-      <div class="text-muted-foreground mt-2 mb-2 text-xs">知识召回</div>
-      <FormItem
-        label="关联知识库"
-        name="knowledgeIds"
-        extra="仅列出启用知识库；发布时再次校验引用有效性"
-      >
-        <FormSelect
-          v-model:value="formData.knowledgeIds"
-          mode="multiple"
-          :max-count="schemaProperty('knowledge', 'ids')?.maxItems ?? 100"
-          :options="knowledgeOptions"
-          :filter-option="
-            (input: string, option: { label: string }) =>
-              option.label.toLowerCase().includes(input.toLowerCase())
-          "
-          allow-clear
-          placeholder="留空表示不关联知识库"
-          show-search
-        />
-      </FormItem>
-      <FormItem label="召回策略" name="recall">
-        <FormSelect v-model:value="formData.recall" :options="recallOptions" />
-      </FormItem>
-      <FormItem
-        label="重排模型"
-        name="rerankModelKey"
-        extra="仅可选择 Rerank 类型模型；留空表示按融合顺序直接返回"
-      >
-        <FormSelect
-          v-model:value="formData.rerankModelKey"
-          :options="rerankOptions"
-          allow-clear
-          placeholder="不启用重排"
-          show-search
-        />
-      </FormItem>
-      <FormItem label="Top K" name="topK">
-        <FormInputNumber
-          v-model:value="formData.topK"
-          class="w-full"
-          :max="schemaProperty('knowledge', 'topK')?.maximum ?? 50"
-          :min="schemaProperty('knowledge', 'topK')?.minimum ?? 1"
-        />
-      </FormItem>
-      <FormItem label="相似度阈值" name="threshold">
-        <FormInputNumber
-          v-model:value="formData.threshold"
-          class="w-full"
-          :max="schemaProperty('knowledge', 'threshold')?.maximum ?? 1"
-          :min="schemaProperty('knowledge', 'threshold')?.minimum ?? 0"
-          :step="0.05"
-        />
-      </FormItem>
-      <FormItem label="无命中回复" name="noHitReply">
-        <TextArea
-          v-model:value="formData.noHitReply"
-          :maxlength="
-            schemaProperty('knowledge', 'noHitReply')?.maxLength ?? 2000
-          "
-          :rows="2"
-          allow-clear
-        />
-      </FormItem>
+        <TabPane key="skills" tab="技能与编排" force-render>
+          <FormItem
+            label="可用工具"
+            name="toolNames"
+            :rules="formRules.toolNames"
+            extra="实际可见范围还受「工具授权」的角色授权约束"
+          >
+            <FormSelect
+              v-model:value="formData.toolNames"
+              mode="multiple"
+              :max-count="
+                schemaProperty('skills', 'toolNames')?.maxItems ?? 100
+              "
+              :options="toolOptions"
+              allow-clear
+              placeholder="留空表示不挂载业务工具"
+              show-search
+            />
+          </FormItem>
+          <FormItem
+            label="MCP 服务"
+            name="mcpServerIds"
+            :rules="formRules.mcpServerIds"
+            extra="仅列出启用服务；发布时校验引用有效性，运行时还受工具授权约束"
+          >
+            <FormSelect
+              v-model:value="formData.mcpServerIds"
+              mode="multiple"
+              :max-count="
+                schemaProperty('skills', 'mcpServerIds')?.maxItems ?? 100
+              "
+              :options="mcpServerOptions"
+              :filter-option="
+                (input: string, option: { label: string }) =>
+                  option.label.toLowerCase().includes(input.toLowerCase())
+              "
+              allow-clear
+              placeholder="留空表示不挂载外部 MCP 工具"
+              show-search
+            />
+          </FormItem>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem label="最大消息数" name="maxMessages">
+                <FormInputNumber
+                  v-model:value="formData.maxMessages"
+                  class="w-full"
+                  :max="
+                    schemaProperty('orchestration', 'maxMessages')?.maximum ??
+                    200
+                  "
+                  :min="
+                    schemaProperty('orchestration', 'maxMessages')?.minimum ?? 1
+                  "
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem
+                label="上下文预算"
+                name="maxContextChars"
+                :rules="contextRules"
+                extra="字符数，1000–1000000"
+              >
+                <FormInputNumber
+                  v-model:value="formData.maxContextChars"
+                  class="w-full"
+                  :max="
+                    schemaProperty('orchestration', 'maxContextChars')
+                      ?.maximum ?? 1_000_000
+                  "
+                  :min="
+                    schemaProperty('orchestration', 'maxContextChars')
+                      ?.minimum ?? 1000
+                  "
+                />
+              </FormItem>
+            </Col>
+          </Row>
+        </TabPane>
 
-      <div class="text-muted-foreground mt-2 mb-2 text-xs">技能与编排</div>
-      <FormItem
-        label="可用工具"
-        name="toolNames"
-        :rules="formRules.toolNames"
-        extra="实际可见范围还受「工具授权」的角色授权约束"
-      >
-        <FormSelect
-          v-model:value="formData.toolNames"
-          mode="multiple"
-          :max-count="schemaProperty('skills', 'toolNames')?.maxItems ?? 100"
-          :options="toolOptions"
-          allow-clear
-          placeholder="留空表示不挂载业务工具"
-          show-search
-        />
-      </FormItem>
-      <FormItem
-        label="MCP 服务"
-        name="mcpServerIds"
-        :rules="formRules.mcpServerIds"
-        extra="仅列出启用服务；发布时校验引用有效性，运行时还受工具授权约束"
-      >
-        <FormSelect
-          v-model:value="formData.mcpServerIds"
-          mode="multiple"
-          :max-count="schemaProperty('skills', 'mcpServerIds')?.maxItems ?? 100"
-          :options="mcpServerOptions"
-          :filter-option="
-            (input: string, option: { label: string }) =>
-              option.label.toLowerCase().includes(input.toLowerCase())
-          "
-          allow-clear
-          placeholder="留空表示不挂载外部 MCP 工具"
-          show-search
-        />
-      </FormItem>
-      <FormItem label="最大消息数" name="maxMessages">
-        <FormInputNumber
-          v-model:value="formData.maxMessages"
-          class="w-full"
-          :max="schemaProperty('orchestration', 'maxMessages')?.maximum ?? 200"
-          :min="schemaProperty('orchestration', 'maxMessages')?.minimum ?? 1"
-        />
-      </FormItem>
-      <FormItem
-        label="上下文预算"
-        name="maxContextChars"
-        :rules="contextRules"
-        extra="字符数，1000–1000000"
-      >
-        <FormInputNumber
-          v-model:value="formData.maxContextChars"
-          class="w-full"
-          :max="
-            schemaProperty('orchestration', 'maxContextChars')?.maximum ??
-            1_000_000
-          "
-          :min="
-            schemaProperty('orchestration', 'maxContextChars')?.minimum ?? 1000
-          "
-        />
-      </FormItem>
-
-      <div class="text-muted-foreground mt-2 mb-2 text-xs">交互增强</div>
-      <FormItem label="开场白" name="openScript">
-        <TextArea
-          v-model:value="formData.openScript"
-          :maxlength="schemaProperty('basic', 'openScript')?.maxLength ?? 2000"
-          :rows="2"
-          allow-clear
-        />
-      </FormItem>
-      <FormItem
-        label="适用端"
-        name="visibleDomains"
-        extra="仅在勾选端的 AI 对话页出现；未勾选任何端时按管理端处理"
-      >
-        <FormSelect
-          v-model:value="formData.visibleDomains"
-          mode="multiple"
-          :options="domainOptions"
-          placeholder="选择可使用的端"
-        />
-      </FormItem>
-      <FormItem label="背景图地址" name="backgroundImg">
-        <FormInput
-          v-model:value="formData.backgroundImg"
-          allow-clear
-          :maxlength="
-            schemaProperty('basic', 'backgroundImg')?.maxLength ?? 500
-          "
-          placeholder="留空使用默认背景"
-        />
-      </FormItem>
-      <FormItem
-        label="推荐问题"
-        name="openQuestions"
-        :rules="formRules.openQuestions"
-      >
-        <FormSelect
-          v-model:value="formData.openQuestions"
-          mode="tags"
-          :max-count="schemaProperty('basic', 'openQuestions')?.maxItems ?? 20"
-          :options="[]"
-          placeholder="输入后回车添加"
-        />
-      </FormItem>
-      <FormItem label="快捷指令" name="commands" :rules="formRules.commands">
-        <FormSelect
-          v-model:value="formData.commands"
-          mode="tags"
-          :max-count="schemaProperty('basic', 'commands')?.maxItems ?? 20"
-          :options="[]"
-          placeholder="输入后回车添加"
-        />
-      </FormItem>
-      <FormItem label="追问推荐" name="questionRecommendEnabled">
-        <Switch v-model:checked="formData.questionRecommendEnabled" />
-      </FormItem>
-      <FormItem label="追问推荐提示词" name="questionRecommendPrompt">
-        <TextArea
-          v-model:value="formData.questionRecommendPrompt"
-          :maxlength="
-            schemaProperty('basic', 'questionRecommend', 'prompt')?.maxLength ??
-            2000
-          "
-          :rows="2"
-          allow-clear
-        />
-      </FormItem>
+        <TabPane key="interaction" tab="交互增强" force-render>
+          <FormItem label="开场白" name="openScript">
+            <TextArea
+              v-model:value="formData.openScript"
+              :maxlength="
+                schemaProperty('basic', 'openScript')?.maxLength ?? 2000
+              "
+              :rows="2"
+              allow-clear
+            />
+          </FormItem>
+          <Row :gutter="16">
+            <Col :span="18">
+              <FormItem label="背景图地址" name="backgroundImg">
+                <FormInput
+                  v-model:value="formData.backgroundImg"
+                  allow-clear
+                  :maxlength="
+                    schemaProperty('basic', 'backgroundImg')?.maxLength ?? 500
+                  "
+                  placeholder="留空使用默认背景"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="6">
+              <FormItem label="追问推荐" name="questionRecommendEnabled">
+                <Switch v-model:checked="formData.questionRecommendEnabled" />
+              </FormItem>
+            </Col>
+          </Row>
+          <FormItem
+            label="推荐问题"
+            name="openQuestions"
+            :rules="formRules.openQuestions"
+          >
+            <FormSelect
+              v-model:value="formData.openQuestions"
+              mode="tags"
+              :max-count="
+                schemaProperty('basic', 'openQuestions')?.maxItems ?? 20
+              "
+              :options="[]"
+              placeholder="输入后回车添加"
+            />
+          </FormItem>
+          <FormItem
+            label="快捷指令"
+            name="commands"
+            :rules="formRules.commands"
+          >
+            <FormSelect
+              v-model:value="formData.commands"
+              mode="tags"
+              :max-count="schemaProperty('basic', 'commands')?.maxItems ?? 20"
+              :options="[]"
+              placeholder="输入后回车添加"
+            />
+          </FormItem>
+          <FormItem label="追问推荐提示词" name="questionRecommendPrompt">
+            <TextArea
+              v-model:value="formData.questionRecommendPrompt"
+              :maxlength="
+                schemaProperty('basic', 'questionRecommend', 'prompt')
+                  ?.maxLength ?? 2000
+              "
+              :rows="2"
+              allow-clear
+            />
+          </FormItem>
+        </TabPane>
+      </Tabs>
     </Form>
     <template #footer>
       <div class="flex justify-end gap-2">
