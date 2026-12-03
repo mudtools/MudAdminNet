@@ -686,6 +686,15 @@ onMounted(() => {
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <Segmented
+                v-model:value="viewMode"
+                class="shrink-0"
+                :options="[
+                  { label: '卡片', value: 'card', icon: h(AppstoreOutlined) },
+                  { label: '列表', value: 'table', icon: h(BarsOutlined) },
+                ]"
+              />
+              <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <Button
                 v-if="canUpload"
                 :icon="h(UploadOutlined)"
@@ -701,7 +710,6 @@ onMounted(() => {
               >
                 新建分类
               </Button>
-              <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <Dropdown
                 v-if="canDownload || canShare || canEdit || canRemove"
                 :menu="{
@@ -718,14 +726,6 @@ onMounted(() => {
               <span class="text-muted-foreground shrink-0 text-xs">
                 已选 {{ selectedKeys.length }} 项
               </span>
-              <Segmented
-                v-model:value="viewMode"
-                class="shrink-0"
-                :options="[
-                  { label: '卡片', value: 'card', icon: h(AppstoreOutlined) },
-                  { label: '列表', value: 'table', icon: h(BarsOutlined) },
-                ]"
-              />
             </div>
           </template>
         </DocumentSearch>
