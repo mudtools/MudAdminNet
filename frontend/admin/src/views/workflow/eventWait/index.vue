@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { Recordable } from '@/types';
-import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
+import type { VxeGridInstance } from 'vxe-table';
 
-import { h, onMounted, ref, useTemplateRef } from 'vue';
+import { onMounted, ref, useTemplateRef } from 'vue';
 
 import {
-  eventWaitDetail,
   eventWaitList,
   eventWaitRevive,
   eventWaitScanTimers,
@@ -15,18 +14,11 @@ import {
 import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { ReloadOutlined } from '@antdv-next/icons';
-import { dateCell, formatDateTime } from '@mud/foundation';
-import {
-  Descriptions,
-  DescriptionsItem,
-  Modal,
-  Select,
-  Space,
-  Spin,
-  Tag,
-} from 'antdv-next';
+import { Select, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import { columns, STATUS_META } from './data';
+import EventWaitDetailModal from './event-wait-detail-modal.vue';
 import messageModal from './message-modal.vue';
 
 defineOptions({ name: 'WorkflowEventWait' });
@@ -35,19 +27,19 @@ const [MessageModal, messageModalApi] = useVbenModal({
   connectedComponent: messageModal,
 });
 
+const [DetailModal, detailModalApi] = useVbenModal({
+  connectedComponent: EventWaitDetailModal,
+});
+
 function handleMessage() {
   messageModalApi.setData({});
   messageModalApi.open();
 }
 
-/** 状态 → 展示名与色板（与后端 WorkflowEventNames.StatusName 口径一致） */
-const STATUS_META: Record<string, { color: string; text: string }> = {
-  WAITING: { color: 'processing', text: '待触发' },
-  RUNNING: { color: 'blue', text: '执行中' },
-  RETRY: { color: 'warning', text: '重试中' },
-  DEAD: { color: 'error', text: '已死' },
-  CANCELLED: { color: 'default', text: '已取消' },
-};
+function handleDetail(row: Recordable<any>) {
+  detailModalApi.setData({ id: row.id });
+  detailModalApi.open();
+}
 
 const STAT_KEYS = [
   { key: 'WAITING', label: '待触发', color: 'text-primary' },
@@ -88,60 +80,6 @@ function buildQuery() {
     timerOnly: false,
   };
 }
-
-const columns: VxeGridProps['columns'] = [
-  {
-    field: 'eventTypeName',
-    minWidth: 120,
-    slots: {
-      default: ({ row }) => row.eventTypeName ?? row.eventType,
-    },
-    title: '事件类型',
-  },
-  { field: 'eventName', minWidth: 140, title: '事件名称' },
-  {
-    field: 'status',
-    minWidth: 100,
-    slots: {
-      default: ({ row }: Recordable<any>) => {
-        const meta = STATUS_META[row.status as string];
-        return meta
-          ? h(Tag, { color: meta.color }, () => meta.text)
-          : (row.status as string);
-      },
-    },
-    title: '状态',
-  },
-  {
-    field: 'nextTriggerAt',
-    minWidth: 170,
-    title: '下次触发',
-    formatter: dateCell,
-  },
-  {
-    field: 'retryCount',
-    minWidth: 120,
-    slots: {
-      default: ({ row }) => `${row.retryCount ?? 0}/${row.maxRetryCount ?? 0}`,
-    },
-    title: '重试',
-  },
-  { field: 'nodeCode', minWidth: 120, title: '事件节点' },
-  { field: 'flowName', minWidth: 140, title: '流程' },
-  {
-    field: 'lastError',
-    minWidth: 220,
-    showOverflow: 'tooltip',
-    title: '最后错误',
-  },
-  {
-    field: 'action',
-    fixed: 'right',
-    slots: { default: 'action' },
-    title: '操作',
-    width: 170,
-  },
-];
 
 const gridOptions = withDefaultVxeGridOptions<Recordable<any>>({
   columns,
@@ -227,14 +165,6 @@ async function handleScan() {
   const count = await eventWaitScanTimers();
   window.message.success(`本次扫描触发 ${count} 条定时事件`);
   await refreshAll();
-}
-
-const detailOpen = ref(false);
-const detail = ref<Recordable<any>>({});
-
-async function handleDetail(row: Recordable<any>) {
-  detail.value = await eventWaitDetail(row.id);
-  detailOpen.value = true;
 }
 
 const canRevive = (row: Recordable<any>) => row.status === 'DEAD';
@@ -347,55 +277,7 @@ onMounted(loadSummary);
       </div>
     </div>
 
-    <Modal
-      v-model:open="detailOpen"
-      :footer="null"
-      title="事件等待详情"
-      width="720px"
-    >
-      <Descriptions :column="2" bordered size="small">
-        <DescriptionsItem label="记录ID">{{ detail.id }}</DescriptionsItem>
-        <DescriptionsItem label="状态">
-          {{ STATUS_META[detail.status as string]?.text ?? detail.status }}
-        </DescriptionsItem>
-        <DescriptionsItem label="事件类型">
-          {{ detail.eventTypeName ?? detail.eventType }}
-        </DescriptionsItem>
-        <DescriptionsItem label="事件名称">{{
-          detail.eventName
-        }}</DescriptionsItem>
-        <DescriptionsItem label="流程">{{ detail.flowName }}</DescriptionsItem>
-        <DescriptionsItem label="事件节点">{{
-          detail.nodeCode
-        }}</DescriptionsItem>
-        <DescriptionsItem label="关联实例">{{
-          detail.instanceId
-        }}</DescriptionsItem>
-        <DescriptionsItem label="业务主键">{{
-          detail.businessId
-        }}</DescriptionsItem>
-        <DescriptionsItem label="触发策略">
-          {{ detail.triggerType }} / {{ detail.triggerInterval }}
-        </DescriptionsItem>
-        <DescriptionsItem label="下次触发">{{
-          formatDateTime(detail.nextTriggerAt) || '-'
-        }}</DescriptionsItem>
-        <DescriptionsItem label="重试次数">
-          {{ detail.retryCount ?? 0 }}/{{ detail.maxRetryCount ?? 0 }}
-        </DescriptionsItem>
-        <DescriptionsItem label="触发次数">
-          {{ detail.repeatCount ?? 0 }}/{{ detail.maxRepeatCount ?? 0 }}
-        </DescriptionsItem>
-        <DescriptionsItem :span="2" label="载荷">
-          <pre class="break-all whitespace-pre-wrap">{{ detail.payload }}</pre>
-        </DescriptionsItem>
-        <DescriptionsItem :span="2" label="最后错误">
-          <pre class="break-all whitespace-pre-wrap">{{
-            detail.lastError
-          }}</pre>
-        </DescriptionsItem>
-      </Descriptions>
-    </Modal>
+    <DetailModal />
     <MessageModal @reload="refreshAll" />
   </Page>
 </template>
