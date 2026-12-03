@@ -26,6 +26,7 @@ using MudAdmin.Modules.DocumentLibrary.Controllers;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
+using MudAdmin.Modules.DocumentLibrary.ReadModels;
 using MudAdmin.Persistence.FreeSql.Persistence.ResourceAuthorization;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -285,7 +286,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var fileStore = new FakeDocumentFileStore();
         var stored = await fileStore.WriteAsync("文档.txt", "text/plain", 5,
             new MemoryStream("hello"u8.ToArray()));
-        await _database.Fsql.Update<Document>().Set(a => a.OssId, stored.OssId)
+        await _database.Fsql.Update<Document>().DisableGlobalFilter().Set(a => a.OssId, stored.OssId)
             .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
         var logs = Substitute.For<IDocumentAccessLogRepository>();
         var handler = new ReadDocumentContentCommandHandler(Repository(), AccessChecker(), logs, fileStore,
@@ -306,6 +307,43 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         Assert.Equal(1, fileStore.ReadCalls);
         await logs.Received(1).AddAsync(Arg.Is<DocumentAccessLog>(log =>
             log.DocumentId == 130 && log.Action == "Preview"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 回收站列表应展示已删除文档且不包含正常文档()
+    {
+        await InsertDocumentAsync(160, ownerId: 1);
+        await InsertDocumentAsync(161, ownerId: 1, deleted: true);
+        var imports = Substitute.For<IDocumentKnowledgeImportReader>();
+        imports.GetByDocumentIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<DocumentKnowledgeImportStatus>>([]));
+        var handler = new GetRecyclePageQueryHandler(_database.Fsql,
+            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), imports,
+            _currentUser);
+
+        var page = await handler.Handle(
+            new GetRecyclePageQuery(new DocumentPageQuery { PageNum = 1, PageSize = 10 }), CancellationToken.None);
+
+        var row = Assert.Single(page.Rows);
+        Assert.Equal(161, row.Id);
+        Assert.True(row.Deleted);
+        Assert.Equal(Now.AddMinutes(-1), row.DeletedTime);
+    }
+
+    [Fact]
+    public async Task 恢复回收站文档应重新变为可见()
+    {
+        await InsertDocumentAsync(170, ownerId: 1, deleted: true);
+        var handler = new RestoreDocumentsCommandHandler(Repository(), AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+
+        Assert.Equal(1, await handler.Handle(new RestoreDocumentsCommand(new DocumentBatchBo { Ids = [170] }),
+            CancellationToken.None));
+
+        var document = await Repository().GetAsync(170);
+        Assert.NotNull(document);
+        Assert.Equal("0", document!.DelFlag);
+        Assert.Null(document.DeletedTime);
     }
 
     [Fact]

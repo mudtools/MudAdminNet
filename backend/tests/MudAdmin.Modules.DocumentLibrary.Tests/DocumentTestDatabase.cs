@@ -7,6 +7,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.DocumentLibrary.Tests;
 
@@ -23,6 +24,8 @@ public sealed class DocumentTestDatabase : IAsyncLifetime
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
+        // 与生产 FreeSqlConfigurator 一致：注册 del_flag 全局过滤器，避免测试掩盖回收站等逻辑删除场景的缺陷。
+        Fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         new DocumentLibraryEntityMappings().Apply(Fsql);
         new SystemEntityMappings().Configure(Fsql);
         Fsql.CodeFirst.SyncStructure<Document>();

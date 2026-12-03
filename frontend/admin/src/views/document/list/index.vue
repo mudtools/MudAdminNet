@@ -40,6 +40,7 @@ import {
   buildCategoryTree,
   categorySelectOptions,
   documentDownloadName,
+  documentFileTypeMeta,
   documentStatusTag,
   errorMessage,
   formatFileSize,
@@ -75,6 +76,7 @@ import { VxeGrid } from 'vxe-table';
 
 import PermissionModalComponent from '../permission/permission-modal.vue';
 import { columns } from './data';
+import DocumentCardActions from './document-card-actions.vue';
 import documentEditModal from './document-edit-modal.vue';
 import documentKnowledgeModal from './document-knowledge-modal.vue';
 import documentMoveModal from './document-move-modal.vue';
@@ -118,6 +120,18 @@ const categoryOptions = computed(() => categorySelectOptions(categories.value));
 const tagOptions = computed(() =>
   tags.value.map((tag) => ({ label: tag.name, value: String(tag.id) })),
 );
+
+/** 卡片操作需要的权限开关，统一透传给操作区组件 */
+const cardPermissions = {
+  canArchive,
+  canDownload,
+  canEdit,
+  canPreview,
+  canPublish,
+  canRemove,
+  canSetPermission,
+  canShare,
+};
 
 // 操作工具栏溢出收纳：空间不足的批量操作收进「更多」下拉
 const batchToolbarRef = ref<HTMLElement>();
@@ -574,6 +588,14 @@ function openKnowledgeImport(documents: DocumentItem[]) {
   documentKnowledgeModalApi.open();
 }
 
+function openCardShare(record: DocumentItem) {
+  openShare([record]);
+}
+
+function openCardKnowledgeImport(record: DocumentItem) {
+  openKnowledgeImport([record]);
+}
+
 function formatTime(value?: null | string) {
   return formatDateTime(value ?? undefined) || '-';
 }
@@ -893,8 +915,21 @@ onMounted(() => {
                         <div class="truncate font-medium" :title="record.name">
                           {{ record.name }}
                         </div>
-                        <div class="text-muted-foreground truncate text-xs">
-                          {{ record.code }}
+                        <div class="mt-1 flex min-w-0 items-center gap-1.5">
+                          <Tag
+                            class="shrink-0 px-1 py-0 font-mono text-[10px] leading-4 font-medium uppercase"
+                            :color="
+                              documentFileTypeMeta(record.fileSuffix).color
+                            "
+                          >
+                            {{ documentFileTypeMeta(record.fileSuffix).label }}
+                          </Tag>
+                          <span
+                            class="text-muted-foreground truncate text-xs"
+                            :title="record.code"
+                          >
+                            {{ record.code }}
+                          </span>
                         </div>
                       </div>
                       <Tag :color="documentStatusTag(record.status).color">
@@ -920,94 +955,27 @@ onMounted(() => {
                       </Tag>
                     </div>
                     <div
-                      class="text-muted-foreground mt-3 grid grid-cols-2 gap-1 text-xs"
+                      class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
                     >
                       <span>大小：{{ formatFileSize(record.fileSize) }}</span>
                       <span
                         >所有者：{{ record.ownerName || record.ownerId }}</span
                       >
-                      <span class="col-span-2">
-                        更新：{{ formatTime(record.updateTime) }}
-                      </span>
+                      <span>更新：{{ formatTime(record.updateTime) }}</span>
                     </div>
-                    <div class="mt-3 flex flex-wrap gap-1 border-t pt-2">
-                      <Button
-                        v-if="canPreview"
-                        size="small"
-                        type="link"
-                        @click="openPreview(record)"
-                      >
-                        预览
-                      </Button>
-                      <Button
-                        v-if="canDownload"
-                        size="small"
-                        type="link"
-                        @click="handleDownload(record)"
-                      >
-                        下载
-                      </Button>
-                      <Button
-                        v-if="canEdit"
-                        size="small"
-                        type="link"
-                        @click="openEdit(record)"
-                      >
-                        编辑
-                      </Button>
-                      <Button
-                        v-if="
-                          record.status === 'Draft' ? canPublish : canArchive
-                        "
-                        size="small"
-                        type="link"
-                        @click="handleStatusAction(record)"
-                      >
-                        {{
-                          record.status === 'Draft'
-                            ? '发布'
-                            : record.status === 'Archived'
-                              ? '重新发布'
-                              : '归档'
-                        }}
-                      </Button>
-                      <Button
-                        v-if="canShare"
-                        size="small"
-                        type="link"
-                        @click="openShare([record])"
-                      >
-                        分享
-                      </Button>
-                      <Button
-                        v-if="canSetPermission"
-                        size="small"
-                        type="link"
-                        @click="openPermission(record)"
-                      >
-                        权限
-                      </Button>
-                      <Button
-                        v-if="canEdit"
-                        size="small"
-                        type="link"
-                        @click="openKnowledgeImport([record])"
-                      >
-                        导入知识库
-                      </Button>
-                      <Popconfirm
-                        title="确认将文档移入回收站？"
-                        @confirm="handleRemove(record)"
-                      >
-                        <Button
-                          v-if="canRemove"
-                          danger
-                          size="small"
-                          type="link"
-                        >
-                          删除
-                        </Button>
-                      </Popconfirm>
+                    <div class="mt-3 border-t pt-2">
+                      <DocumentCardActions
+                        v-bind="cardPermissions"
+                        :record="record"
+                        @download="handleDownload"
+                        @edit="openEdit"
+                        @knowledge="openCardKnowledgeImport"
+                        @permission="openPermission"
+                        @preview="openPreview"
+                        @remove="handleRemove"
+                        @share="openCardShare"
+                        @status="handleStatusAction"
+                      />
                     </div>
                   </Card>
                 </div>

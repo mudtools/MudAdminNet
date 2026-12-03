@@ -23,6 +23,39 @@ export function documentStatusTag(status: string): {
   return meta ?? { color: 'default', label: status || '-' };
 }
 
+const documentFileTypeColors: Record<string, string> = {
+  csv: 'green',
+  doc: 'blue',
+  docx: 'blue',
+  gif: 'cyan',
+  jpeg: 'cyan',
+  jpg: 'cyan',
+  md: 'default',
+  pdf: 'red',
+  png: 'cyan',
+  ppt: 'orange',
+  pptx: 'orange',
+  rar: 'purple',
+  svg: 'cyan',
+  txt: 'default',
+  webp: 'cyan',
+  xls: 'green',
+  xlsx: 'green',
+  zip: 'purple',
+};
+
+/** 文件类型徽标：后缀归一化后按常用办公类型着色，未知类型回落到默认色。 */
+export function documentFileTypeMeta(fileSuffix?: null | string): {
+  color: string;
+  label: string;
+} {
+  const suffix = (fileSuffix ?? '').replace(/^\./, '').trim().toLowerCase();
+  return {
+    color: documentFileTypeColors[suffix] ?? 'default',
+    label: suffix ? suffix.toUpperCase() : 'FILE',
+  };
+}
+
 export function formatFileSize(bytes: number | string): string {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value <= 0) {
