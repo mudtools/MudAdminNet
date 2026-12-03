@@ -3,7 +3,8 @@ import type { ImportMetaEnv } from '@/env';
 import { CLIENT_IDS } from '@mud/foundation';
 
 export const APP_CLIENT_ID = CLIENT_IDS.app;
-export const APP_VERSION = '1.0.0';
+/** 应用版本：构建期由 vite.config.ts 从 package.json 注入，是唯一来源。 */
+export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? '';
 
 export interface MobileAppConfig {
   apiBaseUrl: string;
@@ -19,7 +20,12 @@ export function resolveAppConfig(
   env: ImportMetaEnv,
   mode: string,
 ): MobileAppConfig {
-  const clientVersion = env.VITE_APP_VERSION || APP_VERSION;
+  const clientVersion = APP_VERSION;
+  if (!clientVersion) {
+    throw new Error(
+      '缺少应用版本号：应由 vite.config.ts 从 package.json 注入 VITE_APP_VERSION。',
+    );
+  }
   const environment = env.PROD ? 'prod' : mode === 'test' ? 'test' : 'dev';
   const apiBaseUrl = env.VITE_API_BASE_URL || '';
 

@@ -5,8 +5,8 @@ namespace MudAdmin.Modules.DocumentLibrary.Application;
 /// <summary>上传白名单与服务端 MIME 映射；客户端声明只用于比对，不直接落库或回显。</summary>
 public static class DocumentUploadPolicy
 {
-    private static readonly IReadOnlyDictionary<string, string> MimeByExtension =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> MimeByExtension =
+        new(StringComparer.OrdinalIgnoreCase)
         {
             [".doc"] = "application/msword",
             [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

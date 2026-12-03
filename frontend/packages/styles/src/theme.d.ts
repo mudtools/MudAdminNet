@@ -9,5 +9,6 @@ export declare const brandTokens: {
   purple: string;
   statusPalette: string[];
   success: string;
+  surface: string;
   warning: string;
 };

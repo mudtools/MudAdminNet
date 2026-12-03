@@ -31,6 +31,7 @@ describe('共享品牌令牌', () => {
     expect(brandTokens.primary).toBe('#1677ff');
     expect(brandTokens.primaryHover).toBe('#4096ff');
     expect(brandTokens.gradientEnd).toBe('#4c8dff');
+    expect(brandTokens.surface).toBe('#fff');
   });
 
   it('图表与状态调色板保持原有顺序', () => {

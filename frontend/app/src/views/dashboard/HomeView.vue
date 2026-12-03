@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Cell, CellGroup, Icon, Tag } from '@/adapters/mobile-ui';
 import ErrorState from '@/components/ErrorState.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useAppName } from '@/composables/use-app-name';
 import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import {
@@ -15,12 +16,12 @@ import {
   useSession,
 } from '@/utils/inject';
 import { mapWorkspaceEntries } from '@/workspace/entries';
-import { MOBILE_APP_NAME } from '@mud/core/branding';
 
 const session = useSession();
 const api = useMobileApi();
 const network = useNetwork();
 const events = useAppEventBus();
+const appName = useAppName();
 const loading = ref(false);
 const loaded = ref(false);
 const loadError = ref('');
@@ -102,7 +103,7 @@ onUnmounted(() => {
 
 <template>
   <div class="home-page">
-    <PageHeader :title="MOBILE_APP_NAME" />
+    <PageHeader :title="appName" />
     <header class="hero">
       <div>
         <p>

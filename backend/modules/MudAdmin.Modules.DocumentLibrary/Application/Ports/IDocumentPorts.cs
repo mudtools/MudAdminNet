@@ -46,8 +46,8 @@ public interface IDocumentTagRepository
 {
     Task<(IReadOnlyList<DocumentTag> Rows, int Total)> PageAsync(int pageNum, int pageSize, string? keyword,
         CancellationToken ct = default);
-    Task<DocumentTag?> GetAsync(long id, CancellationToken ct = default);
-    Task<DocumentTag?> GetByNameAsync(string name, CancellationToken ct = default);
+    Task<DocumentTag> GetAsync(long id, CancellationToken ct = default);
+    Task<DocumentTag> GetByNameAsync(string name, CancellationToken ct = default);
     Task AddAsync(DocumentTag tag, CancellationToken ct = default);
     Task<bool> UpdateAsync(DocumentTag tag, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteAsync(DocumentTag tag, CancellationToken ct = default);
@@ -56,8 +56,8 @@ public interface IDocumentTagRepository
 
 public interface IDocumentShareRepository
 {
-    Task<DocumentShare?> GetAsync(long id, CancellationToken ct = default);
-    Task<DocumentShare?> GetByCodeAsync(string code, CancellationToken ct = default);
+    Task<DocumentShare> GetAsync(long id, CancellationToken ct = default);
+    Task<DocumentShare> GetByCodeAsync(string code, CancellationToken ct = default);
     Task AddAsync(DocumentShare share, CancellationToken ct = default);
     Task<bool> UpdateAsync(DocumentShare share, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteAsync(long id, CancellationToken ct = default);

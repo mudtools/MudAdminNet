@@ -2,13 +2,10 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
 
-using FreeSql;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
-using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
@@ -137,7 +134,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
 
     private static IReadOnlySet<string> SplitDomains(string? visibleDomains)
         => string.IsNullOrWhiteSpace(visibleDomains)
-            ? new HashSet<string>(StringComparer.Ordinal) { SysAiAgent.AdminDomain }
+            ? [with(StringComparer.Ordinal), SysAiAgent.AdminDomain]
             : visibleDomains.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToHashSet(StringComparer.Ordinal);
 }

@@ -197,10 +197,10 @@ public sealed class DocumentTagRepository(IFreeSql fsql, TimeProvider timeProvid
         return (rows, checked((int)total));
     }
 
-    public Task<DocumentTag?> GetAsync(long id, CancellationToken ct = default)
+    public Task<DocumentTag> GetAsync(long id, CancellationToken ct = default)
         => fsql.Select<DocumentTag>().Where(a => a.Id == id).FirstAsync(ct);
 
-    public Task<DocumentTag?> GetByNameAsync(string name, CancellationToken ct = default)
+    public Task<DocumentTag> GetByNameAsync(string name, CancellationToken ct = default)
         => fsql.Select<DocumentTag>().Where(a => a.Name == name).FirstAsync(ct);
 
     public async Task AddAsync(DocumentTag tag, CancellationToken ct = default)
@@ -232,10 +232,10 @@ public sealed class DocumentTagRepository(IFreeSql fsql, TimeProvider timeProvid
 
 public sealed class DocumentShareRepository(IFreeSql fsql, TimeProvider timeProvider) : IDocumentShareRepository
 {
-    public Task<DocumentShare?> GetAsync(long id, CancellationToken ct = default)
+    public Task<DocumentShare> GetAsync(long id, CancellationToken ct = default)
         => fsql.Select<DocumentShare>().Where(a => a.Id == id).FirstAsync(ct);
 
-    public Task<DocumentShare?> GetByCodeAsync(string code, CancellationToken ct = default)
+    public Task<DocumentShare> GetByCodeAsync(string code, CancellationToken ct = default)
         => fsql.Select<DocumentShare>().Where(a => a.ShareCode == code).FirstAsync(ct);
 
     public async Task AddAsync(DocumentShare share, CancellationToken ct = default)
