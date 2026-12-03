@@ -40,6 +40,7 @@ import {
   buildCategoryTree,
   categorySelectOptions,
   documentDownloadName,
+  documentFileTypeMeta,
   documentStatusTag,
   errorMessage,
   formatFileSize,
@@ -914,8 +915,21 @@ onMounted(() => {
                         <div class="truncate font-medium" :title="record.name">
                           {{ record.name }}
                         </div>
-                        <div class="text-muted-foreground truncate text-xs">
-                          {{ record.code }}
+                        <div class="mt-1 flex min-w-0 items-center gap-1.5">
+                          <Tag
+                            class="shrink-0 px-1 py-0 font-mono text-[10px] leading-4 font-medium uppercase"
+                            :color="
+                              documentFileTypeMeta(record.fileSuffix).color
+                            "
+                          >
+                            {{ documentFileTypeMeta(record.fileSuffix).label }}
+                          </Tag>
+                          <span
+                            class="text-muted-foreground truncate text-xs"
+                            :title="record.code"
+                          >
+                            {{ record.code }}
+                          </span>
                         </div>
                       </div>
                       <Tag :color="documentStatusTag(record.status).color">

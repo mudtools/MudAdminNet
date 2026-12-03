@@ -6,6 +6,7 @@ import {
   buildCategoryTree,
   categorySelectOptions,
   documentDownloadName,
+  documentFileTypeMeta,
   documentPreviewHeaderInfo,
   documentStatusTag,
   flattenCategories,
@@ -145,6 +146,33 @@ describe('展示辅助函数', () => {
     expect(documentDownloadName('合同', '.docx')).toBe('合同.docx');
     expect(documentDownloadName('合同.docx', '.DOCX')).toBe('合同.docx');
     expect(documentDownloadName('合同', '')).toBe('合同');
+  });
+
+  it('文件类型徽标归一化后缀并按类型着色', () => {
+    expect(documentFileTypeMeta('.PDF')).toEqual({
+      color: 'red',
+      label: 'PDF',
+    });
+    expect(documentFileTypeMeta('.Docx')).toEqual({
+      color: 'blue',
+      label: 'DOCX',
+    });
+    expect(documentFileTypeMeta('xlsx')).toEqual({
+      color: 'green',
+      label: 'XLSX',
+    });
+    expect(documentFileTypeMeta('log')).toEqual({
+      color: 'default',
+      label: 'LOG',
+    });
+    expect(documentFileTypeMeta('')).toEqual({
+      color: 'default',
+      label: 'FILE',
+    });
+    expect(documentFileTypeMeta(null)).toEqual({
+      color: 'default',
+      label: 'FILE',
+    });
   });
 
   it('预览标题栏信息拼接类型与体积', () => {
