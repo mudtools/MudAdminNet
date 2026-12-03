@@ -204,12 +204,13 @@ function handleMoreClick({ key }: { key: number | string }) {
         {{ action.label }}
       </Button>
     </template>
-    <Dropdown
-      v-if="overflowActions.length"
-      :menu="{ items: moreMenuItems, onClick: handleMoreClick }"
-      :trigger="['click']"
-    >
-      <Button size="small" type="link" :icon="h(MoreOutlined)">更多</Button>
-    </Dropdown>
+    <span v-if="overflowActions.length" class="ml-auto shrink-0">
+      <Dropdown
+        :menu="{ items: moreMenuItems, onClick: handleMoreClick }"
+        :trigger="['click']"
+      >
+        <Button size="small" type="link" :icon="h(MoreOutlined)">更多</Button>
+      </Dropdown>
+    </span>
   </div>
 </template>
