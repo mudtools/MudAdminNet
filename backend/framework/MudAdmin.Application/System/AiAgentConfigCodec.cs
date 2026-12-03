@@ -197,12 +197,23 @@ internal static class AiAgentConfigCodec
         {
             throw new ServiceException("无命中回复不能超过 2000 个字符");
         }
+        var rerankModelKey = knowledge.RerankModelKey?.Trim();
+        if (string.IsNullOrEmpty(rerankModelKey))
+        {
+            rerankModelKey = null;
+        }
+        else
+        {
+            // 只校验标识格式；模型是否存在/类型是否为 Rerank 由检索期裁决并降级。
+            SysAiModel.ValidateModelKey(rerankModelKey);
+        }
 
         return knowledge with
         {
             Recall = recall,
             NoHitReply = string.IsNullOrWhiteSpace(knowledge.NoHitReply) ? null : knowledge.NoHitReply,
-            Ids = ids.Length == 0 ? null : ids
+            Ids = ids.Length == 0 ? null : ids,
+            RerankModelKey = rerankModelKey
         };
     }
 

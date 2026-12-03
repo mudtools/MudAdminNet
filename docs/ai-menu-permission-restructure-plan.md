@@ -270,7 +270,7 @@ Remove-Item Env:\MUDADMIN_CONTRACT_UPDATE
 | 运行 | `Mode`（当前仅 `single`） / `ModelKey` | 模型下拉取 `aiModelList`（仅启用项），空则提示"先在 AI 模型中启用模型" |
 | 提示词 | `Prompt.PromptKey` / `Prompt.Version` | 下拉取 `aiPromptList` |
 | 采样参数 | `Temperature` / `TopP` / `MaxOutputTokens` | 留空 = 用模型默认 |
-| 知识召回 | `Recall` / `TopK` / `Threshold` / `RerankModelKey` / `NoHitReply` | **`Ids` 禁用**（无知识库模块，见 §8-1） |
+| 知识召回 | `Recall` / `TopK` / `Threshold` / `NoHitReply` / `RerankModelKey` / `Ids` | `Ids` 仅用于草稿入参，知识引用以关系表为唯一真相；`RerankModelKey` 仅可从 Rerank 类型模型中选择，留空 = 不重排 |
 | 技能 | `Skills.ToolNames`（多选，取 `/ai/tool/list`）/ `McpServerIds`（只读展示 `Ai:McpServers` 已配置项） | 授权由"工具授权"页承担 |
 | 编排预算 | `Orchestration.MaxMessages` / `MaxContextChars` | 后端校验上下文字符 1000–1000000 |
 | 交互增强 | `Basic.OpenScript` / `OpenQuestions` / `Commands` / `QuestionRecommend` / `BackgroundImg` / `WebSearch` | |
@@ -399,7 +399,7 @@ pnpm generate-offline-icons
 
 | # | 风险/约束 | 影响 | 处置 |
 | --- | --- | --- | --- |
-| 1 | **无知识库模块**：`AgentKnowledgeRef.KnowledgeId` 指向尚未交付的 `Modules.AiKnowledge` | 智能体页的知识召回只能配阈值/TopK，`Ids` 无法选 | 编辑器禁用 `Ids` 并给出显式说明；不伪造知识库选择器 |
+| 1 | ~~无知识库模块~~ 已交付：`Modules.AiKnowledge` 提供知识库与关系表，`Ids` 可作为草稿入参 | 知识召回可选知识库；`RerankModelKey` 仅在配置 Rerank 类型模型后生效 | 知识库按资源授权过滤；重排模型缺失/调用失败时降级为融合原顺序 |
 | 2 | **已发布智能体仅在 `ModelKey` 处于启用模型列表时对助手可见**（`AiRuntimeSupport.cs:59-63` 用启用模型集合过滤 `agents`） | 管理员发布成功但助手下拉看不到，无从排查 | 发布前校验模型启用态；列表页对"模型已停用"的智能体加警示标签 |
 | 3 | 运行时仅支持 `Mode = single`（`AiAgentConfigCodec.cs:56-58` 非 `single` 直接抛异常） | 页面若暴露模式切换会 100% 失败 | 模式下拉锁定 `single`，置灰并说明 |
 | 4 | 版本 `ConfigJson` 只读，无"从历史版本回滚为草稿"端点 | 版本历史是审计视图，不是回滚开关 | 页面不提供回滚按钮；如需回滚另立需求（涉及新命令） |

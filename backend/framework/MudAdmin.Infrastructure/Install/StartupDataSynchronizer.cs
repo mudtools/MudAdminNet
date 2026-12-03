@@ -170,6 +170,14 @@ public sealed partial class StartupDataSynchronizer(
             fsql.CodeFirst.SyncStructure<SysAiAgentMcpRef>();
             await scope.ServiceProvider.GetRequiredService<IAiAgentMcpStore>()
                 .EnsureSchemaAsync(ct);
+
+            // 关键词全文索引（SQLite FTS5 / PostgreSQL pg_trgm）：与种子补种同时机创建，失败只告警；
+            // 查询侧会回退 LIKE，因此这里不把失败计入同步结果。
+            var searchIndexInitializer = scope.ServiceProvider.GetService<IAiKnowledgeSearchIndexInitializer>();
+            if (searchIndexInitializer is not null)
+            {
+                await searchIndexInitializer.EnsureAsync(ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

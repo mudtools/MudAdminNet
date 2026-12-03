@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using NSubstitute;
@@ -11,10 +13,13 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests;
@@ -28,6 +33,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_ai_retrieval_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
     private readonly BuiltInVectorStore _vectorStore;
+    private readonly IRerankClient _rerank = Substitute.For<IRerankClient>();
 
     public AiKnowledgeRetrievalSqliteTests()
     {
@@ -43,6 +49,9 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         _fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         _vectorStore = new BuiltInVectorStore(_fsql,
             Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }));
+        // 与宿主启动期一致：先建 FTS5 表与触发器，随后插入的分段由触发器同步索引。
+        new AiKnowledgeSearchIndexInitializer(_fsql, Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeSearchIndexInitializer>.Instance).EnsureAsync().GetAwaiter().GetResult();
     }
 
     public void Dispose()
@@ -121,6 +130,112 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 无授权用户不应检索到他人知识库()
+    {
+        await SeedReadyDocumentAsync();
+
+        var result = await CreateRetriever(userId: 8).RetrieveAsync(Request(threshold: 0.1));
+
+        Assert.Empty(result.ContextMessages);
+        Assert.Empty(result.Citations);
+    }
+
+    [Fact]
+    public async Task 资源授权用户应可检索非本人知识库()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Insert(new ResourceGrant
+        {
+            ResourceType = AiKnowledgeResourceAccess.ResourceType,
+            ResourceId = KnowledgeId,
+            SubjectType = ResourceGrantSubjects.User,
+            SubjectId = 8,
+            Actions = AiKnowledgeResourceAccess.ReadBit
+        }).ExecuteAffrowsAsync();
+
+        var result = await CreateRetriever(userId: 8).RetrieveAsync(Request(threshold: 0.1));
+
+        Assert.Single(result.Citations);
+        Assert.Contains("第一段", result.ContextMessages[0].Content);
+    }
+
+    [Fact]
+    public async Task 混合检索应召回到向量阈值之外的关键词分段()
+    {
+        await SeedReadyDocumentAsync();
+
+        var hybrid = await CreateRetriever().RetrieveAsync(Request(threshold: 0.5, question: "第二段"));
+        Assert.Contains(hybrid.Citations, a => a.ChunkId == 301);
+        Assert.Contains("第二段", hybrid.ContextMessages[0].Content);
+
+        var vectorOnly = await CreateRetriever(options: new AiRagOptions { HybridSearchEnabled = false })
+            .RetrieveAsync(Request(threshold: 0.5, question: "第二段"));
+        Assert.DoesNotContain(vectorOnly.Citations, a => a.ChunkId == 301);
+    }
+
+    [Fact]
+    public async Task 关键词通道强制LIKE时仍应与向量融合()
+    {
+        await SeedReadyDocumentAsync();
+
+        var result = await CreateRetriever(options: new AiRagOptions
+            {
+                HybridSearchMode = AiRagOptions.HybridSearchModeLike
+            })
+            .RetrieveAsync(Request(threshold: 0.5, question: "第二段"));
+
+        Assert.Contains(result.Citations, a => a.ChunkId == 301);
+        Assert.Contains("第二段", result.ContextMessages[0].Content);
+    }
+
+    [Fact]
+    public async Task 配置重排模型应按重排分数排序()
+    {
+        await SeedReadyDocumentAsync();
+        _rerank.RerankAsync("rerank", "问题", Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new AiRerankResult([new AiRerankItem(1, 0.9), new AiRerankItem(0, 0.1)]));
+
+        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
+
+        Assert.Equal(2, result.Citations.Count);
+        Assert.Equal(301, result.Citations[0].ChunkId);
+        Assert.Equal(0.9, result.Citations[0].Score, 6);
+        Assert.Equal(300, result.Citations[1].ChunkId);
+        await _rerank.Received(1).RerankAsync("rerank", "问题", Arg.Any<IReadOnlyList<string>>(),
+            Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 重排调用失败应降级为融合原顺序()
+    {
+        await SeedReadyDocumentAsync();
+        _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<AiRerankResult>(new ServiceException("重排服务不可用")));
+
+        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
+
+        Assert.Equal(2, result.Citations.Count);
+        Assert.Equal(300, result.Citations[0].ChunkId);
+    }
+
+    [Fact]
+    public async Task 未配置重排模型或关闭重排开关不应调用重排()
+    {
+        await SeedReadyDocumentAsync();
+
+        await CreateRetriever().RetrieveAsync(Request(threshold: 0));
+        await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+
+        await CreateRetriever(options: new AiRagOptions { RerankEnabled = false })
+            .RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
+        await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 历史引用应校验发布版本知识绑定文档状态和知识库状态()
     {
         await SeedReadyDocumentAsync();
@@ -151,7 +266,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             [citation with { DocumentId = DocumentId + 1 }]));
     }
 
-    private AiKnowledgeRetriever CreateRetriever()
+    private AiKnowledgeRetriever CreateRetriever(long userId = 7, AiRagOptions? options = null)
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
@@ -168,18 +283,21 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
                     : new float[] { 1, 0 };
                 return new AiEmbeddingResult(ModelKey, 2, [vector]);
             });
-        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System,
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(),
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
+        var currentUser = new FixedAiUser(userId);
+        var accessGuard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System, currentUser, accessGuard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(options ?? new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
-        return new AiKnowledgeRetriever(repository, catalog, models, embeddings, resolver,
-            Options.Create(new AiRagOptions()));
+        return new AiKnowledgeRetriever(repository, catalog, models, embeddings, _rerank, resolver, accessGuard,
+            Options.Create(options ?? new AiRagOptions()), Substitute.For<ILogger<AiKnowledgeRetriever>>());
     }
 
     private static AiKnowledgeRetrievalRequest Request(double threshold, int maxContextChars = 24_000,
-        string question = "问题")
-        => new(7, 100, 200, question, [KnowledgeId], new AiAgentKnowledgeConfig(Threshold: threshold), maxContextChars);
+        string question = "问题", string? rerankModelKey = null)
+        => new(7, 100, 200, question, [KnowledgeId],
+            new AiAgentKnowledgeConfig(Threshold: threshold, RerankModelKey: rerankModelKey), maxContextChars);
 
     private async Task SeedReadyDocumentAsync()
     {

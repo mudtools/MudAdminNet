@@ -59,6 +59,7 @@ public sealed class AiAgentConfigSchemaTests
         Assert.Equal(100, knowledge.GetProperty("ids").GetProperty("maxItems").GetInt32());
         Assert.Equal(50, knowledge.GetProperty("topK").GetProperty("maximum").GetInt32());
         Assert.Equal(2_000, knowledge.GetProperty("noHitReply").GetProperty("maxLength").GetInt32());
+        Assert.Equal(50, knowledge.GetProperty("rerankModelKey").GetProperty("maxLength").GetInt32());
         Assert.Equal(200, orchestration.GetProperty("maxMessages").GetProperty("maximum").GetInt32());
         Assert.Equal(1_000_000, orchestration.GetProperty("maxContextChars").GetProperty("maximum").GetInt32());
         Assert.Equal(2_000, basic.GetProperty("openScript").GetProperty("maxLength").GetInt32());
@@ -99,6 +100,14 @@ public sealed class AiAgentConfigSchemaTests
         });
         AssertValid(config with
         {
+            Knowledge = config.Knowledge! with { RerankModelKey = " rerank-main " }
+        });
+        AssertInvalid(config with
+        {
+            Knowledge = config.Knowledge! with { RerankModelKey = "Rerank Main" }
+        });
+        AssertValid(config with
+        {
             Skills = config.Skills! with { McpServerIds = ["2", "1", "2"] }
         });
         AssertInvalid(config with
@@ -129,7 +138,6 @@ public sealed class AiAgentConfigSchemaTests
         CollectNames(AiAgentConfigSchema.Create(), names);
 
         Assert.DoesNotContain("webSearch", names);
-        Assert.DoesNotContain("rerankModelKey", names);
         Assert.DoesNotContain("multiAgent", names);
     }
 

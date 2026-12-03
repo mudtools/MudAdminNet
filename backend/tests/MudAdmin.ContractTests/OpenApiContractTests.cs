@@ -116,7 +116,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
         Assert.NotNull(agentOption);
         Assert.NotNull(runtime);
         Assert.Null(basic["webSearch"]);
-        Assert.Null(knowledge["rerankModelKey"]);
+        Assert.NotNull(knowledge["rerankModelKey"]);
         Assert.Null(runtime["multiAgent"]);
         Assert.NotNull(agentOption["basic"]);
     }

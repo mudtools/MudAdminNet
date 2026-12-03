@@ -325,8 +325,10 @@ public sealed class ConfigConsistencyValidatorTests
 
         Assert.NotEmpty(apiValues);
         Assert.Equal(apiValues, workerValues);
-        Assert.False(api.GetValue("Encryption:Enabled", false));
-        Assert.False(worker.GetValue("Encryption:Enabled", false));
+        // 共享配置刻意开启字段加密（BASE64 仅开发默认算法，生产由 Password 覆盖）；
+        // 本用例只验证两宿主读到同一份配置，不应把"是否开启"固化成 false。
+        Assert.True(api.GetValue("Encryption:Enabled", false));
+        Assert.True(worker.GetValue("Encryption:Enabled", false));
     }
 
     [Fact]

@@ -22,7 +22,7 @@
 1. **阻塞不是一个，是三个**：`[ClientAccess]`（控制器）→ `ClientIdCheckMiddleware` 的 `access_path` 白名单（客户端种子）→ 附件上传端点（`/resource/oss/upload` 仍是 admin/pc + `system:oss:upload`）。业务端要跑通必须三层同时改。
 2. **智能体分端必须"双点校验"**：列表过滤只影响可见性，必须在 `MafAiChatClient.ResolvePublishedAgentAsync` 同时校验当前端，否则直传 `agentId` 即越权。
 3. **域来源唯一合法实现**：`ICurrentUser.ClientId` → `IClientPolicyReader.GetAsync` → `ClientPolicy.Domain`（`GetRoutersQueryHandler` 已是此口径）。新增 `ICurrentClientDomain` 端口放在 `Api.Contracts`，实现放 `Persistence.FreeSql`；**不要**给 `IClientInfo` 加同步 `Domain` 属性（会引入"同步属性触发异步查库"的坏味道）。
-4. **D3 重定性**：知识库检索**不存在**行级数据权限模型（知识库/文档是治理侧资产，无 owner/部门列），谈不上"越权检索他人数据"；真实缺口是**内置只读工具**（部门树/用户搜索）未叠加数据范围，以及 `AiKnowledgeRetriever` 收了 `UserId` 却完全不用。按 "P2 安全加固" 处理，不作为上线阻塞。
+4. **D3 修订**：知识库**不是**无权限的公共资产，已按“所有者 + `sys_resource_grant` 资源授权”模型治理，原“知识库/文档无 owner、谈不上越权”的表述作废。知识库实时检索现已按 `ReadBit` 过滤知识库并在源头裁剪上下文与引用，遗留缺口只剩**内置只读工具**（部门树/用户搜索）未叠加数据范围。按 "P2 安全加固" 处理，不作为上线阻塞。
 5. **改名不改路径/权限码**：`ai/assistant/index` 与 `ai:chat:use` 保持不变（改路径要动菜单 `component`、路由映射、`check-api-drift` 白名单，收益为负）。
 6. **前端复用形态定稿**：`@mud/ai` 只导出**视图与视图级 composable**，不导出 `Page` 外壳、不读 `@/`、不读 `import.meta.env`、不碰 `window.*` 全局；平台差异（页面外壳、权限判定、确认弹窗、上传实现）通过 `props`/`provide` 注入。`@mud/core/ai` 只放无 UI 的状态机与 HTTP client。
 
@@ -127,7 +127,7 @@
 | **D1c** | 阻塞 P0 | 业务端无法上传对话附件 | 附件能力在业务端完全不可用 | `SysOssController.cs:54-57`（admin/pc + `system:oss:upload`）；`use-ai-attachments.ts:135` 固定调 OSS |
 | **D2a** | 治理 P1 | 智能体无"适用端" | 业务端可见治理类智能体，体验混乱 | `SysAiAgent.cs:12-36`、`AiAgentRuntimeReader.cs:32-63` |
 | **D2b** | 安全 P1 | 对话执行侧不校验智能体受众 | 直传 `agentId` 可越权使用未对外开放的智能体（**v1.0 遗漏**） | `MafAiChatClient.cs:525-536` |
-| **D3** | 加固 P2 | 内置只读工具未叠加数据范围；知识库检索丢弃 `UserId` | 授予工具的业务角色可枚举全量部门/用户 | `AiBusinessToolService.cs:30-57`、`AiKnowledgeRetriever.cs:20-39` |
+| **D3** | 加固 P2 | 内置只读工具未叠加数据范围（知识库检索已按资源授权过滤，原“丢弃 `UserId`”缺陷已修复） | 授予工具的业务角色可枚举全量部门/用户 | `AiBusinessToolService.cs:30-57` |
 | **D4** | 概念 P2 | "AI 助手"既是页面名又指角色 | 多端命名不一致 | `InstallSeedData.cs:176`、`chat-header.vue:71`、两控制器 `[OperLog("AI 助手"...)]` |
 | **D5** | 可复用 P2 | hooks 耦合 admin；UI 强绑 antdv、`@/`、`Page`、`window.modal` | 三端重复实现，修一处不同步 | `use-ai-chat.ts:16-19`、`index.vue:13-16,237`、`use-ai-attachments.ts:5` |
 | **D6** | 门禁 P2 | 新共享包未纳入边界/纯净度/查重门禁 | 复用包一旦进仓即可能被 APP 越界引用 | `check-boundaries.mjs:8-14,155-185` |

@@ -51,12 +51,14 @@ public static class AiKnowledgeModule
         services.AddScoped<IKnowledgeRetriever, AiKnowledgeRetriever>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
         services.AddScoped<IAiKnowledgeRepository, AiKnowledgeRepository>();
+        services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
         services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();
         services.AddScoped<IAiKnowledgeCatalog, AiKnowledgeCatalog>();
         services.AddScoped<IAiKnowledgeAccessGuard, AiKnowledgeAccessGuard>();
         services.AddSingleton(AiKnowledgeResourceAccess.Descriptor);
         services.AddScoped<IDocumentKnowledgeImportReader, AiKnowledgeDocumentImportReader>();
         services.AddScoped<IDocumentKnowledgeReferenceReader, AiKnowledgeDocumentReferenceReader>();
+        services.AddScoped<IDocumentKnowledgeImportAuthorizer, AiKnowledgeDocumentImportAuthorizer>();
         return services;
     }
 }

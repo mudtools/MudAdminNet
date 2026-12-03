@@ -53,6 +53,8 @@ type FormData = {
   questionRecommendEnabled: boolean;
   questionRecommendPrompt: string;
   recall: string;
+  /** 重排模型标识；空 = 不启用重排，直接使用融合顺序 */
+  rerankModelKey: string;
   status: string;
   temperature: null | number;
   threshold: number;
@@ -96,6 +98,7 @@ function getDefaultValues(): FormData {
     knowledgeIds: [],
     mcpServerIds: [],
     recall: 'auto',
+    rerankModelKey: '',
     topK: 5,
     threshold: 0.2,
     noHitReply: '',
@@ -123,6 +126,8 @@ const assetVersion = ref<number>();
 
 const knowledgeAssets = ref<{ id: ID; name: string }[]>([]);
 const modelOptions = ref<{ label: string; value: string }[]>([]);
+/** 仅 Rerank 类型模型可作为重排模型；与对话模型下拉互不影响 */
+const rerankModelOptions = ref<{ label: string; value: string }[]>([]);
 const promptOptions = ref<{ label: string; value: string }[]>([]);
 const toolOptions = ref<{ label: string; value: string }[]>([]);
 const mcpServers = ref<{ endpoint: string; id: ID; name: string }[]>([]);
@@ -181,6 +186,16 @@ const recallOptions = computed(() =>
     schemaProperty('knowledge', 'recall')?.enum ?? ['auto', 'always', 'off']
   ).map((value) => ({ label: String(value), value: String(value) })),
 );
+
+/** 已保存但当前不可用的重排模型保留为占位，避免编辑时被静默清空 */
+const rerankOptions = computed(() => {
+  const options = [...rerankModelOptions.value];
+  const key = formData.value.rerankModelKey;
+  if (key && !options.some((item) => item.value === key)) {
+    options.push({ label: `模型 ${key}（不可用）`, value: key });
+  }
+  return options;
+});
 
 const topPMin = computed(
   () =>
@@ -297,6 +312,12 @@ async function loadOptions() {
       label: `${item.displayName}（${item.modelKey}）`,
       value: item.modelKey,
     }));
+    rerankModelOptions.value = (models.value?.rows ?? [])
+      .filter((item) => item.modelType === 'Rerank')
+      .map((item) => ({
+        label: `${item.displayName}（${item.modelKey}）`,
+        value: item.modelKey,
+      }));
   }
   if (prompts.status === 'fulfilled') {
     promptOptions.value = (prompts.value?.rows ?? []).map((item) => ({
@@ -375,6 +396,7 @@ function applyConfig(
     knowledgeIds: knowledgeIds ?? config.knowledge?.ids ?? [],
     mcpServerIds: mcpServerIds ?? config.skills?.mcpServerIds ?? [],
     recall: config.knowledge?.recall ?? defaults.recall,
+    rerankModelKey: config.knowledge?.rerankModelKey ?? '',
     topK: config.knowledge?.topK ?? defaults.topK,
     threshold: config.knowledge?.threshold ?? defaults.threshold,
     noHitReply: config.knowledge?.noHitReply ?? '',
@@ -416,6 +438,7 @@ function buildConfig(): AiAgentDraftConfig {
       topK: data.topK,
       threshold: data.threshold,
       noHitReply: data.noHitReply.trim() || null,
+      rerankModelKey: data.rerankModelKey.trim() || null,
       ids: data.knowledgeIds,
     },
     skills: {
@@ -684,6 +707,19 @@ async function handleConfirm() {
       </FormItem>
       <FormItem label="召回策略" name="recall">
         <FormSelect v-model:value="formData.recall" :options="recallOptions" />
+      </FormItem>
+      <FormItem
+        label="重排模型"
+        name="rerankModelKey"
+        extra="仅可选择 Rerank 类型模型；留空表示按融合顺序直接返回"
+      >
+        <FormSelect
+          v-model:value="formData.rerankModelKey"
+          :options="rerankOptions"
+          allow-clear
+          placeholder="不启用重排"
+          show-search
+        />
       </FormItem>
       <FormItem label="Top K" name="topK">
         <FormInputNumber

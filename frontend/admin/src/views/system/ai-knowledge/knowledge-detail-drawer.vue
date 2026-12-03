@@ -285,6 +285,8 @@ watch(
       timer = undefined;
     }
     if (!open) {
+      grantsConfig.value = null;
+      grantsError.value = '';
       return;
     }
     await load();
@@ -322,7 +324,7 @@ onBeforeUnmount(() => {
         :custom-request="handleUpload"
         :disabled="uploading"
         :show-upload-list="false"
-        accept=".txt,.md,.markdown,.pdf,.docx"
+        accept=".txt,.md,.markdown,.csv,.json,.log,.xml,.yaml,.yml,.pdf,.docx,.xlsx"
       >
         <Button type="primary" :loading="uploading">上传文档</Button>
       </Upload>

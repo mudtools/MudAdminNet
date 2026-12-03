@@ -633,6 +633,7 @@ public sealed class ReadDocumentBatchCommandHandler(
 public sealed class ImportDocumentToKnowledgeCommandHandler(
     IDocumentRepository repository,
     IDocumentAccessChecker accessChecker,
+    IDocumentKnowledgeImportAuthorizer knowledgeImportAuthorizer,
     ICurrentUser currentUser) : ICommandHandler<ImportDocumentToKnowledgeCommand, long>
 {
     public async ValueTask<long> Handle(ImportDocumentToKnowledgeCommand command, CancellationToken cancellationToken)
@@ -642,6 +643,8 @@ public sealed class ImportDocumentToKnowledgeCommandHandler(
         var document = await repository.GetForUpdateAsync(command.DocumentId, ct: cancellationToken)
                      ?? throw new ServiceException("文档不存在");
         await accessChecker.CheckAsync(user, document.Id, DocumentActions.Edit, ct: cancellationToken);
+        // 文档编辑权只覆盖源文档；目标知识库必须逐个通过 edit 授权校验。
+        await knowledgeImportAuthorizer.EnsureCanImportAsync(command.KnowledgeIds, cancellationToken);
         document.RequestKnowledgeImport(command.KnowledgeIds, user.UserId!.Value);
         AggregateEvents.MarkSaved(document);
         return document.Id;

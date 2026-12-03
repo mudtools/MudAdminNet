@@ -69,7 +69,7 @@ const modelTypeHint = computed(() => {
       return 'Embedding 用于知识库向量化，必须填写输出维度；不参与对话候选。';
     }
     case 'Rerank': {
-      return 'Rerank 用于检索结果重排，不参与对话候选，也不需要 Chat 采样参数。';
+      return 'Rerank 用于知识检索结果重排，需提供兼容 POST /rerank 的端点；不进入对话候选。';
     }
     default: {
       return 'Chat 用于对话；每种类型最多一个默认模型，设默认会替换同类型原默认模型。';
@@ -714,7 +714,9 @@ async function handleClosed() {
         />
       </FormItem>
       <div v-else class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        Rerank 模型仅需配置端点、上游模型名与密钥。
+        Rerank 模型需提供兼容 POST /rerank
+        的端点、上游模型名与密钥；在智能体「知识召回」中选择后生效，
+        未配置或调用失败时自动降级为融合原顺序。
       </div>
 
       <Divider>治理策略</Divider>
