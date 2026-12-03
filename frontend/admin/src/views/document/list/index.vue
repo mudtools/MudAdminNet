@@ -78,6 +78,7 @@ import PermissionModalComponent from '../permission/permission-modal.vue';
 import { columns } from './data';
 import DocumentCardActions from './document-card-actions.vue';
 import documentEditModal from './document-edit-modal.vue';
+import DocumentFileBadge from './document-file-badge.vue';
 import documentKnowledgeModal from './document-knowledge-modal.vue';
 import documentMoveModal from './document-move-modal.vue';
 import documentPreviewModal from './document-preview-modal.vue';
@@ -896,7 +897,7 @@ onMounted(() => {
                   <Card
                     v-for="record in cardRows"
                     :key="record.id"
-                    class="relative overflow-hidden"
+                    class="group relative overflow-hidden"
                     size="small"
                     :class="
                       selectedKeys.includes(String(record.id))
@@ -904,15 +905,15 @@ onMounted(() => {
                         : ''
                     "
                   >
-                    <!-- 按文件类型着色的角落光晕，纯装饰，不参与交互与读屏 -->
+                    <!-- 按文件类型着色的角落光晕：悬停时放大，纯装饰，不参与交互与读屏 -->
                     <span
                       aria-hidden="true"
-                      class="pointer-events-none absolute -top-12 -right-12 size-32 rounded-full"
+                      class="pointer-events-none absolute -top-12 -right-12 size-32 rounded-full transition-transform duration-500 group-hover:scale-150 motion-reduce:transition-none"
                       :class="documentFileTypeMeta(record.fileSuffix).surface"
                     ></span>
                     <span
                       aria-hidden="true"
-                      class="pointer-events-none absolute -top-5 -right-5 size-16 rounded-full"
+                      class="pointer-events-none absolute -top-5 -right-5 size-16 rounded-full transition-transform delay-75 duration-500 group-hover:scale-125 motion-reduce:transition-none"
                       :class="documentFileTypeMeta(record.fileSuffix).surface"
                     ></span>
                     <div class="relative z-10">
@@ -934,32 +935,32 @@ onMounted(() => {
                           >
                             {{ record.name }}
                           </div>
-                          <div class="mt-1 flex min-w-0 items-center gap-1.5">
-                            <Tag
-                              class="shrink-0 px-1 py-0 font-mono text-[10px] leading-4 font-medium uppercase"
-                              :color="
-                                documentFileTypeMeta(record.fileSuffix).color
-                              "
+                          <div
+                            class="mt-1 flex min-w-0 items-center gap-1.5 text-xs"
+                          >
+                            <span
+                              class="text-muted-foreground shrink-0 font-mono font-medium uppercase"
                             >
                               {{
                                 documentFileTypeMeta(record.fileSuffix).label
                               }}
-                            </Tag>
+                            </span>
                             <span
-                              class="text-muted-foreground truncate text-xs"
+                              class="text-muted-foreground truncate"
                               :title="record.code"
                             >
                               {{ record.code }}
                             </span>
                           </div>
                         </div>
-                        <Tag :color="documentStatusTag(record.status).color">
-                          {{ documentStatusTag(record.status).label }}
-                        </Tag>
+                        <DocumentFileBadge :file-suffix="record.fileSuffix" />
                       </div>
                       <div
                         class="mt-3 flex flex-wrap items-center gap-2 text-xs"
                       >
+                        <Tag :color="documentStatusTag(record.status).color">
+                          {{ documentStatusTag(record.status).label }}
+                        </Tag>
                         <Tag>{{ record.categoryName || '未分类' }}</Tag>
                         <Tag
                           v-for="tag in record.tags || []"
