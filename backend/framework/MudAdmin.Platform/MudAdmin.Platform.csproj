@@ -34,6 +34,8 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
     <PackageReference Include="Mediator.Abstractions" />
+    <!-- FreeSql 仅用于加密字段 AOP（FreeSql.Aop）与 Quartz AdoStore 建表自愈（FreeSqlBuilder）；
+         操作/登录/调度日志等系统表读写一律经 Persistence 端口，不得在此新增直写。 -->
     <PackageReference Include="FreeSql" />
   </ItemGroup>
 

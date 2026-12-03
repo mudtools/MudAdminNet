@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Scheduling;
@@ -92,6 +93,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ILoginUserStore, LoginUserStore>();
         services.AddScoped<ITranslationLookupStore, TranslationLookupStore>();
         services.AddScoped<IMonitorCleanupStore, MonitorCleanupStore>();
+        // 系统日志落库端口（操作/登录/调度）：Platform 消费者不再直写 sys_* 表
+        services.AddScoped<IMonitorLogStore, MonitorLogStore>();
         // 当前请求的客户端域（admin/biz/app）：AI 智能体适用端过滤与执行校验的唯一来源
         services.AddScoped<ICurrentClientDomain, CurrentClientDomainAccessor>();
         services.AddScoped<MudAdmin.Application.Auth.IEntryAccessReader, EntryAccessReader>();

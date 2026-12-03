@@ -74,7 +74,7 @@ public sealed class AiChatSessionCleanJobTests : IDisposable
     private AiChatSessionCleanJob CreateJob(int retentionDays) => new(
         NullLogger<AiChatSessionCleanJob>.Instance,
         new ExponentialBackoffJobRetryPolicy(),
-        new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance),
+        new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
         new MonitorCleanupStore(_fsql),
         Options.Create(new SchedulingOptions { AiChatSessionRetentionDays = retentionDays }),
         TimeProvider.System);

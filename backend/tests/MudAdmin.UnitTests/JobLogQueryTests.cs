@@ -233,7 +233,7 @@ public sealed class JobLogQueryTests : IDisposable
             .Where(a => a.JobLogId > 2).ExecuteAffrowsAsync();
 
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
-            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance),
+            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
             new MonitorCleanupStore(_fsql),
             Options.Create(new SchedulingOptions { JobLogRetentionDays = 30 }));
         var context = Substitute.For<IJobExecutionContext>();
@@ -252,7 +252,7 @@ public sealed class JobLogQueryTests : IDisposable
     public async Task 清理任务保留期非正应跳过()
     {
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
-            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance),
+            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
             new MonitorCleanupStore(_fsql),
             Options.Create(new SchedulingOptions { JobLogRetentionDays = 0 }));
         var context = Substitute.For<IJobExecutionContext>();

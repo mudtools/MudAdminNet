@@ -1,3 +1,4 @@
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Api.Contracts.Integration;
 using FreeSql;
@@ -87,7 +88,7 @@ public sealed class LogConsumerTruncationTests : IDisposable
             "/" + new string('u', 300), new string('i', 140), null,
             longText, longText, 1, longText, DateTime.UtcNow, 5);
 
-        await new OperLogNotificationHandler(_fsql, _ipLocation,
+        await new OperLogNotificationHandler(new MonitorLogStore(_fsql), _ipLocation,
             NullLogger<OperLogNotificationHandler>.Instance).Handle(evt, CancellationToken.None);
 
         var row = await _fsql.Select<SysOperLog>().FirstAsync();
@@ -115,7 +116,7 @@ public sealed class LogConsumerTruncationTests : IDisposable
             new string('i', 140), null, new string('b', 60), new string('o', 60),
             "1", new string('错', 300), DateTime.UtcNow);
 
-        await new LoginInfoNotificationHandler(_fsql, _ipLocation).Handle(evt, CancellationToken.None);
+        await new LoginInfoNotificationHandler(new MonitorLogStore(_fsql), _ipLocation).Handle(evt, CancellationToken.None);
 
         var row = await _fsql.Select<SysLoginInfo>().FirstAsync();
         Assert.Equal(50, row.UserName!.Length);

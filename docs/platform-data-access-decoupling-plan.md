@@ -170,3 +170,4 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~PushSse
 - P4a：映射 SPI 改为 `IEntityMappingContext`；`EntityMappings` 注册表与 FreeSql 适配器迁入 Persistence；核心映射改走 `FreeSqlEntityMappingsContributor`；4 个模块映射与代码生成模板同步更新。
 - P4b：种子 SPI 改为 `ISeedDataAccess`；`FreeSqlSeedDataAccess` 位于组合根；Workflow/DocumentLibrary 种子贡献者改写且保持 `includeDeleted` 语义。
 - 验证：解决方案 `net10.0` 构建通过；ArchTests、ContractTests、UnitTests、Modules.Workflow.Tests、Modules.Demo.Tests、Modules.AiKnowledge.Tests、Modules.DocumentLibrary.Tests、离线集成子集（PushSse/DiSmoke/TranslationWalker/EventInbox）全部通过。
+- 追加收敛（2026-12-03）：新增 `IMonitorLogStore`，操作/登录/调度日志改为持久化端口写入；Platform 的 FreeSql 仅剩加密 AOP 与 Quartz 建表自愈；移除 `Infrastructure.Abstractions` 的 `global using FreeSql`；`ITranslationLookupStore.GetUserNamesAsync` 更名 `GetUserAccountsAsync` 并复用 `ISystemDirectory` 部门查询；删除游离的 `tools/Probe` 与 `FreeSql.Repository` 包版本项；`InfrastructureBoundaryTests` 新增 csproj 反向断言、抽象层 ORM 白名单与组合根 Install 目录门禁。

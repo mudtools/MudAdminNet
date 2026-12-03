@@ -7,7 +7,7 @@ namespace MudAdmin.Api.Contracts.Translation;
 public interface ITranslationLookupStore
 {
     /// <summary>用户ID → 账号名。</summary>
-    Task<IReadOnlyDictionary<long, string?>> GetUserNamesAsync(IReadOnlyCollection<long> ids,
+    Task<IReadOnlyDictionary<long, string?>> GetUserAccountsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
 
     /// <summary>用户ID → 昵称。</summary>

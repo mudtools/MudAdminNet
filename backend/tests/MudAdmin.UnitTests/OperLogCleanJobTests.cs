@@ -71,7 +71,7 @@ public sealed class OperLogCleanJobTests : IDisposable
     private OperLogCleanJob CreateJob(int retentionDays) => new(
         NullLogger<OperLogCleanJob>.Instance,
         new ExponentialBackoffJobRetryPolicy(),
-        new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance),
+        new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
         new MonitorCleanupStore(_fsql),
         Options.Create(new SchedulingOptions { OperLogRetentionDays = retentionDays }),
         TimeProvider.System);

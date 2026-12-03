@@ -21,5 +21,5 @@ public sealed class UserNameTranslationProvider(
     /// <inheritdoc />
     protected override Task<IReadOnlyDictionary<long, string?>> LoadAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct)
-        => store.GetUserNamesAsync(ids, ct);
+        => store.GetUserAccountsAsync(ids, ct);
 }
