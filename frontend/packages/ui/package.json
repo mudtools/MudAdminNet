@@ -27,6 +27,10 @@
       "types": "./src/ui/business/global/index.d.ts",
       "default": "./src/ui/business/global/index.ts"
     },
+    "./business/icon-picker": {
+      "types": "./src/ui/business/icon-picker/index.d.ts",
+      "default": "./src/ui/business/icon-picker/index.ts"
+    },
     "./business/page": {
       "types": "./src/ui/business/page/index.d.ts",
       "default": "./src/ui/business/page/index.ts"
