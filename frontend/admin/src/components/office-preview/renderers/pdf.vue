@@ -7,7 +7,7 @@ defineProps<{ src: string }>();
 
 <template>
   <VueOfficePdf
-    class="document-office-renderer block h-[70vh] w-full"
+    class="document-office-renderer block h-full min-h-[70vh] w-full"
     :src="src"
   />
 </template>

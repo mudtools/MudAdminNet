@@ -119,6 +119,16 @@ const modalWidth = computed(() => {
 
 const modalFooter = computed(() => (showFooter.value ? undefined : null));
 
+/**
+ * 全屏时内容区高度由弹窗本体分配（视口高度减去标题栏/底部栏），
+ * Spin 的两层包裹必须一起撑满，否则内部内容拿不到可用高度。
+ */
+const spinClasses = computed(() =>
+  fullscreen.value
+    ? { container: 'h-full min-h-0', root: 'h-full min-h-0' }
+    : undefined,
+);
+
 /** 拖动时弹窗与视口的最小留白（px） */
 const DRAG_MARGIN = 8;
 /** 标题栏内的交互元素不触发拖动 */
@@ -324,21 +334,17 @@ function handleClosed() {
       </div>
     </template>
 
-    <Spin :spinning="!!(showLoading || submitting)" size="large">
+    <Spin
+      :classes="spinClasses"
+      :spinning="!!(showLoading || submitting)"
+      size="large"
+    >
       <div
         :class="
           fullscreen
-            ? showFooter
-              ? cn('relative h-[90vh] min-h-40 overflow-y-auto', contentClass, {
-                  'pointer-events-none': showLoading || submitting,
-                })
-              : cn(
-                  'relative h-[100vh] min-h-40 overflow-y-auto',
-                  contentClass,
-                  {
-                    'pointer-events-none': showLoading || submitting,
-                  },
-                )
+            ? cn('relative h-full min-h-40 overflow-y-auto', contentClass, {
+                'pointer-events-none': showLoading || submitting,
+              })
             : showFooter
               ? cn(
                   'relative max-h-[70vh] min-h-40 overflow-y-auto',
@@ -357,7 +363,9 @@ function handleClosed() {
         "
       >
         <!-- 内边距放在滚动区域内部，滚动条出现时不会吃掉右侧留白 -->
-        <div class="vben-modal-content">
+        <div
+          :class="cn('vben-modal-content', { 'h-full min-h-0': fullscreen })"
+        >
           <slot></slot>
         </div>
       </div>
@@ -434,7 +442,7 @@ function handleClosed() {
   margin: 0;
 }
 
-.vben-modal-fullscreen .ant-modal-content {
+.vben-modal-fullscreen .ant-modal-container {
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -443,6 +451,8 @@ function handleClosed() {
 
 .vben-modal-fullscreen .ant-modal-body {
   flex: 1;
+  /* 允许内容区收缩到视口剩余高度，由内部容器自行滚动 */
+  min-height: 0;
   overflow: auto;
 }
 </style>

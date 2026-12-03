@@ -179,8 +179,8 @@ async function handleDownload() {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-col gap-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="flex h-full min-h-0 flex-col gap-3">
+    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2">
       <div class="min-w-0">
         <div class="truncate font-medium">{{ fileName || '文档预览' }}</div>
         <div class="text-muted-foreground text-xs">
@@ -216,7 +216,12 @@ async function handleDownload() {
       show-icon
     />
 
-    <Spin v-if="supported && !tooLarge" :spinning="loading">
+    <Spin
+      v-if="supported && !tooLarge"
+      class="min-h-0 flex-1"
+      :classes="{ container: 'h-full min-h-0' }"
+      :spinning="loading"
+    >
       <component
         :is="renderer"
         v-if="objectUrl && renderer"

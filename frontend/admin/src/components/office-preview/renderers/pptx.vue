@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative h-[70vh] min-h-[480px] w-full overflow-auto">
+  <div class="relative h-full min-h-[70vh] w-full overflow-auto">
     <div ref="target" class="min-h-full w-full"></div>
     <div
       v-if="loading"
