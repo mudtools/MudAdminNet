@@ -10,13 +10,16 @@ rem ============================================================================
 rem  MudAdmin 项目发布脚本（Windows / cmd）
 rem
 rem  用法：
-rem    publish.bat                              发布 Release（框架依赖）到 publish\Release
+rem    publish.bat                              发布 Release（框架依赖）到 publish\Release\net10.0
 rem    publish.bat Debug                        发布 Debug 配置
 rem    publish.bat Release win-x64              指定运行时标识发布（仍为框架依赖）
 rem    publish.bat Release win-x64 /self-contained  自包含发布（目标机无需装 .NET）
 rem    publish.bat Release /clean               先清空输出目录再发布
-rem    publish.bat Release /frontend            同时构建后台前端到 publish\<配置>\web
+rem    publish.bat Release /frontend            同时构建后台前端到 publish\<配置>\<目标框架>\web
 rem    publish.bat /help                        查看帮助
+rem
+rem  输出目录按 配置\目标框架[\运行时标识] 分层（如 publish\Release\net10.0\win-x64），
+rem  不同目标框架与运行时平台的产物互不覆盖。
 rem
 rem  发布内容：api（MudAdmin.Api）、jobworker（MudAdmin.JobWorker）
 rem  不发布 hosts\MudAdmin.AppHost：它是 Aspire 本地编排宿主，仅供开发/联调使用。
@@ -62,9 +65,6 @@ if defined SELF_CONTAINED if "%RID%"=="" (
     goto :failed
 )
 
-set "OUT_ROOT=%SCRIPT_DIR%publish\%CONFIG%"
-if defined RID set "OUT_ROOT=%OUT_ROOT%\%RID%"
-
 rem —— SDK 检查（须先于摘要输出，目标框架要与已装 SDK 匹配）——
 set "SDK_MAJOR="
 for /f "tokens=1 delims=." %%V in ('dotnet --version 2^>nul') do set "SDK_MAJOR=%%V"
@@ -90,6 +90,12 @@ if "%TFM%"=="net11.0" if !SDK_MAJOR! LSS 11 (
     echo [错误] 发布 net11.0 需要 .NET 11 SDK，当前 SDK 主版本为 !SDK_MAJOR!。
     goto :failed
 )
+
+rem —— 输出目录按 配置\目标框架[\运行时标识] 分层，
+rem    避免不同目标框架/运行时平台（net10.0 与 net11.0、win-x64 与 linux-x64 等）
+rem    的发布产物写入同一目录互相覆盖 ——
+set "OUT_ROOT=%SCRIPT_DIR%publish\%CONFIG%\%TFM%"
+if defined RID set "OUT_ROOT=%OUT_ROOT%\%RID%"
 
 echo ============================================================
 echo  MudAdmin 发布
@@ -187,7 +193,7 @@ if not exist "%PUB_OUT%\logs" mkdir "%PUB_OUT%\logs" >nul 2>nul
 exit /b 0
 
 rem ============================================================================
-rem  子过程：构建后台前端（frontend\admin → publish\<配置>\web）
+rem  子过程：构建后台前端（frontend\admin → publish\<配置>\<目标框架>\web）
 rem ============================================================================
 :build_frontend
 set "FE_DIR=%SCRIPT_DIR%..\frontend\admin"
@@ -252,6 +258,7 @@ echo.
 echo   配置           Release（默认）/ Debug
 echo   运行时标识     省略为便携版；如 win-x64 / linux-x64 / osx-arm64
 echo   目标框架       默认 net10.0；需要 net11.0 时先 set PUBLISH_TFM=net11.0（须装 .NET 11 SDK）
+echo   输出目录       publish\^<配置^>\^<目标框架^>[^\<运行时标识^>]，不同平台互不覆盖
 echo   开关           /clean            先清空各宿主输出目录再发布
 echo                  /self-contained   自包含发布（必须同时指定运行时标识）
 echo                  /frontend         同时构建后台前端到 ^<输出目录^>\web
