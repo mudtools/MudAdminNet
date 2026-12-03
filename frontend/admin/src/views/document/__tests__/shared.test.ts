@@ -81,6 +81,17 @@ describe('文档分类树工具', () => {
     });
   });
 
+  it('选择项透传分类图标，未配置时回落到 null', () => {
+    const tree = buildCategoryTree([
+      { ...category('1', '0', 1, '办公文档'), icon: 'mdi:briefcase-outline' },
+      category('2', '0', 2, '图片'),
+    ]);
+    const options = categorySelectOptions(tree);
+
+    expect(options[0]?.icon).toBe('mdi:briefcase-outline');
+    expect(options[1]?.icon).toBeNull();
+  });
+
   it('排除自身时连整棵子树一起剔除', () => {
     const tree = buildCategoryTree([
       category('1', '0', 1, '办公文档'),

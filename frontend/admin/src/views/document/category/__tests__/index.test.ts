@@ -84,6 +84,12 @@ vi.mock('antdv-next', async () => {
       props: ['description'],
       setup: (props: any) => () => render('div', props.description),
     },
+    Popover: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          render('div', slots.default?.()),
+    },
     Form: {
       setup:
         (_: unknown, { slots }: any) =>

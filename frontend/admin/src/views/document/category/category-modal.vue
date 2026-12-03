@@ -17,6 +17,7 @@ import {
   flattenCategories,
 } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { IconPicker } from '@mud/ui/business/icon-picker';
 import {
   ColorPicker,
   Form,
@@ -197,12 +198,7 @@ async function handleConfirm() {
       </FormItem>
       <div class="grid grid-cols-1 gap-0 sm:grid-cols-2">
         <FormItem label="图标" name="icon">
-          <Input
-            v-model:value="formData.icon"
-            allow-clear
-            :maxlength="64"
-            placeholder="如 lucide:folder"
-          />
+          <IconPicker v-model="formData.icon" placeholder="选择分类图标" />
         </FormItem>
         <FormItem label="颜色" name="color">
           <ColorPicker v-model:value="formData.color" />

@@ -42,7 +42,6 @@ defineExpose({ getValues, resetFields });
 <template>
   <SearchForm
     ref="formRef"
-
     :fields="fields"
     :keyword="{ placeholder: '文档名称或编号' }"
     @reset="emit('reset')"
