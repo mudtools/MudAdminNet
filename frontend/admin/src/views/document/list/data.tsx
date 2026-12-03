@@ -52,7 +52,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     field: 'action',
     title: '操作',
-    width: 220,
+    width: 230,
     fixed: 'right',
     resizable: false,
     slots: { default: 'action' },
