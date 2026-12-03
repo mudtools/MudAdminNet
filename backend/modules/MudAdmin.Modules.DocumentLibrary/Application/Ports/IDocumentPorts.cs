@@ -18,9 +18,9 @@ public interface IDocumentAccessChecker
 
 public interface IDocumentRepository
 {
-    Task<Document?> GetAsync(long id, bool includeDeleted = false, CancellationToken ct = default);
-    Task<Document?> GetForUpdateAsync(long id, bool includeDeleted = false, CancellationToken ct = default);
-    Task<Document?> GetAsync(long id, CancellationToken ct);
+    Task<Document> GetAsync(long id, bool includeDeleted = false, CancellationToken ct = default);
+    Task<Document> GetForUpdateAsync(long id, bool includeDeleted = false, CancellationToken ct = default);
+    Task<Document> GetAsync(long id, CancellationToken ct);
     Task AddAsync(Document document, CancellationToken ct = default);
     Task<bool> UpdateAsync(Document document, DateTime nowUtc, CancellationToken ct = default);
     Task ReplaceTagsAsync(long documentId, IReadOnlyCollection<long> tagIds, CancellationToken ct = default);

@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
-using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Platform.Storage;
 
@@ -19,13 +18,12 @@ public sealed class OssProviderResolver(ISysOssConfigRepository configRepository
     private static readonly ConcurrentDictionary<string, S3OssStorageProvider> ProviderCache = new(StringComparer.Ordinal);
 
     public Task<IOssStorageProvider> ResolveAsync(string? service, CancellationToken ct = default)
-        => ResolveCoreAsync(service, ct, false);
+        => ResolveCoreAsync(service, false, ct);
 
     public Task<IOssStorageProvider> ResolvePrivateAsync(string? service, CancellationToken ct = default)
-        => ResolveCoreAsync(service, ct, true);
+        => ResolveCoreAsync(service, true, ct);
 
-    private async Task<IOssStorageProvider> ResolveCoreAsync(string? service, CancellationToken ct,
-        bool requirePrivate)
+    private async Task<IOssStorageProvider> ResolveCoreAsync(string? service, bool requirePrivate, CancellationToken ct)
     {
         var config = string.IsNullOrWhiteSpace(service)
             ? await configRepository.GetDefaultAsync(ct)

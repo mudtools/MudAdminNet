@@ -11,7 +11,7 @@ namespace MudAdmin.Modules.DocumentLibrary.Persistence;
 public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
     ITransactionState transactionState) : IDocumentRepository
 {
-    public Task<Document?> GetAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
+    public Task<Document> GetAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
     {
         var select = fsql.Select<Document>().Where(a => a.Id == id);
         if (!includeDeleted)
@@ -21,7 +21,7 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
         return select.FirstAsync(ct);
     }
 
-    public async Task<Document?> GetForUpdateAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
+    public async Task<Document> GetForUpdateAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
     {
         if (!transactionState.IsActive)
         {
@@ -41,7 +41,7 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
         return await select.ForUpdate().FirstAsync(ct);
     }
 
-    public Task<Document?> GetAsync(long id, CancellationToken ct) => GetAsync(id, false, ct);
+    public Task<Document> GetAsync(long id, CancellationToken ct) => GetAsync(id, false, ct);
 
     public async Task AddAsync(Document document, CancellationToken ct = default)
     {
