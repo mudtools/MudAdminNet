@@ -17,11 +17,10 @@ import {
 } from '../index';
 
 const http = vi.hoisted(() => ({
-  deleteWithMsg: vi.fn(),
+  delete: vi.fn(),
   get: vi.fn(),
   post: vi.fn(),
-  postWithMsg: vi.fn(),
-  putWithMsg: vi.fn(),
+  put: vi.fn(),
 }));
 
 vi.mock('@/runtime', () => ({ runtime: { http } }));
@@ -84,7 +83,7 @@ describe('文档中心 API', () => {
       tagIds: ['200', '201'],
     });
 
-    const [url, formData] = http.postWithMsg.mock.calls[0] ?? [];
+    const [url, formData] = http.post.mock.calls[0] ?? [];
     expect(url).toBe('/document/upload');
     expect(formData).toBeInstanceOf(FormData);
     expect((formData.get('file') as File).name).toBe('说明.docx');
@@ -99,7 +98,7 @@ describe('文档中心 API', () => {
       maxVisit: '10',
     });
 
-    expect(http.postWithMsg).toHaveBeenCalledWith('/document/share', {
+    expect(http.post).toHaveBeenCalledWith('/document/share', {
       documentId: '9007199254740993',
       maxVisit: '10',
     });
@@ -124,10 +123,7 @@ describe('文档中心 API', () => {
     await documentSetPermissions('400', payload);
 
     expect(http.get).toHaveBeenCalledWith('/document/400/permissions');
-    expect(http.putWithMsg).toHaveBeenCalledWith(
-      '/document/400/permissions',
-      payload,
-    );
+    expect(http.put).toHaveBeenCalledWith('/document/400/permissions', payload);
   });
 
   it('发布、归档与取消分享携带版本号并区分重新发布', async () => {
@@ -136,25 +132,25 @@ describe('文档中心 API', () => {
     await documentArchive('400', 9, false);
     await documentShareCancel('500', 3);
 
-    expect(http.postWithMsg).toHaveBeenNthCalledWith(
+    expect(http.post).toHaveBeenNthCalledWith(
       1,
       '/document/400/publish',
       undefined,
       { params: { version: 7 } },
     );
-    expect(http.postWithMsg).toHaveBeenNthCalledWith(
+    expect(http.post).toHaveBeenNthCalledWith(
       2,
       '/document/400/archive',
       undefined,
       { params: { archived: true, version: 8 } },
     );
-    expect(http.postWithMsg).toHaveBeenNthCalledWith(
+    expect(http.post).toHaveBeenNthCalledWith(
       3,
       '/document/400/archive',
       undefined,
       { params: { archived: false, version: 9 } },
     );
-    expect(http.putWithMsg).toHaveBeenCalledWith(
+    expect(http.put).toHaveBeenCalledWith(
       '/document/share/500/cancel',
       undefined,
       { params: { version: 3 } },
