@@ -228,6 +228,21 @@ describe('文档分类管理页', () => {
     expect(wrapper.text()).toContain('2026-01-01T00:00:00Z');
   });
 
+  it('分类以 children 嵌套树渲染，不再开启扁平转树', async () => {
+    const wrapper = mount(CategoryPage);
+    await flushPromises();
+
+    const grid = wrapper.findComponent({ name: 'VxeGrid' });
+    const treeConfig = (grid.vm as any).$attrs.treeConfig;
+    const data = (grid.vm as any).getData();
+
+    expect(treeConfig).toMatchObject({
+      children: 'children',
+      transform: false,
+    });
+    expect(data?.[0]?.children).toHaveLength(1);
+  });
+
   it('删除自定义分类调用后端接口', async () => {
     api.documentCategoryRemove.mockResolvedValue(true);
     const wrapper = mount(CategoryPage);

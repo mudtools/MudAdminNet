@@ -753,175 +753,181 @@ onMounted(() => {
             </template>
           </VxeGrid>
 
-          <div v-else class="h-full overflow-auto p-3">
-            <Spin :spinning="cardLoading">
-              <Empty
-                v-if="!cardLoading && cardRows.length === 0"
-                description="暂无文档，请上传或调整筛选条件"
-              />
-              <div
-                v-else
-                class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
-              >
-                <Card
-                  v-for="record in cardRows"
-                  :key="record.id"
-                  size="small"
-                  :class="
-                    selectedKeys.includes(String(record.id))
-                      ? 'border-primary'
-                      : ''
-                  "
+          <div v-else class="flex h-full flex-col gap-3 p-3">
+            <div class="min-h-0 flex-1 overflow-auto">
+              <Spin :spinning="cardLoading">
+                <Empty
+                  v-if="!cardLoading && cardRows.length === 0"
+                  description="暂无文档，请上传或调整筛选条件"
+                />
+                <div
+                  v-else
+                  class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
                 >
-                  <div class="flex items-start gap-2">
-                    <Checkbox
-                      :checked="selectedKeys.includes(String(record.id))"
-                      @update:checked="
-                        (checked) =>
-                          setCardSelected(String(record.id), Boolean(checked))
-                      "
-                    />
-                    <div class="min-w-0 flex-1">
-                      <div class="truncate font-medium" :title="record.name">
-                        {{ record.name }}
-                      </div>
-                      <div class="text-muted-foreground truncate text-xs">
-                        {{ record.code }}
-                      </div>
-                    </div>
-                    <Tag :color="documentStatusTag(record.status).color">
-                      {{ documentStatusTag(record.status).label }}
-                    </Tag>
-                  </div>
-                  <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                    <Tag>{{ record.categoryName || '未分类' }}</Tag>
-                    <Tag
-                      v-for="tag in record.tags || []"
-                      :key="tag.id"
-                      :color="tag.color"
-                    >
-                      {{ tag.name }}
-                    </Tag>
-                    <Tag
-                      v-for="item in record.knowledgeImports || []"
-                      :key="`knowledge-${item.knowledgeId}`"
-                      :color="knowledgeStatusMeta[item.status]?.color"
-                      :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
-                    >
-                      知识库 · {{ item.knowledgeName }}
-                    </Tag>
-                  </div>
-                  <div
-                    class="text-muted-foreground mt-3 grid grid-cols-2 gap-1 text-xs"
-                  >
-                    <span>大小：{{ formatFileSize(record.fileSize) }}</span>
-                    <span
-                      >所有者：{{ record.ownerName || record.ownerId }}</span
-                    >
-                    <span class="col-span-2">
-                      更新：{{ formatTime(record.updateTime) }}
-                    </span>
-                  </div>
-                  <div class="mt-3 flex flex-wrap gap-1 border-t pt-2">
-                    <Button
-                      v-if="canPreview"
-                      size="small"
-                      type="link"
-                      @click="openPreview(record)"
-                    >
-                      预览
-                    </Button>
-                    <Button
-                      v-if="canDownload"
-                      size="small"
-                      type="link"
-                      @click="handleDownload(record)"
-                    >
-                      下载
-                    </Button>
-                    <Button
-                      v-if="canEdit"
-                      size="small"
-                      type="link"
-                      @click="openEdit(record)"
-                    >
-                      编辑
-                    </Button>
-                    <Button
-                      v-if="record.status === 'Draft' ? canPublish : canArchive"
-                      size="small"
-                      type="link"
-                      @click="handleStatusAction(record)"
-                    >
-                      {{
-                        record.status === 'Draft'
-                          ? '发布'
-                          : record.status === 'Archived'
-                            ? '重新发布'
-                            : '归档'
-                      }}
-                    </Button>
-                    <Button
-                      v-if="canShare"
-                      size="small"
-                      type="link"
-                      @click="openShare([record])"
-                    >
-                      分享
-                    </Button>
-                    <Button
-                      v-if="canSetPermission"
-                      size="small"
-                      type="link"
-                      @click="openPermission(record)"
-                    >
-                      权限
-                    </Button>
-                    <Button
-                      v-if="canEdit"
-                      size="small"
-                      type="link"
-                      @click="openKnowledgeImport([record])"
-                    >
-                      导入知识库
-                    </Button>
-                    <Popconfirm
-                      title="确认将文档移入回收站？"
-                      @confirm="handleRemove(record)"
-                    >
-                      <Button v-if="canRemove" danger size="small" type="link">
-                        删除
-                      </Button>
-                    </Popconfirm>
-                  </div>
-                </Card>
-              </div>
-
-              <div v-if="cardRows.length > 0" class="mt-3 flex justify-end">
-                <Space>
-                  <Button
-                    :disabled="cardPage.pageNum <= 1"
-                    @click="previousPage"
-                  >
-                    上一页
-                  </Button>
-                  <span class="text-sm">
-                    {{ cardPage.pageNum }} /
-                    {{
-                      Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize))
-                    }}
-                  </span>
-                  <Button
-                    :disabled="
-                      cardPage.pageNum * cardPage.pageSize >= cardPage.total
+                  <Card
+                    v-for="record in cardRows"
+                    :key="record.id"
+                    size="small"
+                    :class="
+                      selectedKeys.includes(String(record.id))
+                        ? 'border-primary'
+                        : ''
                     "
-                    @click="nextPage"
                   >
-                    下一页
-                  </Button>
-                </Space>
-              </div>
-            </Spin>
+                    <div class="flex items-start gap-2">
+                      <Checkbox
+                        :checked="selectedKeys.includes(String(record.id))"
+                        @update:checked="
+                          (checked) =>
+                            setCardSelected(String(record.id), Boolean(checked))
+                        "
+                      />
+                      <div class="min-w-0 flex-1">
+                        <div class="truncate font-medium" :title="record.name">
+                          {{ record.name }}
+                        </div>
+                        <div class="text-muted-foreground truncate text-xs">
+                          {{ record.code }}
+                        </div>
+                      </div>
+                      <Tag :color="documentStatusTag(record.status).color">
+                        {{ documentStatusTag(record.status).label }}
+                      </Tag>
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                      <Tag>{{ record.categoryName || '未分类' }}</Tag>
+                      <Tag
+                        v-for="tag in record.tags || []"
+                        :key="tag.id"
+                        :color="tag.color"
+                      >
+                        {{ tag.name }}
+                      </Tag>
+                      <Tag
+                        v-for="item in record.knowledgeImports || []"
+                        :key="`knowledge-${item.knowledgeId}`"
+                        :color="knowledgeStatusMeta[item.status]?.color"
+                        :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
+                      >
+                        知识库 · {{ item.knowledgeName }}
+                      </Tag>
+                    </div>
+                    <div
+                      class="text-muted-foreground mt-3 grid grid-cols-2 gap-1 text-xs"
+                    >
+                      <span>大小：{{ formatFileSize(record.fileSize) }}</span>
+                      <span
+                        >所有者：{{ record.ownerName || record.ownerId }}</span
+                      >
+                      <span class="col-span-2">
+                        更新：{{ formatTime(record.updateTime) }}
+                      </span>
+                    </div>
+                    <div class="mt-3 flex flex-wrap gap-1 border-t pt-2">
+                      <Button
+                        v-if="canPreview"
+                        size="small"
+                        type="link"
+                        @click="openPreview(record)"
+                      >
+                        预览
+                      </Button>
+                      <Button
+                        v-if="canDownload"
+                        size="small"
+                        type="link"
+                        @click="handleDownload(record)"
+                      >
+                        下载
+                      </Button>
+                      <Button
+                        v-if="canEdit"
+                        size="small"
+                        type="link"
+                        @click="openEdit(record)"
+                      >
+                        编辑
+                      </Button>
+                      <Button
+                        v-if="
+                          record.status === 'Draft' ? canPublish : canArchive
+                        "
+                        size="small"
+                        type="link"
+                        @click="handleStatusAction(record)"
+                      >
+                        {{
+                          record.status === 'Draft'
+                            ? '发布'
+                            : record.status === 'Archived'
+                              ? '重新发布'
+                              : '归档'
+                        }}
+                      </Button>
+                      <Button
+                        v-if="canShare"
+                        size="small"
+                        type="link"
+                        @click="openShare([record])"
+                      >
+                        分享
+                      </Button>
+                      <Button
+                        v-if="canSetPermission"
+                        size="small"
+                        type="link"
+                        @click="openPermission(record)"
+                      >
+                        权限
+                      </Button>
+                      <Button
+                        v-if="canEdit"
+                        size="small"
+                        type="link"
+                        @click="openKnowledgeImport([record])"
+                      >
+                        导入知识库
+                      </Button>
+                      <Popconfirm
+                        title="确认将文档移入回收站？"
+                        @confirm="handleRemove(record)"
+                      >
+                        <Button
+                          v-if="canRemove"
+                          danger
+                          size="small"
+                          type="link"
+                        >
+                          删除
+                        </Button>
+                      </Popconfirm>
+                    </div>
+                  </Card>
+                </div>
+              </Spin>
+            </div>
+
+            <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
+              <Space>
+                <Button :disabled="cardPage.pageNum <= 1" @click="previousPage">
+                  上一页
+                </Button>
+                <span class="text-sm">
+                  {{ cardPage.pageNum }} /
+                  {{
+                    Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize))
+                  }}
+                </span>
+                <Button
+                  :disabled="
+                    cardPage.pageNum * cardPage.pageSize >= cardPage.total
+                  "
+                  @click="nextPage"
+                >
+                  下一页
+                </Button>
+              </Space>
+            </div>
           </div>
         </div>
       </div>

@@ -65,10 +65,12 @@ const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
     enabled: false,
     gt: 0,
   },
+  // 数据已由 buildCategoryTree 组装成带 children 的嵌套树；
+  // transform 仅用于「扁平列表 -> 树」，两者同时开启会让子分类丢失。
   treeConfig: {
-    parentField: 'parentId',
+    children: 'children',
     rowField: 'id',
-    transform: true,
+    transform: false,
   },
   toolbarConfig: {
     slots: {
