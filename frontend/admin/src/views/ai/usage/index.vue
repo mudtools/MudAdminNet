@@ -8,6 +8,7 @@ import { aiUsageOverview } from '@/api/ai/usage';
 import { Page } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { ReloadOutlined } from '@antdv-next/icons';
+import { IconifyIcon } from '@mud/ui/icons';
 import { Button, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -74,10 +75,17 @@ onMounted(load);
         <div
           class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"
         >
-          <div>
-            <div class="text-[16px] font-medium">AI 用量分析</div>
-            <div class="text-muted-foreground mt-1 text-xs">
-              只统计已落库的对话调用（配置错误 / 配额拒绝不计入）
+          <div class="flex items-center gap-3">
+            <div
+              class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg"
+            >
+              <IconifyIcon class="size-5" icon="lucide:chart-column" />
+            </div>
+            <div>
+              <div class="text-[16px] font-medium">AI 用量分析</div>
+              <div class="text-muted-foreground mt-1 text-xs">
+                只统计已落库的对话调用（配置错误 / 配额拒绝不计入）
+              </div>
             </div>
           </div>
           <div class="flex items-center gap-3">
@@ -96,38 +104,71 @@ onMounted(load);
 
         <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <div class="bg-card rounded-lg p-4">
-            <div class="text-muted-foreground text-xs">调用次数</div>
+            <div class="flex items-center gap-2">
+              <IconifyIcon
+                class="size-4 text-primary"
+                icon="lucide:send"
+              />
+              <div class="text-muted-foreground text-xs">调用次数</div>
+            </div>
             <div class="mt-1 text-[20px] font-medium">
               {{ overview?.totalCalls ?? 0 }}
             </div>
           </div>
           <div class="bg-card rounded-lg p-4">
-            <div class="text-muted-foreground text-xs">成功率</div>
+            <div class="flex items-center gap-2">
+              <IconifyIcon
+                class="size-4 text-green-500"
+                icon="lucide:circle-check"
+              />
+              <div class="text-muted-foreground text-xs">成功率</div>
+            </div>
             <div class="mt-1 text-[20px] font-medium">
               {{ percent(overview?.successRate ?? 0) }}
             </div>
           </div>
           <div class="bg-card rounded-lg p-4">
-            <div class="text-muted-foreground text-xs">失败次数</div>
+            <div class="flex items-center gap-2">
+              <IconifyIcon
+                class="size-4 text-red-500"
+                icon="lucide:circle-x"
+              />
+              <div class="text-muted-foreground text-xs">失败次数</div>
+            </div>
             <div class="mt-1 text-[20px] font-medium">
               {{ overview?.failures ?? 0 }}
             </div>
           </div>
           <div class="bg-card rounded-lg p-4">
-            <div class="text-muted-foreground text-xs">降级次数</div>
+            <div class="flex items-center gap-2">
+              <IconifyIcon
+                class="size-4 text-orange-500"
+                icon="lucide:trending-down"
+              />
+              <div class="text-muted-foreground text-xs">降级次数</div>
+            </div>
             <div class="mt-1 text-[20px] font-medium">
               {{ overview?.degradedCalls ?? 0 }}
             </div>
           </div>
           <div class="bg-card rounded-lg p-4">
-            <div class="text-muted-foreground text-xs">Token（入 / 出）</div>
+            <div class="flex items-center gap-2">
+              <IconifyIcon
+                class="size-4 text-amber-500"
+                icon="lucide:coins"
+              />
+              <div class="text-muted-foreground text-xs">Token（入 / 出）</div>
+            </div>
             <div class="mt-1 text-[20px] font-medium">
               {{ overview?.inputTokens ?? 0 }} /
               {{ overview?.outputTokens ?? 0 }}
             </div>
           </div>
           <div class="bg-card rounded-lg p-4">
-            <div class="text-muted-foreground text-xs">平均耗时</div>
+            <div class="flex items-center gap-2">
+              <IconifyIcon class="size-4 text-sky-500" icon="lucide:timer" />
+              <div class="text-muted-foreground text-xs">平均耗时</div>
+            </div>
             <div class="mt-1 text-[20px] font-medium">
               {{ overview?.avgDurationMs ?? 0 }} ms
             </div>
