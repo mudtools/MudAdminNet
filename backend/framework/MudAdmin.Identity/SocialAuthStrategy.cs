@@ -1,5 +1,3 @@
-using FreeSql;
-
 using Mediator;
 
 using Microsoft.Extensions.Logging;
@@ -10,7 +8,6 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos;
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Models;
-using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -24,7 +21,7 @@ namespace MudAdmin.Identity;
 /// </summary>
 public sealed partial class SocialAuthStrategy(
     ISocialAuthProvider socialProvider,
-    IFreeSql fsql,
+    ILoginUserStore loginUsers,
     ILoginUserBuilder loginUserBuilder,
     LoginTokenIssuer tokenIssuer,
     IMediator mediator,
@@ -71,14 +68,14 @@ public sealed partial class SocialAuthStrategy(
 
         // 3) 按 authId 查绑定（源 selectByAuthId：未绑定不允许登录）
         var authId = source + authUser.Uuid;
-        var social = await fsql.Select<SysSocial>().Where(a => a.AuthId == authId).FirstAsync(ct);
-        if (social is null)
+        var binding = await loginUsers.FindBySocialAuthIdAsync(authId, ct);
+        if (!binding.Bound)
         {
             throw new ServiceException("你还没有绑定第三方账号，绑定后才可以登录！");
         }
 
         // 4) 加载用户 + 状态校验
-        var user = await fsql.Select<SysUser>().Where(a => a.UserId == social.UserId).FirstAsync(ct);
+        var user = binding.User;
         if (user is null)
         {
             throw new UserException("登录用户不存在");
@@ -91,7 +88,7 @@ public sealed partial class SocialAuthStrategy(
         // 5) 装配 LoginUser + 签发令牌
         var loginUser = await loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
-        await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
+        await LoginRecordWriter.RecordAsync(loginUsers, user, clientInfo.Ip, logger, ct);
         return (await tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct), loginUser.Username);
     }
 

@@ -1,5 +1,3 @@
-using FreeSql;
-
 using Mediator;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,7 +16,6 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Identity;
 using MudAdmin.Persistence.FreeSql.Persistence;
-using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -32,12 +29,11 @@ namespace MudAdmin.UnitTests;
 /// 日志发布异常不影响登录结果。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]
-public sealed class AuthStrategyLoginInfoTests : IDisposable
+public sealed class AuthStrategyLoginInfoTests
 {
     private static readonly DateTimeOffset FixedNow = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
-    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_login_{Guid.NewGuid():N}.db");
-    private readonly IFreeSql _fsql;
+    private readonly ILoginUserStore _loginUsers = Substitute.For<ILoginUserStore>();
     private readonly MemoryCacheStore _cache = new();
     private readonly TokenService _tokens;
     private readonly IOptions<AuthOptions> _authOptions = Options.Create(new AuthOptions { CaptchaEnabled = false });
@@ -52,23 +48,21 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
     public AuthStrategyLoginInfoTests()
     {
         SnowflakeId.Initialize();
-        _fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
-            .UseAutoSyncStructure(false)
-            .Build();
-        _fsql.ConfigureCoreEntityMappings();
-        _fsql.CodeFirst.SyncStructure<SysUser>();
-        _fsql.CodeFirst.SyncStructure<SysSocial>();
-        _fsql.Insert(new SysUser
-        {
-            UserId = 100, UserName = "tester", NickName = "测试员", Password = "hash", Status = "0",
-            Email = "t@example.com", PhoneNumber = "13800138000"
-        }).ExecuteAffrows();
-        _fsql.Insert(new List<SysSocial>
-        {
-            new() { Id = 1, UserId = 100, AuthId = "giteeu1", Source = "gitee", UserName = "tester" },
-            new() { Id = 2, UserId = 100, AuthId = "xcxo1", Source = "xcx", OpenId = "o1", UserName = "tester" }
-        }).ExecuteAffrows();
+
+        // 登录数据经 Contracts 端口读取：策略测试只关心流程与日志语义，数据面用替身
+        var account = new LoginAccount(100, "tester", "测试员", null, "sys_user", "hash", "0");
+        _loginUsers.FindByUserNameAsync("tester", Arg.Any<CancellationToken>()).Returns(account);
+        _loginUsers.FindByPhoneNumberAsync("13800138000", Arg.Any<CancellationToken>()).Returns(account);
+        _loginUsers.FindByEmailAsync("t@example.com", Arg.Any<CancellationToken>()).Returns(account);
+        // 未命中（未绑定）时返回明确的"未绑定"结果，避免非空返回类型在替身上退化为 null
+        _loginUsers.FindBySocialAuthIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new LoginSocialBinding(false, null));
+        _loginUsers.FindBySocialOpenIdAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new LoginSocialBinding(false, null));
+        _loginUsers.FindBySocialAuthIdAsync("giteeu1", Arg.Any<CancellationToken>())
+            .Returns(new LoginSocialBinding(true, account));
+        _loginUsers.FindBySocialOpenIdAsync("o1", "xcx", Arg.Any<CancellationToken>())
+            .Returns(new LoginSocialBinding(true, account));
 
         // HS256 要求密钥 ≥256 位，默认占位密钥不足，测试用 64 字符哑密钥
         _tokens = new TokenService(Options.Create(new JwtOptions { IssuerSigningKey = new string('k', 64) }), _cache);
@@ -84,7 +78,7 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
             });
         _issuer = new LoginTokenIssuer(_tokens, _clock, _cache, policyReader,
             NullLogger<LoginTokenIssuer>.Instance);
-        _builder.BuildAsync(Arg.Any<SysUser>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+        _builder.BuildAsync(Arg.Any<LoginAccount>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(new LoginUser { UserId = 100, UserType = "sys_user", Username = "tester", MenuPermission = new HashSet<string>() });
         _verifier.Verify(Arg.Any<string>(), Arg.Any<string>()).Returns(true);
         _clientInfo.ClientId.Returns("mud-admin-2026");
@@ -97,27 +91,20 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
             .Returns(new SocialAuthUser { Source = "xcx", Uuid = "o1", OpenId = "o1" });
     }
 
-    public void Dispose()
-    {
-        _fsql.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { File.Delete(_dbPath); } catch (IOException) { }
-    }
-
-    private PasswordAuthStrategy Password() => new(_fsql, _builder, _issuer, _cache, _mediator, _clientInfo,
+    private PasswordAuthStrategy Password() => new(_loginUsers, _builder, _issuer, _cache, _mediator, _clientInfo,
         _verifier, NullLogger<PasswordAuthStrategy>.Instance, _authOptions, _clock,
         Substitute.For<ISysConfigRepository>(), new PasswordLockPolicy(_cache));
 
-    private EmailAuthStrategy Email() => new(_fsql, _builder, _issuer, _cache, _mediator, _clientInfo,
+    private EmailAuthStrategy Email() => new(_loginUsers, _builder, _issuer, _cache, _mediator, _clientInfo,
         _authOptions, NullLogger<EmailAuthStrategy>.Instance, _clock);
 
-    private SmsAuthStrategy Sms() => new(_fsql, _builder, _issuer, _cache, _mediator, _clientInfo,
+    private SmsAuthStrategy Sms() => new(_loginUsers, _builder, _issuer, _cache, _mediator, _clientInfo,
         _authOptions, NullLogger<SmsAuthStrategy>.Instance, _clock);
 
-    private SocialAuthStrategy Social() => new(_socialProvider, _fsql, _builder, _issuer, _mediator, _clientInfo,
+    private SocialAuthStrategy Social() => new(_socialProvider, _loginUsers, _builder, _issuer, _mediator, _clientInfo,
         _authOptions, NullLogger<SocialAuthStrategy>.Instance, _clock);
 
-    private XcxAuthStrategy Xcx() => new(_socialProvider, _fsql, _builder, _issuer, _mediator, _clientInfo,
+    private XcxAuthStrategy Xcx() => new(_socialProvider, _loginUsers, _builder, _issuer, _mediator, _clientInfo,
         _authOptions, NullLogger<XcxAuthStrategy>.Instance, _clock);
 
     private async Task AssertSingleEventAsync(string identifier, string status, string? msg = null)
@@ -150,7 +137,7 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
     public async Task 验证码失败应只发布一条失败日志且标识用提交值()
     {
         var options = Options.Create(new AuthOptions { CaptchaEnabled = true });
-        var strategy = new PasswordAuthStrategy(_fsql, _builder, _issuer, _cache, _mediator, _clientInfo,
+        var strategy = new PasswordAuthStrategy(_loginUsers, _builder, _issuer, _cache, _mediator, _clientInfo,
             _verifier, NullLogger<PasswordAuthStrategy>.Instance, options, _clock,
             Substitute.For<ISysConfigRepository>(), new PasswordLockPolicy(_cache));
 

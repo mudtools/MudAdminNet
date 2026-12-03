@@ -1,6 +1,8 @@
+using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
-using MudAdmin.Domain.System;
+using MudAdmin.Api.Contracts.Models;
+
 using MudAdmin.Api.Contracts.Integration;
 using MudAdmin.SharedKernel.Constants;
 
@@ -8,23 +10,25 @@ namespace MudAdmin.Identity;
 
 /// <summary>
 /// 登录用户构建服务（对应源 SysLoginService + LoginHelper 权限装配）：
-/// 从 sys_user / sys_role / sys_menu / sys_dept / sys_post 装配 LoginUser（菜单权限、角色权限、数据权限角色映射）。
+/// 从登录账号端口装配 LoginUser（菜单权限、角色权限、数据权限角色映射）。
 /// 菜单权限按会话客户端所属域过滤（三端权限码隔离），域真相源为 sys_client.domain。
 /// 超管（userId 或 roleKey=superadmin）→ 权限集合置 *:*:*（源端语义）。
 /// </summary>
 public interface ILoginUserBuilder
 {
     /// <param name="clientId">会话客户端标识（token 的 clientid claim，非 sys_client.client_key）。</param>
-    Task<LoginUser?> BuildAsync(SysUser user, string? clientId, string? deviceType, CancellationToken ct = default);
+    Task<LoginUser?> BuildAsync(LoginAccount user, string? clientId, string? deviceType,
+        CancellationToken ct = default);
 }
 
 public sealed class LoginUserBuilder(
-    IFreeSql fsql,
+    ILoginUserStore loginUsers,
     IClientInfo clientInfo,
     IIpLocationService ipLocation,
     IClientPolicyReader clientPolicyReader) : ILoginUserBuilder
 {
-    public async Task<LoginUser?> BuildAsync(SysUser user, string? clientId, string? deviceType, CancellationToken ct = default)
+    public async Task<LoginUser?> BuildAsync(LoginAccount user, string? clientId, string? deviceType,
+        CancellationToken ct = default)
     {
         // 权限码按端过滤是安全边界：域只认已登记且启用的客户端，缺失/停用一律拒绝装配
         // （会话刷新路径据此撤销失效客户端的会话），禁止回退管理域。
@@ -39,20 +43,12 @@ public sealed class LoginUserBuilder(
         }
         var domain = policy.Domain;
 
-        var dept = user.DeptId is null
-            ? null
-            : await fsql.Select<SysDept>().Where(a => a.DeptId == user.DeptId).FirstAsync(ct);
-
-        // 仅启用角色参与授权（停用即收权；del_flag 由全局过滤器负责）
-        var roles = await fsql.Select<SysRole>()
-            .Where(r => r.Status == SystemConstants.Normal)
-            .Where(r => fsql.Select<SysUserRole>().Where(ur => ur.UserId == user.UserId && ur.RoleId == r.RoleId).Any())
-            .ToListAsync(ct);
+        var grants = await loginUsers.GetGrantsAsync(user.UserId, user.DeptId, ct);
+        var roles = grants.Roles;
 
         var isAdmin = user.UserId == SystemConstants.SuperAdminUserId
                       || roles.Any(r => r.RoleKey == SystemConstants.SuperAdminRoleKey);
 
-        var roleIds = roles.Select(r => r.RoleId).ToList();
         var menuPerms = new HashSet<string>();
         // 权限码 → 实际授予该菜单的角色子集（数据范围按此映射解析，禁止全角色摊派）
         var permRoleMap = new Dictionary<string, List<long>>();
@@ -60,23 +56,17 @@ public sealed class LoginUserBuilder(
         {
             menuPerms.Add(MudAdmin.SharedKernel.Security.PermissionConstants.AllPermission);
         }
-        else if (roleIds.Count > 0)
+        else if (roles.Count > 0)
         {
             // 菜单权限：启用角色关联的启用菜单中 perms 非空项（源 selectMenuPermsByUserId 语义），
             // 并只保留当前会话客户端所属域——跨域授权不进入本端会话，避免越权面扩大。
-            var rows = await fsql.Select<SysRoleMenu, SysMenu>()
-                .Where((rm, m) => rm.MenuId == m.MenuId
-                                  && roleIds.Contains(rm.RoleId)
-                                  && m.Status == SystemConstants.Normal
-                                  && m.Domain == domain
-                                  && m.Perms != null && m.Perms != "")
-                .ToListAsync((rm, m) => new { rm.RoleId, m.Perms }, ct);
+            var rows = await loginUsers.GetPermissionsAsync(roles.Select(r => r.RoleId).ToList(), domain, ct);
             foreach (var row in rows)
             {
-                menuPerms.Add(row.Perms!);
-                if (!permRoleMap.TryGetValue(row.Perms!, out var ids))
+                menuPerms.Add(row.Permission);
+                if (!permRoleMap.TryGetValue(row.Permission, out var ids))
                 {
-                    permRoleMap[row.Perms!] = ids = [];
+                    permRoleMap[row.Permission] = ids = [];
                 }
                 if (!ids.Contains(row.RoleId))
                 {
@@ -84,10 +74,6 @@ public sealed class LoginUserBuilder(
                 }
             }
         }
-
-        var posts = await fsql.Select<SysPost>()
-            .Where(p => fsql.Select<SysUserPost>().Where(up => up.UserId == user.UserId && up.PostId == p.PostId).Any())
-            .ToListAsync(ct);
 
         var roleKeySet = isAdmin
             ? [SystemConstants.SuperAdminRoleKey]
@@ -100,8 +86,8 @@ public sealed class LoginUserBuilder(
         {
             UserId = user.UserId,
             DeptId = user.DeptId,
-            DeptName = dept?.DeptName,
-            DeptCategory = dept?.DeptCategory,
+            DeptName = grants.DeptName,
+            DeptCategory = grants.DeptCategory,
             UserType = user.UserType ?? "sys_user",
             Username = user.UserName,
             Nickname = user.NickName,
@@ -114,9 +100,9 @@ public sealed class LoginUserBuilder(
             DeviceType = deviceType,
             MenuPermission = menuPerms,
             RolePermission = roleKeySet,
-            RoleId = roles.FirstOrDefault()?.RoleId,
+            RoleId = roles.Count > 0 ? roles[0].RoleId : (long?)null,
             Roles = roles.Select(r => new RoleDto(r.RoleId, r.RoleName, r.RoleKey, r.DataScope, r.Status)).ToList(),
-            Posts = posts.Select(p => new PostDto(p.PostId, p.PostCode ?? string.Empty, p.PostName ?? string.Empty)).ToList()
+            Posts = grants.Posts.Select(p => new PostDto(p.PostId, p.PostCode, p.PostName)).ToList()
         };
 
         // 数据权限角色映射：权限码 → 实际授予该菜单的角色ID（源端 getDataScopeRoleMap 语义）；

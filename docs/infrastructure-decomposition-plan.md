@@ -377,7 +377,7 @@ public abstract partial class RuoYiJob(
 
 | 包族 | 唯一允许的程序集 |
 |---|---|
-| FreeSql、FreeSql.* Provider | `Persistence.FreeSql`；`FreeSql` 核心另允许 `Infrastructure.Abstractions`（SPI 签名）、`Identity`/`Platform`（各自读模型与仓储）与组合根（事务/注册装配） |
+| FreeSql、FreeSql.* Provider | `Persistence.FreeSql`；`FreeSql` 核心另允许 `Infrastructure.Abstractions`（SPI 签名）、`Platform`（各自读模型与仓储）与组合根（事务/注册装配）；`Identity` 只经 `ILoginUserStore` 契约访问登录数据，不持有 ORM |
 | StackExchange.Redis、DistributedLock.Redis | `Caching.Redis`（安装期 Redis 探测也在该适配器内） |
 | Microsoft.Extensions.Caching.Hybrid | `Caching.Redis`、`Persistence.FreeSql`（数据权限部门子树二级缓存）、`RuoYi.Api`（宿主缓存装配） |
 | NPOI、DocumentFormat.OpenXml、`PDFsharp-MigraDoc 6.2.4`（MIT；6.5.0 起 AGPL-3.0，禁止升级） | `Documents`（仅此程序集；引擎类型不得外泄） |

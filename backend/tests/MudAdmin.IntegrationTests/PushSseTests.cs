@@ -523,7 +523,7 @@ public class PushSseTests
         cache.SetMembersAsync(TokenService.UserIndexKey(1), Arg.Any<CancellationToken>())
             .Returns(new List<string> { "t1" });
         var sessions = new UserSessionManager(cache, tokens,
-            Substitute.For<IFreeSql>(), Substitute.For<ILoginUserBuilder>(), bus,
+            Substitute.For<ILoginUserStore>(), Substitute.For<ILoginUserBuilder>(), bus,
             Substitute.For<IUserDeviceStore>(), NullLogger<UserSessionManager>.Instance);
 
         await new ForceLogoutCommandHandler(tokens, sessions).Handle(new ForceLogoutCommand("t1"), CancellationToken.None);
