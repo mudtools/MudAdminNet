@@ -87,8 +87,11 @@ describe('文档预览弹窗标题栏', () => {
       expect(header.text()).toContain(label);
       expect(header.text()).toContain('用户数据.xlsx');
       expect(header.text()).toContain('xlsx · 4.9 KB');
-      expect(header.text()).toContain('下载');
-      expect(header.find('button').exists()).toBe(true);
+      const downloadButton = header.find('button[aria-label="下载"]');
+      expect(downloadButton.exists()).toBe(true);
+      expect(downloadButton.find('svg').exists()).toBe(true);
+      // 标题栏只留图标，不再有“下载”文字
+      expect(header.text()).not.toContain('下载');
 
       // 正文只保留文档渲染器，不再重复标题/类型/下载
       const body = wrapper.find('.modal-body');

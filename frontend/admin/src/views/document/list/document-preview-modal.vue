@@ -10,7 +10,8 @@ import {
   documentDownloadName,
   documentPreviewHeaderInfo,
 } from '@/views/document/shared';
-import { Button } from 'antdv-next';
+import { DownloadOutlined } from '@antdv-next/icons';
+import { Button, Tooltip } from 'antdv-next';
 
 interface DocumentPreviewPayload {
   document?: DocumentItem;
@@ -68,15 +69,20 @@ const [BasicModal, modalApi] = useVbenModal({
       </span>
     </template>
     <template #header-extra>
-      <Button
-        class="ml-3"
-        :disabled="!current"
-        :loading="downloading"
-        size="small"
-        @click="download"
-      >
-        下载
-      </Button>
+      <Tooltip title="下载">
+        <Button
+          aria-label="下载"
+          class="flex-center ml-3 size-6 rounded-full"
+          :disabled="!current"
+          :loading="downloading"
+          size="small"
+          type="text"
+          @click="download"
+          @pointerdown.stop
+        >
+          <DownloadOutlined v-if="!downloading" class="size-3.5" />
+        </Button>
+      </Tooltip>
     </template>
     <OfficePreview
       v-if="current"
