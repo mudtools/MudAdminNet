@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;

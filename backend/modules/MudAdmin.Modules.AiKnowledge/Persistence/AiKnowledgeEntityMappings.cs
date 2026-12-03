@@ -1,4 +1,4 @@
-﻿using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 

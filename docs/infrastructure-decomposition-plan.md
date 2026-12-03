@@ -319,13 +319,13 @@ public abstract partial class RuoYiJob(
 
 | 现目录 / 文件 | 去向 | 说明 |
 |---|---|---|
-| `Persistence/EntityMappings/IEntityMappingContributor.cs` | `Infrastructure.Abstractions` | SPI |
-| `Persistence/EntityMappings/EntityMappings.cs`（公共状态/Map/Validate） | `Infrastructure.Abstractions` | 系统映射改为贡献者实现（partial 不能跨程序集） |
+| `Persistence/EntityMappings/IEntityMappingContributor.cs` | `Infrastructure.Abstractions` | SPI；最终落为 `Persistence/EntityMappingAbstractions.cs`（仅接口，无 ORM 类型） |
+| `Persistence/EntityMappings/EntityMappings.cs`（公共状态/Map/Validate） | `Persistence.FreeSql` | 注册表/自检与 FreeSql 适配留在持久化适配器（更名 `FreeSqlEntityMappings`） |
 | `Persistence/DataPermission/DataPermissionExtensions.cs` | `Infrastructure.Abstractions` | 依赖上移后的 `DataScopeType` |
 | `ReadModels/OrderByMapper.cs` | `Infrastructure.Abstractions` | 纯工具 |
 | `Scheduling/Semantics/StaticSharding.cs` | `Infrastructure.Abstractions` | 模块静态分片 Job 使用的纯函数 |
 | `Scheduling/RuoYiJob.cs` | `Infrastructure.Abstractions` | 构造改 `IJobLogWriter` |
-| `Install/IInstallSeedContributor.cs` + 种子 record / ID 段 | `Infrastructure.Abstractions` | 声明与落库分离；核心 `InstallSeedData` 继续持有种子清单 |
+| `Install/IInstallSeedContributor.cs` + 种子 record / ID 段 | `Infrastructure.Abstractions` | 声明与落库分离：契约改收 `ISeedDataAccess`，FreeSql 实现留在组合根；核心 `InstallSeedData` 继续持有种子清单 |
 | `Serialization/Translation/Providers/{TranslationProviderBase,IdLookupTranslationProvider}.cs`、`TranslationCacheOptions.cs` | `Infrastructure.Abstractions` | 模块继承用 |
 | `Configuration/HostEnvironmentNames.cs` | `SharedKernel.Constants` | 纯常量与判定，Identity 与组合根共用 |
 | `Persistence`（其余：FreeSqlConfigurator、UoW、Outbox、Inbox、Snowflake、ReadOnlyDatabase、Repositories、DataPermission 实现、系统映射） | `Persistence.FreeSql` | |

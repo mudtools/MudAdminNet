@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;

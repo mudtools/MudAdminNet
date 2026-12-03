@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 
 namespace MudAdmin.Infrastructure.Abstractions.Install;
@@ -34,5 +35,7 @@ public interface ISeedDataAccess
 /// <summary>种子更新列集合。</summary>
 public interface ISeedUpdate<TEntity> where TEntity : class
 {
+    [SuppressMessage("Naming", "CA1716:标识符不应与关键字冲突",
+        Justification = "Set 是种子更新 DSL 的既有语义，与 FreeSql Update.Set 保持一致")]
     ISeedUpdate<TEntity> Set<TProperty>(Expression<Func<TEntity, TProperty>> property, TProperty value);
 }

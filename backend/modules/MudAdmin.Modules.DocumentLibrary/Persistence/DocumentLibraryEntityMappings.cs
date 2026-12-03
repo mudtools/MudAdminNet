@@ -1,4 +1,4 @@
-﻿using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 
 namespace MudAdmin.Modules.DocumentLibrary.Persistence;

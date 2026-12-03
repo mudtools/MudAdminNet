@@ -1,6 +1,8 @@
 using FreeSql;
 using FreeSql.DataAnnotations;
 
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+
 namespace MudAdmin.Persistence.FreeSql.Persistence;
 
 /// <summary>

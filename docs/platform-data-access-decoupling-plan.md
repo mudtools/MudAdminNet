@@ -169,4 +169,4 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~PushSse
 - P3：新增 `IMonitorCleanupStore`，3 个清理 Job 只保留保留期判断与汇报。
 - P4a：映射 SPI 改为 `IEntityMappingContext`；`EntityMappings` 注册表与 FreeSql 适配器迁入 Persistence；核心映射改走 `FreeSqlEntityMappingsContributor`；4 个模块映射与代码生成模板同步更新。
 - P4b：种子 SPI 改为 `ISeedDataAccess`；`FreeSqlSeedDataAccess` 位于组合根；Workflow/DocumentLibrary 种子贡献者改写且保持 `includeDeleted` 语义。
-- 验证：解决方案 `net10.0` 构建通过；ArchTests 85、ContractTests 135、UnitTests 1396、Modules.Workflow.Tests 1002、Modules.Demo.Tests 27、Modules.AiKnowledge.Tests 97、Modules.DocumentLibrary.Tests 74、离线集成子集（PushSse/DiSmoke/TranslationWalker/EventInbox）50 全部通过。
+- 验证：解决方案 `net10.0` 构建通过；ArchTests、ContractTests、UnitTests、Modules.Workflow.Tests、Modules.Demo.Tests、Modules.AiKnowledge.Tests、Modules.DocumentLibrary.Tests、离线集成子集（PushSse/DiSmoke/TranslationWalker/EventInbox）全部通过。

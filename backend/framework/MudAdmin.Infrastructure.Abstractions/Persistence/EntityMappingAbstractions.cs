@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 
 namespace MudAdmin.Infrastructure.Abstractions.Persistence;
@@ -24,6 +25,8 @@ public interface IEntityMappingContext
 public interface IEntityMappingBuilder<T> where T : class
 {
     /// <summary>声明某一列的映射。</summary>
+    [SuppressMessage("Naming", "CA1716:标识符不应与关键字冲突",
+        Justification = "Property 是映射 DSL 的既有语义，与 FreeSql Fluent API 保持一致")]
     IEntityPropertyBuilder Property<TProperty>(Expression<Func<T, TProperty>> property);
 
     /// <summary>声明索引；<paramref name="fields"/> 为逗号分隔的列名。</summary>

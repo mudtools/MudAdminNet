@@ -1,4 +1,4 @@
-﻿using FreeSql;
+using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
 using MudAdmin.Modules.Workflow.Domain;
