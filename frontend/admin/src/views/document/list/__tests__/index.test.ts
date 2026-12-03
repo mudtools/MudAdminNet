@@ -104,10 +104,23 @@ vi.mock('antdv-next', async () => {
           h('div', slots.default?.()),
     },
     Dropdown: {
+      props: ['menu'],
       setup:
-        (_: unknown, { slots }: any) =>
+        (props: any, { slots }: any) =>
         () =>
-          h('div', slots.default?.()),
+          h('div', [
+            slots.default?.(),
+            ...((props.menu?.items ?? []) as any[]).map((item) =>
+              h(
+                'button',
+                {
+                  disabled: item.disabled,
+                  onClick: () => props.menu?.onClick?.({ key: item.key }),
+                },
+                item.label,
+              ),
+            ),
+          ]),
     },
     Checkbox: {
       props: ['checked'],
