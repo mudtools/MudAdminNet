@@ -1,68 +1,68 @@
 <script setup lang="ts">
-import type { AiToolItem, AiToolRoleOption } from '@/api/ai/tool/model';
-import type { VxeGridInstance } from 'vxe-table';
+import type { AiToolItem, AiToolRoleOption } from "@/api/ai/tool/model"
+import type { VxeGridInstance } from "vxe-table"
 
-import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, h, onMounted, ref, useTemplateRef } from "vue"
 
-import { getAiToolList } from '@/api/ai/tool';
-import { Page, useVbenModal } from '@/components';
-import { withDefaultVxeGridOptions } from '@/components/vxe-table';
-import { ReloadOutlined } from '@antdv-next/icons';
-import { Button, Spin } from 'antdv-next';
-import { VxeGrid } from 'vxe-table';
+import { getAiToolList } from "@/api/ai/tool"
+import { Page, useVbenModal } from "@/components"
+import { withDefaultVxeGridOptions } from "@/components/vxe-table"
+import { ReloadOutlined } from "@antdv-next/icons"
+import { Button, Spin } from "antdv-next"
+import { VxeGrid } from "vxe-table"
 
-import { columns } from './data';
-import ToolGrantModal from './tool-grant-modal.vue';
+import { columns } from "./data"
+import ToolGrantModal from "./tool-grant-modal.vue"
 
-const tools = ref<AiToolItem[]>([]);
-const roles = ref<AiToolRoleOption[]>([]);
-const tableLoading = ref(false);
+const tools = ref<AiToolItem[]>([])
+const roles = ref<AiToolRoleOption[]>([])
+const tableLoading = ref(false)
 
-const tableRef = useTemplateRef<VxeGridInstance<AiToolItem>>('tableRef');
+const tableRef = useTemplateRef<VxeGridInstance<AiToolItem>>("tableRef")
 
 const roleNameMap = computed(
-  () => new Map(roles.value.map((role) => [role.id, role.name])),
-);
+  () => new Map(roles.value.map((role) => [role.id, role.name]))
+)
 
 /** 可见范围文案：内置工具对所有登录用户开放，业务与 MCP 工具按角色授权 */
 function roleSummary(row: AiToolItem) {
   if (!row.requiresGrant) {
-    return '所有登录用户';
+    return "所有登录用户"
   }
   if (row.roleIds.length === 0) {
-    return '仅超级管理员';
+    return "仅超级管理员"
   }
   return row.roleIds
     .map((id) => roleNameMap.value.get(id) ?? `#${id}`)
-    .join('、');
+    .join("、")
 }
 
 const gridOptions = withDefaultVxeGridOptions<AiToolItem>({
   columns,
-  height: 'auto',
+  height: "auto",
   keepSource: true,
   // 工具清单不分页，禁用全局分页条
   pagerConfig: { enabled: false },
   // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
   proxyConfig: { autoLoad: false },
-  rowConfig: { keyField: 'toolKey' },
-  toolbarConfig: { slots: { buttons: 'toolbar-left', tools: 'toolbar-right' } },
-  id: 'system-ai-tool-index',
-});
+  rowConfig: { keyField: "toolKey" },
+  toolbarConfig: { slots: { buttons: "toolbar-left", tools: "toolbar-right" } },
+  id: "system-ai-tool-index",
+})
 
 const [ToolGrantModalComponent, grantModalApi] = useVbenModal({
   connectedComponent: ToolGrantModal,
-});
+})
 
 async function load() {
-  tableLoading.value = true;
+  tableLoading.value = true
   try {
-    const result = await getAiToolList();
-    tools.value = result.items ?? [];
-    roles.value = result.roles ?? [];
-    await tableRef.value?.loadData(tools.value);
+    const result = await getAiToolList()
+    tools.value = result.items ?? []
+    roles.value = result.roles ?? []
+    await tableRef.value?.loadData(tools.value)
   } finally {
-    tableLoading.value = false;
+    tableLoading.value = false
   }
 }
 
@@ -72,22 +72,18 @@ function handleGrant(row: AiToolItem) {
     roleIds: row.roleIds,
     roles: roles.value,
     toolKey: row.toolKey,
-  });
-  grantModalApi.open();
+  })
+  grantModalApi.open()
 }
 
-onMounted(load);
+onMounted(load)
 </script>
 
 <template>
   <Page :auto-content-height="true">
     <div class="bg-card flex h-full flex-col overflow-hidden rounded-lg">
-      <Spin
-        :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
-        :delay="300"
-        size="large"
-        :spinning="tableLoading"
-      >
+      <Spin :styles="{ root: { height: '100%' }, container: { height: '100%' } }" :delay="300" size="large"
+            :spinning="tableLoading">
         <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
           <template #toolbar-left>
             <div class="text-[16px] font-medium">AI 工具</div>
@@ -99,11 +95,7 @@ onMounted(load);
             {{ roleSummary(row) }}
           </template>
           <template #action="{ row }">
-            <action-button
-              v-access:code="['ai:tool:edit']"
-              :disabled="!row.requiresGrant"
-              @click="handleGrant(row)"
-            >
+            <action-button v-access:code="['ai:tool:edit']" :disabled="!row.requiresGrant" @click="handleGrant(row)">
               配置授权
             </action-button>
           </template>
