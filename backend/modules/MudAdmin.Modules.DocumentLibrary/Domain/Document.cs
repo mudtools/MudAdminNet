@@ -74,6 +74,8 @@ public sealed class Document : ConcurrencyEntity, IAggregateRoot
             CreateBy = ownerId,
             CreateDept = ownerDeptId,
             CreateTime = nowUtc,
+            // 上传即首次落库，更新时间与上传时间保持一致，避免列表出现空更新时间。
+            UpdateTime = nowUtc,
             Version = 1
         };
     }

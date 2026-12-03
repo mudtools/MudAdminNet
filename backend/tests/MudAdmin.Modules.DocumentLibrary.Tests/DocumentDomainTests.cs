@@ -30,6 +30,15 @@ public sealed class DocumentDomainTests
     }
 
     [Fact]
+    public void 新建文档应以上传时间作为初始更新时间()
+    {
+        var document = CreateDocument();
+
+        Assert.Equal(Now, document.CreateTime);
+        Assert.Equal(Now, document.UpdateTime);
+    }
+
+    [Fact]
     public void 软删除恢复应保留发布状态并清除删除审计()
     {
         var document = CreateDocument();

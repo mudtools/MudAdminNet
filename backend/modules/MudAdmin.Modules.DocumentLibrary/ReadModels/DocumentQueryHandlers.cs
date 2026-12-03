@@ -460,7 +460,8 @@ internal static class DocumentMapping
             DeletedBy = document.DeletedBy,
             DeletedTime = document.DeletedTime,
             CreateTime = document.CreateTime,
-            UpdateTime = document.UpdateTime
+            // 兼容历史上传数据：缺失更新时间时回退为创建时间，避免前端显示为空。
+            UpdateTime = document.UpdateTime ?? document.CreateTime
         }).ToList();
     }
 }
