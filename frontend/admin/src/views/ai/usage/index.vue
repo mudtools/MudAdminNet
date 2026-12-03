@@ -1,33 +1,38 @@
 <script setup lang="ts">
 import type { AiUsageItem, AiUsageOverview } from '@/api/ai/usage/model';
+import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, h, onMounted, ref } from 'vue';
+import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 
 import { aiUsageOverview } from '@/api/ai/usage';
 import { Page } from '@/components';
+import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { ReloadOutlined } from '@antdv-next/icons';
-import { Button, Segmented, Spin, Table, Tag } from 'antdv-next';
+import { Button, Segmented, Spin, Tag } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
+
+import { columns } from './data';
 
 /** 统计窗口（天）：后端夹在 [1, 90] */
 const days = ref(7);
 const loading = ref(false);
 const overview = ref<AiUsageOverview>();
 
-const columns = [
-  { dataIndex: 'modelKey', key: 'modelKey', title: '模型' },
-  { dataIndex: 'calls', key: 'calls', title: '调用', width: 90 },
-  { dataIndex: 'failures', key: 'failures', title: '失败', width: 90 },
-  { key: 'successRate', title: '成功率', width: 110 },
-  { key: 'tokens', title: 'Token（入 / 出）', width: 170 },
-  {
-    dataIndex: 'avgDurationMs',
-    key: 'avgDurationMs',
-    title: '平均耗时',
-    width: 120,
-  },
-];
-
 const rows = computed<AiUsageItem[]>(() => overview.value?.items ?? []);
+
+const tableRef = useTemplateRef<VxeGridInstance<AiUsageItem>>('tableRef');
+
+const gridOptions = withDefaultVxeGridOptions<AiUsageItem>({
+  columns,
+  height: 'auto',
+  keepSource: true,
+  // 汇总表不分页，禁用全局分页条
+  pagerConfig: { enabled: false },
+  // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
+  proxyConfig: { autoLoad: false },
+  rowConfig: { keyField: 'modelKey' },
+  id: 'ai-usage-index',
+});
 
 /** 成功率：后端给 0~1 的比例，这里转百分比（整体与单模型同一口径） */
 function percent(value: number) {
@@ -42,6 +47,7 @@ async function load() {
   loading.value = true;
   try {
     overview.value = await aiUsageOverview(days.value);
+    await tableRef.value?.loadData(rows.value);
   } finally {
     loading.value = false;
   }
@@ -58,7 +64,12 @@ onMounted(load);
 
 <template>
   <Page :auto-content-height="true">
-    <Spin :spinning="loading" :delay="200" size="large">
+    <Spin
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      :delay="200"
+      size="large"
+      :spinning="loading"
+    >
       <div class="flex h-full flex-col gap-3">
         <div
           class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"
@@ -127,43 +138,33 @@ onMounted(load);
           class="bg-card flex flex-1 flex-col gap-3 overflow-hidden rounded-lg p-4"
         >
           <div class="text-[15px] font-medium">按模型汇总</div>
-          <Table
-            :columns="columns"
-            :data-source="rows"
-            :pagination="false"
-            row-key="modelKey"
-            bordered
-            size="small"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'modelKey'">
-                <div>{{ record.modelName || record.modelKey }}</div>
-                <div class="text-muted-foreground text-xs">
-                  {{ record.modelKey }}
-                </div>
-              </template>
-              <template v-else-if="column.key === 'failures'">
-                <Tag :color="record.failures > 0 ? 'red' : 'green'">{{
-                  record.failures
-                }}</Tag>
-              </template>
-              <template v-else-if="column.key === 'successRate'">
-                {{ percent(itemRate(record)) }}
-              </template>
-              <template v-else-if="column.key === 'tokens'">
-                {{ record.inputTokens }} / {{ record.outputTokens }}
-              </template>
-              <template v-else-if="column.key === 'avgDurationMs'">
-                {{ record.avgDurationMs }} ms
-              </template>
+          <VxeGrid ref="tableRef" v-bind="gridOptions">
+            <template #model="{ row }">
+              <div>{{ row.modelName || row.modelKey }}</div>
+              <div class="text-muted-foreground text-xs">
+                {{ row.modelKey }}
+              </div>
             </template>
-          </Table>
-          <div
-            v-if="rows.length === 0 && !loading"
-            class="text-muted-foreground py-10 text-center text-sm"
-          >
-            所选窗口内没有调用记录
-          </div>
+            <template #failures="{ row }">
+              <Tag :color="row.failures > 0 ? 'red' : 'green'">
+                {{ row.failures }}
+              </Tag>
+            </template>
+            <template #successRate="{ row }">
+              {{ percent(itemRate(row)) }}
+            </template>
+            <template #tokens="{ row }">
+              {{ row.inputTokens }} / {{ row.outputTokens }}
+            </template>
+            <template #duration="{ row }">
+              {{ row.avgDurationMs }} ms
+            </template>
+            <template #empty>
+              <div class="text-muted-foreground py-10 text-sm">
+                所选窗口内没有调用记录
+              </div>
+            </template>
+          </VxeGrid>
         </div>
       </div>
     </Spin>
