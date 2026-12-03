@@ -68,9 +68,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="bg-muted/20 h-[70vh] min-h-[320px] overflow-auto rounded-md border p-4"
-  >
+  <div class="bg-muted/20 h-full overflow-auto rounded-md border p-4">
     <div v-if="loading" class="text-muted-foreground text-sm">
       正在加载文本内容…
     </div>

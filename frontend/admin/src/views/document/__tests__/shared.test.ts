@@ -6,6 +6,7 @@ import {
   buildCategoryTree,
   categorySelectOptions,
   documentDownloadName,
+  documentPreviewHeaderInfo,
   documentStatusTag,
   flattenCategories,
   formatFileSize,
@@ -144,5 +145,20 @@ describe('展示辅助函数', () => {
     expect(documentDownloadName('合同', '.docx')).toBe('合同.docx');
     expect(documentDownloadName('合同.docx', '.DOCX')).toBe('合同.docx');
     expect(documentDownloadName('合同', '')).toBe('合同');
+  });
+
+  it('预览标题栏信息拼接类型与体积', () => {
+    expect(documentPreviewHeaderInfo('用户数据.xlsx', 'xlsx', 5011)).toEqual({
+      fileName: '用户数据.xlsx',
+      meta: 'xlsx · 4.9 KB',
+    });
+    // 体积未知时不留下残缺分隔符
+    expect(documentPreviewHeaderInfo('说明.txt', 'txt')).toEqual({
+      fileName: '说明.txt',
+      meta: 'txt',
+    });
+    // 缺少后缀时回退到文件名推断
+    expect(documentPreviewHeaderInfo('日志.log', '', 0).meta).toBe('log · 0 B');
+    expect(documentPreviewHeaderInfo('无后缀', '').meta).toBe('未知类型');
   });
 });

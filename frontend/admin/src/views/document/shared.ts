@@ -48,6 +48,27 @@ export function documentDownloadName(name: string, suffix: string): string {
   return name.toLowerCase().endsWith(extension) ? name : `${name}${extension}`;
 }
 
+/**
+ * 预览弹窗标题栏展示的文档信息：文件名 + 「类型 · 体积」摘要。
+ * 体积未知时不拼接空值，避免出现「xlsx · 」这类残缺文案。
+ */
+export function documentPreviewHeaderInfo(
+  fileName: string,
+  fileSuffix?: string,
+  fileSize?: number | string,
+): { fileName: string; meta: string } {
+  const extension = fileName.includes('.') ? fileName.split('.').pop() : '';
+  const suffix = (fileSuffix || extension || '')
+    .replace(/^\./, '')
+    .toLowerCase();
+  const size =
+    fileSize === undefined || fileSize === null ? '' : formatFileSize(fileSize);
+  return {
+    fileName,
+    meta: [suffix || '未知类型', size].filter(Boolean).join(' · '),
+  };
+}
+
 function sortCategories(categories: DocumentCategory[]) {
   return categories.sort(
     (left, right) =>

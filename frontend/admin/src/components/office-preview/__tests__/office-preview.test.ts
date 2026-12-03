@@ -58,11 +58,17 @@ vi.mock('antdv-next', async () => {
           h('button', slots.default?.()),
     },
     Spin: {
-      props: ['spinning'],
+      props: ['classes', 'spinning'],
       setup:
-        (_: unknown, { slots }: any) =>
+        (props: { classes?: Record<string, string> }, { attrs, slots }: any) =>
         () =>
-          h('div', slots.default?.()),
+          h('div', attrs, [
+            h(
+              'div',
+              { class: ['ant-spin-container', props.classes?.container] },
+              slots.default?.(),
+            ),
+          ]),
     },
   };
 });
@@ -131,7 +137,8 @@ describe('OfficePreview 分发与 Blob 生命周期', () => {
 
     expect(api.documentPreview).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('暂不支持在线预览 .xls');
-    expect(wrapper.text()).toContain('下载');
+    // 标题栏（文件名/类型/下载）由预览弹窗承载，组件内只保留内容区
+    expect(wrapper.find('button').exists()).toBe(false);
   });
 
   it('匿名分享预览通过 POST 获取 Blob', async () => {
@@ -156,5 +163,29 @@ describe('OfficePreview 分发与 Blob 生命周期', () => {
       password: '123456',
     });
     expect(wrapper.find('.pdf-renderer').exists()).toBe(true);
+  });
+
+  it('内容区参与高度分配，全屏弹窗内可撑满剩余高度', async () => {
+    const wrapper = mount(OfficePreview, {
+      props: {
+        documentId: '1',
+        fileName: '示例.pdf',
+        fileSuffix: 'pdf',
+        fileSize: '1024',
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining(['flex', 'h-full', 'min-h-0', 'flex-col']),
+    );
+
+    const spin = wrapper.find('.ant-spin-container');
+    expect(spin.exists()).toBe(true);
+    expect(spin.classes()).toEqual(
+      expect.arrayContaining(['h-full', 'min-h-0']),
+    );
+    expect(spin.element.parentElement?.className).toContain('flex-1');
   });
 });

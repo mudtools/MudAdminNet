@@ -1,33 +1,38 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-rem å…ˆæŠŠæŽ§åˆ¶å°åˆ‡åˆ° UTF-8 å†è¯»å–ä¸‹æ–¹ä¸­æ–‡æ³¨é‡Šï¼Œè„šæœ¬ç»“æŸå‰æ¢å¤åŽŸä»£ç é¡µ
+rem ÏÈ°Ñ¿ØÖÆÌ¨ÇÐµ½ GBK£¨936£¬ÓëÎÄ¼þ±àÂëÒ»ÖÂ£©ÔÙ¶ÁÈ¡ÏÂ·½ÖÐÎÄ£¬½Å±¾½áÊøÇ°»Ö¸´Ô­´úÂëÒ³
 for /f "tokens=2 delims=:" %%C in ('chcp') do set "OLD_CODEPAGE=%%C"
 set "OLD_CODEPAGE=%OLD_CODEPAGE: =%"
-chcp 65001 >nul
+chcp 936 >nul
 
 rem ============================================================================
-rem  MudAdmin é¡¹ç›®å‘å¸ƒè„šæœ¬ï¼ˆWindows / cmdï¼‰
+rem  MudAdmin ÏîÄ¿·¢²¼½Å±¾£¨Windows / cmd£©
 rem
-rem  ç”¨æ³•ï¼š
-rem    publish.bat                              å‘å¸ƒ Releaseï¼ˆæ¡†æž¶ä¾èµ–ï¼‰ï¼Œä¸€æ¬¡å‘å¸ƒ net10.0 ä¸Ž net11.0 ä¸¤ä¸ªç›®æ ‡æ¡†æž¶
-rem    publish.bat Debug                        å‘å¸ƒ Debug é…ç½®
-rem    publish.bat Release win-x64              æŒ‡å®šè¿è¡Œæ—¶æ ‡è¯†å‘å¸ƒï¼ˆä»ä¸ºæ¡†æž¶ä¾èµ–ï¼‰
-rem    publish.bat Release win-x64 /self-contained  è‡ªåŒ…å«å‘å¸ƒï¼ˆç›®æ ‡æœºæ— éœ€è£… .NETï¼‰
-rem    publish.bat Release /clean               å…ˆæ¸…ç©ºè¾“å‡ºç›®å½•å†å‘å¸ƒ
-rem    publish.bat Release /frontend            åŒæ—¶æž„å»ºåŽå°å‰ç«¯åˆ° publish\<é…ç½®>\<ç›®æ ‡æ¡†æž¶>\web
-rem    publish.bat /help                        æŸ¥çœ‹å¸®åŠ©
+rem  ¡¾±àÂëÒªÇó¡¿±¾ÎÄ¼þ±ØÐëÒÔ GBK£¨´úÂëÒ³ 936 / ¼ÇÊÂ±¾ÖÐµÄ ANSI£©±£´æ£¬²»Òª×ª³É UTF-8£º
+rem  cmd ½âÎöÅú´¦ÀíÊ±°´×Ö½ÚÁ÷×ö DBCS Ë«×Ö½ÚÅä¶Ô£¬UTF-8 ºº×Ö£¨3 ×Ö½Ú£¬¶àÂäÔÚ
+rem  0x81-0xFE Ç°µ¼×Ö½ÚÇø¼ä£©»á°ÑÐÐÎ²µÄ CR ÍÌ½øÅä¶ÔÀï£¬µ¼ÖÂÐÐ±ß½ç´íÂÒ£¬
+rem  echo µÄÖÐ¶Î±»²ð³öÀ´µ±³ÉÃüÁîÖ´ÐÐ£»GBK Óë¸ÃÅä¶ÔÂß¼­ÌìÈ»Æ¥Åä£¬ÎÞ´ËÎÊÌâ¡£
 rem
-rem  è¾“å‡ºç›®å½•æŒ‰ é…ç½®\ç›®æ ‡æ¡†æž¶[\è¿è¡Œæ—¶æ ‡è¯†] åˆ†å±‚ï¼ˆå¦‚ publish\Release\net10.0\win-x64ï¼‰ï¼Œ
-rem  ä¸åŒç›®æ ‡æ¡†æž¶ä¸Žè¿è¡Œæ—¶å¹³å°çš„äº§ç‰©äº’ä¸è¦†ç›–ã€‚
-rem  åªéœ€å‘å¸ƒå•ä¸ªç›®æ ‡æ¡†æž¶æ—¶ï¼šset PUBLISH_TFM=net10.0 æˆ– net11.0 åŽå†æ‰§è¡Œã€‚
+rem  ÓÃ·¨£º
+rem    publish.bat                              ·¢²¼ Release£¨¿ò¼ÜÒÀÀµ£©£¬Ò»´Î·¢²¼ net10.0 Óë net11.0 Á½¸öÄ¿±ê¿ò¼Ü
+rem    publish.bat Debug                        ·¢²¼ Debug ÅäÖÃ
+rem    publish.bat Release win-x64              Ö¸¶¨ÔËÐÐÊ±±êÊ¶·¢²¼£¨ÈÔÎª¿ò¼ÜÒÀÀµ£©
+rem    publish.bat Release win-x64 /self-contained  ×Ô°üº¬·¢²¼£¨Ä¿±ê»úÎÞÐè×° .NET£©
+rem    publish.bat Release /clean               ÏÈÇå¿ÕÊä³öÄ¿Â¼ÔÙ·¢²¼
+rem    publish.bat Release /frontend            Í¬Ê±¹¹½¨ºóÌ¨Ç°¶Ëµ½ publish\<ÅäÖÃ>\<Ä¿±ê¿ò¼Ü>\web
+rem    publish.bat /help                        ²é¿´°ïÖú
 rem
-rem  å‘å¸ƒå†…å®¹ï¼šapiï¼ˆMudAdmin.Apiï¼‰ã€jobworkerï¼ˆMudAdmin.JobWorkerï¼‰
-rem  ä¸å‘å¸ƒ hosts\MudAdmin.AppHostï¼šå®ƒæ˜¯ Aspire æœ¬åœ°ç¼–æŽ’å®¿ä¸»ï¼Œä»…ä¾›å¼€å‘/è”è°ƒä½¿ç”¨ã€‚
+rem  Êä³öÄ¿Â¼°´ ÅäÖÃ\Ä¿±ê¿ò¼Ü[\ÔËÐÐÊ±±êÊ¶] ·Ö²ã£¨Èç publish\Release\net10.0\win-x64£©£¬
+rem  ²»Í¬Ä¿±ê¿ò¼ÜÓëÔËÐÐÊ±Æ½Ì¨µÄ²úÎï»¥²»¸²¸Ç¡£
+rem  Ö»Ðè·¢²¼µ¥¸öÄ¿±ê¿ò¼ÜÊ±£ºset PUBLISH_TFM=net10.0 »ò net11.0 ºóÔÙÖ´ÐÐ¡£
 rem
-rem  è¾“å‡ºç›®å½•æŒ‰å¢žé‡è¦†ç›–å†™å…¥ï¼Œé»˜è®¤ä¸åˆ é™¤æ—§æ–‡ä»¶ï¼Œé¿å…è¯¯åˆ è¿ç»´æ”¾ç½®çš„
-rem  appsettings.Production.jsonã€appsettings.Install.jsonã€logsã€upload ç­‰ï¼›
-rem  ä»…åœ¨æ˜¾å¼ä¼ å…¥ /clean æ—¶æ‰ä¼šç§»é™¤å¯¹åº”å®¿ä¸»çš„æ•´ä¸ªè¾“å‡ºç›®å½•ã€‚
+rem  ·¢²¼ÄÚÈÝ£ºapi£¨MudAdmin.Api£©¡¢jobworker£¨MudAdmin.JobWorker£©
+rem  ²»·¢²¼ hosts\MudAdmin.AppHost£ºËüÊÇ Aspire ±¾µØ±àÅÅËÞÖ÷£¬½ö¹©¿ª·¢/Áªµ÷Ê¹ÓÃ¡£
+rem
+rem  Êä³öÄ¿Â¼°´ÔöÁ¿¸²¸ÇÐ´Èë£¬Ä¬ÈÏ²»É¾³ý¾ÉÎÄ¼þ£¬±ÜÃâÎóÉ¾ÔËÎ¬·ÅÖÃµÄ
+rem  appsettings.Production.json¡¢appsettings.Install.json¡¢logs¡¢upload µÈ£»
+rem  ½öÔÚÏÔÊ½´«Èë /clean Ê±²Å»áÒÆ³ý¶ÔÓ¦ËÞÖ÷µÄÕû¸öÊä³öÄ¿Â¼¡£
 rem ============================================================================
 
 set "SCRIPT_DIR=%~dp0"
@@ -41,7 +46,7 @@ if /I "%~1"=="/help" goto :usage
 if /I "%~1"=="-h" goto :usage
 if /I "%~1"=="/?" goto :usage
 
-rem â€”â€” å‚æ•°è§£æžï¼šå‰ä¸¤ä¸ªéžæ–œæ å‚æ•°ä¸º é…ç½® ä¸Ž è¿è¡Œæ—¶æ ‡è¯†ï¼Œå…¶ä½™ä¸ºå¼€å…³ â€”â€”
+rem ¡ª¡ª ²ÎÊý½âÎö£ºÇ°Á½¸ö·ÇÐ±¸Ü²ÎÊýÎª ÅäÖÃ Óë ÔËÐÐÊ±±êÊ¶£¬ÆäÓàÎª¿ª¹Ø ¡ª¡ª
 if not "%~1"=="" for %%A in (%*) do (
     if /I "%%~A"=="/clean" (
         set "DO_CLEAN=1"
@@ -56,65 +61,65 @@ if not "%~1"=="" for %%A in (%*) do (
     ) else if "!RID!"=="" (
         set "RID=%%~A"
     ) else (
-        echo [è­¦å‘Š] å¿½ç•¥æ— æ³•è¯†åˆ«çš„å‚æ•°ï¼š%%~A
+        echo [¾¯¸æ] ºöÂÔÎÞ·¨Ê¶±ðµÄ²ÎÊý£º%%~A
     )
 )
 
 if "%CONFIG%"=="" set "CONFIG=Debug"
 if defined SELF_CONTAINED if "%RID%"=="" (
-    echo [é”™è¯¯] /self-contained å¿…é¡»åŒæ—¶æŒ‡å®šè¿è¡Œæ—¶æ ‡è¯†ï¼Œä¾‹å¦‚ï¼špublish.bat Release win-x64 /self-contained
+    echo [´íÎó] /self-contained ±ØÐëÍ¬Ê±Ö¸¶¨ÔËÐÐÊ±±êÊ¶£¬ÀýÈç£ºpublish.bat Release win-x64 /self-contained
     goto :failed
 )
 
-rem â€”â€” SDK æ£€æŸ¥ï¼ˆé¡»å…ˆäºŽæ‘˜è¦è¾“å‡ºï¼Œç›®æ ‡æ¡†æž¶è¦ä¸Žå·²è£… SDK åŒ¹é…ï¼‰â€”â€”
+rem ¡ª¡ª SDK ¼ì²é£¨ÐëÏÈÓÚÕªÒªÊä³ö£¬Ä¿±ê¿ò¼ÜÒªÓëÒÑ×° SDK Æ¥Åä£©¡ª¡ª
 set "SDK_MAJOR="
 for /f "tokens=1 delims=." %%V in ('dotnet --version 2^>nul') do set "SDK_MAJOR=%%V"
 if not defined SDK_MAJOR (
-    echo [é”™è¯¯] æœªæ£€æµ‹åˆ° .NET SDKï¼Œè¯·å…ˆå®‰è£… .NET 10 SDK å¹¶ç¡®ä¿ dotnet å‘½ä»¤åœ¨ PATH ä¸­ã€‚
+    echo [´íÎó] Î´¼ì²âµ½ .NET SDK£¬ÇëÏÈ°²×° .NET 10 SDK ²¢È·±£ dotnet ÃüÁîÔÚ PATH ÖÐ¡£
     goto :failed
 )
 if !SDK_MAJOR! LSS 10 (
-    echo [é”™è¯¯] å½“å‰ .NET SDK ä¸»ç‰ˆæœ¬ä¸º !SDK_MAJOR!ï¼Œä½ŽäºŽå·¥ç¨‹ç›®æ ‡æ¡†æž¶ net10.0ï¼Œæ— æ³•å‘å¸ƒã€‚
+    echo [´íÎó] µ±Ç° .NET SDK Ö÷°æ±¾Îª !SDK_MAJOR!£¬µÍÓÚ¹¤³ÌÄ¿±ê¿ò¼Ü net10.0£¬ÎÞ·¨·¢²¼¡£
     goto :failed
 )
 
-rem â€”â€” ç›®æ ‡æ¡†æž¶ï¼šå·¥ç¨‹ä¸ºå¤šç›®æ ‡ï¼ˆnet10.0 / net11.0ï¼‰ï¼Œå‘å¸ƒå¿…é¡»æ˜¾å¼ -fï¼Œ
-rem    å¹¶ç”¨ -p:TargetFrameworks æŠŠæ•´æ¡å·¥ç¨‹å›¾é’‰åˆ°åŒä¸€ TFMï¼›å¦åˆ™è¿˜åŽŸä¼šæŠŠå…¨éƒ¨ TFM éƒ½è¯„ä¼°ä¸€éï¼Œ
-rem    ç¼ºå¯¹åº” SDK æ—¶æŠ¥ NETSDK1045ã€‚é»˜è®¤ä¸€æ¬¡å‘å¸ƒä¸¤ä¸ªç›®æ ‡æ¡†æž¶ï¼ˆå„è‡ªè¾“å‡ºåˆ°ç‹¬ç«‹ç›®å½•ï¼‰ï¼›
-rem    åªéœ€å…¶ä¸­ä¸€ä¸ªæ—¶ç”¨ set PUBLISH_TFM=net10.0 æˆ– net11.0 æŒ‡å®šã€‚
+rem ¡ª¡ª Ä¿±ê¿ò¼Ü£º¹¤³ÌÎª¶àÄ¿±ê£¨net10.0 / net11.0£©£¬·¢²¼±ØÐëÏÔÊ½ -f£¬
+rem    ²¢ÓÃ -p:TargetFrameworks °ÑÕûÌõ¹¤³ÌÍ¼¶¤µ½Í¬Ò» TFM£»·ñÔò»¹Ô­»á°ÑÈ«²¿ TFM ¶¼ÆÀ¹ÀÒ»±é£¬
+rem    È±¶ÔÓ¦ SDK Ê±±¨ NETSDK1045¡£Ä¬ÈÏÒ»´Î·¢²¼Á½¸öÄ¿±ê¿ò¼Ü£¨¸÷×ÔÊä³öµ½¶ÀÁ¢Ä¿Â¼£©£»
+rem    Ö»ÐèÆäÖÐÒ»¸öÊ±ÓÃ set PUBLISH_TFM=net10.0 »ò net11.0 Ö¸¶¨¡£
 set "TFM_LIST=%PUBLISH_TFM%"
 if not defined TFM_LIST set "TFM_LIST=net10.0 net11.0"
 if defined PUBLISH_TFM if not "%PUBLISH_TFM%"=="net10.0" if not "%PUBLISH_TFM%"=="net11.0" (
-    echo [é”™è¯¯] PUBLISH_TFM=%PUBLISH_TFM% ä¸å—æ”¯æŒï¼Œä»…å¯å–å€¼ net10.0ã€net11.0ï¼Œæˆ–ç•™ç©ºä»¥åŒæ—¶å‘å¸ƒä¸¤è€…ã€‚
+    echo [´íÎó] PUBLISH_TFM=%PUBLISH_TFM% ²»ÊÜÖ§³Ö£¬½ö¿ÉÈ¡Öµ net10.0¡¢net11.0£¬»òÁô¿ÕÒÔÍ¬Ê±·¢²¼Á½Õß¡£
     goto :failed
 )
 
-rem â€”â€” è¾“å‡ºç›®å½•æŒ‰ é…ç½®\ç›®æ ‡æ¡†æž¶[\è¿è¡Œæ—¶æ ‡è¯†] åˆ†å±‚ï¼Œ
-rem    é¿å…ä¸åŒç›®æ ‡æ¡†æž¶/è¿è¡Œæ—¶å¹³å°ï¼ˆnet10.0 ä¸Ž net11.0ã€win-x64 ä¸Ž linux-x64 ç­‰ï¼‰
-rem    çš„å‘å¸ƒäº§ç‰©å†™å…¥åŒä¸€ç›®å½•äº’ç›¸è¦†ç›– â€”â€”
+rem ¡ª¡ª Êä³öÄ¿Â¼°´ ÅäÖÃ\Ä¿±ê¿ò¼Ü[\ÔËÐÐÊ±±êÊ¶] ·Ö²ã£¬
+rem    ±ÜÃâ²»Í¬Ä¿±ê¿ò¼Ü/ÔËÐÐÊ±Æ½Ì¨£¨net10.0 Óë net11.0¡¢win-x64 Óë linux-x64 µÈ£©
+rem    µÄ·¢²¼²úÎïÐ´ÈëÍ¬Ò»Ä¿Â¼»¥Ïà¸²¸Ç ¡ª¡ª
 set "OUT_BASE=%SCRIPT_DIR%publish\%CONFIG%"
 if defined RID set "OUT_BASE=%OUT_BASE%\%RID%"
 
 echo ============================================================
-echo  MudAdmin å‘å¸ƒ
-echo   é…ç½®      : %CONFIG%
-echo   ç›®æ ‡æ¡†æž¶  : %TFM_LIST%
+echo  MudAdmin ·¢²¼
+echo   ÅäÖÃ      : %CONFIG%
+echo   Ä¿±ê¿ò¼Ü  : %TFM_LIST%
 if defined RID (
-    echo   è¿è¡Œæ—¶    : %RID%
+    echo   ÔËÐÐÊ±    : %RID%
     if defined SELF_CONTAINED (
-        echo   éƒ¨ç½²æ–¹å¼  : è‡ªåŒ…å«ï¼ˆç›®æ ‡æœºæ— éœ€å®‰è£… .NET è¿è¡Œæ—¶ï¼‰
+        echo   ²¿Êð·½Ê½  : ×Ô°üº¬£¨Ä¿±ê»úÎÞÐè°²×° .NET ÔËÐÐÊ±£©
     ) else (
-        echo   éƒ¨ç½²æ–¹å¼  : æ¡†æž¶ä¾èµ–ï¼ˆç›®æ ‡æœºéœ€å®‰è£…å¯¹åº”ç‰ˆæœ¬ .NET è¿è¡Œæ—¶ï¼‰
+        echo   ²¿Êð·½Ê½  : ¿ò¼ÜÒÀÀµ£¨Ä¿±ê»úÐè°²×°¶ÔÓ¦°æ±¾ .NET ÔËÐÐÊ±£©
     )
 ) else (
-    echo   è¿è¡Œæ—¶    : ä¾¿æºç‰ˆï¼ˆæ¡†æž¶ä¾èµ–ï¼Œç›®æ ‡æœºéœ€å®‰è£…å¯¹åº”ç‰ˆæœ¬ .NET è¿è¡Œæ—¶ï¼‰
+    echo   ÔËÐÐÊ±    : ±ãÐ¯°æ£¨¿ò¼ÜÒÀÀµ£¬Ä¿±ê»úÐè°²×°¶ÔÓ¦°æ±¾ .NET ÔËÐÐÊ±£©
 )
-echo   è¾“å‡ºç›®å½•  : %OUT_BASE%\^<ç›®æ ‡æ¡†æž¶^>
-if defined DO_CLEAN echo   æ¸…ç†æ—§è¾“å‡º : æ˜¯ï¼ˆä¼šåˆ é™¤å„å®¿ä¸»è¾“å‡ºç›®å½•ï¼‰
-if defined WITH_FRONTEND echo   å‰ç«¯æž„å»º  : æ˜¯
+echo   Êä³öÄ¿Â¼  : %OUT_BASE%\^<Ä¿±ê¿ò¼Ü^>
+if defined DO_CLEAN echo   ÇåÀí¾ÉÊä³ö : ÊÇ£¨»áÉ¾³ý¸÷ËÞÖ÷Êä³öÄ¿Â¼£©
+if defined WITH_FRONTEND echo   Ç°¶Ë¹¹½¨  : ÊÇ
 echo ============================================================
 
-rem â€”â€” é€ä¸ªç›®æ ‡æ¡†æž¶å‘å¸ƒï¼ˆå„å« api ä¸Ž jobworker ä¸¤ä¸ªå®¿ä¸»ï¼‰â€”â€”
+rem ¡ª¡ª Öð¸öÄ¿±ê¿ò¼Ü·¢²¼£¨¸÷º¬ api Óë jobworker Á½¸öËÞÖ÷£©¡ª¡ª
 set "PUBLISHED_TFMS="
 for %%T in (%TFM_LIST%) do (
     call :publish_tfm %%T || goto :failed
@@ -127,43 +132,43 @@ if defined WITH_FRONTEND (
 
 echo.
 echo ============================================================
-echo  å‘å¸ƒå®Œæˆ
+echo  ·¢²¼Íê³É
 echo ============================================================
 for %%T in (%PUBLISHED_TFMS%) do (
     echo   [%%T]
-    echo     æŽ¥å£æœåŠ¡ : %OUT_BASE%\%%T\api\MudAdmin.Api.dll
-    echo     è°ƒåº¦æ‰§è¡Œ : %OUT_BASE%\%%T\jobworker\MudAdmin.JobWorker.dll
-    if defined WITH_FRONTEND echo     åŽå°å‰ç«¯ : %OUT_BASE%\%%T\web ^(äº¤ç»™ Nginx ç­‰é™æ€æœåŠ¡å™¨å‘å¸ƒ^)
+    echo     ½Ó¿Ú·þÎñ : %OUT_BASE%\%%T\api\MudAdmin.Api.dll
+    echo     µ÷¶ÈÖ´ÐÐ : %OUT_BASE%\%%T\jobworker\MudAdmin.JobWorker.dll
+    if defined WITH_FRONTEND echo     ºóÌ¨Ç°¶Ë : %OUT_BASE%\%%T\web ^(½»¸ø Nginx µÈ¾²Ì¬·þÎñÆ÷·¢²¼^)
 )
 echo.
-echo   è¿è¡Œæ–¹å¼ï¼šè¿›å…¥å¯¹åº”ç›®å½•ï¼ŒWindows æ‰§è¡Œ MudAdmin.Api.exe ç­‰å¯æ‰§è¡Œæ–‡ä»¶ï¼Œ
-echo             å…¶ä»–å¹³å°æ‰§è¡Œ dotnet MudAdmin.Api.dllï¼ˆæ¡†æž¶ä¾èµ–éœ€å…ˆå®‰è£…å¯¹åº”ç‰ˆæœ¬ .NET è¿è¡Œæ—¶ï¼‰ã€‚
-echo   é¦–æ¬¡å¯åŠ¨ï¼šè¿›å…¥å®‰è£…å‘å¯¼ï¼ˆhttp://localhost:5000/installï¼‰ï¼Œ
-echo             å®‰è£…ä»¤ç‰Œè§ logs\api-*.log æˆ–æŽ§åˆ¶å°è¾“å‡ºã€‚
-echo   ä¾èµ–é…ç½®ï¼šapi ä¸Ž jobworker ç›®å½•å¿…é¡»å„å« appsettings.Shared.jsonï¼ˆå‘å¸ƒå·²è‡ªåŠ¨å¤åˆ¶ï¼Œç¼ºå¤±åˆ™å®¿ä¸»å¯åŠ¨å¤±è´¥ï¼‰ï¼›
-echo             è‹¥åªç”¨å®‰è£…å‘å¯¼é…ç½®è¿žæŽ¥ï¼Œè¯·æŠŠ api ç›®å½•çš„ appsettings.Install.json åŒæ­¥åˆ° jobworker ç›®å½•ã€‚
-echo   ç”Ÿäº§é…ç½®ï¼šåœ¨å„å®¿ä¸»ç›®å½•æ”¾ç½® appsettings.Production.jsonï¼Œæˆ–ä½¿ç”¨çŽ¯å¢ƒå˜é‡ï¼š
+echo   ÔËÐÐ·½Ê½£º½øÈë¶ÔÓ¦Ä¿Â¼£¬Windows Ö´ÐÐ MudAdmin.Api.exe µÈ¿ÉÖ´ÐÐÎÄ¼þ£¬
+echo             ÆäËûÆ½Ì¨Ö´ÐÐ dotnet MudAdmin.Api.dll£¨¿ò¼ÜÒÀÀµÐèÏÈ°²×°¶ÔÓ¦°æ±¾ .NET ÔËÐÐÊ±£©¡£
+echo   Ê×´ÎÆô¶¯£º½øÈë°²×°Ïòµ¼£¨http://localhost:5000/install£©£¬
+echo             °²×°ÁîÅÆ¼û logs\api-*.log »ò¿ØÖÆÌ¨Êä³ö¡£
+echo   ÒÀÀµÅäÖÃ£ºapi Óë jobworker Ä¿Â¼±ØÐë¸÷º¬ appsettings.Shared.json£¨·¢²¼ÒÑ×Ô¶¯¸´ÖÆ£¬È±Ê§ÔòËÞÖ÷Æô¶¯Ê§°Ü£©£»
+echo             ÈôÖ»ÓÃ°²×°Ïòµ¼ÅäÖÃÁ¬½Ó£¬Çë°Ñ api Ä¿Â¼µÄ appsettings.Install.json Í¬²½µ½ jobworker Ä¿Â¼¡£
+echo   Éú²úÅäÖÃ£ºÔÚ¸÷ËÞÖ÷Ä¿Â¼·ÅÖÃ appsettings.Production.json£¬»òÊ¹ÓÃ»·¾³±äÁ¿£º
 echo     ASPNETCORE_ENVIRONMENT=Production
 echo     ASPNETCORE_URLS=http://0.0.0.0:5000
-echo     FreeSql__ConnectionString / Redis__Configuration ç­‰
+echo     FreeSql__ConnectionString / Redis__Configuration µÈ
 goto :done
 
 rem ============================================================================
-rem  å­è¿‡ç¨‹ï¼šå‘å¸ƒå•ä¸ªç›®æ ‡æ¡†æž¶ï¼ˆå« api ä¸Ž jobworker ä¸¤ä¸ªå®¿ä¸»ï¼‰
-rem  å‚æ•°ï¼š%~1 ç›®æ ‡æ¡†æž¶ï¼ˆnet10.0 / net11.0ï¼‰
-rem  å†…éƒ¨ä¾èµ–ï¼šOUT_BASEã€CONFIGã€RIDã€SELF_CONTAINEDã€DO_CLEANã€SDK_MAJOR
-rem  å‰¯ä½œç”¨ï¼šè®¾ç½® TFM ä¸Ž OUT_ROOT ä¾› :publish_host ä½¿ç”¨ï¼›æˆåŠŸåŽç™»è®° PUBLISHED_TFMS
+rem  ×Ó¹ý³Ì£º·¢²¼µ¥¸öÄ¿±ê¿ò¼Ü£¨º¬ api Óë jobworker Á½¸öËÞÖ÷£©
+rem  ²ÎÊý£º%~1 Ä¿±ê¿ò¼Ü£¨net10.0 / net11.0£©
+rem  ÄÚ²¿ÒÀÀµ£ºOUT_BASE¡¢CONFIG¡¢RID¡¢SELF_CONTAINED¡¢DO_CLEAN¡¢SDK_MAJOR
+rem  ¸±×÷ÓÃ£ºÉèÖÃ TFM Óë OUT_ROOT ¹© :publish_host Ê¹ÓÃ£»³É¹¦ºóµÇ¼Ç PUBLISHED_TFMS
 rem ============================================================================
 :publish_tfm
 set "TFM=%~1"
 
-rem SDK ä¸æ»¡è¶³æ—¶ï¼šæ˜¾å¼æŒ‡å®šè¯¥æ¡†æž¶åˆ™æŠ¥é”™ä¸­æ­¢ï¼Œé»˜è®¤åŒæ¡†æž¶å‘å¸ƒåˆ™è·³è¿‡å¹¶è­¦å‘Š
+rem SDK ²»Âú×ãÊ±£ºÏÔÊ½Ö¸¶¨¸Ã¿ò¼ÜÔò±¨´íÖÐÖ¹£¬Ä¬ÈÏË«¿ò¼Ü·¢²¼ÔòÌø¹ý²¢¾¯¸æ
 if "%TFM%"=="net11.0" if !SDK_MAJOR! LSS 11 (
     if defined PUBLISH_TFM (
-        echo [é”™è¯¯] å‘å¸ƒ net11.0 éœ€è¦ .NET 11 SDKï¼Œå½“å‰ SDK ä¸»ç‰ˆæœ¬ä¸º !SDK_MAJOR!ã€‚
+        echo [´íÎó] ·¢²¼ net11.0 ÐèÒª .NET 11 SDK£¬µ±Ç° SDK Ö÷°æ±¾Îª !SDK_MAJOR!¡£
         exit /b 1
     )
-    echo [è­¦å‘Š] æœªæ£€æµ‹åˆ° .NET 11 SDKï¼ˆå½“å‰ !SDK_MAJOR!ï¼‰ï¼Œè·³è¿‡ net11.0 å‘å¸ƒã€‚
+    echo [¾¯¸æ] Î´¼ì²âµ½ .NET 11 SDK£¨µ±Ç° !SDK_MAJOR!£©£¬Ìø¹ý net11.0 ·¢²¼¡£
     exit /b 0
 )
 
@@ -180,8 +185,8 @@ set "PUBLISHED_TFMS=%PUBLISHED_TFMS% %TFM%"
 exit /b 0
 
 rem ============================================================================
-rem  å­è¿‡ç¨‹ï¼šå‘å¸ƒå•ä¸ªå®¿ä¸»
-rem  å‚æ•°ï¼š%~1 å®¿ä¸»åï¼ˆè¾“å‡ºå­ç›®å½•ï¼‰ï¼Œ%~2 ç›¸å¯¹ backend ç›®å½•çš„é¡¹ç›®è·¯å¾„
+rem  ×Ó¹ý³Ì£º·¢²¼µ¥¸öËÞÖ÷
+rem  ²ÎÊý£º%~1 ËÞÖ÷Ãû£¨Êä³ö×ÓÄ¿Â¼£©£¬%~2 Ïà¶Ô backend Ä¿Â¼µÄÏîÄ¿Â·¾¶
 rem ============================================================================
 :publish_host
 set "PUB_NAME=%~1"
@@ -194,12 +199,12 @@ echo  [%PUB_NAME%] %PUB_PROJECT%
 echo ------------------------------------------------------------
 
 if not exist "%PUB_PROJECT%" (
-    echo [é”™è¯¯] æœªæ‰¾åˆ°é¡¹ç›®æ–‡ä»¶ï¼š%PUB_PROJECT%
+    echo [´íÎó] Î´ÕÒµ½ÏîÄ¿ÎÄ¼þ£º%PUB_PROJECT%
     exit /b 1
 )
 
 if defined DO_CLEAN if exist "%PUB_OUT%" (
-    echo   [æ¸…ç†] åˆ é™¤æ—§è¾“å‡ºç›®å½•ï¼ˆå…¶ä¸­çš„è‡ªå®šä¹‰é…ç½®ä¸Žæ—¥å¿—ä¼šä¸€å¹¶åˆ é™¤ï¼‰
+    echo   [ÇåÀí] É¾³ý¾ÉÊä³öÄ¿Â¼£¨ÆäÖÐµÄ×Ô¶¨ÒåÅäÖÃÓëÈÕÖ¾»áÒ»²¢É¾³ý£©
     rd /s /q "%PUB_OUT%"
 )
 
@@ -215,7 +220,7 @@ if defined RID (
 
 if errorlevel 1 (
     echo.
-    echo [å¤±è´¥] %PUB_NAME% å‘å¸ƒå¤±è´¥ï¼Œè¯·æ£€æŸ¥ä¸Šæ–¹ç¼–è¯‘é”™è¯¯ã€‚
+    echo [Ê§°Ü] %PUB_NAME% ·¢²¼Ê§°Ü£¬Çë¼ì²éÉÏ·½±àÒë´íÎó¡£
     exit /b 1
 )
 
@@ -223,7 +228,7 @@ if not exist "%PUB_OUT%\logs" mkdir "%PUB_OUT%\logs" >nul 2>nul
 exit /b 0
 
 rem ============================================================================
-rem  å­è¿‡ç¨‹ï¼šæž„å»ºåŽå°å‰ç«¯ï¼ˆfrontend\admin â†’ publish\<é…ç½®>\<ç›®æ ‡æ¡†æž¶>\webï¼Œæž„å»ºä¸€æ¬¡ã€å¤åˆ¶åˆ°å„å·²å‘å¸ƒæ¡†æž¶ï¼‰
+rem  ×Ó¹ý³Ì£º¹¹½¨ºóÌ¨Ç°¶Ë£¨frontend\admin ¡ú publish\<ÅäÖÃ>\<Ä¿±ê¿ò¼Ü>\web£¬¹¹½¨Ò»´Î¡¢¸´ÖÆµ½¸÷ÒÑ·¢²¼¿ò¼Ü£©
 rem ============================================================================
 :build_frontend
 set "FE_DIR=%SCRIPT_DIR%..\frontend\admin"
@@ -234,7 +239,7 @@ echo  [frontend] %FE_DIR%
 echo ------------------------------------------------------------
 
 if not exist "%FE_DIR%\package.json" (
-    echo [è­¦å‘Š] æœªæ‰¾åˆ°å‰ç«¯å·¥ç¨‹ï¼Œè·³è¿‡å‰ç«¯æž„å»ºã€‚
+    echo [¾¯¸æ] Î´ÕÒµ½Ç°¶Ë¹¤³Ì£¬Ìø¹ýÇ°¶Ë¹¹½¨¡£
     exit /b 0
 )
 
@@ -242,63 +247,63 @@ pushd "%FE_DIR%"
 call pnpm --version >nul 2>nul
 if errorlevel 1 (
     popd
-    echo [é”™è¯¯] æœªæ£€æµ‹åˆ° pnpmï¼Œè¯·å…ˆå®‰è£… Node ^(^>=22.18 æˆ– ^>=24^) ä¸Ž pnpm ^(^>=11^)ã€‚
+    echo [´íÎó] Î´¼ì²âµ½ pnpm£¬ÇëÏÈ°²×° Node ^(^>=22.18 »ò ^>=24^) Óë pnpm ^(^>=11^)¡£
     exit /b 1
 )
 
 if not exist "node_modules" (
-    echo   [ä¾èµ–] å®‰è£…å‰ç«¯ä¾èµ–â€¦
+    echo   [ÒÀÀµ] °²×°Ç°¶ËÒÀÀµ¡­
     call pnpm install
     if errorlevel 1 (
         popd
-        echo [é”™è¯¯] å‰ç«¯ä¾èµ–å®‰è£…å¤±è´¥ã€‚
+        echo [´íÎó] Ç°¶ËÒÀÀµ°²×°Ê§°Ü¡£
         exit /b 1
     )
 )
 
-echo   [æž„å»º] pnpm build
+echo   [¹¹½¨] pnpm build
 call pnpm build
 if errorlevel 1 (
     popd
-    echo [é”™è¯¯] å‰ç«¯æž„å»ºå¤±è´¥ã€‚
+    echo [´íÎó] Ç°¶Ë¹¹½¨Ê§°Ü¡£
     exit /b 1
 )
 popd
 
 if not exist "%FE_DIR%\dist" (
-    echo [é”™è¯¯] æœªæ‰¾åˆ°å‰ç«¯æž„å»ºäº§ç‰©ï¼š%FE_DIR%\dist
+    echo [´íÎó] Î´ÕÒµ½Ç°¶Ë¹¹½¨²úÎï£º%FE_DIR%\dist
     exit /b 1
 )
 
-rem å‰ç«¯äº§ç‰©ä¸Žç›®æ ‡æ¡†æž¶æ— å…³ï¼Œæž„å»ºä¸€æ¬¡åŽå¤åˆ¶åˆ°å„å·²å‘å¸ƒæ¡†æž¶çš„è¾“å‡ºç›®å½•
+rem Ç°¶Ë²úÎïÓëÄ¿±ê¿ò¼ÜÎÞ¹Ø£¬¹¹½¨Ò»´Îºó¸´ÖÆµ½¸÷ÒÑ·¢²¼¿ò¼ÜµÄÊä³öÄ¿Â¼
 for %%T in (%PUBLISHED_TFMS%) do (
     set "FE_OUT=%OUT_BASE%\%%T\web"
     if exist "!FE_OUT!" rd /s /q "!FE_OUT!"
     robocopy "%FE_DIR%\dist" "!FE_OUT!" /E /NFL /NDL /NJH /NJS >nul
     if errorlevel 8 (
-        echo [é”™è¯¯] å¤åˆ¶å‰ç«¯äº§ç‰©åˆ° !FE_OUT! å¤±è´¥ã€‚
+        echo [´íÎó] ¸´ÖÆÇ°¶Ë²úÎïµ½ !FE_OUT! Ê§°Ü¡£
         exit /b 1
     )
-    echo   [å®Œæˆ] å‰ç«¯äº§ç‰©å·²è¾“å‡ºåˆ° !FE_OUT!
+    echo   [Íê³É] Ç°¶Ë²úÎïÒÑÊä³öµ½ !FE_OUT!
 )
 exit /b 0
 
 :usage
-echo MudAdmin å‘å¸ƒè„šæœ¬
+echo MudAdmin ·¢²¼½Å±¾
 echo.
-echo   publish.bat [é…ç½®] [è¿è¡Œæ—¶æ ‡è¯†] [å¼€å…³]
+echo   publish.bat [ÅäÖÃ] [ÔËÐÐÊ±±êÊ¶] [¿ª¹Ø]
 echo.
-echo   é…ç½®           Releaseï¼ˆé»˜è®¤ï¼‰/ Debug
-echo   è¿è¡Œæ—¶æ ‡è¯†     çœç•¥ä¸ºä¾¿æºç‰ˆï¼›å¦‚ win-x64 / linux-x64 / osx-arm64
-echo   ç›®æ ‡æ¡†æž¶       é»˜è®¤ä¸€æ¬¡å‘å¸ƒ net10.0 ä¸Ž net11.0ï¼›åªéœ€å…¶ä¸­ä¸€ä¸ªæ—¶å…ˆ set PUBLISH_TFM=net10.0 æˆ– net11.0
-echo                  ï¼ˆå·¥ç¨‹ä¸ºå¤šç›®æ ‡ï¼šå‘å¸ƒå¿…é¡»æ˜¾å¼ -f å¹¶ç”¨ -p:TargetFrameworks é’‰ä½æ•´æ¡å·¥ç¨‹å›¾ï¼‰
-echo   è¾“å‡ºç›®å½•       publish\^<é…ç½®^>\^<ç›®æ ‡æ¡†æž¶^>[^\<è¿è¡Œæ—¶æ ‡è¯†^>]ï¼Œä¸åŒå¹³å°äº’ä¸è¦†ç›–
-echo   å¼€å…³           /clean            å…ˆæ¸…ç©ºå„å®¿ä¸»è¾“å‡ºç›®å½•å†å‘å¸ƒ
-echo                  /self-contained   è‡ªåŒ…å«å‘å¸ƒï¼ˆå¿…é¡»åŒæ—¶æŒ‡å®šè¿è¡Œæ—¶æ ‡è¯†ï¼‰
-echo                  /frontend         åŒæ—¶æž„å»ºåŽå°å‰ç«¯åˆ° ^<è¾“å‡ºç›®å½•^>\web
-echo                  /help             æ˜¾ç¤ºæœ¬å¸®åŠ©
+echo   ÅäÖÃ           Release£¨Ä¬ÈÏ£©/ Debug
+echo   ÔËÐÐÊ±±êÊ¶     Ê¡ÂÔÎª±ãÐ¯°æ£»Èç win-x64 / linux-x64 / osx-arm64
+echo   Ä¿±ê¿ò¼Ü       Ä¬ÈÏÒ»´Î·¢²¼ net10.0 Óë net11.0£»Ö»ÐèÆäÖÐÒ»¸öÊ±ÏÈ set PUBLISH_TFM=net10.0 »ò net11.0
+echo                  £¨¹¤³ÌÎª¶àÄ¿±ê£º·¢²¼±ØÐëÏÔÊ½ -f ²¢ÓÃ -p:TargetFrameworks ¶¤×¡ÕûÌõ¹¤³ÌÍ¼£©
+echo   Êä³öÄ¿Â¼       publish\^<ÅäÖÃ^>\^<Ä¿±ê¿ò¼Ü^>[^\<ÔËÐÐÊ±±êÊ¶^>]£¬²»Í¬Æ½Ì¨»¥²»¸²¸Ç
+echo   ¿ª¹Ø           /clean            ÏÈÇå¿Õ¸÷ËÞÖ÷Êä³öÄ¿Â¼ÔÙ·¢²¼
+echo                  /self-contained   ×Ô°üº¬·¢²¼£¨±ØÐëÍ¬Ê±Ö¸¶¨ÔËÐÐÊ±±êÊ¶£©
+echo                  /frontend         Í¬Ê±¹¹½¨ºóÌ¨Ç°¶Ëµ½ ^<Êä³öÄ¿Â¼^>\web
+echo                  /help             ÏÔÊ¾±¾°ïÖú
 echo.
-echo   ç¤ºä¾‹ï¼š
+echo   Ê¾Àý£º
 echo     publish.bat
 echo     publish.bat Release win-x64
 echo     publish.bat Release linux-x64 /self-contained /clean
