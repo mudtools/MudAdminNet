@@ -8,6 +8,15 @@ const mocks = vi.hoisted(() => ({
   documentPermissions: vi.fn(),
   documentSetPermissions: vi.fn(),
   getDeptTree: vi.fn(),
+  modalApi: {
+    close: vi.fn(),
+    getData: vi.fn(),
+    lock: vi.fn(),
+    modalLoading: vi.fn(),
+    open: vi.fn(),
+    setData: vi.fn(),
+  },
+  modalOptions: null as any,
   roleOptionSelect: vi.fn(),
   userList: vi.fn(),
 }));
@@ -22,6 +31,21 @@ vi.mock('@/api/system/role', () => ({
 vi.mock('@/api/system/user', () => ({
   getDeptTree: mocks.getDeptTree,
   userList: mocks.userList,
+}));
+vi.mock('@/components', () => ({
+  useVbenModal: (options: any) => {
+    mocks.modalOptions = options;
+    return [
+      {
+        name: 'BasicModal',
+        props: ['confirmDisabled', 'title', 'width'],
+        setup(_: unknown, { slots }: any) {
+          return () => slots.default?.();
+        },
+      },
+      mocks.modalApi,
+    ];
+  },
 }));
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
@@ -59,20 +83,6 @@ vi.mock('antdv-next', async () => {
           h('div', slots.default?.()),
     },
     message: { error: vi.fn(), success: vi.fn() },
-    Modal: {
-      props: ['open', 'title'],
-      emits: ['ok'],
-      setup(props: any, { emit, slots }: any) {
-        return () =>
-          props.open
-            ? h('section', [
-                h('h2', props.title),
-                slots.default?.(),
-                h('button', { onClick: () => emit('ok') }, '保存'),
-              ])
-            : null;
-      },
-    },
     Select: {
       props: ['options', 'value'],
       emits: ['search', 'update:value'],
@@ -95,6 +105,8 @@ const document = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.modalOptions = null;
+  mocks.modalApi.getData.mockReturnValue({ document });
   mocks.documentPermissions.mockResolvedValue([
     {
       canDelete: false,
@@ -114,16 +126,11 @@ beforeEach(() => {
 
 describe('文档权限弹窗', () => {
   it('保存时提交完整 ACL 与文档版本号', async () => {
-    const wrapper = mount(PermissionModal, {
-      props: { document, open: false },
-    });
-    await wrapper.setProps({ open: true });
+    const wrapper = mount(PermissionModal);
+    await mocks.modalOptions.onOpenChange(true);
     await flushPromises();
 
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === '保存')
-      ?.trigger('click');
+    await mocks.modalOptions.onConfirm();
     await flushPromises();
 
     expect(mocks.documentSetPermissions).toHaveBeenCalledWith(
@@ -143,7 +150,7 @@ describe('文档权限弹窗', () => {
         version: 7,
       },
     );
-    expect(wrapper.emitted('saved')).toHaveLength(1);
-    expect(wrapper.emitted('update:open')).toEqual([[false]]);
+    expect(wrapper.emitted('reload')).toHaveLength(1);
+    expect(mocks.modalApi.close).toHaveBeenCalledTimes(1);
   });
 });

@@ -8,11 +8,13 @@ import {
   documentPublicShareContent,
   documentPublicShareResolve,
 } from '@/api/document';
-import OfficePreview from '@/components/office-preview/index.vue';
+import { useVbenModal } from '@/components';
 import { downloadFileFromBlob } from '@/utils/download';
 import { errorMessage, formatFileSize } from '@/views/document/shared';
 import { formatDateTime } from '@mud/foundation';
-import { Alert, Button, Card, Input, message, Modal, Spin } from 'antdv-next';
+import { Alert, Button, Card, Input, message, Spin } from 'antdv-next';
+
+import sharePreviewModal from './share-preview-modal.vue';
 
 defineOptions({ name: 'DocumentPublicShare' });
 
@@ -23,7 +25,10 @@ const share = ref<DocumentPublicShare | null>(null);
 const resolving = ref(false);
 const downloading = ref(false);
 const error = ref('');
-const previewOpen = ref(false);
+
+const [SharePreviewModal, sharePreviewModalApi] = useVbenModal({
+  connectedComponent: sharePreviewModal,
+});
 
 // 需要提取码时后端只回传 requiresPassword 信号（不含文件元数据），
 // 因此"尚未校验通过"既包括没有响应，也包括响应里没有文件名。
@@ -74,6 +79,18 @@ function resetShare() {
   password.value = '';
   share.value = null;
   error.value = '';
+}
+
+function openPreview() {
+  if (!share.value) {
+    return;
+  }
+  sharePreviewModalApi.setData({
+    code: code.value,
+    password: password.value,
+    share: share.value,
+  });
+  sharePreviewModalApi.open();
 }
 
 watch(
@@ -146,12 +163,10 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
-              <Button type="primary" @click="previewOpen = true"
-                >在线预览</Button
-              >
-              <Button :loading="downloading" @click="handleDownload"
-                >下载文件</Button
-              >
+              <Button type="primary" @click="openPreview">在线预览</Button>
+              <Button :loading="downloading" @click="handleDownload">
+                下载文件
+              </Button>
               <Button @click="resetShare">重新校验</Button>
             </div>
           </div>
@@ -159,21 +174,6 @@ onBeforeUnmount(() => {
       </Card>
     </div>
 
-    <Modal
-      :footer="null"
-      :open="previewOpen"
-      title="分享文档预览"
-      width="1080px"
-      @cancel="previewOpen = false"
-    >
-      <OfficePreview
-        v-if="share && previewOpen"
-        :file-name="share.fileName"
-        :file-size="share.fileSize"
-        :file-suffix="share.fileSuffix"
-        :password="password"
-        :share-code="code"
-      />
-    </Modal>
+    <SharePreviewModal />
   </div>
 </template>

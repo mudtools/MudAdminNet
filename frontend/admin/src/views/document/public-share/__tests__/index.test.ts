@@ -10,6 +10,17 @@ const api = vi.hoisted(() => ({
   downloadFileFromBlob: vi.fn(),
 }));
 
+const modals = vi.hoisted(() => ({
+  instances:
+    [] as import('../../__tests__/vben-modal-stub').VbenModalInstanceStub[],
+}));
+
+vi.mock('@/components', async () => {
+  const { createVbenModalStub } =
+    await import('../../__tests__/vben-modal-stub');
+  return { useVbenModal: createVbenModalStub(modals.instances) };
+});
+
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { code: 'public-code' } }),
 }));
@@ -72,13 +83,6 @@ vi.mock('antdv-next', async () => {
       },
     },
     message: { error: vi.fn() },
-    Modal: {
-      props: ['open'],
-      setup:
-        (props: any, { slots }: any) =>
-        () =>
-          props.open ? h('div', slots.default?.()) : null,
-    },
     Spin: {
       props: ['spinning'],
       setup:
@@ -109,6 +113,7 @@ const metadata = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  modals.instances.length = 0;
   api.documentPublicShareResolve.mockResolvedValue(passwordOnly);
   api.documentPublicShareContent.mockResolvedValue(new Blob(['pdf']));
 });
@@ -185,5 +190,28 @@ describe('公共分享页密码与内容 POST', () => {
 
     expect(wrapper.find('form').exists()).toBe(false);
     expect(wrapper.text()).toContain('项目说明书');
+  });
+
+  it('在线预览携带分享码与提取码打开预览弹窗', async () => {
+    api.documentPublicShareResolve.mockResolvedValue({
+      ...metadata,
+      requiresPassword: false,
+    });
+    const wrapper = mount(PublicSharePage);
+    await flushPromises();
+
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '在线预览')
+      ?.trigger('click');
+    await flushPromises();
+
+    const [instance] = modals.instances;
+    expect(instance?.api.setData).toHaveBeenCalledWith({
+      code: 'public-code',
+      password: '',
+      share: expect.objectContaining({ fileName: '项目说明书.pdf' }),
+    });
+    expect(instance?.api.open).toHaveBeenCalledTimes(1);
   });
 });

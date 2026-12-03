@@ -12,22 +12,50 @@ const api = vi.hoisted(() => ({
   documentCategoryUpdate: vi.fn(),
 }));
 
+const modals = vi.hoisted(() => ({
+  instances:
+    [] as import('../../__tests__/vben-modal-stub').VbenModalInstanceStub[],
+}));
+
 vi.mock('@/api/document', () => api);
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
 }));
+vi.mock('@/components/vxe-table', () => ({
+  resolveQueryFormValues: async () => ({}),
+  useTableQuery: (_ref: any, tableRef: any, onCompleted?: () => void) => ({
+    query: async () => {
+      await tableRef.value?.commitProxy('query');
+      onCompleted?.();
+    },
+    reload: async () => {
+      await tableRef.value?.commitProxy('reload');
+      onCompleted?.();
+    },
+  }),
+  withDefaultVxeGridOptions: (options: any) => options,
+}));
+vi.mock('vxe-table', async () => {
+  const { VxeGridStub } = await import('../../__tests__/vxe-grid-stub');
+  return { VxeGrid: VxeGridStub };
+});
 vi.mock('@mud/foundation', () => ({
   FORM_LABEL_COL: { span: 6 },
   formatDateTime: (value?: string) => value || '',
 }));
-vi.mock('@/components', () => ({
-  Page: {
-    setup:
-      (_: unknown, { slots }: any) =>
-      () =>
-        h('main', slots.default?.()),
-  },
-}));
+vi.mock('@/components', async () => {
+  const { createVbenModalStub } =
+    await import('../../__tests__/vben-modal-stub');
+  return {
+    Page: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('main', slots.default?.()),
+    },
+    useVbenModal: createVbenModalStub(modals.instances),
+  };
+});
 vi.mock('antdv-next', async () => {
   const { h: render } = await import('vue');
   const Button = {
@@ -185,6 +213,7 @@ const tree = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  modals.instances.length = 0;
   api.documentCategoryTree.mockResolvedValue(tree);
 });
 
