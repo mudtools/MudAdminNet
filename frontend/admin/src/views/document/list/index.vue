@@ -45,9 +45,12 @@ import {
   formatFileSize,
 } from '@/views/document/shared';
 import {
+  AppstoreOutlined,
+  BarsOutlined,
   DeleteOutlined,
   DownloadOutlined,
   FolderAddOutlined,
+  MoreOutlined,
   ShareAltOutlined,
   SwapOutlined,
   UploadOutlined,
@@ -58,8 +61,10 @@ import {
   Button,
   Card,
   Checkbox,
+  Dropdown,
   Empty,
   message,
+  Modal,
   Popconfirm,
   Segmented,
   Space,
@@ -76,6 +81,7 @@ import documentMoveModal from './document-move-modal.vue';
 import documentPreviewModal from './document-preview-modal.vue';
 import DocumentSearch from './document-search.vue';
 import documentShareModal from './document-share-modal.vue';
+import { useToolbarOverflow } from './use-toolbar-overflow';
 
 defineOptions({ name: 'DocumentList' });
 
@@ -112,6 +118,82 @@ const categoryOptions = computed(() => categorySelectOptions(categories.value));
 const tagOptions = computed(() =>
   tags.value.map((tag) => ({ label: tag.name, value: String(tag.id) })),
 );
+
+// 操作工具栏溢出收纳：空间不足的批量操作收进「更多」下拉
+const batchToolbarRef = ref<HTMLElement>();
+const { hiddenKeys } = useToolbarOverflow(batchToolbarRef);
+
+const batchActionDisabled = computed(() => ({
+  download: !hasSelection.value || !canDownload,
+  move: !hasSelection.value || !canEdit,
+  remove: !hasSelection.value || !canRemove,
+  share: !hasSelection.value || !canShare,
+}));
+
+const moreMenuItems = computed(() => {
+  const items = [
+    {
+      key: 'remove',
+      label: '批量删除',
+      danger: true,
+      disabled: batchActionDisabled.value.remove,
+      icon: h(DeleteOutlined),
+    },
+    {
+      key: 'download',
+      label: '批量下载',
+      disabled: batchActionDisabled.value.download,
+      icon: h(DownloadOutlined),
+    },
+    {
+      key: 'share',
+      label: '批量分享',
+      disabled: batchActionDisabled.value.share,
+      icon: h(ShareAltOutlined),
+    },
+    {
+      key: 'move',
+      label: '批量转移',
+      disabled: batchActionDisabled.value.move,
+      icon: h(SwapOutlined),
+    },
+  ];
+  return items.filter((item) => hiddenKeys.value.includes(item.key));
+});
+
+function handleMoreAction(key: string) {
+  if (key === 'remove') {
+    if (batchActionDisabled.value.remove) {
+      return;
+    }
+    Modal.confirm({
+      title: '确认将选中文档移入回收站？',
+      okType: 'danger',
+      onOk: () => handleBatchRemove(),
+    });
+    return;
+  }
+  if (key === 'download') {
+    if (batchActionDisabled.value.download) {
+      return;
+    }
+    void handleBatchDownload();
+    return;
+  }
+  if (key === 'share') {
+    if (batchActionDisabled.value.share) {
+      return;
+    }
+    openBatchShare();
+    return;
+  }
+  if (key === 'move') {
+    if (batchActionDisabled.value.move) {
+      return;
+    }
+    openMove();
+  }
+}
 
 const knowledgeStatusMeta: Record<string, { color: string; label: string }> = {
   Pending: { color: 'default', label: '待索引' },
@@ -537,68 +619,93 @@ onMounted(() => {
           @submit="handleSearchSubmit"
         >
           <template #toolbar>
-            <Space wrap>
-              <Button
-                v-if="canUpload"
-                :icon="h(UploadOutlined)"
-                type="primary"
-                @click="openUpload"
-              >
-                上传文档
-              </Button>
-              <Button
-                v-if="canAddCategory"
-                :icon="h(FolderAddOutlined)"
-                @click="$router.push('/document/category')"
-              >
-                新建分类
-              </Button>
-              <span class="bg-border mx-1 h-5 w-px" />
-              <Popconfirm
-                title="确认将选中文档移入回收站？"
-                @confirm="handleBatchRemove"
+            <div class="flex w-full min-w-0 items-center gap-2">
+              <div
+                ref="batchToolbarRef"
+                class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
               >
                 <Button
-                  danger
-                  :disabled="!hasSelection || !canRemove"
-                  :icon="h(DeleteOutlined)"
+                  v-if="canUpload"
+                  :icon="h(UploadOutlined)"
+                  type="primary"
+                  @click="openUpload"
                 >
-                  批量删除
+                  上传文档
                 </Button>
-              </Popconfirm>
-              <Button
-                :disabled="!hasSelection || !canDownload"
-                :icon="h(DownloadOutlined)"
-                :loading="batchDownloading"
-                @click="handleBatchDownload"
-              >
-                批量下载
-              </Button>
-              <Button
-                :disabled="!hasSelection || !canShare"
-                :icon="h(ShareAltOutlined)"
-                @click="openBatchShare"
-              >
-                批量分享
-              </Button>
-              <Button
-                :disabled="!hasSelection || !canEdit"
-                :icon="h(SwapOutlined)"
-                @click="openMove"
-              >
-                批量转移
-              </Button>
-              <span class="text-muted-foreground text-xs">
+                <Button
+                  v-if="canAddCategory"
+                  :icon="h(FolderAddOutlined)"
+                  @click="$router.push('/document/category')"
+                >
+                  新建分类
+                </Button>
+                <span class="bg-border mx-1 h-5 w-px shrink-0" />
+                <Popconfirm
+                  v-if="!hiddenKeys.includes('remove')"
+                  title="确认将选中文档移入回收站？"
+                  @confirm="handleBatchRemove"
+                >
+                  <Button
+                    danger
+                    :disabled="!hasSelection || !canRemove"
+                    :icon="h(DeleteOutlined)"
+                    data-toolbar-key="remove"
+                  >
+                    批量删除
+                  </Button>
+                </Popconfirm>
+                <Button
+                  v-if="!hiddenKeys.includes('download')"
+                  :disabled="!hasSelection || !canDownload"
+                  :icon="h(DownloadOutlined)"
+                  :loading="batchDownloading"
+                  data-toolbar-key="download"
+                  @click="handleBatchDownload"
+                >
+                  批量下载
+                </Button>
+                <Button
+                  v-if="!hiddenKeys.includes('share')"
+                  :disabled="!hasSelection || !canShare"
+                  :icon="h(ShareAltOutlined)"
+                  data-toolbar-key="share"
+                  @click="openBatchShare"
+                >
+                  批量分享
+                </Button>
+                <Button
+                  v-if="!hiddenKeys.includes('move')"
+                  :disabled="!hasSelection || !canEdit"
+                  :icon="h(SwapOutlined)"
+                  data-toolbar-key="move"
+                  @click="openMove"
+                >
+                  批量转移
+                </Button>
+                <Dropdown
+                  v-if="moreMenuItems.length"
+                  :menu="{
+                    items: moreMenuItems,
+                    onClick: (info: { key: number | string }) =>
+                      handleMoreAction(String(info.key)),
+                  }"
+                  :trigger="['click']"
+                >
+                  <Button :icon="h(MoreOutlined)">更多</Button>
+                </Dropdown>
+              </div>
+              <span class="text-muted-foreground shrink-0 text-xs">
                 已选 {{ selectedKeys.length }} 项
               </span>
               <Segmented
                 v-model:value="viewMode"
+                class="shrink-0"
                 :options="[
-                  { label: '卡片', value: 'card' },
-                  { label: '列表', value: 'table' },
+                  { label: '卡片', value: 'card', icon: h(AppstoreOutlined) },
+                  { label: '列表', value: 'table', icon: h(BarsOutlined) },
                 ]"
               />
-            </Space>
+            </div>
           </template>
         </DocumentSearch>
 
@@ -941,3 +1048,12 @@ onMounted(() => {
     <PermissionModal @reload="refresh" />
   </Page>
 </template>
+
+<style scoped>
+/* 让搜索栏左侧工具区占满剩余宽度，便于批量操作按钮做单行溢出收纳 */
+:deep(.search-toolbar) {
+  flex: 1 1 0%;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+</style>
