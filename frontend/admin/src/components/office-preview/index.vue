@@ -193,24 +193,28 @@ async function handleDownload() {
 
     <Alert
       v-if="previewKind === 'legacy-excel'"
+      class="shrink-0"
       message="暂不支持在线预览 .xls 文件，请转换为 .xlsx 后重试，或下载后查看。"
       type="warning"
       show-icon
     />
     <Alert
       v-else-if="previewKind === 'unsupported'"
+      class="shrink-0"
       message="暂不支持在线预览，请下载后查看。"
       type="info"
       show-icon
     />
     <Alert
       v-else-if="tooLarge"
+      class="shrink-0"
       message="文件超过 50 MiB 预览阈值，请下载后查看。"
       type="warning"
       show-icon
     />
     <Alert
       v-else-if="blobError || renderError"
+      class="shrink-0"
       :message="blobError || renderError"
       type="error"
       show-icon
@@ -240,3 +244,27 @@ async function handleDownload() {
     <Button v-if="blobError || renderError" @click="load">重新加载</Button>
   </div>
 </template>
+
+<style>
+/*
+ * 预览弹窗内容区：高度固定为视口的一部分并裁掉溢出，
+ * 滚动只交给内部文档渲染器，避免弹窗与文档组件各出现一条滚动条。
+ * 由三个预览弹窗通过 useVbenModal 的 contentClass 挂载。
+ */
+.vben-modal .document-preview-content {
+  height: 80vh;
+  /* 预留标题栏、弹窗上边距与下留白，避免整个弹窗超出视口再产生外层滚动条 */
+  max-height: calc(100vh - 180px);
+  overflow: hidden;
+}
+
+.vben-modal .document-preview-content > .vben-modal-content {
+  height: 100%;
+  min-height: 0;
+}
+
+.vben-modal.vben-modal-fullscreen .document-preview-content {
+  height: 100%;
+  max-height: none;
+}
+</style>

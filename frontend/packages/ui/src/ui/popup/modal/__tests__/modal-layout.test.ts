@@ -109,4 +109,19 @@ describe('弹窗内容区高度分配', () => {
 
     wrapper.unmount();
   });
+
+  it('全屏切换后广播 resize，让第三方预览器重新测量容器尺寸', async () => {
+    const { state, wrapper } = mountModal();
+    await nextTick();
+
+    const onResize = vi.fn();
+    window.addEventListener('resize', onResize);
+    state.value = { ...state.value, fullscreen: true };
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    window.removeEventListener('resize', onResize);
+
+    expect(onResize).toHaveBeenCalled();
+
+    wrapper.unmount();
+  });
 });

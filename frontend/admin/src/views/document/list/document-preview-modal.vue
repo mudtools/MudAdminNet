@@ -14,6 +14,7 @@ interface DocumentPreviewPayload {
 const current = shallowRef<DocumentItem | null>(null);
 
 const [BasicModal, modalApi] = useVbenModal({
+  contentClass: 'document-preview-content',
   width: 1080,
   footer: false,
   onOpenChange(isOpen) {

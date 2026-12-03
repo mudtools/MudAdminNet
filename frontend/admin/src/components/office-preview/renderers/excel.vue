@@ -9,7 +9,7 @@ defineProps<{ src: string }>();
 
 <template>
   <VueOfficeExcel
-    class="document-office-renderer block h-full min-h-[70vh] w-full"
+    class="document-office-renderer block h-full w-full"
     :options="{ showContextmenu: false }"
     :src="src"
   />

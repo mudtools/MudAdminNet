@@ -228,7 +228,13 @@ function handleDragStart(event: PointerEvent) {
 }
 
 // 打开/全屏切换/卸载时清空位移，避免下次打开沿用上一次的 transform
-watch(shouldFullscreen, () => resetDrag());
+watch(shouldFullscreen, () => {
+  resetDrag();
+  // 全屏切换会改变内容区尺寸，第三方预览器（如表格/PDF）只在 resize 时重新测量
+  nextTick(() => {
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  });
+});
 onBeforeUnmount(() => resetDrag());
 
 // 在开启 keepAlive 情况下,直接通过浏览器按钮/手势等返回不会关闭弹窗
