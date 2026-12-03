@@ -118,6 +118,10 @@ const loading = ref(false);
 const saving = ref(false);
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
+/** 内置智能体：配置可改，但资产不可删除 */
+const isBuiltIn = ref(false);
+/** 打开/保存成功时的表单快照，用于关闭前判断是否有未保存修改 */
+const initialSnapshot = ref('');
 
 /** 表单分组 Tab；字段较多，单页纵向滚动难以定位 */
 type TabKey = 'basic' | 'interaction' | 'knowledge' | 'runtime' | 'skills';
@@ -166,6 +170,15 @@ function focusFirstError(error: unknown) {
   }
 }
 
+function markPristine() {
+  initialSnapshot.value = JSON.stringify(formData.value);
+}
+
+/** 是否有未保存的修改（关闭弹窗前提示，避免误丢 20+ 个字段的编辑） */
+const dirty = computed(
+  () => JSON.stringify(formData.value) !== initialSnapshot.value,
+);
+
 /** 编辑态定位草稿版本所需的主键与乐观锁版本 */
 const agentVersionId = ref<ID>();
 const draftVersion = ref<number>();
@@ -186,6 +199,33 @@ function schemaProperty(...path: string[]) {
     current = current?.properties?.[key];
   }
   return current;
+}
+
+type SchemaConstraint = 'maximum' | 'maxItems' | 'maxLength' | 'minimum';
+
+/**
+ * 读取后端 Schema 的数值约束，缺省回退本地兜底值。
+ * 统一入口避免每个字段各写一份 `?.maximum ?? 默认值` 造成口径漂移。
+ */
+function schemaLimit(
+  path: string[],
+  field: string,
+  key: SchemaConstraint,
+  fallback: number,
+): number {
+  const value = schemaProperty(...path, field)?.[key];
+  return typeof value === 'number' ? value : fallback;
+}
+
+/** Schema 中数组项的长度上限（如 openQuestions / commands） */
+function schemaItemLimit(
+  path: string[],
+  field: string,
+  key: 'maxLength',
+  fallback: number,
+): number {
+  const value = schemaProperty(...path, field)?.items?.[key];
+  return typeof value === 'number' ? value : fallback;
 }
 
 const knowledgeOptions = computed(() => {
@@ -245,14 +285,46 @@ const rerankOptions = computed(() => {
 });
 
 const topPMin = computed(
-  () =>
-    (schemaProperty('parameters', 'topP')?.exclusiveMinimum ?? 0) +
-    Number.EPSILON,
+  () => (schemaProperty('parameters', 'topP')?.exclusiveMinimum ?? 0) + 0.01,
 );
 
-const title = computed(() =>
-  isUpdate.value ? '编辑智能体配置' : '新增智能体',
-);
+const title = computed(() => {
+  if (!isUpdate.value) {
+    return '新增智能体';
+  }
+  return isBuiltIn.value ? '编辑智能体配置（内置）' : '编辑智能体配置';
+});
+
+/**
+ * 数组字段校验：项数上限与单项长度上限均以 Schema 为准，
+ * 避免每个字段各写一份硬编码兜底值。
+ */
+function arrayLimitRule(
+  path: string[],
+  field: string,
+  defaults: { count: number; length: number },
+  label: string,
+) {
+  return {
+    validator: async (_rule: unknown, value: string[]) => {
+      const maxItems = schemaLimit(path, field, 'maxItems', defaults.count);
+      const maxLength = schemaItemLimit(
+        path,
+        field,
+        'maxLength',
+        defaults.length,
+      );
+      if (
+        (value?.length ?? 0) > maxItems ||
+        value?.some((item) => item.length > maxLength)
+      ) {
+        throw new Error(
+          `${label}最多 ${maxItems} 项，每项不能超过 ${maxLength} 个字符`,
+        );
+      }
+    },
+  };
+}
 
 const formRules: AntdFormRules<FormData> = {
   agentKey: [
@@ -268,57 +340,49 @@ const formRules: AntdFormRules<FormData> = {
   ],
   modelKey: [{ required: true, message: '请选择模型' }],
   promptKey: [{ required: true, message: '请选择提示词' }],
-  openQuestions: [
+  visibleDomains: [
     {
-      validator: async (_rule, value: string[]) => {
-        const schema = schemaProperty('basic', 'openQuestions');
-        if (
-          (value?.length ?? 0) > (schema?.maxItems ?? 20) ||
-          value?.some((item) => item.length > (schema?.items?.maxLength ?? 500))
-        ) {
-          throw new Error(
-            `开场问题最多 ${schema?.maxItems ?? 20} 项，每项不能超过 ${schema?.items?.maxLength ?? 500} 个字符`,
-          );
-        }
-      },
+      type: 'array',
+      required: true,
+      min: 1,
+      message: '至少选择一个适用端',
     },
+  ],
+  openQuestions: [
+    arrayLimitRule(
+      ['basic'],
+      'openQuestions',
+      { count: 20, length: 500 },
+      '开场问题',
+    ),
   ],
   commands: [
-    {
-      validator: async (_rule, value: string[]) => {
-        const schema = schemaProperty('basic', 'commands');
-        if (
-          (value?.length ?? 0) > (schema?.maxItems ?? 20) ||
-          value?.some((item) => item.length > (schema?.items?.maxLength ?? 100))
-        ) {
-          throw new Error(
-            `快捷指令最多 ${schema?.maxItems ?? 20} 项，每项不能超过 ${schema?.items?.maxLength ?? 100} 个字符`,
-          );
-        }
-      },
-    },
+    arrayLimitRule(
+      ['basic'],
+      'commands',
+      { count: 20, length: 100 },
+      '快捷指令',
+    ),
   ],
   toolNames: [
-    {
-      validator: async (_rule, value: string[]) => {
-        const schema = schemaProperty('skills', 'toolNames');
-        if (
-          (value?.length ?? 0) > (schema?.maxItems ?? 100) ||
-          value?.some((item) => item.length > (schema?.items?.maxLength ?? 100))
-        ) {
-          throw new Error(
-            `工具最多 ${schema?.maxItems ?? 100} 项，每项标识不能超过 ${schema?.items?.maxLength ?? 100} 个字符`,
-          );
-        }
-      },
-    },
+    arrayLimitRule(
+      ['skills'],
+      'toolNames',
+      { count: 100, length: 100 },
+      '工具',
+    ),
   ],
   mcpServerIds: [
     {
       validator: async (_rule, value: string[]) => {
-        const schema = schemaProperty('skills', 'mcpServerIds');
-        if ((value?.length ?? 0) > (schema?.maxItems ?? 100)) {
-          throw new Error(`MCP 服务最多 ${schema?.maxItems ?? 100} 项`);
+        const maxItems = schemaLimit(
+          ['skills'],
+          'mcpServerIds',
+          'maxItems',
+          100,
+        );
+        if ((value?.length ?? 0) > maxItems) {
+          throw new Error(`MCP 服务最多 ${maxItems} 项`);
         }
         if (value?.some((item) => !/^[1-9][0-9]*$/.test(item))) {
           throw new Error('MCP 服务标识必须是大于零的整数字符串');
@@ -329,13 +393,24 @@ const formRules: AntdFormRules<FormData> = {
 };
 
 const contextRules = computed(() => {
-  const schema = schemaProperty('orchestration', 'maxContextChars');
+  const min = schemaLimit(
+    ['orchestration'],
+    'maxContextChars',
+    'minimum',
+    1000,
+  );
+  const max = schemaLimit(
+    ['orchestration'],
+    'maxContextChars',
+    'maximum',
+    1_000_000,
+  );
   return [
     {
       type: 'number' as const,
-      message: `上下文字符预算必须在 ${schema?.minimum ?? 1000}–${schema?.maximum ?? 1_000_000} 之间`,
-      min: schema?.minimum ?? 1000,
-      max: schema?.maximum ?? 1_000_000,
+      message: `上下文字符预算必须在 ${min}–${max} 之间`,
+      min,
+      max,
       trigger: 'change' as const,
     },
   ];
@@ -510,6 +585,22 @@ function buildConfig(): AiAgentDraftConfig {
 }
 
 const [BasicModal, modalApi] = useVbenModal({
+  /** 有未保存修改时关闭需二次确认，避免误丢整页配置 */
+  async onBeforeClose() {
+    if (!dirty.value) {
+      return true;
+    }
+    return new Promise<boolean>((resolve) => {
+      window.modal.confirm({
+        title: '放弃未保存的修改？',
+        content: '关闭后本次修改不会写入草稿。',
+        okText: '放弃修改',
+        cancelText: '继续编辑',
+        onCancel: () => resolve(false),
+        onOk: () => resolve(true),
+      });
+    });
+  },
   async onOpenChange(isOpen) {
     if (!isOpen) {
       return null;
@@ -519,6 +610,7 @@ const [BasicModal, modalApi] = useVbenModal({
     try {
       const { agentId } = modalApi.getData() as { agentId?: ID };
       activeTab.value = 'basic';
+      isBuiltIn.value = false;
       agentVersionId.value = undefined;
       draftVersion.value = undefined;
       assetVersion.value = undefined;
@@ -527,6 +619,7 @@ const [BasicModal, modalApi] = useVbenModal({
       if (agentId) {
         isUpdate.value = true;
         const agent = await aiAgentInfo(agentId);
+        isBuiltIn.value = agent?.isBuiltIn ?? false;
         assetVersion.value = agent?.version ?? undefined;
         formData.value = {
           ...getDefaultValues(),
@@ -559,6 +652,7 @@ const [BasicModal, modalApi] = useVbenModal({
         isUpdate.value = false;
         formData.value = getDefaultValues();
       }
+      markPristine();
     } finally {
       loading.value = false;
       modalApi.modalLoading(false);
@@ -566,6 +660,16 @@ const [BasicModal, modalApi] = useVbenModal({
     return null;
   },
 });
+
+/** 保存结果只带版本主键与版本号，资产/草稿乐观锁版本需重新拉取 */
+async function refreshLockState(agentId: ID) {
+  const agent = await aiAgentInfo(agentId);
+  assetVersion.value = agent?.version ?? undefined;
+  if (agentVersionId.value) {
+    const draft = await aiAgentVersionInfo(agentVersionId.value);
+    draftVersion.value = draft?.version ?? undefined;
+  }
+}
 
 async function handleConfirm() {
   try {
@@ -589,19 +693,36 @@ async function handleConfirm() {
       knowledgeIds: data.knowledgeIds.length > 0 ? data.knowledgeIds : null,
     };
     if (isUpdate.value) {
-      await aiAgentUpdateDraft({
+      const agentId = modalApi.getData().agentId as ID;
+      // 乐观锁版本缺失（如首次保存后继续编辑）时先补拉，避免无 CAS 提交被后端拒绝
+      if (
+        assetVersion.value === undefined ||
+        (agentVersionId.value && draftVersion.value === undefined)
+      ) {
+        await refreshLockState(agentId);
+      }
+      const result = await aiAgentUpdateDraft({
         ...base,
-        agentId: modalApi.getData().agentId as ID,
+        agentId,
         version: assetVersion.value,
         agentVersionId: agentVersionId.value,
         draftVersion: draftVersion.value,
       });
+      // 回写草稿主键；版本号需下次保存前补拉，避免带着过期 CAS 提交
+      agentVersionId.value = result?.agentVersionId;
+      assetVersion.value = undefined;
+      draftVersion.value = undefined;
     } else {
-      await aiAgentSaveDraft(base);
+      const result = await aiAgentSaveDraft(base);
+      isUpdate.value = true;
+      agentVersionId.value = result?.agentVersionId;
+      modalApi.setData({ agentId: result?.agentId });
     }
     emit('reload');
-    modalApi.close();
+    markPristine();
+    await modalApi.close();
   } catch (error) {
+    // 失败提示由 @mud/core 的响应处理统一弹出，这里只负责复位按钮与弹窗状态
     console.error(error);
   } finally {
     saving.value = false;
@@ -621,6 +742,12 @@ async function handleConfirm() {
       :label-col="FORM_LABEL_COL"
       :model="formData"
     >
+      <div
+        v-if="isBuiltIn"
+        class="text-muted-foreground mb-3 rounded-md border border-dashed px-3 py-2 text-xs"
+      >
+        内置智能体：可调整配置与提示词，但资产不可删除。
+      </div>
       <Tabs v-model:active-key="activeTab" size="small">
         <TabPane key="basic" tab="基础信息" force-render>
           <Row :gutter="16">
@@ -670,7 +797,8 @@ async function handleConfirm() {
               <FormItem
                 label="适用端"
                 name="visibleDomains"
-                extra="仅在勾选端的 AI 对话页出现；未勾选任何端时按管理端处理"
+                :rules="formRules.visibleDomains"
+                extra="仅在勾选端的 AI 对话页出现；至少选择一个端"
               >
                 <FormSelect
                   v-model:value="formData.visibleDomains"
@@ -744,16 +872,15 @@ async function handleConfirm() {
               <FormItem
                 label="提示词版本"
                 name="promptVersion"
-                extra="留空使用发布时的最新版本"
+                extra="留空表示发布时取最新版本；填写后会校验提示词当前版本与之一致"
               >
                 <FormInputNumber
                   v-model:value="formData.promptVersion"
                   class="w-full"
                   :max="
-                    schemaProperty('prompt', 'version')?.maximum ??
-                    2_147_483_647
+                    schemaLimit(['prompt'], 'version', 'maximum', 2_147_483_647)
                   "
-                  :min="schemaProperty('prompt', 'version')?.minimum ?? 1"
+                  :min="schemaLimit(['prompt'], 'version', 'minimum', 1)"
                 />
               </FormItem>
             </Col>
@@ -768,10 +895,10 @@ async function handleConfirm() {
                   v-model:value="formData.temperature"
                   class="w-full"
                   :max="
-                    schemaProperty('parameters', 'temperature')?.maximum ?? 2
+                    schemaLimit(['parameters'], 'temperature', 'maximum', 2)
                   "
                   :min="
-                    schemaProperty('parameters', 'temperature')?.minimum ?? 0
+                    schemaLimit(['parameters'], 'temperature', 'minimum', 0)
                   "
                   :step="0.1"
                 />
@@ -782,7 +909,7 @@ async function handleConfirm() {
                 <FormInputNumber
                   v-model:value="formData.topP"
                   class="w-full"
-                  :max="schemaProperty('parameters', 'topP')?.maximum ?? 1"
+                  :max="schemaLimit(['parameters'], 'topP', 'maximum', 1)"
                   :min="topPMin"
                   :step="0.05"
                 />
@@ -794,12 +921,15 @@ async function handleConfirm() {
                   v-model:value="formData.maxOutputTokens"
                   class="w-full"
                   :max="
-                    schemaProperty('parameters', 'maxOutputTokens')?.maximum ??
-                    1_000_000
+                    schemaLimit(
+                      ['parameters'],
+                      'maxOutputTokens',
+                      'maximum',
+                      1_000_000,
+                    )
                   "
                   :min="
-                    schemaProperty('parameters', 'maxOutputTokens')?.minimum ??
-                    1
+                    schemaLimit(['parameters'], 'maxOutputTokens', 'minimum', 1)
                   "
                 />
               </FormItem>
@@ -816,7 +946,7 @@ async function handleConfirm() {
             <FormSelect
               v-model:value="formData.knowledgeIds"
               mode="multiple"
-              :max-count="schemaProperty('knowledge', 'ids')?.maxItems ?? 100"
+              :max-count="schemaLimit(['knowledge'], 'ids', 'maxItems', 100)"
               :options="knowledgeOptions"
               :filter-option="
                 (input: string, option: { label: string }) =>
@@ -858,8 +988,8 @@ async function handleConfirm() {
                 <FormInputNumber
                   v-model:value="formData.topK"
                   class="w-full"
-                  :max="schemaProperty('knowledge', 'topK')?.maximum ?? 50"
-                  :min="schemaProperty('knowledge', 'topK')?.minimum ?? 1"
+                  :max="schemaLimit(['knowledge'], 'topK', 'maximum', 50)"
+                  :min="schemaLimit(['knowledge'], 'topK', 'minimum', 1)"
                 />
               </FormItem>
             </Col>
@@ -868,8 +998,8 @@ async function handleConfirm() {
                 <FormInputNumber
                   v-model:value="formData.threshold"
                   class="w-full"
-                  :max="schemaProperty('knowledge', 'threshold')?.maximum ?? 1"
-                  :min="schemaProperty('knowledge', 'threshold')?.minimum ?? 0"
+                  :max="schemaLimit(['knowledge'], 'threshold', 'maximum', 1)"
+                  :min="schemaLimit(['knowledge'], 'threshold', 'minimum', 0)"
                   :step="0.05"
                 />
               </FormItem>
@@ -879,7 +1009,7 @@ async function handleConfirm() {
             <TextArea
               v-model:value="formData.noHitReply"
               :maxlength="
-                schemaProperty('knowledge', 'noHitReply')?.maxLength ?? 2000
+                schemaLimit(['knowledge'], 'noHitReply', 'maxLength', 2000)
               "
               :rows="2"
               allow-clear
@@ -897,9 +1027,7 @@ async function handleConfirm() {
             <FormSelect
               v-model:value="formData.toolNames"
               mode="multiple"
-              :max-count="
-                schemaProperty('skills', 'toolNames')?.maxItems ?? 100
-              "
+              :max-count="schemaLimit(['skills'], 'toolNames', 'maxItems', 100)"
               :options="toolOptions"
               allow-clear
               placeholder="留空表示不挂载业务工具"
@@ -916,7 +1044,7 @@ async function handleConfirm() {
               v-model:value="formData.mcpServerIds"
               mode="multiple"
               :max-count="
-                schemaProperty('skills', 'mcpServerIds')?.maxItems ?? 100
+                schemaLimit(['skills'], 'mcpServerIds', 'maxItems', 100)
               "
               :options="mcpServerOptions"
               :filter-option="
@@ -935,11 +1063,15 @@ async function handleConfirm() {
                   v-model:value="formData.maxMessages"
                   class="w-full"
                   :max="
-                    schemaProperty('orchestration', 'maxMessages')?.maximum ??
-                    200
+                    schemaLimit(
+                      ['orchestration'],
+                      'maxMessages',
+                      'maximum',
+                      200,
+                    )
                   "
                   :min="
-                    schemaProperty('orchestration', 'maxMessages')?.minimum ?? 1
+                    schemaLimit(['orchestration'], 'maxMessages', 'minimum', 1)
                   "
                 />
               </FormItem>
@@ -955,12 +1087,20 @@ async function handleConfirm() {
                   v-model:value="formData.maxContextChars"
                   class="w-full"
                   :max="
-                    schemaProperty('orchestration', 'maxContextChars')
-                      ?.maximum ?? 1_000_000
+                    schemaLimit(
+                      ['orchestration'],
+                      'maxContextChars',
+                      'maximum',
+                      1_000_000,
+                    )
                   "
                   :min="
-                    schemaProperty('orchestration', 'maxContextChars')
-                      ?.minimum ?? 1000
+                    schemaLimit(
+                      ['orchestration'],
+                      'maxContextChars',
+                      'minimum',
+                      1000,
+                    )
                   "
                 />
               </FormItem>
@@ -973,7 +1113,7 @@ async function handleConfirm() {
             <TextArea
               v-model:value="formData.openScript"
               :maxlength="
-                schemaProperty('basic', 'openScript')?.maxLength ?? 2000
+                schemaLimit(['basic'], 'openScript', 'maxLength', 2000)
               "
               :rows="2"
               allow-clear
@@ -986,7 +1126,7 @@ async function handleConfirm() {
                   v-model:value="formData.backgroundImg"
                   allow-clear
                   :maxlength="
-                    schemaProperty('basic', 'backgroundImg')?.maxLength ?? 500
+                    schemaLimit(['basic'], 'backgroundImg', 'maxLength', 500)
                   "
                   placeholder="留空使用默认背景"
                 />
@@ -1007,7 +1147,7 @@ async function handleConfirm() {
               v-model:value="formData.openQuestions"
               mode="tags"
               :max-count="
-                schemaProperty('basic', 'openQuestions')?.maxItems ?? 20
+                schemaLimit(['basic'], 'openQuestions', 'maxItems', 20)
               "
               :options="[]"
               placeholder="输入后回车添加"
@@ -1021,17 +1161,26 @@ async function handleConfirm() {
             <FormSelect
               v-model:value="formData.commands"
               mode="tags"
-              :max-count="schemaProperty('basic', 'commands')?.maxItems ?? 20"
+              :max-count="schemaLimit(['basic'], 'commands', 'maxItems', 20)"
               :options="[]"
               placeholder="输入后回车添加"
             />
           </FormItem>
-          <FormItem label="追问推荐提示词" name="questionRecommendPrompt">
+          <FormItem
+            label="追问推荐提示词"
+            name="questionRecommendPrompt"
+            extra="仅在追问推荐开启时生效"
+          >
             <TextArea
               v-model:value="formData.questionRecommendPrompt"
+              :disabled="!formData.questionRecommendEnabled"
               :maxlength="
-                schemaProperty('basic', 'questionRecommend', 'prompt')
-                  ?.maxLength ?? 2000
+                schemaLimit(
+                  ['basic', 'questionRecommend'],
+                  'prompt',
+                  'maxLength',
+                  2000,
+                )
               "
               :rows="2"
               allow-clear

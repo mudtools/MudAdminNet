@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
     getData: vi.fn(),
     lock: vi.fn(),
     modalLoading: vi.fn(),
+    setData: vi.fn(),
   },
   modalOptions: null as any,
   warning: vi.fn(),
@@ -87,7 +88,7 @@ vi.mock('antdv-next', () => {
     },
     FormItem: {
       name: 'AntFormItem',
-      props: ['label', 'name'],
+      props: ['extra', 'label', 'name', 'rules'],
       setup(_: unknown, { slots }: any) {
         return () => slots.default?.();
       },
@@ -375,5 +376,21 @@ describe('智能体草稿编辑', () => {
       }),
     );
     expect(api.aiAgentUpdateDraft).not.toHaveBeenCalled();
+  });
+
+  it('默认表单经 buildConfig/applyConfig 往返后字段不漂移', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+    const expected = JSON.parse(JSON.stringify(vm.formData));
+
+    const config = vm.buildConfig();
+    vm.applyConfig(
+      JSON.stringify(config),
+      expected.knowledgeIds,
+      expected.mcpServerIds,
+    );
+
+    expect(vm.formData).toEqual(expected);
   });
 });
