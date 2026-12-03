@@ -1,4 +1,4 @@
-﻿using NSubstitute;
+using NSubstitute;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Models;
