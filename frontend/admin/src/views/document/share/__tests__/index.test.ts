@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { h } from 'vue';
 
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SharePage from '../index.vue';
@@ -177,6 +178,7 @@ const activeShare = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useDocumentCategories().invalidate();
   modals.instances.length = 0;
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentShareList.mockResolvedValue({ rows: [activeShare], total: 1 });

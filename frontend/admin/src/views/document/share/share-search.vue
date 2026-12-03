@@ -1,14 +1,14 @@
 <script setup lang="ts">
+import type { DocumentCategory } from '@/api/document/model';
 import type { SearchField, SearchFormInstance } from '@/components/table';
-import type { CategorySelectOption } from '@/views/document/shared';
 
 import { useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
-import { TreeSelect } from 'antdv-next';
+import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
 
 defineProps<{
-  categoryOptions: CategorySelectOption[];
+  categories: DocumentCategory[];
 }>();
 
 const emit = defineEmits<{
@@ -69,11 +69,10 @@ defineExpose({ getValues, resetFields });
     @submit="emit('submit', $event)"
   >
     <template #field-categoryId="{ model }">
-      <TreeSelect
+      <DocumentCategorySelect
         v-model:value="model.categoryId"
-        class="w-full"
-        :tree-data="[{ label: '全部分类', value: 'ALL' }, ...categoryOptions]"
-        tree-default-expand-all
+        :categories="categories"
+        mode="filter"
       />
     </template>
     <template #toolbar>

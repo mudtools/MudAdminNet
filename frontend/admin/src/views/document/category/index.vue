@@ -12,6 +12,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { buildCategoryTree, errorMessage } from '@/views/document/shared';
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import {
   NodeCollapseOutlined,
   NodeExpandOutlined,
@@ -34,6 +35,7 @@ const canRemove = hasAccessByCodes(['document:category:remove']);
 
 const rows = ref<DocumentCategory[]>([]);
 const tableLoading = ref(false);
+const { setCategories } = useDocumentCategories();
 
 const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
   columns,
@@ -49,6 +51,8 @@ const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
         tableLoading.value = true;
         try {
           rows.value = buildCategoryTree((await documentCategoryTree()) ?? []);
+          // 本页拿到的是最新树，直接回填共享缓存，其它页面无需再请求。
+          setCategories(rows.value);
           return { rows: rows.value };
         } finally {
           tableLoading.value = false;

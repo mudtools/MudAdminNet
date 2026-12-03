@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { DocumentCategory } from '@/api/document/model';
 
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 
 import { documentBatchMove } from '@/api/document';
 import { useVbenModal } from '@/components';
-import { categorySelectOptions, errorMessage } from '@/views/document/shared';
+import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
+import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import { Form, FormItem, message, TreeSelect } from 'antdv-next';
+import { Form, FormItem, message } from 'antdv-next';
 
 interface DocumentMovePayload {
   categories?: DocumentCategory[];
@@ -19,8 +20,6 @@ const emit = defineEmits<{ reload: [] }>();
 const ids = ref<string[]>([]);
 const categories = ref<DocumentCategory[]>([]);
 const categoryId = ref('');
-
-const categoryOptions = computed(() => categorySelectOptions(categories.value));
 
 const [BasicModal, modalApi] = useVbenModal({
   width: 480,
@@ -60,12 +59,10 @@ async function handleConfirm() {
   <BasicModal title="批量转移分类">
     <Form :label-col="FORM_LABEL_COL" :model="{ categoryId }">
       <FormItem label="目标分类" name="categoryId">
-        <TreeSelect
+        <DocumentCategorySelect
           v-model:value="categoryId"
-          class="w-full"
+          :categories="categories"
           placeholder="请选择目标分类"
-          :tree-data="categoryOptions"
-          tree-default-expand-all
         />
       </FormItem>
     </Form>

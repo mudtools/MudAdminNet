@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import type {
-  DocumentCategory,
-  DocumentRecycleItem,
-} from '@/api/document/model';
+import type { DocumentRecycleItem } from '@/api/document/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
-  documentCategoryTree,
   documentRecycleDownload,
   documentRecycleList,
   documentRecyclePurge,
@@ -23,12 +19,11 @@ import {
 } from '@/components/vxe-table';
 import { downloadFileFromBlob } from '@/utils/download';
 import {
-  buildCategoryTree,
-  categorySelectOptions,
   documentDownloadName,
   errorMessage,
   formatFileSize,
 } from '@/views/document/shared';
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { DeleteOutlined, UndoOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
@@ -47,11 +42,10 @@ const canPreview = hasAccessByCodes(['document:document:preview']);
 const canDownload = hasAccessByCodes(['document:document:download']);
 
 const searchFormRef = ref<InstanceType<typeof RecycleSearch>>();
-const categories = ref<DocumentCategory[]>([]);
+const { categories, load: loadCategoryTree } = useDocumentCategories();
 const tableLoading = ref(false);
 const selectedKeys = ref<string[]>([]);
 
-const categoryOptions = computed(() => categorySelectOptions(categories.value));
 const hasSelection = computed(() => selectedKeys.value.length > 0);
 
 const gridOptions = withDefaultVxeGridOptions<DocumentRecycleItem>({
@@ -137,7 +131,7 @@ function clearSelection() {
 
 async function loadCategories() {
   try {
-    categories.value = buildCategoryTree((await documentCategoryTree()) ?? []);
+    await loadCategoryTree();
   } catch (caught) {
     message.error(errorMessage(caught, '分类加载失败'));
   }
@@ -240,7 +234,7 @@ onMounted(() => {
       <div class="flex h-full flex-col gap-3">
         <RecycleSearch
           ref="searchFormRef"
-          :category-options="categoryOptions"
+          :categories="categories"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
         >

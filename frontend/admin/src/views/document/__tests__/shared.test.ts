@@ -9,6 +9,7 @@ import {
   documentFileTypeMeta,
   documentPreviewHeaderInfo,
   documentStatusTag,
+  excludeCategorySubtree,
   flattenCategories,
   formatFileSize,
   getShareState,
@@ -78,6 +79,26 @@ describe('文档分类树工具', () => {
       value: '1',
       children: [{ label: 'Word', value: '3' }],
     });
+  });
+
+  it('排除自身时连整棵子树一起剔除', () => {
+    const tree = buildCategoryTree([
+      category('1', '0', 1, '办公文档'),
+      category('3', '1', 1, 'Word'),
+      category('4', '3', 1, 'Word 模板'),
+      category('2', '0', 2, '图片'),
+    ]);
+
+    const result = excludeCategorySubtree(tree, '1');
+
+    expect(result.map((item) => item.id)).toEqual(['2']);
+  });
+
+  it('未指定排除节点时原样返回', () => {
+    const tree = buildCategoryTree([category('1', '0', 1, '办公文档')]);
+
+    expect(excludeCategorySubtree(tree)).toBe(tree);
+    expect(excludeCategorySubtree(tree, '')).toBe(tree);
   });
 });
 
