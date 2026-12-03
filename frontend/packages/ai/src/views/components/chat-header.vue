@@ -1,9 +1,5 @@
 <script setup lang="ts">
-import type {
-  AiAgentOption,
-  AiChatId,
-  AiRuntimeInfo,
-} from '@mud/contracts/ai';
+import type { AiAgentOption, AiChatId, AiRuntimeInfo } from '@mud/contracts/ai';
 
 import { computed } from 'vue';
 

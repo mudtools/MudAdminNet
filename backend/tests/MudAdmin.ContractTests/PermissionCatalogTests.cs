@@ -60,6 +60,7 @@ public sealed class PermissionCatalogTests
         // 所有登录用户均需要的全局能力。
         "AuthController.EntryTicket",
         "FlowCategoryController.CategoryTree",
+        "ResourceAccessCatalogController.GetSchema",
         "SseController.Connect",
         "SysAboutController.Info",
         "SysBusinessAppController.My",

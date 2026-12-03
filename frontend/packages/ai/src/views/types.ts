@@ -21,6 +21,8 @@ export interface AiDialogPlatform {
   hasPermission(code: string): boolean;
   openModelConfig?(): void;
   /** 引用原文下载（业务端可只读不提供） */
-  downloadCitation?(citation: import('@mud/contracts/ai').AiChatCitation): Promise<void>;
+  downloadCitation?(
+    citation: import('@mud/contracts/ai').AiChatCitation,
+  ): Promise<void>;
   isDark?(): boolean;
 }

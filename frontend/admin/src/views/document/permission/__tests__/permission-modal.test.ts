@@ -51,7 +51,7 @@ vi.mock('@/components/resource-grant', async () => {
   const { defineComponent, h } = await import('vue');
   const ResourceGrantEditor = defineComponent({
     name: 'ResourceGrantEditor',
-    props: ['actions', 'allowedSubjects', 'config', 'error', 'loading', 'readonly'],
+    props: ['descriptor', 'config', 'error', 'loading', 'readonly'],
     setup(_: unknown, { expose }: any) {
       expose({
         getItems: () => [{ actions: '5', subjectId: '300', subjectType: 4 }],
@@ -62,6 +62,14 @@ vi.mock('@/components/resource-grant', async () => {
   });
   return { ResourceGrantEditor };
 });
+vi.mock('@/hooks/use-resource-grant-schema', () => ({
+  useResourceGrantSchema: vi.fn(() => ({
+    error: { value: '' },
+    load: vi.fn(),
+    loading: { value: false },
+    schema: { value: null },
+  })),
+}));
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   return {
@@ -76,7 +84,9 @@ vi.mock('antdv-next', async () => {
     Tag: { name: 'Tag', setup: () => () => h('div') },
   };
 });
-vi.mock('@/api/system/role', () => ({ roleOptionSelect: vi.fn().mockResolvedValue([]) }));
+vi.mock('@/api/system/role', () => ({
+  roleOptionSelect: vi.fn().mockResolvedValue([]),
+}));
 vi.mock('@/api/system/user', () => ({
   getDeptTree: vi.fn().mockResolvedValue([]),
   userList: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
@@ -108,13 +118,10 @@ describe('文档授权弹窗', () => {
     await state.modalOptions.onConfirm();
     await flushPromises();
 
-    expect(api.documentSaveGrants).toHaveBeenCalledWith(
-      '9007199254740993',
-      {
-        items: [{ actions: '5', subjectId: '300', subjectType: 4 }],
-        version: 7,
-      },
-    );
+    expect(api.documentSaveGrants).toHaveBeenCalledWith('9007199254740993', {
+      items: [{ actions: '5', subjectId: '300', subjectType: 4 }],
+      version: 7,
+    });
     expect(state.modalApi.close).toHaveBeenCalledOnce();
   });
 });

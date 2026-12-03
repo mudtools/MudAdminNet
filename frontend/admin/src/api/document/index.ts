@@ -1,4 +1,8 @@
 import type { PageResult } from '@/api/common';
+import type {
+  ResourceGrantConfig,
+  SaveResourceGrantsPayload,
+} from '@/api/security/resource-grant';
 
 import type {
   DocumentBatchMovePayload,
@@ -29,10 +33,6 @@ import type {
 } from './model';
 
 import { ContentTypeEnum } from '@/api/helper';
-import type {
-  ResourceGrantConfig,
-  SaveResourceGrantsPayload,
-} from '@/api/security/resource-grant';
 import { runtime } from '@/runtime';
 
 enum Api {

@@ -1,8 +1,8 @@
-export type { AiAttachmentUploader, AiPendingAttachment } from './attachments.js';
-export {
-  resolveAttachmentKind,
-  useAiAttachments,
+export type {
+  AiAttachmentUploader,
+  AiPendingAttachment,
 } from './attachments.js';
+export { resolveAttachmentKind, useAiAttachments } from './attachments.js';
 export { aiChatCitationKey, dedupeAiChatCitations } from './chat-citation.js';
 export type { ChatErrorPayload } from './chat-error.js';
 export { resolveChatError, resolveTransportError } from './chat-error.js';
@@ -16,9 +16,5 @@ export { buildChatRequest } from './chat-request.js';
 export type { AiChatBubble, AiChatDeps } from './chat.js';
 export { useAiChat } from './chat.js';
 export type { AiApi, AiHttp, AiUploader } from './client.js';
-export {
-  AiApiPath,
-  createAiApi,
-  createAiUpload,
-} from './client.js';
+export { AiApiPath, createAiApi, createAiUpload } from './client.js';
 export { useAiSessions } from './sessions.js';

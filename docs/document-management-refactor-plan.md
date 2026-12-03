@@ -3,6 +3,8 @@
 > 适用基线：当前 `MudAdmin.Net`（.NET 10 + DDD/CQRS + FreeSql + Vue 3/Vben/antdv-next）
 > 需求依据：`images/文档原型设计/` 下 11 张原型图
 > 交付约束：项目未发布，按最终态一步到位实施；不设计存量迁移、兼容开关、双写或回滚通道。
+>
+> **[2026-12-03] 资源级授权已由统一方案取代**：本文中的 `DocumentPermission` 实体、`document_permission` 表与 ACL 矩阵描述已过时。文档资源授权现统一落在 `sys_resource_grant`（`document` 资源类型，View/Download/Edit/Delete/Share 动作位，加法授权 + 数据范围 OR 组合），由 `IResourceGrantService` 求值，前端使用统一 `ResourceGrantEditor` 组件。以 `resource-permission-unification-plan.md` 为准。
 
 ---
 

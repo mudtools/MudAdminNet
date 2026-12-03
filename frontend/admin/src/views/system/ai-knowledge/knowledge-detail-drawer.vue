@@ -5,18 +5,22 @@ import type {
   AiKnowledgeDocument,
   AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
+import type { ResourceGrantConfig } from '@/api/security/resource-grant';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import {
   aiKnowledgeDocuments,
   aiKnowledgeDownload,
+  aiKnowledgeGrants,
   aiKnowledgeReferences,
   aiKnowledgeRemoveDocument,
   aiKnowledgeReprocess,
   aiKnowledgeUpload,
 } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
+import { ResourceGrantEditor } from '@/components/resource-grant';
+import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { downloadFileFromBlob } from '@/utils/download';
 import { formatDateTime } from '@mud/foundation';
 import {
@@ -60,8 +64,19 @@ const canReprocess = computed(() =>
 const canRemoveDocument = computed(() =>
   hasAccessByCodes(['ai:knowledge:document:remove']),
 );
+const canSetPermission = computed(() =>
+  hasAccessByCodes(['ai:knowledge:permission:set']),
+);
 const documents = ref<AiKnowledgeDocument[]>([]);
 const references = ref<AiAgentVersionReference[]>([]);
+const grantsConfig = ref<null | ResourceGrantConfig>(null);
+const grantsLoading = ref(false);
+const grantsError = ref('');
+const {
+  error: grantsSchemaError,
+  load: loadGrantsSchema,
+  schema: grantsSchema,
+} = useResourceGrantSchema('ai:knowledge');
 const loading = ref(false);
 const uploading = ref(false);
 const error = ref('');
@@ -171,6 +186,24 @@ async function loadDocuments() {
   }
 }
 
+async function loadGrants() {
+  if (!canSetPermission.value) {
+    grantsConfig.value = null;
+    return;
+  }
+  grantsLoading.value = true;
+  grantsError.value = '';
+  try {
+    grantsConfig.value = await aiKnowledgeGrants(props.knowledge.id);
+  } catch (caught) {
+    grantsConfig.value = null;
+    grantsError.value =
+      caught instanceof Error ? caught.message : '授权摘要加载失败';
+  } finally {
+    grantsLoading.value = false;
+  }
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -178,6 +211,7 @@ async function load() {
     references.value = canListReferences.value
       ? await aiKnowledgeReferences(props.knowledge.id)
       : [];
+    await Promise.all([loadGrants(), loadGrantsSchema()]);
   } finally {
     loading.value = false;
   }
@@ -406,6 +440,23 @@ onBeforeUnmount(() => {
           当前没有启用的智能体草稿或发布版本引用此知识库。
         </div>
       </div>
+    </template>
+
+    <template v-if="canSetPermission">
+      <div class="mt-6 mb-3 text-base font-medium">授权摘要（只读）</div>
+      <Alert
+        v-if="grantsError || grantsSchemaError"
+        class="mb-3"
+        :message="grantsError || grantsSchemaError"
+        type="error"
+        show-icon
+      />
+      <ResourceGrantEditor
+        :config="grantsConfig"
+        :descriptor="grantsSchema"
+        :loading="grantsLoading"
+        readonly
+      />
     </template>
   </Drawer>
 </template>

@@ -3,6 +3,7 @@
 - 版本：**v2.0（2026-11-29，最终态）**
 - 定位：把「发起流程」从硬编码业务页面改造为统一的「当前用户可发起流程」入口，并提供可审计、可验证的发起范围配置。
 - 前置约束：项目尚未发布，不保留旧权限双写、旧路由兼容层、灰度开关或数据迁移；结构由 FreeSql CodeFirst 直接落到最终形态。
+- **[2026-12-03] 存储与求值已由统一方案取代**：本文中的 `flow_start_scope` / `flow_start_scope_lock` 表、`FlowStartScope*` 实体/仓储/命令描述已过时。发起范围现统一落在 `sys_resource_grant`（`workflow:definition` / `workflow:category` 资源类型，Start 动作位，限制性授权 + 分类继承解析器），由 `IResourceGrantService.EvaluateAsync` 求值；未配置策略仍由 `WorkflowStartScopeOptions.UnconfiguredPolicy` 兜底，行为语义与本文一致。以 `resource-permission-unification-plan.md` 为准。
 
 ---
 

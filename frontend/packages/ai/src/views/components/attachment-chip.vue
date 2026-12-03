@@ -37,9 +37,8 @@ function handleClick() {
     "
   >
     <Tag
-      class="max-w-[220px] truncate" :class="[
-        item.status === 'error' ? 'cursor-pointer' : '',
-      ]"
+      class="max-w-[220px] truncate"
+      :class="[item.status === 'error' ? 'cursor-pointer' : '']"
       :closable="true"
       :color="
         item.status === 'error'

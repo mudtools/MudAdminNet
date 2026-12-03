@@ -24,10 +24,7 @@ describe('工作流发起授权接口', () => {
       1,
       '/workflow/definition/9007199254740992/grants',
     );
-    expect(http.get).toHaveBeenNthCalledWith(
-      2,
-      '/workflow/category/42/grants',
-    );
+    expect(http.get).toHaveBeenNthCalledWith(2, '/workflow/category/42/grants');
   });
 
   it('保存全量直接授权并原样传递字符串主体 ID', async () => {

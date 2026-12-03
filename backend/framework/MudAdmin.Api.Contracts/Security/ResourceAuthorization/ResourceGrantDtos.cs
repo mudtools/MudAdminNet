@@ -42,3 +42,60 @@ public sealed class ResourceGrantConfigVo
     public IReadOnlyList<ResourceGrantItemVo> Items { get; set; } = [];
     public IReadOnlyList<ResourceGrantInheritedGroupVo> Inherited { get; set; } = [];
 }
+
+/// <summary>资源动作描述（schema 端点返回，供前端统一授权组件渲染）。</summary>
+public sealed class ResourceAccessActionVo
+{
+    /// <summary>动作位（long 全局序列化为字符串，避免前端精度丢失）。</summary>
+    public long Bit { get; set; }
+
+    public string Code { get; set; } = "";
+
+    public string Name { get; set; } = "";
+
+    /// <summary>未命中授权行时的兜底策略（None/DataScope/Everyone/ModulePolicy）。</summary>
+    public string Fallback { get; set; } = "";
+}
+
+/// <summary>资源访问描述符（GET /system/resource-access/schema/{resourceType}）。</summary>
+public sealed class ResourceAccessSchemaVo
+{
+    public string ResourceType { get; set; } = "";
+
+    public string DisplayName { get; set; } = "";
+
+    public IReadOnlyList<ResourceAccessActionVo> Actions { get; set; } = [];
+
+    public IReadOnlyList<int> AllowedSubjects { get; set; } = [];
+
+    /// <summary>授权模式（Additive/Restrictive）。</summary>
+    public string GrantMode { get; set; } = "";
+
+    /// <summary>部门主体匹配方式（Exact/SelfAndAncestors）。</summary>
+    public string DeptMatch { get; set; } = "";
+
+    public bool OwnerBypass { get; set; }
+
+    public bool SupportsInheritance { get; set; }
+
+    public string ManagePermissionCode { get; set; } = "";
+
+    public static ResourceAccessSchemaVo From(ResourceAccessDescriptor descriptor) => new()
+    {
+        ResourceType = descriptor.ResourceType,
+        DisplayName = descriptor.DisplayName,
+        Actions = [.. descriptor.Actions.Select(a => new ResourceAccessActionVo
+        {
+            Bit = a.Bit,
+            Code = a.Code,
+            Name = a.Name,
+            Fallback = a.Fallback.ToString()
+        })],
+        AllowedSubjects = [.. descriptor.AllowedSubjects],
+        GrantMode = descriptor.GrantMode.ToString(),
+        DeptMatch = descriptor.DeptMatch.ToString(),
+        OwnerBypass = descriptor.OwnerBypass,
+        SupportsInheritance = descriptor.SupportsInheritance,
+        ManagePermissionCode = descriptor.ManagePermissionCode
+    };
+}

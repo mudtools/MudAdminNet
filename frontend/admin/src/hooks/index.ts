@@ -3,6 +3,7 @@ export { useContentMaximize } from './use-content-maximize';
 export { useHoverToggle } from './use-hover-toggle';
 export { usePagination } from './use-pagination';
 export { useRefresh } from './use-refresh';
+export { useResourceGrantSchema } from './use-resource-grant-schema';
 export { useTabs } from './use-tabs';
 export { useWatermark } from './use-watermark';
 export {

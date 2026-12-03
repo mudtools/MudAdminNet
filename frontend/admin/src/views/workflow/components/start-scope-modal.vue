@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import type {
-  ResourceGrantActionOption,
-  ResourceGrantConfig,
-} from '@/api/security/resource-grant';
+import type { ResourceGrantConfig } from '@/api/security/resource-grant';
 import type { FlowStartScopeTarget } from '@/api/workflow/start-scope';
 
 import { computed, ref } from 'vue';
@@ -12,7 +9,9 @@ import {
   saveFlowStartScope,
 } from '@/api/workflow/start-scope';
 import { useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
+import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { $t } from '@/locales';
 import { message } from 'antdv-next';
 
@@ -24,6 +23,8 @@ interface OpenTarget {
   target: FlowStartScopeTarget;
 }
 
+const { hasAccessByCodes } = useAccess();
+const canSet = hasAccessByCodes(['workflow:definition:scope']);
 const target = ref<FlowStartScopeTarget>('definition');
 const targetName = ref('');
 const activeTarget = ref<OpenTarget>();
@@ -33,9 +34,11 @@ const error = ref('');
 const editor = ref<InstanceType<typeof ResourceGrantEditor>>();
 let openToken = 0;
 
-const actions: ResourceGrantActionOption[] = [
-  { bit: '1', code: 'start', label: '可发起' },
-];
+const {
+  error: schemaError,
+  load: loadSchema,
+  schema,
+} = useResourceGrantSchema('workflow:definition');
 
 const title = computed(() => {
   const base = $t('pages.workflow.startScope.title');
@@ -56,6 +59,7 @@ const [BasicModal, modalApi] = useVbenModal({
       activeTarget.value = undefined;
       return;
     }
+    void loadSchema();
     const snapshot = modalApi.getData<OpenTarget>();
     activeTarget.value = snapshot;
     target.value = snapshot.target;
@@ -85,7 +89,7 @@ const [BasicModal, modalApi] = useVbenModal({
 async function handleConfirm() {
   const snapshot = activeTarget.value;
   const current = config.value;
-  if (!snapshot || !current) return;
+  if (!snapshot || !current || !canSet) return;
   const invalid = editor.value?.validate();
   if (invalid) {
     message.error(invalid);
@@ -114,11 +118,11 @@ async function handleConfirm() {
   <BasicModal :fullscreen-button="false" :title="title" :width="600">
     <ResourceGrantEditor
       ref="editor"
-      :actions="actions"
-      :allowed-subjects="[1, 2, 3, 4]"
       :config="config"
-      :error="error"
+      :descriptor="schema"
+      :error="error || schemaError"
       :loading="loading"
+      :readonly="!canSet"
     />
   </BasicModal>
 </template>

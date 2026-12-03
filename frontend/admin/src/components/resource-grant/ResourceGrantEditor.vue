@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  ResourceAccessSchema,
   ResourceGrantActionOption,
   ResourceGrantConfig,
   ResourceGrantInheritedGroup,
@@ -41,20 +42,16 @@ interface GrantRow {
 
 const props = withDefaults(
   defineProps<{
-    actions: ResourceGrantActionOption[];
-    allowedSubjects?: number[];
     config?: null | ResourceGrantConfig;
+    /** 资源访问描述符（useResourceGrantSchema 拉取），决定主体类型与动作列渲染 */
+    descriptor?: null | ResourceAccessSchema;
     error?: string;
     loading?: boolean;
     readonly?: boolean;
   }>(),
   {
-    allowedSubjects: () => [
-      GrantSubject.User,
-      GrantSubject.Dept,
-      GrantSubject.Role,
-    ],
     config: null,
+    descriptor: null,
     error: '',
     loading: false,
     readonly: false,
@@ -69,6 +66,18 @@ const inherited = ref<ResourceGrantInheritedGroup[]>([]);
 let rowSequence = 0;
 let lookupToken = 0;
 
+const actions = computed<ResourceGrantActionOption[]>(() =>
+  (props.descriptor?.actions ?? []).map((action) => ({
+    bit: action.bit,
+    code: action.code,
+    label: action.name,
+  })),
+);
+
+const allowedSubjects = computed<number[]>(
+  () => props.descriptor?.allowedSubjects ?? [],
+);
+
 const subjectOptions = computed(() => {
   const all = [
     { label: '全员', value: GrantSubject.Everyone },
@@ -76,7 +85,7 @@ const subjectOptions = computed(() => {
     { label: '部门', value: GrantSubject.Dept },
     { label: '角色', value: GrantSubject.Role },
   ];
-  return all.filter((item) => props.allowedSubjects.includes(item.value));
+  return all.filter((item) => allowedSubjects.value.includes(item.value));
 });
 
 watch(
@@ -111,7 +120,9 @@ function flattenDepts(items: DeptTree[], parents: string[] = []): Option[] {
 }
 
 function mergeUsers(users: User[]) {
-  const map = new Map(userOptions.value.map((item) => [String(item.value), item]));
+  const map = new Map(
+    userOptions.value.map((item) => [String(item.value), item]),
+  );
   for (const user of users) {
     map.set(String(user.userId), {
       label: user.nickName
@@ -180,11 +191,11 @@ function optionsFor(row: GrantRow): Option[] {
     case GrantSubject.Dept: {
       return deptOptions.value;
     }
-    case GrantSubject.Role: {
-      return roleOptions.value;
-    }
     case GrantSubject.Everyone: {
       return [{ label: '全员', value: '0' }];
+    }
+    case GrantSubject.Role: {
+      return roleOptions.value;
     }
     default: {
       return userOptions.value;
@@ -202,13 +213,14 @@ function handleSubjectChange(row: GrantRow, value: unknown) {
 }
 
 function addRow() {
+  const subjectType = allowedSubjects.value.includes(GrantSubject.User)
+    ? GrantSubject.User
+    : allowedSubjects.value[0]!;
   rows.value.push({
-    actions: props.actions[0]?.bit ?? '1',
+    actions: actions.value[0]?.bit ?? '1',
     key: `grant-${++rowSequence}`,
-    subjectId: props.allowedSubjects.includes(GrantSubject.User) ? '' : '0',
-    subjectType: props.allowedSubjects.includes(GrantSubject.User)
-      ? GrantSubject.User
-      : props.allowedSubjects[0]!,
+    subjectId: subjectType === GrantSubject.Everyone ? '0' : '',
+    subjectType,
   });
 }
 
@@ -217,13 +229,13 @@ function removeRow(row: GrantRow) {
 }
 
 function hasAll(row: GrantRow) {
-  return props.actions.every((action) => hasAction(row.actions, action.bit));
+  return actions.value.every((action) => hasAction(row.actions, action.bit));
 }
 
 function toggleAll(row: GrantRow) {
   const checked = !hasAll(row);
   let mask = Number(row.actions);
-  for (const action of props.actions) {
+  for (const action of actions.value) {
     const bit = Number(action.bit);
     mask = checked ? mask | bit : mask & ~bit;
   }
@@ -232,13 +244,15 @@ function toggleAll(row: GrantRow) {
 
 function inheritedActions(group: ResourceGrantInheritedGroup) {
   const mask = group.items.reduce((acc, item) => acc | Number(item.actions), 0);
-  return props.actions
+  return actions.value
     .filter((action) => (mask & Number(action.bit)) !== 0)
     .map((action) => action.label);
 }
 
 function inheritedSubjects(group: ResourceGrantInheritedGroup) {
-  return group.items.map((item) => subjectLabel(item.subjectType, item.subjectId));
+  return group.items.map((item) =>
+    subjectLabel(item.subjectType, item.subjectId),
+  );
 }
 
 function subjectLabel(subjectType: number, subjectId: string) {
@@ -272,9 +286,7 @@ function validate(): null | string {
   if (rows.value.some((row) => Number(row.actions) === 0)) {
     return '每行授权至少选择一个动作';
   }
-  const keys = rows.value.map(
-    (row) => `${row.subjectType}:${row.subjectId}`,
-  );
+  const keys = rows.value.map((row) => `${row.subjectType}:${row.subjectId}`);
   if (new Set(keys).size !== keys.length) {
     return '同一主体不能重复配置，请合并动作勾选';
   }
@@ -288,7 +300,11 @@ defineExpose({ getItems, validate });
   <Spin :spinning="loading">
     <Alert v-if="error" class="mb-3" :message="error" type="error" show-icon />
     <div class="text-muted-foreground mb-3 text-xs">
-      授权为加法模型：所有者 / 超级管理员按资源规则放行；保存后整体覆盖当前资源的直接授权。
+      {{
+        descriptor?.grantMode === 'Restrictive'
+          ? '授权为限制模式：一旦配置授权行，仅被授权主体可执行动作；未配置时按资源默认策略兜底。'
+          : '授权为加法模型：所有者 / 超级管理员按资源规则放行；保存后整体覆盖当前资源的直接授权。'
+      }}
     </div>
     <div v-if="!loading && rows.length === 0" class="py-6">
       <Empty description="尚未配置显式授权，将按资源默认策略兜底" />
@@ -318,7 +334,10 @@ defineExpose({ getItems, validate });
               option-filter-prop="label"
               placeholder="搜索或选择授权主体"
               show-search
-              @search="row.subjectType === GrantSubject.User && searchUsers(String($event))"
+              @search="
+                row.subjectType === GrantSubject.User &&
+                searchUsers(String($event))
+              "
               @update:value="handleSubjectChange(row, $event)"
             />
           </div>
@@ -352,14 +371,23 @@ defineExpose({ getItems, validate });
         </div>
       </div>
     </div>
-    <Button v-if="!readonly" class="mt-3 w-full" dashed @click="addRow">
+    <Button
+      v-if="!readonly && descriptor"
+      class="mt-3 w-full"
+      dashed
+      @click="addRow"
+    >
       添加授权主体
     </Button>
 
     <div v-if="inherited.length > 0" class="mt-5">
       <div class="mb-2 text-sm font-medium">继承授权（只读）</div>
       <div class="flex flex-col gap-3">
-        <div v-for="group in inherited" :key="group.groupId" class="rounded-lg border p-3">
+        <div
+          v-for="group in inherited"
+          :key="group.groupId"
+          class="rounded-lg border p-3"
+        >
           <div class="mb-2 font-medium">
             {{ group.groupName || group.groupId }}
           </div>
@@ -367,7 +395,11 @@ defineExpose({ getItems, validate });
             <Tag v-for="label in inheritedActions(group)" :key="label">
               {{ label }}
             </Tag>
-            <Tag v-for="label in inheritedSubjects(group)" :key="`s-${label}`" color="blue">
+            <Tag
+              v-for="label in inheritedSubjects(group)"
+              :key="`s-${label}`"
+              color="blue"
+            >
               {{ label }}
             </Tag>
           </div>
