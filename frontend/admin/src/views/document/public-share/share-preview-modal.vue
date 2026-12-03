@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type { DocumentPublicShare } from '@/api/document/model';
 
-import { shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 
 import { useVbenModal } from '@/components';
 import OfficePreview from '@/components/office-preview/index.vue';
+import { useDocumentDownload } from '@/components/office-preview/use-document-download';
+import { documentPreviewHeaderInfo } from '@/views/document/shared';
+import { Button } from 'antdv-next';
 
 interface SharePreviewPayload {
   code: string;
@@ -15,6 +18,24 @@ interface SharePreviewPayload {
 const current = shallowRef<DocumentPublicShare | null>(null);
 const code = shallowRef('');
 const password = shallowRef('');
+
+/** 标题栏展示的文件名与「类型 · 体积」摘要 */
+const header = computed(() =>
+  current.value
+    ? documentPreviewHeaderInfo(
+        current.value.fileName,
+        current.value.fileSuffix,
+        current.value.fileSize,
+      )
+    : { fileName: '', meta: '' },
+);
+
+const { download, downloading } = useDocumentDownload({
+  fileName: () => header.value.fileName,
+  fileSuffix: () => current.value?.fileSuffix,
+  password: () => password.value,
+  shareCode: () => code.value,
+});
 
 const [BasicModal, modalApi] = useVbenModal({
   contentClass: 'document-preview-content',
@@ -38,9 +59,33 @@ const [BasicModal, modalApi] = useVbenModal({
 
 <template>
   <BasicModal title="分享文档预览">
+    <template #title>
+      <span class="text-muted-foreground shrink-0 text-xs">分享文档预览</span>
+      <span class="bg-border h-4 w-px shrink-0"></span>
+      <span
+        class="min-w-0 truncate text-sm font-medium"
+        :title="header.fileName"
+      >
+        {{ header.fileName || '文档预览' }}
+      </span>
+      <span v-if="header.meta" class="text-muted-foreground shrink-0 text-xs">
+        {{ header.meta }}
+      </span>
+    </template>
+    <template #header-extra>
+      <Button
+        class="ml-3"
+        :disabled="!current"
+        :loading="downloading"
+        size="small"
+        @click="download"
+      >
+        下载
+      </Button>
+    </template>
     <OfficePreview
       v-if="current"
-      :file-name="current.fileName"
+      :file-name="header.fileName"
       :file-size="current.fileSize"
       :file-suffix="current.fileSuffix"
       :password="password"

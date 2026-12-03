@@ -311,21 +311,27 @@ function handleClosed() {
         "
         @pointerdown="handleDragStart"
       >
-        <slot name="title">
-          {{ title }}
-          <Tooltip v-if="titleTooltip">
-            <template #title>{{ titleTooltip }}</template>
-            <span
-              class="text-muted-foreground ml-1 inline-flex size-3.5 cursor-help items-center justify-center rounded-full border text-[10px] leading-none"
-            >
-              ?
-            </span>
-          </Tooltip>
-        </slot>
-        <span class="flex-1"></span>
-        <span v-if="description" class="text-muted-foreground text-xs">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
+          <slot name="title">
+            {{ title }}
+            <Tooltip v-if="titleTooltip">
+              <template #title>{{ titleTooltip }}</template>
+              <span
+                class="text-muted-foreground ml-1 inline-flex size-3.5 cursor-help items-center justify-center rounded-full border text-[10px] leading-none"
+              >
+                ?
+              </span>
+            </Tooltip>
+          </slot>
+        </div>
+        <span
+          v-if="description"
+          class="text-muted-foreground ml-3 shrink-0 text-xs"
+        >
           <slot name="description">{{ description }}</slot>
         </span>
+        <!-- 标题栏右侧操作区，位于全屏/关闭按钮之前 -->
+        <slot name="header-extra"></slot>
         <Button
           v-if="fullscreenButton"
           type="text"

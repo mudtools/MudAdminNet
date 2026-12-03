@@ -9,12 +9,6 @@ import {
   watch,
 } from 'vue';
 
-import {
-  documentDownload,
-  documentPublicShareContent,
-  documentRecycleDownload,
-} from '@/api/document';
-import { downloadFileFromBlob } from '@/utils/download';
 import { Alert, Button, Spin } from 'antdv-next';
 
 import { useDocumentBlob } from './use-document-blob';
@@ -48,21 +42,12 @@ const textExtensions = new Set([
 ]);
 
 const renderError = ref('');
-const downloading = ref(false);
 
 const suffix = computed(() => {
   const value = (props.fileSuffix || props.fileName?.split('.').pop() || '')
     .replace(/^\./, '')
     .toLowerCase();
   return value === 'markdown' ? 'md' : value;
-});
-
-const downloadName = computed(() => {
-  const name = props.fileName || `document.${suffix.value || 'bin'}`;
-  if (!suffix.value || name.toLowerCase().endsWith(`.${suffix.value}`)) {
-    return name;
-  }
-  return `${name}.${suffix.value}`;
 });
 
 const previewKind = computed(() => {
@@ -152,45 +137,10 @@ onErrorCaptured((error) => {
   renderError.value = error instanceof Error ? error.message : '文档渲染失败';
   return false;
 });
-
-async function handleDownload() {
-  downloading.value = true;
-  try {
-    const blob = props.shareCode
-      ? await documentPublicShareContent({
-          code: props.shareCode,
-          download: true,
-          password: props.password,
-        })
-      : props.recycled
-        ? await documentRecycleDownload(props.documentId as string)
-        : await documentDownload(props.documentId as string);
-    downloadFileFromBlob({
-      fileName: downloadName.value,
-      source: blob,
-    });
-  } catch (caught) {
-    renderError.value =
-      caught instanceof Error ? caught.message : '文档下载失败';
-  } finally {
-    downloading.value = false;
-  }
-}
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3">
-    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2">
-      <div class="min-w-0">
-        <div class="truncate font-medium">{{ fileName || '文档预览' }}</div>
-        <div class="text-muted-foreground text-xs">
-          {{ suffix ? `.${suffix}` : '未知类型' }}
-          <span v-if="fileSize !== undefined"> · {{ fileSize }} 字节</span>
-        </div>
-      </div>
-      <Button :loading="downloading" @click="handleDownload">下载</Button>
-    </div>
-
     <Alert
       v-if="previewKind === 'legacy-excel'"
       class="shrink-0"
@@ -241,7 +191,9 @@ async function handleDownload() {
       </div>
     </Spin>
 
-    <Button v-if="blobError || renderError" @click="load">重新加载</Button>
+    <Button v-if="blobError || renderError" class="shrink-0" @click="load">
+      重新加载
+    </Button>
   </div>
 </template>
 

@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { h } from 'vue';
+import { h, nextTick } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +7,10 @@ import DocumentPreviewModal from '../list/document-preview-modal.vue';
 import SharePreviewModal from '../public-share/share-preview-modal.vue';
 import RecyclePreviewModal from '../recycle/recycle-preview-modal.vue';
 
-const modals = vi.hoisted(() => ({ options: [] as Record<string, any>[] }));
+const modals = vi.hoisted(() => ({
+  options: [] as Record<string, any>[],
+  payload: {} as Record<string, any>,
+}));
 
 vi.mock('@/components', () => ({
   useVbenModal: (options: Record<string, any>) => {
@@ -19,36 +22,80 @@ vi.mock('@/components', () => ({
         setup:
           (_: unknown, { slots }: any) =>
           () =>
-            h('div', slots.default?.()),
+            h('div', [
+              h('div', { class: 'modal-header' }, [
+                slots.title?.(),
+                slots['header-extra']?.(),
+              ]),
+              h('div', { class: 'modal-body' }, [slots.default?.()]),
+            ]),
       },
-      { close: vi.fn(), getData: () => ({}) },
+      { close: vi.fn(), getData: () => modals.payload },
     ];
   },
 }));
 
 vi.mock('@/components/office-preview/index.vue', () => ({
-  default: { name: 'OfficePreview', template: '<div />' },
+  default: {
+    name: 'OfficePreview',
+    props: ['documentId', 'fileName', 'fileSize', 'fileSuffix'],
+    template: '<div class="office-preview" />',
+  },
 }));
 
+const document = {
+  fileSize: 5011,
+  fileSuffix: 'xlsx',
+  id: '1',
+  name: '用户数据',
+};
+
 const cases = [
-  ['文档列表', DocumentPreviewModal],
-  ['回收站', RecyclePreviewModal],
-  ['公开分享', SharePreviewModal],
+  ['文档列表', DocumentPreviewModal, '文档预览', { document }],
+  ['回收站', RecyclePreviewModal, '回收站文档预览', { document }],
+  [
+    '公开分享',
+    SharePreviewModal,
+    '分享文档预览',
+    {
+      code: 'share-code',
+      password: '123456',
+      share: { fileName: '用户数据.xlsx', fileSize: 5011, fileSuffix: 'xlsx' },
+    },
+  ],
 ] as const;
 
-describe('文档预览弹窗内容区', () => {
+describe('文档预览弹窗标题栏', () => {
   beforeEach(() => {
     modals.options.length = 0;
+    modals.payload = {};
   });
 
   it.each(cases)(
-    '%s预览弹窗把滚动限定在内容区的 document-preview-content 上',
-    (_name, component) => {
+    '%s把文件名、类型体积与下载按钮收进标题栏',
+    async (_name, component, label, payload) => {
+      modals.payload = payload;
       const wrapper = mount(component as any);
 
-      expect(modals.options.at(-1)?.contentClass).toBe(
-        'document-preview-content',
-      );
+      const options = modals.options.at(-1);
+      expect(options?.contentClass).toBe('document-preview-content');
+
+      options?.onOpenChange?.(true);
+      await nextTick();
+
+      const header = wrapper.find('.modal-header');
+      expect(header.text()).toContain(label);
+      expect(header.text()).toContain('用户数据.xlsx');
+      expect(header.text()).toContain('xlsx · 4.9 KB');
+      expect(header.text()).toContain('下载');
+      expect(header.find('button').exists()).toBe(true);
+
+      // 正文只保留文档渲染器，不再重复标题/类型/下载
+      const body = wrapper.find('.modal-body');
+      expect(body.text()).not.toContain('下载');
+      expect(
+        wrapper.findComponent({ name: 'OfficePreview' }).props('fileName'),
+      ).toBe('用户数据.xlsx');
 
       wrapper.unmount();
     },

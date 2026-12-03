@@ -137,7 +137,8 @@ describe('OfficePreview 分发与 Blob 生命周期', () => {
 
     expect(api.documentPreview).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('暂不支持在线预览 .xls');
-    expect(wrapper.text()).toContain('下载');
+    // 标题栏（文件名/类型/下载）由预览弹窗承载，组件内只保留内容区
+    expect(wrapper.find('button').exists()).toBe(false);
   });
 
   it('匿名分享预览通过 POST 获取 Blob', async () => {
