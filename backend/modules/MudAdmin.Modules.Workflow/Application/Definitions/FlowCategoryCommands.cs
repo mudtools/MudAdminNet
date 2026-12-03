@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -120,7 +121,7 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
 /// <summary>删除 Handler（对应源 remove）：默认分类/存在下级/存在流程定义 → 业务警告（601）</summary>
 public sealed class DeleteFlowCategoryCommandHandler(
     IFlowCategoryRepository repository,
-    IFlowStartScopeRepository scopes)
+    IResourceGrantService grants)
     : ICommandHandler<DeleteFlowCategoryCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteFlowCategoryCommand command, CancellationToken cancellationToken)
@@ -140,7 +141,7 @@ public sealed class DeleteFlowCategoryCommandHandler(
             throw new ServiceWarnException("流程分类存在流程定义,不允许删除");
         }
 
-        await scopes.DeleteByCategoryAsync(categoryId, cancellationToken);
+        await grants.DeleteAsync(WorkflowResourceAccess.CategoryType, [categoryId], cancellationToken);
         if (await repository.DeleteAsync(categoryId, cancellationToken) == 0)
         {
             throw new ServiceException("流程分类不存在，无法删除");

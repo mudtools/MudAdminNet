@@ -3,6 +3,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Data.Sqlite;
 
 using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
@@ -28,7 +29,7 @@ public sealed class DocumentTestDatabase : IAsyncLifetime
         Fsql.CodeFirst.SyncStructure<DocumentCategory>();
         Fsql.CodeFirst.SyncStructure<DocumentTag>();
         Fsql.CodeFirst.SyncStructure<DocumentTagBinding>();
-        Fsql.CodeFirst.SyncStructure<DocumentPermission>();
+        Fsql.CodeFirst.SyncStructure<ResourceGrant>();
         Fsql.CodeFirst.SyncStructure<DocumentShare>();
         Fsql.CodeFirst.SyncStructure<DocumentAccessLog>();
         Fsql.CodeFirst.SyncStructure<SysOss>();

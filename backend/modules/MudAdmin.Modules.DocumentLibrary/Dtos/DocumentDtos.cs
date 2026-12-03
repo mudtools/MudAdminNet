@@ -105,36 +105,6 @@ public sealed class DocumentTagBo
     public string? Color { get; set; }
 }
 
-public sealed class DocumentPermissionVo
-{
-    public long Id { get; set; }
-    public long DocumentId { get; set; }
-    public string SubjectType { get; set; } = "";
-    public long SubjectId { get; set; }
-    public bool CanView { get; set; }
-    public bool CanDownload { get; set; }
-    public bool CanEdit { get; set; }
-    public bool CanDelete { get; set; }
-    public bool CanShare { get; set; }
-}
-
-public sealed class DocumentPermissionBo
-{
-    public string SubjectType { get; set; } = "";
-    public long SubjectId { get; set; }
-    public bool CanView { get; set; }
-    public bool CanDownload { get; set; }
-    public bool CanEdit { get; set; }
-    public bool CanDelete { get; set; }
-    public bool CanShare { get; set; }
-}
-
-public sealed class SetDocumentPermissionsBo
-{
-    public int Version { get; set; }
-    public IReadOnlyList<DocumentPermissionBo> Permissions { get; set; } = [];
-}
-
 public sealed class DocumentShareVo
 {
     public long Id { get; set; }

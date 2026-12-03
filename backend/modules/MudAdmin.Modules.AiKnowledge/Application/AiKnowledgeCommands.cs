@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
@@ -21,6 +22,31 @@ public sealed record UpdateAiKnowledgeCommand(AiKnowledgeUpdateBo Body) : IComma
 public sealed record SetAiKnowledgeStatusCommand(long Id, int Version, bool Enabled)
     : ICommand<long>, ITransactionalCommand;
 public sealed record DeleteAiKnowledgeCommand(long Id, int Version) : ICommand<bool>, ITransactionalCommand;
+public sealed record SaveAiKnowledgeGrantsCommand(long KnowledgeId, SaveResourceGrantsBo Body)
+    : ICommand<long>, ITransactionalCommand;
+
+public sealed class SaveAiKnowledgeGrantsCommandHandler(
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard,
+    IResourceGrantService grants) : ICommandHandler<SaveAiKnowledgeGrantsCommand, long>
+{
+    public async ValueTask<long> Handle(SaveAiKnowledgeGrantsCommand command, CancellationToken cancellationToken)
+    {
+        await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
+        var knowledge = await repository.GetAsync(command.KnowledgeId, cancellationToken)
+                        ?? throw new ServiceException("知识库不存在");
+        if (command.Body.Version != (knowledge.Version ?? 1))
+        {
+            throw new ConcurrencyConflictException();
+        }
+        var items = command.Body.Items
+            .Select(a => new ResourceGrantItem(a.SubjectType, a.SubjectId, a.Actions))
+            .ToArray();
+        await grants.ReplaceAsync(AiKnowledgeResourceAccess.ResourceType, command.KnowledgeId, items,
+            cancellationToken);
+        return command.KnowledgeId;
+    }
+}
 
 public sealed class AddAiKnowledgeCommandHandler(
     IAiKnowledgeRepository repository,
@@ -42,11 +68,13 @@ public sealed class UpdateAiKnowledgeCommandHandler(
     IAiKnowledgeRepository repository,
     IAiModelCatalog modelCatalog,
     IAiAgentKnowledgeStore knowledgeStore,
+    IAiKnowledgeAccessGuard accessGuard,
     TimeProvider timeProvider) : ICommandHandler<UpdateAiKnowledgeCommand, long>
 {
     public async ValueTask<long> Handle(UpdateAiKnowledgeCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
+        await accessGuard.EnsureAsync(body.Id, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
         var entity = await repository.GetAsync(body.Id, cancellationToken)
                      ?? throw new ServiceException("知识库不存在");
         entity.MarkExpectedVersion(body.Version);
@@ -69,11 +97,13 @@ public sealed class UpdateAiKnowledgeCommandHandler(
 
 public sealed class SetAiKnowledgeStatusCommandHandler(
     IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard,
     TimeProvider timeProvider)
     : ICommandHandler<SetAiKnowledgeStatusCommand, long>
 {
     public async ValueTask<long> Handle(SetAiKnowledgeStatusCommand command, CancellationToken cancellationToken)
     {
+        await accessGuard.EnsureAsync(command.Id, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
         var entity = await repository.GetAsync(command.Id, cancellationToken)
                      ?? throw new ServiceException("知识库不存在");
         entity.MarkExpectedVersion(command.Version);
@@ -96,10 +126,13 @@ public sealed class SetAiKnowledgeStatusCommandHandler(
 
 public sealed class DeleteAiKnowledgeCommandHandler(
     IAiKnowledgeRepository repository,
-    IAiAgentKnowledgeStore knowledgeStore) : ICommandHandler<DeleteAiKnowledgeCommand, bool>
+    IAiAgentKnowledgeStore knowledgeStore,
+    IAiKnowledgeAccessGuard accessGuard,
+    IResourceGrantService grants) : ICommandHandler<DeleteAiKnowledgeCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteAiKnowledgeCommand command, CancellationToken cancellationToken)
     {
+        await accessGuard.EnsureAsync(command.Id, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
         var entity = await repository.GetAsync(command.Id, cancellationToken)
                      ?? throw new ServiceException("知识库不存在");
         entity.MarkExpectedVersion(command.Version);
@@ -107,7 +140,12 @@ public sealed class DeleteAiKnowledgeCommandHandler(
         {
             throw new ServiceException("知识库仍被草稿或已发布智能体引用，不能删除");
         }
-        return await repository.DeleteAsync(entity, cancellationToken);
+        var deleted = await repository.DeleteAsync(entity, cancellationToken);
+        if (deleted)
+        {
+            await grants.DeleteAsync(AiKnowledgeResourceAccess.ResourceType, [command.Id], cancellationToken);
+        }
+        return deleted;
     }
 }
 
@@ -117,6 +155,7 @@ public sealed record UploadAiKnowledgeDocumentCommand(long KnowledgeId, string F
 public sealed class UploadAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
     IKnowledgeFileWriter fileWriter,
+    IAiKnowledgeAccessGuard accessGuard,
     ICurrentUser currentUser,
     IOptions<AiRagOptions> ragOptions) : ICommandHandler<UploadAiKnowledgeDocumentCommand, AiKnowledgeDocumentVo>
 {
@@ -129,6 +168,7 @@ public sealed class UploadAiKnowledgeDocumentCommandHandler(
         {
             throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节");
         }
+        await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
         var knowledge = await repository.GetAsync(command.KnowledgeId, cancellationToken)
                          ?? throw new ServiceException("知识库不存在");
         var stored = await fileWriter.WriteAsync(command.FileName, command.ContentType, command.FileSize,
@@ -145,21 +185,30 @@ public sealed record ReprocessAiKnowledgeDocumentCommand(long KnowledgeId, long 
 
 public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard,
     TimeProvider timeProvider) : ICommandHandler<ReprocessAiKnowledgeDocumentCommand, bool>
 {
     public async ValueTask<bool> Handle(ReprocessAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
-        => await repository.ReprocessAsync(command.KnowledgeId, command.DocumentId,
+    {
+        await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
+        return await repository.ReprocessAsync(command.KnowledgeId, command.DocumentId,
             timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+    }
 }
 
 public sealed record DeleteAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId)
     : ICommand<bool>, ITransactionalCommand;
 
-public sealed class DeleteAiKnowledgeDocumentCommandHandler(IAiKnowledgeRepository repository)
+public sealed class DeleteAiKnowledgeDocumentCommandHandler(
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard)
     : ICommandHandler<DeleteAiKnowledgeDocumentCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
-        => await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
+    {
+        await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
+        return await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
+    }
 }
 
 public sealed record ImportAiKnowledgeDocumentCommand(DocumentImportToKnowledgeRequestedEvent Event)

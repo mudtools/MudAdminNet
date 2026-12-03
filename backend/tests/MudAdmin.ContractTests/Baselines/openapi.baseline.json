@@ -664,6 +664,15 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/{id}/grants": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}/references": {
       "parameters": [
         "path:id"
@@ -1076,7 +1085,7 @@
         "200"
       ]
     },
-    "GET /document/{id}/permissions": {
+    "GET /document/{id}/grants": {
       "parameters": [
         "path:id"
       ],
@@ -2265,7 +2274,7 @@
         "200"
       ]
     },
-    "GET /workflow/category/{categoryId}/start-scope": {
+    "GET /workflow/category/{categoryId}/grants": {
       "parameters": [
         "path:categoryId"
       ],
@@ -2384,7 +2393,7 @@
         "200"
       ]
     },
-    "GET /workflow/definition/{id}/start-scope": {
+    "GET /workflow/definition/{id}/grants": {
       "parameters": [
         "path:id"
       ],
@@ -3233,6 +3242,15 @@
         "application/*+json",
         "application/json",
         "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/attachment": {
+      "parameters": [],
+      "requestBodies": [
+        "application/x-www-form-urlencoded"
       ],
       "responses": [
         "200"
@@ -4962,6 +4980,19 @@
         "200"
       ]
     },
+    "PUT /ai/knowledge/{id}/grants": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/knowledge/{id}/status": {
       "parameters": [
         "path:id"
@@ -5101,7 +5132,7 @@
         "200"
       ]
     },
-    "PUT /document/{id}/permissions": {
+    "PUT /document/{id}/grants": {
       "parameters": [
         "path:id"
       ],
@@ -5501,7 +5532,7 @@
         "200"
       ]
     },
-    "PUT /workflow/category/{categoryId}/start-scope": {
+    "PUT /workflow/category/{categoryId}/grants": {
       "parameters": [
         "path:categoryId"
       ],
@@ -5572,7 +5603,7 @@
         "200"
       ]
     },
-    "PUT /workflow/definition/{id}/start-scope": {
+    "PUT /workflow/definition/{id}/grants": {
       "parameters": [
         "path:id"
       ],
@@ -6208,6 +6239,8 @@
       "description": "string?",
       "isSystem": "boolean",
       "version": "union(integer|string)?",
+      "createTime": "any",
+      "updateTime": "any",
       "children": "array<$ref:DocumentCategoryVo>"
     },
     "DocumentImportKnowledgeBo": {
@@ -6227,26 +6260,6 @@
       "todayAccessCount": "union(integer|string)",
       "activeShareCount": "union(integer|string)",
       "recycleCount": "union(integer|string)"
-    },
-    "DocumentPermissionBo": {
-      "subjectType": "string",
-      "subjectId": "any",
-      "canView": "boolean",
-      "canDownload": "boolean",
-      "canEdit": "boolean",
-      "canDelete": "boolean",
-      "canShare": "boolean"
-    },
-    "DocumentPermissionVo": {
-      "id": "any",
-      "documentId": "any",
-      "subjectType": "string",
-      "subjectId": "any",
-      "canView": "boolean",
-      "canDownload": "boolean",
-      "canEdit": "boolean",
-      "canDelete": "boolean",
-      "canShare": "boolean"
     },
     "DocumentShareContentBo": {
       "code": "string",
@@ -6289,7 +6302,9 @@
       "id": "any",
       "name": "string",
       "color": "string?",
-      "useCount": "union(integer|string)"
+      "useCount": "union(integer|string)",
+      "createTime": "any",
+      "updateTime": "any"
     },
     "DocumentTypeReportItemVo": {
       "fileSuffix": "string",
@@ -6887,30 +6902,6 @@
       "definitionId": "any",
       "designRevision": "string",
       "flowCode": "string"
-    },
-    "FlowStartScopeBo": {
-      "allUsers": "boolean",
-      "roleIds": "array<any>",
-      "deptIds": "array<any>",
-      "userIds": "array<any>"
-    },
-    "FlowStartScopeConfigVo": {
-      "targetType": "union(integer|string)",
-      "targetId": "any",
-      "allUsers": "boolean",
-      "roleIds": "array<any>",
-      "deptIds": "array<any>",
-      "userIds": "array<any>",
-      "inherited": "array<$ref:FlowStartScopeInheritedVo>",
-      "unconfiguredPolicy": "string"
-    },
-    "FlowStartScopeInheritedVo": {
-      "categoryId": "any",
-      "categoryName": "string?",
-      "allUsers": "boolean",
-      "roleIds": "array<any>",
-      "deptIds": "array<any>",
-      "userIds": "array<any>"
     },
     "FlowStartVo": {
       "processInstanceId": "any",
@@ -7872,12 +7863,6 @@
       "data": "oneOf($ref:FlowStartContextVo|null)",
       "errorCode": "string?"
     },
-    "ROfFlowStartScopeConfigVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "oneOf($ref:FlowStartScopeConfigVo|null)",
-      "errorCode": "string?"
-    },
     "ROfFlowStartVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -7966,12 +7951,6 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:DocumentCategoryVo>?",
-      "errorCode": "string?"
-    },
-    "ROfIReadOnlyListOfDocumentPermissionVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "array<$ref:DocumentPermissionVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfDocumentTypeReportItemVo": {
@@ -8520,6 +8499,12 @@
       "data": "oneOf($ref:PageResultOfWorkflowUserOptionVo|null)",
       "errorCode": "string?"
     },
+    "ROfResourceGrantConfigVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:ResourceGrantConfigVo|null)",
+      "errorCode": "string?"
+    },
     "ROfSensitiveSample": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8782,6 +8767,28 @@
       "code": "string",
       "password": "string?"
     },
+    "ResourceGrantConfigVo": {
+      "resourceType": "string",
+      "resourceId": "any",
+      "version": "union(integer|string)",
+      "items": "array<$ref:ResourceGrantItemVo>",
+      "inherited": "array<$ref:ResourceGrantInheritedGroupVo>"
+    },
+    "ResourceGrantInheritedGroupVo": {
+      "groupId": "any",
+      "groupName": "string?",
+      "items": "array<$ref:ResourceGrantItemVo>"
+    },
+    "ResourceGrantItemBo": {
+      "subjectType": "union(integer|string)",
+      "subjectId": "any",
+      "actions": "any"
+    },
+    "ResourceGrantItemVo": {
+      "subjectType": "union(integer|string)",
+      "subjectId": "any",
+      "actions": "any"
+    },
     "RouterMetaVo": {
       "title": "string?",
       "icon": "string?",
@@ -8803,6 +8810,10 @@
       "alwaysShow": "boolean?",
       "meta": "oneOf($ref:RouterMetaVo|null)",
       "children": "array<$ref:RouterVo>?"
+    },
+    "SaveResourceGrantsBo": {
+      "version": "union(integer|string)",
+      "items": "array<$ref:ResourceGrantItemBo>"
     },
     "SensitiveSample": {
       "idCard": "any",
@@ -8854,10 +8865,6 @@
       "timeZone": "string?",
       "uptimeSeconds": "any"
     },
-    "SetDocumentPermissionsBo": {
-      "version": "union(integer|string)",
-      "permissions": "array<$ref:DocumentPermissionBo>"
-    },
     "SkipJson": {
       "nowNodeCode": "string?",
       "nextNodeCode": "string?",
@@ -8904,6 +8911,7 @@
       "name": "string?",
       "description": "string?",
       "status": "string?",
+      "visibleDomains": "string?",
       "version": "union(integer|string)?"
     },
     "SysAiAgentConfigDiff": {
@@ -8922,6 +8930,7 @@
       "name": "string?",
       "description": "string?",
       "status": "string?",
+      "visibleDomains": "string?",
       "version": "union(integer|string)?",
       "agentVersionId": "any",
       "draftVersion": "union(integer|string)?",
@@ -8971,6 +8980,7 @@
       "name": "string",
       "description": "string?",
       "status": "string",
+      "visibleDomains": "string",
       "isBuiltIn": "boolean",
       "draftVersionId": "any",
       "publishedVersionId": "any",

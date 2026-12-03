@@ -86,20 +86,6 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
         await fsql.Insert(rows).ExecuteAffrowsAsync(ct);
     }
 
-    public async Task ReplacePermissionsAsync(Document document, IReadOnlyList<DocumentPermission> permissions,
-        DateTime nowUtc, CancellationToken ct = default)
-    {
-        if (!await UpdateAsync(document, nowUtc, ct))
-        {
-            throw new ConcurrencyConflictException();
-        }
-        await fsql.Delete<DocumentPermission>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
-        if (permissions.Count > 0)
-        {
-            await fsql.Insert(permissions.ToArray()).ExecuteAffrowsAsync(ct);
-        }
-    }
-
     public async Task<bool> PurgeAsync(Document document, CancellationToken ct = default)
     {
         var currentVersion = document.Version ?? 1;
@@ -110,7 +96,6 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
             return false;
         }
         await fsql.Delete<DocumentTagBinding>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<DocumentPermission>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         await fsql.Delete<DocumentShare>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         await fsql.Delete<DocumentAccessLog>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         document.MarkPurged();

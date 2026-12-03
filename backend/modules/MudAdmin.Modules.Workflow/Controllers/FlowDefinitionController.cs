@@ -5,8 +5,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.Modules.Workflow.ReadModels;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Utils;
 
@@ -48,20 +50,20 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     public async Task<R<IReadOnlyList<FlowDefinitionVo>>> History([FromRoute] string flowCode, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowDefinitionHistoryQuery(flowCode), ct));
 
-    /// <summary>查询流程定义的直接发起范围与分类继承（GET /workflow/definition/{id}/start-scope）</summary>
-    [OperLog("流程定义", BusinessType.Query, Action = "查询流程发起范围", Target = "流程定义", TargetRouteKey = "id")]
-    [HttpGet("{id:long}/start-scope")]
+    /// <summary>查询流程定义的直接发起授权与分类继承（GET /workflow/definition/{id}/grants）</summary>
+    [OperLog("流程定义", BusinessType.Query, Action = "查询流程发起授权", Target = "流程定义", TargetRouteKey = "id")]
+    [HttpGet("{id:long}/grants")]
     [RequirePermission("workflow:definition:scope")]
-    public async Task<R<FlowStartScopeConfigVo>> GetStartScope(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetFlowStartScopeQuery(id, null), ct));
+    public async Task<R<ResourceGrantConfigVo>> GetGrants(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowDefinitionGrantsQuery(id), ct));
 
-    /// <summary>全量保存流程定义的直接发起范围（PUT /workflow/definition/{id}/start-scope）</summary>
-    [HttpPut("{id:long}/start-scope")]
+    /// <summary>全量保存流程定义的直接发起授权（PUT /workflow/definition/{id}/grants）</summary>
+    [HttpPut("{id:long}/grants")]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:scope")]
-    [OperLog("流程定义", BusinessType.Grant, Action = "配置流程发起范围", Target = "流程定义", TargetRouteKey = "id")]
-    public async Task<R<object?>> SaveStartScope(long id, [FromBody] FlowStartScopeBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new SaveFlowStartScopeCommand(id, body), ct));
+    [OperLog("流程定义", BusinessType.Grant, Action = "配置流程发起授权", Target = "流程定义", TargetRouteKey = "id")]
+    public async Task<R<long>> SaveGrants(long id, [FromBody] SaveResourceGrantsBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new SaveFlowDefinitionGrantsCommand(id, body), ct));
 
     /// <summary>获取流程定义详情（GET /workflow/definition/{id}）</summary>
     [OperLog("流程定义", BusinessType.Query, Action = "查询定义详情", Target = "流程定义", TargetRouteKey = "id")]

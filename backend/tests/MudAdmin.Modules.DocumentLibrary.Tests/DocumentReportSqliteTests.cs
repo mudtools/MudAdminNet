@@ -3,6 +3,8 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Infrastructure.Abstractions.Security;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;
@@ -148,7 +150,17 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         Assert.Empty(parameters);
     }
 
-    private DocumentAccessChecker AccessChecker() => new(_database.Fsql, _currentUser, DataScope());
+    private DocumentAccessChecker AccessChecker()
+    {
+        var grants = Substitute.For<IResourceGrantService>();
+        grants.GetGrantedResourceIdsAsync(Arg.Any<ResourceAccessDescriptor>(),
+                Arg.Any<ResourceAccessContext>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Array.Empty<long>()));
+        var contexts = Substitute.For<IResourceAccessContextFactory>();
+        contexts.CreateAsync(Arg.Any<ResourceAccessDescriptor>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new ResourceAccessContext(1, false, [10], 5, [5], null)));
+        return new(_database.Fsql, _currentUser, DataScope(), grants, contexts);
+    }
 
     private static IDataScopeService DataScope()
     {

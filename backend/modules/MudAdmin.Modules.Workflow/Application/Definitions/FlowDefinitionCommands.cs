@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -303,7 +304,7 @@ public sealed class UnPublishFlowDefinitionCommandHandler(
 /// </summary>
 public sealed class DeleteFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
-    IFlowStartScopeRepository scopes,
+    IResourceGrantService grants,
     WorkflowTimerStartService timerStart)
     : ICommandHandler<DeleteFlowDefinitionCommand, bool>
 {
@@ -337,7 +338,7 @@ public sealed class DeleteFlowDefinitionCommandHandler(
             await timerStart.CancelAsync(id, cancellationToken);
         }
 
-        await scopes.DeleteByDefinitionsAsync(ids, cancellationToken);
+        await grants.DeleteAsync(WorkflowResourceAccess.DefinitionType, ids, cancellationToken);
         await repository.DeleteAsync(ids, cancellationToken);
         return true;
     }
@@ -346,17 +347,16 @@ public sealed class DeleteFlowDefinitionCommandHandler(
 /// <summary>复制 Handler（对应源 copyDef：定义复制升版本，节点/跳转整体复制到新定义）</summary>
 public sealed class CopyFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
-    IFlowStartScopeRepository scopes)
+    IResourceGrantService grants)
     : ICommandHandler<CopyFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(CopyFlowDefinitionCommand command, CancellationToken cancellationToken)
     {
-        // 源定义加锁必须早于读取；目标 ID 分配后仍由范围仓储按升序补锁并复制。
-        await scopes.AcquireTargetLockAsync(FlowStartScopeTarget.Definition, command.Id, cancellationToken);
-        var source = await repository.GetAsync(command.Id, cancellationToken)
+        // 锁住源定义行，避免复制过程中源定义被并发删除。
+        var source = await repository.GetForUpdateAsync(command.Id, cancellationToken)
                      ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
         var copied = await FlowDefinitionVersionCopy.CopyAsync(repository, source, cancellationToken);
-        await scopes.CopyForDefinitionAsync(source.Id, copied.Id, cancellationToken);
+        await grants.CopyAsync(WorkflowResourceAccess.DefinitionType, source.Id, copied.Id, cancellationToken);
         return true;
     }
 }

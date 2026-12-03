@@ -102,26 +102,6 @@ public sealed class UpdateDocumentTagCommandValidator : AbstractValidator<Update
     }
 }
 
-public sealed class SetDocumentPermissionsBoValidator : AbstractValidator<SetDocumentPermissionsBo>
-{
-    public SetDocumentPermissionsBoValidator()
-    {
-        RuleFor(x => x.Version).GreaterThan(0);
-        RuleFor(x => x.Permissions).NotNull().Must(items => items.Count <= 200);
-        RuleForEach(x => x.Permissions).SetValidator(new DocumentPermissionBoValidator());
-    }
-}
-
-public sealed class DocumentPermissionBoValidator : AbstractValidator<DocumentPermissionBo>
-{
-    public DocumentPermissionBoValidator()
-    {
-        RuleFor(x => x.SubjectType).Must(value => value is DocumentPermissionSubjects.User
-            or DocumentPermissionSubjects.Dept or DocumentPermissionSubjects.Role);
-        RuleFor(x => x.SubjectId).GreaterThan(0);
-    }
-}
-
 public sealed class CreateDocumentShareBoValidator : AbstractValidator<CreateDocumentShareBo>
 {
     public CreateDocumentShareBoValidator()

@@ -58,6 +58,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             {
                 ["FreeSql:Provider"] = "sqlite",
                 ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
+                // 用例显式 SyncStructure；关闭自动同步，避免首次 Select 在事务内触发 DDL 造成 SQLite 锁等待
+                ["FreeSql:AutoSyncStructure"] = "false",
                 // 集成密钥必须经过真实字段级 AES；同时覆盖密文落库与读取解密。
                 ["Encryption:Enabled"] = "true",
                 ["Encryption:Algorithm"] = "AES",
@@ -88,8 +90,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
         raw.CodeFirst.SyncStructure<FlowDefinition>();
         raw.CodeFirst.SyncStructure<FlowCategory>();
-        raw.CodeFirst.SyncStructure<FlowStartScope>();
-        raw.CodeFirst.SyncStructure<FlowStartScopeLock>();
+        raw.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         raw.CodeFirst.SyncStructure<FlowNode>();
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();

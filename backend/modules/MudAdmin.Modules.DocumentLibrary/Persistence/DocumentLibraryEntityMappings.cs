@@ -78,25 +78,6 @@ public sealed class DocumentLibraryEntityMappings : IEntityMappingContributor
             a.Index("uk_document_tag_binding", "document_id,tag_id", true);
         });
 
-        mappings.Map<DocumentPermission>("document_permission", ["DomainEvents"], a =>
-        {
-            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
-            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
-            a.Property(p => p.SubjectType).Name("subject_type").IsNullable(false).StringLength(16).Position(3);
-            a.Property(p => p.SubjectId).Name("subject_id").IsNullable(false).Position(4);
-            a.Property(p => p.CanView).Name("can_view").IsNullable(false).Position(5);
-            a.Property(p => p.CanDownload).Name("can_download").IsNullable(false).Position(6);
-            a.Property(p => p.CanEdit).Name("can_edit").IsNullable(false).Position(7);
-            a.Property(p => p.CanDelete).Name("can_delete").IsNullable(false).Position(8);
-            a.Property(p => p.CanShare).Name("can_share").IsNullable(false).Position(9);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
-            a.Index("uk_document_permission_subject", "document_id,subject_type,subject_id", true);
-        });
-
         mappings.Map<DocumentShare>("document_share", ["DomainEvents", "IsCancelled", "IsExhausted"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);

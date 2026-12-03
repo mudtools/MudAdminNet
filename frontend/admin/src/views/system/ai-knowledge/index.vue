@@ -9,7 +9,7 @@ import {
   aiKnowledgeList,
   aiKnowledgeRemove,
 } from '@/api/ai/knowledge';
-import { Page } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { formatDateTime } from '@mud/foundation';
 import {
@@ -28,6 +28,7 @@ import {
 
 import KnowledgeDetailDrawer from './knowledge-detail-drawer.vue';
 import KnowledgeFormModal from './knowledge-form-modal.vue';
+import KnowledgeGrantsModalComponent from './knowledge-grants-modal.vue';
 
 const { hasAccessByCodes } = useAccess();
 const canAdd = hasAccessByCodes(['ai:knowledge:add']);
@@ -35,6 +36,15 @@ const canEdit = hasAccessByCodes(['ai:knowledge:edit']);
 const canChangeStatus = hasAccessByCodes(['ai:knowledge:status']);
 const canRemove = hasAccessByCodes(['ai:knowledge:remove']);
 const canManageDocuments = hasAccessByCodes(['ai:knowledge:document:list']);
+const canSetPermission = hasAccessByCodes(['ai:knowledge:permission:set']);
+
+const [KnowledgeGrantsModal, grantsModalApi] = useVbenModal({
+  connectedComponent: KnowledgeGrantsModalComponent,
+});
+
+function handleGrants(record: AiKnowledge) {
+  grantsModalApi.setData({ record }).open();
+}
 
 const rows = ref<AiKnowledge[]>([]);
 const loading = ref(false);
@@ -280,6 +290,14 @@ onMounted(load);
                     文档
                   </Button>
                   <Button
+                    v-if="canSetPermission"
+                    size="small"
+                    type="link"
+                    @click="handleGrants(record)"
+                  >
+                    授权
+                  </Button>
+                  <Button
                     v-if="canEdit"
                     size="small"
                     type="link"
@@ -325,5 +343,6 @@ onMounted(load);
       :knowledge="selected"
       @reload="load"
     />
+    <KnowledgeGrantsModal @reload="load" />
   </Page>
 </template>

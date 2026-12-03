@@ -12,6 +12,7 @@ using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Application.Ai.Ports;
@@ -25,6 +26,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.DataPermission;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
+using MudAdmin.Persistence.FreeSql.Persistence.ResourceAuthorization;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.Persistence.FreeSql.ReadModels.Tool;
@@ -116,6 +118,9 @@ public static class PersistenceServiceCollectionExtensions
 
         // 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();
+
+        // 资源级授权统一内核（sys_resource_grant）：模块通过 Contracts 端口使用
+        services.AddScoped<IResourceGrantService, ResourceGrantService>();
 
         // 就绪探针：数据库可用性（解析包装见 LazyDatabaseHealthCheck——未配置连接时必须返回 503 而不是抛异常）
         services.AddHealthChecks().Add(new HealthCheckRegistration(

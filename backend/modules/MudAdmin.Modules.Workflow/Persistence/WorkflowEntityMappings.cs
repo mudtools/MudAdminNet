@@ -29,8 +29,6 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_category_parent_id", "parent_id");
         });
 
-        ConfigureStartScopeMappings(mappings);
-
         // 表单分类：与流程分类同构的表单库分组，表单经 flow_form.category_id 归属
         mappings.Map<FlowFormCategory>("flow_form_category", ["DomainEvents"], a =>
         {

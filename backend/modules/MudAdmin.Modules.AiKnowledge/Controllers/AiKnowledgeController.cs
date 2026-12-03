@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Domain;
@@ -99,6 +100,18 @@ public sealed class AiKnowledgeController(IMediator mediator, ICurrentUser curre
     [OperLog("查询知识库引用", BusinessType.Query, Action = "查询", Target = "知识库")]
     public async Task<R<IReadOnlyList<AiAgentVersionReference>>> References(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiKnowledgeReferencesQuery(id), ct));
+
+    [HttpGet("{id:long}/grants")]
+    [RequirePermission("ai:knowledge:permission:set")]
+    [OperLog("查询知识库授权", BusinessType.Query, Action = "查询", Target = "知识库授权")]
+    public async Task<R<ResourceGrantConfigVo>> Grants(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeGrantsQuery(id), ct));
+
+    [HttpPut("{id:long}/grants")]
+    [RequirePermission("ai:knowledge:permission:set")]
+    [OperLog("设置知识库授权", BusinessType.Update, Action = "授权", Target = "知识库授权")]
+    public async Task<R<long>> SaveGrants(long id, [FromBody] SaveResourceGrantsBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new SaveAiKnowledgeGrantsCommand(id, body), ct));
 
     [HttpGet("{id:long}/documents/{documentId:long}/content")]
     [RequirePermission("ai:knowledge:read")]

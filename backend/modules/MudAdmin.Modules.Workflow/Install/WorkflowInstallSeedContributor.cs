@@ -1,4 +1,7 @@
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
+using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Constants;
 
@@ -470,18 +473,20 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             await seed.InsertAsync(newSkips, cancellationToken);
         }
 
-        var hasStartScope = await seed.AnyAsync<FlowStartScope>(
-            scope => scope.TargetType == FlowStartScopeTarget.Definition && scope.TargetId == definition.Id,
+        var hasStartScope = await seed.AnyAsync<ResourceGrant>(
+            scope => scope.ResourceType == WorkflowResourceAccess.DefinitionType
+                     && scope.ResourceId == definition.Id,
             cancellationToken);
         if (!hasStartScope)
         {
             await seed.InsertAsync([
-                new FlowStartScope
+                new ResourceGrant
                 {
-                    TargetType = FlowStartScopeTarget.Definition,
-                    TargetId = definition.Id,
-                    SubjectType = FlowStartScopeSubject.Everyone,
+                    ResourceType = WorkflowResourceAccess.DefinitionType,
+                    ResourceId = definition.Id,
+                    SubjectType = ResourceGrantSubjects.Everyone,
                     SubjectId = 0,
+                    Actions = WorkflowResourceAccess.StartBit,
                     CreateDept = createDept,
                     CreateBy = createBy,
                     CreateTime = now

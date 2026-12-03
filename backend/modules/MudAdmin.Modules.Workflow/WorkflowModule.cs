@@ -5,6 +5,7 @@ using FluentValidation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Completion;
@@ -132,8 +133,13 @@ public static class WorkflowModule
         services.AddScoped<IFlowDelegateRepository, FlowDelegateRepository>();
 
         // 人工发起范围：列表/详情/提交共用同一授权端口
-        services.AddScoped<IFlowStartScopeRepository, FlowStartScopeRepository>();
         services.AddScoped<IWorkflowStartAuthorizer, WorkflowStartAuthorizer>();
+        services.AddScoped<WorkflowStartScopeInheritanceResolver>();
+        services.AddScoped<Lazy<IResourceGrantInheritanceResolver>>(sp =>
+            new Lazy<IResourceGrantInheritanceResolver>(
+                sp.GetRequiredService<WorkflowStartScopeInheritanceResolver>));
+        services.AddSingleton(WorkflowResourceAccess.Definition);
+        services.AddSingleton(WorkflowResourceAccess.Category);
 
         services.AddScoped<IWorkflowSpelBeanResolver, WorkflowSpelBeanResolver>();
         services.AddScoped<IWorkflowSpelBean, SpelRuleComponentBean>();

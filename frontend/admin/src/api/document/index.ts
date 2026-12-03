@@ -9,9 +9,7 @@ import type {
   DocumentItem,
   DocumentKnowledgeImportPayload,
   DocumentListQuery,
-  DocumentPermission,
   DocumentPermissionQuery,
-  DocumentPermissionSavePayload,
   DocumentPublicContentPayload,
   DocumentPublicResolvePayload,
   DocumentPublicShare,
@@ -31,6 +29,10 @@ import type {
 } from './model';
 
 import { ContentTypeEnum } from '@/api/helper';
+import type {
+  ResourceGrantConfig,
+  SaveResourceGrantsPayload,
+} from '@/api/security/resource-grant';
 import { runtime } from '@/runtime';
 
 enum Api {
@@ -195,20 +197,15 @@ export function documentPermissionList(params?: DocumentPermissionQuery) {
   );
 }
 
-export function documentPermissions(id: string) {
-  return runtime.http.get<DocumentPermission[]>(
-    `${Api.root}/${id}/permissions`,
-  );
+export function documentGrants(id: string) {
+  return runtime.http.get<ResourceGrantConfig>(`${Api.root}/${id}/grants`);
 }
 
-export function documentSetPermissions(
+export function documentSaveGrants(
   id: string,
-  payload: DocumentPermissionSavePayload,
+  payload: SaveResourceGrantsPayload,
 ) {
-  return runtime.http.putWithMsg<void>(
-    `${Api.root}/${id}/permissions`,
-    payload,
-  );
+  return runtime.http.putWithMsg<number>(`${Api.root}/${id}/grants`, payload);
 }
 
 export function documentShareList(params?: DocumentShareQuery) {

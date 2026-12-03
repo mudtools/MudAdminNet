@@ -55,7 +55,8 @@ public sealed class AiKnowledgeCommandTests
             .Returns(new AiModelCatalogItem(1, "new-model", "新模型", AiModelTypes.Embedding, false, true, 60, 2));
         var references = Substitute.For<IAiAgentKnowledgeStore>();
         references.IsReferencedAsync(100, Arg.Any<CancellationToken>()).Returns(true);
-        var handler = new UpdateAiKnowledgeCommandHandler(repository, models, references, TimeProvider.System);
+        var handler = new UpdateAiKnowledgeCommandHandler(repository, models, references,
+            Substitute.For<IAiKnowledgeAccessGuard>(), TimeProvider.System);
         var command = new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
         {
             Id = 100,

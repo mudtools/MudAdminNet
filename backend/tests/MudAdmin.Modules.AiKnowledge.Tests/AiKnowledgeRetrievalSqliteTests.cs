@@ -40,6 +40,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+        _fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         _vectorStore = new BuiltInVectorStore(_fsql,
             Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }));
     }
@@ -130,7 +131,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         [
             new AiAgentVersionReference(100, "agent", "智能体", 200, 1, "Published")
         ]);
-        var checker = new AiCitationAccessChecker(_fsql, knowledgeStore, versions);
+        var checker = new AiCitationAccessChecker(_fsql, knowledgeStore, versions,
+            AiKnowledgeAccessGuardFactory.Create(_fsql, new FixedAiUser(7)));
         var citation = new AiChatCitation(KnowledgeId, "知识库", DocumentId, "文件.txt", 300, 1, "片段", 1);
 
         Assert.Equal([citation], await checker.FilterAsync(7, 100, 200, [citation]));

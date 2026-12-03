@@ -72,7 +72,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         var raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
         raw.CodeFirst.SyncStructure<FlowDefinition>();
         raw.CodeFirst.SyncStructure<FlowCategory>();
-        raw.CodeFirst.SyncStructure<FlowStartScope>();
+        raw.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         raw.CodeFirst.SyncStructure<FlowNode>();
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();

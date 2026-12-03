@@ -54,8 +54,34 @@ public static class DataPermissionExtensions
         CancellationToken ct = default) where T : class
         => ApplyCoreAsync(select, currentUser, dataScopeService, deptIdSelector, null, permissionKey, ct);
 
+    /// <summary>
+    /// 构建数据权限谓词（不直接套用到查询）。返回 null 表示当前用户不受数据范围限制
+    /// （超管 / 全部数据权限 / 无参与角色 / 未登录）。调用方可将其与所有者、授权 ID 集合做 OR 组合。
+    /// </summary>
+    public static async Task<Expression<Func<T, bool>>?> BuildAsync<T>(
+        ICurrentUser currentUser,
+        IDataScopeService dataScopeService,
+        Expression<Func<T, long?>> deptIdSelector,
+        Expression<Func<T, long?>> userIdSelector,
+        string? permissionKey = null,
+        CancellationToken ct = default) where T : class
+        => await BuildPredicateAsync(currentUser, dataScopeService, deptIdSelector, userIdSelector, permissionKey, ct);
+
     private static async Task<ISelect<T>> ApplyCoreAsync<T>(
         ISelect<T> select,
+        ICurrentUser currentUser,
+        IDataScopeService dataScopeService,
+        Expression<Func<T, long?>> deptIdSelector,
+        Expression<Func<T, long?>>? userIdSelector,
+        string? permissionKey,
+        CancellationToken ct) where T : class
+    {
+        var predicate = await BuildPredicateAsync(currentUser, dataScopeService, deptIdSelector, userIdSelector,
+            permissionKey, ct);
+        return predicate is null ? select : select.Where(predicate);
+    }
+
+    private static async Task<Expression<Func<T, bool>>?> BuildPredicateAsync<T>(
         ICurrentUser currentUser,
         IDataScopeService dataScopeService,
         Expression<Func<T, long?>> deptIdSelector,
@@ -67,13 +93,13 @@ public static class DataPermissionExtensions
         // 超级管理员 / 未登录（匿名接口）不拦截
         if (user is null || currentUser.IsAdmin)
         {
-            return select;
+            return null;
         }
 
         var roles = ParticipatingRoles(user, permissionKey);
         if (roles.Count == 0)
         {
-            return select;
+            return null;
         }
 
         var conditions = new List<Expression<Func<T, bool>>>();
@@ -84,7 +110,7 @@ public static class DataPermissionExtensions
             {
                 case DataScopeType.All:
                     // 任一参与角色为全部数据权限：OR 并集即全集，直接放行
-                    return select;
+                    return null;
 
                 case DataScopeType.Custom:
                     {
@@ -138,7 +164,7 @@ public static class DataPermissionExtensions
             }
         }
 
-        return select.Where(Or(conditions));
+        return Or(conditions);
     }
 
     /// <summary>参与数据权限计算的角色：权限码映射子集优先，无映射回退全部角色</summary>
