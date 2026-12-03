@@ -5,12 +5,12 @@ import type { FlowFormVersionVo } from '@/api/workflow/form/model';
 import { computed, ref, watch } from 'vue';
 
 import { flowFormVersions } from '@/api/workflow/form';
-import { firstFieldError, START_ICON_KEYS } from '@mud/workflow/core';
+import { IconPicker } from '@mud/ui/business/icon-picker';
+import { firstFieldError } from '@mud/workflow/core';
 import {
   AutoComplete,
   Input,
   RadioGroup,
-  Select,
   Tag,
   TextArea,
   TreeSelect,
@@ -88,20 +88,6 @@ const description = computed({
       draft.description = value.trim() || undefined;
     }),
 });
-
-const iconOptions = [
-  { label: '通用', value: 'general' },
-  { label: '日程', value: 'calendar' },
-  { label: '请假', value: 'leave' },
-  { label: '出差', value: 'travel' },
-  { label: '加班', value: 'overtime' },
-  { label: '报销', value: 'expense' },
-  { label: '采购', value: 'purchase' },
-  { label: '用章', value: 'seal' },
-  { label: '合同', value: 'contract' },
-].filter((option) =>
-  (START_ICON_KEYS as readonly string[]).includes(option.value),
-);
 
 const colorError = computed(() =>
   color.value && !/^#[0-9a-f]{6}$/i.test(color.value)
@@ -332,11 +318,9 @@ const formBindingError = computed(() =>
     </div>
     <div class="flex flex-col gap-1">
       <span class="text-muted-foreground text-xs">发起页图标</span>
-      <Select
-        v-model:value="icon"
-        :options="iconOptions"
+      <IconPicker
+        v-model="icon"
         :disabled="editor.disabled"
-        allow-clear
         placeholder="默认按分类色块 + 通用图标"
       />
     </div>

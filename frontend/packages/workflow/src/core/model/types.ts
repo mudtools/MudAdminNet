@@ -125,7 +125,7 @@ export interface FlowDocument {
   flowName: string;
   modelValue: 'MIMIC';
   category?: string;
-  /** 发起页展示元数据：受控图标键 / #RRGGBB / 说明（≤500）。 */
+  /** 发起页展示元数据：Iconify 图标名（如 mdi:file-word-outline）/ #RRGGBB / 说明（≤500）。 */
   icon?: null | string;
   color?: null | string;
   description?: null | string;

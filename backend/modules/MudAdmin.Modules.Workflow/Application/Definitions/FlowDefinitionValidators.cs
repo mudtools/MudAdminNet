@@ -108,16 +108,16 @@ public sealed class ImportFlowDefinitionCommandValidator : AbstractValidator<Imp
     }
 }
 
-/// <summary>设计器保存的发起页展示元数据校验（图标白名单只在前端，服务端只校验格式）</summary>
+/// <summary>设计器保存的发起页展示元数据校验（图标为 Iconify 名称，服务端只校验命名格式）</summary>
 public sealed class SaveDesignerDefinitionCommandValidator : AbstractValidator<SaveDesignerDefinitionCommand>
 {
     public SaveDesignerDefinitionCommandValidator()
     {
         RuleFor(x => x.Body.Definition.Icon)
-            .MaximumLength(40).WithMessage("发起页图标键长度不能超过 40 个字符")
-            .Matches("^[a-z][a-z0-9-]*$")
+            .MaximumLength(100).WithMessage("发起页图标名称长度不能超过 100 个字符")
+            .Matches("^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9]+(?:-[a-z0-9]+)*$")
             .When(x => !string.IsNullOrWhiteSpace(x.Body.Definition.Icon))
-            .WithMessage("发起页图标键只能由小写字母、数字或短横线组成");
+            .WithMessage("发起页图标需为 Iconify 名称，如 mdi:file-word-outline");
         RuleFor(x => x.Body.Definition.Color)
             .Matches("^#[0-9a-fA-F]{6}$")
             .When(x => !string.IsNullOrWhiteSpace(x.Body.Definition.Color))

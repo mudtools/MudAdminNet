@@ -169,7 +169,7 @@ export interface StartableDefinition {
   /** 0=在线表单，1=业务表单。 */
   formType: number;
   formPath?: null | string;
-  /** 展示元数据（设计器「发起页展示」配置）。 */
+  /** 展示元数据（设计器「发起页展示」配置）：Iconify 图标名、主题色、说明。 */
   icon?: null | string;
   color?: null | string;
   description?: null | string;

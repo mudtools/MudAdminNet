@@ -373,18 +373,18 @@ describe('serializeDocument 分支结构', () => {
     const doc = createEmptyDocument();
     doc.flowCode = 'display';
     doc.flowName = '展示元数据';
-    doc.icon = 'leave';
+    doc.icon = 'mdi:file-word-outline';
     doc.color = '#2f6bff';
     doc.description = '用于请假场景';
     doc.steps = [approval('a', '审批', ['role:1'])];
 
     const output = serializeDocument(doc);
-    expect(output.icon).toBe('leave');
+    expect(output.icon).toBe('mdi:file-word-outline');
     expect(output.color).toBe('#2f6bff');
     expect(output.description).toBe('用于请假场景');
 
     const parsed = parseDefinition(output as never);
-    expect(parsed.icon).toBe('leave');
+    expect(parsed.icon).toBe('mdi:file-word-outline');
     expect(parsed.color).toBe('#2f6bff');
     expect(parsed.description).toBe('用于请假场景');
   });

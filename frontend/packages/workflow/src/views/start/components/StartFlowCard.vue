@@ -1,26 +1,17 @@
 <!--
   发起中心流程卡片（纯展示）：图标块、标题、副标题、业务表单角标、禁用态。
-  设计器「发起页展示」配置的 icon/color 优先，未知图标键回退 general。
+  设计器「发起页展示」配置的 icon/color 优先；icon 为 Iconify 名称，非空且格式非法时回退默认图标。
 -->
 <script setup lang="ts">
-import type { StartableDefinition, StartIconKey } from '../../../core/index.js';
+import type { StartableDefinition } from '../../../core/index.js';
 
 import { computed } from 'vue';
 
-import {
-  AppstoreOutlined,
-  CalendarOutlined,
-  ClockCircleOutlined,
-  CompassOutlined,
-  FileTextOutlined,
-  MoneyCollectOutlined,
-  SafetyCertificateOutlined,
-  ShoppingCartOutlined,
-} from '@antdv-next/icons';
+import { IconifyIcon } from '@mud/ui/icons';
 import { Tooltip } from 'antdv-next';
 
 import {
-  normalizeStartIconKey,
+  normalizeStartIconName,
   resolveStartColor,
   segmentText,
 } from '../../../core/index.js';
@@ -35,21 +26,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ select: [item: StartableDefinition] }>();
 
-const ICONS: Record<StartIconKey, unknown> = {
-  calendar: CalendarOutlined,
-  leave: CalendarOutlined,
-  travel: CompassOutlined,
-  overtime: ClockCircleOutlined,
-  expense: MoneyCollectOutlined,
-  purchase: ShoppingCartOutlined,
-  seal: SafetyCertificateOutlined,
-  contract: FileTextOutlined,
-  general: AppstoreOutlined,
-};
-
-const icon = computed(
-  () => ICONS[normalizeStartIconKey(props.item.icon)] ?? AppstoreOutlined,
-);
+const icon = computed(() => normalizeStartIconName(props.item.icon));
 const color = computed(() => resolveStartColor(props.item));
 const disabled = computed(() => Boolean(props.disabledReason));
 const subtitle = computed(() => {
@@ -82,7 +59,7 @@ function activate() {
         class="start-flow-card__icon"
         :style="{ background: `${color}1a`, color }"
       >
-        <component :is="icon" />
+        <IconifyIcon :icon="icon" />
       </span>
       <span class="start-flow-card__body">
         <span class="start-flow-card__title">

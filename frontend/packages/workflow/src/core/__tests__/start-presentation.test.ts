@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 import {
   groupStartables,
   matchStartable,
-  normalizeStartIconKey,
+  normalizeStartIconName,
   rankFrequentStartables,
   resolveStartColor,
   segmentText,
   START_COLOR_PALETTE,
+  START_DEFAULT_ICON,
   START_UNCATEGORIZED,
 } from '../start-presentation.js';
 
@@ -27,11 +28,15 @@ function item(
 }
 
 describe('发起页展示（纯函数）', () => {
-  it('图标键白名单：未知或空值回退 general', () => {
-    expect(normalizeStartIconKey('leave')).toBe('leave');
-    expect(normalizeStartIconKey('LEAVE')).toBe('leave');
-    expect(normalizeStartIconKey('rocket')).toBe('general');
-    expect(normalizeStartIconKey(null)).toBe('general');
+  it('图标为 Iconify 命名：空值或格式非法回退默认图标', () => {
+    expect(normalizeStartIconName('mdi:file-word-outline')).toBe(
+      'mdi:file-word-outline',
+    );
+    expect(normalizeStartIconName('  lucide:bot  ')).toBe('lucide:bot');
+    expect(normalizeStartIconName('leave')).toBe(START_DEFAULT_ICON);
+    expect(normalizeStartIconName('MDI:apps')).toBe(START_DEFAULT_ICON);
+    expect(normalizeStartIconName('mdi:')).toBe(START_DEFAULT_ICON);
+    expect(normalizeStartIconName(null)).toBe(START_DEFAULT_ICON);
   });
 
   it('定义色优先，否则按分类散列且同分类同色', () => {

@@ -132,7 +132,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(16);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
-            a.Property(p => p.Icon).Name("icon").IsNullable(true).StringLength(40).Position(19);
+            a.Property(p => p.Icon).Name("icon").IsNullable(true).StringLength(100).Position(19);
             a.Property(p => p.Color).Name("color").IsNullable(true).StringLength(7).Position(20);
             a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(500).Position(21);
 

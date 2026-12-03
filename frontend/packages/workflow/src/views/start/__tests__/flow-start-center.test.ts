@@ -62,6 +62,18 @@ vi.mock('@antdv-next/icons', () => {
     ShoppingCartOutlined: stub,
   };
 });
+vi.mock('@mud/ui/icons', async () => {
+  const { defineComponent, h } = await import('vue');
+  return {
+    IconifyIcon: defineComponent({
+      name: 'IconifyIcon',
+      props: ['icon'],
+      setup(props: any) {
+        return () => h('i', { class: 'iconify-stub', 'data-icon': props.icon });
+      },
+    }),
+  };
+});
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   const passthrough = (name: string, props: string[] = []) => ({

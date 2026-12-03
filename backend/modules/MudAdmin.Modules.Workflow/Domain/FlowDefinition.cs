@@ -43,7 +43,7 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
     /// <summary>业务详情（业务表对象 json 字符串）</summary>
     public string? Ext { get; set; }
 
-    /// <summary>发起页图标键（前端白名单，未知键回退 general）</summary>
+    /// <summary>发起页图标（Iconify 名称，如 mdi:file-word-outline；为空时前端回退默认图标）</summary>
     public string? Icon { get; set; }
 
     /// <summary>发起页主题色（#RRGGBB）</summary>

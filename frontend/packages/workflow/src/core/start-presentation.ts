@@ -1,20 +1,12 @@
 import type { StartableDefinition } from './runtime-types.js';
 import type { WorkflowStartUsage } from './start-history.js';
 
-/** 图标键白名单：服务端只校验格式，渲染能力在前端；未知键回退 general。 */
-export const START_ICON_KEYS = [
-  'calendar',
-  'leave',
-  'travel',
-  'overtime',
-  'expense',
-  'purchase',
-  'seal',
-  'contract',
-  'general',
-] as const;
+/** 发起页默认图标：未配置或格式非法时回退，服务端只校验命名格式。 */
+export const START_DEFAULT_ICON = 'mdi:apps';
 
-export type StartIconKey = (typeof START_ICON_KEYS)[number];
+/** Iconify 名称格式：集合前缀 + 图标名，两段均由小写字母、数字、短横线组成。 */
+const START_ICON_NAME_PATTERN =
+  /^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** 分类/流程稳定散列色板（同一分类恒同色）。 */
 export const START_COLOR_PALETTE = [
@@ -41,11 +33,10 @@ export interface StartSection {
   title: string;
 }
 
-export function normalizeStartIconKey(value?: null | string): StartIconKey {
-  const key = (value ?? '').trim().toLowerCase();
-  return (START_ICON_KEYS as readonly string[]).includes(key)
-    ? (key as StartIconKey)
-    : 'general';
+/** 归一发起页图标：合法 Iconify 名称原样返回，空值/非 Iconify 值回退默认图标。 */
+export function normalizeStartIconName(value?: null | string): string {
+  const name = (value ?? '').trim();
+  return START_ICON_NAME_PATTERN.test(name) ? name : START_DEFAULT_ICON;
 }
 
 function hashSeed(seed: string): number {
