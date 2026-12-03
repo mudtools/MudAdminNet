@@ -2,6 +2,7 @@ import type { VxeGridProps } from 'vxe-table';
 
 /** 模型 / 失败 / 成功率 / Token / 平均耗时依赖行内渲染逻辑，走模板插槽 */
 export const columns: VxeGridProps['columns'] = [
+  { type: 'seq', title: '序号', width: 60, align: 'center' },
   {
     field: 'modelKey',
     minWidth: 240,
