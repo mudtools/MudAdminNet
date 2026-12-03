@@ -1,6 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 export const columns: VxeGridProps['columns'] = [
+  { type: 'seq', title: '序号', width: 60, align: 'center' },
   {
     field: 'name',
     title: '文档名称',

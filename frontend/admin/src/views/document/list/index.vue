@@ -9,6 +9,7 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import {
   computed,
+  h,
   nextTick,
   onMounted,
   reactive,
@@ -43,6 +44,14 @@ import {
   errorMessage,
   formatFileSize,
 } from '@/views/document/shared';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  FolderAddOutlined,
+  ShareAltOutlined,
+  SwapOutlined,
+  UploadOutlined,
+} from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import {
   Alert,
@@ -529,11 +538,17 @@ onMounted(() => {
         >
           <template #toolbar>
             <Space wrap>
-              <Button v-if="canUpload" type="primary" @click="openUpload">
+              <Button
+                v-if="canUpload"
+                :icon="h(UploadOutlined)"
+                type="primary"
+                @click="openUpload"
+              >
                 上传文档
               </Button>
               <Button
                 v-if="canAddCategory"
+                :icon="h(FolderAddOutlined)"
                 @click="$router.push('/document/category')"
               >
                 新建分类
@@ -543,12 +558,17 @@ onMounted(() => {
                 title="确认将选中文档移入回收站？"
                 @confirm="handleBatchRemove"
               >
-                <Button danger :disabled="!hasSelection || !canRemove">
+                <Button
+                  danger
+                  :disabled="!hasSelection || !canRemove"
+                  :icon="h(DeleteOutlined)"
+                >
                   批量删除
                 </Button>
               </Popconfirm>
               <Button
                 :disabled="!hasSelection || !canDownload"
+                :icon="h(DownloadOutlined)"
                 :loading="batchDownloading"
                 @click="handleBatchDownload"
               >
@@ -556,11 +576,16 @@ onMounted(() => {
               </Button>
               <Button
                 :disabled="!hasSelection || !canShare"
+                :icon="h(ShareAltOutlined)"
                 @click="openBatchShare"
               >
                 批量分享
               </Button>
-              <Button :disabled="!hasSelection || !canEdit" @click="openMove">
+              <Button
+                :disabled="!hasSelection || !canEdit"
+                :icon="h(SwapOutlined)"
+                @click="openMove"
+              >
                 批量转移
               </Button>
               <span class="text-muted-foreground text-xs">

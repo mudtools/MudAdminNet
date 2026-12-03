@@ -5,7 +5,7 @@ import type {
 } from '@/api/document/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   documentCategoryTree,
@@ -29,6 +29,7 @@ import {
   errorMessage,
   formatFileSize,
 } from '@/views/document/shared';
+import { DeleteOutlined, UndoOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -247,6 +248,7 @@ onMounted(() => {
             <Space>
               <Button
                 :disabled="!hasSelection || !canRestore"
+                :icon="h(UndoOutlined)"
                 @click="handleBatchRestore"
               >
                 批量恢复
@@ -255,7 +257,11 @@ onMounted(() => {
                 title="彻底删除后文档与 OSS 文件将被清理，且不可恢复。确认继续？"
                 @confirm="handleBatchPurge"
               >
-                <Button danger :disabled="!hasSelection || !canPurge">
+                <Button
+                  danger
+                  :disabled="!hasSelection || !canPurge"
+                  :icon="h(DeleteOutlined)"
+                >
                   批量彻底删除
                 </Button>
               </Popconfirm>

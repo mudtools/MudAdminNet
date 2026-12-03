@@ -2,7 +2,7 @@
 import type { DocumentCategory } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { nextTick, ref, useTemplateRef } from 'vue';
+import { h, nextTick, ref, useTemplateRef } from 'vue';
 
 import { documentCategoryRemove, documentCategoryTree } from '@/api/document';
 import { Page, useVbenModal } from '@/components';
@@ -12,6 +12,11 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { buildCategoryTree, errorMessage } from '@/views/document/shared';
+import {
+  NodeCollapseOutlined,
+  NodeExpandOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -139,9 +144,18 @@ function formatTime(value?: null | string) {
           </template>
           <template #toolbar-right>
             <Space>
-              <Button @click="collapseAll">全部折叠</Button>
-              <Button @click="expandAll">全部展开</Button>
-              <Button v-if="canAdd" type="primary" @click="handleAdd()">
+              <Button :icon="h(NodeCollapseOutlined)" @click="collapseAll">
+                全部折叠
+              </Button>
+              <Button :icon="h(NodeExpandOutlined)" @click="expandAll">
+                全部展开
+              </Button>
+              <Button
+                v-if="canAdd"
+                :icon="h(PlusOutlined)"
+                type="primary"
+                @click="handleAdd()"
+              >
                 新增分类
               </Button>
             </Space>

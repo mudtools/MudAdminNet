@@ -2,7 +2,7 @@
 import type { DocumentTag } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import { documentTagList, documentTagRemove } from '@/api/document';
 import { Page, useVbenModal } from '@/components';
@@ -13,6 +13,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { errorMessage } from '@/views/document/shared';
+import { PlusOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -120,7 +121,12 @@ function formatTime(value?: null | string) {
           @submit="handleSearchSubmit"
         >
           <template #toolbar>
-            <Button v-if="canAdd" type="primary" @click="handleAdd">
+            <Button
+              v-if="canAdd"
+              :icon="h(PlusOutlined)"
+              type="primary"
+              @click="handleAdd"
+            >
               新增标签
             </Button>
           </template>
