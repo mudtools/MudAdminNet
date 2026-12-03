@@ -1,6 +1,7 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -181,7 +182,7 @@ public class TestLeaveTests
         var fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={dbPath}").Build();
         try
         {
-            new WorkflowEntityMappings().Configure(fsql);
+            new WorkflowEntityMappings().Apply(fsql);
             fsql.CodeFirst.SyncStructure<TestLeave>();
             fsql.CodeFirst.SyncStructure<FlowDefinition>();
             fsql.CodeFirst.SyncStructure<FlowInstance>();

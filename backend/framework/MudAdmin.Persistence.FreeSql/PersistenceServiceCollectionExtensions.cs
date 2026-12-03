@@ -11,6 +11,8 @@ using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Application.Tool.Ports;
@@ -88,6 +90,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IClientPolicyCacheInvalidator, ClientPolicyReader>();
         // 登录账号数据端口（认证读取用户/第三方绑定/权限装配 + 登录审计回写）
         services.AddScoped<ILoginUserStore, LoginUserStore>();
+        services.AddScoped<ITranslationLookupStore, TranslationLookupStore>();
+        services.AddScoped<IMonitorCleanupStore, MonitorCleanupStore>();
         // 当前请求的客户端域（admin/biz/app）：AI 智能体适用端过滤与执行校验的唯一来源
         services.AddScoped<ICurrentClientDomain, CurrentClientDomainAccessor>();
         services.AddScoped<MudAdmin.Application.Auth.IEntryAccessReader, EntryAccessReader>();

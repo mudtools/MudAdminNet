@@ -1,13 +1,13 @@
-using MudAdmin.Infrastructure.Abstractions.Persistence;
+﻿using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Persistence;
 
 public sealed partial class WorkflowEntityMappings
 {
-    private static void MapFlowTaskWriteReceipt(IFreeSql fsql)
+    private static void MapFlowTaskWriteReceipt(IEntityMappingContext mappings)
     {
-        EntityMappings.Map<FlowTaskWriteReceipt>(fsql, "flow_task_write_receipt", ["DomainEvents"], a =>
+        mappings.Map<FlowTaskWriteReceipt>("flow_task_write_receipt", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(2);

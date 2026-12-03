@@ -1,4 +1,4 @@
-using MudAdmin.Infrastructure.Abstractions.Persistence;
+﻿using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Demo.Domain;
 
 namespace MudAdmin.Modules.Demo.Persistence;
@@ -6,9 +6,9 @@ namespace MudAdmin.Modules.Demo.Persistence;
 /// <summary>演示模块实体映射贡献者（test_demo / test_tree；经模块程序集清单扫描执行，统一自检）</summary>
 public sealed class DemoEntityMappings : IEntityMappingContributor
 {
-    public void Configure(IFreeSql fsql)
+    public void Configure(IEntityMappingContext mappings)
     {
-        EntityMappings.Map<TestDemo>(fsql, "test_demo", ["DomainEvents"], a =>
+        mappings.Map<TestDemo>("test_demo", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DeptId).Name("dept_id").IsNullable(true).Position(2);
@@ -28,7 +28,7 @@ public sealed class DemoEntityMappings : IEntityMappingContributor
             a.Index("idx_test_demo_key", "test_key");
         });
 
-        EntityMappings.Map<TestTree>(fsql, "test_tree", ["DomainEvents"], a =>
+        mappings.Map<TestTree>("test_tree", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(2);

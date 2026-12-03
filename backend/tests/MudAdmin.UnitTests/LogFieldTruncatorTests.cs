@@ -12,6 +12,7 @@ using MudAdmin.Platform.Integration.IpLocation;
 using MudAdmin.Platform.Notifications;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Log;
 
 namespace MudAdmin.UnitTests;

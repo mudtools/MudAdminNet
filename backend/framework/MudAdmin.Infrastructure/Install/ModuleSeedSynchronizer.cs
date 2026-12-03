@@ -181,11 +181,12 @@ public sealed partial class ModuleSeedSynchronizer
 
                 try
                 {
-                    var message = await contributor.SeedAsync(fsql, cancellationToken);
+                    var seedData = new FreeSqlSeedDataAccess(fsql);
+                    var message = await contributor.SeedAsync(seedData, cancellationToken);
                     if (options.RunDemoData)
                     {
                         // 模块自有表的演示数据（示例流程、演示单据规则）只在明确要求时写入
-                        var demoMessage = await contributor.SeedDemoAsync(fsql, cancellationToken);
+                        var demoMessage = await contributor.SeedDemoAsync(seedData, cancellationToken);
                         message = string.Join("；", new[] { message, demoMessage }
                             .Where(item => !string.IsNullOrWhiteSpace(item)));
                     }

@@ -1,6 +1,8 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 using FreeSql;
+
+using MudAdmin.Persistence.FreeSql.Persistence;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,7 +10,6 @@ using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
-using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;

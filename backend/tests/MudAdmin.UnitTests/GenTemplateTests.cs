@@ -228,7 +228,7 @@ public class GenTemplateTests
         Assert.DoesNotContain(", )", entity);
     }
 
-    /// <summary>映射产物应为贡献者形态（IEntityMappingContributor + EntityMappings.Map，字符串列按列类型声明长度）</summary>
+    /// <summary>映射产物应为贡献者形态（IEntityMappingContributor + mappings.Map，字符串列按列类型声明长度）</summary>
     [Fact]
     public void 映射产物应为贡献者形态()
     {
@@ -243,7 +243,7 @@ public class GenTemplateTests
             table)["modules/MudAdmin.Modules.System/Persistence/SystemEntityMappings.cs"];
 
         Assert.Contains("class SystemEntityMappings : IEntityMappingContributor", mapping);
-        Assert.Contains("EntityMappings.Map<Order>(fsql, \"biz_order\", [\"DomainEvents\"]", mapping);
+        Assert.Contains("mappings.Map<Order>(\"biz_order\", [\"DomainEvents\"]", mapping);
         Assert.Contains(".Name(\"order_no\").IsNullable(false).StringLength(64)", mapping);
         Assert.Contains(".IsPrimary(true).IsIdentity(false)", mapping);
         Assert.DoesNotContain("\"Columns\"", mapping);

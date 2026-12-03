@@ -1,4 +1,3 @@
-using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Domain.System;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
@@ -9,7 +8,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 /// 审计列 create_dept/create_by/create_time/update_by/update_time 与逻辑删除列 del_flag
 /// 在继承自 AuditableEntity/LogicalDeleteEntity 的实体上统一声明，位置排在业务列之后。
 /// </summary>
-public sealed class SystemEntityMappings : EntityMappingsContributor
+public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
 {
     public override void Configure(IFreeSql fsql)
     {

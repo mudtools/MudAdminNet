@@ -56,7 +56,7 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
         AuditAop.Register(_fsql, TimeProvider.System);
         _fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, typeof(WorkflowModule).Assembly);
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        _fsql.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
+        _fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
         await UniqueIndexInstaller.InstallAsync(_fsql, NullLogger.Instance, CancellationToken.None);
         _scopes = new FlowStartScopeRepository(_fsql);
         _definitions = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
@@ -346,7 +346,7 @@ public sealed class FlowStartScopeSqliteTests : IAsyncLifetime
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath};Default Timeout=5")
             .Build();
         AuditAop.Register(otherFsql, TimeProvider.System);
-        new WorkflowEntityMappings().Configure(otherFsql);
+        new WorkflowEntityMappings().Apply(otherFsql);
 
         var first = Task.Run(async () =>
         {

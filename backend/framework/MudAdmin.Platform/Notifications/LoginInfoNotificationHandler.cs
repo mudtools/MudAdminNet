@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Domain.System;
 using MudAdmin.Platform.Integration.IpLocation;
-using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Log;
 
 namespace MudAdmin.Platform.Notifications;

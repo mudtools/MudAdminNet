@@ -1,0 +1,47 @@
+using System.Linq.Expressions;
+
+namespace MudAdmin.Infrastructure.Abstractions.Persistence;
+
+/// <summary>
+/// 模块实体映射贡献点（docs §3 D6）：业务模块程序集实现本接口声明自己的实体映射。
+/// 宿主把模块程序集清单传给宿主启动流程，由 Persistence 适配器构造上下文执行并统一自检。
+/// 本契约不出现 ORM 类型，模块无需依赖 FreeSql 即可声明映射。
+/// </summary>
+public interface IEntityMappingContributor
+{
+    void Configure(IEntityMappingContext mappings);
+}
+
+/// <summary>实体映射上下文：由持久化适配器实现，负责把声明落到具体 ORM。</summary>
+public interface IEntityMappingContext
+{
+    /// <summary>声明单个实体的表名、忽略属性与列映射。</summary>
+    void Map<T>(string table, IReadOnlyList<string> ignored,
+        Action<IEntityMappingBuilder<T>> configure) where T : class;
+}
+
+/// <summary>单实体映射构建器。</summary>
+public interface IEntityMappingBuilder<T> where T : class
+{
+    /// <summary>声明某一列的映射。</summary>
+    IEntityPropertyBuilder Property<TProperty>(Expression<Func<T, TProperty>> property);
+
+    /// <summary>声明索引；<paramref name="fields"/> 为逗号分隔的列名。</summary>
+    void Index(string name, string fields, bool isUnique = false);
+}
+
+/// <summary>单列映射构建器（链式）。</summary>
+public interface IEntityPropertyBuilder
+{
+    IEntityPropertyBuilder Name(string name);
+
+    IEntityPropertyBuilder IsPrimary(bool value);
+
+    IEntityPropertyBuilder IsIdentity(bool value);
+
+    IEntityPropertyBuilder IsNullable(bool value);
+
+    IEntityPropertyBuilder StringLength(int length);
+
+    IEntityPropertyBuilder Position(int position);
+}

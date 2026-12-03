@@ -10,7 +10,6 @@
     <ProjectReference Include="..\MudAdmin.Domain\MudAdmin.Domain.csproj" />
     <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
-    <ProjectReference Include="..\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -2,10 +2,13 @@ using System.Reflection;
 
 using FreeSql.DataAnnotations;
 
-namespace MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
+
+namespace MudAdmin.Persistence.FreeSql.Persistence;
 
 /// <summary>
-/// FreeSql 实体映射（显式声明，替代原先"全局蛇形命名 + 首个 *Id 推导主键"的宽泛约定）。
+/// FreeSql 实体映射注册表与自检（显式声明，替代原先"全局蛇形命名 + 首个 *Id 推导主键"的宽泛约定）。
 /// </summary>
 /// <remarks>
 /// 设计要点：
@@ -14,10 +17,10 @@ namespace MudAdmin.Infrastructure.Abstractions.Persistence;
 /// 3. 计算属性（DomainEvents/IsAdmin 等）显式 IsIgnore，避免被当成列；
 /// 4. 配置完成后立即校验（表名/列名/主键），任何遗漏在启动时直接失败，而不是运行期拼出错误 SQL；
 /// 5. 已配置类型集合供 ArchTests 与领域实体清单交叉校验，新增实体漏配会被门禁拦截。
-/// 各业务域映射按类别拆分到同目录的 partial 文件（EntityMappings.System.cs，含代码生成）；
-/// 业务模块映射经 IEntityMappingContributor 贡献点扫描注册。
+/// 核心映射直接使用 FreeSql Fluent；业务模块映射经 ORM 无关的 <c>IEntityMappingContributor</c> 声明，
+/// 由 <see cref="FreeSqlEntityMappingContext"/> 适配落库。
 /// </remarks>
-public static partial class EntityMappings
+public static class FreeSqlEntityMappings
 {
     private static readonly object Gate = new();
     private static readonly HashSet<Type> Configured = [];
@@ -61,20 +64,36 @@ public static partial class EntityMappings
     }
 
     /// <summary>
-    /// 注册全部实体映射并执行一致性校验：核心映射（System，含代码生成）先配置，
+    /// 注册全部实体映射并执行一致性校验：核心映射（System/Outbox/Inbox，含代码生成）先配置，
     /// 再扫描模块程序集中的 <see cref="IEntityMappingContributor"/> 逐一执行，最后统一自检。
     /// </summary>
+    /// <param name="fsql">目标 FreeSql 实例。</param>
+    /// <param name="coreMappingAssembly">兼容保留参数（核心映射已由本适配器内部显式装配）。</param>
+    /// <param name="moduleAssemblies">模块程序集清单。</param>
     public static IFreeSql ConfigureEntityMappings(this IFreeSql fsql, Assembly coreMappingAssembly,
         params Assembly[] moduleAssemblies)
     {
+        _ = coreMappingAssembly;
         lock (Gate)
         {
             Configured.Clear();
             Tables.Clear();
             Ignored.Clear();
 
+            // 核心映射保留完整 FreeSql Fluent 能力，不强行套用 ORM 无关 SPI
+            foreach (var coreContributor in coreMappingAssembly
+                .GetTypes()
+                .Where(t => t is { IsAbstract: false, IsInterface: false }
+                    && typeof(FreeSqlEntityMappingsContributor).IsAssignableFrom(t)
+                    && t.GetConstructor(Type.EmptyTypes) is not null)
+                .OrderBy(t => t.FullName, StringComparer.Ordinal)
+                .Select(t => (FreeSqlEntityMappingsContributor)Activator.CreateInstance(t)!))
+            {
+                coreContributor.Configure(fsql);
+            }
+
+            var context = new FreeSqlEntityMappingContext(fsql);
             foreach (var contributor in moduleAssemblies
-                .Prepend(coreMappingAssembly)
                 .SelectMany(a => a.GetTypes())
                 .Where(t => t is { IsAbstract: false, IsInterface: false }
                     && typeof(IEntityMappingContributor).IsAssignableFrom(t)
@@ -82,7 +101,7 @@ public static partial class EntityMappings
                 .OrderBy(t => t.FullName, StringComparer.Ordinal)
                 .Select(t => (IEntityMappingContributor)Activator.CreateInstance(t)!))
             {
-                contributor.Configure(fsql);
+                contributor.Configure(context);
             }
 
             Validate(fsql);
@@ -91,9 +110,17 @@ public static partial class EntityMappings
         return fsql;
     }
 
+    /// <summary>只装配核心映射（System/Outbox/Inbox），不扫描业务模块。</summary>
+    public static IFreeSql ConfigureCoreEntityMappings(this IFreeSql fsql)
+        => fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly);
+
+    /// <summary>对单个模块映射贡献者执行配置（供宿主/测试在已构建的 FreeSql 实例上装配）。</summary>
+    public static void Apply(this IEntityMappingContributor contributor, IFreeSql fsql)
+        => contributor.Configure(new FreeSqlEntityMappingContext(fsql));
+
     /// <summary>
     /// 配置单个实体并登记：表名 + 忽略属性 + 业务列。
-    /// 模块贡献者（IEntityMappingContributor）同样经此登记，保证统一自检与 ConfiguredTypes 快照覆盖模块实体。
+    /// 模块贡献者同样经上下文转发至此，保证统一自检与 ConfiguredTypes 快照覆盖模块实体。
     /// </summary>
     public static void Map<T>(IFreeSql fsql, string table, string[] ignored, Action<TableFluent<T>> configure)
         where T : class

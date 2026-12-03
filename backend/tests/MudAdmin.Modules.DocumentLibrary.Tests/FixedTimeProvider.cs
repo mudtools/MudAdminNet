@@ -1,4 +1,4 @@
-namespace MudAdmin.Modules.DocumentLibrary.Tests;
+﻿namespace MudAdmin.Modules.DocumentLibrary.Tests;
 
 /// <summary>固定 UTC 时钟，避免业务代码或测试断言受宿主时区影响。</summary>
 public sealed class FixedTimeProvider(DateTime nowUtc) : TimeProvider

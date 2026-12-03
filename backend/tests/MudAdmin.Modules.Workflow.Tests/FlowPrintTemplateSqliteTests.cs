@@ -1,8 +1,9 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
@@ -49,7 +50,7 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
-        new WorkflowEntityMappings().Configure(_fsql);
+        new WorkflowEntityMappings().Apply(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowPrintTemplate>();
         _fsql.CodeFirst.SyncStructure<FlowForm>();
         _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();

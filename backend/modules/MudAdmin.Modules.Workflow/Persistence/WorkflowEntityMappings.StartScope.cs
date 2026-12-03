@@ -1,13 +1,13 @@
-using MudAdmin.Infrastructure.Abstractions.Persistence;
+﻿using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Persistence;
 
 public sealed partial class WorkflowEntityMappings
 {
-    private static void ConfigureStartScopeMappings(IFreeSql fsql)
+    private static void ConfigureStartScopeMappings(IEntityMappingContext mappings)
     {
-        EntityMappings.Map<FlowStartScope>(fsql, "flow_start_scope", ["DomainEvents"], a =>
+        mappings.Map<FlowStartScope>("flow_start_scope", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.TargetType).Name("target_type").IsNullable(false).Position(2);
@@ -23,7 +23,7 @@ public sealed partial class WorkflowEntityMappings
             a.Index("idx_flow_start_scope_subject", "subject_type, subject_id");
         });
 
-        EntityMappings.Map<FlowStartScopeLock>(fsql, "flow_start_scope_lock", [], a =>
+        mappings.Map<FlowStartScopeLock>("flow_start_scope_lock", [], a =>
         {
             a.Property(p => p.TargetType).Name("target_type").IsPrimary(true).IsNullable(false).Position(1);
             a.Property(p => p.TargetId).Name("target_id").IsPrimary(true).IsNullable(false).Position(2);

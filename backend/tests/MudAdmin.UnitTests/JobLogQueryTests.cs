@@ -11,6 +11,7 @@ using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
@@ -232,7 +233,8 @@ public sealed class JobLogQueryTests : IDisposable
             .Where(a => a.JobLogId > 2).ExecuteAffrowsAsync();
 
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
-            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance), _fsql,
+            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance),
+            new MonitorCleanupStore(_fsql),
             Options.Create(new SchedulingOptions { JobLogRetentionDays = 30 }));
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<JobLogCleanJob>().WithIdentity("jobLogClean", "mudadmin").Build());
@@ -250,7 +252,8 @@ public sealed class JobLogQueryTests : IDisposable
     public async Task 清理任务保留期非正应跳过()
     {
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
-            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance), _fsql,
+            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance),
+            new MonitorCleanupStore(_fsql),
             Options.Create(new SchedulingOptions { JobLogRetentionDays = 0 }));
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<JobLogCleanJob>().WithIdentity("jobLogClean", "mudadmin").Build());

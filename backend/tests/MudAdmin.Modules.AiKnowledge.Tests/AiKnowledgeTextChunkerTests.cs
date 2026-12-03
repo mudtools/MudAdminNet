@@ -1,4 +1,4 @@
-using MudAdmin.Modules.AiKnowledge.Application;
+﻿using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests;

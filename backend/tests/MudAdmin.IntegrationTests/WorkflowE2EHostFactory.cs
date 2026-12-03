@@ -70,7 +70,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
                 return;
             }
 
-            raw.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
+            raw.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
             SeedLeaveBillCodeRule(raw);
             _schemaReady = true;
         }

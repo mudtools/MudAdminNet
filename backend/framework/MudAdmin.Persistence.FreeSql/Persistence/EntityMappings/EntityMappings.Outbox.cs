@@ -1,5 +1,3 @@
-using MudAdmin.Infrastructure.Abstractions.Persistence;
-
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
@@ -8,7 +6,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 /// 领域事件发件箱映射（Outbox）：表/列/索引由本映射经 CodeFirst 自动同步创建。
 /// 主键为应用侧雪花 ID；状态/重试计数为整型，便于条件更新与索引过滤。
 /// </summary>
-public sealed class OutboxEntityMappings : EntityMappingsContributor
+public sealed class OutboxEntityMappings : FreeSqlEntityMappingsContributor
 {
     public override void Configure(IFreeSql fsql)
     {

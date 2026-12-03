@@ -1,5 +1,3 @@
-using FreeSql;
-
 namespace MudAdmin.Infrastructure.Abstractions.Install;
 
 /// <summary>
@@ -30,13 +28,13 @@ public interface IInstallSeedContributor
     ModuleSeedData GetSeedData();
 
     /// <summary>写入模块自有表种子数据，返回面向用户的中文摘要；必须保证幂等。</summary>
-    Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken);
+    Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken);
 
     /// <summary>
     /// 写入模块自有表的<b>演示数据</b>（示例流程、演示单据规则等），返回中文摘要；必须保证幂等。
     /// 只在安装勾选"演示数据"或管理端手工导入时调用，运行期缺补同步永不调用。
     /// </summary>
-    Task<string?> SeedDemoAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    Task<string?> SeedDemoAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
         => Task.FromResult<string?>(null);
 }
 

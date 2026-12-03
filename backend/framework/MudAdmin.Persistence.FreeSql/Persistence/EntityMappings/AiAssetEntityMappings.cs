@@ -1,6 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure.Abstractions.Persistence;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 
@@ -8,7 +7,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 /// AI 提示词/智能体/发布快照/知识引用的独立显式映射贡献者。
 /// 与 EntityMappings.System.cs 的 SysAiModel 段解耦，程序集扫描时自动装配。
 /// </summary>
-public sealed partial class AiAssetEntityMappings : EntityMappingsContributor
+public sealed partial class AiAssetEntityMappings : FreeSqlEntityMappingsContributor
 {
     public override void Configure(IFreeSql fsql)
     {

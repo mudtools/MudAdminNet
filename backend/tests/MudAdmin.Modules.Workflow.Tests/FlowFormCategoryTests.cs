@@ -1,4 +1,5 @@
-using FreeSql;
+﻿using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using FreeSql.Aop;
 using NSubstitute;
 
@@ -80,7 +81,7 @@ public sealed class FlowFormCategorySqliteTests : IAsyncLifetime
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
-        new WorkflowEntityMappings().Configure(_fsql);
+        new WorkflowEntityMappings().Apply(_fsql);
         // 生产由 FreeSqlConfigurator 的雪花 AOP 填充主键；测试用递增序号替代
         _fsql.Aop.AuditValue += (_, e) =>
         {

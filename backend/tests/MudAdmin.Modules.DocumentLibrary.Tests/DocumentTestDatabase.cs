@@ -1,4 +1,5 @@
-using FreeSql;
+﻿using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Data.Sqlite;
 
 using MudAdmin.Domain.System;
@@ -21,7 +22,7 @@ public sealed class DocumentTestDatabase : IAsyncLifetime
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        new DocumentLibraryEntityMappings().Configure(Fsql);
+        new DocumentLibraryEntityMappings().Apply(Fsql);
         new SystemEntityMappings().Configure(Fsql);
         Fsql.CodeFirst.SyncStructure<Document>();
         Fsql.CodeFirst.SyncStructure<DocumentCategory>();

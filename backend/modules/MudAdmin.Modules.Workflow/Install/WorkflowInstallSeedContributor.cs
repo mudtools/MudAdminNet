@@ -1,5 +1,3 @@
-using FreeSql;
-
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Constants;
@@ -280,7 +278,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     private const string ManagerExt =
         "[{\"code\":\"ButtonPermissionEnum\",\"value\":\"back,copy,file,termination,pop,trust,transfer,addSign,subSign\"},{\"code\":\"VariablesEnum\",\"value\":\"leaveDays,leaveType\"}]";
 
-    public async Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var createBy = SystemConstants.SuperAdminUserId;
@@ -288,24 +286,24 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
 
         var categories = BuildCategories(now, createBy, createDept);
         var categoryIds = categories.Select(c => c.CategoryId).ToArray();
-        var existingCategoryIds = await fsql.Select<FlowCategory>()
-            .Where(c => categoryIds.Contains(c.CategoryId))
-            .ToListAsync(c => c.CategoryId, cancellationToken);
-        var newCategories = categories.Where(c => !existingCategoryIds.Contains(c.CategoryId)).ToList();
+        var existingCategoryIds = await seed.QueryKeysAsync<FlowCategory, long>(
+            c => categoryIds.Contains(c.CategoryId), c => c.CategoryId, ct: cancellationToken);
+        var existingCategorySet = existingCategoryIds.ToHashSet();
+        var newCategories = categories.Where(c => !existingCategorySet.Contains(c.CategoryId)).ToList();
         if (newCategories.Count > 0)
         {
-            await fsql.Insert(newCategories).ExecuteAffrowsAsync(cancellationToken);
+            await seed.InsertAsync(newCategories, cancellationToken);
         }
 
         var spels = BuildSpels(now, createBy, createDept);
         var spelIds = spels.Select(s => s.Id).ToArray();
-        var existingSpelIds = await fsql.Select<FlowSpel>()
-            .Where(s => spelIds.Contains(s.Id))
-            .ToListAsync(s => s.Id, cancellationToken);
-        var newSpels = spels.Where(s => !existingSpelIds.Contains(s.Id)).ToList();
+        var existingSpelIds = await seed.QueryKeysAsync<FlowSpel, long>(
+            s => spelIds.Contains(s.Id), s => s.Id, ct: cancellationToken);
+        var existingSpelSet = existingSpelIds.ToHashSet();
+        var newSpels = spels.Where(s => !existingSpelSet.Contains(s.Id)).ToList();
         if (newSpels.Count > 0)
         {
-            await fsql.Insert(newSpels).ExecuteAffrowsAsync(cancellationToken);
+            await seed.InsertAsync(newSpels, cancellationToken);
         }
 
         return $"工作流种子 {newCategories.Count} 个分类、{newSpels.Count} 个表达式";
@@ -315,10 +313,10 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     /// 演示数据：请假示例流程（定义/节点/跳转）。只在安装勾选演示或管理端手工导入时写入，
     /// 运行期自动补种不会调用，避免用户删除示例流程后又被复活。
     /// </summary>
-    public async Task<string?> SeedDemoAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    public Task<string?> SeedDemoAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        return await SeedDemoFlowAsync(fsql, now, SystemConstants.SuperAdminUserId, 1761000000000000103L,
+        return SeedDemoFlowAsync(seed, now, SystemConstants.SuperAdminUserId, 1761000000000000103L,
             cancellationToken);
     }
 
@@ -388,14 +386,13 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     /// 若 demo_leave 已由用户自行创建（ID 与本种子不一致），保留用户数据不做改动；
     /// 已被逻辑删除的示例流程（定义/节点/跳转）在显式导入时恢复，避免固定主键重复插入。
     /// </summary>
-    private static async Task<string> SeedDemoFlowAsync(IFreeSql fsql, DateTime now, long createBy, long createDept,
-        CancellationToken cancellationToken)
+    private static async Task<string> SeedDemoFlowAsync(ISeedDataAccess seed, DateTime now, long createBy,
+        long createDept, CancellationToken cancellationToken)
     {
         // 含逻辑删除行：显式导入演示数据时，"删掉的示例流程"应当恢复
-        var definitions = await fsql.Select<FlowDefinition>()
-            .DisableGlobalFilter()
-            .Where(d => d.Id == DemoDefinitionId || d.FlowCode == DemoFlowCode)
-            .ToListAsync(cancellationToken);
+        var definitions = await seed.QueryAsync<FlowDefinition>(
+            d => d.Id == DemoDefinitionId || d.FlowCode == DemoFlowCode, includeDeleted: true,
+            ct: cancellationToken);
         var active = definitions.FirstOrDefault(d => d.DelFlag == "0");
         if (active is not null && active.Id != DemoDefinitionId)
         {
@@ -422,82 +419,74 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
                 CreateBy = createBy,
                 CreateTime = now
             };
-            await fsql.Insert(definition).ExecuteAffrowsAsync(cancellationToken);
+            await seed.InsertAsync([definition], cancellationToken);
         }
         else if (definition.DelFlag != "0")
         {
-            await fsql.Update<FlowDefinition>()
-                .DisableGlobalFilter()
-                .Set(d => d.DelFlag, "0")
-                .Set(d => d.UpdateTime, now)
-                .Where(d => d.Id == definition.Id)
-                .ExecuteAffrowsAsync(cancellationToken);
+            await seed.UpdateAsync<FlowDefinition>(
+                d => d.Id == definition.Id,
+                u => u.Set(d => d.DelFlag, "0").Set(d => d.UpdateTime, now),
+                includeDeleted: true, ct: cancellationToken);
             definitionRevived = true;
         }
 
         var nodes = BuildDemoNodes(definition.Id, now, createBy, createDept);
         var nodeIds = nodes.Select(n => n.Id).ToArray();
-        var existingNodes = await fsql.Select<FlowNode>()
-            .DisableGlobalFilter()
-            .Where(n => nodeIds.Contains(n.Id))
-            .ToListAsync(cancellationToken);
+        var existingNodes = await seed.QueryAsync<FlowNode>(
+            n => nodeIds.Contains(n.Id), includeDeleted: true, ct: cancellationToken);
         var existingNodeIds = existingNodes.Select(n => n.Id).ToHashSet();
         var revivedNodeIds = existingNodes.Where(n => n.DelFlag != "0").Select(n => n.Id).ToArray();
         if (revivedNodeIds.Length > 0)
         {
-            await fsql.Update<FlowNode>()
-                .DisableGlobalFilter()
-                .Set(n => n.DelFlag, "0")
-                .Set(n => n.UpdateTime, now)
-                .Where(n => revivedNodeIds.Contains(n.Id))
-                .ExecuteAffrowsAsync(cancellationToken);
+            await seed.UpdateAsync<FlowNode>(
+                n => revivedNodeIds.Contains(n.Id),
+                u => u.Set(n => n.DelFlag, "0").Set(n => n.UpdateTime, now),
+                includeDeleted: true, ct: cancellationToken);
         }
 
         var newNodes = nodes.Where(n => !existingNodeIds.Contains(n.Id)).ToList();
         if (newNodes.Count > 0)
         {
-            await fsql.Insert(newNodes).ExecuteAffrowsAsync(cancellationToken);
+            await seed.InsertAsync(newNodes, cancellationToken);
         }
 
         var skips = BuildDemoSkips(definition.Id, now, createBy, createDept);
         var skipIds = skips.Select(s => s.Id).ToArray();
-        var existingSkips = await fsql.Select<FlowSkip>()
-            .DisableGlobalFilter()
-            .Where(s => skipIds.Contains(s.Id))
-            .ToListAsync(cancellationToken);
+        var existingSkips = await seed.QueryAsync<FlowSkip>(
+            s => skipIds.Contains(s.Id), includeDeleted: true, ct: cancellationToken);
         var existingSkipIds = existingSkips.Select(s => s.Id).ToHashSet();
         var revivedSkipIds = existingSkips.Where(s => s.DelFlag != "0").Select(s => s.Id).ToArray();
         if (revivedSkipIds.Length > 0)
         {
-            await fsql.Update<FlowSkip>()
-                .DisableGlobalFilter()
-                .Set(s => s.DelFlag, "0")
-                .Set(s => s.UpdateTime, now)
-                .Where(s => revivedSkipIds.Contains(s.Id))
-                .ExecuteAffrowsAsync(cancellationToken);
+            await seed.UpdateAsync<FlowSkip>(
+                s => revivedSkipIds.Contains(s.Id),
+                u => u.Set(s => s.DelFlag, "0").Set(s => s.UpdateTime, now),
+                includeDeleted: true, ct: cancellationToken);
         }
 
         var newSkips = skips.Where(s => !existingSkipIds.Contains(s.Id)).ToList();
         if (newSkips.Count > 0)
         {
-            await fsql.Insert(newSkips).ExecuteAffrowsAsync(cancellationToken);
+            await seed.InsertAsync(newSkips, cancellationToken);
         }
 
-        var hasStartScope = await fsql.Select<FlowStartScope>()
-            .Where(scope => scope.TargetType == FlowStartScopeTarget.Definition && scope.TargetId == definition.Id)
-            .AnyAsync(cancellationToken);
+        var hasStartScope = await seed.AnyAsync<FlowStartScope>(
+            scope => scope.TargetType == FlowStartScopeTarget.Definition && scope.TargetId == definition.Id,
+            cancellationToken);
         if (!hasStartScope)
         {
-            await fsql.Insert(new FlowStartScope
-            {
-                TargetType = FlowStartScopeTarget.Definition,
-                TargetId = definition.Id,
-                SubjectType = FlowStartScopeSubject.Everyone,
-                SubjectId = 0,
-                CreateDept = createDept,
-                CreateBy = createBy,
-                CreateTime = now
-            }).ExecuteAffrowsAsync(cancellationToken);
+            await seed.InsertAsync([
+                new FlowStartScope
+                {
+                    TargetType = FlowStartScopeTarget.Definition,
+                    TargetId = definition.Id,
+                    SubjectType = FlowStartScopeSubject.Everyone,
+                    SubjectId = 0,
+                    CreateDept = createDept,
+                    CreateBy = createBy,
+                    CreateTime = now
+                }
+            ], cancellationToken);
         }
 
         if (definitionCreated)

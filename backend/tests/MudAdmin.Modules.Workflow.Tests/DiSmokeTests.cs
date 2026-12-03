@@ -1,4 +1,4 @@
-using MudAdmin.Platform.Scheduling;
+﻿using MudAdmin.Platform.Scheduling;
 using FreeSql;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
