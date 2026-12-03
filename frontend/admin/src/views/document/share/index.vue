@@ -4,8 +4,9 @@ import type {
   DocumentCategory,
   DocumentShare,
 } from '@/api/document/model';
+import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   documentCategoryTree,
@@ -16,6 +17,11 @@ import {
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import {
+  resolveQueryFormValues,
+  useTableQuery,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
+import {
   buildCategoryTree,
   categorySelectOptions,
   errorMessage,
@@ -24,20 +30,10 @@ import {
   shareStatusMeta,
 } from '@/views/document/shared';
 import { formatDateTime } from '@mud/foundation';
-import {
-  Alert,
-  Button,
-  Empty,
-  Input,
-  message,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-  TreeSelect,
-} from 'antdv-next';
+import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
+
+import ShareSearch from './share-search.vue';
 
 defineOptions({ name: 'DocumentShare' });
 
@@ -45,43 +41,123 @@ const { hasAccessByCodes } = useAccess();
 const canCancel = hasAccessByCodes(['document:share:cancel']);
 const canRemove = hasAccessByCodes(['document:share:remove']);
 
-const rows = ref<DocumentShare[]>([]);
+const searchFormRef = ref<InstanceType<typeof ShareSearch>>();
 const categories = ref<DocumentCategory[]>([]);
-const loading = ref(false);
-const error = ref('');
+const tableLoading = ref(false);
 const now = ref(Date.now());
 let timer: number | undefined;
 
-const filters = reactive({
-  categoryId: 'ALL',
-  documentName: '',
-  shareCode: '',
-  status: null as ComputedDocumentShareStatus | null,
-});
-const page = reactive({ pageNum: 1, pageSize: 20, total: 0 });
+const categoryOptions = computed(() => categorySelectOptions(categories.value));
 
-const columns = [
+const columns: VxeGridProps['columns'] = [
   {
+    field: 'documentName',
     title: '文档',
-    dataIndex: 'documentName',
-    key: 'documentName',
     minWidth: 200,
+    align: 'left',
+    slots: { default: 'documentName' },
   },
-  { title: '分类', dataIndex: 'categoryName', key: 'categoryName', width: 130 },
+  { field: 'categoryName', title: '分类', width: 130 },
   {
+    field: 'createByName',
     title: '分享人',
-    dataIndex: 'createByName',
-    key: 'createByName',
     width: 120,
+    slots: { default: 'createByName' },
   },
-  { title: '分享码', dataIndex: 'shareCode', key: 'shareCode', width: 150 },
-  { title: '链接', key: 'link', width: 120 },
-  { title: '提取码', key: 'password', width: 90 },
-  { title: '访问次数', key: 'visitCount', width: 110 },
-  { title: '过期时间', dataIndex: 'expireTime', key: 'expireTime', width: 170 },
-  { title: '状态', key: 'status', width: 110 },
-  { title: '操作', key: 'action', width: 140 },
+  {
+    field: 'shareCode',
+    title: '分享码',
+    width: 150,
+    slots: { default: 'shareCode' },
+  },
+  {
+    field: 'link',
+    title: '链接',
+    width: 120,
+    slots: { default: 'link' },
+    resizable: false,
+  },
+  {
+    field: 'password',
+    title: '提取码',
+    width: 90,
+    slots: { default: 'password' },
+    resizable: false,
+  },
+  {
+    field: 'visitCount',
+    title: '访问次数',
+    width: 110,
+    slots: { default: 'visitCount' },
+    resizable: false,
+  },
+  {
+    field: 'expireTime',
+    title: '过期时间',
+    width: 170,
+    slots: { default: 'expireTime' },
+  },
+  {
+    field: 'status',
+    title: '状态',
+    width: 110,
+    slots: { default: 'status' },
+    resizable: false,
+  },
+  {
+    field: 'action',
+    title: '操作',
+    width: 'auto',
+    fixed: 'right',
+    resizable: false,
+    slots: { default: 'action' },
+  },
 ];
+
+const gridOptions = withDefaultVxeGridOptions<DocumentShare>({
+  columns,
+  height: 'auto',
+  keepSource: true,
+  pagerConfig: {},
+  proxyConfig: {
+    showLoading: false,
+    ajax: {
+      query: async ({ page }, formValues) => {
+        const values = await resolveQueryFormValues(searchFormRef, formValues);
+        now.value = Date.now();
+        tableLoading.value = true;
+        try {
+          return await documentShareList({
+            categoryId:
+              values.categoryId && values.categoryId !== 'ALL'
+                ? values.categoryId
+                : undefined,
+            documentName: String(values.documentName ?? '').trim() || undefined,
+            pageNum: page.currentPage,
+            pageSize: page.pageSize,
+            shareCode: String(values.shareCode ?? '').trim() || undefined,
+            status: (values.status || undefined) as
+              ComputedDocumentShareStatus | undefined,
+          });
+        } finally {
+          tableLoading.value = false;
+        }
+      },
+    },
+  },
+  rowConfig: {
+    keyField: 'id',
+  },
+  toolbarConfig: {
+    slots: {
+      buttons: 'toolbar-left',
+    },
+  },
+  id: 'document-share-index',
+});
+
+const tableRef = useTemplateRef<VxeGridInstance<DocumentShare>>('tableRef');
+const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
 function shareState(record: DocumentShare) {
   return getShareState(record, now.value);
@@ -91,56 +167,16 @@ async function loadCategories() {
   try {
     categories.value = buildCategoryTree((await documentCategoryTree()) ?? []);
   } catch (caught) {
-    error.value = errorMessage(caught, '分类加载失败');
+    message.error(errorMessage(caught, '分类加载失败'));
   }
 }
 
-async function load() {
-  loading.value = true;
-  error.value = '';
-  try {
-    now.value = Date.now();
-    const result = await documentShareList({
-      categoryId: filters.categoryId === 'ALL' ? undefined : filters.categoryId,
-      documentName: filters.documentName.trim() || undefined,
-      pageNum: page.pageNum,
-      pageSize: page.pageSize,
-      shareCode: filters.shareCode.trim() || undefined,
-      status: filters.status || undefined,
-    });
-    rows.value = result?.rows ?? [];
-    page.total = Number(result?.total ?? 0);
-    if (rows.value.length === 0 && page.pageNum > 1) {
-      page.pageNum -= 1;
-      await load();
-    }
-  } catch (caught) {
-    error.value = errorMessage(caught, '分享列表加载失败');
-  } finally {
-    loading.value = false;
-  }
+function handleSearchSubmit(data: Record<string, any>) {
+  reload(data);
 }
 
-function handleSearch() {
-  page.pageNum = 1;
-  void load();
-}
-
-function handleReset() {
-  filters.categoryId = 'ALL';
-  filters.documentName = '';
-  filters.shareCode = '';
-  filters.status = null;
-  handleSearch();
-}
-
-function handleTableChange(pagination: {
-  current?: number;
-  pageSize?: number;
-}) {
-  page.pageNum = pagination.current ?? 1;
-  page.pageSize = pagination.pageSize ?? 20;
-  void load();
+function handleSearchReset() {
+  reload();
 }
 
 async function handleCopyLink(record: DocumentShare) {
@@ -159,7 +195,7 @@ async function handleCancel(record: DocumentShare) {
   try {
     await documentShareCancel(record.id, record.version);
     message.success('分享已取消');
-    await load();
+    await query();
   } catch (caught) {
     message.error(errorMessage(caught, '取消分享失败'));
   }
@@ -169,7 +205,7 @@ async function handleRemove(record: DocumentShare) {
   try {
     await documentShareRemove(record.id);
     message.success('分享记录已删除');
-    await load();
+    await query();
   } catch (caught) {
     message.error(errorMessage(caught, '删除分享失败'));
   }
@@ -181,7 +217,6 @@ function formatTime(value?: null | string) {
 
 onMounted(() => {
   void loadCategories();
-  void load();
   timer = window.setInterval(() => {
     now.value = Date.now();
   }, 60_000);
@@ -196,139 +231,82 @@ onBeforeUnmount(() => {
 
 <template>
   <Page :auto-content-height="true">
-    <div class="flex h-full flex-col gap-3">
-      <div class="bg-card flex flex-wrap items-center gap-3 rounded-lg p-4">
-        <Input
-          v-model:value="filters.documentName"
-          allow-clear
-          placeholder="文档名称"
-          style="width: 200px"
-          @press-enter="handleSearch"
+    <Spin
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      :delay="300"
+      size="large"
+      :spinning="tableLoading"
+    >
+      <div class="flex h-full flex-col gap-3">
+        <ShareSearch
+          ref="searchFormRef"
+          :category-options="categoryOptions"
+          @reset="handleSearchReset"
+          @submit="handleSearchSubmit"
         />
-        <Input
-          v-model:value="filters.shareCode"
-          allow-clear
-          placeholder="分享码"
-          style="width: 220px"
-          @press-enter="handleSearch"
-        />
-        <TreeSelect
-          v-model:value="filters.categoryId"
-          class="w-48"
-          :tree-data="[
-            { label: '全部分类', value: 'ALL' },
-            ...categorySelectOptions(categories),
-          ]"
-          tree-default-expand-all
-        />
-        <Select
-          v-model:value="filters.status"
-          class="w-32"
-          allow-clear
-          placeholder="全部状态"
-          :options="[
-            { label: '有效', value: 'Active' },
-            { label: '已取消', value: 'Cancelled' },
-            { label: '已过期', value: 'Expired' },
-            { label: '已达上限', value: 'LimitReached' },
-          ]"
-        />
-        <Space>
-          <Button type="primary" @click="handleSearch">查询</Button>
-          <Button @click="handleReset">重置</Button>
-        </Space>
-      </div>
-
-      <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg p-3">
-        <Alert
-          v-if="error"
-          class="mb-3"
-          :message="error"
-          type="error"
-          show-icon
-        />
-        <Spin :spinning="loading">
-          <Table
-            :columns="columns"
-            :data-source="rows"
-            :loading="loading"
-            :pagination="{
-              current: page.pageNum,
-              pageSize: page.pageSize,
-              total: page.total,
-              showSizeChanger: true,
-              showTotal: (total: number) => `共 ${total} 条`,
-            }"
-            row-key="id"
-            size="small"
-            @change="handleTableChange"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'documentName'">
-                <div class="font-medium">{{ record.documentName }}</div>
-                <div class="text-muted-foreground text-xs">
-                  创建于 {{ formatTime(record.createTime) }}
-                </div>
-              </template>
-              <template v-else-if="column.key === 'categoryName'">
-                {{ record.categoryName || '-' }}
-              </template>
-              <template v-else-if="column.key === 'createByName'">
-                {{ record.createByName || '-' }}
-              </template>
-              <template v-else-if="column.key === 'shareCode'">
-                <span class="font-mono">{{
-                  maskShareCode(record.shareCode)
-                }}</span>
-              </template>
-              <template v-else-if="column.key === 'link'">
-                <Button size="small" type="link" @click="handleCopyLink(record)"
-                  >复制链接</Button
-                >
-              </template>
-              <template v-else-if="column.key === 'password'">
-                <Tag :color="record.hasPassword ? 'orange' : 'default'">
-                  {{ record.hasPassword ? '已设置' : '无' }}
-                </Tag>
-              </template>
-              <template v-else-if="column.key === 'visitCount'">
-                {{ record.visitCount
-                }}<span v-if="record.maxVisit"> / {{ record.maxVisit }}</span>
-              </template>
-              <template v-else-if="column.key === 'expireTime'">
-                {{ formatTime(record.expireTime) }}
-              </template>
-              <template v-else-if="column.key === 'status'">
-                <Tag :color="shareStatusMeta[shareState(record)].color">
-                  {{ shareStatusMeta[shareState(record)].label }}
-                </Tag>
-              </template>
-              <template v-else-if="column.key === 'action'">
-                <Space size="small">
-                  <Popconfirm
-                    v-if="canCancel && shareState(record) === 'Active'"
-                    title="取消后匿名链接将立即失效，确认继续？"
-                    @confirm="handleCancel(record)"
-                  >
-                    <Button size="small" type="link">取消</Button>
-                  </Popconfirm>
-                  <Popconfirm
-                    v-if="canRemove"
-                    title="确认删除该分享记录？"
-                    @confirm="handleRemove(record)"
-                  >
-                    <Button danger size="small" type="link">删除</Button>
-                  </Popconfirm>
-                </Space>
-              </template>
+        <div class="bg-card flex-1 overflow-hidden rounded-lg">
+          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
+            <template #toolbar-left>
+              <div class="text-[16px] font-medium">分享记录</div>
             </template>
-          </Table>
-          <Empty
-            v-if="!loading && rows.length === 0"
-            description="暂无分享记录"
-          />
-        </Spin>
+            <template #documentName="{ row }">
+              <div class="font-medium">{{ row.documentName }}</div>
+              <div class="text-muted-foreground text-xs">
+                创建于 {{ formatTime(row.createTime) }}
+              </div>
+            </template>
+            <template #createByName="{ row }">
+              {{ row.createByName || '-' }}
+            </template>
+            <template #shareCode="{ row }">
+              <span class="font-mono">{{ maskShareCode(row.shareCode) }}</span>
+            </template>
+            <template #link="{ row }">
+              <Button size="small" type="link" @click="handleCopyLink(row)">
+                复制链接
+              </Button>
+            </template>
+            <template #password="{ row }">
+              <Tag :color="row.hasPassword ? 'orange' : 'default'">
+                {{ row.hasPassword ? '已设置' : '无' }}
+              </Tag>
+            </template>
+            <template #visitCount="{ row }">
+              {{ row.visitCount
+              }}<span v-if="row.maxVisit"> / {{ row.maxVisit }}</span>
+            </template>
+            <template #expireTime="{ row }">
+              {{ formatTime(row.expireTime) }}
+            </template>
+            <template #status="{ row }">
+              <Tag :color="shareStatusMeta[shareState(row)].color">
+                {{ shareStatusMeta[shareState(row)].label }}
+              </Tag>
+            </template>
+            <template #action="{ row }">
+              <Space size="small">
+                <Popconfirm
+                  v-if="canCancel && shareState(row) === 'Active'"
+                  title="取消后匿名链接将立即失效，确认继续？"
+                  @confirm="handleCancel(row)"
+                >
+                  <Button size="small" type="link">取消</Button>
+                </Popconfirm>
+                <Popconfirm
+                  v-if="canRemove"
+                  title="确认删除该分享记录？"
+                  @confirm="handleRemove(row)"
+                >
+                  <Button danger size="small" type="link">删除</Button>
+                </Popconfirm>
+              </Space>
+            </template>
+            <template #loading>
+              <Spin :spinning="true" size="large" />
+            </template>
+          </VxeGrid>
+        </div>
       </div>
-    </div>
+    </Spin>
   </Page>
 </template>

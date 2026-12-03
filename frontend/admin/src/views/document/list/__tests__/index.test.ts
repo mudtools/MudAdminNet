@@ -28,6 +28,35 @@ vi.mock('@/api/ai/knowledge', () => knowledgeApi);
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
 }));
+vi.mock('@/components/table', async () => {
+  const { h: render } = await import('vue');
+  return {
+    SearchForm: {
+      setup: (_: unknown, { slots, expose }: any) => {
+        expose({ getValues: () => ({}), resetFields: () => {} });
+        return () => render('div', slots.toolbar?.());
+      },
+    },
+  };
+});
+vi.mock('@/components/vxe-table', () => ({
+  resolveQueryFormValues: async () => ({}),
+  useTableQuery: (_ref: any, tableRef: any, onCompleted?: () => void) => ({
+    query: async () => {
+      await tableRef.value?.commitProxy('query');
+      onCompleted?.();
+    },
+    reload: async () => {
+      await tableRef.value?.commitProxy('reload');
+      onCompleted?.();
+    },
+  }),
+  withDefaultVxeGridOptions: (options: any) => options,
+}));
+vi.mock('vxe-table', async () => {
+  const { VxeGridStub } = await import('../../__tests__/vxe-grid-stub');
+  return { VxeGrid: VxeGridStub };
+});
 vi.mock('@/components/office-preview/index.vue', () => ({
   default: { name: 'OfficePreview', template: '<div />' },
 }));

@@ -5,8 +5,21 @@ import type {
   DocumentStatus,
   DocumentTag,
 } from '@/api/document/model';
+import type {
+  VxeGridInstance,
+  VxeGridListeners,
+  VxeGridProps,
+} from 'vxe-table';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  reactive,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue';
 
 import { aiKnowledgeList } from '@/api/ai/knowledge';
 import {
@@ -27,6 +40,11 @@ import {
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import OfficePreview from '@/components/office-preview/index.vue';
+import {
+  resolveQueryFormValues,
+  useTableQuery,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
 import { downloadFileFromBlob } from '@/utils/download';
 import {
   buildCategoryTree,
@@ -52,12 +70,13 @@ import {
   Select,
   Space,
   Spin,
-  Table,
   Tag,
   TreeSelect,
 } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
 
 import PermissionModal from '../permission/permission-modal.vue';
+import DocumentSearch from './document-search.vue';
 
 defineOptions({ name: 'DocumentList' });
 
@@ -74,21 +93,18 @@ const canArchive = hasAccessByCodes(['document:document:archive']);
 const canSetPermission = hasAccessByCodes(['document:permission:set']);
 const canAddCategory = hasAccessByCodes(['document:category:add']);
 
-const rows = ref<DocumentItem[]>([]);
+const searchFormRef = ref<InstanceType<typeof DocumentSearch>>();
+/** 最近一次提交的筛选条件，卡片模式翻页时复用 */
+const currentValues = ref<Record<string, any>>({});
 const categories = ref<DocumentCategory[]>([]);
 const tags = ref<DocumentTag[]>([]);
-const loading = ref(false);
-const error = ref('');
 const lookupWarning = ref('');
 const selectedKeys = ref<string[]>([]);
 const viewMode = ref<'card' | 'table'>('card');
-const filters = reactive({
-  categoryId: 'ALL',
-  keyword: '',
-  status: null as DocumentStatus | null,
-  tagIds: [] as string[],
-});
-const page = reactive({ pageNum: 1, pageSize: 12, total: 0 });
+const cardRows = ref<DocumentItem[]>([]);
+const cardLoading = ref(false);
+const tableLoading = ref(false);
+const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
 
 const formOpen = ref(false);
 const formMode = ref<'edit' | 'upload'>('upload');
@@ -130,24 +146,10 @@ const knowledgeOptions = ref<
 const knowledgeIds = ref<string[]>([]);
 
 const hasSelection = computed(() => selectedKeys.value.length > 0);
-const selectedRows = computed(() =>
-  rows.value.filter((row) => selectedKeys.value.includes(String(row.id))),
-);
+const categoryOptions = computed(() => categorySelectOptions(categories.value));
 const tagOptions = computed(() =>
   tags.value.map((tag) => ({ label: tag.name, value: String(tag.id) })),
 );
-
-const columns = [
-  { title: '文档名称', dataIndex: 'name', key: 'name', minWidth: 240 },
-  { title: '分类', dataIndex: 'categoryName', key: 'categoryName', width: 130 },
-  { title: '标签', key: 'tags', width: 180 },
-  { title: '知识库', key: 'knowledge', width: 150 },
-  { title: '状态', dataIndex: 'status', key: 'status', width: 100 },
-  { title: '大小', dataIndex: 'fileSize', key: 'fileSize', width: 100 },
-  { title: '所有者', dataIndex: 'ownerName', key: 'ownerName', width: 120 },
-  { title: '更新时间', dataIndex: 'updateTime', key: 'updateTime', width: 170 },
-  { title: '操作', key: 'action', width: 330 },
-];
 
 const knowledgeStatusMeta: Record<string, { color: string; label: string }> = {
   Pending: { color: 'default', label: '待索引' },
@@ -158,6 +160,146 @@ const knowledgeStatusMeta: Record<string, { color: string; label: string }> = {
 
 function knowledgeStatusLabel(status: string) {
   return knowledgeStatusMeta[status]?.label ?? status;
+}
+
+const columns: VxeGridProps['columns'] = [
+  { type: 'checkbox', width: 45, align: 'center', resizable: false },
+  {
+    field: 'name',
+    title: '文档名称',
+    minWidth: 240,
+    align: 'left',
+    slots: { default: 'name' },
+  },
+  { field: 'categoryName', title: '分类', width: 130 },
+  {
+    field: 'tags',
+    title: '标签',
+    width: 180,
+    slots: { default: 'tags' },
+  },
+  {
+    field: 'knowledgeImports',
+    title: '知识库',
+    width: 180,
+    slots: { default: 'knowledge' },
+  },
+  {
+    field: 'status',
+    title: '状态',
+    width: 100,
+    slots: { default: 'status' },
+    resizable: false,
+  },
+  {
+    field: 'fileSize',
+    title: '大小',
+    width: 100,
+    slots: { default: 'fileSize' },
+    resizable: false,
+  },
+  {
+    field: 'ownerName',
+    title: '所有者',
+    width: 120,
+    slots: { default: 'ownerName' },
+  },
+  {
+    field: 'updateTime',
+    title: '更新时间',
+    width: 170,
+    slots: { default: 'updateTime' },
+  },
+  {
+    field: 'action',
+    title: '操作',
+    width: 'auto',
+    fixed: 'right',
+    resizable: false,
+    slots: { default: 'action' },
+  },
+];
+
+const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
+  checkboxConfig: {
+    highlight: true,
+    reserve: true,
+  },
+  columns,
+  height: 'auto',
+  keepSource: true,
+  pagerConfig: {},
+  proxyConfig: {
+    showLoading: false,
+    ajax: {
+      query: async ({ page }, formValues) => {
+        const values = await resolveQueryFormValues(searchFormRef, formValues);
+        tableLoading.value = true;
+        try {
+          return await documentList(
+            buildQuery(values, page.currentPage, page.pageSize),
+          );
+        } finally {
+          tableLoading.value = false;
+        }
+      },
+      querySuccess: () => {
+        nextTick(syncCheckboxFromSelection);
+      },
+    },
+  },
+  rowConfig: {
+    keyField: 'id',
+  },
+  toolbarConfig: {
+    slots: {
+      buttons: 'toolbar-left',
+    },
+  },
+  id: 'document-list-index',
+});
+
+const gridEvents: VxeGridListeners = {
+  checkboxAll: syncSelectionFromGrid,
+  checkboxChange: syncSelectionFromGrid,
+};
+
+const tableRef = useTemplateRef<VxeGridInstance<DocumentItem>>('tableRef');
+const { query, reload } = useTableQuery(
+  searchFormRef,
+  tableRef,
+  syncSelectionFromGrid,
+);
+
+watch(viewMode, async (mode) => {
+  if (mode === 'table') {
+    await nextTick();
+    syncCheckboxFromSelection();
+    return;
+  }
+  syncSelectionFromGrid();
+  cardPage.pageNum = 1;
+  await loadCards();
+});
+
+function buildQuery(
+  values: Record<string, any>,
+  pageNum: number,
+  pageSize: number,
+) {
+  const keyword = String(values.keyword ?? '').trim();
+  const tagIds: string[] = Array.isArray(values.tagIds) ? values.tagIds : [];
+  return {
+    categoryId:
+      values.categoryId && values.categoryId !== 'ALL'
+        ? values.categoryId
+        : undefined,
+    keyword: keyword || undefined,
+    pageNum,
+    pageSize,
+    status: (values.status || undefined) as DocumentStatus | undefined,
+    tagIds: tagIds.length ? tagIds : undefined,
+  };
 }
 
 async function loadLookups() {
@@ -178,68 +320,100 @@ async function loadLookups() {
     : '';
 }
 
-async function load() {
+async function loadCards() {
   if (!canList) {
-    rows.value = [];
-    page.total = 0;
+    cardRows.value = [];
+    cardPage.total = 0;
     return;
   }
-  loading.value = true;
-  error.value = '';
+  cardLoading.value = true;
   try {
-    const result = await documentList({
-      categoryId: filters.categoryId === 'ALL' ? undefined : filters.categoryId,
-      keyword: filters.keyword.trim() || undefined,
-      pageNum: page.pageNum,
-      pageSize: page.pageSize,
-      status: filters.status || undefined,
-      tagIds: filters.tagIds.length ? filters.tagIds : undefined,
-    });
-    rows.value = result?.rows ?? [];
-    page.total = Number(result?.total ?? 0);
-    const validKeys = new Set(rows.value.map((row) => String(row.id)));
+    const result = await documentList(
+      buildQuery(currentValues.value, cardPage.pageNum, cardPage.pageSize),
+    );
+    cardRows.value = result?.rows ?? [];
+    cardPage.total = Number(result?.total ?? 0);
+    const validKeys = new Set(cardRows.value.map((row) => String(row.id)));
     selectedKeys.value = selectedKeys.value.filter((key) => validKeys.has(key));
-    if (rows.value.length === 0 && page.pageNum > 1) {
-      page.pageNum -= 1;
-      await load();
+    if (cardRows.value.length === 0 && cardPage.pageNum > 1) {
+      cardPage.pageNum -= 1;
+      await loadCards();
     }
   } catch (caught) {
-    error.value = errorMessage(caught, '文档列表加载失败');
+    message.error(errorMessage(caught, '文档列表加载失败'));
   } finally {
-    loading.value = false;
+    cardLoading.value = false;
   }
+}
+
+async function refresh() {
+  if (viewMode.value === 'table') {
+    await query();
+    return;
+  }
+  await loadCards();
 }
 
 function clearSelection() {
   selectedKeys.value = [];
+  tableRef.value?.clearCheckboxRow();
+  tableRef.value?.clearCheckboxReserve();
 }
 
-function handleSearch() {
-  page.pageNum = 1;
+function getGridSelectedRows() {
+  const table = tableRef.value;
+  if (!table) {
+    return [];
+  }
+  return [
+    ...table.getCheckboxRecords(),
+    ...table.getCheckboxReserveRecords(),
+  ] as DocumentItem[];
+}
+
+function getSelectedRows() {
+  if (viewMode.value === 'table') {
+    return getGridSelectedRows();
+  }
+  const selected = new Set(selectedKeys.value);
+  return cardRows.value.filter((row) => selected.has(String(row.id)));
+}
+
+function syncSelectionFromGrid() {
+  selectedKeys.value = getGridSelectedRows().map((row) => String(row.id));
+}
+
+function syncCheckboxFromSelection() {
+  const table = tableRef.value;
+  if (!table) {
+    return;
+  }
+  const selected = new Set(selectedKeys.value);
+  for (const row of (table.getData() ?? []) as DocumentItem[]) {
+    table.setCheckboxRow(row, selected.has(String(row.id)));
+  }
+}
+
+async function handleSearchSubmit(data: Record<string, any>) {
+  currentValues.value = data;
   clearSelection();
-  void load();
+  if (viewMode.value === 'table') {
+    await reload(data);
+    return;
+  }
+  cardPage.pageNum = 1;
+  await loadCards();
 }
 
-function handleReset() {
-  filters.categoryId = 'ALL';
-  filters.keyword = '';
-  filters.status = null;
-  filters.tagIds = [];
-  handleSearch();
-}
-
-function handleTableChange(pagination: {
-  current?: number;
-  pageSize?: number;
-}) {
-  page.pageNum = pagination.current ?? 1;
-  page.pageSize = pagination.pageSize ?? 12;
+async function handleSearchReset() {
+  currentValues.value = {};
   clearSelection();
-  void load();
-}
-
-function handleSelectionChange(keys: (number | string)[]) {
-  selectedKeys.value = [...new Set(keys.map(String))];
+  if (viewMode.value === 'table') {
+    await reload();
+    return;
+  }
+  cardPage.pageNum = 1;
+  await loadCards();
 }
 
 function setCardSelected(id: string, checked: boolean) {
@@ -253,15 +427,16 @@ function setCardSelected(id: string, checked: boolean) {
 // 卡片/列表共用同一份选中态（PRD §7.1）：切换视图不清空已勾选文档。
 
 function openUpload() {
+  const values = searchFormRef.value?.getValues() ?? {};
   formMode.value = 'upload';
   editing.value = null;
   selectedFile.value = null;
   formData.categoryId =
-    filters.categoryId !== 'ALL'
-      ? filters.categoryId
+    values.categoryId && values.categoryId !== 'ALL'
+      ? values.categoryId
       : categories.value[0]?.id || '';
   formData.name = '';
-  formData.tagIds = [...filters.tagIds];
+  formData.tagIds = Array.isArray(values.tagIds) ? [...values.tagIds] : [];
   formOpen.value = true;
 }
 
@@ -325,8 +500,8 @@ async function handleSaveForm() {
       formMode.value === 'upload' ? '文档上传成功' : '文档已更新',
     );
     formOpen.value = false;
-    page.pageNum = 1;
-    await load();
+    cardPage.pageNum = 1;
+    await refresh();
   } catch (caught) {
     message.error(errorMessage(caught, '文档保存失败'));
   } finally {
@@ -369,7 +544,7 @@ async function handleBatchRemove() {
     await documentRemove(selectedKeys.value);
     message.success(`已将 ${selectedKeys.value.length} 个文档移入回收站`);
     clearSelection();
-    await load();
+    await refresh();
   } catch (caught) {
     message.error(errorMessage(caught, '批量删除失败'));
   }
@@ -379,7 +554,11 @@ async function handleRemove(record: DocumentItem) {
   try {
     await documentRemove([record.id]);
     message.success('文档已移入回收站');
-    await load();
+    tableRef.value?.setCheckboxRow(record, false);
+    selectedKeys.value = selectedKeys.value.filter(
+      (key) => key !== String(record.id),
+    );
+    await refresh();
   } catch (caught) {
     message.error(errorMessage(caught, '文档删除失败'));
   }
@@ -410,7 +589,7 @@ async function handleBatchMove() {
     message.success(`已转移 ${selectedKeys.value.length} 个文档`);
     moveOpen.value = false;
     clearSelection();
-    await load();
+    await refresh();
   } catch (caught) {
     message.error(errorMessage(caught, '批量转移失败'));
   } finally {
@@ -430,7 +609,7 @@ function openShare(documents: DocumentItem[]) {
 }
 
 function openBatchShare() {
-  openShare(selectedRows.value);
+  openShare(getSelectedRows());
 }
 
 async function handleShareSubmit() {
@@ -480,7 +659,7 @@ async function handleStatusAction(record: DocumentItem) {
       await documentArchive(record.id, record.version, true);
       message.success('文档已归档');
     }
-    await load();
+    await refresh();
   } catch (caught) {
     message.error(errorMessage(caught, '文档状态更新失败'));
   }
@@ -538,7 +717,7 @@ async function handleKnowledgeImport() {
       message.error(`成功 ${successCount} 个，失败 ${failedCount} 个`);
     }
     knowledgeOpen.value = false;
-    await load();
+    await refresh();
   } finally {
     knowledgeSaving.value = false;
   }
@@ -549,237 +728,203 @@ function formatTime(value?: null | string) {
 }
 
 function previousPage() {
-  if (page.pageNum <= 1) {
+  if (cardPage.pageNum <= 1) {
     return;
   }
-  page.pageNum -= 1;
+  cardPage.pageNum -= 1;
   clearSelection();
-  void load();
+  void loadCards();
 }
 
 function nextPage() {
-  if (page.pageNum * page.pageSize >= page.total) {
+  if (cardPage.pageNum * cardPage.pageSize >= cardPage.total) {
     return;
   }
-  page.pageNum += 1;
+  cardPage.pageNum += 1;
   clearSelection();
-  void load();
+  void loadCards();
 }
 
 onMounted(() => {
   void loadLookups();
-  void load();
+  void loadCards();
 });
 </script>
 
 <template>
   <Page :auto-content-height="true">
-    <div class="flex h-full flex-col gap-3">
-      <div class="bg-card rounded-lg p-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <Input
-            v-model:value="filters.keyword"
-            allow-clear
-            placeholder="文档名称或编号"
-            style="width: 220px"
-            @press-enter="handleSearch"
-          />
-          <TreeSelect
-            v-model:value="filters.categoryId"
-            class="w-48"
-            :tree-data="[
-              { label: '全部分类', value: 'ALL' },
-              ...categorySelectOptions(categories),
-            ]"
-            tree-default-expand-all
-          />
-          <Select
-            v-model:value="filters.tagIds"
-            class="w-52"
-            mode="multiple"
-            allow-clear
-            :options="tagOptions"
-            option-filter-prop="label"
-            placeholder="全部标签"
-            show-search
-          />
-          <Select
-            v-model:value="filters.status"
-            class="w-32"
-            allow-clear
-            placeholder="全部状态"
-            :options="[
-              { label: '草稿', value: 'Draft' },
-              { label: '已发布', value: 'Published' },
-              { label: '已归档', value: 'Archived' },
-            ]"
-          />
-          <Space>
-            <Button type="primary" @click="handleSearch">查询</Button>
-            <Button @click="handleReset">重置</Button>
-          </Space>
-          <Segmented
-            v-model:value="viewMode"
-            class="ml-auto"
-            :options="[
-              { label: '卡片', value: 'card' },
-              { label: '列表', value: 'table' },
-            ]"
-          />
-        </div>
-      </div>
-
-      <div class="bg-card flex flex-wrap items-center gap-2 rounded-lg p-3">
-        <Button v-if="canUpload" type="primary" @click="openUpload"
-          >上传文档</Button
+    <Spin
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      :delay="300"
+      size="large"
+      :spinning="tableLoading"
+    >
+      <div class="flex h-full flex-col gap-3">
+        <DocumentSearch
+          ref="searchFormRef"
+          :category-options="categoryOptions"
+          :tag-options="tagOptions"
+          @reset="handleSearchReset"
+          @submit="handleSearchSubmit"
         >
-        <Button
-          v-if="canAddCategory"
-          @click="$router.push('/document/category')"
-        >
-          新建分类
-        </Button>
-        <span class="bg-border mx-1 h-5 w-px" />
-        <Popconfirm
-          title="确认将选中文档移入回收站？"
-          @confirm="handleBatchRemove"
-        >
-          <Button danger :disabled="!hasSelection || !canRemove"
-            >批量删除</Button
-          >
-        </Popconfirm>
-        <Button
-          :disabled="!hasSelection || !canDownload"
-          :loading="batchDownloading"
-          @click="handleBatchDownload"
-        >
-          批量下载
-        </Button>
-        <Button :disabled="!hasSelection || !canShare" @click="openBatchShare">
-          批量分享
-        </Button>
-        <Button :disabled="!hasSelection || !canEdit" @click="openMove">
-          批量转移
-        </Button>
-        <span class="text-muted-foreground ml-auto text-xs">
-          已选 {{ selectedKeys.length }} 项
-        </span>
-      </div>
-
-      <Alert
-        v-if="lookupWarning"
-        class="shrink-0"
-        :message="lookupWarning"
-        type="warning"
-        show-icon
-      />
-      <Alert
-        v-if="error"
-        class="shrink-0"
-        :message="error"
-        type="error"
-        show-icon
-      />
-
-      <div class="bg-card min-h-0 flex-1 overflow-auto rounded-lg p-3">
-        <Spin :spinning="loading">
-          <Empty v-if="!canList" description="无权查看文档列表" />
-          <Empty
-            v-else-if="!loading && rows.length === 0"
-            description="暂无文档，请上传或调整筛选条件"
-          />
-
-          <div
-            v-else-if="viewMode === 'card'"
-            class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
-          >
-            <Card
-              v-for="record in rows"
-              :key="record.id"
-              size="small"
-              :class="
-                selectedKeys.includes(String(record.id)) ? 'border-primary' : ''
-              "
-            >
-              <div class="flex items-start gap-2">
-                <Checkbox
-                  :checked="selectedKeys.includes(String(record.id))"
-                  @update:checked="
-                    (checked) =>
-                      setCardSelected(String(record.id), Boolean(checked))
-                  "
-                />
-                <div class="min-w-0 flex-1">
-                  <div class="truncate font-medium" :title="record.name">
-                    {{ record.name }}
-                  </div>
-                  <div class="text-muted-foreground truncate text-xs">
-                    {{ record.code }}
-                  </div>
-                </div>
-                <Tag :color="documentStatusTag(record.status).color">
-                  {{ documentStatusTag(record.status).label }}
-                </Tag>
-              </div>
-              <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                <Tag>{{ record.categoryName || '未分类' }}</Tag>
-                <Tag
-                  v-for="tag in record.tags || []"
-                  :key="tag.id"
-                  :color="tag.color"
-                >
-                  {{ tag.name }}
-                </Tag>
-                <Tag
-                  v-for="item in record.knowledgeImports || []"
-                  :key="`knowledge-${item.knowledgeId}`"
-                  :color="knowledgeStatusMeta[item.status]?.color"
-                  :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
-                >
-                  知识库 · {{ item.knowledgeName }}
-                </Tag>
-              </div>
-              <div
-                class="text-muted-foreground mt-3 grid grid-cols-2 gap-1 text-xs"
+          <template #toolbar>
+            <Space wrap>
+              <Button v-if="canUpload" type="primary" @click="openUpload">
+                上传文档
+              </Button>
+              <Button
+                v-if="canAddCategory"
+                @click="$router.push('/document/category')"
               >
-                <span>大小：{{ formatFileSize(record.fileSize) }}</span>
-                <span>所有者：{{ record.ownerName || record.ownerId }}</span>
-                <span class="col-span-2"
-                  >更新：{{ formatTime(record.updateTime) }}</span
-                >
-              </div>
-              <div class="mt-3 flex flex-wrap gap-1 border-t pt-2">
+                新建分类
+              </Button>
+              <span class="bg-border mx-1 h-5 w-px" />
+              <Popconfirm
+                title="确认将选中文档移入回收站？"
+                @confirm="handleBatchRemove"
+              >
+                <Button danger :disabled="!hasSelection || !canRemove">
+                  批量删除
+                </Button>
+              </Popconfirm>
+              <Button
+                :disabled="!hasSelection || !canDownload"
+                :loading="batchDownloading"
+                @click="handleBatchDownload"
+              >
+                批量下载
+              </Button>
+              <Button
+                :disabled="!hasSelection || !canShare"
+                @click="openBatchShare"
+              >
+                批量分享
+              </Button>
+              <Button :disabled="!hasSelection || !canEdit" @click="openMove">
+                批量转移
+              </Button>
+              <span class="text-muted-foreground text-xs">
+                已选 {{ selectedKeys.length }} 项
+              </span>
+              <Segmented
+                v-model:value="viewMode"
+                :options="[
+                  { label: '卡片', value: 'card' },
+                  { label: '列表', value: 'table' },
+                ]"
+              />
+            </Space>
+          </template>
+        </DocumentSearch>
+
+        <Alert
+          v-if="lookupWarning"
+          class="shrink-0"
+          :message="lookupWarning"
+          type="warning"
+          show-icon
+        />
+
+        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
+          <div v-if="!canList" class="p-3">
+            <Empty description="无权查看文档列表" />
+          </div>
+          <VxeGrid
+            v-else-if="viewMode === 'table'"
+            ref="tableRef"
+            class="pt-0 pb-2"
+            v-bind="gridOptions"
+            v-on="gridEvents"
+          >
+            <template #toolbar-left>
+              <div class="text-[16px] font-medium">文档列表</div>
+            </template>
+            <template #name="{ row }">
+              <div class="font-medium">{{ row.name }}</div>
+              <div class="text-muted-foreground text-xs">{{ row.code }}</div>
+            </template>
+            <template #tags="{ row }">
+              <Tag
+                v-for="tag in row.tags || []"
+                :key="tag.id"
+                :color="tag.color"
+              >
+                {{ tag.name }}
+              </Tag>
+              <span
+                v-if="!row.tags?.length"
+                class="text-muted-foreground text-xs"
+              >
+                -
+              </span>
+            </template>
+            <template #knowledge="{ row }">
+              <Tag
+                v-for="item in row.knowledgeImports || []"
+                :key="item.knowledgeId"
+                :color="knowledgeStatusMeta[item.status]?.color"
+                :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}${item.lastError ? `（${item.lastError}）` : ''}`"
+              >
+                {{ item.knowledgeName }} ·
+                {{ knowledgeStatusLabel(item.status) }}
+              </Tag>
+              <span
+                v-if="!row.knowledgeImports?.length"
+                class="text-muted-foreground text-xs"
+              >
+                -
+              </span>
+            </template>
+            <template #status="{ row }">
+              <Tag :color="documentStatusTag(row.status).color">
+                {{ documentStatusTag(row.status).label }}
+              </Tag>
+            </template>
+            <template #fileSize="{ row }">
+              {{ formatFileSize(row.fileSize) }}
+            </template>
+            <template #ownerName="{ row }">
+              {{ row.ownerName || row.ownerId }}
+            </template>
+            <template #updateTime="{ row }">
+              {{ formatTime(row.updateTime) }}
+            </template>
+            <template #action="{ row }">
+              <Space size="small">
                 <Button
                   v-if="canPreview"
                   size="small"
                   type="link"
-                  @click="previewDocument = record"
-                  >预览</Button
+                  @click="previewDocument = row"
                 >
+                  预览
+                </Button>
                 <Button
                   v-if="canDownload"
                   size="small"
                   type="link"
-                  @click="handleDownload(record)"
-                  >下载</Button
+                  @click="handleDownload(row)"
                 >
+                  下载
+                </Button>
                 <Button
                   v-if="canEdit"
                   size="small"
                   type="link"
-                  @click="openEdit(record)"
-                  >编辑</Button
+                  @click="openEdit(row)"
                 >
+                  编辑
+                </Button>
                 <Button
-                  v-if="record.status === 'Draft' ? canPublish : canArchive"
+                  v-if="row.status === 'Draft' ? canPublish : canArchive"
                   size="small"
                   type="link"
-                  @click="handleStatusAction(record)"
+                  @click="handleStatusAction(row)"
                 >
                   {{
-                    record.status === 'Draft'
+                    row.status === 'Draft'
                       ? '发布'
-                      : record.status === 'Archived'
+                      : row.status === 'Archived'
                         ? '重新发布'
                         : '归档'
                   }}
@@ -788,202 +933,214 @@ onMounted(() => {
                   v-if="canShare"
                   size="small"
                   type="link"
-                  @click="openShare([record])"
-                  >分享</Button
+                  @click="openShare([row])"
                 >
+                  分享
+                </Button>
                 <Button
                   v-if="canSetPermission"
                   size="small"
                   type="link"
-                  @click="openPermission(record)"
-                  >权限</Button
+                  @click="openPermission(row)"
                 >
+                  权限
+                </Button>
                 <Button
                   v-if="canEdit"
                   size="small"
                   type="link"
-                  @click="openKnowledgeImport([record])"
-                  >导入知识库</Button
+                  @click="openKnowledgeImport([row])"
                 >
+                  导入知识库
+                </Button>
                 <Popconfirm
                   title="确认将文档移入回收站？"
-                  @confirm="handleRemove(record)"
+                  @confirm="handleRemove(row)"
                 >
-                  <Button v-if="canRemove" danger size="small" type="link"
-                    >删除</Button
-                  >
-                </Popconfirm>
-              </div>
-            </Card>
-          </div>
-
-          <Table
-            v-else
-            :columns="columns"
-            :data-source="rows"
-            :loading="loading"
-            :pagination="{
-              current: page.pageNum,
-              pageSize: page.pageSize,
-              total: page.total,
-              showSizeChanger: true,
-              showTotal: (total: number) => `共 ${total} 条`,
-            }"
-            :row-selection="{
-              selectedRowKeys: selectedKeys,
-              onChange: handleSelectionChange,
-            }"
-            row-key="id"
-            size="small"
-            @change="handleTableChange"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'name'">
-                <div class="font-medium">{{ record.name }}</div>
-                <div class="text-muted-foreground text-xs">
-                  {{ record.code }}
-                </div>
-              </template>
-              <template v-else-if="column.key === 'categoryName'">
-                {{ record.categoryName || '-' }}
-              </template>
-              <template v-else-if="column.key === 'tags'">
-                <Tag
-                  v-for="tag in record.tags || []"
-                  :key="tag.id"
-                  :color="tag.color"
-                  >{{ tag.name }}</Tag
-                >
-                <span
-                  v-if="!record.tags?.length"
-                  class="text-muted-foreground text-xs"
-                  >-</span
-                >
-              </template>
-              <template v-else-if="column.key === 'knowledge'">
-                <Tag
-                  v-for="item in record.knowledgeImports || []"
-                  :key="item.knowledgeId"
-                  :color="knowledgeStatusMeta[item.status]?.color"
-                  :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}${item.lastError ? `（${item.lastError}）` : ''}`"
-                >
-                  {{ item.knowledgeName }} ·
-                  {{ knowledgeStatusLabel(item.status) }}
-                </Tag>
-                <span
-                  v-if="!record.knowledgeImports?.length"
-                  class="text-muted-foreground text-xs"
-                  >-</span
-                >
-              </template>
-              <template v-else-if="column.key === 'status'">
-                <Tag :color="documentStatusTag(record.status).color">
-                  {{ documentStatusTag(record.status).label }}
-                </Tag>
-              </template>
-              <template v-else-if="column.key === 'fileSize'">
-                {{ formatFileSize(record.fileSize) }}
-              </template>
-              <template v-else-if="column.key === 'ownerName'">
-                {{ record.ownerName || record.ownerId }}
-              </template>
-              <template v-else-if="column.key === 'updateTime'">
-                {{ formatTime(record.updateTime) }}
-              </template>
-              <template v-else-if="column.key === 'action'">
-                <Space size="small" wrap>
-                  <Button
-                    v-if="canPreview"
-                    size="small"
-                    type="link"
-                    @click="previewDocument = record"
-                    >预览</Button
-                  >
-                  <Button
-                    v-if="canDownload"
-                    size="small"
-                    type="link"
-                    @click="handleDownload(record)"
-                    >下载</Button
-                  >
-                  <Button
-                    v-if="canEdit"
-                    size="small"
-                    type="link"
-                    @click="openEdit(record)"
-                    >编辑</Button
-                  >
-                  <Button
-                    v-if="record.status === 'Draft' ? canPublish : canArchive"
-                    size="small"
-                    type="link"
-                    @click="handleStatusAction(record)"
-                  >
-                    {{
-                      record.status === 'Draft'
-                        ? '发布'
-                        : record.status === 'Archived'
-                          ? '重新发布'
-                          : '归档'
-                    }}
+                  <Button v-if="canRemove" danger size="small" type="link">
+                    删除
                   </Button>
-                  <Button
-                    v-if="canShare"
-                    size="small"
-                    type="link"
-                    @click="openShare([record])"
-                    >分享</Button
-                  >
-                  <Button
-                    v-if="canSetPermission"
-                    size="small"
-                    type="link"
-                    @click="openPermission(record)"
-                    >权限</Button
-                  >
-                  <Button
-                    v-if="canEdit"
-                    size="small"
-                    type="link"
-                    @click="openKnowledgeImport([record])"
-                    >导入知识库</Button
-                  >
-                  <Popconfirm
-                    title="确认将文档移入回收站？"
-                    @confirm="handleRemove(record)"
-                  >
-                    <Button v-if="canRemove" danger size="small" type="link"
-                      >删除</Button
-                    >
-                  </Popconfirm>
-                </Space>
-              </template>
+                </Popconfirm>
+              </Space>
             </template>
-          </Table>
+            <template #loading>
+              <Spin :spinning="true" size="large" />
+            </template>
+          </VxeGrid>
 
-          <div
-            v-if="viewMode === 'card' && rows.length > 0"
-            class="mt-3 flex justify-end"
-          >
-            <Space>
-              <Button :disabled="page.pageNum <= 1" @click="previousPage"
-                >上一页</Button
+          <div v-else class="h-full overflow-auto p-3">
+            <Spin :spinning="cardLoading">
+              <Empty
+                v-if="!cardLoading && cardRows.length === 0"
+                description="暂无文档，请上传或调整筛选条件"
+              />
+              <div
+                v-else
+                class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
               >
-              <span class="text-sm"
-                >{{ page.pageNum }} /
-                {{ Math.max(1, Math.ceil(page.total / page.pageSize)) }}</span
-              >
-              <Button
-                :disabled="page.pageNum * page.pageSize >= page.total"
-                @click="nextPage"
-              >
-                下一页
-              </Button>
-            </Space>
+                <Card
+                  v-for="record in cardRows"
+                  :key="record.id"
+                  size="small"
+                  :class="
+                    selectedKeys.includes(String(record.id))
+                      ? 'border-primary'
+                      : ''
+                  "
+                >
+                  <div class="flex items-start gap-2">
+                    <Checkbox
+                      :checked="selectedKeys.includes(String(record.id))"
+                      @update:checked="
+                        (checked) =>
+                          setCardSelected(String(record.id), Boolean(checked))
+                      "
+                    />
+                    <div class="min-w-0 flex-1">
+                      <div class="truncate font-medium" :title="record.name">
+                        {{ record.name }}
+                      </div>
+                      <div class="text-muted-foreground truncate text-xs">
+                        {{ record.code }}
+                      </div>
+                    </div>
+                    <Tag :color="documentStatusTag(record.status).color">
+                      {{ documentStatusTag(record.status).label }}
+                    </Tag>
+                  </div>
+                  <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                    <Tag>{{ record.categoryName || '未分类' }}</Tag>
+                    <Tag
+                      v-for="tag in record.tags || []"
+                      :key="tag.id"
+                      :color="tag.color"
+                    >
+                      {{ tag.name }}
+                    </Tag>
+                    <Tag
+                      v-for="item in record.knowledgeImports || []"
+                      :key="`knowledge-${item.knowledgeId}`"
+                      :color="knowledgeStatusMeta[item.status]?.color"
+                      :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
+                    >
+                      知识库 · {{ item.knowledgeName }}
+                    </Tag>
+                  </div>
+                  <div
+                    class="text-muted-foreground mt-3 grid grid-cols-2 gap-1 text-xs"
+                  >
+                    <span>大小：{{ formatFileSize(record.fileSize) }}</span>
+                    <span
+                      >所有者：{{ record.ownerName || record.ownerId }}</span
+                    >
+                    <span class="col-span-2">
+                      更新：{{ formatTime(record.updateTime) }}
+                    </span>
+                  </div>
+                  <div class="mt-3 flex flex-wrap gap-1 border-t pt-2">
+                    <Button
+                      v-if="canPreview"
+                      size="small"
+                      type="link"
+                      @click="previewDocument = record"
+                    >
+                      预览
+                    </Button>
+                    <Button
+                      v-if="canDownload"
+                      size="small"
+                      type="link"
+                      @click="handleDownload(record)"
+                    >
+                      下载
+                    </Button>
+                    <Button
+                      v-if="canEdit"
+                      size="small"
+                      type="link"
+                      @click="openEdit(record)"
+                    >
+                      编辑
+                    </Button>
+                    <Button
+                      v-if="record.status === 'Draft' ? canPublish : canArchive"
+                      size="small"
+                      type="link"
+                      @click="handleStatusAction(record)"
+                    >
+                      {{
+                        record.status === 'Draft'
+                          ? '发布'
+                          : record.status === 'Archived'
+                            ? '重新发布'
+                            : '归档'
+                      }}
+                    </Button>
+                    <Button
+                      v-if="canShare"
+                      size="small"
+                      type="link"
+                      @click="openShare([record])"
+                    >
+                      分享
+                    </Button>
+                    <Button
+                      v-if="canSetPermission"
+                      size="small"
+                      type="link"
+                      @click="openPermission(record)"
+                    >
+                      权限
+                    </Button>
+                    <Button
+                      v-if="canEdit"
+                      size="small"
+                      type="link"
+                      @click="openKnowledgeImport([record])"
+                    >
+                      导入知识库
+                    </Button>
+                    <Popconfirm
+                      title="确认将文档移入回收站？"
+                      @confirm="handleRemove(record)"
+                    >
+                      <Button v-if="canRemove" danger size="small" type="link">
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  </div>
+                </Card>
+              </div>
+
+              <div v-if="cardRows.length > 0" class="mt-3 flex justify-end">
+                <Space>
+                  <Button
+                    :disabled="cardPage.pageNum <= 1"
+                    @click="previousPage"
+                  >
+                    上一页
+                  </Button>
+                  <span class="text-sm">
+                    {{ cardPage.pageNum }} /
+                    {{
+                      Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize))
+                    }}
+                  </span>
+                  <Button
+                    :disabled="
+                      cardPage.pageNum * cardPage.pageSize >= cardPage.total
+                    "
+                    @click="nextPage"
+                  >
+                    下一页
+                  </Button>
+                </Space>
+              </div>
+            </Spin>
           </div>
-        </Spin>
+        </div>
       </div>
-    </div>
+    </Spin>
 
     <Modal
       :confirm-loading="savingForm"
@@ -1008,25 +1165,25 @@ onMounted(() => {
         </div>
         <div>
           <div class="mb-1 text-sm">文档名称</div>
-          <Input v-model:value="formData.name" :maxlength="255" allow-clear />
+          <Input v-model:value="formData.name" allow-clear :maxlength="255" />
         </div>
         <div>
           <div class="mb-1 text-sm">分类</div>
           <TreeSelect
             v-model:value="formData.categoryId"
             class="w-full"
-            :tree-data="categorySelectOptions(categories)"
-            tree-default-expand-all
             placeholder="请选择分类"
+            :tree-data="categoryOptions"
+            tree-default-expand-all
           />
         </div>
         <div>
           <div class="mb-1 text-sm">标签</div>
           <Select
             v-model:value="formData.tagIds"
+            allow-clear
             class="w-full"
             mode="multiple"
-            allow-clear
             :options="tagOptions"
             option-filter-prop="label"
             placeholder="请选择标签"
@@ -1047,9 +1204,9 @@ onMounted(() => {
       <TreeSelect
         v-model:value="moveCategoryId"
         class="w-full"
-        :tree-data="categorySelectOptions(categories)"
-        tree-default-expand-all
         placeholder="请选择目标分类"
+        :tree-data="categoryOptions"
+        tree-default-expand-all
       />
     </Modal>
 
@@ -1073,17 +1230,17 @@ onMounted(() => {
           <div class="mb-1 text-sm">有效期（天）</div>
           <InputNumber
             v-model:value="shareForm.expireDays"
-            :min="1"
-            :max="365"
             class="w-full"
+            :max="365"
+            :min="1"
           />
         </div>
         <div>
           <div class="mb-1 text-sm">最大访问次数</div>
           <InputNumber
             v-model:value="shareForm.maxVisit"
-            :min="1"
             class="w-full"
+            :min="1"
             placeholder="不限制"
           />
         </div>
@@ -1091,8 +1248,8 @@ onMounted(() => {
           <div class="mb-1 text-sm">提取码</div>
           <Input
             v-model:value="shareForm.password"
-            :maxlength="50"
             allow-clear
+            :maxlength="50"
             placeholder="留空表示无需提取码"
           />
         </div>
@@ -1149,7 +1306,7 @@ onMounted(() => {
     <PermissionModal
       v-model:open="permissionOpen"
       :document="permissionDocument"
-      @saved="load"
+      @saved="refresh"
     />
   </Page>
 </template>

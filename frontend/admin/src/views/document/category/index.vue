@@ -5,8 +5,9 @@ import type {
   DocumentCategoryUpdatePayload,
 } from '@/api/document/model';
 import type { FormInstance } from 'antdv-next';
+import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, ref, useTemplateRef } from 'vue';
 
 import {
   documentCategoryCreate,
@@ -17,16 +18,18 @@ import {
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import {
+  useTableQuery,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
+import {
   buildCategoryTree,
   errorMessage,
   flattenCategories,
 } from '@/views/document/shared';
 import { FORM_LABEL_COL, formatDateTime } from '@mud/foundation';
 import {
-  Alert,
   Button,
   ColorPicker,
-  Empty,
   Form,
   FormItem,
   Input,
@@ -36,11 +39,11 @@ import {
   Popconfirm,
   Space,
   Spin,
-  Table,
   Tag,
   TextArea,
   TreeSelect,
 } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
 
 defineOptions({ name: 'DocumentCategory' });
 
@@ -50,31 +53,104 @@ const canEdit = hasAccessByCodes(['document:category:edit']);
 const canRemove = hasAccessByCodes(['document:category:remove']);
 
 const rows = ref<DocumentCategory[]>([]);
-const flatRows = ref<DocumentCategory[]>([]);
-const expandedKeys = ref<string[]>([]);
-const loading = ref(false);
-const error = ref('');
+const tableLoading = ref(false);
 const formOpen = ref(false);
 const saving = ref(false);
 const editing = ref<DocumentCategory | null>(null);
 const formRef = ref<FormInstance>();
 const formData = ref<DocumentCategoryPayload>(emptyForm());
 
-const columns = [
-  { title: '分类名称', dataIndex: 'name', key: 'name', minWidth: 220 },
-  { title: '编码', dataIndex: 'code', key: 'code', width: 160 },
-  { title: '颜色', dataIndex: 'color', key: 'color', width: 100 },
-  { title: '图标', dataIndex: 'icon', key: 'icon', width: 120 },
-  { title: '排序', dataIndex: 'sort', key: 'sort', width: 80 },
+const flatRows = computed(() => flattenCategories(rows.value));
+
+const columns: VxeGridProps['columns'] = [
+  { type: 'seq', title: '序号', width: 60, align: 'left' },
   {
-    title: '描述',
-    dataIndex: 'description',
-    key: 'description',
-    minWidth: 200,
+    field: 'name',
+    title: '分类名称',
+    treeNode: true,
+    minWidth: 220,
+    align: 'left',
+    slots: { default: 'name' },
   },
-  { title: '更新时间', dataIndex: 'updateTime', key: 'updateTime', width: 170 },
-  { title: '操作', key: 'action', width: 190 },
+  { field: 'code', title: '编码', width: 160 },
+  {
+    field: 'color',
+    title: '颜色',
+    width: 100,
+    slots: { default: 'color' },
+    resizable: false,
+  },
+  { field: 'icon', title: '图标', width: 120 },
+  { field: 'sort', title: '排序', width: 80, resizable: false },
+  {
+    field: 'description',
+    title: '描述',
+    minWidth: 200,
+    slots: { default: 'description' },
+  },
+  {
+    field: 'updateTime',
+    title: '更新时间',
+    width: 170,
+    slots: { default: 'updateTime' },
+  },
+  {
+    field: 'action',
+    title: '操作',
+    width: 'auto',
+    fixed: 'right',
+    resizable: false,
+    slots: { default: 'action' },
+  },
 ];
+
+const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
+  columns,
+  height: 'auto',
+  keepSource: true,
+  pagerConfig: {
+    enabled: false,
+  },
+  proxyConfig: {
+    showLoading: false,
+    ajax: {
+      query: async () => {
+        tableLoading.value = true;
+        try {
+          rows.value = buildCategoryTree((await documentCategoryTree()) ?? []);
+          return { rows: rows.value };
+        } finally {
+          tableLoading.value = false;
+        }
+      },
+      querySuccess: () => {
+        nextTick(() => tableRef.value?.setAllTreeExpand(true));
+      },
+    },
+  },
+  rowConfig: {
+    keyField: 'id',
+  },
+  scrollY: {
+    enabled: false,
+    gt: 0,
+  },
+  treeConfig: {
+    parentField: 'parentId',
+    rowField: 'id',
+    transform: true,
+  },
+  toolbarConfig: {
+    slots: {
+      buttons: 'toolbar-left',
+      tools: 'toolbar-right',
+    },
+  },
+  id: 'document-category-index',
+});
+
+const tableRef = useTemplateRef<VxeGridInstance<DocumentCategory>>('tableRef');
+const { query } = useTableQuery(ref(), tableRef);
 
 const rules = {
   name: [
@@ -116,23 +192,6 @@ function emptyForm(): DocumentCategoryPayload {
     parentId: '0',
     sort: 0,
   };
-}
-
-async function load() {
-  loading.value = true;
-  error.value = '';
-  try {
-    const result = await documentCategoryTree();
-    rows.value = buildCategoryTree(result ?? []);
-    flatRows.value = flattenCategories(rows.value);
-    expandedKeys.value = flatRows.value
-      .filter((item) => item.children?.length)
-      .map((item) => String(item.id));
-  } catch (caught) {
-    error.value = errorMessage(caught, '分类树加载失败');
-  } finally {
-    loading.value = false;
-  }
 }
 
 function handleAdd(parent?: DocumentCategory) {
@@ -218,7 +277,7 @@ async function handleSubmit() {
     }
     message.success('分类保存成功');
     formOpen.value = false;
-    await load();
+    await query();
   } catch (caught) {
     message.error(errorMessage(caught, '分类保存失败'));
   } finally {
@@ -230,136 +289,109 @@ async function handleRemove(record: DocumentCategory) {
   try {
     await documentCategoryRemove(record.id);
     message.success('分类已删除');
-    await load();
+    await query();
   } catch (caught) {
     message.error(errorMessage(caught, '分类删除失败'));
   }
 }
 
-function handleExpand(expanded: boolean, record: DocumentCategory) {
-  const next = new Set(expandedKeys.value);
-  if (expanded) {
-    next.add(String(record.id));
-  } else {
-    next.delete(String(record.id));
-  }
-  expandedKeys.value = [...next];
+function expandAll() {
+  tableRef.value?.setAllTreeExpand(true);
+}
+
+function collapseAll() {
+  tableRef.value?.setAllTreeExpand(false);
 }
 
 function formatTime(value?: null | string) {
   return formatDateTime(value ?? undefined) || '-';
 }
-
-onMounted(load);
 </script>
 
 <template>
   <Page :auto-content-height="true">
-    <div class="flex h-full flex-col gap-3">
-      <div
-        class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"
-      >
-        <div>
-          <div class="text-base font-medium">文档分类</div>
-          <div class="text-muted-foreground text-xs">
-            内置分类只读；自定义分类最多 8 层，有子分类或文档时不可删除。
-          </div>
-        </div>
-        <Space>
-          <Button @click="expandedKeys = flatRows.map((item) => item.id)"
-            >全部展开</Button
-          >
-          <Button @click="expandedKeys = []">全部折叠</Button>
-          <Button v-if="canAdd" type="primary" @click="handleAdd()"
-            >新增分类</Button
-          >
-        </Space>
+    <Spin
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      :delay="300"
+      size="large"
+      :spinning="tableLoading"
+    >
+      <div class="bg-card flex h-full flex-col overflow-hidden rounded-lg">
+        <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
+          <template #toolbar-left>
+            <div class="text-[16px] font-medium">文档分类</div>
+            <div class="ml-2 text-[13px] text-[#999]">
+              内置分类只读；自定义分类最多 8 层，有子分类或文档时不可删除
+            </div>
+          </template>
+          <template #toolbar-right>
+            <Space>
+              <Button @click="collapseAll">全部折叠</Button>
+              <Button @click="expandAll">全部展开</Button>
+              <Button v-if="canAdd" type="primary" @click="handleAdd()">
+                新增分类
+              </Button>
+            </Space>
+          </template>
+          <template #name="{ row }">
+            <div class="flex items-center gap-2">
+              <span class="font-medium">{{ row.name }}</span>
+              <Tag v-if="row.isSystem" color="blue">内置</Tag>
+            </div>
+          </template>
+          <template #color="{ row }">
+            <span class="inline-flex items-center gap-2">
+              <span
+                class="inline-block size-4 rounded border"
+                :style="{ backgroundColor: row.color || 'transparent' }"
+              />
+              {{ row.color || '-' }}
+            </span>
+          </template>
+          <template #description="{ row }">
+            <span class="text-muted-foreground text-xs">
+              {{ row.description || '-' }}
+            </span>
+          </template>
+          <template #updateTime="{ row }">
+            {{ formatTime(row.updateTime) }}
+          </template>
+          <template #action="{ row }">
+            <Space size="small">
+              <Button
+                v-if="canAdd"
+                size="small"
+                type="link"
+                @click="handleAdd(row)"
+              >
+                新增子分类
+              </Button>
+              <Button
+                v-if="canEdit && !row.isSystem"
+                size="small"
+                type="link"
+                @click="handleEdit(row)"
+              >
+                编辑
+              </Button>
+              <Popconfirm
+                v-if="canRemove && !row.isSystem"
+                title="确认删除该分类？有子分类或文档时后端将拒绝删除。"
+                @confirm="handleRemove(row)"
+              >
+                <Button danger size="small" type="link">删除</Button>
+              </Popconfirm>
+              <span v-if="row.isSystem" class="text-muted-foreground text-xs">
+                只读
+              </span>
+            </Space>
+          </template>
+          <template #loading>
+            <Spin :spinning="true" size="large" />
+          </template>
+        </VxeGrid>
       </div>
-
-      <div class="bg-card min-h-0 flex-1 overflow-auto rounded-lg p-3">
-        <Alert
-          v-if="error"
-          class="mb-3"
-          :message="error"
-          type="error"
-          show-icon
-        />
-        <Spin :spinning="loading">
-          <Table
-            :columns="columns"
-            :data-source="rows"
-            :expanded-row-keys="expandedKeys"
-            :loading="loading"
-            :pagination="false"
-            row-key="id"
-            size="small"
-            @expand="handleExpand"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'name'">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium">{{ record.name }}</span>
-                  <Tag v-if="record.isSystem" color="blue">内置</Tag>
-                </div>
-              </template>
-              <template v-else-if="column.key === 'color'">
-                <span class="inline-flex items-center gap-2">
-                  <span
-                    class="inline-block size-4 rounded border"
-                    :style="{ backgroundColor: record.color || 'transparent' }"
-                  />
-                  {{ record.color || '-' }}
-                </span>
-              </template>
-              <template v-else-if="column.key === 'description'">
-                <span class="text-muted-foreground text-xs">{{
-                  record.description || '-'
-                }}</span>
-              </template>
-              <template v-else-if="column.key === 'updateTime'">
-                {{ formatTime(record.updateTime) }}
-              </template>
-              <template v-else-if="column.key === 'action'">
-                <Space size="small">
-                  <Button
-                    v-if="canAdd"
-                    size="small"
-                    type="link"
-                    @click="handleAdd(record)"
-                  >
-                    新增子分类
-                  </Button>
-                  <Button
-                    v-if="canEdit && !record.isSystem"
-                    size="small"
-                    type="link"
-                    @click="handleEdit(record)"
-                  >
-                    编辑
-                  </Button>
-                  <Popconfirm
-                    v-if="canRemove && !record.isSystem"
-                    title="确认删除该分类？有子分类或文档时后端将拒绝删除。"
-                    @confirm="handleRemove(record)"
-                  >
-                    <Button danger size="small" type="link">删除</Button>
-                  </Popconfirm>
-                  <span
-                    v-if="record.isSystem"
-                    class="text-muted-foreground text-xs"
-                    >只读</span
-                  >
-                </Space>
-              </template>
-            </template>
-          </Table>
-          <Empty
-            v-if="!loading && rows.length === 0"
-            description="暂无文档分类"
-          />
-        </Spin>
-      </div>
-    </div>
+    </Spin>
 
     <Modal
       :confirm-loading="saving"
@@ -384,17 +416,17 @@ onMounted(load);
           />
         </FormItem>
         <FormItem label="分类名称" name="name">
-          <Input v-model:value="formData.name" :maxlength="100" allow-clear />
+          <Input v-model:value="formData.name" allow-clear :maxlength="100" />
         </FormItem>
         <FormItem label="分类编码" name="code">
-          <Input v-model:value="formData.code" :maxlength="64" allow-clear />
+          <Input v-model:value="formData.code" allow-clear :maxlength="64" />
         </FormItem>
         <div class="grid grid-cols-1 gap-0 sm:grid-cols-2">
           <FormItem label="图标" name="icon">
             <Input
               v-model:value="formData.icon"
-              :maxlength="64"
               allow-clear
+              :maxlength="64"
               placeholder="如 lucide:folder"
             />
           </FormItem>
@@ -403,14 +435,14 @@ onMounted(load);
           </FormItem>
         </div>
         <FormItem label="排序" name="sort">
-          <InputNumber v-model:value="formData.sort" :min="0" class="w-full" />
+          <InputNumber v-model:value="formData.sort" class="w-full" :min="0" />
         </FormItem>
         <FormItem label="描述" name="description">
           <TextArea
             v-model:value="formData.description"
+            allow-clear
             :maxlength="500"
             :rows="3"
-            allow-clear
           />
         </FormItem>
       </Form>
