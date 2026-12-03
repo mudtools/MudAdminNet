@@ -20,16 +20,31 @@ vi.mock('antdv-next', async () => {
         'value',
       ],
       emits: ['update:value'],
-      setup(props: any, { emit }: any) {
+      setup(props: any, { emit, slots }: any) {
         return () =>
-          h(
-            'button',
-            {
-              class: 'tree-select-stub',
-              onClick: () => emit('update:value', '2'),
-            },
-            String(props.placeholder ?? ''),
-          );
+          h('div', { class: 'tree-select-stub' }, [
+            h(
+              'button',
+              {
+                class: 'tree-select-trigger',
+                onClick: () => emit('update:value', '2'),
+              },
+              String(props.placeholder ?? ''),
+            ),
+            h(
+              'ul',
+              { class: 'tree-nodes' },
+              (props.treeData ?? []).map((node: any) =>
+                h(
+                  'li',
+                  { class: 'tree-node' },
+                  slots.treeTitleRender
+                    ? slots.treeTitleRender(node)
+                    : node.label,
+                ),
+              ),
+            ),
+          ]);
       },
     },
   };
@@ -40,10 +55,12 @@ function category(
   parentId: string,
   name: string,
   sort = 1,
+  icon?: string,
 ): DocumentCategory {
   return {
     children: [],
     code: `CODE_${id}`,
+    icon,
     id,
     isSystem: true,
     name,
@@ -55,10 +72,10 @@ function category(
 
 const tree: DocumentCategory[] = [
   {
-    ...category('1', '0', '办公文档'),
-    children: [category('2', '1', 'Word')],
+    ...category('1', '0', '办公文档', 1, 'mdi:briefcase-outline'),
+    children: [category('2', '1', 'Word', 1, 'mdi:file-word-outline')],
   },
-  category('3', '0', '图片', 2),
+  category('3', '0', '图片', 2, 'mdi:image-outline'),
 ];
 
 function treeDataOf(wrapper: ReturnType<typeof mount>) {
@@ -68,13 +85,14 @@ function treeDataOf(wrapper: ReturnType<typeof mount>) {
 }
 
 describe('文档分类选择器', () => {
-  it('filter 模式追加「全部分类」兜底项', () => {
+  it('filter 模式追加带图标的「全部分类」兜底项', () => {
     const wrapper = mount(DocumentCategorySelect, {
       props: { categories: tree, mode: 'filter' },
     });
     const treeData = treeDataOf(wrapper);
 
     expect(treeData[0]).toMatchObject({
+      icon: 'mdi:folder-multiple-outline',
       label: '全部分类',
       value: 'ALL',
     });
@@ -92,6 +110,19 @@ describe('文档分类选择器', () => {
     expect(wrapper.text()).toContain('请选择分类');
   });
 
+  it('分类图标透传到树节点并渲染', () => {
+    const wrapper = mount(DocumentCategorySelect, {
+      props: { categories: tree },
+    });
+    const treeData = treeDataOf(wrapper);
+
+    expect(treeData[0]?.icon).toBe('mdi:briefcase-outline');
+    expect(treeData[0]?.children?.[0]?.icon).toBe('mdi:file-word-outline');
+    expect(treeData[1]?.icon).toBe('mdi:image-outline');
+    expect(wrapper.findAll('.tree-node')).toHaveLength(2);
+    expect(wrapper.find('.tree-node svg').exists()).toBe(true);
+  });
+
   it('excludeId 会剔除自身及整棵子树', () => {
     const wrapper = mount(DocumentCategorySelect, {
       props: { categories: tree, excludeId: '1' },
@@ -105,7 +136,7 @@ describe('文档分类选择器', () => {
       props: { categories: tree, value: '' },
     });
 
-    await wrapper.find('.tree-select-stub').trigger('click');
+    await wrapper.find('.tree-select-trigger').trigger('click');
 
     expect(wrapper.emitted('update:value')).toEqual([['2']]);
   });

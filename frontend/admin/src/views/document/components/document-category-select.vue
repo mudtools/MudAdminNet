@@ -8,6 +8,7 @@ import {
   categorySelectOptions,
   excludeCategorySubtree,
 } from '@/views/document/shared';
+import { IconifyIcon } from '@mud/ui/icons';
 import { TreeSelect } from 'antdv-next';
 
 defineOptions({ name: 'DocumentCategorySelect' });
@@ -43,11 +44,15 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:value': [value: string | undefined] }>();
 
+/** 「全部分类」固定图标；未配置图标的分类用文件夹兜底，保证下拉项左侧对齐 */
+const ALL_CATEGORY_ICON = 'mdi:folder-multiple-outline';
+const FALLBACK_CATEGORY_ICON = 'lucide:folder-open';
+
 const treeData = computed<CategorySelectOption[]>(() => {
   const tree = excludeCategorySubtree(props.categories, props.excludeId);
   const options = categorySelectOptions(tree);
   return props.mode === 'filter'
-    ? [{ label: '全部分类', value: 'ALL' }, ...options]
+    ? [{ icon: ALL_CATEGORY_ICON, label: '全部分类', value: 'ALL' }, ...options]
     : options;
 });
 
@@ -68,5 +73,15 @@ const resolvedPlaceholder = computed(
     tree-default-expand-all
     :value="value"
     @update:value="emit('update:value', $event)"
-  />
+  >
+    <template #treeTitleRender="{ icon, label }">
+      <span class="inline-flex items-center gap-2">
+        <IconifyIcon
+          class="text-muted-foreground size-4 shrink-0"
+          :icon="icon || FALLBACK_CATEGORY_ICON"
+        />
+        <span>{{ label }}</span>
+      </span>
+    </template>
+  </TreeSelect>
 </template>

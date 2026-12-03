@@ -175,6 +175,8 @@ export function flattenCategories(
 
 export interface CategorySelectOption {
   children?: CategorySelectOption[];
+  /** 分类图标（iconify 名，形如 mdi:file-word-outline） */
+  icon?: null | string;
   label: string;
   value: string;
 }
@@ -207,6 +209,7 @@ export function categorySelectOptions(
     children: category.children?.length
       ? categorySelectOptions(category.children)
       : undefined,
+    icon: category.icon ?? null,
     label: category.name,
     value: String(category.id),
   }));
