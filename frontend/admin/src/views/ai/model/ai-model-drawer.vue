@@ -655,7 +655,7 @@ async function handleClosed() {
           />
         </FormItem>
         <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-          上下文条数 0 表示继承全局 Ai:MaxMessages；非 0 时只能更小
+          上下文条数 0 表示只使用智能体编排预算；非 0 时与编排预算取较小值
         </div>
         <FormItem label="模型指令" name="systemPrompt">
           <TextArea
@@ -663,7 +663,7 @@ async function handleClosed() {
             allow-clear
             class="w-full"
             :rows="3"
-            placeholder="留空则继承全局 Ai:SystemPrompt"
+            placeholder="兜底指令：仅当智能体冻结提示词为空时生效"
           />
         </FormItem>
         <FormItem label="工具调用" name="supportsTools">

@@ -47,7 +47,7 @@ public static class AiServiceCollectionExtensions
         services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
         // E-5 上下文摘要器（内部调用：不走配额、不写用量）
         services.AddScoped<IAiContextSummarizer, AiContextSummarizer>();
-        // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:{userId}:{sessionId} 快照）
+        // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享同一用户会话历史与配额）
         services.AddScoped<MafAiChatClient>();
         services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<MafAiChatClient>());
         services.AddScoped<IAiChatStreamClient>(provider => provider.GetRequiredService<MafAiChatClient>());

@@ -45,12 +45,13 @@ public sealed class AiUsageStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task 记录用量后应能按用户与模型统计今日次数()
+    public async Task 配额计数只统计成功调用()
     {
         await _store.RecordAsync(Entry(7, "deepseek-chat", success: true));
         await _store.RecordAsync(Entry(7, "deepseek-chat", success: false));
 
-        Assert.Equal(2, await _store.CountTodayAsync(7, "deepseek-chat"));
+        // 失败调用的 Redis 预扣已在调用方归还，DB 兜底计数不能把失败行算进配额
+        Assert.Equal(1, await _store.CountTodayAsync(7, "deepseek-chat"));
     }
 
     [Fact]

@@ -96,6 +96,11 @@ public class AiTests
             ToolCounts.Add(options?.Tools?.Count ?? 0);
             StreamCalls.Add(messages.ToList());
             await Task.Yield();
+            if (CancelBeforeFirstChunkTimes > 0)
+            {
+                CancelBeforeFirstChunkTimes--;
+                throw new OperationCanceledException("首帧前上游超时");
+            }
             if (CancelBeforeFirstChunk)
             {
                 throw new OperationCanceledException("首帧前取消");
@@ -133,6 +138,9 @@ public class AiTests
 
         /// <summary>首个增量前取消：验证预扣归还与首帧枚举器清理</summary>
         public bool CancelBeforeFirstChunk { get; set; }
+
+        /// <summary>前 N 次"首帧前 OCE"（ct 未取消，模拟上游超时）：验证仍会走单层降级</summary>
+        public int CancelBeforeFirstChunkTimes { get; set; }
 
         /// <summary>还有多少次调用要在"产出任何内容之前"失败（降级链测试用；每次失败自减）</summary>
         public int FailuresRemaining { get; set; }
@@ -1150,14 +1158,71 @@ public class AiTests
     }
 
     [Fact]
-    public async Task 模型级指令应优先于全局指令()
+    public async Task 发布快照提示词应优先于模型级与全局指令()
     {
         var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(prompt: "快照指令"));
 
-        await Client(chat, model: Model(systemPrompt: "模型级指令"))
+        await Client(chat, model: Model(systemPrompt: "模型级指令"), agentReader: reader)
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Equal("快照指令", chat.Instructions[0]);
+    }
+
+    [Fact]
+    public async Task 快照提示词为空时应回退模型级指令()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(prompt: ""));
+
+        await Client(chat, model: Model(systemPrompt: "模型级指令"), agentReader: reader)
             .ChatAsync(Request(null, "你好"));
 
         Assert.Equal("模型级指令", chat.Instructions[0]);
+    }
+
+    [Fact]
+    public async Task 快照与模型级指令都为空时应回退全局指令()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(prompt: ""));
+
+        await Client(chat, model: Model(), systemPrompt: "全局指令", agentReader: reader)
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Equal("全局指令", chat.Instructions[0]);
+    }
+
+    [Fact]
+    public async Task 模型级上下文上限应进一步收紧历史条数()
+    {
+        var store = new FakeSessionStore();
+        var session = store.Seed("max-ctx");
+        session.Messages.AddRange(
+        [
+            new AiChatHistoryMessage("user", "第一问"),
+            new AiChatHistoryMessage("assistant", "第一答"),
+            new AiChatHistoryMessage("user", "第二问"),
+            new AiChatHistoryMessage("assistant", "第二答"),
+            new AiChatHistoryMessage("user", "第三问"),
+            new AiChatHistoryMessage("assistant", "第三答")
+        ]);
+
+        var chat = new RecordingChatClient();
+        await Client(chat, store, model: Model(maxContextMessages: 2))
+            .ChatAsync(Request("max-ctx", "第四问"));
+
+        // min(编排预算 20, 模型级 2) / 2 = 1 轮 → 仅带最近 2 条历史 + 本轮问题
+        Assert.Equal(3, chat.Calls[0].Count);
+        Assert.Equal("第三问", chat.Calls[0][0].Text);
+        Assert.Equal("第三答", chat.Calls[0][1].Text);
+        Assert.Equal("第四问", chat.Calls[0][2].Text);
     }
 
     [Fact]
@@ -1566,6 +1631,32 @@ public class AiTests
         Assert.Single(chat.StreamCalls);
         Assert.Equal("test-model", Assert.Single(quota.Released).ModelKey);
         Assert.False(Assert.Single(usage.Entries).Success);
+    }
+
+    [Fact]
+    public async Task E7_流式首帧前上游超时应降级重投()
+    {
+        // 上游超时表现为 TaskCanceledException（ct 未取消）：必须与连接/5xx 同类，首帧前可降级
+        var chat = new RecordingChatClient { CancelBeforeFirstChunkTimes = 1 };
+        var registry = new StubModelRegistry(Model(fallbackModelKey: "fallback-model"))
+        {
+            Fallback = Model(modelKey: "fallback-model")
+        };
+        var usage = new FakeUsageStore();
+        var chunks = new List<AiChatStreamChunk>();
+
+        await foreach (var chunk in Client(chat, registry: registry, usageStore: usage)
+                           .ChatStreamAsync(Request(null, "你好")))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.Equal(2, chat.StreamCalls.Count);
+        Assert.Equal("fallback-model", chunks[0].ModelKey);
+        Assert.Equal("test-model", chunks[0].DegradedFrom);
+        var entry = Assert.Single(usage.Entries);
+        Assert.Equal("fallback-model", entry.ModelKey);
+        Assert.True(entry.Success);
     }
 
     [Fact]
