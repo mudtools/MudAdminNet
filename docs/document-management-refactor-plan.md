@@ -1,591 +1,620 @@
 # 文档管理功能重构方案（PRD + 系统架构设计）
 
-> 角色：产品经理 + 系统架构师
-> 依据：`images/文档原型设计/` 下 11 张原型图（文档列表 ×2、分类管理、新建分类、标签管理、新增标签、回收站、权限管理、配置权限、分享管理、统计报表）
-> 基线代码：当前 `MudAdmin.Net`（.NET 10 + DDD/CQRS + FreeSql + Vben/antdv-next）
-> 结论先行：**新增独立纵向切片模块 `MudAdmin.Modules.DocumentLibrary`（文档中心），以 OSS 为唯一二进制存储、以既有权限/种子/前端范式落地；AiKnowledge 通过「导入知识库」按需接入文档（不做存量迁移）；Office 文档采用纯前端开源组件直接渲染，不依赖服务端转换。**
+> 适用基线：当前 `MudAdmin.Net`（.NET 10 + DDD/CQRS + FreeSql + Vue 3/Vben/antdv-next）
+> 需求依据：`images/文档原型设计/` 下 11 张原型图
+> 交付约束：项目未发布，按最终态一步到位实施；不设计存量迁移、兼容开关、双写或回滚通道。
 
 ---
 
-## 1. 背景与目标
+## 1. 背景、目标与边界
 
-### 1.1 背景
-原型呈现的是一个**企业级文档中心**：文档列表（卡片/列表双视图）、树形分类、标签、回收站、文档级权限（用户/部门/角色 × 查看/下载/编辑/删除/分享）、分享管理（分享码/提取码/有效期/访问次数）、统计报表。
+### 1.1 问题真实性
 
-而当前项目**没有独立文档中心**，与"文档"相关的能力分散在三处：
+原型要求的是企业级文档中心：文档列表（卡片/列表双视图）、树形分类、标签、回收站、文档级权限、分享和统计报表。当前仓库没有独立文档业务模块，相关能力分散在：
 
-| 现有资产 | 位置 | 能力 | 局限 |
+| 现有资产 | 当前位置 | 可复用能力 | 不能直接承担的事项 |
 | --- | --- | --- | --- |
-| 知识库文档 | `backend/modules/MudAdmin.Modules.AiKnowledge` | 知识库→知识文档上传、抽取、分段、向量化、引用 | 仅服务于 RAG；只有"知识库/文档"两级；无分类树、标签、回收站、文档级 ACL、分享、统计 |
-| 文件管理 | `frontend/admin/src/views/system/oss`、`SysOss`(`sys_oss`) | 通用对象存储上传/下载/列表 | 纯文件托管，无业务元数据/权限/分类/分享 |
-| 文档能力适配器 | `backend/framework/MudAdmin.Documents` | Excel 导入导出、PDF 导出、打印渲染 `IDocumentRenderer`、文本抽取 `IDocumentTextExtractor` | 是"能力"而非"业务"，无文档实体/生命周期 |
+| 知识库文档 | `backend/modules/MudAdmin.Modules.AiKnowledge` | OSS 上传、文本抽取、分段、向量化、知识文档状态机 | 文档分类树、标签、回收站、文档 ACL、分享、经营统计 |
+| OSS 文件管理 | `system/oss`、`sys_oss` | 对象存储、上传/下载、配置解析 | 业务元数据、文档生命周期、权限与分享 |
+| 文档能力适配器 | `framework/MudAdmin.Documents` | Excel/PDF/打印渲染、文本抽取 | 文档业务实体与用例编排 |
 
-### 1.2 目标
-1. **产品目标**：交付与原型一致的文档中心，覆盖文档全生命周期（上传 → 分类/标签 → 预览/下载 → 权限/分享 → 回收站 → 统计）。
-2. **架构目标**：
-   - 文档二进制**只存 OSS 一份**（`oss_id` 引用），杜绝字节重复存储；
-   - 权限**两级治理**：功能权限（菜单按钮码）+ 数据权限（部门子树兜底 + 文档级 ACL）；
-   - 遵循既有模块范式（纵向切片、CQRS、事务、审计、种子、门禁），**不引入第二套上传管道**；
-   - 与 AiKnowledge **解耦并打通**，避免"知识库文档 / 文档中心文档"两套并存。
-3. **非目标（本期不做）**：在线协同编辑、文档版本历史（原型未体现，列入 P2）、全文检索（P2）、OA 审批流（复用工作流另行立项）。
+因此，新增独立文档业务模块是必要的，但必须复用既有 OSS、权限、审计、种子和前端范式，不能形成第二套文件上传或权限体系。
 
-### 1.3 名词
-- **文档（Document）**：业务文档实体，持有元数据 + `oss_id` 引用，是权限/分享/回收站的主体。
-- **分类（Category）**：树形多级分类，文档归属唯一分类。
-- **标签（Tag）**：多对多，文档可打多个标签。
-- **ACL（文档级权限）**：按 用户/部门/角色 授予 查看/下载/编辑/删除/分享 五类动作。
-- **分享（Share）**：对外可访问的分享码/链接，带可选提取码与有效期。
+### 1.2 产品目标
+
+1. 交付与原型一致的 7 个管理页面，打通“上传 → 分类/标签 → 预览/下载 → 权限/分享 → 回收站 → 统计”闭环。
+2. 文档二进制只保存一份，统一由 OSS 托管；文档表只保存元数据与 `oss_id` 引用。
+3. 功能权限与数据权限叠加，文档级 ACL 作为显式授权通道，所有读写操作防止 IDOR。
+4. 分享支持匿名访问，但分享码高熵、提取码不进 URL、端点限流、访问可审计、可随时取消。
+5. Office 文档采用纯前端开源渲染，不引入服务端转换集群。
+
+### 1.3 非目标
+
+- 在线协同编辑、文档版本历史、全文检索、OA 审批流。
+- 服务端 Office → PDF 转换、LibreOffice/OnlyOffice 部署。
+- 存量知识库数据迁移、历史 OSS 回填、旧接口兼容。
+- 缩略图生成、标签冗余计数、分享过期状态 Job 等无闭环设计。
+
+### 1.4 边界定义
+
+- **文档中心**：企业正式文档的唯一管理入口，负责元数据、分类、标签、权限、分享、回收站和统计。
+- **AiKnowledge**：负责 RAG 索引与检索；通过 Contracts 导入文档中心文档，不直写文档表。知识库页面可保留轻量、临时的知识素材上传，但该类数据不进入文档中心管理面，也不承诺与企业正式文档同生命周期。
+- **OSS**：唯一二进制存储；`system/oss` 仍是底层文件管理入口，文档中心不复刻上传实现。
 
 ---
 
-## 2. 原型解读（功能地图）
+## 2. 原型功能地图
 
-```
+```text
 文档管理（一级目录 /document）
-├─ 文档列表     /document/list       卡片 + 列表双视图，左分类树 + 顶部筛选 + 批量操作
-├─ 分类管理     /document/category    树形表格，多级分类，新增/编辑/删除
-├─ 标签管理     /document/tag         标签 CRUD，颜色，使用次数
-├─ 回收站       /document/recycle     恢复 / 彻底删除 / 批量
-├─ 权限管理     /document/permission  文档维度列表 → 设置权限（ACL 矩阵弹窗）
-├─ 分享管理     /document/share       分享码/链接/密码/有效期/访问次数/取消
-└─ 统计报表     /document/report      6 指标卡 + 类型环形图 + 分类柱状图 + 明细表
+├─ 文档列表     /document/list       卡片 + 列表双视图、分类树、筛选、批量操作
+├─ 分类管理     /document/category    树形表格、多级分类、新增/编辑/删除
+├─ 标签管理     /document/tag         标签 CRUD、颜色、使用数量
+├─ 回收站       /document/recycle     恢复、彻底删除、批量操作
+├─ 权限管理     /document/permission  文档列表 → ACL 矩阵弹窗
+├─ 分享管理     /document/share       分享码、链接、提取码、有效期、访问次数、取消/删除
+└─ 统计报表     /document/report      指标卡、类型/分类图表、明细表
 ```
 
-各页面关键元素（已核对原型）：
-
-| 页面 | 核心字段/控件 |
+| 页面 | 关键字段与动作 |
 | --- | --- |
-| 文档列表 | 关键字（文档名称）、标签筛选、视图切换（卡片/列表）、上传、新建分类、批量删除/下载/分享/转移；卡片含缩略图、类型·大小、状态、分类、标签、编号、上传人、日期、行操作（预览/下载/分享/权限/删除）；列表表格列：序号/缩略图/名称/编号/状态/大小/分类/标签/创建人/操作 |
-| 分类管理 | 树形表格列：分类名称/编码/颜色/排序/描述/修改记录；查询、重置、新增分类、全部展开/折叠；内置分类：全部文档(ALL)、办公文档(OFFICE→Word/Excel/PPT)、图片资料(IMAGE)、PDF、压缩文件(ARCHIVE)、影音(MEDIA)、其他(OTHER) |
-| 新建分类 | 上级分类、分类名称(*)、分类编码、图标、排序(默认100)、分类颜色(选择器+预览)、描述 |
-| 标签管理 | 标签名称、标签颜色、使用次数、修改记录；新增标签含名称(*，≤64)/颜色 |
-| 回收站 | 规则提示条；列：名称/编号/大小/分类/创建人/删除时间/操作；预览/下载/恢复/彻底删除；批量恢复/批量彻底删除 |
-| 权限管理 | 文档维度列表（文档名称/编号/分类/创建人/创建时间）→「设置权限」 |
-| 配置权限 | 授权对象（用户/部门/角色单选）+ 选择对象；权限矩阵（对象类型/对象名称/查看/下载/编辑/删除/分享/移除）；全部权限；保存/取消 |
-| 分享管理 | 分享码查询；列：文件名称/文档编号/分类/分享人/分享码/分享链接(复制)/密码/访问次数/过期时间/状态/操作（取消/删除） |
-| 统计报表 | 6 指标卡（文档总数、总大小、今日上传、今日访问、分享数量、回收站）；按类型环形图、按分类柱状图；类型/分类明细表 |
+| 文档列表 | 关键字、标签、分类、状态筛选；卡片/列表切换；上传、新建分类；批量删除、下载、分享、转移；行操作：预览、下载、发布/归档、分享、权限、删除 |
+| 分类管理 | 名称、编码、颜色、图标、排序、描述、修改记录；全部展开/折叠；内置分类只读 |
+| 新建/编辑分类 | 上级分类、名称、编码、图标、排序、颜色、描述 |
+| 标签管理 | 名称、颜色、使用数量、修改记录；使用数量由绑定关系实时汇总 |
+| 回收站 | 名称、编号、大小、分类、创建人、删除时间；预览、下载、恢复、彻底删除；批量恢复/彻底删除 |
+| 权限管理 | 文档维度列表 → 设置权限；主体为用户/部门/角色；动作为查看、下载、编辑、删除、分享 |
+| 分享管理 | 分享码查询；文档、分类、分享人、分享码、链接、提取码、访问次数、过期时间、状态、取消/删除 |
+| 统计报表 | 文档总数、总大小、今日上传、今日访问、有效分享、回收站数量；类型环形图、分类柱状图、两类明细表 |
+
+原型修正直接纳入实现：面包屑不重复；批量按钮按选中数禁用；权限弹窗显示文档名；分享码脱敏并增加状态列；统计使用整数刻度；示例数据不得出现类型/日期错配。
 
 ---
 
-## 3. 产品方案
+## 3. 多维评审结论与最终处置
 
-### 3.1 信息架构与菜单
-一级目录「文档管理」挂 7 个菜单；沿用既有 `sys_menu` 驱动（种子定义于 C# `MenuSeed`），前端路由与组件路径如下：
+| 视角 | 核验结论 | 最终处置 |
+| --- | --- | --- |
+| 产品经理 | 文档中心需求真实，原型主链路完整；但可见范围、缩略图、分享过期 Job 等设计没有对应业务闭环 | 删除无消费者字段/Job；补发布、归档、分享状态实时计算、统计权限口径和回收站提示 |
+| 系统架构师 | 模块化、CQRS、OSS 复用方向正确；原方案让模块反向依赖 `MudAdmin.Application`，且预览/下载同端点与独立权限矛盾 | Contracts 定义文件端口，`MudAdmin.Application` 实现；模块只依赖 Contracts/SharedKernel/Infrastructure.Abstractions；预览、下载拆端点拆权限 |
+| 高级程序员 | `visibility`、`thumbnail_oss_id`、`use_count`、`Expired` 状态、过期 Job、无消费者配置均为冗余或易漂移设计 | 全部删除；分类树按全量分类内存建树；标签数量 SQL 汇总；分享过期由时间实时推导；配置只保留真实消费者 |
+| 质量保障 | 原测试方案只有原则，没有覆盖匿名分享、IDOR、并发、OSS 一致性、Job 和前端渲染 | 增加领域单测、应用用例测试、离线集成测试、契约/权限目录校验、前端组件测试与浏览器验收矩阵 |
 
-| 菜单 | 路由 | 组件路径 | 权限码（菜单 C 型，须与列表端点一致） |
-| --- | --- | --- | --- |
-| 文档管理（目录） | - | - | - |
-| 文档列表 | `document/list` | `document/list/index` | `document:list` |
-| 分类管理 | `document/category` | `document/category/index` | `document:category:list` |
-| 标签管理 | `document/tag` | `document/tag/index` | `document:tag:list` |
-| 回收站 | `document/recycle` | `document/recycle/index` | `document:recycle:list` |
-| 权限管理 | `document/permission` | `document/permission/index` | `document:permission:list` |
-| 分享管理 | `document/share` | `document/share/index` | `document:share:list` |
-| 统计报表 | `document/report` | `document/report/index` | `document:report:view` |
+### 3.1 关键规则定稿
 
-### 3.2 功能清单与业务规则
-
-**（1）文档列表 / 上传**
-- 列表：`keyword`（名称/编号模糊）、`categoryId`（含子树）、`tagIds`、`status` 过滤；双视图共用同一分页接口，前端仅切换渲染方式。
-- 上传：单文件经 `/document/upload`（multipart），落 OSS 得 `oss_id`，生成业务编号；支持批量上传。默认状态 `草稿`（与原型一致），可编辑元数据。
-- 预览/下载：鉴权通过后返回流或临时 URL；敏感动作写访问日志。
-- 批量：删除（进回收站）、下载（打包 zip）、分享（批量建分享）、转移（改分类）。
-- 列表可见性 = 部门数据权限子树 ∪ 本人创建 ∪ ACL 显式授权 ∪ 公开（见 §4.5）。
-
-**（2）分类管理**
-- 树形多级；字段：上级、名称、编码（唯一）、颜色、图标、排序、描述。
-- 规则：有子分类或含文档的分类禁止删除（或删除时二次确认级联策略）；编码唯一；内置分类不可删（`is_system=1`）；排序同级唯一可选。
-- 提供默认分类种子（全部文档/办公文档/图片/PDF/压缩/影音/其他）。
-
-**（3）标签管理**
-- CRUD，名称唯一（或同租户唯一）；颜色十六进制；`use_count` 由绑定关系维护（删除文档/解绑时回减）。
-- 新增标签校验：非空、≤64、重名拒绝。
-
-**（4）回收站**
-- 文档删除 = 逻辑删除（`del_flag=1` + `deleted_by/deleted_time`），列表默认排除。
-- 恢复 = 还原 `del_flag=0`；彻底删除 = 删 OSS 对象 + 物理删记录（含分段/绑定/ACL/分享级联）。
-- 自动清理：保留 `RecycleRetentionDays`（默认 30 天）后由 Job 彻底删除；原型提示条补充"到期自动清理"文案。
-
-**（5）权限管理（文档级 ACL）**
-- 入口：文档维度列表 → 对某文档「设置权限」。
-- 权限项：查看 / 下载 / 编辑 / 删除 / 分享（注意：**"删除"是权限项，操作列动作应叫"移除"以消除歧义**，见 §9）。
-- 主体：用户 / 部门 / 角色；支持批量选择对象、行/列全选。
-- 生效规则：超管全通；拥有者全通；显式 ACL 授权；未命中则退回部门数据权限兜底。
-- 建议补充原型缺失项（列为 P1 可选）：**可见范围（公开/内部/指定）**、**授权有效期 `expires_at`**；架构上表结构预留字段。
-
-**（6）分享管理**
-- 生成分享码（16 位短码）+ 可选提取码；分享链接 `https://<host>/#/s/{code}`；有效期（默认 7 天，可配置）。
-- 访问：公开端点校验 code/提取码/过期/状态，命中则计数 +1 并返回文件访问；**分享是独立授权通道**（不依赖登录，但受文档 ACL 的"分享"授权约束创建）。
-- 状态：分享中 / 已取消 / 已过期；操作：取消（幂等置状态）/ 删除。
-- 安全：分享码与提取码脱敏展示；访问加限流；记录访问 IP/UA。
-
-**（7）统计报表**
-- 指标卡：文档总数、总大小、今日上传、今日访问（预览+下载+分享访问）、分享数量（有效）、回收站数量。
-- 图表：按文件类型分布（环形）、按分类分布（柱状）。
-- 明细表：类型维度、分类维度的数量与大小。
-- 增强（P1）：**时间范围筛选**、环比趋势、导出。
-
-### 3.3 状态与生命周期
-- 文档状态：`草稿(Draft)` → `已发布(Published)`（可选）→ `归档(Archived)`（P2）；删除走 `del_flag`。
-- 索引/预览状态（若接入 AiKnowledge）：`待处理/处理中/已就绪/失败`，复用 AiKnowledge 的状态机思路。
-- 分享状态：`Active / Cancelled / Expired`。
+1. **状态闭环**：文档状态为 `Draft → Published ↔ Archived`；上传默认 `Draft`，提供发布、归档、重新发布动作。删除进入回收站，恢复后回到删除前状态。
+2. **权限为加法模型**：超管、所有者全通；显式 ACL 授予动作权限；未命中时按归属部门的数据权限兜底查看/下载。没有拒绝规则，也不存在 `visibility` 字段。
+3. **预览与下载分离**：`/preview` 需要查看权限并内联返回；`/download` 需要下载权限并以附件返回。前端预览调用 `/preview`，不得借用下载权限。
+4. **分享安全**：分享码为 128-bit 随机值（Base64Url 22 位）；提取码仅通过 POST Body 提交并哈希存储；匿名端点只暴露分享码，不暴露密码、OSS ID 或内部路径。
+5. **分享状态**：只持久化 `Active/Cancelled`；是否过期由 `expire_time` 与当前时间实时判断，不运行过期 Job。
+6. **分类根**：`ALL` 是前端虚拟根，不落库；内置分类不可删除、不可换父。自定义分类禁止成环，最大深度 8 层；有子分类或文档时禁止删除。
+7. **标签数量**：不在标签表存 `use_count`，查询时从绑定表实时汇总。
+8. **OSS 一致性**：上传采用“先写 OSS、再落库、失败补偿删除”；彻底删除采用“事务内删业务数据 + Outbox 事件，提交后幂等删除 OSS”。
+9. **统计口径**：统计必须复用文档列表的可见性条件；文档总数、总大小、今日上传均排除回收站；回收站数量单独统计；今日访问按 `document_access_log` 行数计算，不去重；有效分享为未取消、未过期且未达访问上限的分享；所有时间区间为半开区间 `[from, to)`，“今日”固定按 UTC+8 自然日计算；访问次数包含预览、下载和分享内容访问。
+10. **不做兼容**：不迁移存量知识库文档，不增加 AiBridge 开关，不保留旧上传入口的兼容分支。
 
 ---
 
-## 4. 系统架构方案
+## 4. 系统架构
 
-### 4.1 模块划分与命名
-- 新增纵向切片模块：**`backend/modules/MudAdmin.Modules.DocumentLibrary`**（对外称"文档中心/Document Library"）。
-  - 命名刻意避开框架适配器 `MudAdmin.Documents` 与实体 `Document` 的重名，满足"模块名不得与模块内实体类名同名"约束。
-- 目录范式（与 `MudAdmin.Modules.AiKnowledge` 对齐）：
-  ```
-  MudAdmin.Modules.DocumentLibrary/
-  ├─ Domain/            Document、DocumentCategory、DocumentTag、DocumentShare、DocumentPermission、DocumentAccessLog、DocumentStatus
-  ├─ Application/
-  │  ├─ Commands.cs     (分文件：Document/Category/Tag/Share/Permission)
-  │  ├─ Queries.cs
-  │  ├─ Validators.cs
-  │  └─ Ports/          IDocumentRepository、IDocumentAccessChecker、IDocumentFileStore(? 用 Contracts 端口)
-  ├─ Persistence/       Repository + IEntityMappingContributor
-  ├─ ReadModels/        QueryHandlers（FreeSql ISelect → DTO）
-  ├─ Jobs/              RecycleCleanupJob、ShareExpireJob、AccessLogCleanJob
-  ├─ Notifications/     （可选：DocumentShared 集成事件，通知/审计）
-  ├─ Controllers/       DocumentController、DocumentCategoryController、...、DocumentShareController(匿名访问)
-  ├─ Dtos/              Vo/Bo/Mapping
-  └─ DocumentLibraryModule.cs  (Assembly + AddMudAdminDocumentLibraryModule)
-  ```
-- 宿主接线三处：`MudAdmin.Api.csproj` ProjectReference、模块清单 `moduleAssemblies`、`AddMudAdminDocumentLibraryModule`（Api 另 `AddApplicationPart`）。
-- 依赖面：仅允许引用 `SharedKernel` / `Api.Contracts` / `Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 门禁）。
+### 4.1 模块与依赖
 
-### 4.2 领域模型与表设计（FreeSql CodeFirst，显式映射）
+新增纵向切片模块 `backend/modules/MudAdmin.Modules.DocumentLibrary`，对外称“文档中心”。
 
-> 所有实体继承 `AuditableEntity`（含 `CreateDept/CreateBy/CreateTime/UpdateBy/UpdateTime`）；需乐观锁的继承 `ConcurrencyEntity`（`Version`）；需软删的继承 `LogicalDeleteEntity`（`DelFlag`）。雪花主键、审计字段由 AOP 统一处理。
+```text
+MudAdmin.Modules.DocumentLibrary/
+├─ Domain/                 Document、DocumentCategory、DocumentTag、DocumentShare、DocumentPermission、DocumentAccessLog
+├─ Application/            Commands、Queries、Validators、上传白名单策略与用例编排
+│  └─ Ports/               IDocumentRepository、IDocumentAccessChecker 等模块内端口
+├─ Persistence/            FreeSql 仓储、显式实体映射、DocumentAccessChecker、IDocumentKnowledgeImportGuard 实现
+├─ ReadModels/             IQueryHandler、投影 DTO
+├─ Controllers/            管理端与匿名分享端点
+├─ Dtos/                   Vo/Bo
+├─ Jobs/                   DocumentRecycleCleanupJob、DocumentAccessLogCleanupJob
+├─ Events/                 DocumentPurgedEvent 等 Outbox 事件与消费者
+├─ Install/                IInstallSeedContributor（菜单、按钮权限码、内置分类）
+└─ DocumentLibraryModule.cs
+```
 
-**`document`（文档主表 `Document : LogicalDeleteEntity, IAggregateRoot`）**
+依赖约束：
+
+- 模块只能引用 `MudAdmin.SharedKernel`、`MudAdmin.Api.Contracts`、`MudAdmin.Infrastructure.Abstractions` 及框架层抽象。
+- 模块不得引用 `MudAdmin.Application`、`MudAdmin.Domain`、适配器、组合根或其他业务模块。
+- `IDocumentFileStore` 定义在 `MudAdmin.Api.Contracts.Documents`；实现位于 `MudAdmin.Application/System/DocumentFileStore.cs`，内部复用 `SysOssUploader`。
+- 宿主 `MudAdmin.Api` 与 `MudAdmin.JobWorker` 完成 ProjectReference、模块清单、装配扩展注册；Api 另注册 `AddApplicationPart`。
+
+### 4.2 领域模型与表设计
+
+所有实体使用显式 FreeSql 映射；主键、审计字段、逻辑删除和乐观锁沿用项目基类。时间统一由 `TimeProvider` 提供，持久化为 UTC。
+
+#### `document`
 
 | 列 | 类型 | 说明 |
 | --- | --- | --- |
-| id | bigint PK | 雪花 |
-| name | varchar(255) | 文档名 |
-| code | varchar(64) | 业务编号（`DOC-{TYPE}-{yyyyMMdd}-{seq}`，唯一） |
-| category_id | bigint | 分类 |
-| oss_id | bigint | OSS 引用（唯一二进制来源） |
-| file_suffix | varchar(32) | 扩展名 |
-| content_type | varchar(150) | MIME |
-| file_size | bigint | 字节 |
-| thumbnail_oss_id | bigint null | 缩略图（图片/文档首屏） |
-| status | varchar(16) | Draft/Published/Archived |
-| owner_id | bigint | 上传人 |
-| owner_dept_id | bigint | 归属部门（数据权限用） |
-| visibility | tinyint | 0 私有 / 1 部门 / 2 公开（ACL 兜底扩展点） |
-| del_flag | char(1) | 逻辑删除（回收站） |
-| deleted_by | bigint null | 删除人 |
-| deleted_time | datetime null | 删除时间 |
-| create_* / update_* / version | - | 审计与 CAS |
+| `id` | bigint PK | 雪花 ID |
+| `name` | varchar(255) | 文档名称 |
+| `code` | varchar(64) | 业务编号，唯一 |
+| `category_id` | bigint | 分类 ID |
+| `oss_id` | bigint | OSS 对象 ID，唯一二进制来源 |
+| `file_suffix` | varchar(16) | 小写扩展名 |
+| `content_type` | varchar(150) | 服务端判定的安全 MIME |
+| `file_size` | bigint | 字节数 |
+| `status` | varchar(16) | `Draft/Published/Archived` |
+| `owner_id` | bigint | 上传人 |
+| `owner_dept_id` | bigint | 归属部门，用于数据权限兜底 |
+| `del_flag` | char(1) | 逻辑删除 |
+| `deleted_by` | bigint null | 删除人 |
+| `deleted_time` | datetime null | 删除时间 |
+| `create_* / update_* / version` | - | 审计与 CAS |
 
-索引：`uk_document_code(code)`、`idx_document_category(category_id)`、`idx_document_owner(owner_id)`、`idx_document_del(del_flag, deleted_time)`。
+索引：`uk_document_code(code)`、`idx_document_category(category_id)`、`idx_document_owner(owner_id)`、`idx_document_del(del_flag, deleted_time)`、`idx_document_status(status)`。
 
-**`document_category`（`DocumentCategory : ConcurrencyEntity`）**
+#### `document_category`
 
-| 列 | 类型 | 说明 |
-| --- | --- | --- |
-| id | bigint PK | |
-| parent_id | bigint | 0=根 |
-| name | varchar(100) | |
-| code | varchar(64) | 唯一 |
-| color | varchar(16) | 十六进制 |
-| icon | varchar(64) | 图标名 |
-| sort | int | 默认 100 |
-| description | varchar(500) | |
-| is_system | tinyint | 内置不可删 |
-| ancestors | varchar(500) | 祖先路径（便于子树查询，可选） |
+`id/parent_id/name/code/color/icon/sort/description/is_system/create_*/update_*/version`。
 
-索引：`uk_document_category_code(code)`、`idx_document_category_parent(parent_id)`。
+- `parent_id=0` 表示根下分类；`ALL` 不入表。
+- `code` 唯一；内置分类 `is_system=1`。
+- 分类树每次加载全量分类后内存构建；文档分类筛选先解析子树 ID，再分页查询。
+- 不保存 `ancestors`，避免移动分类时级联维护冗余路径。
 
-**`document_tag`（`DocumentTag : AuditableEntity`）**：`id/name(唯一,64)/color/use_count`。
-**`document_tag_binding`（绑定表）**：`document_id + tag_id` 唯一索引；用于多对多与 `use_count` 维护。
+#### `document_tag` 与 `document_tag_binding`
 
-**`document_permission`（ACL，`DocumentPermission : AuditableEntity`）**
+- `document_tag`：`id/name/color/create_*/update_*`，名称唯一。
+- `document_tag_binding`：`document_id + tag_id` 唯一索引。
+- 使用数量通过 `count(binding.document_id)` 实时汇总。
 
-| 列 | 说明 |
+#### `document_permission`
+
+`id/document_id/subject_type/subject_id/can_view/can_download/can_edit/can_delete/can_share/create_*/update_*`。
+
+- `subject_type`：`User/Dept/Role`。
+- 唯一索引：`(document_id, subject_type, subject_id)`。
+- 保存 ACL 采用整批覆盖，但必须在事务内校验文档存在、操作者具备授权管理权。
+
+#### `document_share`
+
+`id/document_id/share_code/password_hash/expire_time/visit_count/max_visit/cancelled_by/cancelled_time/create_*/update_*/version`。
+
+- `share_code` 唯一，128-bit 随机。
+- `password_hash` 可为空；使用项目现有密码哈希服务。
+- 不存 `Expired` 状态；`cancelled_*` 任一非空即为已取消，`expire_time <= now` 即为已过期。
+- `max_visit` 可为空；达到上限后拒绝访问。
+
+#### `document_access_log`
+
+`id/document_id/share_id(null)/user_id(null=匿名)/action/ip/user_agent/create_time`。
+
+- `action`：`Preview/Download/SharePreview/ShareDownload`。
+- 索引：`(create_time)`、`(document_id, action)`、`(share_id, create_time)`。
+
+### 4.3 CQRS 用例
+
+写命令统一标 `ITransactionalCommand`，仓储保存后调用 `AggregateEvents.MarkSaved`，更新使用 CAS。
+
+- 文档：`UploadDocumentCommand`、`UpdateDocumentCommand`、`PublishDocumentCommand`、`ArchiveDocumentCommand`、`MoveDocumentsCommand`、`DeleteDocumentsCommand`、`RestoreDocumentsCommand`、`PurgeDocumentsCommand`、`PurgeExpiredDocumentsCommand`。
+- 分类：`Create/Update/DeleteDocumentCategoryCommand`。
+- 标签：`Create/Update/DeleteDocumentTagCommand`。
+- 权限：`SetDocumentPermissionsCommand`。
+- 分享：`CreateDocumentShareCommand`、`CancelDocumentShareCommand`、`DeleteDocumentShareCommand`。
+- 内容读取：`ReadDocumentContentCommand`、`ReadDocumentShareContentCommand`、`ReadDocumentBatchCommand`；访问日志由读取用例在同一事务内写入。
+- 知识库导入：`ImportDocumentToKnowledgeCommand` 只发布集成事件；AiKnowledge 的 `ImportAiKnowledgeDocumentCommand` 在独立事务内消费。
+- 审计清理：`CleanupDocumentAccessLogsCommand`。
+
+读查询：
+
+- `GetDocumentPageQuery`、`GetDocumentQuery`、`GetCategoryTreeQuery`、`GetTagPageQuery`、`GetRecyclePageQuery`。
+- `GetPermissionPageQuery`、`GetDocumentPermissionsQuery`、`GetSharePageQuery`、`ResolveShareQuery`。
+- `GetDocumentOverviewQuery`、`GetDocumentByTypeQuery`、`GetDocumentByCategoryQuery`。
+
+领域不变量放在实体工厂/行为中；Handler 只负责权限校验、编排、事务和事件发布。
+
+### 4.4 OSS 文件端口
+
+```csharp
+public sealed record DocumentStoredFile(
+    long OssId,
+    string FileName,
+    string ContentType,
+    long Size,
+    Stream Content);
+
+public interface IDocumentFileStore
+{
+    Task<DocumentStoredFile> WriteAsync(
+        string originalName,
+        string contentType,
+        long length,
+        Stream content,
+        CancellationToken ct = default);
+
+    Task<DocumentStoredFile?> ReadAsync(long ossId, CancellationToken ct = default);
+
+    Task DeleteAsync(long ossId, CancellationToken ct = default);
+}
+```
+
+- `WriteAsync` 复用 `SysOssUploader.UploadAsync`，使用专用配置键 `document-library` 与 `private/document-library/` 对象前缀；未配置专用存储时回退本地私有目录。专用 S3 配置必须为私有桶，否则拒绝上传。
+- `ReadAsync` 通过现有 `IStoredFileReader` 读取字节并封装为可释放的 `MemoryStream`，调用方负责 `await using`。
+- `DeleteAsync` 必须幂等：对象不存在视为成功，并同步清理 `sys_oss` 记录与翻译缓存。
+- 上传落库失败时立即补偿删除；补偿失败记录包含 `oss_id` 的结构化错误日志。
+- 彻底删除在业务事务内发布 `DocumentPurgedEvent(ossId)`，Outbox 提交后由消费者删除 OSS；消费者按 `oss_id` 幂等重试。
+- 文档 API 永不返回 `sys_oss.Url`；本地静态文件中间件必须拒绝 `private/document-library/` 前缀，通用 OSS 列表、按 ID 查询、下载和预签名端点必须排除/拒绝该前缀。S3 专用桶必须禁用公共访问。
+
+### 4.5 权限模型
+
+#### 功能权限
+
+| 菜单/动作 | 权限码 |
 | --- | --- |
-| id / document_id | |
-| subject_type | User / Dept / Role |
-| subject_id | 对象 ID |
-| can_view / can_download / can_edit / can_delete / can_share | tinyint(1) |
-| expires_at | datetime null（有效期，预留） |
+| 文档列表 | `document:list` |
+| 上传/编辑/删除/预览/下载/分享/发布/归档 | `document:document:{upload,edit,remove,preview,download,share,publish,archive}` |
+| 分类 | `document:category:{list,add,edit,remove}` |
+| 标签 | `document:tag:{list,add,edit,remove}` |
+| 回收站 | `document:recycle:{list,restore,purge}` |
+| 权限 | `document:permission:{list,set}` |
+| 分享管理 | `document:share:{list,cancel,remove}` |
+| 统计 | `document:report:view` |
 
-唯一：`uk_doc_perm(document_id, subject_type, subject_id)`。
+所有业务 GET 与写操作按项目规范标注动作级 `[OperLog]`。
 
-**`document_share`（`DocumentShare : ConcurrencyEntity`）**：`id/document_id/share_code(唯一)/password_hash(null)/expire_time/visit_count/max_visit(null)/status(Active/Cancelled/Expired)/created_by/create_time`。
+#### 数据权限与 ACL
 
-**`document_access_log`（`DocumentAccessLog`，轻量审计，可定期清理）**：`id/document_id/user_id(null=匿名)/action(View/Preview/Download/ShareAccess)/ip/user_agent/create_time`。索引 `(create_time)`、`(document_id, action)`。
+统一鉴权入口为 `IDocumentAccessChecker.CheckAsync(user, documentId, action)`：
 
-> 与 `sys_oss` 关系：`document.oss_id → sys_oss.oss_id`。文档中心**不存字节**，彻底删除时联动删除 OSS 对象。
+1. 超管通过。
+2. 文档所有者通过。
+3. 显式 ACL 命中用户/部门/角色且对应动作开启，通过。
+4. 查看/下载未命中 ACL 时，使用 `ApplyDataPermissionAsync` 按 `owner_dept_id` 做部门子树兜底。
+5. 其他动作或未命中任何条件，抛 `NotPermissionException`。
 
-### 4.3 CQRS 用例清单（Mediator）
+ACL 不设授权有效期；权限变更在下一请求生效。设置 ACL 仅允许超管或文档所有者，且必须同时具备 `document:permission:set` 功能权限。保存时携带文档 `version`，在事务内校验版本并更新文档版本后整体替换 ACL 行，避免并发覆盖。发布与归档在 ACL 矩阵中没有独立列，按“编辑”动作判定（授予 `can_edit` 即可发布/归档），不额外引入无消费者的 ACL 列。
 
-- 写（标 `ITransactionalCommand`）：
-  - `UploadDocumentCommand`、`UpdateDocumentCommand`（改元数据/分类/标签）、`MoveDocumentsCommand`、`DeleteDocumentsCommand`（→回收站）、`RestoreDocumentsCommand`、`PurgeDocumentsCommand`；
-  - `Add/Update/DeleteDocumentCategoryCommand`；
-  - `Add/Update/DeleteDocumentTagCommand`；
-  - `SetDocumentPermissionsCommand`（整批覆盖 ACL）；
-  - `CreateDocumentShareCommand`、`CancelDocumentShareCommand`、`DeleteDocumentShareCommand`、`RecordShareAccessCommand`（原子 +1）；
-  - `RecordDocumentAccessCommand`（预览/下载访问日志，可异步）。
-- 读（`IQueryHandler` 实现于 `ReadModels/`）：
-  - `GetDocumentPageQuery`、`GetDocumentQuery`、`GetDocumentPreviewQuery`；
-  - `GetCategoryTreeQuery`、`GetTagPageQuery`；
-  - `GetRecyclePageQuery`；
-  - `GetPermissionPageQuery`、`GetDocumentPermissionsQuery`；
-  - `GetSharePageQuery`、`GetShareByCodeQuery`；
-  - `GetDocumentOverviewQuery`、`GetDocumentByTypeQuery`、`GetDocumentByCategoryQuery`。
-- 领域不变量写在工厂/行为（抛 `DomainException`→601）；Handler 仅编排，禁止逐字段装配。
+列表、详情、预览、下载、编辑、删除、分享、权限设置和统计必须使用同一可见性条件，避免“列表看不到但 ID 可猜”“统计泄露不可见文档”等问题。
 
-### 4.4 与 OSS 的集成（唯一上传管道）
-- 新增 Contracts 端口（零基础设施依赖）：`MudAdmin.Api.Contracts.Documents.IDocumentFileStore`
-  ```csharp
-  public sealed record DocumentStoredFile(long OssId, string FileName, string? ContentType, long Size);
-  public interface IDocumentFileStore {
-      Task<DocumentStoredFile> WriteAsync(string originalName, string? contentType, long length, Stream content, CancellationToken ct = default);
-      Task<DocumentStoredFile?> ReadAsync(long ossId, CancellationToken ct = default);
-      Task DeleteAsync(long ossId, CancellationToken ct = default);
-  }
-  ```
-- 实现放 `MudAdmin.Application/System/DocumentFileStore.cs`（与既有 `KnowledgeFileWriter` 同法），内部复用 `SysOssUploader.UploadAsync`（`IOssProviderResolver` + `ISysOssRepository`）。**不新建上传逻辑**。
-- 装配：`ApplicationExtensions` 注册 `IDocumentFileStore → DocumentFileStore`（Scoped）。
+### 4.6 关键流程
 
-### 4.5 权限模型（两层）
+#### 上传
 
-**功能权限（菜单按钮码）**：见 §3.1；写操作叠加 `[OperLog]`，GET 查询也需动作级 `[OperLog]`。
+1. 校验登录、功能权限、扩展名、MIME、大小。
+2. `IDocumentFileStore.WriteAsync` 写 OSS。
+3. 创建 `Document` 聚合，生成业务编号，保存审计与分类/标签绑定。
+4. 事务提交；失败则补偿删除 OSS。
 
-**数据权限（可见性）**：读模型/仓储查询统一叠加 `ApplyDataPermissionAsync(currentUser, dataScope, ...)`（`Infrastructure.Abstractions.Persistence.DataPermission`），得到部门子树可见集；再 OR 上 ACL/本人/公开：
+#### 预览/下载
 
-```
-可见条件 = ApplyDataPermission(owner_dept_id 在子树)
-        OR owner_id = 当前用户
-        OR exists(document_permission: 命中 当前用户/其部门/其角色 且 can_view=1 且未过期)
-        OR visibility = 公开
-```
+1. 分别校验 `preview` / `download` 功能权限与文档动作权限。
+2. 服务端按扩展名映射安全 MIME，不信任客户端 Content-Type。
+3. `/preview` 内联返回并设置 `X-Content-Type-Options: nosniff`；`/download` 以附件返回。
+4. 写访问日志后返回文件流。
 
-`IDocumentAccessChecker.CheckAsync(user, documentId, action)` 作为**唯一**鉴权入口：
-- `user.IsSuperAdmin` → 通过；
-- `document.owner_id == user.UserId` → 通过；
-- ACL 命中且对应 action=1 且未过期 → 通过；
-- 否则按部门数据权限兜底（查看/下载）；
-- 未命中 → `NotPermissionException`（防 IDOR）。
-- 下载/预览/编辑/删除/分享控制器**必须先过该 Checker**（对齐 `AiKnowledgeContentReader.GetForUserAsync` 的用法）。
+#### 匿名分享
 
-### 4.6 关键流程时序
+1. 分享链接只包含 22 位分享码：`/#/s/{code}`。
+2. 页面通过 `POST /document/public/share/resolve` 提交 `{code,password}` 获取分享元数据；分享设有提取码而未提交时，只回传 `requiresPassword` 信号与有效期（不含文件名/大小/后缀），页面据此展示提取码表单而不是报错；提交了错误提取码才返回“提取码错误”。
+3. 预览/下载通过 `POST /document/public/share/content` 提交 `{code,password,download}`，服务端校验取消、过期、访问上限后原子增加访问次数并写日志，再返回文件流。
+4. 两个匿名端点均加入认证白名单和限流策略；密码不出现在 URL、日志或分享管理列表明文中。
 
-1. **上传**：`POST /document/upload` → 校验大小/扩展名/配额 → `IDocumentFileStore.WriteAsync`（OSS）→ `Document.Create(...)` 生成编号 → 仓储保存（事务）→ 可选触发 `DocumentUploadedEvent`（缩略图/索引）。
-2. **预览/下载**：`GET /document/{id}/content` → `IDocumentAccessChecker(Download)` → OSS 读流 → `RecordDocumentAccess`。预览按 MIME 分流：图片/PDF 直读；Office 见 §7。
-3. **分享访问（匿名）**：`GET /document/share/visit/{code}` → 校验状态/过期/提取码 → `RecordShareAccessCommand` 原子 +1（`update ... set visit_count=visit_count+1`）→ 流式返回文件。端点列入认证白名单 + 限流。
-4. **回收站清理 Job**：`RecycleCleanupJob`（`MudAdminJob`）扫描 `del_flag=1 且 deleted_time < now-retention` → 物理删 OSS + 级联删记录；`ShareExpireJob` 将过期分享置 `Expired`。
+#### 回收站与彻底删除
 
-### 4.7 前端结构（admin）
-```
-frontend/admin/src/
-├─ api/document/            index.ts + model.d.ts（复用 @/api/common 的 PageQuery/PageResult）
-├─ views/document/
-│  ├─ list/index.vue        卡片/列表双视图 + 左分类树 + 工具栏（复用 Page/useAccess/Table）
-│  ├─ category/index.vue    树形表格（可参考现有 tree 组件）
-│  ├─ tag/index.vue
-│  ├─ recycle/index.vue
-│  ├─ permission/index.vue  + permission-modal.vue（ACL 矩阵）
-│  ├─ share/index.vue
-│  └─ report/index.vue      指标卡 + 图表（复用 dashboard/analytics 的 base-chart 能力）
-```
-- 统一 `runtime.http`，权限用 `hasAccessByCodes`；时间用 `formatDateTime`；`ID` 用 `@/api/common`。
-- 卡片/列表共用一套查询与选中状态；批量按钮按选中数联动禁用（修正原型"未选中仍可点"）。
-- 水印：全局敏感水印可按原型放在文档容器（可配置开关）。
+1. 删除为逻辑删除，保留删除前状态；普通预览、下载和批量下载默认只读取未删除文档。
+2. 回收站预览、下载使用独立端点，必须同时具备 `document:recycle:list` 与对应 `document:document:preview/download` 权限，并通过同一文档可见性规则校验。
+3. 恢复在事务内还原。
+4. 彻底删除在事务内先锁定文档行，再校验权限与知识库引用，随后删除文档、标签绑定、ACL、分享，并写入 `DocumentPurgedEvent` Outbox。
+5. 知识库导入消费也在事务内先锁定同一文档行；两者通过行锁串行化，确保“引用检查后、删除前”不会插入新引用。SQLite 测试/provider 路径使用事务内无字段变化 UPDATE 获取写锁，其他provider使用 `SELECT ... FOR UPDATE`。
+6. Outbox 消费者删除 OSS；失败重试且幂等。
+7. `RecycleCleanupJob` 按保留期批量调用彻底删除用例，不使用直接 SQL 跨模块删表。
 
-### 4.8 菜单与种子（遵循规范）
-- 模块实现 `IInstallSeedContributor`，菜单 ID 从 `1761400000000020000` 起；按钮码覆盖：`document:list`、`document:document:{upload,edit,remove,download,preview,share}`、`document:category:{list,add,edit,remove}`、`document:tag:{list,add,edit,remove}`、`document:recycle:{list,restore,purge}`、`document:permission:{list,set}`、`document:share:{list,cancel,remove}`、`document:report:view`。
-- 内置分类种子（ALL/OFFICE/IMAGE/PDF/ARCHIVE/MEDIA/OTHER + Word/Excel/PPT）走 `InstallSeedData` 或模块 `IInstallSeedContributor`（非演示数据、随安装落库）。
-- 字典（可选）：`doc_status`、`doc_share_status`，ID 段 `1761602000000000000` 起。
-- 门禁：`ArchTests.SeedDataArchitectureTests` 校验 ID 段与越界；`ConfigManifestArchitectureTests` 校验新增配置键。
+### 4.7 配置
 
-### 4.9 配置项（新增 `DocumentLibraryOptions`，同步 `config.manifest.json`）
-`MaxUploadBytes`、`AllowedExtensions`、`RecycleRetentionDays`（默认30）、`ShareDefaultExpireDays`（默认7）、`WatermarkEnabled`/`WatermarkText`、`ThumbnailMaxSize`、`OfficePreviewMode`。全部经 `IOptions<T>` 注入，禁止裸读配置。
+新增 `DocumentLibraryOptions`，全部经 `IOptions<T>` 注入，并同步 `backend/config.manifest.json`：
 
-### 4.10 OpenAPI / 契约
-- 新增 `document` 分组（`MudAdmin.Api/OpenApi/OpenApiGroupExtensions.cs`）或在 `resource` 分组下登记；每个新控制器必须落组，否则 `ContractTests` 分组覆盖用例红。
-- 契约门禁 `ContractTests`：允许新增 schema/权限目录条目，禁止变更既有；新增后按流程 `-UpdateBaseline` 审查提交。
+| 配置 | 默认值 | 消费者 |
+| --- | --- | --- |
+| `MaxUploadBytes` | 104857600（100 MiB） | 上传用例 |
+| `AllowedExtensions` | 文档、图片、PDF、压缩包、音视频等安全白名单 | 上传用例 |
+| `RecycleRetentionDays` | 30 | 回收站清理 Job |
+| `ShareDefaultExpireDays` | 7 | 创建分享用例 |
+| `AccessLogRetentionDays` | 90 | 访问日志清理 Job |
+| `OssConfigKey` | `document-library` | 文档专用 OSS 配置解析；缺省回退本地私有目录 |
+
+不增加 `ThumbnailMaxSize`、`OfficePreviewMode`、水印等无真实后端消费者的配置。
+
+### 4.8 菜单与种子
+
+- 模块实现 `IInstallSeedContributor`，菜单 ID 从 `1761400000000020000` 起，按钮码覆盖 §4.5。
+- 内置分类：`ALL` 仅前端虚拟根；落库分类为 `OFFICE`（子分类 `WORD/EXCEL/PPT`）、`IMAGE/PDF/ARCHIVE/MEDIA/OTHER`。
+- 内置分类属于安装种子，不是演示数据；运行期同步只缺补、不覆盖用户修改。
+- 状态字典如确需前端下拉复用，使用模块字典 ID 段并登记种子；否则由前端常量提供，避免无用途字典。
+
+### 4.9 OpenAPI 与契约
+
+- 新增 `document` OpenAPI 分组，所有新控制器必须登记。
+- 匿名分享端点放入独立 tag，并在契约测试中验证不要求认证。
+- `ContractTests` 允许新增 document schema、operation 和权限目录条目；不得修改既有 document 之外的操作。
+- 更新契约基线时使用 `MUDADMIN_CONTRACT_UPDATE=1`，生成后按 operations/schemas 校验为纯增量。
 
 ---
 
-## 5. 与现有 AiKnowledge / OSS 的整合策略（「导入知识库」）
+## 5. AiKnowledge 整合
 
-> 决策（已确认）：**文档中心是唯一文档库；AiKnowledge 通过「导入知识库」按需接入文档，不做存量数据迁移、不改变现有知识库上传入口。** OSS 复用既有唯一上传管道。
+文档中心与 AiKnowledge 通过 Contracts 集成事件和查询端口通信，禁止跨模块直写表。
 
-**（1）导入流程**
-1. 在文档列表/文档详情点「导入到知识库」→ 选择目标知识库（可多选）。
-2. 文档中心**不复制字节**，仅把 `document.oss_id` 引用交给 AiKnowledge，生成 `AiKnowledgeDocument`（沿用其状态机 `Pending → Processing → Ready/Failed`）。
-3. 触发既有索引管线（`AiKnowledgeIndexJob` → `IKnowledgeIndexer` + `IDocumentTextExtractor` + 向量化），文档无需二次上传。
+```csharp
+public sealed record DocumentImportToKnowledgeRequestedEvent(
+    long DocumentId,
+    long OssId,
+    string FileName,
+    string ContentType,
+    long FileSize,
+    IReadOnlyList<long> KnowledgeIds,
+    long OperatorId) : IIntegrationEvent;
+```
 
-**（2）跨模块契约（禁止跨模块直写表）**
-- 在 `MudAdmin.Api.Contracts` 定义导入契约（端口或集成事件），例如：
-  ```csharp
-  // 集成事件：文档中心发布，AiKnowledge 消费
-  public sealed record DocumentImportToKnowledgeRequested(
-      long DocumentId, long OssId, string FileName, string? ContentType, long FileSize,
-      IReadOnlyList<long> KnowledgeIds, long OperatorId) : IIntegrationEvent;
-  ```
-- 文档中心只 `IPublisher.Publish`；AiKnowledge 新增 Handler 消费并落 `ai_knowledge_document`，幂等键 `(document_id, knowledge_id)`。
-- 文档中心维护「已导入知识库」轻量标记（由读模型/端口查询，不新增跨模块外键）。
-
-**（3）去重与幂等**
-- 同一 `(document_id, knowledge_id)` 重复导入不重复建记录（唯一索引 + 幂等消费，`sys_event_inbox` 已保证事件只读一次）。
-- 文档中心在文档详情展示「已导入的知识库」列表（读模型经 Contracts 端口查询，不直连 Ai 表）。
-
-**（4）明确不做**
-- 不迁移存量 `ai_knowledge_document`；不新增 `document_id` 回填迁移；不改变知识库页面的独立上传入口（保留为轻量场景）。
-
-**（5）P2 可选增强**
-- 双向打通：知识库文档详情可回链到文档中心原文；共享抽取/分段缓存（同一 oss_id 只抽取一次）。
+- 文档中心只发布事件；AiKnowledge 消费并创建知识文档，唯一键 `(document_id, knowledge_id)`，通过 Inbox 与事务内查重保证幂等。
+- 文档中心通过 Contracts 查询端口展示“已导入知识库”，不直接查询 `ai_*` 表。
+- 彻底删除前通过 Contracts 引用检查端口确认没有知识库引用；存在引用时拒绝彻底删除并提示先移除知识库导入，避免删除仍被 RAG 使用的 OSS 对象。
+- 文档中心提供 `IDocumentKnowledgeImportGuard`，AiKnowledge 导入命令在事务内锁定文档行后再查重和写入；彻底删除使用同一行锁。任一并发顺序都得到安全结果：先导入则删除被引用检查拒绝，先删除则导入发现文档不存在并跳过。
+- 不复制 OSS 字节；索引管线复用 `IDocumentTextExtractor` 与现有向量化流程。
+- 不迁移存量知识文档，不增加回填 `document_id` 的兼容逻辑。
 
 ---
 
-## 6. 接口清单（REST，基线 `/document`）
+## 6. REST 接口
+
+统一返回 `R<T>`，ID 按项目契约序列化为字符串，时间使用 ISO 8601。
 
 | 方法 | 路径 | 说明 | 权限 |
 | --- | --- | --- | --- |
-| GET | `/document/list` | 分页（keyword/categoryId/tagIds/status/排序） | `document:list` |
-| GET | `/document/{id}` | 详情 | `document:list` |
-| POST | `/document/upload` | 上传（multipart） | `document:document:upload` |
-| PUT | `/document` | 编辑元数据/分类/标签 | `document:document:edit` |
-| DELETE | `/document/{ids}` | 删除（进回收站） | `document:document:remove` |
-| GET | `/document/{id}/content` | 下载 | `document:document:download` |
-| GET | `/document/{id}/preview` | 预览（分流） | `document:document:preview` |
+| GET | `/document/list` | 分页，支持 keyword/categoryId/tagIds/status | `document:list` |
+| GET | `/document/{id}` | 详情 | `document:list` + 数据权限 |
+| POST | `/document/upload` | 单文件上传 | `document:document:upload` |
+| PUT | `/document/{id}` | 编辑元数据、分类、标签 | `document:document:edit` + ACL |
+| POST | `/document/{id}/publish` | 发布 | `document:document:publish` + ACL |
+| POST | `/document/{id}/archive` | 归档/重新发布 | `document:document:archive` + ACL |
+| DELETE | `/document/{ids}` | 批量移入回收站 | `document:document:remove` + ACL |
+| POST | `/document/batch/move` | 批量转移分类 | `document:document:edit` + ACL |
+| GET | `/document/{id}/preview` | 内联预览 | `document:document:preview` + ACL |
+| GET | `/document/{id}/download` | 附件下载 | `document:document:download` + ACL |
+| POST | `/document/batch/download` | 批量打包下载 | `document:document:download` + 逐文档 ACL |
+| POST | `/document/{id}/knowledge-import` | 请求导入到指定知识库（只发布集成事件） | `document:document:edit` + ACL |
+| GET/POST/PUT/DELETE | `/document/category[/{id}]` | 分类树与 CRUD | `document:category:*` |
 | GET | `/document/category/tree` | 分类树 | `document:category:list` |
-| POST/PUT/DELETE | `/document/category[/{id}]` | 分类 CRUD | `document:category:*` |
-| GET | `/document/tag/list` / POST/PUT/DELETE | 标签 | `document:tag:*` |
+| GET/POST/PUT/DELETE | `/document/tag[/{id}]` | 标签 CRUD | `document:tag:*` |
 | GET | `/document/recycle/list` | 回收站分页 | `document:recycle:list` |
-| PUT | `/document/recycle/restore` | 批量恢复 | `document:recycle:restore` |
+| GET | `/document/recycle/{id}/preview` | 回收站文档内联预览 | `document:recycle:list` + `document:document:preview` + ACL |
+| GET | `/document/recycle/{id}/download` | 回收站文档附件下载 | `document:recycle:list` + `document:document:download` + ACL |
+| POST | `/document/recycle/restore` | 批量恢复 | `document:recycle:restore` |
 | DELETE | `/document/recycle/purge` | 批量彻底删除 | `document:recycle:purge` |
-| GET | `/document/permission/list` | 文档维度列表 | `document:permission:list` |
-| GET/PUT | `/document/{id}/permissions` | 查询/批量设置 ACL | `document:permission:set` |
+| GET | `/document/permission/list` | 文档维度分页 | `document:permission:list` |
+| GET/PUT | `/document/{id}/permissions` | 查询/覆盖 ACL | `document:permission:set` |
 | GET | `/document/share/list` | 分享分页 | `document:share:list` |
-| POST | `/document/share` | 创建分享 | `document:document:share` |
+| POST | `/document/share` | 创建分享 | `document:document:share` + ACL |
 | PUT | `/document/share/{id}/cancel` | 取消分享 | `document:share:cancel` |
 | DELETE | `/document/share/{id}` | 删除分享 | `document:share:remove` |
-| GET | `/document/share/visit/{code}` | **匿名**访问（校验码/密码/过期） | 白名单 + 限流 |
+| POST | `/document/public/share/resolve` | 匿名校验并返回元数据 | 白名单 + 限流 |
+| POST | `/document/public/share/content` | 匿名预览/下载 | 白名单 + 限流 |
 | GET | `/document/report/overview` | 指标卡 | `document:report:view` |
-| GET | `/document/report/by-type` `by-category` | 图表/明细 | `document:report:view` |
+| GET | `/document/report/by-type` | 类型分布/明细 | `document:report:view` |
+| GET | `/document/report/by-category` | 分类分布/明细 | `document:report:view` |
+
+批量下载必须在打包前逐文档校验下载权限，禁止先打包后鉴权。
 
 ---
 
-## 7. 非功能性设计
+## 7. 前端设计
 
-- **预览**：图片/PDF 直接流式；Office 文档（docx/xls(x)/pdf/pptx）采用**纯前端开源组件直接渲染**，无需服务端转换，详见 §7.1。
-- **大文件**：P2 支持分片上传/断点续传/秒传（按 OSS 指纹去重）。
-- **安全**：下载/预览强制过 `IDocumentAccessChecker`；分享端点限流 + 提取码哈希（BCrypt）；分享码脱敏展示；水印（防截屏）。
-- **审计**：写操作 `[OperLog]`；预览/下载/分享访问写 `document_access_log`（可定期清理）。
-- **并发**：修改用 `Version` CAS（`ConcurrencyEntity`）；分享访问计数用原子 SQL；上传去重（P2）。
-- **时间**：统一 `TimeProvider`；UTC 持久化；统计区间用 `QueryDateRange` 半开区间。
-- **性能**：列表分页 + 必要索引；统计短期缓存（可选 `ICacheStore`）；缩略图异步生成。
+### 7.1 管理端结构
 
----
-
-### 7.1 Office 前端在线预览方案（调研 + 选型 + 实现）
-
-> 决策（已确认）：采用**纯前端开源组件直接渲染**，不引入服务端 Office→PDF 转换（降低部署复杂度与成本）。
-
-**（1）候选组件调研对比**
-
-| 组件 | 支持格式 | 渲染内核 | 许可证 | Vue3 | 优点 | 风险/局限 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `@vue-office/docx` / `excel` / `pdf` | docx / xlsx(xls) / pdf | docx-preview / ExcelJS+x-data-spreadsheet / PDF.js | MIT（封装）/ Apache-2.0（内核） | ✅(vue-demi) | 生态最广、API 统一、社区活跃、支持 URL/ArrayBuffer/Blob | 复杂 docx 保真有限；xls 支持较弱 |
-| `@vue-office/pptx` | pptx | 自研 pptx-preview（源码付费，npm 可免费使用） | MIT（包） | ✅ | 与上面 API 一致 | pptx 内核源码不可得，长期维护存疑 |
-| `@meshesha/pptxjs`（PPTXjs v2） | pptx | 自研 TS + fflate，浏览器/SVG | MIT（完全开源） | ✅（`/vue`） | 纯开源、可放映/编辑、支持 URL/File/Blob | v2 仍 alpha，需回归 |
-| `docx-preview`（底层） | docx | DOM | Apache-2.0 | 框架无关 | 完全开源、可深度定制 | 复杂样式/表格/文本框渲染不稳定 |
-| `vue-files-preview` | 多格式（office/图片/音视频/md/epub…） | 封装 vue-office + pptx-preview + iframe(pdf) | MIT | ✅ | 一个组件通吃、按需引入 | pdf 走 iframe（难加鉴权头/水印）；pptx 依赖闭源内核 |
-| `@pangju666/file-viewer` | office | Microsoft Office Online / OnlyOffice（服务端） | Apache-2.0 | ✅ | 格式全 | 非纯前端，需外网或自建服务，不符"纯前端直渲" |
-| `office-preview-kit` | office/wps/pdf | Rust/WASM | 非开源（免费可用） | ✅ | 移动端体验好、WASM 保真高 | 源码不开放，不符"开源"要求 |
-
-**（2）选型结论**
-- **主选（推荐）**：`@vue-office/docx` + `@vue-office/excel` + `@vue-office/pdf`（MIT/APache，成熟稳定），**pptx 用 `@meshesha/pptxjs`（MIT 完全开源）**；四者用统一 `<OfficePreview>` 按扩展名分发，差异化的 `src/requestOptions/options` 封装在内部。
-- **备选**：若追求"一个组件通吃"且可接受 pptx 内核闭源，用 `vue-files-preview` 或 `@vue-office/pptx`。
-- **明确不选**：任何需要服务端转换（OnlyOffice / MS Office Online）或源码不开放的方案，除非后续业务要求高保真且可接受部署成本。
-
-**（3）组件架构**
+```text
+frontend/admin/src/
+├─ api/document/
+│  ├─ index.ts
+│  └─ model.d.ts
+└─ views/document/
+   ├─ list/index.vue
+   ├─ category/index.vue
+   ├─ tag/index.vue
+   ├─ recycle/index.vue
+   ├─ permission/index.vue
+   ├─ permission/permission-modal.vue
+   ├─ share/index.vue
+   └─ report/index.vue
 ```
+
+- 请求统一使用 `runtime.http`，接口类型放 `api/document`。
+- 权限使用 `hasAccessByCodes`；按钮权限码与后端一致。
+- 卡片/列表共用查询、选中态和批量动作；未选中时批量按钮禁用。
+- 分类树、标签使用数量、分享状态均由服务端口径计算。
+- 图表复用 `echarts`，不引入第二套图表库。
+
+### 7.2 公共分享页
+
+- 新增 admin 路由 `/#/s/{code}`，位于空白布局，不进主导航。
+- 页面只展示分享元数据；密码输入通过 POST Body 提交。
+- 内容预览/下载调用匿名 POST 端点并接收 Blob。
+- 分享码从路由读取，不写入查询字符串；页面不展示 OSS ID、内部路径或密码哈希。
+
+### 7.3 Office 与文本预览
+
+```text
 src/components/office-preview/
-├─ index.vue           # 统一入口：按扩展名/MIME 分发 + 加载态/错误态/水印
-├─ renderers/
-│  ├─ docx.vue         # @vue-office/docx
-│  ├─ excel.vue        # @vue-office/excel
-│  ├─ pdf.vue          # @vue-office/pdf
-│  ├─ pptx.vue         # @meshesha/pptxjs
-│  └─ text.vue         # txt/md/csv 兜底
-└─ use-office-blob.ts  # 用 runtime.http 带 Bearer 拉取 Blob（关键）
+├─ index.vue
+├─ renderers/docx.vue
+├─ renderers/excel.vue
+├─ renderers/pdf.vue
+├─ renderers/pptx.vue
+├─ renderers/text.vue
+└─ use-document-blob.ts
 ```
-关键点：下载端点需要 `Authorization` 头，**不能把 URL 直接丢给组件**；先用 `runtime.http` 取回 `Blob`，再以 `Blob/ArrayBuffer` 传入组件 `src`（同源/代理下也不依赖 CORS）。
 
-**（4）核心代码（实现骨架）**
-```vue
-<!-- src/components/office-preview/index.vue -->
-<script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { Spin, Alert, Empty } from 'antdv-next';
-import { runtime } from '@/runtime';
-import DocxRenderer from './renderers/docx.vue';
-import ExcelRenderer from './renderers/excel.vue';
-import PdfRenderer from './renderers/pdf.vue';
-import PptxRenderer from './renderers/pptx.vue';
-import TextRenderer from './renderers/text.vue';
+| 格式 | 组件 | 版本 | 许可证 |
+| --- | --- | --- | --- |
+| DOCX | `@vue-office/docx` | 1.6.3 | MIT |
+| XLSX/XLSM | `@vue-office/excel` | 1.7.14 | MIT |
+| PDF | `@vue-office/pdf` | 2.0.10 | MIT |
+| PPTX | `@file-viewer/pptx` | 3.3.7 | Apache-2.0 |
+| TXT/MD/JSON/XML/LOG/CSV | 内置文本渲染 | - | - |
 
-const props = defineProps<{ documentId: string | number; fileName: string }>();
-const loading = ref(false);
-const error = ref('');
-const blob = ref<Blob>();
-const ext = computed(() => props.fileName.split('.').pop()?.toLowerCase() ?? '');
+定稿说明：
 
-async function load() {
-  loading.value = true; error.value = ''; blob.value = undefined;
-  try {
-    // 带 Authorization 拉取二进制（与下载共用同一鉴权端点）
-    blob.value = await runtime.http.get<Blob>(`/document/${props.documentId}/content`, {
-      isTransformResponse: false, responseType: 'blob',
-    });
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '文档加载失败';
-  } finally { loading.value = false; }
-}
-watch(() => [props.documentId, props.fileName], load, { immediate: true });
-</script>
+- `@meshesha/pptxjs@2.0.0` 的 npm 标签虽为稳定版，但包内 README/CHANGELOG 仍标记 `alpha.0/unreleased`，不作为生产默认。
+- PPTX 使用 `@file-viewer/pptx` 的 Web Worker 解析与按页渲染，外层 Vue 组件负责生命周期和 `destroy()`。
+- DOCX/XLSX/PDF 使用 vue-office 封装；三个包的 postinstall 必须加入 pnpm `allowBuilds`，否则根入口可能未生成。
+- `.xls` 允许上传和下载，但在线预览明确提示转换为 `.xlsx`，不承诺旧格式保真。
+- 所有渲染器通过 `defineAsyncComponent` 动态加载。
+- `use-document-blob` 使用 `runtime.http` 携带鉴权头调用 `/preview`，以 Blob 传入渲染器；组件卸载时释放 Object URL。
+- 不支持预览的类型显示“暂不支持在线预览，请下载后查看”，不得降级为不可信 HTML 执行。
+- 超过预览大小阈值或渲染失败时提供下载入口；宏、脚本、外链内容不得执行。
 
-<template>
-  <Spin :spinning="loading">
-    <Alert v-if="error" type="error" :message="error" show-icon />
-    <template v-else-if="blob">
-      <DocxRenderer  v-if="['docx','docm','dotx'].includes(ext)" :src="blob" :file-name="fileName" />
-      <ExcelRenderer v-else-if="['xlsx','xls','xlsm','csv'].includes(ext)" :src="blob" :file-name="fileName" />
-      <PdfRenderer   v-else-if="ext === 'pdf'" :src="blob" :file-name="fileName" />
-      <PptxRenderer  v-else-if="['pptx','pptm','ppsx'].includes(ext)" :src="blob" :file-name="fileName" />
-      <TextRenderer  v-else-if="['txt','md','json','xml','log'].includes(ext)" :src="blob" :file-name="fileName" />
-      <Empty v-else description="该文件类型暂不支持在线预览，请下载后查看" />
-    </template>
-  </Spin>
-</template>
-```
-```vue
-<!-- renderers/docx.vue -->
-<script setup lang="ts">
-import VueOfficeDocx from '@vue-office/docx';
-import '@vue-office/docx/lib/index.css';
-defineProps<{ src: Blob; fileName: string }>();
-</script>
-<template>
-  <vue-office-docx :src="src" style="height: 100%" :options="{ inWrapper: true, breakPages: true }" />
-</template>
-```
-```vue
-<!-- renderers/pptx.vue（@meshesha/pptxjs） -->
-<script setup lang="ts">
-import { PptxViewer } from '@meshesha/pptxjs/vue';
-import '@meshesha/pptxjs/style.css';
-defineProps<{ src: Blob; fileName: string }>();
-</script>
-<template>
-  <PptxViewer :src="src" :options="{ mode: 'list', scale: 'fit' }" style="height: 100%" />
-</template>
-```
-> `@vue-office/*` 通过 `vue-demi` 适配 Vue3；`@meshesha/pptxjs` 提供 `/vue` 入口。渲染器统一 `height:100%` 撑满预览容器，外层由文档详情抽屉/弹窗给定高度。为控制首屏体积，四个渲染器在 `index.vue` 中用 `defineAsyncComponent(() => import(...))` 动态加载。
-
-**（5）依赖与版本（写入 `frontend/pnpm-workspace.yaml` 的 catalog，admin 用 `catalog:` 引用）**
-```yaml
-catalog:
-  '@vue-office/docx': 1.6.3
-  '@vue-office/excel': 1.6.3
-  '@vue-office/pdf': 1.6.3
-  '@meshesha/pptxjs': 2.0.0-alpha.0
-  vue-demi: 0.14.6
-```
-> 按 workspace 规范用 `catalog:` 引用、`pnpm add -w --filter @mud/admin-web ...` 安装；`vue-demi` 已在 `allowBuilds` 白名单。`@meshesha/pptxjs` 若仍为 alpha，可回退 `@vue-office/pptx`（接受其内核闭源）。
-
-**（6）工程与安全要点**
-- **PDF.js 资源**：`@vue-office/pdf` 内置 pdf.js，需确保 worker/cmaps 可达（中文避免方块/乱码）；若改用 `pdfjs-dist`，用 `vite-plugin-static-copy` 把 `cmaps`/`standard_fonts` 拷到 `public`。
-- **旧格式**：`.doc`/`.ppt`/`.xls` 兼容性差，文档中心**上传时校验并提示转存为 `.docx/.pptx/.xlsx`**（或后端 LibreOffice 离线预转换，P2）。
-- **按需加载**：四渲染器动态 import，避免首屏加载 pdf.js/exceljs 大依赖；仅打开预览时拉取对应内核。
-- **大文件**：超阈值（大小/页数）提示下载；Excel 限制 maxRows；PDF 使用 vue-office 内置虚拟列表。
-- **安全**：预览内容视为不可信；禁用宏/脚本执行；水印叠层；若使用 iframe 方案加 `sandbox`。
-- **一致性**：预览与下载共用 `/document/{id}/content`，两者都过 `IDocumentAccessChecker`。
-
-**（7）与后端配合**
-- 后端**不新增** Office→PDF 转换接口；`/document/{id}/content` 原样返回 `application/octet-stream`。
-- 前端依据文档详情 DTO 的 `fileSuffix/contentType/fileSize` 选择渲染器；图片缩略图仍由后端异步生成（P1），列表卡片直接 `<img>`。
+依赖写入 `frontend/pnpm-workspace.yaml` 的 `catalog:`，admin 使用 `catalog:` 引用；`vue-demi` 与 vue-office 构建脚本白名单一并登记。
 
 ---
 
-## 8. 迁移与兼容
+## 8. 非功能性设计
 
-- 现有 `system/oss` 文件管理保留（底层存储入口不变）；文档中心是其上层业务封装。
-- 现有 `ai-knowledge` 页面保留至 Phase 2；文档中心通过绑定/迁移衔接，避免用户重复上传。
-- 数据迁移以只读 `SeedDiff` 核对 + 一次性迁移 Command，迁移前后行数/大小对账，失败可回滚。
+- **安全**：预览/下载/写操作逐文档鉴权；匿名分享限流；提取码哈希；分享码高熵；文件扩展名与 MIME 双校验；文本不作为 HTML 渲染。
+- **审计**：业务操作使用 `[OperLog]`；预览、下载、分享内容访问写 `document_access_log`。
+- **并发**：实体更新使用 `Version` CAS；分享访问计数使用原子自增；ACL 整批覆盖使用事务；知识库导入与彻底删除通过文档行锁串行化。
+- **时间**：禁止 `DateTime.Now/Today`；使用 `TimeProvider`；UTC 持久化；报表区间为 `[from, to)`。
+- **OSS 一致性**：上传失败补偿删除；彻底删除通过 Outbox 幂等清理；禁止在数据库事务中长时间持有 OSS 流。
+- **性能**：列表分页与索引；分类全量加载仅限分类维度；报表先应用可见性条件再聚合；批量下载限制数量与总大小。
+- **可观测性**：OSS 补偿失败、Outbox 重试、Job 失败均有结构化日志；不使用“通知成功”作为验收证据。
 
 ---
 
-## 9. 原型问题与修正建议（PM 视角）
+## 9. 测试方案
 
-| 问题 | 原图位置 | 建议 |
+### 9.1 后端单元测试
+
+- 文档状态机：草稿发布、归档、重新发布、非法迁移拒绝。
+- 分类：编码唯一、禁止成环、最大深度、内置分类保护、非空分类禁止删除。
+- 标签：名称校验、绑定/解绑、删除前检查引用。
+- ACL：主体类型、动作矩阵、所有者和超管规则。
+- 分享：128-bit 码格式、提取码校验、取消/过期/访问上限、原子计数。
+- 业务编号：格式与唯一性。
+
+### 9.2 后端应用与离线集成测试
+
+- 上传成功；OSS 写入后落库失败触发补偿删除。
+- 预览权限与下载权限分离；无权限 IDOR 返回拒绝；普通端点拒绝回收站文档，回收站端点要求回收站与内容权限同时满足。
+- 部门数据权限、本人、ACL 四类可见性结果一致。
+- 列表映射批量回填分类、标签与知识库导入状态，避免逐文档 N+1 查询。
+- 逻辑删除/恢复/彻底删除；Outbox 事件提交后删除 OSS，重复消费幂等。
+- 彻底删除与知识库导入共用文档行锁；SQLite 事务写锁路径、非事务拒绝、引用存在时禁止删除均有覆盖。
+- 回收站保留期 Job 只处理到期文档；访问日志 Job 只清理过期日志；重复执行、崩溃重试、分批游标、固定 `TimeProvider`、Quartz misfire 与双执行防护均有覆盖。
+- ACL 授权/撤销后下一请求生效；角色、部门成员变化按当前身份实时计算；元数据、分类、标签、ACL、分享更新冲突由文档 `version` CAS 拒绝。
+- 匿名分享 resolve/content：错误密码、过期、取消、超限、限流、计数与日志。
+- 直连本地 `private/document-library/` 静态 URL 返回 404；通用 OSS 列表、按 ID 查询、下载、预签名端点不返回/不服务文档私有对象；文档 API 不泄露 `sys_oss.Url`。
+- 彻底删除前存在 AiKnowledge 引用时拒绝删除；移除引用后可成功删除 OSS。
+- 批量下载逐文档鉴权，任一文档无权限则整批拒绝。
+- 报表与列表可见性一致，时间区间边界正确。
+- AiKnowledge 导入事件重复投递只创建一条知识文档；文档不可锁定时跳过导入；导入命令必须进入事务管道。
+
+### 9.3 契约与架构门禁
+
+- `ArchTests`：模块依赖边界、实体命名、显式映射、配置清单与配置消费、禁用本地时钟、OpenAPI 分组相关约束；将 DocumentLibrary 纳入 OperLog 与匿名授权扫描，或增加等价的模块级测试。
+- 种子 ID 由运行期 `InstallSeedValidator` 与 UnitTests 校验，不声称由 ArchTests 覆盖；600 行文件上限当前仅约束 Workflow，不作为 DocumentLibrary 的通用门禁。
+- `ContractTests`：新增 document operations/schemas 必须为纯增量；权限目录基线必须精确更新，新增、删除、改名都不能遗漏；匿名端点认证要求正确；黄金报文覆盖 ID/时间/枚举序列化。
+- 使用 `backend/tools/contract-gate.ps1 -UpdateBaseline` 统一重生 OpenAPI、权限目录和黄金报文三类基线；生成后逐类审查 diff，再运行普通契约门禁。前端 API 漂移检查直接消费 OpenAPI 基线，新增前端路径前必须先更新基线。
+- 配置清单双向校验：每个新增配置键都有真实消费者。
+
+### 9.4 前端测试
+
+- API 模块：路径、权限码、ID 字符串、Blob 响应类型。
+- 列表：卡片/列表切换、筛选、批量按钮禁用、错误态。
+- 分类：树构建、展开/折叠、内置分类只读。
+- 权限弹窗：主体选择、全选、保存载荷。
+- 分享页：密码 POST、错误密码、过期、取消、内容 Blob 获取。
+- OfficePreview：按扩展名分发、动态加载、Object URL 释放、不支持类型降级。
+- 报表：指标卡、图表数据、空数据、权限过滤。
+- 工具函数：分类树构建/展开、分享状态推导边界、分享码脱敏、体积与下载名格式化。
+- 回收站：批量按钮按选中态禁用、恢复与彻底删除调用参数。
+- 列表补充：知识库导入入口加载可选知识库。
+
+### 9.5 浏览器验收
+
+1. 上传 DOCX/XLSX/PDF/PPTX/TXT，分别预览与下载。
+2. 无预览权限但有下载权限（及反向场景）验证端点隔离。
+3. 创建分享，匿名访问正确/错误密码、过期、取消、访问上限。
+4. 回收站恢复与彻底删除，确认 OSS 对象最终删除。
+5. 切换用户/部门/角色验证列表、详情、统计范围一致。
+6. 7 个页面分别验证首屏、空态、加载态、错误态和移动端窄屏回退。
+
+---
+
+## 10. 实施阶段
+
+阶段是交付顺序，不是兼容或迁移策略；最终代码只保留一套实现。
+
+| 阶段 | 交付内容 | 完成判据 |
 | --- | --- | --- |
-| 权限项缺失"可见范围/有效期" | 配置权限 | 表结构预留 `visibility` / `expires_at`；P1 补 UI |
-| "查看"与需求"预览"术语不一致 | 配置权限 | 统一为"查看（预览）"或"预览" |
-| 表头"删除"列与操作"删除"同名歧义 | 配置权限 | 操作列改"移除"；权限列保持"删除" |
-| 权限弹窗未显示文档名 | 配置权限 | 标题补"权限设置 · {文档名}" |
-| 面包屑"全部文档 / 全部文档"重复 | 文档列表 | 改为"文档管理 / 全部文档"或动态路径 |
-| 视图切换图标激活态与内容不一致 | 文档列表 | 修正激活态绑定 |
-| 未选中仍可点批量按钮 | 文档列表/回收站 | 按选中数禁用并提示 |
-| 分类/标签搜索条件单一、无分页 | 分类/标签 | 增加编码/状态筛选、分页或虚拟滚动 |
-| 回收站未写自动清理周期 | 回收站 | 提示条补"X 天后自动清理" |
-| 统计无时间筛选/趋势 | 统计报表 | P1 增加时间范围与环比 |
-| 柱状图 0.5 小数刻度、单色 | 统计报表 | 整数刻度、复用类型配色 |
-| 分享码完整展示、无状态列 | 分享管理 | 脱敏 + 增加状态列/状态筛选 |
-| 示例数据错配（txt 归 PPT、未来日期） | 多处 | 演示数据规范化；编号与类型校验 |
+| 阶段 1：领域与基础设施 | 模块骨架、Contracts 文件端口、Application OSS 适配器、实体/映射/仓储、配置、菜单种子、OpenAPI 分组 | 后端构建通过；ArchTests/ContractTests 新增部分通过 |
+| 阶段 2：核心业务 | 文档上传/编辑/发布/归档/删除/恢复、分类、标签、预览/下载、批量操作、访问日志 | 领域与应用测试通过；权限与 IDOR 用例通过 |
+| 阶段 3：安全与运营 | ACL、分享、匿名端点、限流、回收站/访问日志 Job、Outbox OSS 清理、报表 | 分享与并发测试通过；OSS 一致性用例通过 |
+| 阶段 4：前端 | 7 个管理页面、公共分享页、OfficePreview、API/types、catalog 与构建白名单 | 前端 lint/typecheck/test:unit/boundaries 通过；浏览器主链路通过 |
+| 阶段 5：知识库整合 | Contracts 导入事件、AiKnowledge 幂等消费、文档中心导入状态查询 | 重复事件幂等测试通过；跨模块边界门禁通过 |
+| 阶段 6：全量验收 | 后端全套门禁、前端全部门禁、契约基线增量核验、文档逐项核对 | 全部绿色，无未闭合字段/配置/接口 |
 
 ---
 
-## 10. 里程碑与工作量估算
+## 11. 验收标准
 
-| 阶段 | 范围 | 预估 |
+- 7 个页面与原型主链路一致，上传到统计闭环可用。
+- 文档列表、详情、预览、下载、批量操作、报表使用同一数据可见性口径。
+- 预览与下载权限独立；IDOR、部门权限、ACL、所有者、超管场景全部覆盖。
+- 分享匿名访问受分享码、提取码、取消、过期、访问上限和限流约束。
+- 回收站保留期与访问日志清理 Job 可验证；彻底删除最终删除 OSS 对象。
+- Office 四类格式与文本预览可用，失败时明确降级下载。
+- AiKnowledge 通过 Contracts 导入，不跨模块直写表，不复制字节。
+- 后端：`ArchTests`、`ContractTests`、`UnitTests`、`Modules.Demo.Tests`、`Modules.DocumentLibrary.Tests`、`Modules.AiKnowledge.Tests`、`Modules.Workflow.Tests`、离线 `IntegrationTests` 全绿。
+- 前端：`pnpm lint`、`pnpm typecheck`、`pnpm test:unit`、`pnpm check:boundaries`、`pnpm build:admin` 全绿。
+- 文档中每个字段、配置、接口、权限码、页面和测试均能在最终代码中找到对应实现；不存在仅为未来预留的字段或开关。
+
+---
+
+## 12. 风险与缓解
+
+| 风险 | 影响 | 缓解 |
 | --- | --- | --- |
-| P0 基础 | 模块骨架、Document/Category/Tag、OSS 接入、列表(双视图)/上传/下载、**前端 Office 预览(docx/xlsx/pdf)**、回收站、功能权限 + 部门数据权限、菜单/种子、前端 4 页 | ≈ 12–15 人日 |
-| P1 安全与共享 | 文档级 ACL + 权限弹窗、分享（码/密码/有效期/访问统计）、访问日志、水印、统计报表、自动清理/过期 Job、**PPTX 前端预览** | ≈ 10–12 人日 |
-| P2 整合与增强 | AiKnowledge「导入知识库」打通、复杂 Office 预览增强、大文件分片/秒传、版本历史、全文检索、导入导出 | ≈ 12–18 人日 |
+| ACL 与部门权限叠加复杂 | 越权或漏授权 | 单一 `IDocumentAccessChecker`；列表与报表复用条件；IDOR 集成测试 |
+| OSS 外部 I/O 与数据库不一致 | 孤儿对象或记录指向缺失对象 | 上传补偿删除；彻底删除 Outbox 幂等；失败结构化日志与重试 |
+| vue-office 维护活跃度较低 | 上游修复滞后 | 固定版本、记录许可证、浏览器回归、渲染失败降级下载 |
+| 复杂 Office 保真度有限 | 复杂表格/SmartArt 展示差异 | 明确支持边界；大文件与失败降级；不承诺高保真编辑 |
+| 匿名分享暴露 | 暴力猜测或密码攻击 | 128-bit 码、提取码哈希、限流、有效期、取消、审计 |
+| 报表大表性能 | 查询慢 | 可见性条件下聚合、必要索引、限制时间范围与批量大小 |
 
----
+## 13. 实现核对结论（2026-12 全量走查）
 
-## 11. 验收标准与门禁
+### 13.1 与方案一致的部分
 
-- **功能**：7 个页面与原型一致；上传→分类/标签→预览/下载→ACL/分享→回收站→统计闭环可用；分享链接可匿名访问且受有效期/提取码约束。
-- **权限**：无权限用户看不到文档且无法通过 ID 猜测下载（IDOR 用例）；ACL 变更即时生效；部门数据权限生效。
-- **后端门禁**：`ArchTests`（模块依赖/种子 ID/配置清单/命名）、`ContractTests`（OpenAPI 分组 + 权限目录 + 黄金报文）、`UnitTests`、模块测试、离线 `IntegrationTests` 全绿。
-- **前端门禁**：`pnpm lint` + `pnpm typecheck` + `pnpm test:unit` 全绿；`pnpm check:boundaries` 通过。
-- **数据**：迁移前后对账一致；回收站保留期、分享过期由 Job 正确执行。
+- 模块布局、依赖边界、实体/表/索引、OSS 私有前缀与通用 OSS 端点排除、Outbox 事件清理、两个清理 Job 及 `Scheduling:Jobs` 触发器、配置清单与消费者、菜单/按钮权限码与内置分类种子、OpenAPI `document` 分组均已按本方案落地。
+- 权限链路：功能权限（`RequirePermission`）+ `IDocumentAccessChecker`（所有者 / 显式 ACL / 部门数据权限兜底）在列表、详情、预览、下载、回收站、分享、报表间复用同一可见性条件；预览与下载端点、权限码分离；批量下载逐文档鉴权后打包。
+- 分享安全：128-bit 分享码、提取码仅 POST Body 且哈希存储、状态由时间实时推导、访问计数原子自增、匿名端点限流与白名单。
+- AiKnowledge 整合：`DocumentImportToKnowledgeRequestedEvent` 只发布事件，AiKnowledge 侧 Inbox + 唯一键幂等消费，删除前引用检查，导入与彻底删除共用文档行锁。
 
----
+### 13.2 本次走查修复的缺陷
 
-## 12. 风险与回滚
+| # | 位置 | 缺陷 | 修复 |
+| --- | --- | --- | --- |
+| 1 | `DocumentCategory.ValidatePlacement` | `categoryId=0`（新建）与 `parentId=0`（根级）被判为“父节点无效”，导致**新建根级分类必然失败** | 仅当 `categoryId != 0` 时比较自身与父节点 |
+| 2 | `IDocumentAccessChecker` | 发布/归档未映射到任何 ACL 动作，只有所有者能发布，授予“编辑”的协作者无法发布 | 发布/归档按 `can_edit` 判定（含 `DocumentPermission.Allows`） |
+| 3 | `ResolveShareQueryHandler` | 未提交提取码直接报“提取码错误”，公共分享页首屏红屏；`RequiresPassword` 字段无消费者 | 未提交时只回传 `requiresPassword` 信号（不含文件元数据），提交错误提取码才报错 |
+| 4 | `ImportDocumentToKnowledgeCommandHandler` | 未取文档行锁，与彻底删除的“引用检查后插入引用”竞态未消除 | 改为 `GetForUpdateAsync`，与彻底删除串行化 |
+| 5 | 内容读取用例 | 预览/下载返回存储层 Content-Type，未使用文档记录的权威 MIME | 统一使用 `Document.ContentType` |
+| 6 | `DocumentUploadPolicy` | 客户端未声明或声明 `octet-stream` 即拒绝上传 | 仅当声明了具体类型且与扩展名不符时拒绝 |
+| 7 | 分类/标签命令 | 编码/名称重复落到唯一索引抛数据库异常 | 写库前给出“分类编码已存在”“标签名称已存在”业务提示 |
+| 8 | `DocumentCategoryVo` / `DocumentTagVo` | 缺少创建/更新时间，分类页与标签页“修改记录”列恒为空 | VO 补 `createTime/updateTime` 并投影 |
+| 9 | 文档列表页 | 无知识库导入入口，`POST /document/{id}/knowledge-import` 无前端消费者 | 增加导入入口、目标知识库选择与状态展示闭环 |
+| 10 | 文档列表页 | 未知状态值直接下标取值导致渲染崩溃；切换卡片/列表清空选中态 | 状态展示兜底 `documentStatusTag`；视图切换共用同一选中集合 |
+| 11 | 分类/标签页 | 表单校验失败被 `instanceof Error` 吞掉，保存无任何反馈 | 校验与提交分离，失败按业务错误提示 |
+| 12 | 公共分享页 | 首屏误报“提取码错误”；`requiresPassword` 未使用 | 按信号展示提取码表单，错误码才提示 |
+| 13 | OfficePreview | 文本渲染器静态引入，未按方案动态加载 | 改为 `defineAsyncComponent` |
+| 14 | 报表页 | 概览缺字段时整页白屏 | 概览空值兜底 |
 
-| 风险 | 影响 | 对策 |
-| --- | --- | --- |
-| 与 AiKnowledge 双存储并存 | 数据重复/口径不一致 | 分期收敛 + 绑定表 + 只读对账 |
-| ACL + 部门数据权限叠加复杂 | 越权/漏授权 | `IDocumentAccessChecker` 单入口 + 针对性集成用例（IDOR/越权） |
-| 前端 Office 预览保真度/兼容性不一 | 复杂文档（SmartArt/复杂表格/水印）渲染差异 | 按格式选成熟库（docx-preview/ExcelJS/PDF.js/PPTXjs），失败降级文本抽取或下载；大文件懒加载/虚拟滚动 |
-| 分享端点匿名暴露 | 安全风险 | 限流 + 提取码哈希 + 有效期 + 审计 + 可一键取消 |
-| 回收站物理删除不可逆 | 误删 | 二次确认 + 仅超管 purge + 保留期 |
-| 大表统计性能 | 报表慢 | 索引 + 短期缓存 + 只读从库（可接受延迟） |
+### 13.3 测试与门禁
 
-回滚：`DocumentLibrary` 为独立模块，裁剪即删除宿主三处接线；AiBridge 开关可关闭，旧 AiKnowledge 路径保留。
-
----
-
-## 13. 现有代码落点速查（实施参考）
-
-- 模块范式：`backend/modules/MudAdmin.Modules.AiKnowledge/`（`AiKnowledgeModule.cs`、`AiKnowledgeEntityMappings.cs`、`Controllers/AiKnowledgeController.cs`、`Persistence/AiKnowledgeRepository.cs`、`ReadModels/AiKnowledgeQueryHandlers.cs`）。
-- OSS 唯一管道：`framework/MudAdmin.Application/System/KnowledgeFileWriter.cs`（`SysOssUploader.UploadAsync`）、`SysOss`(`framework/MudAdmin.Domain/System/SysClientOss.cs`)。
-- 数据权限：`Infrastructure.Abstractions.Persistence.DataPermission.ApplyDataPermissionAsync`（用法见 `AiKnowledgeRepository.cs`、`AiKnowledgeQueryHandlers.cs`）。
-- 文档能力：`framework/MudAdmin.Documents/DocumentsServiceCollectionExtensions.cs`（`IDocumentTextExtractor` / `IDocumentRenderer` / Excel / PDF）。
-- 菜单种子：`framework/MudAdmin.Infrastructure/Install/InstallSeedData.cs`（ID 段与 `MenuSeed`/`Btn` 写法）。
-- 前端范式：`frontend/admin/src/views/system/ai-knowledge/*`、`frontend/admin/src/api/ai/knowledge/*`、`frontend/admin/src/views/dashboard/analytics/components/base-chart.vue`。
+- 新增后端用例：根级分类创建、分类编码唯一、标签名称唯一与列表使用数量/时间、分享 resolve 未提交提取码只回信号、导入知识库先取行锁、编辑 ACL 可发布归档且不可分享。
+- 更新后端用例：ACL 动作矩阵（发布/归档归入编辑）。
+- 新增前端用例：`shared.ts` 工具函数、分类页只读与删除、回收站批量禁用与恢复/彻底删除、分享页脱敏与状态/取消、报表指标与空态/无权限、列表知识库导入入口；重写公共分享页用例（信号 → 表单 → 元数据 → 内容 Blob）。
+- 结果：`ArchTests` 85、`ContractTests` 135、`Modules.DocumentLibrary.Tests` 74、`Modules.AiKnowledge.Tests` 97 全绿；前端 `typecheck`、`eslint`、`prettier` 与文档相关 `test:unit`（10 个文件 42 例）全绿。

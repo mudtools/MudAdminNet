@@ -14,7 +14,7 @@ public static class OpenApiGroupExtensions
     /// <summary>分组定义（Name 即 /openapi/{Name}.json 的文档名）</summary>
     public sealed record Group(string Name, string Title, string Description, string[] PathPrefixes);
 
-    /// <summary>与源端对齐的 5 个分组（认证 / 系统 / 资源与演示 / 工作流 / 工具）</summary>
+    /// <summary>与源端对齐的分组（认证 / 系统 / 资源与演示 / 工作流 / 文档中心 / 工具）</summary>
     public static readonly Group[] All =
     [
         new("auth", "认证授权", "登录、登出、验证码与第三方登录（源 /auth/*）", ["/auth"]),
@@ -24,6 +24,8 @@ public static class OpenApiGroupExtensions
             ["/resource", "/demo", "/swagger", "/ai", "/mcp"]),
         new("workflow", "工作流", "流程定义/实例/任务与设计器后端（/workflow/*）",
             ["/workflow"]),
+        new("document", "文档中心", "文档、分类、标签、授权、分享、回收站与统计（/document/*）",
+            ["/document"]),
         new("tool", "系统工具", "代码生成（源 /tool/*）", ["/tool"])
     ];
 

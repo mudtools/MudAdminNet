@@ -61,6 +61,7 @@ export interface AiModelTestPayload {
 /** 连通性测试结果（仅管理员可见） */
 export interface AiModelTestResult {
   success: boolean;
-  latencyMs: number;
+  /** 后端 long 统一序列化为字符串，避免 JS 精度问题；仅用于展示 */
+  latencyMs: number | string;
   message?: string;
 }

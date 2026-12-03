@@ -9,6 +9,7 @@ using MudAdmin.Infrastructure.Observability;
 using MudAdmin.Platform.Scheduling;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.Workflow;
 
 using Serilog;
@@ -72,9 +73,16 @@ builder.Services.AddMediator(options =>
 });
 
 // 业务模块（可裁剪）：与 Api 同一清单语义；Worker 无 MVC，不需要 ApplicationPart
-var moduleAssemblies = new[] { AiKnowledgeModule.Assembly, DemoModule.Assembly, WorkflowModule.Assembly };
+var moduleAssemblies = new[]
+{
+    AiKnowledgeModule.Assembly,
+    DemoModule.Assembly,
+    DocumentLibraryModule.Assembly,
+    WorkflowModule.Assembly
+};
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 builder.Services.AddMudAdminDemoModule();
+builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
 

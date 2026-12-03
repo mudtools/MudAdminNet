@@ -43,7 +43,7 @@ public sealed partial class AiAssetSeedService(
             if (agent is null)
             {
                 agent = SysAiAgent.Create(seeds.Agent.AgentKey, seeds.Agent.Name, seeds.Agent.Description,
-                    SystemConstants.Normal, seeds.Agent.IsBuiltIn);
+                    SystemConstants.Normal, seeds.Agent.IsBuiltIn, seeds.Agent.VisibleDomains);
                 agent.Id = seeds.Agent.Id;
                 agent.Version = 1;
                 agent.DelFlag = "0";

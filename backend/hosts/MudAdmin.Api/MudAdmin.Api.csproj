@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
     <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\MudAdmin.Modules.AiKnowledge.csproj" />
     <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\MudAdmin.Modules.Demo.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\MudAdmin.Modules.DocumentLibrary.csproj" />
     <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\MudAdmin.Modules.Workflow.csproj" />
   </ItemGroup>
 

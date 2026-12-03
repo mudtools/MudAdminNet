@@ -1,0 +1,160 @@
+import { flushPromises, mount } from '@vue/test-utils';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import OfficePreview from '../index.vue';
+
+const api = vi.hoisted(() => ({
+  documentDownload: vi.fn(),
+  documentPreview: vi.fn(),
+  documentPublicShareContent: vi.fn(),
+}));
+
+vi.mock('@/api/document', () => api);
+vi.mock('@/utils/download', () => ({ downloadFileFromBlob: vi.fn() }));
+vi.mock('../renderers/docx.vue', () => ({
+  __esModule: true,
+  default: {
+    name: 'DocxRenderer',
+    props: ['src'],
+    template: '<div class="docx-renderer">{{ src }}</div>',
+  },
+}));
+vi.mock('../renderers/excel.vue', () => ({
+  __esModule: true,
+  default: {
+    name: 'ExcelRenderer',
+    props: ['src'],
+    template: '<div class="excel-renderer">{{ src }}</div>',
+  },
+}));
+vi.mock('../renderers/pdf.vue', () => ({
+  __esModule: true,
+  default: {
+    name: 'PdfRenderer',
+    props: ['src'],
+    template: '<div class="pdf-renderer">{{ src }}</div>',
+  },
+}));
+vi.mock('../renderers/pptx.vue', () => ({
+  __esModule: true,
+  default: {
+    name: 'PptxRenderer',
+    props: ['src'],
+    template: '<div class="pptx-renderer">{{ src }}</div>',
+  },
+}));
+vi.mock('antdv-next', async () => {
+  const { h } = await import('vue');
+  return {
+    Alert: {
+      props: ['message'],
+      setup: (props: { message: string }) => () => h('div', props.message),
+    },
+    Button: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('button', slots.default?.()),
+    },
+    Spin: {
+      props: ['spinning'],
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('div', slots.default?.()),
+    },
+  };
+});
+
+const createObjectURL = vi.fn(() => 'blob:document-preview');
+const revokeObjectURL = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    value: createObjectURL,
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    value: revokeObjectURL,
+  });
+  api.documentPreview.mockResolvedValue(
+    new Blob(['document'], { type: 'application/octet-stream' }),
+  );
+});
+
+describe('OfficePreview 分发与 Blob 生命周期', () => {
+  it.each([
+    ['docx', 'DocxRenderer', '.docx-renderer'],
+    ['xlsx', 'ExcelRenderer', '.excel-renderer'],
+    ['pdf', 'PdfRenderer', '.pdf-renderer'],
+    ['pptx', 'PptxRenderer', '.pptx-renderer'],
+  ])(
+    '按 %s 扩展名动态加载渲染器并释放 Object URL',
+    async (suffix, name, selector) => {
+      const wrapper = mount(OfficePreview, {
+        props: {
+          documentId: '9007199254740993',
+          fileName: `示例.${suffix}`,
+          fileSuffix: suffix,
+          fileSize: '1024',
+        },
+      });
+
+      await flushPromises();
+      await flushPromises();
+
+      expect(api.documentPreview).toHaveBeenCalledWith('9007199254740993');
+      expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+      expect(wrapper.findComponent({ name }).props('src')).toBe(
+        'blob:document-preview',
+      );
+      expect(wrapper.find(selector).exists()).toBe(true);
+
+      wrapper.unmount();
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:document-preview');
+    },
+  );
+
+  it('.xls 不请求预览端点并提示转换或下载', async () => {
+    const wrapper = mount(OfficePreview, {
+      props: {
+        documentId: '1',
+        fileName: '旧表.xls',
+        fileSuffix: 'xls',
+        fileSize: '1024',
+      },
+    });
+    await flushPromises();
+
+    expect(api.documentPreview).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('暂不支持在线预览 .xls');
+    expect(wrapper.text()).toContain('下载');
+  });
+
+  it('匿名分享预览通过 POST 获取 Blob', async () => {
+    api.documentPublicShareContent.mockResolvedValue(
+      new Blob(['share'], { type: 'application/pdf' }),
+    );
+    const wrapper = mount(OfficePreview, {
+      props: {
+        fileName: '分享.pdf',
+        fileSuffix: 'pdf',
+        fileSize: '1024',
+        password: '123456',
+        shareCode: 'public-code',
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(api.documentPublicShareContent).toHaveBeenCalledWith({
+      code: 'public-code',
+      download: false,
+      password: '123456',
+    });
+    expect(wrapper.find('.pdf-renderer').exists()).toBe(true);
+  });
+});

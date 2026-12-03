@@ -15,41 +15,78 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 /// <summary>
 /// 已发布智能体运行时读取器。只依赖资产表与归一知识/MCP 关系表，不解析聊天、MCP 连接或模型凭据。
 /// 快照哈希不匹配时拒绝返回损坏数据，避免把被篡改的正文交给执行端。
+/// <para>
+/// 适用端过滤在 SQL 侧用 <c>LIKE</c> 粗筛 + 内存精确判定：<c>visible_domains</c> 是固定枚举的逗号串
+/// （admin/biz/app 互不为子串），粗筛不会误命中；不依赖各数据库的数组/JSON 函数，保持方言无关。
+/// </para>
 /// </summary>
 public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
     IAiAgentMcpStore mcpStore)
     : IAiAgentRuntimeReader
 {
     public Task<AiPublishedAgent?> GetAsync(long agentId, CancellationToken ct = default)
-        => GetCoreAsync(a => a.Id == agentId, ct);
+        => GetCoreAsync(a => a.Id == agentId, null, ct);
 
-    public async Task<AiPublishedAgent?> GetByKeyAsync(string agentKey, CancellationToken ct = default)
+    public Task<AiPublishedAgent?> GetAsync(long agentId, string? domain, CancellationToken ct = default)
+        => GetCoreAsync(a => a.Id == agentId, NormalizeDomain(domain), ct);
+
+    public Task<AiPublishedAgent?> GetByKeyAsync(string agentKey, CancellationToken ct = default)
     {
         var key = SysAiAgent.NormalizeKey(agentKey);
-        return await GetCoreAsync(a => a.AgentKey == key, ct);
+        return GetCoreAsync(a => a.AgentKey == key, null, ct);
+    }
+
+    public Task<AiPublishedAgent?> GetByKeyAsync(string agentKey, string? domain, CancellationToken ct = default)
+    {
+        var key = SysAiAgent.NormalizeKey(agentKey);
+        return GetCoreAsync(a => a.AgentKey == key, NormalizeDomain(domain), ct);
     }
 
     public async Task<IReadOnlyList<AiPublishedAgent>> ListPublishedAsync(CancellationToken ct = default)
     {
-        var pairs = await LoadActivePublishedAsync(_ => true, ct);
+        var pairs = await LoadActivePublishedAsync(_ => true, null, ct);
         return await MapAsync(pairs, ct);
     }
 
-    private async Task<AiPublishedAgent?> GetCoreAsync(
-        Expression<Func<SysAiAgent, bool>> agentPredicate, CancellationToken ct)
+    public async Task<IReadOnlyList<AiPublishedAgent>> ListPublishedAsync(string? domain,
+        CancellationToken ct = default)
     {
-        var pairs = await LoadActivePublishedAsync(agentPredicate, ct);
+        var pairs = await LoadActivePublishedAsync(_ => true, NormalizeDomain(domain), ct);
+        return await MapAsync(pairs, ct);
+    }
+
+    /// <summary>空域名按管理端处理：绝不解释为"全部可见"。</summary>
+    private static string NormalizeDomain(string? domain)
+        => string.IsNullOrWhiteSpace(domain)
+            ? SysAiAgent.AdminDomain
+            : domain.Trim().ToLowerInvariant();
+
+    private async Task<AiPublishedAgent?> GetCoreAsync(
+        Expression<Func<SysAiAgent, bool>> agentPredicate, string? domain, CancellationToken ct)
+    {
+        var pairs = await LoadActivePublishedAsync(agentPredicate, domain, ct);
         var items = await MapAsync(pairs, ct);
         return items.Count == 0 ? null : items[0];
     }
 
     private async Task<List<(SysAiAgent Agent, SysAiAgentVersion Version)>> LoadActivePublishedAsync(
-        Expression<Func<SysAiAgent, bool>> agentPredicate, CancellationToken ct)
+        Expression<Func<SysAiAgent, bool>> agentPredicate, string? domain, CancellationToken ct)
     {
-        var agents = await fsql.Select<SysAiAgent>()
+        var select = fsql.Select<SysAiAgent>()
             .Where(a => a.Status == SystemConstants.Normal)
-            .Where(agentPredicate)
-            .ToListAsync(ct);
+            .Where(agentPredicate);
+        if (domain is not null)
+        {
+            // LIKE 粗筛（Comma 串包含判定），精确判定在内存完成
+            var token = domain;
+            select = select.Where(a => a.VisibleDomains.Contains(token));
+        }
+
+        var agents = await select.ToListAsync(ct);
+        if (domain is not null)
+        {
+            agents = agents.Where(agent => agent.AllowsDomain(domain)).ToList();
+        }
         if (agents.Count == 0)
         {
             return [];
@@ -93,7 +130,14 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
                 version.VersionNo, version.ConfigHash, config,
                 refs.TryGetValue(version.Id, out var knowledgeIds) ? knowledgeIds : [],
                 mcpRefs.TryGetValue(version.Id, out var mcpServerIds)
-                    ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : []);
+                    ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : [],
+                SplitDomains(agent.VisibleDomains));
         }).ToList();
     }
+
+    private static IReadOnlySet<string> SplitDomains(string? visibleDomains)
+        => string.IsNullOrWhiteSpace(visibleDomains)
+            ? new HashSet<string>(StringComparer.Ordinal) { SysAiAgent.AdminDomain }
+            : visibleDomains.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.Ordinal);
 }

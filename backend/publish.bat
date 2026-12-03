@@ -65,25 +65,7 @@ if defined SELF_CONTAINED if "%RID%"=="" (
 set "OUT_ROOT=%SCRIPT_DIR%publish\%CONFIG%"
 if defined RID set "OUT_ROOT=%OUT_ROOT%\%RID%"
 
-echo ============================================================
-echo  MudAdmin 发布
-echo   配置      : %CONFIG%
-if defined RID (
-    echo   运行时    : %RID%
-    if defined SELF_CONTAINED (
-        echo   部署方式  : 自包含（目标机无需安装 .NET 运行时）
-    ) else (
-        echo   部署方式  : 框架依赖（目标机需安装 .NET 10 运行时）
-    )
-) else (
-    echo   运行时    : 便携版（框架依赖，目标机需安装 .NET 10 运行时）
-)
-echo   输出目录  : %OUT_ROOT%
-if defined DO_CLEAN echo   清理旧输出 : 是（会删除各宿主输出目录）
-if defined WITH_FRONTEND echo   前端构建  : 是
-echo ============================================================
-
-rem —— SDK 检查 ——
+rem —— SDK 检查（须先于摘要输出，目标框架要与已装 SDK 匹配）——
 set "SDK_MAJOR="
 for /f "tokens=1 delims=." %%V in ('dotnet --version 2^>nul') do set "SDK_MAJOR=%%V"
 if not defined SDK_MAJOR (
@@ -91,8 +73,42 @@ if not defined SDK_MAJOR (
     goto :failed
 )
 if !SDK_MAJOR! LSS 10 (
-    echo [警告] 当前 .NET SDK 主版本为 !SDK_MAJOR!，项目目标框架为 net10.0，构建可能失败。
+    echo [错误] 当前 .NET SDK 主版本为 !SDK_MAJOR!，低于工程目标框架 net10.0，无法发布。
+    goto :failed
 )
+
+rem —— 目标框架：工程为多目标（net10.0 / net11.0），发布必须显式 -f，
+rem    并用 -p:TargetFrameworks 把整条工程图钉到同一 TFM；否则还原会把全部 TFM 都评估一遍，
+rem    缺对应 SDK 时报 NETSDK1045。默认发布 net10.0，需要 net11.0 时用 set PUBLISH_TFM=net11.0 覆盖。
+set "TFM=%PUBLISH_TFM%"
+if not defined TFM set "TFM=net10.0"
+if not "%TFM%"=="net10.0" if not "%TFM%"=="net11.0" (
+    echo [错误] PUBLISH_TFM=%TFM% 不受支持，仅可取值 net10.0 或 net11.0。
+    goto :failed
+)
+if "%TFM%"=="net11.0" if !SDK_MAJOR! LSS 11 (
+    echo [错误] 发布 net11.0 需要 .NET 11 SDK，当前 SDK 主版本为 !SDK_MAJOR!。
+    goto :failed
+)
+
+echo ============================================================
+echo  MudAdmin 发布
+echo   配置      : %CONFIG%
+echo   目标框架  : %TFM%
+if defined RID (
+    echo   运行时    : %RID%
+    if defined SELF_CONTAINED (
+        echo   部署方式  : 自包含（目标机无需安装 .NET 运行时）
+    ) else (
+        echo   部署方式  : 框架依赖（目标机需安装 %TFM% 运行时）
+    )
+) else (
+    echo   运行时    : 便携版（框架依赖，目标机需安装 %TFM% 运行时）
+)
+echo   输出目录  : %OUT_ROOT%
+if defined DO_CLEAN echo   清理旧输出 : 是（会删除各宿主输出目录）
+if defined WITH_FRONTEND echo   前端构建  : 是
+echo ============================================================
 
 if not exist "%OUT_ROOT%" mkdir "%OUT_ROOT%" >nul 2>nul
 
@@ -116,7 +132,7 @@ echo   调度执行 : %OUT_ROOT%\jobworker\MudAdmin.JobWorker.dll
 if defined WITH_FRONTEND echo   后台前端 : %OUT_ROOT%\web ^(交给 Nginx 等静态服务器发布^)
 echo.
 echo   运行方式：进入对应目录，Windows 执行 MudAdmin.Api.exe 等可执行文件，
-echo             其他平台执行 dotnet MudAdmin.Api.dll（框架依赖需先安装 .NET 10 运行时）。
+echo             其他平台执行 dotnet MudAdmin.Api.dll（框架依赖需先安装 %TFM% 运行时）。
 echo   首次启动：进入安装向导（http://localhost:5000/install），
 echo             安装令牌见 logs\api-*.log 或控制台输出。
 echo   依赖配置：api 与 jobworker 目录必须各含 appsettings.Shared.json（发布已自动复制，缺失则宿主启动失败）；
@@ -153,12 +169,12 @@ if defined DO_CLEAN if exist "%PUB_OUT%" (
 
 if defined RID (
     if defined SELF_CONTAINED (
-        dotnet publish "%PUB_PROJECT%" -c %CONFIG% -r %RID% --self-contained true -o "%PUB_OUT%" --nologo
+        dotnet publish "%PUB_PROJECT%" -c %CONFIG% -f %TFM% -p:TargetFrameworks=%TFM% -r %RID% --self-contained true -o "%PUB_OUT%" --nologo
     ) else (
-        dotnet publish "%PUB_PROJECT%" -c %CONFIG% -r %RID% --self-contained false -o "%PUB_OUT%" --nologo
+        dotnet publish "%PUB_PROJECT%" -c %CONFIG% -f %TFM% -p:TargetFrameworks=%TFM% -r %RID% --self-contained false -o "%PUB_OUT%" --nologo
     )
 ) else (
-    dotnet publish "%PUB_PROJECT%" -c %CONFIG% --self-contained false -o "%PUB_OUT%" --nologo
+    dotnet publish "%PUB_PROJECT%" -c %CONFIG% -f %TFM% -p:TargetFrameworks=%TFM% --self-contained false -o "%PUB_OUT%" --nologo
 )
 
 if errorlevel 1 (
@@ -235,6 +251,7 @@ echo   publish.bat [配置] [运行时标识] [开关]
 echo.
 echo   配置           Release（默认）/ Debug
 echo   运行时标识     省略为便携版；如 win-x64 / linux-x64 / osx-arm64
+echo   目标框架       默认 net10.0；需要 net11.0 时先 set PUBLISH_TFM=net11.0（须装 .NET 11 SDK）
 echo   开关           /clean            先清空各宿主输出目录再发布
 echo                  /self-contained   自包含发布（必须同时指定运行时标识）
 echo                  /frontend         同时构建后台前端到 ^<输出目录^>\web

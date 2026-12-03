@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\hosts\MudAdmin.Api\MudAdmin.Api.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\MudAdmin.Modules.DocumentLibrary.csproj" />
   </ItemGroup>
 
   <ItemGroup>

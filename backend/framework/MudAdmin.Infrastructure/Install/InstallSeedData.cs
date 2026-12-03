@@ -159,8 +159,11 @@ internal static class InstallSeedData
     private const long SchedulerMenu = 1761400000000018000L;
     private const long ModuleSeedMenu = 1761400000000019010L;
 
-    /// <summary>AI 助手（一级菜单；权限码 ai:chat:use，页面在 Ai:Enabled=false 时展示引导态）</summary>
+    /// <summary>AI 对话（管理域一级菜单；权限码 ai:chat:use，页面在 Ai:Enabled=false 时展示引导态）</summary>
     private const long AssistantMenu = 1761400000000000004L;
+
+    /// <summary>AI 对话（业务域一级菜单；与治理侧菜单共用权限码与页面组件）</summary>
+    private const long BizAssistantMenu = 1761400000000000006L;
 
     /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
     public static IReadOnlyList<MenuSeed> Menus
@@ -173,10 +176,14 @@ internal static class InstallSeedData
                 new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "eos-icons:system-group"),
                 new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "solar:monitor-camera-outline"),
                 new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined"),
-                new(AssistantMenu, 0, "AI 助手", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
+                new(AssistantMenu, 0, "AI 对话", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
                 new(AiDirId, 0, "AI 管理", 6, "M", "ai", null, null, "lucide:sparkles"),
+                // 业务端入口：同一能力、同一权限码，挂在业务域（域由 token 的 clientid 决定，管理端不显示）
+                // Mobile=true：APP 首页宫格由 getRouters(deviceType=app) 驱动，映射见 app/src/workspace/entries.ts
+                new(BizAssistantMenu, 0, "AI 对话", 6, "C", "ai", "ai/dialog/index", "ai:chat:use", "lucide:bot",
+                    Domain: MenuSeed.BizDomain, Mobile: true),
 
-                // AI 管理（治理类：使用者入口「AI 助手」保持独立一级菜单）
+                // AI 管理（治理类：使用者入口「AI 对话」保持独立一级菜单）
                 // 菜单 C 型 perms 规则：必须等于该页 list 端点实际使用的权限码，否则「授了菜单却调不动接口」
                 new(AiModelMenu, AiDirId, "AI 模型", 1, "C", "model", "ai/model/index", "ai:model:list", "lucide:bot-message-square"),
                 new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen"),
@@ -512,15 +519,23 @@ internal static class InstallSeedData
         + "/workflow/designer/execute/load/*,/workflow/designer/execute/hisLoad/*,"
         + "/workflow/designer/execute/instance/*,/workflow/designer/execute/handle";
 
+    /// <summary>
+    /// AI 对话相关路径（业务端 / APP 共用）：只放行"使用者"端点，
+    /// 治理端点（/ai/model、/ai/agent、/ai/knowledge 等）不在此列，由 [ClientAccess] 双层拦截。
+    /// </summary>
+    private const string AiChatAccessPath =
+        "/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment";
+
     private const string BizAccessPath =
         PersonalAccessPath + ",/system/menu/getRouters,"
         + "/system/message/**,/system/notice/**,/system/dict/**,/system/config/configKey/**,"
         + "/system/social/list,/workflow/designer/user-options," + WorkflowTaskAccessPath
-        + ",/workflow/leave,/workflow/leave/**";
+        + ",/workflow/leave,/workflow/leave/**," + AiChatAccessPath;
 
     // APP 也消费 getRouters（deviceType=app 由服务端按 Mobile 标记剪枝）驱动首页入口目录
     private const string AppAccessPath =
-        PersonalAccessPath + ",/system/menu/getRouters,/workflow/designer/user-options," + WorkflowTaskAccessPath;
+        PersonalAccessPath + ",/system/menu/getRouters,/workflow/designer/user-options,"
+        + WorkflowTaskAccessPath + "," + AiChatAccessPath;
 
     public static IReadOnlyList<ClientSeed> Clients =>
     [
@@ -557,7 +572,8 @@ public static class AiAssetInstallSeeds
             AiBuiltInAgent.SystemAssistantKey,
             "系统助手",
             "系统内置的通用问答助手",
-            true),
+            true,
+            "admin,biz,app"),
         new AiAgentVersionSeed(
             1761400000000020120L,
             1761400000000020110L,

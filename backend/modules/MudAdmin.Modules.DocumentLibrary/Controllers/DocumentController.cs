@@ -1,0 +1,321 @@
+using System.IO.Compression;
+
+using Mediator;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Modules.DocumentLibrary.Application;
+using MudAdmin.Modules.DocumentLibrary.Dtos;
+using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Utils;
+using MudAdmin.SharedKernel.Web;
+
+namespace MudAdmin.Modules.DocumentLibrary.Controllers;
+
+[ApiController]
+[Route("document")]
+[Authorize]
+public sealed class DocumentController(IMediator mediator, IHttpContextAccessor contextAccessor) : ControllerBase
+{
+    [HttpGet("list")]
+    [RequirePermission("document:list")]
+    [OperLog("查询文档列表", BusinessType.Query, Action = "查询", Target = "文档")]
+    public async Task<R<PageResult<DocumentVo>>> List([FromQuery] DocumentPageQuery query, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentPageQuery(query), ct));
+
+    [HttpGet("{id:long}")]
+    [RequirePermission("document:list")]
+    [OperLog("查询文档详情", BusinessType.Query, Action = "查询", Target = "文档")]
+    public async Task<R<DocumentVo?>> Get(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentQuery(id), ct));
+
+    [HttpPost("upload")]
+    [RequirePermission("document:document:upload")]
+    [OperLog("上传文档", BusinessType.Insert, Action = "上传", Target = "文档")]
+    public async Task<R<long>> Upload(IFormFile file, [FromForm] long categoryId,
+        [FromForm] List<long>? tagIds, [FromForm] string? name, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new SharedKernel.Exceptions.ServiceException("上传文件不能为空");
+        }
+        await using var stream = file.OpenReadStream();
+        return R.Ok(await mediator.Send(new UploadDocumentCommand(file.FileName, name, file.ContentType,
+            file.Length, stream, categoryId, tagIds ?? []), ct));
+    }
+
+    [HttpPut("{id:long}")]
+    [RequirePermission("document:document:edit")]
+    [OperLog("编辑文档", BusinessType.Update, Action = "编辑", Target = "文档")]
+    public async Task<R<long>> Update(long id, [FromBody] DocumentUpdateBo body, CancellationToken ct)
+    {
+        body.Id = id;
+        return R.Ok(await mediator.Send(new UpdateDocumentCommand(body), ct));
+    }
+
+    [HttpPost("{id:long}/publish")]
+    [RequirePermission("document:document:publish")]
+    [OperLog("发布文档", BusinessType.Update, Action = "发布", Target = "文档")]
+    public async Task<R<long>> Publish(long id, [FromQuery] int version, CancellationToken ct)
+        => R.Ok(await mediator.Send(new PublishDocumentCommand(id, version), ct));
+
+    [HttpPost("{id:long}/archive")]
+    [RequirePermission("document:document:archive")]
+    [OperLog("归档或重新发布文档", BusinessType.Update, Action = "归档", Target = "文档")]
+    public async Task<R<long>> Archive(long id, [FromQuery] int version, [FromQuery] bool archived = true,
+        CancellationToken ct = default)
+        => R.Ok(await mediator.Send(new ArchiveDocumentCommand(id, version, archived), ct));
+
+    [HttpDelete("{ids}")]
+    [RequirePermission("document:document:remove")]
+    [OperLog("删除文档", BusinessType.Delete, Action = "删除", Target = "文档", TargetRouteKey = "ids")]
+    public async Task<R<int>> Delete(string ids, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteDocumentsCommand(new DocumentBatchBo
+        {
+            Ids = IdListUtils.ParseLongIds(ids)
+        }), ct));
+
+    [HttpPost("batch/move")]
+    [RequirePermission("document:document:edit")]
+    [OperLog("批量移动文档", BusinessType.Update, Action = "移动", Target = "文档")]
+    public async Task<R<int>> Move([FromBody] DocumentBatchMoveBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new MoveDocumentsCommand(body), ct));
+
+    [HttpGet("{id:long}/preview")]
+    [RequirePermission("document:document:preview")]
+    [OperLog("预览文档", BusinessType.Query, Action = "预览", Target = "文档", IsSaveResponseData = false)]
+    public Task<FileResult> Preview(long id, CancellationToken ct)
+        => ReadContentAsync(id, false, false, ct);
+
+    [HttpGet("{id:long}/download")]
+    [RequirePermission("document:document:download")]
+    [OperLog("下载文档", BusinessType.Export, Action = "下载", Target = "文档", IsSaveResponseData = false)]
+    public Task<FileResult> Download(long id, CancellationToken ct)
+        => ReadContentAsync(id, true, false, ct);
+
+    [HttpPost("batch/download")]
+    [RequirePermission("document:document:download")]
+    [OperLog("批量下载文档", BusinessType.Export, Action = "下载", Target = "文档", IsSaveResponseData = false)]
+    public async Task<FileResult> BatchDownload([FromBody] DocumentBatchBo body, CancellationToken ct)
+    {
+        var files = await mediator.Send(new ReadDocumentBatchCommand(body.Ids), ct);
+        try
+        {
+            using var output = new MemoryStream();
+            using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var index = 0;
+                foreach (var file in files)
+                {
+                    var content = file.Content ?? throw new SharedKernel.Exceptions.ServiceException("文件内容不存在");
+                    await using (content)
+                    {
+                        var name = Path.GetFileName(file.FileName);
+                        var entry = archive.CreateEntry($"{++index:00}-{name}", CompressionLevel.Optimal);
+                        await using var entryStream = entry.Open();
+                        await content.CopyToAsync(entryStream, ct);
+                    }
+                }
+            }
+            return File(output.ToArray(), "application/zip", "documents.zip");
+        }
+        finally
+        {
+            foreach (var file in files)
+            {
+                file.Content?.Dispose();
+            }
+        }
+    }
+
+    [HttpGet("category/tree")]
+    [RequirePermission("document:category:list")]
+    [OperLog("查询文档分类树", BusinessType.Query, Action = "查询", Target = "文档分类")]
+    public async Task<R<IReadOnlyList<DocumentCategoryVo>>> CategoryTree(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetCategoryTreeQuery(), ct));
+
+    [HttpPost("category")]
+    [RequirePermission("document:category:add")]
+    [OperLog("新增文档分类", BusinessType.Insert, Action = "新增", Target = "文档分类")]
+    public async Task<R<long>> AddCategory([FromBody] DocumentCategoryBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CreateDocumentCategoryCommand(body), ct));
+
+    [HttpPut("category/{id:long}")]
+    [RequirePermission("document:category:edit")]
+    [OperLog("修改文档分类", BusinessType.Update, Action = "修改", Target = "文档分类")]
+    public async Task<R<long>> UpdateCategory(long id, [FromBody] DocumentCategoryBo body, CancellationToken ct)
+    {
+        body.Id = id;
+        return R.Ok(await mediator.Send(new UpdateDocumentCategoryCommand(body), ct));
+    }
+
+    [HttpDelete("category/{id:long}")]
+    [RequirePermission("document:category:remove")]
+    [OperLog("删除文档分类", BusinessType.Delete, Action = "删除", Target = "文档分类")]
+    public async Task<R<bool>> DeleteCategory(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteDocumentCategoryCommand(id), ct));
+
+    [HttpGet("tag")]
+    [RequirePermission("document:tag:list")]
+    [OperLog("查询文档标签", BusinessType.Query, Action = "查询", Target = "文档标签")]
+    public async Task<R<PageResult<DocumentTagVo>>> Tags([FromQuery] PageQuery page,
+        [FromQuery] string? keyword, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetTagPageQuery(page, keyword), ct));
+
+    [HttpPost("tag")]
+    [RequirePermission("document:tag:add")]
+    [OperLog("新增文档标签", BusinessType.Insert, Action = "新增", Target = "文档标签")]
+    public async Task<R<long>> AddTag([FromBody] DocumentTagBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CreateDocumentTagCommand(body), ct));
+
+    [HttpPut("tag/{id:long}")]
+    [RequirePermission("document:tag:edit")]
+    [OperLog("修改文档标签", BusinessType.Update, Action = "修改", Target = "文档标签")]
+    public async Task<R<long>> UpdateTag(long id, [FromBody] DocumentTagBo body, CancellationToken ct)
+    {
+        body.Id = id;
+        return R.Ok(await mediator.Send(new UpdateDocumentTagCommand(body), ct));
+    }
+
+    [HttpDelete("tag/{id:long}")]
+    [RequirePermission("document:tag:remove")]
+    [OperLog("删除文档标签", BusinessType.Delete, Action = "删除", Target = "文档标签")]
+    public async Task<R<bool>> DeleteTag(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteDocumentTagCommand(id), ct));
+
+    [HttpGet("recycle/list")]
+    [RequirePermission("document:recycle:list")]
+    [OperLog("查询回收站", BusinessType.Query, Action = "查询", Target = "回收站")]
+    public async Task<R<PageResult<DocumentVo>>> Recycle([FromQuery] DocumentPageQuery query, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetRecyclePageQuery(query), ct));
+
+    [HttpPost("recycle/restore")]
+    [RequirePermission("document:recycle:restore")]
+    [OperLog("恢复文档", BusinessType.Update, Action = "恢复", Target = "回收站")]
+    public async Task<R<int>> Restore([FromBody] DocumentBatchBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new RestoreDocumentsCommand(body), ct));
+
+    [HttpDelete("recycle/purge")]
+    [RequirePermission("document:recycle:purge")]
+    [OperLog("彻底删除文档", BusinessType.Delete, Action = "彻底删除", Target = "回收站")]
+    public async Task<R<int>> Purge([FromBody] DocumentBatchBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new PurgeDocumentsCommand(body), ct));
+
+    [HttpGet("recycle/{id:long}/preview")]
+    [RequirePermission("document:recycle:list", "document:document:preview", Mode = PermissionMode.All)]
+    [OperLog("预览回收站文档", BusinessType.Query, Action = "预览", Target = "回收站", IsSaveResponseData = false)]
+    public Task<FileResult> RecyclePreview(long id, CancellationToken ct)
+        => ReadContentAsync(id, false, true, ct);
+
+    [HttpGet("recycle/{id:long}/download")]
+    [RequirePermission("document:recycle:list", "document:document:download", Mode = PermissionMode.All)]
+    [OperLog("下载回收站文档", BusinessType.Export, Action = "下载", Target = "回收站", IsSaveResponseData = false)]
+    public Task<FileResult> RecycleDownload(long id, CancellationToken ct)
+        => ReadContentAsync(id, true, true, ct);
+
+    [HttpGet("permission/list")]
+    [RequirePermission("document:permission:list")]
+    [OperLog("查询文档授权", BusinessType.Query, Action = "查询", Target = "文档授权")]
+    public async Task<R<PageResult<DocumentVo>>> PermissionList([FromQuery] DocumentPageQuery query,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetPermissionPageQuery(query), ct));
+
+    [HttpGet("{id:long}/permissions")]
+    [RequirePermission("document:permission:set")]
+    [OperLog("查询文档 ACL", BusinessType.Query, Action = "查询", Target = "文档授权")]
+    public async Task<R<IReadOnlyList<DocumentPermissionVo>>> Permissions(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentPermissionsQuery(id), ct));
+
+    [HttpPut("{id:long}/permissions")]
+    [RequirePermission("document:permission:set")]
+    [OperLog("设置文档 ACL", BusinessType.Update, Action = "授权", Target = "文档授权")]
+    public async Task<R<long>> SetPermissions(long id, [FromBody] SetDocumentPermissionsBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new SetDocumentPermissionsCommand(id, body), ct));
+
+    [HttpGet("share/list")]
+    [RequirePermission("document:share:list")]
+    [OperLog("查询文档分享", BusinessType.Query, Action = "查询", Target = "文档分享")]
+    public async Task<R<PageResult<DocumentShareVo>>> Shares([FromQuery] DocumentSharePageQuery query,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSharePageQuery(query), ct));
+
+    [HttpPost("share")]
+    [RequirePermission("document:document:share")]
+    [OperLog("创建文档分享", BusinessType.Insert, Action = "分享", Target = "文档分享")]
+    public async Task<R<long>> CreateShare([FromBody] CreateDocumentShareBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CreateDocumentShareCommand(body), ct));
+
+    [HttpPut("share/{id:long}/cancel")]
+    [RequirePermission("document:share:cancel")]
+    [OperLog("取消文档分享", BusinessType.Update, Action = "取消", Target = "文档分享")]
+    public async Task<R<bool>> CancelShare(long id, [FromQuery] int version, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CancelDocumentShareCommand(id, version), ct));
+
+    [HttpDelete("share/{id:long}")]
+    [RequirePermission("document:share:remove")]
+    [OperLog("删除文档分享", BusinessType.Delete, Action = "删除", Target = "文档分享")]
+    public async Task<R<bool>> DeleteShare(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteDocumentShareCommand(id), ct));
+
+    [HttpPost("{id:long}/knowledge-import")]
+    [RequirePermission("document:document:edit")]
+    [OperLog("导入文档到知识库", BusinessType.Import, Action = "导入", Target = "文档")]
+    public async Task<R<long>> ImportKnowledge(long id, [FromBody] DocumentImportKnowledgeBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ImportDocumentToKnowledgeCommand(id, body.KnowledgeIds), ct));
+
+    [HttpGet("report/overview")]
+    [RequirePermission("document:report:view")]
+    [OperLog("查询文档概览报表", BusinessType.Query, Action = "查询", Target = "文档报表")]
+    public async Task<R<DocumentOverviewVo>> Overview(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentOverviewQuery(), ct));
+
+    [HttpGet("report/by-type")]
+    [RequirePermission("document:report:view")]
+    [OperLog("查询文档类型报表", BusinessType.Query, Action = "查询", Target = "文档报表")]
+    public async Task<R<IReadOnlyList<DocumentTypeReportItemVo>>> ByType(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentByTypeQuery(), ct));
+
+    [HttpGet("report/by-category")]
+    [RequirePermission("document:report:view")]
+    [OperLog("查询文档分类报表", BusinessType.Query, Action = "查询", Target = "文档报表")]
+    public async Task<R<IReadOnlyList<DocumentCategoryReportItemVo>>> ByCategory(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentByCategoryQuery(), ct));
+
+    private async Task<FileResult> ReadContentAsync(long id, bool download, bool includeDeleted,
+        CancellationToken ct)
+    {
+        var file = await mediator.Send(new ReadDocumentContentCommand(id, download, RemoteIp(), UserAgent(),
+            includeDeleted), ct) ?? throw new ServiceException("文件不存在");
+        var content = file.Content ?? throw new ServiceException("文件内容不存在");
+        await using (content)
+        {
+            if (download)
+            {
+                return File(await ReadAllAsync(content, ct), file.ContentType, file.FileName);
+            }
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            return File(await ReadAllAsync(content, ct), file.ContentType);
+        }
+    }
+
+    private string? RemoteIp() => contextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+
+    private string? UserAgent()
+    {
+        var value = contextAccessor.HttpContext?.Request.Headers.UserAgent.ToString();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private static async Task<byte[]> ReadAllAsync(Stream stream, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        return buffer.ToArray();
+    }
+}

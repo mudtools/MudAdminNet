@@ -585,9 +585,10 @@ public class AiTests
                 new AiAgentOrchestrationConfig(maxMessages, 24_000), new AiAgentBasicConfig()), []);
         if (agentReader is null)
         {
-            runtimeReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+            runtimeReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
                 .Returns(publishedAgent);
-            runtimeReader.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(publishedAgent);
+            runtimeReader.GetAsync(Arg.Any<long>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+                .Returns(publishedAgent);
         }
 
         if (!omitKnowledgeRetriever && knowledgeRetriever is null)
@@ -629,6 +630,7 @@ public class AiTests
             preferenceStore ?? new StubPreferenceStore(),
             runtimeReader,
             new StubCurrentUser(new LoginUser { UserId = TestUserId }),
+            new StubClientDomain(null),
             mediator,
             TimeProvider.System,
             new FakeOptionsMonitor<AiOptions>(new AiOptions
@@ -724,7 +726,7 @@ public class AiTests
         var store = new FakeSessionStore();
         var registry = new StubModelRegistry(Model(systemPrompt: "模型实时指令"));
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(prompt: "发布时冻结的提示词", knowledgeIds: [42],
                 orchestration: new AiAgentOrchestrationConfig(12, 8_000),
                 parameters: new AiAgentModelParameters(0.3, 0.8, 123)));
@@ -770,7 +772,7 @@ public class AiTests
         var chat = new RecordingChatClient();
         var store = new FakeSessionStore();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(knowledgeIds: [42], orchestration: new AiAgentOrchestrationConfig(20, 5_000)));
         var retriever = Substitute.For<IKnowledgeRetriever>();
         retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
@@ -792,7 +794,7 @@ public class AiTests
         var usage = new FakeUsageStore();
         var quota = new StubQuotaReserver();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(knowledgeIds: [42],
                 knowledge: new AiAgentKnowledgeConfig(NoHitReply: "没有找到答案")));
         var retriever = Substitute.For<IKnowledgeRetriever>();
@@ -820,7 +822,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(knowledgeIds: [42]));
         var retriever = Substitute.For<IKnowledgeRetriever>();
         retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
@@ -845,7 +847,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent());
 
         var reply = await Client(chat, agentReader: reader, omitKnowledgeRetriever: true)
@@ -860,7 +862,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(knowledgeIds: [42]));
 
         var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
@@ -876,7 +878,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(knowledgeIds: [42]));
         var retriever = Substitute.For<IKnowledgeRetriever>();
         retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
@@ -895,7 +897,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(knowledgeIds: [42], knowledge: new AiAgentKnowledgeConfig(Recall: "off")));
         var retriever = Substitute.For<IKnowledgeRetriever>();
 
@@ -986,7 +988,7 @@ public class AiTests
         var chat = new RecordingChatClient();
         var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(prompt: "运维专家", skills: new AiAgentSkillsConfig([tool.Name])));
 
         await Client(chat, functions: tool, agentReader: reader).ChatAsync(Request(null, "服务器现在几点"));
@@ -1001,7 +1003,7 @@ public class AiTests
         var chat = new RecordingChatClient();
         var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<CancellationToken>())
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(prompt: "通用助手", skills: new AiAgentSkillsConfig([])));
 
         await Client(chat, functions: tool, agentReader: reader).ChatAsync(Request(null, "讲个笑话"));
@@ -1046,12 +1048,13 @@ public class AiTests
             new AiAgentQuestionRecommend(true, null), "/assets/chat-bg.png");
         var agent = Agent() with { Config = Agent().Config with { Basic = basic } };
         var reader = Substitute.For<IAiAgentRuntimeReader>();
-        reader.ListPublishedAsync(Arg.Any<CancellationToken>()).Returns([agent]);
+        reader.ListPublishedAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns([agent]);
         var provider = new AiRuntimeInfoProvider(
             new StubModelRegistry(Model()),
             reader,
             new StubPreferenceStore(),
             new StubCurrentUser(new LoginUser { UserId = TestUserId }),
+            new StubClientDomain("admin"),
             new FakeOptionsMonitor<AiOptions>(new AiOptions { Enabled = true }),
             new AiToolCatalog([], new EmptyMcpToolSource(), new StubBusinessTools(), new EmptyToolGrantProvider()),
             NullLogger<AiRuntimeInfoProvider>.Instance);
@@ -1851,5 +1854,11 @@ public class AiTests
     private sealed class StubCurrentUser(LoginUser? loginUser) : ICurrentUser
     {
         public LoginUser? LoginUser { get; } = loginUser;
+    }
+
+    /// <summary>客户端域桩：null 表示"无法判定"，按管理端口径处理。</summary>
+    private sealed class StubClientDomain(string? domain) : ICurrentClientDomain
+    {
+        public ValueTask<string?> GetDomainAsync(CancellationToken ct = default) => ValueTask.FromResult(domain);
     }
 }

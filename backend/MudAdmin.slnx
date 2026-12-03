@@ -6,6 +6,7 @@
   <Folder Name="/modules/">
     <Project Path="modules/MudAdmin.Modules.AiKnowledge/MudAdmin.Modules.AiKnowledge.csproj" />
     <Project Path="modules/MudAdmin.Modules.Demo/MudAdmin.Modules.Demo.csproj" />
+    <Project Path="modules/MudAdmin.Modules.DocumentLibrary/MudAdmin.Modules.DocumentLibrary.csproj" />
     <Project Path="modules/MudAdmin.Modules.Workflow/MudAdmin.Modules.Workflow.csproj" />
   </Folder>
   <Folder Name="/framework/">
@@ -33,6 +34,7 @@
     <Project Path="tests/MudAdmin.IntegrationTests/MudAdmin.IntegrationTests.csproj" />
     <Project Path="tests/MudAdmin.Modules.AiKnowledge.Tests/MudAdmin.Modules.AiKnowledge.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Demo.Tests/MudAdmin.Modules.Demo.Tests.csproj" />
+    <Project Path="tests/MudAdmin.Modules.DocumentLibrary.Tests/MudAdmin.Modules.DocumentLibrary.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Workflow.Tests/MudAdmin.Modules.Workflow.Tests.csproj" />
     <Project Path="tests/MudAdmin.UnitTests/MudAdmin.UnitTests.csproj" />
   </Folder>

@@ -11,6 +11,9 @@ public interface IOssProviderResolver
 {
     /// <summary>按配置 key 解析；<paramref name="service"/> 为空表示取默认配置</summary>
     Task<IOssStorageProvider> ResolveAsync(string? service, CancellationToken ct = default);
+
+    /// <summary>解析私有存储；S3 配置的桶必须为 private，否则拒绝。</summary>
+    Task<IOssStorageProvider> ResolvePrivateAsync(string? service, CancellationToken ct = default);
 }
 
 /// <summary>对象存储配置仓储端口（对应源 SysOssConfigMapper；sys_oss_config 逻辑删除）</summary>

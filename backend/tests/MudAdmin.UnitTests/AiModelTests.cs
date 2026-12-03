@@ -196,6 +196,47 @@ public class AiModelTests
         public void Release(string modelKey) => Released.Add(modelKey);
     }
 
+    /// <summary>返回固定异常客户端的提供者（用于超时/取消语义断言）</summary>
+    private sealed class ThrowingChatClientProvider(Exception error) : IAiChatClientProvider
+    {
+        public Microsoft.Extensions.AI.IChatClient GetClient(AiModelDescriptor model)
+            => new ThrowingChatClient(error);
+
+        public Microsoft.Extensions.AI.IChatClient CreateTransient(AiModelDescriptor model)
+            => new ThrowingChatClient(error);
+
+        public void Release(string modelKey)
+        {
+        }
+    }
+
+    private sealed class ThrowingChatClient(Exception error) : Microsoft.Extensions.AI.IChatClient
+    {
+        public Task<Microsoft.Extensions.AI.ChatResponse> GetResponseAsync(
+            IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages,
+            Microsoft.Extensions.AI.ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromException<Microsoft.Extensions.AI.ChatResponse>(error);
+
+        public IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages,
+            Microsoft.Extensions.AI.ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => EmptyUpdates();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+
+        private static async IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> EmptyUpdates()
+        {
+            await Task.Yield();
+            yield break;
+        }
+    }
+
     private static AiModelRegistry Registry(FakeRepository repository, FakeChatClientProvider provider,
         FakePubSubBus? bus = null)
     {
@@ -1018,6 +1059,36 @@ public class AiModelTests
 
         Assert.False(result.Success);
         Assert.Contains("http/https", result.Message);
+    }
+
+    [Fact]
+    public async Task 探测网络超时应返回失败结果而非抛异常()
+    {
+        var probe = new AiModelProbe(new FakeRepository(),
+            new ThrowingChatClientProvider(new TaskCanceledException("请求超时")),
+            NullLogger<AiModelProbe>.Instance);
+
+        var result = await probe.TestAsync(
+            new AiModelTestRequest(null, "http://localhost:11434/v1", "qwen2.5:7b", null, 60));
+
+        // 慢模型/本地冷启动会先撞上游超时：应作为"测不通"返回，而不是接口级 500
+        Assert.False(result.Success);
+        Assert.Contains("超时", result.Message);
+    }
+
+    [Fact]
+    public async Task 调用方取消探测应向上抛出()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var probe = new AiModelProbe(new FakeRepository(),
+            new ThrowingChatClientProvider(new TaskCanceledException("请求取消")),
+            NullLogger<AiModelProbe>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await probe.TestAsync(
+                new AiModelTestRequest(null, "http://localhost:11434/v1", "qwen2.5:7b", null, 60),
+                cts.Token));
     }
 
     // ── 无鉴权端点（本地推理）与一次性客户端 ────────────────

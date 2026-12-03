@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
@@ -159,6 +160,18 @@ public sealed class DeleteAiKnowledgeDocumentCommandHandler(IAiKnowledgeReposito
 {
     public async ValueTask<bool> Handle(DeleteAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
         => await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
+}
+
+public sealed record ImportAiKnowledgeDocumentCommand(DocumentImportToKnowledgeRequestedEvent Event)
+    : ICommand<int>, ITransactionalCommand;
+
+public sealed class ImportAiKnowledgeDocumentCommandHandler(
+    IAiKnowledgeRepository repository,
+    TimeProvider timeProvider) : ICommandHandler<ImportAiKnowledgeDocumentCommand, int>
+{
+    public async ValueTask<int> Handle(ImportAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
+        => await repository.ImportDocumentAsync(command.Event, timeProvider.GetUtcNow().UtcDateTime,
+            cancellationToken);
 }
 
 public sealed record ClaimAiKnowledgeDocumentCommand(long DocumentId) : ICommand<AiKnowledgeIndexLease?>;

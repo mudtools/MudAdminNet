@@ -80,6 +80,18 @@
           "dynamic": "Form:OptionSources"
         },
         {
+          "section": "DocumentLibrary",
+          "consumer": "DocumentLibraryOptions → 文档上传用例（大小/类型白名单）、分享用例（默认有效期）与回收站/访问日志清理任务（保留期）",
+          "keys": [
+            "AccessLogRetentionDays",
+            "AllowedExtensions",
+            "MaxUploadBytes",
+            "OssConfigKey",
+            "RecycleRetentionDays",
+            "ShareDefaultExpireDays"
+          ]
+        },
+        {
           "section": "Observability",
           "consumer": "ObservabilityOptions → OTel 装配",
           "keys": [

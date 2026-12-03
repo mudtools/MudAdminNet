@@ -8,6 +8,17 @@ export const componentViews: ComponentRecordType = {
   'ai/prompt/index.vue': () => import('@/views/ai/prompt/index.vue'),
   'ai/tool/index.vue': () => import('@/views/ai/tool/index.vue'),
   'ai/usage/index.vue': () => import('@/views/ai/usage/index.vue'),
+  'document/category/index.vue': () =>
+    import('@/views/document/category/index.vue'),
+  'document/list/index.vue': () => import('@/views/document/list/index.vue'),
+  'document/permission/index.vue': () =>
+    import('@/views/document/permission/index.vue'),
+  'document/recycle/index.vue': () =>
+    import('@/views/document/recycle/index.vue'),
+  'document/report/index.vue': () =>
+    import('@/views/document/report/index.vue'),
+  'document/share/index.vue': () => import('@/views/document/share/index.vue'),
+  'document/tag/index.vue': () => import('@/views/document/tag/index.vue'),
   'monitor/cache/index.vue': () => import('@/views/monitor/cache/index.vue'),
   'monitor/logininfo/index.vue': () =>
     import('@/views/monitor/logininfo/index.vue'),

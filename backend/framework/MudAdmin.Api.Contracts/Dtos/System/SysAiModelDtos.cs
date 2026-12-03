@@ -170,6 +170,9 @@ public class SysAiModelQueryBo
     /// <summary>展示名（模糊）</summary>
     public string? DisplayName { get; set; }
 
+    /// <summary>模型类型（Chat / Embedding / Rerank，精确匹配）</summary>
+    public string? ModelType { get; set; }
+
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }
 }

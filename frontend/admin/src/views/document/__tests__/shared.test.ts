@@ -1,0 +1,148 @@
+import type { DocumentCategory, DocumentShare } from '@/api/document/model';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  buildCategoryTree,
+  categorySelectOptions,
+  documentDownloadName,
+  documentStatusTag,
+  flattenCategories,
+  formatFileSize,
+  getShareState,
+  maskShareCode,
+  shareStatusMeta,
+} from '../shared';
+
+function category(
+  id: string,
+  parentId: string,
+  sort: number,
+  name = `分类${id}`,
+): DocumentCategory {
+  return {
+    children: [],
+    code: `CODE_${id}`,
+    id,
+    isSystem: false,
+    name,
+    parentId,
+    sort,
+    version: 1,
+  };
+}
+
+function share(overrides: Partial<DocumentShare> = {}): DocumentShare {
+  return {
+    categoryId: '1',
+    documentId: '10',
+    documentName: '文档',
+    expireTime: '2026-12-31T00:00:00Z',
+    hasPassword: false,
+    id: '1',
+    isCancelled: false,
+    isExhausted: false,
+    isExpired: false,
+    shareCode: 'abcdefghijklmnopqrstuv',
+    version: 1,
+    visitCount: '0',
+    ...overrides,
+  };
+}
+
+describe('文档分类树工具', () => {
+  it('把扁平分类组装成按 sort 排序的多级树', () => {
+    const tree = buildCategoryTree([
+      category('2', '0', 2, '图片'),
+      category('1', '0', 1, '办公文档'),
+      category('3', '1', 1, 'Word'),
+    ]);
+
+    expect(tree.map((item) => item.id)).toEqual(['1', '2']);
+    expect(tree[0]?.children?.map((item) => item.id)).toEqual(['3']);
+  });
+
+  it('展开后的选择项保留层级顺序', () => {
+    const tree = buildCategoryTree([
+      category('1', '0', 1, '办公文档'),
+      category('3', '1', 1, 'Word'),
+    ]);
+    const flattened = flattenCategories(tree);
+    const options = categorySelectOptions(tree);
+
+    expect(flattened.map((item) => item.id)).toEqual(['1', '3']);
+    expect(options[0]).toMatchObject({
+      label: '办公文档',
+      value: '1',
+      children: [{ label: 'Word', value: '3' }],
+    });
+  });
+});
+
+describe('分享状态实时推导', () => {
+  const now = Date.parse('2026-06-01T00:00:00Z');
+
+  it('取消优先于过期与上限', () => {
+    expect(
+      getShareState(
+        share({ isCancelled: true, isExpired: true, isExhausted: true }),
+        now,
+      ),
+    ).toBe('Cancelled');
+  });
+
+  it('未取消时按过期时间判定', () => {
+    expect(
+      getShareState(share({ expireTime: '2026-05-31T23:59:59Z' }), now),
+    ).toBe('Expired');
+  });
+
+  it('未过期时按访问上限判定', () => {
+    expect(getShareState(share({ maxVisit: '3', visitCount: '3' }), now)).toBe(
+      'LimitReached',
+    );
+    expect(getShareState(share({ maxVisit: '3', visitCount: '2' }), now)).toBe(
+      'Active',
+    );
+    expect(getShareState(share(), now)).toBe('Active');
+  });
+
+  it('状态元数据覆盖全部推导结果', () => {
+    for (const state of [
+      'Active',
+      'Cancelled',
+      'Expired',
+      'LimitReached',
+    ] as const) {
+      expect(shareStatusMeta[state].label.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('展示辅助函数', () => {
+  it('分享码脱敏只保留首尾四位', () => {
+    expect(maskShareCode('abcdefghijklmnopqrstuv')).toBe('abcd****stuv');
+    expect(maskShareCode('short')).toBe('****');
+  });
+
+  it('未知状态不抛异常', () => {
+    expect(documentStatusTag('Published')).toMatchObject({ label: '已发布' });
+    expect(documentStatusTag('Unknown')).toMatchObject({
+      color: 'default',
+      label: 'Unknown',
+    });
+  });
+
+  it('文件大小按 1024 进制并保留可读精度', () => {
+    expect(formatFileSize('0')).toBe('0 B');
+    expect(formatFileSize('512')).toBe('512 B');
+    expect(formatFileSize('2048')).toBe('2.0 KB');
+    expect(formatFileSize('12345678')).toBe('12 MB');
+  });
+
+  it('下载文件名补齐扩展名且不重复追加', () => {
+    expect(documentDownloadName('合同', '.docx')).toBe('合同.docx');
+    expect(documentDownloadName('合同.docx', '.DOCX')).toBe('合同.docx');
+    expect(documentDownloadName('合同', '')).toBe('合同');
+  });
+});

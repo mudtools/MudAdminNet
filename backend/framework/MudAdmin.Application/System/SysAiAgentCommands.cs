@@ -49,7 +49,8 @@ public sealed class AddSysAiAgentCommandHandler(ISysAiAgentRepository repository
     public async ValueTask<object?> Handle(AddSysAiAgentCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        var entity = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status);
+        var entity = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status,
+            visibleDomains: body.VisibleDomains);
         if (await repository.ExistsByKeyAsync(entity.AgentKey, null, cancellationToken))
         {
             throw new ServiceException($"智能体标识'{entity.AgentKey}'已存在");
@@ -74,6 +75,7 @@ public sealed class UpdateSysAiAgentCommandHandler(ISysAiAgentRepository reposit
         entity.MarkExpectedVersion(body.Version);
         entity.UpdateDetails(body.Name ?? entity.Name, body.Description ?? entity.Description,
             body.Status ?? entity.Status);
+        entity.UpdateVisibleDomains(body.VisibleDomains);
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -129,7 +131,8 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
 
         var config = AiAgentConfigCodec.Parse(body);
         var (json, hash) = AiAgentConfigCodec.SerializeDraft(config);
-        var agent = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status);
+        var agent = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status,
+            visibleDomains: body.VisibleDomains);
         if (await repository.ExistsByKeyAsync(agent.AgentKey, null, cancellationToken))
         {
             throw new ServiceException($"智能体标识'{agent.AgentKey}'已存在");
@@ -158,6 +161,7 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
         agent.MarkExpectedVersion(body.Version);
         agent.UpdateDetails(body.Name ?? agent.Name, body.Description ?? agent.Description,
             body.Status ?? agent.Status);
+        agent.UpdateVisibleDomains(body.VisibleDomains);
         if (!await repository.UpdateAsync(agent, cancellationToken))
         {
             throw new ConcurrencyConflictException();

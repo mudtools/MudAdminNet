@@ -1,5 +1,7 @@
 using System.Globalization;
 
+using FreeSql;
+
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Security;
@@ -29,6 +31,20 @@ public sealed class SystemDirectory(
         return rows;
     }
 
+    public async Task<IReadOnlyList<DirectoryDept>> GetScopedDeptsAsync(string? permissionKey = null,
+        CancellationToken ct = default)
+    {
+        // 复用 sys_dept 列表的数据权限拦截（docs §3.3）：只声明部门列，
+        // 因此"仅本人"类范围退化为 1=0（使用者看不到他人部门，符合预期）。
+        var select = fsql.Select<SysDept>()
+            .Where(a => a.Status == SystemConstants.Normal)
+            .OrderBy(a => a.ParentId)
+            .OrderBy(a => a.OrderNum);
+        select = await select.ApplyDeptDataPermissionAsync(currentUser, dataScope, a => a.DeptId,
+            permissionKey, ct);
+        return await select.ToListAsync(a => new DirectoryDept(a.DeptId, a.ParentId, a.DeptName, a.OrderNum), ct);
+    }
+
     public async Task<DirectoryPage> ListUsersAsync(string? code, string? name, long? deptId, int pageNum,
         int pageSize, CancellationToken ct = default)
     {
@@ -37,6 +53,25 @@ public sealed class SystemDirectory(
             .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!))
             .WhereIf(deptId.HasValue, a => a.DeptId == deptId!.Value);
 
+        return await PageUsersAsync(select, pageNum, pageSize, ct);
+    }
+
+    public async Task<DirectoryPage> ListUsersInScopeAsync(string? code, string? name, long? deptId, int pageNum,
+        int pageSize, string? permissionKey = null, CancellationToken ct = default)
+    {
+        var select = fsql.Select<SysUser>()
+            .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.UserName.Contains(code!))
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!))
+            .WhereIf(deptId.HasValue, a => a.DeptId == deptId!.Value);
+        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.DeptId, a => a.UserId, permissionKey, ct);
+        return await PageUsersAsync(select, pageNum, pageSize, ct);
+    }
+
+    /// <summary>用户分页投影（未裁剪/已裁剪查询共用，避免两处重复分页逻辑）</summary>
+    private static async Task<DirectoryPage> PageUsersAsync(ISelect<SysUser> select, int pageNum, int pageSize,
+        CancellationToken ct)
+    {
         var total = await select.CountAsync(ct);
         var items = await select.OrderBy(a => a.UserId)
             .Skip(Math.Max(pageNum - 1, 0) * pageSize)

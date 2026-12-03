@@ -53,6 +53,7 @@ public sealed partial class MafAiChatClient(
     IAiUserPreferenceStore preferenceStore,
     IAiAgentRuntimeReader agentRuntimeReader,
     ICurrentUser currentUser,
+    ICurrentClientDomain clientDomain,
     IMediator mediator,
     TimeProvider timeProvider,
     IOptionsMonitor<AiOptions> options,
@@ -524,9 +525,12 @@ public sealed partial class MafAiChatClient(
 
     private async Task<AiPublishedAgent> ResolvePublishedAgentAsync(long? agentId, CancellationToken ct)
     {
+        // 受众过滤必须发生在执行侧：列表过滤只影响可见性，直传 agentId 不能绕过适用端限制。
+        // "不可见"与"不存在"同语义，避免探测未对外开放的智能体是否存在。
+        var domain = await clientDomain.GetDomainAsync(ct);
         var agent = agentId is > 0
-            ? await agentRuntimeReader.GetAsync(agentId.Value, ct)
-            : await agentRuntimeReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, ct);
+            ? await agentRuntimeReader.GetAsync(agentId.Value, domain, ct)
+            : await agentRuntimeReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, domain, ct);
         if (agent is null)
         {
             throw new AiChatException(AiChatErrorCodes.ModelUnavailable, "智能体不可用或尚未发布");

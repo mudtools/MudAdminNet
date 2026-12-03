@@ -5,6 +5,7 @@ using FreeSql;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Persistence;
@@ -84,6 +85,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISystemDirectory, SystemDirectory>();
         services.AddScoped<IClientPolicyReader, ClientPolicyReader>();
         services.AddScoped<IClientPolicyCacheInvalidator, ClientPolicyReader>();
+        // 当前请求的客户端域（admin/biz/app）：AI 智能体适用端过滤与执行校验的唯一来源
+        services.AddScoped<ICurrentClientDomain, CurrentClientDomainAccessor>();
         services.AddScoped<MudAdmin.Application.Auth.IEntryAccessReader, EntryAccessReader>();
 
         // 代码生成数据访问
