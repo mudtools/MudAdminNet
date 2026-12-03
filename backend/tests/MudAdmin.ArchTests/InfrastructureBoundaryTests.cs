@@ -55,7 +55,7 @@ public sealed class InfrastructureBoundaryTests
     /// <summary>§7.2 第三方包唯一宿主（前缀匹配；空数组表示该家族禁止出现）</summary>
     private static readonly (string Prefix, string[] Owners)[] PackageFamilies =
     [
-        ("FreeSql", [Persistence, Abstractions, CompositionRoot, Identity, Platform]),
+        ("FreeSql", [Persistence, Abstractions, CompositionRoot, Platform]),
         ("StackExchange.Redis", [Caching]),
         ("DistributedLock", [Caching]),
         ("NPOI", [Documents]),

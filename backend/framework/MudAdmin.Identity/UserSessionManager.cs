@@ -7,7 +7,6 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Identity;
@@ -20,7 +19,7 @@ namespace MudAdmin.Identity;
 public sealed partial class UserSessionManager(
     ICacheStore cache,
     ITokenService tokenService,
-    IFreeSql fsql,
+    ILoginUserStore loginUsers,
     ILoginUserBuilder loginUserBuilder,
     IPubSubBus bus,
     IUserDeviceStore devices,
@@ -140,7 +139,7 @@ public sealed partial class UserSessionManager(
 
     public async Task<LoginUser?> RebuildAsync(long userId, string? clientKey, CancellationToken ct = default)
     {
-        var user = await fsql.Select<SysUser>().Where(a => a.UserId == userId).FirstAsync(ct);
+        var user = await loginUsers.GetAsync(userId, ct);
         if (user is null || user.Status == SystemConstants.Disable)
         {
             return null;
@@ -149,8 +148,8 @@ public sealed partial class UserSessionManager(
         return await loginUserBuilder.BuildAsync(user, clientKey, null, ct);
     }
 
-    private Task<List<long>> UserIdsOfRoleAsync(long roleId, CancellationToken ct)
-        => fsql.Select<SysUserRole>().Where(a => a.RoleId == roleId).ToListAsync(a => a.UserId, ct);
+    private Task<IReadOnlyList<long>> UserIdsOfRoleAsync(long roleId, CancellationToken ct)
+        => loginUsers.GetUserIdsByRoleIdAsync(roleId, ct);
 
     /// <summary>撤销会话并逐令牌广播（SSE 各节点按 (userId, token) 关闭匹配连接）</summary>
     private async Task RemovePushTokensAsync(Func<Task> remove)
