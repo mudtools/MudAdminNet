@@ -1,7 +1,8 @@
 <!--
   图标选择器（公共组件）：
-  - 候选来自 icon-catalog.ts 的分组清单，全部走离线 Iconify，内网可用；
-  - 值为 Iconify 名称（如 mdi:file-word-outline），空串表示未设置；
+  - 候选来自 icon-catalog.ts 的分组清单（含系统内置菜单图标），全部走离线 Iconify，内网可用；
+  - 值为 Iconify 名称（如 mdi:file-word-outline）；空串与后端历史默认值 "#" 均视为未设置；
+  - 候选外的历史值（如 svg:qq）在面板顶部单列为「当前值」，避免看不出已选中；
   - 面板支持按名称搜索，再次点击已选图标可取消选择。
 -->
 <script setup lang="ts">
@@ -10,7 +11,7 @@ import { computed, ref } from 'vue';
 import { IconifyIcon, X } from '@mud/ui/icons';
 import { Input, Popover } from 'antdv-next';
 
-import { ICON_PICKER_GROUPS } from './icon-catalog';
+import { ICON_PICKER_GROUPS, ICON_PICKER_ICON_SET } from './icon-catalog';
 
 defineOptions({ name: 'IconPicker' });
 
@@ -35,6 +36,28 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 const open = ref(false);
 const keyword = ref('');
 
+/** 后端历史约定：菜单图标默认值为 "#"，与空值同义；本地 SVG 等非 Iconify 值按原样保留 */
+function isBlankIcon(value?: null | string) {
+  const text = (value ?? '').trim();
+  return !text || text === '#';
+}
+
+const currentIcon = computed(() => {
+  const text = (props.modelValue ?? '').trim();
+  return isBlankIcon(text) ? '' : text;
+});
+
+/** 历史自定义图标不在候选清单内（如 svg:xxx），面板顶部单列一项，避免看起来"没选中" */
+const extraIcon = computed(() =>
+  currentIcon.value && !ICON_PICKER_ICON_SET.has(currentIcon.value)
+    ? currentIcon.value
+    : '',
+);
+
+const showExtraIcon = computed(
+  () => Boolean(extraIcon.value) && !keyword.value.trim(),
+);
+
 const groups = computed(() => {
   const search = keyword.value.trim().toLowerCase();
   if (!search) {
@@ -51,7 +74,7 @@ const total = computed(() =>
 );
 
 function handleSelect(icon: string) {
-  emit('update:modelValue', icon === props.modelValue ? '' : icon);
+  emit('update:modelValue', icon === currentIcon.value ? '' : icon);
   keyword.value = '';
   open.value = false;
 }
@@ -85,6 +108,23 @@ function handleOpenChange(next: boolean) {
           size="small"
         />
         <div class="mt-2 max-h-[264px] overflow-y-auto pr-1">
+          <div
+            v-if="showExtraIcon"
+            class="mb-2"
+            data-test="icon-picker-current"
+          >
+            <div class="text-muted-foreground mb-1 text-xs">当前值</div>
+            <div class="grid grid-cols-8 gap-1">
+              <button
+                type="button"
+                :title="extraIcon"
+                class="bg-primary/10 text-primary flex h-8 items-center justify-center rounded-md"
+                @click="handleSelect(extraIcon)"
+              >
+                <IconifyIcon class="size-4" :icon="extraIcon" />
+              </button>
+            </div>
+          </div>
           <div v-for="group in groups" :key="group.label" class="mb-2">
             <div class="text-muted-foreground mb-1 text-xs">
               {{ group.label }}
@@ -96,7 +136,9 @@ function handleOpenChange(next: boolean) {
                 type="button"
                 :title="icon"
                 class="hover:bg-accent flex h-8 items-center justify-center rounded-md"
-                :class="icon === modelValue ? 'bg-primary/10 text-primary' : ''"
+                :class="
+                  icon === currentIcon ? 'bg-primary/10 text-primary' : ''
+                "
                 @click="handleSelect(icon)"
               >
                 <IconifyIcon class="size-4" :icon="icon" />
@@ -104,7 +146,7 @@ function handleOpenChange(next: boolean) {
             </div>
           </div>
           <div
-            v-if="total === 0"
+            v-if="total === 0 && !showExtraIcon"
             class="text-muted-foreground py-6 text-center text-xs"
           >
             没有匹配的图标
@@ -117,12 +159,12 @@ function handleOpenChange(next: boolean) {
       :disabled="disabled"
       :placeholder="placeholder"
       readonly
-      :value="modelValue ?? ''"
+      :value="currentIcon"
     >
       <template #prefix>
-        <IconifyIcon v-if="modelValue" class="size-4" :icon="modelValue" />
+        <IconifyIcon v-if="currentIcon" class="size-4" :icon="currentIcon" />
       </template>
-      <template v-if="allowClear && modelValue" #suffix>
+      <template v-if="allowClear && currentIcon" #suffix>
         <X
           class="text-muted-foreground hover:text-foreground size-3.5"
           @click.stop="handleClear"
