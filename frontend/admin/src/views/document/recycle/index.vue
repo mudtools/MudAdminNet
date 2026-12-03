@@ -3,11 +3,7 @@ import type {
   DocumentCategory,
   DocumentRecycleItem,
 } from '@/api/document/model';
-import type {
-  VxeGridInstance,
-  VxeGridListeners,
-  VxeGridProps,
-} from 'vxe-table';
+import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 
@@ -18,9 +14,8 @@ import {
   documentRecyclePurge,
   documentRecycleRestore,
 } from '@/api/document';
-import { Page } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
-import OfficePreview from '@/components/office-preview/index.vue';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -35,9 +30,11 @@ import {
   formatFileSize,
 } from '@/views/document/shared';
 import { formatDateTime } from '@mud/foundation';
-import { Button, message, Modal, Popconfirm, Space, Spin } from 'antdv-next';
+import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import { columns } from './data';
+import recyclePreviewModal from './recycle-preview-modal.vue';
 import RecycleSearch from './recycle-search.vue';
 
 defineOptions({ name: 'DocumentRecycle' });
@@ -52,56 +49,9 @@ const searchFormRef = ref<InstanceType<typeof RecycleSearch>>();
 const categories = ref<DocumentCategory[]>([]);
 const tableLoading = ref(false);
 const selectedKeys = ref<string[]>([]);
-const previewDocument = ref<DocumentRecycleItem | null>(null);
 
 const categoryOptions = computed(() => categorySelectOptions(categories.value));
 const hasSelection = computed(() => selectedKeys.value.length > 0);
-
-const columns: VxeGridProps['columns'] = [
-  { type: 'checkbox', width: 45, align: 'center', resizable: false },
-  {
-    field: 'name',
-    title: '文档名称',
-    minWidth: 220,
-    align: 'left',
-    slots: { default: 'name' },
-  },
-  { field: 'code', title: '业务编号', width: 150 },
-  {
-    field: 'fileSize',
-    title: '大小',
-    width: 100,
-    slots: { default: 'fileSize' },
-    resizable: false,
-  },
-  { field: 'categoryName', title: '分类', width: 130 },
-  {
-    field: 'ownerName',
-    title: '创建人',
-    width: 120,
-    slots: { default: 'ownerName' },
-  },
-  {
-    field: 'deletedByName',
-    title: '删除人',
-    width: 120,
-    slots: { default: 'deletedByName' },
-  },
-  {
-    field: 'deletedTime',
-    title: '删除时间',
-    width: 170,
-    slots: { default: 'deletedTime' },
-  },
-  {
-    field: 'action',
-    title: '操作',
-    width: 'auto',
-    fixed: 'right',
-    resizable: false,
-    slots: { default: 'action' },
-  },
-];
 
 const gridOptions = withDefaultVxeGridOptions<DocumentRecycleItem>({
   checkboxConfig: {
@@ -159,6 +109,10 @@ const { query, reload } = useTableQuery(
   syncSelectionFromGrid,
 );
 
+const [RecyclePreviewModal, recyclePreviewModalApi] = useVbenModal({
+  connectedComponent: recyclePreviewModal,
+});
+
 function getGridSelectedRows() {
   const table = tableRef.value;
   if (!table) {
@@ -196,6 +150,11 @@ function handleSearchSubmit(data: Record<string, any>) {
 function handleSearchReset() {
   clearSelection();
   reload();
+}
+
+function openPreview(record: DocumentRecycleItem) {
+  recyclePreviewModalApi.setData({ document: record });
+  recyclePreviewModalApi.open();
 }
 
 async function handleDownload(record: DocumentRecycleItem) {
@@ -335,7 +294,7 @@ onMounted(() => {
                   v-if="canPreview"
                   size="small"
                   type="link"
-                  @click="previewDocument = row"
+                  @click="openPreview(row)"
                 >
                   预览
                 </Button>
@@ -371,24 +330,6 @@ onMounted(() => {
         </div>
       </div>
     </Spin>
-
-    <Modal
-      :footer="null"
-      :open="Boolean(previewDocument)"
-      title="回收站文档预览"
-      width="1080px"
-      @cancel="previewDocument = null"
-    >
-      <OfficePreview
-        v-if="previewDocument"
-        :document-id="previewDocument.id"
-        :file-name="
-          documentDownloadName(previewDocument.name, previewDocument.fileSuffix)
-        "
-        :file-size="previewDocument.fileSize"
-        :file-suffix="previewDocument.fileSuffix"
-        recycled
-      />
-    </Modal>
+    <RecyclePreviewModal />
   </Page>
 </template>

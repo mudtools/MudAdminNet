@@ -5,11 +5,7 @@ import type {
   DocumentStatus,
   DocumentTag,
 } from '@/api/document/model';
-import type {
-  VxeGridInstance,
-  VxeGridListeners,
-  VxeGridProps,
-} from 'vxe-table';
+import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import {
   computed,
@@ -21,25 +17,18 @@ import {
   watch,
 } from 'vue';
 
-import { aiKnowledgeList } from '@/api/ai/knowledge';
 import {
   documentArchive,
   documentBatchDownload,
-  documentBatchMove,
   documentCategoryTree,
   documentDownload,
-  documentKnowledgeImport,
   documentList,
   documentPublish,
   documentRemove,
-  documentShareCreate,
   documentTagList,
-  documentUpdate,
-  documentUpload,
 } from '@/api/document';
-import { Page } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
-import OfficePreview from '@/components/office-preview/index.vue';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -61,22 +50,23 @@ import {
   Card,
   Checkbox,
   Empty,
-  Input,
-  InputNumber,
   message,
-  Modal,
   Popconfirm,
   Segmented,
-  Select,
   Space,
   Spin,
   Tag,
-  TreeSelect,
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import PermissionModal from '../permission/permission-modal.vue';
+import PermissionModalComponent from '../permission/permission-modal.vue';
+import { columns } from './data';
+import documentEditModal from './document-edit-modal.vue';
+import documentKnowledgeModal from './document-knowledge-modal.vue';
+import documentMoveModal from './document-move-modal.vue';
+import documentPreviewModal from './document-preview-modal.vue';
 import DocumentSearch from './document-search.vue';
+import documentShareModal from './document-share-modal.vue';
 
 defineOptions({ name: 'DocumentList' });
 
@@ -106,44 +96,7 @@ const cardLoading = ref(false);
 const tableLoading = ref(false);
 const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
 
-const formOpen = ref(false);
-const formMode = ref<'edit' | 'upload'>('upload');
-const editing = ref<DocumentItem | null>(null);
-const savingForm = ref(false);
-const selectedFile = ref<File | null>(null);
-const formData = reactive({
-  categoryId: '',
-  name: '',
-  tagIds: [] as string[],
-});
-
-const moveOpen = ref(false);
-const moving = ref(false);
-const moveCategoryId = ref('');
-
-const shareOpen = ref(false);
-const sharing = ref(false);
-const shareDocuments = ref<DocumentItem[]>([]);
-const shareForm = reactive({
-  expireDays: 7,
-  maxVisit: null as null | number,
-  password: '',
-});
-
-const previewDocument = ref<DocumentItem | null>(null);
-const permissionDocument = ref<DocumentItem | null>(null);
-const permissionOpen = ref(false);
 const batchDownloading = ref(false);
-const fileInputRef = ref<HTMLInputElement>();
-
-const knowledgeOpen = ref(false);
-const knowledgeLoading = ref(false);
-const knowledgeSaving = ref(false);
-const knowledgeDocuments = ref<DocumentItem[]>([]);
-const knowledgeOptions = ref<
-  Array<{ disabled: boolean; label: string; value: string }>
->([]);
-const knowledgeIds = ref<string[]>([]);
 
 const hasSelection = computed(() => selectedKeys.value.length > 0);
 const categoryOptions = computed(() => categorySelectOptions(categories.value));
@@ -161,64 +114,6 @@ const knowledgeStatusMeta: Record<string, { color: string; label: string }> = {
 function knowledgeStatusLabel(status: string) {
   return knowledgeStatusMeta[status]?.label ?? status;
 }
-
-const columns: VxeGridProps['columns'] = [
-  { type: 'checkbox', width: 45, align: 'center', resizable: false },
-  {
-    field: 'name',
-    title: '文档名称',
-    minWidth: 240,
-    align: 'left',
-    slots: { default: 'name' },
-  },
-  { field: 'categoryName', title: '分类', width: 130 },
-  {
-    field: 'tags',
-    title: '标签',
-    width: 180,
-    slots: { default: 'tags' },
-  },
-  {
-    field: 'knowledgeImports',
-    title: '知识库',
-    width: 180,
-    slots: { default: 'knowledge' },
-  },
-  {
-    field: 'status',
-    title: '状态',
-    width: 100,
-    slots: { default: 'status' },
-    resizable: false,
-  },
-  {
-    field: 'fileSize',
-    title: '大小',
-    width: 100,
-    slots: { default: 'fileSize' },
-    resizable: false,
-  },
-  {
-    field: 'ownerName',
-    title: '所有者',
-    width: 120,
-    slots: { default: 'ownerName' },
-  },
-  {
-    field: 'updateTime',
-    title: '更新时间',
-    width: 170,
-    slots: { default: 'updateTime' },
-  },
-  {
-    field: 'action',
-    title: '操作',
-    width: 'auto',
-    fixed: 'right',
-    resizable: false,
-    slots: { default: 'action' },
-  },
-];
 
 const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
   checkboxConfig: {
@@ -270,6 +165,30 @@ const { query, reload } = useTableQuery(
   tableRef,
   syncSelectionFromGrid,
 );
+
+const [DocumentEditModal, documentEditModalApi] = useVbenModal({
+  connectedComponent: documentEditModal,
+});
+
+const [DocumentMoveModal, documentMoveModalApi] = useVbenModal({
+  connectedComponent: documentMoveModal,
+});
+
+const [DocumentShareModal, documentShareModalApi] = useVbenModal({
+  connectedComponent: documentShareModal,
+});
+
+const [DocumentPreviewModal, documentPreviewModalApi] = useVbenModal({
+  connectedComponent: documentPreviewModal,
+});
+
+const [DocumentKnowledgeModal, documentKnowledgeModalApi] = useVbenModal({
+  connectedComponent: documentKnowledgeModal,
+});
+
+const [PermissionModal, permissionModalApi] = useVbenModal({
+  connectedComponent: PermissionModalComponent,
+});
 
 watch(viewMode, async (mode) => {
   if (mode === 'table') {
@@ -428,85 +347,31 @@ function setCardSelected(id: string, checked: boolean) {
 
 function openUpload() {
   const values = searchFormRef.value?.getValues() ?? {};
-  formMode.value = 'upload';
-  editing.value = null;
-  selectedFile.value = null;
-  formData.categoryId =
-    values.categoryId && values.categoryId !== 'ALL'
-      ? values.categoryId
-      : categories.value[0]?.id || '';
-  formData.name = '';
-  formData.tagIds = Array.isArray(values.tagIds) ? [...values.tagIds] : [];
-  formOpen.value = true;
-}
-
-function handleFileChange(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!file) {
-    return;
-  }
-  selectedFile.value = file;
-  if (!formData.name.trim()) {
-    formData.name = file.name.replace(/\.[^.]+$/, '');
-  }
+  documentEditModalApi.setData({
+    categories: categories.value,
+    defaultCategoryId:
+      values.categoryId && values.categoryId !== 'ALL'
+        ? values.categoryId
+        : categories.value[0]?.id,
+    defaultTagIds: Array.isArray(values.tagIds) ? values.tagIds : [],
+    record: null,
+    tagOptions: tagOptions.value,
+  });
+  documentEditModalApi.open();
 }
 
 function openEdit(record: DocumentItem) {
-  formMode.value = 'edit';
-  editing.value = record;
-  selectedFile.value = null;
-  formData.categoryId = String(record.categoryId);
-  formData.name = record.name;
-  formData.tagIds = [
-    ...(record.tagIds ?? record.tags?.map((tag) => String(tag.id)) ?? []),
-  ];
-  formOpen.value = true;
+  documentEditModalApi.setData({
+    categories: categories.value,
+    record,
+    tagOptions: tagOptions.value,
+  });
+  documentEditModalApi.open();
 }
 
-async function handleSaveForm() {
-  if (!formData.categoryId) {
-    message.error('请选择文档分类');
-    return;
-  }
-  if (!formData.name.trim()) {
-    message.error('请输入文档名称');
-    return;
-  }
-  if (formMode.value === 'upload' && !selectedFile.value) {
-    message.error('请选择要上传的文件');
-    return;
-  }
-
-  savingForm.value = true;
-  try {
-    if (formMode.value === 'edit' && editing.value) {
-      await documentUpdate(editing.value.id, {
-        categoryId: formData.categoryId,
-        id: editing.value.id,
-        name: formData.name.trim(),
-        tagIds: formData.tagIds.map(String),
-        version: editing.value.version,
-      });
-    } else if (selectedFile.value) {
-      await documentUpload({
-        categoryId: formData.categoryId,
-        file: selectedFile.value,
-        name: formData.name.trim(),
-        tagIds: formData.tagIds.map(String),
-      });
-    }
-    message.success(
-      formMode.value === 'upload' ? '文档上传成功' : '文档已更新',
-    );
-    formOpen.value = false;
-    cardPage.pageNum = 1;
-    await refresh();
-  } catch (caught) {
-    message.error(errorMessage(caught, '文档保存失败'));
-  } finally {
-    savingForm.value = false;
-  }
+function openPreview(record: DocumentItem) {
+  documentPreviewModalApi.setData({ document: record });
+  documentPreviewModalApi.open();
 }
 
 async function handleDownload(record: DocumentItem) {
@@ -568,83 +433,23 @@ function openMove() {
   if (!hasSelection.value) {
     return;
   }
-  moveCategoryId.value = '';
-  moveOpen.value = true;
-}
-
-async function handleBatchMove() {
-  if (!hasSelection.value) {
-    return;
-  }
-  if (!moveCategoryId.value) {
-    message.error('请选择目标分类');
-    return;
-  }
-  moving.value = true;
-  try {
-    await documentBatchMove({
-      categoryId: moveCategoryId.value,
-      ids: selectedKeys.value,
-    });
-    message.success(`已转移 ${selectedKeys.value.length} 个文档`);
-    moveOpen.value = false;
-    clearSelection();
-    await refresh();
-  } catch (caught) {
-    message.error(errorMessage(caught, '批量转移失败'));
-  } finally {
-    moving.value = false;
-  }
+  documentMoveModalApi.setData({
+    categories: categories.value,
+    ids: selectedKeys.value,
+  });
+  documentMoveModalApi.open();
 }
 
 function openShare(documents: DocumentItem[]) {
   if (documents.length === 0) {
     return;
   }
-  shareDocuments.value = documents;
-  shareForm.expireDays = 7;
-  shareForm.maxVisit = null;
-  shareForm.password = '';
-  shareOpen.value = true;
+  documentShareModalApi.setData({ documents });
+  documentShareModalApi.open();
 }
 
 function openBatchShare() {
   openShare(getSelectedRows());
-}
-
-async function handleShareSubmit() {
-  if (shareDocuments.value.length === 0) {
-    return;
-  }
-  sharing.value = true;
-  try {
-    const expireTime = new Date(
-      Date.now() + shareForm.expireDays * 24 * 60 * 60 * 1000,
-    ).toISOString();
-    const results = await Promise.allSettled(
-      shareDocuments.value.map((document) =>
-        documentShareCreate({
-          documentId: document.id,
-          expireTime,
-          maxVisit:
-            shareForm.maxVisit === null ? null : String(shareForm.maxVisit),
-          password: shareForm.password.trim() || null,
-        }),
-      ),
-    );
-    const successCount = results.filter(
-      (item) => item.status === 'fulfilled',
-    ).length;
-    const failedCount = results.length - successCount;
-    if (failedCount === 0) {
-      message.success(`已创建 ${successCount} 个分享`);
-    } else {
-      message.error(`成功创建 ${successCount} 个，失败 ${failedCount} 个`);
-    }
-    shareOpen.value = false;
-  } finally {
-    sharing.value = false;
-  }
 }
 
 async function handleStatusAction(record: DocumentItem) {
@@ -666,61 +471,16 @@ async function handleStatusAction(record: DocumentItem) {
 }
 
 function openPermission(record: DocumentItem) {
-  permissionDocument.value = record;
-  permissionOpen.value = true;
+  permissionModalApi.setData({ document: record });
+  permissionModalApi.open();
 }
 
-async function openKnowledgeImport(documents: DocumentItem[]) {
+function openKnowledgeImport(documents: DocumentItem[]) {
   if (documents.length === 0) {
     return;
   }
-  knowledgeDocuments.value = documents;
-  knowledgeIds.value = [];
-  knowledgeOpen.value = true;
-  knowledgeLoading.value = true;
-  try {
-    const result = await aiKnowledgeList({ pageNum: 1, pageSize: 200 });
-    knowledgeOptions.value = (result?.rows ?? []).map((item) => ({
-      disabled: item.status !== '0',
-      label: item.status === '0' ? item.name : `${item.name}（已禁用）`,
-      value: String(item.id),
-    }));
-  } catch (caught) {
-    knowledgeOptions.value = [];
-    message.error(errorMessage(caught, '知识库选项加载失败'));
-  } finally {
-    knowledgeLoading.value = false;
-  }
-}
-
-async function handleKnowledgeImport() {
-  if (knowledgeIds.value.length === 0) {
-    message.error('请选择要导入的知识库');
-    return;
-  }
-  knowledgeSaving.value = true;
-  try {
-    const results = await Promise.allSettled(
-      knowledgeDocuments.value.map((document) =>
-        documentKnowledgeImport(document.id, {
-          knowledgeIds: knowledgeIds.value,
-        }),
-      ),
-    );
-    const successCount = results.filter(
-      (item) => item.status === 'fulfilled',
-    ).length;
-    const failedCount = results.length - successCount;
-    if (failedCount === 0) {
-      message.success(`已提交 ${successCount} 个文档的知识库导入`);
-    } else {
-      message.error(`成功 ${successCount} 个，失败 ${failedCount} 个`);
-    }
-    knowledgeOpen.value = false;
-    await refresh();
-  } finally {
-    knowledgeSaving.value = false;
-  }
+  documentKnowledgeModalApi.setData({ documents });
+  documentKnowledgeModalApi.open();
 }
 
 function formatTime(value?: null | string) {
@@ -895,7 +655,7 @@ onMounted(() => {
                   v-if="canPreview"
                   size="small"
                   type="link"
-                  @click="previewDocument = row"
+                  @click="openPreview(row)"
                 >
                   预览
                 </Button>
@@ -1042,7 +802,7 @@ onMounted(() => {
                       v-if="canPreview"
                       size="small"
                       type="link"
-                      @click="previewDocument = record"
+                      @click="openPreview(record)"
                     >
                       预览
                     </Button>
@@ -1142,171 +902,11 @@ onMounted(() => {
       </div>
     </Spin>
 
-    <Modal
-      :confirm-loading="savingForm"
-      :open="formOpen"
-      :title="formMode === 'upload' ? '上传文档' : '编辑文档'"
-      width="560px"
-      @cancel="formOpen = false"
-      @ok="handleSaveForm"
-    >
-      <div class="flex flex-col gap-4">
-        <div v-if="formMode === 'upload'">
-          <input
-            ref="fileInputRef"
-            class="hidden"
-            type="file"
-            @change="handleFileChange"
-          />
-          <Button @click="fileInputRef?.click()">选择文件</Button>
-          <div v-if="selectedFile" class="mt-2 text-sm">
-            {{ selectedFile.name }} · {{ formatFileSize(selectedFile.size) }}
-          </div>
-        </div>
-        <div>
-          <div class="mb-1 text-sm">文档名称</div>
-          <Input v-model:value="formData.name" allow-clear :maxlength="255" />
-        </div>
-        <div>
-          <div class="mb-1 text-sm">分类</div>
-          <TreeSelect
-            v-model:value="formData.categoryId"
-            class="w-full"
-            placeholder="请选择分类"
-            :tree-data="categoryOptions"
-            tree-default-expand-all
-          />
-        </div>
-        <div>
-          <div class="mb-1 text-sm">标签</div>
-          <Select
-            v-model:value="formData.tagIds"
-            allow-clear
-            class="w-full"
-            mode="multiple"
-            :options="tagOptions"
-            option-filter-prop="label"
-            placeholder="请选择标签"
-            show-search
-          />
-        </div>
-      </div>
-    </Modal>
-
-    <Modal
-      :confirm-loading="moving"
-      :open="moveOpen"
-      title="批量转移分类"
-      width="480px"
-      @cancel="moveOpen = false"
-      @ok="handleBatchMove"
-    >
-      <TreeSelect
-        v-model:value="moveCategoryId"
-        class="w-full"
-        placeholder="请选择目标分类"
-        :tree-data="categoryOptions"
-        tree-default-expand-all
-      />
-    </Modal>
-
-    <Modal
-      :confirm-loading="sharing"
-      :open="shareOpen"
-      :title="
-        shareDocuments.length > 1
-          ? `批量分享 ${shareDocuments.length} 个文档`
-          : '创建分享'
-      "
-      width="520px"
-      @cancel="shareOpen = false"
-      @ok="handleShareSubmit"
-    >
-      <div class="flex flex-col gap-4">
-        <div class="text-muted-foreground text-xs">
-          分享链接仅包含高熵分享码；提取码通过 POST Body 提交，不进入 URL。
-        </div>
-        <div>
-          <div class="mb-1 text-sm">有效期（天）</div>
-          <InputNumber
-            v-model:value="shareForm.expireDays"
-            class="w-full"
-            :max="365"
-            :min="1"
-          />
-        </div>
-        <div>
-          <div class="mb-1 text-sm">最大访问次数</div>
-          <InputNumber
-            v-model:value="shareForm.maxVisit"
-            class="w-full"
-            :min="1"
-            placeholder="不限制"
-          />
-        </div>
-        <div>
-          <div class="mb-1 text-sm">提取码</div>
-          <Input
-            v-model:value="shareForm.password"
-            allow-clear
-            :maxlength="50"
-            placeholder="留空表示无需提取码"
-          />
-        </div>
-      </div>
-    </Modal>
-
-    <Modal
-      :footer="null"
-      :open="Boolean(previewDocument)"
-      title="文档预览"
-      width="1080px"
-      @cancel="previewDocument = null"
-    >
-      <OfficePreview
-        v-if="previewDocument"
-        :document-id="previewDocument.id"
-        :file-name="
-          documentDownloadName(previewDocument.name, previewDocument.fileSuffix)
-        "
-        :file-size="previewDocument.fileSize"
-        :file-suffix="previewDocument.fileSuffix"
-      />
-    </Modal>
-
-    <Modal
-      :confirm-loading="knowledgeSaving"
-      :open="knowledgeOpen"
-      title="导入知识库"
-      width="520px"
-      @cancel="knowledgeOpen = false"
-      @ok="handleKnowledgeImport"
-    >
-      <div class="flex flex-col gap-4">
-        <div class="text-muted-foreground text-xs">
-          仅登记 OSS
-          引用，不复制文件字节；导入后由知识库侧异步索引，可在列表“知识库”列查看状态。
-        </div>
-        <div>
-          <div class="mb-1 text-sm">目标知识库</div>
-          <Select
-            v-model:value="knowledgeIds"
-            class="w-full"
-            mode="multiple"
-            :loading="knowledgeLoading"
-            :options="knowledgeOptions"
-            option-filter-prop="label"
-            placeholder="请选择知识库"
-            show-search
-          />
-        </div>
-      </div>
-    </Modal>
-
-    <PermissionModal
-      v-model:open="permissionOpen"
-      :document="permissionDocument"
-      @saved="refresh"
-    />
+    <DocumentEditModal @reload="refresh" />
+    <DocumentMoveModal @reload="refresh" />
+    <DocumentShareModal />
+    <DocumentPreviewModal />
+    <DocumentKnowledgeModal @reload="refresh" />
+    <PermissionModal @reload="refresh" />
   </Page>
 </template>

@@ -4,7 +4,7 @@ import type {
   DocumentCategory,
   DocumentShare,
 } from '@/api/document/model';
-import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
+import type { VxeGridInstance } from 'vxe-table';
 
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
@@ -33,6 +33,7 @@ import { formatDateTime } from '@mud/foundation';
 import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import { columns } from './data';
 import ShareSearch from './share-search.vue';
 
 defineOptions({ name: 'DocumentShare' });
@@ -48,71 +49,6 @@ const now = ref(Date.now());
 let timer: number | undefined;
 
 const categoryOptions = computed(() => categorySelectOptions(categories.value));
-
-const columns: VxeGridProps['columns'] = [
-  {
-    field: 'documentName',
-    title: '文档',
-    minWidth: 200,
-    align: 'left',
-    slots: { default: 'documentName' },
-  },
-  { field: 'categoryName', title: '分类', width: 130 },
-  {
-    field: 'createByName',
-    title: '分享人',
-    width: 120,
-    slots: { default: 'createByName' },
-  },
-  {
-    field: 'shareCode',
-    title: '分享码',
-    width: 150,
-    slots: { default: 'shareCode' },
-  },
-  {
-    field: 'link',
-    title: '链接',
-    width: 120,
-    slots: { default: 'link' },
-    resizable: false,
-  },
-  {
-    field: 'password',
-    title: '提取码',
-    width: 90,
-    slots: { default: 'password' },
-    resizable: false,
-  },
-  {
-    field: 'visitCount',
-    title: '访问次数',
-    width: 110,
-    slots: { default: 'visitCount' },
-    resizable: false,
-  },
-  {
-    field: 'expireTime',
-    title: '过期时间',
-    width: 170,
-    slots: { default: 'expireTime' },
-  },
-  {
-    field: 'status',
-    title: '状态',
-    width: 110,
-    slots: { default: 'status' },
-    resizable: false,
-  },
-  {
-    field: 'action',
-    title: '操作',
-    width: 'auto',
-    fixed: 'right',
-    resizable: false,
-    slots: { default: 'action' },
-  },
-];
 
 const gridOptions = withDefaultVxeGridOptions<DocumentShare>({
   columns,

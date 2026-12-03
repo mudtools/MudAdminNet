@@ -6,11 +6,12 @@ import type {
 } from '@/api/document/model';
 import type { DeptTree, User } from '@/api/system/user/model';
 
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 
 import { documentPermissions, documentSetPermissions } from '@/api/document';
 import { roleOptionSelect } from '@/api/system/role';
 import { getDeptTree, userList } from '@/api/system/user';
+import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { errorMessage } from '@/views/document/shared';
 import {
@@ -19,7 +20,6 @@ import {
   Checkbox,
   Empty,
   message,
-  Modal,
   Select,
   Spin,
 } from 'antdv-next';
@@ -37,20 +37,17 @@ interface Option {
   value: string;
 }
 
-const props = defineProps<{
-  document: DocumentItem | null;
-  open: boolean;
-}>();
-const emit = defineEmits<{
-  saved: [];
-  'update:open': [value: boolean];
-}>();
+interface PermissionPayload {
+  document?: DocumentItem | null;
+}
+
+const emit = defineEmits<{ reload: [] }>();
 
 const { hasAccessByCodes } = useAccess();
 const canSet = hasAccessByCodes(['document:permission:set']);
+const currentDocument = ref<DocumentItem | null>(null);
 const rows = ref<PermissionRow[]>([]);
 const loading = ref(false);
-const saving = ref(false);
 const error = ref('');
 const userOptions = ref<Option[]>([]);
 const roleOptions = ref<Option[]>([]);
@@ -59,7 +56,9 @@ let rowSequence = 0;
 let openVersion = 0;
 
 const title = computed(() =>
-  props.document ? `设置权限 · ${props.document.name}` : '设置权限',
+  currentDocument.value
+    ? `设置权限 · ${currentDocument.value.name}`
+    : '设置权限',
 );
 
 const actionLabels: Array<{ field: PermissionActionField; label: string }> = [
@@ -69,6 +68,22 @@ const actionLabels: Array<{ field: PermissionActionField; label: string }> = [
   { field: 'canDelete', label: '删除' },
   { field: 'canShare', label: '分享' },
 ];
+
+const [BasicModal, modalApi] = useVbenModal({
+  width: 920,
+  confirmDisabled: !canSet,
+  onOpenChange(isOpen) {
+    if (!isOpen) {
+      openVersion += 1;
+      return null;
+    }
+    currentDocument.value =
+      modalApi.getData<PermissionPayload>().document ?? null;
+    void load();
+    return null;
+  },
+  onConfirm: handleConfirm,
+});
 
 function createRow(): PermissionRow {
   rowSequence += 1;
@@ -136,7 +151,7 @@ function flattenDepts(items: DeptTree[], parents: string[] = []): Option[] {
 }
 
 async function load() {
-  const document = props.document;
+  const document = currentDocument.value;
   if (!document) {
     return;
   }
@@ -179,17 +194,6 @@ async function load() {
   }
 }
 
-watch(
-  () => props.open,
-  (open) => {
-    if (!open) {
-      openVersion += 1;
-      return;
-    }
-    void load();
-  },
-);
-
 function optionsFor(row: PermissionRow): Option[] {
   switch (row.subjectType) {
     case 'Dept': {
@@ -231,8 +235,8 @@ function removeRow(row: PermissionRow) {
   rows.value = rows.value.filter((item) => item.key !== row.key);
 }
 
-async function handleSave() {
-  const document = props.document;
+async function handleConfirm() {
+  const document = currentDocument.value;
   if (!document || !canSet) {
     return;
   }
@@ -247,7 +251,7 @@ async function handleSave() {
     return;
   }
 
-  saving.value = true;
+  modalApi.lock(true);
   try {
     await documentSetPermissions(document.id, {
       permissions: rows.value.map((row) => ({
@@ -262,26 +266,18 @@ async function handleSave() {
       version: document.version,
     });
     message.success('文档权限已保存');
-    emit('saved');
-    emit('update:open', false);
+    emit('reload');
+    await modalApi.close();
   } catch (caught) {
     message.error(errorMessage(caught, '文档权限保存失败'));
   } finally {
-    saving.value = false;
+    modalApi.lock(false);
   }
 }
 </script>
 
 <template>
-  <Modal
-    :confirm-loading="saving"
-    :ok-button-props="{ disabled: !canSet }"
-    :open="open"
-    :title="title"
-    width="920px"
-    @cancel="emit('update:open', false)"
-    @ok="handleSave"
-  >
+  <BasicModal :title="title">
     <Spin :spinning="loading">
       <div class="text-muted-foreground mb-3 text-xs">
         权限为加法模型：所有者与超级管理员始终拥有全部权限；保存后整体覆盖当前文档
@@ -358,5 +354,5 @@ async function handleSave() {
         添加授权主体
       </Button>
     </Spin>
-  </Modal>
+  </BasicModal>
 </template>

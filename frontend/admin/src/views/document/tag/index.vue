@@ -1,21 +1,11 @@
 <script setup lang="ts">
-import type {
-  DocumentTag,
-  DocumentTagPayload,
-  DocumentTagUpdatePayload,
-} from '@/api/document/model';
-import type { FormInstance } from 'antdv-next';
-import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
+import type { DocumentTag } from '@/api/document/model';
+import type { VxeGridInstance } from 'vxe-table';
 
 import { ref, useTemplateRef } from 'vue';
 
-import {
-  documentTagCreate,
-  documentTagList,
-  documentTagRemove,
-  documentTagUpdate,
-} from '@/api/document';
-import { Page } from '@/components';
+import { documentTagList, documentTagRemove } from '@/api/document';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
@@ -23,21 +13,12 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { errorMessage } from '@/views/document/shared';
-import { FORM_LABEL_COL, formatDateTime } from '@mud/foundation';
-import {
-  Button,
-  ColorPicker,
-  Form,
-  FormItem,
-  Input,
-  message,
-  Modal,
-  Popconfirm,
-  Space,
-  Spin,
-} from 'antdv-next';
+import { formatDateTime } from '@mud/foundation';
+import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import { columns } from './data';
+import tagModal from './tag-modal.vue';
 import TagSearch from './tag-search.vue';
 
 defineOptions({ name: 'DocumentTag' });
@@ -49,49 +30,6 @@ const canRemove = hasAccessByCodes(['document:tag:remove']);
 
 const searchFormRef = ref<InstanceType<typeof TagSearch>>();
 const tableLoading = ref(false);
-
-const columns: VxeGridProps['columns'] = [
-  {
-    field: 'name',
-    title: '标签名称',
-    minWidth: 180,
-    align: 'left',
-    slots: { default: 'name' },
-  },
-  {
-    field: 'color',
-    title: '颜色',
-    width: 140,
-    slots: { default: 'color' },
-    resizable: false,
-  },
-  {
-    field: 'useCount',
-    title: '使用数量',
-    width: 110,
-    resizable: false,
-  },
-  {
-    field: 'createTime',
-    title: '创建时间',
-    width: 170,
-    slots: { default: 'createTime' },
-  },
-  {
-    field: 'updateTime',
-    title: '更新时间',
-    width: 170,
-    slots: { default: 'updateTime' },
-  },
-  {
-    field: 'action',
-    title: '操作',
-    width: 'auto',
-    fixed: 'right',
-    resizable: false,
-    slots: { default: 'action' },
-  },
-];
 
 const gridOptions = withDefaultVxeGridOptions<DocumentTag>({
   columns,
@@ -130,68 +68,18 @@ const gridOptions = withDefaultVxeGridOptions<DocumentTag>({
 const tableRef = useTemplateRef<VxeGridInstance<DocumentTag>>('tableRef');
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
-const formOpen = ref(false);
-const saving = ref(false);
-const editing = ref<DocumentTag | null>(null);
-const formRef = ref<FormInstance>();
-const formData = ref<DocumentTagPayload>({ color: '#1677ff', name: '' });
-
-const rules = {
-  name: [
-    { required: true, message: '请输入标签名称' },
-    { max: 50, message: '标签名称不能超过 50 个字符' },
-  ],
-  color: [{ required: true, message: '请选择标签颜色' }],
-};
+const [TagModal, tagModalApi] = useVbenModal({
+  connectedComponent: tagModal,
+});
 
 function handleAdd() {
-  editing.value = null;
-  formData.value = { color: '#1677ff', name: '' };
-  formOpen.value = true;
+  tagModalApi.setData({ record: null });
+  tagModalApi.open();
 }
 
 function handleEdit(record: DocumentTag) {
-  editing.value = record;
-  formData.value = { color: record.color, name: record.name };
-  formOpen.value = true;
-}
-
-async function validateForm(): Promise<boolean> {
-  try {
-    await formRef.value?.validate?.();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function handleSubmit() {
-  if (!(await validateForm())) {
-    return;
-  }
-  saving.value = true;
-  try {
-    const payload: DocumentTagPayload = {
-      color: formData.value.color,
-      name: formData.value.name.trim(),
-    };
-    if (editing.value) {
-      const update: DocumentTagUpdatePayload = {
-        ...payload,
-        id: editing.value.id,
-      };
-      await documentTagUpdate(editing.value.id, update);
-    } else {
-      await documentTagCreate(payload);
-    }
-    message.success('标签保存成功');
-    formOpen.value = false;
-    await query();
-  } catch (caught) {
-    message.error(errorMessage(caught, '标签保存失败'));
-  } finally {
-    saving.value = false;
-  }
+  tagModalApi.setData({ record });
+  tagModalApi.open();
 }
 
 async function handleRemove(record: DocumentTag) {
@@ -286,28 +174,6 @@ function formatTime(value?: null | string) {
         </div>
       </div>
     </Spin>
-
-    <Modal
-      :confirm-loading="saving"
-      :open="formOpen"
-      :title="editing ? '编辑标签' : '新增标签'"
-      width="480px"
-      @cancel="formOpen = false"
-      @ok="handleSubmit"
-    >
-      <Form
-        ref="formRef"
-        :label-col="FORM_LABEL_COL"
-        :model="formData"
-        :rules="rules"
-      >
-        <FormItem label="标签名称" name="name">
-          <Input v-model:value="formData.name" allow-clear :maxlength="50" />
-        </FormItem>
-        <FormItem label="标签颜色" name="color">
-          <ColorPicker v-model:value="formData.color" />
-        </FormItem>
-      </Form>
-    </Modal>
+    <TagModal @reload="query" />
   </Page>
 </template>

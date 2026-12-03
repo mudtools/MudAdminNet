@@ -1,49 +1,23 @@
 <script setup lang="ts">
-import type {
-  DocumentCategory,
-  DocumentCategoryPayload,
-  DocumentCategoryUpdatePayload,
-} from '@/api/document/model';
-import type { FormInstance } from 'antdv-next';
-import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
+import type { DocumentCategory } from '@/api/document/model';
+import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, nextTick, ref, useTemplateRef } from 'vue';
+import { nextTick, ref, useTemplateRef } from 'vue';
 
-import {
-  documentCategoryCreate,
-  documentCategoryRemove,
-  documentCategoryTree,
-  documentCategoryUpdate,
-} from '@/api/document';
-import { Page } from '@/components';
+import { documentCategoryRemove, documentCategoryTree } from '@/api/document';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import {
-  buildCategoryTree,
-  errorMessage,
-  flattenCategories,
-} from '@/views/document/shared';
-import { FORM_LABEL_COL, formatDateTime } from '@mud/foundation';
-import {
-  Button,
-  ColorPicker,
-  Form,
-  FormItem,
-  Input,
-  InputNumber,
-  message,
-  Modal,
-  Popconfirm,
-  Space,
-  Spin,
-  Tag,
-  TextArea,
-  TreeSelect,
-} from 'antdv-next';
+import { buildCategoryTree, errorMessage } from '@/views/document/shared';
+import { formatDateTime } from '@mud/foundation';
+import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
+
+import categoryModal from './category-modal.vue';
+import { columns } from './data';
 
 defineOptions({ name: 'DocumentCategory' });
 
@@ -54,55 +28,6 @@ const canRemove = hasAccessByCodes(['document:category:remove']);
 
 const rows = ref<DocumentCategory[]>([]);
 const tableLoading = ref(false);
-const formOpen = ref(false);
-const saving = ref(false);
-const editing = ref<DocumentCategory | null>(null);
-const formRef = ref<FormInstance>();
-const formData = ref<DocumentCategoryPayload>(emptyForm());
-
-const flatRows = computed(() => flattenCategories(rows.value));
-
-const columns: VxeGridProps['columns'] = [
-  { type: 'seq', title: '序号', width: 60, align: 'left' },
-  {
-    field: 'name',
-    title: '分类名称',
-    treeNode: true,
-    minWidth: 220,
-    align: 'left',
-    slots: { default: 'name' },
-  },
-  { field: 'code', title: '编码', width: 160 },
-  {
-    field: 'color',
-    title: '颜色',
-    width: 100,
-    slots: { default: 'color' },
-    resizable: false,
-  },
-  { field: 'icon', title: '图标', width: 120 },
-  { field: 'sort', title: '排序', width: 80, resizable: false },
-  {
-    field: 'description',
-    title: '描述',
-    minWidth: 200,
-    slots: { default: 'description' },
-  },
-  {
-    field: 'updateTime',
-    title: '更新时间',
-    width: 170,
-    slots: { default: 'updateTime' },
-  },
-  {
-    field: 'action',
-    title: '操作',
-    width: 'auto',
-    fixed: 'right',
-    resizable: false,
-    slots: { default: 'action' },
-  },
-];
 
 const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
   columns,
@@ -152,137 +77,25 @@ const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
 const tableRef = useTemplateRef<VxeGridInstance<DocumentCategory>>('tableRef');
 const { query } = useTableQuery(ref(), tableRef);
 
-const rules = {
-  name: [
-    { required: true, message: '请输入分类名称' },
-    { max: 100, message: '分类名称不能超过 100 个字符' },
-  ],
-  code: [
-    { required: true, message: '请输入分类编码' },
-    {
-      pattern: /^[A-Za-z0-9_-]+$/,
-      message: '分类编码仅支持字母、数字、下划线和连字符',
-    },
-    { max: 64, message: '分类编码不能超过 64 个字符' },
-  ],
-  sort: [{ required: true, message: '请输入排序值' }],
-};
-
-const parentTreeData = computed(() => {
-  const withoutBranch = (items: DocumentCategory[]): any[] =>
-    items
-      .filter((item) => item.id !== editing.value?.id)
-      .map((item) => ({
-        children: item.children?.length
-          ? withoutBranch(item.children)
-          : undefined,
-        label: item.name,
-        value: String(item.id),
-      }));
-  return [{ label: '顶级分类', value: '0' }, ...withoutBranch(rows.value)];
+const [CategoryModal, categoryModalApi] = useVbenModal({
+  connectedComponent: categoryModal,
 });
 
-function emptyForm(): DocumentCategoryPayload {
-  return {
-    code: '',
-    color: '#1677ff',
-    description: null,
-    icon: null,
-    name: '',
-    parentId: '0',
-    sort: 0,
-  };
-}
-
 function handleAdd(parent?: DocumentCategory) {
-  editing.value = null;
-  formData.value = {
-    ...emptyForm(),
+  categoryModalApi.setData({
+    categories: rows.value,
     parentId: parent ? String(parent.id) : '0',
-  };
-  formOpen.value = true;
+    record: null,
+  });
+  categoryModalApi.open();
 }
 
 function handleEdit(record: DocumentCategory) {
   if (record.isSystem) {
     return;
   }
-  editing.value = record;
-  formData.value = {
-    code: record.code,
-    color: record.color || '#1677ff',
-    description: record.description ?? null,
-    icon: record.icon ?? null,
-    name: record.name,
-    parentId: String(record.parentId || '0'),
-    sort: record.sort,
-  };
-  formOpen.value = true;
-}
-
-function categoryDepth(parentId: string): number {
-  const byId = new Map(flatRows.value.map((item) => [String(item.id), item]));
-  const visited = new Set<string>();
-  let depth = 0;
-  let current = byId.get(parentId);
-  while (current && !visited.has(String(current.id))) {
-    visited.add(String(current.id));
-    depth += 1;
-    if (String(current.parentId || '0') === '0') {
-      break;
-    }
-    current = byId.get(String(current.parentId));
-  }
-  return depth;
-}
-
-async function validateForm(): Promise<boolean> {
-  try {
-    await formRef.value?.validate?.();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function handleSubmit() {
-  if (!(await validateForm())) {
-    return;
-  }
-  const nextDepth = categoryDepth(formData.value.parentId) + 1;
-  if (nextDepth > 8) {
-    message.error('分类最大支持 8 层');
-    return;
-  }
-  saving.value = true;
-  try {
-    const payload: DocumentCategoryPayload = {
-      code: formData.value.code.trim(),
-      color: formData.value.color || null,
-      description: formData.value.description?.trim() || null,
-      icon: formData.value.icon?.trim() || null,
-      name: formData.value.name.trim(),
-      parentId: formData.value.parentId,
-      sort: formData.value.sort,
-    };
-    if (editing.value) {
-      const update: DocumentCategoryUpdatePayload = {
-        ...payload,
-        id: editing.value.id,
-        version: editing.value.version,
-      };
-      await documentCategoryUpdate(editing.value.id, update);
-    } else {
-      await documentCategoryCreate(payload);
-    }
-    message.success('分类保存成功');
-    formOpen.value = false;
-    await query();
-  } catch (caught) {
-    message.error(errorMessage(caught, '分类保存失败'));
-  } finally {
-    saving.value = false;
-  }
+  categoryModalApi.setData({ categories: rows.value, record });
+  categoryModalApi.open();
 }
 
 async function handleRemove(record: DocumentCategory) {
@@ -392,60 +205,6 @@ function formatTime(value?: null | string) {
         </VxeGrid>
       </div>
     </Spin>
-
-    <Modal
-      :confirm-loading="saving"
-      :open="formOpen"
-      :title="editing ? '编辑分类' : '新增分类'"
-      width="620px"
-      @cancel="formOpen = false"
-      @ok="handleSubmit"
-    >
-      <Form
-        ref="formRef"
-        :label-col="FORM_LABEL_COL"
-        :model="formData"
-        :rules="rules"
-      >
-        <FormItem label="上级分类" name="parentId">
-          <TreeSelect
-            v-model:value="formData.parentId"
-            class="w-full"
-            :tree-data="parentTreeData"
-            tree-default-expand-all
-          />
-        </FormItem>
-        <FormItem label="分类名称" name="name">
-          <Input v-model:value="formData.name" allow-clear :maxlength="100" />
-        </FormItem>
-        <FormItem label="分类编码" name="code">
-          <Input v-model:value="formData.code" allow-clear :maxlength="64" />
-        </FormItem>
-        <div class="grid grid-cols-1 gap-0 sm:grid-cols-2">
-          <FormItem label="图标" name="icon">
-            <Input
-              v-model:value="formData.icon"
-              allow-clear
-              :maxlength="64"
-              placeholder="如 lucide:folder"
-            />
-          </FormItem>
-          <FormItem label="颜色" name="color">
-            <ColorPicker v-model:value="formData.color" />
-          </FormItem>
-        </div>
-        <FormItem label="排序" name="sort">
-          <InputNumber v-model:value="formData.sort" class="w-full" :min="0" />
-        </FormItem>
-        <FormItem label="描述" name="description">
-          <TextArea
-            v-model:value="formData.description"
-            allow-clear
-            :maxlength="500"
-            :rows="3"
-          />
-        </FormItem>
-      </Form>
-    </Modal>
+    <CategoryModal @reload="query" />
   </Page>
 </template>

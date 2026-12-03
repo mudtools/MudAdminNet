@@ -14,6 +14,11 @@ const api = vi.hoisted(() => ({
   documentRecycleRestore: vi.fn(),
 }));
 
+const modals = vi.hoisted(() => ({
+  instances:
+    [] as import('../../__tests__/vben-modal-stub').VbenModalInstanceStub[],
+}));
+
 vi.mock('@/api/document', () => api);
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
@@ -54,14 +59,19 @@ vi.mock('@/utils/download', () => ({ downloadFileFromBlob: vi.fn() }));
 vi.mock('@mud/foundation', () => ({
   formatDateTime: (value?: string) => value || '',
 }));
-vi.mock('@/components', () => ({
-  Page: {
-    setup:
-      (_: unknown, { slots }: any) =>
-      () =>
-        h('main', slots.default?.()),
-  },
-}));
+vi.mock('@/components', async () => {
+  const { createVbenModalStub } =
+    await import('../../__tests__/vben-modal-stub');
+  return {
+    Page: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('main', slots.default?.()),
+    },
+    useVbenModal: createVbenModalStub(modals.instances),
+  };
+});
 vi.mock('antdv-next', async () => {
   const { h: render } = await import('vue');
   const Button = {
@@ -170,6 +180,7 @@ const recycleRow = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  modals.instances.length = 0;
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentRecycleList.mockResolvedValue({ rows: [recycleRow], total: 1 });
   api.documentRecycleRestore.mockResolvedValue(undefined);

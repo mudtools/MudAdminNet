@@ -3,6 +3,7 @@ import { h } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import documentKnowledgeModal from '../document-knowledge-modal.vue';
 import DocumentList from '../index.vue';
 
 const api = vi.hoisted(() => ({
@@ -22,6 +23,11 @@ const api = vi.hoisted(() => ({
 }));
 
 const knowledgeApi = vi.hoisted(() => ({ aiKnowledgeList: vi.fn() }));
+
+const modals = vi.hoisted(() => ({
+  instances:
+    [] as import('../../__tests__/vben-modal-stub').VbenModalInstanceStub[],
+}));
 
 vi.mock('@/api/document', () => api);
 vi.mock('@/api/ai/knowledge', () => knowledgeApi);
@@ -185,14 +191,19 @@ vi.mock('antdv-next', async () => {
     },
   };
 });
-vi.mock('@/components', () => ({
-  Page: {
-    setup:
-      (_: unknown, { slots }: any) =>
-      () =>
-        h('main', slots.default?.()),
-  },
-}));
+vi.mock('@/components', async () => {
+  const { createVbenModalStub } =
+    await import('../../__tests__/vben-modal-stub');
+  return {
+    Page: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('main', slots.default?.()),
+    },
+    useVbenModal: createVbenModalStub(modals.instances),
+  };
+});
 
 const documentRow = {
   categoryId: '1',
@@ -213,6 +224,7 @@ const documentRow = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  modals.instances.length = 0;
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentList.mockResolvedValue({ rows: [documentRow], total: 1 });
   api.documentTagList.mockResolvedValue({ rows: [], total: 0 });
@@ -228,6 +240,16 @@ function findButton(wrapper: ReturnType<typeof mount>, text: string) {
     throw new Error(`未找到按钮：${text}`);
   }
   return button;
+}
+
+function findModalApi(component: unknown) {
+  const instance = modals.instances.find(
+    (item) => item.options.connectedComponent === component,
+  );
+  if (!instance) {
+    throw new Error('未找到对应弹窗');
+  }
+  return instance.api;
 }
 
 describe('文档列表批量操作', () => {
@@ -248,15 +270,18 @@ describe('文档列表批量操作', () => {
     expect(wrapper.text()).toContain('已选 1 项');
   });
 
-  it('导入知识库入口加载可选知识库并展示弹窗', async () => {
+  it('导入知识库入口携带选中文档打开弹窗', async () => {
     const wrapper = mount(DocumentList);
     await flushPromises();
 
     await findButton(wrapper, '导入知识库').trigger('click');
     await flushPromises();
 
-    expect(knowledgeApi.aiKnowledgeList).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain('目标知识库');
+    const modalApi = findModalApi(documentKnowledgeModal);
+    expect(modalApi.setData).toHaveBeenCalledWith({
+      documents: [documentRow],
+    });
+    expect(modalApi.open).toHaveBeenCalledTimes(1);
   });
 
   it('卡片展示文档已导入的知识库', async () => {

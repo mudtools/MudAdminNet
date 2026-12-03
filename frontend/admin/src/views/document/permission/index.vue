@@ -4,12 +4,12 @@ import type {
   DocumentItem,
   DocumentStatus,
 } from '@/api/document/model';
-import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
+import type { VxeGridInstance } from 'vxe-table';
 
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 
 import { documentCategoryTree, documentPermissionList } from '@/api/document';
-import { Page } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
@@ -26,7 +26,8 @@ import { formatDateTime } from '@mud/foundation';
 import { Button, message, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import PermissionModal from './permission-modal.vue';
+import { columns } from './data';
+import permissionModal from './permission-modal.vue';
 import PermissionSearch from './permission-search.vue';
 
 defineOptions({ name: 'DocumentPermission' });
@@ -37,49 +38,8 @@ const canSet = hasAccessByCodes(['document:permission:set']);
 const searchFormRef = ref<InstanceType<typeof PermissionSearch>>();
 const categories = ref<DocumentCategory[]>([]);
 const tableLoading = ref(false);
-const modalOpen = ref(false);
-const selected = ref<DocumentItem | null>(null);
 
 const categoryOptions = computed(() => categorySelectOptions(categories.value));
-
-const columns: VxeGridProps['columns'] = [
-  {
-    field: 'name',
-    title: '文档名称',
-    minWidth: 220,
-    align: 'left',
-    slots: { default: 'name' },
-  },
-  { field: 'code', title: '业务编号', width: 150 },
-  { field: 'categoryName', title: '分类', width: 140 },
-  {
-    field: 'ownerName',
-    title: '所有者',
-    width: 120,
-    slots: { default: 'ownerName' },
-  },
-  {
-    field: 'status',
-    title: '状态',
-    width: 100,
-    slots: { default: 'status' },
-    resizable: false,
-  },
-  {
-    field: 'updateTime',
-    title: '更新时间',
-    width: 170,
-    slots: { default: 'updateTime' },
-  },
-  {
-    field: 'action',
-    title: '操作',
-    width: 'auto',
-    fixed: 'right',
-    resizable: false,
-    slots: { default: 'action' },
-  },
-];
 
 const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
   columns,
@@ -124,6 +84,10 @@ const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
 const tableRef = useTemplateRef<VxeGridInstance<DocumentItem>>('tableRef');
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
+const [PermissionModal, permissionModalApi] = useVbenModal({
+  connectedComponent: permissionModal,
+});
+
 async function loadCategories() {
   try {
     categories.value = buildCategoryTree((await documentCategoryTree()) ?? []);
@@ -141,8 +105,8 @@ function handleSearchReset() {
 }
 
 function handleSet(record: DocumentItem) {
-  selected.value = record;
-  modalOpen.value = true;
+  permissionModalApi.setData({ document: record });
+  permissionModalApi.open();
 }
 
 function formatTime(value?: null | string) {
@@ -208,10 +172,6 @@ onMounted(() => {
       </div>
     </Spin>
 
-    <PermissionModal
-      v-model:open="modalOpen"
-      :document="selected"
-      @saved="query"
-    />
+    <PermissionModal @reload="query" />
   </Page>
 </template>
