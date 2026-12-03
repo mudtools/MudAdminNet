@@ -463,6 +463,7 @@ function handleClosed() {
 
 .vben-modal-fullscreen .ant-modal-body {
   flex: 1;
+
   /* 允许内容区收缩到视口剩余高度，由内部容器自行滚动 */
   min-height: 0;
   overflow: auto;

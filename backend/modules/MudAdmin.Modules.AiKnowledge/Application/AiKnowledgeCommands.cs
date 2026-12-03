@@ -98,6 +98,7 @@ public sealed class UpdateAiKnowledgeCommandHandler(
 public sealed class SetAiKnowledgeStatusCommandHandler(
     IAiKnowledgeRepository repository,
     IAiKnowledgeAccessGuard accessGuard,
+    IResourceGrantService grants,
     TimeProvider timeProvider)
     : ICommandHandler<SetAiKnowledgeStatusCommand, long>
 {
@@ -119,6 +120,11 @@ public sealed class SetAiKnowledgeStatusCommandHandler(
                 cancellationToken))
         {
             throw new ConcurrencyConflictException();
+        }
+        if (!command.Enabled)
+        {
+            // 与删除保持同一口径：停用即撤销显式授权，避免重新启用后旧授权自动复活。
+            await grants.DeleteAsync(AiKnowledgeResourceAccess.ResourceType, [entity.Id], cancellationToken);
         }
         return entity.Id;
     }

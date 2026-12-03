@@ -67,7 +67,12 @@ public static class AiAgentConfigSchema
                 "recall": { "type": "string", "enum": ["auto", "always", "off"] },
                 "topK": { "type": "integer", "minimum": 1, "maximum": 50 },
                 "threshold": { "type": "number", "minimum": 0, "maximum": 1 },
-                "noHitReply": { "type": ["string", "null"], "maxLength": 2000 }
+                "noHitReply": { "type": ["string", "null"], "maxLength": 2000 },
+                "rerankModelKey": {
+                  "type": ["string", "null"],
+                  "maxLength": 50,
+                  "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                }
               }
             },
             "skills": {

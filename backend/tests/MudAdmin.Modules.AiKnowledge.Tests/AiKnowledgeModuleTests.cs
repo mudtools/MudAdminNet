@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
@@ -72,6 +73,29 @@ public sealed class AiKnowledgeCommandTests
         references.IsReferencedAsync(100, Arg.Any<CancellationToken>()).Returns(false);
         Assert.Equal(100, await handler.Handle(command, default));
         await repository.Received(1).UpdateAsync(Arg.Any<AiKnowledgeRow>(), true, Arg.Any<DateTime>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 停用知识库应清理资源授权而启用不清理()
+    {
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1);
+        knowledge.Id = 100;
+        var repository = Substitute.For<IAiKnowledgeRepository>();
+        repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        repository.UpdateAsync(Arg.Any<AiKnowledgeRow>(), false, Arg.Any<DateTime>(),
+            Arg.Any<CancellationToken>()).Returns(true);
+        var grants = Substitute.For<IResourceGrantService>();
+        var handler = new SetAiKnowledgeStatusCommandHandler(repository,
+            Substitute.For<IAiKnowledgeAccessGuard>(), grants, TimeProvider.System);
+
+        Assert.Equal(100, await handler.Handle(new SetAiKnowledgeStatusCommand(100, 1, false), default));
+        await grants.Received(1).DeleteAsync(AiKnowledgeResourceAccess.ResourceType,
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.SequenceEqual(new long[] { 100 })), Arg.Any<CancellationToken>());
+
+        grants.ClearReceivedCalls();
+        Assert.Equal(100, await handler.Handle(new SetAiKnowledgeStatusCommand(100, 1, true), default));
+        await grants.DidNotReceive().DeleteAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>>(),
             Arg.Any<CancellationToken>());
     }
 }

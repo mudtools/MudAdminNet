@@ -250,6 +250,17 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:ChunkOverlapChars 必须小于 ChunkTargetChars"));
         }
+        var hybridSearchMode = rag.GetValue("HybridSearchMode", ragDefaults.HybridSearchMode);
+        if (!new[]
+            {
+                AiRagOptions.HybridSearchModeAuto, AiRagOptions.HybridSearchModeLike,
+                AiRagOptions.HybridSearchModeSqliteFts, AiRagOptions.HybridSearchModePostgresTrigram
+            }
+            .Contains(hybridSearchMode, StringComparer.OrdinalIgnoreCase))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:HybridSearchMode 仅支持 Auto、Like、SqliteFts、PostgresTrigram"));
+        }
 
         // 11) 种子补种：关闭后菜单/字典变更不落库，容易被误判为"功能没上线"
         if (!configuration.GetValue("Seeds:AutoSync", true))

@@ -5,18 +5,24 @@ import type {
   AiKnowledgeDocument,
   AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
+import type {
+  ResourceGrantActionOption,
+  ResourceGrantConfig,
+} from '@/api/security/resource-grant';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import {
   aiKnowledgeDocuments,
   aiKnowledgeDownload,
+  aiKnowledgeGrants,
   aiKnowledgeReferences,
   aiKnowledgeRemoveDocument,
   aiKnowledgeReprocess,
   aiKnowledgeUpload,
 } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
+import { ResourceGrantEditor } from '@/components/resource-grant';
 import { downloadFileFromBlob } from '@/utils/download';
 import { formatDateTime } from '@mud/foundation';
 import {
@@ -60,8 +66,20 @@ const canReprocess = computed(() =>
 const canRemoveDocument = computed(() =>
   hasAccessByCodes(['ai:knowledge:document:remove']),
 );
+const canViewGrants = computed(() =>
+  hasAccessByCodes(['ai:knowledge:permission:set']),
+);
+const grantActions: ResourceGrantActionOption[] = [
+  { bit: '1', code: 'query', label: '可见' },
+  { bit: '2', code: 'read', label: '读取原文' },
+  { bit: '4', code: 'edit', label: '维护文档' },
+  { bit: '8', code: 'manage', label: '管理知识库' },
+];
 const documents = ref<AiKnowledgeDocument[]>([]);
 const references = ref<AiAgentVersionReference[]>([]);
+const grantConfig = ref<null | ResourceGrantConfig>(null);
+const grantLoading = ref(false);
+const grantError = ref('');
 const loading = ref(false);
 const uploading = ref(false);
 const error = ref('');
@@ -171,6 +189,23 @@ async function loadDocuments() {
   }
 }
 
+async function loadGrants() {
+  if (!canViewGrants.value) {
+    grantConfig.value = null;
+    return;
+  }
+  grantLoading.value = true;
+  grantError.value = '';
+  try {
+    grantConfig.value = await aiKnowledgeGrants(props.knowledge.id);
+  } catch (caught) {
+    grantError.value =
+      caught instanceof Error ? caught.message : '授权加载失败';
+  } finally {
+    grantLoading.value = false;
+  }
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -178,6 +213,7 @@ async function load() {
     references.value = canListReferences.value
       ? await aiKnowledgeReferences(props.knowledge.id)
       : [];
+    await loadGrants();
   } finally {
     loading.value = false;
   }
@@ -251,6 +287,8 @@ watch(
       timer = undefined;
     }
     if (!open) {
+      grantConfig.value = null;
+      grantError.value = '';
       return;
     }
     await load();
@@ -288,7 +326,7 @@ onBeforeUnmount(() => {
         :custom-request="handleUpload"
         :disabled="uploading"
         :show-upload-list="false"
-        accept=".txt,.md,.markdown,.pdf,.docx"
+        accept=".txt,.md,.markdown,.csv,.json,.log,.xml,.yaml,.yml,.pdf,.docx,.xlsx"
       >
         <Button type="primary" :loading="uploading">上传文档</Button>
       </Upload>
@@ -379,6 +417,20 @@ onBeforeUnmount(() => {
       </Table>
       <Empty v-else-if="!loading" description="无权查看知识文档" />
     </Spin>
+
+    <template v-if="canViewGrants">
+      <div class="mt-6 text-base font-medium">资源授权</div>
+      <div class="mt-3">
+        <ResourceGrantEditor
+          :actions="grantActions"
+          :allowed-subjects="[2, 3, 4]"
+          :config="grantConfig"
+          :error="grantError"
+          :loading="grantLoading"
+          readonly
+        />
+      </div>
+    </template>
 
     <template v-if="canListReferences">
       <div class="mt-6 text-base font-medium">智能体引用</div>

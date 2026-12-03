@@ -16,9 +16,9 @@ defineProps<{
   activeSessionId?: string;
   hasMore?: boolean;
   loading?: boolean;
+  sessions: AiSessionSummaryItem[];
   /** 正在生成回复：当前会话禁止删除（服务端删除后本轮落库会与唯一索引冲突） */
   streaming?: boolean;
-  sessions: AiSessionSummaryItem[];
 }>();
 
 const emit = defineEmits<{

@@ -205,6 +205,7 @@ onErrorCaptured((error) => {
  */
 .vben-modal .document-preview-content {
   height: 80vh;
+
   /* 预留标题栏、弹窗上边距与下留白，避免整个弹窗超出视口再产生外层滚动条 */
   max-height: calc(100vh - 180px);
   overflow: hidden;

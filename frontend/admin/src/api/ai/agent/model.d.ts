@@ -24,6 +24,8 @@ export interface AiAgentKnowledgeConfig {
   ids?: ID[] | null;
   noHitReply?: null | string;
   recall: string;
+  /** Rerank 模型标识（模型管理中类型为 Rerank 且启用）；空 = 不做重排 */
+  rerankModelKey?: null | string;
   threshold: number;
   topK: number;
 }

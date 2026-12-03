@@ -55,6 +55,41 @@ public sealed class AiRagOptions
     public int ChunkTargetChars { get; set; } = 500;
     public int ChunkOverlapChars { get; set; } = 80;
     public int RetrievalTimeoutSeconds { get; set; } = 10;
+
+    /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
+    public bool HybridSearchEnabled { get; set; } = true;
+
+    /// <summary>关键词通道最多返回的分段数（进入 RRF 前）；LLM 取词不参与，仅本地匹配</summary>
+    public int HybridSearchCandidateLimit { get; set; } = 20;
+
+    /// <summary>
+    /// 关键词通道实现：<c>Auto</c>（默认，按数据库能力选 SQLite FTS5 / PostgreSQL pg_trgm，其余 LIKE）、
+    /// <c>Like</c>（强制 LIKE 降级）、<c>SqliteFts</c>、<c>PostgresTrigram</c>（显式指定，仅对应数据库生效）。
+    /// 全文索引不可用或查询词过短时自动回退 LIKE，不阻断检索。
+    /// </summary>
+    public string HybridSearchMode { get; set; } = HybridSearchModeAuto;
+
+    public const string HybridSearchModeAuto = "Auto";
+    public const string HybridSearchModeLike = "Like";
+    public const string HybridSearchModeSqliteFts = "SqliteFts";
+    public const string HybridSearchModePostgresTrigram = "PostgresTrigram";
+
+    /// <summary>把配置值归一化为四个受支持模式之一；未知值按 <c>Auto</c> 处理。</summary>
+    public static string NormalizeHybridSearchMode(string? mode)
+        => string.Equals(mode, HybridSearchModeLike, StringComparison.OrdinalIgnoreCase)
+            ? HybridSearchModeLike
+            : string.Equals(mode, HybridSearchModeSqliteFts, StringComparison.OrdinalIgnoreCase)
+                ? HybridSearchModeSqliteFts
+                : string.Equals(mode, HybridSearchModePostgresTrigram, StringComparison.OrdinalIgnoreCase)
+                    ? HybridSearchModePostgresTrigram
+                    : HybridSearchModeAuto;
+
+    /// <summary>结果重排总开关：关闭后忽略智能体选择的 Rerank 模型，直接使用融合排序</summary>
+    public bool RerankEnabled { get; set; } = true;
+
+    /// <summary>送入 Rerank 的候选数（大于 TopK，重排后再截断）；未配置重排模型时不生效</summary>
+    public int RerankCandidateLimit { get; set; } = 20;
+
     public int IndexBatchSize { get; set; } = 10;
     public int IndexLeaseMinutes { get; set; } = 5;
     public int MaxIndexAttempts { get; set; } = 3;

@@ -5813,7 +5813,8 @@
       "topK": "union(integer|string)",
       "threshold": "union(number|string)",
       "noHitReply": "string?",
-      "ids": "array<any>?"
+      "ids": "array<any>?",
+      "rerankModelKey": "string?"
     },
     "AiAgentModelParameters": {
       "temperature": "union(number|string)?",

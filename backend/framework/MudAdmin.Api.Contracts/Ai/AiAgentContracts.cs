@@ -29,7 +29,8 @@ public sealed record AiAgentKnowledgeConfig(
     int TopK = 5,
     double Threshold = 0.2,
     string? NoHitReply = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Ids = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Ids = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RerankModelKey = null);
 
 /// <summary>
 /// 工具与 MCP 服务标识。McpServerIds 只用于草稿入参与运行时回填，不写入持久化配置 JSON。

@@ -1,12 +1,13 @@
 using FreeSql;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Security;
-using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
+using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
@@ -20,12 +21,11 @@ public sealed partial class AiKnowledgeRepository(
     IFreeSql fsql,
     TimeProvider timeProvider,
     ICurrentUser currentUser,
-    IDataScopeService dataScope,
+    IAiKnowledgeAccessGuard accessGuard,
     IDocumentKnowledgeImportGuard documentImportGuard,
-    IOptions<AiRagOptions> ragOptions) : IAiKnowledgeRepository
+    IOptions<AiRagOptions> ragOptions,
+    ILogger<AiKnowledgeRepository> logger) : IAiKnowledgeRepository
 {
-    private const string PermissionKey = "ai:knowledge:list";
-
     public async Task<AiKnowledgeRow?> GetAsync(long id, CancellationToken ct = default)
     {
         var select = await ApplyPermissionsAsync(fsql.Select<AiKnowledgeRow>().Where(a => a.Id == id), ct);
@@ -165,6 +165,206 @@ public sealed partial class AiKnowledgeRepository(
             .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeCitationRow(
                 chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.ChunkNo, chunk.Content,
                 document.FileName, knowledge.Name), ct);
+    }
+
+    public async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> ListKeywordChunksAsync(
+        IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<string> keywords, int maxRows,
+        string query, CancellationToken ct = default)
+    {
+        var ids = knowledgeIds.Distinct().ToArray();
+        var tokens = keywords.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(8).ToArray();
+        if (ids.Length == 0 || tokens.Length == 0)
+        {
+            return [];
+        }
+        var limit = Math.Clamp(maxRows, 1, 200);
+        var fullText = await TrySearchFullTextAsync(ids, tokens, query, limit, ct);
+        return fullText ?? await SearchWithLikeAsync(ids, tokens, limit, ct);
+    }
+
+    /// <summary>
+    /// 按配置与数据库能力尝试全文索引；返回 null 表示应回退 LIKE（未启用、词过短或索引不可用）。
+    /// 查询失败只降级召回方式，不阻断检索主链路。
+    /// </summary>
+    private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>?> TrySearchFullTextAsync(long[] ids,
+        string[] tokens, string query, int limit, CancellationToken ct)
+    {
+        var mode = AiRagOptions.NormalizeHybridSearchMode(ragOptions.Value.HybridSearchMode);
+        if (mode == AiRagOptions.HybridSearchModeLike)
+        {
+            return null;
+        }
+        var dataType = fsql.Ado.DataType;
+        if ((mode == AiRagOptions.HybridSearchModeAuto || mode == AiRagOptions.HybridSearchModeSqliteFts)
+            && dataType == DataType.Sqlite)
+        {
+            var terms = AiKnowledgeKeywordSearch.FullTextTerms(query);
+            if (terms.Count == 0)
+            {
+                return null;
+            }
+            try
+            {
+                return await SearchSqliteFtsAsync(ids, terms, limit, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogKeywordSearchFallback(logger, ex, "SqliteFts");
+                return null;
+            }
+        }
+        if ((mode == AiRagOptions.HybridSearchModeAuto || mode == AiRagOptions.HybridSearchModePostgresTrigram)
+            && dataType == DataType.PostgreSQL)
+        {
+            try
+            {
+                return await SearchPostgresTrigramAsync(ids, tokens, limit, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogKeywordSearchFallback(logger, ex, "PostgresTrigram");
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>SQLite FTS5 external-content 表（trigram 分词）；索引与触发器由启动初始化创建。</summary>
+    private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchSqliteFtsAsync(long[] ids,
+        IReadOnlyList<string> terms, int limit, CancellationToken ct)
+    {
+        // 每个词加双引号作为短语，避免 FTS5 语法字符（AND/OR/NOT/-）被解释为运算符。
+        var match = string.Join(" OR ", terms.Select(term => $"\"{term.Replace("\"", "\"\"", StringComparison.Ordinal)}\""));
+        var sql = $"""
+            select c.id as "ChunkId", c.knowledge_id as "KnowledgeId",
+                   c.document_id as "DocumentId", c.content as "Content"
+            from ai_knowledge_chunk_fts f
+            join ai_knowledge_chunk c on c.id = f.rowid
+            join ai_knowledge_document d on d.id = c.document_id
+            join ai_knowledge k on k.id = c.knowledge_id
+            join ai_knowledge_vector_target t on t.id = c.vector_target_id and t.id = d.published_target_id
+            where f.content match @match
+              and c.knowledge_id in ({string.Join(",", ids)})
+              and c.index_generation = t.index_generation
+              and d.status = '{AiKnowledgeDocumentStatus.Ready}'
+              and k.status = '{AiKnowledgeStatus.Enabled}'
+              and k.del_flag = '0'
+            limit {limit}
+            """;
+        var rows = await fsql.Ado.QueryAsync<KeywordChunkRow>(sql, new { match }, ct);
+        return rows.Select(ToKeywordChunk).ToArray();
+    }
+
+    /// <summary>PostgreSQL pg_trgm：GIN 索引加速 ILIKE；索引不可用时查询仍可执行（全表扫描）。</summary>
+    private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchPostgresTrigramAsync(long[] ids,
+        string[] tokens, int limit, CancellationToken ct)
+    {
+        var likes = string.Join(" or ", tokens.Take(4)
+            .Select(token => $"c.content ilike {SqlStringLiteral("%" + EscapeLike(token) + "%")}"));
+        var sql = $"""
+            select c.id as "ChunkId", c.knowledge_id as "KnowledgeId",
+                   c.document_id as "DocumentId", c.content as "Content"
+            from ai_knowledge_chunk c
+            join ai_knowledge_document d on d.id = c.document_id
+            join ai_knowledge k on k.id = c.knowledge_id
+            join ai_knowledge_vector_target t on t.id = c.vector_target_id and t.id = d.published_target_id
+            where ({likes})
+              and c.knowledge_id in ({string.Join(",", ids)})
+              and c.index_generation = t.index_generation
+              and d.status = '{AiKnowledgeDocumentStatus.Ready}'
+              and k.status = '{AiKnowledgeStatus.Enabled}'
+              and k.del_flag = '0'
+            limit {limit}
+            """;
+        var rows = await fsql.Ado.QueryAsync<KeywordChunkRow>(sql, cancellationToken: ct);
+        return rows.Select(ToKeywordChunk).ToArray();
+    }
+
+    private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchWithLikeAsync(long[] ids,
+        string[] tokens, int limit, CancellationToken ct)
+    {
+        var predicate = BuildKeywordPredicate(tokens);
+        return await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget>()
+            .InnerJoin((chunk, document, knowledge, target) => chunk.DocumentId == document.Id)
+            .InnerJoin((chunk, document, knowledge, target) => chunk.KnowledgeId == knowledge.Id)
+            .InnerJoin((chunk, document, knowledge, target) =>
+                chunk.VectorTargetId == target.Id && target.Id == document.PublishedTargetId)
+            .Where(predicate)
+            .Where((chunk, document, knowledge, target) => ids.Contains(knowledge.Id)
+                && chunk.IndexGeneration == target.IndexGeneration
+                && document.Status == AiKnowledgeDocumentStatus.Ready
+                && knowledge.Status == AiKnowledgeStatus.Enabled)
+            .Limit(limit)
+            .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeKeywordChunk(
+                chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.Content), ct);
+    }
+
+    private static string SqlStringLiteral(string value)
+        => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+    private static string EscapeLike(string value)
+        => value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+
+    private static AiKnowledgeKeywordChunk ToKeywordChunk(KeywordChunkRow row)
+        => new(row.ChunkId, row.KnowledgeId, row.DocumentId, row.Content);
+
+    private sealed class KeywordChunkRow
+    {
+        public long ChunkId { get; set; }
+        public long KnowledgeId { get; set; }
+        public long DocumentId { get; set; }
+        public string Content { get; set; } = string.Empty;
+    }
+
+    private static System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument,
+        AiKnowledgeRow, AiKnowledgeVectorTarget, bool>> BuildKeywordPredicate(IReadOnlyList<string> tokens)
+    {
+        System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow,
+            AiKnowledgeVectorTarget, bool>>? predicate = null;
+        foreach (var token in tokens)
+        {
+            var keyword = token;
+            System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow,
+                AiKnowledgeVectorTarget, bool>> next =
+                (chunk, document, knowledge, target) => chunk.Content.Contains(keyword);
+            predicate = predicate is null ? next : Or(predicate, next);
+        }
+        return predicate!;
+    }
+
+    private static System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument,
+        AiKnowledgeRow, AiKnowledgeVectorTarget, bool>> Or(
+        System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow,
+            AiKnowledgeVectorTarget, bool>> left,
+        System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow,
+            AiKnowledgeVectorTarget, bool>> right)
+    {
+        var visitor = new ParameterReplacer(right.Parameters, left.Parameters);
+        return System.Linq.Expressions.Expression.Lambda<Func<AiKnowledgeChunk, AiKnowledgeDocument,
+            AiKnowledgeRow, AiKnowledgeVectorTarget, bool>>(
+            System.Linq.Expressions.Expression.OrElse(left.Body, visitor.Visit(right.Body)!), left.Parameters);
+    }
+
+    private sealed class ParameterReplacer(
+        IReadOnlyList<System.Linq.Expressions.ParameterExpression> source,
+        IReadOnlyList<System.Linq.Expressions.ParameterExpression> target)
+        : System.Linq.Expressions.ExpressionVisitor
+    {
+        protected override System.Linq.Expressions.Expression VisitParameter(
+            System.Linq.Expressions.ParameterExpression node)
+        {
+            for (var index = 0; index < source.Count; index++)
+            {
+                if (ReferenceEquals(source[index], node))
+                {
+                    return target[index];
+                }
+            }
+            return base.VisitParameter(node);
+        }
     }
 
     public async Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default)
@@ -337,8 +537,17 @@ public sealed partial class AiKnowledgeRepository(
         return await select.AnyAsync(ct);
     }
 
-    private Task<ISelect<AiKnowledgeRow>> ApplyPermissionsAsync(ISelect<AiKnowledgeRow> select,
+    private async Task<ISelect<AiKnowledgeRow>> ApplyPermissionsAsync(ISelect<AiKnowledgeRow> select,
         CancellationToken ct)
-        => select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.CreateDept, a => a.OwnerId, PermissionKey, ct);
+        // 系统任务（索引 Job、事件消费）没有登录上下文，保持系统级读写；用户请求统一走资源授权守卫。
+        => currentUser.LoginUser is null
+            ? select
+            : await accessGuard.ApplyAnyAccessAsync(select, ct);
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "关键词全文检索（{Mode}）失败，本次回退 LIKE 粗筛")]
+        public static partial void LogKeywordSearchFallback(ILogger logger, Exception exception, string mode);
+    }
 }

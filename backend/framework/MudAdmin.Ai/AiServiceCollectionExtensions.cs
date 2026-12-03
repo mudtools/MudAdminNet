@@ -59,11 +59,17 @@ public static class AiServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>执行端最小 Embedding 装配：不注册聊天、MCP、配额或工具目录</summary>
+    /// <summary>
+    /// 执行端最小检索装配：只注册 Embedding 与 Rerank（知识模块在该宿主也会注册仓储/检索器，
+    /// 保持端口可解析）；不注册聊天、MCP、配额或工具目录。
+    /// </summary>
     public static IServiceCollection AddMudAdminAiEmbedding(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
+        // 知识检索结果重排（Rerank 类型模型）；未配置或调用失败时由检索器降级为原顺序
+        services.AddHttpClient(OpenAiRerankClient.HttpClientName);
+        services.AddScoped<IRerankClient, OpenAiRerankClient>();
         return services;
     }
 

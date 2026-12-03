@@ -1,4 +1,8 @@
 import type { ID, PageQuery, PageResult } from '@/api/common';
+import type {
+  ResourceGrantConfig,
+  SaveResourceGrantsPayload,
+} from '@/api/security/resource-grant';
 
 import type {
   AiAgentVersionReference,
@@ -9,10 +13,6 @@ import type {
   AiKnowledgeUpdatePayload,
 } from './model';
 
-import type {
-  ResourceGrantConfig,
-  SaveResourceGrantsPayload,
-} from '@/api/security/resource-grant';
 import { ContentTypeEnum } from '@/api/helper';
 import { runtime } from '@/runtime';
 

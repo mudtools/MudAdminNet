@@ -111,7 +111,9 @@ function flattenDepts(items: DeptTree[], parents: string[] = []): Option[] {
 }
 
 function mergeUsers(users: User[]) {
-  const map = new Map(userOptions.value.map((item) => [String(item.value), item]));
+  const map = new Map(
+    userOptions.value.map((item) => [String(item.value), item]),
+  );
   for (const user of users) {
     map.set(String(user.userId), {
       label: user.nickName
@@ -180,11 +182,11 @@ function optionsFor(row: GrantRow): Option[] {
     case GrantSubject.Dept: {
       return deptOptions.value;
     }
-    case GrantSubject.Role: {
-      return roleOptions.value;
-    }
     case GrantSubject.Everyone: {
       return [{ label: '全员', value: '0' }];
+    }
+    case GrantSubject.Role: {
+      return roleOptions.value;
     }
     default: {
       return userOptions.value;
@@ -238,7 +240,9 @@ function inheritedActions(group: ResourceGrantInheritedGroup) {
 }
 
 function inheritedSubjects(group: ResourceGrantInheritedGroup) {
-  return group.items.map((item) => subjectLabel(item.subjectType, item.subjectId));
+  return group.items.map((item) =>
+    subjectLabel(item.subjectType, item.subjectId),
+  );
 }
 
 function subjectLabel(subjectType: number, subjectId: string) {
@@ -272,9 +276,7 @@ function validate(): null | string {
   if (rows.value.some((row) => Number(row.actions) === 0)) {
     return '每行授权至少选择一个动作';
   }
-  const keys = rows.value.map(
-    (row) => `${row.subjectType}:${row.subjectId}`,
-  );
+  const keys = rows.value.map((row) => `${row.subjectType}:${row.subjectId}`);
   if (new Set(keys).size !== keys.length) {
     return '同一主体不能重复配置，请合并动作勾选';
   }
@@ -288,7 +290,8 @@ defineExpose({ getItems, validate });
   <Spin :spinning="loading">
     <Alert v-if="error" class="mb-3" :message="error" type="error" show-icon />
     <div class="text-muted-foreground mb-3 text-xs">
-      授权为加法模型：所有者 / 超级管理员按资源规则放行；保存后整体覆盖当前资源的直接授权。
+      授权为加法模型：所有者 /
+      超级管理员按资源规则放行；保存后整体覆盖当前资源的直接授权。
     </div>
     <div v-if="!loading && rows.length === 0" class="py-6">
       <Empty description="尚未配置显式授权，将按资源默认策略兜底" />
@@ -318,7 +321,10 @@ defineExpose({ getItems, validate });
               option-filter-prop="label"
               placeholder="搜索或选择授权主体"
               show-search
-              @search="row.subjectType === GrantSubject.User && searchUsers(String($event))"
+              @search="
+                row.subjectType === GrantSubject.User &&
+                searchUsers(String($event))
+              "
               @update:value="handleSubjectChange(row, $event)"
             />
           </div>
@@ -359,7 +365,11 @@ defineExpose({ getItems, validate });
     <div v-if="inherited.length > 0" class="mt-5">
       <div class="mb-2 text-sm font-medium">继承授权（只读）</div>
       <div class="flex flex-col gap-3">
-        <div v-for="group in inherited" :key="group.groupId" class="rounded-lg border p-3">
+        <div
+          v-for="group in inherited"
+          :key="group.groupId"
+          class="rounded-lg border p-3"
+        >
           <div class="mb-2 font-medium">
             {{ group.groupName || group.groupId }}
           </div>
@@ -367,7 +377,11 @@ defineExpose({ getItems, validate });
             <Tag v-for="label in inheritedActions(group)" :key="label">
               {{ label }}
             </Tag>
-            <Tag v-for="label in inheritedSubjects(group)" :key="`s-${label}`" color="blue">
+            <Tag
+              v-for="label in inheritedSubjects(group)"
+              :key="`s-${label}`"
+              color="blue"
+            >
               {{ label }}
             </Tag>
           </div>

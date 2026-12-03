@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -12,6 +13,8 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
@@ -43,8 +46,9 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
         _fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         _repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(),
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
+            Substitute.For<ICurrentUser>(), Substitute.For<IAiKnowledgeAccessGuard>(),
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
     }
 
     public void Dispose()
@@ -64,8 +68,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
         guard.LockAvailableAsync(900, Arg.Any<CancellationToken>()).Returns(true);
         var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(), guard,
-            Options.Create(new AiRagOptions()));
+            Substitute.For<ICurrentUser>(), Substitute.For<IAiKnowledgeAccessGuard>(), guard,
+            Options.Create(new AiRagOptions()), NullLogger<AiKnowledgeRepository>.Instance);
         var request = new DocumentImportToKnowledgeRequestedEvent(900, 1900, "文档.txt", "text/plain", 10,
             [enabled.Id, disabled.Id, enabled.Id], 1);
 
@@ -87,8 +91,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
         guard.LockAvailableAsync(901, Arg.Any<CancellationToken>()).Returns(false);
         var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(), guard,
-            Options.Create(new AiRagOptions()));
+            Substitute.For<ICurrentUser>(), Substitute.For<IAiKnowledgeAccessGuard>(), guard,
+            Options.Create(new AiRagOptions()), NullLogger<AiKnowledgeRepository>.Instance);
         var request = new DocumentImportToKnowledgeRequestedEvent(901, 1901, "文档.txt", "text/plain", 10,
             [knowledge.Id], 1);
 
@@ -229,8 +233,9 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var document = await AddDocumentAsync(hidden.Id);
         var currentUser = new SelfUser(1);
         var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
-            currentUser, Substitute.For<IDataScopeService>(), Substitute.For<IDocumentKnowledgeImportGuard>(),
-            Options.Create(new AiRagOptions()));
+            currentUser, AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser),
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
 
         Assert.NotNull(await repository.GetAsync(visible.Id));
         Assert.Null(await repository.GetAsync(hidden.Id));
@@ -239,6 +244,31 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         Assert.False(await repository.ReprocessAsync(hidden.Id, document.Id, _now));
         Assert.False(await repository.DeleteDocumentAsync(hidden.Id, document.Id));
         Assert.NotNull(await _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == hidden.Id).FirstAsync());
+    }
+
+    [Fact]
+    public async Task 仅获授权用户应能读取并修改非本人知识库()
+    {
+        var hidden = await AddKnowledgeAsync(ownerId: 2);
+        await _fsql.Insert(new ResourceGrant
+        {
+            ResourceType = AiKnowledgeResourceAccess.ResourceType,
+            ResourceId = hidden.Id,
+            SubjectType = ResourceGrantSubjects.User,
+            SubjectId = 1,
+            Actions = AiKnowledgeResourceAccess.EditBit
+        }).ExecuteAffrowsAsync();
+        var currentUser = new SelfUser(1);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
+            currentUser, AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser),
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+
+        var loaded = await repository.GetAsync(hidden.Id);
+        Assert.NotNull(loaded);
+        loaded!.Name = "授权修改";
+        Assert.True(await repository.UpdateAsync(loaded, false, _now.AddMinutes(1)));
+        Assert.Equal("授权修改", (await repository.GetAsync(hidden.Id))!.Name);
     }
 
     [Fact]
@@ -253,9 +283,10 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
             .Where(a => a.Id == visibleDocument.Id || a.Id == hiddenDocument.Id)
             .ExecuteAffrowsAsync();
         var currentUser = new SelfUser(1);
-        var dataScope = Substitute.For<IDataScopeService>();
-        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, dataScope,
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser,
+            AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser),
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
         var models = Substitute.For<IAiModelCatalog>();
         models.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns([new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding,

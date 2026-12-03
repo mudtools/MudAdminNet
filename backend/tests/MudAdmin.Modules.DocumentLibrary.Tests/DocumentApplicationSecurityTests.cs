@@ -191,17 +191,39 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var document = DocumentWithOss(150, 1150);
         var repository = Substitute.For<IDocumentRepository>();
         repository.GetForUpdateAsync(150, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(document);
+        var knowledgeAuthorizer = Substitute.For<IDocumentKnowledgeImportAuthorizer>();
         var handler = new ImportDocumentToKnowledgeCommandHandler(repository,
-            Substitute.For<IDocumentAccessChecker>(), _currentUser);
+            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, _currentUser);
 
         await handler.Handle(new ImportDocumentToKnowledgeCommand(150, [7]), CancellationToken.None);
 
         await repository.Received(1)
             .GetForUpdateAsync(150, false, Arg.Any<CancellationToken>());
         await repository.DidNotReceive().GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await knowledgeAuthorizer.Received(1).EnsureCanImportAsync(
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.SequenceEqual(new long[] { 7 })),
+            Arg.Any<CancellationToken>());
         Assert.Contains(document.DomainEvents,
             item => item is DocumentImportToKnowledgeRequestedEvent requested
                 && requested.DocumentId == 150 && requested.KnowledgeIds.SequenceEqual(new long[] { 7 }));
+    }
+
+    [Fact]
+    public async Task 目标知识库缺少导入权限时应拒绝且不发布事件()
+    {
+        var document = DocumentWithOss(150, 1150);
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.GetForUpdateAsync(150, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(document);
+        var knowledgeAuthorizer = Substitute.For<IDocumentKnowledgeImportAuthorizer>();
+        knowledgeAuthorizer.EnsureCanImportAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotPermissionException("无权导入目标知识库")));
+        var handler = new ImportDocumentToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, _currentUser);
+
+        await Assert.ThrowsAsync<NotPermissionException>(() => handler
+            .Handle(new ImportDocumentToKnowledgeCommand(150, [7]), CancellationToken.None).AsTask());
+
+        Assert.DoesNotContain(document.DomainEvents, item => item is DocumentImportToKnowledgeRequestedEvent);
     }
 
     [Fact]

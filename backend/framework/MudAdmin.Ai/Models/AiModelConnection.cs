@@ -35,7 +35,7 @@ internal static class AiModelConnection
     public static int GetTimeoutSeconds(AiModelDescriptor model, AiOptions settings)
         => Math.Max(AiOptions.MinTimeoutSeconds, Math.Min(model.TimeoutSeconds, settings.TimeoutSeconds));
 
-    private static string ResolveApiKey(AiModelDescriptor model)
+    internal static string ResolveApiKey(AiModelDescriptor model)
     {
         if (!string.IsNullOrWhiteSpace(model.ApiKey))
         {

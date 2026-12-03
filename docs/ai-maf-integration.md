@@ -51,7 +51,7 @@ MafAiChatClient（Scoped，同时实现 IAiChatClient / IAiChatStreamClient）
   ├─ IAiContentMasker（敏感词滑窗掩码，Web 宿主覆盖为真实实现）
   ├─ IAiContextSummarizer（被裁剪历史的 LLM 摘要，失败回退规则摘要）
   ├─ IAiAttachmentContentLoader（按 ossId 校验归属、体积、文档抽取、图片字节）
-  ├─ IKnowledgeRetriever（AiKnowledge 模块：混合检索 + 引用）
+  ├─ IKnowledgeRetriever（AiKnowledge 模块：多向量 RRF 融合检索 + 引用）
   ├─ IAiUserPreferenceStore（sys_ai_user_pref：默认模型 + 附件同意）
   └─ ICurrentUser / ICurrentClientDomain / TimeProvider / IOptionsMonitor<AiOptions>
 ```
@@ -183,7 +183,7 @@ MafAiChatClient（Scoped，同时实现 IAiChatClient / IAiChatStreamClient）
 | AIFunction 工具与自动调用 | ✅ | `AiToolRegistration` + `AiToolCatalog`（内置/业务/MCP 三源授权合并） |
 | 流式输出（SSE） | ✅ | `RunStreamingAsync` + `SseClient`，`POST /ai/chat/stream` |
 | 对话附件 | ✅ | `AiAttachmentContentLoader`：文本抽取 + 图片字节 + 归属/体积/字符护栏 |
-| 知识库与引用 | ✅ | `MudAdmin.Modules.AiKnowledge`：索引任务 + 混合检索 + `retrieval_unavailable` 错误码 |
+| 知识库与引用 | ✅ | `MudAdmin.Modules.AiKnowledge`：索引任务 + 向量/关键词双通道 RRF 融合 + 可选 Rerank 重排（未配置自动降级）+ `retrieval_unavailable` 错误码 |
 | 上下文摘要压缩 | ✅ | `AiContextSummarizer` + `sys_ai_chat_session.summary/summary_seq` |
 | 内容掩码 | ✅ | `IAiContentMasker`（默认直通，Web 宿主覆盖为敏感词滑窗实现） |
 | 多智能体编排（Workflows，顺序） | ❌ 已移除 | 编排来源统一为智能体发布快照 |
@@ -211,7 +211,7 @@ MafAiChatClient（Scoped，同时实现 IAiChatClient / IAiChatStreamClient）
 | 契约（`tests/MudAdmin.ContractTests/McpClientToolSourceTests.cs`） | MCP 客户端回环：连接 → 列举 → 调用；未配置返回空；远端不可用降级为空工具集 |
 | 契约（`tests/MudAdmin.ContractTests/SchedulerAiEndpointTests.cs`） | `/ai/*`、`/ai/model/*`、`/ai/agent/*`、`/ai/session/*`、`/ai/usage/overview`、`/ai/preference`、`/ai/consent` 存在性与鉴权；旧 `/snail-ai/*` 已移除 |
 | 契约（`tests/MudAdmin.ContractTests/SeedPermissionCoverageTests.cs`） | 种子按钮权限码必须被控制器使用、`ai:model:*` 必须有按钮、AI 菜单挂载隐藏 |
-| 模块（`tests/MudAdmin.Modules.AiKnowledge.Tests`） | 分块、索引任务租约/重试、混合检索、引用鉴权、向量同步与 Outbox |
+| 模块（`tests/MudAdmin.Modules.AiKnowledge.Tests`） | 分块、索引任务租约/重试、多向量 RRF 融合检索、引用鉴权、向量同步与 Outbox |
 | 集成（`tests/MudAdmin.IntegrationTests/AiToolCatalogTests.cs` / `SensitiveAiContentMaskerTests.cs`） | 工具目录授权合并、敏感词滑窗掩码（离线可跑） |
 
 离线全部可跑（用桩 `IChatClient`，不访问模型）。当前机器若只装了 .NET 10 SDK，
