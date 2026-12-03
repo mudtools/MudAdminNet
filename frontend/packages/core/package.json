@@ -28,6 +28,10 @@
       "types": "./src/preferences/index.d.ts",
       "default": "./src/preferences/index.ts"
     },
+    "./ai": {
+      "types": "./src/ai/index.ts",
+      "default": "./src/ai/index.ts"
+    },
     "./sse": {
       "types": "./src/sse/index.d.ts",
       "default": "./src/sse/index.ts"

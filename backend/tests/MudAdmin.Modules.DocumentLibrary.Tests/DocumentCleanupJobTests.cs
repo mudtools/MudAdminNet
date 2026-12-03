@@ -10,6 +10,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.DocumentLibrary.Application;
@@ -42,6 +43,7 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
         var references = Substitute.For<IDocumentKnowledgeReferenceReader>();
         references.HasReferenceAsync(43, Arg.Any<CancellationToken>()).Returns(true);
         var handler = new PurgeExpiredDocumentsCommandHandler(Repository(), references,
+            Substitute.For<IResourceGrantService>(),
             Options.Create(new DocumentLibraryOptions { RecycleRetentionDays = 30 }), new FixedTimeProvider(Now));
 
         Assert.Equal(1, await handler.Handle(new PurgeExpiredDocumentsCommand(100), CancellationToken.None));
@@ -62,6 +64,7 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
         await InsertDeletedAsync(52, cutoff.AddDays(-3));
         var handler = new PurgeExpiredDocumentsCommandHandler(Repository(),
             Substitute.For<IDocumentKnowledgeReferenceReader>(),
+            Substitute.For<IResourceGrantService>(),
             Options.Create(new DocumentLibraryOptions { RecycleRetentionDays = 30 }), new FixedTimeProvider(Now));
 
         Assert.Equal(2, await handler.Handle(new PurgeExpiredDocumentsCommand(2), CancellationToken.None));

@@ -7,6 +7,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Install;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 
 // 只读对账工具：对比“代码声明的种子”与目标库现状，不写库、不建表。

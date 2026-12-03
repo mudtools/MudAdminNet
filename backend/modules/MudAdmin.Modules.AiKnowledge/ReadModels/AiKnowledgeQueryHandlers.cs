@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.AiKnowledge.Application;
@@ -14,6 +15,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
@@ -23,22 +25,17 @@ public sealed class GetAiKnowledgePageQueryHandler(
     IFreeSql fsql,
     IAiModelCatalog modelCatalog,
     IAiAgentKnowledgeStore knowledgeStore,
-    ICurrentUser currentUser,
-    IDataScopeService dataScope)
+    IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgePageQuery, PageResult<AiKnowledgeVo>>
 {
-    private const string PermissionKey = "ai:knowledge:list";
-
     public async ValueTask<PageResult<AiKnowledgeVo>> Handle(GetAiKnowledgePageQuery query,
         CancellationToken cancellationToken)
     {
-        var select = fsql.Select<AiKnowledgeEntity>()
+        var select = (await accessGuard.ApplyVisibilityAsync(AiKnowledgeResourceAccess.QueryBit, cancellationToken))
             .WhereIf(!string.IsNullOrWhiteSpace(query.Name), a => a.Name.Contains(query.Name!))
             .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
                 a.Name.Contains(query.Keyword!) || a.Description!.Contains(query.Keyword!));
-        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.CreateDept, a => a.OwnerId, PermissionKey, cancellationToken);
         var page = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
         foreach (var order in OrderByMapper.Map<AiKnowledgeEntity>(page))
@@ -94,18 +91,15 @@ public sealed class GetAiKnowledgeQueryHandler(
     IFreeSql fsql,
     IAiModelCatalog modelCatalog,
     IAiAgentKnowledgeStore knowledgeStore,
-    ICurrentUser currentUser,
-    IDataScopeService dataScope)
+    IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgeQuery, AiKnowledgeVo?>
 {
-    private const string PermissionKey = "ai:knowledge:list";
-
     public async ValueTask<AiKnowledgeVo?> Handle(GetAiKnowledgeQuery query, CancellationToken cancellationToken)
     {
-        var select = await fsql.Select<AiKnowledgeEntity>().Where(a => a.Id == query.Id)
-            .ApplyDataPermissionAsync(currentUser, dataScope,
-                a => a.CreateDept, a => a.OwnerId, PermissionKey, cancellationToken);
-        var entity = await select.FirstAsync(cancellationToken);
+        var entity = await (await accessGuard.ApplyVisibilityAsync(AiKnowledgeResourceAccess.QueryBit,
+                cancellationToken))
+            .Where(a => a.Id == query.Id)
+            .FirstAsync(cancellationToken);
         if (entity is null)
         {
             return null;
@@ -130,13 +124,16 @@ public sealed class GetAiKnowledgeEmbeddingModelsQueryHandler(IAiModelCatalog mo
 
 public sealed class GetAiKnowledgeDocumentsQueryHandler(
     IFreeSql fsql,
-    IAiKnowledgeRepository repository)
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgeDocumentsQuery, IReadOnlyList<AiKnowledgeDocumentVo>>
 {
     public async ValueTask<IReadOnlyList<AiKnowledgeDocumentVo>> Handle(GetAiKnowledgeDocumentsQuery query,
         CancellationToken cancellationToken)
     {
-        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null)
+        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null
+            || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
+                cancellationToken))
         {
             return [];
         }
@@ -149,13 +146,16 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
 public sealed class GetAiKnowledgeReferencesQueryHandler(
     IAiAgentKnowledgeStore knowledgeStore,
     IAiAgentVersionDirectory versionDirectory,
-    IAiKnowledgeRepository repository)
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgeReferencesQuery, IReadOnlyList<AiAgentVersionReference>>
 {
     public async ValueTask<IReadOnlyList<AiAgentVersionReference>> Handle(GetAiKnowledgeReferencesQuery query,
         CancellationToken cancellationToken)
     {
-        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null)
+        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null
+            || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
+                cancellationToken))
         {
             return [];
         }
@@ -179,4 +179,35 @@ public sealed class GetPendingAiKnowledgeDocumentIdsQueryHandler(
         CancellationToken cancellationToken)
         => await repository.GetPendingDocumentIdsAsync(Math.Max(1, query.BatchSize), timeProvider.GetUtcNow().UtcDateTime,
             cancellationToken);
+}
+
+public sealed class GetAiKnowledgeGrantsQueryHandler(
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard,
+    IResourceGrantService grants) : IQueryHandler<GetAiKnowledgeGrantsQuery, ResourceGrantConfigVo>
+{
+    public async ValueTask<ResourceGrantConfigVo> Handle(GetAiKnowledgeGrantsQuery query,
+        CancellationToken cancellationToken)
+    {
+        await accessGuard.EnsureAsync(query.KnowledgeId, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
+        var knowledge = await repository.GetAsync(query.KnowledgeId, cancellationToken)
+                        ?? throw new ServiceException("知识库不存在");
+        var items = await grants.ListAsync(AiKnowledgeResourceAccess.ResourceType, query.KnowledgeId,
+            cancellationToken);
+        return new ResourceGrantConfigVo
+        {
+            ResourceType = AiKnowledgeResourceAccess.ResourceType,
+            ResourceId = query.KnowledgeId,
+            Version = knowledge.Version ?? 1,
+            Items =
+            [
+                .. items.Select(a => new ResourceGrantItemVo
+                {
+                    SubjectType = a.SubjectType,
+                    SubjectId = a.SubjectId,
+                    Actions = a.Actions
+                })
+            ]
+        };
+    }
 }

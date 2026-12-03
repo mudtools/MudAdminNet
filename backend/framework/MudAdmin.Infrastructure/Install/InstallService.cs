@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Dtos.Install;
 using MudAdmin.Application.Install;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Infrastructure.Install;
@@ -447,7 +448,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
             await RunStepAsync(state, InstallSteps.Schema, async () =>
             {
                 using var fsql = BuildInstallSql(spec.Database);
-                var types = EntityMappings.ConfiguredTypes.ToArray();
+                var types = FreeSqlEntityMappings.ConfiguredTypes.ToArray();
                 fsql.CodeFirst.SyncStructure(types);
                 var quartzMessage = await InitializeQuartzSchemaAsync(spec.Database, cancellationToken);
                 return $"数据表结构已同步（{types.Length} 个实体）{quartzMessage}";

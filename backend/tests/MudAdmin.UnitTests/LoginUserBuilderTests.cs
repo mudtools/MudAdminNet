@@ -6,11 +6,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 using NSubstitute;
 
+using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
 using MudAdmin.Identity;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Platform.Integration.IpLocation;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
@@ -28,6 +30,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_lub_{Guid.NewGuid():N}.db");
     private ServiceProvider? _provider;
     private IFreeSql _raw = null!;
+    private LoginUserStore _loginUsers = null!;
     private LoginUserBuilder _builder = null!;
 
     public Task InitializeAsync()
@@ -69,7 +72,8 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
                 "d1" => new ClientPolicy("d1", false, ["/**"], []) { Domain = SysMenuDomains.Admin, DeviceType = "pc" },
                 _ => null
             });
-        _builder = new LoginUserBuilder(_raw, clientInfo, Substitute.For<IIpLocationService>(), policies);
+        _loginUsers = new LoginUserStore(_raw);
+        _builder = new LoginUserBuilder(_loginUsers, clientInfo, Substitute.For<IIpLocationService>(), policies);
         Seed();
         return Task.CompletedTask;
     }
@@ -139,7 +143,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
     [Fact]
     public async Task 停用角色与停用菜单不应授予权限()
     {
-        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+        var user = await _loginUsers.GetAsync(100);
         var login = await _builder.BuildAsync(user!, "c1", "pc");
 
         Assert.NotNull(login);
@@ -153,7 +157,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
     [Fact]
     public async Task 数据范围映射应仅含实际授予菜单的角色()
     {
-        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+        var user = await _loginUsers.GetAsync(100);
         var login = await _builder.BuildAsync(user!, "c1", "pc");
 
         // system:user:list 仅由角色2（SELF）授予；角色1（ALL）不持有该菜单，不得参与放大
@@ -165,7 +169,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
     [Fact]
     public async Task 停用超管角色不应授予超管()
     {
-        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 101).FirstAsync();
+        var user = await _loginUsers.GetAsync(101);
         var login = await _builder.BuildAsync(user!, "c1", "pc");
 
         Assert.NotNull(login);
@@ -176,7 +180,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
     [Fact]
     public async Task 内置超管用户应获通配权限()
     {
-        var user = await _raw.Select<SysUser>().Where(a => a.UserId == SystemConstants.SuperAdminUserId).FirstAsync();
+        var user = await _loginUsers.GetAsync(SystemConstants.SuperAdminUserId);
         var login = await _builder.BuildAsync(user!, "c1", "pc");
 
         Assert.NotNull(login);
@@ -187,7 +191,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
     [Fact]
     public async Task 权限码应按会话客户端所属域过滤()
     {
-        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+        var user = await _loginUsers.GetAsync(100);
 
         var adminLogin = await _builder.BuildAsync(user!, "c1", "pc");
         var bizLogin = await _builder.BuildAsync(user!, "b1", "pc");
@@ -209,7 +213,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
     [Fact]
     public async Task 客户端未登记或已停用不应装配登录用户()
     {
-        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+        var user = await _loginUsers.GetAsync(100);
 
         Assert.Null(await _builder.BuildAsync(user!, "not-registered", "pc"));
         Assert.Null(await _builder.BuildAsync(user!, "d1", "pc"));

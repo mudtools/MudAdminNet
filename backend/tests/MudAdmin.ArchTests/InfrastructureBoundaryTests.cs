@@ -35,9 +35,10 @@ public sealed class InfrastructureBoundaryTests
         [Persistence] = [Abstractions, "MudAdmin.Domain", "MudAdmin.Application", "MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
         [Caching] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
         [Documents] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
+        // Identity 经 Application.ISysConfigRepository 读取锁定参数，Domain 引用属真实依赖
         [Identity] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application"],
         [Ai] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application"],
-        [Platform] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions, Persistence],
+        [Platform] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions],
     };
 
     private static readonly string[] ProductionDirectories = ["framework", "modules", "workers", "hosts"];
@@ -55,7 +56,8 @@ public sealed class InfrastructureBoundaryTests
     /// <summary>§7.2 第三方包唯一宿主（前缀匹配；空数组表示该家族禁止出现）</summary>
     private static readonly (string Prefix, string[] Owners)[] PackageFamilies =
     [
-        ("FreeSql", [Persistence, Abstractions, CompositionRoot, Identity, Platform]),
+        // Platform 的 FreeSql 仅用于加密 AOP 与 Quartz 建表自愈；系统表读写走 Persistence 端口
+        ("FreeSql", [Persistence, Abstractions, CompositionRoot, Platform]),
         ("StackExchange.Redis", [Caching]),
         ("DistributedLock", [Caching]),
         ("NPOI", [Documents]),
@@ -139,6 +141,64 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "适配器依赖矩阵校验失败：\n  " + string.Join("\n  ", offenders));
     }
 
+    /// <summary>§8.1-2b：适配器 csproj 的项目引用不得超出矩阵（防止矩阵宽于真实依赖，导致回退不可见）</summary>
+    [Fact]
+    public void 适配器项目引用不得超出矩阵()
+    {
+        var backend = Path.Combine(RepositoryRoot(), "backend");
+        var offenders = new List<string>();
+        foreach (var (name, allowed) in AdapterReferences)
+        {
+            var csproj = Path.Combine(backend, "framework", name, name + ".csproj");
+            Assert.True(File.Exists(csproj), $"未找到适配器项目：{csproj}");
+            foreach (var reference in ProjectReferences(csproj))
+            {
+                var referenced = Path.GetFileNameWithoutExtension(reference);
+                if (referenced.StartsWith("MudAdmin.", StringComparison.Ordinal)
+                    && !allowed.Contains(referenced, StringComparer.Ordinal))
+                {
+                    offenders.Add($"{name} → {referenced}");
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "适配器项目引用超出依赖矩阵：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>§8.1-6：Infrastructure.Abstractions 仅 DataPermissionExtensions 允许引用 ORM 类型</summary>
+    [Fact]
+    public void 抽象层只允许数据权限扩展引用ORM()
+    {
+        var root = Path.Combine(RepositoryRoot(), "backend", "framework", Abstractions);
+        var pattern = new Regex(@"\bIFreeSql\b|\bISelect<|\busing FreeSql\b", RegexOptions.Compiled);
+        var offenders = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !IsBuildOutput(path))
+            .Where(path => Path.GetFileName(path) != "DataPermissionExtensions.cs")
+            .Where(path => pattern.IsMatch(File.ReadAllText(path)))
+            .Select(path => path.Replace(RepositoryRoot(), string.Empty).TrimStart('\\', '/'))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Infrastructure.Abstractions 仅 DataPermissionExtensions 可引用 ORM：\n  "
+                                          + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>§8.1-7：组合根仅 Install 目录允许直接持有 IFreeSql</summary>
+    [Fact]
+    public void 组合根只有Install可以直接使用IFreeSql()
+    {
+        var root = Path.Combine(RepositoryRoot(), "backend", "framework", CompositionRoot);
+        var installRoot = Path.Combine(root, "Install") + Path.DirectorySeparatorChar;
+        var pattern = new Regex(@"\bIFreeSql\b|\bfsql\.", RegexOptions.Compiled);
+        var offenders = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !IsBuildOutput(path))
+            .Where(path => !path.StartsWith(installRoot, StringComparison.OrdinalIgnoreCase))
+            .Where(path => pattern.IsMatch(File.ReadAllText(path)))
+            .Select(path => path.Replace(RepositoryRoot(), string.Empty).TrimStart('\\', '/'))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "组合根仅 Install 可直接使用 IFreeSql：\n  " + string.Join("\n  ", offenders));
+    }
+
     /// <summary>§8.1-3：核心程序集与模块不得反向引用适配器</summary>
     [Fact]
     public void 核心程序集与模块不得引用适配器()
@@ -202,6 +262,10 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "模块源码只允许引用 MudAdmin.Infrastructure.Abstractions：\n  "
                                           + string.Join("\n  ", offenders.Distinct()));
     }
+
+    private static bool IsBuildOutput(string path)
+        => path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+           || path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}");
 
     private static IEnumerable<string> MudAdminReferences(Assembly assembly)
         => assembly.GetReferencedAssemblies()

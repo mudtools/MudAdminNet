@@ -1,11 +1,17 @@
-import { theme as antdTheme } from 'antdv-next';
+import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+
+import { theme as antdTheme, ConfigProvider } from 'antdv-next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAntdvTheme } from '../theme';
+import MudThemeProvider from '../theme-provider.vue';
 import { useAntdvNextTokens } from '../use-antdv-tokens';
 
 const mocks = vi.hoisted(() => ({
+  isDark: { value: false },
   preferences: {
+    app: { compact: false },
     theme: {
       borderRadius: 8,
       colorError: '#ff4d4f',
@@ -17,13 +23,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@mud/core/preferences', async () => {
-  const { reactive } = await import('vue');
+  const { reactive, ref } = await import('vue');
+  const isDark = ref(false);
+  mocks.isDark = isDark;
   return {
-    usePreferences: () => ({ preferences: reactive(mocks.preferences) }),
+    usePreferences: () => ({
+      isDark,
+      preferences: reactive(mocks.preferences),
+    }),
   };
 });
 
 beforeEach(() => {
+  mocks.isDark.value = false;
   mocks.preferences.theme = {
     borderRadius: 8,
     colorError: '#ff4d4f',
@@ -90,5 +102,31 @@ describe('useAntdvNextTokens', () => {
 
     expect(tokens.value.colorPrimary).toBe('#722ed1');
     expect(tokens.value.colorInfo).toBe('#722ed1');
+  });
+});
+
+describe('MudThemeProvider', () => {
+  it('把同一份主题同步给 antd 静态方法，随明暗模式更新', async () => {
+    const configSpy = vi
+      .spyOn(ConfigProvider, 'config')
+      .mockImplementation(() => {});
+
+    const wrapper = mount(MudThemeProvider, {
+      slots: { default: '<div>内容</div>' },
+    });
+    const themeOf = (index: number) => {
+      const config = configSpy.mock.calls.at(index)?.[0];
+      return config?.theme as undefined | { algorithm?: unknown[] };
+    };
+
+    expect(themeOf(0)?.algorithm).toEqual([antdTheme.defaultAlgorithm]);
+
+    mocks.isDark.value = true;
+    await nextTick();
+
+    expect(themeOf(-1)?.algorithm).toEqual([antdTheme.darkAlgorithm]);
+
+    wrapper.unmount();
+    configSpy.mockRestore();
   });
 });

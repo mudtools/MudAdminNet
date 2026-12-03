@@ -9,6 +9,15 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application;
 
+/// <summary>
+/// 知识检索实现。
+/// <para>
+/// <b>数据范围口径（docs/ai-dialog-multiclient-enhancement-plan.md D3）</b>：知识库是治理侧统一维护的
+/// "公开资产"——是否可被提问由 <c>sys_ai_agent_version</c> 的知识库绑定 + 知识库启用状态决定，
+/// 检索本身不按调用者部门/角色再裁剪。若将来需要"部门私有知识库"，应在资产侧增加归属维度并在
+/// 绑定校验处拦截，而不是在本方法内做行级过滤（此处没有、也不应引入 ICurrentUser）。
+/// </para>
+/// </summary>
 public sealed class AiKnowledgeRetriever(
     IAiKnowledgeRepository repository,
     IAiKnowledgeCatalog knowledgeCatalog,

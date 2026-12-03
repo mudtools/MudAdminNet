@@ -3,18 +3,26 @@ using FreeSql;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
+using MudAdmin.Infrastructure.Abstractions.Security;
+using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.DocumentLibrary.Persistence;
 
-/// <summary>文档可见性唯一实现：所有者、ACL 与部门数据权限在此组合，列表和单文档操作共用。</summary>
+/// <summary>
+/// 文档可见性唯一实现：所有者 + 统一资源授权（sys_resource_grant）做加法，
+/// 查看/下载再与部门数据范围做 OR 兜底；写动作只认所有者或显式授权。
+/// </summary>
 public sealed class DocumentAccessChecker(
     IFreeSql fsql,
     ICurrentUser currentUser,
-    IDataScopeService dataScope) : IDocumentAccessChecker
+    IDataScopeService dataScope,
+    IResourceGrantService grants,
+    IResourceAccessContextFactory accessContextFactory) : IDocumentAccessChecker
 {
     private const string PermissionKey = "document:list";
 
@@ -45,44 +53,29 @@ public sealed class DocumentAccessChecker(
             return select.Where(a => false);
         }
 
-        var roleIds = user.Roles.Where(a => a.Status == "0").Select(a => a.RoleId).Distinct().ToArray();
-        var permissionQuery = fsql.Select<DocumentPermission>().Where(a => a.DocumentId > 0);
-        switch (action)
+        var descriptor = DocumentResourceAccess.Descriptor;
+        var context = await accessContextFactory.CreateAsync(descriptor, ct);
+        var grantedIds = await grants.GetGrantedResourceIdsAsync(
+            descriptor, context, DocumentResourceAccess.ToActionBit(action), ct);
+
+        // 写动作（编辑/发布/归档/删除/分享）必须由所有者或显式授权：不叠加数据范围。
+        if (!DocumentResourceAccess.IsReadAction(action))
         {
-            case DocumentActions.View:
-                permissionQuery = permissionQuery.Where(a => a.CanView);
-                break;
-            case DocumentActions.Download:
-                permissionQuery = permissionQuery.Where(a => a.CanDownload);
-                break;
-            case DocumentActions.Edit:
-                permissionQuery = permissionQuery.Where(a => a.CanEdit);
-                break;
-            case DocumentActions.Delete:
-                permissionQuery = permissionQuery.Where(a => a.CanDelete);
-                break;
-            case DocumentActions.Share:
-                permissionQuery = permissionQuery.Where(a => a.CanShare);
-                break;
-            default:
-                permissionQuery = permissionQuery.Where(a => false);
-                break;
+            return select.Where(a => a.OwnerId == userId || grantedIds.Contains(a.Id));
         }
 
-        permissionQuery = permissionQuery.Where(a =>
-            (a.SubjectType == DocumentPermissionSubjects.User && a.SubjectId == userId)
-            || (a.SubjectType == DocumentPermissionSubjects.Dept && a.SubjectId == user.DeptId)
-            || (a.SubjectType == DocumentPermissionSubjects.Role && roleIds.Contains(a.SubjectId)));
-        var aclDocumentIds = await permissionQuery.Distinct().ToListAsync(a => a.DocumentId, ct);
-
-        // 仅查看/下载允许部门数据权限兜底；写动作必须由所有者或显式 ACL 授予。
-        if (action is DocumentActions.View or DocumentActions.Download)
+        // 查看/下载：所有者、显式授权、部门数据范围三者取并集；
+        // 数据范围谓词为 null 表示不受限（超管/全部数据/无参与角色），此时直接放行。
+        var deptPredicate = await DataPermissionPredicate.BuildAsync<Document>(currentUser, dataScope,
+            a => a.OwnerDeptId, a => a.OwnerId, PermissionKey, ct);
+        if (deptPredicate is null)
         {
-            select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-                a => a.OwnerDeptId, a => a.OwnerId, PermissionKey, ct);
+            return select;
         }
-
-        return select.Where(a => a.OwnerId == userId || aclDocumentIds.Contains(a.Id));
+        var predicate = PredicateCombinator.Or<Document>(
+            a => a.OwnerId == userId || grantedIds.Contains(a.Id),
+            deptPredicate);
+        return select.Where(predicate);
     }
 
     public Task EnsureAclManagerAsync(LoginUser user, Document document, CancellationToken ct = default)

@@ -180,6 +180,7 @@ internal static class SysAiAssetMapper
             Name = entity.Name,
             Description = entity.Description,
             Status = entity.Status,
+            VisibleDomains = entity.VisibleDomains,
             IsBuiltIn = entity.IsBuiltIn,
             DraftVersionId = draft?.Id,
             PublishedVersionId = published?.Id,

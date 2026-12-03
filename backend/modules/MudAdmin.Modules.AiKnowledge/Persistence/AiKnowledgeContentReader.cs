@@ -2,6 +2,7 @@ using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
@@ -11,6 +12,7 @@ public sealed class AiKnowledgeContentReader(
     IFreeSql fsql,
     IAiKnowledgeRepository repository,
     IAiAgentKnowledgeStore knowledgeStore,
+    IAiKnowledgeAccessGuard accessGuard,
     IStoredFileReader storedFileReader) : IAiKnowledgeContentReader
 {
     public async Task<AiKnowledgeFileContent?> GetForUserAsync(long userId, bool isAdmin, long knowledgeId,
@@ -22,6 +24,10 @@ public sealed class AiKnowledgeContentReader(
         }
         var visibleKnowledgeIds = (await knowledgeStore.ListPublishedKnowledgeIdsAsync(ct)).ToHashSet();
         if (!visibleKnowledgeIds.Contains(knowledgeId))
+        {
+            return null;
+        }
+        if (!await accessGuard.CanAccessAsync(knowledgeId, AiKnowledgeResourceAccess.ReadBit, ct))
         {
             return null;
         }

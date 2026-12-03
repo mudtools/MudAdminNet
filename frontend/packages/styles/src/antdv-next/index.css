@@ -18,6 +18,16 @@ body {
   color: inherit;
 }
 
+/**
+ * 查询区与表格工具栏的按钮间距统一收紧到 4px。
+ * antd Space 的间距以行内 column-gap / row-gap 下发，只能用 !important 覆盖；
+ * 与 `ai/agent` 页面既有的 `<Space :size="4">` 保持同一档。
+ */
+.search-toolbar .ant-space,
+.vxe-toolbar .ant-space {
+  gap: 4px !important;
+}
+
 .ant-message-notice-content,
 .ant-notification-notice {
   &:is(.dark *) {

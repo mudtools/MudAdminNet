@@ -29,6 +29,9 @@ describe('移动端深链', () => {
     expect(mobileDeepLink('/workflow/task/taskFinish')).toBe('/tasks/done');
     expect(mobileDeepLink('/workflow/task/taskCopyList')).toBe('/tasks/copy');
     expect(mobileDeepLink('/workflow/task/start')).toBe('/start');
+    // AI 对话：PC 菜单（管理域 /assistant、业务域 ai/dialog/index）都落到 APP 的 /ai
+    expect(mobileDeepLink('/ai/assistant/index')).toBe('/ai');
+    expect(mobileDeepLink('/assistant')).toBe('/ai');
     expect(
       mobileDeepLink('https://app.example.com/workflow/task/taskWaiting'),
     ).toBe('/tasks/wait');

@@ -10,9 +10,9 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// </summary>
 public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
 {
-    public void Configure(IFreeSql fsql)
+    public void Configure(IEntityMappingContext mappings)
     {
-        EntityMappings.Map<FlowCategory>(fsql, "flow_category", ["DomainEvents"], a =>
+        mappings.Map<FlowCategory>("flow_category", ["DomainEvents"], a =>
         {
             a.Property(p => p.CategoryId).Name("category_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(2);
@@ -29,10 +29,8 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_category_parent_id", "parent_id");
         });
 
-        ConfigureStartScopeMappings(fsql);
-
         // 表单分类：与流程分类同构的表单库分组，表单经 flow_form.category_id 归属
-        EntityMappings.Map<FlowFormCategory>(fsql, "flow_form_category", ["DomainEvents"], a =>
+        mappings.Map<FlowFormCategory>("flow_form_category", ["DomainEvents"], a =>
         {
             a.Property(p => p.CategoryId).Name("category_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(2);
@@ -49,7 +47,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_form_category_parent_id", "parent_id");
         });
 
-        EntityMappings.Map<FlowSpel>(fsql, "flow_spel", ["DomainEvents"], a =>
+        mappings.Map<FlowSpel>("flow_spel", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ComponentName).Name("component_name").IsNullable(true).StringLength(255).Position(2);
@@ -68,7 +66,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
 
         // 流程表单表头：warm-flow 扩展表（上游 SQL 标注开发中），表结构由本映射经 CodeFirst 自动同步创建。
         // 一表一义：表头只承载编码/名称/分类/类型与生命周期，结构与版本在 flow_form_version。
-        EntityMappings.Map<FlowForm>(fsql, "flow_form", ["DomainEvents"], a =>
+        mappings.Map<FlowForm>("flow_form", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.FormCode).Name("form_code").IsNullable(false).StringLength(40).Position(2);
@@ -94,7 +92,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 表单版本：同一表头下版本号递增；发布后不可变，历史单据按固化的 form_version_id 渲染
-        EntityMappings.Map<FlowFormVersionRecord>(fsql, "flow_form_version", ["DomainEvents"], a =>
+        mappings.Map<FlowFormVersionRecord>("flow_form_version", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.FormId).Name("form_id").IsNullable(false).Position(2);
@@ -114,7 +112,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 流程定义：本切片只承载"分类占用校验"，读写端点在定义切片落地
-        EntityMappings.Map<FlowDefinition>(fsql, "flow_definition", ["DomainEvents"], a =>
+        mappings.Map<FlowDefinition>("flow_definition", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.FlowCode).Name("flow_code").IsNullable(false).StringLength(40).Position(2);
@@ -142,7 +140,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_definition_code", "flow_code");
         });
 
-        EntityMappings.Map<FlowNode>(fsql, "flow_node", ["DomainEvents", "DisplayName"], a =>
+        mappings.Map<FlowNode>("flow_node", ["DomainEvents", "DisplayName"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.NodeType).Name("node_type").IsNullable(false).Position(2);
@@ -172,7 +170,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_node_code", "node_code");
         });
 
-        EntityMappings.Map<FlowEventWait>(fsql, "flow_event_wait", ["DomainEvents"], a =>
+        mappings.Map<FlowEventWait>("flow_event_wait", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(true).Position(2);
@@ -208,7 +206,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
 
         // 流程令牌：一个节点一条令牌，分裂派生分支令牌、汇聚点等待令牌按 join_group 归组；
         // (instance_id, join_group, branch_key) 唯一索引由 UniqueIndexInstaller 安装
-        EntityMappings.Map<FlowToken>(fsql, "flow_token", ["DomainEvents"], a =>
+        mappings.Map<FlowToken>("flow_token", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.InstanceId).Name("instance_id").IsNullable(false).Position(2);
@@ -233,7 +231,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_token_instance_node", "instance_id,node_code");
         });
 
-        EntityMappings.Map<FlowSkip>(fsql, "flow_skip", ["DomainEvents"], a =>
+        mappings.Map<FlowSkip>("flow_skip", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
@@ -255,7 +253,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_skip_definition", "definition_id");
         });
 
-        EntityMappings.Map<FlowInstance>(fsql, "flow_instance", ["DomainEvents"], a =>
+        mappings.Map<FlowInstance>("flow_instance", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
@@ -289,7 +287,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_instance_creator_time", "create_by,create_time");
         });
 
-        EntityMappings.Map<FlowHisTask>(fsql, "flow_his_task", ["DomainEvents"], a =>
+        mappings.Map<FlowHisTask>("flow_his_task", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
@@ -320,7 +318,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_his_task_instance", "instance_id");
         });
 
-        EntityMappings.Map<FlowTask>(fsql, "flow_task", ["DomainEvents"], a =>
+        mappings.Map<FlowTask>("flow_task", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
@@ -347,9 +345,9 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_task_instance_node", "instance_id,node_code");
         });
 
-        MapFlowTaskWriteReceipt(fsql);
+        MapFlowTaskWriteReceipt(mappings);
 
-        EntityMappings.Map<FlowTaskUser>(fsql, "flow_task_user", ["DomainEvents"], a =>
+        mappings.Map<FlowTaskUser>("flow_task_user", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.Type).Name("type").IsNullable(false).StringLength(16).Position(2);
@@ -367,7 +365,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 抄送接收人（不再复用任务人表）：已读状态与列表口径的唯一真源
-        EntityMappings.Map<FlowCc>(fsql, "flow_cc", ["DomainEvents"], a =>
+        mappings.Map<FlowCc>("flow_cc", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.InstanceId).Name("instance_id").IsNullable(false).Position(2);
@@ -387,7 +385,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 单据投影：只服务按表单查询/导出（状态 join 实例派生；历史复用 flow_his_task.variable）
-        EntityMappings.Map<FlowFormData>(fsql, "flow_form_data", ["DomainEvents"], a =>
+        mappings.Map<FlowFormData>("flow_form_data", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.FormId).Name("form_id").IsNullable(false).Position(2);
@@ -410,7 +408,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             // （FreeSql FluentApi 不支持唯一索引声明）
         });
 
-        EntityMappings.Map<TestLeave>(fsql, "test_leave", ["DomainEvents"], a =>
+        mappings.Map<TestLeave>("test_leave", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ApplyCode).Name("apply_code").IsNullable(false).StringLength(50).Position(2);
@@ -431,7 +429,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
 
         // 触发器：code 唯一（含 del_flag 的复合唯一索引由 UniqueIndexInstaller 安装）；
         // TIMER 扫描按 (source_type, enabled, next_fire_at) 过滤，EVENT 匹配按 (source_type, event_key) 过滤
-        EntityMappings.Map<FlowTrigger>(fsql, "flow_trigger", ["DomainEvents"], a =>
+        mappings.Map<FlowTrigger>("flow_trigger", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.Code).Name("code").IsNullable(false).StringLength(64).Position(2);
@@ -463,7 +461,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 触发器执行记录：追加型轨迹，不继承审计基类；90 天保留由清理作业负责
-        EntityMappings.Map<FlowTriggerRecord>(fsql, "flow_trigger_record", ["DomainEvents"], a =>
+        mappings.Map<FlowTriggerRecord>("flow_trigger_record", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.TriggerId).Name("trigger_id").IsNullable(false).Position(2);
@@ -488,7 +486,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // EVENT 持久化投递：观察通知先落快照再执行，原发件箱清理后仍可独立恢复
-        EntityMappings.Map<FlowTriggerDelivery>(fsql, "flow_trigger_delivery", ["DomainEvents"], a =>
+        mappings.Map<FlowTriggerDelivery>("flow_trigger_delivery", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.OutboxId).Name("outbox_id").IsNullable(false).Position(2);
@@ -514,7 +512,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 连接器：出站 HTTP 调用的受控配置；code 唯一索引由 UniqueIndexInstaller 安装
-        EntityMappings.Map<FlowConnector>(fsql, "flow_connector", ["DomainEvents"], a =>
+        mappings.Map<FlowConnector>("flow_connector", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.Code).Name("code").IsNullable(false).StringLength(64).Position(2);
@@ -538,7 +536,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 打印模板：绑定表单版本，模板文件在 sys_oss；字段映射 JSON 保存占位符 → 数据路径
-        EntityMappings.Map<FlowPrintTemplate>(fsql, "flow_print_template", ["DomainEvents"], a =>
+        mappings.Map<FlowPrintTemplate>("flow_print_template", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(100).Position(2);
@@ -560,13 +558,13 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 委托写入互斥表：每个委托人一行，事务内先 Upsert 再排他读取。
-        EntityMappings.Map<FlowDelegateLock>(fsql, "flow_delegate_lock", [], a =>
+        mappings.Map<FlowDelegateLock>("flow_delegate_lock", [], a =>
         {
             a.Property(p => p.DelegatorId).Name("delegator_id").IsPrimary(true).IsNullable(false).Position(1);
         });
 
         // 委托代理：有效期内按范围把委托人的待办转给代理人
-        EntityMappings.Map<FlowDelegation>(fsql, "flow_delegate", ["DomainEvents"], a =>
+        mappings.Map<FlowDelegation>("flow_delegate", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DelegatorId).Name("delegator_id").IsNullable(false).Position(2);

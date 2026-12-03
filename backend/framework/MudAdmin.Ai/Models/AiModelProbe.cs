@@ -53,6 +53,13 @@ public sealed partial class AiModelProbe(
 
             return new AiModelTestResult(true, ElapsedMs(startedAt), null);
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // 网络超时（HttpClient/NetworkTimeout）表现为取消异常：属"测不通"，不能变成接口级错误；
+            // 只有调用方的 ct 真正取消（前端断开）才继续向上抛。
+            Log.LogProbeTimedOut(logger, entity?.ModelKey ?? "(草稿)", request.ModelName, request.BaseUrl);
+            return new AiModelTestResult(false, ElapsedMs(startedAt), "上游请求超时（未在配置的超时时间内返回）");
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogProbeFailed(logger, ex, entity?.ModelKey ?? "(草稿)", request.ModelName, request.BaseUrl);
@@ -111,6 +118,9 @@ public sealed partial class AiModelProbe(
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型连通性测试超时：{ModelKey}（{ModelName} @ {BaseUrl}）")]
+        public static partial void LogProbeTimedOut(ILogger logger, string? modelKey, string? modelName, string? baseUrl);
+
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型连通性测试失败：{ModelKey}（{ModelName} @ {BaseUrl}）")]
         public static partial void LogProbeFailed(ILogger logger, Exception exception, string? modelKey, string? modelName, string? baseUrl);
     }

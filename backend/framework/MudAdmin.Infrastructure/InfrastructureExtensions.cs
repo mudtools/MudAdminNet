@@ -7,14 +7,17 @@ using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Caching.Redis;
 using MudAdmin.Identity;
+using MudAdmin.Infrastructure.Abstractions.Security;
 using MudAdmin.Infrastructure.Context;
 using MudAdmin.Infrastructure.Hosting;
 using MudAdmin.Infrastructure.Install;
+using MudAdmin.Infrastructure.Permissions;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Platform;
 using MudAdmin.Platform.Serialization.Encryption;
@@ -56,6 +59,11 @@ public static partial class InfrastructureExtensions
 
         // 操作日志采集策略（容量上限 / 响应体开关 / 追加敏感字段）：配置节缺失时保持默认值
         services.Configure<OperLogOptions>(configuration.GetSection(OperLogOptions.SectionName));
+
+        // 资源级授权统一内核：描述符目录 + 求值上下文 + 启动期校验（模块只注册描述符）
+        services.AddSingleton<IResourceAccessCatalog, ResourceAccessCatalog>();
+        services.AddScoped<IResourceAccessContextFactory, ResourceAccessContextFactory>();
+        services.AddHostedService<ResourceAccessValidationHostedService>();
 
         // 字段加密：组合根只读开关决定 AOP 是否挂载；选项绑定与校验归 Platform 适配器，
         // 保证“是否加密”与“加密器”读的是同一份配置快照

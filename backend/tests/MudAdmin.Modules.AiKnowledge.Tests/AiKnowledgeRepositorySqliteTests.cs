@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 
 using Microsoft.Extensions.Options;
 
@@ -33,13 +34,14 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     {
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
-        new AiKnowledgeEntityMappings().Configure(_fsql);
+        new AiKnowledgeEntityMappings().Apply(_fsql);
         _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+        _fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         _repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
             Substitute.For<ICurrentUser>(), Substitute.For<IDataScopeService>(),
             Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
@@ -267,14 +269,16 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
             .Returns(new StoredFileContent("原文"u8.ToArray(), "text/plain", "测试.txt"));
 
         var page = await new GetAiKnowledgePageQueryHandler(_fsql, models, knowledgeStore,
-                currentUser, dataScope)
+                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser))
             .Handle(new GetAiKnowledgePageQuery(new PageQuery { PageNum = 1, PageSize = 10 },
                 null, null, null), default);
         var detail = await new GetAiKnowledgeQueryHandler(_fsql, models, knowledgeStore,
-                currentUser, dataScope).Handle(new GetAiKnowledgeQuery(hidden.Id), default);
-        var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository)
+                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser)).Handle(new GetAiKnowledgeQuery(hidden.Id), default);
+        var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository,
+                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser))
             .Handle(new GetAiKnowledgeDocumentsQuery(hidden.Id), default);
-        var reader = new AiKnowledgeContentReader(_fsql, repository, knowledgeStore, files);
+        var reader = new AiKnowledgeContentReader(_fsql, repository, knowledgeStore,
+            AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), files);
 
         Assert.Equal(1, page.Total);
         Assert.Equal(visible.Id, Assert.Single(page.Rows).Id);

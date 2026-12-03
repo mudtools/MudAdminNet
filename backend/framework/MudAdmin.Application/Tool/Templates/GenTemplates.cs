@@ -391,7 +391,6 @@ public sealed class {{Model.ClassName}}Repository(
 // 接入：本文件随模块产物落入 Persistence/，ConfigureEntityMappings(fsql, coreMappingAssembly, moduleAssemblies)
 // 自动扫描 IEntityMappingContributor 实现并执行，无需手工注册；表名/列名以源库为准，
 // 主键为应用侧雪花 ID，IsIdentity(false)。
-using FreeSql;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.{{Model.ModuleNamePascal}}.Domain;
 
@@ -400,9 +399,9 @@ namespace MudAdmin.Modules.{{Model.ModuleNamePascal}}.Persistence;
 /// <summary>{{Model.FunctionName}}实体映射（显式声明表/列/主键）</summary>
 public sealed class {{Model.ModuleNamePascal}}EntityMappings : IEntityMappingContributor
 {
-    public void Configure(IFreeSql fsql)
+    public void Configure(IEntityMappingContext mappings)
     {
-        EntityMappings.Map<{{Model.ClassName}}>(fsql, "{{Model.TableName}}", ["DomainEvents"], a =>
+        mappings.Map<{{Model.ClassName}}>("{{Model.TableName}}", ["DomainEvents"], a =>
         {
 {{#each Model.Columns}}            a.Property(p => p.{{this.FieldName}}).Name("{{this.ColumnName}}"){{#if this.IsPrimaryKey}}.IsPrimary(true).IsIdentity(false).IsNullable(false){{/if}}{{#unless this.IsPrimaryKey}}.IsNullable({{#if this.IsRequired}}false{{/if}}{{#unless this.IsRequired}}true{{/unless}}){{/unless}}{{#if this.IsString}}.StringLength({{this.StringLength}}){{/if}}.Position({{@index}});
 {{/each}}        });

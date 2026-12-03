@@ -1,5 +1,3 @@
-using FreeSql;
-
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.SharedKernel.Constants;
@@ -15,17 +13,18 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
 
     public ModuleSeedData GetSeedData() => new(BuildMenus(), [], [], [], []);
 
-    public async Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var categories = BuildCategories(now);
         var ids = categories.Select(a => a.Id).ToArray();
-        var existing = await fsql.Select<DocumentCategory>().Where(a => ids.Contains(a.Id))
-            .ToListAsync(a => a.Id, cancellationToken);
-        var missing = categories.Where(a => !existing.Contains(a.Id)).ToArray();
+        var existing = await seed.QueryKeysAsync<DocumentCategory, long>(
+            a => ids.Contains(a.Id), a => a.Id, ct: cancellationToken);
+        var existingSet = existing.ToHashSet();
+        var missing = categories.Where(a => !existingSet.Contains(a.Id)).ToArray();
         if (missing.Length > 0)
         {
-            await fsql.Insert(missing).ExecuteAffrowsAsync(cancellationToken);
+            await seed.InsertAsync(missing, cancellationToken);
         }
         return $"文档中心内置分类 {missing.Length} 个";
     }

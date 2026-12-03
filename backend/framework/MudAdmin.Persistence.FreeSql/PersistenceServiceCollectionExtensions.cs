@@ -5,10 +5,16 @@ using FreeSql;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Auth;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Application.Tool.Ports;
@@ -20,6 +26,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.DataPermission;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
+using MudAdmin.Persistence.FreeSql.Persistence.ResourceAuthorization;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.Persistence.FreeSql.ReadModels.Tool;
@@ -84,6 +91,14 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISystemDirectory, SystemDirectory>();
         services.AddScoped<IClientPolicyReader, ClientPolicyReader>();
         services.AddScoped<IClientPolicyCacheInvalidator, ClientPolicyReader>();
+        // 登录账号数据端口（认证读取用户/第三方绑定/权限装配 + 登录审计回写）
+        services.AddScoped<ILoginUserStore, LoginUserStore>();
+        services.AddScoped<ITranslationLookupStore, TranslationLookupStore>();
+        services.AddScoped<IMonitorCleanupStore, MonitorCleanupStore>();
+        // 系统日志落库端口（操作/登录/调度）：Platform 消费者不再直写 sys_* 表
+        services.AddScoped<IMonitorLogStore, MonitorLogStore>();
+        // 当前请求的客户端域（admin/biz/app）：AI 智能体适用端过滤与执行校验的唯一来源
+        services.AddScoped<ICurrentClientDomain, CurrentClientDomainAccessor>();
         services.AddScoped<MudAdmin.Application.Auth.IEntryAccessReader, EntryAccessReader>();
 
         // 代码生成数据访问
@@ -103,6 +118,9 @@ public static class PersistenceServiceCollectionExtensions
 
         // 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();
+
+        // 资源级授权统一内核（sys_resource_grant）：模块通过 Contracts 端口使用
+        services.AddScoped<IResourceGrantService, ResourceGrantService>();
 
         // 就绪探针：数据库可用性（解析包装见 LazyDatabaseHealthCheck——未配置连接时必须返回 503 而不是抛异常）
         services.AddHealthChecks().Add(new HealthCheckRegistration(

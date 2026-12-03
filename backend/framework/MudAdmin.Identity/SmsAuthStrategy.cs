@@ -1,5 +1,3 @@
-using FreeSql;
-
 using Mediator;
 
 using Microsoft.Extensions.Logging;
@@ -12,7 +10,6 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos;
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Models;
-using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -24,7 +21,7 @@ namespace MudAdmin.Identity;
 /// 源端 checkLogin 重试锁定计数随密码策略一并引入时统一补齐（当前与 password 策略基线一致）。
 /// </summary>
 public sealed partial class SmsAuthStrategy(
-    IFreeSql fsql,
+    ILoginUserStore loginUsers,
     ILoginUserBuilder loginUserBuilder,
     LoginTokenIssuer tokenIssuer,
     ICacheStore cache,
@@ -68,9 +65,7 @@ public sealed partial class SmsAuthStrategy(
         }
 
         // 2) 按手机号加载用户（全局过滤器已排除 del_flag='1'）
-        var user = await fsql.Select<SysUser>()
-            .Where(a => a.PhoneNumber == phoneNumber)
-            .FirstAsync(ct);
+        var user = await loginUsers.FindByPhoneNumberAsync(phoneNumber, ct);
         if (user is null)
         {
             throw new UserException("登录用户不存在");
@@ -86,7 +81,7 @@ public sealed partial class SmsAuthStrategy(
         // 4) 装配 LoginUser + 签发令牌
         var loginUser = await loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
-        await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
+        await LoginRecordWriter.RecordAsync(loginUsers, user, clientInfo.Ip, logger, ct);
         return await tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct);
     }
 

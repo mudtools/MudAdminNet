@@ -2,6 +2,7 @@ using Mediator;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Domain;
 
@@ -14,3 +15,4 @@ public sealed record GetAiKnowledgeDocumentsQuery(long KnowledgeId) : IQuery<IRe
 public sealed record GetAiKnowledgeReferencesQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiAgentVersionReference>>;
 public sealed record GetPendingAiKnowledgeDocumentIdsQuery(int BatchSize) : IQuery<IReadOnlyList<long>>;
 public sealed record GetAiKnowledgeEmbeddingModelsQuery : IQuery<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>;
+public sealed record GetAiKnowledgeGrantsQuery(long KnowledgeId) : IQuery<ResourceGrantConfigVo>;

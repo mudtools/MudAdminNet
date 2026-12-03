@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
+using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 

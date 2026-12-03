@@ -6,7 +6,7 @@ import type {
 } from '@/api/document/model';
 import type { EChartsOption } from 'echarts';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, h, onMounted, ref } from 'vue';
 
 import {
   documentReportByCategory,
@@ -17,6 +17,7 @@ import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import BaseChart from '@/views/dashboard/analytics/components/base-chart.vue';
 import { errorMessage, formatFileSize } from '@/views/document/shared';
+import { ReloadOutlined } from '@antdv-next/icons';
 import { brandTokens } from '@mud/styles/theme';
 import { Alert, Button, Card, Empty, Spin, Table } from 'antdv-next';
 
@@ -147,7 +148,7 @@ async function load() {
       documentReportByType(),
       documentReportByCategory(),
     ]);
-    overview.value = overviewResult;
+    overview.value = overviewResult ?? overview.value;
     byType.value = typeResult ?? [];
     byCategory.value = categoryResult ?? [];
   } catch (caught) {
@@ -171,7 +172,9 @@ onMounted(load);
             自然日计算，访问次数包含预览、下载和分享内容访问。
           </div>
         </div>
-        <Button :loading="loading" @click="load">刷新</Button>
+        <Button :icon="h(ReloadOutlined)" :loading="loading" @click="load">
+          刷新
+        </Button>
       </div>
 
       <Alert v-if="error" :message="error" type="error" show-icon />

@@ -4,8 +4,9 @@
     <RootNamespace>MudAdmin.Infrastructure.Abstractions</RootNamespace>
   </PropertyGroup>
 
-  <!-- 模块 SPI：模块程序集只允许引用 SharedKernel / Api.Contracts / 本程序集，
-       因此这里只能出现模块实现所需的抽象与纯语义组件（FreeSql 表达式映射、Quartz 作业基类）。 -->
+  <!-- 模块 SPI：模块程序集只允许引用 SharedKernel / Api.Contracts / 本程序集。
+       映射与种子契约已与 ORM 解耦；FreeSql 包仅保留给模块读模型所需的数据权限表达式扩展
+       （ISelect 是模块 ReadModels 的既有输入类型）。 -->
   <ItemGroup>
     <ProjectReference Include="..\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />

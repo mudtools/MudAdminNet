@@ -3,8 +3,10 @@ using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.Modules.Workflow.ReadModels;
 
 using MudAdmin.SharedKernel.Log;
 
@@ -47,21 +49,21 @@ public sealed class FlowCategoryController(
         return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
-    /// <summary>查询流程分类的直接发起范围（GET /workflow/category/{categoryId}/start-scope）</summary>
-    [OperLog("流程分类", BusinessType.Query, Action = "查询分类发起范围", Target = "流程分类", TargetRouteKey = "categoryId")]
-    [HttpGet("{categoryId:long}/start-scope")]
+    /// <summary>查询流程分类的直接发起授权（GET /workflow/category/{categoryId}/grants）</summary>
+    [OperLog("流程分类", BusinessType.Query, Action = "查询分类发起授权", Target = "流程分类", TargetRouteKey = "categoryId")]
+    [HttpGet("{categoryId:long}/grants")]
     [RequirePermission("workflow:definition:scope")]
-    public async Task<R<FlowStartScopeConfigVo>> GetStartScope(long categoryId, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetFlowStartScopeQuery(null, categoryId), ct));
+    public async Task<R<ResourceGrantConfigVo>> GetGrants(long categoryId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowCategoryGrantsQuery(categoryId), ct));
 
-    /// <summary>全量保存流程分类的直接发起范围（PUT /workflow/category/{categoryId}/start-scope）</summary>
-    [HttpPut("{categoryId:long}/start-scope")]
+    /// <summary>全量保存流程分类的直接发起授权（PUT /workflow/category/{categoryId}/grants）</summary>
+    [HttpPut("{categoryId:long}/grants")]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:scope")]
-    [OperLog("流程分类", BusinessType.Grant, Action = "配置分类发起范围", Target = "流程分类", TargetRouteKey = "categoryId")]
-    public async Task<R<object?>> SaveStartScope(long categoryId, [FromBody] FlowStartScopeBo body,
+    [OperLog("流程分类", BusinessType.Grant, Action = "配置分类发起授权", Target = "流程分类", TargetRouteKey = "categoryId")]
+    public async Task<R<long>> SaveGrants(long categoryId, [FromBody] SaveResourceGrantsBo body,
         CancellationToken ct)
-        => R.Ok(await mediator.Send(new SaveFlowCategoryStartScopeCommand(categoryId, body), ct));
+        => R.Ok(await mediator.Send(new SaveFlowCategoryGrantsCommand(categoryId, body), ct));
 
     /// <summary>获取单个流程分类详情（GET /workflow/category/{categoryId}；含 parentName）</summary>
     [OperLog("流程分类", BusinessType.Query, Action = "查询分类详情", Target = "流程分类", TargetRouteKey = "categoryId")]

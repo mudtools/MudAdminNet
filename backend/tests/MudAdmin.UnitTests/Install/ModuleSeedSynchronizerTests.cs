@@ -330,7 +330,7 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
 
         public ModuleSeedData GetSeedData() => new([], [], [], [], []);
 
-        public Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+        public Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
             => fail
                 ? throw new InvalidOperationException("模拟模块自有表种子失败")
                 : Task.FromResult(message);
@@ -431,10 +431,10 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
 
         public ModuleSeedData GetSeedData() => new([], [], [], [], []);
 
-        public Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+        public Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
             => Task.FromResult<string?>("平台种子已就绪");
 
-        public Task<string?> SeedDemoAsync(IFreeSql fsql, CancellationToken cancellationToken)
+        public Task<string?> SeedDemoAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
         {
             DemoCalled = true;
             return Task.FromResult<string?>("示例流程已创建");

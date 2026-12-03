@@ -1,11 +1,9 @@
-using FreeSql;
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Quartz;
 
-using MudAdmin.Domain.System;
+using MudAdmin.Api.Contracts.Scheduling;
 
 using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
 
@@ -21,7 +19,7 @@ public sealed partial class JobLogCleanJob(
     ILogger<JobLogCleanJob> logger,
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
-    IFreeSql fsql,
+    IMonitorCleanupStore cleanupStore,
     IOptions<SchedulingOptions> options) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
@@ -33,7 +31,7 @@ public sealed partial class JobLogCleanJob(
         }
 
         var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
-        var deleted = await fsql.Delete<SysJobLog>().Where(a => a.StartTime < cutoff).ExecuteAffrowsAsync(ct);
+        var deleted = await cleanupStore.PurgeJobLogsAsync(cutoff, ct);
         Log.LogInformation1(Logger, deleted, retentionDays, cutoff);
         return JobExecutionResult.Success($"清理超期调度日志 {deleted} 条（保留 {retentionDays} 天）");
     }

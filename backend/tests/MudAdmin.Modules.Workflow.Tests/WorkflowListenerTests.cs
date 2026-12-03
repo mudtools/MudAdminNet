@@ -1,6 +1,5 @@
 using System.Globalization;
 
-using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Data.Sqlite;
 
 using FreeSql;
@@ -12,6 +11,8 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
+using MudAdmin.Persistence.FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Modules.Workflow.Application;
@@ -71,7 +72,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         var raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
         raw.CodeFirst.SyncStructure<FlowDefinition>();
         raw.CodeFirst.SyncStructure<FlowCategory>();
-        raw.CodeFirst.SyncStructure<FlowStartScope>();
+        raw.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         raw.CodeFirst.SyncStructure<FlowNode>();
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();

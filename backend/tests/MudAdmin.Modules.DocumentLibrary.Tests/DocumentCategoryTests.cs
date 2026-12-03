@@ -113,6 +113,57 @@ public sealed class DocumentCategoryTests : IAsyncLifetime
         Assert.Equal(1, await _database.Fsql.Select<DocumentCategory>().CountAsync());
     }
 
+    [Fact]
+    public async Task 新增根级分类不应被父节点校验拒绝()
+    {
+        var repository = new DocumentCategoryRepository(_database.Fsql, TimeProvider.System);
+        var handler = new CreateDocumentCategoryCommandHandler(repository, new FixedTimeProvider(Now));
+
+        await handler.Handle(new CreateDocumentCategoryCommand(new DocumentCategoryBo
+        {
+            Name = "根级分类",
+            Code = "ROOT",
+            ParentId = 0
+        }), CancellationToken.None);
+
+        var stored = await _database.Fsql.Select<DocumentCategory>().Where(a => a.Code == "ROOT").FirstAsync();
+        Assert.NotNull(stored);
+        Assert.Equal(0, stored!.ParentId);
+        Assert.Equal(Now, stored.CreateTime);
+    }
+
+    [Fact]
+    public async Task 分类新增与修改应在写库前以业务提示拒绝重复编码()
+    {
+        var repository = new DocumentCategoryRepository(_database.Fsql, TimeProvider.System);
+        await _database.Fsql.Insert(Category(50, 0, "FINANCE")).ExecuteAffrowsAsync();
+        await _database.Fsql.Insert(Category(51, 0, "HR")).ExecuteAffrowsAsync();
+        var create = new CreateDocumentCategoryCommandHandler(repository, new FixedTimeProvider(Now));
+
+        var created = await Assert.ThrowsAsync<ServiceException>(async () => await create.Handle(
+            new CreateDocumentCategoryCommand(new DocumentCategoryBo
+            {
+                Name = "财务重复",
+                Code = "finance",
+                ParentId = 0
+            }), CancellationToken.None));
+        Assert.Contains("分类编码已存在", created.Message, StringComparison.Ordinal);
+        Assert.Equal(2, await _database.Fsql.Select<DocumentCategory>().CountAsync());
+
+        var update = new UpdateDocumentCategoryCommandHandler(repository, new FixedTimeProvider(Now));
+        var updated = await Assert.ThrowsAsync<ServiceException>(async () => await update.Handle(
+            new UpdateDocumentCategoryCommand(new DocumentCategoryBo
+            {
+                Id = 51,
+                Version = 1,
+                Name = "人事",
+                Code = "Finance",
+                ParentId = 0
+            }), CancellationToken.None));
+        Assert.Contains("分类编码已存在", updated.Message, StringComparison.Ordinal);
+        Assert.Equal("HR", (await repository.GetAsync(51))!.Code);
+    }
+
     private static DocumentCategory Category(long id, long parentId, string? code = null) => new()
     {
         Id = id,

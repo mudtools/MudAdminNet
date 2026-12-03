@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Platform.Scheduling;
 using MudAdmin.Platform.Scheduling.Semantics;
@@ -73,8 +74,8 @@ public sealed class AiChatSessionCleanJobTests : IDisposable
     private AiChatSessionCleanJob CreateJob(int retentionDays) => new(
         NullLogger<AiChatSessionCleanJob>.Instance,
         new ExponentialBackoffJobRetryPolicy(),
-        new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance),
-        _fsql,
+        new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
+        new MonitorCleanupStore(_fsql),
         Options.Create(new SchedulingOptions { AiChatSessionRetentionDays = retentionDays }),
         TimeProvider.System);
 

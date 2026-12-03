@@ -13,15 +13,20 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Application.Behaviors;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
+using MudAdmin.Infrastructure.Abstractions.Security;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Controllers;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence.ResourceAuthorization;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Web;
@@ -131,42 +136,29 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 非所有者不得设置ACL且不得改变版本()
+    public async Task 非所有者不得设置授权且不得改变版本()
     {
-        var document = await InsertDocumentAsync(100, ownerId: 1);
+        await InsertDocumentAsync(100, ownerId: 1);
         _currentUser.LoginUser = User(2);
-        var handler = new SetDocumentPermissionsCommandHandler(Repository(), AccessChecker(), _currentUser,
-            new FixedTimeProvider(Now));
+        var handler = new SaveDocumentGrantsCommandHandler(Repository(), AccessChecker(),
+            Substitute.For<IResourceGrantService>(), _currentUser);
 
         await Assert.ThrowsAsync<NotPermissionException>(async () => await handler.Handle(
-            new SetDocumentPermissionsCommand(100, new SetDocumentPermissionsBo { Version = 1 }), CancellationToken.None));
+            new SaveDocumentGrantsCommand(100, new SaveResourceGrantsBo { Version = 1 }), CancellationToken.None));
 
         Assert.Equal(1, (await Repository().GetAsync(100))!.Version);
-        Assert.Equal(0, await _database.Fsql.Select<DocumentPermission>().Where(a => a.DocumentId == 100).CountAsync());
+        Assert.Equal(0, await _database.Fsql.Select<ResourceGrant>().Where(a => a.ResourceId == 100).CountAsync());
     }
 
     [Fact]
-    public async Task ACL过期版本应冲突且重复主体应在写库前拒绝()
+    public async Task 授权保存过期版本应冲突()
     {
         await InsertDocumentAsync(110, ownerId: 1);
-        var handler = new SetDocumentPermissionsCommandHandler(Repository(), AccessChecker(), _currentUser,
-            new FixedTimeProvider(Now));
-        var duplicate = new SetDocumentPermissionsBo
-        {
-            Version = 1,
-            Permissions =
-            [
-                new DocumentPermissionBo { SubjectType = DocumentPermissionSubjects.User, SubjectId = 2, CanView = true },
-                new DocumentPermissionBo { SubjectType = DocumentPermissionSubjects.User, SubjectId = 2, CanDownload = true }
-            ]
-        };
-
-        await Assert.ThrowsAsync<ServiceException>(async () =>
-            await handler.Handle(new SetDocumentPermissionsCommand(110, duplicate), CancellationToken.None));
-        Assert.Equal(1, (await Repository().GetAsync(110))!.Version);
+        var handler = new SaveDocumentGrantsCommandHandler(Repository(), AccessChecker(),
+            Substitute.For<IResourceGrantService>(), _currentUser);
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await handler.Handle(
-            new SetDocumentPermissionsCommand(110, new SetDocumentPermissionsBo { Version = 99 }),
+            new SaveDocumentGrantsCommand(110, new SaveResourceGrantsBo { Version = 99 }),
             CancellationToken.None));
         Assert.Equal(1, (await Repository().GetAsync(110))!.Version);
     }
@@ -177,7 +169,8 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         await InsertDocumentAsync(120, ownerId: 1, deleted: true);
         var references = Substitute.For<IDocumentKnowledgeReferenceReader>();
         references.HasReferenceAsync(120, Arg.Any<CancellationToken>()).Returns(true);
-        var handler = new PurgeDocumentsCommandHandler(Repository(), AccessChecker(), references, _currentUser);
+        var handler = new PurgeDocumentsCommandHandler(Repository(), AccessChecker(), references,
+            Substitute.For<IResourceGrantService>(), _currentUser);
 
         var error = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new PurgeDocumentsCommand(new DocumentBatchBo { Ids = [120] }), CancellationToken.None));
@@ -190,6 +183,48 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
 
         Assert.Equal(1, purged);
         Assert.Null(await Repository().GetAsync(120, true));
+    }
+
+    [Fact]
+    public async Task 导入知识库必须先锁定文档行再发布事件()
+    {
+        var document = DocumentWithOss(150, 1150);
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.GetForUpdateAsync(150, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(document);
+        var handler = new ImportDocumentToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), _currentUser);
+
+        await handler.Handle(new ImportDocumentToKnowledgeCommand(150, [7]), CancellationToken.None);
+
+        await repository.Received(1)
+            .GetForUpdateAsync(150, false, Arg.Any<CancellationToken>());
+        await repository.DidNotReceive().GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+        Assert.Contains(document.DomainEvents,
+            item => item is DocumentImportToKnowledgeRequestedEvent requested
+                && requested.DocumentId == 150 && requested.KnowledgeIds.SequenceEqual(new long[] { 7 }));
+    }
+
+    [Fact]
+    public async Task 授予编辑授权的用户可以发布归档但不可分享()
+    {
+        await InsertDocumentAsync(140, ownerId: 2);
+        await _database.Fsql.Insert(new ResourceGrant
+        {
+            Id = 900,
+            ResourceType = DocumentResourceAccess.ResourceType,
+            ResourceId = 140,
+            SubjectType = ResourceGrantSubjects.User,
+            SubjectId = 1,
+            Actions = DocumentResourceAccess.EditBit,
+            CreateTime = Now
+        }).ExecuteAffrowsAsync();
+        var checker = AccessChecker();
+
+        await checker.CheckAsync(User(1), 140, DocumentActions.Publish);
+        await checker.CheckAsync(User(1), 140, DocumentActions.Archive);
+        await checker.CheckAsync(User(1), 140, DocumentActions.Edit);
+        await Assert.ThrowsAsync<NotPermissionException>(async () =>
+            await checker.CheckAsync(User(1), 140, DocumentActions.Share));
     }
 
     [Fact]
@@ -275,8 +310,24 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         return new(_database.Fsql, TimeProvider.System, transactionState);
     }
 
-    private DocumentAccessChecker AccessChecker() => new(_database.Fsql, _currentUser,
-        Substitute.For<IDataScopeService>());
+    private DocumentAccessChecker AccessChecker()
+    {
+        var descriptor = DocumentResourceAccess.Descriptor;
+        var catalog = Substitute.For<IResourceAccessCatalog>();
+        catalog.GetDescriptor(descriptor.ResourceType).Returns(descriptor);
+        var directory = Substitute.For<ISystemDirectory>();
+        directory.GetUserRoleIdsAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<long>>([]));
+        directory.GetUserDeptIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<long?>(5));
+        directory.GetDeptChainAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<long>>([5]));
+        directory.GetEnabledDeptIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult<IReadOnlyList<long>>([.. call.Arg<IReadOnlyCollection<long>>()]));
+        var grants = new ResourceGrantService(_database.Fsql, catalog, directory, []);
+        return new(_database.Fsql, _currentUser, Substitute.For<IDataScopeService>(), grants,
+            new ResourceAccessContextFactory(_currentUser, directory));
+    }
 
     private async Task<Document> InsertDocumentAsync(long id, long ownerId, bool deleted = false)
     {

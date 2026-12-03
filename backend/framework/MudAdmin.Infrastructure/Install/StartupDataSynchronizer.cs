@@ -9,6 +9,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.SharedKernel.Options;
 
@@ -97,7 +98,7 @@ public sealed partial class StartupDataSynchronizer(
         if (currentFreeSqlOptions.AutoSyncStructure)
         {
             // 自动建表为惰性触发，唯一索引必须先于实体首次访问安装。
-            fsql.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
+            fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
         }
 
         // 既有业务唯一索引不依赖自动建表；仅范围表及其索引遵循 AutoSyncStructure 开关。
@@ -154,7 +155,7 @@ public sealed partial class StartupDataSynchronizer(
         try
         {
             // AI 资产表：AutoSyncStructure 关闭的部署仍需显式建表（安装向导的 Schema 步骤只覆盖
-            // EntityMappings.ConfiguredTypes，此处是启动期兜底）
+            // FreeSqlEntityMappings.ConfiguredTypes，此处是启动期兜底）
             fsql.CodeFirst.SyncStructure<SysAiPrompt>();
             fsql.CodeFirst.SyncStructure<SysAiAgent>();
             fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();

@@ -23,6 +23,7 @@ const danger = readToken('--mud-color-danger');
 const purple = readToken('--mud-color-purple');
 const cyan = readToken('--mud-color-cyan');
 const neutral = readToken('--mud-color-neutral');
+const surface = readToken('--mud-color-surface');
 
 export const brandTokens = {
   cyan,
@@ -33,6 +34,7 @@ export const brandTokens = {
   primaryHover,
   purple,
   success,
+  surface,
   warning,
   chartPalette: [primary, success, warning, danger, purple, cyan, neutral],
   statusPalette: [primary, warning, danger, purple, success, cyan, neutral],

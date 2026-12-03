@@ -1,0 +1,20 @@
+export type {
+  AiAttachmentUploader,
+  AiPendingAttachment,
+} from './attachments.js';
+export { resolveAttachmentKind, useAiAttachments } from './attachments.js';
+export { aiChatCitationKey, dedupeAiChatCitations } from './chat-citation.js';
+export type { ChatErrorPayload } from './chat-error.js';
+export { resolveChatError, resolveTransportError } from './chat-error.js';
+export { buildChatRequest } from './chat-request.js';
+/**
+ * `@mud/core/ai`：三端共用的 AI 对话逻辑层（零 UI 依赖、零应用单例依赖）。
+ *
+ * 依赖全部通过工厂参数注入（见 `AiChatDeps` / `createAiApi`），
+ * 因此 admin / home / APP 可以共用同一套状态机，行为一致、修一处三端生效。
+ */
+export type { AiChatBubble, AiChatDeps } from './chat.js';
+export { useAiChat } from './chat.js';
+export type { AiApi, AiHttp, AiUploader } from './client.js';
+export { AiApiPath, createAiApi, createAiUpload } from './client.js';
+export { useAiSessions } from './sessions.js';

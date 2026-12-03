@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using NetArchTest.Rules;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence;
 
 namespace MudAdmin.ArchTests;
 
@@ -335,7 +336,7 @@ public class DependencyTests
     {
         BuildMappedFreeSql();
 
-        var configured = EntityMappings.ConfiguredTypes.ToHashSet();
+        var configured = FreeSqlEntityMappings.ConfiguredTypes.ToHashSet();
 
         var domainEntities = DomainEntitiesAndEvents()
             .Where(t => t is { IsClass: true, IsAbstract: false })
@@ -357,7 +358,7 @@ public class DependencyTests
     {
         var fsql = BuildMappedFreeSql();
 
-        foreach (var type in EntityMappings.ConfiguredTypes)
+        foreach (var type in FreeSqlEntityMappings.ConfiguredTypes)
         {
             var table = fsql.CodeFirst.GetTableByEntity(type);
             Assert.NotNull(table);
@@ -379,7 +380,7 @@ public class DependencyTests
     {
         BuildMappedFreeSql();
 
-        foreach (var (type, ignored) in EntityMappings.IgnoredProperties)
+        foreach (var (type, ignored) in FreeSqlEntityMappings.IgnoredProperties)
         {
             foreach (var name in ignored)
             {
@@ -399,7 +400,7 @@ public class DependencyTests
     {
         BuildMappedFreeSql();
 
-        foreach (var (type, ignored) in EntityMappings.IgnoredProperties)
+        foreach (var (type, ignored) in FreeSqlEntityMappings.IgnoredProperties)
         {
             var computed = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.CanRead && !p.CanWrite)

@@ -1,6 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure.Abstractions.Persistence;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 
@@ -8,7 +7,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 /// AI 提示词/智能体/发布快照/知识引用的独立显式映射贡献者。
 /// 与 EntityMappings.System.cs 的 SysAiModel 段解耦，程序集扫描时自动装配。
 /// </summary>
-public sealed partial class AiAssetEntityMappings : EntityMappingsContributor
+public sealed partial class AiAssetEntityMappings : FreeSqlEntityMappingsContributor
 {
     public override void Configure(IFreeSql fsql)
     {
@@ -36,14 +35,16 @@ public sealed partial class AiAssetEntityMappings : EntityMappingsContributor
             a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(SysAiAgent.MaxNameLength).Position(3);
             a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(SysAiAgent.MaxDescriptionLength).Position(4);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
-            a.Property(p => p.IsBuiltIn).Name("is_built_in").IsNullable(false).Position(6);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(12);
-            a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
+            a.Property(p => p.VisibleDomains).Name("visible_domains").IsNullable(false)
+                .StringLength(SysAiAgent.MaxVisibleDomainsLength).Position(6);
+            a.Property(p => p.IsBuiltIn).Name("is_built_in").IsNullable(false).Position(7);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(8);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(9);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(12);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(13);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(14);
             a.Index("uk_sys_ai_agent_agent_key", "agent_key", true);
             a.Index("idx_sys_ai_agent_status", "status");
         });

@@ -37,7 +37,7 @@ public sealed class DemoDataSeederTests : IDisposable
         _fsql.ConfigureCoreEntityMappings();
         // 与宿主一致：逻辑删除全局过滤器（演示数据被删除后重导入的用例依赖它）
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        _fsql.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
+        _fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
 
         _seeder = new DemoDataSeeder(
             new ModuleSeedSynchronizer(Array.Empty<IInstallSeedContributor>(), Options.Create(new InstallOptions()),
@@ -308,17 +308,19 @@ public sealed class DemoDataSeederTests : IDisposable
 
         public ModuleSeedData GetSeedData() => new([], [], [], [], []);
 
-        public async Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+        public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
         {
-            await fsql.Insert(new SysConfig
-            {
-                ConfigId = 1999999999999999999L,
-                ConfigName = "回滚探针",
-                ConfigKey = "rollback-probe",
-                ConfigValue = "written",
-                ConfigType = SystemConstants.Yes,
-                CreateTime = DateTime.UtcNow
-            }).ExecuteAffrowsAsync(cancellationToken);
+            await seed.InsertAsync([
+                new SysConfig
+                {
+                    ConfigId = 1999999999999999999L,
+                    ConfigName = "回滚探针",
+                    ConfigKey = "rollback-probe",
+                    ConfigValue = "written",
+                    ConfigType = SystemConstants.Yes,
+                    CreateTime = DateTime.UtcNow
+                }
+            ], cancellationToken);
             throw new InvalidOperationException("模块写入后失败");
         }
     }
@@ -331,7 +333,7 @@ public sealed class DemoDataSeederTests : IDisposable
 
         public ModuleSeedData GetSeedData() => new([], [], [], [], []);
 
-        public Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+        public Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
             => Task.FromException<string?>(new InvalidOperationException("模块种子失败"));
     }
 

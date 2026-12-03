@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@antdv-next/icons": "catalog:",
+    "@mud/ai": "workspace:*",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
     "@mud/foundation": "workspace:*",

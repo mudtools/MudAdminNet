@@ -6,7 +6,6 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Events;
-using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Identity;
@@ -16,7 +15,7 @@ namespace MudAdmin.Identity;
 /// 按邮箱加载用户 → 校验邮箱验证码（captcha_codes:{email}，一次性）→ 装配 LoginUser → 签发令牌。
 /// </summary>
 public sealed partial class EmailAuthStrategy(
-    IFreeSql fsql,
+    ILoginUserStore loginUsers,
     ILoginUserBuilder loginUserBuilder,
     LoginTokenIssuer tokenIssuer,
     ICacheStore cache,
@@ -60,9 +59,7 @@ public sealed partial class EmailAuthStrategy(
         }
 
         // 2) 按邮箱加载用户（全局过滤器已排除 del_flag='1'）
-        var user = await fsql.Select<SysUser>()
-            .Where(a => a.Email == email)
-            .FirstAsync(ct);
+        var user = await loginUsers.FindByEmailAsync(email, ct);
         if (user is null)
         {
             throw new UserException("登录用户不存在");
@@ -78,7 +75,7 @@ public sealed partial class EmailAuthStrategy(
         // 4) 装配 LoginUser + 签发令牌
         var loginUser = await loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
-        await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
+        await LoginRecordWriter.RecordAsync(loginUsers, user, clientInfo.Ip, logger, ct);
         return await tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct);
     }
 

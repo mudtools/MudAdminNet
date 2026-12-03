@@ -1,4 +1,5 @@
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Extensions.Configuration;
 using NSubstitute;
 
@@ -52,6 +53,14 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
                 .ToDictionary(id => id, id => id switch { 7 => "张三", 8 => "李四", _ => $"用户{id}" }));
 
         public Task<IReadOnlyList<DirectoryDept>> GetDeptsAsync(CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<DirectoryDept>> GetScopedDeptsAsync(string? permissionKey = null,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<DirectoryPage> ListUsersInScopeAsync(string? code, string? name, long? deptId, int pageNum,
+            int pageSize, string? permissionKey = null, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task<DirectoryPage> ListUsersAsync(string? code, string? name, long? deptId, int pageNum,
@@ -130,7 +139,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
-        new WorkflowEntityMappings().Configure(_fsql);
+        new WorkflowEntityMappings().Apply(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowForm>();
         _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();

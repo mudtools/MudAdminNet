@@ -35,10 +35,10 @@ public class SysAiModelVo
     /// <summary>单次请求超时（秒）</summary>
     public int TimeoutSeconds { get; set; }
 
-    /// <summary>上下文消息上限（0 = 继承 Ai:MaxMessages）</summary>
+    /// <summary>上下文消息上限（0 = 只使用智能体编排预算）</summary>
     public int MaxContextMessages { get; set; }
 
-    /// <summary>模型级指令（空 = 继承 Ai:SystemPrompt）</summary>
+    /// <summary>模型级兜底指令（智能体冻结提示词为空时生效）</summary>
     public string? SystemPrompt { get; set; }
 
     /// <summary>是否支持工具调用（Y/N）</summary>
@@ -116,10 +116,10 @@ public class SysAiModelBo
     /// <summary>单次请求超时（秒，默认 60）</summary>
     public int? TimeoutSeconds { get; set; }
 
-    /// <summary>上下文消息上限（0 = 继承 Ai:MaxMessages）</summary>
+    /// <summary>上下文消息上限（0 = 只使用智能体编排预算）</summary>
     public int? MaxContextMessages { get; set; }
 
-    /// <summary>模型级指令（空 = 继承 Ai:SystemPrompt）</summary>
+    /// <summary>模型级兜底指令（智能体冻结提示词为空时生效）</summary>
     public string? SystemPrompt { get; set; }
 
     /// <summary>是否支持工具调用（Y/N，Chat 默认 Y，其他类型只能为 N）</summary>
@@ -169,6 +169,9 @@ public class SysAiModelQueryBo
 
     /// <summary>展示名（模糊）</summary>
     public string? DisplayName { get; set; }
+
+    /// <summary>模型类型（Chat / Embedding / Rerank，精确匹配）</summary>
+    public string? ModelType { get; set; }
 
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }

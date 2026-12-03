@@ -431,7 +431,7 @@ public async Task<R<object?>> ResetPwd(...)
 - **清理任务**：批量删除由 `ids.Contains`（5000 个 IN 参数在 SQLite 等方言超上限）改为主键区间 + 原始时间条件，并在本批删除 0 行时退出，避免并发下死循环；新增单批 1200 条用例。
 - **声明门禁**：由「仅检查带 `[OperLog]` 的控制器」升级为「检查全部 Api 写操作」，新增豁免清单（认证、AI 助手、安装向导，逐条写理由）与「豁免不得失效」用例；补充 `JobController`、`CacheController`、`SysUserOnlineController`、`WorkflowFormUploadController`、`AuthController.Unlock`、`FlowFormController`（6 处）、`FlowInstanceController.Export` 的动作级声明。
 - **前端**：追踪 ID 列改为可点击复制（宽 110）；详情抽屉追踪 ID 支持复制；`renderOperation` 在模块名为空时回退 `-`（原实现返回空串）并补列渲染单测。
-- **测试稳定性**：`EntityMappings.Map` 的进程级登记表加锁——模块贡献者绕过 `ConfigureEntityMappings` 外层锁直接 `Configure` 时，并行初始化会破坏 `Dictionary/HashSet` 内部结构（Workflow 全量并行的偶发 `IndexOutOfRangeException` / 集合损坏即由此产生，修复前基线同样必现）。
+- **测试稳定性**：`FreeSqlEntityMappings.Map` 的进程级登记表加锁——模块贡献者绕过 `ConfigureEntityMappings` 外层锁直接 `Configure` 时，并行初始化会破坏 `Dictionary/HashSet` 内部结构（Workflow 全量并行的偶发 `IndexOutOfRangeException` / 集合损坏即由此产生，修复前基线同样必现）。
 
 **实施偏差与说明**
 

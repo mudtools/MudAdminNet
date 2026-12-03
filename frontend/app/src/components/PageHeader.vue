@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { NavBar } from '@/adapters/mobile-ui';
-import { MOBILE_APP_NAME } from '@mud/core/branding';
+import { useAppName } from '@/composables/use-app-name';
 
 const props = withDefaults(defineProps<{ back?: boolean; title?: string }>(), {
   back: false,
@@ -11,8 +11,9 @@ const props = withDefaults(defineProps<{ back?: boolean; title?: string }>(), {
 });
 const route = useRoute();
 const router = useRouter();
+const appName = useAppName();
 const pageTitle = computed(
-  () => props.title || String(route.meta.title || MOBILE_APP_NAME),
+  () => props.title || String(route.meta.title || appName.value),
 );
 
 function goBack() {

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
@@ -34,7 +35,7 @@ public sealed class WorkflowParticipantGuardSqlTests
                 "Host=127.0.0.1;Port=5432;Database=unused;Username=unused;Password=unused")
             .UseAutoSyncStructure(false)
             .Build();
-        new WorkflowEntityMappings().Configure(fsql);
+        new WorkflowEntityMappings().Apply(fsql);
         return fsql;
     }
 

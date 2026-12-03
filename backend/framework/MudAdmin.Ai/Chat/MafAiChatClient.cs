@@ -53,6 +53,7 @@ public sealed partial class MafAiChatClient(
     IAiUserPreferenceStore preferenceStore,
     IAiAgentRuntimeReader agentRuntimeReader,
     ICurrentUser currentUser,
+    ICurrentClientDomain clientDomain,
     IMediator mediator,
     TimeProvider timeProvider,
     IOptionsMonitor<AiOptions> options,
@@ -308,6 +309,16 @@ public sealed partial class MafAiChatClient(
 
             return new StreamOpenResult(enumerator, true, null);
         }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            // 上游超时通常表现为 TaskCanceledException（ct 未取消）：与连接/5xx 同类，
+            // 应交给调用方做"首帧前单层降级"，而不是当成用户中止直接失败。
+            if (enumerator is not null)
+            {
+                try { await enumerator.DisposeAsync(); } catch { }
+            }
+            return new StreamOpenResult(null, false, ex);
+        }
         catch (OperationCanceledException)
         {
             if (enumerator is not null)
@@ -404,6 +415,10 @@ public sealed partial class MafAiChatClient(
         var publishedAgent = previous?.PublishedAgent ?? await ResolvePublishedAgentAsync(request.AgentId, ct);
         model ??= await modelRegistry.ResolveAsync(
             string.IsNullOrWhiteSpace(request.ModelKey) ? publishedAgent.Config.ModelKey : request.ModelKey, ct);
+        // 指令优先级：发布快照冻结提示词 → 模型级指令 → 全局 Ai:SystemPrompt。
+        // 快照提示词是智能体资产的一部分，正常发布不会为空；后两级仅作兜底。
+        var instructions = FirstNonEmpty(publishedAgent.Config.Prompt.Content, model.SystemPrompt,
+            settings.SystemPrompt);
         model = ApplySnapshotParameters(model, publishedAgent.Config);
 
         // 附件护栏（ADR-08/ADR-12）：总开关 → 显式同意 → 视觉能力 → 归属/体积/抽取（由 loader 校验）
@@ -440,7 +455,6 @@ public sealed partial class MafAiChatClient(
                 publishedAgent.RuntimeSkills, ct));
         }
 
-        var instructions = publishedAgent.Config.Prompt.Content;
         var agent = CreateAgent(model, allTools, instructions);
 
         // 前端传入的会话序号必须与删除端点同口径校验（限长、不含 ':'），否则可拼接出越权键
@@ -469,7 +483,14 @@ public sealed partial class MafAiChatClient(
 
         // 历史与 RAG 参考资料共用发布快照中的字符预算；检索优先，剩余额度才用于历史。
         var userId = currentUser.UserId ?? 0;
-        var maxTurns = Math.Max(1, publishedAgent.Config.Orchestration.MaxMessages / 2);
+        // 上下文消息上限：智能体编排预算为主，模型级 max_context_messages 非 0 时只能更小。
+        var maxMessages = publishedAgent.Config.Orchestration.MaxMessages;
+        if (model.MaxContextMessages > 0)
+        {
+            maxMessages = Math.Min(maxMessages, model.MaxContextMessages);
+        }
+
+        var maxTurns = Math.Max(1, maxMessages / 2);
         var maxContextChars = Math.Clamp(publishedAgent.Config.Orchestration.MaxContextChars, 1_000, 1_000_000);
         var retrievalChars = knowledgeContext.Sum(message => message.Content.Length);
         var historyChars = Math.Max(1, maxContextChars - retrievalChars);
@@ -524,9 +545,12 @@ public sealed partial class MafAiChatClient(
 
     private async Task<AiPublishedAgent> ResolvePublishedAgentAsync(long? agentId, CancellationToken ct)
     {
+        // 受众过滤必须发生在执行侧：列表过滤只影响可见性，直传 agentId 不能绕过适用端限制。
+        // "不可见"与"不存在"同语义，避免探测未对外开放的智能体是否存在。
+        var domain = await clientDomain.GetDomainAsync(ct);
         var agent = agentId is > 0
-            ? await agentRuntimeReader.GetAsync(agentId.Value, ct)
-            : await agentRuntimeReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, ct);
+            ? await agentRuntimeReader.GetAsync(agentId.Value, domain, ct)
+            : await agentRuntimeReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, domain, ct);
         if (agent is null)
         {
             throw new AiChatException(AiChatErrorCodes.ModelUnavailable, "智能体不可用或尚未发布");
@@ -535,10 +559,10 @@ public sealed partial class MafAiChatClient(
         return agent;
     }
 
+    /// <summary>发布快照冻结的采样参数覆盖模型资产默认值；提示词由调用方单独解析。</summary>
     private static AiModelDescriptor ApplySnapshotParameters(AiModelDescriptor model, AiAgentSnapshot snapshot)
         => model with
         {
-            SystemPrompt = snapshot.Prompt.Content,
             Temperature = snapshot.Parameters.Temperature ?? model.Temperature,
             TopP = snapshot.Parameters.TopP ?? model.TopP,
             MaxOutputTokens = snapshot.Parameters.MaxOutputTokens ?? model.MaxOutputTokens
@@ -652,6 +676,10 @@ public sealed partial class MafAiChatClient(
     /// <summary>当前用户角色 ID（工具授权按角色命中；未登录返回空集合）</summary>
     private static long[] RoleIds(ICurrentUser currentUser)
         => currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
+
+    /// <summary>取第一个非空白值（提示词兜底：快照 → 模型级 → 全局）</summary>
+    private static string? FirstNonEmpty(params string?[] values)
+        => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
     /// <summary>
     /// 入参白名单与上限（ADR-01 / A-1 / A-2）：
@@ -789,7 +817,7 @@ public sealed partial class MafAiChatClient(
     /// 构建 Agent：指令、工具与采样参数均来自发布快照；编排固定为单一 Agent（<c>single</c>），
     /// 不保留部署级编排开关或第二套 Agent 实现。
     /// </summary>
-    private ChatClientAgent CreateAgent(AiModelDescriptor model, List<AITool> tools, string instructions)
+    private ChatClientAgent CreateAgent(AiModelDescriptor model, List<AITool> tools, string? instructions)
     {
         var chatClient = clientProvider.GetClient(model);
         return new ChatClientAgent(chatClient, new ChatClientAgentOptions

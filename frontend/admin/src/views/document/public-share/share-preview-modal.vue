@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import type { DocumentPublicShare } from '@/api/document/model';
+
+import { computed, shallowRef } from 'vue';
+
+import { useVbenModal } from '@/components';
+import OfficePreview from '@/components/office-preview/index.vue';
+import { useDocumentDownload } from '@/components/office-preview/use-document-download';
+import { documentPreviewHeaderInfo } from '@/views/document/shared';
+import { DownloadOutlined } from '@antdv-next/icons';
+import { Button, Tooltip } from 'antdv-next';
+
+interface SharePreviewPayload {
+  code: string;
+  password: string;
+  share?: DocumentPublicShare;
+}
+
+const current = shallowRef<DocumentPublicShare | null>(null);
+const code = shallowRef('');
+const password = shallowRef('');
+
+/** 标题栏展示的文件名与「类型 · 体积」摘要 */
+const header = computed(() =>
+  current.value
+    ? documentPreviewHeaderInfo(
+        current.value.fileName,
+        current.value.fileSuffix,
+        current.value.fileSize,
+      )
+    : { fileName: '', meta: '' },
+);
+
+const { download, downloading } = useDocumentDownload({
+  fileName: () => header.value.fileName,
+  fileSuffix: () => current.value?.fileSuffix,
+  password: () => password.value,
+  shareCode: () => code.value,
+});
+
+const [BasicModal, modalApi] = useVbenModal({
+  contentClass: 'document-preview-content',
+  width: 1080,
+  footer: false,
+  onOpenChange(isOpen) {
+    if (!isOpen) {
+      return null;
+    }
+    const data = modalApi.getData<SharePreviewPayload>();
+    current.value = data.share ?? null;
+    code.value = data.code ?? '';
+    password.value = data.password ?? '';
+    return null;
+  },
+  onClosed() {
+    current.value = null;
+  },
+});
+</script>
+
+<template>
+  <BasicModal title="分享文档预览">
+    <template #title>
+      <span class="text-muted-foreground shrink-0 text-xs">分享文档预览</span>
+      <span class="bg-border h-4 w-px shrink-0"></span>
+      <span
+        class="min-w-0 truncate text-sm font-medium"
+        :title="header.fileName"
+      >
+        {{ header.fileName || '文档预览' }}
+      </span>
+      <span v-if="header.meta" class="text-muted-foreground shrink-0 text-xs">
+        {{ header.meta }}
+      </span>
+    </template>
+    <template #header-extra>
+      <Tooltip title="下载">
+        <Button
+          aria-label="下载"
+          class="flex-center ml-3 size-6 rounded-full"
+          :disabled="!current"
+          :loading="downloading"
+          size="small"
+          type="text"
+          @click="download"
+          @pointerdown.stop
+        >
+          <DownloadOutlined v-if="!downloading" class="size-3.5" />
+        </Button>
+      </Tooltip>
+    </template>
+    <OfficePreview
+      v-if="current"
+      :file-name="header.fileName"
+      :file-size="current.fileSize"
+      :file-suffix="current.fileSuffix"
+      :password="password"
+      :share-code="code"
+    />
+  </BasicModal>
+</template>

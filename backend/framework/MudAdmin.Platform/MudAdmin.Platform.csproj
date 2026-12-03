@@ -10,7 +10,6 @@
     <ProjectReference Include="..\MudAdmin.Domain\MudAdmin.Domain.csproj" />
     <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
-    <ProjectReference Include="..\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -18,9 +17,10 @@
     <PackageReference Include="Quartz.Extensions.Hosting" />
     <PackageReference Include="Quartz.Serialization.Json" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <!-- Quartz UseMySqlConnector 的 ADO.NET 驱动：FreeSql.Provider.MySql 传递的是 MySql.Data，
-         与 Quartz 期望的 MySqlConnector 不是同一程序集，必须显式引用，否则安装后切换到
-         AdoJobStore 时启动即报 "needs the MySqlConnector package"。 -->
+    <!-- Quartz UseMySqlConnector 的 ADO.NET 驱动：Quartz AdoJobStore 运行时按程序集名加载
+         MySqlConnector（持久化侧 FreeSql.Provider.MySqlConnector 虽会传递引入，但 Platform 不依赖
+         Persistence 程序集，必须显式引用，否则切换 AdoJobStore 时启动即报
+         "needs the MySqlConnector package"。 -->
     <PackageReference Include="MySqlConnector" />
     <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="MQTTnet" />
@@ -34,6 +34,8 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
     <PackageReference Include="Mediator.Abstractions" />
+    <!-- FreeSql 仅用于加密字段 AOP（FreeSql.Aop）与 Quartz AdoStore 建表自愈（FreeSqlBuilder）；
+         操作/登录/调度日志等系统表读写一律经 Persistence 端口，不得在此新增直写。 -->
     <PackageReference Include="FreeSql" />
   </ItemGroup>
 

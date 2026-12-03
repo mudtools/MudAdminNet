@@ -2,6 +2,7 @@ using Mediator;
 
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
 
 namespace MudAdmin.Modules.DocumentLibrary.Application;
@@ -42,7 +43,7 @@ public sealed record DeleteDocumentCategoryCommand(long Id) : ICommand<bool>, IT
 public sealed record CreateDocumentTagCommand(DocumentTagBo Body) : ICommand<long>, ITransactionalCommand;
 public sealed record UpdateDocumentTagCommand(DocumentTagBo Body) : ICommand<long>, ITransactionalCommand;
 public sealed record DeleteDocumentTagCommand(long Id) : ICommand<bool>, ITransactionalCommand;
-public sealed record SetDocumentPermissionsCommand(long DocumentId, SetDocumentPermissionsBo Body)
+public sealed record SaveDocumentGrantsCommand(long DocumentId, SaveResourceGrantsBo Body)
     : ICommand<long>, ITransactionalCommand;
 
 public sealed record CreateDocumentShareCommand(CreateDocumentShareBo Body)

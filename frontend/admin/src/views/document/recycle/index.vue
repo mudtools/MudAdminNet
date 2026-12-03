@@ -3,8 +3,9 @@ import type {
   DocumentCategory,
   DocumentRecycleItem,
 } from '@/api/document/model';
+import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   documentCategoryTree,
@@ -13,9 +14,13 @@ import {
   documentRecyclePurge,
   documentRecycleRestore,
 } from '@/api/document';
-import { Page } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
-import OfficePreview from '@/components/office-preview/index.vue';
+import {
+  resolveQueryFormValues,
+  useTableQuery,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
 import { downloadFileFromBlob } from '@/utils/download';
 import {
   buildCategoryTree,
@@ -24,20 +29,14 @@ import {
   errorMessage,
   formatFileSize,
 } from '@/views/document/shared';
+import { DeleteOutlined, UndoOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
-import {
-  Alert,
-  Button,
-  Empty,
-  Input,
-  message,
-  Modal,
-  Popconfirm,
-  Space,
-  Spin,
-  Table,
-  TreeSelect,
-} from 'antdv-next';
+import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
+
+import { columns } from './data';
+import recyclePreviewModal from './recycle-preview-modal.vue';
+import RecycleSearch from './recycle-search.vue';
 
 defineOptions({ name: 'DocumentRecycle' });
 
@@ -47,95 +46,116 @@ const canPurge = hasAccessByCodes(['document:recycle:purge']);
 const canPreview = hasAccessByCodes(['document:document:preview']);
 const canDownload = hasAccessByCodes(['document:document:download']);
 
-const rows = ref<DocumentRecycleItem[]>([]);
+const searchFormRef = ref<InstanceType<typeof RecycleSearch>>();
 const categories = ref<DocumentCategory[]>([]);
-const loading = ref(false);
-const error = ref('');
+const tableLoading = ref(false);
 const selectedKeys = ref<string[]>([]);
-const previewDocument = ref<DocumentRecycleItem | null>(null);
-const filters = reactive({ categoryId: 'ALL', keyword: '' });
-const page = reactive({ pageNum: 1, pageSize: 20, total: 0 });
 
-const columns = [
-  { title: '文档名称', dataIndex: 'name', key: 'name', minWidth: 220 },
-  { title: '业务编号', dataIndex: 'code', key: 'code', width: 150 },
-  { title: '大小', dataIndex: 'fileSize', key: 'fileSize', width: 100 },
-  { title: '分类', dataIndex: 'categoryName', key: 'categoryName', width: 130 },
-  { title: '创建人', dataIndex: 'ownerName', key: 'ownerName', width: 120 },
-  {
-    title: '删除人',
-    dataIndex: 'deletedByName',
-    key: 'deletedByName',
-    width: 120,
-  },
-  {
-    title: '删除时间',
-    dataIndex: 'deletedTime',
-    key: 'deletedTime',
-    width: 170,
-  },
-  { title: '操作', key: 'action', width: 240 },
-];
-
+const categoryOptions = computed(() => categorySelectOptions(categories.value));
 const hasSelection = computed(() => selectedKeys.value.length > 0);
+
+const gridOptions = withDefaultVxeGridOptions<DocumentRecycleItem>({
+  checkboxConfig: {
+    highlight: true,
+    reserve: true,
+  },
+  columns,
+  height: 'auto',
+  keepSource: true,
+  pagerConfig: {},
+  proxyConfig: {
+    showLoading: false,
+    ajax: {
+      query: async ({ page }, formValues) => {
+        const values = await resolveQueryFormValues(searchFormRef, formValues);
+        const keyword = String(values.keyword ?? '').trim();
+        tableLoading.value = true;
+        try {
+          return await documentRecycleList({
+            categoryId:
+              values.categoryId && values.categoryId !== 'ALL'
+                ? values.categoryId
+                : undefined,
+            keyword: keyword || undefined,
+            pageNum: page.currentPage,
+            pageSize: page.pageSize,
+          });
+        } finally {
+          tableLoading.value = false;
+        }
+      },
+    },
+  },
+  rowConfig: {
+    keyField: 'id',
+  },
+  toolbarConfig: {
+    slots: {
+      buttons: 'toolbar-left',
+    },
+  },
+  id: 'document-recycle-index',
+});
+
+const gridEvents: VxeGridListeners = {
+  checkboxAll: syncSelectionFromGrid,
+  checkboxChange: syncSelectionFromGrid,
+};
+
+const tableRef =
+  useTemplateRef<VxeGridInstance<DocumentRecycleItem>>('tableRef');
+const { query, reload } = useTableQuery(
+  searchFormRef,
+  tableRef,
+  syncSelectionFromGrid,
+);
+
+const [RecyclePreviewModal, recyclePreviewModalApi] = useVbenModal({
+  connectedComponent: recyclePreviewModal,
+});
+
+function getGridSelectedRows() {
+  const table = tableRef.value;
+  if (!table) {
+    return [];
+  }
+  return [
+    ...table.getCheckboxRecords(),
+    ...table.getCheckboxReserveRecords(),
+  ] as DocumentRecycleItem[];
+}
+
+function syncSelectionFromGrid() {
+  selectedKeys.value = getGridSelectedRows().map((row) => String(row.id));
+}
+
+function clearSelection() {
+  selectedKeys.value = [];
+  tableRef.value?.clearCheckboxRow();
+  tableRef.value?.clearCheckboxReserve();
+}
 
 async function loadCategories() {
   try {
     categories.value = buildCategoryTree((await documentCategoryTree()) ?? []);
   } catch (caught) {
-    error.value = errorMessage(caught, '分类加载失败');
+    message.error(errorMessage(caught, '分类加载失败'));
   }
 }
 
-async function load() {
-  loading.value = true;
-  error.value = '';
-  try {
-    const result = await documentRecycleList({
-      categoryId: filters.categoryId === 'ALL' ? undefined : filters.categoryId,
-      keyword: filters.keyword.trim() || undefined,
-      pageNum: page.pageNum,
-      pageSize: page.pageSize,
-    });
-    rows.value = result?.rows ?? [];
-    page.total = Number(result?.total ?? 0);
-    const validKeys = new Set(rows.value.map((row) => String(row.id)));
-    selectedKeys.value = selectedKeys.value.filter((key) => validKeys.has(key));
-    if (rows.value.length === 0 && page.pageNum > 1) {
-      page.pageNum -= 1;
-      await load();
-    }
-  } catch (caught) {
-    error.value = errorMessage(caught, '回收站列表加载失败');
-  } finally {
-    loading.value = false;
-  }
+function handleSearchSubmit(data: Record<string, any>) {
+  clearSelection();
+  reload(data);
 }
 
-function handleSearch() {
-  page.pageNum = 1;
-  selectedKeys.value = [];
-  void load();
+function handleSearchReset() {
+  clearSelection();
+  reload();
 }
 
-function handleReset() {
-  filters.categoryId = 'ALL';
-  filters.keyword = '';
-  handleSearch();
-}
-
-function handleSelectionChange(keys: (number | string)[]) {
-  selectedKeys.value = [...new Set(keys.map(String))];
-}
-
-function handleTableChange(pagination: {
-  current?: number;
-  pageSize?: number;
-}) {
-  page.pageNum = pagination.current ?? 1;
-  page.pageSize = pagination.pageSize ?? 20;
-  selectedKeys.value = [];
-  void load();
+function openPreview(record: DocumentRecycleItem) {
+  recyclePreviewModalApi.setData({ document: record });
+  recyclePreviewModalApi.open();
 }
 
 async function handleDownload(record: DocumentRecycleItem) {
@@ -154,7 +174,8 @@ async function handleRestore(record: DocumentRecycleItem) {
   try {
     await documentRecycleRestore([record.id]);
     message.success('文档已恢复');
-    await load();
+    tableRef.value?.setCheckboxRow(record, false);
+    await query();
   } catch (caught) {
     message.error(errorMessage(caught, '文档恢复失败'));
   }
@@ -164,7 +185,8 @@ async function handlePurge(record: DocumentRecycleItem) {
   try {
     await documentRecyclePurge([record.id]);
     message.success('文档已彻底删除');
-    await load();
+    tableRef.value?.setCheckboxRow(record, false);
+    await query();
   } catch (caught) {
     message.error(errorMessage(caught, '文档彻底删除失败'));
   }
@@ -177,8 +199,8 @@ async function handleBatchRestore() {
   try {
     await documentRecycleRestore(selectedKeys.value);
     message.success(`已恢复 ${selectedKeys.value.length} 个文档`);
-    selectedKeys.value = [];
-    await load();
+    clearSelection();
+    await query();
   } catch (caught) {
     message.error(errorMessage(caught, '批量恢复失败'));
   }
@@ -191,8 +213,8 @@ async function handleBatchPurge() {
   try {
     await documentRecyclePurge(selectedKeys.value);
     message.success(`已彻底删除 ${selectedKeys.value.length} 个文档`);
-    selectedKeys.value = [];
-    await load();
+    clearSelection();
+    await query();
   } catch (caught) {
     message.error(errorMessage(caught, '批量彻底删除失败'));
   }
@@ -204,163 +226,116 @@ function formatTime(value?: null | string) {
 
 onMounted(() => {
   void loadCategories();
-  void load();
 });
 </script>
 
 <template>
   <Page :auto-content-height="true">
-    <div class="flex h-full flex-col gap-3">
-      <div class="bg-card rounded-lg p-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <Input
-            v-model:value="filters.keyword"
-            allow-clear
-            placeholder="文档名称或编号"
-            style="width: 220px"
-            @press-enter="handleSearch"
-          />
-          <TreeSelect
-            v-model:value="filters.categoryId"
-            class="w-52"
-            :tree-data="[
-              { label: '全部分类', value: 'ALL' },
-              ...categorySelectOptions(categories),
-            ]"
-            tree-default-expand-all
-          />
-          <Space>
-            <Button type="primary" @click="handleSearch">查询</Button>
-            <Button @click="handleReset">重置</Button>
-          </Space>
-          <div class="ml-auto flex gap-2">
-            <Button
-              :disabled="!hasSelection || !canRestore"
-              @click="handleBatchRestore"
-            >
-              批量恢复
-            </Button>
-            <Popconfirm
-              title="彻底删除后文档与 OSS 文件将被清理，且不可恢复。确认继续？"
-              @confirm="handleBatchPurge"
-            >
-              <Button danger :disabled="!hasSelection || !canPurge"
-                >批量彻底删除</Button
+    <Spin
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      :delay="300"
+      size="large"
+      :spinning="tableLoading"
+    >
+      <div class="flex h-full flex-col gap-3">
+        <RecycleSearch
+          ref="searchFormRef"
+          :category-options="categoryOptions"
+          @reset="handleSearchReset"
+          @submit="handleSearchSubmit"
+        >
+          <template #toolbar>
+            <Space>
+              <Button
+                :disabled="!hasSelection || !canRestore"
+                :icon="h(UndoOutlined)"
+                @click="handleBatchRestore"
               >
-            </Popconfirm>
-          </div>
+                批量恢复
+              </Button>
+              <Popconfirm
+                title="彻底删除后文档与 OSS 文件将被清理，且不可恢复。确认继续？"
+                @confirm="handleBatchPurge"
+              >
+                <Button
+                  danger
+                  :disabled="!hasSelection || !canPurge"
+                  :icon="h(DeleteOutlined)"
+                >
+                  批量彻底删除
+                </Button>
+              </Popconfirm>
+            </Space>
+          </template>
+        </RecycleSearch>
+        <div class="bg-card flex-1 overflow-hidden rounded-lg">
+          <VxeGrid
+            ref="tableRef"
+            class="pt-0 pb-2"
+            v-bind="gridOptions"
+            v-on="gridEvents"
+          >
+            <template #toolbar-left>
+              <div class="text-[16px] font-medium">回收站列表</div>
+            </template>
+            <template #name="{ row }">
+              <div class="font-medium">{{ row.name }}</div>
+              <div class="text-muted-foreground text-xs">{{ row.code }}</div>
+            </template>
+            <template #fileSize="{ row }">
+              {{ formatFileSize(row.fileSize) }}
+            </template>
+            <template #ownerName="{ row }">
+              {{ row.ownerName || row.ownerId }}
+            </template>
+            <template #deletedByName="{ row }">
+              {{ row.deletedByName || '-' }}
+            </template>
+            <template #deletedTime="{ row }">
+              {{ formatTime(row.deletedTime) }}
+            </template>
+            <template #action="{ row }">
+              <Space size="small">
+                <Button
+                  v-if="canPreview"
+                  size="small"
+                  type="link"
+                  @click="openPreview(row)"
+                >
+                  预览
+                </Button>
+                <Button
+                  v-if="canDownload"
+                  size="small"
+                  type="link"
+                  @click="handleDownload(row)"
+                >
+                  下载
+                </Button>
+                <Button
+                  v-if="canRestore"
+                  size="small"
+                  type="link"
+                  @click="handleRestore(row)"
+                >
+                  恢复
+                </Button>
+                <Popconfirm
+                  v-if="canPurge"
+                  title="彻底删除后不可恢复，确认继续？"
+                  @confirm="handlePurge(row)"
+                >
+                  <Button danger size="small" type="link">彻底删除</Button>
+                </Popconfirm>
+              </Space>
+            </template>
+            <template #loading>
+              <Spin :spinning="true" size="large" />
+            </template>
+          </VxeGrid>
         </div>
       </div>
-
-      <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg p-3">
-        <Alert
-          v-if="error"
-          class="mb-3"
-          :message="error"
-          type="error"
-          show-icon
-        />
-        <Spin :spinning="loading">
-          <Table
-            :columns="columns"
-            :data-source="rows"
-            :loading="loading"
-            :pagination="{
-              current: page.pageNum,
-              pageSize: page.pageSize,
-              total: page.total,
-              showSizeChanger: true,
-              showTotal: (total: number) => `共 ${total} 条`,
-            }"
-            :row-selection="{
-              selectedRowKeys: selectedKeys,
-              onChange: handleSelectionChange,
-            }"
-            row-key="id"
-            size="small"
-            @change="handleTableChange"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'name'">
-                <div class="font-medium">{{ record.name }}</div>
-                <div class="text-muted-foreground text-xs">
-                  {{ record.code }}
-                </div>
-              </template>
-              <template v-else-if="column.key === 'fileSize'">
-                {{ formatFileSize(record.fileSize) }}
-              </template>
-              <template v-else-if="column.key === 'categoryName'">
-                {{ record.categoryName || '-' }}
-              </template>
-              <template v-else-if="column.key === 'ownerName'">
-                {{ record.ownerName || record.ownerId }}
-              </template>
-              <template v-else-if="column.key === 'deletedByName'">
-                {{ record.deletedByName || '-' }}
-              </template>
-              <template v-else-if="column.key === 'deletedTime'">
-                {{ formatTime(record.deletedTime) }}
-              </template>
-              <template v-else-if="column.key === 'action'">
-                <Space size="small">
-                  <Button
-                    v-if="canPreview"
-                    size="small"
-                    type="link"
-                    @click="previewDocument = record"
-                    >预览</Button
-                  >
-                  <Button
-                    v-if="canDownload"
-                    size="small"
-                    type="link"
-                    @click="handleDownload(record)"
-                    >下载</Button
-                  >
-                  <Button
-                    v-if="canRestore"
-                    size="small"
-                    type="link"
-                    @click="handleRestore(record)"
-                    >恢复</Button
-                  >
-                  <Popconfirm
-                    v-if="canPurge"
-                    title="彻底删除后不可恢复，确认继续？"
-                    @confirm="handlePurge(record)"
-                  >
-                    <Button danger size="small" type="link">彻底删除</Button>
-                  </Popconfirm>
-                </Space>
-              </template>
-            </template>
-          </Table>
-          <Empty
-            v-if="!loading && rows.length === 0"
-            description="回收站为空"
-          />
-        </Spin>
-      </div>
-    </div>
-
-    <Modal
-      :footer="null"
-      :open="Boolean(previewDocument)"
-      title="回收站文档预览"
-      width="1080px"
-      @cancel="previewDocument = null"
-    >
-      <OfficePreview
-        v-if="previewDocument"
-        :document-id="previewDocument.id"
-        :file-name="
-          documentDownloadName(previewDocument.name, previewDocument.fileSuffix)
-        "
-        :file-size="previewDocument.fileSize"
-        :file-suffix="previewDocument.fileSuffix"
-        recycled
-      />
-    </Modal>
+    </Spin>
+    <RecyclePreviewModal />
   </Page>
 </template>

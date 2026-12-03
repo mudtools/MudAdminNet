@@ -24,6 +24,7 @@ public sealed partial class AiRuntimeInfoProvider(
     IAiAgentRuntimeReader agentReader,
     IAiUserPreferenceStore preferenceStore,
     ICurrentUser currentUser,
+    ICurrentClientDomain clientDomain,
     IOptionsMonitor<AiOptions> options,
     AiToolCatalog toolCatalog,
     ILogger<AiRuntimeInfoProvider> logger) : IAiRuntimeInfoProvider
@@ -46,7 +47,8 @@ public sealed partial class AiRuntimeInfoProvider(
 
             try
             {
-                agents = await agentReader.ListPublishedAsync(ct);
+                // 适用端过滤：业务端/APP 不得看到治理类智能体；域缺失按 admin 处理（保守口径）
+                agents = await agentReader.ListPublishedAsync(await clientDomain.GetDomainAsync(ct), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -64,11 +66,20 @@ public sealed partial class AiRuntimeInfoProvider(
 
         var attachment = settings.Attachment;
         var consented = await ResolveAttachmentConsentAsync(attachment, ct);
+        var defaultModelKey = defaultAgent?.Config.ModelKey ?? models.FirstOrDefault(model => model.IsDefault)?.ModelKey;
+        // 与 MafAiChatClient 同口径：模型级 max_context_messages 只收紧编排预算
+        var maxMessages = defaultAgent?.Config.Orchestration.MaxMessages ?? settings.MaxMessages;
+        var defaultModel = models.FirstOrDefault(model =>
+            string.Equals(model.ModelKey, defaultModelKey, StringComparison.Ordinal));
+        if (defaultModel is { MaxContextMessages: > 0 })
+        {
+            maxMessages = Math.Min(maxMessages, defaultModel.MaxContextMessages);
+        }
 
         return new AiRuntimeInfo(
             settings.Enabled && models.Count > 0,
-            defaultAgent?.Config.ModelKey ?? models.FirstOrDefault(model => model.IsDefault)?.ModelKey,
-            defaultAgent?.Config.Orchestration.MaxMessages ?? settings.MaxMessages,
+            defaultModelKey,
+            maxMessages,
             settings.SessionTtlMinutes,
             tools,
             models.Select(model => new AiModelOption(model.ModelKey, model.DisplayName, model.Provider,

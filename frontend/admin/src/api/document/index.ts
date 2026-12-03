@@ -1,4 +1,8 @@
 import type { PageResult } from '@/api/common';
+import type {
+  ResourceGrantConfig,
+  SaveResourceGrantsPayload,
+} from '@/api/security/resource-grant';
 
 import type {
   DocumentBatchMovePayload,
@@ -7,10 +11,9 @@ import type {
   DocumentCategoryReportItem,
   DocumentCategoryUpdatePayload,
   DocumentItem,
+  DocumentKnowledgeImportPayload,
   DocumentListQuery,
-  DocumentPermission,
   DocumentPermissionQuery,
-  DocumentPermissionSavePayload,
   DocumentPublicContentPayload,
   DocumentPublicResolvePayload,
   DocumentPublicShare,
@@ -49,6 +52,11 @@ export function documentList(params?: DocumentListQuery) {
   });
 }
 
+/**
+ * 写接口不使用 *WithMsg 变体：那会让 HTTP 层自动弹出后端 msg（多数是"操作成功"），
+ * 与页面按业务结果给出的提示（如批量操作的"成功 N 个、失败 M 个"）重复，
+ * 因此文档模块的成功提示统一由调用方负责。
+ */
 export function documentUpload(payload: DocumentUploadPayload) {
   const formData = new FormData();
   const fileName =
@@ -61,42 +69,34 @@ export function documentUpload(payload: DocumentUploadPayload) {
   for (const tagId of payload.tagIds) {
     formData.append('tagIds', tagId);
   }
-  return runtime.http.postWithMsg<string>(`${Api.root}/upload`, formData, {
+  return runtime.http.post<string>(`${Api.root}/upload`, formData, {
     headers: { 'Content-Type': ContentTypeEnum.FORM_DATA },
     timeout: 5 * 60 * 1000,
   });
 }
 
 export function documentUpdate(id: string, payload: DocumentUpdatePayload) {
-  return runtime.http.putWithMsg<void>(`${Api.root}/${id}`, payload);
+  return runtime.http.put<void>(`${Api.root}/${id}`, payload);
 }
 
 export function documentPublish(id: string, version: number) {
-  return runtime.http.postWithMsg<void>(
-    `${Api.root}/${id}/publish`,
-    undefined,
-    {
-      params: { version },
-    },
-  );
+  return runtime.http.post<void>(`${Api.root}/${id}/publish`, undefined, {
+    params: { version },
+  });
 }
 
 export function documentArchive(id: string, version: number, archived = true) {
-  return runtime.http.postWithMsg<void>(
-    `${Api.root}/${id}/archive`,
-    undefined,
-    {
-      params: { archived, version },
-    },
-  );
+  return runtime.http.post<void>(`${Api.root}/${id}/archive`, undefined, {
+    params: { archived, version },
+  });
 }
 
 export function documentRemove(ids: string[]) {
-  return runtime.http.deleteWithMsg<void>(`${Api.root}/${ids.join(',')}`);
+  return runtime.http.delete<void>(`${Api.root}/${ids.join(',')}`);
 }
 
 export function documentBatchMove(payload: DocumentBatchMovePayload) {
-  return runtime.http.postWithMsg<void>(`${Api.root}/batch/move`, payload);
+  return runtime.http.post<void>(`${Api.root}/batch/move`, payload);
 }
 
 export function documentPreview(id: string) {
@@ -123,18 +123,18 @@ export function documentCategoryTree() {
 }
 
 export function documentCategoryCreate(payload: DocumentCategoryPayload) {
-  return runtime.http.postWithMsg<string>(`${Api.root}/category`, payload);
+  return runtime.http.post<string>(`${Api.root}/category`, payload);
 }
 
 export function documentCategoryUpdate(
   id: string,
   payload: DocumentCategoryUpdatePayload,
 ) {
-  return runtime.http.putWithMsg<void>(`${Api.root}/category/${id}`, payload);
+  return runtime.http.put<void>(`${Api.root}/category/${id}`, payload);
 }
 
 export function documentCategoryRemove(id: string) {
-  return runtime.http.deleteWithMsg<void>(`${Api.root}/category/${id}`);
+  return runtime.http.delete<void>(`${Api.root}/category/${id}`);
 }
 
 export function documentTagList(params?: DocumentTagQuery) {
@@ -144,18 +144,18 @@ export function documentTagList(params?: DocumentTagQuery) {
 }
 
 export function documentTagCreate(payload: DocumentTagPayload) {
-  return runtime.http.postWithMsg<string>(`${Api.root}/tag`, payload);
+  return runtime.http.post<string>(`${Api.root}/tag`, payload);
 }
 
 export function documentTagUpdate(
   id: string,
   payload: DocumentTagUpdatePayload,
 ) {
-  return runtime.http.putWithMsg<void>(`${Api.root}/tag/${id}`, payload);
+  return runtime.http.put<void>(`${Api.root}/tag/${id}`, payload);
 }
 
 export function documentTagRemove(id: string) {
-  return runtime.http.deleteWithMsg<void>(`${Api.root}/tag/${id}`);
+  return runtime.http.delete<void>(`${Api.root}/tag/${id}`);
 }
 
 export function documentRecycleList(params?: DocumentRecycleQuery) {
@@ -166,11 +166,11 @@ export function documentRecycleList(params?: DocumentRecycleQuery) {
 }
 
 export function documentRecycleRestore(ids: string[]) {
-  return runtime.http.postWithMsg<void>(`${Api.root}/recycle/restore`, { ids });
+  return runtime.http.post<void>(`${Api.root}/recycle/restore`, { ids });
 }
 
 export function documentRecyclePurge(ids: string[]) {
-  return runtime.http.deleteWithMsg<void>(`${Api.root}/recycle/purge`, { ids });
+  return runtime.http.delete<void>(`${Api.root}/recycle/purge`, { ids });
 }
 
 export function documentRecyclePreview(id: string) {
@@ -194,20 +194,15 @@ export function documentPermissionList(params?: DocumentPermissionQuery) {
   );
 }
 
-export function documentPermissions(id: string) {
-  return runtime.http.get<DocumentPermission[]>(
-    `${Api.root}/${id}/permissions`,
-  );
+export function documentGrants(id: string) {
+  return runtime.http.get<ResourceGrantConfig>(`${Api.root}/${id}/grants`);
 }
 
-export function documentSetPermissions(
+export function documentSaveGrants(
   id: string,
-  payload: DocumentPermissionSavePayload,
+  payload: SaveResourceGrantsPayload,
 ) {
-  return runtime.http.putWithMsg<void>(
-    `${Api.root}/${id}/permissions`,
-    payload,
-  );
+  return runtime.http.put<number>(`${Api.root}/${id}/grants`, payload);
 }
 
 export function documentShareList(params?: DocumentShareQuery) {
@@ -217,24 +212,20 @@ export function documentShareList(params?: DocumentShareQuery) {
 }
 
 export function documentShareCreate(payload: DocumentShareCreatePayload) {
-  return runtime.http.postWithMsg<string>(`${Api.root}/share`, {
+  return runtime.http.post<string>(`${Api.root}/share`, {
     ...payload,
     maxVisit: payload.maxVisit == null ? null : String(payload.maxVisit),
   });
 }
 
 export function documentShareCancel(id: string, version: number) {
-  return runtime.http.putWithMsg<void>(
-    `${Api.root}/share/${id}/cancel`,
-    undefined,
-    {
-      params: { version },
-    },
-  );
+  return runtime.http.put<void>(`${Api.root}/share/${id}/cancel`, undefined, {
+    params: { version },
+  });
 }
 
 export function documentShareRemove(id: string) {
-  return runtime.http.deleteWithMsg<void>(`${Api.root}/share/${id}`);
+  return runtime.http.delete<void>(`${Api.root}/share/${id}`);
 }
 
 export function documentPublicShareResolve(
@@ -267,6 +258,16 @@ export function documentPublicShareContent(
       skipUnauthorizedHandler: true,
       withToken: false,
     },
+  );
+}
+
+export function documentKnowledgeImport(
+  id: string,
+  payload: DocumentKnowledgeImportPayload,
+) {
+  return runtime.http.post<string>(
+    `${Api.root}/${id}/knowledge-import`,
+    payload,
   );
 }
 

@@ -1,5 +1,3 @@
-using FreeSql;
-
 using Mediator;
 
 using Microsoft.Extensions.Logging;
@@ -11,7 +9,6 @@ using MudAdmin.Api.Contracts.Dtos;
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -27,7 +24,7 @@ namespace MudAdmin.Identity;
 /// </summary>
 public sealed partial class PasswordAuthStrategy : IAuthStrategy
 {
-    private readonly IFreeSql _fsql;
+    private readonly ILoginUserStore _loginUsers;
     private readonly ILoginUserBuilder _loginUserBuilder;
     private readonly LoginTokenIssuer _tokenIssuer;
     private readonly ICacheStore _cache;
@@ -41,7 +38,7 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
     private readonly PasswordLockPolicy _lockPolicy;
 
     public PasswordAuthStrategy(
-        IFreeSql fsql,
+        ILoginUserStore loginUsers,
         ILoginUserBuilder loginUserBuilder,
         LoginTokenIssuer tokenIssuer,
         ICacheStore cache,
@@ -54,7 +51,7 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
         ISysConfigRepository configRepository,
         PasswordLockPolicy lockPolicy)
     {
-        _fsql = fsql;
+        _loginUsers = loginUsers;
         _loginUserBuilder = loginUserBuilder;
         _tokenIssuer = tokenIssuer;
         _cache = cache;
@@ -99,7 +96,7 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
         // 2) 用户查询（全局过滤器已排除 del_flag='1'）
         var user = string.IsNullOrEmpty(username)
             ? null
-            : await _fsql.Select<SysUser>().Where(a => a.UserName == username).FirstAsync(ct);
+            : await _loginUsers.FindByUserNameAsync(username, ct);
         if (user is null)
         {
             throw new UserException("用户不存在/密码错误");
@@ -124,7 +121,7 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
         // 5) 装配 LoginUser + 签发令牌（走统一漏斗：会话写入 + 登录欢迎票据在同一处完成）
         var loginUser = await _loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? _options.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
-        await LoginRecordWriter.RecordAsync(_fsql, user, _clientInfo.Ip, _logger, ct);
+        await LoginRecordWriter.RecordAsync(_loginUsers, user, _clientInfo.Ip, _logger, ct);
 
         return await _tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct);
     }

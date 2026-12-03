@@ -7,29 +7,39 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Push;
 using MudAdmin.Application.Ai;
+using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Controllers.Ai;
 
 /// <summary>
-/// AI 助手控制器（docs v2.0 §5.3.3）：原 /snail-ai 前缀是 Java 侧车遗留标识，.NET 栈内统一为 /ai。
+/// AI 对话控制器（docs v2.0 §5.3.3）：原 /snail-ai 前缀是 Java 侧车遗留标识，.NET 栈内统一为 /ai。
 /// 未启用时 /ai/chat 返回明确业务错误，/ai/config 供前端决定展示对话区还是配置引导态。
-/// 权限统一 ai:chat:use（原为仅登录），会话按用户隔离（键见 AiSessionKeys）。
+/// 权限统一 ai:chat:use，会话按用户隔离（键见 AiSessionKeys）。
+/// <para>
+/// [ClientAccess("admin,biz","pc,app")]：对话是业务普惠入口，三端共用；
+/// 治理端点（/ai/model、/ai/agent 等）保持默认 admin/pc，不在此控制器内。
+/// 客户端种子 access_path 必须同步放行这些路径，否则会在中间件被二次拦截。
+/// </para>
 /// [SkipXss]：聊天内容可能包含代码片段，不能被 HTML 清洗改写。
 /// </summary>
 [ApiController]
 [Route("ai")]
 [Authorize]
+[ClientAccess("admin,biz", "pc,app")]
 [SkipXss]
 [RequirePermission("ai:chat:use")]
 public sealed partial class AiChatController(
     IAiChatClient chatClient,
     IAiChatStreamClient streamClient,
     IAiRuntimeInfoProvider runtimeInfo,
+    IOptions<AiOptions> aiOptions,
     IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> jsonOptions,
     ILogger<AiChatController> logger,
     IMediator mediator) : ControllerBase
@@ -41,6 +51,40 @@ public sealed partial class AiChatController(
     [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
     public async Task<R<AiChatReply>> Chat([FromBody] AiChatRequest body, CancellationToken ct)
         => R.Ok(await chatClient.ChatAsync(body, ct));
+
+    /// <summary>
+    /// 对话附件上传（POST /ai/attachment；multipart，字段名 file）。
+    /// 与 <c>/resource/oss/upload</c> 的区别：后者要求 <c>system:oss:upload</c>（文件管理权限），
+    /// 业务用户通常不具备且不应为其开文件管理权限。此处只要求登录 + <c>ai:chat:use</c>，
+    /// 附件仍落 <c>sys_oss</c>，归属由 create_by 记录、发送时由加载器二次校验。
+    /// 反向索引：与 <c>WorkflowFormUploadController</c> 的表单附件同一范式。
+    /// </summary>
+    [HttpPost("attachment")]
+    [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
+    [OperLog("AI 对话", BusinessType.Insert, Action = "上传对话附件", Target = "AI 附件",
+        IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<SysOssUploadVo>> UploadAttachment([FromForm] IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new ServiceException("上传文件不能为空");
+        }
+
+        // 与发送时的加载器同口径提前拒绝：关闭附件功能或超限时不再白占 OSS
+        var attachment = aiOptions.Value.Attachment;
+        if (!attachment.Enabled)
+        {
+            throw new ServiceException("AI 附件功能未启用");
+        }
+        if (file.Length > attachment.MaxBytes)
+        {
+            throw new ServiceException($"单个附件不能超过 {attachment.MaxBytes / (1024 * 1024)}MB");
+        }
+
+        await using var stream = file.OpenReadStream();
+        return R.Ok(await mediator.Send(
+            new UploadSysOssStreamCommand(file.FileName, file.ContentType, file.Length, stream), ct));
+    }
 
     /// <summary>
     /// 流式对话（POST /ai/chat/stream，text/event-stream）：
@@ -121,7 +165,7 @@ public sealed partial class AiChatController(
     }
 
     /// <summary>AI 能力信息（GET /ai/config；前端据此决定是否展示对话区）</summary>
-    [OperLog("AI 助手", BusinessType.Query, Action = "查询 AI 能力", Target = "AI 助手",
+    [OperLog("AI 对话", BusinessType.Query, Action = "查询 AI 能力", Target = "AI 对话",
         IsSaveResponseData = false)]
     [HttpGet("config")]
     public async Task<R<AiRuntimeInfo>> Config(CancellationToken ct)
@@ -144,7 +188,7 @@ public sealed partial class AiChatController(
     /// </summary>
     [HttpPost("consent")]
     [RepeatSubmit]
-    [OperLog("AI 助手", BusinessType.Insert, Action = "确认附件使用条款", Target = "AI 助手")]
+    [OperLog("AI 对话", BusinessType.Insert, Action = "确认附件使用条款", Target = "AI 对话")]
     public async Task<R<object?>> GrantConsent(CancellationToken ct)
     {
         await mediator.Send(new SetAiAttachmentConsentCommand(true), ct);
@@ -153,7 +197,7 @@ public sealed partial class AiChatController(
 
     /// <summary>撤回附件使用同意（DELETE /ai/consent；撤回后再次发送附件需重新确认）</summary>
     [HttpDelete("consent")]
-    [OperLog("AI 助手", BusinessType.Delete, Action = "撤回附件使用同意", Target = "AI 助手")]
+    [OperLog("AI 对话", BusinessType.Delete, Action = "撤回附件使用同意", Target = "AI 对话")]
     public async Task<R<object?>> RevokeConsent(CancellationToken ct)
     {
         await mediator.Send(new SetAiAttachmentConsentCommand(false), ct);

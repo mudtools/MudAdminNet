@@ -95,6 +95,10 @@ export interface DocumentBatchMovePayload {
   ids: string[];
 }
 
+export interface DocumentKnowledgeImportPayload {
+  knowledgeIds: string[];
+}
+
 export interface DocumentCategoryPayload {
   code: string;
   color?: null | string;
@@ -126,34 +130,6 @@ export interface DocumentTagQuery extends PageQuery {
 export interface DocumentRecycleQuery extends PageQuery {
   categoryId?: string;
   keyword?: string;
-}
-
-export interface DocumentPermission {
-  canDelete: boolean;
-  canDownload: boolean;
-  canEdit: boolean;
-  canShare: boolean;
-  canView: boolean;
-  documentId: string;
-  id: string;
-  subjectId: string;
-  subjectName?: null | string;
-  subjectType: DocumentSubjectType;
-}
-
-export interface DocumentPermissionInput {
-  canDelete: boolean;
-  canDownload: boolean;
-  canEdit: boolean;
-  canShare: boolean;
-  canView: boolean;
-  subjectId: string;
-  subjectType: DocumentSubjectType;
-}
-
-export interface DocumentPermissionSavePayload {
-  permissions: DocumentPermissionInput[];
-  version: number;
 }
 
 export interface DocumentPermissionQuery extends PageQuery {

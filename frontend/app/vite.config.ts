@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 
 import Vue from '@vitejs/plugin-vue';
 import { defineConfig, loadEnv } from 'vite';
+
+const { version } = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8'),
+) as { version: string };
 
 export function isNativeBuild(mode: string) {
   return mode === 'native';
@@ -26,6 +31,10 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
       outDir: nativeBuild ? 'dist/app' : 'dist',
       target: 'es2020',
+    },
+    // 版本号唯一来源为 package.json；不使用 .env 里的版本副本
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(version),
     },
     plugins: [Vue()],
     resolve: {

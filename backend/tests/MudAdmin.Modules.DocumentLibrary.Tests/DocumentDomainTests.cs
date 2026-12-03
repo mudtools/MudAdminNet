@@ -1,4 +1,5 @@
 using MudAdmin.Identity.Security;
+using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -101,21 +102,19 @@ public sealed class DocumentDomainTests
     }
 
     [Fact]
-    public void ACL动作应相互独立且非法主体必须拒绝()
+    public void 文档动作位映射应把发布归档归入编辑()
     {
-        var permission = DocumentPermission.Create(1, DocumentPermissionSubjects.User, 2,
-            canView: true, canDownload: false, canEdit: true, canDelete: false, canShare: true);
-
-        Assert.True(permission.Allows(DocumentActions.View));
-        Assert.False(permission.Allows(DocumentActions.Download));
-        Assert.True(permission.Allows(DocumentActions.Edit));
-        Assert.False(permission.Allows(DocumentActions.Delete));
-        Assert.True(permission.Allows(DocumentActions.Share));
-        Assert.False(permission.Allows(DocumentActions.Publish));
-        Assert.Throws<DomainException>(() => DocumentPermission.Create(1, "Group", 2,
-            true, true, true, true, true));
-        Assert.Throws<DomainException>(() => DocumentPermission.Create(1, DocumentPermissionSubjects.User, 0,
-            true, true, true, true, true));
+        Assert.Equal(DocumentResourceAccess.ViewBit, DocumentResourceAccess.ToActionBit(DocumentActions.View));
+        Assert.Equal(DocumentResourceAccess.DownloadBit, DocumentResourceAccess.ToActionBit(DocumentActions.Download));
+        Assert.Equal(DocumentResourceAccess.EditBit, DocumentResourceAccess.ToActionBit(DocumentActions.Edit));
+        Assert.Equal(DocumentResourceAccess.EditBit, DocumentResourceAccess.ToActionBit(DocumentActions.Publish));
+        Assert.Equal(DocumentResourceAccess.EditBit, DocumentResourceAccess.ToActionBit(DocumentActions.Archive));
+        Assert.Equal(DocumentResourceAccess.DeleteBit, DocumentResourceAccess.ToActionBit(DocumentActions.Delete));
+        Assert.Equal(DocumentResourceAccess.ShareBit, DocumentResourceAccess.ToActionBit(DocumentActions.Share));
+        Assert.Equal(0, DocumentResourceAccess.ToActionBit("Unknown"));
+        Assert.True(DocumentResourceAccess.IsReadAction(DocumentActions.View));
+        Assert.True(DocumentResourceAccess.IsReadAction(DocumentActions.Download));
+        Assert.False(DocumentResourceAccess.IsReadAction(DocumentActions.Edit));
     }
 
     [Fact]

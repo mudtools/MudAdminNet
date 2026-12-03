@@ -5,9 +5,9 @@ namespace MudAdmin.Modules.DocumentLibrary.Persistence;
 
 public sealed class DocumentLibraryEntityMappings : IEntityMappingContributor
 {
-    public void Configure(IFreeSql fsql)
+    public void Configure(IEntityMappingContext mappings)
     {
-        EntityMappings.Map<Document>(fsql, "document", ["DomainEvents"], a =>
+        mappings.Map<Document>("document", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(255).Position(2);
@@ -37,7 +37,7 @@ public sealed class DocumentLibraryEntityMappings : IEntityMappingContributor
             a.Index("idx_document_status", "status");
         });
 
-        EntityMappings.Map<DocumentCategory>(fsql, "document_category", ["DomainEvents"], a =>
+        mappings.Map<DocumentCategory>("document_category", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(2);
@@ -58,7 +58,7 @@ public sealed class DocumentLibraryEntityMappings : IEntityMappingContributor
             a.Index("idx_document_category_parent", "parent_id");
         });
 
-        EntityMappings.Map<DocumentTag>(fsql, "document_tag", ["DomainEvents"], a =>
+        mappings.Map<DocumentTag>("document_tag", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(50).Position(2);
@@ -71,33 +71,14 @@ public sealed class DocumentLibraryEntityMappings : IEntityMappingContributor
             a.Index("uk_document_tag_name", "name", true);
         });
 
-        EntityMappings.Map<DocumentTagBinding>(fsql, "document_tag_binding", ["DomainEvents"], a =>
+        mappings.Map<DocumentTagBinding>("document_tag_binding", ["DomainEvents"], a =>
         {
             a.Property(p => p.DocumentId).Name("document_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.TagId).Name("tag_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(2);
             a.Index("uk_document_tag_binding", "document_id,tag_id", true);
         });
 
-        EntityMappings.Map<DocumentPermission>(fsql, "document_permission", ["DomainEvents"], a =>
-        {
-            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
-            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
-            a.Property(p => p.SubjectType).Name("subject_type").IsNullable(false).StringLength(16).Position(3);
-            a.Property(p => p.SubjectId).Name("subject_id").IsNullable(false).Position(4);
-            a.Property(p => p.CanView).Name("can_view").IsNullable(false).Position(5);
-            a.Property(p => p.CanDownload).Name("can_download").IsNullable(false).Position(6);
-            a.Property(p => p.CanEdit).Name("can_edit").IsNullable(false).Position(7);
-            a.Property(p => p.CanDelete).Name("can_delete").IsNullable(false).Position(8);
-            a.Property(p => p.CanShare).Name("can_share").IsNullable(false).Position(9);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
-            a.Index("uk_document_permission_subject", "document_id,subject_type,subject_id", true);
-        });
-
-        EntityMappings.Map<DocumentShare>(fsql, "document_share", ["DomainEvents", "IsCancelled", "IsExhausted"], a =>
+        mappings.Map<DocumentShare>("document_share", ["DomainEvents", "IsCancelled", "IsExhausted"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
@@ -119,7 +100,7 @@ public sealed class DocumentLibraryEntityMappings : IEntityMappingContributor
             a.Index("idx_document_share_document", "document_id");
         });
 
-        EntityMappings.Map<DocumentAccessLog>(fsql, "document_access_log", ["DomainEvents"], a =>
+        mappings.Map<DocumentAccessLog>("document_access_log", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);

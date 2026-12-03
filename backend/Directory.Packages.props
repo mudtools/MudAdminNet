@@ -14,7 +14,6 @@
   <ItemGroup>
     <PackageVersion Include="FreeSql" Version="3.5.312" />
     <PackageVersion Include="FreeSql.DbContext" Version="3.5.312" />
-    <PackageVersion Include="FreeSql.Repository" Version="3.5.312" />
     <PackageVersion Include="FreeSql.Provider.MySqlConnector" Version="3.5.312" />
     <PackageVersion Include="FreeSql.Provider.SqlServer" Version="3.5.312" />
     <PackageVersion Include="FreeSql.Provider.PostgreSQL" Version="3.5.312" />

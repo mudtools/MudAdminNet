@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
 using MudAdmin.SharedKernel.Domain;
@@ -226,17 +227,17 @@ public sealed class DocumentController(IMediator mediator, IHttpContextAccessor 
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetPermissionPageQuery(query), ct));
 
-    [HttpGet("{id:long}/permissions")]
+    [HttpGet("{id:long}/grants")]
     [RequirePermission("document:permission:set")]
-    [OperLog("查询文档 ACL", BusinessType.Query, Action = "查询", Target = "文档授权")]
-    public async Task<R<IReadOnlyList<DocumentPermissionVo>>> Permissions(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetDocumentPermissionsQuery(id), ct));
+    [OperLog("查询文档授权", BusinessType.Query, Action = "查询", Target = "文档授权")]
+    public async Task<R<ResourceGrantConfigVo>> Grants(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentGrantsQuery(id), ct));
 
-    [HttpPut("{id:long}/permissions")]
+    [HttpPut("{id:long}/grants")]
     [RequirePermission("document:permission:set")]
-    [OperLog("设置文档 ACL", BusinessType.Update, Action = "授权", Target = "文档授权")]
-    public async Task<R<long>> SetPermissions(long id, [FromBody] SetDocumentPermissionsBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new SetDocumentPermissionsCommand(id, body), ct));
+    [OperLog("设置文档授权", BusinessType.Update, Action = "授权", Target = "文档授权")]
+    public async Task<R<long>> SaveGrants(long id, [FromBody] SaveResourceGrantsBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new SaveDocumentGrantsCommand(id, body), ct));
 
     [HttpGet("share/list")]
     [RequirePermission("document:share:list")]

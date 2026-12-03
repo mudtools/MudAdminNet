@@ -9,6 +9,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Platform.Scheduling;
@@ -94,7 +95,7 @@ public sealed class MudAdminJobTests : IDisposable
     {
         var recording = logger ?? new RecordingLogger();
         return new(recording, new ExponentialBackoffJobRetryPolicy(),
-            new SysJobLogWriter(fsql ?? _fsql, new WriterLogger(recording)), core);
+            new SysJobLogWriter(new MonitorLogStore(fsql ?? _fsql), new WriterLogger(recording)), core);
     }
 
     [Fact]
@@ -160,7 +161,7 @@ public sealed class MudAdminJobTests : IDisposable
         policy.ExecuteAsync(Arg.Any<Func<CancellationToken, Task<JobExecutionResult>>>(),
                 Arg.Any<int>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
             .Returns(JobExecutionResult.Success());
-        var job = new TestJob(new RecordingLogger(), policy, new SysJobLogWriter(_fsql, Microsoft.Extensions.Logging.Abstractions.NullLogger<SysJobLogWriter>.Instance),
+        var job = new TestJob(new RecordingLogger(), policy, new SysJobLogWriter(new MonitorLogStore(_fsql), Microsoft.Extensions.Logging.Abstractions.NullLogger<SysJobLogWriter>.Instance),
             (_, _) => Task.FromResult(JobExecutionResult.Success()));
 
         await job.Execute(Context(data));

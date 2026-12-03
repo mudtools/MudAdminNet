@@ -32,6 +32,21 @@ const statusOptions = [
   { label: '停用', value: '1' },
 ];
 
+/** 适用端展示名（与后端 admin/biz/app 对齐） */
+const DOMAIN_LABELS: Record<string, string> = {
+  admin: '管理端',
+  app: '移动端',
+  biz: '业务端',
+};
+
+function domainLabels(value?: null | string) {
+  const items = (value ?? 'admin')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return items.map((item) => DOMAIN_LABELS[item] ?? item);
+}
+
 const columns: VxeGridProps['columns'] = [
   { field: 'agentKey', minWidth: 180, title: '智能体标识' },
   { field: 'name', minWidth: 160, title: '名称' },
@@ -47,6 +62,13 @@ const columns: VxeGridProps['columns'] = [
     slots: { default: 'status' },
     title: '状态',
     width: 100,
+  },
+  {
+    align: 'center',
+    field: 'visibleDomains',
+    slots: { default: 'domains' },
+    title: '适用端',
+    width: 160,
   },
   {
     align: 'center',
@@ -166,6 +188,8 @@ async function handleToggleStatus(row: AiAgent) {
     description: agent.description ?? null,
     status: agent.status === '0' ? '1' : '0',
     version: agent.version,
+    // 资产级字段必须原样回传，否则更新会按"保持不变"处理（本字段不传即不改，仍显式带回更清晰）
+    visibleDomains: agent.visibleDomains ?? 'admin',
   });
   await reload();
 }
@@ -234,6 +258,17 @@ async function handleToggleStatus(row: AiAgent) {
               <Tag :color="row.status === '0' ? 'green' : 'default'">
                 {{ row.status === '0' ? '启用' : '停用' }}
               </Tag>
+            </template>
+            <template #domains="{ row }">
+              <Space :size="4" wrap>
+                <Tag
+                  v-for="domain in domainLabels(row.visibleDomains)"
+                  :key="domain"
+                  color="blue"
+                >
+                  {{ domain }}
+                </Tag>
+              </Space>
             </template>
             <template #published="{ row }">
               <span v-if="row.publishedVersionNo"

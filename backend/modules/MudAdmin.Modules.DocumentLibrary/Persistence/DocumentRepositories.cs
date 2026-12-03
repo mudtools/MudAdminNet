@@ -11,7 +11,7 @@ namespace MudAdmin.Modules.DocumentLibrary.Persistence;
 public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
     ITransactionState transactionState) : IDocumentRepository
 {
-    public Task<Document?> GetAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
+    public Task<Document> GetAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
     {
         var select = fsql.Select<Document>().Where(a => a.Id == id);
         if (!includeDeleted)
@@ -21,7 +21,7 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
         return select.FirstAsync(ct);
     }
 
-    public async Task<Document?> GetForUpdateAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
+    public async Task<Document> GetForUpdateAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
     {
         if (!transactionState.IsActive)
         {
@@ -41,7 +41,7 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
         return await select.ForUpdate().FirstAsync(ct);
     }
 
-    public Task<Document?> GetAsync(long id, CancellationToken ct) => GetAsync(id, false, ct);
+    public Task<Document> GetAsync(long id, CancellationToken ct) => GetAsync(id, false, ct);
 
     public async Task AddAsync(Document document, CancellationToken ct = default)
     {
@@ -86,20 +86,6 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
         await fsql.Insert(rows).ExecuteAffrowsAsync(ct);
     }
 
-    public async Task ReplacePermissionsAsync(Document document, IReadOnlyList<DocumentPermission> permissions,
-        DateTime nowUtc, CancellationToken ct = default)
-    {
-        if (!await UpdateAsync(document, nowUtc, ct))
-        {
-            throw new ConcurrencyConflictException();
-        }
-        await fsql.Delete<DocumentPermission>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
-        if (permissions.Count > 0)
-        {
-            await fsql.Insert(permissions.ToArray()).ExecuteAffrowsAsync(ct);
-        }
-    }
-
     public async Task<bool> PurgeAsync(Document document, CancellationToken ct = default)
     {
         var currentVersion = document.Version ?? 1;
@@ -110,7 +96,6 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
             return false;
         }
         await fsql.Delete<DocumentTagBinding>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<DocumentPermission>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         await fsql.Delete<DocumentShare>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         await fsql.Delete<DocumentAccessLog>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         document.MarkPurged();
@@ -197,8 +182,11 @@ public sealed class DocumentTagRepository(IFreeSql fsql, TimeProvider timeProvid
         return (rows, checked((int)total));
     }
 
-    public Task<DocumentTag?> GetAsync(long id, CancellationToken ct = default)
+    public Task<DocumentTag> GetAsync(long id, CancellationToken ct = default)
         => fsql.Select<DocumentTag>().Where(a => a.Id == id).FirstAsync(ct);
+
+    public Task<DocumentTag> GetByNameAsync(string name, CancellationToken ct = default)
+        => fsql.Select<DocumentTag>().Where(a => a.Name == name).FirstAsync(ct);
 
     public async Task AddAsync(DocumentTag tag, CancellationToken ct = default)
     {
@@ -229,10 +217,10 @@ public sealed class DocumentTagRepository(IFreeSql fsql, TimeProvider timeProvid
 
 public sealed class DocumentShareRepository(IFreeSql fsql, TimeProvider timeProvider) : IDocumentShareRepository
 {
-    public Task<DocumentShare?> GetAsync(long id, CancellationToken ct = default)
+    public Task<DocumentShare> GetAsync(long id, CancellationToken ct = default)
         => fsql.Select<DocumentShare>().Where(a => a.Id == id).FirstAsync(ct);
 
-    public Task<DocumentShare?> GetByCodeAsync(string code, CancellationToken ct = default)
+    public Task<DocumentShare> GetByCodeAsync(string code, CancellationToken ct = default)
         => fsql.Select<DocumentShare>().Where(a => a.ShareCode == code).FirstAsync(ct);
 
     public async Task AddAsync(DocumentShare share, CancellationToken ct = default)

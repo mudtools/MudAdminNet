@@ -71,7 +71,8 @@ public sealed class DocumentCategory : AuditableEntity, IAggregateRoot
     public static void ValidatePlacement(long categoryId, long parentId,
         IReadOnlyCollection<DocumentCategory> allCategories)
     {
-        if (parentId < 0 || categoryId == parentId)
+        // categoryId=0 表示"新建节点"：此时 parentId=0 是合法的根级分类。
+        if (parentId < 0 || (categoryId != 0 && categoryId == parentId))
         {
             throw new DomainException("分类父节点无效");
         }

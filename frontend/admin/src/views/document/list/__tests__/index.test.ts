@@ -3,6 +3,7 @@ import { h } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import documentKnowledgeModal from '../document-knowledge-modal.vue';
 import DocumentList from '../index.vue';
 
 const api = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const api = vi.hoisted(() => ({
   documentBatchMove: vi.fn(),
   documentCategoryTree: vi.fn(),
   documentDownload: vi.fn(),
+  documentKnowledgeImport: vi.fn(),
   documentList: vi.fn(),
   documentPublish: vi.fn(),
   documentRemove: vi.fn(),
@@ -20,10 +22,47 @@ const api = vi.hoisted(() => ({
   documentUpload: vi.fn(),
 }));
 
+const knowledgeApi = vi.hoisted(() => ({ aiKnowledgeList: vi.fn() }));
+
+const modals = vi.hoisted(() => ({
+  instances:
+    [] as import('../../__tests__/vben-modal-stub').VbenModalInstanceStub[],
+}));
+
 vi.mock('@/api/document', () => api);
+vi.mock('@/api/ai/knowledge', () => knowledgeApi);
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
 }));
+vi.mock('@/components/table', async () => {
+  const { h: render } = await import('vue');
+  return {
+    SearchForm: {
+      setup: (_: unknown, { slots, expose }: any) => {
+        expose({ getValues: () => ({}), resetFields: () => {} });
+        return () => render('div', slots.toolbar?.());
+      },
+    },
+  };
+});
+vi.mock('@/components/vxe-table', () => ({
+  resolveQueryFormValues: async () => ({}),
+  useTableQuery: (_ref: any, tableRef: any, onCompleted?: () => void) => ({
+    query: async () => {
+      await tableRef.value?.commitProxy('query');
+      onCompleted?.();
+    },
+    reload: async () => {
+      await tableRef.value?.commitProxy('reload');
+      onCompleted?.();
+    },
+  }),
+  withDefaultVxeGridOptions: (options: any) => options,
+}));
+vi.mock('vxe-table', async () => {
+  const { VxeGridStub } = await import('../../__tests__/vxe-grid-stub');
+  return { VxeGrid: VxeGridStub };
+});
 vi.mock('@/components/office-preview/index.vue', () => ({
   default: { name: 'OfficePreview', template: '<div />' },
 }));
@@ -158,14 +197,19 @@ vi.mock('antdv-next', async () => {
     },
   };
 });
-vi.mock('@/components', () => ({
-  Page: {
-    setup:
-      (_: unknown, { slots }: any) =>
-      () =>
-        h('main', slots.default?.()),
-  },
-}));
+vi.mock('@/components', async () => {
+  const { createVbenModalStub } =
+    await import('../../__tests__/vben-modal-stub');
+  return {
+    Page: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('main', slots.default?.()),
+    },
+    useVbenModal: createVbenModalStub(modals.instances),
+  };
+});
 
 const documentRow = {
   categoryId: '1',
@@ -186,9 +230,14 @@ const documentRow = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  modals.instances.length = 0;
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentList.mockResolvedValue({ rows: [documentRow], total: 1 });
   api.documentTagList.mockResolvedValue({ rows: [], total: 0 });
+  knowledgeApi.aiKnowledgeList.mockResolvedValue({
+    rows: [{ id: '77', name: '企业知识库', status: '0' }],
+    total: 1,
+  });
 });
 
 function findButton(wrapper: ReturnType<typeof mount>, text: string) {
@@ -197,6 +246,16 @@ function findButton(wrapper: ReturnType<typeof mount>, text: string) {
     throw new Error(`未找到按钮：${text}`);
   }
   return button;
+}
+
+function findModalApi(component: unknown) {
+  const instance = modals.instances.find(
+    (item) => item.options.connectedComponent === component,
+  );
+  if (!instance) {
+    throw new Error('未找到对应弹窗');
+  }
+  return instance.api;
 }
 
 describe('文档列表批量操作', () => {
@@ -215,6 +274,20 @@ describe('文档列表批量操作', () => {
       expect(findButton(wrapper, text).attributes('disabled')).toBeUndefined();
     }
     expect(wrapper.text()).toContain('已选 1 项');
+  });
+
+  it('导入知识库入口携带选中文档打开弹窗', async () => {
+    const wrapper = mount(DocumentList);
+    await flushPromises();
+
+    await findButton(wrapper, '导入知识库').trigger('click');
+    await flushPromises();
+
+    const modalApi = findModalApi(documentKnowledgeModal);
+    expect(modalApi.setData).toHaveBeenCalledWith({
+      documents: [documentRow],
+    });
+    expect(modalApi.open).toHaveBeenCalledTimes(1);
   });
 
   it('卡片展示文档已导入的知识库', async () => {

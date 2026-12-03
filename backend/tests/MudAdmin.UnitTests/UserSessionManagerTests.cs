@@ -14,6 +14,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
 using MudAdmin.Identity;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
@@ -63,7 +64,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
         _builder = Substitute.For<ILoginUserBuilder>();
         _bus = Substitute.For<IPubSubBus>();
         _devices = Substitute.For<IUserDeviceStore>();
-        _manager = new UserSessionManager(_cache, _tokens, _raw, _builder, _bus, _devices,
+        _manager = new UserSessionManager(_cache, _tokens, new LoginUserStore(_raw), _builder, _bus, _devices,
             NullLogger<UserSessionManager>.Instance);
 
         _raw.Insert(new List<SysUser>
@@ -142,7 +143,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
     public async Task 按用户刷新应保留令牌三元组并更新快照()
     {
         var original = await SaveSessionAsync("t1", 100);
-        _builder.BuildAsync(Arg.Any<SysUser>(), "c1", null, Arg.Any<CancellationToken>())
+        _builder.BuildAsync(Arg.Any<LoginAccount>(), "c1", null, Arg.Any<CancellationToken>())
             .Returns(new LoginUser { UserId = 100, MenuPermission = new HashSet<string> { "new:perm" } });
 
         await _manager.RefreshByUserAsync(100);
@@ -175,7 +176,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
         await _manager.RefreshByUserAsync(100);
 
         Assert.Null(await _tokens.LoadSessionAsync("t1"));
-        await _builder.DidNotReceive().BuildAsync(Arg.Any<SysUser>(), Arg.Any<string?>(), Arg.Any<string?>(),
+        await _builder.DidNotReceive().BuildAsync(Arg.Any<LoginAccount>(), Arg.Any<string?>(), Arg.Any<string?>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -196,10 +197,10 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
     {
         await SaveSessionAsync("t1", 100);
         await SaveSessionAsync("t2", 101);
-        _builder.BuildAsync(Arg.Any<SysUser>(), "c1", null, Arg.Any<CancellationToken>())
+        _builder.BuildAsync(Arg.Any<LoginAccount>(), "c1", null, Arg.Any<CancellationToken>())
             .Returns(call => new LoginUser
             {
-                UserId = call.Arg<SysUser>().UserId,
+                UserId = call.Arg<LoginAccount>().UserId,
                 MenuPermission = new HashSet<string> { "new:perm" }
             });
 

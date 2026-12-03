@@ -93,7 +93,8 @@ public sealed record AiPublishedAgent(
     string ConfigHash,
     AiAgentSnapshot Config,
     IReadOnlyList<long> KnowledgeIds,
-    IReadOnlyList<string>? McpServerIds = null)
+    IReadOnlyList<string>? McpServerIds = null,
+    IReadOnlySet<string>? VisibleDomains = null)
 {
     /// <summary>
     /// 运行时工具裁剪口径：工具名取快照，MCP 服务 ID 由关系表回填。
@@ -103,9 +104,31 @@ public sealed record AiPublishedAgent(
     {
         McpServerIds = McpServerIds is { Count: > 0 } ? McpServerIds : null
     };
+
+    /// <summary>
+    /// 当前端是否可用（<paramref name="domain"/> 为空按管理端处理）。
+    /// 与 <c>SysAiAgent.AllowsDomain</c> 同语义；此处不依赖 Domain 层故内置常量。
+    /// </summary>
+    public bool IsVisibleIn(string? domain)
+    {
+        var target = string.IsNullOrWhiteSpace(domain) ? AiAgentDomains.Admin : domain.Trim().ToLowerInvariant();
+        return VisibleDomains is { Count: > 0 } domains && domains.Contains(target);
+    }
 }
 
-/// <summary>已发布智能体与冻结快照的纯读端口。</summary>
+/// <summary>智能体适用端取值（与 <c>SysAiAgent.SupportedDomains</c> 保持一致）。</summary>
+public static class AiAgentDomains
+{
+    public const string Admin = "admin";
+    public const string Biz = "biz";
+    public const string App = "app";
+}
+
+/// <summary>
+/// 已发布智能体与冻结快照的纯读端口。
+/// 带 <c>domain</c> 的重载按适用端过滤：对话与运行时信息<b>必须</b>使用它，
+/// 不带 domain 的重载仅供治理侧全量读取（智能体配置页、版本对比）。
+/// </summary>
 public interface IAiAgentRuntimeReader
 {
     Task<AiPublishedAgent?> GetAsync(long agentId, CancellationToken ct = default);
@@ -113,6 +136,15 @@ public interface IAiAgentRuntimeReader
     Task<AiPublishedAgent?> GetByKeyAsync(string agentKey, CancellationToken ct = default);
 
     Task<IReadOnlyList<AiPublishedAgent>> ListPublishedAsync(CancellationToken ct = default);
+
+    /// <summary>按适用端读取（<paramref name="domain"/> 为空按管理端处理）</summary>
+    Task<AiPublishedAgent?> GetAsync(long agentId, string? domain, CancellationToken ct = default);
+
+    /// <summary>按适用端读取（<paramref name="domain"/> 为空按管理端处理）</summary>
+    Task<AiPublishedAgent?> GetByKeyAsync(string agentKey, string? domain, CancellationToken ct = default);
+
+    /// <summary>按适用端列出已发布智能体</summary>
+    Task<IReadOnlyList<AiPublishedAgent>> ListPublishedAsync(string? domain, CancellationToken ct = default);
 }
 
 /// <summary>内置智能体稳定标识。</summary>
@@ -143,7 +175,8 @@ public static class AiAgentConfigJson
 /// <summary>安装种子声明跨层传递用 DTO；内容在 InstallSeedData.cs 单一来源声明。</summary>
 public sealed record AiPromptSeed(long Id, string PromptKey, string Name, string Content, string? Remark = null);
 
-public sealed record AiAgentSeed(long Id, string AgentKey, string Name, string? Description, bool IsBuiltIn);
+public sealed record AiAgentSeed(long Id, string AgentKey, string Name, string? Description, bool IsBuiltIn,
+    string? VisibleDomains = null);
 
 public sealed record AiAgentVersionSeed(long Id, long AgentId, int VersionNo, AiAgentSnapshot Config);
 

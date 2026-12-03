@@ -1,8 +1,13 @@
 import { BIZ_NAMESPACE } from '@/config';
 import { initPreferences } from '@/core/preferences';
 import { unmountGlobalLoading } from '@mud/foundation';
+import { brandTokens } from '@mud/styles/theme';
 
 import { overridesPreferences } from './preferences';
+
+document
+  .querySelector('meta[name="theme-color"]')
+  ?.setAttribute('content', brandTokens.surface);
 
 async function initApplication() {
   await initPreferences({

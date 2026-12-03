@@ -40,19 +40,14 @@ export interface AiAgentOrchestrationConfig {
   maxMessages: number;
 }
 
-export interface AiAgentQuestionRecommend {
-  enabled: boolean;
-  prompt?: null | string;
-}
-
-/** 基础交互配置 */
-export interface AiAgentBasicConfig {
-  backgroundImg?: null | string;
-  commands?: null | string[];
-  openQuestions?: null | string[];
-  openScript?: null | string;
-  questionRecommend?: AiAgentQuestionRecommend | null;
-}
+/**
+ * 智能体基础交互配置与追问配置的唯一来源在 `@mud/contracts/ai`
+ * （对话页首屏卡片与服务端契约共用，禁止本地再声明一份）。
+ */
+export type {
+  AiAgentBasicConfig,
+  AiAgentQuestionRecommend,
+} from '@mud/contracts/ai';
 
 /** 智能体草稿配置（后端 AiAgentDraftConfig） */
 export interface AiAgentDraftConfig {
@@ -80,6 +75,8 @@ export interface AiAgent {
   status: string;
   updateTime?: string;
   version?: null | number;
+  /** 适用端（逗号分隔：admin/biz/app）；发布后仍可调整，立即影响对话页可见性 */
+  visibleDomains?: string;
 }
 
 /** 智能体版本视图（后端 SysAiAgentVersionVo） */
@@ -106,6 +103,8 @@ export interface AiAgentPayload {
   name?: string;
   status?: string;
   version?: null | number;
+  /** 适用端（逗号分隔：admin/biz/app） */
+  visibleDomains?: null | string;
 }
 
 /** 保存草稿入参：config 与后端 SysAiAgentDraftBo 对齐 */
@@ -120,6 +119,8 @@ export interface AiAgentDraftPayload {
   name?: string;
   status?: string;
   version?: null | number;
+  /** 适用端（逗号分隔：admin/biz/app；空值保持原值） */
+  visibleDomains?: null | string;
 }
 
 /** 草稿保存结果（后端 SysAiAgentDraftResult） */

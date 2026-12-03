@@ -1,4 +1,8 @@
 import type { ID, PageQuery, PageResult } from '@/api/common';
+import type {
+  ResourceGrantConfig,
+  SaveResourceGrantsPayload,
+} from '@/api/security/resource-grant';
 
 import type {
   AiAgentVersionReference,
@@ -90,6 +94,17 @@ export function aiKnowledgeReferences(id: ID) {
   return runtime.http.get<AiAgentVersionReference[]>(
     `${Api.root}/${id}/references`,
   );
+}
+
+export function aiKnowledgeGrants(id: ID) {
+  return runtime.http.get<ResourceGrantConfig>(`${Api.root}/${id}/grants`);
+}
+
+export function aiKnowledgeSaveGrants(
+  id: ID,
+  payload: SaveResourceGrantsPayload,
+) {
+  return runtime.http.putWithMsg<number>(`${Api.root}/${id}/grants`, payload);
 }
 
 export function aiKnowledgeDownload(id: ID, documentId: ID) {

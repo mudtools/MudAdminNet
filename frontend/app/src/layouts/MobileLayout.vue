@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { Tabbar, TabbarItem } from '@/adapters/mobile-ui';
-import { MOBILE_APP_NAME } from '@mud/core/branding';
+import { useAppName } from '@/composables/use-app-name';
+import { useRuntime } from '@/utils/inject';
+import { loadBrandSettings } from '@mud/core/branding';
 
 const route = useRoute();
+const runtime = useRuntime();
+const appName = useAppName();
 const active = computed(() =>
   route.name === 'tasks' || route.name === 'task-detail'
     ? 'tasks'
@@ -23,12 +27,19 @@ const items = [
   { icon: 'user-o', name: 'profile', title: '我的', to: { name: 'profile' } },
 ];
 
+// 登录后按系统参数覆盖品牌名（读取失败时保持构建期默认值）
+onMounted(() => {
+  void loadBrandSettings((key) =>
+    runtime.http.get<string>(`/system/config/configKey/${key}`),
+  );
+});
+
 watch(
-  () => route.meta.title,
-  (title) => {
+  [() => route.meta.title, appName],
+  ([title]) => {
     document.title = title
-      ? `${String(title)} - ${MOBILE_APP_NAME}`
-      : MOBILE_APP_NAME;
+      ? `${String(title)} - ${appName.value}`
+      : appName.value;
   },
   { immediate: true },
 );

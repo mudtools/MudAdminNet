@@ -15,16 +15,18 @@ namespace MudAdmin.Api.Controllers.Ai;
 /// AI 会话控制器（docs/ai-assistant-remediation-plan.md ADR-11 / B-4）：
 /// 历史由服务端会话库提供，前端只按 sessionId 拉取；所有动作都按当前用户过滤，
 /// 越权与不存在同语义（列表/轮次返回空，删除返回 false）。
+/// 与 <c>AiChatController</c> 同域同权限：会话是对话的一部分，不能只放行对话端点。
 /// </summary>
 [ApiController]
 [Route("ai/session")]
 [Authorize]
+[ClientAccess("admin,biz", "pc,app")]
 [SkipXss]
 [RequirePermission("ai:chat:use")]
 public sealed class AiSessionController(IMediator mediator) : ControllerBase
 {
     /// <summary>会话列表（GET /ai/session/list；按最后消息时间倒序分页）</summary>
-    [OperLog("AI 助手", BusinessType.Query, Action = "查询会话列表", Target = "AI 会话",
+    [OperLog("AI 对话", BusinessType.Query, Action = "查询会话列表", Target = "AI 会话",
         IsSaveResponseData = false)]
     [HttpGet("list")]
     public async Task<R<PageResult<AiSessionSummaryItem>>> List([FromQuery] int pageNum = 1,
@@ -32,7 +34,7 @@ public sealed class AiSessionController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetAiSessionListQuery(pageNum, pageSize), ct));
 
     /// <summary>会话轮次（GET /ai/session/{sessionId}/turns；beforeSeq 向上翻页）</summary>
-    [OperLog("AI 助手", BusinessType.Query, Action = "查询会话轮次", Target = "AI 会话",
+    [OperLog("AI 对话", BusinessType.Query, Action = "查询会话轮次", Target = "AI 会话",
         TargetRouteKey = "sessionId", IsSaveResponseData = false)]
     [HttpGet("{sessionId}/turns")]
     public async Task<R<AiSessionTurnsResult>> Turns([FromRoute] string sessionId,
@@ -40,14 +42,14 @@ public sealed class AiSessionController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetAiSessionTurnsQuery(sessionId, beforeSeq, limit), ct));
 
     /// <summary>删除会话（DELETE /ai/session/{sessionId}；逻辑删会话 + 物理删轮次）</summary>
-    [OperLog("AI 助手", BusinessType.Delete, Action = "删除会话", Target = "AI 会话",
+    [OperLog("AI 对话", BusinessType.Delete, Action = "删除会话", Target = "AI 会话",
         TargetRouteKey = "sessionId")]
     [HttpDelete("{sessionId}")]
     public async Task<R<bool>> Delete([FromRoute] string sessionId, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteAiSessionCommand(sessionId), ct));
 
     /// <summary>回滚最后一轮（POST /ai/session/{sessionId}/rollback；供"重新生成/编辑重发"使用）</summary>
-    [OperLog("AI 助手", BusinessType.Delete, Action = "回滚会话轮次", Target = "AI 会话",
+    [OperLog("AI 对话", BusinessType.Delete, Action = "回滚会话轮次", Target = "AI 会话",
         TargetRouteKey = "sessionId")]
     [HttpPost("{sessionId}/rollback")]
     [RepeatSubmit]
