@@ -13,6 +13,7 @@ using MudAdmin.Application.Ai;
 using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Controllers.Ai;
@@ -38,6 +39,7 @@ public sealed partial class AiChatController(
     IAiChatClient chatClient,
     IAiChatStreamClient streamClient,
     IAiRuntimeInfoProvider runtimeInfo,
+    IOptions<AiOptions> aiOptions,
     IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> jsonOptions,
     ILogger<AiChatController> logger,
     IMediator mediator) : ControllerBase
@@ -66,6 +68,17 @@ public sealed partial class AiChatController(
         if (file is null || file.Length == 0)
         {
             throw new ServiceException("上传文件不能为空");
+        }
+
+        // 与发送时的加载器同口径提前拒绝：关闭附件功能或超限时不再白占 OSS
+        var attachment = aiOptions.Value.Attachment;
+        if (!attachment.Enabled)
+        {
+            throw new ServiceException("AI 附件功能未启用");
+        }
+        if (file.Length > attachment.MaxBytes)
+        {
+            throw new ServiceException($"单个附件不能超过 {attachment.MaxBytes / (1024 * 1024)}MB");
         }
 
         await using var stream = file.OpenReadStream();

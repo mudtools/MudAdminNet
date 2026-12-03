@@ -30,7 +30,8 @@ public interface IAiUsageStore
     Task RecordAsync(AiUsageEntry entry, CancellationToken ct = default);
 
     /// <summary>
-    /// 指定用户今日（服务器本地日界）对指定模型的调用次数（含失败），用于每日配额判定。
+    /// 指定用户今日（展示时区日界）对指定模型的<b>成功</b>调用次数，用于 Redis 不可用时的配额兜底。
+    /// 失败调用的 Redis 预扣已由调用方归还，因此这里不统计失败行，避免"失败越多次配额越紧"。
     /// 配额为 0（不限）时调用方不应查询。
     /// </summary>
     Task<int> CountTodayAsync(long userId, string modelKey, CancellationToken ct = default);

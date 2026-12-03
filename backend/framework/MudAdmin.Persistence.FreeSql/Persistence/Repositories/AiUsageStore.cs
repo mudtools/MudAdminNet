@@ -37,8 +37,10 @@ public sealed class AiUsageStore(
     public async Task<int> CountTodayAsync(long userId, string modelKey, CancellationToken ct = default)
     {
         var (start, end) = AiUsageWindows.Today(timeProvider, _zone);
+        // 只计成功调用：失败调用的 Redis 预扣已在调用方归还（E-7），
+        // 这里若把失败行也算进配额，会导致"Redis 不可用时失败越多次、配额越紧"。
         return (int)await fsql.Select<SysAiUsage>()
-            .Where(a => a.UserId == userId && a.ModelKey == modelKey)
+            .Where(a => a.UserId == userId && a.ModelKey == modelKey && a.Success)
             .Where(a => a.CreateTime != null && a.CreateTime >= start && a.CreateTime < end)
             .CountAsync(ct);
     }

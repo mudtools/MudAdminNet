@@ -3,9 +3,9 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// AI 配置（<b>仅部署层</b>，docs/ai-config-remediation-plan.md §9.1）：
+/// AI 配置（<b>仅部署层</b>，docs/ai-maf-integration.md §4）：
 /// 模型与 MCP 服务清单分别保存在 <c>sys_ai_model</c>、<c>sys_ai_mcp_server</c> 表中由管理端维护，
-/// 本类只保留"改文件 + 重启"才该变的部署层开关与护栏——总熔断、超时上限、上下文上限、编排策略。
+/// 编排（提示词/工具/采样参数）来自智能体发布快照；本类只保留"改文件 + 重启"才该变的部署层开关与护栏。
 /// </summary>
 public sealed class AiOptions
 {
@@ -18,16 +18,22 @@ public sealed class AiOptions
     /// <summary>总开关/紧急熔断：与"存在启用模型"取 AND，关闭后对话直接拒绝</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>全局默认指令（模型级 <c>system_prompt</c> 为空时生效）</summary>
+    /// <summary>
+    /// 全局兜底指令：仅当智能体发布快照的冻结提示词与模型级 <c>system_prompt</c> 都为空时生效。
+    /// 常规对话的指令来自智能体绑定的提示词资产，不由此键决定。
+    /// </summary>
     public string? SystemPrompt { get; set; }
 
     /// <summary>全局超时上限（秒）：模型级 <c>timeout_seconds</c> 取 min</summary>
     public int TimeoutSeconds { get; set; } = 60;
 
-    /// <summary>上下文最大消息数（含 system；超出时保留最近 N 条）</summary>
+    /// <summary>单次请求的最大入站消息条数（超过直接拒绝；服务端历史不占用该额度）</summary>
     public int MaxMessages { get; set; } = 20;
 
-    /// <summary>会话快照缓存 TTL（分钟）：AgentSession 序列化后存 Redis，过期即新会话</summary>
+    /// <summary>
+    /// 会话活跃窗口（分钟）：超过该时长未续聊则重置上下文（历史仍保留，仅不再送入模型）。
+    /// 会话与轮次已入库，<b>不再</b>是 Redis 快照 TTL。
+    /// </summary>
     public int SessionTtlMinutes { get; set; } = 120;
 
     /// <summary>附件能力（配置节 <c>Ai:Attachment</c>；关闭后对话页不显示上传入口）</summary>

@@ -16,6 +16,8 @@ defineProps<{
   activeSessionId?: string;
   hasMore?: boolean;
   loading?: boolean;
+  /** 正在生成回复：当前会话禁止删除（服务端删除后本轮落库会与唯一索引冲突） */
+  streaming?: boolean;
   sessions: AiSessionSummaryItem[];
 }>();
 
@@ -97,6 +99,7 @@ async function confirmRemove(session: AiSessionSummaryItem, event: Event) {
                 danger
                 size="small"
                 type="text"
+                :disabled="streaming && item.sessionId === activeSessionId"
                 @click="confirmRemove(item, $event)"
               >
                 <template #icon><DeleteOutlined /></template>

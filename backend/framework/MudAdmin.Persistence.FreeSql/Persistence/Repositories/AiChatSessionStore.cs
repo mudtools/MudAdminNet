@@ -314,35 +314,42 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
     }
 
     /// <summary>
-    /// 从最新往旧累加字符预算拆出保留区与裁剪区；至少保留最后一条，避免预算过小导致完全丢上下文。
-    /// 裁剪区含"预算放不下"的已加载轮次与全部更早的未加载轮次（throughSeq = 保留区首条 seq - 1）。
+    /// 从最新往旧累加字符预算拆出保留区与裁剪区；至少保留最新一条，避免预算过小导致完全丢上下文。
+    /// <para>
+    /// 保留区必须是<b>连续的时间后缀</b>：一旦某条放不进预算，它与其之前的所有轮次都进入裁剪区，
+    /// 不能"跳过超大消息继续保留更早的小消息"——否则历史会出现空洞（例如 user/assistant 配对断裂），
+    /// 且 <see cref="AiChatSessionContext.DroppedThroughSeq"/> 无法正确表达被裁剪区间。
+    /// </para>
     /// </summary>
     private static (List<AiChatHistoryMessage> Kept, List<AiChatHistoryMessage> Dropped, long ThroughSeq)
         SplitByChars(List<SysAiChatTurn> rows, int maxChars)
     {
         var budget = Math.Max(1, maxChars);
         var kept = new List<SysAiChatTurn>();
-        var dropped = new List<SysAiChatTurn>();
         var used = 0;
+        // rows[0..cutIndex) 为裁剪区；默认 0 表示全部保留
+        var cutIndex = 0;
         for (var i = rows.Count - 1; i >= 0; i--)
         {
             var content = rows[i].Content ?? string.Empty;
             if (kept.Count > 0 && used + content.Length > budget)
             {
-                dropped.Add(rows[i]);
-                continue;
+                cutIndex = i + 1;
+                break;
             }
 
             kept.Add(rows[i]);
             used += content.Length;
+            cutIndex = i;
         }
 
         kept.Reverse();
-        dropped.Reverse();
-        // 裁剪可能从 assistant 开头：保留区历史首条必须是 user，悬空的 assistant 归入裁剪区
+        var dropped = rows.Take(cutIndex).ToList();
+        // 裁剪边界可能落在 assistant 上：保留区历史首条必须是 user，悬空的 assistant 归入裁剪区
+        // （裁剪区按时间正序维护，追加到末尾以保持先后关系）
         while (kept.Count > 0 && !string.Equals(kept[0].Role, SysAiChatTurn.RoleUser, StringComparison.Ordinal))
         {
-            dropped.Insert(0, kept[0]);
+            dropped.Add(kept[0]);
             kept.RemoveAt(0);
         }
 

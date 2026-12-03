@@ -244,14 +244,18 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
 
 /** 删除会话；若删的是当前会话，本地上下文一并丢弃 */
 async function handleRemoveSession(targetSessionId: string) {
+  // 当前会话正在生成时禁止删除：服务端删除后本轮落库会与唯一索引冲突
+  if (streaming.value && sessionId.value === targetSessionId) {
+    return;
+  }
   const removed = await removeSession(targetSessionId);
   if (!removed) {
     return;
   }
   if (sessionId.value === targetSessionId) {
+    // 先清空本地 sessionId，再走统一清理（避免 clear() 重复删除刚删掉的会话）
     sessionId.value = '';
-    messages.value = [];
-    clearNotice();
+    await clear();
   }
 }
 
@@ -524,6 +528,7 @@ onBeforeUnmount(stop);
             :has-more="sessionsHasMore"
             :loading="sessionsLoading"
             :sessions="sessions"
+            :streaming="streaming"
             @load-more="loadMoreSessions"
             @new="handleNewSession"
             @remove="handleRemoveSession"

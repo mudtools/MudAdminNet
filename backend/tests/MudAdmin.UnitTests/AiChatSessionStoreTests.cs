@@ -201,6 +201,25 @@ public sealed class AiChatSessionStoreTests : IDisposable
         Assert.Equal("第二轮回答", context.Messages[1].Content);
     }
 
+    [Fact]
+    public async Task 中间超大消息应整段裁剪且保留区连续()
+    {
+        // 第一轮很小、第一轮回答很长、第二轮很小：预算放不下长回答时，
+        // 不能"跳过它继续保留更早的小问题"（否则历史出现 user,user,assistant 的空洞）。
+        await _store.AppendTurnAsync(Write("s1", "你好", new string('长', 100)));
+        await _store.AppendTurnAsync(Write("s1", "第二轮问题", "第二轮回答"));
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, null, null, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 30);
+
+        Assert.NotNull(context);
+        Assert.Equal(["user", "assistant"], context!.Messages.Select(message => message.Role).ToArray());
+        Assert.Equal("第二轮问题", context.Messages[0].Content);
+        // 裁剪区覆盖前两条（seq 1、2），摘要序号必须能表达该区间
+        Assert.Equal(2, context.DroppedThroughSeq);
+        Assert.Equal(["你好", new string('长', 100)], context.Dropped!.Select(message => message.Content).ToArray());
+    }
+
     // ── E-5：上下文摘要压缩 ────────────────────────────────────
 
     [Fact]

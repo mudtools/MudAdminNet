@@ -46,7 +46,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>默认超时（秒）</summary>
     public const int DefaultTimeoutSeconds = 60;
 
-    /// <summary>模型级上下文上限（0 表示继承 Ai:MaxMessages）</summary>
+    /// <summary>模型级上下文上限（0 表示只使用智能体编排预算）</summary>
     public const int MaxContextMessagesLimit = 200;
 
     /// <summary>每用户每日调用上限的上限值（防止误填天文数字）</summary>
@@ -92,10 +92,10 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>单次请求超时（秒）；运行时取 min(本值, Ai:TimeoutSeconds)</summary>
     public int TimeoutSeconds { get; set; } = DefaultTimeoutSeconds;
 
-    /// <summary>上下文消息上限（0 = 继承 Ai:MaxMessages；非 0 时只能更小）</summary>
+    /// <summary>上下文消息上限（0 = 只使用智能体编排预算；非 0 时与编排预算取较小值）</summary>
     public int MaxContextMessages { get; set; }
 
-    /// <summary>模型级指令（空则继承 Ai:SystemPrompt）</summary>
+    /// <summary>模型级兜底指令（仅当智能体发布快照的冻结提示词为空时生效，再空则回退 Ai:SystemPrompt）</summary>
     public string? SystemPrompt { get; set; }
 
     /// <summary>是否支持工具调用（Y/N；N 时不挂任何工具，避免上游报错）</summary>
