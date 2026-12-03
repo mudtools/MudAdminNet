@@ -896,6 +896,7 @@ onMounted(() => {
                   <Card
                     v-for="record in cardRows"
                     :key="record.id"
+                    class="relative overflow-hidden"
                     size="small"
                     :class="
                       selectedKeys.includes(String(record.id))
@@ -903,79 +904,104 @@ onMounted(() => {
                         : ''
                     "
                   >
-                    <div class="flex items-start gap-2">
-                      <Checkbox
-                        :checked="selectedKeys.includes(String(record.id))"
-                        @update:checked="
-                          (checked) =>
-                            setCardSelected(String(record.id), Boolean(checked))
-                        "
-                      />
-                      <div class="min-w-0 flex-1">
-                        <div class="truncate font-medium" :title="record.name">
-                          {{ record.name }}
-                        </div>
-                        <div class="mt-1 flex min-w-0 items-center gap-1.5">
-                          <Tag
-                            class="shrink-0 px-1 py-0 font-mono text-[10px] leading-4 font-medium uppercase"
-                            :color="
-                              documentFileTypeMeta(record.fileSuffix).color
-                            "
+                    <!-- 按文件类型着色的角落光晕，纯装饰，不参与交互与读屏 -->
+                    <span
+                      aria-hidden="true"
+                      class="pointer-events-none absolute -top-12 -right-12 size-32 rounded-full"
+                      :class="documentFileTypeMeta(record.fileSuffix).surface"
+                    ></span>
+                    <span
+                      aria-hidden="true"
+                      class="pointer-events-none absolute -top-5 -right-5 size-16 rounded-full"
+                      :class="documentFileTypeMeta(record.fileSuffix).surface"
+                    ></span>
+                    <div class="relative z-10">
+                      <div class="flex items-start gap-2">
+                        <Checkbox
+                          :checked="selectedKeys.includes(String(record.id))"
+                          @update:checked="
+                            (checked) =>
+                              setCardSelected(
+                                String(record.id),
+                                Boolean(checked),
+                              )
+                          "
+                        />
+                        <div class="min-w-0 flex-1">
+                          <div
+                            class="truncate font-medium"
+                            :title="record.name"
                           >
-                            {{ documentFileTypeMeta(record.fileSuffix).label }}
-                          </Tag>
-                          <span
-                            class="text-muted-foreground truncate text-xs"
-                            :title="record.code"
-                          >
-                            {{ record.code }}
-                          </span>
+                            {{ record.name }}
+                          </div>
+                          <div class="mt-1 flex min-w-0 items-center gap-1.5">
+                            <Tag
+                              class="shrink-0 px-1 py-0 font-mono text-[10px] leading-4 font-medium uppercase"
+                              :color="
+                                documentFileTypeMeta(record.fileSuffix).color
+                              "
+                            >
+                              {{
+                                documentFileTypeMeta(record.fileSuffix).label
+                              }}
+                            </Tag>
+                            <span
+                              class="text-muted-foreground truncate text-xs"
+                              :title="record.code"
+                            >
+                              {{ record.code }}
+                            </span>
+                          </div>
                         </div>
+                        <Tag :color="documentStatusTag(record.status).color">
+                          {{ documentStatusTag(record.status).label }}
+                        </Tag>
                       </div>
-                      <Tag :color="documentStatusTag(record.status).color">
-                        {{ documentStatusTag(record.status).label }}
-                      </Tag>
-                    </div>
-                    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                      <Tag>{{ record.categoryName || '未分类' }}</Tag>
-                      <Tag
-                        v-for="tag in record.tags || []"
-                        :key="tag.id"
-                        :color="tag.color"
+                      <div
+                        class="mt-3 flex flex-wrap items-center gap-2 text-xs"
                       >
-                        {{ tag.name }}
-                      </Tag>
-                      <Tag
-                        v-for="item in record.knowledgeImports || []"
-                        :key="`knowledge-${item.knowledgeId}`"
-                        :color="knowledgeStatusMeta[item.status]?.color"
-                        :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
+                        <Tag>{{ record.categoryName || '未分类' }}</Tag>
+                        <Tag
+                          v-for="tag in record.tags || []"
+                          :key="tag.id"
+                          :color="tag.color"
+                        >
+                          {{ tag.name }}
+                        </Tag>
+                        <Tag
+                          v-for="item in record.knowledgeImports || []"
+                          :key="`knowledge-${item.knowledgeId}`"
+                          :color="knowledgeStatusMeta[item.status]?.color"
+                          :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
+                        >
+                          知识库 · {{ item.knowledgeName }}
+                        </Tag>
+                      </div>
+                      <div
+                        class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
                       >
-                        知识库 · {{ item.knowledgeName }}
-                      </Tag>
-                    </div>
-                    <div
-                      class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
-                    >
-                      <span>大小：{{ formatFileSize(record.fileSize) }}</span>
-                      <span
-                        >所有者：{{ record.ownerName || record.ownerId }}</span
-                      >
-                      <span>更新：{{ formatTime(record.updateTime) }}</span>
-                    </div>
-                    <div class="mt-3 border-t pt-2">
-                      <DocumentCardActions
-                        v-bind="cardPermissions"
-                        :record="record"
-                        @download="handleDownload"
-                        @edit="openEdit"
-                        @knowledge="openCardKnowledgeImport"
-                        @permission="openPermission"
-                        @preview="openPreview"
-                        @remove="handleRemove"
-                        @share="openCardShare"
-                        @status="handleStatusAction"
-                      />
+                        <span>大小：{{ formatFileSize(record.fileSize) }}</span>
+                        <span
+                          >所有者：{{
+                            record.ownerName || record.ownerId
+                          }}</span
+                        >
+                        <span>更新：{{ formatTime(record.updateTime) }}</span>
+                      </div>
+                      <div class="mt-3 border-t pt-2">
+                        <DocumentCardActions
+                          v-bind="cardPermissions"
+                          :record="record"
+                          @download="handleDownload"
+                          @edit="openEdit"
+                          @knowledge="openCardKnowledgeImport"
+                          @permission="openPermission"
+                          @preview="openPreview"
+                          @remove="handleRemove"
+                          @share="openCardShare"
+                          @status="handleStatusAction"
+                        />
+                      </div>
                     </div>
                   </Card>
                 </div>

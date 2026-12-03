@@ -149,29 +149,35 @@ describe('展示辅助函数', () => {
   });
 
   it('文件类型徽标归一化后缀并按类型着色', () => {
-    expect(documentFileTypeMeta('.PDF')).toEqual({
+    expect(documentFileTypeMeta('.PDF')).toMatchObject({
       color: 'red',
       label: 'PDF',
+      surface: 'bg-red-500/10',
     });
-    expect(documentFileTypeMeta('.Docx')).toEqual({
+    expect(documentFileTypeMeta('.Docx')).toMatchObject({
       color: 'blue',
       label: 'DOCX',
+      surface: 'bg-blue-500/10',
     });
-    expect(documentFileTypeMeta('xlsx')).toEqual({
+    expect(documentFileTypeMeta('xlsx')).toMatchObject({
       color: 'green',
       label: 'XLSX',
+      surface: 'bg-emerald-500/10',
     });
-    expect(documentFileTypeMeta('log')).toEqual({
+    expect(documentFileTypeMeta('log')).toMatchObject({
       color: 'default',
       label: 'LOG',
+      surface: 'bg-muted',
     });
-    expect(documentFileTypeMeta('')).toEqual({
+    expect(documentFileTypeMeta('')).toMatchObject({
       color: 'default',
       label: 'FILE',
+      surface: 'bg-muted',
     });
-    expect(documentFileTypeMeta(null)).toEqual({
+    expect(documentFileTypeMeta(null)).toMatchObject({
       color: 'default',
       label: 'FILE',
+      surface: 'bg-muted',
     });
   });
 

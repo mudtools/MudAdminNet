@@ -44,15 +44,28 @@ const documentFileTypeColors: Record<string, string> = {
   zip: 'purple',
 };
 
+const documentFileTypeSurfaces: Record<string, string> = {
+  blue: 'bg-blue-500/10',
+  cyan: 'bg-cyan-500/10',
+  default: 'bg-muted',
+  green: 'bg-emerald-500/10',
+  orange: 'bg-orange-500/10',
+  purple: 'bg-violet-500/10',
+  red: 'bg-red-500/10',
+};
+
 /** 文件类型徽标：后缀归一化后按常用办公类型着色，未知类型回落到默认色。 */
 export function documentFileTypeMeta(fileSuffix?: null | string): {
   color: string;
   label: string;
+  surface: string;
 } {
   const suffix = (fileSuffix ?? '').replace(/^\./, '').trim().toLowerCase();
+  const color = documentFileTypeColors[suffix] ?? 'default';
   return {
-    color: documentFileTypeColors[suffix] ?? 'default',
+    color,
     label: suffix ? suffix.toUpperCase() : 'FILE',
+    surface: documentFileTypeSurfaces[color] ?? 'bg-muted',
   };
 }
 
