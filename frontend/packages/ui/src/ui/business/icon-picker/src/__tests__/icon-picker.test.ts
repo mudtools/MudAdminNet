@@ -126,4 +126,38 @@ describe('图标选择器', () => {
 
     expect(wrapper.emitted('update:modelValue')).toEqual([['']]);
   });
+
+  it('把菜单默认值 "#" 视为未设置', () => {
+    const wrapper = mount(IconPicker, { props: { modelValue: '#' } });
+
+    const trigger = wrapper.findAll('.input-stub')[0];
+    expect(trigger?.find('input').attributes('value')).toBe('');
+    expect(trigger?.find('.clear-stub').exists()).toBe(false);
+    expect(wrapper.find('[data-test="icon-picker-current"]').exists()).toBe(
+      false,
+    );
+  });
+
+  it('候选外的历史图标单列为「当前值」并可取消', async () => {
+    const wrapper = mount(IconPicker, { props: { modelValue: 'svg:qq' } });
+
+    const trigger = wrapper.findAll('.input-stub')[0];
+    expect(trigger?.find('input').attributes('value')).toBe('svg:qq');
+
+    const current = wrapper.find('[data-test="icon-picker-current"]');
+    expect(current.exists()).toBe(true);
+    await current.find('button').trigger('click');
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([['']]);
+  });
+
+  it('候选内的图标不会重复出现在「当前值」分组', () => {
+    const wrapper = mount(IconPicker, {
+      props: { modelValue: 'mdi:file-pdf-box' },
+    });
+
+    expect(wrapper.find('[data-test="icon-picker-current"]').exists()).toBe(
+      false,
+    );
+  });
 });
