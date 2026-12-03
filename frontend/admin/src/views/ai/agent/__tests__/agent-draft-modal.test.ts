@@ -69,8 +69,9 @@ vi.mock('@/components/global/form', () => {
   };
 });
 vi.mock('antdv-next', () => {
-  const passthrough = (name: string) => ({
+  const passthrough = (name: string, props: string[] = []) => ({
     name,
+    props,
     setup(_: unknown, { slots }: any) {
       return () => slots.default?.();
     },
@@ -92,6 +93,16 @@ vi.mock('antdv-next', () => {
       },
     },
     Switch: passthrough('AntSwitch'),
+    Tabs: {
+      name: 'AntTabs',
+      props: ['activeKey', 'size'],
+      setup(_: unknown, { slots }: any) {
+        return () => slots.default?.();
+      },
+    },
+    TabPane: passthrough('AntTabPane', ['tab', 'forceRender']),
+    Row: passthrough('AntRow', ['gutter']),
+    Col: passthrough('AntCol', ['span']),
   };
 });
 
@@ -334,5 +345,35 @@ describe('智能体草稿编辑', () => {
       name: '知识助手',
       status: '1',
     });
+  });
+
+  it('新增智能体走草稿创建接口并按逗号串回传适用端', async () => {
+    state.modalApi.getData.mockReturnValue({});
+    api.aiAgentSaveDraft.mockResolvedValue({
+      agentId: 'agent-2',
+      agentVersionId: 'draft-2',
+      versionNo: 1,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+
+    Object.assign((wrapper.vm as any).formData, {
+      agentKey: 'support-agent',
+      name: '客服助手',
+      modelKey: 'chat-main',
+      promptKey: 'system.assistant',
+      visibleDomains: ['biz', 'app'],
+    });
+    await (wrapper.vm as any).handleConfirm();
+
+    expect(api.aiAgentSaveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentKey: 'support-agent',
+        name: '客服助手',
+        visibleDomains: 'biz,app',
+        config: expect.objectContaining({ mode: 'single' }),
+      }),
+    );
+    expect(api.aiAgentUpdateDraft).not.toHaveBeenCalled();
   });
 });
