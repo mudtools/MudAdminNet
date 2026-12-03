@@ -105,10 +105,7 @@ onMounted(load);
         <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <div class="bg-card rounded-lg p-4">
             <div class="flex items-center gap-2">
-              <IconifyIcon
-                class="size-4 text-primary"
-                icon="lucide:send"
-              />
+              <IconifyIcon class="text-primary size-4" icon="lucide:send" />
               <div class="text-muted-foreground text-xs">调用次数</div>
             </div>
             <div class="mt-1 text-[20px] font-medium">
@@ -129,10 +126,7 @@ onMounted(load);
           </div>
           <div class="bg-card rounded-lg p-4">
             <div class="flex items-center gap-2">
-              <IconifyIcon
-                class="size-4 text-red-500"
-                icon="lucide:circle-x"
-              />
+              <IconifyIcon class="size-4 text-red-500" icon="lucide:circle-x" />
               <div class="text-muted-foreground text-xs">失败次数</div>
             </div>
             <div class="mt-1 text-[20px] font-medium">
@@ -153,10 +147,7 @@ onMounted(load);
           </div>
           <div class="bg-card rounded-lg p-4">
             <div class="flex items-center gap-2">
-              <IconifyIcon
-                class="size-4 text-amber-500"
-                icon="lucide:coins"
-              />
+              <IconifyIcon class="size-4 text-amber-500" icon="lucide:coins" />
               <div class="text-muted-foreground text-xs">Token（入 / 出）</div>
             </div>
             <div class="mt-1 text-[20px] font-medium">
@@ -176,10 +167,12 @@ onMounted(load);
         </div>
 
         <div
-          class="bg-card flex flex-1 flex-col gap-3 overflow-hidden rounded-lg p-4"
+          class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg"
         >
-          <div class="text-[15px] font-medium">按模型汇总</div>
-          <VxeGrid ref="tableRef" v-bind="gridOptions">
+          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
+            <template #toolbar-left>
+              <div class="text-[16px] font-medium">按模型汇总</div>
+            </template>
             <template #model="{ row }">
               <div>{{ row.modelName || row.modelKey }}</div>
               <div class="text-muted-foreground text-xs">
