@@ -6,7 +6,6 @@ import type { VxeGridInstance } from 'vxe-table';
 import { h, ref, useTemplateRef } from 'vue';
 
 import {
-  aiAgentInfo,
   aiAgentList,
   aiAgentPublish,
   aiAgentUpdate,
@@ -138,18 +137,17 @@ async function handlePublish(row: AiAgent) {
   });
 }
 
-/** 启停：后端只允许通过 UpdateDetails 改状态，需带名称与资产版本（CAS） */
+/** 启停：后端只允许通过 UpdateDetails 改状态，直接使用行内已加载版本参与 CAS，避免多余往返 */
 async function handleToggleStatus(row: AiAgent) {
-  const agent = await aiAgentInfo(row.id);
   await aiAgentUpdate({
-    id: agent.id,
-    agentKey: agent.agentKey,
-    name: agent.name,
-    description: agent.description ?? null,
-    status: agent.status === '0' ? '1' : '0',
-    version: agent.version,
-    // 资产级字段必须原样回传，否则更新会按"保持不变"处理（本字段不传即不改，仍显式带回更清晰）
-    visibleDomains: agent.visibleDomains ?? 'admin',
+    id: row.id,
+    agentKey: row.agentKey,
+    name: row.name,
+    description: row.description ?? null,
+    status: row.status === '0' ? '1' : '0',
+    version: row.version,
+    // 资产级字段必须原样回传，否则更新会按"保持不变"处理
+    visibleDomains: row.visibleDomains ?? 'admin',
   });
   await reload();
 }
