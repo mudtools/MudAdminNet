@@ -20,6 +20,12 @@ const modals = vi.hoisted(() => ({
     [] as import('../../__tests__/vben-modal-stub').VbenModalInstanceStub[],
 }));
 
+const searchFormProps = vi.hoisted(() => [] as any[]);
+const messageMock = vi.hoisted(() => ({
+  error: vi.fn(),
+  success: vi.fn(),
+}));
+
 vi.mock('@/api/document', () => api);
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
@@ -28,7 +34,9 @@ vi.mock('@/components/table', async () => {
   const { h: render } = await import('vue');
   return {
     SearchForm: {
-      setup: (_: unknown, { slots, expose }: any) => {
+      props: ['defaultExpanded', 'fields', 'keyword'],
+      setup: (props: any, { slots, expose }: any) => {
+        searchFormProps.push(props);
         expose({ getValues: () => ({}), resetFields: () => {} });
         return () => render('div', slots.toolbar?.());
       },
@@ -101,7 +109,7 @@ vi.mock('antdv-next', async () => {
       props: ['value'],
       setup: () => () => render('input'),
     },
-    message: { error: vi.fn(), success: vi.fn() },
+    message: messageMock,
     Modal: {
       props: ['open'],
       setup:
@@ -235,5 +243,34 @@ describe('文档回收站页', () => {
     await flushPromises();
 
     expect(api.documentRecyclePurge).toHaveBeenCalledWith(['9']);
+  });
+
+  it('搜索面板默认收起且分类字段常驻', async () => {
+    mount(RecyclePage);
+    await flushPromises();
+
+    const props = searchFormProps.at(-1);
+    expect(props).toBeTruthy();
+    expect(props.defaultExpanded).not.toBe(true);
+    const category = (props.fields ?? []).find(
+      (field: any) => field.name === 'categoryId',
+    );
+    expect(category?.alwaysVisible).toBe(true);
+  });
+
+  it('删除人与删除时间列正常渲染', async () => {
+    const wrapper = mount(RecyclePage);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('管理员');
+    expect(wrapper.text()).toContain('2026-05-01');
+  });
+
+  it('列表加载失败时给出错误提示且不崩溃', async () => {
+    api.documentRecycleList.mockRejectedValueOnce(new Error('加载失败'));
+    mount(RecyclePage);
+    await flushPromises();
+
+    expect(messageMock.error).toHaveBeenCalled();
   });
 });

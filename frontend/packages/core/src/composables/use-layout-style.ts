@@ -24,8 +24,15 @@ export function useLayoutContentStyle() {
 
   const overlayStyle = computed((): CSSProperties => {
     const { height, left, top, width } = visibleDomRect.value ?? {};
+    // 路由切换（out-in 过渡）期间内容区会短暂变空、高度塌缩为 0，
+    // 此时遮罩至少铺满内容区顶部以下的剩余视口高度，保证加载动画居中而不是贴顶。
+    const viewHeight = Math.max(
+      document.documentElement.clientHeight,
+      window.innerHeight,
+    );
+    const overlayHeight = Math.max(height ?? 0, viewHeight - (top ?? 0));
     return {
-      height: `${height}px`,
+      height: `${Math.max(overlayHeight, 0)}px`,
       left: `${left}px`,
       pointerEvents: 'none',
       position: 'fixed',

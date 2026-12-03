@@ -22,6 +22,7 @@ const fields: SearchField[] = [
     name: 'categoryId',
     type: 'slot',
     defaultValue: 'ALL',
+    alwaysVisible: true,
   },
 ];
 
@@ -41,7 +42,7 @@ defineExpose({ getValues, resetFields });
 <template>
   <SearchForm
     ref="formRef"
-    :default-expanded="true"
+
     :fields="fields"
     :keyword="{ placeholder: '文档名称或编号' }"
     @reset="emit('reset')"

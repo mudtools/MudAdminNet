@@ -73,6 +73,13 @@ public sealed class DocumentAccessChecker(
         var predicate = PredicateCombinator.Or<Document>(
             a => a.OwnerId == userId || grantedIds.Contains(a.Id),
             deptPredicate);
+        // 回收站场景（includeDeleted）下，"我删除的"文档恒对我可见：
+        // 删除动作允许非所有者凭授权执行，若可见性只看所有者/数据范围，
+        // 会出现"删完就看不见、无法恢复"的断链，故按 DeletedBy 兜底并集。
+        if (includeDeleted)
+        {
+            predicate = PredicateCombinator.Or(predicate, a => a.DeletedBy == userId);
+        }
         return select.Where(predicate);
     }
 
