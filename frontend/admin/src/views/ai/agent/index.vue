@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { AiAgent } from '@/api/ai/agent/model';
-import type { PageQuery } from '@/api/common';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
@@ -12,24 +11,23 @@ import {
   aiAgentVersionInfo,
 } from '@/api/ai/agent';
 import { Page, useVbenModal } from '@/components';
-import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import {
+  resolveQueryFormValues,
+  useTableQuery,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
 import { PlusOutlined } from '@antdv-next/icons';
-import { Input, Select, Space, Spin, Tag } from 'antdv-next';
+import { Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AgentDraftModal from './agent-draft-modal.vue';
+import AgentSearchForm from './agent-search.vue';
 import AgentVersionModal from './agent-version-modal.vue';
 import { columns } from './data';
 
 const tableRef = useTemplateRef<VxeGridInstance<AiAgent>>('tableRef');
+const searchFormRef = ref<InstanceType<typeof AgentSearchForm>>();
 const tableLoading = ref(false);
-
-const filters = ref<{ agentKey?: string; name?: string; status?: string }>({});
-
-const statusOptions = [
-  { label: '启用', value: '0' },
-  { label: '停用', value: '1' },
-];
 
 /** 适用端展示名（与后端 admin/biz/app 对齐） */
 const DOMAIN_LABELS: Record<string, string> = {
@@ -55,20 +53,14 @@ const gridOptions = withDefaultVxeGridOptions<AiAgent>({
     showLoading: false,
     ajax: {
       query: async ({ page }, formValues) => {
-        const params: Record<string, unknown> = {
-          pageNum: page.currentPage,
-          pageSize: page.pageSize,
-        };
-        for (const [key, value] of Object.entries(
-          (formValues ?? {}) as Record<string, unknown>,
-        )) {
-          if (value !== undefined && value !== null && value !== '') {
-            params[key] = value;
-          }
-        }
+        const values = await resolveQueryFormValues(searchFormRef, formValues);
         tableLoading.value = true;
         try {
-          return await aiAgentList(params as PageQuery);
+          return await aiAgentList({
+            pageNum: page.currentPage,
+            pageSize: page.pageSize,
+            ...values,
+          });
         } finally {
           tableLoading.value = false;
         }
@@ -88,13 +80,14 @@ const [AgentVersionModalComponent, versionModalApi] = useVbenModal({
   connectedComponent: AgentVersionModal,
 });
 
-function reload() {
-  return tableRef.value?.commitProxy('query', { ...filters.value });
+const { query, reload } = useTableQuery(searchFormRef, tableRef);
+
+function handleSearchSubmit(data: Record<string, any>) {
+  reload(data);
 }
 
-function handleReset() {
-  filters.value = {};
-  return tableRef.value?.commitProxy('query', {});
+function handleSearchReset() {
+  reload();
 }
 
 function handleAdd() {
@@ -132,7 +125,7 @@ async function handlePublish(row: AiAgent) {
         agentVersionId: row.draftVersionId!,
         version: draft.version!,
       });
-      await reload();
+      await query();
     },
   });
 }
@@ -149,7 +142,7 @@ async function handleToggleStatus(row: AiAgent) {
     // 资产级字段必须原样回传，否则更新会按"保持不变"处理
     visibleDomains: row.visibleDomains ?? 'admin',
   });
-  await reload();
+  await query();
 }
 </script>
 
@@ -162,35 +155,12 @@ async function handleToggleStatus(row: AiAgent) {
       :spinning="tableLoading"
     >
       <div class="flex h-full flex-col gap-3">
-        <div
-          class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3"
+        <AgentSearchForm
+          ref="searchFormRef"
+          @reset="handleSearchReset"
+          @submit="handleSearchSubmit"
         >
-          <Space wrap>
-            <Input
-              v-model:value="filters.agentKey"
-              allow-clear
-              placeholder="智能体标识"
-              style="width: 180px"
-              @press-enter="reload"
-            />
-            <Input
-              v-model:value="filters.name"
-              allow-clear
-              placeholder="名称"
-              style="width: 180px"
-              @press-enter="reload"
-            />
-            <Select
-              v-model:value="filters.status"
-              allow-clear
-              :options="statusOptions"
-              placeholder="状态"
-              style="width: 120px"
-            />
-            <a-button type="primary" @click="reload">查询</a-button>
-            <a-button @click="handleReset">重置</a-button>
-          </Space>
-          <Space>
+          <template #toolbar>
             <a-button
               v-access:code="['ai:agent:add']"
               :icon="h(PlusOutlined)"
@@ -199,8 +169,8 @@ async function handleToggleStatus(row: AiAgent) {
             >
               新增智能体
             </a-button>
-          </Space>
-        </div>
+          </template>
+        </AgentSearchForm>
 
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" v-bind="gridOptions" class="pt-0 pb-2">
