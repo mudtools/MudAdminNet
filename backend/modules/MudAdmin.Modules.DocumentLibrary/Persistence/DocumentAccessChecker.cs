@@ -40,10 +40,8 @@ public sealed class DocumentAccessChecker(
         bool includeDeleted = false, CancellationToken ct = default)
     {
         var select = fsql.Select<Document>();
-        if (!includeDeleted)
-        {
-            select = select.Where(a => a.DelFlag == "0");
-        }
+        // 回收站场景需看到 del_flag=1 的行；全局过滤器会默认排除它们，必须显式关闭。
+        select = includeDeleted ? select.DisableGlobalFilter() : select.Where(a => a.DelFlag == "0");
         if (user.IsSuperAdmin)
         {
             return select;

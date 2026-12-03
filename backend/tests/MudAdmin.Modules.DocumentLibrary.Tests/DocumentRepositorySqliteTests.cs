@@ -144,7 +144,7 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
 
         var first = await _repository.ListExpiredDeletedIdsAsync(cutoff, 1);
         Assert.Equal(new long[] { 230 }, first);
-        await _database.Fsql.Delete<Document>().Where(a => a.Id == 230).ExecuteAffrowsAsync();
+        await _database.Fsql.Delete<Document>().DisableGlobalFilter().Where(a => a.Id == 230).ExecuteAffrowsAsync();
         var second = await _repository.ListExpiredDeletedIdsAsync(cutoff, 10);
 
         Assert.Empty(second);

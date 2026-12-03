@@ -49,10 +49,10 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
         Assert.Equal(1, await handler.Handle(new PurgeExpiredDocumentsCommand(100), CancellationToken.None));
         Assert.Equal(0, await handler.Handle(new PurgeExpiredDocumentsCommand(100), CancellationToken.None));
 
-        Assert.Null(await _database.Fsql.Select<Document>().Where(a => a.Id == 40).FirstAsync());
-        Assert.NotNull(await _database.Fsql.Select<Document>().Where(a => a.Id == 41).FirstAsync());
-        Assert.NotNull(await _database.Fsql.Select<Document>().Where(a => a.Id == 42).FirstAsync());
-        Assert.NotNull(await _database.Fsql.Select<Document>().Where(a => a.Id == 43).FirstAsync());
+        Assert.Null(await _database.Fsql.Select<Document>().DisableGlobalFilter().Where(a => a.Id == 40).FirstAsync());
+        Assert.NotNull(await _database.Fsql.Select<Document>().DisableGlobalFilter().Where(a => a.Id == 41).FirstAsync());
+        Assert.NotNull(await _database.Fsql.Select<Document>().DisableGlobalFilter().Where(a => a.Id == 42).FirstAsync());
+        Assert.NotNull(await _database.Fsql.Select<Document>().DisableGlobalFilter().Where(a => a.Id == 43).FirstAsync());
     }
 
     [Fact]
@@ -68,9 +68,9 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
             Options.Create(new DocumentLibraryOptions { RecycleRetentionDays = 30 }), new FixedTimeProvider(Now));
 
         Assert.Equal(2, await handler.Handle(new PurgeExpiredDocumentsCommand(2), CancellationToken.None));
-        Assert.Equal(1, await _database.Fsql.Select<Document>().CountAsync());
+        Assert.Equal(1, await _database.Fsql.Select<Document>().DisableGlobalFilter().CountAsync());
         Assert.Equal(1, await handler.Handle(new PurgeExpiredDocumentsCommand(2), CancellationToken.None));
-        Assert.Equal(0, await _database.Fsql.Select<Document>().CountAsync());
+        Assert.Equal(0, await _database.Fsql.Select<Document>().DisableGlobalFilter().CountAsync());
     }
 
     [Fact]

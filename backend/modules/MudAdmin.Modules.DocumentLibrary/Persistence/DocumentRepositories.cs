@@ -14,10 +14,8 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
     public Task<Document> GetAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
     {
         var select = fsql.Select<Document>().Where(a => a.Id == id);
-        if (!includeDeleted)
-        {
-            select = select.Where(a => a.DelFlag == "0");
-        }
+        // 全局 DelFlag 过滤器会连带过滤回收站行，读取已删除文档时必须显式关闭。
+        select = includeDeleted ? select.DisableGlobalFilter() : select.Where(a => a.DelFlag == "0");
         return select.FirstAsync(ct);
     }
 
@@ -28,14 +26,15 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
             throw new InvalidOperationException("文档锁定与彻底删除必须在事务内执行");
         }
         var select = fsql.Select<Document>().Where(a => a.Id == id);
-        if (!includeDeleted)
-        {
-            select = select.Where(a => a.DelFlag == "0");
-        }
+        select = includeDeleted ? select.DisableGlobalFilter() : select.Where(a => a.DelFlag == "0");
         if (fsql.Ado.DataType == DataType.Sqlite)
         {
-            await fsql.Update<Document>().Where(a => a.Id == id)
-                .SetRaw("update_time = update_time").ExecuteAffrowsAsync(ct);
+            var lockUpdate = fsql.Update<Document>().Where(a => a.Id == id);
+            if (includeDeleted)
+            {
+                lockUpdate = lockUpdate.DisableGlobalFilter();
+            }
+            await lockUpdate.SetRaw("update_time = update_time").ExecuteAffrowsAsync(ct);
             return await select.FirstAsync(ct);
         }
         return await select.ForUpdate().FirstAsync(ct);
@@ -52,7 +51,9 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
     public async Task<bool> UpdateAsync(Document document, DateTime nowUtc, CancellationToken ct = default)
     {
         var currentVersion = document.Version ?? 1;
+        // 恢复操作要更新 del_flag=1 的行，必须关闭全局逻辑删除过滤器（CAS 条件仍由版本号保证）。
         var affected = await fsql.Update<Document>()
+            .DisableGlobalFilter()
             .Set(a => a.Name, document.Name)
             .Set(a => a.CategoryId, document.CategoryId)
             .Set(a => a.Status, document.Status)
@@ -90,6 +91,7 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
     {
         var currentVersion = document.Version ?? 1;
         var affected = await fsql.Delete<Document>()
+            .DisableGlobalFilter()
             .Where(a => a.Id == document.Id && a.Version == currentVersion).ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {
@@ -106,6 +108,7 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
     public async Task<IReadOnlyList<long>> ListExpiredDeletedIdsAsync(DateTime beforeUtc, int batchSize,
         CancellationToken ct = default)
         => await fsql.Select<Document>()
+            .DisableGlobalFilter()
             .Where(a => a.DelFlag == "1" && a.DeletedTime != null && a.DeletedTime < beforeUtc)
             .OrderBy(a => a.DeletedTime).OrderBy(a => a.Id)
             .Limit(Math.Max(1, batchSize)).ToListAsync(a => a.Id, ct);
