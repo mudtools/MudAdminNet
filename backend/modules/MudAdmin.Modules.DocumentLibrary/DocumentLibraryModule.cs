@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Install;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
@@ -32,6 +33,7 @@ public static class DocumentLibraryModule
         services.AddScoped<IDocumentAccessLogRepository, DocumentAccessLogRepository>();
         services.AddScoped<IDocumentKnowledgeImportGuard, DocumentKnowledgeImportGuard>();
         services.AddSingleton<IInstallSeedContributor, DocumentLibraryInstallSeedContributor>();
+        services.AddSingleton(DocumentResourceAccess.Descriptor);
         return services;
     }
 }

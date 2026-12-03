@@ -13,6 +13,7 @@ using MudAdmin.Api.Contracts.Dtos.Install;
 using MudAdmin.Caching.Redis;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Install;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Utils;
 
 using StackExchange.Redis;
@@ -672,13 +673,13 @@ public sealed partial class InstallService
     /// <summary>本系统显式映射的表名集合（来自启动时已配置的实体映射，不连库）。</summary>
     private HashSet<string> OwnTableNames()
     {
-        var names = EntityMappings.TableNames.Values.ToList();
+        var names = FreeSqlEntityMappings.TableNames.Values.ToList();
         if (names.Count == 0)
         {
             // 映射尚未在当前进程配置（极端情形）：用内存库构建一次元数据
             using var meta = BuildProbeSql("Data Source=:memory:", "sqlite");
             meta.ConfigureEntityMappings(typeof(MudAdmin.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, _options.ModuleAssemblies);
-            names = EntityMappings.TableNames.Values.ToList();
+            names = FreeSqlEntityMappings.TableNames.Values.ToList();
         }
 
         return new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);

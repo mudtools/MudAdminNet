@@ -4,13 +4,13 @@ import {
   documentArchive,
   documentBatchDownload,
   documentDownload,
+  documentGrants,
   documentList,
-  documentPermissions,
   documentPreview,
   documentPublicShareContent,
   documentPublicShareResolve,
   documentPublish,
-  documentSetPermissions,
+  documentSaveGrants,
   documentShareCancel,
   documentShareCreate,
   documentUpload,
@@ -104,26 +104,16 @@ describe('文档中心 API', () => {
     });
   });
 
-  it('ACL 保存使用文档版本与完整动作矩阵', async () => {
+  it('授权读写使用统一 grants 端点并透传动作位字符串', async () => {
     const payload = {
-      permissions: [
-        {
-          canDelete: false,
-          canDownload: true,
-          canEdit: false,
-          canShare: true,
-          canView: true,
-          subjectId: '300',
-          subjectType: 'Role' as const,
-        },
-      ],
+      items: [{ actions: '5', subjectId: '300', subjectType: 4 }],
       version: 7,
     };
-    await documentPermissions('400');
-    await documentSetPermissions('400', payload);
+    await documentGrants('400');
+    await documentSaveGrants('400', payload);
 
-    expect(http.get).toHaveBeenCalledWith('/document/400/permissions');
-    expect(http.put).toHaveBeenCalledWith('/document/400/permissions', payload);
+    expect(http.get).toHaveBeenCalledWith('/document/400/grants');
+    expect(http.put).toHaveBeenCalledWith('/document/400/grants', payload);
   });
 
   it('发布、归档与取消分享携带版本号并区分重新发布', async () => {

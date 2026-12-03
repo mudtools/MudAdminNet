@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
@@ -25,7 +26,7 @@ public sealed class WorkflowMonitorSqliteTests : IAsyncLifetime
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
-        new WorkflowEntityMappings().Configure(_fsql);
+        new WorkflowEntityMappings().Apply(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowInstance>();
         _fsql.CodeFirst.SyncStructure<FlowTask>();
         _fsql.CodeFirst.SyncStructure<FlowHisTask>();

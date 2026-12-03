@@ -1,8 +1,7 @@
 using MudAdmin.Api.Contracts.Events;
-using MudAdmin.Domain.System;
+using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Platform.Integration.IpLocation;
-using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
-using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Platform.Notifications;
 
@@ -12,7 +11,7 @@ namespace MudAdmin.Platform.Notifications;
 /// 全字段按 sys_login_info 列宽截断（异常消息等超长不丢整行）。
 /// </summary>
 [SkipInbox] // 纯日志处理器：重复投递仅多一行日志、无业务副作用，无需收件箱事务
-public sealed class LoginInfoNotificationHandler(IFreeSql fsql, IIpLocationService ipLocation)
+public sealed class LoginInfoNotificationHandler(IMonitorLogStore store, IIpLocationService ipLocation)
     : INotificationHandler<LoginInfoEvent>
 {
     public async ValueTask Handle(LoginInfoEvent notification, CancellationToken cancellationToken)
@@ -24,18 +23,6 @@ public sealed class LoginInfoNotificationHandler(IFreeSql fsql, IIpLocationServi
             loginLocation = ipLocation.Resolve(notification.Ipaddr);
         }
 
-        await fsql.Insert(new SysLoginInfo
-        {
-            UserName = LogFieldTruncator.Truncate(notification.UserName, 50),
-            ClientKey = LogFieldTruncator.Truncate(notification.ClientKey, 64),
-            DeviceType = LogFieldTruncator.Truncate(notification.DeviceType, 32),
-            Ipaddr = LogFieldTruncator.Truncate(notification.Ipaddr, 128),
-            LoginLocation = LogFieldTruncator.Truncate(loginLocation, 255),
-            Browser = LogFieldTruncator.Truncate(notification.Browser, 50),
-            Os = LogFieldTruncator.Truncate(notification.Os, 50),
-            Status = LogFieldTruncator.Truncate(notification.Status, 1),
-            Msg = LogFieldTruncator.Truncate(notification.Msg, 255),
-            LoginTime = notification.LoginTime
-        }).ExecuteAffrowsAsync(cancellationToken);
+        await store.WriteLoginInfoAsync(notification, loginLocation, cancellationToken);
     }
 }

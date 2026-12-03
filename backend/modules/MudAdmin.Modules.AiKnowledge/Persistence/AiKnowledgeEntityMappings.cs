@@ -6,9 +6,9 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
 {
-    public void Configure(IFreeSql fsql)
+    public void Configure(IEntityMappingContext mappings)
     {
-        EntityMappings.Map<AiKnowledgeEntity>(fsql, "ai_knowledge", ["DomainEvents"], a =>
+        mappings.Map<AiKnowledgeEntity>("ai_knowledge", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(AiKnowledgeEntity.MaxNameLength).Position(2);
@@ -26,7 +26,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Index("idx_ai_knowledge_status", "status");
         });
 
-        EntityMappings.Map<AiKnowledgeDocument>(fsql, "ai_knowledge_document", ["DomainEvents"], a =>
+        mappings.Map<AiKnowledgeDocument>("ai_knowledge_document", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
@@ -57,7 +57,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);
         });
 
-        EntityMappings.Map<AiKnowledgeChunk>(fsql, "ai_knowledge_chunk", ["DomainEvents"], a =>
+        mappings.Map<AiKnowledgeChunk>("ai_knowledge_chunk", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
@@ -79,7 +79,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Index("idx_ai_knowledge_chunk_target", "vector_target_id");
         });
 
-        EntityMappings.Map<AiKnowledgeVectorTarget>(fsql, "ai_knowledge_vector_target", ["DomainEvents"], a =>
+        mappings.Map<AiKnowledgeVectorTarget>("ai_knowledge_vector_target", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
@@ -99,7 +99,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Index("idx_ai_knowledge_vector_target_knowledge", "knowledge_id,document_id");
         });
 
-        EntityMappings.Map<AiKnowledgeVectorOutbox>(fsql, "ai_knowledge_vector_outbox", ["DomainEvents"], a =>
+        mappings.Map<AiKnowledgeVectorOutbox>("ai_knowledge_vector_outbox", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.TargetId).Name("target_id").IsNullable(false).Position(2);
@@ -122,7 +122,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Index("idx_ai_knowledge_vector_outbox_scan", "status,lease_until,next_attempt_at");
         });
 
-        EntityMappings.Map<AiKnowledgeVectorDelete>(fsql, "ai_knowledge_vector_delete", ["DomainEvents"], a =>
+        mappings.Map<AiKnowledgeVectorDelete>("ai_knowledge_vector_delete", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DedupeKey).Name("dedupe_key").IsNullable(false).StringLength(255).Position(2);

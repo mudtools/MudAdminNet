@@ -1,5 +1,3 @@
-using MudAdmin.Infrastructure.Abstractions.Persistence;
-
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
@@ -8,7 +6,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 /// 消费者收件箱映射（Inbox）：复合主键 (message_id, handler_name)，
 /// processed_at 仅展示与清理用；表结构由本映射经 CodeFirst 自动同步创建。
 /// </summary>
-public sealed class InboxEntityMappings : EntityMappingsContributor
+public sealed class InboxEntityMappings : FreeSqlEntityMappingsContributor
 {
     public override void Configure(IFreeSql fsql)
     {

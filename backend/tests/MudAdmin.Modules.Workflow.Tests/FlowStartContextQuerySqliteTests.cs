@@ -1,4 +1,5 @@
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using NSubstitute;
 
 
@@ -25,7 +26,7 @@ public sealed class FlowStartContextQuerySqliteTests : IAsyncLifetime
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
-        new WorkflowEntityMappings().Configure(_fsql);
+        new WorkflowEntityMappings().Apply(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();
         _repository = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         return Task.CompletedTask;

@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
@@ -188,35 +189,35 @@ public sealed class GetPermissionPageQueryHandler(
     }
 }
 
-public sealed class GetDocumentPermissionsQueryHandler(
-    IFreeSql fsql,
+public sealed class GetDocumentGrantsQueryHandler(
     IDocumentRepository repository,
     IDocumentAccessChecker accessChecker,
-    ICurrentUser currentUser) : IQueryHandler<GetDocumentPermissionsQuery, IReadOnlyList<DocumentPermissionVo>>
+    IResourceGrantService grants,
+    ICurrentUser currentUser) : IQueryHandler<GetDocumentGrantsQuery, ResourceGrantConfigVo>
 {
-    public async ValueTask<IReadOnlyList<DocumentPermissionVo>> Handle(GetDocumentPermissionsQuery query,
+    public async ValueTask<ResourceGrantConfigVo> Handle(GetDocumentGrantsQuery query,
         CancellationToken cancellationToken)
     {
         var user = DocumentReadGuard.RequireUser(currentUser);
-        if (await repository.GetAsync(query.DocumentId, cancellationToken) is null)
-        {
-            throw new ServiceException("文档不存在");
-        }
+        var document = await repository.GetAsync(query.DocumentId, cancellationToken)
+                     ?? throw new ServiceException("文档不存在");
         await accessChecker.CheckAsync(user, query.DocumentId, DocumentActions.View, ct: cancellationToken);
-        return await fsql.Select<DocumentPermission>().Where(a => a.DocumentId == query.DocumentId)
-            .OrderBy(a => a.SubjectType).OrderBy(a => a.SubjectId)
-            .ToListAsync(a => new DocumentPermissionVo
-            {
-                Id = a.Id,
-                DocumentId = a.DocumentId,
-                SubjectType = a.SubjectType,
-                SubjectId = a.SubjectId,
-                CanView = a.CanView,
-                CanDownload = a.CanDownload,
-                CanEdit = a.CanEdit,
-                CanDelete = a.CanDelete,
-                CanShare = a.CanShare
-            }, cancellationToken);
+        var items = await grants.ListAsync(DocumentResourceAccess.ResourceType, query.DocumentId, cancellationToken);
+        return new ResourceGrantConfigVo
+        {
+            ResourceType = DocumentResourceAccess.ResourceType,
+            ResourceId = query.DocumentId,
+            Version = document.Version ?? 1,
+            Items =
+            [
+                .. items.Select(a => new ResourceGrantItemVo
+                {
+                    SubjectType = a.SubjectType,
+                    SubjectId = a.SubjectId,
+                    Actions = a.Actions
+                })
+            ]
+        };
     }
 }
 

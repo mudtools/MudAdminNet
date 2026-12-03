@@ -67,74 +67,6 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ACL整批替换应在同一版本CAS下删除旧授权并写入新授权()
-    {
-        var document = DocumentRow(110);
-        await _repository.AddAsync(document);
-        await _database.Fsql.Insert(new DocumentPermission
-        {
-            Id = 1, DocumentId = 110, SubjectType = DocumentPermissionSubjects.User, SubjectId = 2,
-            CanView = true, CreateTime = Now
-        }).ExecuteAffrowsAsync();
-        var stale = (await _repository.GetAsync(110))!;
-        var replacement = new[]
-        {
-            Permission(2, 110, DocumentPermissionSubjects.Dept, 3, canView: false, canDownload: true)
-        };
-
-        await _repository.ReplacePermissionsAsync(document, replacement, Now.AddMinutes(1));
-
-        Assert.Equal(2, document.Version);
-        var rows = await _database.Fsql.Select<DocumentPermission>().Where(a => a.DocumentId == 110).ToListAsync();
-        var row = Assert.Single(rows);
-        Assert.Equal(DocumentPermissionSubjects.Dept, row.SubjectType);
-        Assert.Equal(3, row.SubjectId);
-        Assert.False(row.CanView);
-        Assert.True(row.CanDownload);
-
-        await Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
-            await _repository.ReplacePermissionsAsync(stale,
-                [Permission(3, 110, DocumentPermissionSubjects.Role, 4)], Now.AddMinutes(2)));
-        Assert.Equal(1, await _database.Fsql.Select<DocumentPermission>().Where(a => a.DocumentId == 110).CountAsync());
-    }
-
-    [Fact]
-    public async Task ACL替换后续写入失败应回滚版本与旧授权()
-    {
-        var document = DocumentRow(120);
-        await _repository.AddAsync(document);
-        await _database.Fsql.Insert(Permission(4, 120, DocumentPermissionSubjects.User, 2)).ExecuteAffrowsAsync();
-        await _database.Fsql.Ado.ExecuteNonQueryAsync(
-            "CREATE TRIGGER fail_document_permission_insert BEFORE INSERT ON document_permission " +
-            "BEGIN SELECT RAISE(ABORT, 'forced permission failure'); END;");
-
-        try
-        {
-            using var manager = new UnitOfWorkManager(_database.Fsql);
-            using var uow = manager.Begin(Propagation.Required);
-            uow.GetOrBeginTransaction();
-            var transactional = new DocumentRepository(manager.Orm, TimeProvider.System,
-                Substitute.For<ITransactionState>());
-            var loaded = (await transactional.GetAsync(120))!;
-            var error = await Assert.ThrowsAnyAsync<Exception>(async () =>
-                await transactional.ReplacePermissionsAsync(loaded,
-                    [Permission(5, 120, DocumentPermissionSubjects.Role, 9)], Now.AddMinutes(1)));
-            Assert.Contains("forced permission failure", error.ToString(), StringComparison.OrdinalIgnoreCase);
-            uow.Rollback();
-        }
-        finally
-        {
-            await _database.Fsql.Ado.ExecuteNonQueryAsync("DROP TRIGGER IF EXISTS fail_document_permission_insert");
-        }
-
-        var current = await _repository.GetAsync(120);
-        Assert.Equal(1, current!.Version);
-        var permission = await _database.Fsql.Select<DocumentPermission>().Where(a => a.DocumentId == 120).FirstAsync();
-        Assert.Equal(2, permission.SubjectId);
-        Assert.Equal(DocumentPermissionSubjects.User, permission.SubjectType);
-    }
-
-    [Fact]
     public async Task 分享并发访问计数应原子自增且不超过上限()
     {
         var share = await InsertShareAsync(200, maxVisit: 5);
@@ -184,7 +116,6 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
         await _repository.AddAsync(document);
         await _database.Fsql.Insert(new DocumentTag { Id = 1, Name = "标签", CreateTime = Now }).ExecuteAffrowsAsync();
         await _database.Fsql.Insert(new DocumentTagBinding { DocumentId = 220, TagId = 1 }).ExecuteAffrowsAsync();
-        await _database.Fsql.Insert(Permission(6, 220, DocumentPermissionSubjects.User, 2)).ExecuteAffrowsAsync();
         await InsertShareAsync(221, maxVisit: null, documentId: 220);
         await _database.Fsql.Insert(new DocumentAccessLog
         {
@@ -196,7 +127,6 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
 
         Assert.Null(await _database.Fsql.Select<Document>().Where(a => a.Id == 220).FirstAsync());
         Assert.Equal(0, await _database.Fsql.Select<DocumentTagBinding>().Where(a => a.DocumentId == 220).CountAsync());
-        Assert.Equal(0, await _database.Fsql.Select<DocumentPermission>().Where(a => a.DocumentId == 220).CountAsync());
         Assert.Equal(0, await _database.Fsql.Select<DocumentShare>().Where(a => a.DocumentId == 220).CountAsync());
         Assert.Equal(0, await _database.Fsql.Select<DocumentAccessLog>().Where(a => a.DocumentId == 220).CountAsync());
         var domainEvent = Assert.IsType<DocumentPurgedEvent>(Assert.Single(document.DomainEvents));
@@ -234,18 +164,6 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
         document.SoftDelete(1, deletedTime);
         await _repository.AddAsync(document);
     }
-
-    private static DocumentPermission Permission(long id, long documentId, string subjectType, long subjectId,
-        bool canView = true, bool canDownload = false) => new()
-    {
-        Id = id,
-        DocumentId = documentId,
-        SubjectType = subjectType,
-        SubjectId = subjectId,
-        CanView = canView,
-        CanDownload = canDownload,
-        CreateTime = Now
-    };
 
     private static Document DocumentRow(long id) => new()
     {

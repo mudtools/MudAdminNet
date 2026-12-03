@@ -365,6 +365,7 @@ internal static class InstallSeedData
             Btn(1761400000000001669L, AiKnowledgeMenu, "知识文档删除", "ai:knowledge:document:remove", 9),
             Btn(1761400000000001670L, AiKnowledgeMenu, "知识引用查询", "ai:knowledge:reference:list", 10),
             Btn(1761400000000001671L, AiKnowledgeMenu, "知识原文读取", "ai:knowledge:read", 11),
+            Btn(1761400000000001673L, AiKnowledgeMenu, "知识库授权", "ai:knowledge:permission:set", 13),
             // MCP 服务
             Btn(1761400000000001680L, AiMcpMenu, "MCP 查询", "ai:mcp:query", 1),
             Btn(1761400000000001681L, AiMcpMenu, "MCP 新增", "ai:mcp:add", 2),

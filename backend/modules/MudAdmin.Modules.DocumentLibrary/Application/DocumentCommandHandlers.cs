@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
@@ -215,6 +216,7 @@ public sealed class PurgeDocumentsCommandHandler(
     IDocumentRepository repository,
     IDocumentAccessChecker accessChecker,
     IDocumentKnowledgeReferenceReader knowledgeReferences,
+    IResourceGrantService grants,
     ICurrentUser currentUser) : ICommandHandler<PurgeDocumentsCommand, int>
 {
     public async ValueTask<int> Handle(PurgeDocumentsCommand command, CancellationToken cancellationToken)
@@ -234,6 +236,7 @@ public sealed class PurgeDocumentsCommandHandler(
             {
                 throw new ConcurrencyConflictException();
             }
+            await grants.DeleteAsync(DocumentResourceAccess.ResourceType, [id], cancellationToken);
             count++;
         }
         return count;
@@ -243,6 +246,7 @@ public sealed class PurgeDocumentsCommandHandler(
 public sealed class PurgeExpiredDocumentsCommandHandler(
     IDocumentRepository repository,
     IDocumentKnowledgeReferenceReader knowledgeReferences,
+    IResourceGrantService grants,
     IOptions<DocumentLibraryOptions> options,
     TimeProvider timeProvider) : ICommandHandler<PurgeExpiredDocumentsCommand, int>
 {
@@ -264,6 +268,7 @@ public sealed class PurgeExpiredDocumentsCommandHandler(
             }
             if (await repository.PurgeAsync(document, cancellationToken))
             {
+                await grants.DeleteAsync(DocumentResourceAccess.ResourceType, [id], cancellationToken);
                 purged++;
             }
         }
@@ -379,34 +384,27 @@ public sealed class DeleteDocumentTagCommandHandler(
     }
 }
 
-public sealed class SetDocumentPermissionsCommandHandler(
+public sealed class SaveDocumentGrantsCommandHandler(
     IDocumentRepository repository,
     IDocumentAccessChecker accessChecker,
-    ICurrentUser currentUser,
-    TimeProvider timeProvider) : ICommandHandler<SetDocumentPermissionsCommand, long>
+    IResourceGrantService grants,
+    ICurrentUser currentUser) : ICommandHandler<SaveDocumentGrantsCommand, long>
 {
-    public async ValueTask<long> Handle(SetDocumentPermissionsCommand command, CancellationToken cancellationToken)
+    public async ValueTask<long> Handle(SaveDocumentGrantsCommand command, CancellationToken cancellationToken)
     {
         var user = DocumentCommandGuard.RequireUser(currentUser);
-        var document = await repository.GetAsync(command.DocumentId, cancellationToken)
+        // 锁住文档行：授权全量替换与文档版本校验在同一事务内完成。
+        var document = await repository.GetForUpdateAsync(command.DocumentId, ct: cancellationToken)
                      ?? throw new ServiceException("文档不存在");
         await accessChecker.EnsureAclManagerAsync(user, document, cancellationToken);
-        document.MarkExpectedVersion(command.Body.Version);
-        if (command.Body.Permissions.Select(a => (a.SubjectType, a.SubjectId)).Distinct().Count()
-            != command.Body.Permissions.Count)
+        if (command.Body.Version != document.Version)
         {
-            throw new ServiceException("同一授权主体不能重复配置");
+            throw new ConcurrencyConflictException();
         }
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var permissions = command.Body.Permissions.Select(a => DocumentPermission.Create(document.Id,
-            a.SubjectType, a.SubjectId, a.CanView, a.CanDownload, a.CanEdit, a.CanDelete, a.CanShare)).ToArray();
-        foreach (var permission in permissions)
-        {
-            permission.CreateBy = user.UserId;
-            permission.CreateDept = user.DeptId;
-            permission.CreateTime = now;
-        }
-        await repository.ReplacePermissionsAsync(document, permissions, now, cancellationToken);
+        var items = command.Body.Items
+            .Select(a => new ResourceGrantItem(a.SubjectType, a.SubjectId, a.Actions))
+            .ToArray();
+        await grants.ReplaceAsync(DocumentResourceAccess.ResourceType, document.Id, items, cancellationToken);
         return document.Id;
     }
 }

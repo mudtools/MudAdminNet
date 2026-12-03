@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Runtime.InteropServices;
 
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 
 using Microsoft.Extensions.Options;
 
@@ -36,7 +37,7 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
     {
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
-        new AiKnowledgeEntityMappings().Configure(_fsql);
+        new AiKnowledgeEntityMappings().Apply(_fsql);
         _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Install;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 using MudAdmin.SharedKernel.Constants;
 
@@ -32,7 +33,7 @@ try
         .UseAutoSyncStructure(false)
         .Build();
     fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, options.Assemblies.ToArray());
-    fsql.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
+    fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
 
     EnsureRoles(fsql);
     var contributors = InstallSeedCatalog.LoadContributors(options.Assemblies);

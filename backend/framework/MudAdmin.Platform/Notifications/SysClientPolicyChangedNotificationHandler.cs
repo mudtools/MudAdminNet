@@ -2,7 +2,7 @@ using Mediator;
 
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Domain.System;
-using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Platform.Notifications;

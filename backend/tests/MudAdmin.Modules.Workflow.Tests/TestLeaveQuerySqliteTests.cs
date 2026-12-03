@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
@@ -27,7 +28,7 @@ public sealed class TestLeaveQuerySqliteTests : IAsyncLifetime
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
-        new WorkflowEntityMappings().Configure(_fsql);
+        new WorkflowEntityMappings().Apply(_fsql);
         _fsql.CodeFirst.SyncStructure<TestLeave>();
         _fsql.CodeFirst.SyncStructure<FlowInstance>();
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();

@@ -4,153 +4,117 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PermissionModal from '../permission-modal.vue';
 
-const mocks = vi.hoisted(() => ({
-  documentPermissions: vi.fn(),
-  documentSetPermissions: vi.fn(),
-  getDeptTree: vi.fn(),
+const state = vi.hoisted(() => ({
+  caught: null as null | { message?: string },
+  modalOptions: null as any,
   modalApi: {
     close: vi.fn(),
     getData: vi.fn(),
     lock: vi.fn(),
-    modalLoading: vi.fn(),
-    open: vi.fn(),
-    setData: vi.fn(),
   },
-  modalOptions: null as any,
-  roleOptionSelect: vi.fn(),
-  userList: vi.fn(),
+  messageError: vi.fn(),
+  messageSuccess: vi.fn(),
+}));
+
+const api = vi.hoisted(() => ({
+  documentGrants: vi.fn(),
+  documentSaveGrants: vi.fn(),
 }));
 
 vi.mock('@/api/document', () => ({
-  documentPermissions: mocks.documentPermissions,
-  documentSetPermissions: mocks.documentSetPermissions,
-}));
-vi.mock('@/api/system/role', () => ({
-  roleOptionSelect: mocks.roleOptionSelect,
-}));
-vi.mock('@/api/system/user', () => ({
-  getDeptTree: mocks.getDeptTree,
-  userList: mocks.userList,
-}));
-vi.mock('@/components', () => ({
-  useVbenModal: (options: any) => {
-    mocks.modalOptions = options;
-    return [
-      {
-        name: 'BasicModal',
-        props: ['confirmDisabled', 'title', 'width'],
-        setup(_: unknown, { slots }: any) {
-          return () => slots.default?.();
-        },
-      },
-      mocks.modalApi,
-    ];
-  },
+  documentGrants: api.documentGrants,
+  documentSaveGrants: api.documentSaveGrants,
 }));
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
 }));
 vi.mock('@/views/document/shared', () => ({
-  errorMessage: (error: unknown, fallback: string) =>
-    error instanceof Error ? error.message : fallback,
+  errorMessage: (caught: any, fallback: string) => caught?.message ?? fallback,
 }));
-vi.mock('antdv-next', async () => {
+vi.mock('@/components', async () => {
   const { h } = await import('vue');
+  const BasicModal = {
+    name: 'BasicModal',
+    props: ['title'],
+    setup(_: unknown, { slots }: any) {
+      return () => h('div', slots.default?.());
+    },
+  };
   return {
-    Alert: {
-      props: ['message'],
-      setup: (props: any) => () => h('div', props.message),
-    },
-    Button: {
-      props: ['danger', 'dashed', 'type'],
-      emits: ['click'],
-      setup(_: unknown, { emit, slots }: any) {
-        return () =>
-          h('button', { onClick: () => emit('click') }, slots.default?.());
-      },
-    },
-    Checkbox: {
-      props: ['checked'],
-      emits: ['update:checked'],
-      setup(_: unknown, { slots }: any) {
-        return () => h('label', slots.default?.());
-      },
-    },
-    Empty: {
-      setup:
-        (_: unknown, { slots }: any) =>
-        () =>
-          h('div', slots.default?.()),
-    },
-    message: { error: vi.fn(), success: vi.fn() },
-    Select: {
-      props: ['options', 'value'],
-      emits: ['search', 'update:value'],
-      setup: () => () => h('div'),
-    },
-    Spin: {
-      setup:
-        (_: unknown, { slots }: any) =>
-        () =>
-          h('div', slots.default?.()),
+    useVbenModal: (options: any) => {
+      state.modalOptions = options;
+      return [BasicModal, state.modalApi];
     },
   };
 });
-
-const document = {
-  id: '9007199254740993',
-  name: '测试文档',
-  version: 7,
-} as any;
+vi.mock('@/components/resource-grant', async () => {
+  const { defineComponent, h } = await import('vue');
+  const ResourceGrantEditor = defineComponent({
+    name: 'ResourceGrantEditor',
+    props: ['actions', 'allowedSubjects', 'config', 'error', 'loading', 'readonly'],
+    setup(_: unknown, { expose }: any) {
+      expose({
+        getItems: () => [{ actions: '5', subjectId: '300', subjectType: 4 }],
+        validate: () => null,
+      });
+      return () => h('div', { class: 'grant-editor' });
+    },
+  });
+  return { ResourceGrantEditor };
+});
+vi.mock('antdv-next', async () => {
+  const { h } = await import('vue');
+  return {
+    message: { error: state.messageError, success: state.messageSuccess },
+    // 组件内还引用了这些 UI 原子，统一透传
+    Alert: { name: 'Alert', setup: () => () => h('div') },
+    Button: { name: 'Button', setup: () => () => h('div') },
+    Checkbox: { name: 'Checkbox', setup: () => () => h('div') },
+    Empty: { name: 'Empty', setup: () => () => h('div') },
+    Select: { name: 'Select', setup: () => () => h('div') },
+    Spin: { name: 'Spin', setup: () => () => h('div') },
+    Tag: { name: 'Tag', setup: () => () => h('div') },
+  };
+});
+vi.mock('@/api/system/role', () => ({ roleOptionSelect: vi.fn().mockResolvedValue([]) }));
+vi.mock('@/api/system/user', () => ({
+  getDeptTree: vi.fn().mockResolvedValue([]),
+  userList: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.modalOptions = null;
-  mocks.modalApi.getData.mockReturnValue({ document });
-  mocks.documentPermissions.mockResolvedValue([
-    {
-      canDelete: false,
-      canDownload: true,
-      canEdit: false,
-      canShare: true,
-      canView: true,
-      subjectId: 'user-1',
-      subjectType: 'User',
-    },
-  ]);
-  mocks.documentSetPermissions.mockResolvedValue(undefined);
-  mocks.getDeptTree.mockResolvedValue([]);
-  mocks.roleOptionSelect.mockResolvedValue([]);
-  mocks.userList.mockResolvedValue({ rows: [], total: 0 });
+  state.modalApi.getData.mockReturnValue({
+    document: { id: '9007199254740993', name: '方案.docx' },
+  });
+  api.documentGrants.mockResolvedValue({
+    inherited: [],
+    items: [],
+    resourceId: '9007199254740993',
+    resourceType: 'document',
+    version: 7,
+  });
+  api.documentSaveGrants.mockResolvedValue('9007199254740993');
 });
 
-describe('文档权限弹窗', () => {
-  it('保存时提交完整 ACL 与文档版本号', async () => {
-    const wrapper = mount(PermissionModal);
-    await mocks.modalOptions.onOpenChange(true);
+describe('文档授权弹窗', () => {
+  it('按文档版本保存统一授权项', async () => {
+    mount(PermissionModal);
+    await state.modalOptions.onOpenChange(true);
     await flushPromises();
 
-    await mocks.modalOptions.onConfirm();
+    expect(api.documentGrants).toHaveBeenCalledWith('9007199254740993');
+
+    await state.modalOptions.onConfirm();
     await flushPromises();
 
-    expect(mocks.documentSetPermissions).toHaveBeenCalledWith(
+    expect(api.documentSaveGrants).toHaveBeenCalledWith(
       '9007199254740993',
       {
-        permissions: [
-          {
-            canDelete: false,
-            canDownload: true,
-            canEdit: false,
-            canShare: true,
-            canView: true,
-            subjectId: 'user-1',
-            subjectType: 'User',
-          },
-        ],
+        items: [{ actions: '5', subjectId: '300', subjectType: 4 }],
         version: 7,
       },
     );
-    expect(wrapper.emitted('reload')).toHaveLength(1);
-    expect(mocks.modalApi.close).toHaveBeenCalledTimes(1);
+    expect(state.modalApi.close).toHaveBeenCalledOnce();
   });
 });

@@ -1,11 +1,9 @@
-using FreeSql;
-
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Events;
-using MudAdmin.Domain.System;
+using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Platform.Integration.IpLocation;
-using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Log;
 
 namespace MudAdmin.Platform.Notifications;
@@ -18,7 +16,7 @@ namespace MudAdmin.Platform.Notifications;
 /// </summary>
 [SkipInbox] // 纯日志处理器：重复投递仅多一行日志、无业务副作用，无需收件箱事务
 public sealed partial class OperLogNotificationHandler(
-    IFreeSql fsql,
+    IMonitorLogStore store,
     IIpLocationService ipLocation,
     ILogger<OperLogNotificationHandler> logger)
     : INotificationHandler<OperLogEvent>
@@ -43,35 +41,7 @@ public sealed partial class OperLogNotificationHandler(
                 }
             }
 
-            await fsql.Insert(new SysOperLog
-            {
-                Title = LogFieldTruncator.Truncate(notification.Title, 50),
-                BusinessType = notification.BusinessType,
-                Method = LogFieldTruncator.Truncate(notification.Method, 200),
-                RequestMethod = LogFieldTruncator.Truncate(notification.RequestMethod, 10),
-                OperatorType = notification.OperatorType,
-                OperName = LogFieldTruncator.Truncate(notification.OperName, 50),
-                UserId = notification.UserId,
-                DeptId = notification.DeptId,
-                DeptName = LogFieldTruncator.Truncate(notification.DeptName, 50),
-                ClientKey = LogFieldTruncator.Truncate(notification.ClientKey, 64),
-                DeviceType = LogFieldTruncator.Truncate(notification.DeviceType, 32),
-                Browser = LogFieldTruncator.Truncate(notification.Browser, 50),
-                Os = LogFieldTruncator.Truncate(notification.Os, 50),
-                OperUrl = LogFieldTruncator.Truncate(notification.OperUrl, 255),
-                OperIp = LogFieldTruncator.Truncate(notification.OperIp, 128),
-                OperLocation = LogFieldTruncator.Truncate(operLocation, 255),
-                OperParam = LogFieldTruncator.Truncate(notification.OperParam, 2000),
-                JsonResult = LogFieldTruncator.Truncate(notification.JsonResult, 2000),
-                Status = notification.Status,
-                ErrorMsg = LogFieldTruncator.Truncate(notification.ErrorMsg, 2000),
-                OperTime = notification.OperTime,
-                CostTime = notification.CostTime,
-                Action = LogFieldTruncator.Truncate(notification.Action, 50),
-                TargetType = LogFieldTruncator.Truncate(notification.TargetType, 50),
-                TargetId = LogFieldTruncator.Truncate(notification.TargetId, 128),
-                TraceId = LogFieldTruncator.Truncate(notification.TraceId, 32)
-            }).ExecuteAffrowsAsync(cancellationToken);
+            await store.WriteOperLogAsync(notification, operLocation, cancellationToken);
 
             OperLogMetrics.OnWritten();
         }

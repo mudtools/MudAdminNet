@@ -13,6 +13,7 @@ using MudAdmin.Application;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Modules.Demo.Application;

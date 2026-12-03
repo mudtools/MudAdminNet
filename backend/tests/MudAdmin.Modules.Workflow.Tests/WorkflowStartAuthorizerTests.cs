@@ -1,16 +1,16 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Infrastructure.Abstractions.Security;
 using MudAdmin.Modules.Workflow.Application;
-using MudAdmin.Modules.Workflow.Application.Ports;
-using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Persistence;
-using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -23,13 +23,7 @@ public sealed class WorkflowStartAuthorizerTests
     [Fact]
     public void 模块注册_按配置绑定未配置策略()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [$"{WorkflowStartScopeOptions.SectionName}:UnconfiguredPolicy"] =
-                    WorkflowStartScopeOptions.Everyone
-            })
-            .Build();
+        var configuration = BuildConfiguration(WorkflowStartScopeOptions.Everyone);
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
@@ -46,12 +40,7 @@ public sealed class WorkflowStartAuthorizerTests
     [InlineData("")]
     public void 模块注册_非法未配置策略拒绝启动(string policy)
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [$"{WorkflowStartScopeOptions.SectionName}:UnconfiguredPolicy"] = policy
-            })
-            .Build();
+        var configuration = BuildConfiguration(policy);
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
@@ -63,194 +52,108 @@ public sealed class WorkflowStartAuthorizerTests
             provider.GetRequiredService<IOptions<WorkflowStartScopeOptions>>().Value);
     }
 
-    [Theory]
-    [InlineData(FlowStartScopeSubject.Everyone, 0, true)]
-    [InlineData(FlowStartScopeSubject.Role, 42, true)]
-    [InlineData(FlowStartScopeSubject.Role, 99, false)]
-    [InlineData(FlowStartScopeSubject.Dept, 500, true)]
-    [InlineData(FlowStartScopeSubject.Dept, 999, false)]
-    [InlineData(FlowStartScopeSubject.User, UserId, true)]
-    [InlineData(FlowStartScopeSubject.User, 8, false)]
-    public async Task 四类主体_按实时目录匹配(int subjectType, long subjectId, bool expected)
+    [Fact]
+    public async Task 管理员可见全部候选()
     {
-        var rows = new[] { Row(100, subjectType, subjectId) };
-        var authorizer = CreateAuthorizer(rows, directory: CreateDirectory());
-
-        var visible = await authorizer.GetVisibleDefinitionIdsAsync([100], CancellationToken.None);
-
-        Assert.Equal(expected, visible.Contains(100));
-    }
-
-    [Theory]
-    [InlineData(WorkflowStartScopeOptions.AdminOnly)]
-    [InlineData(WorkflowStartScopeOptions.Everyone)]
-    public async Task 已配置但不命中_两种默认策略均不回落全员(string policy)
-    {
-        var authorizer = CreateAuthorizer([Row(100, FlowStartScopeSubject.Role, 99)],
-            policy, CreateDirectory());
-
-        var error = await Assert.ThrowsAsync<ServiceException>(() =>
-            authorizer.EnsureCanStartAsync(100, CancellationToken.None));
-
-        Assert.Equal(HttpStatus.Forbidden, error.Code);
-    }
-
-    [Theory]
-    [InlineData(WorkflowStartScopeOptions.AdminOnly, false)]
-    [InlineData(WorkflowStartScopeOptions.Everyone, true)]
-    public async Task 未配置范围_按启动策略决定可见性(string policy, bool expected)
-    {
-        var authorizer = CreateAuthorizer([], policy, CreateDirectory());
-
-        var visible = await authorizer.GetVisibleDefinitionIdsAsync([100], CancellationToken.None);
-
-        Assert.Equal(expected, visible.Contains(100));
+        var authorizer = Create(TestUser.Admin(), WorkflowStartScopeOptions.AdminOnly, _ => Denied);
+        Assert.Equal([1L, 2L], await authorizer.GetVisibleDefinitionIdsAsync([1, 2]));
     }
 
     [Fact]
-    public async Task 停用用户_即使默认全员也不可见()
+    public async Task 未配置且默认仅管理员时普通用户不可见()
     {
-        var authorizer = CreateAuthorizer([], WorkflowStartScopeOptions.Everyone,
-            CreateDirectory(enabledUsers: []));
-
-        var visible = await authorizer.GetVisibleDefinitionIdsAsync([100], CancellationToken.None);
-
-        Assert.Empty(visible);
+        var authorizer = Create(TestUser.Normal(), WorkflowStartScopeOptions.AdminOnly, _ => Unconfigured);
+        Assert.Empty(await authorizer.GetVisibleDefinitionIdsAsync([1, 2]));
     }
 
     [Fact]
-    public async Task 超管_绕过范围与用户目录实时校验()
+    public async Task 未配置且全员策略时普通用户可见()
     {
-        var scopes = Substitute.For<IFlowStartScopeRepository>();
-        var directory = Substitute.For<ISystemDirectory>();
-        var authorizer = new WorkflowStartAuthorizer(scopes, directory,
-            new TestCurrentUser(UserId, admin: true),
-            Options.Create(new WorkflowStartScopeOptions()));
-
-        var visible = await authorizer.GetVisibleDefinitionIdsAsync([101, 100, 101], CancellationToken.None);
-        await authorizer.EnsureCanStartAsync(999, CancellationToken.None);
-
-        Assert.Equal([100L, 101L], visible.Order());
-        await scopes.DidNotReceive().GetEffectiveForDefinitionsAsync(
-            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
-        await directory.DidNotReceive().GetEnabledUserIdsAsync(
-            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+        var authorizer = Create(TestUser.Normal(), WorkflowStartScopeOptions.Everyone, _ => Unconfigured);
+        Assert.Equal([1L, 2L], await authorizer.GetVisibleDefinitionIdsAsync([1, 2]));
     }
 
     [Fact]
-    public async Task 部门授权_本人及祖先部门均命中且停用祖先被过滤()
+    public async Task 已配置但未命中授权时不可见()
     {
-        var rows = new[]
-        {
-            Row(100, FlowStartScopeSubject.Dept, 510),
-            Row(101, FlowStartScopeSubject.Dept, 500),
-            Row(102, FlowStartScopeSubject.Dept, 100)
-        };
-        var directory = CreateDirectory(deptId: 510, deptChain: [510, 500, 100], enabledDepts: [510, 500]);
-        var authorizer = CreateAuthorizer(rows, directory: directory);
-
-        var visible = await authorizer.GetVisibleDefinitionIdsAsync([100, 101, 102], CancellationToken.None);
-
-        Assert.Equal([100L, 101L], visible);
+        var authorizer = Create(TestUser.Normal(), WorkflowStartScopeOptions.Everyone,
+            _ => new ResourceGrantDecision(Configured: true, Granted: false, GrantedActions: 0));
+        Assert.Empty(await authorizer.GetVisibleDefinitionIdsAsync([1, 2]));
     }
 
     [Fact]
-    public async Task 角色停用后_同一次授权立即失效()
+    public async Task 命中授权时仅返回被授权定义()
     {
-        var rows = new[] { Row(100, FlowStartScopeSubject.Role, 42) };
-        var directory = CreateDirectory(roles: []);
-        var authorizer = CreateAuthorizer(rows, directory: directory);
-
-        var visible = await authorizer.GetVisibleDefinitionIdsAsync([100], CancellationToken.None);
-
-        Assert.Empty(visible);
-        await directory.Received().GetUserRoleIdsAsync(UserId, Arg.Any<CancellationToken>());
+        var authorizer = Create(TestUser.Normal(), WorkflowStartScopeOptions.AdminOnly,
+            id => id == 2
+                ? new ResourceGrantDecision(true, true, WorkflowResourceAccess.StartBit)
+                : new ResourceGrantDecision(true, false, 0));
+        Assert.Equal([2L], await authorizer.GetVisibleDefinitionIdsAsync([1, 2]));
     }
 
     [Fact]
-    public async Task 同定义命中全员或用户时不再查询角色与部门目录()
+    public async Task 停用用户不可见任何定义()
     {
-        var rows = new[]
-        {
-            Row(100, FlowStartScopeSubject.Everyone, 0),
-            Row(100, FlowStartScopeSubject.Role, 42),
-            Row(100, FlowStartScopeSubject.Dept, 500),
-            Row(101, FlowStartScopeSubject.User, UserId),
-            Row(101, FlowStartScopeSubject.Role, 99)
-        };
-        var directory = CreateDirectory();
-        var authorizer = CreateAuthorizer(rows, directory: directory);
-
-        var visible = await authorizer.GetVisibleDefinitionIdsAsync([100, 101], CancellationToken.None);
-
-        Assert.Equal([100L, 101L], visible);
-        await directory.DidNotReceive().GetUserRoleIdsAsync(UserId, Arg.Any<CancellationToken>());
-        await directory.DidNotReceive().GetUserDeptIdAsync(UserId, Arg.Any<CancellationToken>());
+        var authorizer = Create(TestUser.Normal(), WorkflowStartScopeOptions.Everyone,
+            _ => new ResourceGrantDecision(true, true, WorkflowResourceAccess.StartBit), userEnabled: false);
+        Assert.Empty(await authorizer.GetVisibleDefinitionIdsAsync([1, 2]));
     }
 
     [Fact]
-    public async Task 定义与分类规则_任一命中即可见()
+    public async Task 未命中发起授权时提交必须拒绝()
     {
-        var rows = new[]
-        {
-            Row(100, FlowStartScopeSubject.User, 8),
-            Row(100, FlowStartScopeSubject.Role, 42, categoryId: 500),
-            Row(101, FlowStartScopeSubject.User, 8)
-        };
-        var authorizer = CreateAuthorizer(rows, directory: CreateDirectory());
+        var authorizer = Create(TestUser.Normal(), WorkflowStartScopeOptions.Everyone,
+            _ => new ResourceGrantDecision(true, false, 0));
 
-        var visible = await authorizer.GetVisibleDefinitionIdsAsync([100, 101], CancellationToken.None);
-
-        Assert.Equal([100L], visible);
+        await Assert.ThrowsAsync<ServiceException>(async () =>
+            await authorizer.EnsureCanStartAsync(1));
     }
 
-    private static WorkflowStartAuthorizer CreateAuthorizer(IReadOnlyList<FlowStartScopeRow> rows,
-        string policy = WorkflowStartScopeOptions.AdminOnly, ISystemDirectory? directory = null)
-    {
-        var scopes = Substitute.For<IFlowStartScopeRepository>();
-        scopes.GetEffectiveForDefinitionsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(rows));
-        return new WorkflowStartAuthorizer(scopes, directory ?? CreateDirectory(),
-            new TestCurrentUser(UserId), Options.Create(new WorkflowStartScopeOptions
+    private static readonly ResourceGrantDecision Denied = new(Configured: true, Granted: false, GrantedActions: 0);
+    private static readonly ResourceGrantDecision Unconfigured = new(Configured: false, Granted: false, GrantedActions: 0);
+
+    private static IConfiguration BuildConfiguration(string policy)
+        => new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                UnconfiguredPolicy = policy
-            }));
-    }
+                [$"{WorkflowStartScopeOptions.SectionName}:UnconfiguredPolicy"] = policy
+            })
+            .Build();
 
-    private static ISystemDirectory CreateDirectory(long[]? roles = null, long? deptId = null,
-        long[]? deptChain = null, long[]? enabledDepts = null, long[]? enabledUsers = null)
+    private static WorkflowStartAuthorizer Create(ICurrentUser user, string policy,
+        Func<long, ResourceGrantDecision> decide, bool userEnabled = true)
     {
-        roles ??= [42];
-        enabledUsers ??= [UserId];
-        deptId ??= 510;
-        deptChain ??= [510, 500, 100];
-        enabledDepts ??= [510, 500, 100];
+        var grants = Substitute.For<IResourceGrantService>();
+        grants.EvaluateAsync(Arg.Any<ResourceAccessDescriptor>(), Arg.Any<IReadOnlyCollection<long>>(),
+                Arg.Any<ResourceAccessContext>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var ids = call.Arg<IReadOnlyCollection<long>>();
+                return Task.FromResult<IReadOnlyDictionary<long, ResourceGrantDecision>>(
+                    ids.ToDictionary(id => id, decide));
+            });
+        var contexts = Substitute.For<IResourceAccessContextFactory>();
+        contexts.CreateAsync(Arg.Any<ResourceAccessDescriptor>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new ResourceAccessContext(UserId, false, [1], 10, [10], null)));
         var directory = Substitute.For<ISystemDirectory>();
         directory.GetEnabledUserIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
-            .Returns(call => Task.FromResult<IReadOnlyList<long>>(call.ArgAt<IReadOnlyCollection<long>>(0)
-                .Intersect(enabledUsers).ToArray()));
-        directory.GetUserRoleIdsAsync(UserId, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<long>>(roles));
-        directory.GetUserDeptIdAsync(UserId, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(deptId));
-        directory.GetDeptChainAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<long>>(deptChain ?? []));
-        directory.GetEnabledDeptIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
-            .Returns(call => Task.FromResult<IReadOnlyList<long>>(call.ArgAt<IReadOnlyCollection<long>>(0)
-                .Intersect(enabledDepts ?? []).ToArray()));
-        return directory;
+            .Returns(Task.FromResult<IReadOnlyList<long>>(userEnabled ? [UserId] : []));
+
+        return new WorkflowStartAuthorizer(grants, contexts, directory, user,
+            Options.Create(new WorkflowStartScopeOptions { UnconfiguredPolicy = policy }));
     }
 
-    private static FlowStartScopeRow Row(long definitionId, int subjectType, long subjectId,
-        long? categoryId = null)
-        => new(definitionId, categoryId, categoryId is null ? null : $"分类{categoryId}",
-            subjectType, subjectId);
-
-    private sealed class TestCurrentUser(long userId, bool admin = false) : ICurrentUser
+    private sealed class TestUser(LoginUser? loginUser) : ICurrentUser
     {
-        public LoginUser? LoginUser { get; } = new()
+        public LoginUser? LoginUser { get; } = loginUser;
+
+        public static TestUser Normal() => new(new LoginUser { UserId = UserId, DeptId = 10 });
+
+        public static TestUser Admin() => new(new LoginUser
         {
-            UserId = admin ? SystemConstants.SuperAdminUserId : userId
-        };
+            UserId = UserId,
+            DeptId = 10,
+            RolePermission = new HashSet<string> { "superadmin" }
+        });
     }
 }

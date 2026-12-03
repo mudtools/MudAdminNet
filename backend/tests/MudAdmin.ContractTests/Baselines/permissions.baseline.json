@@ -87,6 +87,9 @@
     "AiKnowledgeController.Get": [
       "ai:knowledge:query"
     ],
+    "AiKnowledgeController.Grants": [
+      "ai:knowledge:permission:set"
+    ],
     "AiKnowledgeController.List": [
       "ai:knowledge:list"
     ],
@@ -95,6 +98,9 @@
     ],
     "AiKnowledgeController.Reprocess": [
       "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeController.SaveGrants": [
+      "ai:knowledge:permission:set"
     ],
     "AiKnowledgeController.SetStatus": [
       "ai:knowledge:status"
@@ -318,6 +324,9 @@
     "DocumentController.Get": [
       "document:list"
     ],
+    "DocumentController.Grants": [
+      "document:permission:set"
+    ],
     "DocumentController.ImportKnowledge": [
       "document:document:edit"
     ],
@@ -332,9 +341,6 @@
     ],
     "DocumentController.PermissionList": [
       "document:permission:list"
-    ],
-    "DocumentController.Permissions": [
-      "document:permission:set"
     ],
     "DocumentController.Preview": [
       "document:document:preview"
@@ -359,7 +365,7 @@
     "DocumentController.Restore": [
       "document:recycle:restore"
     ],
-    "DocumentController.SetPermissions": [
+    "DocumentController.SaveGrants": [
       "document:permission:set"
     ],
     "DocumentController.Shares": [
@@ -398,11 +404,11 @@
     "FlowCategoryController.Export": [
       "workflow:category:export"
     ],
+    "FlowCategoryController.GetGrants": [
+      "workflow:definition:scope"
+    ],
     "FlowCategoryController.GetInfo": [
       "workflow:category:query"
-    ],
-    "FlowCategoryController.GetStartScope": [
-      "workflow:definition:scope"
     ],
     "FlowCategoryController.List": [
       "workflow:category:list"
@@ -410,7 +416,7 @@
     "FlowCategoryController.Remove": [
       "workflow:category:remove"
     ],
-    "FlowCategoryController.SaveStartScope": [
+    "FlowCategoryController.SaveGrants": [
       "workflow:definition:scope"
     ],
     "FlowConnectorController.Add": [
@@ -449,11 +455,11 @@
     "FlowDefinitionController.ExportDef": [
       "workflow:definition:export"
     ],
+    "FlowDefinitionController.GetGrants": [
+      "workflow:definition:scope"
+    ],
     "FlowDefinitionController.GetInfo": [
       "workflow:definition:query"
-    ],
-    "FlowDefinitionController.GetStartScope": [
-      "workflow:definition:scope"
     ],
     "FlowDefinitionController.History": [
       "workflow:definition:list"
@@ -470,7 +476,7 @@
     "FlowDefinitionController.Remove": [
       "workflow:definition:remove"
     ],
-    "FlowDefinitionController.SaveStartScope": [
+    "FlowDefinitionController.SaveGrants": [
       "workflow:definition:scope"
     ],
     "FlowDefinitionController.Simulate": [
@@ -1528,6 +1534,7 @@
     "ai:knowledge:document:upload",
     "ai:knowledge:edit",
     "ai:knowledge:list",
+    "ai:knowledge:permission:set",
     "ai:knowledge:query",
     "ai:knowledge:read",
     "ai:knowledge:reference:list",

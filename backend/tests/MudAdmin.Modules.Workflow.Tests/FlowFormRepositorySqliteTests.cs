@@ -1,4 +1,5 @@
 using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using NSubstitute;
 
 
@@ -29,7 +30,7 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
-        new WorkflowEntityMappings().Configure(_fsql);
+        new WorkflowEntityMappings().Apply(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowForm>();
         _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();

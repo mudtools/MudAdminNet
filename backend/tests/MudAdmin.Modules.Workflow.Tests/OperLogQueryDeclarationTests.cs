@@ -35,10 +35,10 @@ public class OperLogQueryDeclarationTests
     [InlineData("FlowFormController", "StartableForm", "GET", "workflow:task:start", BusinessType.Query, true)]
     [InlineData("FlowFormController", "Start", "POST", "workflow:task:start", BusinessType.Insert, true)]
     [InlineData("FlowTaskController", "StartWorkFlow", "POST", "workflow:task:start", BusinessType.Insert, true)]
-    [InlineData("FlowDefinitionController", "GetStartScope", "GET", "workflow:definition:scope", BusinessType.Query, false)]
-    [InlineData("FlowDefinitionController", "SaveStartScope", "PUT", "workflow:definition:scope", BusinessType.Grant, false)]
-    [InlineData("FlowCategoryController", "GetStartScope", "GET", "workflow:definition:scope", BusinessType.Query, false)]
-    [InlineData("FlowCategoryController", "SaveStartScope", "PUT", "workflow:definition:scope", BusinessType.Grant, false)]
+    [InlineData("FlowDefinitionController", "GetGrants", "GET", "workflow:definition:scope", BusinessType.Query, false)]
+    [InlineData("FlowDefinitionController", "SaveGrants", "PUT", "workflow:definition:scope", BusinessType.Grant, false)]
+    [InlineData("FlowCategoryController", "GetGrants", "GET", "workflow:definition:scope", BusinessType.Query, false)]
+    [InlineData("FlowCategoryController", "SaveGrants", "PUT", "workflow:definition:scope", BusinessType.Grant, false)]
     public void 发起与范围端点必须动作级声明权限日志及访问策略(
         string controllerName, string actionName, string httpMethod, string permission,
         BusinessType businessType, bool crossClient)

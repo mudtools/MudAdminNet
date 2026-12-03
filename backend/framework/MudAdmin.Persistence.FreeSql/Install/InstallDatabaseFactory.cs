@@ -1,6 +1,7 @@
 using System.Reflection;
 
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence;
 
 namespace MudAdmin.Persistence.FreeSql.Install;
 

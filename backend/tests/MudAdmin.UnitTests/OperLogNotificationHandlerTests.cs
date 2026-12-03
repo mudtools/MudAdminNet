@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Integration;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Platform.Notifications;
 
@@ -64,7 +65,7 @@ public sealed class OperLogNotificationHandlerTests : IDisposable
         CostTime: 1);
 
     private OperLogNotificationHandler CreateHandler(IIpLocationService ipLocation)
-        => new(_fsql, ipLocation, NullLogger<OperLogNotificationHandler>.Instance);
+        => new(new MonitorLogStore(_fsql), ipLocation, NullLogger<OperLogNotificationHandler>.Instance);
 
     [Fact]
     public async Task 归属地解析异常不应丢失日志()
