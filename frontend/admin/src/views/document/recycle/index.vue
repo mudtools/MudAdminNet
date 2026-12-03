@@ -80,6 +80,9 @@ const gridOptions = withDefaultVxeGridOptions<DocumentRecycleItem>({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
           });
+        } catch (caught) {
+          message.error(errorMessage(caught, '回收站加载失败'));
+          return { rows: [], total: 0 };
         } finally {
           tableLoading.value = false;
         }
@@ -268,7 +271,7 @@ onMounted(() => {
             </Space>
           </template>
         </RecycleSearch>
-        <div class="bg-card flex-1 overflow-hidden rounded-lg">
+        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
             class="pt-0 pb-2"

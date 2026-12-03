@@ -22,5 +22,8 @@ __pycache__/
 .trae-html-share-packages
 .docs
 .qoder
+.security
+.trae
+.codeartsdoer
 Thumbs.db
 node_modules

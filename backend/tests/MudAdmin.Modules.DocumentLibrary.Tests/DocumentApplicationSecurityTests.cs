@@ -331,6 +331,36 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 回收站列表应显示我删除但非我所有的文档()
+    {
+        // 当前用户 2，数据范围仅本人（Self）：看不到 owner=1 的普通文档；
+        // 但 owner=1、由用户 2 删除的文档应因 DeletedBy 兜底并集而可见。
+        _currentUser.LoginUser = new LoginUser
+        {
+            UserId = 2,
+            DeptId = 5,
+            Username = "user2",
+            Nickname = "用户2",
+            Roles = [new RoleDto(10, "用户", "user", "5", "0")]
+        };
+        await InsertDocumentWithDeleterAsync(180, ownerId: 1, deletedBy: 2);
+        await InsertDocumentWithDeleterAsync(181, ownerId: 1, deletedBy: 1);
+        var imports = Substitute.For<IDocumentKnowledgeImportReader>();
+        imports.GetByDocumentIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<DocumentKnowledgeImportStatus>>([]));
+        var handler = new GetRecyclePageQueryHandler(_database.Fsql,
+            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), imports,
+            _currentUser);
+
+        var page = await handler.Handle(
+            new GetRecyclePageQuery(new DocumentPageQuery { PageNum = 1, PageSize = 10 }), CancellationToken.None);
+
+        var row = Assert.Single(page.Rows);
+        Assert.Equal(180, row.Id);
+        Assert.Equal(2, row.DeletedBy);
+    }
+
+    [Fact]
     public async Task 恢复回收站文档应重新变为可见()
     {
         await InsertDocumentAsync(170, ownerId: 1, deleted: true);
@@ -398,6 +428,16 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         {
             document.SoftDelete(ownerId, Now.AddMinutes(-1));
         }
+        await _database.Fsql.Insert(document).ExecuteAffrowsAsync();
+        return document;
+    }
+
+    private async Task<Document> InsertDocumentWithDeleterAsync(long id, long ownerId, long deletedBy)
+    {
+        var document = Document.Create($"文档{id}", $"DOC_{id}", 1, id + 1000, ".txt", "text/plain", 10,
+            ownerId, 5, Now);
+        document.Id = id;
+        document.SoftDelete(deletedBy, Now.AddMinutes(-1));
         await _database.Fsql.Insert(document).ExecuteAffrowsAsync();
         return document;
     }
