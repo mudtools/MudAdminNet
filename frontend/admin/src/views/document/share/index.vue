@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import type {
   ComputedDocumentShareStatus,
-  DocumentCategory,
   DocumentShare,
 } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
-  documentCategoryTree,
   documentShareCancel,
   documentShareList,
   documentShareRemove,
@@ -22,13 +20,12 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import {
-  buildCategoryTree,
-  categorySelectOptions,
   errorMessage,
   getShareState,
   maskShareCode,
   shareStatusMeta,
 } from '@/views/document/shared';
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { formatDateTime } from '@mud/foundation';
 import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -43,12 +40,10 @@ const canCancel = hasAccessByCodes(['document:share:cancel']);
 const canRemove = hasAccessByCodes(['document:share:remove']);
 
 const searchFormRef = ref<InstanceType<typeof ShareSearch>>();
-const categories = ref<DocumentCategory[]>([]);
+const { categories, load: loadCategoryTree } = useDocumentCategories();
 const tableLoading = ref(false);
 const now = ref(Date.now());
 let timer: number | undefined;
-
-const categoryOptions = computed(() => categorySelectOptions(categories.value));
 
 const gridOptions = withDefaultVxeGridOptions<DocumentShare>({
   columns,
@@ -101,7 +96,7 @@ function shareState(record: DocumentShare) {
 
 async function loadCategories() {
   try {
-    categories.value = buildCategoryTree((await documentCategoryTree()) ?? []);
+    await loadCategoryTree();
   } catch (caught) {
     message.error(errorMessage(caught, '分类加载失败'));
   }
@@ -176,7 +171,7 @@ onBeforeUnmount(() => {
       <div class="flex h-full flex-col gap-3">
         <ShareSearch
           ref="searchFormRef"
-          :category-options="categoryOptions"
+          :categories="categories"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
         />

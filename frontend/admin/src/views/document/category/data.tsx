@@ -18,7 +18,12 @@ export const columns: VxeGridProps['columns'] = [
     slots: { default: 'color' },
     resizable: false,
   },
-  { field: 'icon', title: '图标', width: 120 },
+  {
+    field: 'icon',
+    title: '图标',
+    width: 190,
+    slots: { default: 'icon' },
+  },
   { field: 'sort', title: '排序', width: 80, resizable: false },
   {
     field: 'description',

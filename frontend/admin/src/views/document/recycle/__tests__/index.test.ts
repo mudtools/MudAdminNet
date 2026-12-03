@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { h } from 'vue';
 
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import RecyclePage from '../index.vue';
@@ -188,6 +189,7 @@ const recycleRow = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useDocumentCategories().invalidate();
   modals.instances.length = 0;
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentRecycleList.mockResolvedValue({ rows: [recycleRow], total: 1 });

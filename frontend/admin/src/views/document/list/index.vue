@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type {
-  DocumentCategory,
   DocumentItem,
   DocumentStatus,
   DocumentTag,
@@ -21,7 +20,6 @@ import {
 import {
   documentArchive,
   documentBatchDownload,
-  documentCategoryTree,
   documentDownload,
   documentList,
   documentPublish,
@@ -37,14 +35,13 @@ import {
 } from '@/components/vxe-table';
 import { downloadFileFromBlob } from '@/utils/download';
 import {
-  buildCategoryTree,
-  categorySelectOptions,
   documentDownloadName,
   documentFileTypeMeta,
   documentStatusTag,
   errorMessage,
   formatFileSize,
 } from '@/views/document/shared';
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import {
   AppstoreOutlined,
   BarsOutlined,
@@ -104,7 +101,7 @@ const canAddCategory = hasAccessByCodes(['document:category:add']);
 const searchFormRef = ref<InstanceType<typeof DocumentSearch>>();
 /** 最近一次提交的筛选条件，卡片模式翻页时复用 */
 const currentValues = ref<Record<string, any>>({});
-const categories = ref<DocumentCategory[]>([]);
+const { categories, load: loadCategoryTree } = useDocumentCategories();
 const tags = ref<DocumentTag[]>([]);
 const lookupWarning = ref('');
 const selectedKeys = ref<string[]>([]);
@@ -117,7 +114,6 @@ const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
 const batchDownloading = ref(false);
 
 const hasSelection = computed(() => selectedKeys.value.length > 0);
-const categoryOptions = computed(() => categorySelectOptions(categories.value));
 const tagOptions = computed(() =>
   tags.value.map((tag) => ({ label: tag.name, value: String(tag.id) })),
 );
@@ -329,13 +325,10 @@ function buildQuery(
 
 async function loadLookups() {
   const results = await Promise.allSettled([
-    documentCategoryTree(),
+    loadCategoryTree(),
     documentTagList({ pageNum: 1, pageSize: 100 }),
   ]);
-  const [categoryResult, tagResult] = results;
-  if (categoryResult.status === 'fulfilled') {
-    categories.value = buildCategoryTree(categoryResult.value ?? []);
-  }
+  const [, tagResult] = results;
   if (tagResult.status === 'fulfilled') {
     tags.value = tagResult.value.rows ?? [];
   }
@@ -636,7 +629,7 @@ onMounted(() => {
       <div class="flex h-full flex-col gap-3">
         <DocumentSearch
           ref="searchFormRef"
-          :category-options="categoryOptions"
+          :categories="categories"
           :tag-options="tagOptions"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"

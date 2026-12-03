@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import type {
-  DocumentCategory,
-  DocumentItem,
-  DocumentStatus,
-} from '@/api/document/model';
+import type { DocumentItem, DocumentStatus } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { onMounted, ref, useTemplateRef } from 'vue';
 
-import { documentCategoryTree, documentPermissionList } from '@/api/document';
+import { documentPermissionList } from '@/api/document';
 import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
@@ -16,12 +12,8 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import {
-  buildCategoryTree,
-  categorySelectOptions,
-  documentStatusTag,
-  errorMessage,
-} from '@/views/document/shared';
+import { documentStatusTag, errorMessage } from '@/views/document/shared';
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { formatDateTime } from '@mud/foundation';
 import { Button, message, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -36,10 +28,8 @@ const { hasAccessByCodes } = useAccess();
 const canSet = hasAccessByCodes(['document:permission:set']);
 
 const searchFormRef = ref<InstanceType<typeof PermissionSearch>>();
-const categories = ref<DocumentCategory[]>([]);
+const { categories, load: loadCategoryTree } = useDocumentCategories();
 const tableLoading = ref(false);
-
-const categoryOptions = computed(() => categorySelectOptions(categories.value));
 
 const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
   columns,
@@ -90,7 +80,7 @@ const [PermissionModal, permissionModalApi] = useVbenModal({
 
 async function loadCategories() {
   try {
-    categories.value = buildCategoryTree((await documentCategoryTree()) ?? []);
+    await loadCategoryTree();
   } catch (caught) {
     message.error(errorMessage(caught, '分类加载失败'));
   }
@@ -129,7 +119,7 @@ onMounted(() => {
       <div class="flex h-full flex-col gap-3">
         <PermissionSearch
           ref="searchFormRef"
-          :category-options="categoryOptions"
+          :categories="categories"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
         />

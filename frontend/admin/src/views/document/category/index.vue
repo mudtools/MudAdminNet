@@ -12,12 +12,14 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { buildCategoryTree, errorMessage } from '@/views/document/shared';
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import {
   NodeCollapseOutlined,
   NodeExpandOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { IconifyIcon } from '@mud/ui/icons';
 import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -33,6 +35,7 @@ const canRemove = hasAccessByCodes(['document:category:remove']);
 
 const rows = ref<DocumentCategory[]>([]);
 const tableLoading = ref(false);
+const { setCategories } = useDocumentCategories();
 
 const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
   columns,
@@ -48,6 +51,8 @@ const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
         tableLoading.value = true;
         try {
           rows.value = buildCategoryTree((await documentCategoryTree()) ?? []);
+          // 本页拿到的是最新树，直接回填共享缓存，其它页面无需再请求。
+          setCategories(rows.value);
           return { rows: rows.value };
         } finally {
           tableLoading.value = false;
@@ -167,6 +172,13 @@ function formatTime(value?: null | string) {
               <span class="font-medium">{{ row.name }}</span>
               <Tag v-if="row.isSystem" color="blue">内置</Tag>
             </div>
+          </template>
+          <template #icon="{ row }">
+            <span v-if="row.icon" class="inline-flex items-center gap-2">
+              <IconifyIcon :icon="row.icon" class="size-4" />
+              <span class="text-muted-foreground text-xs">{{ row.icon }}</span>
+            </span>
+            <span v-else class="text-muted-foreground">-</span>
           </template>
           <template #color="{ row }">
             <span class="inline-flex items-center gap-2">

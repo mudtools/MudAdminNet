@@ -179,6 +179,27 @@ export interface CategorySelectOption {
   value: string;
 }
 
+/**
+ * 排除指定分类及其整棵子树。
+ * 分类下拉用于「选择上级分类」或「排除自身」场景，避免把节点挂到自己的下级。
+ */
+export function excludeCategorySubtree(
+  categories: DocumentCategory[],
+  excludeId?: null | string,
+): DocumentCategory[] {
+  if (excludeId === null || excludeId === undefined || excludeId === '') {
+    return categories;
+  }
+  const excluded = String(excludeId);
+  const filter = (rows: DocumentCategory[]): DocumentCategory[] =>
+    rows
+      .filter((row) => String(row.id) !== excluded)
+      .map((row) =>
+        row.children?.length ? { ...row, children: filter(row.children) } : row,
+      );
+  return filter(categories);
+}
+
 export function categorySelectOptions(
   categories: DocumentCategory[],
 ): CategorySelectOption[] {

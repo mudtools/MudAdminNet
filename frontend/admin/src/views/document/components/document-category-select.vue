@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import type { DocumentCategory } from '@/api/document/model';
+import type { CategorySelectOption } from '@/views/document/shared';
+
+import { computed } from 'vue';
+
+import {
+  categorySelectOptions,
+  excludeCategorySubtree,
+} from '@/views/document/shared';
+import { TreeSelect } from 'antdv-next';
+
+defineOptions({ name: 'DocumentCategorySelect' });
+
+const props = withDefaults(
+  defineProps<{
+    /** 仅 filter 模式生效；form 模式不提供清空 */
+    allowClear?: boolean;
+    categories?: DocumentCategory[];
+    disabled?: boolean;
+    /** 编辑分类时排除自身及子树，避免把节点挂到自己的下级 */
+    excludeId?: null | string;
+    loading?: boolean;
+    /**
+     * filter：搜索栏筛选，追加「全部分类」兜底项；
+     * form：表单选择，仅展示分类树。
+     */
+    mode?: 'filter' | 'form';
+    placeholder?: string;
+    value?: string;
+  }>(),
+  {
+    allowClear: false,
+    categories: () => [],
+    disabled: false,
+    excludeId: null,
+    loading: false,
+    mode: 'form',
+    placeholder: '',
+    value: '',
+  },
+);
+
+const emit = defineEmits<{ 'update:value': [value: string | undefined] }>();
+
+const treeData = computed<CategorySelectOption[]>(() => {
+  const tree = excludeCategorySubtree(props.categories, props.excludeId);
+  const options = categorySelectOptions(tree);
+  return props.mode === 'filter'
+    ? [{ label: '全部分类', value: 'ALL' }, ...options]
+    : options;
+});
+
+const resolvedPlaceholder = computed(
+  () =>
+    props.placeholder || (props.mode === 'filter' ? '全部分类' : '请选择分类'),
+);
+</script>
+
+<template>
+  <TreeSelect
+    class="w-full"
+    :allow-clear="allowClear"
+    :disabled="disabled"
+    :loading="loading"
+    :placeholder="resolvedPlaceholder"
+    :tree-data="treeData"
+    tree-default-expand-all
+    :value="value"
+    @update:value="emit('update:value', $event)"
+  />
+</template>

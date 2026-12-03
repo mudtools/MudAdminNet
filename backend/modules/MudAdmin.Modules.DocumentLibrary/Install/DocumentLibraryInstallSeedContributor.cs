@@ -18,15 +18,33 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var categories = BuildCategories(now);
         var ids = categories.Select(a => a.Id).ToArray();
-        var existing = await seed.QueryKeysAsync<DocumentCategory, long>(
-            a => ids.Contains(a.Id), a => a.Id, ct: cancellationToken);
-        var existingSet = existing.ToHashSet();
-        var missing = categories.Where(a => !existingSet.Contains(a.Id)).ToArray();
+        var existing = await seed.QueryAsync<DocumentCategory>(
+            a => ids.Contains(a.Id), includeDeleted: true, ct: cancellationToken);
+        var existingById = existing.ToDictionary(a => a.Id);
+        var missing = categories.Where(a => !existingById.ContainsKey(a.Id)).ToArray();
         if (missing.Length > 0)
         {
             await seed.InsertAsync(missing, cancellationToken);
         }
-        return $"文档中心内置分类 {missing.Length} 个";
+
+        // 内置分类只读（前端不可编辑），历史库可能缺图标：仅在图标为空时补齐，不覆盖已有配置。
+        var iconFilled = 0;
+        foreach (var category in categories)
+        {
+            if (category.Icon is null || !existingById.TryGetValue(category.Id, out var row)
+                || !string.IsNullOrWhiteSpace(row.Icon))
+            {
+                continue;
+            }
+
+            iconFilled += await seed.UpdateAsync<DocumentCategory>(
+                a => a.Id == category.Id && (a.Icon == null || a.Icon == ""),
+                u => u.Set(a => a.Icon, category.Icon),
+                includeDeleted: true,
+                ct: cancellationToken);
+        }
+
+        return $"文档中心内置分类新增 {missing.Length} 个、补齐图标 {iconFilled} 个";
     }
 
     private static List<MenuSeed> BuildMenus()
@@ -85,24 +103,28 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
 
     private static DocumentCategory[] BuildCategories(DateTime nowUtc) =>
     [
-        Category(1762300000000003000L, 0, "OFFICE", "办公文档", 1, nowUtc),
-        Category(1762300000000003001L, 1762300000000003000L, "WORD", "Word", 1, nowUtc),
-        Category(1762300000000003002L, 1762300000000003000L, "EXCEL", "Excel", 2, nowUtc),
-        Category(1762300000000003003L, 1762300000000003000L, "PPT", "PPT", 3, nowUtc),
-        Category(1762300000000003004L, 0, "IMAGE", "图片", 2, nowUtc),
-        Category(1762300000000003005L, 0, "PDF", "PDF", 3, nowUtc),
-        Category(1762300000000003006L, 0, "ARCHIVE", "压缩包", 4, nowUtc),
-        Category(1762300000000003007L, 0, "MEDIA", "音视频", 5, nowUtc),
-        Category(1762300000000003008L, 0, "OTHER", "其他", 6, nowUtc)
+        Category(1762300000000003000L, 0, "OFFICE", "办公文档", 1, "mdi:briefcase-outline", nowUtc),
+        Category(1762300000000003001L, 1762300000000003000L, "WORD", "Word", 1, "mdi:file-word-outline",
+            nowUtc),
+        Category(1762300000000003002L, 1762300000000003000L, "EXCEL", "Excel", 2, "mdi:file-excel-outline",
+            nowUtc),
+        Category(1762300000000003003L, 1762300000000003000L, "PPT", "PPT", 3, "mdi:file-powerpoint-outline",
+            nowUtc),
+        Category(1762300000000003004L, 0, "IMAGE", "图片", 2, "mdi:image-outline", nowUtc),
+        Category(1762300000000003005L, 0, "PDF", "PDF", 3, "mdi:file-pdf-box", nowUtc),
+        Category(1762300000000003006L, 0, "ARCHIVE", "压缩包", 4, "mdi:zip-box-outline", nowUtc),
+        Category(1762300000000003007L, 0, "MEDIA", "音视频", 5, "mdi:multimedia", nowUtc),
+        Category(1762300000000003008L, 0, "OTHER", "其他", 6, "mdi:file-question-outline", nowUtc)
     ];
 
     private static DocumentCategory Category(long id, long parentId, string code, string name, int sort,
-        DateTime nowUtc) => new()
+        string icon, DateTime nowUtc) => new()
     {
         Id = id,
         ParentId = parentId,
         Code = code,
         Name = name,
+        Icon = icon,
         Sort = sort,
         IsSystem = 1,
         CreateBy = SystemConstants.SuperAdminUserId,

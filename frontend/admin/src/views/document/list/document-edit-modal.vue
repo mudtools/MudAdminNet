@@ -6,21 +6,10 @@ import { computed, ref } from 'vue';
 
 import { documentUpdate, documentUpload } from '@/api/document';
 import { useVbenModal } from '@/components';
-import {
-  categorySelectOptions,
-  errorMessage,
-  formatFileSize,
-} from '@/views/document/shared';
+import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
+import { errorMessage, formatFileSize } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import {
-  Button,
-  Form,
-  FormItem,
-  Input,
-  message,
-  Select,
-  TreeSelect,
-} from 'antdv-next';
+import { Button, Form, FormItem, Input, message, Select } from 'antdv-next';
 
 interface DocumentEditPayload {
   categories?: DocumentCategory[];
@@ -45,7 +34,6 @@ const formData = ref<{ categoryId: string; name: string; tagIds: string[] }>({
 });
 
 const title = computed(() => (editing.value ? '编辑文档' : '上传文档'));
-const categoryOptions = computed(() => categorySelectOptions(categories.value));
 
 const rules = {
   categoryId: [{ required: true, message: '请选择文档分类' }],
@@ -165,12 +153,10 @@ async function handleConfirm() {
         <Input v-model:value="formData.name" allow-clear :maxlength="255" />
       </FormItem>
       <FormItem label="分类" name="categoryId">
-        <TreeSelect
+        <DocumentCategorySelect
           v-model:value="formData.categoryId"
-          class="w-full"
+          :categories="categories"
           placeholder="请选择分类"
-          :tree-data="categoryOptions"
-          tree-default-expand-all
         />
       </FormItem>
       <FormItem label="标签" name="tagIds">

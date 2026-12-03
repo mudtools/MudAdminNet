@@ -10,7 +10,12 @@ import { computed, ref } from 'vue';
 
 import { documentCategoryCreate, documentCategoryUpdate } from '@/api/document';
 import { useVbenModal } from '@/components';
-import { errorMessage, flattenCategories } from '@/views/document/shared';
+import {
+  categorySelectOptions,
+  errorMessage,
+  excludeCategorySubtree,
+  flattenCategories,
+} from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import {
   ColorPicker,
@@ -55,22 +60,12 @@ const rules = {
   sort: [{ required: true, message: '请输入排序值' }],
 };
 
-const parentTreeData = computed(() => {
-  const withoutBranch = (items: DocumentCategory[]): any[] =>
-    items
-      .filter((item) => item.id !== editing.value?.id)
-      .map((item) => ({
-        children: item.children?.length
-          ? withoutBranch(item.children)
-          : undefined,
-        label: item.name,
-        value: String(item.id),
-      }));
-  return [
-    { label: '顶级分类', value: '0' },
-    ...withoutBranch(categories.value),
-  ];
-});
+const parentTreeData = computed(() => [
+  { label: '顶级分类', value: '0' },
+  ...categorySelectOptions(
+    excludeCategorySubtree(categories.value, editing.value?.id),
+  ),
+]);
 
 const [BasicModal, modalApi] = useVbenModal({
   width: 620,
