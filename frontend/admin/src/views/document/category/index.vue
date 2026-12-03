@@ -18,6 +18,7 @@ import {
   PlusOutlined,
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { IconifyIcon } from '@mud/ui/icons';
 import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -167,6 +168,13 @@ function formatTime(value?: null | string) {
               <span class="font-medium">{{ row.name }}</span>
               <Tag v-if="row.isSystem" color="blue">内置</Tag>
             </div>
+          </template>
+          <template #icon="{ row }">
+            <span v-if="row.icon" class="inline-flex items-center gap-2">
+              <IconifyIcon :icon="row.icon" class="size-4" />
+              <span class="text-muted-foreground text-xs">{{ row.icon }}</span>
+            </span>
+            <span v-else class="text-muted-foreground">-</span>
           </template>
           <template #color="{ row }">
             <span class="inline-flex items-center gap-2">
