@@ -49,7 +49,9 @@ provide<AiViewContext>(AI_VIEW_CONTEXT, {
   isDark: () => props.platform.isDark?.() ?? false,
   confirm: (options) =>
     props.platform.confirm?.(options) ??
-    Promise.resolve(globalThis.confirm(`${options.title}\n\n${options.content}`)),
+    Promise.resolve(
+      globalThis.confirm(`${options.title}\n\n${options.content}`),
+    ),
 });
 
 const config = ref<AiRuntimeInfo>();
@@ -279,7 +281,9 @@ async function handleAgentPicked(payload: {
 /** 平台确认弹窗；缺省用浏览器 confirm（与视图上下文同一兜底） */
 async function confirmSwitch(options: AiConfirmOptions): Promise<boolean> {
   return await (props.platform.confirm?.(options) ??
-    Promise.resolve(globalThis.confirm(`${options.title}\n\n${options.content}`)));
+    Promise.resolve(
+      globalThis.confirm(`${options.title}\n\n${options.content}`),
+    ));
 }
 
 async function handleAgentChange(value: null | number | string) {
@@ -458,137 +462,134 @@ onBeforeUnmount(stop);
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3">
     <ChatHeader
-        v-if="enabled"
-        :active-model-key="activeModelKey"
-        :agent-options="agentOptions"
-        :config="config"
-        :degraded-from="degradedFrom"
-        :message-count="messages.length"
-        :model-options="modelOptions"
+      v-if="enabled"
+      :active-model-key="activeModelKey"
+      :agent-options="agentOptions"
+      :config="config"
+      :degraded-from="degradedFrom"
+      :message-count="messages.length"
+      :model-options="modelOptions"
+      :selected-agent-id="agentId"
+      :selected-model-key="selectedModelKey"
+      :streaming="streaming"
+      @clear="handleClear"
+      @revoke-consent="handleRevokeConsent"
+      @switch-agent="handleAgentChange"
+      @switch-model="handleModelChange"
+    />
+
+    <Spin
+      :spinning="configLoading"
+      :styles="{ container: { height: '100%' } }"
+      class="min-h-0 flex-1"
+      size="large"
+    >
+      <div v-if="configError" class="py-10">
+        <Alert :message="configError" show-icon type="error">
+          <template #action>
+            <Button size="small" @click="loadConfig">重试</Button>
+          </template>
+        </Alert>
+      </div>
+
+      <div
+        v-else-if="!enabled"
+        class="flex h-full items-center justify-center py-16"
+      >
+        <Empty description="AI 助手暂未就绪">
+          <template #image>
+            <RobotOutlined class="text-muted-foreground text-6xl" />
+          </template>
+          <div
+            class="text-muted-foreground mt-2 max-w-[560px] text-sm leading-6"
+          >
+            <div>当前没有可用的 AI 模型。</div>
+            <div>请联系管理员在「AI 模型配置」中添加并启用模型，</div>
+            <div>启用后刷新本页即可使用。</div>
+          </div>
+          <Button
+            v-if="canManageModels"
+            class="mt-3"
+            type="primary"
+            @click="goModelConfig"
+          >
+            <template #icon><SettingOutlined /></template>
+            前往 AI 模型配置
+          </Button>
+        </Empty>
+      </div>
+
+      <AgentPicker
+        v-else-if="picking"
+        :agents="agentOptions"
         :selected-agent-id="agentId"
-        :selected-model-key="selectedModelKey"
-        :streaming="streaming"
-        @clear="handleClear"
-        @revoke-consent="handleRevokeConsent"
-        @switch-agent="handleAgentChange"
-        @switch-model="handleModelChange"
+        @pick="handleAgentPicked"
       />
 
-      <Spin
-        :spinning="configLoading"
-        :styles="{ container: { height: '100%' } }"
-        class="min-h-0 flex-1"
-        size="large"
-      >
-        <div v-if="configError" class="py-10">
-          <Alert :message="configError" show-icon type="error">
-            <template #action>
-              <Button size="small" @click="loadConfig">重试</Button>
-            </template>
-          </Alert>
-        </div>
-
-        <div
-          v-else-if="!enabled"
-          class="flex h-full items-center justify-center py-16"
-        >
-          <Empty description="AI 助手暂未就绪">
-            <template #image>
-              <RobotOutlined class="text-muted-foreground text-6xl" />
-            </template>
-            <div
-              class="text-muted-foreground mt-2 max-w-[560px] text-sm leading-6"
-            >
-              <div>当前没有可用的 AI 模型。</div>
-              <div>请联系管理员在「AI 模型配置」中添加并启用模型，</div>
-              <div>启用后刷新本页即可使用。</div>
-            </div>
-            <Button
-              v-if="canManageModels"
-              class="mt-3"
-              type="primary"
-              @click="goModelConfig"
-            >
-              <template #icon><SettingOutlined /></template>
-              前往 AI 模型配置
-            </Button>
-          </Empty>
-        </div>
-
-        <AgentPicker
-          v-else-if="picking"
-          :agents="agentOptions"
-          :selected-agent-id="agentId"
-          @pick="handleAgentPicked"
+      <div v-else class="flex h-full min-h-0 flex-col gap-3 md:flex-row">
+        <SessionSidebar
+          :active-session-id="sessionId"
+          :has-more="sessionsHasMore"
+          :loading="sessionsLoading"
+          :sessions="sessions"
+          :streaming="streaming"
+          @load-more="loadMoreSessions"
+          @new="handleNewSession"
+          @remove="handleRemoveSession"
+          @select="handleSelectSession"
         />
 
-        <div v-else class="flex h-full min-h-0 flex-col gap-3 md:flex-row">
-          <SessionSidebar
-            :active-session-id="sessionId"
-            :has-more="sessionsHasMore"
-            :loading="sessionsLoading"
-            :sessions="sessions"
-            :streaming="streaming"
-            @load-more="loadMoreSessions"
-            @new="handleNewSession"
-            @remove="handleRemoveSession"
-            @select="handleSelectSession"
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <Alert
+            v-if="notice"
+            closable
+            show-icon
+            type="info"
+            :message="notice"
+            @close="clearNotice"
           />
-
-          <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-            <Alert
-              v-if="notice"
-              closable
-              show-icon
-              type="info"
-              :message="notice"
-              @close="clearNotice"
-            />
-            <ToolStatusTimeline :phases="phases" :streaming="streaming" />
-            <ChatMessageList
-              ref="messageListRef"
-              :attachment-url="attachmentUrl"
-              :background-img="selectedAgentBasic?.backgroundImg"
-              :can-manage-models="canManageModels"
-              :commands="selectedAgentBasic?.commands"
-              :messages="messages"
-              :open-questions="selectedAgentBasic?.openQuestions"
-              :open-script="selectedAgentBasic?.openScript"
-              :recommended-questions="recommendedQuestions"
-              :streaming="streaming"
-              :tools="config?.tools ?? []"
-              @configure="goModelConfig"
-              @edit-resend="handleEditResend"
-              @open-citation="handleOpenCitation"
-              @regenerate="handleRegenerate"
-              @send-text="handleQuickSend"
-            />
-            <ChatComposer
-              v-model="draft"
-              :attachment-enabled="attachmentEnabled"
-              :attachments="pendingAttachments"
-              :can-upload="canUpload"
-              :streaming="streaming"
-              :uploading="attachmentsUploading"
-              @files="handleFilesPicked"
-              @remove-attachment="removeAttachment"
-              @retry-attachment="handleRetryAttachment"
-              @send="handleSend"
-              @stop="stop"
-            />
-          </div>
+          <ToolStatusTimeline :phases="phases" :streaming="streaming" />
+          <ChatMessageList
+            ref="messageListRef"
+            :attachment-url="attachmentUrl"
+            :background-img="selectedAgentBasic?.backgroundImg"
+            :can-manage-models="canManageModels"
+            :commands="selectedAgentBasic?.commands"
+            :messages="messages"
+            :open-questions="selectedAgentBasic?.openQuestions"
+            :open-script="selectedAgentBasic?.openScript"
+            :recommended-questions="recommendedQuestions"
+            :streaming="streaming"
+            :tools="config?.tools ?? []"
+            @configure="goModelConfig"
+            @edit-resend="handleEditResend"
+            @open-citation="handleOpenCitation"
+            @regenerate="handleRegenerate"
+            @send-text="handleQuickSend"
+          />
+          <ChatComposer
+            v-model="draft"
+            :attachment-enabled="attachmentEnabled"
+            :attachments="pendingAttachments"
+            :can-upload="canUpload"
+            :streaming="streaming"
+            :uploading="attachmentsUploading"
+            @files="handleFilesPicked"
+            @remove-attachment="removeAttachment"
+            @retry-attachment="handleRetryAttachment"
+            @send="handleSend"
+            @stop="stop"
+          />
         </div>
-      </Spin>
+      </div>
+    </Spin>
 
-      <ConsentDialog
-        :loading="consentSaving"
-        :open="consentOpen"
-        @cancel="handleConsentCancel"
-        @confirm="handleConsentConfirm"
-      />
-      <ChatCitationModal
-        v-model:open="citationOpen"
-        :citation="activeCitation"
-      />
+    <ConsentDialog
+      :loading="consentSaving"
+      :open="consentOpen"
+      @cancel="handleConsentCancel"
+      @confirm="handleConsentConfirm"
+    />
+    <ChatCitationModal v-model:open="citationOpen" :citation="activeCitation" />
   </div>
 </template>

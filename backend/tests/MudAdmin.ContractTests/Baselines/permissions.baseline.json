@@ -974,6 +974,9 @@
     "ModuleSeedController.Sync": [
       "system:moduleSeed:sync"
     ],
+    "ResourceAccessCatalogController.GetSchema": [
+      "<authenticated>"
+    ],
     "ResourceCodeController.EmailCode": [
       "<anonymous>"
     ],

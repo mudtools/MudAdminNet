@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { AiKnowledge } from '@/api/ai/knowledge/model';
-import type { TablePaginationConfig } from 'antdv-next';
+import type { VxeGridInstance } from 'vxe-table';
 
-import { onMounted, reactive, ref } from 'vue';
+import { reactive, ref, useTemplateRef } from 'vue';
 
 import {
   aiKnowledgeChangeStatus,
@@ -11,32 +11,19 @@ import {
 } from '@/api/ai/knowledge';
 import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
-import { formatDateTime } from '@mud/foundation';
-import {
-  Alert,
-  Button,
-  Input,
-  message,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Switch,
-  Table,
-  Tag,
-} from 'antdv-next';
+import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { Button, Input, message, Popconfirm, Select, Space, Spin, Switch, Tag } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
 
+import { columns } from './data';
 import KnowledgeDetailDrawer from './knowledge-detail-drawer.vue';
 import KnowledgeFormModal from './knowledge-form-modal.vue';
 import KnowledgeGrantsModalComponent from './knowledge-grants-modal.vue';
 
+defineOptions({ name: 'SystemAiKnowledge' });
+
 const { hasAccessByCodes } = useAccess();
-const canAdd = hasAccessByCodes(['ai:knowledge:add']);
-const canEdit = hasAccessByCodes(['ai:knowledge:edit']);
 const canChangeStatus = hasAccessByCodes(['ai:knowledge:status']);
-const canRemove = hasAccessByCodes(['ai:knowledge:remove']);
-const canManageDocuments = hasAccessByCodes(['ai:knowledge:document:list']);
-const canSetPermission = hasAccessByCodes(['ai:knowledge:permission:set']);
 
 const [KnowledgeGrantsModal, grantsModalApi] = useVbenModal({
   connectedComponent: KnowledgeGrantsModalComponent,
@@ -46,71 +33,71 @@ function handleGrants(record: AiKnowledge) {
   grantsModalApi.setData({ record }).open();
 }
 
-const rows = ref<AiKnowledge[]>([]);
-const loading = ref(false);
-const error = ref('');
-const statusSavingId = ref<null | number | string>(null);
-const formOpen = ref(false);
-const editing = ref<AiKnowledge | null>(null);
-const detailOpen = ref(false);
-const selected = ref<AiKnowledge | null>(null);
 const filters = reactive({
   keyword: '',
   name: '',
   status: null as null | string,
 });
-const page = reactive({ pageNum: 1, pageSize: 20, total: 0 });
 
-const columns = [
-  { title: '知识库', dataIndex: 'name', key: 'name', minWidth: 180 },
-  {
-    title: 'Embedding 模型',
-    dataIndex: 'embeddingModelName',
-    key: 'model',
-    minWidth: 180,
+const statusSavingId = ref<null | number | string>(null);
+const formOpen = ref(false);
+const editing = ref<AiKnowledge | null>(null);
+const detailOpen = ref(false);
+const selected = ref<AiKnowledge | null>(null);
+const tableLoading = ref(false);
+
+const tableRef = useTemplateRef<VxeGridInstance<AiKnowledge>>('tableRef');
+
+function buildQuery() {
+  return {
+    keyword: filters.keyword.trim() || undefined,
+    name: filters.name.trim() || undefined,
+    status: filters.status || undefined,
+  };
+}
+
+const gridOptions = withDefaultVxeGridOptions<AiKnowledge>({
+  columns,
+  height: 'auto',
+  keepSource: true,
+  pagerConfig: { pageSize: 20 },
+  proxyConfig: {
+    showLoading: false,
+    ajax: {
+      query: async ({ page }) => {
+        tableLoading.value = true;
+        try {
+          return await aiKnowledgeList({
+            pageNum: page.currentPage,
+            pageSize: page.pageSize,
+            ...buildQuery(),
+          });
+        } finally {
+          tableLoading.value = false;
+        }
+      },
+    },
   },
-  { title: '文档', key: 'documents', width: 120 },
-  { title: '状态', key: 'status', width: 100 },
-  { title: '引用', key: 'referenced', width: 90 },
-  { title: '更新时间', dataIndex: 'updateTime', key: 'updateTime', width: 170 },
-  { title: '操作', key: 'action', width: 210 },
-];
+  rowConfig: { keyField: 'id' },
+  id: 'system-ai-knowledge-index',
+  toolbarConfig: {
+    slots: { buttons: 'toolbar-left', tools: 'toolbar-right' },
+  },
+});
 
-async function load() {
-  loading.value = true;
-  error.value = '';
-  try {
-    const result = await aiKnowledgeList({
-      pageNum: page.pageNum,
-      pageSize: page.pageSize,
-      keyword: filters.keyword.trim() || undefined,
-      name: filters.name.trim() || undefined,
-      status: filters.status || undefined,
-    });
-    rows.value = result?.rows ?? [];
-    page.total = Number(result?.total ?? 0);
-    if (rows.value.length === 0 && page.pageNum > 1) {
-      page.pageNum--;
-      await load();
-    }
-  } catch (caught) {
-    error.value =
-      caught instanceof Error ? caught.message : '知识库列表加载失败';
-  } finally {
-    loading.value = false;
-  }
+function reload() {
+  tableRef.value?.commitProxy('query');
 }
 
 function handleSearch() {
-  page.pageNum = 1;
-  void load();
+  reload();
 }
 
 function handleReset() {
   filters.keyword = '';
   filters.name = '';
   filters.status = null;
-  handleSearch();
+  reload();
 }
 
 function handleAdd() {
@@ -132,10 +119,10 @@ async function handleChangeStatus(checked: boolean, record: AiKnowledge) {
   statusSavingId.value = record.id;
   try {
     await aiKnowledgeChangeStatus(record.id, checked, record.version ?? 1);
-    await load();
+    await reload();
+    // 文档抽屉若正打开该知识库，同步其状态避免展示旧值
     if (selected.value?.id === record.id) {
-      selected.value =
-        rows.value.find((item) => item.id === record.id) ?? selected.value;
+      selected.value = { ...selected.value, status: checked ? '0' : '1' };
     }
     message.success(checked ? '知识库已启用' : '知识库已停用');
   } catch (caught) {
@@ -149,23 +136,11 @@ async function handleRemove(record: AiKnowledge) {
   try {
     await aiKnowledgeRemove(record.id, record.version ?? 1);
     message.success('知识库已删除');
-    await load();
+    await reload();
   } catch (caught) {
     message.error(caught instanceof Error ? caught.message : '知识库删除失败');
   }
 }
-
-function handleTableChange(pagination: TablePaginationConfig) {
-  page.pageNum = pagination.current ?? 1;
-  page.pageSize = pagination.pageSize ?? 20;
-  void load();
-}
-
-function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '-';
-}
-
-onMounted(load);
 </script>
 
 <template>
@@ -202,7 +177,7 @@ onMounted(load);
             <Button @click="handleReset">重置</Button>
           </Space>
           <Button
-            v-if="canAdd"
+            v-access:code="['ai:knowledge:add']"
             class="ml-auto"
             type="primary"
             @click="handleAdd"
@@ -212,137 +187,102 @@ onMounted(load);
         </div>
       </div>
 
-      <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg p-3">
-        <Alert
-          v-if="error"
-          class="mb-3"
-          :message="error"
-          type="error"
-          show-icon
-        />
-        <Spin :spinning="loading">
-          <Table
-            :columns="columns"
-            :data-source="rows"
-            :loading="loading"
-            :pagination="{
-              current: page.pageNum,
-              pageSize: page.pageSize,
-              total: page.total,
-              showSizeChanger: true,
-              showTotal: (total: number) => `共 ${total} 条`,
-            }"
-            row-key="id"
-            size="small"
-            @change="handleTableChange"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'name'">
-                <div class="font-medium">{{ record.name }}</div>
-                <div
-                  v-if="record.description"
-                  class="text-muted-foreground max-w-[360px] truncate text-xs"
-                  :title="record.description"
+      <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
+        <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
+          <template #toolbar-left>
+            <div class="text-[16px] font-medium">知识库</div>
+          </template>
+          <template #name="{ row }">
+            <div class="font-medium">{{ row.name }}</div>
+            <div
+              v-if="row.description"
+              class="text-muted-foreground max-w-[360px] truncate text-xs"
+              :title="row.description"
+            >
+              {{ row.description }}
+            </div>
+          </template>
+          <template #model="{ row }">
+            <div>{{ row.embeddingModelName }}</div>
+            <div class="text-muted-foreground text-xs">
+              {{ row.embeddingModelKey }} · {{ row.embeddingDimension }} 维
+            </div>
+          </template>
+          <template #documents="{ row }">
+            <Tag color="green">{{ row.readyDocumentCount }} 就绪</Tag>
+            <span class="ml-1 text-xs">/ {{ row.documentCount }} 总数</span>
+          </template>
+          <template #status="{ row }">
+            <Switch
+              :checked="row.status === '0'"
+              :disabled="!canChangeStatus"
+              :loading="statusSavingId === row.id"
+              checked-children="启用"
+              un-checked-children="停用"
+              @change="(checked: boolean) => handleChangeStatus(checked, row)"
+            />
+          </template>
+          <template #referenced="{ row }">
+            <Tag v-if="row.isReferenced" color="purple">已绑定</Tag>
+            <span v-else class="text-muted-foreground text-sm">未绑定</span>
+          </template>
+          <template #action="{ row }">
+            <Space size="small">
+              <action-button
+                v-access:code="['ai:knowledge:document:list']"
+                @click="handleManage(row)"
+              >
+                文档
+              </action-button>
+              <action-button
+                v-access:code="['ai:knowledge:permission:set']"
+                @click="handleGrants(row)"
+              >
+                授权
+              </action-button>
+              <action-button
+                v-access:code="['ai:knowledge:edit']"
+                @click="handleEdit(row)"
+              >
+                编辑
+              </action-button>
+              <Popconfirm
+                :title="
+                  row.isReferenced
+                    ? '该知识库已被智能体引用，解除引用后才能删除。'
+                    : '确认删除该知识库及其全部文档？'
+                "
+                :disabled="row.isReferenced"
+                @confirm="handleRemove(row)"
+              >
+                <action-button
+                  v-access:code="['ai:knowledge:remove']"
+                  danger
+                  :disabled="row.isReferenced"
                 >
-                  {{ record.description }}
-                </div>
-              </template>
-              <template v-else-if="column.key === 'model'">
-                <div>{{ record.embeddingModelName }}</div>
-                <div class="text-muted-foreground text-xs">
-                  {{ record.embeddingModelKey }} ·
-                  {{ record.embeddingDimension }} 维
-                </div>
-              </template>
-              <template v-else-if="column.key === 'documents'">
-                <Tag color="green">{{ record.readyDocumentCount }} 就绪</Tag>
-                <span class="ml-1 text-xs"
-                  >/ {{ record.documentCount }} 总数</span
-                >
-              </template>
-              <template v-else-if="column.key === 'status'">
-                <Switch
-                  :checked="record.status === '0'"
-                  :disabled="!canChangeStatus"
-                  :loading="statusSavingId === record.id"
-                  checked-children="启用"
-                  un-checked-children="停用"
-                  @change="
-                    (checked: boolean) => handleChangeStatus(checked, record)
-                  "
-                />
-              </template>
-              <template v-else-if="column.key === 'referenced'">
-                <Tag v-if="record.isReferenced" color="purple">已绑定</Tag>
-                <span v-else class="text-muted-foreground text-sm">未绑定</span>
-              </template>
-              <template v-else-if="column.key === 'updateTime'">
-                {{ formatTime(record.updateTime) }}
-              </template>
-              <template v-else-if="column.key === 'action'">
-                <Space size="small">
-                  <Button
-                    v-if="canManageDocuments"
-                    size="small"
-                    type="link"
-                    @click="handleManage(record)"
-                  >
-                    文档
-                  </Button>
-                  <Button
-                    v-if="canSetPermission"
-                    size="small"
-                    type="link"
-                    @click="handleGrants(record)"
-                  >
-                    授权
-                  </Button>
-                  <Button
-                    v-if="canEdit"
-                    size="small"
-                    type="link"
-                    @click="handleEdit(record)"
-                  >
-                    编辑
-                  </Button>
-                  <Popconfirm
-                    :title="
-                      record.isReferenced
-                        ? '该知识库已被智能体引用，解除引用后才能删除。'
-                        : '确认删除该知识库及其全部文档？'
-                    "
-                    :disabled="record.isReferenced"
-                    @confirm="handleRemove(record)"
-                  >
-                    <Button
-                      v-if="canRemove"
-                      danger
-                      :disabled="record.isReferenced"
-                      size="small"
-                      type="link"
-                    >
-                      删除
-                    </Button>
-                  </Popconfirm>
-                </Space>
-              </template>
-            </template>
-          </Table>
-        </Spin>
+                  删除
+                </action-button>
+              </Popconfirm>
+            </Space>
+          </template>
+          <template #loading>
+            <Spin :spinning="tableLoading" size="large" />
+          </template>
+        </VxeGrid>
       </div>
     </div>
 
     <KnowledgeFormModal
       v-model:open="formOpen"
       :record="editing"
-      @reload="load"
+      @reload="reload"
     />
     <KnowledgeDetailDrawer
       v-if="selected"
       v-model:open="detailOpen"
       :knowledge="selected"
-      @reload="load"
+      @reload="reload"
     />
-    <KnowledgeGrantsModal @reload="load" />
+    <KnowledgeGrantsModal @reload="reload" />
   </Page>
 </template>

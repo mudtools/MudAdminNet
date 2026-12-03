@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import type { DocumentItem } from '@/api/document/model';
-import type {
-  ResourceGrantActionOption,
-  ResourceGrantConfig,
-} from '@/api/security/resource-grant';
+import type { ResourceGrantConfig } from '@/api/security/resource-grant';
 
 import { computed, ref } from 'vue';
 
@@ -11,6 +8,7 @@ import { documentGrants, documentSaveGrants } from '@/api/document';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
+import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { errorMessage } from '@/views/document/shared';
 import { message } from 'antdv-next';
 
@@ -28,13 +26,11 @@ const loading = ref(false);
 const error = ref('');
 const editor = ref<InstanceType<typeof ResourceGrantEditor>>();
 
-const actions: ResourceGrantActionOption[] = [
-  { bit: '1', code: 'view', label: '查看' },
-  { bit: '2', code: 'download', label: '下载' },
-  { bit: '4', code: 'edit', label: '编辑' },
-  { bit: '8', code: 'delete', label: '删除' },
-  { bit: '16', code: 'share', label: '分享' },
-];
+const {
+  error: schemaError,
+  load: loadSchema,
+  schema,
+} = useResourceGrantSchema('document');
 
 const title = computed(() =>
   currentDocument.value
@@ -51,6 +47,7 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     currentDocument.value =
       modalApi.getData<PermissionPayload>().document ?? null;
+    void loadSchema();
     void load();
     return null;
   },
@@ -106,10 +103,9 @@ async function handleConfirm() {
   <BasicModal :title="title">
     <ResourceGrantEditor
       ref="editor"
-      :actions="actions"
-      :allowed-subjects="[2, 3, 4]"
       :config="config"
-      :error="error"
+      :descriptor="schema"
+      :error="error || schemaError"
       :loading="loading"
       :readonly="!canSet"
     />

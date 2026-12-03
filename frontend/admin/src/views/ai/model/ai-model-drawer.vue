@@ -513,25 +513,27 @@ async function handleClosed() {
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         请求参数、会话绑定与降级链都引用此值；改标识会清空指向它的降级链
       </div>
-      <FormItem label="展示名" name="displayName">
-        <FormInput
-          v-model:value="formData.displayName"
-          allow-clear
-          class="w-full"
-          placeholder="留空则使用上游模型名"
-        />
-      </FormItem>
-      <FormItem
-        label="模型类型"
-        name="modelType"
-        :rules="[{ required: true, message: $t('ui.formRules.required') }]"
-      >
-        <Select
-          v-model:value="formData.modelType"
-          :options="AI_MODEL_TYPE_OPTIONS"
-          class="w-full"
-        />
-      </FormItem>
+      <div class="grid grid-cols-2 gap-x-4">
+        <FormItem label="展示名" name="displayName">
+          <FormInput
+            v-model:value="formData.displayName"
+            allow-clear
+            class="w-full"
+            placeholder="留空则使用上游模型名"
+          />
+        </FormItem>
+        <FormItem
+          label="模型类型"
+          name="modelType"
+          :rules="[{ required: true, message: $t('ui.formRules.required') }]"
+        >
+          <Select
+            v-model:value="formData.modelType"
+            :options="AI_MODEL_TYPE_OPTIONS"
+            class="w-full"
+          />
+        </FormItem>
+      </div>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         {{ modelTypeHint }}
       </div>
@@ -573,43 +575,50 @@ async function handleClosed() {
       <div v-if="endpointHint" class="mb-4 pl-[110px] text-xs text-orange-500">
         端点通常需要带版本段（如 /v1、/v4）；自建网关若自定义路径可忽略此提示
       </div>
-      <FormItem
-        label="上游模型名"
-        name="modelName"
-        :rules="formRules.modelName"
-      >
-        <FormInput
-          v-model:value="formData.modelName"
-          allow-clear
-          class="w-full"
-          placeholder="deepseek-v4-pro"
-        />
-      </FormItem>
-      <FormItem label="密钥" name="apiKey">
-        <FormInputPassword
-          v-model:value="formData.apiKey"
-          allow-clear
-          autocomplete="new-password"
-          class="w-full"
-          :placeholder="
-            isUpdate
-              ? `留空表示不修改${formData.apiKeyMasked ? `（当前 ${formData.apiKeyMasked}）` : ''}`
-              : 'sk-...（仅本地/内网端点可留空，如 Ollama）'
-          "
-        />
-      </FormItem>
+      <div class="grid grid-cols-2 gap-x-4">
+        <FormItem
+          label="上游模型名"
+          name="modelName"
+          :rules="formRules.modelName"
+        >
+          <FormInput
+            v-model:value="formData.modelName"
+            allow-clear
+            class="w-full"
+            placeholder="deepseek-v4-pro"
+          />
+        </FormItem>
+        <FormItem label="密钥" name="apiKey">
+          <FormInputPassword
+            v-model:value="formData.apiKey"
+            allow-clear
+            autocomplete="new-password"
+            class="w-full"
+            :placeholder="
+              isUpdate
+                ? `留空表示不修改${formData.apiKeyMasked ? `（当前 ${formData.apiKeyMasked}）` : ''}`
+                : 'sk-...（仅本地/内网端点可留空，如 Ollama）'
+            "
+          />
+        </FormItem>
+      </div>
 
       <Divider>运行参数</Divider>
-      <FormItem label="超时（秒）" name="timeoutSeconds">
-        <InputNumber
-          v-model:value="formData.timeoutSeconds"
-          class="w-full"
-          :max="600"
-          :min="5"
-        />
-      </FormItem>
-      <template v-if="isChat">
+      <div class="grid grid-cols-2 gap-x-4">
         <FormItem
+          :class="{ 'col-span-2': !isChat }"
+          label="超时（秒）"
+          name="timeoutSeconds"
+        >
+          <InputNumber
+            v-model:value="formData.timeoutSeconds"
+            class="w-full"
+            :max="600"
+            :min="5"
+          />
+        </FormItem>
+        <FormItem
+          v-if="isChat"
           label="温度"
           name="temperature"
           :rules="formRules.temperature"
@@ -654,9 +663,14 @@ async function handleClosed() {
             :min="0"
           />
         </FormItem>
-        <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-          上下文条数 0 表示只使用智能体编排预算；非 0 时与编排预算取较小值
-        </div>
+      </div>
+      <div
+        v-if="isChat"
+        class="text-muted-foreground mb-4 pl-[110px] text-xs"
+      >
+        上下文条数 0 表示只使用智能体编排预算；非 0 时与编排预算取较小值
+      </div>
+      <template v-if="isChat">
         <FormItem label="模型指令" name="systemPrompt">
           <TextArea
             v-model:value="formData.systemPrompt"
@@ -666,22 +680,24 @@ async function handleClosed() {
             placeholder="兜底指令：仅当智能体冻结提示词为空时生效"
           />
         </FormItem>
-        <FormItem label="工具调用" name="supportsTools">
-          <RadioGroup
-            v-model:value="formData.supportsTools"
-            button-style="solid"
-            :options="yesNoOptions"
-            option-type="button"
-          />
-        </FormItem>
-        <FormItem label="图片输入" name="supportsVision">
-          <RadioGroup
-            v-model:value="formData.supportsVision"
-            button-style="solid"
-            :options="yesNoOptions"
-            option-type="button"
-          />
-        </FormItem>
+        <div class="grid grid-cols-2 gap-x-4">
+          <FormItem label="工具调用" name="supportsTools">
+            <RadioGroup
+              v-model:value="formData.supportsTools"
+              button-style="solid"
+              :options="yesNoOptions"
+              option-type="button"
+            />
+          </FormItem>
+          <FormItem label="图片输入" name="supportsVision">
+            <RadioGroup
+              v-model:value="formData.supportsVision"
+              button-style="solid"
+              :options="yesNoOptions"
+              option-type="button"
+            />
+          </FormItem>
+        </div>
       </template>
       <FormItem
         v-else-if="formData.modelType === 'Embedding'"
@@ -704,60 +720,73 @@ async function handleClosed() {
       </div>
 
       <Divider>治理策略</Divider>
-      <FormItem label="每日配额" name="dailyQuota">
-        <InputNumber
-          v-model:value="formData.dailyQuota"
-          class="w-full"
-          :max="100000"
-          :min="0"
-        />
-      </FormItem>
-      <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        每用户每天调用上限，0 表示不限；超限直接拒绝（不会降级到其它模型）
-      </div>
-      <template v-if="isChat">
-        <FormItem label="降级模型" name="fallbackModelKey">
+      <div class="grid grid-cols-2 gap-x-4">
+        <FormItem
+          :class="{ 'col-span-2': !isChat }"
+          label="每日配额"
+          name="dailyQuota"
+        >
+          <InputNumber
+            v-model:value="formData.dailyQuota"
+            class="w-full"
+            :max="100000"
+            :min="0"
+          />
+        </FormItem>
+        <FormItem v-if="isChat" label="降级模型" name="fallbackModelKey">
           <Select
             v-model:value="formData.fallbackModelKey"
             allow-clear
             class="w-full"
             :options="fallbackOptions"
             option-filter-prop="label"
-            placeholder="不降级（主模型不可用时直接报错）"
+            placeholder="不降级"
             show-search
           />
         </FormItem>
-        <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-          仅当主模型在"首字节前"失败（连接/超时/上游错误）时单层降级；已产生内容不切换模型
-        </div>
-      </template>
+      </div>
+      <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
+        每用户每天调用上限，0 表示不限；超限直接拒绝（不会降级到其它模型）
+      </div>
+      <div
+        v-if="isChat"
+        class="text-muted-foreground mb-4 pl-[110px] text-xs"
+      >
+        仅当主模型在"首字节前"失败（连接/超时/上游错误）时单层降级；已产生内容不切换模型
+      </div>
 
       <Divider>状态</Divider>
       <!-- 启停只有 changeStatus 一条写路径（停用默认模型必须被拒绝），编辑态不再暴露，
            避免"改了抽屉里的状态但不生效"这种静默失效 -->
-      <FormItem v-if="!isUpdate" label="状态" name="status">
-        <RadioGroup
-          v-model:value="formData.status"
-          button-style="solid"
-          :options="statusOptions"
-          option-type="button"
-        />
-      </FormItem>
+      <div class="grid grid-cols-2 gap-x-4">
+        <FormItem v-if="!isUpdate" label="状态" name="status">
+          <RadioGroup
+            v-model:value="formData.status"
+            button-style="solid"
+            :options="statusOptions"
+            option-type="button"
+          />
+        </FormItem>
+        <FormItem
+          :class="{ 'col-span-2': isUpdate }"
+          label="是否默认"
+          name="isDefault"
+        >
+          <RadioGroup
+            v-model:value="formData.isDefault"
+            button-style="solid"
+            :disabled="defaultModelDisabled"
+            :options="yesNoOptions"
+            option-type="button"
+          />
+        </FormItem>
+      </div>
       <div
-        v-else
+        v-if="isUpdate"
         class="text-muted-foreground mb-4 pl-[110px] text-xs leading-5"
       >
         启用/停用请在列表中切换（默认模型不可停用）
       </div>
-      <FormItem label="是否默认" name="isDefault">
-        <RadioGroup
-          v-model:value="formData.isDefault"
-          button-style="solid"
-          :disabled="defaultModelDisabled"
-          :options="yesNoOptions"
-          option-type="button"
-        />
-      </FormItem>
       <div
         v-if="defaultModelDisabled"
         class="text-muted-foreground mb-4 pl-[110px] text-xs"

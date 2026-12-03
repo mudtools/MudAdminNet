@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  ResourceAccessSchema,
   ResourceGrantActionOption,
   ResourceGrantConfig,
   ResourceGrantInheritedGroup,
@@ -41,20 +42,16 @@ interface GrantRow {
 
 const props = withDefaults(
   defineProps<{
-    actions: ResourceGrantActionOption[];
-    allowedSubjects?: number[];
     config?: null | ResourceGrantConfig;
+    /** 资源访问描述符（useResourceGrantSchema 拉取），决定主体类型与动作列渲染 */
+    descriptor?: null | ResourceAccessSchema;
     error?: string;
     loading?: boolean;
     readonly?: boolean;
   }>(),
   {
-    allowedSubjects: () => [
-      GrantSubject.User,
-      GrantSubject.Dept,
-      GrantSubject.Role,
-    ],
     config: null,
+    descriptor: null,
     error: '',
     loading: false,
     readonly: false,
@@ -69,6 +66,18 @@ const inherited = ref<ResourceGrantInheritedGroup[]>([]);
 let rowSequence = 0;
 let lookupToken = 0;
 
+const actions = computed<ResourceGrantActionOption[]>(() =>
+  (props.descriptor?.actions ?? []).map((action) => ({
+    bit: action.bit,
+    code: action.code,
+    label: action.name,
+  })),
+);
+
+const allowedSubjects = computed<number[]>(
+  () => props.descriptor?.allowedSubjects ?? [],
+);
+
 const subjectOptions = computed(() => {
   const all = [
     { label: '全员', value: GrantSubject.Everyone },
@@ -76,7 +85,7 @@ const subjectOptions = computed(() => {
     { label: '部门', value: GrantSubject.Dept },
     { label: '角色', value: GrantSubject.Role },
   ];
-  return all.filter((item) => props.allowedSubjects.includes(item.value));
+  return all.filter((item) => allowedSubjects.value.includes(item.value));
 });
 
 watch(
@@ -204,13 +213,14 @@ function handleSubjectChange(row: GrantRow, value: unknown) {
 }
 
 function addRow() {
+  const subjectType = allowedSubjects.value.includes(GrantSubject.User)
+    ? GrantSubject.User
+    : allowedSubjects.value[0]!;
   rows.value.push({
-    actions: props.actions[0]?.bit ?? '1',
+    actions: actions.value[0]?.bit ?? '1',
     key: `grant-${++rowSequence}`,
-    subjectId: props.allowedSubjects.includes(GrantSubject.User) ? '' : '0',
-    subjectType: props.allowedSubjects.includes(GrantSubject.User)
-      ? GrantSubject.User
-      : props.allowedSubjects[0]!,
+    subjectId: subjectType === GrantSubject.Everyone ? '0' : '',
+    subjectType,
   });
 }
 
@@ -219,13 +229,13 @@ function removeRow(row: GrantRow) {
 }
 
 function hasAll(row: GrantRow) {
-  return props.actions.every((action) => hasAction(row.actions, action.bit));
+  return actions.value.every((action) => hasAction(row.actions, action.bit));
 }
 
 function toggleAll(row: GrantRow) {
   const checked = !hasAll(row);
   let mask = Number(row.actions);
-  for (const action of props.actions) {
+  for (const action of actions.value) {
     const bit = Number(action.bit);
     mask = checked ? mask | bit : mask & ~bit;
   }
@@ -234,7 +244,7 @@ function toggleAll(row: GrantRow) {
 
 function inheritedActions(group: ResourceGrantInheritedGroup) {
   const mask = group.items.reduce((acc, item) => acc | Number(item.actions), 0);
-  return props.actions
+  return actions.value
     .filter((action) => (mask & Number(action.bit)) !== 0)
     .map((action) => action.label);
 }
@@ -290,8 +300,11 @@ defineExpose({ getItems, validate });
   <Spin :spinning="loading">
     <Alert v-if="error" class="mb-3" :message="error" type="error" show-icon />
     <div class="text-muted-foreground mb-3 text-xs">
-      授权为加法模型：所有者 /
-      超级管理员按资源规则放行；保存后整体覆盖当前资源的直接授权。
+      {{
+        descriptor?.grantMode === 'Restrictive'
+          ? '授权为限制模式：一旦配置授权行，仅被授权主体可执行动作；未配置时按资源默认策略兜底。'
+          : '授权为加法模型：所有者 / 超级管理员按资源规则放行；保存后整体覆盖当前资源的直接授权。'
+      }}
     </div>
     <div v-if="!loading && rows.length === 0" class="py-6">
       <Empty description="尚未配置显式授权，将按资源默认策略兜底" />
@@ -358,7 +371,12 @@ defineExpose({ getItems, validate });
         </div>
       </div>
     </div>
-    <Button v-if="!readonly" class="mt-3 w-full" dashed @click="addRow">
+    <Button
+      v-if="!readonly && descriptor"
+      class="mt-3 w-full"
+      dashed
+      @click="addRow"
+    >
       添加授权主体
     </Button>
 

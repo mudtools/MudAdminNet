@@ -57,7 +57,9 @@ vi.mock('@mud/core/ai', async () => {
     loadTurns: mocks.loadTurns,
     refresh: mocks.refresh,
     remove: mocks.remove,
-    sessions: ref<{ sessionId: string; title: string; turnCount: number }[]>([]),
+    sessions: ref<{ sessionId: string; title: string; turnCount: number }[]>(
+      [],
+    ),
     total: ref(0),
   };
   const attachmentsState = {
@@ -155,7 +157,12 @@ function config(enabled: boolean, agents: unknown[] = [], extra = {}) {
     defaultModelKey: 'm1',
     enabled,
     models: [
-      { displayName: '模型', isDefault: true, modelKey: 'm1', supportsVision: true },
+      {
+        displayName: '模型',
+        isDefault: true,
+        modelKey: 'm1',
+        supportsVision: true,
+      },
     ],
     tools: [],
     ...extra,
@@ -195,7 +202,14 @@ type SessionsStub = {
   };
 };
 type AttachmentsStub = {
-  items: { value: { kind: 'image' | 'text'; name: string; status: string; uid: string }[] };
+  items: {
+    value: {
+      kind: 'image' | 'text';
+      name: string;
+      status: string;
+      uid: string;
+    }[];
+  };
   uploading: { value: boolean };
 };
 
@@ -299,7 +313,9 @@ describe('APP AI 对话页', () => {
       { id: 'history-1', role: 'user', content: '旧问题' },
     ]);
     const root = mountView();
-    await vi.waitFor(() => expect(root.querySelector('.ai-toolbar')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-toolbar')).not.toBeNull(),
+    );
 
     root.querySelectorAll<HTMLButtonElement>('.ai-toolbar__btn')[0]?.click();
     await vi.waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
@@ -317,7 +333,9 @@ describe('APP AI 对话页', () => {
   });
 
   it('附件开启时选文件走上传通道，发送携带附件', async () => {
-    mocks.config.mockResolvedValue(config(true, [], { attachmentEnabled: true }));
+    mocks.config.mockResolvedValue(
+      config(true, [], { attachmentEnabled: true }),
+    );
     mocks.add.mockResolvedValue(true);
     const attachment = {
       kind: 'text',
@@ -328,7 +346,9 @@ describe('APP AI 对话页', () => {
     mocked.toRequestAttachments.mockReturnValue([attachment]);
     mocks.send.mockResolvedValue(true);
     const root = mountView();
-    await vi.waitFor(() => expect(root.querySelector('.ai-composer')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-composer')).not.toBeNull(),
+    );
 
     const fileInput = root.querySelector<HTMLInputElement>('.ai-file-input');
     const file = new File(['x'], '报告.docx', {

@@ -102,6 +102,12 @@ vi.mock('antdv-next', async () => {
         () =>
           h('div', slots.default?.()),
     },
+    Dropdown: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('div', slots.default?.()),
+    },
     Checkbox: {
       props: ['checked'],
       emits: ['update:checked'],

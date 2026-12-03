@@ -1,19 +1,14 @@
 <script setup lang="ts">
 import type { AiKnowledge } from '@/api/ai/knowledge/model';
-import type {
-  ResourceGrantActionOption,
-  ResourceGrantConfig,
-} from '@/api/security/resource-grant';
+import type { ResourceGrantConfig } from '@/api/security/resource-grant';
 
 import { computed, ref } from 'vue';
 
-import {
-  aiKnowledgeGrants,
-  aiKnowledgeSaveGrants,
-} from '@/api/ai/knowledge';
+import { aiKnowledgeGrants, aiKnowledgeSaveGrants } from '@/api/ai/knowledge';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
+import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { message } from 'antdv-next';
 
 interface GrantsPayload {
@@ -31,12 +26,11 @@ const error = ref('');
 const editor = ref<InstanceType<typeof ResourceGrantEditor>>();
 let openToken = 0;
 
-const actions: ResourceGrantActionOption[] = [
-  { bit: '1', code: 'query', label: '可见' },
-  { bit: '2', code: 'read', label: '读取原文' },
-  { bit: '4', code: 'edit', label: '维护文档' },
-  { bit: '8', code: 'manage', label: '管理知识库' },
-];
+const {
+  error: schemaError,
+  load: loadSchema,
+  schema,
+} = useResourceGrantSchema('ai:knowledge');
 
 const title = computed(() =>
   record.value ? `设置授权 · ${record.value.name}` : '设置授权',
@@ -52,6 +46,7 @@ const [BasicModal, modalApi] = useVbenModal({
       error.value = '';
       return;
     }
+    void loadSchema();
     record.value = modalApi.getData<GrantsPayload>().record ?? null;
     void load();
   },
@@ -112,10 +107,9 @@ async function handleConfirm() {
   <BasicModal :title="title" :width="920">
     <ResourceGrantEditor
       ref="editor"
-      :actions="actions"
-      :allowed-subjects="[2, 3, 4]"
       :config="config"
-      :error="error"
+      :descriptor="schema"
+      :error="error || schemaError"
       :loading="loading"
       :readonly="!canSet"
     />

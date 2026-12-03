@@ -41,12 +41,12 @@ function pick(agent: AiAgentOption, question?: string) {
       </p>
     </div>
 
-    <Empty v-if="items.length === 0" description="暂无可用智能体，请先在「AI 智能体」中发布" />
+    <Empty
+      v-if="items.length === 0"
+      description="暂无可用智能体，请先在「AI 智能体」中发布"
+    />
 
-    <div
-      v-else
-      class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
-    >
+    <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <div
         v-for="agent in items"
         :key="String(agent.agentId)"

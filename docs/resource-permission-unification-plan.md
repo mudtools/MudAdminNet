@@ -1,6 +1,6 @@
 # 资源权限统一方案（Resource Permission Unification Plan）
 
-> 状态：待实施  
+> 状态：已实施（2026-12-03 验收）  
 > 范围：`backend/modules/MudAdmin.Modules.DocumentLibrary`、`MudAdmin.Modules.Workflow`、`MudAdmin.Modules.AiKnowledge`，以及管理端前端  
 > 前置阅读：`module-refactor-plan.md`、`document-management-refactor-plan.md`、`workflow-start-permission-plan.md`、`config-manifest.md`  
 > 说明：项目未发布，本方案**不做老数据兼容、不保留过渡双写**；旧表、旧实体、旧 DTO、旧弹窗在对应模块切换时直接删除。
@@ -10,6 +10,12 @@
 ## 0. 多维评审修订记录（2026-12-03）
 
 > 本节记录评审结论与对原方案的修正；实施以本修订后的正文为准。
+
+### 0.0 实施修订（2026-12-03 验收）
+
+- **AI 知识库动作位拆分**：实施时将原定的 3 动作（Query/Read/Manage）细化为 4 动作——`query`(1<<0)/`read`(1<<1)/`edit`(1<<2, 维护知识文档：上传/重解析/删除)/`manage`(1<<3, 管理知识库本体：改名/停用/删除/授权)。文档子资源端点校验 `edit` 位，知识库本体操作校验 `manage` 位，粒度更贴合"协作者上传文档但不能改知识库配置"的场景；本文 §5.2、§7.3、§9.3、附录 B 已同步。
+- **描述符下发端点落地**：`GET /system/resource-access/schema/{resourceType}`（`ResourceAccessCatalogController`）+ 前端 `useResourceGrantSchema`（模块级缓存）已实现，`ResourceGrantEditor` 以 `descriptor` prop 渲染，三页面不再硬编码动作表。
+- **详情抽屉授权摘要**：AI 知识库详情抽屉增加只读授权摘要区（仅有 `ai:knowledge:permission:set` 权限码时展示）。
 
 ### 0.1 产品经理视角
 
@@ -211,7 +217,8 @@
 | `workflow:definition` / `workflow:category` | `1 << 0` Start | 发起 |
 | `ai:knowledge` | `1 << 0` Query | 检索/问答引用 |
 | `ai:knowledge` | `1 << 1` Read | 读取知识文档内容 |
-| `ai:knowledge` | `1 << 2` Manage | 维护知识库与文档 |
+| `ai:knowledge` | `1 << 2` Edit | 维护知识文档（上传/重解析/删除文档） |
+| `ai:knowledge` | `1 << 3` Manage | 管理知识库本体（改名/换模型/启停/删除/授权） |
 
 ### 5.3 并发与替换语义
 
@@ -482,7 +489,7 @@ public static class PredicateCombinator
 | `document` | Edit / Delete / Share | Additive | None | 是 |
 | `workflow:*` | Start | Restrictive | ModulePolicy（AdminOnly/Everyone） | 否 |
 | `ai:knowledge` | Query / Read | Additive | DataScope | 是 |
-| `ai:knowledge` | Manage | Additive | None | 是 |
+| `ai:knowledge` | Edit / Manage | Additive | None | 是 |
 
 ### 7.4 与 L1/L2 的组合
 
@@ -697,14 +704,14 @@ public sealed class FooAccessChecker(
 **描述符**
 
 - `ResourceType = "ai:knowledge"`
-- 动作：Query / Read / Manage。
+- 动作：Query / Read / Edit / Manage（Query=检索/问答引用，Read=读取原文，Edit=维护知识文档，Manage=管理知识库本体）。
 - `GrantMode = Additive`，`OwnerBypass = true`，`DeptMatch = SelfAndAncestors`，`SupportsInheritance = false`。
-- 兜底：Query/Read = DataScope，Manage = None。
+- 兜底：Query/Read = DataScope，Edit/Manage = None。
 
 **后端改动**
 
 - 列表/详情：在现有 `ApplyDataPermissionAsync` 基础上 OR 所有者与授权 ID，修复“只能按部门可见”的限制。
-- **子资源统一收口（评审补充）**：`GetAiKnowledgeDocumentsQuery` 及上传/重解析/删除等子资源用例，必须先按 `ai:knowledge` 的同一可见性规则校验知识库可见（Query/Read/Manage），再执行；修复当前只校验“知识库存在”的越权读写。
+- **子资源统一收口（评审补充）**：`GetAiKnowledgeDocumentsQuery` 及上传/重解析/删除等子资源用例，必须先按 `ai:knowledge` 的同一可见性规则校验知识库可见（Query/Read/Edit），再执行；文档上传/重解析/删除校验 `edit` 位，修复当前只校验“知识库存在”的越权读写。
 - `AiCitationAccessChecker`：在现有“知识库启用 + 文档就绪 + Agent 版本绑定”条件上，叠加用户对知识库的 `Query/Read` 授权；无授权且不在数据范围内的引用必须过滤掉。
 - `AiKnowledgeContentReader`：保留“已发布 + 启用 + 文档就绪”条件，再叠加当前用户对知识库的 `Read` 授权。
 - 新增按钮权限码 `ai:knowledge:permission:set`，写入 `AiKnowledge` 安装种子与权限目录基线。
@@ -1018,6 +1025,6 @@ pnpm test:unit
 | `document` | DocumentLibrary | view / download / edit / delete / share | Additive | SelfAndAncestors | 否 | `document:permission:set` |
 | `workflow:definition` | Workflow | start | Restrictive | SelfAndAncestors | 是 | `workflow:definition:scope` |
 | `workflow:category` | Workflow | start | Restrictive | SelfAndAncestors | 是 | `workflow:definition:scope` |
-| `ai:knowledge` | AiKnowledge | query / read / manage | Additive | SelfAndAncestors | 否 | `ai:knowledge:permission:set` |
+| `ai:knowledge` | AiKnowledge | query / read / edit / manage | Additive | SelfAndAncestors | 否 | `ai:knowledge:permission:set` |
 
 > 若现有流程权限码命名不同，以实际种子为准，但必须保持“一个资源类型一个管理权限码”，并写入描述符。

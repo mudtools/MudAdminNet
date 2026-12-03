@@ -24,7 +24,8 @@ vi.mock('@/api/workflow/start-scope', () => ({
   saveFlowStartScope: api.saveFlowStartScope,
 }));
 vi.mock('@/locales', () => ({
-  $t: (key: string) => (key === 'pages.workflow.startScope.title' ? '发起权限' : key),
+  $t: (key: string) =>
+    key === 'pages.workflow.startScope.title' ? '发起权限' : key,
 }));
 vi.mock('@/components', async () => {
   const { h } = await import('vue');
@@ -46,7 +47,7 @@ vi.mock('@/components/resource-grant', async () => {
   const { defineComponent, h } = await import('vue');
   const ResourceGrantEditor = defineComponent({
     name: 'ResourceGrantEditor',
-    props: ['actions', 'allowedSubjects', 'config', 'error', 'loading'],
+    props: ['descriptor', 'config', 'error', 'loading', 'readonly'],
     setup(_: unknown, { expose }: any) {
       expose({
         getItems: () => [{ actions: '1', subjectId: '0', subjectType: 1 }],
@@ -57,6 +58,17 @@ vi.mock('@/components/resource-grant', async () => {
   });
   return { ResourceGrantEditor };
 });
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({ hasAccessByCodes: () => true }),
+}));
+vi.mock('@/hooks/use-resource-grant-schema', () => ({
+  useResourceGrantSchema: vi.fn(() => ({
+    error: { value: '' },
+    load: vi.fn(),
+    loading: { value: false },
+    schema: { value: null },
+  })),
+}));
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   return {
@@ -70,7 +82,9 @@ vi.mock('antdv-next', async () => {
     Tag: { name: 'Tag', setup: () => () => h('div') },
   };
 });
-vi.mock('@/api/system/role', () => ({ roleOptionSelect: vi.fn().mockResolvedValue([]) }));
+vi.mock('@/api/system/role', () => ({
+  roleOptionSelect: vi.fn().mockResolvedValue([]),
+}));
 vi.mock('@/api/system/user', () => ({
   getDeptTree: vi.fn().mockResolvedValue([]),
   userList: vi.fn().mockResolvedValue({ rows: [], total: 0 }),

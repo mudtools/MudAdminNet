@@ -1886,6 +1886,15 @@
         "200"
       ]
     },
+    "GET /system/resource-access/schema/{resourceType}": {
+      "parameters": [
+        "path:resourceType"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /system/role/authUser/allocatedList": {
       "parameters": [
         "query:Avatar",
@@ -8500,6 +8509,12 @@
       "data": "oneOf($ref:PageResultOfWorkflowUserOptionVo|null)",
       "errorCode": "string?"
     },
+    "ROfResourceAccessSchemaVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:ResourceAccessSchemaVo|null)",
+      "errorCode": "string?"
+    },
     "ROfResourceGrantConfigVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8767,6 +8782,23 @@
     "ResolveDocumentShareBo": {
       "code": "string",
       "password": "string?"
+    },
+    "ResourceAccessActionVo": {
+      "bit": "any",
+      "code": "string",
+      "name": "string",
+      "fallback": "string"
+    },
+    "ResourceAccessSchemaVo": {
+      "resourceType": "string",
+      "displayName": "string",
+      "actions": "array<$ref:ResourceAccessActionVo>",
+      "allowedSubjects": "array<union(integer|string)>",
+      "grantMode": "string",
+      "deptMatch": "string",
+      "ownerBypass": "boolean",
+      "supportsInheritance": "boolean",
+      "managePermissionCode": "string"
     },
     "ResourceGrantConfigVo": {
       "resourceType": "string",

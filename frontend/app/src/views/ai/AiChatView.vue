@@ -4,10 +4,23 @@ import type { AiChatBubble } from '@mud/core/ai';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
-import { Button, Dialog, Empty, Field, Icon, Popup, showToast } from '@/adapters/mobile-ui';
+import {
+  Button,
+  Dialog,
+  Empty,
+  Field,
+  Icon,
+  Popup,
+  showToast,
+} from '@/adapters/mobile-ui';
 import PageHeader from '@/components/PageHeader.vue';
 import { useRuntime } from '@/utils/inject';
-import { createAiApi, useAiAttachments, useAiChat, useAiSessions } from '@mud/core/ai';
+import {
+  createAiApi,
+  useAiAttachments,
+  useAiChat,
+  useAiSessions,
+} from '@mud/core/ai';
 import { formatDate } from '@mud/foundation';
 
 /**
@@ -54,14 +67,15 @@ const historyOpen = ref(false);
 const enabled = computed(() => config.value?.enabled === true);
 const agents = computed(() => config.value?.agents ?? []);
 const currentAgent = computed(() =>
-  agents.value.find((item) => String(item.agentId) === String(chat.agentId.value)),
+  agents.value.find(
+    (item) => String(item.agentId) === String(chat.agentId.value),
+  ),
 );
 /** 当前模型是否支持图片：不支持时选图直接拦下，避免上传后才被服务端拒绝 */
 const supportsVision = computed(
   () =>
-    config.value?.models.find(
-      (item) => item.modelKey === chat.modelKey.value,
-    )?.supportsVision === true,
+    config.value?.models.find((item) => item.modelKey === chat.modelKey.value)
+      ?.supportsVision === true,
 );
 const attachmentEnabled = computed(
   () => enabled.value && config.value?.attachmentEnabled === true,
@@ -132,7 +146,10 @@ async function selectAgent(agentId: number | string) {
  * 任一端确认后其它端不再重复询问。
  */
 async function ensureAttachmentConsent(): Promise<boolean> {
-  if (!config.value?.attachmentRequireConsent || config.value.attachmentConsented) {
+  if (
+    !config.value?.attachmentRequireConsent ||
+    config.value.attachmentConsented
+  ) {
     return true;
   }
   try {
@@ -235,7 +252,12 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
   }
   try {
     const bubbles = await sessions.loadTurns(session.sessionId);
-    chat.openSession(session.sessionId, session.modelKey, bubbles, session.agentId);
+    chat.openSession(
+      session.sessionId,
+      session.modelKey,
+      bubbles,
+      session.agentId,
+    );
     historyOpen.value = false;
     await scrollToBottom();
   } catch (error) {
@@ -315,7 +337,9 @@ onBeforeUnmount(chat.stop);
 
     <div v-else-if="!enabled" class="ai-state">
       <Empty description="AI 助手暂未就绪" />
-      <span class="ai-hint">请联系管理员在「AI 模型配置」中添加并启用模型。</span>
+      <span class="ai-hint"
+        >请联系管理员在「AI 模型配置」中添加并启用模型。</span
+      >
     </div>
 
     <template v-else>
@@ -323,7 +347,9 @@ onBeforeUnmount(chat.stop);
         <button class="ai-toolbar__btn" type="button" @click="openHistory">
           <Icon name="bars" size="16" /> 历史
         </button>
-        <span class="ai-toolbar__title">{{ currentAgent?.name || 'AI 对话' }}</span>
+        <span class="ai-toolbar__title">{{
+          currentAgent?.name || 'AI 对话'
+        }}</span>
         <button class="ai-toolbar__btn" type="button" @click="handleNewSession">
           <Icon name="plus" size="16" /> 新会话
         </button>
@@ -351,7 +377,10 @@ onBeforeUnmount(chat.stop);
           <p class="ai-welcome__title">
             {{ currentAgent?.basic?.openScript || '你好，有什么可以帮你？' }}
           </p>
-          <div v-if="currentAgent?.basic?.openQuestions?.length" class="ai-quick">
+          <div
+            v-if="currentAgent?.basic?.openQuestions?.length"
+            class="ai-quick"
+          >
             <button
               v-for="question in currentAgent.basic.openQuestions.slice(0, 4)"
               :key="question"
@@ -371,7 +400,8 @@ onBeforeUnmount(chat.stop);
           :class="`ai-bubble--${bubble.role}`"
         >
           <div class="ai-bubble__body" @dblclick="copyText(bubble)">
-            {{ bubble.content }}<span v-if="!bubble.content" class="ai-typing">▍</span>
+            {{ bubble.content
+            }}<span v-if="!bubble.content" class="ai-typing">▍</span>
           </div>
           <div v-if="bubble.citations?.length" class="ai-citations">
             <span
@@ -385,12 +415,17 @@ onBeforeUnmount(chat.stop);
         </div>
       </div>
 
-      <div v-if="chat.notice.value" class="ai-notice">{{ chat.notice.value }}</div>
+      <div v-if="chat.notice.value" class="ai-notice">
+        {{ chat.notice.value }}
+      </div>
       <div v-if="chat.error.value" class="ai-notice ai-notice--error">
         {{ chat.error.value }}
       </div>
 
-      <div v-if="chat.recommendedQuestions.value.length && !chat.streaming.value" class="ai-quick ai-quick--bottom">
+      <div
+        v-if="chat.recommendedQuestions.value.length && !chat.streaming.value"
+        class="ai-quick ai-quick--bottom"
+      >
         <button
           v-for="question in chat.recommendedQuestions.value"
           :key="question"
@@ -410,7 +445,10 @@ onBeforeUnmount(chat.stop);
           :class="{ 'ai-attachment--error': item.status === 'error' }"
           @click="item.status === 'error' && attachments.retry(item.uid)"
         >
-          <Icon :name="item.kind === 'image' ? 'photo-o' : 'description'" size="13" />
+          <Icon
+            :name="item.kind === 'image' ? 'photo-o' : 'description'"
+            size="13"
+          />
           <template v-if="item.status === 'uploading'">
             {{ item.progress > 0 ? `${item.progress}%` : '上传中…' }}
           </template>
@@ -484,7 +522,12 @@ onBeforeUnmount(chat.stop);
       >
         <div class="ai-history__head">
           历史会话
-          <Icon class="ai-history__close" name="cross" size="16" @click="historyOpen = false" />
+          <Icon
+            class="ai-history__close"
+            name="cross"
+            size="16"
+            @click="historyOpen = false"
+          />
         </div>
         <div class="ai-history__list">
           <Empty
@@ -500,7 +543,8 @@ onBeforeUnmount(chat.stop);
             <div class="ai-history__body">
               <div class="ai-history__title">{{ item.title || '新会话' }}</div>
               <div class="ai-history__meta">
-                {{ formatDate(item.lastMessageAt, 'MM-DD HH:mm') }} · {{ item.turnCount }} 轮
+                {{ formatDate(item.lastMessageAt, 'MM-DD HH:mm') }} ·
+                {{ item.turnCount }} 轮
               </div>
             </div>
             <Icon
@@ -833,5 +877,4 @@ onBeforeUnmount(chat.stop);
   flex: 0 0 auto;
   margin-bottom: 4px;
 }
-
 </style>
