@@ -1,0 +1,57 @@
+import { flushPromises, mount } from '@vue/test-utils';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import DocumentRecycle from '../recycle/index.vue';
+
+// 真实 antdv 组件在并发门禁下挂载较慢，单独放宽当前文件的用例超时。
+vi.setConfig({ testTimeout: 20_000 });
+
+const api = vi.hoisted(() => ({
+  documentRecycleClear: vi.fn(),
+  documentRecycleList: vi.fn(),
+  documentRecyclePolicy: vi.fn(),
+  documentRecyclePurge: vi.fn(),
+  documentRecycleRestore: vi.fn(),
+}));
+
+vi.mock('@/api/document', () => ({ documentApi: api }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.documentRecyclePolicy.mockResolvedValue({ recycleRetentionDays: 30 });
+  api.documentRecycleList.mockResolvedValue({
+    rows: [
+      {
+        allowedActions: [],
+        categoryId: '1',
+        code: 'DOC-1',
+        contentType: 'application/pdf',
+        createTime: '2026-01-01T00:00:00Z',
+        deletedTime: '2026-01-01T00:00:00Z',
+        fileSize: '2048',
+        fileSuffix: 'pdf',
+        id: '1',
+        knowledgeImports: [],
+        name: '已删除.pdf',
+        ownerId: '1',
+        status: 'Published',
+        tagIds: [],
+        tags: [],
+        version: 1,
+      },
+    ],
+    total: 1,
+  });
+});
+
+describe('业务端回收站', () => {
+  it('展示保留策略与剩余天数', async () => {
+    const wrapper = mount(DocumentRecycle);
+    await flushPromises();
+
+    expect(api.documentRecyclePolicy).toHaveBeenCalled();
+    expect(wrapper.text()).toContain('回收站文档保留 30 天');
+    expect(wrapper.text()).toContain('30 天');
+  });
+});

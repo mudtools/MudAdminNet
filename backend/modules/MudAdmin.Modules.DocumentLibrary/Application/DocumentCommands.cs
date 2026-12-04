@@ -48,8 +48,12 @@ public sealed record SaveDocumentGrantsCommand(long DocumentId, SaveResourceGran
 
 public sealed record CreateDocumentShareCommand(CreateDocumentShareBo Body)
     : ICommand<DocumentShareCreatedVo>, ITransactionalCommand;
+public sealed record RenewDocumentShareCommand(long Id, DocumentShareRenewBo Body)
+    : ICommand<DocumentShareCreatedVo>, ITransactionalCommand;
 public sealed record CancelDocumentShareCommand(long Id, int Version) : ICommand<bool>, ITransactionalCommand;
 public sealed record DeleteDocumentShareCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+public sealed record AddDocumentFavoriteCommand(long DocumentId) : ICommand<bool>, ITransactionalCommand;
+public sealed record RemoveDocumentFavoriteCommand(long DocumentId) : ICommand<bool>, ITransactionalCommand;
 public sealed record ReadDocumentContentCommand(long DocumentId, bool Download, string? Ip, string? UserAgent,
     bool IncludeDeleted = false)
     : ICommand<DocumentStoredFile?>, ITransactionalCommand;

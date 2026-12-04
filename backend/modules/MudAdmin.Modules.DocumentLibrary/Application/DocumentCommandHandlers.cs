@@ -497,6 +497,73 @@ public sealed class CreateDocumentShareCommandHandler(
     }
 }
 
+public sealed class RenewDocumentShareCommandHandler(
+    IDocumentShareRepository shares,
+    IDocumentRepository documents,
+    IDocumentAccessChecker accessChecker,
+    ICurrentUser currentUser,
+    IOptions<DocumentLibraryOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<RenewDocumentShareCommand, DocumentShareCreatedVo>
+{
+    public async ValueTask<DocumentShareCreatedVo> Handle(RenewDocumentShareCommand command,
+        CancellationToken cancellationToken)
+    {
+        var user = DocumentCommandGuard.RequireUser(currentUser);
+        var share = await shares.GetAsync(command.Id, cancellationToken)
+                   ?? throw new ServiceException("分享不存在");
+        var document = await documents.GetAsync(share.DocumentId, cancellationToken)
+                       ?? throw new ServiceException("文档不存在");
+        await accessChecker.CheckAsync(user, document.Id, DocumentActions.Share, ct: cancellationToken);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var maxExpireTime = now.AddDays(Math.Max(1, options.Value.ShareMaxExpireDays));
+        var expireTime = command.Body.ExpireTime is { } explicitTime
+            ? DocumentCommandGuard.AsUtc(explicitTime)
+            : now.AddDays(command.Body.ExpireDays is > 0
+                ? command.Body.ExpireDays.Value
+                : options.Value.ShareDefaultExpireDays);
+        if (expireTime <= now || expireTime > maxExpireTime)
+        {
+            throw new ServiceException($"分享有效期必须在 1 到 {options.Value.ShareMaxExpireDays} 天之间");
+        }
+        share.MarkExpectedVersion(command.Body.Version);
+        share.Renew(expireTime, command.Body.MaxVisit, command.Body.RegenerateCode, now);
+        if (!await shares.UpdateAsync(share, now, cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
+        return new DocumentShareCreatedVo { Id = share.Id, ShareCode = share.ShareCode };
+    }
+}
+
+public sealed class AddDocumentFavoriteCommandHandler(
+    IDocumentRepository documents,
+    IDocumentFavoriteRepository favorites,
+    IDocumentAccessChecker accessChecker,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<AddDocumentFavoriteCommand, bool>
+{
+    public async ValueTask<bool> Handle(AddDocumentFavoriteCommand command, CancellationToken cancellationToken)
+    {
+        var user = DocumentCommandGuard.RequireUser(currentUser);
+        await documents.GetAsync(command.DocumentId, cancellationToken);
+        await accessChecker.CheckAsync(user, command.DocumentId, DocumentActions.View, ct: cancellationToken);
+        return await favorites.AddAsync(command.DocumentId, user.UserId!.Value,
+            timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+    }
+}
+
+public sealed class RemoveDocumentFavoriteCommandHandler(
+    IDocumentFavoriteRepository favorites,
+    ICurrentUser currentUser) : ICommandHandler<RemoveDocumentFavoriteCommand, bool>
+{
+    public async ValueTask<bool> Handle(RemoveDocumentFavoriteCommand command,
+        CancellationToken cancellationToken)
+    {
+        var user = DocumentCommandGuard.RequireUser(currentUser);
+        return await favorites.RemoveAsync(command.DocumentId, user.UserId!.Value, cancellationToken);
+    }
+}
+
 public sealed class CancelDocumentShareCommandHandler(
     IDocumentShareRepository shares,
     IDocumentRepository documents,

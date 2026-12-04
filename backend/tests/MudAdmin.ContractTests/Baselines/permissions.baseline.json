@@ -279,8 +279,14 @@
     "DemoSensitiveController.Test": [
       "<authenticated>"
     ],
+    "DocumentController.AccessLogs": [
+      "document:access-log:list"
+    ],
     "DocumentController.AddCategory": [
       "document:category:add"
+    ],
+    "DocumentController.AddFavorite": [
+      "document:list"
     ],
     "DocumentController.AddTag": [
       "document:tag:add"
@@ -323,6 +329,15 @@
     ],
     "DocumentController.Download": [
       "document:document:download"
+    ],
+    "DocumentController.ExportAccessLogs": [
+      "document:access-log:list"
+    ],
+    "DocumentController.ExportByCategory": [
+      "document:report:view"
+    ],
+    "DocumentController.ExportByType": [
+      "document:report:view"
     ],
     "DocumentController.Get": [
       "document:list"
@@ -371,6 +386,12 @@
       "document:document:preview",
       "document:recycle:list"
     ],
+    "DocumentController.RemoveFavorite": [
+      "document:list"
+    ],
+    "DocumentController.RenewShare": [
+      "document:share:renew"
+    ],
     "DocumentController.Restore": [
       "document:recycle:restore"
     ],
@@ -382,6 +403,9 @@
     ],
     "DocumentController.Tags": [
       "document:tag:list"
+    ],
+    "DocumentController.Trend": [
+      "document:report:view"
     ],
     "DocumentController.Update": [
       "document:document:edit"
@@ -1568,6 +1592,7 @@
     "ai:tool:edit",
     "ai:tool:list",
     "ai:usage:list",
+    "document:access-log:list",
     "document:category:add",
     "document:category:edit",
     "document:category:list",
@@ -1590,6 +1615,7 @@
     "document:share:cancel",
     "document:share:list",
     "document:share:remove",
+    "document:share:renew",
     "document:tag:add",
     "document:tag:edit",
     "document:tag:list",

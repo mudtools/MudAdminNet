@@ -64,7 +64,25 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '任务详情' },
       },
       {
-        // AI 对话：静态页面（组件复用 @mud/core/ai），入口由后端 mobile 菜单驱动
+        // 文档中心：静态页面（组件复用 @mud/documents），入口由后端 mobile 菜单驱动
+        path: 'documents',
+        name: 'documents',
+        component: () => import('@/views/documents/DocumentListView.vue'),
+        meta: { title: '文档' },
+      },
+      {
+        path: 'documents/recycle',
+        name: 'documents-recycle',
+        component: () => import('@/views/documents/DocumentRecycleView.vue'),
+        meta: { title: '我的回收站' },
+      },
+      {
+        path: 'documents/:id',
+        name: 'document-detail',
+        component: () => import('@/views/documents/DocumentDetailView.vue'),
+        meta: { title: '文档详情' },
+      },
+      {
         path: 'ai',
         name: 'ai',
         component: () => import('@/views/ai/AiChatView.vue'),

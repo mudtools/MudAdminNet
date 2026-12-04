@@ -5,13 +5,15 @@ import { computed, ref, shallowRef } from 'vue';
 
 import { useVbenModal } from '@/components';
 import OfficePreview from '@/components/office-preview/index.vue';
-import { useDocumentDownload } from '@/components/office-preview/use-document-download';
+import { documentApi } from '@/api/document';
+import { downloadFileFromBlob } from '@/utils/download';
 import {
   documentDownloadName,
   documentPreviewHeaderInfo,
 } from '@/views/document/shared';
+import { useDocumentDownload } from '@mud/documents/preview';
 import { DownloadOutlined } from '@antdv-next/icons';
-import { Button, Tooltip } from 'antdv-next';
+import { Button, message, Tooltip } from 'antdv-next';
 
 interface DocumentPreviewPayload {
   canDownload?: boolean;
@@ -33,9 +35,12 @@ const header = computed(() =>
 );
 
 const { download, downloading } = useDocumentDownload({
+  api: documentApi,
   documentId: () => current.value?.id,
   fileName: () => header.value.fileName,
   fileSuffix: () => current.value?.fileSuffix,
+  notifyError: (text) => message.error(text),
+  save: (blob, name) => downloadFileFromBlob({ fileName: name, source: blob }),
 });
 
 const [BasicModal, modalApi] = useVbenModal({

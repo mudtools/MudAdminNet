@@ -76,4 +76,18 @@ public interface IDocumentAccessLogRepository
 {
     Task AddAsync(DocumentAccessLog log, CancellationToken ct = default);
     Task<int> CleanupAsync(DateTime beforeUtc, int batchSize, CancellationToken ct = default);
+
+    Task<(IReadOnlyList<DocumentAccessLog> Rows, int Total)> PageVisibleAsync(
+        IReadOnlyCollection<long> visibleDocumentIds, int pageNum, int pageSize, long? documentId,
+        long? userId, string? action, DateTime? beginUtc, DateTime? endUtc, CancellationToken ct = default);
+
+    /// <summary>最近访问过的文档 ID（预览/下载），按时间倒序去重。</summary>
+    Task<IReadOnlyList<long>> ListRecentDocumentIdsAsync(long userId, int take, CancellationToken ct = default);
+}
+
+public interface IDocumentFavoriteRepository
+{
+    Task<bool> AddAsync(long documentId, long userId, DateTime nowUtc, CancellationToken ct = default);
+    Task<bool> RemoveAsync(long documentId, long userId, CancellationToken ct = default);
+    Task<IReadOnlyList<long>> ListDocumentIdsAsync(long userId, CancellationToken ct = default);
 }

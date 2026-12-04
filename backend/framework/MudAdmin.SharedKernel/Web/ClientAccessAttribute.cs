@@ -7,8 +7,14 @@ namespace MudAdmin.SharedKernel.Web;
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
 public sealed class ClientAccessAttribute(string domains, string deviceTypes) : Attribute
 {
+    /// <summary>
+    /// 允许的客户端域。
+    /// </summary>
     public IReadOnlySet<string> Domains { get; } = Split(domains);
 
+    /// <summary>
+    /// 允许的设备类型。
+    /// </summary>
     public IReadOnlySet<string> DeviceTypes { get; } = Split(deviceTypes);
 
     private static HashSet<string> Split(string values) => values

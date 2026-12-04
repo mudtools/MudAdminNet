@@ -3,7 +3,7 @@ import VueOfficeDocx from '@vue-office/docx';
 
 import '@vue-office/docx/lib/v3/index.css';
 
-defineOptions({ name: 'DocxRenderer' });
+defineOptions({ name: 'DocumentDocxRenderer' });
 defineProps<{ src: string }>();
 </script>
 

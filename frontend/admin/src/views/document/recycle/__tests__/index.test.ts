@@ -4,6 +4,12 @@ import { h } from 'vue';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const routerPush = vi.hoisted(() => vi.fn());
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: routerPush }),
+}));
+
 import RecyclePage from '../index.vue';
 
 const api = vi.hoisted(() => ({
@@ -27,6 +33,7 @@ const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
   success: vi.fn(),
 }));
+const modalError = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api/document', () => api);
 vi.mock('@/components/access', () => ({
@@ -112,13 +119,16 @@ vi.mock('antdv-next', async () => {
       setup: () => () => render('input'),
     },
     message: messageMock,
-    Modal: {
-      props: ['open'],
-      setup:
-        (props: any, { slots }: any) =>
-        () =>
-          props.open ? render('section', slots.default?.()) : null,
-    },
+    Modal: Object.assign(
+      {
+        props: ['open'],
+        setup:
+          (props: any, { slots }: any) =>
+          () =>
+            props.open ? render('section', slots.default?.()) : null,
+      },
+      { error: modalError },
+    ),
     Popconfirm: {
       props: ['title'],
       emits: ['confirm'],
@@ -276,5 +286,23 @@ describe('文档回收站页', () => {
     await flushPromises();
 
     expect(messageMock.error).toHaveBeenCalled();
+  });
+
+  it('知识库引用阻断彻底删除时提供知识库深链', async () => {
+    api.documentRecyclePurge.mockRejectedValueOnce(
+      new Error('文档仍被知识库引用，请先移除引用'),
+    );
+    const wrapper = mount(RecyclePage);
+    await flushPromises();
+
+    await findButton(wrapper, (label) =>
+      label.startsWith('confirm:彻底删除后不可恢复'),
+    ).trigger('click');
+    await flushPromises();
+
+    expect(modalError).toHaveBeenCalled();
+    const options = modalError.mock.calls[0]?.[0] as { onOk?: () => void };
+    options.onOk?.();
+    expect(routerPush).toHaveBeenCalledWith({ path: '/system/ai-knowledge' });
   });
 });

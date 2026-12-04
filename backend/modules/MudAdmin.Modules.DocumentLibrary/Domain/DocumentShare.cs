@@ -60,6 +60,29 @@ public sealed class DocumentShare : ConcurrencyEntity, IAggregateRoot
         CancelledTime = nowUtc;
     }
 
+    /// <summary>续期/重生成：只允许未取消的分享；重生成后旧码立即失效。</summary>
+    public void Renew(DateTime expireTimeUtc, long? maxVisit, bool regenerateCode, DateTime nowUtc)
+    {
+        if (IsCancelled)
+        {
+            throw new DomainException("分享已取消，不能续期");
+        }
+        if (expireTimeUtc <= nowUtc)
+        {
+            throw new DomainException("分享过期时间必须晚于当前时间");
+        }
+        if (maxVisit is <= 0)
+        {
+            throw new DomainException("访问次数上限必须大于零");
+        }
+        ExpireTime = expireTimeUtc;
+        MaxVisit = maxVisit;
+        if (regenerateCode)
+        {
+            ShareCode = GenerateCode();
+        }
+    }
+
     public void EnsureAccessible(DateTime nowUtc)
     {
         if (IsCancelled)

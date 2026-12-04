@@ -3,6 +3,7 @@ import type { DocumentRecycleItem } from '@/api/document/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   documentRecycleClear,
@@ -28,7 +29,7 @@ import {
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { DeleteOutlined, UndoOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
-import { Alert, Button, message, Popconfirm, Space, Spin } from 'antdv-next';
+import { Alert, Button, message, Modal, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
@@ -36,6 +37,8 @@ import recyclePreviewModal from './recycle-preview-modal.vue';
 import RecycleSearch from './recycle-search.vue';
 
 defineOptions({ name: 'DocumentRecycle' });
+
+const router = useRouter();
 
 const { hasAccessByCodes } = useAccess();
 const canRestore = hasAccessByCodes(['document:recycle:restore']);
@@ -189,8 +192,25 @@ async function handlePurge(record: DocumentRecycleItem) {
     tableRef.value?.setCheckboxRow(record, false);
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '文档彻底删除失败'));
+    showPurgeError(caught, '文档彻底删除失败');
   }
+}
+
+/** 知识库引用阻断时提供深链，避免用户在文档模块反复尝试。 */
+function showPurgeError(caught: unknown, fallback: string) {
+  const text = errorMessage(caught, fallback);
+  if (!text.includes('知识库')) {
+    message.error(text);
+    return;
+  }
+  Modal.error({
+    content: text,
+    okText: '前往知识库',
+    onOk: () => {
+      void router.push({ path: '/system/ai-knowledge' });
+    },
+    title: '文档仍被知识库引用',
+  });
 }
 
 async function handleBatchRestore() {
@@ -217,7 +237,7 @@ async function handleBatchPurge() {
     clearSelection();
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '批量彻底删除失败'));
+    showPurgeError(caught, '批量彻底删除失败');
   }
 }
 
@@ -229,7 +249,7 @@ async function handleClear() {
     clearSelection();
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '清空回收站失败'));
+    showPurgeError(caught, '清空回收站失败');
   } finally {
     clearing.value = false;
   }

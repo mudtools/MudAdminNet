@@ -48,6 +48,7 @@
     "@mud/ai": "workspace:*",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
+    "@mud/documents": "workspace:*",
     "@mud/foundation": "workspace:*",
     "@mud/shell": "workspace:*",
     "@mud/stores": "workspace:*",

@@ -31,6 +31,12 @@ interface EntryDefinition {
  * 未登记的后端菜单不会出现在宫格，只有已发布的 APP 页面才建立映射。
  */
 const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
+  // 文档中心（业务域菜单 document/list/index；PC 端同一组件，APP 走 /documents 独立视图）
+  'document/list/index': {
+    color: '#1989fa',
+    icon: 'description-o',
+    routeName: 'documents',
+  },
   // AI 对话（业务域菜单 ai/dialog/index；PC 端同一组件，APP 走 /ai 独立视图）
   'ai/dialog/index': {
     color: '#7c3aed',

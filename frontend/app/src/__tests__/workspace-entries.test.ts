@@ -73,8 +73,28 @@ describe('APP 首页入口目录', () => {
     expect(isMappedComponent('workflow/start/index')).toBe(true);
   });
 
-  it('AI 对话（业务域菜单 ai/dialog/index）映射到 /ai 页面', () => {
+  it('文档中心（业务域菜单 document/list/index）映射到 /documents 页面', () => {
     const entries = mapWorkspaceEntries([
+      menu({
+        component: 'document/list/index',
+        meta: { title: '我的文档' },
+        mobile: true,
+        path: 'mine',
+      }),
+    ]);
+
+    expect(entries).toEqual([
+      {
+        color: '#1989fa',
+        icon: 'description-o',
+        title: '我的文档',
+        to: { name: 'documents' },
+      },
+    ]);
+    expect(isMappedComponent('document/list/index')).toBe(true);
+  });
+
+  it('AI 对话（业务域菜单 ai/dialog/index）映射到 /ai 页面', () => {    const entries = mapWorkspaceEntries([
       menu({
         component: 'ai/dialog/index',
         meta: { title: 'AI 对话' },

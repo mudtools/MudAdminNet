@@ -57,6 +57,13 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
         const long permissionMenu = 1761400000000020005L;
         const long shareMenu = 1761400000000020006L;
         const long reportMenu = 1761400000000020007L;
+        const long accessLogMenu = 1761400000000020008L;
+        const long bizRoot = 1761400000000021000L;
+        const long bizMineMenu = 1761400000000021101L;
+        const long bizSharedMenu = 1761400000000021102L;
+        const long bizRecentMenu = 1761400000000021103L;
+        const long bizFavoriteMenu = 1761400000000021104L;
+        const long bizRecycleMenu = 1761400000000021105L;
         var menus = new List<MenuSeed>
         {
             new(root, 0, "文档中心", 8, "M", "document", null, null, "mdi:file-document-outline"),
@@ -73,7 +80,21 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
             new(shareMenu, root, "分享管理", 6, "C", "share", "document/share/index",
                 "document:share:list", "mdi:share-variant-outline"),
             new(reportMenu, root, "文档统计", 7, "C", "report", "document/report/index",
-                "document:report:view", "mdi:chart-box-outline")
+                "document:report:view", "mdi:chart-box-outline"),
+            new(accessLogMenu, root, "访问日志", 8, "C", "access-log", "document/access-log/index",
+                "document:access-log:list", "mdi:history"),
+            new(bizRoot, 0, "文档中心", 10, "M", "document", null, null,
+                "mdi:file-document-multiple-outline", Domain: MenuSeed.BizDomain),
+            new(bizMineMenu, bizRoot, "我的文档", 1, "C", "mine", "document/list/index", "document:list",
+                "mdi:file-document-outline", Domain: MenuSeed.BizDomain, Mobile: true),
+            new(bizSharedMenu, bizRoot, "共享给我", 2, "C", "shared", "document/shared/index",
+                "document:list", "mdi:account-multiple-outline", Domain: MenuSeed.BizDomain),
+            new(bizRecentMenu, bizRoot, "最近访问", 3, "C", "recent", "document/recent/index",
+                "document:list", "mdi:history", Domain: MenuSeed.BizDomain),
+            new(bizFavoriteMenu, bizRoot, "我的收藏", 4, "C", "favorite", "document/favorite/index",
+                "document:list", "mdi:star-outline", Domain: MenuSeed.BizDomain),
+            new(bizRecycleMenu, bizRoot, "我的回收站", 5, "C", "recycle", "document/recycle/index",
+                "document:recycle:list", "mdi:delete-restore", Domain: MenuSeed.BizDomain)
         };
 
         void Button(long id, long parentId, string name, string permission, int order)
@@ -98,6 +119,7 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
         Button(1761400000000020501L, permissionMenu, "设置文档授权", "document:permission:set", 1);
         Button(1761400000000020601L, shareMenu, "取消分享", "document:share:cancel", 1);
         Button(1761400000000020602L, shareMenu, "删除分享", "document:share:remove", 2);
+        Button(1761400000000020603L, shareMenu, "续期或重生成分享", "document:share:renew", 3);
         return menus;
     }
 

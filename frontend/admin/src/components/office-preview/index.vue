@@ -1,19 +1,10 @@
 <script setup lang="ts">
-import type { Component } from 'vue';
+import { documentApi } from '@/api/document';
+import { DocumentPreview } from '@mud/ui/business/document-preview';
 
-import {
-  computed,
-  defineAsyncComponent,
-  onErrorCaptured,
-  ref,
-  watch,
-} from 'vue';
+defineOptions({ name: 'OfficePreview' });
 
-import { Alert, Button, Spin } from 'antdv-next';
-
-import { useDocumentBlob } from './use-document-blob';
-
-const props = defineProps<{
+defineProps<{
   documentId?: string;
   fileName?: string;
   fileSize?: number | string;
@@ -22,179 +13,10 @@ const props = defineProps<{
   recycled?: boolean;
   shareCode?: string;
 }>();
-const DocxRenderer = defineAsyncComponent(() => import('./renderers/docx.vue'));
-const ExcelRenderer = defineAsyncComponent(
-  () => import('./renderers/excel.vue'),
-);
-const PdfRenderer = defineAsyncComponent(() => import('./renderers/pdf.vue'));
-const PptxRenderer = defineAsyncComponent(() => import('./renderers/pptx.vue'));
-const TextRenderer = defineAsyncComponent(() => import('./renderers/text.vue'));
-
-const MAX_PREVIEW_BYTES = 50 * 1024 * 1024;
-const textExtensions = new Set([
-  'csv',
-  'json',
-  'log',
-  'markdown',
-  'md',
-  'txt',
-  'xml',
-]);
-
-const renderError = ref('');
-
-const suffix = computed(() => {
-  const value = (props.fileSuffix || props.fileName?.split('.').pop() || '')
-    .replace(/^\./, '')
-    .toLowerCase();
-  return value === 'markdown' ? 'md' : value;
-});
-
-const previewKind = computed(() => {
-  switch (suffix.value) {
-    case 'docx': {
-      return 'docx';
-    }
-    case 'pdf': {
-      return 'pdf';
-    }
-    case 'pptx': {
-      return 'pptx';
-    }
-    case 'xls': {
-      return 'legacy-excel';
-    }
-    case 'xlsm':
-    case 'xlsx': {
-      return 'excel';
-    }
-    default: {
-      return textExtensions.has(suffix.value) ? 'text' : 'unsupported';
-    }
-  }
-});
-
-const supported = computed(
-  () =>
-    previewKind.value !== 'unsupported' && previewKind.value !== 'legacy-excel',
-);
-const tooLarge = computed(
-  () =>
-    props.fileSize !== undefined && Number(props.fileSize) > MAX_PREVIEW_BYTES,
-);
-const enabled = computed(() => supported.value && !tooLarge.value);
-
-const renderer = computed<Component | undefined>(() => {
-  switch (previewKind.value) {
-    case 'docx': {
-      return DocxRenderer;
-    }
-    case 'excel': {
-      return ExcelRenderer;
-    }
-    case 'pdf': {
-      return PdfRenderer;
-    }
-    case 'pptx': {
-      return PptxRenderer;
-    }
-    case 'text': {
-      return TextRenderer;
-    }
-    default: {
-      return undefined;
-    }
-  }
-});
-
-const {
-  error: blobError,
-  load,
-  loading,
-  objectUrl,
-} = useDocumentBlob({
-  documentId: () => props.documentId,
-  enabled,
-  password: () => props.password,
-  recycled: () => props.recycled,
-  shareCode: () => props.shareCode,
-});
-
-watch(
-  () => [
-    props.documentId,
-    props.shareCode,
-    props.password,
-    props.recycled,
-    suffix.value,
-  ],
-  () => {
-    renderError.value = '';
-  },
-);
-
-onErrorCaptured((error) => {
-  renderError.value = error instanceof Error ? error.message : '文档渲染失败';
-  return false;
-});
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-3">
-    <Alert
-      v-if="previewKind === 'legacy-excel'"
-      class="shrink-0"
-      message="暂不支持在线预览 .xls 文件，请转换为 .xlsx 后重试，或下载后查看。"
-      type="warning"
-      show-icon
-    />
-    <Alert
-      v-else-if="previewKind === 'unsupported'"
-      class="shrink-0"
-      message="暂不支持在线预览，请下载后查看。"
-      type="info"
-      show-icon
-    />
-    <Alert
-      v-else-if="tooLarge"
-      class="shrink-0"
-      message="文件超过 50 MiB 预览阈值，请下载后查看。"
-      type="warning"
-      show-icon
-    />
-    <Alert
-      v-else-if="blobError || renderError"
-      class="shrink-0"
-      :message="blobError || renderError"
-      type="error"
-      show-icon
-    />
-
-    <Spin
-      v-if="supported && !tooLarge"
-      class="min-h-0 flex-1"
-      :classes="{ container: 'h-full min-h-0' }"
-      :spinning="loading"
-    >
-      <component
-        :is="renderer"
-        v-if="objectUrl && renderer"
-        :file-name="fileName"
-        :src="objectUrl"
-        @error="renderError = $event"
-      />
-      <div
-        v-else-if="!loading && !blobError"
-        class="text-muted-foreground py-12 text-center text-sm"
-      >
-        暂无预览内容
-      </div>
-    </Spin>
-
-    <Button v-if="blobError || renderError" class="shrink-0" @click="load">
-      重新加载
-    </Button>
-  </div>
+  <DocumentPreview v-bind="$props" :api="documentApi" />
 </template>
 
 <style>

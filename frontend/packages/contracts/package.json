@@ -20,6 +20,10 @@
       "types": "./src/ai/index.ts",
       "default": "./src/ai/index.ts"
     },
+    "./document": {
+      "types": "./src/document/index.ts",
+      "default": "./src/document/index.ts"
+    },
     "./sse": {
       "types": "./src/sse/index.d.ts",
       "default": "./src/sse/index.ts"
@@ -31,7 +35,6 @@
   },
   "dependencies": {
     "@alova/adapter-axios": "catalog:",
-    "@mud/foundation": "workspace:*",
     "alova": "catalog:",
     "axios": "catalog:",
     "qs": "catalog:"

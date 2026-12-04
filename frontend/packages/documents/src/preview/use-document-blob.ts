@@ -2,13 +2,13 @@ import type { MaybeRefOrGetter } from 'vue';
 
 import { onBeforeUnmount, ref, shallowRef, toValue, watch } from 'vue';
 
-import {
-  documentPreview,
-  documentPublicShareContent,
-  documentRecyclePreview,
-} from '@/api/document';
+import type { DocumentApi } from '../api/index.js';
 
-interface UseDocumentBlobOptions {
+export interface UseDocumentBlobOptions {
+  api: Pick<
+    DocumentApi,
+    'documentPreview' | 'documentPublicShareContent' | 'documentRecyclePreview'
+  >;
   documentId?: MaybeRefOrGetter<null | string | undefined>;
   enabled?: MaybeRefOrGetter<boolean>;
   password?: MaybeRefOrGetter<null | string | undefined>;
@@ -16,6 +16,7 @@ interface UseDocumentBlobOptions {
   shareCode?: MaybeRefOrGetter<null | string | undefined>;
 }
 
+/** 文档预览内容加载：匿名分享 → 回收站 → 普通文档三条分支。 */
 export function useDocumentBlob(options: UseDocumentBlobOptions) {
   const blob = shallowRef<Blob>();
   const objectUrl = ref('');
@@ -51,14 +52,14 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
     loading.value = true;
     try {
       const result = shareCode
-        ? await documentPublicShareContent({
+        ? await options.api.documentPublicShareContent({
             code: shareCode,
             download: false,
             password: toValue(options.password),
           })
         : toValue(options.recycled ?? false)
-          ? await documentRecyclePreview(documentId as string)
-          : await documentPreview(documentId as string);
+          ? await options.api.documentRecyclePreview(documentId as string)
+          : await options.api.documentPreview(documentId as string);
       if (version !== requestVersion) {
         return;
       }

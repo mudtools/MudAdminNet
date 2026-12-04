@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   documentShareCancel: vi.fn(),
   documentShareList: vi.fn(),
   documentShareRemove: vi.fn(),
+  documentShareRenew: vi.fn(),
 }));
 
 const modals = vi.hoisted(() => ({
@@ -96,6 +97,27 @@ vi.mock('antdv-next', async () => {
       setup: () => () => render('input'),
     },
     message: { error: vi.fn(), success: vi.fn() },
+    Checkbox: {
+      props: ['checked'],
+      emits: ['update:checked'],
+      setup: () => () => render('label'),
+    },
+    InputNumber: {
+      props: ['value'],
+      emits: ['update:value'],
+      setup: () => () => render('input'),
+    },
+    Modal: Object.assign(
+      {
+        props: ['open', 'title'],
+        emits: ['ok', 'update:open'],
+        setup:
+          (_props: any, { slots }: any) =>
+          () =>
+            render('div', slots.default?.()),
+      },
+      { success: vi.fn() },
+    ),
     Popconfirm: {
       props: ['title'],
       emits: ['confirm'],

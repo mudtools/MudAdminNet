@@ -295,6 +295,58 @@ public sealed class DocumentShareSecurityTests
         Assert.False(stream.CanRead);
     }
 
+    [Fact]
+    public async Task 分享续期应更新有效期并在重生成时替换分享码()
+    {
+        var share = Share(5, null, Now.AddDays(1), 3);
+        var originalCode = share.ShareCode;
+        var shares = Substitute.For<IDocumentShareRepository>();
+        shares.GetAsync(5, Arg.Any<CancellationToken>()).Returns(share);
+        shares.UpdateAsync(Arg.Any<DocumentShare>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+        var documents = Substitute.For<IDocumentRepository>();
+        documents.GetAsync(1, Arg.Any<CancellationToken>()).Returns(DocumentEntity());
+        var handler = new RenewDocumentShareCommandHandler(shares, documents,
+            Substitute.For<IDocumentAccessChecker>(),
+            new FakeCurrentUser { LoginUser = new LoginUser { UserId = 1, DeptId = 5 } },
+            Options.Create(new DocumentLibraryOptions { ShareDefaultExpireDays = 3, ShareMaxExpireDays = 30 }),
+            new FixedTimeProvider(Now));
+
+        var result = await handler.Handle(new RenewDocumentShareCommand(5, new DocumentShareRenewBo
+        {
+            Version = 1,
+            ExpireDays = 5,
+            MaxVisit = 8,
+            RegenerateCode = true
+        }), CancellationToken.None);
+
+        Assert.Equal(Now.AddDays(5), share.ExpireTime);
+        Assert.Equal(8, share.MaxVisit);
+        Assert.NotEqual(originalCode, result.ShareCode);
+        Assert.Equal(share.ShareCode, result.ShareCode);
+        await shares.Received(1).UpdateAsync(share, Now, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 已取消分享不得续期()
+    {
+        var share = Share(6, null, Now.AddDays(1), 3);
+        share.Cancel(1, Now.AddMinutes(-1));
+        var shares = Substitute.For<IDocumentShareRepository>();
+        shares.GetAsync(6, Arg.Any<CancellationToken>()).Returns(share);
+        var documents = Substitute.For<IDocumentRepository>();
+        documents.GetAsync(1, Arg.Any<CancellationToken>()).Returns(DocumentEntity());
+        var handler = new RenewDocumentShareCommandHandler(shares, documents,
+            Substitute.For<IDocumentAccessChecker>(),
+            new FakeCurrentUser { LoginUser = new LoginUser { UserId = 1, DeptId = 5 } },
+            Options.Create(new DocumentLibraryOptions { ShareDefaultExpireDays = 3, ShareMaxExpireDays = 30 }),
+            new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<DomainException>(async () =>
+            await handler.Handle(new RenewDocumentShareCommand(6,
+                new DocumentShareRenewBo { Version = 1, ExpireDays = 2 }), CancellationToken.None));
+    }
+
     private ReadDocumentShareContentCommandHandler Handler(IDocumentShareRepository shares,
         IDocumentRepository documents, IDocumentAccessLogRepository logs, FakeDocumentFileStore files)
         => new(shares, documents, logs, files, _passwords, new FixedTimeProvider(Now));

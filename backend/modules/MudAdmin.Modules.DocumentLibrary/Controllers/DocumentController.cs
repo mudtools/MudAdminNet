@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Application;
@@ -22,7 +23,11 @@ namespace MudAdmin.Modules.DocumentLibrary.Controllers;
 [ApiController]
 [Route("document")]
 [Authorize]
-public sealed class DocumentController(IMediator mediator, IHttpContextAccessor contextAccessor) : ControllerBase
+public sealed class DocumentController(
+    IMediator mediator,
+    IHttpContextAccessor contextAccessor,
+    IExcelExporter excelExporter,
+    IExportNaming exportNaming) : ControllerBase
 {
     [HttpGet("list")]
     [RequirePermission("document:list")]
@@ -291,20 +296,116 @@ public sealed class DocumentController(IMediator mediator, IHttpContextAccessor 
     [HttpGet("report/overview")]
     [RequirePermission("document:report:view")]
     [OperLog("查询文档概览报表", BusinessType.Query, Action = "查询", Target = "文档报表")]
-    public async Task<R<DocumentOverviewVo>> Overview(CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetDocumentOverviewQuery(), ct));
+    public async Task<R<DocumentOverviewVo>> Overview([FromQuery] DocumentReportQuery range, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentOverviewQuery(range), ct));
 
     [HttpGet("report/by-type")]
     [RequirePermission("document:report:view")]
     [OperLog("查询文档类型报表", BusinessType.Query, Action = "查询", Target = "文档报表")]
-    public async Task<R<IReadOnlyList<DocumentTypeReportItemVo>>> ByType(CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetDocumentByTypeQuery(), ct));
+    public async Task<R<IReadOnlyList<DocumentTypeReportItemVo>>> ByType([FromQuery] DocumentReportQuery range,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentByTypeQuery(range), ct));
 
     [HttpGet("report/by-category")]
     [RequirePermission("document:report:view")]
     [OperLog("查询文档分类报表", BusinessType.Query, Action = "查询", Target = "文档报表")]
-    public async Task<R<IReadOnlyList<DocumentCategoryReportItemVo>>> ByCategory(CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetDocumentByCategoryQuery(), ct));
+    public async Task<R<IReadOnlyList<DocumentCategoryReportItemVo>>> ByCategory(
+        [FromQuery] DocumentReportQuery range, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentByCategoryQuery(range), ct));
+
+    [HttpGet("report/trend")]
+    [RequirePermission("document:report:view")]
+    [OperLog("查询文档访问趋势", BusinessType.Query, Action = "查询", Target = "文档报表")]
+    public async Task<R<IReadOnlyList<DocumentTrendPointVo>>> Trend([FromQuery] DocumentReportQuery range,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentTrendQuery(range), ct));
+
+    [HttpGet("report/by-type/export")]
+    [RequirePermission("document:report:view")]
+    [OperLog("导出文档类型报表", BusinessType.Export, Action = "导出", Target = "文档报表")]
+    public async Task<FileResult> ExportByType([FromQuery] DocumentReportQuery range, CancellationToken ct)
+    {
+        var data = await mediator.Send(new GetDocumentByTypeQuery(range), ct);
+        var rows = data.Select(a => new List<object?>
+        {
+            a.FileSuffix, a.DocumentCount, a.TotalSize
+        }).ToList();
+        var bytes = await excelExporter.ExportDynamicAsync(["文件类型", "文档数量", "总大小(字节)"], rows,
+            "文档类型统计", ct);
+        return ExcelFile(bytes, "文档类型统计");
+    }
+
+    [HttpGet("report/by-category/export")]
+    [RequirePermission("document:report:view")]
+    [OperLog("导出文档分类报表", BusinessType.Export, Action = "导出", Target = "文档报表")]
+    public async Task<FileResult> ExportByCategory([FromQuery] DocumentReportQuery range, CancellationToken ct)
+    {
+        var data = await mediator.Send(new GetDocumentByCategoryQuery(range), ct);
+        var rows = data.Select(a => new List<object?>
+        {
+            a.CategoryName, a.DocumentCount, a.TotalSize
+        }).ToList();
+        var bytes = await excelExporter.ExportDynamicAsync(["分类", "文档数量", "总大小(字节)"], rows,
+            "文档分类统计", ct);
+        return ExcelFile(bytes, "文档分类统计");
+    }
+
+    [HttpGet("access-log/list")]
+    [RequirePermission("document:access-log:list")]
+    [OperLog("查询文档访问日志", BusinessType.Query, Action = "查询", Target = "文档访问日志")]
+    public async Task<R<PageResult<DocumentAccessLogVo>>> AccessLogs([FromQuery] DocumentAccessLogQuery query,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentAccessLogPageQuery(query), ct));
+
+    [HttpGet("access-log/export")]
+    [RequirePermission("document:access-log:list")]
+    [OperLog("导出文档访问日志", BusinessType.Export, Action = "导出", Target = "文档访问日志")]
+    public async Task<FileResult> ExportAccessLogs([FromQuery] DocumentAccessLogQuery query, CancellationToken ct)
+    {
+        query.PageNum = 1;
+        query.PageSize = 10000;
+        var data = await mediator.Send(new GetDocumentAccessLogPageQuery(query), ct);
+        var rows = data.Rows.Select(a => new List<object?>
+        {
+            a.CreateTime, a.DocumentName, a.FileSuffix, ActionLabel(a.Action), a.UserId, a.UserName, a.Ip, a.UserAgent
+        }).ToList();
+        var bytes = await excelExporter.ExportDynamicAsync(
+            ["访问时间", "文档", "类型", "动作", "操作人ID", "操作人", "IP", "User-Agent"], rows,
+            "文档访问日志", ct);
+        return ExcelFile(bytes, "文档访问日志");
+    }
+
+    [HttpPost("share/{id:long}/renew")]
+    [RequirePermission("document:share:renew")]
+    [OperLog("续期文档分享", BusinessType.Update, Action = "续期", Target = "文档分享")]
+    public async Task<R<DocumentShareCreatedVo>> RenewShare(long id, [FromBody] DocumentShareRenewBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new RenewDocumentShareCommand(id, body), ct));
+
+    [HttpPost("{id:long}/favorite")]
+    [RequirePermission("document:list")]
+    [OperLog("收藏文档", BusinessType.Insert, Action = "收藏", Target = "文档")]
+    public async Task<R<bool>> AddFavorite(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new AddDocumentFavoriteCommand(id), ct));
+
+    [HttpDelete("{id:long}/favorite")]
+    [RequirePermission("document:list")]
+    [OperLog("取消收藏文档", BusinessType.Delete, Action = "取消收藏", Target = "文档")]
+    public async Task<R<bool>> RemoveFavorite(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new RemoveDocumentFavoriteCommand(id), ct));
+
+    private FileResult ExcelFile(byte[] bytes, string baseName)
+        => File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"{exportNaming.Timestamped(baseName)}.xlsx");
+
+    private static string ActionLabel(string action) => action switch
+    {
+        "Preview" => "预览",
+        "Download" => "下载",
+        "SharePreview" => "分享预览",
+        "ShareDownload" => "分享下载",
+        _ => action
+    };
 
     private async Task<FileResult> ReadContentAsync(long id, bool download, bool includeDeleted,
         CancellationToken ct)
