@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -49,10 +50,20 @@ public sealed partial class AiKnowledgeRetriever(
             new AiAgentKnowledgeConfig(true, request.TopK, request.Threshold, null, false, null,
                 request.RerankModelKey),
             12_000), ct);
+        var citationChunkIds = result.Citations.Select(citation => citation.ChunkId).Distinct().ToArray();
+        IReadOnlyList<AiKnowledgeCitationRow> rows = citationChunkIds.Length == 0
+            ? []
+            : await repository.ListReadyCitationRowsAsync(citationChunkIds, ct);
+        var rowMap = rows.ToDictionary(row => row.ChunkId);
         var items = result.Citations
-            .Select(citation => new AiKnowledgePreviewItem(citation.KnowledgeId, citation.KnowledgeName,
-                citation.DocumentId, citation.FileName, citation.ChunkId, citation.ChunkNo, citation.Snippet,
-                citation.Score))
+            .Select(citation =>
+            {
+                rowMap.TryGetValue(citation.ChunkId, out var row);
+                return new AiKnowledgePreviewItem(citation.KnowledgeId, citation.KnowledgeName,
+                    citation.DocumentId, citation.FileName, citation.ChunkId, citation.ChunkNo,
+                    citation.Snippet, citation.Score,
+                    row?.StartPosition ?? 0, row?.EndPosition ?? 0, row?.Heading, row?.Page);
+            })
             .ToArray();
         return new AiKnowledgePreviewVo(items, (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
     }
@@ -91,6 +102,7 @@ public sealed partial class AiKnowledgeRetriever(
             return Empty();
         }
         var rankings = new List<IReadOnlyList<AiVectorMatch>>();
+        var queryVectors = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
         var models = await modelCatalog.ListAsync(targets.Select(a => a.Target.EmbeddingModelKey).Distinct().ToArray(),
             timeout.Token);
         var modelMap = models.ToDictionary(a => a.ModelKey);
@@ -106,6 +118,7 @@ public sealed partial class AiKnowledgeRetriever(
             {
                 throw new ServiceException("Embedding 返回维度与知识库配置不一致");
             }
+            queryVectors[modelGroup.Key] = embedded.Vectors[0];
             foreach (var storeGroup in modelGroup.GroupBy(a => (a.Target.Provider, a.Target.Collection,
                          a.Target.Dimension)))
             {
@@ -163,9 +176,16 @@ public sealed partial class AiKnowledgeRetriever(
         {
             return Empty();
         }
-        var ordered = string.IsNullOrEmpty(rerankKey)
-            ? candidates.Take(topK).Select(a => (a.Row, Score: a.Match.Score)).ToArray()
-            : await RerankAsync(rerankKey, request.Question, candidates, topK, timeout.Token, ct);
+        var ordered = (string.IsNullOrEmpty(rerankKey)
+            ? candidates.Take(topK).Select(a => (a.Row, Score: a.Match.Score))
+            : await RerankAsync(rerankKey, request.Question, candidates, topK, timeout.Token, ct)).ToList();
+
+        ordered = await ApplyPostRetrievalAsync(ordered,
+            queryVectors.Count == 1 ? queryVectors.Values.First() : null, timeout.Token);
+        if (ordered.Count == 0)
+        {
+            return Empty();
+        }
 
         var budget = Math.Clamp(request.MaxContextChars, 500, 200_000);
         var context = new StringBuilder("<knowledge_context>");
@@ -175,16 +195,19 @@ public sealed partial class AiKnowledgeRetriever(
         {
             var prefix = $"[引用{++citationNo}] 知识库：{row.KnowledgeName}；文件：{row.FileName}\n";
             var remaining = budget - context.Length;
-            var contentLength = Math.Min(row.Content.Length, remaining - prefix.Length - 30);
-            if (contentLength <= 0)
+            // 父子分块：命中子块时以父块正文喂上下文（小块召回、大块喂养），引用仍指向子块。
+            var feed = string.IsNullOrEmpty(row.ParentContent) ? row.Content : row.ParentContent!;
+            var feedLength = Math.Min(feed.Length, remaining - prefix.Length - 30);
+            if (feedLength <= 0)
             {
                 citationNo--;
                 break;
             }
-            var content = row.Content[..contentLength];
-            context.Append(prefix).Append(content).Append('\n');
+            var body = feed[..feedLength];
+            var snippet = row.Content.Length <= body.Length ? row.Content : row.Content[..body.Length];
+            context.Append(prefix).Append(body).Append('\n');
             citations.Add(new AiChatCitation(row.KnowledgeId, row.KnowledgeName, row.DocumentId,
-                row.FileName, row.ChunkId, row.ChunkNo, content, score));
+                row.FileName, row.ChunkId, row.ChunkNo, snippet, score));
         }
         if (citations.Count > 0)
         {
@@ -260,6 +283,112 @@ public sealed partial class AiKnowledgeRetriever(
 
     private static AiKnowledgeRetrievalResult Empty() => new([], []);
 
+    /// <summary>按候选顺序对齐本地已存向量；缺失一律以空向量占位（去重/MMR 内会按相似度 0 处理）。</summary>
+    private static ReadOnlyMemory<float>[] BuildVectors(
+        IReadOnlyList<(AiKnowledgeCitationRow Row, double Score)> ordered,
+        IReadOnlyDictionary<long, ReadOnlyMemory<float>> vectors)
+        => ordered
+            .Select(a => vectors.TryGetValue(a.Row.ChunkId, out var vector)
+                ? vector
+                : ReadOnlyMemory<float>.Empty)
+            .ToArray();
+
+    /// <summary>
+    /// 检索后处理链：余弦去重 → token 上下文预算 → Lost-in-the-Middle。
+    /// <para>
+    /// 顺序遵循评审修订（方案 §4.3）：预算必须早于重排——预算从排名尾部整块丢弃，若先重排，
+    /// Lost-in-the-Middle 把弱块放到中段，预算会按位置丢中段块而非最低排名块。
+    /// 全程受 <c>Ai:Rag</c> 开关控制，关闭时与现状一致；任一环节异常降级为原顺序（记 Warning），
+    /// 不影响检索主链路。去重复用本地已存向量，不重复调用 embedding。
+    /// </para>
+    /// </summary>
+    private async Task<List<(AiKnowledgeCitationRow Row, double Score)>> ApplyPostRetrievalAsync(
+        List<(AiKnowledgeCitationRow Row, double Score)> ordered, ReadOnlyMemory<float>? mmrQuery,
+        CancellationToken ct)
+    {
+        if (ordered.Count <= 1)
+        {
+            return ordered;
+        }
+
+        var original = ordered;
+        try
+        {
+            var rag = ragOptions.Value;
+            IReadOnlyDictionary<long, ReadOnlyMemory<float>>? vectorMap = null;
+            if (rag.EnableRedundancyFilter || rag.EnableMmr)
+            {
+                vectorMap = await repository.ListChunkVectorsAsync(
+                    ordered.Select(a => a.Row.ChunkId).Distinct().ToArray(), ct);
+            }
+
+            if (rag.EnableRedundancyFilter)
+            {
+                var keep = RedundancyFilter.ComputeKeepMask(
+                    BuildVectors(ordered, vectorMap!), rag.RedundancyThreshold);
+                var dropped = keep.Count(static k => !k);
+                if (dropped > 0)
+                {
+                    Log.LogRedundancyDropped(logger, dropped, ordered.Count);
+                    ordered = ordered.Where((_, index) => keep[index]).ToList();
+                }
+
+                if (ordered.Count <= 1)
+                {
+                    return ordered;
+                }
+            }
+
+            if (rag.EnableMmr && ordered.Count > 1)
+            {
+                if (mmrQuery is { } queryVector)
+                {
+                    var order = MmrSelector.Select(
+                        BuildVectors(ordered, vectorMap!), queryVector, ordered.Count, rag.MmrLambda);
+                    ordered = order.Select(index => ordered[index]).ToList();
+                }
+                else
+                {
+                    // 多 embedding 模型混合：向量空间不一致，MMR 无意义，跳过。
+                    Log.LogMmrSkippedMultiModel(logger);
+                }
+            }
+
+            if (rag.MaxContextTokens > 0)
+            {
+                var keep = ContextBudget.ComputeKeepMask(
+                    ordered.Select(a => a.Row.TokenCount).ToArray(), rag.MaxContextTokens);
+                var dropped = keep.Count(static k => !k);
+                if (dropped > 0)
+                {
+                    Log.LogContextBudgetDropped(logger, dropped, ordered.Count);
+                    ordered = ordered.Where((_, index) => keep[index]).ToList();
+                }
+
+                if (ordered.Count == 0)
+                {
+                    return ordered;
+                }
+            }
+
+            if (rag.EnableLostInMiddle)
+            {
+                ordered = LostInTheMiddle.Reorder(ordered).ToList();
+            }
+
+            return ordered;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogPostRetrievalFallback(logger, ex);
+            return original;
+        }
+    }
+
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "关键词召回失败，已退化为纯向量检索")]
@@ -267,5 +396,17 @@ public sealed partial class AiKnowledgeRetriever(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "Rerank 模型 {ModelKey} 重排失败，已退化为融合原顺序")]
         public static partial void LogRerankFallback(ILogger logger, string? modelKey, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "检索去重丢弃 {Dropped} 个近重复分段（共 {Total}）")]
+        public static partial void LogRedundancyDropped(ILogger logger, int dropped, int total);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "上下文 token 预算丢弃 {Dropped} 个低排名分段（共 {Total}）")]
+        public static partial void LogContextBudgetDropped(ILogger logger, int dropped, int total);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检索后处理失败，已退化为融合原顺序")]
+        public static partial void LogPostRetrievalFallback(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "检索命中多个 Embedding 模型，向量空间不一致，已跳过 MMR")]
+        public static partial void LogMmrSkippedMultiModel(ILogger logger);
     }
 }

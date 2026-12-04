@@ -56,6 +56,52 @@ public sealed class AiRagOptions
     public int ChunkOverlapChars { get; set; } = 80;
     public int RetrievalTimeoutSeconds { get; set; } = 10;
 
+    /// <summary>分块策略：<c>Recursive</c>（默认，中英文分隔符递归回退）或 <c>TokenAware</c>（按 token 窗口）。</summary>
+    public string ChunkingStrategy { get; set; } = ChunkingStrategyRecursive;
+
+    public const string ChunkingStrategyRecursive = "Recursive";
+    public const string ChunkingStrategyTokenAware = "TokenAware";
+    public const string ChunkingStrategyHierarchical = "Hierarchical";
+
+    /// <summary>TokenAware 模式的目标 token 数（单块上限）。</summary>
+    public int ChunkTargetTokens { get; set; } = 400;
+
+    /// <summary>TokenAware 模式的重叠 token 数；必须小于 <see cref="ChunkTargetTokens"/>。</summary>
+    public int ChunkOverlapTokens { get; set; } = 60;
+
+    /// <summary>分块与上下文预算使用的 tokenizer 模型名（默认 gpt-4 → cl100k_base）。</summary>
+    public string ChunkTokenizerModel { get; set; } = "gpt-4";
+
+    /// <summary>检索后处理：按余弦相似度去除近重复块。</summary>
+    public bool EnableRedundancyFilter { get; set; } = true;
+
+    /// <summary>去重阈值：候选块与已保留块余弦相似度 ≥ 该值即视为近重复丢弃（0~1）。</summary>
+    public double RedundancyThreshold { get; set; } = 0.95;
+
+    /// <summary>Lost-in-the-Middle 重排：将高相关块置于上下文首尾。默认关闭。</summary>
+    public bool EnableLostInMiddle { get; set; } = false;
+
+    /// <summary>MMR 多样性选择：在去重与预算之间按“相关性-多样性”重排候选。默认关闭。</summary>
+    public bool EnableMmr { get; set; } = false;
+
+    /// <summary>MMR 权衡系数：1=纯相关性，0=纯多样性（0~1）。</summary>
+    public double MmrLambda { get; set; } = 0.5;
+
+    /// <summary>上下文 token 预算：大于 0 时按排名从尾部整块丢弃超预算分段；0 表示不限制（沿用字符上限）。</summary>
+    public int MaxContextTokens { get; set; }
+
+    /// <summary>父子分块：小块召回、大块（父块）喂上下文。默认关闭。</summary>
+    public bool ParentChildEnabled { get; set; }
+
+    /// <summary>父块目标字符数（父子分块时，父块用于喂养上下文）。</summary>
+    public int ParentChunkTargetChars { get; set; } = 1500;
+
+    /// <summary>PgVector 是否创建 HNSW 稠密向量索引。</summary>
+    public bool PgVectorEnableHnsw { get; set; } = true;
+
+    /// <summary>HNSW 维度上限：超过该维度（如 3072 维的大模型）跳过 HNSW，回落精确扫描。</summary>
+    public int PgVectorHnswDimensionLimit { get; set; } = 2000;
+
     /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
     public bool HybridSearchEnabled { get; set; } = true;
 

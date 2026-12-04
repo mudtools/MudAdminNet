@@ -35,12 +35,12 @@ public sealed class PgVectorVectorStoreTests
     }
 
     [Fact]
-    public void 建集合SQL应包含表结构和两个索引且不隐式创建扩展()
+    public void 建集合SQL应包含表结构两个索引与HNSW索引且不隐式创建扩展()
     {
         var statements = PgVectorVectorStore.Sql.BuildEnsureCollection(
             new AiVectorCollectionSpec(Collection, 1536));
 
-        Assert.Equal(3, statements.Count);
+        Assert.Equal(4, statements.Count);
         Assert.All(statements, statement => Assert.Empty(statement.Parameters));
         Assert.DoesNotContain("CREATE EXTENSION", string.Join('\n', statements.Select(a => a.Text)));
         var table = statements[0].Text;
@@ -56,6 +56,42 @@ public sealed class PgVectorVectorStoreTests
         Assert.Contains($"ON \"{Collection}\" (knowledge_id, document_id, index_generation)",
             statements[1].Text);
         Assert.Contains($"ON \"{Collection}\" (vector_id_uuid)", statements[2].Text);
+        Assert.Contains("mud_ai_vector_hnsw_", statements[3].Text);
+        Assert.Contains("USING hnsw (vector vector_cosine_ops)", statements[3].Text);
+    }
+
+    [Fact]
+    public void 维度超过HNSW上限应跳过索引而保留精确扫描()
+    {
+        var statements = PgVectorVectorStore.Sql.BuildEnsureCollection(
+            new AiVectorCollectionSpec(Collection, 3072), enableHnsw: true, hnswDimensionLimit: 2000);
+
+        Assert.Equal(3, statements.Count);
+        Assert.DoesNotContain("hnsw", string.Join('\n', statements.Select(a => a.Text)),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void 关闭HNSW开关不应建向量索引()
+    {
+        var statements = PgVectorVectorStore.Sql.BuildEnsureCollection(
+            new AiVectorCollectionSpec(Collection, 1536), enableHnsw: false);
+
+        Assert.Equal(3, statements.Count);
+        Assert.DoesNotContain("hnsw", string.Join('\n', statements.Select(a => a.Text)),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("0.8.0", true)]
+    [InlineData("0.7.4", false)]
+    [InlineData("0.8", true)]
+    [InlineData("0.9.1", true)]
+    [InlineData(null, false)]
+    [InlineData("garbage", false)]
+    public void 扩展版本应正确判定是否支持迭代扫描(string? version, bool expected)
+    {
+        Assert.Equal(expected, PgVectorVectorStore.IsAtLeastVersion(version, 0, 8));
     }
 
     [Theory]
@@ -297,7 +333,7 @@ public sealed class PgVectorVectorStoreTests
         {
             Provider = AiVectorStoreOptions.PgVector,
             PgVectorConnectionString = connectionString ?? OfflineConnectionString
-        }));
+        }), Options.Create(new AiRagOptions()));
 
     private static AiVectorRecord Record(string id, long knowledgeId, long documentId,
         long chunkId, int generation, float[] vector)

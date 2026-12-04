@@ -1,13 +1,9 @@
-using Mediator;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Captcha;
 using MudAdmin.Api.Contracts.Caching;
-using MudAdmin.Api.Contracts.Dtos;
-using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
@@ -47,7 +43,7 @@ public sealed class CaptchaController(
 
         // 生成验证码 + 渲染（源 getCodeImpl）
         CaptchaCodeGenerator.Generate(options, out var display, out var answer);
-        var uuid = Guid.NewGuid().ToString("N"); // 源 IdUtil.simpleUUID（32 位无连字符）
+        var uuid = Guid.NewGuid().ToString("N");
         var png = CaptchaImageGenerator.RenderPng(display);
 
         await cache.SetAsync(

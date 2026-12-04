@@ -1,0 +1,191 @@
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.SharedKernel.Exceptions;
+
+namespace MudAdmin.Modules.AiKnowledge.Tests;
+
+public sealed class ChunkingStrategyTests
+{
+    private static readonly ChunkingOptions CharOptions = new()
+    {
+        TargetChars = 100,
+        OverlapChars = 0
+    };
+
+    [Fact]
+    public void 递归分块无分隔符时应硬切且位置连续覆盖全文()
+    {
+        var text = new string('a', 250);
+        var options = CharOptions with { TargetChars = 100, OverlapChars = 0 };
+
+        var chunks = new RecursiveChunkingStrategy().Chunk(text, options);
+
+        Assert.Equal(3, chunks.Count);
+        Assert.Equal(0, chunks[0].StartPosition);
+        Assert.Equal(text.Length, chunks[^1].EndPosition);
+        Assert.Equal(string.Concat(chunks.Select(c => c.Text)), text);
+        for (var i = 1; i < chunks.Count; i++)
+        {
+            Assert.Equal(chunks[i - 1].EndPosition, chunks[i].StartPosition);
+        }
+    }
+
+    [Fact]
+    public void 递归分块应在中文句号边界处断开而不拦腰切句()
+    {
+        // 每个句子固定 2 字符 + 句号；目标 8 字符：只应整句打包，不切碎句子。
+        var text = "甲乙。丙丁。戊己。庚辛。壬癸。子丑。寅卯。辰巳。";
+        var options = new ChunkingOptions { TargetChars = 8, OverlapChars = 0 };
+
+        var chunks = new RecursiveChunkingStrategy().Chunk(text, options);
+
+        Assert.NotEmpty(chunks);
+        foreach (var chunk in chunks)
+        {
+            foreach (var sentence in chunk.Text.Split('。', StringSplitOptions.RemoveEmptyEntries))
+            {
+                Assert.Equal(2, sentence.Length);
+            }
+        }
+    }
+
+    [Fact]
+    public void 递归分块硬切时不应产生孤立代理对()
+    {
+        var text = string.Concat(Enumerable.Repeat("\U0001F600", 8)); // 4 个 emoji，每个占 2 code unit
+        var options = new ChunkingOptions { TargetChars = 3, OverlapChars = 0 };
+
+        var chunks = new RecursiveChunkingStrategy().Chunk(text, options);
+
+        Assert.NotEmpty(chunks);
+        foreach (var chunk in chunks)
+        {
+            Assert.True(AllSurrogatesPaired(chunk.Text), "分块切碎了代理对");
+        }
+        Assert.Equal(text, string.Concat(chunks.Select(c => c.Text)));
+    }
+
+    [Fact]
+    public void 空白文档应由分块门面拒绝()
+    {
+        var chunker = new KnowledgeChunker(
+            Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions()));
+
+        Assert.Throws<DomainException>(() => chunker.Chunk("  \r\n "));
+    }
+
+    [Fact]
+    public void Token感知分块应按token上限切块并覆盖全文()
+    {
+        var tokenizer = KnowledgeTokenizer.TryGet("gpt-4");
+        var text = string.Concat(Enumerable.Repeat("知识库检索增强。", 200));
+        var options = new ChunkingOptions
+        {
+            TargetTokens = 80,
+            OverlapTokens = 10,
+            TokenizerModel = "gpt-4"
+        };
+
+        var chunks = new TokenAwareChunkingStrategy().Chunk(text, options);
+
+        Assert.NotEmpty(chunks);
+        Assert.Equal(0, chunks[0].StartPosition);
+        Assert.Equal(text.Length, chunks[^1].EndPosition);
+        foreach (var chunk in chunks)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(chunk.Text));
+            Assert.True(chunk.EndPosition > chunk.StartPosition);
+            if (tokenizer is not null)
+            {
+                Assert.True(tokenizer.CountTokens(chunk.Text) <= options.TargetTokens,
+                    "分块 token 数超过窗口上限");
+            }
+        }
+    }
+
+    [Fact]
+    public void 分块门面应按配置选择策略()
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ChunkingStrategy = MudAdmin.SharedKernel.Options.AiRagOptions.ChunkingStrategyTokenAware,
+            ChunkTargetTokens = 50
+        });
+        var chunker = new KnowledgeChunker(rag);
+
+        var chunks = chunker.Chunk(string.Concat(Enumerable.Repeat("测试内容。", 100)));
+
+        Assert.NotEmpty(chunks);
+    }
+
+    [Theory]
+    [InlineData("abcd中文", 3)]
+    [InlineData("ab", 1)]
+    [InlineData("中文", 2)]
+    public void 启发式token估算应保持英文四字符中文单字符(string text, int expected)
+    {
+        Assert.Equal(expected, KnowledgeTokenizer.Heuristic(text));
+    }
+
+    [Fact]
+    public void 标题树分块应带祖先面包屑且位置为全文坐标()
+    {
+        var sections = new List<DocumentSection>
+        {
+            new("第一章\n引言正文", Heading: "第一章", HeadingLevel: 1),
+            new("1.1 背景\n背景正文", Heading: "1.1 背景", HeadingLevel: 2)
+        };
+        var fullText = string.Join("\n", sections.Select(section => section.Text));
+        var options = new ChunkingOptions { TargetChars = 200, OverlapChars = 0 };
+
+        var chunks = HierarchicalMergerChunkingStrategy.ChunkSections(sections, fullText, options);
+
+        Assert.Contains(chunks, chunk => chunk.Text.Contains("第一章 > 1.1 背景", StringComparison.Ordinal));
+        Assert.All(chunks, chunk => Assert.True(chunk.EndPosition > chunk.StartPosition));
+        Assert.Equal("第一章", chunks[0].Heading);
+        Assert.Equal(fullText.Length, chunks[^1].EndPosition);
+    }
+
+    [Fact]
+    public void 父子分块子块应携带父块正文且位置为全文坐标()
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ParentChildEnabled = true,
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 0,
+            ParentChunkTargetChars = 300
+        });
+        var chunker = new KnowledgeChunker(rag);
+        var text = new string('文', 900);
+
+        var chunks = chunker.ChunkForIndex([], text);
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentText)));
+        Assert.All(chunks, chunk => Assert.True(chunk.ParentText!.Length <= 300));
+        Assert.Contains(chunks, chunk => chunk.Text.Length <= 100);
+        Assert.Equal(0, chunks[0].StartPosition);
+        Assert.Equal(text.Length, chunks[^1].EndPosition);
+    }
+
+    private static bool AllSurrogatesPaired(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]))
+            {
+                if (i + 1 >= text.Length || !char.IsLowSurrogate(text[i + 1]))
+                {
+                    return false;
+                }
+                i++;
+            }
+            else if (char.IsLowSurrogate(text[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+}

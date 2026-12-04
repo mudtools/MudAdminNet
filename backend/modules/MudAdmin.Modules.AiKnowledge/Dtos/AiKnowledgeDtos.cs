@@ -53,7 +53,8 @@ public sealed record AiKnowledgePreviewBo
 }
 
 public sealed record AiKnowledgePreviewItem(long KnowledgeId, string KnowledgeName, long DocumentId,
-    string FileName, long ChunkId, int ChunkNo, string Snippet, double Score);
+    string FileName, long ChunkId, int ChunkNo, string Snippet, double Score,
+    int StartPosition = 0, int EndPosition = 0, string? Heading = null, int? Page = null);
 
 public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> Items, long ElapsedMilliseconds);
 

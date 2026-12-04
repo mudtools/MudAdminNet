@@ -172,7 +172,12 @@ public sealed record AiKnowledgeIndexChunk(
     int ChunkNo,
     string Content,
     int TokenCount,
-    ReadOnlyMemory<float> Vector);
+    ReadOnlyMemory<float> Vector,
+    int StartPosition = 0,
+    int EndPosition = 0,
+    string? Heading = null,
+    int? Page = null,
+    string? ParentContent = null);
 
 /// <summary>索引租约；完成和失败必须携带相同 LeaseUntil，以 fencing 过期抢占者的迟到写入。</summary>
 public sealed record AiKnowledgeIndexLease(

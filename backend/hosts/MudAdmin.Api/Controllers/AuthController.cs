@@ -3,10 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Authentication;
 using MudAdmin.Application.Auth;
-using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
-using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Controllers;
 
@@ -60,8 +58,8 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [HttpPost("entry/config")]
     [AllowAnonymous]
     [RateLimit(60, 60, Partition = RateLimitPartition.Ip)]
-    public async Task<R<MudAdmin.Api.Contracts.Dtos.Auth.EntryConfigVo>> EntryConfig(
-        [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryConfigBody body, CancellationToken ct)
+    public async Task<R<EntryConfigVo>> EntryConfig(
+        [FromBody] EntryConfigBody body, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetEntryConfigQuery(body.ClientId), ct));
 
     /// <summary>签发入口票据（POST /auth/entry/ticket；登录，60 秒一次性）</summary>
@@ -69,8 +67,8 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [OperLog("入口切换", BusinessType.Other, Action = "签发入口票据", Target = "业务入口",
         IsSaveRequestData = false, IsSaveResponseData = false)]
     [Authorize]
-    public async Task<R<MudAdmin.Api.Contracts.Dtos.Auth.EntryTicketVo>> EntryTicket(
-        [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryTicketBody body, CancellationToken ct)
+    public async Task<R<EntryTicketVo>> EntryTicket(
+        [FromBody] EntryTicketBody body, CancellationToken ct)
         => R.Ok(await mediator.Send(new IssueEntryTicketCommand(body), ct));
 
     /// <summary>兑换入口票据（POST /auth/entry/exchange；匿名，GETDEL 原子消费）</summary>
@@ -80,7 +78,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [AllowAnonymous]
     [RateLimit(10, 60, Partition = RateLimitPartition.Ip)]
     public async Task<R<LoginVo>> EntryExchange(
-        [FromBody] MudAdmin.Api.Contracts.Dtos.Auth.EntryExchangeBody body, CancellationToken ct)
+        [FromBody] EntryExchangeBody body, CancellationToken ct)
         => R.Ok(await mediator.Send(new ExchangeEntryTicketCommand(body), ct));
 
     /// <summary>用户注册（POST /auth/register；源 @ApiEncrypt 加密请求体）</summary>

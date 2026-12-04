@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.Options;
 
@@ -14,9 +15,13 @@ using UglyToad.PdfPig;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// 文档文本抽取（对话附件，ADR-08）：txt/md/csv/json/log/docx/xlsx/pdf。
-/// 全部走内存流，不落临时文件；超长按 <see cref="AiOptions.Attachment"/> 的字符上限截断并标记
+/// 文档文本抽取（对话附件 ADR-08 + 知识结构化索引）：txt/md/csv/json/log/docx/xlsx/pdf。
+/// <para>
+/// 全部走内存流，不落临时文件；超长按 <see cref="AiOptions.Attachment"/> 字符上限截断并标记
 /// <see cref="DocumentTextResult.Truncated"/>；扫描件 PDF 明确提示改传截图。
+/// 同时产出 <see cref="DocumentTextResult.Sections"/> 结构化片段（md 按标题、docx 按标题样式、
+/// pdf 按页、其余整体），供知识库标题感知分块；<see cref="DocumentTextResult.Text"/> 语义保持不变。
+/// </para>
 /// </summary>
 public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocumentTextExtractor
 {
@@ -25,12 +30,12 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
         ".txt", ".md", ".markdown", ".csv", ".json", ".log", ".xml", ".yaml", ".yml",
     };
 
-    private static readonly string[] SupportedExtensionList =
-    [
-        .. PlainTextExtensions.Order(StringComparer.Ordinal),
-        ".docx", ".xlsx", ".pdf"
-    ];
+    private static readonly Regex MarkdownHeading = new(@"^(#{1,6})\s+", RegexOptions.Compiled);
 
+    private static readonly string[] SupportedExtensionList =
+        [.. PlainTextExtensions, ".docx", ".xlsx", ".pdf"];
+
+    /// <inheritdoc />
     public IReadOnlyCollection<string> SupportedExtensions => SupportedExtensionList;
 
     public Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
@@ -49,9 +54,13 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
 
         try
         {
+            if (extension is ".md" or ".markdown")
+            {
+                return FromMarkdown(DecodeText(content.Span), limits);
+            }
             if (PlainTextExtensions.Contains(extension))
             {
-                return BuildResult(DecodeText(content.Span), limits);
+                return BuildFromSections([new DocumentSection(DecodeText(content.Span))], limits);
             }
 
             return extension switch
@@ -88,38 +97,165 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
         return Encoding.UTF8.GetString(bytes);
     }
 
-    /// <summary>判定"有内容才成功"：抽取为空视为失败，避免给模型塞空上下文</summary>
-    private static DocumentTextResult BuildResult(string text, DocumentExtractionLimits limits)
+    private static string Normalize(string text) => text.Replace("\r\n", "\n");
+
+    /// <summary>把结构化片段拼成全文并校验上限；截断时退化为单个整体片段以守住字符上限。</summary>
+    private static DocumentTextResult BuildFromSections(IReadOnlyList<DocumentSection> sections,
+        DocumentExtractionLimits limits)
     {
-        var normalized = text.Replace("\r\n", "\n").Trim();
+        var normalized = sections
+            .Select(section => section with { Text = Normalize(section.Text).Trim() })
+            .Where(section => !string.IsNullOrWhiteSpace(section.Text))
+            .ToList();
+        if (normalized.Count == 0)
+        {
+            return DocumentTextResult.Fail("文件未包含可提取的文本");
+        }
+
+        var full = string.Join("\n", normalized.Select(section => section.Text));
+        if (full.Length == 0)
+        {
+            return DocumentTextResult.Fail("文件未包含可提取的文本");
+        }
+
+        if (full.Length > limits.MaxChars)
+        {
+            var truncatedText = full[..limits.MaxChars];
+            return DocumentTextResult.Ok(truncatedText, [new DocumentSection(truncatedText)], truncated: true);
+        }
+        return DocumentTextResult.Ok(full, normalized);
+    }
+
+    private static DocumentTextResult FromMarkdown(string text, DocumentExtractionLimits limits)
+    {
+        var normalized = Normalize(text).Trim();
         if (normalized.Length == 0)
         {
             return DocumentTextResult.Fail("文件未包含可提取的文本");
         }
 
-        if (normalized.Length > limits.MaxChars)
+        var sections = new List<DocumentSection>();
+        var buffer = new List<string>();
+        string? heading = null;
+        int? level = null;
+
+        void Flush()
         {
-            return DocumentTextResult.Ok(normalized[..limits.MaxChars], truncated: true);
+            if (buffer.Count == 0)
+            {
+                return;
+            }
+            var body = string.Join("\n", buffer).Trim();
+            if (!string.IsNullOrWhiteSpace(body))
+            {
+                sections.Add(new DocumentSection(body, heading, level, null));
+            }
+            buffer.Clear();
         }
-        return DocumentTextResult.Ok(normalized);
+
+        foreach (var line in normalized.Split('\n'))
+        {
+            var match = MarkdownHeading.Match(line);
+            if (match.Success)
+            {
+                Flush();
+                level = match.Groups[1].Value.Length;
+                heading = line.TrimStart('#').Trim();
+                buffer.Add(line);
+            }
+            else
+            {
+                buffer.Add(line);
+            }
+        }
+        Flush();
+
+        return sections.Count == 0
+            ? BuildFromSections([new DocumentSection(normalized)], limits)
+            : BuildFromSections(sections, limits);
     }
 
     private static DocumentTextResult FromWord(byte[] bytes, DocumentExtractionLimits limits)
     {
         using var document = new XWPFDocument(new MemoryStream(bytes));
-        var builder = new StringBuilder();
+        var sections = new List<DocumentSection>();
+        var buffer = new List<string>();
+        string? heading = null;
+        int? level = null;
+
+        void Flush()
+        {
+            if (buffer.Count == 0)
+            {
+                return;
+            }
+            var body = string.Join("\n", buffer).Trim();
+            if (!string.IsNullOrWhiteSpace(body))
+            {
+                sections.Add(new DocumentSection(body, heading, level, null));
+            }
+            buffer.Clear();
+        }
+
         foreach (var paragraph in document.Paragraphs)
         {
-            builder.AppendLine(paragraph.Text);
+            var text = paragraph.Text ?? string.Empty;
+            var paragraphLevel = TryHeadingLevel(paragraph);
+            if (paragraphLevel is not null && !string.IsNullOrWhiteSpace(text))
+            {
+                Flush();
+                level = paragraphLevel;
+                heading = text.Trim();
+                buffer.Add(text);
+            }
+            else
+            {
+                buffer.Add(text);
+            }
         }
         foreach (var table in document.Tables)
         {
             foreach (var row in table.Rows)
             {
-                builder.AppendLine(string.Join('\t', row.GetTableCells().Select(cell => cell.GetText())));
+                buffer.Add(string.Join('\t', row.GetTableCells().Select(cell => cell.GetText())));
             }
         }
-        return BuildResult(builder.ToString(), limits);
+        Flush();
+
+        return sections.Count == 0
+            ? DocumentTextResult.Fail("文件未包含可提取的文本")
+            : BuildFromSections(sections, limits);
+    }
+
+    /// <summary>按段落样式判定标题层级（Heading1/标题 1 等）；非标题返回 null。</summary>
+    private static int? TryHeadingLevel(XWPFParagraph paragraph)
+    {
+        string? style = null;
+        try
+        {
+            style = paragraph.Style ?? paragraph.StyleID;
+        }
+        catch
+        {
+            return null;
+        }
+        if (string.IsNullOrWhiteSpace(style))
+        {
+            return null;
+        }
+
+        var digits = new string(style.Where(char.IsDigit).ToArray());
+        if (!int.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            parsed = 1;
+        }
+        if (style.Contains("Heading", StringComparison.OrdinalIgnoreCase)
+            || style.Contains("Titre", StringComparison.OrdinalIgnoreCase)
+            || style.Contains("标题", StringComparison.Ordinal))
+        {
+            return Math.Clamp(parsed, 1, 6);
+        }
+        return null;
     }
 
     private static DocumentTextResult FromExcel(byte[] bytes, DocumentExtractionLimits limits)
@@ -141,53 +277,48 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
                     continue;
                 }
                 builder.AppendLine(string.Join('\t', cells));
-                // 提前止损：超过单文件上限后无需继续遍历（BuildResult 会再精确截断）
+                // 提前止损：超过单文件上限后无需继续遍历（BuildFromSections 会再精确截断）
                 if (builder.Length > limits.MaxChars * 2)
                 {
-                    return BuildResult(builder.ToString(), limits);
+                    return BuildFromSections([new DocumentSection(builder.ToString())], limits);
                 }
             }
         }
-        return BuildResult(builder.ToString(), limits);
+        return BuildFromSections([new DocumentSection(builder.ToString())], limits);
     }
 
-    private static async Task<DocumentTextResult> FromPdfAsync(ReadOnlyMemory<byte> content, DocumentExtractionLimits limits,
-        CancellationToken ct)
+    private static async Task<DocumentTextResult> FromPdfAsync(ReadOnlyMemory<byte> content,
+        DocumentExtractionLimits limits, CancellationToken ct)
     {
         await Task.Yield();
         using var document = PdfDocument.Open(content.ToArray());
-        var builder = new StringBuilder();
+        var sections = new List<DocumentSection>();
         var truncated = false;
-        var pages = 0;
 
         foreach (var page in document.GetPages())
         {
             ct.ThrowIfCancellationRequested();
-            if (++pages > limits.MaxPdfPages)
+            if (sections.Count + 1 > limits.MaxPdfPages)
             {
                 truncated = true;
                 break;
             }
 
-            builder.AppendLine(page.Text);
-            if (builder.Length > limits.MaxChars)
+            sections.Add(new DocumentSection(page.Text ?? string.Empty, Page: page.Number));
+            if (sections.Sum(section => section.Text.Length) > limits.MaxChars)
             {
                 truncated = true;
                 break;
             }
         }
 
-        var normalized = builder.ToString().Trim();
-        if (normalized.Length == 0)
+        if (sections.All(section => string.IsNullOrWhiteSpace(section.Text)))
         {
             return DocumentTextResult.Fail(
                 "该 PDF 未包含可提取的文本（可能是扫描件），请上传截图或可复制文本的 PDF", scanned: true);
         }
 
-        if (normalized.Length > limits.MaxChars)
-        {
-            return DocumentTextResult.Ok(normalized[..limits.MaxChars], truncated: true);
-        }
-        return DocumentTextResult.Ok(normalized, truncated);
+        var result = BuildFromSections(sections, limits);
+        return truncated && result.Success ? result with { Truncated = true } : result;
     }
 }

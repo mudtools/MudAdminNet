@@ -250,6 +250,51 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:ChunkOverlapChars 必须小于 ChunkTargetChars"));
         }
+
+        var chunkingStrategy = rag.GetValue("ChunkingStrategy", ragDefaults.ChunkingStrategy);
+        if (!new[] { AiRagOptions.ChunkingStrategyRecursive, AiRagOptions.ChunkingStrategyTokenAware,
+                    AiRagOptions.ChunkingStrategyHierarchical }
+                .Contains(chunkingStrategy, StringComparer.OrdinalIgnoreCase))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ChunkingStrategy 仅支持 Recursive、TokenAware、Hierarchical"));
+        }
+        var chunkTargetTokens = rag.GetValue("ChunkTargetTokens", ragDefaults.ChunkTargetTokens);
+        var chunkOverlapTokens = rag.GetValue("ChunkOverlapTokens", ragDefaults.ChunkOverlapTokens);
+        if (chunkTargetTokens <= 0 || chunkOverlapTokens < 0 || chunkOverlapTokens >= chunkTargetTokens)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ChunkTargetTokens 必须为正数且 ChunkOverlapTokens 必须小于它"));
+        }
+        var redundancyThreshold = rag.GetValue("RedundancyThreshold", ragDefaults.RedundancyThreshold);
+        if (redundancyThreshold is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:RedundancyThreshold 必须在 0~1 之间"));
+        }
+        if (rag.GetValue("MaxContextTokens", ragDefaults.MaxContextTokens) < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:MaxContextTokens 不能为负数（0 表示不限制）"));
+        }
+        var mmrLambda = rag.GetValue("MmrLambda", ragDefaults.MmrLambda);
+        if (mmrLambda is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:MmrLambda 必须在 0~1 之间"));
+        }
+        if (rag.GetValue("PgVectorHnswDimensionLimit", ragDefaults.PgVectorHnswDimensionLimit) <= 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:PgVectorHnswDimensionLimit 必须为正数"));
+        }
+        if (rag.GetValue("ParentChildEnabled", ragDefaults.ParentChildEnabled)
+            && rag.GetValue("ParentChunkTargetChars", ragDefaults.ParentChunkTargetChars)
+                <= rag.GetValue("ChunkTargetChars", ragDefaults.ChunkTargetChars))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ParentChunkTargetChars 必须大于 ChunkTargetChars（父块应大于子块）"));
+        }
         var hybridSearchMode = rag.GetValue("HybridSearchMode", ragDefaults.HybridSearchMode);
         if (!new[]
             {

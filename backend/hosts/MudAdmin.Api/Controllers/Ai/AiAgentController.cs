@@ -1,7 +1,5 @@
 using System.Text.Json;
 
-using Mediator;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,7 +10,6 @@ using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Utils;
-using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Controllers.Ai;
 

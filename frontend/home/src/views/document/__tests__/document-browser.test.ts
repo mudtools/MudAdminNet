@@ -107,10 +107,7 @@ describe('业务端文档浏览', () => {
       (button) => button.attributes('data-testid') === 'favorite-toggle',
     );
     expect(favoriteButton).toBeDefined();
-    if (!favoriteButton) {
-      return;
-    }
-    await favoriteButton.trigger('click');
+    await favoriteButton?.trigger('click');
     await flushPromises();
 
     expect(api.documentFavoriteRemove).toHaveBeenCalledWith('1');
