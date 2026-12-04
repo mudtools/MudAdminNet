@@ -1,6 +1,6 @@
 # MudAdmin 管理端
 
-[MudAdmin](../../README.md) 的管理端前端，包名 `@mud/admin-web`，代码仓库：[mudtools/RuoYiPlusNet](https://gitee.com/mudtools/RuoYiPlusNet)。
+[MudAdmin](../../README.md) 的管理端前端，包名 `@mud/admin-web`，代码仓库：[mudtools/RuoYiPlusNet](https://gitee.com/mudtools/MudAdminNet)。
 
 本目录是 `frontend/` pnpm workspace 的成员，不是 workspace 根。业务工作台位于 [`../home`](../home)，移动 APP 位于 [`../app`](../app)，共享包位于 [`../packages`](../packages)，根脚本和 catalog 位于 [`../package.json`](../package.json) 与 [`../pnpm-workspace.yaml`](../pnpm-workspace.yaml)。
 
