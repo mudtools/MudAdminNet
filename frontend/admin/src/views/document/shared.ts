@@ -279,6 +279,16 @@ export function maskShareCode(code: string): string {
   return `${code.slice(0, 4)}****${code.slice(-4)}`;
 }
 
+/**
+ * 分享落地页地址：由部署基址 + 静态路由 `/s/:code` 组成。
+ * 生产基址为 `/admin/`，开发为 `/`；不再用当前页面 hash 猜测，避免在非分享页复制出错。
+ */
+export function buildShareUrl(code: string): string {
+  const base = import.meta.env.VITE_BASE || '/';
+  const normalized = base.endsWith('/') ? base : `${base}/`;
+  return `${window.location.origin}${normalized}s/${code}`;
+}
+
 export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }

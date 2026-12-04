@@ -13,6 +13,9 @@ public interface IDocumentAccessChecker
     Task<ISelect<Document>> ApplyVisibilityAsync(LoginUser user, string action, bool includeDeleted = false,
         CancellationToken ct = default);
 
+    Task<IReadOnlyDictionary<long, DocumentAllowedActions>> ResolveAllowedActionsAsync(
+        LoginUser user, IReadOnlyCollection<Document> documents, CancellationToken ct = default);
+
     Task EnsureAclManagerAsync(LoginUser user, Document document, CancellationToken ct = default);
 }
 
@@ -27,6 +30,7 @@ public interface IDocumentRepository
     Task<bool> PurgeAsync(Document document, CancellationToken ct = default);
     Task<IReadOnlyList<long>> ListExpiredDeletedIdsAsync(DateTime beforeUtc, int batchSize,
         CancellationToken ct = default);
+    Task<IReadOnlyList<long>> ListDeletedIdsAsync(int batchSize, CancellationToken ct = default);
 }
 
 public interface IDocumentCategoryRepository
@@ -59,6 +63,8 @@ public interface IDocumentShareRepository
     Task AddAsync(DocumentShare share, CancellationToken ct = default);
     Task<bool> UpdateAsync(DocumentShare share, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteAsync(long id, CancellationToken ct = default);
+    Task<bool> CancelActiveByDocumentAsync(long documentId, long operatorId, DateTime nowUtc,
+        CancellationToken ct = default);
     Task<(IReadOnlyList<DocumentShare> Rows, int Total)> PageVisibleAsync(
         IReadOnlyCollection<long> visibleDocumentIds, int pageNum, int pageSize, long? documentId,
         string? documentName, string? shareCode, IReadOnlyCollection<long> categoryIds, string? status,

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type {
+  AllowedDocumentAction,
   DocumentItem,
+  DocumentPolicy,
   DocumentStatus,
   DocumentTag,
 } from '@/api/document/model';
@@ -23,6 +25,7 @@ import {
   documentBatchDownload,
   documentDownload,
   documentList,
+  documentPolicy,
   documentPublish,
   documentRemove,
   documentTagList,
@@ -103,16 +106,22 @@ const currentValues = ref<Record<string, any>>({});
 const { categories, load: loadCategoryTree } = useDocumentCategories();
 const tags = ref<DocumentTag[]>([]);
 const lookupWarning = ref('');
-const selectedKeys = ref<string[]>([]);
+const selectedMap = ref<Map<string, DocumentItem>>(new Map());
 const viewMode = ref<'card' | 'table'>('card');
 const cardRows = ref<DocumentItem[]>([]);
 const cardLoading = ref(false);
 const tableLoading = ref(false);
 const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
+const policy = ref<DocumentPolicy>();
 
 const batchDownloading = ref(false);
 
-const hasSelection = computed(() => selectedKeys.value.length > 0);
+const selectedKeys = computed(() => [...selectedMap.value.keys()]);
+const hasSelection = computed(() => selectedMap.value.size > 0);
+const batchLimit = computed(() => policy.value?.batchOperationMaxCount ?? 50);
+const batchDownloadMaxBytes = computed(
+  () => Number(policy.value?.batchDownloadMaxBytes) || 0,
+);
 const tagOptions = computed(() =>
   tags.value.map((tag) => ({ label: tag.name, value: String(tag.id) })),
 );
@@ -165,9 +174,34 @@ const batchMenuItems = computed<MenuProps['items']>(() => [
   },
 ]);
 
+/** 后端逐行返回的动作集合；缺失时回退为功能码判断，避免旧数据直接禁用全部操作。 */
+function isAllowed(record: DocumentItem, action: AllowedDocumentAction) {
+  return record.allowedActions?.includes(action) ?? true;
+}
+
+function ensureBatchWithinLimit(mode: 'default' | 'download' = 'default') {
+  if (selectedKeys.value.length > batchLimit.value) {
+    message.warning(`单次最多操作 ${batchLimit.value} 个文档`);
+    return false;
+  }
+  if (mode === 'download' && batchDownloadMaxBytes.value > 0) {
+    const totalSize = getSelectedRows().reduce(
+      (sum, row) => sum + (Number(row.fileSize) || 0),
+      0,
+    );
+    if (totalSize > batchDownloadMaxBytes.value) {
+      message.warning(
+        `批量下载总大小不能超过 ${formatFileSize(batchDownloadMaxBytes.value)}`,
+      );
+      return false;
+    }
+  }
+  return true;
+}
+
 function handleBatchAction(key: string) {
   if (key === 'remove') {
-    if (batchActionDisabled.value.remove) {
+    if (batchActionDisabled.value.remove || !ensureBatchWithinLimit()) {
       return;
     }
     Modal.confirm({
@@ -178,21 +212,24 @@ function handleBatchAction(key: string) {
     return;
   }
   if (key === 'download') {
-    if (batchActionDisabled.value.download) {
+    if (
+      batchActionDisabled.value.download ||
+      !ensureBatchWithinLimit('download')
+    ) {
       return;
     }
     void handleBatchDownload();
     return;
   }
   if (key === 'share') {
-    if (batchActionDisabled.value.share) {
+    if (batchActionDisabled.value.share || !ensureBatchWithinLimit()) {
       return;
     }
     openBatchShare();
     return;
   }
   if (key === 'move') {
-    if (batchActionDisabled.value.move) {
+    if (batchActionDisabled.value.move || !ensureBatchWithinLimit()) {
       return;
     }
     openMove();
@@ -204,7 +241,11 @@ function getRowActionItems(
   record: DocumentItem,
 ): NonNullable<MenuProps['items']> {
   const items: NonNullable<MenuProps['items']> = [];
-  if (record.status === 'Draft' ? canPublish : canArchive) {
+  const canChangeStatus =
+    record.status === 'Published'
+      ? canArchive && isAllowed(record, 'archive')
+      : canPublish && isAllowed(record, 'publish');
+  if (canChangeStatus) {
     items.push({
       key: 'status',
       label:
@@ -215,16 +256,16 @@ function getRowActionItems(
             : '归档',
     });
   }
-  if (canShare) {
+  if (canShare && isAllowed(record, 'share')) {
     items.push({ key: 'share', label: '分享' });
   }
-  if (canSetPermission) {
+  if (canSetPermission && isAllowed(record, 'grant')) {
     items.push({ key: 'permission', label: '权限' });
   }
-  if (canEdit) {
+  if (canEdit && isAllowed(record, 'edit')) {
     items.push({ key: 'knowledge', label: '导入知识库' });
   }
-  if (canRemove) {
+  if (canRemove && isAllowed(record, 'delete')) {
     items.push({ danger: true, key: 'remove', label: '删除' });
   }
   return items;
@@ -306,16 +347,28 @@ const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
   id: 'document-list-index',
 });
 
+const tableRef = useTemplateRef<VxeGridInstance<DocumentItem>>('tableRef');
 const gridEvents: VxeGridListeners = {
-  checkboxAll: syncSelectionFromGrid,
-  checkboxChange: syncSelectionFromGrid,
+  checkboxAll: (params: { records?: DocumentItem[] }) => {
+    const pageRows = (tableRef.value?.getData() ?? []) as DocumentItem[];
+    const checked = new Set(
+      (params.records ?? []).map((row) => String(row.id)),
+    );
+    for (const row of pageRows) {
+      setSelected(row, checked.has(String(row.id)));
+    }
+  },
+  checkboxChange: (params: { checked?: boolean; row?: DocumentItem }) => {
+    if (params.row) {
+      setSelected(params.row, Boolean(params.checked));
+    }
+  },
 };
 
-const tableRef = useTemplateRef<VxeGridInstance<DocumentItem>>('tableRef');
 const { query, reload } = useTableQuery(
   searchFormRef,
   tableRef,
-  syncSelectionFromGrid,
+  () => void nextTick(syncCheckboxFromSelection),
 );
 
 const [DocumentEditModal, documentEditModalApi] = useVbenModal({
@@ -348,7 +401,6 @@ watch(viewMode, async (mode) => {
     syncCheckboxFromSelection();
     return;
   }
-  syncSelectionFromGrid();
   cardPage.pageNum = 1;
   await loadCards();
 });
@@ -401,8 +453,6 @@ async function loadCards() {
     );
     cardRows.value = result?.rows ?? [];
     cardPage.total = Number(result?.total ?? 0);
-    const validKeys = new Set(cardRows.value.map((row) => String(row.id)));
-    selectedKeys.value = selectedKeys.value.filter((key) => validKeys.has(key));
     if (cardRows.value.length === 0 && cardPage.pageNum > 1) {
       cardPage.pageNum -= 1;
       await loadCards();
@@ -423,32 +473,24 @@ async function refresh() {
 }
 
 function clearSelection() {
-  selectedKeys.value = [];
+  selectedMap.value = new Map();
   tableRef.value?.clearCheckboxRow();
   tableRef.value?.clearCheckboxReserve();
 }
 
-function getGridSelectedRows() {
-  const table = tableRef.value;
-  if (!table) {
-    return [];
-  }
-  return [
-    ...table.getCheckboxRecords(),
-    ...table.getCheckboxReserveRecords(),
-  ] as DocumentItem[];
-}
-
 function getSelectedRows() {
-  if (viewMode.value === 'table') {
-    return getGridSelectedRows();
-  }
-  const selected = new Set(selectedKeys.value);
-  return cardRows.value.filter((row) => selected.has(String(row.id)));
+  return [...selectedMap.value.values()];
 }
 
-function syncSelectionFromGrid() {
-  selectedKeys.value = getGridSelectedRows().map((row) => String(row.id));
+function setSelected(record: DocumentItem, checked: boolean) {
+  const key = String(record.id);
+  const next = new Map(selectedMap.value);
+  if (checked) {
+    next.set(key, record);
+  } else {
+    next.delete(key);
+  }
+  selectedMap.value = next;
 }
 
 function syncCheckboxFromSelection() {
@@ -456,9 +498,8 @@ function syncCheckboxFromSelection() {
   if (!table) {
     return;
   }
-  const selected = new Set(selectedKeys.value);
   for (const row of (table.getData() ?? []) as DocumentItem[]) {
-    table.setCheckboxRow(row, selected.has(String(row.id)));
+    table.setCheckboxRow(row, selectedMap.value.has(String(row.id)));
   }
 }
 
@@ -486,10 +527,15 @@ async function handleSearchReset() {
 
 function setCardSelected(id: string, checked: boolean) {
   if (checked) {
-    selectedKeys.value = [...new Set([...selectedKeys.value, String(id)])];
-  } else {
-    selectedKeys.value = selectedKeys.value.filter((key) => key !== String(id));
+    const row = cardRows.value.find((item) => String(item.id) === String(id));
+    if (row) {
+      setSelected(row, true);
+    }
+    return;
   }
+  const next = new Map(selectedMap.value);
+  next.delete(String(id));
+  selectedMap.value = next;
 }
 
 // 卡片/列表共用同一份选中态（PRD §7.1）：切换视图不清空已勾选文档。
@@ -519,7 +565,10 @@ function openEdit(record: DocumentItem) {
 }
 
 function openPreview(record: DocumentItem) {
-  documentPreviewModalApi.setData({ document: record });
+  documentPreviewModalApi.setData({
+    canDownload: canDownload && isAllowed(record, 'download'),
+    document: record,
+  });
   documentPreviewModalApi.open();
 }
 
@@ -569,9 +618,9 @@ async function handleRemove(record: DocumentItem) {
     await documentRemove([record.id]);
     message.success('文档已移入回收站');
     tableRef.value?.setCheckboxRow(record, false);
-    selectedKeys.value = selectedKeys.value.filter(
-      (key) => key !== String(record.id),
-    );
+    const next = new Map(selectedMap.value);
+    next.delete(String(record.id));
+    selectedMap.value = next;
     await refresh();
   } catch (caught) {
     message.error(errorMessage(caught, '文档删除失败'));
@@ -607,10 +656,10 @@ async function handleStatusAction(record: DocumentItem) {
       await documentPublish(record.id, record.version);
       message.success('文档已发布');
     } else if (record.status === 'Archived') {
-      await documentArchive(record.id, record.version, false);
+      await documentPublish(record.id, record.version);
       message.success('文档已重新发布');
     } else {
-      await documentArchive(record.id, record.version, true);
+      await documentArchive(record.id, record.version);
       message.success('文档已归档');
     }
     await refresh();
@@ -649,7 +698,6 @@ function previousPage() {
     return;
   }
   cardPage.pageNum -= 1;
-  clearSelection();
   void loadCards();
 }
 
@@ -658,13 +706,17 @@ function nextPage() {
     return;
   }
   cardPage.pageNum += 1;
-  clearSelection();
   void loadCards();
 }
 
-onMounted(() => {
+onMounted(async () => {
   void loadLookups();
   void loadCards();
+  try {
+    policy.value = await documentPolicy();
+  } catch {
+    // 策略获取失败不阻塞列表；批量操作回退到默认上限。
+  }
 });
 </script>
 
@@ -805,7 +857,7 @@ onMounted(() => {
             <template #action="{ row }">
               <Space size="small">
                 <Button
-                  v-if="canPreview"
+                  v-if="canPreview && isAllowed(row, 'view')"
                   size="small"
                   type="link"
                   @click="openPreview(row)"
@@ -813,7 +865,7 @@ onMounted(() => {
                   预览
                 </Button>
                 <Button
-                  v-if="canDownload"
+                  v-if="canDownload && isAllowed(row, 'download')"
                   size="small"
                   type="link"
                   @click="handleDownload(row)"
@@ -821,7 +873,7 @@ onMounted(() => {
                   下载
                 </Button>
                 <Button
-                  v-if="canEdit"
+                  v-if="canEdit && isAllowed(row, 'edit')"
                   size="small"
                   type="link"
                   @click="openEdit(row)"
@@ -957,6 +1009,7 @@ onMounted(() => {
                       <div class="mt-3 border-t pt-2">
                         <DocumentCardActions
                           v-bind="cardPermissions"
+                          :allowed-actions="record.allowedActions"
                           :record="record"
                           @download="handleDownload"
                           @edit="openEdit"

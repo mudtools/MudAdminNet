@@ -8,8 +8,10 @@ import RecyclePage from '../index.vue';
 
 const api = vi.hoisted(() => ({
   documentCategoryTree: vi.fn(),
+  documentRecycleClear: vi.fn(),
   documentRecycleDownload: vi.fn(),
   documentRecycleList: vi.fn(),
+  documentRecyclePolicy: vi.fn(),
   documentRecyclePreview: vi.fn(),
   documentRecyclePurge: vi.fn(),
   documentRecycleRestore: vi.fn(),
@@ -193,8 +195,10 @@ beforeEach(() => {
   modals.instances.length = 0;
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentRecycleList.mockResolvedValue({ rows: [recycleRow], total: 1 });
+  api.documentRecyclePolicy.mockResolvedValue({ recycleRetentionDays: 30 });
   api.documentRecycleRestore.mockResolvedValue(undefined);
   api.documentRecyclePurge.mockResolvedValue(undefined);
+  api.documentRecycleClear.mockResolvedValue(0);
 });
 
 function findButton(

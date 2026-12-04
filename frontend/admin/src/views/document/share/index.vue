@@ -20,6 +20,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import {
+  buildShareUrl,
   errorMessage,
   getShareState,
   maskShareCode,
@@ -112,10 +113,7 @@ function handleSearchReset() {
 
 async function handleCopyLink(record: DocumentShare) {
   try {
-    const url = new URL(window.location.href);
-    url.hash = `/s/${record.shareCode}`;
-    url.search = '';
-    await navigator.clipboard.writeText(url.toString());
+    await navigator.clipboard.writeText(buildShareUrl(record.shareCode));
     message.success('分享链接已复制');
   } catch (caught) {
     message.error(errorMessage(caught, '复制分享链接失败'));
@@ -143,7 +141,7 @@ async function handleRemove(record: DocumentShare) {
 }
 
 function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '长期有效';
+  return formatDateTime(value ?? undefined) || '-';
 }
 
 onMounted(() => {

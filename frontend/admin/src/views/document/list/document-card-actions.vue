@@ -24,6 +24,7 @@ import { useToolbarOverflow } from './use-toolbar-overflow';
 defineOptions({ name: 'DocumentCardActions' });
 
 const props = defineProps<{
+  allowedActions?: string[];
   canArchive: boolean;
   canDownload: boolean;
   canEdit: boolean;
@@ -60,8 +61,10 @@ interface CardAction {
  */
 const actions = computed<CardAction[]>(() => {
   const record = props.record;
+  const allowed = (action: string) =>
+    props.allowedActions?.includes(action) ?? true;
   const items: CardAction[] = [];
-  if (props.canPreview) {
+  if (props.canPreview && allowed('view')) {
     items.push({
       icon: EyeOutlined,
       key: 'preview',
@@ -69,7 +72,7 @@ const actions = computed<CardAction[]>(() => {
       run: () => emit('preview', record),
     });
   }
-  if (props.canDownload) {
+  if (props.canDownload && allowed('download')) {
     items.push({
       icon: DownloadOutlined,
       key: 'download',
@@ -77,7 +80,7 @@ const actions = computed<CardAction[]>(() => {
       run: () => emit('download', record),
     });
   }
-  if (props.canEdit) {
+  if (props.canEdit && allowed('edit')) {
     items.push({
       icon: EditOutlined,
       key: 'edit',
@@ -85,7 +88,11 @@ const actions = computed<CardAction[]>(() => {
       run: () => emit('edit', record),
     });
   }
-  if (record.status === 'Draft' ? props.canPublish : props.canArchive) {
+  const canChangeStatus =
+    record.status === 'Published'
+      ? props.canArchive && allowed('archive')
+      : props.canPublish && allowed('publish');
+  if (canChangeStatus) {
     items.push({
       icon: record.status === 'Published' ? InboxOutlined : SendOutlined,
       key: 'status',
@@ -98,7 +105,7 @@ const actions = computed<CardAction[]>(() => {
       run: () => emit('status', record),
     });
   }
-  if (props.canShare) {
+  if (props.canShare && allowed('share')) {
     items.push({
       icon: ShareAltOutlined,
       key: 'share',
@@ -106,7 +113,7 @@ const actions = computed<CardAction[]>(() => {
       run: () => emit('share', record),
     });
   }
-  if (props.canSetPermission) {
+  if (props.canSetPermission && allowed('grant')) {
     items.push({
       icon: SafetyCertificateOutlined,
       key: 'permission',
@@ -114,7 +121,7 @@ const actions = computed<CardAction[]>(() => {
       run: () => emit('permission', record),
     });
   }
-  if (props.canEdit) {
+  if (props.canEdit && allowed('edit')) {
     items.push({
       icon: ImportOutlined,
       key: 'knowledge',
@@ -122,7 +129,7 @@ const actions = computed<CardAction[]>(() => {
       run: () => emit('knowledge', record),
     });
   }
-  if (props.canRemove) {
+  if (props.canRemove && allowed('delete')) {
     items.push({
       danger: true,
       icon: DeleteOutlined,

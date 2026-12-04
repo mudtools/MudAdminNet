@@ -321,6 +321,9 @@
     "DocumentController.CategoryTree": [
       "document:category:list"
     ],
+    "DocumentController.ClearRecycle": [
+      "document:recycle:purge"
+    ],
     "DocumentController.CreateShare": [
       "document:document:share"
     ],
@@ -360,6 +363,9 @@
     "DocumentController.PermissionList": [
       "document:permission:list"
     ],
+    "DocumentController.Policy": [
+      "document:list"
+    ],
     "DocumentController.Preview": [
       "document:document:preview"
     ],
@@ -374,6 +380,9 @@
     ],
     "DocumentController.RecycleDownload": [
       "document:document:download",
+      "document:recycle:list"
+    ],
+    "DocumentController.RecyclePolicy": [
       "document:recycle:list"
     ],
     "DocumentController.RecyclePreview": [

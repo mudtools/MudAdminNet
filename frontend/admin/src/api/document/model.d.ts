@@ -2,6 +2,15 @@ import type { PageQuery } from '@/api/common';
 
 export type DocumentStatus = 'Archived' | 'Draft' | 'Published';
 export type DocumentSubjectType = 'Dept' | 'Role' | 'User';
+export type AllowedDocumentAction =
+  | 'archive'
+  | 'delete'
+  | 'download'
+  | 'edit'
+  | 'grant'
+  | 'publish'
+  | 'share'
+  | 'view';
 
 export interface DocumentTagSummary {
   color: string;
@@ -43,6 +52,7 @@ export interface DocumentKnowledgeImport {
 }
 
 export interface DocumentItem {
+  allowedActions?: AllowedDocumentAction[];
   categoryId: string;
   categoryName?: null | string;
   code: string;
@@ -172,6 +182,26 @@ export interface DocumentShareCreatePayload {
   expireTime?: null | string;
   maxVisit?: null | string;
   password?: null | string;
+}
+
+export interface DocumentShareCreated {
+  id: string;
+  shareCode: string;
+}
+
+export interface DocumentPolicy {
+  accessLogRetentionDays: number;
+  allowedExtensions: string[];
+  batchDownloadMaxBytes: string;
+  batchOperationMaxCount: number;
+  maxUploadBytes: string;
+  recycleRetentionDays: number;
+  shareDefaultExpireDays: number;
+  shareMaxExpireDays: number;
+}
+
+export interface DocumentRecyclePolicy {
+  recycleRetentionDays: number;
 }
 
 export interface DocumentPublicShare {

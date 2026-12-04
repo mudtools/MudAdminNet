@@ -23,6 +23,8 @@ public sealed class DocumentVo
     public IReadOnlyList<long> TagIds { get; set; } = [];
     public IReadOnlyList<DocumentTagVo> Tags { get; set; } = [];
     public IReadOnlyList<DocumentKnowledgeImportStatus> KnowledgeImports { get; set; } = [];
+    /// <summary>后端逐行求值的前端动作集合，前端按“功能码 && allowedActions”渲染。</summary>
+    public IReadOnlyList<string> AllowedActions { get; set; } = [];
     public int Version { get; set; }
     public bool Deleted { get; set; }
     public long? DeletedBy { get; set; }
@@ -134,6 +136,29 @@ public sealed class CreateDocumentShareBo
     public DateTime? ExpireTime { get; set; }
     public int? ExpireDays { get; set; }
     public long? MaxVisit { get; set; }
+}
+
+public sealed class DocumentShareCreatedVo
+{
+    public long Id { get; set; }
+    public string ShareCode { get; set; } = "";
+}
+
+public sealed class DocumentPolicyVo
+{
+    public long MaxUploadBytes { get; set; }
+    public IReadOnlyList<string> AllowedExtensions { get; set; } = [];
+    public int ShareDefaultExpireDays { get; set; }
+    public int ShareMaxExpireDays { get; set; }
+    public int RecycleRetentionDays { get; set; }
+    public int AccessLogRetentionDays { get; set; }
+    public int BatchOperationMaxCount { get; set; }
+    public long BatchDownloadMaxBytes { get; set; }
+}
+
+public sealed class DocumentRecyclePolicyVo
+{
+    public int RecycleRetentionDays { get; set; }
 }
 
 public sealed class ResolveDocumentShareBo

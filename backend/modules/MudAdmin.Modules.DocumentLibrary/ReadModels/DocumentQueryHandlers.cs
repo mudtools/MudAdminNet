@@ -1,6 +1,8 @@
 using FreeSql;
 using Mediator;
 
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
@@ -13,6 +15,7 @@ using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.DocumentLibrary.ReadModels;
 
@@ -58,6 +61,8 @@ public sealed class GetDocumentPageQueryHandler(
         var rows = await select.OrderByDescending(a => a.UpdateTime).OrderByDescending(a => a.Id)
             .Page(page.PageNum, page.PageSize).ToListAsync(cancellationToken);
         var items = await DocumentMapping.MapAsync(rows, fsql, importReader, cancellationToken);
+        var actions = await accessChecker.ResolveAllowedActionsAsync(user, rows, cancellationToken);
+        DocumentMapping.ApplyAllowedActions(items, actions);
         return PageResult.Build(items, total);
     }
 }
@@ -77,7 +82,10 @@ public sealed class GetDocumentQueryHandler(
         {
             throw new NotPermissionException("无权访问该文档");
         }
-        return await DocumentMapping.MapAsync(document, fsql, importReader, cancellationToken);
+        var vo = await DocumentMapping.MapAsync(document, fsql, importReader, cancellationToken);
+        var actions = await accessChecker.ResolveAllowedActionsAsync(user, [document], cancellationToken);
+        DocumentMapping.ApplyAllowedActions([vo], actions);
+        return vo;
     }
 }
 
@@ -185,6 +193,8 @@ public sealed class GetPermissionPageQueryHandler(
         var rows = await select.OrderByDescending(a => a.UpdateTime).OrderByDescending(a => a.Id)
             .Page(page.PageNum, page.PageSize).ToListAsync(cancellationToken);
         var items = await DocumentMapping.MapAsync(rows, fsql, importReader, cancellationToken);
+        var actions = await accessChecker.ResolveAllowedActionsAsync(user, rows, cancellationToken);
+        DocumentMapping.ApplyAllowedActions(items, actions);
         return PageResult.Build(items, total);
     }
 }
@@ -302,7 +312,11 @@ public sealed class ResolveShareQueryHandler(
             }
         }
         var document = await documents.GetAsync(share.DocumentId, cancellationToken)
-                       ?? throw new ServiceException("文档不存在");
+                       ?? throw new ServiceException("文档已下线或不可分享");
+        if (document.Status != DocumentStatuses.Published)
+        {
+            throw new ServiceException("文档已下线或不可分享");
+        }
         return new DocumentShareResolveVo
         {
             FileName = document.GetDownloadFileName(),
@@ -408,6 +422,34 @@ internal static class DocumentReadGuard
         => currentUser.LoginUser ?? throw new ServiceException("请先登录");
 }
 
+public sealed class GetDocumentPolicyQueryHandler(IOptions<DocumentLibraryOptions> options)
+    : IQueryHandler<GetDocumentPolicyQuery, DocumentPolicyVo>
+{
+    public ValueTask<DocumentPolicyVo> Handle(GetDocumentPolicyQuery query, CancellationToken cancellationToken)
+    {
+        var value = options.Value;
+        return new(new DocumentPolicyVo
+        {
+            MaxUploadBytes = value.MaxUploadBytes,
+            AllowedExtensions = value.AllowedExtensions,
+            ShareDefaultExpireDays = value.ShareDefaultExpireDays,
+            ShareMaxExpireDays = value.ShareMaxExpireDays,
+            RecycleRetentionDays = value.RecycleRetentionDays,
+            AccessLogRetentionDays = value.AccessLogRetentionDays,
+            BatchOperationMaxCount = value.BatchOperationMaxCount,
+            BatchDownloadMaxBytes = value.BatchDownloadMaxBytes
+        });
+    }
+}
+
+public sealed class GetDocumentRecyclePolicyQueryHandler(IOptions<DocumentLibraryOptions> options)
+    : IQueryHandler<GetDocumentRecyclePolicyQuery, DocumentRecyclePolicyVo>
+{
+    public ValueTask<DocumentRecyclePolicyVo> Handle(GetDocumentRecyclePolicyQuery query,
+        CancellationToken cancellationToken)
+        => new(new DocumentRecyclePolicyVo { RecycleRetentionDays = options.Value.RecycleRetentionDays });
+}
+
 internal static class DocumentMapping
 {
     public static async Task<DocumentVo> MapAsync(Document document, IFreeSql fsql,
@@ -463,6 +505,17 @@ internal static class DocumentMapping
             // 兼容历史上传数据：缺失更新时间时回退为创建时间，避免前端显示为空。
             UpdateTime = document.UpdateTime ?? document.CreateTime
         }).ToList();
+    }
+
+    public static void ApplyAllowedActions(IReadOnlyList<DocumentVo> items,
+        IReadOnlyDictionary<long, DocumentAllowedActions> actions)
+    {
+        foreach (var item in items)
+        {
+            item.AllowedActions = actions.TryGetValue(item.Id, out var allowed)
+                ? allowed.ToList()
+                : [];
+        }
     }
 }
 

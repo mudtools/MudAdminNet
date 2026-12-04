@@ -105,6 +105,7 @@ public sealed class PublishDocumentCommandHandler(
 public sealed class ArchiveDocumentCommandHandler(
     IDocumentRepository repository,
     IDocumentAccessChecker accessChecker,
+    IDocumentShareRepository shares,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ICommandHandler<ArchiveDocumentCommand, long>
 {
@@ -115,18 +116,14 @@ public sealed class ArchiveDocumentCommandHandler(
                      ?? throw new ServiceException("文档不存在");
         await accessChecker.CheckAsync(user, document.Id, DocumentActions.Archive, ct: cancellationToken);
         document.MarkExpectedVersion(command.Version);
-        if (command.Archived)
-        {
-            document.Archive();
-        }
-        else
-        {
-            document.Publish();
-        }
-        if (!await repository.UpdateAsync(document, timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
+        document.Archive();
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (!await repository.UpdateAsync(document, now, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
+        // 归档即下线：同时取消全部有效分享，避免外链继续解析未发布内容。
+        await shares.CancelActiveByDocumentAsync(document.Id, user.UserId!.Value, now, cancellationToken);
         return document.Id;
     }
 }
@@ -162,6 +159,7 @@ public sealed class MoveDocumentsCommandHandler(
 public sealed class DeleteDocumentsCommandHandler(
     IDocumentRepository repository,
     IDocumentAccessChecker accessChecker,
+    IDocumentShareRepository shares,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ICommandHandler<DeleteDocumentsCommand, int>
 {
@@ -180,6 +178,7 @@ public sealed class DeleteDocumentsCommandHandler(
             {
                 throw new ConcurrencyConflictException();
             }
+            await shares.CancelActiveByDocumentAsync(document.Id, user.UserId!.Value, now, cancellationToken);
             count++;
         }
         return count;
@@ -240,6 +239,49 @@ public sealed class PurgeDocumentsCommandHandler(
             count++;
         }
         return count;
+    }
+}
+
+public sealed class ClearRecycleBinCommandHandler(
+    IDocumentRepository repository,
+    IDocumentAccessChecker accessChecker,
+    IDocumentKnowledgeReferenceReader knowledgeReferences,
+    IResourceGrantService grants,
+    ICurrentUser currentUser) : ICommandHandler<ClearRecycleBinCommand, int>
+{
+    public async ValueTask<int> Handle(ClearRecycleBinCommand command, CancellationToken cancellationToken)
+    {
+        var user = DocumentCommandGuard.RequireUser(currentUser);
+        var ids = await repository.ListDeletedIdsAsync(int.MaxValue, cancellationToken);
+        var purged = 0;
+        foreach (var id in ids)
+        {
+            var document = await repository.GetForUpdateAsync(id, true, cancellationToken);
+            if (document is null)
+            {
+                continue;
+            }
+            try
+            {
+                await accessChecker.CheckAsync(user, id, DocumentActions.Delete, true, cancellationToken);
+            }
+            catch (NotPermissionException)
+            {
+                // 清空是“清理我能管理的那部分”，无权的文档跳过而不是整批失败。
+                continue;
+            }
+            // 被知识库引用的文档保留在回收站，由用户先移除引用后单独彻底删除。
+            if (await knowledgeReferences.HasReferenceAsync(id, cancellationToken))
+            {
+                continue;
+            }
+            if (await repository.PurgeAsync(document, cancellationToken))
+            {
+                await grants.DeleteAsync(DocumentResourceAccess.ResourceType, [id], cancellationToken);
+                purged++;
+            }
+        }
+        return purged;
     }
 }
 
@@ -388,9 +430,10 @@ public sealed class SaveDocumentGrantsCommandHandler(
     IDocumentRepository repository,
     IDocumentAccessChecker accessChecker,
     IResourceGrantService grants,
-    ICurrentUser currentUser) : ICommandHandler<SaveDocumentGrantsCommand, long>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<SaveDocumentGrantsCommand, int>
 {
-    public async ValueTask<long> Handle(SaveDocumentGrantsCommand command, CancellationToken cancellationToken)
+    public async ValueTask<int> Handle(SaveDocumentGrantsCommand command, CancellationToken cancellationToken)
     {
         var user = DocumentCommandGuard.RequireUser(currentUser);
         // 锁住文档行：授权全量替换与文档版本校验在同一事务内完成。
@@ -405,7 +448,12 @@ public sealed class SaveDocumentGrantsCommandHandler(
             .Select(a => new ResourceGrantItem(a.SubjectType, a.SubjectId, a.Actions))
             .ToArray();
         await grants.ReplaceAsync(DocumentResourceAccess.ResourceType, document.Id, items, cancellationToken);
-        return document.Id;
+        // 授权变更必须递增文档版本，形成真实 CAS：并发保存的第二个会话会因版本落后而失败。
+        if (!await repository.UpdateAsync(document, timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
+        return document.Version ?? 1;
     }
 }
 
@@ -416,26 +464,36 @@ public sealed class CreateDocumentShareCommandHandler(
     IPasswordVerifier passwordVerifier,
     ICurrentUser currentUser,
     IOptions<DocumentLibraryOptions> options,
-    TimeProvider timeProvider) : ICommandHandler<CreateDocumentShareCommand, long>
+    TimeProvider timeProvider) : ICommandHandler<CreateDocumentShareCommand, DocumentShareCreatedVo>
 {
-    public async ValueTask<long> Handle(CreateDocumentShareCommand command, CancellationToken cancellationToken)
+    public async ValueTask<DocumentShareCreatedVo> Handle(CreateDocumentShareCommand command,
+        CancellationToken cancellationToken)
     {
         var user = DocumentCommandGuard.RequireUser(currentUser);
         var document = await documents.GetAsync(command.Body.DocumentId, cancellationToken)
                      ?? throw new ServiceException("文档不存在");
+        if (document.Status != DocumentStatuses.Published)
+        {
+            throw new ServiceException("只有已发布文档可以分享");
+        }
         await accessChecker.CheckAsync(user, document.Id, DocumentActions.Share, ct: cancellationToken);
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var maxExpireTime = now.AddDays(Math.Max(1, options.Value.ShareMaxExpireDays));
         var expireTime = command.Body.ExpireTime is { } explicitTime
             ? DocumentCommandGuard.AsUtc(explicitTime)
-            : command.Body.ExpireDays is > 0
-                ? now.AddDays(command.Body.ExpireDays.Value)
-                : now.AddDays(options.Value.ShareDefaultExpireDays);
+            : now.AddDays(command.Body.ExpireDays is > 0
+                ? command.Body.ExpireDays.Value
+                : options.Value.ShareDefaultExpireDays);
+        if (expireTime <= now || expireTime > maxExpireTime)
+        {
+            throw new ServiceException($"分享有效期必须在 1 到 {options.Value.ShareMaxExpireDays} 天之间");
+        }
         var passwordHash = string.IsNullOrWhiteSpace(command.Body.Password)
             ? null
             : passwordVerifier.Hash(command.Body.Password);
         var share = DocumentShare.Create(document.Id, passwordHash, expireTime, command.Body.MaxVisit, now);
         await shares.AddAsync(share, cancellationToken);
-        return share.Id;
+        return new DocumentShareCreatedVo { Id = share.Id, ShareCode = share.ShareCode };
     }
 }
 
@@ -539,7 +597,11 @@ public sealed class ReadDocumentShareContentCommandHandler(
             throw new ServiceException("提取码错误");
         }
         var document = await documents.GetAsync(share.DocumentId, cancellationToken)
-                       ?? throw new ServiceException("文档不存在");
+                       ?? throw new ServiceException("文档已下线或不可分享");
+        if (document.Status != DocumentStatuses.Published)
+        {
+            throw new ServiceException("文档已下线或不可分享");
+        }
         var file = await fileStore.ReadAsync(document.OssId, cancellationToken)
                    ?? throw new ServiceException("文件不存在或已被删除");
         try
@@ -571,20 +633,20 @@ public sealed class ReadDocumentBatchCommandHandler(
     IDocumentAccessLogRepository logs,
     IDocumentFileStore fileStore,
     ICurrentUser currentUser,
+    IOptions<DocumentLibraryOptions> options,
     TimeProvider timeProvider) : ICommandHandler<ReadDocumentBatchCommand, IReadOnlyList<DocumentStoredFile>>
 {
-    private const int MaxCount = 50;
-    private const long MaxTotalBytes = 200 * 1024 * 1024;
-
     public async ValueTask<IReadOnlyList<DocumentStoredFile>> Handle(ReadDocumentBatchCommand command,
         CancellationToken cancellationToken)
     {
         var user = DocumentCommandGuard.RequireUser(currentUser);
         var ids = command.DocumentIds.Distinct().ToArray();
-        if (ids.Length is 0 or > MaxCount)
+        var maxCount = Math.Max(1, options.Value.BatchOperationMaxCount);
+        if (ids.Length is 0 || ids.Length > maxCount)
         {
-            throw new ServiceException($"批量下载数量必须在 1 到 {MaxCount} 之间");
+            throw new ServiceException($"批量下载数量必须在 1 到 {maxCount} 之间");
         }
+        var maxTotalBytes = options.Value.BatchDownloadMaxBytes;
         var files = new List<DocumentStoredFile>(ids.Length);
         long totalSize = 0;
         try
@@ -595,7 +657,7 @@ public sealed class ReadDocumentBatchCommandHandler(
                 var document = await repository.GetAsync(id, cancellationToken)
                              ?? throw new ServiceException("文档不存在");
                 totalSize += document.FileSize;
-                if (totalSize > MaxTotalBytes)
+                if (maxTotalBytes > 0 && totalSize > maxTotalBytes)
                 {
                     throw new ServiceException("批量下载总大小超过限制");
                 }

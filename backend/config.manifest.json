@@ -90,10 +90,13 @@
           "keys": [
             "AccessLogRetentionDays",
             "AllowedExtensions",
+            "BatchDownloadMaxBytes",
+            "BatchOperationMaxCount",
             "MaxUploadBytes",
             "OssConfigKey",
             "RecycleRetentionDays",
-            "ShareDefaultExpireDays"
+            "ShareDefaultExpireDays",
+            "ShareMaxExpireDays"
           ]
         },
         {

@@ -49,14 +49,15 @@ public sealed class DocumentShareSecurityTests
         var handler = new CreateDocumentShareCommandHandler(shares, documents, access, _passwords, currentUser,
             Options.Create(new DocumentLibraryOptions { ShareDefaultExpireDays = 3 }), new FixedTimeProvider(Now));
 
-        var id = await handler.Handle(new CreateDocumentShareCommand(new CreateDocumentShareBo
+        var result = await handler.Handle(new CreateDocumentShareCommand(new CreateDocumentShareBo
         {
             DocumentId = 1,
             Password = "extract-secret",
             MaxVisit = 10
         }), CancellationToken.None);
 
-        Assert.Equal(captured!.Id, id);
+        Assert.Equal(captured!.Id, result.Id);
+        Assert.Equal(captured.ShareCode, result.ShareCode);
         Assert.NotNull(captured.PasswordHash);
         Assert.NotEqual("extract-secret", captured.PasswordHash);
         Assert.DoesNotContain("extract-secret", captured.PasswordHash!, StringComparison.Ordinal);
@@ -64,6 +65,26 @@ public sealed class DocumentShareSecurityTests
         Assert.False(_passwords.Verify(captured.PasswordHash, "wrong"));
         Assert.Equal(Now.AddDays(3), captured.ExpireTime);
         Assert.Matches("^[A-Za-z0-9_-]{22}$", captured.ShareCode);
+    }
+
+    [Fact]
+    public async Task 未发布文档不得创建分享()
+    {
+        var shares = Substitute.For<IDocumentShareRepository>();
+        var documents = Substitute.For<IDocumentRepository>();
+        var draft = DocumentEntity();
+        draft.Status = DocumentStatuses.Draft;
+        documents.GetAsync(1, Arg.Any<CancellationToken>()).Returns(draft);
+        var handler = new CreateDocumentShareCommandHandler(shares, documents,
+            Substitute.For<IDocumentAccessChecker>(), _passwords,
+            new FakeCurrentUser { LoginUser = new LoginUser { UserId = 1, DeptId = 5 } },
+            Options.Create(new DocumentLibraryOptions()), new FixedTimeProvider(Now));
+
+        var error = await Assert.ThrowsAsync<ServiceException>(async () => await handler.Handle(
+            new CreateDocumentShareCommand(new CreateDocumentShareBo { DocumentId = 1 }), CancellationToken.None));
+
+        Assert.Contains("已发布", error.Message, StringComparison.Ordinal);
+        await shares.DidNotReceive().AddAsync(Arg.Any<DocumentShare>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -289,6 +310,7 @@ public sealed class DocumentShareSecurityTests
     {
         var document = Document.Create("文档.txt", "DOC_1", 1, 1, ".txt", "text/plain", 5, 1, 5, Now);
         document.Id = 1;
+        document.Publish();
         return document;
     }
 }

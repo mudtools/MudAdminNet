@@ -19,3 +19,5 @@ public sealed record ResolveShareQuery(ResolveDocumentShareBo Body) : IQuery<Doc
 public sealed record GetDocumentOverviewQuery : IQuery<DocumentOverviewVo>;
 public sealed record GetDocumentByTypeQuery : IQuery<IReadOnlyList<DocumentTypeReportItemVo>>;
 public sealed record GetDocumentByCategoryQuery : IQuery<IReadOnlyList<DocumentCategoryReportItemVo>>;
+public sealed record GetDocumentPolicyQuery : IQuery<DocumentPolicyVo>;
+public sealed record GetDocumentRecyclePolicyQuery : IQuery<DocumentRecyclePolicyVo>;
