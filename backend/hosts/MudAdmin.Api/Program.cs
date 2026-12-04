@@ -58,7 +58,8 @@ MudAdmin.Identity.Security.SecretGovernance.ValidateOrThrow(
 MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
     builder.Configuration,
     builder.Environment.EnvironmentName,
-    warning => Console.WriteLine($"[配置自检] {warning}"));
+    warning => Console.WriteLine($"[配置自检] {warning}"),
+    hostRole: "api");
 
 // —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：
 //    Scoped IFreeSql/UnitOfWorkManager 不得被 Singleton 俘获）——

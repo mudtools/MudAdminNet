@@ -59,7 +59,8 @@ MudAdmin.Identity.Security.SecretGovernance.ValidateOrThrow(
 MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
     builder.Configuration,
     builder.Environment.EnvironmentName,
-    warning => Console.WriteLine($"[配置自检] {warning}"));
+    warning => Console.WriteLine($"[配置自检] {warning}"),
+    hostRole: "worker");
 
 builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
 builder.Services.AddMudAdminDocuments(builder.Configuration);

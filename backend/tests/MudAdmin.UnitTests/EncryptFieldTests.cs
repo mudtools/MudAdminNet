@@ -55,15 +55,16 @@ public class EncryptFieldTests
         => manager.ContextOf(typeof(T).GetProperty(propertyName)!)!;
 
     [Fact]
-    public void 默认算法应为Base64且密文带ENC头()
+    public void 默认算法应为AES且密文带ENC头()
     {
+        // 项目基线：EncryptionOptions.Algorithm 默认 AES（真加密）；Base64 仅显式声明时生效
         var manager = Manager();
         var context = ContextOf<DemoEntity>(manager, nameof(DemoEntity.Secret));
 
-        Assert.Equal(EncryptAlgorithm.Base64, context.Algorithm);
+        Assert.Equal(EncryptAlgorithm.Aes, context.Algorithm);
         var cipher = manager.Encrypt("hello", context);
 
-        Assert.Equal("ENC_aGVsbG8=", cipher);
+        Assert.StartsWith("ENC_", cipher);
         Assert.Equal("hello", manager.Decrypt(cipher, context));
     }
 

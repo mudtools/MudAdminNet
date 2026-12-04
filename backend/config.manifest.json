@@ -7,61 +7,8 @@
       "entries": [
         {
           "section": "Ai",
-          "consumer": "AiOptions → AI 知识索引/召回与向量存储护栏（Api/JobWorker 共享；Rag 子节为算法调优参数【内部调优】，运维仅需决策 VectorStore:Provider 与外部连接信息）",
+          "consumer": "AiOptions → AI 向量存储护栏（Api/JobWorker 共享；运维决策项为 VectorStore:Provider、外部连接信息与 BuiltInMaxChunks 容量上限；Rag 算法调优参数不落文件，默认值见 AiRagOptions，需要时由 Ai__Rag__* 环境变量注入）",
           "keys": [
-            "Rag:ChunkOverlapChars",
-            "Rag:ChunkTargetChars",
-            "Rag:ChunkingStrategy",
-            "Rag:ChunkTargetTokens",
-            "Rag:ChunkOverlapTokens",
-            "Rag:ChunkTokenizerModel",
-            "Rag:EnableRedundancyFilter",
-            "Rag:RedundancyThreshold",
-            "Rag:EnableLostInMiddle",
-            "Rag:EnableMmr",
-            "Rag:MmrLambda",
-            "Rag:MaxContextTokens",
-            "Rag:ParentChildEnabled",
-            "Rag:ParentChunkTargetChars",
-            "Rag:SemanticBreakpointPercentile",
-            "Rag:PgVectorEnableHnsw",
-            "Rag:PgVectorHnswDimensionLimit",
-            "Rag:HybridSearchCandidateLimit",
-            "Rag:HybridSearchEnabled",
-            "Rag:HybridSearchMode",
-            "Rag:IndexBatchSize",
-            "Rag:IndexLeaseMinutes",
-            "Rag:MaxDocumentBytes",
-            "Rag:MaxDocumentChars",
-            "Rag:MaxIndexAttempts",
-            "Rag:MaxPdfPages",
-            "Rag:RerankCandidateLimit",
-            "Rag:RerankEnabled",
-            "Rag:OnnxRerankBatchSize",
-            "Rag:OnnxRerankEnabled",
-            "Rag:OnnxRerankIntraOpThreads",
-            "Rag:OnnxRerankMaxLength",
-            "Rag:OnnxRerankModelKey",
-            "Rag:OnnxRerankModelPath",
-            "Rag:OnnxRerankTokenizerPath",
-            "Rag:RetrievalTimeoutSeconds",
-            "Rag:VectorDeleteRetentionMinutes",
-            "Rag:VectorSyncBatchSize",
-            "Rag:VectorSyncLeaseMinutes",
-            "Rag:VectorSyncRetrySeconds",
-            "Rag:SemanticCrossSectionBreak",
-            "Rag:ChunkCoordinateStrict",
-            "Rag:QueryCondenseEnabled",
-            "Rag:QueryCondenseMaxHistoryTurns",
-            "Rag:QueryCondenseMaxOutputChars",
-            "Rag:QueryCondenseTimeoutSeconds",
-            "Rag:QueryExpandEnabled",
-            "Rag:QueryExpandMaxVariants",
-            "Rag:QueryExpandTimeoutSeconds",
-            "Rag:EmbeddingCacheEnabled",
-            "Rag:EmbeddingCacheTtlSeconds",
-            "Rag:VectorSyncMaxRetries",
-            "Rag:VectorSyncRetryBaseMs",
             "VectorStore:BuiltInMaxChunks",
             "VectorStore:CollectionPrefix",
             "VectorStore:PgVectorConnectionString",
@@ -72,31 +19,16 @@
         },
         {
           "section": "Outbox",
-          "consumer": "【内部调优】DomainEventOutboxOptions → Outbox 派发器/中继（可靠性机制参数，无需运维决策）",
+          "consumer": "DomainEventOutboxOptions → Outbox 中继开关（false=中继停跑，事件仅靠提交后立即派发）；其余派发/重试/清理参数为可靠性机制内部调优，默认值见类定义，无需运维决策【内部调优】",
           "keys": [
-            "BatchSize",
-            "CleanupBatchSize",
-            "CleanupIntervalMinutes",
-            "DeadRetentionDays",
-            "ImmediateDispatchTimeoutSeconds",
-            "InboxRetentionDays",
-            "InitialRetryDelaySeconds",
-            "LeaseSeconds",
-            "MaxRetryCount",
-            "MaxRetryDelaySeconds",
-            "PollIntervalSeconds",
-            "RelayEnabled",
-            "RetentionDays",
-            "RowDispatchTimeoutSeconds"
+            "RelayEnabled"
           ]
         },
         {
           "section": "Encryption",
-          "consumer": "EncryptionOptions → EncryptorManager（Api/JobWorker 共享，密钥仅部署注入；Algorithm/Encode 为字段级加密默认值，业务实体统一显式 Aes，运维无需调整【内部调优】）",
+          "consumer": "EncryptionOptions → EncryptorManager（Api/JobWorker 共享，密钥仅部署注入；默认算法/编码为类默认 AES+BASE64，业务实体统一显式 Aes，运维无需调整【内部调优】）",
           "keys": [
-            "Algorithm",
-            "Enabled",
-            "Encode"
+            "Enabled"
           ]
         },
         {
@@ -137,53 +69,38 @@
         },
         {
           "section": "Observability",
-          "consumer": "ObservabilityOptions → OTel 装配（OtlpEndpoint 留空回退 OTEL_EXPORTER_OTLP_ENDPOINT）",
+          "consumer": "ObservabilityOptions → OTel 装配（OtlpEndpoint 留空回退 OTEL_EXPORTER_OTLP_ENDPOINT；ConsoleExporter 为本地排障开关，默认 false，不落文件【内部调优】）",
           "keys": [
-            "ConsoleExporter",
             "Enabled",
             "OtlpEndpoint"
           ]
         },
         {
           "section": "Mqtt",
-          "consumer": "MqttOptions → MQTT 连接与订阅（Enabled/Host/Port 为运维决策项；KeepAlive/CleanStart/Reconnect/ConnectTimeout 为协议层参数【内部调优】）",
+          "consumer": "MqttOptions → MQTT 连接（Enabled/Host/Port 为运维决策项；KeepAlive/CleanStart/重连/超时为协议层内部调优，默认值见类定义【内部调优】；ClientId/Subscriptions 由各宿主声明）",
           "keys": [
-            "CleanStart",
-            "ConnectTimeoutSeconds",
             "Enabled",
             "Host",
-            "KeepAliveSeconds",
-            "Port",
-            "ReconnectDelaySeconds"
+            "Port"
           ]
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions：JobLogRetentionDays → JobLogCleanJob；InstanceRegistry → ConfigConsistencyValidator（Cluster 形态必须 Redis）与 JobSchedulerBootstrap；Broadcast → RabbitMqBroadcastRouter；OperLogRetentionDays/AiChatSessionRetentionDays → operLogClean/aiChatSessionClean",
+          "consumer": "SchedulingOptions：JobLogRetentionDays → JobLogCleanJob；InstanceRegistry → ConfigConsistencyValidator（Cluster 形态必须 Redis）与 JobSchedulerBootstrap；Broadcast → RabbitMqBroadcastRouter（Transport/HostName 为运维决策项，其余连接参数与类默认值一致不落文件【内部调优】）；OperLogRetentionDays/AiChatSessionRetentionDays → operLogClean/aiChatSessionClean",
           "keys": [
             "AiChatSessionRetentionDays",
             "JobLogRetentionDays",
             "InstanceRegistry",
-            "Broadcast:ExchangeName",
             "Broadcast:HostName",
-            "Broadcast:Password",
-            "Broadcast:Port",
-            "Broadcast:QueuePrefix",
-            "Broadcast:ReconnectIntervalSeconds",
             "Broadcast:Transport",
-            "Broadcast:UserName",
-            "Broadcast:VirtualHost",
             "OperLogRetentionDays"
           ]
         },
         {
           "section": "Logs",
-          "consumer": "OperLogOptions → OperLogMiddleware（操作日志采集策略；Max*Chars 受 sys_oper_log 列宽 2000 硬约束，超限由启动自检拦截【内部调优】）",
+          "consumer": "OperLogOptions → OperLogMiddleware（操作日志采集策略；截断上限 Max*Chars 为内部调优，默认值见类定义且受 sys_oper_log 列宽 2000 硬约束，超限由启动自检拦截【内部调优】）",
           "keys": [
             "OperLog:CaptureResponse",
-            "OperLog:MaxFailureResultChars",
-            "OperLog:MaxParamChars",
-            "OperLog:MaxResultChars",
             "OperLog:RecordQueries",
             "OperLog:SensitiveFields"
           ]
@@ -200,13 +117,6 @@
           "keys": [
             "LogLevel:Default",
             "LogLevel:Microsoft.AspNetCore"
-          ]
-        },
-        {
-          "section": "AllowedHosts",
-          "consumer": "(框架) HostFiltering 中间件",
-          "keys": [
-            ""
           ]
         },
         {
@@ -240,14 +150,11 @@
         },
         {
           "section": "Xss",
-          "consumer": "XssOptions → XssMiddleware（SanitizeQuery/SanitizeForm/SanitizeJsonBody 为管线内部开关【内部调优】，保持默认全开）",
+          "consumer": "XssOptions → XssMiddleware（Enabled/ExcludePaths/MaxBodyBytes 为运维决策项；SanitizeQuery/SanitizeForm/SanitizeJsonBody 为管线内部开关，默认全开不落文件【内部调优】）",
           "keys": [
             "Enabled",
             "ExcludePaths",
-            "MaxBodyBytes",
-            "SanitizeForm",
-            "SanitizeJsonBody",
-            "SanitizeQuery"
+            "MaxBodyBytes"
           ]
         },
         {
@@ -278,10 +185,8 @@
         },
         {
           "section": "Workflow",
-          "consumer": "Designer:ChartStatusColor/TopTextShow → 流程图展示（GetFlowChartQueryHandler）；FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）",
+          "consumer": "FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）；设计器流程图配色/顶部文本（Designer 节）默认回退代码常量 WorkflowChartStatus.Colors，定制时由 Workflow__Designer__* 注入【内部调优】",
           "keys": [
-            "Designer:ChartStatusColor",
-            "Designer:TopTextShow",
             "FormData:ExportMaxRows"
           ]
         },
@@ -334,9 +239,8 @@
         },
         {
           "section": "Captcha",
-          "consumer": "CaptchaOptions → CaptchaGenerator（渲染参数；Type=math 时仅 NumberLength 生效，CharLength 仅非 math 类型消费）",
+          "consumer": "CaptchaOptions → CaptchaGenerator（渲染参数；Type=math 时仅 NumberLength 生效，CharLength 仅非 math 类型消费且为内部调优，默认值见类定义【内部调优】）",
           "keys": [
-            "CharLength",
             "NumberLength",
             "Type"
           ]
@@ -351,17 +255,12 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap（管理端模式：ManageOnly=true 不创建触发器/不执行，与执行端同键语义相反；RAM 模式仍注册 JobDetail 供手动触发；UseAdoStore=true 时拓扑由执行端写入，本宿主不消费 Jobs）",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap（管理端模式：ManageOnly=true 不创建触发器/不执行、不消费 Jobs，与执行端同键语义相反；广播参数由共享文件提供）",
           "keys": [
             "InstanceId",
             "ManageOnly",
             "UseAdoStore"
           ]
-        },
-        {
-          "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap（条件消费：仅 RAM 模式注册 JobDetail；AdoJobStore 模式下由执行端注册）",
-          "dynamic": "Scheduling:Jobs"
         },
         {
           "section": "Message",
@@ -584,15 +483,10 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配（执行端模式：ManageOnly=false 创建触发器并参与广播，与 Api 同键语义相反；AdoProvider/TablePrefix/ThreadCount/EnableClustering 为 Quartz 内部参数【内部调优】）",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配（执行端模式：ManageOnly=false 创建触发器并参与广播，与 Api 同键语义相反；ThreadCount/AdoProvider/ConnectionString/TablePrefix/EnableClustering 与类默认值一致不落文件【内部调优】）",
           "keys": [
-            "AdoProvider",
-            "ConnectionString",
-            "EnableClustering",
             "InstanceId",
             "ManageOnly",
-            "TablePrefix",
-            "ThreadCount",
             "UseAdoStore"
           ]
         },
