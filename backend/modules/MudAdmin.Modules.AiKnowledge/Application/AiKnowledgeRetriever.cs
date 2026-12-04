@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
@@ -5,6 +6,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -32,8 +34,29 @@ public sealed partial class AiKnowledgeRetriever(
     IAiVectorStoreResolver vectorStoreResolver,
     IAiKnowledgeAccessGuard accessGuard,
     IOptions<AiRagOptions> ragOptions,
-    ILogger<AiKnowledgeRetriever> logger) : IKnowledgeRetriever
+    ILogger<AiKnowledgeRetriever> logger) : IKnowledgeRetriever, IAiKnowledgePreviewer
 {
+    public async Task<AiKnowledgePreviewVo> PreviewAsync(AiKnowledgePreviewBo request,
+        CancellationToken ct = default)
+    {
+        var startedAt = Stopwatch.GetTimestamp();
+        var result = await RetrieveAsync(new AiKnowledgeRetrievalRequest(
+            0,
+            0,
+            0,
+            request.Query,
+            request.KnowledgeIds,
+            new AiAgentKnowledgeConfig(true, request.TopK, request.Threshold, null, false, null,
+                request.RerankModelKey),
+            12_000), ct);
+        var items = result.Citations
+            .Select(citation => new AiKnowledgePreviewItem(citation.KnowledgeId, citation.KnowledgeName,
+                citation.DocumentId, citation.FileName, citation.ChunkId, citation.ChunkNo, citation.Snippet,
+                citation.Score))
+            .ToArray();
+        return new AiKnowledgePreviewVo(items, (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+    }
+
     public async Task<AiKnowledgeRetrievalResult> RetrieveAsync(AiKnowledgeRetrievalRequest request,
         CancellationToken ct = default)
     {

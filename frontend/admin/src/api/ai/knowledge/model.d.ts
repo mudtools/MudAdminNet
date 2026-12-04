@@ -13,6 +13,15 @@ export interface AiKnowledgeEmbeddingModelOption {
   enabled: boolean;
 }
 
+export interface AiAgentVersionReference {
+  agentId: AiChatId;
+  agentKey: string;
+  agentName: string;
+  agentVersionId: AiChatId;
+  versionNo: number;
+  status: string;
+}
+
 export interface AiKnowledge {
   id: AiChatId;
   name: string;
@@ -20,12 +29,23 @@ export interface AiKnowledge {
   embeddingModelKey: string;
   embeddingModelName: string;
   embeddingDimension: number;
-  /** 0 鍚敤锛? 鍋滅敤 */
+  /** 0 启用，1 停用 */
   status: '0' | '1';
   ownerId: AiChatId;
   documentCount: number;
   readyDocumentCount: number;
-  isReferenced: boolean;
+  failedDocumentCount: number;
+  syncingDocumentCount: number;
+  draftReferenceCount: number;
+  publishedReferenceCount: number;
+  archivedReferenceCount: number;
+  draftReferences: AiAgentVersionReference[];
+  publishedReferences: AiAgentVersionReference[];
+  archivedReferences: AiAgentVersionReference[];
+  canQuery: boolean;
+  canRead: boolean;
+  canEditDocuments: boolean;
+  canManage: boolean;
   version?: null | number;
   createTime?: null | string;
   updateTime?: null | string;
@@ -64,11 +84,31 @@ export interface AiKnowledgeDocument {
   updateTime?: null | string;
 }
 
-export interface AiAgentVersionReference {
-  agentId: AiChatId;
-  agentKey: string;
-  agentName: string;
-  agentVersionId: AiChatId;
-  versionNo: number;
-  status: string;
+export interface AiKnowledgePreviewPayload {
+  knowledgeIds: AiChatId[];
+  query: string;
+  topK?: number;
+  threshold?: number;
+  rerankModelKey?: string;
+}
+
+export interface AiKnowledgePreviewItem {
+  knowledgeId: AiChatId;
+  knowledgeName: string;
+  documentId: AiChatId;
+  fileName: string;
+  chunkId: AiChatId;
+  chunkNo: number;
+  snippet: string;
+  score: number;
+}
+
+export interface AiKnowledgePreviewResult {
+  items: AiKnowledgePreviewItem[];
+  elapsedMilliseconds: number;
+}
+
+export interface AiKnowledgeLimits {
+  maxDocumentBytes: number;
+  allowedExtensions: string[];
 }

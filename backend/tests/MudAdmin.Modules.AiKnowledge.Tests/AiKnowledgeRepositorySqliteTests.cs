@@ -292,7 +292,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
             .Returns([new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding,
                 false, true, 60, 2)]);
         var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
-        knowledgeStore.ListActiveKnowledgeIdsAsync(Arg.Any<CancellationToken>()).Returns([]);
+        knowledgeStore.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>());
         knowledgeStore.ListPublishedKnowledgeIdsAsync(Arg.Any<CancellationToken>())
             .Returns([visible.Id, hidden.Id]);
         var files = Substitute.For<IStoredFileReader>();

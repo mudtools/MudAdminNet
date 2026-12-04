@@ -39,6 +39,19 @@ defineOptions({ name: 'SystemAiKnowledge' });
 const { hasAccessByCodes } = useAccess();
 const canChangeStatus = hasAccessByCodes(['ai:knowledge:status']);
 
+function isReferenceBlocked(record: AiKnowledge) {
+  return record.draftReferenceCount + record.publishedReferenceCount > 0;
+}
+
+function referenceNames(record: AiKnowledge) {
+  const references = [...record.publishedReferences, ...record.draftReferences];
+  return Array.from(
+    new Set(
+      references.map((item) => `${item.agentName}（v${item.versionNo}）`),
+    ),
+  ).join('、');
+}
+
 const [KnowledgeGrantsModal, grantsModalApi] = useVbenModal({
   connectedComponent: KnowledgeGrantsModalComponent,
 });
@@ -190,54 +203,101 @@ async function handleRemove(record: AiKnowledge) {
             <template #documents="{ row }">
               <Tag color="green">{{ row.readyDocumentCount }} 就绪</Tag>
               <span class="ml-1 text-xs">/ {{ row.documentCount }} 总数</span>
+              <Tag v-if="row.failedDocumentCount > 0" class="ml-1" color="red">
+                {{ row.failedDocumentCount }} 失败
+              </Tag>
+              <Tag
+                v-else-if="row.syncingDocumentCount > 0"
+                class="ml-1"
+                color="blue"
+              >
+                {{ row.syncingDocumentCount }} 同步中
+              </Tag>
             </template>
             <template #status="{ row }">
-              <Switch
-                :checked="row.status === '0'"
-                :disabled="!canChangeStatus"
-                :loading="statusSavingId === row.id"
-                checked-children="启用"
-                un-checked-children="停用"
-                @change="(checked: boolean) => handleChangeStatus(checked, row)"
-              />
+              <span
+                :title="
+                  isReferenceBlocked(row)
+                    ? `被 ${referenceNames(row)} 引用，需先发布或丢弃草稿`
+                    : undefined
+                "
+              >
+                <Switch
+                  :checked="row.status === '0'"
+                  :disabled="
+                    !canChangeStatus ||
+                    !row.canManage ||
+                    isReferenceBlocked(row)
+                  "
+                  :loading="statusSavingId === row.id"
+                  checked-children="启用"
+                  un-checked-children="停用"
+                  @change="
+                    (checked: boolean) => handleChangeStatus(checked, row)
+                  "
+                />
+              </span>
             </template>
             <template #referenced="{ row }">
-              <Tag v-if="row.isReferenced" color="purple">已绑定</Tag>
-              <span v-else class="text-muted-foreground text-sm">未绑定</span>
+              <div
+                v-if="
+                  row.publishedReferenceCount +
+                    row.draftReferenceCount +
+                    row.archivedReferenceCount ===
+                  0
+                "
+                class="text-muted-foreground text-sm"
+              >
+                未绑定
+              </div>
+              <div v-else class="flex flex-wrap justify-center gap-1">
+                <Tag v-if="row.publishedReferenceCount > 0" color="purple">
+                  发布 {{ row.publishedReferenceCount }}
+                </Tag>
+                <Tag v-if="row.draftReferenceCount > 0" color="orange">
+                  草稿 {{ row.draftReferenceCount }}
+                </Tag>
+                <Tag v-if="row.archivedReferenceCount > 0">
+                  历史 {{ row.archivedReferenceCount }}
+                </Tag>
+              </div>
             </template>
             <template #action="{ row }">
               <Space size="small">
                 <action-button
                   v-access:code="['ai:knowledge:document:list']"
+                  :disabled="!row.canQuery"
                   @click="handleManage(row)"
                 >
                   文档
                 </action-button>
                 <action-button
                   v-access:code="['ai:knowledge:permission:set']"
+                  :disabled="!row.canManage"
                   @click="handleGrants(row)"
                 >
                   授权
                 </action-button>
                 <action-button
                   v-access:code="['ai:knowledge:edit']"
+                  :disabled="!row.canManage"
                   @click="handleEdit(row)"
                 >
                   编辑
                 </action-button>
                 <Popconfirm
                   :title="
-                    row.isReferenced
-                      ? '该知识库已被智能体引用，解除引用后才能删除。'
-                      : '确认删除该知识库及其全部文档？'
+                    isReferenceBlocked(row)
+                      ? `该知识库仍被 ${referenceNames(row)} 引用（草稿 ${row.draftReferenceCount} / 已发布 ${row.publishedReferenceCount}），请先发布或丢弃草稿。`
+                      : '确认删除该知识库及其全部文档？归档版本引用会保留。'
                   "
-                  :disabled="row.isReferenced"
+                  :disabled="!row.canManage || isReferenceBlocked(row)"
                   @confirm="handleRemove(row)"
                 >
                   <action-button
                     v-access:code="['ai:knowledge:remove']"
                     danger
-                    :disabled="row.isReferenced"
+                    :disabled="!row.canManage || isReferenceBlocked(row)"
                   >
                     删除
                   </action-button>

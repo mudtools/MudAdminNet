@@ -17,4 +17,10 @@ export type { AiChatBubble, AiChatDeps } from './chat.js';
 export { useAiChat } from './chat.js';
 export type { AiApi, AiHttp, AiUploader } from './client.js';
 export { AiApiPath, createAiApi, createAiUpload } from './client.js';
+export type { AiKnowledgeApi } from './knowledge.js';
+export {
+  AiKnowledgeApiPath,
+  aiKnowledgeContentPath,
+  createAiKnowledgeApi,
+} from './knowledge.js';
 export { useAiSessions } from './sessions.js';

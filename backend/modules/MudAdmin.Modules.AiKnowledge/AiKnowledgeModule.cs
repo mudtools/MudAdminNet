@@ -48,13 +48,16 @@ public static class AiKnowledgeModule
         services.AddHealthChecks().AddCheck<AiVectorStoreHealthCheck>("vectorstore", tags: ["ready", "vectorstore"]);
         services.AddScoped<AiKnowledgeVectorSynchronizer>();
         services.AddScoped<AiKnowledgeIndexer>();
-        services.AddScoped<IKnowledgeRetriever, AiKnowledgeRetriever>();
+        services.AddScoped<AiKnowledgeRetriever>();
+        services.AddScoped<IKnowledgeRetriever>(provider => provider.GetRequiredService<AiKnowledgeRetriever>());
+        services.AddScoped<IAiKnowledgePreviewer>(provider => provider.GetRequiredService<AiKnowledgeRetriever>());
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
         services.AddScoped<IAiKnowledgeRepository, AiKnowledgeRepository>();
         services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
         services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();
         services.AddScoped<IAiKnowledgeCatalog, AiKnowledgeCatalog>();
         services.AddScoped<IAiKnowledgeAccessGuard, AiKnowledgeAccessGuard>();
+        services.AddScoped<IAiKnowledgeBindingAuthorizer, AiKnowledgeBindingAuthorizer>();
         services.AddSingleton(AiKnowledgeResourceAccess.Descriptor);
         services.AddScoped<IDocumentKnowledgeImportReader, AiKnowledgeDocumentImportReader>();
         services.AddScoped<IDocumentKnowledgeReferenceReader, AiKnowledgeDocumentReferenceReader>();

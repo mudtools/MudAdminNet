@@ -20,6 +20,8 @@ export interface AiDialogPlatform {
   confirm?(options: AiConfirmOptions): Promise<boolean>;
   hasPermission(code: string): boolean;
   openModelConfig?(): void;
+  /** 行级/码级下载能力；缺省视为只要提供 downloadCitation 就允许 */
+  canDownloadCitation?(): boolean;
   /** 引用原文下载（业务端可只读不提供） */
   downloadCitation?(
     citation: import('@mud/contracts/ai').AiChatCitation,

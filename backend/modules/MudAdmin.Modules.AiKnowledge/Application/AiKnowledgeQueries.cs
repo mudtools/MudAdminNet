@@ -16,3 +16,5 @@ public sealed record GetAiKnowledgeReferencesQuery(long KnowledgeId) : IQuery<IR
 public sealed record GetPendingAiKnowledgeDocumentIdsQuery(int BatchSize) : IQuery<IReadOnlyList<long>>;
 public sealed record GetAiKnowledgeEmbeddingModelsQuery : IQuery<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>;
 public sealed record GetAiKnowledgeGrantsQuery(long KnowledgeId) : IQuery<ResourceGrantConfigVo>;
+public sealed record GetAiKnowledgeCatalogQuery(string? Keyword) : IQuery<IReadOnlyList<AiKnowledgeCatalogItemVo>>;
+public sealed record GetAiKnowledgeCatalogDetailQuery(long Id) : IQuery<AiKnowledgeCatalogDetailVo?>;

@@ -3,16 +3,21 @@ import type {
   AiAgentVersionReference,
   AiKnowledge,
   AiKnowledgeDocument,
+  AiKnowledgeLimits,
+  AiKnowledgePreviewItem,
   AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
 import type { ResourceGrantConfig } from '@/api/security/resource-grant';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   aiKnowledgeDocuments,
   aiKnowledgeDownload,
   aiKnowledgeGrants,
+  aiKnowledgeLimits,
+  aiKnowledgePreview,
   aiKnowledgeReferences,
   aiKnowledgeRemoveDocument,
   aiKnowledgeReprocess,
@@ -28,6 +33,7 @@ import {
   Button,
   Drawer,
   Empty,
+  Input,
   message,
   Popconfirm,
   Space,
@@ -46,26 +52,52 @@ const emit = defineEmits<{
   reload: [];
   'update:open': [value: boolean];
 }>();
+const router = useRouter();
+
+function openAgentReference(item: AiAgentVersionReference) {
+  void router.push({
+    path: '/ai/agent',
+    query: {
+      agentId: String(item.agentId),
+      agentName: item.agentName,
+      versionId: String(item.agentVersionId),
+    },
+  });
+}
 
 const { hasAccessByCodes } = useAccess();
-const canListDocuments = computed(() =>
-  hasAccessByCodes(['ai:knowledge:document:list']),
+const canListDocuments = computed(
+  () =>
+    hasAccessByCodes(['ai:knowledge:document:list']) &&
+    props.knowledge.canQuery,
 );
-const canUpload = computed(() =>
-  hasAccessByCodes(['ai:knowledge:document:upload']),
+const canUpload = computed(
+  () =>
+    hasAccessByCodes(['ai:knowledge:document:upload']) &&
+    props.knowledge.canEditDocuments,
 );
-const canRead = computed(() => hasAccessByCodes(['ai:knowledge:read']));
-const canListReferences = computed(() =>
-  hasAccessByCodes(['ai:knowledge:reference:list']),
+const canRead = computed(
+  () => hasAccessByCodes(['ai:knowledge:read']) && props.knowledge.canRead,
 );
-const canReprocess = computed(() =>
-  hasAccessByCodes(['ai:knowledge:document:reprocess']),
+const canListReferences = computed(
+  () =>
+    hasAccessByCodes(['ai:knowledge:reference:list']) &&
+    props.knowledge.canQuery,
 );
-const canRemoveDocument = computed(() =>
-  hasAccessByCodes(['ai:knowledge:document:remove']),
+const canReprocess = computed(
+  () =>
+    hasAccessByCodes(['ai:knowledge:document:reprocess']) &&
+    props.knowledge.canEditDocuments,
 );
-const canSetPermission = computed(() =>
-  hasAccessByCodes(['ai:knowledge:permission:set']),
+const canRemoveDocument = computed(
+  () =>
+    hasAccessByCodes(['ai:knowledge:document:remove']) &&
+    props.knowledge.canEditDocuments,
+);
+const canSetPermission = computed(
+  () =>
+    hasAccessByCodes(['ai:knowledge:permission:set']) &&
+    props.knowledge.canManage,
 );
 const documents = ref<AiKnowledgeDocument[]>([]);
 const references = ref<AiAgentVersionReference[]>([]);
@@ -79,7 +111,11 @@ const {
 } = useResourceGrantSchema('ai:knowledge');
 const loading = ref(false);
 const uploading = ref(false);
+const limits = ref<AiKnowledgeLimits | null>(null);
 const error = ref('');
+const acceptExtensions = computed(
+  () => limits.value?.allowedExtensions.join(',') ?? '',
+);
 let timer: number | undefined;
 
 const hasActiveDocuments = computed(() =>
@@ -91,6 +127,54 @@ const hasActiveDocuments = computed(() =>
       document.vectorSyncStatus === 'Syncing',
   ),
 );
+
+const referenceGroups = computed(() =>
+  [
+    {
+      key: 'Published',
+      label: '已发布',
+      color: 'green',
+      items: references.value.filter((item) => item.status === 'Published'),
+    },
+    {
+      key: 'Draft',
+      label: '草稿',
+      color: 'orange',
+      items: references.value.filter((item) => item.status === 'Draft'),
+    },
+    {
+      key: 'Archived',
+      label: '历史版本',
+      color: 'default',
+      items: references.value.filter((item) => item.status === 'Archived'),
+    },
+  ].filter((group) => group.items.length > 0),
+);
+
+const previewQuery = ref('');
+const previewLoading = ref(false);
+const previewItems = ref<AiKnowledgePreviewItem[]>([]);
+const previewElapsed = ref(0);
+
+async function runPreview() {
+  if (!previewQuery.value.trim()) {
+    window.message.warning('请输入测试问题');
+    return;
+  }
+  previewLoading.value = true;
+  try {
+    const result = await aiKnowledgePreview({
+      knowledgeIds: [props.knowledge.id],
+      query: previewQuery.value.trim(),
+      topK: 5,
+      threshold: 0.2,
+    });
+    previewItems.value = result.items;
+    previewElapsed.value = result.elapsedMilliseconds;
+  } finally {
+    previewLoading.value = false;
+  }
+}
 
 const columns = [
   { title: '文件', dataIndex: 'fileName', key: 'fileName', ellipsis: true },
@@ -207,6 +291,7 @@ async function loadGrants() {
 async function load() {
   loading.value = true;
   try {
+    limits.value = await aiKnowledgeLimits().catch(() => null);
     await loadDocuments();
     references.value = canListReferences.value
       ? await aiKnowledgeReferences(props.knowledge.id)
@@ -225,6 +310,24 @@ function restartPolling() {
   if (props.open && canListDocuments.value && hasActiveDocuments.value) {
     timer = window.setInterval(() => void loadDocuments(), 5000);
   }
+}
+
+function beforeUpload(file: File) {
+  const current = limits.value;
+  if (!current) {
+    return true;
+  }
+  const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`;
+  if (!current.allowedExtensions.includes(extension)) {
+    message.error(`仅支持 ${current.allowedExtensions.join('、')}`);
+    return false;
+  }
+  if (file.size > current.maxDocumentBytes) {
+    const maxMb = (current.maxDocumentBytes / 1024 / 1024).toFixed(1);
+    message.error(`文件不能超过 ${maxMb} MB`);
+    return false;
+  }
+  return true;
 }
 
 async function handleUpload(options: { file: Blob | string }) {
@@ -278,13 +381,15 @@ async function handleDownload(document: AiKnowledgeDocument) {
 }
 
 watch(
-  () => props.open,
-  async (open) => {
+  [() => props.open, () => props.knowledge.id],
+  async ([open]) => {
     if (timer) {
       window.clearInterval(timer);
       timer = undefined;
     }
     if (!open) {
+      documents.value = [];
+      references.value = [];
       grantsConfig.value = null;
       grantsError.value = '';
       return;
@@ -316,15 +421,23 @@ onBeforeUnmount(() => {
       type="info"
       show-icon
     />
+    <Alert
+      v-if="knowledge.failedDocumentCount > 0"
+      class="mb-4"
+      :message="`有 ${knowledge.failedDocumentCount} 个文档索引失败，可能影响召回质量；请检查失败原因后重新索引。`"
+      type="warning"
+      show-icon
+    />
     <Alert v-if="error" class="mb-4" :message="error" type="error" show-icon />
     <div class="mb-3 flex items-center justify-between gap-3">
       <div class="text-base font-medium">知识文档</div>
       <Upload
         v-if="canUpload"
+        :accept="acceptExtensions"
+        :before-upload="beforeUpload"
         :custom-request="handleUpload"
         :disabled="uploading"
         :show-upload-list="false"
-        accept=".txt,.md,.markdown,.csv,.json,.log,.xml,.yaml,.yml,.pdf,.docx,.xlsx"
       >
         <Button type="primary" :loading="uploading">上传文档</Button>
       </Upload>
@@ -418,29 +531,79 @@ onBeforeUnmount(() => {
 
     <template v-if="canListReferences">
       <div class="mt-6 text-base font-medium">智能体引用</div>
+      <div
+        v-if="referenceGroups.length === 0"
+        class="text-muted-foreground mt-3 text-sm"
+      >
+        当前没有智能体草稿、发布版本或历史版本引用此知识库。
+      </div>
+      <div v-for="group in referenceGroups" :key="group.key" class="mt-4">
+        <div class="mb-2 flex items-center gap-2">
+          <Tag :color="group.color">{{ group.label }}</Tag>
+          <span class="text-muted-foreground text-xs"
+            >{{ group.items.length }} 个版本</span
+          >
+        </div>
+        <div class="space-y-2">
+          <div
+            v-for="item in group.items"
+            :key="item.agentVersionId"
+            class="bg-muted/40 hover:bg-muted flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2"
+            title="点击查看智能体"
+            @click="openAgentReference(item)"
+          >
+            <div class="min-w-0">
+              <div class="truncate font-medium">{{ item.agentName }}</div>
+              <div class="text-muted-foreground truncate text-xs">
+                {{ item.agentKey }} · 版本 {{ item.versionNo }}
+              </div>
+            </div>
+            <Tag :color="group.color">{{ group.label }}</Tag>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <template v-if="canRead">
+      <div class="mt-6 text-base font-medium">召回测试</div>
       <div class="mt-3 space-y-2">
-        <div
-          v-for="item in references"
-          :key="item.agentVersionId"
-          class="bg-muted/40 flex items-center justify-between gap-3 rounded-lg px-3 py-2"
-        >
-          <div class="min-w-0">
-            <div class="truncate font-medium">{{ item.agentName }}</div>
-            <div class="text-muted-foreground truncate text-xs">
-              {{ item.agentKey }} · 版本 {{ item.versionNo }} ·
-              {{ item.status }}
+        <Input.TextArea
+          v-model:value="previewQuery"
+          :rows="2"
+          :maxlength="500"
+          placeholder="输入一个真实问题，查看当前知识库能召回哪些片段"
+        />
+        <div class="flex items-center gap-3">
+          <Button :loading="previewLoading" type="primary" @click="runPreview">
+            测试召回
+          </Button>
+          <span v-if="previewElapsed > 0" class="text-muted-foreground text-xs">
+            耗时 {{ previewElapsed }} ms
+          </span>
+        </div>
+        <div v-if="previewItems.length > 0" class="mt-2 space-y-2">
+          <div
+            v-for="item in previewItems"
+            :key="item.chunkId"
+            class="bg-muted/40 rounded-lg px-3 py-2"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-sm font-medium">{{
+                item.fileName
+              }}</span>
+              <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
+            </div>
+            <div
+              class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
+            >
+              {{ item.snippet }}
             </div>
           </div>
-          <Tag :color="item.status === 'Published' ? 'green' : 'purple'">
-            {{ item.status === 'Published' ? '已发布' : '草稿' }}
-          </Tag>
         </div>
-        <div
-          v-if="references.length === 0"
-          class="text-muted-foreground text-sm"
-        >
-          当前没有启用的智能体草稿或发布版本引用此知识库。
-        </div>
+        <Empty
+          v-else-if="previewElapsed > 0 && !previewLoading"
+          description="没有召回结果，请尝试换一个问题或检查文档索引状态"
+        />
       </div>
     </template>
 

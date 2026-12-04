@@ -31,8 +31,8 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     title: '引用',
-    field: 'isReferenced',
-    width: 90,
+    field: 'publishedReferenceCount',
+    width: 140,
     align: 'center',
     slots: { default: 'referenced' },
   },

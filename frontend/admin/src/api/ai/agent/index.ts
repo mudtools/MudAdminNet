@@ -9,6 +9,7 @@ import type {
   AiAgentDraftPayload,
   AiAgentDraftResult,
   AiAgentPayload,
+  AiAgentPublishCheckResult,
   AiAgentPublishPayload,
   AiAgentRollbackPayload,
   AiAgentVersion,
@@ -62,6 +63,14 @@ export function aiAgentSaveDraft(data: AiAgentDraftPayload) {
 /** 保存草稿：更新（PUT，必须回传 agentVersionId + draftVersion 参与乐观锁） */
 export function aiAgentUpdateDraft(data: AiAgentDraftPayload) {
   return runtime.http.putWithMsg<AiAgentDraftResult>(Api.draft, data);
+}
+
+/** 发布体检：返回 blocking/warning 诊断，不写库 */
+export function aiAgentPublishCheck(agentId: ID, agentVersionId: ID) {
+  return runtime.http.get<AiAgentPublishCheckResult>(
+    `${Api.root}/${agentId}/publish-check`,
+    { params: { agentVersionId } },
+  );
 }
 
 /** 发布：把指定草稿版本冻结为已发布快照 */

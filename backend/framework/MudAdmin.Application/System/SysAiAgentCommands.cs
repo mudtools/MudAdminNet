@@ -116,7 +116,10 @@ public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository reposit
 }
 
 /// <summary>草稿保存：创建与更新分权，资产 CAS 与版本 CAS 分开，知识与 MCP 关系在同一事务内覆盖替换。</summary>
-public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository repository, IAiAgentMcpStore mcpStore)
+public sealed class SysAiAgentDraftCommandHandler(
+    ISysAiAgentRepository repository,
+    IAiAgentMcpStore mcpStore,
+    IAiKnowledgeBindingAuthorizer? knowledgeBindingAuthorizer = null)
     : ICommandHandler<CreateSysAiAgentDraftCommand, SysAiAgentDraftResult>,
         ICommandHandler<UpdateSysAiAgentDraftCommand, SysAiAgentDraftResult>
 {
@@ -130,6 +133,7 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
         }
 
         var config = AiAgentConfigCodec.Parse(body);
+        await EnsureKnowledgeBindingAsync(config.Knowledge?.Ids ?? [], cancellationToken);
         var (json, hash) = AiAgentConfigCodec.SerializeDraft(config);
         var agent = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status,
             visibleDomains: body.VisibleDomains);
@@ -152,6 +156,7 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
         }
 
         var config = AiAgentConfigCodec.Parse(body);
+        await EnsureKnowledgeBindingAsync(config.Knowledge?.Ids ?? [], cancellationToken);
         var agent = await repository.GetAsync(agentId, cancellationToken)
                      ?? throw new ServiceException("智能体不存在，无法保存草稿");
         var existingVersion = await ResolveUpdateSourceAsync(body, agent.Id, cancellationToken);
@@ -193,6 +198,20 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
         return version;
     }
 
+    private async Task EnsureKnowledgeBindingAsync(IReadOnlyCollection<long> knowledgeIds,
+        CancellationToken cancellationToken)
+    {
+        if (knowledgeIds.Count == 0)
+        {
+            return;
+        }
+        if (knowledgeBindingAuthorizer is null)
+        {
+            throw new ServiceException("知识库模块未启用，无法绑定知识库");
+        }
+        await knowledgeBindingAuthorizer.EnsureCanBindAsync(knowledgeIds, cancellationToken);
+    }
+
     private async ValueTask<SysAiAgentDraftResult> SaveVersionAsync(SysAiAgentDraftBo body, SysAiAgent agent,
         SysAiAgentVersion? version, string json, string hash, IReadOnlyList<long> knowledgeIds,
         IReadOnlyList<string> mcpServerIds, CancellationToken cancellationToken)
@@ -226,12 +245,8 @@ public sealed class SysAiAgentDraftCommandHandler(ISysAiAgentRepository reposito
 /// <summary>发布：重新读取提示词并冻结当前正文，校验模型存在、启用且为 Chat。</summary>
 public sealed class PublishSysAiAgentCommandHandler(
     ISysAiAgentRepository repository,
-    ISysAiPromptRepository promptRepository,
-    IAiModelCatalog modelCatalog,
     TimeProvider timeProvider,
-    IAiAgentMcpStore mcpStore,
-    IAiKnowledgeCatalog? knowledgeCatalog = null,
-    IAiMcpServerDirectory? mcpServerDirectory = null) : ICommandHandler<PublishSysAiAgentCommand, object?>
+    AiAgentPublishValidator publishValidator) : ICommandHandler<PublishSysAiAgentCommand, object?>
 {
     public async ValueTask<object?> Handle(PublishSysAiAgentCommand command, CancellationToken cancellationToken)
     {
@@ -249,64 +264,21 @@ public sealed class PublishSysAiAgentCommandHandler(
         }
         version.MarkExpectedVersion(command.Version);
 
-        var draft = AiAgentConfigCodec.Parse(new SysAiAgentDraftBo
+        var validation = await publishValidator.ValidateAsync(agent, version, cancellationToken);
+        var blocking = validation.Check.Issues
+            .Where(item => item.Level == AiAgentPublishIssueLevels.Blocking)
+            .ToArray();
+        if (blocking.Length > 0)
         {
-            ConfigJson = version.ConfigJson,
-            KnowledgeIds = await repository.GetKnowledgeIdsAsync(version.Id, cancellationToken)
-        });
-        var frozenPrompt = AiAgentConfigCodec.GetFrozenPrompt(version.ConfigJson);
-        AiAgentPromptSnapshot promptSnapshot;
-        if (frozenPrompt is not null)
-        {
-            promptSnapshot = frozenPrompt;
-        }
-        else
-        {
-            var prompt = await promptRepository.GetByKeyAsync(draft.Prompt!.PromptKey, cancellationToken)
-                         ?? throw new ServiceException($"提示词'{draft.Prompt.PromptKey}'不存在或已删除");
-            if (draft.Prompt.Version is { } expectedPromptVersion && prompt.Version != expectedPromptVersion)
+            if (blocking.Any(item => item.Code == "prompt_version_conflict"))
             {
-                throw new ConcurrencyConflictException("提示词版本已更新，请刷新后重试");
+                throw new ConcurrencyConflictException(blocking[0].Message);
             }
-            promptSnapshot = new AiAgentPromptSnapshot(prompt.PromptKey, prompt.Version ?? 1, prompt.Content);
+            throw new ServiceException(blocking[0].Message);
         }
-
-        var model = await modelCatalog.FindAsync(draft.ModelKey, cancellationToken);
-        if (model is null || !model.Enabled)
-        {
-            throw new ServiceException($"模型'{draft.ModelKey}'不存在或未启用");
-        }
-        if (!string.Equals(model.ModelType, AiModelTypes.Chat, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ServiceException("智能体只能使用 Chat 类型模型");
-        }
-        var knowledgeIds = draft.Knowledge?.Ids ?? [];
-        if (knowledgeIds.Count > 0 && knowledgeCatalog is null)
-        {
-            throw new ServiceException("知识库模块未启用，无法发布绑定了知识库的智能体");
-        }
-        var unavailableKnowledgeIds = knowledgeCatalog is null
-            ? []
-            : await knowledgeCatalog.FindUnavailableAsync(knowledgeIds, cancellationToken);
-        if (unavailableKnowledgeIds.Count > 0)
-        {
-            throw new ServiceException($"知识库不存在或已停用：{string.Join("、", unavailableKnowledgeIds)}");
-        }
-        var mcpServerIds = (await mcpStore.GetServerIdsAsync(version.Id, cancellationToken)).ToArray();
-        if (mcpServerIds.Length > 0 && mcpServerDirectory is null)
-        {
-            throw new ServiceException("MCP 服务模块未启用，无法发布绑定了 MCP 服务的智能体");
-        }
-        if (mcpServerDirectory is not null)
-        {
-            var enabledServerIds = (await mcpServerDirectory.ListEnabledAsync(cancellationToken))
-                .Select(server => server.Id).ToHashSet();
-            var unavailableMcpServerIds = mcpServerIds.Where(id => !enabledServerIds.Contains(id)).ToArray();
-            if (unavailableMcpServerIds.Length > 0)
-            {
-                throw new ServiceException($"MCP 服务不存在或已停用：{string.Join("、", unavailableMcpServerIds)}");
-            }
-        }
+        var draft = validation.Draft;
+        var promptSnapshot = validation.Prompt!;
+        var model = validation.Model!;
 
         var parameters = draft.Parameters ?? new AiAgentModelParameters();
         draft = draft with
@@ -333,7 +305,10 @@ public sealed class PublishSysAiAgentCommandHandler(
     }
 }
 
-public sealed class RollbackSysAiAgentCommandHandler(ISysAiAgentRepository repository, IAiAgentMcpStore mcpStore)
+public sealed class RollbackSysAiAgentCommandHandler(
+    ISysAiAgentRepository repository,
+    IAiAgentMcpStore mcpStore,
+    IAiKnowledgeBindingAuthorizer? knowledgeBindingAuthorizer = null)
     : ICommandHandler<RollbackSysAiAgentCommand, SysAiAgentDraftResult>
 {
     public async ValueTask<SysAiAgentDraftResult> Handle(RollbackSysAiAgentCommand command,
@@ -356,6 +331,16 @@ public sealed class RollbackSysAiAgentCommandHandler(ISysAiAgentRepository repos
             throw new ServiceException("智能体已有草稿，请先发布或丢弃草稿后再回滚");
         }
 
+        var sourceKnowledgeIds = await repository.GetKnowledgeIdsAsync(source.Id, cancellationToken);
+        if (sourceKnowledgeIds.Count > 0)
+        {
+            if (knowledgeBindingAuthorizer is null)
+            {
+                throw new ServiceException("知识库模块未启用，无法回滚绑定了知识库的智能体");
+            }
+            await knowledgeBindingAuthorizer.EnsureCanBindAsync(sourceKnowledgeIds, cancellationToken);
+        }
+
         agent.MarkExpectedVersion(command.AgentVersion);
         if (!await repository.UpdateAsync(agent, cancellationToken))
         {
@@ -365,8 +350,7 @@ public sealed class RollbackSysAiAgentCommandHandler(ISysAiAgentRepository repos
         var versionNo = await repository.GetNextVersionNoAsync(agent.Id, cancellationToken);
         var draft = SysAiAgentVersion.CreateDraft(agent.Id, versionNo, source.ConfigJson, source.ConfigHash);
         await repository.AddVersionAsync(draft, cancellationToken);
-        var knowledgeIds = await repository.GetKnowledgeIdsAsync(source.Id, cancellationToken);
-        await repository.ReplaceKnowledgeRefsAsync(draft.Id, knowledgeIds, cancellationToken);
+        await repository.ReplaceKnowledgeRefsAsync(draft.Id, sourceKnowledgeIds, cancellationToken);
         await mcpStore.CopyServerRefsAsync(source.Id, draft.Id, cancellationToken);
         return new SysAiAgentDraftResult(agent.Id, draft.Id, draft.VersionNo);
     }
