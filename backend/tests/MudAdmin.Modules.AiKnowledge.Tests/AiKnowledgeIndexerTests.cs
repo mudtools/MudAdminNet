@@ -32,15 +32,21 @@ public sealed class AiKnowledgeIndexerTests
     private readonly IAiModelCatalog _modelCatalog = Substitute.For<IAiModelCatalog>();
     private readonly IMediator _mediator = Substitute.For<IMediator>();
     private readonly IIdGenerator _idGenerator = Substitute.For<IIdGenerator>();
+    private readonly AiKnowledgeRow _knowledge = CreateKnowledge();
     private readonly AiKnowledgeIndexLease _lease = new(DocumentId, KnowledgeId, 300, "文件.txt",
         "text/plain", 150, 1, 1, Now.AddMinutes(5));
+
+    private static AiKnowledgeRow CreateKnowledge()
+    {
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1);
+        knowledge.Id = KnowledgeId;
+        return knowledge;
+    }
 
     public AiKnowledgeIndexerTests()
     {
         _idGenerator.NextId().Returns(900);
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1);
-        knowledge.Id = KnowledgeId;
-        _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
+        _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
         var document = AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1);
         document.Id = DocumentId;
         _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(document);
@@ -221,6 +227,37 @@ public sealed class AiKnowledgeIndexerTests
                     rag.ChunkTokenizerModel, chunk.ParentContent!),
                 chunk.TokenCount);
         }
+    }
+
+    [Fact]
+    public async Task 知识库级分块覆盖应改变实际分段粒度()
+    {
+        // 全局目标 100 → 150 字正文切 2 段；知识库覆盖为 300 后整篇只应切 1 段。
+        _knowledge.ChangeChunkSizing(300, 0);
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Equal([1], completed.Chunks.Select(chunk => chunk.ChunkNo).ToArray());
+    }
+
+    [Fact]
+    public async Task 知识库级分块覆盖非法时应把文档标记为失败()
+    {
+        _knowledge.ChangeChunkSizing(200, 200);
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
+            command.Error.Contains("分块重叠字符数")), Arg.Any<CancellationToken>());
     }
 
     private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn, AiRagOptions? rag = null)

@@ -138,12 +138,14 @@ public sealed class ChunkingStrategyTests
         var fullText = string.Join("\n", sections.Select(section => section.Text));
         var options = new ChunkingOptions { TargetChars = 200, OverlapChars = 0 };
 
-        var chunks = HierarchicalMergerChunkingStrategy.ChunkSections(sections, fullText, options);
+        var chunks = new HierarchicalMergerChunkingStrategy().ChunkSections(sections, fullText, options);
 
         Assert.Contains(chunks, chunk => chunk.Text.Contains("第一章 > 1.1 背景", StringComparison.Ordinal));
         Assert.All(chunks, chunk => Assert.True(chunk.EndPosition > chunk.StartPosition));
         Assert.Equal("第一章", chunks[0].Heading);
         Assert.Equal(fullText.Length, chunks[^1].EndPosition);
+        // 面包屑只进 PrefixText，坐标区间仍指向正文
+        Assert.Contains(chunks, chunk => chunk.PrefixText.Contains("第一章 > 1.1 背景", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -199,6 +201,7 @@ public sealed class ChunkingStrategyTests
     [Fact]
     public void 语义分块应在相似度低谷处断开()
     {
+        var sourceText = "A。B。C。";
         var sentences = new List<SentenceSpan>
         {
             new("A。", 0, 2),
@@ -213,11 +216,75 @@ public sealed class ChunkingStrategyTests
             new float[] { 0f, 1f }
         };
 
-        var chunks = SemanticChunker.Group(sentences, embeddings, 1000, 0.5);
+        var chunks = SemanticChunker.Group(sourceText, sentences, embeddings, 1000, 0.5);
 
         Assert.Equal(2, chunks.Count);
         Assert.Equal("A。B。", chunks[0].Text);
         Assert.Equal("C。", chunks[1].Text);
+        Assert.Equal(0, chunks[0].StartPosition);
+        Assert.Equal(4, chunks[1].StartPosition);
+        Assert.Equal(sourceText.Length, chunks[^1].EndPosition);
+    }
+
+    [Fact]
+    public void 未知分块策略应直接拒绝而不是静默回退()
+    {
+        Assert.Throws<DomainException>(() => KnowledgeChunkingStrategies.Resolve("Unknown"));
+        Assert.Throws<DomainException>(() => KnowledgeChunkingStrategies.Resolve(null));
+        Assert.Throws<DomainException>(() => KnowledgeChunkingStrategies.Resolve(""));
+        Assert.False(KnowledgeChunkingStrategies.IsKnown("Unknown"));
+        Assert.True(KnowledgeChunkingStrategies.IsKnown("semantic"));
+    }
+
+    [Fact]
+    public void 语义策略缺少句向量时应退化并保持坐标契约()
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ChunkingStrategy = MudAdmin.SharedKernel.Options.AiRagOptions.ChunkingStrategySemantic,
+            ChunkTargetChars = 40,
+            ChunkOverlapChars = 0
+        });
+        var chunker = new KnowledgeChunker(rag);
+        var text = string.Concat(Enumerable.Repeat("语义分块退化用例。", 20));
+
+        Assert.True(chunker.RequiresSentenceEmbeddings);
+        var chunks = chunker.ChunkForIndex([], text);
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk =>
+        {
+            Assert.Equal(string.Empty, chunk.PrefixText);
+            Assert.Equal(text[chunk.StartPosition..chunk.EndPosition], chunk.Text);
+        });
+    }
+
+    [Fact]
+    public void 父子分块子块应继承章节标题与页码()
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ParentChildEnabled = true,
+            ChunkTargetChars = 40,
+            ChunkOverlapChars = 0,
+            ParentChunkTargetChars = 120
+        });
+        var chunker = new KnowledgeChunker(rag);
+        var sections = new List<DocumentSection>
+        {
+            new("第一章\n" + new string('甲', 200), Heading: "第一章", HeadingLevel: 1, Page: 3)
+        };
+        var text = string.Join("\n", sections.Select(section => section.Text));
+
+        var chunks = chunker.ChunkForIndex(sections, text);
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk =>
+        {
+            Assert.Equal("第一章", chunk.Heading);
+            Assert.Equal(3, chunk.Page);
+            Assert.False(string.IsNullOrEmpty(chunk.ParentText));
+        });
     }
 
     private static bool AllSurrogatesPaired(string text)

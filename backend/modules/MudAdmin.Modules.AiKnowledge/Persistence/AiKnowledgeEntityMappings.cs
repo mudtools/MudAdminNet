@@ -23,6 +23,9 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(12);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
+            // F-33：知识库级分块数值覆盖；可空表示"沿用全局值"（不写默认值，避免把"未配置"和"配置成 0"混为一谈）。
+            a.Property(p => p.ChunkTargetChars).Name("chunk_target_chars").IsNullable(true).Position(14);
+            a.Property(p => p.ChunkOverlapChars).Name("chunk_overlap_chars").IsNullable(true).Position(15);
             a.Index("idx_ai_knowledge_status", "status");
             a.Index("idx_ai_knowledge_name", "name");
         });
@@ -31,7 +34,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
-            a.Property(p => p.SourceDocumentId).Name("source_document_id").IsNullable(false).Position(3);
+            // 直传文档落 NULL（不是 0 哨兵）：唯一索引在 NULL 语义下不会把同一知识库的多篇直传文档判成重复。
+            a.Property(p => p.SourceDocumentId).Name("source_document_id").IsNullable(true).Position(3);
             a.Property(p => p.OssId).Name("oss_id").IsNullable(false).Position(4);
             a.Property(p => p.FileName).Name("file_name").IsNullable(false).StringLength(AiKnowledgeDocument.MaxFileNameLength).Position(5);
             a.Property(p => p.ContentType).Name("content_type").IsNullable(true).StringLength(AiKnowledgeDocument.MaxContentTypeLength).Position(6);
@@ -67,19 +71,20 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.IndexGeneration).Name("index_generation").IsNullable(false).Position(5);
             a.Property(p => p.VectorTargetId).Name("vector_target_id").IsNullable(true).Position(6);
             a.Property(p => p.Content).Name("content").IsNullable(false).StringLength(-1).Position(7);
-            a.Property(p => p.TokenCount).Name("token_count").IsNullable(false).Position(8);
-            a.Property(p => p.Vector).Name("vector").IsNullable(false).StringLength(-1).Position(9);
-            a.Property(p => p.StartPosition).Name("start_position").IsNullable(false).Position(10);
-            a.Property(p => p.EndPosition).Name("end_position").IsNullable(false).Position(11);
-            a.Property(p => p.Heading).Name("heading").IsNullable(true).StringLength(512).Position(12);
-            a.Property(p => p.Page).Name("page").IsNullable(true).Position(13);
-            a.Property(p => p.ParentContent).Name("parent_content").IsNullable(true).StringLength(-1).Position(14);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
-            a.Property(p => p.Version).Name("version").IsNullable(false).Position(20);
+            a.Property(p => p.PrefixText).Name("prefix_text").IsNullable(false).StringLength(AiKnowledgeChunk.MaxPrefixLength).Position(8);
+            a.Property(p => p.TokenCount).Name("token_count").IsNullable(false).Position(9);
+            a.Property(p => p.Vector).Name("vector").IsNullable(false).StringLength(-1).Position(10);
+            a.Property(p => p.StartPosition).Name("start_position").IsNullable(false).Position(11);
+            a.Property(p => p.EndPosition).Name("end_position").IsNullable(false).Position(12);
+            a.Property(p => p.Heading).Name("heading").IsNullable(true).StringLength(512).Position(13);
+            a.Property(p => p.Page).Name("page").IsNullable(true).Position(14);
+            a.Property(p => p.ParentContent).Name("parent_content").IsNullable(true).StringLength(-1).Position(15);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
             a.Index("uk_ai_knowledge_chunk_document_no", "document_id,chunk_no,index_generation", true);
             a.Index("idx_ai_knowledge_chunk_knowledge", "knowledge_id,document_id");
             a.Index("idx_ai_knowledge_chunk_target", "vector_target_id");

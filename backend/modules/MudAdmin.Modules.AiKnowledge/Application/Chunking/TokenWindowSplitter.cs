@@ -8,8 +8,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// 基于 token 字符偏移的窗口切片（在原文上取子串，绝不解码 token 窗口）。
 /// <para>
 /// byte-level BPE（cl100k）可能把一个多字节字符拆到多个 token，解码窗口会产出 U+FFFD 替换符，
-/// 既污染文本又漂移区间；因此只取 token 的字符偏移再切原文。移植自 RAG.NET
-/// <c>TokenWindowSplitter</c>，改为按传入 tokenizer 计算。
+/// 既污染文本又漂移区间；因此只取 token 的字符偏移再切原文。改为按传入 tokenizer 计算。
 /// </para>
 /// </summary>
 internal static class TokenWindowSplitter

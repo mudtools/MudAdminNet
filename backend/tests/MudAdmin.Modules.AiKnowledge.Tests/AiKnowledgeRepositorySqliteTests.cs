@@ -18,6 +18,7 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Domain;
@@ -106,6 +107,73 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public void 知识库导入命令必须进入事务管道()
     {
         Assert.True(typeof(ITransactionalCommand).IsAssignableFrom(typeof(ImportAiKnowledgeDocumentCommand)));
+    }
+
+    [Fact]
+    public async Task 同一知识库应能并存多篇直传文档且源文档标识落库为空()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var first = AiKnowledgeDocument.Create(knowledge.Id, 7001, "直传一.txt", "text/plain", 10, 1);
+        first.Id = 9001;
+        var second = AiKnowledgeDocument.Create(knowledge.Id, 7002, "直传二.txt", "text/plain", 10, 1);
+        second.Id = 9002;
+
+        // 修复前：唯一索引 uk_ai_knowledge_document_source(source_document_id,knowledge_id) 会把
+        // 两条 source_document_id=0 的记录判成重复，第二条插入直接抛 SQLite Error 19。
+        await _repository.AddDocumentAsync(first);
+        await _repository.AddDocumentAsync(second);
+
+        var rows = await _fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.KnowledgeId == knowledge.Id).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.Null(row.SourceDocumentId));
+    }
+
+    [Fact]
+    public async Task 直传OSS列表应只包含直传文档()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7003, "直传.txt", "text/plain", 10, 1);
+        direct.Id = 9003;
+        await _repository.AddDocumentAsync(direct);
+        await ImportAsync(knowledge.Id, 910, 7900);
+
+        var ossIds = await _repository.ListDirectDocumentOssIdsAsync(knowledge.Id);
+
+        Assert.Equal([7003L], ossIds);
+    }
+
+    [Fact]
+    public async Task 导入状态与引用查询不应把直传文档当成文档中心文件()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7004, "直传.txt", "text/plain", 10, 1);
+        direct.Id = 9004;
+        await _repository.AddDocumentAsync(direct);
+        await ImportAsync(knowledge.Id, 911, 7901);
+        var reader = new AiKnowledgeDocumentImportReader(_fsql);
+
+        var status = Assert.Single(await reader.GetByDocumentIdsAsync([911]));
+        Assert.Equal(911, status.DocumentId);
+        Assert.Equal(knowledge.Id, status.KnowledgeId);
+
+        // 直传文档没有源文档号：即便调用方拿 0 来查（历史哨兵值），也不应命中任何行。
+        Assert.Empty(await reader.GetByDocumentIdsAsync([0]));
+        Assert.False(await new AiKnowledgeDocumentReferenceReader(_fsql).HasReferenceAsync(0));
+        Assert.True(await new AiKnowledgeDocumentReferenceReader(_fsql).HasReferenceAsync(911));
+    }
+
+    private async Task ImportAsync(long knowledgeId, long sourceDocumentId, long ossId)
+    {
+        var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
+        guard.LockAvailableAsync(sourceDocumentId, Arg.Any<CancellationToken>()).Returns(true);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now),
+            Substitute.For<ICurrentUser>(), Substitute.For<IAiKnowledgeAccessGuard>(), guard,
+            Options.Create(new AiRagOptions()), NullLogger<AiKnowledgeRepository>.Instance);
+        var request = new DocumentImportToKnowledgeRequestedEvent(sourceDocumentId, ossId, "导入.txt", "text/plain", 10,
+            [knowledgeId], 1);
+
+        Assert.Equal(1, await repository.ImportDocumentAsync(request, _now));
     }
 
     [Fact]
@@ -342,6 +410,90 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         Assert.Equal(3, saved.Attempts);
         Assert.Null(saved.LeaseUntil);
         Assert.Contains("最大重试次数", saved.LastError);
+    }
+
+    [Fact]
+    public async Task 修改分块数值覆盖应持久化并触发整库重建索引()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument { Status = AiKnowledgeDocumentStatus.Ready, IndexGeneration = 3 })
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        await CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = row.Id,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding",
+            ChunkTargetChars = 800,
+            ChunkOverlapChars = 100
+        }), default);
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Equal(800, saved!.ChunkTargetChars);
+        Assert.Equal(100, saved.ChunkOverlapChars);
+        var savedDocument = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Pending, savedDocument!.Status);
+        Assert.Equal(4, savedDocument.IndexGeneration);
+    }
+
+    [Fact]
+    public async Task 分块数值未变化时不应重建索引()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument { Status = AiKnowledgeDocumentStatus.Ready, IndexGeneration = 3 })
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        await CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = row.Id,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding"
+        }), default);
+
+        var savedDocument = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, savedDocument!.Status);
+        Assert.Equal(3, savedDocument.IndexGeneration);
+    }
+
+    [Fact]
+    public async Task 非法分块数值组合应被拒绝且不改动数据()
+    {
+        var row = await AddKnowledgeAsync();
+
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.DomainException>(() =>
+            CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+            {
+                Id = row.Id,
+                Version = 1,
+                Name = "测试知识库",
+                EmbeddingModelKey = "embedding",
+                ChunkTargetChars = 200,
+                ChunkOverlapChars = 200
+            }), default).AsTask());
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Null(saved!.ChunkTargetChars);
+        Assert.Null(saved.ChunkOverlapChars);
+        Assert.Equal(1, saved.Version);
+    }
+
+    private UpdateAiKnowledgeCommandHandler CreateUpdateHandler()
+    {
+        var models = Substitute.For<IAiModelCatalog>();
+        models.FindAsync("embedding", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
+        var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
+        knowledgeStore.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>());
+        return new UpdateAiKnowledgeCommandHandler(_repository, models, knowledgeStore,
+            Substitute.For<IAiKnowledgeAccessGuard>(), new FixedTimeProvider(_now),
+            Options.Create(new AiRagOptions()));
     }
 
     private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)

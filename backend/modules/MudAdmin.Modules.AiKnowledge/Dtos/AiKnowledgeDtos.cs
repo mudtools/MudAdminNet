@@ -34,6 +34,13 @@ public sealed class AiKnowledgeVo
     public bool CanRead { get; set; }
     public bool CanEditDocuments { get; set; }
     public bool CanManage { get; set; }
+
+    /// <summary>F-33：知识库级分块目标字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
+    public int? ChunkTargetChars { get; set; }
+
+    /// <summary>F-33：知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
+    public int? ChunkOverlapChars { get; set; }
+
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }
@@ -50,13 +57,58 @@ public sealed record AiKnowledgePreviewBo
     public int TopK { get; init; } = 5;
     public double Threshold { get; init; } = 0.2;
     public string? RerankModelKey { get; init; }
+
+    /// <summary>
+    /// F-22：是否附带召回链路调试信息。默认 <c>false</c>，此时响应体与既有调用方逐位一致
+    /// （<c>Trace</c> 为 null 且全局 JSON 管线按 <c>WhenWritingNull</c> 忽略该字段）。
+    /// </summary>
+    public bool IncludeTrace { get; init; }
 }
 
 public sealed record AiKnowledgePreviewItem(long KnowledgeId, string KnowledgeName, long DocumentId,
     string FileName, long ChunkId, int ChunkNo, string Snippet, double Score,
     int StartPosition = 0, int EndPosition = 0, string? Heading = null, int? Page = null);
 
-public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> Items, long ElapsedMilliseconds);
+public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> Items, long ElapsedMilliseconds,
+    AiKnowledgePreviewTrace? Trace = null);
+
+/// <summary>
+/// F-22 召回调试：只描述"每个通道召回了多少、每个后处理阶段进出多少"，不含向量与候选明细。
+/// 只在 <see cref="AiKnowledgePreviewBo.IncludeTrace"/> 为 true 时产生。
+/// </summary>
+public sealed record AiKnowledgePreviewTrace(
+    IReadOnlyList<AiKnowledgePreviewChannel> Channels,
+    IReadOnlyList<AiKnowledgePreviewStage> Stages);
+
+/// <summary>单条召回通道的命中数；<paramref name="FallbackReason"/> 非空表示该通道降级/未启用。</summary>
+public sealed record AiKnowledgePreviewChannel(string Channel, int HitCount, string? FallbackReason = null);
+
+/// <summary>单个后处理阶段的候选数变化；<paramref name="Note"/> 非空表示该阶段被跳过或降级。</summary>
+public sealed record AiKnowledgePreviewStage(string Stage, int Before, int After, string? Note = null);
+
+/// <summary>
+/// F-22 分段查看行：排障场景用。<b>不含向量本体</b>（只给 <see cref="HasVector"/>），避免大 payload；
+/// <see cref="ParentContent"/> 按 <see cref="ParentContentPreviewLength"/> 截断。
+/// </summary>
+public sealed record AiKnowledgeChunkVo(
+    long Id,
+    long DocumentId,
+    int ChunkNo,
+    int IndexGeneration,
+    string Content,
+    string PrefixText,
+    int StartPosition,
+    int EndPosition,
+    string? Heading,
+    int? Page,
+    int TokenCount,
+    string? ParentContent,
+    bool HasVector,
+    long? VectorTargetId)
+{
+    /// <summary>父块正文的回显上限；父块可远大于子块，全量回显会让分段查看列表失去可用性。</summary>
+    public const int ParentContentPreviewLength = 500;
+}
 
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions);
 
@@ -78,6 +130,12 @@ public sealed class AiKnowledgeBo
     public string Name { get; set; } = "";
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
+
+    /// <summary>F-33：分块目标字符数覆盖；留空表示沿用全局 <c>Ai:Rag:ChunkTargetChars</c>。</summary>
+    public int? ChunkTargetChars { get; set; }
+
+    /// <summary>F-33：分块重叠字符数覆盖；留空表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
+    public int? ChunkOverlapChars { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo
@@ -87,6 +145,12 @@ public sealed class AiKnowledgeUpdateBo
     public string Name { get; set; } = "";
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
+
+    /// <summary>F-33：分块目标字符数覆盖；留空表示沿用全局值。</summary>
+    public int? ChunkTargetChars { get; set; }
+
+    /// <summary>F-33：分块重叠字符数覆盖；留空表示沿用全局值。</summary>
+    public int? ChunkOverlapChars { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo

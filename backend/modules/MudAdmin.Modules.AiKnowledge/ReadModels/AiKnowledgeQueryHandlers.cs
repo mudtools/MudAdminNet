@@ -114,6 +114,8 @@ public sealed class GetAiKnowledgePageQueryHandler(
                 CanRead = capability?.CanRead ?? false,
                 CanEditDocuments = capability?.CanEditDocuments ?? false,
                 CanManage = capability?.CanManage ?? false,
+                ChunkTargetChars = row.ChunkTargetChars,
+                ChunkOverlapChars = row.ChunkOverlapChars,
                 Version = row.Version,
                 CreateTime = row.CreateTime,
                 UpdateTime = row.UpdateTime
@@ -177,6 +179,67 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
             .OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id).ToListAsync(cancellationToken);
         return rows.Select(AiKnowledgeMapping.ToDocumentVo).ToArray();
     }
+}
+
+/// <summary>
+/// F-22 分段查看：排障场景，按 <c>ReadBit</c> 授权（与检索、原文下载同源），
+/// 关键词走 <c>LIKE</c>（不需要全文索引），响应<b>不含</b>向量本体。
+/// </summary>
+public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
+    IFreeSql fsql,
+    IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeDocumentChunksQuery, PageResult<AiKnowledgeChunkVo>>
+{
+    /// <summary>未传 pageSize 时的默认页大小；分段正文较长，50 行足以覆盖单屏排障。</summary>
+    private const int DefaultPageSize = 50;
+
+    /// <summary>页大小上限；分段查看是排障入口，不允许"一页拉全库"把响应体撑爆。</summary>
+    private const int MaxPageSize = 200;
+
+    public async ValueTask<PageResult<AiKnowledgeChunkVo>> Handle(GetAiKnowledgeDocumentChunksQuery query,
+        CancellationToken cancellationToken)
+    {
+        // 与检索/引用过滤同源：读取原文位不可见即 403，不做"静默空列表"降级，
+        // 也不先查存在性（否则"无权限"与"不存在"会退化成两种可区分的响应，形成存在性泄露）。
+        await accessGuard.EnsureAsync(query.KnowledgeId, AiKnowledgeResourceAccess.ReadBit, cancellationToken);
+
+        var page = PageRequest.Of(query.Page);
+        var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
+        var pageNum = Math.Max(1, page.PageNum);
+        var keyword = query.Keyword?.Trim();
+        var select = fsql.Select<AiKnowledgeChunk>()
+            .Where(a => a.KnowledgeId == query.KnowledgeId && a.DocumentId == query.DocumentId)
+            .WhereIf(!string.IsNullOrEmpty(keyword), a => a.Content.Contains(keyword!));
+        var total = await select.CountAsync(cancellationToken);
+        foreach (var order in OrderByMapper.Map<AiKnowledgeChunk>(page))
+        {
+            select = select.OrderByPropertyName(order.Column, order.Ascending);
+        }
+        var rows = await select.OrderBy(a => a.ChunkNo).OrderBy(a => a.Id)
+            .Page(pageNum, pageSize).ToListAsync(cancellationToken);
+        return PageResult.Build(rows.Select(ToVo).ToArray(), total);
+    }
+
+    private static AiKnowledgeChunkVo ToVo(AiKnowledgeChunk chunk) => new(
+        chunk.Id,
+        chunk.DocumentId,
+        chunk.ChunkNo,
+        chunk.IndexGeneration,
+        chunk.Content,
+        chunk.PrefixText,
+        chunk.StartPosition,
+        chunk.EndPosition,
+        chunk.Heading,
+        chunk.Page,
+        chunk.TokenCount,
+        Truncate(chunk.ParentContent),
+        chunk.Vector is { Length: > 0 },
+        chunk.VectorTargetId);
+
+    private static string? Truncate(string? text)
+        => text is null || text.Length <= AiKnowledgeChunkVo.ParentContentPreviewLength
+            ? text
+            : text[..AiKnowledgeChunkVo.ParentContentPreviewLength];
 }
 
 public sealed class GetAiKnowledgeCatalogQueryHandler(

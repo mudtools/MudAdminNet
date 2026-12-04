@@ -52,7 +52,8 @@ public sealed class SaveAiKnowledgeGrantsCommandHandler(
 public sealed class AddAiKnowledgeCommandHandler(
     IAiKnowledgeRepository repository,
     IAiModelCatalog modelCatalog,
-    ICurrentUser currentUser) : ICommandHandler<AddAiKnowledgeCommand, long>
+    ICurrentUser currentUser,
+    IOptions<AiRagOptions> ragOptions) : ICommandHandler<AddAiKnowledgeCommand, long>
 {
     public async ValueTask<long> Handle(AddAiKnowledgeCommand command, CancellationToken cancellationToken)
     {
@@ -60,6 +61,10 @@ public sealed class AddAiKnowledgeCommandHandler(
         await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, command.Body.EmbeddingModelKey, cancellationToken);
         var entity = AiKnowledgeRow.Create(command.Body.Name, command.Body.Description,
             command.Body.EmbeddingModelKey, userId);
+        // F-33：与全局值一起校验，避免"重叠 ≥ 目标"这类组合落库后到索引期才失败。
+        AiKnowledgeChunkSizing.EnsureValid(command.Body.ChunkTargetChars, command.Body.ChunkOverlapChars,
+            ragOptions.Value.ChunkTargetChars, ragOptions.Value.ChunkOverlapChars);
+        entity.ChangeChunkSizing(command.Body.ChunkTargetChars, command.Body.ChunkOverlapChars);
         if (await repository.ExistsByNameAsync(entity.Name, null, cancellationToken))
         {
             throw new ServiceException("知识库名称已存在");
@@ -74,7 +79,8 @@ public sealed class UpdateAiKnowledgeCommandHandler(
     IAiModelCatalog modelCatalog,
     IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
-    TimeProvider timeProvider) : ICommandHandler<UpdateAiKnowledgeCommand, long>
+    TimeProvider timeProvider,
+    IOptions<AiRagOptions> ragOptions) : ICommandHandler<UpdateAiKnowledgeCommand, long>
 {
     public async ValueTask<long> Handle(UpdateAiKnowledgeCommand command, CancellationToken cancellationToken)
     {
@@ -95,10 +101,14 @@ public sealed class UpdateAiKnowledgeCommandHandler(
         {
             throw new ServiceException(AiKnowledgeReferenceText.Format(summary, "已发布", "更换 Embedding 模型"));
         }
+        AiKnowledgeChunkSizing.EnsureValid(body.ChunkTargetChars, body.ChunkOverlapChars,
+            ragOptions.Value.ChunkTargetChars, ragOptions.Value.ChunkOverlapChars);
         entity.UpdateDetails(body.Name, body.Description);
         entity.ChangeEmbeddingModel(body.EmbeddingModelKey);
-        if (!await repository.UpdateAsync(entity, modelChanged, timeProvider.GetUtcNow().UtcDateTime,
-                cancellationToken))
+        // F-33：分块数值变化同样让已有分段失效，必须与换模型一样触发整库重建索引。
+        var sizingChanged = entity.ChangeChunkSizing(body.ChunkTargetChars, body.ChunkOverlapChars);
+        if (!await repository.UpdateAsync(entity, modelChanged || sizingChanged,
+                timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
@@ -263,7 +273,9 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
             return false;
         }
         var deleted = await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
-        if (deleted && document.SourceDocumentId == 0)
+        // 直传文档（SourceDocumentId 为 NULL）的 OSS 归知识库独占，删除文档时一并清理；
+        // 文档中心导入的文件由文档中心持有 OSS，不能在这里删。
+        if (deleted && document.SourceDocumentId is null)
         {
             try
             {
@@ -335,7 +347,8 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
             AiKnowledgeChunk.Create(document.Id, document.KnowledgeId, chunk.ChunkNo, chunk.Content,
                 chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent)).ToArray(),
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
+                chunk.PrefixText)).ToArray(),
             command.Target, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
         return true;
     }
@@ -357,7 +370,8 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 chunk.Content, chunk.TokenCount,
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent)).ToArray();
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
+                chunk.PrefixText)).ToArray();
         return await repository.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
     }

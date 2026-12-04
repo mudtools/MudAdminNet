@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -34,10 +35,14 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             {
                 if (work.RequiresUpsert)
                 {
-                    var store = await resolver.ResolveAsync(work.Target, ct);
-                    await store.EnsureCollectionAsync(new AiVectorCollectionSpec(work.Target.Collection,
-                        work.Target.Dimension), ct);
-                    await store.UpsertAsync(work.Target.Collection, work.Records, ct);
+                    // F-27：只对远端调用重试（幂等）；本地 CAS 记账命令不重试。
+                    await ExecuteRemoteWithRetryAsync(work.OutboxId, async token =>
+                    {
+                        var store = await resolver.ResolveAsync(work.Target, token);
+                        await store.EnsureCollectionAsync(new AiVectorCollectionSpec(work.Target.Collection,
+                            work.Target.Dimension), token);
+                        await store.UpsertAsync(work.Target.Collection, work.Records, token);
+                    }, ct);
                     await mediator.Send(new MarkVectorUpsertedCommand(work.OutboxId, work.Version,
                         work.OwnerId, work.LeaseUntil), ct);
                 }
@@ -86,13 +91,18 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             }
             try
             {
-                var store = await resolver.ResolveAsync(work.Target, ct);
-                if (work.VectorIds.Count > 0)
+                // F-27：删除同样是幂等远端调用，可安全重放。
+                await ExecuteRemoteWithRetryAsync(work.DeleteId, async token =>
                 {
-                    await store.DeleteAsync(work.Target.Collection, work.VectorIds, ct);
-                }
-                await store.DeleteByFilterAsync(work.Target.Collection, new AiVectorFilter([work.Target.KnowledgeId],
-                    [work.Target.DocumentId], new Dictionary<long, int> { [work.Target.DocumentId] = work.Target.Generation }), ct);
+                    var store = await resolver.ResolveAsync(work.Target, token);
+                    if (work.VectorIds.Count > 0)
+                    {
+                        await store.DeleteAsync(work.Target.Collection, work.VectorIds, token);
+                    }
+                    await store.DeleteByFilterAsync(work.Target.Collection,
+                        new AiVectorFilter([work.Target.KnowledgeId], [work.Target.DocumentId],
+                            new Dictionary<long, int> { [work.Target.DocumentId] = work.Target.Generation }), token);
+                }, ct);
                 await mediator.Send(new MarkVectorDeleteCleanedCommand(work.DeleteId, work.Version,
                     work.OwnerId, work.LeaseUntil), ct);
                 succeeded++;
@@ -122,6 +132,33 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
         return (succeeded, failed);
     }
 
+    /// <summary>
+    /// F-27：远端向量调用包一层"瞬时错误重试 + 退避"。非瞬时错误（维度不符、集合名非法、连接串缺失）
+    /// 立即失败，不消耗重试；调用方自身取消随主流程终止。重试次数只进日志，<b>不</b>累加 outbox 的 <c>Attempts</c>。
+    /// </summary>
+    private async Task ExecuteRemoteWithRetryAsync(long workId, Func<CancellationToken, Task> operation,
+        CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await operation(ct);
+                return;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (attempt < VectorSyncRetryPolicy.MaxAttempts
+                                       && VectorSyncRetryPolicy.IsTransient(ex))
+            {
+                Log.VectorSyncRetried(logger, ex, workId, attempt);
+                await Task.Delay(VectorSyncRetryPolicy.GetDelay(attempt), ct);
+            }
+        }
+    }
+
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "外部向量同步失败：outboxId={OutboxId}")]
@@ -129,5 +166,8 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "外部向量墓碑清理失败：deleteId={DeleteId}")]
         public static partial void DeleteFailed(ILogger logger, Exception exception, long deleteId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "外部向量调用瞬时失败，第 {Attempt} 次重试：workId={WorkId}")]
+        public static partial void VectorSyncRetried(ILogger logger, Exception exception, long workId, int attempt);
     }
 }

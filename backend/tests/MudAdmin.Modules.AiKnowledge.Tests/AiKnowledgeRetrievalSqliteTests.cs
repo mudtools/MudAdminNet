@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Runtime.InteropServices;
 
 using FreeSql;
@@ -8,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
@@ -17,6 +20,7 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Exceptions;
@@ -344,7 +348,199 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Single(deduped.Citations);
     }
 
-    private AiKnowledgeRetriever CreateRetriever(long userId = 7, AiRagOptions? options = null)
+    [Fact]
+    public async Task 检索应记录总耗时与召回指标()
+    {
+        await SeedReadyDocumentAsync();
+        var metrics = new MetricsRecorder();
+        using (metrics)
+        {
+            await CreateRetriever().RetrieveAsync(Request(threshold: 0.1));
+
+            Assert.True(metrics.HistogramCount("retrieval.duration") >= 1);
+            Assert.True(metrics.HistogramCount("retrieval.embed.duration") >= 1);
+            Assert.True(metrics.HistogramCount("retrieval.context.tokens") >= 1);
+            Assert.True(metrics.CounterSum("retrieval.vector.recall.count") >= 1);
+            Assert.True(metrics.CounterSum("retrieval.fused.count") >= 1);
+            Assert.Equal(0, metrics.CounterSum("retrieval.unavailable.count"));
+        }
+    }
+
+    [Fact]
+    public async Task 重排降级应只记录降级计数而不记录重排耗时()
+    {
+        await SeedReadyDocumentAsync();
+        _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<AiRerankResult>(new ServiceException("重排服务不可用")));
+        var metrics = new MetricsRecorder();
+        using (metrics)
+        {
+            await CreateRetriever().RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
+
+            Assert.Equal(1, metrics.CounterSum("retrieval.rerank.fallback.count"));
+            Assert.Equal(0, metrics.HistogramCount("retrieval.rerank.duration"));
+        }
+    }
+
+    [Fact]
+    public async Task 扩展变体应参与向量召回()
+    {
+        await SeedReadyDocumentAsync();
+        var embeddings = new StubEmbeddingClient();
+        var retriever = CreateRetriever(options: PlainOptions(), embeddingClient: embeddings);
+
+        // 只有原问题：向量 [1,0] 只命中分段 300（分段 301 余弦为 0，被阈值 0.5 过滤）。
+        var baseline = await retriever.RetrieveAsync(Request(threshold: 0.5));
+        Assert.DoesNotContain(baseline.Citations, a => a.ChunkId == 301);
+
+        var expanded = await retriever.RetrieveAsync(
+            Request(threshold: 0.5) with { AlternativeQueries = ["变体", "问题", "  "] });
+
+        // 变体与原问题在一次 embedding 调用里批量送检；空白与重复变体被剔除。
+        Assert.Contains(expanded.Citations, a => a.ChunkId == 301);
+        Assert.Equal(2, embeddings.Calls.Count);
+        Assert.Equal(["问题"], embeddings.Calls[0]);
+        Assert.Equal(["问题", "变体"], embeddings.Calls[1]);
+    }
+
+    [Fact]
+    public async Task 命中缓存的查询向量不应重复调用Embedding()
+    {
+        await SeedReadyDocumentAsync();
+        var embeddings = new StubEmbeddingClient();
+        var cache = Substitute.For<IEmbeddingCache>();
+        cache.GetManyAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal)
+            {
+                ["问题"] = new float[] { 1, 0 }
+            });
+
+        var result = await CreateRetriever(options: PlainOptions(), embeddingCache: cache,
+            embeddingClient: embeddings).RetrieveAsync(Request(threshold: 0.1));
+
+        Assert.Single(result.Citations);
+        Assert.Empty(embeddings.Calls);
+        await cache.DidNotReceive().SetManyAsync(Arg.Any<string>(),
+            Arg.Any<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 缓存读写异常不应阻断检索()
+    {
+        await SeedReadyDocumentAsync();
+        var embeddings = new StubEmbeddingClient();
+        var cache = Substitute.For<IEmbeddingCache>();
+        cache.GetManyAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Throws(new InvalidOperationException("缓存不可用"));
+        cache.SetManyAsync(ModelKey, Arg.Any<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(),
+                Arg.Any<CancellationToken>())
+            .Throws(new InvalidOperationException("缓存不可用"));
+
+        var result = await CreateRetriever(options: PlainOptions(), embeddingCache: cache,
+            embeddingClient: embeddings).RetrieveAsync(Request(threshold: 0.1));
+
+        Assert.Single(result.Citations);
+        Assert.Single(embeddings.Calls);
+    }
+
+    [Fact]
+    public async Task 缓存维度不符时不应复用旧向量()
+    {
+        await SeedReadyDocumentAsync();
+        var embeddings = new StubEmbeddingClient();
+        var cache = Substitute.For<IEmbeddingCache>();
+        cache.GetManyAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal)
+            {
+                ["问题"] = new float[] { 1, 0, 0 }
+            });
+
+        var result = await CreateRetriever(options: PlainOptions(), embeddingCache: cache,
+            embeddingClient: embeddings).RetrieveAsync(Request(threshold: 0.1));
+
+        Assert.Single(result.Citations);
+        Assert.Single(embeddings.Calls);
+    }
+
+    private static AiRagOptions PlainOptions() => new()
+    {
+        HybridSearchEnabled = false,
+        EnableRedundancyFilter = false,
+        EnableMmr = false,
+        EnableLostInMiddle = false,
+        MaxContextTokens = 0
+    };
+
+    [Fact]
+    public async Task 预览默认不应返回召回调试信息()
+    {
+        await SeedReadyDocumentAsync();
+
+        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: false));
+
+        Assert.Single(preview.Items);
+        Assert.Null(preview.Trace);
+    }
+
+    [Fact]
+    public async Task 开启调试时应返回通道与阶段明细()
+    {
+        await SeedReadyDocumentAsync();
+
+        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
+
+        var trace = Assert.IsType<AiKnowledgePreviewTrace>(preview.Trace);
+        var vector = Assert.Single(trace.Channels,
+            channel => channel.Channel.StartsWith("vector:", StringComparison.Ordinal));
+        Assert.Equal("vector:embedding:collection", vector.Channel);
+        // 阈值 0.1 下只有余弦为 1 的分段 300 留下；分段 301 余弦为 0，被阈值过滤。
+        Assert.Equal(1, vector.HitCount);
+        Assert.Null(vector.FallbackReason);
+        Assert.Contains(trace.Channels, channel => channel.Channel == "keyword");
+        Assert.Contains(trace.Stages, stage => stage.Stage == "rrf");
+        Assert.Contains(trace.Stages, stage => stage.Stage == "rerank");
+        Assert.Contains(trace.Stages, stage => stage.Stage == "context");
+        // 任何阶段都只能减少候选，不能凭空变多。
+        Assert.All(trace.Stages, stage => Assert.True(stage.After <= stage.Before,
+            $"阶段 {stage.Stage} 候选数从 {stage.Before} 增加到 {stage.After}"));
+    }
+
+    [Fact]
+    public async Task 关闭混合检索时调试信息应标注关键词通道未启用()
+    {
+        await SeedReadyDocumentAsync();
+
+        var preview = await CreateRetriever(options: PlainOptions()).PreviewAsync(PreviewRequest(includeTrace: true));
+
+        var keyword = Assert.Single(preview.Trace!.Channels, channel => channel.Channel == "keyword");
+        Assert.Equal(0, keyword.HitCount);
+        Assert.Equal("混合检索未启用", keyword.FallbackReason);
+    }
+
+    [Fact]
+    public async Task 候选不足两条时调试信息应标注后处理被跳过()
+    {
+        await SeedReadyDocumentAsync();
+
+        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true, threshold: 0.5));
+
+        Assert.Contains(preview.Trace!.Stages,
+            stage => stage.Stage == "postRetrieval" && stage.Note == "候选不足 2 条，跳过后处理");
+    }
+
+    private static AiKnowledgePreviewBo PreviewRequest(bool includeTrace, double threshold = 0.1)
+        => new()
+        {
+            KnowledgeIds = [KnowledgeId],
+            Query = "问题",
+            TopK = 5,
+            Threshold = threshold,
+            IncludeTrace = includeTrace
+        };
+
+    private AiKnowledgeRetriever CreateRetriever(long userId = 7, AiRagOptions? options = null,
+        IEmbeddingCache? embeddingCache = null, IEmbeddingClient? embeddingClient = null)
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
@@ -352,15 +548,18 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var models = Substitute.For<IAiModelCatalog>();
         models.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns([new AiModelCatalogItem(1, ModelKey, ModelKey, AiModelTypes.Embedding, false, true, 60, 2)]);
-        var embeddings = Substitute.For<IEmbeddingClient>();
-        embeddings.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                ReadOnlyMemory<float> vector = call.ArgAt<IReadOnlyList<string>>(1)[0] == "无命中问题"
-                    ? new float[] { 1, -1 }
-                    : new float[] { 1, 0 };
-                return new AiEmbeddingResult(ModelKey, 2, [vector]);
-            });
+        var embeddings = embeddingClient ?? Substitute.For<IEmbeddingClient>();
+        if (embeddingClient is null)
+        {
+            embeddings.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+                .Returns(call =>
+                {
+                    ReadOnlyMemory<float> vector = call.ArgAt<IReadOnlyList<string>>(1)[0] == "无命中问题"
+                        ? new float[] { 1, -1 }
+                        : new float[] { 1, 0 };
+                    return new AiEmbeddingResult(ModelKey, 2, [vector]);
+                });
+        }
         var currentUser = new FixedAiUser(userId);
         var accessGuard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
         var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System, currentUser, accessGuard,
@@ -369,7 +568,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
         return new AiKnowledgeRetriever(repository, catalog, models, embeddings, _rerank, resolver, accessGuard,
-            Options.Create(options ?? new AiRagOptions()), Substitute.For<ILogger<AiKnowledgeRetriever>>());
+            Options.Create(options ?? new AiRagOptions()), Substitute.For<ILogger<AiKnowledgeRetriever>>(),
+            embeddingCache);
     }
 
     private static AiKnowledgeRetrievalRequest Request(double threshold, int maxContextChars = 24_000,
@@ -410,4 +610,61 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
     private static byte[] Bytes(float x, float y)
         => MemoryMarshal.AsBytes(new float[] { x, y }.AsSpan()).ToArray();
+
+    /// <summary>按文本返回固定向量的 embedding 桩；记录每次调用收到的文本批次。</summary>
+    private sealed class StubEmbeddingClient : IEmbeddingClient
+    {
+        public List<IReadOnlyList<string>> Calls { get; } = [];
+
+        public Task<AiEmbeddingResult> EmbedAsync(string modelKey, IReadOnlyList<string> inputs,
+            CancellationToken ct = default)
+        {
+            Calls.Add(inputs.ToArray());
+            var vectors = inputs
+                .Select(text => (ReadOnlyMemory<float>)(text == "变体" ? new float[] { 0, 1 } : new float[] { 1, 0 }))
+                .ToArray();
+            return Task.FromResult(new AiEmbeddingResult(modelKey, 2, vectors));
+        }
+    }
+
+    /// <summary>订阅 <c>MudAdmin.AiKnowledge</c> Meter 的记录器；断言只看本测试期间产生的量。</summary>
+    private sealed class MetricsRecorder : IDisposable
+    {
+        private readonly MeterListener _listener = new();
+        private readonly ConcurrentDictionary<string, long> _counters = new(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, int> _histograms = new(StringComparer.Ordinal);
+
+        public MetricsRecorder()
+        {
+            // 触发静态初始化，保证 Start() 之前 instrument 已经发布。
+            _ = AiKnowledgeMetrics.RetrievalDuration;
+            _listener.InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == AiKnowledgeMetrics.MeterName)
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            };
+            _listener.SetMeasurementEventCallback<double>((instrument, _, _, _) =>
+                _histograms.AddOrUpdate(instrument.Name, 1, (_, count) => count + 1));
+            _listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+            {
+                if (instrument is Histogram<long>)
+                {
+                    _histograms.AddOrUpdate(instrument.Name, 1, (_, count) => count + 1);
+                }
+                else
+                {
+                    _counters.AddOrUpdate(instrument.Name, measurement, (_, sum) => sum + measurement);
+                }
+            });
+            _listener.Start();
+        }
+
+        public long CounterSum(string name) => _counters.GetValueOrDefault(name);
+
+        public int HistogramCount(string name) => _histograms.GetValueOrDefault(name);
+
+        public void Dispose() => _listener.Dispose();
+    }
 }

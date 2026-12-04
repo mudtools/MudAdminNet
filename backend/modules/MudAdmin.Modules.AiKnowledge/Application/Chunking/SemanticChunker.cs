@@ -3,13 +3,19 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// <summary>句子片段：在全文中的字符区间（含标点）。</summary>
 public readonly record struct SentenceSpan(string Text, int Start, int End);
 
+/// <summary>句子片段与其预计算向量（语义分块输入）。</summary>
+public sealed record SentenceVector(SentenceSpan Span, ReadOnlyMemory<float> Vector);
+
 /// <summary>
 /// 语义分块（Semantic）：按句子相邻 embedding 的相似度断点分组——相似度处于最低分位的相邻句之间
 /// 视为语义转折，在此切块，从而尽量让块内语义连贯。
 /// <para>
-/// 参考 RAG.NET <c>SemanticChunkingStrategy</c> 的断点思路。拆分与分组是纯函数（分组接收已算好的
-/// 句子向量），embedding 由索引器异步计算后传入，便于离线单测。成本较高（需对句子额外 embedding），
-/// 默认关闭、按知识库/全局开关启用。
+/// 拆分与分组是纯函数（分组接收已算好的句子向量），embedding 由索引器异步计算后传入，便于离线单测。成本较高（需对句子额外 embedding），
+/// 默认关闭、按全局开关启用。
+/// </para>
+/// <para>
+/// 坐标口径：块正文直接取 <c>sourceText[start..end]</c>（而非拼接句片段），因此句子之间被跳过的
+/// 纯空白片段不会造成 <c>Text</c> 与坐标区间不一致（F-24 不变量 1）。
 /// </para>
 /// </summary>
 public static class SemanticChunker
@@ -96,17 +102,21 @@ public static class SemanticChunker
     /// <summary>
     /// 按相邻句相似度断点分组。<paramref name="sentenceEmbeddings"/> 与 <paramref name="sentences"/> 一一对应。
     /// <paramref name="breakpointPercentile"/> 越小，断点越少（块越大）。
+    /// <para><paramref name="sourceText"/> 是句子区间所属的原文，块正文按区间从它切片。</para>
     /// </summary>
-    public static IReadOnlyList<TextChunk> Group(IReadOnlyList<SentenceSpan> sentences,
+    public static IReadOnlyList<TextChunk> Group(string sourceText, IReadOnlyList<SentenceSpan> sentences,
         IReadOnlyList<ReadOnlyMemory<float>> sentenceEmbeddings, int targetChars, double breakpointPercentile)
     {
         if (sentences.Count == 0)
         {
             return [];
         }
+
+        var chunks = new List<TextChunk>();
         if (sentences.Count == 1)
         {
-            return [BuildChunk([sentences[0]], 0)];
+            AddChunk(chunks, sourceText, [sentences[0]]);
+            return chunks;
         }
 
         var count = Math.Min(sentences.Count, sentenceEmbeddings.Count);
@@ -119,39 +129,43 @@ public static class SemanticChunker
 
         var threshold = Percentile(similarities, breakpointPercentile);
 
-        var chunks = new List<TextChunk>();
         var buffer = new List<SentenceSpan> { sentences[0] };
-        var bufferLength = sentences[0].Text.Length;
         for (var i = 1; i < sentences.Count; i++)
         {
             var breakBefore = i - 1 < similarities.Length && similarities[i - 1] < threshold;
-            var exceed = bufferLength + sentences[i].Text.Length > targetChars;
+            var exceed = sentences[i].End - buffer[0].Start > targetChars;
             if (breakBefore || exceed)
             {
-                chunks.Add(BuildChunk(buffer, chunks.Count));
+                AddChunk(chunks, sourceText, buffer);
                 buffer = [];
-                bufferLength = 0;
             }
             buffer.Add(sentences[i]);
-            bufferLength += sentences[i].Text.Length;
         }
-        if (buffer.Count > 0)
-        {
-            chunks.Add(BuildChunk(buffer, chunks.Count));
-        }
+        AddChunk(chunks, sourceText, buffer);
         return chunks;
     }
 
-    private static TextChunk BuildChunk(IReadOnlyList<SentenceSpan> sentences, int chunkIndex)
+    /// <summary>把一组句子收成一个块：区间取首句起点到末句终点，再按空白收紧。</summary>
+    private static void AddChunk(List<TextChunk> chunks, string sourceText, List<SentenceSpan> buffer)
     {
-        var text = string.Concat(sentences.Select(sentence => sentence.Text)).Trim();
-        return new TextChunk
+        if (buffer.Count == 0)
         {
-            Text = text,
-            ChunkIndex = chunkIndex,
-            StartPosition = sentences[0].Start,
-            EndPosition = sentences[^1].End
-        };
+            return;
+        }
+
+        var span = TextSpans.Trim(sourceText, buffer[0].Start, buffer[^1].End);
+        if (span.IsEmpty)
+        {
+            return;
+        }
+
+        chunks.Add(new TextChunk
+        {
+            Text = sourceText[span.Start..span.End],
+            ChunkIndex = chunks.Count,
+            StartPosition = span.Start,
+            EndPosition = span.End
+        });
     }
 
     /// <summary>计算分位阈值（p∈[0,1]）；空数组返回负无穷（即不产生断点）。</summary>

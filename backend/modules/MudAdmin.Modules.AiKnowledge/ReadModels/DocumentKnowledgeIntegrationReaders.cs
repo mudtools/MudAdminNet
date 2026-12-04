@@ -18,10 +18,11 @@ public sealed class AiKnowledgeDocumentImportReader(IFreeSql fsql) : IDocumentKn
         }
         return await fsql.Select<AiKnowledgeDocument, AiKnowledgeEntity>()
             .InnerJoin<AiKnowledgeEntity>((document, knowledge) => document.KnowledgeId == knowledge.Id)
-            .Where((document, knowledge) => document.SourceDocumentId > 0
-                                           && documentIds.Contains(document.SourceDocumentId))
+            // 直传文档的 SourceDocumentId 为 NULL，NULL > 0 / NULL = @id 都不成立，天然被排除。
+            .Where((document, knowledge) => document.SourceDocumentId != null
+                                           && documentIds.Contains(document.SourceDocumentId ?? 0))
             .ToListAsync((document, knowledge) => new DocumentKnowledgeImportStatus(
-                document.SourceDocumentId, document.KnowledgeId, knowledge.Name, document.Status,
+                document.SourceDocumentId ?? 0, document.KnowledgeId, knowledge.Name, document.Status,
                 document.LastError), ct);
     }
 }

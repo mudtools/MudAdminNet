@@ -7,8 +7,9 @@
       "entries": [
         {
           "section": "Ai",
-          "consumer": "AiOptions → AI 向量存储护栏（Api/JobWorker 共享；运维仅需决策 VectorStore:Provider 与外部连接信息；Rag 算法调优参数不落文件，默认值见 AiRagOptions，需要时由 Ai__Rag__* 环境变量注入）",
+          "consumer": "AiOptions → AI 向量存储护栏（Api/JobWorker 共享；运维决策项为 VectorStore:Provider、外部连接信息与 BuiltInMaxChunks 容量上限；Rag 算法调优参数不落文件，默认值见 AiRagOptions，需要时由 Ai__Rag__* 环境变量注入）",
           "keys": [
+            "VectorStore:BuiltInMaxChunks",
             "VectorStore:CollectionPrefix",
             "VectorStore:PgVectorConnectionString",
             "VectorStore:Provider",

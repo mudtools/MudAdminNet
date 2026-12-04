@@ -156,6 +156,25 @@ MafAiChatClient（Scoped，同时实现 IAiChatClient / IAiChatStreamClient）
 
 新增/删除配置键必须同步 `backend/config.manifest.json`（门禁 `ContractTests`/`ArchTests` 双向校验）。
 
+`Ai:Rag` 节在 [`ai-knowledge-base-enhancement-plan.md`](./ai-knowledge-base-enhancement-plan.md)（F-21~F-33）实施后新增的 12 个键：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `Rag:ChunkCoordinateStrict` | true | 每次索引逐块校验坐标契约（`Text == PrefixText + 原文[Start,End)`），破坏即索引失败 |
+| `Rag:QueryCondenseEnabled` | true | 多轮查询改写（F-21）开关 |
+| `Rag:QueryCondenseMaxHistoryTurns` | 3 | 改写回看的历史轮次数（1~10） |
+| `Rag:QueryCondenseMaxOutputChars` | 200 | 改写结果字符上限（16~2000） |
+| `Rag:QueryCondenseTimeoutSeconds` | 3 | 改写独立超时；超时降级为原问题 |
+| `Rag:QueryExpandEnabled` | false | Multi-Query 扩展（F-29）开关（默认关闭） |
+| `Rag:QueryExpandMaxVariants` | 3 | 扩展变体条数上限（1~10） |
+| `Rag:QueryExpandTimeoutSeconds` | 3 | 扩展独立超时；超时降级为只用原问题 |
+| `Rag:EmbeddingCacheEnabled` | true | Embedding 缓存（F-28）开关 |
+| `Rag:EmbeddingCacheTtlSeconds` | 3600 | 缓存 TTL（必须为正数） |
+| `Rag:VectorSyncMaxRetries` | 3 | 远端向量写入瞬时错误重试次数（0~5，0 = 不重试；F-27） |
+| `Rag:VectorSyncRetryBaseMs` | 200 | 退避基数：200/800/3200ms × [0.8,1.2] 抖动 |
+
+> 取值域由 `framework/MudAdmin.Infrastructure/Configuration/ConfigConsistencyValidator.cs` 在启动期校验，越界直接拒绝启动。知识库级分块目标/重叠字符数（F-33）**不在配置里**，由 `ai_knowledge.chunk_target_chars` / `chunk_overlap_chars` 两列承载（可空 = 沿用全局 `Rag:ChunkTargetChars` / `Rag:ChunkOverlapChars`）。
+
 ## 5. 扩展指引
 
 ### 5.1 新增 Agent 工具（两条通道）

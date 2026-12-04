@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -44,6 +45,53 @@ public sealed class AiKnowledgeModuleTests
 public sealed class AiKnowledgeCommandTests
 {
     [Fact]
+    public void 直传文档应落空源文档标识且拒绝非正源文档号()
+    {
+        var direct = AiKnowledgeDocument.Create(1, 2, "直传.txt", "text/plain", 10, 1);
+        Assert.Null(direct.SourceDocumentId);
+
+        var imported = AiKnowledgeDocument.Create(1, 2, "导入.txt", "text/plain", 10, 1, 5);
+        Assert.Equal(5, imported.SourceDocumentId);
+
+        Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "零.txt", "text/plain", 10, 1, 0));
+        Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "负.txt", "text/plain", 10, 1, -1));
+    }
+
+    [Fact]
+    public async Task 删除直传文档应清理其独占的OSS文件()
+    {
+        var document = AiKnowledgeDocument.Create(100, 7001, "直传.txt", "text/plain", 10, 1);
+        document.Id = 9001;
+        var repository = Substitute.For<IAiKnowledgeRepository>();
+        repository.GetDocumentAsync(9001, Arg.Any<CancellationToken>()).Returns(document);
+        repository.DeleteDocumentAsync(100, 9001, Arg.Any<CancellationToken>()).Returns(true);
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Documents.IDocumentFileStore>();
+        var handler = new DeleteAiKnowledgeDocumentCommandHandler(repository,
+            Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
+            NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
+
+        Assert.True(await handler.Handle(new DeleteAiKnowledgeDocumentCommand(100, 9001), default));
+        await fileStore.Received(1).DeleteAsync(7001, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 删除文档中心导入的文档不应清理其OSS文件()
+    {
+        var document = AiKnowledgeDocument.Create(100, 7002, "导入.txt", "text/plain", 10, 1, 910);
+        document.Id = 9002;
+        var repository = Substitute.For<IAiKnowledgeRepository>();
+        repository.GetDocumentAsync(9002, Arg.Any<CancellationToken>()).Returns(document);
+        repository.DeleteDocumentAsync(100, 9002, Arg.Any<CancellationToken>()).Returns(true);
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Documents.IDocumentFileStore>();
+        var handler = new DeleteAiKnowledgeDocumentCommandHandler(repository,
+            Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
+            NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
+
+        Assert.True(await handler.Handle(new DeleteAiKnowledgeDocumentCommand(100, 9002), default));
+        await fileStore.DidNotReceive().DeleteAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 更换向量模型前应拒绝仍被有效版本引用的知识库()
     {
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, "old-model", 1);
@@ -62,7 +110,7 @@ public sealed class AiKnowledgeCommandTests
                 [100] = new(100, 0, 1, 0, [], [], [])
             });
         var handler = new UpdateAiKnowledgeCommandHandler(repository, models, references,
-            Substitute.For<IAiKnowledgeAccessGuard>(), TimeProvider.System);
+            Substitute.For<IAiKnowledgeAccessGuard>(), TimeProvider.System, Options.Create(new AiRagOptions()));
         var command = new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
         {
             Id = 100,

@@ -13,6 +13,12 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOptions> options) : IVectorStore
 {
+    /// <summary>F-25：SQL 侧游标分页的批大小（内存占用上界 = topK + BatchSize 行）</summary>
+    internal const int BatchSize = 2000;
+
+    /// <summary>上一次检索实际执行的批次数（测试断言"真的分页了"用）</summary>
+    internal int LastScanBatchCount { get; private set; }
+
     public string Provider => AiVectorStoreOptions.BuiltIn;
 
     public Task EnsureCollectionAsync(AiVectorCollectionSpec collection, CancellationToken ct = default)
@@ -93,6 +99,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
     public async Task<IReadOnlyList<AiVectorMatch>> SearchAsync(string collection, ReadOnlyMemory<float> query,
         int topK, AiVectorFilter filter, CancellationToken ct = default)
     {
+        LastScanBatchCount = 0;
         if (query.Length == 0 || filter.KnowledgeIds.Count == 0 || filter.DocumentIds?.Count == 0)
         {
             return [];
@@ -102,60 +109,118 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
         {
             throw new InvalidOperationException("检索向量不能为零向量");
         }
-        var select = fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeVectorTarget>()
-            .InnerJoin((chunk, document, target) => chunk.DocumentId == document.Id)
-            .InnerJoin((chunk, document, target) => chunk.VectorTargetId == target.Id
-                && target.Id == document.PublishedTargetId)
-            .Where((chunk, document, target) => filter.KnowledgeIds.Contains(chunk.KnowledgeId)
-                && document.Status == AiKnowledgeDocumentStatus.Ready
-                && chunk.IndexGeneration == target.IndexGeneration);
-        if (filter.DocumentIds is { Count: > 0 })
-        {
-            select = select.Where((chunk, document, target) => filter.DocumentIds.Contains(chunk.DocumentId));
-        }
-        var rows = await select.ToListAsync((chunk, document, target) => new
-        {
-            Chunk = chunk,
-            TargetId = target.Id,
-            document.FileName
-        }, ct);
-        var matches = new List<AiVectorMatch>(rows.Count);
-        foreach (var row in rows)
+
+        var limit = Math.Clamp(topK, 1, 100);
+        var expectedLength = query.Length * sizeof(float);
+        // F-25：SQL 侧按 chunk.Id 游标分页 + 只投影打分必需列，进程侧用容量 topK 的最小堆流式丢弃，
+        // 内存占用从 O(全量) 降到 O(topK + BatchSize)。
+        var heap = new PriorityQueue<AiVectorMatch, ScanKey>();
+        long lastId = 0;
+        var batches = 0;
+        while (true)
         {
             ct.ThrowIfCancellationRequested();
-            if (filter.DocumentGenerations is { Count: > 0 }
-                && (!filter.DocumentGenerations.TryGetValue(row.Chunk.DocumentId, out var generation)
-                    || row.Chunk.IndexGeneration != generation))
+            var select = fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeVectorTarget>()
+                .InnerJoin((chunk, document, target) => chunk.DocumentId == document.Id)
+                .InnerJoin((chunk, document, target) => chunk.VectorTargetId == target.Id
+                    && target.Id == document.PublishedTargetId)
+                .Where((chunk, document, target) => filter.KnowledgeIds.Contains(chunk.KnowledgeId)
+                    && document.Status == AiKnowledgeDocumentStatus.Ready
+                    && chunk.IndexGeneration == target.IndexGeneration
+                    && chunk.Id > lastId);
+            if (filter.DocumentIds is { Count: > 0 })
             {
-                continue;
+                select = select.Where((chunk, document, target) => filter.DocumentIds.Contains(chunk.DocumentId));
             }
-            var vector = row.Chunk.Vector;
-            if (vector.Length != query.Length * sizeof(float))
+
+            // 不投影 Content / ParentContent / PrefixText（单行可达数十 KB），只要打分需要的列。
+            var rows = await select
+                .OrderBy((chunk, document, target) => chunk.Id)
+                .Limit(BatchSize)
+                .ToListAsync((chunk, document, target) => new
+                {
+                    ChunkId = chunk.Id,
+                    chunk.KnowledgeId,
+                    chunk.DocumentId,
+                    chunk.IndexGeneration,
+                    chunk.Vector,
+                    TargetId = target.Id
+                }, ct);
+            batches++;
+            if (rows.Count == 0)
             {
-                throw new InvalidOperationException("知识分段向量维度与 Embedding 模型不一致");
+                break;
             }
-            var values = MemoryMarshal.Cast<byte, float>(vector);
-            var dot = 0d;
-            var norm = 0d;
-            for (var i = 0; i < values.Length; i++)
+
+            foreach (var row in rows)
             {
-                dot += values[i] * query.Span[i];
-                norm += (double)values[i] * values[i];
+                if (filter.DocumentGenerations is { Count: > 0 }
+                    && (!filter.DocumentGenerations.TryGetValue(row.DocumentId, out var generation)
+                        || row.IndexGeneration != generation))
+                {
+                    continue;
+                }
+                var vector = row.Vector;
+                if (vector.Length != expectedLength)
+                {
+                    throw new InvalidOperationException("知识分段向量维度与 Embedding 模型不一致");
+                }
+                var values = MemoryMarshal.Cast<byte, float>(vector);
+                var dot = 0d;
+                var norm = 0d;
+                for (var i = 0; i < values.Length; i++)
+                {
+                    dot += values[i] * query.Span[i];
+                    norm += (double)values[i] * values[i];
+                }
+                if (norm == 0)
+                {
+                    continue;
+                }
+
+                var match = new AiVectorMatch(
+                    $"{row.TargetId.ToString(CultureInfo.InvariantCulture)}:{row.ChunkId.ToString(CultureInfo.InvariantCulture)}",
+                    row.KnowledgeId, row.DocumentId, row.ChunkId, dot / (queryNorm * Math.Sqrt(norm)));
+                var key = new ScanKey(match.Score, row.ChunkId);
+                if (heap.Count < limit)
+                {
+                    heap.Enqueue(match, key);
+                }
+                else if (heap.TryPeek(out _, out var worst) && key.CompareTo(worst) > 0)
+                {
+                    heap.Dequeue();
+                    heap.Enqueue(match, key);
+                }
             }
-            if (norm == 0)
+
+            lastId = rows[^1].ChunkId;
+            if (rows.Count < BatchSize)
             {
-                continue;
+                break;
             }
-            matches.Add(new AiVectorMatch(
-                $"{row.TargetId.ToString(CultureInfo.InvariantCulture)}:{row.Chunk.Id.ToString(CultureInfo.InvariantCulture)}",
-                row.Chunk.KnowledgeId, row.Chunk.DocumentId, row.Chunk.Id, dot / (queryNorm * Math.Sqrt(norm))));
         }
-        return matches.OrderByDescending(a => a.Score).ThenBy(a => a.ChunkId).Take(Math.Clamp(topK, 1, 100)).ToArray();
+
+        LastScanBatchCount = batches;
+        return heap.UnorderedItems
+            .Select(item => item.Element)
+            .OrderByDescending(a => a.Score)
+            .ThenBy(a => a.ChunkId)
+            .ToArray();
     }
 
     public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
     {
         await fsql.Select<AiKnowledgeChunk>().Limit(1).CountAsync(ct);
         return true;
+    }
+
+    /// <summary>堆序：分数小者先出堆；分数相同时 ChunkId 大者先出堆——最终留下的即"分数降序、ChunkId 升序"的前 N。</summary>
+    private readonly record struct ScanKey(double Score, long ChunkId) : IComparable<ScanKey>
+    {
+        public int CompareTo(ScanKey other)
+        {
+            var byScore = Score.CompareTo(other.Score);
+            return byScore != 0 ? byScore : other.ChunkId.CompareTo(ChunkId);
+        }
     }
 }

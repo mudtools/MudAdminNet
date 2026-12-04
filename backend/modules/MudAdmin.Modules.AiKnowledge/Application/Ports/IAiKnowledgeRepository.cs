@@ -10,7 +10,12 @@ public interface IAiKnowledgeRepository
     Task<AiKnowledgeEntity?> GetAsync(long id, CancellationToken ct = default);
     Task<bool> ExistsByNameAsync(string name, long? excludeId, CancellationToken ct = default);
     Task AddAsync(AiKnowledgeEntity entity, CancellationToken ct = default);
-    Task<bool> UpdateAsync(AiKnowledgeEntity entity, bool embeddingModelChanged, DateTime nowUtc,
+    /// <summary>
+    /// 更新知识库。<paramref name="requiresReindex"/> 为 true 时把库内全部文档重置为待索引并推进代次：
+    /// 更换 Embedding 模型（既有语义）与修改 F-33 分块数值覆盖都会让已有分段与向量失效，
+    /// 不重建就会出现"新配置只对之后上传的文档生效"的半生效状态。
+    /// </summary>
+    Task<bool> UpdateAsync(AiKnowledgeEntity entity, bool requiresReindex, DateTime nowUtc,
         CancellationToken ct = default);
     Task<bool> DeleteAsync(AiKnowledgeEntity entity, CancellationToken ct = default);
 
@@ -45,7 +50,7 @@ public interface IAiKnowledgeRepository
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc, CancellationToken ct = default);
 
-    /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId == 0）；文档中心导入的文件不在此列。</summary>
+    /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
     Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
 
     Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
@@ -93,7 +98,8 @@ public sealed record AiKnowledgeCitationRow(
     int EndPosition,
     string? Heading,
     int? Page,
-    string? ParentContent);
+    string? ParentContent,
+    string PrefixText = "");
 
 public sealed record AiKnowledgeKeywordChunk(
     long ChunkId,

@@ -100,6 +100,48 @@ public sealed class AiRagOptions
     /// <summary>语义分块断点分位（0~1）：相邻句相似度低于该分位处切块；越小块越大。默认 0.25。</summary>
     public double SemanticBreakpointPercentile { get; set; } = 0.25;
 
+    /// <summary>语义分块是否强制在结构化片段（section）边界断块，避免跨章节合并丢失标题与页码。</summary>
+    public bool SemanticCrossSectionBreak { get; set; } = true;
+
+    /// <summary>
+    /// 块坐标契约自检开关：开启时每次分块后逐块校验坐标不变量（F-24），违反即索引失败；
+    /// 关闭仅用于排障。
+    /// </summary>
+    public bool ChunkCoordinateStrict { get; set; } = true;
+
+    /// <summary>多轮查询改写（F-21）总开关：关闭后检索直接使用用户原文。</summary>
+    public bool QueryCondenseEnabled { get; set; } = true;
+
+    /// <summary>参与改写的最近历史轮数（1~10）。</summary>
+    public int QueryCondenseMaxHistoryTurns { get; set; } = 3;
+
+    /// <summary>改写输出字符上限；超出截断。</summary>
+    public int QueryCondenseMaxOutputChars { get; set; } = 200;
+
+    /// <summary>改写调用的独立超时（秒）；超时降级为原问题。</summary>
+    public int QueryCondenseTimeoutSeconds { get; set; } = 3;
+
+    /// <summary>Multi-Query 查询扩展（F-29）总开关；默认关闭（成本放大，需评测证明收益）。</summary>
+    public bool QueryExpandEnabled { get; set; }
+
+    /// <summary>查询扩展最多产出的变体数（不含原查询）。</summary>
+    public int QueryExpandMaxVariants { get; set; } = 3;
+
+    /// <summary>查询扩展调用的独立超时（秒）；超时降级为单查询。</summary>
+    public int QueryExpandTimeoutSeconds { get; set; } = 3;
+
+    /// <summary>Embedding 结果缓存（F-28）总开关；Redis 不可用时自动降级为不缓存。</summary>
+    public bool EmbeddingCacheEnabled { get; set; } = true;
+
+    /// <summary>Embedding 缓存 TTL（秒）。</summary>
+    public int EmbeddingCacheTtlSeconds { get; set; } = 3600;
+
+    /// <summary>向量写入瞬时错误的最大尝试次数（F-27；0 表示不重试）。</summary>
+    public int VectorSyncMaxRetries { get; set; } = 3;
+
+    /// <summary>向量写入重试的基础退避（毫秒）；按 1/4/16 倍递增并带抖动。</summary>
+    public int VectorSyncRetryBaseMs { get; set; } = 200;
+
     /// <summary>PgVector 是否创建 HNSW 稠密向量索引。</summary>
     public bool PgVectorEnableHnsw { get; set; } = true;
 
@@ -185,6 +227,12 @@ public sealed class AiVectorStoreOptions
     public string PgVectorConnectionString { get; set; } = "";
     public string QdrantEndpoint { get; set; } = "";
     public string QdrantApiKey { get; set; } = "";
+
+    /// <summary>
+    /// BuiltIn（进程内余弦）后端单知识库的分段数硬上限；0 表示不限制。
+    /// <para>BuiltIn 定位为小规模零依赖兜底，超过上限时索引直接失败并给出切换指引。</para>
+    /// </summary>
+    public int BuiltInMaxChunks { get; set; } = 5000;
 
     public string? GetValidationError()
     {
