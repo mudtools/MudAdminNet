@@ -15,7 +15,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { useAppConfig } from '@/hooks';
+import { appConfig } from '@/hooks';
 import { $t } from '@/locales';
 import { useAccessStore } from '@/stores';
 import { downloadByUrl } from '@/utils/file/download';
@@ -135,10 +135,7 @@ const gridEvents: VxeGridListeners = {
 //   }
 // }
 
-const { apiURL, clientId } = useAppConfig(
-  import.meta.env,
-  import.meta.env.PROD,
-);
+const { apiURL, clientId } = appConfig;
 const accessStore = useAccessStore();
 
 /**
@@ -216,7 +213,7 @@ function isPdfFile(ext: string) {
  * @param url 文件地址
  */
 function pdfPreview(url: string) {
-  window.open(url);
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 function handleSearchSubmit(data: Record<string, any>) {

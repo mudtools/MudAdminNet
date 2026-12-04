@@ -1,22 +1,6 @@
-import { runtime } from '@/runtime';
+import type { UserInfoResponse } from '@mud/contracts';
 
-export interface BizUser {
-  avatar?: number | string;
-  avatarUrl?: string;
-  createTime?: string;
-  deptId?: string;
-  deptName?: string;
-  email?: string;
-  gender?: string;
-  loginDate?: string;
-  managerName?: string;
-  nickName: string;
-  phoneNumber?: string;
-  realName?: string;
-  roles?: { roleName: string }[];
-  userId: string;
-  userName: string;
-}
+import { runtime } from '@/runtime';
 
 export interface ProfileUser {
   avatarUrl?: string;
@@ -34,12 +18,6 @@ export interface UserProfile {
   postGroup?: string;
   roleGroup?: string;
   user?: ProfileUser;
-}
-
-export interface UserInfoResponse {
-  permissions?: string[];
-  roles?: string[];
-  user?: BizUser;
 }
 
 export function getUserInfo() {

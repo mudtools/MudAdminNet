@@ -1,6 +1,10 @@
 import type { RouteMenu } from '@mud/contracts';
 
-import { isMappedComponent, mapWorkspaceEntries } from '@/workspace/entries';
+import {
+  isMappedComponent,
+  mapWorkspaceEntries,
+  resolveMobileDeepLinkPath,
+} from '@/workspace/entries';
 import { describe, expect, it, vi } from 'vitest';
 
 function menu(partial: Partial<RouteMenu> & { path: string }): RouteMenu {
@@ -170,5 +174,38 @@ describe('APP 首页入口目录', () => {
 
   it('授权为空时不产生任何入口', () => {
     expect(mapWorkspaceEntries([])).toEqual([]);
+  });
+});
+
+describe('APP 深链白名单（与入口表同源）', () => {
+  it('PC 菜单路径别名解析到入口表登记的 APP 页面', () => {
+    expect(resolveMobileDeepLinkPath('/workflow/task/taskWaiting')).toBe(
+      '/tasks/wait',
+    );
+    expect(resolveMobileDeepLinkPath('/workflow/task/taskFinish')).toBe(
+      '/tasks/done',
+    );
+    expect(resolveMobileDeepLinkPath('/ai/dialog/index')).toBe('/ai');
+  });
+
+  it('入口表登记的页面路径本身可直达，任务页含详情段', () => {
+    expect(resolveMobileDeepLinkPath('/ai')).toBe('/ai');
+    expect(resolveMobileDeepLinkPath('/start')).toBe('/start');
+    expect(resolveMobileDeepLinkPath('/tasks/wait')).toBe('/tasks/wait');
+    expect(resolveMobileDeepLinkPath('/tasks/wait/1761400000000000001')).toBe(
+      '/tasks/wait/1761400000000000001',
+    );
+    expect(resolveMobileDeepLinkPath('/messages')).toBe('/messages');
+  });
+
+  it('未登记深链的入口页与 PC 路由一律拒绝', () => {
+    // 文档/知识库只能从首页宫格进入（推送不会产生这两个 PC 路径）
+    expect(resolveMobileDeepLinkPath('/documents')).toBeUndefined();
+    expect(resolveMobileDeepLinkPath('/knowledge')).toBeUndefined();
+    expect(
+      resolveMobileDeepLinkPath('/workflow/task/myDocument'),
+    ).toBeUndefined();
+    expect(resolveMobileDeepLinkPath('/system/user')).toBeUndefined();
+    expect(resolveMobileDeepLinkPath('/tasks/unknown')).toBeUndefined();
   });
 });

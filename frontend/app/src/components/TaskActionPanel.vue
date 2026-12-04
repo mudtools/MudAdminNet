@@ -305,8 +305,8 @@ function isWriteRetrySafe(reason: unknown) {
   z-index: 5;
   box-sizing: border-box;
   padding: 10px 12px 14px;
-  background: #fff;
-  border-top: 1px solid #eee;
+  background: var(--mud-color-surface);
+  border-top: 1px solid var(--mud-color-border);
 }
 
 .buttons {
@@ -354,7 +354,7 @@ function isWriteRetrySafe(reason: unknown) {
   padding: 0 12px;
   margin-top: 8px;
   font-size: 14px;
-  background: #f7f8fa;
+  background: var(--mud-color-background);
   border: 1px solid transparent;
   border-radius: 8px;
 }
@@ -365,7 +365,7 @@ function isWriteRetrySafe(reason: unknown) {
 }
 
 .target.selected {
-  background: #edf5ff;
+  background: var(--mud-color-primary-soft);
   border-color: var(--van-primary-color);
 }
 

@@ -8,7 +8,6 @@ import type { FlowExecuteVo } from '@/api/workflow/designer/model';
 import type { FlowInfoResponse } from '@/api/workflow/instance/model';
 import type { WorkflowListItem } from '@/api/workflow/task/model';
 
-import type { FlowComponentsMapMapKey } from '../register';
 import type { OnlineFormHandle } from './type';
 
 import { computed } from 'vue';
@@ -46,7 +45,7 @@ const formComponent = computed(() => {
     return undefined;
   }
   const key = props.task.formPath;
-  return key ? flowComponentsMap[key as FlowComponentsMapMapKey] : undefined;
+  return key ? flowComponentsMap.get(key) : undefined;
 });
 
 /** 实例变量中的 formData 统一转为对象 */

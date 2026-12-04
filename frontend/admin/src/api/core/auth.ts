@@ -4,12 +4,12 @@ import type {
   AuthLoginResult,
 } from '@mud/core';
 
-import { useAppConfig } from '@/hooks';
+import { APP_VERSION, appConfig } from '@/hooks';
 import { runtime } from '@/runtime';
 import { createAuthEntryApi } from '@mud/core';
-import { CLIENT_IDS } from '@mud/foundation';
+import { CLIENT_IDS, resolveDeviceId } from '@mud/foundation';
 
-const { clientId } = useAppConfig(import.meta.env, import.meta.env.PROD);
+const { clientId } = appConfig;
 const entryApi = createAuthEntryApi(runtime.http);
 
 export type { AuthEntryConfig, AuthEntryTicket, AuthLoginResult };
@@ -90,20 +90,7 @@ export namespace AuthApi {
 }
 
 function getClientDeviceId(client: string) {
-  const key = `mud:${client}:device-id`;
-  const cached = localStorage.getItem(key);
-  if (cached) {
-    return cached;
-  }
-  const suffix =
-    typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-          byte.toString(16).padStart(2, '0'),
-        ).join('');
-  const value = `pc-${suffix}`;
-  localStorage.setItem(key, value);
-  return value;
+  return resolveDeviceId(localStorage, client);
 }
 
 function getLoginDeviceId() {
@@ -119,8 +106,7 @@ export async function loginApi(data: AuthApi.LoginParams) {
     {
       ...data,
       clientId,
-      clientVersion:
-        data.clientVersion ?? (import.meta.env.VITE_APP_VERSION || '1.0.0'),
+      clientVersion: data.clientVersion ?? APP_VERSION,
       deviceId: data.deviceId ?? getLoginDeviceId(),
       deviceType: data.deviceType ?? 'pc',
     },
@@ -158,7 +144,7 @@ export function authEntryExchange(data: {
 
 export function issueBizEntryTicket() {
   return authEntryTicket({
-    clientVersion: import.meta.env.VITE_APP_VERSION || '1.0.0',
+    clientVersion: APP_VERSION,
     deviceId: getClientDeviceId(CLIENT_IDS.biz),
     targetClientId: CLIENT_IDS.biz,
   });

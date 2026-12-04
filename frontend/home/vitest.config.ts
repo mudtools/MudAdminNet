@@ -23,6 +23,14 @@ export default defineConfig({
   test: {
     css: true,
     environment: 'happy-dom',
+    environmentOptions: {
+      happyDOM: {
+        settings: {
+          // 与 admin/app 同款：happy-dom v20+ 默认禁用脚本执行，测试里按成功处理
+          handleDisabledFileLoadingAsSuccess: true,
+        },
+      },
+    },
     exclude: [
       ...configDefaults.exclude,
       '**/e2e/**',

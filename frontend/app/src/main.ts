@@ -11,22 +11,27 @@ import { registerNativePush } from '@/native/push';
 import { createAppProviders } from '@/providers';
 import { router } from '@/router';
 import { installRouterGuards } from '@/router/guards';
-import { createBrowserStorage, createMobileRuntime } from '@/runtime';
+import {
+  createBrowserStorage,
+  createMobileRuntime,
+  loadRuntimeMessages,
+} from '@/runtime';
 import { createMobileProjectionResolver } from '@/services/mobile-projection';
 import { createPushSync } from '@/services/push-sync';
 import { createRuntimeProjectionGateway } from '@/services/runtime-gateway';
 import { createSessionController } from '@/session/controller';
 import { createAppEventBus } from '@/utils/event-bus';
 import { safeRedirect } from '@/utils/route';
+import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Network } from '@capacitor/network';
+import { createPlatformErrorHandler } from '@mud/core';
 import { brandTokens } from '@mud/styles/theme';
 import { createPinia } from 'pinia';
 
 import '@mud/styles/tokens.css';
 import '@mud/styles/mobile.css';
 import 'vant/lib/index.css';
-import '@mud/mobile-ui/styles.css';
 
 document
   .querySelector('meta[name="theme-color"]')
@@ -81,6 +86,7 @@ let nativePush: Awaited<ReturnType<typeof registerNativePush>> | undefined;
 let nativePushQueue = Promise.resolve();
 let destroyed = false;
 let pushTokenReportsEnabled = true;
+let appStateHandle: undefined | { remove: () => Promise<void> | void };
 
 async function disposeNativePush() {
   const current = nativePush;
@@ -157,6 +163,25 @@ const session = createSessionController({
 const gateway = createRuntimeProjectionGateway(api, runtime.http);
 const projection = createMobileProjectionResolver(gateway);
 
+// 平台级错误码（维护 / 会话撤销 / 版本过低 / 域不匹配 / 入口无权限）：
+// 映射只在 @mud/core 维护；本端只提供「解绑推送 + 清会话 + 跳转」的具体动作
+runtime.setPlatformErrorHandler?.(
+  createPlatformErrorHandler({
+    forbidden: () => {
+      void router.replace({ name: 'forbidden' });
+    },
+    notify: (message) => showToast({ message, type: 'fail' }),
+    signOut: async (notice) => {
+      await cleanupNativePush();
+      session.expireSession();
+      await router.replace({
+        name: notice === 'expired' ? 'session-expired' : 'login',
+        query: notice === 'expired' ? {} : { notice },
+      });
+    },
+  }),
+);
+
 runtime.setUnauthorizedHandler(async () => {
   // access token 过期先尝试 refresh（服务端一次性轮换）；成功后重载当前页面重放数据请求。
   if (await session.refresh()) {
@@ -226,11 +251,31 @@ function stopLocalConnections() {
   runtime.sse.stopListening();
 }
 
+/**
+ * 回到前台后的实时通道恢复。
+ *
+ * 移动端被系统挂起时 SSE 会被静默断开（浏览器不会触发 error），用户回到前台
+ * 看到的还是「已连接」的假象；这里统一重连并重拉未读，避免必须手动刷新。
+ */
+function resumeRealtime() {
+  if (destroyed || !session.authenticated || !network.online) return;
+  pushSync.start();
+  void pushSync.retryPushToken();
+  eventBus.emit('messages:changed', undefined);
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') resumeRealtime();
+}
+
 async function destroy() {
   if (destroyed) return;
   destroyed = true;
   pushTokenReportsEnabled = false;
   window.removeEventListener('pagehide', stopLocalConnections);
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
+  await appStateHandle?.remove();
+  appStateHandle = undefined;
   removeGuard();
   removePushAction();
   removePushRetry();
@@ -245,8 +290,19 @@ async function destroy() {
 }
 
 async function start() {
+  // 共享语言包需在挂载前就位：runtime 的 translate 是同步查表
+  await loadRuntimeMessages();
   await network.start();
   window.addEventListener('pagehide', stopLocalConnections);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  if (native) {
+    appStateHandle = await CapacitorApp.addListener(
+      'appStateChange',
+      ({ isActive }) => {
+        if (isActive) resumeRealtime();
+      },
+    );
+  }
   if (session.authenticated) pushSync.start();
   syncNativePush(session.authenticated);
   await router.isReady();

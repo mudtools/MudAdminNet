@@ -43,10 +43,23 @@ export function resolveAppConfig(
     apiBaseUrl,
     clientVersion,
     enableEncryption: env.VITE_API_ENCRYPT === 'true',
-    namespace: createAppNamespace('mud-app', clientVersion, environment),
+    namespace: createAppNamespace(
+      requireNamespaceBase(env),
+      clientVersion,
+      environment,
+    ),
     publicKey: env.VITE_RSA_PUBLIC_KEY || '',
     sseEnabled: env.VITE_SSE_ENABLED !== 'false',
   };
+}
+
+/** 命名空间基名只从 env 读取（`app/.env` 的 `VITE_APP_NAMESPACE`），不在 TS 里内联同值常量 */
+function requireNamespaceBase(env: ImportMetaEnv) {
+  const base = env.VITE_APP_NAMESPACE?.trim();
+  if (!base) {
+    throw new Error('缺少 VITE_APP_NAMESPACE：APP 端无法确定存储命名空间。');
+  }
+  return base;
 }
 
 /**

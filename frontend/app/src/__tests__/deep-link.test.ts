@@ -4,6 +4,10 @@ import { mobileDeepLink } from '@/native/deep-link';
 import { openMobileDeepLink } from '@/native/lifecycle';
 import { describe, expect, it, vi } from 'vitest';
 
+const mocks = vi.hoisted(() => ({ showToast: vi.fn() }));
+
+vi.mock('@/adapters/mobile-ui', () => ({ showToast: mocks.showToast }));
+
 function createRouter() {
   const router = {
     push: vi.fn(),
@@ -59,12 +63,26 @@ describe('移动端深链', () => {
     expect(calls.replace).not.toHaveBeenCalled();
   });
 
-  it('无效深链进入 404 而不是逃逸到 PC 页面', () => {
+  it('无效深链只提示并停留当前页，不顶掉页面', () => {
     const { router, calls } = createRouter();
 
     openMobileDeepLink(router, '/admin');
 
-    expect(calls.replace).toHaveBeenCalledWith({ name: 'not-found' });
     expect(calls.push).not.toHaveBeenCalled();
+    expect(calls.replace).not.toHaveBeenCalled();
+    expect(mocks.showToast).toHaveBeenCalledWith(
+      '该链接在当前端不可打开，请从工作台进入。',
+    );
+  });
+
+  it('目标路由未注册时同样提示并停留', () => {
+    const { router, calls } = createRouter();
+    calls.resolve.mockReturnValue({ matched: [] });
+
+    openMobileDeepLink(router, '/messages');
+
+    expect(calls.push).not.toHaveBeenCalled();
+    expect(calls.replace).not.toHaveBeenCalled();
+    expect(mocks.showToast).toHaveBeenCalledTimes(1);
   });
 });

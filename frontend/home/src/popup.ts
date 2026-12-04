@@ -2,6 +2,8 @@ import type { RuntimeMessage } from '@mud/contracts/http';
 
 import { message, Modal, notification } from 'antdv-next';
 
+import { $t } from './locales';
+
 export function showRuntimeErrorMessage(content: string) {
   Modal.error({ centered: true, content, title: '提示' });
 }
@@ -11,7 +13,12 @@ export function showRuntimeMessage({
   mode,
   type,
 }: RuntimeMessage) {
-  const title = type === 'error' ? '操作失败' : '操作成功';
+  // 文案来自共享语言包（packages/foundation/src/i18n/langs/zh-CN/ui.json），不在端侧复制
+  const title = $t(
+    type === 'error'
+      ? 'ui.actionMessage.operationFailed'
+      : 'ui.actionMessage.operationSuccess',
+  );
   if (mode === 'modal') {
     Modal[type]({ centered: true, content, title });
     return;

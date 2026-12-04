@@ -200,7 +200,7 @@
     ["cva\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]"]
   ],
 
-  "i18n-ally.localesPaths": ["../../packages/ui/src/locales/langs"],
+  "i18n-ally.localesPaths": ["../../packages/foundation/src/i18n/langs"],
   "i18n-ally.pathMatcher": "{locale}/{namespace}.{ext}",
   "i18n-ally.enabledParsers": ["json"],
   "i18n-ally.sourceLanguage": "en",

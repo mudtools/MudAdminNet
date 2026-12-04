@@ -85,12 +85,12 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 ### 前端
 
-前端 workspace 包含三个应用与九个共享包：
+前端 workspace 包含三个应用与十个共享包：
 
 - `@mud/admin-web`：管理端，基于 [bell-plus](https://gitee.com/dapppp/bell-plus) 演进，面向系统管理员。
 - `@mud/biz-web`：业务工作台，复用 PC 共享 UI、工作流与 runtime。
 - `@mud/mobile-app`：移动端，使用 Vant + Capacitor，同时构建 H5 与原生资源。
-- `@mud/contracts`、`@mud/core`、`@mud/foundation`、`@mud/stores`、`@mud/styles`、`@mud/ui`、`@mud/shell`、`@mud/workflow`、`@mud/mobile-ui`：契约、HTTP/SSE/会话、加密、状态、样式、UI、布局、工作流与移动 UI。
+- `@mud/contracts`、`@mud/core`、`@mud/foundation`、`@mud/stores`、`@mud/styles`、`@mud/ui`、`@mud/shell`、`@mud/workflow`、`@mud/ai`、`@mud/documents`：契约、HTTP/SSE/会话、加密与 i18n 数据、状态、样式、UI、布局、工作流、AI 与文档共享能力。
 
 bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，许可证 MIT。
 详见 [frontend/admin/README.md](frontend/admin/README.md) 的「上游与致谢」。
@@ -144,7 +144,7 @@ mudadmin/
 │   ├── admin/                        # 管理端 @mud/admin-web（bell-plus / Vben 5.7 演进）
 │   ├── home/                         # 业务工作台 @mud/biz-web
 │   ├── app/                          # 移动端 @mud/mobile-app（Vant + Capacitor）
-│   ├── packages/                     # contracts / core / foundation / stores / styles / ui / shell / workflow / mobile-ui
+│   ├── packages/                     # contracts / core / foundation / stores / styles / ui / shell / workflow
 │   ├── internal/                     # workspace 内部 ESLint / Stylelint / TypeScript / Vite 配置
 │   └── scripts/                      # 根 lint、测试、边界检查、产物检查与部署脚本
 ├── db/quartz/                        # Quartz 多方言建表脚本（QRTZ_mysql/oracle/postgres/sqlite/sqlserver）

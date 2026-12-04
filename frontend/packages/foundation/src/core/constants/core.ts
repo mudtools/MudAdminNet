@@ -52,6 +52,11 @@ export const ALL_PERMISSION_CODE = '*:*:*';
 export const ADMIN_ROLE_KEY = 'admin';
 
 /**
+ * 请求超时（毫秒）：三端与 `@mud/core` 的默认值共用同一常量。
+ */
+export const DEFAULT_REQUEST_TIMEOUT = 10_000;
+
+/**
  * 默认客户端ID（管理端，内置受保护，不可删除/停用）
  */
 export const DEFAULT_CLIENT_ID = 'mud-admin-2026';

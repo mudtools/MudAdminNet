@@ -15,8 +15,6 @@ import type {
 } from '@/api/workflow/instance/model';
 import type { DescriptionsProps } from 'antdv-next';
 
-import type { FlowComponentsMapMapKey } from '../register';
-
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
@@ -95,7 +93,7 @@ const formComponent = computed(() => {
     return undefined;
   }
   const key = task.value?.formPath;
-  return key ? flowComponentsMap[key as FlowComponentsMapMapKey] : undefined;
+  return key ? flowComponentsMap.get(key) : undefined;
 });
 
 const businessRoute = computed(() =>

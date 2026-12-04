@@ -1,5 +1,6 @@
 import { ImpossibleReturn401Exception } from '@mud/contracts/http';
 import { createRuntime } from '@mud/core';
+import { DEFAULT_REQUEST_TIMEOUT } from '@mud/foundation';
 
 import {
   BIZ_API_BASE_URL,
@@ -7,6 +8,7 @@ import {
   BIZ_CLIENT_ID,
   BIZ_ENABLE_ENCRYPT,
   BIZ_NAMESPACE,
+  BIZ_RSA_PUBLIC_KEY,
   BIZ_SSE_ENABLE,
 } from './config';
 import { preferences } from './core/preferences';
@@ -20,7 +22,7 @@ export const runtime = createRuntime({
   clientVersion: BIZ_APP_VERSION,
   encryption: {
     enabled: BIZ_ENABLE_ENCRYPT,
-    publicKey: import.meta.env.VITE_BIZ_RSA_PUBLIC_KEY ?? '',
+    publicKey: BIZ_RSA_PUBLIC_KEY,
   },
   getLocale: () => preferences.app.locale,
   namespace: BIZ_NAMESPACE,
@@ -29,7 +31,7 @@ export const runtime = createRuntime({
       showRuntimeErrorMessage('logout 接口返回 401，请检查后端认证配置。');
     }
   },
-  requestTimeout: 10_000,
+  requestTimeout: DEFAULT_REQUEST_TIMEOUT,
   showMessage: showRuntimeMessage,
   sse: {
     enabled: BIZ_SSE_ENABLE,

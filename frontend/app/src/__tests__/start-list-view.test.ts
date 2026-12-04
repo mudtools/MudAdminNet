@@ -171,13 +171,13 @@ describe('APP 发起流程列表', () => {
     expect(root.textContent).toContain('暂无可发起的流程');
   });
 
-  it('加载失败时展示错误原因', async () => {
+  it('加载失败时展示可读错误文案，不直接暴露原始异常', async () => {
     mocks.startable.mockRejectedValueOnce(new Error('服务不可用'));
     const root = mountView();
     await flush();
 
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-      '服务不可用',
-    );
+    const alert = root.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alert).toContain('操作失败，请稍后重试。');
+    expect(alert).not.toContain('服务不可用');
   });
 });

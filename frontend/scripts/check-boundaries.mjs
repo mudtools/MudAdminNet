@@ -2,9 +2,12 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
+
 const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceExtensions = new Set(['.js', '.mjs', '.ts', '.tsx', '.vue']);
 const mobileAppName = '@mud/mobile-app';
+const mobileAppDirectory = 'app';
 const pcPackages = new Set([
   '@antdv-next/icons',
   '@antdv-next/x-markdown',
@@ -15,6 +18,65 @@ const pcPackages = new Set([
   '@mud/workflow/views',
   'antdv-next',
 ]);
+
+/** 方案 D3：app 端禁用 Tailwind 原子类，改语义类 + `--mud-*` token。 */
+const atomicUtilityNames = new Set([
+  'absolute',
+  'antialiased',
+  'block',
+  'capitalize',
+  'contents',
+  'fixed',
+  'flex',
+  'grid',
+  'hidden',
+  'inline',
+  'inline-block',
+  'inline-flex',
+  'italic',
+  'lowercase',
+  'relative',
+  'static',
+  'sticky',
+  'truncate',
+  'underline',
+  'uppercase',
+]);
+const atomicUtilityPatterns = [
+  /^(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap-x|gap-y|space-x|space-y)-(?:\d+(?:\.\d+)?|px|auto|full|screen)$/,
+  /^(?:w|h|min-w|max-w|min-h|max-h)-(?:\d+(?:\.\d+)?|px|full|screen|auto|fit|min|max)$/,
+  /^text-(?:xs|sm|base|lg|\dxl)$/,
+  /^font-(?:thin|light|normal|medium|semibold|bold|extrabold|black)$/,
+  /^rounded(?:-(?:none|sm|md|lg|xl|\dxl|full))?$/,
+  /^border(?:-(?:\d+|t|b|l|r|x|y|white|black|transparent))?$/,
+  /^bg-(?:white|black|transparent|current|(?:gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})$/,
+  /^(?:items|justify|self|content|place-items|place-content)-(?:start|end|center|between|around|evenly|stretch|baseline)$/,
+  /^(?:flex|grid)-(?:row|col|wrap|nowrap|reverse)$/,
+  /^z-(?:\d+|auto)$/,
+  /^opacity-(?:\d+|50)$/,
+  /^(?:overflow|whitespace|break)-(?:hidden|auto|scroll|visible|nowrap|pre|normal|words|all)$/,
+  /^cursor-(?:pointer|default|not-allowed|wait|text|move)$/,
+  /^(?:top|right|bottom|left|inset)-(?:\d+|full|auto)$/,
+  /^(?:col|row)-(?:span-)?\d+$/,
+  /^shadow(?:-(?:sm|md|lg|xl|\dxl|none|inner))?$/,
+  /^leading-(?:\d+|none|tight|snug|normal|relaxed|loose)$/,
+];
+
+/** 共享包禁止出现的业务硬编码：角色码与路由字面量。 */
+const businessLiteralRules = [
+  { label: '角色码 superadmin', pattern: /['"]superadmin['"]/g },
+  { label: '权限码 *:*:*', pattern: /['"]\*:\*:\*['"]/g },
+  {
+    label: '角色码 admin',
+    // 'admin' 同时也是平台标识，只在角色/权限语境下判定。
+    pattern:
+      /\b(?:role|roles|roleKey|hasRole|authority|authorities|permission|permissions|isAdmin|superAdmin)\b[^\n]*?['"]admin['"]|['"]admin['"][^\n]*?\b(?:role|roles|roleKey|hasRole|permission|permissions)\b/g,
+  },
+  {
+    label: '业务路由字面量',
+    pattern: /['"]\/(?:workflow|system|document)(?:\/[\w\-./[\]]*)?['"]/g,
+  },
+];
 
 function walk(directory) {
   if (!existsSync(directory)) return [];
@@ -49,7 +111,203 @@ function importsOf(text) {
   return imports;
 }
 
-export function checkBoundaries(root = defaultRoot) {
+function isAtomicUtility(token) {
+  return (
+    atomicUtilityNames.has(token) ||
+    atomicUtilityPatterns.some((pattern) => pattern.test(token))
+  );
+}
+
+function lineAt(text, index) {
+  return text.slice(0, index).split('\n').length;
+}
+
+/** 扫描 `<style>` 块里的类选择器；`.shortcut-grid` 这类语义类不命中。 */
+function styleClassNames(text) {
+  const results = [];
+  for (const match of text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+    const body = match[1].replaceAll(/\/\*[\s\S]*?\*\//g, '');
+    const offset = match.index + match[0].indexOf(body);
+    for (const selector of body.matchAll(/\.([A-Za-z][\w-]*)/g)) {
+      if (!isAtomicUtility(selector[1])) continue;
+      results.push({ index: offset + selector.index, name: selector[1] });
+    }
+  }
+  return results;
+}
+
+/** 扫描 class / :class 属性值里的类名。 */
+function attributeClassNames(text) {
+  const results = [];
+  for (const match of text.matchAll(
+    /(?:^|[\s>])(?::|v-bind:)?class\s*=\s*("([^"]*)"|'([^']*)')/g,
+  )) {
+    const bound = /^\s*(?::|v-bind:)/.test(match[0]);
+    const quoted = match[2] ?? match[3] ?? '';
+    const literals = bound
+      ? [...quoted.matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)].map(
+          (literal) => literal[1] ?? literal[2] ?? literal[3] ?? '',
+        )
+      : [quoted];
+    for (const literal of literals) {
+      for (const token of literal.split(/\s+/)) {
+        if (token && isAtomicUtility(token))
+          results.push({ index: match.index, name: token });
+      }
+    }
+  }
+  return results;
+}
+
+function checkApplicationAtomicClasses(root, report) {
+  const appSource = resolve(root, mobileAppDirectory, 'src');
+  for (const file of walk(appSource).filter((entry) =>
+    entry.endsWith('.vue'),
+  )) {
+    const text = readFileSync(file, 'utf8');
+    const hits = [...attributeClassNames(text), ...styleClassNames(text)];
+    for (const hit of hits) {
+      report(
+        file,
+        lineAt(text, hit.index),
+        `app 端禁止 Tailwind 原子类（D3），请改成语义类 + --mud-* token：${hit.name}`,
+      );
+    }
+  }
+}
+
+function checkSharedBusinessLiterals(root, report) {
+  for (const file of walk(resolve(root, 'packages')).filter((entry) =>
+    sourceExtensions.has(extname(entry)),
+  )) {
+    if (file.endsWith('.d.ts') || file.includes(`${sep}__tests__${sep}`))
+      continue;
+    // 常量定义处与 HTTP 端点模块允许承载业务字面量。
+    if (
+      file.includes(`${sep}src${sep}api${sep}`) ||
+      file.endsWith(`${sep}api.ts`)
+    )
+      continue;
+    if (file.includes(`${sep}constants${sep}`)) continue;
+    if (file.startsWith(`${resolve(root, 'packages/workflow/src/core')}${sep}`))
+      continue;
+    const text = readFileSync(file, 'utf8');
+    for (const rule of businessLiteralRules) {
+      for (const match of text.matchAll(rule.pattern)) {
+        report(
+          file,
+          lineAt(text, match.index),
+          `共享包禁止硬编码${rule.label}，请改用 @mud/foundation 常量或路由表：${match[0].trim()}`,
+        );
+      }
+    }
+  }
+}
+
+function ownerOfFile(root, file) {
+  for (const name of ['admin', 'home', 'app'])
+    if (file.startsWith(`${resolve(root, name)}${sep}`)) return name;
+  return 'packages';
+}
+
+/** 收集共享包对外（barrel 可达）的值导出符号。 */
+function sharedValueExports(root) {
+  const barrelTextByPackage = new Map();
+  const packageFiles = walk(resolve(root, 'packages'));
+  for (const file of packageFiles) {
+    if (!sourceExtensions.has(extname(file)) || file.endsWith('.d.ts'))
+      continue;
+    if (!file.includes(`${sep}src${sep}`) || !file.endsWith(`${sep}index.ts`))
+      continue;
+    const packageName = relative(resolve(root, 'packages'), file).split(sep)[0];
+    barrelTextByPackage.set(
+      packageName,
+      (barrelTextByPackage.get(packageName) ?? '') + readFileSync(file, 'utf8'),
+    );
+  }
+  const exports = [];
+  for (const file of packageFiles) {
+    if (!sourceExtensions.has(extname(file)) || file.endsWith('.d.ts'))
+      continue;
+    if (!file.includes(`${sep}src${sep}`)) continue;
+    if (file.endsWith(`${sep}index.ts`)) continue;
+    if (file.includes(`${sep}__tests__${sep}`)) continue;
+    const packageName = relative(resolve(root, 'packages'), file).split(sep)[0];
+    const barrelText = barrelTextByPackage.get(packageName) ?? '';
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(file, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    for (const statement of source.statements) {
+      const modifiers = ts.canHaveModifiers(statement)
+        ? ts.getModifiers(statement)
+        : undefined;
+      if (!modifiers?.some((item) => item.kind === ts.SyntaxKind.ExportKeyword))
+        continue;
+      const names = [];
+      if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations)
+          if (ts.isIdentifier(declaration.name))
+            names.push(declaration.name.text);
+      } else if (
+        (ts.isFunctionDeclaration(statement) ||
+          ts.isClassDeclaration(statement) ||
+          ts.isEnumDeclaration(statement)) &&
+        statement.name
+      ) {
+        names.push(statement.name.text);
+      }
+      for (const name of names)
+        if (barrelText.includes(name)) exports.push({ file, name });
+    }
+  }
+  return exports;
+}
+
+/** 共享包导出只在单端被引用：给出 warning（--strict-exports 才失败）。 */
+function exclusiveExportWarnings(root) {
+  const exports = sharedValueExports(root);
+  if (exports.length === 0) return [];
+  const interesting = new Set(exports.map((item) => item.name));
+  const ownersByName = new Map();
+  const corpusFiles = [
+    ...walk(resolve(root, 'packages')),
+    ...['admin', 'home', 'app'].flatMap((name) => walk(resolve(root, name))),
+  ].filter(
+    (file) =>
+      sourceExtensions.has(extname(file)) &&
+      !file.includes(`${sep}node_modules${sep}`) &&
+      !file.includes(`${sep}__tests__${sep}`),
+  );
+  for (const file of corpusFiles) {
+    const owner = ownerOfFile(root, file);
+    for (const match of readFileSync(file, 'utf8').matchAll(
+      /[A-Za-z_$][\w$]*/g,
+    )) {
+      if (!interesting.has(match[0])) continue;
+      const owners = ownersByName.get(match[0]) ?? new Set();
+      owners.add(owner);
+      ownersByName.set(match[0], owners);
+    }
+  }
+  const warnings = [];
+  for (const { file, name } of exports) {
+    const owners = [...(ownersByName.get(name) ?? [])].filter(
+      (owner) => owner !== 'packages',
+    );
+    if (owners.length !== 1) continue;
+    warnings.push(
+      `共享包导出仅被 ${owners[0]} 引用：${relative(root, file)} ${name}`,
+    );
+  }
+  return warnings;
+}
+
+export function checkBoundaries(root = defaultRoot, options = {}) {
+  const { strictExports = false } = options;
+
   const packageDirectories = walk(resolve(root, 'packages'))
     .filter((file) => file.endsWith(`${sep}package.json`))
     .map((file) =>
@@ -75,8 +333,13 @@ export function checkBoundaries(root = defaultRoot) {
   const errors = [];
   const graph = new Map(owners.map((owner) => [owner.name, new Set()]));
 
-  function fail(owner, file, line, message) {
+  function report(file, line, message) {
     errors.push(`${relative(root, file)}:${line} ${message}`);
+  }
+
+  // Owner 只参与依赖图，报错文本始终以文件路径定位。
+  function fail(_owner, file, line, message) {
+    report(file, line, message);
   }
 
   for (const owner of owners) {
@@ -144,12 +407,6 @@ export function checkBoundaries(root = defaultRoot) {
           (pcPackages.has(name) || pcPackages.has(spec))
         ) {
           fail(owner, file, line, `APP 禁止依赖 PC 包：${spec}`);
-        }
-        if (
-          owner.name === '@mud/mobile-ui' &&
-          (pcPackages.has(name) || pcPackages.has(spec))
-        ) {
-          fail(owner, file, line, `mobile-ui 禁止依赖 PC 包：${spec}`);
         }
       }
     }
@@ -226,6 +483,12 @@ export function checkBoundaries(root = defaultRoot) {
   }
   for (const owner of owners) visit(owner.name, []);
 
+  checkApplicationAtomicClasses(root, report);
+  checkSharedBusinessLiterals(root, report);
+
+  const warnings = exclusiveExportWarnings(root);
+  if (strictExports) errors.push(...warnings);
+
   const fileCount = owners.reduce(
     (sum, owner) =>
       sum +
@@ -234,14 +497,17 @@ export function checkBoundaries(root = defaultRoot) {
       ).length,
     0,
   );
-  return { errors, fileCount, ownerCount: owners.length };
+  return { errors, fileCount, ownerCount: owners.length, warnings };
 }
 
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const { errors, fileCount, ownerCount } = checkBoundaries();
+  const { errors, fileCount, ownerCount, warnings } = checkBoundaries(
+    defaultRoot,
+    { strictExports: process.argv.includes('--strict-exports') },
+  );
   if (errors.length > 0) {
     console.error(errors.join('\n'));
     process.exitCode = 1;
@@ -249,5 +515,10 @@ if (
     console.log(
       `边界检查通过：${ownerCount} 个 Owner，${fileCount} 个源码文件。`,
     );
+    if (warnings.length > 0) {
+      console.warn(
+        `共享包健康度告警 ${warnings.length} 条（--strict-exports 才会失败）：\n${warnings.join('\n')}`,
+      );
+    }
   }
 }

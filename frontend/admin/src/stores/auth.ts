@@ -1,5 +1,6 @@
 import type { LoginAndRegisterParams } from '@/api';
 import type { UserInfo } from '@/types';
+import type { LoginNotice } from '@mud/core';
 
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -9,6 +10,7 @@ import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
+import { createSessionTeardown } from '@mud/core';
 import { LOGIN_PATH } from '@mud/foundation';
 import { defineStore } from 'pinia';
 
@@ -171,7 +173,7 @@ export const useAuthStore = defineStore('auth', () => {
       avatar: user.avatar ?? '',
       avatarUrl: user.avatarUrl ?? '',
       permissions,
-      realName: user.nickName,
+      realName: user.nickName ?? user.userName,
       roles,
       userId: user.userId,
       username: user.userName,
@@ -191,6 +193,36 @@ export const useAuthStore = defineStore('auth', () => {
     return userInfo;
   }
 
+  /**
+   * 平台级错误（会话被撤销 / 客户端停用 / 版本过低）的统一清理：
+   * 只清本端并回登录页，不再请求服务端登出——此时会话往往已经不可用，
+   * 再发一次 logout 只会多一次失败提示。
+   */
+  const teardownSession = createSessionTeardown({
+    onError: (stage, error) => {
+      if (stage === 'redirect') {
+        console.error('登录页跳转失败，请手动返回登录页。', error);
+        return;
+      }
+      console.error('清理本地会话状态失败，继续返回登录页。', error);
+    },
+    redirectToLogin: async (notice) => {
+      await router.replace({
+        path: LOGIN_PATH,
+        query: notice ? { notice } : {},
+      });
+    },
+    resetState: async (notice) => {
+      await resetAllStores();
+      accessStore.setLoginExpired(notice === 'expired');
+    },
+    stopRealtime: () => runtime.sse.stopListening(),
+  });
+
+  async function resetSession(notice: LoginNotice) {
+    await teardownSession(notice);
+  }
+
   function $reset() {
     loginLoading.value = false;
   }
@@ -201,5 +233,6 @@ export const useAuthStore = defineStore('auth', () => {
     fetchUserInfo,
     loginLoading,
     logout,
+    resetSession,
   };
 });

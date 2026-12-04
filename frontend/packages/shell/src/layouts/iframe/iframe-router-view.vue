@@ -80,6 +80,8 @@ function showSpinning(index: number | string) {
         <iframe
           :src="item.meta.iframeSrc as string"
           class="size-full"
+          referrerpolicy="no-referrer"
+          sandbox="allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"
           @load="hideLoading(index)"
         ></iframe>
       </div>

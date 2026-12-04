@@ -1,14 +1,13 @@
 import type { RuntimeMessage } from '@mud/contracts/http';
 
 import { preferences } from '@/core/preferences';
-import { useAppConfig } from '@/hooks/use-app-config';
+import { APP_VERSION, appConfig } from '@/hooks/app-config';
 import { $t } from '@/locales';
 import { ImpossibleReturn401Exception } from '@mud/contracts/http';
 import { createRuntime } from '@mud/core';
+import { DEFAULT_REQUEST_TIMEOUT } from '@mud/foundation';
 
 import { appNamespace, appStorage } from './runtime-storage';
-
-const appConfig = useAppConfig(import.meta.env, import.meta.env.PROD);
 
 function showRuntimeMessage({ message, mode, type }: RuntimeMessage) {
   if (mode === 'modal') {
@@ -33,7 +32,7 @@ function showRuntimeMessage({ message, mode, type }: RuntimeMessage) {
 export const runtime = createRuntime({
   apiBaseUrl: appConfig.apiURL,
   clientId: appConfig.clientId,
-  clientVersion: import.meta.env.VITE_APP_VERSION || '1.0.0',
+  clientVersion: APP_VERSION,
   encryption: {
     enabled: appConfig.enableEncrypt,
     publicKey: appConfig.rsaPublicKey,
@@ -49,7 +48,7 @@ export const runtime = createRuntime({
       });
     }
   },
-  requestTimeout: 10_000,
+  requestTimeout: DEFAULT_REQUEST_TIMEOUT,
   showMessage: showRuntimeMessage,
   sse: {
     enabled: appConfig.sseEnable,

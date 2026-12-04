@@ -5,9 +5,11 @@ import { setupGlobalComponent } from '@/components/global';
 import { registerLoadingDirective } from '@/components/loading';
 import { preferences, preferencesManager } from '@/core/preferences';
 import { $t, localeRuntime, setupI18n } from '@/locales';
+import { runtime } from '@/runtime';
 import { appStorage } from '@/runtime-storage';
-import { initStores, useAccessStore } from '@/stores';
+import { initStores, useAccessStore, useAuthStore } from '@/stores';
 import { getDictOptions } from '@/utils/dict';
+import { createPlatformErrorHandler } from '@mud/core';
 import { preferenceManagerKey } from '@mud/core/preferences';
 import { dictOptionsResolverKey } from '@mud/ui/business/search-form';
 import { setVxePreferenceManager } from '@mud/ui/grid/bootstrap';
@@ -55,6 +57,18 @@ async function bootstrap(namespace: string) {
 
   // 配置路由及路由守卫
   app.use(router);
+
+  // 平台级错误码（维护 / 会话撤销 / 版本过低 / 域不匹配 / 入口无权限）：
+  // 映射关系只在 @mud/core 维护，这里只提供本端的动作实现
+  runtime.setPlatformErrorHandler?.(
+    createPlatformErrorHandler({
+      forbidden: () => {
+        void router.replace({ path: '/403' });
+      },
+      notify: (message) => window.message?.warning?.(message),
+      signOut: (notice) => useAuthStore().resetSession(notice),
+    }),
+  );
 
   // 动态更新标题
   watchEffect(() => {

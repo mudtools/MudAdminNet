@@ -11,6 +11,7 @@ import type {
   AxiosResponse,
 } from 'axios';
 
+import type { PlatformErrorAction } from './error-codes.js';
 import type { RuntimeSession } from './session.js';
 
 import { axiosRequestAdapter } from '@alova/adapter-axios';
@@ -25,6 +26,7 @@ import {
   BaseAsymmetricEncryption,
   BaseSymmetricEncryption,
   BUSINESS_SUCCESS_CODE,
+  DEFAULT_REQUEST_TIMEOUT,
   encodeBase64,
   randomStr,
   RsaEncryption,
@@ -34,6 +36,8 @@ import { createAlova } from 'alova';
 import VueHook from 'alova/vue';
 import axios from 'axios';
 import { isEmpty, isNull, merge } from 'lodash-es';
+
+import { resolvePlatformError } from './error-codes.js';
 
 export interface RuntimeHttpOptions {
   apiBaseUrl: string;
@@ -46,6 +50,11 @@ export interface RuntimeHttpOptions {
   };
   getLocale: () => string;
   onUnauthorizedFailure?: (error: unknown) => void;
+  /**
+   * 平台级错误码（维护 / 会话撤销 / 版本过低 / 域不匹配 / 入口无权限）的处理入口。
+   * 返回 true 表示端侧已给出反馈，运行时不再弹默认错误提示。
+   */
+  onPlatformError?: (action: PlatformErrorAction) => boolean;
   requestTimeout?: number;
   session: RuntimeSession;
   showMessage: (message: RuntimeMessage) => void;
@@ -55,6 +64,9 @@ export interface RuntimeHttpOptions {
 export interface RuntimeHttp {
   handleUnauthorized: () => never;
   http: AlovaInstanceType;
+  setPlatformErrorHandler?: (
+    handler: ((action: PlatformErrorAction) => boolean) | null,
+  ) => void;
   setUnauthorizedHandler: (
     handler: (() => Promise<void> | void) | null,
   ) => void;
@@ -106,7 +118,8 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
     encryption,
     getLocale,
     onUnauthorizedFailure,
-    requestTimeout = 10_000,
+    onPlatformError,
+    requestTimeout = DEFAULT_REQUEST_TIMEOUT,
     session,
     showMessage,
     translate,
@@ -114,6 +127,8 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
 
   let unauthorizedHandler: (() => Promise<void> | void) | null = null;
   let unauthorizedProcessing = false;
+  let platformErrorHandler: ((action: PlatformErrorAction) => boolean) | null =
+    onPlatformError ?? null;
 
   const notify = (
     config: RequestConfig,
@@ -173,7 +188,15 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
       }
       handleUnauthorized();
     }
-    notify(config, message, 'error');
+    // 平台级错误码交给端侧处理（维护态 / 升级 / 清会话 / 403 / 停留）；
+    // 处理过的错误不再弹默认提示，避免「已经跳登录页还弹一次请求失败」。
+    const platformAction = resolvePlatformError(payload?.errorCode);
+    const handled = platformAction
+      ? (platformErrorHandler?.(platformAction) ?? false)
+      : false;
+    if (!handled) {
+      notify(config, message, 'error');
+    }
     throw new BusinessException(code, message, payload?.errorCode);
   };
 
@@ -392,6 +415,9 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
   return {
     handleUnauthorized,
     http: instance,
+    setPlatformErrorHandler: (handler) => {
+      platformErrorHandler = handler;
+    },
     setUnauthorizedHandler: (handler) => {
       unauthorizedHandler = handler;
     },

@@ -12,6 +12,7 @@ function env(overrides: Partial<ImportMetaEnv> = {}): ImportMetaEnv {
     SSR: false,
     VITE_API_BASE_URL: '/dev-api',
     VITE_API_ENCRYPT: 'false',
+    VITE_APP_NAMESPACE: 'mud-app',
     ...overrides,
   };
 }
@@ -19,6 +20,18 @@ function env(overrides: Partial<ImportMetaEnv> = {}): ImportMetaEnv {
 describe('移动端运行配置', () => {
   it('关闭接口加密时允许不携带 RSA 公钥', () => {
     expect(resolveAppConfig(env(), 'development').enableEncryption).toBe(false);
+  });
+
+  it('缺少 VITE_APP_NAMESPACE 时拒绝启动', () => {
+    expect(() =>
+      resolveAppConfig(env({ VITE_APP_NAMESPACE: undefined }), 'development'),
+    ).toThrow('VITE_APP_NAMESPACE');
+  });
+
+  it('命名空间由 env 基名拼出版本与环境后缀', () => {
+    const { namespace } = resolveAppConfig(env(), 'development');
+    expect(namespace.startsWith('mud-app-')).toBe(true);
+    expect(namespace.endsWith('-dev')).toBe(true);
   });
 
   it('开启接口加密但缺少 RSA 公钥时拒绝启动', () => {

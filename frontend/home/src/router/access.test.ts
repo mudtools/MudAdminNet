@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { generateAccess, removeGeneratedRoutes } from './access';
+import { componentViews } from './component-views';
 import workflowRoutes from './routes/modules/workflow';
 
 const getRouters = vi.hoisted(() => vi.fn());
@@ -210,6 +211,59 @@ describe('业务端动态菜单', () => {
       '未找到对应组件',
     );
     expect(router.resolve('/task/start').name).toBe('start');
+
+    removeGeneratedRoutes();
+  });
+
+  it('显式注册表覆盖后端业务域种子菜单的全部 component', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 与后端种子逐一对照：
+    // - InstallSeedData（AI 对话 / AI 知识库）
+    // - WorkflowInstallSeedContributor（发起流程 / 我的待办 / 我的已办 / 我的抄送 / 我发起的）
+    // - DocumentLibraryInstallSeedContributor（我的文档 / 共享给我 / 最近访问 / 我的收藏 / 我的回收站）
+    // 新增业务菜单时先补后端种子，再同步 component-views.ts，否则本用例会红。
+    const seedComponents = [
+      'ai/dialog/index',
+      'ai/knowledge/index',
+      'document/favorite/index',
+      'document/list/index',
+      'document/recent/index',
+      'document/recycle/index',
+      'document/shared/index',
+      'workflow/start/index',
+      'workflow/task/myDocument',
+      'workflow/task/taskCopyList',
+      'workflow/task/taskFinish',
+      'workflow/task/taskWaiting',
+    ];
+
+    for (const key of seedComponents) {
+      expect(componentViews[`${key}.vue`], `缺少视图注册：${key}`).toBeTypeOf(
+        'function',
+      );
+    }
+
+    getRouters.mockResolvedValue(
+      seedComponents.map((component, index) => ({
+        component,
+        domain: 'biz',
+        meta: { title: `菜单${index}` },
+        name: `seed${index}`,
+        path: `seed${index}`,
+      })),
+    );
+    const router = createTestRouter();
+
+    await generateAccess({ router, routes: [] });
+
+    for (const [index, component] of seedComponents.entries()) {
+      expect(router.hasRoute(`seed${index}`), `路由未生成：${component}`).toBe(
+        true,
+      );
+    }
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain(
+      '未找到对应组件',
+    );
 
     removeGeneratedRoutes();
   });

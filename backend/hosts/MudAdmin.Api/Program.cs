@@ -301,7 +301,7 @@ app.UseSerilogRequestLogging(options => options.EnrichDiagnosticContext = (diagn
 app.UseRouting();
 
 // 6. API 接口加解密（对应源 CryptoFilter）：请求体解密先于模型绑定与认证；
-// 标注 [ApiEncrypt] 的端点缺密钥头直接 403，响应加密随 [ApiEncrypt(Response=true)] 启用
+// 标注 [ApiEncrypt] 的端点缺密钥头直接 403；只做请求方向解密（响应恒为明文，无私钥随前端分发）
 app.UseApiCrypto();
 
 // 7. XSS 过滤（对应源 XssFilter）：必须在模型绑定前，上传/SSE/显式 [SkipXss] 端点跳过

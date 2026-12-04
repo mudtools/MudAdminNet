@@ -7,13 +7,11 @@ import type {
   MobileTaskPage,
   MobileTaskSummary,
   MobileTaskTransfer,
-  MudId,
-  PageQuery,
-  PageResult,
   TaskActionType,
   TaskKind,
   WorkflowTaskRecord,
 } from '@/types/mobile';
+import type { PageQuery, PageResult } from '@mud/contracts';
 
 import { TaskStaleError } from '@/utils/errors';
 import {
@@ -189,8 +187,8 @@ export function createMobileProjectionResolver(
       const page = await gateway.list(kind, query);
       return {
         items: page.rows.map(projectTaskSummary),
-        pageNum: query.pageNum,
-        pageSize: query.pageSize,
+        pageNum: query.pageNum ?? 1,
+        pageSize: query.pageSize ?? page.rows.length,
         total: page.total,
       };
     },
@@ -201,8 +199,4 @@ export function createMobileProjectionResolver(
       return resolveWrite(() => gateway.transfer(input));
     },
   };
-}
-
-export function asMobileId(value: MudId) {
-  return String(value);
 }

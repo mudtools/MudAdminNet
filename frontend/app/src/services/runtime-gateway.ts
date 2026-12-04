@@ -2,9 +2,9 @@ import type { MobileApi } from '@/api/client';
 import type {
   MobileTaskDecision,
   MobileTaskTransfer,
-  PageQuery,
   TaskKind,
 } from '@/types/mobile';
+import type { PageQuery } from '@mud/contracts';
 import type { ApplicationRuntime } from '@mud/core';
 
 import type { MobileProjectionGateway } from './mobile-projection';

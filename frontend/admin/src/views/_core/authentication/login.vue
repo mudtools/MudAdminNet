@@ -3,16 +3,21 @@ import type { AuthEntryConfig } from '@/api/core/auth';
 import type { CaptchaResponse } from '@/api/core/captcha';
 
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { authEntryConfig } from '@/api/core/auth';
 import { captchaImage } from '@/api/core/captcha';
+import { APP_VERSION } from '@/hooks/app-config';
 import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { useAuthStore } from '@/stores';
 import { LockOutlined, UserOutlined } from '@antdv-next/icons';
-import { isClientVersionSupported } from '@mud/core';
-import { cn } from '@mud/foundation';
+import { isClientVersionSupported, LOGIN_NOTICE_MESSAGES } from '@mud/core';
+import {
+  buildRememberUsernameStorageKey,
+  CLIENT_IDS,
+  cn,
+} from '@mud/foundation';
 import { AuthFormShell } from '@mud/shell/auth';
 import {
   Button,
@@ -29,9 +34,10 @@ import OAuthLogin from './oauth-login.vue';
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
+const route = useRoute();
 const router = useRouter();
 
-const REMEMBER_ME_KEY = `REMEMBER_ME_USERNAME_${location.hostname}`;
+const REMEMBER_ME_KEY = buildRememberUsernameStorageKey(CLIENT_IDS.admin);
 const localUsername = localStorage.getItem(REMEMBER_ME_KEY) || '';
 const rememberMe = ref(!!localUsername);
 
@@ -51,13 +57,25 @@ const captchaLoading = ref(false);
 const entryConfig = ref<AuthEntryConfig>();
 const entryError = ref('');
 const entryLoading = ref(true);
-const clientVersion = import.meta.env.VITE_APP_VERSION || '1.0.0';
+const clientVersion = APP_VERSION;
 const passwordLoginEnabled = computed(() =>
   entryConfig.value?.grantTypes.includes('password'),
 );
 const loginBlocked = computed(
   () => entryLoading.value || !!entryError.value || !passwordLoginEnabled.value,
 );
+
+/**
+ * 平台级错误码回跳登录页时携带的提示（会话失效 / 客户端停用 / 版本过低）。
+ * 入口配置自身也会给出版本与停用提示，这里只做即时反馈，避免用户以为是被踢下线。
+ */
+const noticeMessage = computed(() => {
+  const notice = route.query.notice;
+  if (typeof notice !== 'string' || !(notice in LOGIN_NOTICE_MESSAGES)) {
+    return '';
+  }
+  return LOGIN_NOTICE_MESSAGES[notice as keyof typeof LOGIN_NOTICE_MESSAGES];
+});
 
 const rules = computed(() => {
   const result: Record<string, any[]> = {
@@ -202,9 +220,10 @@ onMounted(() => {
     <AuthFormShell
       :error="entryError"
       :info="
-        entryConfig && !passwordLoginEnabled
+        noticeMessage ||
+        (entryConfig && !passwordLoginEnabled
           ? '当前入口未开放密码登录，请使用其他登录方式'
-          : ''
+          : '')
       "
       :loading="entryLoading"
     >

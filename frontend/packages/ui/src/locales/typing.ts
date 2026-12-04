@@ -1,4 +1,6 @@
-export type SupportedLanguagesType = 'en-US' | 'zh-CN';
+import type { SupportedLanguagesType } from '@mud/foundation/i18n';
+
+export type { SupportedLanguagesType } from '@mud/foundation/i18n';
 
 export type ImportLocaleFn = () => Promise<{ default: Record<string, string> }>;
 

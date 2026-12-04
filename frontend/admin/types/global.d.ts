@@ -22,8 +22,6 @@ declare module 'vue-router' {
 export interface VbenAdminProAppConfigRaw {
   // 后端接口地址
   VITE_GLOB_API_URL: string;
-  // 客户端ID
-  VITE_GLOB_APP_CLIENT_ID: string;
   // # 全局加密开关(即开启了加解密功能才会生效 不是全部接口加密 需要和后端对应)
   VITE_GLOB_ENABLE_ENCRYPT: string;
   // RSA 请求加密公钥（前端不持有私钥）

@@ -235,6 +235,31 @@ describe('业务端认证会话', () => {
     expect(() => authStore.$reset()).not.toThrow();
   });
 
+  it('用户信息映射与后台口径一致（avatar / nickName）', async () => {
+    mocks.getUserInfo.mockResolvedValue({
+      permissions: [],
+      roles: [],
+      user: {
+        avatar: 'oss-100',
+        avatarUrl: '/oss/avatar.png',
+        nickName: '张三',
+        realName: '法定姓名',
+        userId: '1',
+        userName: 'tester',
+      },
+    });
+
+    await useAuthStore().exchangeLogin('ticket', 'device');
+
+    expect(mocks.userStore.setUserInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        avatar: 'oss-100',
+        avatarUrl: '/oss/avatar.png',
+        realName: '张三',
+      }),
+    );
+  });
+
   it('初始化失败不得把后续跳转失败误报为票据错误', async () => {
     mocks.getUserInfo.mockResolvedValue({
       permissions: [],

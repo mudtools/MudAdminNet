@@ -1,12 +1,19 @@
 import type { AppUser, LoginParams, MobileApi } from '@/api/client';
 import type { AppEventBus } from '@/utils/event-bus';
-import type { ApplicationRuntime, RuntimeStorage } from '@mud/core';
+import type {
+  ApplicationRuntime,
+  LoginNotice,
+  RuntimeStorage,
+  SessionTeardownStage,
+} from '@mud/core';
 
 import type { Router } from 'vue-router';
 
 import { mapUserInfo } from '@/api/client';
+import { clearAllTaskIdempotencyIntents } from '@/utils/idempotency';
 import { safeRedirect } from '@/utils/route';
 import { UnauthorizedException } from '@mud/contracts/http';
+import { createSessionTeardown } from '@mud/core';
 import { ALL_PERMISSION_CODE, SUPERADMIN_ROLE_KEY } from '@mud/foundation';
 import { useUserStore } from '@mud/stores';
 import { defineStore } from 'pinia';
@@ -80,18 +87,41 @@ export function createSessionController(
     options.eventBus.emit('session:changed', authenticated());
   };
 
-  const clearSession = (reason: 'expired' | 'logout' = 'logout') => {
+  /** 清本端状态（令牌 / store / 状态机）；实时连接由会话清理编排先停 */
+  const resetSessionState = (reason: 'expired' | 'logout') => {
     requestVersion += 1;
     options.storage.removeItem(refreshTokenKey);
     options.storage.removeItem(refreshExpireKey);
     options.runtime.session.clear();
-    options.runtime.sse.stopListening();
+    // 登出/失效后不得残留任务办理意图，否则下一个账号会复用上一账号的幂等键
+    clearAllTaskIdempotencyIntents(options.namespace);
     userStore.setUserInfo(null);
     state.loginExpired = reason === 'expired';
     state.loginLoading = false;
     state.bootstrapped = false;
     state.ready = true;
     notify();
+  };
+
+  const teardownOptions = {
+    onError: (stage: SessionTeardownStage, error: unknown) => {
+      console.error(
+        stage === 'redirect'
+          ? '登录页跳转失败，请手动返回登录页。'
+          : '清理本地会话状态失败，继续返回登录页。',
+        error,
+      );
+    },
+    resetState: (notice?: LoginNotice) =>
+      resetSessionState(notice === 'expired' ? 'expired' : 'logout'),
+    stopRealtime: () => options.runtime.sse.stopListening(),
+  };
+
+  const teardownSession = createSessionTeardown(teardownOptions);
+
+  const clearSession = (reason: 'expired' | 'logout' = 'logout') => {
+    // 统一清理顺序在 @mud/core 维护；同步步骤在调用栈内完成，调用方无需等待即已清干净
+    void teardownSession(reason === 'expired' ? 'expired' : undefined);
   };
 
   const controller: SessionController = {
@@ -274,12 +304,19 @@ export function createSessionController(
           failureMessage = '服务端会话撤销失败，请重新登录后检查在线设备。';
         }
       } finally {
-        clearSession('logout');
-        try {
-          await options.router.replace({ name: 'login' });
-        } catch {
-          failureMessage ||= '登录页跳转失败，请手动返回登录页。';
-        }
+        await createSessionTeardown({
+          ...teardownOptions,
+          onError: (stage, error) => {
+            if (stage === 'redirect') {
+              failureMessage ||= '登录页跳转失败，请手动返回登录页。';
+              return;
+            }
+            teardownOptions.onError(stage, error);
+          },
+          redirectToLogin: async () => {
+            await options.router.replace({ name: 'login' });
+          },
+        })();
       }
       if (pushCleanupFailed) {
         failureMessage ||= '设备推送注销失败，请重新打开应用后检查通知权限。';

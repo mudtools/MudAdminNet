@@ -13,5 +13,6 @@ export const useTabbarStore = createTabbarStore({
   preferences,
   startProgress: () => {},
   stopProgress: () => {},
-  storage: localStorage,
+  // 与 admin 对齐：标签页只在当前会话内有效，刷新后按当前路由重建
+  storage: sessionStorage,
 });
