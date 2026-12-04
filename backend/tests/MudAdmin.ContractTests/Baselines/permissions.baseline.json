@@ -27,6 +27,9 @@
     "AiAgentController.Publish": [
       "ai:agent:publish"
     ],
+    "AiAgentController.PublishCheck": [
+      "ai:agent:publish"
+    ],
     "AiAgentController.Remove": [
       "ai:agent:remove"
     ],
@@ -66,6 +69,15 @@
     "AiChatController.UploadAttachment": [
       "ai:chat:use"
     ],
+    "AiKnowledgeCatalogController.Documents": [
+      "ai:knowledge:apply"
+    ],
+    "AiKnowledgeCatalogController.Get": [
+      "ai:knowledge:apply"
+    ],
+    "AiKnowledgeCatalogController.List": [
+      "ai:knowledge:apply"
+    ],
     "AiKnowledgeController.Add": [
       "ai:knowledge:add"
     ],
@@ -90,8 +102,14 @@
     "AiKnowledgeController.Grants": [
       "ai:knowledge:permission:set"
     ],
+    "AiKnowledgeController.Limits": [
+      "ai:knowledge:list"
+    ],
     "AiKnowledgeController.List": [
       "ai:knowledge:list"
+    ],
+    "AiKnowledgeController.Preview": [
+      "ai:knowledge:read"
     ],
     "AiKnowledgeController.References": [
       "ai:knowledge:reference:list"
@@ -1564,6 +1582,7 @@
     "ai:agent:rollback",
     "ai:chat:use",
     "ai:knowledge:add",
+    "ai:knowledge:apply",
     "ai:knowledge:document:list",
     "ai:knowledge:document:remove",
     "ai:knowledge:document:reprocess",

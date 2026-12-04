@@ -2,11 +2,13 @@
 import type { AiAgent } from '@/api/ai/agent/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { h, ref, useTemplateRef } from 'vue';
+import { h, onMounted, ref, useTemplateRef } from 'vue';
+import { useRoute } from 'vue-router';
 
 import {
   aiAgentList,
   aiAgentPublish,
+  aiAgentPublishCheck,
   aiAgentUpdate,
   aiAgentVersionInfo,
 } from '@/api/ai/agent';
@@ -82,6 +84,24 @@ const [AgentVersionModalComponent, versionModalApi] = useVbenModal({
 
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
+const route = useRoute();
+onMounted(() => {
+  const agentId = route.query.agentId;
+  if (!agentId) {
+    return;
+  }
+  if (route.query.versionId) {
+    versionModalApi.setData({
+      agentId: String(agentId),
+      name: String(route.query.agentName ?? ''),
+    });
+    versionModalApi.open();
+    return;
+  }
+  draftModalApi.setData({ agentId: String(agentId) });
+  draftModalApi.open();
+});
+
 function handleSearchSubmit(data: Record<string, any>) {
   reload(data);
 }
@@ -116,9 +136,29 @@ async function handlePublish(row: AiAgent) {
     window.message.warning('草稿版本信息缺失，请刷新后重试');
     return;
   }
+  const check = await aiAgentPublishCheck(row.id, row.draftVersionId);
+  const blocking = check.issues.filter((item) => item.level === 'blocking');
+  if (blocking.length > 0) {
+    window.modal.error({
+      title: '发布检查未通过',
+      content: h(
+        'div',
+        blocking.map((item) => h('div', item.message)),
+      ),
+      okText: '知道了',
+    });
+    return;
+  }
+  const warnings = check.issues.filter((item) => item.level === 'warning');
   window.modal.confirm({
     title: '发布智能体',
-    content: `将「${row.name}」的当前草稿发布到助手端？发布后助手页下拉立即可见。注意：草稿所选模型必须处于启用状态，否则助手端不会出现该智能体。`,
+    content:
+      warnings.length > 0
+        ? h('div', [
+            h('div', '发布后以下问题可能影响召回效果，是否继续？'),
+            ...warnings.map((item) => h('div', `· ${item.message}`)),
+          ])
+        : `将「${row.name}」的当前草稿发布到助手端？发布后助手页下拉立即可见。`,
     okText: '发布',
     onOk: async () => {
       await aiAgentPublish(row.id, {

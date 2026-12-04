@@ -44,7 +44,9 @@ const props = withDefaults(
 );
 
 provide<AiViewContext>(AI_VIEW_CONTEXT, {
-  canDownloadCitation: () => Boolean(props.platform.downloadCitation),
+  canDownloadCitation: () =>
+    Boolean(props.platform.downloadCitation) &&
+    (props.platform.canDownloadCitation?.() ?? true),
   downloadCitation: props.platform.downloadCitation,
   isDark: () => props.platform.isDark?.() ?? false,
   confirm: (options) =>

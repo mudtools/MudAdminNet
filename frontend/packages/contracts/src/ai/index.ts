@@ -186,6 +186,46 @@ export interface AiRuntimeInfo {
   attachmentConsented: boolean;
 }
 
+/** 业务端只读知识库目录项（GET /ai/knowledge/catalog）。 */
+export interface AiKnowledgeCatalogItem {
+  id: AiChatId;
+  name: string;
+  description?: null | string;
+  documentCount: number;
+  readyDocumentCount: number;
+  canRead: boolean;
+  updateTime?: null | string;
+}
+
+/** 业务端知识库详情（复用后台 VO 的只读字段）。 */
+export interface AiKnowledgeCatalogDetail {
+  id: AiChatId;
+  name: string;
+  description?: null | string;
+  status: string;
+  documentCount: number;
+  readyDocumentCount: number;
+  failedDocumentCount: number;
+  syncingDocumentCount: number;
+  canQuery: boolean;
+  canRead: boolean;
+  updateTime?: null | string;
+}
+
+/** 业务端知识文档（GET /ai/knowledge/catalog/{id}/documents）。 */
+export interface AiKnowledgeCatalogDocument {
+  id: AiChatId;
+  knowledgeId: AiChatId;
+  fileName: string;
+  contentType?: null | string;
+  fileSize: number;
+  status: string;
+  vectorSyncStatus: string;
+  chunkCount: number;
+  indexedAt?: null | string;
+  createTime?: null | string;
+}
+
 /** 分页结果（与后端 PageResult 一致，避免各端重复声明） */
 export interface AiPageResult<T> {
   rows: T[];

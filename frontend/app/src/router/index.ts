@@ -89,6 +89,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI 对话' },
       },
       {
+        // AI 知识库：只读浏览，入口由后端 mobile 菜单驱动
+        path: 'knowledge',
+        name: 'knowledge',
+        component: () => import('@/views/ai/KnowledgeView.vue'),
+        meta: { title: 'AI 知识库' },
+      },
+      {
         path: 'messages',
         name: 'messages',
         component: () => import('@/views/messages/MessagesView.vue'),

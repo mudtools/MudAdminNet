@@ -3,9 +3,11 @@ using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
@@ -13,6 +15,7 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Modules.AiKnowledge.Controllers;
@@ -20,9 +23,48 @@ namespace MudAdmin.Modules.AiKnowledge.Controllers;
 [ApiController]
 [Route("ai/knowledge")]
 [Authorize]
-public sealed class AiKnowledgeController(IMediator mediator, ICurrentUser currentUser,
-    IAiKnowledgeContentReader contentReader) : ControllerBase
+public sealed class AiKnowledgeController(
+    IMediator mediator,
+    ICurrentUser currentUser,
+    IAiKnowledgeContentReader contentReader,
+    IAiKnowledgePreviewer previewer,
+    IAiKnowledgeAccessGuard accessGuard,
+    IDocumentTextExtractor textExtractor,
+    IOptions<AiRagOptions> ragOptions) : ControllerBase
 {
+    [HttpGet("limits")]
+    [RequirePermission("ai:knowledge:list")]
+    [OperLog("知识库上传限制", BusinessType.Query, Action = "查询", Target = "知识库")]
+    public R<AiKnowledgeLimitsVo> Limits()
+        => R.Ok(new AiKnowledgeLimitsVo(ragOptions.Value.MaxDocumentBytes,
+            textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray()));
+
+    [HttpPost("preview")]
+    [RequirePermission("ai:knowledge:read")]
+    [OperLog("知识库召回测试", BusinessType.Query, Action = "召回测试", Target = "知识库")]
+    public async Task<R<AiKnowledgePreviewVo>> Preview([FromBody] AiKnowledgePreviewBo body,
+        CancellationToken ct)
+    {
+        var knowledgeIds = body.KnowledgeIds.Distinct().ToArray();
+        if (knowledgeIds.Length is 0 or > 20)
+        {
+            throw new ServiceException("请选择 1-20 个知识库");
+        }
+        if (string.IsNullOrWhiteSpace(body.Query))
+        {
+            throw new ServiceException("请输入测试问题");
+        }
+        if (body.Query.Length > 500)
+        {
+            throw new ServiceException("测试问题不能超过 500 字");
+        }
+        foreach (var knowledgeId in knowledgeIds)
+        {
+            await accessGuard.EnsureAsync(knowledgeId, AiKnowledgeResourceAccess.ReadBit, ct);
+        }
+        return R.Ok(await previewer.PreviewAsync(body with { KnowledgeIds = knowledgeIds }, ct));
+    }
+
     [HttpGet("list")]
     [RequirePermission("ai:knowledge:list")]
     [OperLog("查询知识库", BusinessType.Query, Action = "查询", Target = "知识库")]
@@ -114,6 +156,7 @@ public sealed class AiKnowledgeController(IMediator mediator, ICurrentUser curre
         => R.Ok(await mediator.Send(new SaveAiKnowledgeGrantsCommand(id, body), ct));
 
     [HttpGet("{id:long}/documents/{documentId:long}/content")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("ai:knowledge:read")]
     [OperLog("下载知识文档", BusinessType.Export, Action = "下载", Target = "知识文档")]
     public async Task<FileContentResult> Content(long id, long documentId, CancellationToken ct)

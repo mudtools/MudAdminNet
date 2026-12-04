@@ -29,6 +29,8 @@ public class AiAttachmentContentLoaderTests
 
     private sealed class PassthroughExtractor : IDocumentTextExtractor
     {
+        public IReadOnlyCollection<string> SupportedExtensions => [".txt"];
+
         public Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
             CancellationToken ct = default)
             => Task.FromResult(DocumentTextResult.Ok(System.Text.Encoding.UTF8.GetString(content.Span)));

@@ -24,11 +24,27 @@ public sealed record AiAgentModelParameters(
 /// 知识召回配置。Ids 只用于草稿入参；持久化草稿与发布快照均不写 Ids，知识引用唯一真相是关系表。
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public static class AiAgentPublishIssueLevels
+{
+    public const string Blocking = "blocking";
+    public const string Warning = "warning";
+}
+
+/// <summary>发布体检项；Blocking 阻止发布，Warning 需前端二次确认后可继续。</summary>
+public sealed record AiAgentPublishIssue(string Code, string Level, string Message);
+
+public sealed record AiAgentPublishCheckResult(IReadOnlyList<AiAgentPublishIssue> Issues)
+{
+    [JsonIgnore]
+    public bool HasBlocking => Issues.Any(item => item.Level == AiAgentPublishIssueLevels.Blocking);
+}
+
 public sealed record AiAgentKnowledgeConfig(
-    string Recall = "auto",
+    bool RecallEnabled = true,
     int TopK = 5,
     double Threshold = 0.2,
     string? NoHitReply = null,
+    bool StrictNoHit = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Ids = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RerankModelKey = null);
 

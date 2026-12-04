@@ -89,6 +89,14 @@ public sealed class AiAgentController(IMediator mediator) : ControllerBase
     public async Task<R<SysAiAgentDraftResult>> UpdateDraft([FromBody] SysAiAgentDraftBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateSysAiAgentDraftCommand(body), ct));
 
+    [HttpGet("{agentId:long}/publish-check")]
+    [OperLog("AI 智能体", BusinessType.Query, Action = "发布体检", Target = "AI 智能体",
+        TargetRouteKey = "agentId")]
+    [RequirePermission("ai:agent:publish")]
+    public async Task<R<AiAgentPublishCheckResult>> PublishCheck(long agentId, [FromQuery] long agentVersionId,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiAgentPublishCheckQuery(agentId, agentVersionId), ct));
+
     [HttpPut("{agentId:long}/publish")]
     [OperLog("AI 智能体", BusinessType.Update, Action = "发布智能体", Target = "AI 智能体",
         TargetRouteKey = "agentId")]

@@ -804,7 +804,7 @@ public class AiTests
         var reader = Substitute.For<IAiAgentRuntimeReader>();
         reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(knowledgeIds: [42],
-                knowledge: new AiAgentKnowledgeConfig(NoHitReply: "没有找到答案")));
+                knowledge: new AiAgentKnowledgeConfig(NoHitReply: "没有找到答案", StrictNoHit: true)));
         var retriever = Substitute.For<IKnowledgeRetriever>();
         retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeRetrievalResult([], []));
@@ -831,7 +831,8 @@ public class AiTests
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
         reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(Agent(knowledgeIds: [42]));
+            .Returns(Agent(knowledgeIds: [42],
+                knowledge: new AiAgentKnowledgeConfig(StrictNoHit: true)));
         var retriever = Substitute.For<IKnowledgeRetriever>();
         retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeRetrievalResult([], []));
@@ -866,23 +867,23 @@ public class AiTests
     }
 
     [Fact]
-    public async Task 知识模块缺席时绑定知识应返回检索不可用且不调用模型()
+    public async Task 知识模块缺席时绑定知识应按无命中降级并继续调用模型()
     {
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
         reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(knowledgeIds: [42]));
 
-        var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
-            await Client(chat, agentReader: reader, omitKnowledgeRetriever: true)
-                .ChatAsync(Request(null, "问题")));
+        var reply = await Client(chat, agentReader: reader, omitKnowledgeRetriever: true)
+            .ChatAsync(Request(null, "问题"));
 
-        Assert.Equal(AiChatErrorCodes.RetrievalUnavailable, ex.ErrorCode);
-        Assert.Empty(chat.Calls);
+        Assert.Equal("回复：问题", reply.Content);
+        Assert.Single(chat.Calls);
+        Assert.Empty(reply.Citations!);
     }
 
     [Fact]
-    public async Task 检索故障应返回专用错误码且不得降级为零命中()
+    public async Task 检索故障应按无命中降级并继续调用模型()
     {
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
@@ -892,12 +893,12 @@ public class AiTests
         retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<AiKnowledgeRetrievalResult>(new HttpRequestException("向量库故障")));
 
-        var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
-            await Client(chat, agentReader: reader, knowledgeRetriever: retriever)
-                .ChatAsync(Request(null, "问题")));
+        var reply = await Client(chat, agentReader: reader, knowledgeRetriever: retriever)
+            .ChatAsync(Request(null, "问题"));
 
-        Assert.Equal(AiChatErrorCodes.RetrievalUnavailable, ex.ErrorCode);
-        Assert.Empty(chat.Calls);
+        Assert.Equal("回复：问题", reply.Content);
+        Assert.Single(chat.Calls);
+        Assert.Empty(reply.Citations!);
     }
 
     [Fact]
@@ -906,7 +907,7 @@ public class AiTests
         var chat = new RecordingChatClient();
         var reader = Substitute.For<IAiAgentRuntimeReader>();
         reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(Agent(knowledgeIds: [42], knowledge: new AiAgentKnowledgeConfig(Recall: "off")));
+            .Returns(Agent(knowledgeIds: [42], knowledge: new AiAgentKnowledgeConfig(RecallEnabled: false)));
         var retriever = Substitute.For<IKnowledgeRetriever>();
 
         var reply = await Client(chat, agentReader: reader, knowledgeRetriever: retriever)

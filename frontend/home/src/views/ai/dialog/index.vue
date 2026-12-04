@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { AiDialogPlatform } from '@mud/ai/views';
+import type { AiChatCitation } from '@mud/contracts/ai';
 
 import { BIZ_API_BASE_URL } from '@/config';
 import { runtime } from '@/runtime';
+import { useAccessStore } from '@/stores';
 import { AiDialog } from '@mud/ai/views';
-import { createAiApi } from '@mud/core/ai';
+import { aiKnowledgeContentPath, createAiApi } from '@mud/core/ai';
 import { Page } from '@mud/ui/business';
 
 /**
@@ -12,6 +14,23 @@ import { Page } from '@mud/ui/business';
  * 视图与状态机全部来自 `@mud/ai` + `@mud/core/ai`，本页只提供业务端外壳与平台能力。
  * 模型治理入口在业务端不可用，故 openModelConfig 不提供（对应按钮自动隐藏）。
  */
+const accessStore = useAccessStore();
+const canDownloadCitation = () =>
+  accessStore.accessCodes.includes('ai:knowledge:read');
+
+async function downloadCitation(citation: AiChatCitation) {
+  const blob = await runtime.http.get<Blob>(
+    aiKnowledgeContentPath(citation.knowledgeId, citation.documentId),
+    { isTransformResponse: false, responseType: 'blob' },
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = citation.fileName || '知识文档';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 const platform: AiDialogPlatform = {
   api: createAiApi(runtime.http),
   streamUrl: `${BIZ_API_BASE_URL}/ai/chat/stream`,
@@ -25,6 +44,8 @@ const platform: AiDialogPlatform = {
     ),
   // 业务端一律不具备治理权限；对话能力本身由菜单/权限码在服务端把关
   hasPermission: () => false,
+  canDownloadCitation,
+  downloadCitation,
 };
 </script>
 

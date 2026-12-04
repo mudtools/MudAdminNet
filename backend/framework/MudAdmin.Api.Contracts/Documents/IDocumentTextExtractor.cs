@@ -25,6 +25,9 @@ public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages);
 
 public interface IDocumentTextExtractor
 {
+    /// <summary>支持的扩展名（含点号、小写）；上传预校验与解析器共用同一集合。</summary>
+    IReadOnlyCollection<string> SupportedExtensions { get; }
+
     /// <summary>解析文件内容为纯文本；不支持的类型/解析失败返回失败结果而不抛异常</summary>
     Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName, CancellationToken ct = default);
 

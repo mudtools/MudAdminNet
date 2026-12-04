@@ -43,6 +43,12 @@ const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
     icon: 'chat-o',
     routeName: 'ai',
   },
+  // AI 知识库（业务域菜单 ai/knowledge/index；APP 走只读浏览页）
+  'ai/knowledge/index': {
+    color: '#0f766e',
+    icon: 'bookmark-o',
+    routeName: 'knowledge',
+  },
   'workflow/start/index': {
     color: '#1989fa',
     icon: 'plus-o',

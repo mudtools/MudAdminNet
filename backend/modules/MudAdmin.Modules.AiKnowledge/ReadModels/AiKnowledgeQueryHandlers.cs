@@ -44,12 +44,13 @@ public sealed class GetAiKnowledgePageQueryHandler(
         }
         var rows = await select.OrderByDescending(a => a.UpdateTime).OrderBy(a => a.Id)
             .Page(page.PageNum, page.PageSize).ToListAsync(cancellationToken);
-        return PageResult.Build(await DecorateAsync(rows, modelCatalog, knowledgeStore, fsql, cancellationToken), total);
+        return PageResult.Build(await DecorateAsync(rows, modelCatalog, knowledgeStore, accessGuard, fsql,
+            cancellationToken), total);
     }
 
     internal static async Task<List<AiKnowledgeVo>> DecorateAsync(IReadOnlyList<AiKnowledgeEntity> rows,
-        IAiModelCatalog modelCatalog, IAiAgentKnowledgeStore knowledgeStore, IFreeSql fsql,
-        CancellationToken cancellationToken)
+        IAiModelCatalog modelCatalog, IAiAgentKnowledgeStore knowledgeStore, IAiKnowledgeAccessGuard accessGuard,
+        IFreeSql fsql, CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
         {
@@ -57,15 +58,18 @@ public sealed class GetAiKnowledgePageQueryHandler(
         }
         var ids = rows.Select(a => a.Id).ToArray();
         var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => ids.Contains(a.KnowledgeId))
-            .ToListAsync(a => new { a.KnowledgeId, a.Status }, cancellationToken);
+            .ToListAsync(a => new { a.KnowledgeId, a.Status, a.VectorSyncStatus }, cancellationToken);
         var models = await modelCatalog.ListAsync(rows.Select(a => a.EmbeddingModelKey).Distinct().ToArray(),
             cancellationToken);
         var modelMap = models.ToDictionary(a => a.ModelKey);
-        var referenced = (await knowledgeStore.ListActiveKnowledgeIdsAsync(cancellationToken)).ToHashSet();
+        var summaries = await knowledgeStore.GetReferenceSummariesAsync(ids, cancellationToken);
+        var capabilities = await accessGuard.GetCapabilitiesAsync(ids, cancellationToken);
         return rows.Select(row =>
         {
             modelMap.TryGetValue(row.EmbeddingModelKey, out var model);
             var ownDocuments = documents.Where(a => a.KnowledgeId == row.Id).ToArray();
+            summaries.TryGetValue(row.Id, out var references);
+            capabilities.TryGetValue(row.Id, out var capability);
             return new AiKnowledgeVo
             {
                 Id = row.Id,
@@ -78,7 +82,21 @@ public sealed class GetAiKnowledgePageQueryHandler(
                 OwnerId = row.OwnerId,
                 DocumentCount = ownDocuments.Length,
                 ReadyDocumentCount = ownDocuments.Count(a => a.Status == AiKnowledgeDocumentStatus.Ready),
-                IsReferenced = referenced.Contains(row.Id),
+                FailedDocumentCount = ownDocuments.Count(a => a.Status == AiKnowledgeDocumentStatus.Failed
+                                                             || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed),
+                SyncingDocumentCount = ownDocuments.Count(a =>
+                    a.Status is AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Processing
+                    || a.VectorSyncStatus is AiKnowledgeVectorSyncStatus.Pending or AiKnowledgeVectorSyncStatus.Syncing),
+                DraftReferenceCount = references?.DraftCount ?? 0,
+                PublishedReferenceCount = references?.PublishedCount ?? 0,
+                ArchivedReferenceCount = references?.ArchivedCount ?? 0,
+                DraftReferences = references?.DraftReferences ?? [],
+                PublishedReferences = references?.PublishedReferences ?? [],
+                ArchivedReferences = references?.ArchivedReferences ?? [],
+                CanQuery = capability?.CanQuery ?? false,
+                CanRead = capability?.CanRead ?? false,
+                CanEditDocuments = capability?.CanEditDocuments ?? false,
+                CanManage = capability?.CanManage ?? false,
                 Version = row.Version,
                 CreateTime = row.CreateTime,
                 UpdateTime = row.UpdateTime
@@ -105,7 +123,7 @@ public sealed class GetAiKnowledgeQueryHandler(
             return null;
         }
         var items = await GetAiKnowledgePageQueryHandler.DecorateAsync([entity], modelCatalog, knowledgeStore,
-            fsql, cancellationToken);
+            accessGuard, fsql, cancellationToken);
         return items[0];
     }
 }
@@ -143,9 +161,76 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
     }
 }
 
+public sealed class GetAiKnowledgeCatalogQueryHandler(
+    IFreeSql fsql,
+    IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeCatalogQuery, IReadOnlyList<AiKnowledgeCatalogItemVo>>
+{
+    public async ValueTask<IReadOnlyList<AiKnowledgeCatalogItemVo>> Handle(GetAiKnowledgeCatalogQuery query,
+        CancellationToken cancellationToken)
+    {
+        var select = (await accessGuard.ApplyVisibilityAsync(AiKnowledgeResourceAccess.QueryBit, cancellationToken))
+            .Where(a => a.Status == AiKnowledgeStatus.Enabled);
+        if (!string.IsNullOrWhiteSpace(query.Keyword))
+        {
+            var keyword = query.Keyword.Trim();
+            select = select.Where(a => a.Name.Contains(keyword)
+                                       || (a.Description != null && a.Description.Contains(keyword)));
+        }
+        var rows = await select.OrderByDescending(a => a.UpdateTime).OrderBy(a => a.Id)
+            .ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+        var ids = rows.Select(a => a.Id).ToArray();
+        var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => ids.Contains(a.KnowledgeId))
+            .ToListAsync(a => new { a.KnowledgeId, a.Status }, cancellationToken);
+        var capabilities = await accessGuard.GetCapabilitiesAsync(ids, cancellationToken);
+        return rows.Select(row =>
+        {
+            var own = documents.Where(item => item.KnowledgeId == row.Id).ToArray();
+            return new AiKnowledgeCatalogItemVo(row.Id, row.Name, row.Description, own.Length,
+                own.Count(item => item.Status == AiKnowledgeDocumentStatus.Ready),
+                capabilities.TryGetValue(row.Id, out var capability) && capability.CanRead,
+                row.UpdateTime);
+        }).ToArray();
+    }
+}
+
+public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
+    IFreeSql fsql,
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeCatalogDetailQuery, AiKnowledgeCatalogDetailVo?>
+{
+    public async ValueTask<AiKnowledgeCatalogDetailVo?> Handle(GetAiKnowledgeCatalogDetailQuery query,
+        CancellationToken cancellationToken)
+    {
+        var entity = await repository.GetAsync(query.Id, cancellationToken);
+        if (entity is null
+            || entity.Status != AiKnowledgeStatus.Enabled
+            || !await accessGuard.CanAccessAsync(entity.Id, AiKnowledgeResourceAccess.QueryBit, cancellationToken))
+        {
+            return null;
+        }
+        var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == entity.Id)
+            .ToListAsync(a => new { a.Status, a.VectorSyncStatus }, cancellationToken);
+        var capabilities = await accessGuard.GetCapabilitiesAsync([entity.Id], cancellationToken);
+        return new AiKnowledgeCatalogDetailVo(entity.Id, entity.Name, entity.Description, documents.Count,
+            documents.Count(a => a.Status == AiKnowledgeDocumentStatus.Ready),
+            documents.Count(a => a.Status == AiKnowledgeDocumentStatus.Failed
+                                 || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed),
+            documents.Count(a => a.Status is AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Processing
+                                 || a.VectorSyncStatus is AiKnowledgeVectorSyncStatus.Pending
+                                     or AiKnowledgeVectorSyncStatus.Syncing),
+            capabilities.TryGetValue(entity.Id, out var capability) && capability.CanRead,
+            entity.UpdateTime);
+    }
+}
+
 public sealed class GetAiKnowledgeReferencesQueryHandler(
     IAiAgentKnowledgeStore knowledgeStore,
-    IAiAgentVersionDirectory versionDirectory,
     IAiKnowledgeRepository repository,
     IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgeReferencesQuery, IReadOnlyList<AiAgentVersionReference>>
@@ -159,15 +244,18 @@ public sealed class GetAiKnowledgeReferencesQueryHandler(
         {
             return [];
         }
-        var versionIds = await knowledgeStore.ListVersionIdsByKnowledgeAsync(query.KnowledgeId, cancellationToken);
-        if (versionIds.Count == 0)
+        var summaries = await knowledgeStore.GetReferenceSummariesAsync([query.KnowledgeId], cancellationToken);
+        if (!summaries.TryGetValue(query.KnowledgeId, out var summary))
         {
             return [];
         }
-        var ids = versionIds.ToHashSet();
-        var versions = await versionDirectory.ListActiveVersionsAsync(cancellationToken);
-        return versions.Where(a => ids.Contains(a.AgentVersionId)).OrderBy(a => a.AgentKey)
-            .ThenBy(a => a.VersionNo).ToArray();
+        return summary.PublishedReferences
+            .Concat(summary.DraftReferences)
+            .Concat(summary.ArchivedReferences)
+            .DistinctBy(a => a.AgentVersionId)
+            .OrderBy(a => a.AgentKey, StringComparer.Ordinal)
+            .ThenBy(a => a.VersionNo)
+            .ToArray();
     }
 }
 

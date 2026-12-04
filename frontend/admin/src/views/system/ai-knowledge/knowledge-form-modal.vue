@@ -98,6 +98,25 @@ async function handleSubmit() {
       description: formData.value.description?.trim() || null,
       embeddingModelKey: formData.value.embeddingModelKey,
     };
+    if (
+      props.record &&
+      props.record.embeddingModelKey !== payload.embeddingModelKey
+    ) {
+      const confirmed = await new Promise<boolean>((resolve) => {
+        Modal.confirm({
+          title: '更换 Embedding 模型',
+          content:
+            '更换后全部文档会重置为待索引并重建向量。若知识库已被已发布智能体引用，后端会拒绝更换。是否继续？',
+          okText: '确认更换',
+          cancelText: '取消',
+          onCancel: () => resolve(false),
+          onOk: () => resolve(true),
+        });
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
     if (props.record) {
       const update: AiKnowledgeUpdatePayload = {
         ...payload,
