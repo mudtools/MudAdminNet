@@ -76,7 +76,7 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 管理端单文件
 
 - **单一来源**：菜单/字典/参数只以 C# 类实例定义（核心 `InstallSeedData`，模块实现 `IInstallSeedContributor`）；禁止新增 `db/seeds/*.sql`。
 - **声明与落库分离**：模块只声明数据，Domain 实体由 Infrastructure 统一落库（`InstallSeedCatalog` 收集、`ModuleSeedSynchronizer` 校验+缺补）。
-- **ID 段**：核心菜单 `< 1761400000000020000`；新模块菜单从 `1761400000000020000` 起，字典从 `1761602000000000000` 起，参数从 `1761700000000000100` 起。沿用源端既有段的模块（Workflow 固定 `1761400000000011500~1761400000000012000`、字典 `2100~2200`）用 `IInstallSeedContributor.IdRange` 自己声明；越界会被校验拦截。
+- **ID 段**：核心菜单 `< 1761400000000020000`；新模块菜单从 `1761400000000020000` 起，字典从 `1761602000000000000` 起，参数从 `1761700000000000100` 起。沿用源端既有段或已占用新模块段的模块用 `IInstallSeedContributor.IdRange` 自己声明（Workflow 固定菜单 `1761400000000011500~1761400000000012000`、字典 `2100~2200`；DocumentLibrary 固定菜单 `1761400000000020000~1761400000000022000`、字典预留 `1761602000000000000~1761602000000001000`）；未声明会告警“未在 ID 段分配表登记”，越界会被校验拦截。
 - **运行期补种**：`Seeds:AutoSync`（默认 true）启动后自动缺补；`Seeds:DisableOrphanedMenus`（默认 true）模块裁剪后停用其菜单而不删除（`sys_module_seed.disabled` 打标，重新启用后自动恢复 `status=0`）；管理端入口 `POST /system/module-seed/sync`，页面 `system/module-seed`，登记表 `sys_module_seed`。
 - **演示数据**：用 `Demo` 标记声明（`MenuSeed`/`DictTypeSeed`/`DictDataSeed`/`DeptSeed`/`PostSeed`），由 `DemoDataSeeder` 写入；入口只有两个——安装向导勾选（`InstallExecuteBo.DemoData`，默认 false）与管理端 `POST /system/module-seed/demo-data`。运行期自动补种/手工同步的 `RunDemoData` 恒为 false，**永不补演示数据**（否则用户删除后会被复活）。演示数据专用 ID 段 `1761900000000000000~1761900000000000099`，规则见 `docs/install-demo-data-plan.md`。
 - **门禁**：`ArchTests.SeedDataArchitectureTests` 阻止重新提交 `db/seeds/*.sql`（`db` 下只允许 `db/quartz` 的 DDL）。

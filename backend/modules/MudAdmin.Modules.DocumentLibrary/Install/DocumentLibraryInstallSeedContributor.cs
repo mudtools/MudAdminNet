@@ -11,6 +11,13 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
 
     public int Order => 120;
 
+    /// <summary>
+    /// 文档中心主键段：菜单/按钮占管理域 1761400000000020xxx 与业务域 1761400000000021xxx 两个 1000 块，
+    /// 字典段预留（当前无字典种子）。显式登记后安装向导不再告警"模块未在 ID 段分配表登记"。
+    /// </summary>
+    public SeedIdRange? IdRange => new(1761400000000020000L, 1761400000000022000L,
+        InstallSeedIdRanges.ModuleDictStart, InstallSeedIdRanges.ModuleDictStart + 1000L);
+
     public ModuleSeedData GetSeedData() => new(BuildMenus(), [], [], [], []);
 
     public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
