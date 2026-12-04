@@ -5,8 +5,10 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
+  documentRecycleClear,
   documentRecycleDownload,
   documentRecycleList,
+  documentRecyclePolicy,
   documentRecyclePurge,
   documentRecycleRestore,
 } from '@/api/document';
@@ -26,7 +28,7 @@ import {
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { DeleteOutlined, UndoOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
-import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
+import { Alert, Button, message, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
@@ -45,6 +47,8 @@ const searchFormRef = ref<InstanceType<typeof RecycleSearch>>();
 const { categories, load: loadCategoryTree } = useDocumentCategories();
 const tableLoading = ref(false);
 const selectedKeys = ref<string[]>([]);
+const retentionDays = ref(0);
+const clearing = ref(false);
 
 const hasSelection = computed(() => selectedKeys.value.length > 0);
 
@@ -217,12 +221,49 @@ async function handleBatchPurge() {
   }
 }
 
+async function handleClear() {
+  clearing.value = true;
+  try {
+    const count = await documentRecycleClear();
+    message.success(count > 0 ? `已彻底删除 ${count} 个文档` : '回收站已清空');
+    clearSelection();
+    await query();
+  } catch (caught) {
+    message.error(errorMessage(caught, '清空回收站失败'));
+  } finally {
+    clearing.value = false;
+  }
+}
+
+/** 剩余保留天数：0 表示已到期，等待后台清理。 */
+function remainingDays(deletedTime: string): null | number {
+  if (retentionDays.value <= 0 || !deletedTime) {
+    return null;
+  }
+  const expireAt =
+    new Date(deletedTime).getTime() + retentionDays.value * 24 * 60 * 60 * 1000;
+  return Math.max(
+    0,
+    Math.ceil((expireAt - Date.now()) / (24 * 60 * 60 * 1000)),
+  );
+}
+
+async function loadPolicy() {
+  try {
+    const policy = await documentRecyclePolicy();
+    retentionDays.value = policy.recycleRetentionDays || 0;
+  } catch {
+    // 策略获取失败不影响列表；仅隐藏保留天数提示。
+  }
+}
+
 function formatTime(value?: null | string) {
   return formatDateTime(value ?? undefined) || '-';
 }
 
 onMounted(() => {
   void loadCategories();
+  void loadPolicy();
 });
 </script>
 
@@ -262,9 +303,29 @@ onMounted(() => {
                   批量彻底删除
                 </Button>
               </Popconfirm>
+              <Popconfirm
+                title="清空回收站会彻底删除全部可删除文档，且不可恢复。确认继续？"
+                @confirm="handleClear"
+              >
+                <Button
+                  v-if="canPurge"
+                  danger
+                  :icon="h(DeleteOutlined)"
+                  :loading="clearing"
+                >
+                  清空回收站
+                </Button>
+              </Popconfirm>
             </Space>
           </template>
         </RecycleSearch>
+        <Alert
+          v-if="retentionDays > 0"
+          class="shrink-0"
+          :message="`回收站文档保留 ${retentionDays} 天，到期后由后台自动彻底删除。`"
+          show-icon
+          type="info"
+        />
         <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -290,6 +351,12 @@ onMounted(() => {
             </template>
             <template #deletedTime="{ row }">
               {{ formatTime(row.deletedTime) }}
+              <span
+                v-if="remainingDays(row.deletedTime) !== null"
+                class="text-muted-foreground ml-1"
+              >
+                （剩余 {{ remainingDays(row.deletedTime) }} 天）
+              </span>
             </template>
             <template #action="{ row }">
               <Space size="small">

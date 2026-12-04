@@ -118,8 +118,7 @@ describe('文档中心 API', () => {
 
   it('发布、归档与取消分享携带版本号并区分重新发布', async () => {
     await documentPublish('400', 7);
-    await documentArchive('400', 8, true);
-    await documentArchive('400', 9, false);
+    await documentArchive('400', 8);
     await documentShareCancel('500', 3);
 
     expect(http.post).toHaveBeenNthCalledWith(
@@ -132,13 +131,7 @@ describe('文档中心 API', () => {
       2,
       '/document/400/archive',
       undefined,
-      { params: { archived: true, version: 8 } },
-    );
-    expect(http.post).toHaveBeenNthCalledWith(
-      3,
-      '/document/400/archive',
-      undefined,
-      { params: { archived: false, version: 9 } },
+      { params: { version: 8 } },
     );
     expect(http.put).toHaveBeenCalledWith(
       '/document/share/500/cancel',

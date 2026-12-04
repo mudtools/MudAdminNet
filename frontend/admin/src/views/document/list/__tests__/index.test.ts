@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   documentDownload: vi.fn(),
   documentKnowledgeImport: vi.fn(),
   documentList: vi.fn(),
+  documentPolicy: vi.fn(),
   documentPublish: vi.fn(),
   documentRemove: vi.fn(),
   documentShareCreate: vi.fn(),
@@ -248,6 +249,16 @@ beforeEach(() => {
   modals.instances.length = 0;
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentList.mockResolvedValue({ rows: [documentRow], total: 1 });
+  api.documentPolicy.mockResolvedValue({
+    accessLogRetentionDays: 90,
+    allowedExtensions: ['pdf'],
+    batchDownloadMaxBytes: '209715200',
+    batchOperationMaxCount: 50,
+    maxUploadBytes: '104857600',
+    recycleRetentionDays: 30,
+    shareDefaultExpireDays: 7,
+    shareMaxExpireDays: 365,
+  });
   api.documentTagList.mockResolvedValue({ rows: [], total: 0 });
   knowledgeApi.aiKnowledgeList.mockResolvedValue({
     rows: [{ id: '77', name: '企业知识库', status: '0' }],
@@ -327,5 +338,36 @@ describe('文档列表批量操作', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('知识库 · 企业知识库');
+  });
+
+  it('后端 allowedActions 未包含的动作不渲染按钮', async () => {
+    api.documentList.mockResolvedValue({
+      rows: [{ ...documentRow, allowedActions: ['view'] }],
+      total: 1,
+    });
+
+    const wrapper = mount(DocumentList);
+    await flushPromises();
+
+    const labels = wrapper.findAll('button').map((item) => item.text());
+    expect(labels).toContain('预览');
+    expect(labels).not.toContain('下载');
+    expect(labels).not.toContain('编辑');
+  });
+
+  it('卡片翻页不清空已选文档', async () => {
+    api.documentList.mockResolvedValue({ rows: [documentRow], total: 24 });
+
+    const wrapper = mount(DocumentList);
+    await flushPromises();
+
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+    await flushPromises();
+    expect(wrapper.text()).toContain('已选 1 项');
+
+    await findButton(wrapper, '下一页').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('已选 1 项');
   });
 });

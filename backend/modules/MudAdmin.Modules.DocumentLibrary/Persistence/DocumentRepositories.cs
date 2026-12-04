@@ -112,6 +112,13 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
             .Where(a => a.DelFlag == "1" && a.DeletedTime != null && a.DeletedTime < beforeUtc)
             .OrderBy(a => a.DeletedTime).OrderBy(a => a.Id)
             .Limit(Math.Max(1, batchSize)).ToListAsync(a => a.Id, ct);
+
+    public async Task<IReadOnlyList<long>> ListDeletedIdsAsync(int batchSize, CancellationToken ct = default)
+        => await fsql.Select<Document>()
+            .DisableGlobalFilter()
+            .Where(a => a.DelFlag == "1")
+            .OrderBy(a => a.Id)
+            .Limit(Math.Max(1, batchSize)).ToListAsync(a => a.Id, ct);
 }
 
 public sealed class DocumentCategoryRepository(IFreeSql fsql, TimeProvider timeProvider)
@@ -166,7 +173,8 @@ public sealed class DocumentCategoryRepository(IFreeSql fsql, TimeProvider timeP
     }
 
     public Task<bool> HasDocumentsAsync(long categoryId, CancellationToken ct = default)
-        => fsql.Select<Document>().Where(a => a.CategoryId == categoryId).AnyAsync(ct);
+        // 统计必须包含回收站文档：否则文档全部删除后分类仍被删除，恢复时分类悬空。
+        => fsql.Select<Document>().DisableGlobalFilter().Where(a => a.CategoryId == categoryId).AnyAsync(ct);
 
     public Task<bool> HasChildrenAsync(long categoryId, CancellationToken ct = default)
         => fsql.Select<DocumentCategory>().Where(a => a.ParentId == categoryId).AnyAsync(ct);
@@ -254,6 +262,18 @@ public sealed class DocumentShareRepository(IFreeSql fsql, TimeProvider timeProv
 
     public async Task<bool> DeleteAsync(long id, CancellationToken ct = default)
         => await fsql.Delete<DocumentShare>().Where(a => a.Id == id).ExecuteAffrowsAsync(ct) > 0;
+
+    public async Task<bool> CancelActiveByDocumentAsync(long documentId, long operatorId, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<DocumentShare>()
+            .Set(a => a.CancelledBy, operatorId)
+            .Set(a => a.CancelledTime, nowUtc)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.DocumentId == documentId && a.CancelledBy == null && a.CancelledTime == null)
+            .ExecuteAffrowsAsync(ct);
+        return affected > 0;
+    }
 
     public async Task<(IReadOnlyList<DocumentShare> Rows, int Total)> PageVisibleAsync(
         IReadOnlyCollection<long> visibleDocumentIds, int pageNum, int pageSize, long? documentId,

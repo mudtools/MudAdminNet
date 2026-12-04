@@ -36,6 +36,12 @@ public sealed class DocumentController(IMediator mediator, IHttpContextAccessor 
     public async Task<R<DocumentVo?>> Get(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetDocumentQuery(id), ct));
 
+    [HttpGet("policy")]
+    [RequirePermission("document:list")]
+    [OperLog("查询文档策略", BusinessType.Query, Action = "查询", Target = "文档")]
+    public async Task<R<DocumentPolicyVo>> Policy(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentPolicyQuery(), ct));
+
     [HttpPost("upload")]
     [RequirePermission("document:document:upload")]
     [OperLog("上传文档", BusinessType.Insert, Action = "上传", Target = "文档")]
@@ -68,10 +74,9 @@ public sealed class DocumentController(IMediator mediator, IHttpContextAccessor 
 
     [HttpPost("{id:long}/archive")]
     [RequirePermission("document:document:archive")]
-    [OperLog("归档或重新发布文档", BusinessType.Update, Action = "归档", Target = "文档")]
-    public async Task<R<long>> Archive(long id, [FromQuery] int version, [FromQuery] bool archived = true,
-        CancellationToken ct = default)
-        => R.Ok(await mediator.Send(new ArchiveDocumentCommand(id, version, archived), ct));
+    [OperLog("归档文档", BusinessType.Update, Action = "归档", Target = "文档")]
+    public async Task<R<long>> Archive(long id, [FromQuery] int version, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ArchiveDocumentCommand(id, version), ct));
 
     [HttpDelete("{ids}")]
     [RequirePermission("document:document:remove")]
@@ -196,6 +201,12 @@ public sealed class DocumentController(IMediator mediator, IHttpContextAccessor 
     public async Task<R<PageResult<DocumentVo>>> Recycle([FromQuery] DocumentPageQuery query, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetRecyclePageQuery(query), ct));
 
+    [HttpGet("recycle/policy")]
+    [RequirePermission("document:recycle:list")]
+    [OperLog("查询回收站策略", BusinessType.Query, Action = "查询", Target = "回收站")]
+    public async Task<R<DocumentRecyclePolicyVo>> RecyclePolicy(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDocumentRecyclePolicyQuery(), ct));
+
     [HttpPost("recycle/restore")]
     [RequirePermission("document:recycle:restore")]
     [OperLog("恢复文档", BusinessType.Update, Action = "恢复", Target = "回收站")]
@@ -207,6 +218,12 @@ public sealed class DocumentController(IMediator mediator, IHttpContextAccessor 
     [OperLog("彻底删除文档", BusinessType.Delete, Action = "彻底删除", Target = "回收站")]
     public async Task<R<int>> Purge([FromBody] DocumentBatchBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new PurgeDocumentsCommand(body), ct));
+
+    [HttpPost("recycle/clear")]
+    [RequirePermission("document:recycle:purge")]
+    [OperLog("清空回收站", BusinessType.Delete, Action = "清空回收站", Target = "回收站")]
+    public async Task<R<int>> ClearRecycle(CancellationToken ct)
+        => R.Ok(await mediator.Send(new ClearRecycleBinCommand(), ct));
 
     [HttpGet("recycle/{id:long}/preview")]
     [RequirePermission("document:recycle:list", "document:document:preview", Mode = PermissionMode.All)]
@@ -236,7 +253,7 @@ public sealed class DocumentController(IMediator mediator, IHttpContextAccessor 
     [HttpPut("{id:long}/grants")]
     [RequirePermission("document:permission:set")]
     [OperLog("设置文档授权", BusinessType.Update, Action = "授权", Target = "文档授权")]
-    public async Task<R<long>> SaveGrants(long id, [FromBody] SaveResourceGrantsBo body, CancellationToken ct)
+    public async Task<R<int>> SaveGrants(long id, [FromBody] SaveResourceGrantsBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new SaveDocumentGrantsCommand(id, body), ct));
 
     [HttpGet("share/list")]
@@ -249,7 +266,8 @@ public sealed class DocumentController(IMediator mediator, IHttpContextAccessor 
     [HttpPost("share")]
     [RequirePermission("document:document:share")]
     [OperLog("创建文档分享", BusinessType.Insert, Action = "分享", Target = "文档分享")]
-    public async Task<R<long>> CreateShare([FromBody] CreateDocumentShareBo body, CancellationToken ct)
+    public async Task<R<DocumentShareCreatedVo>> CreateShare([FromBody] CreateDocumentShareBo body,
+        CancellationToken ct)
         => R.Ok(await mediator.Send(new CreateDocumentShareCommand(body), ct));
 
     [HttpPut("share/{id:long}/cancel")]

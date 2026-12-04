@@ -14,13 +14,16 @@ import type {
   DocumentKnowledgeImportPayload,
   DocumentListQuery,
   DocumentPermissionQuery,
+  DocumentPolicy,
   DocumentPublicContentPayload,
   DocumentPublicResolvePayload,
   DocumentPublicShare,
   DocumentRecycleItem,
+  DocumentRecyclePolicy,
   DocumentRecycleQuery,
   DocumentReportOverview,
   DocumentShare,
+  DocumentShareCreated,
   DocumentShareCreatePayload,
   DocumentShareQuery,
   DocumentTag,
@@ -85,9 +88,9 @@ export function documentPublish(id: string, version: number) {
   });
 }
 
-export function documentArchive(id: string, version: number, archived = true) {
+export function documentArchive(id: string, version: number) {
   return runtime.http.post<void>(`${Api.root}/${id}/archive`, undefined, {
-    params: { archived, version },
+    params: { version },
   });
 }
 
@@ -158,6 +161,18 @@ export function documentTagRemove(id: string) {
   return runtime.http.delete<void>(`${Api.root}/tag/${id}`);
 }
 
+export function documentPolicy() {
+  return runtime.http.get<DocumentPolicy>(`${Api.root}/policy`);
+}
+
+export function documentRecyclePolicy() {
+  return runtime.http.get<DocumentRecyclePolicy>(`${Api.root}/recycle/policy`);
+}
+
+export function documentRecycleClear() {
+  return runtime.http.post<number>(`${Api.root}/recycle/clear`);
+}
+
 export function documentRecycleList(params?: DocumentRecycleQuery) {
   return runtime.http.get<PageResult<DocumentRecycleItem>>(
     `${Api.root}/recycle/list`,
@@ -212,7 +227,7 @@ export function documentShareList(params?: DocumentShareQuery) {
 }
 
 export function documentShareCreate(payload: DocumentShareCreatePayload) {
-  return runtime.http.post<string>(`${Api.root}/share`, {
+  return runtime.http.post<DocumentShareCreated>(`${Api.root}/share`, {
     ...payload,
     maxVisit: payload.maxVisit == null ? null : String(payload.maxVisit),
   });

@@ -84,10 +84,12 @@ async function handleConfirm() {
   }
   modalApi.lock(true);
   try {
-    await documentSaveGrants(document.id, {
+    const version = await documentSaveGrants(document.id, {
       items: editor.value?.getItems() ?? [],
       version: current.version,
     });
+    // 后端保存授权会递增文档版本；同步回显，避免再次保存时提交旧版本。
+    config.value = { ...current, version };
     message.success('文档授权已保存');
     emit('reload');
     await modalApi.close();

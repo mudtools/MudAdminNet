@@ -982,6 +982,13 @@
         "200"
       ]
     },
+    "GET /document/policy": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /document/recycle/list": {
       "parameters": [
         "query:CategoryId",
@@ -993,6 +1000,13 @@
         "query:Status",
         "query:TagIds"
       ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/recycle/policy": {
+      "parameters": [],
       "requestBodies": [],
       "responses": [
         "200"
@@ -3573,6 +3587,13 @@
         "200"
       ]
     },
+    "POST /document/recycle/clear": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /document/recycle/restore": {
       "parameters": [],
       "requestBodies": [
@@ -3618,7 +3639,6 @@
     "POST /document/{id}/archive": {
       "parameters": [
         "path:id",
-        "query:archived",
         "query:version"
       ],
       "requestBodies": [],
@@ -6271,10 +6291,27 @@
       "activeShareCount": "union(integer|string)",
       "recycleCount": "union(integer|string)"
     },
+    "DocumentPolicyVo": {
+      "maxUploadBytes": "any",
+      "allowedExtensions": "array<string>",
+      "shareDefaultExpireDays": "union(integer|string)",
+      "shareMaxExpireDays": "union(integer|string)",
+      "recycleRetentionDays": "union(integer|string)",
+      "accessLogRetentionDays": "union(integer|string)",
+      "batchOperationMaxCount": "union(integer|string)",
+      "batchDownloadMaxBytes": "any"
+    },
+    "DocumentRecyclePolicyVo": {
+      "recycleRetentionDays": "union(integer|string)"
+    },
     "DocumentShareContentBo": {
       "code": "string",
       "password": "string?",
       "download": "boolean"
+    },
+    "DocumentShareCreatedVo": {
+      "id": "any",
+      "shareCode": "string"
     },
     "DocumentShareResolveVo": {
       "fileName": "string",
@@ -6345,6 +6382,7 @@
       "tagIds": "array<any>",
       "tags": "array<$ref:DocumentTagVo>",
       "knowledgeImports": "array<$ref:DocumentKnowledgeImportStatus>",
+      "allowedActions": "array<string>",
       "version": "union(integer|string)",
       "deleted": "boolean",
       "deletedBy": "any",
@@ -7733,6 +7771,24 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:DocumentOverviewVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDocumentPolicyVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DocumentPolicyVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDocumentRecyclePolicyVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DocumentRecyclePolicyVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfDocumentShareCreatedVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DocumentShareCreatedVo|null)",
       "errorCode": "string?"
     },
     "ROfDocumentShareResolveVo": {

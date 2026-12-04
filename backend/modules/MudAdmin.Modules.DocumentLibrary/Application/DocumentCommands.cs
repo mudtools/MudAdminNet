@@ -27,12 +27,12 @@ public sealed record UploadDocumentCommand(string FileName, string? Name, string
 
 public sealed record UpdateDocumentCommand(DocumentUpdateBo Body) : ICommand<long>, ITransactionalCommand;
 public sealed record PublishDocumentCommand(long Id, int Version) : ICommand<long>, ITransactionalCommand;
-public sealed record ArchiveDocumentCommand(long Id, int Version, bool Archived)
-    : ICommand<long>, ITransactionalCommand;
+public sealed record ArchiveDocumentCommand(long Id, int Version) : ICommand<long>, ITransactionalCommand;
 public sealed record MoveDocumentsCommand(DocumentBatchMoveBo Body) : ICommand<int>, ITransactionalCommand;
 public sealed record DeleteDocumentsCommand(DocumentBatchBo Body) : ICommand<int>, ITransactionalCommand;
 public sealed record RestoreDocumentsCommand(DocumentBatchBo Body) : ICommand<int>, ITransactionalCommand;
 public sealed record PurgeDocumentsCommand(DocumentBatchBo Body) : ICommand<int>, ITransactionalCommand;
+public sealed record ClearRecycleBinCommand : ICommand<int>, ITransactionalCommand;
 public sealed record PurgeExpiredDocumentsCommand(int BatchSize) : ICommand<int>, ITransactionalCommand;
 
 public sealed record CreateDocumentCategoryCommand(DocumentCategoryBo Body)
@@ -44,10 +44,10 @@ public sealed record CreateDocumentTagCommand(DocumentTagBo Body) : ICommand<lon
 public sealed record UpdateDocumentTagCommand(DocumentTagBo Body) : ICommand<long>, ITransactionalCommand;
 public sealed record DeleteDocumentTagCommand(long Id) : ICommand<bool>, ITransactionalCommand;
 public sealed record SaveDocumentGrantsCommand(long DocumentId, SaveResourceGrantsBo Body)
-    : ICommand<long>, ITransactionalCommand;
+    : ICommand<int>, ITransactionalCommand;
 
 public sealed record CreateDocumentShareCommand(CreateDocumentShareBo Body)
-    : ICommand<long>, ITransactionalCommand;
+    : ICommand<DocumentShareCreatedVo>, ITransactionalCommand;
 public sealed record CancelDocumentShareCommand(long Id, int Version) : ICommand<bool>, ITransactionalCommand;
 public sealed record DeleteDocumentShareCommand(long Id) : ICommand<bool>, ITransactionalCommand;
 public sealed record ReadDocumentContentCommand(long DocumentId, bool Download, string? Ip, string? UserAgent,
