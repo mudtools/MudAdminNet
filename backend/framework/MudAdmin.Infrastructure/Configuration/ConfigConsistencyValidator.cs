@@ -31,8 +31,10 @@ public sealed record ConfigIssue(ConfigIssueLevel Level, string Message);
 /// </summary>
 public static class ConfigConsistencyValidator
 {
-    /// <summary>收集全部问题（空集合表示通过）；纯函数便于单测</summary>
-    public static IReadOnlyList<ConfigIssue> FindIssues(IConfiguration configuration, string environmentName)
+    /// <summary>收集全部问题（空集合表示通过）；纯函数便于单测。
+    /// <paramref name="hostRole"/> 可选传入宿主角色（"api"/"worker"），用于校验 Scheduling:ManageOnly 的同键反义语义。</summary>
+    public static IReadOnlyList<ConfigIssue> FindIssues(IConfiguration configuration, string environmentName,
+        string? hostRole = null)
     {
         var issues = new List<ConfigIssue>();
 
@@ -82,6 +84,14 @@ public static class ConfigConsistencyValidator
                 "应急可用环境变量 Cors__AllowAnyOrigin=false 覆盖，或 Cors__Enabled=false 临时关闭跨域"));
         }
 
+        // 3.1) AllowAnyOrigin=true 时 AllowedOrigins 白名单被完全忽略——配了等于没配，提示收敛
+        if (allowAnyOrigin
+            && configuration.GetSection("Cors:AllowedOrigins").GetChildren().Any())
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Cors:AllowAnyOrigin=true 时 Cors:AllowedOrigins 白名单被忽略（反射任意来源）：确认是刻意配置，否则置 AllowAnyOrigin=false 收敛为白名单"));
+        }
+
         // 4) 推送：先装后启的顺序提示（Redis 未就绪时 SSE 会降级为本节点投递）
         if (configuration.GetValue("Message:Enabled", false)
             && string.IsNullOrWhiteSpace(configuration["Redis:Configuration"]))
@@ -119,11 +129,20 @@ public static class ConfigConsistencyValidator
         }
 
         if (configuration.GetValue("Scheduling:Broadcast:Transport", "InProcess") is var transport
-            && string.Equals(transport, "RabbitMQ", StringComparison.OrdinalIgnoreCase)
-            && string.IsNullOrWhiteSpace(configuration["Scheduling:Broadcast:HostName"]))
+            && string.Equals(transport, "RabbitMQ", StringComparison.OrdinalIgnoreCase))
         {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                "Scheduling:Broadcast:Transport=RabbitMQ 但 HostName 为空（广播将无法建立连接）"));
+            if (string.IsNullOrWhiteSpace(configuration["Scheduling:Broadcast:HostName"]))
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    "Scheduling:Broadcast:Transport=RabbitMQ 但 HostName 为空（广播将无法建立连接）"));
+            }
+            else if (string.Equals(configuration["Scheduling:Broadcast:UserName"] ?? "guest", "guest", StringComparison.Ordinal)
+                     || string.Equals(configuration["Scheduling:Broadcast:Password"] ?? "guest", "guest", StringComparison.Ordinal))
+            {
+                // 键缺省即类默认 guest：RabbitMQ 默认禁止 guest 远程访问，配了 RabbitMQ 却没改凭据大概率连不上或裸奔
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                    "Scheduling:Broadcast:Transport=RabbitMQ 但仍使用 guest 默认凭据（RabbitMQ 默认禁止 guest 远程访问）：生产请注入 Scheduling__Broadcast__UserName/Password"));
+            }
         }
 
         // 6) 时区：非法 IANA 标识会静默回退 UTC，导致导出与 Cron 解释偏移
@@ -154,7 +173,7 @@ public static class ConfigConsistencyValidator
         if (configuration.GetValue("Encryption:Enabled", false))
         {
             var algorithm = configuration.GetValue<EncryptAlgorithm?>("Encryption:Algorithm")
-                            ?? EncryptAlgorithm.Base64;
+                            ?? new EncryptionOptions().Algorithm;
             if (algorithm is EncryptAlgorithm.Default or EncryptAlgorithm.Base64)
             {
                 issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
@@ -212,12 +231,16 @@ public static class ConfigConsistencyValidator
         //    两者比较会在默认配置下永久告警（误报）。超限行为由 XssMiddleware 的按路径采样告警揭示。
 
         // 10) AI：已启用但未开启列加密——模型密钥（sys_ai_model.api_key）会以明文落库
-        //       （docs/ai-config-remediation-plan.md §9.3；不阻断，保持"开发环境零依赖"体验）
+        //       （docs/ai-config-remediation-plan.md §9.3）：非开发环境按安全基线拒绝启动，
+        //       开发态保持告警（零依赖开箱体验）
         if (configuration.GetValue("Ai:Enabled", false)
             && !configuration.GetValue("Encryption:Enabled", false))
         {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
-                "Ai:Enabled=true 但 Encryption:Enabled=false：AI 模型密钥将以明文写入 sys_ai_model，生产环境必须开启列加密"));
+            var aiPlainLevel = HostEnvironmentNames.IsDevelopmentLike(environmentName)
+                ? ConfigIssueLevel.Warning
+                : ConfigIssueLevel.Error;
+            issues.Add(new ConfigIssue(aiPlainLevel,
+                "Ai:Enabled=true 但 Encryption:Enabled=false：AI 模型密钥将以明文写入 sys_ai_model（生产必须开启列加密；开发态允许明文零依赖运行）"));
         }
 
         // 10.1) AI 知识库：外部向量提供程序必须一次性配齐连接信息，禁止静默回退
@@ -384,6 +407,22 @@ public static class ConfigConsistencyValidator
         // 14) 部署形态画像（F-03）：把"多实例/无执行端"变成可校验事实
         issues.AddRange(FindProfileIssues(configuration, environmentName));
 
+        // 15) 宿主角色与 Scheduling:ManageOnly 同键反义（最易配反）：按宿主显式校验
+        var hostManageOnly = configuration.GetValue("Scheduling:ManageOnly", false);
+        if (string.Equals(hostRole, "api", StringComparison.OrdinalIgnoreCase)
+            && !hostManageOnly
+            && !string.Equals(configuration.GetValue("Deployment:Profile", DeploymentOptions.SingleProfile),
+                DeploymentOptions.ApiOnly, StringComparison.OrdinalIgnoreCase))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Api 宿主 Scheduling:ManageOnly=false 且 Deployment:Profile≠ApiOnly：管理端将自行创建触发器，与 JobWorker 双跑（重复触发）；单进程部署应显式置 Profile=ApiOnly"));
+        }
+        else if (string.Equals(hostRole, "worker", StringComparison.OrdinalIgnoreCase) && hostManageOnly)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "JobWorker 宿主 Scheduling:ManageOnly=true：执行端不会创建触发器，所有定时任务停摆；执行端应保持 false"));
+        }
+
         return issues;
     }
 
@@ -462,11 +501,12 @@ public static class ConfigConsistencyValidator
         }
     }
 
-    /// <summary>存在 Error 级问题时抛异常；Warning 经 <paramref name="warn"/> 输出后继续启动</summary>
+    /// <summary>存在 Error 级问题时抛异常；Warning 经 <paramref name="warn"/> 输出后继续启动。
+    /// <paramref name="hostRole"/> 传 "api"/"worker" 以启用宿主语义校验。</summary>
     public static void ValidateOrThrow(IConfiguration configuration, string environmentName,
-        Action<string>? warn = null)
+        Action<string>? warn = null, string? hostRole = null)
     {
-        var issues = FindIssues(configuration, environmentName);
+        var issues = FindIssues(configuration, environmentName, hostRole);
         if (issues.Count == 0)
         {
             return;

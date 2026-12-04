@@ -44,15 +44,26 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
-    public void AI已启用但未开启列加密应告警()
+    public void AI已启用但未开启列加密在生产应拒绝启动()
     {
-        // 模型密钥已迁入 sys_ai_model 且走 [EncryptField]：加密未开启时密钥会明文落库
+        // 模型密钥已迁入 sys_ai_model 且走 [EncryptField]：加密未开启时密钥会明文落库，
+        // 非开发环境按安全基线拒绝启动
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Ai:Enabled", "true")), "Production");
 
         Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("Encryption:Enabled"));
+    }
+
+    [Fact]
+    public void AI已启用但未开启列加密在开发态只告警()
+    {
+        // 开发态保持零依赖开箱体验：只告警，不阻断启动
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Enabled", "true")), "Development");
+
+        Assert.Contains(issues,
             issue => issue.Level == ConfigIssueLevel.Warning && issue.Message.Contains("Encryption:Enabled"));
-        // 懒失败策略：只告警，不阻断启动
         Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error);
     }
 
@@ -416,7 +427,9 @@ public sealed class ConfigConsistencyValidatorTests
             ("Scheduling:ConnectionString", "Server=x;Database=q"),
             ("Scheduling:InstanceRegistry", "Redis"),
             ("Scheduling:Broadcast:Transport", "RabbitMQ"),
-            ("Scheduling:Broadcast:HostName", "127.0.0.1")), "Production");
+            ("Scheduling:Broadcast:HostName", "127.0.0.1"),
+            ("Scheduling:Broadcast:UserName", "mudadmin"),
+            ("Scheduling:Broadcast:Password", "s3cret-mq")), "Production");
 
         var warning = Assert.Single(issues);
         Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
@@ -445,5 +458,89 @@ public sealed class ConfigConsistencyValidatorTests
         var warning = Assert.Single(issues);
         Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
         Assert.Contains("Deployment:Profile", warning.Message);
+    }
+
+    [Fact]
+    public void 任意来源配了白名单应告警白名单被忽略()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Cors:AllowAnyOrigin", "true"),
+            ("Cors:AllowedOrigins:0", "https://a.example.com")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("AllowedOrigins", warning.Message);
+    }
+
+    [Fact]
+    public void 广播RabbitMQ保持guest默认凭据应告警()
+    {
+        // 键缺省即类默认 guest：RabbitMQ 默认禁止 guest 远程访问，配了 RabbitMQ 却没改凭据要提示
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:Broadcast:Transport", "RabbitMQ"),
+            ("Scheduling:Broadcast:HostName", "10.0.0.5")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("guest", warning.Message);
+    }
+
+    [Fact]
+    public void 广播RabbitMQ已改凭据不应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:Broadcast:Transport", "RabbitMQ"),
+            ("Scheduling:Broadcast:HostName", "10.0.0.5"),
+            ("Scheduling:Broadcast:UserName", "mudadmin"),
+            ("Scheduling:Broadcast:Password", "s3cret-mq")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void Api宿主ManageOnly为false应告警双跑()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:ManageOnly", "false")), "Production", hostRole: "api");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("双跑", warning.Message);
+    }
+
+    [Fact]
+    public void Api宿主单进程部署应放行ManageOnly为false()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "ApiOnly"),
+            ("Scheduling:ManageOnly", "false")), "Production", hostRole: "api");
+
+        // ApiOnly 画像下 Api 自行执行任务是刻意形态，宿主语义规则不再叠加告警
+        Assert.DoesNotContain(issues, issue => issue.Message.Contains("双跑"));
+    }
+
+    [Fact]
+    public void Api宿主ManageOnly为true不应告警()
+    {
+        Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:ManageOnly", "true")), "Production", hostRole: "api"));
+    }
+
+    [Fact]
+    public void 执行端ManageOnly为true应告警任务停摆()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:ManageOnly", "true")), "Production", hostRole: "worker");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("停摆", warning.Message);
+    }
+
+    [Fact]
+    public void 执行端ManageOnly为false不应告警()
+    {
+        Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:ManageOnly", "false")), "Production", hostRole: "worker"));
     }
 }

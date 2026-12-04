@@ -45,9 +45,10 @@ public sealed class TransactionEventDispatchTests : IDisposable
             {
                 ["FreeSql:Provider"] = "sqlite",
                 ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
-                // 开启加密 AOP（Base64 默认算法无需密钥）：让聚合查询的未映射列真实经过
+                // 开启加密 AOP（默认算法 AES，需 16 字节开发口令）：让聚合查询的未映射列真实经过
                 // AuditDataReader，回归 EncryptorManager.ContextOf 的空属性防护
-                ["Encryption:Enabled"] = "true"
+                ["Encryption:Enabled"] = "true",
+                ["Encryption:Password"] = "0123456789abcdef"
             })
             .Build();
 

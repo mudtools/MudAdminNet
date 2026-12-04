@@ -13,10 +13,12 @@ public sealed class EncryptionOptions
     /// <summary>是否启用字段加解密（源 mybatis-encryptor.enable）</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>默认算法（字段未指定或 Default 时使用；源默认 BASE64）</summary>
-    public EncryptAlgorithm Algorithm { get; set; } = EncryptAlgorithm.Base64;
+    /// <summary>默认算法（字段未指定或 Default 时使用）。项目基线为 AES 真加密：启用加密即要求
+    /// Encryption:Password 的 UTF-8 长度为 16/24/32 字节，缺失或非法由启动自检拒绝启动；
+    /// 需要非默认算法时由部署注入 Encryption__Algorithm。</summary>
+    public EncryptAlgorithm Algorithm { get; set; } = EncryptAlgorithm.Aes;
 
-    /// <summary>默认密文编码（源默认 BASE64）</summary>
+    /// <summary>默认密文编码（AES/SM4/RSA/SM2 字段的密文输出编码）</summary>
     public EncryptEncode Encode { get; set; } = EncryptEncode.Base64;
 
     /// <summary>默认对称秘钥（AES/SM4）</summary>
