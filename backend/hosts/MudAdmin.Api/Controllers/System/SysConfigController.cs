@@ -75,7 +75,8 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
 
     /// <summary>根据参数键名查询参数值（GET /system/config/configKey/{configKey}；源端无权限注解）</summary>
     [OperLog("参数管理", BusinessType.Query, Action = "查询参数值", Target = "参数", TargetRouteKey = "configKey")]
-    [ClientAccess("admin,biz", "pc")]
+    // 品牌参数（sys.brand.*）是各端启动即读的公开参数：APP 启动也在读，只放行 pc 会把 APP 拒成 403
+    [ClientAccess("admin,biz", "pc,app")]
     [HttpGet("configKey/{configKey}")]
     public async Task<R<string?>> GetConfigKey(string configKey, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetConfigByKeyQuery(configKey), ct));

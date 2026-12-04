@@ -526,8 +526,15 @@ internal static class InstallSeedData
         + "/workflow/form/options,/workflow/form/options/*,"
         + "/workflow/instance/pageByCurrent,/workflow/instance/getInfo/*,"
         + "/workflow/instance/flowHisTaskList/*,"
+        + "/workflow/designer/handler-result,/workflow/designer/handler-feedback,"
         + "/workflow/designer/execute/load/*,/workflow/designer/execute/hisLoad/*,"
         + "/workflow/designer/execute/instance/*,/workflow/designer/execute/handle";
+
+    /// <summary>
+    /// 文档中心路径（业务端 / APP 共用）：前端 packages/documents 三端同一套 URL，
+    /// 路径级只做入口放行；可见范围、动作权限与回收站/授权等治理动作仍由 [RequirePermission] 与文档 ACL 收口。
+    /// </summary>
+    private const string DocumentAccessPath = "/document/**";
 
     /// <summary>
     /// AI 对话相关路径（业务端 / APP 共用）：只放行"使用者"端点，
@@ -547,12 +554,15 @@ internal static class InstallSeedData
         PersonalAccessPath + ",/system/menu/getRouters,"
         + "/system/message/**,/system/notice/**,/system/dict/**,/system/config/configKey/**,"
         + "/system/social/list,/workflow/designer/user-options," + WorkflowTaskAccessPath
-        + ",/workflow/leave,/workflow/leave/**," + AiChatAccessPath + "," + AiKnowledgeAccessPath;
+        + ",/workflow/leave,/workflow/leave/**," + DocumentAccessPath
+        + "," + AiChatAccessPath + "," + AiKnowledgeAccessPath;
 
-    // APP 也消费 getRouters（deviceType=app 由服务端按 Mobile 标记剪枝）驱动首页入口目录
+    // APP 也消费 getRouters（deviceType=app 由服务端按 Mobile 标记剪枝）驱动首页入口目录，
+    // 并在启动时读品牌参数（sys.brand.*）；文档中心同样有移动端页面（列表/详情/回收站）
     private const string AppAccessPath =
-        PersonalAccessPath + ",/system/menu/getRouters,/workflow/designer/user-options,"
-        + WorkflowTaskAccessPath + "," + AiChatAccessPath + "," + AiKnowledgeAccessPath;
+        PersonalAccessPath + ",/system/menu/getRouters,/system/config/configKey/**,"
+        + "/workflow/designer/user-options," + WorkflowTaskAccessPath + "," + DocumentAccessPath
+        + "," + AiChatAccessPath + "," + AiKnowledgeAccessPath;
 
     public static IReadOnlyList<ClientSeed> Clients =>
     [
