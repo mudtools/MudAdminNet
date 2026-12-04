@@ -34,7 +34,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
-            a.Property(p => p.SourceDocumentId).Name("source_document_id").IsNullable(false).Position(3);
+            // 直传文档落 NULL（不是 0 哨兵）：唯一索引在 NULL 语义下不会把同一知识库的多篇直传文档判成重复。
+            a.Property(p => p.SourceDocumentId).Name("source_document_id").IsNullable(true).Position(3);
             a.Property(p => p.OssId).Name("oss_id").IsNullable(false).Position(4);
             a.Property(p => p.FileName).Name("file_name").IsNullable(false).StringLength(AiKnowledgeDocument.MaxFileNameLength).Position(5);
             a.Property(p => p.ContentType).Name("content_type").IsNullable(true).StringLength(AiKnowledgeDocument.MaxContentTypeLength).Position(6);

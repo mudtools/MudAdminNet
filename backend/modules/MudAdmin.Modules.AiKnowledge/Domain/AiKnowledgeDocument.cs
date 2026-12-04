@@ -12,7 +12,18 @@ public sealed class AiKnowledgeDocument : AuditableEntity
 
     public long Id { get; set; }
     public long KnowledgeId { get; set; }
-    public long SourceDocumentId { get; set; }
+
+    /// <summary>
+    /// 来源文档主键（文档中心导入）；<c>null</c> 表示"知识库内直传文档"。
+    /// </summary>
+    /// <remarks>
+    /// 直传文档必须存 <c>NULL</c> 而不能沿用 0 哨兵：唯一索引
+    /// <c>uk_ai_knowledge_document_source(source_document_id, knowledge_id)</c> 会把同一知识库下
+    /// 多条 <c>source_document_id = 0</c> 的记录判成重复，导致"一个知识库只能上传一篇文档"。
+    /// 在 NULL 语义下（PostgreSQL / MySQL / SQLite）多条直传文档互不冲突。
+    /// </remarks>
+    public long? SourceDocumentId { get; set; }
+
     public long OssId { get; set; }
     public string FileName { get; set; } = "";
     public string? ContentType { get; set; }
@@ -37,7 +48,6 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         {
             throw new DomainException("知识库、文件或源文档标识无效");
         }
-        var documentSourceId = sourceDocumentId ?? 0;
         if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > MaxFileNameLength)
         {
             throw new DomainException("文件名不能为空且不能超过 255 个字符");
@@ -49,7 +59,8 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         return new AiKnowledgeDocument
         {
             KnowledgeId = knowledgeId,
-            SourceDocumentId = documentSourceId,
+            // 直传文档（未传 sourceDocumentId）落库为 NULL，见 SourceDocumentId 注释。
+            SourceDocumentId = sourceDocumentId,
             OssId = ossId,
             FileName = fileName,
             ContentType = contentType is { Length: > MaxContentTypeLength }

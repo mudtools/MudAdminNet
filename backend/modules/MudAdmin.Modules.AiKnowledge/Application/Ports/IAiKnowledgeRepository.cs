@@ -50,7 +50,7 @@ public interface IAiKnowledgeRepository
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc, CancellationToken ct = default);
 
-    /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId == 0）；文档中心导入的文件不在此列。</summary>
+    /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
     Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
 
     Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,

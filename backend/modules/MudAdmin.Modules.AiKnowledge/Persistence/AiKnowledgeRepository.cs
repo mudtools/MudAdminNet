@@ -474,7 +474,7 @@ public sealed partial class AiKnowledgeRepository(
     public async Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId,
         CancellationToken ct = default)
         => await fsql.Select<AiKnowledgeDocument>()
-            .Where(a => a.KnowledgeId == knowledgeId && a.SourceDocumentId == 0)
+            .Where(a => a.KnowledgeId == knowledgeId && a.SourceDocumentId == null)
             .ToListAsync(a => a.OssId, ct);
 
     public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc,

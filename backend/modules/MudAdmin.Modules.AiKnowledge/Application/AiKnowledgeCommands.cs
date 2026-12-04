@@ -273,7 +273,9 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
             return false;
         }
         var deleted = await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
-        if (deleted && document.SourceDocumentId == 0)
+        // 直传文档（SourceDocumentId 为 NULL）的 OSS 归知识库独占，删除文档时一并清理；
+        // 文档中心导入的文件由文档中心持有 OSS，不能在这里删。
+        if (deleted && document.SourceDocumentId is null)
         {
             try
             {

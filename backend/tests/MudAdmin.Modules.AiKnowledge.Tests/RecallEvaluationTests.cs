@@ -287,10 +287,10 @@ public sealed class RecallEvaluationTests : IDisposable
         var chunkId = 1000L;
         foreach (var (fileName, chunks) in Corpus)
         {
-            // 唯一索引 uk_ai_knowledge_document_source(source_document_id,knowledge_id) 不允许同一知识库出现两条
-            // source_document_id=0 的记录（0 是"直传文档"哨兵），因此这里按"文档中心导入"语义各给一个源文档号。
+            // 直传文档（SourceDocumentId 为 NULL）现在可以在同一知识库下并存；
+            // 这条播种本身就是回归：唯一索引 uk_ai_knowledge_document_source 不得再把多篇直传文档判成重复。
             var document = AiKnowledgeDocument.Create(KnowledgeId, documentId + 1, fileName, "text/markdown", 10,
-                OwnerId, documentId + 500);
+                OwnerId);
             document.Id = documentId;
             document.Status = AiKnowledgeDocumentStatus.Ready;
             document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
