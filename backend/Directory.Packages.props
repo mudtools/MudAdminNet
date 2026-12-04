@@ -39,6 +39,14 @@
 
   <ItemGroup>
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="3.119.4" />
+  </ItemGroup>
+
+  <!-- OCR：SimdPaddleOCR（纯托管推理）+ 内置中文模型 + 图像解码 -->
+  <ItemGroup>
+    <PackageVersion Include="Sdcb.SimdPaddleOCR" Version="2.0.0" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR.ModelProvider" Version="1.0.0" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Small" Version="1.0.0" />
   </ItemGroup>
 
   <!-- AI 知识分块：真实 token 化（cl100k_base，按模型名） -->

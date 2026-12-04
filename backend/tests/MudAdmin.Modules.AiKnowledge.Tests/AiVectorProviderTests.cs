@@ -30,7 +30,7 @@ public sealed class AiVectorProviderTests
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Put, request.Method);
         Assert.Equal("/collections/mudadmin_ai_knowledge_1/points?wait=true", request.Uri);
-        Assert.Equal("api-key test-key", request.Authorization);
+        Assert.Equal("test-key", request.Authorization);
         using var body = JsonDocument.Parse(request.Body);
         var point = body.RootElement.GetProperty("points")[0];
         Assert.Equal("500:900", point.GetProperty("payload").GetProperty("vector_id").GetString());
@@ -57,9 +57,9 @@ public sealed class AiVectorProviderTests
         var must = body.RootElement.GetProperty("filter").GetProperty("must");
         Assert.Equal(3, must.GetArrayLength());
         Assert.Equal("knowledge_id", must[0].GetProperty("key").GetString());
-        Assert.Equal(1, must[0].GetProperty("match").GetProperty("any")[0].GetProperty("value").GetInt64());
+        Assert.Equal(1, must[0].GetProperty("match").GetProperty("any")[0].GetInt64());
         Assert.Equal("document_id", must[1].GetProperty("key").GetString());
-        Assert.Equal(2, must[1].GetProperty("match").GetProperty("any")[0].GetProperty("value").GetInt64());
+        Assert.Equal(2, must[1].GetProperty("match").GetProperty("any")[0].GetInt64());
         var generationScope = Assert.Single(must[2].GetProperty("should").EnumerateArray());
         Assert.Equal("document_id", generationScope.GetProperty("must")[0].GetProperty("key").GetString());
         Assert.Equal(2, generationScope.GetProperty("must")[0].GetProperty("match").GetProperty("value").GetInt64());
@@ -89,8 +89,8 @@ public sealed class AiVectorProviderTests
         using var filtered = JsonDocument.Parse(handler.Requests[1].Body);
         var must = filtered.RootElement.GetProperty("filter").GetProperty("must");
         Assert.Equal(3, must.GetArrayLength());
-        Assert.Equal(1, must[0].GetProperty("match").GetProperty("any")[0].GetProperty("value").GetInt64());
-        Assert.Equal(2, must[1].GetProperty("match").GetProperty("any")[0].GetProperty("value").GetInt64());
+        Assert.Equal(1, must[0].GetProperty("match").GetProperty("any")[0].GetInt64());
+        Assert.Equal(2, must[1].GetProperty("match").GetProperty("any")[0].GetInt64());
         var generationScope = Assert.Single(must[2].GetProperty("should").EnumerateArray());
         Assert.Equal(2, generationScope.GetProperty("must")[0].GetProperty("match").GetProperty("value").GetInt64());
         Assert.Equal(3, generationScope.GetProperty("must")[1].GetProperty("match").GetProperty("value").GetInt32());
@@ -204,7 +204,9 @@ public sealed class AiVectorProviderTests
             CancellationToken cancellationToken)
         {
             Requests.Add((request.Method, request.RequestUri?.PathAndQuery ?? "",
-                request.Headers.Authorization?.ToString(),
+                request.Headers.TryGetValues("api-key", out var apiKeys)
+                    ? string.Join(",", apiKeys)
+                    : null,
                 request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

@@ -169,6 +169,43 @@ public sealed class ChunkingStrategyTests
         Assert.Equal(text.Length, chunks[^1].EndPosition);
     }
 
+    [Fact]
+    public void 语义分块句子拆分应覆盖原文且位置精确()
+    {
+        var text = "第一句。第二句！第三句？";
+
+        var sentences = SemanticChunker.SplitSentences(text);
+
+        Assert.Equal(3, sentences.Count);
+        Assert.Equal(text, string.Concat(sentences.Select(sentence => sentence.Text)));
+        Assert.Equal(0, sentences[0].Start);
+        Assert.Equal(text.Length, sentences[^1].End);
+    }
+
+    [Fact]
+    public void 语义分块应在相似度低谷处断开()
+    {
+        var sentences = new List<SentenceSpan>
+        {
+            new("A。", 0, 2),
+            new("B。", 2, 4),
+            new("C。", 4, 6)
+        };
+        // A≈B（高相似），B≈C（低相似）→ 应在 B 与 C 之间断开。
+        var embeddings = new ReadOnlyMemory<float>[]
+        {
+            new float[] { 1f, 0f },
+            new float[] { 0.99f, 0.14f },
+            new float[] { 0f, 1f }
+        };
+
+        var chunks = SemanticChunker.Group(sentences, embeddings, 1000, 0.5);
+
+        Assert.Equal(2, chunks.Count);
+        Assert.Equal("A。B。", chunks[0].Text);
+        Assert.Equal("C。", chunks[1].Text);
+    }
+
     private static bool AllSurrogatesPaired(string text)
     {
         for (var i = 0; i < text.Length; i++)

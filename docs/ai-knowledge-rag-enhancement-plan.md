@@ -57,7 +57,10 @@
 | P1 | F-10 typed 过滤 | ⏸ 延后 | 无消费方，避免过度设计，并入 P3 |
 | P2 | F-11/F-12/F-13/F-14 | ✅ 已实施（第二轮） | 结构化解析 DocumentSection + Hierarchical；父子分块（改采“父块随子块落库”紧凑设计）；MMR 多样性 |
 | P2 | F-15 本地 ONNX 重排 | ⏸ 跳过 | 无可用 `.onnx` 模型资产，无法验证，按约定跳过 |
-| P3 | F-16~F-20 | ⏸ 单独立项 | 语义分块 / HyDE / OCR / RAPTOR / Qdrant gRPC |
+| P3 | F-16 语义分块 | ✅ 已实施 | 句子 embedding 断点分组（复用已存句向量做离线单测）；成本较高、默认关闭 |
+| P3 | F-18 OCR | ✅ 已实施 | SimdPaddleOCR + 内置中文模型（纯托管）；图片与扫描件 PDF 内嵌图 OCR；实测识别通过 |
+| P3 | F-20 Qdrant | ✅ 已实施(REST) | 修复过滤格式与鉴权头缺陷，对 192.168.90.79:6333 实连往返验证通过；gRPC SDK 暂缓（提供端点为 REST） |
+| P3 | F-17 / F-19 | ⏸ 单独立项 | HyDE/MultiQuery 需聊天模型；RAPTOR/GraphRAG 大型项目 |
 
 * * *
 
@@ -630,3 +633,57 @@ pnpm --dir frontend typecheck; pnpm --dir frontend lint
 ### 14.3 F-15 本地 ONNX 重排：跳过说明
 
 仓库内不存在可用的 `.onnx` 重排模型文件（仅 Rag.NET 侧存在源码与设计文档）。缺乏模型资产无法做真实推理验证，按约定 **跳过实现**，不引入无法验证的死代码；后续如提供模型文件，再按 §4.5 在 `framework/MudAdmin.Ai/Reranking/` 增加 `OnnxReranker`（依赖已缓存 `Microsoft.ML.OnnxRuntime 1.32.0`）并接入 `IRerankClient` 工厂。
+
+### 14.4 第三轮补充：语义分块（F-16）已实施
+
+| 项 | 文件 | 说明 |
+| --- | --- | --- |
+| F-16 语义分块 | `Application/Chunking/SemanticChunker.cs`、`KnowledgeChunker.cs`、`AiKnowledgeIndexer.cs`、`AiOptions.cs` | 句子切分 + 相邻句 embedding 相似度分位断点分组；拆分/分组为纯函数（分组接收已算好的句向量，便于离线单测）；索引器在 `ChunkingStrategy=Semantic` 时先对句子取向量再分组，随后对块再 embedding。成本较高，默认关闭（`SemanticBreakpointPercentile` 默认 0.25） |
+
+新增配置 `SemanticBreakpointPercentile`（登记 manifest + appsettings + 一致性校验）。
+
+第三轮门禁：`dotnet build` 0 error；`MudAdmin.Modules.AiKnowledge.Tests` **143/143** ×（net10+net11）；`MudAdmin.ArchTests` **88/88** ×（net10+net11）。
+
+### 14.5 仍未做（P3 其余，均需外部依赖或大型独立项目）
+
+- **F-17 HyDE / MultiQuery / Adaptive**：需聊天模型（ChatClient）在运行期做查询扩展；模块侧可加 `IQueryExpander` 端口并做离线编排测试，但适配器需真实模型验证，建议连同模型配置一并立项。
+- **F-18 OCR / Vision**：需 Azure Document Intelligence / Tesseract / 多模态模型与密钥，单独立项。
+- **F-19 RAPTOR / GraphRAG**：投入大，需明确业务场景后独立立项。
+- **F-20 Qdrant 官方 gRPC SDK**：需运行中的 Qdrant 实例验证，属较大重写，非紧急。
+- **F-10 typed 元数据过滤**：仍无消费方，待出现按标题/时间/标签过滤的真实需求再实现。
+- **F-15 ONNX 重排**：待提供模型资产。
+
+* * *
+
+## 15. 第四轮实施记录：OCR（F-18）与 Qdrant（F-20）
+
+### 15.1 OCR（F-18，SimdPaddleOCR）
+
+| 项 | 文件 | 说明 |
+| --- | --- | --- |
+| OCR 引擎 | `MudAdmin.Documents/Extraction/PaddleOcrEngine.cs` | 懒加载 `ChineseV6SmallModels.Default` → `PaddleOcrModelSet.Load`（检测/识别/字典，分类可空）→ `PaddleOcrAll`；SkiaSharp 解码图片为 BGRA8888 后 `Run` 推理；推理加锁；加载/推理失败返回 null 降级 |
+| 抽取接线 | `DocumentTextExtractor.cs` | 图片扩展（png/jpg/jpeg/bmp/webp/gif/tif/tiff）走 OCR；扫描件 PDF 无文本层时抽取每页内嵌图片（`PdfPig page.GetImages().TryGetPng`）逐张 OCR；失败仍返回“扫描件需 OCR/上传截图”提示 |
+| 依赖 | `Directory.Packages.props` / `MudAdmin.Documents.csproj` | `Sdcb.SimdPaddleOCR 2.0.0` + `.ModelProvider 1.0.0` + `.Models.ChineseV6Small 1.0.0`、`SkiaSharp 3.119.4` + `SkiaSharp.NativeAssets.Win32 3.119.4`（均离线缓存） |
+
+**实测**：受保护冒烟测试（`MUDADMIN_OCR_IMAGE`）对生成图片识别出 `HELLO OCR 2026`，证明模型加载与推理链路可用。
+
+### 15.2 Qdrant（F-20，保留 REST 并修复 + 实连验证）
+
+- **决策**：提供端点为 REST `:6333`，故不改造为 gRPC SDK（`:6334` 虽开放但需额外配置与重写、且无验证收益）；改为**修复现有 REST 适配器**并用真实实例验证。
+- **修复的真实缺陷**：
+  1. `match.any` 误用 `[{value:x}]`（Qdrant 要求纯值数组 `[10,11]`，否则 400）；
+  2. 鉴权头误用 `Authorization: api-key x`（Qdrant 要求 `api-key: x` 请求头）。
+- **文件**：`Persistence/QdrantVectorStore.cs`。
+- **实连验证**：受保护集成测试（`MUDADMIN_QDRANT_ENDPOINT`/`MUDADMIN_QDRANT_APIKEY`）在 `http://192.168.90.79:6333`（api-key）完成建集合 → 写入 → 带文档/代次过滤检索 → 健康检查 → 按归属删除 → 清理，全通过。
+
+### 15.3 门禁结果（第四轮）
+
+| 门禁 | 结果 |
+| --- | --- |
+| `dotnet build MudAdmin.slnx` | 0 error |
+| `MudAdmin.Modules.AiKnowledge.Tests` | 144/144 ×（net10+net11；Qdrant 实连测试默认跳过） |
+| `MudAdmin.ArchTests` | 88/88 × |
+| `MudAdmin.UnitTests` | 1404/1404 ×（OCR 冒烟默认跳过） |
+| `MudAdmin.ContractTests` | 135/135 × |
+
+> 说明：`AiVectorProviderTests` 中 Qdrant 的旧断言（错误的 `[{value}]` 过滤与 `Authorization` 头）已同步更新为修复后的正确语义。

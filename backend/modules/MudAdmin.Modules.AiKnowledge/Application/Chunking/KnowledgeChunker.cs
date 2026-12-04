@@ -48,22 +48,32 @@ public sealed class KnowledgeChunker(IOptions<AiRagOptions> ragOptions)
         return strategy.Chunk(text, options);
     }
 
-    /// <summary>
-    /// 索引入口：按配置选择父子分块 / 标题树分块 / 普通策略。
-    /// </summary>
+    /// <summary>索引入口：父子 → 结构化/普通策略（语义由索引器异步驱动）。</summary>
     public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             throw new DomainException("文档未包含可索引文本");
         }
-
         if (ragOptions.Value.ParentChildEnabled)
         {
             return ChunkParentChild(text);
         }
         return ChunkDocument(sections, text);
     }
+
+    /// <summary>是否为语义分块；父子模式下不启用（由索引器先算句向量再分组）。</summary>
+    public bool UsesSemanticStrategy
+        => !ragOptions.Value.ParentChildEnabled
+           && string.Equals(ragOptions.Value.ChunkingStrategy, KnowledgeChunkingStrategies.Semantic,
+               StringComparison.OrdinalIgnoreCase);
+
+    public IReadOnlyList<SentenceSpan> SplitSentences(string text) => SemanticChunker.SplitSentences(text);
+
+    public IReadOnlyList<TextChunk> GroupSemantic(IReadOnlyList<SentenceSpan> sentences,
+        IReadOnlyList<ReadOnlyMemory<float>> embeddings)
+        => SemanticChunker.Group(sentences, embeddings, ragOptions.Value.ChunkTargetChars,
+            ragOptions.Value.SemanticBreakpointPercentile);
 
     /// <summary>
     /// 父子分块：先用较大父块切全文，再在每个父块内切小（子）块；子块携带父块正文
@@ -126,8 +136,9 @@ public static class KnowledgeChunkingStrategies
     public const string Recursive = AiRagOptions.ChunkingStrategyRecursive;
     public const string TokenAware = AiRagOptions.ChunkingStrategyTokenAware;
     public const string Hierarchical = AiRagOptions.ChunkingStrategyHierarchical;
+    public const string Semantic = AiRagOptions.ChunkingStrategySemantic;
 
-    /// <summary>按名称解析策略；未知或空值按 Recursive 处理。</summary>
+    /// <summary>按名称解析策略；未知或空值、以及 Semantic（异步专用）均回退 Recursive。</summary>
     public static IChunkingStrategy Resolve(string? name)
         => string.Equals(name, TokenAware, StringComparison.OrdinalIgnoreCase)
             ? new TokenAwareChunkingStrategy()
@@ -139,5 +150,6 @@ public static class KnowledgeChunkingStrategies
     public static bool IsKnown(string? name)
         => string.Equals(name, Recursive, StringComparison.OrdinalIgnoreCase)
            || string.Equals(name, TokenAware, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(name, Hierarchical, StringComparison.OrdinalIgnoreCase);
+           || string.Equals(name, Hierarchical, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, Semantic, StringComparison.OrdinalIgnoreCase);
 }
