@@ -699,7 +699,11 @@ onBeforeUnmount(() => {
               {{ item.snippet }}
             </div>
             <div
-              v-if="item.heading || item.endPosition > item.startPosition || item.page"
+              v-if="
+                item.heading ||
+                item.endPosition > item.startPosition ||
+                item.page
+              "
               class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
             >
               <span v-if="item.heading">章节：{{ item.heading }}</span>
