@@ -23,10 +23,12 @@ const props = withDefaults(
     definitionId?: string;
     initialValue?: LeaveVO;
     leaveId?: number | string;
+    /** 是否渲染内部标题；宿主已提供页面标题时关闭，避免标题重复 */
+    showHeading?: boolean;
     startOnly?: boolean;
     title?: string;
   }>(),
-  { startOnly: false },
+  { showHeading: true, startOnly: false },
 );
 
 const emit = defineEmits<{
@@ -129,9 +131,9 @@ function reset(): void {
 <template>
   <Spin :spinning="leaveState.loading.value">
     <div class="mx-auto max-w-3xl space-y-4">
-      <div>
+      <div v-if="showHeading">
         <h2 class="m-0 text-lg font-semibold">{{ title || '发起请假申请' }}</h2>
-        <p class="mt-1 mb-0 text-sm text-[var(--ant-color-text-tertiary)]">
+        <p class="text-muted-foreground mt-1 mb-0 text-sm">
           请假业务与流程发起使用同一份共享表单，提交后继续完成申请人节点。
         </p>
       </div>

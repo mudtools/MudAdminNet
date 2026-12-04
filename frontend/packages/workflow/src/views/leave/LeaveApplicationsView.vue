@@ -6,15 +6,8 @@ import type { LeaveVO } from '../../core/index.js';
 import { onScopeDispose, reactive, ref } from 'vue';
 
 import { formatDateTime } from '@mud/foundation';
-import {
-  Alert,
-  Button,
-  DatePicker,
-  Input,
-  Modal,
-  Space,
-  Table,
-} from 'antdv-next';
+import { DataTable } from '@mud/ui/business/data-table';
+import { Alert, Button, DatePicker, Input, Modal, Space } from 'antdv-next';
 
 import { getLeaveTypeLabel } from '../../core/index.js';
 import { useWorkflowContext } from '../context.js';
@@ -162,13 +155,14 @@ void reload();
       </div>
     </slot>
 
-    <Table
+    <DataTable
+      :auto-height="false"
       :columns="columns"
       :data-source="rows"
+      empty-text="暂无请假申请"
       :loading="loading"
       :pagination="{ current: pageNum, pageSize, total, onChange: changePage }"
       :row-key="(row) => row.id"
-      size="small"
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'leaveType'">
@@ -186,7 +180,7 @@ void reload();
           编辑
         </Button>
       </template>
-    </Table>
+    </DataTable>
 
     <Modal
       v-model:open="modalOpen"

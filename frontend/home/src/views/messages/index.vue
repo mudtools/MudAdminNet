@@ -336,7 +336,8 @@ onMounted(loadMessages);
 
 <template>
   <Page
-    content-class="flex min-h-0 flex-1 flex-col gap-3"
+    auto-content-height
+    content-class="flex min-h-0 flex-col gap-3"
     description="查看最近 30 天的公告、系统通知与工作流消息"
     icon="icon-[lucide--inbox]"
     title="消息中心"
@@ -344,7 +345,7 @@ onMounted(loadMessages);
     <template #extra>
       <div class="flex items-center gap-4">
         <Badge :count="currentUnreadCount" :overflow-count="99" show-zero>
-          <span class="text-[var(--ant-color-text-secondary)]">未读消息</span>
+          <span class="text-muted-foreground">未读消息</span>
         </Badge>
         <Button
           :disabled="writesPending"
@@ -367,7 +368,7 @@ onMounted(loadMessages);
 
     <section
       aria-label="消息列表"
-      class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]"
+      class="border-border bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border"
     >
       <Tabs
         class="message-tabs shrink-0"
@@ -377,7 +378,7 @@ onMounted(loadMessages);
       />
 
       <div
-        class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--ant-color-border-secondary)] p-4"
+        class="border-border flex shrink-0 flex-wrap items-center justify-between gap-3 border-b p-4"
       >
         <Checkbox
           v-model:checked="allUnreadSelected"
@@ -441,8 +442,8 @@ onMounted(loadMessages);
                     class="m-0 text-base break-words"
                     :class="
                       item.isRead
-                        ? 'font-medium text-[var(--ant-color-text)]'
-                        : 'font-semibold text-[var(--ant-color-text)]'
+                        ? 'text-foreground font-medium'
+                        : 'text-foreground font-semibold'
                     "
                   >
                     {{ item.title || '无标题消息' }}
@@ -451,21 +452,19 @@ onMounted(loadMessages);
                     {{ item.isRead ? '已读' : '未读' }}
                   </Tag>
                 </div>
-                <p
-                  class="mt-2 text-sm break-words text-[var(--ant-color-text-secondary)]"
-                >
+                <p class="text-muted-foreground mt-2 text-sm break-words">
                   {{ item.message || '暂无摘要' }}
                 </p>
               </div>
               <time
-                class="shrink-0 text-xs text-[var(--ant-color-text-secondary)]"
+                class="text-muted-foreground shrink-0 text-xs"
                 :datetime="item.createTime || undefined"
               >
                 {{ formatTime(item.createTime) }}
               </time>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <span class="text-xs text-[var(--ant-color-text-secondary)]">
+              <span class="text-muted-foreground text-xs">
                 {{ categoryName(item.category) }}
                 <template v-if="item.source"> · {{ item.source }}</template>
                 <template v-if="item.type"> · {{ item.type }}</template>
@@ -491,7 +490,7 @@ onMounted(loadMessages);
 
       <div
         v-if="hasMore || pageNum > 1"
-        class="flex shrink-0 justify-end border-t border-[var(--ant-color-border-secondary)] p-4"
+        class="border-border flex shrink-0 justify-end border-t p-4"
       >
         <Pagination
           :current="pageNum"
@@ -522,7 +521,7 @@ onMounted(loadMessages);
         <section>
           <h3 class="m-0 mb-2 text-base font-semibold">消息内容</h3>
           <div
-            class="rounded-lg bg-[var(--ant-color-fill-quaternary)] p-4 leading-6 break-words whitespace-pre-wrap text-[var(--ant-color-text)]"
+            class="bg-muted text-foreground rounded-lg p-4 leading-6 break-words whitespace-pre-wrap"
           >
             {{
               selectedMessage.content ||

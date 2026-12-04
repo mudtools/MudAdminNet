@@ -7,6 +7,7 @@ import type {
   DocumentScope,
   DocumentStatus,
 } from '@mud/contracts/document';
+import type { SearchField } from '@mud/ui/business';
 import type { TableColumnsType } from 'antdv-next';
 
 import { computed, onMounted, ref, watch } from 'vue';
@@ -29,16 +30,14 @@ import {
   flattenCategories,
   formatFileSize,
 } from '@mud/foundation/document';
-import { Page } from '@mud/ui/business';
+import { DataTable, Page, SearchForm } from '@mud/ui/business';
 import {
   Button,
-  Empty,
   Input,
   message,
   Modal,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
 } from 'antdv-next';
@@ -51,6 +50,7 @@ const props = withDefaults(
   defineProps<{
     canUpload?: boolean;
     description: string;
+    icon?: string;
     scope: DocumentScope;
     title: string;
   }>(),
@@ -103,6 +103,24 @@ const categoryOptions = computed(() =>
   })),
 );
 
+/** 高级筛选字段：分类与状态，随分类树加载更新选项 */
+const fields = computed<SearchField[]>(() => [
+  {
+    label: '分类',
+    name: 'categoryId',
+    options: categoryOptions.value,
+    placeholder: '全部分类',
+    type: 'select',
+  },
+  {
+    label: '状态',
+    name: 'status',
+    options: statusOptions,
+    placeholder: '全部状态',
+    type: 'select',
+  },
+]);
+
 const statusMeta = documentStatusTag;
 
 function can(record: DocumentItem, action: AllowedDocumentAction) {
@@ -146,12 +164,15 @@ async function load() {
   }
 }
 
-function search() {
+function handleSearch(values: Record<string, any>) {
+  keyword.value = String(values.keyword ?? '').trim();
+  categoryId.value = values.categoryId;
+  status.value = values.status;
   pageNum.value = 1;
   void load();
 }
 
-function reset() {
+function handleReset() {
   keyword.value = '';
   categoryId.value = undefined;
   status.value = undefined;
@@ -338,36 +359,15 @@ defineExpose({ batchLimit, load });
 </script>
 
 <template>
-  <Page :description="description" :title="title">
-    <div class="mb-3 flex flex-wrap items-center gap-2">
-      <Input
-        v-model:value="keyword"
-        allow-clear
-        class="w-60"
-        placeholder="搜索名称或编号"
-        @press-enter="search"
-      />
-      <Select
-        v-model:value="categoryId"
-        allow-clear
-        class="w-48"
-        :options="categoryOptions"
-        placeholder="全部分类"
-      />
-      <Select
-        v-model:value="status"
-        allow-clear
-        class="w-36"
-        :options="statusOptions"
-        placeholder="全部状态"
-      />
-      <Button type="primary" @click="search">查询</Button>
-      <Button @click="reset">重置</Button>
-      <Button :loading="loading" @click="load">
-        <template #icon><ReloadOutlined /></template>
-        刷新
-      </Button>
-      <div class="ml-auto flex items-center gap-2">
+  <Page
+    :description="description"
+    :icon="icon"
+    :title="title"
+    auto-content-height
+    content-class="flex min-h-0 flex-col gap-3"
+  >
+    <template #extra>
+      <div class="flex flex-wrap items-center justify-end gap-2">
         <Select
           v-if="props.canUpload"
           v-model:value="uploadCategoryId"
@@ -384,6 +384,10 @@ defineExpose({ batchLimit, load });
           <template #icon><UploadOutlined /></template>
           上传文档
         </Button>
+        <Button :loading="loading" @click="load">
+          <template #icon><ReloadOutlined /></template>
+          刷新
+        </Button>
         <input
           ref="fileInput"
           class="hidden"
@@ -391,122 +395,141 @@ defineExpose({ batchLimit, load });
           @change="handleFileChange"
         />
       </div>
-    </div>
+    </template>
 
-    <Table
-      :columns="columns"
-      :data-source="rows"
-      :loading="loading"
-      :pagination="{
-        current: pageNum,
-        pageSize,
-        showSizeChanger: true,
-        showTotal: (value: number) => `共 ${value} 个文档`,
-        total,
-      }"
-      :row-key="(record: DocumentItem) => record.id"
-      size="middle"
-      @change="
-        (pagination) =>
-          handlePageChange(pagination.current ?? 1, pagination.pageSize ?? 10)
-      "
+    <SearchForm
+      class="shrink-0"
+      :default-expanded="true"
+      :fields="fields"
+      :keyword="{ placeholder: '搜索名称或编号' }"
+      @reset="handleReset"
+      @submit="handleSearch"
+    />
+
+    <div
+      class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg p-3"
     >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'name'">
-          <div class="flex min-w-0 items-center gap-2">
-            <Tag>{{
-              (record as DocumentItem).fileSuffix?.toUpperCase() || 'FILE'
-            }}</Tag>
-            <div class="min-w-0">
-              <div
-                class="truncate font-medium"
-                :title="(record as DocumentItem).name"
-              >
-                {{ (record as DocumentItem).name }}
-              </div>
-              <div class="text-xs text-gray-500">
-                {{ (record as DocumentItem).code }} ·
-                {{ (record as DocumentItem).categoryName || '未分类' }}
+      <DataTable
+        :columns="columns"
+        :data-source="rows"
+        empty-text="暂无文档"
+        :loading="loading"
+        :pagination="{
+          current: pageNum,
+          pageSize,
+          showTotal: (value: number) => `共 ${value} 个文档`,
+          total,
+        }"
+        :row-key="(record: DocumentItem) => record.id"
+        :scroll="{ x: 'max-content' }"
+        @change="
+          (pagination) =>
+            handlePageChange(
+              pagination?.current ?? 1,
+              pagination?.pageSize ?? 10,
+            )
+        "
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'name'">
+            <div class="flex min-w-0 items-center gap-2">
+              <Tag>{{
+                (record as DocumentItem).fileSuffix?.toUpperCase() || 'FILE'
+              }}</Tag>
+              <div class="min-w-0">
+                <div
+                  class="truncate font-medium"
+                  :title="(record as DocumentItem).name"
+                >
+                  {{ (record as DocumentItem).name }}
+                </div>
+                <div class="text-muted-foreground text-xs">
+                  {{ (record as DocumentItem).code }} ·
+                  {{ (record as DocumentItem).categoryName || '未分类' }}
+                </div>
               </div>
             </div>
-          </div>
-        </template>
-        <template v-else-if="column.key === 'status'">
-          <Tag :color="statusMeta((record as DocumentItem).status).color">
-            {{ statusMeta((record as DocumentItem).status).label }}
-          </Tag>
-        </template>
-        <template v-else-if="column.key === 'fileSize'">
-          {{ formatFileSize((record as DocumentItem).fileSize) }}
-        </template>
-        <template v-else-if="column.key === 'ownerName'">
-          {{ (record as DocumentItem).ownerName || '-' }}
-        </template>
-        <template v-else-if="column.key === 'updateTime'">
-          {{ formatTime((record as DocumentItem).updateTime) }}
-        </template>
-        <template v-else-if="column.key === 'actions'">
-          <Space :size="0" wrap>
-            <Tooltip v-if="can(record as DocumentItem, 'view')" title="预览">
-              <Button type="link" @click="openPreview(record as DocumentItem)">
-                <template #icon><EyeOutlined /></template>
-              </Button>
-            </Tooltip>
-            <Button
-              v-if="can(record as DocumentItem, 'download')"
-              type="link"
-              @click="downloadRow(record as DocumentItem)"
-            >
-              <template #icon><DownloadOutlined /></template>
-            </Button>
-            <Tooltip v-if="can(record as DocumentItem, 'share')" title="分享">
-              <Button type="link" @click="openShare(record as DocumentItem)">
-                <template #icon><ShareAltOutlined /></template>
-              </Button>
-            </Tooltip>
-            <Tooltip
-              v-if="can(record as DocumentItem, 'edit')"
-              title="编辑名称"
-            >
-              <Button type="link" @click="openEdit(record as DocumentItem)">
-                <template #icon><EditOutlined /></template>
-              </Button>
-            </Tooltip>
-            <Tooltip
-              :title="
-                (record as DocumentItem).favorite ? '取消收藏' : '加入收藏'
-              "
-            >
+          </template>
+          <template v-else-if="column.key === 'status'">
+            <Tag :color="statusMeta((record as DocumentItem).status).color">
+              {{ statusMeta((record as DocumentItem).status).label }}
+            </Tag>
+          </template>
+          <template v-else-if="column.key === 'fileSize'">
+            {{ formatFileSize((record as DocumentItem).fileSize) }}
+          </template>
+          <template v-else-if="column.key === 'ownerName'">
+            {{ (record as DocumentItem).ownerName || '-' }}
+          </template>
+          <template v-else-if="column.key === 'updateTime'">
+            {{ formatTime((record as DocumentItem).updateTime) }}
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <Space :size="0" wrap>
+              <Tooltip v-if="can(record as DocumentItem, 'view')" title="预览">
+                <Button
+                  type="link"
+                  @click="openPreview(record as DocumentItem)"
+                >
+                  <template #icon><EyeOutlined /></template>
+                </Button>
+              </Tooltip>
               <Button
-                data-testid="favorite-toggle"
+                v-if="can(record as DocumentItem, 'download')"
                 type="link"
-                @click="toggleFavorite(record as DocumentItem)"
+                @click="downloadRow(record as DocumentItem)"
               >
-                <template #icon>
-                  <StarFilled
-                    v-if="(record as DocumentItem).favorite"
-                    class="text-amber-500"
-                  />
-                  <StarOutlined v-else />
-                </template>
+                <template #icon><DownloadOutlined /></template>
               </Button>
-            </Tooltip>
-            <Tooltip v-if="can(record as DocumentItem, 'delete')" title="删除">
-              <Button
-                danger
-                type="link"
-                @click="removeDocument(record as DocumentItem)"
+              <Tooltip v-if="can(record as DocumentItem, 'share')" title="分享">
+                <Button type="link" @click="openShare(record as DocumentItem)">
+                  <template #icon><ShareAltOutlined /></template>
+                </Button>
+              </Tooltip>
+              <Tooltip
+                v-if="can(record as DocumentItem, 'edit')"
+                title="编辑名称"
               >
-                <template #icon><DeleteOutlined /></template>
-              </Button>
-            </Tooltip>
-          </Space>
+                <Button type="link" @click="openEdit(record as DocumentItem)">
+                  <template #icon><EditOutlined /></template>
+                </Button>
+              </Tooltip>
+              <Tooltip
+                :title="
+                  (record as DocumentItem).favorite ? '取消收藏' : '加入收藏'
+                "
+              >
+                <Button
+                  data-testid="favorite-toggle"
+                  type="link"
+                  @click="toggleFavorite(record as DocumentItem)"
+                >
+                  <template #icon>
+                    <StarFilled
+                      v-if="(record as DocumentItem).favorite"
+                      class="text-amber-500"
+                    />
+                    <StarOutlined v-else />
+                  </template>
+                </Button>
+              </Tooltip>
+              <Tooltip
+                v-if="can(record as DocumentItem, 'delete')"
+                title="删除"
+              >
+                <Button
+                  danger
+                  type="link"
+                  @click="removeDocument(record as DocumentItem)"
+                >
+                  <template #icon><DeleteOutlined /></template>
+                </Button>
+              </Tooltip>
+            </Space>
+          </template>
         </template>
-      </template>
-      <template #emptyText>
-        <Empty description="暂无文档" />
-      </template>
-    </Table>
+      </DataTable>
+    </div>
 
     <DocumentPreviewModal v-model:open="previewOpen" :record="previewRecord" />
     <DocumentShareModal

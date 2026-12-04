@@ -23,6 +23,10 @@
       "types": "./src/ui/business/index.d.ts",
       "default": "./src/ui/business/index.ts"
     },
+    "./business/data-table": {
+      "types": "./src/ui/business/data-table/index.ts",
+      "default": "./src/ui/business/data-table/index.ts"
+    },
     "./business/document-preview": {
       "types": "./src/ui/business/document-preview/index.ts",
       "default": "./src/ui/business/document-preview/index.ts"

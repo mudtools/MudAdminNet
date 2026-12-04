@@ -40,10 +40,10 @@ function reasonOf(item: StartableDefinition) {
         @click="toggle(section.key)"
       >
         <span>{{ section.title }}</span>
-        <span class="text-xs font-normal text-gray-400">{{
+        <span class="text-muted-foreground text-xs font-normal">{{
           section.items.length
         }}</span>
-        <span class="text-xs text-gray-400">{{
+        <span class="text-muted-foreground text-xs">{{
           collapsed[section.key] ? '展开' : '收起'
         }}</span>
       </header>

@@ -106,7 +106,13 @@ function handleSubmit(
 </script>
 
 <template>
-  <Page :description="description" :icon="icon" :title="title">
+  <Page
+    :description="description"
+    :icon="icon"
+    :title="title"
+    auto-content-height
+    content-class="flex min-h-0 flex-col gap-3"
+  >
     <component :is="view" @open-business="handleOpenBusiness">
       <template #filters="{ draft, reset, search }">
         <SearchForm
