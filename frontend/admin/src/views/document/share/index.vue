@@ -11,6 +11,7 @@ import {
   documentShareCancel,
   documentShareList,
   documentShareRemove,
+  documentShareRenew,
 } from '@/api/document';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
@@ -20,6 +21,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import {
+  buildShareUrl,
   errorMessage,
   getShareState,
   maskShareCode,
@@ -27,7 +29,17 @@ import {
 } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { formatDateTime } from '@mud/foundation';
-import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
+import {
+  Button,
+  Checkbox,
+  InputNumber,
+  message,
+  Modal,
+  Popconfirm,
+  Space,
+  Spin,
+  Tag,
+} from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
@@ -38,6 +50,13 @@ defineOptions({ name: 'DocumentShare' });
 const { hasAccessByCodes } = useAccess();
 const canCancel = hasAccessByCodes(['document:share:cancel']);
 const canRemove = hasAccessByCodes(['document:share:remove']);
+const canRenew = hasAccessByCodes(['document:share:renew']);
+
+const renewOpen = ref(false);
+const renewRecord = ref<DocumentShare>();
+const renewDays = ref(7);
+const renewRegenerate = ref(false);
+const renewing = ref(false);
 
 const searchFormRef = ref<InstanceType<typeof ShareSearch>>();
 const { categories, load: loadCategoryTree } = useDocumentCategories();
@@ -112,10 +131,7 @@ function handleSearchReset() {
 
 async function handleCopyLink(record: DocumentShare) {
   try {
-    const url = new URL(window.location.href);
-    url.hash = `/s/${record.shareCode}`;
-    url.search = '';
-    await navigator.clipboard.writeText(url.toString());
+    await navigator.clipboard.writeText(buildShareUrl(record.shareCode));
     message.success('分享链接已复制');
   } catch (caught) {
     message.error(errorMessage(caught, '复制分享链接失败'));
@@ -142,8 +158,43 @@ async function handleRemove(record: DocumentShare) {
   }
 }
 
+function openRenew(record: DocumentShare) {
+  renewRecord.value = record;
+  renewDays.value = 7;
+  renewRegenerate.value = false;
+  renewOpen.value = true;
+}
+
+async function submitRenew() {
+  const record = renewRecord.value;
+  if (!record) {
+    return;
+  }
+  renewing.value = true;
+  try {
+    const result = await documentShareRenew(record.id, {
+      expireDays: renewDays.value,
+      regenerateCode: renewRegenerate.value,
+      version: record.version,
+    });
+    const link = buildShareUrl(result.shareCode);
+    renewOpen.value = false;
+    await query();
+    Modal.success({
+      content: renewRegenerate.value
+        ? `已重新生成分享码，新链接：${link}`
+        : `分享已续期 ${renewDays.value} 天。`,
+      title: renewRegenerate.value ? '分享码已更新' : '续期成功',
+    });
+  } catch (caught) {
+    message.error(errorMessage(caught, '分享续期失败'));
+  } finally {
+    renewing.value = false;
+  }
+}
+
 function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '长期有效';
+  return formatDateTime(value ?? undefined) || '-';
 }
 
 onMounted(() => {
@@ -216,6 +267,14 @@ onBeforeUnmount(() => {
             </template>
             <template #action="{ row }">
               <Space size="small">
+                <Button
+                  v-if="canRenew && shareState(row) !== 'Cancelled'"
+                  size="small"
+                  type="link"
+                  @click="openRenew(row)"
+                >
+                  续期
+                </Button>
                 <Popconfirm
                   v-if="canCancel && shareState(row) === 'Active'"
                   title="取消后匿名链接将立即失效，确认继续？"
@@ -239,5 +298,23 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </Spin>
+
+    <Modal
+      v-model:open="renewOpen"
+      :confirm-loading="renewing"
+      ok-text="保存"
+      title="分享续期"
+      @ok="submitRenew"
+    >
+      <div class="space-y-4">
+        <div>
+          <div class="mb-1 text-sm">续期天数</div>
+          <InputNumber v-model:value="renewDays" :max="365" :min="1" class="w-full" />
+        </div>
+        <Checkbox v-model:checked="renewRegenerate">
+          同时重新生成分享码（旧链接立即失效）
+        </Checkbox>
+      </div>
+    </Modal>
   </Page>
 </template>

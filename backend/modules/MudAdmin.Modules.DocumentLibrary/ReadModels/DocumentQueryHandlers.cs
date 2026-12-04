@@ -1,6 +1,8 @@
 using FreeSql;
 using Mediator;
 
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
@@ -13,6 +15,7 @@ using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.DocumentLibrary.ReadModels;
 
@@ -21,6 +24,8 @@ public sealed class GetDocumentPageQueryHandler(
     IDocumentCategoryRepository categories,
     IDocumentAccessChecker accessChecker,
     IDocumentKnowledgeImportReader importReader,
+    IDocumentFavoriteRepository favorites,
+    IDocumentAccessLogRepository accessLogs,
     ICurrentUser currentUser) : IQueryHandler<GetDocumentPageQuery, PageResult<DocumentVo>>
 {
     public async ValueTask<PageResult<DocumentVo>> Handle(GetDocumentPageQuery query,
@@ -49,15 +54,60 @@ public sealed class GetDocumentPageQueryHandler(
             select = select.Where(a => ids.Contains(a.Id));
         }
 
-        var page = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(cancellationToken);
-        foreach (var order in OrderByMapper.Map<Document>(page))
+        // 业务端范围：我的/共享给我/收藏/最近；管理端不传 scope，等同全部。
+        var scope = query.Page.Scope?.Trim().ToLowerInvariant();
+        IReadOnlyList<long>? orderedIds = null;
+        switch (scope)
         {
-            select = select.OrderByPropertyName(order.Column, order.Ascending);
+            case "mine":
+                select = select.Where(a => a.OwnerId == user.UserId);
+                break;
+            case "shared":
+                select = select.Where(a => a.OwnerId != user.UserId);
+                break;
+            case "favorite":
+                // 收藏按收藏时间倒序，随后与最近访问共用内存排序分页。
+                orderedIds = await favorites.ListDocumentIdsAsync(user.UserId!.Value, cancellationToken);
+                select = select.Where(a => orderedIds.Contains(a.Id));
+                break;
+            case "recent":
+                orderedIds = await accessLogs.ListRecentDocumentIdsAsync(user.UserId!.Value, 200, cancellationToken);
+                select = select.Where(a => orderedIds.Contains(a.Id));
+                break;
         }
-        var rows = await select.OrderByDescending(a => a.UpdateTime).OrderByDescending(a => a.Id)
-            .Page(page.PageNum, page.PageSize).ToListAsync(cancellationToken);
+
+        var page = PageRequest.Of(query.Page);
+        List<Document> rows;
+        int total;
+        if (orderedIds is { Count: > 0 })
+        {
+            // 收藏/最近访问必须保持业务顺序，先用 ID 顺序在内存中排序再分页。
+            var all = await select.ToListAsync(cancellationToken);
+            var orderMap = orderedIds.Select((id, index) => (id, index)).ToDictionary(a => a.id, a => a.index);
+            var ordered = all.Where(a => orderMap.ContainsKey(a.Id))
+                .OrderBy(a => orderMap[a.Id]).ToList();
+            total = ordered.Count;
+            rows = ordered.Skip((page.PageNum - 1) * page.PageSize).Take(page.PageSize).ToList();
+        }
+        else
+        {
+            total = checked((int)await select.CountAsync(cancellationToken));
+            foreach (var order in OrderByMapper.Map<Document>(page))
+            {
+                select = select.OrderByPropertyName(order.Column, order.Ascending);
+            }
+            rows = await select.OrderByDescending(a => a.UpdateTime).OrderByDescending(a => a.Id)
+                .Page(page.PageNum, page.PageSize).ToListAsync(cancellationToken);
+        }
+
         var items = await DocumentMapping.MapAsync(rows, fsql, importReader, cancellationToken);
+        var actions = await accessChecker.ResolveAllowedActionsAsync(user, rows, cancellationToken);
+        DocumentMapping.ApplyAllowedActions(items, actions);
+        var favoriteSet = (await favorites.ListDocumentIdsAsync(user.UserId!.Value, cancellationToken)).ToHashSet();
+        foreach (var item in items)
+        {
+            item.Favorite = favoriteSet.Contains(item.Id);
+        }
         return PageResult.Build(items, total);
     }
 }
@@ -77,7 +127,10 @@ public sealed class GetDocumentQueryHandler(
         {
             throw new NotPermissionException("无权访问该文档");
         }
-        return await DocumentMapping.MapAsync(document, fsql, importReader, cancellationToken);
+        var vo = await DocumentMapping.MapAsync(document, fsql, importReader, cancellationToken);
+        var actions = await accessChecker.ResolveAllowedActionsAsync(user, [document], cancellationToken);
+        DocumentMapping.ApplyAllowedActions([vo], actions);
+        return vo;
     }
 }
 
@@ -185,6 +238,8 @@ public sealed class GetPermissionPageQueryHandler(
         var rows = await select.OrderByDescending(a => a.UpdateTime).OrderByDescending(a => a.Id)
             .Page(page.PageNum, page.PageSize).ToListAsync(cancellationToken);
         var items = await DocumentMapping.MapAsync(rows, fsql, importReader, cancellationToken);
+        var actions = await accessChecker.ResolveAllowedActionsAsync(user, rows, cancellationToken);
+        DocumentMapping.ApplyAllowedActions(items, actions);
         return PageResult.Build(items, total);
     }
 }
@@ -302,7 +357,11 @@ public sealed class ResolveShareQueryHandler(
             }
         }
         var document = await documents.GetAsync(share.DocumentId, cancellationToken)
-                       ?? throw new ServiceException("文档不存在");
+                       ?? throw new ServiceException("文档已下线或不可分享");
+        if (document.Status != DocumentStatuses.Published)
+        {
+            throw new ServiceException("文档已下线或不可分享");
+        }
         return new DocumentShareResolveVo
         {
             FileName = document.GetDownloadFileName(),
@@ -330,6 +389,7 @@ public sealed class GetDocumentOverviewQueryHandler(
         var documentIds = await select.ToListAsync(a => a.Id, cancellationToken);
         var todayFrom = DocumentReportClock.Utc8DayStart(now);
         var todayTo = todayFrom.AddDays(1);
+        var (rangeFrom, rangeTo) = DocumentReportClock.ResolveRange(query.Range, now, 7);
         var documentCount = await select.CountAsync(cancellationToken);
         var totalSize = await select.SumAsync(a => a.FileSize, cancellationToken);
         var todayUploadCount = await select
@@ -337,6 +397,12 @@ public sealed class GetDocumentOverviewQueryHandler(
             .CountAsync(cancellationToken);
         var todayAccessCount = documentIds.Count == 0 ? 0 : await fsql.Select<DocumentAccessLog>()
             .Where(a => documentIds.Contains(a.DocumentId) && a.CreateTime >= todayFrom && a.CreateTime < todayTo)
+            .CountAsync(cancellationToken);
+        var rangeUploadCount = await select
+            .Where(a => a.CreateTime >= rangeFrom && a.CreateTime < rangeTo)
+            .CountAsync(cancellationToken);
+        var rangeAccessCount = documentIds.Count == 0 ? 0 : await fsql.Select<DocumentAccessLog>()
+            .Where(a => documentIds.Contains(a.DocumentId) && a.CreateTime >= rangeFrom && a.CreateTime < rangeTo)
             .CountAsync(cancellationToken);
         var activeShareCount = documentIds.Count == 0 ? 0 : await fsql.Select<DocumentShare>()
             .Where(a => documentIds.Contains(a.DocumentId) && a.CancelledBy == null && a.CancelledTime == null
@@ -351,6 +417,8 @@ public sealed class GetDocumentOverviewQueryHandler(
             TotalSize = checked((long)totalSize),
             TodayUploadCount = checked((int)todayUploadCount),
             TodayAccessCount = checked((int)todayAccessCount),
+            UploadCount = checked((int)rangeUploadCount),
+            AccessCount = checked((int)rangeAccessCount),
             ActiveShareCount = checked((int)activeShareCount),
             RecycleCount = checked((int)recycleCount)
         };
@@ -366,6 +434,11 @@ public sealed class GetDocumentByTypeQueryHandler(
     {
         var user = DocumentReadGuard.RequireUser(currentUser);
         var select = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
+        var range = DocumentReportClock.TryResolveRange(query.Range);
+        if (range is { } value)
+        {
+            select = select.Where(a => a.CreateTime >= value.From && a.CreateTime < value.To);
+        }
         var rows = await select.ToListAsync(a => new { a.FileSuffix, a.FileSize }, cancellationToken);
         return rows.GroupBy(a => a.FileSuffix.TrimStart('.'))
             .Select(a => new DocumentTypeReportItemVo
@@ -388,6 +461,11 @@ public sealed class GetDocumentByCategoryQueryHandler(
     {
         var user = DocumentReadGuard.RequireUser(currentUser);
         var select = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
+        var range = DocumentReportClock.TryResolveRange(query.Range);
+        if (range is { } value)
+        {
+            select = select.Where(a => a.CreateTime >= value.From && a.CreateTime < value.To);
+        }
         var rows = await select.ToListAsync(a => new { a.CategoryId, a.FileSize }, cancellationToken);
         var categoryMap = (await categories.ListAsync(cancellationToken)).ToDictionary(a => a.Id);
         return rows.GroupBy(a => a.CategoryId)
@@ -402,10 +480,126 @@ public sealed class GetDocumentByCategoryQueryHandler(
     }
 }
 
+public sealed class GetDocumentTrendQueryHandler(
+    IFreeSql fsql,
+    IDocumentAccessChecker accessChecker,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IQueryHandler<GetDocumentTrendQuery, IReadOnlyList<DocumentTrendPointVo>>
+{
+    public async ValueTask<IReadOnlyList<DocumentTrendPointVo>> Handle(GetDocumentTrendQuery query,
+        CancellationToken cancellationToken)
+    {
+        var user = DocumentReadGuard.RequireUser(currentUser);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var (from, to) = DocumentReportClock.ResolveRange(query.Range, now, 7);
+        var select = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
+        var uploadTimes = await select.Where(a => a.CreateTime >= from && a.CreateTime < to)
+            .ToListAsync(a => a.CreateTime, cancellationToken);
+        var documentIds = await select.ToListAsync(a => a.Id, cancellationToken);
+        List<DateTime> accessTimes = documentIds.Count == 0
+            ? []
+            : await fsql.Select<DocumentAccessLog>()
+                .Where(a => documentIds.Contains(a.DocumentId) && a.CreateTime >= from && a.CreateTime < to)
+                .ToListAsync(a => a.CreateTime, cancellationToken);
+        var uploadMap = uploadTimes.Where(x => x.HasValue)
+            .GroupBy(x => DocumentReportClock.Utc8Date(x!.Value)).ToDictionary(a => a.Key, a => a.Count());
+        var accessMap = accessTimes.GroupBy(x => DocumentReportClock.Utc8Date(x))
+            .ToDictionary(a => a.Key, a => a.Count());
+        var result = new List<DocumentTrendPointVo>();
+        var day = DocumentReportClock.Utc8Date(from);
+        var endDay = DocumentReportClock.Utc8Date(to);
+        while (day < endDay)
+        {
+            result.Add(new DocumentTrendPointVo
+            {
+                Date = day,
+                UploadCount = uploadMap.GetValueOrDefault(day),
+                AccessCount = accessMap.GetValueOrDefault(day)
+            });
+            day = day.AddDays(1);
+        }
+        return result;
+    }
+}
+
+public sealed class GetDocumentAccessLogPageQueryHandler(
+    IFreeSql fsql,
+    IDocumentAccessChecker accessChecker,
+    IDocumentAccessLogRepository accessLogs,
+    ICurrentUser currentUser) : IQueryHandler<GetDocumentAccessLogPageQuery, PageResult<DocumentAccessLogVo>>
+{
+    public async ValueTask<PageResult<DocumentAccessLogVo>> Handle(GetDocumentAccessLogPageQuery query,
+        CancellationToken cancellationToken)
+    {
+        var user = DocumentReadGuard.RequireUser(currentUser);
+        var visible = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
+        var visibleIds = await visible.ToListAsync(a => a.Id, cancellationToken);
+        var page = PageRequest.Of(query.Page);
+        DateTime? begin = query.Page.BeginTime is { } beginTime
+            ? DocumentCommandGuard.AsUtc(beginTime)
+            : null;
+        DateTime? end = query.Page.EndTime is { } endTime
+            ? DocumentCommandGuard.AsUtc(endTime)
+            : null;
+        var (rows, total) = await accessLogs.PageVisibleAsync(visibleIds, page.PageNum, page.PageSize,
+            query.Page.DocumentId, query.Page.UserId, query.Page.Action, begin, end, cancellationToken);
+        var documentIds = rows.Select(a => a.DocumentId).Distinct().ToArray();
+        List<Document> documents = documentIds.Length == 0
+            ? []
+            : await fsql.Select<Document>().DisableGlobalFilter()
+                .Where(a => documentIds.Contains(a.Id)).ToListAsync(cancellationToken);
+        var documentMap = documents.ToDictionary(a => a.Id);
+        return PageResult.Build(rows.Select(a =>
+        {
+            documentMap.TryGetValue(a.DocumentId, out var document);
+            return new DocumentAccessLogVo
+            {
+                Id = a.Id,
+                DocumentId = a.DocumentId,
+                DocumentName = document?.Name ?? "(已删除)",
+                FileSuffix = document?.FileSuffix ?? "",
+                Action = a.Action,
+                UserId = a.UserId,
+                Ip = a.Ip,
+                UserAgent = a.UserAgent,
+                CreateTime = a.CreateTime
+            };
+        }).ToList(), total);
+    }
+}
+
 internal static class DocumentReadGuard
 {
     public static MudAdmin.Api.Contracts.Models.LoginUser RequireUser(ICurrentUser currentUser)
         => currentUser.LoginUser ?? throw new ServiceException("请先登录");
+}
+
+public sealed class GetDocumentPolicyQueryHandler(IOptions<DocumentLibraryOptions> options)
+    : IQueryHandler<GetDocumentPolicyQuery, DocumentPolicyVo>
+{
+    public ValueTask<DocumentPolicyVo> Handle(GetDocumentPolicyQuery query, CancellationToken cancellationToken)
+    {
+        var value = options.Value;
+        return new(new DocumentPolicyVo
+        {
+            MaxUploadBytes = value.MaxUploadBytes,
+            AllowedExtensions = value.AllowedExtensions,
+            ShareDefaultExpireDays = value.ShareDefaultExpireDays,
+            ShareMaxExpireDays = value.ShareMaxExpireDays,
+            RecycleRetentionDays = value.RecycleRetentionDays,
+            AccessLogRetentionDays = value.AccessLogRetentionDays,
+            BatchOperationMaxCount = value.BatchOperationMaxCount,
+            BatchDownloadMaxBytes = value.BatchDownloadMaxBytes
+        });
+    }
+}
+
+public sealed class GetDocumentRecyclePolicyQueryHandler(IOptions<DocumentLibraryOptions> options)
+    : IQueryHandler<GetDocumentRecyclePolicyQuery, DocumentRecyclePolicyVo>
+{
+    public ValueTask<DocumentRecyclePolicyVo> Handle(GetDocumentRecyclePolicyQuery query,
+        CancellationToken cancellationToken)
+        => new(new DocumentRecyclePolicyVo { RecycleRetentionDays = options.Value.RecycleRetentionDays });
 }
 
 internal static class DocumentMapping
@@ -463,6 +657,17 @@ internal static class DocumentMapping
             // 兼容历史上传数据：缺失更新时间时回退为创建时间，避免前端显示为空。
             UpdateTime = document.UpdateTime ?? document.CreateTime
         }).ToList();
+    }
+
+    public static void ApplyAllowedActions(IReadOnlyList<DocumentVo> items,
+        IReadOnlyDictionary<long, DocumentAllowedActions> actions)
+    {
+        foreach (var item in items)
+        {
+            item.AllowedActions = actions.TryGetValue(item.Id, out var allowed)
+                ? allowed.ToList()
+                : [];
+        }
     }
 }
 
@@ -529,4 +734,34 @@ internal static class DocumentReportClock
         => DateTime.SpecifyKind(
             DateTime.SpecifyKind(utcNow.Add(Utc8Offset).Date, DateTimeKind.Unspecified) - Utc8Offset,
             DateTimeKind.Utc);
+
+    /// <summary>UTC 时刻 → UTC+8 自然日（00:00，Unspecified），用于趋势分组与展示。</summary>
+    public static DateTime Utc8Date(DateTime utc)
+        => DateTime.SpecifyKind(utc.Add(Utc8Offset).Date, DateTimeKind.Unspecified);
+
+    /// <summary>解析报表范围；缺省从结束日往前推 <paramref name="defaultDays"/> 天。</summary>
+    public static (DateTime From, DateTime To) ResolveRange(DocumentReportQuery? query, DateTime nowUtc,
+        int defaultDays = 7)
+    {
+        var todayStart = Utc8DayStart(nowUtc);
+        var to = query?.EndTime is { } endTime
+            ? Utc8DayStart(DocumentCommandGuard.AsUtc(endTime)).AddDays(1)
+            : todayStart.AddDays(1);
+        var from = query?.BeginTime is { } beginTime
+            ? Utc8DayStart(DocumentCommandGuard.AsUtc(beginTime))
+            : to.AddDays(-Math.Max(1, defaultDays));
+        if (to <= from)
+        {
+            throw new ServiceException("报表时间范围无效");
+        }
+        if ((to - from).TotalDays > 366)
+        {
+            throw new ServiceException("报表时间范围不能超过一年");
+        }
+        return (from, to);
+    }
+
+    /// <summary>明细报表范围：未传时间时返回 null，表示统计全部。</summary>
+    public static (DateTime From, DateTime To)? TryResolveRange(DocumentReportQuery? query)
+        => query is { BeginTime: null, EndTime: null } ? null : ResolveRange(query, DateTime.UtcNow);
 }

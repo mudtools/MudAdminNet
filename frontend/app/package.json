@@ -26,6 +26,7 @@
     "@capacitor/push-notifications": "catalog:",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
+    "@mud/documents": "workspace:*",
     "@mud/foundation": "workspace:*",
     "@mud/mobile-ui": "workspace:*",
     "@mud/stores": "workspace:*",

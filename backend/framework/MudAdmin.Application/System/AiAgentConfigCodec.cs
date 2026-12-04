@@ -180,11 +180,6 @@ internal static class AiAgentConfigCodec
             throw new ServiceException("知识库标识必须大于零");
         }
         var ids = sourceIds.Distinct().Order().ToArray();
-        var recall = knowledge.Recall?.Trim().ToLowerInvariant() ?? "auto";
-        if (recall is not ("auto" or "always" or "off"))
-        {
-            throw new ServiceException("知识召回模式只支持 auto/always/off");
-        }
         if (knowledge.TopK is < 1 or > 50)
         {
             throw new ServiceException("TopK 必须在 1–50 之间");
@@ -210,7 +205,6 @@ internal static class AiAgentConfigCodec
 
         return knowledge with
         {
-            Recall = recall,
             NoHitReply = string.IsNullOrWhiteSpace(knowledge.NoHitReply) ? null : knowledge.NoHitReply,
             Ids = ids.Length == 0 ? null : ids,
             RerankModelKey = rerankModelKey

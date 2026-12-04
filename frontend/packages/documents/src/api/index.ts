@@ -1,0 +1,364 @@
+import type { AlovaInstanceType } from '@mud/contracts/http';
+import type {
+  DocumentAccessLogItem,
+  DocumentAccessLogQuery,
+  DocumentBatchMovePayload,
+  DocumentCategory,
+  DocumentCategoryPayload,
+  DocumentCategoryReportItem,
+  DocumentCategoryUpdatePayload,
+  DocumentGrantConfig,
+  DocumentItem,
+  DocumentKnowledgeImportPayload,
+  DocumentListQuery,
+  DocumentPageResult,
+  DocumentPermissionQuery,
+  DocumentPolicy,
+  DocumentPublicContentPayload,
+  DocumentPublicResolvePayload,
+  DocumentPublicShare,
+  DocumentRecycleItem,
+  DocumentRecyclePolicy,
+  DocumentRecycleQuery,
+  DocumentReportOverview,
+  DocumentReportQuery,
+  DocumentSaveGrantsPayload,
+  DocumentShare,
+  DocumentShareCreated,
+  DocumentShareCreatePayload,
+  DocumentShareQuery,
+  DocumentShareRenewPayload,
+  DocumentTag,
+  DocumentTagPayload,
+  DocumentTagQuery,
+  DocumentTagUpdatePayload,
+  DocumentTrendItem,
+  DocumentTypeReportItem,
+  DocumentUpdatePayload,
+  DocumentUploadPayload,
+} from '@mud/contracts/document';
+
+import { ContentTypeEnum } from '@mud/contracts/http';
+
+enum Api {
+  publicShare = '/document/public/share',
+  root = '/document',
+}
+
+const blobRequestConfig = {
+  isTransformResponse: false,
+  responseType: 'blob' as const,
+  timeout: 5 * 60 * 1000,
+};
+
+const exportRequestConfig = {
+  ...blobRequestConfig,
+  timeout: 60 * 1000,
+};
+
+/**
+ * 文档中心 API 工厂：三端注入各自的 `runtime.http`，共享同一套 URL 与类型。
+ * 写接口不使用 *WithMsg 变体，成功提示由调用方按业务结果给出。
+ */
+export function createDocumentApi(http: AlovaInstanceType) {
+  return {
+    documentList(params?: DocumentListQuery) {
+      return http.get<DocumentPageResult<DocumentItem>>(`${Api.root}/list`, {
+        params,
+      });
+    },
+
+    documentDetail(id: string) {
+      return http.get<DocumentItem>(`${Api.root}/${id}`);
+    },
+
+    documentUpload(payload: DocumentUploadPayload) {
+      const formData = new FormData();
+      const fileName =
+        payload.file instanceof File ? payload.file.name : 'document';
+      formData.append('file', payload.file, fileName);
+      if (payload.name?.trim()) {
+        formData.append('name', payload.name.trim());
+      }
+      formData.append('categoryId', payload.categoryId);
+      for (const tagId of payload.tagIds) {
+        formData.append('tagIds', tagId);
+      }
+      return http.post<string>(`${Api.root}/upload`, formData, {
+        headers: { 'Content-Type': ContentTypeEnum.FORM_DATA },
+        timeout: 5 * 60 * 1000,
+      });
+    },
+
+    documentUpdate(id: string, payload: DocumentUpdatePayload) {
+      return http.put<void>(`${Api.root}/${id}`, payload);
+    },
+
+    documentPublish(id: string, version: number) {
+      return http.post<void>(`${Api.root}/${id}/publish`, undefined, {
+        params: { version },
+      });
+    },
+
+    documentArchive(id: string, version: number) {
+      return http.post<void>(`${Api.root}/${id}/archive`, undefined, {
+        params: { version },
+      });
+    },
+
+    documentRemove(ids: string[]) {
+      return http.delete<void>(`${Api.root}/${ids.join(',')}`);
+    },
+
+    documentBatchMove(payload: DocumentBatchMovePayload) {
+      return http.post<void>(`${Api.root}/batch/move`, payload);
+    },
+
+    documentPreview(id: string) {
+      return http.get<Blob>(`${Api.root}/${id}/preview`, blobRequestConfig);
+    },
+
+    documentDownload(id: string) {
+      return http.get<Blob>(`${Api.root}/${id}/download`, blobRequestConfig);
+    },
+
+    documentBatchDownload(ids: string[]) {
+      return http.post<Blob>(
+        `${Api.root}/batch/download`,
+        { ids },
+        blobRequestConfig,
+      );
+    },
+
+    documentCategoryTree() {
+      return http.get<DocumentCategory[]>(`${Api.root}/category/tree`);
+    },
+
+    documentCategoryCreate(payload: DocumentCategoryPayload) {
+      return http.post<string>(`${Api.root}/category`, payload);
+    },
+
+    documentCategoryUpdate(
+      id: string,
+      payload: DocumentCategoryUpdatePayload,
+    ) {
+      return http.put<void>(`${Api.root}/category/${id}`, payload);
+    },
+
+    documentCategoryRemove(id: string) {
+      return http.delete<void>(`${Api.root}/category/${id}`);
+    },
+
+    documentTagList(params?: DocumentTagQuery) {
+      return http.get<DocumentPageResult<DocumentTag>>(`${Api.root}/tag`, {
+        params,
+      });
+    },
+
+    documentTagCreate(payload: DocumentTagPayload) {
+      return http.post<string>(`${Api.root}/tag`, payload);
+    },
+
+    documentTagUpdate(id: string, payload: DocumentTagUpdatePayload) {
+      return http.put<void>(`${Api.root}/tag/${id}`, payload);
+    },
+
+    documentTagRemove(id: string) {
+      return http.delete<void>(`${Api.root}/tag/${id}`);
+    },
+
+    documentPolicy() {
+      return http.get<DocumentPolicy>(`${Api.root}/policy`);
+    },
+
+    documentRecyclePolicy() {
+      return http.get<DocumentRecyclePolicy>(
+        `${Api.root}/recycle/policy`,
+      );
+    },
+
+    documentRecycleClear() {
+      return http.post<number>(`${Api.root}/recycle/clear`);
+    },
+
+    documentRecycleList(params?: DocumentRecycleQuery) {
+      return http.get<DocumentPageResult<DocumentRecycleItem>>(
+        `${Api.root}/recycle/list`,
+        { params },
+      );
+    },
+
+    documentRecycleRestore(ids: string[]) {
+      return http.post<void>(`${Api.root}/recycle/restore`, { ids });
+    },
+
+    documentRecyclePurge(ids: string[]) {
+      return http.delete<void>(`${Api.root}/recycle/purge`, { ids });
+    },
+
+    documentRecyclePreview(id: string) {
+      return http.get<Blob>(
+        `${Api.root}/recycle/${id}/preview`,
+        blobRequestConfig,
+      );
+    },
+
+    documentRecycleDownload(id: string) {
+      return http.get<Blob>(
+        `${Api.root}/recycle/${id}/download`,
+        blobRequestConfig,
+      );
+    },
+
+    documentPermissionList(params?: DocumentPermissionQuery) {
+      return http.get<DocumentPageResult<DocumentItem>>(
+        `${Api.root}/permission/list`,
+        { params },
+      );
+    },
+
+    documentGrants(id: string) {
+      return http.get<DocumentGrantConfig>(`${Api.root}/${id}/grants`);
+    },
+
+    documentSaveGrants(id: string, payload: DocumentSaveGrantsPayload) {
+      return http.put<number>(`${Api.root}/${id}/grants`, payload);
+    },
+
+    documentShareList(params?: DocumentShareQuery) {
+      return http.get<DocumentPageResult<DocumentShare>>(
+        `${Api.root}/share/list`,
+        { params },
+      );
+    },
+
+    documentShareCreate(payload: DocumentShareCreatePayload) {
+      return http.post<DocumentShareCreated>(`${Api.root}/share`, {
+        ...payload,
+        maxVisit: payload.maxVisit == null ? null : String(payload.maxVisit),
+      });
+    },
+
+    documentShareCancel(id: string, version: number) {
+      return http.put<void>(`${Api.root}/share/${id}/cancel`, undefined, {
+        params: { version },
+      });
+    },
+
+    documentShareRenew(id: string, payload: DocumentShareRenewPayload) {
+      return http.post<DocumentShareCreated>(
+        `${Api.root}/share/${id}/renew`,
+        payload,
+      );
+    },
+
+    documentShareRemove(id: string) {
+      return http.delete<void>(`${Api.root}/share/${id}`);
+    },
+
+    documentPublicShareResolve(payload: DocumentPublicResolvePayload) {
+      return http.post<DocumentPublicShare>(
+        `${Api.publicShare}/resolve`,
+        { code: payload.code, password: payload.password || null },
+        {
+          errorMessageMode: 'none',
+          skipUnauthorizedHandler: true,
+          withToken: false,
+        },
+      );
+    },
+
+    documentPublicShareContent(payload: DocumentPublicContentPayload) {
+      return http.post<Blob>(
+        `${Api.publicShare}/content`,
+        {
+          code: payload.code,
+          download: payload.download,
+          password: payload.password || null,
+        },
+        {
+          ...blobRequestConfig,
+          errorMessageMode: 'none',
+          skipUnauthorizedHandler: true,
+          withToken: false,
+        },
+      );
+    },
+
+    documentKnowledgeImport(
+      id: string,
+      payload: DocumentKnowledgeImportPayload,
+    ) {
+      return http.post<string>(
+        `${Api.root}/${id}/knowledge-import`,
+        payload,
+      );
+    },
+
+    documentReportOverview(params?: DocumentReportQuery) {
+      return http.get<DocumentReportOverview>(
+        `${Api.root}/report/overview`,
+        { params },
+      );
+    },
+
+    documentReportByType(params?: DocumentReportQuery) {
+      return http.get<DocumentTypeReportItem[]>(
+        `${Api.root}/report/by-type`,
+        { params },
+      );
+    },
+
+    documentReportByCategory(params?: DocumentReportQuery) {
+      return http.get<DocumentCategoryReportItem[]>(
+        `${Api.root}/report/by-category`,
+        { params },
+      );
+    },
+
+    documentReportTrend(params?: DocumentReportQuery) {
+      return http.get<DocumentTrendItem[]>(
+        `${Api.root}/report/trend`,
+        { params },
+      );
+    },
+
+    documentReportByTypeExport(params?: DocumentReportQuery) {
+      return http.get<Blob>(
+        `${Api.root}/report/by-type/export`,
+        { ...exportRequestConfig, params },
+      );
+    },
+
+    documentReportByCategoryExport(params?: DocumentReportQuery) {
+      return http.get<Blob>(
+        `${Api.root}/report/by-category/export`,
+        { ...exportRequestConfig, params },
+      );
+    },
+
+    documentAccessLogList(params?: DocumentAccessLogQuery) {
+      return http.get<DocumentPageResult<DocumentAccessLogItem>>(
+        `${Api.root}/access-log/list`,
+        { params },
+      );
+    },
+
+    documentAccessLogExport(params?: DocumentAccessLogQuery) {
+      return http.get<Blob>(`${Api.root}/access-log/export`, {
+        ...exportRequestConfig,
+        params,
+      });
+    },
+
+    documentFavoriteAdd(id: string) {
+      return http.post<boolean>(`${Api.root}/${id}/favorite`);
+    },
+
+    documentFavoriteRemove(id: string) {
+      return http.delete<boolean>(`${Api.root}/${id}/favorite`);
+    },
+  };
+}
+
+export type DocumentApi = ReturnType<typeof createDocumentApi>;

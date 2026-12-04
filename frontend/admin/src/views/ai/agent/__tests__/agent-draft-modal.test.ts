@@ -111,7 +111,13 @@ const configJson = JSON.stringify({
   mode: 'single',
   modelKey: 'chat-main',
   prompt: { promptKey: 'system.assistant', version: 1 },
-  knowledge: { ids: ['700'], recall: 'always', topK: 3, threshold: 0.4 },
+  knowledge: {
+    ids: ['700'],
+    recallEnabled: true,
+    strictNoHit: false,
+    topK: 3,
+    threshold: 0.4,
+  },
   skills: { mcpServerIds: ['9001'], toolNames: ['search'] },
   basic: { backgroundImg: '/background.png' },
 });
@@ -203,7 +209,8 @@ describe('智能体草稿编辑', () => {
     await state.modalOptions.onOpenChange(true);
 
     expect(api.aiKnowledgeList).toHaveBeenCalledWith({
-      pageSize: 200,
+      pageNum: 1,
+      pageSize: 50,
       status: '0',
     });
     expect((wrapper.vm as any).knowledgeOptions).toEqual([

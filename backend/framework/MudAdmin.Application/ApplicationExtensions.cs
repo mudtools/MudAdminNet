@@ -22,6 +22,7 @@ public static class ApplicationExtensions
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped<IKnowledgeFileWriter, KnowledgeFileWriter>();
         services.AddScoped<IDocumentFileStore, DocumentFileStore>();
+        services.AddScoped<System.AiAgentPublishValidator>();
 
         // 事务管道
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));

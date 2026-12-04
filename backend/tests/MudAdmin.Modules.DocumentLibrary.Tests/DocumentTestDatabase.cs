@@ -35,6 +35,7 @@ public sealed class DocumentTestDatabase : IAsyncLifetime
         Fsql.CodeFirst.SyncStructure<ResourceGrant>();
         Fsql.CodeFirst.SyncStructure<DocumentShare>();
         Fsql.CodeFirst.SyncStructure<DocumentAccessLog>();
+        Fsql.CodeFirst.SyncStructure<DocumentFavorite>();
         Fsql.CodeFirst.SyncStructure<SysOss>();
         Fsql.CodeFirst.SyncStructure<SysOssConfig>();
         return Task.CompletedTask;

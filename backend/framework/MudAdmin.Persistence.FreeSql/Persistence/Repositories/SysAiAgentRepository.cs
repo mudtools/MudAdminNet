@@ -290,7 +290,4 @@ public sealed class SysAiAgentRepository(
 
     public Task<IReadOnlyList<long>> GetKnowledgeIdsAsync(long agentVersionId, CancellationToken ct = default)
         => knowledgeStore.GetIdsAsync(agentVersionId, ct);
-
-    public Task<bool> IsKnowledgeReferencedAsync(long knowledgeId, CancellationToken ct = default)
-        => knowledgeStore.IsReferencedAsync(knowledgeId, ct);
 }

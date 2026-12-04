@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -33,8 +35,29 @@ public sealed partial class AiKnowledgeRetriever(
     IAiVectorStoreResolver vectorStoreResolver,
     IAiKnowledgeAccessGuard accessGuard,
     IOptions<AiRagOptions> ragOptions,
-    ILogger<AiKnowledgeRetriever> logger) : IKnowledgeRetriever
+    ILogger<AiKnowledgeRetriever> logger) : IKnowledgeRetriever, IAiKnowledgePreviewer
 {
+    public async Task<AiKnowledgePreviewVo> PreviewAsync(AiKnowledgePreviewBo request,
+        CancellationToken ct = default)
+    {
+        var startedAt = Stopwatch.GetTimestamp();
+        var result = await RetrieveAsync(new AiKnowledgeRetrievalRequest(
+            0,
+            0,
+            0,
+            request.Query,
+            request.KnowledgeIds,
+            new AiAgentKnowledgeConfig(true, request.TopK, request.Threshold, null, false, null,
+                request.RerankModelKey),
+            12_000), ct);
+        var items = result.Citations
+            .Select(citation => new AiKnowledgePreviewItem(citation.KnowledgeId, citation.KnowledgeName,
+                citation.DocumentId, citation.FileName, citation.ChunkId, citation.ChunkNo, citation.Snippet,
+                citation.Score))
+            .ToArray();
+        return new AiKnowledgePreviewVo(items, (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+    }
+
     public async Task<AiKnowledgeRetrievalResult> RetrieveAsync(AiKnowledgeRetrievalRequest request,
         CancellationToken ct = default)
     {
@@ -69,6 +92,7 @@ public sealed partial class AiKnowledgeRetriever(
             return Empty();
         }
         var rankings = new List<IReadOnlyList<AiVectorMatch>>();
+        var queryVectors = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
         var models = await modelCatalog.ListAsync(targets.Select(a => a.Target.EmbeddingModelKey).Distinct().ToArray(),
             timeout.Token);
         var modelMap = models.ToDictionary(a => a.ModelKey);
@@ -84,6 +108,7 @@ public sealed partial class AiKnowledgeRetriever(
             {
                 throw new ServiceException("Embedding 返回维度与知识库配置不一致");
             }
+            queryVectors[modelGroup.Key] = embedded.Vectors[0];
             foreach (var storeGroup in modelGroup.GroupBy(a => (a.Target.Provider, a.Target.Collection,
                          a.Target.Dimension)))
             {
@@ -145,7 +170,8 @@ public sealed partial class AiKnowledgeRetriever(
             ? candidates.Take(topK).Select(a => (a.Row, Score: a.Match.Score))
             : await RerankAsync(rerankKey, request.Question, candidates, topK, timeout.Token, ct)).ToList();
 
-        ordered = await ApplyPostRetrievalAsync(ordered, timeout.Token);
+        ordered = await ApplyPostRetrievalAsync(ordered,
+            queryVectors.Count == 1 ? queryVectors.Values.First() : null, timeout.Token);
         if (ordered.Count == 0)
         {
             return Empty();
@@ -244,6 +270,16 @@ public sealed partial class AiKnowledgeRetriever(
 
     private static AiKnowledgeRetrievalResult Empty() => new([], []);
 
+    /// <summary>按候选顺序对齐本地已存向量；缺失一律以空向量占位（去重/MMR 内会按相似度 0 处理）。</summary>
+    private static ReadOnlyMemory<float>[] BuildVectors(
+        IReadOnlyList<(AiKnowledgeCitationRow Row, double Score)> ordered,
+        IReadOnlyDictionary<long, ReadOnlyMemory<float>> vectors)
+        => ordered
+            .Select(a => vectors.TryGetValue(a.Row.ChunkId, out var vector)
+                ? vector
+                : ReadOnlyMemory<float>.Empty)
+            .ToArray();
+
     /// <summary>
     /// 检索后处理链：余弦去重 → token 上下文预算 → Lost-in-the-Middle。
     /// <para>
@@ -254,7 +290,8 @@ public sealed partial class AiKnowledgeRetriever(
     /// </para>
     /// </summary>
     private async Task<List<(AiKnowledgeCitationRow Row, double Score)>> ApplyPostRetrievalAsync(
-        List<(AiKnowledgeCitationRow Row, double Score)> ordered, CancellationToken ct)
+        List<(AiKnowledgeCitationRow Row, double Score)> ordered, ReadOnlyMemory<float>? mmrQuery,
+        CancellationToken ct)
     {
         if (ordered.Count <= 1)
         {
@@ -265,16 +302,17 @@ public sealed partial class AiKnowledgeRetriever(
         try
         {
             var rag = ragOptions.Value;
+            IReadOnlyDictionary<long, ReadOnlyMemory<float>>? vectorMap = null;
+            if (rag.EnableRedundancyFilter || rag.EnableMmr)
+            {
+                vectorMap = await repository.ListChunkVectorsAsync(
+                    ordered.Select(a => a.Row.ChunkId).Distinct().ToArray(), ct);
+            }
+
             if (rag.EnableRedundancyFilter)
             {
-                var vectors = await repository.ListChunkVectorsAsync(
-                    ordered.Select(a => a.Row.ChunkId).Distinct().ToArray(), ct);
-                var aligned = ordered
-                    .Select(a => vectors.TryGetValue(a.Row.ChunkId, out var vector)
-                        ? vector
-                        : ReadOnlyMemory<float>.Empty)
-                    .ToArray();
-                var keep = RedundancyFilter.ComputeKeepMask(aligned, rag.RedundancyThreshold);
+                var keep = RedundancyFilter.ComputeKeepMask(
+                    BuildVectors(ordered, vectorMap!), rag.RedundancyThreshold);
                 var dropped = keep.Count(static k => !k);
                 if (dropped > 0)
                 {
@@ -285,6 +323,21 @@ public sealed partial class AiKnowledgeRetriever(
                 if (ordered.Count <= 1)
                 {
                     return ordered;
+                }
+            }
+
+            if (rag.EnableMmr && ordered.Count > 1)
+            {
+                if (mmrQuery is { } queryVector)
+                {
+                    var order = MmrSelector.Select(
+                        BuildVectors(ordered, vectorMap!), queryVector, ordered.Count, rag.MmrLambda);
+                    ordered = order.Select(index => ordered[index]).ToList();
+                }
+                else
+                {
+                    // 多 embedding 模型混合：向量空间不一致，MMR 无意义，跳过。
+                    Log.LogMmrSkippedMultiModel(logger);
                 }
             }
 
@@ -339,5 +392,8 @@ public sealed partial class AiKnowledgeRetriever(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "检索后处理失败，已退化为融合原顺序")]
         public static partial void LogPostRetrievalFallback(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "检索命中多个 Embedding 模型，向量空间不一致，已跳过 MMR")]
+        public static partial void LogMmrSkippedMultiModel(ILogger logger);
     }
 }

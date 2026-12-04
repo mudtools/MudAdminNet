@@ -1,23 +1,27 @@
 <script setup lang="ts">
 import type { DocumentItem } from '@/api/document/model';
 
-import { computed, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 
 import { useVbenModal } from '@/components';
 import OfficePreview from '@/components/office-preview/index.vue';
-import { useDocumentDownload } from '@/components/office-preview/use-document-download';
+import { documentApi } from '@/api/document';
+import { downloadFileFromBlob } from '@/utils/download';
 import {
   documentDownloadName,
   documentPreviewHeaderInfo,
 } from '@/views/document/shared';
+import { useDocumentDownload } from '@mud/documents/preview';
 import { DownloadOutlined } from '@antdv-next/icons';
-import { Button, Tooltip } from 'antdv-next';
+import { Button, message, Tooltip } from 'antdv-next';
 
 interface DocumentPreviewPayload {
+  canDownload?: boolean;
   document?: DocumentItem;
 }
 
 const current = shallowRef<DocumentItem | null>(null);
+const canDownloadCurrent = ref(false);
 
 /** 标题栏展示的文件名与「类型 · 体积」摘要 */
 const header = computed(() =>
@@ -31,9 +35,12 @@ const header = computed(() =>
 );
 
 const { download, downloading } = useDocumentDownload({
+  api: documentApi,
   documentId: () => current.value?.id,
   fileName: () => header.value.fileName,
   fileSuffix: () => current.value?.fileSuffix,
+  notifyError: (text) => message.error(text),
+  save: (blob, name) => downloadFileFromBlob({ fileName: name, source: blob }),
 });
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -44,7 +51,10 @@ const [BasicModal, modalApi] = useVbenModal({
     if (!isOpen) {
       return null;
     }
-    current.value = modalApi.getData<DocumentPreviewPayload>().document ?? null;
+    const payload = modalApi.getData<DocumentPreviewPayload>();
+    current.value = payload.document ?? null;
+    // 未传权限位时保持旧行为（按已获预览权限展示下载），列表会显式传入计算结果。
+    canDownloadCurrent.value = payload.canDownload ?? true;
     return null;
   },
   onClosed() {
@@ -69,7 +79,7 @@ const [BasicModal, modalApi] = useVbenModal({
       </span>
     </template>
     <template #header-extra>
-      <Tooltip title="下载">
+      <Tooltip v-if="canDownloadCurrent" title="下载">
         <Button
           aria-label="下载"
           class="flex-center ml-3 size-6 rounded-full"

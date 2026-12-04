@@ -7,7 +7,7 @@ import { PptxViewer as NativePptxViewer } from '@file-viewer/pptx';
 
 import '@file-viewer/pptx/styles.css';
 
-defineOptions({ name: 'PptxRenderer' });
+defineOptions({ name: 'DocumentPptxRenderer' });
 const props = defineProps<{ src: string }>();
 const emit = defineEmits<{ error: [message: string] }>();
 
@@ -87,7 +87,7 @@ onBeforeUnmount(() => {
     <div ref="target" class="min-h-full w-full"></div>
     <div
       v-if="loading"
-      class="bg-background/60 text-muted-foreground absolute inset-0 flex items-center justify-center text-sm"
+      class="absolute inset-0 flex items-center justify-center bg-white/60 text-sm text-gray-500"
     >
       正在解析演示文稿…
     </div>

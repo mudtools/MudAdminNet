@@ -52,10 +52,12 @@ type FormData = {
   promptVersion: null | number;
   questionRecommendEnabled: boolean;
   questionRecommendPrompt: string;
-  recall: string;
+  recallEnabled: boolean;
   /** 重排模型标识；空 = 不启用重排，直接使用融合顺序 */
   rerankModelKey: string;
   status: string;
+  /** 严格无命中：true=返回兜底话术并短路模型/工具；false=继续通用回答 */
+  strictNoHit: boolean;
   temperature: null | number;
   threshold: number;
   toolNames: string[];
@@ -97,7 +99,8 @@ function getDefaultValues(): FormData {
     maxOutputTokens: null,
     knowledgeIds: [],
     mcpServerIds: [],
-    recall: 'auto',
+    recallEnabled: true,
+    strictNoHit: false,
     rerankModelKey: '',
     topK: 5,
     threshold: 0.2,
@@ -143,7 +146,8 @@ const FIELD_TAB: Record<string, TabKey> = {
   topP: 'runtime',
   maxOutputTokens: 'runtime',
   knowledgeIds: 'knowledge',
-  recall: 'knowledge',
+  recallEnabled: 'knowledge',
+  strictNoHit: 'knowledge',
   rerankModelKey: 'knowledge',
   topK: 'knowledge',
   threshold: 'knowledge',
@@ -185,6 +189,9 @@ const draftVersion = ref<number>();
 const assetVersion = ref<number>();
 
 const knowledgeAssets = ref<{ id: ID; name: string }[]>([]);
+const knowledgeNameCache = ref<Record<string, string>>({});
+const knowledgeSearching = ref(false);
+let knowledgeSearchSeq = 0;
 const modelOptions = ref<{ label: string; value: string }[]>([]);
 /** 仅 Rerank 类型模型可作为重排模型；与对话模型下拉互不影响 */
 const rerankModelOptions = ref<{ label: string; value: string }[]>([]);
@@ -233,14 +240,50 @@ const knowledgeOptions = computed(() => {
     label: item.name,
     value: item.id,
   }));
-  const availableIds = new Set(options.map((item) => item.value));
+  const availableIds = new Set(options.map((item) => String(item.value)));
   return [
     ...options,
     ...formData.value.knowledgeIds
-      .filter((id) => !availableIds.has(id))
-      .map((id) => ({ label: `知识库 #${id}（不可用）`, value: id })),
+      .filter((id) => !availableIds.has(String(id)))
+      .map((id) => ({
+        label:
+          knowledgeNameCache.value[String(id)] ?? `知识库 #${id}（不可用）`,
+        value: id,
+      })),
   ];
 });
+
+function applyKnowledgeRows(
+  rows: undefined | { id: ID; name: string }[],
+): void {
+  const next = rows ?? [];
+  const cache = { ...knowledgeNameCache.value };
+  for (const item of next) {
+    cache[String(item.id)] = item.name;
+  }
+  knowledgeNameCache.value = cache;
+  knowledgeAssets.value = next;
+}
+
+async function searchKnowledge(keyword: string) {
+  const seq = ++knowledgeSearchSeq;
+  knowledgeSearching.value = true;
+  try {
+    const result = await aiKnowledgeList({
+      pageNum: 1,
+      pageSize: 50,
+      name: keyword.trim() || undefined,
+      status: '0',
+    });
+    if (seq === knowledgeSearchSeq) {
+      applyKnowledgeRows(result?.rows ?? []);
+    }
+  } finally {
+    if (seq === knowledgeSearchSeq) {
+      knowledgeSearching.value = false;
+    }
+  }
+}
 
 /** 当前列表未返回的已保存引用保留为不可用占位，并按字符串 ID 去重。 */
 const mcpServerOptions = computed(() => {
@@ -267,12 +310,6 @@ const mcpServerOptions = computed(() => {
   }
   return options;
 });
-
-const recallOptions = computed(() =>
-  (
-    schemaProperty('knowledge', 'recall')?.enum ?? ['auto', 'always', 'off']
-  ).map((value) => ({ label: String(value), value: String(value) })),
-);
 
 /** 已保存但当前不可用的重排模型保留为占位，避免编辑时被静默清空 */
 const rerankOptions = computed(() => {
@@ -423,7 +460,7 @@ async function loadOptions() {
       aiPromptList({ pageSize: 200 }),
       getAiToolList(),
       aiMcpServerList({ pageSize: 200, status: '0' }),
-      aiKnowledgeList({ pageSize: 200, status: '0' }),
+      aiKnowledgeList({ pageNum: 1, pageSize: 50, status: '0' }),
       aiAgentConfigSchema(),
     ]);
   if (schema.status === 'fulfilled') {
@@ -459,10 +496,12 @@ async function loadOptions() {
     mcpServers.value = mcpServersResult.value?.rows ?? [];
   }
   if (knowledge.status === 'fulfilled') {
-    knowledgeAssets.value = (knowledge.value?.rows ?? []).map((item) => ({
-      id: item.id,
-      name: item.name,
-    }));
+    applyKnowledgeRows(
+      (knowledge.value?.rows ?? []).map((item) => ({
+        id: item.id,
+        name: item.name,
+      })),
+    );
   }
   if (
     [models, prompts, tools, mcpServersResult, knowledge, schema].some(
@@ -517,7 +556,8 @@ function applyConfig(
     maxOutputTokens: config.parameters?.maxOutputTokens ?? null,
     knowledgeIds: knowledgeIds ?? config.knowledge?.ids ?? [],
     mcpServerIds: mcpServerIds ?? config.skills?.mcpServerIds ?? [],
-    recall: config.knowledge?.recall ?? defaults.recall,
+    recallEnabled: config.knowledge?.recallEnabled ?? defaults.recallEnabled,
+    strictNoHit: config.knowledge?.strictNoHit ?? defaults.strictNoHit,
     rerankModelKey: config.knowledge?.rerankModelKey ?? '',
     topK: config.knowledge?.topK ?? defaults.topK,
     threshold: config.knowledge?.threshold ?? defaults.threshold,
@@ -556,7 +596,8 @@ function buildConfig(): AiAgentDraftConfig {
       maxOutputTokens: data.maxOutputTokens,
     },
     knowledge: {
-      recall: data.recall || 'auto',
+      recallEnabled: data.recallEnabled,
+      strictNoHit: data.strictNoHit,
       topK: data.topK,
       threshold: data.threshold,
       noHitReply: data.noHitReply.trim() || null,
@@ -947,25 +988,39 @@ async function handleConfirm() {
               v-model:value="formData.knowledgeIds"
               mode="multiple"
               :max-count="schemaLimit(['knowledge'], 'ids', 'maxItems', 100)"
+              :filter-option="false"
+              :loading="knowledgeSearching"
               :options="knowledgeOptions"
-              :filter-option="
-                (input: string, option: { label: string }) =>
-                  option.label.toLowerCase().includes(input.toLowerCase())
-              "
               allow-clear
-              placeholder="留空表示不关联知识库"
+              placeholder="输入名称远程搜索，留空表示不关联知识库"
               show-search
+              @search="searchKnowledge"
             />
           </FormItem>
           <Row :gutter="16">
             <Col :span="12">
-              <FormItem label="召回策略" name="recall">
-                <FormSelect
-                  v-model:value="formData.recall"
-                  :options="recallOptions"
+              <FormItem
+                label="启用知识召回"
+                name="recallEnabled"
+                extra="关闭后完全不检索，也不注入无命中提示"
+              >
+                <Switch v-model:checked="formData.recallEnabled" />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem
+                label="严格无命中"
+                name="strictNoHit"
+                extra="开启：无命中直接返回兜底话术并跳过模型/工具；关闭：继续通用回答"
+              >
+                <Switch
+                  v-model:checked="formData.strictNoHit"
+                  :disabled="!formData.recallEnabled"
                 />
               </FormItem>
             </Col>
+          </Row>
+          <Row :gutter="16">
             <Col :span="12">
               <FormItem
                 label="重排模型"

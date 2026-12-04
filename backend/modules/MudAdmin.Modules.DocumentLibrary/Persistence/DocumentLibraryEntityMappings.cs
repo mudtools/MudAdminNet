@@ -113,6 +113,17 @@ public sealed class DocumentLibraryEntityMappings : IEntityMappingContributor
             a.Index("idx_document_access_log_time", "create_time");
             a.Index("idx_document_access_log_document", "document_id,action");
             a.Index("idx_document_access_log_share", "share_id,create_time");
+            a.Index("idx_document_access_log_user", "user_id,create_time");
+        });
+
+        mappings.Map<DocumentFavorite>("document_favorite", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
+            a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(3);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(false).Position(4);
+            a.Index("uk_document_favorite", "document_id,user_id", true);
+            a.Index("idx_document_favorite_user", "user_id");
         });
     }
 }

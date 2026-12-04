@@ -64,6 +64,7 @@ public sealed partial class MafAiChatClient(
     private const int MaxMessageChars = 8000;
 
     private const string DefaultNoHitReply = "未在已绑定知识库中找到相关内容，请补充资料或换一种问法。";
+    private const string NoHitGuidance = "未在知识库中检索到相关内容。请基于通用知识回答；如果可用工具能帮助获取信息，请继续调用工具。";
 
     private readonly ILogger _logger = loggerFactory.CreateLogger<MafAiChatClient>();
 
@@ -574,7 +575,7 @@ public sealed partial class MafAiChatClient(
     {
         var recall = agent.Config.Knowledge;
         if (agent.KnowledgeIds.Count == 0
-            || string.Equals(recall.Recall, "off", StringComparison.OrdinalIgnoreCase)
+            || !recall.RecallEnabled
             || string.IsNullOrWhiteSpace(question))
         {
             return ([], [], null);
@@ -583,8 +584,7 @@ public sealed partial class MafAiChatClient(
         if (knowledgeRetriever is null)
         {
             Log.LogKnowledgeRetrievalUnavailable(_logger, agent.AgentId, agent.AgentVersionId);
-            throw new AiChatException(AiChatErrorCodes.RetrievalUnavailable,
-                "知识检索服务未启用，请稍后重试");
+            return BuildNoHitResult(recall);
         }
 
         AiKnowledgeRetrievalResult retrieved;
@@ -605,9 +605,10 @@ public sealed partial class MafAiChatClient(
         }
         catch (Exception ex)
         {
+            // 运行期知识不可用（停用、模型下线、向量服务抖动）按无命中降级，避免击穿整条对话；
+            // 发布体检负责把这类问题提前暴露，运行期只做可观测的降级。
             Log.LogKnowledgeRetrievalFailed(_logger, ex, agent.AgentId, agent.AgentVersionId);
-            throw new AiChatException(AiChatErrorCodes.RetrievalUnavailable,
-                "知识检索服务暂时不可用，请稍后重试");
+            return BuildNoHitResult(recall);
         }
 
         var context = new List<AiChatHistoryMessage>(retrieved.ContextMessages.Count);
@@ -627,11 +628,18 @@ public sealed partial class MafAiChatClient(
             });
         }
 
-        var noHitReply = citations.Count == 0
-            ? recall.NoHitReply ?? DefaultNoHitReply
-            : null;
-        return (context, citations, noHitReply);
+        if (citations.Count == 0)
+        {
+            return BuildNoHitResult(recall);
+        }
+        return (context, citations, null);
     }
+
+    private static (IReadOnlyList<AiChatHistoryMessage> Context, IReadOnlyList<AiChatCitation> Citations,
+        string? NoHitReply) BuildNoHitResult(AiAgentKnowledgeConfig recall)
+        => recall.StrictNoHit
+            ? ([], [], string.IsNullOrWhiteSpace(recall.NoHitReply) ? DefaultNoHitReply : recall.NoHitReply)
+            : ([new AiChatHistoryMessage("system", NoHitGuidance)], [], null);
 
     /// <summary>
     /// 每用户每日配额（<c>daily_quota</c>，0 = 不限）：E-7 改为 Redis 原子预扣（<see cref="IAiQuotaReserver"/>），

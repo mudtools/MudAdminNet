@@ -1,7 +1,11 @@
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.System;
 
@@ -24,3 +28,7 @@ public sealed record GetSysAiAgentVersionQuery(long Id) : IQuery<SysAiAgentVersi
 
 public sealed record GetSysAiAgentVersionCompareQuery(long BaseVersionId, long TargetVersionId)
     : IQuery<SysAiAgentVersionCompareResult>;
+
+/// <summary>发布体检：与发布命令共用 AiAgentPublishValidator，只返回诊断。</summary>
+public sealed record GetAiAgentPublishCheckQuery(long AgentId, long AgentVersionId)
+    : IQuery<AiAgentPublishCheckResult>;

@@ -25,6 +25,14 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
         ".txt", ".md", ".markdown", ".csv", ".json", ".log", ".xml", ".yaml", ".yml",
     };
 
+    private static readonly string[] SupportedExtensionList =
+    [
+        .. PlainTextExtensions.Order(StringComparer.Ordinal),
+        ".docx", ".xlsx", ".pdf"
+    ];
+
+    public IReadOnlyCollection<string> SupportedExtensions => SupportedExtensionList;
+
     public Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
         CancellationToken ct = default)
         => ExtractAsync(content, fileName,

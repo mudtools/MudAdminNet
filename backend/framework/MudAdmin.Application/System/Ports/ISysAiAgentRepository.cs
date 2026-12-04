@@ -36,7 +36,4 @@ public interface ISysAiAgentRepository
     Task ReplaceKnowledgeRefsAsync(long agentVersionId, IReadOnlyCollection<long> knowledgeIds,
         CancellationToken ct = default);
     Task<IReadOnlyList<long>> GetKnowledgeIdsAsync(long agentVersionId, CancellationToken ct = default);
-
-    /// <summary>供知识模块删除前校验；历史草稿、已发布与归档快照引用均参与保护。</summary>
-    Task<bool> IsKnowledgeReferencedAsync(long knowledgeId, CancellationToken ct = default);
 }

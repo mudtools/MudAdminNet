@@ -1,0 +1,46 @@
+{
+  "name": "@mud/documents",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "test:unit": "vitest run --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./api": {
+      "types": "./src/api/index.ts",
+      "default": "./src/api/index.ts"
+    },
+    "./preview": {
+      "types": "./src/preview/index.ts",
+      "default": "./src/preview/index.ts"
+    },
+    "./share": {
+      "types": "./src/share/index.ts",
+      "default": "./src/share/index.ts"
+    }
+  },
+  "dependencies": {
+    "@file-viewer/pptx": "catalog:",
+    "@mud/contracts": "workspace:*",
+    "@mud/foundation": "workspace:*",
+    "@vue-office/docx": "catalog:",
+    "@vue-office/excel": "catalog:",
+    "@vue-office/pdf": "catalog:",
+    "vue": "catalog:"
+  },
+  "devDependencies": {
+    "@vben/tsconfig": "workspace:*",
+    "@vitejs/plugin-vue": "catalog:",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

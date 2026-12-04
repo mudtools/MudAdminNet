@@ -6,6 +6,7 @@
  */
 export { default as AgentPicker } from './agent-picker.vue';
 export { default as AiDialog } from './ai-dialog.vue';
+export { default as AiKnowledgeBrowser } from './ai-knowledge-browser.vue';
 export type { AiViewConfirmOptions, AiViewContext } from './provider';
 export {
   AI_VIEW_CONTEXT,

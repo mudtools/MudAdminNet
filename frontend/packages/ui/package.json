@@ -23,6 +23,10 @@
       "types": "./src/ui/business/index.d.ts",
       "default": "./src/ui/business/index.ts"
     },
+    "./business/document-preview": {
+      "types": "./src/ui/business/document-preview/index.ts",
+      "default": "./src/ui/business/document-preview/index.ts"
+    },
     "./business/global": {
       "types": "./src/ui/business/global/index.d.ts",
       "default": "./src/ui/business/global/index.ts"
@@ -94,6 +98,7 @@
     "@iconify/vue": "catalog:",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
+    "@mud/documents": "workspace:*",
     "@mud/foundation": "workspace:*",
     "@mud/stores": "workspace:*",
     "@tanstack/vue-store": "catalog:",

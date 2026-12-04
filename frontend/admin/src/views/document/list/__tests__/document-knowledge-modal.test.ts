@@ -88,7 +88,7 @@ describe('导入知识库弹窗', () => {
 
     expect(mocks.aiKnowledgeList).toHaveBeenCalledWith({
       pageNum: 1,
-      pageSize: 200,
+      pageSize: 50,
     });
     expect(mocks.modalApi.modalLoading).toHaveBeenCalledWith(true);
     expect(mocks.modalApi.modalLoading).toHaveBeenCalledWith(false);

@@ -27,6 +27,9 @@
     "AiAgentController.Publish": [
       "ai:agent:publish"
     ],
+    "AiAgentController.PublishCheck": [
+      "ai:agent:publish"
+    ],
     "AiAgentController.Remove": [
       "ai:agent:remove"
     ],
@@ -66,6 +69,15 @@
     "AiChatController.UploadAttachment": [
       "ai:chat:use"
     ],
+    "AiKnowledgeCatalogController.Documents": [
+      "ai:knowledge:apply"
+    ],
+    "AiKnowledgeCatalogController.Get": [
+      "ai:knowledge:apply"
+    ],
+    "AiKnowledgeCatalogController.List": [
+      "ai:knowledge:apply"
+    ],
     "AiKnowledgeController.Add": [
       "ai:knowledge:add"
     ],
@@ -90,8 +102,14 @@
     "AiKnowledgeController.Grants": [
       "ai:knowledge:permission:set"
     ],
+    "AiKnowledgeController.Limits": [
+      "ai:knowledge:list"
+    ],
     "AiKnowledgeController.List": [
       "ai:knowledge:list"
+    ],
+    "AiKnowledgeController.Preview": [
+      "ai:knowledge:read"
     ],
     "AiKnowledgeController.References": [
       "ai:knowledge:reference:list"
@@ -279,8 +297,14 @@
     "DemoSensitiveController.Test": [
       "<authenticated>"
     ],
+    "DocumentController.AccessLogs": [
+      "document:access-log:list"
+    ],
     "DocumentController.AddCategory": [
       "document:category:add"
+    ],
+    "DocumentController.AddFavorite": [
+      "document:list"
     ],
     "DocumentController.AddTag": [
       "document:tag:add"
@@ -303,6 +327,9 @@
     "DocumentController.CategoryTree": [
       "document:category:list"
     ],
+    "DocumentController.ClearRecycle": [
+      "document:recycle:purge"
+    ],
     "DocumentController.CreateShare": [
       "document:document:share"
     ],
@@ -320,6 +347,15 @@
     ],
     "DocumentController.Download": [
       "document:document:download"
+    ],
+    "DocumentController.ExportAccessLogs": [
+      "document:access-log:list"
+    ],
+    "DocumentController.ExportByCategory": [
+      "document:report:view"
+    ],
+    "DocumentController.ExportByType": [
+      "document:report:view"
     ],
     "DocumentController.Get": [
       "document:list"
@@ -342,6 +378,9 @@
     "DocumentController.PermissionList": [
       "document:permission:list"
     ],
+    "DocumentController.Policy": [
+      "document:list"
+    ],
     "DocumentController.Preview": [
       "document:document:preview"
     ],
@@ -358,9 +397,18 @@
       "document:document:download",
       "document:recycle:list"
     ],
+    "DocumentController.RecyclePolicy": [
+      "document:recycle:list"
+    ],
     "DocumentController.RecyclePreview": [
       "document:document:preview",
       "document:recycle:list"
+    ],
+    "DocumentController.RemoveFavorite": [
+      "document:list"
+    ],
+    "DocumentController.RenewShare": [
+      "document:share:renew"
     ],
     "DocumentController.Restore": [
       "document:recycle:restore"
@@ -373,6 +421,9 @@
     ],
     "DocumentController.Tags": [
       "document:tag:list"
+    ],
+    "DocumentController.Trend": [
+      "document:report:view"
     ],
     "DocumentController.Update": [
       "document:document:edit"
@@ -1531,6 +1582,7 @@
     "ai:agent:rollback",
     "ai:chat:use",
     "ai:knowledge:add",
+    "ai:knowledge:apply",
     "ai:knowledge:document:list",
     "ai:knowledge:document:remove",
     "ai:knowledge:document:reprocess",
@@ -1559,6 +1611,7 @@
     "ai:tool:edit",
     "ai:tool:list",
     "ai:usage:list",
+    "document:access-log:list",
     "document:category:add",
     "document:category:edit",
     "document:category:list",
@@ -1581,6 +1634,7 @@
     "document:share:cancel",
     "document:share:list",
     "document:share:remove",
+    "document:share:renew",
     "document:tag:add",
     "document:tag:edit",
     "document:tag:list",

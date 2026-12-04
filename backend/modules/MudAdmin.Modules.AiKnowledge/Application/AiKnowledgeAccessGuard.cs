@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Infrastructure.Abstractions.Security;
+using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
 
 using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
@@ -26,6 +27,10 @@ public interface IAiKnowledgeAccessGuard
     Task<bool> CanAccessAsync(long knowledgeId, long actionBit, CancellationToken ct = default);
 
     Task EnsureAsync(long knowledgeId, long actionBit, CancellationToken ct = default);
+
+    /// <summary>批量裁决当前页的行级能力；单页固定 ≤ 4 次批量查询，禁止逐行。</summary>
+    Task<IReadOnlyDictionary<long, AiKnowledgeCapabilities>> GetCapabilitiesAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -108,4 +113,38 @@ public sealed class AiKnowledgeAccessGuard(
             throw new NotPermissionException("无权访问该知识库");
         }
     }
+
+    public async Task<IReadOnlyDictionary<long, AiKnowledgeCapabilities>> GetCapabilitiesAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default)
+    {
+        var ids = knowledgeIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return new Dictionary<long, AiKnowledgeCapabilities>();
+        }
+
+        if (currentUser.IsAdmin)
+        {
+            return ids.ToDictionary(id => id, _ => new AiKnowledgeCapabilities(true, true, true, true));
+        }
+
+        if (currentUser.LoginUser?.UserId is null)
+        {
+            return ids.ToDictionary(id => id, _ => new AiKnowledgeCapabilities(false, false, false, false));
+        }
+
+        // 每次 GetVisibleIdsAsync 都是一次批量查询；四个动作固定四次，不随行数增长。
+        var canQuery = await GetVisibleIdsAsync(AiKnowledgeResourceAccess.QueryBit, ids, ct);
+        var canRead = await GetVisibleIdsAsync(AiKnowledgeResourceAccess.ReadBit, ids, ct);
+        var canEdit = await GetVisibleIdsAsync(AiKnowledgeResourceAccess.EditBit, ids, ct);
+        var canManage = await GetVisibleIdsAsync(AiKnowledgeResourceAccess.ManageBit, ids, ct);
+        return ids.ToDictionary(id => id, id => new AiKnowledgeCapabilities(
+            canQuery.Contains(id), canRead.Contains(id), canEdit.Contains(id), canManage.Contains(id)));
+    }
+
+    private async Task<HashSet<long>> GetVisibleIdsAsync(long actionBit, long[] ids, CancellationToken ct)
+        => (await (await ApplyVisibilityAsync(actionBit, ct))
+                .Where(a => ids.Contains(a.Id))
+                .ToListAsync(a => a.Id, ct))
+            .ToHashSet();
 }

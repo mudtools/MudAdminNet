@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 
-defineOptions({ name: 'TextRenderer' });
+defineOptions({ name: 'DocumentTextRenderer' });
 const props = defineProps<{ fileName: string; src: string }>();
 
 const text = ref('');
@@ -68,10 +68,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="bg-muted/20 h-full overflow-auto rounded-md border p-4">
-    <div v-if="loading" class="text-muted-foreground text-sm">
-      正在加载文本内容…
-    </div>
+  <div class="h-full overflow-auto rounded-md border p-4">
+    <div v-if="loading" class="text-sm text-gray-500">正在加载文本内容…</div>
     <div v-else-if="error" class="text-sm text-red-500">{{ error }}</div>
     <pre
       v-else

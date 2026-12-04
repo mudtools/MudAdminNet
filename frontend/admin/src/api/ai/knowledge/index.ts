@@ -9,7 +9,10 @@ import type {
   AiKnowledge,
   AiKnowledgeDocument,
   AiKnowledgeEmbeddingModelOption,
+  AiKnowledgeLimits,
   AiKnowledgePayload,
+  AiKnowledgePreviewPayload,
+  AiKnowledgePreviewResult,
   AiKnowledgeUpdatePayload,
 } from './model';
 
@@ -116,4 +119,16 @@ export function aiKnowledgeDownload(id: ID, documentId: ID) {
       timeout: 5 * 60 * 1000,
     },
   );
+}
+
+export function aiKnowledgePreview(payload: AiKnowledgePreviewPayload) {
+  return runtime.http.post<AiKnowledgePreviewResult>(
+    `${Api.root}/preview`,
+    payload,
+    { timeout: 60 * 1000 },
+  );
+}
+
+export function aiKnowledgeLimits() {
+  return runtime.http.get<AiKnowledgeLimits>(`${Api.root}/limits`);
 }

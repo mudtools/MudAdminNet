@@ -82,6 +82,10 @@ public sealed class Document : ConcurrencyEntity, IAggregateRoot
 
     public void UpdateMetadata(string name, long categoryId)
     {
+        if (Status == DocumentStatuses.Archived)
+        {
+            throw new DomainException("已归档文档需重新发布后编辑");
+        }
         if (string.IsNullOrWhiteSpace(name) || name.Length > 255)
         {
             throw new DomainException("文档名称不能为空且不能超过 255 个字符");

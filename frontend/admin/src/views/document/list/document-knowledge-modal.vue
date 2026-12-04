@@ -22,6 +22,44 @@ const knowledgeLoading = ref(false);
 const knowledgeOptions = ref<
   Array<{ disabled: boolean; label: string; value: string }>
 >([]);
+/** 已展示过的选项缓存：远端搜索替换列表时保留已选项的名称。 */
+const knowledgeCache = new Map<
+  string,
+  { disabled: boolean; label: string; value: string }
+>();
+
+function mergeKnowledgeOptions(
+  rows: Array<{ id: number | string; name: string; status: string }>,
+) {
+  for (const item of rows) {
+    knowledgeCache.set(String(item.id), {
+      disabled: item.status !== '0',
+      label: item.status === '0' ? item.name : `${item.name}（已禁用）`,
+      value: String(item.id),
+    });
+  }
+  knowledgeOptions.value = [...knowledgeCache.values()];
+}
+
+async function searchKnowledge(keyword: string) {
+  const trimmed = keyword.trim();
+  if (!trimmed) {
+    return;
+  }
+  knowledgeLoading.value = true;
+  try {
+    const result = await aiKnowledgeList({
+      keyword: trimmed,
+      pageNum: 1,
+      pageSize: 50,
+    });
+    mergeKnowledgeOptions(result?.rows ?? []);
+  } catch (caught) {
+    message.error(errorMessage(caught, '知识库搜索失败'));
+  } finally {
+    knowledgeLoading.value = false;
+  }
+}
 
 const [BasicModal, modalApi] = useVbenModal({
   width: 520,
@@ -42,12 +80,8 @@ async function loadKnowledgeOptions() {
   knowledgeLoading.value = true;
   modalApi.modalLoading(true);
   try {
-    const result = await aiKnowledgeList({ pageNum: 1, pageSize: 200 });
-    knowledgeOptions.value = (result?.rows ?? []).map((item) => ({
-      disabled: item.status !== '0',
-      label: item.status === '0' ? item.name : `${item.name}（已禁用）`,
-      value: String(item.id),
-    }));
+    const result = await aiKnowledgeList({ pageNum: 1, pageSize: 50 });
+    mergeKnowledgeOptions(result?.rows ?? []);
   } catch (caught) {
     knowledgeOptions.value = [];
     message.error(errorMessage(caught, '知识库选项加载失败'));
@@ -101,12 +135,13 @@ async function handleConfirm() {
         <Select
           v-model:value="knowledgeIds"
           class="w-full"
-          mode="multiple"
+          :filter-option="false"
           :loading="knowledgeLoading"
+          mode="multiple"
           :options="knowledgeOptions"
-          option-filter-prop="label"
           placeholder="请选择知识库"
           show-search
+          @search="searchKnowledge"
         />
       </FormItem>
     </Form>

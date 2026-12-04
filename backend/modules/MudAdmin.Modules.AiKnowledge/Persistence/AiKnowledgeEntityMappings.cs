@@ -24,6 +24,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(12);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
             a.Index("idx_ai_knowledge_status", "status");
+            a.Index("idx_ai_knowledge_name", "name");
         });
 
         mappings.Map<AiKnowledgeDocument>("ai_knowledge_document", ["DomainEvents"], a =>

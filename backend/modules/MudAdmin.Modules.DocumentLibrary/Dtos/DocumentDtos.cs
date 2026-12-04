@@ -23,6 +23,10 @@ public sealed class DocumentVo
     public IReadOnlyList<long> TagIds { get; set; } = [];
     public IReadOnlyList<DocumentTagVo> Tags { get; set; } = [];
     public IReadOnlyList<DocumentKnowledgeImportStatus> KnowledgeImports { get; set; } = [];
+    /// <summary>后端逐行求值的前端动作集合，前端按“功能码 && allowedActions”渲染。</summary>
+    public IReadOnlyList<string> AllowedActions { get; set; } = [];
+    /// <summary>当前用户是否已收藏该文档；列表按页批量回填。</summary>
+    public bool Favorite { get; set; }
     public int Version { get; set; }
     public bool Deleted { get; set; }
     public long? DeletedBy { get; set; }
@@ -136,6 +140,39 @@ public sealed class CreateDocumentShareBo
     public long? MaxVisit { get; set; }
 }
 
+public sealed class DocumentShareCreatedVo
+{
+    public long Id { get; set; }
+    public string ShareCode { get; set; } = "";
+}
+
+/// <summary>分享续期/重生成：版本用于并发校验，重新生成后旧分享码立即失效。</summary>
+public sealed class DocumentShareRenewBo
+{
+    public int Version { get; set; }
+    public DateTime? ExpireTime { get; set; }
+    public int? ExpireDays { get; set; }
+    public long? MaxVisit { get; set; }
+    public bool RegenerateCode { get; set; }
+}
+
+public sealed class DocumentPolicyVo
+{
+    public long MaxUploadBytes { get; set; }
+    public IReadOnlyList<string> AllowedExtensions { get; set; } = [];
+    public int ShareDefaultExpireDays { get; set; }
+    public int ShareMaxExpireDays { get; set; }
+    public int RecycleRetentionDays { get; set; }
+    public int AccessLogRetentionDays { get; set; }
+    public int BatchOperationMaxCount { get; set; }
+    public long BatchDownloadMaxBytes { get; set; }
+}
+
+public sealed class DocumentRecyclePolicyVo
+{
+    public int RecycleRetentionDays { get; set; }
+}
+
 public sealed class ResolveDocumentShareBo
 {
     public string Code { get; set; } = "";
@@ -165,8 +202,51 @@ public sealed class DocumentOverviewVo
     public long TotalSize { get; set; }
     public int TodayUploadCount { get; set; }
     public int TodayAccessCount { get; set; }
+    /// <summary>查询时间范围内的上传数</summary>
+    public int UploadCount { get; set; }
+    /// <summary>查询时间范围内的访问次数</summary>
+    public int AccessCount { get; set; }
     public int ActiveShareCount { get; set; }
     public int RecycleCount { get; set; }
+}
+
+/// <summary>报表时间范围；为空时按近 7 天处理（趋势接口），明细报表为空时统计全部。</summary>
+public sealed class DocumentReportQuery
+{
+    public DateTime? BeginTime { get; set; }
+    public DateTime? EndTime { get; set; }
+}
+
+/// <summary>按自然日（UTC+8）聚合的上传/访问趋势。</summary>
+public sealed class DocumentTrendPointVo
+{
+    public DateTime Date { get; set; }
+    public int UploadCount { get; set; }
+    public int AccessCount { get; set; }
+}
+
+public sealed class DocumentAccessLogVo
+{
+    public long Id { get; set; }
+    public long DocumentId { get; set; }
+    public string DocumentName { get; set; } = "";
+    public string FileSuffix { get; set; } = "";
+    public string Action { get; set; } = "";
+    public long? UserId { get; set; }
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(UserId))]
+    public string? UserName { get; set; }
+    public string? Ip { get; set; }
+    public string? UserAgent { get; set; }
+    public DateTime CreateTime { get; set; }
+}
+
+public sealed class DocumentAccessLogQuery : PageQuery
+{
+    public long? DocumentId { get; set; }
+    public long? UserId { get; set; }
+    public string? Action { get; set; }
+    public DateTime? BeginTime { get; set; }
+    public DateTime? EndTime { get; set; }
 }
 
 public sealed class DocumentTypeReportItemVo
@@ -190,6 +270,8 @@ public sealed class DocumentPageQuery : PageQuery
     public long? CategoryId { get; set; }
     public IReadOnlyList<long> TagIds { get; set; } = [];
     public string? Status { get; set; }
+    /// <summary>列表范围：all/mine/shared/recent/favorite；为空等同 all。</summary>
+    public string? Scope { get; set; }
 }
 
 public sealed class DocumentSharePageQuery : PageQuery

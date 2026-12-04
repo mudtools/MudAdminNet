@@ -31,6 +31,7 @@ public static class DocumentLibraryModule
         services.AddScoped<IDocumentTagRepository, DocumentTagRepository>();
         services.AddScoped<IDocumentShareRepository, DocumentShareRepository>();
         services.AddScoped<IDocumentAccessLogRepository, DocumentAccessLogRepository>();
+        services.AddScoped<IDocumentFavoriteRepository, DocumentFavoriteRepository>();
         services.AddScoped<IDocumentKnowledgeImportGuard, DocumentKnowledgeImportGuard>();
         services.AddSingleton<IInstallSeedContributor, DocumentLibraryInstallSeedContributor>();
         services.AddSingleton(DocumentResourceAccess.Descriptor);

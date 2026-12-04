@@ -16,6 +16,10 @@
       "types": "./src/core/index.d.ts",
       "default": "./src/core/index.ts"
     },
+    "./document": {
+      "types": "./src/document/index.ts",
+      "default": "./src/document/index.ts"
+    },
     "./encryption": {
       "types": "./src/encryption/index.d.ts",
       "default": "./src/encryption/index.ts"
@@ -23,6 +27,7 @@
   },
   "dependencies": {
     "@ctrl/tinycolor": "catalog:",
+    "@mud/contracts": "workspace:*",
     "clsx": "catalog:",
     "crypto-js": "catalog:",
     "dayjs": "catalog:",

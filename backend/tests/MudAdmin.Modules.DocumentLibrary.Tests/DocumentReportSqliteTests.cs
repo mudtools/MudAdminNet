@@ -54,7 +54,7 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         var handler = new GetDocumentOverviewQueryHandler(_database.Fsql, AccessChecker(), _currentUser,
             new FixedTimeProvider(Now));
 
-        var overview = await handler.Handle(new GetDocumentOverviewQuery(), CancellationToken.None);
+        var overview = await handler.Handle(new GetDocumentOverviewQuery(null), CancellationToken.None);
 
         Assert.Equal(4, overview.DocumentCount);
         Assert.Equal(2, overview.TodayUploadCount);
@@ -69,7 +69,8 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         var access = AccessChecker();
         var pageHandler = new GetDocumentPageQueryHandler(_database.Fsql,
             new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), access,
-            ImportReader(), _currentUser);
+            ImportReader(), new DocumentFavoriteRepository(_database.Fsql),
+            new DocumentAccessLogRepository(_database.Fsql), _currentUser);
         var reportHandler = new GetDocumentByTypeQueryHandler(access, _currentUser);
 
         var page = await pageHandler.Handle(new GetDocumentPageQuery(new DocumentPageQuery
@@ -77,7 +78,7 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
             PageNum = 1,
             PageSize = 50
         }), CancellationToken.None);
-        var report = await reportHandler.Handle(new GetDocumentByTypeQuery(), CancellationToken.None);
+        var report = await reportHandler.Handle(new GetDocumentByTypeQuery(null), CancellationToken.None);
 
         Assert.Equal(30, Assert.Single(page.Rows).Id);
         var row = Assert.Single(report);
@@ -104,7 +105,8 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
             ]));
         var handler = new GetDocumentPageQueryHandler(_database.Fsql,
             new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), imports,
-            _currentUser);
+            new DocumentFavoriteRepository(_database.Fsql),
+            new DocumentAccessLogRepository(_database.Fsql), _currentUser);
 
         var page = await handler.Handle(new GetDocumentPageQuery(new DocumentPageQuery
         {
@@ -133,7 +135,7 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         var handler = new GetDocumentByCategoryQueryHandler(
             new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), _currentUser);
 
-        var report = await handler.Handle(new GetDocumentByCategoryQuery(), CancellationToken.None);
+        var report = await handler.Handle(new GetDocumentByCategoryQuery(null), CancellationToken.None);
 
         var row = Assert.Single(report);
         Assert.Equal(1, row.CategoryId);
@@ -143,11 +145,97 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
     }
 
     [Fact]
-    public void 报表查询应由服务端固定统计区间()
+    public void 报表查询应只接收时间范围参数()
     {
         var parameters = typeof(GetDocumentByTypeQuery).GetConstructors().Single().GetParameters();
 
-        Assert.Empty(parameters);
+        var parameter = Assert.Single(parameters);
+        Assert.Equal("Range", parameter.Name);
+        Assert.Equal(typeof(DocumentReportQuery), parameter.ParameterType);
+    }
+
+    [Fact]
+    public async Task 收藏与最近访问范围应按当前用户过滤并保持访问倒序()
+    {
+        await InsertDocumentAsync(60, Now, ownerId: 1);
+        await InsertDocumentAsync(61, Now, ownerId: 1);
+        await InsertDocumentAsync(62, Now, ownerId: 1);
+        await _database.Fsql.Insert(new DocumentFavorite
+        {
+            Id = 1, DocumentId = 60, UserId = 1, CreateTime = Now
+        }).ExecuteAffrowsAsync();
+        await _database.Fsql.Insert(new DocumentFavorite
+        {
+            Id = 2, DocumentId = 61, UserId = 1, CreateTime = Now.AddMinutes(-1)
+        }).ExecuteAffrowsAsync();
+        await InsertLogAsync(10, 61, Now.AddMinutes(-10), userId: 1, action: "Preview");
+        await InsertLogAsync(11, 62, Now.AddMinutes(-5), userId: 1, action: "Download");
+        var handler = new GetDocumentPageQueryHandler(_database.Fsql,
+            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(),
+            ImportReader(), new DocumentFavoriteRepository(_database.Fsql),
+            new DocumentAccessLogRepository(_database.Fsql), _currentUser);
+
+        var favorites = await handler.Handle(new GetDocumentPageQuery(new DocumentPageQuery
+        {
+            PageNum = 1, PageSize = 50, Scope = "favorite"
+        }), CancellationToken.None);
+        var recent = await handler.Handle(new GetDocumentPageQuery(new DocumentPageQuery
+        {
+            PageNum = 1, PageSize = 2, Scope = "recent"
+        }), CancellationToken.None);
+
+        Assert.Equal(new long[] { 60, 61 }, favorites.Rows.Select(a => a.Id));
+        Assert.All(favorites.Rows, row => Assert.True(row.Favorite));
+        Assert.Equal(new long[] { 62, 61 }, recent.Rows.Select(a => a.Id));
+        Assert.Equal(2, recent.Total);
+    }
+
+    [Fact]
+    public async Task 访问日志分页应只返回可见文档并支持过滤()
+    {
+        await InsertDocumentAsync(70, Now, ownerId: 1);
+        await InsertDocumentAsync(71, Now, ownerId: 2);
+        await InsertLogAsync(20, 70, Now.AddHours(-2), userId: 1, action: "Preview");
+        await InsertLogAsync(21, 70, Now.AddHours(-1), userId: 2, action: "Download");
+        await InsertLogAsync(22, 71, Now, userId: 1, action: "Preview");
+        var handler = new GetDocumentAccessLogPageQueryHandler(_database.Fsql, AccessChecker(),
+            new DocumentAccessLogRepository(_database.Fsql), _currentUser);
+
+        var page = await handler.Handle(new GetDocumentAccessLogPageQuery(new DocumentAccessLogQuery
+        {
+            PageNum = 1, PageSize = 10
+        }), CancellationToken.None);
+        var filtered = await handler.Handle(new GetDocumentAccessLogPageQuery(new DocumentAccessLogQuery
+        {
+            PageNum = 1, PageSize = 10, Action = "Download", UserId = 2
+        }), CancellationToken.None);
+
+        Assert.Equal(2, page.Total);
+        Assert.Equal(new long[] { 21, 20 }, page.Rows.Select(a => a.Id));
+        Assert.Equal("文档70", Assert.Single(filtered.Rows).DocumentName);
+    }
+
+    [Fact]
+    public async Task 访问趋势应按UTC8自然日填充零值()
+    {
+        var todayFrom = new DateTime(2026, 11, 29, 16, 0, 0, DateTimeKind.Utc);
+        await InsertDocumentAsync(80, todayFrom, ownerId: 1);
+        await InsertLogAsync(30, 80, todayFrom.AddHours(1), userId: 1, action: "Preview");
+        var handler = new GetDocumentTrendQueryHandler(_database.Fsql, AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+
+        var trend = await handler.Handle(new GetDocumentTrendQuery(new DocumentReportQuery
+        {
+            BeginTime = todayFrom, EndTime = todayFrom.AddDays(1)
+        }), CancellationToken.None);
+
+        Assert.Equal(2, trend.Count);
+        Assert.Equal(new DateTime(2026, 11, 30), trend[0].Date);
+        Assert.Equal(1, trend[0].UploadCount);
+        Assert.Equal(1, trend[0].AccessCount);
+        Assert.Equal(new DateTime(2026, 12, 1), trend[1].Date);
+        Assert.Equal(0, trend[1].UploadCount);
+        Assert.Equal(0, trend[1].AccessCount);
     }
 
     private DocumentAccessChecker AccessChecker()
@@ -189,13 +277,15 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         await _database.Fsql.Insert(document).ExecuteAffrowsAsync();
     }
 
-    private async Task InsertLogAsync(long id, long documentId, DateTime createTime)
+    private async Task InsertLogAsync(long id, long documentId, DateTime createTime, long? userId = null,
+        string action = "Preview")
     {
         await _database.Fsql.Insert(new DocumentAccessLog
         {
             Id = id,
             DocumentId = documentId,
-            Action = "Preview",
+            UserId = userId,
+            Action = action,
             CreateTime = createTime
         }).ExecuteAffrowsAsync();
     }

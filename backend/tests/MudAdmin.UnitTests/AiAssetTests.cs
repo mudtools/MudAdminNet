@@ -117,7 +117,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     private static AiAgentDraftConfig DraftConfig()
         => new("single", "chat-main", new AiAgentPromptReference("system.assistant", 1),
             new AiAgentModelParameters(0.2, 0.9, 2_000),
-            new AiAgentKnowledgeConfig("always", 3, 0.4, null, [700, 701]),
+            new AiAgentKnowledgeConfig(true, 3, 0.4, null, false, [700, 701]),
             new AiAgentSkillsConfig(["search"], null),
             new AiAgentOrchestrationConfig(10, 12_000),
             new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null));
@@ -137,8 +137,15 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([]);
+        catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>([]));
         return catalog;
     }
+
+    private PublishSysAiAgentCommandHandler Publisher(ISysAiAgentRepository agents,
+        ISysAiPromptRepository prompts, IAiAgentMcpStore mcp, IAiKnowledgeCatalog? knowledge = null)
+        => new(agents, _time, new AiAgentPublishValidator(agents, prompts, ModelCatalog(), mcp,
+            knowledge, Substitute.For<IAiKnowledgeBindingAuthorizer>()));
 
     [Fact]
     public async Task 提示词Key唯一应包含逻辑删除墓碑()
@@ -199,8 +206,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
 
-        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time,
-            McpStore(uow.Orm), KnowledgeCatalog());
+        var handler = Publisher(agents, prompts, McpStore(uow.Orm), KnowledgeCatalog());
         await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
 
         prompt.UpdateDetails("系统助手", "发布后的新正文", null);
@@ -241,8 +247,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         draft.Id = 400;
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
-        var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time,
-            McpStore(uow.Orm));
+        var handler = Publisher(agents, prompts, McpStore(uow.Orm));
 
         var ex = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None)
@@ -278,8 +283,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
             draft.Id = 400 + versionNo;
             await agents.AddVersionAsync(draft);
             await agents.ReplaceKnowledgeRefsAsync(draft.Id, [700, 701]);
-            var handler = new PublishSysAiAgentCommandHandler(agents, prompts, ModelCatalog(), _time,
-                McpStore(uow.Orm), KnowledgeCatalog());
+            var handler = Publisher(agents, prompts, McpStore(uow.Orm), KnowledgeCatalog());
             await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
             return draft.Id;
         }
@@ -308,7 +312,9 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, [700, 701, 700]);
         Assert.Equal([700, 701], await agents.GetKnowledgeIdsAsync(draft.Id));
-        Assert.True(await agents.IsKnowledgeReferencedAsync(700));
+        var summary = (await _knowledge.GetReferenceSummariesAsync([700])).GetValueOrDefault(700);
+        Assert.NotNull(summary);
+        Assert.Equal(1, summary.DraftCount);
 
         draft.Publish(_time.GetUtcNow().UtcDateTime);
         await _fsql.Update<SysAiAgentVersion>().Set(v => v.Status, SysAiAgentVersion.Published)
@@ -317,7 +323,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 已归档版本的知识引用仍必须阻止知识删除()
+    public async Task 已归档版本的知识引用应计入摘要但不阻止知识删除()
     {
         var directory = new AiAgentVersionDirectory(_fsql);
         var store = new AiAgentKnowledgeStore(_fsql, directory);
@@ -335,8 +341,10 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         await store.ReplaceAsync(version.Id, [700]);
 
         Assert.Empty(await directory.ListPublishedVersionIdsAsync());
-        Assert.True(await store.IsReferencedAsync(700));
-        Assert.True(await agents.IsKnowledgeReferencedAsync(700));
+        var summary = (await store.GetReferenceSummariesAsync([700])).GetValueOrDefault(700);
+        Assert.NotNull(summary);
+        Assert.Equal(1, summary.ArchivedCount);
+        Assert.Equal(0, summary.DraftCount + summary.PublishedCount);
     }
 
     [Fact]
@@ -450,19 +458,22 @@ internal sealed class FakeAgentKnowledgeStore : IAiAgentKnowledgeStore
         => Task.FromResult<IReadOnlyDictionary<long, IReadOnlyList<long>>>(agentVersionIds
             .Where(_refs.ContainsKey).ToDictionary(id => id, id => _refs[id]));
 
-    public Task<bool> IsReferencedAsync(long knowledgeId, CancellationToken ct = default)
-        => Task.FromResult(_refs.Values.Any(ids => ids.Contains(knowledgeId)));
-
-    public Task<IReadOnlyList<long>> ListVersionIdsByKnowledgeAsync(long knowledgeId,
-        CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<long>>(_refs.Where(pair => pair.Value.Contains(knowledgeId))
-            .Select(pair => pair.Key).Order().ToArray());
-
     public Task<IReadOnlyList<long>> ListPublishedKnowledgeIdsAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<long>>([]);
 
-    public Task<IReadOnlyList<long>> ListActiveKnowledgeIdsAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<long>>(_refs.Values.SelectMany(ids => ids).Distinct().Order().ToArray());
+    public Task<IReadOnlyDictionary<long, AiKnowledgeReferenceSummary>> GetReferenceSummariesAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default)
+    {
+        var result = knowledgeIds.Distinct().ToDictionary(knowledgeId => knowledgeId, knowledgeId =>
+        {
+            var versionIds = _refs.Where(pair => pair.Value.Contains(knowledgeId))
+                .Select(pair => pair.Key).Order().ToArray();
+            var references = versionIds.Select((versionId, index) =>
+                new AiAgentVersionReference(0, "fake", "Fake", versionId, index + 1, "Draft")).ToArray();
+            return new AiKnowledgeReferenceSummary(knowledgeId, references.Length, 0, 0, [], references, []);
+        });
+        return Task.FromResult<IReadOnlyDictionary<long, AiKnowledgeReferenceSummary>>(result);
+    }
 }
 
 /// <summary>测试侧复用配置归一入口，避免测试自行复制业务规则。</summary>

@@ -122,10 +122,16 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
             Id = 7, DocumentId = 220, ShareId = 221, Action = "SharePreview", CreateTime = Now
         }).ExecuteAffrowsAsync();
 
+        await _database.Fsql.Insert(new DocumentFavorite
+        {
+            DocumentId = 220, UserId = 1, CreateTime = Now
+        }).ExecuteAffrowsAsync();
+
         Assert.True(await _repository.PurgeAsync(document));
         Assert.False(await _repository.PurgeAsync(document));
 
         Assert.Null(await _database.Fsql.Select<Document>().Where(a => a.Id == 220).FirstAsync());
+        Assert.Equal(0, await _database.Fsql.Select<DocumentFavorite>().Where(a => a.DocumentId == 220).CountAsync());
         Assert.Equal(0, await _database.Fsql.Select<DocumentTagBinding>().Where(a => a.DocumentId == 220).CountAsync());
         Assert.Equal(0, await _database.Fsql.Select<DocumentShare>().Where(a => a.DocumentId == 220).CountAsync());
         Assert.Equal(0, await _database.Fsql.Select<DocumentAccessLog>().Where(a => a.DocumentId == 220).CountAsync());

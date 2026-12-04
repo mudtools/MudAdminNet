@@ -8,6 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
@@ -27,7 +28,7 @@ public sealed class AiAgentConfigSchemaTests
         "chat-main",
         new AiAgentPromptReference("system.assistant", 1),
         new AiAgentModelParameters(0.2, 0.9, 2_000),
-        new AiAgentKnowledgeConfig("always", 3, 0.4, null, [700, 701]),
+        new AiAgentKnowledgeConfig(true, 3, 0.4, null, false, [700, 701]),
         new AiAgentSkillsConfig(["search"], ["9001"]),
         new AiAgentOrchestrationConfig(10, 12_000),
         new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null));
@@ -313,8 +314,8 @@ public sealed class AiAgentConfigComparerTests
     public void 版本比较应归一快照提示词与关系表知识引用()
     {
         var differences = AiAgentConfigComparer.CompareVersions(
-            """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1,"content":"正文"},"knowledge":{"recall":"auto"}}""",
-            """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1},"knowledge":{"recall":"auto","ids":[9]}}""",
+            """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1,"content":"正文"},"knowledge":{"recallEnabled":true}}""",
+            """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1},"knowledge":{"recallEnabled":true,"ids":[9]}}""",
             [8, 7], [7, 8], [], []);
 
         Assert.Empty(differences);
@@ -435,15 +436,23 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>()).Returns([]);
+        catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>([]));
         return catalog;
     }
+
+    private PublishSysAiAgentCommandHandler Publisher(ISysAiAgentRepository agents, ISysAiPromptRepository prompts,
+        IAiMcpServerDirectory? directory = null, IAiModelCatalog? models = null,
+        IAiKnowledgeCatalog? knowledge = null)
+        => new(agents, _time, new AiAgentPublishValidator(agents, prompts, models ?? Models(), _mcp,
+            knowledge ?? Knowledge(), Substitute.For<IAiKnowledgeBindingAuthorizer>(), directory));
 
     private static AiAgentDraftConfig Config() => new(
         "single",
         "chat-main",
         new AiAgentPromptReference("system.assistant", 1),
         new AiAgentModelParameters(0.2, 0.9, 2_000),
-        new AiAgentKnowledgeConfig("always", 3, 0.4, null, [700, 701]),
+        new AiAgentKnowledgeConfig(true, 3, 0.4, null, false, [700, 701]),
         new AiAgentSkillsConfig(["search"], null),
         new AiAgentOrchestrationConfig(10, 12_000),
         new AiAgentBasicConfig("你好", ["能做什么？"], ["/help"], null, null));
@@ -468,7 +477,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         draft.Id = ++_nextId;
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
-        var publisher = new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge());
+        var publisher = Publisher(agents, prompts);
         await publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
         return ((await agents.GetAsync(agent.Id))!, (await prompts.GetAsync(prompt.Id))!,
             (await agents.GetVersionAsync(draft.Id))!);
@@ -498,7 +507,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             new AiMcpServerConnection(9001, "docs", "https://example.com/mcp",
                 new Dictionary<string, string>(), 1)
         ]);
-        await new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge(), directory)
+        await Publisher(agents, prompts, directory)
             .Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
 
         var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
@@ -515,7 +524,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     {
         var (agent, _, source) = await PublishAsync();
         var agents = Agents();
-        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp);
+        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp,
+                Substitute.For<IAiKnowledgeBindingAuthorizer>());
 
         var result = await handler.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1),
             CancellationToken.None);
@@ -558,8 +568,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             new AiMcpServerConnection(9001, "docs", "https://example.com/mcp",
                 new Dictionary<string, string>(), 1)
         ]);
-        await new PublishSysAiAgentCommandHandler(
-                agents, prompts, Models(), _time, _mcp, Knowledge(), directory)
+        await Publisher(agents, prompts, directory)
             .Handle(new PublishSysAiAgentCommand(agent.Id, source.Id, 1), CancellationToken.None);
 
         source = (await agents.GetVersionAsync(source.Id))!;
@@ -576,7 +585,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         using (var uow = _fsql.CreateUnitOfWork())
         {
             result = await new RollbackSysAiAgentCommandHandler(
-                    Agents(uow.Orm), new AiAgentMcpStore(uow.Orm, new SnowflakeIdGenerator()))
+                    Agents(uow.Orm), new AiAgentMcpStore(uow.Orm, new SnowflakeIdGenerator()),
+                    Substitute.For<IAiKnowledgeBindingAuthorizer>())
                 .Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1),
                     CancellationToken.None);
             uow.Commit();
@@ -601,16 +611,14 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
         await ReplaceMcpRefsAsync(draft.Id);
 
-        var missingModule = new PublishSysAiAgentCommandHandler(
-            agents, Prompts(), Models(), _time, _mcp, Knowledge());
+        var missingModule = Publisher(agents, Prompts());
         var moduleError = await Assert.ThrowsAsync<ServiceException>(() =>
             missingModule.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None).AsTask());
         Assert.Contains("MCP 服务模块未启用", moduleError.Message);
 
         var directory = Substitute.For<IAiMcpServerDirectory>();
         directory.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns([]);
-        var missingService = new PublishSysAiAgentCommandHandler(
-            agents, Prompts(), Models(), _time, _mcp, Knowledge(), directory);
+        var missingService = Publisher(agents, Prompts(), directory);
         var serviceError = await Assert.ThrowsAsync<ServiceException>(() =>
             missingService.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None).AsTask());
         Assert.Contains("不存在或已停用", serviceError.Message);
@@ -621,8 +629,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             new AiMcpServerConnection(9001, "docs", "https://example.com/mcp",
                 new Dictionary<string, string>(), 1)
         ]);
-        var publisher = new PublishSysAiAgentCommandHandler(
-            agents, Prompts(), Models(), _time, _mcp, Knowledge(), directory);
+        var publisher = Publisher(agents, Prompts(), directory);
         await publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
         Assert.Equal(SysAiAgentVersion.Published, (await agents.GetVersionAsync(draft.Id))!.Status);
     }
@@ -632,7 +639,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     {
         var (agent, _, source) = await PublishAsync();
         var agents = Agents();
-        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp);
+        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp,
+                Substitute.For<IAiKnowledgeBindingAuthorizer>());
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
             handler.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, (agent.Version ?? 1) + 1),
@@ -647,7 +655,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     {
         var (agent, _, source) = await PublishAsync();
         var agents = Agents();
-        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp);
+        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp,
+                Substitute.For<IAiKnowledgeBindingAuthorizer>());
         var (json, hash) = AiAgentConfigCodec.SerializeDraft(Config());
         var draft = SysAiAgentVersion.CreateDraft(agent.Id, 2, json, hash);
         draft.Id = ++_nextId;
@@ -675,7 +684,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var existing = SysAiAgentVersion.CreateDraft(agent.Id, 2, json, hash);
         existing.Id = ++_nextId;
         await agents.AddVersionAsync(existing);
-        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp);
+        var handler = new RollbackSysAiAgentCommandHandler(agents, _mcp,
+                Substitute.For<IAiKnowledgeBindingAuthorizer>());
 
         var error = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1), CancellationToken.None)
@@ -691,12 +701,13 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var (agent, prompt, source) = await PublishAsync();
         var agents = Agents();
         var prompts = Prompts();
-        var rollback = new RollbackSysAiAgentCommandHandler(agents, _mcp);
+        var rollback = new RollbackSysAiAgentCommandHandler(agents, _mcp,
+                Substitute.For<IAiKnowledgeBindingAuthorizer>());
         var result = await rollback.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1),
             CancellationToken.None);
         var draft = (await agents.GetVersionAsync(result.AgentVersionId))!;
         await prompts.DeleteAsync(prompt);
-        var publisher = new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge());
+        var publisher = Publisher(agents, prompts);
 
         await publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None);
         var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
@@ -715,7 +726,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var agents = Agents();
         var prompts = Prompts();
         var agent = (await agents.GetAsync(source.AgentId))!;
-        var rollbackResult = await new RollbackSysAiAgentCommandHandler(agents, _mcp)
+        var rollbackResult = await new RollbackSysAiAgentCommandHandler(agents, _mcp,
+                Substitute.For<IAiKnowledgeBindingAuthorizer>())
             .Handle(new RollbackSysAiAgentCommand(source.AgentId, source.Id, agent.Version ?? 1), CancellationToken.None);
         var draft = (await agents.GetVersionAsync(rollbackResult.AgentVersionId))!;
         agent = (await agents.GetAsync(source.AgentId))!;
@@ -727,7 +739,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             Parameters = new AiAgentModelParameters(0.7, 0.9, 2_000)
         };
 
-        var saved = await new SysAiAgentDraftCommandHandler(agents, _mcp).Handle(
+        var saved = await new SysAiAgentDraftCommandHandler(agents, _mcp,
+            Substitute.For<IAiKnowledgeBindingAuthorizer>()).Handle(
             new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
             {
                 AgentId = agent.Id,
@@ -739,7 +752,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var savedDraft = (await agents.GetVersionAsync(saved.AgentVersionId))!;
 
         Assert.Equal("冻结正文", AiAgentConfigCodec.GetFrozenPrompt(savedDraft.ConfigJson)!.Content);
-        await new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge())
+        await Publisher(agents, prompts)
             .Handle(new PublishSysAiAgentCommand(agent.Id, savedDraft.Id, savedDraft.Version ?? 1),
                 CancellationToken.None);
         var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
@@ -758,7 +771,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             Parameters = new AiAgentModelParameters(0.6, 0.9, 2_000)
         };
 
-        var saved = await new SysAiAgentDraftCommandHandler(agents, _mcp).Handle(
+        var saved = await new SysAiAgentDraftCommandHandler(agents, _mcp,
+            Substitute.For<IAiKnowledgeBindingAuthorizer>()).Handle(
             new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
             {
                 AgentId = agent.Id,
@@ -768,7 +782,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var draft = (await agents.GetVersionAsync(saved.AgentVersionId))!;
 
         Assert.Equal("冻结正文", AiAgentConfigCodec.GetFrozenPrompt(draft.ConfigJson)!.Content);
-        await new PublishSysAiAgentCommandHandler(agents, prompts, Models(), _time, _mcp, Knowledge())
+        await Publisher(agents, prompts)
             .Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None);
         var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp);
         Assert.Equal("冻结正文", (await runtime.GetAsync(agent.Id))!.Config.Prompt.Content);
@@ -779,13 +793,14 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     {
         var (agent, _, source) = await PublishAsync();
         var agents = Agents();
-        var result = await new RollbackSysAiAgentCommandHandler(agents, _mcp)
+        var result = await new RollbackSysAiAgentCommandHandler(agents, _mcp,
+                Substitute.For<IAiKnowledgeBindingAuthorizer>())
             .Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1), CancellationToken.None);
         var draft = (await agents.GetVersionAsync(result.AgentVersionId))!;
         var models = Substitute.For<IAiModelCatalog>();
         models.FindAsync("chat-main", Arg.Any<CancellationToken>()).Returns(
             new AiModelCatalogItem(200, "chat-main", "主模型", AiModelTypes.Chat, false, false, 30, null));
-        var publisher = new PublishSysAiAgentCommandHandler(agents, Prompts(), models, _time, _mcp, Knowledge());
+        var publisher = Publisher(agents, Prompts(), null, models);
 
         await Assert.ThrowsAsync<ServiceException>(() =>
             publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None)
@@ -797,7 +812,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     [Fact]
     public async Task 新增草稿命令必须拒绝携带现有智能体或版本()
     {
-        var handler = new SysAiAgentDraftCommandHandler(Agents(), _mcp);
+        var handler = new SysAiAgentDraftCommandHandler(Agents(), _mcp,
+            Substitute.For<IAiKnowledgeBindingAuthorizer>());
 
         var withAgent = await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new CreateSysAiAgentDraftCommand(new SysAiAgentDraftBo
@@ -828,7 +844,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         agent.UpdateDetails("保留名称", "保留说明", "1");
         Assert.True(await agents.UpdateAsync(agent));
         agent = (await agents.GetAsync(agent.Id))!;
-        var handler = new SysAiAgentDraftCommandHandler(agents, _mcp);
+        var handler = new SysAiAgentDraftCommandHandler(agents, _mcp,
+            Substitute.For<IAiKnowledgeBindingAuthorizer>());
 
         await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo { Config = Config() }),
@@ -854,7 +871,8 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         agent.UpdateDetails("保留名称", "保留说明", "1");
         Assert.True(await agents.UpdateAsync(agent));
         agent = (await agents.GetAsync(agent.Id))!;
-        var handler = new SysAiAgentDraftCommandHandler(agents, _mcp);
+        var handler = new SysAiAgentDraftCommandHandler(agents, _mcp,
+            Substitute.For<IAiKnowledgeBindingAuthorizer>());
 
         await handler.Handle(new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
         {
@@ -881,7 +899,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         draft.Id = ++_nextId;
         await agents.AddVersionAsync(draft);
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
-        var publisher = new PublishSysAiAgentCommandHandler(agents, Prompts(), Models(), _time, _mcp, Knowledge());
+        var publisher = Publisher(agents, Prompts());
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
             publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1),

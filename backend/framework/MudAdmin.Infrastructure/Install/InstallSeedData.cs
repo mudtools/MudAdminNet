@@ -165,6 +165,9 @@ internal static class InstallSeedData
     /// <summary>AI 对话（业务域一级菜单；与治理侧菜单共用权限码与页面组件）</summary>
     private const long BizAssistantMenu = 1761400000000000006L;
 
+    /// <summary>AI 知识库（业务域只读入口；管理端治理入口仍为 AiKnowledgeMenu）</summary>
+    private const long BizKnowledgeMenu = 1761400000000000007L;
+
     /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
     public static IReadOnlyList<MenuSeed> Menus
     {
@@ -181,6 +184,9 @@ internal static class InstallSeedData
                 // 业务端入口：同一能力、同一权限码，挂在业务域（域由 token 的 clientid 决定，管理端不显示）
                 // Mobile=true：APP 首页宫格由 getRouters(deviceType=app) 驱动，映射见 app/src/workspace/entries.ts
                 new(BizAssistantMenu, 0, "AI 对话", 6, "C", "ai", "ai/dialog/index", "ai:chat:use", "lucide:bot",
+                    Domain: MenuSeed.BizDomain, Mobile: true),
+                new(BizKnowledgeMenu, 0, "AI 知识库", 7, "C", "ai-knowledge",
+                    "ai/knowledge/index", "ai:knowledge:apply", "lucide:book-open-text",
                     Domain: MenuSeed.BizDomain, Mobile: true),
 
                 // AI 管理（治理类：使用者入口「AI 对话」保持独立一级菜单）
@@ -366,6 +372,9 @@ internal static class InstallSeedData
             Btn(1761400000000001670L, AiKnowledgeMenu, "知识引用查询", "ai:knowledge:reference:list", 10),
             Btn(1761400000000001671L, AiKnowledgeMenu, "知识原文读取", "ai:knowledge:read", 11),
             Btn(1761400000000001673L, AiKnowledgeMenu, "知识库授权", "ai:knowledge:permission:set", 13),
+            // AI 知识库（业务端只读：apply 管入口与目录，read 管原文下载）
+            Btn(1761400000000001690L, BizKnowledgeMenu, "知识库浏览", "ai:knowledge:apply", 1),
+            Btn(1761400000000001691L, BizKnowledgeMenu, "知识原文下载", "ai:knowledge:read", 2),
             // MCP 服务
             Btn(1761400000000001680L, AiMcpMenu, "MCP 查询", "ai:mcp:query", 1),
             Btn(1761400000000001681L, AiMcpMenu, "MCP 新增", "ai:mcp:add", 2),
@@ -584,7 +593,7 @@ public static class AiAssetInstallSeeds
                 AiBuiltInAgent.DefaultModelKey,
                 new AiAgentPromptSnapshot(AiBuiltInAgent.SystemAssistantPromptKey, 1, SystemAssistantContent),
                 new AiAgentModelParameters(0.3, null, 4_096),
-                new AiAgentKnowledgeConfig("off"),
+                new AiAgentKnowledgeConfig(false),
                 new AiAgentSkillsConfig(),
                 new AiAgentOrchestrationConfig(),
                 new AiAgentBasicConfig("你好，我是系统助手，有什么可以帮你？"))));

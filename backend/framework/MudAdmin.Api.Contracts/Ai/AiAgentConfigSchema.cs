@@ -64,10 +64,11 @@ public static class AiAgentConfigSchema
                     "maximum": 9223372036854775807
                   }
                 },
-                "recall": { "type": "string", "enum": ["auto", "always", "off"] },
+                "recallEnabled": { "type": "boolean" },
                 "topK": { "type": "integer", "minimum": 1, "maximum": 50 },
                 "threshold": { "type": "number", "minimum": 0, "maximum": 1 },
                 "noHitReply": { "type": ["string", "null"], "maxLength": 2000 },
+                "strictNoHit": { "type": "boolean" },
                 "rerankModelKey": {
                   "type": ["string", "null"],
                   "maxLength": 50,

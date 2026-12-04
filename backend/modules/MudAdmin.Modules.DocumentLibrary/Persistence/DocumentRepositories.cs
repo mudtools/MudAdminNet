@@ -100,6 +100,7 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
         await fsql.Delete<DocumentTagBinding>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         await fsql.Delete<DocumentShare>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         await fsql.Delete<DocumentAccessLog>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<DocumentFavorite>().Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync(ct);
         document.MarkPurged();
         AggregateEvents.MarkSaved(document);
         return true;
@@ -111,6 +112,13 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
             .DisableGlobalFilter()
             .Where(a => a.DelFlag == "1" && a.DeletedTime != null && a.DeletedTime < beforeUtc)
             .OrderBy(a => a.DeletedTime).OrderBy(a => a.Id)
+            .Limit(Math.Max(1, batchSize)).ToListAsync(a => a.Id, ct);
+
+    public async Task<IReadOnlyList<long>> ListDeletedIdsAsync(int batchSize, CancellationToken ct = default)
+        => await fsql.Select<Document>()
+            .DisableGlobalFilter()
+            .Where(a => a.DelFlag == "1")
+            .OrderBy(a => a.Id)
             .Limit(Math.Max(1, batchSize)).ToListAsync(a => a.Id, ct);
 }
 
@@ -166,7 +174,8 @@ public sealed class DocumentCategoryRepository(IFreeSql fsql, TimeProvider timeP
     }
 
     public Task<bool> HasDocumentsAsync(long categoryId, CancellationToken ct = default)
-        => fsql.Select<Document>().Where(a => a.CategoryId == categoryId).AnyAsync(ct);
+        // 统计必须包含回收站文档：否则文档全部删除后分类仍被删除，恢复时分类悬空。
+        => fsql.Select<Document>().DisableGlobalFilter().Where(a => a.CategoryId == categoryId).AnyAsync(ct);
 
     public Task<bool> HasChildrenAsync(long categoryId, CancellationToken ct = default)
         => fsql.Select<DocumentCategory>().Where(a => a.ParentId == categoryId).AnyAsync(ct);
@@ -238,6 +247,9 @@ public sealed class DocumentShareRepository(IFreeSql fsql, TimeProvider timeProv
         var affected = await fsql.Update<DocumentShare>()
             .Set(a => a.CancelledBy, share.CancelledBy)
             .Set(a => a.CancelledTime, share.CancelledTime)
+            .Set(a => a.ShareCode, share.ShareCode)
+            .Set(a => a.ExpireTime, share.ExpireTime)
+            .Set(a => a.MaxVisit, share.MaxVisit)
             .Set(a => a.Version, currentVersion + 1)
             .Set(a => a.UpdateTime, nowUtc)
             .Where(a => a.Id == share.Id && a.Version == currentVersion)
@@ -254,6 +266,18 @@ public sealed class DocumentShareRepository(IFreeSql fsql, TimeProvider timeProv
 
     public async Task<bool> DeleteAsync(long id, CancellationToken ct = default)
         => await fsql.Delete<DocumentShare>().Where(a => a.Id == id).ExecuteAffrowsAsync(ct) > 0;
+
+    public async Task<bool> CancelActiveByDocumentAsync(long documentId, long operatorId, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<DocumentShare>()
+            .Set(a => a.CancelledBy, operatorId)
+            .Set(a => a.CancelledTime, nowUtc)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.DocumentId == documentId && a.CancelledBy == null && a.CancelledTime == null)
+            .ExecuteAffrowsAsync(ct);
+        return affected > 0;
+    }
 
     public async Task<(IReadOnlyList<DocumentShare> Rows, int Total)> PageVisibleAsync(
         IReadOnlyCollection<long> visibleDocumentIds, int pageNum, int pageSize, long? documentId,
@@ -320,4 +344,67 @@ public sealed class DocumentAccessLogRepository(IFreeSql fsql) : IDocumentAccess
         return ids.Count == 0 ? 0 : await fsql.Delete<DocumentAccessLog>().Where(a => ids.Contains(a.Id))
             .ExecuteAffrowsAsync(ct);
     }
+
+    public async Task<(IReadOnlyList<DocumentAccessLog> Rows, int Total)> PageVisibleAsync(
+        IReadOnlyCollection<long> visibleDocumentIds, int pageNum, int pageSize, long? documentId,
+        long? userId, string? action, DateTime? beginUtc, DateTime? endUtc, CancellationToken ct = default)
+    {
+        if (visibleDocumentIds.Count == 0)
+        {
+            return ([], 0);
+        }
+        var ids = visibleDocumentIds.ToArray();
+        var select = fsql.Select<DocumentAccessLog>()
+            .Where(a => ids.Contains(a.DocumentId))
+            .WhereIf(documentId is > 0, a => a.DocumentId == documentId)
+            .WhereIf(userId is > 0, a => a.UserId == userId)
+            .WhereIf(!string.IsNullOrWhiteSpace(action), a => a.Action == action)
+            .WhereIf(beginUtc is not null, a => a.CreateTime >= beginUtc)
+            .WhereIf(endUtc is not null, a => a.CreateTime <= endUtc);
+        var total = await select.CountAsync(ct);
+        var rows = await select.OrderByDescending(a => a.CreateTime).OrderByDescending(a => a.Id)
+            .Page(pageNum, pageSize).ToListAsync(ct);
+        return (rows, checked((int)total));
+    }
+
+    public async Task<IReadOnlyList<long>> ListRecentDocumentIdsAsync(long userId, int take,
+        CancellationToken ct = default)
+    {
+        var limit = Math.Clamp(take, 1, 200) * 5;
+        var rows = await fsql.Select<DocumentAccessLog>()
+            .Where(a => a.UserId == userId && (a.Action == "Preview" || a.Action == "Download"))
+            .OrderByDescending(a => a.CreateTime)
+            .Limit(limit)
+            .ToListAsync(a => new { a.DocumentId, a.CreateTime }, ct);
+        return rows.Select(a => a.DocumentId).Distinct().Take(Math.Clamp(take, 1, 200)).ToArray();
+    }
+}
+
+public sealed class DocumentFavoriteRepository(IFreeSql fsql) : IDocumentFavoriteRepository
+{
+    public async Task<bool> AddAsync(long documentId, long userId, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var exists = await fsql.Select<DocumentFavorite>()
+            .Where(a => a.DocumentId == documentId && a.UserId == userId).AnyAsync(ct);
+        if (exists)
+        {
+            return false;
+        }
+        await fsql.Insert(new DocumentFavorite
+        {
+            DocumentId = documentId,
+            UserId = userId,
+            CreateTime = nowUtc
+        }).ExecuteAffrowsAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> RemoveAsync(long documentId, long userId, CancellationToken ct = default)
+        => await fsql.Delete<DocumentFavorite>()
+            .Where(a => a.DocumentId == documentId && a.UserId == userId).ExecuteAffrowsAsync(ct) > 0;
+
+    public async Task<IReadOnlyList<long>> ListDocumentIdsAsync(long userId, CancellationToken ct = default)
+        => await fsql.Select<DocumentFavorite>().Where(a => a.UserId == userId)
+            .OrderByDescending(a => a.CreateTime).OrderByDescending(a => a.Id)
+            .ToListAsync(a => a.DocumentId, ct);
 }

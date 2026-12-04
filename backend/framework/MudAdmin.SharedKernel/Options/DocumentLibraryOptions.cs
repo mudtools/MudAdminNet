@@ -26,6 +26,15 @@ public sealed class DocumentLibraryOptions
     /// <summary>创建分享时的默认有效天数。</summary>
     public int ShareDefaultExpireDays { get; set; } = 7;
 
+    /// <summary>分享有效期上限（天）；由服务端强制，前端不再提供“长期有效”。</summary>
+    public int ShareMaxExpireDays { get; set; } = 365;
+
+    /// <summary>批量操作（删除/恢复/彻底删除/下载）单次最大文档数。</summary>
+    public int BatchOperationMaxCount { get; set; } = 50;
+
+    /// <summary>批量下载总大小上限（字节）。</summary>
+    public long BatchDownloadMaxBytes { get; set; } = 200 * 1024 * 1024;
+
     /// <summary>访问日志保留天数；小于等于 0 表示不自动清理。</summary>
     public int AccessLogRetentionDays { get; set; } = 90;
 }

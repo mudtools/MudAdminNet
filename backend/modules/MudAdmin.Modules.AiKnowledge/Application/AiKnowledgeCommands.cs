@@ -1,5 +1,6 @@
 using Mediator;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -59,6 +60,10 @@ public sealed class AddAiKnowledgeCommandHandler(
         await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, command.Body.EmbeddingModelKey, cancellationToken);
         var entity = AiKnowledgeRow.Create(command.Body.Name, command.Body.Description,
             command.Body.EmbeddingModelKey, userId);
+        if (await repository.ExistsByNameAsync(entity.Name, null, cancellationToken))
+        {
+            throw new ServiceException("知识库名称已存在");
+        }
         await repository.AddAsync(entity, cancellationToken);
         return entity.Id;
     }
@@ -79,10 +84,16 @@ public sealed class UpdateAiKnowledgeCommandHandler(
                      ?? throw new ServiceException("知识库不存在");
         entity.MarkExpectedVersion(body.Version);
         await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, body.EmbeddingModelKey, cancellationToken);
-        var modelChanged = !string.Equals(entity.EmbeddingModelKey, body.EmbeddingModelKey, StringComparison.Ordinal);
-        if (modelChanged && await knowledgeStore.IsReferencedAsync(entity.Id, cancellationToken))
+        if (await repository.ExistsByNameAsync(body.Name.Trim(), entity.Id, cancellationToken))
         {
-            throw new ServiceException("知识库仍被草稿或已发布智能体引用，不能更换 Embedding 模型");
+            throw new ServiceException("知识库名称已存在");
+        }
+        var modelChanged = !string.Equals(entity.EmbeddingModelKey, body.EmbeddingModelKey, StringComparison.Ordinal);
+        if (modelChanged
+            && await AiKnowledgeReferenceText.GetSummaryAsync(knowledgeStore, entity.Id, cancellationToken)
+                is { PublishedCount: > 0 } summary)
+        {
+            throw new ServiceException(AiKnowledgeReferenceText.Format(summary, "已发布", "更换 Embedding 模型"));
         }
         entity.UpdateDetails(body.Name, body.Description);
         entity.ChangeEmbeddingModel(body.EmbeddingModelKey);
@@ -98,7 +109,7 @@ public sealed class UpdateAiKnowledgeCommandHandler(
 public sealed class SetAiKnowledgeStatusCommandHandler(
     IAiKnowledgeRepository repository,
     IAiKnowledgeAccessGuard accessGuard,
-    IResourceGrantService grants,
+    IAiAgentKnowledgeStore knowledgeStore,
     TimeProvider timeProvider)
     : ICommandHandler<SetAiKnowledgeStatusCommand, long>
 {
@@ -108,33 +119,36 @@ public sealed class SetAiKnowledgeStatusCommandHandler(
         var entity = await repository.GetAsync(command.Id, cancellationToken)
                      ?? throw new ServiceException("知识库不存在");
         entity.MarkExpectedVersion(command.Version);
-        if (command.Enabled)
+        if (!command.Enabled)
         {
-            entity.Enable();
+            var summary = await AiKnowledgeReferenceText.GetSummaryAsync(knowledgeStore, entity.Id,
+                cancellationToken);
+            if (summary.DraftCount + summary.PublishedCount > 0)
+            {
+                throw new ServiceException(AiKnowledgeReferenceText.Format(summary, "草稿或已发布", "停用"));
+            }
+            entity.Disable();
         }
         else
         {
-            entity.Disable();
+            entity.Enable();
         }
         if (!await repository.UpdateAsync(entity, false, timeProvider.GetUtcNow().UtcDateTime,
                 cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
-        if (!command.Enabled)
-        {
-            // 与删除保持同一口径：停用即撤销显式授权，避免重新启用后旧授权自动复活。
-            await grants.DeleteAsync(AiKnowledgeResourceAccess.ResourceType, [entity.Id], cancellationToken);
-        }
         return entity.Id;
     }
 }
 
-public sealed class DeleteAiKnowledgeCommandHandler(
+public sealed partial class DeleteAiKnowledgeCommandHandler(
     IAiKnowledgeRepository repository,
     IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
-    IResourceGrantService grants) : ICommandHandler<DeleteAiKnowledgeCommand, bool>
+    IResourceGrantService grants,
+    IDocumentFileStore fileStore,
+    ILogger<DeleteAiKnowledgeCommandHandler> logger) : ICommandHandler<DeleteAiKnowledgeCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteAiKnowledgeCommand command, CancellationToken cancellationToken)
     {
@@ -142,16 +156,37 @@ public sealed class DeleteAiKnowledgeCommandHandler(
         var entity = await repository.GetAsync(command.Id, cancellationToken)
                      ?? throw new ServiceException("知识库不存在");
         entity.MarkExpectedVersion(command.Version);
-        if (await knowledgeStore.IsReferencedAsync(command.Id, cancellationToken))
+        var summary = await AiKnowledgeReferenceText.GetSummaryAsync(knowledgeStore, command.Id, cancellationToken);
+        if (summary.DraftCount + summary.PublishedCount > 0)
         {
-            throw new ServiceException("知识库仍被草稿或已发布智能体引用，不能删除");
+            throw new ServiceException(AiKnowledgeReferenceText.Format(summary, "草稿或已发布", "删除"));
         }
+        // 仅清理直传文档的 OSS；文档中心导入的文件由文档中心持有，归档引用原样保留。
+        var directOssIds = await repository.ListDirectDocumentOssIdsAsync(command.Id, cancellationToken);
         var deleted = await repository.DeleteAsync(entity, cancellationToken);
-        if (deleted)
+        if (!deleted)
         {
-            await grants.DeleteAsync(AiKnowledgeResourceAccess.ResourceType, [command.Id], cancellationToken);
+            return false;
         }
-        return deleted;
+        await grants.DeleteAsync(AiKnowledgeResourceAccess.ResourceType, [command.Id], cancellationToken);
+        foreach (var ossId in directOssIds)
+        {
+            try
+            {
+                await fileStore.DeleteAsync(ossId, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                Log.LogOssCleanupFailed(logger, ex, command.Id, ossId);
+            }
+        }
+        return true;
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "删除知识库 {KnowledgeId} 的直传文档 OSS {OssId} 失败，已保留待人工清理")]
+        public static partial void LogOssCleanupFailed(ILogger logger, Exception exception, long knowledgeId, long ossId);
     }
 }
 
@@ -205,15 +240,41 @@ public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
 public sealed record DeleteAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId)
     : ICommand<bool>, ITransactionalCommand;
 
-public sealed class DeleteAiKnowledgeDocumentCommandHandler(
+public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
-    IAiKnowledgeAccessGuard accessGuard)
+    IAiKnowledgeAccessGuard accessGuard,
+    IDocumentFileStore fileStore,
+    ILogger<DeleteAiKnowledgeDocumentCommandHandler> logger)
     : ICommandHandler<DeleteAiKnowledgeDocumentCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
     {
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
-        return await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
+        var document = await repository.GetDocumentAsync(command.DocumentId, cancellationToken);
+        if (document is null || document.KnowledgeId != command.KnowledgeId)
+        {
+            return false;
+        }
+        var deleted = await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
+        if (deleted && document.SourceDocumentId == 0)
+        {
+            try
+            {
+                await fileStore.DeleteAsync(document.OssId, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, document.OssId);
+            }
+        }
+        return deleted;
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "删除知识文档 {DocumentId} 的 OSS {OssId} 失败，已保留待人工清理")]
+        public static partial void LogDocumentOssCleanupFailed(ILogger logger, Exception exception, long documentId,
+            long ossId);
     }
 }
 
@@ -414,6 +475,32 @@ public sealed class FailAiKnowledgeDocumentCommandHandler(IAiKnowledgeRepository
 {
     public async ValueTask<bool> Handle(FailAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
         => await repository.FailAsync(command.Lease, command.Error, cancellationToken);
+}
+
+internal static class AiKnowledgeReferenceText
+{
+    public static async Task<AiKnowledgeReferenceSummary> GetSummaryAsync(IAiAgentKnowledgeStore store,
+        long knowledgeId, CancellationToken ct)
+    {
+        var summaries = await store.GetReferenceSummariesAsync([knowledgeId], ct);
+        return summaries.TryGetValue(knowledgeId, out var summary)
+            ? summary
+            : new AiKnowledgeReferenceSummary(knowledgeId, 0, 0, 0, [], [], []);
+    }
+
+    public static string Format(AiKnowledgeReferenceSummary summary, string scope, string action)
+    {
+        var references = scope == "已发布"
+            ? summary.PublishedReferences
+            : [.. summary.DraftReferences, .. summary.PublishedReferences];
+        var names = references
+            .Select(item => $"{item.AgentName}（版本 {item.VersionNo}）")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var detail = names.Length == 0 ? "未知智能体" : string.Join("、", names);
+        var total = scope == "已发布" ? summary.PublishedCount : summary.DraftCount + summary.PublishedCount;
+        return $"知识库仍被 {total} 个{scope}智能体版本引用：{detail}；请先发布或丢弃草稿后再{action}";
+    }
 }
 
 internal static class EnsureAiEmbeddingModelAsync

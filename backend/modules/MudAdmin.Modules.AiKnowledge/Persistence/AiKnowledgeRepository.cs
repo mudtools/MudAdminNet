@@ -32,6 +32,17 @@ public sealed partial class AiKnowledgeRepository(
         return await select.FirstAsync(ct);
     }
 
+    public Task<bool> ExistsByNameAsync(string name, long? excludeId, CancellationToken ct = default)
+    {
+        var target = name.Trim();
+        var select = fsql.Select<AiKnowledgeRow>().Where(a => a.Name == target);
+        if (excludeId is { } id)
+        {
+            select = select.Where(a => a.Id != id);
+        }
+        return select.AnyAsync(ct);
+    }
+
     public async Task AddAsync(AiKnowledgeRow entity, CancellationToken ct = default)
     {
         await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
@@ -457,6 +468,12 @@ public sealed partial class AiKnowledgeRepository(
         return await fsql.Delete<AiKnowledgeDocument>().Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId)
             .ExecuteAffrowsAsync(ct) > 0;
     }
+
+    public async Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId,
+        CancellationToken ct = default)
+        => await fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.SourceDocumentId == 0)
+            .ToListAsync(a => a.OssId, ct);
 
     public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc,
         CancellationToken ct = default)

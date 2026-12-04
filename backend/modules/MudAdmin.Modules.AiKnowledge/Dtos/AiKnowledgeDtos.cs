@@ -20,11 +20,50 @@ public sealed class AiKnowledgeVo
     public long OwnerId { get; set; }
     public int DocumentCount { get; set; }
     public int ReadyDocumentCount { get; set; }
-    public bool IsReferenced { get; set; }
+    public int FailedDocumentCount { get; set; }
+    public int SyncingDocumentCount { get; set; }
+    public int DraftReferenceCount { get; set; }
+    public int PublishedReferenceCount { get; set; }
+    public int ArchivedReferenceCount { get; set; }
+    public IReadOnlyList<AiAgentVersionReference> DraftReferences { get; set; } = [];
+    public IReadOnlyList<AiAgentVersionReference> PublishedReferences { get; set; } = [];
+    public IReadOnlyList<AiAgentVersionReference> ArchivedReferences { get; set; } = [];
+    public bool CanQuery { get; set; }
+    public bool CanRead { get; set; }
+    public bool CanEditDocuments { get; set; }
+    public bool CanManage { get; set; }
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }
 }
+
+/// <summary>列表行级能力；由后端批量裁决，前端只负责展示。</summary>
+public sealed record AiKnowledgeCapabilities(bool CanQuery, bool CanRead, bool CanEditDocuments, bool CanManage);
+
+/// <summary>召回测试入参；与运行时检索共用同一管线与 ReadBit 可见性过滤。</summary>
+public sealed record AiKnowledgePreviewBo
+{
+    public IReadOnlyList<long> KnowledgeIds { get; init; } = [];
+    public string Query { get; init; } = string.Empty;
+    public int TopK { get; init; } = 5;
+    public double Threshold { get; init; } = 0.2;
+    public string? RerankModelKey { get; init; }
+}
+
+public sealed record AiKnowledgePreviewItem(long KnowledgeId, string KnowledgeName, long DocumentId,
+    string FileName, long ChunkId, int ChunkNo, string Snippet, double Score);
+
+public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> Items, long ElapsedMilliseconds);
+
+public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions);
+
+/// <summary>业务端只读知识库目录项；不暴露模型、所有者与授权明细。</summary>
+public sealed record AiKnowledgeCatalogItemVo(long Id, string Name, string? Description, int DocumentCount,
+    int ReadyDocumentCount, bool CanRead, DateTime? UpdateTime);
+
+/// <summary>业务端知识库详情；不返回所有者、模型、引用与授权明细。</summary>
+public sealed record AiKnowledgeCatalogDetailVo(long Id, string Name, string? Description, int DocumentCount,
+    int ReadyDocumentCount, int FailedDocumentCount, int SyncingDocumentCount, bool CanRead, DateTime? UpdateTime);
 
 public sealed class AiKnowledgeBo
 {

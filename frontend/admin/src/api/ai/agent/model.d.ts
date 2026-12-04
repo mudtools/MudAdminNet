@@ -23,11 +23,26 @@ export interface AiAgentModelParameters {
 export interface AiAgentKnowledgeConfig {
   ids?: ID[] | null;
   noHitReply?: null | string;
-  recall: string;
+  /** 关闭后完全不检索，不注入任何提示 */
+  recallEnabled: boolean;
+  /** 严格无命中：直接返回兜底话术并跳过模型/工具；关闭则继续走通用回答 */
+  strictNoHit: boolean;
   /** Rerank 模型标识（模型管理中类型为 Rerank 且启用）；空 = 不做重排 */
   rerankModelKey?: null | string;
   threshold: number;
   topK: number;
+}
+
+export type AiAgentPublishIssueLevel = 'blocking' | 'warning';
+
+export interface AiAgentPublishIssue {
+  code: string;
+  level: AiAgentPublishIssueLevel;
+  message: string;
+}
+
+export interface AiAgentPublishCheckResult {
+  issues: AiAgentPublishIssue[];
 }
 
 /** 工具与 MCP 服务标识；不保存实时发现的工具明细 */

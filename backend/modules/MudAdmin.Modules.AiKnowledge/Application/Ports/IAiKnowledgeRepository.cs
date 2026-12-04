@@ -8,6 +8,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Ports;
 public interface IAiKnowledgeRepository
 {
     Task<AiKnowledgeEntity?> GetAsync(long id, CancellationToken ct = default);
+    Task<bool> ExistsByNameAsync(string name, long? excludeId, CancellationToken ct = default);
     Task AddAsync(AiKnowledgeEntity entity, CancellationToken ct = default);
     Task<bool> UpdateAsync(AiKnowledgeEntity entity, bool embeddingModelChanged, DateTime nowUtc,
         CancellationToken ct = default);
@@ -43,6 +44,9 @@ public interface IAiKnowledgeRepository
         CancellationToken ct = default);
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc, CancellationToken ct = default);
+
+    /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId == 0）；文档中心导入的文件不在此列。</summary>
+    Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
 
     Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
         CancellationToken ct = default);

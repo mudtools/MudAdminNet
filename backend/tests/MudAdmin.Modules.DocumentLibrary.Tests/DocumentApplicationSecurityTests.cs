@@ -142,7 +142,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         await InsertDocumentAsync(100, ownerId: 1);
         _currentUser.LoginUser = User(2);
         var handler = new SaveDocumentGrantsCommandHandler(Repository(), AccessChecker(),
-            Substitute.For<IResourceGrantService>(), _currentUser);
+            Substitute.For<IResourceGrantService>(), _currentUser, new FixedTimeProvider(Now));
 
         await Assert.ThrowsAsync<NotPermissionException>(async () => await handler.Handle(
             new SaveDocumentGrantsCommand(100, new SaveResourceGrantsBo { Version = 1 }), CancellationToken.None));
@@ -156,12 +156,86 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
     {
         await InsertDocumentAsync(110, ownerId: 1);
         var handler = new SaveDocumentGrantsCommandHandler(Repository(), AccessChecker(),
-            Substitute.For<IResourceGrantService>(), _currentUser);
+            Substitute.For<IResourceGrantService>(), _currentUser, new FixedTimeProvider(Now));
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await handler.Handle(
             new SaveDocumentGrantsCommand(110, new SaveResourceGrantsBo { Version = 99 }),
             CancellationToken.None));
         Assert.Equal(1, (await Repository().GetAsync(110))!.Version);
+    }
+
+    [Fact]
+    public async Task 授权保存成功应递增文档版本并返回新版本()
+    {
+        await InsertDocumentAsync(111, ownerId: 1);
+        var handler = new SaveDocumentGrantsCommandHandler(Repository(), AccessChecker(),
+            Substitute.For<IResourceGrantService>(), _currentUser, new FixedTimeProvider(Now));
+
+        var version = await handler.Handle(
+            new SaveDocumentGrantsCommand(111, new SaveResourceGrantsBo { Version = 1 }), CancellationToken.None);
+
+        Assert.Equal(2, version);
+        Assert.Equal(2, (await Repository().GetAsync(111))!.Version);
+    }
+
+    [Fact]
+    public async Task 分类引用统计应包含回收站文档()
+    {
+        await InsertDocumentAsync(112, ownerId: 1, deleted: true);
+        var repository = new DocumentCategoryRepository(_database.Fsql, TimeProvider.System);
+
+        Assert.True(await repository.HasDocumentsAsync(1));
+    }
+
+    [Fact]
+    public async Task 文档动作应按状态与授权掩码求值()
+    {
+        var draft = DocumentWithOss(113, 1113);
+        draft.Status = DocumentStatuses.Draft;
+        var archived = DocumentWithOss(114, 1114);
+        archived.Status = DocumentStatuses.Archived;
+        var published = DocumentWithOss(115, 1115);
+        published.Status = DocumentStatuses.Published;
+        var owner = AccessChecker();
+        var actions = await owner.ResolveAllowedActionsAsync(User(1), [draft, archived, published]);
+
+        var draftActions = actions[113];
+        Assert.True(draftActions.View);
+        Assert.True(draftActions.Edit);
+        Assert.False(draftActions.Share);
+        Assert.True(draftActions.Publish);
+        Assert.False(draftActions.Archive);
+        Assert.True(draftActions.Grant);
+
+        Assert.False(actions[114].Edit);
+        Assert.True(actions[114].Publish);
+        Assert.True(actions[115].Archive);
+        Assert.True(actions[115].Share);
+    }
+
+    [Fact]
+    public async Task 归档应取消该文档全部有效分享()
+    {
+        await InsertDocumentAsync(116, ownerId: 1);
+        await _database.Fsql.Update<Document>().Set(a => a.Status, DocumentStatuses.Published)
+            .Where(a => a.Id == 116).ExecuteAffrowsAsync();
+        var shares = new DocumentShareRepository(_database.Fsql, TimeProvider.System);
+        await _database.Fsql.Insert(new DocumentShare
+        {
+            Id = 901,
+            DocumentId = 116,
+            ShareCode = "abcdefghijklmnopqrstuv",
+            ExpireTime = Now.AddDays(1),
+            Version = 1,
+            CreateTime = Now
+        }).ExecuteAffrowsAsync();
+        var handler = new ArchiveDocumentCommandHandler(Repository(), AccessChecker(), shares, _currentUser,
+            new FixedTimeProvider(Now));
+
+        await handler.Handle(new ArchiveDocumentCommand(116, 1), CancellationToken.None);
+
+        var share = await shares.GetAsync(901);
+        Assert.NotNull(share!.CancelledTime);
     }
 
     [Fact]
@@ -270,7 +344,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         logs.AddAsync(Arg.Any<DocumentAccessLog>(), Arg.Any<CancellationToken>()).Returns(call =>
             ++calls == 1 ? Task.CompletedTask : Task.FromException(new InvalidOperationException("log failed")));
         var handler = new ReadDocumentBatchCommandHandler(repository, Substitute.For<IDocumentAccessChecker>(),
-            logs, fileStore, _currentUser, new FixedTimeProvider(Now));
+            logs, fileStore, _currentUser, Options.Create(new DocumentLibraryOptions()), new FixedTimeProvider(Now));
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await handler.Handle(
             new ReadDocumentBatchCommand([1, 2]), CancellationToken.None));
