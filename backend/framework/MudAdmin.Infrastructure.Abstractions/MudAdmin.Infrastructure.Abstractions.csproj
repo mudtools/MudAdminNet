@@ -16,8 +16,6 @@
     <PackageReference Include="FreeSql" />
     <PackageReference Include="Quartz" />
     <PackageReference Include="Mediator.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
 </Project>

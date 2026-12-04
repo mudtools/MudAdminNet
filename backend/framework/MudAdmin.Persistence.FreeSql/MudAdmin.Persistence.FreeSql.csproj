@@ -20,16 +20,11 @@
     <PackageReference Include="FreeSql.Provider.PostgreSQL" />
     <PackageReference Include="FreeSql.Provider.Oracle" />
     <PackageReference Include="FreeSql.Provider.SqliteCore" />
-    <!-- SqliteCore 只带 Microsoft.Data.Sqlite.Core；e_sqlite3 原生 bundle 由宿主
-         （MudAdmin.Platform / MudAdmin.Infrastructure）提供，持久化层不重复引入 -->
     <PackageReference Include="IdGen" />
     <PackageReference Include="Mediator.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
   <ItemGroup>

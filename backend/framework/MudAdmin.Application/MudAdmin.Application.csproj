@@ -15,11 +15,12 @@
     <PackageReference Include="Mediator.Abstractions" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
-    <!-- 刷新令牌用例需要读取认证有效期配置（AuthOptions 位于契约层） -->
-    <PackageReference Include="Microsoft.Extensions.Options" />
-    <!-- 结构化日志抽象（ILogger；实现由宿主/基础设施提供） -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
+
+   <ItemGroup Condition="'$(TargetFramework)' != 'net11.0'">
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="MudAdmin.UnitTests" />

@@ -23,8 +23,6 @@
     <PackageReference Include="FreeSql" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
   <!-- 可观测：Activity/Meter + OTLP 导出 + Serilog 关联 -->

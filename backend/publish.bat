@@ -314,9 +314,11 @@ goto :done
 :failed
 if defined OLD_CODEPAGE chcp %OLD_CODEPAGE% >nul 2>nul
 endlocal
+pause
 exit /b 1
 
 :done
 if defined OLD_CODEPAGE chcp %OLD_CODEPAGE% >nul 2>nul
 endlocal
+pause
 exit /b 0
