@@ -1,6 +1,6 @@
-export * from '@mud/foundation/document';
-
 import { buildShareUrl as build } from '@mud/documents/share';
+
+export * from '@mud/foundation/document';
 
 /**
  * 分享落地页地址：部署基址由管理端构建环境提供。

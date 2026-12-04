@@ -664,10 +664,7 @@ async function handleClosed() {
           />
         </FormItem>
       </div>
-      <div
-        v-if="isChat"
-        class="text-muted-foreground mb-4 pl-[110px] text-xs"
-      >
+      <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
         上下文条数 0 表示只使用智能体编排预算；非 0 时与编排预算取较小值
       </div>
       <template v-if="isChat">
@@ -748,10 +745,7 @@ async function handleClosed() {
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         每用户每天调用上限，0 表示不限；超限直接拒绝（不会降级到其它模型）
       </div>
-      <div
-        v-if="isChat"
-        class="text-muted-foreground mb-4 pl-[110px] text-xs"
-      >
+      <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
         仅当主模型在"首字节前"失败（连接/超时/上游错误）时单层降级；已产生内容不切换模型
       </div>
 

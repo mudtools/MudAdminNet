@@ -4,8 +4,8 @@ import type { DocumentItem, DocumentPolicy } from '@mud/contracts/document';
 import { computed, ref } from 'vue';
 
 import { documentApi } from '@/api/document';
-import { buildShareUrl } from '@mud/documents/share';
 import { CopyOutlined } from '@antdv-next/icons';
+import { buildShareUrl } from '@mud/documents/share';
 import {
   Button,
   Input,
@@ -64,7 +64,10 @@ async function submit() {
         maxVisit.value && maxVisit.value > 0 ? String(maxVisit.value) : null,
       password: password.value.trim() || null,
     });
-    createdLink.value = buildShareUrl(import.meta.env.BASE_URL, created.shareCode);
+    createdLink.value = buildShareUrl(
+      import.meta.env.BASE_URL,
+      created.shareCode,
+    );
     message.success('分享已创建，可复制链接发送');
   } catch (error) {
     message.error(error instanceof Error ? error.message : '创建分享失败');
@@ -149,19 +152,10 @@ function handleOpenChange(value: boolean) {
     <template #footer>
       <Space>
         <Button @click="close">关闭</Button>
-        <Button
-          v-if="createdLink"
-          type="primary"
-          @click="copyLink"
-        >
+        <Button v-if="createdLink" type="primary" @click="copyLink">
           复制链接
         </Button>
-        <Button
-          v-else
-          :loading="submitting"
-          type="primary"
-          @click="submit"
-        >
+        <Button v-else :loading="submitting" type="primary" @click="submit">
           创建分享
         </Button>
       </Space>

@@ -115,7 +115,7 @@ public sealed class DocumentController(
     [OperLog("批量下载文档", BusinessType.Export, Action = "下载", Target = "文档", IsSaveResponseData = false)]
     public async Task<FileResult> BatchDownload([FromBody] DocumentBatchBo body, CancellationToken ct)
     {
-        var files = await mediator.Send(new ReadDocumentBatchCommand(body.Ids), ct);
+        var files = await mediator.Send(new ReadDocumentBatchCommand(body.Ids, RemoteIp(), UserAgent()), ct);
         try
         {
             using var output = new MemoryStream();

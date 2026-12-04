@@ -1,8 +1,8 @@
 import type { MaybeRefOrGetter } from 'vue';
 
-import { onBeforeUnmount, ref, shallowRef, toValue, watch } from 'vue';
-
 import type { DocumentApi } from '../api/index.js';
+
+import { onBeforeUnmount, ref, shallowRef, toValue, watch } from 'vue';
 
 export interface UseDocumentBlobOptions {
   api: Pick<

@@ -4,10 +4,10 @@ import type { DocumentItem } from '@mud/contracts/document';
 import { computed } from 'vue';
 
 import { documentApi } from '@/api/document';
+import { DownloadOutlined } from '@antdv-next/icons';
 import { useDocumentDownload } from '@mud/documents/preview';
 import { documentDownloadName } from '@mud/foundation/document';
 import { DocumentPreview } from '@mud/ui/business/document-preview';
-import { DownloadOutlined } from '@antdv-next/icons';
 import { Button, message, Modal, Space } from 'antdv-next';
 
 const props = defineProps<{
@@ -33,7 +33,10 @@ const { download, downloading } = useDocumentDownload({
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = documentDownloadName(name, props.record?.fileSuffix ?? '');
+    anchor.download = documentDownloadName(
+      name,
+      props.record?.fileSuffix ?? '',
+    );
     anchor.click();
     URL.revokeObjectURL(url);
   },

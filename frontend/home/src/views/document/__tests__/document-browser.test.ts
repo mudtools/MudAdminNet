@@ -103,11 +103,11 @@ describe('业务端文档浏览', () => {
     await flushPromises();
 
     const buttons = wrapper.findAll('button');
-    const favoriteButton = buttons.find((button) =>
-      button.attributes('data-testid') === 'favorite-toggle',
+    const favoriteButton = buttons.find(
+      (button) => button.attributes('data-testid') === 'favorite-toggle',
     );
     expect(favoriteButton).toBeDefined();
-    await favoriteButton!.trigger('click');
+    await favoriteButton?.trigger('click');
     await flushPromises();
 
     expect(api.documentFavoriteRemove).toHaveBeenCalledWith('1');

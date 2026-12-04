@@ -59,8 +59,8 @@ public sealed record ReadDocumentContentCommand(long DocumentId, bool Download, 
     : ICommand<DocumentStoredFile?>, ITransactionalCommand;
 public sealed record ReadDocumentShareContentCommand(DocumentShareContentBo Body, string? Ip, string? UserAgent)
     : ICommand<DocumentStoredFile?>, ITransactionalCommand;
-public sealed record ReadDocumentBatchCommand(IReadOnlyList<long> DocumentIds)
-    : ICommand<IReadOnlyList<DocumentStoredFile>>, ITransactionalCommand;
+public sealed record ReadDocumentBatchCommand(IReadOnlyList<long> DocumentIds, string? Ip = null,
+    string? UserAgent = null) : ICommand<IReadOnlyList<DocumentStoredFile>>, ITransactionalCommand;
 public sealed record ImportDocumentToKnowledgeCommand(long DocumentId, IReadOnlyList<long> KnowledgeIds)
     : ICommand<long>, ITransactionalCommand;
 public sealed record CleanupDocumentAccessLogsCommand(int BatchSize) : ICommand<int>, ITransactionalCommand;

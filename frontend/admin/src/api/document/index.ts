@@ -1,6 +1,5 @@
-import { createDocumentApi } from '@mud/documents/api';
-
 import { runtime } from '@/runtime';
+import { createDocumentApi } from '@mud/documents/api';
 
 /**
  * 文档中心 API：实现下沉到 `@mud/documents/api`，管理端只注入 `runtime.http`。

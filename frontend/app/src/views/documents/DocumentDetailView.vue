@@ -4,7 +4,6 @@ import type { DocumentItem, DocumentPolicy } from '@mud/contracts/document';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 
-import { useDocumentApi } from '@/api/documents';
 import {
   Button,
   Cell,
@@ -14,15 +13,13 @@ import {
   showToast,
   Tag,
 } from '@/adapters/mobile-ui';
+import { useDocumentApi } from '@/api/documents';
 import ErrorState from '@/components/ErrorState.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { buildShareUrl } from '@mud/documents/share';
-import {
-  documentStatusTag,
-  formatFileSize,
-} from '@mud/foundation/document';
+import { documentStatusTag, formatFileSize } from '@mud/foundation/document';
 
 import VantPreview from './components/vant-preview.vue';
 
@@ -116,7 +113,9 @@ async function share() {
     const days = policy.value?.shareDefaultExpireDays ?? 7;
     const created = await api.documentShareCreate({
       documentId: item.value.id,
-      expireTime: new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString(),
+      expireTime: new Date(
+        Date.now() + days * 24 * 60 * 60 * 1000,
+      ).toISOString(),
     });
     const link = buildShareUrl(
       `${window.location.origin}${import.meta.env.BASE_URL}`,
@@ -142,11 +141,7 @@ onMounted(load);
 <template>
   <div class="flex min-h-0 flex-col">
     <PageHeader back title="文档详情" />
-    <ErrorState
-      v-if="error"
-      :message="error"
-      @retry="load"
-    />
+    <ErrorState v-if="error" :message="error" @retry="load" />
     <div v-else-if="loading" class="py-16 text-center text-sm text-gray-500">
       正在加载文档信息…
     </div>
@@ -156,7 +151,13 @@ onMounted(load);
         <Cell title="状态">
           <template #value>
             <Tag
-              :color="status?.color === 'green' ? 'success' : status?.color === 'gold' ? 'warning' : 'default'"
+              :color="
+                status?.color === 'green'
+                  ? 'success'
+                  : status?.color === 'gold'
+                    ? 'warning'
+                    : 'default'
+              "
             >
               {{ status?.label }}
             </Tag>
@@ -167,16 +168,15 @@ onMounted(load);
         <Cell title="分类" :value="item.categoryName || '未分类'" />
         <Cell title="所有者" :value="item.ownerName || '-'" />
         <Cell title="更新时间" :value="formatTime(item.updateTime)" />
-        <Cell v-if="item.tags.length" title="标签" :value="item.tags.map((tag) => tag.name).join('、')" />
+        <Cell
+          v-if="item.tags.length"
+          title="标签"
+          :value="item.tags.map((tag) => tag.name).join('、')"
+        />
       </CellGroup>
 
       <div class="mt-4 grid grid-cols-2 gap-3 px-4">
-        <Button
-          v-if="can('view')"
-          block
-          type="primary"
-          @click="openPreview"
-        >
+        <Button v-if="can('view')" block type="primary" @click="openPreview">
           预览
         </Button>
         <Button v-if="can('download')" :loading="busy" block @click="download">

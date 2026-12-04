@@ -71,7 +71,7 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
             new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), access,
             ImportReader(), new DocumentFavoriteRepository(_database.Fsql),
             new DocumentAccessLogRepository(_database.Fsql), _currentUser);
-        var reportHandler = new GetDocumentByTypeQueryHandler(access, _currentUser);
+        var reportHandler = new GetDocumentByTypeQueryHandler(access, _currentUser, TimeProvider.System);
 
         var page = await pageHandler.Handle(new GetDocumentPageQuery(new DocumentPageQuery
         {
@@ -133,7 +133,8 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         await InsertDocumentAsync(51, Now, ownerId: 1);
         await InsertDocumentAsync(52, Now, ownerId: 2);
         var handler = new GetDocumentByCategoryQueryHandler(
-            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), _currentUser);
+            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), _currentUser,
+            TimeProvider.System);
 
         var report = await handler.Handle(new GetDocumentByCategoryQuery(null), CancellationToken.None);
 

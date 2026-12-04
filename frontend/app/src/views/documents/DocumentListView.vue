@@ -4,7 +4,6 @@ import type { DocumentItem, DocumentPolicy } from '@mud/contracts/document';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { useDocumentApi } from '@/api/documents';
 import {
   Button,
   Cell,
@@ -17,6 +16,7 @@ import {
   showToast,
   Tag,
 } from '@/adapters/mobile-ui';
+import { useDocumentApi } from '@/api/documents';
 import ErrorState from '@/components/ErrorState.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { errorMessage } from '@/utils/errors';
@@ -164,12 +164,7 @@ onMounted(async () => {
         <template #icon><Icon name="plus" /></template>
         上传
       </Button>
-      <input
-        ref="fileInput"
-        class="hidden"
-        type="file"
-        @change="handleFile"
-      />
+      <input ref="fileInput" class="hidden" type="file" @change="handleFile" />
     </div>
     <div class="px-3 pb-1 text-xs text-gray-500">
       最近访问与收藏请从工作台入口进入
@@ -203,7 +198,13 @@ onMounted(async () => {
         >
           <template #value>
             <Tag
-              :color="documentStatusTag(item.status).color === 'green' ? 'success' : documentStatusTag(item.status).color === 'gold' ? 'warning' : 'default'"
+              :color="
+                documentStatusTag(item.status).color === 'green'
+                  ? 'success'
+                  : documentStatusTag(item.status).color === 'gold'
+                    ? 'warning'
+                    : 'default'
+              "
             >
               {{ documentStatusTag(item.status).label }}
             </Tag>
