@@ -169,17 +169,20 @@ describe('业务端认证会话', () => {
     });
   });
 
-  it('服务端退出失败时应保留会话并明确提示', async () => {
+  it('服务端退出失败时仍清理本地会话并明确提示', async () => {
     mocks.logout.mockRejectedValue(new Error('network'));
 
-    await expect(useAuthStore().signOut()).resolves.toBe(false);
+    await expect(useAuthStore().signOut()).resolves.toBe(true);
 
     expect(mocks.messageError).toHaveBeenCalledWith(
       '退出失败，服务端会话尚未撤销，请检查网络后重试。',
     );
     expect(mocks.stopListening).toHaveBeenCalledOnce();
-    expect(mocks.resetAllStores).not.toHaveBeenCalled();
-    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.resetAllStores).toHaveBeenCalledOnce();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      path: '/auth/login',
+      query: { redirect: '%2Fmessages' },
+    });
   });
 
   it('本地状态清理失败仍应返回登录页', async () => {

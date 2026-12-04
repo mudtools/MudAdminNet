@@ -78,24 +78,40 @@ export function bizMenuToRoutes(
       continue;
     }
 
-    const path = resolvePath(menu.path, parentPath);
+    let path = resolvePath(menu.path, parentPath);
+
+    const isDirectory =
+      !menu.component || DIRECTORY_COMPONENTS.has(menu.component);
+
+    // 内嵌页面：后端下发 InnerLink + meta.link，需要交给 IFrameView 渲染，
+    // 且 path 必须是站内路径（否则 vue-router 会把 http:// 当成非法 path）。
+    const isIframe = menu.component === 'InnerLink' && Boolean(menu.meta?.link);
+    if (isIframe) {
+      path = path
+        .replaceAll(/^https?:\/\//g, '')
+        .replaceAll('/#/', '')
+        .replaceAll('#', '')
+        .replaceAll(/[?&]/g, '');
+    }
 
     const children = menu.children?.length
       ? bizMenuToRoutes(menu.children, path)
       : [];
 
-    const isDirectory =
-      !menu.component || DIRECTORY_COMPONENTS.has(menu.component);
-
     result.push({
       children: children.length > 0 ? children : undefined,
-      component: isDirectory ? '' : (menu.component ?? ''),
+      component: isDirectory
+        ? ''
+        : isIframe
+          ? 'IFrameView'
+          : (menu.component ?? ''),
       meta: {
         activePath: menu.meta?.activeMenu,
         businessAppId: menu.businessAppId,
         domain: menu.domain ?? BIZ_DOMAIN,
         hideInMenu: menu.hidden,
         icon: menu.meta?.icon,
+        iframeSrc: isIframe ? menu.meta?.link : undefined,
         keepAlive: !menu.meta?.noCache,
         mobile: menu.mobile,
         query: parseMenuQuery(menu.query),

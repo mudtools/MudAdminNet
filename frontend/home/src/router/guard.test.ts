@@ -164,6 +164,8 @@ describe('业务端路由守卫', () => {
     await router.push('/apps/leave');
     expect(router.currentRoute.value.name).toBe('BizAppLeave');
 
+    // 从其它页面（如消息深链）再次进入同一业务应用时必须重新校验菜单是否已下架
+    await router.push('/dashboard');
     mocks.generateAccess.mockResolvedValueOnce({
       accessibleMenus: [],
       accessibleRoutes: [],

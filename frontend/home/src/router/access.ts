@@ -4,6 +4,7 @@ import type { Component } from 'vue';
 import type { Router, RouteRecordRaw } from 'vue-router';
 
 import { getRouters } from '@/api';
+import { IFrameView } from '@mud/shell';
 import {
   removeGeneratedRoutes as clearGeneratedRoutes,
   generateAccessible,
@@ -58,6 +59,7 @@ async function generateAccess({
     forbiddenComponent,
     layoutMap: {
       BasicLayout: async () => (await import('@/layouts')).BasicLayout,
+      IFrameView: async () => IFrameView,
       NotFoundComponent,
     } as unknown as ComponentRecordType,
     pageMap,

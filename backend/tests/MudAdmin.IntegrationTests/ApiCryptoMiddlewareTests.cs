@@ -14,28 +14,23 @@ namespace MudAdmin.IntegrationTests;
 
 /// <summary>
 /// API 接口加解密中间件测试（对应源端 CryptoFilter + @ApiEncrypt，docs §3.4 第 6 级）：
-/// 请求解密往返 / 缺头 403 业务码 / 头驱动解密（未标注也按头解密）/ 透传 / 响应加密往返 /
-/// GET 不触发请求解密 / 开关禁用整链透传 / 启动期密钥校验 / 源端开发密钥对跨向兼容（plus-ui 开箱契约）。
-/// 密码学与 hutool 对齐：AES-ECB/PKCS7（=PKCS5）、RSA-ECB/PKCS1、密文与密钥 Base64。
+/// 请求解密往返 / 缺头 403 业务码 / 头驱动解密（未标注也按头解密）/ 透传 / 响应始终明文 /
+/// GET 不触发请求解密 / 开关禁用整链透传 / 启动期密钥校验。
+/// 密码学：AES-CBC/PKCS7（载荷 Base64(IV ‖ CipherText)）、RSA-ECB/PKCS1、密钥 Base64。
 /// </summary>
 public class ApiCryptoMiddlewareTests
 {
-    // ── 源端开发密钥对（源端 application.yml api-decrypt，与 plus-ui 内置前端密钥配对）──
-    // 旋转密钥时必须与本文件常量、appsettings.json 的 ApiDecrypt 节三方同步。
-    private const string ServerPublicKey =
-        "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDm6u8q8X78onmbU4wGMq3b4ufbWE18YzuWo5jwkUlwWPTPcENbZYtveyTepp2Od1CTDcjhTUmVYvFkhaCF46UfOxZrwoSZc3jf3WXXd0hLOPBHuulynknj2KsWvKDuRig7J2o4KbDhyl0nnlUiMrIiD0tv1rBKpNCJ/T+MN0bERQIDAQAB";
+    // ── 源端开发密钥对（源端 application.yml api-decrypt，与 plus-ui 内置前端公钥配对）──
+    // 旋转密钥时必须与本文件常量、appsettings.Development.json 的 ApiDecrypt 节三方同步。
     private const string ServerPrivateKey =
         "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAO8QO5Eg4zehk9aP1SShzmlCSVHg8Ufr9yWeN4WqMMsiAPJC+PGGCoBlAD4T14Pqq7oWxc+Yrx2Nwv6eHdwUfPilfjveMO87dK977zIvdVFDSfalGBDZrTUwmzL5bBNkIFhZ/RWctEi8A1ShZCDL2/P3irtVrjh2DsDX/cgJ/7EDAgMBAAECgYEAhNZAQyRDHWZq/45soS5Hw7VRiG21pIE5k22W7G7lLfp3DCaqrYoNy8pTmCruVh7PzVdaE0CEDaf38gNqFCBOT8iTFQiYV3am4W3hsEQM5wmVBeTvCM5P2jsaaBQbqmneRjiZVbs6ha205JSho1Oc85NbaZa8gFVjwZgZWJrbzgECQQD/iZWhkRPtbdeai/Xk7D/eIXKh1Gxid0rWKQq8ikxbaiergn47XzNKrpROVyka3Gn85o7jJphgxp99R3r8sH71AkEA738Dn7xs+I4Y+MLa2EcT78JG3f/VhlWS/ks3qGJ2dfqwS7ntnmf5Q+2Xw+9UcuiK/TxD8K/0inSCkIMeWBOFFwJBAIoTebq3faEJfTqQ7ekojsokIKC4+2epNdLKknaV8/RhQ9Y0yKikJD7yXkiGaDuPZeW1Xvf2XtfL+1niSd5IMBECQDCOOMbe5dzyuj9dCg+FQZZ/dey2XK0Slm22BD/ATrIWtD12IaXXAKNz/Sv9TsrJOLykxkV69wJHIt13p+RFeNsCQGn5XGRn4ZCRVCesJYXyx29MTqkl8sD/gzYcURTZYjHqX2EvtvAyC6gBm9H0EbxmHIi4Oq0tITzklCXj5SpvBEw=";
     private const string ClientPublicKey =
         "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDvEDuRIOM3oZPWj9Ukoc5pQklR4PFH6/clnjeFqjDLIgDyQvjxhgqAZQA+E9eD6qu6FsXPmK8djcL+nh3cFHz4pX473jDvO3Sve+8yL3VRQ0n2pRgQ2a01MJsy+WwTZCBYWf0VnLRIvANUoWQgy9vz94q7Va44dg7A1/3ICf+xAwIDAQAB";
-    private const string ClientPrivateKey =
-        "MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAObq7yrxfvyieZtTjAYyrdvi59tYTXxjO5ajmPCRSXBY9M9wQ1tli297JN6mnY53UJMNyOFNSZVi8WSFoIXjpR87FmvChJlzeN/dZdd3SEs48Ee66XKeSePYqxa8oO5GKDsnajgpsOHKXSeeVSIysiIPS2/WsEqk0In9P4w3RsRFAgMBAAECgYBiMEWwce24SPICnRzuScBpvmsudrbEDIH7BOd0a6LZlcnLJwZNJ7mJlshPsHNQb+WgEf135+BBGEhioPtn0yuTdEuKP4kB9UdYUKiayWCoWhJpesv7sAD4RDClV7dhuV+gcd1AXD+YzyRIPbGm0VC2U+4q8/+UPRpVjqskbLVTgQJBAPRpou7g3S8n4XB527kq0D8I3+ZYwMxZhszwhrCDpJU319+ucmpLVwYIzDmZVeID2QQdUaDfIEViFHu95xDrGiUCQQDx3YOKn3yaEctk/ERVn7hDAyAXUbd8/pv2b24/M/l1ZevlsFem8U4Jk5Mu64t3z3YGJoymEjQmbucwT01iKhehAkEAxlnccsRmfFh/KkqauKE4M4++NTAd9zlInpUsmZ+cN8UEGnF2RTEzRKBrLOt1uWCqBB7PGiE6DVTVjr7FAQPrSQJAT5yeY87DcONSk9cFlzmPqV8p/QME5rvYEnHzVBKDlkUKNPyqnWToTvaoh9U4fyNmsfeWbEOprszqhFhWHG3GgQJAK8+ynmyFhaw63+Hx2KU5zR4hVuQso2IzrEurGxCxybV6mR7VBerb4502+EPx3PmOgxQL+niUFhcMWxcvBFP9+A==";
 
     private static ApiDecryptOptions DevOptions(bool enabled = true) => new()
     {
         Enabled = enabled,
         HeaderFlag = "encrypt-key",
-        PublicKey = ServerPublicKey,
         PrivateKey = ServerPrivateKey
     };
 
@@ -95,7 +90,7 @@ public class ApiCryptoMiddlewareTests
         return new StreamReader(response.Body, Encoding.UTF8, leaveOpen: true).ReadToEnd();
     }
 
-    // ── 客户端密码学（镜像 plus-ui hutool 语义）────────────────────────
+    // ── 客户端密码学（镜像前端 CryptoJS 语义）──────────────────────────
 
     private static string GenerateAesKey() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
 
@@ -103,22 +98,16 @@ public class ApiCryptoMiddlewareTests
     {
         using var aes = Aes.Create();
         aes.Key = Encoding.UTF8.GetBytes(key);
-        aes.Mode = CipherMode.ECB;
+        aes.Mode = CipherMode.CBC;
         aes.Padding = PaddingMode.PKCS7;
+        aes.GenerateIV();
         using var encryptor = aes.CreateEncryptor();
         var raw = Encoding.UTF8.GetBytes(plain);
-        return Convert.ToBase64String(encryptor.TransformFinalBlock(raw, 0, raw.Length));
-    }
-
-    private static string AesDecrypt(string cipher, string key)
-    {
-        using var aes = Aes.Create();
-        aes.Key = Encoding.UTF8.GetBytes(key);
-        aes.Mode = CipherMode.ECB;
-        aes.Padding = PaddingMode.PKCS7;
-        using var decryptor = aes.CreateDecryptor();
-        var data = Convert.FromBase64String(cipher);
-        return Encoding.UTF8.GetString(decryptor.TransformFinalBlock(data, 0, data.Length));
+        var cipher = encryptor.TransformFinalBlock(raw, 0, raw.Length);
+        var payload = new byte[aes.IV.Length + cipher.Length];
+        aes.IV.CopyTo(payload, 0);
+        cipher.CopyTo(payload, aes.IV.Length);
+        return Convert.ToBase64String(payload);
     }
 
     /// <summary>请求密钥头 = Base64(RSA 公钥加密(Base64(AES 密钥串)))（源 encryptByBase64 + encryptByRsa）</summary>
@@ -131,7 +120,7 @@ public class ApiCryptoMiddlewareTests
             rsa.Encrypt(Encoding.UTF8.GetBytes(base64Key), RSAEncryptionPadding.Pkcs1));
     }
 
-    /// <summary>响应密钥头 → RSA 私钥解密 → Base64 解码 → AES 密钥串（前端侧）</summary>
+    /// <summary>密钥头 → RSA 私钥解密 → Base64 解码 → AES 密钥串</summary>
     private static string DecryptKeyHeader(string header, string privateKey)
     {
         using var rsa = RSA.Create();
@@ -163,6 +152,15 @@ public class ApiCryptoMiddlewareTests
         Assert.Equal("application/json", context.Request.ContentType);
         Assert.Equal(Encoding.UTF8.GetByteCount(plain), context.Request.ContentLength);
         Assert.Equal(200, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task 同一明文两次加密_密文不同_证明IV随机()
+    {
+        const string plain = "{\"userName\":\"admin\"}";
+        var aesKey = GenerateAesKey();
+
+        Assert.NotEqual(AesEncrypt(plain, aesKey), AesEncrypt(plain, aesKey));
     }
 
     [Theory]
@@ -203,7 +201,7 @@ public class ApiCryptoMiddlewareTests
 
         await middleware.InvokeAsync(context);
 
-        Assert.Equal([raw], capturedBodies);
+        Assert.Equal(new[] { raw }, capturedBodies);
         Assert.Equal("ok", ReadResponseBody(context.Response));
     }
 
@@ -222,7 +220,7 @@ public class ApiCryptoMiddlewareTests
 
         await middleware.InvokeAsync(context);
 
-        Assert.Equal([plain], capturedBodies);
+        Assert.Equal(new[] { plain }, capturedBodies);
     }
 
     [Fact]
@@ -249,34 +247,10 @@ public class ApiCryptoMiddlewareTests
         Assert.Equal("{\"a\":1}", capturedBodies[1]);
     }
 
-    // ── 响应加密往返 ──────────────────────────────────────────────────
+    // ── 响应方向 ──────────────────────────────────────────────────────
 
     [Fact]
-    public async Task 标注Response_响应体加密且RSA密钥头归还()
-    {
-        const string payload = "{\"code\":200,\"msg\":\"操作成功\",\"data\":null}";
-        var options = DevOptions();
-        var middleware = BuildMiddleware(options, downstream: async ctx =>
-        {
-            ctx.Response.ContentType = "application/json; charset=utf-8";
-            await ctx.Response.WriteAsync(payload);
-        });
-        var context = NewContext("GET", options, new ApiEncryptAttribute { Response = true },
-            body: null, encryptKeyHeader: null);
-
-        await middleware.InvokeAsync(context);
-
-        var header = context.Response.Headers[options.HeaderFlag].ToString();
-        Assert.False(string.IsNullOrEmpty(header));
-        Assert.Equal("encrypt-key", context.Response.Headers["Access-Control-Expose-Headers"]);
-
-        var aesKey = DecryptKeyHeader(header, ClientPrivateKey);
-        Assert.Equal(32, aesKey.Length);
-        Assert.Equal(payload, AesDecrypt(ReadResponseBody(context.Response), aesKey));
-    }
-
-    [Fact]
-    public async Task 未标注Response_响应体透传且无密钥头()
+    public async Task 响应体始终明文_不再回传密钥头()
     {
         const string payload = "{\"code\":200,\"msg\":\"ok\",\"data\":null}";
         var options = DevOptions();
@@ -289,12 +263,13 @@ public class ApiCryptoMiddlewareTests
 
         Assert.Equal(payload, ReadResponseBody(context.Response));
         Assert.False(context.Response.Headers.ContainsKey(options.HeaderFlag));
+        Assert.False(context.Response.Headers.ContainsKey("Access-Control-Expose-Headers"));
     }
 
     // ── 开关禁用 ──────────────────────────────────────────────────────
 
     [Fact]
-    public async Task 开关禁用_整链透传_不403不响应加密()
+    public async Task 开关禁用_整链透传_不403不加密()
     {
         const string raw = "{\"userName\":\"admin\"}";
         const string payload = "{\"code\":200,\"msg\":\"ok\",\"data\":null}";
@@ -303,13 +278,13 @@ public class ApiCryptoMiddlewareTests
         var middleware = BuildMiddleware(options, capturedBodies, downstream: async ctx =>
             await ctx.Response.WriteAsync(payload));
 
-        // 标注 Response=true + 携带密钥头：全部按明文处理
-        var context = NewContext("POST", options, new ApiEncryptAttribute { Response = true },
+        // 标注 + 携带密钥头：全部按明文处理
+        var context = NewContext("POST", options, new ApiEncryptAttribute(),
             Encoding.UTF8.GetBytes(raw), EncryptKeyHeader(GenerateAesKey(), ClientPublicKey));
 
         await middleware.InvokeAsync(context);
 
-        Assert.Equal([raw], capturedBodies);
+        Assert.Equal(new[] { raw }, capturedBodies);
         Assert.Equal(payload, ReadResponseBody(context.Response));
         Assert.False(context.Response.Headers.ContainsKey(options.HeaderFlag));
     }
@@ -336,7 +311,8 @@ public class ApiCryptoMiddlewareTests
         var middleware = BuildMiddleware(options);
         // 8 字符密钥 → RSA(Base64("12345678")) 头合法，但 AES 密钥长度不合法
         var context = NewContext("POST", options, new ApiEncryptAttribute(),
-            Encoding.UTF8.GetBytes("some-body"), EncryptKeyHeader("12345678", ClientPublicKey));
+            Encoding.UTF8.GetBytes(Convert.ToBase64String(new byte[32])),
+            EncryptKeyHeader("12345678", ClientPublicKey));
 
         var ex = await Assert.ThrowsAsync<ServiceException>(
             () => middleware.InvokeAsync(context));
@@ -346,34 +322,39 @@ public class ApiCryptoMiddlewareTests
     // ── 源端密钥对兼容（plus-ui 开箱契约）────────────────────────────
 
     [Fact]
-    public void 源端密钥对_请求方向与响应方向跨向配对()
+    public void 源端密钥对_请求方向跨向配对()
     {
-        // 请求方向：前端加密公钥(ClientPublicKey) → 服务端请求解密私钥(ServerPrivateKey)
+        // 前端加密公钥(ClientPublicKey) → 服务端请求解密私钥(ServerPrivateKey)
         var requestKey = GenerateAesKey();
         Assert.Equal(requestKey, DecryptKeyHeader(EncryptKeyHeader(requestKey, ClientPublicKey), ServerPrivateKey));
-
-        // 响应方向：服务端响应加密公钥(ServerPublicKey) → 前端解密私钥(ClientPrivateKey)
-        var responseKey = GenerateAesKey();
-        Assert.Equal(responseKey, DecryptKeyHeader(EncryptKeyHeader(responseKey, ServerPublicKey), ClientPrivateKey));
     }
 
     [Theory]
-    [InlineData("admin/.env.development", "VITE_GLOB_RSA_PUBLIC_KEY", "VITE_GLOB_RSA_PRIVATE_KEY")]
-    [InlineData("home/.env.development", "VITE_BIZ_RSA_PUBLIC_KEY", "VITE_BIZ_RSA_PRIVATE_KEY")]
-    [InlineData("app/.env.development", "VITE_RSA_PUBLIC_KEY", "VITE_RSA_PRIVATE_KEY")]
-    public void 真实开发配置_三端请求与响应加密链路均可往返(
-        string envPath, string publicKeyName, string privateKeyName)
+    [InlineData("admin/.env.development", "VITE_GLOB_RSA_PUBLIC_KEY")]
+    [InlineData("home/.env.development", "VITE_BIZ_RSA_PUBLIC_KEY")]
+    [InlineData("app/.env.development", "VITE_RSA_PUBLIC_KEY")]
+    public void 真实开发配置_三端公钥均可与后端私钥配对(
+        string envPath, string publicKeyName)
     {
         var options = LoadDevelopmentOptions();
         Assert.True(options.Enabled);
         var clientPublicKey = ReadEnvValue(envPath, publicKeyName);
-        var clientPrivateKey = ReadEnvValue(envPath, privateKeyName);
         var aesKey = GenerateAesKey();
 
         Assert.Equal(aesKey,
             DecryptKeyHeader(EncryptKeyHeader(aesKey, clientPublicKey), options.PrivateKey!));
-        Assert.Equal(aesKey,
-            DecryptKeyHeader(EncryptKeyHeader(aesKey, options.PublicKey!), clientPrivateKey));
+    }
+
+    [Theory]
+    [InlineData("admin/.env.development")]
+    [InlineData("home/.env.development")]
+    [InlineData("app/.env.development")]
+    public void 真实开发配置_不得再出现私钥(string envPath)
+    {
+        var path = Path.Combine(FindRepositoryRoot(), "frontend", envPath);
+        Assert.DoesNotContain(
+            File.ReadLines(path),
+            line => line.Contains("RSA_PRIVATE_KEY", StringComparison.Ordinal));
     }
 
     private static ApiDecryptOptions LoadDevelopmentOptions()
@@ -389,7 +370,6 @@ public class ApiCryptoMiddlewareTests
         return new ApiDecryptOptions
         {
             Enabled = section.GetProperty("Enabled").GetBoolean(),
-            PublicKey = section.GetProperty("PublicKey").GetString(),
             PrivateKey = section.GetProperty("PrivateKey").GetString()
         };
     }
@@ -424,32 +404,24 @@ public class ApiCryptoMiddlewareTests
     // ── 启动期密钥校验 ────────────────────────────────────────────────
 
     [Fact]
-    public void 启动期校验_接受源端开发密钥对()
+    public void 启动期校验_接受源端开发私钥()
     {
         ApiCryptoKeyValidator.Validate(DevOptions());
     }
 
     [Fact]
-    public void 启动期校验_非法密钥格式_拒绝启动()
+    public void 启动期校验_非法私钥格式_拒绝启动()
     {
-        var badPublic = DevOptions();
-        badPublic.PublicKey = "bm90LWEta2V5"; // "not-a-key"
-        Assert.Throws<InvalidOperationException>(() => ApiCryptoKeyValidator.Validate(badPublic));
-
         var badPrivate = DevOptions();
         badPrivate.PrivateKey = "bm90LWEta2V5";
         Assert.Throws<InvalidOperationException>(() => ApiCryptoKeyValidator.Validate(badPrivate));
     }
 
     [Fact]
-    public void 启动期校验_启用但缺密钥_拒绝启动()
+    public void 启动期校验_启用但缺私钥_拒绝启动()
     {
         var missing = DevOptions();
         missing.PrivateKey = null;
-        Assert.Throws<InvalidOperationException>(() => ApiCryptoKeyValidator.Validate(missing));
-
-        missing = DevOptions();
-        missing.PublicKey = null;
         Assert.Throws<InvalidOperationException>(() => ApiCryptoKeyValidator.Validate(missing));
     }
 
@@ -458,7 +430,6 @@ public class ApiCryptoMiddlewareTests
     {
         var disabled = DevOptions(enabled: false);
         disabled.PrivateKey = null;
-        disabled.PublicKey = null;
         ApiCryptoKeyValidator.Validate(disabled); // 不抛
     }
 }

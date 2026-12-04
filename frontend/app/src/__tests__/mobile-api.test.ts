@@ -316,7 +316,7 @@ describe('移动端 API 契约', () => {
     expect(client.delete).toHaveBeenCalledWith(
       '/monitor/online/myself/push-token',
       payload,
-      { errorMessageMode: 'none' },
+      { errorMessageMode: 'none', skipUnauthorizedHandler: true },
     );
   });
 

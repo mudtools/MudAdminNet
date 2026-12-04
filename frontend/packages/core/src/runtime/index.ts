@@ -7,6 +7,14 @@ export {
   isClientVersionSupported,
 } from './auth-entry.js';
 export {
+  PLATFORM_ERROR_CODES,
+  type PlatformErrorAction,
+  type PlatformErrorCode,
+  resolvePlatformError,
+} from './error-codes.js';
+export { createAppNamespace, resolveAppEnvironment } from './namespace.js';
+export { resolveSafeRedirect } from './redirect.js';
+export {
   type ApplicationRuntime,
   createRuntime,
   type RuntimeOptions,

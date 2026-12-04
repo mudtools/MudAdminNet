@@ -7,7 +7,7 @@ import type { Router } from 'vue-router';
 import { mapUserInfo } from '@/api/client';
 import { safeRedirect } from '@/utils/route';
 import { UnauthorizedException } from '@mud/contracts/http';
-import { SUPERADMIN_ROLE_KEY } from '@mud/foundation';
+import { ALL_PERMISSION_CODE, SUPERADMIN_ROLE_KEY } from '@mud/foundation';
 import { useUserStore } from '@mud/stores';
 import { defineStore } from 'pinia';
 
@@ -29,6 +29,7 @@ export interface SessionController {
   hasPermission: (permission: string) => boolean;
   login: (params: LoginParams, redirect?: string) => Promise<void>;
   logout: () => Promise<void>;
+  refresh: () => Promise<boolean>;
 }
 
 interface SessionState {
@@ -166,11 +167,33 @@ export function createSessionController(
     expireSession() {
       clearSession('expired');
     },
+    async refresh() {
+      const token = options.storage.getItem(refreshTokenKey);
+      if (!token) {
+        return false;
+      }
+      try {
+        const result = await options.api.refreshToken(token);
+        // 服务端轮换：必须一次性替换 access/refresh 两个令牌，旧 refresh token 立即失效
+        if (!result?.access_token || !result?.refresh_token) {
+          return false;
+        }
+        options.runtime.session.setAccessToken(result.access_token);
+        options.storage.setItem(refreshTokenKey, result.refresh_token);
+        options.storage.setItem(
+          refreshExpireKey,
+          String(result.refresh_expire_in),
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
     hasPermission(permission) {
       // 与 PC 两端 use-access 语义对齐：超管持有通配权限码，不因未逐项授权而被拦。
       const info = controller.userInfo;
       if (!info) return false;
-      if (info.permissions.includes('*:*:*')) return true;
+      if (info.permissions.includes(ALL_PERMISSION_CODE)) return true;
       if (info.roles.includes(SUPERADMIN_ROLE_KEY)) return true;
       return info.permissions.includes(permission);
     },

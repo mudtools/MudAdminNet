@@ -1,11 +1,6 @@
 export interface EncryptionOptions {
   /**
-   * 私钥
-   */
-  privateKey: string;
-
-  /**
-   * 公钥
+   * 公钥（前端仅持有公钥；私钥只存在于后端）
    */
   publicKey: string;
 }
@@ -16,30 +11,17 @@ export interface EncryptionOptions {
  */
 export abstract class BaseAsymmetricEncryption {
   /**
-   * 私钥
-   */
-  protected privateKey: string;
-
-  /**
    * 公钥
    */
   protected publicKey: string;
 
   /**
    * 构造函数
-   * @param options 加解密选项，包含公钥和私钥
+   * @param options 加解密选项（前端只持有公钥）
    */
   constructor(options: EncryptionOptions) {
     this.publicKey = options.publicKey;
-    this.privateKey = options.privateKey;
   }
-
-  /**
-   * 解密方法
-   * @param encryptedData 解密后的数据
-   * @returns 解密后的原始数据
-   */
-  abstract decrypt(encryptedData: string): string;
 
   /**
    * 加密方法

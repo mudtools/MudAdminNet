@@ -92,7 +92,6 @@ describe('applicationRuntime', () => {
       ...createOptions('admin', axiosInstance),
       encryption: {
         enabled: true,
-        privateKey: 'private-key',
         publicKey: 'public-key',
       },
     });

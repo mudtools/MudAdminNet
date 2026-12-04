@@ -19,7 +19,6 @@ export function useAppConfig(
     VITE_GLOB_API_URL,
     VITE_GLOB_APP_CLIENT_ID,
     VITE_GLOB_ENABLE_ENCRYPT,
-    VITE_GLOB_RSA_PRIVATE_KEY,
     VITE_GLOB_RSA_PUBLIC_KEY,
     VITE_GLOB_SSE_ENABLE,
   } = config;
@@ -30,9 +29,7 @@ export function useAppConfig(
     // 客户端key
     clientId: VITE_GLOB_APP_CLIENT_ID,
     enableEncrypt: VITE_GLOB_ENABLE_ENCRYPT === 'true',
-    // RSA私钥
-    rsaPrivateKey: VITE_GLOB_RSA_PRIVATE_KEY,
-    // RSA公钥
+    // RSA公钥：前端只用公钥包裹 AES 会话密钥，私钥只在后端
     rsaPublicKey: VITE_GLOB_RSA_PUBLIC_KEY,
     // 是否开启sse
     sseEnable: VITE_GLOB_SSE_ENABLE === 'true',

@@ -1,18 +1,21 @@
 import type { App as VueApp } from 'vue';
 
-import { createApp } from 'vue';
+import { createApp, watchEffect } from 'vue';
 
 import { BIZ_NAMESPACE } from '@/config';
 import { preferences, preferencesManager } from '@/core/preferences';
 import { localeRuntime, setupI18n } from '@/locales';
 import { appStorage } from '@/runtime-storage';
 import { initStores, useAccessStore } from '@/stores';
+import { getDictOptions } from '@/utils/dict';
 import { preferenceManagerKey } from '@mud/core/preferences';
 import { registerAccessDirective } from '@mud/shell/access';
 import { setupGlobalComponent } from '@mud/ui/business/global';
+import { dictOptionsResolverKey } from '@mud/ui/business/search-form';
 import { registerLoadingDirective } from '@mud/ui/loading';
 import { localeRuntimeKey } from '@mud/ui/locales';
 import { initGlobalPopupContext } from '@mud/ui/theme';
+import { useTitle } from '@vueuse/core';
 
 import RootApp from './app.vue';
 import { router } from './router';
@@ -25,6 +28,8 @@ async function bootstrap() {
   const app: VueApp = createApp(RootApp);
   app.provide(preferenceManagerKey, preferencesManager);
   app.provide(localeRuntimeKey, localeRuntime);
+  // 共享业务组件（SearchForm 字典字段）的取数器
+  app.provide(dictOptionsResolverKey, (name: string) => getDictOptions(name));
 
   // 全局组件与指令（与管理端同源）
   setupGlobalComponent(app);
@@ -46,6 +51,17 @@ async function bootstrap() {
   initGlobalPopupContext();
 
   app.use(router);
+
+  // 动态更新标题（与管理端一致）
+  watchEffect(() => {
+    if (preferences.app.dynamicTitle) {
+      const routeTitle = router.currentRoute.value.meta?.title;
+      const pageTitle =
+        (routeTitle ? `${routeTitle} - ` : '') + preferences.app.name;
+      useTitle(pageTitle);
+    }
+  });
+
   app.mount('#app');
 }
 

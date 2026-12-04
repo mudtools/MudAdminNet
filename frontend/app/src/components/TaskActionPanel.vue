@@ -174,6 +174,16 @@ async function submit(type: TaskActionType) {
       );
       showToast(reason.message);
       emit('stale');
+    } else if (
+      getWorkflowTaskErrorCode(reason) === WORKFLOW_TASK_ALREADY_PROCESSED
+    ) {
+      // 幂等键指纹含 version，任务已被他人办理时版本不变，保留键只会永久复用同一结果。
+      clearTaskIdempotencyIntentInBrowser(
+        runtime.session.namespace,
+        props.task.id,
+      );
+      showToast('该任务已被他人办理，正在刷新详情');
+      emit('stale');
     } else {
       error.value = `${errorMessage(reason)}${isWriteRetrySafe(reason) ? ' 可直接重试，系统不会重复办理。' : ''}`;
     }
@@ -183,12 +193,7 @@ async function submit(type: TaskActionType) {
 }
 
 function isWriteRetrySafe(reason: unknown) {
-  return (
-    !network.online ||
-    isOfflineError(reason) ||
-    isTimeoutError(reason) ||
-    getWorkflowTaskErrorCode(reason) === WORKFLOW_TASK_ALREADY_PROCESSED
-  );
+  return !network.online || isOfflineError(reason) || isTimeoutError(reason);
 }
 </script>
 

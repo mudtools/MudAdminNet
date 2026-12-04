@@ -20,7 +20,7 @@ import type { ApplicationRuntime } from '@mud/core';
 import type { BasicUserInfo } from '@mud/foundation';
 import type { StartableDefinition } from '@mud/workflow/core';
 
-import { APP_CLIENT_ID } from '@/config';
+import { APP_CLIENT_ID, APP_VERSION } from '@/config';
 import { BusinessException } from '@mud/contracts/http';
 
 export interface LoginParams {
@@ -141,6 +141,7 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         '/auth/login',
         {
           clientId: APP_CLIENT_ID,
+          clientVersion: APP_VERSION,
           deviceId,
           deviceType: 'app',
           ...(params.code ? { code: params.code } : {}),
@@ -169,6 +170,18 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         errorMessageMode: 'none',
         skipUnauthorizedHandler: true,
       });
+    },
+    async refreshToken(refreshToken: string) {
+      // 服务端 refresh token 为一次性使用（轮换），调用方必须立刻落盘新令牌
+      return client.post<LoginResult>(
+        '/auth/refresh',
+        { clientVersion: APP_VERSION, refresh_token: refreshToken },
+        {
+          errorMessageMode: 'none',
+          skipUnauthorizedHandler: true,
+          withToken: false,
+        },
+      );
     },
     async markMessageRead(messageId: string) {
       return client.put<boolean>(
@@ -243,6 +256,8 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
     async unregisterPushToken(payload: PushTokenPayload) {
       await client.delete<void>('/monitor/online/myself/push-token', payload, {
         errorMessageMode: 'none',
+        // 过期清理路径上令牌可能刚失效：解绑失败不能反过来打断本地会话清理。
+        skipUnauthorizedHandler: true,
       });
     },
     async unreadMessages() {

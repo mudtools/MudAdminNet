@@ -11,6 +11,7 @@ import { accessRoutes, coreRouteNames } from '@/router/routes';
 import { runtime } from '@/runtime';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { startProgress, stopProgress } from '@/utils';
+import { resolveSafeRedirect } from '@mud/core';
 import { CLIENT_IDS, LOGIN_PATH } from '@mud/foundation';
 
 import { generateAccess } from './access';
@@ -162,10 +163,9 @@ function setupAccessGuard(router: Router) {
       }
 
       if (to.path === LOGIN_PATH && accessStore.accessToken) {
-        return decodeURIComponent(
-          (to.query?.redirect as string) ||
-            userStore.userInfo?.homePath ||
-            preferences.app.defaultHomePath,
+        return resolveSafeRedirect(
+          to.query?.redirect ?? userStore.userInfo?.homePath,
+          preferences.app.defaultHomePath,
         );
       }
       return true;

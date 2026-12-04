@@ -84,8 +84,7 @@ public sealed class MiddlewarePerformanceTests(ITestOutputHelper output) : IDisp
         var options = new ApiDecryptOptions
         {
             Enabled = true,
-            PrivateKey = keys.PrivateKey,
-            PublicKey = keys.PublicKey
+            PrivateKey = keys.PrivateKey
         };
         var plain = CreateJsonPayload(targetBytes, "payload");
         var encrypted = Encoding.UTF8.GetBytes(EncryptAes(plain, AesKey));
@@ -106,37 +105,6 @@ public sealed class MiddlewarePerformanceTests(ITestOutputHelper output) : IDisp
         });
 
         WriteMetric($"ApiCrypto 请求解密 bytes={plain.Length}", measurement);
-    }
-
-    [Theory]
-    [InlineData(4 * 1024, 150)]
-    [InlineData(64 * 1024, 50)]
-    public async Task ApiCrypto_响应加密_不同报文应输出吞吐(int targetBytes, int iterations)
-    {
-        var keys = CryptoKeys.Instance;
-        var options = new ApiDecryptOptions
-        {
-            Enabled = true,
-            PrivateKey = keys.PrivateKey,
-            PublicKey = keys.PublicKey
-        };
-        var payload = Encoding.UTF8.GetBytes(CreateJsonPayload(targetBytes, "payload"));
-        var middleware = new ApiCryptoMiddleware(
-            context => context.Response.Body.WriteAsync(payload, context.RequestAborted).AsTask(), Options.Create(options));
-
-        var correctness = NewContext("GET", "/demo/crypto", metadata: [new ApiEncryptAttribute { Response = true }]);
-        await middleware.InvokeAsync(correctness);
-        var responseKey = DecryptKeyHeader(correctness.Response.Headers[options.HeaderFlag].ToString(), keys.PrivateKey);
-        Assert.Equal(Encoding.UTF8.GetString(payload), DecryptAes(ReadResponse(correctness), responseKey));
-
-        var measurement = await MeasureAsync(iterations, async () =>
-        {
-            var context = NewContext("GET", "/demo/crypto", metadata: [new ApiEncryptAttribute { Response = true }]);
-            await middleware.InvokeAsync(context);
-            Assert.NotEmpty(ReadResponse(context));
-        });
-
-        WriteMetric($"ApiCrypto 响应加密 bytes={payload.Length}", measurement);
     }
 
     [Fact]
@@ -375,22 +343,16 @@ public sealed class MiddlewarePerformanceTests(ITestOutputHelper output) : IDisp
     {
         using var aes = Aes.Create();
         aes.Key = Encoding.UTF8.GetBytes(key);
-        aes.Mode = CipherMode.ECB;
+        aes.Mode = CipherMode.CBC;
         aes.Padding = PaddingMode.PKCS7;
+        aes.GenerateIV();
         using var encryptor = aes.CreateEncryptor();
         var bytes = Encoding.UTF8.GetBytes(plain);
-        return Convert.ToBase64String(encryptor.TransformFinalBlock(bytes, 0, bytes.Length));
-    }
-
-    private static string DecryptAes(string cipher, string key)
-    {
-        using var aes = Aes.Create();
-        aes.Key = Encoding.UTF8.GetBytes(key);
-        aes.Mode = CipherMode.ECB;
-        aes.Padding = PaddingMode.PKCS7;
-        using var decryptor = aes.CreateDecryptor();
-        var bytes = Convert.FromBase64String(cipher);
-        return Encoding.UTF8.GetString(decryptor.TransformFinalBlock(bytes, 0, bytes.Length));
+        var cipher = encryptor.TransformFinalBlock(bytes, 0, bytes.Length);
+        var payload = new byte[aes.IV.Length + cipher.Length];
+        aes.IV.CopyTo(payload, 0);
+        cipher.CopyTo(payload, aes.IV.Length);
+        return Convert.ToBase64String(payload);
     }
 
     private static string EncryptKeyHeader(string aesKey, string publicKey)
@@ -399,14 +361,6 @@ public sealed class MiddlewarePerformanceTests(ITestOutputHelper output) : IDisp
         rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
         var plain = Convert.ToBase64String(Encoding.UTF8.GetBytes(aesKey));
         return Convert.ToBase64String(rsa.Encrypt(Encoding.UTF8.GetBytes(plain), RSAEncryptionPadding.Pkcs1));
-    }
-
-    private static string DecryptKeyHeader(string header, string privateKey)
-    {
-        using var rsa = RSA.Create();
-        rsa.ImportPkcs8PrivateKey(Convert.FromBase64String(privateKey), out _);
-        var plain = rsa.Decrypt(Convert.FromBase64String(header), RSAEncryptionPadding.Pkcs1);
-        return Encoding.UTF8.GetString(Convert.FromBase64String(Encoding.UTF8.GetString(plain)));
     }
 
     private static async Task<Measurement> MeasureAsync(int iterations, Func<Task> action)

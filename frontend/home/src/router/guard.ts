@@ -18,7 +18,7 @@ function hasAuthorizedRoute(name: unknown, routes: RouteRecordRaw[]): boolean {
 }
 
 function createRouterGuard(router: Router) {
-  router.beforeEach(async (to) => {
+  router.beforeEach(async (to, from) => {
     const accessStore = useAccessStore();
     const authStore = useAuthStore();
 
@@ -54,13 +54,20 @@ function createRouterGuard(router: Router) {
     }
 
     if (!accessStore.isAccessChecked) {
-      const [, routeInfo] = await Promise.all([
-        authStore.fetchUserInfo(),
-        generateAccess({ router, routes: accessRoutes }),
-      ]);
-      accessStore.setAccessMenus(routeInfo.accessibleMenus);
-      accessStore.setAccessRoutes(routeInfo.accessibleRoutes);
-      accessStore.setIsAccessChecked(true);
+      try {
+        const [, routeInfo] = await Promise.all([
+          authStore.fetchUserInfo(),
+          generateAccess({ router, routes: accessRoutes }),
+        ]);
+        accessStore.setAccessMenus(routeInfo.accessibleMenus);
+        accessStore.setAccessRoutes(routeInfo.accessibleRoutes);
+        accessStore.setIsAccessChecked(true);
+      } catch (error) {
+        // 动态路由生成失败必须收敛到登录页：否则 token 还在但路由没了，整页白屏/404。
+        console.error('业务端动态路由生成失败，已清理本地会话。', error);
+        await authStore.clearExpiredSession();
+        return { path: LOGIN_PATH, replace: true };
+      }
       return {
         ...router.resolve(to.fullPath),
         replace: true,
@@ -68,6 +75,19 @@ function createRouterGuard(router: Router) {
     }
 
     if (to.matched.some((route) => route.meta.businessAppId)) {
+      // 只在「进入另一个业务应用」或「目标路由尚未授权」时重建：
+      // generateAccessible 内部会先移除旧路由，每次导航都重建会让 keep-alive 失效并放大菜单请求。
+      const targetAppId = to.matched.find((route) => route.meta.businessAppId)
+        ?.meta.businessAppId;
+      const fromAppId = from.matched.find((route) => route.meta.businessAppId)
+        ?.meta.businessAppId;
+      const resolved = router.resolve(to.fullPath);
+      const authorized =
+        Boolean(resolved.name) &&
+        hasAuthorizedRoute(resolved.name, accessStore.accessRoutes);
+      if (targetAppId === fromAppId && authorized) {
+        return true;
+      }
       try {
         const routeInfo = await generateAccess({
           router,
@@ -75,10 +95,10 @@ function createRouterGuard(router: Router) {
         });
         accessStore.setAccessMenus(routeInfo.accessibleMenus);
         accessStore.setAccessRoutes(routeInfo.accessibleRoutes);
-        const resolved = router.resolve(to.fullPath);
+        const next = router.resolve(to.fullPath);
         if (
-          resolved.matched.some((route) => route.meta.businessAppId) &&
-          hasAuthorizedRoute(resolved.name, routeInfo.accessibleRoutes)
+          next.matched.some((route) => route.meta.businessAppId) &&
+          hasAuthorizedRoute(next.name, routeInfo.accessibleRoutes)
         ) {
           return true;
         }

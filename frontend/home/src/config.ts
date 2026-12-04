@@ -1,3 +1,4 @@
+import { createAppNamespace, resolveAppEnvironment } from '@mud/core';
 import {
   ADMIN_APP_SUFFIX,
   BIZ_APP_NAME,
@@ -8,7 +9,12 @@ import { CLIENT_IDS, MENU_DOMAINS } from '@mud/foundation';
 export { BIZ_APP_NAME };
 
 export const BIZ_CLIENT_ID = CLIENT_IDS.biz;
-export const BIZ_NAMESPACE = import.meta.env.VITE_APP_NAMESPACE;
+export const BIZ_APP_VERSION = import.meta.env.VITE_APP_VERSION;
+export const BIZ_NAMESPACE = createAppNamespace(
+  import.meta.env.VITE_APP_NAMESPACE,
+  BIZ_APP_VERSION,
+  resolveAppEnvironment(import.meta.env.PROD, import.meta.env.MODE),
+);
 export const BIZ_DOMAIN = MENU_DOMAINS.biz;
 export const BIZ_HOME_PATH = '/dashboard';
 export const BIZ_LOGIN_PATH = '/auth/login';
@@ -16,7 +22,6 @@ export const BIZ_LOGIN_PATH = '/auth/login';
 export const BIZ_API_BASE_URL =
   import.meta.env.VITE_BIZ_API_URL ??
   (import.meta.env.DEV ? '/dev-api' : '/prod-api');
-export const BIZ_APP_VERSION = import.meta.env.VITE_APP_VERSION;
 export const BIZ_ENABLE_ENCRYPT =
   import.meta.env.VITE_BIZ_ENABLE_ENCRYPT === 'true';
 export const BIZ_SSE_ENABLE =

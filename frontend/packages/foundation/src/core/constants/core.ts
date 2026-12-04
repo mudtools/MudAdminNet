@@ -43,6 +43,10 @@ export const SUPERADMIN_ROLE_ID = '1761300000000000001';
  */
 export const SUPERADMIN_ROLE_KEY = 'superadmin';
 /**
+ * 全量权限码（超管持有）
+ */
+export const ALL_PERMISSION_CODE = '*:*:*';
+/**
  * 管理员(非超管) 角色key
  */
 export const ADMIN_ROLE_KEY = 'admin';

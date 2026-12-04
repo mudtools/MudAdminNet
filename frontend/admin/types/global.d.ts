@@ -26,9 +26,7 @@ export interface VbenAdminProAppConfigRaw {
   VITE_GLOB_APP_CLIENT_ID: string;
   // # 全局加密开关(即开启了加解密功能才会生效 不是全部接口加密 需要和后端对应)
   VITE_GLOB_ENABLE_ENCRYPT: string;
-  // RSA请求解密私钥
-  VITE_GLOB_RSA_PRIVATE_KEY: string;
-  // RSA请求加密公钥
+  // RSA 请求加密公钥（前端不持有私钥）
   VITE_GLOB_RSA_PUBLIC_KEY: string;
   // 是否开启sse  注意从配置文件获取的类型为string
   VITE_GLOB_SSE_ENABLE: string;
@@ -41,9 +39,7 @@ export interface ApplicationConfig {
   clientId: string;
   // 全局加密开关(即开启了加解密功能才会生效 不是全部接口加密 需要和后端对应)
   enableEncrypt: boolean;
-  // RSA响应解密私钥
-  rsaPrivateKey: string;
-  // RSA请求加密公钥
+  // RSA 请求加密公钥（前端不持有私钥）
   rsaPublicKey: string;
   // 是否开启sse
   sseEnable: boolean;

@@ -39,20 +39,25 @@ function retry() {
     teleport="body"
     @update:show="(value: boolean) => emit('update:show', value)"
   >
-    <div class="flex h-full min-h-0 flex-col bg-white">
+    <div class="preview-shell">
       <NavBar
         :title="fileName || '文档预览'"
         left-arrow
         safe-area-inset-top
         @click-left="close"
       />
-      <div class="min-h-0 flex-1 overflow-auto p-2">
-        <div v-if="status === 'loading'" class="flex justify-center py-16">
+      <div class="preview-body">
+        <div v-if="status === 'loading'" class="preview-loading">
           <Loading color="#1989fa">正在加载文档…</Loading>
         </div>
-        <div v-else-if="status === 'error'" class="py-12 text-center">
+        <div v-else-if="status === 'error'" class="preview-error">
           <Empty :description="statusMessage || '文档加载失败'" image="error" />
-          <Button class="mt-4" size="small" type="primary" @click="retry">
+          <Button
+            class="preview-retry"
+            size="small"
+            type="primary"
+            @click="retry"
+          >
             重新加载
           </Button>
         </div>
@@ -62,7 +67,7 @@ function retry() {
             status === 'too-large' ||
             status === 'unsupported'
           "
-          class="py-12"
+          class="preview-empty"
         >
           <Empty :description="statusMessage" image="default" />
         </div>
@@ -78,3 +83,36 @@ function retry() {
     </div>
   </Popup>
 </template>
+
+<style scoped>
+.preview-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--mud-color-bg-container, #fff);
+}
+
+.preview-body {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+}
+
+.preview-loading {
+  display: flex;
+  justify-content: center;
+  padding: 64px 0;
+}
+
+.preview-error,
+.preview-empty {
+  padding: 48px 0;
+  text-align: center;
+}
+
+.preview-retry {
+  margin-top: 16px;
+}
+</style>
