@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Ai;
+using MudAdmin.Ai.Reranking;
 using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
@@ -67,9 +68,11 @@ public static class AiServiceCollectionExtensions
     {
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
-        // 知识检索结果重排（Rerank 类型模型）；未配置或调用失败时由检索器降级为原顺序
+        // 知识检索结果重排（Rerank 类型模型，或本地 ONNX 约定键）；未配置或调用失败时由检索器降级为原顺序
         services.AddHttpClient(OpenAiRerankClient.HttpClientName);
-        services.AddScoped<IRerankClient, OpenAiRerankClient>();
+        services.AddSingleton<OnnxRerankClient>();
+        services.AddScoped<OpenAiRerankClient>();
+        services.AddScoped<IRerankClient, RerankClientRouter>();
         return services;
     }
 

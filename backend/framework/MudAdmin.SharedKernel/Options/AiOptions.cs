@@ -140,6 +140,30 @@ public sealed class AiRagOptions
     /// <summary>送入 Rerank 的候选数（大于 TopK，重排后再截断）；未配置重排模型时不生效</summary>
     public int RerankCandidateLimit { get; set; } = 20;
 
+    /// <summary>
+    /// 本地 ONNX 重排总开关。开启后，当请求的 Rerank 模型标识等于 <see cref="OnnxRerankModelKey"/> 时
+    /// 走本地交叉编码器（不访问远程 /rerank 端点、不消耗模型配额）。
+    /// </summary>
+    public bool OnnxRerankEnabled { get; set; }
+
+    /// <summary>本地 ONNX 重排的保留模型标识；智能体或召回测试把 RerankModelKey 填此值即命中本地模型。</summary>
+    public string OnnxRerankModelKey { get; set; } = "onnx-local";
+
+    /// <summary>ONNX 模型文件绝对路径（XLM-R 交叉编码器，输入 input_ids/attention_mask，输出 logits）。</summary>
+    public string OnnxRerankModelPath { get; set; } = "";
+
+    /// <summary>SentencePiece 分词模型路径（sentencepiece.bpe.model；与 ONNX 模型配套）。</summary>
+    public string OnnxRerankTokenizerPath { get; set; } = "";
+
+    /// <summary>本地重排最大序列长度（XLM-R 上限 512）。</summary>
+    public int OnnxRerankMaxLength { get; set; } = 512;
+
+    /// <summary>本地重排推理批大小。</summary>
+    public int OnnxRerankBatchSize { get; set; } = 8;
+
+    /// <summary>ONNX Runtime 线程数（0 表示由运行时决定）。</summary>
+    public int OnnxRerankIntraOpThreads { get; set; }
+
     public int IndexBatchSize { get; set; } = 10;
     public int IndexLeaseMinutes { get; set; } = 5;
     public int MaxIndexAttempts { get; set; } = 3;

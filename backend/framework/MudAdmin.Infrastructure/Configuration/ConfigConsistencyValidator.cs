@@ -312,6 +312,41 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:HybridSearchMode 仅支持 Auto、Like、SqliteFts、PostgresTrigram"));
         }
+        if (rag.GetValue("OnnxRerankEnabled", ragDefaults.OnnxRerankEnabled))
+        {
+            if (string.IsNullOrWhiteSpace(rag.GetValue("OnnxRerankModelKey", ragDefaults.OnnxRerankModelKey)))
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    "Ai:Rag:OnnxRerankModelKey 不能为空（本地 ONNX 重排的保留模型标识）"));
+            }
+            var onnxModelPath = rag.GetValue("OnnxRerankModelPath", ragDefaults.OnnxRerankModelPath);
+            if (string.IsNullOrWhiteSpace(onnxModelPath) || !File.Exists(onnxModelPath))
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    $"Ai:Rag:OnnxRerankModelPath 指向的模型文件不存在：{onnxModelPath}"));
+            }
+            var onnxTokenizerPath = rag.GetValue("OnnxRerankTokenizerPath", ragDefaults.OnnxRerankTokenizerPath);
+            if (string.IsNullOrWhiteSpace(onnxTokenizerPath) || !File.Exists(onnxTokenizerPath))
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    $"Ai:Rag:OnnxRerankTokenizerPath 指向的 SentencePiece 模型不存在：{onnxTokenizerPath}"));
+            }
+            if (rag.GetValue("OnnxRerankMaxLength", ragDefaults.OnnxRerankMaxLength) is < 8 or > 8192)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    "Ai:Rag:OnnxRerankMaxLength 必须在 8~8192 之间"));
+            }
+            if (rag.GetValue("OnnxRerankBatchSize", ragDefaults.OnnxRerankBatchSize) is < 1 or > 64)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    "Ai:Rag:OnnxRerankBatchSize 必须在 1~64 之间"));
+            }
+            if (rag.GetValue("OnnxRerankIntraOpThreads", ragDefaults.OnnxRerankIntraOpThreads) < 0)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    "Ai:Rag:OnnxRerankIntraOpThreads 不能为负数（0 表示由运行时决定）"));
+            }
+        }
 
         // 11) 种子补种：关闭后菜单/字典变更不落库，容易被误判为"功能没上线"
         if (!configuration.GetValue("Seeds:AutoSync", true))
