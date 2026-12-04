@@ -94,6 +94,18 @@ public class ApiCryptoMiddlewareTests
 
     private static string GenerateAesKey() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
 
+    /// <summary>旧版线协议：Base64(CipherText)，无 IV 前缀（合入前 ECB 格式，仅用于兼容性提示测试）</summary>
+    private static string AesEncryptEcb(string plain, string key)
+    {
+        using var aes = Aes.Create();
+        aes.Key = Encoding.UTF8.GetBytes(key);
+        aes.Mode = CipherMode.ECB;
+        aes.Padding = PaddingMode.PKCS7;
+        using var encryptor = aes.CreateEncryptor();
+        var raw = Encoding.UTF8.GetBytes(plain);
+        return Convert.ToBase64String(encryptor.TransformFinalBlock(raw, 0, raw.Length));
+    }
+
     private static string AesEncrypt(string plain, string key)
     {
         using var aes = Aes.Create();
@@ -317,6 +329,43 @@ public class ApiCryptoMiddlewareTests
         var ex = await Assert.ThrowsAsync<ServiceException>(
             () => middleware.InvokeAsync(context));
         Assert.Contains("AES 密钥长度", ex.Message);
+    }
+
+    /// <summary>
+    /// 旧版客户端（合入前 ECB 请求加密）与新后端混用：必须给出"同批升级"的可执行提示，
+    /// 而不是笼统的"请求体不是有效的加密数据"（docs/frontend-split-remediation-plan.md D2 协议不兼容）。
+    /// </summary>
+    [Fact]
+    public async Task 旧版ECB请求密文_应提示前后端同批升级()
+    {
+        const string plain = "{\"userName\":\"admin\"}";
+        var options = DevOptions();
+        var aesKey = GenerateAesKey();
+        var middleware = BuildMiddleware(options);
+        var context = NewContext("POST", options, new ApiEncryptAttribute(),
+            Encoding.UTF8.GetBytes(AesEncryptEcb(plain, aesKey)),
+            EncryptKeyHeader(aesKey, ClientPublicKey));
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(() => middleware.InvokeAsync(context));
+
+        Assert.Contains("旧版 ECB", ex.Message);
+    }
+
+    [Fact]
+    public async Task 无法识别的密文_仍报通用解密失败()
+    {
+        var options = DevOptions();
+        var aesKey = GenerateAesKey();
+        var middleware = BuildMiddleware(options);
+        // 24 字节 0xFF：长度非 16 倍数（排除 ECB 判定），CBC 末字节也不是合法 PKCS7 填充
+        var context = NewContext("POST", options, new ApiEncryptAttribute(),
+            Encoding.UTF8.GetBytes(Convert.ToBase64String(Enumerable.Repeat((byte)0xFF, 24).ToArray())),
+            EncryptKeyHeader(aesKey, ClientPublicKey));
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(() => middleware.InvokeAsync(context));
+
+        Assert.Contains("请求体不是有效的加密数据", ex.Message);
+        Assert.DoesNotContain("旧版 ECB", ex.Message);
     }
 
     // ── 源端密钥对兼容（plus-ui 开箱契约）────────────────────────────
