@@ -101,6 +101,14 @@ export interface AiKnowledgePreviewItem {
   chunkNo: number;
   snippet: string;
   score: number;
+  /** 命中片段在原文中的起始字符偏移（用于引用定位） */
+  startPosition: number;
+  /** 命中片段在原文中的结束字符偏移（不含） */
+  endPosition: number;
+  /** 所属标题（结构化解析前为空） */
+  heading?: null | string;
+  /** 所属页码（分页格式；无分页概念时为空） */
+  page?: null | number;
 }
 
 export interface AiKnowledgePreviewResult {

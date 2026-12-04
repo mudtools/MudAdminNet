@@ -291,6 +291,21 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Equal(2, vectors[301].Length);
     }
 
+    [Fact]
+    public async Task 父子分块命中子块应以父块正文喂上下文()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.ParentContent, new string('父', 300))
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+
+        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0.1, maxContextChars: 1_000));
+
+        var citation = Assert.Single(result.Citations);
+        Assert.Equal("第一段", citation.Snippet);
+        Assert.Contains(new string('父', 300), result.ContextMessages[0].Content, StringComparison.Ordinal);
+    }
+
     private AiKnowledgeRetriever CreateRetriever(long userId = 7, AiRagOptions? options = null)
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();

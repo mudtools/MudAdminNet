@@ -66,7 +66,7 @@ public sealed partial class AiKnowledgeIndexer(
             {
                 throw new ServiceException(extracted.Error ?? "知识文档无法抽取有效文本");
             }
-            var textChunks = chunker.Chunk(extracted.Text);
+            var textChunks = chunker.ChunkForIndex(extracted.Sections, extracted.Text);
             var texts = textChunks.Select(chunk => chunk.Text).ToArray();
             var vectors = new List<ReadOnlyMemory<float>>(texts.Length);
             var batchSize = Math.Clamp(limits.IndexBatchSize, 1, 100);
@@ -83,7 +83,7 @@ public sealed partial class AiKnowledgeIndexer(
             }
             var chunks = textChunks.Select((chunk, index) => new AiKnowledgeIndexChunk(index + 1, chunk.Text,
                 KnowledgeTokenizer.Count(limits.ChunkTokenizerModel, chunk.Text), vectors[index],
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page)).ToArray();
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentText)).ToArray();
             var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
             var target = new AiVectorTargetSnapshot(idGenerator.NextId(), knowledge.Id, lease.DocumentId,
                 lease.Generation, lease.Attempts, vectorOptions.Value.Provider, collection,

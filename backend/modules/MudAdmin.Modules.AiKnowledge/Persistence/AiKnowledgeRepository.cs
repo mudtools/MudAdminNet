@@ -176,7 +176,7 @@ public sealed partial class AiKnowledgeRepository(
             .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeCitationRow(
                 chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.ChunkNo, chunk.Content,
                 document.FileName, knowledge.Name, chunk.TokenCount, chunk.StartPosition, chunk.EndPosition,
-                chunk.Heading, chunk.Page), ct);
+                chunk.Heading, chunk.Page, chunk.ParentContent), ct);
     }
 
     public async Task<IReadOnlyDictionary<long, ReadOnlyMemory<float>>> ListChunkVectorsAsync(

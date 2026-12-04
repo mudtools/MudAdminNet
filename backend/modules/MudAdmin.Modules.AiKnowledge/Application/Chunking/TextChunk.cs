@@ -27,4 +27,7 @@ public sealed record TextChunk
 
     /// <summary>所属页码（PDF 等分页格式；无分页概念时为 null）。</summary>
     public int? Page { get; init; }
+
+    /// <summary>父子分块时本块所属父块正文（用于检索时喂养更大上下文）；非父子模式为 null。</summary>
+    public string? ParentText { get; init; }
 }

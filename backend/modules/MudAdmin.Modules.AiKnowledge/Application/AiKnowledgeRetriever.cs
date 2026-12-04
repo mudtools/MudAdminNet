@@ -50,10 +50,20 @@ public sealed partial class AiKnowledgeRetriever(
             new AiAgentKnowledgeConfig(true, request.TopK, request.Threshold, null, false, null,
                 request.RerankModelKey),
             12_000), ct);
+        var citationChunkIds = result.Citations.Select(citation => citation.ChunkId).Distinct().ToArray();
+        IReadOnlyList<AiKnowledgeCitationRow> rows = citationChunkIds.Length == 0
+            ? []
+            : await repository.ListReadyCitationRowsAsync(citationChunkIds, ct);
+        var rowMap = rows.ToDictionary(row => row.ChunkId);
         var items = result.Citations
-            .Select(citation => new AiKnowledgePreviewItem(citation.KnowledgeId, citation.KnowledgeName,
-                citation.DocumentId, citation.FileName, citation.ChunkId, citation.ChunkNo, citation.Snippet,
-                citation.Score))
+            .Select(citation =>
+            {
+                rowMap.TryGetValue(citation.ChunkId, out var row);
+                return new AiKnowledgePreviewItem(citation.KnowledgeId, citation.KnowledgeName,
+                    citation.DocumentId, citation.FileName, citation.ChunkId, citation.ChunkNo,
+                    citation.Snippet, citation.Score,
+                    row?.StartPosition ?? 0, row?.EndPosition ?? 0, row?.Heading, row?.Page);
+            })
             .ToArray();
         return new AiKnowledgePreviewVo(items, (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
     }
@@ -185,16 +195,19 @@ public sealed partial class AiKnowledgeRetriever(
         {
             var prefix = $"[引用{++citationNo}] 知识库：{row.KnowledgeName}；文件：{row.FileName}\n";
             var remaining = budget - context.Length;
-            var contentLength = Math.Min(row.Content.Length, remaining - prefix.Length - 30);
-            if (contentLength <= 0)
+            // 父子分块：命中子块时以父块正文喂上下文（小块召回、大块喂养），引用仍指向子块。
+            var feed = string.IsNullOrEmpty(row.ParentContent) ? row.Content : row.ParentContent!;
+            var feedLength = Math.Min(feed.Length, remaining - prefix.Length - 30);
+            if (feedLength <= 0)
             {
                 citationNo--;
                 break;
             }
-            var content = row.Content[..contentLength];
-            context.Append(prefix).Append(content).Append('\n');
+            var body = feed[..feedLength];
+            var snippet = row.Content.Length <= body.Length ? row.Content : row.Content[..body.Length];
+            context.Append(prefix).Append(body).Append('\n');
             citations.Add(new AiChatCitation(row.KnowledgeId, row.KnowledgeName, row.DocumentId,
-                row.FileName, row.ChunkId, row.ChunkNo, content, score));
+                row.FileName, row.ChunkId, row.ChunkNo, snippet, score));
         }
         if (citations.Count > 0)
         {

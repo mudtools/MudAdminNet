@@ -1,4 +1,5 @@
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests;
 
@@ -73,5 +74,30 @@ public sealed class RetrievalPostProcessTests
         Assert.Equal(1d, RedundancyFilter.CosineSimilarity(new float[] { 1f, 0f }, new float[] { 2f, 0f }), 6);
         Assert.Equal(0d, RedundancyFilter.CosineSimilarity(new float[] { 1f, 0f }, new float[] { 0f, 1f }), 6);
         Assert.Equal(0d, RedundancyFilter.CosineSimilarity(new float[] { 1f }, new float[] { 1f, 0f }), 6);
+    }
+
+    [Fact]
+    public void MMR应优先选择与已选结果不相似的候选()
+    {
+        var candidates = new ReadOnlyMemory<float>[]
+        {
+            new float[] { 1f, 0f },   // 与查询最相关
+            new float[] { 1f, 0f },   // 与 idx0 完全重复
+            new float[] { 0f, 1f }    // 与查询正交但多样
+        };
+        var query = new float[] { 1f, 0f }.AsMemory();
+
+        var order = MmrSelector.Select(candidates, query, 3, 0.3);
+
+        Assert.Equal(3, order.Length);
+        Assert.Equal(0, order[0]);
+        Assert.Equal(2, order[1]);
+    }
+
+    [Fact]
+    public void MMR应拒绝越界lambda()
+    {
+        Assert.Throws<DomainException>(() => MmrSelector.Select(
+            [new float[] { 1f, 0f }], new float[] { 1f, 0f }.AsMemory(), 1, 1.5));
     }
 }

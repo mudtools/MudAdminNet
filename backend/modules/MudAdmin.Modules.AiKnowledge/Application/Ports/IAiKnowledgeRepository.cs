@@ -92,7 +92,8 @@ public sealed record AiKnowledgeCitationRow(
     int StartPosition,
     int EndPosition,
     string? Heading,
-    int? Page);
+    int? Page,
+    string? ParentContent);
 
 public sealed record AiKnowledgeKeywordChunk(
     long ChunkId,

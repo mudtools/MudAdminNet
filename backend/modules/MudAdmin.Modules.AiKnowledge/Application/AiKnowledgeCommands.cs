@@ -328,7 +328,7 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
             AiKnowledgeChunk.Create(document.Id, document.KnowledgeId, chunk.ChunkNo, chunk.Content,
                 chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page)).ToArray(),
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent)).ToArray(),
             command.Target, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
         return true;
     }
@@ -350,7 +350,7 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 chunk.Content, chunk.TokenCount,
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page)).ToArray();
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent)).ToArray();
         return await repository.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
     }

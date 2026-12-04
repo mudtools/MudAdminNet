@@ -1,4 +1,5 @@
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests;
@@ -124,6 +125,48 @@ public sealed class ChunkingStrategyTests
     public void 启发式token估算应保持英文四字符中文单字符(string text, int expected)
     {
         Assert.Equal(expected, KnowledgeTokenizer.Heuristic(text));
+    }
+
+    [Fact]
+    public void 标题树分块应带祖先面包屑且位置为全文坐标()
+    {
+        var sections = new List<DocumentSection>
+        {
+            new("第一章\n引言正文", Heading: "第一章", HeadingLevel: 1),
+            new("1.1 背景\n背景正文", Heading: "1.1 背景", HeadingLevel: 2)
+        };
+        var fullText = string.Join("\n", sections.Select(section => section.Text));
+        var options = new ChunkingOptions { TargetChars = 200, OverlapChars = 0 };
+
+        var chunks = HierarchicalMergerChunkingStrategy.ChunkSections(sections, fullText, options);
+
+        Assert.Contains(chunks, chunk => chunk.Text.Contains("第一章 > 1.1 背景", StringComparison.Ordinal));
+        Assert.All(chunks, chunk => Assert.True(chunk.EndPosition > chunk.StartPosition));
+        Assert.Equal("第一章", chunks[0].Heading);
+        Assert.Equal(fullText.Length, chunks[^1].EndPosition);
+    }
+
+    [Fact]
+    public void 父子分块子块应携带父块正文且位置为全文坐标()
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ParentChildEnabled = true,
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 0,
+            ParentChunkTargetChars = 300
+        });
+        var chunker = new KnowledgeChunker(rag);
+        var text = new string('文', 900);
+
+        var chunks = chunker.ChunkForIndex([], text);
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentText)));
+        Assert.All(chunks, chunk => Assert.True(chunk.ParentText!.Length <= 300));
+        Assert.Contains(chunks, chunk => chunk.Text.Length <= 100);
+        Assert.Equal(0, chunks[0].StartPosition);
+        Assert.Equal(text.Length, chunks[^1].EndPosition);
     }
 
     private static bool AllSurrogatesPaired(string text)

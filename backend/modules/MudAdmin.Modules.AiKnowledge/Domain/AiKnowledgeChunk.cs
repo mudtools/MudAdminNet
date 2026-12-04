@@ -27,11 +27,15 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>所属页码（分页格式；无分页概念时为空）。</summary>
     public int? Page { get; set; }
 
+    /// <summary>父子分块时本块所属父块正文（检索时喂养更大上下文）；非父子模式为空。</summary>
+    public string? ParentContent { get; set; }
+
     public int? Version { get; set; } = 1;
 
     public static AiKnowledgeChunk Create(long documentId, long knowledgeId, int chunkNo,
         string content, int tokenCount, byte[] vector, int indexGeneration = 1, long? vectorTargetId = null,
-        int startPosition = 0, int endPosition = 0, string? heading = null, int? page = null)
+        int startPosition = 0, int endPosition = 0, string? heading = null, int? page = null,
+        string? parentContent = null)
     {
         if (documentId <= 0 || knowledgeId <= 0 || chunkNo < 1 || indexGeneration < 1)
         {
@@ -63,6 +67,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             EndPosition = endPosition,
             Heading = heading,
             Page = page,
+            ParentContent = parentContent,
             Version = 1
         };
     }
