@@ -30,6 +30,13 @@ public sealed class ApiCryptoMiddleware
     /// <summary>CBC 模式 IV 长度（字节）</summary>
     private const int IvByteLength = 16;
 
+    /// <summary>
+    /// 旧版 ECB 客户端提示：请求加密已由 ECB 升级为 CBC + 随机 IV（docs/frontend-split-remediation-plan.md D2），
+    /// 密文格式不向前兼容，前后端必须同批升级；该提示只用于把排障指向"客户端版本"而不是"密文损坏"。
+    /// </summary>
+    private const string LegacyEcbMessage =
+        "接口解密失败：客户端仍在使用旧版 ECB 请求加密（当前为 CBC + 随机 IV），请将前端/移动端与后端同批升级（浏览器需强制刷新以丢弃旧构建）";
+
     public ApiCryptoMiddleware(RequestDelegate next, IOptions<ApiDecryptOptions> options)
     {
         _next = next;
@@ -151,21 +158,64 @@ public sealed class ApiCryptoMiddleware
 
     private static byte[] AesDecrypt(string cipher, string key)
     {
+        byte[] payload;
         try
         {
-            var payload = Decode(cipher);
-            if (payload.Length <= IvByteLength)
-            {
-                throw new ServiceException("接口解密失败：密文缺少 IV 前缀");
-            }
+            payload = Decode(cipher);
+        }
+        catch (Exception ex) when (ex is not ServiceException)
+        {
+            throw new ServiceException("接口解密失败：请求体不是有效的加密数据", ex);
+        }
+
+        if (payload.Length <= IvByteLength)
+        {
+            throw IsLegacyEcbPayload(payload, key)
+                ? new ServiceException(LegacyEcbMessage)
+                : new ServiceException("接口解密失败：密文缺少 IV 前缀");
+        }
+
+        try
+        {
             using var aes = CreateAes(key);
             aes.IV = payload[..IvByteLength];
             using var decryptor = aes.CreateDecryptor();
             return decryptor.TransformFinalBlock(payload, IvByteLength, payload.Length - IvByteLength);
         }
+        catch (CryptographicException ex) when (IsLegacyEcbPayload(payload, key))
+        {
+            // 旧版 ECB 客户端（升级前构建的前端/APP、或后端未同步升级）与新后端混用：
+            // 给出可执行提示，否则只会表现为"密文无效"这种无从下手的信息。
+            throw new ServiceException(LegacyEcbMessage, ex);
+        }
         catch (Exception ex) when (ex is not ServiceException)
         {
             throw new ServiceException("接口解密失败：请求体不是有效的加密数据", ex);
+        }
+    }
+
+    /// <summary>
+    /// 旧版 ECB 请求密文判定：仅用于把"格式不匹配"和"密文损坏"区分开，不参与解密路径。
+    /// 判定条件＝长度是 16 的整数倍、用同一把会话密钥按 ECB 能解出合法 PKCS7、且明文首字符是 JSON 起始符。
+    /// </summary>
+    private static bool IsLegacyEcbPayload(byte[] payload, string key)
+    {
+        if (payload.Length == 0 || payload.Length % 16 != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var aes = CreateAes(key);
+            aes.Mode = CipherMode.ECB;
+            using var decryptor = aes.CreateDecryptor();
+            var plain = decryptor.TransformFinalBlock(payload, 0, payload.Length);
+            return plain.Length > 0 && plain[0] is (byte)'{' or (byte)'[';
+        }
+        catch (CryptographicException)
+        {
+            return false;
         }
     }
 

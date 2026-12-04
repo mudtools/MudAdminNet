@@ -22,6 +22,7 @@ using MudAdmin.Api.Middleware;
 using MudAdmin.Api.Pipeline;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Install;
+using MudAdmin.Modules.DocumentLibrary.Controllers;
 using MudAdmin.Modules.Workflow.Controllers;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Web;
@@ -354,6 +355,13 @@ public class ClientIdCheckMiddlewareTests
             "/workflow/form/startable", "/workflow/form/startable/123", "/workflow/form/start",
             "/workflow/form/options", "/workflow/form/options/demo-source",
             "/workflow/task/startWorkFlow", "/monitor/online/myself/push-token", "/resource/message/box",
+            // 文档中心（三端共用 API 包）：列表/详情/下载/分类/回收站
+            "/document/list", "/document/400/download", "/document/policy", "/document/category/tree",
+            "/document/recycle/list", "/document/recycle/policy", "/document/400/favorite",
+            // 办理人选择与回显由三端办理页共用
+            "/workflow/designer/handler-result", "/workflow/designer/handler-feedback",
+            // 品牌参数：业务端与 APP 启动即读
+            "/system/config/configKey/sys.brand.name",
             // AI 对话（业务端与 APP 共用同一组路径）
             "/ai/config", "/ai/chat", "/ai/chat/stream", "/ai/preference", "/ai/consent",
             "/ai/session/list", "/ai/session/demo/turns", "/ai/attachment"
@@ -380,6 +388,44 @@ public class ClientIdCheckMiddlewareTests
         Assert.False(ClientPolicyMatcher.MatchAnyPath(appRules, "/workflow/leave/list"));
         // 治理接口不得因放行 getRouters 而扩大
         Assert.False(ClientPolicyMatcher.MatchAnyPath(appRules, "/system/menu/list"));
+    }
+
+    /// <summary>
+    /// 三端共用端点必须显式声明客户端域/设备：未声明时 ClientIdCheckMiddleware 回落到默认
+    /// admin/pc，业务端（mud-biz-2026，domain=biz）与 APP（domain=biz、device=app）会被拒成
+    /// 「客户端域或设备类型不允许访问该接口」——生产日志已出现文档中心 /document/* 的此类 403。
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(DocumentController), nameof(DocumentController.List), "biz", "pc", true)]
+    [InlineData(typeof(DocumentController), nameof(DocumentController.List), "biz", "app", true)]
+    [InlineData(typeof(DocumentController), nameof(DocumentController.Policy), "biz", "pc", true)]
+    [InlineData(typeof(DocumentController), nameof(DocumentController.Download), "biz", "app", true)]
+    [InlineData(typeof(DocumentController), nameof(DocumentController.List), "admin", "pc", true)]
+    [InlineData(typeof(SysDictDataController), nameof(SysDictDataController.DictType), "biz", "pc", true)]
+    [InlineData(typeof(SysDictDataController), nameof(SysDictDataController.DictType), "biz", "app", true)]
+    [InlineData(typeof(FlowDesignerController), nameof(FlowDesignerController.HandlerResult), "biz", "pc", true)]
+    [InlineData(typeof(FlowDesignerController), nameof(FlowDesignerController.HandlerFeedback), "biz", "app", true)]
+    // 品牌参数（sys.brand.*）三端启动即读
+    [InlineData(typeof(SysConfigController), nameof(SysConfigController.GetConfigKey), "biz", "app", true)]
+    [InlineData(typeof(SysConfigController), nameof(SysConfigController.GetConfigKey), "biz", "pc", true)]
+    public async Task 文档字典与办理人选择端点按真实客户端声明放行(
+        Type controller, string action, string domain, string device, bool expected)
+    {
+        var called = false;
+        var context = AuthedContext();
+        context.Request.Path = "/document/list";
+        context.Request.Headers[TokenConstants.ClientId] = "client-a";
+        WithEndpoint(context, controller, action);
+        var policy = new ClientPolicy("client-a", true, ["/**"], [])
+        {
+            Domain = domain,
+            DeviceType = device
+        };
+
+        await Build(() => called = true).InvokeAsync(
+            WithPolicyReader(context, new FakeClientPolicyReader(policy)), new FakeClientInfo("10.0.0.1"));
+
+        Assert.Equal(expected, called);
     }
 
     private sealed class GovernanceController

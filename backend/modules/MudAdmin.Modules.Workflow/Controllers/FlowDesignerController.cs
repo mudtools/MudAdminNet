@@ -73,12 +73,16 @@ public sealed class FlowDesignerController(IMediator mediator) : ControllerBase
     /// <summary>办理人列表（GET /workflow/designer/handler-result）</summary>
     [OperLog("流程设计器", BusinessType.Query, Action = "查询办理人列表", Target = "流程设计器")]
     [HttpGet("handler-result")]
+    // 办理任务时选择下一节点办理人由三端运行时表单共用，不是设计器专属端点
+    [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<HandlerSelectVo>> HandlerResult([FromQuery] HandlerQueryBo query, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHandlerResultQuery(query), ct));
 
     /// <summary>办理人名称回显（GET /workflow/designer/handler-feedback?storageIds=...）</summary>
     [OperLog("流程设计器", BusinessType.Query, Action = "查询办理人名称", Target = "流程设计器")]
     [HttpGet("handler-feedback")]
+    // 与 handler-result 成对使用（选择后回显名称），同样由三端办理页共用
+    [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<IReadOnlyList<HandlerFeedBackVo>>> HandlerFeedback([FromQuery] string[]? storageIds,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHandlerFeedbackQuery(storageIds ?? []), ct));

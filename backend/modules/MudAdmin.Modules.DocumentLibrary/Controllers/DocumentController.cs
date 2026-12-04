@@ -23,6 +23,10 @@ namespace MudAdmin.Modules.DocumentLibrary.Controllers;
 [ApiController]
 [Route("document")]
 [Authorize]
+// 文档中心是管理端/业务端/APP 三端共用的能力（frontend/packages/documents 同一套 URL 与类型）：
+// 缺省策略只放行 admin/pc，业务端与 APP 会被客户端域校验拒成 403「客户端域或设备类型不允许访问该接口」。
+// 具体数据范围与动作仍由 [RequirePermission] 与文档 ACL 决定，本特性只负责客户端入口放行。
+[ClientAccess("admin,biz", "pc,app")]
 public sealed class DocumentController(
     IMediator mediator,
     IHttpContextAccessor contextAccessor,

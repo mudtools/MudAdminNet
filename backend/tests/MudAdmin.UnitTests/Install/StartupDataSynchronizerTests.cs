@@ -37,7 +37,6 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         "CREATE TABLE IF NOT EXISTS sys_dept (parent_id INTEGER, dept_name TEXT, del_flag TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_form (form_code TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_form_version (form_id INTEGER, version INTEGER)",
-        "CREATE TABLE IF NOT EXISTS flow_start_scope (target_type INTEGER, target_id INTEGER, subject_type INTEGER, subject_id INTEGER)",
         "CREATE TABLE IF NOT EXISTS flow_form_data (instance_id TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_instance (active_business_key TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_token (instance_id INTEGER, join_group TEXT, branch_key TEXT)",
@@ -140,16 +139,10 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         var indexCount = await _fsql.Ado.ExecuteScalarAsync(
             "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_sys_bill_rule_code_del_flag'");
         Assert.Equal(1, Convert.ToInt32(indexCount, CultureInfo.InvariantCulture));
-        var scopeTableCount = await _fsql.Ado.ExecuteScalarAsync(
-            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_start_scope'");
-        Assert.Equal(1, Convert.ToInt32(scopeTableCount, CultureInfo.InvariantCulture));
-        var scopeIndexCount = await _fsql.Ado.ExecuteScalarAsync(
-            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_start_scope'");
-        Assert.Equal(1, Convert.ToInt32(scopeIndexCount, CultureInfo.InvariantCulture));
     }
 
     [Fact]
-    public async Task 自动同步关闭时不创建缺失表并安装既有索引但跳过范围索引()
+    public async Task 自动同步关闭时不创建缺失表但安装既有索引()
     {
         _freeSqlOptions.CurrentValue.Returns(new FreeSqlOptions
         {
@@ -169,12 +162,20 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         var existingIndexCount = await _fsql.Ado.ExecuteScalarAsync(
             "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_sys_user_user_name_del_flag'");
         Assert.Equal(1, Convert.ToInt32(existingIndexCount, CultureInfo.InvariantCulture));
-        var scopeTableCount = await _fsql.Ado.ExecuteScalarAsync(
-            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_start_scope'");
-        Assert.Equal(1, Convert.ToInt32(scopeTableCount, CultureInfo.InvariantCulture));
-        var scopeIndexCount = await _fsql.Ado.ExecuteScalarAsync(
-            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_start_scope'");
-        Assert.Equal(0, Convert.ToInt32(scopeIndexCount, CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// 发起范围已迁到 sys_resource_grant：遗留的 flow_start_scope 索引条目必须删除，
+    /// 否则每次安装/启动都会因为该表不存在刷一条带堆栈的告警（生产日志已出现）。
+    /// </summary>
+    [Fact]
+    public async Task 安装唯一索引不得再引用已下线的发起范围表()
+    {
+        var logger = new RecordingLogger<object>();
+
+        await UniqueIndexInstaller.InstallAsync(_fsql, logger, CancellationToken.None);
+
+        Assert.DoesNotContain(logger.Messages, message => message.Contains("flow_start_scope", StringComparison.Ordinal));
     }
 
     [Fact]

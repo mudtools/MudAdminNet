@@ -101,11 +101,10 @@ public sealed partial class StartupDataSynchronizer(
             fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
         }
 
-        // 既有业务唯一索引不依赖自动建表；仅范围表及其索引遵循 AutoSyncStructure 开关。
+        // 既有业务唯一索引不依赖自动建表：表缺失时单条索引失败只记日志，不阻断启动与种子补种。
         try
         {
-            await UniqueIndexInstaller.InstallAsync(fsql, logger, ct,
-                includeStartScopeIndex: currentFreeSqlOptions.AutoSyncStructure);
+            await UniqueIndexInstaller.InstallAsync(fsql, logger, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

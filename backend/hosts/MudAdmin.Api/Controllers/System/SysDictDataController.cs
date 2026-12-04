@@ -67,6 +67,8 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     /// </summary>
     [OperLog("字典数据", BusinessType.Query, Action = "查询字典数据", Target = "字典数据", TargetRouteKey = "dictType")]
     [HttpGet("type/{dictType}")]
+    // 字典选项是登录即可读的公共下拉数据（工作流表单、业务端表单共用），缺省策略只放行 admin/pc 会把业务端拒成 403
+    [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<IReadOnlyList<SysDictDataVo>>> DictType(string dictType, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetDictDataByTypeQuery(dictType), ct));
 
