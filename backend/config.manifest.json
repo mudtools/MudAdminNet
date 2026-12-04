@@ -123,10 +123,11 @@
         },
         {
           "section": "Observability",
-          "consumer": "ObservabilityOptions → OTel 装配",
+          "consumer": "ObservabilityOptions → OTel 装配（OtlpEndpoint 留空回退 OTEL_EXPORTER_OTLP_ENDPOINT）",
           "keys": [
             "ConsoleExporter",
-            "Enabled"
+            "Enabled",
+            "OtlpEndpoint"
           ]
         },
         {
@@ -144,9 +145,11 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions.Broadcast → RabbitMqBroadcastRouter / JobSchedulerBootstrap；SchedulingOptions → aiChatSessionClean",
+          "consumer": "SchedulingOptions：JobLogRetentionDays → JobLogCleanJob；InstanceRegistry → ConfigConsistencyValidator（Cluster 形态必须 Redis）与 JobSchedulerBootstrap；Broadcast → RabbitMqBroadcastRouter；OperLogRetentionDays/AiChatSessionRetentionDays → operLogClean/aiChatSessionClean",
           "keys": [
             "AiChatSessionRetentionDays",
+            "JobLogRetentionDays",
+            "InstanceRegistry",
             "Broadcast:ExchangeName",
             "Broadcast:HostName",
             "Broadcast:Password",
