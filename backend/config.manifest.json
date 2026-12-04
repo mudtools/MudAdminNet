@@ -7,7 +7,7 @@
       "entries": [
         {
           "section": "Ai",
-          "consumer": "AiOptions → AI 知识索引/召回与向量存储护栏（Api/JobWorker 共享）",
+          "consumer": "AiOptions → AI 知识索引/召回与向量存储护栏（Api/JobWorker 共享；Rag 子节为算法调优参数【内部调优】，运维仅需决策 VectorStore:Provider 与外部连接信息）",
           "keys": [
             "Rag:ChunkOverlapChars",
             "Rag:ChunkTargetChars",
@@ -58,7 +58,7 @@
         },
         {
           "section": "Outbox",
-          "consumer": "DomainEventOutboxOptions → Outbox 派发器",
+          "consumer": "【内部调优】DomainEventOutboxOptions → Outbox 派发器/中继（可靠性机制参数，无需运维决策）",
           "keys": [
             "BatchSize",
             "CleanupBatchSize",
@@ -78,7 +78,7 @@
         },
         {
           "section": "Encryption",
-          "consumer": "EncryptionOptions → EncryptorManager（Api/JobWorker 共享，密钥仅部署注入）",
+          "consumer": "EncryptionOptions → EncryptorManager（Api/JobWorker 共享，密钥仅部署注入；Algorithm/Encode 为字段级加密默认值，业务实体统一显式 Aes，运维无需调整【内部调优】）",
           "keys": [
             "Algorithm",
             "Enabled",
@@ -132,7 +132,7 @@
         },
         {
           "section": "Mqtt",
-          "consumer": "MqttOptions → MQTT 连接与订阅",
+          "consumer": "MqttOptions → MQTT 连接与订阅（Enabled/Host/Port 为运维决策项；KeepAlive/CleanStart/Reconnect/ConnectTimeout 为协议层参数【内部调优】）",
           "keys": [
             "CleanStart",
             "ConnectTimeoutSeconds",
@@ -164,7 +164,7 @@
         },
         {
           "section": "Logs",
-          "consumer": "OperLogOptions → OperLogMiddleware（操作日志采集策略）",
+          "consumer": "OperLogOptions → OperLogMiddleware（操作日志采集策略；Max*Chars 受 sys_oper_log 列宽 2000 硬约束，超限由启动自检拦截【内部调优】）",
           "keys": [
             "OperLog:CaptureResponse",
             "OperLog:MaxFailureResultChars",
@@ -226,7 +226,7 @@
         },
         {
           "section": "Xss",
-          "consumer": "XssOptions → XssMiddleware",
+          "consumer": "XssOptions → XssMiddleware（SanitizeQuery/SanitizeForm/SanitizeJsonBody 为管线内部开关【内部调优】，保持默认全开）",
           "keys": [
             "Enabled",
             "ExcludePaths",
@@ -320,7 +320,7 @@
         },
         {
           "section": "Captcha",
-          "consumer": "CaptchaOptions → CaptchaGenerator",
+          "consumer": "CaptchaOptions → CaptchaGenerator（渲染参数；Type=math 时仅 NumberLength 生效，CharLength 仅非 math 类型消费）",
           "keys": [
             "CharLength",
             "NumberLength",
@@ -337,7 +337,7 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap（管理端模式：ManageOnly=true 不创建触发器/不执行，与执行端同键语义相反；RAM 模式仍注册 JobDetail 供手动触发；UseAdoStore=true 时拓扑由执行端写入，本宿主不消费 Jobs）",
           "keys": [
             "InstanceId",
             "ManageOnly",
@@ -346,7 +346,7 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap（条件消费：仅 RAM 模式注册 JobDetail；AdoJobStore 模式下由执行端注册）",
           "dynamic": "Scheduling:Jobs"
         },
         {
@@ -433,7 +433,7 @@
         },
         {
           "section": "RateLimit",
-          "consumer": "RateLimitOptions → RateLimitMiddleware",
+          "consumer": "RateLimitOptions → RateLimitMiddleware（ScalePercent 为压测/应急旋钮，100=原样）",
           "keys": [
             "DefaultCount",
             "DefaultSeconds",
@@ -570,7 +570,7 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配（执行端模式：ManageOnly=false 创建触发器并参与广播，与 Api 同键语义相反；AdoProvider/TablePrefix/ThreadCount/EnableClustering 为 Quartz 内部参数【内部调优】）",
           "keys": [
             "AdoProvider",
             "ConnectionString",
@@ -584,7 +584,7 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap（执行端默认任务清单：Cron/Interval 解释时区取 Display:TimeZone）",
           "dynamic": "Scheduling:Jobs"
         },
         {

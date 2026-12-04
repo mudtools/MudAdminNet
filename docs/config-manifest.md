@@ -55,6 +55,8 @@
 5. 安装向导产物 `appsettings.Install.json` 不入清单（运行期生成，内容由向导模板约束）。
 6. 两宿主完全相同的嵌套块上移 `appsettings.Shared.json`（当前为 `Scheduling:Broadcast`），宿主只留差异键；
    `ConfigConsumptionArchitectureTests` 的嵌套共享节门禁会拦截再次复制。
+7. **评审降噪**：无需运维决策的内部调优参数（框架微调/应急旋钮/算法参数）在 `consumer` 中以 `【内部调优】` 标注，
+   或注明决策项与内部项的分界；配置评审时此类条目只需确认标注未过期，不必逐键审值。
 
 ## 已知取舍
 

@@ -207,8 +207,9 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   只有 `revoked`（登出/强踢/停用/改密/令牌过期）才走登出。登出会把令牌撤销广播给全部标签与节点，
   误用 `kicked` 登出会导致"多标签互相顶替 → 整账号掉线"。
 - 配置节 `Message`：`Enabled`（false=不连 Redis、不跑心跳、端口回落空实现、端点返回业务错误）、`HeartbeatIntervalSeconds`、
-  `Topic`、`MaxConnectionsPerUser`（0=不限，超限淘汰最早连接）、`RevalidateOnHeartbeat`/`RevalidateIntervalSeconds`
+  `MaxConnectionsPerUser`（0=不限，超限淘汰最早连接）、`RevalidateOnHeartbeat`/`RevalidateIntervalSeconds`
   （心跳期复验会话，覆盖广播丢失与令牌自然过期；复验异常不关连接）。
+  跨节点广播主题 `global:message` 是跨端硬契约（`SseSessionManager` 常量），不可配置。
 - 发布降级：主题未就绪或发布失败 → 本节点投递并记 Warning，异常不外抛（消息已落库，推送是旁路能力）。
 - 撤销链路：登出必须走 `IUserSessionManager.RevokeByTokenAsync`（撤销 + refresh 清理 + `session-revoked` 广播一次完成）。
 
