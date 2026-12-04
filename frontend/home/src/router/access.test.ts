@@ -98,6 +98,48 @@ describe('业务端动态菜单', () => {
     expect(router.hasRoute('task')).toBe(false);
   });
 
+  it('一级菜单内部跳转（外层 path 为 /）不产生以菜单 ID 为标题的假目录', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 后端 SysMenuPresentation.BuildRouters 对「一级 C 型菜单」输出 path="/" + meta 为空的外层，
+    // 真实页面在唯一子节点里。原样下发会让侧栏多一层标题为菜单 ID 的目录。
+    getRouters.mockResolvedValue([
+      {
+        children: [
+          {
+            component: 'ai/dialog/index',
+            domain: 'biz',
+            meta: { icon: 'lucide:bot', title: 'AI 对话' },
+            mobile: true,
+            name: 'Ai1761400000000000006',
+            path: 'ai',
+          },
+        ],
+        component: 'Layout',
+        domain: 'biz',
+        mobile: true,
+        name: '1761400000000000006',
+        path: '/',
+      },
+    ]);
+    const router = createTestRouter();
+
+    const result = await generateAccess({ router, routes: [] });
+
+    expect(router.resolve('/ai').name).toBe('Ai1761400000000000006');
+    expect(result.accessibleMenus).toHaveLength(1);
+    expect(result.accessibleMenus[0]).toMatchObject({
+      icon: 'lucide:bot',
+      name: 'AI 对话',
+      path: '/ai',
+    });
+    // 不再暴露以菜单 ID 为名的外层节点（假目录）
+    expect(JSON.stringify(result.accessibleMenus)).not.toContain(
+      '1761400000000000006',
+    );
+
+    removeGeneratedRoutes();
+  });
+
   it('请假发起页注册为隐藏静态路由且不回退到 404', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     getRouters.mockResolvedValue([]);
