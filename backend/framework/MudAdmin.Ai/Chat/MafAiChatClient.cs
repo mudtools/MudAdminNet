@@ -58,7 +58,10 @@ public sealed partial class MafAiChatClient(
     TimeProvider timeProvider,
     IOptionsMonitor<AiOptions> options,
     ILoggerFactory loggerFactory,
-    IKnowledgeRetriever? knowledgeRetriever = null) : IAiChatClient, IAiChatStreamClient
+    IKnowledgeRetriever? knowledgeRetriever = null,
+    IQueryCondenser? queryCondenser = null,
+    IQueryExpander? queryExpander = null,
+    IOptionsMonitor<AiRagOptions>? ragOptions = null) : IAiChatClient, IAiChatStreamClient
 {
     /// <summary>单条消息最大字符数（入参上限，防止超长内容直接打爆上游上下文）</summary>
     private const int MaxMessageChars = 8000;
@@ -473,7 +476,11 @@ public sealed partial class MafAiChatClient(
         string? noHitReply;
         if (previous is null)
         {
-            (knowledgeContext, citations, noHitReply) = await RetrieveKnowledgeAsync(publishedAgent, userContent, ct);
+            // F-21：改写所需的最近历史必须只读且不产生副作用（不写回、不重置上下文代际），
+            // 因此走 GetTurnsAsync 而非 FindContextAsync；开关关闭时连这次查询都不发。
+            var recentHistory = await LoadRecentTurnsForCondenseAsync(publishedAgent, userContent, sessionId, ct);
+            (knowledgeContext, citations, noHitReply) =
+                await RetrieveKnowledgeAsync(publishedAgent, userContent, recentHistory, model, ct);
         }
         else
         {
@@ -569,9 +576,96 @@ public sealed partial class MafAiChatClient(
             MaxOutputTokens = snapshot.Parameters.MaxOutputTokens ?? model.MaxOutputTokens
         };
 
+    /// <summary>
+    /// F-21 前置：只读最近 N 轮（按会话当前上下文代际），供多轮查询改写使用。
+    /// <para>
+    /// 只在"确实会检索 + 改写开关开启 + 改写器已注册"时才发这次查询，避免为纯聊天白付一次读库。
+    /// 读失败只告警并退化为无历史（改写器会直接返回原问题），不阻断对话。
+    /// </para>
+    /// </summary>
+    private async Task<IReadOnlyList<ConversationTurn>> LoadRecentTurnsForCondenseAsync(AiPublishedAgent agent,
+        string question, string sessionId, CancellationToken ct)
+    {
+        if (queryCondenser is null || ragOptions is null || !ragOptions.CurrentValue.QueryCondenseEnabled)
+        {
+            return [];
+        }
+
+        var recall = agent.Config.Knowledge;
+        if (agent.KnowledgeIds.Count == 0 || !recall.RecallEnabled || string.IsNullOrWhiteSpace(question))
+        {
+            return [];
+        }
+
+        var maxTurns = Math.Clamp(ragOptions.CurrentValue.QueryCondenseMaxHistoryTurns, 1, 10);
+        try
+        {
+            // GetTurnsAsync 只读、只取当前上下文代际、不写回；limit 为消息条数（一轮 = user + assistant）。
+            var result = await sessionStore.GetTurnsAsync(currentUser.UserId ?? 0, sessionId, null, maxTurns * 2, ct);
+            if (result.Turns.Count == 0)
+            {
+                return [];
+            }
+
+            return result.Turns
+                .Select(turn => new ConversationTurn(turn.Role, turn.Content))
+                .ToArray();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogRecentTurnsLoadFailed(_logger, ex, sessionId);
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// F-29 Multi-Query：按 <c>Ai:Rag:QueryExpandEnabled</c> 生成若干语义等价变体，交给检索侧做多向量召回。
+    /// <para>
+    /// 默认关闭；开关关闭、扩展器未注册、返回空或调用失败一律退化为 <c>null</c>（检索侧只跑原问题）。
+    /// 变体<b>不</b>进入 prompt，只影响召回面。
+    /// </para>
+    /// </summary>
+    private async Task<IReadOnlyList<string>?> ExpandQueriesAsync(AiModelDescriptor model, string question,
+        CancellationToken ct)
+    {
+        if (queryExpander is null || ragOptions is null || !ragOptions.CurrentValue.QueryExpandEnabled)
+        {
+            return null;
+        }
+
+        try
+        {
+            var expanded = await queryExpander.ExpandAsync(new QueryExpandRequest(
+                model, question, Math.Clamp(ragOptions.CurrentValue.QueryExpandMaxVariants, 1, 10)), ct);
+            if (expanded.Expanded && expanded.Queries.Count > 0)
+            {
+                AiKnowledgeMetrics.QueryExpandedCount.Add(1);
+                return expanded.Queries;
+            }
+
+            AiKnowledgeMetrics.QueryExpandFallbackCount.Add(1);
+            return null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AiKnowledgeMetrics.QueryExpandFallbackCount.Add(1);
+            Log.LogQueryExpandFailed(_logger, ex, model.ModelKey);
+            return null;
+        }
+    }
+
     private async Task<(IReadOnlyList<AiChatHistoryMessage> Context,
         IReadOnlyList<AiChatCitation> Citations, string? NoHitReply)> RetrieveKnowledgeAsync(
-        AiPublishedAgent agent, string? question, CancellationToken ct)
+        AiPublishedAgent agent, string? question, IReadOnlyList<ConversationTurn> recentHistory,
+        AiModelDescriptor model, CancellationToken ct)
     {
         var recall = agent.Config.Knowledge;
         if (agent.KnowledgeIds.Count == 0
@@ -587,6 +681,39 @@ public sealed partial class MafAiChatClient(
             return BuildNoHitResult(recall);
         }
 
+        // F-21：改写只替换检索问题，不进入 prompt（BuildTurnMessages 仍用用户原文）。
+        var retrievalQuestion = question;
+        if (queryCondenser is not null && recentHistory.Count > 0)
+        {
+            try
+            {
+                var condensed = await queryCondenser.CondenseAsync(new QueryCondenseRequest(
+                    model, question, recentHistory, ragOptions?.CurrentValue.QueryCondenseMaxOutputChars ?? 200), ct);
+                if (condensed.Condensed && !string.IsNullOrWhiteSpace(condensed.Query))
+                {
+                    retrievalQuestion = condensed.Query;
+                    AiKnowledgeMetrics.QueryCondensedCount.Add(1);
+                }
+                else
+                {
+                    AiKnowledgeMetrics.QueryCondenseFallbackCount.Add(1);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // 实现契约要求"绝不抛出"，这里再兜一层：任何异常都退化为原问题。
+                AiKnowledgeMetrics.QueryCondenseFallbackCount.Add(1);
+                Log.LogQueryCondenseFailed(_logger, ex, agent.AgentId);
+            }
+        }
+
+        // F-29：Multi-Query 扩展在对话侧生成（这里才有聊天模型），变体经请求传给检索侧做多向量召回。
+        var alternativeQueries = await ExpandQueriesAsync(model, retrievalQuestion, ct);
+
         AiKnowledgeRetrievalResult retrieved;
         try
         {
@@ -594,10 +721,11 @@ public sealed partial class MafAiChatClient(
                 currentUser.UserId ?? 0,
                 agent.AgentId,
                 agent.AgentVersionId,
-                question,
+                retrievalQuestion,
                 agent.KnowledgeIds,
                 recall,
-                agent.Config.Orchestration.MaxContextChars), ct);
+                agent.Config.Orchestration.MaxContextChars,
+                alternativeQueries), ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -955,6 +1083,15 @@ public sealed partial class MafAiChatClient(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 知识检索模块未启用（agentId={AgentId}, versionId={VersionId}）")]
         public static partial void LogKnowledgeRetrievalUnavailable(ILogger logger, long agentId, long versionId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "读取多轮改写所需的最近会话轮次失败（sessionId={SessionId}），本次按无历史处理")]
+        public static partial void LogRecentTurnsLoadFailed(ILogger logger, Exception exception, string sessionId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "多轮查询改写调用失败（agentId={AgentId}），本次按原问题检索")]
+        public static partial void LogQueryCondenseFailed(ILogger logger, Exception exception, long agentId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Multi-Query 扩展调用失败（modelKey={ModelKey}），本次按单查询检索")]
+        public static partial void LogQueryExpandFailed(ILogger logger, Exception exception, string? modelKey);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "写入 AI 用量记录失败（sessionId={SessionId}, modelKey={ModelKey}）")]
         public static partial void LogUsageRecordFailed(ILogger logger, Exception exception, string? sessionId, string? modelKey);

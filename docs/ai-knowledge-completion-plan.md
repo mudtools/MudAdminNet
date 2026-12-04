@@ -318,6 +318,7 @@ pnpm --dir frontend lint
 | Rerank 调用审计明细 | 已计入每日配额（`IAiQuotaReserver`），但未单独写 `sys_ai_usage` 行 | 如需按租户/模型出报表，复用用量存储补一类记录 |
 | 内置只读工具叠加数据范围 | `AiBusinessToolService` 的部门/用户枚举属于 AI 工具治理，不在知识库模块 | 按 `ai-dialog-multiclient-enhancement-plan.md` D3 继续加固 |
 | 知识库批量授权/继承可视化增强 | 现有编辑器已能完成单资源授权与继承只读展示 | 视运营反馈再迭代 |
+| 分段预览 / 检索调试 | 本轮未做（属增强而非收口） | **已由 [`ai-knowledge-base-enhancement-plan.md`](./ai-knowledge-base-enhancement-plan.md) 的 F-22 承接并实施**（分段查看端点 + 召回过程 Trace + 前端抽屉/开关） |
 
 ## 6. 变更清单
 

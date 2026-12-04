@@ -1,13 +1,14 @@
-using System.Text;
-
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
 /// 递归多级分块：按中英文分隔符（段落→换行→句号→空格）逐级回退，贪心打包；无分隔符时按长度
-/// 硬切并用 <see cref="RuneBoundary"/> 避免切碎代理对。移植自 RAG.NET
-/// <c>RecursiveChunkingStrategy</c>，分隔符集改为中英文、改为同步返回并记录全文内位置。
+/// 硬切并用 <see cref="RuneBoundary"/> 避免切碎代理对。分隔符集改为中英文、改为同步返回并记录全文内位置。
+/// <para>
+/// 本实现全程携带 <see cref="TextSpan"/> 而非裸字符串：切分、贪心打包与空白收紧都在区间上完成，
+/// 因此坐标天然精确（含重复段落也不会错位），无需再用 <c>IndexOf</c> 反查。
+/// </para>
 /// </summary>
 public sealed class RecursiveChunkingStrategy : IChunkingStrategy
 {
@@ -25,171 +26,202 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
         var maxSize = Math.Max(1, options.TargetChars);
         var overlap = Math.Clamp(options.OverlapChars, 0, maxSize - 1);
 
-        var sourceText = text;
         var chunks = new List<TextChunk>();
-        var chunkIndex = 0;
-        var cursor = 0;
-        string? previousChunkText = null;
-
-        foreach (var segment in SplitRecursively(sourceText, maxSize, 0))
+        var previousStart = -1;
+        var previousEnd = -1;
+        foreach (var span in SplitRecursively(text, 0, text.Length, maxSize, 0))
         {
-            var startPosition = FindChunkStart(sourceText, segment, cursor);
-            var endPosition = startPosition + segment.Length;
-
-            string chunkText;
-            if (overlap > 0 && previousChunkText is not null)
+            if (span.IsEmpty)
             {
-                var overlapLength = Math.Min(overlap, previousChunkText.Length);
-                // 重叠从尾部回数，可能落在代理对中间；向前对齐保证字符完整。
-                var overlapStart = RuneBoundary.AtOrBefore(previousChunkText, previousChunkText.Length - overlapLength);
-                chunkText = previousChunkText[overlapStart..] + segment;
-            }
-            else
-            {
-                chunkText = segment;
+                continue;
             }
 
+            var prefix = string.Empty;
+            if (overlap > 0 && previousEnd > 0)
+            {
+                // 重叠取上一块正文的尾部；可能落在代理对中间，向前对齐保证字符完整。
+                var overlapLength = Math.Min(overlap, previousEnd - previousStart);
+                var overlapStart = RuneBoundary.AtOrBefore(text, previousEnd - overlapLength);
+                if (overlapStart < previousStart)
+                {
+                    overlapStart = previousStart;
+                }
+
+                prefix = text[overlapStart..previousEnd];
+            }
+
+            var body = text[span.Start..span.End];
             chunks.Add(new TextChunk
             {
-                Text = chunkText,
-                ChunkIndex = chunkIndex++,
-                StartPosition = startPosition,
-                EndPosition = endPosition
+                Text = prefix.Length == 0 ? body : prefix + body,
+                PrefixText = prefix,
+                ChunkIndex = chunks.Count,
+                StartPosition = span.Start,
+                EndPosition = span.End
             });
 
-            cursor = endPosition;
-            previousChunkText = segment;
+            previousStart = span.Start;
+            previousEnd = span.End;
+        }
+
+        if (chunks.Count == 0)
+        {
+            throw new DomainException("文档未包含可索引文本");
         }
 
         return chunks;
     }
 
-    private static int FindChunkStart(string sourceText, string text, int cursor)
+    private static IEnumerable<TextSpan> SplitRecursively(string source, int start, int end, int maxSize,
+        int separatorIndex)
     {
-        var pos = sourceText.IndexOf(text, cursor, StringComparison.Ordinal);
-        if (pos < 0)
+        if (end - start <= maxSize)
         {
-            throw new InvalidOperationException(
-                $"分块文本（{text.Length} 字符）在偏移 {cursor} 之后的原文中未找到；块必须是原文的精确子串。");
-        }
+            var trimmed = TextSpans.Trim(source, start, end);
+            if (!trimmed.IsEmpty)
+            {
+                yield return trimmed;
+            }
 
-        return pos;
-    }
-
-    private static IEnumerable<string> SplitRecursively(string text, int maxSize, int separatorIndex)
-    {
-        if (text.Length <= maxSize)
-        {
-            return YieldTrimmed(text);
+            yield break;
         }
 
         if (separatorIndex >= Separators.Length)
         {
-            return HardSplitCore(text, maxSize);
+            foreach (var span in HardSplit(source, start, end, maxSize))
+            {
+                yield return span;
+            }
+
+            yield break;
         }
 
-        var parts = text.Split(Separators[separatorIndex]);
-        if (parts.Length <= 1)
+        var parts = SplitBySeparator(source, start, end, Separators[separatorIndex]);
+        if (parts.Count <= 1)
         {
-            return SplitRecursively(text, maxSize, separatorIndex + 1);
+            foreach (var span in SplitRecursively(source, start, end, maxSize, separatorIndex + 1))
+            {
+                yield return span;
+            }
+
+            yield break;
         }
 
-        return SplitParts(parts, maxSize, separatorIndex);
+        foreach (var span in SplitParts(source, parts, maxSize, separatorIndex))
+        {
+            yield return span;
+        }
     }
 
-    private static IEnumerable<string> SplitParts(string[] parts, int maxSize, int separatorIndex)
+    /// <summary>按分隔符切分并保留每个片段的精确区间（片段之间恰好是一个分隔符）。</summary>
+    private static List<TextSpan> SplitBySeparator(string source, int start, int end, string separator)
     {
-        var separator = Separators[separatorIndex];
-        var pending = new List<string>();
+        var parts = new List<TextSpan>();
+        var cursor = start;
+        while (true)
+        {
+            var index = source.IndexOf(separator, cursor, end - cursor, StringComparison.Ordinal);
+            if (index < 0)
+            {
+                parts.Add(new TextSpan(cursor, end));
+                return parts;
+            }
 
+            parts.Add(new TextSpan(cursor, index));
+            cursor = index + separator.Length;
+        }
+    }
+
+    /// <summary>
+    /// 贪心打包：相邻片段之间恰好是一个分隔符，因此"缓冲区 + 分隔符 + 下一片段"的长度
+    /// 等价于 <c>next.End - bufferStart</c>，直接用区间算长度即可，不做字符串拼接。
+    /// </summary>
+    private static IEnumerable<TextSpan> SplitParts(string source, List<TextSpan> parts, int maxSize,
+        int separatorIndex)
+    {
+        var bufferStart = -1;
+        var bufferEnd = -1;
         foreach (var part in parts)
         {
             if (part.Length <= maxSize)
             {
-                pending.Add(part);
+                if (bufferStart < 0)
+                {
+                    bufferStart = part.Start;
+                    bufferEnd = part.End;
+                }
+                else if (part.End - bufferStart <= maxSize)
+                {
+                    bufferEnd = part.End;
+                }
+                else
+                {
+                    foreach (var flushed in Flush(source, bufferStart, bufferEnd))
+                    {
+                        yield return flushed;
+                    }
+
+                    bufferStart = part.Start;
+                    bufferEnd = part.End;
+                }
+
                 continue;
             }
 
-            foreach (var packed in Pack(pending, separator, maxSize))
+            foreach (var flushed in Flush(source, bufferStart, bufferEnd))
             {
-                yield return packed;
+                yield return flushed;
             }
 
-            pending.Clear();
+            bufferStart = -1;
+            bufferEnd = -1;
 
-            foreach (var sub in SplitRecursively(part, maxSize, separatorIndex + 1))
+            foreach (var sub in SplitRecursively(source, part.Start, part.End, maxSize, separatorIndex + 1))
             {
                 yield return sub;
             }
         }
 
-        foreach (var packed in Pack(pending, separator, maxSize))
+        foreach (var flushed in Flush(source, bufferStart, bufferEnd))
         {
-            yield return packed;
+            yield return flushed;
         }
     }
 
-    private static IEnumerable<string> Pack(List<string> parts, string separator, int maxSize)
+    private static IEnumerable<TextSpan> Flush(string source, int start, int end)
     {
-        if (parts.Count == 0)
+        if (start < 0)
         {
             yield break;
         }
 
-        var buffer = new StringBuilder(parts[0]);
-        for (var i = 1; i < parts.Count; i++)
-        {
-            if (buffer.Length + separator.Length + parts[i].Length <= maxSize)
-            {
-                buffer.Append(separator).Append(parts[i]);
-                continue;
-            }
-
-            var flushed = buffer.ToString().Trim();
-            if (flushed.Length > 0)
-            {
-                yield return flushed;
-            }
-
-            buffer.Clear().Append(parts[i]);
-        }
-
-        var last = buffer.ToString().Trim();
-        if (last.Length > 0)
-        {
-            yield return last;
-        }
-    }
-
-    private static IEnumerable<string> HardSplitCore(string text, int maxSize)
-    {
-        var start = 0;
-        while (start < text.Length)
-        {
-            var end = RuneBoundary.AtOrBefore(text, Math.Min(start + maxSize, text.Length));
-
-            // 仅当单字符宽度超过 maxSize 时可达；整字输出而非切碎。
-            if (end <= start)
-            {
-                end = Math.Min(start + 2, text.Length);
-            }
-
-            var segment = text[start..end].Trim();
-            if (segment.Length > 0)
-            {
-                yield return segment;
-            }
-
-            start = end;
-        }
-    }
-
-    private static IEnumerable<string> YieldTrimmed(string text)
-    {
-        var trimmed = text.Trim();
-        if (trimmed.Length > 0)
+        var trimmed = TextSpans.Trim(source, start, end);
+        if (!trimmed.IsEmpty)
         {
             yield return trimmed;
+        }
+    }
+
+    private static IEnumerable<TextSpan> HardSplit(string source, int start, int end, int maxSize)
+    {
+        var cursor = start;
+        while (cursor < end)
+        {
+            var next = RuneBoundary.AtOrBefore(source, Math.Min(cursor + maxSize, end));
+
+            // 仅当单字符宽度超过 maxSize 时可达；整字输出而非切碎。
+            if (next <= cursor)
+            {
+                next = Math.Min(cursor + 2, end);
+            }
+
+            var trimmed = TextSpans.Trim(source, cursor, next);
+            if (!trimmed.IsEmpty)
+            {
+                yield return trimmed;
+            }
+
+            cursor = next;
         }
     }
 }

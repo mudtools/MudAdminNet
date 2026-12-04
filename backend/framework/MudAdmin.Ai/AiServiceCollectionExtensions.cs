@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Ai;
+using MudAdmin.Ai.Caching;
 using MudAdmin.Ai.Reranking;
+using MudAdmin.Ai.Retrieval;
 using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
@@ -48,6 +50,10 @@ public static class AiServiceCollectionExtensions
         services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
         // E-5 上下文摘要器（内部调用：不走配额、不写用量）
         services.AddScoped<IAiContextSummarizer, AiContextSummarizer>();
+        // F-21 多轮查询改写（内部调用：只替换检索问题，不进 prompt；失败一律降级为原问题）
+        services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
+        // F-29 Multi-Query 扩展（默认关闭；失败降级为单查询）
+        services.AddScoped<IQueryExpander, LlmQueryExpander>();
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享同一用户会话历史与配额）
         services.AddScoped<MafAiChatClient>();
         services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<MafAiChatClient>());
@@ -68,6 +74,9 @@ public static class AiServiceCollectionExtensions
     {
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
+        // F-28 Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；
+        // 读失败按未命中、写失败仅告警，都不阻断主链路。未注册 ICacheStore 的宿主自动退化为无缓存。
+        services.AddScoped<IEmbeddingCache, DistributedEmbeddingCache>();
         // 知识检索结果重排（Rerank 类型模型，或本地 ONNX 约定键）；未配置或调用失败时由检索器降级为原顺序
         services.AddHttpClient(OpenAiRerankClient.HttpClientName);
         services.AddSingleton<OnnxRerankClient>();

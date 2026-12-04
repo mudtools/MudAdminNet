@@ -17,4 +17,16 @@ public sealed record ChunkingOptions
 
     /// <summary>tokenizer 模型名（决定编码表）。</summary>
     public string TokenizerModel { get; init; } = "gpt-4";
+
+    /// <summary>语义分块断点分位（0~1）：相邻句相似度低于该分位处切块；越小块越大。</summary>
+    public double BreakpointPercentile { get; init; } = 0.25;
+
+    /// <summary>语义分块是否强制在 section 边界断块（避免跨章节合并）。</summary>
+    public bool CrossSectionBreak { get; init; } = true;
+
+    /// <summary>
+    /// 语义分块所需的预计算句向量（区间为全文坐标）；缺省时语义策略退化为递归分块并记 Warning。
+    /// <para>由索引器先算句向量再回传，避免策略内部依赖 embedding 客户端。</para>
+    /// </summary>
+    public IReadOnlyList<SentenceVector>? SentenceVectors { get; init; }
 }

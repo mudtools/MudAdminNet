@@ -49,7 +49,7 @@ public sealed partial class AiKnowledgeRepository(
         AggregateEvents.MarkSaved(entity);
     }
 
-    public async Task<bool> UpdateAsync(AiKnowledgeRow entity, bool embeddingModelChanged, DateTime nowUtc,
+    public async Task<bool> UpdateAsync(AiKnowledgeRow entity, bool requiresReindex, DateTime nowUtc,
         CancellationToken ct = default)
     {
         if (!await IsVisibleAsync(entity.Id, ct))
@@ -62,6 +62,8 @@ public sealed partial class AiKnowledgeRepository(
             .Set(a => a.Description, entity.Description)
             .Set(a => a.EmbeddingModelKey, entity.EmbeddingModelKey)
             .Set(a => a.Status, entity.Status)
+            .Set(a => a.ChunkTargetChars, entity.ChunkTargetChars)
+            .Set(a => a.ChunkOverlapChars, entity.ChunkOverlapChars)
             .Set(a => a.Version, currentVersion + 1)
             .Set(a => a.UpdateTime, nowUtc)
             .Where(a => a.Id == entity.Id && a.Version == currentVersion)
@@ -70,7 +72,7 @@ public sealed partial class AiKnowledgeRepository(
         {
             return false;
         }
-        if (embeddingModelChanged)
+        if (requiresReindex)
         {
             await fsql.Update<AiKnowledgeDocument>()
                 .Set(a => a.Status, AiKnowledgeDocumentStatus.Pending)
@@ -176,7 +178,7 @@ public sealed partial class AiKnowledgeRepository(
             .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeCitationRow(
                 chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.ChunkNo, chunk.Content,
                 document.FileName, knowledge.Name, chunk.TokenCount, chunk.StartPosition, chunk.EndPosition,
-                chunk.Heading, chunk.Page, chunk.ParentContent), ct);
+                chunk.Heading, chunk.Page, chunk.ParentContent, chunk.PrefixText), ct);
     }
 
     public async Task<IReadOnlyDictionary<long, ReadOnlyMemory<float>>> ListChunkVectorsAsync(

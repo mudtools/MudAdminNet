@@ -312,6 +312,48 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:HybridSearchMode 仅支持 Auto、Like、SqliteFts、PostgresTrigram"));
         }
+        // 10.2) AI 知识库新增护栏（F-21/F-27/F-28/F-29 与 F-25 收窄）：越界值等于静默关闭能力
+        if (rag.GetValue("QueryCondenseMaxHistoryTurns", ragDefaults.QueryCondenseMaxHistoryTurns) is < 1 or > 10)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:QueryCondenseMaxHistoryTurns 必须在 1~10 之间（多轮改写回看的历史轮次数）"));
+        }
+        if (rag.GetValue("QueryCondenseMaxOutputChars", ragDefaults.QueryCondenseMaxOutputChars) is < 16 or > 2000)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:QueryCondenseMaxOutputChars 必须在 16~2000 之间（改写结果过长会挤占检索预算）"));
+        }
+        if (rag.GetValue("QueryCondenseTimeoutSeconds", ragDefaults.QueryCondenseTimeoutSeconds) <= 0
+            || rag.GetValue("QueryExpandTimeoutSeconds", ragDefaults.QueryExpandTimeoutSeconds) <= 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:QueryCondenseTimeoutSeconds 与 QueryExpandTimeoutSeconds 必须为正数"));
+        }
+        if (rag.GetValue("QueryExpandMaxVariants", ragDefaults.QueryExpandMaxVariants) is < 1 or > 10)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:QueryExpandMaxVariants 必须在 1~10 之间（每个变体都要额外走一次检索）"));
+        }
+        if (rag.GetValue("EmbeddingCacheTtlSeconds", ragDefaults.EmbeddingCacheTtlSeconds) <= 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EmbeddingCacheTtlSeconds 必须为正数"));
+        }
+        if (rag.GetValue("VectorSyncMaxRetries", ragDefaults.VectorSyncMaxRetries) is < 0 or > 5)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:VectorSyncMaxRetries 必须在 0~5 之间（0 表示不重试）"));
+        }
+        if (rag.GetValue("VectorSyncRetryBaseMs", ragDefaults.VectorSyncRetryBaseMs) is < 1 or > 60000)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:VectorSyncRetryBaseMs 必须在 1~60000 之间（指数退避基数）"));
+        }
+        if (vectorOptions.BuiltInMaxChunks < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:VectorStore:BuiltInMaxChunks 不能为负数（0 表示不限制）"));
+        }
         if (rag.GetValue("OnnxRerankEnabled", ragDefaults.OnnxRerankEnabled))
         {
             if (string.IsNullOrWhiteSpace(rag.GetValue("OnnxRerankModelKey", ragDefaults.OnnxRerankModelKey)))

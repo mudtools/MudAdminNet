@@ -26,7 +26,8 @@ public sealed partial class AiKnowledgeIndexer(
     KnowledgeChunker chunker,
     IOptions<AiRagOptions> ragOptions,
     IOptions<AiVectorStoreOptions> vectorOptions,
-    ILogger<AiKnowledgeIndexer> logger)
+    ILogger<AiKnowledgeIndexer> logger,
+    IEmbeddingCache? embeddingCache = null)
 {
     public async Task<bool> IndexAsync(long documentId, CancellationToken ct = default)
     {
@@ -67,31 +68,33 @@ public sealed partial class AiKnowledgeIndexer(
                 throw new ServiceException(extracted.Error ?? "知识文档无法抽取有效文本");
             }
             var batchSize = Math.Clamp(limits.IndexBatchSize, 1, 100);
-            IReadOnlyList<Chunking.TextChunk> textChunks;
-            if (chunker.UsesSemanticStrategy)
+            // 知识库级数值覆盖；未配置时两个字段均为 null，等价于全用全局值。
+            var sizing = new ChunkSizingOverride(knowledge.ChunkTargetChars, knowledge.ChunkOverlapChars);
+            IReadOnlyList<SentenceVector>? sentenceVectors = null;
+            if (chunker.RequiresSentenceEmbeddings)
             {
-                // 语义分块：先对句子取向量（用于断点判定），再按相邻相似度分位切块；
+                // 语义分块：先对句子取向量（用于断点判定），再交给策略分组；
                 // 代价是句子与块各 embedding 一次，仅在该策略显式开启时发生。
-                var sentences = chunker.SplitSentences(extracted.Text);
-                var sentenceVectors = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
+                var sentences = chunker.SplitSentences(extracted.Text, sizing);
+                var sentenceEmbeddings = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
                     sentences.Select(sentence => sentence.Text).ToArray(), batchSize, ct);
-                textChunks = chunker.GroupSemantic(sentences, sentenceVectors);
-            }
-            else
-            {
-                textChunks = chunker.ChunkForIndex(extracted.Sections, extracted.Text);
+                sentenceVectors = sentences
+                    .Select((sentence, index) => new SentenceVector(sentence, sentenceEmbeddings[index]))
+                    .ToArray();
             }
 
+            var textChunks = chunker.ChunkForIndex(extracted.Sections, extracted.Text, sentenceVectors, sizing);
             var texts = textChunks.Select(chunk => chunk.Text).ToArray();
             var vectors = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey, texts, batchSize, ct);
             var chunks = textChunks.Select((chunk, index) =>
             {
-                // 上下文预算按“实际送入模型的文本”计量：父子分块喂的是父块正文，
+                // 上下文预算按”实际送入模型的文本”计量：父子分块喂的是父块正文，
                 // 若只算子块 token 会低估约 parent/child 倍，导致 MaxContextTokens 失效。
                 var contextText = string.IsNullOrEmpty(chunk.ParentText) ? chunk.Text : chunk.ParentText!;
                 return new AiKnowledgeIndexChunk(index + 1, chunk.Text,
                     KnowledgeTokenizer.Count(limits.ChunkTokenizerModel, contextText), vectors[index],
-                    chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentText);
+                    chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentText,
+                    chunk.PrefixText);
             }).ToArray();
             var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
             var target = new AiVectorTargetSnapshot(idGenerator.NextId(), knowledge.Id, lease.DocumentId,
@@ -99,6 +102,16 @@ public sealed partial class AiKnowledgeIndexer(
                 model.Dimension.Value, knowledge.EmbeddingModelKey);
             if (string.Equals(target.Provider, AiVectorStoreOptions.BuiltIn, StringComparison.OrdinalIgnoreCase))
             {
+                // BuiltIn 是进程内余弦兜底，分段数超限时索引直接失败并给出切换指引，
+                // 而不是”索引成功、检索超时”。
+                var maxChunks = vectorOptions.Value.BuiltInMaxChunks;
+                if (maxChunks > 0 && chunks.Length > maxChunks)
+                {
+                    throw new ServiceException(
+                        $"内置向量存储仅支持不超过 {maxChunks} 分段的知识库（当前 {chunks.Length}），" +
+                        "请切换 PgVector/Qdrant 或拆分知识库");
+                }
+
                 return await mediator.Send(new CompleteAiKnowledgeDocumentCommand(lease, chunks, target), ct);
             }
             await mediator.Send(new PrepareExternalAiKnowledgeDocumentCommand(lease, chunks, target), ct);
@@ -114,29 +127,109 @@ public sealed partial class AiKnowledgeIndexer(
         }
         catch (Exception ex)
         {
-            var message = ex is ServiceException ? ex.Message : "知识文档索引失败，请检查文件、模型或向量存储";
+            // 领域/业务异常自带可读中文文案（如分块数值非法、文档无可索引文本），
+            // 直接透出到文档 LastError，运维在列表里就能定位；其余一律收敛为通用文案，避免泄露内部细节。
+            var message = ex is ServiceException or DomainException
+                ? ex.Message
+                : "知识文档索引失败，请检查文件、模型或向量存储";
             await mediator.Send(new FailAiKnowledgeDocumentCommand(lease, message), ct);
             Log.IndexFailed(logger, lease.DocumentId, lease.Generation, ex);
             return false;
         }
     }
 
-    /// <summary>按批次把文本向量化并校验数量/维度。</summary>
+    /// <summary>
+    /// 按批次把文本向量化并校验数量/维度。
+    /// <para>
+    /// 先查 <see cref="IEmbeddingCache"/>，命中且维度一致的直接复用，只把未命中的送去 embedding，
+    /// 成功后回填缓存。缓存读取异常按未命中处理、写入异常只告警，都不影响索引结果；
+    /// embedding 本身的返回校验保持原有语义（不一致即 <see cref="ServiceException"/>）。
+    /// </para>
+    /// </summary>
     private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedTextsAsync(AiModelCatalogItem model,
         string modelKey, IReadOnlyList<string> texts, int batchSize, CancellationToken ct)
     {
-        var vectors = new List<ReadOnlyMemory<float>>(texts.Count);
-        for (var offset = 0; offset < texts.Count; offset += batchSize)
+        var dimension = model.Dimension!.Value;
+        var vectors = new ReadOnlyMemory<float>[texts.Count];
+        var pending = new List<int>(texts.Count);
+        if (embeddingCache is null)
         {
-            var batch = texts.Skip(offset).Take(batchSize).ToArray();
+            for (var i = 0; i < texts.Count; i++)
+            {
+                pending.Add(i);
+            }
+        }
+        else
+        {
+            IReadOnlyDictionary<string, ReadOnlyMemory<float>> cached;
+            try
+            {
+                cached = await embeddingCache.GetManyAsync(modelKey, texts, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.EmbeddingCacheReadFailed(logger, modelKey, ex);
+                cached = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
+            }
+
+            for (var i = 0; i < texts.Count; i++)
+            {
+                // 维度不符的缓存项一律作废（更换 embedding 模型后旧向量不可复用）。
+                if (cached.TryGetValue(texts[i], out var vector) && vector.Length == dimension)
+                {
+                    vectors[i] = vector;
+                }
+                else
+                {
+                    pending.Add(i);
+                }
+            }
+        }
+
+        if (pending.Count == 0)
+        {
+            return vectors;
+        }
+
+        var fresh = new Dictionary<string, ReadOnlyMemory<float>>(pending.Count, StringComparer.Ordinal);
+        for (var offset = 0; offset < pending.Count; offset += batchSize)
+        {
+            var batchIndexes = pending.Skip(offset).Take(batchSize).ToArray();
+            var batch = batchIndexes.Select(index => texts[index]).ToArray();
             var embedded = await embeddingClient.EmbedAsync(modelKey, batch, ct);
             if (embedded.Dimension != model.Dimension || embedded.Vectors.Count != batch.Length
                 || embedded.Vectors.Any(vector => vector.Length != model.Dimension))
             {
                 throw new ServiceException("Embedding 返回数量或维度与模型配置不一致");
             }
-            vectors.AddRange(embedded.Vectors);
+
+            for (var k = 0; k < batchIndexes.Length; k++)
+            {
+                vectors[batchIndexes[k]] = embedded.Vectors[k];
+                fresh[batch[k]] = embedded.Vectors[k];
+            }
         }
+
+        if (embeddingCache is not null)
+        {
+            try
+            {
+                await embeddingCache.SetManyAsync(modelKey, fresh, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.EmbeddingCacheWriteFailed(logger, modelKey, ex);
+            }
+        }
+
         return vectors;
     }
 
@@ -144,5 +237,11 @@ public sealed partial class AiKnowledgeIndexer(
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "知识文档索引失败：documentId={DocumentId} generation={Generation}")]
         public static partial void IndexFailed(ILogger logger, long documentId, int generation, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "Embedding 缓存 {ModelKey} 读取失败，已按未命中处理")]
+        public static partial void EmbeddingCacheReadFailed(ILogger logger, string? modelKey, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "Embedding 缓存 {ModelKey} 写入失败，不影响本次索引")]
+        public static partial void EmbeddingCacheWriteFailed(ILogger logger, string? modelKey, Exception exception);
     }
 }

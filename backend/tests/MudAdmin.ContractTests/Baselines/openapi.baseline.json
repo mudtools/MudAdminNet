@@ -707,6 +707,21 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/{id}/documents/{documentId}/chunks": {
+      "parameters": [
+        "path:documentId",
+        "path:id",
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}/documents/{documentId}/content": {
       "parameters": [
         "path:documentId",
@@ -6093,7 +6108,9 @@
     "AiKnowledgeBo": {
       "name": "string",
       "description": "string?",
-      "embeddingModelKey": "string"
+      "embeddingModelKey": "string",
+      "chunkTargetChars": "union(integer|string)?",
+      "chunkOverlapChars": "union(integer|string)?"
     },
     "AiKnowledgeCatalogDetailVo": {
       "id": "any",
@@ -6106,6 +6123,18 @@
       "canRead": "boolean",
       "updateTime": "any"
     },
+    "AiKnowledgeCatalogDocumentVo": {
+      "id": "any",
+      "knowledgeId": "any",
+      "fileName": "string",
+      "contentType": "string?",
+      "fileSize": "any",
+      "status": "string",
+      "vectorSyncStatus": "string",
+      "chunkCount": "union(integer|string)",
+      "indexedAt": "any",
+      "createTime": "any"
+    },
     "AiKnowledgeCatalogItemVo": {
       "id": "any",
       "name": "string",
@@ -6114,6 +6143,22 @@
       "readyDocumentCount": "union(integer|string)",
       "canRead": "boolean",
       "updateTime": "any"
+    },
+    "AiKnowledgeChunkVo": {
+      "id": "any",
+      "documentId": "any",
+      "chunkNo": "union(integer|string)",
+      "indexGeneration": "union(integer|string)",
+      "content": "string",
+      "prefixText": "string",
+      "startPosition": "union(integer|string)",
+      "endPosition": "union(integer|string)",
+      "heading": "string?",
+      "page": "union(integer|string)?",
+      "tokenCount": "union(integer|string)",
+      "parentContent": "string?",
+      "hasVector": "boolean",
+      "vectorTargetId": "any"
     },
     "AiKnowledgeDocumentVo": {
       "id": "any",
@@ -6151,7 +6196,13 @@
       "query": "string",
       "topK": "union(integer|string)",
       "threshold": "union(number|string)",
-      "rerankModelKey": "string?"
+      "rerankModelKey": "string?",
+      "includeTrace": "boolean"
+    },
+    "AiKnowledgePreviewChannel": {
+      "channel": "string",
+      "hitCount": "union(integer|string)",
+      "fallbackReason": "string?"
     },
     "AiKnowledgePreviewItem": {
       "knowledgeId": "any",
@@ -6161,11 +6212,26 @@
       "chunkId": "any",
       "chunkNo": "union(integer|string)",
       "snippet": "string",
-      "score": "union(number|string)"
+      "score": "union(number|string)",
+      "startPosition": "union(integer|string)",
+      "endPosition": "union(integer|string)",
+      "heading": "string?",
+      "page": "union(integer|string)?"
+    },
+    "AiKnowledgePreviewStage": {
+      "stage": "string",
+      "before": "union(integer|string)",
+      "after": "union(integer|string)",
+      "note": "string?"
+    },
+    "AiKnowledgePreviewTrace": {
+      "channels": "array<$ref:AiKnowledgePreviewChannel>",
+      "stages": "array<$ref:AiKnowledgePreviewStage>"
     },
     "AiKnowledgePreviewVo": {
       "items": "array<$ref:AiKnowledgePreviewItem>",
-      "elapsedMilliseconds": "any"
+      "elapsedMilliseconds": "any",
+      "trace": "oneOf($ref:AiKnowledgePreviewTrace|null)"
     },
     "AiKnowledgeStatusBo": {
       "version": "union(integer|string)",
@@ -6176,7 +6242,9 @@
       "version": "union(integer|string)",
       "name": "string",
       "description": "string?",
-      "embeddingModelKey": "string"
+      "embeddingModelKey": "string",
+      "chunkTargetChars": "union(integer|string)?",
+      "chunkOverlapChars": "union(integer|string)?"
     },
     "AiKnowledgeVo": {
       "id": "any",
@@ -6187,6 +6255,8 @@
       "embeddingDimension": "union(integer|string)",
       "status": "string",
       "ownerId": "any",
+      "ownerName": "string",
+      "deptName": "string",
       "documentCount": "union(integer|string)",
       "readyDocumentCount": "union(integer|string)",
       "failedDocumentCount": "union(integer|string)",
@@ -6201,6 +6271,8 @@
       "canRead": "boolean",
       "canEditDocuments": "boolean",
       "canManage": "boolean",
+      "chunkTargetChars": "union(integer|string)?",
+      "chunkOverlapChars": "union(integer|string)?",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -7728,6 +7800,10 @@
       "fileId": "string?",
       "flowCopyList": "array<$ref:FlowCopyUserBo>?"
     },
+    "PageResultOfAiKnowledgeChunkVo": {
+      "total": "any",
+      "rows": "array<$ref:AiKnowledgeChunkVo>?"
+    },
     "PageResultOfAiKnowledgeVo": {
       "total": "any",
       "rows": "array<$ref:AiKnowledgeVo>?"
@@ -8265,6 +8341,12 @@
       "data": "array<$ref:AiAgentVersionReference>?",
       "errorCode": "string?"
     },
+    "ROfIReadOnlyListOfAiKnowledgeCatalogDocumentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiKnowledgeCatalogDocumentVo>?",
+      "errorCode": "string?"
+    },
     "ROfIReadOnlyListOfAiKnowledgeCatalogItemVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8587,6 +8669,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "any",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiKnowledgeChunkVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiKnowledgeChunkVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiKnowledgeVo": {

@@ -177,7 +177,8 @@ public sealed record AiKnowledgeIndexChunk(
     int EndPosition = 0,
     string? Heading = null,
     int? Page = null,
-    string? ParentContent = null);
+    string? ParentContent = null,
+    string PrefixText = "");
 
 /// <summary>索引租约；完成和失败必须携带相同 LeaseUntil，以 fencing 过期抢占者的迟到写入。</summary>
 public sealed record AiKnowledgeIndexLease(
@@ -198,7 +199,8 @@ public sealed record AiKnowledgeRetrievalRequest(
     string Question,
     IReadOnlyList<long> KnowledgeIds,
     AiAgentKnowledgeConfig Config,
-    int MaxContextChars = 24_000);
+    int MaxContextChars = 24_000,
+    IReadOnlyList<string>? AlternativeQueries = null);
 
 public sealed record AiKnowledgeRetrievalResult(
     IReadOnlyList<AiChatHistoryMessage> ContextMessages,

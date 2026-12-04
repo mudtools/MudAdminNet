@@ -29,21 +29,21 @@ public sealed class TokenAwareChunkingStrategy : IChunkingStrategy
 
         var windows = TokenWindowSplitter.Split(tokenizer, text, window, overlap);
         var chunks = new List<TextChunk>(windows.Count);
-        var chunkIndex = 0;
         foreach (var win in windows)
         {
-            var slice = text[win.Start..win.End].Trim();
-            if (string.IsNullOrWhiteSpace(slice))
+            // 窗口区间按空白收紧到正文，坐标与 Text 严格对齐（F-24 不变量 1）。
+            var span = TextSpans.Trim(text, win.Start, win.End);
+            if (span.IsEmpty)
             {
                 continue;
             }
 
             chunks.Add(new TextChunk
             {
-                Text = slice,
-                ChunkIndex = chunkIndex++,
-                StartPosition = win.Start,
-                EndPosition = win.End
+                Text = text[span.Start..span.End],
+                ChunkIndex = chunks.Count,
+                StartPosition = span.Start,
+                EndPosition = span.End
             });
         }
 

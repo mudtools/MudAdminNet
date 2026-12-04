@@ -7,6 +7,7 @@ import type {
 import type {
   AiAgentVersionReference,
   AiKnowledge,
+  AiKnowledgeChunk,
   AiKnowledgeDocument,
   AiKnowledgeEmbeddingModelOption,
   AiKnowledgeLimits,
@@ -80,6 +81,18 @@ export function aiKnowledgeUpload(id: ID, file: Blob) {
 export function aiKnowledgeReprocess(id: ID, documentId: ID) {
   return runtime.http.postWithMsg<void>(
     `${Api.root}/${id}/documents/${documentId}/reprocess`,
+  );
+}
+
+/** F-22 分段查看：按文档分页列出分段（关键词过滤 + 排序白名单），响应不含向量本体 */
+export function aiKnowledgeChunks(
+  id: ID,
+  documentId: ID,
+  params?: PageQuery & { keyword?: string },
+) {
+  return runtime.http.get<PageResult<AiKnowledgeChunk>>(
+    `${Api.root}/${id}/documents/${documentId}/chunks`,
+    { params },
   );
 }
 

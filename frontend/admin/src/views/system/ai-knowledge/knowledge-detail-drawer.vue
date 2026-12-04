@@ -5,6 +5,7 @@ import type {
   AiKnowledgeDocument,
   AiKnowledgeLimits,
   AiKnowledgePreviewItem,
+  AiKnowledgePreviewTrace,
   AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
 import type { ResourceGrantConfig } from '@/api/security/resource-grant';
@@ -38,11 +39,14 @@ import {
   Popconfirm,
   Space,
   Spin,
+  Switch,
   Table,
   Tag,
   Tooltip,
   Upload,
 } from 'antdv-next';
+
+import KnowledgeChunksDrawer from './knowledge-chunks-drawer.vue';
 
 const props = defineProps<{
   knowledge: AiKnowledge;
@@ -166,6 +170,17 @@ const previewQuery = ref('');
 const previewLoading = ref(false);
 const previewItems = ref<AiKnowledgePreviewItem[]>([]);
 const previewElapsed = ref(0);
+/** F-22：是否请求并展示召回链路调试信息 */
+const previewIncludeTrace = ref(false);
+const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
+/** F-22：分段查看抽屉 */
+const chunksOpen = ref(false);
+const chunksDocument = ref<AiKnowledgeDocument | null>(null);
+
+function openChunks(document: AiKnowledgeDocument) {
+  chunksDocument.value = document;
+  chunksOpen.value = true;
+}
 
 async function runPreview() {
   if (!previewQuery.value.trim()) {
@@ -179,9 +194,11 @@ async function runPreview() {
       query: previewQuery.value.trim(),
       topK: 5,
       threshold: 0.2,
+      includeTrace: previewIncludeTrace.value,
     });
     previewItems.value = result.items;
     previewElapsed.value = result.elapsedMilliseconds;
+    previewTrace.value = result.trace ?? null;
   } finally {
     previewLoading.value = false;
   }
@@ -200,7 +217,7 @@ const columns = [
   { title: '分段', dataIndex: 'chunkCount', key: 'chunkCount', width: 75 },
   { title: '重试', dataIndex: 'attempts', key: 'attempts', width: 75 },
   { title: '索引时间', dataIndex: 'indexedAt', key: 'indexedAt', width: 170 },
-  { title: '操作', key: 'action', width: 190 },
+  { title: '操作', key: 'action', width: 240 },
 ];
 
 function statusColor(status: string) {
@@ -596,6 +613,14 @@ onBeforeUnmount(() => {
                 v-if="canRead && record.status === 'Ready'"
                 size="small"
                 type="link"
+                @click="openChunks(record)"
+              >
+                分段
+              </Button>
+              <Button
+                v-if="canRead && record.status === 'Ready'"
+                size="small"
+                type="link"
                 @click="handleDownload(record)"
               >
                 下载
@@ -677,9 +702,39 @@ onBeforeUnmount(() => {
           <Button :loading="previewLoading" type="primary" @click="runPreview">
             测试召回
           </Button>
+          <span class="text-muted-foreground flex items-center gap-1 text-xs">
+            <Switch v-model:checked="previewIncludeTrace" size="small" />
+            显示召回过程
+          </span>
           <span v-if="previewElapsed > 0" class="text-muted-foreground text-xs">
             耗时 {{ previewElapsed }} ms
           </span>
+        </div>
+        <div v-if="previewTrace" class="bg-muted/30 mt-2 rounded-lg px-3 py-2">
+          <div class="text-muted-foreground mb-1 text-xs">召回通道</div>
+          <div class="flex flex-wrap gap-2">
+            <Tooltip
+              v-for="channel in previewTrace.channels"
+              :key="channel.channel"
+              :title="channel.fallbackReason ?? ''"
+            >
+              <Tag :color="channel.fallbackReason ? 'orange' : 'blue'">
+                {{ channel.channel }} · {{ channel.hitCount }}
+              </Tag>
+            </Tooltip>
+          </div>
+          <div class="text-muted-foreground mt-3 mb-1 text-xs">后处理阶段</div>
+          <div class="flex flex-wrap gap-2">
+            <Tooltip
+              v-for="stage in previewTrace.stages"
+              :key="stage.stage"
+              :title="stage.note ?? ''"
+            >
+              <Tag :color="stage.note ? 'orange' : 'default'">
+                {{ stage.stage }} {{ stage.before }} → {{ stage.after }}
+              </Tag>
+            </Tooltip>
+          </div>
         </div>
         <div v-if="previewItems.length > 0" class="mt-2 space-y-2">
           <div
@@ -737,5 +792,11 @@ onBeforeUnmount(() => {
         readonly
       />
     </template>
+
+    <KnowledgeChunksDrawer
+      v-model:open="chunksOpen"
+      :document="chunksDocument"
+      :knowledge-id="knowledge.id"
+    />
   </Drawer>
 </template>

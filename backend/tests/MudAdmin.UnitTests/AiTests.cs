@@ -348,6 +348,9 @@ public class AiTests
 
         public List<int> CharacterBudgets { get; } = [];
 
+        /// <summary>F-21：记录每次"只读取最近轮次"的调用（用于断言改写读历史无副作用）</summary>
+        public List<(long UserId, string SessionId, int Limit)> GetTurnsCalls { get; } = [];
+
         /// <summary>E-5：注入"存在被裁剪历史"的模拟参数（null = 无裁剪）</summary>
         public List<AiChatHistoryMessage>? Dropped { get; set; }
 
@@ -463,7 +466,25 @@ public class AiTests
             CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<AiSessionTurnsResult> GetTurnsAsync(long userId, string sessionId, int? beforeSeq, int limit,
-            CancellationToken ct = default) => throw new NotSupportedException();
+            CancellationToken ct = default)
+        {
+            GetTurnsCalls.Add((userId, sessionId, limit));
+            if (!Sessions.TryGetValue((userId, sessionId), out var session))
+            {
+                return Task.FromResult(new AiSessionTurnsResult(sessionId, [], false));
+            }
+
+            var take = Math.Clamp(limit, 1, 100);
+            var messages = session.Messages.Count <= take
+                ? session.Messages.ToList()
+                : session.Messages.Skip(session.Messages.Count - take).ToList();
+            var turns = messages
+                .Select((message, index) => new AiSessionTurnItem(index + 1, message.Role, message.Content, null, null,
+                    DateTime.UtcNow))
+                .ToArray();
+            return Task.FromResult(new AiSessionTurnsResult(sessionId, turns, session.Messages.Count > take,
+                session.AgentId, session.AgentVersionId));
+        }
     }
 
     /// <summary>外部 MCP 工具桩（单测不连接远端）</summary>
@@ -578,6 +599,9 @@ public class AiTests
         IAiAgentRuntimeReader? agentReader = null,
         IKnowledgeRetriever? knowledgeRetriever = null,
         bool omitKnowledgeRetriever = false,
+        IQueryCondenser? queryCondenser = null,
+        IQueryExpander? queryExpander = null,
+        IOptionsMonitor<AiRagOptions>? ragOptions = null,
         params AIFunction[] functions)
     {
         var sessionStore = store ?? new FakeSessionStore();
@@ -649,7 +673,110 @@ public class AiTests
                 Attachment = attachmentOptions ?? new AiAttachmentOptions(),
             }),
             NullLoggerFactory.Instance,
-            retriever);
+            retriever,
+            queryCondenser,
+            queryExpander,
+            ragOptions);
+    }
+
+    [Fact]
+    public async Task 多轮追问应改写检索问题并把扩展变体传给检索器()
+    {
+        var chat = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        var session = store.Seed("s1");
+        session.Messages.Add(new AiChatHistoryMessage("user", "Acme 的分页插件怎么用？"));
+        session.Messages.Add(new AiChatHistoryMessage("assistant", "用 PageHelper.startPage 即可。"));
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42]));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        AiKnowledgeRetrievalRequest? captured = null;
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                captured = call.Arg<AiKnowledgeRetrievalRequest>();
+                return new AiKnowledgeRetrievalResult([], []);
+            });
+        var condenser = Substitute.For<IQueryCondenser>();
+        condenser.CondenseAsync(Arg.Any<QueryCondenseRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new QueryCondenseResult("Acme 分页插件是否支持多表", true));
+        var expander = Substitute.For<IQueryExpander>();
+        expander.ExpandAsync(Arg.Any<QueryExpandRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new QueryExpandResult(["变体一"], true));
+
+        await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever,
+                queryCondenser: condenser, queryExpander: expander,
+                ragOptions: new FakeOptionsMonitor<AiRagOptions>(new AiRagOptions { QueryExpandEnabled = true }))
+            .ChatAsync(Request("s1", "那它支持多表吗？"));
+
+        Assert.NotNull(captured);
+        Assert.Equal("Acme 分页插件是否支持多表", captured!.Question);
+        Assert.Equal(["变体一"], captured.AlternativeQueries);
+        // 改写只替换检索问题，prompt 仍用用户原文。
+        Assert.Contains("那它支持多表吗？", chat.Calls[0][^1].Text!, StringComparison.Ordinal);
+        // 读历史只读：无重置上下文代际、无回滚。
+        Assert.Single(store.GetTurnsCalls);
+        Assert.Equal(0, session.ContextGeneration);
+        Assert.Equal(0, store.RollbackCalls);
+    }
+
+    [Fact]
+    public async Task 改写降级时应按原问题检索且不传扩展变体()
+    {
+        var chat = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        var session = store.Seed("s1");
+        session.Messages.Add(new AiChatHistoryMessage("user", "Acme 的分页插件怎么用？"));
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42]));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        AiKnowledgeRetrievalRequest? captured = null;
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                captured = call.Arg<AiKnowledgeRetrievalRequest>();
+                return new AiKnowledgeRetrievalResult([], []);
+            });
+        var condenser = Substitute.For<IQueryCondenser>();
+        condenser.CondenseAsync(Arg.Any<QueryCondenseRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<QueryCondenseResult>(new InvalidOperationException("改写服务不可用")));
+        var expander = Substitute.For<IQueryExpander>();
+        expander.ExpandAsync(Arg.Any<QueryExpandRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<QueryExpandResult>(new InvalidOperationException("扩展服务不可用")));
+
+        await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever,
+                queryCondenser: condenser, queryExpander: expander,
+                ragOptions: new FakeOptionsMonitor<AiRagOptions>(new AiRagOptions { QueryExpandEnabled = true }))
+            .ChatAsync(Request("s1", "那它支持多表吗？"));
+
+        Assert.NotNull(captured);
+        Assert.Equal("那它支持多表吗？", captured!.Question);
+        Assert.Null(captured.AlternativeQueries);
+    }
+
+    [Fact]
+    public async Task 改写开关关闭时不应读取会话历史()
+    {
+        var chat = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        var session = store.Seed("s1");
+        session.Messages.Add(new AiChatHistoryMessage("user", "Acme 的分页插件怎么用？"));
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42]));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeRetrievalResult([], []));
+        var condenser = Substitute.For<IQueryCondenser>();
+
+        await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever, queryCondenser: condenser,
+                ragOptions: new FakeOptionsMonitor<AiRagOptions>(new AiRagOptions { QueryCondenseEnabled = false }))
+            .ChatAsync(Request("s1", "那它支持多表吗？"));
+
+        Assert.Empty(store.GetTurnsCalls);
+        await condenser.DidNotReceive().CondenseAsync(Arg.Any<QueryCondenseRequest>(), Arg.Any<CancellationToken>());
     }
 
     /// <summary>配额预留桩：记录预扣/归还调用（E-7）</summary>

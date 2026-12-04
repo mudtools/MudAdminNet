@@ -62,7 +62,7 @@ public sealed class AiKnowledgeCommandTests
                 [100] = new(100, 0, 1, 0, [], [], [])
             });
         var handler = new UpdateAiKnowledgeCommandHandler(repository, models, references,
-            Substitute.For<IAiKnowledgeAccessGuard>(), TimeProvider.System);
+            Substitute.For<IAiKnowledgeAccessGuard>(), TimeProvider.System, Options.Create(new AiRagOptions()));
         var command = new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
         {
             Id = 100,

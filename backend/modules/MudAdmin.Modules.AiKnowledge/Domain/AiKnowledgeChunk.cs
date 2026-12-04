@@ -5,13 +5,25 @@ namespace MudAdmin.Modules.AiKnowledge.Domain;
 
 public sealed class AiKnowledgeChunk : AuditableEntity
 {
+    /// <summary>
+    /// 前缀列宽。面包屑链 + 重叠片段在极端文档下可能超过 512，
+    /// 而截断会破坏"Content == PrefixText + 正文区间"的不变量，故放宽到 1024。
+    /// </summary>
+    public const int MaxPrefixLength = 1024;
+
     public long Id { get; set; }
     public long DocumentId { get; set; }
     public long KnowledgeId { get; set; }
     public int ChunkNo { get; set; }
     public int IndexGeneration { get; set; } = 1;
     public long? VectorTargetId { get; set; }
+
+    /// <summary>完整喂养文本（= <see cref="PrefixText"/> + 正文区间切片），embedding 与上下文都用它。</summary>
     public string Content { get; set; } = "";
+
+    /// <summary>前缀原文（标题面包屑 / 重叠片段）；为空表示 <see cref="Content"/> 就是正文本身。</summary>
+    public string PrefixText { get; set; } = "";
+
     public int TokenCount { get; set; }
     public byte[] Vector { get; set; } = [];
 
@@ -35,7 +47,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     public static AiKnowledgeChunk Create(long documentId, long knowledgeId, int chunkNo,
         string content, int tokenCount, byte[] vector, int indexGeneration = 1, long? vectorTargetId = null,
         int startPosition = 0, int endPosition = 0, string? heading = null, int? page = null,
-        string? parentContent = null)
+        string? parentContent = null, string prefixText = "")
     {
         if (documentId <= 0 || knowledgeId <= 0 || chunkNo < 1 || indexGeneration < 1)
         {
@@ -61,6 +73,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             IndexGeneration = indexGeneration,
             VectorTargetId = vectorTargetId,
             Content = content,
+            PrefixText = prefixText ?? "",
             TokenCount = tokenCount,
             Vector = vector,
             StartPosition = startPosition,

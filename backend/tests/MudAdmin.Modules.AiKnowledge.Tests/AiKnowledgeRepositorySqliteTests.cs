@@ -18,6 +18,7 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Domain;
@@ -342,6 +343,90 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         Assert.Equal(3, saved.Attempts);
         Assert.Null(saved.LeaseUntil);
         Assert.Contains("最大重试次数", saved.LastError);
+    }
+
+    [Fact]
+    public async Task 修改分块数值覆盖应持久化并触发整库重建索引()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument { Status = AiKnowledgeDocumentStatus.Ready, IndexGeneration = 3 })
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        await CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = row.Id,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding",
+            ChunkTargetChars = 800,
+            ChunkOverlapChars = 100
+        }), default);
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Equal(800, saved!.ChunkTargetChars);
+        Assert.Equal(100, saved.ChunkOverlapChars);
+        var savedDocument = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Pending, savedDocument!.Status);
+        Assert.Equal(4, savedDocument.IndexGeneration);
+    }
+
+    [Fact]
+    public async Task 分块数值未变化时不应重建索引()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument { Status = AiKnowledgeDocumentStatus.Ready, IndexGeneration = 3 })
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        await CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = row.Id,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding"
+        }), default);
+
+        var savedDocument = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, savedDocument!.Status);
+        Assert.Equal(3, savedDocument.IndexGeneration);
+    }
+
+    [Fact]
+    public async Task 非法分块数值组合应被拒绝且不改动数据()
+    {
+        var row = await AddKnowledgeAsync();
+
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.DomainException>(() =>
+            CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+            {
+                Id = row.Id,
+                Version = 1,
+                Name = "测试知识库",
+                EmbeddingModelKey = "embedding",
+                ChunkTargetChars = 200,
+                ChunkOverlapChars = 200
+            }), default).AsTask());
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Null(saved!.ChunkTargetChars);
+        Assert.Null(saved.ChunkOverlapChars);
+        Assert.Equal(1, saved.Version);
+    }
+
+    private UpdateAiKnowledgeCommandHandler CreateUpdateHandler()
+    {
+        var models = Substitute.For<IAiModelCatalog>();
+        models.FindAsync("embedding", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
+        var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
+        knowledgeStore.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>());
+        return new UpdateAiKnowledgeCommandHandler(_repository, models, knowledgeStore,
+            Substitute.For<IAiKnowledgeAccessGuard>(), new FixedTimeProvider(_now),
+            Options.Create(new AiRagOptions()));
     }
 
     private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)

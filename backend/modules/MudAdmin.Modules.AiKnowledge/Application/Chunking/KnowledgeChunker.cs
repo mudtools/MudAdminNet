@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -10,9 +12,11 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// 分块门面：按 <see cref="AiRagOptions"/> 选择策略并切分文档正文。
 /// 替代原静态 <c>AiKnowledgeTextChunker</c>（未发布，直接替换，不保留旧路径）。
 /// </summary>
-public sealed class KnowledgeChunker(IOptions<AiRagOptions> ragOptions)
+public sealed class KnowledgeChunker(
+    IOptions<AiRagOptions> ragOptions,
+    ILogger<KnowledgeChunker>? logger = null)
 {
-    /// <summary>按当前配置切分文本；空文本抛出领域异常由索引器收口为失败。</summary>
+    /// <summary>按当前配置切分纯文本（无结构化片段）；空文本抛出领域异常由索引器收口为失败。</summary>
     public IReadOnlyList<TextChunk> Chunk(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -20,94 +24,98 @@ public sealed class KnowledgeChunker(IOptions<AiRagOptions> ragOptions)
             throw new DomainException("文档未包含可索引文本");
         }
 
-        var options = BuildOptions();
-        var strategy = KnowledgeChunkingStrategies.Resolve(ragOptions.Value.ChunkingStrategy);
-        return strategy.Chunk(text, options);
+        return EnsureContract(text, Resolve().Chunk(text, BuildOptions()));
     }
 
     /// <summary>
-    /// 按结构化片段切分：Hierarchical 策略走标题树合并；其余策略忽略分段、直接按全文切分
-    /// （Recursive/TokenAware 的位置本就是全文坐标）。
+    /// 索引入口：先按 <c>ChunkingStrategy</c> 选策略，再按 <c>ParentChildEnabled</c> 决定是否做父子二次切分
+    /// （父子是正交开关，不再隐式覆盖分块策略）。
     /// </summary>
+    /// <param name="sections">结构化片段；与 <paramref name="text"/> 同源。</param>
+    /// <param name="text">全文。</param>
+    /// <param name="sentenceVectors">语义策略所需的预计算句向量；其余策略忽略。</param>
+    /// <param name="sizing">F-33 知识库级数值覆盖；缺省表示全用全局值。</param>
+    public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text,
+        IReadOnlyList<SentenceVector>? sentenceVectors = null, ChunkSizingOverride? sizing = null)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new DomainException("文档未包含可索引文本");
+        }
+
+        var strategy = Resolve();
+        var options = BuildOptions(sizing) with { SentenceVectors = sentenceVectors };
+        var chunks = ragOptions.Value.ParentChildEnabled
+            ? ChunkParentChild(sections, text, strategy, options)
+            : strategy.ChunkSections(sections, text, options);
+        return EnsureContract(text, chunks);
+    }
+
+    /// <summary>按结构化片段切分；等价于 <see cref="ChunkForIndex"/>（保留既有调用点语义）。</summary>
     public IReadOnlyList<TextChunk> ChunkDocument(IReadOnlyList<DocumentSection> sections, string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            throw new DomainException("文档未包含可索引文本");
-        }
+        => ChunkForIndex(sections, text);
 
-        var options = BuildOptions();
-        if (string.Equals(ragOptions.Value.ChunkingStrategy, KnowledgeChunkingStrategies.Hierarchical,
-                StringComparison.OrdinalIgnoreCase)
-            && sections is { Count: > 0 })
-        {
-            return HierarchicalMergerChunkingStrategy.ChunkSections(sections, text, options);
-        }
-
-        var strategy = KnowledgeChunkingStrategies.Resolve(ragOptions.Value.ChunkingStrategy);
-        return strategy.Chunk(text, options);
-    }
-
-    /// <summary>索引入口：父子 → 结构化/普通策略（语义由索引器异步驱动）。</summary>
-    public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            throw new DomainException("文档未包含可索引文本");
-        }
-        if (ragOptions.Value.ParentChildEnabled)
-        {
-            return ChunkParentChild(text);
-        }
-        return ChunkDocument(sections, text);
-    }
-
-    /// <summary>是否为语义分块；父子模式下不启用（由索引器先算句向量再分组）。</summary>
-    public bool UsesSemanticStrategy
-        => !ragOptions.Value.ParentChildEnabled
-           && string.Equals(ragOptions.Value.ChunkingStrategy, KnowledgeChunkingStrategies.Semantic,
-               StringComparison.OrdinalIgnoreCase);
+    /// <summary>当前策略是否需要调用方预计算句向量（父子模式下语义策略同样需要）。</summary>
+    public bool RequiresSentenceEmbeddings => Resolve().RequiresSentenceEmbeddings;
 
     /// <summary>语义分块的句子拆分：超长无标点段落按目标字符上限硬切，避免单块超 embedding 上限。</summary>
-    public IReadOnlyList<SentenceSpan> SplitSentences(string text)
-        => SemanticChunker.SplitSentences(text, ragOptions.Value.ChunkTargetChars);
-
-    public IReadOnlyList<TextChunk> GroupSemantic(IReadOnlyList<SentenceSpan> sentences,
-        IReadOnlyList<ReadOnlyMemory<float>> embeddings)
-        => SemanticChunker.Group(sentences, embeddings, ragOptions.Value.ChunkTargetChars,
-            ragOptions.Value.SemanticBreakpointPercentile);
+    /// <param name="text">全文。</param>
+    /// <param name="sizing">
+    /// F-33 知识库级数值覆盖。句拆分上限必须与分块目标取同一个生效值，
+    /// 否则语义策略会按全局上限切句、再按覆盖值分块，切出超限块。
+    /// </param>
+    public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride? sizing = null)
+        => SemanticChunker.SplitSentences(text, BuildOptions(sizing).TargetChars);
 
     /// <summary>
-    /// 父子分块：先用较大父块切全文，再在每个父块内切小（子）块；子块携带父块正文
+    /// 父子分块：父块按 section 边界切（不跨章节），子块在父块正文内按当前策略再切，
+    /// 子块继承父块的 <see cref="TextChunk.Heading"/>/<see cref="TextChunk.Page"/>，并携带父块正文
     /// （<see cref="TextChunk.ParentText"/>），命中子块即可以父块正文喂上下文。
     /// 位置仍为全文坐标，引用回链到命中子块。
     /// </summary>
-    public IReadOnlyList<TextChunk> ChunkParentChild(string text)
+    private IReadOnlyList<TextChunk> ChunkParentChild(IReadOnlyList<DocumentSection> sections, string text,
+        IChunkingStrategy childStrategy, ChunkingOptions options)
     {
         var rag = ragOptions.Value;
-        var parentOptions = BuildOptions() with
+        var parentStrategy = new RecursiveChunkingStrategy();
+        var parentOptions = options with
         {
-            TargetChars = Math.Max(rag.ChunkTargetChars + 1, rag.ParentChunkTargetChars),
-            OverlapChars = 0
+            // 父块必须严格大于<b>生效</b>的子块目标（F-33 覆盖后全局 ChunkTargetChars 不再是唯一事实）：
+            // 否则知识库把目标字符数调大到超过 ParentChunkTargetChars 时，父块会小于子块，父子语义反转。
+            TargetChars = Math.Max(options.TargetChars + 1, rag.ParentChunkTargetChars),
+            OverlapChars = 0,
+            SentenceVectors = null
         };
-        var parents = new RecursiveChunkingStrategy().Chunk(text, parentOptions);
 
-        var childStrategy = KnowledgeChunkingStrategies.Resolve(rag.ChunkingStrategy);
-        var childOptions = BuildOptions();
+        var regions = sections is { Count: > 0 }
+            ? SectionRegions.Build(sections, text)
+            : new List<SectionRegion> { new(0, text.Length, null, null, null) };
+
         var result = new List<TextChunk>();
-        var chunkIndex = 0;
-        foreach (var parent in parents)
+        foreach (var region in regions)
         {
-            // 子策略在父块文本内再切；Hierarchical 的纯文本回退等价递归，可直接用。
-            foreach (var child in childStrategy.Chunk(parent.Text, childOptions))
+            var regionParents = parentStrategy.Chunk(text[region.Start..region.End], parentOptions);
+            foreach (var parent in regionParents)
             {
-                result.Add(child with
+                var parentStart = region.Start + parent.StartPosition;
+                var parentEnd = region.Start + parent.EndPosition;
+                var parentBody = text[parentStart..parentEnd];
+                var childOptions = options with
                 {
-                    ChunkIndex = chunkIndex++,
-                    StartPosition = parent.StartPosition + child.StartPosition,
-                    EndPosition = parent.StartPosition + child.EndPosition,
-                    ParentText = parent.Text
-                });
+                    SentenceVectors = SliceSentenceVectors(options.SentenceVectors, parentStart, parentEnd)
+                };
+                foreach (var child in childStrategy.Chunk(parentBody, childOptions))
+                {
+                    result.Add(child with
+                    {
+                        ChunkIndex = result.Count,
+                        StartPosition = parentStart + child.StartPosition,
+                        EndPosition = parentStart + child.EndPosition,
+                        Heading = region.Heading,
+                        Page = region.Page,
+                        ParentText = parent.Text
+                    });
+                }
             }
         }
 
@@ -115,19 +123,56 @@ public sealed class KnowledgeChunker(IOptions<AiRagOptions> ragOptions)
         {
             throw new DomainException("文档未包含可索引文本");
         }
+
         return result;
     }
 
-    private ChunkingOptions BuildOptions()
+    /// <summary>把全文句向量裁到父块区间内并平移为父块局部坐标（父子 + 语义叠加时使用）。</summary>
+    private static IReadOnlyList<SentenceVector>? SliceSentenceVectors(IReadOnlyList<SentenceVector>? sentenceVectors,
+        int start, int end)
+    {
+        if (sentenceVectors is null || sentenceVectors.Count == 0)
+        {
+            return null;
+        }
+
+        var sliced = sentenceVectors
+            .Where(item => item.Span.Start >= start && item.Span.End <= end)
+            .Select(item => new SentenceVector(
+                new SentenceSpan(item.Span.Text, item.Span.Start - start, item.Span.End - start), item.Vector))
+            .ToArray();
+        return sliced.Length == 0 ? null : sliced;
+    }
+
+    private IChunkingStrategy Resolve()
+        => KnowledgeChunkingStrategies.Resolve(ragOptions.Value.ChunkingStrategy, logger);
+
+    /// <summary>坐标契约自检开关（F-24）：关闭后跳过逐块校验（仅排障用）。</summary>
+    private IReadOnlyList<TextChunk> EnsureContract(string fullText, IReadOnlyList<TextChunk> chunks)
+    {
+        if (ragOptions.Value.ChunkCoordinateStrict)
+        {
+            ChunkCoordinateContract.Verify(fullText, chunks);
+        }
+
+        return chunks;
+    }
+
+    private ChunkingOptions BuildOptions(ChunkSizingOverride? sizing = null)
     {
         var rag = ragOptions.Value;
+        // F-33：与写入侧共用同一套取值域/配对规则，避免"接口放行、索引期才炸"。
+        var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(sizing?.TargetChars, sizing?.OverlapChars,
+            rag.ChunkTargetChars, rag.ChunkOverlapChars);
         return new ChunkingOptions
         {
-            TargetChars = rag.ChunkTargetChars,
-            OverlapChars = rag.ChunkOverlapChars,
+            TargetChars = targetChars,
+            OverlapChars = overlapChars,
             TargetTokens = rag.ChunkTargetTokens,
             OverlapTokens = rag.ChunkOverlapTokens,
-            TokenizerModel = rag.ChunkTokenizerModel
+            TokenizerModel = rag.ChunkTokenizerModel,
+            BreakpointPercentile = rag.SemanticBreakpointPercentile,
+            CrossSectionBreak = rag.SemanticCrossSectionBreak
         };
     }
 }
@@ -140,13 +185,37 @@ public static class KnowledgeChunkingStrategies
     public const string Hierarchical = AiRagOptions.ChunkingStrategyHierarchical;
     public const string Semantic = AiRagOptions.ChunkingStrategySemantic;
 
-    /// <summary>按名称解析策略；未知或空值、以及 Semantic（异步专用）均回退 Recursive。</summary>
-    public static IChunkingStrategy Resolve(string? name)
-        => string.Equals(name, TokenAware, StringComparison.OrdinalIgnoreCase)
-            ? new TokenAwareChunkingStrategy()
-            : string.Equals(name, Hierarchical, StringComparison.OrdinalIgnoreCase)
-                ? new HierarchicalMergerChunkingStrategy()
-                : new RecursiveChunkingStrategy();
+    /// <summary>
+    /// 按名称解析策略；<b>未知或空值直接抛 <see cref="DomainException"/></b>。
+    /// <para>
+    /// 静默回退会让"分段查看/召回调试"在非法配置下给出与实际索引完全不同的结果，比崩溃更坏；
+    /// 配置自检（<c>ConfigConsistencyValidator</c>）已在启动期拦截非法值，运行期不会触达。
+    /// </para>
+    /// </summary>
+    public static IChunkingStrategy Resolve(string? name, ILogger? logger = null)
+    {
+        if (string.Equals(name, TokenAware, StringComparison.OrdinalIgnoreCase))
+        {
+            return new TokenAwareChunkingStrategy();
+        }
+
+        if (string.Equals(name, Hierarchical, StringComparison.OrdinalIgnoreCase))
+        {
+            return new HierarchicalMergerChunkingStrategy();
+        }
+
+        if (string.Equals(name, Semantic, StringComparison.OrdinalIgnoreCase))
+        {
+            return new SemanticChunkingStrategy(logger);
+        }
+
+        if (string.Equals(name, Recursive, StringComparison.OrdinalIgnoreCase))
+        {
+            return new RecursiveChunkingStrategy();
+        }
+
+        throw new DomainException($"未知的分块策略：{name}");
+    }
 
     /// <summary>是否为受支持的策略名。</summary>
     public static bool IsKnown(string? name)

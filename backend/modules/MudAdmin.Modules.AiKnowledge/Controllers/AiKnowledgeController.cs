@@ -159,6 +159,13 @@ public sealed class AiKnowledgeController(
     public async Task<R<long>> SaveGrants(long id, [FromBody] SaveResourceGrantsBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new SaveAiKnowledgeGrantsCommand(id, body), ct));
 
+    [HttpGet("{id:long}/documents/{documentId:long}/chunks")]
+    [RequirePermission("ai:knowledge:read")]
+    [OperLog("查询知识分段", BusinessType.Query, Action = "查询", Target = "知识分段")]
+    public async Task<R<PageResult<AiKnowledgeChunkVo>>> Chunks(long id, long documentId, [FromQuery] PageQuery page,
+        [FromQuery] string? keyword, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeDocumentChunksQuery(id, documentId, page, keyword), ct));
+
     [HttpGet("{id:long}/documents/{documentId:long}/content")]
     [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("ai:knowledge:read")]

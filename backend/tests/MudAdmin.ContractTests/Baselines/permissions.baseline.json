@@ -81,6 +81,9 @@
     "AiKnowledgeController.Add": [
       "ai:knowledge:add"
     ],
+    "AiKnowledgeController.Chunks": [
+      "ai:knowledge:read"
+    ],
     "AiKnowledgeController.Content": [
       "ai:knowledge:read"
     ],

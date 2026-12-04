@@ -262,9 +262,10 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
         {
             throw;
         }
-        catch
+        catch (Exception ex)
         {
-            throw new InvalidOperationException(errorMessage);
+            // 保留内部异常：业务文案不泄漏主机/凭据，但 F-27 的瞬时判定要靠 InnerException 链。
+            throw new InvalidOperationException(errorMessage, ex);
         }
     }
 

@@ -5,10 +5,11 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
 /// 标题树合并分块（Hierarchical）：按 <see cref="DocumentSection"/> 的标题层级维护标题栈，
-/// 生成“祖先标题面包屑 + 正文”的块，使章节不被拦腰切断、块自带层级上下文。
+/// 生成"祖先标题面包屑 + 正文"的块，使章节不被拦腰切断、块自带层级上下文。
 /// <para>
-/// 移植参考 RAG.NET <c>HierarchicalMergerChunkingStrategy</c> 的标题栈思路；本实现复用
-/// <see cref="RecursiveChunkingStrategy"/> 做段内再切分，并保持块位置为**全文坐标**（用于引用回链）。
+/// <para>
+/// 面包屑写入 <see cref="TextChunk.PrefixText"/> 而非拼进正文坐标：<see cref="TextChunk.Text"/> 仍是
+/// 完整喂养文本（面包屑 + 正文），但 <c>[StartPosition, EndPosition)</c> 只覆盖正文，引用高亮不再错位。
 /// </para>
 /// </summary>
 public sealed class HierarchicalMergerChunkingStrategy : IChunkingStrategy
@@ -20,68 +21,62 @@ public sealed class HierarchicalMergerChunkingStrategy : IChunkingStrategy
         => new RecursiveChunkingStrategy().Chunk(text, options);
 
     /// <summary>按标题树成块。<paramref name="fullText"/> 为各 section.Text 以换行拼接的全文。</summary>
-    public static IReadOnlyList<TextChunk> ChunkSections(IReadOnlyList<DocumentSection> sections, string fullText,
+    public IReadOnlyList<TextChunk> ChunkSections(IReadOnlyList<DocumentSection> sections, string fullText,
         ChunkingOptions options)
     {
-        if (sections is null || sections.Count == 0)
+        if (string.IsNullOrEmpty(fullText))
         {
             throw new DomainException("文档未包含可索引文本");
+        }
+
+        if (sections is null || sections.Count == 0)
+        {
+            return Chunk(fullText, options);
         }
 
         var recursive = new RecursiveChunkingStrategy();
         var result = new List<TextChunk>();
         var stack = new List<(int Level, string Heading)>();
-        var chunkIndex = 0;
-        var cursor = 0;
 
-        foreach (var section in sections)
+        foreach (var region in SectionRegions.Build(sections, fullText))
         {
-            if (section.HeadingLevel is { } level && !string.IsNullOrWhiteSpace(section.Heading))
+            if (region.HeadingLevel is { } level && !string.IsNullOrWhiteSpace(region.Heading))
             {
                 while (stack.Count > 0 && stack[^1].Level >= level)
                 {
                     stack.RemoveAt(stack.Count - 1);
                 }
-                stack.Add((level, section.Heading!));
+                stack.Add((level, region.Heading!));
             }
 
             var breadcrumb = string.Join(" > ", stack.Select(entry => entry.Heading));
-            var sectionStart = FindStart(fullText, section.Text, cursor);
 
             // 段内再切分时为目标字符扣除面包屑占位，避免加前缀后整体超限。
             var innerTarget = Math.Max(50, options.TargetChars - (breadcrumb.Length == 0 ? 0 : breadcrumb.Length + 1));
             var subOptions = options with { TargetChars = innerTarget };
-            foreach (var sub in recursive.Chunk(section.Text, subOptions))
+            foreach (var sub in recursive.Chunk(fullText[region.Start..region.End], subOptions))
             {
-                var text = breadcrumb.Length == 0 ? sub.Text : breadcrumb + "\n" + sub.Text;
+                var start = region.Start + sub.StartPosition;
+                var end = region.Start + sub.EndPosition;
+                var prefix = breadcrumb.Length == 0 ? sub.PrefixText : breadcrumb + "\n" + sub.PrefixText;
                 result.Add(new TextChunk
                 {
-                    Text = text,
-                    ChunkIndex = chunkIndex++,
-                    StartPosition = sectionStart + sub.StartPosition,
-                    EndPosition = sectionStart + sub.EndPosition,
-                    Heading = section.Heading,
-                    Page = section.Page
+                    Text = prefix + fullText[start..end],
+                    PrefixText = prefix,
+                    ChunkIndex = result.Count,
+                    StartPosition = start,
+                    EndPosition = end,
+                    Heading = region.Heading,
+                    Page = region.Page
                 });
             }
-
-            cursor = sectionStart + section.Text.Length;
         }
 
         if (result.Count == 0)
         {
             throw new DomainException("文档未包含可索引文本");
         }
-        return result;
-    }
 
-    private static int FindStart(string fullText, string sectionText, int cursor)
-    {
-        var index = fullText.IndexOf(sectionText, cursor, StringComparison.Ordinal);
-        if (index < 0)
-        {
-            throw new InvalidOperationException("结构化片段在原文中未找到，段落坐标不一致");
-        }
-        return index;
+        return result;
     }
 }

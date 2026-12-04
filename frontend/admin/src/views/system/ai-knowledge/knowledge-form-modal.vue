@@ -13,6 +13,7 @@ import {
   aiKnowledgeEmbeddingModels,
   aiKnowledgeUpdate,
 } from '@/api/ai/knowledge';
+import { FormInputNumber } from '@/components/global/form';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import {
   Empty,
@@ -43,6 +44,8 @@ const formData = ref<AiKnowledgePayload>({
   name: '',
   description: null,
   embeddingModelKey: '',
+  chunkTargetChars: null,
+  chunkOverlapChars: null,
 });
 
 const title = ref('新增知识库');
@@ -57,6 +60,10 @@ const rules = {
   embeddingModelKey: [{ required: true, message: '请选择 Embedding 模型' }],
 };
 
+/** F-33：与后端 Domain/AiKnowledgeChunkSizing 的取值域保持一致，仅用于输入框即时约束 */
+const CHUNK_TARGET_MIN = 100;
+const CHUNK_TARGET_MAX = 8000;
+
 watch(
   () => props.open,
   async (open) => {
@@ -70,8 +77,16 @@ watch(
           name: record.name,
           description: record.description ?? null,
           embeddingModelKey: record.embeddingModelKey,
+          chunkTargetChars: record.chunkTargetChars ?? null,
+          chunkOverlapChars: record.chunkOverlapChars ?? null,
         }
-      : { name: '', description: null, embeddingModelKey: '' };
+      : {
+          name: '',
+          description: null,
+          embeddingModelKey: '',
+          chunkTargetChars: null,
+          chunkOverlapChars: null,
+        };
     loading.value = true;
     try {
       modelOptions.value = await aiKnowledgeEmbeddingModels();
@@ -97,6 +112,8 @@ async function handleSubmit() {
       name: formData.value.name.trim(),
       description: formData.value.description?.trim() || null,
       embeddingModelKey: formData.value.embeddingModelKey,
+      chunkTargetChars: formData.value.chunkTargetChars ?? null,
+      chunkOverlapChars: formData.value.chunkOverlapChars ?? null,
     };
     if (
       props.record &&
@@ -115,6 +132,27 @@ async function handleSubmit() {
       });
       if (!confirmed) {
         return;
+      }
+    }
+    if (props.record) {
+      const sizingChanged =
+        (props.record.chunkTargetChars ?? null) !== payload.chunkTargetChars ||
+        (props.record.chunkOverlapChars ?? null) !== payload.chunkOverlapChars;
+      if (sizingChanged) {
+        const confirmed = await new Promise<boolean>((resolve) => {
+          const docCount = props.record?.documentCount ?? 0;
+          Modal.confirm({
+            title: '修改分块参数',
+            content: `修改后 ${docCount} 篇文档会重置为待索引并按新参数重新分段与向量化。是否继续？`,
+            okText: '确认修改',
+            cancelText: '取消',
+            onCancel: () => resolve(false),
+            onOk: () => resolve(true),
+          });
+        });
+        if (!confirmed) {
+          return;
+        }
       }
     }
     if (props.record) {
@@ -197,6 +235,39 @@ async function handleSubmit() {
             </span>
           </Empty>
         </FormItem>
+        <div class="text-muted-foreground mb-2 text-xs">
+          分块参数（留空表示沿用全局配置）
+        </div>
+        <div class="grid grid-cols-2 gap-x-4">
+          <FormItem
+            label="目标字符数"
+            name="chunkTargetChars"
+            extra="单块目标长度，100~8000"
+          >
+            <FormInputNumber
+              v-model:value="formData.chunkTargetChars"
+              class="w-full"
+              :max="CHUNK_TARGET_MAX"
+              :min="CHUNK_TARGET_MIN"
+              :step="50"
+              placeholder="沿用全局"
+            />
+          </FormItem>
+          <FormItem
+            label="重叠字符数"
+            name="chunkOverlapChars"
+            extra="相邻块重叠长度，必须小于目标字符数"
+          >
+            <FormInputNumber
+              v-model:value="formData.chunkOverlapChars"
+              class="w-full"
+              :max="CHUNK_TARGET_MAX"
+              :min="0"
+              :step="10"
+              placeholder="沿用全局"
+            />
+          </FormItem>
+        </div>
       </Form>
     </Spin>
   </Modal>

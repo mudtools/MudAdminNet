@@ -12,6 +12,10 @@ public sealed record GetAiKnowledgePageQuery(PageQuery Page, string? Name, strin
     : IQuery<PageResult<AiKnowledgeVo>>;
 public sealed record GetAiKnowledgeQuery(long Id) : IQuery<AiKnowledgeVo?>;
 public sealed record GetAiKnowledgeDocumentsQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiKnowledgeDocumentVo>>;
+
+/// <summary>F-22 分段查看：按文档分页/关键词列出分段（排障场景，响应不含向量本体）。</summary>
+public sealed record GetAiKnowledgeDocumentChunksQuery(long KnowledgeId, long DocumentId, PageQuery Page,
+    string? Keyword) : IQuery<PageResult<AiKnowledgeChunkVo>>;
 public sealed record GetAiKnowledgeReferencesQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiAgentVersionReference>>;
 public sealed record GetPendingAiKnowledgeDocumentIdsQuery(int BatchSize) : IQuery<IReadOnlyList<long>>;
 public sealed record GetAiKnowledgeEmbeddingModelsQuery : IQuery<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>;
