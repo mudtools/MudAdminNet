@@ -18,6 +18,8 @@ public sealed class AiKnowledgeVo
     public int EmbeddingDimension { get; set; }
     public string Status { get; set; } = AiKnowledgeStatus.Enabled;
     public long OwnerId { get; set; }
+    public string OwnerName { get; set; } = "";
+    public string DeptName { get; set; } = "";
     public int DocumentCount { get; set; }
     public int ReadyDocumentCount { get; set; }
     public int FailedDocumentCount { get; set; }
@@ -65,6 +67,11 @@ public sealed record AiKnowledgeCatalogItemVo(long Id, string Name, string? Desc
 /// <summary>业务端知识库详情；不返回所有者、模型、引用与授权明细。</summary>
 public sealed record AiKnowledgeCatalogDetailVo(long Id, string Name, string? Description, int DocumentCount,
     int ReadyDocumentCount, int FailedDocumentCount, int SyncingDocumentCount, bool CanRead, DateTime? UpdateTime);
+
+/// <summary>业务端知识文档目录项；不返回 OSS、索引租约与错误明细等内部字段。</summary>
+public sealed record AiKnowledgeCatalogDocumentVo(long Id, long KnowledgeId, string FileName, string? ContentType,
+    long FileSize, string Status, string VectorSyncStatus, int ChunkCount, DateTime? IndexedAt,
+    DateTime? CreateTime);
 
 public sealed class AiKnowledgeBo
 {

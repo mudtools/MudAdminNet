@@ -19,10 +19,7 @@ const props = defineProps<{
   /** 行级下载能力；缺省视为不可下载 */
   canDownload?: (document: AiKnowledgeCatalogDocument) => boolean;
   /** 原文下载；缺省不展示下载按钮 */
-  downloadDocument?: (
-    knowledgeId: number | string,
-    documentId: number | string,
-  ) => Promise<void>;
+  downloadDocument?: (document: AiKnowledgeCatalogDocument) => Promise<void>;
 }>();
 
 const keyword = ref('');
@@ -86,7 +83,7 @@ async function download(document: AiKnowledgeCatalogDocument) {
   }
   downloadingId.value = document.id;
   try {
-    await props.downloadDocument(document.knowledgeId, document.id);
+    await props.downloadDocument(document);
   } finally {
     downloadingId.value = null;
   }

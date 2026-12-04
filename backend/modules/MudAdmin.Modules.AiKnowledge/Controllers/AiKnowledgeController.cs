@@ -54,9 +54,13 @@ public sealed class AiKnowledgeController(
         {
             throw new ServiceException("请输入测试问题");
         }
-        if (body.Query.Length > 500)
+        if (body.Query.Length > 2000)
         {
-            throw new ServiceException("测试问题不能超过 500 字");
+            throw new ServiceException("测试问题不能超过 2000 字");
+        }
+        if (body.TopK is < 1 or > 50)
+        {
+            throw new ServiceException("TopK 只能为 1-50");
         }
         foreach (var knowledgeId in knowledgeIds)
         {

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
@@ -25,7 +26,8 @@ public sealed class GetAiKnowledgePageQueryHandler(
     IFreeSql fsql,
     IAiModelCatalog modelCatalog,
     IAiAgentKnowledgeStore knowledgeStore,
-    IAiKnowledgeAccessGuard accessGuard)
+    IAiKnowledgeAccessGuard accessGuard,
+    ISystemDirectory directory)
     : IQueryHandler<GetAiKnowledgePageQuery, PageResult<AiKnowledgeVo>>
 {
     public async ValueTask<PageResult<AiKnowledgeVo>> Handle(GetAiKnowledgePageQuery query,
@@ -44,13 +46,13 @@ public sealed class GetAiKnowledgePageQueryHandler(
         }
         var rows = await select.OrderByDescending(a => a.UpdateTime).OrderBy(a => a.Id)
             .Page(page.PageNum, page.PageSize).ToListAsync(cancellationToken);
-        return PageResult.Build(await DecorateAsync(rows, modelCatalog, knowledgeStore, accessGuard, fsql,
+        return PageResult.Build(await DecorateAsync(rows, modelCatalog, knowledgeStore, accessGuard, fsql, directory,
             cancellationToken), total);
     }
 
     internal static async Task<List<AiKnowledgeVo>> DecorateAsync(IReadOnlyList<AiKnowledgeEntity> rows,
         IAiModelCatalog modelCatalog, IAiAgentKnowledgeStore knowledgeStore, IAiKnowledgeAccessGuard accessGuard,
-        IFreeSql fsql, CancellationToken cancellationToken)
+        IFreeSql fsql, ISystemDirectory directory, CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
         {
@@ -64,12 +66,25 @@ public sealed class GetAiKnowledgePageQueryHandler(
         var modelMap = models.ToDictionary(a => a.ModelKey);
         var summaries = await knowledgeStore.GetReferenceSummariesAsync(ids, cancellationToken);
         var capabilities = await accessGuard.GetCapabilitiesAsync(ids, cancellationToken);
+        var ownerIds = rows.Select(a => a.OwnerId).Where(a => a > 0).Distinct().ToArray();
+        var ownerNames = ownerIds.Length == 0
+            ? new Dictionary<long, string>()
+            : await directory.GetUserNamesAsync(ownerIds, cancellationToken);
+        var ownerDeptIds = (await Task.WhenAll(ownerIds.Select(async id => (Id: id,
+                DeptId: await directory.GetUserDeptIdAsync(id, cancellationToken)))))
+            .Where(a => a.DeptId is > 0)
+            .ToDictionary(a => a.Id, a => a.DeptId!.Value);
+        var deptNames = ownerDeptIds.Count == 0
+            ? new Dictionary<long, string>()
+            : await directory.GetDeptNamesAsync(ownerDeptIds.Values.Distinct().ToArray(), cancellationToken);
         return rows.Select(row =>
         {
             modelMap.TryGetValue(row.EmbeddingModelKey, out var model);
             var ownDocuments = documents.Where(a => a.KnowledgeId == row.Id).ToArray();
             summaries.TryGetValue(row.Id, out var references);
             capabilities.TryGetValue(row.Id, out var capability);
+            ownerNames.TryGetValue(row.OwnerId, out var ownerName);
+            deptNames.TryGetValue(ownerDeptIds.GetValueOrDefault(row.OwnerId), out var deptName);
             return new AiKnowledgeVo
             {
                 Id = row.Id,
@@ -80,6 +95,8 @@ public sealed class GetAiKnowledgePageQueryHandler(
                 EmbeddingDimension = model?.Dimension ?? 0,
                 Status = row.Status,
                 OwnerId = row.OwnerId,
+                OwnerName = ownerName ?? "",
+                DeptName = deptName ?? "",
                 DocumentCount = ownDocuments.Length,
                 ReadyDocumentCount = ownDocuments.Count(a => a.Status == AiKnowledgeDocumentStatus.Ready),
                 FailedDocumentCount = ownDocuments.Count(a => a.Status == AiKnowledgeDocumentStatus.Failed
@@ -109,7 +126,8 @@ public sealed class GetAiKnowledgeQueryHandler(
     IFreeSql fsql,
     IAiModelCatalog modelCatalog,
     IAiAgentKnowledgeStore knowledgeStore,
-    IAiKnowledgeAccessGuard accessGuard)
+    IAiKnowledgeAccessGuard accessGuard,
+    ISystemDirectory directory)
     : IQueryHandler<GetAiKnowledgeQuery, AiKnowledgeVo?>
 {
     public async ValueTask<AiKnowledgeVo?> Handle(GetAiKnowledgeQuery query, CancellationToken cancellationToken)
@@ -123,7 +141,7 @@ public sealed class GetAiKnowledgeQueryHandler(
             return null;
         }
         var items = await GetAiKnowledgePageQueryHandler.DecorateAsync([entity], modelCatalog, knowledgeStore,
-            accessGuard, fsql, cancellationToken);
+            accessGuard, fsql, directory, cancellationToken);
         return items[0];
     }
 }
@@ -226,6 +244,29 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
                                      or AiKnowledgeVectorSyncStatus.Syncing),
             capabilities.TryGetValue(entity.Id, out var capability) && capability.CanRead,
             entity.UpdateTime);
+    }
+}
+
+public sealed class GetAiKnowledgeCatalogDocumentsQueryHandler(
+    IFreeSql fsql,
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeCatalogDocumentsQuery, IReadOnlyList<AiKnowledgeCatalogDocumentVo>>
+{
+    public async ValueTask<IReadOnlyList<AiKnowledgeCatalogDocumentVo>> Handle(
+        GetAiKnowledgeCatalogDocumentsQuery query, CancellationToken cancellationToken)
+    {
+        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is not { Status: AiKnowledgeStatus.Enabled }
+            || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
+                cancellationToken))
+        {
+            return [];
+        }
+        var rows = await fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId)
+            .OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id).ToListAsync(cancellationToken);
+        return rows.Select(document => new AiKnowledgeCatalogDocumentVo(document.Id, document.KnowledgeId,
+            document.FileName, document.ContentType, document.FileSize, document.Status, document.VectorSyncStatus,
+            document.ChunkCount, document.IndexedAt, document.CreateTime)).ToArray();
     }
 }
 

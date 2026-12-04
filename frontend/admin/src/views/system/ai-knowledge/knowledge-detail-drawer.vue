@@ -118,6 +118,17 @@ const acceptExtensions = computed(
 );
 let timer: number | undefined;
 
+/** 串行上传队列的逐文件结果；失败的保留文件引用供重试，不直接丢弃 */
+interface UploadTaskResult {
+  error?: string;
+  file: File;
+  name: string;
+  status: 'failed' | 'success';
+}
+const uploadResults = ref<UploadTaskResult[]>([]);
+const pendingUploads: File[] = [];
+let uploadPumpRunning = false;
+
 const hasActiveDocuments = computed(() =>
   documents.value.some(
     (document) =>
@@ -330,21 +341,66 @@ function beforeUpload(file: File) {
   return true;
 }
 
-async function handleUpload(options: { file: Blob | string }) {
+function handleUpload(options: { file: Blob | string }) {
   if (!(options.file instanceof Blob)) {
     return;
   }
+  const file = options.file as File;
+  pendingUploads.push(file);
+  void pumpUploads();
+}
+
+/** 串行消费上传队列：逐个上传并记录结果，全部结束后统一刷新一次列表 */
+async function pumpUploads() {
+  if (uploadPumpRunning) {
+    return;
+  }
+  uploadPumpRunning = true;
   uploading.value = true;
+  let succeeded = 0;
   try {
-    await aiKnowledgeUpload(props.knowledge.id, options.file);
-    message.success('上传成功，文档已进入索引队列');
-    await load();
-    emit('reload');
-  } catch (caught) {
-    message.error(caught instanceof Error ? caught.message : '文档上传失败');
+    while (pendingUploads.length > 0) {
+      const file = pendingUploads.shift()!;
+      try {
+        await aiKnowledgeUpload(props.knowledge.id, file);
+        uploadResults.value.push({
+          file,
+          name: file.name,
+          status: 'success',
+        });
+        succeeded += 1;
+      } catch (caught) {
+        uploadResults.value.push({
+          error: caught instanceof Error ? caught.message : '文档上传失败',
+          file,
+          name: file.name,
+          status: 'failed',
+        });
+      }
+    }
+    if (succeeded > 0) {
+      message.success(`已上传 ${succeeded} 个文档，进入索引队列`);
+      await load();
+      emit('reload');
+    }
   } finally {
+    uploadPumpRunning = false;
     uploading.value = false;
   }
+}
+
+function retryUpload(index: number) {
+  const task = uploadResults.value[index];
+  if (!task) {
+    return;
+  }
+  uploadResults.value.splice(index, 1);
+  pendingUploads.push(task.file);
+  void pumpUploads();
+}
+
+function clearUploadResults() {
+  uploadResults.value = [];
 }
 
 async function handleReprocess(document: AiKnowledgeDocument) {
@@ -428,6 +484,20 @@ onBeforeUnmount(() => {
       type="warning"
       show-icon
     />
+    <Alert
+      v-else-if="knowledge.syncingDocumentCount > 0"
+      class="mb-4"
+      :message="`有 ${knowledge.syncingDocumentCount} 个文档正在索引，完成后即可被召回。`"
+      type="info"
+      show-icon
+    />
+    <Alert
+      v-if="knowledge.status === '1'"
+      class="mb-4"
+      message="知识库已停用：运行期不可被召回；授权配置保留，重新启用后自动恢复。"
+      type="warning"
+      show-icon
+    />
     <Alert v-if="error" class="mb-4" :message="error" type="error" show-icon />
     <div class="mb-3 flex items-center justify-between gap-3">
       <div class="text-base font-medium">知识文档</div>
@@ -438,9 +508,39 @@ onBeforeUnmount(() => {
         :custom-request="handleUpload"
         :disabled="uploading"
         :show-upload-list="false"
+        multiple
       >
         <Button type="primary" :loading="uploading">上传文档</Button>
       </Upload>
+    </div>
+    <div
+      v-if="uploadResults.length > 0"
+      class="bg-muted/30 mb-3 space-y-1 rounded-lg px-3 py-2"
+    >
+      <div class="flex items-center justify-between">
+        <span class="text-muted-foreground text-xs">
+          本次上传（{{ uploadResults.length }} 个文件）
+        </span>
+        <Button size="small" type="link" @click="clearUploadResults">
+          清除记录
+        </Button>
+      </div>
+      <div
+        v-for="(task, index) in uploadResults"
+        :key="`${task.name}-${index}`"
+        class="flex items-center justify-between gap-2 text-xs"
+      >
+        <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
+        <Tag v-if="task.status === 'success'" color="green">成功</Tag>
+        <template v-else>
+          <span class="min-w-0 flex-1 truncate text-red-500">
+            {{ task.error }}
+          </span>
+          <Button size="small" type="link" @click="retryUpload(index)">
+            重试
+          </Button>
+        </template>
+      </div>
     </div>
     <Spin :spinning="loading">
       <Table
@@ -599,7 +699,11 @@ onBeforeUnmount(() => {
               {{ item.snippet }}
             </div>
             <div
-              v-if="item.heading || item.endPosition > item.startPosition || item.page"
+              v-if="
+                item.heading ||
+                item.endPosition > item.startPosition ||
+                item.page
+              "
               class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
             >
               <span v-if="item.heading">章节：{{ item.heading }}</span>

@@ -35,10 +35,6 @@ export function aiKnowledgeEmbeddingModels() {
   );
 }
 
-export function aiKnowledgeInfo(id: ID) {
-  return runtime.http.get<AiKnowledge>(`${Api.root}/${id}`);
-}
-
 export function aiKnowledgeAdd(data: AiKnowledgePayload) {
   return runtime.http.postWithMsg<ID>(Api.root, data);
 }

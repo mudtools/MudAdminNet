@@ -198,6 +198,7 @@ public sealed class UploadAiKnowledgeDocumentCommandHandler(
     IKnowledgeFileWriter fileWriter,
     IAiKnowledgeAccessGuard accessGuard,
     ICurrentUser currentUser,
+    IDocumentTextExtractor textExtractor,
     IOptions<AiRagOptions> ragOptions) : ICommandHandler<UploadAiKnowledgeDocumentCommand, AiKnowledgeDocumentVo>
 {
     public async ValueTask<AiKnowledgeDocumentVo> Handle(UploadAiKnowledgeDocumentCommand command,
@@ -208,6 +209,12 @@ public sealed class UploadAiKnowledgeDocumentCommandHandler(
         if (command.FileSize <= 0 || command.FileSize > limits.MaxDocumentBytes)
         {
             throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节");
+        }
+        var extension = Path.GetExtension(command.FileName);
+        if (string.IsNullOrEmpty(extension)
+            || !textExtractor.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new ServiceException($"不支持的文档类型：{extension}，仅支持 {string.Join("、", textExtractor.SupportedExtensions)}");
         }
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
         var knowledge = await repository.GetAsync(command.KnowledgeId, cancellationToken)
@@ -499,7 +506,9 @@ internal static class AiKnowledgeReferenceText
             .ToArray();
         var detail = names.Length == 0 ? "未知智能体" : string.Join("、", names);
         var total = scope == "已发布" ? summary.PublishedCount : summary.DraftCount + summary.PublishedCount;
-        return $"知识库仍被 {total} 个{scope}智能体版本引用：{detail}；请先发布或丢弃草稿后再{action}";
+        return scope == "已发布"
+            ? $"知识库仍被 {total} 个已发布智能体版本引用：{detail}；请先处理相关智能体的已发布引用后再{action}"
+            : $"知识库仍被 {total} 个智能体版本引用（草稿 {summary.DraftCount} / 已发布 {summary.PublishedCount}）：{detail}；请先发布或丢弃草稿后再{action}";
     }
 }
 

@@ -37,6 +37,6 @@ public sealed class AiKnowledgeCatalogController(IMediator mediator) : Controlle
     [HttpGet("{id:long}/documents")]
     [RequirePermission("ai:knowledge:apply")]
     [OperLog("查看知识库文档", BusinessType.Query, Action = "查看", Target = "知识文档")]
-    public async Task<R<IReadOnlyList<AiKnowledgeDocumentVo>>> Documents(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetAiKnowledgeDocumentsQuery(id), ct));
+    public async Task<R<IReadOnlyList<AiKnowledgeCatalogDocumentVo>>> Documents(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeCatalogDocumentsQuery(id), ct));
 }

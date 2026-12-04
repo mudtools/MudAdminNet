@@ -20,9 +20,7 @@ public sealed record AiAgentModelParameters(
     double? TopP = null,
     int? MaxOutputTokens = null);
 
-/// <summary>
-/// 知识召回配置。Ids 只用于草稿入参；持久化草稿与发布快照均不写 Ids，知识引用唯一真相是关系表。
-/// </summary>
+/// <summary>发布体检项级别；Blocking 阻止发布，Warning 需前端二次确认后可继续。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public static class AiAgentPublishIssueLevels
 {
@@ -39,6 +37,11 @@ public sealed record AiAgentPublishCheckResult(IReadOnlyList<AiAgentPublishIssue
     public bool HasBlocking => Issues.Any(item => item.Level == AiAgentPublishIssueLevels.Blocking);
 }
 
+/// <summary>
+/// 知识召回配置。Ids 只用于草稿入参；持久化草稿与发布快照均不写 Ids，知识引用唯一真相是关系表。
+/// RecallEnabled=false 完全不检索；StrictNoHit=true 时未命中直接回复 NoHitReply 并短路模型与工具。
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentKnowledgeConfig(
     bool RecallEnabled = true,
     int TopK = 5,

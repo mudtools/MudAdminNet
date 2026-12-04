@@ -103,10 +103,10 @@ async function handleSubmit() {
       props.record.embeddingModelKey !== payload.embeddingModelKey
     ) {
       const confirmed = await new Promise<boolean>((resolve) => {
+        const docCount = props.record?.documentCount ?? 0;
         Modal.confirm({
           title: '更换 Embedding 模型',
-          content:
-            '更换后全部文档会重置为待索引并重建向量。若知识库已被已发布智能体引用，后端会拒绝更换。是否继续？',
+          content: `更换后 ${docCount} 篇文档会重置为待索引并重建向量。若知识库已被已发布智能体引用，后端会拒绝更换。是否继续？`,
           okText: '确认更换',
           cancelText: '取消',
           onCancel: () => resolve(false),

@@ -163,11 +163,7 @@ public sealed record AiAgentVersionReference(
 /// <summary>核心域向知识模块提供的智能体版本只读目录。</summary>
 public interface IAiAgentVersionDirectory
 {
-    Task<bool> IsActiveAsync(long agentVersionId, CancellationToken ct = default);
-
     Task<IReadOnlyList<long>> ListPublishedVersionIdsAsync(CancellationToken ct = default);
-
-    Task<IReadOnlyList<long>> ListActiveVersionIdsAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<AiAgentVersionReference>> ListActiveVersionsAsync(CancellationToken ct = default);
 }
