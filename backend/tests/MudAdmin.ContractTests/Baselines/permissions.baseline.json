@@ -328,7 +328,8 @@
       "document:share:cancel"
     ],
     "DocumentController.CategoryTree": [
-      "document:category:list"
+      "document:category:list",
+      "document:list"
     ],
     "DocumentController.ClearRecycle": [
       "document:recycle:purge"

@@ -150,7 +150,9 @@ public sealed class DocumentController(
     }
 
     [HttpGet("category/tree")]
-    [RequirePermission("document:category:list")]
+    // 分类树同时是业务端列表筛选与上传选择的只读基础数据：只有文档查看权限的业务角色也应能读，
+    // 分类管理权限（管理端分类维护页）保留放行，二者任一即可。
+    [RequirePermission("document:list", "document:category:list")]
     [OperLog("查询文档分类树", BusinessType.Query, Action = "查询", Target = "文档分类")]
     public async Task<R<IReadOnlyList<DocumentCategoryVo>>> CategoryTree(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetCategoryTreeQuery(), ct));

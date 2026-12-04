@@ -127,6 +127,25 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
         Button(1761400000000020601L, shareMenu, "取消分享", "document:share:cancel", 1);
         Button(1761400000000020602L, shareMenu, "删除分享", "document:share:remove", 2);
         Button(1761400000000020603L, shareMenu, "续期或重生成分享", "document:share:renew", 3);
+
+        // 业务端按钮：权限码按会话客户端域隔离（LoginUserBuilder 只收集当前端域的菜单权限），
+        // 业务域若不声明按钮，就只剩菜单上的 document:list / document:recycle:list，
+        // 业务端页面的上传/下载/预览/编辑/删除/分享/恢复/彻底删除会全部被权限过滤器拒成 403「没有访问权限」。
+        // 域/移动端标记由 InstallSeedWriter.InheritButtonBoundary 从父菜单继承。
+        Button(1761400000000021111L, bizMineMenu, "上传文档", "document:document:upload", 1);
+        Button(1761400000000021112L, bizMineMenu, "编辑文档", "document:document:edit", 2);
+        Button(1761400000000021113L, bizMineMenu, "删除文档", "document:document:remove", 3);
+        Button(1761400000000021114L, bizMineMenu, "预览文档", "document:document:preview", 4);
+        Button(1761400000000021115L, bizMineMenu, "下载文档", "document:document:download", 5);
+        Button(1761400000000021116L, bizMineMenu, "分享文档", "document:document:share", 6);
+        Button(1761400000000021121L, bizSharedMenu, "预览文档", "document:document:preview", 1);
+        Button(1761400000000021122L, bizSharedMenu, "下载文档", "document:document:download", 2);
+        Button(1761400000000021131L, bizRecentMenu, "预览文档", "document:document:preview", 1);
+        Button(1761400000000021132L, bizRecentMenu, "下载文档", "document:document:download", 2);
+        Button(1761400000000021141L, bizFavoriteMenu, "预览文档", "document:document:preview", 1);
+        Button(1761400000000021142L, bizFavoriteMenu, "下载文档", "document:document:download", 2);
+        Button(1761400000000021151L, bizRecycleMenu, "恢复文档", "document:recycle:restore", 1);
+        Button(1761400000000021152L, bizRecycleMenu, "彻底删除文档", "document:recycle:purge", 2);
         return menus;
     }
 
