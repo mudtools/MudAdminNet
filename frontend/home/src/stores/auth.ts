@@ -126,15 +126,16 @@ export const useAuthStore = defineStore('auth', () => {
   async function signOut(redirect = true) {
     // 先摘除本页监听，避免服务端撤销广播再次触发会话失效清理。
     runtime.sse.stopListening();
+    let failureMessage = '';
     try {
       await logout();
     } catch (error) {
       if (!(error instanceof UnauthorizedException)) {
         console.error(error);
-        message.error('退出失败，服务端会话尚未撤销，请检查网络后重试。');
-        return false;
+        failureMessage = '退出失败，服务端会话尚未撤销，请检查网络后重试。';
       }
     }
+    // 服务端撤销失败也必须清理本端：否则用户会停留在「看似已退出但仍持有令牌」的状态。
     resetRoutes();
     try {
       resetAllStores();
@@ -148,6 +149,9 @@ export const useAuthStore = defineStore('auth', () => {
         ? { redirect: encodeURIComponent(router.currentRoute.value.fullPath) }
         : {},
     });
+    if (failureMessage) {
+      message.error(failureMessage);
+    }
     return true;
   }
 

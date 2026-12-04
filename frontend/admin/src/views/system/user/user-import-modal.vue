@@ -6,6 +6,7 @@ import { h, ref, unref } from 'vue';
 import { downloadImportTemplate, userImportData } from '@/api/system/user';
 import { useVbenModal } from '@/components';
 import { useBlobExport } from '@/utils/file/export';
+import { sanitizeNoticeHtml } from '@/utils/sanitize-html';
 import { InboxOutlined } from '@antdv-next/icons';
 import { Switch, Upload } from 'antdv-next';
 
@@ -43,7 +44,7 @@ async function handleSubmit() {
     modal({
       content: h('div', {
         class: 'max-h-[260px] overflow-y-auto',
-        innerHTML: msg, // 后台已经处理xss问题
+        innerHTML: sanitizeNoticeHtml(msg),
       }),
       title: '提示',
     });

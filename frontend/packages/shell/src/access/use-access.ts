@@ -1,5 +1,6 @@
 import type { createAccessStore } from '@mud/stores';
 
+import { ALL_PERMISSION_CODE, SUPERADMIN_ROLE_KEY } from '@mud/foundation';
 import { useUserStore } from '@mud/stores';
 
 import { useShell } from '../context';
@@ -22,7 +23,7 @@ function createAccessChecker(accessStore: AccessStore) {
   function hasAccessByRoles(roles: string[]) {
     const userRoleSet = new Set(userStore.userRoles);
     // 超管角色
-    if (userRoleSet.has('superadmin')) {
+    if (userRoleSet.has(SUPERADMIN_ROLE_KEY)) {
       return true;
     }
     const intersection = roles.filter((item) => userRoleSet.has(item));
@@ -36,7 +37,7 @@ function createAccessChecker(accessStore: AccessStore) {
   function hasAccessByCodes(codes: string[]) {
     const userCodesSet = new Set(accessStore.accessCodes);
     // 管理员权限
-    if (userCodesSet.has('*:*:*')) {
+    if (userCodesSet.has(ALL_PERMISSION_CODE)) {
       return true;
     }
     const intersection = codes.filter((item) => userCodesSet.has(item));

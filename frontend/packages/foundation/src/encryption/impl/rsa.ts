@@ -3,21 +3,9 @@ import JSEncrypt from 'jsencrypt';
 import { BaseAsymmetricEncryption } from '../base';
 
 /**
- * RSA 实现
+ * RSA 实现（前端仅持有公钥，只用于包裹 AES 会话密钥）
  */
 export class RsaEncryption extends BaseAsymmetricEncryption {
-  override decrypt(str: string): string {
-    const instance = new JSEncrypt();
-    instance.setPrivateKey(this.privateKey);
-    const ret = instance.decrypt(str);
-
-    if (ret === false) {
-      throw new Error('RsaEncryption decrypt error');
-    }
-
-    return ret;
-  }
-
   override encrypt(str: string): string {
     const instance = new JSEncrypt();
     instance.setPublicKey(this.publicKey);

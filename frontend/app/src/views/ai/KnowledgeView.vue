@@ -130,7 +130,9 @@ onMounted(load);
             <Tag :type="document.status === 'Failed' ? 'danger' : 'primary'">
               {{ statusText(document.status) }}
             </Tag>
-            <span class="ml-1">{{ document.chunkCount }} 段</span>
+            <span class="knowledge-chunk-count">
+              {{ document.chunkCount }} 段
+            </span>
           </template>
           <template #right-icon>
             <Button
@@ -164,6 +166,10 @@ onMounted(load);
   justify-content: space-between;
   font-size: 16px;
   font-weight: 600;
+}
+
+.knowledge-chunk-count {
+  margin-left: 4px;
 }
 
 .knowledge-popup__desc {

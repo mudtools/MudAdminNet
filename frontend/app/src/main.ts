@@ -32,7 +32,30 @@ document
   .querySelector('meta[name="theme-color"]')
   ?.setAttribute('content', brandTokens.primary);
 
-const config = resolveAppConfig(import.meta.env, import.meta.env.MODE);
+const config = (() => {
+  try {
+    return resolveAppConfig(import.meta.env, import.meta.env.MODE);
+  } catch (error) {
+    // 顶层 throw 只会留下白屏；先渲染可读错误页，再继续抛出便于日志定位
+    const root = document.querySelector('#app');
+    if (root) {
+      root.innerHTML = '';
+      const box = document.createElement('div');
+      box.style.cssText =
+        'padding:48px 24px;font-family:system-ui,sans-serif;line-height:1.6;color:#333';
+      const title = document.createElement('h1');
+      title.textContent = '应用启动失败';
+      title.style.cssText = 'font-size:18px;margin:0 0 12px';
+      const detail = document.createElement('p');
+      detail.textContent =
+        error instanceof Error ? error.message : String(error);
+      detail.style.cssText = 'font-size:14px;color:#c0392b;margin:0';
+      box.append(title, detail);
+      root.append(box);
+    }
+    throw error;
+  }
+})();
 const storage = createBrowserStorage(config.namespace);
 const runtime = createMobileRuntime(config, storage);
 const pinia = createPinia();
@@ -134,7 +157,14 @@ const session = createSessionController({
 const gateway = createRuntimeProjectionGateway(api, runtime.http);
 const projection = createMobileProjectionResolver(gateway);
 
-runtime.setUnauthorizedHandler(() => {
+runtime.setUnauthorizedHandler(async () => {
+  // access token 过期先尝试 refresh（服务端一次性轮换）；成功后重载当前页面重放数据请求。
+  if (await session.refresh()) {
+    window.location.reload();
+    return;
+  }
+  // 过期时 access token 仍可被服务端识别，先解绑推送令牌再清本地会话。
+  await cleanupNativePush();
   session.expireSession();
   void router.replace({
     name: 'session-expired',
@@ -146,7 +176,8 @@ const pushSync = createPushSync({
   eventBus,
   isOnline: () => network.online,
   notify: notifyNativePush,
-  onExpire: () => {
+  onExpire: async () => {
+    await cleanupNativePush();
     session.expireSession();
     void router.replace({
       name: 'session-expired',

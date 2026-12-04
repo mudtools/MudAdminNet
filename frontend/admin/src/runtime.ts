@@ -36,7 +36,6 @@ export const runtime = createRuntime({
   clientVersion: import.meta.env.VITE_APP_VERSION || '1.0.0',
   encryption: {
     enabled: appConfig.enableEncrypt,
-    privateKey: appConfig.rsaPrivateKey,
     publicKey: appConfig.rsaPublicKey,
   },
   getLocale: () => preferences.app.locale,

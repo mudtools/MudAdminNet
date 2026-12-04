@@ -2,6 +2,7 @@
 
 import { createApp, nextTick } from 'vue';
 
+import { BIZ_NAMESPACE } from '@/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DashboardView from './index.vue';
@@ -192,7 +193,7 @@ describe('业务端工作台摘要', () => {
 
   it('常用流程按本地使用记录排序并最多展示六项', async () => {
     localStorage.setItem(
-      'mud-biz-dotnet-vben:start:usage',
+      `${BIZ_NAMESPACE}:start:usage`,
       JSON.stringify({
         '1761400000000020002': { count: 8, lastAt: 20 },
         '1761400000000020003': { count: 3, lastAt: 10 },

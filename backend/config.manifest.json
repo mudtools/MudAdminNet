@@ -410,8 +410,7 @@
           "consumer": "ApiDecryptOptions → ApiCryptoMiddleware",
           "keys": [
             "Enabled",
-            "PrivateKey",
-            "PublicKey"
+            "PrivateKey"
           ]
         }
       ]
@@ -462,8 +461,7 @@
           "consumer": "ApiDecryptOptions → ApiCryptoMiddleware",
           "keys": [
             "Enabled",
-            "PrivateKey",
-            "PublicKey"
+            "PrivateKey"
           ]
         }
       ]

@@ -17,6 +17,9 @@ const accessStore = useAccessStore();
 const { globalLoading } = storeToRefs(loadingStore);
 
 function hasAccess(codes: string[]) {
+  if (accessStore.accessCodes.includes('*:*:*')) {
+    return true;
+  }
   return codes.every((code) => accessStore.accessCodes.includes(code));
 }
 </script>

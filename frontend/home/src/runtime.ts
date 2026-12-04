@@ -20,7 +20,6 @@ export const runtime = createRuntime({
   clientVersion: BIZ_APP_VERSION,
   encryption: {
     enabled: BIZ_ENABLE_ENCRYPT,
-    privateKey: import.meta.env.VITE_BIZ_RSA_PRIVATE_KEY ?? '',
     publicKey: import.meta.env.VITE_BIZ_RSA_PUBLIC_KEY ?? '',
   },
   getLocale: () => preferences.app.locale,

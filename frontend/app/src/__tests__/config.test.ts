@@ -17,33 +17,25 @@ function env(overrides: Partial<ImportMetaEnv> = {}): ImportMetaEnv {
 }
 
 describe('移动端运行配置', () => {
-  it('关闭接口加密时允许不携带 RSA 密钥', () => {
+  it('关闭接口加密时允许不携带 RSA 公钥', () => {
     expect(resolveAppConfig(env(), 'development').enableEncryption).toBe(false);
   });
 
-  it('开启接口加密但缺少任一 RSA 密钥时拒绝启动', () => {
+  it('开启接口加密但缺少 RSA 公钥时拒绝启动', () => {
     expect(() =>
       resolveAppConfig(env({ VITE_API_ENCRYPT: 'true' }), 'development'),
     ).toThrow('启用接口加密时必须配置');
-    expect(() =>
-      resolveAppConfig(
-        env({ VITE_API_ENCRYPT: 'true', VITE_RSA_PUBLIC_KEY: 'public' }),
-        'development',
-      ),
-    ).toThrow('启用接口加密时必须配置');
   });
 
-  it('密钥成对配置时保留加密开关与密钥', () => {
+  it('配置公钥时保留加密开关与公钥', () => {
     const config = resolveAppConfig(
       env({
         VITE_API_ENCRYPT: 'true',
-        VITE_RSA_PRIVATE_KEY: 'private',
         VITE_RSA_PUBLIC_KEY: 'public',
       }),
       'development',
     );
     expect(config.enableEncryption).toBe(true);
-    expect(config.privateKey).toBe('private');
     expect(config.publicKey).toBe('public');
   });
 });

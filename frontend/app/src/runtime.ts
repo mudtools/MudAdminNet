@@ -50,7 +50,6 @@ export function createMobileRuntime(
     clientVersion: config.clientVersion,
     encryption: {
       enabled: config.enableEncryption,
-      privateKey: config.privateKey,
       publicKey: config.publicKey,
     },
     getLocale: () => 'zh-CN',

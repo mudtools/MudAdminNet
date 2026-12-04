@@ -6,12 +6,16 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>
-/// AES 加密器（对应源 AesEncryptor + EncryptUtils.encryptByAes）：
-/// 算法串 AES/ECB/PKCS5Padding（源 SecureUtil.aes(key) 默认值），秘钥长度 16/24/32 位，密文按 encode 输出 Base64/Hex。
+/// AES 加密器（对应源 AesEncryptor + EncryptUtils.encryptByAes，算法升级为 AES/CBC/PKCS7）：
+/// 秘钥长度 16/24/32 位，每次加密生成随机 16 字节 IV，载荷 = IV ‖ CipherText 后按 encode 输出 Base64/Hex。
+/// 不使用 ECB：相同明文块会产生相同密文块，字段加密易暴露数据规律。
 /// </summary>
 public sealed class AesEncryptor : IEncryptor
 {
     private readonly byte[] _key;
+
+    /// <summary>CBC 模式 IV 长度（字节）</summary>
+    private const int IvByteLength = 16;
 
     public AesEncryptor(string? password)
     {
@@ -31,24 +35,36 @@ public sealed class AesEncryptor : IEncryptor
     public string Encrypt(string value, EncryptEncode encode)
     {
         using var aes = CreateCipher();
+        aes.GenerateIV();
+        var iv = aes.IV;
         using var encryptor = aes.CreateEncryptor();
         var plain = Encoding.UTF8.GetBytes(value);
-        return CryptoCodec.Encode(encryptor.TransformFinalBlock(plain, 0, plain.Length), encode);
+        var cipher = encryptor.TransformFinalBlock(plain, 0, plain.Length);
+        var payload = new byte[iv.Length + cipher.Length];
+        iv.CopyTo(payload, 0);
+        cipher.CopyTo(payload, iv.Length);
+        return CryptoCodec.Encode(payload, encode);
     }
 
     public string Decrypt(string value)
     {
+        var payload = CryptoCodec.Decode(value);
+        if (payload.Length <= IvByteLength)
+        {
+            throw new CryptographicException("AES 密文缺少 IV 前缀或长度不足");
+        }
         using var aes = CreateCipher();
+        aes.IV = payload[..IvByteLength];
         using var decryptor = aes.CreateDecryptor();
-        var cipher = CryptoCodec.Decode(value);
-        return Encoding.UTF8.GetString(decryptor.TransformFinalBlock(cipher, 0, cipher.Length));
+        return Encoding.UTF8.GetString(
+            decryptor.TransformFinalBlock(payload, IvByteLength, payload.Length - IvByteLength));
     }
 
     private Aes CreateCipher()
     {
         var aes = Aes.Create();
         aes.Key = _key;
-        aes.Mode = CipherMode.ECB;
+        aes.Mode = CipherMode.CBC;
         aes.Padding = PaddingMode.PKCS7;
         return aes;
     }

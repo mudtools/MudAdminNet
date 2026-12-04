@@ -144,12 +144,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-col">
+  <div class="doc-page">
     <PageHeader title="我的文档" />
-    <div class="flex gap-2 px-3 py-2">
+    <div class="doc-toolbar">
       <Field
         v-model="keyword"
-        class="flex-1"
+        class="doc-search"
         clearable
         placeholder="搜索名称或编号"
         @keyup.enter="reset"
@@ -164,11 +164,14 @@ onMounted(async () => {
         <template #icon><Icon name="plus" /></template>
         上传
       </Button>
-      <input ref="fileInput" class="hidden" type="file" @change="handleFile" />
+      <input
+        ref="fileInput"
+        class="doc-file-input"
+        type="file"
+        @change="handleFile"
+      />
     </div>
-    <div class="px-3 pb-1 text-xs text-gray-500">
-      最近访问与收藏请从工作台入口进入
-    </div>
+    <div class="doc-hint">最近访问与收藏请从工作台入口进入</div>
 
     <ErrorState
       v-if="loadError && items.length === 0"
@@ -177,7 +180,7 @@ onMounted(async () => {
     />
     <PullRefresh
       v-else
-      class="min-h-0 flex-1 overflow-auto"
+      class="doc-list"
       :model-value="refreshing"
       @update:model-value="
         (value: boolean) => {
@@ -219,9 +222,50 @@ onMounted(async () => {
       >
         <Empty v-if="items.length === 0 && !loading" description="暂无文档" />
       </List>
-      <div class="px-3 py-2 text-center text-xs text-gray-400">
-        共 {{ total }} 个文档
-      </div>
+      <div class="doc-footer">共 {{ total }} 个文档</div>
     </PullRefresh>
   </div>
 </template>
+
+<style scoped>
+.doc-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.doc-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.doc-search {
+  flex: 1;
+}
+
+/* 原生文件选择框只作为触发器，避免 Tailwind 缺失时裸露在页面上 */
+.doc-file-input {
+  display: none;
+}
+
+.doc-hint {
+  padding: 0 12px 4px;
+  font-size: 12px;
+  color: var(--mud-color-text-tertiary);
+}
+
+.doc-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.doc-footer {
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--mud-color-text-tertiary);
+  text-align: center;
+}
+</style>

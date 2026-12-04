@@ -16,6 +16,7 @@ import {
 import { useDocumentApi } from '@/api/documents';
 import ErrorState from '@/components/ErrorState.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { resolveShareBaseUrl } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { buildShareUrl } from '@mud/documents/share';
@@ -117,10 +118,12 @@ async function share() {
         Date.now() + days * 24 * 60 * 60 * 1000,
       ).toISOString(),
     });
-    const link = buildShareUrl(
-      `${window.location.origin}${import.meta.env.BASE_URL}`,
-      created.shareCode,
-    );
+    // 分享落地页必须指向 Web 端（H5）；原生包按 API 域名推导或显式注入完整 HTTPS 地址
+    const base = resolveShareBaseUrl(import.meta.env, import.meta.env.MODE);
+    const absoluteBase = /^https?:\/\//i.test(base)
+      ? base
+      : `${window.location.origin}${base}`;
+    const link = buildShareUrl(absoluteBase, created.shareCode);
     await Dialog.alert({
       confirmButtonText: '复制链接',
       message: `链接 ${days} 天内有效：\n${link}`,
@@ -139,13 +142,11 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-col">
+  <div class="doc-page">
     <PageHeader back title="文档详情" />
     <ErrorState v-if="error" :message="error" @retry="load" />
-    <div v-else-if="loading" class="py-16 text-center text-sm text-gray-500">
-      正在加载文档信息…
-    </div>
-    <div v-else-if="item" class="min-h-0 flex-1 overflow-auto pb-6">
+    <div v-else-if="loading" class="doc-loading">正在加载文档信息…</div>
+    <div v-else-if="item" class="doc-detail">
       <CellGroup inset>
         <Cell title="文档名称" :value="item.name" />
         <Cell title="状态">
@@ -175,7 +176,7 @@ onMounted(load);
         />
       </CellGroup>
 
-      <div class="mt-4 grid grid-cols-2 gap-3 px-4">
+      <div class="doc-actions">
         <Button v-if="can('view')" block type="primary" @click="openPreview">
           预览
         </Button>
@@ -190,8 +191,8 @@ onMounted(load);
         </Button>
       </div>
 
-      <div v-if="item.knowledgeImports.length" class="mt-6 px-4">
-        <div class="mb-2 text-sm font-medium">知识库索引</div>
+      <div v-if="item.knowledgeImports.length" class="doc-section">
+        <div class="doc-section-title">知识库索引</div>
         <CellGroup inset>
           <Cell
             v-for="knowledge in item.knowledgeImports"
@@ -202,7 +203,7 @@ onMounted(load);
           />
         </CellGroup>
       </div>
-      <div v-else class="mt-8">
+      <div v-else class="doc-empty">
         <Empty description="暂无更多信息" />
       </div>
     </div>
@@ -217,3 +218,47 @@ onMounted(load);
     />
   </div>
 </template>
+
+<style scoped>
+.doc-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.doc-loading {
+  padding: 64px 0;
+  font-size: 14px;
+  color: var(--mud-color-text-secondary);
+  text-align: center;
+}
+
+.doc-detail {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 24px;
+  overflow: auto;
+}
+
+.doc-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+
+.doc-section {
+  padding: 0 16px;
+  margin-top: 24px;
+}
+
+.doc-section-title {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.doc-empty {
+  margin-top: 32px;
+}
+</style>

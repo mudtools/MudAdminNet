@@ -25,7 +25,6 @@ import {
   BaseAsymmetricEncryption,
   BaseSymmetricEncryption,
   BUSINESS_SUCCESS_CODE,
-  decodeBase64,
   encodeBase64,
   randomStr,
   RsaEncryption,
@@ -43,7 +42,6 @@ export interface RuntimeHttpOptions {
   clientVersion: string;
   encryption?: {
     enabled: boolean;
-    privateKey: string;
     publicKey: string;
   };
   getLocale: () => string;
@@ -201,11 +199,8 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
   };
 
   const asymmetricEncryption: BaseAsymmetricEncryption | undefined =
-    encryption?.enabled && encryption.publicKey && encryption.privateKey
-      ? new RsaEncryption({
-          privateKey: encryption.privateKey,
-          publicKey: encryption.publicKey,
-        })
+    encryption?.enabled && encryption.publicKey
+      ? new RsaEncryption({ publicKey: encryption.publicKey })
       : undefined;
   const symmetricEncryption: BaseSymmetricEncryption = new AesEncryption();
 
@@ -291,17 +286,6 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
         return rejectErrorResponse(axiosError.response, config);
       },
       onSuccess: async (response, instance) => {
-        const encryptKey = (response.headers ?? {})['encrypt-key'];
-        if (encryptKey && asymmetricEncryption) {
-          const secret = decodeBase64(asymmetricEncryption.decrypt(encryptKey));
-          response.data = JSON.parse(
-            symmetricEncryption.decrypt(
-              response.data as unknown as string,
-              secret,
-            ),
-          );
-        }
-
         const config = instance.config as RequestConfig;
         const isJsonResponse = (
           response.headers['content-type'] as string | undefined

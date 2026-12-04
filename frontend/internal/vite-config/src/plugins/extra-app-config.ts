@@ -16,6 +16,18 @@ const GLOBAL_CONFIG_FILE_NAME = '_app-config';
 const VBEN_ADMIN_PRO_APP_CONF = '_VBEN_ADMIN_PRO_APP_CONF_';
 
 /**
+ * 允许进入浏览器运行时的全局配置白名单。
+ * 只放公钥与公开开关：任何私钥/密钥一旦进入 window 等于公开资产。
+ */
+const ALLOWED_GLOBAL_KEYS = [
+  'VITE_GLOB_API_URL',
+  'VITE_GLOB_APP_CLIENT_ID',
+  'VITE_GLOB_ENABLE_ENCRYPT',
+  'VITE_GLOB_RSA_PUBLIC_KEY',
+  'VITE_GLOB_SSE_ENABLE',
+] as const;
+
+/**
  * 用于将配置文件抽离出来并注入到项目中
  * @returns
  */
@@ -70,7 +82,13 @@ async function viteExtraAppConfigPlugin({
 }
 
 async function getConfigSource() {
-  const config = await loadEnv();
+  const loaded = await loadEnv();
+  const config = Object.fromEntries(
+    ALLOWED_GLOBAL_KEYS.filter((key) => key in loaded).map((key) => [
+      key,
+      loaded[key],
+    ]),
+  );
   const windowVariable = `window.${VBEN_ADMIN_PRO_APP_CONF}`;
   // 确保变量不会被修改
   let source = `${windowVariable}=${JSON.stringify(config)};`;

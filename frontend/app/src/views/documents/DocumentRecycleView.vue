@@ -148,14 +148,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-col">
+  <div class="recycle-page">
     <PageHeader back title="我的回收站" />
-    <div
-      class="mx-4 mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700"
-    >
-      {{ policyText }}
-    </div>
-    <div class="px-4 py-2">
+    <div class="recycle-policy">{{ policyText }}</div>
+    <div class="recycle-clear">
       <Button block danger size="small" type="primary" @click="clearAll">
         清空回收站
       </Button>
@@ -168,7 +164,7 @@ onMounted(async () => {
     />
     <PullRefresh
       v-else
-      class="min-h-0 flex-1 overflow-auto"
+      class="recycle-list"
       :model-value="refreshing"
       @update:model-value="
         (value: boolean) => {
@@ -186,7 +182,7 @@ onMounted(async () => {
           :title="item.name"
         >
           <template #value>
-            <div class="flex gap-1">
+            <div class="recycle-actions">
               <Button size="mini" type="primary" @click.stop="restore(item)">
                 恢复
               </Button>
@@ -205,9 +201,46 @@ onMounted(async () => {
       >
         <Empty v-if="items.length === 0 && !loading" description="回收站为空" />
       </List>
-      <div class="px-3 py-2 text-center text-xs text-gray-400">
+      <div class="recycle-footer">
         <Tag>已删除文档</Tag>
       </div>
     </PullRefresh>
   </div>
 </template>
+
+<style scoped>
+.recycle-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.recycle-policy {
+  padding: 8px 12px;
+  margin: 12px 16px 0;
+  font-size: 12px;
+  color: var(--mud-color-warning-text, #ad6800);
+  background: var(--mud-color-warning-bg, #fffbe6);
+  border-radius: 6px;
+}
+
+.recycle-clear {
+  padding: 8px 16px;
+}
+
+.recycle-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.recycle-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.recycle-footer {
+  padding: 8px 12px;
+  text-align: center;
+}
+</style>
