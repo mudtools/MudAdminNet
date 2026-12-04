@@ -20,6 +20,9 @@ public sealed class OnnxRerankClientTests
     private static readonly string? TokenizerPath =
         Environment.GetEnvironmentVariable("MUDADMIN_ONNX_RERANK_TOKENIZER");
 
+    // CA1861：重复调用的方法参数使用 static readonly 字段
+    private static readonly int[] ExpectedIndexes = [0, 1, 2, 3];
+
     private static bool ModelConfigured
         => !string.IsNullOrWhiteSpace(ModelPath) && File.Exists(ModelPath)
            && !string.IsNullOrWhiteSpace(TokenizerPath) && File.Exists(TokenizerPath);
@@ -85,7 +88,7 @@ public sealed class OnnxRerankClientTests
         var result = await client.RerankAsync("onnx-local", "如何重置系统管理员密码？", documents, documents.Length);
 
         Assert.Equal(documents.Length, result.Items.Count);
-        Assert.Equal(new[] { 0, 1, 2, 3 }, result.Items.Select(item => item.Index).Order().ToArray());
+        Assert.Equal(ExpectedIndexes, result.Items.Select(item => item.Index).Order().ToArray());
         Assert.All(result.Items, item => Assert.InRange(item.Score, 0d, 1d));
         var relevant = result.Items.Single(item => item.Index == 0).Score;
         var irrelevant = result.Items.Single(item => item.Index == 1).Score;

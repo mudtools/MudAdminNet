@@ -21,7 +21,7 @@ public sealed class DocumentTagCrudTests : IAsyncLifetime
     public async Task 新增标签重名应在写库前拒绝()
     {
         await _database.Fsql.Insert(Tag(1, "合同")).ExecuteAffrowsAsync();
-        var handler = new CreateDocumentTagCommandHandler(Repository(), new FixedTimeProvider(Now));
+        var handler = new CreateDocumentTagCommandHandler(Repository());
 
         var error = await Assert.ThrowsAsync<ServiceException>(async () => await handler.Handle(
             new CreateDocumentTagCommand(new DocumentTagBo { Name = " 合同 ", Color = "#1677ff" }),
@@ -65,7 +65,7 @@ public sealed class DocumentTagCrudTests : IAsyncLifetime
         Assert.Equal(0, Assert.Single(page.Rows, row => row.Id == 2).UseCount);
     }
 
-    private DocumentTagRepository Repository() => new(_database.Fsql, TimeProvider.System);
+    private DocumentTagRepository Repository() => new(_database.Fsql);
 
     private static DocumentTag Tag(long id, string name) => new()
     {

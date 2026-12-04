@@ -5,6 +5,11 @@ namespace MudAdmin.Modules.AiKnowledge.Tests;
 
 public sealed class RetrievalPostProcessTests
 {
+    // CA1861：重复调用的方法参数使用 static readonly 字段
+    private static readonly int[] TwoItems = [1, 2];
+    private static readonly int[] SingleItem = [1];
+    private static readonly float[] UnitVector = [1f, 0f];
+
     [Fact]
     public void 余弦去重应丢弃与已保留块近重复的候选()
     {
@@ -64,8 +69,8 @@ public sealed class RetrievalPostProcessTests
     [Fact]
     public void LostInTheMiddle重排对不超过两项保持不变()
     {
-        Assert.Equal([1, 2], LostInTheMiddle.Reorder(new[] { 1, 2 }));
-        Assert.Equal([1], LostInTheMiddle.Reorder(new[] { 1 }));
+        Assert.Equal(TwoItems, LostInTheMiddle.Reorder(TwoItems));
+        Assert.Equal(SingleItem, LostInTheMiddle.Reorder(SingleItem));
     }
 
     [Fact]
@@ -85,7 +90,7 @@ public sealed class RetrievalPostProcessTests
             new float[] { 1f, 0f },   // 与 idx0 完全重复
             new float[] { 0f, 1f }    // 与查询正交但多样
         };
-        var query = new float[] { 1f, 0f }.AsMemory();
+        var query = UnitVector.AsMemory();
 
         var order = MmrSelector.Select(candidates, query, 3, 0.3);
 
@@ -98,6 +103,6 @@ public sealed class RetrievalPostProcessTests
     public void MMR应拒绝越界lambda()
     {
         Assert.Throws<DomainException>(() => MmrSelector.Select(
-            [new float[] { 1f, 0f }], new float[] { 1f, 0f }.AsMemory(), 1, 1.5));
+            [UnitVector], UnitVector.AsMemory(), 1, 1.5));
     }
 }

@@ -106,8 +106,12 @@ public sealed partial class OnnxRerankClient(
             }
         }
 
-        Log.LogCompleted(logger, modelKey, documents.Count,
-            (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+        // CA1873：Debug 级日志，禁用时避免无谓计算耗时
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            var elapsedMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+            Log.LogCompleted(logger, modelKey, documents.Count, elapsedMs);
+        }
         return Task.FromResult(new AiRerankResult(items));
     }
 

@@ -19,7 +19,7 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
     public Task InitializeAsync()
     {
         _database.InitializeAsync().GetAwaiter().GetResult();
-        _repository = new DocumentRepository(_database.Fsql, TimeProvider.System,
+        _repository = new DocumentRepository(_database.Fsql,
             Substitute.For<ITransactionState>());
         return Task.CompletedTask;
     }
@@ -49,7 +49,7 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
     {
         var state = Substitute.For<ITransactionState>();
         state.IsActive.Returns(false);
-        var inactive = new DocumentRepository(_database.Fsql, TimeProvider.System, state);
+        var inactive = new DocumentRepository(_database.Fsql, state);
         await inactive.AddAsync(DocumentRow(240));
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
@@ -59,7 +59,7 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
         using var unitOfWork = manager.Begin(Propagation.Required);
         unitOfWork.GetOrBeginTransaction();
         state.IsActive.Returns(true);
-        var transactional = new DocumentRepository(manager.Orm, TimeProvider.System, state);
+        var transactional = new DocumentRepository(manager.Orm, state);
 
         Assert.NotNull(await transactional.GetForUpdateAsync(240));
         Assert.Null(await transactional.GetForUpdateAsync(999));
@@ -70,7 +70,7 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
     public async Task 分享并发访问计数应原子自增且不超过上限()
     {
         var share = await InsertShareAsync(200, maxVisit: 5);
-        var repository = new DocumentShareRepository(_database.Fsql, TimeProvider.System);
+        var repository = new DocumentShareRepository(_database.Fsql);
 
         var results = await Task.WhenAll(Enumerable.Range(0, 32).Select(_ => Task.Run(async () =>
             await repository.TryIncrementVisitAsync(share.Id, Now, CancellationToken.None))));
@@ -98,7 +98,7 @@ public sealed class DocumentRepositorySqliteTests : IAsyncLifetime
         exhausted.VisitCount = 1;
         await _database.Fsql.Update<DocumentShare>().Set(a => a.VisitCount, exhausted.VisitCount)
             .Where(a => a.Id == exhausted.Id).ExecuteAffrowsAsync();
-        var repository = new DocumentShareRepository(_database.Fsql, TimeProvider.System);
+        var repository = new DocumentShareRepository(_database.Fsql);
 
         Assert.False(await repository.TryIncrementVisitAsync(210, Now));
         Assert.False(await repository.TryIncrementVisitAsync(211, Now));

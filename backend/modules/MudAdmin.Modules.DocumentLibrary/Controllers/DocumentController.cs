@@ -394,7 +394,7 @@ public sealed class DocumentController(
     public async Task<R<bool>> RemoveFavorite(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new RemoveDocumentFavoriteCommand(id), ct));
 
-    private FileResult ExcelFile(byte[] bytes, string baseName)
+    private FileContentResult ExcelFile(byte[] bytes, string baseName)
         => File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             $"{exportNaming.Timestamped(baseName)}.xlsx");
 

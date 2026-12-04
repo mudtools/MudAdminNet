@@ -147,14 +147,14 @@ public sealed partial class AiKnowledgeIndexer(
     /// </para>
     /// </summary>
     private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedTextsAsync(AiModelCatalogItem model,
-        string modelKey, IReadOnlyList<string> texts, int batchSize, CancellationToken ct)
+        string modelKey, string[] texts, int batchSize, CancellationToken ct)
     {
         var dimension = model.Dimension!.Value;
-        var vectors = new ReadOnlyMemory<float>[texts.Count];
-        var pending = new List<int>(texts.Count);
+        var vectors = new ReadOnlyMemory<float>[texts.Length];
+        var pending = new List<int>(texts.Length);
         if (embeddingCache is null)
         {
-            for (var i = 0; i < texts.Count; i++)
+            for (var i = 0; i < texts.Length; i++)
             {
                 pending.Add(i);
             }
@@ -176,7 +176,7 @@ public sealed partial class AiKnowledgeIndexer(
                 cached = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
             }
 
-            for (var i = 0; i < texts.Count; i++)
+            for (var i = 0; i < texts.Length; i++)
             {
                 // 维度不符的缓存项一律作废（更换 embedding 模型后旧向量不可复用）。
                 if (cached.TryGetValue(texts[i], out var vector) && vector.Length == dimension)

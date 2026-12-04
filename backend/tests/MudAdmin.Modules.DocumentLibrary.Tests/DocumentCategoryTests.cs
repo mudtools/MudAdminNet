@@ -60,7 +60,7 @@ public sealed class DocumentCategoryTests : IAsyncLifetime
         var child = Category(11, 10);
         await _database.Fsql.Insert(root).ExecuteAffrowsAsync();
         await _database.Fsql.Insert(child).ExecuteAffrowsAsync();
-        var handler = new DeleteDocumentCategoryCommandHandler(new DocumentCategoryRepository(_database.Fsql, TimeProvider.System));
+        var handler = new DeleteDocumentCategoryCommandHandler(new DocumentCategoryRepository(_database.Fsql));
 
         var error = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteDocumentCategoryCommand(10), CancellationToken.None));
@@ -74,7 +74,7 @@ public sealed class DocumentCategoryTests : IAsyncLifetime
     {
         await _database.Fsql.Insert(Category(20, 0)).ExecuteAffrowsAsync();
         await _database.Fsql.Insert(DocumentRow(30, 20)).ExecuteAffrowsAsync();
-        var handler = new DeleteDocumentCategoryCommandHandler(new DocumentCategoryRepository(_database.Fsql, TimeProvider.System));
+        var handler = new DeleteDocumentCategoryCommandHandler(new DocumentCategoryRepository(_database.Fsql));
 
         var error = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteDocumentCategoryCommand(20), CancellationToken.None));
@@ -89,7 +89,7 @@ public sealed class DocumentCategoryTests : IAsyncLifetime
         await _database.Fsql.Insert(Category(12, 0)).ExecuteAffrowsAsync();
         await _database.Fsql.Insert(Category(11, 0)).ExecuteAffrowsAsync();
         await _database.Fsql.Insert(Category(13, 11)).ExecuteAffrowsAsync();
-        var handler = new GetCategoryTreeQueryHandler(new DocumentCategoryRepository(_database.Fsql, TimeProvider.System));
+        var handler = new GetCategoryTreeQueryHandler(new DocumentCategoryRepository(_database.Fsql));
 
         var tree = await handler.Handle(new GetCategoryTreeQuery(), CancellationToken.None);
 
@@ -101,7 +101,7 @@ public sealed class DocumentCategoryTests : IAsyncLifetime
     [Fact]
     public async Task 分类编码应统一大写并由唯一索引阻止重复()
     {
-        var repository = new DocumentCategoryRepository(_database.Fsql, TimeProvider.System);
+        var repository = new DocumentCategoryRepository(_database.Fsql);
         var first = DocumentCategory.Create(0, "财务", "finance", null, null, 40, null, Now);
         first.Id = 40;
         await repository.AddAsync(first);
@@ -116,7 +116,7 @@ public sealed class DocumentCategoryTests : IAsyncLifetime
     [Fact]
     public async Task 新增根级分类不应被父节点校验拒绝()
     {
-        var repository = new DocumentCategoryRepository(_database.Fsql, TimeProvider.System);
+        var repository = new DocumentCategoryRepository(_database.Fsql);
         var handler = new CreateDocumentCategoryCommandHandler(repository, new FixedTimeProvider(Now));
 
         await handler.Handle(new CreateDocumentCategoryCommand(new DocumentCategoryBo
@@ -135,7 +135,7 @@ public sealed class DocumentCategoryTests : IAsyncLifetime
     [Fact]
     public async Task 分类新增与修改应在写库前以业务提示拒绝重复编码()
     {
-        var repository = new DocumentCategoryRepository(_database.Fsql, TimeProvider.System);
+        var repository = new DocumentCategoryRepository(_database.Fsql);
         await _database.Fsql.Insert(Category(50, 0, "FINANCE")).ExecuteAffrowsAsync();
         await _database.Fsql.Insert(Category(51, 0, "HR")).ExecuteAffrowsAsync();
         var create = new CreateDocumentCategoryCommandHandler(repository, new FixedTimeProvider(Now));

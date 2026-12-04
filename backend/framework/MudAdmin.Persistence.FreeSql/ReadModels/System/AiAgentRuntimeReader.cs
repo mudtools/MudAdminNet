@@ -132,7 +132,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         }).ToList();
     }
 
-    private static IReadOnlySet<string> SplitDomains(string? visibleDomains)
+    private static HashSet<string> SplitDomains(string? visibleDomains)
         => string.IsNullOrWhiteSpace(visibleDomains)
             ? [with(StringComparer.Ordinal), SysAiAgent.AdminDomain]
             : visibleDomains.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

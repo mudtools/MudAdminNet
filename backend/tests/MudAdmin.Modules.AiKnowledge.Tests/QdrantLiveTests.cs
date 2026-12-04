@@ -15,6 +15,10 @@ namespace MudAdmin.Modules.AiKnowledge.Tests;
 /// </summary>
 public sealed class QdrantLiveTests
 {
+    // CA1861：重复调用的方法参数使用 static readonly 字段
+    private static readonly float[] QueryVector = [1f, 0f, 0f, 0f];
+    private static readonly float[] DocVector = [0f, 1f, 0f, 0f];
+
     [Fact]
     public async Task Qdrant向量库应完成建集合写入检索与按归属删除往返()
     {
@@ -40,12 +44,12 @@ public sealed class QdrantLiveTests
 
             var records = new[]
             {
-                new AiVectorRecord("1:100", 10, 20, 100, 1, new float[] { 1f, 0f, 0f, 0f }.AsMemory()),
-                new AiVectorRecord("1:101", 11, 21, 101, 1, new float[] { 0f, 1f, 0f, 0f }.AsMemory())
+                new AiVectorRecord("1:100", 10, 20, 100, 1, QueryVector.AsMemory()),
+                new AiVectorRecord("1:101", 11, 21, 101, 1, DocVector.AsMemory())
             };
             await store.UpsertAsync(name, records);
 
-            var matches = await store.SearchAsync(name, new float[] { 1f, 0f, 0f, 0f }.AsMemory(), 5,
+            var matches = await store.SearchAsync(name, QueryVector.AsMemory(), 5,
                 new AiVectorFilter([10]));
             var single = Assert.Single(matches);
             Assert.Equal(100, single.ChunkId);
@@ -56,7 +60,7 @@ public sealed class QdrantLiveTests
             // 按归属删除（knowledge=10, document=20, generation=1），删除后该知识库应检索为空。
             await store.DeleteByFilterAsync(name, new AiVectorFilter([10], [20],
                 new Dictionary<long, int> { [20] = 1 }));
-            var afterDelete = await store.SearchAsync(name, new float[] { 1f, 0f, 0f, 0f }.AsMemory(), 5,
+            var afterDelete = await store.SearchAsync(name, QueryVector.AsMemory(), 5,
                 new AiVectorFilter([10]));
             Assert.Empty(afterDelete);
         }

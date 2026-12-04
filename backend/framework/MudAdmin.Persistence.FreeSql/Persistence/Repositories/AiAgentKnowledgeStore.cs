@@ -87,7 +87,7 @@ public sealed class AiAgentKnowledgeStore(IFreeSql fsql, IAiAgentVersionDirector
             ToReferences(published), ToReferences(draft), ToReferences(archived));
     }
 
-    private static IReadOnlyList<AiAgentVersionReference> ToReferences(IEnumerable<ReferenceRow> rows)
+    private static AiAgentVersionReference[] ToReferences(IEnumerable<ReferenceRow> rows)
         => rows.OrderBy(row => row.AgentKey, StringComparer.Ordinal)
             .ThenBy(row => row.VersionNo)
             .Take(10)

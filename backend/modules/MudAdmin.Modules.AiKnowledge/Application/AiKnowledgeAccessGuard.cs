@@ -21,7 +21,7 @@ public interface IAiKnowledgeAccessGuard
     /// 叠加"任一动作授权 + 所有者 + 数据范围"的可见性条件，仅供仓储做存在性/越权兜底。
     /// 具体动作位仍由命令/查询入口的 <see cref="EnsureAsync"/> 或 <see cref="CanAccessAsync"/> 校验。
     /// </summary>
-    Task<ISelect<AiKnowledgeEntity>> ApplyAnyAccessAsync(ISelect<AiKnowledgeEntity> select,
+    Task<ISelect<AiKnowledgeEntity>> ApplyAnyAccessAsync(ISelect<AiKnowledgeEntity> query,
         CancellationToken ct = default);
 
     Task<bool> CanAccessAsync(long knowledgeId, long actionBit, CancellationToken ct = default);
@@ -58,9 +58,9 @@ public sealed class AiKnowledgeAccessGuard(
     /// 仓储兜底查询：命中任一动作授权、所有者或数据范围即可见。
     /// 系统任务（无登录上下文）由仓储跳过权限条件，不进入本方法。
     /// </summary>
-    public Task<ISelect<AiKnowledgeEntity>> ApplyAnyAccessAsync(ISelect<AiKnowledgeEntity> select,
+    public Task<ISelect<AiKnowledgeEntity>> ApplyAnyAccessAsync(ISelect<AiKnowledgeEntity> query,
         CancellationToken ct = default)
-        => ApplyVisibilityAsync(select, AiKnowledgeResourceAccess.Descriptor.AllActionBits,
+        => ApplyVisibilityAsync(query, AiKnowledgeResourceAccess.Descriptor.AllActionBits,
             includeDataScope: true, ct);
 
     private async Task<ISelect<AiKnowledgeEntity>> ApplyVisibilityAsync(ISelect<AiKnowledgeEntity> select,

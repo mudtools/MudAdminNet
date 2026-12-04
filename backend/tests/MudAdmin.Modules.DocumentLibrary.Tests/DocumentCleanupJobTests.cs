@@ -120,8 +120,11 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
     public async Task 回收站Job应发送固定100批次命令()
     {
         var mediator = Substitute.For<IMediator>();
+        // CA2012：NSubstitute 以"记录调用"方式配置返回值，不消费返回的 ValueTask，属框架约定
+#pragma warning disable CA2012
         mediator.Send(Arg.Any<PurgeExpiredDocumentsCommand>(), Arg.Any<CancellationToken>())
             .Returns(ValueTask.FromResult(3));
+#pragma warning restore CA2012
         using var provider = Services(mediator).BuildServiceProvider();
         var job = new DocumentRecycleCleanupJob(NullLogger<DocumentRecycleCleanupJob>.Instance,
             PassThroughRetry(), Substitute.For<IJobLogWriter>(), provider.GetRequiredService<IServiceScopeFactory>());
@@ -136,8 +139,11 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
     public async Task 访问日志Job应发送固定500批次命令()
     {
         var mediator = Substitute.For<IMediator>();
+        // CA2012：NSubstitute 以"记录调用"方式配置返回值，不消费返回的 ValueTask，属框架约定
+#pragma warning disable CA2012
         mediator.Send(Arg.Any<CleanupDocumentAccessLogsCommand>(), Arg.Any<CancellationToken>())
             .Returns(ValueTask.FromResult(5));
+#pragma warning restore CA2012
         using var provider = Services(mediator).BuildServiceProvider();
         var job = new DocumentAccessLogCleanupJob(NullLogger<DocumentAccessLogCleanupJob>.Instance,
             PassThroughRetry(), Substitute.For<IJobLogWriter>(), provider.GetRequiredService<IServiceScopeFactory>());
@@ -152,7 +158,7 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
     {
         var transactionState = Substitute.For<ITransactionState>();
         transactionState.IsActive.Returns(true);
-        return new(_database.Fsql, TimeProvider.System, transactionState);
+        return new(_database.Fsql, transactionState);
     }
 
     private async Task InsertDeletedAsync(long id, DateTime deletedTime)

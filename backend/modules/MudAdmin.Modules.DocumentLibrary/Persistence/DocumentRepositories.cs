@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.DocumentLibrary.Persistence;
 
-public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
+public sealed class DocumentRepository(IFreeSql fsql,
     ITransactionState transactionState) : IDocumentRepository
 {
     public Task<Document> GetAsync(long id, bool includeDeleted = false, CancellationToken ct = default)
@@ -122,14 +122,14 @@ public sealed class DocumentRepository(IFreeSql fsql, TimeProvider timeProvider,
             .Limit(Math.Max(1, batchSize)).ToListAsync(a => a.Id, ct);
 }
 
-public sealed class DocumentCategoryRepository(IFreeSql fsql, TimeProvider timeProvider)
+public sealed class DocumentCategoryRepository(IFreeSql fsql)
     : IDocumentCategoryRepository
 {
     public async Task<IReadOnlyList<DocumentCategory>> ListAsync(CancellationToken ct = default)
         => await fsql.Select<DocumentCategory>().OrderBy(a => a.Sort).OrderBy(a => a.Id).ToListAsync(ct);
 
-    public Task<DocumentCategory?> GetAsync(long id, CancellationToken ct = default)
-        => fsql.Select<DocumentCategory>().Where(a => a.Id == id).FirstAsync(ct);
+    public async Task<DocumentCategory?> GetAsync(long id, CancellationToken ct = default)
+        => await fsql.Select<DocumentCategory>().Where(a => a.Id == id).FirstAsync(ct);
 
     public async Task AddAsync(DocumentCategory category, CancellationToken ct = default)
     {
@@ -181,7 +181,7 @@ public sealed class DocumentCategoryRepository(IFreeSql fsql, TimeProvider timeP
         => fsql.Select<DocumentCategory>().Where(a => a.ParentId == categoryId).AnyAsync(ct);
 }
 
-public sealed class DocumentTagRepository(IFreeSql fsql, TimeProvider timeProvider) : IDocumentTagRepository
+public sealed class DocumentTagRepository(IFreeSql fsql) : IDocumentTagRepository
 {
     public async Task<(IReadOnlyList<DocumentTag> Rows, int Total)> PageAsync(int pageNum, int pageSize,
         string? keyword, CancellationToken ct = default)
@@ -227,13 +227,13 @@ public sealed class DocumentTagRepository(IFreeSql fsql, TimeProvider timeProvid
         => fsql.Select<DocumentTagBinding>().Where(a => a.TagId == tagId).AnyAsync(ct);
 }
 
-public sealed class DocumentShareRepository(IFreeSql fsql, TimeProvider timeProvider) : IDocumentShareRepository
+public sealed class DocumentShareRepository(IFreeSql fsql) : IDocumentShareRepository
 {
     public Task<DocumentShare> GetAsync(long id, CancellationToken ct = default)
         => fsql.Select<DocumentShare>().Where(a => a.Id == id).FirstAsync(ct);
 
-    public Task<DocumentShare> GetByCodeAsync(string code, CancellationToken ct = default)
-        => fsql.Select<DocumentShare>().Where(a => a.ShareCode == code).FirstAsync(ct);
+    public async Task<DocumentShare?> GetByCodeAsync(string code, CancellationToken ct = default)
+        => await fsql.Select<DocumentShare>().Where(a => a.ShareCode == code).FirstAsync(ct);
 
     public async Task AddAsync(DocumentShare share, CancellationToken ct = default)
     {

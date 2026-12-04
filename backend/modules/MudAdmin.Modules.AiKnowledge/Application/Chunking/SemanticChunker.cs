@@ -50,7 +50,7 @@ public static class SemanticChunker
     }
 
     /// <summary>把超过 <paramref name="maxSpanChars"/> 的单句按 rune 安全边界硬切为多个片段。</summary>
-    private static IReadOnlyList<SentenceSpan> CapOversizedSpans(IReadOnlyList<SentenceSpan> spans, int maxSpanChars)
+    private static List<SentenceSpan> CapOversizedSpans(List<SentenceSpan> spans, int maxSpanChars)
     {
         if (!spans.Any(span => span.Text.Length > maxSpanChars))
         {

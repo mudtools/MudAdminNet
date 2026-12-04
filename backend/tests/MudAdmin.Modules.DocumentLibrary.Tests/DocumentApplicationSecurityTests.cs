@@ -182,7 +182,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
     public async Task 分类引用统计应包含回收站文档()
     {
         await InsertDocumentAsync(112, ownerId: 1, deleted: true);
-        var repository = new DocumentCategoryRepository(_database.Fsql, TimeProvider.System);
+        var repository = new DocumentCategoryRepository(_database.Fsql);
 
         Assert.True(await repository.HasDocumentsAsync(1));
     }
@@ -219,7 +219,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         await InsertDocumentAsync(116, ownerId: 1);
         await _database.Fsql.Update<Document>().Set(a => a.Status, DocumentStatuses.Published)
             .Where(a => a.Id == 116).ExecuteAffrowsAsync();
-        var shares = new DocumentShareRepository(_database.Fsql, TimeProvider.System);
+        var shares = new DocumentShareRepository(_database.Fsql);
         await _database.Fsql.Insert(new DocumentShare
         {
             Id = 901,
@@ -392,7 +392,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         imports.GetByDocumentIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<DocumentKnowledgeImportStatus>>([]));
         var handler = new GetRecyclePageQueryHandler(_database.Fsql,
-            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), imports,
+            new DocumentCategoryRepository(_database.Fsql), AccessChecker(), imports,
             _currentUser);
 
         var page = await handler.Handle(
@@ -423,7 +423,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         imports.GetByDocumentIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<DocumentKnowledgeImportStatus>>([]));
         var handler = new GetRecyclePageQueryHandler(_database.Fsql,
-            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), imports,
+            new DocumentCategoryRepository(_database.Fsql), AccessChecker(), imports,
             _currentUser);
 
         var page = await handler.Handle(
@@ -471,7 +471,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
     {
         var transactionState = Substitute.For<ITransactionState>();
         transactionState.IsActive.Returns(true);
-        return new(_database.Fsql, TimeProvider.System, transactionState);
+        return new(_database.Fsql, transactionState);
     }
 
     private DocumentAccessChecker AccessChecker()

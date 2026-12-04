@@ -5,6 +5,8 @@
     <RootNamespace>MudAdmin.Modules.DocumentLibrary.Tests</RootNamespace>
     <!-- 自包含组合根冒烟不依赖 Api：启用 Mediator 源生成器扫描模块 Handler。 -->
     <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+    <!-- 跨模块集成事件（DocumentImportToKnowledge）与 AI 消息/DomainEventObserved 的消费者在模块与宿主侧，测试工程不引用，MSG0005 属预期误报 -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

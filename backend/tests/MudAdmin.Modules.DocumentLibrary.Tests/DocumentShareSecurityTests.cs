@@ -29,7 +29,7 @@ namespace MudAdmin.Modules.DocumentLibrary.Tests;
 public sealed class DocumentShareSecurityTests
 {
     private static readonly DateTime Now = new(2026, 11, 30, 4, 0, 0, DateTimeKind.Utc);
-    private readonly IPasswordVerifier _passwords = new BcryptPasswordService();
+    private readonly BcryptPasswordService _passwords = new();
 
     [Fact]
     public async Task 创建分享应仅持久化提取码哈希()
@@ -275,9 +275,12 @@ public sealed class DocumentShareSecurityTests
     {
         var stream = new MemoryStream("hello"u8.ToArray());
         var mediator = Substitute.For<IMediator>();
+        // CA2012：NSubstitute 以"记录调用"方式配置返回值，不消费返回的 ValueTask，属框架约定
+#pragma warning disable CA2012
         mediator.Send(Arg.Any<ReadDocumentShareContentCommand>(), Arg.Any<CancellationToken>())
             .Returns(ValueTask.FromResult<DocumentStoredFile?>(new DocumentStoredFile(
                 1, "文档.txt", "text/plain", 5, stream)));
+#pragma warning restore CA2012
         var httpContext = new DefaultHttpContext();
         var controller = new DocumentPublicShareController(mediator,
             new HttpContextAccessor { HttpContext = httpContext })

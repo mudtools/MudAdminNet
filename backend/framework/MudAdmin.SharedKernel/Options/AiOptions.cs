@@ -80,10 +80,10 @@ public sealed class AiRagOptions
     public double RedundancyThreshold { get; set; } = 0.95;
 
     /// <summary>Lost-in-the-Middle 重排：将高相关块置于上下文首尾。默认关闭。</summary>
-    public bool EnableLostInMiddle { get; set; } = false;
+    public bool EnableLostInMiddle { get; set; }
 
     /// <summary>MMR 多样性选择：在去重与预算之间按“相关性-多样性”重排候选。默认关闭。</summary>
-    public bool EnableMmr { get; set; } = false;
+    public bool EnableMmr { get; set; }
 
     /// <summary>MMR 权衡系数：1=纯相关性，0=纯多样性（0~1）。</summary>
     public double MmrLambda { get; set; } = 0.5;

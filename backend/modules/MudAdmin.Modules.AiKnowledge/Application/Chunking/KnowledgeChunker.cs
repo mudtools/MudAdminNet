@@ -73,7 +73,7 @@ public sealed class KnowledgeChunker(
     /// （<see cref="TextChunk.ParentText"/>），命中子块即可以父块正文喂上下文。
     /// 位置仍为全文坐标，引用回链到命中子块。
     /// </summary>
-    private IReadOnlyList<TextChunk> ChunkParentChild(IReadOnlyList<DocumentSection> sections, string text,
+    private List<TextChunk> ChunkParentChild(IReadOnlyList<DocumentSection> sections, string text,
         IChunkingStrategy childStrategy, ChunkingOptions options)
     {
         var rag = ragOptions.Value;
@@ -128,7 +128,7 @@ public sealed class KnowledgeChunker(
     }
 
     /// <summary>把全文句向量裁到父块区间内并平移为父块局部坐标（父子 + 语义叠加时使用）。</summary>
-    private static IReadOnlyList<SentenceVector>? SliceSentenceVectors(IReadOnlyList<SentenceVector>? sentenceVectors,
+    private static SentenceVector[]? SliceSentenceVectors(IReadOnlyList<SentenceVector>? sentenceVectors,
         int start, int end)
     {
         if (sentenceVectors is null || sentenceVectors.Count == 0)

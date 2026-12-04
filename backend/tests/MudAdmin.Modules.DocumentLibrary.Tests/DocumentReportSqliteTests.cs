@@ -68,7 +68,7 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         await InsertDocumentAsync(31, Now, ownerId: 2);
         var access = AccessChecker();
         var pageHandler = new GetDocumentPageQueryHandler(_database.Fsql,
-            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), access,
+            new DocumentCategoryRepository(_database.Fsql), access,
             ImportReader(), new DocumentFavoriteRepository(_database.Fsql),
             new DocumentAccessLogRepository(_database.Fsql), _currentUser);
         var reportHandler = new GetDocumentByTypeQueryHandler(access, _currentUser, TimeProvider.System);
@@ -104,7 +104,7 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
                 new DocumentKnowledgeImportStatus(40, 7, "制度库", "Ready")
             ]));
         var handler = new GetDocumentPageQueryHandler(_database.Fsql,
-            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), imports,
+            new DocumentCategoryRepository(_database.Fsql), AccessChecker(), imports,
             new DocumentFavoriteRepository(_database.Fsql),
             new DocumentAccessLogRepository(_database.Fsql), _currentUser);
 
@@ -133,7 +133,7 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         await InsertDocumentAsync(51, Now, ownerId: 1);
         await InsertDocumentAsync(52, Now, ownerId: 2);
         var handler = new GetDocumentByCategoryQueryHandler(
-            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(), _currentUser,
+            new DocumentCategoryRepository(_database.Fsql), AccessChecker(), _currentUser,
             TimeProvider.System);
 
         var report = await handler.Handle(new GetDocumentByCategoryQuery(null), CancellationToken.None);
@@ -172,7 +172,7 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         await InsertLogAsync(10, 61, Now.AddMinutes(-10), userId: 1, action: "Preview");
         await InsertLogAsync(11, 62, Now.AddMinutes(-5), userId: 1, action: "Download");
         var handler = new GetDocumentPageQueryHandler(_database.Fsql,
-            new DocumentCategoryRepository(_database.Fsql, TimeProvider.System), AccessChecker(),
+            new DocumentCategoryRepository(_database.Fsql), AccessChecker(),
             ImportReader(), new DocumentFavoriteRepository(_database.Fsql),
             new DocumentAccessLogRepository(_database.Fsql), _currentUser);
 

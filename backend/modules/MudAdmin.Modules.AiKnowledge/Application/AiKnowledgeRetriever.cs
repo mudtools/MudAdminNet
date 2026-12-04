@@ -287,7 +287,7 @@ public sealed partial class AiKnowledgeRetriever(
     /// 变体由对话侧生成后经 <c>AiKnowledgeRetrievalRequest.AlternativeQueries</c> 传入——
     /// 知识模块不能依赖 Application 层的 <c>IQueryExpander</c>，因此只消费字符串，不负责生成。
     /// </summary>
-    private static IReadOnlyList<string> BuildQueries(AiKnowledgeRetrievalRequest request)
+    private static List<string> BuildQueries(AiKnowledgeRetrievalRequest request)
     {
         var queries = new List<string> { request.Question };
         if (request.AlternativeQueries is not { Count: > 0 })
@@ -313,7 +313,7 @@ public sealed partial class AiKnowledgeRetriever(
     /// 成功后回填缓存。缓存缺失/异常一律当作未命中，embedding 失败仍按原语义抛 <see cref="ServiceException"/>。
     /// </summary>
     private async Task<ReadOnlyMemory<float>[]> EmbedQueriesAsync(string modelKey, int dimension,
-        IReadOnlyList<string> queries, CancellationToken ct)
+        List<string> queries, CancellationToken ct)
     {
         var vectors = new ReadOnlyMemory<float>[queries.Count];
         var pending = new List<int>(queries.Count);

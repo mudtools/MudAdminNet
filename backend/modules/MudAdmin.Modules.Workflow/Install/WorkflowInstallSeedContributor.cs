@@ -316,10 +316,10 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     /// 演示数据：请假示例流程（定义/节点/跳转）。只在安装勾选演示或管理端手工导入时写入，
     /// 运行期自动补种不会调用，避免用户删除示例流程后又被复活。
     /// </summary>
-    public Task<string?> SeedDemoAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
+    public async Task<string?> SeedDemoAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        return SeedDemoFlowAsync(seed, now, SystemConstants.SuperAdminUserId, 1761000000000000103L,
+        return await SeedDemoFlowAsync(seed, now, SystemConstants.SuperAdminUserId, 1761000000000000103L,
             cancellationToken);
     }
 

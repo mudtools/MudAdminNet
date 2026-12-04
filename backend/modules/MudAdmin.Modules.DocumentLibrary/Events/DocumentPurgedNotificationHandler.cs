@@ -8,9 +8,9 @@ using MudAdmin.Modules.DocumentLibrary.Events;
 namespace MudAdmin.Modules.DocumentLibrary.EventHandlers;
 
 /// <summary>Outbox 提交后清理 OSS；删除端口幂等，失败向上抛出由 Outbox 重试。</summary>
-public sealed partial class DocumentPurgedEventHandler(
+public sealed partial class DocumentPurgedNotificationHandler(
     IDocumentFileStore fileStore,
-    ILogger<DocumentPurgedEventHandler> logger) : INotificationHandler<DocumentPurgedEvent>
+    ILogger<DocumentPurgedNotificationHandler> logger) : INotificationHandler<DocumentPurgedEvent>
 {
     public async ValueTask Handle(DocumentPurgedEvent notification, CancellationToken cancellationToken)
     {

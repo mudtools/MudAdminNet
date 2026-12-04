@@ -374,8 +374,7 @@ public sealed class DeleteDocumentCategoryCommandHandler(
 }
 
 public sealed class CreateDocumentTagCommandHandler(
-    IDocumentTagRepository repository,
-    TimeProvider timeProvider) : ICommandHandler<CreateDocumentTagCommand, long>
+    IDocumentTagRepository repository) : ICommandHandler<CreateDocumentTagCommand, long>
 {
     public async ValueTask<long> Handle(CreateDocumentTagCommand command, CancellationToken cancellationToken)
     {

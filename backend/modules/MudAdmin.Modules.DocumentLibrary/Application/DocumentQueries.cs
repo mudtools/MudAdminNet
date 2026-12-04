@@ -16,10 +16,10 @@ public sealed record GetPermissionPageQuery(DocumentPageQuery Page) : IQuery<Pag
 public sealed record GetDocumentGrantsQuery(long DocumentId) : IQuery<ResourceGrantConfigVo>;
 public sealed record GetSharePageQuery(DocumentSharePageQuery Page) : IQuery<PageResult<DocumentShareVo>>;
 public sealed record ResolveShareQuery(ResolveDocumentShareBo Body) : IQuery<DocumentShareResolveVo>;
-public sealed record GetDocumentOverviewQuery(DocumentReportQuery Range) : IQuery<DocumentOverviewVo>;
-public sealed record GetDocumentByTypeQuery(DocumentReportQuery Range) : IQuery<IReadOnlyList<DocumentTypeReportItemVo>>;
-public sealed record GetDocumentByCategoryQuery(DocumentReportQuery Range) : IQuery<IReadOnlyList<DocumentCategoryReportItemVo>>;
-public sealed record GetDocumentTrendQuery(DocumentReportQuery Range) : IQuery<IReadOnlyList<DocumentTrendPointVo>>;
+public sealed record GetDocumentOverviewQuery(DocumentReportQuery? Range) : IQuery<DocumentOverviewVo>;
+public sealed record GetDocumentByTypeQuery(DocumentReportQuery? Range) : IQuery<IReadOnlyList<DocumentTypeReportItemVo>>;
+public sealed record GetDocumentByCategoryQuery(DocumentReportQuery? Range) : IQuery<IReadOnlyList<DocumentCategoryReportItemVo>>;
+public sealed record GetDocumentTrendQuery(DocumentReportQuery? Range) : IQuery<IReadOnlyList<DocumentTrendPointVo>>;
 public sealed record GetDocumentAccessLogPageQuery(DocumentAccessLogQuery Page)
     : IQuery<PageResult<DocumentAccessLogVo>>;
 public sealed record GetDocumentPolicyQuery : IQuery<DocumentPolicyVo>;

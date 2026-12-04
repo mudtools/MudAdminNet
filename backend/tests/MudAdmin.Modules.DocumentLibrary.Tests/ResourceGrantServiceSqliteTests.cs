@@ -163,7 +163,7 @@ public sealed class ResourceGrantServiceSqliteTests : IAsyncLifetime
         Assert.Equal(1, row.Actions);
     }
 
-    private Task AddGrantAsync(long resourceId, int subjectType, long subjectId, long actions,
+    private Task<int> AddGrantAsync(long resourceId, int subjectType, long subjectId, long actions,
         string type = ResourceType)
         => _database.Fsql.Insert(new ResourceGrant
         {

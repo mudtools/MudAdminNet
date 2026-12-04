@@ -59,7 +59,7 @@ public interface IDocumentTagRepository
 public interface IDocumentShareRepository
 {
     Task<DocumentShare> GetAsync(long id, CancellationToken ct = default);
-    Task<DocumentShare> GetByCodeAsync(string code, CancellationToken ct = default);
+    Task<DocumentShare?> GetByCodeAsync(string code, CancellationToken ct = default);
     Task AddAsync(DocumentShare share, CancellationToken ct = default);
     Task<bool> UpdateAsync(DocumentShare share, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteAsync(long id, CancellationToken ct = default);

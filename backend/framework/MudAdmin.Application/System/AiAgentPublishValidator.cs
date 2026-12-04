@@ -57,7 +57,7 @@ public sealed class AiAgentPublishValidator(
             issues.Add(Blocking("prompt_missing", $"提示词'{promptKey}'不存在或已删除"));
             return null;
         }
-        if (draft.Prompt.Version is { } expectedVersion && prompt.Version != expectedVersion)
+        if (draft.Prompt?.Version is { } expectedVersion && prompt.Version != expectedVersion)
         {
             issues.Add(Blocking("prompt_version_conflict", "提示词版本已更新，请刷新后重试"));
             return null;
