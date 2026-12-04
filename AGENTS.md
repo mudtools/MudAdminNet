@@ -86,7 +86,7 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 管理端单文件
 
 - **新增/删除配置键必须同步 `backend/config.manifest.json`**（写清消费方），门禁 `ArchTests.ConfigManifestArchitectureTests` 双向校验：配置文件叶子键必须登记、登记的键必须真实存在、`role=base` 条目必须有 consumer。格式与取舍见 `docs/config-manifest.md`。
 - 启动自检 `ConfigConsistencyValidator`（`MudAdmin.Infrastructure/Configuration`）在 Api 与 JobWorker 同时执行：`Error` 直接拒绝启动，`Warning` 打印后继续。新增"跨键组合"风险优先加在这里，不要散落到各处 `LogWarning`。
-- 部署形态用 `Deployment:Profile` 表述：`Single`（默认）/ `ApiOnly`（无执行端）/ `Cluster`（要求 AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动）。
+- 部署形态用 `Deployment:Profile` 表述：`Single`（默认）/ `ApiOnly`（无执行端）/ `Cluster`（要求三键齐备否则拒绝启动：`Scheduling:UseAdoStore=true` + `Scheduling:InstanceRegistry=Redis` + `Scheduling:Broadcast:Transport=RabbitMQ`）。
 
 ## 通用约定
 
