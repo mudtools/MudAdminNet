@@ -62,6 +62,7 @@ public sealed class AiRagOptions
     public const string ChunkingStrategyRecursive = "Recursive";
     public const string ChunkingStrategyTokenAware = "TokenAware";
     public const string ChunkingStrategyHierarchical = "Hierarchical";
+    public const string ChunkingStrategySemantic = "Semantic";
 
     /// <summary>TokenAware 模式的目标 token 数（单块上限）。</summary>
     public int ChunkTargetTokens { get; set; } = 400;
@@ -95,6 +96,9 @@ public sealed class AiRagOptions
 
     /// <summary>父块目标字符数（父子分块时，父块用于喂养上下文）。</summary>
     public int ParentChunkTargetChars { get; set; } = 1500;
+
+    /// <summary>语义分块断点分位（0~1）：相邻句相似度低于该分位处切块；越小块越大。默认 0.25。</summary>
+    public double SemanticBreakpointPercentile { get; set; } = 0.25;
 
     /// <summary>PgVector 是否创建 HNSW 稠密向量索引。</summary>
     public bool PgVectorEnableHnsw { get; set; } = true;

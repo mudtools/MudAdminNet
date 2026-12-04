@@ -23,6 +23,7 @@
             "Rag:MaxContextTokens",
             "Rag:ParentChildEnabled",
             "Rag:ParentChunkTargetChars",
+            "Rag:SemanticBreakpointPercentile",
             "Rag:PgVectorEnableHnsw",
             "Rag:PgVectorHnswDimensionLimit",
             "Rag:HybridSearchCandidateLimit",

@@ -184,7 +184,8 @@ public sealed class QdrantVectorStore(
         {
             return client;
         }
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("api-key", options.Value.QdrantApiKey);
+        // Qdrant 使用 api-key 请求头（非 Authorization: api-key）。
+        client.DefaultRequestHeaders.TryAddWithoutValidation("api-key", options.Value.QdrantApiKey);
         return client;
     }
 
@@ -202,12 +203,13 @@ public sealed class QdrantVectorStore(
 
     private static JsonElement BuildFilter(AiVectorFilter filter)
     {
+        // Qdrant 的 match.any 必须是纯值数组（如 [10,11]）；写成 [{value:10}] 会被 400 拒绝。
         var must = new List<object>
         {
             new
             {
                 key = "knowledge_id",
-                match = new { any = filter.KnowledgeIds.Select(id => new { value = id }).ToArray() }
+                match = new { any = filter.KnowledgeIds.ToArray() }
             }
         };
         if (filter.DocumentIds is { Count: > 0 })
@@ -215,7 +217,7 @@ public sealed class QdrantVectorStore(
             must.Add(new
             {
                 key = "document_id",
-                match = new { any = filter.DocumentIds.Select(id => new { value = id }).ToArray() }
+                match = new { any = filter.DocumentIds.ToArray() }
             });
         }
         if (filter.DocumentGenerations is { Count: > 0 })

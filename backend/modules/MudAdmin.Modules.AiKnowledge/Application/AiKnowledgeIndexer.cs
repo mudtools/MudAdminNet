@@ -66,21 +66,24 @@ public sealed partial class AiKnowledgeIndexer(
             {
                 throw new ServiceException(extracted.Error ?? "知识文档无法抽取有效文本");
             }
-            var textChunks = chunker.ChunkForIndex(extracted.Sections, extracted.Text);
-            var texts = textChunks.Select(chunk => chunk.Text).ToArray();
-            var vectors = new List<ReadOnlyMemory<float>>(texts.Length);
             var batchSize = Math.Clamp(limits.IndexBatchSize, 1, 100);
-            for (var offset = 0; offset < texts.Length; offset += batchSize)
+            IReadOnlyList<Chunking.TextChunk> textChunks;
+            if (chunker.UsesSemanticStrategy)
             {
-                var batch = texts.Skip(offset).Take(batchSize).ToArray();
-                var embedded = await embeddingClient.EmbedAsync(knowledge.EmbeddingModelKey, batch, ct);
-                if (embedded.Dimension != model.Dimension || embedded.Vectors.Count != batch.Length
-                    || embedded.Vectors.Any(vector => vector.Length != model.Dimension))
-                {
-                    throw new ServiceException("Embedding 返回数量或维度与模型配置不一致");
-                }
-                vectors.AddRange(embedded.Vectors);
+                // 语义分块：先对句子取向量（用于断点判定），再按相邻相似度分位切块；
+                // 代价是句子与块各 embedding 一次，仅在该策略显式开启时发生。
+                var sentences = chunker.SplitSentences(extracted.Text);
+                var sentenceVectors = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
+                    sentences.Select(sentence => sentence.Text).ToArray(), batchSize, ct);
+                textChunks = chunker.GroupSemantic(sentences, sentenceVectors);
             }
+            else
+            {
+                textChunks = chunker.ChunkForIndex(extracted.Sections, extracted.Text);
+            }
+
+            var texts = textChunks.Select(chunk => chunk.Text).ToArray();
+            var vectors = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey, texts, batchSize, ct);
             var chunks = textChunks.Select((chunk, index) => new AiKnowledgeIndexChunk(index + 1, chunk.Text,
                 KnowledgeTokenizer.Count(limits.ChunkTokenizerModel, chunk.Text), vectors[index],
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentText)).ToArray();
@@ -110,6 +113,25 @@ public sealed partial class AiKnowledgeIndexer(
             Log.IndexFailed(logger, lease.DocumentId, lease.Generation, ex);
             return false;
         }
+    }
+
+    /// <summary>按批次把文本向量化并校验数量/维度。</summary>
+    private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedTextsAsync(AiModelCatalogItem model,
+        string modelKey, IReadOnlyList<string> texts, int batchSize, CancellationToken ct)
+    {
+        var vectors = new List<ReadOnlyMemory<float>>(texts.Count);
+        for (var offset = 0; offset < texts.Count; offset += batchSize)
+        {
+            var batch = texts.Skip(offset).Take(batchSize).ToArray();
+            var embedded = await embeddingClient.EmbedAsync(modelKey, batch, ct);
+            if (embedded.Dimension != model.Dimension || embedded.Vectors.Count != batch.Length
+                || embedded.Vectors.Any(vector => vector.Length != model.Dimension))
+            {
+                throw new ServiceException("Embedding 返回数量或维度与模型配置不一致");
+            }
+            vectors.AddRange(embedded.Vectors);
+        }
+        return vectors;
     }
 
     private static partial class Log

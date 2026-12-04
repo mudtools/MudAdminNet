@@ -1,0 +1,130 @@
+namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
+
+/// <summary>句子片段：在全文中的字符区间（含标点）。</summary>
+public readonly record struct SentenceSpan(string Text, int Start, int End);
+
+/// <summary>
+/// 语义分块（Semantic）：按句子相邻 embedding 的相似度断点分组——相似度处于最低分位的相邻句之间
+/// 视为语义转折，在此切块，从而尽量让块内语义连贯。
+/// <para>
+/// 参考 RAG.NET <c>SemanticChunkingStrategy</c> 的断点思路。拆分与分组是纯函数（分组接收已算好的
+/// 句子向量），embedding 由索引器异步计算后传入，便于离线单测。成本较高（需对句子额外 embedding），
+/// 默认关闭、按知识库/全局开关启用。
+/// </para>
+/// </summary>
+public static class SemanticChunker
+{
+    private static readonly char[] SentenceDelimiters = ['。', '！', '？', '!', '?', '；', ';', '\n'];
+
+    /// <summary>把全文切为句子片段，区间覆盖原文且为精确子串。</summary>
+    public static IReadOnlyList<SentenceSpan> SplitSentences(string text)
+    {
+        var spans = new List<SentenceSpan>();
+        if (string.IsNullOrEmpty(text))
+        {
+            return spans;
+        }
+
+        var start = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (Array.IndexOf(SentenceDelimiters, text[i]) < 0)
+            {
+                continue;
+            }
+            AddSpan(spans, text, start, i + 1);
+            start = i + 1;
+        }
+        AddSpan(spans, text, start, text.Length);
+        return spans;
+    }
+
+    private static void AddSpan(List<SentenceSpan> spans, string text, int start, int end)
+    {
+        if (end <= start)
+        {
+            return;
+        }
+        var slice = text[start..end];
+        if (string.IsNullOrWhiteSpace(slice))
+        {
+            return;
+        }
+        spans.Add(new SentenceSpan(slice, start, end));
+    }
+
+    /// <summary>
+    /// 按相邻句相似度断点分组。<paramref name="sentenceEmbeddings"/> 与 <paramref name="sentences"/> 一一对应。
+    /// <paramref name="breakpointPercentile"/> 越小，断点越少（块越大）。
+    /// </summary>
+    public static IReadOnlyList<TextChunk> Group(IReadOnlyList<SentenceSpan> sentences,
+        IReadOnlyList<ReadOnlyMemory<float>> sentenceEmbeddings, int targetChars, double breakpointPercentile)
+    {
+        if (sentences.Count == 0)
+        {
+            return [];
+        }
+        if (sentences.Count == 1)
+        {
+            return [BuildChunk([sentences[0]], 0)];
+        }
+
+        var count = Math.Min(sentences.Count, sentenceEmbeddings.Count);
+        var similarities = new double[Math.Max(0, count - 1)];
+        for (var i = 1; i < count; i++)
+        {
+            similarities[i - 1] = Retrieval.RedundancyFilter.CosineSimilarity(
+                sentenceEmbeddings[i - 1].Span, sentenceEmbeddings[i].Span);
+        }
+
+        var threshold = Percentile(similarities, breakpointPercentile);
+
+        var chunks = new List<TextChunk>();
+        var buffer = new List<SentenceSpan> { sentences[0] };
+        var bufferLength = sentences[0].Text.Length;
+        for (var i = 1; i < sentences.Count; i++)
+        {
+            var breakBefore = i - 1 < similarities.Length && similarities[i - 1] < threshold;
+            var exceed = bufferLength + sentences[i].Text.Length > targetChars;
+            if (breakBefore || exceed)
+            {
+                chunks.Add(BuildChunk(buffer, chunks.Count));
+                buffer = [];
+                bufferLength = 0;
+            }
+            buffer.Add(sentences[i]);
+            bufferLength += sentences[i].Text.Length;
+        }
+        if (buffer.Count > 0)
+        {
+            chunks.Add(BuildChunk(buffer, chunks.Count));
+        }
+        return chunks;
+    }
+
+    private static TextChunk BuildChunk(IReadOnlyList<SentenceSpan> sentences, int chunkIndex)
+    {
+        var text = string.Concat(sentences.Select(sentence => sentence.Text)).Trim();
+        return new TextChunk
+        {
+            Text = text,
+            ChunkIndex = chunkIndex,
+            StartPosition = sentences[0].Start,
+            EndPosition = sentences[^1].End
+        };
+    }
+
+    /// <summary>计算分位阈值（p∈[0,1]）；空数组返回负无穷（即不产生断点）。</summary>
+    internal static double Percentile(double[] values, double percentile)
+    {
+        if (values.Length == 0)
+        {
+            return double.NegativeInfinity;
+        }
+        var sorted = (double[])values.Clone();
+        Array.Sort(sorted);
+        var p = Math.Clamp(percentile, 0d, 1d);
+        var index = Math.Clamp((int)Math.Floor(p * sorted.Length), 0, sorted.Length - 1);
+        return sorted[index];
+    }
+}

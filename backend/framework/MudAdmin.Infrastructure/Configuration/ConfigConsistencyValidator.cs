@@ -253,11 +253,17 @@ public static class ConfigConsistencyValidator
 
         var chunkingStrategy = rag.GetValue("ChunkingStrategy", ragDefaults.ChunkingStrategy);
         if (!new[] { AiRagOptions.ChunkingStrategyRecursive, AiRagOptions.ChunkingStrategyTokenAware,
-                    AiRagOptions.ChunkingStrategyHierarchical }
+                    AiRagOptions.ChunkingStrategyHierarchical, AiRagOptions.ChunkingStrategySemantic }
                 .Contains(chunkingStrategy, StringComparer.OrdinalIgnoreCase))
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                "Ai:Rag:ChunkingStrategy 仅支持 Recursive、TokenAware、Hierarchical"));
+                "Ai:Rag:ChunkingStrategy 仅支持 Recursive、TokenAware、Hierarchical、Semantic"));
+        }
+        var semanticPercentile = rag.GetValue("SemanticBreakpointPercentile", ragDefaults.SemanticBreakpointPercentile);
+        if (semanticPercentile is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:SemanticBreakpointPercentile 必须在 0~1 之间"));
         }
         var chunkTargetTokens = rag.GetValue("ChunkTargetTokens", ragDefaults.ChunkTargetTokens);
         var chunkOverlapTokens = rag.GetValue("ChunkOverlapTokens", ragDefaults.ChunkOverlapTokens);

@@ -11,6 +11,7 @@ using NPOI.XSSF.UserModel;
 using NPOI.XWPF.UserModel;
 
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 
 namespace MudAdmin.Documents.Extraction;
 
@@ -32,8 +33,13 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
 
     private static readonly Regex MarkdownHeading = new(@"^(#{1,6})\s+", RegexOptions.Compiled);
 
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".tif", ".tiff",
+    };
+
     private static readonly string[] SupportedExtensionList =
-        [.. PlainTextExtensions, ".docx", ".xlsx", ".pdf"];
+        [.. PlainTextExtensions, ".docx", ".xlsx", ".pdf", .. ImageExtensions];
 
     /// <inheritdoc />
     public IReadOnlyCollection<string> SupportedExtensions => SupportedExtensionList;
@@ -62,6 +68,10 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
             {
                 return BuildFromSections([new DocumentSection(DecodeText(content.Span))], limits);
             }
+            if (ImageExtensions.Contains(extension))
+            {
+                return FromImage(content.ToArray(), limits);
+            }
 
             return extension switch
             {
@@ -69,7 +79,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
                 ".xlsx" => FromExcel(content.ToArray(), limits),
                 ".pdf" => await FromPdfAsync(content, limits, ct),
                 _ => DocumentTextResult.Fail(
-                    $"暂不支持的文件类型：{extension}。支持 txt/md/csv/json/log/docx/xlsx/pdf"),
+                    $"暂不支持的文件类型：{extension}。支持 txt/md/csv/json/log/docx/xlsx/pdf 及常见图片（OCR）"),
             };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -314,11 +324,73 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options) : IDocume
 
         if (sections.All(section => string.IsNullOrWhiteSpace(section.Text)))
         {
+            // 扫描件无文本层：尝试抽取每页内嵌图片并 OCR（SimdPaddleOCR），失败再明确提示。
+            var ocrText = TryOcrScannedPdf(content.ToArray(), limits, ct);
+            if (!string.IsNullOrWhiteSpace(ocrText))
+            {
+                return BuildFromSections([new DocumentSection(ocrText)], limits);
+            }
             return DocumentTextResult.Fail(
                 "该 PDF 未包含可提取的文本（可能是扫描件），请上传截图或可复制文本的 PDF", scanned: true);
         }
 
         var result = BuildFromSections(sections, limits);
         return truncated && result.Success ? result with { Truncated = true } : result;
+    }
+
+    /// <summary>图片文件 OCR：解码后交由 SimdPaddleOCR 识别；识别为空/失败则视为无文本。</summary>
+    private static DocumentTextResult FromImage(byte[] bytes, DocumentExtractionLimits limits)
+    {
+        var text = PaddleOcrEngine.Instance.RecognizeImageBytes(bytes);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return DocumentTextResult.Fail("图片未识别出文本，请上传清晰、可辨识文字的图片");
+        }
+        return BuildFromSections([new DocumentSection(text.Trim())], limits);
+    }
+
+    /// <summary>扫描件 PDF：逐页抽取内嵌位图并 OCR，拼接文本；无可用图片则返回 null。</summary>
+    private static string? TryOcrScannedPdf(byte[] content, DocumentExtractionLimits limits, CancellationToken ct)
+    {
+        var builder = new StringBuilder();
+        var pages = 0;
+        try
+        {
+            using var document = PdfDocument.Open(content);
+            foreach (var page in document.GetPages())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (++pages > limits.MaxPdfPages)
+                {
+                    break;
+                }
+                foreach (var image in page.GetImages())
+                {
+                    if (!image.TryGetPng(out var png) || png is null || png.Length == 0)
+                    {
+                        continue;
+                    }
+                    var text = PaddleOcrEngine.Instance.RecognizeImageBytes(png.ToArray());
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        builder.AppendLine(text.Trim());
+                    }
+                }
+                if (builder.Length > limits.MaxChars)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // PDF 解析或 OCR 失败：降级为“无法提取”，不阻断抽取主流程。
+            return null;
+        }
+        return builder.Length == 0 ? null : builder.ToString();
     }
 }
