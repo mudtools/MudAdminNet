@@ -39,8 +39,8 @@ export function useNotification() {
     state?: Record<string, any>,
   ) {
     if (link.startsWith('http://') || link.startsWith('https://')) {
-      // 外部链接，在新标签页打开
-      window.open(link, '_blank');
+      // 外部链接，在新标签页打开；必须带 noopener/noreferrer，避免对方页面通过 window.opener 反向操作本页
+      window.open(link, '_blank', 'noopener,noreferrer');
     } else {
       // 内部路由链接，支持 query 参数和 state
       router.push({

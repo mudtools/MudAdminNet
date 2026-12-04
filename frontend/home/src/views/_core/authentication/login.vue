@@ -2,13 +2,15 @@
 import type { AuthEntryConfig, CaptchaResponse } from '@/api';
 
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
 
 import { authEntryConfig, captchaImage } from '@/api';
 import { BIZ_APP_VERSION, BIZ_CLIENT_ID } from '@/config';
 import { runtime } from '@/runtime';
 import { useAuthStore } from '@/stores';
 import { LoadingOutlined, LockOutlined, UserOutlined } from '@antdv-next/icons';
-import { isClientVersionSupported } from '@mud/core';
+import { isClientVersionSupported, LOGIN_NOTICE_MESSAGES } from '@mud/core';
+import { buildRememberUsernameStorageKey } from '@mud/foundation';
 import { AuthFormShell } from '@mud/shell/auth';
 import {
   Button,
@@ -19,7 +21,7 @@ import {
   InputPassword,
 } from 'antdv-next';
 
-const REMEMBER_USERNAME_KEY = `mud:${BIZ_CLIENT_ID}:remember-username`;
+const REMEMBER_USERNAME_KEY = buildRememberUsernameStorageKey(BIZ_CLIENT_ID);
 let rememberedUsername = '';
 try {
   rememberedUsername = localStorage.getItem(REMEMBER_USERNAME_KEY) || '';
@@ -28,6 +30,7 @@ try {
 }
 
 const authStore = useAuthStore();
+const route = useRoute();
 const entryConfig = ref<AuthEntryConfig>();
 const entryError = ref('');
 const entryLoading = ref(true);
@@ -50,6 +53,15 @@ const passwordLoginEnabled = computed(() =>
 const loginBlocked = computed(
   () => entryLoading.value || !!entryError.value || !passwordLoginEnabled.value,
 );
+
+/** 平台级错误码回跳登录页时携带的提示（会话失效 / 客户端停用 / 版本过低） */
+const noticeMessage = computed(() => {
+  const notice = route.query.notice;
+  if (typeof notice !== 'string' || !(notice in LOGIN_NOTICE_MESSAGES)) {
+    return '';
+  }
+  return LOGIN_NOTICE_MESSAGES[notice as keyof typeof LOGIN_NOTICE_MESSAGES];
+});
 
 async function loadCaptcha() {
   captchaLoading.value = true;
@@ -153,9 +165,10 @@ onMounted(loadEntryConfig);
     <AuthFormShell
       :error="loginError || entryError"
       :info="
-        entryConfig && !passwordLoginEnabled
+        noticeMessage ||
+        (entryConfig && !passwordLoginEnabled
           ? '当前入口未开放密码登录，请联系管理员'
-          : ''
+          : '')
       "
       :loading="entryLoading"
     >

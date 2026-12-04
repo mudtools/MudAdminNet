@@ -13,16 +13,22 @@ import type {
 import { ref, unref } from 'vue';
 import { createI18n } from 'vue-i18n';
 
+import { getLocaleMessages as loadSharedLocaleMessages } from '@mud/foundation/i18n';
 import antdEnLocale from 'antdv-next/locale/en_US';
 import antdDefaultLocale from 'antdv-next/locale/zh_CN';
 import dayjs from 'dayjs';
 
-const modules = import.meta.glob('./langs/**/*.json');
-
-const localesMap = loadLocalesMapFromDir(
-  /\.\/langs\/([^/]+)\/(.*)\.json$/,
-  modules,
-);
+/** 语言包文件由 `@mud/foundation` 统一提供，三端共用同一份文案。 */
+const localesMap = {
+  'en-US': () =>
+    loadSharedLocaleMessages('en-US') as unknown as Promise<{
+      default: Record<string, string>;
+    }>,
+  'zh-CN': () =>
+    loadSharedLocaleMessages('zh-CN') as unknown as Promise<{
+      default: Record<string, string>;
+    }>,
+} satisfies Record<Locale, ImportLocaleFn>;
 
 type LocaleI18n = I18n<
   Record<string, unknown>,

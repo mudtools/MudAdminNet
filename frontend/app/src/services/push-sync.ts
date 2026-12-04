@@ -1,7 +1,7 @@
 import type { AppEventBus } from '@/utils/event-bus';
 import type { ApplicationRuntime } from '@mud/core';
 
-import { parseCloseReason, parsePushPayload } from '@mud/core';
+import { createPushSyncCore } from '@mud/core';
 
 export interface PushSyncOptions {
   eventBus: AppEventBus;
@@ -14,17 +14,10 @@ export interface PushSyncOptions {
 }
 
 export function createPushSync(options: PushSyncOptions) {
-  let current:
-    ReturnType<ApplicationRuntime['sse']['createConnection']> | undefined;
   let disposed = false;
   let latestPushToken: string | undefined;
   let pendingPushToken: string | undefined;
   let pushTokenTask: Promise<void> | undefined;
-
-  const close = () => {
-    current?.close();
-    current = undefined;
-  };
 
   const notifyPushTokenFailure = () => {
     if (disposed) return;
@@ -62,57 +55,38 @@ export function createPushSync(options: PushSyncOptions) {
     }
   }
 
-  const start = () => {
-    close();
-    if (
-      disposed ||
-      !options.runtime.sse.enabled ||
-      !options.runtime.session.accessToken
-    ) {
-      return;
-    }
-    current = options.runtime.sse.createConnection({
-      onEvent: (event) => {
-        if (event.event === 'revoked') {
-          close();
-          latestPushToken = undefined;
-          pendingPushToken = undefined;
-          options.onExpire();
-          return;
-        }
-        if (event.event === 'kicked') {
-          close();
-          options.onKicked?.();
-          return;
-        }
-        const message = parsePushPayload(event.data);
-        if (!message) return;
-        options.eventBus.emit('message:received', message);
-        options.eventBus.emit('messages:changed', undefined);
-      },
-      onError: () => {
-        // 401/403 由 HTTP 通道或下次业务请求兜底；不在 SSE 重连循环里反复弹窗。
-      },
-    });
-  };
+  // 连接与 revoked/kicked/message 分发由 @mud/core 统一实现；
+  // 端侧只注入 eventBus 语义与「失效时丢弃待上报令牌」。
+  const core = createPushSyncCore({
+    onExpire: () => {
+      latestPushToken = undefined;
+      pendingPushToken = undefined;
+      options.onExpire();
+    },
+    onKicked: () => options.onKicked?.(),
+    onMessage: (message) => {
+      options.eventBus.emit('message:received', message);
+      options.eventBus.emit('messages:changed', undefined);
+    },
+    runtime: options.runtime,
+  });
 
-  options.runtime.sse.registerStopHandler(close);
   const removeSession = options.eventBus.on('session:changed', (enabled) => {
     if (enabled) {
-      start();
+      core.start();
       void flushPushToken();
     } else {
-      close();
+      core.stop();
       latestPushToken = undefined;
       pendingPushToken = undefined;
     }
   });
   const removeNetwork = options.eventBus.on('network:change', (online) => {
     if (online) {
-      start();
+      core.start();
       void flushPushToken();
     } else {
-      close();
+      core.stop();
     }
   });
   const removePushToken = options.eventBus.on('push:token', (token) => {
@@ -129,19 +103,14 @@ export function createPushSync(options: PushSyncOptions) {
       removeSession();
       removeNetwork();
       removePushToken();
-      options.runtime.sse.registerStopHandler(null);
       latestPushToken = undefined;
       pendingPushToken = undefined;
-      close();
+      core.destroy();
     },
     getPushToken: () => latestPushToken,
     retryPushToken: flushPushToken,
-    start,
-    stop: close,
+    start: core.start,
+    stop: core.stop,
     waitForPushTokenReport: () => pushTokenTask ?? Promise.resolve(),
   };
-}
-
-export function closeReason(eventData?: null | string) {
-  return parseCloseReason(eventData);
 }

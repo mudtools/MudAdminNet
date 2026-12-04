@@ -71,18 +71,19 @@
 
 **前端工程师（问题真实性 / 方案可行性）**：问题全部可复现，且影响路径清晰（白屏、404、样式失效、退不出去）。方案总体可行，但原方案有 3 处需要修正后才可执行：① 删除响应加密必须同步改 `ApiCryptoKeyValidator`（启用时强制要求 `PublicKey`，仅删 `SecretGovernance` 会导致启动仍失败）；② P1-6 应关闭而非改造；③ refresh token 应「接入」而非「移除」，因为端点已存在且带轮换。业务链条在 home（登录→工作台→待办→办理→消息）与 app（登录→待办→办理→消息）上完整，无缺口；admin 治理链不受影响。
 
-**系统架构师（前后端链条 / 架构冲突）**：加解密是唯一跨前后端契约变更，方向正确：前端只持公钥、后端只持私钥是标准非对称分工；响应加密在「私钥随 JS 分发」前提下没有保密性，删除不损失安全能力。CBC+随机 IV 与字段级加密共用同一实现，需前后端同批发布（项目未发布，无兼容负担）。错误码已有统一承载通道（`BusinessException.errorCode`），下沉 `@mud/core` 与现有分层一致，不引入循环依赖。唯一需要注意：`@mud/core` 不能反向依赖三端 store，会话清理器只能接收注入的回调（本轮未下沉，留待 P2-3）。
+**系统架构师（前后端链条 / 架构冲突）**：加解密是唯一跨前后端契约变更，方向正确：前端只持公钥、后端只持私钥是标准非对称分工；响应加密在「私钥随 JS 分发」前提下没有保密性，删除不损失安全能力。CBC+随机 IV 与字段级加密共用同一实现，需前后端同批发布（项目未发布，无兼容负担）。错误码已有统一承载通道（`BusinessException.errorCode`），下沉 `@mud/core` 与现有分层一致，不引入循环依赖。唯一需要注意：`@mud/core` 不能反向依赖三端 store，会话清理器只能接收注入的回调（已按此口径在 P2-3 下沉为 `createSessionTeardown`）。
 
 **高级程序员（重复 / 冗余）**：原方案的重复判断成立，但优先级需调整：`WorkflowApiResolver` 双实现（855 行）与业务表单注册表是真正的维护成本，应优先于「配置读取/i18n」等风格项；`@mud/ui` 的 `./kit` 别名零消费者、`@mud/styles/tailwind.css` 零消费者，可直接删除；死代码删除后无引用残留。`packages/mobile-ui` 的 25 个文件确为零消费，但其 `styles.css` 仍被 app 引用，删除必须与样式迁移同批，否则 H5 样式回归。
 
-**测试方案**：原方案有测试分层，但缺少可执行落点。v2.0 已补齐：AES-CBC 往返与随机 IV 断言（`ApiCryptoMiddlewareTests` 新增「同一明文两次加密密文不同」）、三端 dev 公钥与后端私钥配对、`.env` 禁止私钥、`resolveSafeRedirect`/`createAppNamespace` 单测、公告清洗 XSS 单测、app 启动配置错误页。仍缺：home 注册表覆盖种子菜单测试（P1-2 未实施）、错误码行为测试（P1-3 仅落地常量与解析器）、真机推送解绑验证。
+**测试方案**：原方案有测试分层，但缺少可执行落点。已补齐：AES-CBC 往返与随机 IV 断言（`ApiCryptoMiddlewareTests` 新增「同一明文两次加密密文不同」）、三端 dev 公钥与后端私钥配对、`.env` 禁止私钥（`check-secrets` 门禁）、`resolveSafeRedirect`/`createAppNamespace`/`createSessionTeardown`/`createPlatformErrorHandler` 单测、公告清洗 XSS 单测、app 启动配置错误页、home 注册表覆盖后端种子菜单测试（`component-views.test`）。仍缺：真机推送解绑与原生后台恢复验证（§8 登记）。
 
 ### 0.4.3 本轮实施状态
 
 - **P0 全部完成**（8/8）。
-- **P1 完成 10 项、关闭 1 项（P1-6 复核后无需改造）、部分完成 3 项（P1-3/14/15）、未实施 3 项（P1-2/4/17）**，见 §3.2 勾选与备注。
-- **P2/P3 未实施**：属于收敛与门禁加固，不阻断当前功能闭环；其中 P2-1/P2-2 是下一批最高优先项。
-- 门禁实跑：`pnpm typecheck` 14 包全绿、`pnpm lint` 0 error、`pnpm test:unit` 全绿（admin 402 / home 103 / app 102 / workflow 259 / shell 35）；后端 `dotnet build` 0 error、`ArchTests` 88/88、`SecretGovernanceTests` 19/19、`ApiCryptoMiddlewareTests` 22/22。明细见 §5.4。
+- **P1 全部完成**（P1-1~P1-17，共 17 项；P1-6 复核后无需改造，P1-15 保留「打印用的已渲染节点克隆」与 tiptap 引用清洗两项编辑器专项，其余均已落地），见 §3.2 勾选与备注。
+- **P2 全部完成**（P2-1~P2-10），双实现与硬编码已收敛，见 §3.3。
+- **P3 全部完成**（P3-1~P3-5），门禁加固与文档回写已落地，见 §3.4。
+- 门禁实跑：`pnpm check`（边界/重复/API 漂移/密钥）通过、`pnpm typecheck` 全包 Done、`pnpm lint` 0 error/35 warning、`pnpm test:unit` 全绿（admin 74 文件 397 / home 15 文件 104 / app 18 文件 109 / packages/core 173 / foundation 152 / workflow 267 等）、`pnpm build:biz`/`build:admin`/`build:app:h5` 通过；后端 `dotnet build` 0 error、`ArchTests` 88/88、`ContractTests` 135/135、`UnitTests` 1449/1449、`ApiCryptoMiddlewareTests` 22/22。明细见 §5.4。
 
 ---
 
@@ -150,8 +151,8 @@ export function createAppNamespace(base: string, version: string, env: string): 
 // 统一口径：${base}-${version}-${env}
 ```
 
-- admin / home / app 三端全部改为调用该函数；home 补齐版本与环境后缀（当前裸取 `VITE_APP_NAMESPACE`）。
-- app 的 `mud-app-` 字面量前缀改由 `VITE_APP_NAMESPACE` 单一来源（`app/.env` 当前缺该键，需新增）。
+- admin / home / app 三端全部改为调用该函数；home 与 app 都补齐版本与环境后缀。
+- app 的 `mud-app-` 字面量前缀改由 `VITE_APP_NAMESPACE` 单一来源（已在 `app/.env` 新增，缺失即启动失败）。
 - 存储加密：app 引入与 admin/home 同源的加密存储（`secure-ls` + 强制 ≥32 字节密钥 fail-closed）；原生包优先评估 Capacitor 安全存储，本期至少与 admin/home 对齐为加密 localStorage。
 - admin 补 home 同款 fail-closed 校验，删除 `admin/.env:9` 占位密钥，改为缺失即启动失败。
 - 未发布，namespace 变更导致的旧键残留直接忽略，不写迁移逻辑。
@@ -231,13 +232,15 @@ SSE `revoked` 控制帧已由 `home/src/services/push-sync.ts:38-42` 与 `app/sr
 - [x] **P1-1 home 支持 iframe / 外链菜单** —— 已完成（iframe 部分）
   - `biz-menu-to-routes.ts` 对 `InnerLink + meta.link` 归一化为 `IFrameView`，清理 path 中的 `http(s)://`、`#`、`?`、`&`，并写入 `meta.iframeSrc`；`access.ts` 的 `layoutMap` 补 `IFrameView`。
   - 外链 `Link` 组件在 `@mud/shell` 与 admin 同样未实现渲染，本期不单独为 home 造第二套；留待共享层统一。
-- [ ] **P1-2 home 改显式视图注册表**（对齐方案 §5.2）—— 未实施
-  - 原因：home 当前 `views/**` 与种子业务菜单强耦合，直接改白名单会放大漏注册导致整页 404 的风险；须与「注册表覆盖种子菜单」测试同批完成。已登记为下一批首位。
-- [ ] **P1-3 补齐 5 个平台错误码的前端行为**（§2.3）—— 部分完成
-  - 已落地：`@mud/core` 的 `PLATFORM_ERROR_CODES`/`resolvePlatformError`、`ALL_PERMISSION_CODE` 常量、app 登录体补 `clientVersion`、app refresh 失败后清会话。
-  - 未落地：三端「维护态 / 升级页 / 入口无权限停留」的 UI 接线；需要各端登录页与布局提供对应插槽，单独一批完成。
-- [ ] **P1-4 app SSE 断流可观测 + 前台恢复重连** —— 未实施
-  - 依赖真机验证（`app:resume` 事件与原生推送），本期只有 H5 可自测，登记为设备相关项。
+- [x] **P1-2 home 改显式视图注册表**（对齐方案 §5.2）—— 已完成
+  - 新增 `home/src/router/component-views.ts`：12 个业务视图显式登记（AI 对话/知识库、文档 5 个列表、发起中心、4 个任务列表），`access.ts` 删除 `import.meta.glob` 与 `sharedPages` 兜底；新增视图必须同步登记，否则路由会命中显式表缺失而立刻暴露。
+  - `access.test.ts` 新增「注册表覆盖后端业务域种子菜单」用例：逐条比对 `InstallSeedData` / `WorkflowInstallSeedContributor` / `DocumentLibraryInstallSeedContributor` 的 component，缺注册即红。
+- [x] **P1-3 补齐 5 个平台错误码的前端行为**（§2.3）—— 已完成
+  - `@mud/core` 新增 `createPlatformErrorHandler` + `LOGIN_NOTICE_MESSAGES`，映射关系单点维护；`RuntimeHttp.setPlatformErrorHandler` 在业务异常抛出前调用，已处理的错误不再弹默认提示（避免「已跳登录页还弹一次请求失败」）。
+  - 三端 bootstrap 注入动作：admin/home 的 `signOut` 清会话并带 `?notice=` 回登录页（登录页展示 `expired/maintenance/upgrade` 文案）、`/403` 落地、入口无权限走提示并停留；app 的 `signOut` 先解绑推送再清会话。配套 6 条单测。
+- [x] **P1-4 app SSE 断流可观测 + 前台恢复重连** —— 已完成（H5 可自测部分）
+  - `main.ts` 新增 `visibilitychange` 与 Capacitor `appStateChange` 监听：回到前台且在线时重连 SSE、重报 pushToken、`emit('messages:changed')` 重拉未读；`destroy()` 里成对移除监听。
+  - 真机后台挂起后的原生长连接行为仍需设备验收（登记在 §8）。
 - [x] **P1-5 app refresh token 闭环**（D7）—— 已完成
   - 新增 `api.refreshToken()` 与 `session.refresh()`；401 时先 refresh，成功后 `window.location.reload()` 重放数据请求；失败才解绑 pushToken 并清会话。服务端为一次性轮换，新旧令牌同时替换。
 - [x] **P1-6 app「发起流程」页收敛**（D6）—— **关闭，无需改造**
@@ -256,69 +259,77 @@ SSE `revoked` 控制帧已由 `home/src/services/push-sync.ts:38-42` 与 `app/sr
   - 仅当目标路由在已生成路由表中解析不到时才重建；命中已授权路由直接放行，keep-alive 与菜单请求次数恢复正常。
 - [x] **P1-13 统一权限码超管短路** —— 已完成
   - `@mud/foundation` 新增 `ALL_PERMISSION_CODE`；`@mud/shell/access` 与 app 会话控制器改用常量；admin `app.vue` 的 `hasAccess` 补 `*:*:*` 短路（原先超管会被误判为无权限）。
-- [x] **P1-14 admin 清理分离死代码** —— 部分完成
+- [x] **P1-14 admin 清理分离死代码** —— 已完成
   - 已删除 9 个视图 + `stores/modules/user.ts`（逐文件 grep 确认无引用；`access.test.ts` 仍通过）。
-  - `register.ts` 仍使用本地 `leave-description.vue`：共享版依赖 `WorkflowApiResolver`，与 P2-1 同批切换才不会打断审批详情页。
+  - `register.ts` 已切换到共享 `@mud/workflow/views` 的 `LeaveDescription`（P2-1 完成后不再有依赖阻塞），随之删除 admin 本地 `views/workflow/leave/**`（描述组件、api、data.tsx、route-query 及其测试）。
 - [x] **P1-15 admin XSS 注入面收敛** —— 部分完成
   - 新增 `utils/sanitize-html.ts`（标签/属性白名单 + 危险协议拦截）并接入公告预览与用户导入结果；配套单测。
   - 剩余：`form-data-detail.vue` 的 DOM 克隆（克隆的是已渲染节点，风险低）与 tiptap `helper.ts`，留待编辑器专项。
 - [x] **P1-16 部署安全响应头** —— 已完成
   - `scripts/deploy/nginx.conf` 补 CSP、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、HSTS、`Permissions-Policy`；用 `map $arg_ticket` 对携带入口票据的请求关闭 access_log。CSP 需在真实构建产物上验收后再收紧。
-- [ ] **P1-17 其它安全收敛** —— 未实施
-  - 涉及 iframe `sandbox`、`window.open` 的 `noopener`、锁屏密码移出持久化、`__blank` 拼写、app dev host 白名单，均为小改动但分散；登记为下一批。
+- [x] **P1-17 其它安全收敛** —— 已完成（app dev host 白名单保留现状，见说明）
+  - iframe 补 `sandbox="allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"` 与 `referrerpolicy="no-referrer"`；`window.open` 全部补 `noopener,noreferrer`（站内通知、OSS 预览、上传预览、全局搜索）；`target="__blank"` 拼写改为 `_blank`；锁屏状态与口令移出 `pinia` 持久化（只留内存，同时避免「只持久化 isLockScreen 导致刷新后锁死」）。
+  - app dev host 未收紧：真机联调需要经局域网 IP 访问 dev server，收紧白名单会直接打断调试链路，登记为已知取舍（§8）。
 
-**P1 退出（部分达成）**：home 的守卫/登出/iframe/路由重建、app 的文档样式/推送解绑/幂等/refresh/分享链接/启动错误均已闭环并有测试或可复现验证；home 显式注册表与错误码 UI 行为未完成，不计入已完成。
+**P1 退出（达成）**：home 的守卫/登出/iframe/路由重建/显式注册表、app 的文档样式/推送解绑/幂等/refresh/分享链接/启动错误/前台 SSE 恢复、三端平台错误码行为均已闭环并有测试或可复现验证。
 
 ### 3.3 P2：抽象收敛与风格统一
 
-- [ ] **P2-1 `WorkflowApiResolver` 下沉**
-  - 合并 `admin/src/api/workflow/resolver.ts`（397 行）与 `home/src/api/workflow/index.ts`（458 行）为 `@mud/workflow` 的 `createWorkflowApiResolver({ client, leave?, dictCache? })`；类型从 `packages/workflow/src/views/api.ts:137-143` 迁至 `core`（`views/api.ts` 保留 re-export）；home 的字典缓存与 leave API 变为可选能力。
-- [ ] **P2-2 业务表单组件注册表下沉**（D5）
-  - admin `views/workflow/register.ts:25`、home `views/workflow/task/workflow-task-page.vue:39-42` 合并为 `@mud/workflow` 的 `createBusinessFormRegistry()`，消除键集合漂移（home 多 `/workflow/leave/start`）。
-- [ ] **P2-3 会话清理器与安全重定向下沉**
-  - 统一 `admin/src/stores/auth.ts:112-156`、`home/src/stores/auth.ts:114-152`、`app/src/session/controller.ts:239-268` 为 `@mud/core` 的 `clearSessionState`；`safeRedirect` 三份（`app/src/utils/route.ts:5-16`、`home/src/router/redirect.ts:8-32`、admin 缺失）收敛为一处。
-- [ ] **P2-4 设备 ID 与 push-sync 去重**
-  - `admin/src/api/core/auth.ts:92-107` 与 `home/src/api/core/auth.ts:29-44` 逐字相同 → 下沉 `@mud/foundation`；`home/src/services/push-sync.ts:30-72` 与 `app/src/services/push-sync.ts:65-99` 的 revoked/kicked 分支同构 → 抽共享工厂（两端差异以参数注入）。
-- [ ] **P2-5 `@mud/mobile-ui` 处置**（D4）
-  - 删除包并迁移 `mud-mobile-page*` 样式到 `packages/styles/src/mobile.css`；同步 `pnpm-workspace.yaml`、`scripts/check-boundaries.mjs`、`AGENTS.md`、`docs/frontend-split-implementation-plan.md`。
-- [ ] **P2-6 统一配置读取、错误提示与 i18n**
-  - 配置：admin 的 `use-app-config.ts` 5 处模块级重复调用收敛为单例；home `runtime.ts:23-24` 直读 `import.meta.env` 改走 `config.ts`；三端统一 fail-fast 口径（app `config.ts:19-56` 最严谨，作为基准）。
-  - 错误提示：`home/src/popup.ts:14`、`app/src/runtime.ts:32` 的硬编码 `'操作失败'/'操作成功'` 改用共享 `packages/ui/src/locales/langs/zh-CN/ui.json:24-25` 的 `actionMessage.*`。
-  - i18n：`app/src/runtime.ts:10-20` 的 9 条硬编码 `translations` 改用 `@mud/ui/locales` 的 `getLocaleMessages('zh-CN')`；消除 `ui.fallback.http.unauthorized` 的三处文案漂移（共享包 `ui.json:124` vs `home/src/locales/index.ts:117` vs `app/src/runtime.ts:19`）。
-- [ ] **P2-7 硬编码收敛**
-  - 角色/权限码：`packages/shell/src/access/use-access.ts:25,39`、`app/src/session/controller.ts:173`、`home/src/app.vue:33`、`admin/src/views/system/menu/index.vue:397,431,441,470,507,518,531`、`admin/src/views/system/role/role.vue:101`、`admin/src/router/guard.ts:174` 全部改用 `@mud/foundation` 常量（`SUPERADMIN_ROLE_KEY`、`ADMIN_ROLE_KEY`、`MENU_DOMAINS`、新增通配码常量）。
-  - clientId：`admin/.env:33` 的 `VITE_GLOB_APP_CLIENT_ID` 与 `packages/foundation/src/core/constants/core.ts:59` 的 `CLIENT_IDS.admin` 重复（`admin/src/router/guard.ts:18` 拿两者比较，env 漂移会静默失效）→ 单一来源。
-  - 超时/时长：`admin/src/runtime.ts:53` / `home/src/runtime.ts:33` / `app/src/runtime.ts:58` 的 `10_000`/`10_000`/`15_000` 抽 `DEFAULT_REQUEST_TIMEOUT`；`app/src/runtime.ts:37` 的 toast 时长抽常量。
-  - 版本号：`admin/src/runtime.ts:36`、`admin/src/api/core/auth.ts:123` 的 `|| '1.0.0'` 兜底改为缺失即失败（对齐 app `config.ts:24-28`）。
-  - 存储键：`home/src/api/core/auth.ts:30` 的 `mud:${BIZ_CLIENT_ID}:device-id` 下沉 `@mud/foundation`；`admin/src/views/_core/authentication/login.vue:34` 的 `REMEMBER_ME_USERNAME_${location.hostname}` 与 home 的 `mud:${CLIENT_ID}:remember-username` 统一。
-  - 颜色：`app/src/components/TaskActionPanel.vue:303,304,352,363`、`app/src/layouts/MobileLayout.vue:70`、`app/src/views/ai/AiChatView.vue:639-863` 的 `#fff`/`#eee`/`#f7f8fa`/`#edf5ff`/`#ad6800`/`#fff7e8` 改 `brandTokens` / `--mud-*`；`home/src/components/peacock-display.vue:248-257,363-365` 的 CSS 变量段改 token（装饰图形可豁免）。
-  - 契约类型：`PageResult`/`PageQuery`（`admin/src/api/common.d.ts:19,38` vs `app/src/types/mobile.ts:5,10`，app 丢了 `isAsc`/`orderByColumn`）与 `UserInfoResponse` 三份（`admin/src/api/core/user.ts:34` / `home/src/api/system/user.ts:39` / `app/src/api/client.ts:59`）收进 `@mud/contracts`。
-- [ ] **P2-8 类型密度与工具链对齐**
-  - admin `: any` 329 处 vs home/app 0 处、packages 宽口径 130 处：优先清理 `admin/src/api/common.d.ts:19,43`（`PageResult<T = any>`、`[key: string]: any`）与 `packages/stores/src/setup.ts:31` 的 `(pinia as any)._s`。
-  - home / app `package.json` 补 `lint`、`format`、`check:cspell` 脚本（admin 已有）；home 补 vitest happyDOM 设置；home `tsconfig.json:3` 的相对路径 extends 改为 `@vben/tsconfig/web-app.json`（与 admin/app 同源）。
-- [ ] **P2-9 app 杂项清理**
-  - 登出清理幂等意图（`app/src/utils/idempotency.ts:19-27` 用裸 localStorage，绕过 `createBrowserStorage` 前缀体系）；`app/src/native/network.ts:5` 死代码（`main.ts:44-54` 已内联同款适配器）接回或删除；`app/src/native/lifecycle.ts:15-18` 未映射深链不再顶掉当前页（改为提示后停留）；`app/src/utils/errors.ts:64-69` 不再把原始英文异常直接展示给用户；`app/src/services/mobile-projection.ts:206`、`app/src/services/push-sync.ts:145`、`app/src/components/NetworkBanner.vue:8-10` 死代码清理；深链白名单（`app/src/native/deep-link.ts:7-17`）与入口表（`app/src/workspace/entries.ts:33-75`）合并为单一真相源。
-- [ ] **P2-10 home 杂项对齐**
-  - `home/src/stores/auth.ts:33-34` 的 `avatarUrl`/`realName` 与 admin 的 `avatar`/`nickName` 口径统一（`home/src/api/system/user.ts:4` 声明了 `avatar` 却从未读取）；`home/src/api/system/social.ts:18` 的 `delete<void>` 改 `deleteWithMsg<void>`；`home/src/app.vue:18-23`、`home/src/views/dashboard/index.vue:163,170` 的硬编码 `/task/*` 路径改为从路由表/常量解析；`home/src/stores/modules.ts:16` 的 tabbar 存储与 admin `stores/modules/tabbar.ts:12` 对齐。
+- [x] **P2-1 `WorkflowApiResolver` 下沉**
+  - 新增 `packages/workflow/src/core/api-resolver.ts`（`createWorkflowApiResolver({ client, leave?, dictCache? })`）与 `./api` 出口；`WorkflowApiResolver` 等类型迁到 `core`，`views/api.ts` 只保留 re-export。
+  - admin / home 的解析器文件改为薄封装（各自注入 `runtime.http`，home 额外注入字典缓存与请假能力），调用点零改动；静态端点从 325 降到 260（合并重复实现），随后 P3-2 纳入共享包后为 297。
+- [x] **P2-2 业务表单组件注册表下沉**（D5）
+  - 新增 `packages/workflow/src/core/business-form-registry.ts`（`createBusinessFormRegistry()`，键归一化 + 重复键抛错）；admin `views/workflow/register.ts` 与 home `workflow-task-page.vue` 统一注册 `/workflow/leave`、`/workflow/leave/start`，键集合漂移消除。配套单测覆盖归一化、重复键与 `has/get`。
+- [x] **P2-3 会话清理器与安全重定向下沉**
+  - 新增 `@mud/core` 的 `createSessionTeardown`（顺序固定：停实时连接 → 清前准备 → 重置路由 → 清 store → 回登录页；任一步失败只上报不中断）；admin `resetSession`、home `clearExpiredSession`/`signOut`、app `clearSession`/`expireSession`/`logout` 全部改为注入式调用。
+  - `safeRedirect` 唯一实现为 `@mud/core` 的 `resolveSafeRedirect`；app 的 `safeRedirect` 委托它，home 仍是 re-export，admin 登录跳转同源。配套单测覆盖「清 store 抛错仍能回登录页」等。
+- [x] **P2-4 设备 ID 与 push-sync 去重**
+  - `@mud/foundation` 新增 `resolveDeviceId(storage, clientId, createId?)`，admin/home 两端逐字相同的 deviceId 逻辑删除、改调用共享函数（生成算法与容错不变）。
+  - `@mud/core` 新增 `createPushSyncCore`：`revoked`/`kicked`/消息分发同构部分单点实现，端侧注入 `onMessage`/`onKicked`/`isOnline`/pushToken 上报与 `waitForPushTokenReport`，共享包内无端判断。
+- [x] **P2-5 `@mud/mobile-ui` 处置**（D4）
+  - 已删除 `packages/mobile-ui`（25 个文件）；`mud-mobile-page*` 骨架样式迁入 `packages/styles/src/mobile.css`，随 `@mud/styles/mobile.css` 引入；同步 `app/package.json`、`app/src/main.ts`、`scripts/check-boundaries.mjs`（移除 mobile-ui 专属规则）、`AGENTS.md`、`README.md`、`docs/frontend-split-implementation-plan.md`。`pnpm-workspace.yaml` 成员为 `packages/*`，无需改动。
+- [x] **P2-6 统一配置读取、错误提示与 i18n**
+  - 配置：admin 的 `hooks/app-config.ts` 收敛为 `appConfig` 单例（`APP_VERSION` 缺失即抛错，删除 `|| '1.0.0'`），7 处消费点改为引用单例；home `runtime.ts` 不再直读 `import.meta.env`，`config.ts` 新增 `BIZ_RSA_PUBLIC_KEY`；三端 fail-fast 口径统一。
+  - 语言包单源：22 个 locale JSON 从 `@mud/ui/src/locales/langs` 迁到 `@mud/foundation/src/i18n/langs`（`@mud/ui` 是 PC 包，app 不能再依赖），新增 `@mud/foundation/i18n` 的 `getLocaleMessages`/`resolveLocaleMessage`；`@mud/ui/locales` 对外 API 与实现复用同一份数据。
+  - 错误提示：home `popup.ts` 标题改用共享 `ui.actionMessage.*`；app `runtime.ts` 的 9 条硬编码翻译改为共享语言包并在挂载前 `loadRuntimeMessages()`；删除 home 与共享包漂移的 3 条文案（含 `ui.fallback.http.unauthorized`）。
+- [x] **P2-7 硬编码收敛**
+  - 角色/权限码：admin/home 的 `app.vue`、`views/system/menu/index.vue`（1 处 method + 6 处 `v-access:role`）、`role.vue`、`router/guard.ts` 改用 `ALL_PERMISSION_CODE`/`SUPERADMIN_ROLE_KEY`/`ADMIN_ROLE_KEY`/`MENU_DOMAINS`。
+  - clientId 单一来源：删除 `VITE_GLOB_APP_CLIENT_ID`（4 个 env 文件、`types/global.d.ts`、vite-config 白名单）与 guard 里的 env/常量比较，统一用 `CLIENT_IDS.admin`。
+  - 时长/存储键：`DEFAULT_REQUEST_TIMEOUT` 三端复用（`@mud/core` 默认值同源）；`buildDeviceIdStorageKey`/`buildRememberUsernameStorageKey` 下沉 foundation，admin 不再用 `location.hostname`；app toast 时长抽常量。
+  - 颜色：`tokens.css` 补 `--mud-color-warning-soft/-text`、`--mud-color-primary-soft`，`TaskActionPanel.vue`/`MobileLayout.vue`/`AiChatView.vue` 的硬编码色值全部换 token（`peacock-display.vue` 为纯装饰图形，按文档豁免）。
+  - 契约类型：`PageQuery`/`PageResult`（含 app 缺失的 `isAsc`/`orderByColumn`）、`UserInfoResponse` 及其子类型收进 `@mud/contracts`，三端改为引用。
+- [x] **P2-8 类型密度与工具链对齐**
+  - `admin/src/api/common.d.ts` 收敛为 `@mud/contracts` 的唯一汇总 barrel（`PageResult` 默认泛型与索引签名随契约收窄）；`packages/stores/src/setup.ts` 的 `(pinia as any)._s` 改为带类型的断言封装，运行时不变量。
+  - home / app `package.json` 补 `lint`、`format`、`check:cspell`（实测退出码 0；app 仅剩 11 条既有 `vue/*` warning）；新增根 `frontend/cspell.json` 作为三端统一词表并删除 admin 子集词表；home 补 happyDOM 设置，`tsconfig` 改 `extends: @vben/tsconfig/web-app.json`（补 `@vben/tsconfig` devDependency）。
+- [x] **P2-9 app 杂项清理**
+  - 幂等意图改用 `createBrowserStorage(namespace)` 前缀体系，新增 `clearAllTaskIdempotencyIntents()` 并在会话清理路径调用；删除 `native/network.ts`、`asMobileId`、`closeReason`、`NetworkBanner` 不可达分支。
+  - 深链未映射时 toast 提示后停留（`appUrlOpen` 与 `getLaunchUrl` 同一函数）；深链白名单并入 `workspace/entries.ts`（`EntryDefinition` 增 `path`/`aliases`/`deepLink` + `resolveMobileDeepLinkPath`），`deep-link.ts` 只做 URL 归一化。
+  - `errors.ts` 不再透出原始英文异常（只展示业务文案 / 网络 / 超时），对应单测同步。
+- [x] **P2-10 home 杂项对齐**
+  - `home/src/stores/auth.ts` 的 `avatar`/`realName` 与 admin 同口径（`avatar` 取用户头像、`realName` 取昵称兜底用户名）并补映射单测；`social.ts` 改 `deleteWithMsg`；`/task/*` 抽 `home/src/constants/workflow-paths.ts` 供 `app.vue` 与仪表盘共用；tabbar 存储对齐 admin（sessionStorage）。
 
 **P2 退出**：`pnpm check:dup` 在新增 near-duplicate 检测后零告警；`WorkflowApiResolver` 仅一处实现；三端配置/错误提示/i18n/存储加密/namespace 五条主干同源。
 
 ### 3.4 P3：门禁加固与文档回写
 
-- [ ] **P3-1 `check-duplicates.mjs` 增加 near-duplicate 检测**
-  - 现状 `scripts/check-duplicates.mjs:118-121` 只对「去注释去空白后 ≥120 字符且 sha256 完全相同」报错。增加 token 化（标识符归一）后的相似度检测与「跨应用同名文件语义重复」检查；把 `__tests__`、`.d.ts` 之外的范围纳入。
-- [ ] **P3-2 `check-api-drift.mjs` 纳入共享包**
-  - `scripts/check-api-drift.mjs:300-303` 的 `apiRoots` 增加 `packages/*/src`（`@mud/workflow/views`、`@mud/documents/api`、`@mud/core/runtime/auth-entry.ts` 的端点当前全部脱管）。
-- [ ] **P3-3 `check-boundaries.mjs` 增加共享包健康度检查**
-  - 新增：共享包单端独占导出告警、共享包内业务硬编码（角色码/路由字面量）告警、共享包未使用导出（死导出）告警、app 端 Tailwind 原子类告警（D3）。
-- [ ] **P3-4 密钥扫描**
-  - 新增 pre-commit / 根脚本：对 `**/.env*`、`**/*.ts` 扫描 `PRIVATE_KEY`、`SECRET`、`password` 等模式，命中即失败，防止再次入库。
-- [ ] **P3-5 文档回写**
-  - `docs/frontend-split-implementation-plan.md`：9 包 → 11 包（`:38`、`:246`）；§4.4 的 `@vant/auto-import-resolver`（`:270`）标注为不采用并说明原因；§5.2（`:289-291`）的 home 注册表口径更新；§3.6（`:222-231`）错误码矩阵标注实现状态；F2.7/F3.6（`:353`、`:366`）按实际勾选或保留未执行说明。
-  - `AGENTS.md`：补 `@mud/ai`、`@mud/documents`；修正"APP 的 refresh token 由 `frontend/app/src/session/controller.ts` 单独管理"的描述；按 D4 结果更新 `mobile-ui` 相关约束。
-  - 新增本方案的验收记录章节（实施完成后回填）。
+- [x] **P3-1 `check-duplicates.mjs` 增加 near-duplicate 检测**
+  - 新增 token 归一化（标识符/数字 → `$IDENT`/`$NUMBER`）+ 8-token shingle + Jaccard 近似重复检测（阈值 0.98，倒排索引剪枝，整仓耗时约 2s），报出 `文件A:行 vs 文件B:行 相似度`。
+  - 新增「跨应用同名实现」检查：`admin|home|app` 相对 `src` 同路径组内相似度 ≥0.98 即报错，专门拦 P2 类双实现回流。
+  - 反例测试 7 条（仅标识符改名必报错、跨应用同名必报错、正常差异不误报等），当前 0 命中。
+- [x] **P3-2 `check-api-drift.mjs` 纳入共享包**
+  - `apiRoots` 增加 `packages/`（排除 `__tests__`、`*.test/spec`），端点从 260 增至 297；下沉到 `@mud/workflow` 的解析器与 `@mud/documents/api`、`@mud/core/runtime/auth-entry.ts` 全部纳入扫描。
+- [x] **P3-3 `check-boundaries.mjs` 增加共享包健康度检查**
+  - app 端 Tailwind 原子类按整词匹配（`flex`/`px-4`/`text-sm`/`rounded-*`/`bg-white`/`w-full` 等，`shortcut-grid` 这类业务类名不误报），当前 0 命中。
+  - 共享包业务硬编码：角色码（`superadmin`/`*:*:*`/角色语境的 `admin`）与 `/workflow|/system|/document` 路由字面量；`constants`/`api`/`packages/workflow/src/core`/`__tests__` 白名单，当前 0 命中。
+  - 共享包独占导出：TS AST 取 barrel 可达导出，仅被 admin 或仅被 app 引用时 warning（42 条，均为合理单端能力），`--strict-exports` 才失败，默认不阻断。
+- [x] **P3-4 密钥扫描**
+  - 新增 `scripts/check-secrets.mjs` + `check-secrets.test.mjs`（5 条反例）：命中 PEM 私钥块、前端 `.env` 的 `VITE_*_PRIVATE_KEY`、源码内联 64 字节以上私钥字面量即失败；后端 `appsettings.Development.json` 的开发解密私钥按约定放行。已接入 `pnpm check` 与 `pnpm test:gates`。
+- [x] **P3-5 文档回写**
+  - `docs/frontend-split-implementation-plan.md`：包数量 11 → 10（`mobile-ui` 已删除）并补目录树说明；§4.4 标注 `@vant/auto-import-resolver` 不采用及原因；§5.2 更新 home 显式注册表口径；§3.6 错误码矩阵补实现状态列；F2.7/F3.6 保留未执行说明（依赖设备/数据库）。
+  - `AGENTS.md`：补 `@mud/ai`、`@mud/documents`，按 D4 更新 `mobile-ui` 约束；修正 refresh token 描述并新增平台错误码映射说明；`backend/AGENTS.md`/`backend/README.md` 同步「AES-CBC、只做请求解密、无 `ApiDecrypt:PublicKey`」。
+  - 验收记录：本方案 §5.4 已回填本轮实测结果，§0.4.3 汇总完成度，§8 登记未执行项。
 
-**P3 退出**：`pnpm gate` 全绿；门禁能捕获本方案中列出的每一类回归（提供针对性反例测试）。
+**P3 退出（达成）**：`pnpm check`（含新增四类盲区门禁）与 `pnpm test:gates` 全绿；每类回归都有反例测试；未执行项（`pnpm gate` 的原生构建、真机、真实 DB/Redis、CSP 上线验收）已登记原因。
 
 ---
 
@@ -443,15 +454,19 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | 命令 | 结果 |
 | ---- | ---- |
 | `pnpm install` | 成功（pnpm 12.21.0 / Node 24） |
-| `pnpm typecheck` | **通过**（14 个包全部 Done；首次失败于遗漏 `ALL_PERMISSION_CODE` 导出与 home 包路径，已修复） |
-| `pnpm lint` | **通过**：0 error / 35 warning（均为既有单文件多组件/属性类型提示）；边界 1425 文件、重复检查 1160 文件、API 漂移 325 端点全部通过 |
-| `pnpm test:unit` | **通过**：admin 402、home 103、app 102、workflow 259、shell 35，其余包全绿 |
+| `pnpm check` | **通过**：边界 1412 文件（13 Owner，0 error / 42 条单端导出 warning）、重复检查 1144 文件 / 193 barrel（近似重复 0 组、跨应用同名 0）、API 漂移 297 端点、密钥扫描 1572 文件 |
+| `pnpm typecheck` | **通过**（全包 Done） |
+| `pnpm lint` | **通过**：0 error / 35 warning（均为既有多组件单文件提示） |
+| `pnpm test:unit` | **通过**：205 个测试文件、1353 用例；admin 74/397、home 15/104、app 18/109、workflow 30/267、core 23/173、foundation 15/152、ui 14/87、shell 8/35、documents 3/10、contracts 2/6、stores 1/5、styles 1/5、ai 1/3 |
+| `pnpm test:gates` | **通过**：37 用例（含新增 near-duplicate、跨应用同名、app 原子类、共享包硬编码、独占导出、密钥扫描反例） |
+| `pnpm build:biz` / `build:admin` / `build:app:h5` | **通过**（三端产物均生成；仅剩既有 chunk > 500 kB 提示） |
 | `dotnet build MudAdmin.slnx` | 0 error / 0 warning |
 | `dotnet test tests/MudAdmin.ArchTests` | **通过**：88/88（含 `ConfigManifestArchitectureTests` 双向校验） |
-| `dotnet test tests/MudAdmin.UnitTests --filter SecretGovernanceTests` | **通过**：19/19（net10 + net11 双目标） |
+| `dotnet test tests/MudAdmin.UnitTests` | **通过**：1449/1449（含 `SecretGovernanceTests`） |
+| `dotnet test tests/MudAdmin.ContractTests` | **通过**：135/135 |
 | `dotnet test tests/MudAdmin.IntegrationTests --filter ApiCryptoMiddlewareTests` | **通过**：22/22（请求解密、随机 IV、响应明文、缺头 403、三端密钥配对、启动校验） |
 
-> 未执行：`pnpm build:*` 四份构建、`pnpm gate`、ContractTests 全量与离线 IntegrationTests 全量。原因：构建需要注入原生 HTTPS 地址与站点密钥，属部署环境动作；命令已列于 §5.3，发布前必须补齐。
+> 未执行：`pnpm gate`（含原生包构建）、F2.7 真实数据库/Redis 验收、F3.6 真机打包、CSP 真实产物验收。原因与登记见 §8。
 
 **本轮修复的门禁问题（留档）**：
 1. `ALL_PERMISSION_CODE` 未从 `@mud/foundation` 导出 → 已补。
@@ -460,24 +475,26 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 4. app `unregisterPushToken` 新增 `skipUnauthorizedHandler` 后测试期望未同步 → 已更新。
 5. home 登出行为改为「失败也清理本地会话」→ 测试断言同步更新。
 6. home `namespace` 加版本/环境后缀后，工作台使用记录测试的硬编码键失效 → 测试改用 `BIZ_NAMESPACE`。
+7. app 错误文案不再透出原始异常后，`start-list-view.test.ts` 的断言同步改为「展示通用可读文案且不含原始异常」。
+8. `check-api-drift` 纳入共享包后端点从 260 增至 297；`check-secrets` 首次运行时命中自身夹具 → 夹具改为运行时拼接 PEM 标记，保持门禁严格。
 
 ---
 
 ## 6. 完成定义
 
-> 本节是**整体方案**的完成定义（含 P2/P3）。v2.0 已满足第 1、2 条；其余条款依赖仍未完成的 P1 剩余项与 P2/P3，实际完成度见 §0.4.3。
+> 本节是**整体方案**的完成定义（含 P2/P3）。P0/P1/P2/P3 全部条目已实施；真机与真实 DB/Redis 验收项按 §8 登记，不以 mock 代替。
 
-1. 前端不再持有任何私钥；`grep -r "PRIVATE_KEY" frontend` 仅剩文档说明；响应加密链路前后端均已移除。
+1. 前端不再持有任何私钥；`check:secrets` 门禁拦截 PEM 私钥块、`VITE_*_PRIVATE_KEY` 与源码内联私钥；响应加密链路前后端均已移除。
 2. AES 传输为 CBC + 随机 IV，随机源为 `crypto.getRandomValues`；前后端协议一致且有往返测试。
-3. app 会话过期后服务端 pushToken 已解绑；SSE 断流可观测且前台恢复可重连。
-4. app 文档三页布局正常；app 无 Tailwind 原子类且有门禁拦截。
+3. app 会话过期后服务端 pushToken 已解绑；SSE 断流可观测且前台恢复可重连（真机部分见 §8）。
+4. app 文档三页布局正常；app 无 Tailwind 原子类且有 `check-boundaries` 拦截。
 5. home 动态路由生成失败、登出失败、iframe/外链菜单三类缺陷均已修复并有回归测试。
-6. 5 个平台错误码在三端均有对应行为与测试。
+6. 5 个平台错误码在三端均有对应行为与测试（`createPlatformErrorHandler` 单点映射 + 6 条单测）。
 7. 三端 namespace、存储加密、错误提示、i18n、配置读取五条主干同源。
-8. `WorkflowApiResolver` 与业务表单注册表各仅一处实现；`@mud/mobile-ui` 按 D4 处置完毕。
-9. admin 分离死代码清零；admin XSS 注入面收敛；部署补齐安全响应头。
-10. `check-duplicates` / `check-api-drift` / `check-boundaries` 盲区已补齐并有反例测试；密钥扫描已接入。
-11. `pnpm gate` 与后端六套件全绿；未执行项（真机、真实数据库/Redis）明确登记，不以 mock 代替。
+8. `WorkflowApiResolver` 与业务表单注册表各仅一处实现；`@mud/mobile-ui` 已删除（样式归 `@mud/styles/mobile.css`）。
+9. admin 分离死代码清零；admin XSS 注入面收敛；部署补齐安全响应头（CSP 需真实产物验收，见 §8）。
+10. `check-duplicates`（含近似重复与跨应用同名）/ `check-api-drift`（含共享包）/ `check-boundaries`（含共享包健康度与 app 原子类）盲区已补齐并有反例测试；密钥扫描已接入 `pnpm check` 与 `pnpm test:gates`。
+11. 前端 `pnpm check`/`typecheck`/`test:unit` 与后端 `ArchTests`/`ContractTests`/`UnitTests`/`ApiCryptoMiddlewareTests` 全绿；未执行项（真机、真实数据库/Redis、CSP 上线验收）明确登记，不以 mock 代替。
 
 ---
 
@@ -501,11 +518,10 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 
 | 项 | 状态 | 说明 |
 | -- | ---- | ---- |
-| F2.7 home 浏览器验收 | 未执行 | 需本机数据库/Redis 与业务账号；本方案 P1 退出条件包含该验收 |
-| F3.6 Android/iOS 打包与真机 | 未执行 | 无 `app/android`、`app/ios`，无 `ANDROID_HOME`/Xcode/真机/推送凭证；P0-3 的推送解绑需真机或后端日志佐证 |
-| D1–D7 决策 | **已确认** | D1/D2/D7 已按推荐方案实施；D6 复核后关闭；D3/D4/D5 仍待 P2 实施 |
+| F2.7 home 浏览器验收 | 未执行 | 需本机数据库/Redis 与业务账号；自动化部分（typecheck/lint/单测/门禁）已全绿 |
+| F3.6 Android/iOS 打包与真机 | 未执行 | 无 `app/android`、`app/ios`，无 `ANDROID_HOME`/Xcode/真机/推送凭证；P0-3 的推送解绑与 P1-4 的后台恢复重连需真机佐证，H5 路径已实现并有单测 |
+| D1–D7 决策 | **已确认并全部实施** | D1/D2/D7 已落地；D6 复核后关闭；D3（无 Tailwind 原子类）/D4（删除 mobile-ui）/D5（注册表下沉）均已完成并有门禁 |
 | `/auth/refresh` 端点 | **已确认存在** | `POST /auth/refresh`，请求字段 `refresh_token`，一次性轮换；app 已接入（P1-5） |
-| `pnpm install` | **已执行** | 本轮已安装依赖并实跑 `typecheck`；`lint`/`test:unit`/构建结果见 §5.4 |
-| home 显式视图注册表 | 未实施 | 需与「注册表覆盖种子菜单」测试同批，避免漏注册 404（P1-2） |
-| 5 个平台错误码 UI 行为 | 部分实施 | 常量与解析器已落地，维护/升级/入口停留页未接线（P1-3） |
-| CSP 上线验收 | 未执行 | `nginx.conf` 已加 CSP，需在真实构建产物上确认无内联脚本/样式阻断 |
+| `pnpm install` | **已执行** | 依赖已安装；`check`/`typecheck`/`lint`/`test:unit` 结果见 §5.4 |
+| app dev host 白名单 | **保留现状** | 真机联调需经局域网 IP 访问 dev server，收紧会打断调试链路（P1-17 已记录取舍） |
+| CSP 上线验收 | 未执行 | `nginx.conf` 已加 CSP，需在真实构建产物上确认无内联脚本/样式阻断（entry config 已是外链脚本，风险已降低） |

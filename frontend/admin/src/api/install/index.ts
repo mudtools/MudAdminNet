@@ -1,7 +1,7 @@
-import { useAppConfig } from '@/hooks';
+import { appConfig } from '@/hooks';
 import { runtime } from '@/runtime';
 
-const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
+const { apiURL } = appConfig;
 
 /** 安装令牌本地存储键（仅保存在当前浏览器会话） */
 const TOKEN_STORAGE_KEY = 'MUDADMIN_INSTALL_TOKEN';

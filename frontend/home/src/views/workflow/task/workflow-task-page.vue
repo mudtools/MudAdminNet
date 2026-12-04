@@ -9,6 +9,7 @@ import { useRouter } from 'vue-router';
 
 import { Page, SearchForm } from '@mud/ui/business';
 import {
+  createBusinessFormRegistry,
   normalizeBusinessFormPath,
   openBusinessForm,
 } from '@mud/workflow/core';
@@ -36,10 +37,10 @@ const props = withDefaults(
 
 const router = useRouter();
 const { hasAccess } = useWorkflowContext();
-const businessForms: Record<string, Component> = {
+const businessForms = createBusinessFormRegistry<Component>({
   '/workflow/leave': LeaveDescription,
   '/workflow/leave/start': LeaveDescription,
-};
+});
 /**
  * 高级筛选字段（默认收起，首行只留 SearchForm 自带的「关键词」输入）。
  * - 关键词走后端 Keyword：模糊匹配流程名称/编码、业务编码/标题、当前节点；
@@ -73,7 +74,7 @@ function registeredBusinessForm(formPath: string) {
   ) {
     return undefined;
   }
-  return path ? businessForms[path] : undefined;
+  return path ? businessForms.get(path) : undefined;
 }
 
 async function handleOpenBusiness(target: BusinessFormTarget) {

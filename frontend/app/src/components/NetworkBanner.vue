@@ -1,19 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-
 import { Icon } from '@/adapters/mobile-ui';
 import { useNetwork } from '@/utils/inject';
 
 const network = useNetwork();
-const text = computed(() =>
-  network.online ? '网络已恢复' : '网络已断开，请恢复连接后重试',
-);
 </script>
 
 <template>
   <div v-if="!network.online" class="network-banner" role="status">
     <Icon name="warning-o" />
-    <span>{{ text }}</span>
+    <span>网络已断开，请恢复连接后重试</span>
   </div>
 </template>
 

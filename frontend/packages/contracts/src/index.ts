@@ -1,7 +1,14 @@
 export * from './http/index.js';
 export type { RouteMenu, RouteMenuMeta } from './menu.js';
+export type { PageQuery, PageResult } from './pagination.js';
 export type { SSEMessage } from './sse/index.js';
-export type { DictData, NotificationItem } from './system.js';
+export type {
+  DictData,
+  NotificationItem,
+  UserInfoProfile,
+  UserInfoResponse,
+  UserInfoRole,
+} from './system.js';
 export type {
   DefJson,
   FlowFieldChange,

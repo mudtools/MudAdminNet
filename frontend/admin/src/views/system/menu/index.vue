@@ -22,7 +22,11 @@ import {
   PlusOutlined,
   SettingOutlined,
 } from '@antdv-next/icons';
-import { MENU_DOMAINS } from '@mud/foundation';
+import {
+  ADMIN_ROLE_KEY,
+  MENU_DOMAINS,
+  SUPERADMIN_ROLE_KEY,
+} from '@mud/foundation';
 import {
   Popconfirm,
   Segmented,
@@ -394,7 +398,7 @@ function setExpandOrCollapse(expand: boolean) {
  */
 const { hasAccessByRoles } = useAccess();
 const isAdmin = computed(() => {
-  return hasAccessByRoles(['admin', 'superadmin']);
+  return hasAccessByRoles([ADMIN_ROLE_KEY, SUPERADMIN_ROLE_KEY]);
 });
 
 function handleSearchSubmit(data: Record<string, any>) {
@@ -428,7 +432,7 @@ function handleSearchReset() {
                 :icon="h(PlusOutlined)"
                 type="primary"
                 v-access:code="['system:menu:add']"
-                v-access:role="['superadmin']"
+                v-access:role="[SUPERADMIN_ROLE_KEY]"
                 @click="handleAdd"
               >
                 {{ $t('pages.common.add') }}
@@ -438,7 +442,7 @@ function handleSearchReset() {
                 variant="solid"
                 :icon="h(SettingOutlined)"
                 v-access:code="['system:menu:add']"
-                v-access:role="['superadmin']"
+                v-access:role="[SUPERADMIN_ROLE_KEY]"
                 @click="handleImport"
               >
                 导入配置
@@ -467,7 +471,7 @@ function handleSearchReset() {
               <Space>
                 <Tooltip title="删除菜单以及子菜单">
                   <div
-                    v-access:role="['superadmin']"
+                    v-access:role="[SUPERADMIN_ROLE_KEY]"
                     v-access:code="['system:menu:remove']"
                     class="mr-2 flex items-center"
                   >
@@ -504,7 +508,7 @@ function handleSearchReset() {
               <Space>
                 <action-button
                   v-access:code="['system:menu:edit']"
-                  v-access:role="['superadmin']"
+                  v-access:role="[SUPERADMIN_ROLE_KEY]"
                   @click="handleEdit(row)"
                 >
                   {{ $t('pages.common.edit') }}
@@ -515,7 +519,7 @@ function handleSearchReset() {
                   variant="link"
                   color="green"
                   v-access:code="['system:menu:add']"
-                  v-access:role="['superadmin']"
+                  v-access:role="[SUPERADMIN_ROLE_KEY]"
                   @click="handleSubAdd(row)"
                 >
                   {{ $t('pages.common.add') }}
@@ -528,7 +532,7 @@ function handleSearchReset() {
                   <action-button
                     danger
                     v-access:code="['system:menu:remove']"
-                    v-access:role="['superadmin']"
+                    v-access:role="[SUPERADMIN_ROLE_KEY]"
                     @click.stop=""
                   >
                     {{ $t('pages.common.delete') }}

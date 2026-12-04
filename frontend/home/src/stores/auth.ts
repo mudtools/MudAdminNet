@@ -1,4 +1,5 @@
 import type { AuthLoginResult, LoginParams } from '@/api';
+import type { LoginNotice, SessionTeardownOptions } from '@mud/core';
 import type { BasicUserInfo } from '@mud/foundation';
 
 import { ref } from 'vue';
@@ -10,6 +11,7 @@ import { removeGeneratedRoutes as resetRoutes } from '@/router/access';
 import { resolveSafeRedirect } from '@/router/redirect';
 import { runtime } from '@/runtime';
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
+import { createSessionTeardown } from '@mud/core';
 import { LOGIN_PATH } from '@mud/foundation';
 import { useUserStore } from '@mud/stores';
 import { message } from 'antdv-next';
@@ -24,17 +26,59 @@ export const useAuthStore = defineStore('auth', () => {
   const router = useRouter();
   const loginLoading = ref(false);
 
+  /**
+   * 会话清理编排（`@mud/core` 统一顺序）：停实时连接 → 重置动态路由 → 清 store → 回登录页。
+   * 端侧差异只在参数里注入：跳转目标、以及是否已提前停听（退出登录会先摘监听再撤销服务端会话）。
+   */
+  function createLocalTeardown(
+    overrides: {
+      redirectToLogin?: SessionTeardownOptions['redirectToLogin'];
+      stopRealtime?: () => void;
+    } = {},
+  ) {
+    return createSessionTeardown({
+      onError: (stage, error) => {
+        // 兜底：本地清理失败也必须回到登录页，不能把用户卡在已失效的会话里
+        console.error(
+          stage === 'redirect'
+            ? '登录页跳转失败，请手动返回登录页。'
+            : '清理本地会话状态失败，继续返回登录页。',
+          error,
+        );
+      },
+      redirectToLogin:
+        overrides.redirectToLogin ??
+        (async (notice) => {
+          await router.replace(
+            notice
+              ? { path: LOGIN_PATH, query: { notice } }
+              : { path: LOGIN_PATH },
+          );
+        }),
+      resetRoutes,
+      resetState: () => resetAllStores(),
+      ...(overrides.stopRealtime
+        ? { stopRealtime: overrides.stopRealtime }
+        : {}),
+    });
+  }
+
+  const expireTeardown = createLocalTeardown({
+    stopRealtime: () => runtime.sse.stopListening(),
+  });
+
   async function fetchUserInfo() {
     const response = await getUserInfo();
     if (!response.user) {
       throw new Error('获取用户信息失败。');
     }
     const userInfo: BasicUserInfo = {
-      avatar: response.user.avatarUrl ?? '',
+      // 与 admin 同口径：`avatar` 取后端头像标识，展示用 `avatarUrl`，昵称统一取 `nickName`
+      avatar: response.user.avatar ?? '',
       avatarUrl: response.user.avatarUrl ?? '',
       email: response.user.email ?? '',
       permissions: response.permissions ?? [],
-      realName: response.user.realName ?? response.user.nickName,
+      realName: response.user.nickName ?? response.user.userName,
       roles: response.roles ?? [],
       userId: response.user.userId,
       username: response.user.userName,
@@ -111,16 +155,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function clearExpiredSession() {
-    runtime.sse.stopListening();
-    resetRoutes();
-    try {
-      resetAllStores();
-    } catch (error) {
-      // 兜底：本地清理失败也必须回到登录页，不能把用户卡在已失效的会话里
-      console.error('清理本地会话状态失败，继续返回登录页。', error);
-    }
-    await router.replace({ path: LOGIN_PATH });
+  async function clearExpiredSession(notice?: LoginNotice) {
+    await expireTeardown(notice);
   }
 
   async function signOut(redirect = true) {
@@ -136,19 +172,20 @@ export const useAuthStore = defineStore('auth', () => {
       }
     }
     // 服务端撤销失败也必须清理本端：否则用户会停留在「看似已退出但仍持有令牌」的状态。
-    resetRoutes();
-    try {
-      resetAllStores();
-    } catch (error) {
-      // 兜底：本地清理失败也必须回到登录页，否则"退出登录"会看起来毫无反应
-      console.error('清理本地会话状态失败，继续返回登录页。', error);
-    }
-    await router.replace({
-      path: LOGIN_PATH,
-      query: redirect
-        ? { redirect: encodeURIComponent(router.currentRoute.value.fullPath) }
-        : {},
-    });
+    await createLocalTeardown({
+      redirectToLogin: async () => {
+        await router.replace({
+          path: LOGIN_PATH,
+          query: redirect
+            ? {
+                redirect: encodeURIComponent(
+                  router.currentRoute.value.fullPath,
+                ),
+              }
+            : {},
+        });
+      },
+    })();
     if (failureMessage) {
       message.error(failureMessage);
     }

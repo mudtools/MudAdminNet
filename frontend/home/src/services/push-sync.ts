@@ -1,7 +1,7 @@
 import type { SSEMessage } from '@mud/contracts/sse';
 import type { ApplicationRuntime } from '@mud/core';
 
-import { parseCloseReason, parsePushPayload } from '@mud/core/sse';
+import { createPushSyncCore } from '@mud/core';
 
 export interface PushSyncOptions {
   isOnline?: () => boolean;
@@ -11,55 +11,27 @@ export interface PushSyncOptions {
   runtime: ApplicationRuntime;
 }
 
+/**
+ * 业务端 SSE 生命周期：连接与 revoked/kicked/message 分发由 `@mud/core` 统一实现，
+ * 这里只保留端侧差异——网络/页面可见性监听与联网判断。
+ */
 export function createPushSync(options: PushSyncOptions) {
-  let current:
-    ReturnType<ApplicationRuntime['sse']['createConnection']> | undefined;
-  let disposed = false;
+  const core = createPushSyncCore({
+    isOnline: options.isOnline,
+    onExpire: options.onExpire,
+    onKicked: options.onKicked,
+    onMessage: options.onMessage,
+    runtime: options.runtime,
+  });
 
-  const stop = () => {
-    current?.close();
-    current = undefined;
-  };
-
-  const canConnect = () =>
-    !disposed &&
-    options.runtime.sse.enabled &&
-    Boolean(options.runtime.session.accessToken) &&
-    (options.isOnline?.() ?? true);
-
-  const start = () => {
-    stop();
-    if (!canConnect()) return;
-    current = options.runtime.sse.createConnection({
-      onError: () => {
-        // 凭证失效由 HTTP 通道或 revoked 控制帧处理，避免重连循环重复清理会话。
-      },
-      onEvent: (event) => {
-        if (event.event === 'revoked') {
-          stop();
-          void options.onExpire();
-          return;
-        }
-        if (event.event === 'kicked') {
-          stop();
-          options.onKicked?.(parseCloseReason(event.data));
-          return;
-        }
-        if (event.event !== 'message') return;
-        const message = parsePushPayload(event.data);
-        if (message) options.onMessage?.(message);
-      },
-    });
-  };
-
-  const handleOffline = () => stop();
-  const handleOnline = () => start();
-  const handlePageHide = () => stop();
+  const handleOffline = () => core.stop();
+  const handleOnline = () => core.start();
+  const handlePageHide = () => core.stop();
   const handlePageShow = () => {
     // pageshow 在首屏加载与 bfcache 恢复时都会触发；连接仍存活时重建只是无谓重连，
     // 还会放大「欢迎票据被并发建连抢先消费」的窗口。
-    if (!current || current.closed) {
-      start();
+    if (!core.connected()) {
+      core.start();
     }
   };
 
@@ -69,21 +41,18 @@ export function createPushSync(options: PushSyncOptions) {
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('pageshow', handlePageShow);
   }
-  options.runtime.sse.registerStopHandler(stop);
 
   return {
     destroy() {
-      disposed = true;
       if (typeof window !== 'undefined') {
         window.removeEventListener('offline', handleOffline);
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('pagehide', handlePageHide);
         window.removeEventListener('pageshow', handlePageShow);
       }
-      options.runtime.sse.registerStopHandler(null);
-      stop();
+      core.destroy();
     },
-    start,
-    stop,
+    start: core.start,
+    stop: core.stop,
   };
 }

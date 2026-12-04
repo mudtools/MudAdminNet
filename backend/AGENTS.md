@@ -224,8 +224,11 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 ### API 接口加解密
 
 - `[ApiEncrypt]`（SharedKernel.Web 纯 BCL 标记），悬挂在 `UseApiCrypto()` 中间件上，判定依赖 `GetEndpoint()`（故路由必须显式提前）。
-- 请求解密：PUT/POST 携带密钥头（`encrypt-key`）即触发（与是否标注无关）——RSA 传 AES 密钥，AES-ECB/PKCS7 解密请求体；
-  标注端点缺头 → HTTP 200 + `{"code":403}`；响应加密由 `[ApiEncrypt(Response=true)]` 启用。配置节 `ApiDecrypt`，开发密钥开箱兼容 plus-ui。
+- 请求解密：PUT/POST 携带密钥头（`encrypt-key`）即触发（与是否标注无关）——RSA 传 AES 密钥，
+  AES-CBC/PKCS7 解密请求体（载荷 `Base64(IV ‖ CipherText)`，每次随机 IV）；载荷格式为 `Base64(IV ‖ 密文)`；
+  标注端点缺头 → HTTP 200 + `{"code":403}`。
+- **不提供响应加密**：前端只持公钥，私钥随 JS 分发时响应加密没有保密性，`ApiEncryptAttribute` 也没有 `Response` 属性。
+  配置节 `ApiDecrypt` 只有 `Enabled`/`HeaderFlag`/`PrivateKey` 三个键，开发私钥仅放 `appsettings.Development.json`。
 
 ## 扩展模块范式
 
@@ -314,7 +317,7 @@ AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式�
     安装期文件**始终注册**（`optional: true` + `reloadOnChange`），且"写"与"读"共用 `ResolveInstallConfigPath`（内容根下绝对路径）；
     安装向导写入后显式 `TryReload` 才生效（文件事后创建不保证触达文件监听），FreeSql 实例由 `FreeSqlHandle` 懒构建并读 `IOptionsMonitor` 当前值。
   - 启动自检：`SecretGovernance`（密钥，结构性校验任何环境生效）+ `ConfigConsistencyValidator`（跨键一致性，Error 拒绝启动 / Warning 打日志）。
-  - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey/PublicKey`；
+  - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey`（请求解密私钥，前端只持配对公钥）；
     仓库内不得出现可用密钥，也不存在"关掉校验"的开关。
 - AI 依赖 MAF NuGet 发行版（`Microsoft.Agents.AI` 1.25.0，版本统一写在 `Directory.Packages.props`），
   随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/ai-maf-integration.md`。

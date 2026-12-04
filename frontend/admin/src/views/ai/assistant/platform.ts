@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router';
 import { aiKnowledgeDownload } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
 import { usePreferences } from '@/core/preferences';
-import { useAppConfig } from '@/hooks/use-app-config';
+import { appConfig } from '@/hooks/app-config';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { downloadFileFromBlob } from '@/utils/download';
@@ -17,10 +17,7 @@ import { createAiApi } from '@mud/core/ai';
  * 这里是 admin 侧唯一的"平台差异翻译层"。
  */
 export function useAdminAiPlatform(): AiDialogPlatform {
-  const { apiURL, clientId } = useAppConfig(
-    import.meta.env,
-    import.meta.env.PROD,
-  );
+  const { apiURL, clientId } = appConfig;
   const accessStore = useAccessStore();
   const router = useRouter();
   const { hasAccessByCodes } = useAccess();

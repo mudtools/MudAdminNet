@@ -1,4 +1,5 @@
-import type { LoginResult, MobileApi, UserInfoResponse } from '@/api/client';
+import type { LoginResult, MobileApi } from '@/api/client';
+import type { UserInfoResponse } from '@mud/contracts';
 import type { ApplicationRuntime } from '@mud/core';
 
 import type { Router } from 'vue-router';

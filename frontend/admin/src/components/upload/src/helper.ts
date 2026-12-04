@@ -23,6 +23,6 @@ export const defaultFileAcceptExts = ['.xlsx', '.csv', '.docx', '.pdf'];
  */
 export function defaultFilePreview(file: UploadFile) {
   if (file?.url) {
-    window.open(file.url);
+    window.open(file.url, '_blank', 'noopener,noreferrer');
   }
 }

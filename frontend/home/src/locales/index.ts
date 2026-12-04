@@ -114,9 +114,6 @@ const bizMessages = {
       notFound: '页面不存在或已下线',
     },
   },
-  'ui.fallback.http.unauthorized': '登录状态已失效，请重新登录',
-  'http.operationSuccess': '操作成功',
-  'http.apiRequestFailed': '请求失败，请稍后重试',
 } as const;
 
 export const localeRuntime = createLocaleRuntime();

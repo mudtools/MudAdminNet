@@ -73,7 +73,7 @@ export function openWindow(
     target?: '_blank' | '_self' | string;
   },
 ) {
-  const { noopener = true, noreferrer = true, target = '__blank' } = opt || {};
+  const { noopener = true, noreferrer = true, target = '_blank' } = opt || {};
   const feature: string[] = [];
 
   noopener && feature.push('noopener=yes');

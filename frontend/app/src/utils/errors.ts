@@ -64,6 +64,14 @@ export function isForbiddenError(error: unknown) {
 export function errorMessage(error: unknown, online = true) {
   if (!online || isOfflineError(error)) return '网络已断开，请恢复连接后重试。';
   if (isTimeoutError(error)) return '请求超时，请重试。';
-  if (error instanceof Error && error.message) return error.message;
+  // 只透出服务端业务文案（中文）与自定义任务错误；原始异常 message 往往是
+  // 英文技术信息（如 "Cannot read properties of undefined"），不应直接展示给用户。
+  if (
+    error instanceof BusinessException ||
+    error instanceof UnauthorizedException ||
+    error instanceof TaskStaleError
+  ) {
+    return error.message || '操作失败，请稍后重试。';
+  }
   return '操作失败，请稍后重试。';
 }

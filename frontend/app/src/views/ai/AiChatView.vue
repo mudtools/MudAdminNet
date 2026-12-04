@@ -636,7 +636,7 @@ onBeforeUnmount(chat.stop);
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--van-background-2, #f7f8fa);
+  background: var(--van-background-2, var(--mud-color-background));
 }
 
 .ai-state {
@@ -692,7 +692,7 @@ onBeforeUnmount(chat.stop);
   padding: 4px 12px;
   font-size: 13px;
   color: var(--van-text-color-2, #646566);
-  background: #fff;
+  background: var(--mud-color-surface);
   border: 1px solid var(--van-border-color, #ebedf0);
   border-radius: 999px;
 }
@@ -741,12 +741,12 @@ onBeforeUnmount(chat.stop);
   line-height: 1.6;
   word-break: break-all;
   white-space: pre-wrap;
-  background: #fff;
+  background: var(--mud-color-surface);
   border-radius: 12px;
 }
 
 .ai-bubble--user .ai-bubble__body {
-  color: #fff;
+  color: var(--mud-color-surface);
   background: var(--van-primary-color, #1989fa);
 }
 
@@ -812,7 +812,7 @@ onBeforeUnmount(chat.stop);
   margin: 0 12px 8px;
   font-size: 12px;
   color: var(--van-text-color-2, #969799);
-  background: #fff;
+  background: var(--mud-color-surface);
   border-radius: 8px;
 }
 
@@ -837,7 +837,7 @@ onBeforeUnmount(chat.stop);
   padding: 6px 10px;
   font-size: 12px;
   color: var(--van-primary-color, #1989fa);
-  background: #fff;
+  background: var(--mud-color-surface);
   border: 1px solid rgb(25 137 250 / 24%);
   border-radius: 8px;
 }
@@ -860,7 +860,7 @@ onBeforeUnmount(chat.stop);
   font-size: 12px;
   color: var(--van-text-color-2, #646566);
   white-space: nowrap;
-  background: #fff;
+  background: var(--mud-color-surface);
   border-radius: 6px;
 }
 
@@ -882,7 +882,7 @@ onBeforeUnmount(chat.stop);
   gap: 8px;
   align-items: flex-end;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  background: #fff;
+  background: var(--mud-color-surface);
 }
 
 .ai-composer__icon {
@@ -893,7 +893,7 @@ onBeforeUnmount(chat.stop);
   height: 32px;
   margin-bottom: 4px;
   color: var(--van-text-color-2, #969799);
-  background: var(--van-background-2, #f7f8fa);
+  background: var(--van-background-2, var(--mud-color-background));
   border: none;
   border-radius: 50%;
 }
@@ -901,7 +901,7 @@ onBeforeUnmount(chat.stop);
 .ai-history {
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--mud-color-surface);
 }
 
 .ai-history__head {
@@ -968,7 +968,7 @@ onBeforeUnmount(chat.stop);
 .ai-composer__field {
   flex: 1;
   padding: 6px 10px;
-  background: var(--van-background-2, #f7f8fa);
+  background: var(--van-background-2, var(--mud-color-background));
   border-radius: 10px;
 }
 

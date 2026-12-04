@@ -3,6 +3,7 @@ import type { AuthEntryConfig, AuthLoginResult } from '@mud/core';
 import { BIZ_APP_VERSION, BIZ_CLIENT_ID } from '@/config';
 import { runtime } from '@/runtime';
 import { createAuthEntryApi } from '@mud/core';
+import { resolveDeviceId } from '@mud/foundation';
 
 const entryApi = createAuthEntryApi(runtime.http);
 
@@ -27,20 +28,7 @@ export interface CaptchaResponse {
 }
 
 function getLoginDeviceId() {
-  const key = `mud:${BIZ_CLIENT_ID}:device-id`;
-  const cached = localStorage.getItem(key);
-  if (cached) {
-    return cached;
-  }
-  const suffix =
-    typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-          byte.toString(16).padStart(2, '0'),
-        ).join('');
-  const value = `pc-${suffix}`;
-  localStorage.setItem(key, value);
-  return value;
+  return resolveDeviceId(localStorage, BIZ_CLIENT_ID);
 }
 
 export function login(data: LoginParams) {

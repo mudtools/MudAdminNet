@@ -1,3 +1,5 @@
+import type { UserInfoResponse } from '@mud/contracts';
+
 import { runtime } from '@/runtime';
 
 export interface Role {
@@ -31,16 +33,10 @@ export interface User {
   userType: string;
 }
 
-export interface UserInfoResp {
-  permissions: string[];
-  roles: string[];
-  user: User;
-}
-
 /**
  * 获取用户信息
  * 存在返回null的情况(401) 不会抛出异常 需要手动抛异常
  */
 export async function getUserInfoApi() {
-  return runtime.http.get<null | UserInfoResp>('/system/user/getInfo');
+  return runtime.http.get<null | UserInfoResponse>('/system/user/getInfo');
 }

@@ -8,6 +8,7 @@ export interface ImportMetaEnv {
   readonly SSR: boolean;
   readonly VITE_API_BASE_URL?: string;
   readonly VITE_API_ENCRYPT?: string;
+  readonly VITE_APP_NAMESPACE?: string;
   readonly VITE_APP_TITLE?: string;
   /** 由 vite.config.ts 从 package.json 注入 */
   readonly VITE_APP_VERSION?: string;

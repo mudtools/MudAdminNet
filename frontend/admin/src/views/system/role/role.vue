@@ -98,7 +98,7 @@ const gridEvents: VxeGridListeners = {
   checkboxChange: syncCheckedRows,
   cellClick: (e) => {
     const { row } = e;
-    if (row.roleKey === 'superadmin') {
+    if (row.roleKey === SUPERADMIN_ROLE_KEY) {
       window.message.error({ content: `该角色组不允许授权用户` });
       return;
     } else if (lastRoleId.value === row.roleId) {

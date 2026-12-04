@@ -8,6 +8,9 @@
     "build": "vite build --mode production",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit --skipLibCheck",
+    "check:cspell": "cspell lint \"**/*.ts\" \"**/*.vue\" --no-progress",
+    "format": "node ../scripts/lint.mjs --format",
+    "lint": "node ../scripts/lint.mjs",
     "test:unit": "vitest run --dom"
   },
   "dependencies": {
@@ -37,6 +40,7 @@
     "@tailwindcss/typography": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
+    "@vben/tsconfig": "workspace:*",
     "@vben/vite-config": "workspace:*",
     "@vitejs/plugin-vue": "catalog:",
     "@vitejs/plugin-vue-jsx": "catalog:",

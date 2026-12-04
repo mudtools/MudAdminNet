@@ -187,7 +187,7 @@ MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` 
 
 | 能力             | 实现位置                                                | 要点                                                                 |
 | ---------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
-| 接口加解密       | `Api/Middleware/ApiCryptoMiddleware.cs`                  | RSA 传 AES 密钥 + `encrypt-key` 头；响应加密需 `[ApiEncrypt(Response=true)]` |
+| 接口加解密       | `Api/Middleware/ApiCryptoMiddleware.cs`                  | RSA 传 AES 密钥 + `encrypt-key` 头；AES-CBC（随机 IV）；只做请求方向，无响应加密 |
 | 字段级加密       | `Infrastructure/Serialization/Encryption/`               | AES / RSA / SM2 / SM4 / BASE64（BASE64 仅编码，无机密性）             |
 | XSS 过滤         | `Api/Middleware/XssMiddleware.cs`                        | 剥离危险标签/伪协议；multipart 不参与清洗；`[SkipXss]` 精确豁免       |
 | 端点限流         | `Api/Middleware/RateLimitMiddleware.cs`                  | `[RateLimit]` 特性权重 + `RateLimit:ScalePercent` 全局缩放          |

@@ -1,7 +1,5 @@
-import { useAppConfig } from '@/hooks/use-app-config';
+import { appConfig } from '@/hooks/app-config';
 import { resolveStorageUrl } from '@mud/foundation';
-
-const appConfig = useAppConfig(import.meta.env, import.meta.env.PROD);
 
 /**
  * 把后端返回的存储地址（如 `/upload/2026/01/01/xxx.png`）解析为当前应用可访问的地址。

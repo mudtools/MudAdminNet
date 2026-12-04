@@ -23,56 +23,102 @@ interface EntryDefinition {
   color: string;
   icon: string;
   params?: Record<string, string>;
+  /** APP 路由 path：深链白名单按它判定可直达的页面 */
+  path: string;
   routeName: string;
+  /** 是否允许外部深链直达；设为 false 的页面只能从首页宫格进入 */
+  deepLink?: boolean;
+  /** 站内信/推送里落库的 PC 菜单路径别名（同一页面的其他写法） */
+  aliases?: string[];
 }
 
 /**
  * 后端菜单 component → APP 平台页面映射。
  * 未登记的后端菜单不会出现在宫格，只有已发布的 APP 页面才建立映射。
+ * 这张表同时是深链白名单的唯一真相源（见 `resolveMobileDeepLinkPath`）。
  */
 const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
   // 文档中心（业务域菜单 document/list/index；PC 端同一组件，APP 走 /documents 独立视图）
   'document/list/index': {
     color: '#1989fa',
+    deepLink: false,
     icon: 'description-o',
+    path: '/documents',
     routeName: 'documents',
   },
   // AI 对话（业务域菜单 ai/dialog/index；PC 端同一组件，APP 走 /ai 独立视图）
   'ai/dialog/index': {
+    aliases: ['/ai/assistant/index', '/ai/dialog/index', '/assistant'],
     color: '#7c3aed',
     icon: 'chat-o',
+    path: '/ai',
     routeName: 'ai',
   },
   // AI 知识库（业务域菜单 ai/knowledge/index；APP 走只读浏览页）
   'ai/knowledge/index': {
     color: '#0f766e',
+    deepLink: false,
     icon: 'bookmark-o',
+    path: '/knowledge',
     routeName: 'knowledge',
   },
   'workflow/start/index': {
+    aliases: ['/workflow/task/start'],
     color: '#1989fa',
     icon: 'plus-o',
+    path: '/start',
     routeName: 'start',
   },
   'workflow/task/taskCopyList': {
+    aliases: ['/workflow/task/taskCopyList'],
     color: '#7235dd',
     icon: 'description-o',
     params: { kind: 'copy' },
+    path: '/tasks/copy',
     routeName: 'tasks',
   },
   'workflow/task/taskFinish': {
+    aliases: ['/workflow/task/taskFinish'],
     color: '#07c160',
     icon: 'passed',
     params: { kind: 'done' },
+    path: '/tasks/done',
     routeName: 'tasks',
   },
   'workflow/task/taskWaiting': {
+    aliases: ['/workflow/task/taskWaiting'],
     color: '#1989fa',
     icon: 'todo-list-o',
     params: { kind: 'wait' },
+    path: '/tasks/wait',
     routeName: 'tasks',
   },
 };
+
+/** 不带后端菜单入口、但允许深链直达的平台常驻页 */
+const PLATFORM_PAGE_PATHS = ['/messages', '/profile', '/devices'];
+
+const DEEP_LINK_ALIASES: Record<string, string> = Object.fromEntries(
+  Object.values(ENTRY_DEFINITIONS).flatMap((definition) =>
+    (definition.aliases ?? []).map((alias) => [alias, definition.path]),
+  ),
+);
+
+const TASK_KINDS = Object.values(ENTRY_DEFINITIONS)
+  .map((definition) => definition.params?.kind)
+  .filter((kind): kind is string => Boolean(kind));
+
+const STATIC_DEEP_LINK_PATHS = new Set<string>([
+  ...PLATFORM_PAGE_PATHS,
+  ...Object.values(ENTRY_DEFINITIONS)
+    .filter((definition) => definition.deepLink !== false)
+    .filter((definition) => !definition.params?.kind)
+    .map((definition) => definition.path),
+]);
+
+const TASK_DEEP_LINK_PATH = new RegExp(
+  `^/tasks/(?:${TASK_KINDS.join('|')})(?:/[^/?#]+)?$`,
+);
 
 /** 深度遍历路由树（后端已按 Mobile 剪枝，顺序即菜单维护顺序） */
 function flattenMenus(list: RouteMenu[], into: RouteMenu[] = []): RouteMenu[] {
@@ -126,4 +172,19 @@ export function mapWorkspaceEntries(
 /** 后端菜单是否映射到 APP 页面（深链与入口共用同一张映射表） */
 export function isMappedComponent(component: string) {
   return Boolean(ENTRY_DEFINITIONS[component]);
+}
+
+/**
+ * 深链白名单解析：先把 PC 菜单路径换成 APP 路由，再判定是否属于已发布页面。
+ * 未命中的返回 undefined，由调用方提示「当前端不可打开」，避免点开空白页。
+ */
+export function resolveMobileDeepLinkPath(input: string): string | undefined {
+  const path = DEEP_LINK_ALIASES[input] ?? input;
+  if (STATIC_DEEP_LINK_PATHS.has(path)) {
+    return path;
+  }
+  if (TASK_DEEP_LINK_PATH.test(path)) {
+    return path;
+  }
+  return undefined;
 }

@@ -22,7 +22,7 @@
 | 系统架构师 | 前端过滤能否构成安全边界 | 不能。原方案依赖 `ext.domain` 和前端白名单，服务端没有域过滤，且登录未执行 `sys_client` 策略 | 正式增加 `SysClient.Domain`、`SysMenu.Domain/BusinessAppId/Mobile`；域以已验签 token 的 `clientid` 为真相源 |
 | 系统架构师 | 会话隔离是否已经成立 | 仅部分成立。运行期校验 clientid，但登录未校验客户端状态/授权类型，活跃超时和固定超时未参与签发 | 登录执行客户端策略；三端独立 clientId；会话按客户端超时；设备标识进入 token 与 refresh |
 | 系统架构师 | 应用目录与菜单授权是否闭环 | 原方案只有页面与接口草案，没有持久化、可见范围、发布校验、菜单归属和越权保护 | 增加业务应用聚合、可见范围表、菜单直接归属、发布/下架服务和查询过滤 |
-| 前端工程师 | 包粒度是否合理 | 原方案 15 个包过度拆分，多个包只有少量常量，制造跨包循环和发布噪声 | 合并为 9 个源码包；叶子能力归 `foundation`，PC Shell 归 `shell`，工作流 core/UI 同包子路径 |
+| 前端工程师 | 包粒度是否合理 | 原方案 15 个包过度拆分，多个包只有少量常量，制造跨包循环和发布噪声 | 合并为 9 个源码包（后续新增 `ai`、`documents` 两个业务共享包，现为 10 个）；叶子能力归 `foundation`，PC Shell 归 `shell`，工作流 core/UI 同包子路径 |
 | 前端工程师 | 是否存在重复实现 | 请求异常/登出存在双链路；通知 store 反向依赖布局类型；工作流页面引用设计态分类树；存在未使用 WebSocket 工具 | 请求与登出统一；通知类型下沉；工作流共享树独立；删除死代码；门禁禁止应用间引用和同名组件 |
 | 质量保障 | 测试是否可落地 | 原方案只有命令和人工验收，缺少路由、权限、请求多实例、票据、域过滤、产物和移动异常测试 | 建立单元、组件、契约、架构、构建产物、浏览器、真机六层测试；无设备/数据库时明确标注未执行 |
 | 质量保障 | 验收是否可判定 | 原方案允许 mock、feature flag、回滚域标记，和“项目未发布”约束冲突 | 删除全部过渡分支；每阶段以可重复命令和制品断言作为退出条件 |
@@ -34,8 +34,8 @@
 3. **共享方式**：私有源码 workspace 包，Vite 直接编译，不发布 npm，不产出包级 dist。
 4. **隔离**：正式菜单域 + 客户端访问路径 + 服务端查询过滤 + 前端路由守卫 + 构建产物检查；不再使用 `ext.domain` 和路径猜测。
 5. **会话**：`admin`、`biz`、`app` 三个独立客户端与存储命名空间；入口切换使用 60 秒一次性票据。
-6. **移动端**：Vue 3 + Vite + **Vant 4.10.2** + Capacitor；统一封装在 `@mud/mobile-ui`。
-7. **包数量**：`foundation`、`styles`、`contracts`、`core`、`stores`、`ui`、`shell`、`workflow`、`mobile-ui`，共 9 个。
+6. **移动端**：Vue 3 + Vite + **Vant 4.10.2** + Capacitor；组件从 Vant 适配出口引入，页面骨架样式在 `@mud/styles/mobile.css`（原 `@mud/mobile-ui` 包零消费，已按 D4 删除）。
+7. **包数量**：`foundation`、`styles`、`contracts`、`core`、`stores`、`ui`、`shell`、`workflow`、`ai`、`documents`，共 10 个（`mobile-ui` 已按 D4 删除，移动端页面骨架样式并入 `@mud/styles/mobile.css`）。
 8. **迁移**：后端正式契约与种子先落地；前端按 F0 → F1 → F2 → F3 → F4 → F5 一次性切换，不保留旧客户端、旧域字段或降级页面；F5 单独收敛管理端与业务端底座，详见 `docs/frontend-admin-biz-ui-unification-plan.md`。
 
 ---
@@ -51,7 +51,7 @@
 | 请求 | `src/utils/http/index.ts` 模块级创建 Alova，耦合 preferences、stores、i18n、antd、RSA/AES | 改为应用装配的请求实例，API 只依赖注入的 client |
 | 异常 | `utils/http/checkStatus.ts` 与 `api/helper.ts` 各有一套异常/登出逻辑 | 合并为唯一错误处理器 |
 | SSE | `fetch` + `Authorization` 头，`clientid`/`connectionId` 走 Query | 保留传输协议，连接生命周期移入 core |
-| 路由 | 本地 `generateAccess` 将后端 component 归一为 `/workflow/...vue` 后查 `import.meta.glob` | 共享视图改为显式 component key 注册表 |
+| 路由 | 本地 `generateAccess` 将后端 component 归一为 `/workflow/...vue` 后查 `import.meta.glob` | 共享视图改为显式 component key 注册表（已落地：`home/src/router/component-views.ts`，并有「覆盖后端种子菜单」测试兜底；admin 仍保留 glob，属 P2 收敛范围） |
 | 菜单 | `SysMenu` 只有 `Ext`；`getRouters` 不按入口过滤 | 增加正式域字段与服务端过滤 |
 | 客户端 | 仅有 `pc` 种子；登录未读取 `sys_client`；运行期校验状态/IP/路径 | 三客户端种子、登录策略、超时与版本协商 |
 | 业务应用 | 无实体、表、接口、权限或页面 | 本期新增完整纵向切片 |
@@ -88,8 +88,7 @@ frontend/
 │  ├─ stores/                     @mud/stores
 │  ├─ ui/                         @mud/ui
 │  ├─ shell/                      @mud/shell
-│  ├─ workflow/                   @mud/workflow
-│  └─ mobile-ui/                  @mud/mobile-ui
+│  └─ workflow/                   @mud/workflow
 ├─ internal/
 │  ├─ vite-config/
 │  ├─ tsconfig/
@@ -114,7 +113,7 @@ contracts → core → stores ──┼→ ui → shell
         ↓        ↓          │      ↓
 workflow/core ──────────────┘   workflow/ui
                                   ↓
-mobile-ui → workflow/core      admin / home / app
+                                  admin / home / app
 ```
 
 硬规则：
@@ -138,7 +137,6 @@ mobile-ui → workflow/core      admin / home / app
 | `@mud/ui` | PC 基础件与通用业务件、图标、locale、Access | `./kit`、`./business` |
 | `@mud/shell` | BasicLayout、认证页、个人中心、403/404、路由生成 | `createShell`、`generateAccess` |
 | `@mud/workflow` | 纯 core 与 PC 办理视图、请假表单、描述组件注册 | `./core`、`./views` |
-| `@mud/mobile-ui` | Vant 封装、移动布局、列表、表单、动作条、设备适配 | 组件与组合式函数 |
 
 ---
 
@@ -219,15 +217,15 @@ mobile-ui → workflow/core      admin / home / app
 
 ### 3.6 错误码与版本
 
-| 错误码 | 场景 | 前端行为 |
-| ------------------------ | ---------------- | ---------------- |
-| `ENTRY_FORBIDDEN` | 无目标入口权限 | 停留原端并提示 |
-| `CLIENT_DISABLED` | 客户端停用 | 登录/维护页 |
-| `SESSION_REVOKED` | 当前会话撤销 | 清本端会话 |
-| `VERSION_UNSUPPORTED` | 客户端版本过低 | 刷新/升级页 |
-| `DOMAIN_MISMATCH` | 跨入口访问 | 403，不泄露对象 |
-| `TASK_ALREADY_PROCESSED` | 幂等请求已处理 | 展示首次办理结果 |
-| `TASK_STALE` | 任务已被他人办理 | 刷新列表与详情 |
+| 错误码 | 场景 | 前端行为 | 实现状态 |
+| ------------------------ | ---------------- | ---------------- | ---------------- |
+| `ENTRY_FORBIDDEN` | 无目标入口权限 | 停留原端并提示 | 已实现：`createPlatformErrorHandler` 的 `stay` 分支，三端 bootstrap 注入 `message.warning` |
+| `CLIENT_DISABLED` | 客户端停用 | 登录/维护页 | 已实现：先清会话再带 `?notice=maintenance` 回登录页 |
+| `SESSION_REVOKED` | 当前会话撤销 | 清本端会话 | 已实现：`?notice=expired` 回登录页（app 额外解绑推送） |
+| `VERSION_UNSUPPORTED` | 客户端版本过低 | 刷新/升级页 | 已实现：带 `?notice=upgrade` 回登录页提示升级 |
+| `DOMAIN_MISMATCH` | 跨入口访问 | 403，不泄露对象 | 已实现：端侧路由到 `/403` |
+| `TASK_ALREADY_PROCESSED` | 幂等请求已处理 | 展示首次办理结果 | 已实现（app）：清理幂等键并提示，不自动重试 |
+| `TASK_STALE` | 任务已被他人办理 | 刷新列表与详情 | 已实现（app）：`emit('stale')` 刷新详情 |
 
 ---
 
@@ -266,8 +264,8 @@ mobile-ui → workflow/core      admin / home / app
 
 - 官方文档：<https://vant-ui.github.io/vant/#/zh-CN/home>。
 - 使用 `vant@4.10.2`，peer 支持 `vue ^3.0.0`，与本仓 Vue 3.5.46 兼容。
-- 使用 `@vant/auto-import-resolver@1.3.0` 按需引入；显式导入 `vant/es/index.css` 或业务实际使用的样式入口。
-- `NavBar`、`Tabbar`、`List`、`PullRefresh`、`Form`、`Field`、`Picker`、`Popup`、`ActionSheet`、`Uploader`、`Dialog`、`Toast` 统一经 `@mud/mobile-ui` 封装。
+- **`@vant/auto-import-resolver` 不采用**：三端统一用显式导入 + `vant/es/index.css`，理由是显式导入可被边界/重复门禁静态分析，按需解析器会让「组件到底从哪来」脱离类型检查；构建产物体积差异在 app 侧可接受。
+- `NavBar`、`Tabbar`、`List`、`PullRefresh`、`Form`、`Field`、`Picker`、`Popup`、`ActionSheet`、`Uploader`、`Dialog`、`Toast` 由 `app/src/adapters/mobile-ui.ts` 统一再导出（原 `@mud/mobile-ui` 包已按 D4 删除，页面骨架样式在 `@mud/styles/mobile.css`）。
 - 主题使用 Vant CSS 变量；共享品牌令牌在 `@mud/styles/mobile.css` 映射到 `--van-*`。
 - 可点击区域不小于 44px，底部动作条适配 `env(safe-area-inset-bottom)`。
 - 路由使用 hash 模式；H5 base 为 `/m/`，Capacitor `webDir=dist/app`、base 为 `./`。
@@ -321,7 +319,7 @@ mobile-ui → workflow/core      admin / home / app
 ### 6.1 F0：工作区与共享基建
 
 - [x] F0.1 提升 workspace 根，迁移 catalog、internal、scripts 与锁文件。
-- [x] F0.2 建立 9 个源码包与 exports/tsconfig/测试配置。
+- [x] F0.2 建立 9 个源码包（后续扩展为 10 个，含 `ai`/`documents`）与 exports/tsconfig/测试配置。
 - [x] F0.3 合并请求异常/登出双链路，完成 runtime 工厂与多实例测试。
 - [x] F0.4 迁移 foundation/styles/contracts/core/stores，删除应用内旧实现。
 - [x] F0.5 迁移 PC UI 与 Shell，修复 store→layout、workflow→设计态页面倒置。

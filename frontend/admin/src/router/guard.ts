@@ -8,15 +8,12 @@ import type {
 import { getInstallStatusApi } from '@/api/install';
 import { preferences } from '@/core/preferences';
 import { accessRoutes, coreRouteNames } from '@/router/routes';
-import { runtime } from '@/runtime';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { startProgress, stopProgress } from '@/utils';
 import { resolveSafeRedirect } from '@mud/core';
-import { CLIENT_IDS, LOGIN_PATH } from '@mud/foundation';
+import { LOGIN_PATH, MENU_DOMAINS } from '@mud/foundation';
 
 import { generateAccess } from './access';
-
-const isAdminClient = runtime.clientId === CLIENT_IDS.admin;
 
 /** 收集当前账号授权路由及子路由的名称。 */
 function authorizedRouteNames(routes: RouteRecordRaw[]) {
@@ -130,11 +127,8 @@ function setupAccessGuard(router: Router) {
 
     // 安装向导门禁（PRD FR-01）：未安装 / 安装中 / 安装失败时，访问任意地址都进入初始化向导。
     // 后端未配置数据库与缓存连接时同样处于“未安装”，前端因此能自动切换而不是停在登录页。
-    const installStatus = isAdminClient ? await getInstallStatusCached() : null;
+    const installStatus = await getInstallStatusCached();
     if (to.name === 'Install') {
-      if (!isAdminClient) {
-        return { path: LOGIN_PATH, replace: true };
-      }
       // 已完成安装则安装入口关闭，回到登录页
       if (installStatus?.status === 'installed') {
         return { path: LOGIN_PATH, replace: true };
@@ -143,7 +137,6 @@ function setupAccessGuard(router: Router) {
     }
     // 已登录用户不再受安装状态影响：避免残留的安装状态文件把可正常使用的账号挡在登录页外
     if (
-      isAdminClient &&
       !accessStore.accessToken &&
       installStatus &&
       installStatus.status !== 'installed'
@@ -171,7 +164,7 @@ function setupAccessGuard(router: Router) {
       return true;
     }
 
-    if (to.meta.domain && to.meta.domain !== 'admin') {
+    if (to.meta.domain && to.meta.domain !== MENU_DOMAINS.admin) {
       return { path: '/403', replace: true };
     }
 

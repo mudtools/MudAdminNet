@@ -24,14 +24,23 @@ export async function installStores(app: App, options: InitStoreOptions) {
   return pinia;
 }
 
+/**
+ * Pinia 没有「遍历全部 store」的公开 API，只把内部注册表 `_s` 声明成带类型的字段，
+ * 避免用 `as any` 读私有字段；运行时行为与直接读 `pinia._s` 完全一致。
+ */
+interface PiniaStoreRegistry {
+  _s: Map<string, { $id?: string; $reset?: () => void }>;
+}
+
+function registeredStores(pinia: Pinia) {
+  return (pinia as unknown as PiniaStoreRegistry)._s;
+}
+
 export function resetPiniaStores(pinia: Pinia | undefined) {
   if (!pinia) {
     return;
   }
-  const allStores = (pinia as any)._s as Map<
-    string,
-    { $id?: string; $reset?: () => void }
-  >;
+  const allStores = registeredStores(pinia);
   for (const [, store] of allStores) {
     try {
       store.$reset?.();

@@ -7,15 +7,17 @@ import type {
   MobileTaskDecision,
   MobileTaskDetailPayload,
   MobileTaskTransfer,
-  MudId,
   OnlineDevice,
-  PageQuery,
-  PageResult,
   PushTokenPayload,
   TaskKind,
   WorkflowTaskRecord,
 } from '@/types/mobile';
-import type { RouteMenu } from '@mud/contracts';
+import type {
+  PageQuery,
+  PageResult,
+  RouteMenu,
+  UserInfoResponse,
+} from '@mud/contracts';
 import type { ApplicationRuntime } from '@mud/core';
 import type { BasicUserInfo } from '@mud/foundation';
 import type { StartableDefinition } from '@mud/workflow/core';
@@ -54,21 +56,6 @@ export interface MessageBoxResponse {
   hasMore: boolean;
   list: RawMobileMessage[];
   unreadCount: number | string;
-}
-
-export interface UserInfoResponse {
-  permissions: string[];
-  roles: string[];
-  user: {
-    avatar?: string;
-    avatarUrl?: string;
-    deptName?: string;
-    email?: string;
-    nickName?: string;
-    phoneNumber?: string;
-    userId: MudId;
-    userName: string;
-  };
 }
 
 export interface AppUser extends BasicUserInfo {

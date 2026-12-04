@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, extname, relative, resolve } from 'node:path';
+import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
@@ -300,10 +300,20 @@ function main() {
     resolve(root, 'admin/src/api'),
     resolve(root, 'home/src/api'),
     resolve(root, 'app/src'),
+    // 共享包里的端点此前完全脱管：解析器下沉后（P2-1/P3-2）端点字面量都落在 packages 下
+    resolve(root, 'packages'),
   ];
   const files = apiRoots
     .flatMap((directory) => walk(directory))
-    .filter((file) => ['.js', '.mjs', '.ts', '.tsx'].includes(extname(file)));
+    .filter((file) => ['.js', '.mjs', '.ts', '.tsx'].includes(extname(file)))
+    // 共享包的组件/样式/测试不产出请求，只扫源码目录，避免把测试夹具里的假端点算进来
+    .filter(
+      (file) =>
+        !file.includes(`${sep}node_modules${sep}`) &&
+        !file.includes(`${sep}__tests__${sep}`) &&
+        !file.includes('.test.') &&
+        !file.includes('.spec.'),
+    );
   const sources = files.map((file) => ({
     file,
     text: readFileSync(file, 'utf8'),

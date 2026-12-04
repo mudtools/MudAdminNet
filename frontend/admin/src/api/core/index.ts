@@ -31,9 +31,4 @@ export {
   type UploadApi,
   type UploadResult,
 } from './upload';
-export {
-  getUserInfoApi,
-  type Role,
-  type User,
-  type UserInfoResp,
-} from './user';
+export { getUserInfoApi, type Role, type User } from './user';

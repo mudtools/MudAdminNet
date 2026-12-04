@@ -24,6 +24,8 @@ export const BIZ_API_BASE_URL =
   (import.meta.env.DEV ? '/dev-api' : '/prod-api');
 export const BIZ_ENABLE_ENCRYPT =
   import.meta.env.VITE_BIZ_ENABLE_ENCRYPT === 'true';
+/** RSA 公钥：前端只用公钥包裹 AES 会话密钥，私钥只在后端。 */
+export const BIZ_RSA_PUBLIC_KEY = import.meta.env.VITE_BIZ_RSA_PUBLIC_KEY ?? '';
 export const BIZ_SSE_ENABLE =
   (import.meta.env.VITE_BIZ_SSE_ENABLE ?? 'true') === 'true';
 

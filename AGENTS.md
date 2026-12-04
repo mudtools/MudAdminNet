@@ -11,7 +11,7 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 | `frontend/admin/`        | 管理端 `@mud/admin-web`：基于 bell-plus / Vben 5.7 演进，antdv-next + alova                                                                                                                          |
 | `frontend/home/`         | 业务工作台 `@mud/biz-web`：面向业务用户，复用 PC 共享包                                                                                                                                               |
 | `frontend/app/`          | 移动端 `@mud/mobile-app`：Vant + Capacitor，同时构建 H5 与原生包                                                                                                                                       |
-| `frontend/packages/`     | 共享包：`contracts`、`core`、`foundation`、`stores`、`styles`、`ui`、`shell`、`workflow`、`mobile-ui`                                                                                                     |
+| `frontend/packages/`     | 共享包：`contracts`、`core`、`foundation`、`stores`、`styles`、`ui`、`shell`、`workflow`、`ai`、`documents`（移动端页面骨架样式在 `styles` 的 `mobile.css`；原 `mobile-ui` 包已按 D4 删除）                          |
 | `frontend/internal/`     | workspace 内部配置：ESLint / Stylelint / TypeScript / Vite 配置                                                                                                                                        |
 | `frontend/scripts/`      | workspace 级 lint、测试、边界检查、产物检查与部署脚本                                                                                                                                                 |
 | `db/`                    | Quartz 多方言建表脚本（`db/quartz/`）。安装种子数据统一以 C# 类实例定义在 `MudAdmin.Infrastructure/Install` 与各模块的 `IInstallSeedContributor` 中，不再维护种子 SQL；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |
@@ -68,9 +68,10 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 管理端单文件
 - workspace 成员为 `admin`、`home`、`app`、`packages/*`、`internal/*`、`internal/lint-configs/*`、`scripts/*`。新增/升级依赖用 `pnpm add -w`，版本写进 `frontend/pnpm-workspace.yaml` 的 `catalog:`；各 `package.json` 统一引用 `catalog:`，不要直接写版本。
 - 三端开发代理均使用 `/dev-api` 前缀并指向 `http://127.0.0.1:5000`；APP 可用 `VITE_DEV_API_PROXY` 覆盖。生产基址分别为管理端 `/admin/`、业务端 `/biz/`、移动 H5 `/m/`，默认 API 前缀为 `/prod-api`；原生包改用完整 HTTPS API 地址。
 - 请求实现统一在 `frontend/packages/core/src/runtime/http.ts`，类型与导出配置在 `@mud/contracts/http`，加密算法在 `@mud/foundation`。管理端从 `@/runtime` 使用 `runtime.http`；业务端直接用 `runtime.http`；APP 通过 `createMobileApi(runtime.http)` 封装。接口模块放各端 `src/api/`，不要另起 axios 实例。
-- 访问令牌由 `@mud/core` 的 `RuntimeSession` 按 namespace 隔离，存储键为 `mud:${namespace}:access-token`；请求头使用 `Authorization: Bearer`、`ClientID`、`X-Client-Version`。SSE 令牌不进 URL，`clientid`/`connectionId` 走 Query。管理端与业务端当前不做前端 refreshToken 续期，401 走各端会话清理；APP 的 refresh token 由 `frontend/app/src/session/controller.ts` 单独管理。
+- 访问令牌由 `@mud/core` 的 `RuntimeSession` 按 namespace 隔离，存储键为 `mud:${namespace}:access-token`；请求头使用 `Authorization: Bearer`、`ClientID`、`X-Client-Version`。SSE 令牌不进 URL，`clientid`/`connectionId` 走 Query。管理端与业务端当前不做前端 refreshToken 续期，401 走各端会话清理；APP 的 refresh token 由 `frontend/app/src/session/controller.ts` 管理，401 先调 `/auth/refresh` 一次性轮换（成功后重载页面重放请求），刷新失败才清会话。
+- 平台级错误码（`CLIENT_DISABLED` / `SESSION_REVOKED` / `CLIENT_VERSION_UNSUPPORTED` / `DOMAIN_MISMATCH` / `ENTRY_FORBIDDEN`）的行为映射只在 `@mud/core` 的 `createPlatformErrorHandler` 里维护，三端在 bootstrap 注入「清会话回登录页 / 跳 403 / 停留提示」的具体动作。
 - 三端 clientId 分别为 `mud-admin-2026`、`mud-biz-2026`、`mud-app-2026`；登录/登出走 `/auth/login`、`/auth/logout`，跨端授权票据走 `/auth/entry/ticket` 与 `/auth/entry/exchange`。
-- 共享包禁止读取 `import.meta.env` 或使用应用别名 `@/`；APP 与 `mobile-ui` 禁止依赖 antdv-next、`@mud/shell`、`@mud/ui`、`@mud/workflow/views` 等 PC UI 包。修改共享依赖后运行 `pnpm check:boundaries`。
+- 共享包禁止读取 `import.meta.env` 或使用应用别名 `@/`；APP 禁止依赖 antdv-next、`@mud/shell`、`@mud/ui`、`@mud/workflow/views` 等 PC UI 包。修改共享依赖后运行 `pnpm check:boundaries`。
 
 ## 种子数据规范
 

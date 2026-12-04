@@ -15,5 +15,6 @@ export function listSocialBindings() {
 }
 
 export function unbindSocial(id: string) {
-  return runtime.http.delete<void>(`/auth/unlock/${id}`);
+  // 解绑是写操作，走 deleteWithMsg 以便统一成功/失败提示
+  return runtime.http.deleteWithMsg<void>(`/auth/unlock/${id}`);
 }

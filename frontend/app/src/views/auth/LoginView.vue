@@ -14,6 +14,7 @@ import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import { useMobileApi, useNetwork, useSession } from '@/utils/inject';
 import { safeRedirect } from '@/utils/route';
+import { LOGIN_NOTICE_MESSAGES } from '@mud/core';
 import { BRAND_LOGO_URL, MOBILE_APP_NAME } from '@mud/core/branding';
 
 const session = useSession();
@@ -34,6 +35,14 @@ const captchaLoading = ref(false);
 const captchaError = ref('');
 const error = ref('');
 const redirect = computed(() => safeRedirect(route.query.redirect));
+/** 平台级错误码回跳登录页时携带的提示（会话失效 / 客户端停用 / 版本过低） */
+const noticeMessage = computed(() => {
+  const notice = route.query.notice;
+  if (typeof notice !== 'string' || !(notice in LOGIN_NOTICE_MESSAGES)) {
+    return '';
+  }
+  return LOGIN_NOTICE_MESSAGES[notice as keyof typeof LOGIN_NOTICE_MESSAGES];
+});
 
 async function loadCaptcha() {
   if (!network.online) return;
@@ -172,6 +181,9 @@ function relogin() {
         </p>
       </template>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+      <p v-else-if="noticeMessage" class="form-error" role="alert">
+        {{ noticeMessage }}
+      </p>
       <Button
         block
         :loading="session.loginLoading"

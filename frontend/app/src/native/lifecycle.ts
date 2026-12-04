@@ -2,10 +2,14 @@ import type { AppEventBus } from '@/utils/event-bus';
 
 import type { Router } from 'vue-router';
 
+import { showToast } from '@/adapters/mobile-ui';
 import { mobileDeepLink } from '@/native/deep-link';
 import { safeRedirect } from '@/utils/route';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
+
+/** 深链打不开时的统一提示：不顶掉当前页，用户仍停留在原页面 */
+const UNSUPPORTED_DEEP_LINK = '该链接在当前端不可打开，请从工作台进入。';
 
 export function openMobileDeepLink(
   router: Router,
@@ -13,12 +17,12 @@ export function openMobileDeepLink(
 ): void {
   const path = mobileDeepLink(input);
   if (!path) {
-    void router.replace({ name: 'not-found' });
+    showToast(UNSUPPORTED_DEEP_LINK);
     return;
   }
   const destination = router.resolve(path);
   if (!destination.matched.length) {
-    void router.replace({ name: 'not-found' });
+    showToast(UNSUPPORTED_DEEP_LINK);
     return;
   }
   void router.push(path);

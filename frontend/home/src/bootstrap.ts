@@ -5,9 +5,11 @@ import { createApp, watchEffect } from 'vue';
 import { BIZ_NAMESPACE } from '@/config';
 import { preferences, preferencesManager } from '@/core/preferences';
 import { localeRuntime, setupI18n } from '@/locales';
+import { runtime } from '@/runtime';
 import { appStorage } from '@/runtime-storage';
-import { initStores, useAccessStore } from '@/stores';
+import { initStores, useAccessStore, useAuthStore } from '@/stores';
 import { getDictOptions } from '@/utils/dict';
+import { createPlatformErrorHandler } from '@mud/core';
 import { preferenceManagerKey } from '@mud/core/preferences';
 import { registerAccessDirective } from '@mud/shell/access';
 import { setupGlobalComponent } from '@mud/ui/business/global';
@@ -16,6 +18,7 @@ import { registerLoadingDirective } from '@mud/ui/loading';
 import { localeRuntimeKey } from '@mud/ui/locales';
 import { initGlobalPopupContext } from '@mud/ui/theme';
 import { useTitle } from '@vueuse/core';
+import { message } from 'antdv-next';
 
 import RootApp from './app.vue';
 import { router } from './router';
@@ -51,6 +54,19 @@ async function bootstrap() {
   initGlobalPopupContext();
 
   app.use(router);
+
+  // 平台级错误码（维护 / 会话撤销 / 版本过低 / 域不匹配 / 入口无权限）
+  runtime.setPlatformErrorHandler?.(
+    createPlatformErrorHandler({
+      forbidden: () => {
+        void router.replace({ path: '/403' });
+      },
+      notify: (content) => {
+        message.warning(content);
+      },
+      signOut: (notice) => useAuthStore().clearExpiredSession(notice),
+    }),
+  );
 
   // 动态更新标题（与管理端一致）
   watchEffect(() => {

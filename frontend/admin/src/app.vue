@@ -3,6 +3,7 @@ import { workflowApiResolver } from '@/api/workflow/resolver';
 import { antdLocale } from '@/locales';
 import { appNamespace } from '@/runtime-storage';
 import { useAccessStore } from '@/stores/modules/access';
+import { ALL_PERMISSION_CODE } from '@mud/foundation';
 import { MudThemeProvider, PopupContext } from '@mud/ui/theme';
 import { WorkflowProvider } from '@mud/workflow/provider';
 import { Spin } from 'antdv-next';
@@ -17,7 +18,7 @@ const accessStore = useAccessStore();
 const { globalLoading } = storeToRefs(loadingStore);
 
 function hasAccess(codes: string[]) {
-  if (accessStore.accessCodes.includes('*:*:*')) {
+  if (accessStore.accessCodes.includes(ALL_PERMISSION_CODE)) {
     return true;
   }
   return codes.every((code) => accessStore.accessCodes.includes(code));

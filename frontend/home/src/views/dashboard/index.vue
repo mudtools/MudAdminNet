@@ -10,6 +10,7 @@ import { myBusinessApps } from '@/api';
 import { getMessageBox } from '@/api/system/message';
 import { workflowApiResolver } from '@/api/workflow';
 import { BIZ_NAMESPACE } from '@/config';
+import { BIZ_TASK_PATHS } from '@/constants/workflow-paths';
 import { useUserStore } from '@/stores';
 import { AppCard, Page, StatCard } from '@mud/ui/business';
 import {
@@ -160,14 +161,16 @@ async function openStart(item: StartableDefinition) {
     return;
   }
   void router
-    .push(`/task/start?definitionId=${encodeURIComponent(definitionId)}`)
+    .push(
+      `${BIZ_TASK_PATHS.start}?definitionId=${encodeURIComponent(definitionId)}`,
+    )
     .catch(() => {
       message.error('发起页面暂不可用，请联系管理员。');
     });
 }
 
 function openPendingTasks() {
-  void router.push('/task/taskWaiting').catch(() => {
+  void router.push(BIZ_TASK_PATHS.waiting).catch(() => {
     message.error('待办页面暂不可用，请联系管理员。');
   });
 }
@@ -240,7 +243,7 @@ onMounted(refreshAll);
 
       <Card v-if="!startableFailed" title="常用流程">
         <template #extra>
-          <a @click="router.push('/task/start')">全部流程</a>
+          <a @click="router.push(BIZ_TASK_PATHS.start)">全部流程</a>
         </template>
         <Spin :spinning="loadingStartable">
           <div

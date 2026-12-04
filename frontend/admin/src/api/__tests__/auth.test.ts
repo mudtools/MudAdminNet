@@ -13,7 +13,8 @@ import { captchaImage } from '../core/captcha';
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
 vi.mock('@/hooks', () => ({
-  useAppConfig: () => ({ clientId: 'mud-admin-2026' }),
+  APP_VERSION: '1.0.0',
+  appConfig: { clientId: 'mud-admin-2026' },
 }));
 
 vi.mock('@/runtime', () => ({

@@ -1,4 +1,4 @@
-export { useAppConfig } from './use-app-config';
+export { APP_VERSION, appConfig } from './app-config';
 export { useContentMaximize } from './use-content-maximize';
 export { useHoverToggle } from './use-hover-toggle';
 export { usePagination } from './use-pagination';

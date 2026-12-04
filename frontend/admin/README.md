@@ -156,9 +156,9 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts
 | 文件 | 关键变量 |
 | --- | --- |
 | `.env` | `VITE_APP_TITLE`、`VITE_APP_NAMESPACE`、`VITE_APP_STORE_SECURE_KEY` |
-| `.env.development` | `VITE_PORT=5666`、`VITE_GLOB_API_URL=/dev-api`、`VITE_GLOB_ENABLE_ENCRYPT=true`、请求/响应两套 RSA 密钥、`VITE_GLOB_APP_CLIENT_ID`、`VITE_GLOB_SSE_ENABLE=true` |
+| `.env.development` | `VITE_PORT=5666`、`VITE_GLOB_API_URL=/dev-api`、`VITE_GLOB_ENABLE_ENCRYPT=true`、RSA 请求公钥、`VITE_GLOB_SSE_ENABLE=true` |
 | `.env.production` | `VITE_GLOB_API_URL=/prod-api`、`VITE_COMPRESS=gzip`、`VITE_ROUTER_HISTORY=history`、加密关闭 |
-| `.env.test` / `.env.analyze` | 各自的 API 前缀与 clientid |
+| `.env.test` / `.env.analyze` | 各自的 API 前缀；客户端标识固定取 `@mud/foundation` 的 `CLIENT_IDS.admin` |
 
 > `VITE_GLOB_ENABLE_ENCRYPT` 必须与后端 `ApiDecrypt:Enabled` 一致。开发环境使用内置的 1024 位请求/响应两套 RSA 密钥，分别与 `backend/hosts/MudAdmin.Api/appsettings.Development.json` 的请求私钥、响应公钥配对；生产需按「两套 2048 位 RSA 密钥 + 后端同步开启」同批次注入。
 
@@ -217,7 +217,7 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts
 ### 国际化
 
 - `src/locales/index.ts` 是 `@mud/ui/locales` 的包装入口，提供 `$t`、`antdLocale` 与 `setupI18n()`；共享实现采用 `globalInjection: true`、`legacy: false`。
-- 语言包位于 `../packages/ui/src/locales/langs/zh-CN/` 与 `en-US/`，覆盖认证、公共组件、HTTP、菜单、页面、偏好、用户资料与 UI 等命名空间。
+- 语言包位于 `../packages/foundation/src/i18n/langs/zh-CN/` 与 `en-US/`（三端共用同一份文案），覆盖认证、公共组件、HTTP、菜单、页面、偏好、用户资料与 UI 等命名空间。
 - 与 antdv-next、dayjs 的联动由共享 locale runtime 提供；布局内语言切换组件位于 `@mud/shell`。
 
 ### 布局

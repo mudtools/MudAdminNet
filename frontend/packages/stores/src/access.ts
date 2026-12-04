@@ -70,7 +70,9 @@ export function createAccessStore(session: RuntimeSession) {
       },
     },
     persist: {
-      pick: ['accessCodes', 'isLockScreen', 'lockScreenPassword'],
+      // 锁屏状态与口令只留在内存：持久化等于把口令明文写进 localStorage，
+      // 而只持久化 isLockScreen 又会在刷新后因口令丢失而永久锁死。
+      pick: ['accessCodes'],
     },
     state: (): AccessState => ({
       accessCodes: [],

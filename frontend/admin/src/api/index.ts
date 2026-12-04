@@ -31,5 +31,4 @@ export {
   type UploadApi,
   type UploadResult,
   type User,
-  type UserInfoResp,
 } from './core';

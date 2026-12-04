@@ -2,16 +2,6 @@ import type { WorkflowItemBase } from '@mud/contracts';
 
 export type MudId = number | string;
 
-export interface PageResult<T> {
-  rows: T[];
-  total: number;
-}
-
-export interface PageQuery {
-  pageNum: number;
-  pageSize: number;
-}
-
 export type TaskKind = 'copy' | 'done' | 'wait';
 export type TaskActionType = 'approve' | 'reject' | 'transfer';
 

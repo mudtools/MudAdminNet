@@ -1,6 +1,5 @@
 import type { ComponentRecordType } from '@mud/shell/router';
 
-import type { Component } from 'vue';
 import type { Router, RouteRecordRaw } from 'vue-router';
 
 import { getRouters } from '@/api';
@@ -11,29 +10,11 @@ import {
 } from '@mud/shell/router';
 
 import { bizMenuToRoutes } from './biz-menu-to-routes';
+import { componentViews } from './component-views';
 
 let activeRouter: Router | undefined;
 
-const localPages = import.meta.glob('../views/**/*.vue') as Record<
-  string,
-  () => Promise<Component>
->;
-
-/**
- * 共享包提供、但不在业务端 views 目录下的页面。
- * key 必须带 `.vue`：`generateRoutesByBackend` 会把 pageMap 的 key 归一化为
- * `/xxx/yyy.vue` 再与菜单 component 比对（菜单里是 `workflow/start/index`），
- * 少后缀会匹配不到而回退成 NotFoundComponent（表现为路由能进但整页 404）。
- */
-const sharedPages: Record<string, () => Promise<Component>> = {
-  'workflow/start/index.vue': async () =>
-    (await import('@mud/workflow/views')).FlowStartCenter,
-};
-
-const pageMap = {
-  ...localPages,
-  ...sharedPages,
-} as unknown as ComponentRecordType;
+const pageMap = componentViews;
 
 const forbiddenComponent = () => import('@/views/_core/fallback/forbidden.vue');
 const NotFoundComponent = () => import('@/views/_core/fallback/not-found.vue');

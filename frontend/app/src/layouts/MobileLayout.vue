@@ -67,7 +67,7 @@ watch(
 <style scoped>
 .mobile-layout {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--mud-color-background);
 }
 
 .mobile-content {

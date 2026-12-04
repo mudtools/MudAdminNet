@@ -10,6 +10,13 @@
   --mud-color-cyan: #13c2c2;
   --mud-color-neutral: #8c8c8c;
 
+  /* 警示态语义色：浅底 + 深字，用于移动端提示条与选中项 */
+  --mud-color-warning-soft: #fff7e8;
+  --mud-color-warning-text: #ad6800;
+
+  /* 品牌色浅底：选中态/高亮行的统一底色 */
+  --mud-color-primary-soft: #edf5ff;
+
   /* 移动端语义色与基础尺寸。 */
   --mud-color-text: #1f2937;
   --mud-color-text-secondary: #4b5563;
