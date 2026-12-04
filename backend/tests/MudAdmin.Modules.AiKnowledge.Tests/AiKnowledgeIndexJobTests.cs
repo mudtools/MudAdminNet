@@ -13,6 +13,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Jobs;
@@ -159,7 +160,8 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
     private AiKnowledgeIndexJob CreateJob()
     {
         var indexer = new AiKnowledgeIndexer(_repository, _fileReader, _textExtractor,
-            _embeddingClient, _modelCatalog, _mediator, Substitute.For<IIdGenerator>(), _options,
+            _embeddingClient, _modelCatalog, _mediator, Substitute.For<IIdGenerator>(),
+            new KnowledgeChunker(_options), _options,
             Options.Create(new AiVectorStoreOptions()), NullLogger<AiKnowledgeIndexer>.Instance);
         var services = new ServiceCollection();
         services.AddSingleton(_mediator);

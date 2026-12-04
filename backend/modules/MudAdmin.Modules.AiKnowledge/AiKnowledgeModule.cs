@@ -11,6 +11,7 @@ using FluentValidation;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
@@ -47,6 +48,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IAiVectorStoreResolver, AiVectorStoreResolver>();
         services.AddHealthChecks().AddCheck<AiVectorStoreHealthCheck>("vectorstore", tags: ["ready", "vectorstore"]);
         services.AddScoped<AiKnowledgeVectorSynchronizer>();
+        services.AddScoped<KnowledgeChunker>();
         services.AddScoped<AiKnowledgeIndexer>();
         services.AddScoped<IKnowledgeRetriever, AiKnowledgeRetriever>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();

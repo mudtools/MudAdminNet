@@ -1,6 +1,6 @@
-using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+
 using MudAdmin.Application.Auth;
 using MudAdmin.SharedKernel.Domain;
 

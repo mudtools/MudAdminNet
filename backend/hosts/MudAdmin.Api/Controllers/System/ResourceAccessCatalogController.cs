@@ -2,11 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
-using MudAdmin.Api.Filters;
 using MudAdmin.SharedKernel.Domain;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Log;
-using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Controllers.System;
 

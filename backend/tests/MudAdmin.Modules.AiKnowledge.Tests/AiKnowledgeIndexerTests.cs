@@ -190,14 +190,19 @@ public sealed class AiKnowledgeIndexerTests
             Arg.Any<CancellationToken>());
     }
 
-    private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn) => new(_repository,
-        _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
-        Options.Create(new AiRagOptions
+    private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn)
+    {
+        var rag = Options.Create(new AiRagOptions
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
             IndexBatchSize = 1
-        }), Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance);
+        });
+        return new AiKnowledgeIndexer(_repository,
+            _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
+            new MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeChunker(rag), rag,
+            Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance);
+    }
 }
 
 /// <summary>

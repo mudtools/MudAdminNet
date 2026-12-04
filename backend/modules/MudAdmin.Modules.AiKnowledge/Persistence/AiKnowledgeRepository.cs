@@ -164,7 +164,31 @@ public sealed partial class AiKnowledgeRepository(
                 && knowledge.Status == AiKnowledgeStatus.Enabled)
             .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeCitationRow(
                 chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.ChunkNo, chunk.Content,
-                document.FileName, knowledge.Name), ct);
+                document.FileName, knowledge.Name, chunk.TokenCount, chunk.StartPosition, chunk.EndPosition,
+                chunk.Heading, chunk.Page), ct);
+    }
+
+    public async Task<IReadOnlyDictionary<long, ReadOnlyMemory<float>>> ListChunkVectorsAsync(
+        IReadOnlyCollection<long> chunkIds, CancellationToken ct = default)
+    {
+        var ids = chunkIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return new Dictionary<long, ReadOnlyMemory<float>>();
+        }
+        var rows = await fsql.Select<AiKnowledgeChunk>()
+            .Where(a => ids.Contains(a.Id))
+            .ToListAsync(a => new { a.Id, a.Vector }, ct);
+        var map = new Dictionary<long, ReadOnlyMemory<float>>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (row.Vector is { Length: > 0 })
+            {
+                map[row.Id] = new ReadOnlyMemory<float>(
+                    System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(row.Vector.AsSpan()).ToArray());
+            }
+        }
+        return map;
     }
 
     public async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> ListKeywordChunksAsync(

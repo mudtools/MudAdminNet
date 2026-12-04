@@ -266,6 +266,31 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             [citation with { DocumentId = DocumentId + 1 }]));
     }
 
+    [Fact]
+    public async Task 引用行应带出token与位置且分段向量可批量读取()
+    {
+        await SeedReadyDocumentAsync();
+        var currentUser = new FixedAiUser(7);
+        var accessGuard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System, currentUser, accessGuard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+
+        var rows = await repository.ListReadyCitationRowsAsync([300L, 301L]);
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(3, row.TokenCount);
+            Assert.Equal(0, row.StartPosition);
+            Assert.Equal(0, row.EndPosition);
+        });
+
+        var vectors = await repository.ListChunkVectorsAsync([300L, 301L]);
+        Assert.Equal(2, vectors.Count);
+        Assert.Equal(2, vectors[300].Length);
+        Assert.Equal(2, vectors[301].Length);
+    }
+
     private AiKnowledgeRetriever CreateRetriever(long userId = 7, AiRagOptions? options = null)
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();

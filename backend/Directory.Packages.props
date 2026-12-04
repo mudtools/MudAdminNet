@@ -41,6 +41,12 @@
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
   </ItemGroup>
 
+  <!-- AI 知识分块：真实 token 化（cl100k_base，按模型名） -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
+    <PackageVersion Include="Microsoft.ML.Tokenizers.Data.Cl100kBase" Version="3.0.0" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- MAF：NuGet 发行版（随项目还原，无需本地源码） -->
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />

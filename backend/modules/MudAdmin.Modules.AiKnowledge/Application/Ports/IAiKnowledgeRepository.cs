@@ -20,6 +20,13 @@ public interface IAiKnowledgeRepository
         IReadOnlyCollection<long> chunkIds, CancellationToken ct = default);
 
     /// <summary>
+    /// 读取指定分段的本地向量（用于检索后处理去重，避免再次调用 embedding）。
+    /// 返回 chunkId → 向量；缺失的 id 不在字典中。
+    /// </summary>
+    Task<IReadOnlyDictionary<long, ReadOnlyMemory<float>>> ListChunkVectorsAsync(
+        IReadOnlyCollection<long> chunkIds, CancellationToken ct = default);
+
+    /// <summary>
     /// 关键词召回：在可见且已发布的知识库分段中检索，返回候选（未打分）。
     /// <para>
     /// <paramref name="query"/> 为原始问题，用于数据库全文索引（SQLite FTS5 / PostgreSQL pg_trgm）；
@@ -76,7 +83,12 @@ public sealed record AiKnowledgeCitationRow(
     int ChunkNo,
     string Content,
     string FileName,
-    string KnowledgeName);
+    string KnowledgeName,
+    int TokenCount,
+    int StartPosition,
+    int EndPosition,
+    string? Heading,
+    int? Page);
 
 public sealed record AiKnowledgeKeywordChunk(
     long ChunkId,

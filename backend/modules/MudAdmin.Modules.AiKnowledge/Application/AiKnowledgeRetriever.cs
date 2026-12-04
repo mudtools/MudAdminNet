@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -140,9 +141,15 @@ public sealed partial class AiKnowledgeRetriever(
         {
             return Empty();
         }
-        var ordered = string.IsNullOrEmpty(rerankKey)
-            ? candidates.Take(topK).Select(a => (a.Row, Score: a.Match.Score)).ToArray()
-            : await RerankAsync(rerankKey, request.Question, candidates, topK, timeout.Token, ct);
+        var ordered = (string.IsNullOrEmpty(rerankKey)
+            ? candidates.Take(topK).Select(a => (a.Row, Score: a.Match.Score))
+            : await RerankAsync(rerankKey, request.Question, candidates, topK, timeout.Token, ct)).ToList();
+
+        ordered = await ApplyPostRetrievalAsync(ordered, timeout.Token);
+        if (ordered.Count == 0)
+        {
+            return Empty();
+        }
 
         var budget = Math.Clamp(request.MaxContextChars, 500, 200_000);
         var context = new StringBuilder("<knowledge_context>");
@@ -237,6 +244,85 @@ public sealed partial class AiKnowledgeRetriever(
 
     private static AiKnowledgeRetrievalResult Empty() => new([], []);
 
+    /// <summary>
+    /// 检索后处理链：余弦去重 → token 上下文预算 → Lost-in-the-Middle。
+    /// <para>
+    /// 顺序遵循评审修订（方案 §4.3）：预算必须早于重排——预算从排名尾部整块丢弃，若先重排，
+    /// Lost-in-the-Middle 把弱块放到中段，预算会按位置丢中段块而非最低排名块。
+    /// 全程受 <c>Ai:Rag</c> 开关控制，关闭时与现状一致；任一环节异常降级为原顺序（记 Warning），
+    /// 不影响检索主链路。去重复用本地已存向量，不重复调用 embedding。
+    /// </para>
+    /// </summary>
+    private async Task<List<(AiKnowledgeCitationRow Row, double Score)>> ApplyPostRetrievalAsync(
+        List<(AiKnowledgeCitationRow Row, double Score)> ordered, CancellationToken ct)
+    {
+        if (ordered.Count <= 1)
+        {
+            return ordered;
+        }
+
+        var original = ordered;
+        try
+        {
+            var rag = ragOptions.Value;
+            if (rag.EnableRedundancyFilter)
+            {
+                var vectors = await repository.ListChunkVectorsAsync(
+                    ordered.Select(a => a.Row.ChunkId).Distinct().ToArray(), ct);
+                var aligned = ordered
+                    .Select(a => vectors.TryGetValue(a.Row.ChunkId, out var vector)
+                        ? vector
+                        : ReadOnlyMemory<float>.Empty)
+                    .ToArray();
+                var keep = RedundancyFilter.ComputeKeepMask(aligned, rag.RedundancyThreshold);
+                var dropped = keep.Count(static k => !k);
+                if (dropped > 0)
+                {
+                    Log.LogRedundancyDropped(logger, dropped, ordered.Count);
+                    ordered = ordered.Where((_, index) => keep[index]).ToList();
+                }
+
+                if (ordered.Count <= 1)
+                {
+                    return ordered;
+                }
+            }
+
+            if (rag.MaxContextTokens > 0)
+            {
+                var keep = ContextBudget.ComputeKeepMask(
+                    ordered.Select(a => a.Row.TokenCount).ToArray(), rag.MaxContextTokens);
+                var dropped = keep.Count(static k => !k);
+                if (dropped > 0)
+                {
+                    Log.LogContextBudgetDropped(logger, dropped, ordered.Count);
+                    ordered = ordered.Where((_, index) => keep[index]).ToList();
+                }
+
+                if (ordered.Count == 0)
+                {
+                    return ordered;
+                }
+            }
+
+            if (rag.EnableLostInMiddle)
+            {
+                ordered = LostInTheMiddle.Reorder(ordered).ToList();
+            }
+
+            return ordered;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogPostRetrievalFallback(logger, ex);
+            return original;
+        }
+    }
+
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "关键词召回失败，已退化为纯向量检索")]
@@ -244,5 +330,14 @@ public sealed partial class AiKnowledgeRetriever(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "Rerank 模型 {ModelKey} 重排失败，已退化为融合原顺序")]
         public static partial void LogRerankFallback(ILogger logger, string? modelKey, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "检索去重丢弃 {Dropped} 个近重复分段（共 {Total}）")]
+        public static partial void LogRedundancyDropped(ILogger logger, int dropped, int total);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "上下文 token 预算丢弃 {Dropped} 个低排名分段（共 {Total}）")]
+        public static partial void LogContextBudgetDropped(ILogger logger, int dropped, int total);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检索后处理失败，已退化为融合原顺序")]
+        public static partial void LogPostRetrievalFallback(ILogger logger, Exception exception);
     }
 }

@@ -13,16 +13,25 @@ using NpgsqlTypes;
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 /// <summary>基于 PostgreSQL pgvector 扩展的外部向量存储适配器。</summary>
-public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options) : IVectorStore
+public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, IOptions<AiRagOptions> ragOptions)
+    : IVectorStore
 {
     private const int UpsertBatchSize = 256;
+
+    // pgvector 不支持在 > 2000 维的列上建 HNSW 索引（3072 维大模型跳过，回落精确扫描）。
+    private const int IterativeScanUnknown = -1;
+    private const int IterativeScanUnsupported = 0;
+    private const int IterativeScanSupported = 1;
+
+    private int _iterativeScanSupport = IterativeScanUnknown;
 
     public string Provider => AiVectorStoreOptions.PgVector;
 
     public async Task EnsureCollectionAsync(AiVectorCollectionSpec collection, CancellationToken ct = default)
     {
         EnsureConfigured();
-        var statements = Sql.BuildEnsureCollection(collection);
+        var statements = Sql.BuildEnsureCollection(collection,
+            ragOptions.Value.PgVectorEnableHnsw, ragOptions.Value.PgVectorHnswDimensionLimit);
         await ExecuteStatementsAsync(statements, "初始化 PgVector 集合失败", ct);
     }
 
@@ -90,24 +99,37 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options) 
         var statement = Sql.BuildSearch(collection, query, topK, filter);
         return await ExecuteAsync<IReadOnlyList<AiVectorMatch>>("检索 PgVector 向量失败", async connection =>
         {
-            await using var command = CreateCommand(connection, statement);
-            await using var reader = await command.ExecuteReaderAsync(ct);
-            var matches = new List<AiVectorMatch>();
-            while (await reader.ReadAsync(ct))
+            // 有 HNSW 索引且 pgvector ≥ 0.8 时开启 iterative_scan，避免过滤后候选被截断返回空；
+            // SET 为会话级 GUC，连接池复用物理连接，故必须在同一连接内 RESET，防止污染其他请求。
+            var applied = await TryApplyIterativeScanAsync(connection, query.Length, ct);
+            try
             {
-                var id = reader.GetString(0);
-                if (string.IsNullOrWhiteSpace(id))
+                await using var command = CreateCommand(connection, statement);
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                var matches = new List<AiVectorMatch>();
+                while (await reader.ReadAsync(ct))
                 {
-                    throw new InvalidOperationException("PgVector 向量缺少来源标识");
+                    var id = reader.GetString(0);
+                    if (string.IsNullOrWhiteSpace(id))
+                    {
+                        throw new InvalidOperationException("PgVector 向量缺少来源标识");
+                    }
+                    matches.Add(new AiVectorMatch(
+                        id,
+                        reader.GetInt64(1),
+                        reader.GetInt64(2),
+                        reader.GetInt64(3),
+                        reader.GetDouble(4)));
                 }
-                matches.Add(new AiVectorMatch(
-                    id,
-                    reader.GetInt64(1),
-                    reader.GetInt64(2),
-                    reader.GetInt64(3),
-                    reader.GetDouble(4)));
+                return matches;
             }
-            return matches;
+            finally
+            {
+                if (applied)
+                {
+                    await ResetIterativeScanAsync(connection, ct);
+                }
+            }
         }, ct);
     }
 
@@ -133,6 +155,80 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options) 
         {
             throw new InvalidOperationException("PgVector 尚未正确装配或与部署配置不一致");
         }
+    }
+
+    /// <summary>
+    /// 对当前连接开启 <c>hnsw.iterative_scan = relaxed_order</c>；返回是否成功设置（供 finally 复位）。
+    /// 无 HNSW 索引（维度超限或未启用）或 pgvector &lt; 0.8 时返回 false。
+    /// </summary>
+    private async Task<bool> TryApplyIterativeScanAsync(NpgsqlConnection connection, int dimension,
+        CancellationToken ct)
+    {
+        if (!ragOptions.Value.PgVectorEnableHnsw
+            || dimension > ragOptions.Value.PgVectorHnswDimensionLimit)
+        {
+            return false;
+        }
+        if (!await SupportsIterativeScanAsync(connection, ct))
+        {
+            return false;
+        }
+        await using var command = new NpgsqlCommand("SET hnsw.iterative_scan = relaxed_order", connection);
+        await command.ExecuteNonQueryAsync(ct);
+        return true;
+    }
+
+    private static async Task ResetIterativeScanAsync(NpgsqlConnection connection, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("RESET hnsw.iterative_scan", connection);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private async Task<bool> SupportsIterativeScanAsync(NpgsqlConnection connection, CancellationToken ct)
+    {
+        var cached = Volatile.Read(ref _iterativeScanSupport);
+        if (cached != IterativeScanUnknown)
+        {
+            return cached == IterativeScanSupported;
+        }
+
+        string? version = null;
+        try
+        {
+            await using var command = new NpgsqlCommand(
+                "SELECT extversion FROM pg_extension WHERE extname = 'vector'", connection);
+            version = await command.ExecuteScalarAsync(ct) as string;
+        }
+        catch
+        {
+            // 扩展不存在或不可读：视为不支持，走精确扫描（不会执行 SET，避免报错）。
+            version = null;
+        }
+
+        var supported = IsAtLeastVersion(version, 0, 8);
+        Volatile.Write(ref _iterativeScanSupport, supported ? IterativeScanSupported : IterativeScanUnsupported);
+        return supported;
+    }
+
+    /// <summary>解析 pgvector 版本号并比较；无法解析时按不支持处理。</summary>
+    internal static bool IsAtLeastVersion(string? version, int major, int minor)
+    {
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return false;
+        }
+        var parts = version.Split('.', 2);
+        if (!int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var resolvedMajor))
+        {
+            return false;
+        }
+        var resolvedMinor = 0;
+        if (parts.Length > 1)
+        {
+            var minorText = new string(parts[1].TakeWhile(char.IsDigit).ToArray());
+            _ = int.TryParse(minorText, NumberStyles.Integer, CultureInfo.InvariantCulture, out resolvedMinor);
+        }
+        return resolvedMajor > major || (resolvedMajor == major && resolvedMinor >= minor);
     }
 
     private async Task ExecuteStatementsAsync(IReadOnlyList<PgVectorSqlStatement> statements,
@@ -190,7 +286,7 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options) 
     internal static class Sql
     {
         public static IReadOnlyList<PgVectorSqlStatement> BuildEnsureCollection(
-            AiVectorCollectionSpec collection)
+            AiVectorCollectionSpec collection, bool enableHnsw = true, int hnswDimensionLimit = 2000)
         {
             if (collection is null)
             {
@@ -204,8 +300,8 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options) 
             var dimension = collection.Dimension.ToString(CultureInfo.InvariantCulture);
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(collection.Name)))[..12]
                 .ToLowerInvariant();
-            return
-            [
+            var statements = new List<PgVectorSqlStatement>
+            {
                 new($$"""
                     CREATE TABLE IF NOT EXISTS {{table}} (
                         vector_id text primary key,
@@ -226,7 +322,18 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options) 
                     CREATE INDEX IF NOT EXISTS "mud_ai_vector_uuid_{hash}_idx"
                     ON {table} (vector_id_uuid)
                     """, [])
-            ];
+            };
+
+            // 维度 ≤ 上限时才建 HNSW：pgvector 拒绝在更宽的列上建索引，跳过保持精确扫描而非报错。
+            if (enableHnsw && collection.Dimension <= hnswDimensionLimit)
+            {
+                statements.Add(new($"""
+                    CREATE INDEX IF NOT EXISTS "mud_ai_vector_hnsw_{hash}_idx"
+                    ON {table} USING hnsw (vector vector_cosine_ops)
+                    """, []));
+            }
+
+            return statements;
         }
 
         public static PgVectorSqlStatement BuildUpsert(string collection,
