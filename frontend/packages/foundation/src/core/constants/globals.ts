@@ -16,4 +16,4 @@ export const DEFAULT_NAMESPACE = 'vben';
 /**
  * 项目代码仓库（Gitee）
  */
-export const GITEE_LINK = 'https://gitee.com/mudtools/RuoYiPlusNet';
+export const GITEE_LINK = 'https://gitee.com/mudtools/MudAdminNet';

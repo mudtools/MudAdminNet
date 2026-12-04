@@ -18,6 +18,21 @@ export function parseMenuQuery(query?: null | string) {
   }
 }
 
+/** 去掉路径首尾斜杠，避免拼接出 `//xxx` */
+function trimSlashes(path?: string) {
+  return (path ?? '').replace(/^\/+|\/+$/g, '');
+}
+
+/** 菜单路径 → 路由绝对路径（父级为空时补 `/`） */
+function resolvePath(path: string | undefined, parentPath: string) {
+  if (path?.startsWith('/')) {
+    return path;
+  }
+  const segment = trimSlashes(path);
+  const parent = trimSlashes(parentPath);
+  return parent ? `/${parent}/${segment}` : `/${segment}`;
+}
+
 /**
  * 业务端菜单树（BizMenu）→ 通用路由描述（RouteRecordStringComponent）。
  *
@@ -36,12 +51,34 @@ export function bizMenuToRoutes(
       continue;
     }
 
-    const segment = (menu.path ?? '').replace(/^\/+|\/+$/g, '');
-    let path = menu.path?.startsWith('/')
-      ? menu.path
-      : parentPath
-        ? `${parentPath}/${segment}`
-        : `/${segment}`;
+    // 一级菜单内部跳转：后端（SysMenuPresentation.BuildRouters）会把真实页面放到唯一子节点，
+    // 外层 path 固定为 "/" 且 meta 为空。若原样下发，侧栏会把这个外层节点当目录渲染，
+    // 标题退化成路由名——即菜单 ID（如 1761400000000000006），视觉上多出一层假目录。
+    // 这里与管理端 `backMenuToVbenMenu` 的 RootMenu 处理保持一致：把子菜单提升为一级路由。
+    const frameChild =
+      menu.path === '/' && menu.children?.length === 1
+        ? menu.children[0]
+        : undefined;
+    if (frameChild) {
+      const childRoute = bizMenuToRoutes([frameChild], '')[0];
+      if (!childRoute) {
+        continue;
+      }
+      result.push({
+        children: [{ ...childRoute, path: '' }],
+        component: 'BasicLayout',
+        meta: {
+          // 侧栏只展示外层这一项，标题/图标取真实页面（子节点）的 meta
+          ...childRoute.meta,
+          hideChildrenInMenu: true,
+        },
+        name: menu.name || childRoute.name,
+        path: `/${trimSlashes(frameChild.path)}`,
+      });
+      continue;
+    }
+
+    let path = resolvePath(menu.path, parentPath);
 
     const isDirectory =
       !menu.component || DIRECTORY_COMPONENTS.has(menu.component);

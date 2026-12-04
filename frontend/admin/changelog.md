@@ -63,4 +63,4 @@
 ## 说明
 
 - 技术栈：后端 .NET 10、FreeSql、Mediator、Quartz.NET、Redis、SSE；前端 Vue 3、TypeScript、antdv-next、Tailwind CSS v4、alova
-- 仓库地址：<https://gitee.com/mudtools/RuoYiPlusNet>；使用文档：<https://www.mudtools.cn/>
+- 仓库地址：<https://gitee.com/mudtools/MudAdminNet>；使用文档：<https://www.mudtools.cn/>

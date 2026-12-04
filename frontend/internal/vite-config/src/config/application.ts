@@ -40,7 +40,7 @@ function defineApplicationConfig(userConfigPromise?: DefineApplicationOptions) {
       mode,
       print: !isBuild,
       printInfoMap: {
-        'Gitee link': 'https://gitee.com/mudtools/RuoYiPlusNet',
+        'Gitee link': 'https://gitee.com/mudtools/MudAdminNet',
       },
       vxeTableLazyImport: true,
       ...envConfig,
