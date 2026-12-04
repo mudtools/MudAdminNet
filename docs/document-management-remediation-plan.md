@@ -1,7 +1,7 @@
 # 文档中心缺陷修复与功能完善方案
 
-> 状态：评审完成；阶段 1–2 已落地并通过门禁，阶段 3–6 待排期
-> 日期：2026-12-04（评审修订 + 阶段 1–2 实施）
+> 状态：阶段 1–6 全部落地并通过门禁（2026-12-04 全链路验收复核）
+> 日期：2026-12-04（评审修订 + 阶段 1–6 实施 + 全链路验收修复）
 > 关联：`docs/document-management-refactor-plan.md`、`docs/resource-permission-unification-plan.md`
 > 约束：项目未发布。本方案按最终形态一次性落地，不保留兼容层、不做数据迁移、不维护新旧双实现；接口、权限码、菜单种子可直接调整。
 
@@ -353,14 +353,14 @@ APP 端：
 
 退出标准：P1-1 ~ P1-9 全部关闭；`pnpm lint && pnpm typecheck && pnpm test:unit` 通过。
 
-### 阶段 3：共享层抽取（待排期）
+### 阶段 3：共享层抽取（已落地，见 §10.4）
 
 - contracts/foundation 新子路径；新增 `@mud/documents`；admin 迁移到共享层并删除重复实现；PC 预览壳下沉 `@mud/ui`。
 - 测试：共享包单测；`pnpm check:boundaries`；三端 typecheck。
 
 退出标准：admin 不再持有文档类型/纯逻辑/预览 renderer 的重复副本。
 
-### 阶段 4：业务 PC（待排期）
+### 阶段 4：业务 PC（已落地，见 §10.4）
 
 - 新增业务端文档页面（我的/共享给我/最近/收藏/回收站）与路由；上传、预览、下载、分享、编辑元数据。
 - 菜单域切换为 biz；页面注册到 home。
@@ -368,14 +368,14 @@ APP 端：
 
 退出标准：业务 PC 可完成日常文档闭环，无需跳管理端。
 
-### 阶段 5：移动端（待排期）
+### 阶段 5：移动端（已落地，见 §10.4）
 
 - 静态路由与入口映射；列表/详情/预览/上传/分享/收藏/我的回收站；Vant 壳 + `@mud/documents/preview`。
 - 测试：H5 与原生壳冒烟；大文件/不支持格式降级；分享落地页。
 
 退出标准：移动端可查看、上传、分享、恢复；不提供治理功能。
 
-### 阶段 6：运营增强（待排期）
+### 阶段 6：运营增强（已落地，见 §10.4）
 
 - 访问日志页、报表时间范围与趋势、分享续期/重生成、报表导出、知识库引用深链、收藏/最近访问。
 - 测试：日志筛选、报表口径、导出、续期后旧码失效。
@@ -485,4 +485,23 @@ APP 端：
 - `pnpm --dir frontend/admin typecheck`：通过。
 - `pnpm --dir frontend/admin test:unit src/views/document src/api/document`：通过（60 项）。
 - 变更文件 ESLint/Prettier：通过。
+
+### 10.4 阶段 3–6 实施记录（验收复核确认）
+
+- **阶段 3 共享层**：`@mud/contracts/document`、`@mud/foundation/document`、`@mud/documents`（api/preview/share）已建立；admin 的 `shared.ts` 改为 re-export 薄适配，`createDocumentApi(http)` 由三端注入各自 `runtime.http`；admin/home/app 均已消费共享层。
+- **阶段 4 业务 PC**：home 端 `document/list|shared|recent|favorite|recycle` 页面与 `document-browser` 共用组件落地；菜单种子含 biz 域（`1761400000000021000` 段）。
+- **阶段 5 移动端**：app 端 `views/documents`（列表/详情/回收站 + Vant 预览）落地。
+- **阶段 6 运营增强**：访问日志查询/导出、报表时间范围与趋势、分享续期/重生成（`document:share:renew`）、收藏、报表导出、知识库阻断深链（回收站错误弹窗跳转）、菜单 `1761400000000020008` 均已实现；`document_access_log` 含 `(user_id, create_time)` 索引。
+
+### 10.5 全链路验收修复记录（2026-12-04）
+
+- 访问日志查询结束时间改为半开区间 `CreateTime < endTime`，与全仓 `[beginTime, endTime)` 约定一致。
+- 明细报表范围解析（`TryResolveRange`）改用注入的 `TimeProvider`，移除直接 `DateTime.UtcNow`。
+- 批量下载审计补齐 IP/UserAgent（`ReadDocumentBatchCommand` 增加可选审计字段），与单文档下载日志口径一致。
+- 收藏命令移除冗余的文档查询（结果未使用，存在性/可见性由 `CheckAsync` 统一裁决）。
+- 管理端编辑弹窗标签下拉改为服务端关键字搜索，编辑态用文档自带标签合并回显，不再依赖首页 100 条（P1-7 收口）。
+- 管理端上传在选择文件时按 `GET /document/policy` 预检扩展名/大小/空文件（P2-2 验收点），文件控件补充 `accept`。
+- 清理阶段 3–6 新增文件的 ESLint 遗留（import 排序/未用变量等 33 个 error 归零）；`appsettings.Shared.json` 字段加密注释与实际默认值（Enabled=true，密钥走注入）对齐。
+- 本机离线门禁注意：`Encryption:Enabled=true` 要求 Api/JobWorker 运行时注入 `Encryption__Password`（16/24/32 字节），缺失时 Worker 启动自检拒绝（JobWorkerDiSmokeTests 相应失败），属环境前提而非代码缺陷。
+- 验证：`dotnet build` 0 error；ArchTests（88×2）/ ContractTests（135×2）/ UnitTests（1400×2）/ Modules.DocumentLibrary.Tests（94×2）/ Modules.Demo.Tests（27×2）/ 离线 IntegrationTests（293×2，注入口令后）全绿；前端 `check:boundaries`、`typecheck`（三端+共享包）、`lint`（0 error）通过，`test:unit` admin 398 项 + home 103 项通过（1 例 workflow 用例偶发失败，单跑复现通过）。
 

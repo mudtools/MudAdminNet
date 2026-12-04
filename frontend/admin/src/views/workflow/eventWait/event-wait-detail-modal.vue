@@ -71,9 +71,7 @@ const [BasicModal, modalApi] = useVbenModal({
         <pre class="break-all whitespace-pre-wrap">{{ detail.payload }}</pre>
       </DescriptionsItem>
       <DescriptionsItem :span="2" label="最后错误">
-        <pre class="break-all whitespace-pre-wrap">{{
-          detail.lastError
-        }}</pre>
+        <pre class="break-all whitespace-pre-wrap">{{ detail.lastError }}</pre>
       </DescriptionsItem>
     </Descriptions>
   </BasicModal>

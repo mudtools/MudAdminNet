@@ -309,7 +309,12 @@ onBeforeUnmount(() => {
       <div class="space-y-4">
         <div>
           <div class="mb-1 text-sm">续期天数</div>
-          <InputNumber v-model:value="renewDays" :max="365" :min="1" class="w-full" />
+          <InputNumber
+            v-model:value="renewDays"
+            :max="365"
+            :min="1"
+            class="w-full"
+          />
         </div>
         <Checkbox v-model:checked="renewRegenerate">
           同时重新生成分享码（旧链接立即失效）

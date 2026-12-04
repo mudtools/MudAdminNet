@@ -6,7 +6,6 @@ import type {
 
 import { computed, onMounted, ref } from 'vue';
 
-import { useDocumentApi } from '@/api/documents';
 import {
   Button,
   Cell,
@@ -18,6 +17,7 @@ import {
   showToast,
   Tag,
 } from '@/adapters/mobile-ui';
+import { useDocumentApi } from '@/api/documents';
 import ErrorState from '@/components/ErrorState.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { errorMessage } from '@/utils/errors';
@@ -150,7 +150,9 @@ onMounted(async () => {
 <template>
   <div class="flex min-h-0 flex-col">
     <PageHeader back title="我的回收站" />
-    <div class="mx-4 mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700">
+    <div
+      class="mx-4 mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700"
+    >
       {{ policyText }}
     </div>
     <div class="px-4 py-2">
@@ -159,7 +161,11 @@ onMounted(async () => {
       </Button>
     </div>
 
-    <ErrorState v-if="error && items.length === 0" :message="error" @retry="load(true)" />
+    <ErrorState
+      v-if="error && items.length === 0"
+      :message="error"
+      @retry="load(true)"
+    />
     <PullRefresh
       v-else
       class="min-h-0 flex-1 overflow-auto"

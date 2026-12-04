@@ -9,7 +9,7 @@ import {
   flattenCategories,
   uniqueStrings,
 } from '../category-tree';
-import { formatFileSize, documentPreviewHeaderInfo } from '../file-meta';
+import { documentPreviewHeaderInfo, formatFileSize } from '../file-meta';
 import { getShareState, maskShareCode } from '../share';
 
 function category(
@@ -110,9 +110,9 @@ describe('分享状态', () => {
   it('取消优先于过期，其次次数耗尽', () => {
     expect(getShareState(share({ isCancelled: true }))).toBe('Cancelled');
     expect(getShareState(share({ isExpired: true }))).toBe('Expired');
-    expect(
-      getShareState(share({ maxVisit: '1', visitCount: '1' })),
-    ).toBe('LimitReached');
+    expect(getShareState(share({ maxVisit: '1', visitCount: '1' }))).toBe(
+      'LimitReached',
+    );
     expect(getShareState(share())).toBe('Active');
   });
 

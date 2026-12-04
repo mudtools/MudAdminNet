@@ -3,16 +3,16 @@ import type { DocumentRecycleItem } from '@/api/document/model';
 
 import { computed, shallowRef } from 'vue';
 
+import { documentApi } from '@/api/document';
 import { useVbenModal } from '@/components';
 import OfficePreview from '@/components/office-preview/index.vue';
-import { documentApi } from '@/api/document';
 import { downloadFileFromBlob } from '@/utils/download';
 import {
   documentDownloadName,
   documentPreviewHeaderInfo,
 } from '@/views/document/shared';
-import { useDocumentDownload } from '@mud/documents/preview';
 import { DownloadOutlined } from '@antdv-next/icons';
+import { useDocumentDownload } from '@mud/documents/preview';
 import { Button, message, Tooltip } from 'antdv-next';
 
 interface RecyclePreviewPayload {

@@ -536,7 +536,6 @@ public sealed class RenewDocumentShareCommandHandler(
 }
 
 public sealed class AddDocumentFavoriteCommandHandler(
-    IDocumentRepository documents,
     IDocumentFavoriteRepository favorites,
     IDocumentAccessChecker accessChecker,
     ICurrentUser currentUser,
@@ -545,7 +544,7 @@ public sealed class AddDocumentFavoriteCommandHandler(
     public async ValueTask<bool> Handle(AddDocumentFavoriteCommand command, CancellationToken cancellationToken)
     {
         var user = DocumentCommandGuard.RequireUser(currentUser);
-        await documents.GetAsync(command.DocumentId, cancellationToken);
+        // 文档存在性与可见性由 CheckAsync 统一裁决：不可见文档视为不存在，不泄露 IDOR。
         await accessChecker.CheckAsync(user, command.DocumentId, DocumentActions.View, ct: cancellationToken);
         return await favorites.AddAsync(command.DocumentId, user.UserId!.Value,
             timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
@@ -732,8 +731,8 @@ public sealed class ReadDocumentBatchCommandHandler(
                            ?? throw new ServiceException("文件不存在或已被删除");
                 try
                 {
-                    await logs.AddAsync(DocumentAccessLog.Create(id, null, user.UserId, "Download", null, null,
-                        timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
+                    await logs.AddAsync(DocumentAccessLog.Create(id, null, user.UserId, "Download",
+                        command.Ip, command.UserAgent, timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
                     files.Add(file with
                     {
                         FileName = document.GetDownloadFileName(),

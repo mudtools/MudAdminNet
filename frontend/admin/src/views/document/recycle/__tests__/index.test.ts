@@ -4,13 +4,13 @@ import { h } from 'vue';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import RecyclePage from '../index.vue';
+
 const routerPush = vi.hoisted(() => vi.fn());
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: routerPush }),
 }));
-
-import RecyclePage from '../index.vue';
 
 const api = vi.hoisted(() => ({
   documentCategoryTree: vi.fn(),

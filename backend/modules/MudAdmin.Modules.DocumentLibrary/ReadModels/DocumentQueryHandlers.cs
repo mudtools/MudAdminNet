@@ -427,14 +427,15 @@ public sealed class GetDocumentOverviewQueryHandler(
 
 public sealed class GetDocumentByTypeQueryHandler(
     IDocumentAccessChecker accessChecker,
-    ICurrentUser currentUser) : IQueryHandler<GetDocumentByTypeQuery, IReadOnlyList<DocumentTypeReportItemVo>>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IQueryHandler<GetDocumentByTypeQuery, IReadOnlyList<DocumentTypeReportItemVo>>
 {
     public async ValueTask<IReadOnlyList<DocumentTypeReportItemVo>> Handle(GetDocumentByTypeQuery query,
         CancellationToken cancellationToken)
     {
         var user = DocumentReadGuard.RequireUser(currentUser);
         var select = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
-        var range = DocumentReportClock.TryResolveRange(query.Range);
+        var range = DocumentReportClock.TryResolveRange(query.Range, timeProvider.GetUtcNow().UtcDateTime);
         if (range is { } value)
         {
             select = select.Where(a => a.CreateTime >= value.From && a.CreateTime < value.To);
@@ -454,14 +455,15 @@ public sealed class GetDocumentByTypeQueryHandler(
 public sealed class GetDocumentByCategoryQueryHandler(
     IDocumentCategoryRepository categories,
     IDocumentAccessChecker accessChecker,
-    ICurrentUser currentUser) : IQueryHandler<GetDocumentByCategoryQuery, IReadOnlyList<DocumentCategoryReportItemVo>>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IQueryHandler<GetDocumentByCategoryQuery, IReadOnlyList<DocumentCategoryReportItemVo>>
 {
     public async ValueTask<IReadOnlyList<DocumentCategoryReportItemVo>> Handle(GetDocumentByCategoryQuery query,
         CancellationToken cancellationToken)
     {
         var user = DocumentReadGuard.RequireUser(currentUser);
         var select = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
-        var range = DocumentReportClock.TryResolveRange(query.Range);
+        var range = DocumentReportClock.TryResolveRange(query.Range, timeProvider.GetUtcNow().UtcDateTime);
         if (range is { } value)
         {
             select = select.Where(a => a.CreateTime >= value.From && a.CreateTime < value.To);
@@ -762,6 +764,6 @@ internal static class DocumentReportClock
     }
 
     /// <summary>明细报表范围：未传时间时返回 null，表示统计全部。</summary>
-    public static (DateTime From, DateTime To)? TryResolveRange(DocumentReportQuery? query)
-        => query is { BeginTime: null, EndTime: null } ? null : ResolveRange(query, DateTime.UtcNow);
+    public static (DateTime From, DateTime To)? TryResolveRange(DocumentReportQuery? query, DateTime nowUtc)
+        => query is { BeginTime: null, EndTime: null } ? null : ResolveRange(query, nowUtc);
 }

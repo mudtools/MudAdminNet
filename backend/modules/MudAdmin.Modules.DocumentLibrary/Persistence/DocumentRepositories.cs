@@ -360,7 +360,7 @@ public sealed class DocumentAccessLogRepository(IFreeSql fsql) : IDocumentAccess
             .WhereIf(userId is > 0, a => a.UserId == userId)
             .WhereIf(!string.IsNullOrWhiteSpace(action), a => a.Action == action)
             .WhereIf(beginUtc is not null, a => a.CreateTime >= beginUtc)
-            .WhereIf(endUtc is not null, a => a.CreateTime <= endUtc);
+            .WhereIf(endUtc is not null, a => a.CreateTime < endUtc);
         var total = await select.CountAsync(ct);
         var rows = await select.OrderByDescending(a => a.CreateTime).OrderByDescending(a => a.Id)
             .Page(pageNum, pageSize).ToListAsync(ct);

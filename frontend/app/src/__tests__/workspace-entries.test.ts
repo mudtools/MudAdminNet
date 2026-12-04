@@ -94,7 +94,8 @@ describe('APP 首页入口目录', () => {
     expect(isMappedComponent('document/list/index')).toBe(true);
   });
 
-  it('AI 对话（业务域菜单 ai/dialog/index）映射到 /ai 页面', () => {    const entries = mapWorkspaceEntries([
+  it('AI 对话（业务域菜单 ai/dialog/index）映射到 /ai 页面', () => {
+    const entries = mapWorkspaceEntries([
       menu({
         component: 'ai/dialog/index',
         meta: { title: 'AI 对话' },

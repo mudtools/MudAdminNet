@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import type { DocumentCategory, DocumentItem } from '@/api/document/model';
+import type {
+  DocumentCategory,
+  DocumentItem,
+  DocumentPolicy,
+} from '@/api/document/model';
 import type { FormInstance } from 'antdv-next';
 
 import { computed, ref } from 'vue';
 
-import { documentUpdate, documentUpload } from '@/api/document';
+import {
+  documentPolicy,
+  documentTagList,
+  documentUpdate,
+  documentUpload,
+} from '@/api/document';
 import { useVbenModal } from '@/components';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
 import { errorMessage, formatFileSize } from '@/views/document/shared';
@@ -24,6 +33,8 @@ const emit = defineEmits<{ reload: [] }>();
 const editing = ref<DocumentItem | null>(null);
 const categories = ref<DocumentCategory[]>([]);
 const tagOptions = ref<{ label: string; value: string }[]>([]);
+const tagLoading = ref(false);
+const policy = ref<DocumentPolicy>();
 const selectedFile = ref<File | null>(null);
 const fileInputRef = ref<HTMLInputElement>();
 const formInstance = ref<FormInstance>();
@@ -35,10 +46,79 @@ const formData = ref<{ categoryId: string; name: string; tagIds: string[] }>({
 
 const title = computed(() => (editing.value ? '编辑文档' : '上传文档'));
 
+/** 上传控件 accept：白名单为空表示后端仅按内置 MIME 表校验，不做前端预检。 */
+const acceptTypes = computed(() => {
+  const allowed = policy.value?.allowedExtensions ?? [];
+  return allowed.length > 0 ? allowed.join(',') : undefined;
+});
+
 const rules = {
   categoryId: [{ required: true, message: '请选择文档分类' }],
   name: [{ required: true, message: '请输入文档名称' }],
 };
+
+/** 已选项始终合并本地初始选项；搜索结果只覆盖远端部分，避免选中后标签名丢失。 */
+const tagSelectOptions = computed(() => {
+  const merged = new Map(tagOptions.value.map((item) => [item.value, item]));
+  return [...merged.values()];
+});
+
+function mergeTagOptions(tags: { id: number | string; name: string }[]) {
+  const merged = new Map(tagOptions.value.map((item) => [item.value, item]));
+  for (const tag of tags) {
+    merged.set(String(tag.id), { label: tag.name, value: String(tag.id) });
+  }
+  tagOptions.value = [...merged.values()];
+}
+
+async function handleTagSearch(keyword: string) {
+  const trimmed = keyword.trim();
+  if (!trimmed) {
+    return;
+  }
+  tagLoading.value = true;
+  try {
+    const result = await documentTagList({
+      keyword: trimmed,
+      pageNum: 1,
+      pageSize: 50,
+    });
+    mergeTagOptions(result?.rows ?? []);
+  } catch {
+    // 搜索失败保留现有选项，不阻塞编辑。
+  } finally {
+    tagLoading.value = false;
+  }
+}
+
+async function loadPolicy() {
+  try {
+    policy.value = await documentPolicy();
+  } catch {
+    // 策略获取失败不阻塞上传；超限仍由后端校验兜底。
+  }
+}
+
+/** 上传前预检：非法类型/超限在选择阶段即提示，避免整份文件上传后才被服务端拒绝。 */
+function checkUploadPolicy(file: File): boolean {
+  const allowed = policy.value?.allowedExtensions ?? [];
+  const suffix =
+    `.${file.name.includes('.') ? file.name.split('.').pop()! : ''}`.toLowerCase();
+  if (allowed.length > 0 && !allowed.includes(suffix)) {
+    message.error(`不支持该文件类型（${suffix || '无扩展名'}）`);
+    return false;
+  }
+  const maxBytes = Number(policy.value?.maxUploadBytes) || 0;
+  if (maxBytes > 0 && file.size > maxBytes) {
+    message.error(`文件大小超过上限（最大 ${formatFileSize(maxBytes)}）`);
+    return false;
+  }
+  if (file.size <= 0) {
+    message.error('不能上传空文件');
+    return false;
+  }
+  return true;
+}
 
 const [BasicModal, modalApi] = useVbenModal({
   width: 560,
@@ -51,6 +131,11 @@ const [BasicModal, modalApi] = useVbenModal({
     tagOptions.value = data.tagOptions ?? [];
     editing.value = data.record ?? null;
     selectedFile.value = null;
+    // 编辑态回显不依赖首页 100 条：以文档自带标签合并进选项。
+    if (editing.value?.tags?.length) {
+      mergeTagOptions(editing.value.tags);
+    }
+    void loadPolicy();
     formData.value = editing.value
       ? {
           categoryId: String(editing.value.categoryId),
@@ -80,6 +165,11 @@ function handleFileChange(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) {
+    return;
+  }
+  if (!checkUploadPolicy(file)) {
+    input.value = '';
+    selectedFile.value = null;
     return;
   }
   selectedFile.value = file;
@@ -141,6 +231,7 @@ async function handleConfirm() {
         <input
           ref="fileInputRef"
           class="hidden"
+          :accept="acceptTypes"
           type="file"
           @change="handleFileChange"
         />
@@ -164,11 +255,14 @@ async function handleConfirm() {
           v-model:value="formData.tagIds"
           allow-clear
           class="w-full"
+          :filter-option="false"
+          :loading="tagLoading"
           mode="multiple"
-          :options="tagOptions"
+          :options="tagSelectOptions"
           option-filter-prop="label"
-          placeholder="请选择标签"
+          placeholder="请选择标签，可输入关键字搜索"
           show-search
+          @search="handleTagSearch"
         />
       </FormItem>
     </Form>

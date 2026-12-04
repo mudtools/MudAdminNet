@@ -27,12 +27,12 @@ const statusMessage = computed(() => contentRef.value?.statusMessage ?? '');
 
 const alertType = computed(() => {
   switch (status.value) {
+    case 'error': {
+      return 'error' as const;
+    }
     case 'legacy-excel':
     case 'too-large': {
       return 'warning' as const;
-    }
-    case 'error': {
-      return 'error' as const;
     }
     default: {
       return 'info' as const;
@@ -41,9 +41,7 @@ const alertType = computed(() => {
 });
 
 const showAlert = computed(() =>
-  ['error', 'legacy-excel', 'too-large', 'unsupported'].includes(
-    status.value,
-  ),
+  ['error', 'legacy-excel', 'too-large', 'unsupported'].includes(status.value),
 );
 
 function retry() {
