@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
@@ -301,11 +302,12 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
             .Returns(new StoredFileContent("原文"u8.ToArray(), "text/plain", "测试.txt"));
 
         var page = await new GetAiKnowledgePageQueryHandler(_fsql, models, knowledgeStore,
-                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser))
+                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), Substitute.For<ISystemDirectory>())
             .Handle(new GetAiKnowledgePageQuery(new PageQuery { PageNum = 1, PageSize = 10 },
                 null, null, null), default);
         var detail = await new GetAiKnowledgeQueryHandler(_fsql, models, knowledgeStore,
-                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser)).Handle(new GetAiKnowledgeQuery(hidden.Id), default);
+                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), Substitute.For<ISystemDirectory>())
+            .Handle(new GetAiKnowledgeQuery(hidden.Id), default);
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository,
                 AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser))
             .Handle(new GetAiKnowledgeDocumentsQuery(hidden.Id), default);

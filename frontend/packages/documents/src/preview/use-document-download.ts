@@ -1,13 +1,15 @@
 import type { MaybeRefOrGetter } from 'vue';
 
-import { computed, ref, toValue } from 'vue';
-
 import type { DocumentApi } from '../api/index.js';
+
+import { computed, ref, toValue } from 'vue';
 
 export interface UseDocumentDownloadOptions {
   api: Pick<
     DocumentApi,
-    'documentDownload' | 'documentPublicShareContent' | 'documentRecycleDownload'
+    | 'documentDownload'
+    | 'documentPublicShareContent'
+    | 'documentRecycleDownload'
   >;
   documentId?: MaybeRefOrGetter<null | string | undefined>;
   fileName?: MaybeRefOrGetter<string | undefined>;

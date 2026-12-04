@@ -607,7 +607,8 @@ public sealed partial class MafAiChatClient(
         {
             // 运行期知识不可用（停用、模型下线、向量服务抖动）按无命中降级，避免击穿整条对话；
             // 发布体检负责把这类问题提前暴露，运行期只做可观测的降级。
-            Log.LogKnowledgeRetrievalFailed(_logger, ex, agent.AgentId, agent.AgentVersionId);
+            Log.LogKnowledgeRetrievalFailed(_logger, ex, agent.AgentId, agent.AgentVersionId,
+                string.Join(",", agent.KnowledgeIds));
             return BuildNoHitResult(recall);
         }
 
@@ -948,9 +949,9 @@ public sealed partial class MafAiChatClient(
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 会话 {SessionId} 上下文摘要缓存写入失败（下轮将重新生成）")]
         public static partial void LogSummarySaveFailed(ILogger logger, Exception exception, string sessionId);
 
-        [LoggerMessage(Level = LogLevel.Error, Message = "AI 知识检索失败（agentId={AgentId}, versionId={VersionId}）")]
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 知识检索失败，已按无命中降级（agentId={AgentId}, versionId={VersionId}, knowledgeIds={KnowledgeIds}）")]
         public static partial void LogKnowledgeRetrievalFailed(ILogger logger, Exception exception,
-            long agentId, long versionId);
+            long agentId, long versionId, string knowledgeIds);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 知识检索模块未启用（agentId={AgentId}, versionId={VersionId}）")]
         public static partial void LogKnowledgeRetrievalUnavailable(ILogger logger, long agentId, long versionId);

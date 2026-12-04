@@ -49,7 +49,8 @@ export function useToolbarOverflow(containerRef: Ref<HTMLElement | undefined>) {
       const moreWidth = 96;
       const widths = items.map((item) => item.offsetWidth);
       const total =
-        widths.reduce((sum, width) => sum + width, 0) + gap * (items.length - 1);
+        widths.reduce((sum, width) => sum + width, 0) +
+        gap * (items.length - 1);
       if (total <= container.clientWidth) {
         return;
       }

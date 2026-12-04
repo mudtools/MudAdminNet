@@ -5,8 +5,8 @@ import type {
   DocumentTrendItem,
   DocumentTypeReportItem,
 } from '@/api/document/model';
-import type { EChartsOption } from 'echarts';
 import type { Dayjs } from 'dayjs';
+import type { EChartsOption } from 'echarts';
 
 import { computed, h, onMounted, ref } from 'vue';
 
@@ -243,9 +243,7 @@ async function load() {
   }
 }
 
-async function exportReport(
-  kind: 'category' | 'type',
-) {
+async function exportReport(kind: 'category' | 'type') {
   try {
     const blob =
       kind === 'type'
@@ -307,11 +305,7 @@ onMounted(load);
         </div>
 
         <Spin :spinning="loading">
-          <Card
-            :body-style="{ padding: '16px' }"
-            class="mb-4"
-            title="访问趋势"
-          >
+          <Card :body-style="{ padding: '16px' }" class="mb-4" title="访问趋势">
             <Empty
               v-if="!loading && trend.length === 0"
               description="暂无趋势数据"
@@ -320,10 +314,7 @@ onMounted(load);
           </Card>
           <div class="mb-2 flex justify-end gap-2">
             <Space>
-              <Button
-                :icon="h(DownloadOutlined)"
-                @click="exportReport('type')"
-              >
+              <Button :icon="h(DownloadOutlined)" @click="exportReport('type')">
                 导出类型统计
               </Button>
               <Button

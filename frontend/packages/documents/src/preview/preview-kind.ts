@@ -4,13 +4,7 @@ import {
 } from '@mud/foundation/document';
 
 export type DocumentPreviewKind =
-  | 'docx'
-  | 'excel'
-  | 'legacy-excel'
-  | 'pdf'
-  | 'pptx'
-  | 'text'
-  | 'unsupported';
+  'docx' | 'excel' | 'legacy-excel' | 'pdf' | 'pptx' | 'text' | 'unsupported';
 
 /** 归一化文件后缀：`markdown` 统一按 `md` 处理。 */
 export function normalizeDocumentSuffix(

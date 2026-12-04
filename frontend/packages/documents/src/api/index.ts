@@ -1,4 +1,3 @@
-import type { AlovaInstanceType } from '@mud/contracts/http';
 import type {
   DocumentAccessLogItem,
   DocumentAccessLogQuery,
@@ -37,6 +36,7 @@ import type {
   DocumentUpdatePayload,
   DocumentUploadPayload,
 } from '@mud/contracts/document';
+import type { AlovaInstanceType } from '@mud/contracts/http';
 
 import { ContentTypeEnum } from '@mud/contracts/http';
 
@@ -138,10 +138,7 @@ export function createDocumentApi(http: AlovaInstanceType) {
       return http.post<string>(`${Api.root}/category`, payload);
     },
 
-    documentCategoryUpdate(
-      id: string,
-      payload: DocumentCategoryUpdatePayload,
-    ) {
+    documentCategoryUpdate(id: string, payload: DocumentCategoryUpdatePayload) {
       return http.put<void>(`${Api.root}/category/${id}`, payload);
     },
 
@@ -172,9 +169,7 @@ export function createDocumentApi(http: AlovaInstanceType) {
     },
 
     documentRecyclePolicy() {
-      return http.get<DocumentRecyclePolicy>(
-        `${Api.root}/recycle/policy`,
-      );
+      return http.get<DocumentRecyclePolicy>(`${Api.root}/recycle/policy`);
     },
 
     documentRecycleClear() {
@@ -289,24 +284,19 @@ export function createDocumentApi(http: AlovaInstanceType) {
       id: string,
       payload: DocumentKnowledgeImportPayload,
     ) {
-      return http.post<string>(
-        `${Api.root}/${id}/knowledge-import`,
-        payload,
-      );
+      return http.post<string>(`${Api.root}/${id}/knowledge-import`, payload);
     },
 
     documentReportOverview(params?: DocumentReportQuery) {
-      return http.get<DocumentReportOverview>(
-        `${Api.root}/report/overview`,
-        { params },
-      );
+      return http.get<DocumentReportOverview>(`${Api.root}/report/overview`, {
+        params,
+      });
     },
 
     documentReportByType(params?: DocumentReportQuery) {
-      return http.get<DocumentTypeReportItem[]>(
-        `${Api.root}/report/by-type`,
-        { params },
-      );
+      return http.get<DocumentTypeReportItem[]>(`${Api.root}/report/by-type`, {
+        params,
+      });
     },
 
     documentReportByCategory(params?: DocumentReportQuery) {
@@ -317,24 +307,23 @@ export function createDocumentApi(http: AlovaInstanceType) {
     },
 
     documentReportTrend(params?: DocumentReportQuery) {
-      return http.get<DocumentTrendItem[]>(
-        `${Api.root}/report/trend`,
-        { params },
-      );
+      return http.get<DocumentTrendItem[]>(`${Api.root}/report/trend`, {
+        params,
+      });
     },
 
     documentReportByTypeExport(params?: DocumentReportQuery) {
-      return http.get<Blob>(
-        `${Api.root}/report/by-type/export`,
-        { ...exportRequestConfig, params },
-      );
+      return http.get<Blob>(`${Api.root}/report/by-type/export`, {
+        ...exportRequestConfig,
+        params,
+      });
     },
 
     documentReportByCategoryExport(params?: DocumentReportQuery) {
-      return http.get<Blob>(
-        `${Api.root}/report/by-category/export`,
-        { ...exportRequestConfig, params },
-      );
+      return http.get<Blob>(`${Api.root}/report/by-category/export`, {
+        ...exportRequestConfig,
+        params,
+      });
     },
 
     documentAccessLogList(params?: DocumentAccessLogQuery) {

@@ -11,6 +11,12 @@ export const columns: VxeGridProps['columns'] = [
     slots: { default: 'name' },
   },
   {
+    title: '所有者',
+    field: 'ownerName',
+    width: 130,
+    slots: { default: 'owner' },
+  },
+  {
     title: 'Embedding 模型',
     field: 'embeddingModelName',
     minWidth: 200,

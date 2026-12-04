@@ -52,8 +52,7 @@ const previewKind = computed(() =>
 
 const supported = computed(
   () =>
-    previewKind.value !== 'unsupported' &&
-    previewKind.value !== 'legacy-excel',
+    previewKind.value !== 'unsupported' && previewKind.value !== 'legacy-excel',
 );
 const tooLarge = computed(() => isDocumentPreviewTooLarge(props.fileSize));
 const enabled = computed(() => supported.value && !tooLarge.value);
@@ -81,7 +80,12 @@ const renderer = computed<Component | undefined>(() => {
   }
 });
 
-const { error: blobError, load, loading, objectUrl } = useDocumentBlob({
+const {
+  error: blobError,
+  load,
+  loading,
+  objectUrl,
+} = useDocumentBlob({
   api: props.api,
   documentId: () => props.documentId,
   enabled,
@@ -111,17 +115,17 @@ const status = computed(() => {
 
 const statusMessage = computed(() => {
   switch (status.value) {
+    case 'error': {
+      return blobError.value || renderError.value;
+    }
     case 'legacy-excel': {
       return '暂不支持在线预览 .xls 文件，请转换为 .xlsx 后重试，或下载后查看。';
-    }
-    case 'unsupported': {
-      return '暂不支持在线预览，请下载后查看。';
     }
     case 'too-large': {
       return '文件超过 50 MiB 预览阈值，请下载后查看。';
     }
-    case 'error': {
-      return blobError.value || renderError.value;
+    case 'unsupported': {
+      return '暂不支持在线预览，请下载后查看。';
     }
     default: {
       return '';

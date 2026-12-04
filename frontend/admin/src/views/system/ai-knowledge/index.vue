@@ -16,7 +16,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { PlusOutlined } from '@antdv-next/icons';
+import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
 import {
   Button,
   message,
@@ -183,6 +183,13 @@ async function handleRemove(record: AiKnowledge) {
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
               <div class="text-[16px] font-medium">知识库</div>
+              <Button
+                :icon="h(ReloadOutlined)"
+                class="ml-2"
+                @click="() => query()"
+              >
+                刷新状态
+              </Button>
             </template>
             <template #name="{ row }">
               <div class="font-medium">{{ row.name }}</div>
@@ -192,6 +199,15 @@ async function handleRemove(record: AiKnowledge) {
                 :title="row.description"
               >
                 {{ row.description }}
+              </div>
+            </template>
+            <template #owner="{ row }">
+              <div>{{ row.ownerName || '—' }}</div>
+              <div
+                v-if="row.deptName"
+                class="text-muted-foreground truncate text-xs"
+              >
+                {{ row.deptName }}
               </div>
             </template>
             <template #model="{ row }">

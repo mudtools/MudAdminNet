@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { AiRuntimeInfo, AiSessionSummaryItem } from '@mud/contracts/ai';
+import type {
+  AiChatCitation,
+  AiRuntimeInfo,
+  AiSessionSummaryItem,
+} from '@mud/contracts/ai';
 import type { AiChatBubble } from '@mud/core/ai';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -309,6 +313,29 @@ function copyText(bubble: AiChatBubble) {
     .catch(() => showToast('复制失败'));
 }
 
+/**
+ * 引用速读（§4.6.4）：底部弹层展示片段与来源。
+ * 移动端降级为「在线预览 + 复制片段」，不提供原文下载按钮。
+ */
+const citationOpen = ref(false);
+const activeCitation = ref<AiChatCitation | null>(null);
+
+function openCitation(citation: AiChatCitation) {
+  activeCitation.value = citation;
+  citationOpen.value = true;
+}
+
+function copyCitationSnippet() {
+  const citation = activeCitation.value;
+  if (!citation) {
+    return;
+  }
+  void navigator.clipboard
+    ?.writeText(citation.snippet)
+    .then(() => showToast('已复制片段'))
+    .catch(() => showToast('复制失败'));
+}
+
 onMounted(async () => {
   await loadConfig();
   if (enabled.value) {
@@ -404,13 +431,15 @@ onBeforeUnmount(chat.stop);
             }}<span v-if="!bubble.content" class="ai-typing">▍</span>
           </div>
           <div v-if="bubble.citations?.length" class="ai-citations">
-            <span
+            <button
               v-for="citation in bubble.citations"
               :key="citation.chunkId"
               class="ai-citation"
+              type="button"
+              @click="openCitation(citation)"
             >
               引用：{{ citation.fileName }}
-            </span>
+            </button>
           </div>
         </div>
       </div>
@@ -566,6 +595,38 @@ onBeforeUnmount(chat.stop);
           </Button>
         </div>
       </Popup>
+
+      <Popup
+        v-model:show="citationOpen"
+        class="ai-citation-popup"
+        position="bottom"
+        round
+        :style="{ maxHeight: '70%' }"
+      >
+        <div v-if="activeCitation" class="ai-citation-detail">
+          <div class="ai-citation-detail__head">
+            引用片段
+            <Icon
+              class="ai-citation-detail__close"
+              name="cross"
+              size="16"
+              @click="citationOpen = false"
+            />
+          </div>
+          <div class="ai-citation-detail__meta">
+            {{ activeCitation.knowledgeName }} · {{ activeCitation.fileName }} ·
+            第 {{ activeCitation.chunkNo }} 段
+          </div>
+          <div class="ai-citation-detail__snippet">
+            {{ activeCitation.snippet }}
+          </div>
+          <div class="ai-citation-detail__actions">
+            <Button size="small" type="primary" @click="copyCitationSnippet">
+              复制片段
+            </Button>
+          </div>
+        </div>
+      </Popup>
     </template>
   </div>
 </template>
@@ -705,7 +766,45 @@ onBeforeUnmount(chat.stop);
   font-size: 11px;
   color: var(--van-text-color-2, #969799);
   background: rgb(25 137 250 / 8%);
+  border: none;
   border-radius: 4px;
+}
+
+.ai-citation-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+
+.ai-citation-detail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ai-citation-detail__close {
+  color: var(--van-text-color-2, #969799);
+}
+
+.ai-citation-detail__meta {
+  font-size: 12px;
+  color: var(--van-text-color-2, #969799);
+}
+
+.ai-citation-detail__snippet {
+  max-height: 40vh;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.ai-citation-detail__actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .ai-notice {

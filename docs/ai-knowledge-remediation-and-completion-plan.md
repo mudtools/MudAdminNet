@@ -324,21 +324,21 @@ Task<IReadOnlyList<AiKnowledgeHealth>> GetHealthAsync(
 
 新增端点：
 
-- `POST /ai/knowledge/retrieval-preview`
+- `POST /ai/knowledge/preview`（落地命名，原计划 `retrieval-preview`；OpenAPI 基线按 `preview` 刷）
 - 权限：`ai:knowledge:read` + ReadBit
 - 请求：
 
 ```json
 {
   "knowledgeIds": [1, 2],
-  "question": "试用期规定是什么？",
+  "query": "试用期规定是什么？",
   "topK": 5,
   "threshold": 0.2,
   "rerankModelKey": null
 }
 ```
 
-- 响应：候选分段列表，每项包含 `knowledgeId / knowledgeName / documentId / fileName / chunkId / chunkNo / content / fusedScore / rerankScore / sources / passedThreshold`。
+- 响应：候选分段列表（`items`）+ 总耗时（`elapsedMilliseconds`），每项包含 `knowledgeId / knowledgeName / documentId / fileName / chunkId / chunkNo / snippet / score`；`score` 为 RRF 融合分（启用 Rerank 时为重排后的分数）。
 - 行为：只做向量 + 关键词 + RRF + 可选重排，不调用大模型、不写会话、不产生引用、不写用量。
 - 上限：`question` ≤ 2000 字符，`topK` 1–50，候选总数 ≤ 100。
 
@@ -418,25 +418,25 @@ Task<IReadOnlyList<AiKnowledgeHealth>> GetHealthAsync(
 
 #### 4.6.2 后端开放
 
-新增 `AiKnowledgeConsumerController`（模块内）：
+新增 `AiKnowledgeCatalogController`（模块内）：
 
 | 方法 | 路径 | ClientAccess | 权限 | 说明 |
 | --- | --- | --- | --- | --- |
-| GET | `/ai/knowledge/available` | `admin,biz` / `pc,app` | `ai:knowledge:apply` | 当前用户可见知识库（只读投影） |
-| GET | `/ai/knowledge/{id}/catalog` | `admin,biz` / `pc,app` | `ai:knowledge:apply` | 知识库文档目录（不含 OSS/治理字段） |
+| GET | `/ai/knowledge/catalog` | `admin,biz` / `pc,app` | `ai:knowledge:apply` | 当前用户可见知识库（只读投影） |
+| GET | `/ai/knowledge/catalog/{id}` | `admin,biz` / `pc,app` | `ai:knowledge:apply` | 知识库详情（不含 OSS/治理字段） |
+| GET | `/ai/knowledge/catalog/{id}/documents` | `admin,biz` / `pc,app` | `ai:knowledge:apply` | 知识库文档目录（独立 `AiKnowledgeCatalogDocumentVo`，不返回 OssId/OwnerId/LastError/VectorSyncError/LeaseUntil 等内部字段） |
 | GET | `/ai/knowledge/{id}/documents/{documentId}/content` | `admin,biz` / `pc,app` | `ai:knowledge:read` | 原文下载，沿用现有端点并补 ClientAccess |
 
 实现要求：
 
 - 只读查询走 `QueryBit` 可见性；
 - 原文下载走 `ReadBit`；
-- `available` 不返回 `OwnerId / EmbeddingModelKey / IsReferenced / 授权` 等治理字段；
-- `catalog` 不返回 `OssId / LastError / VectorSyncError` 等内部字段。
+- 目录与文档端点使用独立只读 VO，不返回 `OwnerId / EmbeddingModelKey / 授权 / OssId / LastError / VectorSyncError / LeaseUntil / Attempts / IndexGeneration` 等治理与内部字段；
 
 客户端路径：
 
-- `InstallSeedData` 增加 `AiKnowledgeAccessPath`：
-  `/ai/knowledge/available,/ai/knowledge/*/catalog,/ai/knowledge/*/documents/*/content`
+- `InstallSeedData` 定义 `AiKnowledgeAccessPath`：
+  `/ai/knowledge/catalog,/ai/knowledge/catalog/**,/ai/knowledge/*/documents/*/content`
 - 并入 `BizAccessPath` 与 `AppAccessPath`；
 - 现有 `AiKnowledgeController` 仍保持 admin/pc 默认，治理接口不向业务端开放。
 
@@ -549,9 +549,10 @@ canDownloadCitation?(): boolean;
 | DELETE | `/ai/knowledge/{id}` | admin | `ai:knowledge:remove` | 草稿/已发布引用阻断；归档引用保留 |
 | PUT | `/ai/knowledge` | admin | `ai:knowledge:edit` | 换模型仅已发布引用阻断；名称唯一校验 |
 | GET | `/ai/knowledge/limits` | admin | `ai:knowledge:list` | 新增：上传大小与扩展名限制 |
-| POST | `/ai/knowledge/retrieval-preview` | admin | `ai:knowledge:read` | 新增：召回测试 |
-| GET | `/ai/knowledge/available` | admin/biz/app | `ai:knowledge:apply` | 新增：业务端只读列表 |
-| GET | `/ai/knowledge/{id}/catalog` | admin/biz/app | `ai:knowledge:apply` | 新增：业务端文档目录 |
+| POST | `/ai/knowledge/preview` | admin | `ai:knowledge:read` | 新增：召回测试 |
+| GET | `/ai/knowledge/catalog` | admin/biz/app | `ai:knowledge:apply` | 新增：业务端只读列表 |
+| GET | `/ai/knowledge/catalog/{id}` | admin/biz/app | `ai:knowledge:apply` | 新增：业务端知识库详情 |
+| GET | `/ai/knowledge/catalog/{id}/documents` | admin/biz/app | `ai:knowledge:apply` | 新增：业务端文档目录 |
 | GET | `/ai/knowledge/{id}/documents/{documentId}/content` | admin/biz/app | `ai:knowledge:read` | 补 `[ClientAccess("admin,biz","pc,app")]` |
 | GET | `/ai/agent/{id}/publish-check` | admin | `ai:agent:query` | 新增：发布体检 |
 | — | `AiAgentKnowledgeConfig` | — | — | 删除 `recall`，增加 `recallEnabled / strictNoHit` |
@@ -637,6 +638,8 @@ canDownloadCitation?(): boolean;
 | M2 融合 | 已完成 | 绑定守卫接入草稿/发布/回滚；发布体检端点 + 共享校验器；召回测试复用检索管线；引用跳转 |
 | M3 消费 | 已完成 | `ai/knowledge/catalog` 只读 API、业务 PC 页、APP 页、三端引用下载 |
 | M4 体验 | 已完成 | 失败/同步计数、名称唯一、OSS 清理、上传限制、远程搜索、抽屉切换刷新 |
+
+落地偏差（2026-12-04 验收修订）：召回测试端点命名 `preview`（非 `retrieval-preview`）、业务端只读列表 `catalog`（非 `available`）、`AiKnowledgeAccessPath` 并入 Biz/App 客户端放行清单、上传链路补扩展名后端校验、发布体检 Embedding 停用/维度缺失升为 Blocking、移动端引用降级为「预览 + 复制片段」。
 | 文档中心导入 | 不实施 | 既有「文档中心 → 导入知识库」入口已覆盖，不重复建设 |
 
 ### 7.2 门禁命令

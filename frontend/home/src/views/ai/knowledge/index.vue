@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiKnowledgeCatalogDocument } from '@mud/contracts/ai';
+
 import { computed } from 'vue';
 
 import { runtime } from '@/runtime';
@@ -17,18 +19,15 @@ const canRead = computed(() =>
   accessStore.accessCodes.includes('ai:knowledge:read'),
 );
 
-async function downloadDocument(
-  knowledgeId: number | string,
-  documentId: number | string,
-) {
+async function downloadDocument(doc: AiKnowledgeCatalogDocument) {
   const blob = await runtime.http.get<Blob>(
-    aiKnowledgeContentPath(knowledgeId, documentId),
+    aiKnowledgeContentPath(doc.knowledgeId, doc.id),
     { isTransformResponse: false, responseType: 'blob' },
   );
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = '知识文档';
+  link.download = doc.fileName;
   link.click();
   URL.revokeObjectURL(url);
 }

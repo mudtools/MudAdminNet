@@ -13,13 +13,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 
 import { documentApi } from '@/api/document';
 import {
-  DEFAULT_BATCH_OPERATION_MAX_COUNT,
-  documentStatusTag,
-  flattenCategories,
-  formatFileSize,
-} from '@mud/foundation/document';
-import { Page } from '@mud/ui/business';
-import {
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
@@ -30,6 +23,13 @@ import {
   StarOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
+import {
+  DEFAULT_BATCH_OPERATION_MAX_COUNT,
+  documentStatusTag,
+  flattenCategories,
+  formatFileSize,
+} from '@mud/foundation/document';
+import { Page } from '@mud/ui/business';
 import {
   Button,
   Empty,
@@ -317,7 +317,8 @@ function formatTime(value?: null | string) {
 }
 
 const batchLimit = computed(
-  () => policy.value?.batchOperationMaxCount ?? DEFAULT_BATCH_OPERATION_MAX_COUNT,
+  () =>
+    policy.value?.batchOperationMaxCount ?? DEFAULT_BATCH_OPERATION_MAX_COUNT,
 );
 
 onMounted(async () => {
@@ -407,18 +408,20 @@ defineExpose({ batchLimit, load });
       size="middle"
       @change="
         (pagination) =>
-          handlePageChange(
-            pagination.current ?? 1,
-            pagination.pageSize ?? 10,
-          )
+          handlePageChange(pagination.current ?? 1, pagination.pageSize ?? 10)
       "
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'name'">
           <div class="flex min-w-0 items-center gap-2">
-            <Tag>{{ (record as DocumentItem).fileSuffix?.toUpperCase() || 'FILE' }}</Tag>
+            <Tag>{{
+              (record as DocumentItem).fileSuffix?.toUpperCase() || 'FILE'
+            }}</Tag>
             <div class="min-w-0">
-              <div class="truncate font-medium" :title="(record as DocumentItem).name">
+              <div
+                class="truncate font-medium"
+                :title="(record as DocumentItem).name"
+              >
                 {{ (record as DocumentItem).name }}
               </div>
               <div class="text-xs text-gray-500">
@@ -461,13 +464,18 @@ defineExpose({ batchLimit, load });
                 <template #icon><ShareAltOutlined /></template>
               </Button>
             </Tooltip>
-            <Tooltip v-if="can(record as DocumentItem, 'edit')" title="编辑名称">
+            <Tooltip
+              v-if="can(record as DocumentItem, 'edit')"
+              title="编辑名称"
+            >
               <Button type="link" @click="openEdit(record as DocumentItem)">
                 <template #icon><EditOutlined /></template>
               </Button>
             </Tooltip>
             <Tooltip
-              :title="(record as DocumentItem).favorite ? '取消收藏' : '加入收藏'"
+              :title="
+                (record as DocumentItem).favorite ? '取消收藏' : '加入收藏'
+              "
             >
               <Button
                 data-testid="favorite-toggle"

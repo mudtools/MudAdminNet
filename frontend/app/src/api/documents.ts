@@ -1,6 +1,5 @@
-import { createDocumentApi } from '@mud/documents/api';
-
 import { useRuntime } from '@/utils/inject';
+import { createDocumentApi } from '@mud/documents/api';
 
 /**
  * 移动端文档 API：runtime 由组合根注入，不能在模块加载期读取。

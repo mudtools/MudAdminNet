@@ -8,14 +8,14 @@ import type { TableColumnsType } from 'antdv-next';
 import { computed, onMounted, ref } from 'vue';
 
 import { documentApi } from '@/api/document';
-import { formatFileSize } from '@mud/foundation/document';
-import { Page } from '@mud/ui/business';
 import {
   ClearOutlined,
   DeleteOutlined,
   ReloadOutlined,
   UndoOutlined,
 } from '@antdv-next/icons';
+import { formatFileSize } from '@mud/foundation/document';
+import { Page } from '@mud/ui/business';
 import {
   Button,
   Empty,
@@ -44,7 +44,12 @@ const retentionDays = computed(() => policy.value?.recycleRetentionDays ?? 0);
 const columns: TableColumnsType<DocumentRecycleItem> = [
   { dataIndex: 'name', key: 'name', title: '文档', width: 340 },
   { dataIndex: 'fileSize', key: 'fileSize', title: '大小', width: 110 },
-  { dataIndex: 'deletedTime', key: 'deletedTime', title: '删除时间', width: 170 },
+  {
+    dataIndex: 'deletedTime',
+    key: 'deletedTime',
+    title: '删除时间',
+    width: 170,
+  },
   { key: 'remaining', title: '剩余保留', width: 110 },
   { key: 'actions', title: '操作', width: 140 },
 ];
@@ -119,9 +124,7 @@ function purge(record: DocumentRecycleItem) {
         message.success('文档已彻底删除');
         await load();
       } catch (error) {
-        message.error(
-          error instanceof Error ? error.message : '彻底删除失败',
-        );
+        message.error(error instanceof Error ? error.message : '彻底删除失败');
       }
     },
     title: '彻底删除',
@@ -139,7 +142,9 @@ function clearAll() {
         pageNum.value = 1;
         await load();
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '清空回收站失败');
+        message.error(
+          error instanceof Error ? error.message : '清空回收站失败',
+        );
       }
     },
     title: '清空回收站',
@@ -159,7 +164,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page description="已删除的文档会保留一段时间，可在此恢复或彻底删除。" title="我的回收站">
+  <Page
+    description="已删除的文档会保留一段时间，可在此恢复或彻底删除。"
+    title="我的回收站"
+  >
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <Input
         v-model:value="keyword"
@@ -179,7 +187,9 @@ onMounted(async () => {
       </Button>
     </div>
 
-    <div class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+    <div
+      class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-700"
+    >
       {{ policyText }}
     </div>
 
@@ -198,18 +208,21 @@ onMounted(async () => {
       size="middle"
       @change="
         (pagination) =>
-          handlePageChange(
-            pagination.current ?? 1,
-            pagination.pageSize ?? 10,
-          )
+          handlePageChange(pagination.current ?? 1, pagination.pageSize ?? 10)
       "
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'name'">
           <div class="flex min-w-0 items-center gap-2">
-            <Tag>{{ (record as DocumentRecycleItem).fileSuffix?.toUpperCase() || 'FILE' }}</Tag>
+            <Tag>{{
+              (record as DocumentRecycleItem).fileSuffix?.toUpperCase() ||
+              'FILE'
+            }}</Tag>
             <div class="min-w-0">
-              <div class="truncate font-medium" :title="(record as DocumentRecycleItem).name">
+              <div
+                class="truncate font-medium"
+                :title="(record as DocumentRecycleItem).name"
+              >
                 {{ (record as DocumentRecycleItem).name }}
               </div>
               <div class="text-xs text-gray-500">
@@ -222,7 +235,11 @@ onMounted(async () => {
           {{ formatFileSize((record as DocumentRecycleItem).fileSize) }}
         </template>
         <template v-else-if="column.key === 'deletedTime'">
-          {{ dayjs((record as DocumentRecycleItem).deletedTime).format('YYYY-MM-DD HH:mm') }}
+          {{
+            dayjs((record as DocumentRecycleItem).deletedTime).format(
+              'YYYY-MM-DD HH:mm',
+            )
+          }}
         </template>
         <template v-else-if="column.key === 'remaining'">
           {{ remainingDays(record as DocumentRecycleItem) }}

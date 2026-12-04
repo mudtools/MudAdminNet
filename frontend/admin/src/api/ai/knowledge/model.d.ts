@@ -32,6 +32,8 @@ export interface AiKnowledge {
   /** 0 启用，1 停用 */
   status: '0' | '1';
   ownerId: AiChatId;
+  ownerName?: null | string;
+  deptName?: null | string;
   documentCount: number;
   readyDocumentCount: number;
   failedDocumentCount: number;

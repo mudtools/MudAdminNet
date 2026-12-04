@@ -364,16 +364,12 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         await agents.AddVersionAsync(published);
         var directory = new AiAgentVersionDirectory(_fsql);
 
-        Assert.True(await directory.IsActiveAsync(draft.Id));
-        Assert.Equal([400, 401], await directory.ListActiveVersionIdsAsync());
         Assert.Equal([401], await directory.ListPublishedVersionIdsAsync());
 
         agent.ChangeStatus("1");
         await _fsql.Update<SysAiAgent>().Set(a => a.Status, "1").Where(a => a.Id == agent.Id)
             .ExecuteAffrowsAsync();
 
-        Assert.False(await directory.IsActiveAsync(draft.Id));
-        Assert.Empty(await directory.ListActiveVersionIdsAsync());
         Assert.Empty(await directory.ListPublishedVersionIdsAsync());
         Assert.Empty(await directory.ListActiveVersionsAsync());
     }

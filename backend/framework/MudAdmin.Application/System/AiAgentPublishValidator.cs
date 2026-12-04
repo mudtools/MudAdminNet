@@ -104,29 +104,29 @@ public sealed class AiAgentPublishValidator(
             issues.Add(Blocking("knowledge_forbidden", ex.Message));
         }
 
-        var unavailable = await knowledgeCatalog.FindUnavailableAsync(knowledgeIds, ct);
-        if (unavailable.Count > 0)
-        {
-            issues.Add(Blocking("knowledge_unavailable",
-                $"知识库不存在或已停用：{string.Join("、", unavailable)}"));
-        }
-
         var health = await knowledgeCatalog.GetHealthAsync(knowledgeIds, ct);
         foreach (var item in health)
         {
             if (!item.Exists || !item.Enabled)
             {
+                issues.Add(Blocking("knowledge_unavailable",
+                    $"知识库不存在或已停用：#{item.KnowledgeId} {item.Name}"));
                 continue;
             }
             if (!item.EmbeddingModelEnabled)
             {
-                issues.Add(Warning("knowledge_embedding_disabled",
+                issues.Add(Blocking("knowledge_embedding_disabled",
                     $"知识库「{item.Name}」的 Embedding 模型已停用，运行期将无法召回"));
             }
             else if (item.EmbeddingDimension <= 0)
             {
-                issues.Add(Warning("knowledge_embedding_dimension",
-                    $"知识库「{item.Name}」的 Embedding 模型未声明维度，可能影响向量检索"));
+                issues.Add(Blocking("knowledge_embedding_dimension",
+                    $"知识库「{item.Name}」的 Embedding 模型未声明维度，运行期无法向量检索"));
+            }
+            if (item.ReadyDocumentCount == 0)
+            {
+                issues.Add(Warning("knowledge_documents_empty",
+                    $"知识库「{item.Name}」当前无可召回文档"));
             }
             if (item.FailedDocumentCount > 0)
             {

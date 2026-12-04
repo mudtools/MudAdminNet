@@ -28,6 +28,7 @@ const comparing = ref(false);
 const rows = ref<AiAgentVersion[]>([]);
 const agentId = ref<ID>();
 const agentName = ref('');
+const highlightVersionId = ref<string>();
 const snapshotTitle = ref('');
 const snapshot = ref<Record<string, unknown>>();
 const baseVersionId = ref<ID>();
@@ -101,6 +102,10 @@ function resetInspection() {
   snapshot.value = undefined;
   snapshotTitle.value = '';
   comparison.value = undefined;
+}
+
+function rowClassName(record: AiAgentVersion) {
+  return String(record.id) === highlightVersionId.value ? 'bg-yellow-50' : '';
 }
 
 watch([baseVersionId, targetVersionId], resetInspection);
@@ -223,12 +228,19 @@ const [BasicModal, modalApi] = useVbenModal({
     if (!isOpen) {
       return null;
     }
-    const { agentId: id, name } = modalApi.getData() as {
+    const {
+      agentId: id,
+      name,
+      versionId,
+    } = modalApi.getData() as {
       agentId?: ID;
       name?: string;
+      versionId?: ID;
     };
     agentId.value = id;
     agentName.value = name ?? '';
+    highlightVersionId.value =
+      versionId != null ? String(versionId) : undefined;
     baseVersionId.value = undefined;
     targetVersionId.value = undefined;
     rows.value = [];
@@ -239,6 +251,13 @@ const [BasicModal, modalApi] = useVbenModal({
     loading.value = true;
     try {
       await refreshVersions();
+      // 从知识库引用跳转而来：定位到指定版本并展开其只读快照
+      const located = rows.value.find(
+        (row) => String(row.id) === highlightVersionId.value,
+      );
+      if (located) {
+        await handleView(located);
+      }
     } finally {
       loading.value = false;
     }
@@ -292,6 +311,7 @@ const [BasicModal, modalApi] = useVbenModal({
           :columns="columns"
           :data-source="rows"
           :pagination="false"
+          :row-class-name="rowClassName"
           row-key="id"
           bordered
           size="small"

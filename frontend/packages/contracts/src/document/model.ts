@@ -273,8 +273,7 @@ export interface DocumentPublicResolvePayload {
   password?: null | string;
 }
 
-export interface DocumentPublicContentPayload
-  extends DocumentPublicResolvePayload {
+export interface DocumentPublicContentPayload extends DocumentPublicResolvePayload {
   download: boolean;
 }
 

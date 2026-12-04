@@ -536,16 +536,23 @@ internal static class InstallSeedData
     private const string AiChatAccessPath =
         "/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment";
 
+    /// <summary>
+    /// 知识库消费相关路径（业务端 / APP 共用）：只读目录与原文下载，
+    /// 治理端点（/ai/knowledge 的增删改、授权、索引运维）不在此列，由 [ClientAccess] 双层拦截。
+    /// </summary>
+    private const string AiKnowledgeAccessPath =
+        "/ai/knowledge/catalog,/ai/knowledge/catalog/**,/ai/knowledge/*/documents/*/content";
+
     private const string BizAccessPath =
         PersonalAccessPath + ",/system/menu/getRouters,"
         + "/system/message/**,/system/notice/**,/system/dict/**,/system/config/configKey/**,"
         + "/system/social/list,/workflow/designer/user-options," + WorkflowTaskAccessPath
-        + ",/workflow/leave,/workflow/leave/**," + AiChatAccessPath;
+        + ",/workflow/leave,/workflow/leave/**," + AiChatAccessPath + "," + AiKnowledgeAccessPath;
 
     // APP 也消费 getRouters（deviceType=app 由服务端按 Mobile 标记剪枝）驱动首页入口目录
     private const string AppAccessPath =
         PersonalAccessPath + ",/system/menu/getRouters,/workflow/designer/user-options,"
-        + WorkflowTaskAccessPath + "," + AiChatAccessPath;
+        + WorkflowTaskAccessPath + "," + AiChatAccessPath + "," + AiKnowledgeAccessPath;
 
     public static IReadOnlyList<ClientSeed> Clients =>
     [

@@ -3,15 +3,12 @@ import type {
   DocumentAccessLogItem,
   DocumentAccessLogQuery,
 } from '@/api/document/model';
-import type { Dayjs } from 'dayjs';
 import type { TableColumnsType } from 'antdv-next';
+import type { Dayjs } from 'dayjs';
 
 import { h, onMounted, ref } from 'vue';
 
-import {
-  documentAccessLogExport,
-  documentAccessLogList,
-} from '@/api/document';
+import { documentAccessLogExport, documentAccessLogList } from '@/api/document';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import { downloadFileFromBlob } from '@/utils/download';
@@ -57,11 +54,21 @@ const actionOptions = [
 
 const columns: TableColumnsType<DocumentAccessLogItem> = [
   { dataIndex: 'createTime', key: 'createTime', title: '访问时间', width: 180 },
-  { dataIndex: 'documentName', key: 'documentName', title: '文档', minWidth: 240 },
+  {
+    dataIndex: 'documentName',
+    key: 'documentName',
+    title: '文档',
+    minWidth: 240,
+  },
   { dataIndex: 'action', key: 'action', title: '动作', width: 110 },
   { dataIndex: 'userName', key: 'userName', title: '操作人', width: 150 },
   { dataIndex: 'ip', key: 'ip', title: 'IP', width: 150 },
-  { dataIndex: 'userAgent', key: 'userAgent', title: 'User-Agent', minWidth: 220 },
+  {
+    dataIndex: 'userAgent',
+    key: 'userAgent',
+    title: 'User-Agent',
+    minWidth: 220,
+  },
 ];
 
 function buildQuery(): DocumentAccessLogQuery {
@@ -167,11 +174,7 @@ onMounted(load);
         <Space>
           <Button type="primary" @click="search">查询</Button>
           <Button @click="reset">重置</Button>
-          <Button
-            :icon="h(ReloadOutlined)"
-            :loading="loading"
-            @click="load"
-          >
+          <Button :icon="h(ReloadOutlined)" :loading="loading" @click="load">
             刷新
           </Button>
           <Button
@@ -210,10 +213,17 @@ onMounted(load);
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'createTime'">
-            {{ dayjs((record as DocumentAccessLogItem).createTime).format('YYYY-MM-DD HH:mm:ss') }}
+            {{
+              dayjs((record as DocumentAccessLogItem).createTime).format(
+                'YYYY-MM-DD HH:mm:ss',
+              )
+            }}
           </template>
           <template v-else-if="column.key === 'documentName'">
-            <div class="truncate" :title="(record as DocumentAccessLogItem).documentName">
+            <div
+              class="truncate"
+              :title="(record as DocumentAccessLogItem).documentName"
+            >
               {{ (record as DocumentAccessLogItem).documentName }}
             </div>
           </template>
@@ -228,7 +238,10 @@ onMounted(load);
             </Tag>
           </template>
           <template v-else-if="column.key === 'userName'">
-            {{ (record as DocumentAccessLogItem).userName || `#${(record as DocumentAccessLogItem).userId ?? '-'}` }}
+            {{
+              (record as DocumentAccessLogItem).userName ||
+              `#${(record as DocumentAccessLogItem).userId ?? '-'}`
+            }}
           </template>
           <template v-else-if="column.key === 'userAgent'">
             <div

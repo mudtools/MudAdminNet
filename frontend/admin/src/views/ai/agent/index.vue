@@ -94,6 +94,7 @@ onMounted(() => {
     versionModalApi.setData({
       agentId: String(agentId),
       name: String(route.query.agentName ?? ''),
+      versionId: String(route.query.versionId),
     });
     versionModalApi.open();
     return;

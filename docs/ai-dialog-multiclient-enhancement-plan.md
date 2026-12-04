@@ -144,12 +144,14 @@
 | --- | --- | --- | --- | --- |
 | `/ai/config`、`/ai/chat`、`/ai/chat/stream`、`/ai/preference`、`/ai/consent`、`/ai/session/**` | `admin,biz` | `pc,app` | `ai:chat:use` | 类级标注，覆盖三端 |
 | `/ai/attachment`（**新增**） | `admin,biz` | `pc,app` | `ai:chat:use` | 对话附件上传，复用 `UploadSysOssStreamCommand`，仅登录+AI 权限，不要求 `system:oss:upload` |
-| `/ai/agent/**`、`/ai/model/**`、`/ai/prompt/**`、`/ai/tool/**`、`/ai/usage/**`、`/ai/mcp/**`、`/ai/knowledge/**` | 保持默认 `admin/pc` | 默认 `pc` | 各自治理码 | 治理面不外放 |
+| `/ai/agent/**`、`/ai/model/**`、`/ai/prompt/**`、`/ai/tool/**`、`/ai/usage/**`、`/ai/mcp/**` | 保持默认 `admin/pc` | 默认 `pc` | 各自治理码 | 治理面不外放 |
+| `/ai/knowledge/**` | 治理端点默认 `admin/pc`；只读消费端点（`catalog`、原文下载）为 `admin,biz` / `pc,app` | 治理默认 `pc`；消费端点 `pc,app` | 治理各自码；消费 `ai:knowledge:apply` / `ai:knowledge:read` | 见 ai-knowledge-remediation-and-completion-plan.md §4.6.2 |
 
 `access_path` 追加（`BizAccessPath` / `AppAccessPath`）：
 
 ```
-/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment
+/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment,
+/ai/knowledge/catalog,/ai/knowledge/catalog/**,/ai/knowledge/*/documents/*/content
 ```
 
 > 明确列路径而非 `/ai/**`：路径白名单是纵深防御，不应因类别放宽把治理端点一起放进来。客户端路径变更由 `BuiltInClientAccessPathSynchronizer` 启动合并，无需重装。

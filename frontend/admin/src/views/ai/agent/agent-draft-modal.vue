@@ -138,7 +138,6 @@ const FIELD_TAB: Record<string, TabKey> = {
   description: 'basic',
   status: 'basic',
   visibleDomains: 'basic',
-  mode: 'runtime',
   modelKey: 'runtime',
   promptKey: 'runtime',
   promptVersion: 'runtime',
@@ -188,7 +187,15 @@ const agentVersionId = ref<ID>();
 const draftVersion = ref<number>();
 const assetVersion = ref<number>();
 
-const knowledgeAssets = ref<{ id: ID; name: string }[]>([]);
+const knowledgeAssets = ref<
+  {
+    documentCount?: number;
+    embeddingDimension?: number;
+    id: ID;
+    name: string;
+    readyDocumentCount?: number;
+  }[]
+>([]);
 const knowledgeNameCache = ref<Record<string, string>>({});
 const knowledgeSearching = ref(false);
 let knowledgeSearchSeq = 0;
@@ -236,10 +243,20 @@ function schemaItemLimit(
 }
 
 const knowledgeOptions = computed(() => {
-  const options = knowledgeAssets.value.map((item) => ({
-    label: item.name,
-    value: item.id,
-  }));
+  const options = knowledgeAssets.value.map((item) => {
+    const stats: string[] = [];
+    if (typeof item.readyDocumentCount === 'number') {
+      stats.push(`就绪 ${item.readyDocumentCount}/${item.documentCount ?? 0}`);
+    }
+    if ((item.embeddingDimension ?? 0) > 0) {
+      stats.push(`${item.embeddingDimension} 维`);
+    }
+    return {
+      label:
+        stats.length > 0 ? `${item.name}（${stats.join(' · ')}）` : item.name,
+      value: item.id,
+    };
+  });
   const availableIds = new Set(options.map((item) => String(item.value)));
   return [
     ...options,
@@ -254,7 +271,15 @@ const knowledgeOptions = computed(() => {
 });
 
 function applyKnowledgeRows(
-  rows: undefined | { id: ID; name: string }[],
+  rows:
+    | undefined
+    | {
+        documentCount?: number;
+        embeddingDimension?: number;
+        id: ID;
+        name: string;
+        readyDocumentCount?: number;
+      }[],
 ): void {
   const next = rows ?? [];
   const cache = { ...knowledgeNameCache.value };

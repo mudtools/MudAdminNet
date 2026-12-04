@@ -63,7 +63,9 @@ async function handleConfirm() {
       <Select
         v-model:value="selectedRoleIds"
         mode="multiple"
-        :options="roleOptions.map((role) => ({ label: role.name, value: role.id }))"
+        :options="
+          roleOptions.map((role) => ({ label: role.name, value: role.id }))
+        "
         placeholder="选择可见角色"
         class="w-full"
       />
