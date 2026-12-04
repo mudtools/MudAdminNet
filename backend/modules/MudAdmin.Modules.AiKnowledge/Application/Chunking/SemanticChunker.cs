@@ -16,8 +16,12 @@ public static class SemanticChunker
 {
     private static readonly char[] SentenceDelimiters = ['。', '！', '？', '!', '?', '；', ';', '\n'];
 
-    /// <summary>把全文切为句子片段，区间覆盖原文且为精确子串。</summary>
-    public static IReadOnlyList<SentenceSpan> SplitSentences(string text)
+    /// <summary>
+    /// 把全文切为句子片段，区间覆盖原文且为精确子串。
+    /// <paramref name="maxSpanChars"/> &gt; 0 时，超长单句（无标点的长段落）会被硬切，
+    /// 保证后续分组不会产出超过目标字符上限、进而撑爆 embedding token 上限的块。
+    /// </summary>
+    public static IReadOnlyList<SentenceSpan> SplitSentences(string text, int maxSpanChars = 0)
     {
         var spans = new List<SentenceSpan>();
         if (string.IsNullOrEmpty(text))
@@ -36,7 +40,43 @@ public static class SemanticChunker
             start = i + 1;
         }
         AddSpan(spans, text, start, text.Length);
-        return spans;
+        return maxSpanChars > 0 ? CapOversizedSpans(spans, maxSpanChars) : spans;
+    }
+
+    /// <summary>把超过 <paramref name="maxSpanChars"/> 的单句按 rune 安全边界硬切为多个片段。</summary>
+    private static IReadOnlyList<SentenceSpan> CapOversizedSpans(IReadOnlyList<SentenceSpan> spans, int maxSpanChars)
+    {
+        if (!spans.Any(span => span.Text.Length > maxSpanChars))
+        {
+            return spans;
+        }
+
+        var capped = new List<SentenceSpan>(spans.Count);
+        foreach (var span in spans)
+        {
+            if (span.Text.Length <= maxSpanChars)
+            {
+                capped.Add(span);
+                continue;
+            }
+
+            var start = 0;
+            while (start < span.Text.Length)
+            {
+                var end = RuneBoundary.AtOrBefore(span.Text, Math.Min(start + maxSpanChars, span.Text.Length));
+                if (end <= start)
+                {
+                    end = Math.Min(start + 2, span.Text.Length);
+                }
+                var slice = span.Text[start..end];
+                if (!string.IsNullOrWhiteSpace(slice))
+                {
+                    capped.Add(new SentenceSpan(slice, span.Start + start, span.Start + end));
+                }
+                start = end;
+            }
+        }
+        return capped;
     }
 
     private static void AddSpan(List<SentenceSpan> spans, string text, int start, int end)

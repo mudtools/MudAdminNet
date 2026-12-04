@@ -30,7 +30,7 @@
 - **修订 2：Redundancy/MMR 不应重新 embedding**。RAG.NET 原实现 `Re-embeds all chunks`；本模块 `ai_knowledge_chunk.vector` 已本地持久化，应直接读向量算余弦，**避免重复调用 embedding**。→ 新增仓储端口 `ListChunkVectorsAsync(chunkIds)`，检索侧复用已存向量。
 - **修订 3：ContextBudget 用索引期 `TokenCount`**，而非查询期重新 token 化——更省、且与索引分块口径一致。→ 把 `TokenCount` 加入 `AiKnowledgeCitationRow`。
 - **修订 4：PgVector `hnsw.iterative_scan` 的 GUC 泄漏风险**。Npgsql 连接池复用物理连接，`SET hnsw.iterative_scan` 为会话级设置会在归还后污染其他请求。→ 必须在同一连接内 `RESET`（`try/finally`），且按扩展版本 `>= 0.8` 与维度 `< 上限` 门控。
-- **修订 5：坐标口径澄清**。P0 无结构化解析，`TextChunk.StartPosition/EndPosition` 为**相对全文**的字符区间；`DocumentSection` 与 section 相对坐标推迟到 P2（结构化解析）引入，避免现在引入空壳契约。
+- **修订 5：坐标口径澄清**。P0 无结构化解析，`TextChunk.StartPosition/EndPosition` 为**相对全文**的字符区间；P2 引入 `DocumentSection` 后，结构化分块（Hierarchical）仍将块位置回链为**全文坐标**（面包屑只进文本，不改坐标），不采用 section 相对坐标。
 - **包版本已核实可用**：`Microsoft.ML.Tokenizers 3.0.0` + `Microsoft.ML.Tokenizers.Data.Cl100kBase 3.0.0`、`Microsoft.ML.OnnxRuntime 1.32.0` 均在离线缓存中，可正常还原。
 
 ### 0.1.3 高级程序员视角——重复 / 冗余代码
@@ -260,9 +260,9 @@ public sealed record TextChunk
 
 | 表 | 变更 | 说明 |
 | --- | --- | --- |
-| `ai_knowledge_chunk` | 新增 `start_position INT`、`end_position INT`、`heading VARCHAR`、`page INT`、`metadata TEXT(JSON,可空)`、`parent_chunk_id BIGINT(可空)` | 支撑引用定位、过滤、父子检索 |
-| `ai_knowledge_parent_chunk`（新表，P2） | `id / document_id / knowledge_id / index_generation / content / vector(可选) / create_* / version` | 父块存储；子块 `parent_chunk_id` 关联 |
-| `ai_knowledge` | 新增 `chunking_strategy VARCHAR(32)`（可空，空=全局默认） | 知识库级策略覆盖（P2 可选） |
+| `ai_knowledge_chunk` | 新增 `start_position INT`、`end_position INT`、`heading VARCHAR`、`page INT`、`parent_content TEXT(可空)` | 支撑引用定位与父子检索（设计修订：父块正文随子块落库，见 §14.1；不建独立父块表） |
+| `ai_knowledge_parent_chunk` | **不建表** | 原计划的父块表与代次/outbox/tombstone 深耦，改为 `chunk.parent_content` 冗余存储 |
+| `ai_knowledge` | **不新增列** | 分块策略为全局部署配置（`Ai:Rag:ChunkingStrategy`），不做知识库级覆盖 |
 | `ai_knowledge_vector_target` / `outbox` / `delete` | 不变 | 代次强一致机制保留 |
 
 > 因未发布：删除旧 `ai_knowledge_chunk` 由 CodeFirst 直接同步；无迁移脚本。
@@ -433,11 +433,11 @@ public sealed record TextChunk
 | RuneBoundary | `含emoji文档不应产生孤立代理对` |
 | TokenWindow/Rune | `token窗口字符偏移应精确覆盖原文`、`partition模式应无缝分区` |
 | TokenAware | `应按token上限切块`、`overlap应小于window` |
-| PgVector | `应创建HNSW索引SQL`、`维度超限应跳过索引`、`过滤查询应启用iterative_scan`、`typed元数据过滤SQL` |
+| PgVector | `建集合SQL应包含表结构两个索引与HNSW索引`、`维度超过HNSW上限应跳过索引`、`扩展版本应正确判定是否支持迭代扫描`（typed 过滤用例未实施） |
 | Redundancy/MMR/Budget/LostInMiddle | `近重复块应被丢弃`、`MMR应提升多样性`、`超预算应从低排位整块丢弃`、`重排后高分段在两端` |
-| ParentChild | `命中子块应返回父块上下文`、`父块删除应级联子块` |
-| Indexer | 接入策略后块含位置/元数据 |
-| Retriever | 端到端：去重/预算/父子生效且开关关闭时保持现状 |
+| ParentChild | `子块应携带父块正文且位置为全文坐标`、`命中子块应以父块正文喂上下文`、`同一父块多子块命中应只喂一次父块正文` |
+| Indexer | 接入策略后块含位置；父子模式下 `TokenCount` 按父块正文统计（上下文预算口径） |
+| Retriever | 端到端：去重/父子生效；全部后处理开关关闭时保留融合原顺序与全部候选（回归门禁） |
 
 ### 8.2 门禁
 
@@ -474,9 +474,9 @@ pnpm --dir frontend typecheck; pnpm --dir frontend lint
 | --- | --- | --- | --- |
 | **M0（1 周）✅ 已实施** | 分块内核框架 + Recursive/RuneBoundary + 真实 token 统计 | `Application/Chunking/*`、Indexer 改造、配置 | 中文分块抽检、模块测试绿 |
 | **M1（1 周）✅ 已实施** | PgVector HNSW + iterative\_scan | `PgVectorVectorStore` 改造 | 索引生效、过滤查询不空返、形状测试绿 |
-| **M2（1.5 周）✅ 已实施（不含 F-10）** | 位置/元数据 + PostRetrieval（去重/预算/Lost-in-Middle） | chunk 加列、`Application/Retrieval/*`、Retriever 改造 | 去重/预算生效、引用可定位、开关关闭回归一致 |
-| **M3（2 周）⏸ 单独立项** | 结构化解析 + Hierarchical + 父子检索 + MMR | DocumentSection 契约、ParentChunk、策略 | docx/pdf 章节成块、命中返回父块、MMR 多样性 |
-| **M4（按需）⏸ 单独立项** | 本地 ONNX 重排 + HyDE/MultiQuery/Adaptive + OCR/Vision | `MudAdmin.Ai` 重排、Contracts 端口、解析增强 | 各自场景验证 |
+| **M2（1.5 周）✅ 已实施（不含 F-10）** | 位置 + PostRetrieval（去重/预算/Lost-in-Middle） | chunk 加列、`Application/Retrieval/*`、Retriever 改造 | 去重/预算生效、引用可定位、开关关闭回归一致 |
+| **M3（2 周）✅ 已实施** | 结构化解析 + Hierarchical + 父子检索 + MMR（F-15 跳过） | DocumentSection 契约、`chunk.parent_content`、策略 | docx/pdf 章节成块、命中返回父块、MMR 多样性 |
+| **M4（按需）部分实施** | OCR（F-18）、Qdrant REST 修复（F-20）、语义分块（F-16）已实施；本地 ONNX 重排（F-15，缺模型资产）与 HyDE/MultiQuery/Adaptive（F-17）、RAPTOR/GraphRAG（F-19）延后 | `MudAdmin.Documents` OCR、`QdrantVectorStore`、`SemanticChunker` | 各场景按 §15 验证 |
 
 每里程碑收尾必须五套门禁全绿（Arch/Contract/Unit/模块/Demo或相关），前端 typecheck+lint。
 
@@ -511,9 +511,11 @@ pnpm --dir frontend typecheck; pnpm --dir frontend lint
 
 ## 12\. 变更清单（文件级）
 
+> 本表为初始规划清单；实际落地以 §13~§15 为准。P2/P3 中的父子分块改为 `chunk.parent_content`（不建父块表），typed 过滤（F-10）、ONNX 重排（F-15）、HyDE/MultiQuery（F-17）未实施。
+
 | 层 | 文件 | 变更 |
 | --- | --- | --- |
-| AiKnowledge Application | `Application/AiKnowledgeTextChunker.cs` | 改门面，委托策略；真实 token 统计 |
+| AiKnowledge Application | `Application/Chunking/*`（替代原 `AiKnowledgeTextChunker.cs`） | 门面 + 策略；真实 token 统计 |
 | AiKnowledge Application | `Application/Chunking/IChunkingStrategy.cs`(新) | 策略接口 + `IDocumentChunkingStrategy` |
 | AiKnowledge Application | `Application/Chunking/RecursiveChunkingStrategy.cs`(新) | 移植，中文多级分隔符 |
 | AiKnowledge Application | `Application/Chunking/TokenAwareChunkingStrategy.cs`(新) | 移植，tiktoken |
@@ -524,18 +526,18 @@ pnpm --dir frontend typecheck; pnpm --dir frontend lint
 | AiKnowledge Application | `Application/AiKnowledgeIndexer.cs` | 策略选择、位置/元数据/父子写入 |
 | AiKnowledge Application | `Application/AiKnowledgeRetriever.cs` | PostRetrieval 链接入、父块回填 |
 | AiKnowledge Application | `Application/Ports/IAiKnowledgeRepository.cs` | 引用行带向量/父块；新端口 |
-| AiKnowledge Domain | `Domain/AiKnowledgeChunk.cs` | 新增位置/heading/page/metadata/parent |
-| AiKnowledge Domain | `Domain/AiKnowledgeParentChunk.cs`(新,P2) | 父块实体 |
+| AiKnowledge Domain | `Domain/AiKnowledgeChunk.cs` | 新增位置/heading/page/parent（metadata 未实施） |
+| AiKnowledge Domain | `Domain/AiKnowledgeParentChunk.cs`(P2) | **不新增**：父块正文改为子块 `ParentContent` 冗余列 |
 | AiKnowledge Persistence | `Persistence/AiKnowledgeEntityMappings.cs` | chunk 新列、parent 表映射 |
 | AiKnowledge Persistence | `Persistence/AiKnowledgeRepository.cs` / `.VectorSync.cs` | 读写新字段、父块 |
 | AiKnowledge Persistence | `Persistence/PgVectorVectorStore.cs` | HNSW + iterative\_scan + typed 过滤 |
 | AiKnowledge Persistence | `Persistence/QdrantVectorStore.cs` / `BuiltInVectorStore.cs` | typed 过滤；Qdrant 可选 gRPC |
 | AiKnowledge | `AiKnowledgeModule.cs` | 注册策略/端口 |
-| Contracts | `Ai/*Vector*`（`AiVectorFilter`） | 新增 typed metadata 过滤 |
+| Contracts | `Ai/*Vector*`（`AiVectorFilter`） | **未实施**：typed 元数据过滤（F-10，无消费方，延后） |
 | Contracts | `Documents/IDocumentTextExtractor.cs` | 新增 `DocumentSection`/`Sections` |
-| Contracts | `Ai/IQueryExpander.cs` 等(新,P3) | 高级召回端口 |
+| Contracts | `Ai/IQueryExpander.cs` 等(P3) | **未实施**：需 ChatClient，单独立项 |
 | Documents | `framework/MudAdmin.Documents/Extraction/DocumentTextExtractor.cs` | 结构化 section 输出 |
-| Ai | `framework/MudAdmin.Ai/Reranking/OnnxReranker.cs`(新,P2)、`BertWordPieceTokenization.cs`(新) | 本地 ONNX 重排 |
+| Ai | `framework/MudAdmin.Ai/Reranking/OnnxReranker.cs`(P2)、`BertWordPieceTokenization.cs` | **未实施**：缺 `.onnx` 模型资产，F-15 跳过 |
 | SharedKernel | `Options/AiOptions.cs` | 新增 `Ai:Rag:*` 配置 |
 | Infra | `backend/config.manifest.json` | 登记新配置键 |
 | Infra | `Configuration/ConfigConsistencyValidator.cs` | 组合校验 |
@@ -577,10 +579,10 @@ pnpm --dir frontend typecheck; pnpm --dir frontend lint
 | Application | `AiKnowledgeRetriever.cs` | 接入后处理链（去重→预算→Lost-in-Middle，开关驱动、异常降级） |
 | Application | `AiKnowledgeCommands.cs` | Complete/Prepare 透传位置字段 |
 | Domain | `AiKnowledgeChunk.cs` | 新增 `StartPosition/EndPosition/Heading/Page` + 校验 |
-| Persistence | `AiKnowledgeEntityMappings.cs` | chunk 表新增位置/元数据列 |
+| Persistence | `AiKnowledgeEntityMappings.cs` | chunk 表新增位置列（start/end/heading/page） |
 | Persistence | `AiKnowledgeRepository.cs` | 引用行带 token/位置 + `ListChunkVectorsAsync` |
 | Persistence | `PgVectorVectorStore.cs` | HNSW 索引（维度门控）+ `iterative_scan`（版本门控、SET/RESET 成对，防 GUC 泄漏） |
-| Contracts | `AiKnowledgeContracts.cs` | `AiKnowledgeIndexChunk` 增位置/元数据字段 |
+| Contracts | `AiKnowledgeContracts.cs` | `AiKnowledgeIndexChunk` 增位置/标题/页码/父块正文字段 |
 | Application/Ports | `IAiKnowledgeRepository.cs` | `AiKnowledgeCitationRow` 增字段 + 新端口 |
 | SharedKernel | `Options/AiOptions.cs` | `Ai:Rag:*` 新增 11 键 |
 | Infra | `config.manifest.json`、`appsettings.Shared.json`、`ConfigConsistencyValidator.cs` | 键登记 + 共享配置 + 组合校验 |
@@ -613,7 +615,7 @@ pnpm --dir frontend typecheck; pnpm --dir frontend lint
 | --- | --- | --- |
 | F-11 结构化解析 | `MudAdmin.Api.Contracts/Documents/IDocumentTextExtractor.cs`、`MudAdmin.Documents/Extraction/DocumentTextExtractor.cs` | 新增 `DocumentSection(Text,Heading,HeadingLevel,Page)` 与 `DocumentTextResult.Sections`；md 按 `#` 标题、docx 按标题样式、pdf 按页产出片段，其余整体；`Text` 语义不变、保持截断上限 |
 | F-12 标题树分块 | `Application/Chunking/HierarchicalMergerChunkingStrategy.cs`、`KnowledgeChunker.cs` | 标题栈面包屑成块，块位置仍为全文坐标；`ChunkingStrategy` 新增 `Hierarchical` |
-| F-13 父子分块 | `AiOptions.cs`、`KnowledgeChunker.cs`、`Domain/AiKnowledgeChunk.cs`、`AiKnowledgeContracts.cs`、`Commands`、`Repository`、`Retriever` | **设计修订**：不新增 `ai_knowledge_parent_chunk` 表，改为在 `ai_knowledge_chunk.parent_content` 冗余存父块正文（child 行自带父文本），避免与代次/outbox/tombstone 深耦，天然随代次强一致；命中子块时以父块正文喂上下文，引用仍指向子块 |
+| F-13 父子分块 | `AiOptions.cs`、`KnowledgeChunker.cs`、`Domain/AiKnowledgeChunk.cs`、`AiKnowledgeContracts.cs`、`Commands`、`Repository`、`Retriever` | **设计修订**：不新增 `ai_knowledge_parent_chunk` 表，改为在 `ai_knowledge_chunk.parent_content` 冗余存父块正文（child 行自带父文本），避免与代次/outbox/tombstone 深耦，天然随代次强一致；命中子块时以父块正文喂上下文，引用仍指向子块；上下文预算按父块正文 token 计量，同一父块的多个子块只喂一次 |
 | F-14 MMR | `Application/Retrieval/MmrSelector.cs`、`AiKnowledgeRetriever.cs` | 复用已存向量做 MMR；仅在单一 embedding 模型时启用，多模型混合跳过（向量空间不一致）；开关 `EnableMmr/MmrLambda` |
 | F-06 引用定位（预览） | `Dtos/AiKnowledgeDtos.cs`、`AiKnowledgeRetriever.PreviewAsync`、前端 `knowledge-detail-drawer.vue`、`api/ai/knowledge/model.d.ts` | 召回测试项新增 `StartPosition/EndPosition/Heading/Page` 并由前端展示（章节/位置/页码）；复用已存在的 `/ai/knowledge/preview` 端点，不改 `AiChatCitation` 会话契约 |
 

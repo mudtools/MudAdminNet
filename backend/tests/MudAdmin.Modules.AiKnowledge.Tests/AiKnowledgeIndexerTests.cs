@@ -190,17 +190,51 @@ public sealed class AiKnowledgeIndexerTests
             Arg.Any<CancellationToken>());
     }
 
-    private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn)
+    [Fact]
+    public async Task 父子分块应按父块正文统计上下文token预算()
     {
-        var rag = Options.Create(new AiRagOptions
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+        var rag = new AiRagOptions
+        {
+            ParentChildEnabled = true,
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 0,
+            ParentChunkTargetChars = 300,
+            IndexBatchSize = 1
+        };
+
+        Assert.True(await CreateIndexer(rag: rag).IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.All(completed.Chunks, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentContent)));
+        foreach (var chunk in completed.Chunks)
+        {
+            Assert.Equal(
+                MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeTokenizer.Count(
+                    rag.ChunkTokenizerModel, chunk.ParentContent!),
+                chunk.TokenCount);
+        }
+    }
+
+    private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn, AiRagOptions? rag = null)
+    {
+        rag ??= new AiRagOptions
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
             IndexBatchSize = 1
-        });
+        };
+        var options = Options.Create(rag);
         return new AiKnowledgeIndexer(_repository,
             _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
-            new MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeChunker(rag), rag,
+            new MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeChunker(options), options,
             Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance);
     }
 }

@@ -15,7 +15,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     public int TokenCount { get; set; }
     public byte[] Vector { get; set; } = [];
 
-    /// <summary>块在源文本中的起始字符偏移（含）；P2 结构化解析后为 section 相对坐标。</summary>
+    /// <summary>块在源文本中的起始字符偏移（含）；结构化分块同样回链全文坐标。</summary>
     public int StartPosition { get; set; }
 
     /// <summary>块在源文本中的结束字符偏移（不含）。</summary>

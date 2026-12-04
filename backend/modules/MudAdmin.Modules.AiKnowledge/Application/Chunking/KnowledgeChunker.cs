@@ -68,7 +68,9 @@ public sealed class KnowledgeChunker(IOptions<AiRagOptions> ragOptions)
            && string.Equals(ragOptions.Value.ChunkingStrategy, KnowledgeChunkingStrategies.Semantic,
                StringComparison.OrdinalIgnoreCase);
 
-    public IReadOnlyList<SentenceSpan> SplitSentences(string text) => SemanticChunker.SplitSentences(text);
+    /// <summary>语义分块的句子拆分：超长无标点段落按目标字符上限硬切，避免单块超 embedding 上限。</summary>
+    public IReadOnlyList<SentenceSpan> SplitSentences(string text)
+        => SemanticChunker.SplitSentences(text, ragOptions.Value.ChunkTargetChars);
 
     public IReadOnlyList<TextChunk> GroupSemantic(IReadOnlyList<SentenceSpan> sentences,
         IReadOnlyList<ReadOnlyMemory<float>> embeddings)

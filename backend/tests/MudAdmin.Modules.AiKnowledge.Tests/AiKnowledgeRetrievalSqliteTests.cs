@@ -306,6 +306,44 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Contains(new string('父', 300), result.ContextMessages[0].Content, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task 父子分块同一父块多子块命中应只喂一次父块正文()
+    {
+        await SeedReadyDocumentAsync();
+        var parent = new string('父', 120);
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.ParentContent, parent)
+            .Where(a => a.Id == 300 || a.Id == 301).ExecuteAffrowsAsync();
+
+        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0, maxContextChars: 1_000));
+
+        Assert.Single(result.Citations);
+        Assert.Equal(1, result.ContextMessages[0].Content.Split(parent, StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public async Task 后处理开关关闭时应保留融合原顺序与全部候选()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Vector, Bytes(1, 0))
+            .Where(a => a.Id == 301).ExecuteAffrowsAsync();
+        var disabled = new AiRagOptions
+        {
+            EnableRedundancyFilter = false,
+            EnableMmr = false,
+            EnableLostInMiddle = false,
+            MaxContextTokens = 0
+        };
+
+        var baseline = await CreateRetriever(options: disabled)
+            .RetrieveAsync(Request(threshold: 0, maxContextChars: 1_000));
+        Assert.Equal([300L, 301L], baseline.Citations.Select(citation => citation.ChunkId).ToArray());
+
+        var deduped = await CreateRetriever().RetrieveAsync(Request(threshold: 0, maxContextChars: 1_000));
+        Assert.Single(deduped.Citations);
+    }
+
     private AiKnowledgeRetriever CreateRetriever(long userId = 7, AiRagOptions? options = null)
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();

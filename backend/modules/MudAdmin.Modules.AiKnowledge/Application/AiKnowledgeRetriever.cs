@@ -190,13 +190,20 @@ public sealed partial class AiKnowledgeRetriever(
         var budget = Math.Clamp(request.MaxContextChars, 500, 200_000);
         var context = new StringBuilder("<knowledge_context>");
         var citations = new List<AiChatCitation>();
+        // 父子分块下同一父块的多个子块可能同时命中；父块正文只喂一次，避免上下文重复膨胀。
+        var fedParents = new HashSet<(long DocumentId, string ParentContent)>();
         var citationNo = 0;
         foreach (var (row, score) in ordered)
         {
-            var prefix = $"[引用{++citationNo}] 知识库：{row.KnowledgeName}；文件：{row.FileName}\n";
-            var remaining = budget - context.Length;
             // 父子分块：命中子块时以父块正文喂上下文（小块召回、大块喂养），引用仍指向子块。
             var feed = string.IsNullOrEmpty(row.ParentContent) ? row.Content : row.ParentContent!;
+            if (!string.IsNullOrEmpty(row.ParentContent)
+                && !fedParents.Add((row.DocumentId, row.ParentContent)))
+            {
+                continue;
+            }
+            var prefix = $"[引用{++citationNo}] 知识库：{row.KnowledgeName}；文件：{row.FileName}\n";
+            var remaining = budget - context.Length;
             var feedLength = Math.Min(feed.Length, remaining - prefix.Length - 30);
             if (feedLength <= 0)
             {

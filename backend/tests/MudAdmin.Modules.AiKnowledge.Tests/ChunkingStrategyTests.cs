@@ -170,6 +170,20 @@ public sealed class ChunkingStrategyTests
     }
 
     [Fact]
+    public void 语义分块超长单句应按目标字符上限硬切且位置连续()
+    {
+        var text = new string('文', 250);
+
+        var sentences = SemanticChunker.SplitSentences(text, 100);
+
+        Assert.Equal(3, sentences.Count);
+        Assert.Equal(text, string.Concat(sentences.Select(sentence => sentence.Text)));
+        Assert.Equal(0, sentences[0].Start);
+        Assert.Equal(100, sentences[1].Start);
+        Assert.Equal(text.Length, sentences[^1].End);
+    }
+
+    [Fact]
     public void 语义分块句子拆分应覆盖原文且位置精确()
     {
         var text = "第一句。第二句！第三句？";

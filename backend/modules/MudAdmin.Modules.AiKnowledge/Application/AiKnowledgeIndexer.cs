@@ -84,9 +84,15 @@ public sealed partial class AiKnowledgeIndexer(
 
             var texts = textChunks.Select(chunk => chunk.Text).ToArray();
             var vectors = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey, texts, batchSize, ct);
-            var chunks = textChunks.Select((chunk, index) => new AiKnowledgeIndexChunk(index + 1, chunk.Text,
-                KnowledgeTokenizer.Count(limits.ChunkTokenizerModel, chunk.Text), vectors[index],
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentText)).ToArray();
+            var chunks = textChunks.Select((chunk, index) =>
+            {
+                // 上下文预算按“实际送入模型的文本”计量：父子分块喂的是父块正文，
+                // 若只算子块 token 会低估约 parent/child 倍，导致 MaxContextTokens 失效。
+                var contextText = string.IsNullOrEmpty(chunk.ParentText) ? chunk.Text : chunk.ParentText!;
+                return new AiKnowledgeIndexChunk(index + 1, chunk.Text,
+                    KnowledgeTokenizer.Count(limits.ChunkTokenizerModel, contextText), vectors[index],
+                    chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentText);
+            }).ToArray();
             var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
             var target = new AiVectorTargetSnapshot(idGenerator.NextId(), knowledge.Id, lease.DocumentId,
                 lease.Generation, lease.Attempts, vectorOptions.Value.Provider, collection,

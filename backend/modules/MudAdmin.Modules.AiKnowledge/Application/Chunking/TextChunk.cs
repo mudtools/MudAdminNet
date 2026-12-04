@@ -3,9 +3,8 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// <summary>
 /// 分块结果（模块内富模型）。
 /// <para>
-/// P0 尚无结构化解析，<see cref="StartPosition"/>/<see cref="EndPosition"/> 为相对全文的
-/// UTF-16 字符区间；<see cref="Heading"/>/<see cref="Page"/> 预留（P2 结构化解析后填充）。
-/// 引用可借位置回链原文区间。
+/// <see cref="StartPosition"/>/<see cref="EndPosition"/> 为相对**全文**的 UTF-16 字符区间
+/// （结构化分块的标题面包屑不改变坐标，坐标始终回链全文）；引用据此回链原文区间。
 /// </para>
 /// </summary>
 public sealed record TextChunk
