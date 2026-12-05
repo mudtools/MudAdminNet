@@ -23,7 +23,7 @@
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
     <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\MudAdmin.Modules.DocumentLibrary.csproj" />
-    <ProjectReference Include="..\..\workers\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj" />
+    <ProjectReference Include="..\..\hosts\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -2,6 +2,7 @@
   <Folder Name="/hosts/">
     <Project Path="hosts/MudAdmin.Api/MudAdmin.Api.csproj" />
     <Project Path="hosts/MudAdmin.AppHost/MudAdmin.AppHost.csproj" />
+    <Project Path="hosts/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj" />
   </Folder>
   <Folder Name="/modules/">
     <Project Path="modules/MudAdmin.Modules.AiKnowledge/MudAdmin.Modules.AiKnowledge.csproj" />
@@ -37,8 +38,5 @@
     <Project Path="tests/MudAdmin.Modules.DocumentLibrary.Tests/MudAdmin.Modules.DocumentLibrary.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Workflow.Tests/MudAdmin.Modules.Workflow.Tests.csproj" />
     <Project Path="tests/MudAdmin.UnitTests/MudAdmin.UnitTests.csproj" />
-  </Folder>
-  <Folder Name="/workers/">
-    <Project Path="workers/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj" />
   </Folder>
 </Solution>

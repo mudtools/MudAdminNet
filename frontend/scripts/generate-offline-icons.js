@@ -33,12 +33,11 @@ const manualIconList = [
  */
 const sourceRoots = [
   // 后端核心/模块/执行端：菜单图标分别由 InstallSeedData 与各模块 contributor 声明
-  // 目录需与 backend/AGENTS.md 的仓库地图一致（framework/hosts/modules/workers），
+  // 目录需与 backend/AGENTS.md 的仓库地图一致（framework/hosts/modules），
   // 目录写错时脚本只会打印 warning 后跳过，表现为新加的菜单图标不显示。
   { dir: path.join(repoRoot, 'backend', 'framework'), extensions: ['.cs'] },
   { dir: path.join(repoRoot, 'backend', 'hosts'), extensions: ['.cs'] },
   { dir: path.join(repoRoot, 'backend', 'modules'), extensions: ['.cs'] },
-  { dir: path.join(repoRoot, 'backend', 'workers'), extensions: ['.cs'] },
   {
     dir: path.join(projectRoot, 'src'),
     extensions: ['.ts', '.tsx', '.vue', '.json'],

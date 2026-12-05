@@ -144,8 +144,8 @@ mudadmin/
 │   │   └── MudAdmin.Modules.AiKnowledge/      # AI 知识库与 RAG 检索
 │   ├── hosts/
 │   │   ├── MudAdmin.Api/                # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
-│   │   └── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
-│   ├── workers/MudAdmin.JobWorker/      # Quartz 执行宿主
+│   │   ├── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
+│   │   └── MudAdmin.JobWorker/          # Quartz 执行宿主
 │   ├── tests/                        # 8 个测试项目：Arch / Contract / Unit / Integration / Demo / Workflow / AiKnowledge / DocumentLibrary
 │   ├── tools/                        # gate.ps1 / contract-gate.ps1 + SeedDiff / SeedSmoke / SmokeSeed / GenCompileSmoke / AiVectorProviderSmoke
 │   ├── appsettings.Shared.json       # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
@@ -218,7 +218,7 @@ dotnet run --project hosts/MudAdmin.AppHost
 ```powershell
 dotnet build MudAdmin.slnx
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project workers/MudAdmin.JobWorker # Quartz 执行端
+dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端
 ```
 
 Api 与 JobWorker 的配置加载顺序一致（共享文件 → `appsettings.json` → 环境 → `appsettings.Install.json` → 环境变量），

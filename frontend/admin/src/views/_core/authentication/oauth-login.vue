@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { $t } from '@/locales';
-import { Col, Row, Tooltip } from 'antdv-next';
+import { $t } from "@/locales"
+import { Col, Row, Tooltip } from "antdv-next"
 
-import { accountBindList, useOAuthBinding } from '../oauth-common';
+import { accountBindList, useOAuthBinding } from "../oauth-common"
 
 defineOptions({
-  name: 'OAuthLogin',
-});
+  name: "OAuthLogin",
+})
 
-const { handleAuthBinding } = useOAuthBinding();
+const { handleAuthBinding } = useOAuthBinding()
 </script>
 
 <template>
@@ -22,23 +22,12 @@ const { handleAuthBinding } = useOAuthBinding();
     </div>
     <Row class="enter-x flex items-center justify-evenly">
       <!-- todo 这里在点击登录时要disabled -->
-      <Col
-        v-for="item in accountBindList"
-        :key="item.source"
-        :span="4"
-        class="my-2"
-      >
-        <Tooltip :title="`${item.title}登录`">
-          <span class="flex cursor-pointer items-center justify-center">
-            <component
-              v-if="item.avatar"
-              :is="item.avatar"
-              :style="item?.style ?? {}"
-              class="size-[24px]"
-              @click="handleAuthBinding(item.source)"
-            />
-          </span>
-        </Tooltip>
+      <Col v-for="item in accountBindList" :key="item.source" :span="4" class="my-2">
+      <Tooltip :title="`${item.title}登录`">
+        <span class="flex cursor-pointer items-center justify-center">
+          <component v-if="item.avatar" :is="item.avatar" :style="item?.style ?? {}" class="size-[24px]" @click="handleAuthBinding(item.source)" />
+        </span>
+      </Tooltip>
       </Col>
     </Row>
   </div>

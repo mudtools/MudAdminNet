@@ -50,10 +50,10 @@ MudAdmin.slnx
 ├── modules/
 │   ├── MudAdmin.Modules.Demo/     # 纵向切片模块样板（新增模块照此范式）
 │   └── MudAdmin.Modules.Workflow/ # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
-├── workers/MudAdmin.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
 ├── hosts/
 │   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
-│   └── MudAdmin.AppHost/          # Aspire 开发编排
+│   ├── MudAdmin.AppHost/          # Aspire 开发编排
+│   └── MudAdmin.JobWorker/        # Quartz 执行宿主（与 Api 共用装配）
 └── tests/
     ├── MudAdmin.ArchTests/              # 架构门禁
     ├── MudAdmin.ContractTests/          # 契约门禁（OpenAPI / 黄金报文 / 权限目录基线）
@@ -124,7 +124,7 @@ MudAdmin.slnx
 dotnet build MudAdmin.slnx
 
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project workers/MudAdmin.JobWorker # Quartz 执行端
+dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端
 ```
 
 ### 数据库与缓存连接不预置

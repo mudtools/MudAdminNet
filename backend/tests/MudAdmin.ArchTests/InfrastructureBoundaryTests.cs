@@ -41,7 +41,7 @@ public sealed class InfrastructureBoundaryTests
         [Platform] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions],
     };
 
-    private static readonly string[] ProductionDirectories = ["framework", "modules", "workers", "hosts"];
+    private static readonly string[] ProductionDirectories = ["framework", "modules", "hosts"];
 
     private static readonly Assembly[] AdapterAssemblies =
     [
