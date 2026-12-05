@@ -1,4 +1,4 @@
-import type { AiModel } from '@/api/ai/model/model';
+import type { AiModel, AiModelType } from '@/api/ai/model/model';
 
 /**
  * 供应商预设：**纯前端静态输入辅助**，不落库、不建接口、不进字典。
@@ -6,11 +6,11 @@ import type { AiModel } from '@/api/ai/model/model';
  * 维护约定：
  * 1. 只放**长期稳定**的通用模型名，不追新（新模型用户可手输）；
  * 2. 每个预设必须带 `docsUrl`，UI 显示"以官方文档为准"，避免预设过期后成为唯一事实来源；
- * 3. 每季度核对一次，端点变更以官方文档为准；发现失效直接删条目，不留历史。
+ * 3. 每季度核对一次，端点变更以官方文档为准；发现失效直接删条目，不留历史；
+ * 4. 每个模型必须声明 `modelType`：Embedding 必须带正整数 `dimension`，Rerank 不得带维度，
+ *    只有 Chat 可声明 `supportsTools`。约束由 `__tests__/provider-presets.test.ts` 守住。
  *
- * 最后核对：2026-11-25（各厂商官方文档）。上游模型下线很快（如 DeepSeek 的
- * deepseek-chat/deepseek-reasoner 已于 2026-07-24 停用、Kimi 的 moonshot-v1 系列已下线），
- * 套用后请先点「测试连接」确认模型名仍可用。
+ * 最后核对：2026-12-05（各厂商官方文档）。上游模型下线很快，套用后请先点「测试连接」确认可用。
  *
  * 预设只决定"填什么"，不决定"允许什么"：套用后每个字段仍可手改，后端也不对 provider 做强枚举校验。
  */
@@ -21,7 +21,11 @@ export interface ProviderModelPreset {
   name: string;
   /** 下拉展示名的 i18n key */
   labelKey: string;
-  /** 该模型是否支持工具调用（缺省沿用表单当前值） */
+  /** 用途：模板与表单的「模型类型」联动，避免对话模型被套进向量/重排配置 */
+  modelType: AiModelType;
+  /** Embedding 输出维度（必须与上游返回一致；其它类型不得填写） */
+  dimension?: number;
+  /** 该模型是否支持工具调用（仅 Chat 允许，缺省沿用表单当前值） */
   supportsTools?: 'N' | 'Y';
 }
 
@@ -47,7 +51,36 @@ export interface ProviderPreset {
   requiresApiKey: boolean;
   /** 建议超时（秒），缺省不动表单值 */
   timeoutSeconds?: number;
+  /** 该供应商提供的全部用途模型（同一供应商可同时提供 Chat/Embedding/Rerank） */
   models: ProviderModelPreset[];
+}
+
+/** 构造对话模型预设（13 家供应商的首批模板都是 Chat，显式收口避免漏标类型） */
+function chat(
+  name: string,
+  labelKey: string,
+  supportsTools?: 'N' | 'Y',
+): ProviderModelPreset {
+  return {
+    name,
+    labelKey,
+    modelType: 'Chat',
+    ...(supportsTools ? { supportsTools } : {}),
+  };
+}
+
+/** 构造向量模型预设：维度是必填项，套用后直接写入表单 */
+function embedding(
+  name: string,
+  labelKey: string,
+  dimension: number,
+): ProviderModelPreset {
+  return { name, labelKey, modelType: 'Embedding', dimension };
+}
+
+/** 构造重排模型预设：不带维度，端点由后端自动补 /rerank */
+function rerank(name: string, labelKey: string): ProviderModelPreset {
+  return { name, labelKey, modelType: 'Rerank' };
 }
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
@@ -60,14 +93,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.deepseek.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'deepseek-v4-pro',
-        labelKey: 'pages.ai.model.providers.deepseek.models.v4Pro',
-      },
-      {
-        name: 'deepseek-flash',
-        labelKey: 'pages.ai.model.providers.deepseek.models.flash',
-      },
+      chat('deepseek-v4-pro', 'pages.ai.model.providers.deepseek.models.v4Pro'),
+      chat('deepseek-flash', 'pages.ai.model.providers.deepseek.models.flash'),
     ],
   },
   {
@@ -79,18 +106,19 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.qwen.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'qwen4-max',
-        labelKey: 'pages.ai.model.providers.qwen.models.qwen4Max',
-      },
-      {
-        name: 'qwen3.7-plus',
-        labelKey: 'pages.ai.model.providers.qwen.models.qwen37Plus',
-      },
-      {
-        name: 'qwen3.8-flash',
-        labelKey: 'pages.ai.model.providers.qwen.models.qwen38Flash',
-      },
+      chat('qwen4-max', 'pages.ai.model.providers.qwen.models.qwen4Max'),
+      chat('qwen3.7-plus', 'pages.ai.model.providers.qwen.models.qwen37Plus'),
+      chat('qwen3.8-flash', 'pages.ai.model.providers.qwen.models.qwen38Flash'),
+      embedding(
+        'text-embedding-v4',
+        'pages.ai.model.providers.qwen.models.textEmbeddingV4',
+        1024,
+      ),
+      embedding(
+        'text-embedding-v3',
+        'pages.ai.model.providers.qwen.models.textEmbeddingV3',
+        1024,
+      ),
     ],
   },
   {
@@ -102,18 +130,15 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.zhipu.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'glm-5.3',
-        labelKey: 'pages.ai.model.providers.zhipu.models.glm53',
-      },
-      {
-        name: 'glm-5.3-flash',
-        labelKey: 'pages.ai.model.providers.zhipu.models.glm53Flash',
-      },
-      {
-        name: 'glm-4.7-flash',
-        labelKey: 'pages.ai.model.providers.zhipu.models.glm47Flash',
-      },
+      chat('glm-5.3', 'pages.ai.model.providers.zhipu.models.glm53'),
+      chat('glm-5.3-flash', 'pages.ai.model.providers.zhipu.models.glm53Flash'),
+      chat('glm-4.7-flash', 'pages.ai.model.providers.zhipu.models.glm47Flash'),
+      embedding(
+        'embedding-3',
+        'pages.ai.model.providers.zhipu.models.embedding3',
+        2048,
+      ),
+      rerank('rerank', 'pages.ai.model.providers.zhipu.models.rerank'),
     ],
   },
   {
@@ -125,19 +150,15 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.moonshot.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'kimi-k3.1-pro',
-        labelKey: 'pages.ai.model.providers.moonshot.models.kimiK31Pro',
-      },
-      {
-        name: 'kimi-k3.1-pro-highspeed',
-        labelKey:
-          'pages.ai.model.providers.moonshot.models.kimiK31ProHighspeed',
-      },
-      {
-        name: 'kimi-k3',
-        labelKey: 'pages.ai.model.providers.moonshot.models.kimiK3',
-      },
+      chat(
+        'kimi-k3.1-pro',
+        'pages.ai.model.providers.moonshot.models.kimiK31Pro',
+      ),
+      chat(
+        'kimi-k3.1-pro-highspeed',
+        'pages.ai.model.providers.moonshot.models.kimiK31ProHighspeed',
+      ),
+      chat('kimi-k3', 'pages.ai.model.providers.moonshot.models.kimiK3'),
     ],
   },
   {
@@ -150,18 +171,24 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.siliconflow.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'deepseek-ai/DeepSeek-V4-Pro',
-        labelKey: 'pages.ai.model.providers.siliconflow.models.deepseekV4Pro',
-      },
-      {
-        name: 'Qwen/Qwen3-VL-32B-Instruct',
-        labelKey: 'pages.ai.model.providers.siliconflow.models.qwen3Vl32b',
-      },
-      {
-        name: 'zai/GLM-5.3',
-        labelKey: 'pages.ai.model.providers.siliconflow.models.glm53',
-      },
+      chat(
+        'deepseek-ai/DeepSeek-V4-Pro',
+        'pages.ai.model.providers.siliconflow.models.deepseekV4Pro',
+      ),
+      chat(
+        'Qwen/Qwen3-VL-32B-Instruct',
+        'pages.ai.model.providers.siliconflow.models.qwen3Vl32b',
+      ),
+      chat('zai/GLM-5.3', 'pages.ai.model.providers.siliconflow.models.glm53'),
+      embedding(
+        'BAAI/bge-m3',
+        'pages.ai.model.providers.siliconflow.models.bgeM3',
+        1024,
+      ),
+      rerank(
+        'BAAI/bge-reranker-v2-m3',
+        'pages.ai.model.providers.siliconflow.models.bgeRerankerV2M3',
+      ),
     ],
   },
   {
@@ -173,14 +200,14 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.volces.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'doubao-seed-2-1-pro-260915',
-        labelKey: 'pages.ai.model.providers.volces.models.doubaoSeed21Pro',
-      },
-      {
-        name: 'doubao-seed-2-1-lite-260915',
-        labelKey: 'pages.ai.model.providers.volces.models.doubaoSeed21Lite',
-      },
+      chat(
+        'doubao-seed-2-1-pro-260915',
+        'pages.ai.model.providers.volces.models.doubaoSeed21Pro',
+      ),
+      chat(
+        'doubao-seed-2-1-lite-260915',
+        'pages.ai.model.providers.volces.models.doubaoSeed21Lite',
+      ),
     ],
   },
   {
@@ -192,18 +219,9 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.hunyuan.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'hy4',
-        labelKey: 'pages.ai.model.providers.hunyuan.models.hy4',
-      },
-      {
-        name: 'hy4-flash',
-        labelKey: 'pages.ai.model.providers.hunyuan.models.hy4Flash',
-      },
-      {
-        name: 'hy3',
-        labelKey: 'pages.ai.model.providers.hunyuan.models.hy3',
-      },
+      chat('hy4', 'pages.ai.model.providers.hunyuan.models.hy4'),
+      chat('hy4-flash', 'pages.ai.model.providers.hunyuan.models.hy4Flash'),
+      chat('hy3', 'pages.ai.model.providers.hunyuan.models.hy3'),
     ],
   },
   {
@@ -215,18 +233,15 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.qianfan.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'ernie-5.1',
-        labelKey: 'pages.ai.model.providers.qianfan.models.ernie51',
-      },
-      {
-        name: 'ernie-5.5-flash-preview',
-        labelKey: 'pages.ai.model.providers.qianfan.models.ernie55FlashPreview',
-      },
-      {
-        name: 'deepseek-v4-pro',
-        labelKey: 'pages.ai.model.providers.qianfan.models.deepseekV4ProHosted',
-      },
+      chat('ernie-5.1', 'pages.ai.model.providers.qianfan.models.ernie51'),
+      chat(
+        'ernie-5.5-flash-preview',
+        'pages.ai.model.providers.qianfan.models.ernie55FlashPreview',
+      ),
+      chat(
+        'deepseek-v4-pro',
+        'pages.ai.model.providers.qianfan.models.deepseekV4ProHosted',
+      ),
     ],
   },
   {
@@ -238,14 +253,11 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.minimax.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'MiniMax-M3',
-        labelKey: 'pages.ai.model.providers.minimax.models.minimaxM3',
-      },
-      {
-        name: 'MiniMax-M3.1-Flash',
-        labelKey: 'pages.ai.model.providers.minimax.models.minimaxM31Flash',
-      },
+      chat('MiniMax-M3', 'pages.ai.model.providers.minimax.models.minimaxM3'),
+      chat(
+        'MiniMax-M3.1-Flash',
+        'pages.ai.model.providers.minimax.models.minimaxM31Flash',
+      ),
     ],
   },
   {
@@ -257,26 +269,26 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     descriptionKey: 'pages.ai.model.providers.antling.description',
     requiresApiKey: true,
     models: [
-      {
-        name: 'Ling-3.2-flash',
-        labelKey: 'pages.ai.model.providers.antling.models.ling32Flash',
-      },
-      {
-        name: 'Ling-3.1-flash',
-        labelKey: 'pages.ai.model.providers.antling.models.ling31Flash',
-      },
-      {
-        name: 'Ling-3.0-flash-VL',
-        labelKey: 'pages.ai.model.providers.antling.models.ling30FlashVl',
-      },
-      {
-        name: 'Ling-3.0-flash',
-        labelKey: 'pages.ai.model.providers.antling.models.ling30Flash',
-      },
-      {
-        name: 'Ling-3.0-tiny',
-        labelKey: 'pages.ai.model.providers.antling.models.ling30Tiny',
-      },
+      chat(
+        'Ling-3.2-flash',
+        'pages.ai.model.providers.antling.models.ling32Flash',
+      ),
+      chat(
+        'Ling-3.1-flash',
+        'pages.ai.model.providers.antling.models.ling31Flash',
+      ),
+      chat(
+        'Ling-3.0-flash-VL',
+        'pages.ai.model.providers.antling.models.ling30FlashVl',
+      ),
+      chat(
+        'Ling-3.0-flash',
+        'pages.ai.model.providers.antling.models.ling30Flash',
+      ),
+      chat(
+        'Ling-3.0-tiny',
+        'pages.ai.model.providers.antling.models.ling30Tiny',
+      ),
     ],
   },
   {
@@ -288,18 +300,18 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     docsUrl: 'https://platform.stepfun.com/docs/zh/guides/developer/openai',
     requiresApiKey: true,
     models: [
-      {
-        name: 'step-5-preview',
-        labelKey: 'pages.ai.model.providers.stepfun.models.step5Preview',
-      },
-      {
-        name: 'step-3.7-flash',
-        labelKey: 'pages.ai.model.providers.stepfun.models.step37Flash',
-      },
-      {
-        name: 'step-3.5-flash',
-        labelKey: 'pages.ai.model.providers.stepfun.models.step35Flash',
-      },
+      chat(
+        'step-5-preview',
+        'pages.ai.model.providers.stepfun.models.step5Preview',
+      ),
+      chat(
+        'step-3.7-flash',
+        'pages.ai.model.providers.stepfun.models.step37Flash',
+      ),
+      chat(
+        'step-3.5-flash',
+        'pages.ai.model.providers.stepfun.models.step35Flash',
+      ),
     ],
   },
   {
@@ -312,18 +324,15 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     requiresApiKey: false,
     timeoutSeconds: 120,
     models: [
-      {
-        name: 'qwen3:8b',
-        labelKey: 'pages.ai.model.providers.ollama.models.qwen3_8b',
-      },
-      {
-        name: 'gpt-oss:20b',
-        labelKey: 'pages.ai.model.providers.ollama.models.gptOss20b',
-      },
-      {
-        name: 'gemma3:12b',
-        labelKey: 'pages.ai.model.providers.ollama.models.gemma3_12b',
-      },
+      chat('qwen3:8b', 'pages.ai.model.providers.ollama.models.qwen3_8b'),
+      chat('gpt-oss:20b', 'pages.ai.model.providers.ollama.models.gptOss20b'),
+      chat('gemma3:12b', 'pages.ai.model.providers.ollama.models.gemma3_12b'),
+      embedding(
+        'nomic-embed-text',
+        'pages.ai.model.providers.ollama.models.nomicEmbedText',
+        768,
+      ),
+      embedding('bge-m3', 'pages.ai.model.providers.ollama.models.bgeM3', 1024),
     ],
   },
 ];
@@ -336,10 +345,30 @@ export function findProviderPreset(key?: null | string) {
   return PROVIDER_PRESETS.find((preset) => preset.key === key);
 }
 
+/** 取某用途下的模板（模板区按用途过滤的唯一入口） */
+export function presetModelsOfType(
+  preset: ProviderPreset | undefined,
+  modelType: AiModelType,
+): ProviderModelPreset[] {
+  return (preset?.models ?? []).filter(
+    (model) => model.modelType === modelType,
+  );
+}
+
+/** 是否至少有一个用途模板（决定供应商下拉是否可选） */
+export function hasPresetForType(
+  preset: ProviderPreset,
+  modelType: AiModelType,
+): boolean {
+  return presetModelsOfType(preset, modelType).length > 0;
+}
+
 /** 自动填充过的字段值（用于判断"用户是否已手改"） */
 export interface AutoFilled {
   displayName: string;
   modelKey: string;
+  /** 模板写入的上游模型名：切换用途时据此判断是否需要清空 */
+  modelName: string;
 }
 
 /**
@@ -355,8 +384,10 @@ export function slugifyModelKey(name: string): string {
 }
 
 /**
- * 套用预设：**只改端点/模型名/供应商**，且不覆盖用户已手改的标识与展示名。
+ * 套用预设：**同步用途，只改端点/模型名/供应商与类型参数**，且不覆盖用户已手改的标识与展示名。
  *
+ * - `modelType` 随模板切换；Embedding 写入维度、Rerank 清空维度；
+ * - 非 Chat 模板清空采样参数/工具位/视觉位/降级链（调用方随后仍应走 `normalizeAiModelFormValues` 兜底）；
  * - `modelKey` 为空，或仍等于上次自动生成值时才联动；
  * - `displayName` 同理；
  * - `timeoutSeconds` 只在预设给出且当前仍是默认 60 时改写。
@@ -372,17 +403,37 @@ export function applyProviderPreset(
     ...current,
     baseUrl: preset.baseUrl,
     modelName: model.name,
+    modelType: model.modelType,
     provider: preset.key,
   };
 
-  if (model.supportsTools) {
-    next.supportsTools = model.supportsTools;
+  if (model.modelType === 'Chat') {
+    // 从向量/重排模板切回对话模板时，维度必须清掉（后端只允许 Embedding 配维度）
+    next.dimension = null;
+    if (model.supportsTools) {
+      next.supportsTools = model.supportsTools;
+    }
+  } else {
+    next.dimension =
+      model.modelType === 'Embedding' ? (model.dimension ?? null) : null;
+    next.fallbackModelKey = null;
+    next.maxOutputTokens = null;
+    next.supportsTools = 'N';
+    next.supportsVision = 'N';
+    next.systemPrompt = '';
+    next.temperature = null;
+    next.topP = null;
   }
+
   if (preset.timeoutSeconds && (current.timeoutSeconds ?? 60) === 60) {
     next.timeoutSeconds = preset.timeoutSeconds;
   }
 
-  const auto: AutoFilled = { displayName: '', modelKey: '' };
+  const auto: AutoFilled = {
+    displayName: '',
+    modelKey: '',
+    modelName: model.name,
+  };
   if (!current.modelKey || current.modelKey === lastAuto.modelKey) {
     const generated = slugifyModelKey(model.name);
     next.modelKey = generated;
@@ -407,4 +458,13 @@ export function missingVersionSegment(baseUrl?: string): boolean {
     return false;
   }
   return !/\/(v\d+[a-z0-9.-]*)$/i.test(value);
+}
+
+/** Rerank 的最终请求地址（与后端 `OpenAiRerankClient.BuildEndpoint` 同口径：缺省补 /rerank） */
+export function rerankEndpoint(baseUrl?: string): string {
+  const value = (baseUrl ?? '').trim().replace(/\/+$/, '');
+  if (!value) {
+    return '';
+  }
+  return /\/rerank$/i.test(value) ? value : `${value}/rerank`;
 }

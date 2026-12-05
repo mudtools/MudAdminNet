@@ -1,3 +1,6 @@
+using System.Net;
+using System.Text;
+
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -926,6 +929,49 @@ public class AiModelTests
         => new(new FakeOptionsMonitor<AiOptions>(new AiOptions { TimeoutSeconds = timeoutSeconds }),
             NullLogger<OpenAiChatClientProvider>.Instance);
 
+    /// <summary>连通性测试构造：Chat/Embedding 走桩件，Rerank 走可拦截的 HttpMessageHandler</summary>
+    private static AiModelProbe Probe(ISysAiModelRepository repository, IAiChatClientProvider? provider = null,
+        StubHttpHandler? handler = null)
+        => new(repository, provider ?? Provider(),
+            new FakeOptionsMonitor<AiOptions>(new AiOptions { TimeoutSeconds = 60 }),
+            new FakeHttpClientFactory(handler ?? new StubHttpHandler(HttpStatusCode.OK, "{}")),
+            NullLogger<AiModelProbe>.Instance);
+
+    private sealed class FakeHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public List<string> Names { get; } = [];
+
+        public HttpClient CreateClient(string name)
+        {
+            Names.Add(name);
+            return new HttpClient(handler, disposeHandler: false);
+        }
+    }
+
+    /// <summary>可断言请求地址/鉴权/报文的桩处理器（Rerank 探测专用）</summary>
+    private sealed class StubHttpHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        public List<(HttpMethod Method, Uri? Uri)> Requests { get; } = [];
+
+        public List<string?> Authorizations { get; } = [];
+
+        public List<string> Bodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            Requests.Add((request.Method, request.RequestUri));
+            Authorizations.Add(request.Headers.Authorization?.ToString());
+            Bodies.Add(request.Content is null
+                ? string.Empty
+                : await request.Content.ReadAsStringAsync(cancellationToken));
+            return new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
     private static AiModelDescriptor Descriptor(string apiKey = "sk-plain", int timeout = 60,
         string baseUrl = "https://api.example.com/v1")
         => new(1, "model-a", "模型 A", "openai", baseUrl, "model-a", apiKey, timeout, 0, null, true, true);
@@ -980,7 +1026,7 @@ public class AiModelTests
     {
         var repository = new FakeRepository();
         repository.Seed(Entity("model-a", apiKey: null));
-        var probe = new AiModelProbe(repository, Provider(), NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(repository);
 
         var result = await probe.TestAsync(new AiModelTestRequest(1, null, null, null, null));
 
@@ -993,7 +1039,7 @@ public class AiModelTests
     [Fact]
     public async Task 连通性测试不存在的模型应报业务异常()
     {
-        var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(new FakeRepository());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await probe.TestAsync(new AiModelTestRequest(999, null, null, null, null)));
@@ -1003,7 +1049,7 @@ public class AiModelTests
     [Fact]
     public async Task 既无主键也无端点应报业务异常()
     {
-        var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(new FakeRepository());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await probe.TestAsync(new AiModelTestRequest(null, "https://api.example.com/v1", null, null, null)));
@@ -1014,7 +1060,7 @@ public class AiModelTests
     public async Task 草稿探测应走一次性客户端而不写缓存入口()
     {
         var provider = new FakeChatClientProvider();
-        var probe = new AiModelProbe(new FakeRepository(), provider, NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(new FakeRepository(), provider);
 
         var result = await probe.TestAsync(
             new AiModelTestRequest(null, "http://localhost:11434/v1", "qwen2.5:7b", null, 60));
@@ -1030,7 +1076,7 @@ public class AiModelTests
         var repository = new FakeRepository();
         repository.Seed(Entity("model-a"));
         var provider = new FakeChatClientProvider();
-        var probe = new AiModelProbe(repository, provider, NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(repository, provider);
 
         await probe.TestAsync(new AiModelTestRequest(1, null, null, null, null));
 
@@ -1041,7 +1087,7 @@ public class AiModelTests
     [Fact]
     public async Task 草稿探测公网端点缺密钥应返回失败结果()
     {
-        var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(new FakeRepository());
 
         var result = await probe.TestAsync(
             new AiModelTestRequest(null, "https://api.deepseek.com/v1", "deepseek-chat", null, 60));
@@ -1053,7 +1099,7 @@ public class AiModelTests
     [Fact]
     public async Task 草稿探测端点非法应返回领域校验摘要()
     {
-        var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(new FakeRepository());
 
         var result = await probe.TestAsync(new AiModelTestRequest(null, "/v1", "deepseek-chat", null, 60));
 
@@ -1062,11 +1108,65 @@ public class AiModelTests
     }
 
     [Fact]
+    public async Task 草稿Embedding缺维度应返回失败结果()
+    {
+        var probe = Probe(new FakeRepository());
+
+        var result = await probe.TestAsync(new AiModelTestRequest(
+            null, "http://localhost:11434/v1", "nomic-embed-text", null, 60, "Embedding"));
+
+        Assert.False(result.Success);
+        Assert.Contains("维度", result.Message);
+    }
+
+    [Fact]
+    public async Task 草稿Rerank应请求rerank端点并携带鉴权与模型名()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.OK,
+            """{"results":[{"index":0,"relevance_score":0.9}]}""");
+        var probe = Probe(new FakeRepository(), handler: handler);
+
+        var result = await probe.TestAsync(new AiModelTestRequest(
+            null, "https://api.siliconflow.cn/v1", "BAAI/bge-reranker-v2-m3", "sk-test", 60, "Rerank"));
+
+        Assert.True(result.Success, result.Message);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("https://api.siliconflow.cn/v1/rerank", request.Uri!.ToString());
+        Assert.Equal("Bearer sk-test", Assert.Single(handler.Authorizations));
+        Assert.Contains("bge-reranker", Assert.Single(handler.Bodies));
+    }
+
+    [Fact]
+    public async Task 草稿Rerank上游非2xx应返回失败结果()
+    {
+        var handler = new StubHttpHandler(HttpStatusCode.NotFound, "{}");
+        var probe = Probe(new FakeRepository(), handler: handler);
+
+        var result = await probe.TestAsync(new AiModelTestRequest(
+            null, "https://api.siliconflow.cn/v1", "BAAI/bge-reranker-v2-m3", "sk-test", 60, "Rerank"));
+
+        Assert.False(result.Success);
+        Assert.Contains("404", result.Message);
+    }
+
+    [Fact]
+    public async Task 草稿用途非法应返回失败结果()
+    {
+        var probe = Probe(new FakeRepository());
+
+        var result = await probe.TestAsync(new AiModelTestRequest(
+            null, "http://localhost:11434/v1", "qwen2.5:7b", null, 60, "Unknown"));
+
+        Assert.False(result.Success);
+        Assert.Contains("模型类型", result.Message);
+    }
+
+    [Fact]
     public async Task 探测网络超时应返回失败结果而非抛异常()
     {
-        var probe = new AiModelProbe(new FakeRepository(),
-            new ThrowingChatClientProvider(new TaskCanceledException("请求超时")),
-            NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(new FakeRepository(),
+            new ThrowingChatClientProvider(new TaskCanceledException("请求超时")));
 
         var result = await probe.TestAsync(
             new AiModelTestRequest(null, "http://localhost:11434/v1", "qwen2.5:7b", null, 60));
@@ -1081,9 +1181,8 @@ public class AiModelTests
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        var probe = new AiModelProbe(new FakeRepository(),
-            new ThrowingChatClientProvider(new TaskCanceledException("请求取消")),
-            NullLogger<AiModelProbe>.Instance);
+        var probe = Probe(new FakeRepository(),
+            new ThrowingChatClientProvider(new TaskCanceledException("请求取消")));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await probe.TestAsync(

@@ -264,6 +264,10 @@ public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Mes
 /// 否则必须带 <c>Id</c> → 测试已落库模型。
 /// </para>
 /// <para>
+/// <c>ModelType</c> 缺省按 Chat；草稿 Embedding 必须带正整数 <c>Dimension</c>；
+/// 已落库模型的类型以库中记录为准（请求值只对草稿生效）。
+/// </para>
+/// <para>
 /// <c>ApiKey</c> 必须是顶层属性：操作日志按顶层属性名排除（<c>OperLogMiddleware.ExcludeParams</c>）。
 /// </para>
 /// </summary>
@@ -272,15 +276,18 @@ public sealed record AiModelTestRequest(
     string? BaseUrl,
     string? ModelName,
     string? ApiKey,
-    int? TimeoutSeconds);
+    int? TimeoutSeconds,
+    string? ModelType = null,
+    int? Dimension = null);
 
 /// <summary>
 /// 模型连通性测试端口（管理端 POST /ai/model/test）：
-/// 复用对话链路的 <c>IChatClient</c>（同一超时/端点/密钥口径），不另写 HttpClient。
+/// 按模型用途分派最小调用（Chat 走对话链路、Embedding 走向量接口、Rerank 走 /rerank），
+/// 同一端点/密钥/超时口径，返回耗时与错误摘要。
 /// </summary>
 public interface IAiModelProbe
 {
-    /// <summary>做一次最小调用（MaxOutputTokens=1），返回耗时与错误摘要（保存前草稿与已存模型共用）</summary>
+    /// <summary>按类型做一次最小调用，返回耗时与错误摘要（保存前草稿与已存模型共用）</summary>
     Task<AiModelTestResult> TestAsync(AiModelTestRequest request, CancellationToken ct = default);
 }
 

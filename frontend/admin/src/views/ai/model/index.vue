@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AiModel } from '@/api/ai/model/model';
+import type { AiModel, AiModelType } from '@/api/ai/model/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
@@ -113,9 +113,9 @@ function handleAdd() {
   drawerApi.open();
 }
 
-/** 空态引导：带上 presetKey 打开抽屉，由抽屉自动套用模板（用户只需补密钥） */
-function handleAddWithPreset(presetKey: string) {
-  drawerApi.setData({ presetKey });
+/** 空态引导：带上用途与 presetKey 打开抽屉，由抽屉自动套用该用途模板（用户只需补密钥） */
+function handleAddWithPreset(presetKey: string, presetType: AiModelType) {
+  drawerApi.setData({ presetKey, presetType });
   drawerApi.open();
 }
 
@@ -264,14 +264,34 @@ function syncCheckedRows() {
                 >
                   {{ $t('pages.ai.model.emptyDescription') }}
                 </div>
-                <a-button
-                  v-access:code="['ai:model:add']"
-                  class="mt-2"
-                  type="primary"
-                  @click="handleAddWithPreset('deepseek')"
+                <div
+                  class="mt-2 flex flex-wrap items-center justify-center gap-2"
                 >
-                  {{ $t('pages.ai.model.connectDeepSeek') }}
-                </a-button>
+                  <a-button
+                    v-access:code="['ai:model:add']"
+                    type="primary"
+                    @click="handleAddWithPreset('deepseek', 'Chat')"
+                  >
+                    {{ $t('pages.ai.model.connectChatModel') }}
+                  </a-button>
+                  <a-button
+                    v-access:code="['ai:model:add']"
+                    @click="handleAddWithPreset('qwen', 'Embedding')"
+                  >
+                    {{ $t('pages.ai.model.connectEmbeddingModel') }}
+                  </a-button>
+                  <a-button
+                    v-access:code="['ai:model:add']"
+                    @click="handleAddWithPreset('siliconflow', 'Rerank')"
+                  >
+                    {{ $t('pages.ai.model.connectRerankModel') }}
+                  </a-button>
+                </div>
+                <div
+                  class="text-muted-foreground max-w-[560px] text-center text-xs"
+                >
+                  {{ $t('pages.ai.model.emptyKnowledgeHint') }}
+                </div>
               </div>
               <div v-else class="text-muted-foreground py-10 text-sm">
                 {{ $t('pages.ai.model.noMatch') }}
@@ -303,7 +323,6 @@ function syncCheckedRows() {
                   {{ $t('pages.ai.model.setDefault') }}
                 </action-button>
                 <action-button
-                  v-if="(row.modelType ?? 'Chat') === 'Chat'"
                   v-access:code="['ai:model:edit']"
                   @click="handleTest(row)"
                 >

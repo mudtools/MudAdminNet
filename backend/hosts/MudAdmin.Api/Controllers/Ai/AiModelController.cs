@@ -85,8 +85,9 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
     }
 
     /// <summary>
-    /// 连通性测试（POST /ai/model/test；一次 MaxOutputTokens=1 的最小调用）：
+    /// 连通性测试（POST /ai/model/test；按用途做一次最小调用）：
     /// 带端点与上游模型名 = 保存前验证草稿（不落库、不记用量）；只带主键 = 测试已落库模型。
+    /// Chat 走一次 1 token 对话、Embedding 生成一条向量并校验维度、Rerank 调用 <c>POST {baseUrl}/rerank</c>。
     /// </summary>
     [HttpPost("test")]
     [RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.User)]

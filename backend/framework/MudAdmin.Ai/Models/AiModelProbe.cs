@@ -1,27 +1,44 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 模型连通性测试（POST /ai/model/test）：复用对话链路的 <c>IChatClient</c>（同一端点/密钥/超时口径），
-/// 只做一次 <c>MaxOutputTokens=1</c> 的最小调用；失败时把上游摘要交给管理员排查（截断 200 字符）。
+/// 模型连通性测试（POST /ai/model/test）：按用途做一次最小调用——
+/// Chat 复用对话链路 <c>IChatClient</c>（<c>MaxOutputTokens=1</c>）、
+/// Embedding 生成一条向量并校验维度、Rerank 用两条候选打 <c>POST /rerank</c>。
+/// 失败时把上游摘要交给管理员排查（截断 200 字符）。
 /// <para>
-/// 两种入口共用一条代码路径：① 带端点与上游模型名 = 草稿（保存前验证，不落库、不记用量、不进客户端缓存）；
-/// ② 只带主键 = 已落库模型（走缓存，顺带预热）。
+/// 两种入口共用一套代码路径：① 带端点与上游模型名 = 草稿（保存前验证，不落库、不记用量、不进客户端缓存）；
+/// ② 只带主键 = 已落库模型（类型与维度以库中记录为准，顺带预热对话客户端）。
 /// </para>
 /// </summary>
 public sealed partial class AiModelProbe(
-    Application.System.Ports.ISysAiModelRepository repository,
+    ISysAiModelRepository repository,
     IAiChatClientProvider clientProvider,
+    IOptionsMonitor<AiOptions> options,
+    IHttpClientFactory httpClientFactory,
     ILogger<AiModelProbe> logger) : IAiModelProbe
 {
     /// <summary>上游错误摘要最大长度（避免把整段 HTML 错误页回传前端）</summary>
     private const int MaxMessageLength = 200;
+
+    /// <summary>Embedding 探测用的最小输入</summary>
+    private static readonly string[] EmbeddingProbeInputs = ["ping"];
+
+    /// <summary>Rerank 探测用的最小候选</summary>
+    private static readonly string[] RerankProbeDocuments = ["ping", "pong"];
 
     public async Task<AiModelTestResult> TestAsync(AiModelTestRequest request, CancellationToken ct = default)
     {
@@ -40,15 +57,23 @@ public sealed partial class AiModelProbe(
 
         try
         {
-            if (entity is null)
+            // 已落库模型以库为准；草稿以请求用途为准（缺省 Chat）
+            var modelType = entity?.ModelType ?? NormalizeModelType(request.ModelType);
+            var descriptor = entity is null
+                ? await BuildDraftAsync(request, modelType, ct)
+                : AiModelRegistry.ToDescriptor(entity);
+
+            switch (modelType)
             {
-                // 一次性客户端：绝不写缓存（草稿的假 key 会挤掉真实实例的槽位）
-                using var transient = clientProvider.CreateTransient(await BuildDraftAsync(request, ct));
-                await PingAsync(transient, ct);
-            }
-            else
-            {
-                await PingAsync(clientProvider.GetClient(AiModelRegistry.ToDescriptor(entity)), ct);
+                case AiModelTypes.Embedding:
+                    await PingEmbeddingAsync(descriptor, ct);
+                    break;
+                case AiModelTypes.Rerank:
+                    await PingRerankAsync(descriptor, ct);
+                    break;
+                default:
+                    await PingChatAsync(descriptor, entity is null, ct);
+                    break;
             }
 
             return new AiModelTestResult(true, ElapsedMs(startedAt), null);
@@ -71,11 +96,16 @@ public sealed partial class AiModelProbe(
     private static bool IsDraft(AiModelTestRequest request)
         => !string.IsNullOrWhiteSpace(request.BaseUrl) && !string.IsNullOrWhiteSpace(request.ModelName);
 
+    /// <summary>请求用途归一：缺省 Chat；非法值由领域层抛业务异常（会被转成测试失败摘要）</summary>
+    private static string NormalizeModelType(string? modelType)
+        => string.IsNullOrWhiteSpace(modelType) ? AiModelTypes.Chat : SysAiModel.NormalizeModelType(modelType);
+
     /// <summary>
     /// 草稿描述符：端点/模型名复用领域校验（<see cref="SysAiModel.ValidateEndpoint"/>，与保存同一口径）；
     /// 密钥显式优先，否则按主键回退已存密文（与"编辑时留空 = 不修改"同一语义）。
     /// </summary>
-    private async Task<AiModelDescriptor> BuildDraftAsync(AiModelTestRequest request, CancellationToken ct)
+    private async Task<AiModelDescriptor> BuildDraftAsync(AiModelTestRequest request, string modelType,
+        CancellationToken ct)
     {
         SysAiModel.ValidateEndpoint(request.BaseUrl, request.ModelName);
 
@@ -95,12 +125,78 @@ public sealed partial class AiModelProbe(
             0,
             null,
             true,
-            false);
+            false,
+            ModelType: modelType,
+            Dimension: modelType == AiModelTypes.Embedding ? request.Dimension : null);
     }
 
-    private static Task<ChatResponse> PingAsync(IChatClient client, CancellationToken ct)
+    /// <summary>Chat：一次 MaxOutputTokens=1 的最小对话；草稿绝不进客户端缓存</summary>
+    private async Task PingChatAsync(AiModelDescriptor descriptor, bool isDraft, CancellationToken ct)
+    {
+        if (isDraft)
+        {
+            using var transient = clientProvider.CreateTransient(descriptor);
+            await PingChatAsync(transient, ct);
+            return;
+        }
+        await PingChatAsync(clientProvider.GetClient(descriptor), ct);
+    }
+
+    private static Task<ChatResponse> PingChatAsync(IChatClient client, CancellationToken ct)
         => client.GetResponseAsync([new ChatMessage(ChatRole.User, "ping")],
             new ChatOptions { MaxOutputTokens = 1 }, ct);
+
+    /// <summary>
+    /// Embedding：一条最小向量，并校验上游返回维度与配置一致（维度错配会在知识库写入时才发现，测试期就要拦住）
+    /// </summary>
+    private async Task PingEmbeddingAsync(AiModelDescriptor descriptor, CancellationToken ct)
+    {
+        // 已落库模型以库中维度为准；草稿维度由请求写入描述符
+        var dimension = descriptor.Dimension;
+        if (dimension is not > 0)
+        {
+            throw new ServiceException("Embedding 模型必须填写大于 0 的输出维度");
+        }
+
+        var client = AiModelConnection.Create(descriptor, options.CurrentValue);
+        var response = await client.GetEmbeddingClient(descriptor.ModelName)
+            .GenerateEmbeddingsAsync(EmbeddingProbeInputs, options: null, ct);
+        var actualDimension = response.Value.FirstOrDefault()?.ToFloats().Length ?? 0;
+        if (actualDimension != dimension.Value)
+        {
+            throw new ServiceException(
+                $"上游返回的向量维度与配置不一致（返回 {actualDimension}，配置 {dimension}）");
+        }
+    }
+
+    /// <summary>Rerank：两条候选打 <c>POST {baseUrl}/rerank</c>，2xx 即视为可用（不解析排序结果）</summary>
+    private async Task PingRerankAsync(AiModelDescriptor descriptor, CancellationToken ct)
+    {
+        var timeoutSeconds = AiModelConnection.GetTimeoutSeconds(descriptor, options.CurrentValue);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
+        using var message = new HttpRequestMessage(HttpMethod.Post,
+            OpenAiRerankClient.BuildEndpoint(descriptor.BaseUrl))
+        {
+            Content = JsonContent.Create(new
+            {
+                model = descriptor.ModelName,
+                query = "ping",
+                documents = RerankProbeDocuments,
+                top_n = RerankProbeDocuments.Length
+            })
+        };
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+            AiModelConnection.ResolveApiKey(descriptor));
+
+        var client = httpClientFactory.CreateClient(OpenAiRerankClient.HttpClientName);
+        using var response = await client.SendAsync(message, timeout.Token);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new ServiceException($"Rerank 上游返回 HTTP {(int)response.StatusCode}");
+        }
+    }
 
     private static long ElapsedMs(long startedAt)
         => (long)System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;

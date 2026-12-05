@@ -46,8 +46,9 @@ export interface AiModel {
 
 /**
  * 连通性测试入参（POST /ai/model/test）：
- * - 只带 `id` → 测试已落库模型；
+ * - 只带 `id` → 测试已落库模型（类型以库中记录为准）；
  * - 带 `baseUrl`+`modelName` → 保存前测草稿（不落库、不记用量）；
+ * - `modelType` 缺省按 Chat；Embedding 必须带 `dimension`；
  * - `apiKey` 留空且带 `id` 时复用已存密钥（与"编辑时留空 = 不修改"同义）。
  */
 export interface AiModelTestPayload {
@@ -56,6 +57,8 @@ export interface AiModelTestPayload {
   modelName?: string;
   apiKey?: string;
   timeoutSeconds?: number;
+  modelType?: AiModelType;
+  dimension?: number;
 }
 
 /** 连通性测试结果（仅管理员可见） */

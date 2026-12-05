@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import type { AiModelType } from '@/api/ai/model/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
-import type { ProviderModelPreset, ProviderPreset } from './provider-presets';
+import type {
+  AutoFilled,
+  ProviderModelPreset,
+  ProviderPreset,
+} from './provider-presets';
 
 import { computed, ref, watch } from 'vue';
 
@@ -44,8 +49,11 @@ import {
 import {
   applyProviderPreset,
   findProviderPreset,
+  hasPresetForType,
   missingVersionSegment,
+  presetModelsOfType,
   PROVIDER_PRESETS,
+  rerankEndpoint,
 } from './provider-presets';
 import { showTestResult } from './test-result';
 
@@ -195,11 +203,26 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
 const presetExpanded = ref(true);
 const presetKey = ref<string>();
 const presetModelName = ref<string>();
-/** 上次自动生成的标识/展示名：仍等于它说明用户没手改，可以继续联动 */
-const lastAuto = ref({ displayName: '', modelKey: '' });
+/** 上次模板自动填充的标识/展示名/模型名：仍等于它说明用户没手改，可以继续联动 */
+const lastAuto = ref<AutoFilled>({
+  displayName: '',
+  modelKey: '',
+  modelName: '',
+});
+/** 上次套用模板的用途：切换用途时据此识别并清理模板来源的配置 */
+const lastAutoType = ref<AiModelType>();
 
+const modelTypeLabel = (type: AiModelType) =>
+  t(
+    AI_MODEL_TYPE_OPTIONS.find((item) => item.value === type)?.label ??
+      'pages.ai.model.typeChat',
+  );
+
+/** 模板供应商只列当前用途有模板的厂商；无模板的厂商仍可在「供应商」字段手输 */
 const presetOptions = computed(() =>
-  PROVIDER_PRESETS.map((preset) => ({
+  PROVIDER_PRESETS.filter((preset) =>
+    hasPresetForType(preset, formData.value.modelType),
+  ).map((preset) => ({
     label: t(preset.labelKey),
     value: preset.key,
   })),
@@ -244,14 +267,17 @@ const providerPreset = computed(() =>
   findProviderPreset(formData.value.provider),
 );
 
+/** 模板模型只列当前用途：避免把对话模型套进 Embedding/Rerank 配置 */
 const presetModelOptions = computed(() =>
-  (activePreset.value?.models ?? []).map((model) => ({
-    label: t('pages.ai.model.providerOption', {
-      label: t(model.labelKey),
-      key: model.name,
+  presetModelsOfType(activePreset.value, formData.value.modelType).map(
+    (model) => ({
+      label: t('pages.ai.model.providerOption', {
+        label: t(model.labelKey),
+        key: model.name,
+      }),
+      value: model.name,
     }),
-    value: model.name,
-  })),
+  ),
 );
 
 const presetBlockTitle = computed(() =>
@@ -272,8 +298,15 @@ function applyPreset(
     lastAuto.value,
     (key) => t(key),
   );
-  Object.assign(formData.value, next);
+  // 套用即切换用途，并清掉新类型不支持的字段（温度/工具位/维度等），避免"字段残留但后端拒绝"
+  formData.value = normalizeAiModelFormValues(
+    { ...formData.value, ...next } as FormData,
+    model.modelType,
+  );
   lastAuto.value = { ...auto };
+  lastAutoType.value = model.modelType;
+  presetKey.value = preset.key;
+  presetModelName.value = model.name;
   if (!silent) {
     window.message.success(
       t('pages.ai.model.presetApplied', { name: t(preset.labelKey) }),
@@ -281,10 +314,10 @@ function applyPreset(
   }
 }
 
-/** 套用只改端点/模型名/供应商（联动标识与展示名），不动密钥、备注等用户输入 */
+/** 套用模板：同步用途/端点/模型名，Embedding 写入维度，Rerank 清空维度；不动密钥、备注 */
 function handleApplyPreset() {
   const preset = activePreset.value;
-  const model = preset?.models.find(
+  const model = presetModelsOfType(preset, formData.value.modelType).find(
     (item) => item.name === presetModelName.value,
   );
   if (!preset || !model) {
@@ -297,6 +330,7 @@ function handleApplyPreset() {
     window.modal.confirm({
       title: t('pages.ai.model.presetConfirmTitle'),
       content: t('pages.ai.model.presetConfirmContent', {
+        type: modelTypeLabel(model.modelType),
         baseUrl: preset.baseUrl,
         modelName: model.name,
       }),
@@ -310,8 +344,36 @@ function handleApplyPreset() {
 
 watch(presetKey, (key) => {
   const preset = findProviderPreset(key);
-  presetModelName.value = preset?.models[0]?.name;
+  presetModelName.value = presetModelsOfType(
+    preset,
+    formData.value.modelType,
+  )[0]?.name;
 });
+
+/**
+ * 手动切换用途：若当前模型名仍来自其它用途的模板，则清空模型名与类型参数。
+ * 用户手填的模型名保留（可能是有意配置），由后端领域校验兜底。
+ */
+function handleModelTypeChange(next: AiModelType) {
+  const presetType = lastAutoType.value;
+  if (!presetType || presetType === next) {
+    return;
+  }
+  if (formData.value.modelName !== lastAuto.value.modelName) {
+    return;
+  }
+  formData.value.modelName = '';
+  formData.value.dimension = null;
+  if (formData.value.modelKey === lastAuto.value.modelKey) {
+    formData.value.modelKey = '';
+  }
+  if (formData.value.displayName === lastAuto.value.displayName) {
+    formData.value.displayName = '';
+  }
+  lastAuto.value = { displayName: '', modelKey: '', modelName: '' };
+  lastAutoType.value = undefined;
+  window.message.warning(t('pages.ai.model.presetTypeChanged'));
+}
 
 // ── 表单联动与提示 ────────────────────────────────────────
 
@@ -331,6 +393,19 @@ watch(
   () => formData.value.modelType,
   (modelType) => {
     formData.value = normalizeAiModelFormValues(formData.value, modelType);
+    // 用途变化后，模板供应商/模型可能不再适用：自动切到该用途的第一个模板
+    const preset = activePreset.value;
+    if (preset) {
+      const candidates = presetModelsOfType(preset, modelType);
+      if (candidates.length === 0) {
+        presetKey.value = undefined;
+        presetModelName.value = undefined;
+      } else if (
+        !candidates.some((model) => model.name === presetModelName.value)
+      ) {
+        presetModelName.value = candidates[0]?.name;
+      }
+    }
     formInstance.value?.clearValidate();
   },
 );
@@ -340,6 +415,15 @@ const endpointHint = computed(
   () =>
     !!formData.value.baseUrl && missingVersionSegment(formData.value.baseUrl),
 );
+
+/** Rerank 实际请求地址预览：后端缺省自动补 /rerank，提前让管理员看到落点 */
+const rerankEndpointHint = computed(() => {
+  if (formData.value.modelType !== 'Rerank') {
+    return '';
+  }
+  const url = rerankEndpoint(formData.value.baseUrl);
+  return url ? t('pages.ai.model.rerankEndpointPreview', { url }) : '';
+});
 
 /** 编辑时留空表示不修改，提示里带上当前掩码便于确认 */
 const apiKeyPlaceholder = computed(() => {
@@ -360,9 +444,11 @@ const testing = ref(false);
 const testDisabled = computed(
   () =>
     testing.value ||
-    !isChat.value ||
     !formData.value.baseUrl?.trim() ||
-    !formData.value.modelName?.trim(),
+    !formData.value.modelName?.trim() ||
+    // Embedding 必须带维度才能构造有效的向量请求
+    (formData.value.modelType === 'Embedding' &&
+      !(Number(formData.value.dimension) > 0)),
 );
 
 async function handleTest() {
@@ -375,6 +461,8 @@ async function handleTest() {
       modelName: formData.value.modelName?.trim(),
       apiKey: formData.value.apiKey?.trim() || undefined,
       timeoutSeconds: formData.value.timeoutSeconds,
+      modelType: formData.value.modelType,
+      dimension: formData.value.dimension ?? undefined,
     });
     showTestResult(result);
   } finally {
@@ -392,16 +480,22 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     }
     drawerApi.drawerLoading(true);
 
-    const { id, presetKey: incomingPreset } = drawerApi.getData() as {
+    const {
+      id,
+      presetKey: incomingPreset,
+      presetType: incomingType,
+    } = drawerApi.getData() as {
       id?: number | string;
       presetKey?: string;
+      presetType?: AiModelType;
     };
     isUpdate.value = !!id;
     // 新增态默认展开快速填充；编辑态收起（避免误覆盖已配好的端点）
     presetExpanded.value = !isUpdate.value;
     presetKey.value = undefined;
     presetModelName.value = undefined;
-    lastAuto.value = { displayName: '', modelKey: '' };
+    lastAuto.value = { displayName: '', modelKey: '', modelName: '' };
+    lastAutoType.value = undefined;
 
     if (isUpdate.value && id) {
       const detail = await aiModelInfo(id);
@@ -420,14 +514,17 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       );
     } else {
       formData.value = getDefaultValues();
-      // 空态引导传入 presetKey：直接套用第一个模型（用户只需补密钥）
+      // 空态引导传入 presetKey + presetType：套用该用途的第一个模板（用户只需补密钥）
       const preset = findProviderPreset(incomingPreset);
-      if (preset) {
-        presetKey.value = preset.key;
-        presetModelName.value = preset.models[0]?.name;
-        if (preset.models[0]) {
-          applyPreset(preset, preset.models[0], true);
-        }
+      const model =
+        presetModelsOfType(preset, incomingType ?? 'Chat')[0] ??
+        preset?.models[0];
+      if (preset && model) {
+        formData.value = normalizeAiModelFormValues(
+          { ...formData.value, modelType: model.modelType },
+          model.modelType,
+        );
+        applyPreset(preset, model, true);
       }
     }
     await loadFallbackOptions(formData.value.modelKey);
@@ -465,85 +562,6 @@ async function handleClosed() {
 
 <template>
   <BasicDrawer :title="title" :size="680">
-    <div class="bg-muted/40 mb-4 rounded-lg border border-dashed p-3">
-      <div class="flex items-center justify-between">
-        <span class="text-sm font-medium">{{ presetBlockTitle }}</span>
-        <a-button
-          size="small"
-          type="link"
-          @click="presetExpanded = !presetExpanded"
-        >
-          {{
-            presetExpanded
-              ? $t('pages.common.collapse')
-              : $t('pages.common.expand')
-          }}
-        </a-button>
-      </div>
-      <div v-if="presetExpanded" class="mt-3 flex flex-col gap-2">
-        <div class="flex items-center gap-2">
-          <Select
-            v-model:value="presetKey"
-            allow-clear
-            option-filter-prop="label"
-            :options="presetOptions"
-            :placeholder="$t('pages.ai.model.presetProviderPlaceholder')"
-            show-search
-            class="flex-1"
-          >
-            <template #prefix>
-              <IconifyIcon
-                v-if="activePreset"
-                :icon="activePreset.icon"
-                class="size-4"
-              />
-            </template>
-            <template #optionRender="{ option }">
-              <div class="flex items-center gap-2">
-                <IconifyIcon
-                  class="size-4 shrink-0"
-                  :icon="presetIcon(option.value)"
-                />
-                <span class="truncate">{{ option.label }}</span>
-              </div>
-            </template>
-          </Select>
-          <a-button
-            :disabled="!presetModelName"
-            type="primary"
-            @click="handleApplyPreset"
-          >
-            {{ $t('pages.ai.model.presetApply') }}
-          </a-button>
-        </div>
-        <FormAutoComplete
-          v-model:value="presetModelName"
-          allow-clear
-          class="w-full"
-          :options="presetModelOptions"
-          :placeholder="$t('pages.ai.model.presetModelPlaceholder')"
-        />
-        <div
-          v-if="activePreset?.descriptionKey"
-          class="text-xs text-orange-500"
-        >
-          {{ $t(activePreset.descriptionKey) }}
-        </div>
-        <a
-          v-if="activePreset?.docsUrl"
-          class="text-xs"
-          :href="activePreset.docsUrl"
-          rel="noopener noreferrer"
-          target="_blank"
-        >
-          {{ $t('pages.ai.model.presetDocsLink') }}
-        </a>
-        <div class="text-muted-foreground text-xs">
-          {{ $t('pages.ai.model.presetHint') }}
-        </div>
-      </div>
-    </div>
-
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <Divider>{{ $t('pages.ai.model.sectionBasic') }}</Divider>
       <FormItem
@@ -582,12 +600,110 @@ async function handleClosed() {
             v-model:value="formData.modelType"
             :options="modelTypeOptions"
             class="w-full"
+            @change="handleModelTypeChange"
           />
         </FormItem>
       </div>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         {{ modelTypeHint }}
       </div>
+
+      <div class="bg-muted/40 mb-4 rounded-lg border border-dashed p-3">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium">{{ presetBlockTitle }}</span>
+          <a-button
+            size="small"
+            type="link"
+            @click="presetExpanded = !presetExpanded"
+          >
+            {{
+              presetExpanded
+                ? $t('pages.common.collapse')
+                : $t('pages.common.expand')
+            }}
+          </a-button>
+        </div>
+        <div v-if="presetExpanded" class="mt-3 flex flex-col gap-2">
+          <div class="text-muted-foreground text-xs">
+            {{
+              $t('pages.ai.model.presetCurrentType', {
+                type: modelTypeLabel(formData.modelType),
+              })
+            }}
+          </div>
+          <div class="flex items-center gap-2">
+            <Select
+              v-model:value="presetKey"
+              allow-clear
+              option-filter-prop="label"
+              :options="presetOptions"
+              :placeholder="$t('pages.ai.model.presetProviderPlaceholder')"
+              show-search
+              class="flex-1"
+            >
+              <template #prefix>
+                <IconifyIcon
+                  v-if="activePreset"
+                  :icon="activePreset.icon"
+                  class="size-4"
+                />
+              </template>
+              <template #optionRender="{ option }">
+                <div class="flex items-center gap-2">
+                  <IconifyIcon
+                    class="size-4 shrink-0"
+                    :icon="presetIcon(option.value)"
+                  />
+                  <span class="truncate">{{ option.label }}</span>
+                </div>
+              </template>
+            </Select>
+            <a-button
+              :disabled="!presetModelName"
+              type="primary"
+              @click="handleApplyPreset"
+            >
+              {{ $t('pages.ai.model.presetApply') }}
+            </a-button>
+          </div>
+          <FormAutoComplete
+            v-model:value="presetModelName"
+            allow-clear
+            class="w-full"
+            :options="presetModelOptions"
+            :placeholder="$t('pages.ai.model.presetModelPlaceholder')"
+          />
+          <div
+            v-if="activePreset && presetModelOptions.length === 0"
+            class="text-xs text-orange-500"
+          >
+            {{
+              $t('pages.ai.model.presetNoModelForType', {
+                type: modelTypeLabel(formData.modelType),
+              })
+            }}
+          </div>
+          <div
+            v-if="activePreset?.descriptionKey"
+            class="text-xs text-orange-500"
+          >
+            {{ $t(activePreset.descriptionKey) }}
+          </div>
+          <a
+            v-if="activePreset?.docsUrl"
+            class="text-xs"
+            :href="activePreset.docsUrl"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            {{ $t('pages.ai.model.presetDocsLink') }}
+          </a>
+          <div class="text-muted-foreground text-xs">
+            {{ $t('pages.ai.model.presetHint') }}
+          </div>
+        </div>
+      </div>
+
       <FormItem :label="$t('pages.ai.model.providerLabel')" name="provider">
         <!-- 手输的自建网关没有预设，输入框内不显示图标 -->
         <FormAutoComplete
@@ -629,6 +745,12 @@ async function handleClosed() {
       </FormItem>
       <div v-if="endpointHint" class="mb-4 pl-[110px] text-xs text-orange-500">
         {{ $t('pages.ai.model.endpointHint') }}
+      </div>
+      <div
+        v-if="rerankEndpointHint"
+        class="text-muted-foreground mb-4 pl-[110px] text-xs"
+      >
+        {{ rerankEndpointHint }}
       </div>
       <div class="grid grid-cols-2 gap-x-4">
         <FormItem
