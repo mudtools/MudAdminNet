@@ -152,6 +152,7 @@ public sealed class SeedPermissionCoverageTests
     /// 业务端/APP 知识库：入口菜单与「原文读取」必须成对存在，否则角色只授菜单时
     /// getRouters 会给出入口、原文读取却 403。目录浏览走 <c>ai:knowledge:apply</c>，
     /// 原文读取走 <c>ai:knowledge:read</c>，两者都必须挂在同一业务端菜单下、且该菜单对 APP 可见。
+    /// 召回测试走详情查询码 <c>ai:knowledge:query</c>，与原文下载解耦。
     /// </summary>
     [Fact]
     public void 业务端知识库菜单必须成对下发原文读取按钮()
@@ -173,12 +174,17 @@ public sealed class SeedPermissionCoverageTests
         var baseline = OpenApiSurface.TryReadBaseline("permissions.baseline.json");
         Assert.True(baseline is not null, "缺少 permissions.baseline.json（先执行 MUDADMIN_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests）");
         var actions = baseline!["actions"] as JsonObject ?? new JsonObject();
-        string[] readActions = ["AiKnowledgeController.Content", "AiKnowledgeController.Preview", "AiKnowledgeController.Chunks"];
+        string[] readActions = ["AiKnowledgeController.Content", "AiKnowledgeController.Chunks"];
         foreach (var action in readActions)
         {
             var codes = actions[action] as JsonArray;
             Assert.True(codes is not null, $"权限基线缺少 {action}");
             Assert.Equal(["ai:knowledge:read"], codes!.Select(node => node!.GetValue<string>()).ToArray());
         }
+
+        // 召回测试只返回片段与分数，不返回原文，因此只要求详情查询码
+        var previewCodes = actions["AiKnowledgeController.Preview"] as JsonArray;
+        Assert.True(previewCodes is not null, "权限基线缺少 AiKnowledgeController.Preview");
+        Assert.Equal(["ai:knowledge:query"], previewCodes!.Select(node => node!.GetValue<string>()).ToArray());
     }
 }

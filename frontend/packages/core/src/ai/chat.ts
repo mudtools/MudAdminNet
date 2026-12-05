@@ -127,6 +127,11 @@ export function useAiChat(deps: AiChatDeps) {
   const modelKey = ref<string>('');
   /** 当前已发布智能体；切换时保留 sessionId，让后端比较发布版本并重置上下文。 */
   const agentId = ref<AiChatId | null>(null);
+  /**
+   * 知识库作用域会话的知识库 ID（空 = 智能体作用域）。
+   * 由页面注入并锁定：库内问答面板打开期间不允许切换智能体。
+   */
+  const knowledgeBaseId = ref<AiChatId | null>(null);
   const error = ref<string>('');
   /** 本轮实际发生降级时的原模型标识（空 = 未降级），用于顶部提示 */
   const degradedFrom = ref<string>('');
@@ -170,6 +175,7 @@ export function useAiChat(deps: AiChatDeps) {
       modelKey.value,
       attachments,
       agentId.value,
+      knowledgeBaseId.value,
     );
   }
 
@@ -238,6 +244,17 @@ export function useAiChat(deps: AiChatDeps) {
             }
             if (chunk.agentId !== null && chunk.agentId !== undefined) {
               agentId.value = chunk.agentId;
+            }
+            // 作用域以服务端回传为准：库内问答不携带 agentId（避免下一轮误带两个作用域）
+            if (
+              chunk.scopeKind === 'knowledge' &&
+              chunk.scopeId !== null &&
+              chunk.scopeId !== undefined
+            ) {
+              knowledgeBaseId.value = chunk.scopeId;
+              agentId.value = null;
+            } else if (chunk.scopeKind === 'agent') {
+              knowledgeBaseId.value = null;
             }
             if (chunk.citations?.length) {
               assistant.citations = dedupeAiChatCitations([
@@ -519,6 +536,8 @@ export function useAiChat(deps: AiChatDeps) {
     sessionModelKey: string,
     bubbles: AiChatBubble[],
     sessionAgentId?: AiChatId | null,
+    sessionScopeKind?: null | string,
+    sessionScopeId?: AiChatId | null,
   ) {
     requestGeneration += 1;
     controller?.abort();
@@ -527,8 +546,18 @@ export function useAiChat(deps: AiChatDeps) {
     streaming.value = false;
     messages.value = bubbles;
     sessionId.value = id;
-    if (sessionAgentId !== undefined) {
-      agentId.value = sessionAgentId;
+    if (
+      sessionScopeKind === 'knowledge' &&
+      sessionScopeId !== null &&
+      sessionScopeId !== undefined
+    ) {
+      knowledgeBaseId.value = sessionScopeId;
+      agentId.value = null;
+    } else {
+      knowledgeBaseId.value = null;
+      if (sessionAgentId !== undefined) {
+        agentId.value = sessionAgentId;
+      }
     }
     if (sessionModelKey) {
       modelKey.value = sessionModelKey;
@@ -547,7 +576,38 @@ export function useAiChat(deps: AiChatDeps) {
 
   /** 初始化已发布智能体，不改变现有历史绑定。 */
   function setAgent(id: AiChatId | null) {
+    // 库内问答锁定为知识库作用域：忽略外部注入的智能体，避免同时两个作用域被服务端拒绝
+    if (knowledgeBaseId.value !== null) {
+      agentId.value = null;
+      return;
+    }
     agentId.value = id;
+  }
+
+  /**
+   * 切换/进入知识库作用域（后台切换库时调用）。
+   * 与 `switchAgent` 一致：只清本地上下文并丢弃当前 sessionId，
+   * <b>不</b>删除服务端会话——旧库的历史仍应保留在侧栏可回看。
+   */
+  function switchScope(id: AiChatId | null) {
+    const next = id ?? null;
+    if (String(knowledgeBaseId.value ?? '') === String(next ?? '')) {
+      return;
+    }
+    requestGeneration += 1;
+    controller?.abort();
+    controller = null;
+    cancelQuestionRecommendation();
+    streaming.value = false;
+    knowledgeBaseId.value = next;
+    agentId.value = null;
+    sessionId.value = '';
+    messages.value = [];
+    error.value = '';
+    notice.value = '';
+    phases.value = [];
+    degradedFrom.value = '';
+    activeModelKey.value = '';
   }
 
   /** 更新所选 Agent 的推荐配置；缺省或关闭时清理旧推荐并中止在途生成。 */
@@ -574,6 +634,8 @@ export function useAiChat(deps: AiChatDeps) {
     cancelQuestionRecommendation();
     streaming.value = false;
     agentId.value = next;
+    // 切换智能体即离开知识库作用域：两个作用域同时存在会被服务端拒绝
+    knowledgeBaseId.value = null;
     messages.value = [];
     error.value = '';
     phases.value = [];
@@ -608,6 +670,7 @@ export function useAiChat(deps: AiChatDeps) {
     sessionId,
     modelKey,
     agentId,
+    knowledgeBaseId,
     error,
     notice,
     phases,
@@ -622,6 +685,7 @@ export function useAiChat(deps: AiChatDeps) {
     setAgent,
     setQuestionRecommend,
     switchAgent,
+    switchScope,
     switchModel,
     regenerate,
     editResend,

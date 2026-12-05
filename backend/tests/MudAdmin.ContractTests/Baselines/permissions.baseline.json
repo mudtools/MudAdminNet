@@ -69,6 +69,9 @@
     "AiChatController.UploadAttachment": [
       "ai:chat:use"
     ],
+    "AiKnowledgeCatalogController.Chunks": [
+      "ai:knowledge:read"
+    ],
     "AiKnowledgeCatalogController.Documents": [
       "ai:knowledge:apply"
     ],
@@ -112,7 +115,7 @@
       "ai:knowledge:list"
     ],
     "AiKnowledgeController.Preview": [
-      "ai:knowledge:read"
+      "ai:knowledge:query"
     ],
     "AiKnowledgeController.References": [
       "ai:knowledge:reference:list"

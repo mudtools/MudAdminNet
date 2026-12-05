@@ -203,6 +203,8 @@ type SessionsStub = {
   sessions: {
     value: {
       modelKey: string;
+      scopeId?: null | number | string;
+      scopeKind?: null | string;
       sessionId: string;
       title: string;
       turnCount: number;
@@ -336,6 +338,45 @@ describe('APP AI 对话页', () => {
         'm1',
         [{ id: 'history-1', role: 'user', content: '旧问题' }],
         undefined,
+        undefined,
+        undefined,
+      ),
+    );
+  });
+
+  it('知识库作用域的历史会话应恢复作用域', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (sessionStore.current as SessionsStub).sessions.value = [
+      {
+        modelKey: 'm1',
+        scopeId: '77',
+        scopeKind: 'knowledge',
+        sessionId: 's2',
+        title: '库内问答',
+        turnCount: 1,
+      },
+    ];
+    mocks.loadTurns.mockResolvedValue([
+      { id: 'history-2', role: 'user', content: '本库问题' },
+    ]);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-toolbar')).not.toBeNull(),
+    );
+
+    root.querySelectorAll<HTMLButtonElement>('.ai-toolbar__btn')[0]?.click();
+    await vi.waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+    await nextTick();
+    root.querySelector<HTMLElement>('.ai-history__item')?.click();
+
+    await vi.waitFor(() =>
+      expect(mocks.openSession).toHaveBeenCalledWith(
+        's2',
+        'm1',
+        [{ id: 'history-2', role: 'user', content: '本库问题' }],
+        undefined,
+        'knowledge',
+        '77',
       ),
     );
   });

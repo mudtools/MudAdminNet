@@ -29,4 +29,39 @@ describe('buildChatRequest', () => {
     ]);
     expect(JSON.stringify(request)).not.toContain('base64');
   });
+
+  it('库内问答只提交单个知识库作用域', () => {
+    const request = buildChatRequest(
+      '本库问题',
+      '',
+      'qwen-plus',
+      [],
+      null,
+      '99',
+    );
+
+    expect(request.knowledgeBaseId).toBe('99');
+    expect(request.agentId).toBeNull();
+  });
+
+  it('同时给出智能体与知识库时强制只保留知识库作用域', () => {
+    const request = buildChatRequest(
+      '本库问题',
+      '',
+      'qwen-plus',
+      [],
+      'agent-1',
+      '99',
+    );
+
+    expect(request.knowledgeBaseId).toBe('99');
+    expect(request.agentId).toBeNull();
+  });
+
+  it('智能体作用域下不携带知识库字段值', () => {
+    const request = buildChatRequest('智能体问题', '', '', [], 'agent-1');
+
+    expect(request.agentId).toBe('agent-1');
+    expect(request.knowledgeBaseId).toBeNull();
+  });
 });

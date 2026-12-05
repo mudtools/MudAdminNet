@@ -385,4 +385,59 @@ describe('useAiChat', () => {
     expect(chat.messages.value.at(-1)?.content).toBe('主回答');
     expect(chat.recommendedQuestions.value).toEqual([]);
   });
+
+  it('库内问答以单库作用域发送且不与智能体同时出现', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 'kb-session',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+        scopeKind: 'knowledge',
+        scopeId: '99',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    chat.switchScope('99');
+    await chat.send('本库问题');
+
+    const body = lastStreamOptions().body;
+    expect(body.knowledgeBaseId).toBe('99');
+    expect(body.agentId).toBeNull();
+    expect(chat.sessionId.value).toBe('kb-session');
+    expect(chat.knowledgeBaseId.value).toBe('99');
+  });
+
+  it('打开历史会话应恢复知识库作用域', () => {
+    const chat = useAiChat(deps);
+
+    chat.openSession('kb-old', 'model-x', [], null, 'knowledge', 42);
+
+    expect(chat.sessionId.value).toBe('kb-old');
+    expect(chat.knowledgeBaseId.value).toBe(42);
+    expect(chat.agentId.value).toBeNull();
+  });
+
+  it('切回智能体时清空知识库作用域，避免两个作用域同传', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    chat.switchScope('99');
+    chat.switchAgent('agent-1');
+    expect(chat.knowledgeBaseId.value).toBeNull();
+
+    await chat.send('智能体问题');
+
+    const body = lastStreamOptions().body;
+    expect(body.agentId).toBe('agent-1');
+    expect(body.knowledgeBaseId).toBeNull();
+  });
 });

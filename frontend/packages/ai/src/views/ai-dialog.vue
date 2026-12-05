@@ -36,13 +36,31 @@ import '@antdv-next/x-markdown/themes/dark.css';
 
 const props = withDefaults(
   defineProps<{
+    /** 嵌入式形态（抽屉/面板内使用）：由外层控制高度，不再假设整页布局 */
+    embedded?: boolean;
     /** 首屏是否先展示智能体卡片墙（多智能体时默认开启） */
     enableAgentPicker?: boolean;
     /** 外部深链指定的智能体；命中可用列表时优先选中并跳过卡片墙 */
     initialAgentId?: null | number | string;
+    /**
+     * 库内问答：锁定单个知识库作用域。
+     * 提供后忽略 `initialAgentId`（两者互斥，同传会被服务端拒绝）。
+     */
+    knowledgeBaseId?: null | number | string;
     platform: AiDialogPlatform;
+    /** 当前库名：仅用于面板顶部标识「仅检索本库」 */
+    scopeName?: string;
+    /** 是否展示历史会话侧栏（库内问答面板默认不展示） */
+    showSessionSidebar?: boolean;
   }>(),
-  { enableAgentPicker: true, initialAgentId: null },
+  {
+    embedded: false,
+    enableAgentPicker: true,
+    initialAgentId: null,
+    knowledgeBaseId: null,
+    scopeName: '',
+    showSessionSidebar: true,
+  },
 );
 
 provide<AiViewContext>(AI_VIEW_CONTEXT, {
@@ -89,6 +107,7 @@ const {
   setAgent,
   setQuestionRecommend,
   switchAgent,
+  switchScope,
   switchModel,
   regenerate,
   editResend,
@@ -111,6 +130,35 @@ const {
   remove: removeSession,
   loadTurns,
 } = useAiSessions(props.platform.api);
+
+/** 库内问答：锁定单个知识库作用域，不允许在面板内切换智能体 */
+const isScoped = computed(
+  () => props.knowledgeBaseId !== null && props.knowledgeBaseId !== undefined,
+);
+
+/** 侧栏只展示当前作用域的历史，避免在锁定面板里点开另一作用域的会话 */
+const visibleSessions = computed(() =>
+  isScoped.value
+    ? sessions.value.filter(
+        (item) =>
+          item.scopeKind === 'knowledge' &&
+          String(item.scopeId ?? '') === String(props.knowledgeBaseId ?? ''),
+      )
+    : sessions.value,
+);
+
+watch(
+  () => props.knowledgeBaseId,
+  (value) => switchScope(value ?? null),
+  { immediate: true },
+);
+
+/** 侧栏不展示时不刷新列表（库内问答面板无侧栏，避免每条消息多一次列表请求） */
+function refreshSessionsIfVisible() {
+  if (props.showSessionSidebar) {
+    void refreshSessions();
+  }
+}
 
 const {
   items: pendingAttachments,
@@ -223,7 +271,11 @@ async function loadConfig() {
           (item) => String(item.agentId) === String(props.initialAgentId),
         )
       : undefined;
-    if (initialAgent) {
+    if (isScoped.value) {
+      // 库内问答：作用域已由页面锁定，不能再选智能体（同传两个作用域会被服务端拒绝）
+      setAgent(null);
+      picking.value = false;
+    } else if (initialAgent) {
       // 深链指定智能体：直接进入该智能体会话，不再让用户重复挑选
       setAgent(initialAgent.agentId);
       picking.value = false;
@@ -236,7 +288,7 @@ async function loadConfig() {
       picking.value =
         props.enableAgentPicker && (config.value?.agents?.length ?? 0) > 1;
     }
-    if (config.value?.enabled) {
+    if (config.value?.enabled && !isScoped.value) {
       void refreshSessions();
     }
   } catch (caught) {
@@ -254,7 +306,14 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
   }
   try {
     const bubbles = await loadTurns(session.sessionId);
-    openSession(session.sessionId, session.modelKey, bubbles, session.agentId);
+    openSession(
+      session.sessionId,
+      session.modelKey,
+      bubbles,
+      session.agentId,
+      session.scopeKind,
+      session.scopeId,
+    );
     await messageListRef.value?.scrollToBottom();
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : '历史会话加载失败';
@@ -280,7 +339,9 @@ async function handleRemoveSession(targetSessionId: string) {
 
 async function handleNewSession() {
   await clear();
-  await refreshSessions();
+  if (props.showSessionSidebar) {
+    await refreshSessions();
+  }
 }
 
 /** 首屏卡片选中：切到该智能体，并把卡片上的开场问题直接发出去 */
@@ -339,7 +400,7 @@ async function handleModelChange(value: string) {
     })
   ) {
     await switchModel(value);
-    await refreshSessions();
+    refreshSessionsIfVisible();
   }
 }
 
@@ -380,7 +441,7 @@ async function deliver(text: string, attachments: AiChatAttachment[]) {
     return;
   }
   clearAttachments();
-  void refreshSessions();
+  refreshSessionsIfVisible();
   void messageListRef.value?.scrollToBottom();
 }
 
@@ -457,17 +518,19 @@ async function handleRevokeConsent() {
 
 async function handleClear() {
   await clear();
-  await refreshSessions();
+  if (props.showSessionSidebar) {
+    await refreshSessions();
+  }
 }
 
 async function handleRegenerate() {
   await regenerate();
-  void refreshSessions();
+  refreshSessionsIfVisible();
 }
 
 async function handleEditResend(id: string, content: string) {
   await editResend(id, content);
-  void refreshSessions();
+  refreshSessionsIfVisible();
 }
 
 onMounted(loadConfig);
@@ -477,7 +540,10 @@ onBeforeUnmount(stop);
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-3">
+  <div
+    class="flex h-full min-h-0 flex-col"
+    :class="embedded ? 'gap-2' : 'gap-3'"
+  >
     <ChatHeader
       v-if="enabled"
       :active-model-key="activeModelKey"
@@ -486,8 +552,10 @@ onBeforeUnmount(stop);
       :degraded-from="degradedFrom"
       :message-count="messages.length"
       :model-options="modelOptions"
+      :scope-name="isScoped ? scopeName : ''"
       :selected-agent-id="agentId"
       :selected-model-key="selectedModelKey"
+      :show-agent-select="!isScoped"
       :streaming="streaming"
       @clear="handleClear"
       @revoke-consent="handleRevokeConsent"
@@ -537,7 +605,7 @@ onBeforeUnmount(stop);
       </div>
 
       <AgentPicker
-        v-else-if="picking"
+        v-else-if="picking && !isScoped"
         :agents="agentOptions"
         :selected-agent-id="agentId"
         @pick="handleAgentPicked"
@@ -545,10 +613,11 @@ onBeforeUnmount(stop);
 
       <div v-else class="flex h-full min-h-0 flex-col gap-3 md:flex-row">
         <SessionSidebar
+          v-if="showSessionSidebar"
           :active-session-id="sessionId"
           :has-more="sessionsHasMore"
           :loading="sessionsLoading"
-          :sessions="sessions"
+          :sessions="visibleSessions"
           :streaming="streaming"
           @load-more="loadMoreSessions"
           @new="handleNewSession"

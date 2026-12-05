@@ -17,6 +17,13 @@ describe('resolveChatError', () => {
     );
   });
 
+  it('作用域错误按固定文案展示，不回显知识库名称', () => {
+    expect(resolveChatError({ code: 'scope_conflict' })).toContain('作用域');
+    expect(resolveChatError({ code: 'scope_unavailable' })).toBe(
+      '知识库不可用',
+    );
+  });
+
   it('空载荷给出兜底文案', () => {
     expect(resolveChatError()).toBe('生成失败');
   });

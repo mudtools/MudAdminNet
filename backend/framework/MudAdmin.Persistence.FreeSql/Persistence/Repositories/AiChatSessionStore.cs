@@ -21,7 +21,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
 
     public async Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
         long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
-        CancellationToken ct = default)
+        string scopeKind, long scopeId, CancellationToken ct = default)
     {
         var session = await fsql.Select<SysAiChatSession>()
             .Where(a => a.UserId == userId && a.SessionId == sessionId)
@@ -31,10 +31,13 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
             return null;
         }
 
-        // 模型变更或超过活跃窗口：不携带历史，由调用方向前端下发一次性"上下文已重置"
+        // 模型变更、作用域变更或超过活跃窗口：不携带历史，由调用方向前端下发一次性"上下文已重置"
         var reset = !string.Equals(session.ModelKey, modelKey, StringComparison.Ordinal)
                     || session.AgentId != agentId
                     || session.AgentVersionId != agentVersionId
+                    || !string.Equals(string.IsNullOrEmpty(session.ScopeKind) ? AiChatScopeKinds.Agent : session.ScopeKind,
+                        scopeKind, StringComparison.Ordinal)
+                    || session.ScopeId != scopeId
                     || session.LastMessageAt < nowUtc - idleWindow;
         if (reset)
         {
@@ -59,7 +62,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
     }
 
     public async Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
-        long? agentVersionId, DateTime nowUtc, CancellationToken ct = default)
+        long? agentVersionId, string scopeKind, long scopeId, DateTime nowUtc, CancellationToken ct = default)
     {
         var session = await fsql.Select<SysAiChatSession>()
             .Where(a => a.UserId == userId && a.SessionId == sessionId)
@@ -72,6 +75,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         session.ModelKey = modelKey;
         session.AgentId = agentId;
         session.AgentVersionId = agentVersionId;
+        session.ScopeKind = scopeKind;
+        session.ScopeId = scopeId;
         session.ContextGeneration += 1;
         session.Summary = null;
         session.SummarySeq = null;
@@ -113,6 +118,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
                 ModelKey = write.ModelKey,
                 AgentId = write.AgentId,
                 AgentVersionId = write.AgentVersionId,
+                ScopeKind = write.ScopeKind,
+                ScopeId = write.ScopeId,
                 Title = SysAiChatSession.BuildTitle(write.UserContent,
                     AiAttachmentJson.Deserialize(write.AttachmentsJson)
                         .Select(attachment => attachment.Name ?? string.Empty)),
@@ -159,6 +166,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         session.ModelKey = write.ModelKey;
         session.AgentId = write.AgentId;
         session.AgentVersionId = write.AgentVersionId;
+        session.ScopeKind = write.ScopeKind;
+        session.ScopeId = write.ScopeId;
         session.TurnCount += 1;
         session.InputTokens += write.InputTokens;
         session.OutputTokens += write.OutputTokens;
@@ -249,10 +258,12 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
             .Where(a => a.UserId == userId)
             .OrderByDescending(a => a.LastMessageAt)
             .Page(page, size)
-            .ToListAsync(a => new AiSessionSummaryItem(
-                a.SessionId, a.ModelKey, a.Title, a.TurnCount, a.LastMessageAt,
-                a.AgentId, a.AgentVersionId), ct);
-        return PageResult.Build(rows, total);
+            .ToListAsync(ct);
+        var items = rows.Select(row => new AiSessionSummaryItem(
+            row.SessionId, row.ModelKey, row.Title, row.TurnCount, row.LastMessageAt,
+            row.AgentId, row.AgentVersionId,
+            string.IsNullOrEmpty(row.ScopeKind) ? AiChatScopeKinds.Agent : row.ScopeKind, row.ScopeId)).ToArray();
+        return PageResult.Build(items, total);
     }
 
     public async Task<AiSessionTurnsResult> GetTurnsAsync(long userId, string sessionId, int? beforeSeq, int limit,

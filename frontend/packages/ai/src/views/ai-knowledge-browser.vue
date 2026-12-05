@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type {
-  AiKnowledgeCatalogAgent,
   AiKnowledgeCatalogDetail,
   AiKnowledgeCatalogDocument,
   AiKnowledgeCatalogItem,
@@ -8,20 +7,34 @@ import type {
 import type { AiKnowledgeApi } from '@mud/core/ai';
 import type { TableColumnsType } from 'antdv-next';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import type { AiDialogPlatform } from './types';
+
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { ReloadOutlined, SearchOutlined } from '@antdv-next/icons';
 import { formatDate } from '@mud/foundation';
 import { formatFileSize } from '@mud/foundation/document';
-import { Button, Empty, Input, Spin, Table, Tag, Tooltip } from 'antdv-next';
+import {
+  Button,
+  Drawer,
+  Empty,
+  Input,
+  Spin,
+  Table,
+  Tag,
+  Tooltip,
+} from 'antdv-next';
+
+import AiDialog from './ai-dialog.vue';
 
 /**
  * 业务端只读知识库浏览器（PC）。
- * 只负责展示与下载，不读应用单例；数据与权限由调用方注入。
+ * 只负责展示、下载与库内问答入口，不读应用单例；数据、权限与对话平台由调用方注入。
  *
  * 状态口径：
  * - 浏览（目录/详情/文档列表）只需菜单权限 `ai:knowledge:apply`，由 `canBrowse` 注入；
  * - 原文下载额外要求 `ai:knowledge:read`，由 `downloadDocument` 是否注入决定；
+ * - 库内问答要求 `ai:chat:use` + 注入 `chatPlatform`，作用域恒为当前单库；
  * - 单个知识库是否可下载还受服务端 `canRead` 裁决（共享但未授原文读取的库不可下载）；
  * - 服务端只允许下载已就绪文档，未就绪行不展示下载入口。
  */
@@ -30,22 +43,29 @@ const props = withDefaults(
     api: AiKnowledgeApi;
     /** 是否具备浏览能力（`ai:knowledge:apply`）；false 时不发必然 403 的请求 */
     canBrowse?: boolean;
+    /** 是否可发起库内问答（`ai:chat:use`）；缺省视为可用，实际还要求注入 `chatPlatform` */
+    canChat?: boolean;
     /** 行级下载能力；缺省视为不可下载 */
     canDownload?: (document: AiKnowledgeCatalogDocument) => boolean;
+    /** 库内问答平台能力；缺省不展示提问入口 */
+    chatPlatform?: AiDialogPlatform;
     /** 原文下载；缺省不展示下载入口 */
     downloadDocument?: (document: AiKnowledgeCatalogDocument) => Promise<void>;
     /** 引用回跳目标文档：选中知识库后翻到所在页并高亮 */
     focusDocumentId?: null | number | string;
     /** 引用回跳目标知识库：加载后优先选中该项 */
     focusKnowledgeId?: null | number | string;
-    /** 「用 AI 提问」入口；缺省不展示（平台未接入对话时） */
-    openChat?: (agentId: number | string) => void;
   }>(),
-  { canBrowse: true },
+  { canBrowse: true, canChat: true },
 );
 
-/** 与后端分页口径保持一致 */
-const PAGE_SIZE = 10;
+/** 目录页大小（与后端默认值一致）；文档页大小与后端默认值一致 */
+const PAGE_SIZE = 20;
+const DOCUMENT_PAGE_SIZE = 50;
+/** 引用定位最多翻多少页，避免目标不在当前库时无界请求 */
+const FOCUS_MAX_PAGES = 10;
+/** 搜索防抖：连续输入只在停顿后发一次请求 */
+const SEARCH_DEBOUNCE_MS = 300;
 
 const keyword = ref('');
 /** 上次生效的搜索词：用于区分「没有可用知识库」与「搜索无结果」 */
@@ -53,19 +73,28 @@ const appliedKeyword = ref('');
 const loading = ref(false);
 const loadError = ref('');
 const items = ref<AiKnowledgeCatalogItem[]>([]);
+const total = ref(0);
+const pageNum = ref(1);
 const selectedId = ref<null | number | string>(null);
 const detail = ref<AiKnowledgeCatalogDetail | null>(null);
 const documents = ref<AiKnowledgeCatalogDocument[]>([]);
+const documentTotal = ref(0);
+const documentPage = ref(1);
+const documentsLoading = ref(false);
+const documentsError = ref('');
 const detailLoading = ref(false);
 const detailError = ref('');
 const downloadingId = ref<null | number | string>(null);
-const documentPage = ref(1);
 /** 引用回跳命中的文档：翻到所在页并高亮 */
 const highlightDocumentId = ref<null | number | string>(null);
+/** 库内问答抽屉 */
+const askOpen = ref(false);
+const askTarget = ref<null | { id: number | string; name: string }>(null);
 
 /** 列表与详情各用自增序号丢弃过期响应，避免快速切换时旧结果覆盖新结果 */
 let listSeq = 0;
 let detailSeq = 0;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 const activeItem = computed(
   () => items.value.find((item) => item.id === selectedId.value) ?? null,
@@ -76,23 +105,44 @@ const downloadReady = computed(
   () => Boolean(props.downloadDocument) && detail.value?.canRead !== false,
 );
 
-/** 当前库关联的已发布智能体：详情优先，列表兜底（详情未到位时也能提前给出入口状态） */
-const chatAgents = computed<AiKnowledgeCatalogAgent[]>(
-  () => detail.value?.agents ?? activeItem.value?.agents ?? [],
-);
-const chatAgent = computed(() => chatAgents.value[0] ?? null);
-const chatHint = computed(() =>
-  chatAgent.value
-    ? `直接向「${chatAgent.value.agentName}」提问；对话的知识范围由该智能体绑定的知识库决定`
-    : '尚未接入智能体：请联系管理员将该知识库绑定到已发布智能体后再提问',
-);
-
-/** 直达已绑定该知识库的智能体会话；无智能体时不跳转，避免落到空对话 */
-function startChat() {
-  if (chatAgent.value) {
-    props.openChat?.(chatAgent.value.agentId);
+/** 提问入口三态门禁：无对话能力 / 无就绪文档 / 可用，文案互不相同 */
+const askGate = computed(() => {
+  if (!props.chatPlatform) {
+    return { ok: false, reason: '当前端未接入 AI 对话，暂不能提问' };
   }
-}
+  if (!props.canChat) {
+    return { ok: false, reason: '当前账号没有「AI 对话」权限（ai:chat:use）' };
+  }
+  if (!detail.value) {
+    return { ok: false, reason: '知识库信息加载中' };
+  }
+  if (detail.value.readyDocumentCount === 0) {
+    return { ok: false, reason: '暂无已就绪文档，请等待索引完成' };
+  }
+  // 服务端按 ReadBit 构造作用域：不可读的库直接提问只会拿到 scope_unavailable
+  if (detail.value.canRead === false) {
+    return { ok: false, reason: '当前知识库未授予原文读取权限，暂时无法问答' };
+  }
+  return { ok: true, reason: '仅检索当前知识库' };
+});
+
+/**
+ * 面板专用平台：点引用先关面板，再交给平台回跳当前库文档，
+ * 形成「答案 → 原文定位」闭环而不叠加两层浮层。
+ */
+const askPlatform = computed<AiDialogPlatform | undefined>(() => {
+  const base = props.chatPlatform;
+  if (!base) {
+    return undefined;
+  }
+  return {
+    ...base,
+    openCitationSource: (citation) => {
+      askOpen.value = false;
+      base.openCitationSource?.(citation);
+    },
+  };
+});
 
 const columns = computed<TableColumnsType<AiKnowledgeCatalogDocument>>(() => {
   const base: TableColumnsType<AiKnowledgeCatalogDocument> = [
@@ -111,9 +161,10 @@ const columns = computed<TableColumnsType<AiKnowledgeCatalogDocument>>(() => {
 const pagination = computed(() => ({
   current: documentPage.value,
   hideOnSinglePage: true,
-  pageSize: PAGE_SIZE,
+  pageSize: DOCUMENT_PAGE_SIZE,
   showSizeChanger: false,
-  showTotal: (total: number) => `共 ${total} 个文档`,
+  showTotal: (value: number) => `共 ${value} 个文档`,
+  total: documentTotal.value,
 }));
 
 /** 雪花 ID 在 URL query 中是字符串，比较时统一按字符串 */
@@ -126,24 +177,8 @@ function sameId(
     : false;
 }
 
-/** 引用回跳：定位到目标文档所在页并高亮；目标不在当前库时不高亮 */
-function applyFocusDocument(list: AiKnowledgeCatalogDocument[]) {
-  highlightDocumentId.value = null;
-  if (props.focusDocumentId === null || props.focusDocumentId === undefined) {
-    return;
-  }
-  const index = list.findIndex((item) =>
-    sameId(item.id, props.focusDocumentId),
-  );
-  if (index < 0) {
-    return;
-  }
-  highlightDocumentId.value = list[index]!.id;
-  documentPage.value = Math.floor(index / PAGE_SIZE) + 1;
-}
-
-function rowClassName(record: AiKnowledgeCatalogDocument) {
-  return sameId(record.id, highlightDocumentId.value) ? 'bg-primary/5' : '';
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 /** 右侧占位文案：知识库列表为空时不再提示「请选择左侧知识库」 */
@@ -157,18 +192,73 @@ const placeholderText = computed(() => {
   return appliedKeyword.value ? '没有匹配的知识库' : '暂无可浏览的知识库';
 });
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
+/** 目录分页：追加下一页并按 id 去重（新库插入不会造成重复项） */
+async function loadMore() {
+  if (loading.value || items.value.length >= total.value) {
+    return;
+  }
+  const seq = listSeq;
+  loading.value = true;
+  try {
+    const next = pageNum.value + 1;
+    const result = await props.api.list(
+      { pageNum: next, pageSize: PAGE_SIZE },
+      appliedKeyword.value || null,
+    );
+    if (seq !== listSeq) {
+      return;
+    }
+    const seen = new Set(items.value.map((item) => String(item.id)));
+    items.value = [
+      ...items.value,
+      ...result.rows.filter((item) => !seen.has(String(item.id))),
+    ];
+    total.value = result.total;
+    pageNum.value = next;
+  } catch (error) {
+    if (seq === listSeq) {
+      loadError.value = errorMessage(error, '知识库列表加载失败');
+    }
+  } finally {
+    if (seq === listSeq) {
+      loading.value = false;
+    }
+  }
 }
 
-function resetDetail() {
-  detailSeq += 1;
-  detail.value = null;
-  documents.value = [];
-  detailError.value = '';
-  detailLoading.value = false;
-  documentPage.value = 1;
-  highlightDocumentId.value = null;
+/**
+ * 深链目标库不在首页时补一条占位项：
+ * 目录只按更新时间分页，目标库可能排在后面的页，不能因此丢失定位。
+ */
+async function ensureFocusItem(seq: number) {
+  const focusId = props.focusKnowledgeId;
+  if (
+    focusId === null ||
+    focusId === undefined ||
+    items.value.some((item) => sameId(item.id, focusId))
+  ) {
+    return;
+  }
+  try {
+    const found = await props.api.detail(focusId);
+    if (seq !== listSeq || !found) {
+      return;
+    }
+    items.value = [
+      {
+        id: found.id,
+        name: found.name,
+        description: found.description,
+        documentCount: found.documentCount,
+        readyDocumentCount: found.readyDocumentCount,
+        canRead: found.canRead,
+        updateTime: found.updateTime,
+      },
+      ...items.value,
+    ];
+  } catch {
+    // 目标库不可见（无权限/已删除）：不注入，保持列表原样
+  }
 }
 
 async function load() {
@@ -179,19 +269,28 @@ async function load() {
   loading.value = true;
   loadError.value = '';
   try {
-    const result = await props.api.list(keyword.value.trim() || undefined);
+    const result = await props.api.list(
+      { pageNum: 1, pageSize: PAGE_SIZE },
+      keyword.value.trim() || null,
+    );
     if (seq !== listSeq) {
       return;
     }
-    items.value = result;
+    items.value = result.rows;
+    total.value = result.total;
+    pageNum.value = 1;
     appliedKeyword.value = keyword.value.trim();
+    await ensureFocusItem(seq);
+    if (seq !== listSeq) {
+      return;
+    }
     // 引用回跳优先命中目标知识库，其次保留当前选中，最后回落到第一项
     const target =
-      result.find((item) => sameId(item.id, props.focusKnowledgeId)) ??
-      result.find((item) => sameId(item.id, selectedId.value)) ??
-      result[0];
+      items.value.find((item) => sameId(item.id, props.focusKnowledgeId)) ??
+      items.value.find((item) => sameId(item.id, selectedId.value)) ??
+      items.value[0];
     if (target) {
-      void select(target);
+      await select(target, true);
     } else {
       selectedId.value = null;
       resetDetail();
@@ -201,6 +300,7 @@ async function load() {
       return;
     }
     items.value = [];
+    total.value = 0;
     loadError.value = errorMessage(error, '知识库列表加载失败');
     selectedId.value = null;
     resetDetail();
@@ -211,25 +311,122 @@ async function load() {
   }
 }
 
-async function select(item: AiKnowledgeCatalogItem) {
-  selectedId.value = item.id;
-  documentPage.value = 1;
-  const seq = ++detailSeq;
-  detailLoading.value = true;
-  detailError.value = '';
+function resetDetail() {
+  detailSeq += 1;
   detail.value = null;
   documents.value = [];
+  documentTotal.value = 0;
+  documentPage.value = 1;
+  documentsError.value = '';
+  detailError.value = '';
+  detailLoading.value = false;
+  documentsLoading.value = false;
+  highlightDocumentId.value = null;
+}
+
+/**
+ * 在文档分页里定位目标文档：首页没有就继续翻，
+ * 页数上限防止目标不在此库时无界请求；未命中不高亮。
+ */
+async function findDocumentPage(
+  knowledgeId: number | string,
+  documentId: number | string,
+  seq: number,
+) {
+  const first = await props.api.documents(knowledgeId, {
+    pageNum: 1,
+    pageSize: DOCUMENT_PAGE_SIZE,
+  });
+  if (seq !== detailSeq) {
+    return { page: 1, result: first };
+  }
+  if (first.rows.some((item) => sameId(item.id, documentId))) {
+    highlightDocumentId.value = documentId;
+    return { page: 1, result: first };
+  }
+  const maxPage = Math.min(
+    Math.ceil(first.total / DOCUMENT_PAGE_SIZE),
+    FOCUS_MAX_PAGES,
+  );
+  for (let page = 2; page <= maxPage; page += 1) {
+    const next = await props.api.documents(knowledgeId, {
+      pageNum: page,
+      pageSize: DOCUMENT_PAGE_SIZE,
+    });
+    if (seq !== detailSeq) {
+      return { page: 1, result: first };
+    }
+    if (next.rows.some((item) => sameId(item.id, documentId))) {
+      highlightDocumentId.value = documentId;
+      return { page, result: next };
+    }
+  }
+  highlightDocumentId.value = null;
+  return { page: 1, result: first };
+}
+
+async function fetchDocuments(
+  seq: number,
+  knowledgeId: number | string,
+  page: number,
+) {
+  const focus = props.focusDocumentId;
+  const useFocus =
+    page === 1 &&
+    focus !== null &&
+    focus !== undefined &&
+    (!props.focusKnowledgeId || sameId(props.focusKnowledgeId, knowledgeId));
+  const found = useFocus
+    ? await findDocumentPage(knowledgeId, focus, seq)
+    : {
+        page,
+        result: await props.api.documents(knowledgeId, {
+          pageNum: page,
+          pageSize: DOCUMENT_PAGE_SIZE,
+        }),
+      };
+  if (seq !== detailSeq) {
+    return;
+  }
+  if (!useFocus) {
+    highlightDocumentId.value = null;
+  }
+  documents.value = found.result.rows;
+  documentTotal.value = found.result.total;
+  documentPage.value = found.page;
+}
+
+async function select(item: AiKnowledgeCatalogItem, force = false) {
+  // 重复点击当前项不再请求（DK-07 的顺带优化）
+  if (
+    !force &&
+    sameId(item.id, selectedId.value) &&
+    detail.value &&
+    !detailError.value
+  ) {
+    return;
+  }
+  selectedId.value = item.id;
+  const seq = ++detailSeq;
+  detailLoading.value = true;
+  documentsLoading.value = true;
+  detailError.value = '';
+  documentsError.value = '';
+  detail.value = null;
+  documents.value = [];
+  documentTotal.value = 0;
+  documentPage.value = 1;
+  highlightDocumentId.value = null;
   try {
-    const [nextDetail, nextDocuments] = await Promise.all([
-      props.api.detail(item.id),
-      props.api.documents(item.id),
-    ]);
+    const nextDetail = await props.api.detail(item.id);
     if (seq !== detailSeq) {
       return;
     }
+    if (!nextDetail) {
+      throw new Error('知识库不可用或无权访问');
+    }
     detail.value = nextDetail;
-    documents.value = nextDocuments;
-    applyFocusDocument(nextDocuments);
+    await fetchDocuments(seq, item.id, 1);
   } catch (error) {
     if (seq !== detailSeq) {
       return;
@@ -238,15 +435,95 @@ async function select(item: AiKnowledgeCatalogItem) {
   } finally {
     if (seq === detailSeq) {
       detailLoading.value = false;
+      documentsLoading.value = false;
     }
   }
 }
 
+/** 翻页与重试共用的加载：只换文档页，不清空已加载的详情 */
+async function loadDocumentPage(page: number) {
+  const knowledgeId = selectedId.value;
+  if (knowledgeId === null) {
+    return;
+  }
+  const seq = ++detailSeq;
+  documentsLoading.value = true;
+  documentsError.value = '';
+  try {
+    await fetchDocuments(seq, knowledgeId, page);
+  } catch (error) {
+    if (seq === detailSeq) {
+      documentsError.value = errorMessage(error, '文档列表加载失败');
+    }
+  } finally {
+    if (seq === detailSeq) {
+      documentsLoading.value = false;
+    }
+  }
+}
+
+async function handleTableChange(next: { current?: number }) {
+  const page = next.current ?? 1;
+  if (
+    selectedId.value === null ||
+    page === documentPage.value ||
+    documentsLoading.value
+  ) {
+    return;
+  }
+  await loadDocumentPage(page);
+}
+
+/** 文档区失败重试：当前页不变，不受「同页不重复加载」判定限制 */
+function retryDocuments() {
+  void loadDocumentPage(documentPage.value);
+}
+
+/** 同一页面内从对话跳到另一条引用时，路由 query 变化要重新定位 */
+async function applyFocusChange(nextKnowledgeId: null | number | string) {
+  if (sameId(nextKnowledgeId, selectedId.value) && selectedId.value !== null) {
+    // 库未变、文档变了：回到第一页并按 focusDocumentId 重新定位
+    await loadDocumentPage(1);
+    return;
+  }
+  const matched = items.value.find((item) => sameId(item.id, nextKnowledgeId));
+  if (matched) {
+    await select(matched, true);
+  } else {
+    await load();
+  }
+}
+
+/** 搜索防抖：输入停顿后再发请求；清空立即重置；回车立即生效 */
+function scheduleSearch() {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+  }
+  searchTimer = setTimeout(() => {
+    searchTimer = undefined;
+    void load();
+  }, SEARCH_DEBOUNCE_MS);
+}
+
 function handleKeywordInput(value: string) {
   keyword.value = value;
-  if (!value) {
+  if (!value.trim()) {
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = undefined;
+    }
     void load();
+    return;
   }
+  scheduleSearch();
+}
+
+function handleSearchEnter() {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = undefined;
+  }
+  void load();
 }
 
 function canDownloadRow(document: AiKnowledgeCatalogDocument) {
@@ -310,30 +587,33 @@ function itemSummary(item: AiKnowledgeCatalogItem) {
   };
 }
 
-function handleTableChange(next: { current?: number }) {
-  documentPage.value = next.current ?? 1;
+function rowClassName(record: AiKnowledgeCatalogDocument) {
+  return sameId(record.id, highlightDocumentId.value) ? 'bg-primary/5' : '';
 }
 
-/** 同一页面内从对话跳到另一条引用时，路由 query 变化要重新定位 */
+/** 打开库内问答：作用域锁定当前库，不复用智能体绑定关系 */
+function openAsk() {
+  if (!askGate.value.ok || !detail.value) {
+    return;
+  }
+  askTarget.value = { id: detail.value.id, name: detail.value.name };
+  askOpen.value = true;
+}
+
 watch(
   () => [props.focusKnowledgeId, props.focusDocumentId],
-  ([nextKnowledgeId], [previousKnowledgeId]) => {
-    if (sameId(nextKnowledgeId, previousKnowledgeId)) {
-      applyFocusDocument(documents.value);
-      return;
-    }
-    const matched = items.value.find((item) =>
-      sameId(item.id, nextKnowledgeId),
-    );
-    if (matched) {
-      void select(matched);
-    } else {
-      void load();
-    }
+  () => {
+    void applyFocusChange(props.focusKnowledgeId ?? null);
   },
 );
 
 onMounted(load);
+
+onBeforeUnmount(() => {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+  }
+});
 </script>
 
 <template>
@@ -363,7 +643,7 @@ onMounted(load);
             allow-clear
             placeholder="搜索知识库名称"
             :value="keyword"
-            @press-enter="load"
+            @press-enter="handleSearchEnter"
             @update:value="handleKeywordInput"
           >
             <template #prefix>
@@ -427,6 +707,12 @@ onMounted(load);
                 {{ itemSummary(item).text }}
               </div>
             </button>
+
+            <div v-if="items.length < total" class="mt-2 flex justify-center">
+              <Button size="small" type="link" @click="loadMore">
+                加载更多（{{ items.length }} / {{ total }}）
+              </Button>
+            </div>
           </div>
         </div>
       </aside>
@@ -460,14 +746,14 @@ onMounted(load);
               </h3>
               <div class="ml-auto flex shrink-0 items-center gap-2">
                 <Tag v-if="!downloadReady">仅浏览</Tag>
-                <Tooltip v-if="openChat" :title="chatHint">
+                <Tooltip :title="askGate.reason">
                   <Button
-                    :disabled="!chatAgent"
+                    :disabled="!askGate.ok"
                     size="small"
                     type="primary"
-                    @click="startChat"
+                    @click="openAsk"
                   >
-                    用 AI 提问
+                    向本库提问
                   </Button>
                 </Tooltip>
               </div>
@@ -506,89 +792,105 @@ onMounted(load);
 
           <div class="min-h-0 flex-1 overflow-y-auto p-3">
             <div
-              v-if="detailLoading"
+              v-if="detailLoading && documents.length === 0"
               class="flex min-h-[280px] items-center justify-center"
             >
               <Spin />
             </div>
-            <Table
-              v-else-if="documents.length > 0"
-              :columns="columns"
-              :data-source="documents"
-              :pagination="pagination"
-              :row-class-name="rowClassName"
-              :row-key="(record: AiKnowledgeCatalogDocument) => record.id"
-              :scroll="{ x: 'max-content' }"
-              size="small"
-              @change="handleTableChange"
-            >
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'fileName'">
-                  <div
-                    class="truncate font-medium"
-                    :title="(record as AiKnowledgeCatalogDocument).fileName"
-                  >
-                    {{ (record as AiKnowledgeCatalogDocument).fileName }}
-                  </div>
-                </template>
-                <template v-else-if="column.key === 'state'">
-                  <Tooltip
-                    :title="
-                      documentState(record as AiKnowledgeCatalogDocument).hint
-                    "
-                  >
-                    <Tag
-                      :color="
-                        documentState(record as AiKnowledgeCatalogDocument)
-                          .color
+            <template v-else>
+              <div v-if="documentsError" class="mb-2">
+                <Empty
+                  :description="documentsError"
+                  :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                >
+                  <Button size="small" @click="retryDocuments">重试</Button>
+                </Empty>
+              </div>
+              <Table
+                v-else-if="documents.length > 0 || documentsLoading"
+                :columns="columns"
+                :data-source="documents"
+                :loading="documentsLoading"
+                :pagination="pagination"
+                :row-class-name="rowClassName"
+                :row-key="(record: AiKnowledgeCatalogDocument) => record.id"
+                :scroll="{ x: 'max-content' }"
+                size="small"
+                @change="handleTableChange"
+              >
+                <template #bodyCell="{ column, record }">
+                  <template v-if="column.key === 'fileName'">
+                    <div
+                      class="truncate font-medium"
+                      :title="(record as AiKnowledgeCatalogDocument).fileName"
+                    >
+                      {{ (record as AiKnowledgeCatalogDocument).fileName }}
+                    </div>
+                  </template>
+                  <template v-else-if="column.key === 'state'">
+                    <Tooltip
+                      :title="
+                        documentState(record as AiKnowledgeCatalogDocument).hint
                       "
                     >
-                      {{
-                        documentState(record as AiKnowledgeCatalogDocument)
-                          .label
-                      }}
-                    </Tag>
-                  </Tooltip>
+                      <Tag
+                        :color="
+                          documentState(record as AiKnowledgeCatalogDocument)
+                            .color
+                        "
+                      >
+                        {{
+                          documentState(record as AiKnowledgeCatalogDocument)
+                            .label
+                        }}
+                      </Tag>
+                    </Tooltip>
+                  </template>
+                  <template v-else-if="column.key === 'fileSize'">
+                    {{
+                      formatFileSize(
+                        (record as AiKnowledgeCatalogDocument).fileSize,
+                      )
+                    }}
+                  </template>
+                  <template v-else-if="column.key === 'createTime'">
+                    {{
+                      formatDate(
+                        (record as AiKnowledgeCatalogDocument).createTime ??
+                          undefined,
+                        'YYYY-MM-DD HH:mm',
+                      ) || '-'
+                    }}
+                  </template>
+                  <template v-else-if="column.key === 'action'">
+                    <Button
+                      v-if="
+                        canDownloadRow(record as AiKnowledgeCatalogDocument)
+                      "
+                      :loading="
+                        downloadingId ===
+                        (record as AiKnowledgeCatalogDocument).id
+                      "
+                      size="small"
+                      type="link"
+                      @click="download(record as AiKnowledgeCatalogDocument)"
+                    >
+                      下载
+                    </Button>
+                    <span v-else class="text-muted-foreground text-xs">—</span>
+                  </template>
                 </template>
-                <template v-else-if="column.key === 'fileSize'">
-                  {{
-                    formatFileSize(
-                      (record as AiKnowledgeCatalogDocument).fileSize,
-                    )
-                  }}
-                </template>
-                <template v-else-if="column.key === 'createTime'">
-                  {{
-                    formatDate(
-                      (record as AiKnowledgeCatalogDocument).createTime ??
-                        undefined,
-                      'YYYY-MM-DD HH:mm',
-                    ) || '-'
-                  }}
-                </template>
-                <template v-else-if="column.key === 'action'">
-                  <Button
-                    v-if="canDownloadRow(record as AiKnowledgeCatalogDocument)"
-                    :loading="
-                      downloadingId ===
-                      (record as AiKnowledgeCatalogDocument).id
-                    "
-                    size="small"
-                    type="link"
-                    @click="download(record as AiKnowledgeCatalogDocument)"
-                  >
-                    下载
-                  </Button>
-                  <span v-else class="text-muted-foreground text-xs">—</span>
-                </template>
-              </template>
-            </Table>
-            <div v-else class="flex min-h-[280px] items-center justify-center">
-              <Empty
-                description="该知识库还没有可用文档，文档完成解析与向量化后会出现在这里"
-                :image="Empty.PRESENTED_IMAGE_SIMPLE"
-              />
-            </div>
+              </Table>
+              <div
+                v-else
+                class="flex min-h-[280px] items-center justify-center"
+              >
+                <Empty
+                  description="该知识库还没有可用文档，文档完成解析与向量化后会出现在这里"
+                  :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                />
+              </div>
+            </template>
           </div>
         </template>
 
@@ -600,5 +902,27 @@ onMounted(load);
         </div>
       </section>
     </div>
+
+    <Drawer
+      v-if="askTarget"
+      :open="askOpen"
+      :size="900"
+      destroy-on-close
+      placement="right"
+      :title="`向「${askTarget.name}」提问`"
+      @close="askOpen = false"
+    >
+      <div class="h-[calc(100vh_-_140px)] min-h-0">
+        <AiDialog
+          v-if="askPlatform"
+          :key="String(askTarget.id)"
+          embedded
+          :knowledge-base-id="askTarget.id"
+          :platform="askPlatform"
+          :scope-name="askTarget.name"
+          :show-session-sidebar="false"
+        />
+      </div>
+    </Drawer>
   </div>
 </template>

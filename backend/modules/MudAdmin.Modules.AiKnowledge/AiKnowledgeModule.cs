@@ -53,6 +53,7 @@ public static class AiKnowledgeModule
         services.AddScoped<AiKnowledgeRetriever>();
         services.AddScoped<IKnowledgeRetriever>(provider => provider.GetRequiredService<AiKnowledgeRetriever>());
         services.AddScoped<IAiKnowledgePreviewer>(provider => provider.GetRequiredService<AiKnowledgeRetriever>());
+        services.AddScoped<IKnowledgeScopeResolver, AiKnowledgeScopeResolver>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
         services.AddScoped<IAiKnowledgeRepository, AiKnowledgeRepository>();
         services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
@@ -60,6 +61,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IAiKnowledgeCatalog, AiKnowledgeCatalog>();
         services.AddScoped<IAiKnowledgeAccessGuard, AiKnowledgeAccessGuard>();
         services.AddScoped<IAiKnowledgeBindingAuthorizer, AiKnowledgeBindingAuthorizer>();
+        services.AddScoped<AiKnowledgeCatalogAgentDirectory>();
         services.AddSingleton(AiKnowledgeResourceAccess.Descriptor);
         services.AddScoped<IDocumentKnowledgeImportReader, AiKnowledgeDocumentImportReader>();
         services.AddScoped<IDocumentKnowledgeReferenceReader, AiKnowledgeDocumentReferenceReader>();

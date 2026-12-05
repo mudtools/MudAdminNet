@@ -61,12 +61,15 @@ public sealed partial class MafAiChatClient(
     IKnowledgeRetriever? knowledgeRetriever = null,
     IQueryCondenser? queryCondenser = null,
     IQueryExpander? queryExpander = null,
-    IOptionsMonitor<AiRagOptions>? ragOptions = null) : IAiChatClient, IAiChatStreamClient
+    IOptionsMonitor<AiRagOptions>? ragOptions = null,
+    IKnowledgeScopeResolver? knowledgeScopeResolver = null) : IAiChatClient, IAiChatStreamClient
 {
     /// <summary>单条消息最大字符数（入参上限，防止超长内容直接打爆上游上下文）</summary>
     private const int MaxMessageChars = 8000;
 
     private const string DefaultNoHitReply = "未在已绑定知识库中找到相关内容，请补充资料或换一种问法。";
+    private const string KnowledgeNoHitReply = "未在本知识库中找到相关内容，请补充资料或换一种问法。";
+    private const string DegradedNoHitReply = "该知识库已停用，暂时无法检索；请联系管理员重新启用后再试。";
     private const string NoHitGuidance = "未在知识库中检索到相关内容。请基于通用知识回答；如果可用工具能帮助获取信息，请继续调用工具。";
 
     private readonly ILogger _logger = loggerFactory.CreateLogger<MafAiChatClient>();
@@ -290,7 +293,8 @@ public sealed partial class MafAiChatClient(
         string? degradedFrom, string? phase = null, string? phaseText = null)
         => new(conversation.SessionId, delta, done, conversation.Model.ModelKey, degradedFrom, phase, phaseText,
             conversation.Citations.Count > 0 ? conversation.Citations : null,
-            conversation.PublishedAgent.AgentId, conversation.PublishedAgent.AgentVersionId);
+            conversation.PublishedAgent.AgentId, conversation.PublishedAgent.AgentVersionId,
+            conversation.Scope.Kind, conversation.Scope.ScopeId);
 
     /// <summary>
     /// 打开一次流式迭代并预先取到第一个增量：把"首字节前失败"抽成可判断的结果，
@@ -361,6 +365,7 @@ public sealed partial class MafAiChatClient(
         string? AttachmentsJson,
         bool ContextReset,
         AiPublishedAgent PublishedAgent,
+        AiChatScope Scope,
         IReadOnlyList<AiChatHistoryMessage> KnowledgeContext,
         IReadOnlyList<AiChatCitation> Citations,
         string? NoHitReply);
@@ -416,7 +421,14 @@ public sealed partial class MafAiChatClient(
             throw new DomainException("消息内容不能为空");
         }
 
+        // 作用域互斥：智能体作用域与知识库作用域只能二选一，不静默取其一
+        if (request.AgentId is > 0 && request.KnowledgeBaseId is > 0)
+        {
+            throw new AiChatException(AiChatErrorCodes.ScopeConflict, "不能同时指定智能体与知识库");
+        }
+
         var publishedAgent = previous?.PublishedAgent ?? await ResolvePublishedAgentAsync(request.AgentId, ct);
+        var scope = previous?.Scope ?? await ResolveScopeAsync(request, publishedAgent, ct);
         model ??= await modelRegistry.ResolveAsync(
             string.IsNullOrWhiteSpace(request.ModelKey) ? publishedAgent.Config.ModelKey : request.ModelKey, ct);
         // 指令优先级：发布快照冻结提示词 → 模型级指令 → 全局 Ai:SystemPrompt。
@@ -478,9 +490,9 @@ public sealed partial class MafAiChatClient(
         {
             // 改写所需的最近历史必须只读且不产生副作用（不写回、不重置上下文代际），
             // 因此走 GetTurnsAsync 而非 FindContextAsync；开关关闭时连这次查询都不发。
-            var recentHistory = await LoadRecentTurnsForCondenseAsync(publishedAgent, userContent, sessionId, ct);
+            var recentHistory = await LoadRecentTurnsForCondenseAsync(scope, userContent, sessionId, ct);
             (knowledgeContext, citations, noHitReply) =
-                await RetrieveKnowledgeAsync(publishedAgent, userContent, recentHistory, model, ct);
+                await RetrieveKnowledgeAsync(scope, publishedAgent, userContent, recentHistory, model, ct);
         }
         else
         {
@@ -505,11 +517,12 @@ public sealed partial class MafAiChatClient(
         var context = await sessionStore.FindContextAsync(userId, sessionId, model.ModelKey,
             publishedAgent.AgentId, publishedAgent.AgentVersionId, timeProvider.GetUtcNow().UtcDateTime,
             TimeSpan.FromMinutes(Math.Max(1, settings.SessionTtlMinutes)),
-            maxTurns, historyChars, ct);
+            maxTurns, historyChars, scope.Kind, scope.ScopeId, ct);
         if (context is { ContextReset: true })
         {
             await mediator.Send(new ResetAiChatContextCommand(sessionId, model.ModelKey,
-                publishedAgent.AgentId, publishedAgent.AgentVersionId, timeProvider.GetUtcNow().UtcDateTime), ct);
+                publishedAgent.AgentId, publishedAgent.AgentVersionId, scope.Kind, scope.ScopeId,
+                timeProvider.GetUtcNow().UtcDateTime), ct);
         }
 
         // 摘要压缩：有被裁剪的历史时并入摘要前缀。
@@ -548,7 +561,28 @@ public sealed partial class MafAiChatClient(
         return new MafConversation(sessionId, model, agent, session,
             BuildTurnMessages(history, knowledgeContext, userContent, resolvedAttachments, summary),
             userContent, AiAttachmentJson.Serialize(attachments), context is { ContextReset: true },
-            publishedAgent, knowledgeContext, citations, noHitReply);
+            publishedAgent, scope, knowledgeContext, citations, noHitReply);
+    }
+
+    /// <summary>
+    /// 解析本轮检索作用域：知识库作用域由知识模块裁决（单库、服务端构造）；否则沿用发布快照。
+    /// 未注册解析器（知识模块缺席）时按「知识库不可用」显式拒绝，不静默退回智能体作用域。
+    /// </summary>
+    private async Task<AiChatScope> ResolveScopeAsync(AiChatRequest request, AiPublishedAgent agent,
+        CancellationToken ct)
+    {
+        if (request.KnowledgeBaseId is not > 0)
+        {
+            return new AiChatScope(AiChatScopeKinds.Agent, agent.AgentId, agent.KnowledgeIds,
+                agent.Config.Knowledge);
+        }
+
+        if (knowledgeScopeResolver is null)
+        {
+            throw new AiChatException(AiChatErrorCodes.ScopeUnavailable, "知识库不可用");
+        }
+
+        return await knowledgeScopeResolver.ResolveAsync(request.KnowledgeBaseId.Value, ct);
     }
 
     private async Task<AiPublishedAgent> ResolvePublishedAgentAsync(long? agentId, CancellationToken ct)
@@ -583,7 +617,7 @@ public sealed partial class MafAiChatClient(
     /// 读失败只告警并退化为无历史（改写器会直接返回原问题），不阻断对话。
     /// </para>
     /// </summary>
-    private async Task<IReadOnlyList<ConversationTurn>> LoadRecentTurnsForCondenseAsync(AiPublishedAgent agent,
+    private async Task<IReadOnlyList<ConversationTurn>> LoadRecentTurnsForCondenseAsync(AiChatScope scope,
         string question, string sessionId, CancellationToken ct)
     {
         if (queryCondenser is null || ragOptions is null || !ragOptions.CurrentValue.QueryCondenseEnabled)
@@ -591,8 +625,8 @@ public sealed partial class MafAiChatClient(
             return [];
         }
 
-        var recall = agent.Config.Knowledge;
-        if (agent.KnowledgeIds.Count == 0 || !recall.RecallEnabled || string.IsNullOrWhiteSpace(question))
+        var recall = scope.Config;
+        if (scope.KnowledgeIds.Count == 0 || !recall.RecallEnabled || string.IsNullOrWhiteSpace(question))
         {
             return [];
         }
@@ -664,11 +698,17 @@ public sealed partial class MafAiChatClient(
 
     private async Task<(IReadOnlyList<AiChatHistoryMessage> Context,
         IReadOnlyList<AiChatCitation> Citations, string? NoHitReply)> RetrieveKnowledgeAsync(
-        AiPublishedAgent agent, string? question, IReadOnlyList<ConversationTurn> recentHistory,
+        AiChatScope scope, AiPublishedAgent agent, string? question, IReadOnlyList<ConversationTurn> recentHistory,
         AiModelDescriptor model, CancellationToken ct)
     {
-        var recall = agent.Config.Knowledge;
-        if (agent.KnowledgeIds.Count == 0
+        var recall = scope.Config;
+        // 库已停用/删除：本轮按无命中处理，不中断会话（库重新启用后下一轮自动恢复）
+        if (scope.IsDegraded)
+        {
+            return ([], [], DegradedNoHitReply);
+        }
+
+        if (scope.KnowledgeIds.Count == 0
             || !recall.RecallEnabled
             || string.IsNullOrWhiteSpace(question))
         {
@@ -678,7 +718,7 @@ public sealed partial class MafAiChatClient(
         if (knowledgeRetriever is null)
         {
             Log.LogKnowledgeRetrievalUnavailable(_logger, agent.AgentId, agent.AgentVersionId);
-            return BuildNoHitResult(recall);
+            return BuildNoHitResult(recall, scope);
         }
 
         // 改写只替换检索问题，不进入 prompt（BuildTurnMessages 仍用用户原文）。
@@ -722,7 +762,7 @@ public sealed partial class MafAiChatClient(
                 agent.AgentId,
                 agent.AgentVersionId,
                 retrievalQuestion,
-                agent.KnowledgeIds,
+                scope.KnowledgeIds,
                 recall,
                 agent.Config.Orchestration.MaxContextChars,
                 alternativeQueries), ct);
@@ -736,8 +776,8 @@ public sealed partial class MafAiChatClient(
             // 运行期知识不可用（停用、模型下线、向量服务抖动）按无命中降级，避免击穿整条对话；
             // 发布体检负责把这类问题提前暴露，运行期只做可观测的降级。
             Log.LogKnowledgeRetrievalFailed(_logger, ex, agent.AgentId, agent.AgentVersionId,
-                string.Join(",", agent.KnowledgeIds));
-            return BuildNoHitResult(recall);
+                string.Join(",", scope.KnowledgeIds));
+            return BuildNoHitResult(recall, scope);
         }
 
         var context = new List<AiChatHistoryMessage>(retrieved.ContextMessages.Count);
@@ -757,18 +797,37 @@ public sealed partial class MafAiChatClient(
             });
         }
 
+        // 引用断言：知识库作用域下任何越界引用都不得进入响应（服务端强制，不依赖检索实现自觉）
+        if (string.Equals(scope.Kind, AiChatScopeKinds.Knowledge, StringComparison.Ordinal))
+        {
+            var dropped = citations.RemoveAll(citation => citation.KnowledgeId != scope.ScopeId);
+            if (dropped > 0)
+            {
+                AiKnowledgeMetrics.ScopeViolationCount.Add(dropped);
+                Log.LogScopeViolation(_logger, scope.ScopeId, dropped);
+            }
+        }
+
         if (citations.Count == 0)
         {
-            return BuildNoHitResult(recall);
+            return BuildNoHitResult(recall, scope);
         }
         return (context, citations, null);
     }
 
     private static (IReadOnlyList<AiChatHistoryMessage> Context, IReadOnlyList<AiChatCitation> Citations,
-        string? NoHitReply) BuildNoHitResult(AiAgentKnowledgeConfig recall)
-        => recall.StrictNoHit
-            ? ([], [], string.IsNullOrWhiteSpace(recall.NoHitReply) ? DefaultNoHitReply : recall.NoHitReply)
-            : ([new AiChatHistoryMessage("system", NoHitGuidance)], [], null);
+        string? NoHitReply) BuildNoHitResult(AiAgentKnowledgeConfig recall, AiChatScope scope)
+    {
+        if (recall.StrictNoHit)
+        {
+            var fallback = string.Equals(scope.Kind, AiChatScopeKinds.Knowledge, StringComparison.Ordinal)
+                ? KnowledgeNoHitReply
+                : DefaultNoHitReply;
+            return ([], [], string.IsNullOrWhiteSpace(recall.NoHitReply) ? fallback : recall.NoHitReply);
+        }
+
+        return ([new AiChatHistoryMessage("system", NoHitGuidance)], [], null);
+    }
 
     /// <summary>
     /// 每用户每日配额（<c>daily_quota</c>，0 = 不限）：已改为 Redis 原子预扣（<see cref="IAiQuotaReserver"/>），
@@ -925,7 +984,9 @@ public sealed partial class MafAiChatClient(
                 timeProvider.GetUtcNow().UtcDateTime,
                 conversation.PublishedAgent.AgentId,
                 conversation.PublishedAgent.AgentVersionId,
-                AiCitationJson.Serialize(conversation.Citations));
+                AiCitationJson.Serialize(conversation.Citations),
+                conversation.Scope.Kind,
+                conversation.Scope.ScopeId);
             await mediator.Send(new AppendAiChatTurnCommand(write), CancellationToken.None);
         }
         catch (Exception ex)
@@ -1083,6 +1144,9 @@ public sealed partial class MafAiChatClient(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 知识检索模块未启用（agentId={AgentId}, versionId={VersionId}）")]
         public static partial void LogKnowledgeRetrievalUnavailable(ILogger logger, long agentId, long versionId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "知识库作用域引用越界：丢弃 {Dropped} 条不属于知识库 {KnowledgeId} 的引用")]
+        public static partial void LogScopeViolation(ILogger logger, long knowledgeId, int dropped);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "读取多轮改写所需的最近会话轮次失败（sessionId={SessionId}），本次按无历史处理")]
         public static partial void LogRecentTurnsLoadFailed(ILogger logger, Exception exception, string sessionId);

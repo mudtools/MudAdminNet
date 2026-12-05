@@ -77,12 +77,16 @@ export interface AiChatMessage {
   attachments?: AiChatAttachment[] | null;
 }
 
-/** 聊天请求（agentId 标识已发布智能体；会话按 Agent 与发布版本隔离） */
+/**
+ * 聊天请求（agentId 标识已发布智能体；会话按 Agent 与发布版本隔离）。
+ * `knowledgeBaseId` 非空表示「知识库作用域会话」：检索范围恒为该单库，与 `agentId` 互斥。
+ */
 export interface AiChatRequest {
   sessionId?: null | string;
   messages: AiChatMessage[];
   modelKey?: null | string;
   agentId?: AiChatId | null;
+  knowledgeBaseId?: AiChatId | null;
 }
 
 /** 非流式回复 */
@@ -115,6 +119,9 @@ export interface AiChatStreamChunk {
   citations?: AiChatCitation[] | null;
   agentId?: AiChatId | null;
   agentVersionId?: AiChatId | null;
+  /** 本轮检索作用域：`agent` / `knowledge`（知识库作用域下 scopeId 为知识库 ID）。 */
+  scopeKind?: null | string;
+  scopeId?: AiChatId | null;
 }
 
 /** 会话列表项（GET /ai/session/list；不含消息正文） */
@@ -126,6 +133,9 @@ export interface AiSessionSummaryItem {
   title: string;
   turnCount: number;
   lastMessageAt: string;
+  /** 会话检索作用域；`knowledge` 时前端据此恢复库内问答作用域。 */
+  scopeKind?: null | string;
+  scopeId?: AiChatId | null;
 }
 
 /** 单条历史消息（GET /ai/session/{id}/turns；seq 会话内递增） */
@@ -221,7 +231,7 @@ export interface AiKnowledgeCatalogDetail {
   agents?: AiKnowledgeCatalogAgent[];
 }
 
-/** 业务端知识文档（GET /ai/knowledge/catalog/{id}/documents）。 */
+/** 业务端知识文档（GET /ai/knowledge/catalog/{id}/documents，服务端分页）。 */
 export interface AiKnowledgeCatalogDocument {
   id: AiChatId;
   knowledgeId: AiChatId;
@@ -233,6 +243,26 @@ export interface AiKnowledgeCatalogDocument {
   chunkCount: number;
   indexedAt?: null | string;
   createTime?: null | string;
+}
+
+/** 知识分段（GET /ai/knowledge/catalog/{id}/documents/{documentId}/chunks；不含向量本体）。 */
+export interface AiKnowledgeChunk {
+  id: AiChatId;
+  documentId: AiChatId;
+  chunkNo: number;
+  indexGeneration: number;
+  /** 命中正文（已含 PrefixText 前缀） */
+  content: string;
+  prefixText: string;
+  startPosition: number;
+  endPosition: number;
+  heading?: null | string;
+  page?: null | number;
+  tokenCount: number;
+  /** 父块回显（服务端截断），用于展示上下文 */
+  parentContent?: null | string;
+  hasVector: boolean;
+  vectorTargetId?: AiChatId | null;
 }
 
 /** 分页结果（与后端 PageResult 一致，避免各端重复声明） */

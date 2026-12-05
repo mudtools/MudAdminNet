@@ -1,0 +1,67 @@
+import type { AiDialogPlatform } from '@mud/ai/views';
+import type { AiChatCitation } from '@mud/contracts/ai';
+
+import { useRouter } from 'vue-router';
+
+import { BIZ_API_BASE_URL } from '@/config';
+import { runtime } from '@/runtime';
+import { useAccessStore } from '@/stores';
+import { aiKnowledgeContentPath, createAiApi } from '@mud/core/ai';
+
+/**
+ * 业务端 AI 平台能力适配（docs/需求说明-05-AI.md）：
+ * 共享视图 `@mud/ai/views` 只接收能力，不读取 home 单例；
+ * 这里是 home 侧唯一的「平台差异翻译层」，AI 对话页与知识库内问答面板共用。
+ *
+ * 模型治理入口在业务端不可用，故不提供 `openModelConfig`（对应按钮自动隐藏）。
+ */
+export function useBizAiPlatform(): AiDialogPlatform {
+  const accessStore = useAccessStore();
+  const router = useRouter();
+  const canReadKnowledge = () =>
+    accessStore.accessCodes.includes('ai:knowledge:read');
+  const canDownloadCitation = canReadKnowledge;
+
+  /** 引用回跳知识库：定位到对应知识库与文档，形成「答案 → 原文」闭环 */
+  function openCitationSource(citation: AiChatCitation) {
+    void router.push({
+      path: '/ai-knowledge',
+      query: {
+        documentId: String(citation.documentId),
+        knowledgeId: String(citation.knowledgeId),
+      },
+    });
+  }
+
+  async function downloadCitation(citation: AiChatCitation) {
+    const blob = await runtime.http.get<Blob>(
+      aiKnowledgeContentPath(citation.knowledgeId, citation.documentId),
+      { isTransformResponse: false, responseType: 'blob' },
+    );
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = citation.fileName || '知识文档';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return {
+    api: createAiApi(runtime.http),
+    streamUrl: `${BIZ_API_BASE_URL}/ai/chat/stream`,
+    getAccessToken: () => runtime.session.accessToken,
+    getClientId: () => runtime.clientId,
+    onUnauthorized: () => runtime.handleUnauthorized(),
+    // 业务端不接全局 modal：切换会清空上下文，用浏览器确认框显式阻止误操作
+    confirm: (options) =>
+      Promise.resolve(
+        globalThis.confirm(`${options.title}\n\n${options.content}`),
+      ),
+    // 业务端一律不具备治理权限；对话能力本身由菜单/权限码在服务端把关
+    hasPermission: () => false,
+    canDownloadCitation,
+    downloadCitation,
+    // 无原文读取权限时只展示引用片段，不提供跳转定位（需求 06 FR-4 口径）
+    ...(canReadKnowledge() ? { openCitationSource } : {}),
+  };
+}

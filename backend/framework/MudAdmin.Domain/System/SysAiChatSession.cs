@@ -38,6 +38,15 @@ public class SysAiChatSession : LogicalDeleteEntity
     /// <summary>绑定的智能体发布版本</summary>
     public long? AgentVersionId { get; set; }
 
+    /// <summary>
+    /// 会话检索作用域类型（<c>agent</c> / <c>knowledge</c>）；与 <see cref="ScopeId"/> 共同决定
+    /// 本轮检索范围，变化即重置上下文。知识库作用域下 <see cref="ScopeId"/> 为知识库主键。
+    /// </summary>
+    public string ScopeKind { get; set; } = "agent";
+
+    /// <summary>作用域主体标识（智能体 ID 或知识库 ID）</summary>
+    public long ScopeId { get; set; }
+
     /// <summary>当前上下文代际；模型、智能体、版本或活跃窗口重置时递增</summary>
     public int ContextGeneration { get; set; }
 

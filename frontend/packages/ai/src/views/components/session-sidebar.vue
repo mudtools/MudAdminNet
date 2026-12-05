@@ -8,7 +8,7 @@ import {
   PlusOutlined,
 } from '@antdv-next/icons';
 import { formatDate } from '@mud/foundation';
-import { Button, Empty, Spin } from 'antdv-next';
+import { Button, Empty, Spin, Tag } from 'antdv-next';
 
 import { useAiViewContext } from '../provider';
 
@@ -88,7 +88,18 @@ async function confirmRemove(session: AiSessionSummaryItem, event: Event) {
               @keydown.enter="emit('select', item)"
             >
               <div class="min-w-0 flex-1">
-                <div class="truncate text-sm">{{ item.title || '新会话' }}</div>
+                <div class="flex min-w-0 items-center gap-1">
+                  <Tag
+                    v-if="item.scopeKind === 'knowledge'"
+                    class="m-0 shrink-0"
+                    color="blue"
+                  >
+                    知识库
+                  </Tag>
+                  <div class="truncate text-sm">
+                    {{ item.title || '新会话' }}
+                  </div>
+                </div>
                 <div class="text-muted-foreground mt-1 text-xs">
                   {{ item.turnCount }} 轮 ·
                   {{ formatDate(item.lastMessageAt, 'MM-DD HH:mm') }}

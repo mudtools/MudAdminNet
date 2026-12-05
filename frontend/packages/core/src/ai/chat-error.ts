@@ -14,6 +14,8 @@ const CODE_MESSAGES: Record<string, string> = {
   upstream_error: 'AI 服务调用失败，请稍后重试',
   retrieval_unavailable:
     '知识检索服务暂不可用，请稍后重试；这不是知识库无相关内容',
+  scope_conflict: '不能同时指定智能体与知识库，请只保留一个作用域',
+  scope_unavailable: '知识库不可用',
 };
 
 /**

@@ -305,6 +305,10 @@ public class AiTests
 
             public long? AgentVersionId { get; set; }
 
+            public string ScopeKind { get; set; } = "agent";
+
+            public long ScopeId { get; set; }
+
             public int ContextGeneration { get; set; }
 
             public string Title { get; set; } = "";
@@ -334,6 +338,8 @@ public class AiTests
                 ModelKey = "test-model",
                 AgentId = 100,
                 AgentVersionId = 200,
+                ScopeKind = "agent",
+                ScopeId = 100,
                 LastMessageAt = DateTime.UtcNow
             };
             Sessions[(TestUserId, sessionId)] = session;
@@ -360,7 +366,7 @@ public class AiTests
 
         public Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
             long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
-            CancellationToken ct = default)
+            string scopeKind, long scopeId, CancellationToken ct = default)
         {
             CharacterBudgets.Add(maxChars);
             if (!Sessions.TryGetValue((userId, sessionId), out var session))
@@ -371,6 +377,8 @@ public class AiTests
             var reset = !string.Equals(session.ModelKey, modelKey, StringComparison.Ordinal)
                         || session.AgentId != agentId
                         || session.AgentVersionId != agentVersionId
+                        || !string.Equals(session.ScopeKind, scopeKind, StringComparison.Ordinal)
+                        || session.ScopeId != scopeId
                         || session.LastMessageAt < nowUtc - idleWindow;
             if (reset)
             {
@@ -388,13 +396,15 @@ public class AiTests
         }
 
         public Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
-            long? agentVersionId, DateTime nowUtc, CancellationToken ct = default)
+            long? agentVersionId, string scopeKind, long scopeId, DateTime nowUtc, CancellationToken ct = default)
         {
             if (Sessions.TryGetValue((userId, sessionId), out var session))
             {
                 session.ModelKey = modelKey;
                 session.AgentId = agentId;
                 session.AgentVersionId = agentVersionId;
+                session.ScopeKind = scopeKind;
+                session.ScopeId = scopeId;
                 session.ContextGeneration++;
                 session.Messages.Clear();
                 session.Attachments.Clear();
@@ -431,6 +441,8 @@ public class AiTests
             session.ModelKey = write.ModelKey;
             session.AgentId = write.AgentId;
             session.AgentVersionId = write.AgentVersionId;
+            session.ScopeKind = write.ScopeKind;
+            session.ScopeId = write.ScopeId;
             session.TurnCount++;
             session.LastMessageAt = write.NowUtc;
             session.Title = SysAiChatSession.BuildTitle(write.UserContent,
@@ -602,6 +614,7 @@ public class AiTests
         IQueryCondenser? queryCondenser = null,
         IQueryExpander? queryExpander = null,
         IOptionsMonitor<AiRagOptions>? ragOptions = null,
+        IKnowledgeScopeResolver? knowledgeScopeResolver = null,
         params AIFunction[] functions)
     {
         var sessionStore = store ?? new FakeSessionStore();
@@ -644,7 +657,8 @@ public class AiTests
         {
             var command = call.Arg<ResetAiChatContextCommand>();
             sessionStore.ResetContextAsync(TestUserId, command.SessionId, command.ModelKey, command.AgentId,
-                command.AgentVersionId, command.NowUtc, CancellationToken.None).GetAwaiter().GetResult();
+                command.AgentVersionId, command.ScopeKind, command.ScopeId, command.NowUtc,
+                CancellationToken.None).GetAwaiter().GetResult();
             return ValueTask.FromResult(true);
         });
 
@@ -676,7 +690,8 @@ public class AiTests
             retriever,
             queryCondenser,
             queryExpander,
-            ragOptions);
+            ragOptions,
+            knowledgeScopeResolver);
     }
 
     [Fact]
@@ -919,6 +934,123 @@ public class AiTests
             .ChatAsync(Request(null, "问题"));
 
         Assert.Equal(5_000 - knowledgeContext.Length, Assert.Single(store.CharacterBudgets));
+    }
+
+    [Fact]
+    public async Task 知识库作用域应只检索单库并丢弃越界引用()
+    {
+        var chat = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        AiKnowledgeRetrievalRequest? captured = null;
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                captured = call.Arg<AiKnowledgeRetrievalRequest>();
+                return new AiKnowledgeRetrievalResult(
+                    [new AiChatHistoryMessage("system", "知识")],
+                    [
+                        new AiChatCitation(77, "制度库", 9, "a.txt", 10, 1, "片段", 0.9),
+                        new AiChatCitation(88, "别的库", 11, "b.txt", 12, 1, "越界片段", 0.8)
+                    ]);
+            });
+        var resolver = Substitute.For<IKnowledgeScopeResolver>();
+        resolver.ResolveAsync(77, Arg.Any<CancellationToken>())
+            .Returns(new AiChatScope(AiChatScopeKinds.Knowledge, 77, [77], new AiAgentKnowledgeConfig(), false,
+                "制度库"));
+
+        var reply = await Client(chat, store, knowledgeRetriever: retriever, knowledgeScopeResolver: resolver)
+            .ChatAsync(new AiChatRequest(null, [new AiChatMessage("user", "问题")], KnowledgeBaseId: 77));
+
+        Assert.NotNull(captured);
+        Assert.Equal([77], captured.KnowledgeIds);
+        var citation = Assert.Single(reply.Citations!);
+        Assert.Equal(77, citation.KnowledgeId);
+        var session = Assert.Single(store.Sessions.Values);
+        Assert.Equal(AiChatScopeKinds.Knowledge, session.ScopeKind);
+        Assert.Equal(77, session.ScopeId);
+    }
+
+    [Fact]
+    public async Task 智能体与知识库同时指定应报作用域冲突()
+    {
+        var error = await Assert.ThrowsAsync<AiChatException>(() => Client(new RecordingChatClient())
+            .ChatAsync(new AiChatRequest(null, [new AiChatMessage("user", "问题")], AgentId: 100,
+                KnowledgeBaseId: 77)));
+
+        Assert.Equal(AiChatErrorCodes.ScopeConflict, error.ErrorCode);
+    }
+
+    [Fact]
+    public async Task 知识库未注册解析器时应按不可用拒绝()
+    {
+        var error = await Assert.ThrowsAsync<AiChatException>(() => Client(new RecordingChatClient())
+            .ChatAsync(new AiChatRequest(null, [new AiChatMessage("user", "问题")], KnowledgeBaseId: 77)));
+
+        Assert.Equal(AiChatErrorCodes.ScopeUnavailable, error.ErrorCode);
+    }
+
+    [Fact]
+    public async Task 知识库停用应按无命中降级且不调用检索()
+    {
+        var chat = new RecordingChatClient();
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        var resolver = Substitute.For<IKnowledgeScopeResolver>();
+        resolver.ResolveAsync(77, Arg.Any<CancellationToken>())
+            .Returns(new AiChatScope(AiChatScopeKinds.Knowledge, 77, [77], new AiAgentKnowledgeConfig(), true,
+                "制度库"));
+
+        var reply = await Client(chat, knowledgeRetriever: retriever, knowledgeScopeResolver: resolver)
+            .ChatAsync(new AiChatRequest(null, [new AiChatMessage("user", "问题")], KnowledgeBaseId: 77));
+
+        Assert.Contains("已停用", reply.Content);
+        Assert.Empty(reply.Citations!);
+        Assert.Empty(chat.Calls);
+        await retriever.DidNotReceive()
+            .RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 知识库作用域零命中应使用本库话术()
+    {
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeRetrievalResult([], []));
+        var resolver = Substitute.For<IKnowledgeScopeResolver>();
+        resolver.ResolveAsync(77, Arg.Any<CancellationToken>())
+            .Returns(new AiChatScope(AiChatScopeKinds.Knowledge, 77, [77],
+                new AiAgentKnowledgeConfig(StrictNoHit: true), false, "制度库"));
+
+        var reply = await Client(new RecordingChatClient(), knowledgeRetriever: retriever,
+                knowledgeScopeResolver: resolver)
+            .ChatAsync(new AiChatRequest(null, [new AiChatMessage("user", "问题")], KnowledgeBaseId: 77));
+
+        Assert.Contains("本知识库", reply.Content);
+    }
+
+    [Fact]
+    public async Task 知识库作用域流式帧应携带作用域标识()
+    {
+        var resolver = Substitute.For<IKnowledgeScopeResolver>();
+        resolver.ResolveAsync(77, Arg.Any<CancellationToken>())
+            .Returns(new AiChatScope(AiChatScopeKinds.Knowledge, 77, [77], new AiAgentKnowledgeConfig()
+            {
+                RecallEnabled = false
+            }, false, "制度库"));
+        var chunks = new List<AiChatStreamChunk>();
+
+        await foreach (var chunk in Client(new RecordingChatClient(), knowledgeScopeResolver: resolver)
+                           .ChatStreamAsync(new AiChatRequest(null, [new AiChatMessage("user", "问题")],
+                               KnowledgeBaseId: 77)))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.All(chunks, chunk =>
+        {
+            Assert.Equal(AiChatScopeKinds.Knowledge, chunk.ScopeKind);
+            Assert.Equal(77, chunk.ScopeId);
+        });
     }
 
     [Fact]

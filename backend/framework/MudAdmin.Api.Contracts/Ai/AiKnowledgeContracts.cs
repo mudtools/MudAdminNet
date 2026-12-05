@@ -213,6 +213,42 @@ public interface IKnowledgeRetriever
         CancellationToken ct = default);
 }
 
+/// <summary>会话检索作用域类型（写入会话表与流式帧的稳定小写码）。</summary>
+public static class AiChatScopeKinds
+{
+    /// <summary>智能体作用域：知识集合取自发布快照</summary>
+    public const string Agent = "agent";
+
+    /// <summary>知识库作用域：知识集合恒为该单库</summary>
+    public const string Knowledge = "knowledge";
+}
+
+/// <summary>
+/// 服务端构造的检索作用域。<see cref="KnowledgeIds"/> 对 <see cref="AiChatScopeKinds.Knowledge"/> 恒为单元素，
+/// 这是「不可自选知识集合」的物理保证——入参只有一个库 ID，客户端无法提交集合。
+/// <para>
+/// <see cref="IsDegraded"/> 表示库仍存在且用户可读，但已停用：本轮按无命中回复，
+/// 调用方不得据此中断会话（库重新启用后下一轮自动恢复）。
+/// </para>
+/// </summary>
+public sealed record AiChatScope(
+    string Kind,
+    long ScopeId,
+    IReadOnlyList<long> KnowledgeIds,
+    AiAgentKnowledgeConfig Config,
+    bool IsDegraded = false,
+    string? Name = null);
+
+/// <summary>
+/// 知识库作用域解析端口：由知识库模块实现，对话框架只依赖本契约。
+/// 库不存在或当前用户无读取权限时抛 <see cref="AiChatException"/>（<c>scope_unavailable</c>），
+/// 两者同文案，避免探测存在性。
+/// </summary>
+public interface IKnowledgeScopeResolver
+{
+    Task<AiChatScope> ResolveAsync(long knowledgeBaseId, CancellationToken ct = default);
+}
+
 public sealed record AiKnowledgeFileContent(
     long OssId,
     string FileName,
