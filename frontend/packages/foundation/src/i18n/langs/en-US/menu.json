@@ -46,7 +46,8 @@
     "agent": "AI Agents",
     "usage": "Usage Analytics",
     "knowledge": "AI Knowledge Base",
-    "mcp": "MCP Services"
+    "mcp": "MCP Services",
+    "memory": "AI Memory"
   },
   "workflow": {
     "root": "Workflow",

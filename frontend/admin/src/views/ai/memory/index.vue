@@ -2,7 +2,7 @@
 import type { AiMemoryItem, AiMemoryType } from '@mud/contracts/ai';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { h, reactive, ref, useTemplateRef } from 'vue';
+import { computed, h, reactive, ref, useTemplateRef } from 'vue';
 
 import {
   aiMemoryCreate,
@@ -14,6 +14,7 @@ import { Page } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { dateCell } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   DatePicker,
@@ -29,19 +30,32 @@ import {
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-const memoryTypeOptions: {
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
+/** 记忆类型展示配置；labelKey 由模板/选择器统一翻译。 */
+const MEMORY_TYPES: {
   color: string;
-  label: string;
+  labelKey: string;
   value: AiMemoryType;
 }[] = [
-  { color: 'blue', label: '偏好', value: 'preference' },
-  { color: 'green', label: '事实', value: 'fact' },
-  { color: 'orange', label: '任务', value: 'task' },
-  { color: 'default', label: '其他', value: 'other' },
+  {
+    color: 'blue',
+    labelKey: 'pages.ai.memory.typePreference',
+    value: 'preference',
+  },
+  { color: 'green', labelKey: 'pages.ai.memory.typeFact', value: 'fact' },
+  { color: 'orange', labelKey: 'pages.ai.memory.typeTask', value: 'task' },
+  { color: 'default', labelKey: 'pages.ai.memory.typeOther', value: 'other' },
 ];
 
-const memoryTypeMap = new Map(
-  memoryTypeOptions.map((item) => [item.value, item]),
+const memoryTypeMap = new Map(MEMORY_TYPES.map((item) => [item.value, item]));
+const memoryTypeOptions = computed(() =>
+  MEMORY_TYPES.map((item) => ({
+    label: t(item.labelKey),
+    value: item.value,
+  })),
 );
 
 const tableRef = useTemplateRef<VxeGridInstance<AiMemoryItem>>('tableRef');
@@ -49,33 +63,53 @@ const tableLoading = ref(false);
 
 const gridOptions = withDefaultVxeGridOptions<AiMemoryItem>({
   columns: [
-    { type: 'seq', title: '序号', width: 60, align: 'center' },
     {
-      title: '类型',
+      type: 'seq',
+      title: 'pages.ai.memory.columnSeq',
+      width: 60,
+      align: 'center',
+    },
+    {
+      title: 'pages.ai.memory.columnType',
       field: 'memoryType',
       width: 90,
       align: 'center',
       slots: { default: 'memoryType' },
     },
-    { title: '内容', field: 'content', minWidth: 280, showOverflow: true },
-    { title: '关键词', field: 'keywords', width: 180, showOverflow: true },
     {
-      title: '重要度',
+      title: 'pages.ai.memory.columnContent',
+      field: 'content',
+      minWidth: 280,
+      showOverflow: true,
+    },
+    {
+      title: 'pages.ai.memory.columnKeywords',
+      field: 'keywords',
+      width: 180,
+      showOverflow: true,
+    },
+    {
+      title: 'pages.ai.memory.columnImportance',
       field: 'importance',
       width: 90,
       align: 'center',
     },
     {
-      title: '过期时间',
+      title: 'pages.ai.memory.columnExpireTime',
       field: 'expireTime',
       width: 170,
       slots: {
-        default: ({ row }) => row.expireTime || '长期',
+        default: ({ row }) => row.expireTime || t('pages.ai.memory.longTerm'),
       },
     },
-    { title: '更新时间', field: 'updateTime', width: 170, formatter: dateCell },
     {
-      title: '操作',
+      title: 'pages.ai.memory.columnUpdateTime',
+      field: 'updateTime',
+      width: 170,
+      formatter: dateCell,
+    },
+    {
+      title: 'pages.ai.memory.columnAction',
       field: 'action',
       fixed: 'right',
       width: 140,
@@ -150,8 +184,8 @@ function openEdit(row: AiMemoryItem) {
 async function handleSave() {
   if (!form.content.trim()) {
     window.modal.error({
-      title: '无法保存',
-      content: '记忆内容不能为空',
+      title: t('pages.ai.memory.saveBlockedTitle'),
+      content: t('pages.ai.memory.contentRequired'),
     });
     return;
   }
@@ -182,11 +216,11 @@ async function handleSave() {
 
 function handleDelete(row: AiMemoryItem) {
   window.modal.confirm({
-    title: '遗忘记忆',
-    content: '删除后该记忆不再参与后续对话召回，确认继续吗？',
-    okText: '遗忘',
+    title: t('pages.ai.memory.forgetTitle'),
+    content: t('pages.ai.memory.forgetContent'),
+    okText: t('pages.ai.memory.forgetOk'),
     okType: 'danger',
-    cancelText: '取消',
+    cancelText: t('pages.common.cancel'),
     onOk: async () => {
       await aiMemoryRemove(row.id);
       reload();
@@ -207,7 +241,9 @@ function handleDelete(row: AiMemoryItem) {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" v-bind="gridOptions" class="pt-0 pb-2">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">AI 记忆</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.memory.listTitle') }}
+              </div>
             </template>
             <template #toolbar-right>
               <Button
@@ -216,13 +252,15 @@ function handleDelete(row: AiMemoryItem) {
                 type="primary"
                 @click="openCreate"
               >
-                新增
+                {{ $t('pages.common.add') }}
               </Button>
-              <Button :icon="h(ReloadOutlined)" @click="reload">刷新</Button>
+              <Button :icon="h(ReloadOutlined)" @click="reload">
+                {{ $t('pages.common.refresh') }}
+              </Button>
             </template>
             <template #memoryType="{ row }">
               <Tag v-if="memoryTypeTag(row)" :color="memoryTypeTag(row)?.color">
-                {{ memoryTypeTag(row)?.label }}
+                {{ $t(memoryTypeTag(row)!.labelKey) }}
               </Tag>
               <span v-else>{{ row.memoryType }}</span>
             </template>
@@ -234,7 +272,7 @@ function handleDelete(row: AiMemoryItem) {
                   type="link"
                   @click="openEdit(row)"
                 >
-                  编辑
+                  {{ $t('pages.common.edit') }}
                 </Button>
                 <Button
                   v-access:code="['ai:memory:edit']"
@@ -243,13 +281,13 @@ function handleDelete(row: AiMemoryItem) {
                   type="link"
                   @click="handleDelete(row)"
                 >
-                  遗忘
+                  {{ $t('pages.ai.memory.forgetOk') }}
                 </Button>
               </div>
             </template>
             <template #empty>
               <div class="text-muted-foreground py-10 text-sm">
-                暂无记忆。开启对话记忆后，助手会在这里记录你的偏好、事实与任务约束。
+                {{ $t('pages.ai.memory.emptyHint') }}
               </div>
             </template>
           </VxeGrid>
@@ -260,36 +298,46 @@ function handleDelete(row: AiMemoryItem) {
     <Modal
       v-model:open="modalOpen"
       :confirm-loading="saving"
-      :title="editingId === null ? '新增记忆' : '更正记忆'"
+      :title="
+        editingId === null
+          ? $t('pages.ai.memory.createTitle')
+          : $t('pages.ai.memory.editTitle')
+      "
       width="560px"
       @ok="handleSave"
     >
       <Form layout="vertical">
-        <FormItem label="类型">
+        <FormItem :label="$t('pages.ai.memory.typeLabel')">
           <Select
             v-model:value="form.memoryType"
             :disabled="editingId !== null"
             :options="memoryTypeOptions"
           />
         </FormItem>
-        <FormItem label="内容" required>
+        <FormItem :label="$t('pages.ai.memory.contentLabel')" required>
           <TextArea
             v-model:value="form.content"
             :maxlength="2000"
             :rows="4"
-            placeholder="例如：回答时先给结论，再给依据"
+            :placeholder="$t('pages.ai.memory.contentPlaceholder')"
             show-count
           />
         </FormItem>
-        <FormItem label="关键词" extra="用于关键词召回与近似去重，逗号分隔">
+        <FormItem
+          :label="$t('pages.ai.memory.keywordsLabel')"
+          :extra="$t('pages.ai.memory.keywordsExtra')"
+        >
           <Input
             v-model:value="form.keywords"
             :maxlength="200"
             allow-clear
-            placeholder="例如：回答风格,结论先行"
+            :placeholder="$t('pages.ai.memory.keywordsPlaceholder')"
           />
         </FormItem>
-        <FormItem label="重要度" extra="0–10，越高越优先召回">
+        <FormItem
+          :label="$t('pages.ai.memory.importanceLabel')"
+          :extra="$t('pages.ai.memory.importanceExtra')"
+        >
           <InputNumber
             v-model:value="form.importance"
             class="w-full"
@@ -297,7 +345,10 @@ function handleDelete(row: AiMemoryItem) {
             :min="0"
           />
         </FormItem>
-        <FormItem label="过期时间" extra="留空表示长期有效">
+        <FormItem
+          :label="$t('pages.ai.memory.expireTimeLabel')"
+          :extra="$t('pages.ai.memory.expireTimeExtra')"
+        >
           <DatePicker
             v-model:value="form.expireTime"
             allow-clear

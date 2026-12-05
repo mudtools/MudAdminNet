@@ -89,17 +89,17 @@ const yesNoOptions = getDictOptions(DictEnum.SYS_YES_NO);
 
 /** 推理档位/思考输出（与后端 AiReasoningEfforts/AiReasoningOutputs 稳定码一致）。 */
 const reasoningEffortOptions = [
-  { label: '关闭（none）', value: 'none' },
-  { label: '低（low）', value: 'low' },
-  { label: '中（medium）', value: 'medium' },
-  { label: '高（high）', value: 'high' },
-  { label: '极高（extra_high）', value: 'extra_high' },
+  { label: t('pages.ai.model.reasoningEffortNone'), value: 'none' },
+  { label: t('pages.ai.model.reasoningEffortLow'), value: 'low' },
+  { label: t('pages.ai.model.reasoningEffortMedium'), value: 'medium' },
+  { label: t('pages.ai.model.reasoningEffortHigh'), value: 'high' },
+  { label: t('pages.ai.model.reasoningEffortExtraHigh'), value: 'extra_high' },
 ];
 
 const reasoningOutputOptions = [
-  { label: '不输出（none）', value: 'none' },
-  { label: '摘要（summary）', value: 'summary' },
-  { label: '完整（full）', value: 'full' },
+  { label: t('pages.ai.model.reasoningOutputNone'), value: 'none' },
+  { label: t('pages.ai.model.reasoningOutputSummary'), value: 'summary' },
+  { label: t('pages.ai.model.reasoningOutputFull'), value: 'full' },
 ];
 const statusOptions = getDictOptions(DictEnum.SYS_NORMAL_DISABLE);
 
@@ -738,27 +738,27 @@ async function handleClosed() {
         </FormItem>
         <div v-if="isChat" class="grid grid-cols-2 gap-x-4">
           <FormItem
-            label="推理档位"
+            :label="$t('pages.ai.model.reasoningEffortLabel')"
             name="reasoningEffort"
-            extra="部署开启思考后生效"
+            :extra="$t('pages.ai.model.reasoningEffortExtra')"
           >
             <Select
               v-model:value="formData.reasoningEffort"
               :options="reasoningEffortOptions"
               allow-clear
-              placeholder="不启用"
+              :placeholder="$t('pages.ai.model.reasoningEffortPlaceholder')"
             />
           </FormItem>
           <FormItem
-            label="思考输出"
+            :label="$t('pages.ai.model.reasoningOutputLabel')"
             name="reasoningOutput"
-            extra="full 需部署放行"
+            :extra="$t('pages.ai.model.reasoningOutputExtra')"
           >
             <Select
               v-model:value="formData.reasoningOutput"
               :options="reasoningOutputOptions"
               allow-clear
-              placeholder="不配置"
+              :placeholder="$t('pages.ai.model.reasoningOutputPlaceholder')"
             />
           </FormItem>
         </div>

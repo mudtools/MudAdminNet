@@ -43,7 +43,10 @@ export const MAX_MCP_HEADERS = 30;
 /** 传输类型（与后端 SysAiMcpServer.Transport* 一致）。 */
 export const MCP_TRANSPORT_OPTIONS = [
   { label: 'pages.ai.mcpServer.transportAuto', value: 'auto' },
-  { label: 'pages.ai.mcpServer.transportStreamableHttp', value: 'streamable_http' },
+  {
+    label: 'pages.ai.mcpServer.transportStreamableHttp',
+    value: 'streamable_http',
+  },
   { label: 'pages.ai.mcpServer.transportSse', value: 'sse' },
   { label: 'pages.ai.mcpServer.transportStdio', value: 'stdio' },
 ];
@@ -229,10 +232,9 @@ function normalizeEnvironmentRows(
       throw new AiMcpValidationError('pages.ai.mcpServer.envNameDuplicate');
     }
     if (value.length > 1000) {
-      throw new AiMcpValidationError(
-        'pages.ai.mcpServer.envValueMaxLength',
-        { name },
-      );
+      throw new AiMcpValidationError('pages.ai.mcpServer.envValueMaxLength', {
+        name,
+      });
     }
     entries.push([name, value]);
   }
@@ -251,24 +253,16 @@ function validateStdio(values: AiMcpServerFormValues) {
   }
   const command = values.command.trim();
   if (!command) {
-    throw new AiMcpValidationError(
-      'pages.ai.mcpServer.stdioCommandRequired',
-    );
+    throw new AiMcpValidationError('pages.ai.mcpServer.stdioCommandRequired');
   }
   if (command.length > 500) {
-    throw new AiMcpValidationError(
-      'pages.ai.mcpServer.stdioCommandMaxLength',
-    );
+    throw new AiMcpValidationError('pages.ai.mcpServer.stdioCommandMaxLength');
   }
   if (values.arguments.length > 50) {
-    throw new AiMcpValidationError(
-      'pages.ai.mcpServer.stdioArgumentsTooMany',
-    );
+    throw new AiMcpValidationError('pages.ai.mcpServer.stdioArgumentsTooMany');
   }
   if (values.arguments.some((argument) => argument.length > 1000)) {
-    throw new AiMcpValidationError(
-      'pages.ai.mcpServer.stdioArgumentMaxLength',
-    );
+    throw new AiMcpValidationError('pages.ai.mcpServer.stdioArgumentMaxLength');
   }
 }
 

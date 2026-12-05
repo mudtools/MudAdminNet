@@ -383,17 +383,17 @@ const topPMin = computed(
 
 /** 推理档位与思考输出：空值表示不配置（沿用模型默认）。 */
 const reasoningEffortOptions = [
-  { label: '关闭思考（none）', value: 'none' },
-  { label: '低（low）', value: 'low' },
-  { label: '中（medium）', value: 'medium' },
-  { label: '高（high）', value: 'high' },
-  { label: '极高（extra_high）', value: 'extra_high' },
+  { label: t('pages.ai.agent.reasoningEffortNone'), value: 'none' },
+  { label: t('pages.ai.agent.reasoningEffortLow'), value: 'low' },
+  { label: t('pages.ai.agent.reasoningEffortMedium'), value: 'medium' },
+  { label: t('pages.ai.agent.reasoningEffortHigh'), value: 'high' },
+  { label: t('pages.ai.agent.reasoningEffortExtraHigh'), value: 'extra_high' },
 ];
 
 const reasoningOutputOptions = [
-  { label: '不输出（none）', value: 'none' },
-  { label: '摘要（summary）', value: 'summary' },
-  { label: '完整（full）', value: 'full' },
+  { label: t('pages.ai.agent.reasoningOutputNone'), value: 'none' },
+  { label: t('pages.ai.agent.reasoningOutputSummary'), value: 'summary' },
+  { label: t('pages.ai.agent.reasoningOutputFull'), value: 'full' },
 ];
 
 const title = computed(() => {
@@ -1086,29 +1086,29 @@ async function handleConfirm() {
           <Row :gutter="16">
             <Col :span="12">
               <FormItem
-                label="推理档位"
+                :label="$t('pages.ai.agent.reasoningEffortLabel')"
                 name="reasoningEffort"
-                extra="仅在部署开启思考且模型支持推理时生效；不配置则沿用模型默认"
+                :extra="$t('pages.ai.agent.reasoningEffortExtra')"
               >
                 <FormSelect
                   v-model:value="formData.reasoningEffort"
                   :options="reasoningEffortOptions"
                   allow-clear
-                  placeholder="不配置（沿用模型默认）"
+                  :placeholder="$t('pages.ai.agent.reasoningEffortPlaceholder')"
                 />
               </FormItem>
             </Col>
             <Col :span="12">
               <FormItem
-                label="思考输出"
+                :label="$t('pages.ai.agent.reasoningOutputLabel')"
                 name="reasoningOutput"
-                extra="summary 只展示摘要，full 为完整思考链（需部署放行）"
+                :extra="$t('pages.ai.agent.reasoningOutputExtra')"
               >
                 <FormSelect
                   v-model:value="formData.reasoningOutput"
                   :options="reasoningOutputOptions"
                   allow-clear
-                  placeholder="不配置（沿用模型默认）"
+                  :placeholder="$t('pages.ai.agent.reasoningOutputPlaceholder')"
                 />
               </FormItem>
             </Col>
@@ -1403,9 +1403,9 @@ async function handleConfirm() {
             />
           </FormItem>
           <FormItem
-            label="长期记忆"
+            :label="$t('pages.ai.agent.memoryLabel')"
             name="memoryEnabled"
-            extra="与部署级 AI 记忆开关取 AND；关闭后该智能体不召回、不写入长期记忆"
+            :extra="$t('pages.ai.agent.memoryExtra')"
           >
             <Switch v-model:checked="formData.memoryEnabled" />
           </FormItem>

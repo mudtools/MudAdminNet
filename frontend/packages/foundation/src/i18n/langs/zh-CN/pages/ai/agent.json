@@ -144,5 +144,21 @@
   "semanticDiffCount": "共 {count} 处语义差异",
   "configsIdentical": "两个版本配置一致",
   "snapshotTitle": "{name} · 版本 v{version}",
-  "readonlySnapshot": "{title}（只读快照）"
+  "readonlySnapshot": "{title}（只读快照）",
+  "reasoningEffortLabel": "推理档位",
+  "reasoningEffortExtra": "仅在部署开启思考且模型支持推理时生效；不配置则沿用模型默认",
+  "reasoningEffortPlaceholder": "不配置（沿用模型默认）",
+  "reasoningEffortNone": "关闭思考（none）",
+  "reasoningEffortLow": "低（low）",
+  "reasoningEffortMedium": "中（medium）",
+  "reasoningEffortHigh": "高（high）",
+  "reasoningEffortExtraHigh": "极高（extra_high）",
+  "reasoningOutputLabel": "思考输出",
+  "reasoningOutputExtra": "summary 只展示摘要，full 为完整思考链（需部署放行）",
+  "reasoningOutputPlaceholder": "不配置（沿用模型默认）",
+  "reasoningOutputNone": "不输出（none）",
+  "reasoningOutputSummary": "摘要（summary）",
+  "reasoningOutputFull": "完整（full）",
+  "memoryLabel": "长期记忆",
+  "memoryExtra": "与部署级 AI 记忆开关取 AND；关闭后该智能体不召回、不写入长期记忆"
 }
