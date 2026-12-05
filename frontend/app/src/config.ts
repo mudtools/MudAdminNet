@@ -7,6 +7,9 @@ export const APP_CLIENT_ID = CLIENT_IDS.app;
 /** 应用版本：构建期由 vite.config.ts 从 package.json 注入，是唯一来源。 */
 export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? '';
 
+/** 文档分享匿名落地页固定部署在管理端 `/admin/` 下。 */
+const DEFAULT_SHARE_BASE_PATH = '/admin/';
+
 export interface MobileAppConfig {
   apiBaseUrl: string;
   clientVersion: string;
@@ -68,8 +71,9 @@ function requireNamespaceBase(env: ImportMetaEnv) {
 /**
  * 文档分享落地页基址。
  *
- * 原生包没有可用的 Web `origin`，优先使用显式注入的 `VITE_SHARE_BASE_URL`；
- * 未注入时按 API 域名推导同站 H5 地址（生产同域部署 `/m/`），避免拼出 `capacitor://localhost`。
+ * 匿名落地页只在管理端注册，APP 默认回退到同域管理端地址 `/admin/`；
+ * 原生包没有可用的 Web `origin`，优先使用显式注入的 `VITE_SHARE_BASE_URL`，
+ * 未注入时按 API 域名推导同站管理端地址，避免拼出 `capacitor://localhost`。
  */
 export function resolveShareBaseUrl(env: ImportMetaEnv, mode: string): string {
   const configured = env.VITE_SHARE_BASE_URL?.trim();
@@ -84,7 +88,7 @@ export function resolveShareBaseUrl(env: ImportMetaEnv, mode: string): string {
 
   const apiBaseUrl = env.VITE_API_BASE_URL ?? '';
   if (mode === 'native' && /^https:\/\//i.test(apiBaseUrl)) {
-    return `${new URL(apiBaseUrl).origin}/m/`;
+    return `${new URL(apiBaseUrl).origin}${DEFAULT_SHARE_BASE_PATH}`;
   }
-  return env.BASE_URL || '/m/';
+  return DEFAULT_SHARE_BASE_PATH;
 }

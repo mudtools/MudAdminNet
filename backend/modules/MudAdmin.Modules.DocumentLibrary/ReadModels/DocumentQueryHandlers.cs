@@ -288,7 +288,10 @@ public sealed class GetSharePageQueryHandler(
         CancellationToken cancellationToken)
     {
         var user = DocumentReadGuard.RequireUser(currentUser);
-        var visible = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
+        // 分享管理只展示"当前用户具备文档级分享动作"的文档分享：
+        // 写动作分支只认所有者或显式 Share 授权，不叠加部门数据范围，
+        // 与"创建分享需 Share 权限"的口径一致，避免仅查看者读取完整分享码。
+        var visible = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.Share, ct: cancellationToken);
         var visibleIds = await visible.ToListAsync(a => a.Id, cancellationToken);
         var categoryList = await categories.ListAsync(cancellationToken);
         IReadOnlyList<long> categoryIds = query.Page.CategoryId is > 0

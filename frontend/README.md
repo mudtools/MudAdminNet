@@ -123,7 +123,7 @@ pnpm cap:sync        # 同步到已有 Capacitor 原生工程
 | `VITE_BASE`               | `/`            | `/biz/`      | 部署基址                 |
 | `VITE_BIZ_ENABLE_ENCRYPT` | `true`         | `false`      | 接口解密开关             |
 | `VITE_BIZ_SSE_ENABLE`     | `true`         | `true`       | SSE 推送开关             |
-| `VITE_BIZ_ADMIN_ENTRY_URL`| `/admin/`      | `/admin/`    | 跳转管理端入口           |
+| `VITE_BIZ_ADMIN_ENTRY_URL`| `http://localhost:5666/` | `/admin/` | 管理端入口；同时作为文档分享落地页基址 |
 | `VITE_BIZ_APP_ENTRY_URL`  | `/m/`          | `/m/`        | 跳转移动端入口           |
 
 ### 移动端（`app/`）

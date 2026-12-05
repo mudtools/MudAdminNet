@@ -100,6 +100,7 @@ export const VxeGridStub = defineComponent({
           slots['toolbar-left']?.(),
           slots['toolbar-right']?.(),
         ]),
+        ...(rows.value.length === 0 && slots.empty ? [slots.empty()] : []),
         ...rows.value.map((row, index) =>
           h(
             'div',

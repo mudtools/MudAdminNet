@@ -37,5 +37,20 @@
   "statusExpired": "Expired",
   "statusLimitReached": "Limit Reached",
   "documentName": "Document Name",
-  "documentNamePlaceholder": "Please enter the document name"
+  "documentNamePlaceholder": "Please enter the document name",
+  "newShare": "New Share",
+  "emptyHint": "No share records yet. Create your first share.",
+  "selectDocumentsTitle": "Select Documents to Share",
+  "selectDocumentsHint": "Only published documents you can share are listed. Selections are kept across pages.",
+  "searchDocuments": "Search document name",
+  "noShareableDocuments": "No shareable documents",
+  "selectedCount": "{count} document(s) selected",
+  "paginationTotal": "{total} in total",
+  "nextStep": "Next",
+  "createShare": "Create Share",
+  "close": "Close",
+  "selectAtLeastOne": "Please select at least one document",
+  "selectDocumentsFailed": "Failed to load documents",
+  "batchLimitExceeded": "You can share at most {count} documents at a time",
+  "renewDaysExceeded": "Renewal days cannot exceed {days}"
 }

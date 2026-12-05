@@ -1,6 +1,6 @@
 import type { ImportMetaEnv } from '@/env';
 
-import { resolveAppConfig } from '@/config';
+import { resolveAppConfig, resolveShareBaseUrl } from '@/config';
 import { describe, expect, it } from 'vitest';
 
 function env(overrides: Partial<ImportMetaEnv> = {}): ImportMetaEnv {
@@ -63,5 +63,33 @@ describe('移动端运行配置', () => {
     );
     expect(config.enableEncryption).toBe(true);
     expect(config.publicKey).toBe('public');
+  });
+
+  it('H5 未注入分享基址时回退管理端匿名落地页', () => {
+    expect(resolveShareBaseUrl(env(), 'production')).toBe('/admin/');
+  });
+
+  it('原生未注入分享基址时按 API 域名推导管理端地址', () => {
+    expect(
+      resolveShareBaseUrl(
+        env({ VITE_API_BASE_URL: 'https://mud.example.com/prod-api' }),
+        'native',
+      ),
+    ).toBe('https://mud.example.com/admin/');
+  });
+
+  it('原生注入相对分享基址时拒绝启动', () => {
+    expect(() =>
+      resolveShareBaseUrl(env({ VITE_SHARE_BASE_URL: '/admin/' }), 'native'),
+    ).toThrow('完整 HTTPS');
+  });
+
+  it('显式分享基址优先于默认值', () => {
+    expect(
+      resolveShareBaseUrl(
+        env({ VITE_SHARE_BASE_URL: 'https://share.example.com/s/' }),
+        'production',
+      ),
+    ).toBe('https://share.example.com/s/');
   });
 });

@@ -102,7 +102,7 @@ app/
 - 访问令牌通过 `Authorization: Bearer` 传递，SSE 令牌不进 URL；请求头同时携带 `ClientID`（`mud-app-2026`）与 `X-Client-Version`。
 - 平台级错误码由 `@mud/core` 的 `createPlatformErrorHandler` 统一映射为提示、403 或会话清理。
 - 原生推送与 SSE 归一化为同一套 `SSEMessage` 事件口径，保证首页角标与消息列表同步刷新。
-- 文档分享链接在原生环境优先使用 `VITE_SHARE_BASE_URL`；未注入时按 API 域名推导同站 H5 `/m/` 地址。
+- 文档分享链接在原生环境优先使用 `VITE_SHARE_BASE_URL`；未注入时按 API 域名推导同站管理端 `/admin/` 地址，H5 未注入时回退 `/admin/`（匿名落地页只在管理端注册）。
 
 ---
 
@@ -114,7 +114,7 @@ app/
 | `VITE_SSE_ENABLED`     | `true`      | `true`     | `true`                  | SSE 推送开关                                     |
 | `VITE_API_ENCRYPT`     | `true`      | 默认 `false` | 默认 `false`，建议注入 | 接口解密开关                                     |
 | `VITE_RSA_PUBLIC_KEY`  | 开发公钥    | 由部署注入 | 由构建环境注入          | 请求加密公钥；开启加密时必填                     |
-| `VITE_SHARE_BASE_URL`  | -           | -          | 可选，HTTPS            | 文档分享落地页基址                               |
+| `VITE_SHARE_BASE_URL`  | `http://localhost:5666/` | 默认 `/admin/` | 可选，完整 HTTPS      | 文档分享落地页基址（管理端公开地址）             |
 | `VITE_APP_TITLE`       | 应用标题    | 同左       | 同左                    | H5 标题与 Capacitor 应用名（唯一来源）           |
 | `VITE_APP_NAMESPACE`   | `mud-app`   | 同左       | 同左                    | 存储命名空间基名                                 |
 | `VITE_DEV_API_PROXY`   | 可选        | -          | -                       | 覆盖开发代理目标，默认 `http://127.0.0.1:5000`   |
