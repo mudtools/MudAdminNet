@@ -1,0 +1,63 @@
+{
+  "statCards": {
+    "totalVisits": "总访问量",
+    "activeUsers": "活跃用户",
+    "totalOrders": "订单总数",
+    "totalRevenue": "总收入",
+    "vsLastMonth": "较上月",
+    "vsLastWeek": "较上周",
+    "vsYesterday": "较昨日",
+    "orderUnit": "笔"
+  },
+  "trend": {
+    "cardTitle": "访问趋势",
+    "thisWeek": "本周",
+    "thisMonth": "本月",
+    "visits": "访问量",
+    "orders": "订单量",
+    "dayLabel": "{day}日"
+  },
+  "weekdays": {
+    "monday": "周一",
+    "tuesday": "周二",
+    "wednesday": "周三",
+    "thursday": "周四",
+    "friday": "周五",
+    "saturday": "周六",
+    "sunday": "周日"
+  },
+  "source": {
+    "cardTitle": "流量来源",
+    "seriesName": "流量来源",
+    "searchEngine": "搜索引擎",
+    "direct": "直接访问",
+    "email": "邮件营销",
+    "affiliate": "联盟广告",
+    "video": "视频广告"
+  },
+  "activity": {
+    "cardTitle": "本周活跃度",
+    "seriesName": "活跃度"
+  },
+  "project": {
+    "cardTitle": "项目进度",
+    "userModule": "用户管理模块",
+    "orderRefactor": "订单系统重构",
+    "dataScreen": "数据大屏开发",
+    "permissionUpgrade": "权限组件升级"
+  },
+  "todo": {
+    "cardTitle": "待办事项",
+    "total": "共 {count} 项",
+    "dashboardRefactor": "完成首页仪表盘重构",
+    "captchaRefresh": "修复登录页验证码刷新问题",
+    "componentDocs": "编写组件库使用文档",
+    "tablePerf": "优化表格大数据渲染性能",
+    "tags": {
+      "inProgress": "进行中",
+      "urgent": "紧急",
+      "todo": "待办",
+      "optimize": "优化"
+    }
+  }
+}

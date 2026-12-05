@@ -18,6 +18,7 @@ import { useVbenModal } from '@/components';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
 import { errorMessage, formatFileSize } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Form, FormItem, Input, message, Select } from 'antdv-next';
 
 interface DocumentEditPayload {
@@ -29,6 +30,10 @@ interface DocumentEditPayload {
 }
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const editing = ref<DocumentItem | null>(null);
 const categories = ref<DocumentCategory[]>([]);
@@ -44,7 +49,11 @@ const formData = ref<{ categoryId: string; name: string; tagIds: string[] }>({
   tagIds: [],
 });
 
-const title = computed(() => (editing.value ? '编辑文档' : '上传文档'));
+const title = computed(() =>
+  editing.value
+    ? t('pages.document.list.editDocument')
+    : t('pages.document.list.uploadDocument'),
+);
 
 /** 上传控件 accept：白名单为空表示后端仅按内置 MIME 表校验，不做前端预检。 */
 const acceptTypes = computed(() => {
@@ -53,8 +62,13 @@ const acceptTypes = computed(() => {
 });
 
 const rules = {
-  categoryId: [{ required: true, message: '请选择文档分类' }],
-  name: [{ required: true, message: '请输入文档名称' }],
+  categoryId: [
+    {
+      required: true,
+      message: t('pages.document.list.selectCategoryRequired'),
+    },
+  ],
+  name: [{ required: true, message: t('pages.document.list.nameRequired') }],
 };
 
 /** 已选项始终合并本地初始选项；搜索结果只覆盖远端部分，避免选中后标签名丢失。 */
@@ -105,16 +119,24 @@ function checkUploadPolicy(file: File): boolean {
   const suffix =
     `.${file.name.includes('.') ? file.name.split('.').pop()! : ''}`.toLowerCase();
   if (allowed.length > 0 && !allowed.includes(suffix)) {
-    message.error(`不支持该文件类型（${suffix || '无扩展名'}）`);
+    message.error(
+      t('pages.document.list.unsupportedType', {
+        suffix: suffix || t('pages.document.list.noExtension'),
+      }),
+    );
     return false;
   }
   const maxBytes = Number(policy.value?.maxUploadBytes) || 0;
   if (maxBytes > 0 && file.size > maxBytes) {
-    message.error(`文件大小超过上限（最大 ${formatFileSize(maxBytes)}）`);
+    message.error(
+      t('pages.document.list.fileSizeExceeded', {
+        size: formatFileSize(maxBytes),
+      }),
+    );
     return false;
   }
   if (file.size <= 0) {
-    message.error('不能上传空文件');
+    message.error(t('pages.document.list.emptyFileNotAllowed'));
     return false;
   }
   return true;
@@ -185,7 +207,7 @@ async function handleConfirm() {
     return;
   }
   if (!editing.value && !selectedFile.value) {
-    message.error('请选择要上传的文件');
+    message.error(t('pages.document.list.selectFileRequired'));
     return;
   }
 
@@ -199,7 +221,7 @@ async function handleConfirm() {
         tagIds: formData.value.tagIds.map(String),
         version: editing.value.version,
       });
-      message.success('文档已更新');
+      message.success(t('pages.document.list.documentUpdated'));
     } else if (selectedFile.value) {
       await documentUpload({
         categoryId: formData.value.categoryId,
@@ -207,12 +229,12 @@ async function handleConfirm() {
         name: formData.value.name.trim(),
         tagIds: formData.value.tagIds.map(String),
       });
-      message.success('文档上传成功');
+      message.success(t('pages.document.list.uploadSuccess'));
     }
     emit('reload');
     await modalApi.close();
   } catch (caught) {
-    message.error(errorMessage(caught, '文档保存失败'));
+    message.error(errorMessage(caught, t('pages.document.list.saveFailed')));
   } finally {
     modalApi.lock(false);
   }
@@ -227,7 +249,7 @@ async function handleConfirm() {
       :model="formData"
       :rules="rules"
     >
-      <FormItem v-if="!editing" label="文件">
+      <FormItem v-if="!editing" :label="$t('pages.document.list.file')">
         <input
           ref="fileInputRef"
           class="hidden"
@@ -235,22 +257,24 @@ async function handleConfirm() {
           type="file"
           @change="handleFileChange"
         />
-        <Button @click="fileInputRef?.click()">选择文件</Button>
+        <Button @click="fileInputRef?.click()">
+          {{ $t('pages.document.list.selectFile') }}
+        </Button>
         <div v-if="selectedFile" class="mt-2 text-sm">
           {{ selectedFile.name }} · {{ formatFileSize(selectedFile.size) }}
         </div>
       </FormItem>
-      <FormItem label="文档名称" name="name">
+      <FormItem :label="$t('pages.document.list.name')" name="name">
         <Input v-model:value="formData.name" allow-clear :maxlength="255" />
       </FormItem>
-      <FormItem label="分类" name="categoryId">
+      <FormItem :label="$t('pages.document.list.category')" name="categoryId">
         <DocumentCategorySelect
           v-model:value="formData.categoryId"
           :categories="categories"
-          placeholder="请选择分类"
+          :placeholder="$t('pages.document.list.selectCategoryPlaceholder')"
         />
       </FormItem>
-      <FormItem label="标签" name="tagIds">
+      <FormItem :label="$t('pages.document.list.tags')" name="tagIds">
         <Select
           v-model:value="formData.tagIds"
           allow-clear
@@ -260,7 +284,7 @@ async function handleConfirm() {
           mode="multiple"
           :options="tagSelectOptions"
           option-filter-prop="label"
-          placeholder="请选择标签，可输入关键字搜索"
+          :placeholder="$t('pages.document.list.tagPlaceholder')"
           show-search
           @search="handleTagSearch"
         />

@@ -19,6 +19,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -27,23 +28,26 @@ import AgentSearchForm from './agent-search.vue';
 import AgentVersionModal from './agent-version-modal.vue';
 import { columns } from './data';
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const tableRef = useTemplateRef<VxeGridInstance<AiAgent>>('tableRef');
 const searchFormRef = ref<InstanceType<typeof AgentSearchForm>>();
 const tableLoading = ref(false);
 
 /** 适用端展示名（与后端 admin/biz/app 对齐） */
-const DOMAIN_LABELS: Record<string, string> = {
-  admin: '管理端',
-  app: '移动端',
-  biz: '业务端',
-};
-
 function domainLabels(value?: null | string) {
+  const labels: Record<string, string> = {
+    admin: t('pages.ai.agent.domainAdmin'),
+    app: t('pages.ai.agent.domainApp'),
+    biz: t('pages.ai.agent.domainBiz'),
+  };
   const items = (value ?? 'admin')
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
-  return items.map((item) => DOMAIN_LABELS[item] ?? item);
+  return items.map((item) => labels[item] ?? item);
 }
 
 const gridOptions = withDefaultVxeGridOptions<AiAgent>({
@@ -129,38 +133,38 @@ function handleVersions(row: AiAgent) {
 /** 发布：后端用草稿版本自身的乐观锁版本号，故必须先取草稿版本 */
 async function handlePublish(row: AiAgent) {
   if (!row.draftVersionId) {
-    window.message.warning('该智能体还没有可发布的草稿，请先保存配置');
+    window.message.warning(t('pages.ai.agent.notPublishableDraft'));
     return;
   }
   const draft = await aiAgentVersionInfo(row.draftVersionId);
   if (!draft?.version) {
-    window.message.warning('草稿版本信息缺失，请刷新后重试');
+    window.message.warning(t('pages.ai.agent.draftVersionMissing'));
     return;
   }
   const check = await aiAgentPublishCheck(row.id, row.draftVersionId);
   const blocking = check.issues.filter((item) => item.level === 'blocking');
   if (blocking.length > 0) {
     window.modal.error({
-      title: '发布检查未通过',
+      title: t('pages.ai.agent.publishCheckFailedTitle'),
       content: h(
         'div',
         blocking.map((item) => h('div', item.message)),
       ),
-      okText: '知道了',
+      okText: t('pages.ai.agent.gotIt'),
     });
     return;
   }
   const warnings = check.issues.filter((item) => item.level === 'warning');
   window.modal.confirm({
-    title: '发布智能体',
+    title: t('pages.ai.agent.publishTitle'),
     content:
       warnings.length > 0
         ? h('div', [
-            h('div', '发布后以下问题可能影响召回效果，是否继续？'),
+            h('div', t('pages.ai.agent.publishWarningsTip')),
             ...warnings.map((item) => h('div', `· ${item.message}`)),
           ])
-        : `将「${row.name}」的当前草稿发布到助手端？发布后助手页下拉立即可见。`,
-    okText: '发布',
+        : t('pages.ai.agent.publishConfirm', { name: row.name }),
+    okText: t('pages.ai.agent.publish'),
     onOk: async () => {
       await aiAgentPublish(row.id, {
         agentVersionId: row.draftVersionId!,
@@ -208,7 +212,7 @@ async function handleToggleStatus(row: AiAgent) {
               type="primary"
               @click="handleAdd"
             >
-              新增智能体
+              {{ $t('pages.ai.agent.addTitle') }}
             </a-button>
           </template>
         </AgentSearchForm>
@@ -216,16 +220,22 @@ async function handleToggleStatus(row: AiAgent) {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" v-bind="gridOptions" class="pt-0 pb-2">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">智能体列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.agent.listTitle') }}
+              </div>
             </template>
             <template #empty>
               <div class="text-muted-foreground py-10 text-sm">
-                暂无智能体，新增后保存草稿并发布，助手页顶部下拉即可选择
+                {{ $t('pages.ai.agent.emptyTip') }}
               </div>
             </template>
             <template #status="{ row }">
               <Tag :color="row.status === '0' ? 'green' : 'default'">
-                {{ row.status === '0' ? '启用' : '停用' }}
+                {{
+                  row.status === '0'
+                    ? $t('pages.ai.agent.enabled')
+                    : $t('pages.ai.agent.disabled')
+                }}
               </Tag>
             </template>
             <template #domains="{ row }">
@@ -243,7 +253,9 @@ async function handleToggleStatus(row: AiAgent) {
               <span v-if="row.publishedVersionNo"
                 >v{{ row.publishedVersionNo }}</span
               >
-              <span v-else class="text-muted-foreground">未发布</span>
+              <span v-else class="text-muted-foreground">{{
+                $t('pages.ai.agent.unpublished')
+              }}</span>
             </template>
             <template #action="{ row }">
               <Space>
@@ -251,26 +263,30 @@ async function handleToggleStatus(row: AiAgent) {
                   v-access:code="['ai:agent:edit']"
                   @click="handleEdit(row)"
                 >
-                  编辑配置
+                  {{ $t('pages.ai.agent.editConfig') }}
                 </action-button>
                 <action-button
                   v-access:code="['ai:agent:query']"
                   @click="handleVersions(row)"
                 >
-                  版本历史
+                  {{ $t('pages.ai.agent.versionHistory') }}
                 </action-button>
                 <action-button
                   v-access:code="['ai:agent:publish']"
                   :disabled="!row.draftVersionId"
                   @click="handlePublish(row)"
                 >
-                  发布
+                  {{ $t('pages.ai.agent.publish') }}
                 </action-button>
                 <action-button
                   v-access:code="['ai:agent:edit']"
                   @click="handleToggleStatus(row)"
                 >
-                  {{ row.status === '0' ? '停用' : '启用' }}
+                  {{
+                    row.status === '0'
+                      ? $t('pages.ai.agent.disableAction')
+                      : $t('pages.ai.agent.enableAction')
+                  }}
                 </action-button>
               </Space>
             </template>

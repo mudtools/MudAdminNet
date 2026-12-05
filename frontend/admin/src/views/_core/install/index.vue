@@ -23,9 +23,14 @@ import {
 import { invalidateInstallStatusCache } from '@/router/guard';
 import { BRAND_NAME } from '@mud/core/branding';
 import { LOGIN_PATH } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Checkbox, Input, InputPassword, RadioGroup } from 'antdv-next';
 
 defineOptions({ name: 'Install' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const router = useRouter();
 
@@ -40,13 +45,15 @@ const step = ref(0);
 type DatabaseProvider =
   'mysql' | 'oracle' | 'postgresql' | 'sqlite' | 'sqlserver';
 
-const providerOptions: { label: string; value: DatabaseProvider }[] = [
-  { label: 'MySQL', value: 'mysql' },
-  { label: 'SQL Server', value: 'sqlserver' },
-  { label: 'PostgreSQL', value: 'postgresql' },
-  { label: 'Oracle', value: 'oracle' },
-  { label: 'SQLite（本地文件）', value: 'sqlite' },
-];
+const providerOptions = computed<{ label: string; value: DatabaseProvider }[]>(
+  () => [
+    { label: 'MySQL', value: 'mysql' },
+    { label: 'SQL Server', value: 'sqlserver' },
+    { label: 'PostgreSQL', value: 'postgresql' },
+    { label: 'Oracle', value: 'oracle' },
+    { label: t('pages.core.install.database.sqliteProvider'), value: 'sqlite' },
+  ],
+);
 
 const providerLabels: Record<DatabaseProvider, string> = {
   mysql: 'MySQL',
@@ -93,7 +100,7 @@ const redis = reactive({
 
 const admin = reactive({
   userName: 'admin',
-  nickName: '系统管理员',
+  nickName: t('pages.core.install.admin.nickNameDefault'),
   password: '',
   confirmPassword: '',
   email: '',
@@ -140,13 +147,18 @@ const useCurrentConfig = computed(
 );
 // 连接字段只读：托管部署或直接复用部署配置
 const fieldsLocked = computed(() => managed.value || useCurrentConfig.value);
-const connectionSourceOptions: {
-  label: string;
-  value: 'current' | 'manual';
-}[] = [
-  { label: '使用部署配置中的连接（推荐）', value: 'current' },
-  { label: '在向导中手工填写', value: 'manual' },
-];
+const connectionSourceOptions = computed<
+  {
+    label: string;
+    value: 'current' | 'manual';
+  }[]
+>(() => [
+  {
+    label: t('pages.core.install.database.optionUseCurrent'),
+    value: 'current',
+  },
+  { label: t('pages.core.install.database.optionManual'), value: 'manual' },
+]);
 
 // 切换数据库类型时同步默认端口；Oracle 必须提前建库，不允许自动创建
 watch(
@@ -165,21 +177,31 @@ watch(
   { flush: 'sync' },
 );
 
-const stepTitles = ['数据库', '缓存', '管理员', '执行'];
-const stepNames = ['数据库配置', '缓存配置', '管理员账号', '确认并执行安装'];
+const stepTitles = computed(() => [
+  t('pages.core.install.nav.stepTitleDatabase'),
+  t('pages.core.install.nav.stepTitleCache'),
+  t('pages.core.install.nav.stepTitleAdmin'),
+  t('pages.core.install.nav.stepTitleExecute'),
+]);
+const stepNames = computed(() => [
+  t('pages.core.install.nav.stepNameDatabase'),
+  t('pages.core.install.nav.stepNameCache'),
+  t('pages.core.install.nav.stepNameAdmin'),
+  t('pages.core.install.nav.stepNameExecute'),
+]);
 // 每步一句话目标：回答"这一步要做什么"，避免用户只看标题猜
-const stepDescriptions = [
-  '选择数据库类型，填写连接信息并验证连通性',
-  '配置 Redis 缓存，登录会话与分布式锁依赖它',
-  '创建系统超级管理员账号',
-  '核对配置、执行安装并查看进度',
-];
-const stepCount = stepTitles.length;
+const stepDescriptions = computed(() => [
+  t('pages.core.install.nav.stepDescDatabase'),
+  t('pages.core.install.nav.stepDescCache'),
+  t('pages.core.install.nav.stepDescAdmin'),
+  t('pages.core.install.nav.stepDescExecute'),
+]);
+const stepCount = stepTitles.value.length;
 const progressPercent = computed(() =>
   Math.round(((step.value + 1) / stepCount) * 100),
 );
 
-const activeStepHint = computed(() => stepNames[step.value] ?? '');
+const activeStepHint = computed(() => stepNames.value[step.value] ?? '');
 
 const databaseSummary = computed(() => {
   if (fieldsLocked.value) {
@@ -247,25 +269,25 @@ const canNext = computed(() => {
 
 function validateAdmin(): string {
   if (!/^[A-Za-z][A-Za-z0-9_]{3,29}$/.test(admin.userName)) {
-    return '用户名需 4-30 位，以字母开头，只能包含字母、数字和下划线';
+    return t('pages.core.install.admin.validation.userName');
   }
   if (!admin.nickName.trim() || admin.nickName.length > 30) {
-    return '昵称需 1-30 个字符';
+    return t('pages.core.install.admin.validation.nickName');
   }
   if (admin.password.length < 8 || admin.password.length > 30) {
-    return '密码需 8-30 位';
+    return t('pages.core.install.admin.validation.passwordLength');
   }
   if (!/[A-Za-z]/.test(admin.password) || !/\d/.test(admin.password)) {
-    return '密码必须同时包含字母和数字';
+    return t('pages.core.install.admin.validation.passwordComplexity');
   }
   if (admin.password.toLowerCase() === admin.userName.toLowerCase()) {
-    return '密码不能与用户名相同';
+    return t('pages.core.install.admin.validation.passwordSameAsUser');
   }
   if (admin.password !== admin.confirmPassword) {
-    return '两次输入的密码不一致';
+    return t('pages.core.install.admin.validation.passwordMismatch');
   }
   if (admin.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(admin.email)) {
-    return '邮箱格式不正确';
+    return t('pages.core.install.admin.validation.email');
   }
   return '';
 }
@@ -346,13 +368,13 @@ function decoratePrecheck(
     const skewed = diffMinutes > 5;
     items.push({
       key: 'clock-sync',
-      name: '时钟同步',
+      name: t('pages.core.install.execute.clockSync'),
       level: skewed ? 'warn' : 'pass',
       message: skewed
-        ? `服务器与浏览器时间相差约 ${Math.round(
-            diffMinutes,
-          )} 分钟，可能影响任务执行和令牌校验`
-        : '时间偏差正常',
+        ? t('pages.core.install.execute.clockSkew', {
+            minutes: Math.round(diffMinutes),
+          })
+        : t('pages.core.install.execute.clockOk'),
     });
   }
   return { ...result, items };
@@ -378,7 +400,7 @@ function stopPolling() {
 async function submitToken() {
   const token = tokenInput.value.trim();
   if (!token) {
-    window.message.warning('请输入安装令牌');
+    window.message.warning(t('pages.core.install.token.empty'));
     return;
   }
 
@@ -386,12 +408,10 @@ async function submitToken() {
   try {
     await verifyInstallTokenApi(token);
     tokenGate.value = false;
-    window.message.success('令牌校验通过');
+    window.message.success(t('pages.core.install.token.success'));
     await Promise.all([loadStatus(), loadPrecheck()]);
   } catch (error: any) {
-    window.message.error(
-      error?.message || '安装令牌不正确，请核对服务启动日志中的令牌',
-    );
+    window.message.error(error?.message || t('pages.core.install.token.error'));
   } finally {
     tokenChecking.value = false;
   }
@@ -410,7 +430,7 @@ async function testDatabase() {
     }
     databaseTest.value = result;
     if (result.success) {
-      window.message.success('数据库连接成功');
+      window.message.success(t('pages.core.install.database.successMessage'));
     } else {
       window.message.warning(result.message);
     }
@@ -420,7 +440,7 @@ async function testDatabase() {
     }
     databaseTest.value = {
       success: false,
-      message: error?.message || '数据库连接测试失败',
+      message: error?.message || t('pages.core.install.database.testFailed'),
     };
   } finally {
     testingDatabase.value = false;
@@ -440,7 +460,7 @@ async function testRedis() {
     }
     redisTest.value = result;
     if (result.success) {
-      window.message.success('缓存连接成功');
+      window.message.success(t('pages.core.install.cache.successMessage'));
     } else {
       window.message.warning(result.message);
     }
@@ -450,7 +470,7 @@ async function testRedis() {
     }
     redisTest.value = {
       success: false,
-      message: error?.message || '缓存连接测试失败',
+      message: error?.message || t('pages.core.install.cache.testFailed'),
     };
   } finally {
     testingRedis.value = false;
@@ -474,8 +494,8 @@ function generatePassword() {
   admin.password = password;
   admin.confirmPassword = password;
   navigator.clipboard?.writeText(password).then(
-    () => window.message.success('已生成强密码并复制到剪贴板，请妥善保存'),
-    () => window.message.success('已生成强密码，请妥善保存'),
+    () => window.message.success(t('pages.core.install.admin.generatedCopied')),
+    () => window.message.success(t('pages.core.install.admin.generated')),
   );
 }
 
@@ -497,7 +517,7 @@ function goTo(target: number) {
 
 async function startInstall() {
   if (!confirmed.value) {
-    window.message.warning('请先确认配置无误');
+    window.message.warning(t('pages.core.install.actions.confirmRequired'));
     return;
   }
   const error = validateAdmin();
@@ -526,7 +546,9 @@ async function startInstall() {
     step.value = 3;
     startPolling();
   } catch (error: any) {
-    window.message.error(error?.message || '启动安装失败，请稍后重试');
+    window.message.error(
+      error?.message || t('pages.core.install.actions.startFailed'),
+    );
   } finally {
     executing.value = false;
   }
@@ -537,7 +559,9 @@ async function download(kind: 'logs' | 'report') {
   try {
     await downloadInstallFile(kind);
   } catch (error: any) {
-    window.message.error(error?.message || '下载失败');
+    window.message.error(
+      error?.message || t('pages.core.install.actions.downloadFailed'),
+    );
   } finally {
     downloading.value = false;
   }
@@ -582,33 +606,43 @@ onBeforeUnmount(stopPolling);
       <header class="install-header">
         <div class="brand-block">
           <p class="install-brand">{{ BRAND_NAME }}</p>
-          <h1 class="install-title">系统安装向导</h1>
+          <h1 class="install-title">
+            {{ $t('pages.core.install.header.title') }}
+          </h1>
           <p class="install-subtitle">
-            首次部署请完成数据库、缓存与管理员配置，安装完成后即可登录使用。
+            {{ $t('pages.core.install.header.subtitle') }}
           </p>
         </div>
         <div class="install-meta">
-          <span class="mode-chip">{{ managed ? '托管部署' : '单机部署' }}</span>
+          <span class="mode-chip">{{
+            managed
+              ? $t('pages.core.install.header.modeManaged')
+              : $t('pages.core.install.header.modeStandalone')
+          }}</span>
           <span class="mode-chip subtle"
             >v{{ status?.version || '1.0.0' }}</span
           >
         </div>
       </header>
 
-      <div v-if="loading" class="install-loading">正在读取安装状态…</div>
+      <div v-if="loading" class="install-loading">
+        {{ $t('pages.core.install.header.loading') }}
+      </div>
 
       <!-- 令牌校验 -->
       <section v-else-if="tokenGate" class="center-panel">
-        <div class="panel-icon info">令牌</div>
-        <h2 class="center-title">输入安装令牌</h2>
+        <div class="panel-icon info">
+          {{ $t('pages.core.install.token.iconLabel') }}
+        </div>
+        <h2 class="center-title">{{ $t('pages.core.install.token.title') }}</h2>
         <p class="center-tip">
-          安装令牌可在服务启动日志中获取。若您从服务器本机访问该页面，通常无需输入令牌。
+          {{ $t('pages.core.install.token.tip') }}
         </p>
         <div class="token-row">
           <Input
             v-model:value="tokenInput"
             :disabled="tokenChecking"
-            placeholder="请输入安装令牌"
+            :placeholder="$t('pages.core.install.token.placeholder')"
             size="large"
             @press-enter="submitToken"
           />
@@ -618,65 +652,75 @@ onBeforeUnmount(stopPolling);
             :loading="tokenChecking"
             @click="submitToken"
           >
-            校验令牌
+            {{ $t('pages.core.install.token.submit') }}
           </Button>
         </div>
         <p v-if="status?.locked" class="inline-error">
-          连续校验失败次数过多，安装入口已临时锁定，请稍后再试。
+          {{ $t('pages.core.install.token.locked') }}
         </p>
       </section>
 
       <!-- 安装完成 -->
       <section v-else-if="installed" class="center-panel">
         <div class="panel-icon success">✓</div>
-        <h2 class="center-title">安装完成</h2>
+        <h2 class="center-title">
+          {{ $t('pages.core.install.complete.title') }}
+        </h2>
         <p class="center-tip">
-          管理员账号
+          {{ $t('pages.core.install.complete.adminCreatedPrefix') }}
           <strong>{{ status?.adminUserName }}</strong>
-          已创建，请使用安装时设置的密码登录。
+          {{ $t('pages.core.install.complete.adminCreatedSuffix') }}
         </p>
 
         <div v-if="status?.requiresRestart" class="notice warn center-notice">
-          <p class="notice-title">还需要重启服务</p>
+          <p class="notice-title">
+            {{ $t('pages.core.install.complete.restartRequiredTitle') }}
+          </p>
           <p class="notice-body">{{ status?.restartHint }}</p>
         </div>
         <div
           v-else-if="status?.restartHint"
           class="notice success center-notice"
         >
-          <p class="notice-title">无需重启</p>
+          <p class="notice-title">
+            {{ $t('pages.core.install.complete.restartNotRequiredTitle') }}
+          </p>
           <p class="notice-body">{{ status?.restartHint }}</p>
         </div>
 
         <p class="center-tip small">
-          演示数据：{{
+          {{ $t('pages.core.install.complete.demoDataLabel') }}
+          {{
             status?.demoData
-              ? '已写入（test / test1，初始密码 666666，请及时修改）'
-              : '未写入（可在「系统工具 → 模块数据」导入）'
+              ? $t('pages.core.install.complete.demoDataWritten')
+              : $t('pages.core.install.complete.demoDataNotWritten')
           }}
         </p>
 
         <div class="complete-actions">
           <Button type="primary" size="large" @click="goLogin">
-            前往登录
+            {{ $t('pages.core.install.complete.goLogin') }}
           </Button>
           <Button
             size="large"
             :loading="downloading"
             @click="download('report')"
           >
-            下载安装报告
+            {{ $t('pages.core.install.complete.downloadReport') }}
           </Button>
         </div>
 
         <p class="center-tip small">
-          安装入口已关闭。对象存储、邮件、消息队列等配置请在登录后到后台设置。
+          {{ $t('pages.core.install.complete.entryClosed') }}
         </p>
       </section>
 
       <!-- 向导主体：左侧步骤导航 + 右侧步骤内容 -->
       <div v-else class="wizard">
-        <aside class="wizard-nav" aria-label="安装步骤">
+        <aside
+          class="wizard-nav"
+          :aria-label="$t('pages.core.install.nav.ariaLabel')"
+        >
           <ol class="step-list">
             <li
               v-for="(title, index) in stepTitles"
@@ -694,7 +738,9 @@ onBeforeUnmount(stopPolling);
             </li>
           </ol>
           <div class="nav-meta">
-            <span class="nav-meta-label">安装进度</span>
+            <span class="nav-meta-label">
+              {{ $t('pages.core.install.nav.progress') }}
+            </span>
             <div class="nav-progress">
               <span :style="{ width: `${progressPercent}%` }" />
             </div>
@@ -704,7 +750,14 @@ onBeforeUnmount(stopPolling);
 
         <div class="wizard-main">
           <div class="wizard-heading">
-            <p class="wizard-eyebrow">第 {{ step + 1 }} / {{ stepCount }} 步</p>
+            <p class="wizard-eyebrow">
+              {{
+                $t('pages.core.install.nav.stepIndicator', {
+                  current: step + 1,
+                  total: stepCount,
+                })
+              }}
+            </p>
             <h2 class="step-title">{{ activeStepHint }}</h2>
           </div>
 
@@ -719,18 +772,19 @@ onBeforeUnmount(stopPolling);
               "
               class="notice warn"
             >
-              上次安装未完成，已完成的步骤会自动跳过。出于安全考虑，请重新填写数据库与缓存密码后继续。
+              {{ $t('pages.core.install.database.resumeNotice') }}
             </div>
             <div v-if="managed" class="notice warn">
-              当前配置由部署环境管理，向导不会修改连接配置，仅用于展示与初始化。
+              {{ $t('pages.core.install.database.managedNotice') }}
             </div>
 
             <div v-else-if="currentConfigAvailable" class="field-group">
               <div class="group-head">
-                <h3>连接配置来源</h3>
+                <h3>
+                  {{ $t('pages.core.install.database.connectionSourceTitle') }}
+                </h3>
                 <p class="group-hint">
-                  检测到部署配置（appsettings.json
-                  或环境变量）中已填写连接，可直接复用，无需重输密码。
+                  {{ $t('pages.core.install.database.connectionSourceHint') }}
                 </p>
               </div>
               <RadioGroup
@@ -740,18 +794,18 @@ onBeforeUnmount(stopPolling);
                 option-type="button"
               />
               <p v-if="useCurrentConfig" class="notice info">
-                已检测到部署配置中的数据库与缓存连接，无需重新填写密码。若数据库为空，安装将自动建表并写入基础数据；现有表若全部属于本系统（服务启动时已自动同步）也会按缺失补齐。
+                {{ $t('pages.core.install.database.currentConfigNotice') }}
               </p>
               <p v-else class="notice subtle">
-                手工填写时需输入完整的数据库与缓存密码；如需直接使用部署配置，请切换回“使用部署配置中的连接”。
+                {{ $t('pages.core.install.database.manualNotice') }}
               </p>
             </div>
 
             <div class="field-group">
               <div class="group-head">
-                <h3>数据库类型</h3>
+                <h3>{{ $t('pages.core.install.database.typeTitle') }}</h3>
                 <p class="group-hint">
-                  建表语句按所选方言生成；切换类型会自动带出默认端口与库名。
+                  {{ $t('pages.core.install.database.typeHint') }}
                 </p>
               </div>
               <RadioGroup
@@ -765,14 +819,20 @@ onBeforeUnmount(stopPolling);
 
             <div class="field-group">
               <div class="group-head">
-                <h3>连接信息</h3>
+                <h3>
+                  {{ $t('pages.core.install.database.connectionInfoTitle') }}
+                </h3>
                 <p class="group-hint">
                   {{
                     fieldsLocked
-                      ? '连接来自部署配置，此处仅展示，不可修改。'
+                      ? $t(
+                          'pages.core.install.database.connectionInfoHintLocked',
+                        )
                       : database.provider === 'sqlite'
-                        ? '填写数据库文件的绝对路径；文件不存在时按下方选项决定是否自动创建。'
-                        : '均为必填；密码只在本次安装中使用，不会保存在浏览器。'
+                        ? $t(
+                            'pages.core.install.database.connectionInfoHintSqlite',
+                          )
+                        : $t('pages.core.install.database.connectionInfoHint')
                   }}
                 </p>
               </div>
@@ -780,7 +840,7 @@ onBeforeUnmount(stopPolling);
               <div v-if="database.provider !== 'sqlite'" class="field-grid">
                 <div class="endpoint-row">
                   <label class="field">
-                    主机
+                    {{ $t('pages.core.install.database.host') }}
                     <Input
                       v-model:value="database.host"
                       :disabled="fieldsLocked"
@@ -788,7 +848,7 @@ onBeforeUnmount(stopPolling);
                     />
                   </label>
                   <label class="field">
-                    端口
+                    {{ $t('pages.core.install.database.port') }}
                     <Input
                       v-model:value="database.port"
                       :disabled="fieldsLocked"
@@ -799,8 +859,8 @@ onBeforeUnmount(stopPolling);
                   <label class="field">
                     {{
                       database.provider === 'oracle'
-                        ? '服务名 / Schema'
-                        : '数据库名'
+                        ? $t('pages.core.install.database.serviceName')
+                        : $t('pages.core.install.database.databaseName')
                     }}
                     <Input
                       v-model:value="database.database"
@@ -810,7 +870,7 @@ onBeforeUnmount(stopPolling);
                   </label>
                 </div>
                 <label class="field">
-                  用户名
+                  {{ $t('pages.core.install.database.userName') }}
                   <Input
                     v-model:value="database.userName"
                     :disabled="fieldsLocked"
@@ -818,11 +878,15 @@ onBeforeUnmount(stopPolling);
                   />
                 </label>
                 <label class="field">
-                  密码
+                  {{ $t('pages.core.install.database.password') }}
                   <InputPassword
                     v-model:value="database.password"
                     :disabled="fieldsLocked"
-                    placeholder="数据库密码"
+                    :placeholder="
+                      $t(
+                        'pages.core.install.database.databasePasswordPlaceholder',
+                      )
+                    "
                     size="large"
                   />
                 </label>
@@ -833,8 +897,10 @@ onBeforeUnmount(stopPolling);
                   >
                     {{
                       database.provider === 'oracle'
-                        ? 'Oracle 需提前创建用户/Schema，不支持自动创建'
-                        : '数据库不存在时自动创建（需要建库权限）'
+                        ? $t(
+                            'pages.core.install.database.oracleAutoCreateDisabled',
+                          )
+                        : $t('pages.core.install.database.autoCreateDatabase')
                     }}
                   </Checkbox>
                 </div>
@@ -842,11 +908,13 @@ onBeforeUnmount(stopPolling);
 
               <div v-else class="field-grid">
                 <label class="field full">
-                  数据库文件路径
+                  {{ $t('pages.core.install.database.sqlitePath') }}
                   <Input
                     v-model:value="database.sqlitePath"
                     :disabled="fieldsLocked"
-                    placeholder="例如：D:/mudadmin-data/mudadmin.db"
+                    :placeholder="
+                      $t('pages.core.install.database.sqlitePathPlaceholder')
+                    "
                     size="large"
                   />
                 </label>
@@ -855,7 +923,7 @@ onBeforeUnmount(stopPolling);
                     v-model:checked="database.autoCreateDatabase"
                     :disabled="fieldsLocked"
                   >
-                    数据库文件不存在时自动创建（自动创建所在目录）
+                    {{ $t('pages.core.install.database.sqliteAutoCreate') }}
                   </Checkbox>
                 </div>
               </div>
@@ -863,29 +931,39 @@ onBeforeUnmount(stopPolling);
 
             <div class="field-group">
               <div class="group-head">
-                <h3>连通性验证</h3>
+                <h3>
+                  {{ $t('pages.core.install.database.connectivityTitle') }}
+                </h3>
                 <p class="group-hint">
                   {{
                     fieldsLocked
-                      ? '执行安装时服务端会再次校验数据库可用性。'
-                      : '测试通过后才能进入下一步。'
+                      ? $t('pages.core.install.database.connectivityHintLocked')
+                      : $t('pages.core.install.database.connectivityHint')
                   }}
                 </p>
               </div>
               <div v-if="fieldsLocked" class="notice subtle">
-                直接使用部署配置中的连接；执行安装时会再次校验数据库与缓存可用性。
+                {{ $t('pages.core.install.database.lockedNotice') }}
               </div>
               <template v-else>
                 <div class="test-row">
                   <Button :loading="testingDatabase" @click="testDatabase">
-                    {{ databaseTest ? '重新测试' : '测试连接' }}
+                    {{
+                      databaseTest
+                        ? $t('pages.core.install.database.retest')
+                        : $t('pages.core.install.database.testConnection')
+                    }}
                   </Button>
                   <span
                     v-if="databaseTest"
                     class="test-flag"
                     :class="databaseTest.success ? 'ok' : 'fail'"
                   >
-                    {{ databaseTest.success ? '连接成功' : '连接失败' }}
+                    {{
+                      databaseTest.success
+                        ? $t('pages.core.install.database.success')
+                        : $t('pages.core.install.database.failure')
+                    }}
                   </span>
                 </div>
                 <div
@@ -901,7 +979,11 @@ onBeforeUnmount(stopPolling);
                     v-if="!databaseTest.success && databaseTest.advice"
                     class="test-card-advice"
                   >
-                    建议：{{ databaseTest.advice }}
+                    {{
+                      $t('pages.core.install.database.advice', {
+                        advice: databaseTest.advice,
+                      })
+                    }}
                   </p>
                 </div>
               </template>
@@ -911,23 +993,23 @@ onBeforeUnmount(stopPolling);
           <!-- 第二步：缓存 -->
           <section v-else-if="step === 1" class="step-panel">
             <div v-if="managed" class="notice warn">
-              当前配置由部署环境管理，向导不会修改连接配置。
+              {{ $t('pages.core.install.cache.managedNotice') }}
             </div>
             <div v-else-if="useCurrentConfig" class="notice info">
-              缓存连接同样来自部署配置，执行安装时会自动校验连通性与认证。
+              {{ $t('pages.core.install.cache.currentConfigNotice') }}
             </div>
 
             <div class="field-group">
               <div class="group-head">
-                <h3>缓存连接</h3>
+                <h3>{{ $t('pages.core.install.cache.title') }}</h3>
                 <p class="group-hint">
-                  缓存用于登录会话、分布式锁与跨节点推送，不可用时系统无法登录。
+                  {{ $t('pages.core.install.cache.hint') }}
                 </p>
               </div>
               <div class="field-grid">
                 <div class="endpoint-row">
                   <label class="field">
-                    主机
+                    {{ $t('pages.core.install.cache.host') }}
                     <Input
                       v-model:value="redis.host"
                       :disabled="fieldsLocked"
@@ -935,7 +1017,7 @@ onBeforeUnmount(stopPolling);
                     />
                   </label>
                   <label class="field">
-                    端口
+                    {{ $t('pages.core.install.cache.port') }}
                     <Input
                       v-model:value="redis.port"
                       :disabled="fieldsLocked"
@@ -944,7 +1026,7 @@ onBeforeUnmount(stopPolling);
                     />
                   </label>
                   <label class="field">
-                    DB 编号
+                    {{ $t('pages.core.install.cache.dbIndex') }}
                     <Input
                       v-model:value="redis.database"
                       :disabled="fieldsLocked"
@@ -954,11 +1036,13 @@ onBeforeUnmount(stopPolling);
                   </label>
                 </div>
                 <label class="field full">
-                  密码
+                  {{ $t('pages.core.install.cache.password') }}
                   <InputPassword
                     v-model:value="redis.password"
                     :disabled="fieldsLocked"
-                    placeholder="没有密码时留空"
+                    :placeholder="
+                      $t('pages.core.install.cache.passwordPlaceholder')
+                    "
                     size="large"
                   />
                 </label>
@@ -967,29 +1051,37 @@ onBeforeUnmount(stopPolling);
 
             <div class="field-group">
               <div class="group-head">
-                <h3>连通性验证</h3>
+                <h3>{{ $t('pages.core.install.cache.connectivityTitle') }}</h3>
                 <p class="group-hint">
                   {{
                     fieldsLocked
-                      ? '执行安装时服务端会再次校验缓存可用性。'
-                      : '测试通过后才能进入下一步。'
+                      ? $t('pages.core.install.cache.connectivityHintLocked')
+                      : $t('pages.core.install.cache.connectivityHint')
                   }}
                 </p>
               </div>
               <div v-if="fieldsLocked" class="notice subtle">
-                直接使用部署配置中的缓存连接；执行安装时会再次校验。
+                {{ $t('pages.core.install.cache.lockedNotice') }}
               </div>
               <template v-else>
                 <div class="test-row">
                   <Button :loading="testingRedis" @click="testRedis">
-                    {{ redisTest ? '重新测试' : '测试连接' }}
+                    {{
+                      redisTest
+                        ? $t('pages.core.install.cache.retest')
+                        : $t('pages.core.install.cache.testConnection')
+                    }}
                   </Button>
                   <span
                     v-if="redisTest"
                     class="test-flag"
                     :class="redisTest.success ? 'ok' : 'fail'"
                   >
-                    {{ redisTest.success ? '连接成功' : '连接失败' }}
+                    {{
+                      redisTest.success
+                        ? $t('pages.core.install.cache.success')
+                        : $t('pages.core.install.cache.failure')
+                    }}
                   </span>
                 </div>
                 <div
@@ -1005,7 +1097,11 @@ onBeforeUnmount(stopPolling);
                     v-if="!redisTest.success && redisTest.advice"
                     class="test-card-advice"
                   >
-                    建议：{{ redisTest.advice }}
+                    {{
+                      $t('pages.core.install.cache.advice', {
+                        advice: redisTest.advice,
+                      })
+                    }}
                   </p>
                 </div>
               </template>
@@ -1016,18 +1112,18 @@ onBeforeUnmount(stopPolling);
           <section v-else-if="step === 2" class="step-panel">
             <div class="field-group">
               <div class="group-head">
-                <h3>账号信息</h3>
+                <h3>{{ $t('pages.core.install.admin.accountTitle') }}</h3>
                 <p class="group-hint">
-                  该账号拥有全部权限，创建后请立即妥善保管密码。
+                  {{ $t('pages.core.install.admin.accountHint') }}
                 </p>
               </div>
               <div class="field-grid">
                 <label class="field">
-                  用户名
+                  {{ $t('pages.core.install.admin.userName') }}
                   <Input v-model:value="admin.userName" size="large" />
                 </label>
                 <label class="field">
-                  昵称
+                  {{ $t('pages.core.install.admin.nickName') }}
                   <Input v-model:value="admin.nickName" size="large" />
                 </label>
               </div>
@@ -1035,22 +1131,24 @@ onBeforeUnmount(stopPolling);
 
             <div class="field-group">
               <div class="group-head">
-                <h3>登录密码</h3>
+                <h3>{{ $t('pages.core.install.admin.passwordTitle') }}</h3>
                 <p class="group-hint">
-                  8-30 位，需同时包含字母与数字，且不能与用户名相同。
+                  {{ $t('pages.core.install.admin.passwordHint') }}
                 </p>
               </div>
               <div class="field-grid">
                 <label class="field">
-                  密码
+                  {{ $t('pages.core.install.admin.password') }}
                   <InputPassword
                     v-model:value="admin.password"
-                    placeholder="8-30 位，含字母和数字"
+                    :placeholder="
+                      $t('pages.core.install.admin.passwordPlaceholder')
+                    "
                     size="large"
                   />
                 </label>
                 <label class="field">
-                  确认密码
+                  {{ $t('pages.core.install.admin.confirmPassword') }}
                   <InputPassword
                     v-model:value="admin.confirmPassword"
                     size="large"
@@ -1058,24 +1156,30 @@ onBeforeUnmount(stopPolling);
                 </label>
               </div>
               <div class="field-actions">
-                <Button @click="generatePassword">生成强密码</Button>
-                <span class="group-hint"
-                  >密码仅在安装时展示一次，请妥善保存。</span
-                >
+                <Button @click="generatePassword">
+                  {{ $t('pages.core.install.admin.generatePassword') }}
+                </Button>
+                <span class="group-hint">
+                  {{ $t('pages.core.install.admin.passwordOnceHint') }}
+                </span>
               </div>
             </div>
 
             <div class="field-group">
               <div class="group-head">
-                <h3>联系方式</h3>
-                <p class="group-hint">可选，用于接收系统通知与告警邮件。</p>
+                <h3>{{ $t('pages.core.install.admin.contactTitle') }}</h3>
+                <p class="group-hint">
+                  {{ $t('pages.core.install.admin.contactHint') }}
+                </p>
               </div>
               <div class="field-grid">
                 <label class="field full">
-                  邮箱（可选）
+                  {{ $t('pages.core.install.admin.email') }}
                   <Input
                     v-model:value="admin.email"
-                    placeholder="用于接收系统通知"
+                    :placeholder="
+                      $t('pages.core.install.admin.emailPlaceholder')
+                    "
                     size="large"
                   />
                 </label>
@@ -1089,18 +1193,22 @@ onBeforeUnmount(stopPolling);
           <section v-else class="step-panel">
             <div class="field-group">
               <div class="group-head">
-                <h3>配置摘要</h3>
+                <h3>{{ $t('pages.core.install.execute.summaryTitle') }}</h3>
                 <p class="group-hint">
-                  请核对以下信息；如需调整，可返回上一步修改。
+                  {{ $t('pages.core.install.execute.summaryHint') }}
                 </p>
               </div>
               <div class="summary-grid">
                 <div class="summary-item">
-                  <span>数据库</span>
+                  <span>{{
+                    $t('pages.core.install.execute.summaryDatabase')
+                  }}</span>
                   <strong>{{ databaseSummary }}</strong>
                 </div>
                 <div class="summary-item">
-                  <span>缓存</span>
+                  <span>{{
+                    $t('pages.core.install.execute.summaryCache')
+                  }}</span>
                   <strong
                     >{{
                       fieldsLocked
@@ -1114,19 +1222,29 @@ onBeforeUnmount(stopPolling);
                   >
                 </div>
                 <div class="summary-item">
-                  <span>管理员</span>
+                  <span>{{
+                    $t('pages.core.install.execute.summaryAdmin')
+                  }}</span>
                   <strong>{{ admin.userName }}（{{ admin.nickName }}）</strong>
                 </div>
                 <div class="summary-item">
-                  <span>部署形态</span>
-                  <strong>{{ managed ? '容器/托管部署' : '单机部署' }}</strong>
+                  <span>{{
+                    $t('pages.core.install.execute.summaryProfile')
+                  }}</span>
+                  <strong>{{
+                    managed
+                      ? $t('pages.core.install.execute.managedProfile')
+                      : $t('pages.core.install.execute.standaloneProfile')
+                  }}</strong>
                 </div>
                 <div class="summary-item full">
-                  <span>连接配置来源</span>
+                  <span>{{
+                    $t('pages.core.install.execute.summaryConnectionSource')
+                  }}</span>
                   <strong>{{
                     fieldsLocked
-                      ? '部署配置（appsettings.json / 环境变量）'
-                      : '向导填写'
+                      ? $t('pages.core.install.execute.deployConfigSource')
+                      : $t('pages.core.install.execute.wizardSource')
                   }}</strong>
                 </div>
               </div>
@@ -1134,23 +1252,21 @@ onBeforeUnmount(stopPolling);
 
             <div class="field-group">
               <div class="group-head">
-                <h3>演示数据</h3>
+                <h3>{{ $t('pages.core.install.execute.demoDataTitle') }}</h3>
                 <p class="group-hint">
-                  演示部门与岗位、演示账号 test / test1（初始密码
-                  666666）、请假示例流程与示例单据规则。生产环境建议不勾选；装完可在「系统工具
-                  → 模块数据」补装。
+                  {{ $t('pages.core.install.execute.demoDataHint') }}
                 </p>
               </div>
               <Checkbox v-model:checked="demoData">
-                同时写入演示数据（试用/演示环境推荐）
+                {{ $t('pages.core.install.execute.demoDataCheckbox') }}
               </Checkbox>
             </div>
 
             <div v-if="precheck" class="field-group">
               <div class="group-head">
-                <h3>环境预检</h3>
+                <h3>{{ $t('pages.core.install.execute.precheckTitle') }}</h3>
                 <p class="group-hint">
-                  安装前的环境自检结果，警告项不阻断安装。
+                  {{ $t('pages.core.install.execute.precheckHint') }}
                 </p>
               </div>
               <div class="precheck-list">
@@ -1168,9 +1284,9 @@ onBeforeUnmount(stopPolling);
 
             <div class="field-group">
               <div class="group-head">
-                <h3>执行进度</h3>
+                <h3>{{ $t('pages.core.install.execute.progressTitle') }}</h3>
                 <p class="group-hint">
-                  安装过程由服务端自动执行，请保持页面打开。
+                  {{ $t('pages.core.install.execute.progressHint') }}
                 </p>
               </div>
               <div class="progress-list">
@@ -1199,7 +1315,7 @@ onBeforeUnmount(stopPolling);
                   :loading="downloading"
                   @click="download('logs')"
                 >
-                  下载安装日志
+                  {{ $t('pages.core.install.execute.downloadLogs') }}
                 </Button>
               </div>
             </div>
@@ -1217,17 +1333,17 @@ onBeforeUnmount(stopPolling);
                 v-model:checked="confirmed"
                 class="confirm-check"
               >
-                我已确认配置无误
+                {{ $t('pages.core.install.actions.confirmConfig') }}
               </Checkbox>
               <Button
                 v-if="step > 0 && step < 3"
                 size="large"
                 @click="goTo(step - 1)"
               >
-                上一步
+                {{ $t('pages.core.install.actions.previous') }}
               </Button>
               <Button v-if="failed && step === 3" size="large" @click="goTo(0)">
-                返回修改
+                {{ $t('pages.core.install.actions.backToEdit') }}
               </Button>
               <Button
                 v-if="step < 3"
@@ -1236,7 +1352,7 @@ onBeforeUnmount(stopPolling);
                 :disabled="!canNext"
                 @click="goTo(step + 1)"
               >
-                下一步
+                {{ $t('pages.core.install.actions.next') }}
               </Button>
               <Button
                 v-else
@@ -1247,7 +1363,11 @@ onBeforeUnmount(stopPolling);
                 @click="startInstall"
               >
                 {{
-                  failed ? '重试安装' : installing ? '正在安装…' : '开始安装'
+                  failed
+                    ? $t('pages.core.install.actions.retryInstall')
+                    : installing
+                      ? $t('pages.core.install.actions.installing')
+                      : $t('pages.core.install.actions.startInstall')
                 }}
               </Button>
             </div>

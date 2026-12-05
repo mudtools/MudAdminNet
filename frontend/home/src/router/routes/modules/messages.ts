@@ -8,7 +8,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       domain: BIZ_DOMAIN,
       icon: 'lucide:inbox',
-      title: '消息中心',
+      title: 'pages.home.router.messages',
     },
     name: 'BizMessages',
     path: '/messages',

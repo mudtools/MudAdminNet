@@ -1,0 +1,33 @@
+{
+  "title": "个人中心",
+  "description": "查看与维护您的账号资料、安全设置与第三方账号绑定",
+  "account": "账号",
+  "nickname": "昵称",
+  "email": "邮箱",
+  "phone": "手机号码",
+  "sex": "性别",
+  "dept": "部门",
+  "lastLogin": "最后登录时间",
+  "userId": "用户 ID",
+  "unset": "未设置",
+  "noRecord": "暂无记录",
+  "noDept": "未设置部门",
+  "defaultUser": "用户",
+  "roleTag": "角色：{role}",
+  "postTag": "岗位：{post}",
+  "bound": "已绑定",
+  "thirdPartyAccount": "第三方账号",
+  "profileUnavailable": "个人资料不可用",
+  "sources": {
+    "dingtalk": "钉钉",
+    "feishu": "飞书",
+    "gitee": "Gitee",
+    "github": "GitHub",
+    "qq": "QQ",
+    "twitter": "Twitter",
+    "wechatEnterprise": "企业微信",
+    "wechatOpen": "微信",
+    "weibo": "微博",
+    "xiaomi": "小米"
+  }
+}

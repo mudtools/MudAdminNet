@@ -19,6 +19,7 @@ import {
 } from '@/components/vxe-table';
 import { PlusOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -26,6 +27,10 @@ import { columns } from './data';
 import previewModal from './preview-modal.vue';
 import SensitiveTermModal from './sensitive-term-modal.vue';
 import SensitiveTermSearchForm from './sensitive-term-search.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof SensitiveTermSearchForm>>();
 
@@ -98,10 +103,14 @@ function handlePreview(text?: string) {
 
 function windowText(row: SysSensitiveTermRule) {
   if (!row.effectiveFrom && !row.effectiveTo) {
-    return '长期生效';
+    return t('pages.system.sensitiveTerm.longTermEffective');
   }
-  const from = row.effectiveFrom ? formatDateTime(row.effectiveFrom) : '立即';
-  const to = row.effectiveTo ? formatDateTime(row.effectiveTo) : '长期';
+  const from = row.effectiveFrom
+    ? formatDateTime(row.effectiveFrom)
+    : t('pages.system.sensitiveTerm.immediate');
+  const to = row.effectiveTo
+    ? formatDateTime(row.effectiveTo)
+    : t('pages.system.sensitiveTerm.longTerm');
   return `${from} ~ ${to}`;
 }
 
@@ -161,7 +170,7 @@ function handleSearchReset() {
                 v-access:code="['system:sensitiveTerm:list']"
                 @click="handlePreview()"
               >
-                效果预览
+                {{ $t('pages.system.sensitiveTerm.effectPreview') }}
               </a-button>
             </Space>
           </template>
@@ -174,7 +183,9 @@ function handleSearchReset() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">敏感词规则</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.sensitiveTerm.list') }}
+              </div>
             </template>
             <template #enabled="{ row }">
               <ApiSwitch
@@ -188,11 +199,15 @@ function handleSearchReset() {
               <span>{{ windowText(row) }}</span>
             </template>
             <template #exemptRoleKeys="{ row }">
-              <Tag v-if="!row.exemptRoleKeys">未配置</Tag>
+              <Tag v-if="!row.exemptRoleKeys">
+                {{ $t('pages.system.sensitiveTerm.notConfigured') }}
+              </Tag>
               <Tag v-else color="processing">{{ row.exemptRoleKeys }}</Tag>
             </template>
             <template #exemptPerms="{ row }">
-              <Tag v-if="!row.exemptPerms">未配置</Tag>
+              <Tag v-if="!row.exemptPerms">
+                {{ $t('pages.system.sensitiveTerm.notConfigured') }}
+              </Tag>
               <Tag v-else color="processing">{{ row.exemptPerms }}</Tag>
             </template>
             <template #action="{ row }">
@@ -207,7 +222,7 @@ function handleSearchReset() {
                   v-access:code="['system:sensitiveTerm:list']"
                   @click.stop="handlePreview(row.term)"
                 >
-                  预览
+                  {{ $t('pages.common.preview') }}
                 </action-button>
               </Space>
             </template>

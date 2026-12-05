@@ -9,7 +9,7 @@ import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { h, reactive, ref, useTemplateRef, watch } from 'vue';
+import { computed, h, reactive, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -31,6 +31,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import {
   Form,
   FormItem,
@@ -51,6 +52,9 @@ import FormSearch from './form-search.vue';
 
 const router = useRouter();
 const { hasAccessByCodes } = useAccess();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof FormSearch>>();
 const tableLoading = ref(false);
@@ -118,22 +122,37 @@ const formRef = ref<FormInstance>();
 /** 与服务端 FlowForm 基础信息不变量同口径：编码字母开头、名称/路径长度上限。 */
 const rules: AntdFormRules<FlowFormBo> = {
   formCode: [
-    { required: true, message: '表单编码不能为空', trigger: 'blur' },
+    {
+      required: true,
+      message: t('pages.workflow.form.codeRequired'),
+      trigger: 'blur',
+    },
     {
       pattern: /^[A-Za-z][A-Za-z0-9_]{0,39}$/,
-      message: '编码需字母开头，仅含字母、数字、下划线，最长 40 位',
+      message: t('pages.workflow.form.codePattern'),
       trigger: 'blur',
     },
   ],
   formName: [
-    { required: true, message: '表单名称不能为空', trigger: 'blur' },
-    { max: 100, message: '表单名称不能超过 100 个字符', trigger: 'blur' },
+    {
+      required: true,
+      message: t('pages.workflow.form.nameRequired'),
+      trigger: 'blur',
+    },
+    { max: 100, message: t('pages.workflow.form.nameMax'), trigger: 'blur' },
   ],
   formPath: [
-    { required: true, message: '业务表单路由不能为空', trigger: 'blur' },
-    { max: 100, message: '表单路由不能超过 100 个字符', trigger: 'blur' },
+    {
+      required: true,
+      message: t('pages.workflow.form.pathRequired'),
+      trigger: 'blur',
+    },
+    { max: 100, message: t('pages.workflow.form.pathMax'), trigger: 'blur' },
   ],
 };
+const formTypeSelectOptions = computed(() =>
+  formTypeOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
 const formModel = reactive<FlowFormBo>({
   formCode: '',
   formName: '',
@@ -197,7 +216,7 @@ async function submit() {
       await flowFormAdd({ ...formModel });
     }
     modalOpen.value = false;
-    message.success('保存成功');
+    message.success(t('pages.workflow.form.saveSuccess'));
     await query();
   } catch {
     // 业务错误由 runtime.http 统一提示，这里只保持弹窗便于修改
@@ -220,7 +239,7 @@ function openDesign(row: FlowFormVo, readonly = false) {
 
 async function handlePublish(row: FlowFormVo) {
   await flowFormPublish(row.id);
-  message.success('发布成功');
+  message.success(t('pages.workflow.form.publishSuccess'));
   await query();
 }
 
@@ -230,14 +249,22 @@ function describeReferences(
   const definitions = references.definitions
     .map((item) => {
       const nodes = item.nodeCodes?.length
-        ? `，节点 ${item.nodeCodes.join('/')}`
+        ? t('pages.workflow.form.referenceNodes', {
+            codes: item.nodeCodes.join('/'),
+          })
         : '';
-      return `${item.flowName ?? item.flowCode ?? item.definitionId}（${item.version ?? '-'}${nodes}）`;
+      return t('pages.workflow.form.referenceDefinition', {
+        name: item.flowName ?? item.flowCode ?? item.definitionId,
+        version: item.version ?? '-',
+        nodes,
+      });
     })
-    .join('；');
+    .join(t('pages.workflow.form.referenceSeparator'));
   return [
-    definitions || '无流程定义引用',
-    `引用实例：${references.instanceCount} 条`,
+    definitions || t('pages.workflow.form.noDefinitionReferences'),
+    t('pages.workflow.form.instanceReferenceCount', {
+      count: references.instanceCount,
+    }),
   ].join('\n');
 }
 
@@ -246,20 +273,24 @@ async function handleInvalid(row: FlowFormVo) {
   const references = await flowFormReferences(row.id);
   if (references.hasPublishedReference || references.hasInstanceReference) {
     Modal.warning({
-      title: '表单被引用，不能失效',
-      content: `引用清单：${describeReferences(references)}。请先解除流程绑定或复制新版本。`,
+      title: t('pages.workflow.form.invalidBlockedTitle'),
+      content: t('pages.workflow.form.invalidBlockedContent', {
+        references: describeReferences(references),
+      }),
       width: 560,
     });
     return;
   }
   Modal.confirm({
-    title: '确认失效该表单？',
-    content: `失效后不可再用于新流程发起，历史实例仍可查看。引用清单：${describeReferences(references)}`,
+    title: t('pages.workflow.form.invalidConfirmTitle'),
+    content: t('pages.workflow.form.invalidConfirmContent', {
+      references: describeReferences(references),
+    }),
     width: 560,
     okButtonProps: { danger: true },
     onOk: async () => {
       await flowFormInvalid(row.id);
-      message.success('已失效');
+      message.success(t('pages.workflow.form.publishInvalid'));
       await query();
     },
   });
@@ -267,7 +298,7 @@ async function handleInvalid(row: FlowFormVo) {
 
 async function handleCopy(row: FlowFormVo) {
   await flowFormCopy(row.id);
-  message.success('已复制为新版本草稿');
+  message.success(t('pages.workflow.form.copySuccess'));
   await query();
 }
 
@@ -278,7 +309,7 @@ function isWorkingDraft(row: FlowFormVo) {
 
 async function handleDelete(row: FlowFormVo) {
   await flowFormRemove([row.id]);
-  message.success('删除成功');
+  message.success(t('pages.workflow.form.deleteSuccess'));
   await query();
 }
 </script>
@@ -311,7 +342,7 @@ async function handleDelete(row: FlowFormVo) {
                   type="primary"
                   @click="openCreate"
                 >
-                  新建表单
+                  {{ $t('pages.workflow.form.create') }}
                 </a-button>
               </Space>
             </template>
@@ -319,7 +350,9 @@ async function handleDelete(row: FlowFormVo) {
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
               <template #toolbar-left>
-                <div class="text-[16px] font-medium">表单列表</div>
+                <div class="text-[16px] font-medium">
+                  {{ $t('pages.workflow.form.list') }}
+                </div>
               </template>
               <template #action="{ row }">
                 <Space>
@@ -329,14 +362,18 @@ async function handleDelete(row: FlowFormVo) {
                     type="link"
                     @click="openDetail(row)"
                   >
-                    详情
+                    {{ $t('pages.common.info') }}
                   </a-button>
                   <a-button
                     size="small"
                     type="link"
                     @click="openDesign(row, !isWorkingDraft(row))"
                   >
-                    {{ isWorkingDraft(row) ? '设计' : '查看' }}
+                    {{
+                      isWorkingDraft(row)
+                        ? $t('pages.workflow.form.design')
+                        : $t('pages.workflow.form.view')
+                    }}
                   </a-button>
                   <template v-if="isWorkingDraft(row)">
                     <a-button
@@ -345,23 +382,27 @@ async function handleDelete(row: FlowFormVo) {
                       type="link"
                       @click="openEdit(row)"
                     >
-                      编辑
+                      {{ $t('pages.common.edit') }}
                     </a-button>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:form:publish'])"
                       placement="left"
-                      title="确认发布该表单？"
+                      :title="$t('pages.workflow.form.publishConfirm')"
                       @confirm="handlePublish(row)"
                     >
-                      <a-button size="small" type="link">发布</a-button>
+                      <a-button size="small" type="link">
+                        {{ $t('pages.workflow.form.publish') }}
+                      </a-button>
                     </Popconfirm>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:form:remove'])"
                       placement="left"
-                      title="确认删除该草稿？"
+                      :title="$t('pages.workflow.form.deleteDraftConfirm')"
                       @confirm="handleDelete(row)"
                     >
-                      <a-button danger size="small" type="link">删除</a-button>
+                      <a-button danger size="small" type="link">
+                        {{ $t('pages.common.delete') }}
+                      </a-button>
                     </Popconfirm>
                   </template>
                   <a-button
@@ -373,7 +414,7 @@ async function handleDelete(row: FlowFormVo) {
                     type="link"
                     @click="handleInvalid(row)"
                   >
-                    失效
+                    {{ $t('pages.workflow.form.invalidate') }}
                   </a-button>
                   <a-button
                     v-if="
@@ -385,7 +426,7 @@ async function handleDelete(row: FlowFormVo) {
                     type="link"
                     @click="handleCopy(row)"
                   >
-                    复制新版本
+                    {{ $t('pages.workflow.form.copyNewVersion') }}
                   </a-button>
                 </Space>
               </template>
@@ -400,7 +441,11 @@ async function handleDelete(row: FlowFormVo) {
 
     <Modal
       v-model:open="modalOpen"
-      :title="editingId ? '编辑表单' : '新建表单'"
+      :title="
+        editingId
+          ? $t('pages.workflow.form.editTitle')
+          : $t('pages.workflow.form.create')
+      "
       :confirm-loading="saving"
       destroy-on-close
       @ok="submit"
@@ -411,28 +456,40 @@ async function handleDelete(row: FlowFormVo) {
         :rules="rules"
         :label-col="{ span: 6 }"
       >
-        <FormItem label="表单编码" name="formCode" required>
+        <FormItem
+          :label="$t('pages.workflow.form.code')"
+          name="formCode"
+          required
+        >
           <Input
             v-model:value="formModel.formCode"
             :disabled="!!editingId"
-            placeholder="字母开头，字母/数字/下划线"
+            :placeholder="$t('pages.workflow.form.codePlaceholder')"
           />
         </FormItem>
-        <FormItem label="表单名称" name="formName" required>
+        <FormItem
+          :label="$t('pages.workflow.form.name')"
+          name="formName"
+          required
+        >
           <Input
             v-model:value="formModel.formName"
-            placeholder="请输入表单名称"
+            :placeholder="$t('pages.workflow.form.namePlaceholder')"
           />
         </FormItem>
-        <FormItem label="表单类型" name="formType" required>
+        <FormItem
+          :label="$t('pages.workflow.form.type')"
+          name="formType"
+          required
+        >
           <Select
             v-model:value="formModel.formType"
-            :options="formTypeOptions"
+            :options="formTypeSelectOptions"
           />
         </FormItem>
         <FormItem
           v-if="formModel.formType === 1"
-          label="业务表单路由"
+          :label="$t('pages.workflow.form.formPath')"
           name="formPath"
           required
         >
@@ -441,21 +498,24 @@ async function handleDelete(row: FlowFormVo) {
             placeholder="/workflow/xxx"
           />
         </FormItem>
-        <FormItem label="表单分类">
+        <FormItem :label="$t('pages.workflow.form.category')">
           <TreeSelect
             v-model:value="formModel.categoryId"
             :field-names="{ label: 'label', value: 'id' }"
             :tree-data="categoryOptions"
             allow-clear
             class="w-full"
-            placeholder="不选表示未分类"
+            :placeholder="$t('pages.workflow.form.categoryPlaceholder')"
             show-search
             tree-default-expand-all
             tree-node-filter-prop="label"
           />
         </FormItem>
-        <FormItem label="扩展">
-          <Input v-model:value="formModel.ext" placeholder="可选" />
+        <FormItem :label="$t('pages.workflow.form.ext')">
+          <Input
+            v-model:value="formModel.ext"
+            :placeholder="$t('pages.workflow.form.extPlaceholder')"
+          />
         </FormItem>
       </Form>
     </Modal>

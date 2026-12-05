@@ -193,10 +193,10 @@ function handleSearchReset() {
             <template #toolbar-right>
               <Space>
                 <a-button @click="setExpandOrCollapse(expandedAll)">
-                  全部{{
+                  {{
                     expandedAll
-                      ? $t('pages.common.expand')
-                      : $t('pages.common.collapse')
+                      ? $t('pages.common.expandAll')
+                      : $t('pages.common.collapseAll')
                   }}
                 </a-button>
               </Space>

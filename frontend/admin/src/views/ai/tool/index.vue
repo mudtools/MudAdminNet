@@ -8,11 +8,16 @@ import { getAiToolList } from '@/api/ai/tool';
 import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { ReloadOutlined } from '@antdv-next/icons';
-import { Button, Spin } from 'antdv-next';
+import { useI18n } from '@mud/ui/locales';
+import { Button, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
 import ToolGrantModal from './tool-grant-modal.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const tools = ref<AiToolItem[]>([]);
 const roles = ref<AiToolRoleOption[]>([]);
@@ -27,14 +32,14 @@ const roleNameMap = computed(
 /** 可见范围文案：内置工具对所有登录用户开放，业务与 MCP 工具按角色授权 */
 function roleSummary(row: AiToolItem) {
   if (!row.requiresGrant) {
-    return '所有登录用户';
+    return t('pages.ai.tool.allLoggedInUsers');
   }
   if (row.roleIds.length === 0) {
-    return '仅超级管理员';
+    return t('pages.ai.tool.superAdminOnly');
   }
   return row.roleIds
     .map((id) => roleNameMap.value.get(id) ?? `#${id}`)
-    .join('、');
+    .join(t('pages.ai.tool.roleSeparator'));
 }
 
 const gridOptions = withDefaultVxeGridOptions<AiToolItem>({
@@ -91,13 +96,26 @@ onMounted(load);
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">AI 工具</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.tool.listTitle') }}
+              </div>
             </template>
             <template #toolbar-right>
-              <Button :icon="h(ReloadOutlined)" @click="load">刷新</Button>
+              <Button :icon="h(ReloadOutlined)" @click="load">
+                {{ $t('pages.common.refresh') }}
+              </Button>
             </template>
             <template #roles="{ row }">
               {{ roleSummary(row) }}
+            </template>
+            <template #requiresGrant="{ row }">
+              <Tag :color="row.requiresGrant ? 'orange' : 'green'">
+                {{
+                  row.requiresGrant
+                    ? $t('pages.ai.tool.grantRequired')
+                    : $t('pages.ai.tool.builtin')
+                }}
+              </Tag>
             </template>
             <template #action="{ row }">
               <action-button
@@ -105,11 +123,13 @@ onMounted(load);
                 :disabled="!row.requiresGrant"
                 @click="handleGrant(row)"
               >
-                配置授权
+                {{ $t('pages.ai.tool.configureGrant') }}
               </action-button>
             </template>
             <template #empty>
-              <div class="text-muted-foreground py-10 text-sm">暂无工具</div>
+              <div class="text-muted-foreground py-10 text-sm">
+                {{ $t('pages.ai.tool.empty') }}
+              </div>
             </template>
           </VxeGrid>
         </div>

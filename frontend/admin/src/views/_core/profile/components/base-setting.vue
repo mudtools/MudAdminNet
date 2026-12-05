@@ -10,12 +10,17 @@ import { FormInput as Input } from '@/components/global/form';
 import { useAuthStore, useUserStore } from '@/stores';
 import { getDictOptions } from '@/utils/dict';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Form, FormItem, RadioGroup } from 'antdv-next';
 import { pick } from 'lodash-es';
 
 import { emitter } from '../mitt';
 
 const props = defineProps<{ profile: UserProfile }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string) => string;
+};
 
 const userStore = useUserStore();
 const authStore = useAuthStore();
@@ -43,16 +48,22 @@ const formInstance = ref<FormInstance>();
 const submitLoading = ref(false);
 
 const formRules = ref<AntdFormRules<FormData>>({
-  email: [{ message: '请输入正确的邮箱', required: true, type: 'email' }],
-  nickName: [{ message: '请输入昵称', required: true }],
+  email: [
+    {
+      message: t('pages.core.profile.emailRule'),
+      required: true,
+      type: 'email',
+    },
+  ],
+  nickName: [{ message: t('pages.core.profile.nicknameRule'), required: true }],
   phoneNumber: [
     {
-      message: '请输入正确的电话',
+      message: t('pages.core.profile.phoneRule'),
       pattern: /^1[3-9]\d{9}$/,
       required: true,
     },
   ],
-  sex: [{ message: '请选择性别', required: true }],
+  sex: [{ message: t('pages.core.profile.sexRule'), required: true }],
 });
 
 async function handleSubmit() {
@@ -95,13 +106,25 @@ const options = getDictOptions(DictEnum.SYS_USER_GENDER);
       <FormItem name="userId" hidden>
         <Input v-model:value="formData.userId" />
       </FormItem>
-      <FormItem label="昵称" name="nickName" :rules="formRules.nickName">
+      <FormItem
+        :label="$t('pages.core.profile.nickname')"
+        name="nickName"
+        :rules="formRules.nickName"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.nickName" />
       </FormItem>
-      <FormItem label="邮箱" name="email" :rules="formRules.email">
+      <FormItem
+        :label="$t('pages.core.profile.email')"
+        name="email"
+        :rules="formRules.email"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.email" />
       </FormItem>
-      <FormItem label="性别" name="sex" :rules="formRules.sex">
+      <FormItem
+        :label="$t('pages.core.profile.sex')"
+        name="sex"
+        :rules="formRules.sex"
+      >
         <RadioGroup
           button-style="solid"
           option-type="button"
@@ -109,7 +132,11 @@ const options = getDictOptions(DictEnum.SYS_USER_GENDER);
           v-model:value="formData.sex"
         />
       </FormItem>
-      <FormItem label="电话" name="phoneNumber" :rules="formRules.phoneNumber">
+      <FormItem
+        :label="$t('pages.core.profile.phone')"
+        name="phoneNumber"
+        :rules="formRules.phoneNumber"
+      >
         <Input
           allow-clear
           class="w-full"
@@ -119,7 +146,7 @@ const options = getDictOptions(DictEnum.SYS_USER_GENDER);
       <FormItem>
         <div class="flex items-center justify-end">
           <Button type="primary" :loading="submitLoading" @click="handleSubmit">
-            更新信息
+            {{ $t('pages.core.profile.updateInfo') }}
           </Button>
         </div>
       </FormItem>

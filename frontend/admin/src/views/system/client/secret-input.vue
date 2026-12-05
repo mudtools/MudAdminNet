@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { $t } from '@/locales';
 import { buildUUID } from '@/utils';
 import { Input, SpaceCompact } from 'antdv-next';
 
@@ -6,7 +7,7 @@ defineOptions({ name: 'SecretInput' });
 
 withDefaults(defineProps<{ disabled?: boolean; placeholder?: string }>(), {
   disabled: false,
-  placeholder: '请输入密钥或随机生成',
+  placeholder: $t('pages.system.client.secretPlaceholder'),
 });
 
 const value = defineModel<string>('value', {
@@ -34,7 +35,7 @@ defineExpose({ refreshSecret });
     <a-button v-if="!disabled" type="primary" @click="refreshSecret">
       <div class="flex items-center gap-[4px]">
         <span class="icon-[charm--refresh]"></span>
-        <span>随机生成</span>
+        <span>{{ $t('pages.system.client.randomGenerate') }}</span>
       </div>
     </a-button>
   </SpaceCompact>

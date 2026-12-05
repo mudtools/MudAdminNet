@@ -121,33 +121,53 @@ async function handleClosed() {
 <template>
   <BasicModal :title="title" :width="600">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
+      <FormItem
+        :label="$t('pages.system.post.dept')"
+        name="deptId"
+        :rules="formRules.deptId"
+      >
         <DeptTreeSelect
           ref="deptTreeSelectRef"
           :api="getDeptTree"
           v-model:value="formData.deptId"
         />
       </FormItem>
-      <FormItem label="岗位名称" name="postName" :rules="formRules.postName">
+      <FormItem
+        :label="$t('pages.system.post.name')"
+        name="postName"
+        :rules="formRules.postName"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.postName" />
       </FormItem>
-      <FormItem label="岗位编码" name="postCode" :rules="formRules.postCode">
+      <FormItem
+        :label="$t('pages.system.post.code')"
+        name="postCode"
+        :rules="formRules.postCode"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.postCode" />
       </FormItem>
-      <FormItem label="类别编码" name="postCategory">
+      <FormItem :label="$t('pages.system.post.category')" name="postCategory">
         <Input
           allow-clear
           class="w-full"
           v-model:value="formData.postCategory"
         />
       </FormItem>
-      <FormItem label="岗位排序" name="postSort" :rules="formRules.postSort">
+      <FormItem
+        :label="$t('pages.system.post.sort')"
+        name="postSort"
+        :rules="formRules.postSort"
+      >
         <InputNumber
           :style="{ width: '100%' }"
           v-model:value="formData.postSort"
         />
       </FormItem>
-      <FormItem label="岗位状态" name="status" :rules="formRules.status">
+      <FormItem
+        :label="$t('pages.system.post.status')"
+        name="status"
+        :rules="formRules.status"
+      >
         <RadioGroup
           button-style="solid"
           option-type="button"
@@ -155,7 +175,7 @@ async function handleClosed() {
           v-model:value="formData.status"
         />
       </FormItem>
-      <FormItem label="备注" name="remark">
+      <FormItem :label="$t('pages.system.post.remark')" name="remark">
         <TextArea
           :rows="4"
           allow-clear

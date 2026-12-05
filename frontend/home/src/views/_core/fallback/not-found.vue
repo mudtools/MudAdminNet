@@ -11,14 +11,14 @@ const router = useRouter();
 
 <template>
   <Fallback
-    description="请从工作台重新进入，或联系应用管理员。"
+    :description="$t('pages.home.misc.notFound.description')"
     home-path="/dashboard"
     status="404"
-    title="页面不存在或已下线"
+    :title="$t('pages.home.misc.notFound.title')"
   >
     <template #action>
       <Button type="primary" @click="router.push('/dashboard')">
-        返回工作台
+        {{ $t('pages.home.misc.backToWorkbench') }}
       </Button>
     </template>
   </Fallback>

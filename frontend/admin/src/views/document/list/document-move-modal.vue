@@ -8,6 +8,7 @@ import { useVbenModal } from '@/components';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
 import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem, message } from 'antdv-next';
 
 interface DocumentMovePayload {
@@ -16,6 +17,10 @@ interface DocumentMovePayload {
 }
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const ids = ref<string[]>([]);
 const categories = ref<DocumentCategory[]>([]);
@@ -38,17 +43,19 @@ const [BasicModal, modalApi] = useVbenModal({
 
 async function handleConfirm() {
   if (!categoryId.value) {
-    message.error('请选择目标分类');
+    message.error(t('pages.document.list.selectTargetRequired'));
     return;
   }
   modalApi.lock(true);
   try {
     await documentBatchMove({ categoryId: categoryId.value, ids: ids.value });
-    message.success(`已转移 ${ids.value.length} 个文档`);
+    message.success(
+      t('pages.document.list.movedCount', { count: ids.value.length }),
+    );
     emit('reload');
     await modalApi.close();
   } catch (caught) {
-    message.error(errorMessage(caught, '批量转移失败'));
+    message.error(errorMessage(caught, t('pages.document.list.moveFailed')));
   } finally {
     modalApi.lock(false);
   }
@@ -56,13 +63,16 @@ async function handleConfirm() {
 </script>
 
 <template>
-  <BasicModal title="批量转移分类">
+  <BasicModal :title="$t('pages.document.list.moveTitle')">
     <Form :label-col="FORM_LABEL_COL" :model="{ categoryId }">
-      <FormItem label="目标分类" name="categoryId">
+      <FormItem
+        :label="$t('pages.document.list.targetCategory')"
+        name="categoryId"
+      >
         <DocumentCategorySelect
           v-model:value="categoryId"
           :categories="categories"
-          placeholder="请选择目标分类"
+          :placeholder="$t('pages.document.list.selectTargetPlaceholder')"
         />
       </FormItem>
     </Form>

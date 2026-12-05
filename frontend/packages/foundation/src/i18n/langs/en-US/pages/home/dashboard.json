@@ -1,0 +1,52 @@
+{
+  "title": "Workspace",
+  "greeting": "Hello, {name}",
+  "defaultUser": "User",
+  "pageDescription": "{greeting}, here is an overview of your pending tasks, latest announcements and available apps",
+  "errors": {
+    "apps": "Failed to load the app list. Please try again later.",
+    "summary": "Some workspace summaries failed to load. Please refresh later.",
+    "appEntry": "The app entry is temporarily unavailable. Please contact your administrator.",
+    "businessForm": "The business page is temporarily unavailable. Please contact your administrator.",
+    "startForm": "The start page is temporarily unavailable. Please contact your administrator.",
+    "pendingTasks": "The to-do page is temporarily unavailable. Please contact your administrator."
+  },
+  "stats": {
+    "pendingTitle": "My To-dos",
+    "pendingDesc": "Process tasks that need your action",
+    "pendingAction": "View To-dos",
+    "unreadTitle": "Unread Messages",
+    "unreadDesc": "In-app messages and business notifications",
+    "unreadAction": "Message Center",
+    "appsTitle": "Available Apps",
+    "appsDesc": "Only published apps within your access scope are shown"
+  },
+  "startable": {
+    "title": "Frequent Processes",
+    "all": "All Processes",
+    "empty": "No processes available to start"
+  },
+  "pending": {
+    "title": "Recent To-dos",
+    "all": "All To-dos",
+    "empty": "No pending tasks",
+    "taskFallback": "Pending task",
+    "nodeFallback": "Process node"
+  },
+  "notices": {
+    "title": "Latest Announcements",
+    "all": "All Messages",
+    "empty": "No announcements",
+    "fallback": "Announcement",
+    "contentFallback": "Open the message center to view details",
+    "unread": "Unread"
+  },
+  "apps": {
+    "title": "My Apps",
+    "refresh": "Refresh Apps",
+    "empty": "No visible apps",
+    "descriptionFallback": "No app description",
+    "enter": "Enter App",
+    "noMenu": "No menus available"
+  }
+}

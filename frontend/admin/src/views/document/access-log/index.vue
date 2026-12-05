@@ -15,6 +15,7 @@ import { downloadFileFromBlob } from '@/utils/download';
 import { errorMessage } from '@/views/document/shared';
 import { DownloadOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DataTable } from '@mud/ui/business';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -29,6 +30,10 @@ import {
 import dayjs from 'dayjs';
 
 defineOptions({ name: 'DocumentAccessLog' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canView = hasAccessByCodes(['document:access-log:list']);
@@ -46,27 +51,53 @@ const action = ref<string>();
 const range = ref<[Dayjs, Dayjs]>();
 
 const actionOptions = [
-  { label: '预览', value: 'Preview' },
-  { label: '下载', value: 'Download' },
-  { label: '分享预览', value: 'SharePreview' },
-  { label: '分享下载', value: 'ShareDownload' },
+  { label: t('pages.document.accessLog.actionPreview'), value: 'Preview' },
+  { label: t('pages.document.accessLog.actionDownload'), value: 'Download' },
+  {
+    label: t('pages.document.accessLog.actionSharePreview'),
+    value: 'SharePreview',
+  },
+  {
+    label: t('pages.document.accessLog.actionShareDownload'),
+    value: 'ShareDownload',
+  },
 ];
 
 const columns: TableColumnsType<DocumentAccessLogItem> = [
-  { dataIndex: 'createTime', key: 'createTime', title: '访问时间', width: 180 },
+  {
+    dataIndex: 'createTime',
+    key: 'createTime',
+    title: t('pages.document.accessLog.accessTime'),
+    width: 180,
+  },
   {
     dataIndex: 'documentName',
     key: 'documentName',
-    title: '文档',
+    title: t('pages.document.accessLog.document'),
     minWidth: 240,
   },
-  { dataIndex: 'action', key: 'action', title: '动作', width: 110 },
-  { dataIndex: 'userName', key: 'userName', title: '操作人', width: 150 },
-  { dataIndex: 'ip', key: 'ip', title: 'IP', width: 150 },
+  {
+    dataIndex: 'action',
+    key: 'action',
+    title: t('pages.document.accessLog.action'),
+    width: 110,
+  },
+  {
+    dataIndex: 'userName',
+    key: 'userName',
+    title: t('pages.document.accessLog.operator'),
+    width: 150,
+  },
+  {
+    dataIndex: 'ip',
+    key: 'ip',
+    title: t('pages.document.accessLog.ip'),
+    width: 150,
+  },
   {
     dataIndex: 'userAgent',
     key: 'userAgent',
-    title: 'User-Agent',
+    title: t('pages.document.accessLog.userAgent'),
     minWidth: 220,
   },
 ];
@@ -94,7 +125,10 @@ async function load() {
     rows.value = result.rows;
     total.value = result.total;
   } catch (caught) {
-    error.value = errorMessage(caught, '访问日志加载失败');
+    error.value = errorMessage(
+      caught,
+      t('pages.document.accessLog.loadFailed'),
+    );
   } finally {
     loading.value = false;
   }
@@ -122,9 +156,14 @@ async function exportLogs() {
       pageNum: 1,
       pageSize: 10000,
     });
-    downloadFileFromBlob({ fileName: '文档访问日志.xlsx', source: blob });
+    downloadFileFromBlob({
+      fileName: t('pages.document.accessLog.exportFileName'),
+      source: blob,
+    });
   } catch (caught) {
-    message.error(errorMessage(caught, '导出访问日志失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.accessLog.exportFailed')),
+    );
   } finally {
     exporting.value = false;
   }
@@ -138,57 +177,70 @@ onMounted(load);
     <div class="flex h-full flex-col gap-3">
       <div class="flex flex-wrap items-end gap-2">
         <div>
-          <div class="mb-1 text-xs text-gray-500">文档 ID</div>
+          <div class="mb-1 text-xs text-gray-500">
+            {{ $t('pages.document.accessLog.documentId') }}
+          </div>
           <Input
             v-model:value="documentId"
             allow-clear
             class="w-40"
-            placeholder="精确匹配"
+            :placeholder="$t('pages.document.accessLog.exactMatch')"
             @press-enter="search"
           />
         </div>
         <div>
-          <div class="mb-1 text-xs text-gray-500">操作人 ID</div>
+          <div class="mb-1 text-xs text-gray-500">
+            {{ $t('pages.document.accessLog.userId') }}
+          </div>
           <Input
             v-model:value="userId"
             allow-clear
             class="w-40"
-            placeholder="精确匹配"
+            :placeholder="$t('pages.document.accessLog.exactMatch')"
             @press-enter="search"
           />
         </div>
         <div>
-          <div class="mb-1 text-xs text-gray-500">动作</div>
+          <div class="mb-1 text-xs text-gray-500">
+            {{ $t('pages.document.accessLog.action') }}
+          </div>
           <Select
             v-model:value="action"
             allow-clear
             class="w-36"
             :options="actionOptions"
-            placeholder="全部动作"
+            :placeholder="$t('pages.document.accessLog.allActions')"
           />
         </div>
         <div>
-          <div class="mb-1 text-xs text-gray-500">时间范围</div>
+          <div class="mb-1 text-xs text-gray-500">
+            {{ $t('pages.document.accessLog.timeRange') }}
+          </div>
           <DatePicker.RangePicker v-model:value="range" />
         </div>
         <Space>
-          <Button type="primary" @click="search">查询</Button>
-          <Button @click="reset">重置</Button>
+          <Button type="primary" @click="search">
+            {{ $t('pages.common.search') }}
+          </Button>
+          <Button @click="reset">{{ $t('pages.common.reset') }}</Button>
           <Button :icon="h(ReloadOutlined)" :loading="loading" @click="load">
-            刷新
+            {{ $t('pages.common.refresh') }}
           </Button>
           <Button
             :icon="h(DownloadOutlined)"
             :loading="exporting"
             @click="exportLogs"
           >
-            导出
+            {{ $t('pages.common.export') }}
           </Button>
         </Space>
       </div>
 
       <Alert v-if="error" :message="error" type="error" show-icon />
-      <Empty v-if="!canView" description="无权查看文档访问日志" />
+      <Empty
+        v-if="!canView"
+        :description="$t('pages.document.accessLog.noPermission')"
+      />
       <div
         v-else
         class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg p-3"
@@ -201,7 +253,8 @@ onMounted(load);
             current: pageNum,
             pageSize,
             showSizeChanger: true,
-            showTotal: (value: number) => `共 ${value} 条`,
+            showTotal: (value: number) =>
+              t('pages.document.accessLog.total', { total: value }),
             total,
           }"
           :row-key="(record: DocumentAccessLogItem) => record.id"

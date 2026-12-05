@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { $t } from '@/locales';
+
 interface Props {
   alt?: string;
 }
 
 withDefaults(defineProps<Props>(), {
-  alt: '孔雀开屏动画',
+  alt: '',
 });
 
 const featherAngles = Array.from({ length: 19 }, (_, index) => (index - 9) * 8);
@@ -34,7 +36,11 @@ const sparkles = [
 </script>
 
 <template>
-  <div class="peacock-display" role="img" :aria-label="alt">
+  <div
+    class="peacock-display"
+    role="img"
+    :aria-label="alt || $t('pages.home.misc.peacockAlt')"
+  >
     <svg
       aria-hidden="true"
       class="peacock-display__svg"

@@ -28,7 +28,9 @@ const SecureLSConstructor =
 function createProductionStorage(): RuntimeStorage {
   const secret = import.meta.env.VITE_BIZ_STORE_SECURE_KEY;
   if (!secret || secret.length < 32) {
-    throw new Error('生产环境必须注入至少 32 字节的 VITE_BIZ_STORE_SECURE_KEY');
+    throw new Error(
+      'VITE_BIZ_STORE_SECURE_KEY must be at least 32 bytes in production',
+    );
   }
 
   const secureLS = new SecureLSConstructor({

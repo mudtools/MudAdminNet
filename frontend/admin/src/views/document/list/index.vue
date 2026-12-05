@@ -58,6 +58,7 @@ import {
   UploadOutlined,
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -86,6 +87,10 @@ import DocumentSearch from './document-search.vue';
 import documentShareModal from './document-share-modal.vue';
 
 defineOptions({ name: 'DocumentList' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canList = hasAccessByCodes(['document:list']);
@@ -152,25 +157,25 @@ const batchMenuItems = computed<MenuProps['items']>(() => [
     disabled: batchActionDisabled.value.remove,
     icon: h(DeleteOutlined),
     key: 'remove',
-    label: '批量删除',
+    label: t('pages.document.list.batchRemove'),
   },
   {
     disabled: batchActionDisabled.value.download,
     icon: h(DownloadOutlined),
     key: 'download',
-    label: '批量下载',
+    label: t('pages.document.list.batchDownload'),
   },
   {
     disabled: batchActionDisabled.value.share,
     icon: h(ShareAltOutlined),
     key: 'share',
-    label: '批量分享',
+    label: t('pages.document.list.batchShare'),
   },
   {
     disabled: batchActionDisabled.value.move,
     icon: h(SwapOutlined),
     key: 'move',
-    label: '批量转移',
+    label: t('pages.document.list.batchMove'),
   },
 ]);
 
@@ -181,7 +186,9 @@ function isAllowed(record: DocumentItem, action: AllowedDocumentAction) {
 
 function ensureBatchWithinLimit(mode: 'default' | 'download' = 'default') {
   if (selectedKeys.value.length > batchLimit.value) {
-    message.warning(`单次最多操作 ${batchLimit.value} 个文档`);
+    message.warning(
+      t('pages.document.list.batchLimitExceeded', { count: batchLimit.value }),
+    );
     return false;
   }
   if (mode === 'download' && batchDownloadMaxBytes.value > 0) {
@@ -191,7 +198,9 @@ function ensureBatchWithinLimit(mode: 'default' | 'download' = 'default') {
     );
     if (totalSize > batchDownloadMaxBytes.value) {
       message.warning(
-        `批量下载总大小不能超过 ${formatFileSize(batchDownloadMaxBytes.value)}`,
+        t('pages.document.list.batchDownloadSizeExceeded', {
+          size: formatFileSize(batchDownloadMaxBytes.value),
+        }),
       );
       return false;
     }
@@ -205,7 +214,7 @@ function handleBatchAction(key: string) {
       return;
     }
     Modal.confirm({
-      title: '确认将选中文档移入回收站？',
+      title: t('pages.document.list.confirmBatchRemove'),
       okType: 'danger',
       onOk: () => handleBatchRemove(),
     });
@@ -250,23 +259,33 @@ function getRowActionItems(
       key: 'status',
       label:
         record.status === 'Draft'
-          ? '发布'
+          ? t('pages.document.list.publish')
           : record.status === 'Archived'
-            ? '重新发布'
-            : '归档',
+            ? t('pages.document.list.republish')
+            : t('pages.document.list.archive'),
     });
   }
   if (canShare && isAllowed(record, 'share')) {
-    items.push({ key: 'share', label: '分享' });
+    items.push({ key: 'share', label: t('pages.document.list.share') });
   }
   if (canSetPermission && isAllowed(record, 'grant')) {
-    items.push({ key: 'permission', label: '权限' });
+    items.push({
+      key: 'permission',
+      label: t('pages.document.list.permission'),
+    });
   }
   if (canEdit && isAllowed(record, 'edit')) {
-    items.push({ key: 'knowledge', label: '导入知识库' });
+    items.push({
+      key: 'knowledge',
+      label: t('pages.document.list.knowledgeImport'),
+    });
   }
   if (canRemove && isAllowed(record, 'delete')) {
-    items.push({ danger: true, key: 'remove', label: '删除' });
+    items.push({
+      danger: true,
+      key: 'remove',
+      label: t('pages.common.delete'),
+    });
   }
   return items;
 }
@@ -290,22 +309,41 @@ function handleRowAction(key: string, record: DocumentItem) {
   }
   if (key === 'remove') {
     Modal.confirm({
-      title: '确认将文档移入回收站？',
+      title: t('pages.document.list.confirmRemove'),
       okType: 'danger',
       onOk: () => handleRemove(record),
     });
   }
 }
 
-const knowledgeStatusMeta: Record<string, { color: string; label: string }> = {
-  Pending: { color: 'default', label: '待索引' },
-  Processing: { color: 'processing', label: '索引中' },
-  Ready: { color: 'success', label: '已索引' },
-  Failed: { color: 'error', label: '索引失败' },
+const knowledgeStatusMeta: Record<string, { color: string }> = {
+  Pending: { color: 'default' },
+  Processing: { color: 'processing' },
+  Ready: { color: 'success' },
+  Failed: { color: 'error' },
+};
+
+const knowledgeStatusKeys: Record<string, string> = {
+  Pending: 'pages.document.list.knowledgePending',
+  Processing: 'pages.document.list.knowledgeProcessing',
+  Ready: 'pages.document.list.knowledgeReady',
+  Failed: 'pages.document.list.knowledgeFailed',
 };
 
 function knowledgeStatusLabel(status: string) {
-  return knowledgeStatusMeta[status]?.label ?? status;
+  const key = knowledgeStatusKeys[status];
+  return key ? t(key) : status;
+}
+
+const documentStatusKeys: Record<string, string> = {
+  Archived: 'pages.document.list.statusArchived',
+  Draft: 'pages.document.list.statusDraft',
+  Published: 'pages.document.list.statusPublished',
+};
+
+function documentStatusLabel(status: string) {
+  const key = documentStatusKeys[status];
+  return key ? t(key) : documentStatusTag(status).label;
 }
 
 const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
@@ -435,9 +473,7 @@ async function loadLookups() {
     tags.value = tagResult.value.rows ?? [];
   }
   const failed = results.find((item) => item.status === 'rejected');
-  lookupWarning.value = failed
-    ? '分类或标签选项加载失败，列表仍可查询，但筛选选项可能不完整。'
-    : '';
+  lookupWarning.value = failed ? t('pages.document.list.lookupWarning') : '';
 }
 
 async function loadCards() {
@@ -458,7 +494,7 @@ async function loadCards() {
       await loadCards();
     }
   } catch (caught) {
-    message.error(errorMessage(caught, '文档列表加载失败'));
+    message.error(errorMessage(caught, t('pages.document.list.loadFailed')));
   } finally {
     cardLoading.value = false;
   }
@@ -580,7 +616,9 @@ async function handleDownload(record: DocumentItem) {
       source: blob,
     });
   } catch (caught) {
-    message.error(errorMessage(caught, '文档下载失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.downloadFailed')),
+    );
   }
 }
 
@@ -593,7 +631,9 @@ async function handleBatchDownload() {
     const blob = await documentBatchDownload(selectedKeys.value);
     downloadFileFromBlob({ fileName: 'documents.zip', source: blob });
   } catch (caught) {
-    message.error(errorMessage(caught, '批量下载失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.batchDownloadFailed')),
+    );
   } finally {
     batchDownloading.value = false;
   }
@@ -605,25 +645,31 @@ async function handleBatchRemove() {
   }
   try {
     await documentRemove(selectedKeys.value);
-    message.success(`已将 ${selectedKeys.value.length} 个文档移入回收站`);
+    message.success(
+      t('pages.document.list.batchRemoveSuccess', {
+        count: selectedKeys.value.length,
+      }),
+    );
     clearSelection();
     await refresh();
   } catch (caught) {
-    message.error(errorMessage(caught, '批量删除失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.batchRemoveFailed')),
+    );
   }
 }
 
 async function handleRemove(record: DocumentItem) {
   try {
     await documentRemove([record.id]);
-    message.success('文档已移入回收站');
+    message.success(t('pages.document.list.removeSuccess'));
     tableRef.value?.setCheckboxRow(record, false);
     const next = new Map(selectedMap.value);
     next.delete(String(record.id));
     selectedMap.value = next;
     await refresh();
   } catch (caught) {
-    message.error(errorMessage(caught, '文档删除失败'));
+    message.error(errorMessage(caught, t('pages.document.list.removeFailed')));
   }
 }
 
@@ -654,17 +700,19 @@ async function handleStatusAction(record: DocumentItem) {
   try {
     if (record.status === 'Draft') {
       await documentPublish(record.id, record.version);
-      message.success('文档已发布');
+      message.success(t('pages.document.list.publishSuccess'));
     } else if (record.status === 'Archived') {
       await documentPublish(record.id, record.version);
-      message.success('文档已重新发布');
+      message.success(t('pages.document.list.republishSuccess'));
     } else {
       await documentArchive(record.id, record.version);
-      message.success('文档已归档');
+      message.success(t('pages.document.list.archiveSuccess'));
     }
     await refresh();
   } catch (caught) {
-    message.error(errorMessage(caught, '文档状态更新失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.statusUpdateFailed')),
+    );
   }
 }
 
@@ -742,8 +790,16 @@ onMounted(async () => {
                 v-model:value="viewMode"
                 class="shrink-0"
                 :options="[
-                  { label: '卡片', value: 'card', icon: h(AppstoreOutlined) },
-                  { label: '列表', value: 'table', icon: h(BarsOutlined) },
+                  {
+                    label: $t('pages.document.list.viewCard'),
+                    value: 'card',
+                    icon: h(AppstoreOutlined),
+                  },
+                  {
+                    label: $t('pages.document.list.viewList'),
+                    value: 'table',
+                    icon: h(BarsOutlined),
+                  },
                 ]"
               />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
@@ -753,14 +809,14 @@ onMounted(async () => {
                 type="primary"
                 @click="openUpload"
               >
-                上传文档
+                {{ $t('pages.document.list.uploadDocument') }}
               </Button>
               <Button
                 v-if="canAddCategory"
                 :icon="h(FolderAddOutlined)"
                 @click="$router.push('/document/category')"
               >
-                新建分类
+                {{ $t('pages.document.list.createCategory') }}
               </Button>
               <Dropdown
                 v-if="canDownload || canShare || canEdit || canRemove"
@@ -772,11 +828,15 @@ onMounted(async () => {
                 :trigger="['click']"
               >
                 <Button :icon="h(MoreOutlined)" :loading="batchDownloading">
-                  批量操作
+                  {{ $t('pages.document.list.batchOperations') }}
                 </Button>
               </Dropdown>
               <span class="text-muted-foreground shrink-0 text-xs">
-                已选 {{ selectedKeys.length }} 项
+                {{
+                  $t('pages.document.list.selectedCount', {
+                    count: selectedKeys.length,
+                  })
+                }}
               </span>
             </div>
           </template>
@@ -792,7 +852,7 @@ onMounted(async () => {
 
         <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <div v-if="!canList" class="p-3">
-            <Empty description="无权查看文档列表" />
+            <Empty :description="$t('pages.document.list.noPermission')" />
           </div>
           <VxeGrid
             v-else-if="viewMode === 'table'"
@@ -802,7 +862,9 @@ onMounted(async () => {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">文档列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.document.list.title') }}
+              </div>
             </template>
             <template #name="{ row }">
               <div class="font-medium">{{ row.name }}</div>
@@ -842,7 +904,7 @@ onMounted(async () => {
             </template>
             <template #status="{ row }">
               <Tag :color="documentStatusTag(row.status).color">
-                {{ documentStatusTag(row.status).label }}
+                {{ documentStatusLabel(row.status) }}
               </Tag>
             </template>
             <template #fileSize="{ row }">
@@ -862,7 +924,7 @@ onMounted(async () => {
                   type="link"
                   @click="openPreview(row)"
                 >
-                  预览
+                  {{ $t('pages.common.preview') }}
                 </Button>
                 <Button
                   v-if="canDownload && isAllowed(row, 'download')"
@@ -870,7 +932,7 @@ onMounted(async () => {
                   type="link"
                   @click="handleDownload(row)"
                 >
-                  下载
+                  {{ $t('pages.common.download') }}
                 </Button>
                 <Button
                   v-if="canEdit && isAllowed(row, 'edit')"
@@ -878,7 +940,7 @@ onMounted(async () => {
                   type="link"
                   @click="openEdit(row)"
                 >
-                  编辑
+                  {{ $t('pages.common.edit') }}
                 </Button>
                 <Dropdown
                   v-if="getRowActionItems(row).length"
@@ -890,7 +952,7 @@ onMounted(async () => {
                   :trigger="['click']"
                 >
                   <Button :icon="h(MoreOutlined)" size="small" type="link">
-                    更多
+                    {{ $t('pages.common.more') }}
                   </Button>
                 </Dropdown>
               </Space>
@@ -905,7 +967,7 @@ onMounted(async () => {
               <Spin :spinning="cardLoading">
                 <Empty
                   v-if="!cardLoading && cardRows.length === 0"
-                  description="暂无文档，请上传或调整筛选条件"
+                  :description="$t('pages.document.list.empty')"
                 />
                 <div
                   v-else
@@ -976,9 +1038,14 @@ onMounted(async () => {
                         class="mt-3 flex flex-wrap items-center gap-2 text-xs"
                       >
                         <Tag :color="documentStatusTag(record.status).color">
-                          {{ documentStatusTag(record.status).label }}
+                          {{ documentStatusLabel(record.status) }}
                         </Tag>
-                        <Tag>{{ record.categoryName || '未分类' }}</Tag>
+                        <Tag>
+                          {{
+                            record.categoryName ||
+                            $t('pages.document.list.uncategorized')
+                          }}
+                        </Tag>
                         <Tag
                           v-for="tag in record.tags || []"
                           :key="tag.id"
@@ -992,19 +1059,37 @@ onMounted(async () => {
                           :color="knowledgeStatusMeta[item.status]?.color"
                           :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
                         >
-                          知识库 · {{ item.knowledgeName }}
+                          {{
+                            $t('pages.document.list.knowledgeTag', {
+                              name: item.knowledgeName,
+                            })
+                          }}
                         </Tag>
                       </div>
                       <div
                         class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
                       >
-                        <span>大小：{{ formatFileSize(record.fileSize) }}</span>
-                        <span
-                          >所有者：{{
-                            record.ownerName || record.ownerId
-                          }}</span
-                        >
-                        <span>更新：{{ formatTime(record.updateTime) }}</span>
+                        <span>
+                          {{
+                            $t('pages.document.list.sizeLabel', {
+                              size: formatFileSize(record.fileSize),
+                            })
+                          }}
+                        </span>
+                        <span>
+                          {{
+                            $t('pages.document.list.ownerLabel', {
+                              owner: record.ownerName || record.ownerId,
+                            })
+                          }}
+                        </span>
+                        <span>
+                          {{
+                            $t('pages.document.list.updatedLabel', {
+                              time: formatTime(record.updateTime),
+                            })
+                          }}
+                        </span>
                       </div>
                       <div class="mt-3 border-t pt-2">
                         <DocumentCardActions
@@ -1030,7 +1115,7 @@ onMounted(async () => {
             <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
               <Space>
                 <Button :disabled="cardPage.pageNum <= 1" @click="previousPage">
-                  上一页
+                  {{ $t('pages.document.list.previousPage') }}
                 </Button>
                 <span class="text-sm">
                   {{ cardPage.pageNum }} /
@@ -1044,7 +1129,7 @@ onMounted(async () => {
                   "
                   @click="nextPage"
                 >
-                  下一页
+                  {{ $t('pages.document.list.nextPage') }}
                 </Button>
               </Space>
             </div>

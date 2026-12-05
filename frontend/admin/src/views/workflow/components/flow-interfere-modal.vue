@@ -12,12 +12,17 @@ import {
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
 
 import { userSelectModal } from '.';
 import FlowJumpModal from './flow-jump-modal.vue';
 
 const emit = defineEmits<{ complete: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const taskInfo = ref<FlowTaskInfo>();
 
@@ -35,7 +40,7 @@ const showMultiActions = computed(() => {
 });
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: '流程干预',
+  title: t('pages.workflow.components.flowInterfere.title'),
   width: 800,
   fullscreenButton: false,
   async onOpenChange(isOpen) {
@@ -57,8 +62,10 @@ function handleTransfer(userList: User[]) {
   if (userList.length === 0 || !taskInfo.value) return;
   const current = userList[0];
   window.modal.confirm({
-    title: '转办',
-    content: `确定转办给${current?.nickName}吗?`,
+    title: t('pages.workflow.components.common.transfer'),
+    content: t('pages.workflow.components.flowInterfere.transferConfirm', {
+      name: current?.nickName,
+    }),
     centered: true,
     onOk: async () => {
       await taskOperation(
@@ -92,8 +99,8 @@ function handleTermination() {
     return;
   }
   window.modal.confirm({
-    title: '审批终止',
-    content: '确定终止当前审批流程吗？',
+    title: t('pages.workflow.components.flowActions.terminate'),
+    content: t('pages.workflow.components.common.terminateConfirm'),
     centered: true,
     okButtonProps: { danger: true },
     onOk: async () => {
@@ -110,8 +117,8 @@ function handleAddSignature(userList: User[]) {
   if (userList.length === 0 || !taskInfo.value) return;
   const userIds = userList.map((user) => user.userId);
   window.modal.confirm({
-    title: '提示',
-    content: '确认加签吗?',
+    title: t('pages.common.tip'),
+    content: t('pages.workflow.components.common.addSignConfirm'),
     centered: true,
     onOk: async () => {
       await taskOperation(
@@ -130,8 +137,8 @@ function handleReductionSignature(userList: User[]) {
   if (userList.length === 0 || !taskInfo.value) return;
   const userIds = userList.map((user) => user.userId);
   window.modal.confirm({
-    title: '提示',
-    content: '确认减签吗?',
+    title: t('pages.common.tip'),
+    content: t('pages.workflow.components.common.reduceSignConfirm'),
     centered: true,
     onOk: async () => {
       await taskOperation(
@@ -151,27 +158,27 @@ const items = computed<DescriptionsProps['items']>(() => {
   return [
     {
       content: data.nodeName,
-      label: '任务名称',
+      label: t('pages.workflow.components.flowInterfere.taskName'),
     },
     {
       content: data.nodeCode,
-      label: '节点编码',
+      label: t('pages.workflow.components.flowInterfere.nodeCode'),
     },
     {
       content: formatDateTime(data.createTime ?? undefined) || '-',
-      label: '开始时间',
+      label: t('pages.workflow.components.flowInterfere.startTime'),
     },
     {
       content: data.instanceId,
-      label: '流程实例ID',
+      label: t('pages.workflow.components.flowInterfere.instanceId'),
     },
     {
       content: data.version,
-      label: '版本号',
+      label: t('pages.workflow.components.flowInterfere.version'),
     },
     {
       content: data.businessId,
-      label: '业务ID',
+      label: t('pages.workflow.components.flowInterfere.businessId'),
     },
   ];
 });
@@ -195,14 +202,22 @@ const items = computed<DescriptionsProps['items']>(() => {
     <JumpModal @complete="emit('complete')" />
     <template #footer>
       <template v-if="showMultiActions">
-        <a-button @click="() => addSignatureModalApi.open()">加签</a-button>
+        <a-button @click="() => addSignatureModalApi.open()">
+          {{ $t('pages.workflow.components.common.addSign') }}
+        </a-button>
         <a-button @click="() => reductionSignatureModalApi.open()">
-          减签
+          {{ $t('pages.workflow.components.common.reduceSign') }}
         </a-button>
       </template>
-      <a-button @click="() => transferModalApi.open()">转办</a-button>
-      <a-button @click="handleJump">跳转</a-button>
-      <a-button danger type="primary" @click="handleTermination">终止</a-button>
+      <a-button @click="() => transferModalApi.open()">
+        {{ $t('pages.workflow.components.common.transfer') }}
+      </a-button>
+      <a-button @click="handleJump">
+        {{ $t('pages.workflow.components.flowInterfere.jump') }}
+      </a-button>
+      <a-button danger type="primary" @click="handleTermination">
+        {{ $t('pages.workflow.components.common.terminate') }}
+      </a-button>
     </template>
   </BasicModal>
 </template>

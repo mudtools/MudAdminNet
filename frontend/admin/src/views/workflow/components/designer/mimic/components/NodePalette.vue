@@ -12,6 +12,7 @@ import {
   SendOutlined,
   UserOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Input, Tooltip } from 'antdv-next';
 
 defineOptions({ name: 'NodePalette' });
@@ -21,6 +22,10 @@ const props = withDefaults(defineProps<{ disabled?: boolean }>(), {
 });
 
 const emit = defineEmits<{ close: []; select: [InsertKind] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const RECENT_KEY = 'workflow-designer:recent-nodes';
 
@@ -81,80 +86,80 @@ const recentKinds = ref<InsertKind[]>(readRecent());
 
 const groups = computed<PaletteGroup[]>(() => [
   {
-    label: '人工节点',
+    label: t('pages.workflow.mimic.nodePalette.groups.human'),
     items: [
       {
         key: 'approval',
         kind: 'approval',
-        label: '审批人',
+        label: t('pages.workflow.mimic.nodePalette.items.approval.label'),
         icon: UserOutlined,
-        tip: '新增审批节点',
+        tip: t('pages.workflow.mimic.nodePalette.items.approval.tip'),
       },
       {
         key: 'cc',
         kind: 'cc',
-        label: '抄送人',
+        label: t('pages.workflow.mimic.nodePalette.items.cc.label'),
         icon: SendOutlined,
-        tip: '经过时自动通知，不产生待办',
+        tip: t('pages.workflow.mimic.nodePalette.items.cc.tip'),
       },
       {
         key: 'recipient',
         kind: 'recipient',
-        label: '办理人',
+        label: t('pages.workflow.mimic.nodePalette.items.recipient.label'),
         icon: UserOutlined,
-        tip: '只填写表单，不能审批或退回',
+        tip: t('pages.workflow.mimic.nodePalette.items.recipient.tip'),
       },
     ],
   },
   {
-    label: '分支节点',
+    label: t('pages.workflow.mimic.nodePalette.groups.branch'),
     items: [
       {
         key: 'serial',
         kind: 'serial',
-        label: '条件分支',
+        label: t('pages.workflow.mimic.nodePalette.items.serial.label'),
         icon: ApartmentOutlined,
-        tip: '按条件互斥流转',
+        tip: t('pages.workflow.mimic.nodePalette.items.serial.tip'),
       },
       {
         key: 'parallel',
         kind: 'parallel',
-        label: '并行分支',
+        label: t('pages.workflow.mimic.nodePalette.items.parallel.label'),
         icon: ApartmentOutlined,
-        tip: '所有分支同时执行',
+        tip: t('pages.workflow.mimic.nodePalette.items.parallel.tip'),
       },
       {
         key: 'inclusive',
         kind: 'inclusive',
-        label: '包含分支',
+        label: t('pages.workflow.mimic.nodePalette.items.inclusive.label'),
         icon: ApartmentOutlined,
-        tip: '满足条件的分支执行',
+        tip: t('pages.workflow.mimic.nodePalette.items.inclusive.tip'),
       },
       {
         key: 'decision',
         kind: 'decision',
-        label: '规则集',
+        label: t('pages.workflow.mimic.nodePalette.items.decision.label'),
         icon: BranchesOutlined,
-        tip: '按规则顺序命中首条并赋值，无命中走 else',
+        tip: t('pages.workflow.mimic.nodePalette.items.decision.tip'),
       },
     ],
   },
   {
-    label: '自动化',
+    label: t('pages.workflow.mimic.nodePalette.groups.automation'),
     items: [
       {
         key: 'automation',
         kind: 'automation',
-        label: '自动化',
+        label: t('pages.workflow.mimic.nodePalette.items.automation.label'),
         icon: RobotOutlined,
-        tip: 'HTTP 连接器 / 设置变量 / 发消息',
+        tip: t('pages.workflow.mimic.nodePalette.items.automation.tip'),
       },
       {
         key: 'subProcess',
         kind: 'subProcess',
-        label: '子流程',
+        label: t('pages.workflow.mimic.nodePalette.items.subProcess.label'),
         icon: PartitionOutlined,
-        tip: '启动子流程并等待其完成后继续',
+        tip: t('pages.workflow.mimic.nodePalette.items.subProcess.tip'),
       },
     ],
   },
@@ -237,14 +242,16 @@ onMounted(() => {
       v-model:value="keyword"
       size="small"
       allow-clear
-      placeholder="搜索节点"
+      :placeholder="$t('pages.workflow.mimic.nodePalette.searchPlaceholder')"
       @click.stop
     >
       <template #prefix><SearchOutlined class="opacity-60" /></template>
     </Input>
 
     <div v-if="recentItems.length > 0" class="flex flex-col gap-1">
-      <span class="text-muted-foreground px-1 text-xs">最近使用</span>
+      <span class="text-muted-foreground px-1 text-xs">{{
+        $t('pages.workflow.mimic.nodePalette.recent')
+      }}</span>
       <div class="flex flex-wrap gap-1">
         <button
           v-for="item in recentItems"
@@ -296,7 +303,7 @@ onMounted(() => {
       v-if="filteredGroups.length === 0"
       class="text-muted-foreground px-1 py-2 text-xs"
     >
-      未找到匹配节点
+      {{ $t('pages.workflow.mimic.nodePalette.noMatch') }}
     </span>
   </div>
 </template>

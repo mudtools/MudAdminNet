@@ -19,6 +19,7 @@ import {
   cn,
 } from '@mud/foundation';
 import { AuthFormShell } from '@mud/shell/auth';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   Checkbox,
@@ -32,6 +33,10 @@ import InputCaptcha from './input-captcha.vue';
 import OAuthLogin from './oauth-login.vue';
 
 defineOptions({ name: 'Login' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -139,22 +144,24 @@ async function loadEntryConfig() {
     });
     entryConfig.value = config;
     if (!config.enabled) {
-      entryError.value = '当前客户端不存在或已停用，请联系管理员';
+      entryError.value = t('pages.core.authentication.entryDisabled');
       return;
     }
     if (!isClientVersionSupported(clientVersion, config.minClientVersion)) {
-      entryError.value = `当前客户端版本过低，请升级至 ${config.minClientVersion} 后重试`;
+      entryError.value = t('pages.core.authentication.entryVersionTooLow', {
+        version: config.minClientVersion ?? '',
+      });
       return;
     }
     captchaInfo.value = { captchaEnabled: false, img: '', uuid: '' };
     if (passwordLoginEnabled.value && config.captchaEnabled) {
       if (!(await loadCaptcha())) {
-        entryError.value = '验证码加载失败，请刷新页面后重试';
+        entryError.value = t('pages.core.authentication.captchaLoadFailed');
       }
     }
   } catch (error) {
     console.error(error);
-    entryError.value = '无法读取入口配置，请确认服务端已升级后重试';
+    entryError.value = t('pages.core.authentication.entryConfigFailed');
   } finally {
     entryLoading.value = false;
   }
@@ -222,7 +229,7 @@ onMounted(() => {
       :info="
         noticeMessage ||
         (entryConfig && !passwordLoginEnabled
-          ? '当前入口未开放密码登录，请使用其他登录方式'
+          ? $t('pages.core.authentication.passwordLoginDisabled')
           : '')
       "
       :loading="entryLoading"

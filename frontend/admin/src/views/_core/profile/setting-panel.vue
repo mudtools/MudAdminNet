@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+
+import { useI18n } from '@mud/ui/locales';
 import { TabPane, Tabs } from 'antdv-next';
 
 import AccountBind from './components/account-bind.vue';
@@ -6,28 +9,32 @@ import BaseSetting from './components/base-setting.vue';
 import OnlineDevice from './components/online-device.vue';
 import SecureSetting from './components/secure-setting.vue';
 
-const settingList = [
+const { t } = useI18n() as unknown as {
+  t: (key: string) => string;
+};
+
+const settingList = computed(() => [
   {
     component: BaseSetting,
     key: '1',
-    name: '基本设置',
+    name: t('pages.core.profile.tabs.basic'),
   },
   {
     component: SecureSetting,
     key: '2',
-    name: '安全设置',
+    name: t('pages.core.profile.tabs.secure'),
   },
   {
     component: AccountBind,
     key: '3',
-    name: '账号绑定',
+    name: t('pages.core.profile.tabs.accountBind'),
   },
   {
     component: OnlineDevice,
     key: '4',
-    name: '在线设备',
+    name: t('pages.core.profile.tabs.onlineDevice'),
   },
-];
+]);
 </script>
 
 <template>

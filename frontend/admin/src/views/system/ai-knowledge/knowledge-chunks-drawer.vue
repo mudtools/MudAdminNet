@@ -5,9 +5,10 @@ import type {
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { aiKnowledgeChunks } from '@/api/ai/knowledge';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -27,6 +28,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const PAGE_SIZE = 20;
 const loading = ref(false);
 const error = ref('');
@@ -36,13 +41,31 @@ const pageNum = ref(1);
 const pageSize = ref(PAGE_SIZE);
 const keyword = ref('');
 
-const columns = [
-  { title: '序号', dataIndex: 'chunkNo', key: 'chunkNo', width: 70 },
-  { title: '内容', key: 'content' },
-  { title: '坐标', key: 'position', width: 130 },
-  { title: 'Token', dataIndex: 'tokenCount', key: 'tokenCount', width: 80 },
-  { title: '向量', key: 'vector', width: 90 },
-];
+const columns = computed(() => [
+  {
+    title: t('pages.common.serial'),
+    dataIndex: 'chunkNo',
+    key: 'chunkNo',
+    width: 70,
+  },
+  { title: t('pages.system.aiKnowledge.columnContent'), key: 'content' },
+  {
+    title: t('pages.system.aiKnowledge.columnPosition'),
+    key: 'position',
+    width: 130,
+  },
+  {
+    title: t('pages.system.aiKnowledge.columnToken'),
+    dataIndex: 'tokenCount',
+    key: 'tokenCount',
+    width: 80,
+  },
+  {
+    title: t('pages.system.aiKnowledge.columnVector'),
+    key: 'vector',
+    width: 90,
+  },
+]);
 
 async function load() {
   if (!props.document) {
@@ -65,7 +88,10 @@ async function load() {
     total.value = result.total;
     error.value = '';
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : '分段加载失败';
+    error.value =
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.chunksLoadFailed');
   } finally {
     loading.value = false;
   }
@@ -103,13 +129,17 @@ watch(
 <template>
   <Drawer
     :open="open"
-    :title="`分段查看 · ${document?.fileName ?? ''}`"
+    :title="
+      $t('pages.system.aiKnowledge.chunksTitle', {
+        name: document?.fileName ?? '',
+      })
+    "
     :size="900"
     @close="emit('update:open', false)"
   >
     <Alert
       class="mb-3"
-      message="前缀（面包屑/重叠）单独着色，正文区间与原文坐标一一对应，可用于核对分块是否切错位置。"
+      :message="$t('pages.system.aiKnowledge.chunksAlert')"
       type="info"
       show-icon
     />
@@ -118,11 +148,13 @@ watch(
         v-model:value="keyword"
         allow-clear
         class="max-w-xs"
-        placeholder="按分段正文关键词过滤"
+        :placeholder="$t('pages.system.aiKnowledge.chunksFilterPlaceholder')"
         @press-enter="handleSearch"
       />
-      <Button type="primary" @click="handleSearch">查询</Button>
-      <Button @click="handleReset">重置</Button>
+      <Button type="primary" @click="handleSearch">
+        {{ $t('pages.system.aiKnowledge.query') }}
+      </Button>
+      <Button @click="handleReset">{{ $t('pages.common.reset') }}</Button>
     </div>
     <Alert v-if="error" class="mb-3" :message="error" type="error" show-icon />
     <Spin :spinning="loading">
@@ -134,7 +166,8 @@ watch(
           current: pageNum,
           pageSize,
           showSizeChanger: true,
-          showTotal: (value: number) => `共 ${value} 段`,
+          showTotal: (value: number) =>
+            t('pages.system.aiKnowledge.totalChunks', { count: value }),
           total,
         }"
         row-key="id"
@@ -154,7 +187,8 @@ watch(
                 v-if="record.prefixText"
                 class="bg-muted/60 text-muted-foreground rounded px-2 py-1 text-xs whitespace-pre-wrap"
               >
-                前缀：{{ record.prefixText }}
+                {{ $t('pages.system.aiKnowledge.prefixLabel')
+                }}{{ record.prefixText }}
               </div>
               <div class="text-xs whitespace-pre-wrap">
                 {{ record.content.slice(record.prefixText.length) }}
@@ -163,15 +197,25 @@ watch(
                 v-if="record.heading || record.page"
                 class="text-muted-foreground flex flex-wrap gap-x-3 text-xs"
               >
-                <span v-if="record.heading">章节：{{ record.heading }}</span>
-                <span v-if="record.page">第 {{ record.page }} 页</span>
+                <span v-if="record.heading">
+                  {{ $t('pages.system.aiKnowledge.headingLabel')
+                  }}{{ record.heading }}
+                </span>
+                <span v-if="record.page">
+                  {{
+                    $t('pages.system.aiKnowledge.pageLabel', {
+                      page: record.page,
+                    })
+                  }}
+                </span>
               </div>
               <Tooltip
                 v-if="record.parentContent"
                 :title="record.parentContent"
               >
                 <div class="text-muted-foreground truncate text-xs">
-                  父块：{{ record.parentContent }}
+                  {{ $t('pages.system.aiKnowledge.parentLabel')
+                  }}{{ record.parentContent }}
                 </div>
               </Tooltip>
             </div>
@@ -181,12 +225,20 @@ watch(
               {{ record.startPosition }}–{{ record.endPosition }}
             </span>
             <div class="text-muted-foreground text-xs">
-              第 {{ record.indexGeneration }} 代
+              {{
+                $t('pages.system.aiKnowledge.generationLabel', {
+                  generation: record.indexGeneration,
+                })
+              }}
             </div>
           </template>
           <template v-else-if="column.key === 'vector'">
-            <Tag v-if="record.hasVector" color="green">已向量化</Tag>
-            <Tag v-else color="red">缺失</Tag>
+            <Tag v-if="record.hasVector" color="green">
+              {{ $t('pages.system.aiKnowledge.vectorized') }}
+            </Tag>
+            <Tag v-else color="red">
+              {{ $t('pages.system.aiKnowledge.vectorMissing') }}
+            </Tag>
             <div
               v-if="record.vectorTargetId"
               class="text-muted-foreground text-xs"
@@ -196,7 +248,7 @@ watch(
           </template>
         </template>
       </Table>
-      <Empty v-else description="该文档暂无分段" />
+      <Empty v-else :description="$t('pages.system.aiKnowledge.noChunks')" />
     </Spin>
   </Drawer>
 </template>

@@ -17,6 +17,7 @@ import {
   SendOutlined,
   ShareAltOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Modal, Popconfirm } from 'antdv-next';
 
 import { useToolbarOverflow } from './use-toolbar-overflow';
@@ -47,6 +48,10 @@ const emit = defineEmits<{
   status: [record: DocumentItem];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 interface CardAction {
   danger?: boolean;
   icon: Component;
@@ -68,7 +73,7 @@ const actions = computed<CardAction[]>(() => {
     items.push({
       icon: EyeOutlined,
       key: 'preview',
-      label: '预览',
+      label: t('pages.common.preview'),
       run: () => emit('preview', record),
     });
   }
@@ -76,7 +81,7 @@ const actions = computed<CardAction[]>(() => {
     items.push({
       icon: DownloadOutlined,
       key: 'download',
-      label: '下载',
+      label: t('pages.common.download'),
       run: () => emit('download', record),
     });
   }
@@ -84,7 +89,7 @@ const actions = computed<CardAction[]>(() => {
     items.push({
       icon: EditOutlined,
       key: 'edit',
-      label: '编辑',
+      label: t('pages.common.edit'),
       run: () => emit('edit', record),
     });
   }
@@ -98,10 +103,10 @@ const actions = computed<CardAction[]>(() => {
       key: 'status',
       label:
         record.status === 'Draft'
-          ? '发布'
+          ? t('pages.document.list.publish')
           : record.status === 'Archived'
-            ? '重新发布'
-            : '归档',
+            ? t('pages.document.list.republish')
+            : t('pages.document.list.archive'),
       run: () => emit('status', record),
     });
   }
@@ -109,7 +114,7 @@ const actions = computed<CardAction[]>(() => {
     items.push({
       icon: ShareAltOutlined,
       key: 'share',
-      label: '分享',
+      label: t('pages.document.list.share'),
       run: () => emit('share', record),
     });
   }
@@ -117,7 +122,7 @@ const actions = computed<CardAction[]>(() => {
     items.push({
       icon: SafetyCertificateOutlined,
       key: 'permission',
-      label: '权限',
+      label: t('pages.document.list.permission'),
       run: () => emit('permission', record),
     });
   }
@@ -125,7 +130,7 @@ const actions = computed<CardAction[]>(() => {
     items.push({
       icon: ImportOutlined,
       key: 'knowledge',
-      label: '导入知识库',
+      label: t('pages.document.list.knowledgeImport'),
       run: () => emit('knowledge', record),
     });
   }
@@ -134,7 +139,7 @@ const actions = computed<CardAction[]>(() => {
       danger: true,
       icon: DeleteOutlined,
       key: 'remove',
-      label: '删除',
+      label: t('pages.common.delete'),
       run: () => emit('remove', record),
     });
   }
@@ -168,7 +173,7 @@ function handleMoreClick({ key }: { key: number | string }) {
   // 下拉菜单里没有 Popconfirm 承载，删除改用 Modal 二次确认。
   if (action.key === 'remove') {
     Modal.confirm({
-      title: '确认将文档移入回收站？',
+      title: t('pages.document.list.confirmRemove'),
       okType: 'danger',
       onOk: () => action.run(),
     });
@@ -186,7 +191,7 @@ function handleMoreClick({ key }: { key: number | string }) {
     <template v-for="action in visibleActions" :key="action.key">
       <Popconfirm
         v-if="action.key === 'remove'"
-        title="确认将文档移入回收站？"
+        :title="$t('pages.document.list.confirmRemove')"
         @confirm="action.run()"
       >
         <Button
@@ -216,7 +221,9 @@ function handleMoreClick({ key }: { key: number | string }) {
         :menu="{ items: moreMenuItems, onClick: handleMoreClick }"
         :trigger="['click']"
       >
-        <Button size="small" type="link" :icon="h(MoreOutlined)">更多</Button>
+        <Button size="small" type="link" :icon="h(MoreOutlined)">
+          {{ $t('pages.common.more') }}
+        </Button>
       </Dropdown>
     </span>
   </div>

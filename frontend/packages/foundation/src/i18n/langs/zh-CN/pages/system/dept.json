@@ -1,0 +1,17 @@
+{
+  "list": "部门列表",
+  "treeTip": "双击展开/收起",
+  "name": "部门名称",
+  "category": "类别编码",
+  "status": "部门状态",
+  "parentDept": "上级部门",
+  "orderNum": "显示排序",
+  "leader": "负责人员",
+  "phone": "手机号码",
+  "email": "电子邮箱",
+  "leaderPlaceholderUpdate": "仅在更新时可选部门负责人",
+  "leaderPlaceholderEmpty": "该部门暂无用户",
+  "leaderPlaceholderSelect": "请选择部门负责人",
+  "emailInvalid": "请输入正确的邮箱",
+  "phoneInvalid": "请输入正确的手机号"
+}

@@ -2,26 +2,46 @@ import type { FlowDelegate } from '@/api/workflow/delegate/model';
 import type { VxeGridProps } from 'vxe-table';
 
 import { OptionsTag } from '@/components/table';
+import { $t } from '@/locales';
 import { dateCell, formatDateTime, parseDate } from '@mud/foundation';
 
 /** 委托范围类型（与后端 WorkflowDelegateScope 对齐） */
 export const scopeOptions = [
-  { label: '全部流程', value: 'ALL' },
-  { label: '指定分类', value: 'CATEGORY' },
-  { label: '指定流程', value: 'DEFINITION' },
+  { label: 'pages.workflow.delegate.scopeOptions.all', value: 'ALL' },
+  { label: 'pages.workflow.delegate.scopeOptions.category', value: 'CATEGORY' },
+  {
+    label: 'pages.workflow.delegate.scopeOptions.definition',
+    value: 'DEFINITION',
+  },
 ];
 
 export const enabledOptions = [
-  { label: '启用', value: 1 },
-  { label: '停用', value: 0 },
+  { label: 'pages.common.enable', value: 1 },
+  { label: 'pages.common.disable', value: 0 },
 ];
 
 /** 生效状态（由启用位、时间窗与后端 active 共同判定） */
 const statusOptions = [
-  { label: '生效中', value: 'ACTIVE', color: 'green' },
-  { label: '未生效', value: 'PENDING', color: 'orange' },
-  { label: '已过期', value: 'EXPIRED', color: 'default' },
-  { label: '已停用', value: 'DISABLED', color: 'red' },
+  {
+    label: 'pages.workflow.delegate.statusOptions.active',
+    value: 'ACTIVE',
+    color: 'green',
+  },
+  {
+    label: 'pages.workflow.delegate.statusOptions.pending',
+    value: 'PENDING',
+    color: 'orange',
+  },
+  {
+    label: 'pages.workflow.delegate.statusOptions.expired',
+    value: 'EXPIRED',
+    color: 'default',
+  },
+  {
+    label: 'pages.workflow.delegate.statusOptions.disabled',
+    value: 'DISABLED',
+    color: 'red',
+  },
 ];
 
 function delegateStatus(row: FlowDelegate) {
@@ -37,12 +57,16 @@ function delegateStatus(row: FlowDelegate) {
 
 function scaleLabel(row: FlowDelegate) {
   if (row.scopeType === 'CATEGORY') {
-    return `分类：${row.scopeName ?? row.scopeId ?? ''}`;
+    return $t('pages.workflow.delegate.scopeCategory', {
+      name: row.scopeName ?? row.scopeId ?? '',
+    });
   }
   if (row.scopeType === 'DEFINITION') {
-    return `流程：${row.scopeName ?? row.scopeId ?? ''}`;
+    return $t('pages.workflow.delegate.scopeDefinition', {
+      name: row.scopeName ?? row.scopeId ?? '',
+    });
   }
-  return '全部流程';
+  return $t('pages.workflow.delegate.scopeOptions.all');
 }
 
 export const columns: VxeGridProps['columns'] = [
@@ -53,7 +77,7 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
-    title: '委托人',
+    title: 'pages.workflow.delegate.delegator',
     field: 'delegatorName',
     align: 'left',
     headerAlign: 'center',
@@ -64,7 +88,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '代理人',
+    title: 'pages.workflow.delegate.delegate',
     field: 'delegateName',
     align: 'left',
     headerAlign: 'center',
@@ -75,7 +99,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '委托范围',
+    title: 'pages.workflow.delegate.scope',
     field: 'scopeType',
     align: 'left',
     headerAlign: 'center',
@@ -85,7 +109,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '生效时间',
+    title: 'pages.workflow.delegate.effectiveTime',
     field: 'startAt',
     align: 'center',
     headerAlign: 'center',
@@ -96,26 +120,32 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'active',
     width: 100,
     align: 'center',
     resizable: false,
     slots: {
       default: ({ row }: { row: FlowDelegate }) => (
-        <OptionsTag options={statusOptions} value={delegateStatus(row)} />
+        <OptionsTag
+          options={statusOptions.map((item) => ({
+            ...item,
+            label: $t(item.label),
+          }))}
+          value={delegateStatus(row)}
+        />
       ),
     },
   },
   {
-    title: '备注',
+    title: 'pages.workflow.delegate.remark',
     field: 'remark',
     align: 'left',
     headerAlign: 'center',
     minWidth: 160,
   },
   {
-    title: '创建时间',
+    title: 'pages.common.createTime',
     field: 'createTime',
     width: 180,
     align: 'center',
@@ -126,7 +156,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     align: 'center',
     width: 'auto',

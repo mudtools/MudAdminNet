@@ -12,16 +12,16 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '知识库名称',
+    label: 'pages.system.aiKnowledge.nameLabel',
     name: 'name',
     type: 'input',
   },
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     options: [
-      { label: '启用', value: '0' },
-      { label: '停用', value: '1' },
+      { label: 'pages.system.aiKnowledge.enabled', value: '0' },
+      { label: 'pages.system.aiKnowledge.disabled', value: '1' },
     ],
     type: 'select',
   },
@@ -44,7 +44,7 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
-    :keyword="{ placeholder: '名称或描述关键词' }"
+    :keyword="{ placeholder: 'pages.system.aiKnowledge.keywordPlaceholder' }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

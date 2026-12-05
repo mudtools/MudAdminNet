@@ -12,25 +12,25 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '关键词',
+    label: 'pages.common.keyword',
     name: 'keyword',
-    placeholder: '敏感词 / 别名 / 备注',
+    placeholder: 'pages.system.sensitiveTerm.keywordPlaceholder',
   },
   {
-    label: '敏感词',
+    label: 'pages.system.sensitiveTerm.term',
     name: 'term',
   },
   {
-    label: '别名',
+    label: 'pages.system.sensitiveTerm.alias',
     name: 'alias',
   },
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'enabled',
     type: 'select',
     options: [
-      { label: '启用', value: 'true' },
-      { label: '停用', value: 'false' },
+      { label: 'pages.common.enable', value: 'true' },
+      { label: 'pages.common.disable', value: 'false' },
     ],
   },
 ];

@@ -12,26 +12,36 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '任务名称', name: 'jobName' },
+  { label: 'pages.monitor.scheduler.log.jobName', name: 'jobName' },
   // 执行器已由关键词覆盖；任务分组为精确匹配，关键词无法替代
-  { label: '任务分组', name: 'jobGroup', placeholder: '精确匹配' },
   {
-    label: '执行状态',
+    label: 'pages.monitor.scheduler.log.jobGroup',
+    name: 'jobGroup',
+    placeholder: 'pages.monitor.scheduler.log.exactMatch',
+  },
+  {
+    label: 'pages.monitor.scheduler.log.executionStatus',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_COMMON_STATUS,
   },
   {
-    label: '日志类型',
+    label: 'pages.monitor.scheduler.log.logType',
     name: 'logType',
     type: 'select',
     options: [
-      { label: '执行', value: 'execution' },
-      { label: 'misfire 补偿', value: 'misfire' },
+      {
+        label: 'pages.monitor.scheduler.enum.logTypeExecution',
+        value: 'execution',
+      },
+      {
+        label: 'pages.monitor.scheduler.enum.logTypeMisfire',
+        value: 'misfire',
+      },
     ],
   },
   {
-    label: '开始时间',
+    label: 'pages.monitor.scheduler.log.startTime',
     name: 'startTime',
     type: 'dateRange',
     transform: 'dayRange',

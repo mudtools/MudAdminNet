@@ -10,7 +10,7 @@ withDefaults(
   }>(),
   {
     empty: false,
-    emptyText: '暂未配置流程步骤，点击下方「＋」开始搭建',
+    emptyText: '',
     wide: false,
   },
 );
@@ -27,7 +27,7 @@ withDefaults(
         v-if="empty"
         class="text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-sm"
       >
-        {{ emptyText }}
+        {{ emptyText || $t('pages.workflow.mimic.flowColumn.emptyText') }}
       </div>
     </div>
   </div>

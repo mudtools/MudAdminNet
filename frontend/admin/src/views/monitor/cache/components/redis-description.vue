@@ -4,6 +4,7 @@ import type { DescriptionsProps } from 'antdv-next';
 
 import { computed } from 'vue';
 
+import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
 
 interface IRedisInfo extends RedisInfo {
@@ -12,58 +13,70 @@ interface IRedisInfo extends RedisInfo {
 
 const props = defineProps<{ data: IRedisInfo }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const items = computed<DescriptionsProps['items']>(() => {
   const { data } = props;
   return [
     {
       content: data.redis_version,
-      label: 'redis版本',
+      label: t('pages.monitor.cache.redisVersion'),
     },
     {
-      content: data.redis_mode === 'standalone' ? '单机模式' : '集群模式',
-      label: 'redis模式',
+      content:
+        data.redis_mode === 'standalone'
+          ? t('pages.monitor.cache.standaloneMode')
+          : t('pages.monitor.cache.clusterMode'),
+      label: t('pages.monitor.cache.redisMode'),
     },
     {
       content: data.tcp_port,
-      label: 'tcp端口',
+      label: t('pages.monitor.cache.tcpPort'),
     },
     {
       content: data.connected_clients,
-      label: '客户端数',
+      label: t('pages.monitor.cache.connectedClients'),
     },
     {
-      content: `${data.uptime_in_days} 天`,
-      label: '运行时间',
+      content: t('pages.monitor.cache.uptimeDays', {
+        days: data.uptime_in_days ?? 0,
+      }),
+      label: t('pages.monitor.cache.uptime'),
     },
     {
       content: data.used_memory_human,
-      label: '使用内存',
+      label: t('pages.monitor.cache.usedMemory'),
     },
     {
       content: Number.parseFloat(data?.used_cpu_user_children ?? '0').toFixed(
         2,
       ),
-      label: '使用CPU',
+      label: t('pages.monitor.cache.usedCpu'),
     },
     {
       content: data.maxmemory_human,
-      label: '内存配置',
+      label: t('pages.monitor.cache.maxMemory'),
     },
     {
-      content: data.aof_enabled === '0' ? '否' : '是',
-      label: 'AOF是否开启',
+      content:
+        data.aof_enabled === '0'
+          ? t('pages.monitor.cache.no')
+          : t('pages.monitor.cache.yes'),
+      label: t('pages.monitor.cache.aofEnabled'),
     },
     {
       content: data.rdb_last_bgsave_status,
-      label: 'RDB是否成功',
+      label: t('pages.monitor.cache.rdbStatus'),
     },
     {
       content: data.dbSize,
-      label: 'key数量',
+      label: t('pages.monitor.cache.keyCount'),
     },
     {
       content: `${data.instantaneous_input_kbps}kps/${data.instantaneous_output_kbps}kps`,
-      label: '网络入口/出口',
+      label: t('pages.monitor.cache.network'),
     },
   ];
 });

@@ -14,6 +14,7 @@ import {
   listenerList,
   nodeExt,
 } from '@/api/workflow/designer';
+import { useI18n } from '@mud/ui/locales';
 import {
   buildFieldPermissionMap,
   extText,
@@ -43,6 +44,10 @@ import FieldPermissionEditor from './FieldPermissionEditor.vue';
 defineOptions({ name: 'NodeKindPanel' });
 
 const emit = defineEmits<{ done: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const editor = useFlowEditor();
 const selection = editor.selection;
@@ -91,7 +96,9 @@ const automationRawError = computed(() => {
     return '';
   const raw = step.value.ext?.AutomationEnum;
   if (raw === undefined) return '';
-  return `自动化动作配置无法解析，已保留原文；重新添加或编辑动作后将替换原文。${String(raw)}`;
+  return t('pages.workflow.mimic.nodeKindPanel.automationRawError', {
+    raw: String(raw),
+  });
 });
 const subProcessCodeError = computed(() =>
   firstFieldError(editor.issues.value, stepId.value, 'subProcessCode'),
@@ -158,14 +165,20 @@ const defaultOnlineBinding = computed(() => {
   return binding?.kind === 'ONLINE' ? binding : null;
 });
 const formModeOptions = computed(() => [
-  { label: '跟随流程', value: 'follow' },
-  { label: '业务表单', value: 'business' },
   {
-    label: '在线表单（沿用流程默认精确版本）',
+    label: t('pages.workflow.mimic.nodeKindPanel.formFollow'),
+    value: 'follow',
+  },
+  {
+    label: t('pages.workflow.mimic.nodeKindPanel.formBusiness'),
+    value: 'business',
+  },
+  {
+    label: t('pages.workflow.mimic.nodeKindPanel.formOnline'),
     value: 'online',
     disabled: defaultOnlineBinding.value === null,
   },
-  { label: '无表单', value: 'none' },
+  { label: t('pages.workflow.mimic.nodeKindPanel.formNone'), value: 'none' },
 ]);
 const businessRoute = computed({
   get: () =>
@@ -212,9 +225,15 @@ function setFormMode(mode: FormMode) {
   });
 }
 
-const VERSION_POLICY_OPTIONS = [
-  { label: '最新已发布版本', value: 'latest' },
-  { label: '固定版本', value: 'fixed' },
+const VERSION_POLICY_OPTIONS: { labelKey: string; value: string }[] = [
+  {
+    labelKey: 'pages.workflow.mimic.nodeKindPanel.versionLatest',
+    value: 'latest',
+  },
+  {
+    labelKey: 'pages.workflow.mimic.nodeKindPanel.versionFixed',
+    value: 'fixed',
+  },
 ];
 
 function changeVersionPolicy(value: unknown) {
@@ -285,11 +304,10 @@ function handleCodeBlur() {
     return;
   }
   Modal.confirm({
-    title: '修改节点编码',
-    content:
-      '节点编码用于事件与跳转关联；修改后已配置的事件可能不再匹配。确认修改？',
-    okText: '修改',
-    cancelText: '取消',
+    title: t('pages.workflow.mimic.nodeKindPanel.codeTitle'),
+    content: t('pages.workflow.mimic.nodeKindPanel.codeContent'),
+    okText: t('pages.workflow.mimic.nodeKindPanel.modify'),
+    cancelText: t('pages.common.cancel'),
     onOk: () => editor.renameCode(current, value),
     onCancel: () => {
       codeDraft.value = current;
@@ -300,11 +318,16 @@ function handleCodeBlur() {
 function handleRemove() {
   if (!step.value) return;
   Modal.confirm({
-    title: `删除${title.value}`,
-    content: `确认删除「${step.value.name || '未命名节点'}」？删除后可通过撤销恢复。`,
-    okText: '删除',
+    title: t('pages.workflow.mimic.nodeKindPanel.deleteTitle', {
+      title: title.value,
+    }),
+    content: t('pages.workflow.mimic.nodeKindPanel.deleteContent', {
+      name:
+        step.value.name || t('pages.workflow.mimic.nodeKindPanel.unnamedNode'),
+    }),
+    okText: t('pages.common.delete'),
     okType: 'danger',
-    cancelText: '取消',
+    cancelText: t('pages.common.cancel'),
     onOk: () => editor.remove(step.value!.id),
   });
 }
@@ -444,10 +467,14 @@ defineExpose({ validate });
         class="!font-medium"
         :disabled="editor.disabled"
         :status="nameError ? 'error' : undefined"
-        placeholder="节点名称"
+        :placeholder="$t('pages.workflow.mimic.nodeKindPanel.nodeName')"
       />
       <Tag v-if="errorCount > 0" color="red" class="!m-0 shrink-0">
-        {{ errorCount }} 个问题
+        {{
+          $t('pages.workflow.mimic.nodeKindPanel.issueCount', {
+            count: errorCount,
+          })
+        }}
       </Tag>
     </div>
     <span v-if="nameError" class="text-xs text-red-500">{{ nameError }}</span>
@@ -460,7 +487,7 @@ defineExpose({ validate });
             v-if="kind === 'recipient'"
             class="text-muted-foreground text-xs"
           >
-            办理人只填写表单，不能通过或退回；提交后流程继续。
+            {{ $t('pages.workflow.mimic.nodeKindPanel.recipientHint') }}
           </span>
           <PersonRuleMenu
             :disabled="editor.disabled"
@@ -479,12 +506,20 @@ defineExpose({ validate });
               {{ permissionFlagLabel(flag, editor.nameMap.value) }}
             </Tag>
             <span v-if="flags.length === 0" class="text-xs text-red-500">
-              请至少设置一名{{ kind === 'cc' ? '抄送人' : '办理人' }}
+              {{
+                kind === 'cc'
+                  ? $t('pages.workflow.mimic.nodeKindPanel.noCc')
+                  : $t('pages.workflow.mimic.nodeKindPanel.noRecipient')
+              }}
             </span>
           </div>
           <div v-if="!editor.disabled">
             <Button size="small" type="primary" @click="openSelect()">
-              添加{{ kind === 'cc' ? '抄送人' : '办理人' }}
+              {{
+                kind === 'cc'
+                  ? $t('pages.workflow.mimic.nodeKindPanel.addCc')
+                  : $t('pages.workflow.mimic.nodeKindPanel.addRecipient')
+              }}
             </Button>
           </div>
           <span v-if="permissionError" class="text-xs text-red-500">
@@ -496,14 +531,20 @@ defineExpose({ validate });
       <template v-if="kind === 'subProcess'">
         <div class="flex flex-col gap-2">
           <span class="text-muted-foreground text-xs">
-            经过该节点时启动子流程，子流程办结后继续
+            {{ $t('pages.workflow.mimic.nodeKindPanel.subProcessHint') }}
           </span>
           <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">子流程编码</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.nodeKindPanel.subProcessCode')
+            }}</span>
             <Input
               v-model:value="subProcessCode"
               size="small"
-              placeholder="填写已发布的子流程编码"
+              :placeholder="
+                $t(
+                  'pages.workflow.mimic.nodeKindPanel.subProcessCodePlaceholder',
+                )
+              "
               :disabled="editor.disabled"
               :status="subProcessCodeError ? 'error' : undefined"
             />
@@ -513,11 +554,18 @@ defineExpose({ validate });
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div class="flex flex-col gap-1">
-              <span class="text-muted-foreground text-xs">版本策略</span>
+              <span class="text-muted-foreground text-xs">{{
+                $t('pages.workflow.mimic.nodeKindPanel.versionPolicy')
+              }}</span>
               <Select
                 :value="subProcessVersionPolicy"
                 size="small"
-                :options="VERSION_POLICY_OPTIONS"
+                :options="
+                  VERSION_POLICY_OPTIONS.map((item) => ({
+                    label: $t(item.labelKey),
+                    value: item.value,
+                  }))
+                "
                 :disabled="editor.disabled"
                 @change="changeVersionPolicy"
               />
@@ -526,11 +574,15 @@ defineExpose({ validate });
               v-if="subProcessVersionPolicy === 'fixed'"
               class="flex flex-col gap-1"
             >
-              <span class="text-muted-foreground text-xs">版本号</span>
+              <span class="text-muted-foreground text-xs">{{
+                $t('pages.workflow.mimic.nodeKindPanel.version')
+              }}</span>
               <Input
                 v-model:value="subProcessVersion"
                 size="small"
-                placeholder="如 1.0.0"
+                :placeholder="
+                  $t('pages.workflow.mimic.nodeKindPanel.versionPlaceholder')
+                "
                 :disabled="editor.disabled"
                 :status="subProcessVersionError ? 'error' : undefined"
               />
@@ -541,7 +593,7 @@ defineExpose({ validate });
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-muted-foreground text-xs">
-              输入映射（子变量=父变量，逗号分隔）
+              {{ $t('pages.workflow.mimic.nodeKindPanel.inputMapping') }}
             </span>
             <Input
               v-model:value="subProcessInput"
@@ -556,7 +608,7 @@ defineExpose({ validate });
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-muted-foreground text-xs">
-              输出映射（父变量=子变量，逗号分隔）
+              {{ $t('pages.workflow.mimic.nodeKindPanel.outputMapping') }}
             </span>
             <Input
               v-model:value="subProcessOutput"
@@ -575,10 +627,10 @@ defineExpose({ validate });
       <template v-if="kind === 'automation'">
         <div class="flex items-center justify-between">
           <span class="text-muted-foreground text-xs">
-            命中该节点时按顺序执行，成功后自动继续
+            {{ $t('pages.workflow.mimic.nodeKindPanel.automationHint') }}
           </span>
           <Button v-if="!editor.disabled" size="small" @click="addAction">
-            添加动作
+            {{ $t('pages.workflow.mimic.nodeKindPanel.addAction') }}
           </Button>
         </div>
         <Alert
@@ -591,7 +643,7 @@ defineExpose({ validate });
           v-if="actions.length === 0 && !automationRawError"
           class="text-xs text-red-500"
         >
-          至少配置一个自动化动作
+          {{ $t('pages.workflow.mimic.nodeKindPanel.noAction') }}
         </span>
         <span v-if="automationError" class="text-xs text-red-500">
           {{ automationError }}
@@ -610,9 +662,13 @@ defineExpose({ validate });
       </template>
 
       <div class="border-border flex flex-col gap-2 border-t pt-3">
-        <span class="text-muted-foreground text-xs">高级设置</span>
+        <span class="text-muted-foreground text-xs">{{
+          $t('pages.workflow.mimic.nodeKindPanel.advanced')
+        }}</span>
         <div class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">节点编码</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.nodeKindPanel.nodeCode')
+          }}</span>
           <Input
             v-model:value="codeDraft"
             size="small"
@@ -621,7 +677,9 @@ defineExpose({ validate });
           />
         </div>
         <div v-if="kind !== 'subProcess'" class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">节点表单</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.nodeKindPanel.nodeForm')
+          }}</span>
           <Select
             :value="formMode"
             size="small"
@@ -633,7 +691,9 @@ defineExpose({ validate });
             v-if="formMode === 'business'"
             v-model:value="businessRoute"
             size="small"
-            placeholder="业务表单路由，如 /workflow/leave"
+            :placeholder="
+              $t('pages.workflow.mimic.nodeKindPanel.businessRoutePlaceholder')
+            "
             :disabled="editor.disabled"
             :status="formBindingError ? 'error' : undefined"
           />
@@ -647,20 +707,22 @@ defineExpose({ validate });
             v-if="formMode === 'follow'"
             class="text-muted-foreground text-xs"
           >
-            使用流程定义级表单绑定
+            {{ $t('pages.workflow.mimic.nodeKindPanel.followHint') }}
           </span>
           <span
             v-if="formMode === 'none'"
             class="text-muted-foreground text-xs"
           >
-            此节点不绑定表单
+            {{ $t('pages.workflow.mimic.nodeKindPanel.noneHint') }}
           </span>
           <span v-if="formBindingError" class="text-xs text-red-500">
             {{ formBindingError }}
           </span>
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">监听器</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.nodeKindPanel.listener')
+          }}</span>
           <ListenerRows
             :rows="rows"
             :disabled="editor.disabled"
@@ -668,7 +730,9 @@ defineExpose({ validate });
           />
         </div>
         <div v-if="extList.length > 0" class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">扩展属性</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.nodeKindPanel.ext')
+          }}</span>
           <NodeExtList
             ref="extListComponent"
             :model-value="ext"
@@ -679,7 +743,9 @@ defineExpose({ validate });
           />
         </div>
         <div v-if="kind === 'recipient'" class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">字段级表单权限</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.nodeKindPanel.fieldPermission')
+          }}</span>
           <FieldPermissionEditor
             v-model="fieldPermissions"
             :field-descriptors="fieldDescriptors"
@@ -698,9 +764,11 @@ defineExpose({ validate });
         :disabled="editor.disabled"
         @click="handleRemove"
       >
-        删除节点
+        {{ $t('pages.workflow.mimic.nodeKindPanel.deleteNode') }}
       </Button>
-      <Button size="small" type="primary" @click="emit('done')">完成</Button>
+      <Button size="small" type="primary" @click="emit('done')">{{
+        $t('pages.workflow.mimic.nodeKindPanel.done')
+      }}</Button>
     </div>
   </div>
 </template>

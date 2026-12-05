@@ -1,0 +1,24 @@
+{
+  "forbidden": {
+    "title": "Access Denied",
+    "description": "Your account does not have access to this page or business application."
+  },
+  "notFound": {
+    "title": "Page Not Found or Offline",
+    "description": "Please re-enter from the workspace, or contact your application administrator."
+  },
+  "backToWorkbench": "Back to Workspace",
+  "peacockAlt": "Peacock animation",
+  "authTitle": "Business Workspace",
+  "authDescription": "Manage tasks, requests and messages in one place",
+  "profile": "Profile",
+  "messages": "Messages",
+  "pageUnavailable": "This page is temporarily unavailable.",
+  "connectionReplaced": "This connection has been replaced by another device. Live updates have stopped, but in-app messages are still available.",
+  "newMessage": "New message",
+  "emailNotSet": "Email not set",
+  "tip": "Notice",
+  "logoutUnauthorized": "The logout API returned 401. Please check the backend authentication configuration.",
+  "redirectLoginFailed": "Failed to open the sign-in page. Please return manually.",
+  "clearSessionFailed": "Failed to clear the local session. Returning to the sign-in page."
+}

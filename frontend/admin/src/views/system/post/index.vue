@@ -19,6 +19,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { $t } from '@/locales';
 import DeptTree from '@/views/system/user/dept-tree.vue';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { DictEnum } from '@mud/foundation';
@@ -34,7 +35,7 @@ const selectDeptId = ref<string[]>([]);
 const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 const searchFields: SearchField[] = [
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,
@@ -131,9 +132,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: Post) => row.postId);
   window.modal.confirm({
-    title: '提示',
+    title: $t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: $t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await postRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -215,14 +216,14 @@ function syncCheckedRows() {
                 </a-button>
                 <ExportButton
                   :api="postExport"
-                  file-name="岗位数据"
+                  :file-name="$t('pages.system.post.exportFileName')"
                   :permission="['system:post:export']"
                   :params="buildExportParams"
                 />
                 <ExportButton
                   :api="postExportPdf"
                   extension="pdf"
-                  file-name="岗位数据"
+                  :file-name="$t('pages.system.post.exportFileName')"
                   :permission="['system:post:export']"
                   :params="buildExportParams"
                   :text="$t('pages.common.exportPdf')"
@@ -248,7 +249,9 @@ function syncCheckedRows() {
               v-on="gridEvents"
             >
               <template #toolbar-left>
-                <div class="text-[16px] font-medium">岗位列表</div>
+                <div class="text-[16px] font-medium">
+                  {{ $t('pages.system.post.list') }}
+                </div>
               </template>
               <template #action="{ row }">
                 <Space>
@@ -260,7 +263,7 @@ function syncCheckedRows() {
                   </action-button>
                   <Popconfirm
                     placement="left"
-                    title="确认删除？"
+                    :title="$t('pages.common.deleteConfirm')"
                     @confirm="handleDelete(row)"
                   >
                     <action-button

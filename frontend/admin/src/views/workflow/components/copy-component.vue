@@ -72,7 +72,11 @@ const displayedList = computed(() => {
         </div>
       </Tooltip>
       <Tooltip
-        :title="`等${(userListModel ?? []).length - props.ellipseNumber}人`"
+        :title="
+          $t('pages.workflow.components.copyComponent.morePeople', {
+            count: (userListModel ?? []).length - props.ellipseNumber,
+          })
+        "
         placement="top"
       >
         <Avatar
@@ -83,10 +87,12 @@ const displayedList = computed(() => {
         </Avatar>
       </Tooltip>
     </AvatarGroup>
-    <a-button size="small" @click="handleOpen">选择人员</a-button>
+    <a-button size="small" @click="handleOpen">
+      {{ $t('pages.workflow.components.common.selectUser') }}
+    </a-button>
     <UserSelectModal
       :allow-user-ids="allowUserIds"
-      modal-title="选择抄送人"
+      :modal-title="$t('pages.workflow.components.copyComponent.selectCopyTo')"
       @cancel="$emit('cancel')"
       @finish="handleFinish"
     />

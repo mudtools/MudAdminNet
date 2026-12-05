@@ -134,9 +134,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: DictType) => row.dictId);
   window.modal.confirm({
-    title: '提示',
+    title: $t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: $t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await dictTypeRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -174,7 +174,7 @@ function handleMoreAction(key: string) {
     }
     case 'refresh': {
       window.modal.confirm({
-        title: '确认刷新字典缓存？',
+        title: $t('pages.system.dict.type.refreshCacheConfirm'),
         onOk: handleRefreshCache,
       });
       break;
@@ -188,7 +188,9 @@ async function handleExport() {
   // 构建表单请求参数
   const formValues = searchFormRef.value?.getValues() ?? {};
   // 文件名
-  const fileName = buildExportFileName('字典类型数据');
+  const fileName = buildExportFileName(
+    $t('pages.system.dict.type.exportFileName'),
+  );
   exportBlob({ data: formValues, fileName });
 }
 
@@ -196,7 +198,11 @@ async function handleExport() {
 const moreMenuItems = computed<MenuProps['items']>(() => {
   const items: MenuProps['items'] = [];
   if (hasAccessByCodes(['system:dict:edit'])) {
-    items.push({ icon: h(SyncOutlined), key: 'refresh', label: '刷新缓存' });
+    items.push({
+      icon: h(SyncOutlined),
+      key: 'refresh',
+      label: $t('pages.system.dict.type.refreshCache'),
+    });
   }
   if (hasAccessByCodes(['system:dict:export'])) {
     items.push({
@@ -266,7 +272,9 @@ function syncCheckedRows() {
             }"
             :trigger="['click']"
           >
-            <a-button :icon="h(MoreOutlined)">更多</a-button>
+            <a-button :icon="h(MoreOutlined)">
+              {{ $t('pages.common.more') }}
+            </a-button>
           </Dropdown>
         </template>
       </SearchForm>
@@ -278,7 +286,9 @@ function syncCheckedRows() {
           v-on="gridEvents"
         >
           <template #toolbar-left>
-            <div class="text-[16px] font-medium">字典类型列表</div>
+            <div class="text-[16px] font-medium">
+              {{ $t('pages.system.dict.type.list') }}
+            </div>
           </template>
           <template #action="{ row }">
             <Space>
@@ -290,7 +300,7 @@ function syncCheckedRows() {
               </action-button>
               <Popconfirm
                 placement="left"
-                title="确认删除？"
+                :title="$t('pages.common.deleteConfirm')"
                 @confirm="handleDelete(row)"
               >
                 <action-button

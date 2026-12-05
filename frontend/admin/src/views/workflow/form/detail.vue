@@ -22,6 +22,7 @@ import {
 } from '@/api/workflow/form';
 import { useAccess } from '@/components/access';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { FormRender } from '@mud/workflow/views/start';
 import {
   Alert,
@@ -42,6 +43,9 @@ import { formTypeOptions, publishOptions } from './data';
 const route = useRoute();
 const router = useRouter();
 const { hasAccessByCodes } = useAccess();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 /** 雪花 id 超出 Number 安全整数范围，保持字符串 */
 const formId = computed(() => String(route.query.id ?? ''));
@@ -63,70 +67,158 @@ function statusOption(isPublish = 0) {
   return publishOptions.find((item) => item.value === isPublish);
 }
 
+function statusLabel(isPublish = 0) {
+  const key = statusOption(isPublish)?.label;
+  return key ? t(key) : '-';
+}
+
+function formTypeLabel(type?: number) {
+  const key = formTypeOptions.find((item) => item.value === type)?.label;
+  return key ? t(key) : '-';
+}
+
 const basicItems = computed<DescriptionsProps['items']>(() => [
-  { key: 'formName', label: '表单名称', content: form.value?.formName },
-  { key: 'formCode', label: '表单编码', content: form.value?.formCode },
-  { key: 'version', label: '版本', content: form.value?.version },
+  {
+    key: 'formName',
+    label: t('pages.workflow.form.name'),
+    content: form.value?.formName,
+  },
+  {
+    key: 'formCode',
+    label: t('pages.workflow.form.code'),
+    content: form.value?.formCode,
+  },
+  {
+    key: 'version',
+    label: t('pages.workflow.form.version'),
+    content: form.value?.version,
+  },
   {
     key: 'formType',
-    label: '类型',
-    content:
-      formTypeOptions.find((item) => item.value === form.value?.formType)
-        ?.label ?? '-',
+    label: t('pages.workflow.form.type'),
+    content: formTypeLabel(form.value?.formType),
   },
   {
     key: 'category',
-    label: '表单分类',
-    content: categoryName.value || '未分类',
+    label: t('pages.workflow.form.category'),
+    content: categoryName.value || t('pages.workflow.form.uncategorized'),
   },
   {
     key: 'isPublish',
-    label: '状态',
-    content: statusOption(form.value?.isPublish)?.label ?? '-',
+    label: t('pages.common.status'),
+    content: statusLabel(form.value?.isPublish),
   },
   {
     key: 'references',
-    label: '引用数',
-    content: `${references.value?.definitions.length ?? 0} 个定义 / ${references.value?.instanceCount ?? 0} 个实例`,
+    label: t('pages.workflow.form.referenceCount'),
+    content: t('pages.workflow.form.referenceSummary', {
+      definitions: references.value?.definitions.length ?? 0,
+      instances: references.value?.instanceCount ?? 0,
+    }),
   },
   {
     key: 'updateTime',
-    label: '更新时间',
+    label: t('pages.workflow.form.updateTime'),
     content: formatDateTime(form.value?.updateTime ?? undefined) || '-',
   },
-  { key: 'ext', label: '扩展', content: form.value?.ext || '-' },
+  {
+    key: 'ext',
+    label: t('pages.workflow.form.ext'),
+    content: form.value?.ext || '-',
+  },
   ...(isInternal.value
     ? []
     : [
         {
           key: 'formPath',
-          label: '业务表单路由',
+          label: t('pages.workflow.form.formPath'),
           content: form.value?.formPath,
         },
       ]),
 ]);
 
 const fieldColumns: TableProps['columns'] = [
-  { key: 'title', title: '字段标题', dataIndex: 'title' },
-  { key: 'field', title: '字段键', dataIndex: 'field' },
-  { key: 'type', title: '控件类型', dataIndex: 'type', width: 140 },
-  { key: 'path', title: '字段路径', dataIndex: 'path', width: 200 },
+  {
+    key: 'title',
+    title: t('pages.workflow.form.fieldTitle'),
+    dataIndex: 'title',
+  },
+  {
+    key: 'field',
+    title: t('pages.workflow.form.fieldKey'),
+    dataIndex: 'field',
+  },
+  {
+    key: 'type',
+    title: t('pages.workflow.form.fieldControlType'),
+    dataIndex: 'type',
+    width: 140,
+  },
+  {
+    key: 'path',
+    title: t('pages.workflow.form.fieldPath'),
+    dataIndex: 'path',
+    width: 200,
+  },
 ];
 
 const versionColumns: TableProps['columns'] = [
-  { key: 'version', title: '版本', dataIndex: 'version', width: 110 },
-  { key: 'formName', title: '表单名称', dataIndex: 'formName' },
-  { key: 'isPublish', title: '状态', width: 100 },
-  { key: 'referenceCount', title: '引用数', width: 90, align: 'center' },
-  { key: 'publishedAt', title: '发布时间', width: 180 },
-  { key: 'updateTime', title: '更新时间', width: 180 },
+  {
+    key: 'version',
+    title: t('pages.workflow.form.version'),
+    dataIndex: 'version',
+    width: 110,
+  },
+  {
+    key: 'formName',
+    title: t('pages.workflow.form.name'),
+    dataIndex: 'formName',
+  },
+  {
+    key: 'isPublish',
+    title: t('pages.common.status'),
+    width: 100,
+  },
+  {
+    key: 'referenceCount',
+    title: t('pages.workflow.form.referenceCount'),
+    width: 90,
+    align: 'center',
+  },
+  {
+    key: 'publishedAt',
+    title: t('pages.workflow.form.publishedAt'),
+    width: 180,
+  },
+  {
+    key: 'updateTime',
+    title: t('pages.workflow.form.updateTime'),
+    width: 180,
+  },
 ];
 
 const referenceColumns: TableProps['columns'] = [
-  { key: 'flowName', title: '流程名称', dataIndex: 'flowName' },
-  { key: 'flowCode', title: '流程编码', dataIndex: 'flowCode' },
-  { key: 'version', title: '定义版本', dataIndex: 'version', width: 100 },
-  { key: 'nodeCodes', title: '绑定节点', width: 160 },
+  {
+    key: 'flowName',
+    title: t('pages.workflow.form.flowName'),
+    dataIndex: 'flowName',
+  },
+  {
+    key: 'flowCode',
+    title: t('pages.workflow.form.flowCode'),
+    dataIndex: 'flowCode',
+  },
+  {
+    key: 'version',
+    title: t('pages.workflow.form.definitionVersion'),
+    dataIndex: 'version',
+    width: 100,
+  },
+  {
+    key: 'nodeCodes',
+    title: t('pages.workflow.form.boundNodes'),
+    width: 160,
+  },
 ];
 
 function findCategoryName(
@@ -166,7 +258,8 @@ async function load() {
     if (detail.categoryId) {
       const tree = await flowFormCategoryTree();
       categoryName.value =
-        findCategoryName(tree, detail.categoryId) ?? '未分类';
+        findCategoryName(tree, detail.categoryId) ??
+        t('pages.workflow.form.uncategorized');
     }
   } finally {
     loading.value = false;
@@ -182,7 +275,7 @@ function openDesign(readonly: boolean) {
 
 async function copyVersion() {
   await flowFormCopy(formId.value);
-  message.success('已复制为新版本草稿，请编辑后发布');
+  message.success(t('pages.workflow.form.copySuccessHint'));
   await load();
 }
 
@@ -202,16 +295,16 @@ onMounted(load);
     <Card size="small">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <Space align="center">
-          <Button @click="back">返回</Button>
+          <Button @click="back">{{ $t('pages.workflow.form.back') }}</Button>
           <span class="text-[16px] font-medium">
-            {{ form?.formName ?? '表单详情' }}
+            {{ form?.formName ?? $t('pages.workflow.form.detailTitle') }}
           </span>
           <Tag v-if="form">{{ form.version }}</Tag>
           <Tag
             v-if="form"
             :color="statusOption(form.isPublish)?.color ?? 'default'"
           >
-            {{ statusOption(form.isPublish)?.label ?? form.isPublish }}
+            {{ statusLabel(form.isPublish) }}
           </Tag>
         </Space>
         <Space>
@@ -219,30 +312,32 @@ onMounted(load);
             v-if="hasAccessByCodes(['workflow:form:copy'])"
             @click="copyVersion"
           >
-            复制新版本
+            {{ $t('pages.workflow.form.copyNewVersion') }}
           </Button>
           <Button
             v-if="isDraft && hasAccessByCodes(['workflow:form:edit'])"
             type="primary"
             @click="openDesign(false)"
           >
-            编辑表单
+            {{ $t('pages.workflow.form.editTitle') }}
           </Button>
-          <Button v-else @click="openDesign(true)">查看设计</Button>
+          <Button v-else @click="openDesign(true)">
+            {{ $t('pages.workflow.form.view') }}
+          </Button>
         </Space>
       </div>
     </Card>
 
     <Card class="min-h-0 flex-1 overflow-auto" size="small" :loading="loading">
       <Tabs v-model:active-key="activeTab">
-        <TabPane key="basic" tab="基本信息">
+        <TabPane key="basic" :tab="$t('pages.workflow.form.basicInfo')">
           <Descriptions :column="2" bordered :items="basicItems" size="small" />
         </TabPane>
 
-        <TabPane key="fields" tab="字段清单">
+        <TabPane key="fields" :tab="$t('pages.workflow.form.fieldList')">
           <Alert
             v-if="fields.length === 0"
-            message="该表单暂无字段（业务表单或尚未设计内容）"
+            :message="$t('pages.workflow.form.noFields')"
             type="info"
             show-icon
           />
@@ -256,7 +351,7 @@ onMounted(load);
           />
         </TabPane>
 
-        <TabPane key="references" tab="引用">
+        <TabPane key="references" :tab="$t('pages.workflow.form.references')">
           <Descriptions
             :column="3"
             bordered
@@ -264,17 +359,21 @@ onMounted(load);
             :items="[
               {
                 key: 'published',
-                label: '被发布定义引用',
-                content: references?.hasPublishedReference ? '是' : '否',
+                label: $t('pages.workflow.form.publishedReference'),
+                content: references?.hasPublishedReference
+                  ? $t('pages.workflow.form.yes')
+                  : $t('pages.workflow.form.no'),
               },
               {
                 key: 'instance',
-                label: '已有实例',
-                content: references?.hasInstanceReference ? '是' : '否',
+                label: $t('pages.workflow.form.instanceReference'),
+                content: references?.hasInstanceReference
+                  ? $t('pages.workflow.form.yes')
+                  : $t('pages.workflow.form.no'),
               },
               {
                 key: 'count',
-                label: '引用实例数',
+                label: $t('pages.workflow.form.referenceCount'),
                 content: String(references?.instanceCount ?? 0),
               },
             ]"
@@ -295,14 +394,14 @@ onMounted(load);
                 {{
                   record.nodeCodes?.length
                     ? record.nodeCodes.join('/')
-                    : '定义级'
+                    : $t('pages.workflow.form.definitionLevel')
                 }}
               </span>
             </template>
           </Table>
         </TabPane>
 
-        <TabPane key="versions" tab="版本历史">
+        <TabPane key="versions" :tab="$t('pages.workflow.form.versionHistory')">
           <Table
             :columns="versionColumns"
             :data-source="versions"
@@ -315,7 +414,7 @@ onMounted(load);
                 v-if="column.key === 'isPublish'"
                 :color="statusOption(record.isPublish)?.color ?? 'default'"
               >
-                {{ statusOption(record.isPublish)?.label ?? record.isPublish }}
+                {{ statusLabel(record.isPublish) }}
               </Tag>
               <span v-else-if="column.key === 'publishedAt'">
                 {{ formatDateTime(record.publishedAt) || '-' }}
@@ -327,20 +426,27 @@ onMounted(load);
           </Table>
         </TabPane>
 
-        <TabPane key="preview" tab="预览与试填">
+        <TabPane key="preview" :tab="$t('pages.workflow.form.previewFill')">
           <template v-if="isInternal">
             <Alert
               class="mb-3"
-              message="试填仅在本地演示渲染效果，不会保存任何数据"
+              :message="$t('pages.workflow.form.previewHint')"
               type="info"
               show-icon
             />
             <FormRender v-if="form?.formContent" :content="form.formContent" />
-            <Empty v-else description="该表单尚未设计内容" />
+            <Empty
+              v-else
+              :description="$t('pages.workflow.form.noDesignContent')"
+            />
           </template>
           <Alert
             v-else
-            :message="`业务表单由业务页面承载（路由：${form?.formPath || '-'}），不支持在线预览`"
+            :message="
+              $t('pages.workflow.form.externalPreviewHint', {
+                path: form?.formPath || '-',
+              })
+            "
             type="warning"
             show-icon
           />

@@ -15,6 +15,7 @@ import {
 import { documentStatusTag, errorMessage } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, message, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -23,6 +24,10 @@ import permissionModal from './permission-modal.vue';
 import PermissionSearch from './permission-search.vue';
 
 defineOptions({ name: 'DocumentPermission' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canSet = hasAccessByCodes(['document:permission:set']);
@@ -74,6 +79,17 @@ const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
 const tableRef = useTemplateRef<VxeGridInstance<DocumentItem>>('tableRef');
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
+const documentStatusKeys: Record<string, string> = {
+  Archived: 'pages.document.permission.statusArchived',
+  Draft: 'pages.document.permission.statusDraft',
+  Published: 'pages.document.permission.statusPublished',
+};
+
+function documentStatusLabel(status: string) {
+  const key = documentStatusKeys[status];
+  return key ? t(key) : documentStatusTag(status).label;
+}
+
 const [PermissionModal, permissionModalApi] = useVbenModal({
   connectedComponent: permissionModal,
 });
@@ -82,7 +98,9 @@ async function loadCategories() {
   try {
     await loadCategoryTree();
   } catch (caught) {
-    message.error(errorMessage(caught, '分类加载失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.permission.categoryLoadFailed')),
+    );
   }
 }
 
@@ -126,7 +144,9 @@ onMounted(() => {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">文档权限</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.document.permission.title') }}
+              </div>
             </template>
             <template #name="{ row }">
               <div class="font-medium">{{ row.name }}</div>
@@ -137,7 +157,7 @@ onMounted(() => {
             </template>
             <template #status="{ row }">
               <Tag :color="documentStatusTag(row.status).color">
-                {{ documentStatusTag(row.status).label }}
+                {{ documentStatusLabel(row.status) }}
               </Tag>
             </template>
             <template #updateTime="{ row }">
@@ -150,9 +170,11 @@ onMounted(() => {
                 type="link"
                 @click="handleSet(row)"
               >
-                设置权限
+                {{ $t('pages.document.permission.setPermission') }}
               </Button>
-              <span v-else class="text-muted-foreground text-xs">无权限</span>
+              <span v-else class="text-muted-foreground text-xs">
+                {{ $t('pages.document.permission.noPermission') }}
+              </span>
             </template>
             <template #loading>
               <Spin :spinning="true" size="large" />

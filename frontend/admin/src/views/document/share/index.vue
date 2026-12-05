@@ -29,6 +29,7 @@ import {
 } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   Checkbox,
@@ -46,6 +47,10 @@ import { columns } from './data';
 import ShareSearch from './share-search.vue';
 
 defineOptions({ name: 'DocumentShare' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canCancel = hasAccessByCodes(['document:share:cancel']);
@@ -113,11 +118,25 @@ function shareState(record: DocumentShare) {
   return getShareState(record, now.value);
 }
 
+const shareStatusKeys: Record<string, string> = {
+  Active: 'pages.document.share.statusActive',
+  Cancelled: 'pages.document.share.statusCancelled',
+  Expired: 'pages.document.share.statusExpired',
+  LimitReached: 'pages.document.share.statusLimitReached',
+};
+
+function shareStatusLabel(state: ComputedDocumentShareStatus) {
+  const key = shareStatusKeys[state];
+  return key ? t(key) : shareStatusMeta[state].label;
+}
+
 async function loadCategories() {
   try {
     await loadCategoryTree();
   } catch (caught) {
-    message.error(errorMessage(caught, '分类加载失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.share.categoryLoadFailed')),
+    );
   }
 }
 
@@ -132,29 +151,31 @@ function handleSearchReset() {
 async function handleCopyLink(record: DocumentShare) {
   try {
     await navigator.clipboard.writeText(buildShareUrl(record.shareCode));
-    message.success('分享链接已复制');
+    message.success(t('pages.document.share.copyLinkSuccess'));
   } catch (caught) {
-    message.error(errorMessage(caught, '复制分享链接失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.share.copyLinkFailed')),
+    );
   }
 }
 
 async function handleCancel(record: DocumentShare) {
   try {
     await documentShareCancel(record.id, record.version);
-    message.success('分享已取消');
+    message.success(t('pages.document.share.cancelSuccess'));
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '取消分享失败'));
+    message.error(errorMessage(caught, t('pages.document.share.cancelFailed')));
   }
 }
 
 async function handleRemove(record: DocumentShare) {
   try {
     await documentShareRemove(record.id);
-    message.success('分享记录已删除');
+    message.success(t('pages.document.share.removeSuccess'));
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '删除分享失败'));
+    message.error(errorMessage(caught, t('pages.document.share.removeFailed')));
   }
 }
 
@@ -182,12 +203,14 @@ async function submitRenew() {
     await query();
     Modal.success({
       content: renewRegenerate.value
-        ? `已重新生成分享码，新链接：${link}`
-        : `分享已续期 ${renewDays.value} 天。`,
-      title: renewRegenerate.value ? '分享码已更新' : '续期成功',
+        ? t('pages.document.share.renewRegenerated', { link })
+        : t('pages.document.share.renewSucceeded', { days: renewDays.value }),
+      title: renewRegenerate.value
+        ? t('pages.document.share.renewTitleRegenerated')
+        : t('pages.document.share.renewTitleSuccess'),
     });
   } catch (caught) {
-    message.error(errorMessage(caught, '分享续期失败'));
+    message.error(errorMessage(caught, t('pages.document.share.renewFailed')));
   } finally {
     renewing.value = false;
   }
@@ -229,12 +252,18 @@ onBeforeUnmount(() => {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">分享记录</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.document.share.listTitle') }}
+              </div>
             </template>
             <template #documentName="{ row }">
               <div class="font-medium">{{ row.documentName }}</div>
               <div class="text-muted-foreground text-xs">
-                创建于 {{ formatTime(row.createTime) }}
+                {{
+                  $t('pages.document.share.createdLabel', {
+                    time: formatTime(row.createTime),
+                  })
+                }}
               </div>
             </template>
             <template #createByName="{ row }">
@@ -245,12 +274,16 @@ onBeforeUnmount(() => {
             </template>
             <template #link="{ row }">
               <Button size="small" type="link" @click="handleCopyLink(row)">
-                复制链接
+                {{ $t('pages.document.share.copyLink') }}
               </Button>
             </template>
             <template #password="{ row }">
               <Tag :color="row.hasPassword ? 'orange' : 'default'">
-                {{ row.hasPassword ? '已设置' : '无' }}
+                {{
+                  row.hasPassword
+                    ? $t('pages.document.share.passwordSet')
+                    : $t('pages.document.share.passwordNone')
+                }}
               </Tag>
             </template>
             <template #visitCount="{ row }">
@@ -262,7 +295,7 @@ onBeforeUnmount(() => {
             </template>
             <template #status="{ row }">
               <Tag :color="shareStatusMeta[shareState(row)].color">
-                {{ shareStatusMeta[shareState(row)].label }}
+                {{ shareStatusLabel(shareState(row)) }}
               </Tag>
             </template>
             <template #action="{ row }">
@@ -273,21 +306,25 @@ onBeforeUnmount(() => {
                   type="link"
                   @click="openRenew(row)"
                 >
-                  续期
+                  {{ $t('pages.document.share.renew') }}
                 </Button>
                 <Popconfirm
                   v-if="canCancel && shareState(row) === 'Active'"
-                  title="取消后匿名链接将立即失效，确认继续？"
+                  :title="$t('pages.document.share.cancelConfirm')"
                   @confirm="handleCancel(row)"
                 >
-                  <Button size="small" type="link">取消</Button>
+                  <Button size="small" type="link">
+                    {{ $t('pages.common.cancel') }}
+                  </Button>
                 </Popconfirm>
                 <Popconfirm
                   v-if="canRemove"
-                  title="确认删除该分享记录？"
+                  :title="$t('pages.document.share.removeConfirm')"
                   @confirm="handleRemove(row)"
                 >
-                  <Button danger size="small" type="link">删除</Button>
+                  <Button danger size="small" type="link">
+                    {{ $t('pages.common.delete') }}
+                  </Button>
                 </Popconfirm>
               </Space>
             </template>
@@ -302,13 +339,15 @@ onBeforeUnmount(() => {
     <Modal
       v-model:open="renewOpen"
       :confirm-loading="renewing"
-      ok-text="保存"
-      title="分享续期"
+      :ok-text="$t('pages.document.share.save')"
+      :title="$t('pages.document.share.renewModalTitle')"
       @ok="submitRenew"
     >
       <div class="space-y-4">
         <div>
-          <div class="mb-1 text-sm">续期天数</div>
+          <div class="mb-1 text-sm">
+            {{ $t('pages.document.share.renewDays') }}
+          </div>
           <InputNumber
             v-model:value="renewDays"
             :max="365"
@@ -317,7 +356,7 @@ onBeforeUnmount(() => {
           />
         </div>
         <Checkbox v-model:checked="renewRegenerate">
-          同时重新生成分享码（旧链接立即失效）
+          {{ $t('pages.document.share.renewRegenerateLabel') }}
         </Checkbox>
       </div>
     </Modal>

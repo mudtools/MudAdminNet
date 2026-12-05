@@ -9,6 +9,7 @@ import { useVbenModal, VbenAvatar } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import DeptTree from '@/views/system/user/dept-tree.vue';
 import { CloseOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Empty, Input, Popconfirm, Select, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -32,7 +33,7 @@ const props = withDefaults(
   {
     allowUserIds: '',
     mode: 'multiple',
-    modalTitle: '选择人员',
+    modalTitle: '',
   },
 );
 
@@ -47,9 +48,19 @@ const emit = defineEmits<{
   finish: [User[]];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const statusOptions = [
-  { label: '正常', value: '0' },
-  { label: '停用', value: '1' },
+  {
+    label: t('pages.workflow.components.userSelectModal.statusNormal'),
+    value: '0',
+  },
+  {
+    label: t('pages.workflow.components.userSelectModal.statusDisabled'),
+    value: '1',
+  },
 ];
 
 /**
@@ -69,7 +80,9 @@ const status = ref<string | undefined>('0');
 let confirmed = false;
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: props.modalTitle,
+  title:
+    props.modalTitle ||
+    t('pages.workflow.components.userSelectModal.defaultTitle'),
   width: 'min(1120px, 94vw)',
   fullscreenButton: false,
   onOpenChange(isOpen) {
@@ -106,7 +119,7 @@ const gridOptions = withDefaultVxeGridOptions<User>({
     },
     {
       field: 'userName',
-      title: '用户',
+      title: t('pages.workflow.components.userSelectModal.userColumn'),
       align: 'left',
       headerAlign: 'left',
       minWidth: 200,
@@ -322,7 +335,9 @@ function handleReset() {
 
 function handleSubmit() {
   if (props.mode === 'single' && selectedUsers.value.length === 0) {
-    window.message.warning('请选择一位人员');
+    window.message.warning(
+      t('pages.workflow.components.userSelectModal.selectOneRequired'),
+    );
     return;
   }
   confirmed = true;
@@ -347,7 +362,9 @@ function handleSubmit() {
             v-model:value="keyword"
             allow-clear
             class="min-w-0 flex-1"
-            placeholder="账号 / 昵称 / 手机号 / 邮箱"
+            :placeholder="
+              $t('pages.workflow.components.userSelectModal.keywordPlaceholder')
+            "
             @press-enter="reload"
           />
           <Select
@@ -355,10 +372,14 @@ function handleSubmit() {
             :options="statusOptions"
             allow-clear
             class="w-[112px] shrink-0"
-            placeholder="全部状态"
+            :placeholder="
+              $t('pages.workflow.components.userSelectModal.allStatus')
+            "
           />
-          <Button type="primary" @click="reload">查询</Button>
-          <Button @click="handleReset">重置</Button>
+          <Button type="primary" @click="reload">
+            {{ $t('pages.workflow.components.common.query') }}
+          </Button>
+          <Button @click="handleReset">{{ $t('pages.common.reset') }}</Button>
         </div>
         <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid
@@ -383,7 +404,11 @@ function handleSubmit() {
                       :bordered="false"
                       color="error"
                     >
-                      停用
+                      {{
+                        $t(
+                          'pages.workflow.components.userSelectModal.statusDisabled',
+                        )
+                      }}
                     </Tag>
                   </div>
                   <div class="w-full truncate opacity-50">
@@ -398,7 +423,9 @@ function handleSubmit() {
             <template #empty>
               <Empty
                 :image="Empty.PRESENTED_IMAGE_SIMPLE"
-                description="暂无符合条件的人员"
+                :description="
+                  $t('pages.workflow.components.userSelectModal.noMatchedUsers')
+                "
               />
             </template>
           </VxeGrid>
@@ -408,17 +435,25 @@ function handleSubmit() {
       <div class="user-select__selected">
         <div class="user-select__selected-header">
           <div class="flex items-center gap-1.5 text-sm font-medium">
-            <span>已选人员</span>
+            <span>
+              {{
+                $t('pages.workflow.components.userSelectModal.selectedUsers')
+              }}
+            </span>
             <span class="user-select__count">{{ selectedUsers.length }}</span>
           </div>
           <Popconfirm
             v-if="selectedUsers.length > 0"
-            title="确定清空已选人员吗？"
-            ok-text="清空"
-            cancel-text="取消"
+            :title="
+              $t('pages.workflow.components.userSelectModal.clearConfirm')
+            "
+            :ok-text="$t('pages.common.clear')"
+            :cancel-text="$t('pages.common.cancel')"
             @confirm="handleClear"
           >
-            <Button type="link" size="small" danger>清空</Button>
+            <Button type="link" size="small" danger>
+              {{ $t('pages.common.clear') }}
+            </Button>
           </Popconfirm>
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto p-2">
@@ -443,7 +478,7 @@ function handleSubmit() {
               <Button
                 :icon="h(CloseOutlined)"
                 size="small"
-                title="移除"
+                :title="$t('pages.workflow.components.userSelectModal.remove')"
                 type="text"
                 @click="handleRemove(user)"
               />
@@ -453,7 +488,9 @@ function handleSubmit() {
             v-else
             :image="Empty.PRESENTED_IMAGE_SIMPLE"
             class="mt-16"
-            description="暂未选择人员"
+            :description="
+              $t('pages.workflow.components.userSelectModal.noSelectedUsers')
+            "
           />
         </div>
       </div>

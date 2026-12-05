@@ -5,29 +5,29 @@ import { dateCell } from '@mud/foundation';
 export const columns: VxeGridProps['columns'] = [
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 70,
     align: 'left',
   },
   {
     field: 'categoryName',
-    title: '分类名称',
+    title: 'pages.workflow.category.name',
     treeNode: true,
   },
   {
     field: 'orderNum',
-    title: '排序',
+    title: 'pages.common.order',
   },
   {
     field: 'createTime',
-    title: '创建时间',
+    title: 'pages.common.createTime',
     formatter: dateCell,
   },
   {
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },

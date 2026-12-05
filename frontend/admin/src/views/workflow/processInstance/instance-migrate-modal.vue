@@ -16,9 +16,14 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 interface FormData {
   instanceId?: string;
@@ -42,12 +47,17 @@ const migrateInfo = ref<FlowMigrateInfo>();
 let loadRequestSeq = 0;
 
 const formRules = ref<AntdFormRules<FormData>>({
-  targetDefinitionId: [{ message: '请选择目标版本', required: true }],
+  targetDefinitionId: [
+    {
+      message: t('pages.workflow.processInstance.selectTargetVersion'),
+      required: true,
+    },
+  ],
 });
 
 const versionOptions = computed(() =>
   (migrateInfo.value?.versions ?? []).map((item) => ({
-    label: `版本 ${item.version ?? item.definitionId}${item.flowName ? ` · ${item.flowName}` : ''}`,
+    label: `${t('pages.workflow.processInstance.versionLabel')} ${item.version ?? item.definitionId}${item.flowName ? ` · ${item.flowName}` : ''}`,
     value: item.definitionId,
   })),
 );
@@ -83,7 +93,7 @@ watch(selectedVersion, (version) => {
 });
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: '迁移流程版本',
+  title: t('pages.workflow.processInstance.migrateTitle'),
   fullscreenButton: false,
   onConfirm: handleSubmit,
   onCancel: handleCancel,
@@ -129,7 +139,9 @@ async function handleSubmit() {
     if (
       pendingNodes.some((node) => !formData.value.nodeMapping[node.nodeCode])
     ) {
-      window.message.warning('请为每个待办节点选择目标节点');
+      window.message.warning(
+        t('pages.workflow.processInstance.selectNodeForEach'),
+      );
       return;
     }
     const data: FlowMigrateReqData = {
@@ -153,14 +165,16 @@ async function handleSubmit() {
   <BasicModal>
     <Form layout="vertical" ref="formInstance" :model="formData">
       <FormItem
-        label="目标版本（同一流程编码的已发布版本）"
+        :label="$t('pages.workflow.processInstance.targetVersionLabel')"
         name="targetDefinitionId"
         :rules="formRules.targetDefinitionId"
       >
         <Select
           class="w-full"
           :options="versionOptions"
-          placeholder="请选择目标版本"
+          :placeholder="
+            $t('pages.workflow.processInstance.targetVersionPlaceholder')
+          "
           v-model:value="formData.targetDefinitionId"
         />
       </FormItem>
@@ -168,18 +182,27 @@ async function handleSubmit() {
         <FormItem
           v-for="node in migrateInfo?.nodes ?? []"
           :key="node.nodeCode"
-          :label="`待办节点【${node.nodeName ?? node.nodeCode}】迁移到`"
+          :label="
+            $t('pages.workflow.processInstance.nodeMappingLabel', {
+              name: node.nodeName ?? node.nodeCode,
+            })
+          "
           :name="['nodeMapping', node.nodeCode]"
         >
           <Select
             class="w-full"
             :options="targetNodeOptions()"
-            placeholder="请选择目标节点"
+            :placeholder="
+              $t('pages.workflow.processInstance.targetNodePlaceholder')
+            "
             v-model:value="formData.nodeMapping[node.nodeCode]"
           />
         </FormItem>
       </template>
-      <FormItem label="迁移说明" name="message">
+      <FormItem
+        :label="$t('pages.workflow.processInstance.migrateMessage')"
+        name="message"
+      >
         <TextArea class="w-full" v-model:value="formData.message" />
       </FormItem>
     </Form>

@@ -12,11 +12,16 @@ import { useVbenModal } from '@/components';
 import { downloadFileFromBlob } from '@/utils/download';
 import { errorMessage, formatFileSize } from '@/views/document/shared';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Card, Input, message, Spin } from 'antdv-next';
 
 import sharePreviewModal from './share-preview-modal.vue';
 
 defineOptions({ name: 'DocumentPublicShare' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const route = useRoute();
 const code = computed(() => String(route.params.code || '').trim());
@@ -38,7 +43,7 @@ const needPassword = computed(
 
 async function resolveShare() {
   if (!code.value) {
-    error.value = '分享码无效';
+    error.value = t('pages.document.publicShare.invalidCode');
     return;
   }
   resolving.value = true;
@@ -50,7 +55,10 @@ async function resolveShare() {
       password: password.value.trim() || null,
     });
   } catch (caught) {
-    error.value = errorMessage(caught, '分享不存在或已失效');
+    error.value = errorMessage(
+      caught,
+      t('pages.document.publicShare.resolveFailed'),
+    );
   } finally {
     resolving.value = false;
   }
@@ -69,7 +77,9 @@ async function handleDownload() {
     });
     downloadFileFromBlob({ fileName: share.value.fileName, source: blob });
   } catch (caught) {
-    message.error(errorMessage(caught, '分享内容下载失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.publicShare.downloadFailed')),
+    );
   } finally {
     downloading.value = false;
   }
@@ -112,9 +122,11 @@ onBeforeUnmount(() => {
     <div class="mx-auto w-full max-w-3xl">
       <Card class="mx-auto max-w-xl">
         <div class="mb-5 text-center">
-          <div class="text-xl font-semibold">文档分享</div>
+          <div class="text-xl font-semibold">
+            {{ $t('pages.document.publicShare.title') }}
+          </div>
           <div class="text-muted-foreground mt-1 text-xs">
-            分享码仅用于访问校验，提取码不会出现在链接中。
+            {{ $t('pages.document.publicShare.hint') }}
           </div>
         </div>
 
@@ -136,19 +148,23 @@ onBeforeUnmount(() => {
                 v-if="share?.requiresPassword"
                 class="text-muted-foreground mb-1 text-xs"
               >
-                该分享已设置提取码，请输入后打开。
+                {{ $t('pages.document.publicShare.passwordRequiredHint') }}
               </div>
-              <div class="mb-1 text-sm">提取码</div>
+              <div class="mb-1 text-sm">
+                {{ $t('pages.document.publicShare.accessCode') }}
+              </div>
               <Input
                 v-model:value="password"
                 :maxlength="50"
                 autocomplete="off"
-                placeholder="分享人未设置提取码时可留空"
+                :placeholder="
+                  $t('pages.document.publicShare.passwordPlaceholder')
+                "
                 type="password"
               />
             </div>
             <Button :loading="resolving" html-type="submit" type="primary">
-              打开分享
+              {{ $t('pages.document.publicShare.openShare') }}
             </Button>
           </form>
 
@@ -158,16 +174,25 @@ onBeforeUnmount(() => {
               <div class="text-muted-foreground mt-1 text-xs">
                 {{ formatFileSize(share.fileSize) }}
                 <span v-if="share.expireTime">
-                  · 有效期至 {{ formatDateTime(share.expireTime) }}
+                  ·
+                  {{
+                    $t('pages.document.publicShare.expireLabel', {
+                      time: formatDateTime(share.expireTime),
+                    })
+                  }}
                 </span>
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
-              <Button type="primary" @click="openPreview">在线预览</Button>
-              <Button :loading="downloading" @click="handleDownload">
-                下载文件
+              <Button type="primary" @click="openPreview">
+                {{ $t('pages.document.publicShare.previewOnline') }}
               </Button>
-              <Button @click="resetShare">重新校验</Button>
+              <Button :loading="downloading" @click="handleDownload">
+                {{ $t('pages.document.publicShare.downloadFile') }}
+              </Button>
+              <Button @click="resetShare">
+                {{ $t('pages.document.publicShare.revalidate') }}
+              </Button>
             </div>
           </div>
         </Spin>

@@ -16,6 +16,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { $t } from '@/locales';
 import { DeleteOutlined, PlusOutlined, SyncOutlined } from '@antdv-next/icons';
 import { YesNo } from '@mud/foundation';
 import { Popconfirm, Space, Spin } from 'antdv-next';
@@ -106,9 +107,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: SysConfig) => row.configId);
   window.modal.confirm({
-    title: '提示',
+    title: $t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: $t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await configRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -179,15 +180,17 @@ function syncCheckedRows() {
               </a-button>
               <ExportButton
                 :api="configExport"
-                file-name="参数数据"
+                :file-name="$t('pages.system.config.exportFileName')"
                 :permission="['system:config:export']"
                 :params="buildExportParams"
               />
               <Popconfirm
-                title="确认刷新参数缓存？"
+                :title="$t('pages.system.config.refreshCacheConfirm')"
                 @confirm="handleRefreshCache"
               >
-                <a-button :icon="h(SyncOutlined)"> 刷新缓存 </a-button>
+                <a-button :icon="h(SyncOutlined)">
+                  {{ $t('pages.system.config.refreshCache') }}
+                </a-button>
               </Popconfirm>
               <a-button
                 v-access:code="['system:config:remove']"
@@ -212,7 +215,9 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">参数列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.config.list') }}
+              </div>
             </template>
 
             <template #action="{ row }">
@@ -225,7 +230,7 @@ function syncCheckedRows() {
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

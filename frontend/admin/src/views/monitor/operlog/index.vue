@@ -21,12 +21,17 @@ import {
 import { $t } from '@/locales';
 import { confirmDeleteModal } from '@/utils/modal';
 import { ClearOutlined, DeleteOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
 import operationPreviewDrawer from './operation-preview-drawer.vue';
 import OperlogSearchForm from './operlog-search.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof OperlogSearchForm>>();
 
@@ -129,9 +134,9 @@ async function handleDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: OperationLog) => row.operId);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条操作日志吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await operLogDelete(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -195,7 +200,7 @@ function syncCheckedRows() {
               </a-button>
               <ExportButton
                 :api="operLogExport"
-                file-name="操作日志"
+                :file-name="$t('pages.monitor.operlog.exportName')"
                 :permission="['monitor:operlog:export']"
                 :params="buildExportParams"
               />
@@ -220,7 +225,9 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">操作日志列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.monitor.operlog.list') }}
+              </div>
             </template>
             <template #action="{ row }">
               <action-button

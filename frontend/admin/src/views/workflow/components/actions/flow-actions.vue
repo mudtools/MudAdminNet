@@ -37,6 +37,7 @@ import {
   UserOutlined,
 } from '@antdv-next/icons';
 import { cn } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Dropdown, Space } from 'antdv-next';
 
 import { approvalModal, approvalRejectionModal, flowInterfereModal } from '..';
@@ -66,6 +67,10 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   reload: [];
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 /**
  * 拿回/催办/改派/流程干预在后端均要求 workflow:task:edit，
@@ -114,13 +119,14 @@ const reductionUserIds = computed(() =>
 
 async function handleCancel() {
   window.modal.confirm({
-    title: '提示',
-    content: '确定要撤销该申请吗？',
+    title: t('pages.common.tip'),
+    content: t('pages.workflow.components.flowActions.cancelConfirm'),
     centered: true,
     okButtonProps: { danger: true },
     onOk: async () => {
       await cancelProcessApply({
         businessId: props.task!.businessId ?? '',
+        // i18n-ignore：提交后端的审批意见，属业务数据
         message: '申请人撤销流程！',
       });
       emit('reload');
@@ -161,17 +167,19 @@ async function handleCurrentUsers() {
   }
   const users = await currentTaskAllUser(taskId);
   window.modal.info({
-    title: '当前办理人',
+    title: t('pages.workflow.components.flowActions.currentAssignees'),
     content: users.length
-      ? users.map((user) => user.nickName || String(user.userId)).join('、')
-      : '当前任务没有办理人',
+      ? users
+          .map((user) => user.nickName || String(user.userId))
+          .join(t('pages.workflow.components.flowActions.nameSeparator'))
+      : t('pages.workflow.components.flowActions.noAssignee'),
   });
 }
 
 function handleRemove() {
   window.modal.confirm({
-    title: '提示',
-    content: '确定删除该申请吗？',
+    title: t('pages.common.tip'),
+    content: t('pages.workflow.components.flowActions.removeConfirm'),
     centered: true,
     okButtonProps: { danger: true },
     onOk: async () => {
@@ -191,19 +199,25 @@ function handleUrge(taskIds: (number | string | undefined)[]) {
     .filter((id): id is number | string => id !== undefined && id !== '')
     .map((id) => String(id));
   if (taskIdList.length === 0) {
-    window.message.warning('当前没有待办任务可催办');
+    window.message.warning(
+      t('pages.workflow.components.flowActions.noUrgeTask'),
+    );
     return;
   }
   approveWithReasonModal({
-    title: '催办',
-    description: `将向 ${taskIdList.length} 个待办节点发送站内信提醒，可填写催办说明`,
+    title: t('pages.workflow.components.flowActions.urge'),
+    description: t('pages.workflow.components.flowActions.urgeDescription', {
+      count: taskIdList.length,
+    }),
     okDanger: false,
     onOk: async (reason) => {
       const count = await urgeTask({
         taskIdList,
         message: reason || undefined,
       });
-      window.message.success(`已通知 ${count} 人`);
+      window.message.success(
+        t('pages.workflow.components.flowActions.urgeSuccess', { count }),
+      );
       emit('reload');
     },
   });
@@ -215,10 +229,11 @@ function handleUrge(taskIds: (number | string | undefined)[]) {
  */
 function handleTakeBack() {
   window.modal.confirm({
-    title: '提示',
-    content: '确认撤回该审批？撤回后该任务会重新回到你的待办。',
+    title: t('pages.common.tip'),
+    content: t('pages.workflow.components.flowActions.takeBackConfirm'),
     centered: true,
     onOk: async () => {
+      // i18n-ignore：提交后端的审批意见，属业务数据
       await takeBack({ hisTaskId: props.task!.id, message: '审批人撤回' });
       emit('reload');
     },
@@ -245,8 +260,8 @@ function handleRejection() {
  */
 function handleTermination() {
   approveWithReasonModal({
-    title: '审批终止',
-    description: '确定终止当前审批流程吗？',
+    title: t('pages.workflow.components.flowActions.terminate'),
+    description: t('pages.workflow.components.common.terminateConfirm'),
     onOk: async (reason) => {
       await terminationTask({ taskId: props.task!.id, comment: reason });
       emit('reload');
@@ -285,8 +300,10 @@ function handleDelegation(userList: User[]) {
   if (userList.length === 0) return;
   const current = userList[0];
   approveWithReasonModal({
-    title: '委托',
-    description: `确定委托给[${current?.nickName}]吗?`,
+    title: t('pages.workflow.components.flowActions.delegate'),
+    description: t('pages.workflow.components.flowActions.delegateConfirm', {
+      name: current?.nickName,
+    }),
     onOk: async (reason) => {
       await taskOperation(
         { taskId: props.task!.id, userId: current!.userId, message: reason },
@@ -307,8 +324,10 @@ function handleTransfer(userList: User[]) {
   if (userList.length === 0) return;
   const current = userList[0];
   approveWithReasonModal({
-    title: '转办',
-    description: `确定转办给[${current?.nickName}]吗?`,
+    title: t('pages.workflow.components.flowActions.transfer'),
+    description: t('pages.workflow.components.flowActions.transferConfirm', {
+      name: current?.nickName,
+    }),
     onOk: async (reason) => {
       await taskOperation(
         { taskId: props.task!.id, userId: current!.userId, message: reason },
@@ -326,8 +345,8 @@ function handleAddSignature(userList: User[]) {
   if (userList.length === 0) return;
   const userIds = userList.map((user) => user.userId);
   window.modal.confirm({
-    title: '提示',
-    content: '确认加签吗?',
+    title: t('pages.common.tip'),
+    content: t('pages.workflow.components.common.addSignConfirm'),
     centered: true,
     onOk: async () => {
       await taskOperation({ taskId: props.task!.id, userIds }, 'addSignature');
@@ -343,8 +362,8 @@ function handleReductionSignature(userList: User[]) {
   if (userList.length === 0) return;
   const userIds = userList.map((user) => user.userId);
   window.modal.confirm({
-    title: '提示',
-    content: '确认减签吗?',
+    title: t('pages.common.tip'),
+    content: t('pages.workflow.components.common.reduceSignConfirm'),
     centered: true,
     onOk: async () => {
       await taskOperation(
@@ -374,8 +393,10 @@ function handleUpdateAssignee(userList: User[]) {
   const current = userList[0];
   if (!current) return;
   window.modal.confirm({
-    title: '修改办理人',
-    content: `确定修改办理人为${current?.nickName}吗?`,
+    title: t('pages.workflow.components.flowActions.updateAssignee'),
+    content: t('pages.workflow.components.flowActions.updateAssigneeConfirm', {
+      name: current?.nickName,
+    }),
     centered: true,
     onOk: async () => {
       await updateAssignee([props.task!.id], current.userId);
@@ -390,8 +411,8 @@ function handleUpdateAssignee(userList: User[]) {
  */
 function handleClaim() {
   window.modal.confirm({
-    title: '认领任务',
-    content: '认领后该待办将由你办理，确定认领吗？',
+    title: t('pages.workflow.components.flowActions.claim'),
+    content: t('pages.workflow.components.flowActions.claimConfirm'),
     centered: true,
     onOk: async () => {
       await claimTask(props.task!.id);
@@ -416,28 +437,28 @@ const items = computed(() => {
   if (buttonPermissions?.trust) {
     list.push({
       key: 'trust',
-      label: '委托',
+      label: t('pages.workflow.components.common.delegate'),
       icon: h(UserOutlined),
     });
   }
   if (buttonPermissions?.transfer) {
     list.push({
       key: 'transfer',
-      label: '转办',
+      label: t('pages.workflow.components.common.transfer'),
       icon: h(RollbackOutlined),
     });
   }
   if (showMultiActions.value && buttonPermissions?.addSign) {
     list.push({
       key: 'addSign',
-      label: '加签',
+      label: t('pages.workflow.components.common.addSign'),
       icon: h(UsergroupAddOutlined),
     });
   }
   if (showMultiActions.value && buttonPermissions?.subSign) {
     list.push({
       key: 'subSign',
-      label: '减签',
+      label: t('pages.workflow.components.common.reduceSign'),
       icon: h(UsergroupDeleteOutlined),
     });
   }
@@ -487,7 +508,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           :icon="h(RollbackOutlined)"
           @click="handleCancel"
         >
-          撤销申请
+          {{ $t('pages.workflow.components.flowActions.cancelApplication') }}
         </a-button>
         <a-button
           variant="outlined"
@@ -496,7 +517,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           :icon="h(EditOutlined)"
           @click="handleEdit"
         >
-          重新编辑
+          {{ $t('pages.workflow.components.flowActions.reEdit') }}
         </a-button>
         <a-button
           v-if="editableAndRemoveable && canRemoveInstance"
@@ -505,7 +526,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           :icon="h(EditOutlined)"
           @click="handleRemove"
         >
-          删除
+          {{ $t('pages.common.delete') }}
         </a-button>
         <a-button
           v-if="urgeable && canEditTask"
@@ -518,7 +539,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
             )
           "
         >
-          催办
+          {{ $t('pages.workflow.components.flowActions.urge') }}
         </a-button>
       </Space>
       <Space v-if="type === 'finish' && canEditTask">
@@ -528,7 +549,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           :icon="h(RollbackOutlined)"
           @click="handleTakeBack"
         >
-          撤回审批
+          {{ $t('pages.workflow.components.flowActions.withdrawApproval') }}
         </a-button>
       </Space>
       <!-- 通过/驳回/终止与加签转办等后端均为 workflow:task:edit -->
@@ -540,7 +561,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           :icon="h(CheckOutlined)"
           @click="handleApproval"
         >
-          通过
+          {{ $t('pages.workflow.components.flowActions.approve') }}
         </a-button>
         <a-button
           v-if="buttonPermissions?.termination"
@@ -549,7 +570,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           :icon="h(ExclamationCircleOutlined)"
           @click="handleTermination"
         >
-          终止
+          {{ $t('pages.workflow.components.common.terminate') }}
         </a-button>
         <a-button
           v-if="buttonPermissions?.back"
@@ -558,7 +579,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           :icon="h(ArrowLeftOutlined)"
           @click="handleRejection"
         >
-          驳回
+          {{ $t('pages.workflow.components.flowActions.reject') }}
         </a-button>
         <Dropdown
           :get-popup-container="getPopupContainer"
@@ -567,48 +588,62 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           @menu-click="handleMenuClick"
         >
           <a-button v-if="showButtonOther" :icon="h(MenuOutlined)">
-            其他
+            {{ $t('pages.workflow.components.flowActions.other') }}
           </a-button>
         </Dropdown>
         <ApprovalModal @complete="$emit('reload')" />
         <RejectionModal @complete="$emit('reload')" />
         <DelegationModal
-          modal-title="选择委托人"
+          :modal-title="
+            $t('pages.workflow.components.flowActions.selectDelegate')
+          "
           mode="single"
           @finish="handleDelegation"
         />
         <TransferModal
-          modal-title="选择转办人"
+          :modal-title="
+            $t('pages.workflow.components.flowActions.selectTransfer')
+          "
           mode="single"
           @finish="handleTransfer"
         />
         <AddSignatureModal
-          modal-title="选择加签人员"
+          :modal-title="
+            $t('pages.workflow.components.flowActions.selectAddSign')
+          "
           mode="multiple"
           @finish="handleAddSignature"
         />
         <ReductionSignatureModal
           :allow-user-ids="reductionUserIds"
-          modal-title="选择减签人员"
+          :modal-title="
+            $t('pages.workflow.components.flowActions.selectReduceSign')
+          "
           mode="multiple"
           @finish="handleReductionSignature"
         />
       </Space>
       <Space v-if="type === 'admin' && canEditTask">
         <a-button v-if="claimable" type="primary" @click="handleClaim">
-          认领任务
+          {{ $t('pages.workflow.components.flowActions.claim') }}
         </a-button>
-        <a-button @click="handleFlowInterfere"> 流程干预 </a-button>
-        <a-button @click="handleCurrentUsers"> 当前办理人 </a-button>
+        <a-button @click="handleFlowInterfere">
+          {{ $t('pages.workflow.components.flowActions.flowInterfere') }}
+        </a-button>
+        <a-button @click="handleCurrentUsers">
+          {{ $t('pages.workflow.components.flowActions.currentAssignees') }}
+        </a-button>
         <a-button @click="() => updateAssigneeModalApi.open()">
-          修改办理人
+          {{ $t('pages.workflow.components.flowActions.updateAssignee') }}
         </a-button>
         <a-button :icon="h(BellOutlined)" @click="handleUrge([task?.id])">
-          催办
+          {{ $t('pages.workflow.components.flowActions.urge') }}
         </a-button>
         <FlowInterfereModal @complete="$emit('reload')" />
         <UpdateAssigneeModal
-          modal-title="修改办理人"
+          :modal-title="
+            $t('pages.workflow.components.flowActions.updateAssignee')
+          "
           mode="single"
           @finish="handleUpdateAssignee"
         />

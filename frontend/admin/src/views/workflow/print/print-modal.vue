@@ -24,12 +24,16 @@ import {
 import { FileUpload } from '@/components/upload';
 import { $t } from '@/locales';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { useI18n } from '@mud/ui/locales';
 import { useDebounceFn } from '@vueuse/core';
 import { Alert, Button, Form, FormItem, RadioGroup } from 'antdv-next';
 
 import { enabledOptions, engineAcceptMap, engineOptions } from './data';
 
 const emit = defineEmits<{ reload: [] }>();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 const isUpdate = ref(false);
 const title = computed(() => {
   return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
@@ -97,24 +101,35 @@ const uploadMaxSize = computed(
   () => engineAcceptMap[formData.value.engine ?? 'WORD']?.maxSize ?? 20,
 );
 
+const engineSelectOptions = computed(() =>
+  engineOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+const enabledRadioOptions = computed(() =>
+  enabledOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+
 const formRules = ref<AntdFormRules<FormData>>({
   name: [
     { required: true, message: $t('ui.formRules.required') },
-    { max: 100, message: '模板名称不能超过 100 字' },
+    { max: 100, message: t('pages.workflow.print.nameMax') },
   ],
   formId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
   formVersionId: [
     { required: true, message: $t('ui.formRules.selectRequired') },
   ],
   engine: [{ required: true, message: $t('ui.formRules.selectRequired') }],
-  templateOssId: [{ required: true, message: '请上传模板文件' }],
+  templateOssId: [
+    { required: true, message: t('pages.workflow.print.templateFileRequired') },
+  ],
 });
 
 function publishText(isPublish: number) {
   if (isPublish === 1) {
-    return '已发布';
+    return t('pages.workflow.print.publishPublished');
   }
-  return isPublish === 9 ? '已失效' : '未发布';
+  return isPublish === 9
+    ? t('pages.workflow.print.publishInvalid')
+    : t('pages.workflow.print.publishUnpublished');
 }
 
 /** 字段映射：占位符 → 数据路径（与后端 FlowPrintTemplateRules 同口径） */
@@ -199,7 +214,9 @@ const [BasicModal, modalApi] = useVbenModal({
     } catch (error) {
       if (currentOpen === openRequestSeq) {
         openError.value =
-          error instanceof Error ? error.message : '打印模板信息加载失败';
+          error instanceof Error
+            ? error.message
+            : t('pages.workflow.print.templateInfoLoadFailed');
       }
     } finally {
       await markInitialized();
@@ -224,7 +241,9 @@ async function loadForms(keyword?: string) {
   } catch (error) {
     if (current === formsRequestSeq) {
       formsError.value =
-        error instanceof Error ? error.message : '表单列表加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.print.formListLoadFailed');
     }
   } finally {
     if (current === formsRequestSeq) {
@@ -250,7 +269,9 @@ async function loadVersions(formId?: string) {
   } catch (error) {
     if (current === versionsRequestSeq) {
       versionsError.value =
-        error instanceof Error ? error.message : '表单版本加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.print.formVersionLoadFailed');
     }
   } finally {
     if (current === versionsRequestSeq) {
@@ -289,9 +310,7 @@ async function handleConfirm() {
     await formInstance.value?.validate();
     const mapping = normalizeMapping();
     if (mapping === null) {
-      window.message.error(
-        '字段映射必须是 JSON 对象：键和值都须为 1~128 位字母/数字/下划线/点/方括号',
-      );
+      window.message.error(t('pages.workflow.print.mappingInvalid'));
       return;
     }
     const source = formData.value;
@@ -314,7 +333,9 @@ async function handleConfirm() {
     await modalApi.close();
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : '打印模板保存失败，请稍后重试',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.print.saveFailed'),
     );
   } finally {
     modalApi.lock(false);
@@ -359,7 +380,9 @@ function handleClosed() {
         class="mb-4"
       >
         <template #action>
-          <Button size="small" @click="loadForms()">重试</Button>
+          <Button size="small" @click="loadForms()">
+            {{ $t('pages.workflow.print.retry') }}
+          </Button>
         </template>
       </Alert>
       <Alert
@@ -375,28 +398,40 @@ function handleClosed() {
             size="small"
             @click="loadVersions(formData.formId)"
           >
-            重试
+            {{ $t('pages.workflow.print.retry') }}
           </Button>
         </template>
       </Alert>
       <div class="grid grid-cols-2 gap-x-4">
-        <FormItem label="模板名称" name="name" :rules="formRules.name">
+        <FormItem
+          :label="$t('pages.workflow.print.templateName')"
+          name="name"
+          :rules="formRules.name"
+        >
           <Input
             allow-clear
             class="w-full"
-            placeholder="同一表单版本内唯一"
+            :placeholder="$t('pages.workflow.print.namePlaceholder')"
             v-model:value="formData.name"
           />
         </FormItem>
-        <FormItem label="模板引擎" name="engine" :rules="formRules.engine">
+        <FormItem
+          :label="$t('pages.workflow.print.templateEngine')"
+          name="engine"
+          :rules="formRules.engine"
+        >
           <Select
             class="w-full"
-            :options="engineOptions"
+            :options="engineSelectOptions"
             v-model:value="formData.engine"
             @change="handleEngineChange"
           />
         </FormItem>
-        <FormItem label="绑定表单" name="formId" :rules="formRules.formId">
+        <FormItem
+          :label="$t('pages.workflow.print.boundForm')"
+          name="formId"
+          :rules="formRules.formId"
+        >
           <Select
             allow-clear
             show-search
@@ -405,13 +440,13 @@ function handleClosed() {
             :filter-option="false"
             :loading="formsLoading"
             :options="formOptions"
-            placeholder="输入表单名称搜索"
+            :placeholder="$t('pages.workflow.print.formSearchPlaceholder')"
             @search="searchForms"
             v-model:value="formData.formId"
           />
         </FormItem>
         <FormItem
-          label="表单版本"
+          :label="$t('pages.workflow.print.formVersion')"
           name="formVersionId"
           :rules="formRules.formVersionId"
         >
@@ -421,13 +456,13 @@ function handleClosed() {
             :disabled="!formData.formId"
             :loading="versionsLoading"
             :options="versionOptions"
-            placeholder="先选择表单"
+            :placeholder="$t('pages.workflow.print.versionPlaceholder')"
             v-model:value="formData.formVersionId"
           />
         </FormItem>
       </div>
       <FormItem
-        label="模板文件"
+        :label="$t('pages.workflow.print.templateFile')"
         name="templateOssId"
         :rules="formRules.templateOssId"
       >
@@ -441,35 +476,40 @@ function handleClosed() {
         <div class="text-muted-foreground mt-1 text-xs">
           {{
             formData.engine === 'HTML'
-              ? 'HTML 模板：占位符写作 ${field}，支持标题/段落/表格/列表等受控子集'
-              : 'Word 模板：.docx 文件内用 ${field} 占位，渲染时按字段映射取值'
+              ? $t('pages.workflow.print.htmlHint')
+              : $t('pages.workflow.print.wordHint')
           }}
         </div>
       </FormItem>
-      <FormItem label="字段映射" name="fieldMapping">
+      <FormItem
+        :label="$t('pages.workflow.print.fieldMapping')"
+        name="fieldMapping"
+      >
         <Textarea
           :rows="5"
           class="w-full font-mono"
-          placeholder='JSON：{"applicant":"applicant","days":"leaveDays","dept":"deptName"}'
+          :placeholder="$t('pages.workflow.print.fieldMappingPlaceholder')"
           v-model:value="formData.fieldMapping"
         />
         <div class="text-muted-foreground mt-1 text-xs">
-          键为模板占位符，值为单据数据路径（支持 a.b[0].c
-          形式）；内置字段可直接引用 businessId / businessTitle / instanceId /
-          formId / formVersionId
+          {{ $t('pages.workflow.print.fieldMappingHint') }}
         </div>
       </FormItem>
       <div class="grid grid-cols-2 gap-x-4">
-        <FormItem label="状态" name="enabled">
+        <FormItem :label="$t('pages.common.status')" name="enabled">
           <RadioGroup
             button-style="solid"
             option-type="button"
-            :options="enabledOptions"
+            :options="enabledRadioOptions"
             v-model:value="formData.enabled"
           />
         </FormItem>
       </div>
-      <FormItem label="备注" name="remark" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.print.remark')"
+        name="remark"
+        class="items-start"
+      >
         <Textarea allow-clear class="w-full" v-model:value="formData.remark" />
       </FormItem>
     </Form>

@@ -7,6 +7,7 @@ import type { VNode } from 'vue';
 
 import { createApp, nextTick } from 'vue';
 
+import { localeRuntime } from '@/locales';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import MessagesView from './index.vue';
@@ -143,6 +144,7 @@ function mountView() {
   const root = document.createElement('div');
   document.body.append(root);
   const app = createApp(MessagesView);
+  app.use(localeRuntime.i18n);
   app.mount(root);
   mounted.push(app);
   return root;

@@ -112,11 +112,14 @@ const ariaLabel = computed(() =>
           aria-hidden="true"
         />
       </Tooltip>
-      <Tooltip v-if="removable && !disabled" title="删除节点">
+      <Tooltip
+        v-if="removable && !disabled"
+        :title="$t('pages.workflow.mimic.nodeCard.remove')"
+      >
         <button
           type="button"
           class="flex size-5 shrink-0 items-center justify-center rounded text-white/80 opacity-0 transition group-hover:opacity-100 hover:bg-white/15 hover:text-white focus-visible:opacity-100"
-          aria-label="删除节点"
+          :aria-label="$t('pages.workflow.mimic.nodeCard.remove')"
           @click.stop="emit('remove')"
         >
           <CloseOutlined class="text-[11px]" />

@@ -13,8 +13,13 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '应用名称', name: 'name', type: 'input' },
-  { label: '状态', name: 'status', type: 'select', options: statusOptions },
+  { label: 'pages.system.businessApp.name', name: 'name', type: 'input' },
+  {
+    label: 'pages.common.status',
+    name: 'status',
+    type: 'select',
+    options: statusOptions,
+  },
 ];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');

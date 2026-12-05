@@ -7,6 +7,7 @@ import { computed } from 'vue';
 import { VbenAvatar } from '@/components';
 import { UsergroupAddOutlined } from '@antdv-next/icons';
 import { cn } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Avatar, Empty, Timeline } from 'antdv-next';
 
 import ApprovalTimelineItem from './approval-timeline-item.vue';
@@ -16,6 +17,10 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const items = computed<TimelineProps['items']>(() => {
   const { list } = props;
@@ -35,7 +40,10 @@ const items = computed<TimelineProps['items']>(() => {
 
           {!isMultiplePerson && (
             <VbenAvatar
-              alt={item.approverName ?? '系统'}
+              alt={
+                item.approverName ||
+                t('pages.workflow.components.common.system')
+              }
               class="bg-primary size-[36px] rounded-full text-white"
               src=""
             />

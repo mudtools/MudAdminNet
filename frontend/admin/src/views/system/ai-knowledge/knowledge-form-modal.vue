@@ -6,7 +6,7 @@ import type {
   AiKnowledgeUpdatePayload,
 } from '@/api/ai/knowledge/model';
 
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import {
   aiKnowledgeAdd,
@@ -15,6 +15,7 @@ import {
 } from '@/api/ai/knowledge';
 import { FormInputNumber } from '@/components/global/form';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Empty,
   Form,
@@ -36,6 +37,10 @@ const emit = defineEmits<{
   'update:open': [value: boolean];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const loading = ref(false);
 const saving = ref(false);
 const modelOptions = ref<AiKnowledgeEmbeddingModelOption[]>([]);
@@ -48,17 +53,24 @@ const formData = ref<AiKnowledgePayload>({
   chunkOverlapChars: null,
 });
 
-const title = ref('新增知识库');
+const title = ref(t('pages.system.aiKnowledge.addTitle'));
 const embeddingOptions = ref<{ label: string; value: string }[]>([]);
 
-const rules = {
+const rules = computed(() => ({
   name: [
-    { required: true, message: '请输入知识库名称' },
-    { max: 100, message: '知识库名称不能超过 100 个字符' },
+    { required: true, message: t('pages.system.aiKnowledge.nameRequired') },
+    { max: 100, message: t('pages.system.aiKnowledge.nameMaxLength') },
   ],
-  description: [{ max: 500, message: '知识库描述不能超过 500 个字符' }],
-  embeddingModelKey: [{ required: true, message: '请选择 Embedding 模型' }],
-};
+  description: [
+    { max: 500, message: t('pages.system.aiKnowledge.descriptionMaxLength') },
+  ],
+  embeddingModelKey: [
+    {
+      required: true,
+      message: t('pages.system.aiKnowledge.selectModelRequired'),
+    },
+  ],
+}));
 
 /** 与后端 Domain/AiKnowledgeChunkSizing 的取值域保持一致，仅用于输入框即时约束 */
 const CHUNK_TARGET_MIN = 100;
@@ -71,7 +83,9 @@ watch(
       return;
     }
     const record = props.record;
-    title.value = record ? '修改知识库' : '新增知识库';
+    title.value = record
+      ? t('pages.system.aiKnowledge.editTitle')
+      : t('pages.system.aiKnowledge.addTitle');
     formData.value = record
       ? {
           name: record.name,
@@ -92,11 +106,13 @@ watch(
       modelOptions.value = await aiKnowledgeEmbeddingModels();
       embeddingOptions.value = modelOptions.value.map((model) => ({
         value: model.modelKey,
-        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ' · 已停用'}${model.dimension ? ` · ${model.dimension} 维` : ''}`,
+        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.system.aiKnowledge.modelDisabled')}`}${model.dimension ? ` · ${t('pages.system.aiKnowledge.dimension', { count: model.dimension })}` : ''}`,
       }));
     } catch (caught) {
       message.error(
-        caught instanceof Error ? caught.message : '模型选项加载失败',
+        caught instanceof Error
+          ? caught.message
+          : t('pages.system.aiKnowledge.modelLoadFailed'),
       );
     } finally {
       loading.value = false;
@@ -122,10 +138,12 @@ async function handleSubmit() {
       const confirmed = await new Promise<boolean>((resolve) => {
         const docCount = props.record?.documentCount ?? 0;
         Modal.confirm({
-          title: '更换 Embedding 模型',
-          content: `更换后 ${docCount} 篇文档会重置为待索引并重建向量。若知识库已被已发布智能体引用，后端会拒绝更换。是否继续？`,
-          okText: '确认更换',
-          cancelText: '取消',
+          title: t('pages.system.aiKnowledge.changeModelTitle'),
+          content: t('pages.system.aiKnowledge.changeModelContent', {
+            count: docCount,
+          }),
+          okText: t('pages.system.aiKnowledge.confirmChange'),
+          cancelText: t('pages.common.cancel'),
           onCancel: () => resolve(false),
           onOk: () => resolve(true),
         });
@@ -142,10 +160,12 @@ async function handleSubmit() {
         const confirmed = await new Promise<boolean>((resolve) => {
           const docCount = props.record?.documentCount ?? 0;
           Modal.confirm({
-            title: '修改分块参数',
-            content: `修改后 ${docCount} 篇文档会重置为待索引并按新参数重新分段与向量化。是否继续？`,
-            okText: '确认修改',
-            cancelText: '取消',
+            title: t('pages.system.aiKnowledge.changeSizingTitle'),
+            content: t('pages.system.aiKnowledge.changeSizingContent', {
+              count: docCount,
+            }),
+            okText: t('pages.system.aiKnowledge.confirmModify'),
+            cancelText: t('pages.common.cancel'),
             onCancel: () => resolve(false),
             onOk: () => resolve(true),
           });
@@ -165,7 +185,7 @@ async function handleSubmit() {
     } else {
       await aiKnowledgeAdd(payload);
     }
-    message.success('保存成功');
+    message.success(t('pages.system.aiKnowledge.saveSuccess'));
     emit('reload');
     emit('update:open', false);
   } catch (caught) {
@@ -194,34 +214,37 @@ async function handleSubmit() {
         :model="formData"
         :rules="rules"
       >
-        <FormItem label="知识库名称" name="name">
+        <FormItem :label="$t('pages.system.aiKnowledge.nameLabel')" name="name">
           <Input
             v-model:value="formData.name"
             :maxlength="100"
             allow-clear
-            placeholder="请输入知识库名称"
+            :placeholder="$t('pages.system.aiKnowledge.namePlaceholder')"
           />
         </FormItem>
-        <FormItem label="描述" name="description">
+        <FormItem
+          :label="$t('pages.system.aiKnowledge.descriptionLabel')"
+          name="description"
+        >
           <TextArea
             v-model:value="formData.description"
             :maxlength="500"
             :rows="3"
             allow-clear
-            placeholder="说明知识库用途与内容范围"
+            :placeholder="$t('pages.system.aiKnowledge.descriptionPlaceholder')"
           />
         </FormItem>
         <FormItem
-          label="Embedding 模型"
+          :label="$t('pages.system.aiKnowledge.embeddingModel')"
           name="embeddingModelKey"
-          extra="知识库中的文档和检索问题必须使用同一模型向量化；更换模型前会检查是否已被智能体引用。"
+          :extra="$t('pages.system.aiKnowledge.embeddingExtra')"
         >
           <Select
             v-model:value="formData.embeddingModelKey"
             :options="embeddingOptions"
             :loading="loading"
             allow-clear
-            placeholder="请选择向量化模型"
+            :placeholder="$t('pages.system.aiKnowledge.selectModelPlaceholder')"
             show-search
             option-filter-prop="label"
           />
@@ -231,18 +254,18 @@ async function handleSubmit() {
             class="py-2"
           >
             <span class="text-muted-foreground text-sm">
-              请先在「AI 模型配置」中添加 Embedding 模型。
+              {{ $t('pages.system.aiKnowledge.addModelHint') }}
             </span>
           </Empty>
         </FormItem>
         <div class="text-muted-foreground mb-2 text-xs">
-          分块参数（留空表示沿用全局配置）
+          {{ $t('pages.system.aiKnowledge.sizingHint') }}
         </div>
         <div class="grid grid-cols-2 gap-x-4">
           <FormItem
-            label="目标字符数"
+            :label="$t('pages.system.aiKnowledge.chunkTargetLabel')"
             name="chunkTargetChars"
-            extra="单块目标长度，100~8000"
+            :extra="$t('pages.system.aiKnowledge.chunkTargetExtra')"
           >
             <FormInputNumber
               v-model:value="formData.chunkTargetChars"
@@ -250,13 +273,13 @@ async function handleSubmit() {
               :max="CHUNK_TARGET_MAX"
               :min="CHUNK_TARGET_MIN"
               :step="50"
-              placeholder="沿用全局"
+              :placeholder="$t('pages.system.aiKnowledge.useGlobalPlaceholder')"
             />
           </FormItem>
           <FormItem
-            label="重叠字符数"
+            :label="$t('pages.system.aiKnowledge.chunkOverlapLabel')"
             name="chunkOverlapChars"
-            extra="相邻块重叠长度，必须小于目标字符数"
+            :extra="$t('pages.system.aiKnowledge.chunkOverlapExtra')"
           >
             <FormInputNumber
               v-model:value="formData.chunkOverlapChars"
@@ -264,7 +287,7 @@ async function handleSubmit() {
               :max="CHUNK_TARGET_MAX"
               :min="0"
               :step="10"
-              placeholder="沿用全局"
+              :placeholder="$t('pages.system.aiKnowledge.useGlobalPlaceholder')"
             />
           </FormItem>
         </div>

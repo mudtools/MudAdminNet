@@ -10,6 +10,7 @@ import {
   RightOutlined,
   UpOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { conditionSummary, firstBranchError } from '@mud/workflow/core';
 import { Button, Modal, Tooltip } from 'antdv-next';
 
@@ -31,6 +32,10 @@ const props = withDefaults(
   { decision: false, mode: 'row', nextDefault: false },
 );
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const editor = useFlowEditor();
 const expanded = ref(true);
 
@@ -47,19 +52,32 @@ const isDefault = computed(
 );
 const title = computed(() => {
   if (props.decision) {
-    return isDefault.value ? 'else 规则' : `规则${props.index + 1}`;
+    return isDefault.value
+      ? t('pages.workflow.mimic.branchRow.elseRule')
+      : t('pages.workflow.mimic.branchRow.rule', { index: props.index + 1 });
   }
-  if (isParallel.value) return `分支${props.index + 1}`;
-  if (isDefault.value) return '默认条件';
-  return `条件${props.index + 1}`;
+  if (isParallel.value)
+    return t('pages.workflow.mimic.branchRow.branch', {
+      index: props.index + 1,
+    });
+  if (isDefault.value)
+    return t('pages.workflow.mimic.branchRow.defaultCondition');
+  return t('pages.workflow.mimic.branchRow.condition', {
+    index: props.index + 1,
+  });
 });
 const summary = computed(() => {
-  if (props.decision && isDefault.value) return '未命中任何规则时进入此分支';
-  if (isParallel.value) return '所有分支同时执行';
-  if (isDefault.value) return '其他条件进入此分支';
+  if (props.decision && isDefault.value)
+    return t('pages.workflow.mimic.branchRow.summaryDecisionDefault');
+  if (isParallel.value)
+    return t('pages.workflow.mimic.branchRow.summaryParallel');
+  if (isDefault.value)
+    return t('pages.workflow.mimic.branchRow.summaryDefault');
   const text = conditionSummary(props.branch.condition);
   const count = (props.branch.assignments ?? []).length;
-  return count > 0 ? `${text} · 赋值 ${count} 项` : text;
+  return count > 0
+    ? t('pages.workflow.mimic.branchRow.summaryAssign', { text, count })
+    : text;
 });
 const error = computed(() =>
   firstBranchError(editor.issues.value, props.branch.id),
@@ -87,13 +105,15 @@ function handleRemove() {
   if (editor.disabled) return;
   if (isDefault.value) {
     Modal.confirm({
-      title: props.decision ? '删除 else 规则' : '删除默认条件',
+      title: props.decision
+        ? t('pages.workflow.mimic.branchRow.deleteElseRule')
+        : t('pages.workflow.mimic.branchRow.deleteDefault'),
       content: props.decision
-        ? '删除后规则全部未命中时将无兜底分支，确认删除？'
-        : '删除后未命中任何条件时将无分支可走，确认删除？',
-      okText: '删除',
+        ? t('pages.workflow.mimic.branchRow.deleteElseContent')
+        : t('pages.workflow.mimic.branchRow.deleteDefaultContent'),
+      okText: t('pages.common.delete'),
       okType: 'danger',
-      cancelText: '取消',
+      cancelText: t('pages.common.cancel'),
       onOk: () => editor.removeCondition(props.branch.id),
     });
     return;
@@ -133,7 +153,11 @@ function handleMove(delta: number) {
           type="text"
           size="small"
           class="!size-5 !p-0"
-          :aria-label="expanded ? '收起分支' : '展开分支'"
+          :aria-label="
+            expanded
+              ? $t('pages.workflow.mimic.branchRow.collapse')
+              : $t('pages.workflow.mimic.branchRow.expand')
+          "
           @click.stop="expanded = !expanded"
         >
           <template #icon>
@@ -145,7 +169,15 @@ function handleMove(delta: number) {
         <span
           class="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[11px] leading-4"
         >
-          {{ decision ? `匹配${index + 1}` : `优先级${index + 1}` }}
+          {{
+            decision
+              ? $t('pages.workflow.mimic.branchRow.matchOrder', {
+                  index: index + 1,
+                })
+              : $t('pages.workflow.mimic.branchRow.priority', {
+                  index: index + 1,
+                })
+          }}
         </span>
         <div class="flex-1" />
         <Tooltip v-if="error" :title="error">
@@ -157,40 +189,44 @@ function handleMove(delta: number) {
           {{ summary }}
         </span>
         <span class="text-muted-foreground shrink-0 text-xs">
-          {{ branch.steps.length }} 步
+          {{
+            $t('pages.workflow.mimic.branchRow.steps', {
+              count: branch.steps.length,
+            })
+          }}
         </span>
         <template v-if="!editor.disabled">
-          <Tooltip title="前移分支">
+          <Tooltip :title="$t('pages.workflow.mimic.branchRow.moveForward')">
             <Button
               type="text"
               size="small"
               class="!size-5 !p-0"
-              aria-label="前移分支"
+              :aria-label="$t('pages.workflow.mimic.branchRow.moveForward')"
               :disabled="!canUp"
               @click.stop="handleMove(-1)"
             >
               <template #icon><UpOutlined class="text-xs" /></template>
             </Button>
           </Tooltip>
-          <Tooltip title="后移分支">
+          <Tooltip :title="$t('pages.workflow.mimic.branchRow.moveBackward')">
             <Button
               type="text"
               size="small"
               class="!size-5 !p-0"
-              aria-label="后移分支"
+              :aria-label="$t('pages.workflow.mimic.branchRow.moveBackward')"
               :disabled="!canDown"
               @click.stop="handleMove(1)"
             >
               <template #icon><DownOutlined class="text-xs" /></template>
             </Button>
           </Tooltip>
-          <Tooltip title="删除分支">
+          <Tooltip :title="$t('pages.workflow.mimic.branchRow.deleteBranch')">
             <Button
               type="text"
               danger
               size="small"
               class="!size-5 !p-0"
-              aria-label="删除分支"
+              :aria-label="$t('pages.workflow.mimic.branchRow.deleteBranch')"
               @click.stop="handleRemove"
             >
               <template #icon><DeleteOutlined class="text-xs" /></template>
@@ -214,7 +250,11 @@ function handleMove(delta: number) {
         type="text"
         size="small"
         class="!size-5 !p-0"
-        :aria-label="expanded ? '收起分支' : '展开分支'"
+        :aria-label="
+          expanded
+            ? $t('pages.workflow.mimic.branchRow.collapse')
+            : $t('pages.workflow.mimic.branchRow.expand')
+        "
         @click.stop="expanded = !expanded"
       >
         <template #icon>
@@ -228,7 +268,15 @@ function handleMove(delta: number) {
       <span
         class="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[11px] leading-4"
       >
-        {{ decision ? `匹配${index + 1}` : `优先级${index + 1}` }}
+        {{
+          decision
+            ? $t('pages.workflow.mimic.branchRow.matchOrder', {
+                index: index + 1,
+              })
+            : $t('pages.workflow.mimic.branchRow.priority', {
+                index: index + 1,
+              })
+        }}
       </span>
       <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
         {{ summary }}
@@ -237,40 +285,44 @@ function handleMove(delta: number) {
         <ExclamationCircleFilled class="shrink-0 text-red-500" />
       </Tooltip>
       <span class="text-muted-foreground shrink-0 text-xs">
-        {{ branch.steps.length }} 步
+        {{
+          $t('pages.workflow.mimic.branchRow.steps', {
+            count: branch.steps.length,
+          })
+        }}
       </span>
       <template v-if="!editor.disabled">
-        <Tooltip title="上移分支">
+        <Tooltip :title="$t('pages.workflow.mimic.branchRow.moveUp')">
           <Button
             type="text"
             size="small"
             class="!size-6 !p-0"
-            aria-label="上移分支"
+            :aria-label="$t('pages.workflow.mimic.branchRow.moveUp')"
             :disabled="!canUp"
             @click.stop="handleMove(-1)"
           >
             <template #icon><UpOutlined class="text-xs" /></template>
           </Button>
         </Tooltip>
-        <Tooltip title="下移分支">
+        <Tooltip :title="$t('pages.workflow.mimic.branchRow.moveDown')">
           <Button
             type="text"
             size="small"
             class="!size-6 !p-0"
-            aria-label="下移分支"
+            :aria-label="$t('pages.workflow.mimic.branchRow.moveDown')"
             :disabled="!canDown"
             @click.stop="handleMove(1)"
           >
             <template #icon><DownOutlined class="text-xs" /></template>
           </Button>
         </Tooltip>
-        <Tooltip title="删除分支">
+        <Tooltip :title="$t('pages.workflow.mimic.branchRow.deleteBranch')">
           <Button
             type="text"
             danger
             size="small"
             class="!size-6 !p-0"
-            aria-label="删除分支"
+            :aria-label="$t('pages.workflow.mimic.branchRow.deleteBranch')"
             @click.stop="handleRemove"
           >
             <template #icon><DeleteOutlined class="text-xs" /></template>

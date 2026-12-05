@@ -1,34 +1,41 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { Tag } from 'antdv-next';
-
 /** 「可见范围」「操作」依赖页面内的角色数据与权限指令，走模板插槽 */
 export const columns: VxeGridProps['columns'] = [
-  { type: 'seq', title: '序号', width: 60, align: 'center' },
-  { title: '工具名', field: 'name', minWidth: 200, showOverflow: true },
-  { title: '说明', field: 'description', minWidth: 320, showOverflow: true },
-  { title: '来源', field: 'source', width: 100, align: 'center' },
+  { type: 'seq', title: 'pages.common.serial', width: 60, align: 'center' },
   {
-    title: '可见范围',
+    title: 'pages.ai.tool.toolName',
+    field: 'name',
+    minWidth: 200,
+    showOverflow: true,
+  },
+  {
+    title: 'pages.ai.tool.description',
+    field: 'description',
+    minWidth: 320,
+    showOverflow: true,
+  },
+  {
+    title: 'pages.ai.tool.source',
+    field: 'source',
+    width: 100,
+    align: 'center',
+  },
+  {
+    title: 'pages.ai.tool.visibleScope',
     field: 'roleIds',
     minWidth: 220,
     slots: { default: 'roles' },
   },
   {
-    title: '类型',
+    title: 'pages.ai.tool.type',
     field: 'requiresGrant',
     width: 100,
     align: 'center',
-    slots: {
-      default: ({ row }) => (
-        <Tag color={row.requiresGrant ? 'orange' : 'green'}>
-          {row.requiresGrant ? '需授权' : '内置'}
-        </Tag>
-      ),
-    },
+    slots: { default: 'requiresGrant' },
   },
   {
-    title: '操作',
+    title: 'pages.common.action',
     field: 'action',
     fixed: 'right',
     width: 120,

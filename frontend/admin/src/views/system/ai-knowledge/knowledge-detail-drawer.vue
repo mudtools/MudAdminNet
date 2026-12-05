@@ -31,6 +31,7 @@ import { downloadFileFromBlob } from '@/utils/download';
 import { useAdminAiPlatform } from '@/views/ai/assistant/platform';
 import { AiDialog } from '@mud/ai/views';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -61,6 +62,10 @@ const emit = defineEmits<{
   'update:open': [value: boolean];
 }>();
 const router = useRouter();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 function openAgentReference(item: AiAgentVersionReference) {
   void router.push({
@@ -155,19 +160,19 @@ const referenceGroups = computed(() =>
   [
     {
       key: 'Published',
-      label: '已发布',
+      label: t('pages.system.aiKnowledge.publishedLabel'),
       color: 'green',
       items: references.value.filter((item) => item.status === 'Published'),
     },
     {
       key: 'Draft',
-      label: '草稿',
+      label: t('pages.system.aiKnowledge.draftLabel'),
       color: 'orange',
       items: references.value.filter((item) => item.status === 'Draft'),
     },
     {
       key: 'Archived',
-      label: '历史版本',
+      label: t('pages.system.aiKnowledge.archivedLabel'),
       color: 'default',
       items: references.value.filter((item) => item.status === 'Archived'),
     },
@@ -203,13 +208,13 @@ const panelPlatform = computed(() => ({
 
 const chatGate = computed(() => {
   if (!canChat.value) {
-    return '当前账号没有「AI 对话」权限（ai:chat:use），或知识库已停用';
+    return t('pages.system.aiKnowledge.chatNoPermission');
   }
   if (!props.knowledge.canRead) {
-    return '当前知识库未授予原文读取权限，无法自验问答';
+    return t('pages.system.aiKnowledge.chatNoReadPermission');
   }
   if (props.knowledge.readyDocumentCount === 0) {
-    return '暂无已就绪文档，请等待索引完成后再自验';
+    return t('pages.system.aiKnowledge.chatNoReadyDocuments');
   }
   return '';
 });
@@ -221,7 +226,7 @@ function openChunks(document: AiKnowledgeDocument) {
 
 async function runPreview() {
   if (!previewQuery.value.trim()) {
-    window.message.warning('请输入测试问题');
+    window.message.warning(t('pages.system.aiKnowledge.previewQueryRequired'));
     return;
   }
   previewLoading.value = true;
@@ -241,21 +246,51 @@ async function runPreview() {
   }
 }
 
-const columns = [
-  { title: '文件', dataIndex: 'fileName', key: 'fileName', ellipsis: true },
-  { title: '大小', dataIndex: 'fileSize', key: 'fileSize', width: 100 },
-  { title: '状态', dataIndex: 'status', key: 'status', width: 110 },
+const columns = computed(() => [
   {
-    title: '向量同步',
+    title: t('pages.system.aiKnowledge.columnFile'),
+    dataIndex: 'fileName',
+    key: 'fileName',
+    ellipsis: true,
+  },
+  {
+    title: t('pages.system.aiKnowledge.columnSize'),
+    dataIndex: 'fileSize',
+    key: 'fileSize',
+    width: 100,
+  },
+  {
+    title: t('pages.common.status'),
+    dataIndex: 'status',
+    key: 'status',
+    width: 110,
+  },
+  {
+    title: t('pages.system.aiKnowledge.columnVectorSync'),
     dataIndex: 'vectorSyncStatus',
     key: 'vectorSyncStatus',
     width: 110,
   },
-  { title: '分段', dataIndex: 'chunkCount', key: 'chunkCount', width: 75 },
-  { title: '重试', dataIndex: 'attempts', key: 'attempts', width: 75 },
-  { title: '索引时间', dataIndex: 'indexedAt', key: 'indexedAt', width: 170 },
-  { title: '操作', key: 'action', width: 240 },
-];
+  {
+    title: t('pages.system.aiKnowledge.columnChunk'),
+    dataIndex: 'chunkCount',
+    key: 'chunkCount',
+    width: 75,
+  },
+  {
+    title: t('pages.system.aiKnowledge.columnRetry'),
+    dataIndex: 'attempts',
+    key: 'attempts',
+    width: 75,
+  },
+  {
+    title: t('pages.system.aiKnowledge.columnIndexedAt'),
+    dataIndex: 'indexedAt',
+    key: 'indexedAt',
+    width: 170,
+  },
+  { title: t('pages.common.action'), key: 'action', width: 240 },
+]);
 
 function statusColor(status: string) {
   switch (status) {
@@ -277,16 +312,16 @@ function statusColor(status: string) {
 function statusText(status: string) {
   switch (status) {
     case 'Failed': {
-      return '失败';
+      return t('pages.system.aiKnowledge.statusFailed');
     }
     case 'Processing': {
-      return '索引中';
+      return t('pages.system.aiKnowledge.statusProcessing');
     }
     case 'Ready': {
-      return '已就绪';
+      return t('pages.system.aiKnowledge.statusReady');
     }
     default: {
-      return '待索引';
+      return t('pages.system.aiKnowledge.statusPending');
     }
   }
 }
@@ -294,16 +329,16 @@ function statusText(status: string) {
 function vectorSyncText(status: AiKnowledgeVectorSyncStatus) {
   switch (status) {
     case 'Failed': {
-      return '同步失败';
+      return t('pages.system.aiKnowledge.vectorFailed');
     }
     case 'Synced': {
-      return '已同步';
+      return t('pages.system.aiKnowledge.vectorSynced');
     }
     case 'Syncing': {
-      return '同步中';
+      return t('pages.system.aiKnowledge.vectorSyncing');
     }
     default: {
-      return '待同步';
+      return t('pages.system.aiKnowledge.vectorPending');
     }
   }
 }
@@ -331,7 +366,10 @@ async function loadDocuments() {
     documents.value = await aiKnowledgeDocuments(props.knowledge.id);
     error.value = '';
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : '文档列表加载失败';
+    error.value =
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.documentsLoadFailed');
   }
 }
 
@@ -347,7 +385,9 @@ async function loadGrants() {
   } catch (caught) {
     grantsConfig.value = null;
     grantsError.value =
-      caught instanceof Error ? caught.message : '授权摘要加载失败';
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.detailGrantsLoadFailed');
   } finally {
     grantsLoading.value = false;
   }
@@ -384,12 +424,16 @@ function beforeUpload(file: File) {
   }
   const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`;
   if (!current.allowedExtensions.includes(extension)) {
-    message.error(`仅支持 ${current.allowedExtensions.join('、')}`);
+    message.error(
+      t('pages.system.aiKnowledge.fileTypeUnsupported', {
+        types: current.allowedExtensions.join('、'),
+      }),
+    );
     return false;
   }
   if (file.size > current.maxDocumentBytes) {
     const maxMb = (current.maxDocumentBytes / 1024 / 1024).toFixed(1);
-    message.error(`文件不能超过 ${maxMb} MB`);
+    message.error(t('pages.system.aiKnowledge.fileTooLarge', { size: maxMb }));
     return false;
   }
   return true;
@@ -425,7 +469,10 @@ async function pumpUploads() {
         succeeded += 1;
       } catch (caught) {
         uploadResults.value.push({
-          error: caught instanceof Error ? caught.message : '文档上传失败',
+          error:
+            caught instanceof Error
+              ? caught.message
+              : t('pages.system.aiKnowledge.uploadFailed'),
           file,
           name: file.name,
           status: 'failed',
@@ -433,7 +480,9 @@ async function pumpUploads() {
       }
     }
     if (succeeded > 0) {
-      message.success(`已上传 ${succeeded} 个文档，进入索引队列`);
+      message.success(
+        t('pages.system.aiKnowledge.uploadSuccess', { count: succeeded }),
+      );
       await load();
       emit('reload');
     }
@@ -460,12 +509,14 @@ function clearUploadResults() {
 async function handleReprocess(document: AiKnowledgeDocument) {
   try {
     await aiKnowledgeReprocess(props.knowledge.id, document.id);
-    message.success('已重新提交索引');
+    message.success(t('pages.system.aiKnowledge.reprocessSubmitted'));
     await load();
     emit('reload');
   } catch (caught) {
     message.error(
-      caught instanceof Error ? caught.message : '文档重新索引失败',
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.reprocessFailed'),
     );
   }
 }
@@ -473,11 +524,15 @@ async function handleReprocess(document: AiKnowledgeDocument) {
 async function handleRemove(document: AiKnowledgeDocument) {
   try {
     await aiKnowledgeRemoveDocument(props.knowledge.id, document.id);
-    message.success('文档已删除');
+    message.success(t('pages.system.aiKnowledge.removedMessage'));
     await load();
     emit('reload');
   } catch (caught) {
-    message.error(caught instanceof Error ? caught.message : '文档删除失败');
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.removeFailed'),
+    );
   }
 }
 
@@ -486,7 +541,11 @@ async function handleDownload(document: AiKnowledgeDocument) {
     const blob = await aiKnowledgeDownload(props.knowledge.id, document.id);
     downloadFileFromBlob({ fileName: document.fileName, source: blob });
   } catch (caught) {
-    message.error(caught instanceof Error ? caught.message : '文档下载失败');
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.downloadFailed'),
+    );
   }
 }
 
@@ -523,41 +582,53 @@ onBeforeUnmount(() => {
 <template>
   <Drawer
     :open="open"
-    :title="`知识库 · ${knowledge.name}`"
+    :title="
+      $t('pages.system.aiKnowledge.detailTitle', { name: knowledge.name })
+    "
     :size="960"
     destroy-on-close
     @close="emit('update:open', false)"
   >
     <Alert
       class="mb-4"
-      message="文档上传后由后台任务抽取、分段和向量化；Pending / Processing / Syncing 状态每 5 秒自动刷新。"
+      :message="$t('pages.system.aiKnowledge.uploadAlert')"
       type="info"
       show-icon
     />
     <Alert
       v-if="knowledge.failedDocumentCount > 0"
       class="mb-4"
-      :message="`有 ${knowledge.failedDocumentCount} 个文档索引失败，可能影响召回质量；请检查失败原因后重新索引。`"
+      :message="
+        $t('pages.system.aiKnowledge.failedDocsAlert', {
+          count: knowledge.failedDocumentCount,
+        })
+      "
       type="warning"
       show-icon
     />
     <Alert
       v-else-if="knowledge.syncingDocumentCount > 0"
       class="mb-4"
-      :message="`有 ${knowledge.syncingDocumentCount} 个文档正在索引，完成后即可被召回。`"
+      :message="
+        $t('pages.system.aiKnowledge.syncingDocsAlert', {
+          count: knowledge.syncingDocumentCount,
+        })
+      "
       type="info"
       show-icon
     />
     <Alert
       v-if="knowledge.status === '1'"
       class="mb-4"
-      message="知识库已停用：运行期不可被召回；授权配置保留，重新启用后自动恢复。"
+      :message="$t('pages.system.aiKnowledge.disabledAlert')"
       type="warning"
       show-icon
     />
     <Alert v-if="error" class="mb-4" :message="error" type="error" show-icon />
     <div class="mb-3 flex items-center justify-between gap-3">
-      <div class="text-base font-medium">知识文档</div>
+      <div class="text-base font-medium">
+        {{ $t('pages.system.aiKnowledge.documentList') }}
+      </div>
       <Upload
         v-if="canUpload"
         :accept="acceptExtensions"
@@ -567,7 +638,9 @@ onBeforeUnmount(() => {
         :show-upload-list="false"
         multiple
       >
-        <Button type="primary" :loading="uploading">上传文档</Button>
+        <Button type="primary" :loading="uploading">
+          {{ $t('pages.system.aiKnowledge.uploadDocument') }}
+        </Button>
       </Upload>
     </div>
     <div
@@ -576,10 +649,14 @@ onBeforeUnmount(() => {
     >
       <div class="flex items-center justify-between">
         <span class="text-muted-foreground text-xs">
-          本次上传（{{ uploadResults.length }} 个文件）
+          {{
+            $t('pages.system.aiKnowledge.uploadBatch', {
+              count: uploadResults.length,
+            })
+          }}
         </span>
         <Button size="small" type="link" @click="clearUploadResults">
-          清除记录
+          {{ $t('pages.system.aiKnowledge.clearRecords') }}
         </Button>
       </div>
       <div
@@ -588,13 +665,15 @@ onBeforeUnmount(() => {
         class="flex items-center justify-between gap-2 text-xs"
       >
         <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
-        <Tag v-if="task.status === 'success'" color="green">成功</Tag>
+        <Tag v-if="task.status === 'success'" color="green">
+          {{ $t('pages.system.aiKnowledge.success') }}
+        </Tag>
         <template v-else>
           <span class="min-w-0 flex-1 truncate text-red-500">
             {{ task.error }}
           </span>
           <Button size="small" type="link" @click="retryUpload(index)">
-            重试
+            {{ $t('pages.system.aiKnowledge.retry') }}
           </Button>
         </template>
       </div>
@@ -613,8 +692,12 @@ onBeforeUnmount(() => {
             <div class="min-w-0">
               <div class="truncate font-medium">{{ record.fileName }}</div>
               <div class="text-muted-foreground text-xs">
-                第 {{ record.indexGeneration }} 代 ·
-                {{ formatSize(record.fileSize) }}
+                {{
+                  $t('pages.system.aiKnowledge.generationLabel', {
+                    generation: record.indexGeneration,
+                  })
+                }}
+                · {{ formatSize(record.fileSize) }}
               </div>
               <Tooltip v-if="record.lastError" :title="record.lastError">
                 <div class="truncate text-xs text-red-500">
@@ -655,7 +738,7 @@ onBeforeUnmount(() => {
                 type="link"
                 @click="openChunks(record)"
               >
-                分段
+                {{ $t('pages.system.aiKnowledge.columnChunk') }}
               </Button>
               <Button
                 v-if="canRead && record.status === 'Ready'"
@@ -663,19 +746,19 @@ onBeforeUnmount(() => {
                 type="link"
                 @click="handleDownload(record)"
               >
-                下载
+                {{ $t('pages.common.download') }}
               </Button>
               <Popconfirm
                 v-if="record.status === 'Failed' || record.status === 'Ready'"
-                title="重新索引会替换当前文档的全部分段，是否继续？"
+                :title="$t('pages.system.aiKnowledge.reprocessConfirm')"
                 @confirm="handleReprocess(record)"
               >
                 <Button v-if="canReprocess" size="small" type="link">
-                  重新索引
+                  {{ $t('pages.system.aiKnowledge.reprocessAction') }}
                 </Button>
               </Popconfirm>
               <Popconfirm
-                title="删除文档及其全部分段？"
+                :title="$t('pages.system.aiKnowledge.removeDocConfirm')"
                 @confirm="handleRemove(record)"
               >
                 <Button
@@ -684,43 +767,55 @@ onBeforeUnmount(() => {
                   size="small"
                   type="link"
                 >
-                  删除
+                  {{ $t('pages.common.delete') }}
                 </Button>
               </Popconfirm>
             </Space>
           </template>
         </template>
       </Table>
-      <Empty v-else-if="!loading" description="无权查看知识文档" />
+      <Empty
+        v-else-if="!loading"
+        :description="$t('pages.system.aiKnowledge.noPermission')"
+      />
     </Spin>
 
     <template v-if="canListReferences">
-      <div class="mt-6 text-base font-medium">智能体引用</div>
+      <div class="mt-6 text-base font-medium">
+        {{ $t('pages.system.aiKnowledge.agentReferences') }}
+      </div>
       <div
         v-if="referenceGroups.length === 0"
         class="text-muted-foreground mt-3 text-sm"
       >
-        当前没有智能体草稿、发布版本或历史版本引用此知识库。
+        {{ $t('pages.system.aiKnowledge.noReferences') }}
       </div>
       <div v-for="group in referenceGroups" :key="group.key" class="mt-4">
         <div class="mb-2 flex items-center gap-2">
           <Tag :color="group.color">{{ group.label }}</Tag>
-          <span class="text-muted-foreground text-xs"
-            >{{ group.items.length }} 个版本</span
-          >
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.system.aiKnowledge.versionCount', {
+              count: group.items.length,
+            })
+          }}</span>
         </div>
         <div class="space-y-2">
           <div
             v-for="item in group.items"
             :key="item.agentVersionId"
             class="bg-muted/40 hover:bg-muted flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2"
-            title="点击查看智能体"
+            :title="$t('pages.system.aiKnowledge.clickAgent')"
             @click="openAgentReference(item)"
           >
             <div class="min-w-0">
               <div class="truncate font-medium">{{ item.agentName }}</div>
               <div class="text-muted-foreground truncate text-xs">
-                {{ item.agentKey }} · 版本 {{ item.versionNo }}
+                {{ item.agentKey }} ·
+                {{
+                  $t('pages.system.aiKnowledge.versionLabel', {
+                    version: item.versionNo,
+                  })
+                }}
               </div>
             </div>
             <Tag :color="group.color">{{ group.label }}</Tag>
@@ -730,13 +825,17 @@ onBeforeUnmount(() => {
     </template>
 
     <Tabs v-if="canRead || canChat" v-model:active-key="verifyTab" class="mt-6">
-      <TabPane v-if="canRead" key="preview" tab="召回测试">
+      <TabPane
+        v-if="canRead"
+        key="preview"
+        :tab="$t('pages.system.aiKnowledge.recallTest')"
+      >
         <div class="space-y-2">
           <Input.TextArea
             v-model:value="previewQuery"
             :rows="2"
             :maxlength="500"
-            placeholder="输入一个真实问题，查看当前知识库能召回哪些片段"
+            :placeholder="$t('pages.system.aiKnowledge.previewPlaceholder')"
           />
           <div class="flex items-center gap-3">
             <Button
@@ -744,24 +843,30 @@ onBeforeUnmount(() => {
               type="primary"
               @click="runPreview"
             >
-              测试召回
+              {{ $t('pages.system.aiKnowledge.runPreview') }}
             </Button>
             <span class="text-muted-foreground flex items-center gap-1 text-xs">
               <Switch v-model:checked="previewIncludeTrace" size="small" />
-              显示召回过程
+              {{ $t('pages.system.aiKnowledge.showTrace') }}
             </span>
             <span
               v-if="previewElapsed > 0"
               class="text-muted-foreground text-xs"
             >
-              耗时 {{ previewElapsed }} ms
+              {{
+                $t('pages.system.aiKnowledge.elapsed', {
+                  time: previewElapsed,
+                })
+              }}
             </span>
           </div>
           <div
             v-if="previewTrace"
             class="bg-muted/30 mt-2 rounded-lg px-3 py-2"
           >
-            <div class="text-muted-foreground mb-1 text-xs">召回通道</div>
+            <div class="text-muted-foreground mb-1 text-xs">
+              {{ $t('pages.system.aiKnowledge.channels') }}
+            </div>
             <div class="flex flex-wrap gap-2">
               <Tooltip
                 v-for="channel in previewTrace.channels"
@@ -774,7 +879,7 @@ onBeforeUnmount(() => {
               </Tooltip>
             </div>
             <div class="text-muted-foreground mt-3 mb-1 text-xs">
-              后处理阶段
+              {{ $t('pages.system.aiKnowledge.stages') }}
             </div>
             <div class="flex flex-wrap gap-2">
               <Tooltip
@@ -813,21 +918,39 @@ onBeforeUnmount(() => {
                 "
                 class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
               >
-                <span v-if="item.heading">章节：{{ item.heading }}</span>
-                <span v-if="item.endPosition > item.startPosition">
-                  位置：{{ item.startPosition }}–{{ item.endPosition }}
+                <span v-if="item.heading">
+                  {{ $t('pages.system.aiKnowledge.headingLabel')
+                  }}{{ item.heading }}
                 </span>
-                <span v-if="item.page">第 {{ item.page }} 页</span>
+                <span v-if="item.endPosition > item.startPosition">
+                  {{
+                    $t('pages.system.aiKnowledge.positionLabel', {
+                      start: item.startPosition,
+                      end: item.endPosition,
+                    })
+                  }}
+                </span>
+                <span v-if="item.page">
+                  {{
+                    $t('pages.system.aiKnowledge.pageLabel', {
+                      page: item.page,
+                    })
+                  }}
+                </span>
               </div>
             </div>
           </div>
           <Empty
             v-else-if="previewElapsed > 0 && !previewLoading"
-            description="没有召回结果，请尝试换一个问题或检查文档索引状态"
+            :description="$t('pages.system.aiKnowledge.noPreview')"
           />
         </div>
       </TabPane>
-      <TabPane v-if="canChat" key="chat" tab="问答自验">
+      <TabPane
+        v-if="canChat"
+        key="chat"
+        :tab="$t('pages.system.aiKnowledge.chatVerify')"
+      >
         <Alert v-if="chatGate" :message="chatGate" show-icon type="warning" />
         <div v-else class="h-[560px] min-h-0">
           <AiDialog
@@ -842,7 +965,9 @@ onBeforeUnmount(() => {
     </Tabs>
 
     <template v-if="canSetPermission">
-      <div class="mt-6 mb-3 text-base font-medium">授权摘要（只读）</div>
+      <div class="mt-6 mb-3 text-base font-medium">
+        {{ $t('pages.system.aiKnowledge.grantsSummary') }}
+      </div>
       <Alert
         v-if="grantsError || grantsSchemaError"
         class="mb-3"

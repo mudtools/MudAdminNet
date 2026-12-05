@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue';
 
 import { workflowDefinitionPublish } from '@/api/workflow/definition';
 import { validateDesignerDefinition } from '@/api/workflow/designer';
+import { useI18n } from '@mud/ui/locales';
 import { formBindingSummary } from '@mud/workflow/core';
 import {
   Alert,
@@ -31,10 +32,15 @@ const props = defineProps<{
   issues: FlowIssue[];
   payload: DesignerSaveBo;
 }>();
+
 const emit = defineEmits<{
   published: [];
   save: [];
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const validating = ref(false);
 const publishing = ref(false);
@@ -45,28 +51,34 @@ const payloadKey = computed(() => JSON.stringify(props.payload));
 const descriptionItems = computed<DescriptionsProps['items']>(() => [
   {
     key: 'definitionId',
-    label: '定义 ID',
-    content: props.payload.definition.id || '保存后生成',
+    label: t('pages.workflow.mimic.releasePanel.definitionId'),
+    content:
+      props.payload.definition.id ||
+      t('pages.workflow.mimic.releasePanel.generatedAfterSave'),
   },
   {
     key: 'revision',
-    label: '设计 revision',
+    label: t('pages.workflow.mimic.releasePanel.revision'),
     content: props.payload.expectedRevision,
   },
   {
     key: 'binding',
-    label: '表单绑定',
+    label: t('pages.workflow.mimic.releasePanel.binding'),
     content: formBindingSummary(props.payload.definition.formBinding),
   },
   {
     key: 'formVersionId',
-    label: '精确表单版本',
-    content: props.payload.form.formVersionId || '发布时由服务端确定',
+    label: t('pages.workflow.mimic.releasePanel.formVersionId'),
+    content:
+      props.payload.form.formVersionId ||
+      t('pages.workflow.mimic.releasePanel.publishServer'),
   },
   {
     key: 'formContentHash',
-    label: '表单并发哈希',
-    content: props.payload.form.expectedFormContentHash || '无',
+    label: t('pages.workflow.mimic.releasePanel.formHash'),
+    content:
+      props.payload.form.expectedFormContentHash ||
+      t('pages.workflow.mimic.releasePanel.none'),
   },
 ]);
 const allIssues = computed(() => [...props.issues, ...serverIssues.value]);
@@ -119,7 +131,9 @@ async function validate() {
     }
   } catch (error) {
     actionError.value =
-      error instanceof Error ? error.message : '发布预检失败，请稍后重试';
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.mimic.releasePanel.precheckFailed');
   } finally {
     validating.value = false;
   }
@@ -135,11 +149,13 @@ async function publish() {
       expectedFormContentHash:
         props.payload.form.expectedFormContentHash || undefined,
     });
-    message.success('发布成功，流程已转为只读');
+    message.success(t('pages.workflow.mimic.releasePanel.publishSuccess'));
     emit('published');
   } catch (error) {
     actionError.value =
-      error instanceof Error ? error.message : '发布失败，请稍后重试';
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.mimic.releasePanel.publishFailed');
   } finally {
     publishing.value = false;
   }
@@ -150,23 +166,27 @@ async function publish() {
   <div class="mx-auto flex w-full max-w-[880px] flex-col gap-4 px-4 py-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h3 class="text-sm font-semibold">发布设置</h3>
+        <h3 class="text-sm font-semibold">
+          {{ $t('pages.workflow.mimic.releasePanel.title') }}
+        </h3>
         <p class="text-muted-foreground mt-1 text-xs">
-          预检只读；确认后在同一事务内发布流程与在线表单草稿。
+          {{ $t('pages.workflow.mimic.releasePanel.desc') }}
         </p>
       </div>
       <Space>
         <Button :loading="validating" :disabled="disabled" @click="validate">
-          发布预检
+          {{ $t('pages.workflow.mimic.releasePanel.precheck') }}
         </Button>
-        <Button v-if="dirty" @click="emit('save')">保存当前修改</Button>
+        <Button v-if="dirty" @click="emit('save')">{{
+          $t('pages.workflow.mimic.releasePanel.saveCurrent')
+        }}</Button>
         <Button
           type="primary"
           :loading="publishing"
           :disabled="!canPublishNow"
           @click="publish"
         >
-          确认发布
+          {{ $t('pages.workflow.mimic.releasePanel.confirmPublish') }}
         </Button>
       </Space>
     </div>
@@ -175,38 +195,46 @@ async function publish() {
       v-if="!canPublish"
       type="warning"
       show-icon
-      message="当前账号没有流程发布权限"
+      :message="$t('pages.workflow.mimic.releasePanel.noPublishPermission')"
     />
     <Alert
       v-else-if="payload.form.mode === 'online' && !canPublishForm"
       type="warning"
       show-icon
-      message="当前账号没有在线表单发布权限；若绑定工作草稿，发布会被服务端拒绝"
+      :message="$t('pages.workflow.mimic.releasePanel.noFormPublishPermission')"
     />
     <Alert
       v-if="dirty"
       type="warning"
       show-icon
-      message="存在未保存修改，请先保存再发布"
+      :message="$t('pages.workflow.mimic.releasePanel.dirty')"
     />
     <Alert v-if="actionError" type="error" show-icon :message="actionError" />
     <Alert
       v-if="errors.length > 0"
       type="error"
       show-icon
-      :message="`存在 ${errors.length} 个阻断发布的问题`"
+      :message="
+        $t('pages.workflow.mimic.releasePanel.blocked', {
+          count: errors.length,
+        })
+      "
     />
     <Alert
       v-else-if="warnings.length > 0"
       type="warning"
       show-icon
-      :message="`${warnings.length} 条提醒，确认后可继续发布`"
+      :message="
+        $t('pages.workflow.mimic.releasePanel.warnings', {
+          count: warnings.length,
+        })
+      "
     />
     <Alert
       v-else-if="isValidated"
       type="success"
       show-icon
-      message="服务端预检通过，可以发布"
+      :message="$t('pages.workflow.mimic.releasePanel.passed')"
     />
 
     <Descriptions :column="1" size="small" bordered :items="descriptionItems" />
@@ -220,7 +248,11 @@ async function publish() {
           :class="issue.level === 'error' ? 'text-red-600' : 'text-amber-600'"
         >
           <Tag :color="issue.level === 'error' ? 'error' : 'warning'">
-            {{ issue.level === 'error' ? '错误' : '提醒' }}
+            {{
+              issue.level === 'error'
+                ? $t('pages.workflow.mimic.releasePanel.error')
+                : $t('pages.workflow.mimic.releasePanel.warning')
+            }}
           </Tag>
           {{ issue.message }}
         </div>
@@ -228,7 +260,7 @@ async function publish() {
     </Spin>
 
     <p class="text-muted-foreground text-xs">
-      发布后流程不可原地编辑；修改需复制新版本。若设计或表单在预检后发生变化，必须重新预检。
+      {{ $t('pages.workflow.mimic.releasePanel.footer') }}
     </p>
   </div>
 </template>

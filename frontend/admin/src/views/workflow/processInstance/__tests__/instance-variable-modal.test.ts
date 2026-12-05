@@ -117,7 +117,9 @@ describe('流程变量弹窗', () => {
       count: 1,
     });
     expect(wrapper.findComponent({ name: 'AntForm' }).exists()).toBe(false);
-    expect(wrapper.text()).toContain('当前仅可查看流程变量');
+    expect(wrapper.text()).toContain(
+      'pages.workflow.processInstance.variableReadonlyHint',
+    );
 
     await (wrapper.vm as any).handleSubmit({
       key: 'title',

@@ -8,12 +8,12 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 40 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
-    title: '字典标签',
+    title: 'pages.system.dict.data.tag',
     field: 'cssClass',
     slots: {
       default: ({ row }) => {
@@ -23,19 +23,19 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '字典键值',
+    title: 'pages.system.dict.data.value',
     field: 'dictValue',
   },
   {
-    title: '字典排序',
+    title: 'pages.system.dict.data.sort',
     field: 'dictSort',
   },
   {
-    title: '备注',
+    title: 'pages.system.dict.data.remark',
     field: 'remark',
   },
   {
-    title: '创建时间',
+    title: 'pages.common.createTime',
     field: 'createTime',
     width: '150',
     formatter: dateCell,
@@ -44,7 +44,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: '110',
   },

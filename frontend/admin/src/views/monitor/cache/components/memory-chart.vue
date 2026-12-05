@@ -12,6 +12,7 @@ import {
 
 import echarts from '@/components/echarts';
 import { usePreferences } from '@/core/preferences';
+import { useI18n } from '@mud/ui/locales';
 import { useDebounceFn, useWindowSize } from '@vueuse/core';
 
 interface Props {
@@ -21,6 +22,10 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   data: '0',
 });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string) => string;
+};
 
 const chartRef = ref<HTMLDivElement>();
 let chartInstance: echarts.ECharts | null = null;
@@ -119,7 +124,7 @@ function setEchartsOption(value: string) {
         animationDuration: 1000,
         data: [
           {
-            name: '内存消耗',
+            name: t('pages.monitor.cache.memorySeries'),
             value: Number.parseFloat(value),
           },
         ],
@@ -129,7 +134,7 @@ function setEchartsOption(value: string) {
         },
         max,
         min: 0,
-        name: '峰值',
+        name: t('pages.monitor.cache.memoryPeak'),
         progress: {
           show: true,
         },

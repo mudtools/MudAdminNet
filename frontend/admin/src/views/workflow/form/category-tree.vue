@@ -19,6 +19,7 @@ import {
   FileTextOutlined,
   FolderOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import {
   Form,
   FormItem,
@@ -39,6 +40,10 @@ const emit = defineEmits<{
   /** 选中分类（undefined 表示全部） */
   select: [categoryId?: string];
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 /** 树根节点（全部表单）使用 0，业务分类 ID 从雪花/自增分配不会为 0 */
 const ALL_KEY = '0';
@@ -64,7 +69,7 @@ const treeData = computed<FlowFormCategoryTreeVo[]>(() => {
   return [
     {
       id: ALL_KEY,
-      label: '全部表单',
+      label: t('pages.workflow.form.allForms'),
       children: filteredCategories.value,
     } as unknown as FlowFormCategoryTreeVo,
   ];
@@ -199,7 +204,7 @@ const parentOptions = computed<FlowFormCategoryTreeVo[]>(() => {
     {
       id: ALL_KEY,
       parentId: '',
-      label: '顶级分类',
+      label: t('pages.workflow.form.topCategory'),
       weight: 0,
       children: nodes,
     } as unknown as FlowFormCategoryTreeVo,
@@ -208,7 +213,7 @@ const parentOptions = computed<FlowFormCategoryTreeVo[]>(() => {
 
 async function submit() {
   if (!formModel.categoryName?.trim()) {
-    message.warning('请输入分类名称');
+    message.warning(t('pages.workflow.form.categoryNameRequired'));
     return;
   }
   saving.value = true;
@@ -219,10 +224,10 @@ async function submit() {
     };
     if (editingId.value) {
       await flowFormCategoryUpdate({ ...payload, categoryId: editingId.value });
-      message.success('修改成功');
+      message.success(t('pages.workflow.form.updateSuccess'));
     } else {
       await flowFormCategoryAdd(payload);
-      message.success('新增成功');
+      message.success(t('pages.workflow.form.createSuccess'));
     }
     modalOpen.value = false;
     await load();
@@ -238,12 +243,14 @@ function handleDelete() {
     return;
   }
   Modal.confirm({
-    title: '确认删除该表单分类？',
-    content: `删除后分类「${current.label}」下的表单将变为未分类。`,
+    title: t('pages.workflow.form.deleteCategoryConfirm'),
+    content: t('pages.workflow.form.deleteCategoryContent', {
+      name: current.label,
+    }),
     okButtonProps: { danger: true },
     onOk: async () => {
       await flowFormCategoryRemove(current.id);
-      message.success('删除成功');
+      message.success(t('pages.workflow.form.deleteSuccess'));
       selectedKeys.value = [ALL_KEY];
       emit('select', undefined);
       await load();
@@ -260,14 +267,16 @@ onMounted(load);
     class="bg-card flex h-full w-64 shrink-0 flex-col overflow-hidden rounded-lg"
   >
     <div class="flex items-center justify-between border-b px-3 py-2">
-      <span class="text-[15px] font-medium">表单分类</span>
+      <span class="text-[15px] font-medium">
+        {{ $t('pages.workflow.form.category') }}
+      </span>
       <a-button
         v-access:code="['workflow:form:category:add']"
         size="small"
         type="link"
         @click="openCreate('0')"
       >
-        新增
+        {{ $t('pages.common.add') }}
       </a-button>
     </div>
     <div class="shrink-0 px-2 pt-2">
@@ -326,7 +335,7 @@ onMounted(load);
         type="link"
         @click="openCreate(selectedCategory.id)"
       >
-        新增子级
+        {{ $t('pages.workflow.form.addChild') }}
       </a-button>
       <a-button
         v-access:code="['workflow:form:category:edit']"
@@ -334,7 +343,7 @@ onMounted(load);
         type="link"
         @click="openEdit"
       >
-        编辑
+        {{ $t('pages.common.edit') }}
       </a-button>
       <a-button
         v-access:code="['workflow:form:category:remove']"
@@ -343,39 +352,43 @@ onMounted(load);
         type="link"
         @click="handleDelete"
       >
-        删除
+        {{ $t('pages.common.delete') }}
       </a-button>
     </div>
 
     <Modal
       v-model:open="modalOpen"
       :confirm-loading="saving"
-      :title="editingId ? '编辑表单分类' : '新增表单分类'"
+      :title="
+        editingId
+          ? $t('pages.workflow.form.editCategory')
+          : $t('pages.workflow.form.createCategory')
+      "
       destroy-on-close
       @ok="submit"
     >
       <Form :label-col="{ span: 6 }" :model="formModel">
-        <FormItem label="上级分类">
+        <FormItem :label="$t('pages.workflow.form.parentCategory')">
           <TreeSelect
             v-model:value="formModel.parentId"
             :disabled="parentSelectDisabled"
             :field-names="{ label: 'label', value: 'id' }"
             :tree-data="parentOptions"
             class="w-full"
-            placeholder="请选择上级分类"
+            :placeholder="$t('pages.workflow.form.parentCategoryPlaceholder')"
             show-search
             tree-default-expand-all
             tree-node-filter-prop="label"
           />
         </FormItem>
-        <FormItem label="分类名称" required>
+        <FormItem :label="$t('pages.workflow.form.categoryName')" required>
           <Input
             v-model:value="formModel.categoryName"
             :maxlength="30"
-            placeholder="请输入分类名称"
+            :placeholder="$t('pages.workflow.form.categoryNamePlaceholder')"
           />
         </FormItem>
-        <FormItem label="排序">
+        <FormItem :label="$t('pages.common.order')">
           <InputNumber
             v-model:value="formModel.orderNum"
             :min="0"

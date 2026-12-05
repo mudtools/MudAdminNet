@@ -15,12 +15,17 @@ const emit = defineEmits<{
 // 编码/名称/事件名已由关键词覆盖
 const fields: SearchField[] = [
   {
-    label: '来源',
+    label: 'pages.workflow.trigger.source',
     name: 'sourceType',
     type: 'select',
     options: sourceTypeOptions,
   },
-  { label: '状态', name: 'enabled', type: 'select', options: enabledOptions },
+  {
+    label: 'pages.common.status',
+    name: 'enabled',
+    type: 'select',
+    options: enabledOptions,
+  },
 ];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');

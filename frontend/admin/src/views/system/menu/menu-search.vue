@@ -24,13 +24,13 @@ const emit = defineEmits<{
 /** 两域通用筛选（关键词由 SearchForm 首行承担） */
 const commonFields: SearchField[] = [
   {
-    label: '菜单状态',
+    label: 'pages.system.menu.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,
   },
   {
-    label: '显示状态',
+    label: 'pages.system.menu.visibleStatus',
     name: 'visible',
     type: 'select',
     dict: DictEnum.SYS_SHOW_HIDE,
@@ -40,22 +40,22 @@ const commonFields: SearchField[] = [
 /** 业务域专有筛选：应用归属（含未归属）与 APP 入口，仅业务端页签有意义 */
 const bizFields = computed<SearchField[]>(() => [
   {
-    label: '业务应用',
+    label: 'pages.system.menu.businessApp',
     name: 'businessAppId',
     type: 'select',
     options: [
       ...props.appOptions,
-      { label: '通用菜单（未归属应用）', value: MENU_APP_UNASSIGNED },
+      { label: 'pages.system.menu.genericMenu', value: MENU_APP_UNASSIGNED },
     ],
   },
   {
-    label: 'APP 入口',
+    label: 'pages.system.menu.appEntry',
     name: 'mobile',
     type: 'select',
     // 用字符串取值：Select 的 option value 保持简单标量，避免布尔值参与比较
     options: [
-      { label: '仅 APP 入口', value: 'true' },
-      { label: '不含 APP 入口', value: 'false' },
+      { label: 'pages.system.menu.appOnly', value: 'true' },
+      { label: 'pages.system.menu.appExclude', value: 'false' },
     ],
   },
 ]);

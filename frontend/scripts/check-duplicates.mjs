@@ -38,6 +38,9 @@ function walk(directory) {
   if (!existsSync(directory)) return [];
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === 'vitest.config.ts') return [];
+    // 测试装配（如 src/test/vitest-setup.ts）是配置性代码，两端各自维护 i18n 挂载，
+    // 不属于需要抽取的跨应用业务实现。
+    if (entry.name === 'test' && directory.endsWith(`${sep}src`)) return [];
     if (['.git', '__tests__', 'dist', 'node_modules'].includes(entry.name))
       return [];
     if (entry.name.endsWith('.test.ts') || entry.name.endsWith('.spec.ts'))

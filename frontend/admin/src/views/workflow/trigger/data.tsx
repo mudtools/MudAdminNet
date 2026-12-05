@@ -1,26 +1,33 @@
 import type { FlowTrigger } from '@/api/workflow/trigger/model';
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { renderDict } from '@/utils/render';
 import { dateCell, DictEnum } from '@mud/foundation';
 
 /** 来源类型选项（与后端 WorkflowTriggerSourceType 对齐） */
 export const sourceTypeOptions = [
   { label: 'Webhook', value: 'WEBHOOK' },
-  { label: '定时器', value: 'TIMER' },
-  { label: '领域事件', value: 'EVENT' },
+  { label: 'pages.workflow.trigger.sourceTypeOptions.timer', value: 'TIMER' },
+  { label: 'pages.workflow.trigger.sourceTypeOptions.event', value: 'EVENT' },
 ];
 
 /** 版本策略选项（与后端 WorkflowTriggerVersionPolicy 对齐） */
 export const versionPolicyOptions = [
-  { label: '跟随最新发布版本', value: 'latest' },
-  { label: '固定版本', value: 'fixed' },
+  {
+    label: 'pages.workflow.trigger.versionPolicyOptions.latest',
+    value: 'latest',
+  },
+  {
+    label: 'pages.workflow.trigger.versionPolicyOptions.fixed',
+    value: 'fixed',
+  },
 ];
 
 /** 启用状态选项 */
 export const enabledOptions = [
-  { label: '启用', value: 1 },
-  { label: '停用', value: 0 },
+  { label: 'pages.common.enable', value: 1 },
+  { label: 'pages.common.disable', value: 0 },
 ];
 
 /** 触发条件摘要：EVENT 显示事件名，TIMER 显示 cron，WEBHOOK 显示签名状态 */
@@ -34,7 +41,9 @@ export function triggerConditionText(row: FlowTrigger) {
       : '-';
   }
   if (row.sourceType === 'WEBHOOK') {
-    return row.hasWebhookSecret ? '已配置签名密钥' : '未配置签名密钥';
+    return row.hasWebhookSecret
+      ? $t('pages.workflow.trigger.webhookSecretConfigured')
+      : $t('pages.workflow.trigger.webhookSecretMissing');
   }
   return '-';
 }
@@ -47,21 +56,21 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
-    title: '编码',
+    title: 'pages.workflow.trigger.code',
     field: 'code',
     align: 'left',
     headerAlign: 'center',
     minWidth: 150,
   },
   {
-    title: '名称',
+    title: 'pages.workflow.trigger.name',
     field: 'name',
     align: 'left',
     headerAlign: 'center',
     minWidth: 160,
   },
   {
-    title: '来源',
+    title: 'pages.workflow.trigger.source',
     field: 'sourceType',
     align: 'center',
     headerAlign: 'center',
@@ -72,7 +81,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '绑定流程',
+    title: 'pages.workflow.trigger.boundFlow',
     field: 'flowName',
     align: 'left',
     headerAlign: 'center',
@@ -85,7 +94,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '触发条件',
+    title: 'pages.workflow.trigger.condition',
     field: 'condition',
     align: 'left',
     headerAlign: 'center',
@@ -95,7 +104,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '下次触发',
+    title: 'pages.workflow.trigger.nextFire',
     field: 'nextFireAt',
     width: 180,
     align: 'center',
@@ -103,7 +112,7 @@ export const columns: VxeGridProps['columns'] = [
     formatter: dateCell,
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'enabled',
     width: 90,
     align: 'center',
@@ -114,7 +123,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '创建时间',
+    title: 'pages.common.createTime',
     field: 'createTime',
     width: 180,
     align: 'center',
@@ -125,7 +134,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     align: 'center',
     width: 'auto',

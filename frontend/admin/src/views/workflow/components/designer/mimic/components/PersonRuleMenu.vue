@@ -23,11 +23,23 @@ const emit = defineEmits<{
   pick: [tab: string];
 }>();
 
-const GROUPS: { kinds: PersonRule['kind'][]; label: string }[] = [
-  { label: '常用审批人', kinds: ['user', 'initiator'] },
-  { label: '主管', kinds: ['manager', 'dept-leader', 'level'] },
-  { label: '表单字段', kinds: ['form-user', 'form-dept'] },
-  { label: '其他', kinds: ['role', 'dept', 'post', 'spel'] },
+const GROUPS: { kinds: PersonRule['kind'][]; labelKey: string }[] = [
+  {
+    labelKey: 'pages.workflow.mimic.personRule.common',
+    kinds: ['user', 'initiator'],
+  },
+  {
+    labelKey: 'pages.workflow.mimic.personRule.manager',
+    kinds: ['manager', 'dept-leader', 'level'],
+  },
+  {
+    labelKey: 'pages.workflow.mimic.personRule.formField',
+    kinds: ['form-user', 'form-dept'],
+  },
+  {
+    labelKey: 'pages.workflow.mimic.personRule.other',
+    kinds: ['role', 'dept', 'post', 'spel'],
+  },
 ];
 
 const selectedSet = computed(() => new Set(props.selected.filter(Boolean)));
@@ -82,11 +94,11 @@ function handleFieldPick(rule: PersonRule, field: WorkflowFieldDescriptor) {
   <div class="flex flex-col gap-2">
     <div
       v-for="group in GROUPS"
-      :key="group.label"
+      :key="group.labelKey"
       class="flex flex-wrap items-center gap-1"
     >
       <span class="text-muted-foreground w-16 shrink-0 text-xs">
-        {{ group.label }}
+        {{ $t(group.labelKey) }}
       </span>
       <template v-for="rule in rulesOf(group.kinds)" :key="rule.kind">
         <Popover
@@ -98,7 +110,7 @@ function handleFieldPick(rule: PersonRule, field: WorkflowFieldDescriptor) {
           <Tooltip
             :title="
               fieldOptions(rule).length === 0
-                ? '当前表单没有可用的人员/部门选择字段'
+                ? $t('pages.workflow.mimic.personRule.noField')
                 : rule.hint
             "
           >

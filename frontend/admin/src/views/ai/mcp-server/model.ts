@@ -26,11 +26,37 @@ export interface AiMcpServerFormValues {
 
 export const MCP_STATUS_OPTIONS: { label: string; value: AiMcpServerStatus }[] =
   [
-    { label: '启用', value: '0' },
-    { label: '停用', value: '1' },
+    { label: 'pages.ai.mcpServer.enabled', value: '0' },
+    { label: 'pages.ai.mcpServer.disabled', value: '1' },
   ];
 
 export const MAX_MCP_HEADERS = 30;
+
+/** 校验错误只携带 i18n 键与插值参数，由组件层统一翻译，避免纯 TS 模块依赖 i18n 运行时。 */
+export class AiMcpValidationError extends Error {
+  constructor(
+    readonly key: string,
+    readonly params?: Record<string, unknown>,
+  ) {
+    super(key);
+    this.name = 'AiMcpValidationError';
+  }
+}
+
+type MessageTranslator = (
+  key: string,
+  params?: Record<string, unknown>,
+) => string;
+
+export function translateAiMcpError(
+  error: unknown,
+  t: MessageTranslator,
+): string {
+  if (error instanceof AiMcpValidationError) {
+    return t(error.key, error.params);
+  }
+  return error instanceof Error ? error.message : '';
+}
 
 const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 // HTTP 请求头允许 Tab，但不允许其余控制字符与换行。
@@ -72,18 +98,18 @@ export function toAiMcpServerFormValues(
 export function validateAiMcpEndpoint(value: string): string | undefined {
   const endpoint = value.trim();
   if (!endpoint) {
-    return '请输入 MCP 服务端点';
+    return 'pages.ai.mcpServer.endpointRequired';
   }
   if (endpoint.length > 500) {
-    return 'MCP 服务端点不能超过 500 个字符';
+    return 'pages.ai.mcpServer.endpointMaxLength';
   }
   try {
     const url = new URL(endpoint);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return 'MCP 服务端点必须使用 http 或 https 协议';
+      return 'pages.ai.mcpServer.endpointProtocol';
     }
   } catch {
-    return '请输入合法的 http(s) 绝对地址';
+    return 'pages.ai.mcpServer.endpointInvalid';
   }
   return undefined;
 }
@@ -109,22 +135,27 @@ export function normalizeAiMcpHeaderRows(
       continue;
     }
     if (!name) {
-      throw new Error('请求头名称不能为空');
+      throw new AiMcpValidationError('pages.ai.mcpServer.headerNameRequired');
     }
     if (name.length > 1000) {
-      throw new Error('请求头名称不能超过 1000 个字符');
+      throw new AiMcpValidationError('pages.ai.mcpServer.headerNameMaxLength');
     }
     if (!HEADER_NAME_PATTERN.test(name)) {
-      throw new Error('请求头名称包含非法字符');
+      throw new AiMcpValidationError('pages.ai.mcpServer.headerNameInvalid');
     }
     if (seenNames.has(name.toLowerCase())) {
-      throw new Error('请求头名称不能重复');
+      throw new AiMcpValidationError('pages.ai.mcpServer.headerNameDuplicate');
     }
     if (value.length > 1000) {
-      throw new Error(`请求头 ${name} 的值不能超过 1000 个字符`);
+      throw new AiMcpValidationError(
+        'pages.ai.mcpServer.headerValueMaxLength',
+        { name },
+      );
     }
     if (hasInvalidHeaderValueControlCharacter(value)) {
-      throw new Error(`请求头 ${name} 的值包含非法控制字符`);
+      throw new AiMcpValidationError('pages.ai.mcpServer.headerValueInvalid', {
+        name,
+      });
     }
 
     seenNames.add(name.toLowerCase());
@@ -132,7 +163,9 @@ export function normalizeAiMcpHeaderRows(
   }
 
   if (entries.length > MAX_MCP_HEADERS) {
-    throw new Error(`MCP 请求头不能超过 ${MAX_MCP_HEADERS} 项`);
+    throw new AiMcpValidationError('pages.ai.mcpServer.headersTooMany', {
+      max: MAX_MCP_HEADERS,
+    });
   }
   return entries.length > 0 ? Object.fromEntries(entries) : null;
 }
@@ -140,7 +173,7 @@ export function normalizeAiMcpHeaderRows(
 function resolveFormHeaders(values: AiMcpServerFormValues) {
   const hasNewHeaders = hasHeaderValue(values.headerRows);
   if (values.clearHeaders && hasNewHeaders) {
-    throw new Error('清空请求头与填写新请求头不能同时进行');
+    throw new AiMcpValidationError('pages.ai.mcpServer.headerConflict');
   }
   return values.clearHeaders
     ? null
@@ -182,7 +215,7 @@ export function buildAiMcpServerStatusPayload(
   status: AiMcpServerStatus,
 ): AiMcpServerPayload {
   if (row.version == null || row.version < 1) {
-    throw new Error('MCP 服务数据版本缺失，请刷新后重试');
+    throw new AiMcpValidationError('pages.ai.mcpServer.versionMissing');
   }
   return { id: String(row.id), status, version: row.version };
 }
@@ -192,13 +225,13 @@ export function buildAiMcpServerDeletePayload(
   rows: readonly Pick<AiMcpServer, 'id' | 'version'>[],
 ): AiMcpServerDeletePayload {
   if (rows.length === 0) {
-    throw new Error('请至少选择一条 MCP 服务记录');
+    throw new AiMcpValidationError('pages.ai.mcpServer.deleteNoSelection');
   }
   const ids: string[] = [];
   const versions: number[] = [];
   for (const row of rows) {
     if (row.version == null || row.version < 1) {
-      throw new Error('MCP 服务数据版本缺失，请刷新后重试');
+      throw new AiMcpValidationError('pages.ai.mcpServer.versionMissing');
     }
     ids.push(String(row.id));
     versions.push(row.version);

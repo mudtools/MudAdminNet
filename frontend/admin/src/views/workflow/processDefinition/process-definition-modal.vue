@@ -134,7 +134,11 @@ async function handleClosed() {
   <BasicModal :fullscreen-button="false" :title="title" :width="550">
     <div class="min-h-[400px]">
       <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-        <FormItem label="流程分类" name="category" :rules="formRules.category">
+        <FormItem
+          :label="$t('pages.workflow.category.title')"
+          name="category"
+          :rules="formRules.category"
+        >
           <TreeSelect
             class="w-full"
             :field-names="{ label: 'label', value: 'id' }"
@@ -149,13 +153,25 @@ async function handleClosed() {
             v-model:value="formData.category"
           />
         </FormItem>
-        <FormItem label="流程code" name="flowCode" :rules="formRules.flowCode">
+        <FormItem
+          :label="$t('pages.workflow.processDefinition.flowCode')"
+          name="flowCode"
+          :rules="formRules.flowCode"
+        >
           <Input allow-clear class="w-full" v-model:value="formData.flowCode" />
         </FormItem>
-        <FormItem label="流程名称" name="flowName" :rules="formRules.flowName">
+        <FormItem
+          :label="$t('pages.workflow.processDefinition.flowName')"
+          name="flowName"
+          :rules="formRules.flowName"
+        >
           <Input allow-clear class="w-full" v-model:value="formData.flowName" />
         </FormItem>
-        <FormItem label="表单路径" name="formPath" :rules="formRules.formPath">
+        <FormItem
+          :label="$t('pages.workflow.processDefinition.formPath')"
+          name="formPath"
+          :rules="formRules.formPath"
+        >
           <Input allow-clear class="w-full" v-model:value="formData.formPath" />
         </FormItem>
       </Form>

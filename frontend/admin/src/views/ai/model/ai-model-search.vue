@@ -15,14 +15,14 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '模型类型',
+    label: 'pages.ai.model.typeLabel',
     name: 'modelType',
     type: 'select',
     options: AI_MODEL_TYPE_OPTIONS,
   },
   // 模型标识/展示名已由关键词覆盖
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,

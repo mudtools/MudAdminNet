@@ -10,7 +10,11 @@ export const authScopeOptions = [
   { color: 'green', label: 'pages.system.role.scope.all', value: '1' },
   { color: 'default', label: 'pages.system.role.scope.custom', value: '2' },
   { color: 'orange', label: 'pages.system.role.scope.dept', value: '3' },
-  { color: 'cyan', label: 'pages.system.role.scope.deptAndChildren', value: '4' },
+  {
+    color: 'cyan',
+    label: 'pages.system.role.scope.deptAndChildren',
+    value: '4',
+  },
   { color: 'error', label: 'pages.system.role.scope.self', value: '5' },
   {
     color: 'default',

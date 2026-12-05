@@ -1,0 +1,11 @@
+{
+  "list": "岗位列表",
+  "code": "岗位编码",
+  "category": "类别编码",
+  "name": "岗位名称",
+  "dept": "所属部门",
+  "sort": "岗位排序",
+  "status": "岗位状态",
+  "remark": "备注",
+  "exportFileName": "岗位数据"
+}

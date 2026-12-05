@@ -9,10 +9,14 @@ import { editSave, genInfo } from '@/api/tool/gen';
 import { Page } from '@/components';
 import { useTabs } from '@/hooks';
 import { cloneDeep, safeParseNumber } from '@/utils';
+import { useI18n } from '@mud/ui/locales';
 import { Card, Skeleton, TabPane, Tabs } from 'antdv-next';
 
 import { BasicSetting, GenConfig } from './edit-steps';
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 const { setTabTitle, closeCurrentTab } = useTabs();
 const routes = useRoute();
 // 获取路由参数
@@ -27,7 +31,9 @@ onMounted(async () => {
   // 需要做菜单转换 严格相等 才能选中回显
   resp.info.parentMenuId = safeParseNumber(resp.info.parentMenuId);
   genInfoData.value = resp.info;
-  await setTabTitle(`生成配置: ${resp.info.tableName}`);
+  await setTabTitle(
+    t('pages.tool.gen.tabTitle', { name: resp.info.tableName }),
+  );
 });
 
 const currentTab = ref<'fields' | 'setting'>('setting');
@@ -113,13 +119,21 @@ async function handleSave() {
             type="primary"
             @click="handleSave"
           >
-            保存配置
+            {{ $t('pages.tool.gen.saveConfig') }}
           </a-button>
         </template>
-        <TabPane key="setting" tab="生成信息" :force-render="true">
+        <TabPane
+          key="setting"
+          :tab="$t('pages.tool.gen.genInfo')"
+          :force-render="true"
+        >
           <BasicSetting ref="basicSettingRef" />
         </TabPane>
-        <TabPane key="fields" tab="字段信息" :force-render="true">
+        <TabPane
+          key="fields"
+          :tab="$t('pages.tool.gen.fieldInfo')"
+          :force-render="true"
+        >
           <GenConfig ref="genConfigRef" />
         </TabPane>
       </Tabs>

@@ -7,9 +7,9 @@ defineOptions({ name: 'BizDocumentShared' });
 <template>
   <DocumentBrowser
     :can-upload="false"
-    description="他人共享或部门范围内可查看的已发布文档。"
+    :description="$t('pages.home.document.page.sharedDescription')"
     icon="icon-[lucide--share-2]"
     scope="shared"
-    title="共享给我"
+    :title="$t('pages.home.document.page.sharedTitle')"
   />
 </template>

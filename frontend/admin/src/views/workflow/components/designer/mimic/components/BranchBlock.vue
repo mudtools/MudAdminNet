@@ -4,6 +4,7 @@ import type { Branch, BranchStep } from '@mud/workflow/core';
 import { computed } from 'vue';
 
 import { PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { branchEndCode, branchTypeLabel } from '@mud/workflow/core';
 import { useMediaQuery } from '@vueuse/core';
 import { Button } from 'antdv-next';
@@ -23,6 +24,10 @@ const props = withDefaults(
   { depth: 0 },
 );
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const editor = useFlowEditor();
 const isWide = useMediaQuery('(min-width: 1024px)');
 const lane = computed(() => isWide.value && props.depth === 0);
@@ -41,31 +46,45 @@ const hasDefault = computed(() =>
 );
 const badge = computed(() => {
   if (props.step.decision) {
-    return `${props.step.branches.length} 条规则 · else${hasDefault.value ? '已设置' : '未设置'}`;
+    return t('pages.workflow.mimic.branchBlock.badgeRules', {
+      count: props.step.branches.length,
+      state: hasDefault.value
+        ? t('pages.workflow.mimic.branchBlock.stateSet')
+        : t('pages.workflow.mimic.branchBlock.stateUnset'),
+    });
   }
   return props.step.gateway === 'serial'
-    ? `${props.step.branches.length} 条条件 · 默认条件${hasDefault.value ? '已设置' : '未设置'}`
-    : `${props.step.branches.length} 条分支`;
+    ? t('pages.workflow.mimic.branchBlock.badgeConditions', {
+        count: props.step.branches.length,
+        state: hasDefault.value
+          ? t('pages.workflow.mimic.branchBlock.stateSet')
+          : t('pages.workflow.mimic.branchBlock.stateUnset'),
+      })
+    : t('pages.workflow.mimic.branchBlock.badgeBranches', {
+        count: props.step.branches.length,
+      });
 });
 const addLabel = computed(() => {
-  if (props.step.decision) return '添加规则';
-  return props.step.gateway === 'serial' ? '添加条件' : '添加分支';
+  if (props.step.decision) return t('pages.workflow.mimic.branchBlock.addRule');
+  return props.step.gateway === 'serial'
+    ? t('pages.workflow.mimic.branchBlock.addCondition')
+    : t('pages.workflow.mimic.branchBlock.addBranch');
 });
 const matchHint = computed(() => {
   if (props.step.decision) {
     return lane.value
-      ? '从左到右匹配，首个命中写变量并生效；未命中走 else'
-      : '自上而下匹配，首个命中写变量并生效；未命中走 else';
+      ? t('pages.workflow.mimic.branchBlock.matchDecisionLane')
+      : t('pages.workflow.mimic.branchBlock.matchDecision');
   }
   return lane.value
-    ? '从左到右匹配，第一个命中生效'
-    : '自上而下匹配，第一个命中生效';
+    ? t('pages.workflow.mimic.branchBlock.matchLane')
+    : t('pages.workflow.mimic.branchBlock.match');
 });
 const convergeHint = computed(() => {
   if (props.step.decision || props.step.gateway === 'serial') return '';
   return branchEndCode(props.step) === (editor.document.value.endCode || 'end')
-    ? '所有分支汇聚到结束节点，分支块之后不能再插入步骤'
-    : '所有分支将在分支块结束后汇聚，可继续添加后续步骤';
+    ? t('pages.workflow.mimic.branchBlock.convergeEnd')
+    : t('pages.workflow.mimic.branchBlock.convergeContinue');
 });
 
 function handleSelect() {
@@ -120,7 +139,7 @@ function branchSlotProps(branch: Branch, index: number) {
       <div
         class="branch-lanes overflow-x-auto"
         role="group"
-        aria-label="条件分支泳道"
+        :aria-label="$t('pages.workflow.mimic.branchBlock.lanesAria')"
         data-lane-layout="true"
       >
         <div

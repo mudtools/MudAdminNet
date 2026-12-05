@@ -13,6 +13,7 @@ export function parseMenuQuery(query?: null | string) {
   try {
     return JSON.parse(query) as Record<string, unknown>;
   } catch {
+    // i18n-ignore：日志按项目约定使用中文
     console.error('菜单 query 不是合法 JSON', query);
     return undefined;
   }

@@ -11,7 +11,7 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'tableName',
-    title: '表名称',
+    title: 'pages.tool.gen.tableName',
     headerAlign: 'center',
     align: 'left',
     minWidth: 180,
@@ -19,7 +19,7 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'className',
-    title: '实体类',
+    title: 'pages.tool.gen.className',
     headerAlign: 'center',
     align: 'left',
     minWidth: 180,
@@ -27,7 +27,7 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'tableComment',
-    title: '表描述',
+    title: 'pages.tool.gen.tableComment',
     headerAlign: 'center',
     align: 'left',
     minWidth: 210,
@@ -35,7 +35,7 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'createTime',
-    title: '创建时间',
+    title: 'pages.common.createTime',
     width: 200,
     align: 'center',
     resizable: false,
@@ -43,7 +43,7 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'updateTime',
-    title: '更新时间',
+    title: 'pages.tool.gen.updateTime',
     width: 200,
     align: 'center',
     resizable: false,
@@ -53,7 +53,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     align: 'center',
     width: 'auto',

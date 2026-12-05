@@ -70,7 +70,7 @@ export function provideFlowEditor(context: FlowEditorContext): void {
 export function useFlowEditor(): FlowEditorContext {
   const context = inject(FLOW_EDITOR_KEY);
   if (!context) {
-    throw new Error('useFlowEditor 必须在 MimicDesigner 内使用');
+    throw new Error('useFlowEditor must be used within MimicDesigner');
   }
   return context;
 }

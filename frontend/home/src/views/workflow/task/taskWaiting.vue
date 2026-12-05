@@ -9,9 +9,9 @@ defineOptions({ name: 'BizTaskWaiting' });
 <template>
   <WorkflowTaskPage
     :view="TaskWaitingView"
-    description="处理分配给您的审批任务，按提交时间优先办理"
+    :description="$t('pages.home.extra.workflow.task.waitingDescription')"
     icon="icon-[lucide--list-todo]"
     panel="waiting"
-    title="待办任务"
+    :title="$t('pages.home.extra.workflow.task.waitingTitle')"
   />
 </template>

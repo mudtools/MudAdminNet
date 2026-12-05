@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue';
 
 import { flowFormVersions } from '@/api/workflow/form';
 import { IconPicker } from '@mud/ui/business/icon-picker';
+import { useI18n } from '@mud/ui/locales';
 import { firstFieldError } from '@mud/workflow/core';
 import {
   AutoComplete,
@@ -30,6 +31,10 @@ withDefaults(
     formPathList: () => [],
   },
 );
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const editor = useFlowEditor();
 const document = editor.document;
@@ -91,7 +96,7 @@ const description = computed({
 
 const colorError = computed(() =>
   color.value && !/^#[0-9a-f]{6}$/i.test(color.value)
-    ? '主题色必须为 #RRGGBB'
+    ? t('pages.workflow.mimic.flowProperties.colorInvalid')
     : '',
 );
 
@@ -148,10 +153,10 @@ const formVersionOptions = computed(() =>
   formVersions.value.map((item) => {
     const status =
       item.isPublish === 1
-        ? '已发布'
+        ? t('pages.workflow.mimic.status.published')
         : item.isPublish === 9
-          ? '已失效'
-          : '工作版本';
+          ? t('pages.workflow.mimic.status.invalid')
+          : t('pages.workflow.mimic.flowProperties.versionWorking');
     return {
       label: `${item.version || item.id} · ${status}`,
       value: item.id,
@@ -242,12 +247,14 @@ watch(
 
 const statusText = computed(() => {
   const status = document.value.definitionStatus;
-  if (status === 'published') return '已发布';
-  if (status === 'invalid') return '已失效';
-  if (status === 'draft') return '草稿';
-  if (document.value.isPublish === 1) return '已发布';
-  if (document.value.isPublish === 9) return '已失效';
-  return '未发布';
+  if (status === 'published') return t('pages.workflow.mimic.status.published');
+  if (status === 'invalid') return t('pages.workflow.mimic.status.invalid');
+  if (status === 'draft') return t('pages.workflow.mimic.status.draft');
+  if (document.value.isPublish === 1)
+    return t('pages.workflow.mimic.status.published');
+  if (document.value.isPublish === 9)
+    return t('pages.workflow.mimic.status.invalid');
+  return t('pages.workflow.mimic.status.unpublished');
 });
 
 const nameError = computed(() =>
@@ -270,7 +277,9 @@ const formBindingError = computed(() =>
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex items-center justify-between">
-      <h3 class="text-sm font-semibold">流程属性</h3>
+      <h3 class="text-sm font-semibold">
+        {{ $t('pages.workflow.mimic.flowProperties.title') }}
+      </h3>
       <Tag
         :color="
           document.definitionStatus === 'published'
@@ -285,47 +294,63 @@ const formBindingError = computed(() =>
     </div>
 
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">流程名称</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.flowProperties.flowName')
+      }}</span>
       <Input
         v-model:value="flowName"
         :disabled="editor.disabled"
         :status="nameError ? 'error' : undefined"
-        placeholder="请输入流程名称"
+        :placeholder="
+          $t('pages.workflow.mimic.flowProperties.flowNamePlaceholder')
+        "
       />
       <span v-if="nameError" class="text-xs text-red-500">{{ nameError }}</span>
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">流程编码</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.flowProperties.flowCode')
+      }}</span>
       <Input
         v-model:value="flowCode"
         :disabled="editor.disabled"
         :status="codeError ? 'error' : undefined"
-        placeholder="请输入流程编码"
+        :placeholder="
+          $t('pages.workflow.mimic.flowProperties.flowCodePlaceholder')
+        "
       />
       <span v-if="codeError" class="text-xs text-red-500">{{ codeError }}</span>
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">流程分类</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.flowProperties.category')
+      }}</span>
       <TreeSelect
         v-model:value="category"
         :tree-data="categoryList"
         :field-names="categoryFieldNames"
         :disabled="editor.disabled"
         allow-clear
-        placeholder="请选择流程分类"
+        :placeholder="
+          $t('pages.workflow.mimic.flowProperties.categoryPlaceholder')
+        "
         tree-default-expand-all
       />
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">发起页图标</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.flowProperties.icon')
+      }}</span>
       <IconPicker
         v-model="icon"
         :disabled="editor.disabled"
-        placeholder="默认按分类色块 + 通用图标"
+        :placeholder="$t('pages.workflow.mimic.flowProperties.iconPlaceholder')"
       />
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">发起页主题色</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.flowProperties.color')
+      }}</span>
       <Input
         v-model:value="color"
         :disabled="editor.disabled"
@@ -336,35 +361,52 @@ const formBindingError = computed(() =>
         colorError
       }}</span>
       <span v-else class="text-muted-foreground text-xs">
-        留空时按分类自动取色，刷新不跳色。
+        {{ $t('pages.workflow.mimic.flowProperties.colorHint') }}
       </span>
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">发起页说明</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.flowProperties.description')
+      }}</span>
       <TextArea
         v-model:value="description"
         :disabled="editor.disabled"
         :maxlength="500"
         :rows="2"
-        placeholder="一句话说明用途，最长 500 字"
+        :placeholder="
+          $t('pages.workflow.mimic.flowProperties.descriptionPlaceholder')
+        "
       />
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">表单类型</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.flowProperties.formType')
+      }}</span>
       <RadioGroup
         :value="formMode"
         :disabled="editor.disabled"
         :options="[
-          { label: '在线表单', value: 'online' },
-          { label: '业务表单', value: 'business' },
-          { label: '无表单', value: 'none' },
+          {
+            label: $t('pages.workflow.mimic.flowProperties.online'),
+            value: 'online',
+          },
+          {
+            label: $t('pages.workflow.mimic.flowProperties.business'),
+            value: 'business',
+          },
+          {
+            label: $t('pages.workflow.mimic.flowProperties.none'),
+            value: 'none',
+          },
         ]"
         @update:value="changeFormMode"
       />
     </div>
     <template v-if="formMode === 'online'">
       <div class="flex flex-col gap-1">
-        <span class="text-muted-foreground text-xs">在线表单</span>
+        <span class="text-muted-foreground text-xs">{{
+          $t('pages.workflow.mimic.flowProperties.onlineForm')
+        }}</span>
         <TreeSelect
           :value="onlineFormId"
           :tree-data="formPathList"
@@ -372,16 +414,20 @@ const formBindingError = computed(() =>
           :disabled="editor.disabled"
           allow-clear
           show-search
-          placeholder="请选择已有在线表单"
+          :placeholder="
+            $t('pages.workflow.mimic.flowProperties.onlineFormPlaceholder')
+          "
           tree-default-expand-all
           @update:value="selectOnlineForm"
         />
         <span v-if="formPathList.length === 0" class="text-xs text-red-500">
-          请先在表单库发布在线表单，再返回选择
+          {{ $t('pages.workflow.mimic.flowProperties.noOnlineForm') }}
         </span>
       </div>
       <div class="flex flex-col gap-1">
-        <span class="text-muted-foreground text-xs">表单版本</span>
+        <span class="text-muted-foreground text-xs">{{
+          $t('pages.workflow.mimic.flowProperties.formVersion')
+        }}</span>
         <AutoComplete
           v-model:value="formVersionId"
           :options="formVersionOptions"
@@ -395,33 +441,69 @@ const formBindingError = computed(() =>
                 .toLowerCase()
                 .includes(input.toLowerCase())
           "
-          placeholder="选择或输入精确版本 ID / 工作版本 ID"
+          :placeholder="
+            $t('pages.workflow.mimic.flowProperties.formVersionPlaceholder')
+          "
         />
         <span class="text-muted-foreground text-xs">
-          发布时固化此版本；工作版本可在保存/发布时一并处理。
+          {{ $t('pages.workflow.mimic.flowProperties.formVersionHint') }}
         </span>
       </div>
     </template>
     <div v-else-if="formMode === 'business'" class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">业务表单路由</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.flowProperties.businessRoute')
+      }}</span>
       <Input
         v-model:value="businessRoute"
         :disabled="editor.disabled"
         :status="formBindingError ? 'error' : undefined"
-        placeholder="如 system/process/approve"
+        :placeholder="
+          $t('pages.workflow.mimic.flowProperties.businessRoutePlaceholder')
+        "
       />
     </div>
-    <div v-else class="text-muted-foreground text-xs">当前流程不绑定表单。</div>
+    <div v-else class="text-muted-foreground text-xs">
+      {{ $t('pages.workflow.mimic.flowProperties.noForm') }}
+    </div>
     <span v-if="formBindingError" class="text-xs text-red-500">
       {{ formBindingError }}
     </span>
 
     <div class="text-muted-foreground flex flex-col gap-1 text-xs">
-      <span>定义 ID：{{ document.id || '保存后生成' }}</span>
-      <span>当前版本：{{ document.version || '-' }}</span>
-      <span>设计 revision：{{ document.designRevision }}</span>
-      <span>可编辑：{{ document.canEdit ? '是' : '否' }}</span>
-      <span>修改即时写回，Ctrl/Cmd+S 保存；发布请使用顶栏“发布”。</span>
+      <span>
+        {{
+          $t('pages.workflow.mimic.flowProperties.definitionId', {
+            value:
+              document.id ||
+              $t('pages.workflow.mimic.releasePanel.generatedAfterSave'),
+          })
+        }}
+      </span>
+      <span>
+        {{
+          $t('pages.workflow.mimic.flowProperties.currentVersion', {
+            value: document.version || '-',
+          })
+        }}
+      </span>
+      <span>
+        {{
+          $t('pages.workflow.mimic.flowProperties.revision', {
+            value: document.designRevision,
+          })
+        }}
+      </span>
+      <span>
+        {{
+          $t('pages.workflow.mimic.flowProperties.editable', {
+            value: document.canEdit
+              ? $t('pages.workflow.mimic.flowProperties.yes')
+              : $t('pages.workflow.mimic.flowProperties.no'),
+          })
+        }}
+      </span>
+      <span>{{ $t('pages.workflow.mimic.flowProperties.footer') }}</span>
     </div>
   </div>
 </template>

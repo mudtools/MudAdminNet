@@ -47,6 +47,7 @@ import { flowFormFields } from '@/api/workflow/form';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { downloadByData } from '@/utils/file/download';
+import { useI18n } from '@mud/ui/locales';
 import {
   branchEndCode,
   createNodeStep,
@@ -141,6 +142,10 @@ const {
   undo,
 } = useFlowDocument();
 const { selection, select } = useFlowSelection();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canPublish = computed(() =>
@@ -339,7 +344,9 @@ function regenerateStep(source: FlowStep): FlowStep {
   const clone = JSON.parse(JSON.stringify(source)) as FlowStep;
   if (clone.kind === 'approval') {
     clone.id = newNodeCode();
-    clone.name = `${clone.name || '审批人'} 副本`;
+    clone.name = t('pages.workflow.mimic.designer.duplicateSuffix', {
+      name: clone.name || t('pages.workflow.mimic.nodeKinds.approval'),
+    });
     delete clone.rejectTo;
     return clone;
   }
@@ -349,7 +356,11 @@ function regenerateStep(source: FlowStep): FlowStep {
   clone.branches = clone.branches.map((branch, index) => ({
     ...branch,
     id: `branch_${Math.random().toString(36).slice(2, 8)}`,
-    name: branch.name || `分支${index + 1}`,
+    name:
+      branch.name ||
+      t('pages.workflow.mimic.designer.branchName', {
+        index: index + 1,
+      }),
     steps: branch.steps.map(regenerateStep),
   }));
   return clone;
@@ -456,7 +467,7 @@ function renameCode(oldCode: string, newCode: string) {
   if (disabled.value || oldCode === newCode) return;
   const exists = collectCodes(document.value.steps).includes(newCode);
   if (exists) {
-    notify(`节点编码已存在：${newCode}`);
+    notify(t('pages.workflow.mimic.designer.codeExists', { code: newCode }));
     return;
   }
   commit((draft) => {
@@ -502,7 +513,10 @@ function addBranch(stepId: string) {
         (item) => item.condition !== undefined && !item.condition.trim(),
       );
       const insertAt = defaultIndex >= 0 ? defaultIndex : step.branches.length;
-      if (step.decision) branch.name = `规则${insertAt + 1}`;
+      if (step.decision)
+        branch.name = t('pages.workflow.mimic.designer.ruleName', {
+          index: insertAt + 1,
+        });
       step.branches.splice(insertAt, 0, branch);
       newBranchIndex = insertAt;
     } else {
@@ -536,7 +550,7 @@ function addDefaultBranch(stepId: string) {
       return;
     }
     const branch = createBranch('serial', step.branches.length);
-    branch.name = '其他情况';
+    branch.name = t('pages.workflow.mimic.designer.elseBranchName');
     branch.condition = '';
     step.branches.push(branch);
     newBranchId = branch.id;
@@ -594,7 +608,7 @@ function removeCondition(branchId: string) {
     row.host.branches.splice(row.index, 1);
   });
   if (degraded) {
-    notify('分支已退化为顺序节点');
+    notify(t('pages.workflow.mimic.designer.branchDegraded'));
   }
   select({ type: 'flow' });
 }
@@ -673,7 +687,7 @@ async function loadDocument() {
   loadError.value = '';
   try {
     if (!props.definitionId) {
-      throw new Error('缺少流程定义 ID');
+      throw new Error(t('pages.workflow.mimic.designer.missingId'));
     }
     const def = await queryDefById(props.definitionId);
     originalDef.value = def;
@@ -688,7 +702,7 @@ async function loadDocument() {
     loadError.value =
       error instanceof FlowParseError
         ? error.message
-        : '流程定义加载失败，请返回列表重试';
+        : t('pages.workflow.mimic.designer.loadFailed');
   } finally {
     loading.value = false;
   }
@@ -708,17 +722,19 @@ function initDraft() {
   const draft = readDraft(key);
   if (draft && draft.snapshot !== snapshot()) {
     Modal.confirm({
-      title: '恢复本地草稿',
-      content: `检测到 ${formatTime(draft.savedAt)} 的未保存修改，是否恢复？`,
-      okText: '恢复',
-      cancelText: '丢弃',
+      title: t('pages.workflow.mimic.designer.restoreDraftTitle'),
+      content: t('pages.workflow.mimic.designer.restoreDraftContent', {
+        time: formatTime(draft.savedAt),
+      }),
+      okText: t('pages.workflow.mimic.designer.restore'),
+      cancelText: t('pages.workflow.mimic.designer.discard'),
       onOk: () => {
         try {
           load(JSON.parse(draft.snapshot) as FlowDocument, {
             markSaved: false,
           });
         } catch {
-          notify('草稿内容损坏，已放弃恢复');
+          notify(t('pages.workflow.mimic.designer.draftCorrupted'));
           clearDraft(key);
         }
       },
@@ -782,7 +798,7 @@ watch(
           return;
         }
         if (!binding.formVersionId) {
-          throw new Error('请先选择在线表单的精确版本或工作草稿');
+          throw new Error(t('pages.workflow.mimic.designer.needOnlineVersion'));
         }
         fieldCatalogLoading.value = true;
         const fields = await flowFormFields(
@@ -794,14 +810,16 @@ watch(
       } else if (binding?.kind === 'BUSINESS') {
         const descriptor = businessFormDescriptor();
         if (!descriptor) {
-          throw new Error('业务表单缺少字段描述符，请在「表单设计」中配置');
+          throw new Error(t('pages.workflow.mimic.designer.missingDescriptor'));
         }
         fieldDescriptors.value = descriptor.fields;
       }
     } catch (error) {
       if (request !== fieldDescriptorsRequest) return;
       fieldCatalogError.value =
-        error instanceof Error ? error.message : '表单字段目录加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.mimic.designer.fieldCatalogLoadFailed');
     } finally {
       if (request === fieldDescriptorsRequest) {
         fieldCatalogLoading.value = false;
@@ -895,7 +913,7 @@ function applySaveResult(result: DesignerSaveVo) {
 async function handleSave(): Promise<boolean> {
   if (disabled.value || loading.value) return false;
   if (fieldCatalogLoading.value) {
-    notify('在线表单字段目录加载中，请稍后保存');
+    notify(t('pages.workflow.mimic.designer.fieldCatalogLoadingSave'));
     return false;
   }
   const formErrors = formDesignTab.value?.validate() ?? [];
@@ -911,17 +929,21 @@ async function handleSave(): Promise<boolean> {
         ? mobilePanel.value
         : null;
   if (panel?.validate && !(await panel.validate())) {
-    notify('请先修复属性面板中的校验问题');
+    notify(t('pages.workflow.mimic.designer.fixPanelIssues'));
     return false;
   }
   if (errorIssues.value.length > 0) {
     problemOpen.value = true;
-    notify(`还有 ${errorIssues.value.length} 个问题未修复`);
+    notify(
+      t('pages.workflow.mimic.designer.unfixedIssues', {
+        count: errorIssues.value.length,
+      }),
+    );
     return false;
   }
   const payload = buildFormPayload();
   if (payload.schema && !canEditForm.value) {
-    notify('没有在线表单编辑权限，不能保存表单结构修改');
+    notify(t('pages.workflow.mimic.designer.noFormEditPermission'));
     return false;
   }
   saving.value = true;
@@ -938,11 +960,17 @@ async function handleSave(): Promise<boolean> {
     applySaveResult(result);
     if (activeDraftKey.value) clearDraft(activeDraftKey.value);
     emit('saved', { id: currentId.value ?? null });
-    notify(`保存成功（revision ${result.revision}）`);
+    notify(
+      t('pages.workflow.mimic.designer.saveSuccess', {
+        revision: result.revision,
+      }),
+    );
     return true;
   } catch (error) {
     saveError.value =
-      error instanceof Error ? error.message : '保存失败，请稍后重试';
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.mimic.designer.saveFailed');
     return false;
   } finally {
     saving.value = false;
@@ -964,10 +992,10 @@ async function handleSimulate() {
     return;
   }
   Modal.confirm({
-    title: '保存后模拟运行',
-    content: '模拟使用后端已保存的流程版本。是否先保存当前修改，再开始模拟？',
-    okText: '保存并模拟',
-    cancelText: '取消',
+    title: t('pages.workflow.mimic.designer.simulateTitle'),
+    content: t('pages.workflow.mimic.designer.simulateContent'),
+    okText: t('pages.workflow.mimic.designer.saveAndSimulate'),
+    cancelText: t('pages.common.cancel'),
     onOk: async () => {
       if (await handleSave()) simulateOpen.value = true;
     },
@@ -992,7 +1020,7 @@ async function handleVersionSelect(id: string) {
     previewStatusText.value = def.version ? `V${def.version}` : '';
     previewOpen.value = true;
   } catch {
-    notify('历史版本加载失败');
+    notify(t('pages.workflow.mimic.designer.historyLoadFailed'));
   }
 }
 
@@ -1006,8 +1034,10 @@ async function handleVersionCompare(id: string) {
   } catch (error) {
     notify(
       error instanceof FlowParseError
-        ? `历史版本解析失败：${error.message}`
-        : '历史版本加载失败',
+        ? t('pages.workflow.mimic.designer.historyParseFailed', {
+            message: error.message,
+          })
+        : t('pages.workflow.mimic.designer.historyLoadFailed'),
     );
   }
 }
@@ -1022,14 +1052,14 @@ async function handleVersionCopy(id: string) {
     const nextId = candidates[0]?.id ?? id;
     emit('openVersion', String(nextId));
   } catch {
-    notify('复制版本失败');
+    notify(t('pages.workflow.mimic.designer.copyVersionFailed'));
   }
 }
 
 async function handlePublish() {
   if (disabled.value || !currentId.value) return;
   if (fieldCatalogLoading.value) {
-    notify('在线表单字段目录加载中，请稍后发布');
+    notify(t('pages.workflow.mimic.designer.fieldCatalogLoadingPublish'));
     return;
   }
   if (dirty.value) {
@@ -1051,7 +1081,7 @@ async function handlePublished() {
     if (activeDraftKey.value) clearDraft(activeDraftKey.value);
     await refreshNameMap();
   } catch {
-    notify('发布成功但页面刷新失败，请重新打开设计器');
+    notify(t('pages.workflow.mimic.designer.publishedRefreshFailed'));
   }
 }
 
@@ -1105,13 +1135,16 @@ function handleLocate(issue: FlowIssue) {
 
 function problemsRevalidate() {
   notify(
-    `已重新校验：${errorIssues.value.length} 个错误，${warningIssues.value.length} 条提醒`,
+    t('pages.workflow.mimic.designer.revalidated', {
+      errors: errorIssues.value.length,
+      warnings: warningIssues.value.length,
+    }),
   );
 }
 
 function handlePanelDone() {
   if (isDesktop.value) {
-    notify('配置已即时保存');
+    notify(t('pages.workflow.mimic.designer.autoSaved'));
     return;
   }
   panelOpen.value = false;
@@ -1146,20 +1179,20 @@ function handlePickerFinish(rows: HandlerAuthVo[]) {
 function copySelected() {
   const current = selection.value;
   if (current.type !== 'step' && current.type !== 'branch') {
-    notify('请选择节点后再复制');
+    notify(t('pages.workflow.mimic.designer.copyNeedSelect'));
     return;
   }
   const step = findStep(document.value.steps, current.id);
   if (!step) return;
   clipboard.value = JSON.parse(JSON.stringify(step)) as FlowStep;
-  notify('已复制到剪贴板');
+  notify(t('pages.workflow.mimic.designer.copied'));
 }
 
 function pasteClipboard() {
   if (disabled.value) return;
   const source = clipboard.value;
   if (!source) {
-    notify('剪贴板为空');
+    notify(t('pages.workflow.mimic.designer.clipboardEmpty'));
     return;
   }
   const current = selection.value;
@@ -1201,7 +1234,7 @@ function pasteClipboard() {
 function duplicateSelected() {
   const current = selection.value;
   if (current.type !== 'step') {
-    notify('请选择审批节点后再快速复制');
+    notify(t('pages.workflow.mimic.designer.duplicateNeedApproval'));
     return;
   }
   duplicate(current.id);
@@ -1329,7 +1362,7 @@ onBeforeUnmount(() => {
             class="mx-3 mt-2"
             type="info"
             show-icon
-            message="该流程已发布，当前为只读状态；如需修改请复制新版本。"
+            :message="$t('pages.workflow.mimic.designer.readonly')"
           />
 
           <div
@@ -1412,7 +1445,7 @@ onBeforeUnmount(() => {
       :placement="isMobile ? 'bottom' : 'right'"
       :height="isMobile ? '88%' : undefined"
       :width="isMobile ? undefined : 400"
-      title="属性配置"
+      :title="$t('pages.workflow.mimic.designer.propertyPanel')"
       @close="panelOpen = false"
     >
       <div class="flex h-full min-h-0 flex-col">
@@ -1451,7 +1484,7 @@ onBeforeUnmount(() => {
       :open="previewOpen"
       placement="right"
       width="100%"
-      title="流程预览"
+      :title="$t('pages.workflow.mimic.designer.flowPreview')"
       @close="previewOpen = false"
     >
       <div class="flex h-full min-h-0 flex-col">

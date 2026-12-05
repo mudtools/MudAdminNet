@@ -57,12 +57,10 @@ const statusDisabled = ref(false);
 const tokenSeparators = [',', ';', ' ', '\n'];
 
 const formTooltips = {
-  accessPath:
-    '输入后回车确认，可粘贴多个自动拆分；为空表示允许访问所有接口路径',
-  activeTimeout: '指定时间无操作则过期(单位：秒), 默认30分钟(1800秒)',
-  ipWhitelist:
-    '支持精确IP、通配符和CIDR；输入后回车确认，可粘贴多个自动拆分；为空表示允许所有IP',
-  timeout: '指定时间必定过期(单位：秒)，默认七天(604800秒)',
+  accessPath: $t('pages.system.client.accessPathTip'),
+  activeTimeout: $t('pages.system.client.activeTimeoutTip'),
+  ipWhitelist: $t('pages.system.client.ipWhitelistTip'),
+  timeout: $t('pages.system.client.timeoutTip'),
 };
 
 const formRules = ref<AntdFormRules<FormData>>({
@@ -82,8 +80,8 @@ const formRules = ref<AntdFormRules<FormData>>({
 });
 
 const domainOptions = [
-  { label: '管理端', value: 'admin' },
-  { label: '业务端 / APP', value: 'biz' },
+  { label: $t('pages.common.adminDomain'), value: 'admin' },
+  { label: $t('pages.common.bizDomain'), value: 'biz' },
 ];
 
 function customFormValueGetter() {
@@ -173,14 +171,14 @@ const radius = computed(() => antdToken.token.value.borderRadius);
     >
       <FormItem
         v-if="isUpdate"
-        label="客户端ID"
+        :label="$t('pages.system.client.clientId')"
         name="clientId"
         class="col-span-1 lg:col-span-2"
       >
         <Input disabled class="w-full" v-model:value="formData.clientId" />
       </FormItem>
       <FormItem
-        label="客户端key"
+        :label="$t('pages.system.client.clientKey')"
         name="clientKey"
         :rules="formRules.clientKey"
         class="col-span-1 lg:col-span-2"
@@ -193,7 +191,7 @@ const radius = computed(() => antdToken.token.value.borderRadius);
         />
       </FormItem>
       <FormItem
-        label="客户端密钥"
+        :label="$t('pages.system.client.clientSecret')"
         name="clientSecret"
         :rules="formRules.clientSecret"
         class="col-span-1 lg:col-span-2"
@@ -205,7 +203,7 @@ const radius = computed(() => antdToken.token.value.borderRadius);
         />
       </FormItem>
       <FormItem
-        label="授权类型"
+        :label="$t('pages.system.client.grantType')"
         name="grantTypeList"
         :rules="formRules.grantTypeList"
         class="col-span-1 lg:col-span-2"
@@ -220,7 +218,7 @@ const radius = computed(() => antdToken.token.value.borderRadius);
         />
       </FormItem>
       <FormItem
-        label="设备类型"
+        :label="$t('pages.system.client.deviceType')"
         name="deviceType"
         :rules="formRules.deviceType"
         class="col-span-1 lg:col-span-2"
@@ -234,10 +232,10 @@ const radius = computed(() => antdToken.token.value.borderRadius);
         />
       </FormItem>
       <FormItem
-        label="所属域"
+        :label="$t('pages.system.client.domain')"
         name="domain"
         :rules="formRules.domain"
-        tooltip="admin 仅返回管理域菜单；biz 仅返回业务域菜单与已发布应用入口"
+        :tooltip="$t('pages.system.client.domainTip')"
         class="col-span-1 lg:col-span-2"
       >
         <Select
@@ -249,20 +247,20 @@ const radius = computed(() => antdToken.token.value.borderRadius);
         />
       </FormItem>
       <FormItem
-        label="最低客户端版本"
+        :label="$t('pages.system.client.minClientVersionLabel')"
         name="minClientVersion"
-        tooltip="留空表示不校验；填写后低于该版本的登录请求会被拒绝"
+        :tooltip="$t('pages.system.client.minClientVersionTip')"
         class="col-span-1 lg:col-span-2"
       >
         <Input
           allow-clear
           class="w-full"
-          placeholder="如 1.0.0"
+          :placeholder="$t('pages.system.client.minClientVersionPlaceholder')"
           v-model:value="formData.minClientVersion"
         />
       </FormItem>
       <FormItem
-        label="允许访问路径"
+        :label="$t('pages.system.client.accessPath')"
         name="accessPath"
         :tooltip="formTooltips.accessPath"
         class="col-span-1 lg:col-span-2"
@@ -278,7 +276,7 @@ const radius = computed(() => antdToken.token.value.borderRadius);
         />
       </FormItem>
       <FormItem
-        label="IP白名单"
+        :label="$t('pages.system.client.ipWhitelist')"
         name="ipWhitelist"
         :tooltip="formTooltips.ipWhitelist"
         class="col-span-1 lg:col-span-2"
@@ -294,35 +292,39 @@ const radius = computed(() => antdToken.token.value.borderRadius);
         />
       </FormItem>
       <FormItem
-        label="Token活跃超时时间"
+        :label="$t('pages.system.client.activeTimeoutLabel')"
         name="activeTimeout"
         :rules="formRules.activeTimeout"
         :tooltip="formTooltips.activeTimeout"
         class="col-span-1"
       >
         <InputNumber
-          addon-after="秒"
+          :addon-after="$t('pages.system.client.secondsUnit')"
           class="w-full"
-          placeholder="请输入"
+          :placeholder="$t('ui.placeholder.input')"
           :style="{ '--ant-border-radius': `${radius}px 0 0 ${radius}px` }"
           v-model:value="formData.activeTimeout"
         />
       </FormItem>
       <FormItem
-        label="Token固定超时时间"
+        :label="$t('pages.system.client.timeoutLabel')"
         name="timeout"
         :rules="formRules.timeout"
         :tooltip="formTooltips.timeout"
         class="col-span-1"
       >
         <InputNumber
-          addon-after="秒"
+          :addon-after="$t('pages.system.client.secondsUnit')"
           class="w-full"
           :style="{ '--ant-border-radius': `${radius}px 0 0 ${radius}px` }"
           v-model:value="formData.timeout"
         />
       </FormItem>
-      <FormItem label="状态" name="status" class="col-span-1 lg:col-span-2">
+      <FormItem
+        :label="$t('pages.common.status')"
+        name="status"
+        class="col-span-1 lg:col-span-2"
+      >
         <RadioGroup
           button-style="solid"
           option-type="button"

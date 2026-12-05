@@ -5,6 +5,7 @@ import type { FlowDocument, FlowStep } from '@mud/workflow/core';
 import { computed, ref, watch } from 'vue';
 
 import { workflowDefinitionSimulate } from '@/api/workflow/definition';
+import { useI18n } from '@mud/ui/locales';
 import {
   decodeConditionAst,
   SYSTEM_VARIABLES,
@@ -25,6 +26,10 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 interface VariableRow {
   key: string;
   value: string;
@@ -42,31 +47,36 @@ const KIND_COLOR: Record<string, string> = {
   subProcess: 'geekblue',
 };
 
-const ACTION_LABEL: Record<string, string> = {
-  apply: '发起',
-  approve: '办理',
-  cc: '抄送',
-  automation: '自动化',
-  branch: '分支',
-  end: '结束',
+const ACTION_LABEL_KEY: Record<string, string> = {
+  apply: 'pages.workflow.mimic.simulateActions.apply',
+  approve: 'pages.workflow.mimic.simulateActions.approve',
+  cc: 'pages.workflow.mimic.simulateActions.cc',
+  automation: 'pages.workflow.mimic.simulateActions.automation',
+  branch: 'pages.workflow.mimic.simulateActions.branch',
+  end: 'pages.workflow.mimic.simulateActions.end',
 };
+
+function actionLabel(action?: null | string): string {
+  const key = action ? ACTION_LABEL_KEY[action] : '';
+  return key ? t(key) : (action ?? '');
+}
 
 const kindLabel = computed(() => (kind?: null | string) => {
   switch (kind) {
     case 'automation': {
-      return '自动化';
+      return t('pages.workflow.mimic.nodeKinds.automation');
     }
     case 'cc': {
-      return '抄送人';
+      return t('pages.workflow.mimic.nodeKinds.cc');
     }
     case 'recipient': {
-      return '办理人';
+      return t('pages.workflow.mimic.nodeKinds.recipient');
     }
     case 'subProcess': {
-      return '子流程';
+      return t('pages.workflow.mimic.nodeKinds.subProcess');
     }
     default: {
-      return '审批人';
+      return t('pages.workflow.mimic.nodeKinds.approval');
     }
   }
 });
@@ -200,7 +210,7 @@ function assignPath(
 
 async function run() {
   if (!props.definitionId) {
-    window.message?.warning('请先保存流程后再模拟运行');
+    window.message?.warning(t('pages.workflow.mimic.simulate.needSave'));
     return;
   }
   const vars: Record<string, unknown> = {};
@@ -220,7 +230,9 @@ async function run() {
     result.value = await workflowDefinitionSimulate(props.definitionId, vars);
   } catch (error) {
     window.message?.error(
-      error instanceof Error ? error.message : '模拟运行失败',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.mimic.simulate.runFailed'),
     );
   } finally {
     loading.value = false;
@@ -235,7 +247,7 @@ function approverText(step: {
   return list
     .map((item) => item.nickName || String(item.userId))
     .slice(0, 5)
-    .join('、');
+    .join(t('pages.workflow.mimic.simulate.listSeparator'));
 }
 </script>
 
@@ -243,19 +255,21 @@ function approverText(step: {
   <Drawer
     :open="open"
     width="760"
-    title="模拟运行"
+    :title="$t('pages.workflow.mimic.simulate.title')"
     @update:open="(value: boolean) => emit('update:open', value)"
   >
     <div class="flex h-full min-h-0 flex-col gap-4">
       <div class="text-muted-foreground text-xs">
-        只读推演：按输入变量计算路径、命中条件与办理人，不会产生真实任务。
+        {{ $t('pages.workflow.mimic.simulate.desc') }}
       </div>
       <div class="flex min-h-0 flex-1 gap-4">
         <div class="flex w-[280px] shrink-0 flex-col gap-2">
           <div class="flex items-center justify-between">
-            <span class="text-sm font-medium">变量</span>
+            <span class="text-sm font-medium">{{
+              $t('pages.workflow.mimic.simulate.variables')
+            }}</span>
             <Button size="small" type="link" @click="addVariable">
-              添加变量
+              {{ $t('pages.workflow.mimic.simulate.addVariable') }}
             </Button>
           </div>
           <div class="flex flex-col gap-1 overflow-y-auto">
@@ -267,9 +281,13 @@ function approverText(step: {
               <Input
                 v-model:value="row.key"
                 size="small"
-                placeholder="变量名"
+                :placeholder="$t('pages.workflow.mimic.simulate.variableName')"
               />
-              <Input v-model:value="row.value" size="small" placeholder="值" />
+              <Input
+                v-model:value="row.value"
+                size="small"
+                :placeholder="$t('pages.workflow.mimic.simulate.value')"
+              />
               <Button
                 size="small"
                 type="text"
@@ -281,7 +299,7 @@ function approverText(step: {
             </div>
           </div>
           <Button type="primary" size="small" :loading="loading" @click="run">
-            运行模拟
+            {{ $t('pages.workflow.mimic.simulate.run') }}
           </Button>
         </div>
 
@@ -291,11 +309,13 @@ function approverText(step: {
               v-if="!result"
               class="text-muted-foreground py-8 text-center text-xs"
             >
-              填写变量后点击“运行模拟”
+              {{ $t('pages.workflow.mimic.simulate.hint') }}
             </div>
             <template v-else>
               <div v-if="!result.success" class="mb-3 text-xs text-red-500">
-                {{ result.message || '模拟失败' }}
+                {{
+                  result.message || $t('pages.workflow.mimic.simulate.failed')
+                }}
               </div>
               <div class="flex flex-col gap-3">
                 <div
@@ -318,20 +338,28 @@ function approverText(step: {
                       {{ step.nodeName || step.nodeCode }}
                     </span>
                     <span class="text-muted-foreground text-xs">
-                      {{ ACTION_LABEL[step.action ?? ''] ?? step.action }}
+                      {{ actionLabel(step.action) }}
                     </span>
                   </div>
                   <div
                     v-if="step.condition"
                     class="text-muted-foreground mt-1 text-xs"
                   >
-                    条件：{{ step.condition }}
+                    {{
+                      $t('pages.workflow.mimic.simulate.condition', {
+                        value: step.condition,
+                      })
+                    }}
                   </div>
                   <div
                     v-if="step.action !== 'branch' && step.action !== 'end'"
                     class="text-muted-foreground mt-1 text-xs"
                   >
-                    办理人：{{ approverText(step) }}
+                    {{
+                      $t('pages.workflow.mimic.simulate.approver', {
+                        value: approverText(step),
+                      })
+                    }}
                   </div>
                   <div v-if="step.warning" class="mt-1 text-xs text-amber-600">
                     {{ step.warning }}

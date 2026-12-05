@@ -5,6 +5,9 @@
 <script setup lang="ts">
 import type { BillCodeSegment } from '@/api/system/bill-rule/model';
 
+import { computed } from 'vue';
+
+import { useI18n } from '@mud/ui/locales';
 import { Button, Input, InputNumber, Select } from 'antdv-next';
 
 import manifest from './bill-code-segments.json';
@@ -23,40 +26,58 @@ const emit = defineEmits<{
   'update:modelValue': [segments: BillCodeSegment[]];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 // 分段类型与取值白名单来自共享契约（docs/contracts/bill-code-segments.json），
 // 与后端 BillCodeTemplate 由门禁单测锁定相等。
 const { enums, kinds, limits } = manifest;
 
 /** 仅 UI 文案；取值一律来自契约 enums */
-const labels: Record<string, string> = {
-  none: '不重置',
-  daily: '按日',
-  monthly: '按月',
-  yearly: '按年',
-  keep: '保持原样',
-  upper: '转大写',
-  lower: '转小写',
-  numeric: '纯数字',
-  alnum: '数字+字母',
+const labelKeys: Record<string, string> = {
+  none: 'pages.system.billRule.segment.resetNone',
+  daily: 'pages.system.billRule.segment.resetDaily',
+  monthly: 'pages.system.billRule.segment.resetMonthly',
+  yearly: 'pages.system.billRule.segment.resetYearly',
+  keep: 'pages.system.billRule.segment.caseKeep',
+  upper: 'pages.system.billRule.segment.caseUpper',
+  lower: 'pages.system.billRule.segment.caseLower',
+  numeric: 'pages.system.billRule.segment.charsetNumeric',
+  alnum: 'pages.system.billRule.segment.charsetAlnum',
+};
+
+const kindKeys: Record<string, string> = {
+  literal: 'pages.system.billRule.segment.kindLiteral',
+  date: 'pages.system.billRule.segment.kindDate',
+  field: 'pages.system.billRule.segment.kindField',
+  serial: 'pages.system.billRule.segment.kindSerial',
+  random: 'pages.system.billRule.segment.kindRandom',
+  uuid: 'pages.system.billRule.segment.kindUuid',
 };
 
 function optionsOf(values: string[]) {
-  return values.map((value) => ({ label: labels[value] ?? value, value }));
+  return values.map((value) => ({
+    label: labelKeys[value] ? t(labelKeys[value]!) : value,
+    value,
+  }));
 }
 
-const kindOptions = kinds.map((kind) => ({
-  label: kind.label,
-  value: kind.kind,
-}));
+const kindOptions = computed(() =>
+  kinds.map((kind) => ({
+    label: kindKeys[kind.kind] ? t(kindKeys[kind.kind]!) : kind.label,
+    value: kind.kind,
+  })),
+);
 
 const dateFormatOptions = enums.dateFormats.map((value) => ({
   label: value,
   value,
 }));
 
-const resetOptions = optionsOf(enums.resetPeriods);
-const caseOptions = optionsOf(enums.cases);
-const charsetOptions = optionsOf(enums.charsets);
+const resetOptions = computed(() => optionsOf(enums.resetPeriods));
+const caseOptions = computed(() => optionsOf(enums.cases));
+const charsetOptions = computed(() => optionsOf(enums.charsets));
 
 /** 切换类型时给出该类型的合法默认值，其余字段丢弃（后端只认 kind 自身字段） */
 function defaultsOf(kind: string): BillCodeSegment {
@@ -114,7 +135,11 @@ function changeKind(index: number, kind: string) {
 
 function addSegment() {
   if (props.modelValue.length >= limits.maxSegments) {
-    window.message.warning(`编号模板最多 ${limits.maxSegments} 个分段`);
+    window.message.warning(
+      t('pages.system.billRule.segment.maxSegments', {
+        count: limits.maxSegments,
+      }),
+    );
     return;
   }
   emit('update:modelValue', [...props.modelValue, defaultsOf('literal')]);
@@ -149,7 +174,7 @@ function move(index: number, delta: number) {
         <span
           class="text-muted-foreground min-w-14 shrink-0 text-xs whitespace-nowrap"
         >
-          第 {{ index + 1 }} 段
+          {{ $t('pages.system.billRule.segment.index', { index: index + 1 }) }}
         </span>
         <Select
           :value="segment.kind"
@@ -165,7 +190,7 @@ function move(index: number, delta: number) {
           :disabled="disabled || index === 0"
           @click="move(index, -1)"
         >
-          上移
+          {{ $t('pages.system.billRule.segment.moveUp') }}
         </Button>
         <Button
           class="shrink-0"
@@ -174,7 +199,7 @@ function move(index: number, delta: number) {
           :disabled="disabled || index === modelValue.length - 1"
           @click="move(index, 1)"
         >
-          下移
+          {{ $t('pages.system.billRule.segment.moveDown') }}
         </Button>
         <Button
           class="shrink-0"
@@ -184,22 +209,26 @@ function move(index: number, delta: number) {
           :disabled="disabled"
           @click="removeAt(index)"
         >
-          删除
+          {{ $t('pages.common.delete') }}
         </Button>
       </div>
 
       <div v-if="segment.kind === 'literal'" class="flex items-center gap-2">
-        <span class="text-muted-foreground w-20 text-xs">文本</span>
+        <span class="text-muted-foreground w-20 text-xs">
+          {{ $t('pages.system.billRule.segment.literalValue') }}
+        </span>
         <Input
           :value="segment.value"
           :disabled="disabled"
-          placeholder="如 QJ-"
+          :placeholder="$t('pages.system.billRule.segment.literalPlaceholder')"
           @update:value="(value: string) => patchAt(index, { value })"
         />
       </div>
 
       <div v-else-if="segment.kind === 'date'" class="flex items-center gap-2">
-        <span class="text-muted-foreground w-20 text-xs">日期格式</span>
+        <span class="text-muted-foreground w-20 text-xs">
+          {{ $t('pages.system.billRule.segment.dateFormat') }}
+        </span>
         <Select
           :value="segment.format"
           :disabled="disabled"
@@ -213,15 +242,21 @@ function move(index: number, delta: number) {
         v-else-if="segment.kind === 'field'"
         class="flex flex-wrap items-center gap-2"
       >
-        <span class="text-muted-foreground w-20 text-xs">字段变量</span>
+        <span class="text-muted-foreground w-20 text-xs">
+          {{ $t('pages.system.billRule.segment.fieldVariable') }}
+        </span>
         <Input
           :value="segment.variable"
           :disabled="disabled"
           class="w-48"
-          placeholder="表单字段，如 deptCode"
+          :placeholder="
+            $t('pages.system.billRule.segment.fieldVariablePlaceholder')
+          "
           @update:value="(value: string) => patchAt(index, { variable: value })"
         />
-        <span class="text-muted-foreground text-xs">最大长度</span>
+        <span class="text-muted-foreground text-xs">
+          {{ $t('pages.system.billRule.segment.maxLength') }}
+        </span>
         <InputNumber
           :value="segment.maxLength"
           :disabled="disabled"
@@ -244,7 +279,9 @@ function move(index: number, delta: number) {
         v-else-if="segment.kind === 'serial'"
         class="flex flex-wrap items-center gap-2"
       >
-        <span class="text-muted-foreground w-20 text-xs">流水位数</span>
+        <span class="text-muted-foreground w-20 text-xs">
+          {{ $t('pages.system.billRule.segment.serialWidth') }}
+        </span>
         <InputNumber
           :value="segment.width"
           :disabled="disabled"
@@ -254,7 +291,9 @@ function move(index: number, delta: number) {
           class="w-24"
           @update:value="(value: any) => patchAt(index, { width: value })"
         />
-        <span class="text-muted-foreground text-xs">起始</span>
+        <span class="text-muted-foreground text-xs">
+          {{ $t('pages.system.billRule.segment.serialStart') }}
+        </span>
         <InputNumber
           :value="segment.start"
           :disabled="disabled"
@@ -263,7 +302,9 @@ function move(index: number, delta: number) {
           class="w-24"
           @update:value="(value: any) => patchAt(index, { start: value })"
         />
-        <span class="text-muted-foreground text-xs">步长</span>
+        <span class="text-muted-foreground text-xs">
+          {{ $t('pages.system.billRule.segment.serialStep') }}
+        </span>
         <InputNumber
           :value="segment.step"
           :disabled="disabled"
@@ -285,7 +326,9 @@ function move(index: number, delta: number) {
         v-else-if="segment.kind === 'random'"
         class="flex flex-wrap items-center gap-2"
       >
-        <span class="text-muted-foreground w-20 text-xs">随机长度</span>
+        <span class="text-muted-foreground w-20 text-xs">
+          {{ $t('pages.system.billRule.segment.randomLength') }}
+        </span>
         <InputNumber
           :value="segment.length"
           :disabled="disabled"
@@ -305,12 +348,12 @@ function move(index: number, delta: number) {
       </div>
 
       <div v-else class="text-muted-foreground text-xs">
-        UUID 段无需配置（每次取号生成 32 位十六进制）
+        {{ $t('pages.system.billRule.segment.uuidHint') }}
       </div>
     </div>
 
     <Button size="small" type="dashed" :disabled="disabled" @click="addSegment">
-      添加分段
+      {{ $t('pages.system.billRule.segment.add') }}
     </Button>
   </div>
 </template>

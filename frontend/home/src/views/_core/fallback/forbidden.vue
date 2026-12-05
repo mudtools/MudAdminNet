@@ -11,14 +11,14 @@ const router = useRouter();
 
 <template>
   <Fallback
-    description="当前账号没有此页面或业务应用的访问权限。"
+    :description="$t('pages.home.misc.forbidden.description')"
     home-path="/dashboard"
     status="403"
-    title="无权访问"
+    :title="$t('pages.home.misc.forbidden.title')"
   >
     <template #action>
       <Button type="primary" @click="router.push('/dashboard')">
-        返回工作台
+        {{ $t('pages.home.misc.backToWorkbench') }}
       </Button>
     </template>
   </Fallback>

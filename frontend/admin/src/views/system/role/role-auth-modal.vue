@@ -18,6 +18,7 @@ import { $t } from '@/locales';
 import { cloneDeep, eachTree } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { MENU_DOMAINS } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   Descriptions,
@@ -30,6 +31,10 @@ import { resolveDeptScopeIds } from './auth-payload';
 import { authScopeOptions } from './data';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 /** 数据权限选项：词条 key → 当前语言文案 */
 const authScopeSelectOptions = computed(() =>
@@ -44,11 +49,11 @@ const authScopeSelectOptions = computed(() =>
 type TabKey = 'data' | MenuDomain;
 
 const activeTab = ref<TabKey>(MENU_DOMAINS.admin);
-const tabOptions: { label: string; value: TabKey }[] = [
-  { label: '管理端菜单', value: MENU_DOMAINS.admin },
-  { label: '业务端·APP 菜单', value: MENU_DOMAINS.biz },
-  { label: '数据权限', value: 'data' },
-];
+const tabOptions = computed<{ label: string; value: TabKey }[]>(() => [
+  { label: t('pages.system.role.adminMenuTab'), value: MENU_DOMAINS.admin },
+  { label: t('pages.system.role.bizMenuTab'), value: MENU_DOMAINS.biz },
+  { label: t('pages.system.role.dataScopeTab'), value: 'data' },
+]);
 const menuDomains: MenuDomain[] = [MENU_DOMAINS.admin, MENU_DOMAINS.biz];
 
 interface RolePermissionData {
@@ -243,8 +248,8 @@ async function saveMenus(domain: MenuDomain) {
     applyVersion(version);
     window.message.success(
       domain === MENU_DOMAINS.admin
-        ? '管理端菜单授权已保存'
-        : '业务端菜单授权已保存',
+        ? t('pages.system.role.adminSaved')
+        : t('pages.system.role.bizSaved'),
     );
     // 只清理本页签（含随本页签落库的关联模式），另一页签的未保存改动继续提示
     dirty[domain] = false;
@@ -279,7 +284,7 @@ async function saveDataScope() {
       version: data.version,
     });
     applyVersion(version);
-    window.message.success('数据权限已保存');
+    window.message.success(t('pages.system.role.dataScopeSaved'));
     dirty.data = false;
     emit('reload');
   } finally {
@@ -310,14 +315,14 @@ function handleClosed() {
 </script>
 
 <template>
-  <BasicModal title="分配权限">
+  <BasicModal :title="$t('pages.system.role.assignTitle')">
     <div class="flex flex-col gap-4">
       <!-- 角色信息 -->
       <Descriptions :column="1" size="small" bordered>
-        <DescriptionsItem label="角色名称">
+        <DescriptionsItem :label="$t('pages.system.role.name')">
           {{ formData.roleName }}
         </DescriptionsItem>
-        <DescriptionsItem label="权限标识">
+        <DescriptionsItem :label="$t('pages.system.role.keyLabel')">
           {{ formData.roleKey }}
         </DescriptionsItem>
       </Descriptions>
@@ -331,14 +336,14 @@ function handleClosed() {
         class="flex flex-col gap-2"
       >
         <div class="flex items-center justify-between text-xs opacity-70">
-          <span>仅展示管理端菜单；保存只替换管理域授权，业务域不受影响</span>
+          <span>{{ $t('pages.system.role.adminMenuTip') }}</span>
           <Button
             :loading="saving"
             size="small"
             type="primary"
             @click="saveMenus(MENU_DOMAINS.admin)"
           >
-            保存本页签
+            {{ $t('pages.system.role.saveTab') }}
           </Button>
         </div>
         <div class="h-[500px]">
@@ -355,16 +360,14 @@ function handleClosed() {
 
       <div v-show="activeTab === MENU_DOMAINS.biz" class="flex flex-col gap-2">
         <div class="flex items-center justify-between text-xs opacity-70">
-          <span
-            >仅展示业务端 / APP 菜单；保存只替换业务域授权，管理域不受影响</span
-          >
+          <span>{{ $t('pages.system.role.bizMenuTip') }}</span>
           <Button
             :loading="saving"
             size="small"
             type="primary"
             @click="saveMenus(MENU_DOMAINS.biz)"
           >
-            保存本页签
+            {{ $t('pages.system.role.saveTab') }}
           </Button>
         </div>
         <div class="h-[500px]">
@@ -382,18 +385,20 @@ function handleClosed() {
       <!-- 数据权限 -->
       <div v-show="activeTab === 'data'" class="flex flex-col gap-4">
         <div class="flex items-center justify-between text-xs opacity-70">
-          <span>数据权限是角色级设置，与端无关；保存后需刷新在线会话生效</span>
+          <span>{{ $t('pages.system.role.dataScopeTip') }}</span>
           <Button
             :loading="saving"
             size="small"
             type="primary"
             @click="saveDataScope"
           >
-            保存本页签
+            {{ $t('pages.system.role.saveTab') }}
           </Button>
         </div>
         <div>
-          <div class="mb-1 text-sm">权限范围</div>
+          <div class="mb-1 text-sm">
+            {{ $t('pages.system.role.scopeLabel') }}
+          </div>
           <Select
             v-model:value="formData.dataScope"
             :options="authScopeSelectOptions"
@@ -402,7 +407,9 @@ function handleClosed() {
           />
         </div>
         <div v-if="formData.dataScope === '2'">
-          <div class="mb-1 text-sm">部门权限</div>
+          <div class="mb-1 text-sm">
+            {{ $t('pages.system.role.deptPermission') }}
+          </div>
           <TreeSelectPanel
             v-model:value="formData.deptIds"
             v-model:check-strictly="formData.deptCheckStrictly"

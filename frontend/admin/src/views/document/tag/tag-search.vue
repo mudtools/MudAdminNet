@@ -29,7 +29,10 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
-    :keyword="{ label: '标签名称', placeholder: '请输入标签名称' }"
+    :keyword="{
+      label: 'pages.document.tag.name',
+      placeholder: 'pages.document.tag.keywordPlaceholder',
+    }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

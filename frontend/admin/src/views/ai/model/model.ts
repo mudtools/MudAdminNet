@@ -1,9 +1,11 @@
 import type { AiModel, AiModelType } from '@/api/ai/model/model';
 
+import { $t } from '@/locales';
+
 export const AI_MODEL_TYPE_OPTIONS: { label: string; value: AiModelType }[] = [
-  { label: 'Chat（对话）', value: 'Chat' },
-  { label: 'Embedding（向量）', value: 'Embedding' },
-  { label: 'Rerank（重排）', value: 'Rerank' },
+  { label: 'pages.ai.model.typeChat', value: 'Chat' },
+  { label: 'pages.ai.model.typeEmbedding', value: 'Embedding' },
+  { label: 'pages.ai.model.typeRerank', value: 'Rerank' },
 ];
 
 export interface AiModelFormValues extends Partial<AiModel> {
@@ -81,13 +83,13 @@ export function validateAiModelFormValues(
     values.modelType === 'Embedding' &&
     !isPositiveInteger(values.dimension)
   ) {
-    errors.dimension = 'Embedding 模型必须填写正整数维度';
+    errors.dimension = $t('pages.ai.model.dimensionRequiredEmbedding');
   } else if (
     values.dimension !== null &&
     values.dimension !== undefined &&
     !isPositiveInteger(values.dimension)
   ) {
-    errors.dimension = '维度必须为正整数';
+    errors.dimension = $t('pages.ai.model.dimensionPositiveInteger');
   }
 
   if (values.modelType === 'Chat') {
@@ -98,21 +100,21 @@ export function validateAiModelFormValues(
         values.temperature < 0 ||
         values.temperature > 2)
     ) {
-      errors.temperature = '温度必须在 0 到 2 之间';
+      errors.temperature = $t('pages.ai.model.temperatureRange');
     }
     if (
       values.topP !== null &&
       values.topP !== undefined &&
       (!Number.isFinite(values.topP) || values.topP <= 0 || values.topP > 1)
     ) {
-      errors.topP = 'TopP 必须大于 0 且不超过 1';
+      errors.topP = $t('pages.ai.model.topPRange');
     }
     if (
       values.maxOutputTokens !== null &&
       values.maxOutputTokens !== undefined &&
       !isPositiveInteger(values.maxOutputTokens)
     ) {
-      errors.maxOutputTokens = '最大输出 token 必须为正整数';
+      errors.maxOutputTokens = $t('pages.ai.model.maxOutputTokensPositive');
     }
   }
   return errors;

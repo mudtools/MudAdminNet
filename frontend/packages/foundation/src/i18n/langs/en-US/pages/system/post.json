@@ -1,0 +1,11 @@
+{
+  "list": "Post List",
+  "code": "Post Code",
+  "category": "Category Code",
+  "name": "Post Name",
+  "dept": "Department",
+  "sort": "Post Sort",
+  "status": "Post Status",
+  "remark": "Remark",
+  "exportFileName": "Post Data"
+}

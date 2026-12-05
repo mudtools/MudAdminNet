@@ -14,9 +14,14 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   // 表单名称/编码已由关键词覆盖
-  { label: '类型', name: 'formType', type: 'select', options: formTypeOptions },
   {
-    label: '状态',
+    label: 'pages.workflow.form.type',
+    name: 'formType',
+    type: 'select',
+    options: formTypeOptions,
+  },
+  {
+    label: 'pages.common.status',
     name: 'isPublish',
     type: 'select',
     options: publishOptions,

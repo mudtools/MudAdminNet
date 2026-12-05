@@ -75,7 +75,6 @@
       "spel": "流程表达式",
       "delegate": "委托代理"
     },
-    "leave": "请假申请（示例）",
     "design": "流程设计",
     "formDesign": "表单设计",
     "formDetail": "表单详情"
@@ -84,7 +83,6 @@
     "root": "我的任务",
     "start": "发起流程",
     "myDocument": "我发起的",
-    "apply": "我发起的",
     "todo": "我的待办",
     "done": "我的已办",
     "cc": "我的抄送"

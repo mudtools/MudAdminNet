@@ -1,6 +1,7 @@
 import type { Recordable } from '@/types';
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { Checkbox, Input, Select } from 'antdv-next';
 
 const JavaTypes: string[] = [
@@ -27,17 +28,17 @@ const queryTypeOptions = [
 ];
 
 const componentsOptions = [
-  { label: '文本框', value: 'input' },
-  { label: '数字输入', value: 'inputNumber' },
-  { label: '文本域', value: 'textarea' },
-  { label: '下拉框', value: 'select' },
-  { label: '单选框', value: 'radio' },
-  { label: '复选框', value: 'checkbox' },
-  { label: '开关', value: 'switch' },
-  { label: '日期控件', value: 'datetime' },
-  { label: '图片上传', value: 'imageUpload' },
-  { label: '文件上传', value: 'fileUpload' },
-  { label: '富文本', value: 'editor' },
+  { label: 'pages.tool.gen.compInput', value: 'input' },
+  { label: 'pages.tool.gen.compInputNumber', value: 'inputNumber' },
+  { label: 'pages.tool.gen.compTextarea', value: 'textarea' },
+  { label: 'pages.tool.gen.compSelect', value: 'select' },
+  { label: 'pages.tool.gen.compRadio', value: 'radio' },
+  { label: 'pages.tool.gen.compCheckbox', value: 'checkbox' },
+  { label: 'pages.tool.gen.compSwitch', value: 'switch' },
+  { label: 'pages.tool.gen.compDatetime', value: 'datetime' },
+  { label: 'pages.tool.gen.compImageUpload', value: 'imageUpload' },
+  { label: 'pages.tool.gen.compFileUpload', value: 'fileUpload' },
+  { label: 'pages.tool.gen.compEditor', value: 'editor' },
 ];
 
 function supportsDictHtmlType(htmlType?: string) {
@@ -45,7 +46,7 @@ function supportsDictHtmlType(htmlType?: string) {
 }
 
 function renderBooleanTag(row: Recordable<any>, field: string) {
-  const value = row[field] ? '是' : '否';
+  const value = row[field] ? $t('pages.tool.gen.yes') : $t('pages.tool.gen.no');
   const className = row[field] ? 'text-green-500' : 'text-red-500';
   return <span class={className}>{value}</span>;
 }
@@ -55,8 +56,10 @@ function renderBooleanCheckbox(row: Recordable<any>, field: string) {
 }
 
 export const validRules: VxeGridProps['editRules'] = {
-  columnComment: [{ required: true, message: '请输入' }],
-  javaField: [{ required: true, message: '请输入' }],
+  columnComment: [
+    { required: true, message: $t('pages.tool.gen.pleaseInput') },
+  ],
+  javaField: [{ required: true, message: $t('pages.tool.gen.pleaseInput') }],
 };
 
 // 内部依赖的字典从外部通过函数传入
@@ -64,14 +67,14 @@ export const vxeTableColumns: (
   dictOptions: { label: string; value: string }[],
 ) => VxeGridProps['columns'] = (dictOptions) => [
   {
-    title: '序号',
+    title: 'pages.common.serial',
     type: 'seq',
     fixed: 'left',
     width: '50',
     align: 'center',
   },
   {
-    title: '列名称',
+    title: 'pages.tool.gen.columnName',
     field: 'columnName',
     showOverflow: 'tooltip',
     fixed: 'left',
@@ -80,7 +83,7 @@ export const vxeTableColumns: (
     align: 'left',
   },
   {
-    title: '列描述',
+    title: 'pages.tool.gen.columnComment',
     field: 'columnComment',
     minWidth: 140,
     headerAlign: 'center',
@@ -93,7 +96,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '数据类型',
+    title: 'pages.tool.gen.columnType',
     field: 'columnType',
     minWidth: 120,
     headerAlign: 'center',
@@ -101,7 +104,7 @@ export const vxeTableColumns: (
     showOverflow: 'tooltip',
   },
   {
-    title: 'Java字段',
+    title: 'pages.tool.gen.javaField',
     field: 'javaField',
     minWidth: 120,
     headerAlign: 'center',
@@ -115,7 +118,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: 'Java类型',
+    title: 'pages.tool.gen.javaType',
     field: 'javaType',
     minWidth: 130,
     headerAlign: 'center',
@@ -139,7 +142,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '插入',
+    title: 'pages.tool.gen.insert',
     field: 'insert',
     minWidth: 80,
     showOverflow: 'tooltip',
@@ -155,7 +158,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '编辑',
+    title: 'pages.common.edit',
     field: 'edit',
     showOverflow: 'tooltip',
     align: 'center',
@@ -171,7 +174,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '列表',
+    title: 'pages.tool.gen.list',
     field: 'list',
     showOverflow: 'tooltip',
     align: 'center',
@@ -187,7 +190,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '查询',
+    title: 'pages.tool.gen.query',
     field: 'query',
     showOverflow: 'tooltip',
     align: 'center',
@@ -203,7 +206,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '条件',
+    title: 'pages.tool.gen.queryType',
     field: 'queryType',
     showOverflow: 'tooltip',
     align: 'center',
@@ -231,7 +234,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '必填',
+    title: 'pages.tool.gen.required',
     field: 'required',
     showOverflow: 'tooltip',
     align: 'center',
@@ -247,7 +250,7 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '显示类型',
+    title: 'pages.tool.gen.htmlType',
     field: 'htmlType',
     showOverflow: 'tooltip',
     width: 120,
@@ -257,7 +260,7 @@ export const vxeTableColumns: (
         const htmlType = row.htmlType;
         const found = componentsOptions.find((item) => item.value === htmlType);
         if (found) {
-          return found.label;
+          return $t(found.label);
         }
         return htmlType;
       },
@@ -272,7 +275,10 @@ export const vxeTableColumns: (
             class="w-full"
             getPopupContainer={() => document.body}
             onChange={onChange}
-            options={componentsOptions}
+            options={componentsOptions.map((option) => ({
+              ...option,
+              label: $t(option.label),
+            }))}
             v-model:value={row.htmlType}
           ></Select>
         );
@@ -281,13 +287,13 @@ export const vxeTableColumns: (
     editRender: {},
   },
   {
-    title: '字典类型',
+    title: 'pages.tool.gen.dictType',
     field: 'dictType',
     showOverflow: 'tooltip',
     minWidth: 160,
     align: 'center',
     titlePrefix: {
-      message: `仅'下拉框', '单选框', '复选框', '开关'支持字典类型`,
+      message: $t('pages.tool.gen.dictTypeTip'),
     },
     slots: {
       default: ({ row }) => {
@@ -312,7 +318,7 @@ export const vxeTableColumns: (
             getPopupContainer={() => document.body}
             onDeselect={onDeselect}
             options={dictOptions}
-            placeholder="请选择字典类型"
+            placeholder={$t('pages.tool.gen.dictTypePlaceholder')}
             v-model:value={row.dictType}
           ></Select>
         );

@@ -72,7 +72,9 @@ const flowStatusOptions = getDictOptions(DictEnum.WF_TASK_STATUS);
           <span class="px-1">{{ name }}</span>
         </div>
       </div>
-      <div v-else>{{ item.approverName || '系统' }}</div>
+      <div v-else>
+        {{ item.approverName || $t('pages.workflow.components.common.system') }}
+      </div>
 
       <div>{{ formatDateTime(item.updateTime ?? undefined) }}</div>
       <div

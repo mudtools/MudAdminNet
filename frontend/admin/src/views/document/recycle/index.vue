@@ -29,6 +29,7 @@ import {
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { DeleteOutlined, UndoOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -45,6 +46,10 @@ import recyclePreviewModal from './recycle-preview-modal.vue';
 import RecycleSearch from './recycle-search.vue';
 
 defineOptions({ name: 'DocumentRecycle' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const router = useRouter();
 
@@ -90,7 +95,9 @@ const gridOptions = withDefaultVxeGridOptions<DocumentRecycleItem>({
             pageSize: page.pageSize,
           });
         } catch (caught) {
-          message.error(errorMessage(caught, '回收站加载失败'));
+          message.error(
+            errorMessage(caught, t('pages.document.recycle.loadFailed')),
+          );
           return { rows: [], total: 0 };
         } finally {
           tableLoading.value = false;
@@ -151,7 +158,9 @@ async function loadCategories() {
   try {
     await loadCategoryTree();
   } catch (caught) {
-    message.error(errorMessage(caught, '分类加载失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.recycle.categoryLoadFailed')),
+    );
   }
 }
 
@@ -178,46 +187,51 @@ async function handleDownload(record: DocumentRecycleItem) {
       source: blob,
     });
   } catch (caught) {
-    message.error(errorMessage(caught, '文档下载失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.recycle.downloadFailed')),
+    );
   }
 }
 
 async function handleRestore(record: DocumentRecycleItem) {
   try {
     await documentRecycleRestore([record.id]);
-    message.success('文档已恢复');
+    message.success(t('pages.document.recycle.restoreSuccess'));
     tableRef.value?.setCheckboxRow(record, false);
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '文档恢复失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.recycle.restoreFailed')),
+    );
   }
 }
 
 async function handlePurge(record: DocumentRecycleItem) {
   try {
     await documentRecyclePurge([record.id]);
-    message.success('文档已彻底删除');
+    message.success(t('pages.document.recycle.purgeSuccess'));
     tableRef.value?.setCheckboxRow(record, false);
     await query();
   } catch (caught) {
-    showPurgeError(caught, '文档彻底删除失败');
+    showPurgeError(caught, t('pages.document.recycle.purgeFailed'));
   }
 }
 
 /** 知识库引用阻断时提供深链，避免用户在文档模块反复尝试。 */
 function showPurgeError(caught: unknown, fallback: string) {
   const text = errorMessage(caught, fallback);
+  // i18n-ignore：后端错误文案为中文，用于判断是否知识库占用
   if (!text.includes('知识库')) {
     message.error(text);
     return;
   }
   Modal.error({
     content: text,
-    okText: '前往知识库',
+    okText: t('pages.document.recycle.goKnowledgeBase'),
     onOk: () => {
       void router.push({ path: '/system/ai-knowledge' });
     },
-    title: '文档仍被知识库引用',
+    title: t('pages.document.recycle.referencedByKnowledge'),
   });
 }
 
@@ -227,11 +241,17 @@ async function handleBatchRestore() {
   }
   try {
     await documentRecycleRestore(selectedKeys.value);
-    message.success(`已恢复 ${selectedKeys.value.length} 个文档`);
+    message.success(
+      t('pages.document.recycle.batchRestoreSuccess', {
+        count: selectedKeys.value.length,
+      }),
+    );
     clearSelection();
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '批量恢复失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.recycle.batchRestoreFailed')),
+    );
   }
 }
 
@@ -241,11 +261,15 @@ async function handleBatchPurge() {
   }
   try {
     await documentRecyclePurge(selectedKeys.value);
-    message.success(`已彻底删除 ${selectedKeys.value.length} 个文档`);
+    message.success(
+      t('pages.document.recycle.purgeCount', {
+        count: selectedKeys.value.length,
+      }),
+    );
     clearSelection();
     await query();
   } catch (caught) {
-    showPurgeError(caught, '批量彻底删除失败');
+    showPurgeError(caught, t('pages.document.recycle.batchPurgeFailed'));
   }
 }
 
@@ -253,11 +277,15 @@ async function handleClear() {
   clearing.value = true;
   try {
     const count = await documentRecycleClear();
-    message.success(count > 0 ? `已彻底删除 ${count} 个文档` : '回收站已清空');
+    message.success(
+      count > 0
+        ? t('pages.document.recycle.purgeCount', { count })
+        : t('pages.document.recycle.cleared'),
+    );
     clearSelection();
     await query();
   } catch (caught) {
-    showPurgeError(caught, '清空回收站失败');
+    showPurgeError(caught, t('pages.document.recycle.clearFailed'));
   } finally {
     clearing.value = false;
   }
@@ -317,10 +345,10 @@ onMounted(() => {
                 :icon="h(UndoOutlined)"
                 @click="handleBatchRestore"
               >
-                批量恢复
+                {{ $t('pages.document.recycle.batchRestore') }}
               </Button>
               <Popconfirm
-                title="彻底删除后文档与 OSS 文件将被清理，且不可恢复。确认继续？"
+                :title="$t('pages.document.recycle.batchPurgeConfirm')"
                 @confirm="handleBatchPurge"
               >
                 <Button
@@ -328,11 +356,11 @@ onMounted(() => {
                   :disabled="!hasSelection || !canPurge"
                   :icon="h(DeleteOutlined)"
                 >
-                  批量彻底删除
+                  {{ $t('pages.document.recycle.batchPurge') }}
                 </Button>
               </Popconfirm>
               <Popconfirm
-                title="清空回收站会彻底删除全部可删除文档，且不可恢复。确认继续？"
+                :title="$t('pages.document.recycle.clearConfirm')"
                 @confirm="handleClear"
               >
                 <Button
@@ -341,7 +369,7 @@ onMounted(() => {
                   :icon="h(DeleteOutlined)"
                   :loading="clearing"
                 >
-                  清空回收站
+                  {{ $t('pages.document.recycle.clearTitle') }}
                 </Button>
               </Popconfirm>
             </Space>
@@ -350,7 +378,11 @@ onMounted(() => {
         <Alert
           v-if="retentionDays > 0"
           class="shrink-0"
-          :message="`回收站文档保留 ${retentionDays} 天，到期后由后台自动彻底删除。`"
+          :message="
+            $t('pages.document.recycle.retentionHint', {
+              days: retentionDays,
+            })
+          "
           show-icon
           type="info"
         />
@@ -362,7 +394,9 @@ onMounted(() => {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">回收站列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.document.recycle.listTitle') }}
+              </div>
             </template>
             <template #name="{ row }">
               <div class="font-medium">{{ row.name }}</div>
@@ -383,7 +417,11 @@ onMounted(() => {
                 v-if="remainingDays(row.deletedTime) !== null"
                 class="text-muted-foreground ml-1"
               >
-                （剩余 {{ remainingDays(row.deletedTime) }} 天）
+                {{
+                  $t('pages.document.recycle.remainingDays', {
+                    days: remainingDays(row.deletedTime),
+                  })
+                }}
               </span>
             </template>
             <template #action="{ row }">
@@ -394,7 +432,7 @@ onMounted(() => {
                   type="link"
                   @click="openPreview(row)"
                 >
-                  预览
+                  {{ $t('pages.common.preview') }}
                 </Button>
                 <Button
                   v-if="canDownload"
@@ -402,7 +440,7 @@ onMounted(() => {
                   type="link"
                   @click="handleDownload(row)"
                 >
-                  下载
+                  {{ $t('pages.common.download') }}
                 </Button>
                 <Button
                   v-if="canRestore"
@@ -410,14 +448,16 @@ onMounted(() => {
                   type="link"
                   @click="handleRestore(row)"
                 >
-                  恢复
+                  {{ $t('pages.document.recycle.restore') }}
                 </Button>
                 <Popconfirm
                   v-if="canPurge"
-                  title="彻底删除后不可恢复，确认继续？"
+                  :title="$t('pages.document.recycle.purgeConfirm')"
                   @confirm="handlePurge(row)"
                 >
-                  <Button danger size="small" type="link">彻底删除</Button>
+                  <Button danger size="small" type="link">
+                    {{ $t('pages.document.recycle.purge') }}
+                  </Button>
                 </Popconfirm>
               </Space>
             </template>

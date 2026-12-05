@@ -8,6 +8,7 @@ import type {
 
 import { computed, ref, watch } from 'vue';
 
+import { useI18n } from '@mud/ui/locales';
 import {
   CONDITION_OPERATOR_LABELS,
   conditionSummary,
@@ -48,13 +49,32 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:modelValue': [string] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 type EditorMode = '' | 'advanced' | 'condition-v1';
 
-const MODE_OPTIONS: { label: string; value: EditorMode }[] = [
-  { label: '其他情况（兜底）', value: '' },
-  { label: '可视化单条件', value: 'condition-v1' },
-  { label: '高级表达式 / DSL', value: 'advanced' },
+const MODE_OPTIONS: { labelKey: string; value: EditorMode }[] = [
+  {
+    labelKey: 'pages.workflow.mimic.conditionEditor.modeOther',
+    value: '',
+  },
+  {
+    labelKey: 'pages.workflow.mimic.conditionEditor.modeVisual',
+    value: 'condition-v1',
+  },
+  {
+    labelKey: 'pages.workflow.mimic.conditionEditor.modeAdvanced',
+    value: 'advanced',
+  },
 ];
+const modeOptions = computed(() =>
+  MODE_OPTIONS.map((option) => ({
+    label: t(option.labelKey),
+    value: option.value,
+  })),
+);
 
 const serialized = ref(props.modelValue ?? '');
 const editorMode = ref<EditorMode>('');
@@ -106,7 +126,9 @@ const fieldOptions = computed(() => {
     !options.some((item) => item.value === conditionField.value)
   ) {
     options.push({
-      label: `当前字段：${conditionField.value}`,
+      label: t('pages.workflow.mimic.conditionEditor.currentField', {
+        value: conditionField.value,
+      }),
       value: conditionField.value,
     });
   }
@@ -172,20 +194,26 @@ const selectValue = computed(() =>
 
 const visualError = computed(() => {
   if (editorMode.value !== 'condition-v1') return null;
-  if (!conditionField.value) return '请选择条件字段';
+  if (!conditionField.value)
+    return t('pages.workflow.mimic.conditionEditor.errorSelectField');
   const descriptor = selectedDescriptor.value;
-  if (!descriptor) return '条件字段不存在或不可配置';
+  if (!descriptor)
+    return t('pages.workflow.mimic.conditionEditor.errorFieldMissing');
   if (!descriptor.conditionable) {
-    return descriptor.unsupportedReason ?? '该字段不支持条件';
+    return (
+      descriptor.unsupportedReason ??
+      t('pages.workflow.mimic.conditionEditor.errorFieldUnsupported')
+    );
   }
   if (!descriptor.allowedOperators.includes(conditionOperator.value)) {
-    return '该字段不支持当前运算符';
+    return t('pages.workflow.mimic.conditionEditor.errorOperatorUnsupported');
   }
   const value = comparisonValue.value;
-  if (value === null) return '请选择比较值';
+  if (value === null)
+    return t('pages.workflow.mimic.conditionEditor.errorSelectCompare');
   if (isMembershipOperator.value) {
     if (!Array.isArray(value) || value.length === 0)
-      return '请至少选择一个比较值';
+      return t('pages.workflow.mimic.conditionEditor.errorSelectAtLeastOne');
   }
   if (isRangeOperator.value) {
     if (
@@ -193,7 +221,7 @@ const visualError = computed(() => {
       value.length !== 2 ||
       value.some((item) => item === null || item === '')
     ) {
-      return '请选择完整的区间值';
+      return t('pages.workflow.mimic.conditionEditor.errorRangeIncomplete');
     }
   }
   const values = Array.isArray(value) ? value : [value];
@@ -204,16 +232,16 @@ const visualError = computed(() => {
       ) &&
       typeof item !== 'string'
     ) {
-      return '比较值与字段类型不匹配';
+      return t('pages.workflow.mimic.conditionEditor.errorTypeMismatch');
     }
     if (
       descriptor.valueType === 'number' &&
       (typeof item !== 'number' || !Number.isFinite(item))
     ) {
-      return '比较值必须是数字';
+      return t('pages.workflow.mimic.conditionEditor.errorNumber');
     }
     if (descriptor.valueType === 'boolean' && typeof item !== 'boolean') {
-      return '比较值必须是布尔值';
+      return t('pages.workflow.mimic.conditionEditor.errorBoolean');
     }
   }
   if (descriptor.options?.length) {
@@ -222,13 +250,14 @@ const visualError = computed(() => {
         item !== null &&
         !staticOptions.value.some((option) => option.value === item),
     );
-    if (invalid) return '比较值不在有效静态选项中';
+    if (invalid)
+      return t('pages.workflow.mimic.conditionEditor.errorNotInOptions');
   }
   if (optionSource.value?.kind === 'dict' && !optionSource.value.dictType) {
-    return '字典字段缺少字典类型';
+    return t('pages.workflow.mimic.conditionEditor.errorDictMissing');
   }
   if (optionSource.value?.kind === 'remote' && !optionSource.value.sourceKey) {
-    return '远程字段缺少登记数据源';
+    return t('pages.workflow.mimic.conditionEditor.errorRemoteMissing');
   }
   return null;
 });
@@ -299,7 +328,9 @@ function commitVisual() {
   } catch (cause) {
     // 序列化也会执行体积与结构门禁；错误由下方预览区统一展示。
     runtimeError.value =
-      cause instanceof Error ? cause.message : '条件序列化失败';
+      cause instanceof Error
+        ? cause.message
+        : t('pages.workflow.mimic.conditionEditor.errorSerialize');
   }
 }
 
@@ -403,10 +434,12 @@ loadValue(props.modelValue ?? '');
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex items-center gap-2">
-      <span class="text-muted-foreground w-16 shrink-0 text-xs">条件类型</span>
+      <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
+        $t('pages.workflow.mimic.conditionEditor.conditionType')
+      }}</span>
       <Select
         :value="editorMode"
-        :options="MODE_OPTIONS"
+        :options="modeOptions"
         class="flex-1"
         :disabled="disabled"
         :status="error ? 'error' : undefined"
@@ -415,7 +448,9 @@ loadValue(props.modelValue ?? '');
     </div>
     <template v-if="editorMode === 'condition-v1'">
       <div class="flex items-center gap-2">
-        <span class="text-muted-foreground w-16 shrink-0 text-xs">字段</span>
+        <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
+          $t('pages.workflow.mimic.conditionEditor.field')
+        }}</span>
         <Select
           :value="conditionField || undefined"
           :options="fieldOptions"
@@ -423,25 +458,32 @@ loadValue(props.modelValue ?? '');
           :disabled="disabled"
           :status="error ? 'error' : undefined"
           option-filter-prop="label"
-          placeholder="请选择条件字段"
+          :placeholder="$t('pages.workflow.mimic.conditionEditor.selectField')"
+          :aria-label="$t('pages.workflow.mimic.conditionEditor.selectField')"
           show-search
           @change="changeField"
         />
       </div>
       <div class="flex items-center gap-2">
-        <span class="text-muted-foreground w-16 shrink-0 text-xs">运算符</span>
+        <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
+          $t('pages.workflow.mimic.conditionEditor.operator')
+        }}</span>
         <Select
           :value="conditionOperator"
           :options="operatorOptions"
           class="min-w-0 flex-1"
           :disabled="disabled || !selectedDescriptor"
           :status="error ? 'error' : undefined"
-          placeholder="请选择运算符"
+          :placeholder="
+            $t('pages.workflow.mimic.conditionEditor.selectOperator')
+          "
           @change="changeOperator"
         />
       </div>
       <div class="flex items-center gap-2">
-        <span class="text-muted-foreground w-16 shrink-0 text-xs">比较值</span>
+        <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
+          $t('pages.workflow.mimic.conditionEditor.compareValue')
+        }}</span>
         <div class="min-w-0 flex-1">
           <DictSelect
             v-if="optionSource?.kind === 'dict'"
@@ -449,7 +491,7 @@ loadValue(props.modelValue ?? '');
             :model-value="comparisonValue as any"
             :multiple="isMultiSelect"
             :disabled="disabled || !selectedDescriptor"
-            placeholder="请选择字典值"
+            :placeholder="$t('pages.workflow.mimic.conditionEditor.selectDict')"
             @update:model-value="
               isMultiSelect ? changeMultiple($event) : changeScalar($event)
             "
@@ -460,7 +502,9 @@ loadValue(props.modelValue ?? '');
             :model-value="comparisonValue as any"
             :multiple="isMultiSelect"
             :disabled="disabled || !selectedDescriptor"
-            placeholder="请选择远程选项"
+            :placeholder="
+              $t('pages.workflow.mimic.conditionEditor.selectRemote')
+            "
             @update:model-value="
               isMultiSelect ? changeMultiple($event) : changeScalar($event)
             "
@@ -474,12 +518,15 @@ loadValue(props.modelValue ?? '');
                 selectedDescriptor.valueShape === 'multiSelect')
             "
             :handler-type="
+              // i18n-ignore：handler-type 是引擎契约值，必须保持中文
               selectedDescriptor.valueType === 'dept' ? '部门' : '用户'
             "
             :model-value="comparisonValue as any"
             :multiple="isMultiSelect"
             :disabled="disabled"
-            placeholder="请选择人员或部门"
+            :placeholder="
+              $t('pages.workflow.mimic.conditionEditor.selectHandler')
+            "
             @update:model-value="
               isMultiSelect ? changeMultiple($event) : changeScalar($event)
             "
@@ -492,7 +539,9 @@ loadValue(props.modelValue ?? '');
             :disabled="disabled || !selectedDescriptor"
             :status="error ? 'error' : undefined"
             option-filter-prop="label"
-            placeholder="请选择选项"
+            :placeholder="
+              $t('pages.workflow.mimic.conditionEditor.selectOption')
+            "
             show-search
             allow-clear
             @update:value="
@@ -520,15 +569,17 @@ loadValue(props.modelValue ?? '');
             <InputNumber
               :value="typeof arrayValue[0] === 'number' ? arrayValue[0] : null"
               :disabled="disabled || !selectedDescriptor"
-              placeholder="最小值"
+              :placeholder="$t('pages.workflow.mimic.conditionEditor.minValue')"
               class="min-w-0 flex-1"
               @update:value="changeRangeIndex(0, $event)"
             />
-            <span class="text-muted-foreground text-xs">至</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.conditionEditor.to')
+            }}</span>
             <InputNumber
               :value="typeof arrayValue[1] === 'number' ? arrayValue[1] : null"
               :disabled="disabled || !selectedDescriptor"
-              placeholder="最大值"
+              :placeholder="$t('pages.workflow.mimic.conditionEditor.maxValue')"
               class="min-w-0 flex-1"
               @update:value="changeRangeIndex(1, $event)"
             />
@@ -561,7 +612,9 @@ loadValue(props.modelValue ?? '');
             :value="numberValue"
             :disabled="disabled || !selectedDescriptor"
             :status="error ? 'error' : undefined"
-            placeholder="请输入数值"
+            :placeholder="
+              $t('pages.workflow.mimic.conditionEditor.inputNumber')
+            "
             class="w-full"
             @update:value="changeScalar"
           />
@@ -571,7 +624,7 @@ loadValue(props.modelValue ?? '');
             mode="tags"
             :disabled="disabled || !selectedDescriptor"
             :status="error ? 'error' : undefined"
-            placeholder="输入后回车添加比较值"
+            :placeholder="$t('pages.workflow.mimic.conditionEditor.addCompare')"
             class="w-full"
             @update:value="changeMultiple"
           />
@@ -580,42 +633,52 @@ loadValue(props.modelValue ?? '');
             :value="textValue"
             :disabled="disabled"
             :status="error ? 'error' : undefined"
-            placeholder="请输入比较值"
+            :placeholder="
+              $t('pages.workflow.mimic.conditionEditor.inputCompare')
+            "
             @update:value="changeScalar"
           />
-          <span v-else class="text-muted-foreground text-xs"
-            >请先选择有效字段</span
-          >
+          <span v-else class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.conditionEditor.selectFieldFirst')
+          }}</span>
         </div>
       </div>
       <div class="text-muted-foreground text-xs">
-        表单字段统一引用 formData.&lt;path&gt;；多条件请使用高级表达式。
+        {{ $t('pages.workflow.mimic.conditionEditor.formFieldHint') }}
       </div>
     </template>
     <div v-else-if="editorMode === 'advanced'" class="flex flex-col gap-1">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-muted-foreground text-xs">表达式 / 条件 DSL</span>
+        <span class="text-muted-foreground text-xs">{{
+          $t('pages.workflow.mimic.conditionEditor.advancedLabel')
+        }}</span>
         <Button
           size="small"
           :disabled="disabled"
           @click="changeMode('condition-v1')"
         >
-          切换可视化
+          {{ $t('pages.workflow.mimic.conditionEditor.switchVisual') }}
         </Button>
       </div>
       <TextArea
         :value="advancedText"
         :rows="3"
-        placeholder="如 #{#leaveDays > 2}、spel@@...、snel@@... 或条件 DSL"
+        :placeholder="
+          $t('pages.workflow.mimic.conditionEditor.advancedPlaceholder')
+        "
         :disabled="disabled"
         :status="error ? 'error' : undefined"
         @update:value="updateAdvanced"
       />
     </div>
     <div v-else class="text-muted-foreground text-xs">
-      未设置条件时作为「其他情况」兜底，仅在以上条件都未命中时流转。
+      {{ $t('pages.workflow.mimic.conditionEditor.otherHint') }}
     </div>
-    <div class="text-muted-foreground text-xs">预览：{{ summary }}</div>
+    <div class="text-muted-foreground text-xs">
+      {{
+        $t('pages.workflow.mimic.conditionEditor.preview', { value: summary })
+      }}
+    </div>
     <div v-if="error" class="text-xs text-red-500">{{ error }}</div>
   </div>
 </template>

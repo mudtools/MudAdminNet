@@ -125,26 +125,34 @@ async function handleClosed() {
   <BasicModal :title="title">
     <Form layout="vertical" ref="formInstance" :model="formData">
       <div class="grid grid-cols-1 gap-x-4 lg:grid-cols-2">
-        <FormItem label="角色名称" name="roleName" :rules="formRules.roleName">
+        <FormItem
+          :label="$t('pages.system.role.name')"
+          name="roleName"
+          :rules="formRules.roleName"
+        >
           <Input allow-clear class="w-full" v-model:value="formData.roleName" />
         </FormItem>
         <FormItem
-          extra="如: test simpleUser等"
-          label="权限标识"
+          :extra="$t('pages.system.role.keyTip')"
+          :label="$t('pages.system.role.keyLabel')"
           name="roleKey"
           :rules="formRules.roleKey"
         >
           <Input allow-clear class="w-full" v-model:value="formData.roleKey" />
         </FormItem>
-        <FormItem label="角色排序" name="roleSort" :rules="formRules.roleSort">
+        <FormItem
+          :label="$t('pages.system.role.sortLabel')"
+          name="roleSort"
+          :rules="formRules.roleSort"
+        >
           <InputNumber
             v-model:value="formData.roleSort"
             :style="{ width: '100%' }"
           />
         </FormItem>
         <FormItem
-          extra="修改后, 拥有该角色的用户将自动下线."
-          label="角色状态"
+          :extra="$t('pages.system.role.statusTip')"
+          :label="$t('pages.system.role.status')"
           name="status"
           :rules="formRules.status"
         >
@@ -157,7 +165,7 @@ async function handleClosed() {
           />
         </FormItem>
       </div>
-      <FormItem label="备注" name="remark">
+      <FormItem :label="$t('pages.system.role.remark')" name="remark">
         <TextArea allow-clear class="w-full" v-model:value="formData.remark" />
       </FormItem>
     </Form>

@@ -25,6 +25,7 @@ export default defineConfig({
   test: {
     css: true,
     environment: 'happy-dom',
+    setupFiles: ['./src/test/setup.ts'],
     environmentOptions: {
       happyDOM: {
         settings: {

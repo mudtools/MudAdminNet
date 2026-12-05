@@ -8,7 +8,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       domain: BIZ_DOMAIN,
       hideInMenu: true,
-      title: '请假申请',
+      title: 'pages.home.router.leaveStart',
     },
     name: 'WorkflowLeaveStart',
     path: '/workflow/leave/start',

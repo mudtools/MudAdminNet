@@ -1,40 +1,53 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { Tag } from 'antdv-next';
 
 const accessPolicyOptions = [
-  { color: 'orange', label: '私有', value: '0' },
-  { color: 'green', label: '公开', value: '1' },
-  { color: 'blue', label: '自定义', value: '2' },
+  {
+    color: 'orange',
+    label: 'pages.system.ossConfig.accessPolicyPrivate',
+    value: '0',
+  },
+  {
+    color: 'green',
+    label: 'pages.system.ossConfig.accessPolicyPublic',
+    value: '1',
+  },
+  {
+    color: 'blue',
+    label: 'pages.system.ossConfig.accessPolicyCustom',
+    value: '2',
+  },
 ];
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
-    title: '配置名称',
+    title: 'pages.system.ossConfig.configKey',
     field: 'configKey',
   },
   {
-    title: '访问站点',
+    title: 'pages.system.ossConfig.endpoint',
     field: 'endpoint',
     showOverflow: true,
   },
   {
-    title: '桶名称',
+    title: 'pages.system.ossConfig.bucketName',
     field: 'bucketName',
   },
   {
-    title: '域',
+    title: 'pages.system.ossConfig.region',
     field: 'region',
   },
   {
-    title: '权限桶类型',
+    title: 'pages.system.ossConfig.accessPolicy',
     field: 'accessPolicy',
     slots: {
       default: ({ row }) => {
@@ -42,14 +55,14 @@ export const columns: VxeGridProps['columns'] = [
           (item) => item.value === row.accessPolicy,
         );
         if (current) {
-          return <Tag color={current.color}>{current.label}</Tag>;
+          return <Tag color={current.color}>{$t(current.label)}</Tag>;
         }
-        return '未知类型';
+        return $t('pages.system.ossConfig.unknownType');
       },
     },
   },
   {
-    title: '是否默认',
+    title: 'pages.system.ossConfig.isDefault',
     field: 'status',
     slots: {
       default: 'status',
@@ -59,7 +72,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },

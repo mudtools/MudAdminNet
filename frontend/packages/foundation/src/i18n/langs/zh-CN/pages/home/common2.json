@@ -1,0 +1,45 @@
+{
+  "ai": {
+    "dialog": {
+      "title": "AI 对话",
+      "description": "可查询制度、流程与知识库资料，也可以直接向智能体提问"
+    },
+    "knowledge": {
+      "title": "AI 知识库",
+      "description": "浏览已授权的知识库与文档，可直接向当前知识库提问"
+    },
+    "downloadFallback": "知识文档"
+  },
+  "entry": {
+    "missingTicket": "入口票据缺失，请从管理端重新进入。",
+    "invalidTicket": "入口票据无效、已过期或当前账号无权进入业务工作台。",
+    "entering": "正在进入业务工作台",
+    "failedTitle": "无法进入业务工作台",
+    "backToLogin": "返回登录"
+  },
+  "workflow": {
+    "leave": {
+      "title": "请假申请",
+      "description": "填写请假信息并提交，提交后继续完成申请人节点"
+    },
+    "task": {
+      "defaultTitle": "任务",
+      "waitingTitle": "待办任务",
+      "waitingDescription": "处理分配给您的审批任务，按提交时间优先办理",
+      "finishedTitle": "已办任务",
+      "finishedDescription": "查看您已处理完成的审批记录与处理意见",
+      "copyTitle": "我的抄送",
+      "copyDescription": "查看抄送给您的审批，随时了解流程进展",
+      "myTitle": "我的申请",
+      "myDescription": "跟踪您发起的流程审批进度与当前节点",
+      "openBusinessFormFailed": "业务表单页面不存在或打开失败，请联系管理员。"
+    },
+    "field": {
+      "nodeName": "当前节点",
+      "nodeNamePlaceholder": "请输入节点名称",
+      "flowCode": "流程编码",
+      "flowCodePlaceholder": "请输入流程编码",
+      "submitTime": "提交时间"
+    }
+  }
+}

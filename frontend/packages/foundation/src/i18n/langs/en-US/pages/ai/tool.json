@@ -1,0 +1,20 @@
+{
+  "listTitle": "AI Tools",
+  "toolName": "Tool Name",
+  "description": "Description",
+  "source": "Source",
+  "visibleScope": "Visible To",
+  "type": "Type",
+  "grantRequired": "Grant Required",
+  "builtin": "Built-in",
+  "allLoggedInUsers": "All signed-in users",
+  "superAdminOnly": "Super administrators only",
+  "roleSeparator": ", ",
+  "configureGrant": "Configure Grants",
+  "empty": "No tools available",
+  "grantTitle": "Configure Tool Grants",
+  "toolLabel": "Tool: ",
+  "grantKeyLabel": "Grant key: ",
+  "grantHint": "Built-in tools are open to all signed-in users; business and MCP tools are super-admin-only by default and explicitly granted by role.",
+  "selectRolesPlaceholder": "Select visible roles"
+}

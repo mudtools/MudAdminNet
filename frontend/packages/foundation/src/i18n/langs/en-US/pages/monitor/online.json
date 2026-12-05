@@ -1,0 +1,14 @@
+{
+  "list": "Online Users",
+  "onlineCount": "({count} online)",
+  "platform": "Login Platform",
+  "account": "Login Account",
+  "deptName": "Department",
+  "ipaddr": "IP Address",
+  "loginLocation": "Login Location",
+  "browser": "Browser",
+  "os": "OS",
+  "loginTime": "Login Time",
+  "forceLogout": "Force Offline",
+  "forceLogoutConfirm": "Force user [{userName}] offline?"
+}

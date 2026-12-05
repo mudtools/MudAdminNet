@@ -10,10 +10,15 @@ import { flowPrintTemplateRender } from '@/api/workflow/print';
 import { useVbenModal } from '@/components';
 import { FormSelect as Select } from '@/components/global/form';
 import { downloadByData } from '@/utils/file/download';
+import { useI18n } from '@mud/ui/locales';
 import { useDebounceFn } from '@vueuse/core';
 import { Alert, Button, Form, FormItem, RadioGroup } from 'antdv-next';
 
 import { outputFormatOptions } from './data';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const template = ref<FlowPrintTemplate>();
 const dataId = ref<string>();
@@ -39,7 +44,9 @@ function matchesTemplateVersion(
 }
 
 const title = computed(() =>
-  template.value ? `打印 - ${template.value.name}` : '打印',
+  template.value
+    ? t('pages.workflow.print.renderTitle', { name: template.value.name })
+    : t('pages.workflow.print.renderFallback'),
 );
 
 const formats = computed(() =>
@@ -90,7 +97,7 @@ async function loadRecords(keyword?: string) {
     )?.version;
     templateVersion.value = boundVersion ?? undefined;
     if (!boundVersion) {
-      recordsError.value = '模板绑定的表单版本不存在，无法打印';
+      recordsError.value = t('pages.workflow.print.missingFormVersion');
       return;
     }
 
@@ -137,7 +144,9 @@ async function loadRecords(keyword?: string) {
   } catch (error) {
     if (current === recordsRequestSeq) {
       recordsError.value =
-        error instanceof Error ? error.message : '可打印单据加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.print.recordsLoadFailed');
     }
   } finally {
     if (current === recordsRequestSeq) {
@@ -158,12 +167,12 @@ async function handleConfirm() {
   const selectedDataId = dataId.value;
   const record = selectedDataId ? records.value[selectedDataId] : undefined;
   if (!selectedDataId || !record) {
-    window.message.warning('请选择要打印的单据');
+    window.message.warning(t('pages.workflow.print.selectDocumentRequired'));
     return;
   }
   if (!matchesTemplateVersion(record, currentTemplate)) {
     dataId.value = undefined;
-    window.message.warning('所选单据不属于模板绑定的表单版本，请重新选择');
+    window.message.warning(t('pages.workflow.print.versionMismatch'));
     return;
   }
   modalApi.setState({ confirmLoading: true });
@@ -182,11 +191,13 @@ async function handleConfirm() {
         ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         : 'application/pdf',
     );
-    window.message.success('打印文件已生成');
+    window.message.success(t('pages.workflow.print.renderSuccess'));
     await modalApi.close();
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : '打印文件生成失败，请稍后重试',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.print.renderFailed'),
     );
   } finally {
     modalApi.setState({ confirmLoading: false });
@@ -205,12 +216,12 @@ async function handleConfirm() {
     >
       <template #action>
         <Button size="small" :loading="recordsLoading" @click="loadRecords()">
-          重试
+          {{ $t('pages.workflow.print.retry') }}
         </Button>
       </template>
     </Alert>
     <Form :label-col="{ style: { width: '100px' } }">
-      <FormItem label="选择单据">
+      <FormItem :label="$t('pages.workflow.print.selectDocument')">
         <Select
           v-model:value="dataId"
           allow-clear
@@ -219,11 +230,11 @@ async function handleConfirm() {
           :filter-option="false"
           :loading="recordsLoading"
           :options="options"
-          placeholder="输入业务单号/单据标题搜索"
+          :placeholder="$t('pages.workflow.print.searchDocumentPlaceholder')"
           @search="searchRecords"
         />
       </FormItem>
-      <FormItem label="输出格式">
+      <FormItem :label="$t('pages.workflow.print.outputFormat')">
         <RadioGroup
           v-model:value="outputFormat"
           button-style="solid"
@@ -233,9 +244,7 @@ async function handleConfirm() {
       </FormItem>
     </Form>
     <div v-if="template" class="text-muted-foreground text-xs">
-      仅显示模板绑定表单版本 v{{ templateVersion }}
-      的单据；模板占位符经字段映射从单据数据取值，内置字段 businessId /
-      businessTitle / instanceId 可直接使用。
+      {{ $t('pages.workflow.print.renderHint', { version: templateVersion }) }}
     </div>
   </BasicModal>
 </template>

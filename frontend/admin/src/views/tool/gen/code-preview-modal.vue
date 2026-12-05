@@ -8,6 +8,7 @@ import { onMounted, onUpdated, ref } from 'vue';
 
 import { previewCode } from '@/api/tool/gen';
 import { useVbenModal } from '@/components';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Skeleton, Tree } from 'antdv-next';
 import Prism from 'prismjs';
 
@@ -28,11 +29,15 @@ interface TreeNode {
   icon: Component; // 树左边图标
 }
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const treeData = ref<TreeNode[]>([]);
 /** modal标题 */
-const modalTitle = ref('代码预览');
+const modalTitle = ref(t('pages.tool.gen.codePreview'));
 /** 代码内容 */
-const codeContent = ref('点击左侧树节点查看代码');
+const codeContent = ref(t('pages.tool.gen.codePreviewHint'));
 /** code */
 const currentCodeData = ref<null | Recordable<any>>(null);
 
@@ -119,7 +124,9 @@ function handleSelect(selectedKeys: Key[]) {
     // 内容
     codeContent.value = currentCode;
     // 修改标题
-    modalTitle.value = `代码预览: ${currentFile.replace('.ftl', '')}`;
+    modalTitle.value = t('pages.tool.gen.codePreviewTitle', {
+      name: currentFile.replace('.ftl', ''),
+    });
   }
 
   Prism.highlightAll();
@@ -127,8 +134,8 @@ function handleSelect(selectedKeys: Key[]) {
 
 function handleClose() {
   currentCodeData.value = null;
-  codeContent.value = '点击左侧树节点查看代码';
-  modalTitle.value = '代码预览';
+  codeContent.value = t('pages.tool.gen.codePreviewHint');
+  modalTitle.value = t('pages.tool.gen.codePreview');
 }
 
 onUpdated(async () => {
@@ -154,7 +161,7 @@ onMounted(async () => {
           class="!mb-2"
           show-icon
           closable
-          message="目录显示的名称为模板的文件名，非最终下载文件名。"
+          :message="$t('pages.tool.gen.codePreviewNotice')"
         />
         <Tree
           v-if="treeData.length > 0"
@@ -176,7 +183,7 @@ onMounted(async () => {
         <!--<pre><code>{{模板文本}} 不许换行格式化，否则行号错位-->
         <pre
           class="line-numbers h-[calc(100vh-80px)]"
-          data-prismjs-copy="复制代码"
+          :data-prismjs-copy="$t('pages.tool.gen.copyCode')"
         ><code class="language-javascript">{{codeContent}}</code>
         </pre>
       </div>

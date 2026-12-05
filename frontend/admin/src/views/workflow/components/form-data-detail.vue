@@ -26,6 +26,7 @@ import { DictTag } from '@/components/dict';
 import { getDictOptions } from '@/utils/dict';
 import { PrinterOutlined } from '@antdv-next/icons';
 import { DictEnum, formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { FormRender } from '@mud/workflow/views/start';
 import {
   Alert,
@@ -55,6 +56,10 @@ const props = defineProps<{
   /** 打印/无数据时的标题回退 */
   title?: string;
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const router = useRouter();
 
@@ -110,7 +115,11 @@ function openBusinessPage() {
       query: { businessId: props.businessId },
     })
     .catch(() => {
-      window.message.warning(`业务页面不存在：/${businessRoute.value}`);
+      window.message.warning(
+        t('pages.workflow.components.common.businessPageMissing', {
+          path: businessRoute.value,
+        }),
+      );
     });
 }
 
@@ -134,7 +143,10 @@ async function loadAttachments(list: Flow[], requestSeq: number) {
   const groups = list
     .filter((item) => item.ext)
     .map((item) => ({
-      approver: item.approverName || item.approver || '系统',
+      approver:
+        item.approverName ||
+        item.approver ||
+        t('pages.workflow.components.common.system'),
       nodeName: item.nodeName ?? '',
       ossIds: (item.ext ?? '').split(',').filter(Boolean),
       time: item.updateTime || item.createTime || '',
@@ -180,7 +192,7 @@ async function loadFormOnly(current: number) {
   const dataId = props.dataId;
   if (!dataId) {
     loading.value = false;
-    error.value = '缺少单据 ID，无法加载详情';
+    error.value = t('pages.workflow.components.formDataDetail.loadMissingId');
     return;
   }
   loading.value = true;
@@ -193,7 +205,10 @@ async function loadFormOnly(current: number) {
     }
   } catch (err) {
     if (current === loadRequestSeq) {
-      error.value = err instanceof Error ? err.message : '单据详情加载失败';
+      error.value =
+        err instanceof Error
+          ? err.message
+          : t('pages.workflow.components.formDataDetail.loadFailed');
     }
   } finally {
     if (current === loadRequestSeq) {
@@ -243,7 +258,9 @@ async function load() {
       } catch (err) {
         if (current === loadRequestSeq) {
           onlineFormError.value =
-            err instanceof Error ? err.message : '在线表单加载失败';
+            err instanceof Error
+              ? err.message
+              : t('pages.workflow.components.common.onlineFormLoadFailed');
         }
       } finally {
         if (current === loadRequestSeq) {
@@ -254,7 +271,10 @@ async function load() {
     await loadAttachments(flowResp?.list ?? [], current);
   } catch (err) {
     if (current === loadRequestSeq) {
-      error.value = err instanceof Error ? err.message : '单据详情加载失败';
+      error.value =
+        err instanceof Error
+          ? err.message
+          : t('pages.workflow.components.formDataDetail.loadFailed');
     }
   } finally {
     if (current === loadRequestSeq) {
@@ -278,7 +298,7 @@ const records = computed(() =>
 /** 变更值展示：null/空串统一显示为「（空）」 */
 function formatChangeValue(value?: null | string) {
   return value === null || value === undefined || value === ''
-    ? '（空）'
+    ? t('pages.workflow.components.common.emptyValue')
     : value;
 }
 
@@ -288,17 +308,26 @@ const detailTitle = computed(
     task.value?.businessTitle ||
     task.value?.flowName ||
     props.title ||
-    '单据详情',
+    t('pages.workflow.components.formDataDetail.title'),
 );
 
 const basicItems = computed<DescriptionsProps['items']>(() => [
-  { label: '申请人', content: task.value?.createByName || '-' },
   {
-    label: '提交时间',
+    label: t('pages.workflow.components.common.applicant'),
+    content: task.value?.createByName || '-',
+  },
+  {
+    label: t('pages.workflow.components.common.submitTime'),
     content: formatDateTime(task.value?.createTime ?? undefined) || '-',
   },
-  { label: '流程分类', content: task.value?.categoryName || '-' },
-  { label: '业务编号', content: task.value?.businessId || '-' },
+  {
+    label: t('pages.workflow.components.common.flowCategory'),
+    content: task.value?.categoryName || '-',
+  },
+  {
+    label: t('pages.workflow.components.common.businessNo'),
+    content: task.value?.businessId || '-',
+  },
 ]);
 
 const formOnlyItems = computed<DescriptionsProps['items']>(() => {
@@ -306,30 +335,42 @@ const formOnlyItems = computed<DescriptionsProps['items']>(() => {
   const form = detail?.form;
   return [
     {
-      label: '业务单号',
+      label: t('pages.workflow.components.common.businessId'),
       content: detail?.businessId || props.businessId || '-',
     },
-    { label: '业务标题', content: detail?.businessTitle || '-' },
     {
-      label: '归属表单',
+      label: t('pages.workflow.components.common.businessTitle'),
+      content: detail?.businessTitle || '-',
+    },
+    {
+      label: t('pages.workflow.components.common.formName'),
       content: form?.formName
         ? `${form.formName}（${detail?.formCode ?? '-'} · ${detail?.formVersion ?? '-'}）`
         : (detail?.formCode ?? '-'),
     },
-    { label: '申请人', content: detail?.createByName || '-' },
     {
-      label: '流程状态',
+      label: t('pages.workflow.components.common.applicant'),
+      content: detail?.createByName || '-',
+    },
+    {
+      label: t('pages.workflow.components.common.flowStatus'),
       content:
         statusOptions.find((item) => item.value === detail?.status)?.label ??
         detail?.status ??
         '-',
     },
-    { label: '当前节点', content: detail?.nodeName || '-' },
     {
-      label: '提交时间',
+      label: t('pages.workflow.components.common.currentNode'),
+      content: detail?.nodeName || '-',
+    },
+    {
+      label: t('pages.workflow.components.common.submitTime'),
       content: formatDateTime(detail?.createTime ?? undefined) || '-',
     },
-    { label: '实例编号', content: detail?.instanceId ?? '-' },
+    {
+      label: t('pages.workflow.components.common.instanceId'),
+      content: detail?.instanceId ?? '-',
+    },
   ];
 });
 
@@ -459,7 +500,11 @@ async function handlePrint() {
             <DictTag :value="formDetail.status ?? ''" :dicts="statusOptions" />
           </div>
           <span class="text-foreground/60 text-sm">
-            {{ formDetail.form?.formName || formDetail.formCode || '在线表单' }}
+            {{
+              formDetail.form?.formName ||
+              formDetail.formCode ||
+              $t('pages.workflow.components.common.onlineForm')
+            }}
             <template v-if="formDetail.formVersion">
               （{{ formDetail.formVersion }}）
             </template>
@@ -472,7 +517,9 @@ async function handlePrint() {
           size="small"
         />
         <div class="flex flex-col gap-2">
-          <div class="text-base font-medium">表单内容</div>
+          <div class="text-base font-medium">
+            {{ $t('pages.workflow.components.common.formContent') }}
+          </div>
           <div
             v-if="formDetail.form?.formContent"
             class="rounded-md border p-3"
@@ -487,11 +534,19 @@ async function handlePrint() {
             v-else
             class="text-muted-foreground rounded-md border border-dashed px-4 py-6 text-center text-sm"
           >
-            该单据没有在线表单内容
+            {{
+              $t('pages.workflow.components.formDataDetail.noOnlineFormContent')
+            }}
           </div>
         </div>
       </div>
-      <Empty v-else class="py-12" description="单据不存在或无权查看" />
+      <Empty
+        v-else
+        class="py-12"
+        :description="
+          $t('pages.workflow.components.formDataDetail.documentNotFound')
+        "
+      />
     </template>
     <template v-else>
       <div v-if="loading" class="flex justify-center py-12">
@@ -507,7 +562,9 @@ async function handlePrint() {
       <Empty
         v-else-if="!task"
         class="py-12"
-        description="该业务尚未发起流程，暂无单据"
+        :description="
+          $t('pages.workflow.components.formDataDetail.flowNotStarted')
+        "
       />
       <div v-else ref="rootRef" class="wf-print-root flex flex-col gap-4 p-4">
         <div class="wf-print-block flex items-start justify-between gap-3">
@@ -523,9 +580,11 @@ async function handlePrint() {
           <div class="flex shrink-0 items-center gap-2">
             <Button @click="handlePrint">
               <PrinterOutlined />
-              打印
+              {{ $t('pages.workflow.components.formDataDetail.print') }}
             </Button>
-            <Button @click="recordVisible = true">变更记录</Button>
+            <Button @click="recordVisible = true">
+              {{ $t('pages.workflow.components.common.changeRecord') }}
+            </Button>
           </div>
         </div>
 
@@ -538,7 +597,9 @@ async function handlePrint() {
         />
 
         <section class="wf-print-section flex flex-col gap-2">
-          <div class="text-base font-medium">表单内容</div>
+          <div class="text-base font-medium">
+            {{ $t('pages.workflow.components.common.formContent') }}
+          </div>
           <div
             v-if="task.formCustom === 'Y'"
             class="wf-print-block rounded-md border p-3"
@@ -555,7 +616,10 @@ async function handlePrint() {
               :model-value="onlineData"
             />
             <div v-else class="text-muted-foreground py-4 text-center text-sm">
-              {{ onlineFormError || '该流程节点绑定的在线表单不存在或已失效' }}
+              {{
+                onlineFormError ||
+                $t('pages.workflow.components.common.onlineFormInvalid')
+              }}
             </div>
           </div>
           <component
@@ -570,11 +634,16 @@ async function handlePrint() {
             <div>
               {{
                 task.formPath
-                  ? `该表单由业务页面承载（路由：/${businessRoute}）`
-                  : '该流程未绑定表单'
+                  ? $t(
+                      'pages.workflow.components.formDataDetail.businessFormRouted',
+                      { path: businessRoute },
+                    )
+                  : $t('pages.workflow.components.formDataDetail.noFormBound')
               }}
             </div>
-            <a v-if="businessRoute" @click="openBusinessPage">前往业务页面</a>
+            <a v-if="businessRoute" @click="openBusinessPage">
+              {{ $t('pages.workflow.components.common.goToBusinessPage') }}
+            </a>
           </div>
         </section>
 
@@ -582,7 +651,9 @@ async function handlePrint() {
           v-if="attachments.length > 0"
           class="wf-print-section flex flex-col gap-2"
         >
-          <div class="text-base font-medium">附件</div>
+          <div class="text-base font-medium">
+            {{ $t('pages.workflow.components.common.attachment') }}
+          </div>
           <div
             v-for="group in attachments"
             :key="`${group.nodeName}-${group.time}`"
@@ -614,7 +685,9 @@ async function handlePrint() {
         </section>
 
         <section class="wf-print-section flex flex-col gap-2">
-          <div class="text-base font-medium">审批时间线</div>
+          <div class="text-base font-medium">
+            {{ $t('pages.workflow.components.formDataDetail.timeline') }}
+          </div>
           <ApprovalTimeline :list="info?.list ?? []" />
         </section>
       </div>
@@ -623,17 +696,23 @@ async function handlePrint() {
     <Drawer
       v-model:open="recordVisible"
       destroy-on-close
-      title="变更记录"
+      :title="$t('pages.workflow.components.common.changeRecord')"
       :width="480"
     >
       <Alert
         type="info"
         show-icon
         class="mb-3"
-        message="按节点展示办理留痕与字段变更；变更对比同一实例上一条带数据的办理记录。"
+        :message="
+          $t('pages.workflow.components.formDataDetail.changeRecordTip')
+        "
       />
       <div v-if="records.length === 0" class="py-8">
-        <Empty description="暂无办理记录" />
+        <Empty
+          :description="
+            $t('pages.workflow.components.formDataDetail.noRecords')
+          "
+        />
       </div>
       <div v-else class="flex flex-col gap-3">
         <div
@@ -649,7 +728,11 @@ async function handlePrint() {
             />
           </div>
           <div class="text-foreground/60 text-sm">
-            {{ record.approverName || record.approver || '系统' }}
+            {{
+              record.approverName ||
+              record.approver ||
+              $t('pages.workflow.components.common.system')
+            }}
             <Divider type="vertical" />
             {{
               formatDateTime(

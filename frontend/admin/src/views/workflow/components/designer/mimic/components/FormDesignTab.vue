@@ -11,6 +11,7 @@ import { useRouter } from 'vue-router';
 
 import { flowFormCategoryTree, flowFormVersion } from '@/api/workflow/form';
 import WorkflowFormDesigner from '@/views/workflow/form/components/WorkflowFormDesigner.vue';
+import { useI18n } from '@mud/ui/locales';
 import { validateBusinessFormDescriptor } from '@mud/workflow/core';
 import {
   emptyFormRule,
@@ -33,9 +34,14 @@ import { useFlowEditor } from '../composables/use-flow-editor';
 defineOptions({ name: 'FormDesignTab' });
 
 defineProps<{ disabled?: boolean }>();
+
 const emit = defineEmits<{
   baseline: [schema: string];
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const editor = useFlowEditor();
 const router = useRouter();
@@ -85,11 +91,14 @@ const categoryId = computed({
 });
 const statusText = computed(() => {
   const status = formDesign.value?.status;
-  if (status === 1) return '已发布';
-  if (status === 9) return '已失效';
-  if (status === 0) return '工作草稿';
-  return '未保存';
+  if (status === 1) return t('pages.workflow.mimic.status.published');
+  if (status === 9) return t('pages.workflow.mimic.status.invalid');
+  if (status === 0) return t('pages.workflow.mimic.status.workingDraft');
+  return t('pages.workflow.mimic.status.unsaved');
 });
+const statusColor = computed(() =>
+  formDesign.value?.status === 1 ? 'green' : 'default',
+);
 
 function parseSchema(value: WorkflowFormDesign['schema']): FormRuleSchema {
   if (value && typeof value === 'object') {
@@ -173,8 +182,10 @@ function applyBusinessDescriptor(): string[] {
   } catch (error) {
     const detail = error instanceof Error ? error.message : '';
     descriptorError.value = detail
-      ? `业务表单描述符不是合法 JSON：${detail}`
-      : '业务表单描述符不是合法 JSON';
+      ? t('pages.workflow.mimic.formDesign.descriptorInvalidJsonDetail', {
+          detail,
+        })
+      : t('pages.workflow.mimic.formDesign.descriptorInvalidJson');
     return [descriptorError.value];
   }
 }
@@ -224,7 +235,7 @@ watch(
         return;
       }
       if (!binding.value.formVersionId) {
-        throw new Error('请先在基础设置中选择在线表单的精确版本或工作草稿');
+        throw new Error(t('pages.workflow.mimic.formDesign.needVersion'));
       }
       const detail = await flowFormVersion(
         binding.value.formId,
@@ -250,7 +261,9 @@ watch(
     } catch (error) {
       if (request !== loadSequence) return;
       loadError.value =
-        error instanceof Error ? error.message : '在线表单设计载荷加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.mimic.formDesign.loadFailed');
     } finally {
       if (request === loadSequence) loading.value = false;
     }
@@ -276,9 +289,9 @@ function validate(): string[] {
   const errors = designer.value?.validate() ?? validateFormRule(schema.value);
   if (errors.length > 0) return errors;
   if (isNewOnline.value && !formCode.value)
-    return ['新增在线表单必须填写表单编码'];
+    return [t('pages.workflow.mimic.formDesign.newFormCodeRequired')];
   if (isNewOnline.value && !formName.value)
-    return ['新增在线表单必须填写表单名称'];
+    return [t('pages.workflow.mimic.formDesign.newFormNameRequired')];
   return loadError.value ? [loadError.value] : [];
 }
 
@@ -301,15 +314,14 @@ onMounted(async () => {
   <div class="mx-auto flex w-full max-w-[1180px] flex-col gap-4 px-4 py-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h3 class="text-sm font-semibold">表单设计</h3>
+        <h3 class="text-sm font-semibold">
+          {{ $t('pages.workflow.mimic.formDesign.title') }}
+        </h3>
         <p class="text-muted-foreground mt-1 text-xs">
-          流程定义与表单草稿原子保存；发布时固化当前精确版本。
+          {{ $t('pages.workflow.mimic.formDesign.desc') }}
         </p>
       </div>
-      <Tag
-        v-if="isOnline"
-        :color="statusText === '已发布' ? 'green' : 'default'"
-      >
+      <Tag v-if="isOnline" :color="statusColor">
         {{ statusText }}
       </Tag>
     </div>
@@ -318,13 +330,13 @@ onMounted(async () => {
       v-if="!isOnline && !isBusiness"
       type="info"
       show-icon
-      message="当前为无表单流程。如需表单，请先在「基础设置」切换表单类型。"
+      :message="$t('pages.workflow.mimic.formDesign.noForm')"
     />
     <Alert
       v-else-if="isBusiness"
       type="info"
       show-icon
-      message="业务表单由宿主路由渲染；描述符仅声明可参与条件与权限的字段，不携带业务数据。"
+      :message="$t('pages.workflow.mimic.formDesign.businessDesc')"
     />
     <Alert v-if="loadError" type="error" show-icon :message="loadError" />
     <Alert
@@ -337,23 +349,27 @@ onMounted(async () => {
     <template v-if="isOnline">
       <div v-if="isNewOnline" class="grid gap-3 md:grid-cols-3">
         <label class="flex flex-col gap-1 text-xs">
-          表单编码
+          {{ $t('pages.workflow.mimic.formDesign.formCode') }}
           <Input
             v-model:value="formCode"
             :disabled="disabled"
-            placeholder="请输入唯一表单编码"
+            :placeholder="
+              $t('pages.workflow.mimic.formDesign.formCodePlaceholder')
+            "
           />
         </label>
         <label class="flex flex-col gap-1 text-xs">
-          表单名称
+          {{ $t('pages.workflow.mimic.formDesign.formName') }}
           <Input
             v-model:value="formName"
             :disabled="disabled"
-            placeholder="请输入表单名称"
+            :placeholder="
+              $t('pages.workflow.mimic.formDesign.formNamePlaceholder')
+            "
           />
         </label>
         <label class="flex flex-col gap-1 text-xs">
-          表单分类
+          {{ $t('pages.workflow.mimic.formDesign.category') }}
           <TreeSelect
             v-model:value="categoryId"
             :tree-data="categories"
@@ -362,15 +378,31 @@ onMounted(async () => {
             allow-clear
             show-search
             tree-default-expand-all
-            placeholder="未分类"
+            :placeholder="$t('pages.workflow.mimic.formDesign.uncategorized')"
           />
         </label>
       </div>
       <div v-else class="text-muted-foreground flex flex-wrap gap-2 text-xs">
-        <span>表单：{{ formDesign?.formName || onlineBinding?.formId }}</span>
-        <span>编码：{{ formDesign?.formCode || '-' }}</span>
-        <span>精确版本 ID：{{ onlineBinding?.formVersionId || '-' }}</span>
-        <span>设计版本：{{ formDesign?.version ?? '-' }}</span>
+        <span>{{
+          $t('pages.workflow.mimic.formDesign.form', {
+            value: formDesign?.formName || onlineBinding?.formId,
+          })
+        }}</span>
+        <span>{{
+          $t('pages.workflow.mimic.formDesign.code', {
+            value: formDesign?.formCode || '-',
+          })
+        }}</span>
+        <span>{{
+          $t('pages.workflow.mimic.formDesign.versionId', {
+            value: onlineBinding?.formVersionId || '-',
+          })
+        }}</span>
+        <span>{{
+          $t('pages.workflow.mimic.formDesign.designVersion', {
+            value: formDesign?.version ?? '-',
+          })
+        }}</span>
       </div>
 
       <Spin :spinning="loading">
@@ -389,14 +421,18 @@ onMounted(async () => {
     <template v-else-if="isBusiness">
       <div class="flex items-center justify-between gap-3">
         <span class="text-muted-foreground text-xs">
-          业务路由：{{ binding?.kind === 'BUSINESS' ? binding.route : '' }}
+          {{
+            $t('pages.workflow.mimic.formDesign.businessRoute', {
+              value: binding?.kind === 'BUSINESS' ? binding.route : '',
+            })
+          }}
         </span>
         <Button
           size="small"
           :disabled="disabled"
           @click="applyBusinessDescriptor"
         >
-          应用描述符
+          {{ $t('pages.workflow.mimic.formDesign.applyDescriptor') }}
         </Button>
       </div>
       <TextArea
@@ -406,13 +442,14 @@ onMounted(async () => {
         placeholder='{"schemaVersion":1,"engine":"business-descriptor","route":"system/process/approve","fields":[]}'
       />
       <p class="text-muted-foreground text-xs">
-        保存前会校验 JSON、route
-        一致性与字段描述符；缺失或非法描述符将阻断保存。
+        {{ $t('pages.workflow.mimic.formDesign.descriptorHint') }}
       </p>
     </template>
 
     <div class="flex justify-end">
-      <Button size="small" @click="openLibrary">前往表单库</Button>
+      <Button size="small" @click="openLibrary">{{
+        $t('pages.workflow.mimic.formDesign.goLibrary')
+      }}</Button>
     </div>
   </div>
 </template>

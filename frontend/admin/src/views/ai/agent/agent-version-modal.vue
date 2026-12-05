@@ -6,7 +6,7 @@ import type {
 } from '@/api/ai/agent/model';
 import type { ID } from '@/api/common';
 
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import {
   aiAgentArchive,
@@ -19,9 +19,14 @@ import {
 } from '@/api/ai/agent';
 import { JsonPreview, useVbenModal } from '@/components';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Select, Spin, Table, Tag } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const loading = ref(false);
 const comparing = ref(false);
@@ -35,42 +40,67 @@ const baseVersionId = ref<ID>();
 const targetVersionId = ref<ID>();
 const comparison = ref<AiAgentVersionCompareResult>();
 
-const columns = [
-  { dataIndex: 'versionNo', key: 'versionNo', title: '版本', width: 80 },
-  { dataIndex: 'status', key: 'status', title: '状态', width: 100 },
+const columns = computed(() => [
+  {
+    dataIndex: 'versionNo',
+    key: 'versionNo',
+    title: t('pages.ai.agent.columnVersion'),
+    width: 80,
+  },
+  {
+    dataIndex: 'status',
+    key: 'status',
+    title: t('pages.common.status'),
+    width: 100,
+  },
   {
     dataIndex: 'publishedAt',
     key: 'publishedAt',
-    title: '发布时间',
+    title: t('pages.ai.agent.columnPublishedAt'),
     width: 180,
   },
-  { dataIndex: 'configHash', key: 'configHash', title: '配置哈希', width: 200 },
-  { key: 'action', title: '操作', width: 340 },
-];
+  {
+    dataIndex: 'configHash',
+    key: 'configHash',
+    title: t('pages.ai.agent.columnConfigHash'),
+    width: 200,
+  },
+  {
+    key: 'action',
+    title: t('pages.common.action'),
+    width: 340,
+  },
+]);
 
-const diffColumns = [
-  { dataIndex: 'path', key: 'path', title: '配置路径', width: 260 },
-  { dataIndex: 'type', key: 'type', title: '差异', width: 100 },
-  { dataIndex: 'before', key: 'before', title: '基准版本' },
-  { dataIndex: 'after', key: 'after', title: '目标版本' },
-];
-
-const STATUS_LABEL: Record<string, string> = {
-  Draft: '草稿',
-  Published: '已发布',
-  Archived: '已归档',
-};
+const diffColumns = computed(() => [
+  {
+    dataIndex: 'path',
+    key: 'path',
+    title: t('pages.ai.agent.columnConfigPath'),
+    width: 260,
+  },
+  {
+    dataIndex: 'type',
+    key: 'type',
+    title: t('pages.ai.agent.columnDiffType'),
+    width: 100,
+  },
+  {
+    dataIndex: 'before',
+    key: 'before',
+    title: t('pages.ai.agent.columnBaseVersion'),
+  },
+  {
+    dataIndex: 'after',
+    key: 'after',
+    title: t('pages.ai.agent.columnTargetVersion'),
+  },
+]);
 
 const STATUS_COLOR: Record<string, string> = {
   Draft: 'blue',
   Published: 'green',
   Archived: 'default',
-};
-
-const DIFF_LABEL: Record<AiAgentConfigDiff['type'], string> = {
-  added: '新增',
-  removed: '移除',
-  changed: '修改',
 };
 
 const DIFF_COLOR: Record<AiAgentConfigDiff['type'], string> = {
@@ -82,7 +112,21 @@ const DIFF_COLOR: Record<AiAgentConfigDiff['type'], string> = {
 const versionOptions = ref<{ label: string; value: ID }[]>([]);
 
 function statusLabel(status: string) {
-  return STATUS_LABEL[status] ?? status;
+  const labels: Record<string, string> = {
+    Draft: t('pages.ai.agent.statusDraft'),
+    Published: t('pages.ai.agent.statusPublished'),
+    Archived: t('pages.ai.agent.statusArchived'),
+  };
+  return labels[status] ?? status;
+}
+
+function diffLabel(type: AiAgentConfigDiff['type']) {
+  const labels: Record<AiAgentConfigDiff['type'], string> = {
+    added: t('pages.ai.agent.diffAdded'),
+    removed: t('pages.ai.agent.diffRemoved'),
+    changed: t('pages.ai.agent.diffChanged'),
+  };
+  return labels[type];
 }
 
 function statusColor(status: string) {
@@ -112,7 +156,10 @@ watch([baseVersionId, targetVersionId], resetInspection);
 
 async function handleView(row: AiAgentVersion) {
   const version = await aiAgentVersionInfo(row.id);
-  snapshotTitle.value = `${agentName.value} · 版本 v${row.versionNo}`;
+  snapshotTitle.value = t('pages.ai.agent.snapshotTitle', {
+    name: agentName.value,
+    version: row.versionNo,
+  });
   try {
     const parsed = JSON.parse(version?.configJson ?? '{}') as Record<
       string,
@@ -158,17 +205,17 @@ async function refreshVersions() {
 
 async function handleRollback(row: AiAgentVersion) {
   if (!agentId.value) {
-    window.message.warning('智能体信息缺失，请刷新后重试');
+    window.message.warning(t('pages.ai.agent.agentInfoMissing'));
     return;
   }
   window.modal.confirm({
-    title: '回滚为新草稿',
-    content: `将版本 v${row.versionNo} 复制为新草稿？当前已发布版本保持不变，发布新草稿后才会切换助手端配置。`,
-    okText: '创建草稿',
+    title: t('pages.ai.agent.rollbackTitle'),
+    content: t('pages.ai.agent.rollbackConfirm', { version: row.versionNo }),
+    okText: t('pages.ai.agent.createDraft'),
     onOk: async () => {
       const agent = await aiAgentInfo(agentId.value!);
       if (!agent?.version) {
-        throw new Error('智能体版本信息缺失，请刷新后重试');
+        throw new Error(t('pages.ai.agent.agentVersionMissing'));
       }
       await aiAgentRollback(agentId.value!, {
         agentVersion: agent.version,
@@ -183,13 +230,13 @@ async function handleRollback(row: AiAgentVersion) {
 
 async function handleArchive(row: AiAgentVersion) {
   if (!agentId.value || !row.version) {
-    window.message.warning('版本信息缺失，请刷新后重试');
+    window.message.warning(t('pages.ai.agent.versionInfoMissing'));
     return;
   }
   window.modal.confirm({
-    title: '归档已发布版本',
-    content: `归档版本 v${row.versionNo} 后，该智能体将从助手入口移除；历史快照和知识引用仍保留。`,
-    okText: '归档',
+    title: t('pages.ai.agent.archiveTitle'),
+    content: t('pages.ai.agent.archiveConfirm', { version: row.versionNo }),
+    okText: t('pages.ai.agent.archiveAction'),
     onOk: async () => {
       await aiAgentArchive(agentId.value!, {
         agentVersionId: row.id,
@@ -204,13 +251,13 @@ async function handleArchive(row: AiAgentVersion) {
 
 async function handleDiscard(row: AiAgentVersion) {
   if (!agentId.value || !row.version) {
-    window.message.warning('版本信息缺失，请刷新后重试');
+    window.message.warning(t('pages.ai.agent.versionInfoMissing'));
     return;
   }
   window.modal.confirm({
-    title: '丢弃草稿',
-    content: `丢弃版本 v${row.versionNo} 后，该草稿及其知识引用将被删除；当前已发布版本不受影响。`,
-    okText: '丢弃草稿',
+    title: t('pages.ai.agent.discardTitle'),
+    content: t('pages.ai.agent.discardConfirm', { version: row.versionNo }),
+    okText: t('pages.ai.agent.discardAction'),
     onOk: async () => {
       await aiAgentDiscardDraft(agentId.value!, {
         agentVersionId: row.id,
@@ -267,29 +314,36 @@ const [BasicModal, modalApi] = useVbenModal({
 </script>
 
 <template>
-  <BasicModal :title="`版本历史 · ${agentName}`" :width="1200">
+  <BasicModal
+    :title="$t('pages.ai.agent.versionHistoryTitle', { name: agentName })"
+    :width="1200"
+  >
     <Spin :spinning="loading" size="large">
       <div class="flex flex-col gap-4">
         <div class="flex flex-wrap items-end gap-3">
           <div>
-            <div class="text-muted-foreground mb-1 text-xs">基准版本</div>
+            <div class="text-muted-foreground mb-1 text-xs">
+              {{ $t('pages.ai.agent.baseVersion') }}
+            </div>
             <Select
               v-model:value="baseVersionId"
               :options="versionOptions"
               :disabled="comparing"
               allow-clear
-              placeholder="选择基准版本"
+              :placeholder="$t('pages.ai.agent.selectBaseVersion')"
               style="width: 220px"
             />
           </div>
           <div>
-            <div class="text-muted-foreground mb-1 text-xs">目标版本</div>
+            <div class="text-muted-foreground mb-1 text-xs">
+              {{ $t('pages.ai.agent.targetVersion') }}
+            </div>
             <Select
               v-model:value="targetVersionId"
               :options="versionOptions"
               :disabled="comparing"
               allow-clear
-              placeholder="选择目标版本"
+              :placeholder="$t('pages.ai.agent.selectTargetVersion')"
               style="width: 220px"
             />
           </div>
@@ -303,7 +357,7 @@ const [BasicModal, modalApi] = useVbenModal({
             type="primary"
             @click="handleCompare"
           >
-            对比配置
+            {{ $t('pages.ai.agent.compareConfig') }}
           </Button>
         </div>
 
@@ -331,9 +385,9 @@ const [BasicModal, modalApi] = useVbenModal({
               }}</span>
             </template>
             <template v-else-if="column.key === 'action'">
-              <Button size="small" type="link" @click="handleView(record)"
-                >查看快照</Button
-              >
+              <Button size="small" type="link" @click="handleView(record)">{{
+                $t('pages.ai.agent.viewSnapshot')
+              }}</Button>
               <Button
                 v-if="
                   record.status === 'Published' || record.status === 'Archived'
@@ -342,7 +396,7 @@ const [BasicModal, modalApi] = useVbenModal({
                 size="small"
                 type="link"
                 @click="handleRollback(record)"
-                >回滚</Button
+                >{{ $t('pages.ai.agent.rollbackAction') }}</Button
               >
               <Button
                 v-if="record.status === 'Published'"
@@ -351,7 +405,7 @@ const [BasicModal, modalApi] = useVbenModal({
                 size="small"
                 type="link"
                 @click="handleArchive(record)"
-                >归档</Button
+                >{{ $t('pages.ai.agent.archiveAction') }}</Button
               >
               <Button
                 v-if="record.status === 'Draft'"
@@ -360,7 +414,7 @@ const [BasicModal, modalApi] = useVbenModal({
                 size="small"
                 type="link"
                 @click="handleDiscard(record)"
-                >丢弃草稿</Button
+                >{{ $t('pages.ai.agent.discardAction') }}</Button
               >
             </template>
           </template>
@@ -369,21 +423,25 @@ const [BasicModal, modalApi] = useVbenModal({
           v-if="rows.length === 0 && !loading"
           class="text-muted-foreground text-center text-sm"
         >
-          该智能体还没有版本记录
+          {{ $t('pages.ai.agent.noVersions') }}
         </div>
 
         <div v-if="comparison" class="flex flex-col gap-2">
           <div class="text-[14px] font-medium">
             v{{ comparison.baseVersionNo }} → v{{ comparison.targetVersionNo }}
             <span class="text-muted-foreground ml-2 text-xs">
-              共 {{ comparison.differences.length }} 处语义差异
+              {{
+                $t('pages.ai.agent.semanticDiffCount', {
+                  count: comparison.differences.length,
+                })
+              }}
             </span>
           </div>
           <div
             v-if="comparison.differences.length === 0"
             class="text-muted-foreground rounded-md border p-3 text-sm"
           >
-            两个版本配置一致
+            {{ $t('pages.ai.agent.configsIdentical') }}
           </div>
           <Table
             v-else
@@ -400,7 +458,7 @@ const [BasicModal, modalApi] = useVbenModal({
               </template>
               <template v-else-if="column.key === 'type'">
                 <Tag :color="DIFF_COLOR[record.type]">{{
-                  DIFF_LABEL[record.type]
+                  diffLabel(record.type)
                 }}</Tag>
               </template>
               <template v-else>
@@ -418,7 +476,9 @@ const [BasicModal, modalApi] = useVbenModal({
 
         <div v-if="snapshot" class="flex flex-col gap-2">
           <div class="text-[14px] font-medium">
-            {{ snapshotTitle }}（只读快照）
+            {{
+              $t('pages.ai.agent.readonlySnapshot', { title: snapshotTitle })
+            }}
           </div>
           <div class="max-h-[420px] overflow-auto rounded-md border p-3">
             <JsonPreview :data="snapshot" />

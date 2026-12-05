@@ -10,9 +10,9 @@ interface Props {
 
 withDefaults(defineProps<Props>(), {
   captcha: '',
-  label: '验证码',
+  label: '',
   loading: false,
-  placeholder: '请输入验证码',
+  placeholder: '',
 });
 
 defineEmits<{ captchaClick: [] }>();
@@ -33,8 +33,10 @@ const modelValue = defineModel<string>({ default: '' });
         required
         v-model:value="modelValue"
         :class="$attrs?.class ?? {}"
-        :label="label"
-        :placeholder="placeholder"
+        :label="label || $t('pages.core.authentication.captchaLabel')"
+        :placeholder="
+          placeholder || $t('pages.core.authentication.captchaPlaceholder')
+        "
       />
       <div class="relative rounded-r-lg border">
         <!-- 后端图片 160×60（8:3）：按等比显示，避免拉伸挤压字形 -->

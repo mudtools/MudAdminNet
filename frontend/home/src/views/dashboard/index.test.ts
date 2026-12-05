@@ -3,6 +3,7 @@
 import { createApp, nextTick } from 'vue';
 
 import { BIZ_NAMESPACE } from '@/config';
+import { localeRuntime } from '@/locales';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DashboardView from './index.vue';
@@ -110,6 +111,7 @@ function mountView() {
   const root = document.createElement('div');
   document.body.append(root);
   const app = createApp(DashboardView);
+  app.use(localeRuntime.i18n);
   app.mount(root);
   mounted.push(app);
   return root;

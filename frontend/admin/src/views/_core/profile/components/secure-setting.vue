@@ -9,8 +9,13 @@ import { userUpdatePassword } from '@/api/system/profile';
 import { FormInputPassword as InputPassword } from '@/components/global/form';
 import { useAuthStore } from '@/stores';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Form, FormItem } from 'antdv-next';
 import { omit } from 'lodash-es';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string) => string;
+};
 
 interface FormData extends UpdatePasswordParam {
   confirmPassword?: string;
@@ -30,42 +35,48 @@ const submitLoading = ref(false);
 const authStore = useAuthStore();
 
 const passwordRules = [
-  { message: '密码长度不能少于5个字符', min: 5 },
-  { message: '密码长度不能超过20个字符', max: 20 },
+  { message: t('pages.core.profile.secure.passwordMinLength'), min: 5 },
+  { message: t('pages.core.profile.secure.passwordMaxLength'), max: 20 },
 ];
 
 const formRules = ref<AntdFormRules<FormData>>({
   confirmPassword: [
-    { message: '请输入确认密码', required: true },
+    {
+      message: t('pages.core.profile.secure.confirmPasswordRule'),
+      required: true,
+    },
     ...passwordRules,
     {
       validator: async (_rule: any, value: any) => {
         if (value !== formData.value.newPassword) {
-          throw new Error('新密码和确认密码不一致');
+          throw new Error(t('pages.core.profile.secure.passwordMismatch'));
         }
         return;
       },
     },
   ],
   newPassword: [
-    { message: '请输入新密码', required: true },
+    { message: t('pages.core.profile.secure.newPasswordRule'), required: true },
     ...passwordRules,
     {
       validator: async (_rule: any, value: any) => {
         if (value === formData.value.oldPassword) {
-          throw new Error('新旧密码不能相同');
+          throw new Error(t('pages.core.profile.secure.passwordSame'));
         }
         return;
       },
     },
   ],
-  oldPassword: [{ message: '请输入密码', required: true }, ...passwordRules],
+  oldPassword: [
+    { message: t('pages.core.profile.secure.oldPasswordRule'), required: true },
+    ...passwordRules,
+  ],
 });
 
 async function handleSubmit() {
   await formInstance.value?.validate();
   window.modal.confirm({
-    content: '确认修改密码吗？',
+    content: t('pages.core.profile.secure.confirmChange'),
     onOk: async () => {
       try {
         submitLoading.value = true;
@@ -80,7 +91,7 @@ async function handleSubmit() {
         submitLoading.value = false;
       }
     },
-    title: '提示',
+    title: t('pages.common.tip'),
   });
 }
 </script>
@@ -89,21 +100,21 @@ async function handleSubmit() {
   <div class="mt-4 w-full max-w-[560px] px-4">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem
-        label="旧密码"
+        :label="$t('pages.core.profile.secure.oldPassword')"
         name="oldPassword"
         :rules="formRules.oldPassword"
       >
         <InputPassword class="w-full" v-model:value="formData.oldPassword" />
       </FormItem>
       <FormItem
-        label="新密码"
+        :label="$t('pages.core.profile.secure.newPassword')"
         name="newPassword"
         :rules="formRules.newPassword"
       >
         <InputPassword class="w-full" v-model:value="formData.newPassword" />
       </FormItem>
       <FormItem
-        label="确认密码"
+        :label="$t('pages.core.profile.secure.confirmPassword')"
         name="confirmPassword"
         :rules="formRules.confirmPassword"
       >
@@ -115,7 +126,7 @@ async function handleSubmit() {
       <FormItem>
         <div class="flex items-center justify-end">
           <Button type="primary" :loading="submitLoading" @click="handleSubmit">
-            修改密码
+            {{ $t('pages.core.profile.secure.changePassword') }}
           </Button>
         </div>
       </FormItem>

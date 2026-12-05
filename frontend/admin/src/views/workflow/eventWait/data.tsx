@@ -3,16 +3,23 @@ import type { VxeGridProps } from 'vxe-table';
 
 import { h } from 'vue';
 
+import { $t } from '@/locales';
 import { dateCell } from '@mud/foundation';
 import { Tag } from 'antdv-next';
 
 /** 状态 → 展示名与色板（与后端 WorkflowEventNames.StatusName 口径一致） */
 export const STATUS_META: Record<string, { color: string; text: string }> = {
-  WAITING: { color: 'processing', text: '待触发' },
-  RUNNING: { color: 'blue', text: '执行中' },
-  RETRY: { color: 'warning', text: '重试中' },
-  DEAD: { color: 'error', text: '已死' },
-  CANCELLED: { color: 'default', text: '已取消' },
+  WAITING: {
+    color: 'processing',
+    text: 'pages.workflow.eventWait.status.waiting',
+  },
+  RUNNING: { color: 'blue', text: 'pages.workflow.eventWait.status.running' },
+  RETRY: { color: 'warning', text: 'pages.workflow.eventWait.status.retry' },
+  DEAD: { color: 'error', text: 'pages.workflow.eventWait.status.dead' },
+  CANCELLED: {
+    color: 'default',
+    text: 'pages.workflow.eventWait.status.cancelled',
+  },
 };
 
 /** 「操作」依赖页面内的权限指令与确认逻辑，走模板插槽 */
@@ -23,9 +30,13 @@ export const columns: VxeGridProps['columns'] = [
     slots: {
       default: ({ row }) => row.eventTypeName ?? row.eventType,
     },
-    title: '事件类型',
+    title: 'pages.workflow.eventWait.eventType',
   },
-  { field: 'eventName', minWidth: 140, title: '事件名称' },
+  {
+    field: 'eventName',
+    minWidth: 140,
+    title: 'pages.workflow.eventWait.eventName',
+  },
   {
     field: 'status',
     minWidth: 100,
@@ -33,16 +44,16 @@ export const columns: VxeGridProps['columns'] = [
       default: ({ row }: Recordable<any>) => {
         const meta = STATUS_META[row.status as string];
         return meta
-          ? h(Tag, { color: meta.color }, () => meta.text)
+          ? h(Tag, { color: meta.color }, () => $t(meta.text))
           : (row.status as string);
       },
     },
-    title: '状态',
+    title: 'pages.common.status',
   },
   {
     field: 'nextTriggerAt',
     minWidth: 170,
-    title: '下次触发',
+    title: 'pages.workflow.eventWait.nextTrigger',
     formatter: dateCell,
   },
   {
@@ -51,21 +62,25 @@ export const columns: VxeGridProps['columns'] = [
     slots: {
       default: ({ row }) => `${row.retryCount ?? 0}/${row.maxRetryCount ?? 0}`,
     },
-    title: '重试',
+    title: 'pages.workflow.eventWait.retry',
   },
-  { field: 'nodeCode', minWidth: 120, title: '事件节点' },
-  { field: 'flowName', minWidth: 140, title: '流程' },
+  {
+    field: 'nodeCode',
+    minWidth: 120,
+    title: 'pages.workflow.eventWait.nodeCode',
+  },
+  { field: 'flowName', minWidth: 140, title: 'pages.workflow.eventWait.flow' },
   {
     field: 'lastError',
     minWidth: 220,
     showOverflow: 'tooltip',
-    title: '最后错误',
+    title: 'pages.workflow.eventWait.lastError',
   },
   {
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     width: 170,
   },
 ];

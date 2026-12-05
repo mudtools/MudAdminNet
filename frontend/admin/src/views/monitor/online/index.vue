@@ -115,19 +115,30 @@ function handleSearchReset() {
             <template #toolbar-left>
               <div class="mr-1 pl-1 text-[1rem]">
                 <div>
-                  在线用户列表 (共
-                  <span class="text-primary font-bold">{{ onlineCount }}</span>
-                  人在线)
+                  {{ $t('pages.monitor.online.list') }}
+                  <span class="text-primary font-bold">
+                    {{
+                      $t('pages.monitor.online.onlineCount', {
+                        count: onlineCount,
+                      })
+                    }}
+                  </span>
                 </div>
               </div>
             </template>
             <template #action="{ row }">
               <Popconfirm
-                :title="`确认强制下线[${row.userName}]?`"
+                :title="
+                  $t('pages.monitor.online.forceLogoutConfirm', {
+                    userName: row.userName,
+                  })
+                "
                 placement="left"
                 @confirm="handleForceOffline(row)"
               >
-                <action-button danger>强制下线</action-button>
+                <action-button danger>
+                  {{ $t('pages.monitor.online.forceLogout') }}
+                </action-button>
               </Popconfirm>
             </template>
             <template #loading>

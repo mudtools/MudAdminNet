@@ -2,7 +2,7 @@
 import type { Recordable } from '@/types';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   eventWaitList,
@@ -14,6 +14,7 @@ import {
 import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { ReloadOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Select, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -22,6 +23,10 @@ import EventWaitDetailModal from './event-wait-detail-modal.vue';
 import messageModal from './message-modal.vue';
 
 defineOptions({ name: 'WorkflowEventWait' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const [MessageModal, messageModalApi] = useVbenModal({
   connectedComponent: messageModal,
@@ -41,26 +46,62 @@ function handleDetail(row: Recordable<any>) {
   detailModalApi.open();
 }
 
-const STAT_KEYS = [
-  { key: 'WAITING', label: '待触发', color: 'text-primary' },
-  { key: 'RUNNING', label: '执行中', color: 'text-primary' },
-  { key: 'RETRY', label: '重试中', color: 'text-orange-500' },
-  { key: 'DEAD', label: '已死', color: 'text-red-500' },
-] as const;
+const STAT_KEYS = computed(() => [
+  {
+    key: 'WAITING',
+    label: t('pages.workflow.eventWait.status.waiting'),
+    color: 'text-primary',
+  },
+  {
+    key: 'RUNNING',
+    label: t('pages.workflow.eventWait.status.running'),
+    color: 'text-primary',
+  },
+  {
+    key: 'RETRY',
+    label: t('pages.workflow.eventWait.status.retry'),
+    color: 'text-orange-500',
+  },
+  {
+    key: 'DEAD',
+    label: t('pages.workflow.eventWait.status.dead'),
+    color: 'text-red-500',
+  },
+]);
 
-const EVENT_TYPE_OPTIONS = [
-  { label: '定时启动', value: 'TIMER_START' },
-  { label: '定时捕获', value: 'TIMER_CATCH' },
-  { label: '定时边界', value: 'TIMER_BOUNDARY' },
-  { label: '消息启动', value: 'MESSAGE_START' },
-  { label: '消息捕获', value: 'MESSAGE_CATCH' },
-  { label: '消息边界', value: 'MESSAGE_BOUNDARY' },
-];
+const EVENT_TYPE_OPTIONS = computed(() => [
+  {
+    label: t('pages.workflow.eventWait.eventTypeOption.timerStart'),
+    value: 'TIMER_START',
+  },
+  {
+    label: t('pages.workflow.eventWait.eventTypeOption.timerCatch'),
+    value: 'TIMER_CATCH',
+  },
+  {
+    label: t('pages.workflow.eventWait.eventTypeOption.timerBoundary'),
+    value: 'TIMER_BOUNDARY',
+  },
+  {
+    label: t('pages.workflow.eventWait.eventTypeOption.messageStart'),
+    value: 'MESSAGE_START',
+  },
+  {
+    label: t('pages.workflow.eventWait.eventTypeOption.messageCatch'),
+    value: 'MESSAGE_CATCH',
+  },
+  {
+    label: t('pages.workflow.eventWait.eventTypeOption.messageBoundary'),
+    value: 'MESSAGE_BOUNDARY',
+  },
+]);
 
-const STATUS_OPTIONS = Object.entries(STATUS_META).map(([value, meta]) => ({
-  label: meta.text,
-  value,
-}));
+const STATUS_OPTIONS = computed(() =>
+  Object.entries(STATUS_META).map(([value, meta]) => ({
+    label: t(meta.text),
+    value,
+  })),
+);
 
 const statusFilter = ref<string[]>([]);
 const eventTypeFilter = ref<string[]>([]);
@@ -138,8 +179,10 @@ function handleFilterChange() {
 /** 手动补发：直接按等待行触发一次，不推进排期（后端 advanceWait=false） */
 function handleTrigger(row: Recordable<any>) {
   window.modal.confirm({
-    title: '手动触发',
-    content: `确认按等待记录手动补发一次「${row.flowName ?? row.nodeCode ?? row.id}」？补发不会推进下次触发时间。`,
+    title: t('pages.workflow.eventWait.triggerTitle'),
+    content: t('pages.workflow.eventWait.triggerConfirm', {
+      name: row.flowName ?? row.nodeCode ?? row.id,
+    }),
     centered: true,
     onOk: async () => {
       await eventWaitTrigger({ waitId: row.id });
@@ -151,8 +194,8 @@ function handleTrigger(row: Recordable<any>) {
 /** 复活：仅 DEAD 可复活，后端重算排期回到 WAITING */
 function handleRevive(row: Recordable<any>) {
   window.modal.confirm({
-    title: '提示',
-    content: '确认复活该等待记录？将按触发策略从当前时间重新排期。',
+    title: t('pages.common.tip'),
+    content: t('pages.workflow.eventWait.reviveConfirm'),
     centered: true,
     onOk: async () => {
       await eventWaitRevive(row.id);
@@ -163,7 +206,7 @@ function handleRevive(row: Recordable<any>) {
 
 async function handleScan() {
   const count = await eventWaitScanTimers();
-  window.message.success(`本次扫描触发 ${count} 条定时事件`);
+  window.message.success(t('pages.workflow.eventWait.scanResult', { count }));
   await refreshAll();
 }
 
@@ -202,7 +245,7 @@ onMounted(loadSummary);
                 allow-clear
                 class="w-[180px]"
                 mode="multiple"
-                placeholder="等待状态"
+                :placeholder="$t('pages.workflow.eventWait.statusPlaceholder')"
                 @change="handleFilterChange"
               />
               <Select
@@ -212,7 +255,9 @@ onMounted(loadSummary);
                 allow-clear
                 class="w-[190px]"
                 mode="multiple"
-                placeholder="事件类型"
+                :placeholder="
+                  $t('pages.workflow.eventWait.eventTypePlaceholder')
+                "
                 @change="handleFilterChange"
               />
             </Space>
@@ -223,20 +268,20 @@ onMounted(loadSummary);
                 v-access:code="['workflow:event:message']"
                 @click="handleMessage"
               >
-                投递消息
+                {{ $t('pages.workflow.eventWait.deliverMessage') }}
               </a-button>
               <a-button
                 v-access:code="['workflow:eventWait:list']"
                 @click="reload"
               >
                 <ReloadOutlined />
-                刷新
+                {{ $t('pages.common.refresh') }}
               </a-button>
               <a-button
                 v-access:code="['workflow:event:scan']"
                 @click="handleScan"
               >
-                立即扫描
+                {{ $t('pages.workflow.eventWait.scan') }}
               </a-button>
             </Space>
           </template>
@@ -249,7 +294,7 @@ onMounted(loadSummary);
                 type="link"
                 @click.stop="handleTrigger(row)"
               >
-                手动触发
+                {{ $t('pages.workflow.eventWait.trigger') }}
               </a-button>
               <a-button
                 v-if="canRevive(row)"
@@ -258,7 +303,7 @@ onMounted(loadSummary);
                 type="link"
                 @click.stop="handleRevive(row)"
               >
-                复活
+                {{ $t('pages.workflow.eventWait.revive') }}
               </a-button>
               <a-button
                 v-access:code="['workflow:eventWait:query']"
@@ -266,7 +311,7 @@ onMounted(loadSummary);
                 type="link"
                 @click.stop="handleDetail(row)"
               >
-                详情
+                {{ $t('pages.common.info') }}
               </a-button>
             </div>
           </template>

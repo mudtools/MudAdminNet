@@ -13,6 +13,6 @@ defineOptions({ name: 'EndCard' });
     >
       <CheckOutlined class="text-xs" />
     </span>
-    流程结束
+    {{ $t('pages.workflow.mimic.endCard.text') }}
   </div>
 </template>

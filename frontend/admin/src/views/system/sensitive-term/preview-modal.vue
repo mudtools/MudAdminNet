@@ -40,26 +40,28 @@ const [BasicModal, modalApi] = useVbenModal({
 </script>
 
 <template>
-  <BasicModal title="脱敏效果预览">
+  <BasicModal :title="$t('pages.system.sensitiveTerm.previewTitle')">
     <div class="flex flex-col gap-3">
       <div class="text-xs text-gray-400">
-        仅演示当前生效规则（忽略豁免角色/权限，模拟普通用户）；停用或时间窗外的规则不参与预览。
+        {{ $t('pages.system.sensitiveTerm.previewHint') }}
       </div>
       <TextArea
         :rows="5"
         :maxlength="2000"
         show-count
         allow-clear
-        placeholder="输入包含敏感词的文本，例如：通信工程一期"
+        :placeholder="$t('pages.system.sensitiveTerm.previewPlaceholder')"
         v-model:value="source"
       />
       <div class="flex justify-end">
         <a-button type="primary" :loading="running" @click="handlePreview">
-          预览
+          {{ $t('pages.common.preview') }}
         </a-button>
       </div>
       <div class="rounded-md border border-gray-200 p-3">
-        <div class="mb-1 text-xs text-gray-400">脱敏后（普通用户视图）</div>
+        <div class="mb-1 text-xs text-gray-400">
+          {{ $t('pages.system.sensitiveTerm.previewResultLabel') }}
+        </div>
         <div class="min-h-10 break-all whitespace-pre-wrap">
           {{ result || '—' }}
         </div>

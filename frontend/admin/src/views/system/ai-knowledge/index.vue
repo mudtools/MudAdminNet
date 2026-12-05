@@ -17,6 +17,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   message,
@@ -35,6 +36,10 @@ import KnowledgeGrantsModalComponent from './knowledge-grants-modal.vue';
 import KnowledgeSearchForm from './knowledge-search.vue';
 
 defineOptions({ name: 'SystemAiKnowledge' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canChangeStatus = hasAccessByCodes(['ai:knowledge:status']);
@@ -134,9 +139,17 @@ async function handleChangeStatus(checked: boolean, record: AiKnowledge) {
     if (selected.value?.id === record.id) {
       selected.value = { ...selected.value, status: checked ? '0' : '1' };
     }
-    message.success(checked ? '知识库已启用' : '知识库已停用');
+    message.success(
+      checked
+        ? t('pages.system.aiKnowledge.enabledMessage')
+        : t('pages.system.aiKnowledge.disabledMessage'),
+    );
   } catch (caught) {
-    message.error(caught instanceof Error ? caught.message : '状态更新失败');
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.statusUpdateFailed'),
+    );
   } finally {
     statusSavingId.value = null;
   }
@@ -145,10 +158,14 @@ async function handleChangeStatus(checked: boolean, record: AiKnowledge) {
 async function handleRemove(record: AiKnowledge) {
   try {
     await aiKnowledgeRemove(record.id, record.version ?? 1);
-    message.success('知识库已删除');
+    message.success(t('pages.system.aiKnowledge.deletedMessage'));
     await query();
   } catch (caught) {
-    message.error(caught instanceof Error ? caught.message : '知识库删除失败');
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.deleteFailed'),
+    );
   }
 }
 </script>
@@ -174,7 +191,7 @@ async function handleRemove(record: AiKnowledge) {
               type="primary"
               @click="handleAdd"
             >
-              新增知识库
+              {{ $t('pages.system.aiKnowledge.addTitle') }}
             </Button>
           </template>
         </KnowledgeSearchForm>
@@ -182,13 +199,15 @@ async function handleRemove(record: AiKnowledge) {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">知识库</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.aiKnowledge.listTitle') }}
+              </div>
               <Button
                 :icon="h(ReloadOutlined)"
                 class="ml-2"
                 @click="() => query()"
               >
-                刷新状态
+                {{ $t('pages.system.aiKnowledge.refreshStatus') }}
               </Button>
             </template>
             <template #name="{ row }">
@@ -213,28 +232,55 @@ async function handleRemove(record: AiKnowledge) {
             <template #model="{ row }">
               <div>{{ row.embeddingModelName }}</div>
               <div class="text-muted-foreground text-xs">
-                {{ row.embeddingModelKey }} · {{ row.embeddingDimension }} 维
+                {{ row.embeddingModelKey }} ·
+                {{
+                  $t('pages.system.aiKnowledge.dimension', {
+                    count: row.embeddingDimension,
+                  })
+                }}
               </div>
             </template>
             <template #documents="{ row }">
-              <Tag color="green">{{ row.readyDocumentCount }} 就绪</Tag>
-              <span class="ml-1 text-xs">/ {{ row.documentCount }} 总数</span>
+              <Tag color="green">
+                {{
+                  $t('pages.system.aiKnowledge.readyCount', {
+                    count: row.readyDocumentCount,
+                  })
+                }}
+              </Tag>
+              <span class="ml-1 text-xs">
+                {{
+                  $t('pages.system.aiKnowledge.totalCount', {
+                    count: row.documentCount,
+                  })
+                }}
+              </span>
               <Tag v-if="row.failedDocumentCount > 0" class="ml-1" color="red">
-                {{ row.failedDocumentCount }} 失败
+                {{
+                  $t('pages.system.aiKnowledge.failedCount', {
+                    count: row.failedDocumentCount,
+                  })
+                }}
               </Tag>
               <Tag
                 v-else-if="row.syncingDocumentCount > 0"
                 class="ml-1"
                 color="blue"
               >
-                {{ row.syncingDocumentCount }} 同步中
+                {{
+                  $t('pages.system.aiKnowledge.syncingCount', {
+                    count: row.syncingDocumentCount,
+                  })
+                }}
               </Tag>
             </template>
             <template #status="{ row }">
               <span
                 :title="
                   isReferenceBlocked(row)
-                    ? `被 ${referenceNames(row)} 引用，需先发布或丢弃草稿`
+                    ? $t('pages.system.aiKnowledge.referenceBlockedTip', {
+                        names: referenceNames(row),
+                      })
                     : undefined
                 "
               >
@@ -246,8 +292,8 @@ async function handleRemove(record: AiKnowledge) {
                     isReferenceBlocked(row)
                   "
                   :loading="statusSavingId === row.id"
-                  checked-children="启用"
-                  un-checked-children="停用"
+                  :checked-children="$t('pages.system.aiKnowledge.enabled')"
+                  :un-checked-children="$t('pages.system.aiKnowledge.disabled')"
                   @change="
                     (checked: boolean) => handleChangeStatus(checked, row)
                   "
@@ -264,17 +310,29 @@ async function handleRemove(record: AiKnowledge) {
                 "
                 class="text-muted-foreground text-sm"
               >
-                未绑定
+                {{ $t('pages.system.aiKnowledge.unbound') }}
               </div>
               <div v-else class="flex flex-wrap justify-center gap-1">
                 <Tag v-if="row.publishedReferenceCount > 0" color="purple">
-                  发布 {{ row.publishedReferenceCount }}
+                  {{
+                    $t('pages.system.aiKnowledge.publishedCount', {
+                      count: row.publishedReferenceCount,
+                    })
+                  }}
                 </Tag>
                 <Tag v-if="row.draftReferenceCount > 0" color="orange">
-                  草稿 {{ row.draftReferenceCount }}
+                  {{
+                    $t('pages.system.aiKnowledge.draftCount', {
+                      count: row.draftReferenceCount,
+                    })
+                  }}
                 </Tag>
                 <Tag v-if="row.archivedReferenceCount > 0">
-                  历史 {{ row.archivedReferenceCount }}
+                  {{
+                    $t('pages.system.aiKnowledge.archivedCount', {
+                      count: row.archivedReferenceCount,
+                    })
+                  }}
                 </Tag>
               </div>
             </template>
@@ -285,27 +343,31 @@ async function handleRemove(record: AiKnowledge) {
                   :disabled="!row.canQuery"
                   @click="handleManage(row)"
                 >
-                  文档
+                  {{ $t('pages.system.aiKnowledge.documents') }}
                 </action-button>
                 <action-button
                   v-access:code="['ai:knowledge:permission:set']"
                   :disabled="!row.canManage"
                   @click="handleGrants(row)"
                 >
-                  授权
+                  {{ $t('pages.system.aiKnowledge.grantsAction') }}
                 </action-button>
                 <action-button
                   v-access:code="['ai:knowledge:edit']"
                   :disabled="!row.canManage"
                   @click="handleEdit(row)"
                 >
-                  编辑
+                  {{ $t('pages.common.edit') }}
                 </action-button>
                 <Popconfirm
                   :title="
                     isReferenceBlocked(row)
-                      ? `该知识库仍被 ${referenceNames(row)} 引用（草稿 ${row.draftReferenceCount} / 已发布 ${row.publishedReferenceCount}），请先发布或丢弃草稿。`
-                      : '确认删除该知识库及其全部文档？归档版本引用会保留。'
+                      ? $t('pages.system.aiKnowledge.referenceBlockedConfirm', {
+                          names: referenceNames(row),
+                          draft: row.draftReferenceCount,
+                          published: row.publishedReferenceCount,
+                        })
+                      : $t('pages.system.aiKnowledge.deleteConfirm')
                   "
                   :disabled="!row.canManage || isReferenceBlocked(row)"
                   @confirm="handleRemove(row)"
@@ -315,7 +377,7 @@ async function handleRemove(record: AiKnowledge) {
                     danger
                     :disabled="!row.canManage || isReferenceBlocked(row)"
                   >
-                    删除
+                    {{ $t('pages.common.delete') }}
                   </action-button>
                 </Popconfirm>
               </Space>

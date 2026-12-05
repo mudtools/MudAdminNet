@@ -10,6 +10,7 @@ import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { downloadFileFromBlob } from '@/utils/download';
 import { createAiApi } from '@mud/core/ai';
+import { useI18n } from '@mud/ui/locales';
 
 /**
  * 管理端平台能力适配（docs/需求说明-05-AI.md）：
@@ -17,6 +18,9 @@ import { createAiApi } from '@mud/core/ai';
  * 这里是 admin 侧唯一的"平台差异翻译层"。
  */
 export function useAdminAiPlatform(): AiDialogPlatform {
+  const { t } = useI18n() as unknown as {
+    t: (key: string, params?: Record<string, unknown>) => string;
+  };
   const { apiURL, clientId } = appConfig;
   const accessStore = useAccessStore();
   const router = useRouter();
@@ -33,9 +37,9 @@ export function useAdminAiPlatform(): AiDialogPlatform {
     confirm: (options) =>
       new Promise<boolean>((resolve) => {
         window.modal.confirm({
-          cancelText: options.cancelText ?? '取消',
+          cancelText: options.cancelText ?? t('pages.common.cancel'),
           content: options.content,
-          okText: options.okText ?? '确定',
+          okText: options.okText ?? t('pages.common.confirm'),
           onCancel: () => resolve(false),
           onOk: () => resolve(true),
           title: options.title,

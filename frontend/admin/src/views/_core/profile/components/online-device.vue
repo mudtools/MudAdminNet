@@ -16,7 +16,7 @@ import { VxeGrid } from 'vxe-table';
 const onlineDeviceColumns: VxeGridProps['columns'] = [
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 60,
   },
   // 个人中心不需要显示重复字段
@@ -74,15 +74,23 @@ async function query(params: Record<string, any> = {}) {
       v-on="gridEvents"
     >
       <template #toolbar-left>
-        <div class="text-[16px] font-medium">我的在线设备</div>
+        <div class="text-[16px] font-medium">
+          {{ $t('pages.core.profile.onlineDevice.title') }}
+        </div>
       </template>
       <template #action="{ row }">
         <Popconfirm
-          :title="`确认强制下线[${row.userName}]?`"
+          :title="
+            $t('pages.core.profile.onlineDevice.forceOfflineConfirm', {
+              userName: row.userName,
+            })
+          "
           placement="left"
           @confirm="handleForceOffline(row)"
         >
-          <a-button danger size="small" type="link">强制下线</a-button>
+          <a-button danger size="small" type="link">
+            {{ $t('pages.core.profile.onlineDevice.forceOffline') }}
+          </a-button>
         </Popconfirm>
       </template>
       <template #loading>

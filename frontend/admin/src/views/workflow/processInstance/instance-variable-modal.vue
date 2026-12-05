@@ -14,6 +14,7 @@ import {
 import { $t } from '@/locales';
 import { getPopupContainer } from '@/utils';
 import { cn, FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Form, FormItem, Spin, Tag } from 'antdv-next';
 
 interface ModalData {
@@ -23,6 +24,10 @@ interface ModalData {
   record: string;
   instanceId: string;
 }
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canEdit = computed(() =>
@@ -34,7 +39,7 @@ const submitLoading = ref(false);
 let loadRequestSeq = 0;
 const formInstance = ref<FormInstance>();
 const [BasicModal, modalApi] = useVbenModal({
-  title: '流程变量',
+  title: t('pages.workflow.processInstance.variablesTitle'),
   fullscreenButton: false,
   footer: false,
   onOpenChange: async (visible) => {
@@ -100,7 +105,7 @@ const valueTypeOptions = [
     value: 'string',
   },
   {
-    label: 'boolean | number | object (使用JSON.parse)',
+    label: t('pages.workflow.processInstance.valueTypeObject'),
     value: 'object',
   },
 ];
@@ -134,8 +139,8 @@ async function handleConfirmUpdate() {
   await formInstance.value?.validate();
   const values = { ...formData.value };
   window.modal.confirm({
-    title: '修改流程变量',
-    content: '确认修改流程变量吗？',
+    title: t('pages.workflow.processInstance.editVariableTitle'),
+    content: t('pages.workflow.processInstance.editVariableConfirm'),
     centered: true,
     okButtonProps: {
       danger: true,
@@ -206,7 +211,11 @@ async function handleSubmit(values: any) {
         :model="formData"
         :label-col="FORM_LABEL_COL"
       >
-        <FormItem label="变量名称" name="key" :rules="formRules.key">
+        <FormItem
+          :label="$t('pages.workflow.processInstance.variableName')"
+          name="key"
+          :rules="formRules.key"
+        >
           <Select
             allow-clear
             class="w-full"
@@ -228,7 +237,7 @@ async function handleSubmit(values: any) {
           </Select>
         </FormItem>
         <FormItem
-          label="变量类型"
+          :label="$t('pages.workflow.processInstance.variableType')"
           name="valueType"
           :rules="formRules.valueType"
         >
@@ -240,7 +249,11 @@ async function handleSubmit(values: any) {
             v-model:value="formData.valueType"
           />
         </FormItem>
-        <FormItem label="变量值" name="value" :rules="formRules.value">
+        <FormItem
+          :label="$t('pages.workflow.processInstance.variableValue')"
+          name="value"
+          :rules="formRules.value"
+        >
           <Input allow-clear class="w-full" v-model:value="formData.value" />
         </FormItem>
         <FormItem :wrapper-col="{ offset: 0 }">
@@ -249,13 +262,13 @@ async function handleSubmit(values: any) {
             :loading="submitLoading"
             @click="handleConfirmUpdate"
           >
-            修改
+            {{ $t('pages.common.edit') }}
           </Button>
         </FormItem>
       </Form>
     </template>
     <div v-else class="text-muted-foreground mt-3 text-sm">
-      当前仅可查看流程变量，修改需要「流程变量修改」权限。
+      {{ $t('pages.workflow.processInstance.variableReadonlyHint') }}
     </div>
   </BasicModal>
 </template>

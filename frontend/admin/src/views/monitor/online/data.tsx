@@ -23,32 +23,32 @@ function loginTimeCell({ cellValue }: { cellValue?: number | string }) {
 export const columns: VxeGridProps['columns'] = [
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 60,
     align: 'center',
   },
   {
-    title: '登录平台',
+    title: 'pages.monitor.online.platform',
     field: 'deviceType',
   },
   {
-    title: '登录账号',
+    title: 'pages.monitor.online.account',
     field: 'userName',
   },
   {
-    title: '部门名称',
+    title: 'pages.monitor.online.deptName',
     field: 'deptName',
   },
   {
-    title: 'IP地址',
+    title: 'pages.monitor.online.ipaddr',
     field: 'ipaddr',
   },
   {
-    title: '登录地址',
+    title: 'pages.monitor.online.loginLocation',
     field: 'loginLocation',
   },
   {
-    title: '浏览器',
+    title: 'pages.monitor.online.browser',
     field: 'browser',
     slots: {
       default: ({ row }) => {
@@ -62,7 +62,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '系统',
+    title: 'pages.monitor.online.os',
     field: 'os',
     slots: {
       default: ({ row }) => {
@@ -86,7 +86,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '登录时间',
+    title: 'pages.monitor.online.loginTime',
     field: 'loginTime',
     formatter: loginTimeCell,
   },
@@ -94,7 +94,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },

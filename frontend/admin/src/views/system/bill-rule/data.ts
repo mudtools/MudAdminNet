@@ -12,22 +12,22 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 60,
     align: 'center',
   },
   {
-    title: '规则编码',
+    title: 'pages.system.billRule.ruleCode',
     field: 'ruleCode',
     minWidth: 160,
   },
   {
-    title: '规则名称',
+    title: 'pages.system.billRule.ruleName',
     field: 'ruleName',
     minWidth: 160,
   },
   {
-    title: '分类',
+    title: 'pages.system.billRule.category',
     field: 'category',
     width: 110,
     slots: {
@@ -39,13 +39,13 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '示例值',
+    title: 'pages.system.billRule.example',
     field: 'example',
     minWidth: 220,
     showOverflow: true,
   },
   {
-    title: '唯一',
+    title: 'pages.system.billRule.unique',
     field: 'uniqueFlag',
     width: 80,
     align: 'center',
@@ -56,14 +56,14 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'status',
     width: 100,
     align: 'center',
     slots: { default: 'status' },
   },
   {
-    title: '更新时间',
+    title: 'pages.system.billRule.updateTime',
     field: 'updateTime',
     width: 160,
     formatter: dateCell,
@@ -72,7 +72,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },

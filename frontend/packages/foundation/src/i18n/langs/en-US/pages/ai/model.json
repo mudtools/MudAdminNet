@@ -1,0 +1,213 @@
+{
+  "listTitle": "AI Models",
+  "usageAnalysis": "Usage Analysis",
+  "emptyTitle": "No models available yet",
+  "emptyDescription": "The AI assistant requires at least one enabled model. Start with DeepSeek (a single API key is enough): apply the template, fill in the key, and test the connection before saving.",
+  "connectDeepSeek": "Connect DeepSeek",
+  "noMatch": "No matching records. Adjust the filters.",
+  "setDefault": "Set as Default",
+  "test": "Test",
+  "typeLabel": "Model Type",
+  "typeChat": "Chat (conversation)",
+  "typeEmbedding": "Embedding (vector)",
+  "typeRerank": "Rerank (rerank)",
+  "typeChatHint": "Chat is used for conversations. Each type allows at most one default model; setting a default replaces the existing default of the same type.",
+  "typeEmbeddingHint": "Embedding is used to vectorize knowledge bases and requires an output dimension; it is not a chat candidate.",
+  "typeRerankHint": "Rerank reorders knowledge retrieval results and requires an endpoint compatible with POST /rerank; it is not a chat candidate.",
+  "baseUrlInvalid": "Enter an absolute URL starting with http(s), e.g. https://api.deepseek.com/v1",
+  "modelKeyInvalid": "Only lowercase letters, digits, hyphens and underscores are allowed",
+  "presetTitleUpdate": "Reapply Template (overwrites endpoint and upstream model name)",
+  "presetTitleCreate": "Quick Fill (optional)",
+  "presetApplied": "Applied the {name} template",
+  "presetSelectRequired": "Select a provider and upstream model first",
+  "presetConfirmTitle": "Apply the template?",
+  "presetConfirmContent": "The endpoint will be changed to {baseUrl} and the upstream model name to {modelName}. The model key and display name are linked only when not manually edited.",
+  "presetProviderPlaceholder": "Select a provider",
+  "presetApply": "Apply",
+  "presetModelPlaceholder": "Select or type an upstream model name",
+  "presetDocsLink": "View official docs (endpoints and models follow the official docs)",
+  "presetHint": "Applying only fills endpoint/model name/provider; existing key, remark and other inputs are not overwritten.",
+  "sectionBasic": "Basic Information",
+  "sectionRuntime": "Runtime Parameters",
+  "sectionGovernance": "Governance",
+  "sectionStatus": "Status",
+  "modelKeyLabel": "Model Key",
+  "modelKeyPlaceholder": "Lowercase letters/digits/-/_, e.g. deepseek-v4-pro",
+  "modelKeyHint": "Request parameters, session bindings and fallback chains reference this value; changing it clears fallback chains pointing to it",
+  "displayNameLabel": "Display Name",
+  "displayNamePlaceholder": "Leave blank to use the upstream model name",
+  "providerLabel": "Provider",
+  "providerPlaceholder": "openai / deepseek / qwen / ollama (display and statistics only)",
+  "providerOption": "{label} ({key})",
+  "endpointLabel": "Endpoint",
+  "endpointPlaceholder": "https://api.deepseek.com/v1",
+  "endpointHint": "Endpoints usually need a version segment (e.g. /v1, /v4); ignore this hint for custom gateway paths",
+  "modelNameLabel": "Upstream Model Name",
+  "modelNamePlaceholder": "deepseek-v4-pro",
+  "apiKeyLabel": "API Key",
+  "apiKeyPlaceholderKeep": "Leave blank to keep unchanged",
+  "apiKeyPlaceholderKeepMasked": "Leave blank to keep unchanged (current {mask})",
+  "apiKeyPlaceholderNew": "sk-... (can be blank for local/intranet endpoints only, e.g. Ollama)",
+  "timeoutLabel": "Timeout (seconds)",
+  "temperatureLabel": "Temperature",
+  "useProviderDefault": "Leave blank to use the provider default",
+  "topPLabel": "TopP",
+  "topPPlaceholder": "Range (0, 1]",
+  "maxOutputTokensLabel": "Max Output Tokens",
+  "contextMessagesLabel": "Context Messages",
+  "contextMessagesHint": "0 means only the agent orchestration budget is used; a non-zero value takes the smaller of the two",
+  "systemPromptLabel": "Model Instructions",
+  "systemPromptPlaceholder": "Fallback instructions: effective only when the agent frozen prompt is empty",
+  "supportsToolsLabel": "Tool Calling",
+  "supportsVisionLabel": "Image Input",
+  "dimensionLabel": "Output Dimension",
+  "dimensionPlaceholder": "e.g. 1024, must match the upstream model",
+  "rerankHint": "Rerank models require an endpoint compatible with POST /rerank, an upstream model name and a key. They take effect after selection in the agent's Knowledge Recall; when unconfigured or failing, the fused original order is used automatically.",
+  "dailyQuotaLabel": "Daily Quota",
+  "fallbackModelLabel": "Fallback Model",
+  "fallbackModelPlaceholder": "No fallback",
+  "dailyQuotaHint": "Daily call limit per user; 0 means unlimited; requests over the limit are rejected (no fallback to other models)",
+  "fallbackHint": "Single-level fallback only when the primary model fails before the first byte (connection/timeout/upstream error); no model switch after content is produced",
+  "isDefaultLabel": "Default",
+  "statusLockedHint": "Enable/disable from the list (the default model cannot be disabled)",
+  "disabledDefaultHint": "A disabled model cannot be set as default (enable it first)",
+  "remarkLabel": "Remark",
+  "testConnection": "Test Connection",
+  "columnModelKey": "Model Key",
+  "columnDisplayName": "Display Name",
+  "columnProvider": "Provider",
+  "columnModelName": "Upstream Model",
+  "columnType": "Type",
+  "columnTypeParams": "Type Parameters",
+  "columnEndpoint": "Endpoint",
+  "columnTools": "Tool Calling",
+  "columnApiKey": "API Key",
+  "columnFallback": "Fallback Model",
+  "columnDailyQuota": "Daily Quota",
+  "columnDefault": "Default",
+  "toolsSupported": "Supported",
+  "toolsUnsupported": "Not supported",
+  "apiKeyConfigured": "Configured",
+  "apiKeyMissing": "Not configured",
+  "dimensionValue": "{count} dims",
+  "chatParams": "Temp {temperature} · TopP {topP} · Max {maxOutputTokens}",
+  "dailyQuotaValue": "{count} calls/person/day",
+  "unlimited": "Unlimited",
+  "defaultTag": "Default",
+  "dimensionRequiredEmbedding": "Embedding models must have a positive integer dimension",
+  "dimensionPositiveInteger": "Dimension must be a positive integer",
+  "temperatureRange": "Temperature must be between 0 and 2",
+  "topPRange": "TopP must be greater than 0 and at most 1",
+  "maxOutputTokensPositive": "Max output tokens must be a positive integer",
+  "testSuccess": "Connection OK ({latency} ms)",
+  "testFailedTitle": "Connection Test Failed",
+  "testNoMessage": "The upstream returned no error message",
+  "providers": {
+    "deepseek": {
+      "label": "DeepSeek",
+      "description": "deepseek-chat / deepseek-reasoner were retired on 2026-07-24; use the v4 series model names instead",
+      "models": {
+        "v4Pro": "DeepSeek V4 Pro (flagship)",
+        "flash": "DeepSeek V4.1 Flash (fast)"
+      }
+    },
+    "qwen": {
+      "label": "Qwen (Model Studio)",
+      "description": "The endpoint must include the compatible-mode segment; otherwise it returns 404. Keys are created per region and cannot be used across regions",
+      "models": {
+        "qwen4Max": "Qwen4 Max (quality first)",
+        "qwen37Plus": "Qwen3.7 Plus (balanced)",
+        "qwen38Flash": "Qwen3.8 Flash (cost first)"
+      }
+    },
+    "zhipu": {
+      "label": "Zhipu GLM",
+      "description": "The version segment is /v4, not /v1; GLM-5.4 does not expose an API yet, refer to the official model list",
+      "models": {
+        "glm53": "GLM-5.3 (flagship)",
+        "glm53Flash": "GLM-5.3-Flash (affordable multimodal)",
+        "glm47Flash": "GLM-4.7-Flash (free tier)"
+      }
+    },
+    "moonshot": {
+      "label": "Moonshot Kimi",
+      "description": "moonshot-v1 / kimi-latest are offline; the K2 series is only available to legacy accounts during transition (offline by the end of 2026), use the K3 series for new accounts",
+      "models": {
+        "kimiK31Pro": "Kimi K3.1 Pro (flagship, 1M context)",
+        "kimiK31ProHighspeed": "Kimi K3.1 Pro High-speed",
+        "kimiK3": "Kimi K3 (previous flagship)"
+      }
+    },
+    "siliconflow": {
+      "label": "SiliconFlow",
+      "description": "Model IDs look like vendor/model (case-sensitive); copy them from the model marketplace. Model keys are automatically converted to hyphenated form",
+      "models": {
+        "deepseekV4Pro": "DeepSeek V4 Pro",
+        "qwen3Vl32b": "Qwen3 VL 32B Instruct",
+        "glm53": "GLM-5.3"
+      }
+    },
+    "volces": {
+      "label": "Volcengine Ark (Doubao)",
+      "description": "The model name can be a model ID (e.g. doubao-seed-2-1-pro-260915) or an inference endpoint ID created in the console (ep-xxxxxxxx)",
+      "models": {
+        "doubaoSeed21Pro": "Doubao Seed 2.1 Pro",
+        "doubaoSeed21Lite": "Doubao Seed 2.1 Lite"
+      }
+    },
+    "hunyuan": {
+      "label": "Tencent Hunyuan",
+      "description": "Hunyuan has moved to TokenHub (models renamed to the Hy series): the old endpoint api.hunyuan.cloud.tencent.com/v1 only serves existing models, and hunyuan-*-latest is no longer provided on TokenHub; Guangzhou and Singapore keys are not interchangeable",
+      "models": {
+        "hy4": "Hy4 (flagship)",
+        "hy4Flash": "Hy4 Flash (fast)",
+        "hy3": "Hy3 (previous generation)"
+      }
+    },
+    "qianfan": {
+      "label": "Baidu Qianfan",
+      "description": "The version segment is /v2; some models must be activated in the console first (Qianfan also hosts third-party models such as DeepSeek/GLM)",
+      "models": {
+        "ernie51": "ERNIE 5.1",
+        "ernie55FlashPreview": "ERNIE 5.5 Flash (preview)",
+        "deepseekV4ProHosted": "DeepSeek V4 Pro (hosted)"
+      }
+    },
+    "minimax": {
+      "label": "MiniMax",
+      "description": "The China site domain is api.minimaxi.com while the overseas site is api.minimax.io; keys are created per region and cannot be mixed",
+      "models": {
+        "minimaxM3": "MiniMax M3 (flagship, 1M context)",
+        "minimaxM31Flash": "MiniMax M3.1 Flash (fast)"
+      }
+    },
+    "antling": {
+      "label": "Ant Ling",
+      "description": "Model names are case-sensitive (e.g. Ling-3.2-flash); rate limits are per user and return 429 when exceeded; non-streaming calls time out easily, streaming is recommended",
+      "models": {
+        "ling32Flash": "Ling-3.2-flash (multimodal flagship, 1M context)",
+        "ling31Flash": "Ling-3.1-flash (general Agent, 1M context)",
+        "ling30FlashVl": "Ling-3.0-flash-VL (vision understanding, 256K)",
+        "ling30Flash": "Ling-3.0-flash (cost-effective high speed)",
+        "ling30Tiny": "Ling-3.0-tiny (lightweight on-device)"
+      }
+    },
+    "stepfun": {
+      "label": "StepFun",
+      "models": {
+        "step5Preview": "Step-5 Preview (flagship, 1M context)",
+        "step37Flash": "Step-3.7 Flash (multimodal reasoning)",
+        "step35Flash": "Step-3.5 Flash (fast reasoning)"
+      }
+    },
+    "ollama": {
+      "label": "Ollama (local)",
+      "description": "Local inference does not validate the key: it can be blank (blank is allowed for local/intranet endpoints only); the model name is the one shown by ollama list",
+      "models": {
+        "qwen3_8b": "Qwen3 8B (local, Chinese)",
+        "gptOss20b": "GPT-OSS 20B (local, general)",
+        "gemma3_12b": "Gemma 3 12B (local, multimodal)"
+      }
+    }
+  }
+}

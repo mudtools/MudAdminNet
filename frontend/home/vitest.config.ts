@@ -23,6 +23,7 @@ export default defineConfig({
   test: {
     css: true,
     environment: 'happy-dom',
+    setupFiles: ['./src/test/vitest-setup.ts'],
     environmentOptions: {
       happyDOM: {
         settings: {

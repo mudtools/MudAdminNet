@@ -5,6 +5,7 @@ import { computed } from 'vue';
 
 import { tagSelectOptions } from '@/components/dict';
 import { brandTokens } from '@mud/styles/theme';
+import { useI18n } from '@mud/ui/locales';
 import { ColorPicker, RadioGroup, Select } from 'antdv-next';
 
 /**
@@ -16,16 +17,22 @@ defineOptions({ inheritAttrs: false });
 
 defineEmits<{ deselect: [] }>();
 
+const { t } = useI18n() as unknown as { t: (key: string) => string };
+
 const options = [
-  { label: '默认颜色', value: 'default' },
-  { label: '自定义颜色', value: 'custom' },
+  { label: 'pages.system.dict.data.defaultColor', value: 'default' },
+  { label: 'pages.system.dict.data.customColor', value: 'custom' },
 ] as const;
 
 /**
  * 主要是加了const报错
  */
 const computedOptions = computed(
-  () => options as unknown as { label: string; value: string }[],
+  () =>
+    options.map((item) => ({
+      ...item,
+      label: t(item.label),
+    })) as unknown as { label: string; value: string }[],
 );
 
 type SelectType = (typeof options)[number]['value'];
@@ -62,7 +69,7 @@ function handleSelectTypeChange(e: RadioChangeEvent) {
       :allow-clear="true"
       :options="tagSelectOptions()"
       class="flex-1"
-      placeholder="请选择标签样式"
+      :placeholder="$t('pages.system.dict.data.stylePlaceholder')"
       @deselect="$emit('deselect')"
     />
 

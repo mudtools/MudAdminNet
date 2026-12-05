@@ -21,6 +21,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -28,6 +29,10 @@ import BillRuleSearchForm from './bill-rule-search.vue';
 import { columns } from './data';
 import ResetModal from './reset-modal.vue';
 import ruleModal from './rule-modal.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof BillRuleSearchForm>>();
 const tableLoading = ref(false);
@@ -129,9 +134,11 @@ async function handleDelete(row: SysBillRule) {
 function handleMultiDelete() {
   const ids = getCheckedRows().map((row) => row.id!);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条规则吗？已发号或已被表单引用的规则会被拒绝。`,
+    content: t('pages.system.billRule.deleteSelectedConfirm', {
+      count: ids.length,
+    }),
     onOk: async () => {
       await billRuleRemove(ids);
       tableRef.value?.clearCheckboxRow();
@@ -195,14 +202,14 @@ function syncCheckedRows() {
               </a-button>
               <ExportButton
                 :api="billRuleExport"
-                file-name="单据规则"
+                :file-name="t('pages.system.billRule.exportFileName')"
                 :permission="['system:billRule:export']"
                 :params="buildExportParams"
               />
               <ExportButton
                 :api="billRuleExportPdf"
                 extension="pdf"
-                file-name="单据规则"
+                :file-name="t('pages.system.billRule.exportFileName')"
                 :permission="['system:billRule:export']"
                 :params="buildExportParams"
                 :text="$t('pages.common.exportPdf')"
@@ -228,15 +235,17 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">单据规则列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.billRule.list') }}
+              </div>
             </template>
             <template #status="{ row }">
               <ApiSwitch
                 :api="(checked) => handleChangeStatus(checked, row)"
-                checked-text="启用"
+                :checked-text="$t('pages.common.enable')"
                 :disabled="!hasAccessByCodes(['system:billRule:edit'])"
                 :value="row.status === '0'"
-                un-checked-text="停用"
+                :un-checked-text="$t('pages.common.disable')"
                 @reload="() => query()"
               />
             </template>
@@ -253,11 +262,11 @@ function syncCheckedRows() {
                   :disabled="!canReset(row)"
                   @click="handleReset(row)"
                 >
-                  重置流水
+                  {{ $t('pages.system.billRule.resetSerial') }}
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

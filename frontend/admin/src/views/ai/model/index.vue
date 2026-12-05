@@ -27,6 +27,7 @@ import {
   PlusOutlined,
 } from '@antdv-next/icons';
 import { YesNo } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -34,6 +35,10 @@ import aiModelDrawer from './ai-model-drawer.vue';
 import AiModelSearchForm from './ai-model-search.vue';
 import { columns } from './data';
 import { showTestResult } from './test-result';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const router = useRouter();
 const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
@@ -142,9 +147,9 @@ async function handleDelete(row: AiModel) {
 function handleMultiDelete() {
   const ids = getCheckedRows().map((row) => row.id);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await aiModelRemove(ids);
       tableRef.value?.clearCheckboxRow();
@@ -219,7 +224,7 @@ function syncCheckedRows() {
                 :icon="h(BarChartOutlined)"
                 @click="handleOpenUsage"
               >
-                用量分析
+                {{ $t('pages.ai.model.usageAnalysis') }}
               </a-button>
               <a-button
                 v-access:code="['ai:model:remove']"
@@ -242,19 +247,22 @@ function syncCheckedRows() {
             class="pt-0 pb-2"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">AI 模型列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.model.listTitle') }}
+              </div>
             </template>
             <template #empty>
               <div
                 v-if="totalCount === 0 && !filtersActive"
                 class="flex flex-col items-center gap-2 py-10"
               >
-                <div class="text-[15px] font-medium">还没有可用模型</div>
+                <div class="text-[15px] font-medium">
+                  {{ $t('pages.ai.model.emptyTitle') }}
+                </div>
                 <div
                   class="text-muted-foreground max-w-[520px] text-center text-sm leading-6"
                 >
-                  AI 助手依赖至少一个启用的模型。推荐先接入 DeepSeek（一个 API
-                  Key 即可）：套用模板后只需填写密钥，保存前还能先测通。
+                  {{ $t('pages.ai.model.emptyDescription') }}
                 </div>
                 <a-button
                   v-access:code="['ai:model:add']"
@@ -262,20 +270,20 @@ function syncCheckedRows() {
                   type="primary"
                   @click="handleAddWithPreset('deepseek')"
                 >
-                  接入 DeepSeek
+                  {{ $t('pages.ai.model.connectDeepSeek') }}
                 </a-button>
               </div>
               <div v-else class="text-muted-foreground py-10 text-sm">
-                无匹配记录，请调整筛选条件
+                {{ $t('pages.ai.model.noMatch') }}
               </div>
             </template>
             <template #status="{ row }">
               <ApiSwitch
                 :api="(checked) => handleChangeStatus(checked, row)"
-                checked-text="启用"
+                :checked-text="$t('pages.common.enable')"
                 :disabled="!hasAccessByCodes(['ai:model:edit'])"
                 :value="row.status === '0'"
-                un-checked-text="停用"
+                :un-checked-text="$t('pages.common.disable')"
                 @reload="() => query()"
               />
             </template>
@@ -292,18 +300,18 @@ function syncCheckedRows() {
                   :disabled="row.isDefault === YesNo.Yes"
                   @click="handleSetDefault(row)"
                 >
-                  设为默认
+                  {{ $t('pages.ai.model.setDefault') }}
                 </action-button>
                 <action-button
                   v-if="(row.modelType ?? 'Chat') === 'Chat'"
                   v-access:code="['ai:model:edit']"
                   @click="handleTest(row)"
                 >
-                  测试
+                  {{ $t('pages.ai.model.test') }}
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

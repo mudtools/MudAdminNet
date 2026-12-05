@@ -19,7 +19,7 @@ defineEmits<{ 'update:value': [string] }>();
       :allow-clear="true"
       :auto-size="true"
       :value="value"
-      placeholder="审批意见(可选)"
+      :placeholder="$t('pages.workflow.components.common.commentOptional')"
       @change="(e) => $emit('update:value', e.target.value!)"
     />
   </div>

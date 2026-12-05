@@ -18,7 +18,7 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '分类',
+    label: 'pages.document.recycle.category',
     name: 'categoryId',
     type: 'slot',
     defaultValue: 'ALL',
@@ -43,7 +43,9 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
-    :keyword="{ placeholder: '文档名称或编号' }"
+    :keyword="{
+      placeholder: 'pages.document.recycle.keywordPlaceholder',
+    }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

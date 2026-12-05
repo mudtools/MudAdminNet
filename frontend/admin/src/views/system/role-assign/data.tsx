@@ -12,17 +12,17 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
-    title: '用户账号',
+    title: 'pages.system.roleAssign.userAccount',
     field: 'userName',
     minWidth: 120,
   },
   {
-    title: '用户信息',
+    title: 'pages.system.roleAssign.userInfo',
     field: 'nickName',
     align: 'left',
     minWidth: 200,

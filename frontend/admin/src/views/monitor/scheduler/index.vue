@@ -33,16 +33,22 @@ function showJobLogs(jobName: string) {
         }"
         destroy-on-hidden
       >
-        <TabPane key="overview" tab="概览">
+        <TabPane
+          key="overview"
+          :tab="$t('pages.monitor.scheduler.tab.overview')"
+        >
           <OverviewPanel @filter-job="showJobLogs" />
         </TabPane>
-        <TabPane key="jobs" tab="任务">
+        <TabPane key="jobs" :tab="$t('pages.monitor.scheduler.tab.jobs')">
           <JobTable @filter-job="showJobLogs" />
         </TabPane>
-        <TabPane key="logs" tab="执行历史">
+        <TabPane key="logs" :tab="$t('pages.monitor.scheduler.tab.logs')">
           <JobLogPanel :job-name="logJobName" />
         </TabPane>
-        <TabPane key="instances" tab="实例">
+        <TabPane
+          key="instances"
+          :tab="$t('pages.monitor.scheduler.tab.instances')"
+        >
           <InstanceTable />
         </TabPane>
       </Tabs>

@@ -15,14 +15,14 @@ const definitionId = computed(() =>
 
 <template>
   <Page
-    description="填写请假信息并提交，提交后继续完成申请人节点"
+    :description="$t('pages.home.extra.workflow.leave.description')"
     icon="icon-[lucide--calendar-plus]"
-    title="请假申请"
+    :title="$t('pages.home.extra.workflow.leave.title')"
   >
     <LeaveStartView
       :definition-id="definitionId"
       :show-heading="false"
-      title="请假申请"
+      :title="$t('pages.home.extra.workflow.leave.title')"
     />
   </Page>
 </template>

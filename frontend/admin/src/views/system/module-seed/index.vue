@@ -15,10 +15,15 @@ import {
 } from '@/api/system/module-seed';
 import { Page } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Button } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const syncing = ref(false);
 const importingDemo = ref(false);
@@ -68,9 +73,19 @@ const alertType = computed(() => {
 });
 
 function moduleDetail(item: ModuleSeedSyncResult['modules'][number]) {
-  const counts = `菜单 ${item.menus}、字典类型 ${item.dictTypes}、字典数据 ${item.dictData}、参数 ${item.configs}`;
-  const message = item.message ? `；${item.message}` : '';
-  return item.applied ? `${counts}${message}` : `${counts}${message}（未应用）`;
+  const counts = t('pages.system.moduleSeed.moduleCounts', {
+    menus: item.menus,
+    dictTypes: item.dictTypes,
+    dictData: item.dictData,
+    configs: item.configs,
+  });
+  const message = item.message
+    ? t('pages.system.moduleSeed.moduleMessage', { message: item.message })
+    : '';
+  const detail = `${counts}${message}`;
+  return item.applied
+    ? detail
+    : t('pages.system.moduleSeed.notApplied', { detail });
 }
 
 async function handleSync() {
@@ -86,10 +101,9 @@ async function handleSync() {
 /** 导入演示数据：安装时未勾选的场景下补装；幂等，重复点击只补缺 */
 function handleImportDemoData() {
   window.modal.confirm({
-    title: '导入演示数据',
-    content:
-      '将写入演示部门与岗位、演示账号 test / test1（初始密码 666666）、请假示例流程与示例单据规则。生产环境请谨慎使用，导入后请及时修改或停用演示账号。',
-    okText: '导入',
+    title: t('pages.system.moduleSeed.importDemoData'),
+    content: t('pages.system.moduleSeed.importDemoContent'),
+    okText: t('pages.common.import'),
     onOk: async () => {
       importingDemo.value = true;
       try {
@@ -109,33 +123,65 @@ function handleImportDemoData() {
       <Alert
         show-icon
         type="info"
-        message="同步会补齐缺失数据，并按种子声明更新菜单名称/父子/排序/路径/图标（不覆盖权限码）；不删除菜单；模块被移除时其菜单会停用并保留数据，重新启用后自动恢复。"
+        :message="$t('pages.system.moduleSeed.syncHint')"
       />
 
       <Alert v-if="result" show-icon :type="alertType">
         <template #message>
-          同步完成（{{ result.elapsedMs }} ms，触发来源 {{ result.trigger }}）
+          {{
+            $t('pages.system.moduleSeed.syncDone', {
+              elapsed: result.elapsedMs,
+              trigger: result.trigger,
+            })
+          }}
         </template>
         <template #description>
           <div>
-            新增：菜单 {{ result.menuInserted }}、更新菜单
-            {{ result.menuUpdated }}、字典类型
-            {{ result.dictTypeInserted }}、字典数据
-            {{ result.dictDataInserted }}、参数
-            {{ result.configInserted }}、授权
-            {{ result.roleMenuInserted }}
+            {{
+              $t('pages.system.moduleSeed.insertedSummary', {
+                menus: result.menuInserted,
+                updated: result.menuUpdated,
+                dictTypes: result.dictTypeInserted,
+                dictData: result.dictDataInserted,
+                configs: result.configInserted,
+                roleMenus: result.roleMenuInserted,
+              })
+            }}
           </div>
           <div v-for="item in result.modules" :key="item.moduleName">
-            {{ item.moduleName }}：{{ moduleDetail(item) }}
+            {{
+              $t('pages.system.moduleSeed.moduleLine', {
+                module: item.moduleName,
+                detail: moduleDetail(item),
+              })
+            }}
           </div>
           <div v-if="result.disabledModules.length > 0">
-            已停用模块菜单：{{ result.disabledModules.join('、') }}
+            {{
+              $t('pages.system.moduleSeed.disabledModules', {
+                modules: result.disabledModules.join(
+                  $t('pages.system.moduleSeed.listSeparator'),
+                ),
+              })
+            }}
           </div>
           <div v-if="result.warnings.length > 0">
-            告警：{{ result.warnings.join('；') }}
+            {{
+              $t('pages.system.moduleSeed.warnings', {
+                warnings: result.warnings.join(
+                  $t('pages.system.moduleSeed.sentenceSeparator'),
+                ),
+              })
+            }}
           </div>
           <div v-if="result.errors.length > 0">
-            错误：{{ result.errors.join('；') }}
+            {{
+              $t('pages.system.moduleSeed.errors', {
+                errors: result.errors.join(
+                  $t('pages.system.moduleSeed.sentenceSeparator'),
+                ),
+              })
+            }}
           </div>
         </template>
       </Alert>
@@ -144,20 +190,25 @@ function handleImportDemoData() {
         <template #message>
           {{
             demoResult.alreadyInstalled
-              ? '演示数据已存在，本次仅补齐缺失项'
-              : '演示数据导入完成'
+              ? $t('pages.system.moduleSeed.demoAlreadyInstalled')
+              : $t('pages.system.moduleSeed.demoImported')
           }}
         </template>
         <template #description>
           <div>
-            新增：部门 {{ demoResult.depts }}、岗位 {{ demoResult.posts }}、角色
-            {{ demoResult.roles }}、演示账号
-            {{ demoResult.users }}、示例单据规则
-            {{ demoResult.billRules }}、菜单
-            {{ demoResult.menuInserted }}、字典类型
-            {{ demoResult.dictTypeInserted }}、字典数据
-            {{ demoResult.dictDataInserted }}、授权
-            {{ demoResult.roleMenuInserted }}
+            {{
+              $t('pages.system.moduleSeed.demoSummary', {
+                depts: demoResult.depts,
+                posts: demoResult.posts,
+                roles: demoResult.roles,
+                users: demoResult.users,
+                billRules: demoResult.billRules,
+                menus: demoResult.menuInserted,
+                dictTypes: demoResult.dictTypeInserted,
+                dictData: demoResult.dictDataInserted,
+                roleMenus: demoResult.roleMenuInserted,
+              })
+            }}
           </div>
           <div v-for="(message, index) in demoResult.messages" :key="index">
             {{ message }}
@@ -173,7 +224,9 @@ function handleImportDemoData() {
           v-on="gridEvents"
         >
           <template #toolbar-left>
-            <div class="text-[16px] font-medium">模块种子登记</div>
+            <div class="text-[16px] font-medium">
+              {{ $t('pages.system.moduleSeed.list') }}
+            </div>
           </template>
           <template #toolbar-right>
             <div class="flex items-center gap-2">
@@ -181,7 +234,7 @@ function handleImportDemoData() {
                 :loading="syncing"
                 @click="tableRef?.commitProxy('query')"
               >
-                刷新
+                {{ $t('pages.common.refresh') }}
               </Button>
               <Button
                 v-access:code="['system:moduleSeed:sync']"
@@ -189,7 +242,7 @@ function handleImportDemoData() {
                 :disabled="syncing"
                 @click="handleImportDemoData"
               >
-                导入演示数据
+                {{ $t('pages.system.moduleSeed.importDemoData') }}
               </Button>
               <Button
                 v-access:code="['system:moduleSeed:sync']"
@@ -197,7 +250,7 @@ function handleImportDemoData() {
                 :loading="syncing"
                 @click="handleSync"
               >
-                同步模块数据
+                {{ $t('pages.system.moduleSeed.syncModules') }}
               </Button>
             </div>
           </template>

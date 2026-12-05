@@ -10,6 +10,7 @@ import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
 import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { errorMessage } from '@/views/document/shared';
+import { useI18n } from '@mud/ui/locales';
 import { message } from 'antdv-next';
 
 interface PermissionPayload {
@@ -17,6 +18,10 @@ interface PermissionPayload {
 }
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canSet = hasAccessByCodes(['document:permission:set']);
@@ -34,8 +39,10 @@ const {
 
 const title = computed(() =>
   currentDocument.value
-    ? `设置权限 · ${currentDocument.value.name}`
-    : '设置权限',
+    ? t('pages.document.permission.setTitleWithName', {
+        name: currentDocument.value.name,
+      })
+    : t('pages.document.permission.setTitle'),
 );
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -65,7 +72,10 @@ async function load() {
   try {
     config.value = await documentGrants(document.id);
   } catch (caught) {
-    error.value = errorMessage(caught, '文档授权加载失败');
+    error.value = errorMessage(
+      caught,
+      t('pages.document.permission.grantLoadFailed'),
+    );
   } finally {
     loading.value = false;
   }
@@ -90,11 +100,13 @@ async function handleConfirm() {
     });
     // 后端保存授权会递增文档版本；同步回显，避免再次保存时提交旧版本。
     config.value = { ...current, version };
-    message.success('文档授权已保存');
+    message.success(t('pages.document.permission.grantSaveSuccess'));
     emit('reload');
     await modalApi.close();
   } catch (caught) {
-    message.error(errorMessage(caught, '文档授权保存失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.permission.grantSaveFailed')),
+    );
   } finally {
     modalApi.lock(false);
   }

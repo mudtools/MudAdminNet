@@ -113,7 +113,8 @@ function translateText(value?: string) {
 }
 
 function selectOptions(field: SearchField) {
-  const options = field.options ?? (field.dict ? resolveDictOptions(field.dict) : []);
+  const options =
+    field.options ?? (field.dict ? resolveDictOptions(field.dict) : []);
   return options.map((option) => ({ ...option, label: $t(option.label) }));
 }
 

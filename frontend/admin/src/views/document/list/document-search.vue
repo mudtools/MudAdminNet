@@ -57,26 +57,26 @@ async function handleTagSearch(keyword: string) {
 
 const fields: SearchField[] = [
   {
-    label: '分类',
+    label: 'pages.document.list.category',
     name: 'categoryId',
     type: 'slot',
     defaultValue: 'ALL',
     alwaysVisible: true,
   },
   {
-    label: '标签',
+    label: 'pages.document.list.tags',
     name: 'tagIds',
     type: 'slot',
     defaultValue: [],
   },
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     type: 'select',
     options: [
-      { label: '草稿', value: 'Draft' },
-      { label: '已发布', value: 'Published' },
-      { label: '已归档', value: 'Archived' },
+      { label: 'pages.document.list.statusDraft', value: 'Draft' },
+      { label: 'pages.document.list.statusPublished', value: 'Published' },
+      { label: 'pages.document.list.statusArchived', value: 'Archived' },
     ],
   },
 ];
@@ -98,7 +98,7 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
-    :keyword="{ placeholder: '文档名称或编号' }"
+    :keyword="{ placeholder: 'pages.document.list.keywordPlaceholder' }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >
@@ -118,7 +118,7 @@ defineExpose({ getValues, resetFields });
         :loading="tagLoading"
         mode="multiple"
         :options="tagSelectOptions"
-        placeholder="全部标签"
+        :placeholder="$t('pages.document.list.allTags')"
         show-search
         @search="handleTagSearch"
       />

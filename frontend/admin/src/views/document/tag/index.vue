@@ -15,6 +15,7 @@ import {
 import { errorMessage } from '@/views/document/shared';
 import { PlusOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -23,6 +24,10 @@ import tagModal from './tag-modal.vue';
 import TagSearch from './tag-search.vue';
 
 defineOptions({ name: 'DocumentTag' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canAdd = hasAccessByCodes(['document:tag:add']);
@@ -86,10 +91,10 @@ function handleEdit(record: DocumentTag) {
 async function handleRemove(record: DocumentTag) {
   try {
     await documentTagRemove(record.id);
-    message.success('标签已删除');
+    message.success(t('pages.document.tag.deleted'));
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '标签删除失败'));
+    message.error(errorMessage(caught, t('pages.document.tag.deleteFailed')));
   }
 }
 
@@ -127,14 +132,16 @@ function formatTime(value?: null | string) {
               type="primary"
               @click="handleAdd"
             >
-              新增标签
+              {{ $t('pages.document.tag.addTag') }}
             </Button>
           </template>
         </TagSearch>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">标签列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.document.tag.title') }}
+              </div>
             </template>
             <template #name="{ row }">
               <span class="font-medium">{{ row.name }}</span>
@@ -162,14 +169,16 @@ function formatTime(value?: null | string) {
                   type="link"
                   @click="handleEdit(row)"
                 >
-                  编辑
+                  {{ $t('pages.common.edit') }}
                 </Button>
                 <Popconfirm
                   v-if="canRemove"
-                  title="确认删除该标签？仍有文档使用时后端将拒绝删除。"
+                  :title="$t('pages.document.tag.deleteConfirm')"
                   @confirm="handleRemove(row)"
                 >
-                  <Button danger size="small" type="link">删除</Button>
+                  <Button danger size="small" type="link">
+                    {{ $t('pages.common.delete') }}
+                  </Button>
                 </Popconfirm>
               </Space>
             </template>

@@ -139,27 +139,37 @@ function genSpel(
       :label-col="FORM_LABEL_COL"
       @values-change="genSpel"
     >
-      <FormItem label="组件名称" name="componentName">
+      <FormItem
+        :label="$t('pages.workflow.spel.componentName')"
+        name="componentName"
+      >
         <Input
           allow-clear
           class="w-full"
           v-model:value="formData.componentName"
         />
       </FormItem>
-      <FormItem label="方法名称" name="methodName">
+      <FormItem :label="$t('pages.workflow.spel.methodName')" name="methodName">
         <Input allow-clear class="w-full" v-model:value="formData.methodName" />
       </FormItem>
-      <FormItem label="参数名称" name="methodParams">
+      <FormItem
+        :label="$t('pages.workflow.spel.methodParams')"
+        name="methodParams"
+      >
         <Input
           allow-clear
           class="w-full"
           v-model:value="formData.methodParams"
         />
       </FormItem>
-      <FormItem label="SpEL表达式" name="viewSpel" :rules="formRules.viewSpel">
+      <FormItem
+        :label="$t('pages.workflow.spel.expression')"
+        name="viewSpel"
+        :rules="formRules.viewSpel"
+      >
         <Input disabled class="w-full" v-model:value="formData.viewSpel" />
       </FormItem>
-      <FormItem label="状态" name="status">
+      <FormItem :label="$t('pages.common.status')" name="status">
         <RadioGroup
           button-style="solid"
           option-type="button"
@@ -167,7 +177,11 @@ function genSpel(
           v-model:value="formData.status"
         />
       </FormItem>
-      <FormItem label="备注" name="remark" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.spel.remark')"
+        name="remark"
+        class="items-start"
+      >
         <Textarea
           :rows="4"
           allow-clear

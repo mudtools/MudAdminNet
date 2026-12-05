@@ -7,7 +7,12 @@ import { computed, shallowRef } from 'vue';
 import { useVbenDrawer } from '@/components';
 import { renderDict } from '@/utils/render';
 import { DictEnum, formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const [BasicDrawer, drawerApi] = useVbenDrawer({
   onOpenChange: handleOpenChange,
@@ -32,31 +37,34 @@ const items = computed<DescriptionsProps['items']>(() => {
   const data = currentLog.value;
   return [
     {
-      label: '日志编号',
+      label: t('pages.monitor.scheduler.log.logId'),
       content: data.jobLogId,
     },
     {
-      label: '任务名称',
+      label: t('pages.monitor.scheduler.log.jobName'),
       content: data.jobName,
     },
     {
-      label: '任务分组',
+      label: t('pages.monitor.scheduler.log.jobGroup'),
       content: data.jobGroup,
     },
     {
-      label: '执行器',
+      label: t('pages.monitor.scheduler.job.executor'),
       content: data.executorName,
     },
     {
-      label: '日志类型',
-      content: data.logType === 'misfire' ? 'misfire 补偿' : '执行',
+      label: t('pages.monitor.scheduler.log.logType'),
+      content:
+        data.logType === 'misfire'
+          ? t('pages.monitor.scheduler.enum.logTypeMisfire')
+          : t('pages.monitor.scheduler.enum.logTypeExecution'),
     },
     {
-      label: '执行状态',
+      label: t('pages.monitor.scheduler.log.executionStatus'),
       content: renderDict(data.status, DictEnum.SYS_COMMON_STATUS),
     },
     {
-      label: '任务参数',
+      label: t('pages.monitor.scheduler.job.jobParams'),
       content: (
         <div class="max-h-[200px] overflow-y-auto break-all">
           {data.jobParams || '-'}
@@ -64,7 +72,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       ),
     },
     {
-      label: '执行消息',
+      label: t('pages.monitor.scheduler.log.jobMessage'),
       content: (
         <div class="max-h-[200px] overflow-y-auto break-all">
           {data.jobMessage || '-'}
@@ -73,7 +81,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     data.exceptionInfo
       ? {
-          label: '异常信息',
+          label: t('pages.monitor.scheduler.log.exceptionInfo'),
           content: (
             <div class="max-h-[300px] overflow-auto font-semibold break-all whitespace-pre-wrap text-red-600">
               {data.exceptionInfo}
@@ -82,15 +90,15 @@ const items = computed<DescriptionsProps['items']>(() => {
         }
       : undefined,
     {
-      label: '开始时间',
+      label: t('pages.monitor.scheduler.log.startTime'),
       content: formatDateTime(data.startTime),
     },
     {
-      label: '结束时间',
+      label: t('pages.monitor.scheduler.log.stopTime'),
       content: formatDateTime(data.stopTime),
     },
     {
-      label: '执行耗时',
+      label: t('pages.monitor.scheduler.log.costTime'),
       content: `${data.costTime} ms`,
     },
   ].filter(Boolean) as DescriptionsProps['items'];
@@ -98,7 +106,11 @@ const items = computed<DescriptionsProps['items']>(() => {
 </script>
 
 <template>
-  <BasicDrawer :footer="false" :size="600" title="查看调度日志">
+  <BasicDrawer
+    :footer="false"
+    :size="600"
+    :title="$t('pages.monitor.scheduler.log.detailTitle')"
+  >
     <Descriptions
       :classes="{ label: 'min-w-[120px]' }"
       :column="1"

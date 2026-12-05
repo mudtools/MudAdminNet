@@ -7,6 +7,7 @@ import type { Component } from 'vue';
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { $t } from '@/locales';
 import { Page, SearchForm } from '@mud/ui/business';
 import {
   createBusinessFormRegistry,
@@ -19,24 +20,24 @@ import { message } from 'antdv-next';
 
 defineOptions({ name: 'WorkflowTaskPage' });
 
-const props = withDefaults(
-  defineProps<{
-    description?: string;
-    icon?: string;
-    /**
-     * 列表面板，需与视图内部 WorkflowTaskView 的 panel 一致：
-     * 决定可用筛选项（「我的申请」分页接口不支持时间范围）。
-     * 未指定时按不含时间范围的保守口径处理。
-     */
-    panel?: WorkflowTaskPanel;
-    title?: string;
-    view: Component;
-  }>(),
-  { title: '任务' },
-);
+const props = defineProps<{
+  description?: string;
+  icon?: string;
+  /**
+   * 列表面板，需与视图内部 WorkflowTaskView 的 panel 一致：
+   * 决定可用筛选项（「我的申请」分页接口不支持时间范围）。
+   * 未指定时按不含时间范围的保守口径处理。
+   */
+  panel?: WorkflowTaskPanel;
+  title?: string;
+  view: Component;
+}>();
 
 const router = useRouter();
 const { hasAccess } = useWorkflowContext();
+const pageTitle = computed(
+  () => props.title || $t('pages.home.extra.workflow.task.defaultTitle'),
+);
 const businessForms = createBusinessFormRegistry<Component>({
   '/workflow/leave': LeaveDescription,
   '/workflow/leave/start': LeaveDescription,
@@ -49,8 +50,16 @@ const businessForms = createBusinessFormRegistry<Component>({
  */
 const fields = computed<SearchField[]>(() => {
   const baseFields: SearchField[] = [
-    { label: '当前节点', name: 'nodeName', placeholder: '请输入节点名称' },
-    { label: '流程编码', name: 'flowCode', placeholder: '请输入流程编码' },
+    {
+      label: $t('pages.home.extra.workflow.field.nodeName'),
+      name: 'nodeName',
+      placeholder: $t('pages.home.extra.workflow.field.nodeNamePlaceholder'),
+    },
+    {
+      label: $t('pages.home.extra.workflow.field.flowCode'),
+      name: 'flowCode',
+      placeholder: $t('pages.home.extra.workflow.field.flowCodePlaceholder'),
+    },
   ];
   if (props.panel === 'instances') {
     return baseFields;
@@ -58,7 +67,7 @@ const fields = computed<SearchField[]>(() => {
   return [
     ...baseFields,
     {
-      label: '提交时间',
+      label: $t('pages.home.extra.workflow.field.submitTime'),
       name: 'submitTime',
       transform: 'dayRange',
       type: 'dateRange',
@@ -85,7 +94,7 @@ async function handleOpenBusiness(target: BusinessFormTarget) {
   } catch (cause) {
     console.error(cause);
   }
-  message.error('业务表单页面不存在或打开失败，请联系管理员。');
+  message.error($t('pages.home.extra.workflow.task.openBusinessFormFailed'));
 }
 
 function handleSubmit(
@@ -109,7 +118,7 @@ function handleSubmit(
   <Page
     :description="description"
     :icon="icon"
-    :title="title"
+    :title="pageTitle"
     auto-content-height
     content-class="flex min-h-0 flex-col gap-3"
   >

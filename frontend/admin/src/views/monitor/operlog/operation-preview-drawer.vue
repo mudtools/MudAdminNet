@@ -11,6 +11,7 @@ import {
   renderJsonPreview,
 } from '@/utils/render';
 import { DictEnum, formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { useClipboard } from '@vueuse/core';
 import { Descriptions, Tag } from 'antdv-next';
 
@@ -20,6 +21,10 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     currentLog.value = null;
   },
 });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const currentLog = shallowRef<null | OperationLog>(null);
 function handleOpenChange(open: boolean) {
@@ -33,7 +38,7 @@ function handleOpenChange(open: boolean) {
 const { copy } = useClipboard({ legacy: true });
 async function handleCopyTraceId(traceId: string) {
   await copy(traceId);
-  window.message.success('追踪 ID 已复制');
+  window.message.success(t('pages.monitor.operlog.traceCopied'));
 }
 
 const actionInfo = computed(() => {
@@ -41,7 +46,12 @@ const actionInfo = computed(() => {
     return '-';
   }
   const data = currentLog.value;
-  return `账号: ${data.operName} / ${data.deptName} / ${data.operIp} / ${data.operLocation}`;
+  return t('pages.monitor.operlog.account', {
+    deptName: data.deptName ?? '',
+    operIp: data.operIp ?? '',
+    operLocation: data.operLocation ?? '',
+    operName: data.operName ?? '',
+  });
 });
 
 const items = computed<DescriptionsProps['items']>(() => {
@@ -52,15 +62,15 @@ const items = computed<DescriptionsProps['items']>(() => {
   const traceId = data.traceId;
   return [
     {
-      label: '日志编号',
+      label: t('pages.monitor.operlog.logId'),
       content: data.operId,
     },
     {
-      label: '操作结果',
+      label: t('pages.monitor.operlog.result'),
       content: renderDict(data.status, DictEnum.SYS_COMMON_STATUS),
     },
     {
-      label: '操作模块',
+      label: t('pages.monitor.operlog.module'),
       content: (
         <div class="flex items-center gap-2">
           <Tag>{data.title}</Tag>
@@ -70,7 +80,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       ),
     },
     {
-      label: '操作对象',
+      label: t('pages.monitor.operlog.target'),
       content: data.targetType
         ? data.targetId
           ? `${data.targetType}:${data.targetId}`
@@ -78,11 +88,11 @@ const items = computed<DescriptionsProps['items']>(() => {
         : (data.targetId ?? '-'),
     },
     {
-      label: '操作信息',
+      label: t('pages.monitor.operlog.info'),
       content: actionInfo.value,
     },
     {
-      label: '请求信息',
+      label: t('pages.monitor.operlog.request'),
       content: (
         <div class="flex items-center gap-2">
           {renderHttpMethodTag(data.requestMethod)}
@@ -91,12 +101,12 @@ const items = computed<DescriptionsProps['items']>(() => {
       ),
     },
     {
-      label: '追踪 ID',
+      label: t('pages.monitor.operlog.traceId'),
       content: traceId ? (
         <div class="flex items-center gap-2">
           <span class="font-mono text-xs">{traceId}</span>
           <a class="text-xs" onClick={() => handleCopyTraceId(traceId)}>
-            复制
+            {t('pages.monitor.operlog.copy')}
           </a>
         </div>
       ) : (
@@ -105,7 +115,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     data.errorMsg
       ? {
-          label: '异常信息',
+          label: t('pages.monitor.operlog.errorMsg'),
           content: (
             <div class="max-h-[300px] overflow-auto font-semibold text-red-600">
               {data.errorMsg}
@@ -114,11 +124,11 @@ const items = computed<DescriptionsProps['items']>(() => {
         }
       : undefined,
     {
-      label: '方法',
+      label: t('pages.monitor.operlog.method'),
       content: data.method,
     },
     {
-      label: '请求参数',
+      label: t('pages.monitor.operlog.requestParam'),
       content: (
         <div class="max-h-[300px] overflow-y-auto">
           {renderJsonPreview(data.operParam)}
@@ -127,7 +137,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     data.jsonResult
       ? {
-          label: '响应参数',
+          label: t('pages.monitor.operlog.responseParam'),
           content: (
             <div class="max-h-[300px] overflow-y-auto">
               {renderJsonPreview(data.jsonResult)}
@@ -136,11 +146,11 @@ const items = computed<DescriptionsProps['items']>(() => {
         }
       : undefined,
     {
-      label: '请求耗时',
+      label: t('pages.monitor.operlog.requestCost'),
       content: `${data.costTime} ms`,
     },
     {
-      label: '操作时间',
+      label: t('pages.monitor.operlog.operTime'),
       content: formatDateTime(data.operTime) || '-',
     },
   ].filter(Boolean) as DescriptionsProps['items'];
@@ -148,7 +158,11 @@ const items = computed<DescriptionsProps['items']>(() => {
 </script>
 
 <template>
-  <BasicDrawer :footer="false" :size="600" title="查看日志">
+  <BasicDrawer
+    :footer="false"
+    :size="600"
+    :title="t('pages.monitor.operlog.viewTitle')"
+  >
     <Descriptions
       :classes="{ label: 'min-w-[120px]' }"
       :column="1"

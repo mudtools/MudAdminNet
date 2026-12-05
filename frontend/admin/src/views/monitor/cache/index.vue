@@ -55,7 +55,7 @@ async function loadInfo() {
         <template #title>
           <div class="flex items-center justify-start gap-[6px]">
             <span class="icon-[skill-icons--redis-light] size-[16px]"></span>
-            <span>redis信息</span>
+            <span>{{ $t('pages.monitor.cache.redisInfo') }}</span>
           </div>
         </template>
         <template #extra>
@@ -74,7 +74,7 @@ async function loadInfo() {
             <span
               class="icon-[flat-color-icons--command-line] size-[16px]"
             ></span>
-            <span>命令统计</span>
+            <span>{{ $t('pages.monitor.cache.commandStats') }}</span>
           </div>
         </template>
         <CommandChart
@@ -87,7 +87,7 @@ async function loadInfo() {
         <template #title>
           <div class="flex items-center justify-start gap-[6px]">
             <span class="icon-[la--memory] size-[16px]"></span>
-            <span>内存占用</span>
+            <span>{{ $t('pages.monitor.cache.memoryUsage') }}</span>
           </div>
         </template>
         <MemoryChart v-if="chartData.memory !== '0'" :data="chartData.memory" />

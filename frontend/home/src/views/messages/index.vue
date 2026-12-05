@@ -12,6 +12,7 @@ import {
 } from '@/api/system/message';
 import { CheckOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DescriptionsCard, Page } from '@mud/ui/business';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Badge,
@@ -27,21 +28,24 @@ import {
 } from 'antdv-next';
 import dayjs from 'dayjs';
 
-import { MESSAGE_LINK_UNAVAILABLE_TEXT, resolveMessageLink } from './deep-link';
+import { resolveMessageLink } from './deep-link';
 
 defineOptions({ name: 'MessageCenter' });
 
 const PAGE_SIZE = 20;
-const categoryLabels: Record<MessageCategory, string> = {
-  notice: '公告',
-  system: '系统通知',
-  workflow: '工作流消息',
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
 };
-const categoryTabs: TabsProps['items'] = [
-  { key: 'notice', label: categoryLabels.notice },
-  { key: 'system', label: categoryLabels.system },
-  { key: 'workflow', label: categoryLabels.workflow },
-];
+const categoryLabels = computed<Record<MessageCategory, string>>(() => ({
+  notice: t('pages.home.messages.categories.notice'),
+  system: t('pages.home.messages.categories.system'),
+  workflow: t('pages.home.messages.categories.workflow'),
+}));
+const categoryTabs = computed<TabsProps['items']>(() => [
+  { key: 'notice', label: categoryLabels.value.notice },
+  { key: 'system', label: categoryLabels.value.system },
+  { key: 'workflow', label: categoryLabels.value.workflow },
+]);
 
 const router = useRouter();
 const activeCategory = ref<MessageCategory>('notice');
@@ -69,6 +73,13 @@ const selectedUnreadIds = computed(() =>
   selectableUnreadMessages.value
     .map((item) => item.messageId)
     .filter((id) => selectedIds.value.includes(id)),
+);
+const batchReadLabel = computed(() =>
+  selectedUnreadIds.value.length > 0
+    ? t('pages.home.messages.batchReadWithCount', {
+        count: selectedUnreadIds.value.length,
+      })
+    : t('pages.home.messages.batchRead'),
 );
 const allUnreadSelected = computed({
   get: () =>
@@ -107,28 +118,39 @@ const messageDetails = computed<DescriptionsItemType[]>(() => {
     {
       content: categoryName(current.category),
       key: 'category',
-      label: '分类',
+      label: t('pages.home.messages.detail.labels.category'),
     },
-    { content: current.source || '-', key: 'source', label: '来源' },
-    { content: current.type || '-', key: 'type', label: '类型' },
+    {
+      content: current.source || '-',
+      key: 'source',
+      label: t('pages.home.messages.detail.labels.source'),
+    },
+    {
+      content: current.type || '-',
+      key: 'type',
+      label: t('pages.home.messages.detail.labels.type'),
+    },
     {
       content: formatTime(current.createTime),
       key: 'createTime',
-      label: '发送时间',
+      label: t('pages.home.messages.detail.labels.createTime'),
     },
     {
       content: h(
         Tag,
         { color: current.isRead ? 'default' : 'processing' },
-        () => (current.isRead ? '已读' : '未读'),
+        () =>
+          current.isRead
+            ? t('pages.home.messages.status.read')
+            : t('pages.home.messages.status.unread'),
       ),
       key: 'status',
-      label: '状态',
+      label: t('pages.common.status'),
     },
     {
       content: formatTime(current.readAt),
       key: 'readAt',
-      label: '阅读时间',
+      label: t('pages.home.messages.detail.labels.readAt'),
     },
   ];
 });
@@ -146,7 +168,10 @@ function formatTime(value?: Date | null | string) {
 }
 
 function categoryName(category: MessageCategory | null) {
-  return category ? (categoryLabels[category] ?? category) : '未分类';
+  return category
+    ? (categoryLabels.value[category] ??
+        t('pages.home.messages.categories.unknown'))
+    : t('pages.home.messages.categories.unknown');
 }
 
 function isPending(messageId: string) {
@@ -186,7 +211,7 @@ async function loadMessages() {
       return;
     }
     console.error(cause);
-    loadError.value = '消息加载失败，请稍后重试。';
+    loadError.value = t('pages.home.messages.errors.load');
   } finally {
     if (sequence === loadSequence) {
       loading.value = false;
@@ -279,7 +304,7 @@ async function markMessageRead(item: SysMessageVo) {
     await loadMessages();
   } catch (cause) {
     console.error(cause);
-    message.error('标记已读失败，请稍后重试。');
+    message.error(t('pages.home.messages.errors.markRead'));
   } finally {
     pendingReadIds.value = pendingReadIds.value.filter(
       (id) => id !== item.messageId,
@@ -311,7 +336,7 @@ async function batchMarkSelected() {
     await loadMessages();
   } catch (cause) {
     console.error(cause);
-    message.error('批量标记已读失败，请稍后重试。');
+    message.error(t('pages.home.messages.errors.batchMarkRead'));
   } finally {
     batchMarking.value = false;
   }
@@ -327,7 +352,7 @@ async function openDeepLink() {
     selectedMessage.value = null;
   } catch (cause) {
     console.error(cause);
-    message.error('相关页面打开失败，请稍后重试。');
+    message.error(t('pages.home.messages.errors.openLink'));
   }
 }
 
@@ -338,14 +363,16 @@ onMounted(loadMessages);
   <Page
     auto-content-height
     content-class="flex min-h-0 flex-col gap-3"
-    description="查看最近 30 天的公告、系统通知与工作流消息"
+    :description="$t('pages.home.messages.description')"
     icon="icon-[lucide--inbox]"
-    title="消息中心"
+    :title="$t('pages.home.messages.title')"
   >
     <template #extra>
       <div class="flex items-center gap-4">
         <Badge :count="currentUnreadCount" :overflow-count="99" show-zero>
-          <span class="text-muted-foreground">未读消息</span>
+          <span class="text-muted-foreground">
+            {{ $t('pages.home.messages.unreadBadge') }}
+          </span>
         </Badge>
         <Button
           :disabled="writesPending"
@@ -353,7 +380,7 @@ onMounted(loadMessages);
           @click="loadMessages"
         >
           <template #icon><ReloadOutlined /></template>
-          刷新
+          {{ $t('pages.common.refresh') }}
         </Button>
       </div>
     </template>
@@ -367,7 +394,7 @@ onMounted(loadMessages);
     />
 
     <section
-      aria-label="消息列表"
+      :aria-label="$t('pages.home.messages.listAriaLabel')"
       class="border-border bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border"
     >
       <Tabs
@@ -387,7 +414,7 @@ onMounted(loadMessages);
           "
           :indeterminate="partiallySelected"
         >
-          全选本页未读
+          {{ $t('pages.home.messages.selectAll') }}
         </Checkbox>
         <Button
           :disabled="selectedUnreadIds.length === 0"
@@ -395,11 +422,7 @@ onMounted(loadMessages);
           @click="batchMarkSelected"
         >
           <template #icon><CheckOutlined /></template>
-          批量已读{{
-            selectedUnreadIds.length > 0
-              ? `（${selectedUnreadIds.length}）`
-              : ''
-          }}
+          {{ batchReadLabel }}
         </Button>
       </div>
 
@@ -415,7 +438,11 @@ onMounted(loadMessages);
           class="flex min-h-full items-center justify-center py-12"
         >
           <Empty
-            :description="`暂无${categoryLabels[activeCategory]}`"
+            :description="
+              $t('pages.home.messages.emptyByCategory', {
+                category: categoryLabels[activeCategory],
+              })
+            "
             :image="Empty.PRESENTED_IMAGE_SIMPLE"
           />
         </div>
@@ -446,14 +473,23 @@ onMounted(loadMessages);
                         : 'text-foreground font-semibold'
                     "
                   >
-                    {{ item.title || '无标题消息' }}
+                    {{
+                      item.title || $t('pages.home.messages.item.titleFallback')
+                    }}
                   </h2>
                   <Tag :color="item.isRead ? 'default' : 'processing'">
-                    {{ item.isRead ? '已读' : '未读' }}
+                    {{
+                      item.isRead
+                        ? $t('pages.home.messages.status.read')
+                        : $t('pages.home.messages.status.unread')
+                    }}
                   </Tag>
                 </div>
                 <p class="text-muted-foreground mt-2 text-sm break-words">
-                  {{ item.message || '暂无摘要' }}
+                  {{
+                    item.message ||
+                    $t('pages.home.messages.item.summaryFallback')
+                  }}
                 </p>
               </div>
               <time
@@ -471,7 +507,7 @@ onMounted(loadMessages);
               </span>
               <div class="flex items-center gap-2">
                 <Button size="small" @click="openMessage(item)">
-                  查看详情
+                  {{ $t('pages.home.messages.item.viewDetail') }}
                 </Button>
                 <Button
                   v-if="!item.isRead"
@@ -480,7 +516,7 @@ onMounted(loadMessages);
                   size="small"
                   @click="markMessageRead(item)"
                 >
-                  标记已读
+                  {{ $t('pages.home.messages.item.markRead') }}
                 </Button>
               </div>
             </div>
@@ -505,7 +541,9 @@ onMounted(loadMessages);
 
     <Drawer
       :open="selectedMessage !== null"
-      :title="selectedMessage?.title || '消息详情'"
+      :title="
+        selectedMessage?.title || $t('pages.home.messages.detail.titleFallback')
+      "
       size="min(640px, 100vw)"
       @close="selectedMessage = null"
     >
@@ -515,25 +553,27 @@ onMounted(loadMessages);
           :column="1"
           :items="messageDetails"
           size="small"
-          title="消息信息"
+          :title="$t('pages.home.messages.detail.infoTitle')"
         />
 
         <section>
-          <h3 class="m-0 mb-2 text-base font-semibold">消息内容</h3>
+          <h3 class="m-0 mb-2 text-base font-semibold">
+            {{ $t('pages.home.messages.detail.contentTitle') }}
+          </h3>
           <div
             class="bg-muted text-foreground rounded-lg p-4 leading-6 break-words whitespace-pre-wrap"
           >
             {{
               selectedMessage.content ||
               selectedMessage.message ||
-              '暂无详细内容'
+              $t('pages.home.messages.detail.contentFallback')
             }}
           </div>
         </section>
 
         <Alert
           v-if="!deepLink"
-          :message="MESSAGE_LINK_UNAVAILABLE_TEXT"
+          :message="$t('pages.home.messages.linkUnavailable')"
           show-icon
           type="warning"
         />
@@ -541,17 +581,19 @@ onMounted(loadMessages);
 
       <template #footer>
         <div class="flex justify-end gap-2">
-          <Button @click="selectedMessage = null">关闭</Button>
+          <Button @click="selectedMessage = null">
+            {{ $t('pages.home.messages.detail.close') }}
+          </Button>
           <Button
             v-if="selectedMessage && !selectedMessage.isRead"
             :loading="isPending(selectedMessage.messageId)"
             type="primary"
             @click="markMessageRead(selectedMessage)"
           >
-            标记已读
+            {{ $t('pages.home.messages.item.markRead') }}
           </Button>
           <Button v-if="deepLink" type="primary" @click="openDeepLink">
-            打开相关页面
+            {{ $t('pages.home.messages.detail.openLink') }}
           </Button>
         </div>
       </template>

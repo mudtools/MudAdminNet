@@ -1,0 +1,22 @@
+{
+  "documentId": "Document ID",
+  "userId": "Operator ID",
+  "action": "Action",
+  "timeRange": "Time Range",
+  "exactMatch": "Exact match",
+  "allActions": "All Actions",
+  "noPermission": "You do not have permission to view document access logs",
+  "total": "{total} total",
+  "accessTime": "Access Time",
+  "document": "Document",
+  "operator": "Operator",
+  "ip": "IP",
+  "userAgent": "User-Agent",
+  "actionPreview": "Preview",
+  "actionDownload": "Download",
+  "actionSharePreview": "Share Preview",
+  "actionShareDownload": "Share Download",
+  "loadFailed": "Failed to load access logs",
+  "exportFailed": "Failed to export access logs",
+  "exportFileName": "document-access-logs.xlsx"
+}

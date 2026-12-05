@@ -7,6 +7,7 @@ import { documentPolicy, documentShareCreate } from '@/api/document';
 import { useVbenModal } from '@/components';
 import { buildShareUrl, errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   Form,
@@ -25,6 +26,10 @@ interface CreatedShare {
   url: string;
 }
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const documents = ref<DocumentItem[]>([]);
 const maxExpireDays = ref(365);
 const createdShares = ref<CreatedShare[]>([]);
@@ -42,8 +47,10 @@ const formData = ref<{
 
 const title = computed(() =>
   documents.value.length > 1
-    ? `批量分享 ${documents.value.length} 个文档`
-    : '创建分享',
+    ? t('pages.document.list.batchShareTitle', {
+        count: documents.value.length,
+      })
+    : t('pages.document.list.shareTitle'),
 );
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -80,9 +87,11 @@ async function loadPolicy() {
 async function copyLink(url: string) {
   try {
     await navigator.clipboard.writeText(url);
-    message.success('链接已复制');
+    message.success(t('pages.document.list.linkCopied'));
   } catch (caught) {
-    message.error(errorMessage(caught, '复制链接失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.copyLinkFailed')),
+    );
   }
 }
 
@@ -95,7 +104,11 @@ async function handleConfirm() {
     return;
   }
   if (formData.value.expireDays > maxExpireDays.value) {
-    message.error(`有效期不能超过 ${maxExpireDays.value} 天`);
+    message.error(
+      t('pages.document.list.expireDaysExceeded', {
+        days: maxExpireDays.value,
+      }),
+    );
     return;
   }
   modalApi.lock(true);
@@ -127,25 +140,34 @@ async function handleConfirm() {
         });
       } else {
         failures.value.push(
-          `${documents.value[index]?.name ?? '文档'}：${errorMessage(item.reason, '创建失败')}`,
+          `${documents.value[index]?.name ?? t('pages.document.list.documentFallback')}：${errorMessage(item.reason, t('pages.document.list.createFailed'))}`,
         );
       }
     });
     completed.value = true;
     if (createdShares.value.length === 0) {
-      message.error('分享创建失败');
+      message.error(t('pages.document.list.shareCreateFailed'));
       await modalApi.close();
       return;
     }
     if (failures.value.length === 0) {
-      message.success(`已创建 ${createdShares.value.length} 个分享`);
+      message.success(
+        t('pages.document.list.shareCreated', {
+          count: createdShares.value.length,
+        }),
+      );
     } else {
       message.warning(
-        `成功 ${createdShares.value.length} 个，失败 ${failures.value.length} 个`,
+        t('pages.document.list.partialSuccess', {
+          failed: failures.value.length,
+          success: createdShares.value.length,
+        }),
       );
     }
   } catch (caught) {
-    message.error(errorMessage(caught, '创建分享失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.shareCreateError')),
+    );
   } finally {
     modalApi.lock(false);
   }
@@ -156,7 +178,7 @@ async function handleConfirm() {
   <BasicModal :title="title">
     <div v-if="completed" class="flex flex-col gap-3">
       <div class="text-muted-foreground text-xs">
-        分享已创建，可立即复制链接；关闭弹窗后也可在「分享管理」中查看。
+        {{ $t('pages.document.list.shareCreatedHint') }}
       </div>
       <div
         v-for="item in createdShares"
@@ -167,7 +189,7 @@ async function handleConfirm() {
           {{ item.name }}：{{ item.url }}
         </span>
         <Button size="small" type="link" @click="copyLink(item.url)">
-          复制
+          {{ $t('pages.document.list.copy') }}
         </Button>
       </div>
       <div v-if="failures.length" class="text-xs text-red-500">
@@ -176,9 +198,9 @@ async function handleConfirm() {
     </div>
     <Form v-else :label-col="FORM_LABEL_COL" :model="formData">
       <div class="text-muted-foreground mb-3 text-xs">
-        分享链接仅包含高熵分享码；提取码通过 POST Body 提交，不进入 URL。
+        {{ $t('pages.document.list.shareCodeHint') }}
       </div>
-      <FormItem label="有效期（天）" name="expireDays">
+      <FormItem :label="$t('pages.document.list.expireDays')" name="expireDays">
         <InputNumber
           v-model:value="formData.expireDays"
           class="w-full"
@@ -186,20 +208,20 @@ async function handleConfirm() {
           :min="1"
         />
       </FormItem>
-      <FormItem label="最大访问次数" name="maxVisit">
+      <FormItem :label="$t('pages.document.list.maxVisit')" name="maxVisit">
         <InputNumber
           v-model:value="formData.maxVisit"
           class="w-full"
           :min="1"
-          placeholder="不限制"
+          :placeholder="$t('pages.document.list.noLimit')"
         />
       </FormItem>
-      <FormItem label="提取码" name="password">
+      <FormItem :label="$t('pages.document.list.accessCode')" name="password">
         <Input
           v-model:value="formData.password"
           allow-clear
           :maxlength="50"
-          placeholder="留空表示无需提取码"
+          :placeholder="$t('pages.document.list.accessCodePlaceholder')"
         />
       </FormItem>
     </Form>

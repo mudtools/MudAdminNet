@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue';
 import { getHisListByKey } from '@/api/workflow/definition';
 import { CheckOutlined, DownOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Popover, Tag, Tooltip } from 'antdv-next';
 
 defineOptions({ name: 'VersionSelect' });
@@ -25,6 +26,10 @@ const emit = defineEmits<{
   select: [id: string];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const versions = ref<ProcessDefinition[]>([]);
 const loading = ref(false);
 const open = ref(false);
@@ -42,7 +47,9 @@ function versionLabel(item: ProcessDefinition): string {
 }
 
 function statusLabel(item: ProcessDefinition): string {
-  return item.isPublish === 1 ? '已发布' : '未发布';
+  return item.isPublish === 1
+    ? t('pages.workflow.mimic.status.published')
+    : t('pages.workflow.mimic.status.unpublished');
 }
 
 async function loadVersions() {
@@ -86,7 +93,11 @@ function handleCompare(item: ProcessDefinition) {
 </script>
 
 <template>
-  <Tooltip :title="disabled ? '请先填写流程编码' : undefined">
+  <Tooltip
+    :title="
+      disabled ? $t('pages.workflow.mimic.versionSelect.noCode') : undefined
+    "
+  >
     <Popover
       :disabled="disabled"
       :open="open"
@@ -95,16 +106,16 @@ function handleCompare(item: ProcessDefinition) {
       @open-change="(value: boolean) => (open = value)"
     >
       <Button size="small" :disabled="disabled">
-        版本
+        {{ $t('pages.workflow.mimic.versionSelect.button') }}
         <template #icon><DownOutlined class="text-xs" /></template>
       </Button>
       <template #content>
         <div class="flex w-[280px] flex-col gap-1">
           <span class="text-muted-foreground px-1 text-xs">
-            历史版本（只读查看）
+            {{ $t('pages.workflow.mimic.versionSelect.history') }}
           </span>
           <div v-if="loading" class="text-muted-foreground px-1 py-2 text-xs">
-            加载中…
+            {{ $t('pages.workflow.mimic.versionSelect.loading') }}
           </div>
           <template v-else-if="versions.length > 0">
             <button
@@ -138,7 +149,7 @@ function handleCompare(item: ProcessDefinition) {
                 @click.stop="handleCopy(item)"
                 @keydown.enter.stop="handleCopy(item)"
               >
-                以此版本新建
+                {{ $t('pages.workflow.mimic.versionSelect.createFrom') }}
               </span>
               <span
                 v-if="!isCurrent(item)"
@@ -148,12 +159,12 @@ function handleCompare(item: ProcessDefinition) {
                 @click.stop="handleCompare(item)"
                 @keydown.enter.stop="handleCompare(item)"
               >
-                对比
+                {{ $t('pages.workflow.mimic.versionSelect.compare') }}
               </span>
             </button>
           </template>
           <span v-else class="text-muted-foreground px-1 py-2 text-xs">
-            暂无历史版本
+            {{ $t('pages.workflow.mimic.versionSelect.empty') }}
           </span>
         </div>
       </template>

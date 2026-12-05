@@ -8,6 +8,7 @@ import type {
 
 import { computed } from 'vue';
 
+import { useI18n } from '@mud/ui/locales';
 import { branchTypeLabel } from '@mud/workflow/core';
 
 defineOptions({ name: 'FlowOutline' });
@@ -19,6 +20,10 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ select: [selection: Selection] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 type OutlineKind = 'applicant' | 'approval' | 'branch' | 'condition' | 'end';
 
@@ -63,7 +68,11 @@ const rows = computed<OutlineRow[]>(() => {
   const list: OutlineRow[] = [
     {
       key: 'applicant',
-      label: `发起人 · ${props.document.applicant.name || '发起人'}`,
+      label: t('pages.workflow.mimic.flowOutline.applicant', {
+        name:
+          props.document.applicant.name ||
+          t('pages.workflow.mimic.flowOutline.unnamedApplicant'),
+      }),
       depth: 0,
       kind: 'applicant',
       selection: { type: 'applicant' },
@@ -73,7 +82,7 @@ const rows = computed<OutlineRow[]>(() => {
   walk(props.document.steps, 0, list);
   list.push({
     key: 'end',
-    label: '流程结束',
+    label: t('pages.workflow.mimic.flowOutline.end'),
     depth: 0,
     kind: 'end',
     error: false,
@@ -86,7 +95,8 @@ function walk(steps: FlowStep[], depth: number, list: OutlineRow[]) {
     if (step.kind === 'approval') {
       list.push({
         key: `step:${step.id}`,
-        label: step.name || '未命名审批节点',
+        label:
+          step.name || t('pages.workflow.mimic.flowOutline.unnamedApproval'),
         depth,
         kind: 'approval',
         selection: { type: 'step', id: step.id },
@@ -109,13 +119,19 @@ function walk(steps: FlowStep[], depth: number, list: OutlineRow[]) {
         key: `condition:${branch.id}`,
         label: step.decision
           ? isDefault
-            ? `else 规则（匹配顺序${index + 1}）`
-            : `规则${index + 1}（匹配顺序${index + 1}）`
+            ? t('pages.workflow.mimic.flowOutline.elseRule', {
+                index: index + 1,
+              })
+            : t('pages.workflow.mimic.flowOutline.rule', { index: index + 1 })
           : step.gateway === 'parallel'
-            ? `分支${index + 1}`
+            ? t('pages.workflow.mimic.flowOutline.branch', { index: index + 1 })
             : isDefault
-              ? `默认条件（优先级${index + 1}）`
-              : `条件${index + 1}（优先级${index + 1}）`,
+              ? t('pages.workflow.mimic.flowOutline.defaultCondition', {
+                  index: index + 1,
+                })
+              : t('pages.workflow.mimic.flowOutline.condition', {
+                  index: index + 1,
+                }),
         depth: depth + 1,
         kind: 'condition',
         selection: {
@@ -140,7 +156,7 @@ function handleSelect(row: OutlineRow) {
     class="bg-card border-border flex min-h-0 w-[200px] shrink-0 flex-col overflow-hidden border-r"
   >
     <div class="text-muted-foreground border-border border-b px-3 py-2 text-xs">
-      流程大纲
+      {{ $t('pages.workflow.mimic.flowOutline.title') }}
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto py-2">
       <button
@@ -158,7 +174,7 @@ function handleSelect(row: OutlineRow) {
         <span
           v-if="row.error"
           class="size-1.5 shrink-0 rounded-full bg-red-500"
-          aria-label="存在错误"
+          :aria-label="$t('pages.workflow.mimic.flowOutline.hasError')"
         />
         <span class="min-w-0 flex-1 truncate">{{ row.label }}</span>
       </button>

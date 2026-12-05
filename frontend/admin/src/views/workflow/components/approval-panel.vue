@@ -23,6 +23,7 @@ import { useAccess } from '@/components/access';
 import { renderDict } from '@/utils/render';
 import { CopyOutlined } from '@antdv-next/icons';
 import { cn, DictEnum, formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { useClipboard } from '@vueuse/core';
 import { Alert, Button, Card, Divider, Tabs } from 'antdv-next';
 
@@ -41,6 +42,10 @@ const props = defineProps<Props>();
  * 下面按钮点击后会触发的事件
  */
 defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 interface Props {
   /**
@@ -174,7 +179,9 @@ async function loadOnlineForm(task: WorkflowListItem, token: number) {
   } catch (error) {
     if (token === loadToken && props.task === task) {
       onlineFormError.value =
-        error instanceof Error ? error.message : '在线表单加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.components.common.onlineFormLoadFailed');
     }
   } finally {
     if (token === loadToken && props.task === task) {
@@ -248,7 +255,9 @@ async function handleLoadInfo(task: undefined | WorkflowListItem) {
   } catch (error) {
     if (token === loadToken) {
       loadError.value =
-        error instanceof Error ? error.message : '审批信息加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.components.approvalPanel.loadFailed');
     }
   } finally {
     clearTimeout(loadingTimer);
@@ -271,7 +280,9 @@ onBeforeUnmount(() => {
 const { copy } = useClipboard({ legacy: true });
 async function handleCopy(text: string) {
   await copy(text);
-  window.message.success('复制成功');
+  window.message.success(
+    t('pages.workflow.components.approvalPanel.copySuccess'),
+  );
 }
 
 const tabItems = computed<TabsProps['items']>(() => {
@@ -281,7 +292,7 @@ const tabItems = computed<TabsProps['items']>(() => {
   return [
     {
       key: '1',
-      label: '审批详情',
+      label: t('pages.workflow.components.approvalPanel.tabDetail'),
       content: h(ApprovalDetails, {
         currentFlowInfo: currentFlowInfo.value,
         task: props.task!,
@@ -295,7 +306,7 @@ const tabItems = computed<TabsProps['items']>(() => {
     {
       forceRender: false,
       key: '2',
-      label: '审批流程图',
+      label: t('pages.workflow.components.approvalPanel.tabChart'),
       content: h(FlowPreview, {
         businessId: props.task?.businessId ?? '',
         instanceId: currentFlowInfo.value.instanceId,
@@ -316,7 +327,13 @@ const tabItems = computed<TabsProps['items']>(() => {
     >
       <template #title>
         <div class="flex items-center gap-2">
-          <div>编号: {{ task.id }}</div>
+          <div>
+            {{
+              $t('pages.workflow.components.approvalPanel.number', {
+                id: task.id,
+              })
+            }}
+          </div>
           <CopyOutlined class="cursor-pointer" @click="handleCopy(task.id)" />
         </div>
       </template>
@@ -356,14 +373,28 @@ const tabItems = computed<TabsProps['items']>(() => {
             <div class="flex items-center opacity-50">
               <div class="flex items-center gap-1">
                 <span class="icon-[bxs--category-alt] size-[16px]"></span>
-                流程分类: {{ task.categoryName }}
+                {{
+                  $t(
+                    'pages.workflow.components.approvalPanel.flowCategoryLabel',
+                    {
+                      name: task.categoryName,
+                    },
+                  )
+                }}
               </div>
 
               <Divider type="vertical" />
 
               <div class="flex items-center gap-1">
                 <span class="icon-[mdi--clock-outline] size-[16px]"></span>
-                提交时间: {{ formatDateTime(task.createTime ?? undefined) }}
+                {{
+                  $t(
+                    'pages.workflow.components.approvalPanel.submitTimeLabel',
+                    {
+                      time: formatDateTime(task.createTime ?? undefined),
+                    },
+                  )
+                }}
               </div>
             </div>
           </div>
@@ -377,7 +408,9 @@ const tabItems = computed<TabsProps['items']>(() => {
           class="mb-4"
         >
           <template #action>
-            <Button size="small" @click="handleLoadInfo(task)">重试</Button>
+            <Button size="small" @click="handleLoadInfo(task)">
+              {{ $t('pages.workflow.components.common.retry') }}
+            </Button>
           </template>
         </Alert>
         <Tabs
@@ -402,7 +435,9 @@ const tabItems = computed<TabsProps['items']>(() => {
     </Card>
 
     <slot v-else name="empty">
-      <Fallback title="点击左侧选择" />
+      <Fallback
+        :title="$t('pages.workflow.components.approvalPanel.selectFromLeft')"
+      />
     </slot>
   </div>
 </template>

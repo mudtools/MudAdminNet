@@ -9,6 +9,7 @@ import {
   excludeCategorySubtree,
 } from '@/views/document/shared';
 import { IconifyIcon } from '@mud/ui/icons';
+import { useI18n } from '@mud/ui/locales';
 import { TreeSelect } from 'antdv-next';
 
 defineOptions({ name: 'DocumentCategorySelect' });
@@ -44,6 +45,10 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:value': [value: string | undefined] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 /** 「全部分类」固定图标；未配置图标的分类用文件夹兜底，保证下拉项左侧对齐 */
 const ALL_CATEGORY_ICON = 'mdi:folder-multiple-outline';
 const FALLBACK_CATEGORY_ICON = 'lucide:folder-open';
@@ -52,13 +57,23 @@ const treeData = computed<CategorySelectOption[]>(() => {
   const tree = excludeCategorySubtree(props.categories, props.excludeId);
   const options = categorySelectOptions(tree);
   return props.mode === 'filter'
-    ? [{ icon: ALL_CATEGORY_ICON, label: '全部分类', value: 'ALL' }, ...options]
+    ? [
+        {
+          icon: ALL_CATEGORY_ICON,
+          label: t('pages.document.components.allCategories'),
+          value: 'ALL',
+        },
+        ...options,
+      ]
     : options;
 });
 
 const resolvedPlaceholder = computed(
   () =>
-    props.placeholder || (props.mode === 'filter' ? '全部分类' : '请选择分类'),
+    props.placeholder ||
+    (props.mode === 'filter'
+      ? t('pages.document.components.allCategories')
+      : t('pages.document.components.selectCategory')),
 );
 </script>
 

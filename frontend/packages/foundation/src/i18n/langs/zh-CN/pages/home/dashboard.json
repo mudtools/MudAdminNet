@@ -1,0 +1,52 @@
+{
+  "title": "工作台",
+  "greeting": "您好，{name}",
+  "defaultUser": "用户",
+  "pageDescription": "{greeting}，这里汇总您的待办任务、最新公告与可用应用",
+  "errors": {
+    "apps": "应用目录加载失败，请稍后重试。",
+    "summary": "部分工作台摘要加载失败，请稍后刷新。",
+    "appEntry": "应用入口暂不可用，请联系管理员。",
+    "businessForm": "业务页面暂不可用，请联系管理员。",
+    "startForm": "发起页面暂不可用，请联系管理员。",
+    "pendingTasks": "待办页面暂不可用，请联系管理员。"
+  },
+  "stats": {
+    "pendingTitle": "我的待办",
+    "pendingDesc": "需要处理的流程任务",
+    "pendingAction": "查看待办",
+    "unreadTitle": "未读消息",
+    "unreadDesc": "站内信与业务通知",
+    "unreadAction": "消息中心",
+    "appsTitle": "可见应用",
+    "appsDesc": "仅显示已发布且在可见范围内的应用"
+  },
+  "startable": {
+    "title": "常用流程",
+    "all": "全部流程",
+    "empty": "暂无可发起的流程"
+  },
+  "pending": {
+    "title": "最近待办",
+    "all": "全部待办",
+    "empty": "暂无待办任务",
+    "taskFallback": "待办任务",
+    "nodeFallback": "流程节点"
+  },
+  "notices": {
+    "title": "最新公告",
+    "all": "全部消息",
+    "empty": "暂无公告",
+    "fallback": "站内公告",
+    "contentFallback": "打开消息中心查看详情",
+    "unread": "未读"
+  },
+  "apps": {
+    "title": "我的应用",
+    "refresh": "刷新应用",
+    "empty": "暂无可见应用",
+    "descriptionFallback": "暂无应用说明",
+    "enter": "进入应用",
+    "noMenu": "暂无可用菜单"
+  }
+}

@@ -13,7 +13,7 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '公告类型',
+    label: 'pages.system.notice.type',
     name: 'noticeType',
     type: 'select',
     dict: DictEnum.SYS_NOTICE_TYPE,

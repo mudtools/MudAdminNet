@@ -19,6 +19,7 @@ import {
   nodeExt,
 } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
+import { useI18n } from '@mud/ui/locales';
 import {
   buildFieldPermissionMap,
   FIELD_PERMISSION_EXT_CODE,
@@ -60,6 +61,10 @@ import FormPermissionPanel from './FormPermissionPanel.vue';
 defineOptions({ name: 'ApprovalNodePanel' });
 
 const emit = defineEmits<{ done: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const editor = useFlowEditor();
 const selection = editor.selection;
@@ -109,14 +114,20 @@ const defaultOnlineBinding = computed(() => {
   return binding?.kind === 'ONLINE' ? binding : null;
 });
 const formModeOptions = computed(() => [
-  { label: '跟随流程', value: 'follow' },
-  { label: '业务表单', value: 'business' },
   {
-    label: '在线表单（沿用流程默认精确版本）',
+    label: t('pages.workflow.mimic.approvalPanel.formFollow'),
+    value: 'follow',
+  },
+  {
+    label: t('pages.workflow.mimic.approvalPanel.formBusiness'),
+    value: 'business',
+  },
+  {
+    label: t('pages.workflow.mimic.approvalPanel.formOnline'),
     value: 'online',
     disabled: defaultOnlineBinding.value === null,
   },
-  { label: '无表单', value: 'none' },
+  { label: t('pages.workflow.mimic.approvalPanel.formNone'), value: 'none' },
 ]);
 const businessRoute = computed({
   get: () =>
@@ -259,10 +270,19 @@ const [SelectModal, selectModalApi] = useVbenModal({
 });
 
 const voteTypeOptions = [
-  { label: '通过率', value: 'ratio' },
-  { label: '固定通过人数', value: 'passCount' },
-  { label: '固定驳回人数', value: 'rejectCount' },
-  { label: '表达式', value: 'expression' },
+  { label: t('pages.workflow.mimic.approvalPanel.voteRatio'), value: 'ratio' },
+  {
+    label: t('pages.workflow.mimic.approvalPanel.votePassCount'),
+    value: 'passCount',
+  },
+  {
+    label: t('pages.workflow.mimic.approvalPanel.voteRejectCount'),
+    value: 'rejectCount',
+  },
+  {
+    label: t('pages.workflow.mimic.approvalPanel.voteExpression'),
+    value: 'expression',
+  },
 ];
 
 const flags = computed(() => step.value?.permissionFlag ?? []);
@@ -316,9 +336,13 @@ const timeoutActionError = computed(() => {
   const raw = ext.value.timeoutAction;
   const text = String((Array.isArray(raw) ? raw[0] : raw) ?? 'autoPass').trim();
   if (text.startsWith('transferTo:')) {
-    return text.slice('transferTo:'.length).trim() ? '' : '转办目标不能为空';
+    return text.slice('transferTo:'.length).trim()
+      ? ''
+      : t('pages.workflow.mimic.approvalPanel.timeoutTransferUnset');
   }
-  return timeoutAction.value ? '' : '超时处理策略非法';
+  return timeoutAction.value
+    ? ''
+    : t('pages.workflow.mimic.approvalPanel.timeoutActionInvalid');
 });
 const timeoutTransferTo = computed({
   get: () => {
@@ -344,9 +368,18 @@ const remindValues = computed<string[]>({
   },
 });
 const timeoutActionOptions = [
-  { label: '自动通过', value: 'autoPass' },
-  { label: '转办给指定办理人', value: 'transferTo' },
-  { label: '挂起流程', value: 'suspend' },
+  {
+    label: t('pages.workflow.mimic.approvalPanel.timeoutActionAutoPass'),
+    value: 'autoPass',
+  },
+  {
+    label: t('pages.workflow.mimic.approvalPanel.timeoutActionTransferTo'),
+    value: 'transferTo',
+  },
+  {
+    label: t('pages.workflow.mimic.approvalPanel.timeoutActionSuspend'),
+    value: 'suspend',
+  },
 ];
 const remindOptions = ['PT30M', 'PT1H', 'PT2H', 'PT1D'].map((value) => ({
   label: value,
@@ -366,12 +399,16 @@ function changeTimeoutAction(value: unknown) {
 
 function timeoutActionDescription(): string {
   if (timeoutAction.value === 'suspend') {
-    return '系统将挂起流程，并通知办理人与发起人进行人工处理';
+    return t('pages.workflow.mimic.approvalPanel.timeoutSuspendDesc');
   }
   if (timeoutAction.value === 'transferTo') {
-    return `系统将任务转办给「${timeoutTransferTo.value || '未指定办理人'}」后继续流转`;
+    return t('pages.workflow.mimic.approvalPanel.timeoutTransferDesc', {
+      name:
+        timeoutTransferTo.value ||
+        t('pages.workflow.mimic.approvalPanel.timeoutTransferUnset'),
+    });
   }
-  return '系统将自动通过该节点并沿审批通过继续流转';
+  return t('pages.workflow.mimic.approvalPanel.timeoutAutoPassDesc');
 }
 
 /** 允许发起人自审：组织类审批人默认剔除发起人本人（ext.AllowSelfApprove） */
@@ -474,11 +511,10 @@ function handleCodeBlur() {
     return;
   }
   Modal.confirm({
-    title: '修改节点编码',
-    content:
-      '节点编码用于事件与跳转关联；修改后已配置的事件可能不再匹配。确认修改？',
-    okText: '修改',
-    cancelText: '取消',
+    title: t('pages.workflow.mimic.approvalPanel.codeTitle'),
+    content: t('pages.workflow.mimic.approvalPanel.codeContent'),
+    okText: t('pages.workflow.mimic.approvalPanel.modify'),
+    cancelText: t('pages.common.cancel'),
     onOk: () => editor.renameCode(current, value),
     onCancel: () => {
       codeDraft.value = current;
@@ -489,11 +525,14 @@ function handleCodeBlur() {
 function handleRemove() {
   if (!step.value) return;
   Modal.confirm({
-    title: '删除审批节点',
-    content: `确认删除「${step.value.name || '未命名节点'}」？删除后可通过撤销恢复。`,
-    okText: '删除',
+    title: t('pages.workflow.mimic.approvalPanel.deleteTitle'),
+    content: t('pages.workflow.mimic.approvalPanel.deleteContent', {
+      name:
+        step.value.name || t('pages.workflow.mimic.approvalPanel.unnamedNode'),
+    }),
+    okText: t('pages.common.delete'),
     okType: 'danger',
-    cancelText: '取消',
+    cancelText: t('pages.common.cancel'),
     onOk: () => editor.remove(step.value!.id),
   });
 }
@@ -512,19 +551,21 @@ function handleApprovalType(value: 'manual' | 'timeout') {
   if (value === 'manual') {
     if (!ext.value.timeout) return;
     Modal.confirm({
-      title: '关闭超时处理',
-      content: '关闭后该节点需人工办理，确认关闭？',
-      okText: '关闭',
-      cancelText: '取消',
+      title: t('pages.workflow.mimic.approvalPanel.closeTimeout'),
+      content: t('pages.workflow.mimic.approvalPanel.closeTimeoutContent'),
+      okText: t('pages.workflow.mimic.approvalPanel.close'),
+      cancelText: t('pages.common.cancel'),
       onOk: clearTimeoutConfig,
     });
     return;
   }
   Modal.confirm({
-    title: '开启超时处理',
-    content: `到达设定时长后，${timeoutActionDescription()}。确认开启？`,
-    okText: '确认开启',
-    cancelText: '取消',
+    title: t('pages.workflow.mimic.approvalPanel.openTimeout'),
+    content: t('pages.workflow.mimic.approvalPanel.openTimeoutContent', {
+      action: timeoutActionDescription(),
+    }),
+    okText: t('pages.workflow.mimic.approvalPanel.confirmOpen'),
+    cancelText: t('pages.common.cancel'),
     onOk: () => {
       if (!ext.value.timeout) ext.value.timeout = 'PT12H';
       if (!ext.value.timeoutAction) ext.value.timeoutAction = 'autoPass';
@@ -543,10 +584,13 @@ function handleTimeoutBlur() {
   if (value === lastTimeout) return;
   const previous = lastTimeout;
   Modal.confirm({
-    title: '调整超时处理',
-    content: `到达设定时长（${value}）后，${timeoutActionDescription()}。确认修改？`,
-    okText: '确认',
-    cancelText: '取消',
+    title: t('pages.workflow.mimic.approvalPanel.adjustTimeout'),
+    content: t('pages.workflow.mimic.approvalPanel.adjustTimeoutContent', {
+      value,
+      action: timeoutActionDescription(),
+    }),
+    okText: t('pages.workflow.mimic.approvalPanel.confirm'),
+    cancelText: t('pages.common.cancel'),
     onOk: () => {
       lastTimeout = value;
     },
@@ -696,7 +740,7 @@ function collectPreceding(
 ): { label: string; value: string }[] {
   const applicant = editor.document.value.applicant;
   const applicantOption = {
-    label: applicant.name || '发起人',
+    label: applicant.name || t('pages.workflow.mimic.approvalPanel.applicant'),
     value: applicant.id,
   };
   if (!targetId) return [applicantOption];
@@ -735,10 +779,14 @@ function collectPreceding(
         class="!font-medium"
         :disabled="editor.disabled"
         :status="nameError ? 'error' : undefined"
-        placeholder="节点名称"
+        :placeholder="$t('pages.workflow.mimic.approvalPanel.nodeName')"
       />
       <Tag v-if="errorCount > 0" color="red" class="!m-0 shrink-0">
-        {{ errorCount }} 个问题
+        {{
+          $t('pages.workflow.mimic.approvalPanel.issueCount', {
+            count: errorCount,
+          })
+        }}
       </Tag>
     </div>
     <span v-if="nameError" class="text-xs text-red-500">{{ nameError }}</span>
@@ -748,18 +796,29 @@ function collectPreceding(
       size="small"
       class="mt-2 min-h-0 flex-1 overflow-y-auto"
     >
-      <TabPane key="approver" tab="设置审批人">
+      <TabPane
+        key="approver"
+        :tab="$t('pages.workflow.mimic.approvalPanel.tabApprover')"
+      >
         <div class="flex flex-col gap-4 pt-1">
           <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">审批类型</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.approvalType')
+            }}</span>
             <RadioGroup
               :value="isTimeoutApproval ? 'timeout' : 'manual'"
               option-type="button"
               button-style="solid"
               :disabled="editor.disabled"
               :options="[
-                { label: '人工审批', value: 'manual' },
-                { label: '超时处理', value: 'timeout' },
+                {
+                  label: $t('pages.workflow.mimic.approvalPanel.manual'),
+                  value: 'manual',
+                },
+                {
+                  label: $t('pages.workflow.mimic.approvalPanel.timeout'),
+                  value: 'timeout',
+                },
               ]"
               @update:value="(value: any) => handleApprovalType(value)"
             />
@@ -768,11 +827,15 @@ function collectPreceding(
               v-model:value="ext.timeout"
               size="small"
               :disabled="editor.disabled"
-              placeholder="ISO-8601 时长，如 PT12H / P1D"
+              :placeholder="
+                $t('pages.workflow.mimic.approvalPanel.timeoutPlaceholder')
+              "
               @blur="handleTimeoutBlur"
             />
             <div v-if="isTimeoutApproval" class="flex flex-col gap-1">
-              <span class="text-muted-foreground text-xs">超时动作</span>
+              <span class="text-muted-foreground text-xs">{{
+                $t('pages.workflow.mimic.approvalPanel.timeoutAction')
+              }}</span>
               <Select
                 :value="timeoutAction"
                 :options="timeoutActionOptions"
@@ -790,30 +853,40 @@ function collectPreceding(
                 size="small"
                 :disabled="editor.disabled"
                 :status="timeoutActionError ? 'error' : undefined"
-                placeholder="指定办理人标识，如用户 ID 或 role:角色编码"
+                :placeholder="
+                  $t(
+                    'pages.workflow.mimic.approvalPanel.timeoutTransferPlaceholder',
+                  )
+                "
               />
             </div>
             <span v-if="timeoutActionError" class="text-destructive text-xs">
               {{ timeoutActionError }}
             </span>
             <div v-if="isTimeoutApproval" class="flex flex-col gap-1">
-              <span class="text-muted-foreground text-xs">提前提醒</span>
+              <span class="text-muted-foreground text-xs">{{
+                $t('pages.workflow.mimic.approvalPanel.remind')
+              }}</span>
               <Select
                 v-model:value="remindValues"
                 :options="remindOptions"
                 mode="tags"
                 size="small"
                 :disabled="editor.disabled"
-                placeholder="选择或输入 ISO-8601 时长"
+                :placeholder="
+                  $t('pages.workflow.mimic.approvalPanel.remindPlaceholder')
+                "
               />
               <span class="text-muted-foreground text-xs">
-                提醒时长必须小于超时时长，多个值用逗号分隔。
+                {{ $t('pages.workflow.mimic.approvalPanel.remindHint') }}
               </span>
             </div>
           </div>
 
           <div class="flex flex-col gap-2">
-            <span class="text-muted-foreground text-xs">审批人</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.approver')
+            }}</span>
             <PersonRuleMenu
               :disabled="editor.disabled"
               :field-descriptors="fieldDescriptors"
@@ -832,29 +905,37 @@ function collectPreceding(
                 {{ permissionFlagLabel(flag, editor.nameMap.value) }}
               </Tag>
               <span v-if="flags.length === 0" class="text-xs text-red-500">
-                请至少设置一名审批人
+                {{ $t('pages.workflow.mimic.approvalPanel.noApprover') }}
               </span>
             </div>
             <div v-if="!editor.disabled" class="flex gap-2">
               <Button size="small" type="primary" @click="openSelect()">
-                添加审批人
+                {{ $t('pages.workflow.mimic.approvalPanel.addApprover') }}
               </Button>
             </div>
             <div class="flex flex-col gap-1">
-              <span class="text-muted-foreground text-xs">发起人自审</span>
+              <span class="text-muted-foreground text-xs">{{
+                $t('pages.workflow.mimic.approvalPanel.allowSelf')
+              }}</span>
               <RadioGroup
                 :value="allowSelf ? 'allow' : 'deny'"
                 option-type="button"
                 button-style="solid"
                 :disabled="editor.disabled"
                 :options="[
-                  { label: '不允许', value: 'deny' },
-                  { label: '允许', value: 'allow' },
+                  {
+                    label: $t('pages.workflow.mimic.approvalPanel.deny'),
+                    value: 'deny',
+                  },
+                  {
+                    label: $t('pages.workflow.mimic.approvalPanel.allow'),
+                    value: 'allow',
+                  },
                 ]"
                 @update:value="(value: any) => (allowSelf = value === 'allow')"
               />
               <span class="text-muted-foreground text-xs">
-                直属上级/部门负责人/逐级审批默认剔除发起人本人
+                {{ $t('pages.workflow.mimic.approvalPanel.allowSelfHint') }}
               </span>
             </div>
             <span v-if="permissionError" class="text-xs text-red-500">
@@ -863,23 +944,39 @@ function collectPreceding(
           </div>
 
           <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">多人审批</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.multiApprove')
+            }}</span>
             <RadioGroup
               v-model:value="collaborativeWay"
               :disabled="editor.disabled"
               option-type="button"
               button-style="solid"
               :options="[
-                { label: '或签', value: 'or' },
-                { label: '会签', value: 'countersign' },
-                { label: '票签', value: 'vote' },
-                { label: '顺签', value: 'sequence' },
+                {
+                  label: $t('pages.workflow.mimic.approvalPanel.orSign'),
+                  value: 'or',
+                },
+                {
+                  label: $t('pages.workflow.mimic.approvalPanel.countersign'),
+                  value: 'countersign',
+                },
+                {
+                  label: $t('pages.workflow.mimic.approvalPanel.vote'),
+                  value: 'vote',
+                },
+                {
+                  label: $t('pages.workflow.mimic.approvalPanel.sequence'),
+                  value: 'sequence',
+                },
               ]"
             />
           </div>
 
           <div v-if="collaborativeWay === 'vote'" class="flex flex-col gap-2">
-            <span class="text-muted-foreground text-xs">票签策略</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.voteStrategy')
+            }}</span>
             <Select
               v-model:value="voteType"
               :options="voteTypeOptions"
@@ -891,10 +988,16 @@ function collectPreceding(
               :status="voteError ? 'error' : undefined"
               :placeholder="
                 voteType === 'ratio'
-                  ? '通过率 0.001-100'
+                  ? $t(
+                      'pages.workflow.mimic.approvalPanel.voteRatioPlaceholder',
+                    )
                   : voteType === 'expression'
-                    ? '如 spel@@#{#pass > 1}'
-                    : '正整数'
+                    ? $t(
+                        'pages.workflow.mimic.approvalPanel.voteExpressionPlaceholder',
+                      )
+                    : $t(
+                        'pages.workflow.mimic.approvalPanel.votePositiveInteger',
+                      )
               "
             />
             <span v-if="voteError" class="text-xs text-red-500">
@@ -903,19 +1006,26 @@ function collectPreceding(
           </div>
 
           <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">驳回至</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.rejectTo')
+            }}</span>
             <Select
               v-model:value="rejectTo"
               :options="rejectOptions"
               :disabled="editor.disabled"
               allow-clear
-              placeholder="默认为发起人"
+              :placeholder="
+                $t('pages.workflow.mimic.approvalPanel.rejectPlaceholder')
+              "
             />
           </div>
         </div>
       </TabPane>
 
-      <TabPane key="permission" tab="表单操作权限">
+      <TabPane
+        key="permission"
+        :tab="$t('pages.workflow.mimic.approvalPanel.tabPermission')"
+      >
         <div class="pt-1">
           <FormPermissionPanel
             :items="knownExtList"
@@ -926,7 +1036,10 @@ function collectPreceding(
         </div>
       </TabPane>
 
-      <TabPane key="advanced" tab="高级设置">
+      <TabPane
+        key="advanced"
+        :tab="$t('pages.workflow.mimic.approvalPanel.tabAdvanced')"
+      >
         <div class="flex flex-col gap-4 pt-1">
           <FieldPermissionEditor
             v-model="fieldPermissions"
@@ -934,7 +1047,9 @@ function collectPreceding(
             :disabled="editor.disabled"
           />
           <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">节点编码</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.nodeCode')
+            }}</span>
             <Input
               v-model:value="codeDraft"
               :disabled="editor.disabled"
@@ -947,7 +1062,9 @@ function collectPreceding(
           </div>
 
           <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">节点表单</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.nodeForm')
+            }}</span>
             <Select
               :value="formMode"
               :options="formModeOptions"
@@ -959,7 +1076,11 @@ function collectPreceding(
               v-model:value="businessRoute"
               :disabled="editor.disabled"
               :status="formBindingError ? 'error' : undefined"
-              placeholder="业务表单路由，如 /workflow/leave"
+              :placeholder="
+                $t(
+                  'pages.workflow.mimic.approvalPanel.businessRoutePlaceholder',
+                )
+              "
             />
             <span
               v-if="formMode === 'online' && defaultOnlineBinding"
@@ -971,13 +1092,13 @@ function collectPreceding(
               v-if="formMode === 'follow'"
               class="text-muted-foreground text-xs"
             >
-              使用流程定义级表单绑定
+              {{ $t('pages.workflow.mimic.approvalPanel.followHint') }}
             </span>
             <span
               v-if="formMode === 'none'"
               class="text-muted-foreground text-xs"
             >
-              此节点不绑定表单
+              {{ $t('pages.workflow.mimic.approvalPanel.noneHint') }}
             </span>
             <span v-if="formBindingError" class="text-xs text-red-500">
               {{ formBindingError }}
@@ -985,23 +1106,29 @@ function collectPreceding(
           </div>
 
           <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">自定义权限标识</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.customPermission')
+            }}</span>
             <div class="flex gap-2">
               <Input
                 v-model:value="flagInput"
                 size="small"
                 :disabled="editor.disabled"
-                placeholder="如 role:2 / dept:3 / ${initiator}"
+                :placeholder="
+                  $t(
+                    'pages.workflow.mimic.approvalPanel.customPermissionPlaceholder',
+                  )
+                "
                 @press-enter="addFlag"
               />
               <Button size="small" :disabled="editor.disabled" @click="addFlag">
-                添加
+                {{ $t('pages.workflow.mimic.approvalPanel.add') }}
               </Button>
             </div>
             <span class="text-muted-foreground text-xs">
-              支持用户
-              id、role:、dept:、post:、manager、deptLeader、level:dept:1..3、${initiator}
-              与 SpEL 表达式。
+              {{
+                $t('pages.workflow.mimic.approvalPanel.customPermissionHint')
+              }}
             </span>
           </div>
 
@@ -1009,12 +1136,17 @@ function collectPreceding(
             v-if="nodeEventLabel"
             class="rounded border border-dashed px-2 py-1 text-xs opacity-70"
           >
-            本节点已配置事件：{{ nodeEventLabel }}。事件配置需在流程 JSON
-            中维护，设计器暂不提供编辑（保存不会丢弃该配置）。
+            {{
+              $t('pages.workflow.mimic.approvalPanel.eventHint', {
+                label: nodeEventLabel,
+              })
+            }}
           </div>
 
           <div class="flex flex-col gap-2">
-            <span class="text-muted-foreground text-xs">监听器</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.listener')
+            }}</span>
             <ListenerRows
               :rows="rows"
               :disabled="editor.disabled"
@@ -1023,7 +1155,9 @@ function collectPreceding(
           </div>
 
           <div v-if="unknownExtList.length > 0" class="flex flex-col gap-2">
-            <span class="text-muted-foreground text-xs">其他扩展属性</span>
+            <span class="text-muted-foreground text-xs">{{
+              $t('pages.workflow.mimic.approvalPanel.otherExt')
+            }}</span>
             <NodeExtList
               ref="extListComponent"
               v-model="ext"
@@ -1039,48 +1173,64 @@ function collectPreceding(
       class="bg-card sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-2 border-t pt-3"
     >
       <Button v-if="!editor.disabled" danger @click="handleRemove">
-        删除节点
+        {{ $t('pages.workflow.mimic.approvalPanel.deleteNode') }}
       </Button>
       <span v-else />
-      <Button type="primary" @click="emit('done')">完成</Button>
+      <Button type="primary" @click="emit('done')">{{
+        $t('pages.workflow.mimic.approvalPanel.done')
+      }}</Button>
     </div>
 
     <SelectModal @finish="handleUserSelect" />
 
     <Modal
       v-model:open="levelOpen"
-      title="逐级审批"
-      ok-text="添加"
-      cancel-text="取消"
+      :title="$t('pages.workflow.mimic.approvalPanel.levelTitle')"
+      :ok-text="$t('pages.workflow.mimic.approvalPanel.add')"
+      :cancel-text="$t('pages.common.cancel')"
       @ok="confirmLevel"
     >
       <div class="flex flex-col gap-3">
         <div class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">层级来源</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.approvalPanel.levelSource')
+          }}</span>
           <RadioGroup
             v-model:value="levelSource"
             option-type="button"
             button-style="solid"
             :options="[
-              { label: '部门层级', value: 'dept' },
-              { label: '汇报线', value: 'manager' },
+              {
+                label: $t('pages.workflow.mimic.approvalPanel.levelDept'),
+                value: 'dept',
+              },
+              {
+                label: $t('pages.workflow.mimic.approvalPanel.levelManager'),
+                value: 'manager',
+              },
             ]"
           />
         </div>
         <div class="flex items-center gap-2">
-          <span class="text-muted-foreground text-xs">起始层级</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.approvalPanel.levelStart')
+          }}</span>
           <InputNumber v-model:value="levelStart" :min="1" :max="99" />
-          <span class="text-muted-foreground text-xs">结束层级</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.approvalPanel.levelEnd')
+          }}</span>
           <InputNumber
             v-model:value="levelEnd"
             :disabled="levelUnbounded"
             :min="levelStart"
             :max="99"
           />
-          <Checkbox v-model:checked="levelUnbounded">直到最高层级</Checkbox>
+          <Checkbox v-model:checked="levelUnbounded">{{
+            $t('pages.workflow.mimic.approvalPanel.levelUnbounded')
+          }}</Checkbox>
         </div>
         <span class="text-muted-foreground text-xs">
-          部门层级：发起人部门向上第 N 级负责人；汇报线：沿直属上级向上第 N 级。
+          {{ $t('pages.workflow.mimic.approvalPanel.levelHint') }}
         </span>
       </div>
     </Modal>

@@ -12,6 +12,7 @@ import {
 
 import echarts from '@/components/echarts';
 import { usePreferences } from '@/core/preferences';
+import { useI18n } from '@mud/ui/locales';
 import { useDebounceFn, useResizeObserver, useWindowSize } from '@vueuse/core';
 
 interface Props {
@@ -21,6 +22,10 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   data: () => [],
 });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string) => string;
+};
 
 const chartRef = ref<HTMLDivElement>();
 let chartInstance: echarts.ECharts | null = null;
@@ -113,7 +118,7 @@ function setEchartsOption(data: any[]) {
         animationEasing: 'cubicInOut',
         center: ['50%', '50%'],
         data,
-        name: '命令',
+        name: t('pages.monitor.cache.commandSeries'),
         radius: [15, 95],
         roseType: 'radius',
         type: 'pie',

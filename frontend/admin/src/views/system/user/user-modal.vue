@@ -26,7 +26,6 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { preferences } from '@/core/preferences';
-import { $t } from '@/locales';
 import {
   buildUUID,
   cloneDeep,
@@ -37,13 +36,18 @@ import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { authScopeOptions } from '@/views/system/role/data';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Divider, Form, FormItem, RadioGroup, Switch, Tag } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const isUpdate = ref(false);
 const title = computed(() => {
-  return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
+  return isUpdate.value ? t('pages.common.edit') : t('pages.common.add');
 });
 
 type FormData = Partial<User> & {
@@ -109,27 +113,29 @@ const postOptions = ref<SelectOptions>([]);
 const roleOptions = ref<SelectOptions>([]);
 const managerOptions = ref<SelectOptions>([]);
 const managerLoading = ref(false);
-const postPlaceholder = ref('请先选择部门');
+const postPlaceholder = ref(t('pages.system.user.selectDeptFirst'));
 const formRules = computed<AntdFormRules<FormData>>(() => ({
-  deptId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
-  email: [{ message: '请输入正确的邮箱', type: 'email' }],
-  nickName: [{ required: true, message: $t('ui.formRules.required') }],
+  deptId: [{ required: true, message: t('ui.formRules.selectRequired') }],
+  email: [{ message: t('pages.system.user.emailInvalid'), type: 'email' }],
+  nickName: [{ required: true, message: t('ui.formRules.required') }],
   password: [
     {
       // 留空时后端回退系统初始密码；仅当初始密码不可用时才强制填写
       required: !isUpdate.value && !defaultPassword.value,
-      message: $t('ui.formRules.required'),
+      message: t('ui.formRules.required'),
     },
   ],
-  phoneNumber: [{ message: '请输入正确的手机号码', pattern: /^1[3-9]\d{9}$/ }],
+  phoneNumber: [
+    { message: t('pages.system.user.phoneInvalid'), pattern: /^1[3-9]\d{9}$/ },
+  ],
   roleIds: [
     {
       required: true,
-      message: $t('ui.formRules.selectRequired'),
+      message: t('ui.formRules.selectRequired'),
       type: 'array',
     },
   ],
-  userName: [{ required: true, message: $t('ui.formRules.required') }],
+  userName: [{ required: true, message: t('ui.formRules.required') }],
 }));
 
 /** 角色值 → 数据范围：选中态只显示角色名，权限标签仅在下拉项渲染 */
@@ -151,7 +157,9 @@ async function setupPostOptions(deptId: number | string) {
     value: item.postId,
   }));
   postPlaceholder.value =
-    postOptions.value.length > 0 ? '请选择岗位' : '该部门下暂无岗位';
+    postOptions.value.length > 0
+      ? t('pages.system.user.postPlaceholder')
+      : t('pages.system.user.noPost');
 }
 
 async function handleDeptSelect(deptId: number | string) {
@@ -216,7 +224,7 @@ const [BasicModal, modalApi] = useVbenModal({
     if (!isOpen) {
       // 需要重置岗位选择
       postOptions.value = [];
-      postPlaceholder.value = '请先选择部门';
+      postPlaceholder.value = t('pages.system.user.selectDeptFirst');
       return null;
     }
     modalApi.modalLoading(true);
@@ -324,7 +332,7 @@ function handleClosed() {
   roleOptions.value = [];
   roleScopeMap.clear();
   managerOptions.value = [];
-  postPlaceholder.value = '请先选择部门';
+  postPlaceholder.value = t('pages.system.user.selectDeptFirst');
   resetInitialized();
 }
 </script>
@@ -335,7 +343,9 @@ function handleClosed() {
       <div class="flex items-center gap-2">
         <span>{{ title }}</span>
         <template v-if="isUpdate">
-          <span class="text-muted-foreground text-xs">账号状态</span>
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.system.user.accountStatus') }}
+          </span>
           <Switch
             size="small"
             :checked="formData.status === '0'"
@@ -358,11 +368,13 @@ function handleClosed() {
             :value="avatarDisplayValue"
             width="72"
           />
-          <span class="text-muted-foreground text-xs">点击更换</span>
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.system.user.clickToChange') }}
+          </span>
         </div>
         <div class="grid flex-1 grid-cols-1 gap-x-4 sm:grid-cols-2">
           <FormItem
-            label="用户账号"
+            :label="$t('pages.system.user.account')"
             name="userName"
             :rules="formRules.userName"
           >
@@ -375,7 +387,7 @@ function handleClosed() {
           </FormItem>
           <FormItem
             v-if="!isUpdate"
-            label="用户密码"
+            :label="$t('pages.system.user.password')"
             name="password"
             :rules="formRules.password"
           >
@@ -383,13 +395,15 @@ function handleClosed() {
               allow-clear
               class="w-full"
               :placeholder="
-                defaultPassword ? '留空使用系统初始密码' : '请输入密码'
+                defaultPassword
+                  ? $t('pages.system.user.defaultPasswordPlaceholder')
+                  : $t('pages.system.user.passwordPlaceholder')
               "
               v-model:value="formData.password"
             />
           </FormItem>
           <FormItem
-            label="用户昵称"
+            :label="$t('pages.system.user.nickname')"
             name="nickName"
             :rules="formRules.nickName"
           >
@@ -400,7 +414,7 @@ function handleClosed() {
             />
           </FormItem>
           <FormItem
-            label="手机号码"
+            :label="$t('pages.system.user.phone')"
             name="phoneNumber"
             :rules="formRules.phoneNumber"
           >
@@ -410,24 +424,34 @@ function handleClosed() {
               v-model:value="formData.phoneNumber"
             />
           </FormItem>
-          <FormItem label="电子邮箱" name="email" :rules="formRules.email">
+          <FormItem
+            :label="$t('pages.system.user.email')"
+            name="email"
+            :rules="formRules.email"
+          >
             <Input allow-clear class="w-full" v-model:value="formData.email" />
           </FormItem>
         </div>
       </div>
 
-      <Divider title-placement="left">组织与权限</Divider>
+      <Divider title-placement="left">
+        {{ $t('pages.system.user.orgAndPermission') }}
+      </Divider>
       <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-        <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
+        <FormItem
+          :label="$t('pages.system.user.dept')"
+          name="deptId"
+          :rules="formRules.deptId"
+        >
           <DeptTreeSelect
             ref="deptTreeSelectRef"
             :api="getDeptTree"
-            placeholder="请选择部门"
+            :placeholder="$t('pages.system.user.deptPlaceholder')"
             v-model:value="formData.deptId"
             @select="handleDeptSelect"
           />
         </FormItem>
-        <FormItem label="所属岗位" name="postIds">
+        <FormItem :label="$t('pages.system.user.post')" name="postIds">
           <Select
             allow-clear
             class="w-full"
@@ -442,7 +466,11 @@ function handleClosed() {
           />
         </FormItem>
       </div>
-      <FormItem label="所属角色" name="roleIds" :rules="formRules.roleIds">
+      <FormItem
+        :label="$t('pages.system.user.role')"
+        name="roleIds"
+        :rules="formRules.roleIds"
+      >
         <Select
           allow-clear
           class="w-full"
@@ -451,7 +479,7 @@ function handleClosed() {
           option-filter-prop="title"
           option-label-prop="title"
           :options="roleOptions"
-          placeholder="请选择"
+          :placeholder="$t('pages.system.user.selectPlaceholder')"
           v-model:value="formData.roleIds"
         >
           <template #optionRender="{ option }">
@@ -468,8 +496,8 @@ function handleClosed() {
         </Select>
       </FormItem>
       <FormItem
-        extra="工作流「直属上级/逐级审批」按此汇报线解析；留空则回退所属部门负责人"
-        label="直属上级"
+        :extra="$t('pages.system.user.managerTip')"
+        :label="$t('pages.system.user.manager')"
         name="managerId"
       >
         <Select
@@ -480,15 +508,17 @@ function handleClosed() {
           option-filter-prop="label"
           option-label-prop="label"
           :options="managerOptions"
-          placeholder="请选择直属上级"
+          :placeholder="$t('pages.system.user.managerPlaceholder')"
           show-search
           v-model:value="formData.managerId"
         />
       </FormItem>
 
-      <Divider title-placement="left">其他信息</Divider>
+      <Divider title-placement="left">
+        {{ $t('pages.system.user.otherInfo') }}
+      </Divider>
       <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-        <FormItem label="用户性别" name="sex">
+        <FormItem :label="$t('pages.system.user.sex')" name="sex">
           <RadioGroup
             button-style="solid"
             option-type="button"
@@ -496,7 +526,7 @@ function handleClosed() {
             v-model:value="formData.sex"
           />
         </FormItem>
-        <FormItem label="备注信息" name="remark">
+        <FormItem :label="$t('pages.system.user.remark')" name="remark">
           <TextArea
             :rows="3"
             allow-clear

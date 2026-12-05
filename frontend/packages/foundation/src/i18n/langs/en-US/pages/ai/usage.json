@@ -1,0 +1,18 @@
+{
+  "title": "AI Usage Analysis",
+  "subtitle": "Only persisted chat calls are counted (configuration errors / quota rejections are excluded)",
+  "last7Days": "Last 7 days",
+  "last30Days": "Last 30 days",
+  "last90Days": "Last 90 days",
+  "totalCalls": "Calls",
+  "successRate": "Success Rate",
+  "failureCount": "Failures",
+  "degradedCalls": "Degraded Calls",
+  "tokens": "Tokens (in / out)",
+  "avgDuration": "Avg. Duration",
+  "modelSummary": "Summary by Model",
+  "model": "Model",
+  "calls": "Calls",
+  "failures": "Failures",
+  "empty": "No calls in the selected window"
+}

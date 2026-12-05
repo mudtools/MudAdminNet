@@ -20,6 +20,7 @@ import {
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { IconifyIcon } from '@mud/ui/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -27,6 +28,10 @@ import categoryModal from './category-modal.vue';
 import { columns } from './data';
 
 defineOptions({ name: 'DocumentCategory' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const { hasAccessByCodes } = useAccess();
 const canAdd = hasAccessByCodes(['document:category:add']);
@@ -113,10 +118,12 @@ function handleEdit(record: DocumentCategory) {
 async function handleRemove(record: DocumentCategory) {
   try {
     await documentCategoryRemove(record.id);
-    message.success('分类已删除');
+    message.success(t('pages.document.category.deleted'));
     await query();
   } catch (caught) {
-    message.error(errorMessage(caught, '分类删除失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.category.deleteFailed')),
+    );
   }
 }
 
@@ -144,18 +151,20 @@ function formatTime(value?: null | string) {
       <div class="bg-card flex h-full flex-col overflow-hidden rounded-lg">
         <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
           <template #toolbar-left>
-            <div class="text-[16px] font-medium">文档分类</div>
+            <div class="text-[16px] font-medium">
+              {{ $t('pages.document.category.title') }}
+            </div>
             <div class="ml-2 text-[13px] text-[#999]">
-              内置分类只读；自定义分类最多 8 层，有子分类或文档时不可删除
+              {{ $t('pages.document.category.hint') }}
             </div>
           </template>
           <template #toolbar-right>
             <Space>
               <Button :icon="h(NodeCollapseOutlined)" @click="collapseAll">
-                全部折叠
+                {{ $t('pages.document.category.collapseAll') }}
               </Button>
               <Button :icon="h(NodeExpandOutlined)" @click="expandAll">
-                全部展开
+                {{ $t('pages.document.category.expandAll') }}
               </Button>
               <Button
                 v-if="canAdd"
@@ -163,14 +172,16 @@ function formatTime(value?: null | string) {
                 type="primary"
                 @click="handleAdd()"
               >
-                新增分类
+                {{ $t('pages.document.category.addCategory') }}
               </Button>
             </Space>
           </template>
           <template #name="{ row }">
             <div class="flex items-center gap-2">
               <span class="font-medium">{{ row.name }}</span>
-              <Tag v-if="row.isSystem" color="blue">内置</Tag>
+              <Tag v-if="row.isSystem" color="blue">
+                {{ $t('pages.document.category.builtin') }}
+              </Tag>
             </div>
           </template>
           <template #icon="{ row }">
@@ -205,7 +216,7 @@ function formatTime(value?: null | string) {
                 type="link"
                 @click="handleAdd(row)"
               >
-                新增子分类
+                {{ $t('pages.document.category.addChild') }}
               </Button>
               <Button
                 v-if="canEdit && !row.isSystem"
@@ -213,17 +224,19 @@ function formatTime(value?: null | string) {
                 type="link"
                 @click="handleEdit(row)"
               >
-                编辑
+                {{ $t('pages.common.edit') }}
               </Button>
               <Popconfirm
                 v-if="canRemove && !row.isSystem"
-                title="确认删除该分类？有子分类或文档时后端将拒绝删除。"
+                :title="$t('pages.document.category.deleteConfirm')"
                 @confirm="handleRemove(row)"
               >
-                <Button danger size="small" type="link">删除</Button>
+                <Button danger size="small" type="link">
+                  {{ $t('pages.common.delete') }}
+                </Button>
               </Popconfirm>
               <span v-if="row.isSystem" class="text-muted-foreground text-xs">
-                只读
+                {{ $t('pages.document.category.readonly') }}
               </span>
             </Space>
           </template>

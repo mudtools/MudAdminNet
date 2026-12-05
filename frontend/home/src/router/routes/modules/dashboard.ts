@@ -10,7 +10,7 @@ const routes: RouteRecordRaw[] = [
       icon: 'lucide:layout-dashboard',
       // 工作台固定在菜单首位
       order: -1,
-      title: '工作台',
+      title: 'pages.home.router.dashboard',
     },
     name: 'BizDashboard',
     path: '/dashboard',
@@ -20,7 +20,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       domain: BIZ_DOMAIN,
       hideInMenu: true,
-      title: '个人中心',
+      title: 'pages.home.router.profile',
     },
     name: 'BizProfile',
     path: '/profile',

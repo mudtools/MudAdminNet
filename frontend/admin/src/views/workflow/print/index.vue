@@ -16,6 +16,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -23,6 +24,10 @@ import { columns } from './data';
 import PrintModal from './print-modal.vue';
 import PrintRenderModal from './print-render-modal.vue';
 import PrintSearchForm from './print-search.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof PrintSearchForm>>();
 
@@ -115,9 +120,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: FlowPrintTemplate) => row.id);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await flowPrintTemplateRemove(ids);
       tableRef.value?.clearCheckboxRow();
@@ -196,7 +201,9 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">打印模板</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.workflow.print.listTitle') }}
+              </div>
             </template>
             <template #action="{ row }">
               <Space>
@@ -204,7 +211,7 @@ function syncCheckedRows() {
                   v-access:code="['workflow:print:render']"
                   @click.stop="handleRender(row)"
                 >
-                  打印
+                  {{ $t('pages.workflow.print.print') }}
                 </action-button>
                 <action-button
                   v-access:code="['workflow:print:edit']"
@@ -215,7 +222,7 @@ function syncCheckedRows() {
                 <Popconfirm
                   v-if="hasAccessByCodes(['workflow:print:remove'])"
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button danger @click.stop="">

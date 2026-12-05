@@ -1,0 +1,178 @@
+{
+  "common": {
+    "system": "System",
+    "emptyValue": "(empty)",
+    "applicant": "Applicant",
+    "submitTime": "Submitted at",
+    "flowCategory": "Flow category",
+    "businessNo": "Business number",
+    "businessId": "Business ID",
+    "businessTitle": "Business title",
+    "formName": "Form",
+    "flowStatus": "Flow status",
+    "currentNode": "Current node",
+    "instanceId": "Instance ID",
+    "formContent": "Form content",
+    "attachment": "Attachments",
+    "attachmentUpload": "Attachments",
+    "approvalComment": "Approval comment",
+    "commentOptional": "Approval comment (optional)",
+    "copyTo": "Cc recipients",
+    "goToBusinessPage": "Go to business page",
+    "onlineForm": "Online form",
+    "onlineFormLoadFailed": "Failed to load the online form",
+    "onlineFormInvalid": "The online form bound to this node does not exist or has expired",
+    "onlineFormRequired": "Please complete the required fields in the online form",
+    "businessPageMissing": "Business page not found: {path}",
+    "changeRecord": "Change history",
+    "selectUser": "Select users",
+    "query": "Query",
+    "retry": "Retry",
+    "terminate": "Terminate",
+    "terminateConfirm": "Are you sure you want to terminate the current approval flow?",
+    "addSign": "Add approver",
+    "reduceSign": "Remove approver",
+    "addSignConfirm": "Are you sure you want to add approvers?",
+    "reduceSignConfirm": "Are you sure you want to remove approvers?",
+    "transfer": "Transfer",
+    "delegate": "Delegate"
+  },
+  "formDataDetail": {
+    "title": "Document details",
+    "loadMissingId": "Missing document ID; unable to load details",
+    "loadFailed": "Failed to load document details",
+    "noOnlineFormContent": "This document has no online form content",
+    "documentNotFound": "The document does not exist or you are not authorized to view it",
+    "flowNotStarted": "No workflow has been started for this business yet",
+    "print": "Print",
+    "businessFormRouted": "This form is hosted by a business page (route: /{path})",
+    "noFormBound": "No form is bound to this flow",
+    "timeline": "Approval timeline",
+    "changeRecordTip": "Shows handling records and field changes by node; changes are compared with the previous record that contains data in the same instance.",
+    "noRecords": "No handling records"
+  },
+  "flowActions": {
+    "cancelConfirm": "Are you sure you want to cancel this request?",
+    "currentAssignees": "Current assignees",
+    "noAssignee": "The current task has no assignee",
+    "nameSeparator": ", ",
+    "removeConfirm": "Are you sure you want to delete this request?",
+    "noUrgeTask": "There are no pending tasks to urge",
+    "urge": "Urge",
+    "urgeDescription": "A reminder will be sent to {count} pending nodes. You can add a note.",
+    "urgeSuccess": "Notified {count} people",
+    "takeBackConfirm": "Are you sure you want to withdraw this approval? The task will return to your to-do list.",
+    "terminate": "Terminate approval",
+    "delegate": "Delegate",
+    "delegateConfirm": "Are you sure you want to delegate to [{name}]?",
+    "transfer": "Transfer",
+    "transferConfirm": "Are you sure you want to transfer to [{name}]?",
+    "updateAssignee": "Change assignee",
+    "updateAssigneeConfirm": "Are you sure you want to change the assignee to {name}?",
+    "claim": "Claim task",
+    "claimConfirm": "After claiming, you will handle this task. Continue?",
+    "cancelApplication": "Cancel request",
+    "reEdit": "Edit again",
+    "withdrawApproval": "Withdraw approval",
+    "approve": "Approve",
+    "reject": "Reject",
+    "other": "More",
+    "flowInterfere": "Flow intervention",
+    "selectDelegate": "Select delegate",
+    "selectTransfer": "Select transfer recipient",
+    "selectAddSign": "Select approvers to add",
+    "selectReduceSign": "Select approvers to remove"
+  },
+  "userSelectModal": {
+    "defaultTitle": "Select users",
+    "statusNormal": "Active",
+    "statusDisabled": "Disabled",
+    "userColumn": "User",
+    "selectOneRequired": "Please select one user",
+    "keywordPlaceholder": "Account / nickname / phone / email",
+    "allStatus": "All statuses",
+    "noMatchedUsers": "No matching users",
+    "selectedUsers": "Selected users",
+    "clearConfirm": "Are you sure you want to clear the selected users?",
+    "remove": "Remove",
+    "noSelectedUsers": "No users selected"
+  },
+  "approvalPanel": {
+    "loadFailed": "Failed to load approval information",
+    "copySuccess": "Copied",
+    "number": "No.: {id}",
+    "flowCategoryLabel": "Flow category: {name}",
+    "submitTimeLabel": "Submitted at: {time}",
+    "tabDetail": "Approval details",
+    "tabChart": "Approval flow chart",
+    "selectFromLeft": "Select an item on the left"
+  },
+  "approvalCard": {
+    "currentTask": "Current task",
+    "unreadCopy": "Unread cc",
+    "batchDisabled": "Online form tasks must be handled one by one and cannot be batch approved",
+    "user": "User",
+    "updatedAt": "Updated at: {time}",
+    "updatedAgo": "Updated {time} ago"
+  },
+  "approvalModal": {
+    "title": "Approve",
+    "nextNodeLoadFailed": "Failed to load next node information",
+    "nextNodeLoadFailedRetry": "Failed to load next node information. Please reopen and approve again",
+    "assigneeRequired": "No approver selected for node [{node}]",
+    "submitFailed": "Failed to submit the approval. Please try again later",
+    "nextApprovers": "Next approvers",
+    "noPermission": "No permission. Please contact the administrator"
+  },
+  "approvalRejection": {
+    "title": "Reject approval",
+    "nodesLoadFailed": "Failed to load rejectable nodes",
+    "nodesLoadFailedRetry": "Failed to load rejectable nodes. Please reopen and reject again",
+    "submitFailed": "Failed to submit the rejection. Please try again later",
+    "nodeLabel": "Reject to node",
+    "nodePlaceholder": "Select the node to return to",
+    "nodeRequired": "Please select the node to reject to"
+  },
+  "approvalDetails": {
+    "noBusinessForm": "No business form is bound to this flow; only the approval timeline is shown.",
+    "businessFormRouted": "This form is hosted by a business page (route: /{path}). If the page is not registered, check the route."
+  },
+  "copyComponent": {
+    "morePeople": "{count} more",
+    "selectCopyTo": "Select cc recipients"
+  },
+  "flowInfo": {
+    "title": "Flow information"
+  },
+  "flowInterfere": {
+    "title": "Flow intervention",
+    "transferConfirm": "Are you sure you want to transfer to {name}?",
+    "taskName": "Task name",
+    "nodeCode": "Node code",
+    "startTime": "Start time",
+    "instanceId": "Flow instance ID",
+    "version": "Version",
+    "businessId": "Business ID",
+    "jump": "Jump"
+  },
+  "flowJump": {
+    "title": "Force jump",
+    "targetNode": "Target node",
+    "reason": "Jump reason",
+    "nodeRequired": "Please select the target node"
+  },
+  "flowPreview": {
+    "parseFailed": "Failed to parse the flow structure",
+    "unsupported": "Unsupported flow structure",
+    "noData": "No flow chart data loaded"
+  },
+  "applyModal": {
+    "title": "Start process",
+    "openLoadFailed": "Failed to load start task information",
+    "openLoadFailedRetry": "Failed to load start task information. Please reopen and submit again",
+    "submitFailed": "Failed to start the process. Please try again later"
+  },
+  "startScope": {
+    "loadFailed": "Failed to load start authorization"
+  }
+}

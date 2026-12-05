@@ -18,27 +18,30 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '分享码',
+    label: 'pages.document.share.shareCode',
     name: 'shareCode',
     type: 'input',
     alwaysVisible: true,
-    placeholder: '请输入分享码',
+    placeholder: 'pages.document.share.shareCodePlaceholder',
   },
   {
-    label: '分类',
+    label: 'pages.document.share.category',
     name: 'categoryId',
     type: 'slot',
     defaultValue: 'ALL',
   },
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     type: 'select',
     options: [
-      { label: '有效', value: 'Active' },
-      { label: '已取消', value: 'Cancelled' },
-      { label: '已过期', value: 'Expired' },
-      { label: '已达上限', value: 'LimitReached' },
+      { label: 'pages.document.share.statusActive', value: 'Active' },
+      { label: 'pages.document.share.statusCancelled', value: 'Cancelled' },
+      { label: 'pages.document.share.statusExpired', value: 'Expired' },
+      {
+        label: 'pages.document.share.statusLimitReached',
+        value: 'LimitReached',
+      },
     ],
   },
 ];
@@ -61,9 +64,9 @@ defineExpose({ getValues, resetFields });
     ref="formRef"
     :fields="fields"
     :keyword="{
-      label: '文档名称',
+      label: 'pages.document.share.documentName',
       name: 'documentName',
-      placeholder: '请输入文档名称',
+      placeholder: 'pages.document.share.documentNamePlaceholder',
     }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"

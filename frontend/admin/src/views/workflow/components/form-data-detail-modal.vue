@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue';
 
 import { useVbenModal } from '@/components';
+import { useI18n } from '@mud/ui/locales';
 
 import FormDataDetail from './form-data-detail.vue';
 
@@ -12,6 +13,10 @@ interface ModalProps {
   formOnly?: boolean;
   title?: string;
 }
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const payload = ref<ModalProps>({});
 
@@ -29,7 +34,7 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     payload.value = (modalApi.getData() as ModalProps) ?? {};
   },
-  title: '单据详情',
+  title: t('pages.workflow.components.formDataDetail.title'),
   width: 960,
 });
 </script>

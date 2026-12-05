@@ -12,6 +12,7 @@ import { documentTagCreate, documentTagUpdate } from '@/api/document';
 import { useVbenModal } from '@/components';
 import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { ColorPicker, Form, FormItem, Input, message } from 'antdv-next';
 
 interface DocumentTagPayloadData {
@@ -20,17 +21,25 @@ interface DocumentTagPayloadData {
 
 const emit = defineEmits<{ reload: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const editing = ref<DocumentTag | null>(null);
 const formInstance = ref<FormInstance>();
 const formData = ref<DocumentTagPayload>({ color: '#1677ff', name: '' });
 
-const title = computed(() => (editing.value ? '编辑标签' : '新增标签'));
+const title = computed(() =>
+  editing.value
+    ? t('pages.document.tag.editTag')
+    : t('pages.document.tag.addTag'),
+);
 
 const rules = {
-  color: [{ required: true, message: '请选择标签颜色' }],
+  color: [{ required: true, message: t('pages.document.tag.colorRequired') }],
   name: [
-    { required: true, message: '请输入标签名称' },
-    { max: 50, message: '标签名称不能超过 50 个字符' },
+    { required: true, message: t('pages.document.tag.nameRequired') },
+    { max: 50, message: t('pages.document.tag.nameMax') },
   ],
 };
 
@@ -75,11 +84,11 @@ async function handleConfirm() {
     } else {
       await documentTagCreate(payload);
     }
-    message.success('标签保存成功');
+    message.success(t('pages.document.tag.saveSuccess'));
     emit('reload');
     await modalApi.close();
   } catch (caught) {
-    message.error(errorMessage(caught, '标签保存失败'));
+    message.error(errorMessage(caught, t('pages.document.tag.saveFailed')));
   } finally {
     modalApi.lock(false);
   }
@@ -94,10 +103,10 @@ async function handleConfirm() {
       :model="formData"
       :rules="rules"
     >
-      <FormItem label="标签名称" name="name">
+      <FormItem :label="$t('pages.document.tag.name')" name="name">
         <Input v-model:value="formData.name" allow-clear :maxlength="50" />
       </FormItem>
-      <FormItem label="标签颜色" name="color">
+      <FormItem :label="$t('pages.document.tag.color')" name="color">
         <ColorPicker v-model:value="formData.color" />
       </FormItem>
     </Form>

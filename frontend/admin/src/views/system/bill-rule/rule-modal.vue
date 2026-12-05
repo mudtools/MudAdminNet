@@ -24,20 +24,24 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem, RadioGroup, TabPane, Tabs } from 'antdv-next';
 
 import SegmentEditor from './segment-editor.vue';
 
 const emit = defineEmits<{ reload: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const isUpdate = ref(false);
 const title = computed(() => {
-  return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
+  return isUpdate.value ? t('pages.common.edit') : t('pages.common.add');
 });
 
 type FormData = Partial<SysBillRule>;
@@ -66,19 +70,28 @@ const activeTab = ref<'basic' | 'template'>('basic');
 
 const formRules = ref<AntdFormRules<FormData>>({
   ruleCode: [
-    { required: true, message: $t('ui.formRules.required') },
+    { required: true, message: t('ui.formRules.required') },
     {
       pattern: /^[A-Za-z][\w]{2,63}$/,
-      message: '必须以字母开头，仅允许字母/数字/下划线，长度 3–64',
+      message: t('pages.system.billRule.ruleCodePattern'),
     },
   ],
   ruleName: [
-    { required: true, message: $t('ui.formRules.required') },
-    { max: 100, message: '规则名称不能超过 100 个字符' },
+    { required: true, message: t('ui.formRules.required') },
+    {
+      max: 100,
+      message: t('pages.system.billRule.ruleNameMax'),
+    },
   ],
-  segments: [{ required: true, type: 'array', message: '请至少配置一个分段' }],
-  uniqueFlag: [{ required: true, message: $t('ui.formRules.required') }],
-  status: [{ required: true, message: $t('ui.formRules.required') }],
+  segments: [
+    {
+      required: true,
+      type: 'array',
+      message: t('pages.system.billRule.segmentsRequired'),
+    },
+  ],
+  uniqueFlag: [{ required: true, message: t('ui.formRules.required') }],
+  status: [{ required: true, message: t('ui.formRules.required') }],
 });
 
 const previewCode = ref<string>();
@@ -86,12 +99,17 @@ const previewMissing = ref<string[]>([]);
 const previewLoading = ref(false);
 const previewMessage = computed(() => {
   if (!previewCode.value) {
-    return '保存后可在列表中查看示例值';
+    return t('pages.system.billRule.previewEmpty');
   }
   const missing = previewMissing.value.length
-    ? `；缺失变量：${previewMissing.value.join('、')}`
+    ? t('pages.system.billRule.previewMissing', {
+        vars: previewMissing.value.join(', '),
+      })
     : '';
-  return `示例值（不占用号）：${previewCode.value}${missing}`;
+  return t('pages.system.billRule.previewResult', {
+    code: previewCode.value ?? '',
+    missing,
+  });
 });
 
 function customFormValueGetter() {
@@ -193,12 +211,16 @@ async function handleClosed() {
   <BasicModal :title="title" :width="840">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <Tabs v-model:active-key="activeTab">
-        <TabPane key="basic" tab="基本信息" :force-render="true">
+        <TabPane
+          key="basic"
+          :tab="$t('pages.system.billRule.basicInfo')"
+          :force-render="true"
+        >
           <div class="h-[50vh] overflow-y-auto pt-2 pr-1">
             <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2">
               <FormItem
                 class="min-w-0"
-                label="规则编码"
+                :label="$t('pages.system.billRule.ruleCode')"
                 name="ruleCode"
                 :rules="formRules.ruleCode"
               >
@@ -206,13 +228,13 @@ async function handleClosed() {
                   allow-clear
                   class="w-full"
                   :disabled="isUpdate"
-                  placeholder="字母开头，如 TEST_LEAVE"
+                  :placeholder="$t('pages.system.billRule.ruleCodePlaceholder')"
                   v-model:value="formData.ruleCode"
                 />
               </FormItem>
               <FormItem
                 class="min-w-0"
-                label="规则名称"
+                :label="$t('pages.system.billRule.ruleName')"
                 name="ruleName"
                 :rules="formRules.ruleName"
               >
@@ -222,7 +244,11 @@ async function handleClosed() {
                   v-model:value="formData.ruleName"
                 />
               </FormItem>
-              <FormItem class="min-w-0" label="分类" name="category">
+              <FormItem
+                class="min-w-0"
+                :label="$t('pages.system.billRule.category')"
+                name="category"
+              >
                 <Select
                   allow-clear
                   class="w-full"
@@ -232,7 +258,7 @@ async function handleClosed() {
               </FormItem>
               <FormItem
                 class="min-w-0"
-                label="要求唯一"
+                :label="$t('pages.system.billRule.requireUnique')"
                 name="uniqueFlag"
                 :rules="formRules.uniqueFlag"
               >
@@ -245,15 +271,15 @@ async function handleClosed() {
               </FormItem>
               <FormItem
                 class="min-w-0 md:col-span-2"
-                extra="清空表示跟随系统默认时区"
-                label="时区"
+                :extra="$t('pages.system.billRule.timeZoneExtra')"
+                :label="$t('pages.system.billRule.timeZone')"
                 name="timeZone"
               >
                 <TimeZoneSelect class="w-full" v-model="formData.timeZone" />
               </FormItem>
               <FormItem
                 class="min-w-0"
-                label="状态"
+                :label="$t('pages.common.status')"
                 name="status"
                 :rules="formRules.status"
               >
@@ -264,7 +290,11 @@ async function handleClosed() {
                   v-model:value="formData.status"
                 />
               </FormItem>
-              <FormItem class="min-w-0" label="排序" name="sort">
+              <FormItem
+                class="min-w-0"
+                :label="$t('pages.common.order')"
+                name="sort"
+              >
                 <InputNumber
                   :min="0"
                   :precision="0"
@@ -274,7 +304,11 @@ async function handleClosed() {
               </FormItem>
             </div>
 
-            <FormItem class="mt-6 mb-0" label="备注" name="remark">
+            <FormItem
+              class="mt-6 mb-0"
+              :label="$t('pages.system.billRule.remark')"
+              name="remark"
+            >
               <TextArea
                 allow-clear
                 class="w-full"
@@ -286,11 +320,15 @@ async function handleClosed() {
           </div>
         </TabPane>
 
-        <TabPane key="template" tab="编号模板" :force-render="true">
+        <TabPane
+          key="template"
+          :tab="$t('pages.system.billRule.codeTemplate')"
+          :force-render="true"
+        >
           <div class="flex h-[50vh] flex-col gap-3 pt-2 pr-1">
             <FormItem
               class="mb-0"
-              label="编号模板"
+              :label="$t('pages.system.billRule.codeTemplate')"
               name="segments"
               :rules="formRules.segments"
             >
@@ -302,7 +340,7 @@ async function handleClosed() {
               </div>
             </FormItem>
 
-            <FormItem class="mb-0" label="示例值">
+            <FormItem class="mb-0" :label="$t('pages.system.billRule.example')">
               <div class="flex w-full flex-col gap-2">
                 <Alert :message="previewMessage" type="info" show-icon />
                 <a-button
@@ -311,7 +349,7 @@ async function handleClosed() {
                   size="small"
                   @click="handlePreview"
                 >
-                  按已保存模板试算
+                  {{ $t('pages.system.billRule.previewButton') }}
                 </a-button>
               </div>
             </FormItem>

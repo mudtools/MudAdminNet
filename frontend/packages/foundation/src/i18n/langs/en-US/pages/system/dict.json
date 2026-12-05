@@ -1,0 +1,32 @@
+{
+  "type": {
+    "list": "Dictionary Types",
+    "name": "Dictionary Name",
+    "type": "Dictionary Type",
+    "remark": "Remark",
+    "refreshCache": "Refresh Cache",
+    "refreshCacheConfirm": "Refresh dictionary cache?",
+    "exportFileName": "Dictionary Type Data",
+    "tooltipDictType": "Use English/underscore naming, e.g. sys_normal_disable",
+    "typePattern": "Dictionary type can only use English/underscore naming"
+  },
+  "data": {
+    "list": "Dictionary Data",
+    "tag": "Dictionary Label",
+    "value": "Dictionary Value",
+    "sort": "Dictionary Sort",
+    "remark": "Remark",
+    "exportFileName": "Dictionary Data",
+    "defaultColor": "Default Color",
+    "customColor": "Custom Color",
+    "stylePlaceholder": "Select a tag style",
+    "dictType": "Dictionary Type",
+    "tagStyle": "Tag Style",
+    "dataLabel": "Data Label",
+    "dataValue": "Data Value",
+    "cssClass": "CSS Class",
+    "cssClassTooltip": "Tag CSS style; compiled CSS class names can be added",
+    "cssClassPlaceholder": "Tailwind classes are supported, e.g. bg-blue w-full h-full",
+    "displaySort": "Display Order"
+  }
+}

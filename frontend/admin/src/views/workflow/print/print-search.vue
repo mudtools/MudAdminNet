@@ -16,12 +16,17 @@ const emit = defineEmits<{
 // 模板名称已由关键词覆盖
 const fields = ref<SearchField[]>([
   {
-    label: '表单',
+    label: 'pages.workflow.print.form',
     name: 'formId',
     type: 'select',
     options: [],
   },
-  { label: '状态', name: 'enabled', type: 'select', options: enabledOptions },
+  {
+    label: 'pages.common.status',
+    name: 'enabled',
+    type: 'select',
+    options: enabledOptions,
+  },
 ]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');

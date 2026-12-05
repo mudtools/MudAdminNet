@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router';
 
 import { exchangeEntryTicket, getUserInfo, login, logout } from '@/api';
 import { preferences } from '@/core/preferences';
+import { $t } from '@/locales';
 import { removeGeneratedRoutes as resetRoutes } from '@/router/access';
 import { resolveSafeRedirect } from '@/router/redirect';
 import { runtime } from '@/runtime';
@@ -39,6 +40,7 @@ export const useAuthStore = defineStore('auth', () => {
     return createSessionTeardown({
       onError: (stage, error) => {
         // 兜底：本地清理失败也必须回到登录页，不能把用户卡在已失效的会话里
+        // i18n-ignore：日志按项目约定使用中文
         console.error(
           stage === 'redirect'
             ? '登录页跳转失败，请手动返回登录页。'
@@ -70,7 +72,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchUserInfo() {
     const response = await getUserInfo();
     if (!response.user) {
-      throw new Error('获取用户信息失败。');
+      throw new Error($t('pages.home.store.fetchUserInfoFailed'));
     }
     const userInfo: BasicUserInfo = {
       // 与 admin 同口径：`avatar` 取后端头像标识，展示用 `avatarUrl`，昵称统一取 `nickName`
@@ -94,6 +96,7 @@ export const useAuthStore = defineStore('auth', () => {
       await logout();
     } catch (error) {
       if (!(error instanceof UnauthorizedException)) {
+        // i18n-ignore：日志按项目约定使用中文
         console.error('登录初始化失败，服务端会话撤销失败。', error);
       }
     } finally {
@@ -104,21 +107,22 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function acceptLoginResult(result: AuthLoginResult) {
     if (!result?.access_token) {
-      throw new Error('登录响应缺少访问令牌。');
+      throw new Error($t('pages.home.store.missingAccessToken'));
     }
     if (result.client_id !== runtime.clientId) {
-      throw new BusinessException(403, '当前账号无权访问业务工作台。');
+      throw new BusinessException(403, $t('pages.home.store.clientForbidden'));
     }
     resetRoutes();
     accessStore.setAccessToken(result.access_token);
     try {
       await fetchUserInfo();
     } catch (error) {
+      // i18n-ignore：日志按项目约定使用中文
       console.error('工作台初始化失败。', error);
       await discardUninitializedSession();
       throw new BusinessException(
         503,
-        '登录已完成，但工作台初始化失败，请重新登录。',
+        $t('pages.home.store.workspaceInitFailed'),
       );
     }
     try {
@@ -130,10 +134,7 @@ export const useAuthStore = defineStore('auth', () => {
       );
     } catch (error) {
       console.error(error);
-      throw new BusinessException(
-        502,
-        '登录已完成，但页面跳转失败，请刷新重试。',
-      );
+      throw new BusinessException(502, $t('pages.home.store.redirectFailed'));
     }
   }
 
@@ -168,7 +169,7 @@ export const useAuthStore = defineStore('auth', () => {
     } catch (error) {
       if (!(error instanceof UnauthorizedException)) {
         console.error(error);
-        failureMessage = '退出失败，服务端会话尚未撤销，请检查网络后重试。';
+        failureMessage = $t('pages.home.store.logoutFailed');
       }
     }
     // 服务端撤销失败也必须清理本端：否则用户会停留在「看似已退出但仍持有令牌」的状态。

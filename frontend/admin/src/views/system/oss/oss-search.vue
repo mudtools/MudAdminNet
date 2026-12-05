@@ -12,9 +12,9 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   // 文件名/原名已由关键词覆盖；拓展名后端未提供筛选条件
-  { label: '服务商', name: 'service' },
+  { label: 'pages.system.oss.serviceProvider', name: 'service' },
   {
-    label: '创建时间',
+    label: 'pages.common.createTime',
     name: 'createTime',
     type: 'dateRange',
     transform: 'dayRange',

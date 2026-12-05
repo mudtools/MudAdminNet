@@ -12,17 +12,15 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { DictEnum, FORM_LABEL_COL, MENU_DOMAINS } from '@mud/foundation';
 import { IconPicker } from '@mud/ui/business/icon-picker';
+import { useI18n } from '@mud/ui/locales';
 import { useClipboard } from '@vueuse/core';
 import { Checkbox, Form, FormItem, RadioGroup, Skeleton } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';
-
-import { menuTypeOptions } from './data';
 
 interface ModalProps {
   /** 新增时的默认域（跟随当前页签或父行），缺省管理端 */
@@ -35,9 +33,13 @@ interface ModalProps {
 /** 保存后回传该记录所属域，供列表按域落位 */
 const emit = defineEmits<{ reload: [domain?: string] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const isUpdate = ref(false);
 const title = computed(() => {
-  return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
+  return isUpdate.value ? t('pages.common.edit') : t('pages.common.add');
 });
 const loading = ref(false);
 
@@ -79,68 +81,83 @@ const menuTreeData = ref<any[]>([]);
 const showNotButton = computed(() => formData.value.menuType !== 'F');
 const showMenu = computed(() => formData.value.menuType === 'C');
 const showMenuOrButton = computed(() => formData.value.menuType !== 'M');
-const domainOptions = [
-  { label: '平台管理端', value: 'admin' },
-  { label: '业务端 / APP', value: 'biz' },
-];
+const menuTypeOptions = computed(() => [
+  { label: t('pages.system.menu.types.directory'), value: 'M' },
+  { label: t('pages.system.menu.types.menu'), value: 'C' },
+  { label: t('pages.system.menu.types.button'), value: 'F' },
+]);
+const domainOptions = computed(() => [
+  { label: t('pages.system.menu.domainAdmin'), value: 'admin' },
+  { label: t('pages.common.bizDomain'), value: 'biz' },
+]);
 const pathPlaceholder = computed(() => {
   return formData.value.isFrame === '0'
-    ? '填写链接地址http(s)://  使用新页面打开'
-    : '填写`路由地址`或者`链接地址`  链接默认使用内部iframe内嵌打开';
+    ? t('pages.system.menu.pathPlaceholderExternal')
+    : t('pages.system.menu.pathPlaceholderInternal');
 });
 
-const formTooltips = {
-  activeMenu:
-    '适用于隐藏菜单, 用于打开隐藏菜单时 左侧激活的菜单 如: /system/oss-config/index',
-  businessAppId: '业务应用归属请在“业务应用目录”中维护',
-  component: '填写./src/views下的组件路径, 如system/menu/index',
-  domain: '正式菜单域；按钮继承上级菜单边界',
-  mobile: '允许业务域菜单进入 APP 待办与消息导航',
-  ext: 'vben5支持的路由meta参数 json格式',
-  icon: '从系统图标库选择，留空则不显示图标',
-  isCache: '路由的keepAlive属性',
-  isFrame:
-    '外链为http(s)://开头\n选择否时, 使用iframe从内部打开页面, 否则新窗口打开',
-  i18nKey: '内置菜单词条键，如 menu.system.user；自定义菜单留空则直接显示中文菜单名',
-  menuName: '中文展示名；自定义菜单直接填写中文即可',
-  orderNum: '排序, 数字越小越靠前',
-  path: '路由地址不带/, 如: menu, user\n链接为http(s)://开头\n链接默认使用内部iframe打开, 可通过{是否外链}控制打开方式',
-  perms: '控制器中定义的权限字符\n如: @SaCheckPermission("system:user:import")',
-  queryParam: 'vue-router中的query属性\n如{"name": "xxx", "age": 16}',
-  status: '停用后不会出现在菜单栏, 也无法访问',
-  visible: '隐藏后不会出现在菜单栏, 但仍然可以访问',
-};
+const formTooltips = computed(() => ({
+  activeMenu: t('pages.system.menu.tooltip.activeMenu'),
+  businessAppId: t('pages.system.menu.tooltip.businessAppId'),
+  component: t('pages.system.menu.tooltip.component'),
+  domain: t('pages.system.menu.tooltip.domain'),
+  mobile: t('pages.system.menu.tooltip.mobile'),
+  ext: t('pages.system.menu.tooltip.ext'),
+  icon: t('pages.system.menu.tooltip.icon'),
+  isCache: t('pages.system.menu.tooltip.isCache'),
+  isFrame: t('pages.system.menu.tooltip.isFrame'),
+  i18nKey: t('pages.system.menu.tooltip.i18nKey'),
+  menuName: t('pages.system.menu.tooltip.menuName'),
+  orderNum: t('pages.system.menu.tooltip.orderNum'),
+  path: t('pages.system.menu.tooltip.path'),
+  perms: t('pages.system.menu.tooltip.perms'),
+  queryParam: t('pages.system.menu.tooltip.queryParam'),
+  status: t('pages.system.menu.tooltip.status'),
+  visible: t('pages.system.menu.tooltip.visible'),
+}));
 
 const formRules = computed<AntdFormRules<FormData>>(() => ({
   component:
     formData.value.path && !/^https?:\/\//.test(formData.value.path)
       ? [
-          { message: '非链接时必填组件路径', required: true },
+          {
+            message: t('pages.system.menu.rules.componentRequired'),
+            required: true,
+          },
           {
             validator: async (_rule, value) => {
               if (value && (value.startsWith('/') || value.endsWith('/'))) {
-                throw new Error('组件路径开头/末尾不需要带/');
+                throw new Error(t('pages.system.menu.rules.componentSlash'));
               }
             },
           },
         ]
       : [],
-  domain: [{ required: true, message: $t('ui.formRules.selectRequired') }],
-  menuName: [{ required: true, message: $t('ui.formRules.required') }],
-  orderNum: [{ required: true, message: $t('ui.formRules.required') }],
-  parentId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
+  domain: [{ required: true, message: t('ui.formRules.selectRequired') }],
+  menuName: [{ required: true, message: t('ui.formRules.required') }],
+  orderNum: [{ required: true, message: t('ui.formRules.required') }],
+  parentId: [{ required: true, message: t('ui.formRules.selectRequired') }],
   path:
     formData.value.isFrame === '0'
       ? [
-          { message: '请输入链接地址', required: true },
-          { message: '请输入正确的链接地址', pattern: /^https?:\/\// },
+          {
+            message: t('pages.system.menu.rules.externalRequired'),
+            required: true,
+          },
+          {
+            message: t('pages.system.menu.rules.externalInvalid'),
+            pattern: /^https?:\/\//,
+          },
         ]
       : [
-          { message: '请输入路由地址', required: true },
+          {
+            message: t('pages.system.menu.rules.pathRequired'),
+            required: true,
+          },
           {
             validator: async (_rule, value) => {
               if (value && value.startsWith('/')) {
-                throw new Error('路由地址不需要带/');
+                throw new Error(t('pages.system.menu.rules.pathSlash'));
               }
             },
           },
@@ -153,7 +170,7 @@ async function setupMenuSelect() {
   const menuArray = await menuList({ domain: formData.value.domain });
   // support i18n
   menuArray.forEach((item) => {
-    item.menuName = $t(item.i18nKey || item.menuName);
+    item.menuName = t(item.i18nKey || item.menuName);
   });
   // const folderArray = menuArray.filter((item) => item.menuType === 'M');
   /**
@@ -165,7 +182,7 @@ async function setupMenuSelect() {
   const fullMenuTree = [
     {
       menuId: 0,
-      menuName: $t('menu.root'),
+      menuName: t('menu.root'),
       children: menuTree,
     },
   ];
@@ -255,11 +272,11 @@ async function handleConfirm() {
 
     // 有值 json校验失败
     if (queryParamJsonRef.value?.jsonEditor?.validate()) {
-      window.message.warning(`路由参数 json 校验失败`);
+      window.message.warning(t('pages.system.menu.rules.queryParamInvalid'));
       return;
     }
     if (extJsonRef.value?.jsonEditor?.validate()) {
-      window.message.warning(`扩展路由Meta参数 json 校验失败`);
+      window.message.warning(t('pages.system.menu.rules.extInvalid'));
       return;
     }
 
@@ -306,7 +323,7 @@ async function handleCopyConfig() {
   await formInstance.value?.validate();
   const data = cloneDeep(formData.value);
   await copy(JSON.stringify(data));
-  window.message.success('已复制当前配置json');
+  window.message.success(t('pages.system.menu.copySuccess'));
 }
 </script>
 
@@ -320,7 +337,11 @@ async function handleCopyConfig() {
       :label-col="FORM_LABEL_COL"
       v-show="!loading"
     >
-      <FormItem label="上级菜单" name="parentId" :rules="formRules.parentId">
+      <FormItem
+        :label="$t('pages.system.menu.parent')"
+        name="parentId"
+        :rules="formRules.parentId"
+      >
         <TreeSelect
           class="w-full"
           :field-names="{ label: 'menuName', value: 'menuId' }"
@@ -335,7 +356,7 @@ async function handleCopyConfig() {
           v-model:value="formData.parentId"
         />
       </FormItem>
-      <FormItem label="菜单类型" name="menuType">
+      <FormItem :label="$t('pages.system.menu.menuType')" name="menuType">
         <RadioGroup
           button-style="solid"
           option-type="button"
@@ -346,7 +367,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showNotButton"
-        label="所属域"
+        :label="$t('pages.system.menu.domain')"
         name="domain"
         :rules="formRules.domain"
         :tooltip="formTooltips.domain"
@@ -361,7 +382,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showNotButton && formData.domain === 'biz'"
-        label="业务应用"
+        :label="$t('pages.system.menu.businessApp')"
         name="businessAppId"
         :tooltip="formTooltips.businessAppId"
       >
@@ -374,22 +395,27 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showNotButton && formData.domain === 'biz'"
-        label="APP入口"
+        :label="$t('pages.system.menu.appEntry')"
         name="mobile"
         :tooltip="formTooltips.mobile"
       >
-        <Checkbox v-model:checked="formData.mobile">允许移动端访问</Checkbox>
+        <Checkbox v-model:checked="formData.mobile">
+          {{ $t('pages.system.menu.mobileAllow') }}
+        </Checkbox>
       </FormItem>
       <FormItem
         v-if="showNotButton"
-        label="菜单图标"
+        :label="$t('pages.system.menu.icon')"
         name="icon"
         :tooltip="formTooltips.icon"
       >
-        <IconPicker v-model="formData.icon" placeholder="选择菜单图标" />
+        <IconPicker
+          v-model="formData.icon"
+          :placeholder="$t('pages.system.menu.iconPlaceholder')"
+        />
       </FormItem>
       <FormItem
-        label="菜单名称"
+        :label="$t('pages.system.menu.name')"
         name="menuName"
         :rules="formRules.menuName"
         :tooltip="formTooltips.menuName"
@@ -397,7 +423,7 @@ async function handleCopyConfig() {
         <Input allow-clear class="w-full" v-model:value="formData.menuName" />
       </FormItem>
       <FormItem
-        label="国际化键"
+        :label="$t('pages.system.menu.i18nKey')"
         name="i18nKey"
         :tooltip="formTooltips.i18nKey"
       >
@@ -409,7 +435,7 @@ async function handleCopyConfig() {
         />
       </FormItem>
       <FormItem
-        label="显示排序"
+        :label="$t('pages.system.menu.orderNum')"
         name="orderNum"
         :rules="formRules.orderNum"
         :tooltip="formTooltips.orderNum"
@@ -422,7 +448,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showNotButton"
-        label="路由地址"
+        :label="$t('pages.system.menu.path')"
         name="path"
         :rules="formRules.path"
         :tooltip="formTooltips.path"
@@ -436,7 +462,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showMenu"
-        label="组件路径"
+        :label="$t('pages.system.menu.component')"
         name="component"
         :rules="formRules.component"
         :tooltip="formTooltips.component"
@@ -450,7 +476,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showMenu"
-        label="菜单激活"
+        :label="$t('pages.system.menu.activeMenu')"
         name="activeMenu"
         :tooltip="formTooltips.activeMenu"
       >
@@ -463,7 +489,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showNotButton"
-        label="是否外链"
+        :label="$t('pages.system.menu.isFrame')"
         name="isFrame"
         :tooltip="formTooltips.isFrame"
       >
@@ -476,7 +502,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showNotButton"
-        label="是否显示"
+        :label="$t('pages.system.menu.isVisible')"
         name="visible"
         :tooltip="formTooltips.visible"
       >
@@ -489,7 +515,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showNotButton"
-        label="菜单状态"
+        :label="$t('pages.system.menu.status')"
         name="status"
         :tooltip="formTooltips.status"
       >
@@ -502,7 +528,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showMenuOrButton"
-        label="权限标识"
+        :label="$t('pages.system.menu.perms')"
         name="perms"
         :tooltip="formTooltips.perms"
       >
@@ -510,7 +536,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showMenu"
-        label="路由参数"
+        :label="$t('pages.system.menu.queryParam')"
         name="queryParam"
         :tooltip="formTooltips.queryParam"
       >
@@ -523,13 +549,13 @@ async function handleCopyConfig() {
             :main-menu-bar="false"
             :status-bar="false"
             :disabled="formData.isFrame === '0'"
-            placeholder="必须为json字符串格式"
+            :placeholder="$t('pages.system.menu.queryParamPlaceholder')"
           />
         </div>
       </FormItem>
       <FormItem
         v-if="showMenu"
-        label="是否缓存"
+        :label="$t('pages.system.menu.isCache')"
         name="isCache"
         :tooltip="formTooltips.isCache"
       >
@@ -542,7 +568,7 @@ async function handleCopyConfig() {
       </FormItem>
       <FormItem
         v-if="showMenu"
-        label="路由meta"
+        :label="$t('pages.system.menu.ext')"
         name="ext"
         :tooltip="formTooltips.ext"
       >
@@ -567,7 +593,7 @@ async function handleCopyConfig() {
         variant="solid"
         @click="handleCopyConfig"
       >
-        复制配置
+        {{ $t('pages.system.menu.copyConfig') }}
       </a-button>
     </template>
   </BasicDrawer>

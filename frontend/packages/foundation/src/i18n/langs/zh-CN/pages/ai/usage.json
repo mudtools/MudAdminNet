@@ -1,0 +1,18 @@
+{
+  "title": "AI 用量分析",
+  "subtitle": "只统计已落库的对话调用（配置错误 / 配额拒绝不计入）",
+  "last7Days": "近 7 天",
+  "last30Days": "近 30 天",
+  "last90Days": "近 90 天",
+  "totalCalls": "调用次数",
+  "successRate": "成功率",
+  "failureCount": "失败次数",
+  "degradedCalls": "降级次数",
+  "tokens": "Token（入 / 出）",
+  "avgDuration": "平均耗时",
+  "modelSummary": "按模型汇总",
+  "model": "模型",
+  "calls": "调用",
+  "failures": "失败",
+  "empty": "所选窗口内没有调用记录"
+}

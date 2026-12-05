@@ -14,7 +14,7 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   // 配置名称/桶名称已由关键词覆盖
   {
-    label: '是否默认',
+    label: 'pages.system.ossConfig.isDefault',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_YES_NO,

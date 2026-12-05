@@ -114,17 +114,21 @@ async function handleClosed() {
   <BasicModal :title="title" :width="550">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem
-        label="参数名称"
+        :label="$t('pages.system.config.name')"
         name="configName"
         :rules="formRules.configName"
       >
         <Input allow-clear class="w-full" v-model:value="formData.configName" />
       </FormItem>
-      <FormItem label="参数键名" name="configKey" :rules="formRules.configKey">
+      <FormItem
+        :label="$t('pages.system.config.key')"
+        name="configKey"
+        :rules="formRules.configKey"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.configKey" />
       </FormItem>
       <FormItem
-        label="参数键值"
+        :label="$t('pages.system.config.value')"
         name="configValue"
         :rules="formRules.configValue"
       >
@@ -136,7 +140,7 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem
-        label="是否内置"
+        :label="$t('pages.system.config.isBuiltin')"
         name="configType"
         :rules="formRules.configType"
       >
@@ -147,7 +151,7 @@ async function handleClosed() {
           v-model:value="formData.configType"
         />
       </FormItem>
-      <FormItem label="备注信息" name="remark">
+      <FormItem :label="$t('pages.system.config.remark')" name="remark">
         <TextArea
           :rows="4"
           allow-clear

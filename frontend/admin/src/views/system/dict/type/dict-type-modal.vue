@@ -42,9 +42,9 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 
-const formTooltips = {
-  dictType: '使用英文/下划线命名, 如:sys_normal_disable',
-};
+const formTooltips = computed(() => ({
+  dictType: $t('pages.system.dict.type.tooltipDictType'),
+}));
 
 const formRules = ref<AntdFormRules<FormData>>({
   dictName: [{ required: true, message: $t('ui.formRules.required') }],
@@ -54,7 +54,7 @@ const formRules = ref<AntdFormRules<FormData>>({
       message: $t('ui.formRules.required'),
     },
     {
-      message: '字典类型只能使用英文/下划线命名',
+      message: $t('pages.system.dict.type.typePattern'),
       pattern: /^[a-z_]+$/i,
     },
   ],
@@ -124,18 +124,22 @@ async function handleClosed() {
 <template>
   <BasicModal :title="title">
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
-      <FormItem label="字典名称" name="dictName" :rules="formRules.dictName">
+      <FormItem
+        :label="$t('pages.system.dict.type.name')"
+        name="dictName"
+        :rules="formRules.dictName"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.dictName" />
       </FormItem>
       <FormItem
-        label="字典类型"
+        :label="$t('pages.system.dict.type.type')"
         name="dictType"
         :rules="formRules.dictType"
         :tooltip="formTooltips.dictType"
       >
         <Input allow-clear class="w-full" v-model:value="formData.dictType" />
       </FormItem>
-      <FormItem label="备注" name="remark">
+      <FormItem :label="$t('pages.system.dict.type.remark')" name="remark">
         <TextArea
           :rows="4"
           allow-clear

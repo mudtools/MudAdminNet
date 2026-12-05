@@ -1,6 +1,7 @@
 import type { OperationLog } from '@/api/monitor/operlog/model';
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { renderDict } from '@/utils/render';
 import { dateCell, DictEnum } from '@mud/foundation';
 import { useClipboard } from '@vueuse/core';
@@ -10,7 +11,7 @@ const { copy } = useClipboard({ legacy: true });
 /** 复制追踪 ID：与 logs/api-*.log 的 TraceId 直接对查 */
 async function copyTraceId(traceId: string) {
   await copy(traceId);
-  window.message.success('追踪 ID 已复制');
+  window.message.success($t('pages.monitor.operlog.traceCopied'));
 }
 
 /** 「模块 · 动作」：动作缺失时只显示模块，保证列不空 */
@@ -30,13 +31,13 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 60,
     align: 'center',
   },
   {
     field: 'action',
-    title: '操作',
+    title: 'pages.common.action',
     minWidth: 180,
     showOverflow: 'tooltip',
     formatter({ row }) {
@@ -44,7 +45,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '类型',
+    title: 'pages.monitor.operlog.type',
     field: 'businessType',
     width: 100,
     slots: {
@@ -55,24 +56,24 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'targetId',
-    title: '操作对象',
+    title: 'pages.monitor.operlog.target',
     width: 160,
     showOverflow: 'tooltip',
     formatter({ row }) {
       return renderTarget(row);
     },
   },
-  { field: 'operName', title: '操作人员', width: 110 },
-  { field: 'operIp', title: 'IP地址', width: 130 },
+  { field: 'operName', title: 'pages.monitor.operlog.operator', width: 110 },
+  { field: 'operIp', title: 'pages.monitor.operlog.ipAddress', width: 130 },
   {
     field: 'operLocation',
-    title: 'IP信息',
+    title: 'pages.monitor.operlog.ipLocation',
     width: 180,
     showOverflow: 'tooltip',
   },
   {
     field: 'status',
-    title: '操作状态',
+    title: 'pages.monitor.operlog.status',
     width: 100,
     slots: {
       default: ({ row }) => {
@@ -82,14 +83,14 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'operTime',
-    title: '操作日期',
+    title: 'pages.monitor.operlog.operDate',
     width: 170,
     sortable: true,
     formatter: dateCell,
   },
   {
     field: 'costTime',
-    title: '操作耗时',
+    title: 'pages.monitor.operlog.cost',
     width: 110,
     sortable: true,
     formatter({ cellValue }) {
@@ -98,7 +99,7 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'traceId',
-    title: '追踪 ID',
+    title: 'pages.monitor.operlog.traceId',
     width: 110,
     showOverflow: 'tooltip',
     slots: {
@@ -117,7 +118,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'operation',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },

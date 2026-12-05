@@ -58,9 +58,9 @@ async function downloadDocument(doc: AiKnowledgeCatalogDocument) {
   <Page
     auto-content-height
     content-class="flex min-h-0 flex-col"
-    description="浏览已授权的知识库与文档，可直接向当前知识库提问"
+    :description="$t('pages.home.extra.ai.knowledge.description')"
     icon="icon-[lucide--book-open-text]"
-    title="AI 知识库"
+    :title="$t('pages.home.extra.ai.knowledge.title')"
   >
     <AiKnowledgeBrowser
       :api="api"

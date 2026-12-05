@@ -1,0 +1,17 @@
+{
+  "list": "Departments",
+  "treeTip": "Double-click to expand/collapse",
+  "name": "Department",
+  "category": "Category Code",
+  "status": "Department Status",
+  "parentDept": "Parent Department",
+  "orderNum": "Display Order",
+  "leader": "Manager",
+  "phone": "Mobile Number",
+  "email": "Email",
+  "leaderPlaceholderUpdate": "Manager can only be selected when updating",
+  "leaderPlaceholderEmpty": "No user in this department",
+  "leaderPlaceholderSelect": "Select the department manager",
+  "emailInvalid": "Enter a valid email address",
+  "phoneInvalid": "Enter a valid mobile number"
+}

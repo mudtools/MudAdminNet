@@ -42,7 +42,7 @@ export const accountBindList: BindItem[] = [
         style={{ color: '#c71d23' }}
       />
     ),
-    description: '绑定Gitee账号',
+    description: 'pages.core.oauth.bindGitee',
     source: 'gitee',
     title: 'Gitee',
   },
@@ -50,25 +50,25 @@ export const accountBindList: BindItem[] = [
     avatar: (
       <span class={cn('icon-[fa--github-alt]', 'text-[#333]', 'size-6')} />
     ),
-    description: '绑定Github账号',
+    description: 'pages.core.oauth.bindGithub',
     source: 'github',
     title: 'Github',
   },
   {
     avatar: <VbenIcon icon={'svg:max-key'} />,
-    description: '绑定MaxKey账号',
+    description: 'pages.core.oauth.bindMaxkey',
     source: 'maxkey',
     title: 'MaxKey',
   },
   {
     avatar: <VbenIcon icon={'svg:topiam'} />,
-    description: '绑定topiam账号',
+    description: 'pages.core.oauth.bindTopiam',
     source: 'topiam',
     title: 'Topiam',
   },
   {
     avatar: <VbenIcon icon={'svg:wechat'} />,
-    description: '绑定wechat账号',
+    description: 'pages.core.oauth.bindWechat',
     source: 'wechat',
     title: 'Wechat',
   },

@@ -1,0 +1,17 @@
+{
+  "title": "Document Share",
+  "hint": "The share code is only used for access verification; the access code never appears in the link.",
+  "invalidCode": "Invalid share code",
+  "resolveFailed": "The share does not exist or has expired",
+  "passwordRequiredHint": "This share is protected by an access code. Please enter it to continue.",
+  "accessCode": "Access Code",
+  "passwordPlaceholder": "Leave blank if the sharer did not set an access code",
+  "openShare": "Open Share",
+  "expireLabel": "Valid until {time}",
+  "previewOnline": "Preview Online",
+  "downloadFile": "Download File",
+  "revalidate": "Re-verify",
+  "downloadFailed": "Failed to download the shared content",
+  "previewTitle": "Shared Document Preview",
+  "previewFallback": "Document Preview"
+}

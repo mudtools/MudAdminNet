@@ -6,14 +6,14 @@ import { dateCell, DictEnum } from '@mud/foundation';
 
 /** 模板引擎选项（与后端 PrintTemplateEngine 对齐） */
 export const engineOptions = [
-  { label: 'Word 模板（.docx）', value: 'WORD' },
-  { label: 'HTML 模板（.html）', value: 'HTML' },
+  { label: 'pages.workflow.print.engineOptions.word', value: 'WORD' },
+  { label: 'pages.workflow.print.engineOptions.html', value: 'HTML' },
 ];
 
 /** 启用状态选项 */
 export const enabledOptions = [
-  { label: '启用', value: 1 },
-  { label: '停用', value: 0 },
+  { label: 'pages.common.enable', value: 1 },
+  { label: 'pages.common.disable', value: 0 },
 ];
 
 /** 输出格式选项（DOCX 仅 Word 引擎，渲染弹窗内按引擎过滤） */
@@ -39,14 +39,14 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
-    title: '模板名称',
+    title: 'pages.workflow.print.templateName',
     field: 'name',
     align: 'left',
     headerAlign: 'center',
     minWidth: 180,
   },
   {
-    title: '绑定表单',
+    title: 'pages.workflow.print.boundForm',
     field: 'formName',
     align: 'left',
     headerAlign: 'center',
@@ -59,7 +59,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '表单版本',
+    title: 'pages.workflow.print.formVersion',
     field: 'formVersion',
     width: 100,
     align: 'center',
@@ -70,7 +70,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '引擎',
+    title: 'pages.workflow.print.engine',
     field: 'engine',
     width: 130,
     align: 'center',
@@ -80,7 +80,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'enabled',
     width: 90,
     align: 'center',
@@ -91,7 +91,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '创建时间',
+    title: 'pages.common.createTime',
     field: 'createTime',
     width: 180,
     align: 'center',
@@ -102,7 +102,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     align: 'center',
     width: 'auto',

@@ -72,7 +72,10 @@ export function withDefaultVxeGridOptions<T extends Record<string, any>>(
 
 function collectI18nTitles(
   columns: unknown,
-  result: Array<{ column: { children?: unknown; title?: string }; key: string }>,
+  result: Array<{
+    column: { children?: unknown; title?: string };
+    key: string;
+  }>,
 ) {
   if (!Array.isArray(columns)) {
     return;

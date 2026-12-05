@@ -511,15 +511,16 @@ backend/framework/MudAdmin.SharedKernel/I18n/Messages.en-US.resx
 - 前端：
   - `pnpm typecheck`
   - `pnpm lint`
-  - `pnpm test:unit`（已实现 i18n 键集合一致性；中文硬编码扫描随阶段 2 白名单收口）
+  - `pnpm test:unit`（i18n 键集合一致性 + 门禁脚本测试）
+  - `pnpm check:i18n`（中文硬编码扫描，白名单已空，强制门禁）
 - 后端：
   - `dotnet test tests/MudAdmin.ArchTests`（新增本地化架构门禁）
   - `dotnet test tests/MudAdmin.ContractTests`（新增双语黄金报文）
   - `dotnet test tests/MudAdmin.UnitTests` / `Modules.*` / 离线集成
 - 已落地测试：
-  - `frontend`：`foundation/src/i18n/__tests__/i18n.test.ts`（键集合一致性 + 菜单/字典键抽查）、`core/runtime/__tests__/runtime.test.ts`（语言头）
-  - `backend`：`LocalizationProviderTests`、`MessageUtilsTests`
-- 待补：`no-hardcoded-cjk.test.ts`、`menu-label.test.ts`、`MenuI18nSeedTests`（随阶段 2）
+  - `frontend`：`foundation/src/i18n/__tests__/i18n.test.ts`（键集合一致性 + 菜单/字典键抽查）、`core/runtime/__tests__/runtime.test.ts`（语言头）、`scripts/check-i18n.test.mjs`（注释/字符串/白名单/忽略标记）、`admin/src/test/setup.ts` 与 `home/src/test/setup.ts`（测试挂载真实 i18n 实例）
+  - `backend`：`LocalizationProviderTests`、`MessageUtilsTests`、`MenuI18nSeedArchitectureTests`（种子菜单键 ↔ 中英语言包双向校验）
+- 待补：`menu-label.test.ts`（已由 `MenuI18nSeedArchitectureTests` 覆盖，无需单独维护）
 
 ---
 
@@ -554,7 +555,7 @@ backend/framework/MudAdmin.SharedKernel/I18n/Messages.en-US.resx
 - home 英文包；
 - 门禁转强制。
 
-**实施状态：待启动**（共享层机制已就绪；存量 80 个视图文件按 `system → ai/document/tool/monitor → workflow` 顺序迁移，中文扫描白名单随模块清零收敛）。
+**实施状态：前端已完成，服务端错误码为渐进项**。admin 全部视图（`system`/`monitor`/`tool`/`ai`/`document`/`workflow`/`_core`/`dashboard`）与 home 全部源码的中文硬编码已清零；`scripts/i18n-hardcode-whitelist.json` 白名单为空，门禁已强制。home 删除本地空转 `bizMessages`，改为与 admin 共用 `@mud/foundation` 语言包。服务端资源包与异常出口已在阶段 0/1 落地，业务异常按错误域随新增代码渐进迁移（禁止新增中文直写）。
 
 ### 阶段 3：P2 增强
 
@@ -562,6 +563,8 @@ backend/framework/MudAdmin.SharedKernel/I18n/Messages.en-US.resx
 - 移动端覆盖；
 - 语言偏好服务端同步；
 - 翻译质量与术语表运营。
+
+**实施状态：按 §0.5 决策延后**。本期只做用户级语言偏好与前端字典覆盖；移动端继续通过共享包（列/搜索/字典/语言包）自动受益，不做独立迁移。
 
 ---
 

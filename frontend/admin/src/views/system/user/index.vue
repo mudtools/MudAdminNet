@@ -202,7 +202,10 @@ const menuItems = computed(() => {
     { key: 'info', label: $t('pages.system.user.infoMenu') },
   ];
   if (hasAccessByCodes(['system:user:resetPwd'])) {
-    items.push({ key: 'resetPwd', label: $t('pages.system.user.resetPwdMenu') });
+    items.push({
+      key: 'resetPwd',
+      label: $t('pages.system.user.resetPwdMenu'),
+    });
   }
   return items;
 });

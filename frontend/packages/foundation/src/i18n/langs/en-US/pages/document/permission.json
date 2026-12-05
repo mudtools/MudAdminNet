@@ -1,0 +1,20 @@
+{
+  "title": "Document Permissions",
+  "name": "Document Name",
+  "code": "Business Code",
+  "category": "Category",
+  "owner": "Owner",
+  "updateTime": "Updated At",
+  "keywordPlaceholder": "Document name or code",
+  "statusDraft": "Draft",
+  "statusPublished": "Published",
+  "statusArchived": "Archived",
+  "categoryLoadFailed": "Failed to load categories",
+  "setPermission": "Set Permissions",
+  "noPermission": "No permission",
+  "setTitle": "Set Permissions",
+  "setTitleWithName": "Set Permissions · {name}",
+  "grantLoadFailed": "Failed to load document grants",
+  "grantSaveSuccess": "Document grants saved",
+  "grantSaveFailed": "Failed to save document grants"
+}

@@ -1,0 +1,63 @@
+{
+  "statCards": {
+    "totalVisits": "Total Visits",
+    "activeUsers": "Active Users",
+    "totalOrders": "Total Orders",
+    "totalRevenue": "Total Revenue",
+    "vsLastMonth": "vs last month",
+    "vsLastWeek": "vs last week",
+    "vsYesterday": "vs yesterday",
+    "orderUnit": "orders"
+  },
+  "trend": {
+    "cardTitle": "Visit Trend",
+    "thisWeek": "This Week",
+    "thisMonth": "This Month",
+    "visits": "Visits",
+    "orders": "Orders",
+    "dayLabel": "Day {day}"
+  },
+  "weekdays": {
+    "monday": "Mon",
+    "tuesday": "Tue",
+    "wednesday": "Wed",
+    "thursday": "Thu",
+    "friday": "Fri",
+    "saturday": "Sat",
+    "sunday": "Sun"
+  },
+  "source": {
+    "cardTitle": "Traffic Sources",
+    "seriesName": "Traffic Sources",
+    "searchEngine": "Search Engines",
+    "direct": "Direct Access",
+    "email": "Email Marketing",
+    "affiliate": "Affiliate Ads",
+    "video": "Video Ads"
+  },
+  "activity": {
+    "cardTitle": "Weekly Activity",
+    "seriesName": "Activity"
+  },
+  "project": {
+    "cardTitle": "Project Progress",
+    "userModule": "User Management Module",
+    "orderRefactor": "Order System Refactor",
+    "dataScreen": "Data Dashboard Development",
+    "permissionUpgrade": "Permission Component Upgrade"
+  },
+  "todo": {
+    "cardTitle": "To-dos",
+    "total": "{count} items in total",
+    "dashboardRefactor": "Refactor the home dashboard",
+    "captchaRefresh": "Fix captcha refresh on the login page",
+    "componentDocs": "Write component library usage docs",
+    "tablePerf": "Optimize large-table rendering performance",
+    "tags": {
+      "inProgress": "In Progress",
+      "urgent": "Urgent",
+      "todo": "To Do",
+      "optimize": "Optimize"
+    }
+  }
+}

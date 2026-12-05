@@ -12,9 +12,14 @@ import { FormInput, FormTextArea as TextArea } from '@/components/global/form';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 type FormData = {
   content: string;
@@ -37,35 +42,39 @@ function getDefaultValues(): FormData {
 }
 
 const isUpdate = ref(false);
-const title = computed(() => (isUpdate.value ? '修改提示词' : '新增提示词'));
+const title = computed(() =>
+  isUpdate.value
+    ? t('pages.ai.prompt.editTitle')
+    : t('pages.ai.prompt.addTitle'),
+);
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 
 const formRules: AntdFormRules<FormData> = {
   promptKey: [
-    { required: true, message: '请输入提示词标识' },
-    { max: 100, message: '提示词标识不能超过 100 个字符' },
+    { required: true, message: t('pages.ai.prompt.promptKeyRequired') },
+    { max: 100, message: t('pages.ai.prompt.promptKeyMaxLength') },
     {
       pattern: /^[a-z][a-z0-9._-]*$/,
-      message: '必须以小写字母开头，仅允许小写字母、数字、点、连字符与下划线',
+      message: t('pages.ai.prompt.promptKeyPattern'),
     },
   ],
   name: [
-    { required: true, message: '请输入提示词名称' },
-    { max: 100, message: '提示词名称不能超过 100 个字符' },
+    { required: true, message: t('pages.ai.prompt.nameRequired') },
+    { max: 100, message: t('pages.ai.prompt.nameMaxLength') },
   ],
   content: [
-    { required: true, message: '请输入提示词正文' },
-    { max: 100_000, message: '提示词正文不能超过 100000 个字符' },
+    { required: true, message: t('pages.ai.prompt.contentRequired') },
+    { max: 100_000, message: t('pages.ai.prompt.contentMaxLength') },
     {
       validator: async (_rule, value: string) => {
         if (!value?.trim()) {
-          throw new Error('提示词正文不能只包含空白字符');
+          throw new Error(t('pages.ai.prompt.contentWhitespace'));
         }
       },
     },
   ],
-  remark: [{ max: 500, message: '备注不能超过 500 个字符' }],
+  remark: [{ max: 500, message: t('pages.ai.prompt.remarkMaxLength') }],
 };
 
 function customFormValueGetter() {
@@ -144,10 +153,10 @@ async function handleClosed() {
   <BasicModal :title="title" :width="720">
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem
-        label="提示词标识"
+        :label="$t('pages.ai.prompt.promptKey')"
         name="promptKey"
         :rules="formRules.promptKey"
-        extra="创建后不可修改；已发布智能体使用标识与版本定位快照"
+        :extra="$t('pages.ai.prompt.promptKeyExtra')"
       >
         <FormInput
           v-model:value="formData.promptKey"
@@ -155,29 +164,41 @@ async function handleClosed() {
           :disabled="isUpdate"
           :maxlength="100"
           class="w-full"
-          placeholder="如 system.assistant"
+          :placeholder="$t('pages.ai.prompt.promptKeyPlaceholder')"
         />
       </FormItem>
-      <FormItem label="名称" name="name" :rules="formRules.name">
+      <FormItem
+        :label="$t('pages.ai.prompt.name')"
+        name="name"
+        :rules="formRules.name"
+      >
         <FormInput
           v-model:value="formData.name"
           allow-clear
           :maxlength="100"
           class="w-full"
-          placeholder="请输入展示名称"
+          :placeholder="$t('pages.ai.prompt.namePlaceholder')"
         />
       </FormItem>
-      <FormItem label="正文" name="content" :rules="formRules.content">
+      <FormItem
+        :label="$t('pages.ai.prompt.content')"
+        name="content"
+        :rules="formRules.content"
+      >
         <TextArea
           v-model:value="formData.content"
           :maxlength="100_000"
           :rows="12"
           allow-clear
           class="w-full"
-          placeholder="输入提示词正文；换行与空白会原样保存"
+          :placeholder="$t('pages.ai.prompt.contentPlaceholder')"
         />
       </FormItem>
-      <FormItem label="备注" name="remark" :rules="formRules.remark">
+      <FormItem
+        :label="$t('pages.ai.prompt.remark')"
+        name="remark"
+        :rules="formRules.remark"
+      >
         <TextArea
           v-model:value="formData.remark"
           :maxlength="500"

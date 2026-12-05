@@ -75,7 +75,6 @@
       "spel": "Process Expression",
       "delegate": "Delegation"
     },
-    "leave": "Leave Request (Example)",
     "design": "Process Designer",
     "formDesign": "Form Designer",
     "formDetail": "Form Details"
@@ -84,7 +83,6 @@
     "root": "My Tasks",
     "start": "Start Process",
     "myDocument": "My Initiated Tasks",
-    "apply": "My Initiated Tasks",
     "todo": "My Pending Tasks",
     "done": "My Completed Tasks",
     "cc": "My CC"

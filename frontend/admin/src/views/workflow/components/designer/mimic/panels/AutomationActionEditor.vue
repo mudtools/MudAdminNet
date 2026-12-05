@@ -5,11 +5,8 @@ import type { AutomationAction } from '@mud/workflow/core';
 import { computed, onMounted, ref } from 'vue';
 
 import { flowConnectorOptions } from '@/api/workflow/connector';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Input, Select, TextArea } from 'antdv-next';
-
-type HttpAction = Extract<AutomationAction, { type: 'http' }>;
-type VariableAction = Extract<AutomationAction, { type: 'variable' }>;
-type MessageAction = Extract<AutomationAction, { type: 'message' }>;
 
 const props = defineProps<{
   action: AutomationAction;
@@ -24,6 +21,14 @@ const emit = defineEmits<{
   remove: [];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
+type HttpAction = Extract<AutomationAction, { type: 'http' }>;
+type VariableAction = Extract<AutomationAction, { type: 'variable' }>;
+type MessageAction = Extract<AutomationAction, { type: 'message' }>;
+
 const connectors = ref<FlowConnectorOption[]>([]);
 
 // 设计器可能没有连接器查看权限：拉取失败时退化为直连地址输入，不影响节点编辑
@@ -36,7 +41,7 @@ onMounted(async () => {
 });
 
 const connectorSelectOptions = computed(() => [
-  { label: '直连地址', value: '' },
+  { label: t('pages.workflow.mimic.automationAction.directUrl'), value: '' },
   ...connectors.value.map((item) => ({
     label: `${item.name} (${item.method} ${item.code})`,
     value: item.code,
@@ -99,9 +104,18 @@ function removeHeader(headerIndex: number) {
         class="w-28"
         :disabled="disabled"
         :options="[
-          { label: 'HTTP 连接器', value: 'http' },
-          { label: '设置变量', value: 'variable' },
-          { label: '发送消息', value: 'message' },
+          {
+            label: $t('pages.workflow.mimic.automationAction.typeHttp'),
+            value: 'http',
+          },
+          {
+            label: $t('pages.workflow.mimic.automationAction.typeVariable'),
+            value: 'variable',
+          },
+          {
+            label: $t('pages.workflow.mimic.automationAction.typeMessage'),
+            value: 'message',
+          },
         ]"
         @update:value="(value: any) => changeType(value)"
       />
@@ -112,7 +126,7 @@ function removeHeader(headerIndex: number) {
         :disabled="disabled || index === 0"
         @click="emit('move', -1)"
       >
-        上移
+        {{ $t('pages.workflow.mimic.automationAction.up') }}
       </Button>
       <Button
         size="small"
@@ -120,7 +134,7 @@ function removeHeader(headerIndex: number) {
         :disabled="disabled || index === total - 1"
         @click="emit('move', 1)"
       >
-        下移
+        {{ $t('pages.workflow.mimic.automationAction.down') }}
       </Button>
       <Button
         size="small"
@@ -129,7 +143,7 @@ function removeHeader(headerIndex: number) {
         :disabled="disabled"
         @click="emit('remove')"
       >
-        删除
+        {{ $t('pages.workflow.mimic.automationAction.delete') }}
       </Button>
     </div>
 
@@ -164,7 +178,7 @@ function removeHeader(headerIndex: number) {
           size="small"
           :placeholder="
             asHttp(action).connectorCode
-              ? '相对路径，留空调用连接器基础地址'
+              ? $t('pages.workflow.mimic.automationAction.relativeUrl')
               : 'https://example.com/hook'
           "
           :disabled="disabled"
@@ -173,9 +187,11 @@ function removeHeader(headerIndex: number) {
       </div>
       <div class="flex flex-col gap-1">
         <div class="flex items-center justify-between">
-          <span class="text-muted-foreground text-xs">请求头</span>
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.automationAction.headers')
+          }}</span>
           <Button v-if="!disabled" size="small" type="link" @click="addHeader">
-            添加请求头
+            {{ $t('pages.workflow.mimic.automationAction.addHeader') }}
           </Button>
         </div>
         <div
@@ -195,7 +211,9 @@ function removeHeader(headerIndex: number) {
           <Input
             :value="header[1]"
             size="small"
-            placeholder="值"
+            :placeholder="
+              $t('pages.workflow.mimic.automationAction.headerValue')
+            "
             :disabled="disabled"
             @update:value="
               (next: string) => setHeader(headerIndex, header[0], next)
@@ -208,14 +226,16 @@ function removeHeader(headerIndex: number) {
             danger
             @click="removeHeader(headerIndex)"
           >
-            删除
+            {{ $t('pages.workflow.mimic.automationAction.delete') }}
           </Button>
         </div>
       </div>
       <TextArea
         :value="asHttp(action).body"
         :rows="2"
-        placeholder="请求体（支持 ${变量名}）"
+        :placeholder="
+          $t('pages.workflow.mimic.automationAction.bodyPlaceholder')
+        "
         :disabled="disabled"
         @update:value="
           (value?: string | number) =>
@@ -229,14 +249,18 @@ function removeHeader(headerIndex: number) {
         <Input
           :value="asVariable(action).key"
           size="small"
-          placeholder="变量名，如 auditResult"
+          :placeholder="
+            $t('pages.workflow.mimic.automationAction.variableNamePlaceholder')
+          "
           :disabled="disabled"
           @update:value="(value: string) => emit('patch', { key: value })"
         />
         <Input
           :value="asVariable(action).value"
           size="small"
-          placeholder="变量值"
+          :placeholder="
+            $t('pages.workflow.mimic.automationAction.variableValuePlaceholder')
+          "
           :disabled="disabled"
           @update:value="(value: string) => emit('patch', { value })"
         />
@@ -247,14 +271,18 @@ function removeHeader(headerIndex: number) {
       <Input
         :value="asMessage(action).userIds"
         size="small"
-        placeholder="接收人 id，逗号分隔"
+        :placeholder="
+          $t('pages.workflow.mimic.automationAction.userIdsPlaceholder')
+        "
         :disabled="disabled"
         @update:value="(value: string) => emit('patch', { userIds: value })"
       />
       <TextArea
         :value="asMessage(action).content"
         :rows="2"
-        placeholder="消息内容"
+        :placeholder="
+          $t('pages.workflow.mimic.automationAction.messageContentPlaceholder')
+        "
         :disabled="disabled"
         @update:value="
           (value?: string | number) =>
