@@ -27,7 +27,17 @@ const context = useAiViewContext();
 const canRead = computed(
   () => Boolean(context.downloadCitation) && context.canDownloadCitation(),
 );
+/** 平台注入知识库路由能力时展示「查看知识库」入口 */
+const canOpenSource = computed(() => Boolean(context.openCitationSource));
 const downloading = ref(false);
+
+function handleOpenSource() {
+  if (!props.citation || !context.openCitationSource) {
+    return;
+  }
+  context.openCitationSource(props.citation);
+  emit('update:open', false);
+}
 
 async function handleDownload() {
   if (!props.citation || !canRead.value || !context.downloadCitation) {
@@ -78,7 +88,10 @@ async function handleDownload() {
         type="info"
         show-icon
       />
-      <div class="mt-4 flex justify-end">
+      <div class="mt-4 flex justify-end gap-2">
+        <Button v-if="canOpenSource" @click="handleOpenSource">
+          查看知识库
+        </Button>
         <Button
           v-if="canRead"
           :loading="downloading"

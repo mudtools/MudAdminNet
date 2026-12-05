@@ -26,5 +26,9 @@ export interface AiDialogPlatform {
   downloadCitation?(
     citation: import('@mud/contracts/ai').AiChatCitation,
   ): Promise<void>;
+  /** 打开引用所属知识库（各端自行决定路由/落地方式）；缺省不展示入口 */
+  openCitationSource?(
+    citation: import('@mud/contracts/ai').AiChatCitation,
+  ): void;
   isDark?(): boolean;
 }

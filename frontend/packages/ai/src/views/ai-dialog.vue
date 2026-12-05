@@ -49,6 +49,7 @@ provide<AiViewContext>(AI_VIEW_CONTEXT, {
     (props.platform.canDownloadCitation?.() ??
       props.platform.hasPermission('ai:knowledge:read')),
   downloadCitation: props.platform.downloadCitation,
+  openCitationSource: props.platform.openCitationSource,
   isDark: () => props.platform.isDark?.() ?? false,
   confirm: (options) =>
     props.platform.confirm?.(options) ??

@@ -26,6 +26,8 @@ export interface AiViewContext {
   canDownloadCitation(): boolean;
   /** 下载知识原文并触发保存；未提供时引用弹窗隐藏下载按钮 */
   downloadCitation?(citation: AiChatCitation): Promise<void>;
+  /** 打开引用所属知识库；未提供时引用弹窗隐藏「查看知识库」入口 */
+  openCitationSource?(citation: AiChatCitation): void;
   /** 是否深色主题（markdown 代码高亮跟随） */
   isDark(): boolean;
   /** 二次确认；缺省用浏览器 confirm 兜底，保证删除类操作不会被静默执行 */

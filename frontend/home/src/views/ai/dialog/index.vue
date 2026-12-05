@@ -2,6 +2,8 @@
 import type { AiDialogPlatform } from '@mud/ai/views';
 import type { AiChatCitation } from '@mud/contracts/ai';
 
+import { useRouter } from 'vue-router';
+
 import { BIZ_API_BASE_URL } from '@/config';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
@@ -15,8 +17,20 @@ import { Page } from '@mud/ui/business';
  * 模型治理入口在业务端不可用，故 openModelConfig 不提供（对应按钮自动隐藏）。
  */
 const accessStore = useAccessStore();
+const router = useRouter();
 const canDownloadCitation = () =>
   accessStore.accessCodes.includes('ai:knowledge:read');
+
+/** 引用回跳知识库：定位到对应知识库与文档，形成「答案 → 原文」闭环 */
+function openCitationSource(citation: AiChatCitation) {
+  void router.push({
+    path: '/ai-knowledge',
+    query: {
+      documentId: String(citation.documentId),
+      knowledgeId: String(citation.knowledgeId),
+    },
+  });
+}
 
 async function downloadCitation(citation: AiChatCitation) {
   const blob = await runtime.http.get<Blob>(
@@ -46,6 +60,7 @@ const platform: AiDialogPlatform = {
   hasPermission: () => false,
   canDownloadCitation,
   downloadCitation,
+  openCitationSource,
 };
 </script>
 

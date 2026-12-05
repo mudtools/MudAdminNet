@@ -7,7 +7,7 @@ import type {
 import type { AiKnowledgeApi } from '@mud/core/ai';
 import type { TableColumnsType } from 'antdv-next';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import { ReloadOutlined, SearchOutlined } from '@antdv-next/icons';
 import { formatDate } from '@mud/foundation';
@@ -33,9 +33,18 @@ const props = withDefaults(
     canDownload?: (document: AiKnowledgeCatalogDocument) => boolean;
     /** 原文下载；缺省不展示下载入口 */
     downloadDocument?: (document: AiKnowledgeCatalogDocument) => Promise<void>;
+    /** 引用回跳目标文档：选中知识库后翻到所在页并高亮 */
+    focusDocumentId?: null | number | string;
+    /** 引用回跳目标知识库：加载后优先选中该项 */
+    focusKnowledgeId?: null | number | string;
+    /** 「去 AI 对话」入口；缺省不展示（平台未接入对话时） */
+    openChat?: () => void;
   }>(),
   { canBrowse: true },
 );
+
+/** 与后端分页口径保持一致 */
+const PAGE_SIZE = 10;
 
 const keyword = ref('');
 /** 上次生效的搜索词：用于区分「没有可用知识库」与「搜索无结果」 */
@@ -50,6 +59,8 @@ const detailLoading = ref(false);
 const detailError = ref('');
 const downloadingId = ref<null | number | string>(null);
 const documentPage = ref(1);
+/** 引用回跳命中的文档：翻到所在页并高亮 */
+const highlightDocumentId = ref<null | number | string>(null);
 
 /** 列表与详情各用自增序号丢弃过期响应，避免快速切换时旧结果覆盖新结果 */
 let listSeq = 0;
@@ -81,10 +92,40 @@ const columns = computed<TableColumnsType<AiKnowledgeCatalogDocument>>(() => {
 const pagination = computed(() => ({
   current: documentPage.value,
   hideOnSinglePage: true,
-  pageSize: 10,
+  pageSize: PAGE_SIZE,
   showSizeChanger: false,
   showTotal: (total: number) => `共 ${total} 个文档`,
 }));
+
+/** 雪花 ID 在 URL query 中是字符串，比较时统一按字符串 */
+function sameId(
+  left: null | number | string | undefined,
+  right: null | number | string | undefined,
+) {
+  return left !== null && left !== undefined && left !== ''
+    ? String(left) === String(right)
+    : false;
+}
+
+/** 引用回跳：定位到目标文档所在页并高亮；目标不在当前库时不高亮 */
+function applyFocusDocument(list: AiKnowledgeCatalogDocument[]) {
+  highlightDocumentId.value = null;
+  if (props.focusDocumentId === null || props.focusDocumentId === undefined) {
+    return;
+  }
+  const index = list.findIndex((item) =>
+    sameId(item.id, props.focusDocumentId),
+  );
+  if (index < 0) {
+    return;
+  }
+  highlightDocumentId.value = list[index]!.id;
+  documentPage.value = Math.floor(index / PAGE_SIZE) + 1;
+}
+
+function rowClassName(record: AiKnowledgeCatalogDocument) {
+  return sameId(record.id, highlightDocumentId.value) ? 'bg-primary/5' : '';
+}
 
 /** 右侧占位文案：知识库列表为空时不再提示「请选择左侧知识库」 */
 const placeholderText = computed(() => {
@@ -108,6 +149,7 @@ function resetDetail() {
   detailError.value = '';
   detailLoading.value = false;
   documentPage.value = 1;
+  highlightDocumentId.value = null;
 }
 
 async function load() {
@@ -124,8 +166,11 @@ async function load() {
     }
     items.value = result;
     appliedKeyword.value = keyword.value.trim();
+    // 引用回跳优先命中目标知识库，其次保留当前选中，最后回落到第一项
     const target =
-      result.find((item) => item.id === selectedId.value) ?? result[0];
+      result.find((item) => sameId(item.id, props.focusKnowledgeId)) ??
+      result.find((item) => sameId(item.id, selectedId.value)) ??
+      result[0];
     if (target) {
       void select(target);
     } else {
@@ -165,6 +210,7 @@ async function select(item: AiKnowledgeCatalogItem) {
     }
     detail.value = nextDetail;
     documents.value = nextDocuments;
+    applyFocusDocument(nextDocuments);
   } catch (error) {
     if (seq !== detailSeq) {
       return;
@@ -248,6 +294,25 @@ function itemSummary(item: AiKnowledgeCatalogItem) {
 function handleTableChange(next: { current?: number }) {
   documentPage.value = next.current ?? 1;
 }
+
+/** 同一页面内从对话跳到另一条引用时，路由 query 变化要重新定位 */
+watch(
+  () => [props.focusKnowledgeId, props.focusDocumentId],
+  ([nextKnowledgeId], [previousKnowledgeId]) => {
+    if (sameId(nextKnowledgeId, previousKnowledgeId)) {
+      applyFocusDocument(documents.value);
+      return;
+    }
+    const matched = items.value.find((item) =>
+      sameId(item.id, nextKnowledgeId),
+    );
+    if (matched) {
+      void select(matched);
+    } else {
+      void load();
+    }
+  },
+);
 
 onMounted(load);
 </script>
@@ -371,10 +436,20 @@ onMounted(load);
               <span
                 class="icon-[lucide--library] text-primary size-4 shrink-0"
               ></span>
-              <h3 class="truncate text-base font-semibold">
+              <h3 class="min-w-0 truncate text-base font-semibold">
                 {{ detail?.name || activeItem?.name || '知识库' }}
               </h3>
-              <Tag v-if="!downloadReady" class="ml-auto shrink-0">仅浏览</Tag>
+              <div class="ml-auto flex shrink-0 items-center gap-2">
+                <Tag v-if="!downloadReady">仅浏览</Tag>
+                <Tooltip
+                  v-if="openChat"
+                  title="对话的知识范围由智能体绑定的知识库决定，请在对话中选择覆盖该知识库的智能体"
+                >
+                  <Button size="small" type="primary" @click="openChat">
+                    去 AI 对话
+                  </Button>
+                </Tooltip>
+              </div>
             </div>
             <p
               class="text-muted-foreground truncate text-xs"
@@ -420,6 +495,7 @@ onMounted(load);
               :columns="columns"
               :data-source="documents"
               :pagination="pagination"
+              :row-class-name="rowClassName"
               :row-key="(record: AiKnowledgeCatalogDocument) => record.id"
               :scroll="{ x: 'max-content' }"
               size="small"
