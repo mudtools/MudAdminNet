@@ -36,6 +36,7 @@ import {
   PlusOutlined,
   RocketOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -45,6 +46,10 @@ import CategoryTree from './category-tree.vue';
 import { columns } from './data';
 import processDefinitionDeployModal from './process-definition-deploy-modal.vue';
 import processDefinitionModal from './process-definition-modal.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
@@ -79,10 +84,16 @@ const currentSearchParams = ref<Record<string, any>>({});
 const tableLoading = ref(false);
 
 // 左边的切换
-const statusOptions = [
-  { label: '已发布流程', value: 1 },
-  { label: '未发布流程', value: 0 },
-];
+const statusOptions = computed(() => [
+  {
+    label: t('pages.workflow.processDefinition.publishedTab'),
+    value: 1,
+  },
+  {
+    label: t('pages.workflow.processDefinition.unpublishedTab'),
+    value: 0,
+  },
+]);
 const currentStatus = ref(1);
 const currentTableApi = computed(() => {
   if (currentStatus.value === 1) {
@@ -175,9 +186,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: any) => row.id);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await workflowDefinitionDelete(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -471,7 +482,7 @@ function syncCheckedRows() {
                   :icon="h(RocketOutlined)"
                   @click="handleImport"
                 >
-                  导入流程定义
+                  {{ $t('pages.workflow.processDefinition.import') }}
                 </a-button>
                 <a-button
                   :disabled="checkedRows.length === 0"
@@ -506,14 +517,20 @@ function syncCheckedRows() {
                 <ApiSwitch
                   v-if="hasAccessByCodes(['workflow:definition:active'])"
                   :value="row.activityStatus === activeStatus.Enable"
-                  checked-children="激活"
-                  un-checked-children="挂起"
+                  :checked-children="
+                    $t('pages.workflow.processDefinition.active')
+                  "
+                  :un-checked-children="
+                    $t('pages.workflow.processDefinition.suspend')
+                  "
                   :api="(checked) => handleActive(row, Boolean(checked))"
                   @reload="() => query()"
                 />
                 <span v-else>
                   {{
-                    row.activityStatus === activeStatus.Enable ? '激活' : '挂起'
+                    row.activityStatus === activeStatus.Enable
+                      ? $t('pages.workflow.processDefinition.active')
+                      : $t('pages.workflow.processDefinition.suspend')
                   }}
                 </span>
               </template>
@@ -530,7 +547,7 @@ function syncCheckedRows() {
                       type="link"
                       @click="handleEdit(row)"
                     >
-                      编辑信息
+                      {{ $t('pages.workflow.processDefinition.editInfo') }}
                     </a-button>
                     <a-button
                       v-if="hasAccessByCodes(['workflow:definition:scope'])"
@@ -543,11 +560,11 @@ function syncCheckedRows() {
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:definition:remove'])"
                       placement="left"
-                      title="确认删除？"
+                      :title="$t('pages.common.deleteConfirm')"
                       @confirm="handleDelete(row)"
                     >
                       <a-button danger size="small" type="link" @click.stop="">
-                        删除流程
+                        {{ $t('pages.workflow.processDefinition.deleteFlow') }}
                       </a-button>
                     </Popconfirm>
                   </div>
@@ -558,39 +575,64 @@ function syncCheckedRows() {
                       type="link"
                       @click="handleDesign(row)"
                     >
-                      {{ row.isPublish ? '查看流程' : '设计流程' }}
+                      {{
+                        $t(
+                          row.isPublish
+                            ? 'pages.workflow.processDefinition.viewFlow'
+                            : 'pages.workflow.processDefinition.designFlow',
+                        )
+                      }}
                     </a-button>
                     <Popconfirm
                       v-if="
                         !row.isPublish &&
                         hasAccessByCodes(['workflow:definition:publish'])
                       "
-                      :title="`确认发布流程[${row.flowName}]?`"
+                      :title="
+                        $t('pages.workflow.processDefinition.publishConfirm', {
+                          name: row.flowName,
+                        })
+                      "
                       placement="left"
                       @confirm="handlePublish(row)"
                     >
-                      <a-button size="small" type="link">发布流程</a-button>
+                      <a-button size="small" type="link">
+                        {{ $t('pages.workflow.processDefinition.publish') }}
+                      </a-button>
                     </Popconfirm>
                     <Popconfirm
                       v-else-if="
                         row.isPublish &&
                         hasAccessByCodes(['workflow:definition:publish'])
                       "
-                      :title="`确认取消发布流程[${row.flowName}]?`"
+                      :title="
+                        $t(
+                          'pages.workflow.processDefinition.unpublishConfirm',
+                          { name: row.flowName },
+                        )
+                      "
                       placement="left"
                       @confirm="handleUnPublish(row)"
                     >
-                      <a-button size="small" type="link">取消发布</a-button>
+                      <a-button size="small" type="link">
+                        {{ $t('pages.workflow.processDefinition.unpublish') }}
+                      </a-button>
                     </Popconfirm>
                   </div>
                   <div>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:definition:copy'])"
-                      :title="`确认复制流程[${row.flowName}]?`"
+                      :title="
+                        $t('pages.workflow.processDefinition.copyConfirm', {
+                          name: row.flowName,
+                        })
+                      "
                       placement="left"
                       @confirm="handleCopy(row)"
                     >
-                      <a-button size="small" type="link">复制流程</a-button>
+                      <a-button size="small" type="link">
+                        {{ $t('pages.workflow.processDefinition.copy') }}
+                      </a-button>
                     </Popconfirm>
                     <a-button
                       v-if="hasAccessByCodes(['workflow:definition:export'])"
@@ -598,7 +640,7 @@ function syncCheckedRows() {
                       type="link"
                       @click="handleExportJson(row)"
                     >
-                      导出 JSON
+                      {{ $t('pages.workflow.processDefinition.exportJson') }}
                     </a-button>
                   </div>
                 </div>

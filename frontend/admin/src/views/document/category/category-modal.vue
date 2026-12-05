@@ -18,6 +18,7 @@ import {
 } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { IconPicker } from '@mud/ui/business/icon-picker';
+import { useI18n } from '@mud/ui/locales';
 import {
   ColorPicker,
   Form,
@@ -37,32 +38,42 @@ interface DocumentCategoryPayloadData {
 
 const emit = defineEmits<{ reload: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const editing = ref<DocumentCategory | null>(null);
 const categories = ref<DocumentCategory[]>([]);
 const flatCategories = ref<DocumentCategory[]>([]);
 const formInstance = ref<FormInstance>();
 const formData = ref<DocumentCategoryPayload>(emptyForm());
 
-const title = computed(() => (editing.value ? '编辑分类' : '新增分类'));
+const title = computed(() =>
+  editing.value
+    ? t('pages.document.category.editCategory')
+    : t('pages.document.category.addCategory'),
+);
 
 const rules = {
   code: [
-    { required: true, message: '请输入分类编码' },
+    { required: true, message: t('pages.document.category.codeRequired') },
     {
       pattern: /^[A-Za-z0-9_-]+$/,
-      message: '分类编码仅支持字母、数字、下划线和连字符',
+      message: t('pages.document.category.codePattern'),
     },
-    { max: 64, message: '分类编码不能超过 64 个字符' },
+    { max: 64, message: t('pages.document.category.codeMax') },
   ],
   name: [
-    { required: true, message: '请输入分类名称' },
-    { max: 100, message: '分类名称不能超过 100 个字符' },
+    { required: true, message: t('pages.document.category.nameRequired') },
+    { max: 100, message: t('pages.document.category.nameMax') },
   ],
-  sort: [{ required: true, message: '请输入排序值' }],
+  sort: [
+    { required: true, message: t('pages.document.category.sortRequired') },
+  ],
 };
 
 const parentTreeData = computed(() => [
-  { label: '顶级分类', value: '0' },
+  { label: t('pages.document.category.topLevel'), value: '0' },
   ...categorySelectOptions(
     excludeCategorySubtree(categories.value, editing.value?.id),
   ),
@@ -138,7 +149,7 @@ async function handleConfirm() {
     return;
   }
   if (categoryDepth(formData.value.parentId) + 1 > 8) {
-    message.error('分类最大支持 8 层');
+    message.error(t('pages.document.category.maxDepth'));
     return;
   }
 
@@ -163,11 +174,13 @@ async function handleConfirm() {
     } else {
       await documentCategoryCreate(payload);
     }
-    message.success('分类保存成功');
+    message.success(t('pages.document.category.saveSuccess'));
     emit('reload');
     await modalApi.close();
   } catch (caught) {
-    message.error(errorMessage(caught, '分类保存失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.category.saveFailed')),
+    );
   } finally {
     modalApi.lock(false);
   }
@@ -182,7 +195,7 @@ async function handleConfirm() {
       :model="formData"
       :rules="rules"
     >
-      <FormItem label="上级分类" name="parentId">
+      <FormItem :label="$t('pages.document.category.parent')" name="parentId">
         <TreeSelect
           v-model:value="formData.parentId"
           class="w-full"
@@ -190,24 +203,30 @@ async function handleConfirm() {
           tree-default-expand-all
         />
       </FormItem>
-      <FormItem label="分类名称" name="name">
+      <FormItem :label="$t('pages.document.category.name')" name="name">
         <Input v-model:value="formData.name" allow-clear :maxlength="100" />
       </FormItem>
-      <FormItem label="分类编码" name="code">
+      <FormItem :label="$t('pages.document.category.code')" name="code">
         <Input v-model:value="formData.code" allow-clear :maxlength="64" />
       </FormItem>
       <div class="grid grid-cols-1 gap-0 sm:grid-cols-2">
-        <FormItem label="图标" name="icon">
-          <IconPicker v-model="formData.icon" placeholder="选择分类图标" />
+        <FormItem :label="$t('pages.document.category.icon')" name="icon">
+          <IconPicker
+            v-model="formData.icon"
+            :placeholder="$t('pages.document.category.iconPlaceholder')"
+          />
         </FormItem>
-        <FormItem label="颜色" name="color">
+        <FormItem :label="$t('pages.document.category.color')" name="color">
           <ColorPicker v-model:value="formData.color" />
         </FormItem>
       </div>
-      <FormItem label="排序" name="sort">
+      <FormItem :label="$t('pages.document.category.sort')" name="sort">
         <InputNumber v-model:value="formData.sort" class="w-full" :min="0" />
       </FormItem>
-      <FormItem label="描述" name="description">
+      <FormItem
+        :label="$t('pages.document.category.description')"
+        name="description"
+      >
         <TextArea
           v-model:value="formData.description"
           allow-clear

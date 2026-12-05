@@ -6,24 +6,24 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 40 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
-    title: '字典名称',
+    title: 'pages.system.dict.type.name',
     field: 'dictName',
   },
   {
-    title: '字典类型',
+    title: 'pages.system.dict.type.type',
     field: 'dictType',
   },
   {
-    title: '备注',
+    title: 'pages.system.dict.type.remark',
     field: 'remark',
   },
   {
-    title: '创建时间',
+    title: 'pages.common.createTime',
     field: 'createTime',
     formatter: dateCell,
     width: 150,
@@ -32,7 +32,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: '110',
   },

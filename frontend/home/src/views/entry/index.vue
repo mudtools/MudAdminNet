@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { $t } from '@/locales';
 import { useAuthStore } from '@/stores';
 import { BusinessException } from '@mud/contracts/http';
 import { Button, Result, Spin } from 'antdv-next';
@@ -17,7 +18,7 @@ onMounted(async () => {
   const deviceId = route.query.deviceId;
   const redirect = route.query.redirect;
   if (typeof ticket !== 'string' || !ticket) {
-    error.value = '入口票据缺失，请从管理端重新进入。';
+    error.value = $t('pages.home.extra.entry.missingTicket');
     return;
   }
 
@@ -36,7 +37,7 @@ onMounted(async () => {
     error.value =
       cause instanceof BusinessException
         ? cause.message
-        : '入口票据无效、已过期或当前账号无权进入业务工作台。';
+        : $t('pages.home.extra.entry.invalidTicket');
   } finally {
     exchanging.value = false;
   }
@@ -45,16 +46,20 @@ onMounted(async () => {
 
 <template>
   <div class="flex min-h-64 items-center justify-center">
-    <Spin v-if="exchanging" size="large" tip="正在进入业务工作台" />
+    <Spin
+      v-if="exchanging"
+      size="large"
+      :tip="$t('pages.home.extra.entry.entering')"
+    />
     <Result
       v-else-if="error"
       status="error"
-      title="无法进入业务工作台"
+      :title="$t('pages.home.extra.entry.failedTitle')"
       :sub-title="error"
     >
       <template #extra>
         <Button type="primary" @click="router.push('/auth/login')">
-          返回登录
+          {{ $t('pages.home.extra.entry.backToLogin') }}
         </Button>
       </template>
     </Result>

@@ -5,14 +5,19 @@ import type { ApprovalType } from '../components/type';
 import { computed, ref } from 'vue';
 
 import { pageByAllTaskFinish, pageByAllTaskWait } from '@/api/workflow/task';
+import { useI18n } from '@mud/ui/locales';
 import { Segmented } from 'antdv-next';
 
 import TaskWorkbench from './task-workbench.vue';
 
-const typeOptions = [
-  { label: '待办任务', value: 'todo' },
-  { label: '已办任务', value: 'done' },
-];
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
+const typeOptions = computed(() => [
+  { label: t('pages.workflow.task.todo'), value: 'todo' },
+  { label: t('pages.workflow.task.done'), value: 'done' },
+]);
 const currentType = ref('todo');
 const currentApi = computed(() =>
   currentType.value === 'todo' ? pageByAllTaskWait : pageByAllTaskFinish,

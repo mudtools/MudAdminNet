@@ -152,6 +152,8 @@ public static class WebPipelineExtensions
             options.SupportedUICultures = [.. cultures];
             options.FallBackToParentCultures = true;
             options.FallBackToParentUICultures = true;
+            // 自定义协商优先：Content-Language（下划线兼容）→ Accept-Language → ?lang= → 默认语言
+            options.RequestCultureProviders.Insert(0, new LanguageHeaderRequestCultureProvider());
         });
     }
 

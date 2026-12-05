@@ -15,7 +15,7 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   {
     alwaysVisible: true,
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     options: MCP_STATUS_OPTIONS,
     type: 'select',
@@ -40,9 +40,9 @@ defineExpose({ getValues, resetFields });
     ref="formRef"
     :fields="fields"
     :keyword="{
-      label: '服务名称',
+      label: 'pages.ai.mcpServer.nameLabel',
       name: 'name',
-      placeholder: '请输入服务名称查询',
+      placeholder: 'pages.ai.mcpServer.nameSearchPlaceholder',
     }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"

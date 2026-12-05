@@ -16,18 +16,37 @@
       "login": "登录日志"
     },
     "oss": "文件管理",
-    "client": "客户端管理"
+    "ossConfig": "文件配置管理",
+    "client": "客户端管理",
+    "billRule": "单据规则",
+    "sensitiveTerm": "敏感词规则",
+    "businessApp": "业务应用",
+    "roleAssignUser": "分配用户",
+    "userAssignRole": "分配角色"
   },
   "monitor": {
     "root": "系统监控",
     "online": "在线用户",
     "cache": "缓存监控",
-    "admin": "Admin监控",
-    "job": "任务调度中心"
+    "admin": "服务监控",
+    "job": "调度中心"
   },
   "tool": {
     "root": "系统工具",
-    "gen": "代码生成"
+    "gen": "代码生成",
+    "genEdit": "修改生成配置",
+    "moduleSeed": "模块数据"
+  },
+  "ai": {
+    "root": "AI 管理",
+    "assistant": "AI 对话",
+    "model": "AI 模型",
+    "prompt": "提示词资产",
+    "tool": "工具授权",
+    "agent": "AI 智能体",
+    "usage": "用量分析",
+    "knowledge": "AI 知识库",
+    "mcp": "MCP 服务"
   },
   "workflow": {
     "root": "工作流",
@@ -56,14 +75,36 @@
       "spel": "流程表达式",
       "delegate": "委托代理"
     },
-    "leave": "请假申请（示例）",
-    "design": "流程设计"
+    "design": "流程设计",
+    "formDesign": "表单设计",
+    "formDetail": "表单详情"
   },
   "task": {
     "root": "我的任务",
-    "apply": "我发起的",
+    "start": "发起流程",
+    "myDocument": "我发起的",
     "todo": "我的待办",
     "done": "我的已办",
     "cc": "我的抄送"
+  },
+  "document": {
+    "root": "文档中心",
+    "list": "文档管理",
+    "category": "文档分类",
+    "tag": "文档标签",
+    "recycle": "回收站",
+    "permission": "文档授权",
+    "share": "分享管理",
+    "report": "文档统计",
+    "accessLog": "访问日志"
+  },
+  "biz": {
+    "document": {
+      "mine": "我的文档",
+      "shared": "共享给我",
+      "recent": "最近访问",
+      "favorite": "我的收藏",
+      "recycle": "我的回收站"
+    }
   }
 }

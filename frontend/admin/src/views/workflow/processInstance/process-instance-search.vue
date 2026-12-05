@@ -16,12 +16,15 @@ const formOptions = ref<{ label: string; value: string }[]>([]);
 
 const fields = computed<SearchField[]>(() => [
   // 流程名称/编码已由关键词覆盖，任务名称保留（关键词不含节点名）
-  { label: '任务名称', name: 'nodeName' },
   {
-    label: '表单',
+    label: 'pages.workflow.processInstance.searchNodeName',
+    name: 'nodeName',
+  },
+  {
+    label: 'pages.workflow.processInstance.searchForm',
     name: 'formPath',
     options: formOptions.value,
-    placeholder: '选择绑定的在线表单',
+    placeholder: 'pages.workflow.processInstance.searchFormPlaceholder',
     type: 'select',
   },
 ]);

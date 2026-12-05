@@ -10,6 +10,7 @@ import { completeTask, getTaskByTaskId } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FileUpload } from '@/components/upload';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 
@@ -21,6 +22,10 @@ interface Emits {
 }
 
 const emit = defineEmits<Emits>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 interface ModalProps {
   taskId: string;
@@ -51,7 +56,7 @@ const openError = ref('');
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: '流程发起',
+  title: t('pages.workflow.components.applyModal.title'),
   fullscreenButton: false,
   onConfirm: handleSubmit,
   onCancel: () => {
@@ -76,7 +81,9 @@ const [BasicModal, modalApi] = useVbenModal({
       defaultVariables.value = { ...(resp.varList ?? {}) };
     } catch (error) {
       openError.value =
-        error instanceof Error ? error.message : '发起任务信息加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.components.applyModal.openLoadFailed');
     } finally {
       modalApi.modalLoading(false);
     }
@@ -85,7 +92,9 @@ const [BasicModal, modalApi] = useVbenModal({
 
 async function handleSubmit() {
   if (openError.value) {
-    window.message.warning('发起任务信息加载失败，请重新打开后再提交');
+    window.message.warning(
+      t('pages.workflow.components.applyModal.openLoadFailedRetry'),
+    );
     return;
   }
   try {
@@ -109,7 +118,9 @@ async function handleSubmit() {
     emit('complete');
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : '流程发起失败，请稍后重试',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.applyModal.submitFailed'),
     );
   } finally {
     modalApi.modalLoading(false);
@@ -135,7 +146,11 @@ function handleReset() {
       :message="openError"
     />
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="附件上传" name="attachment" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.components.common.attachmentUpload')"
+        name="attachment"
+        class="items-start"
+      >
         <FileUpload
           :accept="uploadAccept"
           :max-count="10"
@@ -143,7 +158,11 @@ function handleReset() {
           v-model:value="formData.attachment"
         />
       </FormItem>
-      <FormItem v-if="copyPermission" label="抄送人" name="flowCopyList">
+      <FormItem
+        v-if="copyPermission"
+        :label="$t('pages.workflow.components.common.copyTo')"
+        name="flowCopyList"
+      >
         <CopyComponent v-model:user-list="formData.flowCopyList" />
       </FormItem>
     </Form>

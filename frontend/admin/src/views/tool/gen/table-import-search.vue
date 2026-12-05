@@ -21,7 +21,7 @@ interface SelectOption {
 
 const fields = computed<SearchField[]>(() => [
   {
-    label: '数据源',
+    label: 'pages.tool.gen.dataSource',
     name: 'dataName',
     type: 'select',
     options: props.dataSourceOptions ?? [],

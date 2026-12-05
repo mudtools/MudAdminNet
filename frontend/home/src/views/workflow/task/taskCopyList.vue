@@ -9,9 +9,9 @@ defineOptions({ name: 'BizTaskCopy' });
 <template>
   <WorkflowTaskPage
     :view="TaskCopyView"
-    description="查看抄送给您的审批，随时了解流程进展"
+    :description="$t('pages.home.extra.workflow.task.copyDescription')"
     icon="icon-[lucide--copy]"
     panel="copies"
-    title="我的抄送"
+    :title="$t('pages.home.extra.workflow.task.copyTitle')"
   />
 </template>

@@ -8,15 +8,20 @@ import { flowTriggerRecords } from '@/api/workflow/trigger';
 import { useVbenModal } from '@/components';
 import { renderDict } from '@/utils/render';
 import { DictEnum, formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Select, Table } from 'antdv-next';
 
-const statusOptions = [
-  { label: '全部状态', value: '' },
-  { label: '等待发起', value: 'PENDING' },
-  { label: '发起成功', value: 'SUCCESS' },
-  { label: '已忽略', value: 'IGNORED' },
-  { label: '发起失败', value: 'FAILED' },
-];
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
+const statusOptions = computed(() => [
+  { label: t('pages.workflow.trigger.statusAll'), value: '' },
+  { label: t('pages.workflow.trigger.statusPending'), value: 'PENDING' },
+  { label: t('pages.workflow.trigger.statusSuccess'), value: 'SUCCESS' },
+  { label: t('pages.workflow.trigger.statusIgnored'), value: 'IGNORED' },
+  { label: t('pages.workflow.trigger.statusFailed'), value: 'FAILED' },
+]);
 
 const triggerId = ref<null | string>(null);
 const triggerName = ref('');
@@ -28,47 +33,57 @@ const status = ref('');
 const loading = ref(false);
 let loadRequestSeq = 0;
 
-const columns: TableProps['columns'] = [
+const columns = computed<TableProps['columns']>(() => [
   {
-    title: '时间',
+    title: t('pages.workflow.trigger.recordTime'),
     dataIndex: 'createTime',
     width: 180,
     render: (value) => (value ? formatDateTime(value) : '-'),
   },
   {
-    title: '状态',
+    title: t('pages.common.status'),
     dataIndex: 'status',
     width: 110,
     render: (value) =>
       renderDict(String(value ?? ''), DictEnum.WF_TRIGGER_RECORD_STATUS),
   },
-  { title: '幂等键', dataIndex: 'dedupeKey', width: 220, ellipsis: true },
   {
-    title: '实例',
+    title: t('pages.workflow.trigger.recordDedupeKey'),
+    dataIndex: 'dedupeKey',
+    width: 220,
+    ellipsis: true,
+  },
+  {
+    title: t('pages.workflow.trigger.recordInstance'),
     dataIndex: 'instanceId',
     width: 180,
     render: (value) => value || '-',
   },
   {
-    title: '重试',
+    title: t('pages.workflow.trigger.recordRetry'),
     dataIndex: 'retryCount',
     width: 70,
     align: 'center',
   },
-  { title: '错误摘要', dataIndex: 'error', ellipsis: true },
   {
-    title: '负载',
+    title: t('pages.workflow.trigger.recordError'),
+    dataIndex: 'error',
+    ellipsis: true,
+  },
+  {
+    title: t('pages.workflow.trigger.recordPayload'),
     dataIndex: 'payload',
     ellipsis: true,
     render: (value) => (value ? String(value).slice(0, 120) : '-'),
   },
-];
+]);
 
 const pagination = computed(() => ({
   current: pageNum.value,
   pageSize: pageSize.value,
   showSizeChanger: true,
-  showTotal: (value: number) => `共 ${value} 条`,
+  showTotal: (value: number) =>
+    t('pages.workflow.trigger.total', { total: value }),
   total: total.value,
 }));
 
@@ -137,9 +152,12 @@ const [BasicModal, modalApi] = useVbenModal({
 </script>
 
 <template>
-  <BasicModal :title="`触发记录 - ${triggerName}`" width="1080">
+  <BasicModal
+    :title="$t('pages.workflow.trigger.recordsTitle', { name: triggerName })"
+    width="1080"
+  >
     <div class="mb-3 flex items-center gap-2">
-      <span class="text-sm">状态</span>
+      <span class="text-sm">{{ $t('pages.common.status') }}</span>
       <Select
         class="w-40"
         :options="statusOptions"

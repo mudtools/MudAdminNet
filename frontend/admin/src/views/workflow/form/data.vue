@@ -34,12 +34,16 @@ import {
 import { getDictOptions } from '@/utils/dict';
 import { CopyComponent } from '@/views/workflow/components';
 import { dateCell, DictEnum, toDayRangeParam } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Space } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import formDataDetailModal from '../components/form-data-detail-modal.vue';
 
 const { hasAccessByCodes } = useAccess();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const statusOptions = getDictOptions(DictEnum.WF_BUSINESS_STATUS);
 
@@ -58,14 +62,22 @@ const statisticsCards = computed(() => {
   return [
     {
       color: 'text-primary',
-      label: '全部单据',
+      label: t('pages.workflow.form.allDocuments'),
       value: statistics.value?.total ?? 0,
     },
-    { color: 'text-primary', label: '审批中', value: countOf('waiting') },
-    { color: 'text-green-600', label: '已完成', value: countOf('finish') },
+    {
+      color: 'text-primary',
+      label: t('pages.workflow.form.approving'),
+      value: countOf('waiting'),
+    },
+    {
+      color: 'text-green-600',
+      label: t('pages.workflow.form.completed'),
+      value: countOf('finish'),
+    },
     {
       color: 'text-muted-foreground',
-      label: '已作废',
+      label: t('pages.workflow.form.invalidated'),
       value: countOf('invalid'),
     },
   ];
@@ -109,21 +121,25 @@ const formOptions = computed(() =>
 const searchFields = computed<SearchField[]>(() => [
   {
     alwaysVisible: true,
-    label: '业务表单',
+    label: 'pages.workflow.form.businessForm',
     name: 'formId',
     options: formOptions.value,
     type: 'select',
   },
-  { label: '业务单号', name: 'businessId' },
-  { label: '业务标题', name: 'businessTitle' },
+  { label: 'pages.workflow.form.businessNo', name: 'businessId' },
+  { label: 'pages.workflow.form.businessTitle', name: 'businessTitle' },
   {
-    label: '流程状态',
+    label: 'pages.workflow.form.flowStatus',
     name: 'status',
     options: statusOptions,
     type: 'select',
   },
-  { label: '提交人', name: 'createByIds', type: 'slot' },
-  { label: '提交时间', name: 'createTimeRange', type: 'dateRange' },
+  { label: 'pages.workflow.form.submitter', name: 'createByIds', type: 'slot' },
+  {
+    label: 'pages.workflow.form.submitTime',
+    name: 'createTimeRange',
+    type: 'dateRange',
+  },
 ]);
 
 /* ---------------- 表格 ---------------- */
@@ -186,7 +202,7 @@ function formatCell(value: unknown): string {
     return value.length === 0 ? '-' : value.map(formatCell).join('、');
   }
   if (typeof value === 'boolean') {
-    return value ? '是' : '否';
+    return value ? t('pages.workflow.form.yes') : t('pages.workflow.form.no');
   }
   if (typeof value === 'object') {
     // 附件引用（{ossId,name,url}）按文件名展示，与后端导出同口径
@@ -198,8 +214,16 @@ function formatCell(value: unknown): string {
 
 function buildColumns(fields: FlowFormFieldVo[]): VxeGridProps['columns'] {
   return [
-    { field: 'businessId', minWidth: 180, title: '业务单号' },
-    { field: 'businessTitle', minWidth: 160, title: '业务标题' },
+    {
+      field: 'businessId',
+      minWidth: 180,
+      title: t('pages.workflow.form.businessNo'),
+    },
+    {
+      field: 'businessTitle',
+      minWidth: 160,
+      title: t('pages.workflow.form.businessTitle'),
+    },
     ...fields
       .filter((field) => field.path || field.field)
       .map((field) => {
@@ -212,21 +236,34 @@ function buildColumns(fields: FlowFormFieldVo[]): VxeGridProps['columns'] {
           title: field.title || field.field || path,
         };
       }),
-    { field: 'createByName', title: '申请人', width: 110 },
+    {
+      field: 'createByName',
+      title: t('pages.workflow.form.applicant'),
+      width: 110,
+    },
     {
       field: 'status',
       slots: { default: 'status' },
-      title: '流程状态',
+      title: t('pages.workflow.form.flowStatus'),
       width: 110,
     },
-    { field: 'nodeName', title: '当前节点', width: 130 },
-    { field: 'createTime', formatter: dateCell, title: '提交时间', width: 180 },
+    {
+      field: 'nodeName',
+      title: t('pages.workflow.form.currentNode'),
+      width: 130,
+    },
+    {
+      field: 'createTime',
+      formatter: dateCell,
+      title: t('pages.workflow.form.submitTime'),
+      width: 180,
+    },
     {
       field: 'action',
       fixed: 'right',
       resizable: false,
       slots: { default: 'action' },
-      title: '操作',
+      title: t('pages.common.action'),
       width: 90,
     },
   ];
@@ -277,7 +314,7 @@ async function buildExportParams() {
   const values = searchFormRef.value?.getValues() ?? {};
   const formId = String(values.formId ?? '');
   if (!formId) {
-    window.message.warning('请先选择业务表单');
+    window.message.warning(t('pages.workflow.form.selectBusinessFormFirst'));
     return null;
   }
   return { ...buildQuery(values), formId };
@@ -285,8 +322,8 @@ async function buildExportParams() {
 
 const emptyText = computed(() =>
   publishedForms.value.length === 0
-    ? '暂无已发布表单，请先在「表单库」发布表单后查看单据'
-    : '暂无单据数据',
+    ? t('pages.workflow.form.noPublishedForm')
+    : t('pages.workflow.form.noDocumentData'),
 );
 
 /* 字段元数据按表单缓存；切换表单时重建动态列（令牌防并发覆盖） */
@@ -368,11 +405,13 @@ onMounted(async () => {
           <Space>
             <ExportButton
               :api="flowFormDataExport"
-              file-name="单据数据"
+              :file-name="t('pages.workflow.form.dataExportFileName')"
               :permission="['workflow:form:data:export']"
               :params="buildExportParams"
             />
-            <a-button @click="query">刷新</a-button>
+            <a-button @click="query">
+              {{ $t('pages.common.refresh') }}
+            </a-button>
           </Space>
         </template>
         <template #field-createByIds>
@@ -382,7 +421,9 @@ onMounted(async () => {
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
           <template #toolbar-left>
-            <div class="text-[16px] font-medium">单据列表</div>
+            <div class="text-[16px] font-medium">
+              {{ $t('pages.workflow.form.documentList') }}
+            </div>
           </template>
           <template #emptyText>
             <div class="py-8 text-center text-sm text-gray-400">
@@ -400,7 +441,7 @@ onMounted(async () => {
                 type="link"
                 @click="openDetail(row)"
               >
-                详情
+                {{ $t('pages.common.info') }}
               </a-button>
             </Space>
           </template>

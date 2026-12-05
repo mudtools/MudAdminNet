@@ -51,7 +51,11 @@ function close() {
   <Modal
     :footer="null"
     :open="open"
-    :title="record?.name ? `预览：${record.name}` : '文档预览'"
+    :title="
+      record?.name
+        ? $t('pages.home.document.preview.title', { name: record.name })
+        : $t('pages.home.document.preview.fallbackTitle')
+    "
     destroy-on-close
     width="82%"
     @cancel="close"
@@ -68,7 +72,9 @@ function close() {
     </div>
     <div class="mt-4 flex justify-end">
       <Space>
-        <Button @click="close">关闭</Button>
+        <Button @click="close">
+          {{ $t('pages.home.document.preview.close') }}
+        </Button>
         <Button
           v-if="canDownload"
           :loading="downloading"
@@ -76,7 +82,7 @@ function close() {
           @click="download"
         >
           <template #icon><DownloadOutlined /></template>
-          下载
+          {{ $t('pages.common.download') }}
         </Button>
       </Space>
     </div>

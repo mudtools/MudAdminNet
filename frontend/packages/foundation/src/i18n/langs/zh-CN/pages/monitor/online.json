@@ -1,0 +1,14 @@
+{
+  "list": "在线用户列表",
+  "onlineCount": "(共 {count} 人在线)",
+  "platform": "登录平台",
+  "account": "登录账号",
+  "deptName": "部门名称",
+  "ipaddr": "IP地址",
+  "loginLocation": "登录地址",
+  "browser": "浏览器",
+  "os": "系统",
+  "loginTime": "登录时间",
+  "forceLogout": "强制下线",
+  "forceLogoutConfirm": "确认强制下线[{userName}]？"
+}

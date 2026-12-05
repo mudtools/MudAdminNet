@@ -1,20 +1,25 @@
 <!-- 消息投递：事件名必填；实例/业务二选一，都留空时按消息启动订阅处理 -->
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { eventMessageDeliver } from '@/api/workflow/eventWait';
 import { useVbenModal } from '@/components';
+import { useI18n } from '@mud/ui/locales';
 import { Input, message, RadioGroup, TextArea } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 type Target = 'business' | 'instance' | 'start';
 
-const targetOptions = [
-  { label: '指定实例', value: 'instance' },
-  { label: '按业务 ID', value: 'business' },
-  { label: '消息启动', value: 'start' },
-];
+const targetOptions = computed(() => [
+  { label: t('pages.workflow.eventWait.targetInstance'), value: 'instance' },
+  { label: t('pages.workflow.eventWait.targetBusiness'), value: 'business' },
+  { label: t('pages.workflow.eventWait.targetStart'), value: 'start' },
+]);
 
 const eventName = ref('');
 const target = ref<Target>('instance');
@@ -33,7 +38,7 @@ const [BasicModal, modalApi] = useVbenModal({
     const data = modalApi.getData() as undefined | { eventName?: string };
     eventName.value = data?.eventName ?? '';
   },
-  title: '投递消息',
+  title: t('pages.workflow.eventWait.deliverMessage'),
   width: 520,
 });
 
@@ -61,27 +66,27 @@ function validatePayload(): boolean {
       typeof parsed !== 'object' ||
       Array.isArray(parsed)
     ) {
-      message.warning('载荷必须是 JSON 对象');
+      message.warning(t('pages.workflow.eventWait.payloadMustObject'));
       return false;
     }
     return true;
   } catch {
-    message.warning('载荷不是合法的 JSON');
+    message.warning(t('pages.workflow.eventWait.payloadInvalidJson'));
     return false;
   }
 }
 
 async function handleSubmit() {
   if (!eventName.value.trim()) {
-    message.warning('请输入事件名称');
+    message.warning(t('pages.workflow.eventWait.eventNameRequired'));
     return;
   }
   if (target.value === 'instance' && !instanceId.value.trim()) {
-    message.warning('请输入流程实例 ID');
+    message.warning(t('pages.workflow.eventWait.instanceRequired'));
     return;
   }
   if (target.value === 'business' && !businessId.value.trim()) {
-    message.warning('请输入业务 ID');
+    message.warning(t('pages.workflow.eventWait.businessRequired'));
     return;
   }
   if (!validatePayload()) {
@@ -97,7 +102,7 @@ async function handleSubmit() {
         target.value === 'instance' ? instanceId.value.trim() : undefined,
       payload: payload.value.trim() || undefined,
     });
-    message.success(`已触发 ${count} 条`);
+    message.success(t('pages.workflow.eventWait.delivered', { count }));
     emit('reload');
     close();
   } finally {
@@ -110,34 +115,41 @@ async function handleSubmit() {
   <BasicModal>
     <div class="flex flex-col gap-3">
       <div class="flex flex-col gap-1">
-        <span class="text-muted-foreground text-xs">事件名称</span>
-        <Input v-model:value="eventName" placeholder="如 leave.submitted" />
+        <span class="text-muted-foreground text-xs">
+          {{ $t('pages.workflow.eventWait.eventName') }}
+        </span>
+        <Input
+          v-model:value="eventName"
+          :placeholder="$t('pages.workflow.eventWait.eventNamePlaceholder')"
+        />
       </div>
       <div class="flex flex-col gap-1">
-        <span class="text-muted-foreground text-xs">投递目标</span>
+        <span class="text-muted-foreground text-xs">
+          {{ $t('pages.workflow.eventWait.target') }}
+        </span>
         <RadioGroup v-model:value="target" :options="targetOptions" />
         <Input
           v-if="target === 'instance'"
           v-model:value="instanceId"
-          placeholder="流程实例 ID"
+          :placeholder="$t('pages.workflow.eventWait.instanceIdPlaceholder')"
         />
         <Input
           v-else-if="target === 'business'"
           v-model:value="businessId"
-          placeholder="业务 ID，如 leave:12"
+          :placeholder="$t('pages.workflow.eventWait.businessIdPlaceholder')"
         />
         <span v-else class="text-muted-foreground text-xs">
-          不指定实例/业务，按事件名匹配消息启动订阅并新建实例。
+          {{ $t('pages.workflow.eventWait.startHint') }}
         </span>
       </div>
       <div class="flex flex-col gap-1">
-        <span class="text-muted-foreground text-xs"
-          >载荷（JSON 对象，可空）</span
-        >
+        <span class="text-muted-foreground text-xs">
+          {{ $t('pages.workflow.eventWait.payloadLabel') }}
+        </span>
         <TextArea
           v-model:value="payload"
           :auto-size="{ minRows: 3, maxRows: 8 }"
-          placeholder='如 {"reason":"补件"}'
+          :placeholder="$t('pages.workflow.eventWait.payloadPlaceholder')"
         />
       </div>
     </div>

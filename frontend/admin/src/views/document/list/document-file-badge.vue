@@ -66,7 +66,7 @@ const tileClass = computed(
   <span
     class="flex size-10 shrink-0 items-center justify-center rounded-xl text-[20px] text-white shadow-sm"
     :class="tileClass"
-    :aria-label="`文件类型：${meta.label}`"
+    :aria-label="$t('pages.document.list.fileType', { type: meta.label })"
     :title="meta.label"
     role="img"
   >

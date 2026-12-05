@@ -14,17 +14,22 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '委托范围',
+    label: 'pages.workflow.delegate.scope',
     name: 'scopeType',
     type: 'select',
     options: scopeOptions,
   },
-  { label: '状态', name: 'enabled', type: 'select', options: enabledOptions },
   {
-    label: '备注',
+    label: 'pages.common.status',
+    name: 'enabled',
+    type: 'select',
+    options: enabledOptions,
+  },
+  {
+    label: 'pages.workflow.delegate.remark',
     name: 'keyword',
     type: 'input',
-    placeholder: '请输入备注关键字',
+    placeholder: 'pages.workflow.delegate.keywordPlaceholder',
   },
 ];
 

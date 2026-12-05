@@ -13,6 +13,7 @@ import { BIZ_NAMESPACE } from '@/config';
 import { BIZ_TASK_PATHS } from '@/constants/workflow-paths';
 import { useUserStore } from '@/stores';
 import { AppCard, Page, StatCard } from '@mud/ui/business';
+import { useI18n } from '@mud/ui/locales';
 import {
   openBusinessForm,
   rankFrequentStartables,
@@ -36,14 +37,20 @@ const pendingTotal = ref(0);
 const unreadTotal = ref(0);
 const router = useRouter();
 const userStore = useUserStore();
-const greeting = computed(
-  () =>
-    `您好，${userStore.userInfo?.realName || userStore.userInfo?.username || '用户'}`,
-);
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+const greeting = computed(() => {
+  const name =
+    userStore.userInfo?.realName ||
+    userStore.userInfo?.username ||
+    t('pages.home.dashboard.defaultUser');
+  return t('pages.home.dashboard.greeting', { name });
+});
 
 /** 页头副标题：问候 + 页面用途，与其它业务页保持「说明本页能做什么」的口径 */
-const pageDescription = computed(
-  () => `${greeting.value}，这里汇总您的待办任务、最新公告与可用应用`,
+const pageDescription = computed(() =>
+  t('pages.home.dashboard.pageDescription', { greeting: greeting.value }),
 );
 
 function formatTime(value?: null | string) {
@@ -61,7 +68,7 @@ async function loadApps() {
     apps.value = await myBusinessApps();
   } catch (cause) {
     console.error(cause);
-    appError.value = '应用目录加载失败，请稍后重试。';
+    appError.value = t('pages.home.dashboard.errors.apps');
   } finally {
     loadingApps.value = false;
   }
@@ -123,7 +130,7 @@ async function loadSummary() {
   summaryError.value =
     tasks.status === 'rejected' ||
     messageResults.some((result) => result.status === 'rejected')
-      ? '部分工作台摘要加载失败，请稍后刷新。'
+      ? t('pages.home.dashboard.errors.summary')
       : '';
   loadingSummary.value = false;
 }
@@ -140,7 +147,7 @@ function openApp(app: BusinessApp) {
   }
   const resolved = router.resolve(app.entry.path);
   if (resolved.name === 'FallbackNotFound') {
-    message.error('应用入口暂不可用，请联系管理员。');
+    message.error(t('pages.home.dashboard.errors.appEntry'));
     return;
   }
   void router.push(resolved.fullPath);
@@ -156,7 +163,7 @@ async function openStart(item: StartableDefinition) {
       from: 'dashboard',
     });
     if (!opened) {
-      message.error('业务页面暂不可用，请联系管理员。');
+      message.error(t('pages.home.dashboard.errors.businessForm'));
     }
     return;
   }
@@ -165,13 +172,13 @@ async function openStart(item: StartableDefinition) {
       `${BIZ_TASK_PATHS.start}?definitionId=${encodeURIComponent(definitionId)}`,
     )
     .catch(() => {
-      message.error('发起页面暂不可用，请联系管理员。');
+      message.error(t('pages.home.dashboard.errors.startForm'));
     });
 }
 
 function openPendingTasks() {
   void router.push(BIZ_TASK_PATHS.waiting).catch(() => {
-    message.error('待办页面暂不可用，请联系管理员。');
+    message.error(t('pages.home.dashboard.errors.pendingTasks'));
   });
 }
 
@@ -186,14 +193,14 @@ onMounted(refreshAll);
   <Page
     :description="pageDescription"
     icon="icon-[lucide--layout-dashboard]"
-    title="工作台"
+    :title="$t('pages.home.dashboard.title')"
   >
     <template #extra>
       <Button
         :loading="loadingApps || loadingSummary || loadingStartable"
         @click="refreshAll"
       >
-        刷新
+        {{ $t('pages.common.refresh') }}
       </Button>
     </template>
 
@@ -210,40 +217,49 @@ onMounted(refreshAll);
         <StatCard
           class="dashboard-stat"
           color="primary"
-          desc="需要处理的流程任务"
+          :desc="$t('pages.home.dashboard.stats.pendingDesc')"
           icon="icon-[lucide--clipboard-check]"
-          title="我的待办"
+          :title="$t('pages.home.dashboard.stats.pendingTitle')"
           :value="pendingTotal"
         >
           <template #action>
-            <Button type="link" @click="openPendingTasks">查看待办</Button>
+            <Button type="link" @click="openPendingTasks">
+              {{ $t('pages.home.dashboard.stats.pendingAction') }}
+            </Button>
           </template>
         </StatCard>
         <StatCard
           class="dashboard-stat"
           color="warning"
-          desc="站内信与业务通知"
+          :desc="$t('pages.home.dashboard.stats.unreadDesc')"
           icon="icon-[lucide--bell]"
-          title="未读消息"
+          :title="$t('pages.home.dashboard.stats.unreadTitle')"
           :value="unreadTotal"
         >
           <template #action>
-            <Button type="link" @click="openMessages">消息中心</Button>
+            <Button type="link" @click="openMessages">
+              {{ $t('pages.home.dashboard.stats.unreadAction') }}
+            </Button>
           </template>
         </StatCard>
         <StatCard
           class="dashboard-stat"
           color="success"
-          desc="仅显示已发布且在可见范围内的应用"
+          :desc="$t('pages.home.dashboard.stats.appsDesc')"
           icon="icon-[lucide--layout-grid]"
-          title="可见应用"
+          :title="$t('pages.home.dashboard.stats.appsTitle')"
           :value="apps.length"
         />
       </section>
 
-      <Card v-if="!startableFailed" title="常用流程">
+      <Card
+        v-if="!startableFailed"
+        :title="$t('pages.home.dashboard.startable.title')"
+      >
         <template #extra>
-          <a @click="router.push(BIZ_TASK_PATHS.start)">全部流程</a>
+          <a @click="router.push(BIZ_TASK_PATHS.start)">
+            {{ $t('pages.home.dashboard.startable.all') }}
+          </a>
         </template>
         <Spin :spinning="loadingStartable">
           <div
@@ -251,7 +267,7 @@ onMounted(refreshAll);
             class="flex min-h-[120px] items-center justify-center"
           >
             <Empty
-              description="暂无可发起的流程"
+              :description="$t('pages.home.dashboard.startable.empty')"
               :image="Empty.PRESENTED_IMAGE_SIMPLE"
             />
           </div>
@@ -268,9 +284,11 @@ onMounted(refreshAll);
       </Card>
 
       <section class="grid gap-4 xl:grid-cols-2">
-        <Card class="h-full" title="最近待办">
+        <Card class="h-full" :title="$t('pages.home.dashboard.pending.title')">
           <template #extra>
-            <a @click="openPendingTasks">全部待办</a>
+            <a @click="openPendingTasks">
+              {{ $t('pages.home.dashboard.pending.all') }}
+            </a>
           </template>
           <Spin :spinning="loadingSummary">
             <div
@@ -278,7 +296,7 @@ onMounted(refreshAll);
               class="flex min-h-[240px] items-center justify-center"
             >
               <Empty
-                description="暂无待办任务"
+                :description="$t('pages.home.dashboard.pending.empty')"
                 :image="Empty.PRESENTED_IMAGE_SIMPLE"
               />
             </div>
@@ -292,12 +310,20 @@ onMounted(refreshAll);
               >
                 <span class="min-w-0">
                   <span class="block truncate font-medium">
-                    {{ task.businessTitle || task.flowName || '待办任务' }}
+                    {{
+                      task.businessTitle ||
+                      task.flowName ||
+                      $t('pages.home.dashboard.pending.taskFallback')
+                    }}
                   </span>
                   <span
                     class="mt-1 block text-sm text-[var(--ant-color-text-secondary)]"
                   >
-                    {{ task.nodeName || task.flowCode || '流程节点' }}
+                    {{
+                      task.nodeName ||
+                      task.flowCode ||
+                      $t('pages.home.dashboard.pending.nodeFallback')
+                    }}
                   </span>
                 </span>
                 <span
@@ -310,9 +336,11 @@ onMounted(refreshAll);
           </Spin>
         </Card>
 
-        <Card class="h-full" title="最新公告">
+        <Card class="h-full" :title="$t('pages.home.dashboard.notices.title')">
           <template #extra>
-            <a @click="openMessages">全部消息</a>
+            <a @click="openMessages">
+              {{ $t('pages.home.dashboard.notices.all') }}
+            </a>
           </template>
           <Spin :spinning="loadingSummary">
             <div
@@ -320,7 +348,7 @@ onMounted(refreshAll);
               class="flex min-h-[240px] items-center justify-center"
             >
               <Empty
-                description="暂无公告"
+                :description="$t('pages.home.dashboard.notices.empty')"
                 :image="Empty.PRESENTED_IMAGE_SIMPLE"
               />
             </div>
@@ -334,24 +362,35 @@ onMounted(refreshAll);
               >
                 <span class="min-w-0">
                   <span class="block truncate font-medium">
-                    {{ notice.title || notice.message || '站内公告' }}
+                    {{
+                      notice.title ||
+                      notice.message ||
+                      $t('pages.home.dashboard.notices.fallback')
+                    }}
                   </span>
                   <span
                     class="mt-1 block text-sm text-[var(--ant-color-text-secondary)]"
                   >
-                    {{ notice.content || '打开消息中心查看详情' }}
+                    {{
+                      notice.content ||
+                      $t('pages.home.dashboard.notices.contentFallback')
+                    }}
                   </span>
                 </span>
-                <Tag v-if="!notice.isRead" color="red">未读</Tag>
+                <Tag v-if="!notice.isRead" color="red">
+                  {{ $t('pages.home.dashboard.notices.unread') }}
+                </Tag>
               </button>
             </div>
           </Spin>
         </Card>
       </section>
 
-      <Card title="我的应用">
+      <Card :title="$t('pages.home.dashboard.apps.title')">
         <template #extra>
-          <Button :loading="loadingApps" @click="loadApps">刷新应用</Button>
+          <Button :loading="loadingApps" @click="loadApps">
+            {{ $t('pages.home.dashboard.apps.refresh') }}
+          </Button>
         </template>
         <Spin :spinning="loadingApps">
           <div
@@ -359,7 +398,7 @@ onMounted(refreshAll);
             class="flex min-h-[160px] items-center justify-center"
           >
             <Empty
-              description="暂无可见应用"
+              :description="$t('pages.home.dashboard.apps.empty')"
               :image="Empty.PRESENTED_IMAGE_SIMPLE"
             />
           </div>
@@ -367,7 +406,10 @@ onMounted(refreshAll);
             <AppCard
               v-for="app in apps"
               :key="app.id ?? app.code"
-              :description="app.description || '暂无应用说明'"
+              :description="
+                app.description ||
+                $t('pages.home.dashboard.apps.descriptionFallback')
+              "
               :disabled="!app.canEnter || !app.entry?.path"
               :title="app.name"
             >
@@ -377,7 +419,11 @@ onMounted(refreshAll);
                   :disabled="!app.canEnter || !app.entry?.path"
                   @click="openApp(app)"
                 >
-                  {{ app.canEnter ? '进入应用' : '暂无可用菜单' }}
+                  {{
+                    app.canEnter
+                      ? $t('pages.home.dashboard.apps.enter')
+                      : $t('pages.home.dashboard.apps.noMenu')
+                  }}
                 </Button>
               </template>
             </AppCard>

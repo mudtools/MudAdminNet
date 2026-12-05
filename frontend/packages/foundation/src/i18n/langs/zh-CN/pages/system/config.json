@@ -1,0 +1,13 @@
+{
+  "list": "参数列表",
+  "name": "参数名称",
+  "key": "参数键名",
+  "value": "参数键值",
+  "remark": "备注信息",
+  "builtin": "内置",
+  "isBuiltin": "是否内置",
+  "systemBuiltin": "系统内置",
+  "refreshCache": "刷新缓存",
+  "refreshCacheConfirm": "确认刷新参数缓存？",
+  "exportFileName": "参数数据"
+}

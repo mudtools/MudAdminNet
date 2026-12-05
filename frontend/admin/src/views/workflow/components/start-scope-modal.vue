@@ -13,9 +13,14 @@ import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
 import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { $t } from '@/locales';
+import { useI18n } from '@mud/ui/locales';
 import { message } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 interface OpenTarget {
   id: string;
@@ -75,7 +80,9 @@ const [BasicModal, modalApi] = useVbenModal({
     } catch (caught) {
       if (token === openToken) {
         error.value =
-          caught instanceof Error ? caught.message : '发起授权加载失败';
+          caught instanceof Error
+            ? caught.message
+            : t('pages.workflow.components.startScope.loadFailed');
       }
     } finally {
       if (token === openToken) {

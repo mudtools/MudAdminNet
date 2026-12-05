@@ -12,12 +12,17 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
 import PromptModal from './prompt-modal.vue';
 import PromptSearchForm from './prompt-search.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof PromptSearchForm>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiPrompt>>('tableRef');
@@ -108,11 +113,13 @@ function handleMultiDelete() {
     return;
   }
   window.modal.confirm({
-    title: '删除提示词',
-    content: `确认删除选中的 ${records.length} 条提示词吗？已发布智能体的快照不受影响。`,
-    okText: '删除',
+    title: t('pages.ai.prompt.deleteTitle'),
+    content: t('pages.ai.prompt.deleteSelectedConfirm', {
+      count: records.length,
+    }),
+    okText: t('pages.common.delete'),
     okType: 'danger',
-    cancelText: '取消',
+    cancelText: t('pages.common.cancel'),
     onOk: async () => {
       await aiPromptRemove({
         ids: records.map((item) => item.id),
@@ -156,7 +163,7 @@ function handleSearchReset() {
                 type="primary"
                 @click="handleAdd"
               >
-                新增提示词
+                {{ $t('pages.ai.prompt.addTitle') }}
               </a-button>
               <a-button
                 v-access:code="['ai:prompt:remove']"
@@ -166,7 +173,7 @@ function handleSearchReset() {
                 type="primary"
                 @click="handleMultiDelete"
               >
-                批量删除
+                {{ $t('pages.ai.prompt.batchDelete') }}
               </a-button>
             </Space>
           </template>
@@ -179,11 +186,13 @@ function handleSearchReset() {
             class="pt-0 pb-2"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">提示词库</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.prompt.listTitle') }}
+              </div>
             </template>
             <template #empty>
               <div class="text-muted-foreground py-10 text-sm">
-                暂无提示词，请新增后被智能体发布快照引用
+                {{ $t('pages.ai.prompt.empty') }}
               </div>
             </template>
             <template #action="{ row }">
@@ -192,11 +201,11 @@ function handleSearchReset() {
                   v-access:code="['ai:prompt:edit']"
                   @click="handleEdit(row)"
                 >
-                  编辑
+                  {{ $t('pages.common.edit') }}
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除该提示词？"
+                  :title="$t('pages.ai.prompt.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button
@@ -204,7 +213,7 @@ function handleSearchReset() {
                     danger
                     @click.stop=""
                   >
-                    删除
+                    {{ $t('pages.common.delete') }}
                   </action-button>
                 </Popconfirm>
               </Space>

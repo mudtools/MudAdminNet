@@ -1,5 +1,6 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { getDictOptions } from '@/utils/dict';
 import { renderDict, renderDictTags } from '@/utils/render';
 import { DictEnum } from '@mud/foundation';
@@ -21,7 +22,8 @@ function renderList(list: string[], allText: string) {
       }
     >
       <Tag color="processing">
-        {accessPathList[0]} {accessPathList.length > 1 ? '等' : ''}
+        {accessPathList[0]}{' '}
+        {accessPathList.length > 1 ? $t('pages.system.client.etc') : ''}
       </Tag>
     </Tooltip>
   );
@@ -31,31 +33,31 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 60,
     align: 'center',
   },
   {
-    title: '客户端ID',
+    title: 'pages.system.client.clientId',
     field: 'clientId',
     showOverflow: true,
   },
   {
-    title: '客户端key',
+    title: 'pages.system.client.clientKey',
     field: 'clientKey',
   },
   {
-    title: '客户端密钥',
+    title: 'pages.system.client.clientSecret',
     field: 'clientSecret',
   },
   {
-    title: '授权类型',
+    title: 'pages.system.client.grantType',
     field: 'grantTypeList',
     width: 90,
     slots: {
       default: ({ row }) => {
         if (!row.grantTypeList) {
-          return '无';
+          return $t('pages.system.client.none');
         }
         return renderDictTags(
           row.grantTypeList,
@@ -67,7 +69,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '设备类型',
+    title: 'pages.system.client.deviceType',
     field: 'deviceType',
     width: 90,
     slots: {
@@ -77,21 +79,21 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '所属域',
+    title: 'pages.system.client.domain',
     field: 'domain',
     width: 100,
     slots: {
       default: ({ row }) => {
         return row.domain === 'biz' ? (
-          <Tag color="blue">业务端</Tag>
+          <Tag color="blue">{$t('pages.common.bizDomain')}</Tag>
         ) : (
-          <Tag color="gold">管理端</Tag>
+          <Tag color="gold">{$t('pages.common.adminDomain')}</Tag>
         );
       },
     },
   },
   {
-    title: '最低版本',
+    title: 'pages.system.client.minClientVersion',
     field: 'minClientVersion',
     width: 90,
     slots: {
@@ -99,45 +101,45 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: 'Token活跃时间',
+    title: 'pages.system.client.activeTimeout',
     field: 'activeTimeout',
     width: 110,
     formatter({ row }) {
-      return `${row.activeTimeout}秒`;
+      return $t('pages.system.client.seconds', { value: row.activeTimeout });
     },
   },
   {
-    title: 'Token超时时间',
+    title: 'pages.system.client.timeout',
     field: 'timeout',
     width: 110,
     formatter({ row }) {
-      return `${row.timeout}秒`;
+      return $t('pages.system.client.seconds', { value: row.timeout });
     },
   },
   {
-    title: '允许访问路径',
+    title: 'pages.system.client.accessPath',
     field: 'accessPath',
     showOverflow: true,
     slots: {
       default: ({ row }) => {
         const accessPathList = (row.accessPathList as string[]) ?? [];
-        return renderList(accessPathList, '全部路径');
+        return renderList(accessPathList, $t('pages.system.client.allPaths'));
       },
     },
   },
   {
-    title: 'IP白名单',
+    title: 'pages.system.client.ipWhitelist',
     field: 'ipWhitelist',
     showOverflow: true,
     slots: {
       default: ({ row }) => {
         const ipWhitelist = (row.ipWhitelistList as string[]) ?? [];
-        return renderList(ipWhitelist, '全部IP');
+        return renderList(ipWhitelist, $t('pages.system.client.allIps'));
       },
     },
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'status',
     width: 80,
     slots: {
@@ -149,7 +151,7 @@ export const columns: VxeGridProps['columns'] = [
     fixed: 'right',
     width: 100,
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
   },
 ];

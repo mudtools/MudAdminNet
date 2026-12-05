@@ -172,7 +172,7 @@ function handleSearchReset() {
               </a-button>
               <ExportButton
                 :api="categoryExport"
-                file-name="流程分类"
+                :file-name="$t('pages.workflow.category.title')"
                 :permission="['workflow:category:export']"
                 :params="buildExportParams"
               />
@@ -182,7 +182,9 @@ function handleSearchReset() {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">流程分类列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.workflow.category.list') }}
+              </div>
             </template>
             <template #toolbar-right>
               <Space>
@@ -223,7 +225,7 @@ function handleSearchReset() {
                 <Popconfirm
                   v-if="hasAccessByCodes(['workflow:category:remove'])"
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button danger @click.stop="">

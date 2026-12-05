@@ -20,12 +20,12 @@ import {
   FormInputPassword,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { IconifyIcon } from '@mud/ui/icons';
+import { useI18n } from '@mud/ui/locales';
 import {
   Divider,
   Form,
@@ -51,9 +51,13 @@ import { showTestResult } from './test-result';
 
 const emit = defineEmits<{ reload: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const isUpdate = ref(false);
 const title = computed(() =>
-  isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add'),
+  isUpdate.value ? t('pages.common.edit') : t('pages.common.add'),
 );
 
 type FormData = ReturnType<typeof createAiModelFormValues>;
@@ -66,13 +70,13 @@ const isChat = computed(() => formData.value.modelType === 'Chat');
 const modelTypeHint = computed(() => {
   switch (formData.value.modelType) {
     case 'Embedding': {
-      return 'Embedding 用于知识库向量化，必须填写输出维度；不参与对话候选。';
+      return t('pages.ai.model.typeEmbeddingHint');
     }
     case 'Rerank': {
-      return 'Rerank 用于知识检索结果重排，需提供兼容 POST /rerank 的端点；不进入对话候选。';
+      return t('pages.ai.model.typeRerankHint');
     }
     default: {
-      return 'Chat 用于对话；每种类型最多一个默认模型，设默认会替换同类型原默认模型。';
+      return t('pages.ai.model.typeChatHint');
     }
   }
 });
@@ -126,30 +130,28 @@ async function loadFallbackOptions(selfKey?: string) {
 
 const formRules = ref<AntdFormRules<FormData>>({
   baseUrl: [
-    { required: true, message: $t('ui.formRules.required') },
+    { required: true, message: t('ui.formRules.required') },
     {
       validator: async (_rule, value) => {
         if (!value || /^https?:\/\/\S+/.test(value)) {
           return;
         }
-        throw new Error(
-          '请输入 http(s) 开头的绝对地址，如 https://api.deepseek.com/v1',
-        );
+        throw new Error(t('pages.ai.model.baseUrlInvalid'));
       },
     },
   ],
   modelKey: [
-    { required: true, message: $t('ui.formRules.required') },
+    { required: true, message: t('ui.formRules.required') },
     {
       validator: async (_rule, value) => {
         if (!value || /^[a-z0-9][a-z0-9_-]*$/.test(value)) {
           return;
         }
-        throw new Error('只允许小写字母、数字、连字符与下划线');
+        throw new Error(t('pages.ai.model.modelKeyInvalid'));
       },
     },
   ],
-  modelName: [{ required: true, message: $t('ui.formRules.required') }],
+  modelName: [{ required: true, message: t('ui.formRules.required') }],
   dimension: [
     {
       validator: async () => {
@@ -211,15 +213,29 @@ const presetModelName = ref<string>();
 /** 上次自动生成的标识/展示名：仍等于它说明用户没手改，可以继续联动 */
 const lastAuto = ref({ displayName: '', modelKey: '' });
 
-const presetOptions = PROVIDER_PRESETS.map((preset) => ({
-  label: preset.label,
-  value: preset.key,
-}));
+const presetOptions = computed(() =>
+  PROVIDER_PRESETS.map((preset) => ({
+    label: t(preset.labelKey),
+    value: preset.key,
+  })),
+);
 
-const providerOptions = PROVIDER_PRESETS.map((preset) => ({
-  label: `${preset.label}（${preset.key}）`,
-  value: preset.key,
-}));
+const providerOptions = computed(() =>
+  PROVIDER_PRESETS.map((preset) => ({
+    label: t('pages.ai.model.providerOption', {
+      label: t(preset.labelKey),
+      key: preset.key,
+    }),
+    value: preset.key,
+  })),
+);
+
+const modelTypeOptions = computed(() =>
+  AI_MODEL_TYPE_OPTIONS.map((item) => ({
+    label: t(item.label),
+    value: item.value,
+  })),
+);
 
 const activePreset = computed<ProviderPreset | undefined>(() =>
   findProviderPreset(presetKey.value),
@@ -245,15 +261,18 @@ const providerPreset = computed(() =>
 
 const presetModelOptions = computed(() =>
   (activePreset.value?.models ?? []).map((model) => ({
-    label: `${model.label}（${model.name}）`,
+    label: t('pages.ai.model.providerOption', {
+      label: t(model.labelKey),
+      key: model.name,
+    }),
     value: model.name,
   })),
 );
 
 const presetBlockTitle = computed(() =>
   isUpdate.value
-    ? '重新套用模板（会覆盖端点与上游模型名）'
-    : '快速填充（可选）',
+    ? t('pages.ai.model.presetTitleUpdate')
+    : t('pages.ai.model.presetTitleCreate'),
 );
 
 function applyPreset(
@@ -266,11 +285,14 @@ function applyPreset(
     preset,
     model,
     lastAuto.value,
+    (key) => t(key),
   );
   Object.assign(formData.value, next);
   lastAuto.value = { ...auto };
   if (!silent) {
-    window.message.success(`已套用 ${preset.label} 模板`);
+    window.message.success(
+      t('pages.ai.model.presetApplied', { name: t(preset.labelKey) }),
+    );
   }
 }
 
@@ -281,15 +303,18 @@ function handleApplyPreset() {
     (item) => item.name === presetModelName.value,
   );
   if (!preset || !model) {
-    window.message.warning('请先选择供应商与上游模型');
+    window.message.warning(t('pages.ai.model.presetSelectRequired'));
     return;
   }
 
   // 已有端点/模型名 = 再次套用会覆盖，先二次确认；首次套用空表单不打扰（矩阵 #2）
   if (formData.value.baseUrl?.trim() || formData.value.modelName?.trim()) {
     window.modal.confirm({
-      title: '确认套用模板？',
-      content: `将把端点改为 ${preset.baseUrl}、上游模型名改为 ${model.name}。模型标识与展示名仅在未手改时联动。`,
+      title: t('pages.ai.model.presetConfirmTitle'),
+      content: t('pages.ai.model.presetConfirmContent', {
+        baseUrl: preset.baseUrl,
+        modelName: model.name,
+      }),
       onOk: () => applyPreset(preset, model),
     });
     return;
@@ -330,6 +355,18 @@ const endpointHint = computed(
   () =>
     !!formData.value.baseUrl && missingVersionSegment(formData.value.baseUrl),
 );
+
+/** 编辑时留空表示不修改，提示里带上当前掩码便于确认 */
+const apiKeyPlaceholder = computed(() => {
+  if (!isUpdate.value) {
+    return t('pages.ai.model.apiKeyPlaceholderNew');
+  }
+  return formData.value.apiKeyMasked
+    ? t('pages.ai.model.apiKeyPlaceholderKeepMasked', {
+        mask: formData.value.apiKeyMasked,
+      })
+    : t('pages.ai.model.apiKeyPlaceholderKeep');
+});
 
 // ── 连通性测试（保存前测通，不落库） ──────────────────────
 
@@ -451,7 +488,11 @@ async function handleClosed() {
           type="link"
           @click="presetExpanded = !presetExpanded"
         >
-          {{ presetExpanded ? '收起' : '展开' }}
+          {{
+            presetExpanded
+              ? $t('pages.common.collapse')
+              : $t('pages.common.expand')
+          }}
         </a-button>
       </div>
       <div v-if="presetExpanded" class="mt-3 flex flex-col gap-2">
@@ -461,7 +502,7 @@ async function handleClosed() {
             allow-clear
             option-filter-prop="label"
             :options="presetOptions"
-            placeholder="选择供应商"
+            :placeholder="$t('pages.ai.model.presetProviderPlaceholder')"
             show-search
             class="flex-1"
           >
@@ -487,7 +528,7 @@ async function handleClosed() {
             type="primary"
             @click="handleApplyPreset"
           >
-            套用
+            {{ $t('pages.ai.model.presetApply') }}
           </a-button>
         </div>
         <FormAutoComplete
@@ -495,10 +536,13 @@ async function handleClosed() {
           allow-clear
           class="w-full"
           :options="presetModelOptions"
-          placeholder="选择或输入上游模型名"
+          :placeholder="$t('pages.ai.model.presetModelPlaceholder')"
         />
-        <div v-if="activePreset?.note" class="text-xs text-orange-500">
-          {{ activePreset.note }}
+        <div
+          v-if="activePreset?.descriptionKey"
+          class="text-xs text-orange-500"
+        >
+          {{ $t(activePreset.descriptionKey) }}
         </div>
         <a
           v-if="activePreset?.docsUrl"
@@ -507,44 +551,51 @@ async function handleClosed() {
           rel="noopener noreferrer"
           target="_blank"
         >
-          查看官方文档（端点与模型以官方文档为准）
+          {{ $t('pages.ai.model.presetDocsLink') }}
         </a>
         <div class="text-muted-foreground text-xs">
-          套用只填端点/模型名/供应商；密钥、备注等已有输入不会被覆盖。
+          {{ $t('pages.ai.model.presetHint') }}
         </div>
       </div>
     </div>
 
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
-      <Divider>基本信息</Divider>
-      <FormItem label="模型标识" name="modelKey" :rules="formRules.modelKey">
+      <Divider>{{ $t('pages.ai.model.sectionBasic') }}</Divider>
+      <FormItem
+        :label="$t('pages.ai.model.modelKeyLabel')"
+        name="modelKey"
+        :rules="formRules.modelKey"
+      >
         <FormInput
           v-model:value="formData.modelKey"
           allow-clear
           class="w-full"
-          placeholder="小写字母/数字/-/_，如 deepseek-v4-pro"
+          :placeholder="$t('pages.ai.model.modelKeyPlaceholder')"
         />
       </FormItem>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        请求参数、会话绑定与降级链都引用此值；改标识会清空指向它的降级链
+        {{ $t('pages.ai.model.modelKeyHint') }}
       </div>
       <div class="grid grid-cols-2 gap-x-4">
-        <FormItem label="展示名" name="displayName">
+        <FormItem
+          :label="$t('pages.ai.model.displayNameLabel')"
+          name="displayName"
+        >
           <FormInput
             v-model:value="formData.displayName"
             allow-clear
             class="w-full"
-            placeholder="留空则使用上游模型名"
+            :placeholder="$t('pages.ai.model.displayNamePlaceholder')"
           />
         </FormItem>
         <FormItem
-          label="模型类型"
+          :label="$t('pages.ai.model.typeLabel')"
           name="modelType"
           :rules="[{ required: true, message: $t('ui.formRules.required') }]"
         >
           <Select
             v-model:value="formData.modelType"
-            :options="AI_MODEL_TYPE_OPTIONS"
+            :options="modelTypeOptions"
             class="w-full"
           />
         </FormItem>
@@ -552,14 +603,14 @@ async function handleClosed() {
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         {{ modelTypeHint }}
       </div>
-      <FormItem label="供应商" name="provider">
+      <FormItem :label="$t('pages.ai.model.providerLabel')" name="provider">
         <!-- 手输的自建网关没有预设，输入框内不显示图标 -->
         <FormAutoComplete
           v-model:value="formData.provider"
           allow-clear
           class="w-full"
           :options="providerOptions"
-          placeholder="openai / deepseek / qwen / ollama（仅展示与统计）"
+          :placeholder="$t('pages.ai.model.providerPlaceholder')"
         >
           <template #prefix>
             <IconifyIcon
@@ -579,20 +630,24 @@ async function handleClosed() {
           </template>
         </FormAutoComplete>
       </FormItem>
-      <FormItem label="端点" name="baseUrl" :rules="formRules.baseUrl">
+      <FormItem
+        :label="$t('pages.ai.model.endpointLabel')"
+        name="baseUrl"
+        :rules="formRules.baseUrl"
+      >
         <FormInput
           v-model:value="formData.baseUrl"
           allow-clear
           class="w-full"
-          placeholder="https://api.deepseek.com/v1"
+          :placeholder="$t('pages.ai.model.endpointPlaceholder')"
         />
       </FormItem>
       <div v-if="endpointHint" class="mb-4 pl-[110px] text-xs text-orange-500">
-        端点通常需要带版本段（如 /v1、/v4）；自建网关若自定义路径可忽略此提示
+        {{ $t('pages.ai.model.endpointHint') }}
       </div>
       <div class="grid grid-cols-2 gap-x-4">
         <FormItem
-          label="上游模型名"
+          :label="$t('pages.ai.model.modelNameLabel')"
           name="modelName"
           :rules="formRules.modelName"
         >
@@ -600,29 +655,25 @@ async function handleClosed() {
             v-model:value="formData.modelName"
             allow-clear
             class="w-full"
-            placeholder="deepseek-v4-pro"
+            :placeholder="$t('pages.ai.model.modelNamePlaceholder')"
           />
         </FormItem>
-        <FormItem label="密钥" name="apiKey">
+        <FormItem :label="$t('pages.ai.model.apiKeyLabel')" name="apiKey">
           <FormInputPassword
             v-model:value="formData.apiKey"
             allow-clear
             autocomplete="new-password"
             class="w-full"
-            :placeholder="
-              isUpdate
-                ? `留空表示不修改${formData.apiKeyMasked ? `（当前 ${formData.apiKeyMasked}）` : ''}`
-                : 'sk-...（仅本地/内网端点可留空，如 Ollama）'
-            "
+            :placeholder="apiKeyPlaceholder"
           />
         </FormItem>
       </div>
 
-      <Divider>运行参数</Divider>
+      <Divider>{{ $t('pages.ai.model.sectionRuntime') }}</Divider>
       <div class="grid grid-cols-2 gap-x-4">
         <FormItem
           :class="{ 'col-span-2': !isChat }"
-          label="超时（秒）"
+          :label="$t('pages.ai.model.timeoutLabel')"
           name="timeoutSeconds"
         >
           <InputNumber
@@ -634,7 +685,7 @@ async function handleClosed() {
         </FormItem>
         <FormItem
           v-if="isChat"
-          label="温度"
+          :label="$t('pages.ai.model.temperatureLabel')"
           name="temperature"
           :rules="formRules.temperature"
         >
@@ -644,21 +695,25 @@ async function handleClosed() {
             :max="2"
             :min="0"
             :precision="2"
-            placeholder="留空使用供应商默认值"
+            :placeholder="$t('pages.ai.model.useProviderDefault')"
           />
         </FormItem>
-        <FormItem label="TopP" name="topP" :rules="formRules.topP">
+        <FormItem
+          :label="$t('pages.ai.model.topPLabel')"
+          name="topP"
+          :rules="formRules.topP"
+        >
           <InputNumber
             v-model:value="formData.topP"
             class="w-full"
             :max="1"
             :min="0.01"
             :precision="2"
-            placeholder="范围 (0, 1]"
+            :placeholder="$t('pages.ai.model.topPPlaceholder')"
           />
         </FormItem>
         <FormItem
-          label="最大输出 token"
+          :label="$t('pages.ai.model.maxOutputTokensLabel')"
           name="maxOutputTokens"
           :rules="formRules.maxOutputTokens"
         >
@@ -667,10 +722,13 @@ async function handleClosed() {
             class="w-full"
             :min="1"
             :precision="0"
-            placeholder="留空使用供应商默认值"
+            :placeholder="$t('pages.ai.model.useProviderDefault')"
           />
         </FormItem>
-        <FormItem label="上下文条数" name="maxContextMessages">
+        <FormItem
+          :label="$t('pages.ai.model.contextMessagesLabel')"
+          name="maxContextMessages"
+        >
           <InputNumber
             v-model:value="formData.maxContextMessages"
             class="w-full"
@@ -706,20 +764,26 @@ async function handleClosed() {
         </div>
       </div>
       <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        上下文条数 0 表示只使用智能体编排预算；非 0 时与编排预算取较小值
+        {{ $t('pages.ai.model.contextMessagesHint') }}
       </div>
       <template v-if="isChat">
-        <FormItem label="模型指令" name="systemPrompt">
+        <FormItem
+          :label="$t('pages.ai.model.systemPromptLabel')"
+          name="systemPrompt"
+        >
           <TextArea
             v-model:value="formData.systemPrompt"
             allow-clear
             class="w-full"
             :rows="3"
-            placeholder="兜底指令：仅当智能体冻结提示词为空时生效"
+            :placeholder="$t('pages.ai.model.systemPromptPlaceholder')"
           />
         </FormItem>
         <div class="grid grid-cols-2 gap-x-4">
-          <FormItem label="工具调用" name="supportsTools">
+          <FormItem
+            :label="$t('pages.ai.model.supportsToolsLabel')"
+            name="supportsTools"
+          >
             <RadioGroup
               v-model:value="formData.supportsTools"
               button-style="solid"
@@ -727,7 +791,10 @@ async function handleClosed() {
               option-type="button"
             />
           </FormItem>
-          <FormItem label="图片输入" name="supportsVision">
+          <FormItem
+            :label="$t('pages.ai.model.supportsVisionLabel')"
+            name="supportsVision"
+          >
             <RadioGroup
               v-model:value="formData.supportsVision"
               button-style="solid"
@@ -739,7 +806,7 @@ async function handleClosed() {
       </template>
       <FormItem
         v-else-if="formData.modelType === 'Embedding'"
-        label="输出维度"
+        :label="$t('pages.ai.model.dimensionLabel')"
         name="dimension"
         :rules="formRules.dimension"
       >
@@ -748,20 +815,18 @@ async function handleClosed() {
           class="w-full"
           :min="1"
           :precision="0"
-          placeholder="如 1024，必须与上游模型一致"
+          :placeholder="$t('pages.ai.model.dimensionPlaceholder')"
         />
       </FormItem>
       <div v-else class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        Rerank 模型需提供兼容 POST /rerank
-        的端点、上游模型名与密钥；在智能体「知识召回」中选择后生效，
-        未配置或调用失败时自动降级为融合原顺序。
+        {{ $t('pages.ai.model.rerankHint') }}
       </div>
 
-      <Divider>治理策略</Divider>
+      <Divider>{{ $t('pages.ai.model.sectionGovernance') }}</Divider>
       <div class="grid grid-cols-2 gap-x-4">
         <FormItem
           :class="{ 'col-span-2': !isChat }"
-          label="每日配额"
+          :label="$t('pages.ai.model.dailyQuotaLabel')"
           name="dailyQuota"
         >
           <InputNumber
@@ -771,30 +836,38 @@ async function handleClosed() {
             :min="0"
           />
         </FormItem>
-        <FormItem v-if="isChat" label="降级模型" name="fallbackModelKey">
+        <FormItem
+          v-if="isChat"
+          :label="$t('pages.ai.model.fallbackModelLabel')"
+          name="fallbackModelKey"
+        >
           <Select
             v-model:value="formData.fallbackModelKey"
             allow-clear
             class="w-full"
             :options="fallbackOptions"
             option-filter-prop="label"
-            placeholder="不降级"
+            :placeholder="$t('pages.ai.model.fallbackModelPlaceholder')"
             show-search
           />
         </FormItem>
       </div>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        每用户每天调用上限，0 表示不限；超限直接拒绝（不会降级到其它模型）
+        {{ $t('pages.ai.model.dailyQuotaHint') }}
       </div>
       <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        仅当主模型在"首字节前"失败（连接/超时/上游错误）时单层降级；已产生内容不切换模型
+        {{ $t('pages.ai.model.fallbackHint') }}
       </div>
 
-      <Divider>状态</Divider>
+      <Divider>{{ $t('pages.ai.model.sectionStatus') }}</Divider>
       <!-- 启停只有 changeStatus 一条写路径（停用默认模型必须被拒绝），编辑态不再暴露，
            避免"改了抽屉里的状态但不生效"这种静默失效 -->
       <div class="grid grid-cols-2 gap-x-4">
-        <FormItem v-if="!isUpdate" label="状态" name="status">
+        <FormItem
+          v-if="!isUpdate"
+          :label="$t('pages.common.status')"
+          name="status"
+        >
           <RadioGroup
             v-model:value="formData.status"
             button-style="solid"
@@ -804,7 +877,7 @@ async function handleClosed() {
         </FormItem>
         <FormItem
           :class="{ 'col-span-2': isUpdate }"
-          label="是否默认"
+          :label="$t('pages.ai.model.isDefaultLabel')"
           name="isDefault"
         >
           <RadioGroup
@@ -820,15 +893,15 @@ async function handleClosed() {
         v-if="isUpdate"
         class="text-muted-foreground mb-4 pl-[110px] text-xs leading-5"
       >
-        启用/停用请在列表中切换（默认模型不可停用）
+        {{ $t('pages.ai.model.statusLockedHint') }}
       </div>
       <div
         v-if="defaultModelDisabled"
         class="text-muted-foreground mb-4 pl-[110px] text-xs"
       >
-        停用的模型不能设为默认（启用后再设置）
+        {{ $t('pages.ai.model.disabledDefaultHint') }}
       </div>
-      <FormItem label="备注" name="remark">
+      <FormItem :label="$t('pages.ai.model.remarkLabel')" name="remark">
         <TextArea
           v-model:value="formData.remark"
           allow-clear
@@ -846,7 +919,7 @@ async function handleClosed() {
         :loading="testing"
         @click="handleTest"
       >
-        测试连接
+        {{ $t('pages.ai.model.testConnection') }}
       </a-button>
     </template>
   </BasicDrawer>

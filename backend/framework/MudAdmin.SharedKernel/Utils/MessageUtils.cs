@@ -5,36 +5,39 @@ namespace MudAdmin.SharedKernel.Utils;
 
 /// <summary>
 /// 国际化消息（对应源 MessageUtils / Spring MessageSource）。
-/// 当前以资源包兜底 + 环境变量覆盖；I18n 中间件（UseRequestLocalization）在 §3.4 管道第 8 位。
+/// 资源清单名与项目根命名空间对齐：<c>MudAdmin.SharedKernel.I18n.Messages</c>，
+/// 由 <c>I18n/Messages.resx</c>（中文默认）与 <c>I18n/Messages.en-US.resx</c> 提供。
+/// 当前语言由 <c>UseRequestLocalization</c> 写入 <see cref="CultureInfo.CurrentUICulture"/>。
 /// </summary>
 public static class MessageUtils
 {
-    private static readonly ResourceManager? _manager;
-    private static readonly string _baseName = "i18n.messages";
+    private static readonly ResourceManager _manager =
+        new("MudAdmin.SharedKernel.I18n.Messages", typeof(MessageUtils).Assembly);
 
-    static MessageUtils()
+    /// <summary>按 key 取消息；未命中返回 key 本身（与源端默认行为一致）。</summary>
+    public static string Message(string code) => Message(code, code, []);
+
+    /// <summary>按 key 取消息并格式化占位符；未命中返回 key 本身。</summary>
+    public static string Message(string code, params object[] args) => Message(code, code, args);
+
+    /// <summary>按 key 取消息并格式化占位符；未命中返回 <paramref name="fallback"/>。</summary>
+    public static string Message(string code, string fallback, params object[] args)
     {
+        string? value;
         try
         {
-            _manager = new ResourceManager(_baseName, typeof(MessageUtils).Assembly);
+            value = _manager.GetString(code, CultureInfo.CurrentUICulture);
         }
-        catch
+        catch (MissingManifestResourceException)
         {
-            // 无资源包时降级返回原始 key
+            value = null;
         }
-    }
 
-    /// <summary>按 key 取消息（无则返回 key 本身，与源端默认行为一致）</summary>
-    public static string Message(string code)
-    {
-        try
+        if (string.IsNullOrEmpty(value))
         {
-            var val = _manager?.GetString(code, CultureInfo.CurrentCulture);
-            return string.IsNullOrEmpty(val) ? code : val;
+            return fallback;
         }
-        catch
-        {
-            return code;
-        }
+
+        return args.Length == 0 ? value : string.Format(CultureInfo.CurrentCulture, value, args);
     }
 }

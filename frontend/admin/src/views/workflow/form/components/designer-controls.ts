@@ -11,6 +11,7 @@ import { defineComponent, h, reactive } from 'vue';
 
 import { billRuleOptions } from '@/api/system/bill-rule';
 import { flowFormOptionSources } from '@/api/workflow/form';
+import { $t } from '@/locales';
 import {
   BillCodeField,
   DictSelect,
@@ -23,7 +24,7 @@ import { Button, Input, Select, Upload } from 'antdv-next';
 interface DragRule {
   icon: string;
   input: boolean;
-  label: string;
+  labelKey: string;
   menu: string;
   name: string;
   props: () => any[];
@@ -53,14 +54,19 @@ function createUploadPreview() {
         h(
           Upload,
           { disabled: true, fileList: [] },
-          { default: () => h(Button, { disabled: true }, () => '选择文件') },
+          {
+            default: () =>
+              h(Button, { disabled: true }, () =>
+                $t('pages.workflow.form.designer.selectFile'),
+              ),
+          },
         );
     },
   });
 }
 
 /** 画布预览：禁用态空选择器，不发请求、不响应交互 */
-function createPreview(placeholder: string) {
+function createPreview(placeholderKey: string) {
   return defineComponent({
     name: 'FormControlPreview',
     setup() {
@@ -68,7 +74,7 @@ function createPreview(placeholder: string) {
         h(Select, {
           disabled: true,
           options: [],
-          placeholder,
+          placeholder: $t(placeholderKey),
           style: { width: '100%' },
         });
     },
@@ -80,7 +86,11 @@ function createBillCodePreview() {
   return defineComponent({
     name: 'BillCodePreview',
     setup() {
-      return () => h(Input, { disabled: true, placeholder: '提交后自动生成' });
+      return () =>
+        h(Input, {
+          disabled: true,
+          placeholder: $t('pages.workflow.form.designer.billCodePlaceholder'),
+        });
     },
   });
 }
@@ -125,114 +135,159 @@ async function loadBillRuleOptions() {
 function handlerDragRule(options: {
   handlerType: string;
   icon: string;
-  label: string;
+  labelKey: string;
   name: string;
-  placeholder: string;
-  title: string;
+  placeholderKey: string;
+  titleKey: string;
 }): DragRule {
   return {
     menu: 'main',
     icon: options.icon,
-    label: options.label,
+    labelKey: options.labelKey,
     name: options.name,
     input: true,
     validate: ['string', 'array'],
     rule: () => ({
       type: options.name,
       field: nextField(options.name),
-      title: options.title,
+      title: $t(options.titleKey),
       info: '',
       $required: false,
       props: {
         handlerType: options.handlerType,
         multiple: false,
-        placeholder: options.placeholder,
+        placeholder: $t(options.placeholderKey),
       },
     }),
     props: () => [
-      { type: 'switch', field: 'multiple', title: '允许多选' },
-      { type: 'switch', field: 'disabled', title: '禁用' },
-      { type: 'input', field: 'placeholder', title: '占位提示' },
+      {
+        type: 'switch',
+        field: 'multiple',
+        title: $t('pages.workflow.form.designer.propMultiple'),
+      },
+      {
+        type: 'switch',
+        field: 'disabled',
+        title: $t('pages.common.disable'),
+      },
+      {
+        type: 'input',
+        field: 'placeholder',
+        title: $t('pages.workflow.form.designer.propPlaceholder'),
+      },
     ],
   };
 }
 
 const dragRules: DragRule[] = [
   handlerDragRule({
+    // i18n-ignore：handlerType 是引擎契约值，必须保持中文
     handlerType: '用户',
     icon: 'icon-person',
-    label: '人员选择',
+    labelKey: 'pages.workflow.form.designer.labelUserSelect',
     name: 'userSelect',
-    placeholder: '请选择人员',
-    title: '人员',
+    placeholderKey: 'pages.workflow.form.designer.placeholderUser',
+    titleKey: 'pages.workflow.form.designer.titleUser',
   }),
   handlerDragRule({
+    // i18n-ignore：handlerType 是引擎契约值，必须保持中文
     handlerType: '部门',
     icon: 'icon-group',
-    label: '部门选择',
+    labelKey: 'pages.workflow.form.designer.labelDeptSelect',
     name: 'deptSelect',
-    placeholder: '请选择部门',
-    title: '部门',
+    placeholderKey: 'pages.workflow.form.designer.placeholderDept',
+    titleKey: 'pages.workflow.form.designer.titleDept',
   }),
   {
     menu: 'main',
     icon: 'icon-data-select',
-    label: '字典选择',
+    labelKey: 'pages.workflow.form.designer.labelDictSelect',
     name: 'dictSelect',
     input: true,
     validate: ['string', 'array'],
     rule: () => ({
       type: 'dictSelect',
       field: nextField('dict'),
-      title: '字典',
+      title: $t('pages.workflow.form.designer.titleDict'),
       info: '',
       $required: false,
-      props: { dictType: '', multiple: false, placeholder: '请选择' },
+      props: {
+        dictType: '',
+        multiple: false,
+        placeholder: $t('pages.workflow.form.designer.placeholderCommon'),
+      },
     }),
     props: () => [
       {
         type: 'input',
         field: 'dictType',
-        title: '字典类型',
-        info: '字典管理中的字典类型编码',
+        title: $t('pages.workflow.form.designer.propDictType'),
+        info: $t('pages.workflow.form.designer.propDictTypeInfo'),
       },
-      { type: 'switch', field: 'multiple', title: '允许多选' },
-      { type: 'switch', field: 'disabled', title: '禁用' },
-      { type: 'input', field: 'placeholder', title: '占位提示' },
+      {
+        type: 'switch',
+        field: 'multiple',
+        title: $t('pages.workflow.form.designer.propMultiple'),
+      },
+      {
+        type: 'switch',
+        field: 'disabled',
+        title: $t('pages.common.disable'),
+      },
+      {
+        type: 'input',
+        field: 'placeholder',
+        title: $t('pages.workflow.form.designer.propPlaceholder'),
+      },
     ],
   },
   {
     // 受控远程数据源：只允许后台登记的 sourceKey，不接受任意 URL/请求头
     menu: 'main',
     icon: 'icon-data-select',
-    label: '远程选择',
+    labelKey: 'pages.workflow.form.designer.labelRemoteSelect',
     name: 'remoteSelect',
     input: true,
     validate: ['string'],
     rule: () => ({
       type: 'remoteSelect',
       field: nextField('remote'),
-      title: '远程选择',
+      title: $t('pages.workflow.form.designer.titleRemote'),
       info: '',
       $required: false,
-      props: { sourceKey: '', placeholder: '请选择' },
+      props: {
+        sourceKey: '',
+        placeholder: $t('pages.workflow.form.designer.placeholderCommon'),
+      },
     }),
     props: () => [
       {
         type: 'select',
         field: 'sourceKey',
-        title: '数据源',
-        info: '仅可选择服务端已登记的表单数据源',
+        title: $t('pages.workflow.form.designer.propDataSource'),
+        info: $t('pages.workflow.form.designer.propDataSourceInfo'),
         options: remoteOptionCache,
         props: {
           allowClear: true,
           showSearch: true,
-          placeholder: '请选择数据源',
+          placeholder: $t('pages.workflow.form.designer.propSelectDataSource'),
         },
       },
-      { type: 'switch', field: 'clearable', title: '允许清空' },
-      { type: 'switch', field: 'disabled', title: '禁用' },
-      { type: 'input', field: 'placeholder', title: '占位提示' },
+      {
+        type: 'switch',
+        field: 'clearable',
+        title: $t('pages.workflow.form.designer.propClearable'),
+      },
+      {
+        type: 'switch',
+        field: 'disabled',
+        title: $t('pages.common.disable'),
+      },
+      {
+        type: 'input',
+        field: 'placeholder',
+        title: $t('pages.workflow.form.designer.propPlaceholder'),
+      },
     ],
   },
   {
@@ -240,100 +295,148 @@ const dragRules: DragRule[] = [
     // 这里提供清洗后的替代项，属性只保留 multiple/maxCount/accept/disabled
     menu: 'main',
     icon: 'icon-upload',
-    label: '附件上传',
+    labelKey: 'pages.workflow.form.designer.labelUpload',
     name: 'uploadAttachment',
     input: true,
     validate: ['array'],
     rule: () => ({
       type: 'upload',
       field: nextField('file'),
-      title: '附件',
+      title: $t('pages.workflow.form.designer.titleAttachment'),
       info: '',
       $required: false,
       props: { multiple: true, maxCount: 5, accept: '', disabled: false },
     }),
     props: () => [
-      { type: 'switch', field: 'multiple', title: '允许多文件' },
+      {
+        type: 'switch',
+        field: 'multiple',
+        title: $t('pages.workflow.form.designer.propMultipleFiles'),
+      },
       {
         type: 'inputNumber',
         field: 'maxCount',
-        title: '最多文件数',
+        title: $t('pages.workflow.form.designer.propMaxCount'),
         props: { min: 1, max: 20, precision: 0 },
       },
       {
         type: 'input',
         field: 'accept',
-        title: '文件类型',
-        info: '如 .pdf,.png；留空不限制',
+        title: $t('pages.workflow.form.designer.propFileType'),
+        info: $t('pages.workflow.form.designer.propFileTypeInfo'),
       },
-      { type: 'switch', field: 'disabled', title: '禁用' },
+      {
+        type: 'switch',
+        field: 'disabled',
+        title: $t('pages.common.disable'),
+      },
     ],
   },
   {
     // 单据编号：值由服务端取号生成并覆盖，设计器只选规则编码，不允许配置数据源
     menu: 'main',
     icon: 'icon-hash',
-    label: '单据编号',
+    labelKey: 'pages.workflow.form.designer.labelBillCode',
     name: 'billCode',
     input: true,
     validate: ['string'],
     rule: () => ({
       type: 'billCode',
       field: nextField('billNo'),
-      title: '单据编号',
+      title: $t('pages.workflow.form.designer.titleBillCode'),
       info: '',
       $required: false,
-      props: { ruleCode: '', placeholder: '提交后自动生成', disabled: true },
+      props: {
+        ruleCode: '',
+        placeholder: $t('pages.workflow.form.designer.billCodePlaceholder'),
+        disabled: true,
+      },
     }),
     props: () => [
       {
         type: 'select',
         field: 'ruleCode',
-        title: '编码规则',
-        info: '规则维护在「系统管理 > 单据规则」；草稿可暂不选择，发布前必须可用',
+        title: $t('pages.workflow.form.designer.propRuleCode'),
+        info: $t('pages.workflow.form.designer.propRuleCodeInfo'),
         options: billRuleOptionCache,
-        props: { allowClear: true, placeholder: '请选择编码规则' },
+        props: {
+          allowClear: true,
+          placeholder: $t('pages.workflow.form.designer.propSelectRuleCode'),
+        },
       },
-      { type: 'input', field: 'placeholder', title: '占位提示' },
+      {
+        type: 'input',
+        field: 'placeholder',
+        title: $t('pages.workflow.form.designer.propPlaceholder'),
+      },
     ],
   },
   {
     // 金额复用数字控件的类型（无需新增后端类型），面板项只预置精度/货币符号等业务属性
     menu: 'main',
     icon: 'icon-number',
-    label: '金额',
+    labelKey: 'pages.workflow.form.designer.labelAmount',
     name: 'amount',
     input: true,
     validate: ['number'],
     rule: () => ({
       type: 'inputNumber',
       field: nextField('amount'),
-      title: '金额',
+      title: $t('pages.workflow.form.designer.titleAmount'),
       info: '',
       $required: false,
       props: {
         precision: 2,
         min: 0,
         prefix: '¥',
-        placeholder: '请输入金额',
+        placeholder: $t('pages.workflow.form.designer.amountPlaceholder'),
         style: { width: '100%' },
       },
     }),
     props: () => [
-      { type: 'switch', field: 'disabled', title: '禁用' },
-      { type: 'input', field: 'placeholder', title: '占位提示' },
+      {
+        type: 'switch',
+        field: 'disabled',
+        title: $t('pages.common.disable'),
+      },
+      {
+        type: 'input',
+        field: 'placeholder',
+        title: $t('pages.workflow.form.designer.propPlaceholder'),
+      },
     ],
   },
 ];
 
 /** 注册自定义控件（需在 FcDesigner 渲染前调用一次） */
 export function installDesignerControls(designer: DesignerInstance) {
-  designer.component('userSelect', HandlerSelect, createPreview('人员选择'));
-  designer.component('deptSelect', HandlerSelect, createPreview('部门选择'));
-  designer.component('dictSelect', DictSelect, createPreview('字典选择'));
-  designer.component('remoteSelect', RemoteSelect, createPreview('远程选择'));
+  designer.component(
+    'userSelect',
+    HandlerSelect,
+    createPreview('pages.workflow.form.designer.previewUser'),
+  );
+  designer.component(
+    'deptSelect',
+    HandlerSelect,
+    createPreview('pages.workflow.form.designer.previewDept'),
+  );
+  designer.component(
+    'dictSelect',
+    DictSelect,
+    createPreview('pages.workflow.form.designer.previewDict'),
+  );
+  designer.component(
+    'remoteSelect',
+    RemoteSelect,
+    createPreview('pages.workflow.form.designer.previewRemote'),
+  );
   designer.component('upload', UploadField, createUploadPreview());
   designer.component('billCode', BillCodeField, createBillCodePreview());
-  designer.addDragRule(dragRules);
+  designer.addDragRule(
+    dragRules.map((rule) => ({
+      ...rule,
+      label: $t(rule.labelKey),
+    })),
+  );
   void Promise.all([loadBillRuleOptions(), loadRemoteOptionSources()]);
 }

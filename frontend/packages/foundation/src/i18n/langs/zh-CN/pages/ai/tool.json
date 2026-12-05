@@ -1,0 +1,20 @@
+{
+  "listTitle": "AI 工具",
+  "toolName": "工具名",
+  "description": "说明",
+  "source": "来源",
+  "visibleScope": "可见范围",
+  "type": "类型",
+  "grantRequired": "需授权",
+  "builtin": "内置",
+  "allLoggedInUsers": "所有登录用户",
+  "superAdminOnly": "仅超级管理员",
+  "roleSeparator": "、",
+  "configureGrant": "配置授权",
+  "empty": "暂无工具",
+  "grantTitle": "配置工具授权",
+  "toolLabel": "工具：",
+  "grantKeyLabel": "授权标识：",
+  "grantHint": "内置对所有登录用户开放；业务与 MCP 默认仅超管，按角色显式授权。",
+  "selectRolesPlaceholder": "选择可见角色"
+}

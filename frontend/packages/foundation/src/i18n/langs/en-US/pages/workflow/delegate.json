@@ -1,0 +1,32 @@
+{
+  "listTitle": "Delegations",
+  "delegator": "Delegator",
+  "delegate": "Delegate",
+  "scope": "Delegation scope",
+  "effectiveTime": "Effective time",
+  "remark": "Remark",
+  "scopeOptions": {
+    "all": "All flows",
+    "category": "Specific category",
+    "definition": "Specific flow"
+  },
+  "scopeCategory": "Category: {name}",
+  "scopeDefinition": "Flow: {name}",
+  "statusOptions": {
+    "active": "Active",
+    "pending": "Not started",
+    "expired": "Expired",
+    "disabled": "Disabled"
+  },
+  "delegatorPlaceholder": "Click to select the delegator",
+  "delegatePlaceholder": "Click to select the delegate",
+  "flowCategory": "Flow category",
+  "flowCategoryPlaceholder": "Select a flow category",
+  "flowDefinition": "Flow definition",
+  "flowDefinitionPlaceholder": "Select a flow definition",
+  "selfDelegationError": "The delegator cannot delegate to themselves",
+  "scopeRequired": "Select a delegation scope",
+  "endAfterStart": "The end time must be later than the start time",
+  "remarkPlaceholder": "Delegation reason (optional; searched by remark keyword)",
+  "keywordPlaceholder": "Enter a remark keyword"
+}

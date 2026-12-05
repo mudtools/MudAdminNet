@@ -31,6 +31,7 @@ import {
   formatFileSize,
 } from '@mud/foundation/document';
 import { DataTable, Page, SearchForm } from '@mud/ui/business';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   Input,
@@ -57,6 +58,10 @@ const props = withDefaults(
   { canUpload: true },
 );
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const loading = ref(false);
 const rows = ref<DocumentItem[]>([]);
 const total = ref(0);
@@ -81,20 +86,54 @@ const editName = ref('');
 
 const fileInput = ref<HTMLInputElement>();
 
-const statusOptions = [
-  { label: '草稿', value: 'Draft' },
-  { label: '已发布', value: 'Published' },
-  { label: '已归档', value: 'Archived' },
-];
+const statusOptions = computed(() => [
+  {
+    label: t('pages.home.document.browser.statusDraft'),
+    value: 'Draft',
+  },
+  {
+    label: t('pages.home.document.browser.statusPublished'),
+    value: 'Published',
+  },
+  {
+    label: t('pages.home.document.browser.statusArchived'),
+    value: 'Archived',
+  },
+]);
 
-const columns: TableColumnsType<DocumentItem> = [
-  { dataIndex: 'name', key: 'name', title: '文档', width: 320 },
-  { dataIndex: 'status', key: 'status', title: '状态', width: 100 },
-  { dataIndex: 'fileSize', key: 'fileSize', title: '大小', width: 110 },
-  { dataIndex: 'ownerName', key: 'ownerName', title: '所有者', width: 130 },
-  { dataIndex: 'updateTime', key: 'updateTime', title: '更新时间', width: 170 },
-  { key: 'actions', title: '操作', width: 230 },
-];
+const columns = computed<TableColumnsType<DocumentItem>>(() => [
+  {
+    dataIndex: 'name',
+    key: 'name',
+    title: t('pages.home.document.browser.columnName'),
+    width: 320,
+  },
+  {
+    dataIndex: 'status',
+    key: 'status',
+    title: t('pages.common.status'),
+    width: 100,
+  },
+  {
+    dataIndex: 'fileSize',
+    key: 'fileSize',
+    title: t('pages.home.document.browser.columnSize'),
+    width: 110,
+  },
+  {
+    dataIndex: 'ownerName',
+    key: 'ownerName',
+    title: t('pages.home.document.browser.columnOwner'),
+    width: 130,
+  },
+  {
+    dataIndex: 'updateTime',
+    key: 'updateTime',
+    title: t('pages.home.document.browser.columnUpdateTime'),
+    width: 170,
+  },
+  { key: 'actions', title: t('pages.common.action'), width: 230 },
+]);
 
 const categoryOptions = computed(() =>
   flattenCategories(categories.value).map((item) => ({
@@ -106,22 +145,32 @@ const categoryOptions = computed(() =>
 /** 高级筛选字段：分类与状态，随分类树加载更新选项 */
 const fields = computed<SearchField[]>(() => [
   {
-    label: '分类',
+    label: t('pages.home.document.browser.filterCategory'),
     name: 'categoryId',
     options: categoryOptions.value,
-    placeholder: '全部分类',
+    placeholder: t('pages.home.document.browser.allCategories'),
     type: 'select',
   },
   {
-    label: '状态',
+    label: t('pages.common.status'),
     name: 'status',
-    options: statusOptions,
-    placeholder: '全部状态',
+    options: statusOptions.value,
+    placeholder: t('pages.home.document.browser.allStatus'),
     type: 'select',
   },
 ]);
 
-const statusMeta = documentStatusTag;
+const statusLabelKeys: Record<string, string> = {
+  Archived: 'pages.home.document.browser.statusArchived',
+  Draft: 'pages.home.document.browser.statusDraft',
+  Published: 'pages.home.document.browser.statusPublished',
+};
+
+function statusTag(status: string) {
+  const meta = documentStatusTag(status);
+  const key = statusLabelKeys[status];
+  return { color: meta.color, label: key ? t(key) : meta.label };
+}
 
 function can(record: DocumentItem, action: AllowedDocumentAction) {
   return record.allowedActions?.includes(action) ?? false;
@@ -158,7 +207,11 @@ async function load() {
     rows.value = result.rows;
     total.value = result.total;
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '文档列表加载失败');
+    message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.home.document.browser.loadFailed'),
+    );
   } finally {
     loading.value = false;
   }
@@ -203,7 +256,7 @@ async function submitEdit() {
     return;
   }
   if (!name) {
-    message.warning('文档名称不能为空');
+    message.warning(t('pages.home.document.browser.nameRequired'));
     return;
   }
   try {
@@ -214,11 +267,15 @@ async function submitEdit() {
       tagIds: record.tagIds,
       version: record.version,
     });
-    message.success('文档名称已更新');
+    message.success(t('pages.home.document.browser.nameUpdated'));
     editOpen.value = false;
     await load();
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '更新文档失败');
+    message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.home.document.browser.updateFailed'),
+    );
   }
 }
 
@@ -232,24 +289,34 @@ async function downloadRow(record: DocumentItem) {
     anchor.click();
     URL.revokeObjectURL(url);
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '下载文档失败');
+    message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.home.document.browser.downloadFailed'),
+    );
   }
 }
 
 function removeDocument(record: DocumentItem) {
   Modal.confirm({
-    content: `确认将「${record.name}」移入回收站？`,
+    content: t('pages.home.document.browser.removeConfirm', {
+      name: record.name,
+    }),
     okType: 'danger',
     onOk: async () => {
       try {
         await documentApi.documentRemove([record.id]);
-        message.success('已移入回收站');
+        message.success(t('pages.home.document.browser.removeSuccess'));
         await load();
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '删除文档失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t('pages.home.document.browser.removeFailed'),
+        );
       }
     },
-    title: '删除文档',
+    title: t('pages.home.document.browser.removeTitle'),
   });
 }
 
@@ -258,23 +325,27 @@ async function toggleFavorite(record: DocumentItem) {
     if (record.favorite) {
       await documentApi.documentFavoriteRemove(record.id);
       record.favorite = false;
-      message.success('已取消收藏');
+      message.success(t('pages.home.document.browser.favoriteRemoved'));
       if (props.scope === 'favorite') {
         await load();
       }
     } else {
       await documentApi.documentFavoriteAdd(record.id);
       record.favorite = true;
-      message.success('已加入收藏');
+      message.success(t('pages.home.document.browser.favoriteAdded'));
     }
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '收藏操作失败');
+    message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.home.document.browser.favoriteFailed'),
+    );
   }
 }
 
 function triggerUpload() {
   if (!uploadCategoryId.value) {
-    message.warning('请先在管理端创建文档分类');
+    message.warning(t('pages.home.document.browser.categoryRequired'));
     return;
   }
   fileInput.value?.click();
@@ -283,7 +354,9 @@ function triggerUpload() {
 function validateFile(file: File): string {
   const maxBytes = Number(policy.value?.maxUploadBytes) || 100 * 1024 * 1024;
   if (file.size > maxBytes) {
-    return `文件不能超过 ${formatFileSize(maxBytes)}`;
+    return t('pages.home.document.browser.fileSizeExceeded', {
+      size: formatFileSize(maxBytes),
+    });
   }
   const allowed = (policy.value?.allowedExtensions ?? []).map((item) =>
     item.replace(/^\./, '').toLowerCase(),
@@ -291,7 +364,9 @@ function validateFile(file: File): string {
   if (allowed.length > 0) {
     const suffix = file.name.split('.').pop()?.toLowerCase() ?? '';
     if (!allowed.includes(suffix)) {
-      return `不支持的文件类型：${suffix || '未知'}`;
+      return t('pages.home.document.browser.unsupportedFileType', {
+        suffix: suffix || t('pages.home.document.browser.unknownSuffix'),
+      });
     }
   }
   return '';
@@ -317,11 +392,15 @@ async function handleFileChange(event: Event) {
       file,
       tagIds: [],
     });
-    message.success('上传成功');
+    message.success(t('pages.home.document.browser.uploadSuccess'));
     pageNum.value = 1;
     await load();
   } catch (caught) {
-    message.error(caught instanceof Error ? caught.message : '上传失败');
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.home.document.browser.uploadFailed'),
+    );
   } finally {
     uploading.value = false;
   }
@@ -373,7 +452,7 @@ defineExpose({ batchLimit, load });
           v-model:value="uploadCategoryId"
           class="w-44"
           :options="categoryOptions"
-          placeholder="上传到分类"
+          :placeholder="$t('pages.home.document.browser.uploadToCategory')"
         />
         <Button
           v-if="props.canUpload"
@@ -382,11 +461,11 @@ defineExpose({ batchLimit, load });
           @click="triggerUpload"
         >
           <template #icon><UploadOutlined /></template>
-          上传文档
+          {{ $t('pages.home.document.browser.uploadDocument') }}
         </Button>
         <Button :loading="loading" @click="load">
           <template #icon><ReloadOutlined /></template>
-          刷新
+          {{ $t('pages.common.refresh') }}
         </Button>
         <input
           ref="fileInput"
@@ -400,7 +479,9 @@ defineExpose({ batchLimit, load });
     <SearchForm
       class="shrink-0"
       :fields="fields"
-      :keyword="{ placeholder: '搜索名称或编号' }"
+      :keyword="{
+        placeholder: $t('pages.home.document.browser.searchPlaceholder'),
+      }"
       @reset="handleReset"
       @submit="handleSearch"
     />
@@ -411,12 +492,13 @@ defineExpose({ batchLimit, load });
       <DataTable
         :columns="columns"
         :data-source="rows"
-        empty-text="暂无文档"
+        :empty-text="$t('pages.home.document.browser.empty')"
         :loading="loading"
         :pagination="{
           current: pageNum,
           pageSize,
-          showTotal: (value: number) => `共 ${value} 个文档`,
+          showTotal: (value: number) =>
+            $t('pages.home.document.browser.total', { count: value }),
           total,
         }"
         :row-key="(record: DocumentItem) => record.id"
@@ -444,14 +526,17 @@ defineExpose({ batchLimit, load });
                 </div>
                 <div class="text-muted-foreground text-xs">
                   {{ (record as DocumentItem).code }} ·
-                  {{ (record as DocumentItem).categoryName || '未分类' }}
+                  {{
+                    (record as DocumentItem).categoryName ||
+                    $t('pages.home.document.browser.uncategorized')
+                  }}
                 </div>
               </div>
             </div>
           </template>
           <template v-else-if="column.key === 'status'">
-            <Tag :color="statusMeta((record as DocumentItem).status).color">
-              {{ statusMeta((record as DocumentItem).status).label }}
+            <Tag :color="statusTag((record as DocumentItem).status).color">
+              {{ statusTag((record as DocumentItem).status).label }}
             </Tag>
           </template>
           <template v-else-if="column.key === 'fileSize'">
@@ -465,7 +550,10 @@ defineExpose({ batchLimit, load });
           </template>
           <template v-else-if="column.key === 'actions'">
             <Space :size="0" wrap>
-              <Tooltip v-if="can(record as DocumentItem, 'view')" title="预览">
+              <Tooltip
+                v-if="can(record as DocumentItem, 'view')"
+                :title="$t('pages.common.preview')"
+              >
                 <Button
                   type="link"
                   @click="openPreview(record as DocumentItem)"
@@ -480,14 +568,17 @@ defineExpose({ batchLimit, load });
               >
                 <template #icon><DownloadOutlined /></template>
               </Button>
-              <Tooltip v-if="can(record as DocumentItem, 'share')" title="分享">
+              <Tooltip
+                v-if="can(record as DocumentItem, 'share')"
+                :title="$t('pages.home.document.browser.share')"
+              >
                 <Button type="link" @click="openShare(record as DocumentItem)">
                   <template #icon><ShareAltOutlined /></template>
                 </Button>
               </Tooltip>
               <Tooltip
                 v-if="can(record as DocumentItem, 'edit')"
-                title="编辑名称"
+                :title="$t('pages.home.document.browser.editName')"
               >
                 <Button type="link" @click="openEdit(record as DocumentItem)">
                   <template #icon><EditOutlined /></template>
@@ -495,7 +586,9 @@ defineExpose({ batchLimit, load });
               </Tooltip>
               <Tooltip
                 :title="
-                  (record as DocumentItem).favorite ? '取消收藏' : '加入收藏'
+                  (record as DocumentItem).favorite
+                    ? $t('pages.home.document.browser.favoriteRemove')
+                    : $t('pages.home.document.browser.favoriteAdd')
                 "
               >
                 <Button
@@ -514,7 +607,7 @@ defineExpose({ batchLimit, load });
               </Tooltip>
               <Tooltip
                 v-if="can(record as DocumentItem, 'delete')"
-                title="删除"
+                :title="$t('pages.common.delete')"
               >
                 <Button
                   danger
@@ -540,14 +633,14 @@ defineExpose({ batchLimit, load });
     <Modal
       v-model:open="editOpen"
       :confirm-loading="false"
-      ok-text="保存"
-      title="编辑文档名称"
+      :ok-text="$t('pages.home.document.browser.save')"
+      :title="$t('pages.home.document.browser.editTitle')"
       @ok="submitEdit"
     >
       <Input
         v-model:value="editName"
         :maxlength="200"
-        placeholder="请输入文档名称"
+        :placeholder="$t('pages.home.document.browser.namePlaceholder')"
         show-count
       />
     </Modal>

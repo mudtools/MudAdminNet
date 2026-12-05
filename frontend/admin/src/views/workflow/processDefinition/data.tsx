@@ -1,6 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { OptionsTag } from '@/components/table';
+import { $t } from '@/locales';
 
 import { publishStatusOptions } from './constant';
 
@@ -8,29 +9,29 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
     field: 'flowName',
-    title: '流程名称',
+    title: 'pages.workflow.processDefinition.flowName',
     minWidth: 150,
   },
   {
     field: 'flowCode',
-    title: '流程code',
+    title: 'pages.workflow.processDefinition.flowCode',
     minWidth: 150,
   },
   {
     field: 'version',
-    title: '版本号',
+    title: 'pages.workflow.processDefinition.version',
     minWidth: 80,
     formatter: ({ cellValue }) => `V${cellValue}.0`,
   },
   {
     field: 'activityStatus',
-    title: '激活状态',
+    title: 'pages.workflow.processDefinition.activityStatus',
     minWidth: 100,
     slots: {
       default: 'activityStatus',
@@ -38,13 +39,19 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'isPublish',
-    title: '发布状态',
+    title: 'pages.workflow.processDefinition.publishStatus',
     minWidth: 100,
     slots: {
       default: ({ row }) => {
         const cellValue = row.isPublish;
         return (
-          <OptionsTag options={publishStatusOptions as any} value={cellValue} />
+          <OptionsTag
+            options={publishStatusOptions.map((item) => ({
+              ...item,
+              label: $t(item.label),
+            }))}
+            value={cellValue}
+          />
         );
       },
     },
@@ -53,7 +60,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },

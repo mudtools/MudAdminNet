@@ -11,8 +11,8 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '提示词标识', name: 'promptKey', type: 'input' },
-  { label: '名称', name: 'name', type: 'input' },
+  { label: 'pages.ai.prompt.promptKey', name: 'promptKey', type: 'input' },
+  { label: 'pages.ai.prompt.name', name: 'name', type: 'input' },
 ];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');

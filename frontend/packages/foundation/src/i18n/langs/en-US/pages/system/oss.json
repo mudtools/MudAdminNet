@@ -1,0 +1,13 @@
+{
+  "list": "File List",
+  "configManage": "Config Management",
+  "fileUpload": "File Upload",
+  "imageUpload": "Image Upload",
+  "previewImage": "Preview Images",
+  "fileName": "File Name",
+  "originalName": "Original Name",
+  "fileSuffix": "File Extension",
+  "filePreview": "File Preview",
+  "uploader": "Uploaded By",
+  "serviceProvider": "Provider"
+}

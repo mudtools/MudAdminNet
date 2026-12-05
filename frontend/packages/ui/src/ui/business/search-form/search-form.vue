@@ -72,9 +72,11 @@ const keywordField = computed<null | SearchField>(() => {
   return {
     allowClear: true,
     defaultValue: keyword.defaultValue,
-    label: keyword.label ?? $t('pages.common.keyword'),
+    label: keyword.label ? $t(keyword.label) : $t('pages.common.keyword'),
     name: keyword.name ?? 'keyword',
-    placeholder: keyword.placeholder ?? $t('pages.common.keywordPlaceholder'),
+    placeholder: keyword.placeholder
+      ? $t(keyword.placeholder)
+      : $t('pages.common.keywordPlaceholder'),
     type: 'input',
   };
 });
@@ -105,11 +107,15 @@ const cardProps = computed(() =>
   props.variant === 'card' ? { size: 'small' } : {},
 );
 
+/** 字段标签/占位符支持直接写 i18n key，运行时统一翻译（缺词条原样返回）。 */
+function translateText(value?: string) {
+  return value ? $t(value) : undefined;
+}
+
 function selectOptions(field: SearchField) {
-  if (field.options) {
-    return field.options;
-  }
-  return field.dict ? resolveDictOptions(field.dict) : [];
+  const options =
+    field.options ?? (field.dict ? resolveDictOptions(field.dict) : []);
+  return options.map((option) => ({ ...option, label: $t(option.label) }));
 }
 
 function getValues() {
@@ -196,21 +202,21 @@ defineExpose<SearchFormInstance>({
         <FormItem
           v-for="field in visibleFields"
           :key="field.name"
-          :label="field.label"
+          :label="$t(field.label)"
           :name="field.name"
         >
           <FormInput
             v-if="field.type === 'input' || !field.type"
             v-model:value="model[field.name]"
             :allow-clear="field.allowClear ?? true"
-            :placeholder="field.placeholder"
+            :placeholder="translateText(field.placeholder)"
           />
           <FormSelect
             v-else-if="field.type === 'select'"
             v-model:value="model[field.name]"
             :allow-clear="field.allowClear ?? true"
             :options="selectOptions(field)"
-            :placeholder="field.placeholder"
+            :placeholder="translateText(field.placeholder)"
           />
           <DateRangePicker
             v-else-if="field.type === 'dateRange'"

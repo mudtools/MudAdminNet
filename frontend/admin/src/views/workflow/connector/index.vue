@@ -16,6 +16,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -23,6 +24,10 @@ import connectorModal from './connector-modal.vue';
 import ConnectorSearchForm from './connector-search.vue';
 import connectorTestModal from './connector-test-modal.vue';
 import { columns } from './data';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof ConnectorSearchForm>>();
 
@@ -115,9 +120,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: FlowConnector) => row.id);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await flowConnectorDelete(ids);
       tableRef.value?.clearCheckboxRow();
@@ -196,7 +201,9 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">流程连接器</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.workflow.connector.listTitle') }}
+              </div>
             </template>
             <template #action="{ row }">
               <Space>
@@ -210,12 +217,12 @@ function syncCheckedRows() {
                   v-access:code="['workflow:connector:test']"
                   @click.stop="handleTest(row)"
                 >
-                  测试
+                  {{ $t('pages.workflow.connector.test') }}
                 </action-button>
                 <Popconfirm
                   v-if="hasAccessByCodes(['workflow:connector:remove'])"
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button danger @click.stop="">

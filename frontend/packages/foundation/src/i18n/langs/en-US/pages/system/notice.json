@@ -1,0 +1,11 @@
+{
+  "list": "Notice List",
+  "title": "Notice Title",
+  "status": "Notice Status",
+  "type": "Notice Type",
+  "content": "Notice Content",
+  "publisher": "Publisher",
+  "publishTime": "Published At",
+  "modalTitle": "Notices",
+  "exportFileName": "Notices"
+}

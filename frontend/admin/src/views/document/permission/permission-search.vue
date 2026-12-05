@@ -18,20 +18,23 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '分类',
+    label: 'pages.document.permission.category',
     name: 'categoryId',
     type: 'slot',
     defaultValue: 'ALL',
     alwaysVisible: true,
   },
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     type: 'select',
     options: [
-      { label: '草稿', value: 'Draft' },
-      { label: '已发布', value: 'Published' },
-      { label: '已归档', value: 'Archived' },
+      { label: 'pages.document.permission.statusDraft', value: 'Draft' },
+      {
+        label: 'pages.document.permission.statusPublished',
+        value: 'Published',
+      },
+      { label: 'pages.document.permission.statusArchived', value: 'Archived' },
     ],
   },
 ];
@@ -53,7 +56,9 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
-    :keyword="{ placeholder: '文档名称或编号' }"
+    :keyword="{
+      placeholder: 'pages.document.permission.keywordPlaceholder',
+    }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

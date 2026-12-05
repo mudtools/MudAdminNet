@@ -1,0 +1,178 @@
+{
+  "common": {
+    "system": "系统",
+    "emptyValue": "（空）",
+    "applicant": "申请人",
+    "submitTime": "提交时间",
+    "flowCategory": "流程分类",
+    "businessNo": "业务编号",
+    "businessId": "业务单号",
+    "businessTitle": "业务标题",
+    "formName": "归属表单",
+    "flowStatus": "流程状态",
+    "currentNode": "当前节点",
+    "instanceId": "实例编号",
+    "formContent": "表单内容",
+    "attachment": "附件",
+    "attachmentUpload": "附件上传",
+    "approvalComment": "审批意见",
+    "commentOptional": "审批意见(可选)",
+    "copyTo": "抄送人",
+    "goToBusinessPage": "前往业务页面",
+    "onlineForm": "在线表单",
+    "onlineFormLoadFailed": "在线表单加载失败",
+    "onlineFormInvalid": "该流程节点绑定的在线表单不存在或已失效",
+    "onlineFormRequired": "请完善在线表单必填项",
+    "businessPageMissing": "业务页面不存在：{path}",
+    "changeRecord": "变更记录",
+    "selectUser": "选择人员",
+    "query": "查询",
+    "retry": "重试",
+    "terminate": "终止",
+    "terminateConfirm": "确定终止当前审批流程吗？",
+    "addSign": "加签",
+    "reduceSign": "减签",
+    "addSignConfirm": "确认加签吗?",
+    "reduceSignConfirm": "确认减签吗?",
+    "transfer": "转办",
+    "delegate": "委托"
+  },
+  "formDataDetail": {
+    "title": "单据详情",
+    "loadMissingId": "缺少单据 ID，无法加载详情",
+    "loadFailed": "单据详情加载失败",
+    "noOnlineFormContent": "该单据没有在线表单内容",
+    "documentNotFound": "单据不存在或无权查看",
+    "flowNotStarted": "该业务尚未发起流程，暂无单据",
+    "print": "打印",
+    "businessFormRouted": "该表单由业务页面承载（路由：/{path}）",
+    "noFormBound": "该流程未绑定表单",
+    "timeline": "审批时间线",
+    "changeRecordTip": "按节点展示办理留痕与字段变更；变更对比同一实例上一条带数据的办理记录。",
+    "noRecords": "暂无办理记录"
+  },
+  "flowActions": {
+    "cancelConfirm": "确定要撤销该申请吗？",
+    "currentAssignees": "当前办理人",
+    "noAssignee": "当前任务没有办理人",
+    "nameSeparator": "、",
+    "removeConfirm": "确定删除该申请吗？",
+    "noUrgeTask": "当前没有待办任务可催办",
+    "urge": "催办",
+    "urgeDescription": "将向 {count} 个待办节点发送站内信提醒，可填写催办说明",
+    "urgeSuccess": "已通知 {count} 人",
+    "takeBackConfirm": "确认撤回该审批？撤回后该任务会重新回到你的待办。",
+    "terminate": "审批终止",
+    "delegate": "委托",
+    "delegateConfirm": "确定委托给[{name}]吗?",
+    "transfer": "转办",
+    "transferConfirm": "确定转办给[{name}]吗?",
+    "updateAssignee": "修改办理人",
+    "updateAssigneeConfirm": "确定修改办理人为{name}吗?",
+    "claim": "认领任务",
+    "claimConfirm": "认领后该待办将由你办理，确定认领吗？",
+    "cancelApplication": "撤销申请",
+    "reEdit": "重新编辑",
+    "withdrawApproval": "撤回审批",
+    "approve": "通过",
+    "reject": "驳回",
+    "other": "其他",
+    "flowInterfere": "流程干预",
+    "selectDelegate": "选择委托人",
+    "selectTransfer": "选择转办人",
+    "selectAddSign": "选择加签人员",
+    "selectReduceSign": "选择减签人员"
+  },
+  "userSelectModal": {
+    "defaultTitle": "选择人员",
+    "statusNormal": "正常",
+    "statusDisabled": "停用",
+    "userColumn": "用户",
+    "selectOneRequired": "请选择一位人员",
+    "keywordPlaceholder": "账号 / 昵称 / 手机号 / 邮箱",
+    "allStatus": "全部状态",
+    "noMatchedUsers": "暂无符合条件的人员",
+    "selectedUsers": "已选人员",
+    "clearConfirm": "确定清空已选人员吗？",
+    "remove": "移除",
+    "noSelectedUsers": "暂未选择人员"
+  },
+  "approvalPanel": {
+    "loadFailed": "审批信息加载失败",
+    "copySuccess": "复制成功",
+    "number": "编号: {id}",
+    "flowCategoryLabel": "流程分类: {name}",
+    "submitTimeLabel": "提交时间: {time}",
+    "tabDetail": "审批详情",
+    "tabChart": "审批流程图",
+    "selectFromLeft": "点击左侧选择"
+  },
+  "approvalCard": {
+    "currentTask": "当前任务",
+    "unreadCopy": "未读抄送",
+    "batchDisabled": "在线表单节点需逐单办理，不能批量审批",
+    "user": "用户",
+    "updatedAt": "更新时间: {time}",
+    "updatedAgo": "{time}前更新"
+  },
+  "approvalModal": {
+    "title": "审批通过",
+    "nextNodeLoadFailed": "下一节点信息加载失败",
+    "nextNodeLoadFailedRetry": "下一节点信息加载失败，请重新打开后再审批",
+    "assigneeRequired": "未选择节点[{node}]审批人",
+    "submitFailed": "审批提交失败，请稍后重试",
+    "nextApprovers": "下一步审批人",
+    "noPermission": "没有权限, 请联系管理员"
+  },
+  "approvalRejection": {
+    "title": "审批驳回",
+    "nodesLoadFailed": "可驳回节点加载失败",
+    "nodesLoadFailedRetry": "可驳回节点加载失败，请重新打开后再驳回",
+    "submitFailed": "驳回提交失败，请稍后重试",
+    "nodeLabel": "驳回节点",
+    "nodePlaceholder": "选择要退回的节点",
+    "nodeRequired": "请选择驳回节点"
+  },
+  "approvalDetails": {
+    "noBusinessForm": "该流程未绑定业务表单，审批详情仅展示流程时间线。",
+    "businessFormRouted": "该表单由业务页面承载（路由：/{path}）。若页面未登记，请确认路由是否正确。"
+  },
+  "copyComponent": {
+    "morePeople": "等{count}人",
+    "selectCopyTo": "选择抄送人"
+  },
+  "flowInfo": {
+    "title": "流程信息"
+  },
+  "flowInterfere": {
+    "title": "流程干预",
+    "transferConfirm": "确定转办给{name}吗?",
+    "taskName": "任务名称",
+    "nodeCode": "节点编码",
+    "startTime": "开始时间",
+    "instanceId": "流程实例ID",
+    "version": "版本号",
+    "businessId": "业务ID",
+    "jump": "跳转"
+  },
+  "flowJump": {
+    "title": "强制跳转",
+    "targetNode": "目标节点",
+    "reason": "跳转原因",
+    "nodeRequired": "请选择目标节点"
+  },
+  "flowPreview": {
+    "parseFailed": "流程结构解析失败",
+    "unsupported": "流程结构不受支持",
+    "noData": "未加载到流程图数据"
+  },
+  "applyModal": {
+    "title": "流程发起",
+    "openLoadFailed": "发起任务信息加载失败",
+    "openLoadFailedRetry": "发起任务信息加载失败，请重新打开后再提交",
+    "submitFailed": "流程发起失败，请稍后重试"
+  },
+  "startScope": {
+    "loadFailed": "发起授权加载失败"
+  }
+}

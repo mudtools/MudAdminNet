@@ -38,6 +38,7 @@ internal static class InstallSeedWriter
                 MenuId = menu.Id,
                 ParentId = menu.ParentId,
                 MenuName = menu.Name,
+                I18nKey = menu.I18nKey,
                 OrderNum = menu.Order,
                 MenuType = menu.Type,
                 Path = menu.Path ?? string.Empty,
@@ -92,6 +93,11 @@ internal static class InstallSeedWriter
         if (!string.Equals(menu.MenuName, seed.Name, StringComparison.Ordinal))
         {
             menu.MenuName = seed.Name;
+            changed = true;
+        }
+        if (!string.Equals(menu.I18nKey, seed.I18nKey, StringComparison.Ordinal))
+        {
+            menu.I18nKey = seed.I18nKey;
             changed = true;
         }
         if (menu.OrderNum != seed.Order)

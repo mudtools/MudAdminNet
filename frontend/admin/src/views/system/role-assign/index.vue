@@ -30,6 +30,7 @@ import {
   UserAddOutlined,
   UserDeleteOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Dropdown, Popconfirm, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -37,12 +38,16 @@ import { emitter } from '../role/mitt';
 import { columns } from './data';
 import roleAssignDrawer from './role-assign-drawer.vue';
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
 const { hasAccessByCodes } = useAccess();
 
 const roleId = ref('');
-const title = ref('选择角色');
+const title = ref(t('pages.system.roleAssign.selectRole'));
 
 const tableLoading = ref(false);
 
@@ -128,9 +133,11 @@ function handleMultipleAuthCancel() {
   const rows = getCheckedRows();
   const ids = rows.map((row: User) => row.userId);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认取消选中的${ids.length}条授权记录吗？`,
+    content: t('pages.system.roleAssign.cancelAuthSelected', {
+      count: ids.length,
+    }),
     onOk: async () => {
       await roleAuthCancelAll(roleId.value, ids);
       await query();
@@ -156,7 +163,7 @@ const moreMenuItems = computed<MenuProps['items']>(() => {
       disabled: checkedRows.value.length === 0,
       icon: h(UserDeleteOutlined),
       key: 'cancel',
-      label: '取消授权',
+      label: t('pages.system.roleAssign.cancelAuth'),
     });
   }
   return items;
@@ -224,7 +231,7 @@ onBeforeUnmount(() => {
             v-access:code="['system:role:add']"
             @click="handleAdd"
           >
-            授权用户
+            {{ $t('pages.system.roleAssign.authorizeUsers') }}
           </a-button>
           <Dropdown
             v-if="moreMenuItems?.length"
@@ -234,7 +241,9 @@ onBeforeUnmount(() => {
             }"
             :trigger="['click']"
           >
-            <a-button :icon="h(MoreOutlined)">更多</a-button>
+            <a-button :icon="h(MoreOutlined)">
+              {{ $t('pages.common.more') }}
+            </a-button>
           </Dropdown>
         </template>
       </SearchForm>
@@ -246,11 +255,17 @@ onBeforeUnmount(() => {
           v-on="gridEvents"
         >
           <template #toolbar-left>
-            <div class="text-[16px] font-medium">[{{ title }}]授权用户</div>
+            <div class="text-[16px] font-medium">
+              {{ $t('pages.system.roleAssign.listTitle', { role: title }) }}
+            </div>
           </template>
           <template #action="{ row }">
             <Popconfirm
-              :title="`是否取消授权用户[${row.userName} - ${row.nickName}]?`"
+              :title="
+                $t('pages.system.roleAssign.cancelAuthConfirm', {
+                  name: `${row.userName} - ${row.nickName}`,
+                })
+              "
               placement="left"
               @confirm="handleAuthCancel(row)"
             >
@@ -259,7 +274,7 @@ onBeforeUnmount(() => {
                 v-access:code="['system:role:remove']"
                 @click.stop=""
               >
-                取消
+                {{ $t('pages.common.cancel') }}
               </action-button>
             </Popconfirm>
           </template>

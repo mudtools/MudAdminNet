@@ -15,6 +15,7 @@ import {
   SaveOutlined,
   UndoOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Input, Popover, Tag, Tooltip } from 'antdv-next';
 
 import VersionSelect from './VersionSelect.vue';
@@ -89,11 +90,18 @@ const emit = defineEmits<{
   versionSelect: [id: string];
 }>();
 
-const TABS: { label: string; value: DesignerTab }[] = [
-  { label: '基础设置', value: 'basic' },
-  { label: '表单设计', value: 'form' },
-  { label: '流程设计', value: 'flow' },
-  { label: '发布设置', value: 'release' },
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
+const TABS: { labelKey: string; value: DesignerTab }[] = [
+  { labelKey: 'pages.workflow.mimic.designerHeader.tabBasic', value: 'basic' },
+  { labelKey: 'pages.workflow.mimic.designerHeader.tabForm', value: 'form' },
+  { labelKey: 'pages.workflow.mimic.designerHeader.tabFlow', value: 'flow' },
+  {
+    labelKey: 'pages.workflow.mimic.designerHeader.tabRelease',
+    value: 'release',
+  },
 ];
 
 const errorCount = computed(
@@ -110,20 +118,30 @@ const canPublishNow = computed(
     props.definitionStatus !== 'invalid' &&
     Boolean(props.currentId),
 );
+const statusColor = computed(() => {
+  if (props.definitionStatus === 'published' || props.isPublish === 1)
+    return 'green';
+  if (props.definitionStatus === 'invalid' || props.isPublish === 9)
+    return 'red';
+  return 'default';
+});
 const statusText = computed(() => {
   if (props.definitionStatus === 'published' || props.isPublish === 1)
-    return '已发布';
+    return t('pages.workflow.mimic.status.published');
   if (props.definitionStatus === 'invalid' || props.isPublish === 9)
-    return '已失效';
-  return '未发布';
+    return t('pages.workflow.mimic.status.invalid');
+  return t('pages.workflow.mimic.status.unpublished');
 });
 const showSaveState = computed(() => !props.mobile);
 
 const saveState = computed(() => {
-  if (props.saving) return '保存中';
-  if (props.dirty) return '未保存';
-  if (props.lastSavedAt) return `已保存 ${formatTime(props.lastSavedAt)}`;
-  return '已保存';
+  if (props.saving) return t('pages.workflow.mimic.designerHeader.saving');
+  if (props.dirty) return t('pages.workflow.mimic.designerHeader.dirty');
+  if (props.lastSavedAt)
+    return t('pages.workflow.mimic.designerHeader.savedAt', {
+      time: formatTime(props.lastSavedAt),
+    });
+  return t('pages.workflow.mimic.designerHeader.saved');
 });
 
 function formatTime(value: Date): string {
@@ -137,7 +155,11 @@ function formatTime(value: Date): string {
 <template>
   <header class="bg-card border-border flex shrink-0 flex-col border-b">
     <div class="flex flex-wrap items-center gap-2 px-3 py-2">
-      <Button type="text" aria-label="返回" @click="emit('back')">
+      <Button
+        type="text"
+        :aria-label="$t('pages.workflow.mimic.designerHeader.back')"
+        @click="emit('back')"
+      >
         <template #icon><ArrowLeftOutlined /></template>
       </Button>
 
@@ -145,19 +167,10 @@ function formatTime(value: Date): string {
         :value="name"
         class="!w-[150px] !border-transparent !px-1 !shadow-none sm:!w-[220px]"
         :disabled="disabled"
-        placeholder="流程名称"
+        :placeholder="$t('pages.workflow.mimic.designerHeader.namePlaceholder')"
         @update:value="(value: string) => emit('update:name', value)"
       />
-      <Tag
-        v-if="!mobile"
-        :color="
-          statusText === '已发布'
-            ? 'green'
-            : statusText === '已失效'
-              ? 'red'
-              : 'default'
-        "
-      >
+      <Tag v-if="!mobile" :color="statusColor">
         {{ statusText }}
       </Tag>
       <span v-if="!mobile" class="text-muted-foreground text-xs">
@@ -181,7 +194,14 @@ function formatTime(value: Date): string {
           @copy="(id: string) => emit('versionCopy', id)"
           @select="(id: string) => emit('versionSelect', id)"
         />
-        <Tooltip v-if="showProblem" :title="`${errorCount} 个错误，点击查看`">
+        <Tooltip
+          v-if="showProblem"
+          :title="
+            $t('pages.workflow.mimic.designerHeader.issueTooltip', {
+              count: errorCount,
+            })
+          "
+        >
           <Button
             type="text"
             size="small"
@@ -190,26 +210,30 @@ function formatTime(value: Date): string {
             @click="emit('openProblems')"
           >
             <template #icon><ExclamationCircleOutlined /></template>
-            {{ issues.length }} 个问题
+            {{
+              $t('pages.workflow.mimic.designerHeader.issueCount', {
+                count: issues.length,
+              })
+            }}
           </Button>
         </Tooltip>
-        <Tooltip title="撤销">
+        <Tooltip :title="$t('pages.workflow.mimic.designerHeader.undo')">
           <Button
             type="text"
             size="small"
             :disabled="!canUndo"
-            aria-label="撤销"
+            :aria-label="$t('pages.workflow.mimic.designerHeader.undo')"
             @click="emit('undo')"
           >
             <template #icon><UndoOutlined /></template>
           </Button>
         </Tooltip>
-        <Tooltip title="重做">
+        <Tooltip :title="$t('pages.workflow.mimic.designerHeader.redo')">
           <Button
             type="text"
             size="small"
             :disabled="!canRedo"
-            aria-label="重做"
+            :aria-label="$t('pages.workflow.mimic.designerHeader.redo')"
             @click="emit('redo')"
           >
             <template #icon><RedoOutlined /></template>
@@ -217,7 +241,11 @@ function formatTime(value: Date): string {
         </Tooltip>
         <Tooltip
           v-if="showOutline"
-          :title="outlineCollapsed ? '展开大纲' : '收起大纲'"
+          :title="
+            outlineCollapsed
+              ? $t('pages.workflow.mimic.designerHeader.expandOutline')
+              : $t('pages.workflow.mimic.designerHeader.collapseOutline')
+          "
         >
           <Button type="text" size="small" @click="emit('toggleOutline')">
             <template #icon>
@@ -228,9 +256,11 @@ function formatTime(value: Date): string {
         </Tooltip>
         <Button size="small" @click="emit('preview')">
           <template #icon><EyeOutlined /></template>
-          预览
+          {{ $t('pages.common.preview') }}
         </Button>
-        <Button size="small" @click="emit('simulate')">模拟</Button>
+        <Button size="small" @click="emit('simulate')">
+          {{ $t('pages.workflow.mimic.designerHeader.simulate') }}
+        </Button>
         <Button
           v-if="canPublishNow"
           type="primary"
@@ -238,12 +268,14 @@ function formatTime(value: Date): string {
           :disabled="disabled"
           @click="emit('publish')"
         >
-          发布
+          {{ $t('pages.workflow.mimic.designerHeader.publish') }}
         </Button>
         <Tooltip
           :title="
             hasError
-              ? `还有 ${errorCount} 个问题未修复，点击问题查看`
+              ? $t('pages.workflow.mimic.designerHeader.issueTooltip', {
+                  count: errorCount,
+                })
               : undefined
           "
         >
@@ -254,7 +286,7 @@ function formatTime(value: Date): string {
             @click="emit('save')"
           >
             <template #icon><SaveOutlined /></template>
-            保存
+            {{ $t('pages.workflow.mimic.designerHeader.save') }}
           </Button>
         </Tooltip>
       </template>
@@ -262,7 +294,11 @@ function formatTime(value: Date): string {
       <Tooltip
         v-if="mobile"
         :title="
-          hasError ? `还有 ${errorCount} 个问题未修复，点击问题查看` : undefined
+          hasError
+            ? $t('pages.workflow.mimic.designerHeader.issueTooltip', {
+                count: errorCount,
+              })
+            : undefined
         "
       >
         <Button
@@ -272,12 +308,12 @@ function formatTime(value: Date): string {
           :disabled="saveDisabled"
           @click="emit('save')"
         >
-          保存
+          {{ $t('pages.workflow.mimic.designerHeader.save') }}
         </Button>
       </Tooltip>
 
       <Popover trigger="click" placement="bottomRight">
-        <Button type="text" size="small" aria-label="更多">
+        <Button type="text" size="small" :aria-label="$t('pages.common.more')">
           <template #icon><MoreOutlined /></template>
         </Button>
         <template #content>
@@ -293,13 +329,13 @@ function formatTime(value: Date): string {
               />
             </div>
             <Button type="text" size="small" @click="emit('openPanel')">
-              属性配置
+              {{ $t('pages.workflow.mimic.designerHeader.propertyPanel') }}
             </Button>
             <Button type="text" size="small" @click="emit('preview')">
-              流程预览
+              {{ $t('pages.workflow.mimic.designerHeader.flowPreview') }}
             </Button>
             <Button type="text" size="small" @click="emit('simulate')">
-              模拟运行
+              {{ $t('pages.workflow.mimic.designerHeader.simulateRun') }}
             </Button>
             <Button
               type="text"
@@ -307,7 +343,7 @@ function formatTime(value: Date): string {
               :disabled="!canUndo"
               @click="emit('undo')"
             >
-              撤销
+              {{ $t('pages.workflow.mimic.designerHeader.undo') }}
             </Button>
             <Button
               type="text"
@@ -315,7 +351,7 @@ function formatTime(value: Date): string {
               :disabled="!canRedo"
               @click="emit('redo')"
             >
-              重做
+              {{ $t('pages.workflow.mimic.designerHeader.redo') }}
             </Button>
             <Button
               v-if="showProblem"
@@ -323,7 +359,11 @@ function formatTime(value: Date): string {
               size="small"
               @click="emit('openProblems')"
             >
-              {{ issues.length }} 个问题
+              {{
+                $t('pages.workflow.mimic.designerHeader.issueCount', {
+                  count: issues.length,
+                })
+              }}
             </Button>
             <Button
               v-if="canPublishNow"
@@ -332,11 +372,11 @@ function formatTime(value: Date): string {
               :disabled="disabled"
               @click="emit('publish')"
             >
-              发布流程
+              {{ $t('pages.workflow.mimic.designerHeader.publishFlow') }}
             </Button>
             <Button type="text" size="small" @click="emit('downloadJson')">
               <template #icon><DownloadOutlined /></template>
-              下载 JSON
+              {{ $t('pages.workflow.mimic.designerHeader.downloadJson') }}
             </Button>
           </div>
         </template>
@@ -356,7 +396,7 @@ function formatTime(value: Date): string {
         "
         @click="emit('update:activeTab', tab.value)"
       >
-        {{ tab.label }}
+        {{ $t(tab.labelKey) }}
       </button>
     </div>
   </header>

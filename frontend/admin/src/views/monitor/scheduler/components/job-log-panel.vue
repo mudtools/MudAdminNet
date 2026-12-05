@@ -21,6 +21,7 @@ import {
 import { $t } from '@/locales';
 import { confirmDeleteModal } from '@/utils/modal';
 import { ClearOutlined, DeleteOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -32,6 +33,10 @@ const props = defineProps<{
   /** 父级带入的任务名筛选（来自「任务」或「概览-失败 Top5」） */
   jobName?: string;
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof JobLogSearchForm>>();
 const tableLoading = ref(false);
@@ -132,9 +137,11 @@ async function handleDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: JobLog) => row.jobLogId);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条调度日志吗？`,
+    content: t('pages.monitor.scheduler.log.deleteConfirm', {
+      count: ids.length,
+    }),
     onOk: async () => {
       await jobLogDelete(ids);
       tableRef.value?.clearCheckboxRow();
@@ -193,7 +200,7 @@ defineExpose({ reload });
             <Space>
               <ExportButton
                 :api="jobLogExport"
-                file-name="调度日志"
+                :file-name="$t('pages.monitor.scheduler.log.exportName')"
                 :permission="['monitor:jobLog:export']"
                 :params="buildExportParams"
               />
@@ -227,7 +234,9 @@ defineExpose({ reload });
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">执行历史</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.monitor.scheduler.log.list') }}
+              </div>
             </template>
             <template #action="{ row }">
               <action-button

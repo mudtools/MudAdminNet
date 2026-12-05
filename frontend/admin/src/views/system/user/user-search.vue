@@ -14,13 +14,13 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   // 账号/昵称/邮箱/手机号已由关键词覆盖
   {
-    label: '用户状态',
+    label: 'pages.system.user.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,
   },
   {
-    label: '创建时间',
+    label: 'pages.common.createTime',
     name: 'createTime',
     type: 'dateRange',
     transform: 'dayRange',

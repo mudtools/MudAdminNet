@@ -64,6 +64,7 @@ function createRouterGuard(router: Router) {
         accessStore.setIsAccessChecked(true);
       } catch (error) {
         // 动态路由生成失败必须收敛到登录页：否则 token 还在但路由没了，整页白屏/404。
+        // i18n-ignore：日志按项目约定使用中文
         console.error('业务端动态路由生成失败，已清理本地会话。', error);
         await authStore.clearExpiredSession();
         return { path: LOGIN_PATH, replace: true };

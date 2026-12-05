@@ -3,6 +3,7 @@ import { computed } from 'vue';
 
 import PeacockDisplay from '@/components/peacock-display.vue';
 import { preferences } from '@/core/preferences';
+import { $t } from '@/locales';
 import { AuthPageLayout } from '@mud/shell';
 
 const appName = computed(() => preferences.app.name);
@@ -15,8 +16,8 @@ const logoDark = computed(() => preferences.logo.sourceDark);
     :app-name="appName"
     :logo="logo"
     :logo-dark="logoDark"
-    page-description="集中处理待办、申请与消息"
-    page-title="业务工作台"
+    :page-description="$t('pages.home.misc.authDescription')"
+    :page-title="$t('pages.home.misc.authTitle')"
   >
     <template #illustration>
       <PeacockDisplay />

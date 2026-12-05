@@ -12,11 +12,11 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     options: [
-      { label: '启用', value: '0' },
-      { label: '停用', value: '1' },
+      { label: 'pages.ai.agent.enabled', value: '0' },
+      { label: 'pages.ai.agent.disabled', value: '1' },
     ],
     type: 'select',
   },
@@ -39,7 +39,7 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
-    :keyword="{ placeholder: '智能体标识或名称' }"
+    :keyword="{ placeholder: 'pages.ai.agent.keywordPlaceholder' }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

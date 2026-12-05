@@ -18,6 +18,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -25,6 +26,10 @@ import AppModal from './app-modal.vue';
 import BusinessAppSearch from './business-app-search.vue';
 import { columns, summarizeScopes } from './data';
 import MenusModal from './menus-modal.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof BusinessAppSearch>>();
 const tableLoading = ref(false);
@@ -129,8 +134,10 @@ function handleMenus(record: BusinessApp) {
 
 function handlePublish(record: BusinessApp) {
   window.modal.confirm({
-    title: '发布业务应用',
-    content: `发布后「${record.name}」将出现在命中可见范围且拥有菜单权限的用户目录中。`,
+    title: t('pages.system.businessApp.publishTitle'),
+    content: t('pages.system.businessApp.publishContent', {
+      name: record.name,
+    }),
     onOk: async () => {
       await businessAppPublish({ id: record.id!, version: record.version });
       await query();
@@ -140,8 +147,10 @@ function handlePublish(record: BusinessApp) {
 
 function handleOffline(record: BusinessApp) {
   window.modal.confirm({
-    title: '下架业务应用',
-    content: `下架后「${record.name}」会立即从目录、路由和深链入口移除，确认继续？`,
+    title: t('pages.system.businessApp.offlineTitle'),
+    content: t('pages.system.businessApp.offlineContent', {
+      name: record.name,
+    }),
     okType: 'danger',
     onOk: async () => {
       await businessAppOffline({ id: record.id!, version: record.version });
@@ -158,9 +167,11 @@ async function handleDelete(record: BusinessApp) {
 function handleMultiDelete() {
   const rows = getCheckedRows();
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的 ${rows.length} 个应用吗？仅未发布且无关联菜单的草稿允许删除。`,
+    content: t('pages.system.businessApp.deleteSelectedContent', {
+      count: rows.length,
+    }),
     onOk: async () => {
       await businessAppRemove(rows.map((row) => row.id!));
       tableRef.value?.clearCheckboxRow();
@@ -182,16 +193,18 @@ function getCheckedRows() {
 }
 
 const statusMeta: Record<string, { color: string; text: string }> = {
-  draft: { color: 'default', text: '草稿' },
-  online: { color: 'success', text: '已发布' },
-  published: { color: 'success', text: '已发布' },
-  offline: { color: 'warning', text: '已下架' },
+  draft: { color: 'default', text: 'pages.system.businessApp.draft' },
+  online: { color: 'success', text: 'pages.system.businessApp.published' },
+  published: { color: 'success', text: 'pages.system.businessApp.published' },
+  offline: { color: 'warning', text: 'pages.system.businessApp.offline' },
 };
 
 function statusOf(status?: string) {
-  return (
-    statusMeta[status ?? 'draft'] ?? { color: 'default', text: status ?? '-' }
-  );
+  const meta = statusMeta[status ?? 'draft'];
+  if (!meta) {
+    return { color: 'default', text: status ?? '-' };
+  }
+  return { color: meta.color, text: t(meta.text) };
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
@@ -248,7 +261,9 @@ function handleSearchReset() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">业务应用目录</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.businessApp.listTitle') }}
+              </div>
             </template>
             <template #owner="{ row }">
               {{ ownerNames[String(row.ownerUserId)] ?? `#${row.ownerUserId}` }}
@@ -276,14 +291,14 @@ function handleSearchReset() {
                   v-access:code="['system:business-app:edit']"
                   @click="handleMenus(row)"
                 >
-                  配置菜单
+                  {{ $t('pages.system.businessApp.configMenus') }}
                 </action-button>
                 <action-button
                   v-if="row.status !== 'published'"
                   v-access:code="['system:business-app:publish']"
                   @click="handlePublish(row)"
                 >
-                  发布
+                  {{ $t('pages.system.businessApp.publish') }}
                 </action-button>
                 <action-button
                   v-else
@@ -291,11 +306,11 @@ function handleSearchReset() {
                   danger
                   @click="handleOffline(row)"
                 >
-                  下架
+                  {{ $t('pages.system.businessApp.takeOffline') }}
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？仅空草稿允许删除"
+                  :title="$t('pages.system.businessApp.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

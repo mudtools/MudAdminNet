@@ -1,0 +1,21 @@
+{
+  "list": "Login Logs",
+  "detail": "Login Log",
+  "exportFileName": "Login Logs",
+  "status": "Login Status",
+  "account": "User Account",
+  "platform": "Login Platform",
+  "ipaddr": "IP Address",
+  "ipLocation": "IP Location",
+  "browser": "Browser",
+  "os": "OS",
+  "result": "Login Result",
+  "msg": "Message",
+  "date": "Date",
+  "loginTime": "Login Time",
+  "loginDate": "Login Date",
+  "accountInfo": "Account Info",
+  "accountDetail": "Account: {detail}",
+  "loginMessage": "Login Message",
+  "device": "Login Device"
+}

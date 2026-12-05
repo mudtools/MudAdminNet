@@ -37,7 +37,7 @@ const [BasicModal, modalApi] = useVbenModal({
   onConfirm: handleSubmit,
   onCancel: handleCancel,
   fullscreenButton: false,
-  title: '作废原因',
+  title: $t('pages.workflow.processInstance.invalidReason'),
 });
 
 async function handleCancel() {
@@ -66,7 +66,11 @@ async function handleSubmit() {
 <template>
   <BasicModal>
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
-      <FormItem label="作废原因" name="comment" :rules="formRules.comment">
+      <FormItem
+        :label="$t('pages.workflow.processInstance.invalidReason')"
+        name="comment"
+        :rules="formRules.comment"
+      >
         <Textarea :rows="4" class="w-full" v-model:value="formData.comment" />
       </FormItem>
     </Form>

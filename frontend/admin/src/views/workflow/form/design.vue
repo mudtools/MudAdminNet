@@ -12,6 +12,7 @@ import {
   flowFormSaveContent,
 } from '@/api/workflow/form';
 import { useAccess } from '@/components/access';
+import { useI18n } from '@mud/ui/locales';
 import {
   emptyFormRule,
   parseFormRule,
@@ -25,6 +26,9 @@ import WorkflowFormDesigner from './components/WorkflowFormDesigner.vue';
 const route = useRoute();
 const router = useRouter();
 const { hasAccessByCodes } = useAccess();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 /** 表单 id 为雪花 id，超出 Number 安全整数范围，必须保持字符串 */
 const formId = String(route.query.id ?? '');
@@ -64,7 +68,9 @@ async function load() {
     schema.value = parseFormRule(detail.formContent);
   } catch (error) {
     loadError.value =
-      error instanceof Error ? error.message : '表单设计器加载失败';
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.form.designerLoadFailed');
   } finally {
     loading.value = false;
   }
@@ -72,11 +78,11 @@ async function load() {
 
 async function save(silent = false): Promise<boolean> {
   if (!canEditForm.value) {
-    message.warning('没有表单编辑权限');
+    message.warning(t('pages.workflow.form.noEditPermission'));
     return false;
   }
   if (readonly.value) {
-    message.warning('已发布/已失效的表单不可修改，请复制新版本');
+    message.warning(t('pages.workflow.form.readOnlyHint'));
     return false;
   }
   const next = formDesigner.value?.getSchema() ?? schema.value;
@@ -91,12 +97,14 @@ async function save(silent = false): Promise<boolean> {
     schema.value = next;
     dirty.value = false;
     if (!silent) {
-      message.success('保存成功');
+      message.success(t('pages.workflow.form.saveSuccess'));
     }
     return true;
   } catch (error) {
     message.error(
-      error instanceof Error ? error.message : '表单保存失败，请稍后重试',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.form.saveFailed'),
     );
     return false;
   } finally {
@@ -106,7 +114,7 @@ async function save(silent = false): Promise<boolean> {
 
 async function publish() {
   if (!canPublishForm.value) {
-    message.warning('没有表单发布权限');
+    message.warning(t('pages.workflow.form.noPublishPermission'));
     return;
   }
   publishing.value = true;
@@ -115,11 +123,13 @@ async function publish() {
       return;
     }
     await flowFormPublish(formId);
-    message.success('发布成功');
+    message.success(t('pages.workflow.form.publishSuccess'));
     await load();
   } catch (error) {
     message.error(
-      error instanceof Error ? error.message : '表单发布失败，请稍后重试',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.form.publishFailed'),
     );
   } finally {
     publishing.value = false;
@@ -138,7 +148,7 @@ function beforeUnload(event: BeforeUnloadEvent) {
 
 onBeforeRouteLeave(() => {
   if (dirty.value) {
-    return window.confirm('存在未保存的表单改动，确认离开？');
+    return window.confirm(t('pages.workflow.form.unsavedLeaveConfirm'));
   }
   return true;
 });
@@ -154,9 +164,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
   <div class="workflow-form-design">
     <div class="design-header">
       <Space>
-        <Button @click="back">返回</Button>
+        <Button @click="back">{{ $t('pages.workflow.form.back') }}</Button>
         <span class="text-base font-medium">
-          {{ form?.formName || '表单设计' }}
+          {{ form?.formName || $t('pages.workflow.form.designTitle') }}
         </span>
         <Tag>{{ form?.formCode }}</Tag>
         <Tag>{{ form?.version }}</Tag>
@@ -174,18 +184,18 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
           {{
             form?.isPublish === 1
               ? form?.hasDraft
-                ? '草稿待发布'
-                : '已发布'
+                ? $t('pages.workflow.form.draftPendingPublish')
+                : $t('pages.workflow.form.publishPublished')
               : form?.isPublish === 9
-                ? '已失效'
-                : '未发布'
+                ? $t('pages.workflow.form.publishInvalid')
+                : $t('pages.workflow.form.publishUnpublished')
           }}
         </Tag>
       </Space>
       <Space>
         <template v-if="!readonly">
           <Button v-if="canEditForm" :loading="saving" @click="save()">
-            保存草稿
+            {{ $t('pages.workflow.form.saveDraft') }}
           </Button>
           <Button
             v-if="canPublishForm"
@@ -193,7 +203,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
             :loading="saving || publishing"
             @click="publish"
           >
-            保存并发布
+            {{ $t('pages.workflow.form.saveAndPublish') }}
           </Button>
         </template>
       </Space>
@@ -207,7 +217,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
       class="m-4"
     >
       <template #action>
-        <Button size="small" @click="load">重试</Button>
+        <Button size="small" @click="load">
+          {{ $t('pages.workflow.form.retry') }}
+        </Button>
       </template>
     </Alert>
     <div v-if="loading" class="flex h-[70vh] items-center justify-center">

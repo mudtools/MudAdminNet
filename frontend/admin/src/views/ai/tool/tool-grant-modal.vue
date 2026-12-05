@@ -48,17 +48,19 @@ async function handleConfirm() {
 </script>
 
 <template>
-  <BasicModal title="配置工具授权" :width="560">
+  <BasicModal :title="$t('pages.ai.tool.grantTitle')" :width="560">
     <div class="flex flex-col gap-3 py-2">
       <div class="text-sm">
-        <span class="text-muted-foreground">工具：</span>
+        <span class="text-muted-foreground">
+          {{ $t('pages.ai.tool.toolLabel') }}
+        </span>
         {{ tool?.name }}
       </div>
       <div class="text-muted-foreground text-xs break-all">
-        授权标识：{{ tool?.toolKey }}
+        {{ $t('pages.ai.tool.grantKeyLabel') }}{{ tool?.toolKey }}
       </div>
       <div class="text-muted-foreground text-xs leading-5">
-        内置对所有登录用户开放；业务与 MCP 默认仅超管，按角色显式授权。
+        {{ $t('pages.ai.tool.grantHint') }}
       </div>
       <Select
         v-model:value="selectedRoleIds"
@@ -66,7 +68,7 @@ async function handleConfirm() {
         :options="
           roleOptions.map((role) => ({ label: role.name, value: role.id }))
         "
-        placeholder="选择可见角色"
+        :placeholder="$t('pages.ai.tool.selectRolesPlaceholder')"
         class="w-full"
       />
     </div>

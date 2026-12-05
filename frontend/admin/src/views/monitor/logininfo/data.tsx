@@ -7,29 +7,29 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 60,
     align: 'center',
   },
   {
-    title: '用户账号',
+    title: 'pages.monitor.logininfo.account',
     field: 'userName',
   },
   {
-    title: '登录平台',
+    title: 'pages.monitor.logininfo.platform',
     field: 'clientKey',
   },
   {
-    title: 'IP地址',
+    title: 'pages.monitor.logininfo.ipaddr',
     field: 'ipaddr',
   },
   {
-    title: 'IP地点',
+    title: 'pages.monitor.logininfo.ipLocation',
     field: 'loginLocation',
     width: 200,
   },
   {
-    title: '浏览器',
+    title: 'pages.monitor.logininfo.browser',
     field: 'browser',
     slots: {
       default: ({ row }) => {
@@ -43,7 +43,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '系统',
+    title: 'pages.monitor.logininfo.os',
     field: 'os',
     slots: {
       default: ({ row }) => {
@@ -67,7 +67,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '登录结果',
+    title: 'pages.monitor.logininfo.result',
     field: 'status',
     slots: {
       default: ({ row }) => {
@@ -76,11 +76,11 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '信息',
+    title: 'pages.monitor.logininfo.msg',
     field: 'msg',
   },
   {
-    title: '日期',
+    title: 'pages.monitor.logininfo.date',
     field: 'loginTime',
     width: 160,
     formatter: dateCell,
@@ -89,7 +89,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     width: 150,
   },
 ];

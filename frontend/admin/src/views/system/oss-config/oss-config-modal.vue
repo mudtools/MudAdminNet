@@ -37,11 +37,25 @@ const title = computed(() => {
   return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
 });
 
-const accessPolicyOptions = [
-  { color: 'orange', label: '私有', value: '0' },
-  { color: 'green', label: '公开', value: '1' },
-  { color: 'blue', label: '自定义', value: '2' },
-];
+const accessPolicyOptions = computed(() =>
+  [
+    {
+      color: 'orange',
+      label: 'pages.system.ossConfig.accessPolicyPrivate',
+      value: '0',
+    },
+    {
+      color: 'green',
+      label: 'pages.system.ossConfig.accessPolicyPublic',
+      value: '1',
+    },
+    {
+      color: 'blue',
+      label: 'pages.system.ossConfig.accessPolicyCustom',
+      value: '2',
+    },
+  ].map((item) => ({ ...item, label: $t(item.label) })),
+);
 
 type FormData = Partial<OssConfig>;
 
@@ -70,13 +84,16 @@ const formRules = ref<AntdFormRules<FormData>>({
   bucketName: [{ required: true, message: $t('ui.formRules.required') }],
   configKey: [{ required: true, message: $t('ui.formRules.required') }],
   endpoint: [
-    { message: '请输入正确的域名, 不需要http(s)', required: true },
+    {
+      message: $t('pages.system.ossConfig.endpointInvalid'),
+      required: true,
+    },
     {
       validator: async (_rule, value) => {
         if (!value || !/^https?:\/\/.*/.test(value)) {
           return;
         }
-        throw new Error('请输入正确的域名, 不需要http(s)');
+        throw new Error($t('pages.system.ossConfig.endpointInvalid'));
       },
     },
   ],
@@ -184,18 +201,26 @@ async function handleCopyConfig() {
   await formInstance.value?.validate();
   const data = cloneDeep(formData.value);
   await copy(JSON.stringify(data));
-  window.message.success('已复制当前配置json');
+  window.message.success($t('pages.system.ossConfig.copyConfigSuccess'));
 }
 </script>
 
 <template>
   <BasicModal :title="title" :width="650">
     <Form ref="formInstance" :model="formData" :label-col="formLabelCol(110)">
-      <Divider>基本信息</Divider>
-      <FormItem label="配置名称" name="configKey" :rules="formRules.configKey">
+      <Divider>{{ $t('pages.system.ossConfig.basicInfo') }}</Divider>
+      <FormItem
+        :label="$t('pages.system.ossConfig.configKey')"
+        name="configKey"
+        :rules="formRules.configKey"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.configKey" />
       </FormItem>
-      <FormItem label="服务地址" name="endpoint" :rules="formRules.endpoint">
+      <FormItem
+        :label="$t('pages.system.ossConfig.serviceAddress')"
+        name="endpoint"
+        :rules="formRules.endpoint"
+      >
         <SpaceCompact class="w-full">
           <SpaceAddon>
             {{ formData.isHttps === 'Y' ? 'https://' : 'http://' }}
@@ -209,17 +234,20 @@ async function handleCopyConfig() {
           </Input>
         </SpaceCompact>
       </FormItem>
-      <FormItem label="自定义域名" name="domainUrl">
+      <FormItem
+        :label="$t('pages.system.ossConfig.customDomain')"
+        name="domainUrl"
+      >
         <Input
           allow-clear
           class="w-full"
           v-model:value="formData.domainUrl"
-          placeholder="已经支持私有桶自定义域名"
+          :placeholder="$t('pages.system.ossConfig.customDomainPlaceholder')"
           @blur="handleDomainUrlBlur"
         />
       </FormItem>
 
-      <Divider>认证信息</Divider>
+      <Divider>{{ $t('pages.system.ossConfig.authInfo') }}</Divider>
       <FormItem label="accessKey" name="accessKey" :rules="formRules.accessKey">
         <Input allow-clear class="w-full" v-model:value="formData.accessKey" />
       </FormItem>
@@ -227,14 +255,21 @@ async function handleCopyConfig() {
         <Input allow-clear class="w-full" v-model:value="formData.secretKey" />
       </FormItem>
 
-      <Divider>其他信息</Divider>
-      <FormItem label="桶名称" name="bucketName" :rules="formRules.bucketName">
+      <Divider>{{ $t('pages.system.ossConfig.extraInfo') }}</Divider>
+      <FormItem
+        :label="$t('pages.system.ossConfig.bucketName')"
+        name="bucketName"
+        :rules="formRules.bucketName"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.bucketName" />
       </FormItem>
-      <FormItem label="前缀" name="prefix">
+      <FormItem :label="$t('pages.system.ossConfig.prefix')" name="prefix">
         <Input allow-clear class="w-full" v-model:value="formData.prefix" />
       </FormItem>
-      <FormItem label="权限桶类型" name="accessPolicy">
+      <FormItem
+        :label="$t('pages.system.ossConfig.accessPolicy')"
+        name="accessPolicy"
+      >
         <RadioGroup
           button-style="solid"
           option-type="button"
@@ -242,7 +277,11 @@ async function handleCopyConfig() {
           v-model:value="formData.accessPolicy"
         />
       </FormItem>
-      <FormItem label="是否https" name="isHttps" :rules="formRules.isHttps">
+      <FormItem
+        :label="$t('pages.system.ossConfig.isHttps')"
+        name="isHttps"
+        :rules="formRules.isHttps"
+      >
         <RadioGroup
           button-style="solid"
           option-type="button"
@@ -250,10 +289,10 @@ async function handleCopyConfig() {
           v-model:value="formData.isHttps"
         />
       </FormItem>
-      <FormItem label="区域" name="region">
+      <FormItem :label="$t('pages.system.ossConfig.region')" name="region">
         <Input allow-clear class="w-full" v-model:value="formData.region" />
       </FormItem>
-      <FormItem label="备注" name="remark">
+      <FormItem :label="$t('pages.system.ossConfig.remark')" name="remark">
         <TextArea
           :rows="4"
           allow-clear
@@ -271,7 +310,7 @@ async function handleCopyConfig() {
         variant="solid"
         @click="handleCopyConfig"
       >
-        复制配置
+        {{ $t('pages.system.ossConfig.copyConfig') }}
       </a-button>
     </template>
   </BasicModal>

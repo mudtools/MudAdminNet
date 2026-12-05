@@ -1,0 +1,24 @@
+{
+  "forbidden": {
+    "title": "无权访问",
+    "description": "当前账号没有此页面或业务应用的访问权限。"
+  },
+  "notFound": {
+    "title": "页面不存在或已下线",
+    "description": "请从工作台重新进入，或联系应用管理员。"
+  },
+  "backToWorkbench": "返回工作台",
+  "peacockAlt": "孔雀开屏动画",
+  "authTitle": "业务工作台",
+  "authDescription": "集中处理待办、申请与消息",
+  "profile": "个人中心",
+  "messages": "消息中心",
+  "pageUnavailable": "相关页面暂不可用。",
+  "connectionReplaced": "当前连接已被其他设备替换，已停止本页实时推送；站内信仍可使用。",
+  "newMessage": "收到新消息",
+  "emailNotSet": "未设置邮箱",
+  "tip": "提示",
+  "logoutUnauthorized": "logout 接口返回 401，请检查后端认证配置。",
+  "redirectLoginFailed": "登录页跳转失败，请手动返回登录页。",
+  "clearSessionFailed": "清理本地会话状态失败，继续返回登录页。"
+}

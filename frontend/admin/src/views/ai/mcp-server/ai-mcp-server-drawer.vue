@@ -22,6 +22,7 @@ import {
 } from '@/components/global/form';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Checkbox,
@@ -42,11 +43,16 @@ import {
   MCP_TRANSPORT_OPTIONS,
   normalizeAiMcpHeaderRows,
   toAiMcpServerFormValues,
+  translateAiMcpError,
   validateAiMcpEndpoint,
 } from './model';
 import { formatMcpProbeResult } from './test-result';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 type FormData = AiMcpServerFormValues;
 
@@ -57,7 +63,21 @@ const formData = ref<FormData>(createAiMcpServerFormValues());
 const formInstance = ref<FormInstance>();
 
 const title = computed(() =>
-  isUpdate.value ? '编辑 MCP 服务' : '新增 MCP 服务',
+  isUpdate.value
+    ? t('pages.ai.mcpServer.editTitle')
+    : t('pages.ai.mcpServer.addTitle'),
+);
+const statusOptions = computed(() =>
+  MCP_STATUS_OPTIONS.map((option) => ({
+    ...option,
+    label: t(option.label),
+  })),
+);
+const transportOptions = computed(() =>
+  MCP_TRANSPORT_OPTIONS.map((option) => ({
+    ...option,
+    label: t(option.label),
+  })),
 );
 const isStdio = computed(() => formData.value.transportType === 'stdio');
 const headerEditorDisabled = computed(() => formData.value.clearHeaders);
@@ -72,21 +92,19 @@ const testDisabled = computed(
       : !formData.value.endpoint.trim()),
 );
 const probeResultText = computed(() =>
-  probeResult.value ? formatMcpProbeResult(probeResult.value) : '',
+  probeResult.value ? formatMcpProbeResult(probeResult.value, t) : '',
 );
 
 const formRules = ref<AntdFormRules<FormData>>({
   name: [
-    { required: true, message: '请输入 MCP 服务名称' },
-    { max: 50, message: 'MCP 服务名称不能超过 50 个字符' },
+    { required: true, message: t('pages.ai.mcpServer.nameRequired') },
+    { max: 50, message: t('pages.ai.mcpServer.nameMaxLength') },
     {
       validator: async (_rule, value: string) => {
         if (!value || /^[a-z0-9][a-z0-9_-]*$/.test(value)) {
           return;
         }
-        throw new Error(
-          '名称必须以小写字母或数字开头，仅允许小写字母、数字、连字符与下划线',
-        );
+        throw new Error(t('pages.ai.mcpServer.namePattern'));
       },
     },
   ],
@@ -97,16 +115,16 @@ const formRules = ref<AntdFormRules<FormData>>({
           return;
         }
         if (!value || !value.trim()) {
-          throw new Error('请输入 MCP 服务端点');
+          throw new Error(t('pages.ai.mcpServer.endpointRequired'));
         }
-        const error = validateAiMcpEndpoint(value ?? '');
-        if (error) {
-          throw new Error(error);
+        const key = validateAiMcpEndpoint(value ?? '');
+        if (key) {
+          throw new Error(t(key));
         }
       },
     },
   ],
-  status: [{ required: true, message: '请选择服务状态' }],
+  status: [{ required: true, message: t('pages.ai.mcpServer.statusRequired') }],
   headerRows: [
     {
       validator: async (_rule, value: AiMcpHeaderRow[]) => {
@@ -115,9 +133,13 @@ const formRules = ref<AntdFormRules<FormData>>({
           formData.value.clearHeaders &&
           rows.some((row) => row.key.trim() || row.value)
         ) {
-          throw new Error('清空请求头与填写新请求头不能同时进行');
+          throw new Error(t('pages.ai.mcpServer.headerConflict'));
         }
-        normalizeAiMcpHeaderRows(rows);
+        try {
+          normalizeAiMcpHeaderRows(rows);
+        } catch (error) {
+          throw new Error(translateAiMcpError(error, t), { cause: error });
+        }
       },
     },
   ],
@@ -159,7 +181,9 @@ watch(
 
 function addHeaderRow() {
   if (formData.value.headerRows.length >= MAX_MCP_HEADERS) {
-    window.message.warning(`MCP 请求头最多填写 ${MAX_MCP_HEADERS} 项`);
+    window.message.warning(
+      t('pages.ai.mcpServer.headersLimitHint', { max: MAX_MCP_HEADERS }),
+    );
     return;
   }
   formData.value.headerRows.push({ key: '', value: '' });
@@ -171,7 +195,9 @@ function removeHeaderRow(index: number) {
 
 function addEnvironmentRow() {
   if (formData.value.environmentRows.length >= MAX_MCP_HEADERS) {
-    window.message.warning(`环境变量最多填写 ${MAX_MCP_HEADERS} 项`);
+    window.message.warning(
+      t('pages.ai.mcpServer.envLimitHint', { max: MAX_MCP_HEADERS }),
+    );
     return;
   }
   formData.value.environmentRows.push({ key: '', value: '' });
@@ -185,9 +211,9 @@ async function handleTest() {
   testing.value = true;
   try {
     if (!isStdio.value) {
-      const endpointError = validateAiMcpEndpoint(formData.value.endpoint);
-      if (endpointError) {
-        window.message.error(endpointError);
+      const endpointErrorKey = validateAiMcpEndpoint(formData.value.endpoint);
+      if (endpointErrorKey) {
+        window.message.error(t(endpointErrorKey));
         return;
       }
     }
@@ -197,7 +223,8 @@ async function handleTest() {
     probeResult.value = result;
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : 'MCP 连接测试失败',
+      translateAiMcpError(error, t) ||
+        t('pages.ai.mcpServer.probeRequestFailed'),
     );
   } finally {
     testing.value = false;
@@ -221,7 +248,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       if (isUpdate.value && id !== undefined) {
         const detail = await aiMcpServerInfo(id);
         if (!detail) {
-          throw new Error('MCP 服务不存在或已被删除，请刷新列表');
+          throw new Error(t('pages.ai.mcpServer.serverNotFound'));
         }
         formData.value = toAiMcpServerFormValues(detail);
       }
@@ -244,9 +271,16 @@ async function handleConfirm() {
     resetInitialized();
     emit('reload');
     drawerApi.close();
-  } catch {
-    // 表单校验与业务异常由对应组件提示，避免记录包含请求头明文的请求体。
-    console.error('保存 MCP 服务失败');
+  } catch (error) {
+    // 表单校验错误由 Form 组件就地提示；仅展示模型层抛出的可翻译校验错误，
+    // 避免记录或回显包含请求头/环境变量明文的请求体。
+    const message = translateAiMcpError(error, t);
+    if (message) {
+      window.message.error(message);
+    } else {
+      // i18n-ignore：日志按项目约定使用中文
+      console.error('保存 MCP 服务失败');
+    }
   } finally {
     drawerApi.lock(false);
   }
@@ -263,49 +297,60 @@ function handleClosed() {
 <template>
   <BasicDrawer :size="760" :title="title">
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
-      <Divider>基本信息</Divider>
-      <FormItem label="服务名称" name="name" :rules="formRules.name">
+      <Divider>{{ $t('pages.ai.mcpServer.basicInfo') }}</Divider>
+      <FormItem
+        :label="$t('pages.ai.mcpServer.nameLabel')"
+        name="name"
+        :rules="formRules.name"
+      >
         <FormInput
           v-model:value="formData.name"
           allow-clear
           :maxlength="50"
-          placeholder="如 knowledge-docs"
+          :placeholder="$t('pages.ai.mcpServer.namePlaceholder')"
         />
       </FormItem>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        名称用于唯一标识服务；小写字母或数字开头，可包含小写字母、数字、连字符和下划线。
+        {{ $t('pages.ai.mcpServer.nameExtra') }}
       </div>
-      <FormItem label="传输类型" name="transportType">
+      <FormItem
+        :label="$t('pages.ai.mcpServer.transportLabel')"
+        name="transportType"
+      >
         <Select
           v-model:value="formData.transportType"
-          :options="MCP_TRANSPORT_OPTIONS"
+          :options="transportOptions"
         />
       </FormItem>
       <template v-if="isStdio">
-        <FormItem label="启动命令" name="command" required>
+        <FormItem
+          :label="$t('pages.ai.mcpServer.commandLabel')"
+          name="command"
+          required
+        >
           <FormInput
             v-model:value="formData.command"
             allow-clear
             :maxlength="500"
-            placeholder="如 npx"
+            :placeholder="$t('pages.ai.mcpServer.commandPlaceholder')"
           />
         </FormItem>
         <FormItem
-          label="启动参数"
+          :label="$t('pages.ai.mcpServer.argumentsLabel')"
           name="arguments"
-          extra="最多 50 项；仅 stdio 传输生效"
+          :extra="$t('pages.ai.mcpServer.argumentsExtra')"
         >
           <Select
             v-model:value="formData.arguments"
             mode="tags"
             :options="[]"
-            placeholder="输入后回车添加，如 -y @modelcontextprotocol/server-filesystem"
+            :placeholder="$t('pages.ai.mcpServer.argumentsPlaceholder')"
           />
         </FormItem>
       </template>
       <FormItem
         v-else
-        label="服务端点"
+        :label="$t('pages.ai.mcpServer.endpointLabel')"
         name="endpoint"
         :rules="formRules.endpoint"
       >
@@ -316,39 +361,46 @@ function handleClosed() {
           placeholder="https://example.com/mcp"
         />
       </FormItem>
-      <FormItem label="说明" name="description">
+      <FormItem
+        :label="$t('pages.ai.mcpServer.descriptionLabel')"
+        name="description"
+      >
         <FormTextArea
           v-model:value="formData.description"
           :rows="2"
           allow-clear
-          placeholder="说明该服务的用途"
+          :placeholder="$t('pages.ai.mcpServer.descriptionPlaceholder')"
         />
       </FormItem>
-      <FormItem label="状态" name="status" :rules="formRules.status">
+      <FormItem
+        :label="$t('pages.ai.mcpServer.statusLabel')"
+        name="status"
+        :rules="formRules.status"
+      >
         <RadioGroup
           v-model:value="formData.status"
           button-style="solid"
-          :options="MCP_STATUS_OPTIONS"
+          :options="statusOptions"
           option-type="button"
         />
       </FormItem>
 
-      <Divider>请求头</Divider>
+      <Divider>{{ $t('pages.ai.mcpServer.headersSection') }}</Divider>
       <Alert
         v-if="isUpdate && formData.existingHeaderNames.length > 0"
         class="mb-4"
-        message="已有请求头仅展示名称，明文无法回显"
+        :message="$t('pages.ai.mcpServer.existingHeadersTitle')"
         type="info"
       >
         <template #description>
-          未填写新请求头并保存时保持原值；填写后会整体替换，请填写需要保留的完整请求头集合。
+          {{ $t('pages.ai.mcpServer.existingHeadersDescription') }}
         </template>
       </Alert>
       <FormItem
-        label="请求头"
+        :label="$t('pages.ai.mcpServer.headersLabel')"
         name="headerRows"
         :rules="formRules.headerRows"
-        extra="最多 30 项；名称和值均不能超过 1000 个字符。"
+        :extra="$t('pages.ai.mcpServer.headersExtra', { max: MAX_MCP_HEADERS })"
       >
         <div class="flex flex-col gap-2">
           <div
@@ -359,7 +411,9 @@ function handleClosed() {
             "
             class="flex flex-wrap items-center gap-1"
           >
-            <span class="text-muted-foreground mr-1 text-xs">当前名称：</span>
+            <span class="text-muted-foreground mr-1 text-xs">
+              {{ $t('pages.ai.mcpServer.currentNames') }}
+            </span>
             <Tag v-for="name in formData.existingHeaderNames" :key="name">
               {{ name }}
             </Tag>
@@ -368,11 +422,11 @@ function handleClosed() {
             v-if="isUpdate && formData.existingHeaderNames.length > 0"
             v-model:checked="formData.clearHeaders"
           >
-            清空已有请求头（保存后生效）
+            {{ $t('pages.ai.mcpServer.clearHeaders') }}
           </Checkbox>
           <Alert
             v-if="formData.clearHeaders"
-            message="保存后将清空已有请求头"
+            :message="$t('pages.ai.mcpServer.clearHeadersWarning')"
             type="warning"
           />
           <template v-else>
@@ -385,17 +439,17 @@ function handleClosed() {
                 v-model:value="row.key"
                 :disabled="headerEditorDisabled"
                 :maxlength="1000"
-                placeholder="请求头名称"
+                :placeholder="$t('pages.ai.mcpServer.headerNamePlaceholder')"
               />
               <FormInputPassword
                 v-model:value="row.value"
                 autocomplete="new-password"
                 :disabled="headerEditorDisabled"
                 :maxlength="1000"
-                placeholder="请求头值"
+                :placeholder="$t('pages.ai.mcpServer.headerValuePlaceholder')"
               />
               <a-button danger type="text" @click="removeHeaderRow(index)">
-                删除
+                {{ $t('pages.common.delete') }}
               </a-button>
             </div>
             <div>
@@ -406,14 +460,14 @@ function handleClosed() {
                 "
                 @click="addHeaderRow"
               >
-                新增请求头
+                {{ $t('pages.ai.mcpServer.addHeader') }}
               </a-button>
             </div>
             <div class="text-muted-foreground text-xs">
               {{
                 isUpdate
-                  ? '保持已有请求头时无需填写；填写新请求头会整体替换，请重新填入需要保留的全部键值。'
-                  : '可填写调用服务所需的请求头；留空表示不添加。'
+                  ? $t('pages.ai.mcpServer.keepHeadersHint')
+                  : $t('pages.ai.mcpServer.newHeadersHint')
               }}
             </div>
           </template>
@@ -421,15 +475,15 @@ function handleClosed() {
       </FormItem>
 
       <template v-if="isStdio">
-        <Divider>环境变量</Divider>
+        <Divider>{{ $t('pages.ai.mcpServer.environmentSection') }}</Divider>
         <Alert
           v-if="isUpdate && formData.existingEnvironmentNames.length > 0"
           class="mb-4"
-          message="已有环境变量仅展示名称，明文无法回显"
+          :message="$t('pages.ai.mcpServer.existingEnvironmentTitle')"
           type="info"
         >
           <template #description>
-            未填写新环境变量并保存时保持原值；填写后会整体替换。
+            {{ $t('pages.ai.mcpServer.existingEnvironmentDescription') }}
           </template>
         </Alert>
         <div class="flex flex-col gap-2">
@@ -441,7 +495,9 @@ function handleClosed() {
             "
             class="flex flex-wrap items-center gap-1"
           >
-            <span class="text-muted-foreground mr-1 text-xs">当前名称：</span>
+            <span class="text-muted-foreground mr-1 text-xs">
+              {{ $t('pages.ai.mcpServer.currentNames') }}
+            </span>
             <Tag v-for="name in formData.existingEnvironmentNames" :key="name">
               {{ name }}
             </Tag>
@@ -450,7 +506,7 @@ function handleClosed() {
             v-if="isUpdate && formData.existingEnvironmentNames.length > 0"
             v-model:checked="formData.clearEnvironment"
           >
-            清空已有环境变量（保存后生效）
+            {{ $t('pages.ai.mcpServer.clearEnvironment') }}
           </Checkbox>
           <template v-else>
             <div
@@ -462,17 +518,17 @@ function handleClosed() {
                 v-model:value="row.key"
                 :disabled="environmentEditorDisabled"
                 :maxlength="200"
-                placeholder="变量名，如 API_KEY"
+                :placeholder="$t('pages.ai.mcpServer.envNamePlaceholder')"
               />
               <FormInputPassword
                 v-model:value="row.value"
                 autocomplete="new-password"
                 :disabled="environmentEditorDisabled"
                 :maxlength="1000"
-                placeholder="变量值"
+                :placeholder="$t('pages.ai.mcpServer.envValuePlaceholder')"
               />
               <a-button danger type="text" @click="removeEnvironmentRow(index)">
-                删除
+                {{ $t('pages.common.delete') }}
               </a-button>
             </div>
             <div>
@@ -483,7 +539,7 @@ function handleClosed() {
                 "
                 @click="addEnvironmentRow"
               >
-                新增环境变量
+                {{ $t('pages.ai.mcpServer.addEnvironment') }}
               </a-button>
             </div>
           </template>
@@ -495,14 +551,18 @@ function handleClosed() {
         class="mt-4"
         closable
         show-icon
-        :message="probeResult.connected ? '连接测试成功' : '连接测试失败'"
+        :message="
+          probeResult.connected
+            ? $t('pages.ai.mcpServer.probeSuccess')
+            : $t('pages.ai.mcpServer.probeFailed')
+        "
         :type="probeResult.connected ? 'success' : 'error'"
         @close="probeResult = undefined"
       >
         <template #description>{{ probeResultText }}</template>
       </Alert>
       <div class="text-muted-foreground mt-2 text-xs leading-5">
-        连接测试只使用当前填写的请求头，不会读取已保存的明文；需要鉴权的服务请先重新填写完整请求头再测试。
+        {{ $t('pages.ai.mcpServer.probeLimitHint') }}
       </div>
     </Form>
 
@@ -513,7 +573,7 @@ function handleClosed() {
         :loading="testing"
         @click="handleTest"
       >
-        测试连接
+        {{ $t('pages.ai.mcpServer.testConnection') }}
       </a-button>
     </template>
   </BasicDrawer>

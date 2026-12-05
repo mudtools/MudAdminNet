@@ -1,0 +1,33 @@
+{
+  "title": "Profile",
+  "description": "View and maintain your account profile, security settings, and linked third-party accounts",
+  "account": "Account",
+  "nickname": "Nickname",
+  "email": "Email",
+  "phone": "Phone",
+  "sex": "Gender",
+  "dept": "Department",
+  "lastLogin": "Last Login",
+  "userId": "User ID",
+  "unset": "Not set",
+  "noRecord": "No records",
+  "noDept": "No department",
+  "defaultUser": "User",
+  "roleTag": "Role: {role}",
+  "postTag": "Post: {post}",
+  "bound": "Linked",
+  "thirdPartyAccount": "Third-party account",
+  "profileUnavailable": "Profile unavailable",
+  "sources": {
+    "dingtalk": "DingTalk",
+    "feishu": "Feishu",
+    "gitee": "Gitee",
+    "github": "GitHub",
+    "qq": "QQ",
+    "twitter": "Twitter",
+    "wechatEnterprise": "WeCom",
+    "wechatOpen": "WeChat",
+    "weibo": "Weibo",
+    "xiaomi": "Xiaomi"
+  }
+}

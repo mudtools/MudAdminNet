@@ -28,7 +28,7 @@ export const runtime = createRuntime({
   namespace: BIZ_NAMESPACE,
   onUnauthorizedFailure: (error) => {
     if (import.meta.env.DEV && error instanceof ImpossibleReturn401Exception) {
-      showRuntimeErrorMessage('logout 接口返回 401，请检查后端认证配置。');
+      showRuntimeErrorMessage($t('pages.home.misc.logoutUnauthorized'));
     }
   },
   requestTimeout: DEFAULT_REQUEST_TIMEOUT,

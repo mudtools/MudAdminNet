@@ -18,11 +18,16 @@ import { FormTextArea as TextArea } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
 import { cloneDeep } from '@/utils';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 
 import { CopyComponent } from '.';
 
 const emit = defineEmits<{ complete: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 interface ModalProps {
   taskId: string;
@@ -59,7 +64,7 @@ const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 const nextNodeInfo = ref<(NextNodeInfo & { selectUserList: User[] })[]>([]);
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: '审批通过',
+  title: t('pages.workflow.components.approvalModal.title'),
   fullscreenButton: false,
   class: 'min-h-[365px]',
   onConfirm: handleSubmit,
@@ -87,7 +92,9 @@ const [BasicModal, modalApi] = useVbenModal({
       }
     } catch (error) {
       openError.value =
-        error instanceof Error ? error.message : '下一节点信息加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.components.approvalModal.nextNodeLoadFailed');
     } finally {
       modalApi.modalLoading(false);
     }
@@ -96,7 +103,9 @@ const [BasicModal, modalApi] = useVbenModal({
 
 async function handleSubmit() {
   if (openError.value) {
-    window.message.warning('下一节点信息加载失败，请重新打开后再审批');
+    window.message.warning(
+      t('pages.workflow.components.approvalModal.nextNodeLoadFailedRetry'),
+    );
     return;
   }
   try {
@@ -120,7 +129,11 @@ async function handleSubmit() {
     if (assignPermission.value) {
       for (const item of nextNodeInfo.value) {
         if (!item.nodeCode || item.selectUserList.length === 0) {
-          window.message.warning(`未选择节点[${item.nodeName}]审批人`);
+          window.message.warning(
+            t('pages.workflow.components.approvalModal.assigneeRequired', {
+              node: item.nodeName,
+            }),
+          );
           return;
         }
       }
@@ -136,7 +149,9 @@ async function handleSubmit() {
       await onlineForm.value.waitForUploads?.();
       const valid = await onlineForm.value.validate();
       if (!valid) {
-        window.message.warning('请完善在线表单必填项');
+        window.message.warning(
+          t('pages.workflow.components.common.onlineFormRequired'),
+        );
         return;
       }
       await executeHandle(
@@ -161,7 +176,9 @@ async function handleSubmit() {
     emit('complete');
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : '审批提交失败，请稍后重试',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.approvalModal.submitFailed'),
     );
   } finally {
     modalApi.modalLoading(false);
@@ -189,7 +206,11 @@ function handleReset() {
       :message="openError"
     />
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="附件上传" name="attachment" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.components.common.attachmentUpload')"
+        name="attachment"
+        class="items-start"
+      >
         <FileUpload
           :accept="uploadAccept"
           :max-count="10"
@@ -197,10 +218,18 @@ function handleReset() {
           v-model:value="formData.attachment"
         />
       </FormItem>
-      <FormItem v-if="copyPermission" label="抄送人" name="flowCopyList">
+      <FormItem
+        v-if="copyPermission"
+        :label="$t('pages.workflow.components.common.copyTo')"
+        name="flowCopyList"
+      >
         <CopyComponent v-model:user-list="formData.flowCopyList" />
       </FormItem>
-      <FormItem v-if="assignPermission" label="下一步审批人" name="assigneeMap">
+      <FormItem
+        v-if="assignPermission"
+        :label="$t('pages.workflow.components.approvalModal.nextApprovers')"
+        name="assigneeMap"
+      >
         <div class="flex flex-col gap-2">
           <div
             v-for="item in nextNodeInfo"
@@ -214,11 +243,17 @@ function handleReset() {
                 v-model:user-list="item.selectUserList"
               />
             </template>
-            <span v-else class="text-red-500">没有权限, 请联系管理员</span>
+            <span v-else class="text-red-500">
+              {{ $t('pages.workflow.components.approvalModal.noPermission') }}
+            </span>
           </div>
         </div>
       </FormItem>
-      <FormItem label="审批意见" name="message" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.components.common.approvalComment')"
+        name="message"
+        class="items-start"
+      >
         <TextArea
           :rows="4"
           allow-clear

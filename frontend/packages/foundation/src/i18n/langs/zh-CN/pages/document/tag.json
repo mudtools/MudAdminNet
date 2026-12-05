@@ -1,0 +1,19 @@
+{
+  "title": "标签列表",
+  "name": "标签名称",
+  "color": "颜色",
+  "useCount": "使用数量",
+  "createTime": "创建时间",
+  "updateTime": "更新时间",
+  "addTag": "新增标签",
+  "editTag": "编辑标签",
+  "nameRequired": "请输入标签名称",
+  "nameMax": "标签名称不能超过 50 个字符",
+  "colorRequired": "请选择标签颜色",
+  "keywordPlaceholder": "请输入标签名称",
+  "deleteConfirm": "确认删除该标签？仍有文档使用时后端将拒绝删除。",
+  "deleted": "标签已删除",
+  "deleteFailed": "标签删除失败",
+  "saveSuccess": "标签保存成功",
+  "saveFailed": "标签保存失败"
+}

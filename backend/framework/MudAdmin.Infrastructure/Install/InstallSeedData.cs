@@ -178,65 +178,65 @@ internal static class InstallSeedData
             var list = new List<MenuSeed>
             {
                 // 一级菜单
-                new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "eos-icons:system-group"),
-                new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "solar:monitor-camera-outline"),
-                new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined"),
-                new(AssistantMenu, 0, "AI 对话", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
-                new(AiDirId, 0, "AI 管理", 6, "M", "ai", null, null, "lucide:sparkles"),
+                new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "eos-icons:system-group", I18nKey: "menu.system.root"),
+                new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "solar:monitor-camera-outline", I18nKey: "menu.monitor.root"),
+                new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined", I18nKey: "menu.tool.root"),
+                new(AssistantMenu, 0, "AI 对话", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot", I18nKey: "menu.ai.assistant"),
+                new(AiDirId, 0, "AI 管理", 6, "M", "ai", null, null, "lucide:sparkles", I18nKey: "menu.ai.root"),
                 // 业务端入口：同一能力、同一权限码，挂在业务域（域由 token 的 clientid 决定，管理端不显示）
                 // Mobile=true：APP 首页宫格由 getRouters(deviceType=app) 驱动，映射见 app/src/workspace/entries.ts
                 new(BizAssistantMenu, 0, "AI 对话", 6, "C", "ai", "ai/dialog/index", "ai:chat:use", "lucide:bot",
-                    Domain: MenuSeed.BizDomain, Mobile: true),
+                    Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.ai.assistant"),
                 new(BizKnowledgeMenu, 0, "AI 知识库", 7, "C", "ai-knowledge",
                     "ai/knowledge/index", "ai:knowledge:apply", "lucide:book-open-text",
-                    Domain: MenuSeed.BizDomain, Mobile: true),
+                    Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.ai.knowledge"),
 
                 // AI 管理（治理类：使用者入口「AI 对话」保持独立一级菜单）
                 // 菜单 C 型 perms 规则：必须等于该页 list 端点实际使用的权限码，否则「授了菜单却调不动接口」
-                new(AiModelMenu, AiDirId, "AI 模型", 1, "C", "model", "ai/model/index", "ai:model:list", "lucide:bot-message-square"),
-                new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen"),
-                new(AiToolMenu, AiDirId, "工具授权", 3, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench"),
-                new(AiAgentMenu, AiDirId, "AI 智能体", 4, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit"),
-                new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column"),
-                new(AiKnowledgeMenu, AiDirId, "AI 知识库", 6, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text"),
-                new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug"),
-                new(AiMemoryMenu, AiDirId, "AI 记忆", 8, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain"),
+                new(AiModelMenu, AiDirId, "AI 模型", 1, "C", "model", "ai/model/index", "ai:model:list", "lucide:bot-message-square", I18nKey: "menu.ai.model"),
+                new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen", I18nKey: "menu.ai.prompt"),
+                new(AiToolMenu, AiDirId, "工具授权", 3, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench", I18nKey: "menu.ai.tool"),
+                new(AiAgentMenu, AiDirId, "AI 智能体", 4, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit", I18nKey: "menu.ai.agent"),
+                new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
+                new(AiKnowledgeMenu, AiDirId, "AI 知识库", 6, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text", I18nKey: "menu.ai.knowledge"),
+                new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug", I18nKey: "menu.ai.mcp"),
+                new(AiMemoryMenu, AiDirId, "AI 记忆", 8, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
 
                 // 系统管理
-                new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined"),
-                new(1761400000000000101L, SystemDirId, "角色管理", 2, "C", "role", "system/role/index", "system:role:list", "eos-icons:role-binding-outlined"),
-                new(1761400000000000102L, SystemDirId, "菜单管理", 3, "C", "menu", "system/menu/index", "system:menu:list", "ic:sharp-menu"),
-                new(1761400000000000103L, SystemDirId, "部门管理", 4, "C", "dept", "system/dept/index", "system:dept:list", "mingcute:department-line"),
-                new(1761400000000000104L, SystemDirId, "岗位管理", 5, "C", "post", "system/post/index", "system:post:list", "icon-park-outline:appointment"),
-                new(1761400000000000105L, SystemDirId, "字典管理", 6, "C", "dict", "system/dict/index", "system:dict:list", "fluent-mdl2:dictionary"),
-                new(1761400000000000106L, SystemDirId, "参数设置", 7, "C", "config", "system/config/index", "system:config:list", "ant-design:setting-outlined"),
-                new(NoticeMenu, SystemDirId, "通知公告", 8, "C", "notice", "system/notice/index", "system:notice:list", "fe:notice-push"),
-                new(LogDir, SystemDirId, "日志管理", 9, "M", "log", null, null, "material-symbols:logo-dev-outline"),
-                new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline"),
-                new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline"),
-                new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true),
-                new(BillRuleMenu, SystemDirId, "单据规则", 13, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
-                new(SensitiveTermMenu, SystemDirId, "敏感词规则", 14, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
-                new(BusinessAppMenu, SystemDirId, "业务应用", 15, "C", "business-app", "system/business-app/index", "system:business-app:list", "material-symbols:apps"),
-                new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
-                new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
+                new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined", I18nKey: "menu.system.user"),
+                new(1761400000000000101L, SystemDirId, "角色管理", 2, "C", "role", "system/role/index", "system:role:list", "eos-icons:role-binding-outlined", I18nKey: "menu.system.role"),
+                new(1761400000000000102L, SystemDirId, "菜单管理", 3, "C", "menu", "system/menu/index", "system:menu:list", "ic:sharp-menu", I18nKey: "menu.system.menu"),
+                new(1761400000000000103L, SystemDirId, "部门管理", 4, "C", "dept", "system/dept/index", "system:dept:list", "mingcute:department-line", I18nKey: "menu.system.dept"),
+                new(1761400000000000104L, SystemDirId, "岗位管理", 5, "C", "post", "system/post/index", "system:post:list", "icon-park-outline:appointment", I18nKey: "menu.system.post"),
+                new(1761400000000000105L, SystemDirId, "字典管理", 6, "C", "dict", "system/dict/index", "system:dict:list", "fluent-mdl2:dictionary", I18nKey: "menu.system.dict"),
+                new(1761400000000000106L, SystemDirId, "参数设置", 7, "C", "config", "system/config/index", "system:config:list", "ant-design:setting-outlined", I18nKey: "menu.system.config"),
+                new(NoticeMenu, SystemDirId, "通知公告", 8, "C", "notice", "system/notice/index", "system:notice:list", "fe:notice-push", I18nKey: "menu.system.notice"),
+                new(LogDir, SystemDirId, "日志管理", 9, "M", "log", null, null, "material-symbols:logo-dev-outline", I18nKey: "menu.system.log.root"),
+                new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline", I18nKey: "menu.system.oss"),
+                new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline", I18nKey: "menu.system.client"),
+                new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true, I18nKey: "menu.system.ossConfig"),
+                new(BillRuleMenu, SystemDirId, "单据规则", 13, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash", I18nKey: "menu.system.billRule"),
+                new(SensitiveTermMenu, SystemDirId, "敏感词规则", 14, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off", I18nKey: "menu.system.sensitiveTerm"),
+                new(BusinessAppMenu, SystemDirId, "业务应用", 15, "C", "business-app", "system/business-app/index", "system:business-app:list", "material-symbols:apps", I18nKey: "menu.system.businessApp"),
+                new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true, I18nKey: "menu.system.roleAssignUser"),
+                new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true, I18nKey: "menu.system.userAssignRole"),
 
                 // 系统监控
-                new(OnlineMenu, MonitorDirId, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "material-symbols:generating-tokens-outline"),
-                new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "devicon:redis-wordmark"),
+                new(OnlineMenu, MonitorDirId, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "material-symbols:generating-tokens-outline", I18nKey: "menu.monitor.online"),
+                new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "devicon:redis-wordmark", I18nKey: "menu.monitor.cache"),
                 // 服务监控为 .NET 原生页，不用 Java 时代的 Spring Boot Admin 标识
-                new(1761400000000000117L, MonitorDirId, "服务监控", 4, "C", "server", "monitor/server/index", "monitor:admin:list", "icon-park-outline:monitor"),
+                new(1761400000000000117L, MonitorDirId, "服务监控", 4, "C", "server", "monitor/server/index", "monitor:admin:list", "icon-park-outline:monitor", I18nKey: "menu.monitor.admin"),
                 // 调度中心（/monitor/job/*）：四 Tab（概览/任务/执行历史/实例），执行历史并入同一页面
-                new(SchedulerMenu, MonitorDirId, "调度中心", 6, "C", "scheduler", "monitor/scheduler/index", "monitor:job:list", "lucide:clock"),
+                new(SchedulerMenu, MonitorDirId, "调度中心", 6, "C", "scheduler", "monitor/scheduler/index", "monitor:job:list", "lucide:clock", I18nKey: "menu.monitor.job"),
 
                 // 日志管理
-                new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "arcticons:one-hand-operation"),
-                new(LoginLogMenu, LogDir, "登录日志", 2, "C", "logininfo", "monitor/logininfo/index", "monitor:logininfo:list", "streamline:interface-login-dial-pad-finger-password-dial-pad-dot-finger"),
+                new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "arcticons:one-hand-operation", I18nKey: "menu.system.log.operation"),
+                new(LoginLogMenu, LogDir, "登录日志", 2, "C", "logininfo", "monitor/logininfo/index", "monitor:logininfo:list", "streamline:interface-login-dial-pad-finger-password-dial-pad-dot-finger", I18nKey: "menu.system.log.login"),
 
                 // 系统工具
-                new(GenMenu, ToolDirId, "代码生成", 2, "C", "gen", "tool/gen/index", "tool:gen:list", "tabler:code"),
-                new(GenEditMenu, ToolDirId, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "tabler:code", Hidden: true),
-                new(ModuleSeedMenu, ToolDirId, "模块数据", 3, "C", "module-seed", "system/module-seed/index", "system:moduleSeed:list", "lucide:database")
+                new(GenMenu, ToolDirId, "代码生成", 2, "C", "gen", "tool/gen/index", "tool:gen:list", "tabler:code", I18nKey: "menu.tool.gen"),
+                new(GenEditMenu, ToolDirId, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "tabler:code", Hidden: true, I18nKey: "menu.tool.genEdit"),
+                new(ModuleSeedMenu, ToolDirId, "模块数据", 3, "C", "module-seed", "system/module-seed/index", "system:moduleSeed:list", "lucide:database", I18nKey: "menu.tool.moduleSeed")
             };
 
             list.AddRange(BuildButtons());

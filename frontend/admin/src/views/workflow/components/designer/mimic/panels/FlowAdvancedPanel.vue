@@ -6,6 +6,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 
 import { listenerList } from '@/api/workflow/designer';
 import { downloadByData } from '@/utils/file/download';
+import { useI18n } from '@mud/ui/locales';
 import {
   joinListenerPath,
   joinListenerType,
@@ -20,6 +21,10 @@ import { useFlowEditor } from '../composables/use-flow-editor';
 
 defineOptions({ name: 'FlowAdvancedPanel' });
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const editor = useFlowEditor();
 const document = editor.document;
 const listeners = ref<ListenerVo[]>([]);
@@ -31,12 +36,14 @@ if (rows.value.length === 0) rows.value = [{}];
 
 const statusText = computed(() => {
   const status = document.value.definitionStatus;
-  if (status === 'published') return '已发布';
-  if (status === 'invalid') return '已失效';
-  if (status === 'draft') return '草稿';
-  if (document.value.isPublish === 1) return '已发布';
-  if (document.value.isPublish === 9) return '已失效';
-  return '未发布';
+  if (status === 'published') return t('pages.workflow.mimic.status.published');
+  if (status === 'invalid') return t('pages.workflow.mimic.status.invalid');
+  if (status === 'draft') return t('pages.workflow.mimic.status.draft');
+  if (document.value.isPublish === 1)
+    return t('pages.workflow.mimic.status.published');
+  if (document.value.isPublish === 9)
+    return t('pages.workflow.mimic.status.invalid');
+  return t('pages.workflow.mimic.status.unpublished');
 });
 const statusColor = computed(() => {
   if (document.value.definitionStatus === 'published') return 'green';
@@ -78,14 +85,18 @@ function downloadJson() {
 <template>
   <div class="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-4 py-6">
     <div class="flex items-center justify-between">
-      <h3 class="text-sm font-semibold">高级设置</h3>
+      <h3 class="text-sm font-semibold">
+        {{ $t('pages.workflow.mimic.flowAdvanced.title') }}
+      </h3>
       <Tag :color="statusColor">
         {{ statusText }}
       </Tag>
     </div>
 
     <section class="flex flex-col gap-2">
-      <span class="text-xs font-medium">流程监听器</span>
+      <span class="text-xs font-medium">{{
+        $t('pages.workflow.mimic.flowAdvanced.listener')
+      }}</span>
       <ListenerRows
         :rows="rows"
         :disabled="editor.disabled"
@@ -94,21 +105,51 @@ function downloadJson() {
     </section>
 
     <section class="flex flex-col gap-1">
-      <span class="text-xs font-medium">版本信息</span>
+      <span class="text-xs font-medium">{{
+        $t('pages.workflow.mimic.flowAdvanced.versionInfo')
+      }}</span>
       <div class="text-muted-foreground text-xs">
-        定义 ID：{{ document.id || '保存后生成' }} · 当前版本：{{
-          document.version || '-'
+        {{
+          $t('pages.workflow.mimic.flowAdvanced.definitionId', {
+            value:
+              document.id ||
+              $t('pages.workflow.mimic.releasePanel.generatedAfterSave'),
+          })
         }}
-        · 状态：{{ statusText }} · 可编辑：{{
-          document.canEdit ? '是' : '否'
+        ·
+        {{
+          $t('pages.workflow.mimic.flowAdvanced.currentVersion', {
+            value: document.version || '-',
+          })
         }}
-        · 设计 revision：{{ document.designRevision }}
+        ·
+        {{
+          $t('pages.workflow.mimic.flowAdvanced.status', { value: statusText })
+        }}
+        ·
+        {{
+          $t('pages.workflow.mimic.flowAdvanced.editable', {
+            value: document.canEdit
+              ? $t('pages.workflow.mimic.flowAdvanced.yes')
+              : $t('pages.workflow.mimic.flowAdvanced.no'),
+          })
+        }}
+        ·
+        {{
+          $t('pages.workflow.mimic.flowAdvanced.revision', {
+            value: document.designRevision,
+          })
+        }}
       </div>
     </section>
 
     <section class="flex flex-wrap items-center gap-2">
-      <span class="text-xs font-medium">快捷操作</span>
-      <Button size="small" @click="downloadJson">下载 JSON</Button>
+      <span class="text-xs font-medium">{{
+        $t('pages.workflow.mimic.flowAdvanced.quickActions')
+      }}</span>
+      <Button size="small" @click="downloadJson">{{
+        $t('pages.workflow.mimic.flowAdvanced.downloadJson')
+      }}</Button>
       <DesignerCapabilityDialog />
     </section>
   </div>

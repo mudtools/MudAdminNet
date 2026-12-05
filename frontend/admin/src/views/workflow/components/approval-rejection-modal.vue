@@ -16,12 +16,16 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
-import { $t } from '@/locales';
 import { getPopupContainer } from '@/utils';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ complete: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 interface ModalProps {
   taskId: string;
@@ -53,11 +57,16 @@ const openError = ref('');
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 
 const formRules = ref<AntdFormRules<FormData>>({
-  nodeCode: [{ required: true, message: $t('ui.formRules.selectRequired') }],
+  nodeCode: [
+    {
+      required: true,
+      message: t('pages.workflow.components.approvalRejection.nodeRequired'),
+    },
+  ],
 });
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: '审批驳回',
+  title: t('pages.workflow.components.approvalRejection.title'),
   fullscreenButton: false,
   class: 'min-h-[365px]',
   onConfirm: handleSubmit,
@@ -86,7 +95,9 @@ const [BasicModal, modalApi] = useVbenModal({
       }
     } catch (error) {
       openError.value =
-        error instanceof Error ? error.message : '可驳回节点加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.components.approvalRejection.nodesLoadFailed');
     } finally {
       modalApi.modalLoading(false);
     }
@@ -95,7 +106,9 @@ const [BasicModal, modalApi] = useVbenModal({
 
 async function handleSubmit() {
   if (openError.value) {
-    window.message.warning('可驳回节点加载失败，请重新打开后再驳回');
+    window.message.warning(
+      t('pages.workflow.components.approvalRejection.nodesLoadFailedRetry'),
+    );
     return;
   }
   try {
@@ -106,7 +119,9 @@ async function handleSubmit() {
       await onlineForm.value.waitForUploads?.();
       const valid = await onlineForm.value.validate();
       if (!valid) {
-        window.message.warning('请完善在线表单必填项');
+        window.message.warning(
+          t('pages.workflow.components.common.onlineFormRequired'),
+        );
         return;
       }
       await executeHandle(
@@ -134,7 +149,9 @@ async function handleSubmit() {
     emit('complete');
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : '驳回提交失败，请稍后重试',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.approvalRejection.submitFailed'),
     );
   } finally {
     modalApi.modalLoading(false);
@@ -160,16 +177,26 @@ function handleReset() {
       :message="openError"
     />
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="驳回节点" name="nodeCode" :rules="formRules.nodeCode">
+      <FormItem
+        :label="$t('pages.workflow.components.approvalRejection.nodeLabel')"
+        name="nodeCode"
+        :rules="formRules.nodeCode"
+      >
         <Select
           class="w-full"
           :get-popup-container="getPopupContainer"
           :options="nodeOptions"
-          placeholder="选择要退回的节点"
+          :placeholder="
+            $t('pages.workflow.components.approvalRejection.nodePlaceholder')
+          "
           v-model:value="formData.nodeCode"
         />
       </FormItem>
-      <FormItem label="附件上传" name="attachment" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.components.common.attachmentUpload')"
+        name="attachment"
+        class="items-start"
+      >
         <FileUpload
           :accept="uploadAccept"
           :max-count="10"
@@ -177,7 +204,11 @@ function handleReset() {
           v-model:value="formData.attachment"
         />
       </FormItem>
-      <FormItem label="审批意见" name="message" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.components.common.approvalComment')"
+        name="message"
+        class="items-start"
+      >
         <TextArea
           :rows="4"
           allow-clear

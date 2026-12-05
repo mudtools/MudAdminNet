@@ -1,0 +1,8 @@
+{
+  "fetchUserInfoFailed": "Failed to get user information.",
+  "missingAccessToken": "The login response is missing an access token.",
+  "clientForbidden": "This account cannot access the business workspace.",
+  "workspaceInitFailed": "Sign-in succeeded, but workspace initialization failed. Please sign in again.",
+  "redirectFailed": "Sign-in succeeded, but page navigation failed. Please refresh and try again.",
+  "logoutFailed": "Sign-out failed and the server session has not been revoked. Please check your network and try again."
+}

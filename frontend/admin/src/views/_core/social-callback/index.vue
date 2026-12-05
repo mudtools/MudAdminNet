@@ -8,9 +8,14 @@ import { authCallback } from '@/api';
 import { preferences } from '@/core/preferences';
 import { useAccessStore, useAuthStore } from '@/stores';
 import { cn, LOGIN_PATH } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Spin } from 'antdv-next';
 
 import { accountBindList } from '../oauth-common';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const route = useRoute();
 
@@ -29,7 +34,9 @@ onMounted(async () => {
       (item) => item.source === source,
     );
     if (!currentClient) {
-      window.message.error({ content: `未找到${source}平台` });
+      window.message.error({
+        content: t('pages.core.socialCallback.platformNotFound', { source }),
+      });
       return;
     }
     const data: AuthApi.OAuthLoginParams = {
@@ -41,14 +48,18 @@ onMounted(async () => {
     // 没有token为登录 有token是授权
     if (accessStore.accessToken) {
       await authCallback(data);
-      window.message.success(`${source}授权成功`);
+      window.message.success(
+        t('pages.core.socialCallback.bindSuccess', { source }),
+      );
       setTimeout(() => {
         router.push(preferences.app.defaultHomePath);
       }, 1500);
     } else {
       // 这里内部已经做了跳转到首页的操作
       await authStore.authLogin(data as any);
-      window.message.success(`${source}登录成功`);
+      window.message.success(
+        t('pages.core.socialCallback.loginSuccess', { source }),
+      );
     }
   } catch (error) {
     console.error(error);

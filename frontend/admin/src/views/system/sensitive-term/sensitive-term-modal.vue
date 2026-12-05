@@ -22,14 +22,21 @@ import {
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { FORM_LABEL_COL, parseDate, toIsoString } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { DatePicker, Form, FormItem, Switch } from 'antdv-next';
 import { Dayjs } from 'dayjs';
 
 const emit = defineEmits<{ reload: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const isUpdate = ref(false);
 const title = computed(() =>
-  isUpdate.value ? '修改敏感词规则' : '新增敏感词规则',
+  isUpdate.value
+    ? t('pages.system.sensitiveTerm.editTitle')
+    : t('pages.system.sensitiveTerm.addTitle'),
 );
 
 type FormData = {
@@ -141,15 +148,21 @@ async function loadExemptOptions() {
 
 const formRules = ref<AntdFormRules<FormData>>({
   term: [
-    { required: true, message: '请输入真实敏感词' },
-    { max: 100, message: '敏感词长度不能超过 100 个字符' },
+    { required: true, message: t('pages.system.sensitiveTerm.termRequired') },
+    {
+      max: 100,
+      message: t('pages.system.sensitiveTerm.termMax'),
+    },
   ],
   alias: [
-    { required: true, message: '请输入展示别名' },
-    { max: 100, message: '别名长度不能超过 100 个字符' },
+    { required: true, message: t('pages.system.sensitiveTerm.aliasRequired') },
+    {
+      max: 100,
+      message: t('pages.system.sensitiveTerm.aliasMax'),
+    },
     {
       pattern: /^\S+$/,
-      message: '别名不能包含空白字符',
+      message: t('pages.system.sensitiveTerm.aliasNoWhitespace'),
     },
     {
       validator: async (_rule, value?: string) => {
@@ -158,7 +171,7 @@ const formRules = ref<AntdFormRules<FormData>>({
         }
         // 与后端一致：别名必须含至少一个非字母/非数字字符，避免与正文字符混淆
         if (/^[\p{L}\p{N}]+$/u.test(value)) {
-          throw new Error('别名必须包含至少一个符号，例如 #TXGC#');
+          throw new Error(t('pages.system.sensitiveTerm.aliasSymbol'));
         }
       },
     },
@@ -168,7 +181,7 @@ const formRules = ref<AntdFormRules<FormData>>({
       validator: async (_rule, value?: Dayjs) => {
         const from = formData.value.effectiveFrom;
         if (value && from && !value.isAfter(from)) {
-          throw new Error('生效终点必须晚于生效起点');
+          throw new Error(t('pages.system.sensitiveTerm.effectiveToAfterFrom'));
         }
       },
     },
@@ -178,7 +191,7 @@ const formRules = ref<AntdFormRules<FormData>>({
     {
       validator: async (_rule, value?: string) => {
         if ((value ?? '').length > 500) {
-          throw new Error('豁免权限标识总长度不能超过 500 个字符');
+          throw new Error(t('pages.system.sensitiveTerm.exemptPermsMax'));
         }
       },
     },
@@ -187,7 +200,7 @@ const formRules = ref<AntdFormRules<FormData>>({
     {
       validator: async (_rule, value?: string) => {
         if ((value ?? '').length > 500) {
-          throw new Error('豁免角色标识总长度不能超过 500 个字符');
+          throw new Error(t('pages.system.sensitiveTerm.exemptRoleKeysMax'));
         }
       },
     },
@@ -282,40 +295,44 @@ async function handleClosed() {
 <template>
   <BasicModal :title="title" :width="640">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="真实敏感词" name="term" :rules="formRules.term">
+      <FormItem
+        :label="$t('pages.system.sensitiveTerm.term')"
+        name="term"
+        :rules="formRules.term"
+      >
         <Input
           allow-clear
           :maxlength="100"
           class="w-full"
-          placeholder="数据库中保存的真实文本，如：通信工程"
+          :placeholder="$t('pages.system.sensitiveTerm.termPlaceholder')"
           v-model:value="formData.term"
         />
       </FormItem>
       <FormItem
-        label="展示别名"
+        :label="$t('pages.system.sensitiveTerm.alias')"
         name="alias"
-        extra="非豁免用户看到的替换文本，必须包含至少一个符号（如 #TXGC#）"
+        :extra="$t('pages.system.sensitiveTerm.aliasExtra')"
         :rules="formRules.alias"
       >
         <Input
           allow-clear
           :maxlength="100"
           class="w-full"
-          placeholder="如：#TXGC#"
+          :placeholder="$t('pages.system.sensitiveTerm.aliasPlaceholder')"
           v-model:value="formData.alias"
         />
       </FormItem>
-      <FormItem label="启用" name="enabled">
+      <FormItem :label="$t('pages.common.enable')" name="enabled">
         <Switch
-          checked-children="启用"
-          un-checked-children="停用"
+          :checked-children="$t('pages.common.enable')"
+          :un-checked-children="$t('pages.common.disable')"
           v-model:checked="formData.enabled"
         />
       </FormItem>
       <FormItem
-        label="生效起点"
+        :label="$t('pages.system.sensitiveTerm.effectiveFrom')"
         name="effectiveFrom"
-        extra="留空表示立即生效；按本地时间选择，提交时转换为 UTC"
+        :extra="$t('pages.system.sensitiveTerm.effectiveFromExtra')"
       >
         <DatePicker
           allow-clear
@@ -325,9 +342,9 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem
-        label="生效终点"
+        :label="$t('pages.system.sensitiveTerm.effectiveTo')"
         name="effectiveTo"
-        extra="留空表示长期生效；按本地时间选择，提交时转换为 UTC"
+        :extra="$t('pages.system.sensitiveTerm.effectiveToExtra')"
         :rules="formRules.effectiveTo"
       >
         <DatePicker
@@ -338,9 +355,9 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem
-        label="豁免角色"
+        :label="$t('pages.system.sensitiveTerm.exemptRoleKeys')"
         name="exemptRoleKeys"
-        extra="可下拉选择或直接输入角色标识；留空表示不按角色豁免"
+        :extra="$t('pages.system.sensitiveTerm.exemptRoleKeysExtra')"
         :rules="formRules.exemptRoleKeys"
       >
         <Select
@@ -352,13 +369,15 @@ async function handleClosed() {
           :options="roleOptions"
           :loading="exemptOptionsLoading"
           option-filter-prop="label"
-          placeholder="选择或输入角色标识，如 admin"
+          :placeholder="
+            $t('pages.system.sensitiveTerm.exemptRoleKeysPlaceholder')
+          "
         />
       </FormItem>
       <FormItem
-        label="豁免权限"
+        :label="$t('pages.system.sensitiveTerm.exemptPerms')"
         name="exemptPerms"
-        extra="可下拉选择或直接输入权限标识；与角色同时配置时须同时满足"
+        :extra="$t('pages.system.sensitiveTerm.exemptPermsExtra')"
         :rules="formRules.exemptPerms"
       >
         <Select
@@ -370,10 +389,10 @@ async function handleClosed() {
           :options="permOptions"
           :loading="exemptOptionsLoading"
           option-filter-prop="label"
-          placeholder="选择或输入权限标识，如 system:project:edit"
+          :placeholder="$t('pages.system.sensitiveTerm.exemptPermsPlaceholder')"
         />
       </FormItem>
-      <FormItem label="备注" name="remark">
+      <FormItem :label="$t('pages.system.sensitiveTerm.remark')" name="remark">
         <TextArea
           :rows="3"
           :maxlength="500"

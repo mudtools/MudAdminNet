@@ -117,7 +117,7 @@ function handleSelect(keys: Key[]) {
             class="border-b border-solid px-[8px] py-[8px] text-[16px] font-medium"
             style="border-color: var(--ant-color-border)"
           >
-            部门列表
+            {{ $t('pages.system.user.deptList') }}
           </div>
           <div v-if="showSearch" class="p-[8px]">
             <SpaceCompact class="w-full">
@@ -178,7 +178,7 @@ function handleSelect(keys: Key[]) {
           <div v-else class="mt-5">
             <Empty
               :image="Empty.PRESENTED_IMAGE_SIMPLE"
-              description="无部门数据"
+              :description="$t('pages.system.user.noDeptData')"
             />
           </div>
         </div>

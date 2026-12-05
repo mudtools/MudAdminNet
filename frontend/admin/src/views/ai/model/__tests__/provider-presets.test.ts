@@ -106,7 +106,9 @@ describe('applyProviderPreset', () => {
     expect(next.modelName).toBe('deepseek-v4-pro');
     expect(next.provider).toBe('deepseek');
     expect(next.modelKey).toBe('deepseek-v4-pro');
-    expect(next.displayName).toBe('DeepSeek DeepSeek V4 Pro（旗舰）');
+    expect(next.displayName).toBe(
+      'pages.ai.model.providers.deepseek.label pages.ai.model.providers.deepseek.models.v4Pro',
+    );
     expect(auto.modelKey).toBe('deepseek-v4-pro');
   });
 

@@ -1,6 +1,7 @@
 import type { FlowConnector } from '@/api/workflow/connector/model';
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { renderDict, renderHttpMethodTag } from '@/utils/render';
 import { dateCell, DictEnum } from '@mud/foundation';
 
@@ -12,17 +13,26 @@ export const methodOptions = ['GET', 'POST', 'PUT', 'PATCH'].map((value) => ({
 
 /** 凭据类型（OAuth2 客户端凭据暂未开放，不在此列出） */
 export const credentialOptions = [
-  { label: '无凭据', value: 'NONE' },
-  { label: 'API Key（X-Api-Key）', value: 'API_KEY' },
-  { label: 'Bearer Token', value: 'BEARER' },
-  { label: 'Basic（user:password）', value: 'BASIC' },
-  { label: 'HMAC-SHA256 签名', value: 'HMAC' },
+  { label: 'pages.workflow.connector.credentialOptions.none', value: 'NONE' },
+  {
+    label: 'pages.workflow.connector.credentialOptions.apiKey',
+    value: 'API_KEY',
+  },
+  {
+    label: 'pages.workflow.connector.credentialOptions.bearer',
+    value: 'BEARER',
+  },
+  {
+    label: 'pages.workflow.connector.credentialOptions.basic',
+    value: 'BASIC',
+  },
+  { label: 'pages.workflow.connector.credentialOptions.hmac', value: 'HMAC' },
 ];
 
 /** 启用状态选项 */
 export const enabledOptions = [
-  { label: '启用', value: 1 },
-  { label: '停用', value: 0 },
+  { label: 'pages.common.enable', value: 1 },
+  { label: 'pages.common.disable', value: 0 },
 ];
 
 export const columns: VxeGridProps['columns'] = [
@@ -33,21 +43,21 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
-    title: '编码',
+    title: 'pages.workflow.connector.code',
     field: 'code',
     align: 'left',
     headerAlign: 'center',
     minWidth: 150,
   },
   {
-    title: '名称',
+    title: 'pages.workflow.connector.name',
     field: 'name',
     align: 'left',
     headerAlign: 'center',
     minWidth: 160,
   },
   {
-    title: '方法',
+    title: 'pages.workflow.connector.method',
     field: 'method',
     width: 100,
     align: 'center',
@@ -57,7 +67,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '基础地址',
+    title: 'pages.workflow.connector.baseUrl',
     field: 'baseUrl',
     align: 'left',
     headerAlign: 'center',
@@ -67,7 +77,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '凭据',
+    title: 'pages.workflow.connector.credential',
     field: 'credentialType',
     width: 130,
     align: 'center',
@@ -78,7 +88,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'enabled',
     width: 90,
     align: 'center',
@@ -89,18 +99,21 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '超时/重试',
+    title: 'pages.workflow.connector.timeoutRetry',
     field: 'timeoutMs',
     width: 120,
     align: 'center',
     resizable: false,
     slots: {
       default: ({ row }: { row: FlowConnector }) =>
-        `${row.timeoutMs}ms / ${row.retryCount}次`,
+        $t('pages.workflow.connector.timeoutRetryValue', {
+          timeout: row.timeoutMs,
+          retry: row.retryCount,
+        }),
     },
   },
   {
-    title: '创建时间',
+    title: 'pages.common.createTime',
     field: 'createTime',
     width: 180,
     align: 'center',
@@ -111,7 +124,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     align: 'center',
     width: 'auto',

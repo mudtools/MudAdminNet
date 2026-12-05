@@ -23,7 +23,8 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
-import { Popconfirm, Space, Spin } from 'antdv-next';
+import { useI18n } from '@mud/ui/locales';
+import { Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import aiMcpServerDrawer from './ai-mcp-server-drawer.vue';
@@ -32,8 +33,13 @@ import { columns } from './data';
 import {
   buildAiMcpServerDeletePayload,
   buildAiMcpServerStatusPayload,
+  translateAiMcpError,
 } from './model';
 import { showMcpProbeResult } from './test-result';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof AiMcpServerSearchForm>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiMcpServer>>('tableRef');
@@ -112,7 +118,8 @@ async function handleChangeStatus(
     );
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : '切换 MCP 服务状态失败',
+      translateAiMcpError(error, t) ||
+        t('pages.ai.mcpServer.statusUpdateFailed'),
     );
   }
 }
@@ -125,10 +132,11 @@ async function runProbe(row: AiMcpServer) {
       endpoint: row.endpoint,
       headers: null,
     });
-    showMcpProbeResult(result);
+    showMcpProbeResult(result, t);
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : 'MCP 连接测试失败',
+      translateAiMcpError(error, t) ||
+        t('pages.ai.mcpServer.probeRequestFailed'),
     );
   } finally {
     probingId.value = undefined;
@@ -138,9 +146,8 @@ async function runProbe(row: AiMcpServer) {
 function handleTest(row: AiMcpServer) {
   if (row.headerNames.length > 0) {
     window.modal.confirm({
-      title: '仅测试服务端点？',
-      content:
-        '已保存的请求头明文无法回显，列表测试不会携带这些请求头。需要鉴权的服务请在编辑弹窗重新填写请求头后测试。',
+      title: t('pages.ai.mcpServer.listTestTitle'),
+      content: t('pages.ai.mcpServer.listTestContent'),
       okType: 'primary',
       onOk: () => runProbe(row),
     });
@@ -155,7 +162,7 @@ async function handleDelete(row: AiMcpServer) {
     payload = buildAiMcpServerDeletePayload([row]);
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : 'MCP 服务数据不完整',
+      translateAiMcpError(error, t) || t('pages.ai.mcpServer.dataIncomplete'),
     );
     return;
   }
@@ -171,14 +178,16 @@ function handleMultiDelete() {
     payload = buildAiMcpServerDeletePayload(getCheckedRows());
   } catch (error) {
     window.message.error(
-      error instanceof Error ? error.message : 'MCP 服务数据不完整',
+      translateAiMcpError(error, t) || t('pages.ai.mcpServer.dataIncomplete'),
     );
     return;
   }
   window.modal.confirm({
-    title: '确认删除？',
+    title: t('pages.common.deleteConfirm'),
     okType: 'danger',
-    content: `确认删除选中的 ${payload.ids.length} 条 MCP 服务吗？被智能体版本引用的服务无法删除。`,
+    content: t('pages.ai.mcpServer.deleteSelectedConfirm', {
+      count: payload.ids.length,
+    }),
     onOk: async () => {
       await aiMcpServerRemove(payload);
       tableRef.value?.clearCheckboxRow();
@@ -235,7 +244,7 @@ function syncCheckedRows() {
                 type="primary"
                 @click="handleAdd"
               >
-                新增
+                {{ $t('pages.common.add') }}
               </a-button>
               <a-button
                 v-access:code="['ai:mcp:remove']"
@@ -245,7 +254,7 @@ function syncCheckedRows() {
                 type="primary"
                 @click="handleMultiDelete"
               >
-                删除
+                {{ $t('pages.common.delete') }}
               </a-button>
             </Space>
           </template>
@@ -258,19 +267,22 @@ function syncCheckedRows() {
             class="pt-0 pb-2"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">MCP 服务列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.mcpServer.listTitle') }}
+              </div>
             </template>
             <template #empty>
               <div
                 v-if="totalCount === 0 && !filtersActive"
                 class="flex flex-col items-center gap-2 py-10"
               >
-                <div class="text-[15px] font-medium">还没有 MCP 服务</div>
+                <div class="text-[15px] font-medium">
+                  {{ $t('pages.ai.mcpServer.emptyTitle') }}
+                </div>
                 <div
                   class="text-muted-foreground max-w-[520px] text-center text-sm leading-6"
                 >
-                  新增并启用 MCP
-                  服务后，可在智能体草稿中绑定。请求头明文不会回显，连接测试前请按需重新填写。
+                  {{ $t('pages.ai.mcpServer.emptyDescription') }}
                 </div>
                 <a-button
                   v-access:code="['ai:mcp:add']"
@@ -278,20 +290,36 @@ function syncCheckedRows() {
                   type="primary"
                   @click="handleAdd"
                 >
-                  新增 MCP 服务
+                  {{ $t('pages.ai.mcpServer.emptyAction') }}
                 </a-button>
               </div>
               <div v-else class="text-muted-foreground py-10 text-sm">
-                无匹配记录，请调整筛选条件
+                {{ $t('pages.ai.mcpServer.noMatch') }}
               </div>
+            </template>
+            <template #headerNames="{ row }">
+              <span
+                v-if="!row.headerNames || row.headerNames.length === 0"
+                class="text-muted-foreground"
+              >
+                {{ $t('pages.ai.mcpServer.none') }}
+              </span>
+              <Space v-else :size="4" wrap>
+                <Tag v-for="name in row.headerNames.slice(0, 3)" :key="name">
+                  {{ name }}
+                </Tag>
+                <Tag v-if="row.headerNames.length > 3">
+                  +{{ row.headerNames.length - 3 }}
+                </Tag>
+              </Space>
             </template>
             <template #status="{ row }">
               <ApiSwitch
                 :api="(checked) => handleChangeStatus(checked, row)"
-                checked-text="启用"
+                :checked-text="$t('pages.ai.mcpServer.enabled')"
                 :disabled="!hasAccessByCodes(['ai:mcp:edit'])"
                 :value="row.status === '0'"
-                un-checked-text="停用"
+                :un-checked-text="$t('pages.ai.mcpServer.disabled')"
                 @reload="() => query()"
               />
             </template>
@@ -301,18 +329,18 @@ function syncCheckedRows() {
                   v-access:code="['ai:mcp:edit']"
                   @click="handleEdit(row)"
                 >
-                  编辑
+                  {{ $t('pages.common.edit') }}
                 </action-button>
                 <action-button
                   v-access:code="['ai:mcp:probe']"
                   :loading="probingId === row.id"
                   @click="handleTest(row)"
                 >
-                  测试连接
+                  {{ $t('pages.ai.mcpServer.testConnection') }}
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button
@@ -320,7 +348,7 @@ function syncCheckedRows() {
                     danger
                     @click.stop=""
                   >
-                    删除
+                    {{ $t('pages.common.delete') }}
                   </action-button>
                 </Popconfirm>
               </Space>

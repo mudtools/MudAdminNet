@@ -44,7 +44,7 @@ const coreRoutes: RouteRecordRaw[] = [
     component: AuthPageLayout,
     meta: {
       hideInTab: true,
-      title: '登录',
+      title: 'pages.home.router.login',
     },
     name: 'Authentication',
     path: '/auth',
@@ -52,13 +52,13 @@ const coreRoutes: RouteRecordRaw[] = [
     children: [
       {
         component: () => import('@/views/_core/authentication/login.vue'),
-        meta: { title: '登录' },
+        meta: { title: 'pages.home.router.login' },
         name: 'Login',
         path: 'login',
       },
       {
         component: () => import('@/views/entry/index.vue'),
-        meta: { title: '进入业务工作台' },
+        meta: { title: 'pages.home.router.entry' },
         name: 'Entry',
         path: 'entry',
       },

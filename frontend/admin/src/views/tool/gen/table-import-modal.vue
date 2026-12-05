@@ -47,7 +47,7 @@ const gridOptions = withDefaultVxeGridOptions<ImportTableRow>({
       resizable: false,
     },
     {
-      title: '表名称',
+      title: 'pages.tool.gen.tableName',
       field: 'tableName',
       headerAlign: 'center',
       align: 'left',
@@ -55,7 +55,7 @@ const gridOptions = withDefaultVxeGridOptions<ImportTableRow>({
       showOverflow: true,
     },
     {
-      title: '表描述',
+      title: 'pages.tool.gen.tableComment',
       field: 'tableComment',
       headerAlign: 'center',
       align: 'left',
@@ -64,14 +64,14 @@ const gridOptions = withDefaultVxeGridOptions<ImportTableRow>({
     },
     {
       field: 'createTime',
-      title: '创建时间',
+      title: 'pages.common.createTime',
       width: 150,
       align: 'center',
       resizable: false,
       formatter: dateCell,
     },
     {
-      title: '更新时间',
+      title: 'pages.tool.gen.updateTime',
       field: 'updateTime',
       width: 150,
       align: 'center',
@@ -172,7 +172,7 @@ function syncCheckedRows() {
 </script>
 
 <template>
-  <BasicModal :width="900" title="导入表">
+  <BasicModal :width="900" :title="$t('pages.tool.gen.importTable')">
     <div class="flex h-full flex-col gap-3">
       <TableImportSearchForm
         ref="searchFormRef"

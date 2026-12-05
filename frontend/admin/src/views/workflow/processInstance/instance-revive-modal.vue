@@ -11,10 +11,15 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 interface FormData {
   instanceId?: number | string;
@@ -33,7 +38,7 @@ const nodeOptions = ref<{ label: string; value: string }[]>([]);
 const formRules = ref<AntdFormRules<FormData>>({});
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: '复活流程',
+  title: t('pages.workflow.processInstance.revive'),
   fullscreenButton: false,
   onConfirm: handleSubmit,
   onCancel: handleCancel,
@@ -84,7 +89,7 @@ async function handleSubmit() {
   <BasicModal>
     <Form layout="vertical" ref="formInstance" :model="formData">
       <FormItem
-        label="目标节点（缺省按实例当前节点或首个审批节点复活）"
+        :label="$t('pages.workflow.processInstance.reviveNodeLabel')"
         name="nodeCode"
         :rules="formRules.nodeCode"
       >
@@ -95,7 +100,10 @@ async function handleSubmit() {
           v-model:value="formData.nodeCode"
         />
       </FormItem>
-      <FormItem label="复活原因" name="message">
+      <FormItem
+        :label="$t('pages.workflow.processInstance.reviveReason')"
+        name="message"
+      >
         <TextArea class="w-full" v-model:value="formData.message" />
       </FormItem>
     </Form>

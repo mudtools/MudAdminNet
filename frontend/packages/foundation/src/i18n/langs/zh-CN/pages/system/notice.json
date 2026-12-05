@@ -1,0 +1,11 @@
+{
+  "list": "通知公告列表",
+  "title": "公告标题",
+  "status": "公告状态",
+  "type": "公告类型",
+  "content": "公告内容",
+  "publisher": "发布人",
+  "publishTime": "发布时间",
+  "modalTitle": "通知公告",
+  "exportFileName": "通知公告"
+}

@@ -7,7 +7,12 @@ import { computed, ref } from 'vue';
 import { useVbenModal } from '@/components';
 import { renderBrowserIcon, renderDict, renderOsIcon } from '@/utils/render';
 import { DictEnum, formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const loginInfo = ref<LoginLog>();
 const [BasicModal, modalApi] = useVbenModal({
@@ -40,23 +45,25 @@ const items = computed<DescriptionsProps['items']>(() => {
   }
   return [
     {
-      label: '登录状态',
+      label: t('pages.monitor.logininfo.status'),
       content: renderDict(data.status, DictEnum.SYS_COMMON_STATUS),
     },
     {
-      label: '登录平台',
+      label: t('pages.monitor.logininfo.platform'),
       content: data.clientKey?.toLowerCase(),
     },
     {
-      label: '账号信息',
-      content: `账号: ${data.userName} / ${data.ipaddr} / ${data.loginLocation}`,
+      label: t('pages.monitor.logininfo.accountInfo'),
+      content: t('pages.monitor.logininfo.accountDetail', {
+        detail: `${data.userName} / ${data.ipaddr} / ${data.loginLocation}`,
+      }),
     },
     {
-      label: '登录时间',
+      label: t('pages.monitor.logininfo.loginTime'),
       content: formatDateTime(data.loginTime) || '-',
     },
     {
-      label: '登录信息',
+      label: t('pages.monitor.logininfo.loginMessage'),
       content: (
         <span
           class={{
@@ -69,7 +76,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       ),
     },
     {
-      label: '登录设备',
+      label: t('pages.monitor.logininfo.device'),
       content: (
         <div class="flex items-center gap-[6px]">
           {renderOsIcon(data.os, 'shrink-0')}
@@ -78,7 +85,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       ),
     },
     {
-      label: '浏览器',
+      label: t('pages.monitor.logininfo.browser'),
       content: (
         <div class="flex items-center gap-[6px]">
           {renderBrowserIcon(data.browser, 'shrink-0')}
@@ -95,7 +102,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     :footer="false"
     :fullscreen-button="false"
     :width="550"
-    title="登录日志"
+    :title="$t('pages.monitor.logininfo.detail')"
   >
     <Descriptions
       v-if="loginInfo"

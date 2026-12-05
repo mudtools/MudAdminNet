@@ -1,0 +1,9 @@
+{
+  "listTitle": "Flow SpEL expressions",
+  "expression": "SpEL expression",
+  "description": "Description",
+  "componentName": "Component name",
+  "methodName": "Method name",
+  "methodParams": "Parameter names",
+  "remark": "Remark"
+}

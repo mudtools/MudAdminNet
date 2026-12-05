@@ -14,7 +14,7 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   // 参数名称/键名已由关键词覆盖
   {
-    label: '系统内置',
+    label: 'pages.system.config.systemBuiltin',
     name: 'configType',
     type: 'select',
     dict: DictEnum.SYS_YES_NO,

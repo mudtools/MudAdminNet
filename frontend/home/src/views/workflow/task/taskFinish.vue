@@ -9,9 +9,9 @@ defineOptions({ name: 'BizTaskFinished' });
 <template>
   <WorkflowTaskPage
     :view="TaskFinishedView"
-    description="查看您已处理完成的审批记录与处理意见"
+    :description="$t('pages.home.extra.workflow.task.finishedDescription')"
     icon="icon-[lucide--circle-check-big]"
     panel="finished"
-    title="已办任务"
+    :title="$t('pages.home.extra.workflow.task.finishedTitle')"
   />
 </template>

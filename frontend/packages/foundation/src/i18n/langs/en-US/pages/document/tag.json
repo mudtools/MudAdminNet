@@ -1,0 +1,19 @@
+{
+  "title": "Tag List",
+  "name": "Tag Name",
+  "color": "Color",
+  "useCount": "Usage Count",
+  "createTime": "Created At",
+  "updateTime": "Updated At",
+  "addTag": "Add Tag",
+  "editTag": "Edit Tag",
+  "nameRequired": "Please enter the tag name",
+  "nameMax": "Tag name cannot exceed 50 characters",
+  "colorRequired": "Please select a tag color",
+  "keywordPlaceholder": "Please enter the tag name",
+  "deleteConfirm": "Delete this tag? The server will reject the deletion if it is still used by documents.",
+  "deleted": "Tag deleted",
+  "deleteFailed": "Failed to delete the tag",
+  "saveSuccess": "Tag saved",
+  "saveFailed": "Failed to save the tag"
+}

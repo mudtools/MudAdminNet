@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="error.system" xml:space="preserve">
+    <value>系统异常，请联系管理员</value>
+  </data>
+  <data name="error.ENTRY_FORBIDDEN" xml:space="preserve">
+    <value>无权进入该业务应用</value>
+  </data>
+  <data name="error.CLIENT_DISABLED" xml:space="preserve">
+    <value>当前客户端已停用</value>
+  </data>
+  <data name="error.SESSION_REVOKED" xml:space="preserve">
+    <value>登录状态已失效，请重新登录</value>
+  </data>
+  <data name="error.VERSION_UNSUPPORTED" xml:space="preserve">
+    <value>客户端版本过低，请升级后使用</value>
+  </data>
+  <data name="error.DOMAIN_MISMATCH" xml:space="preserve">
+    <value>当前客户端与访问域不匹配</value>
+  </data>
+  <data name="error.TASK_ALREADY_PROCESSED" xml:space="preserve">
+    <value>任务已处理，请勿重复提交</value>
+  </data>
+  <data name="error.TASK_STALE" xml:space="preserve">
+    <value>任务已变更，请刷新后重试</value>
+  </data>
+  <data name="error.IDEMPOTENCY_KEY_REUSED" xml:space="preserve">
+    <value>重复请求，请勿重复提交</value>
+  </data>
+  <data name="error.WORKFLOW_REVISION_CONFLICT" xml:space="preserve">
+    <value>流程设计已被其他用户修改，请刷新后重试</value>
+  </data>
+  <data name="validation.failed" xml:space="preserve">
+    <value>请求参数校验失败</value>
+  </data>
+</root>

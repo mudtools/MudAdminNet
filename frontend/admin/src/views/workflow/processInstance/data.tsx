@@ -1,6 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { OptionsTag } from '@/components/table';
+import { $t } from '@/locales';
 import { renderDict } from '@/utils/render';
 import { DictEnum } from '@mud/foundation';
 
@@ -10,51 +11,54 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
     field: 'flowName',
-    title: '流程名称',
+    title: 'pages.workflow.processInstance.flowName',
     minWidth: 150,
   },
   {
     field: 'nodeName',
-    title: '任务名称',
+    title: 'pages.workflow.processInstance.taskName',
     minWidth: 150,
   },
   {
     field: 'flowCode',
-    title: '流程编码',
+    title: 'pages.workflow.processInstance.flowCode',
     minWidth: 150,
   },
   {
     field: 'formName',
-    title: '表单',
+    title: 'pages.workflow.processInstance.form',
     minWidth: 150,
   },
   {
     field: 'createByName',
-    title: '申请人',
+    title: 'pages.workflow.processInstance.applicant',
     minWidth: 150,
   },
   {
     field: 'version',
-    title: '版本号',
+    title: 'pages.workflow.processInstance.version',
     minWidth: 150,
     formatter: ({ cellValue }) => `V${cellValue}.0`,
   },
   {
     field: 'activityStatus',
-    title: '状态',
+    title: 'pages.common.status',
     minWidth: 100,
     slots: {
       default: ({ row }) => {
         const cellValue = row.activityStatus;
         return (
           <OptionsTag
-            options={activityStatusOptions as any}
+            options={activityStatusOptions.map((item) => ({
+              ...item,
+              label: $t(item.label),
+            }))}
             value={cellValue}
           />
         );
@@ -63,7 +67,7 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'flowStatus',
-    title: '流程状态',
+    title: 'pages.workflow.processInstance.flowStatus',
     minWidth: 100,
     slots: {
       default: ({ row }) => {
@@ -75,7 +79,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 200,
   },

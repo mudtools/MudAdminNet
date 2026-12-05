@@ -3,6 +3,7 @@ import type { BranchStep, DecisionAssignment } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
+import { useI18n } from '@mud/ui/locales';
 import {
   conditionSummary,
   gatewayLabel,
@@ -18,6 +19,10 @@ import {
 import ConditionEditor from './ConditionEditor.vue';
 
 defineOptions({ name: 'BranchPanel' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const editor = useFlowEditor();
 const selection = editor.selection;
@@ -64,7 +69,12 @@ const assignmentFieldOptions = computed(() => {
   const known = new Set(options.map((item) => item.value));
   for (const row of conditionRow.value?.branch.assignments ?? []) {
     if (row.variable && !known.has(row.variable)) {
-      options.push({ label: `已配置：${row.variable}`, value: row.variable });
+      options.push({
+        label: t('pages.workflow.mimic.branchPanel.configured', {
+          value: row.variable,
+        }),
+        value: row.variable,
+      });
     }
   }
   return options;
@@ -145,13 +155,15 @@ function handleRemove(branchId: string) {
   if (isDefault) {
     const decision = Boolean(block.value?.decision);
     Modal.confirm({
-      title: decision ? '删除 else 规则' : '删除默认条件',
+      title: decision
+        ? t('pages.workflow.mimic.branchPanel.deleteElseRule')
+        : t('pages.workflow.mimic.branchPanel.deleteDefault'),
       content: decision
-        ? '删除后规则全部未命中时将无兜底分支，确认删除？'
-        : '删除后未命中任何条件时将无分支可走，确认删除？',
-      okText: '删除',
+        ? t('pages.workflow.mimic.branchPanel.deleteElseContent')
+        : t('pages.workflow.mimic.branchPanel.deleteDefaultContent'),
+      okText: t('pages.common.delete'),
       okType: 'danger',
-      cancelText: '取消',
+      cancelText: t('pages.common.cancel'),
       onOk: () => editor.removeCondition(branchId),
     });
     return;
@@ -180,24 +192,35 @@ function handleRemoveBlock() {
   <div v-if="block" class="flex flex-col gap-3">
     <h3 class="text-sm font-semibold">
       {{
-        block.decision ? block.name || '规则集' : gatewayLabel(block.gateway)
+        block.decision
+          ? block.name || $t('pages.workflow.mimic.branchPanel.titleRuleSet')
+          : gatewayLabel(block.gateway)
       }}
     </h3>
     <div class="flex flex-wrap items-center gap-2">
       <Tag color="orange">
-        {{ block.branches.length }}
-        {{ block.decision ? ' 条规则' : ' 条分支' }}
+        {{
+          block.decision
+            ? $t('pages.workflow.mimic.branchPanel.countRules', {
+                count: block.branches.length,
+              })
+            : $t('pages.workflow.mimic.branchPanel.countBranches', {
+                count: block.branches.length,
+              })
+        }}
       </Tag>
       <span class="text-muted-foreground text-xs">
         {{
           block.decision
-            ? '自上而下匹配，首个命中写变量并生效；未命中走 else'
-            : '自上而下匹配，第一个命中生效'
+            ? $t('pages.workflow.mimic.branchPanel.matchDecision')
+            : $t('pages.workflow.mimic.branchPanel.match')
         }}
       </span>
     </div>
     <div v-if="block.decision" class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">规则集名称</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.branchPanel.ruleSetName')
+      }}</span>
       <Input
         :value="block.name"
         :disabled="editor.disabled"
@@ -219,35 +242,55 @@ function handleRemoveBlock() {
           {{
             block.decision
               ? isDefaultBranch(branch.condition)
-                ? 'else 规则'
-                : `规则${index + 1}`
+                ? $t('pages.workflow.mimic.branchPanel.elseRule')
+                : $t('pages.workflow.mimic.branchPanel.rule', {
+                    index: index + 1,
+                  })
               : isDefaultBranch(branch.condition)
-                ? '默认条件'
-                : `条件${index + 1}`
+                ? $t('pages.workflow.mimic.branchPanel.defaultCondition')
+                : $t('pages.workflow.mimic.branchPanel.condition', {
+                    index: index + 1,
+                  })
           }}
         </span>
         <Tag v-if="isDefaultBranch(branch.condition)" color="blue">
-          其他情况
+          {{ $t('pages.workflow.mimic.branchPanel.otherCase') }}
         </Tag>
         <span class="bg-muted text-muted-foreground rounded px-1 text-[11px]">
-          {{ block.decision ? `匹配${index + 1}` : `优先级${index + 1}` }}
+          {{
+            block.decision
+              ? $t('pages.workflow.mimic.branchPanel.matchOrder', {
+                  index: index + 1,
+                })
+              : $t('pages.workflow.mimic.branchPanel.priority', {
+                  index: index + 1,
+                })
+          }}
         </span>
         <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
           {{
             isDefaultBranch(branch.condition)
               ? block.decision
-                ? '未命中任何规则时进入此分支'
-                : '其他条件进入此分支'
+                ? $t('pages.workflow.mimic.branchPanel.summaryDecisionDefault')
+                : $t('pages.workflow.mimic.branchPanel.summaryDefault')
               : conditionSummary(branch.condition)
           }}
         </span>
         <span class="text-muted-foreground text-xs">
-          {{ branch.steps.length }} 步
+          {{
+            $t('pages.workflow.mimic.branchPanel.steps', {
+              count: branch.steps.length,
+            })
+          }}
         </span>
       </button>
     </div>
     <Button v-if="!editor.disabled" dashed block @click="handleAdd">
-      {{ block.decision ? '添加规则' : '添加条件' }}
+      {{
+        block.decision
+          ? $t('pages.workflow.mimic.branchPanel.addRule')
+          : $t('pages.workflow.mimic.branchPanel.addCondition')
+      }}
     </Button>
     <Button
       v-if="!editor.disabled && missingDefault"
@@ -255,27 +298,39 @@ function handleRemoveBlock() {
       block
       @click="handleAddDefault"
     >
-      添加其他情况分支
+      {{ $t('pages.workflow.mimic.branchPanel.addOtherCase') }}
     </Button>
     <Button v-if="!editor.disabled" danger block @click="handleRemoveBlock">
-      删除分支块
+      {{ $t('pages.workflow.mimic.branchPanel.deleteBlock') }}
     </Button>
   </div>
 
   <div v-else-if="conditionRow" class="flex flex-col gap-4">
     <h3 class="text-sm font-semibold">
-      {{ conditionRow.host.decision ? '规则配置' : '分支条件' }}
+      {{
+        conditionRow.host.decision
+          ? $t('pages.workflow.mimic.branchPanel.configTitle')
+          : $t('pages.workflow.mimic.branchPanel.conditionTitle')
+      }}
     </h3>
     <div class="flex flex-wrap items-center gap-2">
       <Tag color="orange">
         {{
           conditionRow.host.decision
-            ? `匹配顺序${conditionRow.index + 1}`
-            : `优先级${conditionRow.index + 1}`
+            ? $t('pages.workflow.mimic.branchPanel.matchOrder', {
+                index: conditionRow.index + 1,
+              })
+            : $t('pages.workflow.mimic.branchPanel.priority', {
+                index: conditionRow.index + 1,
+              })
         }}
       </Tag>
       <Tag v-if="isDefaultBranch(conditionRow.branch.condition)">
-        {{ conditionRow.host.decision ? 'else 规则' : '默认条件' }}
+        {{
+          conditionRow.host.decision
+            ? $t('pages.workflow.mimic.branchPanel.elseRule')
+            : $t('pages.workflow.mimic.branchPanel.defaultCondition')
+        }}
       </Tag>
       <span
         v-if="isDefaultBranch(conditionRow.branch.condition)"
@@ -283,13 +338,15 @@ function handleRemoveBlock() {
       >
         {{
           conditionRow.host.decision
-            ? '未命中任何规则时进入此分支'
-            : '其他条件进入此分支'
+            ? $t('pages.workflow.mimic.branchPanel.summaryDecisionDefault')
+            : $t('pages.workflow.mimic.branchPanel.summaryDefault')
         }}
       </span>
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">分支名称</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.branchPanel.branchName')
+      }}</span>
       <Input
         :value="conditionRow.branch.name"
         :disabled="editor.disabled"
@@ -299,11 +356,13 @@ function handleRemoveBlock() {
       />
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">所属分支类型</span>
+      <span class="text-muted-foreground text-xs">{{
+        $t('pages.workflow.mimic.branchPanel.branchType')
+      }}</span>
       <Tag color="orange">
         {{
           conditionRow.host.decision
-            ? '规则集'
+            ? $t('pages.workflow.mimic.branchPanel.titleRuleSet')
             : gatewayLabel(conditionRow.host.gateway)
         }}
       </Tag>
@@ -318,7 +377,7 @@ function handleRemoveBlock() {
       "
     />
     <div v-else class="text-muted-foreground text-xs">
-      并行分支不区分条件，所有分支同时执行。
+      {{ $t('pages.workflow.mimic.branchPanel.parallelHint') }}
     </div>
     <div v-if="conditionIssues.length > 0" class="flex flex-col gap-1">
       <span
@@ -334,18 +393,20 @@ function handleRemoveBlock() {
       class="flex flex-col gap-2 border-t pt-3"
     >
       <div class="flex items-center justify-between">
-        <span class="text-xs font-medium">命中后赋值</span>
+        <span class="text-xs font-medium">{{
+          $t('pages.workflow.mimic.branchPanel.assignments')
+        }}</span>
         <Button
           v-if="!editor.disabled"
           type="link"
           size="small"
           @click="addAssignment(conditionRow!.branch.id)"
         >
-          添加赋值
+          {{ $t('pages.workflow.mimic.branchPanel.addAssignment') }}
         </Button>
       </div>
       <span class="text-muted-foreground text-xs">
-        变量 = 表达式；表达式支持 ${变量} 取值、#{...} 计算与纯文本
+        {{ $t('pages.workflow.mimic.branchPanel.assignmentHint') }}
       </span>
       <div
         v-for="(assignment, assignmentIndex) in conditionRow.branch
@@ -357,7 +418,7 @@ function handleRemoveBlock() {
           :value="assignment.variable || undefined"
           :disabled="editor.disabled"
           :status="assignmentIssues.length > 0 ? 'error' : undefined"
-          placeholder="目标字段"
+          :placeholder="$t('pages.workflow.mimic.branchPanel.targetField')"
           class="!w-40"
           show-search
           allow-clear
@@ -391,7 +452,7 @@ function handleRemoveBlock() {
           danger
           @click="removeAssignment(conditionRow!.branch.id, assignmentIndex)"
         >
-          删除
+          {{ $t('pages.workflow.mimic.branchPanel.delete') }}
         </Button>
       </div>
       <div v-if="assignmentIssues.length > 0" class="flex flex-col gap-1">
@@ -410,7 +471,11 @@ function handleRemoveBlock() {
       block
       @click="handleRemove(conditionRow.branch.id)"
     >
-      {{ conditionRow.host.decision ? '删除该规则' : '删除该分支' }}
+      {{
+        conditionRow.host.decision
+          ? $t('pages.workflow.mimic.branchPanel.deleteRule')
+          : $t('pages.workflow.mimic.branchPanel.deleteBranch')
+      }}
     </Button>
   </div>
 </template>

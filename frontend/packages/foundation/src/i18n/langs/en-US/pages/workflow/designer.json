@@ -1,0 +1,167 @@
+{
+  "capability": {
+    "trigger": "Capability boundaries",
+    "title": "Process design capability boundaries",
+    "kind": {
+      "unsupported": "Unsupported",
+      "supported": "Supported",
+      "readonly": "Read-only passthrough",
+      "limit": "Limitation",
+      "note": "Note"
+    },
+    "item": {
+      "subProcess": {
+        "title": "Sub-process / calling other processes",
+        "desc": "A process definition can only contain its own nodes and cannot call another process definition."
+      },
+      "parallelGateway": {
+        "title": "Parallel / inclusive gateways converge at intermediate nodes",
+        "desc": "After parallel/inclusive branches complete, they merge at a convergence gateway of the same type by arrival count: parallel gateways require all branches to arrive, while inclusive gateways wait only for matched branches. Branches can be nested; rejection and process termination clear pending waits."
+      },
+      "sequentialSign": {
+        "title": "Sequential approval ({'@'}sequence collaboration mode)",
+        "desc": "A node can be configured for sequential approval: multiple assignees approve in the configured order, and the next one is activated only after the previous one approves; there is always a single pending task. Any rejection ends the serial chain."
+      },
+      "eventNode": {
+        "title": "Event nodes (timer/message start, catch, boundary)",
+        "desc": "The backend supports timer start, message start, timer/message catch and boundary events, but the designer provides no editing UI. Configured events are preserved as-is on save; edit the process JSON directly to change them."
+      },
+      "onlineForm": {
+        "title": "Online forms (custom forms)",
+        "desc": "Workflow → Form library supports online form design, publishing and version management. Process definitions and nodes can bind online forms, which are rendered from the form JSON when starting or approving."
+      },
+      "copyNode": {
+        "title": "CC / handler nodes",
+        "desc": "CC nodes notify and write CC records without creating pending tasks; handler nodes create pending tasks but only allow form submission, not approval or rejection."
+      },
+      "automationNode": {
+        "title": "Automation / connector nodes",
+        "desc": "Supports three action types: HTTP connectors, setting process variables and sending in-app messages. HTTP allows only http/https and forbids intranet/loopback addresses; any failed action rolls back."
+      },
+      "simulate": {
+        "title": "Design-time simulation",
+        "desc": "Read-only simulation of paths, matched branch conditions and node assignees based on input variables, without creating real tasks. Save the process first."
+      },
+      "fieldPermission": {
+        "title": "Field-level form permissions",
+        "desc": "Nodes can configure field-level editable/read-only/hidden settings, delivered with the task form loading API. Field keys must match the bound form's fields (online forms select from form field metadata)."
+      },
+      "versionDiff": {
+        "title": "Version comparison",
+        "desc": "Supports structured read-only comparison between the current document and historical versions (process properties, nodes, branch conditions); merging or rollback writes are not supported."
+      },
+      "singleStartEnd": {
+        "title": "Single start/end node",
+        "desc": "A process must have exactly one start node and one end node; the start node can have only one approval-passed transition."
+      },
+      "rejectPrev": {
+        "title": "Rejection only returns to preceding nodes",
+        "desc": "\"Reject to\" can only select the preceding approval nodes of the current node (or default back to the initiator); rejecting to any node is not supported."
+      },
+      "nodeCodeEvent": {
+        "title": "Changing node codes invalidates configured events",
+        "desc": "Event configurations belong to nodeCode. Changing a node code in the designer is equivalent to deleting the old node and creating a new one, so existing event configurations are not inherited."
+      },
+      "publishedImmutable": {
+        "title": "Published processes cannot be edited in place",
+        "desc": "Published process definitions (or ones that have produced instances) are read-only. To make changes, copy them into a new version and publish again."
+      },
+      "nodeCodeUnique": {
+        "title": "Node codes are unique within a process",
+        "desc": "Node codes must be unique within the same process; duplicates are rejected on save."
+      }
+    }
+  },
+  "handler": {
+    "title": "Select assignees",
+    "confirm": "Confirm selection",
+    "createTime": "Created at",
+    "paginationTotal": "Total {total} items",
+    "loadFailed": "Failed to load. Check your network and try again.",
+    "noMatch": "No matching {entity} found. Adjust the filters.",
+    "empty": "No {entity} available. Switch tabs to view other types.",
+    "loadingTypes": "Loading assignee types…",
+    "typesLoadFailed": "Failed to load assignee types",
+    "typesEmpty": "No assignee type available",
+    "filterByDept": "Filter by department",
+    "filterCurrentDept": "Current department filter: {name}",
+    "searchField": "Search {field}",
+    "selectedCount": "{total} selected",
+    "nodeRuleLabel": "Node rules",
+    "nodeRuleTip": "This rule is configured in the approval node panel and is read-only here. Return to the node panel to adjust it.",
+    "noPickedWithRules": "No specific assignees selected. Node rules remain unchanged after confirmation.",
+    "pickTip": "Click a row or check the box to select. Cross-page and cross-type selection is supported.",
+    "clearWillEmpty": "Confirming will clear the node's existing approvers.",
+    "clear": "Clear",
+    "clearFilter": "Clear",
+    "reload": "Reload",
+    "expressionLabel": "Expression",
+    "type": {
+      "user": {
+        "name": "Name",
+        "code": "Account",
+        "group": "Department",
+        "entity": "user",
+        "hint": "Assign to specific people: only the selected people can handle this node; the department tree on the left filters by the assignee's department (excluding sub-departments)."
+      },
+      "role": {
+        "name": "Role name",
+        "code": "Role code",
+        "entity": "role",
+        "hint": "Assign to roles: all members of the role can handle this node; roles are not filtered by department."
+      },
+      "dept": {
+        "name": "Department name",
+        "code": "Department ID",
+        "group": "Parent department",
+        "entity": "department",
+        "hint": "Assign to departments: members of the department and all its sub-departments can handle it; the department tree on the left drills into direct sub-departments."
+      },
+      "post": {
+        "name": "Position name",
+        "code": "Position code",
+        "group": "Department",
+        "entity": "position",
+        "hint": "Assign to positions: members in the position can handle this node; the department tree on the left filters by the position's department (excluding sub-departments)."
+      },
+      "spel": {
+        "name": "Expression description",
+        "code": "SpEL expression",
+        "entity": "expression",
+        "hint": "Assignees are calculated at runtime from the expression; changing it affects in-flight processes, so adjust with care."
+      },
+      "default": {
+        "name": "Name",
+        "code": "Code",
+        "group": "Group",
+        "entity": "assignee"
+      }
+    }
+  },
+  "listener": {
+    "type": {
+      "start": "Start",
+      "assignment": "Assignment",
+      "finish": "Finish",
+      "create": "Create"
+    },
+    "typeRequired": "Listener type is required",
+    "pathRequired": "Listener path is required",
+    "selectPlaceholder": "Please select",
+    "inputOrSelect": "Please enter or select",
+    "pathPlaceholder": "Path (class path allowed)",
+    "addRow": "Add row",
+    "noSpiHint": "No listener SPI is registered: you can enter a class path or #{'{'}...{'}'} expression directly; the host can register dropdown items via IWorkflowListener."
+  },
+  "nodeExt": {
+    "fallback": {
+      "none": "No fallback",
+      "candidate": "Candidate pool (claimed by users)",
+      "suspend": "Suspend (awaiting reassignment)",
+      "static": "Specific people"
+    },
+    "required": "Please complete {label}",
+    "selectFallbackUser": "Select fallback people",
+    "selectHandler": "Select assignees"
+  }
+}

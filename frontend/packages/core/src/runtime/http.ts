@@ -237,7 +237,8 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
       if (config.withToken && session.accessToken) {
         config.headers.Authorization = `Bearer ${session.accessToken}`;
       }
-      const locale = getLocale().replace('-', '_');
+      // 统一 BCP-47（zh-CN / en-US）；Content-Language 保留用于兼容 Java 源端读取习惯
+      const locale = getLocale();
       config.headers['Accept-Language'] = locale;
       config.headers['Content-Language'] = locale;
       config.headers.ClientID = clientId;

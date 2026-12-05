@@ -9,6 +9,7 @@ import { useVbenModal } from '@/components';
 import { DictTag } from '@/components/dict';
 import { getDictOptions } from '@/utils/dict';
 import { DictEnum, formatDateTime, parseDate } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Descriptions, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 import duration from 'dayjs/plugin/duration';
@@ -16,6 +17,10 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 
 dayjs.extend(duration);
 dayjs.extend(relativeTime);
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const [BasicModal, modalApi] = useVbenModal({
   onOpenChange: handleOpenChange,
@@ -95,13 +100,19 @@ const items = computed<DescriptionsProps['items']>(() => {
   }
   const { userId, status } = currentUser.value;
   return [
-    { label: '唯一标识', content: userId },
+    { label: t('pages.system.user.uniqueId'), content: userId },
 
-    { label: '用户信息', content: mixInfo.value },
-    { label: '手机号码', content: currentUser.value.phoneNumber || '-' },
-    { label: '电子邮箱', content: currentUser.value.email || '-' },
+    { label: t('pages.system.user.info'), content: mixInfo.value },
     {
-      label: '所属岗位',
+      label: t('pages.system.user.phone'),
+      content: currentUser.value.phoneNumber || '-',
+    },
+    {
+      label: t('pages.system.user.email'),
+      content: currentUser.value.email || '-',
+    },
+    {
+      label: t('pages.system.user.post'),
       content: (
         <div class="flex flex-wrap gap-0.5">
           {currentUser.value.postNames.map((item) => (
@@ -111,7 +122,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       ),
     },
     {
-      label: '角色权限',
+      label: t('pages.system.user.rolePermission'),
       content: (
         <div class="flex flex-wrap gap-0.5">
           {currentUser.value.roleNames.map((item) => (
@@ -121,34 +132,44 @@ const items = computed<DescriptionsProps['items']>(() => {
       ),
     },
     {
-      label: '创建时间',
+      label: t('pages.common.createTime'),
       content: formatDateTime(currentUser.value.createTime) || '-',
     },
     {
-      label: '用户状态',
+      label: t('pages.system.user.status'),
       content: <DictTag dicts={statusOptions} value={status} />,
     },
-    { label: '上次登录IP', content: currentUser.value.loginIp || '-' },
     {
-      label: '上次登录时间',
+      label: t('pages.system.user.lastLoginIp'),
+      content: currentUser.value.loginIp || '-',
+    },
+    {
+      label: t('pages.system.user.lastLoginTime'),
       content: (
         <>
           <span>{formatDateTime(currentUser.value.loginDate) || '-'}</span>
           {diffLoginTime.value && (
             <Tag class="ml-2" color="processing">
-              {diffLoginTime.value}前
+              {t('pages.system.user.timeAgo', { time: diffLoginTime.value })}
             </Tag>
           )}
         </>
       ),
     },
-    { label: '备注信息', content: currentUser.value.remark || '-' },
+    {
+      label: t('pages.system.user.remark'),
+      content: currentUser.value.remark || '-',
+    },
   ];
 });
 </script>
 
 <template>
-  <BasicModal :footer="false" :fullscreen-button="false" title="用户信息">
+  <BasicModal
+    :footer="false"
+    :fullscreen-button="false"
+    :title="$t('pages.system.user.info')"
+  >
     <Descriptions
       v-if="currentUser"
       size="small"

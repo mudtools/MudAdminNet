@@ -1,0 +1,21 @@
+{
+  "list": "登录日志列表",
+  "detail": "登录日志",
+  "exportFileName": "登录日志",
+  "status": "登录状态",
+  "account": "用户账号",
+  "platform": "登录平台",
+  "ipaddr": "IP地址",
+  "ipLocation": "IP地点",
+  "browser": "浏览器",
+  "os": "系统",
+  "result": "登录结果",
+  "msg": "信息",
+  "date": "日期",
+  "loginTime": "登录时间",
+  "loginDate": "登录日期",
+  "accountInfo": "账号信息",
+  "accountDetail": "账号: {detail}",
+  "loginMessage": "登录信息",
+  "device": "登录设备"
+}

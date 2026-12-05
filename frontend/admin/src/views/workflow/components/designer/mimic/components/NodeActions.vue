@@ -37,7 +37,7 @@ function run(action: 'down' | 'duplicate' | 'remove' | 'up') {
     <Button
       type="text"
       size="small"
-      aria-label="节点操作"
+      :aria-label="$t('pages.workflow.mimic.nodeActions.aria')"
       class="opacity-60 hover:opacity-100"
       :disabled="disabled"
       @click.stop
@@ -47,10 +47,10 @@ function run(action: 'down' | 'duplicate' | 'remove' | 'up') {
     <template #content>
       <div class="flex flex-col gap-1" @click.stop>
         <Button type="text" size="small" @click="run('duplicate')">
-          复制节点
+          {{ $t('pages.workflow.mimic.nodeActions.duplicate') }}
         </Button>
         <Button type="text" size="small" :disabled="!canUp" @click="run('up')">
-          上移
+          {{ $t('pages.workflow.mimic.nodeActions.up') }}
         </Button>
         <Button
           type="text"
@@ -58,10 +58,10 @@ function run(action: 'down' | 'duplicate' | 'remove' | 'up') {
           :disabled="!canDown"
           @click="run('down')"
         >
-          下移
+          {{ $t('pages.workflow.mimic.nodeActions.down') }}
         </Button>
         <Button type="text" danger size="small" @click="run('remove')">
-          删除节点
+          {{ $t('pages.workflow.mimic.nodeActions.remove') }}
         </Button>
       </div>
     </template>

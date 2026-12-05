@@ -7,7 +7,12 @@ import { triggerJob } from '@/api/monitor/job';
 import { useVbenModal } from '@/components';
 import { FormTextArea as Textarea } from '@/components/global/form';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem, Switch, Tag } from 'antdv-next';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const [BasicModal, modalApi] = useVbenModal({
   onConfirm: handleConfirm,
@@ -32,11 +37,17 @@ const jobParams = ref('');
 const wfContext = ref('');
 
 const title = computed(() =>
-  current.value ? `手动触发 ${current.value.name}` : '手动触发',
+  current.value
+    ? t('pages.monitor.scheduler.trigger.titleWithName', {
+        name: current.value.name,
+      })
+    : t('pages.monitor.scheduler.trigger.title'),
 );
 
 const defaultParamsHint = computed(
-  () => current.value?.jobParams || '执行器未声明默认参数',
+  () =>
+    current.value?.jobParams ||
+    t('pages.monitor.scheduler.trigger.noDefaultParams'),
 );
 
 /** 返回 undefined 表示 JSON 非法（已提示），空串表示显式覆盖为空 */
@@ -49,7 +60,9 @@ function parseJson(label: string, text: string): null | string | undefined {
     JSON.parse(value);
     return value;
   } catch {
-    window.message.error(`${label}不是合法的 JSON`);
+    window.message.error(
+      t('pages.monitor.scheduler.trigger.invalidJson', { label }),
+    );
     return undefined;
   }
 }
@@ -64,11 +77,17 @@ async function handleConfirm() {
   let params: null | string = null;
   let context: null | string = null;
   if (override.value) {
-    const parsedParams = parseJson('任务参数', jobParams.value);
+    const parsedParams = parseJson(
+      t('pages.monitor.scheduler.trigger.jobParams'),
+      jobParams.value,
+    );
     if (parsedParams === undefined) {
       return;
     }
-    const parsedContext = parseJson('流程上下文', wfContext.value);
+    const parsedContext = parseJson(
+      t('pages.monitor.scheduler.trigger.wfContext'),
+      wfContext.value,
+    );
     if (parsedContext === undefined) {
       return;
     }
@@ -79,7 +98,9 @@ async function handleConfirm() {
   modalApi.setState({ confirmLoading: true });
   try {
     await triggerJob({ name: row.name, jobParams: params, wfContext: context });
-    window.message.success(`已提交 ${row.name} 到调度队列`);
+    window.message.success(
+      t('pages.monitor.scheduler.trigger.submitted', { name: row.name }),
+    );
     modalApi.close();
   } finally {
     modalApi.setState({ confirmLoading: false });
@@ -90,46 +111,50 @@ async function handleConfirm() {
 <template>
   <BasicModal :close-on-click-modal="false" :title="title" :width="600">
     <Form :label-col="FORM_LABEL_COL" layout="horizontal">
-      <FormItem label="执行器">
+      <FormItem :label="$t('pages.monitor.scheduler.trigger.executor')">
         <div class="flex items-center gap-2">
           <span>{{ current?.name }}</span>
           <Tag v-if="current">{{ current.group }}</Tag>
         </div>
       </FormItem>
-      <FormItem label="默认参数">
+      <FormItem :label="$t('pages.monitor.scheduler.trigger.defaultParams')">
         <div
           class="text-muted-foreground max-h-[120px] overflow-y-auto text-xs break-all"
         >
           {{ defaultParamsHint }}
         </div>
       </FormItem>
-      <FormItem label="覆盖参数">
+      <FormItem :label="$t('pages.monitor.scheduler.trigger.overrideParams')">
         <Switch v-model:checked="override" />
         <span class="text-muted-foreground ml-2 text-xs">
-          仅本次触发生效，不修改执行端注册的默认参数
+          {{ $t('pages.monitor.scheduler.trigger.overrideHint') }}
         </span>
       </FormItem>
       <template v-if="override">
-        <FormItem label="任务参数">
+        <FormItem :label="$t('pages.monitor.scheduler.trigger.jobParams')">
           <Textarea
             v-model:value="jobParams"
             :rows="4"
             class="w-full font-mono"
-            placeholder="JSON，留空表示本次以空参数执行"
+            :placeholder="
+              $t('pages.monitor.scheduler.trigger.jobParamsPlaceholder')
+            "
           />
         </FormItem>
-        <FormItem label="流程上下文">
+        <FormItem :label="$t('pages.monitor.scheduler.trigger.wfContext')">
           <Textarea
             v-model:value="wfContext"
             :rows="3"
             class="w-full font-mono"
-            placeholder="JSON，仅工作流类执行器使用"
+            :placeholder="
+              $t('pages.monitor.scheduler.trigger.wfContextPlaceholder')
+            "
           />
         </FormItem>
       </template>
     </Form>
     <div class="text-muted-foreground text-xs">
-      任务会进入调度器队列，由执行端（JobWorker）取走后执行，结果见「执行历史」。
+      {{ $t('pages.monitor.scheduler.trigger.note') }}
     </div>
   </BasicModal>
 </template>

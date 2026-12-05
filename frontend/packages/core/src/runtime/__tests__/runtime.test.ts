@@ -60,11 +60,13 @@ describe('applicationRuntime', () => {
     );
     expect(requests[0]?.headers.get('ClientID')).toBe('admin');
     expect(requests[0]?.headers.get('X-Client-Version')).toBe('admin-version');
-    expect(requests[0]?.headers.get('Accept-Language')).toBe('zh_CN');
+    expect(requests[0]?.headers.get('Accept-Language')).toBe('zh-CN');
+    expect(requests[0]?.headers.get('Content-Language')).toBe('zh-CN');
     expect(requests[1]?.headers.get('Authorization')).toBe('Bearer biz-token');
     expect(requests[1]?.headers.get('ClientID')).toBe('biz');
     expect(requests[1]?.headers.get('X-Client-Version')).toBe('biz-version');
-    expect(requests[1]?.headers.get('Accept-Language')).toBe('en_US');
+    expect(requests[1]?.headers.get('Accept-Language')).toBe('en-US');
+    expect(requests[1]?.headers.get('Content-Language')).toBe('en-US');
   });
 
   it('隔离未登录处理器', async () => {

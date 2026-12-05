@@ -1,17 +1,26 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { Tag } from 'antdv-next';
 
 /**
  * authScopeOptions user也会用到
  */
 export const authScopeOptions = [
-  { color: 'green', label: '全部数据权限', value: '1' },
-  { color: 'default', label: '自定数据权限', value: '2' },
-  { color: 'orange', label: '本部门数据权限', value: '3' },
-  { color: 'cyan', label: '本部门及以下数据权限', value: '4' },
-  { color: 'error', label: '仅本人数据权限', value: '5' },
-  { color: 'default', label: '部门及以下或本人数据权限', value: '6' },
+  { color: 'green', label: 'pages.system.role.scope.all', value: '1' },
+  { color: 'default', label: 'pages.system.role.scope.custom', value: '2' },
+  { color: 'orange', label: 'pages.system.role.scope.dept', value: '3' },
+  {
+    color: 'cyan',
+    label: 'pages.system.role.scope.deptAndChildren',
+    value: '4',
+  },
+  { color: 'error', label: 'pages.system.role.scope.self', value: '5' },
+  {
+    color: 'default',
+    label: 'pages.system.role.scope.deptAndChildrenOrSelf',
+    value: '6',
+  },
 ];
 
 export const columns: VxeGridProps['columns'] = [
@@ -23,17 +32,17 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
-    title: '角色名称',
+    title: 'pages.system.role.name',
     field: 'roleName',
     minWidth: 120,
   },
   {
-    title: '权限字符',
+    title: 'pages.system.role.key',
     field: 'roleKey',
     minWidth: 120,
     slots: {
@@ -43,7 +52,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '数据权限',
+    title: 'pages.system.role.dataScope',
     field: 'dataScope',
     minWidth: 180,
     slots: {
@@ -52,42 +61,48 @@ export const columns: VxeGridProps['columns'] = [
           (item) => item.value === row.dataScope,
         );
         if (found) {
-          return <Tag color={found.color}>{found.label}</Tag>;
+          return <Tag color={found.color}>{$t(found.label)}</Tag>;
         }
         return <Tag>{row.dataScope}</Tag>;
       },
     },
   },
   {
-    title: '已授权端',
+    title: 'pages.system.role.domains',
     field: 'authorizedDomains',
     minWidth: 150,
     slots: {
       default: ({ row }) => {
         if (row.superAdmin) {
-          return <Tag color="gold">全部（超管）</Tag>;
+          return <Tag color="gold">{$t('pages.system.role.superAdmin')}</Tag>;
         }
         const domains: string[] = row.authorizedDomains ?? [];
         if (domains.length === 0) {
-          return <span class="text-xs opacity-50">未授权</span>;
+          return (
+            <span class="text-xs opacity-50">
+              {$t('pages.system.role.unauthorized')}
+            </span>
+          );
         }
         return domains.map((domain: string) => (
           <Tag color={domain === 'admin' ? 'blue' : 'green'} key={domain}>
-            {domain === 'admin' ? '管理端' : '业务端 / APP'}
+            {domain === 'admin'
+              ? $t('pages.common.adminDomain')
+              : $t('pages.common.bizDomain')}
           </Tag>
         ));
       },
     },
   },
   {
-    title: '排序',
+    title: 'pages.system.role.sort',
     field: 'roleSort',
     resizable: false,
     align: 'center',
     width: 80,
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'status',
     resizable: false,
     align: 'center',
@@ -105,7 +120,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     align: 'center',
     width: 'auto',

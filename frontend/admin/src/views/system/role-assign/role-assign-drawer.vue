@@ -116,7 +116,7 @@ async function reload(params: Record<string, any> = {}) {
 </script>
 
 <template>
-  <BasicDrawer :size="600" title="选择用户">
+  <BasicDrawer :size="600" :title="$t('pages.system.roleAssign.selectUser')">
     <div class="flex h-full flex-col gap-3">
       <SearchForm
         ref="searchFormRef"

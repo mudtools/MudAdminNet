@@ -156,9 +156,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: User) => row.userId);
   window.modal.confirm({
-    title: '提示',
+    title: $t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: $t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await userRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -198,9 +198,14 @@ function handleResetPwd(record: User) {
 
 const { hasAccessByCodes } = useAccess();
 const menuItems = computed(() => {
-  const items: MenuProps['items'] = [{ key: 'info', label: '用户信息' }];
+  const items: MenuProps['items'] = [
+    { key: 'info', label: $t('pages.system.user.infoMenu') },
+  ];
   if (hasAccessByCodes(['system:user:resetPwd'])) {
-    items.push({ key: 'resetPwd', label: '重置密码' });
+    items.push({
+      key: 'resetPwd',
+      label: $t('pages.system.user.resetPwdMenu'),
+    });
   }
   return items;
 });
@@ -297,14 +302,14 @@ function syncCheckedRows() {
                 </a-button>
                 <ExportButton
                   :api="userExport"
-                  file-name="用户信息"
+                  :file-name="$t('pages.system.user.info')"
                   :permission="['system:user:export']"
                   :params="buildExportParams"
                 />
                 <ExportButton
                   :api="userExportPdf"
                   extension="pdf"
-                  file-name="用户信息"
+                  :file-name="$t('pages.system.user.info')"
                   :permission="['system:user:export']"
                   :params="buildExportParams"
                   :text="$t('pages.common.exportPdf')"
@@ -337,7 +342,9 @@ function syncCheckedRows() {
               v-on="gridEvents"
             >
               <template #toolbar-left>
-                <div class="text-[16px] font-medium">用户列表</div>
+                <div class="text-[16px] font-medium">
+                  {{ $t('pages.system.user.list') }}
+                </div>
               </template>
               <template #status="{ row }">
                 <!-- value只能接收boolean值 -->
@@ -368,7 +375,7 @@ function syncCheckedRows() {
                     </action-button>
                     <Popconfirm
                       placement="left"
-                      title="确认删除？"
+                      :title="$t('pages.common.deleteConfirm')"
                       @confirm="handleDelete(row)"
                     >
                       <action-button

@@ -138,7 +138,7 @@ async function handleClosed() {
   <BasicModal :title="title">
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem
-        label="公告标题"
+        :label="$t('pages.system.notice.title')"
         name="noticeTitle"
         :rules="formRules.noticeTitle"
       >
@@ -147,7 +147,11 @@ async function handleClosed() {
           v-model:value="formData.noticeTitle"
         />
       </FormItem>
-      <FormItem label="公告状态" name="status" :rules="formRules.status">
+      <FormItem
+        :label="$t('pages.system.notice.status')"
+        name="status"
+        :rules="formRules.status"
+      >
         <RadioGroup
           button-style="solid"
           option-type="button"
@@ -156,7 +160,7 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem
-        label="公告类型"
+        :label="$t('pages.system.notice.type')"
         name="noticeType"
         :rules="formRules.noticeType"
       >
@@ -168,7 +172,7 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem
-        label="公告内容"
+        :label="$t('pages.system.notice.content')"
         name="noticeContent"
         :rules="formRules.noticeContent"
       >

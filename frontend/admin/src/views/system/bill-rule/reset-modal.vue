@@ -15,11 +15,15 @@ import {
 } from '@/api/system/bill-rule';
 import { useVbenModal } from '@/components';
 import { FormTextArea as TextArea } from '@/components/global/form';
-import { $t } from '@/locales';
 import { FORM_LABEL_COL, formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 type Target = {
   id?: number;
@@ -35,8 +39,11 @@ const formInstance = ref<FormInstance>();
 
 const formRules = ref<AntdFormRules<{ reason: string }>>({
   reason: [
-    { required: true, message: $t('ui.formRules.required') },
-    { max: 500, message: '重置原因不能超过 500 个字符' },
+    { required: true, message: t('ui.formRules.required') },
+    {
+      max: 500,
+      message: t('pages.system.billRule.reset.reasonMax'),
+    },
   ],
 });
 
@@ -94,41 +101,70 @@ async function handleClosed() {
 </script>
 
 <template>
-  <BasicModal title="重置流水" :width="560">
+  <BasicModal :title="$t('pages.system.billRule.resetSerial')" :width="560">
     <div class="flex flex-col gap-3">
       <Alert
         show-icon
         type="warning"
-        message="重置后流水将从起始值重新取号，已发出的编号可能重复，请确认后再操作。"
+        :message="$t('pages.system.billRule.reset.warning')"
       />
       <div class="text-sm">
-        规则：{{ target.ruleName }}（{{ target.ruleCode }}）
+        {{
+          $t('pages.system.billRule.reset.ruleInfo', {
+            name: target.ruleName ?? '',
+            code: target.ruleCode ?? '',
+          })
+        }}
       </div>
       <div
         v-if="sequence"
         class="text-secondary flex flex-wrap gap-x-6 gap-y-1 text-sm"
       >
-        <span>当前流水：{{ sequence.currentValue }}</span>
-        <span>流水位数：{{ sequence.serialWidth }}</span>
-        <span>当前周期：{{ sequence.currentPeriod || '—' }}</span>
         <span>
-          最后发号：{{
-            sequence.lastIssuedTime
-              ? formatDateTime(sequence.lastIssuedTime)
-              : '—'
+          {{
+            $t('pages.system.billRule.reset.currentValue', {
+              value: sequence.currentValue,
+            })
+          }}
+        </span>
+        <span>
+          {{
+            $t('pages.system.billRule.reset.serialWidth', {
+              value: sequence.serialWidth,
+            })
+          }}
+        </span>
+        <span>
+          {{
+            $t('pages.system.billRule.reset.currentPeriod', {
+              value: sequence.currentPeriod || '—',
+            })
+          }}
+        </span>
+        <span>
+          {{
+            $t('pages.system.billRule.reset.lastIssuedTime', {
+              value: sequence.lastIssuedTime
+                ? formatDateTime(sequence.lastIssuedTime)
+                : '—',
+            })
           }}
         </span>
       </div>
       <div v-else-if="!sequenceLoading" class="text-secondary text-sm">
-        该规则暂无计数器记录，重置后按起始值取号。
+        {{ $t('pages.system.billRule.reset.empty') }}
       </div>
       <Form ref="formInstance" :model="{ reason }" :label-col="FORM_LABEL_COL">
-        <FormItem label="重置原因" name="reason" :rules="formRules.reason">
+        <FormItem
+          :label="$t('pages.system.billRule.reset.reason')"
+          name="reason"
+          :rules="formRules.reason"
+        >
           <TextArea
             allow-clear
             :maxlength="500"
             :rows="3"
-            placeholder="例如：测试环境数据清理"
+            :placeholder="$t('pages.system.billRule.reset.reasonPlaceholder')"
             v-model:value="reason"
           />
         </FormItem>

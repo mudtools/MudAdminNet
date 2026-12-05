@@ -11,22 +11,41 @@ import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
 
 const roleLabel: Record<string, string> = {
-  api: '管理端（Api）',
-  worker: '执行端（Worker）',
-  unknown: '未知',
+  api: 'pages.monitor.scheduler.instance.roleApi',
+  worker: 'pages.monitor.scheduler.instance.roleWorker',
+  unknown: 'pages.monitor.scheduler.instance.roleUnknown',
 };
 
 const columns: VxeGridProps['columns'] = [
-  { field: 'instanceId', title: '实例 ID', minWidth: 200 },
-  { field: 'role', title: '角色', width: 160, slots: { default: 'role' } },
+  {
+    field: 'instanceId',
+    title: 'pages.monitor.scheduler.instance.id',
+    minWidth: 200,
+  },
+  {
+    field: 'role',
+    title: 'pages.monitor.scheduler.instance.role',
+    width: 160,
+    slots: { default: 'role' },
+  },
   {
     field: 'lastHeartbeatAt',
-    title: '最后心跳',
+    title: 'pages.monitor.scheduler.instance.lastHeartbeat',
     width: 190,
     slots: { default: 'heartbeat' },
   },
-  { field: 'online', title: '状态', width: 120, slots: { default: 'status' } },
-  { field: 'current', title: '本机', width: 90, slots: { default: 'current' } },
+  {
+    field: 'online',
+    title: 'pages.common.status',
+    width: 120,
+    slots: { default: 'status' },
+  },
+  {
+    field: 'current',
+    title: 'pages.monitor.scheduler.instance.current',
+    width: 90,
+    slots: { default: 'current' },
+  },
 ];
 
 const rows = ref<JobInstance[]>([]);
@@ -78,29 +97,39 @@ defineExpose({ load });
     >
       <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
         <template #toolbar-left>
-          <div class="text-[16px] font-medium">调度实例</div>
+          <div class="text-[16px] font-medium">
+            {{ $t('pages.monitor.scheduler.instance.list') }}
+          </div>
         </template>
         <template #toolbar-right>
-          <Button @click="load">刷新</Button>
+          <Button @click="load">{{ $t('pages.common.refresh') }}</Button>
         </template>
         <template #role="{ row }">
-          {{ roleLabel[row.role] ?? row.role }}
+          {{ $t(roleLabel[row.role] ?? row.role) }}
         </template>
         <template #heartbeat="{ row }">
           {{ formatTime(row.lastHeartbeatAt) }}
         </template>
         <template #status="{ row }">
           <Tag :color="row.online ? 'green' : 'red'">
-            {{ row.online ? '在线' : '已失联' }}
+            {{
+              $t(
+                row.online
+                  ? 'pages.monitor.scheduler.enum.online'
+                  : 'pages.monitor.scheduler.enum.offline',
+              )
+            }}
           </Tag>
         </template>
         <template #current="{ row }">
-          <Tag v-if="row.current" color="blue">本机</Tag>
+          <Tag v-if="row.current" color="blue">
+            {{ $t('pages.monitor.scheduler.instance.current') }}
+          </Tag>
           <span v-else class="text-muted-foreground">-</span>
         </template>
         <template #empty>
           <div class="text-muted-foreground py-10 text-sm">
-            暂无调度实例注册信息：当前为单机内存调度模式（Scheduling:InstanceRegistry=Single），仅注册本机实例
+            {{ $t('pages.monitor.scheduler.instance.empty') }}
           </div>
         </template>
       </VxeGrid>

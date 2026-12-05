@@ -3,6 +3,7 @@ import type { DiffEntry, FlowDocument, NodeDiff } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
+import { useI18n } from '@mud/ui/locales';
 import { diffDocuments } from '@mud/workflow/core';
 import { Drawer, Tag } from 'antdv-next';
 
@@ -20,6 +21,10 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const diff = computed(() => {
   if (!props.base || !props.target) return null;
   return diffDocuments(props.base, props.target);
@@ -27,23 +32,30 @@ const diff = computed(() => {
 
 const STATUS_META: Record<
   NodeDiff['status'],
-  { color: string; label: string }
+  { color: string; labelKey: string }
 > = {
-  added: { color: 'green', label: '新增' },
-  modified: { color: 'orange', label: '修改' },
-  removed: { color: 'red', label: '删除' },
+  added: { color: 'green', labelKey: 'pages.workflow.mimic.versionDiff.added' },
+  modified: {
+    color: 'orange',
+    labelKey: 'pages.workflow.mimic.versionDiff.modified',
+  },
+  removed: {
+    color: 'red',
+    labelKey: 'pages.workflow.mimic.versionDiff.removed',
+  },
 };
 
 function typeLabel(type: DiffEntry['type']): string {
-  if (type === 'added') return '新增';
-  if (type === 'removed') return '删除';
-  return '修改';
+  if (type === 'added') return t('pages.workflow.mimic.versionDiff.added');
+  if (type === 'removed') return t('pages.workflow.mimic.versionDiff.removed');
+  return t('pages.workflow.mimic.versionDiff.modified');
 }
 
 function entryText(entry: DiffEntry): string {
   if (entry.type === 'added') return entry.after ?? '';
   if (entry.type === 'removed') return entry.before ?? '';
-  return `${entry.before || '空'} → ${entry.after || '空'}`;
+  const empty = t('pages.workflow.mimic.versionDiff.emptyValue');
+  return `${entry.before || empty} → ${entry.after || empty}`;
 }
 </script>
 
@@ -51,21 +63,29 @@ function entryText(entry: DiffEntry): string {
   <Drawer
     :open="open"
     width="640"
-    :title="`版本对比${targetLabel ? `：${targetLabel}` : ''}`"
+    :title="
+      targetLabel
+        ? $t('pages.workflow.mimic.versionDiff.titleWith', {
+            label: targetLabel,
+          })
+        : $t('pages.workflow.mimic.versionDiff.title')
+    "
     @update:open="(value: boolean) => emit('update:open', value)"
   >
     <div v-if="!diff" class="text-muted-foreground py-8 text-center text-xs">
-      请选择要对比的历史版本
+      {{ $t('pages.workflow.mimic.versionDiff.empty') }}
     </div>
     <div
       v-else-if="!diff.hasChanges"
       class="text-muted-foreground py-8 text-center text-xs"
     >
-      两个版本没有结构差异
+      {{ $t('pages.workflow.mimic.versionDiff.noDiff') }}
     </div>
     <div v-else class="flex flex-col gap-4">
       <section v-if="diff.flow.length > 0" class="flex flex-col gap-2">
-        <span class="text-sm font-medium">流程属性</span>
+        <span class="text-sm font-medium">{{
+          $t('pages.workflow.mimic.versionDiff.flowProps')
+        }}</span>
         <div
           v-for="(entry, index) in diff.flow"
           :key="`flow-${index}`"
@@ -80,7 +100,11 @@ function entryText(entry: DiffEntry): string {
       </section>
 
       <section v-if="diff.nodes.length > 0" class="flex flex-col gap-2">
-        <span class="text-sm font-medium">节点（{{ diff.nodes.length }}）</span>
+        <span class="text-sm font-medium">{{
+          $t('pages.workflow.mimic.versionDiff.nodes', {
+            count: diff.nodes.length,
+          })
+        }}</span>
         <div
           v-for="node in diff.nodes"
           :key="node.id"
@@ -88,7 +112,7 @@ function entryText(entry: DiffEntry): string {
         >
           <div class="flex items-center gap-2">
             <Tag class="!m-0" :color="STATUS_META[node.status].color">
-              {{ STATUS_META[node.status].label }}
+              {{ $t(STATUS_META[node.status].labelKey) }}
             </Tag>
             <span class="text-sm font-medium">{{ node.name }}</span>
             <span class="text-muted-foreground text-xs">{{ node.id }}</span>
@@ -106,9 +130,11 @@ function entryText(entry: DiffEntry): string {
       </section>
 
       <section v-if="diff.branches.length > 0" class="flex flex-col gap-2">
-        <span class="text-sm font-medium"
-          >分支条件（{{ diff.branches.length }}）</span
-        >
+        <span class="text-sm font-medium">{{
+          $t('pages.workflow.mimic.versionDiff.branches', {
+            count: diff.branches.length,
+          })
+        }}</span>
         <div
           v-for="(entry, index) in diff.branches"
           :key="`branch-${index}`"

@@ -60,24 +60,26 @@ const [BasicModal, modalApi] = useVbenModal({
 </script>
 
 <template>
-  <BasicModal title="回收站文档预览">
+  <BasicModal :title="$t('pages.document.recycle.previewTitle')">
     <template #title>
-      <span class="text-muted-foreground shrink-0 text-xs">回收站文档预览</span>
+      <span class="text-muted-foreground shrink-0 text-xs">
+        {{ $t('pages.document.recycle.previewTitle') }}
+      </span>
       <span class="bg-border h-4 w-px shrink-0"></span>
       <span
         class="min-w-0 truncate text-sm font-medium"
         :title="header.fileName"
       >
-        {{ header.fileName || '文档预览' }}
+        {{ header.fileName || $t('pages.document.recycle.previewFallback') }}
       </span>
       <span v-if="header.meta" class="text-muted-foreground shrink-0 text-xs">
         {{ header.meta }}
       </span>
     </template>
     <template #header-extra>
-      <Tooltip title="下载">
+      <Tooltip :title="$t('pages.common.download')">
         <Button
-          aria-label="下载"
+          :aria-label="$t('pages.common.download')"
           class="flex-center ml-3 size-6 rounded-full"
           :disabled="!current"
           :loading="downloading"

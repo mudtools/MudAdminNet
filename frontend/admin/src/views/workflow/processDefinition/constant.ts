@@ -1,12 +1,12 @@
 export const activityStatusOptions = [
   {
-    label: '激活',
+    label: 'pages.workflow.processDefinition.active',
     value: 1,
     color: 'success',
     enumName: 'Active',
   },
   {
-    label: '挂起',
+    label: 'pages.workflow.processDefinition.suspend',
     value: 0,
     color: 'error',
     enumName: 'Suspended',
@@ -20,17 +20,17 @@ export const ActivityStatusEnum = {
 
 export const publishStatusOptions = [
   {
-    label: '已发布',
+    label: 'pages.workflow.processDefinition.published',
     value: 1,
     color: 'success',
   },
   {
-    label: '未发布',
+    label: 'pages.workflow.processDefinition.unpublished',
     value: 0,
     color: 'warning',
   },
   {
-    label: '失效',
+    label: 'pages.workflow.processDefinition.invalid',
     value: 9,
     color: 'error',
   },

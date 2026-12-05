@@ -5,7 +5,7 @@ import { message, Modal, notification } from 'antdv-next';
 import { $t } from './locales';
 
 export function showRuntimeErrorMessage(content: string) {
-  Modal.error({ centered: true, content, title: '提示' });
+  Modal.error({ centered: true, content, title: $t('pages.home.misc.tip') });
 }
 
 export function showRuntimeMessage({

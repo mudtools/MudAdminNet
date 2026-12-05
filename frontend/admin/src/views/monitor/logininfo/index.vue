@@ -23,12 +23,17 @@ import {
   DeleteOutlined,
   UnlockOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
 import loginInfoModal from './login-info-modal.vue';
 import LogininfoSearchForm from './logininfo-search.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof LogininfoSearchForm>>();
 
@@ -124,9 +129,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: LoginLog) => row.infoId);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await loginInfoRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -204,7 +209,7 @@ function syncCheckedRows() {
               </a-button>
               <ExportButton
                 :api="loginInfoExport"
-                file-name="登录日志"
+                :file-name="$t('pages.monitor.logininfo.exportFileName')"
                 :permission="['monitor:logininfor:export']"
                 :params="buildExportParams"
               />
@@ -240,7 +245,9 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">登录日志列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.monitor.logininfo.list') }}
+              </div>
             </template>
             <template #action="{ row }">
               <Space>
@@ -249,7 +256,7 @@ function syncCheckedRows() {
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除?"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="() => handleDelete(row)"
                 >
                   <action-button

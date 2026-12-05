@@ -98,7 +98,7 @@ backend/
 │   └── MudAdmin.Modules.DocumentLibrary.Tests/
 ├── tools/                             # 独立工具（不加入 slnx）
 │   ├── gate.ps1 / contract-gate.ps1
-│   ├── SeedDiff / SeedSmoke / SmokeSeed
+│   ├── SeedDiff / SeedSmoke
 │   ├── GenCompileSmoke / AiVectorProviderSmoke
 ├── appsettings.Shared.json            # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
 └── config.manifest.json               # 配置清单（新增/删除配置键必须同步登记）
@@ -387,7 +387,6 @@ dotnet test tests/MudAdmin.IntegrationTests       # 需要 Docker
 | `tools/contract-gate.ps1`     | OpenAPI 契约门禁；`-UpdateBaseline` 更新基线                                                                 |
 | `tools/SeedDiff`              | 只读对账：代码声明种子 vs 目标库现状，不写库、不建表；支持 MySQL / PostgreSQL / SQL Server / Oracle / SQLite |
 | `tools/SeedSmoke`             | 在指定空库建表 → 执行两遍种子同步 → 校验幂等（第二遍零新增）                                                 |
-| `tools/SmokeSeed`             | SQLite 冒烟播种：建表 + 最小登录/授权数据，供本地联调                                                        |
 | `tools/GenCompileSmoke`       | 生成代码 → 编译 → 校验产物可编译                                                                             |
 | `tools/AiVectorProviderSmoke` | PgVector / Qdrant 向量存储连通性与读写冒烟；显式设置环境变量后运行，不参与默认门禁                           |
 

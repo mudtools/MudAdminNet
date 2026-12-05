@@ -15,12 +15,17 @@ const emit = defineEmits<{
 // 编码/名称/基础地址已由关键词覆盖
 const fields: SearchField[] = [
   {
-    label: '凭据',
+    label: 'pages.workflow.connector.credential',
     name: 'credentialType',
     type: 'select',
     options: credentialOptions,
   },
-  { label: '状态', name: 'enabled', type: 'select', options: enabledOptions },
+  {
+    label: 'pages.common.status',
+    name: 'enabled',
+    type: 'select',
+    options: enabledOptions,
+  },
 ];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');

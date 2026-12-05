@@ -12,6 +12,7 @@ import { LoadingOutlined, LockOutlined, UserOutlined } from '@antdv-next/icons';
 import { isClientVersionSupported, LOGIN_NOTICE_MESSAGES } from '@mud/core';
 import { buildRememberUsernameStorageKey } from '@mud/foundation';
 import { AuthFormShell } from '@mud/shell/auth';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   Checkbox,
@@ -26,8 +27,13 @@ let rememberedUsername = '';
 try {
   rememberedUsername = localStorage.getItem(REMEMBER_USERNAME_KEY) || '';
 } catch (error) {
+  // i18n-ignore：日志按项目约定使用中文
   console.warn('无法读取本机保存的账号。', error);
 }
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -60,7 +66,7 @@ const noticeMessage = computed(() => {
   if (typeof notice !== 'string' || !(notice in LOGIN_NOTICE_MESSAGES)) {
     return '';
   }
-  return LOGIN_NOTICE_MESSAGES[notice as keyof typeof LOGIN_NOTICE_MESSAGES];
+  return t(`pages.home.auth.notice.${notice}`);
 });
 
 async function loadCaptcha() {
@@ -92,21 +98,23 @@ async function loadEntryConfig() {
     });
     entryConfig.value = config;
     if (!config.enabled) {
-      entryError.value = '当前客户端不存在或已停用，请联系管理员';
+      entryError.value = t('pages.home.auth.clientDisabled');
       return;
     }
     if (!isClientVersionSupported(BIZ_APP_VERSION, config.minClientVersion)) {
-      entryError.value = `当前客户端版本过低，请升级至 ${config.minClientVersion} 后重试`;
+      entryError.value = t('pages.home.auth.versionTooLow', {
+        version: config.minClientVersion,
+      });
       return;
     }
     if (passwordLoginEnabled.value && config.captchaEnabled) {
       if (!(await loadCaptcha())) {
-        entryError.value = '验证码加载失败，请刷新页面后重试';
+        entryError.value = t('pages.home.auth.captchaLoadFailed');
       }
     }
   } catch (error) {
     console.error(error);
-    entryError.value = '无法读取入口配置，请确认服务端已升级后重试';
+    entryError.value = t('pages.home.auth.entryConfigFailed');
   } finally {
     entryLoading.value = false;
   }
@@ -127,7 +135,7 @@ async function handleSubmit() {
     });
   } catch (error) {
     console.error(error);
-    loginError.value = '登录失败，请检查账号、密码或验证码后重试。';
+    loginError.value = t('pages.home.auth.loginFailed');
     formState.code = '';
     if (captcha.value.captchaEnabled) {
       await loadCaptcha();
@@ -142,6 +150,7 @@ async function handleSubmit() {
       localStorage.removeItem(REMEMBER_USERNAME_KEY);
     }
   } catch (error) {
+    // i18n-ignore：日志按项目约定使用中文
     console.warn('无法更新本机保存的账号。', error);
   }
 }
@@ -155,10 +164,10 @@ onMounted(loadEntryConfig);
       <h2
         class="text-foreground mb-2.5 text-[26px] leading-9 font-semibold tracking-tight lg:text-[28px]"
       >
-        欢迎回来
+        {{ $t('pages.home.auth.welcome') }}
       </h2>
       <p class="text-muted-foreground text-sm leading-relaxed">
-        使用企业账号登录业务工作台
+        {{ $t('pages.home.auth.subtitle') }}
       </p>
     </div>
 
@@ -167,7 +176,7 @@ onMounted(loadEntryConfig);
       :info="
         noticeMessage ||
         (entryConfig && !passwordLoginEnabled
-          ? '当前入口未开放密码登录，请联系管理员'
+          ? $t('pages.home.auth.passwordLoginDisabled')
           : '')
       "
       :loading="entryLoading"
@@ -180,15 +189,20 @@ onMounted(loadEntryConfig);
       >
         <FormItem
           name="username"
-          label="账号"
-          :rules="[{ required: true, message: '请输入账号' }]"
+          :label="$t('pages.home.auth.username')"
+          :rules="[
+            {
+              required: true,
+              message: $t('pages.home.auth.usernamePlaceholder'),
+            },
+          ]"
         >
           <Input
             v-model:value="formState.username"
             allow-clear
             autocomplete="username"
             class="auth-field"
-            placeholder="请输入账号"
+            :placeholder="$t('pages.home.auth.usernamePlaceholder')"
             size="large"
           >
             <template #prefix>
@@ -199,14 +213,19 @@ onMounted(loadEntryConfig);
 
         <FormItem
           name="password"
-          label="密码"
-          :rules="[{ required: true, message: '请输入密码' }]"
+          :label="$t('pages.home.auth.password')"
+          :rules="[
+            {
+              required: true,
+              message: $t('pages.home.auth.passwordPlaceholder'),
+            },
+          ]"
         >
           <InputPassword
             v-model:value="formState.password"
             autocomplete="current-password"
             class="auth-field"
-            placeholder="请输入密码"
+            :placeholder="$t('pages.home.auth.passwordPlaceholder')"
             size="large"
           >
             <template #prefix>
@@ -218,29 +237,38 @@ onMounted(loadEntryConfig);
         <FormItem
           v-if="captcha.captchaEnabled"
           name="code"
-          label="验证码"
-          :rules="[{ required: true, message: '请输入验证码' }]"
+          :label="$t('pages.home.auth.captcha')"
+          :rules="[
+            {
+              required: true,
+              message: $t('pages.home.auth.captchaPlaceholder'),
+            },
+          ]"
         >
           <div class="flex w-full items-stretch">
             <Input
               v-model:value="formState.code"
               autocomplete="off"
               class="auth-field captcha-field min-w-0 flex-1"
-              placeholder="请输入验证码"
+              :placeholder="$t('pages.home.auth.captchaPlaceholder')"
               size="large"
             />
             <button
               class="captcha-trigger relative h-10 w-[108px] shrink-0"
               type="button"
               :aria-busy="captchaLoading"
-              :aria-label="captchaLoading ? '正在加载验证码' : '刷新验证码'"
+              :aria-label="
+                captchaLoading
+                  ? $t('pages.home.auth.captchaLoading')
+                  : $t('pages.home.auth.captchaRefresh')
+              "
               :disabled="captchaLoading"
               @click="loadCaptcha"
             >
               <img
                 class="size-full object-contain"
                 :src="captcha.img"
-                alt="验证码"
+                :alt="$t('pages.home.auth.captcha')"
               />
               <LoadingOutlined
                 v-if="captchaLoading"
@@ -254,9 +282,11 @@ onMounted(loadEntryConfig);
 
         <div class="mt-1 mb-6 flex items-center justify-between gap-3">
           <Checkbox v-model:checked="rememberMe" name="rememberMe">
-            记住账号
+            {{ $t('pages.home.auth.rememberMe') }}
           </Checkbox>
-          <span class="text-muted-foreground text-xs">仅在本机保存账号</span>
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.home.auth.rememberTip') }}
+          </span>
         </div>
 
         <Button
@@ -265,11 +295,11 @@ onMounted(loadEntryConfig);
           html-type="submit"
           :disabled="loginBlocked || captchaLoading"
           :loading="authStore.loginLoading"
-          aria-label="登录业务工作台"
+          :aria-label="$t('pages.home.auth.submitAria')"
           size="large"
           type="primary"
         >
-          登录
+          {{ $t('pages.home.auth.submit') }}
         </Button>
       </Form>
     </AuthFormShell>

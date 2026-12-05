@@ -1,0 +1,32 @@
+{
+  "listTitle": "委托代理",
+  "delegator": "委托人",
+  "delegate": "代理人",
+  "scope": "委托范围",
+  "effectiveTime": "生效时间",
+  "remark": "备注",
+  "scopeOptions": {
+    "all": "全部流程",
+    "category": "指定分类",
+    "definition": "指定流程"
+  },
+  "scopeCategory": "分类：{name}",
+  "scopeDefinition": "流程：{name}",
+  "statusOptions": {
+    "active": "生效中",
+    "pending": "未生效",
+    "expired": "已过期",
+    "disabled": "已停用"
+  },
+  "delegatorPlaceholder": "点击选择委托人",
+  "delegatePlaceholder": "点击选择代理人",
+  "flowCategory": "流程分类",
+  "flowCategoryPlaceholder": "请选择流程分类",
+  "flowDefinition": "流程定义",
+  "flowDefinitionPlaceholder": "请选择流程定义",
+  "selfDelegationError": "委托人不能委托给自己",
+  "scopeRequired": "请选择委托范围",
+  "endAfterStart": "结束时间必须晚于开始时间",
+  "remarkPlaceholder": "委托事由（可选，搜索时按备注关键字匹配）",
+  "keywordPlaceholder": "请输入备注关键字"
+}

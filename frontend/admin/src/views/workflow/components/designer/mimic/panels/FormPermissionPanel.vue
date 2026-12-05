@@ -97,7 +97,12 @@ function handleCheckbox(item: ChildNodeVo, value: (number | string)[]) {
         :options="dictOptions(item)"
         :disabled="disabled"
         allow-clear
-        :placeholder="item.desc || `请选择${permissionCodeLabel(item.code)}`"
+        :placeholder="
+          item.desc ||
+          $t('pages.workflow.mimic.formPermission.selectPlaceholder', {
+            label: permissionCodeLabel(item.code),
+          })
+        "
         @update:value="(value: any) => setValue(item.code, value)"
       />
       <Input
@@ -109,10 +114,10 @@ function handleCheckbox(item: ChildNodeVo, value: (number | string)[]) {
       />
     </div>
     <div v-if="knownItems.length === 0" class="text-muted-foreground text-xs">
-      当前后端未下发可识别的按钮权限扩展项；未识别的扩展属性会保留在「高级设置」。
+      {{ $t('pages.workflow.mimic.formPermission.empty') }}
     </div>
     <div class="text-muted-foreground text-xs">
-      字段级权限（只读/隐藏/可编辑）在「高级设置 → 字段级表单权限」中配置。
+      {{ $t('pages.workflow.mimic.formPermission.fieldHint') }}
     </div>
   </div>
 </template>

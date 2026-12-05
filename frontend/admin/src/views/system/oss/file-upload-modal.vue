@@ -27,7 +27,7 @@ const [BasicModal, modalApi] = useVbenModal({
     :close-on-click-modal="false"
     :footer="false"
     :fullscreen-button="false"
-    title="文件上传"
+    :title="$t('pages.system.oss.fileUpload')"
   >
     <div class="flex flex-col gap-4">
       <FileUpload

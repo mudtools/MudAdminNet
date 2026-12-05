@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { getLocaleMessages, resolveLocaleMessage } from '../index';
 
+function flattenKeys(value: Record<string, unknown>, prefix = ''): string[] {
+  return Object.entries(value).flatMap(([key, child]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+    return child && typeof child === 'object' && !Array.isArray(child)
+      ? flattenKeys(child as Record<string, unknown>, path)
+      : [path];
+  });
+}
+
 describe('共享语言包', () => {
   it('按命名空间聚合 zh-CN 文案', async () => {
     const bundle = await getLocaleMessages('zh-CN');
@@ -20,6 +29,39 @@ describe('共享语言包', () => {
     expect(
       resolveLocaleMessage(bundle?.default, 'ui.fallback.http.unauthorized'),
     ).toBe('登录认证过期，请重新登录后继续。');
+  });
+
+  it('zh-CN 与 en-US 的键集合保持一致', async () => {
+    const [zh, en] = await Promise.all([
+      getLocaleMessages('zh-CN'),
+      getLocaleMessages('en-US'),
+    ]);
+    const zhKeys = flattenKeys(zh?.default ?? {}).sort();
+    const enKeys = flattenKeys(en?.default ?? {}).sort();
+
+    expect(enKeys).toEqual(zhKeys);
+  });
+
+  it('菜单与字典键在两个语言包中均存在', async () => {
+    const [zh, en] = await Promise.all([
+      getLocaleMessages('zh-CN'),
+      getLocaleMessages('en-US'),
+    ]);
+    for (const key of [
+      'menu.system.user',
+      'menu.monitor.job',
+      'menu.tool.moduleSeed',
+      'menu.ai.knowledge',
+      'menu.workflow.runtime.dashboard',
+      'menu.task.todo',
+      'menu.document.list',
+      'menu.biz.document.mine',
+      'dict.sys_normal_disable.0',
+      'dict.sys_yes_no.Y',
+    ]) {
+      expect(resolveLocaleMessage(zh?.default, key)).toBeTruthy();
+      expect(resolveLocaleMessage(en?.default, key)).toBeTruthy();
+    }
   });
 
   it('未命中的键返回 undefined 交由调用方兜底', () => {

@@ -4,7 +4,6 @@ import { preferences } from '@/core/preferences';
 // BasicLayout 已被 router/access.ts 静态引用（经 @/layouts），此处同步用静态导入，
 // 避免 INEFFECTIVE_DYNAMIC_IMPORT 警告（根布局属首屏，本就不需 lazy）
 import { BasicLayout } from '@/layouts';
-import { $t } from '@/locales';
 import { LOGIN_PATH } from '@mud/foundation';
 
 const AuthPageLayout = () => import('@/layouts/auth.vue');
@@ -53,7 +52,7 @@ const coreRoutes: RouteRecordRaw[] = [
   {
     component: () => import('@/views/_core/social-callback/index.vue'),
     meta: {
-      title: $t('page.auth.oauthLogin'),
+      title: 'page.auth.oauthLogin',
     },
     name: 'OAuthRedirect',
     path: '/social-callback',
@@ -64,7 +63,7 @@ const coreRoutes: RouteRecordRaw[] = [
       hideInBreadcrumb: true,
       hideInMenu: true,
       hideInTab: true,
-      title: '系统安装',
+      title: 'page.install.title',
     },
     name: 'Install',
     path: '/install',
@@ -84,7 +83,7 @@ const coreRoutes: RouteRecordRaw[] = [
         path: 'login',
         component: () => import('@/views/_core/authentication/login.vue'),
         meta: {
-          title: $t('page.auth.login'),
+          title: 'page.auth.login',
         },
       },
       {
@@ -92,7 +91,7 @@ const coreRoutes: RouteRecordRaw[] = [
         path: 'code-login',
         component: () => import('@/views/_core/authentication/code-login.vue'),
         meta: {
-          title: $t('page.auth.codeLogin'),
+          title: 'page.auth.codeLogin',
         },
       },
       {
@@ -101,7 +100,7 @@ const coreRoutes: RouteRecordRaw[] = [
         component: () =>
           import('@/views/_core/authentication/forget-password.vue'),
         meta: {
-          title: $t('page.auth.forgetPassword'),
+          title: 'page.auth.forgetPassword',
         },
       },
     ],

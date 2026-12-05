@@ -23,16 +23,21 @@ import {
 } from '@/components/vxe-table';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { DEFAULT_CLIENT_ID, DictEnum, EnableStatus } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import clientModal from './client-modal.vue';
 import { columns } from './data';
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 const searchFields: SearchField[] = [
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,
@@ -123,9 +128,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: Client) => row.id);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await clientRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -202,7 +207,7 @@ function syncCheckedRows() {
               </a-button>
               <ExportButton
                 :api="clientExport"
-                file-name="客户端数据"
+                :file-name="$t('pages.system.client.exportName')"
                 :permission="['system:client:export']"
                 :params="buildExportParams"
               />
@@ -227,7 +232,9 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">客户端列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.client.list') }}
+              </div>
             </template>
             <template #status="{ row }">
               <!-- pc不允许禁用 禁用了直接登录不了 应该设置disabled -->
@@ -253,7 +260,7 @@ function syncCheckedRows() {
                 <Popconfirm
                   :disabled="row.clientId === DEFAULT_CLIENT_ID"
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

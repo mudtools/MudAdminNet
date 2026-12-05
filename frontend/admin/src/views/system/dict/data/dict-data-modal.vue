@@ -55,9 +55,9 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 
-const formTooltips = {
-  cssClass: '标签的css样式, 可添加已经编译的css类名',
-};
+const formTooltips = computed(() => ({
+  cssClass: $t('pages.system.dict.data.cssClassTooltip'),
+}));
 
 const formRules = ref<AntdFormRules<FormData>>({
   dictLabel: [{ required: true, message: $t('ui.formRules.required') }],
@@ -162,24 +162,32 @@ function handleDeSelect() {
 <template>
   <BasicModal :title="title" :width="600">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="字典类型" name="dictType">
+      <FormItem :label="$t('pages.system.dict.data.dictType')" name="dictType">
         <Input disabled class="w-full" v-model:value="formData.dictType" />
       </FormItem>
-      <FormItem label="标签样式" name="listClass">
+      <FormItem :label="$t('pages.system.dict.data.tagStyle')" name="listClass">
         <TagStylePicker
           v-model:value="formData.listClass"
           v-model:select-type="selectType"
           @deselect="handleDeSelect"
         />
       </FormItem>
-      <FormItem label="数据标签" name="dictLabel" :rules="formRules.dictLabel">
+      <FormItem
+        :label="$t('pages.system.dict.data.dataLabel')"
+        name="dictLabel"
+        :rules="formRules.dictLabel"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.dictLabel" />
       </FormItem>
-      <FormItem label="数据键值" name="dictValue" :rules="formRules.dictValue">
+      <FormItem
+        :label="$t('pages.system.dict.data.dataValue')"
+        name="dictValue"
+        :rules="formRules.dictValue"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.dictValue" />
       </FormItem>
       <FormItem
-        label="css类名"
+        :label="$t('pages.system.dict.data.cssClass')"
         name="cssClass"
         :tooltip="formTooltips.cssClass"
       >
@@ -187,14 +195,18 @@ function handleDeSelect() {
           :rows="4"
           allow-clear
           class="w-full"
-          placeholder="可使用tailwind类名 如bg-blue w-full h-full等"
+          :placeholder="$t('pages.system.dict.data.cssClassPlaceholder')"
           v-model:value="formData.cssClass"
         />
       </FormItem>
-      <FormItem label="显示排序" name="dictSort" :rules="formRules.dictSort">
+      <FormItem
+        :label="$t('pages.system.dict.data.displaySort')"
+        name="dictSort"
+        :rules="formRules.dictSort"
+      >
         <InputNumber class="w-full" v-model:value="formData.dictSort" />
       </FormItem>
-      <FormItem label="备注" name="remark">
+      <FormItem :label="$t('pages.system.dict.data.remark')" name="remark">
         <TextArea
           :rows="4"
           allow-clear

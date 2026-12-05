@@ -8,6 +8,7 @@ import { documentKnowledgeImport } from '@/api/document';
 import { useVbenModal } from '@/components';
 import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem, message, Select } from 'antdv-next';
 
 interface DocumentKnowledgePayload {
@@ -15,6 +16,10 @@ interface DocumentKnowledgePayload {
 }
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const documents = ref<DocumentItem[]>([]);
 const knowledgeIds = ref<string[]>([]);
@@ -34,7 +39,10 @@ function mergeKnowledgeOptions(
   for (const item of rows) {
     knowledgeCache.set(String(item.id), {
       disabled: item.status !== '0',
-      label: item.status === '0' ? item.name : `${item.name}（已禁用）`,
+      label:
+        item.status === '0'
+          ? item.name
+          : t('pages.document.list.disabledKnowledge', { name: item.name }),
       value: String(item.id),
     });
   }
@@ -55,7 +63,9 @@ async function searchKnowledge(keyword: string) {
     });
     mergeKnowledgeOptions(result?.rows ?? []);
   } catch (caught) {
-    message.error(errorMessage(caught, '知识库搜索失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.knowledgeSearchFailed')),
+    );
   } finally {
     knowledgeLoading.value = false;
   }
@@ -84,7 +94,9 @@ async function loadKnowledgeOptions() {
     mergeKnowledgeOptions(result?.rows ?? []);
   } catch (caught) {
     knowledgeOptions.value = [];
-    message.error(errorMessage(caught, '知识库选项加载失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.knowledgeOptionsFailed')),
+    );
   } finally {
     knowledgeLoading.value = false;
     modalApi.modalLoading(false);
@@ -93,7 +105,7 @@ async function loadKnowledgeOptions() {
 
 async function handleConfirm() {
   if (knowledgeIds.value.length === 0) {
-    message.error('请选择要导入的知识库');
+    message.error(t('pages.document.list.selectKnowledgeRequired'));
     return;
   }
   modalApi.lock(true);
@@ -110,14 +122,25 @@ async function handleConfirm() {
     ).length;
     const failedCount = results.length - successCount;
     if (failedCount === 0) {
-      message.success(`已提交 ${successCount} 个文档的知识库导入`);
+      message.success(
+        t('pages.document.list.knowledgeImportSubmitted', {
+          count: successCount,
+        }),
+      );
     } else {
-      message.error(`成功 ${successCount} 个，失败 ${failedCount} 个`);
+      message.error(
+        t('pages.document.list.partialSuccess', {
+          failed: failedCount,
+          success: successCount,
+        }),
+      );
     }
     emit('reload');
     await modalApi.close();
   } catch (caught) {
-    message.error(errorMessage(caught, '知识库导入失败'));
+    message.error(
+      errorMessage(caught, t('pages.document.list.knowledgeImportFailed')),
+    );
   } finally {
     modalApi.lock(false);
   }
@@ -125,13 +148,15 @@ async function handleConfirm() {
 </script>
 
 <template>
-  <BasicModal title="导入知识库">
+  <BasicModal :title="$t('pages.document.list.knowledgeImport')">
     <Form :label-col="FORM_LABEL_COL" :model="{ knowledgeIds }">
       <div class="text-muted-foreground mb-3 text-xs">
-        仅登记 OSS
-        引用，不复制文件字节；导入后由知识库侧异步索引，可在列表“知识库”列查看状态。
+        {{ $t('pages.document.list.knowledgeHint') }}
       </div>
-      <FormItem label="目标知识库" name="knowledgeIds">
+      <FormItem
+        :label="$t('pages.document.list.targetKnowledge')"
+        name="knowledgeIds"
+      >
         <Select
           v-model:value="knowledgeIds"
           class="w-full"
@@ -139,7 +164,7 @@ async function handleConfirm() {
           :loading="knowledgeLoading"
           mode="multiple"
           :options="knowledgeOptions"
-          placeholder="请选择知识库"
+          :placeholder="$t('pages.document.list.selectKnowledgePlaceholder')"
           show-search
           @search="searchKnowledge"
         />

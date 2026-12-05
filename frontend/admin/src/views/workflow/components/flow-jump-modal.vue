@@ -11,10 +11,14 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { $t } from '@/locales';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ complete: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 interface FormData {
   message?: string;
@@ -31,11 +35,16 @@ const nodeOptions = ref<{ label: string; value: string }[]>([]);
 const taskId = ref('');
 
 const formRules = ref<AntdFormRules<FormData>>({
-  nodeCode: [{ required: true, message: $t('ui.formRules.selectRequired') }],
+  nodeCode: [
+    {
+      required: true,
+      message: t('pages.workflow.components.flowJump.nodeRequired'),
+    },
+  ],
 });
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: '强制跳转',
+  title: t('pages.workflow.components.flowJump.title'),
   fullscreenButton: false,
   onConfirm: handleSubmit,
   async onOpenChange(isOpen) {
@@ -82,14 +91,21 @@ async function handleSubmit() {
 <template>
   <BasicModal>
     <Form layout="vertical" ref="formInstance" :model="formData">
-      <FormItem label="目标节点" name="nodeCode" :rules="formRules.nodeCode">
+      <FormItem
+        :label="$t('pages.workflow.components.flowJump.targetNode')"
+        name="nodeCode"
+        :rules="formRules.nodeCode"
+      >
         <Select
           class="w-full"
           :options="nodeOptions"
           v-model:value="formData.nodeCode"
         />
       </FormItem>
-      <FormItem label="跳转原因" name="message">
+      <FormItem
+        :label="$t('pages.workflow.components.flowJump.reason')"
+        name="message"
+      >
         <TextArea class="w-full" v-model:value="formData.message" />
       </FormItem>
     </Form>

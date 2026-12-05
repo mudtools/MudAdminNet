@@ -1,0 +1,213 @@
+{
+  "listTitle": "AI 模型列表",
+  "usageAnalysis": "用量分析",
+  "emptyTitle": "还没有可用模型",
+  "emptyDescription": "AI 助手依赖至少一个启用的模型。推荐先接入 DeepSeek（一个 API Key 即可）：套用模板后只需填写密钥，保存前还能先测通。",
+  "connectDeepSeek": "接入 DeepSeek",
+  "noMatch": "无匹配记录，请调整筛选条件",
+  "setDefault": "设为默认",
+  "test": "测试",
+  "typeLabel": "模型类型",
+  "typeChat": "Chat（对话）",
+  "typeEmbedding": "Embedding（向量）",
+  "typeRerank": "Rerank（重排）",
+  "typeChatHint": "Chat 用于对话；每种类型最多一个默认模型，设默认会替换同类型原默认模型。",
+  "typeEmbeddingHint": "Embedding 用于知识库向量化，必须填写输出维度；不参与对话候选。",
+  "typeRerankHint": "Rerank 用于知识检索结果重排，需提供兼容 POST /rerank 的端点；不进入对话候选。",
+  "baseUrlInvalid": "请输入 http(s) 开头的绝对地址，如 https://api.deepseek.com/v1",
+  "modelKeyInvalid": "只允许小写字母、数字、连字符与下划线",
+  "presetTitleUpdate": "重新套用模板（会覆盖端点与上游模型名）",
+  "presetTitleCreate": "快速填充（可选）",
+  "presetApplied": "已套用 {name} 模板",
+  "presetSelectRequired": "请先选择供应商与上游模型",
+  "presetConfirmTitle": "确认套用模板？",
+  "presetConfirmContent": "将把端点改为 {baseUrl}、上游模型名改为 {modelName}。模型标识与展示名仅在未手改时联动。",
+  "presetProviderPlaceholder": "选择供应商",
+  "presetApply": "套用",
+  "presetModelPlaceholder": "选择或输入上游模型名",
+  "presetDocsLink": "查看官方文档（端点与模型以官方文档为准）",
+  "presetHint": "套用只填端点/模型名/供应商；密钥、备注等已有输入不会被覆盖。",
+  "sectionBasic": "基本信息",
+  "sectionRuntime": "运行参数",
+  "sectionGovernance": "治理策略",
+  "sectionStatus": "状态",
+  "modelKeyLabel": "模型标识",
+  "modelKeyPlaceholder": "小写字母/数字/-/_，如 deepseek-v4-pro",
+  "modelKeyHint": "请求参数、会话绑定与降级链都引用此值；改标识会清空指向它的降级链",
+  "displayNameLabel": "展示名",
+  "displayNamePlaceholder": "留空则使用上游模型名",
+  "providerLabel": "供应商",
+  "providerPlaceholder": "openai / deepseek / qwen / ollama（仅展示与统计）",
+  "providerOption": "{label}（{key}）",
+  "endpointLabel": "端点",
+  "endpointPlaceholder": "https://api.deepseek.com/v1",
+  "endpointHint": "端点通常需要带版本段（如 /v1、/v4）；自建网关若自定义路径可忽略此提示",
+  "modelNameLabel": "上游模型名",
+  "modelNamePlaceholder": "deepseek-v4-pro",
+  "apiKeyLabel": "密钥",
+  "apiKeyPlaceholderKeep": "留空表示不修改",
+  "apiKeyPlaceholderKeepMasked": "留空表示不修改（当前 {mask}）",
+  "apiKeyPlaceholderNew": "sk-...（仅本地/内网端点可留空，如 Ollama）",
+  "timeoutLabel": "超时（秒）",
+  "temperatureLabel": "温度",
+  "useProviderDefault": "留空使用供应商默认值",
+  "topPLabel": "TopP",
+  "topPPlaceholder": "范围 (0, 1]",
+  "maxOutputTokensLabel": "最大输出 token",
+  "contextMessagesLabel": "上下文条数",
+  "contextMessagesHint": "上下文条数 0 表示只使用智能体编排预算；非 0 时与编排预算取较小值",
+  "systemPromptLabel": "模型指令",
+  "systemPromptPlaceholder": "兜底指令：仅当智能体冻结提示词为空时生效",
+  "supportsToolsLabel": "工具调用",
+  "supportsVisionLabel": "图片输入",
+  "dimensionLabel": "输出维度",
+  "dimensionPlaceholder": "如 1024，必须与上游模型一致",
+  "rerankHint": "Rerank 模型需提供兼容 POST /rerank 的端点、上游模型名与密钥；在智能体「知识召回」中选择后生效，未配置或调用失败时自动降级为融合原顺序。",
+  "dailyQuotaLabel": "每日配额",
+  "fallbackModelLabel": "降级模型",
+  "fallbackModelPlaceholder": "不降级",
+  "dailyQuotaHint": "每用户每天调用上限，0 表示不限；超限直接拒绝（不会降级到其它模型）",
+  "fallbackHint": "仅当主模型在\"首字节前\"失败（连接/超时/上游错误）时单层降级；已产生内容不切换模型",
+  "isDefaultLabel": "是否默认",
+  "statusLockedHint": "启用/停用请在列表中切换（默认模型不可停用）",
+  "disabledDefaultHint": "停用的模型不能设为默认（启用后再设置）",
+  "remarkLabel": "备注",
+  "testConnection": "测试连接",
+  "columnModelKey": "模型标识",
+  "columnDisplayName": "展示名",
+  "columnProvider": "供应商",
+  "columnModelName": "上游模型名",
+  "columnType": "类型",
+  "columnTypeParams": "类型参数",
+  "columnEndpoint": "端点",
+  "columnTools": "工具调用",
+  "columnApiKey": "密钥",
+  "columnFallback": "降级模型",
+  "columnDailyQuota": "每日配额",
+  "columnDefault": "默认",
+  "toolsSupported": "支持",
+  "toolsUnsupported": "不支持",
+  "apiKeyConfigured": "已配置",
+  "apiKeyMissing": "未配置",
+  "dimensionValue": "{count} 维",
+  "chatParams": "温度 {temperature} · TopP {topP} · 最大 {maxOutputTokens}",
+  "dailyQuotaValue": "{count} 次/人/天",
+  "unlimited": "不限",
+  "defaultTag": "默认",
+  "dimensionRequiredEmbedding": "Embedding 模型必须填写正整数维度",
+  "dimensionPositiveInteger": "维度必须为正整数",
+  "temperatureRange": "温度必须在 0 到 2 之间",
+  "topPRange": "TopP 必须大于 0 且不超过 1",
+  "maxOutputTokensPositive": "最大输出 token 必须为正整数",
+  "testSuccess": "连通正常（{latency} ms）",
+  "testFailedTitle": "连通性测试失败",
+  "testNoMessage": "上游未返回错误信息",
+  "providers": {
+    "deepseek": {
+      "label": "DeepSeek",
+      "description": "deepseek-chat / deepseek-reasoner 已于 2026-07-24 停用，改用 v4 系列模型名",
+      "models": {
+        "v4Pro": "DeepSeek V4 Pro（旗舰）",
+        "flash": "DeepSeek V4.1 Flash（快速）"
+      }
+    },
+    "qwen": {
+      "label": "通义千问（百炼）",
+      "description": "端点必须带 compatible-mode 段（兼容模式），少了会 404；密钥按地域创建，跨区域不可用",
+      "models": {
+        "qwen4Max": "Qwen4 Max（效果优先）",
+        "qwen37Plus": "Qwen3.7 Plus（均衡）",
+        "qwen38Flash": "Qwen3.8 Flash（成本优先）"
+      }
+    },
+    "zhipu": {
+      "label": "智谱 GLM",
+      "description": "版本段是 /v4，不是 /v1；GLM-5.4 尚未开放 API，以官方模型列表为准",
+      "models": {
+        "glm53": "GLM-5.3（旗舰）",
+        "glm53Flash": "GLM-5.3-Flash（普惠多模态）",
+        "glm47Flash": "GLM-4.7-Flash（免费档）"
+      }
+    },
+    "moonshot": {
+      "label": "Moonshot Kimi",
+      "description": "moonshot-v1 / kimi-latest 已下线；K2 系列仅老账号过渡可用（2026 年底下线），新账号请用 K3 系列",
+      "models": {
+        "kimiK31Pro": "Kimi K3.1 Pro（旗舰，1M 上下文）",
+        "kimiK31ProHighspeed": "Kimi K3.1 Pro 高速版",
+        "kimiK3": "Kimi K3（上一代旗舰）"
+      }
+    },
+    "siliconflow": {
+      "label": "硅基流动",
+      "description": "模型 ID 形如 厂商/模型（含大小写），从模型广场复制最稳；模型标识会自动转成连字符形式",
+      "models": {
+        "deepseekV4Pro": "DeepSeek V4 Pro",
+        "qwen3Vl32b": "Qwen3 VL 32B Instruct",
+        "glm53": "GLM-5.3"
+      }
+    },
+    "volces": {
+      "label": "火山方舟（豆包）",
+      "description": "模型名可填模型 ID（如 doubao-seed-2-1-pro-260915），也可填控制台创建的推理接入点 ID（ep-xxxxxxxx）",
+      "models": {
+        "doubaoSeed21Pro": "Doubao Seed 2.1 Pro",
+        "doubaoSeed21Lite": "Doubao Seed 2.1 Lite"
+      }
+    },
+    "hunyuan": {
+      "label": "腾讯混元",
+      "description": "混元已整体迁至 TokenHub（模型改名为 Hy 系列）：旧端点 api.hunyuan.cloud.tencent.com/v1 仅存量模型可用，hunyuan-*-latest 在 TokenHub 不再提供；广州站与新加坡站 Key 不互通",
+      "models": {
+        "hy4": "Hy4（旗舰）",
+        "hy4Flash": "Hy4 Flash（快速）",
+        "hy3": "Hy3（上一代）"
+      }
+    },
+    "qianfan": {
+      "label": "百度千帆",
+      "description": "版本段是 /v2；部分模型需先在控制台开通（千帆同时托管 DeepSeek/GLM 等第三方模型）",
+      "models": {
+        "ernie51": "ERNIE 5.1",
+        "ernie55FlashPreview": "ERNIE 5.5 Flash（预览）",
+        "deepseekV4ProHosted": "DeepSeek V4 Pro（托管）"
+      }
+    },
+    "minimax": {
+      "label": "MiniMax",
+      "description": "国内站域名是 api.minimaxi.com，海外站为 api.minimax.io；密钥按区域创建，不可混用",
+      "models": {
+        "minimaxM3": "MiniMax M3（旗舰，1M 上下文）",
+        "minimaxM31Flash": "MiniMax M3.1 Flash（快速）"
+      }
+    },
+    "antling": {
+      "label": "蚂蚁百灵（Ling）",
+      "description": "模型名区分大小写（如 Ling-3.2-flash）；按用户维度限流，超限返回 429；非流式易超时，建议流式调用",
+      "models": {
+        "ling32Flash": "Ling-3.2-flash（多模态旗舰，1M 上下文）",
+        "ling31Flash": "Ling-3.1-flash（通用 Agent，1M 上下文）",
+        "ling30FlashVl": "Ling-3.0-flash-VL（视觉理解，256K）",
+        "ling30Flash": "Ling-3.0-flash（高性价比高速）",
+        "ling30Tiny": "Ling-3.0-tiny（轻量端侧）"
+      }
+    },
+    "stepfun": {
+      "label": "阶跃星辰",
+      "models": {
+        "step5Preview": "Step-5 Preview（旗舰，1M 上下文）",
+        "step37Flash": "Step-3.7 Flash（多模态推理）",
+        "step35Flash": "Step-3.5 Flash（高速推理）"
+      }
+    },
+    "ollama": {
+      "label": "Ollama（本地）",
+      "description": "本地推理不校验密钥：密钥可留空（仅本地/内网端点允许留空）；模型名即 ollama list 里的名称",
+      "models": {
+        "qwen3_8b": "Qwen3 8B（本地，中文）",
+        "gptOss20b": "GPT-OSS 20B（本地，通用）",
+        "gemma3_12b": "Gemma 3 12B（本地，多模态）"
+      }
+    }
+  }
+}

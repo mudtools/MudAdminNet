@@ -1,0 +1,48 @@
+{
+  "title": "Message Center",
+  "description": "View announcements, system notifications and workflow messages from the last 30 days",
+  "listAriaLabel": "Message list",
+  "unreadBadge": "Unread messages",
+  "selectAll": "Select all unread on this page",
+  "batchRead": "Mark as Read",
+  "batchReadWithCount": "Mark as Read ({count})",
+  "categories": {
+    "notice": "Announcement",
+    "system": "System Notification",
+    "workflow": "Workflow Message",
+    "unknown": "Uncategorized"
+  },
+  "emptyByCategory": "No {category}",
+  "errors": {
+    "load": "Failed to load messages. Please try again later.",
+    "markRead": "Failed to mark as read. Please try again later.",
+    "batchMarkRead": "Failed to mark messages as read. Please try again later.",
+    "openLink": "Failed to open the related page. Please try again later."
+  },
+  "item": {
+    "titleFallback": "Untitled message",
+    "summaryFallback": "No summary",
+    "viewDetail": "View Details",
+    "markRead": "Mark as Read"
+  },
+  "status": {
+    "read": "Read",
+    "unread": "Unread"
+  },
+  "detail": {
+    "titleFallback": "Message Details",
+    "infoTitle": "Message Info",
+    "contentTitle": "Message Content",
+    "contentFallback": "No details available",
+    "close": "Close",
+    "openLink": "Open Related Page",
+    "labels": {
+      "category": "Category",
+      "source": "Source",
+      "type": "Type",
+      "createTime": "Sent At",
+      "readAt": "Read At"
+    }
+  },
+  "linkUnavailable": "The message does not exist, has expired, or you do not have access"
+}

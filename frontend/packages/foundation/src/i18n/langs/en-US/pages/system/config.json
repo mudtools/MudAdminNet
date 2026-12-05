@@ -1,0 +1,13 @@
+{
+  "list": "Parameter List",
+  "name": "Parameter Name",
+  "key": "Parameter Key",
+  "value": "Parameter Value",
+  "remark": "Remark",
+  "builtin": "Built-in",
+  "isBuiltin": "Is Built-in",
+  "systemBuiltin": "System Built-in",
+  "refreshCache": "Refresh Cache",
+  "refreshCacheConfirm": "Refresh parameter cache?",
+  "exportFileName": "Parameter Data"
+}

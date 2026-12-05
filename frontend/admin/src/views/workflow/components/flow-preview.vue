@@ -12,6 +12,7 @@ import { ref, watch } from 'vue';
 import { ossInfo } from '@/api/system/oss';
 import { handlerFeedback, queryFlowChart } from '@/api/workflow/designer';
 import { flowInfo } from '@/api/workflow/instance';
+import { useI18n } from '@mud/ui/locales';
 import {
   buildPreviewRuntime,
   FlowParseError,
@@ -29,6 +30,10 @@ const props = defineProps<{
   /** 流程实例ID */
   instanceId: string;
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const resolveHandlerNames: HandlerNameResolver = async (flags) =>
   handlerFeedback(flags);
@@ -74,7 +79,8 @@ async function load() {
                 : issue.message,
             )
             .join('；')
-        : ((error as { message?: string })?.message ?? '流程结构解析失败');
+        : ((error as { message?: string })?.message ??
+          t('pages.workflow.components.flowPreview.parseFailed'));
   } finally {
     loading.value = false;
   }
@@ -100,7 +106,7 @@ watch(() => props.instanceId, load);
       <Alert
         type="error"
         show-icon
-        message="流程结构不受支持"
+        :message="$t('pages.workflow.components.flowPreview.unsupported')"
         :description="parseError"
       />
     </div>
@@ -119,7 +125,7 @@ watch(() => props.instanceId, load);
       v-else
       class="text-muted-foreground flex min-h-[120px] items-center justify-center text-sm opacity-60"
     >
-      未加载到流程图数据
+      {{ $t('pages.workflow.components.flowPreview.noData') }}
     </div>
   </motion.div>
 </template>

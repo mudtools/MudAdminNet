@@ -4,6 +4,7 @@ import type { MenuRecordRaw } from '@mud/stores';
 import { computed, inject } from 'vue';
 
 import { VbenIcon } from '@mud/ui/adapter';
+import { useI18n } from '@mud/ui/locales';
 import { MenuItem, SubMenu } from 'antdv-next';
 
 import { MenuBadge } from './components';
@@ -25,6 +26,14 @@ const emit = defineEmits<{
   itemClick: [MenuRecordRaw];
   subMenuClick: [MenuRecordRaw];
 }>();
+
+let i18n: null | { t: (key: string) => unknown } = null;
+try {
+  i18n = useI18n() as unknown as { t: (key: string) => unknown };
+} catch {
+  i18n = null;
+}
+const t = (key: string) => (i18n ? (i18n.t(key) as string) : key);
 
 // 从 MenuView 注入当前激活路径
 const activePath = inject<{ value: string }>('menuActivePath', { value: '' });
@@ -56,7 +65,7 @@ const computedIcon = computed(() =>
     <template v-if="computedIcon" #icon>
       <VbenIcon :icon="computedIcon" fallback />
     </template>
-    <span>{{ menu.name }}</span>
+    <span>{{ t(menu.name) }}</span>
     <template #extra>
       <MenuBadge
         :badge="menu.badge"
@@ -72,7 +81,7 @@ const computedIcon = computed(() =>
       <VbenIcon :icon="computedIcon" fallback />
     </template>
     <template #title>
-      <span>{{ menu.name }}</span>
+      <span>{{ t(menu.name) }}</span>
       <MenuBadge
         :badge="menu.badge"
         :badge-type="menu.badgeType"

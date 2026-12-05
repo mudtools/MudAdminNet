@@ -12,6 +12,7 @@ import {
 import { useRoute } from 'vue-router';
 
 import { flowFormAiSchema } from '@/api/workflow/form';
+import { useI18n } from '@mud/ui/locales';
 import {
   extractFormulaReferences,
   validateFormulaExpression,
@@ -58,6 +59,10 @@ const emit = defineEmits<{
   'update:modelValue': [FormRuleSchema];
   validation: [string[]];
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const jsonEditorMode: any = 'text';
 const currentApp = getCurrentInstance()?.appContext.app;
@@ -107,7 +112,7 @@ function applyJson() {
   try {
     parsed = JSON.parse(jsonText.value);
   } catch {
-    message.error('JSON 格式非法');
+    message.error(t('pages.workflow.form.json.invalid'));
     return;
   }
   // JSON 模式同样按存储契约归一化（允许粘贴 $required 等引擎键）
@@ -119,7 +124,7 @@ function applyJson() {
   }
   applySchema(normalized);
   jsonOpen.value = false;
-  message.success('已应用到设计器，保存后生效');
+  message.success(t('pages.workflow.form.json.applied'));
 }
 
 /* ---------------- 字段公式 ---------------- */
@@ -227,7 +232,7 @@ function openFormula() {
   const current = getSchema();
   formulaFields.value = collectFormulaFields(current.rule ?? []);
   if (formulaFields.value.length === 0) {
-    message.warning('当前表单没有可配置公式的字段');
+    message.warning(t('pages.workflow.form.formula.noFields'));
     return;
   }
   formulaTarget.value =
@@ -250,7 +255,7 @@ function applyFormula() {
   const next = getSchema();
   const node = findFormulaNode(next.rule ?? [], field);
   if (!node) {
-    formulaError.value = '目标字段已不存在，请重新选择';
+    formulaError.value = t('pages.workflow.form.formula.targetMissing');
     return;
   }
   if (!expression) {
@@ -264,11 +269,13 @@ function applyFormula() {
     const available = collectRootFieldNames(next.rule ?? []);
     for (const reference of extractFormulaReferences(expression)) {
       if (reference === field) {
-        formulaError.value = '公式不能引用自身';
+        formulaError.value = t('pages.workflow.form.formula.selfReference');
         return;
       }
       if (!available.has(reference)) {
-        formulaError.value = `公式引用了不存在的字段 ${reference}`;
+        formulaError.value = t('pages.workflow.form.formula.unknownReference', {
+          field: reference,
+        });
         return;
       }
     }
@@ -284,7 +291,7 @@ function applyFormula() {
   }
   applySchema(next);
   formulaOpen.value = false;
-  message.success('公式已应用，保存后生效');
+  message.success(t('pages.workflow.form.formula.applied'));
 }
 
 /* ---------------- 声明式字段联动 ---------------- */
@@ -322,40 +329,55 @@ const CONTROL_EXCLUDED_TYPES = new Set([
   'subForm',
 ]);
 const controlMethodLabels: Record<string, string> = {
-  disabled: '禁用',
-  display: '显示 / 隐藏',
-  required: '必填',
+  disabled: 'pages.workflow.form.control.methodDisabled',
+  display: 'pages.workflow.form.control.methodDisplay',
+  required: 'pages.workflow.form.control.methodRequired',
 };
 const controlConditionLabels: Record<string, string> = {
-  '!=': '不等于',
-  '<': '小于',
-  '<=': '小于等于',
-  '==': '等于',
-  '>': '大于',
-  '>=': '大于等于',
-  empty: '为空',
-  in: '包含于',
-  notEmpty: '不为空',
-  notIn: '不包含于',
+  '!=': 'pages.workflow.form.control.conditionNotEqual',
+  '<': 'pages.workflow.form.control.conditionLess',
+  '<=': 'pages.workflow.form.control.conditionLessEqual',
+  '==': 'pages.workflow.form.control.conditionEqual',
+  '>': 'pages.workflow.form.control.conditionGreater',
+  '>=': 'pages.workflow.form.control.conditionGreaterEqual',
+  empty: 'pages.workflow.form.control.conditionEmpty',
+  in: 'pages.workflow.form.control.conditionIn',
+  notEmpty: 'pages.workflow.form.control.conditionNotEmpty',
+  notIn: 'pages.workflow.form.control.conditionNotIn',
 };
-const controlMethodOptions = CONTROL_METHODS.map((value) => ({
-  label: controlMethodLabels[value] ?? value,
-  value,
-}));
-const controlConditionOptions = CONTROL_CONDITIONS.map((value) => ({
-  label: `${controlConditionLabels[value] ?? value}（${value}）`,
-  value,
-}));
-const controlValueTypeOptions: { label: string; value: ControlValueType }[] = [
-  { label: '字符串', value: 'string' },
-  { label: '数字', value: 'number' },
-  { label: '布尔值', value: 'boolean' },
-  { label: 'JSON（in/notIn 使用数组）', value: 'json' },
-];
+const controlMethodOptions = computed(() =>
+  CONTROL_METHODS.map((value) => ({
+    label: t(controlMethodLabels[value] ?? value),
+    value,
+  })),
+);
+const controlConditionOptions = computed(() =>
+  CONTROL_CONDITIONS.map((value) => ({
+    label: t('pages.workflow.form.control.optionFormat', {
+      label: t(controlConditionLabels[value] ?? value),
+      value,
+    }),
+    value,
+  })),
+);
+const controlValueTypeOptions = computed<
+  { label: string; value: ControlValueType }[]
+>(() => [
+  { label: t('pages.workflow.form.control.valueTypeString'), value: 'string' },
+  { label: t('pages.workflow.form.control.valueTypeNumber'), value: 'number' },
+  {
+    label: t('pages.workflow.form.control.valueTypeBoolean'),
+    value: 'boolean',
+  },
+  { label: t('pages.workflow.form.control.valueTypeJson'), value: 'json' },
+]);
 
 const controlSourceOptions = computed(() =>
   controlFields.value.map((item) => ({
-    label: `${item.path}（${item.title}）`,
+    label: t('pages.workflow.form.control.sourceOption', {
+      path: item.path,
+      title: item.title,
+    }),
     value: item.key,
   })),
 );
@@ -366,7 +388,10 @@ const controlTargetOptions = computed(() =>
   controlFields.value
     .filter((item) => item.scopeId === controlSource.value?.scopeId)
     .map((item) => ({
-      label: `${item.title}（${item.field}）`,
+      label: t('pages.workflow.form.control.targetOption', {
+        title: item.title,
+        field: item.field,
+      }),
       value: item.field,
     })),
 );
@@ -382,7 +407,7 @@ const controlNeedsValue = computed(
 function collectControlFields(
   nodes: any[],
   scopeId = '',
-  scopeLabel = '根层',
+  scopeLabel = t('pages.workflow.form.control.rootScope'),
   pathPrefix = '',
   target: ControlFieldItem[] = [],
 ) {
@@ -396,7 +421,9 @@ function collectControlFields(
       collectControlFields(
         Array.isArray(node.props?.rule) ? node.props.rule : [],
         `${scopeId}${field}.`,
-        `子表 ${node.title || field}`,
+        t('pages.workflow.form.control.subFormScope', {
+          name: node.title || field,
+        }),
         `${subPath}.`,
         target,
       );
@@ -444,7 +471,7 @@ function openControl() {
   controlSchema.value = getSchema();
   controlFields.value = collectControlFields(controlSchema.value.rule ?? []);
   if (controlFields.value.length === 0) {
-    message.warning('当前表单没有可配置联动的字段');
+    message.warning(t('pages.workflow.form.control.noFields'));
     return;
   }
   controlSourceKey.value =
@@ -538,7 +565,7 @@ function commitControl() {
   if (interactionDisabled.value) return;
   const source = controlSource.value;
   if (!source || !controlSchema.value) {
-    controlError.value = '源字段已不存在，请重新打开编辑器';
+    controlError.value = t('pages.workflow.form.control.sourceMissing');
     return;
   }
   if (controlEntries.value.length === 0) {
@@ -551,7 +578,7 @@ function commitControl() {
   }
   applySchema(controlSchema.value);
   controlOpen.value = false;
-  message.success('字段联动已应用，保存后生效');
+  message.success(t('pages.workflow.form.control.applied'));
 }
 
 function applyControl() {
@@ -560,21 +587,21 @@ function applyControl() {
     (item) => item.value === controlTarget.value,
   );
   if (!source || !target) {
-    controlError.value = '请选择同层存在的目标字段';
+    controlError.value = t('pages.workflow.form.control.targetRequired');
     return;
   }
   if (source.field === target.value) {
-    controlError.value = '联动目标不能是源字段自身';
+    controlError.value = t('pages.workflow.form.control.selfTarget');
     return;
   }
   const parsed = parseControlValue();
   if (!parsed.ok) {
     controlError.value =
       controlValueType.value === 'json'
-        ? '请输入合法 JSON；in/notIn 的值必须是数组'
+        ? t('pages.workflow.form.control.jsonInvalid')
         : controlValueType.value === 'boolean'
-          ? '布尔值请输入 true 或 false'
-          : '请输入合法数字';
+          ? t('pages.workflow.form.control.booleanInvalid')
+          : t('pages.workflow.form.control.numberInvalid');
     return;
   }
   const entry: Record<string, unknown> = {
@@ -616,17 +643,18 @@ function removeControl(index: number) {
 
 function controlEntryText(entry: any) {
   if (!entry || typeof entry !== 'object') {
-    return '无效联动';
+    return t('pages.workflow.form.control.invalidEntry');
   }
   const targets = Array.isArray(entry.rule)
-    ? entry.rule.join('、')
-    : '未选择目标';
+    ? entry.rule.join(t('pages.workflow.form.control.separator'))
+    : t('pages.workflow.form.control.noTarget');
   const condition = entry.condition ?? '==';
   const value =
     condition === 'empty' || condition === 'notEmpty'
       ? condition
       : `${condition} ${JSON.stringify(entry.value)}`;
-  return `${targets} · ${entry.method ?? 'disabled'} · ${value}`;
+  const method = entry.method ?? 'disabled';
+  return `${targets} · ${t(controlMethodLabels[method] ?? method)} · ${value}`;
 }
 
 /* ---------------- AI 生成 ---------------- */
@@ -647,11 +675,11 @@ async function generateByAi() {
   if (interactionDisabled.value) return;
   const prompt = aiPrompt.value.trim();
   if (prompt.length < 5) {
-    message.warning('请至少输入 5 个字符的表单需求描述');
+    message.warning(t('pages.workflow.form.ai.promptMin'));
     return;
   }
   if (prompt.length > 2000) {
-    message.warning('表单需求描述不能超过 2000 个字符');
+    message.warning(t('pages.workflow.form.ai.promptMax'));
     return;
   }
   aiLoading.value = true;
@@ -668,14 +696,14 @@ async function generateByAi() {
       },
     );
     if (!result.success || !result.schema) {
-      message.error(result.message || 'AI 未返回可用的表单结构');
+      message.error(result.message || t('pages.workflow.form.ai.noSchema'));
       return;
     }
     let parsed: FormRuleSchema;
     try {
       parsed = JSON.parse(result.schema);
     } catch {
-      message.error('AI 返回的内容不是合法 JSON，请调整描述后重试');
+      message.error(t('pages.workflow.form.ai.invalidJson'));
       return;
     }
     aiOpen.value = false;
@@ -683,12 +711,16 @@ async function generateByAi() {
     jsonOpen.value = true;
     message.success(
       result.modelKey
-        ? `已生成（模型 ${result.modelKey}），请检查后应用`
-        : '已生成，请检查后应用',
+        ? t('pages.workflow.form.ai.generatedWithModel', {
+            model: result.modelKey,
+          })
+        : t('pages.workflow.form.ai.generated'),
     );
   } catch (error) {
     message.error(
-      error instanceof Error ? error.message : 'AI 生成失败，请稍后重试',
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.form.ai.failed'),
     );
   } finally {
     aiLoading.value = false;
@@ -701,15 +733,17 @@ async function generateByAi() {
     <div class="designer-toolbar">
       <Space>
         <Button v-if="!interactionDisabled" @click="openJson">
-          JSON 模式
+          {{ $t('pages.workflow.form.json.mode') }}
         </Button>
         <Button v-if="!interactionDisabled" @click="openFormula">
-          字段公式
+          {{ $t('pages.workflow.form.formula.tab') }}
         </Button>
         <Button v-if="!interactionDisabled" @click="openControl">
-          字段联动
+          {{ $t('pages.workflow.form.control.tab') }}
         </Button>
-        <Button v-if="!interactionDisabled" @click="openAi"> AI 生成 </Button>
+        <Button v-if="!interactionDisabled" @click="openAi">
+          {{ $t('pages.workflow.form.ai.button') }}
+        </Button>
       </Space>
     </div>
 
@@ -725,9 +759,9 @@ async function generateByAi() {
 
     <Modal
       v-model:open="jsonOpen"
-      title="表单规则 JSON"
+      :title="$t('pages.workflow.form.json.modalTitle')"
       width="820px"
-      ok-text="应用到设计器"
+      :ok-text="$t('pages.workflow.form.json.apply')"
       @ok="applyJson"
     >
       <div class="h-[520px] w-full">
@@ -743,15 +777,15 @@ async function generateByAi() {
 
     <Modal
       v-model:open="formulaOpen"
-      title="字段公式"
+      :title="$t('pages.workflow.form.formula.tab')"
       width="620px"
-      ok-text="应用公式"
+      :ok-text="$t('pages.workflow.form.formula.apply')"
       @ok="applyFormula"
     >
       <div class="flex flex-col gap-3">
         <div>
           <div class="text-muted-foreground mb-1 text-xs">
-            目标字段（公式结果在发起/办理时由服务端重算并写回）
+            {{ $t('pages.workflow.form.formula.target') }}
           </div>
           <Select
             v-model:value="formulaTarget"
@@ -764,19 +798,18 @@ async function generateByAi() {
         </div>
         <div>
           <div class="text-muted-foreground mb-1 text-xs">
-            表达式：支持 + - * / %、括号与 round/abs/min/max/sum/dateDiff/concat
-            等函数；字段名直接引用。示例：round(price * quantity, 2)
+            {{ $t('pages.workflow.form.formula.exprHint') }}
           </div>
           <TextArea
             v-model:value="formulaExpr"
             :rows="4"
             :maxlength="512"
-            placeholder="例如：round(price * quantity, 2)"
+            :placeholder="$t('pages.workflow.form.formula.exprPlaceholder')"
           />
         </div>
         <div class="flex items-center gap-2">
           <Switch v-model:checked="formulaStrict" size="small" />
-          <span>严格模式：提交值与服务端重算值不一致时拒绝</span>
+          <span>{{ $t('pages.workflow.form.formula.strict') }}</span>
         </div>
         <Alert
           v-if="formulaError"
@@ -785,25 +818,26 @@ async function generateByAi() {
           :message="formulaError"
         />
         <div class="text-muted-foreground text-xs">
-          清空表达式并应用可移除该字段公式；公式只引用同层字段，不支持 Bean
-          调用与循环引用。
+          {{ $t('pages.workflow.form.formula.hint') }}
         </div>
       </div>
     </Modal>
 
     <Modal
       v-model:open="controlOpen"
-      title="字段联动"
+      :title="$t('pages.workflow.form.control.tab')"
       width="760px"
-      ok-text="应用联动"
+      :ok-text="$t('pages.workflow.form.control.apply')"
       @ok="applyControl"
     >
       <div class="flex flex-col gap-3">
         <div class="text-muted-foreground text-xs">
-          选择源字段后配置同层目标字段；子表字段仅在所属子表内联动，布局容器内的字段视为同层。
+          {{ $t('pages.workflow.form.control.hint') }}
         </div>
         <div>
-          <div class="mb-1 text-sm font-medium">源字段</div>
+          <div class="mb-1 text-sm font-medium">
+            {{ $t('pages.workflow.form.control.sourceField') }}
+          </div>
           <Select
             v-model:value="controlSourceKey"
             class="w-full"
@@ -815,14 +849,18 @@ async function generateByAi() {
         </div>
         <div>
           <div class="mb-1 flex items-center justify-between">
-            <span class="text-sm font-medium">现有联动</span>
-            <Button size="small" @click="resetControlEditor">新增联动</Button>
+            <span class="text-sm font-medium">
+              {{ $t('pages.workflow.form.control.existing') }}
+            </span>
+            <Button size="small" @click="resetControlEditor">
+              {{ $t('pages.workflow.form.control.add') }}
+            </Button>
           </div>
           <div
             v-if="controlEntries.length === 0"
             class="text-muted-foreground rounded border border-dashed p-3 text-sm"
           >
-            当前源字段暂无联动规则
+            {{ $t('pages.workflow.form.control.empty') }}
           </div>
           <div
             v-for="(entry, index) in controlEntries"
@@ -833,27 +871,33 @@ async function generateByAi() {
               {{ controlEntryText(entry) }}
             </span>
             <Space>
-              <Button size="small" @click="editControl(index)">编辑</Button>
+              <Button size="small" @click="editControl(index)">
+                {{ $t('pages.common.edit') }}
+              </Button>
               <Button size="small" danger @click="removeControl(index)">
-                删除
+                {{ $t('pages.common.delete') }}
               </Button>
             </Space>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <div class="mb-1 text-sm font-medium">同层目标字段</div>
+            <div class="mb-1 text-sm font-medium">
+              {{ $t('pages.workflow.form.control.targetField') }}
+            </div>
             <Select
               v-model:value="controlTarget"
               class="w-full"
               show-search
               option-filter-prop="label"
               :options="controlTargetOptions"
-              placeholder="请选择目标字段"
+              :placeholder="$t('pages.workflow.form.control.targetPlaceholder')"
             />
           </div>
           <div>
-            <div class="mb-1 text-sm font-medium">联动方法</div>
+            <div class="mb-1 text-sm font-medium">
+              {{ $t('pages.workflow.form.control.method') }}
+            </div>
             <Select
               v-model:value="controlMethod"
               class="w-full"
@@ -861,7 +905,9 @@ async function generateByAi() {
             />
           </div>
           <div>
-            <div class="mb-1 text-sm font-medium">触发条件</div>
+            <div class="mb-1 text-sm font-medium">
+              {{ $t('pages.workflow.form.control.condition') }}
+            </div>
             <Select
               v-model:value="controlCondition"
               class="w-full"
@@ -870,7 +916,9 @@ async function generateByAi() {
             />
           </div>
           <div v-if="controlNeedsValue">
-            <div class="mb-1 text-sm font-medium">比较值类型</div>
+            <div class="mb-1 text-sm font-medium">
+              {{ $t('pages.workflow.form.control.valueType') }}
+            </div>
             <Select
               v-model:value="controlValueType"
               class="w-full"
@@ -880,19 +928,23 @@ async function generateByAi() {
           </div>
         </div>
         <div v-if="controlNeedsValue">
-          <div class="mb-1 text-sm font-medium">比较值</div>
+          <div class="mb-1 text-sm font-medium">
+            {{ $t('pages.workflow.form.control.value') }}
+          </div>
           <Input
             v-if="controlValueType !== 'json'"
             v-model:value="controlValue"
             :placeholder="
-              controlValueType === 'boolean' ? 'true 或 false' : '输入比较值'
+              controlValueType === 'boolean'
+                ? $t('pages.workflow.form.control.booleanPlaceholder')
+                : $t('pages.workflow.form.control.valuePlaceholder')
             "
           />
           <TextArea
             v-else
             v-model:value="controlValue"
             :rows="3"
-            placeholder='JSON 值；in/notIn 示例：["A","B"]'
+            :placeholder="$t('pages.workflow.form.control.jsonPlaceholder')"
           />
         </div>
         <Alert
@@ -906,22 +958,21 @@ async function generateByAi() {
 
     <Modal
       v-model:open="aiOpen"
-      title="AI 生成表单结构"
+      :title="$t('pages.workflow.form.ai.modalTitle')"
       width="640px"
-      ok-text="生成"
+      :ok-text="$t('pages.common.generate')"
       :confirm-loading="aiLoading"
       @ok="generateByAi"
     >
       <div class="text-muted-foreground mb-2 text-xs">
-        描述业务表单的字段与校验，生成结果会先放入 JSON
-        审查弹窗，确认后再应用到设计器； 当前画布内容会作为增量调整基线。
+        {{ $t('pages.workflow.form.ai.hint') }}
       </div>
       <TextArea
         v-model:value="aiPrompt"
         :rows="8"
         :maxlength="2000"
         show-count
-        placeholder="例如：请假申请单，包含申请人、部门、请假类型（事假/病假/年假）、开始时间、结束时间、请假天数、请假事由；天数必填且大于 0"
+        :placeholder="$t('pages.workflow.form.ai.promptPlaceholder')"
       />
     </Modal>
   </div>

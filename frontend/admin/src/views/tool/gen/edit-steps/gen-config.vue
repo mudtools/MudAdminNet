@@ -8,6 +8,7 @@ import { inject, onMounted, reactive, useTemplateRef } from 'vue';
 
 import { dictOptionSelectList } from '@/api/system/dict/dict-type';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { useI18n } from '@mud/ui/locales';
 import { VxeGrid } from 'vxe-table';
 
 import { validRules, vxeTableColumns } from './gen-data';
@@ -17,8 +18,12 @@ import { validRules, vxeTableColumns } from './gen-data';
  */
 const genInfoData = inject('genInfoData') as Ref<GenInfo['info']>;
 
+const { t } = useI18n() as unknown as {
+  t: (key: string) => string;
+};
+
 const dictOptions = reactive<{ label: string; value: string }[]>([
-  { label: '未设置', value: '' },
+  { label: t('pages.tool.gen.notSet'), value: '' },
 ]);
 
 /**

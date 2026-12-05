@@ -1,0 +1,48 @@
+{
+  "title": "消息中心",
+  "description": "查看最近 30 天的公告、系统通知与工作流消息",
+  "listAriaLabel": "消息列表",
+  "unreadBadge": "未读消息",
+  "selectAll": "全选本页未读",
+  "batchRead": "批量已读",
+  "batchReadWithCount": "批量已读（{count}）",
+  "categories": {
+    "notice": "公告",
+    "system": "系统通知",
+    "workflow": "工作流消息",
+    "unknown": "未分类"
+  },
+  "emptyByCategory": "暂无{category}",
+  "errors": {
+    "load": "消息加载失败，请稍后重试。",
+    "markRead": "标记已读失败，请稍后重试。",
+    "batchMarkRead": "批量标记已读失败，请稍后重试。",
+    "openLink": "相关页面打开失败，请稍后重试。"
+  },
+  "item": {
+    "titleFallback": "无标题消息",
+    "summaryFallback": "暂无摘要",
+    "viewDetail": "查看详情",
+    "markRead": "标记已读"
+  },
+  "status": {
+    "read": "已读",
+    "unread": "未读"
+  },
+  "detail": {
+    "titleFallback": "消息详情",
+    "infoTitle": "消息信息",
+    "contentTitle": "消息内容",
+    "contentFallback": "暂无详细内容",
+    "close": "关闭",
+    "openLink": "打开相关页面",
+    "labels": {
+      "category": "分类",
+      "source": "来源",
+      "type": "类型",
+      "createTime": "发送时间",
+      "readAt": "阅读时间"
+    }
+  },
+  "linkUnavailable": "消息不存在、已失效或无权访问"
+}

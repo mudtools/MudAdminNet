@@ -17,6 +17,7 @@ import {
 import { $t } from '@/locales';
 import { addFullName, getPopupContainer, listToTree } from '@/utils';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Col,
   Divider,
@@ -31,6 +32,10 @@ import {
  * 从父组件注入
  */
 const genInfoData = inject('genInfoData') as Ref<GenInfo['info']>;
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 type SelectOptions = NonNullable<SelectProps['options']>;
 
@@ -88,8 +93,11 @@ const formRules = ref<AntdFormRules<FormData>>({
   businessName: [{ required: true, message: $t('ui.formRules.required') }],
   className: [{ required: true, message: $t('ui.formRules.required') }],
   frontendType: [
-    { message: '请选择前端模板', required: true },
-    { message: '仅支持字母、数字、下划线和中划线', pattern: /^[\w-]+$/ },
+    { message: t('pages.tool.gen.frontendTypeRequired'), required: true },
+    {
+      message: t('pages.tool.gen.frontendTypePattern'),
+      pattern: /^[\w-]+$/,
+    },
   ],
   functionAuthor: [{ required: true, message: $t('ui.formRules.required') }],
   functionName: [{ required: true, message: $t('ui.formRules.required') }],
@@ -116,8 +124,8 @@ const formRules = ref<AntdFormRules<FormData>>({
 });
 
 const tplCategoryOptions = [
-  { label: '单表(增删改查)', value: 'crud' },
-  { label: '树表(增删改查)', value: 'tree' },
+  { label: t('pages.tool.gen.tplCategoryCrud'), value: 'crud' },
+  { label: t('pages.tool.gen.tplCategoryTree'), value: 'tree' },
 ];
 
 const frontendTypeOptions = [
@@ -127,8 +135,8 @@ const frontendTypeOptions = [
 ];
 
 const popupComponentOptions = [
-  { label: 'Modal弹窗', value: 'modal' },
-  { label: 'Drawer抽屉', value: 'drawer' },
+  { label: t('pages.tool.gen.popupComponentModal'), value: 'modal' },
+  { label: t('pages.tool.gen.popupComponentDrawer'), value: 'drawer' },
 ];
 
 /**
@@ -226,41 +234,45 @@ defineExpose({
   <Row justify="center">
     <Col v-bind="{ xs: 24, sm: 24, md: 20, lg: 16, xl: 16 }">
       <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-        <Divider title-placement="left">基本信息</Divider>
+        <Divider title-placement="left">
+          {{ $t('pages.tool.gen.basicInfo') }}
+        </Divider>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <FormItem
-            label="表名称"
+            :label="$t('pages.tool.gen.tableName')"
             name="tableName"
             :rules="formRules.tableName"
           >
             <Input class="w-full" v-model:value="formData.tableName" />
           </FormItem>
           <FormItem
-            label="表描述"
+            :label="$t('pages.tool.gen.tableComment')"
             name="tableComment"
             :rules="formRules.tableComment"
           >
             <Input class="w-full" v-model:value="formData.tableComment" />
           </FormItem>
           <FormItem
-            label="实体类名称"
+            :label="$t('pages.tool.gen.classNameLabel')"
             name="className"
             :rules="formRules.className"
           >
             <Input class="w-full" v-model:value="formData.className" />
           </FormItem>
           <FormItem
-            label="作者"
+            :label="$t('pages.tool.gen.author')"
             name="functionAuthor"
             :rules="formRules.functionAuthor"
           >
             <Input class="w-full" v-model:value="formData.functionAuthor" />
           </FormItem>
         </div>
-        <Divider title-placement="left">生成信息</Divider>
+        <Divider title-placement="left">
+          {{ $t('pages.tool.gen.genInfo') }}
+        </Divider>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <FormItem
-            label="模板类型"
+            :label="$t('pages.tool.gen.tplCategory')"
             name="tplCategory"
             :rules="formRules.tplCategory"
           >
@@ -274,10 +286,10 @@ defineExpose({
           </FormItem>
           <FormItem
             v-if="formData.tplCategory === 'tree'"
-            label="树编码字段"
+            :label="$t('pages.tool.gen.treeCode')"
             name="treeCode"
             :rules="formRules.treeCode"
-            extra="树节点显示的编码字段名， 如: dept_id (相当于id)"
+            :extra="$t('pages.tool.gen.treeCodeExtra')"
           >
             <Select
               class="w-full"
@@ -288,10 +300,10 @@ defineExpose({
           </FormItem>
           <FormItem
             v-if="formData.tplCategory === 'tree'"
-            label="树父编码字段"
+            :label="$t('pages.tool.gen.treeParentCode')"
             name="treeParentCode"
             :rules="formRules.treeParentCode"
-            extra="树节点显示的父编码字段名，如: parent_Id (相当于parentId)"
+            :extra="$t('pages.tool.gen.treeParentCodeExtra')"
           >
             <Select
               class="w-full"
@@ -302,10 +314,10 @@ defineExpose({
           </FormItem>
           <FormItem
             v-if="formData.tplCategory === 'tree'"
-            label="树名称字段"
+            :label="$t('pages.tool.gen.treeName')"
             name="treeName"
             :rules="formRules.treeName"
-            extra="树节点的显示名称字段名，如: dept_name (相当于label)"
+            :extra="$t('pages.tool.gen.treeNameExtra')"
           >
             <Select
               class="w-full"
@@ -315,35 +327,38 @@ defineExpose({
             />
           </FormItem>
           <FormItem
-            label="生成包路径"
+            :label="$t('pages.tool.gen.packageName')"
             name="packageName"
             :rules="formRules.packageName"
-            extra="生成在哪个命名空间下, 例如 MudAdmin.Application.System"
+            :extra="$t('pages.tool.gen.packageNameExtra')"
           >
             <Input class="w-full" v-model:value="formData.packageName" />
           </FormItem>
           <FormItem
-            label="生成模块名"
+            :label="$t('pages.tool.gen.moduleName')"
             name="moduleName"
             :rules="formRules.moduleName"
           >
             <Input class="w-full" v-model:value="formData.moduleName" />
           </FormItem>
           <FormItem
-            label="生成业务名"
+            :label="$t('pages.tool.gen.businessName')"
             name="businessName"
             :rules="formRules.businessName"
           >
             <Input class="w-full" v-model:value="formData.businessName" />
           </FormItem>
           <FormItem
-            label="生成功能名"
+            :label="$t('pages.tool.gen.functionName')"
             name="functionName"
             :rules="formRules.functionName"
           >
             <Input class="w-full" v-model:value="formData.functionName" />
           </FormItem>
-          <FormItem label="上级菜单" name="parentMenuId">
+          <FormItem
+            :label="$t('pages.tool.gen.parentMenu')"
+            name="parentMenuId"
+          >
             <TreeSelect
               class="w-full"
               :allow-clear="false"
@@ -357,7 +372,7 @@ defineExpose({
             />
           </FormItem>
           <FormItem
-            label="前端模板"
+            :label="$t('pages.tool.gen.frontendType')"
             name="frontendType"
             :rules="formRules.frontendType"
           >
@@ -368,7 +383,10 @@ defineExpose({
               v-model:value="formData.frontendType"
             />
           </FormItem>
-          <FormItem label="弹窗组件类型" name="popupComponent">
+          <FormItem
+            :label="$t('pages.tool.gen.popupComponent')"
+            name="popupComponent"
+          >
             <RadioGroup
               button-style="solid"
               option-type="button"
@@ -379,20 +397,27 @@ defineExpose({
         </div>
 
         <Divider title-placement="left"
-          >增强选项-<span class="text-red-500"
-            >（暂未实现，需要请自行实现）</span
+          >{{ $t('pages.tool.gen.enhancedOptions') }}-<span
+            class="text-red-500"
+            >{{ $t('pages.tool.gen.enhancedOptionsTip') }}</span
           ></Divider
         >
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <FormItem label="导出能力" name="enableExport">
+          <FormItem
+            :label="$t('pages.tool.gen.enableExport')"
+            name="enableExport"
+          >
             <Switch class="w-fit" v-model:checked="formData.enableExport" />
           </FormItem>
-          <FormItem label="状态切换" name="enableStatus">
+          <FormItem
+            :label="$t('pages.tool.gen.enableStatus')"
+            name="enableStatus"
+          >
             <Switch class="w-fit" v-model:checked="formData.enableStatus" />
           </FormItem>
           <FormItem
             v-if="formData.enableStatus"
-            label="状态字段"
+            :label="$t('pages.tool.gen.statusField')"
             name="statusField"
             :rules="formRules.statusField"
           >
@@ -406,12 +431,15 @@ defineExpose({
               v-model:value="formData.statusField"
             />
           </FormItem>
-          <FormItem label="组合唯一校验" name="enableUnique">
+          <FormItem
+            :label="$t('pages.tool.gen.enableUnique')"
+            name="enableUnique"
+          >
             <Switch class="w-fit" v-model:checked="formData.enableUnique" />
           </FormItem>
           <FormItem
             v-if="formData.enableUnique"
-            label="唯一字段"
+            :label="$t('pages.tool.gen.uniqueFields')"
             name="uniqueFields"
             :rules="formRules.uniqueFields"
           >
@@ -426,12 +454,12 @@ defineExpose({
               v-model:value="formData.uniqueFields"
             />
           </FormItem>
-          <FormItem label="排序调整" name="enableSort">
+          <FormItem :label="$t('pages.tool.gen.enableSort')" name="enableSort">
             <Switch class="w-fit" v-model:checked="formData.enableSort" />
           </FormItem>
           <FormItem
             v-if="formData.enableSort"
-            label="排序字段"
+            :label="$t('pages.tool.gen.sortField')"
             name="sortField"
             :rules="formRules.sortField"
           >
@@ -447,18 +475,18 @@ defineExpose({
           </FormItem>
           <FormItem
             v-if="formData.tplCategory === 'tree'"
-            label="根节点值"
+            :label="$t('pages.tool.gen.treeRootValue')"
             name="treeRootValue"
             :rules="formRules.treeRootValue"
-            extra="默认是 0，用于根节点 parentId 的默认值"
+            :extra="$t('pages.tool.gen.treeRootValueExtra')"
           >
             <Input class="w-full" v-model:value="formData.treeRootValue" />
           </FormItem>
           <FormItem
             v-if="formData.tplCategory === 'tree'"
-            label="祖级字段"
+            :label="$t('pages.tool.gen.treeAncestorsField')"
             name="treeAncestorsField"
-            extra="选择 ancestors 一类字段后，生成器会自动维护祖级链"
+            :extra="$t('pages.tool.gen.treeAncestorsFieldExtra')"
           >
             <Select
               allow-clear
@@ -472,9 +500,9 @@ defineExpose({
           </FormItem>
           <FormItem
             v-if="formData.tplCategory === 'tree'"
-            label="树排序字段"
+            :label="$t('pages.tool.gen.treeOrderField')"
             name="treeOrderField"
-            extra="树列表默认按祖级、父节点、树排序字段、主键升序排列"
+            :extra="$t('pages.tool.gen.treeOrderFieldExtra')"
           >
             <Select
               allow-clear
@@ -486,7 +514,11 @@ defineExpose({
               v-model:value="formData.treeOrderField"
             />
           </FormItem>
-          <FormItem label="备注" name="remark" class="md:col-span-2">
+          <FormItem
+            :label="$t('pages.tool.gen.remark')"
+            name="remark"
+            class="md:col-span-2"
+          >
             <Textarea
               :rows="4"
               class="w-full"

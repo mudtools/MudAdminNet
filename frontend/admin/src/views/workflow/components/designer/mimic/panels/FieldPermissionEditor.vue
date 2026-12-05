@@ -6,6 +6,7 @@ import type {
 
 import { computed } from 'vue';
 
+import { useI18n } from '@mud/ui/locales';
 import { Button, Select } from 'antdv-next';
 
 defineOptions({ name: 'FieldPermissionEditor' });
@@ -25,12 +26,35 @@ const emit = defineEmits<{
   'update:modelValue': [rows: FieldPermissionRow[]];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const defaultModes = [
-  { label: '可编辑', value: 'editable' },
-  { label: '只读', value: 'readonly' },
-  { label: '必填', value: 'required' },
-  { label: '隐藏', value: 'hidden' },
+  {
+    labelKey: 'pages.workflow.mimic.fieldPermission.modeEditable',
+    value: 'editable',
+  },
+  {
+    labelKey: 'pages.workflow.mimic.fieldPermission.modeReadonly',
+    value: 'readonly',
+  },
+  {
+    labelKey: 'pages.workflow.mimic.fieldPermission.modeRequired',
+    value: 'required',
+  },
+  {
+    labelKey: 'pages.workflow.mimic.fieldPermission.modeHidden',
+    value: 'hidden',
+  },
 ];
+
+const modeOptions = computed(() =>
+  defaultModes.map((mode) => ({
+    label: t(mode.labelKey),
+    value: mode.value,
+  })),
+);
 
 const fieldOptions = computed(() =>
   props.fieldDescriptors
@@ -77,14 +101,14 @@ function changeField(index: number, value: unknown) {
   <div class="flex flex-col gap-2">
     <div class="flex items-center justify-between">
       <span class="text-muted-foreground text-xs">
-        字段级表单权限（保存时校验字段路径必须存在于绑定表单，悬空键会被拒绝）
+        {{ $t('pages.workflow.mimic.fieldPermission.hint') }}
       </span>
       <Button v-if="!disabled" size="small" type="link" @click="addRow">
-        添加字段
+        {{ $t('pages.workflow.mimic.fieldPermission.addField') }}
       </Button>
     </div>
     <span v-if="modelValue.length === 0" class="text-muted-foreground text-xs">
-      未配置时全部字段可编辑
+      {{ $t('pages.workflow.mimic.fieldPermission.emptyHint') }}
     </span>
     <div
       v-for="(row, index) in modelValue"
@@ -97,7 +121,9 @@ function changeField(index: number, value: unknown) {
         show-search
         allow-clear
         class="flex-1"
-        placeholder="请选择字段"
+        :placeholder="
+          $t('pages.workflow.mimic.fieldPermission.fieldPlaceholder')
+        "
         :disabled="disabled"
         :options="fieldOptions"
         @update:value="(value: any) => changeField(index, value)"
@@ -107,7 +133,7 @@ function changeField(index: number, value: unknown) {
         size="small"
         class="w-24"
         :disabled="disabled"
-        :options="defaultModes"
+        :options="modeOptions"
         @update:value="(value: any) => updateRow(index, { mode: value })"
       />
       <Button
@@ -117,7 +143,7 @@ function changeField(index: number, value: unknown) {
         danger
         @click="removeRow(index)"
       >
-        删除
+        {{ $t('pages.common.delete') }}
       </Button>
     </div>
   </div>

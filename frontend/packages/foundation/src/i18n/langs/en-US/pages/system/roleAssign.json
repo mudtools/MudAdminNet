@@ -1,0 +1,11 @@
+{
+  "selectRole": "Select Role",
+  "selectUser": "Select User",
+  "authorizeUsers": "Authorize Users",
+  "listTitle": "Authorized Users of [{role}]",
+  "cancelAuth": "Cancel Authorization",
+  "cancelAuthConfirm": "Cancel authorization for user [{name}]?",
+  "cancelAuthSelected": "Cancel the {count} selected authorizations?",
+  "userAccount": "Username",
+  "userInfo": "User Info"
+}

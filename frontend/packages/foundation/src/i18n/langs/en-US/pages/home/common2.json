@@ -1,0 +1,45 @@
+{
+  "ai": {
+    "dialog": {
+      "title": "AI Chat",
+      "description": "Search policies, processes and knowledge base materials, or ask an agent directly"
+    },
+    "knowledge": {
+      "title": "AI Knowledge Base",
+      "description": "Browse authorized knowledge bases and documents, and ask questions about the current knowledge base"
+    },
+    "downloadFallback": "Knowledge Document"
+  },
+  "entry": {
+    "missingTicket": "The entry ticket is missing. Please enter again from the admin console.",
+    "invalidTicket": "The entry ticket is invalid or expired, or this account cannot access the business workspace.",
+    "entering": "Entering the business workspace",
+    "failedTitle": "Unable to Enter the Business Workspace",
+    "backToLogin": "Back to Sign In"
+  },
+  "workflow": {
+    "leave": {
+      "title": "Leave Request",
+      "description": "Fill in the leave details and submit, then complete the applicant node"
+    },
+    "task": {
+      "defaultTitle": "Tasks",
+      "waitingTitle": "To-do Tasks",
+      "waitingDescription": "Handle approval tasks assigned to you, in order of submission time",
+      "finishedTitle": "Completed Tasks",
+      "finishedDescription": "View approval records you have completed and your comments",
+      "copyTitle": "My CC",
+      "copyDescription": "View approvals copied to you and follow the process progress at any time",
+      "myTitle": "My Requests",
+      "myDescription": "Track the approval progress and current node of processes you started",
+      "openBusinessFormFailed": "The business form page does not exist or failed to open. Please contact your administrator."
+    },
+    "field": {
+      "nodeName": "Current Node",
+      "nodeNamePlaceholder": "Enter node name",
+      "flowCode": "Process Code",
+      "flowCodePlaceholder": "Enter process code",
+      "submitTime": "Submitted At"
+    }
+  }
+}

@@ -65,54 +65,54 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         var menus = new List<MenuSeed>
         {
             // 一级菜单
-            new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline"),
+            new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root"),
             // 个人作业树归业务域：管理端不再出现，业务端与 APP 复用
             new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved",
-                Domain: MenuSeed.BizDomain, Mobile: true),
+                Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.root"),
 
             // 工作流分组目录（隐藏页保持挂在工作流根下，URL 不变）
-            new(WorkflowProcessDirId, WorkflowDirId, "流程管理", 1, "M", "process", null, null, "material-symbols:account-tree-outline"),
-            new(WorkflowFormCenterDirId, WorkflowDirId, "表单中心", 2, "M", "formCenter", null, null, "fluent:form-24-regular"),
-            new(WorkflowMonitorDirId, WorkflowDirId, "运行监控", 3, "M", "runtime", null, null, "icon-park-outline:monitor"),
-            new(WorkflowPlatformDirId, WorkflowDirId, "平台能力", 4, "M", "platform", null, null, "material-symbols:extension-outline"),
-            new(1761400000000011700L, WorkflowDirId, "流程设计", 90, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
-            new(1761400000000011671L, WorkflowDirId, "表单设计", 91, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
-            new(1761400000000011684L, WorkflowDirId, "表单详情", 92, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
+            new(WorkflowProcessDirId, WorkflowDirId, "流程管理", 1, "M", "process", null, null, "material-symbols:account-tree-outline", I18nKey: "menu.workflow.process.root"),
+            new(WorkflowFormCenterDirId, WorkflowDirId, "表单中心", 2, "M", "formCenter", null, null, "fluent:form-24-regular", I18nKey: "menu.workflow.formCenter.root"),
+            new(WorkflowMonitorDirId, WorkflowDirId, "运行监控", 3, "M", "runtime", null, null, "icon-park-outline:monitor", I18nKey: "menu.workflow.runtime.root"),
+            new(WorkflowPlatformDirId, WorkflowDirId, "平台能力", 4, "M", "platform", null, null, "material-symbols:extension-outline", I18nKey: "menu.workflow.platform.root"),
+            new(1761400000000011700L, WorkflowDirId, "流程设计", 90, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true, I18nKey: "menu.workflow.design"),
+            new(1761400000000011671L, WorkflowDirId, "表单设计", 91, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true, I18nKey: "menu.workflow.formDesign"),
+            new(1761400000000011684L, WorkflowDirId, "表单详情", 92, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true, I18nKey: "menu.workflow.formDetail"),
 
             // 流程管理
-            new(1761400000000011620L, WorkflowProcessDirId, "流程定义", 1, "C", "definition", "workflow/processDefinition/index", "workflow:definition:list", "fluent-mdl2:build-definition"),
-            new(1761400000000011622L, WorkflowProcessDirId, "流程分类", 2, "C", "category", "workflow/category/index", "workflow:category:list", "tabler:category-plus"),
+            new(1761400000000011620L, WorkflowProcessDirId, "流程定义", 1, "C", "definition", "workflow/processDefinition/index", "workflow:definition:list", "fluent-mdl2:build-definition", I18nKey: "menu.workflow.process.definition"),
+            new(1761400000000011622L, WorkflowProcessDirId, "流程分类", 2, "C", "category", "workflow/category/index", "workflow:category:list", "tabler:category-plus", I18nKey: "menu.workflow.process.category"),
 
             // 表单中心
-            new(1761400000000011670L, WorkflowFormCenterDirId, "表单库", 1, "C", "library", "workflow/form/index", "workflow:form:list", "fluent:form-24-regular"),
-            new(1761400000000011685L, WorkflowFormCenterDirId, "表单数据", 2, "C", "data", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular"),
+            new(1761400000000011670L, WorkflowFormCenterDirId, "表单库", 1, "C", "library", "workflow/form/index", "workflow:form:list", "fluent:form-24-regular", I18nKey: "menu.workflow.formCenter.library"),
+            new(1761400000000011685L, WorkflowFormCenterDirId, "表单数据", 2, "C", "data", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular", I18nKey: "menu.workflow.formCenter.data"),
 
             // 运行监控
-            new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "instance", "workflow/processInstance/index", "workflow:instance:list", "ri:instance-line"),
+            new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "instance", "workflow/processInstance/index", "workflow:instance:list", "ri:instance-line", I18nKey: "menu.workflow.runtime.instance"),
             // 范围隔离码：与个人待办 workflow:task:list 分离，避免普通员工翻看全公司审批
-            new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部任务", 2, "C", "allTask", "workflow/task/allTaskWaiting", "workflow:task:all", "ri:todo-line"),
+            new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部任务", 2, "C", "allTask", "workflow/task/allTaskWaiting", "workflow:task:all", "ri:todo-line", I18nKey: "menu.workflow.runtime.allTask"),
             // 事件等待运维页：补种子前控制器已声明 workflow:eventWait:*，普通角色无法被授予导致端点恒 403
-            new(1761400000000011661L, WorkflowMonitorDirId, "事件等待", 3, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer"),
-            new(1761400000000011840L, WorkflowMonitorDirId, "监控看板", 4, "C", "dashboard", "workflow/monitor/index", "workflow:monitor:overview", "mdi:chart-box-outline"),
+            new(1761400000000011661L, WorkflowMonitorDirId, "事件等待", 3, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer", I18nKey: "menu.workflow.runtime.eventWait"),
+            new(1761400000000011840L, WorkflowMonitorDirId, "监控看板", 4, "C", "dashboard", "workflow/monitor/index", "workflow:monitor:overview", "mdi:chart-box-outline", I18nKey: "menu.workflow.runtime.dashboard"),
 
             // 平台能力
-            new(1761400000000011810L, WorkflowPlatformDirId, "流程触发器", 1, "C", "trigger", "workflow/trigger/index", "workflow:trigger:list", "material-symbols:webhook"),
-            new(1761400000000011820L, WorkflowPlatformDirId, "流程连接器", 2, "C", "connector", "workflow/connector/index", "workflow:connector:list", "material-symbols:api"),
-            new(1761400000000011830L, WorkflowPlatformDirId, "打印模板", 3, "C", "print", "workflow/print/index", "workflow:print:list", "mdi:printer-outline"),
-            new(1761400000000011801L, WorkflowPlatformDirId, "流程表达式", 4, "C", "spel", "workflow/spel/index", "workflow:spel:list", "material-symbols:regular-expression-rounded"),
-            new(1761400000000011850L, WorkflowPlatformDirId, "委托代理", 5, "C", "delegate", "workflow/delegate/index", "workflow:delegate:list", "mdi:account-switch-outline"),
+            new(1761400000000011810L, WorkflowPlatformDirId, "流程触发器", 1, "C", "trigger", "workflow/trigger/index", "workflow:trigger:list", "material-symbols:webhook", I18nKey: "menu.workflow.platform.trigger"),
+            new(1761400000000011820L, WorkflowPlatformDirId, "流程连接器", 2, "C", "connector", "workflow/connector/index", "workflow:connector:list", "material-symbols:api", I18nKey: "menu.workflow.platform.connector"),
+            new(1761400000000011830L, WorkflowPlatformDirId, "打印模板", 3, "C", "print", "workflow/print/index", "workflow:print:list", "mdi:printer-outline", I18nKey: "menu.workflow.platform.print"),
+            new(1761400000000011801L, WorkflowPlatformDirId, "流程表达式", 4, "C", "spel", "workflow/spel/index", "workflow:spel:list", "material-symbols:regular-expression-rounded", I18nKey: "menu.workflow.platform.spel"),
+            new(1761400000000011850L, WorkflowPlatformDirId, "委托代理", 5, "C", "delegate", "workflow/delegate/index", "workflow:delegate:list", "mdi:account-switch-outline", I18nKey: "menu.workflow.platform.delegate"),
 
             // 我的任务（发起置顶）
             new(1761400000000011678L, TaskDirId, "发起流程", 1, "C", "start", "workflow/start/index", "workflow:task:start", "lucide:play-circle",
-                Domain: MenuSeed.BizDomain, Mobile: true),
+                Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.start"),
             new(1761400000000011629L, TaskDirId, "我发起的", 2, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch",
-                Domain: MenuSeed.BizDomain, Mobile: false),
+                Domain: MenuSeed.BizDomain, Mobile: false, I18nKey: "menu.task.myDocument"),
             new(1761400000000011619L, TaskDirId, "我的待办", 3, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "ri:todo-line",
-                Domain: MenuSeed.BizDomain, Mobile: true),
+                Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.todo"),
             new(1761400000000011632L, TaskDirId, "我的已办", 4, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "material-symbols:cloud-done-outline-rounded",
-                Domain: MenuSeed.BizDomain, Mobile: true),
+                Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.done"),
             new(1761400000000011633L, TaskDirId, "我的抄送", 5, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "mdi:cc-outline",
-                Domain: MenuSeed.BizDomain, Mobile: true)
+                Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.cc")
         };
 
         static MenuSeed Button(long id, long parentId, string name, string perms, int order, bool demo = false) =>

@@ -134,7 +134,11 @@ async function handleClosed() {
 <template>
   <BasicModal :title="title" class="min-h-[500px]">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="父级分类" name="parentId" :rules="formRules.parentId">
+      <FormItem
+        :label="$t('pages.workflow.category.parent')"
+        name="parentId"
+        :rules="formRules.parentId"
+      >
         <TreeSelect
           class="w-full"
           :field-names="{ label: 'categoryName', value: 'categoryId' }"
@@ -147,7 +151,7 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem
-        label="分类名称"
+        :label="$t('pages.workflow.category.name')"
         name="categoryName"
         :rules="formRules.categoryName"
       >
@@ -157,7 +161,7 @@ async function handleClosed() {
           v-model:value="formData.categoryName"
         />
       </FormItem>
-      <FormItem label="排序" name="orderNum">
+      <FormItem :label="$t('pages.common.order')" name="orderNum">
         <InputNumber class="w-full" v-model:value="formData.orderNum" />
       </FormItem>
     </Form>

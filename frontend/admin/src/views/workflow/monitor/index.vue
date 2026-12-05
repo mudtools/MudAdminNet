@@ -8,12 +8,17 @@ import { workflowMonitorOverview } from '@/api/workflow/monitor';
 import { Page } from '@/components';
 import { ReloadOutlined } from '@antdv-next/icons';
 import { brandTokens } from '@mud/styles/theme';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Card, Segmented, Spin } from 'antdv-next';
 import dayjs from 'dayjs';
 
 import BaseChart from './components/base-chart.vue';
 
 defineOptions({ name: 'WorkflowMonitor' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const loading = ref(false);
 const trendDays = ref(14);
@@ -24,44 +29,48 @@ const statCards = computed(() => {
   const data = overview.value;
   return [
     {
-      title: '进行中实例',
+      title: t('pages.workflow.monitor.activeInstances'),
       value: data ? String(data.activeInstances) : '-',
-      desc: data ? `近 30 天共 ${data.totalInstances} 个` : '近 30 天',
+      desc: data
+        ? t('pages.workflow.monitor.activeInstancesDesc', {
+            count: data.totalInstances,
+          })
+        : t('pages.workflow.monitor.last30'),
     },
     {
-      title: '已结束实例',
+      title: t('pages.workflow.monitor.finishedInstances'),
       value: data ? String(data.finishedInstances) : '-',
-      desc: '完成 / 作废 / 终止',
+      desc: t('pages.workflow.monitor.finishedInstancesDesc'),
     },
     {
-      title: '待办任务',
+      title: t('pages.workflow.monitor.pendingTasks'),
       value: data ? String(data.pendingTasks) : '-',
-      desc: '当前积压',
+      desc: t('pages.workflow.monitor.pendingTasksDesc'),
     },
     {
-      title: '到期事件等待',
+      title: t('pages.workflow.monitor.dueEventWaits'),
       value: data ? String(data.dueEventWaits) : '-',
-      desc: '需尽快处理',
+      desc: t('pages.workflow.monitor.dueEventWaitsDesc'),
     },
     {
-      title: '今日发起',
+      title: t('pages.workflow.monitor.todayStarted'),
       value: data ? String(data.todayStarted) : '-',
-      desc: '今日新增实例',
+      desc: t('pages.workflow.monitor.todayStartedDesc'),
     },
     {
-      title: '今日结束',
+      title: t('pages.workflow.monitor.todayFinished'),
       value: data ? String(data.todayFinished) : '-',
-      desc: '今日完成实例',
+      desc: t('pages.workflow.monitor.todayFinishedDesc'),
     },
     {
-      title: '平均耗时',
+      title: t('pages.workflow.monitor.avgDuration'),
       value: data ? formatDuration(data.avgDurationMinutes) : '-',
-      desc: '近 30 天已完成',
+      desc: t('pages.workflow.monitor.avgDurationDesc'),
     },
     {
-      title: '自动通过率',
+      title: t('pages.workflow.monitor.autoPassRate'),
       value: data ? `${(data.autoPassRate * 100).toFixed(1)}%` : '-',
-      desc: '近 30 天自动跳过占比',
+      desc: t('pages.workflow.monitor.autoPassRateDesc'),
     },
   ];
 });
@@ -72,7 +81,10 @@ const trendOption = computed<EChartsOption>(() => {
     color: [brandTokens.primary, brandTokens.success],
     grid: { top: 40, left: 10, right: 20, bottom: 10, containLabel: true },
     legend: {
-      data: ['发起数', '结束数'],
+      data: [
+        t('pages.workflow.monitor.started'),
+        t('pages.workflow.monitor.finished'),
+      ],
       top: 0,
       right: 0,
       icon: 'roundRect',
@@ -95,7 +107,7 @@ const trendOption = computed<EChartsOption>(() => {
     },
     series: [
       {
-        name: '发起数',
+        name: t('pages.workflow.monitor.started'),
         type: 'line',
         smooth: true,
         showSymbol: false,
@@ -104,7 +116,7 @@ const trendOption = computed<EChartsOption>(() => {
         areaStyle: { opacity: 0.12 },
       },
       {
-        name: '结束数',
+        name: t('pages.workflow.monitor.finished'),
         type: 'line',
         smooth: true,
         showSymbol: false,
@@ -133,7 +145,7 @@ const statusOption = computed<EChartsOption>(() => {
     },
     series: [
       {
-        name: '实例状态',
+        name: t('pages.workflow.monitor.instanceStatus'),
         type: 'pie',
         radius: ['45%', '70%'],
         center: ['38%', '50%'],
@@ -156,16 +168,22 @@ const hasStatus = computed(() =>
 
 function formatDuration(minutes: number) {
   if (!minutes || minutes <= 0) {
-    return '0 分钟';
+    return t('pages.workflow.monitor.durationZero');
   }
   if (minutes < 60) {
-    return `${minutes.toFixed(0)} 分钟`;
+    return t('pages.workflow.monitor.durationMinutes', {
+      value: minutes.toFixed(0),
+    });
   }
   const hours = minutes / 60;
   if (hours < 24) {
-    return `${hours.toFixed(1)} 小时`;
+    return t('pages.workflow.monitor.durationHours', {
+      value: hours.toFixed(1),
+    });
   }
-  return `${(hours / 24).toFixed(1)} 天`;
+  return t('pages.workflow.monitor.durationDays', {
+    value: (hours / 24).toFixed(1),
+  });
 }
 
 async function load() {
@@ -201,12 +219,18 @@ onBeforeUnmount(() => {
       <div class="flex flex-col gap-4 lg:gap-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="text-lg font-medium">流程监控</div>
+            <div class="text-lg font-medium">
+              {{ $t('pages.workflow.monitor.title') }}
+            </div>
             <div class="text-muted-foreground text-xs">
               {{
                 overview
-                  ? `统计时间 ${dayjs(overview.generatedAt).format('YYYY-MM-DD HH:mm:ss')}`
-                  : '加载中…'
+                  ? $t('pages.workflow.monitor.generatedAt', {
+                      time: dayjs(overview.generatedAt).format(
+                        'YYYY-MM-DD HH:mm:ss',
+                      ),
+                    })
+                  : $t('pages.workflow.monitor.loading')
               }}
             </div>
           </div>
@@ -214,13 +238,15 @@ onBeforeUnmount(() => {
             <Segmented
               :value="trendDays"
               :options="[
-                { label: '近 7 天', value: 7 },
-                { label: '近 14 天', value: 14 },
-                { label: '近 30 天', value: 30 },
+                { label: $t('pages.workflow.monitor.range7'), value: 7 },
+                { label: $t('pages.workflow.monitor.range14'), value: 14 },
+                { label: $t('pages.workflow.monitor.range30'), value: 30 },
               ]"
               @change="handleTrendDaysChange"
             />
-            <Button :icon="h(ReloadOutlined)" @click="load">刷新</Button>
+            <Button :icon="h(ReloadOutlined)" @click="load">
+              {{ $t('pages.common.refresh') }}
+            </Button>
           </div>
         </div>
 
@@ -239,7 +265,7 @@ onBeforeUnmount(() => {
                 <span
                   class="icon-[lucide--activity] text-primary size-[18px]"
                 ></span>
-                <span>发起 / 结束趋势</span>
+                <span>{{ $t('pages.workflow.monitor.trendTitle') }}</span>
               </div>
             </template>
             <BaseChart :option="trendOption" height="320px" />
@@ -250,7 +276,9 @@ onBeforeUnmount(() => {
                 <span
                   class="icon-[lucide--pie-chart] text-primary size-[18px]"
                 ></span>
-                <span>状态分布</span>
+                <span>{{
+                  $t('pages.workflow.monitor.statusDistribution')
+                }}</span>
               </div>
             </template>
             <BaseChart v-if="hasStatus" :option="statusOption" height="320px" />
@@ -258,7 +286,7 @@ onBeforeUnmount(() => {
               v-else
               class="text-muted-foreground flex h-[320px] items-center justify-center text-sm"
             >
-              近 30 天暂无实例
+              {{ $t('pages.workflow.monitor.empty') }}
             </div>
           </Card>
         </div>

@@ -1,5 +1,6 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { IconifyIcon } from '@mud/ui/icons';
 import { Tag } from 'antdv-next';
 
@@ -10,22 +11,22 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
-    title: '模型标识',
+    title: 'pages.ai.model.columnModelKey',
     field: 'modelKey',
     width: 130,
   },
   {
-    title: '展示名',
+    title: 'pages.ai.model.columnDisplayName',
     field: 'displayName',
     width: 180,
   },
   {
-    title: '供应商',
+    title: 'pages.ai.model.columnProvider',
     field: 'provider',
     align: 'center',
     width: 120,
@@ -38,7 +39,10 @@ export const columns: VxeGridProps['columns'] = [
         // 预设之外的自定义供应商用语义图标兜底（与抽屉里的回退一致）
         const preset = findProviderPreset(provider);
         return (
-          <div class="flex items-center gap-1.5" title={preset?.label}>
+          <div
+            class="flex items-center gap-1.5"
+            title={preset ? $t(preset.labelKey) : undefined}
+          >
             <IconifyIcon
               class="size-4 shrink-0"
               icon={preset?.icon ?? 'lucide:box'}
@@ -50,40 +54,48 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '上游模型名',
+    title: 'pages.ai.model.columnModelName',
     field: 'modelName',
     width: 120,
   },
   {
-    title: '类型',
+    title: 'pages.ai.model.columnType',
     field: 'modelType',
     width: 130,
     slots: {
       default: ({ row }) =>
-        AI_MODEL_TYPE_OPTIONS.find(
-          (item) => item.value === (row.modelType ?? 'Chat'),
-        )?.label ?? 'Chat（对话）',
+        $t(
+          AI_MODEL_TYPE_OPTIONS.find(
+            (item) => item.value === (row.modelType ?? 'Chat'),
+          )?.label ?? 'pages.ai.model.typeChat',
+        ),
     },
   },
   {
-    title: '类型参数',
+    title: 'pages.ai.model.columnTypeParams',
     field: 'dimension',
     width: 190,
     slots: {
       default: ({ row }) => {
         const type = row.modelType ?? 'Chat';
         if (type === 'Embedding') {
-          return row.dimension ? `${row.dimension} 维` : '-';
+          return row.dimension
+            ? $t('pages.ai.model.dimensionValue', { count: row.dimension })
+            : '-';
         }
         if (type === 'Rerank') {
           return '-';
         }
-        return `温度 ${row.temperature ?? '-'} · TopP ${row.topP ?? '-'} · 最大 ${row.maxOutputTokens ?? '-'}`;
+        return $t('pages.ai.model.chatParams', {
+          temperature: row.temperature ?? '-',
+          topP: row.topP ?? '-',
+          maxOutputTokens: row.maxOutputTokens ?? '-',
+        });
       },
     },
   },
   {
-    title: '端点',
+    title: 'pages.ai.model.columnEndpoint',
     field: 'baseUrl',
     align: 'left',
     width: 200,
@@ -91,7 +103,7 @@ export const columns: VxeGridProps['columns'] = [
     showOverflow: true,
   },
   {
-    title: '工具调用',
+    title: 'pages.ai.model.columnTools',
     field: 'supportsTools',
     width: 80,
     slots: {
@@ -99,27 +111,27 @@ export const columns: VxeGridProps['columns'] = [
         (row.modelType ?? 'Chat') !== 'Chat' ? (
           '-'
         ) : row.supportsTools === 'Y' ? (
-          <Tag color="blue">支持</Tag>
+          <Tag color="blue">{$t('pages.ai.model.toolsSupported')}</Tag>
         ) : (
-          <Tag>不支持</Tag>
+          <Tag>{$t('pages.ai.model.toolsUnsupported')}</Tag>
         ),
     },
   },
   {
-    title: '密钥',
+    title: 'pages.ai.model.columnApiKey',
     field: 'apiKeyMasked',
     width: 160,
     slots: {
       default: ({ row }) =>
         row.hasApiKey ? (
-          (row.apiKeyMasked ?? '已配置')
+          (row.apiKeyMasked ?? $t('pages.ai.model.apiKeyConfigured'))
         ) : (
-          <Tag color="orange">未配置</Tag>
+          <Tag color="orange">{$t('pages.ai.model.apiKeyMissing')}</Tag>
         ),
     },
   },
   {
-    title: '降级模型',
+    title: 'pages.ai.model.columnFallback',
     field: 'fallbackModelKey',
     width: 150,
     showOverflow: true,
@@ -133,29 +145,33 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '每日配额',
+    title: 'pages.ai.model.columnDailyQuota',
     field: 'dailyQuota',
     width: 90,
     slots: {
       default: ({ row }) =>
         row.dailyQuota && row.dailyQuota > 0 ? (
-          `${row.dailyQuota} 次/人/天`
+          $t('pages.ai.model.dailyQuotaValue', { count: row.dailyQuota })
         ) : (
-          <Tag>不限</Tag>
+          <Tag>{$t('pages.ai.model.unlimited')}</Tag>
         ),
     },
   },
   {
-    title: '默认',
+    title: 'pages.ai.model.columnDefault',
     field: 'isDefault',
     width: 70,
     slots: {
       default: ({ row }) =>
-        row.isDefault === 'Y' ? <Tag color="green">默认</Tag> : '-',
+        row.isDefault === 'Y' ? (
+          <Tag color="green">{$t('pages.ai.model.defaultTag')}</Tag>
+        ) : (
+          '-'
+        ),
     },
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'status',
     width: 80,
     slots: { default: 'status' },
@@ -164,7 +180,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 250,
   },

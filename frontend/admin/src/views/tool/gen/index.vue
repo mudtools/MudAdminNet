@@ -25,6 +25,7 @@ import {
   QuestionCircleOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
@@ -36,6 +37,10 @@ import howToUseModal from './md/how-to-use-modal.vue';
 import tableImportModal from './table-import-modal.vue';
 
 const searchFormRef = ref<InstanceType<typeof GenSearchForm>>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 interface GenRow {
   tableId: number | string;
@@ -105,7 +110,7 @@ const checkedRows = ref<GenRow[]>([]);
 onMounted(async () => {
   // 获取数据源
   const ret = await getDataSourceNames();
-  const options = [{ label: '全部', value: '' }];
+  const options = [{ label: t('pages.tool.gen.allDataSource'), value: '' }];
   const transOptions = ret.map((item) => ({ label: item, value: item }));
   options.push(...transOptions);
   dataSourceOptions.value = options;
@@ -137,25 +142,28 @@ async function handleBatchGen() {
   const rows = getCheckedRows();
   const ids = rows.map((row: any) => row.tableId);
   if (ids.length === 0) {
-    window.message.info('请选择需要生成代码的表');
+    window.message.info(t('pages.tool.gen.selectTablesToGenerate'));
     return;
   }
-  const hideLoading = window.message.loading('下载中...');
+  const hideLoading = window.message.loading(t('pages.common.downloadLoading'));
   try {
     const params = ids.join(',');
     const data = await batchGenCode(params);
     const timestamp = Date.now();
-    downloadByData(data, `批量代码生成_${timestamp}.zip`);
+    downloadByData(
+      data,
+      `${t('pages.tool.gen.batchFileName')}_${timestamp}.zip`,
+    );
   } finally {
     hideLoading();
   }
 }
 
 async function handleDownload(record: Recordable<any>) {
-  const hideLoading = window.message.loading('加载中...');
+  const hideLoading = window.message.loading(t('pages.tool.gen.loading'));
   try {
     const blob = await batchGenCode(record.tableId);
-    const filename = `代码生成_${record.tableName}_${dayjs().valueOf()}.zip`;
+    const filename = `${t('pages.tool.gen.codeFileName')}_${record.tableName}_${dayjs().valueOf()}.zip`;
     downloadByData(blob, filename);
   } catch (error) {
     console.error(error);
@@ -179,9 +187,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: any) => row.tableId);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await genRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -250,7 +258,7 @@ function syncCheckedRows() {
                 type="link"
                 @click="howToUseModalApi.open()"
               >
-                如何使用
+                {{ $t('pages.tool.gen.howToUse') }}
               </a-button>
               <a-button
                 :disabled="checkedRows.length === 0"
@@ -289,7 +297,9 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">代码生成</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.tool.gen.title') }}
+              </div>
             </template>
             <template #action="{ row }">
               <Space>
@@ -310,7 +320,9 @@ function syncCheckedRows() {
                   {{ $t('pages.common.edit') }}
                 </action-button>
                 <Popconfirm
-                  :title="`确认同步[${row.tableName}]?`"
+                  :title="
+                    $t('pages.tool.gen.confirmSync', { name: row.tableName })
+                  "
                   placement="left"
                   @confirm="handleSync(row)"
                 >
@@ -329,10 +341,12 @@ function syncCheckedRows() {
                   v-access:code="['tool:gen:code']"
                   @click.stop="handleDownload(row)"
                 >
-                  生成
+                  {{ $t('pages.common.generate') }}
                 </action-button>
                 <Popconfirm
-                  :title="`确认删除[${row.tableName}]?`"
+                  :title="
+                    $t('pages.tool.gen.confirmDelete', { name: row.tableName })
+                  "
                   placement="left"
                   @confirm="handleDelete(row)"
                 >

@@ -4,6 +4,7 @@ import type { AiChatCitation } from '@mud/contracts/ai';
 import { useRouter } from 'vue-router';
 
 import { BIZ_API_BASE_URL } from '@/config';
+import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { aiKnowledgeContentPath, createAiApi } from '@mud/core/ai';
@@ -41,7 +42,8 @@ export function useBizAiPlatform(): AiDialogPlatform {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = citation.fileName || '知识文档';
+    link.download =
+      citation.fileName || $t('pages.home.extra.ai.downloadFallback');
     link.click();
     URL.revokeObjectURL(url);
   }

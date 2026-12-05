@@ -23,6 +23,7 @@ import { useAccess } from '@/components/access';
 import { useTabs } from '@/hooks';
 import { addFullName, getPopupContainer } from '@/utils';
 import { FilterOutlined, RedoOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -75,6 +76,10 @@ const props = withDefaults(
     markReadOnOpen: false,
   },
 );
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const emptyImage = Empty.PRESENTED_IMAGE_SIMPLE;
 const { refreshTab } = useTabs();
@@ -132,11 +137,16 @@ function toggleSelect(item: TaskItem) {
 
 function showBatchResult(result: BatchApproveResult) {
   if (result.failures.length === 0) {
-    window.message.success(`已批量通过 ${result.successCount} 条待办`);
+    window.message.success(
+      t('pages.workflow.task.batchPassed', { count: result.successCount }),
+    );
     return;
   }
   Modal.info({
-    title: `批量审批完成：成功 ${result.successCount} 条，失败 ${result.failures.length} 条`,
+    title: t('pages.workflow.task.batchResultTitle', {
+      success: result.successCount,
+      failed: result.failures.length,
+    }),
     width: 520,
     content: h(
       'div',
@@ -154,26 +164,28 @@ function showBatchResult(result: BatchApproveResult) {
 
 function submitBatch() {
   if (selectedIds.value.length === 0) {
-    window.message.warning('请选择待办任务');
+    window.message.warning(t('pages.workflow.task.selectTasks'));
     return;
   }
   Modal.confirm({
-    title: '批量审批',
-    content: `将通过已选 ${selectedIds.value.length} 条待办；在线表单节点需逐单办理，不会进入批量。`,
-    okText: '确认通过',
-    cancelText: '取消',
+    title: t('pages.workflow.task.batch'),
+    content: t('pages.workflow.task.batchConfirm', {
+      count: selectedIds.value.length,
+    }),
+    okText: t('pages.workflow.task.confirmPass'),
+    cancelText: t('pages.common.cancel'),
     async onOk() {
       batchSubmitting.value = true;
       try {
         const result = await batchApprove({
           taskIds: selectedIds.value,
-          message: '批量审批通过',
+          message: t('pages.workflow.task.batchComment'),
         });
         selectedIds.value = [];
         refreshTab();
         showBatchResult(result);
       } catch (error) {
-        window.message.error('批量审批请求失败，请稍后重试');
+        window.message.error(t('pages.workflow.task.batchFailed'));
         throw error;
       } finally {
         batchSubmitting.value = false;
@@ -220,7 +232,9 @@ async function reload(resetFields: boolean = false) {
   } catch (error) {
     if (token === reloadToken) {
       listError.value =
-        error instanceof Error ? error.message : '任务列表加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.task.loadFailed');
     }
   } finally {
     if (token === reloadToken) {
@@ -267,7 +281,9 @@ async function loadNextPage() {
   } catch (error) {
     if (token === reloadToken) {
       listError.value =
-        error instanceof Error ? error.message : '更多任务加载失败';
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.task.loadMoreFailed');
     }
   } finally {
     if (token === reloadToken) {
@@ -353,7 +369,9 @@ async function loadCategories() {
     treeData.value = normalized;
   } catch (error) {
     categoryError.value =
-      error instanceof Error ? error.message : '流程分类加载失败';
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.task.categoryLoadFailed');
   }
 }
 </script>
@@ -376,28 +394,38 @@ async function loadCategories() {
             :message="categoryError"
           >
             <template #action>
-              <Button size="small" @click="loadCategories">重试</Button>
+              <Button size="small" @click="loadCategories">
+                {{ $t('pages.workflow.task.retry') }}
+              </Button>
             </template>
           </Alert>
           <div class="flex items-center gap-1">
             <InputSearch
               v-model:value="formData.flowName"
-              placeholder="流程名称搜索"
+              :placeholder="$t('pages.workflow.task.searchPlaceholder')"
               @search="reload(false)"
             />
             <Tooltip
               v-if="canBatch"
               placement="top"
-              :title="batchMode ? '退出批量审批' : '批量审批'"
+              :title="
+                batchMode
+                  ? $t('pages.workflow.task.exitBatch')
+                  : $t('pages.workflow.task.batch')
+              "
             >
               <a-button
                 :type="batchMode ? 'primary' : 'default'"
                 @click="toggleBatchMode"
               >
-                {{ batchMode ? '退出' : '批量' }}
+                {{
+                  batchMode
+                    ? $t('pages.workflow.task.exit')
+                    : $t('pages.workflow.task.batchShort')
+                }}
               </a-button>
             </Tooltip>
-            <Tooltip placement="top" title="重置">
+            <Tooltip placement="top" :title="$t('pages.common.reset')">
               <a-button @click="reload(true)"><RedoOutlined /></a-button>
             </Tooltip>
             <Popover
@@ -407,7 +435,9 @@ async function loadCategories() {
               trigger="click"
             >
               <template #title>
-                <div class="w-full border-b pb-[12px] text-[16px]">搜索</div>
+                <div class="w-full border-b pb-[12px] text-[16px]">
+                  {{ $t('pages.common.search') }}
+                </div>
               </template>
               <template #content>
                 <Form
@@ -418,14 +448,20 @@ async function loadCategories() {
                   class="w-[300px]"
                   @finish="() => reload(false)"
                 >
-                  <FormItem v-if="showApplicant" label="申请人">
+                  <FormItem
+                    v-if="showApplicant"
+                    :label="$t('pages.workflow.task.applicant')"
+                  >
                     <CopyComponent
                       v-model:user-list="selectedUserList"
                       @cancel="() => (popoverOpen = true)"
                       @finish="handleFinish"
                     />
                   </FormItem>
-                  <FormItem v-if="showCategory" label="流程分类">
+                  <FormItem
+                    v-if="showCategory"
+                    :label="$t('pages.workflow.category.title')"
+                  >
                     <TreeSelect
                       v-model:value="formData.category"
                       :allow-clear="true"
@@ -434,30 +470,30 @@ async function loadCategories() {
                       :tree-data="treeData"
                       :tree-default-expand-all="true"
                       :tree-line="{ showLeafIcon: false }"
-                      placeholder="请选择"
+                      :placeholder="$t('pages.workflow.task.pleaseSelect')"
                       tree-node-filter-prop="label"
                       tree-node-label-prop="fullName"
                     />
                   </FormItem>
-                  <FormItem label="任务名称">
+                  <FormItem :label="$t('pages.workflow.task.nodeName')">
                     <Input
                       v-model:value="formData.nodeName"
-                      placeholder="请输入"
+                      :placeholder="$t('pages.workflow.task.inputPlaceholder')"
                     />
                   </FormItem>
-                  <FormItem label="流程编码">
+                  <FormItem :label="$t('pages.workflow.task.flowCode')">
                     <Input
                       v-model:value="formData.flowCode"
-                      placeholder="请输入"
+                      :placeholder="$t('pages.workflow.task.inputPlaceholder')"
                     />
                   </FormItem>
                   <FormItem>
                     <div class="flex">
                       <a-button block html-type="submit" type="primary">
-                        搜索
+                        {{ $t('pages.common.search') }}
                       </a-button>
                       <a-button block class="ml-2" @click="reload(true)">
-                        重置
+                        {{ $t('pages.common.reset') }}
                       </a-button>
                     </div>
                   </FormItem>
@@ -480,7 +516,9 @@ async function loadCategories() {
             class="mx-2 shrink-0"
           >
             <template #action>
-              <Button size="small" @click="retryList">重试</Button>
+              <Button size="small" @click="retryList">
+                {{ $t('pages.workflow.task.retry') }}
+              </Button>
             </template>
           </Alert>
           <template v-if="taskList.length > 0">
@@ -499,28 +537,36 @@ async function loadCategories() {
           <Empty
             v-else-if="!listError"
             :image="emptyImage"
-            description="暂无任务"
+            :description="$t('pages.workflow.task.empty')"
           />
           <div
             v-if="isLoadComplete && taskList.length > 0"
             class="flex items-center justify-center text-[14px] opacity-50"
           >
-            没有更多数据了
+            {{ $t('pages.workflow.task.noMore') }}
           </div>
           <div
             v-if="loading"
             class="absolute top-0 left-0 flex h-full w-full items-center justify-center bg-[rgba(0,0,0,0.1)]"
           >
-            <Spin description="加载中..." />
+            <Spin :description="$t('pages.workflow.task.loading')" />
           </div>
         </div>
         <div
           class="bg-card sticky bottom-0 w-full rounded-b-lg border-t-[1px] py-2"
         >
           <div v-if="batchMode" class="flex items-center justify-between px-2">
-            <span class="text-[13px]">已选 {{ selectedIds.length }} 条</span>
+            <span class="text-[13px]">
+              {{
+                $t('pages.workflow.task.selectedCount', {
+                  count: selectedIds.length,
+                })
+              }}
+            </span>
             <div class="flex items-center gap-2">
-              <a-button size="small" @click="selectedIds = []">清空</a-button>
+              <a-button size="small" @click="selectedIds = []">
+                {{ $t('pages.common.clear') }}
+              </a-button>
               <a-button
                 :disabled="selectedIds.length === 0"
                 :loading="batchSubmitting"
@@ -528,12 +574,12 @@ async function loadCategories() {
                 type="primary"
                 @click="submitBatch"
               >
-                批量通过
+                {{ $t('pages.workflow.task.batchPass') }}
               </a-button>
             </div>
           </div>
           <div v-else class="flex items-center justify-center">
-            共 {{ taskTotal }} 条记录
+            {{ $t('pages.workflow.task.totalRecords', { count: taskTotal }) }}
           </div>
         </div>
       </div>

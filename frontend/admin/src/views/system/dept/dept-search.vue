@@ -14,7 +14,7 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   // 部门名称已由关键词覆盖
   {
-    label: '部门状态',
+    label: 'pages.system.dept.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,

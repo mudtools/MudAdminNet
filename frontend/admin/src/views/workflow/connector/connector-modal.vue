@@ -20,11 +20,15 @@ import {
 } from '@/components/global/form';
 import { $t } from '@/locales';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem, RadioGroup } from 'antdv-next';
 
 import { credentialOptions, enabledOptions, methodOptions } from './data';
 
 const emit = defineEmits<{ reload: [] }>();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 const isUpdate = ref(false);
 const title = computed(() => {
   return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
@@ -68,19 +72,26 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const hasSecret = ref(false);
 
+const credentialSelectOptions = computed(() =>
+  credentialOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+const enabledRadioOptions = computed(() =>
+  enabledOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+
 const formRules = ref<AntdFormRules<FormData>>({
   baseUrl: [
     { required: true, message: $t('ui.formRules.required') },
     {
       pattern: /^https:\/\//i,
-      message: '必须是 https 地址',
+      message: t('pages.workflow.connector.httpsOnly'),
     },
   ],
   code: [
     { required: true, message: $t('ui.formRules.required') },
     {
       pattern: /^[\w.-]{2,64}$/,
-      message: '只允许字母、数字、下划线、点与中划线，长度 2~64',
+      message: t('pages.workflow.connector.codePattern'),
     },
   ],
   name: [{ required: true, message: $t('ui.formRules.required') }],
@@ -175,30 +186,48 @@ function handleClosed() {
       :model="formData"
     >
       <div class="grid grid-cols-2 gap-x-4">
-        <FormItem label="连接器编码" name="code" :rules="formRules.code">
+        <FormItem
+          :label="$t('pages.workflow.connector.connectorCode')"
+          name="code"
+          :rules="formRules.code"
+        >
           <Input allow-clear class="w-full" v-model:value="formData.code" />
         </FormItem>
-        <FormItem label="连接器名称" name="name" :rules="formRules.name">
+        <FormItem
+          :label="$t('pages.workflow.connector.connectorName')"
+          name="name"
+          :rules="formRules.name"
+        >
           <Input allow-clear class="w-full" v-model:value="formData.name" />
         </FormItem>
       </div>
-      <FormItem label="基础地址" name="baseUrl" :rules="formRules.baseUrl">
+      <FormItem
+        :label="$t('pages.workflow.connector.baseUrlLabel')"
+        name="baseUrl"
+        :rules="formRules.baseUrl"
+      >
         <Input
           allow-clear
           class="w-full"
-          placeholder="https://api.example.com（仅 https，禁内网/回环）"
+          :placeholder="$t('pages.workflow.connector.baseUrlPlaceholder')"
           v-model:value="formData.baseUrl"
         />
       </FormItem>
       <div class="grid grid-cols-3 gap-x-4">
-        <FormItem label="HTTP 方法" name="method">
+        <FormItem
+          :label="$t('pages.workflow.connector.httpMethod')"
+          name="method"
+        >
           <Select
             class="w-full"
             :options="methodOptions"
             v-model:value="formData.method"
           />
         </FormItem>
-        <FormItem label="超时(ms)" name="timeoutMs">
+        <FormItem
+          :label="$t('pages.workflow.connector.timeoutMs')"
+          name="timeoutMs"
+        >
           <InputNumber
             class="w-full"
             :max="60000"
@@ -207,7 +236,10 @@ function handleClosed() {
             v-model:value="formData.timeoutMs"
           />
         </FormItem>
-        <FormItem label="重试次数" name="retryCount">
+        <FormItem
+          :label="$t('pages.workflow.connector.retryCount')"
+          name="retryCount"
+        >
           <InputNumber
             class="w-full"
             :max="5"
@@ -216,25 +248,31 @@ function handleClosed() {
           />
         </FormItem>
       </div>
-      <FormItem label="自定义 Header" name="headers">
+      <FormItem
+        :label="$t('pages.workflow.connector.customHeaders')"
+        name="headers"
+      >
         <Textarea
           :rows="3"
           class="w-full"
-          placeholder='JSON 数组：[{"name":"X-Tenant","value":"{{tenantId}}"}]'
+          :placeholder="$t('pages.workflow.connector.headersPlaceholder')"
           v-model:value="formData.headers"
         />
       </FormItem>
       <div class="grid grid-cols-2 gap-x-4">
-        <FormItem label="凭据类型" name="credentialType">
+        <FormItem
+          :label="$t('pages.workflow.connector.credentialType')"
+          name="credentialType"
+        >
           <Select
             class="w-full"
-            :options="credentialOptions"
+            :options="credentialSelectOptions"
             v-model:value="formData.credentialType"
           />
         </FormItem>
         <FormItem
           v-if="formData.credentialType !== 'NONE'"
-          label="凭据密钥"
+          :label="$t('pages.workflow.connector.credentialSecret')"
           name="credentialSecret"
         >
           <InputPassword
@@ -242,10 +280,10 @@ function handleClosed() {
             class="w-full"
             :placeholder="
               hasSecret
-                ? '已配置，留空保持原值'
+                ? $t('pages.workflow.connector.secretConfiguredPlaceholder')
                 : formData.credentialType === 'BASIC'
                   ? 'user:password'
-                  : '密钥 / Token'
+                  : $t('pages.workflow.connector.secretPlaceholder')
             "
             v-model:value="formData.credentialSecret"
           />
@@ -253,25 +291,29 @@ function handleClosed() {
       </div>
       <FormItem
         v-if="formData.credentialType === 'HMAC'"
-        label="签名参数"
+        :label="$t('pages.workflow.connector.signature')"
         name="signature"
       >
         <Textarea
           :rows="2"
           class="w-full"
-          placeholder='JSON：{"algorithm":"HMAC-SHA256","header":"X-Signature","timestampHeader":"X-Timestamp","nonceHeader":"X-Nonce"}'
+          :placeholder="$t('pages.workflow.connector.signaturePlaceholder')"
           v-model:value="formData.signature"
         />
       </FormItem>
-      <FormItem label="状态" name="enabled">
+      <FormItem :label="$t('pages.common.status')" name="enabled">
         <RadioGroup
           button-style="solid"
           option-type="button"
-          :options="enabledOptions"
+          :options="enabledRadioOptions"
           v-model:value="formData.enabled"
         />
       </FormItem>
-      <FormItem label="备注" name="remark" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.connector.remark')"
+        name="remark"
+        class="items-start"
+      >
         <Textarea allow-clear class="w-full" v-model:value="formData.remark" />
       </FormItem>
     </Form>

@@ -1,0 +1,167 @@
+{
+  "capability": {
+    "trigger": "能力边界",
+    "title": "流程设计能力边界",
+    "kind": {
+      "unsupported": "不支持",
+      "supported": "已支持",
+      "readonly": "只读透传",
+      "limit": "限制",
+      "note": "注意事项"
+    },
+    "item": {
+      "subProcess": {
+        "title": "子流程 / 调用其他流程",
+        "desc": "一个流程定义只能包含自身的节点，无法调用另一个流程定义。"
+      },
+      "parallelGateway": {
+        "title": "并行 / 包容网关在中间节点汇聚",
+        "desc": "并行/包容分支处理完后在同类型汇聚网关按到达计数合并：并行要求所有分支到达，包容只等已命中分支；分支内可再嵌套分支，退回与流程终止会清理等待。"
+      },
+      "sequentialSign": {
+        "title": "顺签（{'@'}sequence 协作方式）",
+        "desc": "节点可配置顺签：多名办理人按配置顺序依次审批，前一位通过后才轮到下一位，任务始终保持一条待办；任一办理人驳回即结束串行链路。"
+      },
+      "eventNode": {
+        "title": "事件类节点（定时/消息启动、捕获、边界）",
+        "desc": "后端已支持定时启动、消息启动、定时/消息捕获与边界事件，但设计器不提供编辑 UI；已配置的事件会在保存时原样保留，需要修改请直接编辑流程 JSON。"
+      },
+      "onlineForm": {
+        "title": "在线表单（自定义表单）",
+        "desc": "工作流 → 表单库支持在线表单设计、发布与版本管理；流程定义和节点均可绑定在线表单，发起/审批时按表单 JSON 渲染。"
+      },
+      "copyNode": {
+        "title": "抄送人 / 办理人节点",
+        "desc": "抄送节点经过时自动通知并写入抄送记录，不产生待办；办理人节点产生待办但只能提交表单，不能审批或退回。"
+      },
+      "automationNode": {
+        "title": "自动化 / 连接器节点",
+        "desc": "支持 HTTP 连接器、设置流程变量、发送站内消息三类动作；HTTP 仅允许 http/https 且禁止内网/回环地址，任一动作失败即回滚。"
+      },
+      "simulate": {
+        "title": "设计态模拟运行",
+        "desc": "可按输入变量只读推演路径、命中的分支条件与各节点办理人，不产生真实任务；需先保存流程。"
+      },
+      "fieldPermission": {
+        "title": "字段级表单权限",
+        "desc": "节点可配置字段级「可编辑/只读/隐藏」，随任务表单加载接口下发；字段键需与所绑定表单的字段一致（在线表单从表单字段元数据中选取）。"
+      },
+      "versionDiff": {
+        "title": "版本对比",
+        "desc": "支持当前文档与历史版本的结构化只读对比（流程属性、节点、分支条件）；不支持合并或回滚写入。"
+      },
+      "singleStartEnd": {
+        "title": "开始/结束节点唯一",
+        "desc": "流程必须且只能有一个开始节点与一个结束节点，开始节点只能有一条审批通过跳转。"
+      },
+      "rejectPrev": {
+        "title": "驳回只能回到前置节点",
+        "desc": "「驳回至」只能选择当前节点的前置审批节点（或默认回到发起人），不支持驳回到任意节点。"
+      },
+      "nodeCodeEvent": {
+        "title": "修改节点编码会使已配置事件失效",
+        "desc": "事件配置按 nodeCode 归属；在设计器里改了节点编码，等同删旧建新，原有事件配置不会被继承。"
+      },
+      "publishedImmutable": {
+        "title": "已发布流程不可原地编辑",
+        "desc": "已发布（或已产生实例）的流程定义只能查看；如需变更请复制生成新版本后重新发布。"
+      },
+      "nodeCodeUnique": {
+        "title": "节点编码在流程内唯一",
+        "desc": "同一流程内节点编码不可重复，保存时若重复会直接拒绝。"
+      }
+    }
+  },
+  "handler": {
+    "title": "选择办理人",
+    "confirm": "确定选择",
+    "createTime": "创建时间",
+    "paginationTotal": "共 {total} 条",
+    "loadFailed": "加载失败，请检查网络后重试",
+    "noMatch": "没有找到匹配的{entity}，请调整筛选条件",
+    "empty": "暂无可选的{entity}，可切换页签查看其他类型",
+    "loadingTypes": "正在加载办理人类型…",
+    "typesLoadFailed": "办理人类型加载失败",
+    "typesEmpty": "暂无可选的办理人类型",
+    "filterByDept": "按部门筛选",
+    "filterCurrentDept": "当前筛选部门：{name}",
+    "searchField": "搜索{field}",
+    "selectedCount": "已选 {total} 项",
+    "nodeRuleLabel": "节点规则",
+    "nodeRuleTip": "该规则由审批节点面板配置，在此仅展示，如需调整请回到节点面板",
+    "noPickedWithRules": "未选择具体人员，确定后节点规则保持不变",
+    "pickTip": "点击行或勾选复选框即可选择，支持跨页、跨类型混选",
+    "clearWillEmpty": "确定后将清空该节点原有的审批人",
+    "clear": "清空",
+    "clearFilter": "清除",
+    "reload": "重新加载",
+    "expressionLabel": "表达式",
+    "type": {
+      "user": {
+        "name": "姓名",
+        "code": "账号",
+        "group": "所属部门",
+        "entity": "用户",
+        "hint": "指定到具体人员：仅被选中的人可以办理该节点；左侧部门树按人员所属部门筛选（不含下级部门）。"
+      },
+      "role": {
+        "name": "角色名称",
+        "code": "角色标识",
+        "entity": "角色",
+        "hint": "指定到角色：该角色内的成员均可办理该节点；角色不按部门筛选。"
+      },
+      "dept": {
+        "name": "部门名称",
+        "code": "部门ID",
+        "group": "上级部门",
+        "entity": "部门",
+        "hint": "指定到部门：该部门及其全部下级部门的成员均可办理；左侧部门树用于下钻查看直接下级部门。"
+      },
+      "post": {
+        "name": "岗位名称",
+        "code": "岗位编码",
+        "group": "所属部门",
+        "entity": "岗位",
+        "hint": "指定到岗位：该岗位上的成员均可办理该节点；左侧部门树按岗位所属部门筛选（不含下级部门）。"
+      },
+      "spel": {
+        "name": "表达式说明",
+        "code": "SpEL 表达式",
+        "entity": "表达式",
+        "hint": "按表达式在运行期计算办理人，修改表达式会影响已在途流程，请谨慎调整。"
+      },
+      "default": {
+        "name": "名称",
+        "code": "编码",
+        "group": "分组",
+        "entity": "办理人"
+      }
+    }
+  },
+  "listener": {
+    "type": {
+      "start": "开始",
+      "assignment": "分派",
+      "finish": "完成",
+      "create": "创建"
+    },
+    "typeRequired": "监听器类型不能为空",
+    "pathRequired": "监听器路径不能为空",
+    "selectPlaceholder": "请选择",
+    "inputOrSelect": "请输入或选择",
+    "pathPlaceholder": "路径（可输入类路径）",
+    "addRow": "增加行",
+    "noSpiHint": "当前没有注册的监听器 SPI：可直接输入类路径或 #{'{'}...{'}'} 表达式；宿主可通过 IWorkflowListener 注册下拉项。"
+  },
+  "nodeExt": {
+    "fallback": {
+      "none": "不兜底",
+      "candidate": "候选池（用户认领）",
+      "suspend": "挂起（等待改派）",
+      "static": "指定人员"
+    },
+    "required": "请完善{label}",
+    "selectFallbackUser": "选择兜底人员",
+    "selectHandler": "选择办理人"
+  }
+}

@@ -137,9 +137,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: DictData) => row.dictCode);
   window.modal.confirm({
-    title: '提示',
+    title: $t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: $t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await dictDataRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -158,7 +158,9 @@ async function handleExport() {
     searchFormRef.value?.getValues() ?? {};
   formValues.dictType = dictType.value;
   // 文件名
-  const fileName = buildExportFileName('字典数据');
+  const fileName = buildExportFileName(
+    $t('pages.system.dict.data.exportFileName'),
+  );
   exportBlob({ data: formValues, fileName });
 }
 
@@ -272,7 +274,9 @@ function syncCheckedRows() {
             }"
             :trigger="['click']"
           >
-            <a-button :icon="h(MoreOutlined)">更多</a-button>
+            <a-button :icon="h(MoreOutlined)">
+              {{ $t('pages.common.more') }}
+            </a-button>
           </Dropdown>
         </template>
       </SearchForm>
@@ -284,7 +288,9 @@ function syncCheckedRows() {
           v-on="gridEvents"
         >
           <template #toolbar-left>
-            <div class="text-[16px] font-medium">字典数据列表</div>
+            <div class="text-[16px] font-medium">
+              {{ $t('pages.system.dict.data.list') }}
+            </div>
           </template>
           <template #action="{ row }">
             <Space>
@@ -298,7 +304,7 @@ function syncCheckedRows() {
               <Popconfirm
                 :key="row.dictCode"
                 placement="left"
-                title="确认删除？"
+                :title="$t('pages.common.deleteConfirm')"
                 @confirm="handleDelete(row)"
               >
                 <action-button

@@ -22,7 +22,7 @@ const XMarkdown = defineAsyncComponent(async () => {
 </script>
 
 <template>
-  <Page :auto-content-height="true" title="更新日志">
+  <Page :auto-content-height="true" :title="$t('page.changelog.title')">
     <XMarkdown :content="changeLog" :class="markdownClass" />
   </Page>
 </template>

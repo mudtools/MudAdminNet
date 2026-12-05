@@ -19,6 +19,7 @@ import {
 import { ExportButton, useVbenDrawer, useVbenModal } from '@/components';
 import { FormSelect } from '@/components/global/form';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Popconfirm, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
@@ -31,43 +32,66 @@ const emit = defineEmits<{
   filterJob: [jobName: string];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 const triggerTypeLabel: Record<JobInfo['triggerType'], string> = {
-  cron: 'Cron',
-  interval: '固定间隔',
-  manual: '仅手动',
+  cron: 'pages.monitor.scheduler.enum.cron',
+  interval: 'pages.monitor.scheduler.enum.interval',
+  manual: 'pages.monitor.scheduler.enum.manualOnly',
 };
 
 const columns: VxeGridProps['columns'] = [
-  { field: 'name', title: '任务名称', minWidth: 180 },
-  { field: 'group', title: '分组', width: 110 },
-  { field: 'description', title: '说明', minWidth: 180 },
+  { field: 'name', title: 'pages.monitor.scheduler.job.name', minWidth: 180 },
+  { field: 'group', title: 'pages.monitor.scheduler.job.group', width: 110 },
+  {
+    field: 'description',
+    title: 'pages.monitor.scheduler.job.description',
+    minWidth: 180,
+  },
   {
     field: 'jobParams',
-    title: '任务参数',
+    title: 'pages.monitor.scheduler.job.jobParams',
     minWidth: 160,
     showOverflow: 'tooltip',
     formatter: ({ cellValue }) => cellValue || '-',
   },
   {
     field: 'triggerType',
-    title: '触发方式',
+    title: 'pages.monitor.scheduler.job.triggerType',
     width: 100,
     slots: { default: 'triggerType' },
   },
-  { field: 'plan', title: '计划', minWidth: 150, slots: { default: 'plan' } },
+  {
+    field: 'plan',
+    title: 'pages.monitor.scheduler.job.plan',
+    minWidth: 150,
+    slots: { default: 'plan' },
+  },
   {
     field: 'nextFireTime',
-    title: '下次触发',
+    title: 'pages.monitor.scheduler.job.nextFireTime',
     width: 160,
     slots: { default: 'nextFireTime' },
   },
-  { field: 'paused', title: '状态', width: 100, slots: { default: 'status' } },
-  { field: 'retry', title: '重试', width: 120, slots: { default: 'retry' } },
+  {
+    field: 'paused',
+    title: 'pages.common.status',
+    width: 100,
+    slots: { default: 'status' },
+  },
+  {
+    field: 'retry',
+    title: 'pages.monitor.scheduler.job.retry',
+    width: 120,
+    slots: { default: 'retry' },
+  },
   {
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },
@@ -123,9 +147,7 @@ const manageable = ref(true);
 const busy = ref(false);
 
 const manageHint = computed(() =>
-  manageable.value
-    ? ''
-    : '当前为内存调度模式（Scheduling:UseAdoStore=false）：管理端与执行端不是同一个 JobStore，触发/暂停/恢复不会生效，已为你置灰。',
+  manageable.value ? '' : t('pages.monitor.scheduler.job.manageHint'),
 );
 
 async function reload() {
@@ -140,7 +162,11 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
   if (cron) {
     return cron;
   }
-  return intervalSeconds ? `每 ${intervalSeconds}s` : '-';
+  return intervalSeconds
+    ? t('pages.monitor.scheduler.format.everySeconds', {
+        seconds: intervalSeconds,
+      })
+    : '-';
 }
 
 function openDetail(row: JobInfo) {
@@ -160,7 +186,11 @@ async function handlePauseGroup() {
   busy.value = true;
   try {
     await pauseJobs(selectedGroup.value);
-    window.message.success(`已暂停分组 ${selectedGroup.value} 的触发器`);
+    window.message.success(
+      t('pages.monitor.scheduler.job.pausedGroupSuccess', {
+        group: selectedGroup.value,
+      }),
+    );
     await reload();
   } finally {
     busy.value = false;
@@ -174,7 +204,11 @@ async function handleResumeGroup() {
   busy.value = true;
   try {
     await resumeJobs(selectedGroup.value);
-    window.message.success(`已恢复分组 ${selectedGroup.value} 的触发器`);
+    window.message.success(
+      t('pages.monitor.scheduler.job.resumedGroupSuccess', {
+        group: selectedGroup.value,
+      }),
+    );
     await reload();
   } finally {
     busy.value = false;
@@ -186,10 +220,14 @@ async function handleToggleJob(row: JobInfo) {
   try {
     if (row.paused) {
       await resumeJob(row.name, row.group);
-      window.message.success(`已恢复任务 ${row.name}`);
+      window.message.success(
+        t('pages.monitor.scheduler.job.resumedJobSuccess', { name: row.name }),
+      );
     } else {
       await pauseJob(row.name, row.group);
-      window.message.success(`已暂停任务 ${row.name}`);
+      window.message.success(
+        t('pages.monitor.scheduler.job.pausedJobSuccess', { name: row.name }),
+      );
     }
     await reload();
   } finally {
@@ -203,7 +241,7 @@ async function handleToggleJob(row: JobInfo) {
     <Alert
       class="shrink-0"
       type="info"
-      message="任务由代码定义（JobExecutor）；此页只管理触发器运行态，新增或修改作业需发布新版本。"
+      :message="$t('pages.monitor.scheduler.job.codeDefinedTip')"
       show-icon
     />
     <Alert
@@ -223,7 +261,9 @@ async function handleToggleJob(row: JobInfo) {
         v-on="gridEvents"
       >
         <template #toolbar-left>
-          <div class="text-[16px] font-medium">调度任务</div>
+          <div class="text-[16px] font-medium">
+            {{ $t('pages.monitor.scheduler.job.list') }}
+          </div>
         </template>
         <template #toolbar-right>
           <div class="flex items-center gap-2">
@@ -231,10 +271,14 @@ async function handleToggleJob(row: JobInfo) {
               v-model:value="selectedGroup"
               :options="groupOptions"
               class="w-[160px]"
-              placeholder="选择分组"
+              :placeholder="$t('pages.monitor.scheduler.job.selectGroup')"
             />
             <Popconfirm
-              :title="`确认暂停分组[${selectedGroup}]下的全部触发器?`"
+              :title="
+                $t('pages.monitor.scheduler.job.pauseGroupConfirm', {
+                  group: selectedGroup ?? '',
+                })
+              "
               :disabled="!selectedGroup || !manageable || busy"
               @confirm="handlePauseGroup"
             >
@@ -242,11 +286,15 @@ async function handleToggleJob(row: JobInfo) {
                 v-access:code="['monitor:job:pause']"
                 :disabled="!selectedGroup || !manageable || busy"
               >
-                暂停该分组
+                {{ $t('pages.monitor.scheduler.job.pauseGroup') }}
               </Button>
             </Popconfirm>
             <Popconfirm
-              :title="`确认恢复分组[${selectedGroup}]下的全部触发器?`"
+              :title="
+                $t('pages.monitor.scheduler.job.resumeGroupConfirm', {
+                  group: selectedGroup ?? '',
+                })
+              "
               :disabled="!selectedGroup || !manageable || busy"
               @confirm="handleResumeGroup"
             >
@@ -254,19 +302,19 @@ async function handleToggleJob(row: JobInfo) {
                 v-access:code="['monitor:job:resume']"
                 :disabled="!selectedGroup || !manageable || busy"
               >
-                恢复该分组
+                {{ $t('pages.monitor.scheduler.job.resumeGroup') }}
               </Button>
             </Popconfirm>
             <ExportButton
               :api="jobExport"
-              file-name="调度任务"
+              :file-name="$t('pages.monitor.scheduler.job.list')"
               :permission="['monitor:job:list']"
             />
-            <Button @click="reload">刷新</Button>
+            <Button @click="reload">{{ $t('pages.common.refresh') }}</Button>
           </div>
         </template>
         <template #triggerType="{ row }">
-          {{ triggerTypeLabel[row.triggerType as JobInfo['triggerType']] }}
+          {{ $t(triggerTypeLabel[row.triggerType as JobInfo['triggerType']]) }}
         </template>
         <template #plan="{ row }">
           {{ formatPlan(row.cron, row.intervalSeconds) }}
@@ -275,15 +323,32 @@ async function handleToggleJob(row: JobInfo) {
           {{ formatTime(row.nextFireTime) }}
         </template>
         <template #status="{ row }">
-          <Tag v-if="!row.registered" color="red">未注册</Tag>
-          <Tag v-else-if="!row.manageable">仅观察</Tag>
-          <Tag v-else-if="!row.scheduled">仅手动</Tag>
+          <Tag v-if="!row.registered" color="red">
+            {{ $t('pages.monitor.scheduler.enum.unregistered') }}
+          </Tag>
+          <Tag v-else-if="!row.manageable">
+            {{ $t('pages.monitor.scheduler.enum.observeOnly') }}
+          </Tag>
+          <Tag v-else-if="!row.scheduled">
+            {{ $t('pages.monitor.scheduler.enum.manualOnly') }}
+          </Tag>
           <Tag v-else :color="row.paused ? 'orange' : 'green'">
-            {{ row.paused ? '已暂停' : '运行中' }}
+            {{
+              $t(
+                row.paused
+                  ? 'pages.monitor.scheduler.enum.paused'
+                  : 'pages.monitor.scheduler.enum.running',
+              )
+            }}
           </Tag>
         </template>
         <template #retry="{ row }">
-          {{ row.maxRetryTimes }} 次 / {{ row.retryInterval }}s
+          {{
+            $t('pages.monitor.scheduler.format.retry', {
+              times: row.maxRetryTimes,
+              interval: row.retryInterval,
+            })
+          }}
         </template>
         <template #action="{ row }">
           <div class="flex items-center gap-1">
@@ -292,7 +357,7 @@ async function handleToggleJob(row: JobInfo) {
               :disabled="!manageable || !row.registered"
               @click="openTrigger(row)"
             >
-              触发
+              {{ $t('pages.monitor.scheduler.job.trigger') }}
             </action-button>
             <!-- 暂停/恢复是独立权限码：合并成一个按钮会让只有 resume 的角色看不到入口 -->
             <action-button
@@ -303,7 +368,7 @@ async function handleToggleJob(row: JobInfo) {
               "
               @click="handleToggleJob(row)"
             >
-              恢复
+              {{ $t('pages.monitor.scheduler.job.resume') }}
             </action-button>
             <action-button
               v-else
@@ -313,14 +378,16 @@ async function handleToggleJob(row: JobInfo) {
               "
               @click="handleToggleJob(row)"
             >
-              暂停
+              {{ $t('pages.monitor.scheduler.job.pause') }}
             </action-button>
-            <action-button @click="openDetail(row)">详情</action-button>
+            <action-button @click="openDetail(row)">
+              {{ $t('pages.monitor.scheduler.job.detail') }}
+            </action-button>
             <action-button
               v-access:code="['monitor:jobLog:list']"
               @click="emit('filterJob', row.name)"
             >
-              日志
+              {{ $t('pages.monitor.scheduler.job.logs') }}
             </action-button>
           </div>
         </template>

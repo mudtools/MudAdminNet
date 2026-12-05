@@ -24,7 +24,7 @@ function handleSelect() {
 <template>
   <NodeCardShell
     tone="applicant"
-    title="发起人"
+    :title="$t('pages.workflow.mimic.applicantCard.title')"
     :selected="selected"
     :disabled="editor.disabled"
     @select="handleSelect"
@@ -32,13 +32,18 @@ function handleSelect() {
     <div class="flex items-center gap-2">
       <span class="min-w-0 flex-1">
         <span class="block truncate text-sm font-medium">
-          {{ applicant.name || '发起人' }}
+          {{
+            applicant.name ||
+            $t('pages.workflow.mimic.flowOutline.unnamedApplicant')
+          }}
         </span>
         <span class="text-muted-foreground block truncate text-xs">
           {{ summary }}
         </span>
       </span>
-      <span class="text-muted-foreground shrink-0 text-xs">谁可以发起</span>
+      <span class="text-muted-foreground shrink-0 text-xs">{{
+        $t('pages.workflow.mimic.applicantCard.whoCanStart')
+      }}</span>
     </div>
   </NodeCardShell>
 </template>

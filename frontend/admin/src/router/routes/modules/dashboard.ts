@@ -1,7 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router';
 
 import { IFrameView } from '@/layouts';
-import { $t } from '@/locales';
 
 const {
   version,
@@ -12,7 +11,7 @@ const routes: RouteRecordRaw[] = [
   {
     meta: {
       order: -1,
-      title: $t('page.dashboard.title'),
+      title: 'page.dashboard.title',
     },
     name: 'Dashboard',
     path: '/dashboard',
@@ -24,7 +23,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/dashboard/analytics/index.vue'),
         meta: {
           affixTab: true,
-          title: $t('page.dashboard.analytics'),
+          title: 'page.dashboard.analytics',
         },
       },
       {
@@ -35,7 +34,7 @@ const routes: RouteRecordRaw[] = [
           icon: 'lucide:book-open-text',
           keepAlive: true,
           link: 'https://www.mudtools.cn/',
-          title: $t('demos.vben.document'),
+          title: 'demos.vben.document',
         },
       },
       {
@@ -45,8 +44,8 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'lucide:book-open-text',
           keepAlive: true,
-          title: '更新日志',
-          badge: `当前: ${version}`,
+          title: 'page.changelog.title',
+          badge: `v${version}`,
           badgeVariants: 'bg-primary',
         },
       },
@@ -57,7 +56,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       icon: 'lucide:copyright',
       order: 9999,
-      title: $t('demos.vben.about'),
+      title: 'demos.vben.about',
     },
     name: 'About',
     path: '/vben-admin/about',

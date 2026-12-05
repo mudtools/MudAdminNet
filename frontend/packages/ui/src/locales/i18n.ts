@@ -98,10 +98,14 @@ function loadLocalesMapFromDir(
 
 function createLocaleRuntime(): LocaleRuntime {
   const i18n = createI18n({
+    fallbackLocale: 'zh-CN',
     globalInjection: true,
     legacy: false,
     locale: '',
     messages: {},
+    // 菜单名/自定义文案会以中文作为兜底 key 传入 t()，关闭告警避免控制台噪音
+    missingWarn: false,
+    fallbackWarn: false,
   }) as unknown as LocaleI18n;
   const antdLocale = ref<AntdLocale>(antdDefaultLocale);
   let loadMessages: LoadMessageFn = async () => ({});

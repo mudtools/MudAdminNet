@@ -8,6 +8,7 @@ import {
   InfoCircleOutlined,
   WarningFilled,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { groupIssues, issueLocationLabel } from '@mud/workflow/core';
 import { Button, Drawer } from 'antdv-next';
 
@@ -24,13 +25,29 @@ const emit = defineEmits<{
   revalidate: [];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const groups = computed(() => groupIssues(props.issues));
 const total = computed(() => props.issues.length);
 
 const sections = computed(() => [
-  { key: 'flow', label: '流程', items: groups.value.flow },
-  { key: 'nodes', label: '节点', items: groups.value.nodes },
-  { key: 'conditions', label: '条件', items: groups.value.conditions },
+  {
+    key: 'flow',
+    label: t('pages.workflow.mimic.problemDrawer.flow'),
+    items: groups.value.flow,
+  },
+  {
+    key: 'nodes',
+    label: t('pages.workflow.mimic.problemDrawer.nodes'),
+    items: groups.value.nodes,
+  },
+  {
+    key: 'conditions',
+    label: t('pages.workflow.mimic.problemDrawer.conditions'),
+    items: groups.value.conditions,
+  },
 ]);
 
 function iconOf(issue: FlowIssue) {
@@ -50,23 +67,30 @@ function colorOf(issue: FlowIssue): string {
   <Drawer
     :open="open"
     placement="right"
-    title="流程问题"
+    :title="$t('pages.workflow.mimic.problemDrawer.title')"
     :width="360"
     @close="emit('close')"
   >
     <div class="flex h-full flex-col gap-3">
       <div class="flex items-center justify-between gap-2">
         <span class="text-muted-foreground text-xs">
-          共 {{ total }} 个问题（{{ groups.errorCount }} 个错误）
+          {{
+            $t('pages.workflow.mimic.problemDrawer.summary', {
+              total,
+              errors: groups.errorCount,
+            })
+          }}
         </span>
-        <Button size="small" @click="emit('revalidate')">重新校验</Button>
+        <Button size="small" @click="emit('revalidate')">{{
+          $t('pages.workflow.mimic.problemDrawer.revalidate')
+        }}</Button>
       </div>
 
       <div
         v-if="total === 0"
         class="text-muted-foreground py-8 text-center text-sm"
       >
-        暂无问题，流程配置完整。
+        {{ $t('pages.workflow.mimic.problemDrawer.empty') }}
       </div>
 
       <div v-else class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
@@ -77,7 +101,12 @@ function colorOf(issue: FlowIssue): string {
           class="flex flex-col gap-1"
         >
           <div class="text-muted-foreground text-xs font-medium">
-            {{ section.label }}（{{ section.items.length }}）
+            {{
+              $t('pages.workflow.mimic.problemDrawer.section', {
+                label: section.label,
+                count: section.items.length,
+              })
+            }}
           </div>
           <button
             v-for="(issue, index) in section.items"

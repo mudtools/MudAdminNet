@@ -6,13 +6,13 @@ import { dateCell, DictEnum } from '@mud/foundation';
 export const columns: VxeGridProps['columns'] = [
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 60,
     align: 'left',
   },
   {
     field: 'deptName',
-    title: '部门名称',
+    title: 'pages.system.dept.name',
     treeNode: true,
     minWidth: 240,
     headerAlign: 'center',
@@ -20,14 +20,14 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'deptCategory',
-    title: '类别编码',
+    title: 'pages.system.dept.category',
     minWidth: 120,
     headerAlign: 'center',
     align: 'left',
   },
   {
     field: 'createTime',
-    title: '创建时间',
+    title: 'pages.common.createTime',
     width: 160,
     align: 'center',
     resizable: false,
@@ -35,14 +35,14 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     field: 'orderNum',
-    title: '排序',
+    title: 'pages.common.order',
     resizable: false,
     align: 'center',
     width: 90,
   },
   {
     field: 'status',
-    title: '状态',
+    title: 'pages.common.status',
     resizable: false,
     align: 'center',
     width: 90,
@@ -56,7 +56,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     align: 'center',
     width: 'auto',

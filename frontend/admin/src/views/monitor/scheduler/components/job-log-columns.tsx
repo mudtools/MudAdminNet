@@ -1,5 +1,6 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { renderDict } from '@/utils/render';
 import { dateCell, DictEnum } from '@mud/foundation';
 
@@ -7,23 +8,39 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 60,
     align: 'center',
   },
-  { field: 'jobName', title: '任务名称', minWidth: 140 },
-  { field: 'jobGroup', title: '任务分组', width: 100 },
-  { field: 'executorName', title: '执行器', minWidth: 140 },
+  {
+    field: 'jobName',
+    title: 'pages.monitor.scheduler.log.jobName',
+    minWidth: 140,
+  },
+  {
+    field: 'jobGroup',
+    title: 'pages.monitor.scheduler.log.jobGroup',
+    width: 100,
+  },
+  {
+    field: 'executorName',
+    title: 'pages.monitor.scheduler.job.executor',
+    minWidth: 140,
+  },
   {
     field: 'logType',
-    title: '日志类型',
+    title: 'pages.monitor.scheduler.log.logType',
     width: 110,
     formatter: ({ cellValue }) =>
-      cellValue === 'misfire' ? 'misfire 补偿' : '执行',
+      $t(
+        cellValue === 'misfire'
+          ? 'pages.monitor.scheduler.enum.logTypeMisfire'
+          : 'pages.monitor.scheduler.enum.logTypeExecution',
+      ),
   },
   {
     field: 'status',
-    title: '执行状态',
+    title: 'pages.monitor.scheduler.log.executionStatus',
     width: 100,
     slots: {
       default: ({ row }) => {
@@ -31,17 +48,21 @@ export const columns: VxeGridProps['columns'] = [
       },
     },
   },
-  { field: 'jobMessage', title: '执行消息', minWidth: 180 },
+  {
+    field: 'jobMessage',
+    title: 'pages.monitor.scheduler.log.jobMessage',
+    minWidth: 180,
+  },
   {
     field: 'startTime',
-    title: '开始时间',
+    title: 'pages.monitor.scheduler.log.startTime',
     sortable: true,
     width: 170,
     formatter: dateCell,
   },
   {
     field: 'costTime',
-    title: '执行耗时',
+    title: 'pages.monitor.scheduler.log.costTime',
     sortable: true,
     width: 110,
     formatter({ cellValue }) {
@@ -52,7 +73,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },

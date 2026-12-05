@@ -1,0 +1,17 @@
+{
+  "title": "文档分享",
+  "hint": "分享码仅用于访问校验，提取码不会出现在链接中。",
+  "invalidCode": "分享码无效",
+  "resolveFailed": "分享不存在或已失效",
+  "passwordRequiredHint": "该分享已设置提取码，请输入后打开。",
+  "accessCode": "提取码",
+  "passwordPlaceholder": "分享人未设置提取码时可留空",
+  "openShare": "打开分享",
+  "expireLabel": "有效期至 {time}",
+  "previewOnline": "在线预览",
+  "downloadFile": "下载文件",
+  "revalidate": "重新校验",
+  "downloadFailed": "分享内容下载失败",
+  "previewTitle": "分享文档预览",
+  "previewFallback": "文档预览"
+}

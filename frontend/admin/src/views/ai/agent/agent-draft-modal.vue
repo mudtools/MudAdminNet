@@ -29,9 +29,14 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Col, Form, FormItem, Row, Switch, TabPane, Tabs } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 type FormData = {
   agentKey: string;
@@ -74,11 +79,11 @@ type FormData = {
 };
 
 /** 适用端选项：与后端 SysAiAgent.SupportedDomains 一致 */
-const domainOptions = [
-  { label: '管理端', value: 'admin' },
-  { label: '业务端', value: 'biz' },
-  { label: '移动端', value: 'app' },
-];
+const domainOptions = computed(() => [
+  { label: t('pages.ai.agent.domainAdmin'), value: 'admin' },
+  { label: t('pages.ai.agent.domainBiz'), value: 'biz' },
+  { label: t('pages.ai.agent.domainApp'), value: 'app' },
+]);
 
 /** 逗号串 → 多选值；空/异常一律回落 admin（与后端默认一致） */
 function parseVisibleDomains(value?: null | string): string[] {
@@ -258,10 +263,17 @@ const knowledgeOptions = computed(() => {
   const options = knowledgeAssets.value.map((item) => {
     const stats: string[] = [];
     if (typeof item.readyDocumentCount === 'number') {
-      stats.push(`就绪 ${item.readyDocumentCount}/${item.documentCount ?? 0}`);
+      stats.push(
+        t('pages.ai.agent.readyDocs', {
+          ready: item.readyDocumentCount,
+          total: item.documentCount ?? 0,
+        }),
+      );
     }
     if ((item.embeddingDimension ?? 0) > 0) {
-      stats.push(`${item.embeddingDimension} 维`);
+      stats.push(
+        t('pages.ai.agent.dimension', { count: item.embeddingDimension }),
+      );
     }
     return {
       label:
@@ -276,7 +288,8 @@ const knowledgeOptions = computed(() => {
       .filter((id) => !availableIds.has(String(id)))
       .map((id) => ({
         label:
-          knowledgeNameCache.value[String(id)] ?? `知识库 #${id}（不可用）`,
+          knowledgeNameCache.value[String(id)] ??
+          t('pages.ai.agent.knowledgeUnavailable', { id }),
         value: id,
       })),
   ];
@@ -343,7 +356,10 @@ const mcpServerOptions = computed(() => {
       continue;
     }
     availableIds.add(value);
-    options.push({ label: `MCP 服务 #${value}（不可用）`, value });
+    options.push({
+      label: t('pages.ai.agent.mcpUnavailable', { id: value }),
+      value,
+    });
   }
   return options;
 });
@@ -353,7 +369,10 @@ const rerankOptions = computed(() => {
   const options = [...rerankModelOptions.value];
   const key = formData.value.rerankModelKey;
   if (key && !options.some((item) => item.value === key)) {
-    options.push({ label: `模型 ${key}（不可用）`, value: key });
+    options.push({
+      label: t('pages.ai.agent.modelUnavailable', { key }),
+      value: key,
+    });
   }
   return options;
 });
@@ -379,9 +398,11 @@ const reasoningOutputOptions = [
 
 const title = computed(() => {
   if (!isUpdate.value) {
-    return '新增智能体';
+    return t('pages.ai.agent.addTitle');
   }
-  return isBuiltIn.value ? '编辑智能体配置（内置）' : '编辑智能体配置';
+  return isBuiltIn.value
+    ? t('pages.ai.agent.editBuiltInTitle')
+    : t('pages.ai.agent.editTitle');
 });
 
 /**
@@ -408,33 +429,37 @@ function arrayLimitRule(
         value?.some((item) => item.length > maxLength)
       ) {
         throw new Error(
-          `${label}最多 ${maxItems} 项，每项不能超过 ${maxLength} 个字符`,
+          t('pages.ai.agent.arrayLimit', {
+            label,
+            count: maxItems,
+            length: maxLength,
+          }),
         );
       }
     },
   };
 }
 
-const formRules: AntdFormRules<FormData> = {
+const formRules = computed<AntdFormRules<FormData>>(() => ({
   agentKey: [
-    { required: true, message: '请输入智能体标识' },
+    { required: true, message: t('pages.ai.agent.agentKeyRequired') },
     {
       pattern: /^[a-z][a-z0-9._-]*$/,
-      message: '必须以小写字母开头，仅允许小写字母、数字、点、连字符与下划线',
+      message: t('pages.ai.agent.agentKeyPattern'),
     },
   ],
   name: [
-    { required: true, message: '请输入智能体名称' },
-    { max: 100, message: '名称不能超过 100 个字符' },
+    { required: true, message: t('pages.ai.agent.nameRequired') },
+    { max: 100, message: t('pages.ai.agent.nameMaxLength') },
   ],
-  modelKey: [{ required: true, message: '请选择模型' }],
-  promptKey: [{ required: true, message: '请选择提示词' }],
+  modelKey: [{ required: true, message: t('pages.ai.agent.modelRequired') }],
+  promptKey: [{ required: true, message: t('pages.ai.agent.promptRequired') }],
   visibleDomains: [
     {
       type: 'array',
       required: true,
       min: 1,
-      message: '至少选择一个适用端',
+      message: t('pages.ai.agent.domainRequired'),
     },
   ],
   openQuestions: [
@@ -442,7 +467,7 @@ const formRules: AntdFormRules<FormData> = {
       ['basic'],
       'openQuestions',
       { count: 20, length: 500 },
-      '开场问题',
+      t('pages.ai.agent.openQuestions'),
     ),
   ],
   commands: [
@@ -450,7 +475,7 @@ const formRules: AntdFormRules<FormData> = {
       ['basic'],
       'commands',
       { count: 20, length: 100 },
-      '快捷指令',
+      t('pages.ai.agent.commands'),
     ),
   ],
   toolNames: [
@@ -458,7 +483,7 @@ const formRules: AntdFormRules<FormData> = {
       ['skills'],
       'toolNames',
       { count: 100, length: 100 },
-      '工具',
+      t('pages.ai.agent.toolNames'),
     ),
   ],
   mcpServerIds: [
@@ -471,15 +496,15 @@ const formRules: AntdFormRules<FormData> = {
           100,
         );
         if ((value?.length ?? 0) > maxItems) {
-          throw new Error(`MCP 服务最多 ${maxItems} 项`);
+          throw new Error(t('pages.ai.agent.mcpMaxItems', { count: maxItems }));
         }
         if (value?.some((item) => !/^[1-9][0-9]*$/.test(item))) {
-          throw new Error('MCP 服务标识必须是大于零的整数字符串');
+          throw new Error(t('pages.ai.agent.mcpIdInvalid'));
         }
       },
     },
   ],
-};
+}));
 
 const contextRules = computed(() => {
   const min = schemaLimit(
@@ -497,7 +522,7 @@ const contextRules = computed(() => {
   return [
     {
       type: 'number' as const,
-      message: `上下文字符预算必须在 ${min}–${max} 之间`,
+      message: t('pages.ai.agent.contextRange', { min, max }),
       min,
       max,
       trigger: 'change' as const,
@@ -560,7 +585,7 @@ async function loadOptions() {
       (result) => result.status === 'rejected',
     )
   ) {
-    window.message.warning('部分关联资产或配置约束读取失败，已保留当前配置');
+    window.message.warning(t('pages.ai.agent.optionsLoadFailed'));
   }
 }
 
@@ -590,7 +615,7 @@ function applyConfig(
   try {
     const parsed: unknown = JSON.parse(json);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('配置必须是 JSON 对象');
+      throw new Error('config must be a JSON object');
     }
     config = parsed as AiAgentDraftConfig;
   } catch {
@@ -693,10 +718,10 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     return new Promise<boolean>((resolve) => {
       window.modal.confirm({
-        title: '放弃未保存的修改？',
-        content: '关闭后本次修改不会写入草稿。',
-        okText: '放弃修改',
-        cancelText: '继续编辑',
+        title: t('pages.ai.agent.discardChangesTitle'),
+        content: t('pages.ai.agent.discardChangesContent'),
+        okText: t('pages.ai.agent.discardChangesOk'),
+        cancelText: t('pages.ai.agent.continueEditing'),
         onCancel: () => resolve(false),
         onOk: () => resolve(true),
       });
@@ -835,7 +860,7 @@ async function handleConfirm() {
 <template>
   <BasicModal :title="title" :width="960">
     <div v-if="loading" class="text-muted-foreground py-6 text-center text-sm">
-      加载中…
+      {{ $t('pages.ai.agent.loading') }}
     </div>
     <Form
       v-else
@@ -847,29 +872,33 @@ async function handleConfirm() {
         v-if="isBuiltIn"
         class="text-muted-foreground mb-3 rounded-md border border-dashed px-3 py-2 text-xs"
       >
-        内置智能体：可调整配置与提示词，但资产不可删除。
+        {{ $t('pages.ai.agent.builtInTip') }}
       </div>
       <Tabs v-model:active-key="activeTab" size="small">
-        <TabPane key="basic" tab="基础信息" force-render>
+        <TabPane key="basic" :tab="$t('pages.ai.agent.tabBasic')" force-render>
           <Row :gutter="16">
             <Col :span="12">
               <FormItem
-                label="智能体标识"
+                :label="$t('pages.ai.agent.agentKey')"
                 name="agentKey"
                 :rules="formRules.agentKey"
-                extra="创建后不可修改"
+                :extra="$t('pages.ai.agent.agentKeyExtra')"
               >
                 <FormInput
                   v-model:value="formData.agentKey"
                   allow-clear
                   :disabled="isUpdate"
                   :maxlength="100"
-                  placeholder="如 knowledge-assistant"
+                  :placeholder="$t('pages.ai.agent.agentKeyPlaceholder')"
                 />
               </FormItem>
             </Col>
             <Col :span="12">
-              <FormItem label="名称" name="name" :rules="formRules.name">
+              <FormItem
+                :label="$t('pages.ai.agent.name')"
+                name="name"
+                :rules="formRules.name"
+              >
                 <FormInput
                   v-model:value="formData.name"
                   allow-clear
@@ -881,36 +910,39 @@ async function handleConfirm() {
           <Row :gutter="16">
             <Col :span="12">
               <FormItem
-                label="状态"
+                :label="$t('pages.common.status')"
                 name="status"
-                extra="停用后助手端不再出现该智能体"
+                :extra="$t('pages.ai.agent.statusExtra')"
               >
                 <FormSelect
                   v-model:value="formData.status"
                   :options="[
-                    { label: '启用', value: '0' },
-                    { label: '停用', value: '1' },
+                    { label: $t('pages.ai.agent.enabled'), value: '0' },
+                    { label: $t('pages.ai.agent.disabled'), value: '1' },
                   ]"
                 />
               </FormItem>
             </Col>
             <Col :span="12">
               <FormItem
-                label="适用端"
+                :label="$t('pages.ai.agent.visibleDomains')"
                 name="visibleDomains"
                 :rules="formRules.visibleDomains"
-                extra="仅在勾选端的 AI 对话页出现；至少选择一个端"
+                :extra="$t('pages.ai.agent.visibleDomainsExtra')"
               >
                 <FormSelect
                   v-model:value="formData.visibleDomains"
                   mode="multiple"
                   :options="domainOptions"
-                  placeholder="选择可使用的端"
+                  :placeholder="$t('pages.ai.agent.visibleDomainsPlaceholder')"
                 />
               </FormItem>
             </Col>
           </Row>
-          <FormItem label="说明" name="description">
+          <FormItem
+            :label="$t('pages.ai.agent.description')"
+            name="description"
+          >
             <TextArea
               v-model:value="formData.description"
               :maxlength="500"
@@ -920,33 +952,42 @@ async function handleConfirm() {
           </FormItem>
         </TabPane>
 
-        <TabPane key="runtime" tab="运行配置" force-render>
+        <TabPane
+          key="runtime"
+          :tab="$t('pages.ai.agent.tabRuntime')"
+          force-render
+        >
           <Row :gutter="16">
             <Col :span="12">
               <FormItem
-                label="运行模式"
+                :label="$t('pages.ai.agent.runtimeMode')"
                 name="mode"
-                extra="运行时仅支持 single（单智能体），其它模式会被后端拒绝"
+                :extra="$t('pages.ai.agent.runtimeModeExtra')"
               >
                 <FormSelect
                   disabled
-                  :options="[{ label: 'single（单智能体）', value: 'single' }]"
+                  :options="[
+                    {
+                      label: $t('pages.ai.agent.runtimeModeSingle'),
+                      value: 'single',
+                    },
+                  ]"
                   value="single"
                 />
               </FormItem>
             </Col>
             <Col :span="12">
               <FormItem
-                label="模型"
+                :label="$t('pages.ai.agent.model')"
                 name="modelKey"
                 :rules="formRules.modelKey"
-                extra="只列出已启用模型"
+                :extra="$t('pages.ai.agent.modelExtra')"
               >
                 <FormSelect
                   v-model:value="formData.modelKey"
                   :options="modelOptions"
                   allow-clear
-                  placeholder="请选择模型"
+                  :placeholder="$t('pages.ai.agent.modelPlaceholder')"
                   show-search
                 />
               </FormItem>
@@ -955,7 +996,7 @@ async function handleConfirm() {
           <Row :gutter="16">
             <Col :span="12">
               <FormItem
-                label="提示词"
+                :label="$t('pages.ai.agent.prompt')"
                 name="promptKey"
                 :rules="formRules.promptKey"
               >
@@ -963,7 +1004,7 @@ async function handleConfirm() {
                   v-model:value="formData.promptKey"
                   :options="promptOptions"
                   allow-clear
-                  placeholder="请选择提示词"
+                  :placeholder="$t('pages.ai.agent.promptPlaceholder')"
                   show-search
                   @change="resetPromptVersion"
                 />
@@ -971,9 +1012,9 @@ async function handleConfirm() {
             </Col>
             <Col :span="12">
               <FormItem
-                label="提示词版本"
+                :label="$t('pages.ai.agent.promptVersion')"
                 name="promptVersion"
-                extra="留空表示发布时取最新版本；填写后会校验提示词当前版本与之一致"
+                :extra="$t('pages.ai.agent.promptVersionExtra')"
               >
                 <FormInputNumber
                   v-model:value="formData.promptVersion"
@@ -987,11 +1028,14 @@ async function handleConfirm() {
             </Col>
           </Row>
           <div class="text-muted-foreground mb-2 text-xs">
-            采样参数（留空使用模型默认值）
+            {{ $t('pages.ai.agent.samplingHint') }}
           </div>
           <Row :gutter="16">
             <Col :span="8">
-              <FormItem label="温度" name="temperature">
+              <FormItem
+                :label="$t('pages.ai.agent.temperature')"
+                name="temperature"
+              >
                 <FormInputNumber
                   v-model:value="formData.temperature"
                   class="w-full"
@@ -1006,7 +1050,7 @@ async function handleConfirm() {
               </FormItem>
             </Col>
             <Col :span="8">
-              <FormItem label="Top P" name="topP">
+              <FormItem :label="$t('pages.ai.agent.topP')" name="topP">
                 <FormInputNumber
                   v-model:value="formData.topP"
                   class="w-full"
@@ -1017,7 +1061,10 @@ async function handleConfirm() {
               </FormItem>
             </Col>
             <Col :span="8">
-              <FormItem label="最大输出 Token" name="maxOutputTokens">
+              <FormItem
+                :label="$t('pages.ai.agent.maxOutputTokens')"
+                name="maxOutputTokens"
+              >
                 <FormInputNumber
                   v-model:value="formData.maxOutputTokens"
                   class="w-full"
@@ -1068,11 +1115,15 @@ async function handleConfirm() {
           </Row>
         </TabPane>
 
-        <TabPane key="knowledge" tab="知识召回" force-render>
+        <TabPane
+          key="knowledge"
+          :tab="$t('pages.ai.agent.tabKnowledge')"
+          force-render
+        >
           <FormItem
-            label="关联知识库"
+            :label="$t('pages.ai.agent.knowledgeIds')"
             name="knowledgeIds"
-            extra="仅列出启用知识库；发布时再次校验引用有效性"
+            :extra="$t('pages.ai.agent.knowledgeExtra')"
           >
             <FormSelect
               v-model:value="formData.knowledgeIds"
@@ -1082,7 +1133,7 @@ async function handleConfirm() {
               :loading="knowledgeSearching"
               :options="knowledgeOptions"
               allow-clear
-              placeholder="输入名称远程搜索，留空表示不关联知识库"
+              :placeholder="$t('pages.ai.agent.knowledgePlaceholder')"
               show-search
               @search="searchKnowledge"
             />
@@ -1090,18 +1141,18 @@ async function handleConfirm() {
           <Row :gutter="16">
             <Col :span="12">
               <FormItem
-                label="启用知识召回"
+                :label="$t('pages.ai.agent.recallEnabled')"
                 name="recallEnabled"
-                extra="关闭后完全不检索，也不注入无命中提示"
+                :extra="$t('pages.ai.agent.recallEnabledExtra')"
               >
                 <Switch v-model:checked="formData.recallEnabled" />
               </FormItem>
             </Col>
             <Col :span="12">
               <FormItem
-                label="严格无命中"
+                :label="$t('pages.ai.agent.strictNoHit')"
                 name="strictNoHit"
-                extra="开启：无命中直接返回兜底话术并跳过模型/工具；关闭：继续通用回答"
+                :extra="$t('pages.ai.agent.strictNoHitExtra')"
               >
                 <Switch
                   v-model:checked="formData.strictNoHit"
@@ -1113,15 +1164,15 @@ async function handleConfirm() {
           <Row :gutter="16">
             <Col :span="12">
               <FormItem
-                label="重排模型"
+                :label="$t('pages.ai.agent.rerankModel')"
                 name="rerankModelKey"
-                extra="仅可选择 Rerank 类型模型；留空表示按融合顺序直接返回"
+                :extra="$t('pages.ai.agent.rerankModelExtra')"
               >
                 <FormSelect
                   v-model:value="formData.rerankModelKey"
                   :options="rerankOptions"
                   allow-clear
-                  placeholder="不启用重排"
+                  :placeholder="$t('pages.ai.agent.rerankPlaceholder')"
                   show-search
                 />
               </FormItem>
@@ -1129,7 +1180,7 @@ async function handleConfirm() {
           </Row>
           <Row :gutter="16">
             <Col :span="12">
-              <FormItem label="Top K" name="topK">
+              <FormItem :label="$t('pages.ai.agent.topK')" name="topK">
                 <FormInputNumber
                   v-model:value="formData.topK"
                   class="w-full"
@@ -1139,7 +1190,10 @@ async function handleConfirm() {
               </FormItem>
             </Col>
             <Col :span="12">
-              <FormItem label="相似度阈值" name="threshold">
+              <FormItem
+                :label="$t('pages.ai.agent.threshold')"
+                name="threshold"
+              >
                 <FormInputNumber
                   v-model:value="formData.threshold"
                   class="w-full"
@@ -1150,7 +1204,7 @@ async function handleConfirm() {
               </FormItem>
             </Col>
           </Row>
-          <FormItem label="无命中回复" name="noHitReply">
+          <FormItem :label="$t('pages.ai.agent.noHitReply')" name="noHitReply">
             <TextArea
               v-model:value="formData.noHitReply"
               :maxlength="
@@ -1162,12 +1216,16 @@ async function handleConfirm() {
           </FormItem>
         </TabPane>
 
-        <TabPane key="skills" tab="技能与编排" force-render>
+        <TabPane
+          key="skills"
+          :tab="$t('pages.ai.agent.tabSkills')"
+          force-render
+        >
           <FormItem
-            label="可用工具"
+            :label="$t('pages.ai.agent.toolNames')"
             name="toolNames"
             :rules="formRules.toolNames"
-            extra="实际可见范围还受「工具授权」的角色授权约束"
+            :extra="$t('pages.ai.agent.toolNamesExtra')"
           >
             <FormSelect
               v-model:value="formData.toolNames"
@@ -1175,15 +1233,15 @@ async function handleConfirm() {
               :max-count="schemaLimit(['skills'], 'toolNames', 'maxItems', 100)"
               :options="toolOptions"
               allow-clear
-              placeholder="留空表示不挂载业务工具"
+              :placeholder="$t('pages.ai.agent.toolNamesPlaceholder')"
               show-search
             />
           </FormItem>
           <FormItem
-            label="MCP 服务"
+            :label="$t('pages.ai.agent.mcpServers')"
             name="mcpServerIds"
             :rules="formRules.mcpServerIds"
-            extra="仅列出启用服务；发布时校验引用有效性，运行时还受工具授权约束"
+            :extra="$t('pages.ai.agent.mcpServersExtra')"
           >
             <FormSelect
               v-model:value="formData.mcpServerIds"
@@ -1197,13 +1255,16 @@ async function handleConfirm() {
                   option.label.toLowerCase().includes(input.toLowerCase())
               "
               allow-clear
-              placeholder="留空表示不挂载外部 MCP 工具"
+              :placeholder="$t('pages.ai.agent.mcpServersPlaceholder')"
               show-search
             />
           </FormItem>
           <Row :gutter="16">
             <Col :span="12">
-              <FormItem label="最大消息数" name="maxMessages">
+              <FormItem
+                :label="$t('pages.ai.agent.maxMessages')"
+                name="maxMessages"
+              >
                 <FormInputNumber
                   v-model:value="formData.maxMessages"
                   class="w-full"
@@ -1223,10 +1284,10 @@ async function handleConfirm() {
             </Col>
             <Col :span="12">
               <FormItem
-                label="上下文预算"
+                :label="$t('pages.ai.agent.maxContextChars')"
                 name="maxContextChars"
                 :rules="contextRules"
-                extra="字符数，1000–1000000"
+                :extra="$t('pages.ai.agent.maxContextCharsExtra')"
               >
                 <FormInputNumber
                   v-model:value="formData.maxContextChars"
@@ -1253,8 +1314,12 @@ async function handleConfirm() {
           </Row>
         </TabPane>
 
-        <TabPane key="interaction" tab="交互增强" force-render>
-          <FormItem label="开场白" name="openScript">
+        <TabPane
+          key="interaction"
+          :tab="$t('pages.ai.agent.tabInteraction')"
+          force-render
+        >
+          <FormItem :label="$t('pages.ai.agent.openScript')" name="openScript">
             <TextArea
               v-model:value="formData.openScript"
               :maxlength="
@@ -1266,25 +1331,31 @@ async function handleConfirm() {
           </FormItem>
           <Row :gutter="16">
             <Col :span="18">
-              <FormItem label="背景图地址" name="backgroundImg">
+              <FormItem
+                :label="$t('pages.ai.agent.backgroundImg')"
+                name="backgroundImg"
+              >
                 <FormInput
                   v-model:value="formData.backgroundImg"
                   allow-clear
                   :maxlength="
                     schemaLimit(['basic'], 'backgroundImg', 'maxLength', 500)
                   "
-                  placeholder="留空使用默认背景"
+                  :placeholder="$t('pages.ai.agent.backgroundImgPlaceholder')"
                 />
               </FormItem>
             </Col>
             <Col :span="6">
-              <FormItem label="追问推荐" name="questionRecommendEnabled">
+              <FormItem
+                :label="$t('pages.ai.agent.questionRecommendEnabled')"
+                name="questionRecommendEnabled"
+              >
                 <Switch v-model:checked="formData.questionRecommendEnabled" />
               </FormItem>
             </Col>
           </Row>
           <FormItem
-            label="推荐问题"
+            :label="$t('pages.ai.agent.openQuestions')"
             name="openQuestions"
             :rules="formRules.openQuestions"
           >
@@ -1295,11 +1366,11 @@ async function handleConfirm() {
                 schemaLimit(['basic'], 'openQuestions', 'maxItems', 20)
               "
               :options="[]"
-              placeholder="输入后回车添加"
+              :placeholder="$t('pages.ai.agent.tagPlaceholder')"
             />
           </FormItem>
           <FormItem
-            label="快捷指令"
+            :label="$t('pages.ai.agent.commands')"
             name="commands"
             :rules="formRules.commands"
           >
@@ -1308,13 +1379,13 @@ async function handleConfirm() {
               mode="tags"
               :max-count="schemaLimit(['basic'], 'commands', 'maxItems', 20)"
               :options="[]"
-              placeholder="输入后回车添加"
+              :placeholder="$t('pages.ai.agent.tagPlaceholder')"
             />
           </FormItem>
           <FormItem
-            label="追问推荐提示词"
+            :label="$t('pages.ai.agent.questionRecommendPrompt')"
             name="questionRecommendPrompt"
-            extra="仅在追问推荐开启时生效"
+            :extra="$t('pages.ai.agent.questionRecommendPromptExtra')"
           >
             <TextArea
               v-model:value="formData.questionRecommendPrompt"
@@ -1343,10 +1414,12 @@ async function handleConfirm() {
     </Form>
     <template #footer>
       <div class="flex justify-end gap-2">
-        <a-button @click="modalApi.close()">取消</a-button>
-        <a-button :loading="saving" type="primary" @click="handleConfirm"
-          >保存草稿</a-button
-        >
+        <a-button @click="modalApi.close()">{{
+          $t('pages.common.cancel')
+        }}</a-button>
+        <a-button :loading="saving" type="primary" @click="handleConfirm">{{
+          $t('pages.ai.agent.saveDraft')
+        }}</a-button>
       </div>
     </template>
   </BasicModal>

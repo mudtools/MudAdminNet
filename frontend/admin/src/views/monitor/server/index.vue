@@ -7,9 +7,14 @@ import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { serverInfo } from '@/api/monitor/server';
 import { Page } from '@/components';
 import { brandTokens } from '@mud/styles/theme';
+import { useI18n } from '@mud/ui/locales';
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core';
 import { Alert, Button, Card, Descriptions, Table, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const refreshSeconds = 30;
 
@@ -29,13 +34,34 @@ const runtimeItems = computed<DescriptionsProps['items']>(() => {
     return [];
   }
   return [
-    { label: '主机名', content: runtime.machineName ?? '-' },
-    { label: '运行时', content: runtime.frameworkDescription ?? '-' },
-    { label: '操作系统', content: runtime.osDescription ?? '-' },
-    { label: '架构', content: runtime.osArchitecture ?? '-' },
-    { label: '进程架构', content: runtime.processArchitecture ?? '-' },
-    { label: '时区', content: runtime.timeZone ?? '-' },
-    { label: '已运行', content: formatDuration(runtime.uptimeSeconds) },
+    {
+      label: t('pages.monitor.server.runtimeMachineName'),
+      content: runtime.machineName ?? '-',
+    },
+    {
+      label: t('pages.monitor.server.runtimeFramework'),
+      content: runtime.frameworkDescription ?? '-',
+    },
+    {
+      label: t('pages.monitor.server.runtimeOs'),
+      content: runtime.osDescription ?? '-',
+    },
+    {
+      label: t('pages.monitor.server.runtimeArchitecture'),
+      content: runtime.osArchitecture ?? '-',
+    },
+    {
+      label: t('pages.monitor.server.runtimeProcessArchitecture'),
+      content: runtime.processArchitecture ?? '-',
+    },
+    {
+      label: t('pages.monitor.server.runtimeTimeZone'),
+      content: runtime.timeZone ?? '-',
+    },
+    {
+      label: t('pages.monitor.server.runtimeUptime'),
+      content: formatDuration(runtime.uptimeSeconds),
+    },
   ];
 });
 
@@ -45,11 +71,26 @@ const processItems = computed<DescriptionsProps['items']>(() => {
     return [];
   }
   return [
-    { label: '工作集', content: formatBytes(process.workingSetBytes) },
-    { label: '私有内存', content: formatBytes(process.privateMemoryBytes) },
-    { label: '托管堆', content: formatBytes(process.managedHeapBytes) },
-    { label: '线程数', content: process.threadCount },
-    { label: '句柄数', content: process.handleCount },
+    {
+      label: t('pages.monitor.server.processWorkingSet'),
+      content: formatBytes(process.workingSetBytes),
+    },
+    {
+      label: t('pages.monitor.server.processPrivateMemory'),
+      content: formatBytes(process.privateMemoryBytes),
+    },
+    {
+      label: t('pages.monitor.server.processManagedHeap'),
+      content: formatBytes(process.managedHeapBytes),
+    },
+    {
+      label: t('pages.monitor.server.processThreadCount'),
+      content: process.threadCount,
+    },
+    {
+      label: t('pages.monitor.server.processHandleCount'),
+      content: process.handleCount,
+    },
   ];
 });
 
@@ -59,34 +100,52 @@ const cpuItems = computed<DescriptionsProps['items']>(() => {
     return [];
   }
   return [
-    { label: '逻辑核心', content: cpu.processorCount },
-    { label: '平均使用率', content: `${cpu.averageUsagePercent.toFixed(1)}%` },
     {
-      label: '累计 CPU 时间',
+      label: t('pages.monitor.server.cpuLogicalCores'),
+      content: cpu.processorCount,
+    },
+    {
+      label: t('pages.monitor.server.cpuAverageUsage'),
+      content: `${cpu.averageUsagePercent.toFixed(1)}%`,
+    },
+    {
+      label: t('pages.monitor.server.cpuTotalTime'),
       content: `${cpu.totalProcessorTimeSeconds.toFixed(1)}s`,
     },
   ];
 });
 
-const diskColumns: TableProps['columns'] = [
-  { dataIndex: 'name', title: '挂载点', width: 160 },
-  { dataIndex: 'driveType', title: '类型', width: 100 },
-  { dataIndex: 'format', title: '格式', width: 100 },
+const diskColumns = computed<TableProps['columns']>(() => [
+  {
+    dataIndex: 'name',
+    title: t('pages.monitor.server.diskMountPoint'),
+    width: 160,
+  },
+  {
+    dataIndex: 'driveType',
+    title: t('pages.monitor.server.diskType'),
+    width: 100,
+  },
+  {
+    dataIndex: 'format',
+    title: t('pages.monitor.server.diskFormat'),
+    width: 100,
+  },
   {
     dataIndex: 'totalBytes',
-    title: '总容量',
+    title: t('pages.monitor.server.diskTotal'),
     width: 110,
     render: (value: number) => formatBytes(value),
   },
   {
     dataIndex: 'freeBytes',
-    title: '可用',
+    title: t('pages.monitor.server.diskFree'),
     width: 110,
     render: (value: number) => formatBytes(value),
   },
   {
     dataIndex: 'usedPercent',
-    title: '使用率',
+    title: t('pages.monitor.server.diskUsage'),
     width: 100,
     render: (value: number) =>
       h(
@@ -95,27 +154,35 @@ const diskColumns: TableProps['columns'] = [
         `${value.toFixed(1)}%`,
       ),
   },
-];
+]);
 
-const dependencyColumns: TableProps['columns'] = [
-  { dataIndex: 'name', title: '依赖', width: 160 },
+const dependencyColumns = computed<TableProps['columns']>(() => [
+  {
+    dataIndex: 'name',
+    title: t('pages.monitor.server.dependencyName'),
+    width: 160,
+  },
   {
     dataIndex: 'status',
-    title: '状态',
+    title: t('pages.common.status'),
     width: 100,
     render: (value: string) => {
       const meta = statusOf(value);
       return h(Tag, { color: meta.color }, () => meta.text);
     },
   },
-  { dataIndex: 'description', title: '说明', ellipsis: true },
+  {
+    dataIndex: 'description',
+    title: t('pages.monitor.server.dependencyDescription'),
+    ellipsis: true,
+  },
   {
     dataIndex: 'durationMs',
-    title: '耗时',
+    title: t('pages.monitor.server.dependencyDuration'),
     width: 90,
     render: (value: number) => `${value} ms`,
   },
-];
+]);
 
 const degradedItems = computed(() =>
   (info.value?.dependencies ?? []).filter(
@@ -137,7 +204,7 @@ async function loadInfo() {
     errorMessage.value = '';
     lastLoadedAt.value = dayjs().format('YYYY-MM-DD HH:mm:ss');
   } catch {
-    errorMessage.value = '服务监控数据加载失败，页面展示可能不是最新状态';
+    errorMessage.value = t('pages.monitor.server.loadFailed');
   } finally {
     loading.value = false;
   }
@@ -181,24 +248,30 @@ function formatDuration(seconds?: number) {
   const hours = Math.floor((seconds % 86_400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (days > 0) {
-    return `${days} 天 ${hours} 小时`;
+    return t('pages.monitor.server.durationDaysHours', { days, hours });
   }
   if (hours > 0) {
-    return `${hours} 小时 ${minutes} 分`;
+    return t('pages.monitor.server.durationHoursMinutes', { hours, minutes });
   }
-  return `${minutes} 分 ${seconds % 60} 秒`;
+  return t('pages.monitor.server.durationMinutesSeconds', {
+    minutes,
+    seconds: seconds % 60,
+  });
 }
 
-const statusMeta: Record<string, { color?: string; text: string }> = {
-  Degraded: { color: 'orange', text: '降级' },
-  Healthy: { color: 'green', text: '正常' },
-  Timeout: { color: 'red', text: '超时' },
-  Unhealthy: { color: 'red', text: '异常' },
-  Unknown: { color: 'orange', text: '未知' },
+const statusMeta: Record<string, { color?: string; key: string }> = {
+  Degraded: { color: 'orange', key: 'pages.monitor.server.statusDegraded' },
+  Healthy: { color: 'green', key: 'pages.monitor.server.statusHealthy' },
+  Timeout: { color: 'red', key: 'pages.monitor.server.statusTimeout' },
+  Unhealthy: { color: 'red', key: 'pages.monitor.server.statusUnhealthy' },
+  Unknown: { color: 'orange', key: 'pages.monitor.server.statusUnknown' },
 };
 
 function statusOf(status?: string) {
-  return statusMeta[status ?? ''] ?? { text: status ?? '未知' };
+  const meta = statusMeta[status ?? ''];
+  return meta
+    ? { color: meta.color, text: t(meta.key) }
+    : { text: status ?? t('pages.monitor.server.statusUnknown') };
 }
 
 function usageColor(percent: number) {
@@ -219,37 +292,50 @@ function usageColor(percent: number) {
         v-if="hasDegradation"
         type="warning"
         show-icon
-        message="部分依赖状态异常"
+        :message="$t('pages.monitor.server.degradedTitle')"
         :description="
-          errorMessage ||
-          '依赖健康检查存在非正常项，请结合服务端日志排查；页面仍会按周期刷新。'
+          errorMessage || $t('pages.monitor.server.degradedDescription')
         "
       />
 
       <div
         class="bg-card flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-2"
       >
-        <div class="text-[15px] font-medium">服务监控</div>
+        <div class="text-[15px] font-medium">
+          {{ $t('pages.monitor.server.title') }}
+        </div>
         <div class="flex items-center gap-3 text-sm text-gray-500">
-          <span>最后刷新：{{ lastLoadedAt ?? '-' }}</span>
-          <span>刷新周期：{{ refreshSeconds }}s</span>
-          <Button size="small" :loading="loading" @click="loadInfo"
-            >刷新</Button
-          >
+          <span>
+            {{
+              $t('pages.monitor.server.lastRefresh', {
+                time: lastLoadedAt ?? '-',
+              })
+            }}
+          </span>
+          <span>
+            {{
+              $t('pages.monitor.server.refreshInterval', {
+                seconds: refreshSeconds,
+              })
+            }}
+          </span>
+          <Button size="small" :loading="loading" @click="loadInfo">
+            {{ $t('pages.common.refresh') }}
+          </Button>
         </div>
       </div>
 
       <div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        <Card size="small" title="运行时">
+        <Card size="small" :title="$t('pages.monitor.server.runtimeSection')">
           <Descriptions :column="2" size="small" :items="runtimeItems" />
         </Card>
-        <Card size="small" title="CPU">
+        <Card size="small" :title="$t('pages.monitor.server.cpuSection')">
           <Descriptions :column="2" size="small" :items="cpuItems" />
         </Card>
-        <Card size="small" title="进程">
+        <Card size="small" :title="$t('pages.monitor.server.processSection')">
           <Descriptions :column="2" size="small" :items="processItems" />
         </Card>
-        <Card size="small" title="磁盘">
+        <Card size="small" :title="$t('pages.monitor.server.diskSection')">
           <Table
             :columns="diskColumns"
             :data-source="info?.disks ?? []"
@@ -261,7 +347,10 @@ function usageColor(percent: number) {
         </Card>
       </div>
 
-      <Card size="small" title="依赖健康">
+      <Card
+        size="small"
+        :title="$t('pages.monitor.server.dependenciesSection')"
+      >
         <Table
           :columns="dependencyColumns"
           :data-source="info?.dependencies ?? []"

@@ -46,7 +46,7 @@ const [BasicModal, modalApi] = useVbenModal({
 </script>
 
 <template>
-  <BasicModal title="通知公告">
+  <BasicModal :title="$t('pages.system.notice.modalTitle')">
     <div v-if="currentNotice">
       <div class="flex min-h-150 w-full justify-center">
         <div class="h-full w-full max-w-[680px]">

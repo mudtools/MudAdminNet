@@ -14,13 +14,13 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   // 编码/名称已由关键词覆盖
   {
-    label: '分类',
+    label: 'pages.system.billRule.category',
     name: 'category',
     type: 'select',
     dict: DictEnum.BILL_RULE_CATEGORY,
   },
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,

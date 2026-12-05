@@ -8,9 +8,14 @@ import { computed, ref } from 'vue';
 import { userResetPassword } from '@/api/system/user';
 import { useVbenModal } from '@/components';
 import { FORM_LABEL_COL } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Descriptions, Form, FormItem, InputPassword } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const defaultValues: ResetPwdParam = {
   userId: '',
@@ -19,12 +24,16 @@ const defaultValues: ResetPwdParam = {
 
 const formData = ref<ResetPwdParam>({ ...defaultValues });
 const formInstance = ref<FormInstance>();
-const formRules = ref<AntdFormRules<ResetPwdParam>>({
+const formRules = computed<AntdFormRules<ResetPwdParam>>(() => ({
   password: [
-    { message: '密码长度为5 - 20', required: true },
-    { max: 20, message: '密码长度为5 - 20', min: 5 },
+    { message: t('pages.system.user.passwordLength'), required: true },
+    {
+      max: 20,
+      message: t('pages.system.user.passwordLength'),
+      min: 5,
+    },
   ],
-});
+}));
 
 const [BasicModal, modalApi] = useVbenModal({
   onClosed: handleClosed,
@@ -71,9 +80,15 @@ const items = computed<DescriptionsProps['items']>(() => {
     return [];
   }
   return [
-    { label: '用户ID', content: currentUser.value.userId },
-    { label: '用户名', content: currentUser.value.userName },
-    { label: '昵称', content: currentUser.value.nickName },
+    { label: t('pages.system.user.userId'), content: currentUser.value.userId },
+    {
+      label: t('pages.system.user.username'),
+      content: currentUser.value.userName,
+    },
+    {
+      label: t('pages.system.user.nickname'),
+      content: currentUser.value.nickName,
+    },
   ];
 });
 </script>
@@ -82,16 +97,20 @@ const items = computed<DescriptionsProps['items']>(() => {
   <BasicModal
     :close-on-click-modal="false"
     :fullscreen-button="false"
-    title="重置密码"
+    :title="$t('pages.system.user.resetPwdMenu')"
   >
     <div class="flex flex-col gap-[12px]">
       <Descriptions size="small" :column="1" bordered :items="items" />
       <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
-        <FormItem label="新的密码" name="password" :rules="formRules.password">
+        <FormItem
+          :label="$t('pages.system.user.newPassword')"
+          name="password"
+          :rules="formRules.password"
+        >
           <InputPassword
             allow-clear
             :maxlength="20"
-            placeholder="请输入新的密码, 密码长度为5 - 20"
+            :placeholder="$t('pages.system.user.newPasswordPlaceholder')"
             v-model:value="formData.password"
           />
         </FormItem>

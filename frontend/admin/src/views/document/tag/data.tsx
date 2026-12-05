@@ -1,42 +1,42 @@
 import type { VxeGridProps } from 'vxe-table';
 
 export const columns: VxeGridProps['columns'] = [
-  { type: 'seq', title: '序号', width: 60, align: 'center' },
+  { type: 'seq', title: 'pages.common.serial', width: 60, align: 'center' },
   {
     field: 'name',
-    title: '标签名称',
+    title: 'pages.document.tag.name',
     minWidth: 180,
     align: 'left',
     slots: { default: 'name' },
   },
   {
     field: 'color',
-    title: '颜色',
+    title: 'pages.document.tag.color',
     width: 140,
     slots: { default: 'color' },
     resizable: false,
   },
   {
     field: 'useCount',
-    title: '使用数量',
+    title: 'pages.document.tag.useCount',
     width: 110,
     resizable: false,
   },
   {
     field: 'createTime',
-    title: '创建时间',
+    title: 'pages.document.tag.createTime',
     width: 170,
     slots: { default: 'createTime' },
   },
   {
     field: 'updateTime',
-    title: '更新时间',
+    title: 'pages.document.tag.updateTime',
     width: 170,
     slots: { default: 'updateTime' },
   },
   {
     field: 'action',
-    title: '操作',
+    title: 'pages.common.action',
     width: 'auto',
     fixed: 'right',
     resizable: false,

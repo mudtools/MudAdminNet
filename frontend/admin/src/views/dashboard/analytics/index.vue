@@ -1,59 +1,65 @@
 <script setup lang="ts">
 import type { EChartsOption } from 'echarts';
 
-import { ref, shallowRef } from 'vue';
+import { computed, ref } from 'vue';
 
 import { Page } from '@/components';
 import { TinyColor } from '@ctrl/tinycolor';
 import { brandTokens } from '@mud/styles/theme';
 import { StatCard } from '@mud/ui/business';
+import { useI18n } from '@mud/ui/locales';
 import { Card, Segmented } from 'antdv-next';
 
 import BaseChart from './components/base-chart.vue';
 
 defineOptions({ name: 'DashboardAnalytics' });
 
+const { locale, t } = useI18n() as unknown as {
+  locale: { value: string };
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
 function withOpacity(color: string, opacity: number) {
   return new TinyColor(color).setAlpha(opacity).toRgbString();
 }
 
 /* ==================== 顶部统计卡片 (mock 数据) ==================== */
-const statCards = ref([
+const statCards = computed(() => [
   {
-    title: '总访问量',
+    title: t('pages.dashboard.analytics.statCards.totalVisits'),
     value: 89_254,
     trend: 12.5,
-    desc: '较上月',
+    desc: t('pages.dashboard.analytics.statCards.vsLastMonth'),
     color: 'primary' as const,
     icon: 'icon-[lucide--eye]',
     prefix: '',
     suffix: '',
   },
   {
-    title: '活跃用户',
+    title: t('pages.dashboard.analytics.statCards.activeUsers'),
     value: 18_932,
     trend: 8.2,
-    desc: '较上周',
+    desc: t('pages.dashboard.analytics.statCards.vsLastWeek'),
     color: 'success' as const,
     icon: 'icon-[lucide--users]',
     prefix: '',
     suffix: '',
   },
   {
-    title: '订单总数',
+    title: t('pages.dashboard.analytics.statCards.totalOrders'),
     value: 4567,
     trend: -3.1,
-    desc: '较昨日',
+    desc: t('pages.dashboard.analytics.statCards.vsYesterday'),
     color: 'warning' as const,
     icon: 'icon-[lucide--shopping-cart]',
     prefix: '',
-    suffix: ' 笔',
+    suffix: ` ${t('pages.dashboard.analytics.statCards.orderUnit')}`,
   },
   {
-    title: '总收入',
+    title: t('pages.dashboard.analytics.statCards.totalRevenue'),
     value: 928_540,
     trend: 15.7,
-    desc: '较上月',
+    desc: t('pages.dashboard.analytics.statCards.vsLastMonth'),
     color: 'destructive' as const,
     icon: 'icon-[lucide--wallet]',
     prefix: '¥',
@@ -63,15 +69,24 @@ const statCards = ref([
 
 /* ==================== 访问趋势 (mock 数据) ==================== */
 const trendRange = ref<'month' | 'week'>('week');
-const trendWeekX = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
-const trendOption = shallowRef<EChartsOption>({});
+const weekdayLabels = computed(() => [
+  t('pages.dashboard.analytics.weekdays.monday'),
+  t('pages.dashboard.analytics.weekdays.tuesday'),
+  t('pages.dashboard.analytics.weekdays.wednesday'),
+  t('pages.dashboard.analytics.weekdays.thursday'),
+  t('pages.dashboard.analytics.weekdays.friday'),
+  t('pages.dashboard.analytics.weekdays.saturday'),
+  t('pages.dashboard.analytics.weekdays.sunday'),
+]);
 
 function buildTrendOption(range: 'month' | 'week'): EChartsOption {
   const xData =
     range === 'week'
-      ? trendWeekX
-      : Array.from({ length: 30 }, (_, i) => `${i + 1}日`);
+      ? weekdayLabels.value
+      : Array.from({ length: 30 }, (_, i) =>
+          t('pages.dashboard.analytics.trend.dayLabel', { day: i + 1 }),
+        );
   const visitData =
     range === 'week'
       ? [820, 932, 901, 934, 1290, 1330, 1320]
@@ -85,7 +100,10 @@ function buildTrendOption(range: 'month' | 'week'): EChartsOption {
     color: [brandTokens.primary, brandTokens.success],
     grid: { top: 40, left: 10, right: 20, bottom: 10, containLabel: true },
     legend: {
-      data: ['访问量', '订单量'],
+      data: [
+        t('pages.dashboard.analytics.trend.visits'),
+        t('pages.dashboard.analytics.trend.orders'),
+      ],
       top: 0,
       right: 0,
       icon: 'roundRect',
@@ -94,7 +112,7 @@ function buildTrendOption(range: 'month' | 'week'): EChartsOption {
     },
     series: [
       {
-        name: '访问量',
+        name: t('pages.dashboard.analytics.trend.visits'),
         type: 'line',
         smooth: true,
         showSymbol: false,
@@ -116,7 +134,7 @@ function buildTrendOption(range: 'month' | 'week'): EChartsOption {
         },
       },
       {
-        name: '订单量',
+        name: t('pages.dashboard.analytics.trend.orders'),
         type: 'line',
         smooth: true,
         showSymbol: false,
@@ -162,15 +180,17 @@ function buildTrendOption(range: 'month' | 'week'): EChartsOption {
 }
 
 function onTrendRangeChange(val: number | string) {
-  const range = val as 'month' | 'week';
-  trendRange.value = range;
-  trendOption.value = buildTrendOption(range);
+  trendRange.value = val as 'month' | 'week';
 }
 
-trendOption.value = buildTrendOption('week');
+const trendOption = computed<EChartsOption>(() => {
+  // 依赖 locale，切换语言时重建图表配置
+  locale.value;
+  return buildTrendOption(trendRange.value);
+});
 
 /* ==================== 流量来源 (mock 数据) ==================== */
-const sourceOption = shallowRef<EChartsOption>({
+const sourceOption = computed<EChartsOption>(() => ({
   color: brandTokens.chartPalette.slice(0, 5),
   legend: {
     orient: 'vertical',
@@ -183,7 +203,7 @@ const sourceOption = shallowRef<EChartsOption>({
   },
   series: [
     {
-      name: '流量来源',
+      name: t('pages.dashboard.analytics.source.seriesName'),
       type: 'pie',
       radius: ['45%', '70%'],
       center: ['38%', '50%'],
@@ -200,24 +220,27 @@ const sourceOption = shallowRef<EChartsOption>({
       },
       labelLine: { show: false },
       data: [
-        { value: 1048, name: '搜索引擎' },
-        { value: 735, name: '直接访问' },
-        { value: 580, name: '邮件营销' },
-        { value: 484, name: '联盟广告' },
-        { value: 300, name: '视频广告' },
+        {
+          value: 1048,
+          name: t('pages.dashboard.analytics.source.searchEngine'),
+        },
+        { value: 735, name: t('pages.dashboard.analytics.source.direct') },
+        { value: 580, name: t('pages.dashboard.analytics.source.email') },
+        { value: 484, name: t('pages.dashboard.analytics.source.affiliate') },
+        { value: 300, name: t('pages.dashboard.analytics.source.video') },
       ],
     },
   ],
   tooltip: { trigger: 'item', formatter: '{a} <br/>{b}: {c} ({d}%)' },
-});
+}));
 
 /* ==================== 周活跃度 (mock 数据) ==================== */
-const activityOption = shallowRef<EChartsOption>({
+const activityOption = computed<EChartsOption>(() => ({
   color: [brandTokens.primary],
   grid: { top: 30, left: 10, right: 10, bottom: 10, containLabel: true },
   series: [
     {
-      name: '活跃度',
+      name: t('pages.dashboard.analytics.activity.seriesName'),
       type: 'bar',
       barWidth: '45%',
       data: [320, 432, 501, 634, 790, 930, 820],
@@ -240,7 +263,7 @@ const activityOption = shallowRef<EChartsOption>({
   tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
   xAxis: {
     type: 'category',
-    data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+    data: weekdayLabels.value,
     axisLine: { lineStyle: { color: '#e8e8e8' } },
     axisLabel: { color: '#999' },
   },
@@ -249,39 +272,55 @@ const activityOption = shallowRef<EChartsOption>({
     splitLine: { lineStyle: { color: '#f0f0f0', type: 'dashed' } },
     axisLabel: { color: '#999' },
   },
-});
+}));
 
 /* ==================== 项目进度 (mock 数据) ==================== */
-const taskList = ref([
-  { name: '用户管理模块', percent: 86, color: 'bg-primary' },
-  { name: '订单系统重构', percent: 64, color: 'bg-success' },
-  { name: '数据大屏开发', percent: 42, color: 'bg-warning' },
-  { name: '权限组件升级', percent: 28, color: 'bg-destructive' },
+const taskList = computed(() => [
+  {
+    name: t('pages.dashboard.analytics.project.userModule'),
+    percent: 86,
+    color: 'bg-primary',
+  },
+  {
+    name: t('pages.dashboard.analytics.project.orderRefactor'),
+    percent: 64,
+    color: 'bg-success',
+  },
+  {
+    name: t('pages.dashboard.analytics.project.dataScreen'),
+    percent: 42,
+    color: 'bg-warning',
+  },
+  {
+    name: t('pages.dashboard.analytics.project.permissionUpgrade'),
+    percent: 28,
+    color: 'bg-destructive',
+  },
 ]);
 
 /* ==================== 待办事项 (mock 数据) ==================== */
-const todoList = ref([
+const todoList = computed(() => [
   {
-    title: '完成首页仪表盘重构',
-    tag: '进行中',
+    title: t('pages.dashboard.analytics.todo.dashboardRefactor'),
+    tag: t('pages.dashboard.analytics.todo.tags.inProgress'),
     tagColor: 'bg-primary/10 text-primary',
     icon: 'icon-[lucide--layout-dashboard]',
   },
   {
-    title: '修复登录页验证码刷新问题',
-    tag: '紧急',
+    title: t('pages.dashboard.analytics.todo.captchaRefresh'),
+    tag: t('pages.dashboard.analytics.todo.tags.urgent'),
     tagColor: 'bg-destructive/10 text-destructive',
     icon: 'icon-[lucide--bug]',
   },
   {
-    title: '编写组件库使用文档',
-    tag: '待办',
+    title: t('pages.dashboard.analytics.todo.componentDocs'),
+    tag: t('pages.dashboard.analytics.todo.tags.todo'),
     tagColor: 'bg-warning/10 text-warning',
     icon: 'icon-[lucide--file-text]',
   },
   {
-    title: '优化表格大数据渲染性能',
-    tag: '优化',
+    title: t('pages.dashboard.analytics.todo.tablePerf'),
+    tag: t('pages.dashboard.analytics.todo.tags.optimize'),
     tagColor: 'bg-success/10 text-success',
     icon: 'icon-[lucide--gauge]',
   },
@@ -315,15 +354,21 @@ const todoList = ref([
               <span
                 class="icon-[lucide--activity] text-primary size-[18px]"
               ></span>
-              <span>访问趋势</span>
+              <span>{{ $t('pages.dashboard.analytics.trend.cardTitle') }}</span>
             </div>
           </template>
           <template #extra>
             <Segmented
               v-model:value="trendRange"
               :options="[
-                { label: '本周', value: 'week' },
-                { label: '本月', value: 'month' },
+                {
+                  label: $t('pages.dashboard.analytics.trend.thisWeek'),
+                  value: 'week',
+                },
+                {
+                  label: $t('pages.dashboard.analytics.trend.thisMonth'),
+                  value: 'month',
+                },
               ]"
               size="small"
               @change="onTrendRangeChange"
@@ -338,7 +383,9 @@ const todoList = ref([
               <span
                 class="icon-[lucide--pie-chart] text-success size-[18px]"
               ></span>
-              <span>流量来源</span>
+              <span>{{
+                $t('pages.dashboard.analytics.source.cardTitle')
+              }}</span>
             </div>
           </template>
           <BaseChart :option="sourceOption" height="320px" />
@@ -353,7 +400,9 @@ const todoList = ref([
               <span
                 class="icon-[lucide--bar-chart-3] text-warning size-[18px]"
               ></span>
-              <span>本周活跃度</span>
+              <span>{{
+                $t('pages.dashboard.analytics.activity.cardTitle')
+              }}</span>
             </div>
           </template>
           <BaseChart :option="activityOption" height="300px" />
@@ -365,7 +414,9 @@ const todoList = ref([
               <span
                 class="icon-[lucide--rocket] text-destructive size-[18px]"
               ></span>
-              <span>项目进度</span>
+              <span>{{
+                $t('pages.dashboard.analytics.project.cardTitle')
+              }}</span>
             </div>
           </template>
           <div class="flex flex-col gap-5 py-2">
@@ -399,12 +450,16 @@ const todoList = ref([
             <span
               class="icon-[lucide--list-checks] text-primary size-[18px]"
             ></span>
-            <span>待办事项</span>
+            <span>{{ $t('pages.dashboard.analytics.todo.cardTitle') }}</span>
           </div>
         </template>
         <template #extra>
           <span class="text-muted-foreground text-xs">
-            共 {{ todoList.length }} 项
+            {{
+              $t('pages.dashboard.analytics.todo.total', {
+                count: todoList.length,
+              })
+            }}
           </span>
         </template>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">

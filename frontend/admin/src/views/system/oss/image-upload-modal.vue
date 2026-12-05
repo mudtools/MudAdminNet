@@ -27,7 +27,7 @@ const [BasicModal, modalApi] = useVbenModal({
     :close-on-click-modal="false"
     :footer="false"
     :fullscreen-button="false"
-    title="图片上传"
+    :title="$t('pages.system.oss.imageUpload')"
   >
     <div class="flex flex-col gap-4">
       <ImageUpload v-model:value="fileList" :max-count="3" />

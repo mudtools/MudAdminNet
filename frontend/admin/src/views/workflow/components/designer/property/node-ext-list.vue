@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue';
 import { handlerFeedback } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
 import { QuestionCircleOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   CheckboxGroup,
@@ -41,17 +42,37 @@ const props = withDefaults(
   },
 );
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const formRef = ref<FormInstance>();
 const form = computed(() => props.modelValue ?? {});
 
 /** 兜底扩展项：候选池/挂起为关键字，指定人员存 storageId 列表（逗号串落库） */
 const APPROVER_FALLBACK_CODE = 'ApproverFallback';
-const fallbackModeOptions = [
-  { label: '不兜底', value: '' },
-  { label: '候选池（用户认领）', value: 'candidate' },
-  { label: '挂起（等待改派）', value: 'suspend' },
-  { label: '指定人员', value: 'static' },
+const fallbackModeDefs = [
+  { labelKey: 'pages.workflow.designer.nodeExt.fallback.none', value: '' },
+  {
+    labelKey: 'pages.workflow.designer.nodeExt.fallback.candidate',
+    value: 'candidate',
+  },
+  {
+    labelKey: 'pages.workflow.designer.nodeExt.fallback.suspend',
+    value: 'suspend',
+  },
+  {
+    labelKey: 'pages.workflow.designer.nodeExt.fallback.static',
+    value: 'static',
+  },
 ];
+
+const fallbackModeOptions = computed(() =>
+  fallbackModeDefs.map((item) => ({
+    label: t(item.labelKey),
+    value: item.value,
+  })),
+);
 
 const fallbackMode = computed(() => {
   const raw = form.value[APPROVER_FALLBACK_CODE];
@@ -207,7 +228,9 @@ defineExpose({ validate });
           {
             required: item.must,
             type: item.type === 5 ? 'array' : undefined,
-            message: `请完善${item.label}`,
+            message: t('pages.workflow.designer.nodeExt.required', {
+              label: item.label,
+            }),
             trigger: ['blur', 'change'],
           },
         ]"
@@ -250,7 +273,7 @@ defineExpose({ validate });
               size="small"
               @click="openSelectDialog(APPROVER_FALLBACK_CODE)"
             >
-              选择兜底人员
+              {{ $t('pages.workflow.designer.nodeExt.selectFallbackUser') }}
             </Button>
           </div>
         </div>
@@ -301,7 +324,7 @@ defineExpose({ validate });
             size="small"
             @click="openSelectDialog(item.code!)"
           >
-            选择办理人
+            {{ $t('pages.workflow.designer.nodeExt.selectHandler') }}
           </Button>
         </div>
         <InputNumber

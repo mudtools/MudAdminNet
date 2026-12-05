@@ -4,6 +4,7 @@ import type { JobOverview } from '@/api/monitor/job/model';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { jobOverview } from '@/api/monitor/job';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Card, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 
@@ -12,11 +13,15 @@ const emit = defineEmits<{
   filterJob: [jobName: string];
 }>();
 
-const hoursOptions = [
-  { label: '近 1 小时', value: 1 },
-  { label: '近 24 小时', value: 24 },
-  { label: '近 7 天', value: 168 },
-];
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
+
+const hoursOptions = computed(() => [
+  { label: t('pages.monitor.scheduler.overview.range1h'), value: 1 },
+  { label: t('pages.monitor.scheduler.overview.range24h'), value: 24 },
+  { label: t('pages.monitor.scheduler.overview.range7d'), value: 168 },
+]);
 
 const hours = ref(24);
 const loading = ref(false);
@@ -27,33 +32,33 @@ const metrics = computed(() => {
   const overview = data.value;
   return [
     {
-      label: '执行次数',
+      label: t('pages.monitor.scheduler.overview.executions'),
       value: overview?.executions ?? 0,
-      suffix: '次',
+      suffix: t('pages.monitor.scheduler.overview.unitTimes'),
       danger: false,
     },
     {
-      label: '成功率',
+      label: t('pages.monitor.scheduler.overview.successRate'),
       value: overview?.successRate ?? 0,
       suffix: '%',
       danger: (overview?.successRate ?? 0) < 90,
     },
     {
-      label: '平均耗时',
+      label: t('pages.monitor.scheduler.overview.averageCost'),
       value: overview?.averageCostMs ?? 0,
       suffix: 'ms',
       danger: false,
     },
     {
-      label: '失败次数',
+      label: t('pages.monitor.scheduler.overview.failed'),
       value: overview?.failed ?? 0,
-      suffix: '次',
+      suffix: t('pages.monitor.scheduler.overview.unitTimes'),
       danger: (overview?.failed ?? 0) > 0,
     },
     {
-      label: '在线实例',
+      label: t('pages.monitor.scheduler.overview.onlineInstances'),
       value: overview?.onlineInstances ?? 0,
-      suffix: '个',
+      suffix: t('pages.monitor.scheduler.overview.unitInstances'),
       danger: false,
     },
   ];
@@ -85,7 +90,11 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
   if (cron) {
     return cron;
   }
-  return intervalSeconds ? `每 ${intervalSeconds}s` : '-';
+  return intervalSeconds
+    ? t('pages.monitor.scheduler.format.everySeconds', {
+        seconds: intervalSeconds,
+      })
+    : '-';
 }
 </script>
 
@@ -98,9 +107,11 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
     <div class="flex h-full min-h-0 flex-col gap-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div class="text-foreground text-base font-medium">运行概览</div>
+          <div class="text-foreground text-base font-medium">
+            {{ $t('pages.monitor.scheduler.overview.title') }}
+          </div>
           <div class="text-muted-foreground mt-0.5 text-xs">
-            统计窗口内调度任务的执行情况
+            {{ $t('pages.monitor.scheduler.overview.subtitle') }}
           </div>
         </div>
         <Segmented v-model:value="hours" :options="hoursOptions" />
@@ -125,7 +136,7 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
         v-if="failed"
         type="error"
         show-icon
-        message="概览加载失败，请稍后重试"
+        :message="$t('pages.monitor.scheduler.overview.loadFailed')"
       />
 
       <div
@@ -137,23 +148,28 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
           v-if="noExecutions"
           class="border-border bg-card/40 text-muted-foreground rounded-lg border border-dashed px-3 py-2 text-xs"
         >
-          窗口内尚无执行记录，可在「任务」页手动触发验证；下方仍展示已调度触发器。
+          {{ $t('pages.monitor.scheduler.overview.emptyWindow') }}
         </div>
         <div class="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
           <Card
             size="small"
-            title="失败 Top5"
+            :title="$t('pages.monitor.scheduler.overview.failureTop')"
             class="flex min-h-0 flex-col"
             :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
           >
             <template #extra>
-              <span class="text-muted-foreground text-xs">按失败次数排序</span>
+              <span class="text-muted-foreground text-xs">
+                {{ $t('pages.monitor.scheduler.overview.failureTopHint') }}
+              </span>
             </template>
             <div
               v-if="!data?.failureTop.length"
               class="flex flex-1 items-center justify-center"
             >
-              <Empty :image-size="60" description="窗口内无失败记录" />
+              <Empty
+                :image-size="60"
+                :description="$t('pages.monitor.scheduler.overview.noFailure')"
+              />
             </div>
             <ul v-else class="flex flex-col">
               <li
@@ -168,7 +184,11 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
                 </div>
                 <div class="flex shrink-0 items-center gap-3 text-sm">
                   <span class="text-red-500 tabular-nums">
-                    {{ item.failures }} 次
+                    {{
+                      $t('pages.monitor.scheduler.format.count', {
+                        count: item.failures,
+                      })
+                    }}
                   </span>
                   <span class="text-muted-foreground tabular-nums">
                     {{ formatTime(item.lastFailureAt) }}
@@ -180,20 +200,23 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
 
           <Card
             size="small"
-            title="即将触发 Top5"
+            :title="$t('pages.monitor.scheduler.overview.upcomingTop')"
             class="flex min-h-0 flex-col"
             :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
           >
             <template #extra>
-              <span class="text-muted-foreground text-xs"
-                >调度器下次触发时间</span
-              >
+              <span class="text-muted-foreground text-xs">
+                {{ $t('pages.monitor.scheduler.overview.upcomingTopHint') }}
+              </span>
             </template>
             <div
               v-if="!data?.upcoming.length"
               class="flex flex-1 items-center justify-center"
             >
-              <Empty :image-size="60" description="暂无已调度的触发器" />
+              <Empty
+                :image-size="60"
+                :description="$t('pages.monitor.scheduler.overview.noUpcoming')"
+              />
             </div>
             <ul v-else class="flex flex-col">
               <li

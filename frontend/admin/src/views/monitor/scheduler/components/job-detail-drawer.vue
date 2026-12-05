@@ -5,8 +5,13 @@ import type { DescriptionsProps } from 'antdv-next';
 import { computed, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@/components';
+import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
 import dayjs from 'dayjs';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const [BasicDrawer, drawerApi] = useVbenDrawer({
   onOpenChange: handleOpenChange,
@@ -34,58 +39,85 @@ const items = computed<DescriptionsProps['items']>(() => {
     return [];
   }
   return [
-    { label: '任务名称', content: job.name },
-    { label: '分组', content: job.group },
-    { label: '执行器', content: job.executor },
-    { label: '说明', content: job.description || '-' },
+    { label: t('pages.monitor.scheduler.job.name'), content: job.name },
+    { label: t('pages.monitor.scheduler.job.group'), content: job.group },
+    { label: t('pages.monitor.scheduler.job.executor'), content: job.executor },
     {
-      label: '触发方式',
-      content:
-        { cron: 'Cron', interval: '固定间隔', manual: '仅手动' }[
-          job.triggerType
-        ] ?? job.triggerType,
+      label: t('pages.monitor.scheduler.job.description'),
+      content: job.description || '-',
     },
     {
-      label: '计划',
+      label: t('pages.monitor.scheduler.job.triggerType'),
       content:
-        job.cron ?? (job.intervalSeconds ? `每 ${job.intervalSeconds}s` : '-'),
+        {
+          cron: t('pages.monitor.scheduler.enum.cron'),
+          interval: t('pages.monitor.scheduler.enum.interval'),
+          manual: t('pages.monitor.scheduler.enum.manualOnly'),
+        }[job.triggerType] ?? job.triggerType,
     },
-    { label: '下次触发', content: formatTime(job.nextFireTime) },
     {
-      label: '任务参数',
+      label: t('pages.monitor.scheduler.job.plan'),
+      content:
+        job.cron ??
+        (job.intervalSeconds
+          ? t('pages.monitor.scheduler.format.everySeconds', {
+              seconds: job.intervalSeconds,
+            })
+          : '-'),
+    },
+    {
+      label: t('pages.monitor.scheduler.job.nextFireTime'),
+      content: formatTime(job.nextFireTime),
+    },
+    {
+      label: t('pages.monitor.scheduler.job.jobParams'),
       content: job.jobParams || '-',
     },
     {
-      label: '执行端注册',
-      content: job.registered ? '已注册' : '未注册（触发/暂停不生效）',
+      label: t('pages.monitor.scheduler.job.registration'),
+      content: job.registered
+        ? t('pages.monitor.scheduler.enum.registered')
+        : t('pages.monitor.scheduler.enum.unregisteredHint'),
     },
     {
-      label: '状态',
+      label: t('pages.common.status'),
       content: !job.registered
-        ? '未注册'
+        ? t('pages.monitor.scheduler.enum.unregistered')
         : !job.scheduled
-          ? '仅手动'
+          ? t('pages.monitor.scheduler.enum.manualOnly')
           : job.paused
-            ? '已暂停'
-            : '运行中',
-    },
-    { label: '已登记触发器', content: job.scheduled ? '是' : '否' },
-    {
-      label: '重试策略',
-      content: `${job.maxRetryTimes} 次 / ${job.retryInterval}s`,
+            ? t('pages.monitor.scheduler.enum.paused')
+            : t('pages.monitor.scheduler.enum.running'),
     },
     {
-      label: '调度宿主',
+      label: t('pages.monitor.scheduler.job.scheduledTrigger'),
+      content: job.scheduled
+        ? t('pages.monitor.scheduler.enum.yes')
+        : t('pages.monitor.scheduler.enum.no'),
+    },
+    {
+      label: t('pages.monitor.scheduler.job.retryPolicy'),
+      content: t('pages.monitor.scheduler.format.retry', {
+        times: job.maxRetryTimes,
+        interval: job.retryInterval,
+      }),
+    },
+    {
+      label: t('pages.monitor.scheduler.job.host'),
       content: job.manageable
-        ? '可管理（AdoJobStore 共享）'
-        : '仅观察（内存 JobStore）',
+        ? t('pages.monitor.scheduler.job.hostManageable')
+        : t('pages.monitor.scheduler.job.hostObserveOnly'),
     },
   ];
 });
 </script>
 
 <template>
-  <BasicDrawer :footer="false" :size="560" title="任务详情">
+  <BasicDrawer
+    :footer="false"
+    :size="560"
+    :title="$t('pages.monitor.scheduler.job.detailTitle')"
+  >
     <Descriptions
       :classes="{ label: 'min-w-[120px]' }"
       :column="1"

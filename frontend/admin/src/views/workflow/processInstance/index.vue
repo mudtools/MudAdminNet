@@ -3,7 +3,7 @@ import type { Recordable } from '@/types';
 import type { RadioChangeEvent } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   deleteByInstanceIds,
@@ -23,6 +23,7 @@ import {
 import { $t } from '@/locales';
 import CategoryTree from '@/views/workflow/processDefinition/category-tree.vue';
 import { DeleteOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -35,6 +36,10 @@ import instanceReviveModal from './instance-revive-modal.vue';
 import instanceVariableModal from './instance-variable-modal.vue';
 import ProcessInstanceSearchForm from './process-instance-search.vue';
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const searchFormRef = ref<InstanceType<typeof ProcessInstanceSearchForm>>();
 
 /** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
@@ -46,10 +51,16 @@ const selectedCode = ref<number[] | string[]>([]);
 // 缓存最近一次搜索参数，分类树切换时重新查询用
 const currentSearchParams = ref<Record<string, any>>({});
 
-const typeOptions = [
-  { label: '运行中', value: 'process_running' },
-  { label: '已完成', value: 'process_completed' },
-];
+const typeOptions = computed(() => [
+  {
+    label: t('pages.workflow.processInstance.running'),
+    value: 'process_running',
+  },
+  {
+    label: t('pages.workflow.processInstance.completed'),
+    value: 'process_completed',
+  },
+]);
 let currentTypeApi = pageByRunning;
 const currentType = ref('process_running');
 async function handleTypeChange(e: RadioChangeEvent) {
@@ -201,11 +212,15 @@ function handleMultiDelete() {
   const ids = rows.map((row: any) => row.id);
   const history = currentType.value === 'process_completed';
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
     content: history
-      ? `确认删除选中的${ids.length}条历史实例吗？仅清理已完成记录，不影响运行中实例。`
-      : `确认删除选中的${ids.length}条流程实例吗？将级联删除任务与办理轨迹。`,
+      ? t('pages.workflow.processInstance.deleteHistoryConfirm', {
+          count: ids.length,
+        })
+      : t('pages.workflow.processInstance.deleteConfirm', {
+          count: ids.length,
+        }),
     onOk: async () => {
       if (history) {
         await deleteHisByInstanceIds(ids);
@@ -303,7 +318,7 @@ function syncCheckedRows() {
               <Space>
                 <ExportButton
                   :api="instanceExport"
-                  file-name="流程实例"
+                  :file-name="$t('pages.workflow.processInstance.exportName')"
                   :permission="['workflow:instance:export']"
                   :params="buildExportParams"
                 />
@@ -346,30 +361,36 @@ function syncCheckedRows() {
                       type="link"
                       @click.stop="handleInvalid(row)"
                     >
-                      作废流程
+                      {{ $t('pages.workflow.processInstance.invalid') }}
                     </a-button>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:instance:remove'])"
                       placement="left"
-                      title="确认删除？"
+                      :title="$t('pages.common.deleteConfirm')"
                       @confirm="handleDelete(row)"
                     >
                       <a-button danger size="small" type="link" @click.stop="">
-                        删除流程
+                        {{ $t('pages.workflow.processInstance.deleteFlow') }}
                       </a-button>
                     </Popconfirm>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:instance:active'])"
                       :title="
                         row.activityStatus === 1
-                          ? '确认挂起该流程实例？挂起后审批人办理会被拒绝。'
-                          : '确认恢复该流程实例？'
+                          ? $t('pages.workflow.processInstance.suspendConfirm')
+                          : $t('pages.workflow.processInstance.resumeConfirm')
                       "
                       placement="left"
                       @confirm="handleActive(row)"
                     >
                       <a-button size="small" type="link" @click.stop="">
-                        {{ row.activityStatus === 1 ? '挂起' : '恢复' }}
+                        {{
+                          $t(
+                            row.activityStatus === 1
+                              ? 'pages.workflow.processInstance.suspend'
+                              : 'pages.workflow.processInstance.resume',
+                          )
+                        }}
                       </a-button>
                     </Popconfirm>
                     <a-button
@@ -378,7 +399,7 @@ function syncCheckedRows() {
                       type="link"
                       @click.stop="handleMigrate(row)"
                     >
-                      迁移版本
+                      {{ $t('pages.workflow.processInstance.migrate') }}
                     </a-button>
                   </div>
                   <div v-if="currentType === 'process_completed'">
@@ -388,16 +409,20 @@ function syncCheckedRows() {
                       type="link"
                       @click.stop="handleRevive(row)"
                     >
-                      复活流程
+                      {{ $t('pages.workflow.processInstance.revive') }}
                     </a-button>
                     <Popconfirm
                       v-if="hasAccessByCodes(['workflow:instance:remove'])"
                       placement="left"
-                      title="确认删除该历史实例？仅清理已完成记录。"
+                      :title="
+                        $t(
+                          'pages.workflow.processInstance.deleteHistoryRowConfirm',
+                        )
+                      "
                       @confirm="handleDeleteHistory(row)"
                     >
                       <a-button danger size="small" type="link" @click.stop="">
-                        删除历史
+                        {{ $t('pages.workflow.processInstance.deleteHistory') }}
                       </a-button>
                     </Popconfirm>
                   </div>
@@ -408,7 +433,7 @@ function syncCheckedRows() {
                       type="link"
                       @click.stop="handleDetail(row)"
                     >
-                      单据详情
+                      {{ $t('pages.workflow.processInstance.detail') }}
                     </a-button>
                     <a-button
                       v-if="hasAccessByCodes(['workflow:instance:query'])"
@@ -416,7 +441,7 @@ function syncCheckedRows() {
                       type="link"
                       @click.stop="handleInfo(row)"
                     >
-                      流程预览
+                      {{ $t('pages.workflow.processInstance.preview') }}
                     </a-button>
                     <a-button
                       v-if="
@@ -426,7 +451,7 @@ function syncCheckedRows() {
                       type="link"
                       @click.stop="handleVariable(row)"
                     >
-                      变量查看
+                      {{ $t('pages.workflow.processInstance.variables') }}
                     </a-button>
                   </div>
                 </div>

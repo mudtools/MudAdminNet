@@ -14,13 +14,13 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   // 账号/IP/登录地点已由关键词覆盖
   {
-    label: '登录状态',
+    label: 'pages.monitor.logininfo.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_COMMON_STATUS,
   },
   {
-    label: '登录日期',
+    label: 'pages.monitor.logininfo.loginDate',
     name: 'dateTime',
     type: 'dateRange',
     transform: 'dayRange',

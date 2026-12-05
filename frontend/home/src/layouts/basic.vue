@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router';
 
 import { BIZ_API_BASE_URL } from '@/config';
 import { preferences } from '@/core/preferences';
+import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { createPushSync } from '@/services/push-sync';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
@@ -41,14 +42,14 @@ const menus = computed(() => [
       void router.push('/profile');
     },
     icon: UserOutlined,
-    text: '个人中心',
+    text: $t('pages.home.misc.profile'),
   },
   {
     handler: () => {
       void router.push('/messages');
     },
     icon: MessageOutlined,
-    text: '消息中心',
+    text: $t('pages.home.misc.messages'),
   },
 ]);
 
@@ -60,7 +61,7 @@ function handleNotificationClick(item: NotificationItem) {
   );
   if (item.link) {
     void router.push(item.link).catch(() => {
-      message.error('相关页面暂不可用。');
+      message.error($t('pages.home.misc.pageUnavailable'));
     });
     return;
   }
@@ -78,9 +79,7 @@ const pushSync = createPushSync({
   isOnline: () => navigator.onLine,
   onExpire: () => authStore.clearExpiredSession(),
   onKicked: () => {
-    message.warning(
-      '当前连接已被其他设备替换，已停止本页实时推送；站内信仍可使用。',
-    );
+    message.warning($t('pages.home.misc.connectionReplaced'));
   },
   onMessage: (payload) => {
     notifications.value = [
@@ -91,7 +90,7 @@ const pushSync = createPushSync({
         isRead: false,
         link: payload.path,
         message: payload.message,
-        title: payload.title || '收到新消息',
+        title: payload.title || $t('pages.home.misc.newMessage'),
         type: payload.type === 'notice' ? 'notice' : 'system',
       },
       ...notifications.value,
@@ -99,7 +98,7 @@ const pushSync = createPushSync({
     notification.info({
       description: payload.message,
       duration: 4,
-      title: payload.title || '收到新消息',
+      title: payload.title || $t('pages.home.misc.newMessage'),
     });
   },
   runtime,
@@ -137,7 +136,9 @@ onMounted(() => {
     <template #user-dropdown>
       <UserDropdown
         :avatar
-        :description="userStore.userInfo?.email || '未设置邮箱'"
+        :description="
+          userStore.userInfo?.email || $t('pages.home.misc.emailNotSet')
+        "
         :menus
         :tag-text="userStore.userInfo?.username"
         :text="userStore.userInfo?.realName"

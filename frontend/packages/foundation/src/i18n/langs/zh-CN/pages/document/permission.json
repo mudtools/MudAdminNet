@@ -1,0 +1,20 @@
+{
+  "title": "文档权限",
+  "name": "文档名称",
+  "code": "业务编号",
+  "category": "分类",
+  "owner": "所有者",
+  "updateTime": "更新时间",
+  "keywordPlaceholder": "文档名称或编号",
+  "statusDraft": "草稿",
+  "statusPublished": "已发布",
+  "statusArchived": "已归档",
+  "categoryLoadFailed": "分类加载失败",
+  "setPermission": "设置权限",
+  "noPermission": "无权限",
+  "setTitle": "设置权限",
+  "setTitleWithName": "设置权限 · {name}",
+  "grantLoadFailed": "文档授权加载失败",
+  "grantSaveSuccess": "文档授权已保存",
+  "grantSaveFailed": "文档授权保存失败"
+}

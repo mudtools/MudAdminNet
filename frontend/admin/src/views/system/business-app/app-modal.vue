@@ -20,10 +20,10 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { formLabelCol } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem } from 'antdv-next';
 
 import ScopeEditor from './scope-editor.vue';
@@ -31,9 +31,13 @@ import { useUserOptions } from './user-options';
 
 const emit = defineEmits<{ reload: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const isUpdate = ref(false);
 const title = computed(() =>
-  isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add'),
+  isUpdate.value ? t('pages.common.edit') : t('pages.common.add'),
 );
 
 interface FormData {
@@ -67,25 +71,25 @@ const {
   search: searchOwner,
 } = useUserOptions();
 
-const formRules = ref<AntdFormRules<FormData>>({
+const formRules = computed<AntdFormRules<FormData>>(() => ({
   code: [
-    { required: true, message: $t('ui.formRules.required') },
+    { required: true, message: t('ui.formRules.required') },
     {
       max: 64,
-      message: '应用编码长度不能超过 64 个字符',
+      message: t('pages.system.businessApp.codeMaxLength'),
       trigger: 'blur',
     },
   ],
   name: [
-    { required: true, message: $t('ui.formRules.required') },
+    { required: true, message: t('ui.formRules.required') },
     {
       max: 50,
-      message: '应用名称长度不能超过 50 个字符',
+      message: t('pages.system.businessApp.nameMaxLength'),
       trigger: 'blur',
     },
   ],
-  ownerUserId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
-});
+  ownerUserId: [{ required: true, message: t('ui.formRules.selectRequired') }],
+}));
 
 function customFormValueGetter() {
   return JSON.stringify({ form: formData.value, scopes: scopes.value });
@@ -173,27 +177,31 @@ async function handleClosed() {
       class="grid grid-cols-1 gap-x-4 lg:grid-cols-2"
     >
       <FormItem
-        label="应用编码"
+        :label="$t('pages.system.businessApp.code')"
         name="code"
         :rules="formRules.code"
-        tooltip="创建后不可修改，作为永久唯一标识"
+        :tooltip="$t('pages.system.businessApp.codeTooltip')"
       >
         <Input
           allow-clear
           class="w-full"
           :disabled="isUpdate"
-          placeholder="如 contract-portal"
+          :placeholder="$t('pages.system.businessApp.codePlaceholder')"
           v-model:value="formData.code"
         />
       </FormItem>
-      <FormItem label="应用名称" name="name" :rules="formRules.name">
+      <FormItem
+        :label="$t('pages.system.businessApp.name')"
+        name="name"
+        :rules="formRules.name"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.name" />
       </FormItem>
       <FormItem
-        label="负责人"
+        :label="$t('pages.system.businessApp.owner')"
         name="ownerUserId"
         :rules="formRules.ownerUserId"
-        tooltip="仅用于标识负责人，不构成数据权限"
+        :tooltip="$t('pages.system.businessApp.ownerTooltip')"
       >
         <Select
           allow-clear
@@ -201,13 +209,17 @@ async function handleClosed() {
           :filter-option="false"
           :loading="ownerLoading"
           :options="ownerOptions"
-          placeholder="输入昵称/账号搜索用户"
+          :placeholder="$t('pages.system.businessApp.ownerPlaceholder')"
           show-search
           v-model:value="formData.ownerUserId"
           @search="searchOwner"
         />
       </FormItem>
-      <FormItem label="应用描述" name="description" class="lg:col-span-2">
+      <FormItem
+        :label="$t('pages.system.businessApp.description')"
+        name="description"
+        class="lg:col-span-2"
+      >
         <TextArea
           allow-clear
           class="w-full"
@@ -217,7 +229,10 @@ async function handleClosed() {
           v-model:value="formData.description"
         />
       </FormItem>
-      <FormItem label="可见范围" class="lg:col-span-2">
+      <FormItem
+        :label="$t('pages.system.businessApp.scopes')"
+        class="lg:col-span-2"
+      >
         <ScopeEditor v-model="scopes" />
       </FormItem>
     </Form>

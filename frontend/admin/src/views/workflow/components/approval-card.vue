@@ -7,6 +7,7 @@ import { computed } from 'vue';
 import { VbenAvatar } from '@/components';
 import { renderDict } from '@/utils/render';
 import { DictEnum, formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Checkbox, Descriptions, Tooltip } from 'antdv-next';
 
 import { getDiffTimeString } from './helper';
@@ -34,6 +35,10 @@ const props = withDefaults(
 
 const emit = defineEmits<{ click: [string]; toggle: [] }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 /** 卡片点击：把行主键（默认 id，流程监控页传 randomId）抛给列表页做选中 */
 function handleClick() {
   const idKey = props.rowKey as keyof Props;
@@ -53,11 +58,11 @@ const items = computed<DescriptionsProps['items']>(() => {
   return [
     {
       content: <div class="font-bold">{info.nodeName}</div>,
-      label: '当前任务',
+      label: t('pages.workflow.components.approvalCard.currentTask'),
     },
     {
       content: formatDateTime(info.createTime ?? undefined) || '-',
-      label: '提交时间',
+      label: t('pages.workflow.components.common.submitTime'),
     },
   ];
 });
@@ -74,14 +79,14 @@ const items = computed<DescriptionsProps['items']>(() => {
     <span
       v-if="unread"
       class="absolute top-2 right-2 size-2 rounded-full bg-[var(--ant-color-error)]"
-      title="未读抄送"
+      :title="$t('pages.workflow.components.approvalCard.unreadCopy')"
     ></span>
     <Descriptions :column="1" :items="items" size="middle">
       <template #title>
         <span class="inline-flex items-center gap-2">
           <Tooltip
             v-if="selectable && selectDisabled"
-            title="在线表单节点需逐单办理，不能批量审批"
+            :title="$t('pages.workflow.components.approvalCard.batchDisabled')"
           >
             <span class="inline-flex" @click.stop>
               <Checkbox disabled @click.stop />
@@ -105,7 +110,10 @@ const items = computed<DescriptionsProps['items']>(() => {
     <div class="flex w-full items-center justify-between text-[14px]">
       <div class="flex items-center gap-1 overflow-hidden whitespace-nowrap">
         <VbenAvatar
-          :alt="info.createByName ?? '用户'"
+          :alt="
+            info.createByName ||
+            $t('pages.workflow.components.approvalCard.user')
+          "
           class="bg-primary size-[24px] rounded-full text-[10px] text-white"
           src=""
         />
@@ -118,13 +126,23 @@ const items = computed<DescriptionsProps['items']>(() => {
       <div class="text-nowrap">
         <Tooltip
           placement="top"
-          :title="`更新时间: ${formatDateTime(info.updateTime ?? undefined)}`"
+          :title="
+            $t('pages.workflow.components.approvalCard.updatedAt', {
+              time: formatDateTime(info.updateTime ?? undefined),
+            })
+          "
         >
           <div
             class="flex items-center gap-1 text-[var(--ant-color-text-tertiary)]"
           >
             <span class="icon-[mdi--clock-outline] size-[16px]"></span>
-            <span>{{ diffUpdateTimeString }}前更新</span>
+            <span>
+              {{
+                $t('pages.workflow.components.approvalCard.updatedAgo', {
+                  time: diffUpdateTimeString,
+                })
+              }}
+            </span>
           </div>
         </Tooltip>
       </div>

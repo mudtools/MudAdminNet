@@ -28,9 +28,9 @@ const initialAgentId = computed(() => {
   <Page
     auto-content-height
     content-class="flex min-h-0 flex-col"
-    description="可查询制度、流程与知识库资料，也可以直接向智能体提问"
+    :description="$t('pages.home.extra.ai.dialog.description')"
     icon="icon-[lucide--bot]"
-    title="AI 对话"
+    :title="$t('pages.home.extra.ai.dialog.title')"
   >
     <AiDialog :initial-agent-id="initialAgentId" :platform="platform" />
   </Page>

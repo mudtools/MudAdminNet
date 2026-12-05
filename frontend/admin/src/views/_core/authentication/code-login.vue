@@ -8,9 +8,14 @@ import { useRouter } from 'vue-router';
 import { sendSmsCode } from '@/api/core/captcha';
 import { $t } from '@/locales';
 import { useAuthStore } from '@/stores';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Form, FormItem, Input, SpaceCompact } from 'antdv-next';
 
 defineOptions({ name: 'CodeLogin' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const CODE_LENGTH = 4;
 const COUNTDOWN = 60;
@@ -80,7 +85,7 @@ async function handleSendCode() {
   sendLoading.value = true;
   try {
     await sendSmsCode(formState.phoneNumber);
-    window.message.success('验证码发送成功');
+    window.message.success(t('pages.core.authentication.smsSent'));
     startCountdown();
   } catch (error) {
     console.error(error);
@@ -118,7 +123,7 @@ onUnmounted(() => {
     <Alert
       class="mb-4"
       show-icon
-      message="测试手机号: 15888888888 正确验证码: 1234 演示使用 不会真的发送"
+      :message="$t('pages.core.authentication.smsDemo')"
       type="info"
     />
 

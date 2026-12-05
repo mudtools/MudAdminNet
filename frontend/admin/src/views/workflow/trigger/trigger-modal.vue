@@ -24,6 +24,7 @@ import {
 } from '@/components/global/form';
 import { $t } from '@/locales';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { useI18n } from '@mud/ui/locales';
 import { Form, FormItem, RadioGroup } from 'antdv-next';
 
 import {
@@ -38,6 +39,9 @@ import {
 } from './validation';
 
 const emit = defineEmits<{ reload: [] }>();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 const isUpdate = ref(false);
 const title = computed(() => {
   return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
@@ -98,12 +102,22 @@ const definitionOptions = computed(() =>
   })),
 );
 
+const sourceTypeSelectOptions = computed(() =>
+  sourceTypeOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+const versionPolicyRadioOptions = computed(() =>
+  versionPolicyOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+const enabledRadioOptions = computed(() =>
+  enabledOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+
 const formRules = ref<AntdFormRules<FormData>>({
   code: [
     { required: true, message: $t('ui.formRules.required') },
     {
       pattern: /^[\w.-]{2,64}$/,
-      message: '只允许字母、数字、下划线、点与中划线，长度 2~64',
+      message: t('pages.workflow.trigger.codePattern'),
     },
   ],
   name: [{ required: true, message: $t('ui.formRules.required') }],
@@ -123,7 +137,9 @@ const formRules = ref<AntdFormRules<FormData>>({
         return definition &&
           formData.value.definitionVersion?.trim() === definition.version
           ? Promise.resolve()
-          : Promise.reject(new Error('固定版本必须与所选定义的版本一致'));
+          : Promise.reject(
+              new Error(t('pages.workflow.trigger.versionMismatch')),
+            );
       },
     },
   ],
@@ -134,7 +150,7 @@ const formRules = ref<AntdFormRules<FormData>>({
         isValidEventKey(formData.value.eventKey)
           ? Promise.resolve()
           : Promise.reject(
-              new Error('事件名只允许字母、数字、下划线、点、冒号与中划线'),
+              new Error(t('pages.workflow.trigger.eventKeyPattern')),
             ),
     },
   ],
@@ -144,9 +160,7 @@ const formRules = ref<AntdFormRules<FormData>>({
       validator: () =>
         isValidQuartzCron(formData.value.timerCron)
           ? Promise.resolve()
-          : Promise.reject(
-              new Error('请输入合法的 Quartz cron（6 段或 7 段）'),
-            ),
+          : Promise.reject(new Error(t('pages.workflow.trigger.cronInvalid'))),
     },
   ],
   inputMapping: [
@@ -155,7 +169,7 @@ const formRules = ref<AntdFormRules<FormData>>({
         normalizeInputMapping(formData.value.inputMapping) !== null
           ? Promise.resolve()
           : Promise.reject(
-              new Error('入参映射必须是 JSON 对象，且每个值都必须为字符串模板'),
+              new Error(t('pages.workflow.trigger.inputMappingInvalid')),
             ),
     },
   ],
@@ -281,19 +295,21 @@ async function handleConfirm() {
     if (source.sourceType === 'WEBHOOK') {
       const secret = source.webhookSecret?.trim() ?? '';
       if (!secret && !hasWebhookSecret.value) {
-        window.message.warning('请配置 Webhook 签名密钥');
+        window.message.warning(
+          t('pages.workflow.trigger.webhookSecretRequired'),
+        );
         return;
       }
       if (secret && secret.length < 16) {
-        window.message.warning('Webhook 签名密钥长度不能少于 16 位');
+        window.message.warning(
+          t('pages.workflow.trigger.webhookSecretTooShort'),
+        );
         return;
       }
     }
     const mapping = normalizeInputMapping(source.inputMapping);
     if (mapping === null) {
-      window.message.error(
-        '入参映射必须是 JSON 对象，且每个值都必须为字符串模板',
-      );
+      window.message.error(t('pages.workflow.trigger.inputMappingInvalid'));
       return;
     }
     const payload: Partial<FlowTrigger> = {
@@ -355,30 +371,38 @@ function handleClosed() {
       :model="formData"
     >
       <div class="grid grid-cols-2 gap-x-4">
-        <FormItem label="触发器编码" name="code" :rules="formRules.code">
+        <FormItem
+          :label="$t('pages.workflow.trigger.triggerCode')"
+          name="code"
+          :rules="formRules.code"
+        >
           <Input
             allow-clear
             class="w-full"
-            placeholder="Webhook 场景同时作为回调路径"
+            :placeholder="$t('pages.workflow.trigger.codePlaceholder')"
             v-model:value="formData.code"
           />
         </FormItem>
-        <FormItem label="触发器名称" name="name" :rules="formRules.name">
+        <FormItem
+          :label="$t('pages.workflow.trigger.triggerName')"
+          name="name"
+          :rules="formRules.name"
+        >
           <Input allow-clear class="w-full" v-model:value="formData.name" />
         </FormItem>
         <FormItem
-          label="来源类型"
+          :label="$t('pages.workflow.trigger.sourceType')"
           name="sourceType"
           :rules="formRules.sourceType"
         >
           <Select
             class="w-full"
-            :options="sourceTypeOptions"
+            :options="sourceTypeSelectOptions"
             v-model:value="formData.sourceType"
           />
         </FormItem>
         <FormItem
-          label="绑定流程"
+          :label="$t('pages.workflow.trigger.boundFlow')"
           name="definitionId"
           :rules="formRules.definitionId"
         >
@@ -392,24 +416,27 @@ function handleClosed() {
             v-model:value="formData.definitionId"
           />
         </FormItem>
-        <FormItem label="版本策略" name="versionPolicy">
+        <FormItem
+          :label="$t('pages.workflow.trigger.versionPolicy')"
+          name="versionPolicy"
+        >
           <RadioGroup
             button-style="solid"
             option-type="button"
-            :options="versionPolicyOptions"
+            :options="versionPolicyRadioOptions"
             v-model:value="formData.versionPolicy"
           />
         </FormItem>
         <FormItem
           v-if="formData.versionPolicy === 'fixed'"
-          label="固定版本"
+          :label="$t('pages.workflow.trigger.fixedVersion')"
           name="definitionVersion"
           :rules="formRules.definitionVersion"
         >
           <Input
             allow-clear
             class="w-full"
-            placeholder="与所选定义版本一致"
+            :placeholder="$t('pages.workflow.trigger.fixedVersionPlaceholder')"
             v-model:value="formData.definitionVersion"
           />
         </FormItem>
@@ -417,14 +444,14 @@ function handleClosed() {
 
       <template v-if="formData.sourceType === 'EVENT'">
         <FormItem
-          label="订阅事件名"
+          :label="$t('pages.workflow.trigger.eventKey')"
           name="eventKey"
           :rules="formRules.eventKey"
         >
           <Input
             allow-clear
             class="w-full"
-            placeholder="发件箱事件名，如 workflow.task.created"
+            :placeholder="$t('pages.workflow.trigger.eventKeyPlaceholder')"
             v-model:value="formData.eventKey"
           />
         </FormItem>
@@ -433,22 +460,25 @@ function handleClosed() {
       <template v-else-if="formData.sourceType === 'TIMER'">
         <div class="grid grid-cols-2 gap-x-4">
           <FormItem
-            label="cron 表达式"
+            :label="$t('pages.workflow.trigger.cron')"
             name="timerCron"
             :rules="formRules.timerCron"
           >
             <Input
               allow-clear
               class="w-full"
-              placeholder="秒 分 时 日 月 周，如 0 0 9 * * ?"
+              :placeholder="$t('pages.workflow.trigger.cronPlaceholder')"
               v-model:value="formData.timerCron"
             />
           </FormItem>
-          <FormItem label="时区" name="timerTimezone">
+          <FormItem
+            :label="$t('pages.workflow.trigger.timezone')"
+            name="timerTimezone"
+          >
             <Input
               allow-clear
               class="w-full"
-              placeholder="空取 UTC，如 Asia/Shanghai"
+              :placeholder="$t('pages.workflow.trigger.timezonePlaceholder')"
               v-model:value="formData.timerTimezone"
             />
           </FormItem>
@@ -456,57 +486,69 @@ function handleClosed() {
       </template>
 
       <template v-else>
-        <FormItem label="签名密钥" name="webhookSecret">
+        <FormItem
+          :label="$t('pages.workflow.trigger.webhookSecret')"
+          name="webhookSecret"
+        >
           <InputPassword
             allow-clear
             class="w-full"
             :placeholder="
               hasWebhookSecret
-                ? '已配置，留空保持原值'
-                : '至少 16 位；请求头参与 HMAC-SHA256 签名'
+                ? $t(
+                    'pages.workflow.trigger.webhookSecretConfiguredPlaceholder',
+                  )
+                : $t('pages.workflow.trigger.webhookSecretPlaceholder')
             "
             v-model:value="formData.webhookSecret"
           />
         </FormItem>
       </template>
 
-      <FormItem label="过滤表达式" name="filter">
+      <FormItem :label="$t('pages.workflow.trigger.filter')" name="filter">
         <Input
           allow-clear
           class="w-full"
-          placeholder="对负载求值，如 #amount > 100；留空表示不过滤"
+          :placeholder="$t('pages.workflow.trigger.filterPlaceholder')"
           v-model:value="formData.filter"
         />
       </FormItem>
       <FormItem
-        label="入参映射"
+        :label="$t('pages.workflow.trigger.inputMapping')"
         name="inputMapping"
         :rules="formRules.inputMapping"
       >
         <Textarea
           :rows="4"
           class="w-full"
-          placeholder='JSON：{"leaveDays":"{{payload.days}}","businessId":"{{payload.orderNo}}"}'
+          :placeholder="$t('pages.workflow.trigger.inputMappingPlaceholder')"
           v-model:value="formData.inputMapping"
         />
       </FormItem>
-      <FormItem label="幂等键模板" name="dedupeKey">
+      <FormItem
+        :label="$t('pages.workflow.trigger.dedupeKey')"
+        name="dedupeKey"
+      >
         <Input
           allow-clear
           class="w-full"
-          placeholder="如 {{payload.orderNo}}；留空时 Webhook 用 nonce、事件用发件箱 id"
+          :placeholder="$t('pages.workflow.trigger.dedupeKeyPlaceholder')"
           v-model:value="formData.dedupeKey"
         />
       </FormItem>
-      <FormItem label="状态" name="enabled">
+      <FormItem :label="$t('pages.common.status')" name="enabled">
         <RadioGroup
           button-style="solid"
           option-type="button"
-          :options="enabledOptions"
+          :options="enabledRadioOptions"
           v-model:value="formData.enabled"
         />
       </FormItem>
-      <FormItem label="备注" name="remark" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.trigger.remark')"
+        name="remark"
+        class="items-start"
+      >
         <Textarea allow-clear class="w-full" v-model:value="formData.remark" />
       </FormItem>
     </Form>

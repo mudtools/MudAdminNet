@@ -26,12 +26,16 @@ import { addFullName, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { userSelectModal } from '@/views/workflow/components';
 import { toIsoString } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { DateRangePicker, Form, FormItem, RadioGroup } from 'antdv-next';
 import dayjs, { Dayjs } from 'dayjs';
 
 import { enabledOptions, scopeOptions } from './data';
 
 const emit = defineEmits<{ reload: [] }>();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 const isUpdate = ref(false);
 const title = computed(() => {
   return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
@@ -70,6 +74,13 @@ const formInstance = ref<FormInstance>();
 const categoryTreeData = ref<CategoryTree[]>([]);
 const definitionOptions = ref<{ label: string; value: string }[]>([]);
 
+const scopeRadioOptions = computed(() =>
+  scopeOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+const enabledRadioOptions = computed(() =>
+  enabledOptions.map((item) => ({ ...item, label: t(item.label) })),
+);
+
 const formRules = ref<AntdFormRules<FormData>>({
   delegatorId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
   delegateId: [
@@ -80,7 +91,9 @@ const formRules = ref<AntdFormRules<FormData>>({
           formData.value.delegatorId &&
           formData.value.delegatorId === formData.value.delegateId
         ) {
-          return Promise.reject(new Error('委托人不能委托给自己'));
+          return Promise.reject(
+            new Error(t('pages.workflow.delegate.selfDelegationError')),
+          );
         }
         return Promise.resolve();
       },
@@ -92,7 +105,9 @@ const formRules = ref<AntdFormRules<FormData>>({
         if (formData.value.scopeType === 'ALL' || formData.value.scopeId) {
           return Promise.resolve();
         }
-        return Promise.reject(new Error('请选择委托范围'));
+        return Promise.reject(
+          new Error(t('pages.workflow.delegate.scopeRequired')),
+        );
       },
     },
   ],
@@ -103,7 +118,9 @@ const formRules = ref<AntdFormRules<FormData>>({
         const range = formData.value.dateRange;
         return range?.[0] && range[1] && range[1].isAfter(range[0])
           ? Promise.resolve()
-          : Promise.reject(new Error('结束时间必须晚于开始时间'));
+          : Promise.reject(
+              new Error(t('pages.workflow.delegate.endAfterStart')),
+            );
       },
     },
   ],
@@ -254,44 +271,44 @@ function handleClosed() {
     >
       <div class="grid grid-cols-2 gap-x-4">
         <FormItem
-          label="委托人"
+          :label="$t('pages.workflow.delegate.delegator')"
           name="delegatorId"
           :rules="formRules.delegatorId"
         >
           <Input
             class="w-full cursor-pointer"
-            placeholder="点击选择委托人"
+            :placeholder="$t('pages.workflow.delegate.delegatorPlaceholder')"
             read-only
             :value="formData.delegatorName"
             @click="openDelegatorPicker"
           />
         </FormItem>
         <FormItem
-          label="代理人"
+          :label="$t('pages.workflow.delegate.delegate')"
           name="delegateId"
           :rules="formRules.delegateId"
         >
           <Input
             class="w-full cursor-pointer"
-            placeholder="点击选择代理人"
+            :placeholder="$t('pages.workflow.delegate.delegatePlaceholder')"
             read-only
             :value="formData.delegateName"
             @click="openDelegatePicker"
           />
         </FormItem>
       </div>
-      <FormItem label="委托范围" name="scopeType">
+      <FormItem :label="$t('pages.workflow.delegate.scope')" name="scopeType">
         <RadioGroup
           button-style="solid"
           option-type="button"
-          :options="scopeOptions"
+          :options="scopeRadioOptions"
           v-model:value="formData.scopeType"
           @change="handleScopeTypeChange"
         />
       </FormItem>
       <FormItem
         v-if="formData.scopeType === 'CATEGORY'"
-        label="流程分类"
+        :label="$t('pages.workflow.delegate.flowCategory')"
         name="scopeId"
         :rules="formRules.scopeId"
       >
@@ -300,7 +317,7 @@ function handleClosed() {
           :field-names="{ label: 'label', value: 'id' }"
           :get-popup-container="getPopupContainer"
           :list-height="300"
-          placeholder="请选择流程分类"
+          :placeholder="$t('pages.workflow.delegate.flowCategoryPlaceholder')"
           show-search
           :tree-data="categoryTreeData"
           tree-default-expand-all
@@ -312,21 +329,25 @@ function handleClosed() {
       </FormItem>
       <FormItem
         v-if="formData.scopeType === 'DEFINITION'"
-        label="流程定义"
+        :label="$t('pages.workflow.delegate.flowDefinition')"
         name="scopeId"
         :rules="formRules.scopeId"
       >
         <Select
           class="w-full"
           :get-popup-container="getPopupContainer"
-          placeholder="请选择流程定义"
+          :placeholder="$t('pages.workflow.delegate.flowDefinitionPlaceholder')"
           :options="definitionOptions"
           show-search
           option-filter-prop="label"
           v-model:value="formData.scopeId"
         />
       </FormItem>
-      <FormItem label="生效时间" name="dateRange" :rules="formRules.dateRange">
+      <FormItem
+        :label="$t('pages.workflow.delegate.effectiveTime')"
+        name="dateRange"
+        :rules="formRules.dateRange"
+      >
         <DateRangePicker
           class="w-full"
           format="YYYY-MM-DD HH:mm:ss"
@@ -334,19 +355,23 @@ function handleClosed() {
           v-model:value="formData.dateRange"
         />
       </FormItem>
-      <FormItem label="状态" name="enabled">
+      <FormItem :label="$t('pages.common.status')" name="enabled">
         <RadioGroup
           button-style="solid"
           option-type="button"
-          :options="enabledOptions"
+          :options="enabledRadioOptions"
           v-model:value="formData.enabled"
         />
       </FormItem>
-      <FormItem label="备注" name="remark" class="items-start">
+      <FormItem
+        :label="$t('pages.workflow.delegate.remark')"
+        name="remark"
+        class="items-start"
+      >
         <Textarea
           allow-clear
           class="w-full"
-          placeholder="委托事由（可选，搜索时按备注关键字匹配）"
+          :placeholder="$t('pages.workflow.delegate.remarkPlaceholder')"
           v-model:value="formData.remark"
         />
       </FormItem>

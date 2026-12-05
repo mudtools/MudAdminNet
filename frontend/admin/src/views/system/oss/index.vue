@@ -24,6 +24,7 @@ import {
   SettingOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Image, Popconfirm, Space, Spin, Switch, Tooltip } from 'antdv-next';
 import { stringify } from 'qs';
 import { VxeGrid } from 'vxe-table';
@@ -36,6 +37,10 @@ import imageUploadModal from './image-upload-modal.vue';
 import OssSearchForm from './oss-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof OssSearchForm>>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const tableLoading = ref(false);
 
@@ -166,9 +171,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: OssFile) => row.ossId);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await ossRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -269,21 +274,21 @@ function syncCheckedRows() {
                 :icon="h(SettingOutlined)"
                 @click="handleToSettings"
               >
-                配置管理
+                {{ $t('pages.system.oss.configManage') }}
               </a-button>
               <a-button
                 v-access:code="['system:oss:upload']"
                 :icon="h(UploadOutlined)"
                 @click="fileUploadApi.open"
               >
-                文件上传
+                {{ $t('pages.system.oss.fileUpload') }}
               </a-button>
               <a-button
                 v-access:code="['system:oss:upload']"
                 :icon="h(UploadOutlined)"
                 @click="imageUploadApi.open"
               >
-                图片上传
+                {{ $t('pages.system.oss.imageUpload') }}
               </a-button>
               <a-button
                 :icon="h(DeleteOutlined)"
@@ -306,11 +311,13 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">文件列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.oss.list') }}
+              </div>
             </template>
             <template #toolbar-right>
               <Space>
-                <Tooltip title="预览图片">
+                <Tooltip :title="$t('pages.system.oss.previewImage')">
                   <Switch v-model:checked="preview" />
                 </Tooltip>
               </Space>
@@ -350,7 +357,7 @@ function syncCheckedRows() {
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

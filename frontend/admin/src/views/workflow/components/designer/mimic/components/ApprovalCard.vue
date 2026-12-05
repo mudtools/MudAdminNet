@@ -3,6 +3,7 @@ import type { ApprovalStep } from '@mud/workflow/core';
 
 import { computed, nextTick, ref } from 'vue';
 
+import { useI18n } from '@mud/ui/locales';
 import {
   approvalStepSummary,
   collaborativeWayLabel,
@@ -25,6 +26,10 @@ const props = defineProps<{
   step: ApprovalStep;
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const editor = useFlowEditor();
 const editing = ref(false);
 const draft = ref('');
@@ -41,16 +46,16 @@ const kind = computed(() => props.step.nodeKind ?? 'approval');
 const emptyText = computed(() => {
   if (editor.disabled) {
     return kind.value === 'cc'
-      ? '未设置抄送人'
+      ? t('pages.workflow.mimic.approvalCard.unsetCc')
       : kind.value === 'recipient'
-        ? '未设置办理人'
-        : '未设置审批人';
+        ? t('pages.workflow.mimic.approvalCard.unsetRecipient')
+        : t('pages.workflow.mimic.approvalCard.unsetApprover');
   }
   return kind.value === 'cc'
-    ? '＋ 请选择抄送人'
+    ? t('pages.workflow.mimic.approvalCard.pickCc')
     : kind.value === 'recipient'
-      ? '＋ 请选择办理人'
-      : '＋ 请选择审批人';
+      ? t('pages.workflow.mimic.approvalCard.pickRecipient')
+      : t('pages.workflow.mimic.approvalCard.pickApprover');
 });
 const summary = computed(() =>
   approvalStepSummary(props.step, editor.nameMap.value),
@@ -61,12 +66,16 @@ const personSummary = computed(() =>
 const badge = computed(() => {
   if (kind.value === 'automation') return nodeKindSummary(props.step);
   if (kind.value === 'subProcess') return '';
-  if (!hasFlags.value) return '未配置';
-  if (kind.value === 'cc') return `${flags.value.length} 人`;
-  if (kind.value === 'recipient') return `${flags.value.length} 人`;
-  return `${collaborativeWayLabel(props.step.collaborativeWay)} · ${
-    flags.value.length
-  } 人`;
+  if (!hasFlags.value)
+    return t('pages.workflow.mimic.approvalCard.unconfigured');
+  if (kind.value === 'cc' || kind.value === 'recipient')
+    return t('pages.workflow.mimic.approvalCard.peopleCount', {
+      count: flags.value.length,
+    });
+  return t('pages.workflow.mimic.approvalCard.peopleWithWay', {
+    way: collaborativeWayLabel(props.step.collaborativeWay),
+    count: flags.value.length,
+  });
 });
 const errors = computed(() => editor.errors.value.get(props.step.id) ?? []);
 const errorText = computed(() => errors.value.join('；'));
@@ -112,13 +121,14 @@ function handleEmpty() {
 function handleRemove() {
   if (editor.disabled) return;
   Modal.confirm({
-    title: '删除审批节点',
-    content: `确认删除「${
-      props.step.name || '未命名节点'
-    }」？删除后可通过撤销恢复。`,
-    okText: '删除',
+    title: t('pages.workflow.mimic.approvalCard.deleteTitle'),
+    content: t('pages.workflow.mimic.approvalCard.deleteContent', {
+      name:
+        props.step.name || t('pages.workflow.mimic.approvalCard.unnamedNode'),
+    }),
+    okText: t('pages.common.delete'),
     okType: 'danger',
-    cancelText: '取消',
+    cancelText: t('pages.common.cancel'),
     onOk: () => editor.remove(props.step.id),
   });
 }
@@ -181,7 +191,7 @@ function handleAction(action: 'down' | 'duplicate' | 'remove' | 'up') {
           class="truncate text-sm font-medium"
           @dblclick.stop="startEdit"
         >
-          {{ step.name || '未命名节点' }}
+          {{ step.name || $t('pages.workflow.mimic.approvalCard.unnamedNode') }}
         </div>
         <div
           v-if="kind === 'automation' || kind === 'subProcess'"

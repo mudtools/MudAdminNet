@@ -13,6 +13,7 @@ import type { OnlineFormHandle } from './type';
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { useI18n } from '@mud/ui/locales';
 import { FormRender } from '@mud/workflow/views/start';
 import { Divider, Spin } from 'antdv-next';
 
@@ -38,6 +39,10 @@ const props = defineProps<{
   onlineFormLoading?: boolean;
   task: WorkflowListItem;
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 /** 业务表单渲染：按 formPath 精确命中编译期注册表 */
 const formComponent = computed(() => {
@@ -74,12 +79,17 @@ function bindRenderer(renderer: any) {
 /** 未命中时的明确空态：静默空白会让「表单没渲染」被误判成加载失败 */
 const emptyText = computed(() => {
   if (props.task.formCustom === 'Y') {
-    return props.onlineFormError || '该流程节点绑定的在线表单不存在或已失效';
+    return (
+      props.onlineFormError ||
+      t('pages.workflow.components.common.onlineFormInvalid')
+    );
   }
   if (!props.task.formPath) {
-    return '该流程未绑定业务表单，审批详情仅展示流程时间线。';
+    return t('pages.workflow.components.approvalDetails.noBusinessForm');
   }
-  return `该表单由业务页面承载（路由：/${businessRoute.value}）。若页面未登记，请确认路由是否正确。`;
+  return t('pages.workflow.components.approvalDetails.businessFormRouted', {
+    path: businessRoute.value,
+  });
 });
 
 /** 外挂表单只做登记：form_custom='N' 时为业务页面路由，提供跳转入口 */
@@ -99,7 +109,11 @@ function openBusinessPage() {
       query: { id: props.task.businessId ?? '' },
     })
     .catch(() => {
-      window.message.warning(`业务页面不存在：/${businessRoute.value}`);
+      window.message.warning(
+        t('pages.workflow.components.common.businessPageMissing', {
+          path: businessRoute.value,
+        }),
+      );
     });
 }
 </script>
@@ -136,7 +150,9 @@ function openBusinessPage() {
       class="text-muted-foreground border-border flex flex-col items-center gap-3 rounded-md border border-dashed px-4 py-6 text-center text-sm"
     >
       <span>{{ emptyText }}</span>
-      <a v-if="businessRoute" @click="openBusinessPage">前往业务页面</a>
+      <a v-if="businessRoute" @click="openBusinessPage">
+        {{ $t('pages.workflow.components.common.goToBusinessPage') }}
+      </a>
     </div>
     <Divider />
     <ApprovalTimeline :list="currentFlowInfo.list" />

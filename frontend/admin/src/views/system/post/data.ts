@@ -7,28 +7,28 @@ export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
-    title: '序号',
+    title: 'pages.common.serial',
     width: 50,
     align: 'center',
   },
   {
-    title: '岗位编码',
+    title: 'pages.system.post.code',
     field: 'postCode',
   },
   {
-    title: '类别编码',
+    title: 'pages.system.post.category',
     field: 'postCategory',
   },
   {
-    title: '岗位名称',
+    title: 'pages.system.post.name',
     field: 'postName',
   },
   {
-    title: '排序',
+    title: 'pages.common.order',
     field: 'postSort',
   },
   {
-    title: '状态',
+    title: 'pages.common.status',
     field: 'status',
     slots: {
       default: ({ row }) => {
@@ -37,7 +37,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '创建时间',
+    title: 'pages.common.createTime',
     field: 'createTime',
     formatter: dateCell,
   },
@@ -45,7 +45,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },
-    title: '操作',
+    title: 'pages.common.action',
     resizable: false,
     width: 'auto',
   },

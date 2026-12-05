@@ -7,17 +7,22 @@ import { ScopeTypes } from '@/api/system/business-app';
 import { roleOptionSelect } from '@/api/system/role';
 import { getDeptTree } from '@/api/system/user';
 import { DeptTreeSelect } from '@/components/dept-tree-select';
+import { useI18n } from '@mud/ui/locales';
 import { Button, Select, Switch } from 'antdv-next';
 
 import { useUserOptions } from './user-options';
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const scopes = defineModel<BusinessAppScope[]>({ default: () => [] });
 
-const typeOptions = [
-  { label: '角色', value: ScopeTypes.Role },
-  { label: '部门', value: ScopeTypes.Dept },
-  { label: '用户', value: ScopeTypes.User },
-];
+const typeOptions = computed(() => [
+  { label: t('pages.system.businessApp.role'), value: ScopeTypes.Role },
+  { label: t('pages.system.businessApp.dept'), value: ScopeTypes.Dept },
+  { label: t('pages.system.businessApp.user'), value: ScopeTypes.User },
+]);
 
 const roleOptions = ref<{ label: string; value: number | string }[]>([]);
 const {
@@ -75,7 +80,9 @@ onMounted(loadRoleOptions);
   <div class="flex flex-col gap-3">
     <div class="flex items-center gap-3">
       <Switch v-model:checked="allEnabled" />
-      <span class="text-sm">全部用户（发布后所有登录账号可见）</span>
+      <span class="text-sm">
+        {{ $t('pages.system.businessApp.scopeAllLabel') }}
+      </span>
     </div>
     <template v-if="!isAll">
       <div
@@ -95,7 +102,7 @@ onMounted(loadRoleOptions);
           class="flex-1"
           option-filter-prop="label"
           :options="roleOptions"
-          placeholder="选择角色"
+          :placeholder="$t('pages.system.businessApp.selectRole')"
           show-search
           v-model:value="scope.scopeId"
         />
@@ -112,16 +119,20 @@ onMounted(loadRoleOptions);
           :filter-option="false"
           :loading="userLoading"
           :options="userOptions"
-          placeholder="输入昵称/账号搜索用户"
+          :placeholder="$t('pages.system.businessApp.ownerPlaceholder')"
           show-search
           v-model:value="scope.scopeId"
           @search="searchUsers"
         />
-        <Button danger type="text" @click="removeScope(index)">移除</Button>
+        <Button danger type="text" @click="removeScope(index)">
+          {{ $t('pages.system.businessApp.remove') }}
+        </Button>
       </div>
-      <Button class="w-fit" type="dashed" @click="addScope">添加范围</Button>
+      <Button class="w-fit" type="dashed" @click="addScope">
+        {{ $t('pages.system.businessApp.addScope') }}
+      </Button>
       <span v-if="scopes.length === 0" class="text-xs text-orange-500">
-        发布前至少配置一个可见范围
+        {{ $t('pages.system.businessApp.scopeRequired') }}
       </span>
     </template>
   </div>

@@ -7,9 +7,14 @@ import { computed, ref } from 'vue';
 import { businessAppUpdateMenus } from '@/api/system/business-app';
 import { menuList } from '@/api/system/menu';
 import { useVbenModal } from '@/components';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Empty, Spin, Tree } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 interface MenuNode {
   children?: MenuNode[];
@@ -75,7 +80,9 @@ function buildTree(menus: Menu[]): MenuNode[] {
       label:
         menu.businessAppId != null &&
         String(menu.businessAppId) !== String(appId.value)
-          ? `${menu.menuName}（已归属其他应用）`
+          ? t('pages.system.businessApp.menuOwnedByOther', {
+              name: menu.menuName,
+            })
           : menu.menuName,
       menu,
     });
@@ -133,7 +140,7 @@ async function handleConfirm() {
     return;
   }
   if (checkedKeys.value.length === 0) {
-    window.message.warning('请至少选择一个业务菜单');
+    window.message.warning(t('pages.system.businessApp.selectMenuRequired'));
     return;
   }
   try {
@@ -168,11 +175,14 @@ const treeFieldNames: TreeProps['fieldNames'] = {
 </script>
 
 <template>
-  <BasicModal :title="`配置菜单 - ${appName}`" :width="620">
+  <BasicModal
+    :title="$t('pages.system.businessApp.menusTitle', { name: appName })"
+    :width="620"
+  >
     <Spin :spinning="loading">
       <div class="flex max-h-[60vh] flex-col gap-3 overflow-auto">
         <Alert
-          message="仅业务域目录与菜单可挂载；已被其他应用占用的菜单不可选。保存后未包含的旧菜单会自动解除归属。"
+          :message="$t('pages.system.businessApp.menusAlert')"
           show-icon
           type="info"
         />
@@ -185,7 +195,10 @@ const treeFieldNames: TreeProps['fieldNames'] = {
           :checked-keys="checkedKeys"
           @check="handleCheck"
         />
-        <Empty v-else description="暂无业务域菜单" />
+        <Empty
+          v-else
+          :description="$t('pages.system.businessApp.noBizMenus')"
+        />
       </div>
     </Spin>
   </BasicModal>

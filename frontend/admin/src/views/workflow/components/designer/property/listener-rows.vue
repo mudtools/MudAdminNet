@@ -5,6 +5,7 @@ import type { ListenerRow } from '@mud/workflow/core';
 import { computed } from 'vue';
 
 import { DeleteOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { AutoComplete, Button, FormItem, Select } from 'antdv-next';
 
 defineOptions({ name: 'ListenerRows' });
@@ -29,12 +30,26 @@ const props = withDefaults(
   },
 );
 
-const typeOptions = [
-  { label: '开始', value: 'start' },
-  { label: '分派', value: 'assignment' },
-  { label: '完成', value: 'finish' },
-  { label: '创建', value: 'create' },
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
+const typeOptionDefs = [
+  { labelKey: 'pages.workflow.designer.listener.type.start', value: 'start' },
+  {
+    labelKey: 'pages.workflow.designer.listener.type.assignment',
+    value: 'assignment',
+  },
+  { labelKey: 'pages.workflow.designer.listener.type.finish', value: 'finish' },
+  { labelKey: 'pages.workflow.designer.listener.type.create', value: 'create' },
 ];
+
+const typeOptions = computed(() =>
+  typeOptionDefs.map((item) => ({
+    label: t(item.labelKey),
+    value: item.value,
+  })),
+);
 
 /** 共享引用别名：增删行直接作用于父级 form.listenerRows */
 const rows = computed(() => props.rows);
@@ -91,7 +106,7 @@ function filterOption(
             ? [
                 {
                   required: true,
-                  message: '监听器类型不能为空',
+                  message: $t('pages.workflow.designer.listener.typeRequired'),
                   trigger: 'change',
                 },
               ]
@@ -101,7 +116,9 @@ function filterOption(
         <Select
           v-model:value="row.listenerType"
           :options="typeOptions"
-          placeholder="请选择"
+          :placeholder="
+            $t('pages.workflow.designer.listener.selectPlaceholder')
+          "
           :disabled="disabled"
         />
       </FormItem>
@@ -113,7 +130,7 @@ function filterOption(
             ? [
                 {
                   required: true,
-                  message: '监听器路径不能为空',
+                  message: $t('pages.workflow.designer.listener.pathRequired'),
                   trigger: 'blur',
                 },
               ]
@@ -125,7 +142,7 @@ function filterOption(
           v-model:value="row.listenerPath"
           :options="pathOptions()"
           :filter-option="filterOption"
-          placeholder="请输入或选择"
+          :placeholder="$t('pages.workflow.designer.listener.inputOrSelect')"
           :disabled="disabled"
           @select="(path: string) => handlePathSelect(path, row)"
           @change="(path: string) => handlePathChange(path, row)"
@@ -133,7 +150,7 @@ function filterOption(
         <AutoComplete
           v-else
           v-model:value="row.listenerPath"
-          placeholder="路径（可输入类路径）"
+          :placeholder="$t('pages.workflow.designer.listener.pathPlaceholder')"
           :disabled="disabled"
         />
       </FormItem>
@@ -148,14 +165,13 @@ function filterOption(
       </Button>
     </div>
     <Button v-if="!disabled" dashed block @click="handleAddRow">
-      增加行
+      {{ $t('pages.workflow.designer.listener.addRow') }}
     </Button>
     <div
       v-if="!disabled && pathMode === 'select' && listeners.length === 0"
       class="text-muted-foreground text-xs"
     >
-      当前没有注册的监听器 SPI：可直接输入类路径或 #{...} 表达式；宿主可通过
-      IWorkflowListener 注册下拉项。
+      {{ $t('pages.workflow.designer.listener.noSpiHint') }}
     </div>
   </div>
 </template>

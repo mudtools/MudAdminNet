@@ -34,6 +34,7 @@ import {
   SUPERADMIN_ROLE_ID,
   SUPERADMIN_ROLE_KEY,
 } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -42,6 +43,10 @@ import { emitter } from './mitt';
 import roleAuthModal from './role-auth-modal.vue';
 import roleModal from './role-modal.vue';
 import RoleSearchForm from './role-search.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof RoleSearchForm>>();
 
@@ -99,7 +104,9 @@ const gridEvents: VxeGridListeners = {
   cellClick: (e) => {
     const { row } = e;
     if (row.roleKey === SUPERADMIN_ROLE_KEY) {
-      window.message.error({ content: `该角色组不允许授权用户` });
+      window.message.error({
+        content: t('pages.system.role.roleNotAllowAuth'),
+      });
       return;
     } else if (lastRoleId.value === row.roleId) {
       return;
@@ -142,9 +149,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: Role) => row.roleId);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await roleRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -180,7 +187,7 @@ const { exportBlob, exportLoading, buildExportFileName } =
 async function handleExport() {
   // 筛选条件与列表同形状（含 params[beginTime]），由 commonExport 走 query
   const formValues = (await searchFormRef.value?.getValues()) ?? {};
-  const fileName = buildExportFileName('角色数据');
+  const fileName = buildExportFileName(t('pages.system.role.exportName'));
   exportBlob({ data: formValues, fileName });
 }
 
@@ -191,7 +198,10 @@ const {
 } = useBlobExport(roleExportPdf);
 async function handleExportPdf() {
   const formValues = (await searchFormRef.value?.getValues()) ?? {};
-  const fileName = buildPdfExportFileName('角色数据', 'pdf');
+  const fileName = buildPdfExportFileName(
+    t('pages.system.role.exportName'),
+    'pdf',
+  );
   exportPdfBlob({ data: formValues, fileName });
 }
 
@@ -297,7 +307,9 @@ function syncCheckedRows() {
             }"
             :trigger="['click']"
           >
-            <a-button :icon="h(MoreOutlined)">更多</a-button>
+            <a-button :icon="h(MoreOutlined)">
+              {{ $t('pages.common.more') }}
+            </a-button>
           </Dropdown>
         </template>
       </RoleSearchForm>
@@ -309,8 +321,12 @@ function syncCheckedRows() {
           v-on="gridEvents"
         >
           <template #toolbar-left>
-            <div class="text-[16px] font-medium">角色列表</div>
-            <div class="ml-2 text-[13px] text-[#999]">选择角色授权用户</div>
+            <div class="text-[16px] font-medium">
+              {{ $t('pages.system.role.list') }}
+            </div>
+            <div class="ml-2 text-[13px] text-[#999]">
+              {{ $t('pages.system.role.listTip') }}
+            </div>
           </template>
           <template #status="{ row }">
             <ApiSwitch
@@ -344,11 +360,11 @@ function syncCheckedRows() {
                   v-access:code="['system:role:edit']"
                   @click.stop="handleAuthEdit(row)"
                 >
-                  权限
+                  {{ $t('pages.system.role.permission') }}
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

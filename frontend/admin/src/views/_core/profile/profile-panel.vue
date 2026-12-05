@@ -11,6 +11,7 @@ import { preferences, usePreferences } from '@/core/preferences';
 import { buildUUID, resolveAssetUrl } from '@/utils';
 import { formatDateTime } from '@mud/foundation';
 import { ProfileSummaryCard } from '@mud/shell/profile';
+import { useI18n } from '@mud/ui/locales';
 import { Tag, Tooltip } from 'antdv-next';
 
 const props = defineProps<{ profile?: UserProfile }>();
@@ -19,6 +20,10 @@ const emit = defineEmits<{
   // 头像上传完毕
   uploadFinish: [];
 }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string) => string;
+};
 
 const avatar = computed(
   () =>
@@ -65,30 +70,32 @@ const items = computed<DescriptionsProps['items']>(() => {
   return [
     {
       content: profile.user.userName,
-      label: '账号',
+      label: t('pages.core.profile.account'),
     },
     {
-      content: profile.user.phoneNumber || '未绑定手机号',
-      label: '手机号码',
+      content: profile.user.phoneNumber || t('pages.core.profile.phoneUnbound'),
+      label: t('pages.core.profile.phone'),
     },
     {
-      content: profile.user.email || '未绑定邮箱',
-      label: '邮箱',
+      content: profile.user.email || t('pages.core.profile.emailUnbound'),
+      label: t('pages.core.profile.email'),
     },
     {
       content: (
         <div class="flex flex-wrap gap-1">
-          <Tag color="processing">{profile.user.deptName ?? '未分配部门'}</Tag>
+          <Tag color="processing">
+            {profile.user.deptName ?? t('pages.core.profile.deptUnassigned')}
+          </Tag>
           {profile.postGroup && (
             <Tag color="processing">{profile.postGroup}</Tag>
           )}
         </div>
       ),
-      label: '部门',
+      label: t('pages.core.profile.dept'),
     },
     {
       content: formatDateTime(profile.user.loginDate) || '—',
-      label: '上次登录',
+      label: t('pages.core.profile.lastLogin'),
     },
   ];
 });
@@ -98,11 +105,11 @@ const items = computed<DescriptionsProps['items']>(() => {
   <ProfileSummaryCard
     :items="(items as any)"
     :loading="!profile"
-    :name="profile?.user.nickName ?? '未知'"
+    :name="profile?.user.nickName ?? $t('pages.core.profile.unknown')"
     class="w-full lg:h-full lg:w-[320px] lg:shrink-0 xl:w-[360px]"
   >
     <template #avatar>
-      <Tooltip title="点击上传头像">
+      <Tooltip :title="$t('pages.core.profile.uploadAvatar')">
         <CropperAvatar
           :show-btn="false"
           :upload-api="handleAvatarUpload"

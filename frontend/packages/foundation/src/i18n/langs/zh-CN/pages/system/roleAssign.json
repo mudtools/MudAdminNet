@@ -1,0 +1,11 @@
+{
+  "selectRole": "选择角色",
+  "selectUser": "选择用户",
+  "authorizeUsers": "授权用户",
+  "listTitle": "[{role}]授权用户",
+  "cancelAuth": "取消授权",
+  "cancelAuthConfirm": "是否取消授权用户[{name}]?",
+  "cancelAuthSelected": "确认取消选中的{count}条授权记录吗？",
+  "userAccount": "用户账号",
+  "userInfo": "用户信息"
+}

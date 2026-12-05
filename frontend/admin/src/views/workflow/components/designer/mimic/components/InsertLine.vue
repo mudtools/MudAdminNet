@@ -4,6 +4,7 @@ import type { InsertKind } from '@mud/workflow/core';
 import { computed, ref } from 'vue';
 
 import { PlusOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Popover } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
@@ -20,11 +21,17 @@ const props = withDefaults(
   { compact: false },
 );
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const editor = useFlowEditor();
 const open = ref(false);
 
 const ariaLabel = computed(() =>
-  props.index === 0 ? '在流程开头插入节点' : `在第 ${props.index} 步后插入节点`,
+  props.index === 0
+    ? t('pages.workflow.mimic.insertLine.atStart')
+    : t('pages.workflow.mimic.insertLine.after', { index: props.index }),
 );
 
 function handleSelect(kind: InsertKind) {

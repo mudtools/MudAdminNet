@@ -2,6 +2,7 @@ namespace MudAdmin.Infrastructure.Abstractions.Install;
 
 /// <summary>菜单种子行（安装向导初始化基础数据时使用）。</summary>
 /// <param name="Demo">演示数据：仅安装时勾选"写入演示数据"或管理端手工导入才落库，运行期缺补同步永不补。</param>
+/// <param name="I18nKey">内置菜单的国际化键；为空表示按 <paramref name="Name"/> 中文原样展示。</param>
 public sealed record MenuSeed(
     long Id,
     long ParentId,
@@ -16,7 +17,8 @@ public sealed record MenuSeed(
     string Domain = MenuSeed.AdminDomain,
     long? BusinessAppId = null,
     bool Mobile = false,
-    bool Demo = false)
+    bool Demo = false,
+    string? I18nKey = null)
 {
     /// <summary>管理域（平台治理与设计）。</summary>
     public const string AdminDomain = "admin";

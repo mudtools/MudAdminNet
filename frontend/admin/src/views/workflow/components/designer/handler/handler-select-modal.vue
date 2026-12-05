@@ -16,6 +16,7 @@ import {
   UserOutlined,
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { isNodeRuleFlag, permissionFlagLabel } from '@mud/workflow/core';
 import {
   Button,
@@ -35,9 +36,13 @@ const emit = defineEmits<{
   finish: [HandlerAuthVo[]];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const [BasicModal, modalApi] = useVbenModal({
-  title: '选择办理人',
-  confirmText: '确定选择',
+  title: t('pages.workflow.designer.handler.title'),
+  confirmText: t('pages.workflow.designer.handler.confirm'),
   width: 1060,
   fullscreenButton: false,
   onConfirm: handleSubmit,
@@ -58,69 +63,69 @@ const [BasicModal, modalApi] = useVbenModal({
  */
 interface TypeMeta {
   /** 名称列标题 / 搜索占位 */
-  name: string;
+  nameKey: string;
   /** 编码列标题 / 搜索占位 */
-  code: string;
+  codeKey: string;
   /** 分组列标题；null 表示该类型没有分组维度（角色、SpEL） */
-  group: null | string;
+  groupKey: null | string;
   /** 是否展示创建时间（部门数据无创建时间） */
   time: boolean;
   /** 空状态里的业务对象名 */
-  entity: string;
+  entityKey: string;
   /** 选择语义提示：让使用者知道选完以后谁真的能批 */
-  hint: string;
+  hintKey: string;
 }
 
 const TYPE_META: Record<string, TypeMeta> = {
   用户: {
-    name: '姓名',
-    code: '账号',
-    group: '所属部门',
+    nameKey: 'pages.workflow.designer.handler.type.user.name',
+    codeKey: 'pages.workflow.designer.handler.type.user.code',
+    groupKey: 'pages.workflow.designer.handler.type.user.group',
     time: true,
-    entity: '用户',
-    hint: '指定到具体人员：仅被选中的人可以办理该节点；左侧部门树按人员所属部门筛选（不含下级部门）。',
+    entityKey: 'pages.workflow.designer.handler.type.user.entity',
+    hintKey: 'pages.workflow.designer.handler.type.user.hint',
   },
   角色: {
-    name: '角色名称',
-    code: '角色标识',
-    group: null,
+    nameKey: 'pages.workflow.designer.handler.type.role.name',
+    codeKey: 'pages.workflow.designer.handler.type.role.code',
+    groupKey: null,
     time: true,
-    entity: '角色',
-    hint: '指定到角色：该角色内的成员均可办理该节点；角色不按部门筛选。',
+    entityKey: 'pages.workflow.designer.handler.type.role.entity',
+    hintKey: 'pages.workflow.designer.handler.type.role.hint',
   },
   部门: {
-    name: '部门名称',
-    code: '部门ID',
-    group: '上级部门',
+    nameKey: 'pages.workflow.designer.handler.type.dept.name',
+    codeKey: 'pages.workflow.designer.handler.type.dept.code',
+    groupKey: 'pages.workflow.designer.handler.type.dept.group',
     time: false,
-    entity: '部门',
-    hint: '指定到部门：该部门及其全部下级部门的成员均可办理；左侧部门树用于下钻查看直接下级部门。',
+    entityKey: 'pages.workflow.designer.handler.type.dept.entity',
+    hintKey: 'pages.workflow.designer.handler.type.dept.hint',
   },
   岗位: {
-    name: '岗位名称',
-    code: '岗位编码',
-    group: '所属部门',
+    nameKey: 'pages.workflow.designer.handler.type.post.name',
+    codeKey: 'pages.workflow.designer.handler.type.post.code',
+    groupKey: 'pages.workflow.designer.handler.type.post.group',
     time: true,
-    entity: '岗位',
-    hint: '指定到岗位：该岗位上的成员均可办理该节点；左侧部门树按岗位所属部门筛选（不含下级部门）。',
+    entityKey: 'pages.workflow.designer.handler.type.post.entity',
+    hintKey: 'pages.workflow.designer.handler.type.post.hint',
   },
   SpEL表达式: {
-    name: '表达式说明',
-    code: 'SpEL 表达式',
-    group: null,
+    nameKey: 'pages.workflow.designer.handler.type.spel.name',
+    codeKey: 'pages.workflow.designer.handler.type.spel.code',
+    groupKey: null,
     time: true,
-    entity: '表达式',
-    hint: '按表达式在运行期计算办理人，修改表达式会影响已在途流程，请谨慎调整。',
+    entityKey: 'pages.workflow.designer.handler.type.spel.entity',
+    hintKey: 'pages.workflow.designer.handler.type.spel.hint',
   },
 };
 
 const DEFAULT_META: TypeMeta = {
-  name: '名称',
-  code: '编码',
-  group: '分组',
+  nameKey: 'pages.workflow.designer.handler.type.default.name',
+  codeKey: 'pages.workflow.designer.handler.type.default.code',
+  groupKey: 'pages.workflow.designer.handler.type.default.group',
   time: true,
-  entity: '办理人',
-  hint: '',
+  entityKey: 'pages.workflow.designer.handler.type.default.entity',
+  hintKey: '',
 };
 
 /** 类型页签图标：未知类型不显示图标，避免后端新增类型时页签报错 */
@@ -191,30 +196,34 @@ const selectedDeptName = computed(() =>
 );
 
 const emptyDescription = computed(() => {
-  if (listError.value) return '加载失败，请检查网络后重试';
+  if (listError.value) return t('pages.workflow.designer.handler.loadFailed');
   if (hasFilter.value)
-    return `没有找到匹配的${meta.value.entity}，请调整筛选条件`;
-  return `暂无可选的${meta.value.entity}，可切换页签查看其他类型`;
+    return t('pages.workflow.designer.handler.noMatch', {
+      entity: t(meta.value.entityKey),
+    });
+  return t('pages.workflow.designer.handler.empty', {
+    entity: t(meta.value.entityKey),
+  });
 });
 
 const columns = computed<TableProps['columns']>(() => {
   const current = meta.value;
   const list: TableProps['columns'] = [
     {
-      title: current.name,
+      title: t(current.nameKey),
       dataIndex: 'handlerName',
       width: 240,
       ellipsis: true,
     },
     {
-      title: current.code,
+      title: t(current.codeKey),
       dataIndex: 'handlerCode',
       ellipsis: true,
     },
   ];
-  if (current.group) {
+  if (current.groupKey) {
     list.push({
-      title: current.group,
+      title: t(current.groupKey),
       dataIndex: 'groupName',
       width: 150,
       ellipsis: true,
@@ -223,7 +232,7 @@ const columns = computed<TableProps['columns']>(() => {
   }
   if (current.time) {
     list.push({
-      title: '创建时间',
+      title: t('pages.workflow.designer.handler.createTime'),
       dataIndex: 'createTime',
       width: 170,
       render: (value) => formatDateTime(value) || '-',
@@ -244,7 +253,8 @@ const pagination = computed<TableProps['pagination']>(() => ({
   pageSize: pageSize.value,
   total: total.value,
   showSizeChanger: true,
-  showTotal: (value: number) => `共 ${value} 条`,
+  showTotal: (value: number) =>
+    t('pages.workflow.designer.handler.paginationTotal', { total: value }),
   onChange: handlePageChange,
 }));
 
@@ -459,11 +469,15 @@ function rowProps(row: Record<string, any>) {
 /** 已选标签的类型前缀：允许跨页签混选时区分来源 */
 function typeLabel(storageId?: string): string {
   if (!storageId) return '';
-  if (storageId.startsWith('role:')) return '角色';
-  if (storageId.startsWith('dept:')) return '部门';
-  if (storageId.startsWith('post:')) return '岗位';
-  if (storageId.startsWith('$') || storageId.startsWith('#')) return '表达式';
-  return '用户';
+  if (storageId.startsWith('role:'))
+    return t('pages.workflow.designer.handler.type.role.entity');
+  if (storageId.startsWith('dept:'))
+    return t('pages.workflow.designer.handler.type.dept.entity');
+  if (storageId.startsWith('post:'))
+    return t('pages.workflow.designer.handler.type.post.entity');
+  if (storageId.startsWith('$') || storageId.startsWith('#'))
+    return t('pages.workflow.designer.handler.expressionLabel');
+  return t('pages.workflow.designer.handler.type.user.entity');
 }
 
 function handleRemove(storageId: string) {
@@ -524,10 +538,10 @@ function handleSubmit() {
       </Tabs>
 
       <p
-        v-if="tabsValue && meta.hint"
+        v-if="tabsValue && meta.hintKey"
         class="text-muted-foreground shrink-0 text-xs leading-5"
       >
-        {{ meta.hint }}
+        {{ t(meta.hintKey) }}
       </p>
 
       <!-- 类型接口失败/为空时的兜底，避免弹窗一片空白 -->
@@ -535,14 +549,14 @@ function handleSubmit() {
         <Empty
           :description="
             tabsLoading
-              ? '正在加载办理人类型…'
+              ? $t('pages.workflow.designer.handler.loadingTypes')
               : tabsError
-                ? '办理人类型加载失败'
-                : '暂无可选的办理人类型'
+                ? $t('pages.workflow.designer.handler.typesLoadFailed')
+                : $t('pages.workflow.designer.handler.typesEmpty')
           "
         >
           <Button v-if="!tabsLoading" size="small" @click="handleReloadTabs">
-            重新加载
+            {{ $t('pages.workflow.designer.handler.reload') }}
           </Button>
         </Empty>
       </div>
@@ -562,11 +576,15 @@ function handleSubmit() {
                 class="min-w-0 truncate text-xs"
                 :title="
                   selectedDeptName
-                    ? `当前筛选部门：${selectedDeptName}`
-                    : '按部门筛选'
+                    ? $t('pages.workflow.designer.handler.filterCurrentDept', {
+                        name: selectedDeptName,
+                      })
+                    : $t('pages.workflow.designer.handler.filterByDept')
                 "
               >
-                <span class="font-medium">按部门筛选</span>
+                <span class="font-medium">{{
+                  $t('pages.workflow.designer.handler.filterByDept')
+                }}</span>
                 <span v-if="selectedDeptName" class="text-muted-foreground">
                   ：{{ selectedDeptName }}
                 </span>
@@ -578,7 +596,7 @@ function handleSubmit() {
                 class="shrink-0 px-1"
                 @click="handleTreeReset"
               >
-                清除
+                {{ $t('pages.workflow.designer.handler.clearFilter') }}
               </Button>
             </div>
             <div class="min-h-0 flex-1 overflow-auto p-1">
@@ -598,20 +616,32 @@ function handleSubmit() {
             <div class="flex shrink-0 flex-wrap items-center gap-2">
               <Input
                 v-model:value="handlerName"
-                :placeholder="`搜索${meta.name}`"
+                :placeholder="
+                  $t('pages.workflow.designer.handler.searchField', {
+                    field: $t(meta.nameKey),
+                  })
+                "
                 style="width: 200px"
                 allow-clear
                 @press-enter="handleQuery"
               />
               <Input
                 v-model:value="handlerCode"
-                :placeholder="`搜索${meta.code}`"
+                :placeholder="
+                  $t('pages.workflow.designer.handler.searchField', {
+                    field: $t(meta.codeKey),
+                  })
+                "
                 style="width: 200px"
                 allow-clear
                 @press-enter="handleQuery"
               />
-              <Button type="primary" @click="handleQuery">查询</Button>
-              <Button :disabled="!hasFilter" @click="handleReset">重置</Button>
+              <Button type="primary" @click="handleQuery">
+                {{ $t('pages.common.query') }}
+              </Button>
+              <Button :disabled="!hasFilter" @click="handleReset">
+                {{ $t('pages.common.reset') }}
+              </Button>
             </div>
 
             <!-- 表格区铺满剩余高度：表头固定、表体滚动、分页贴底（样式见文末） -->
@@ -630,7 +660,7 @@ function handleSubmit() {
                 <template #emptyText>
                   <Empty :description="emptyDescription">
                     <Button v-if="listError" size="small" @click="getList">
-                      重新加载
+                      {{ $t('pages.workflow.designer.handler.reload') }}
                     </Button>
                   </Empty>
                 </template>
@@ -644,17 +674,21 @@ function handleSubmit() {
           class="bg-muted/50 border-border mt-1 flex max-h-[92px] min-h-[52px] shrink-0 items-start gap-2 overflow-auto rounded-lg border border-solid px-3 py-2"
         >
           <span class="text-muted-foreground shrink-0 text-xs leading-5">
-            已选 {{ pickedRows.length }} 项
+            {{
+              $t('pages.workflow.designer.handler.selectedCount', {
+                total: pickedRows.length,
+              })
+            }}
           </span>
           <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
             <template v-if="nodeRuleRows.length > 0">
               <span class="text-muted-foreground shrink-0 text-xs leading-5">
-                节点规则
+                {{ $t('pages.workflow.designer.handler.nodeRuleLabel') }}
               </span>
               <Tag
                 v-for="row in nodeRuleRows"
                 :key="row.storageId"
-                title="该规则由审批节点面板配置，在此仅展示，如需调整请回到节点面板"
+                :title="$t('pages.workflow.designer.handler.nodeRuleTip')"
               >
                 {{ permissionFlagLabel(row.storageId!, undefined) }}
               </Tag>
@@ -674,15 +708,15 @@ function handleSubmit() {
             >
               {{
                 nodeRuleRows.length > 0
-                  ? '未选择具体人员，确定后节点规则保持不变'
-                  : '点击行或勾选复选框即可选择，支持跨页、跨类型混选'
+                  ? $t('pages.workflow.designer.handler.noPickedWithRules')
+                  : $t('pages.workflow.designer.handler.pickTip')
               }}
             </span>
             <span
               v-if="pickedRows.length === 0 && hadInitialPicked"
               class="text-xs leading-5 text-red-500"
             >
-              确定后将清空该节点原有的审批人
+              {{ $t('pages.workflow.designer.handler.clearWillEmpty') }}
             </span>
           </div>
           <Button
@@ -692,7 +726,7 @@ function handleSubmit() {
             class="shrink-0 px-1"
             @click="handleClear"
           >
-            清空
+            {{ $t('pages.workflow.designer.handler.clear') }}
           </Button>
         </div>
       </template>

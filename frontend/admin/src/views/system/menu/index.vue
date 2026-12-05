@@ -14,7 +14,6 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { $t } from '@/locales';
 import { eachTree, listToTree, treeToList } from '@/utils';
 import {
   AppstoreOutlined,
@@ -27,6 +26,7 @@ import {
   MENU_DOMAINS,
   SUPERADMIN_ROLE_KEY,
 } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import {
   Popconfirm,
   Segmented,
@@ -42,6 +42,10 @@ import { columns, MENU_APP_UNASSIGNED } from './data';
 import menuDrawer from './menu-drawer.vue';
 import menuImportModal from './menu-import-modal.vue';
 import MenuSearchForm from './menu-search.vue';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 const searchFormRef = ref<InstanceType<typeof MenuSearchForm>>();
 
@@ -65,20 +69,20 @@ const appNames = ref<Record<string, string>>({});
 const domainOptions = computed(() => [
   {
     icon: () => h(DesktopOutlined),
-    label: `管理端菜单${domainCounts.value ? ` (${domainCounts.value[MENU_DOMAINS.admin]})` : ''}`,
+    label: `${t('pages.system.menu.domainTabAdmin')}${domainCounts.value ? ` (${domainCounts.value[MENU_DOMAINS.admin]})` : ''}`,
     value: MENU_DOMAINS.admin,
   },
   {
     icon: () => h(AppstoreOutlined),
-    label: `业务端·APP 菜单${domainCounts.value ? ` (${domainCounts.value[MENU_DOMAINS.biz]})` : ''}`,
+    label: `${t('pages.system.menu.domainTabBiz')}${domainCounts.value ? ` (${domainCounts.value[MENU_DOMAINS.biz]})` : ''}`,
     value: MENU_DOMAINS.biz,
   },
 ]);
 
 const domainHint = computed(() =>
   activeDomain.value === MENU_DOMAINS.biz
-    ? '业务端与 APP 共用本域菜单，带「APP」标记的菜单进入移动端入口'
-    : '双击展开/收起子菜单',
+    ? t('pages.system.menu.domainHintBiz')
+    : t('pages.system.menu.domainHintAdmin'),
 );
 
 async function loadBusinessApps() {
@@ -355,15 +359,18 @@ async function handleDelete(row: Menu) {
 }
 
 function removeConfirmTitle(row: Menu) {
-  const menuName = $t(row.menuName);
+  const menuName = t(row.menuName);
   if (!cascadingDeletion.value) {
-    return `是否确认删除 [${menuName}] ?`;
+    return t('pages.system.menu.removeConfirm', { name: menuName });
   }
   const menuAndChildren = treeToList([row], { id: 'menuId' });
   if (menuAndChildren.length === 1) {
-    return `是否确认删除 [${menuName}] ?`;
+    return t('pages.system.menu.removeConfirm', { name: menuName });
   }
-  return `是否确认删除 [${menuName}] 及 [${menuAndChildren.length - 1}]个子项目 ?`;
+  return t('pages.system.menu.removeConfirmChildren', {
+    count: menuAndChildren.length - 1,
+    name: menuName,
+  });
 }
 
 /**
@@ -445,7 +452,7 @@ function handleSearchReset() {
                 v-access:role="[SUPERADMIN_ROLE_KEY]"
                 @click="handleImport"
               >
-                导入配置
+                {{ $t('pages.system.menu.importConfig') }}
               </a-button>
             </Space>
           </template>
@@ -469,13 +476,15 @@ function handleSearchReset() {
             </template>
             <template #toolbar-right>
               <Space>
-                <Tooltip title="删除菜单以及子菜单">
+                <Tooltip :title="$t('pages.system.menu.cascadeDeleteTip')">
                   <div
                     v-access:role="[SUPERADMIN_ROLE_KEY]"
                     v-access:code="['system:menu:remove']"
                     class="mr-2 flex items-center"
                   >
-                    <span class="mr-2 text-sm text-[#666666]">级联删除</span>
+                    <span class="mr-2 text-sm text-[#666666]">
+                      {{ $t('pages.system.menu.cascadeDelete') }}
+                    </span>
                     <Switch v-model:checked="cascadingDeletion" />
                   </div>
                 </Tooltip>
@@ -490,7 +499,11 @@ function handleSearchReset() {
                 <Tag
                   :color="row.domain === MENU_DOMAINS.biz ? 'green' : 'default'"
                 >
-                  {{ row.domain === MENU_DOMAINS.biz ? '业务端' : '管理端' }}
+                  {{
+                    row.domain === MENU_DOMAINS.biz
+                      ? $t('pages.system.menu.domainBizTag')
+                      : $t('pages.common.adminDomain')
+                  }}
                 </Tag>
                 <template v-if="row.domain === MENU_DOMAINS.biz">
                   <Tag v-if="row.businessAppId != null">
@@ -499,7 +512,7 @@ function handleSearchReset() {
                       `#${row.businessAppId}`
                     }}
                   </Tag>
-                  <Tag v-else>通用</Tag>
+                  <Tag v-else>{{ $t('pages.system.menu.generic') }}</Tag>
                 </template>
                 <Tag v-if="row.mobile" color="blue">APP</Tag>
               </Space>
@@ -550,5 +563,9 @@ function handleSearchReset() {
     <MenuDrawer @reload="afterEditOrAdd" />
     <MenuImportModal @import="handleImported" />
   </Page>
-  <Fallback v-else description="您没有菜单管理的访问权限" status="403" />
+  <Fallback
+    v-else
+    :description="$t('pages.system.menu.noPermission')"
+    status="403"
+  />
 </template>

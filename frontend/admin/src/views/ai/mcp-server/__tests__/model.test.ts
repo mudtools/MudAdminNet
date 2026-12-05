@@ -90,7 +90,7 @@ describe('MCP 服务表单转换', () => {
     values.headerRows = [{ key: 'Authorization', value: 'Bearer new-token' }];
 
     expect(() => buildAiMcpServerPayload(values)).toThrow(
-      '清空请求头与填写新请求头不能同时进行',
+      'pages.ai.mcpServer.headerConflict',
     );
   });
 
@@ -148,18 +148,18 @@ describe('MCP 请求头与删除转换', () => {
   it.each([
     {
       rows: [{ key: 'Bad Name', value: 'value' }],
-      message: '请求头名称包含非法字符',
+      message: 'pages.ai.mcpServer.headerNameInvalid',
     },
     {
       rows: [
         { key: 'Authorization', value: 'first' },
         { key: 'authorization', value: 'second' },
       ],
-      message: '请求头名称不能重复',
+      message: 'pages.ai.mcpServer.headerNameDuplicate',
     },
     {
       rows: [{ key: 'Authorization', value: 'value\ninjected' }],
-      message: '请求头 Authorization 的值包含非法控制字符',
+      message: 'pages.ai.mcpServer.headerValueInvalid',
     },
   ])('拒绝非法请求头：$message', ({ rows, message }) => {
     expect(() => normalizeAiMcpHeaderRows(rows)).toThrow(message);
@@ -188,15 +188,15 @@ describe('MCP 请求头与删除转换', () => {
   it('删除记录缺失版本时拒绝发起请求', () => {
     expect(() =>
       buildAiMcpServerDeletePayload([{ id: record.id, version: null }]),
-    ).toThrow('MCP 服务数据版本缺失，请刷新后重试');
+    ).toThrow('pages.ai.mcpServer.versionMissing');
   });
 });
 
 describe('MCP 端点校验', () => {
   it.each([
-    ['', '请输入 MCP 服务端点'],
-    ['example.com/mcp', '请输入合法的 http(s) 绝对地址'],
-    ['ftp://example.com/mcp', 'MCP 服务端点必须使用 http 或 https 协议'],
+    ['', 'pages.ai.mcpServer.endpointRequired'],
+    ['example.com/mcp', 'pages.ai.mcpServer.endpointInvalid'],
+    ['ftp://example.com/mcp', 'pages.ai.mcpServer.endpointProtocol'],
   ])('拒绝非法端点 %s', (endpoint, message) => {
     expect(validateAiMcpEndpoint(endpoint)).toBe(message);
   });

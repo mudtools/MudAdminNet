@@ -8,6 +8,7 @@ import { workflowDefinitionInfo } from '@/api/workflow/definition';
 import { handlerFeedback, queryDefById } from '@/api/workflow/designer';
 import { useTabs } from '@/hooks';
 import { ArrowLeftOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { FlowParseError, parseDefinition } from '@mud/workflow/core';
 import { FlowPreviewList } from '@mud/workflow/views';
 import { Alert, Button, Spin, Tag } from 'antdv-next';
@@ -16,6 +17,10 @@ import SimulateDrawer from '../components/designer/mimic/components/SimulateDraw
 import MimicDesigner from '../components/designer/mimic/MimicDesigner.vue';
 
 defineOptions({ name: 'WorkflowProcessDefinitionDesign' });
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
 
 const route = useRoute();
 const router = useRouter();
@@ -57,7 +62,9 @@ const mimicPreview = computed(() => {
     }
     return {
       document: null,
-      error: (error as { message?: string })?.message ?? '流程结构解析失败',
+      error:
+        (error as { message?: string })?.message ??
+        t('pages.workflow.processDefinition.parseFailed'),
     };
   }
 });
@@ -77,7 +84,7 @@ async function loadDefinition() {
   const id = definitionId.value;
   if (!id) {
     loading.value = false;
-    loadError.value = '缺少流程定义 ID，请从流程定义列表进入设计器';
+    loadError.value = t('pages.workflow.processDefinition.missingId');
     return;
   }
   loading.value = true;
@@ -91,7 +98,8 @@ async function loadDefinition() {
     def.value = data ?? null;
   } catch (error) {
     loadError.value =
-      (error as { message?: string })?.message ?? '加载流程定义失败';
+      (error as { message?: string })?.message ??
+      t('pages.workflow.processDefinition.loadFailed');
   } finally {
     loading.value = false;
   }
@@ -122,29 +130,37 @@ onMounted(loadDefinition);
 <template>
   <div class="workflow-design-page">
     <div v-if="loading" class="flex h-full items-center justify-center">
-      <Spin tip="加载中" />
+      <Spin :tip="$t('pages.workflow.processDefinition.loading')" />
     </div>
     <div
       v-else-if="loadError"
       class="flex h-full flex-col items-start gap-3 p-4"
     >
       <Alert type="error" show-icon :message="loadError" />
-      <Button @click="handleClose">返回</Button>
+      <Button @click="handleClose">{{ $t('common.back') }}</Button>
     </div>
     <template v-else-if="previewMode">
       <div class="flex h-full flex-col">
         <header
           class="bg-card border-border flex shrink-0 items-center gap-2 border-b px-3 py-2"
         >
-          <Button type="text" aria-label="返回" @click="handleClose">
+          <Button
+            type="text"
+            :aria-label="$t('common.back')"
+            @click="handleClose"
+          >
             <template #icon><ArrowLeftOutlined /></template>
           </Button>
           <span class="text-sm font-semibold">{{
-            def?.flowName || '流程预览'
+            def?.flowName || $t('pages.workflow.processDefinition.previewTitle')
           }}</span>
-          <Tag color="green">只读预览</Tag>
+          <Tag color="green">
+            {{ $t('pages.workflow.processDefinition.readonlyPreview') }}
+          </Tag>
           <div class="flex-1" />
-          <Button size="small" @click="simulateOpen = true">模拟运行</Button>
+          <Button size="small" @click="simulateOpen = true">
+            {{ $t('pages.workflow.processDefinition.simulate') }}
+          </Button>
         </header>
         <div class="min-h-0 flex-1 overflow-auto p-4">
           <FlowPreviewList
@@ -156,7 +172,7 @@ onMounted(loadDefinition);
             v-else
             type="error"
             show-icon
-            message="流程结构不受支持"
+            :message="$t('pages.workflow.processDefinition.unsupported')"
             :description="mimicPreview.error"
           />
         </div>

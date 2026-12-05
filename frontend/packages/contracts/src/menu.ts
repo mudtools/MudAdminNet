@@ -12,6 +12,8 @@
 export interface RouteMenuMeta {
   /** 激活菜单路径（隐藏页高亮用） */
   activeMenu?: string;
+  /** 内置菜单的国际化键；为空表示 title 即中文展示名 */
+  i18nKey?: string;
   icon?: string;
   /** 内链地址（http(s) 开头） */
   link?: string;

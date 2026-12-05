@@ -24,6 +24,7 @@ import {
   SettingOutlined,
 } from '@antdv-next/icons';
 import { YesNo } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -33,6 +34,10 @@ import ossConfigModal from './oss-config-modal.vue';
 import OssConfigSearchForm from './oss-config-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof OssConfigSearchForm>>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
 
 const tableLoading = ref(false);
 
@@ -129,9 +134,9 @@ function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: OssConfig) => row.ossConfigId);
   window.modal.confirm({
-    title: '提示',
+    title: t('pages.common.tip'),
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await ossConfigRemove(ids);
       // 清除所有选中状态，避免 reserve 记录残留
@@ -209,7 +214,7 @@ function syncCheckedRows() {
                 v-access:code="['system:ossConfig:add']"
                 @click="handleImport"
               >
-                导入配置
+                {{ $t('pages.system.ossConfig.importConfig') }}
               </a-button>
               <a-button
                 :icon="h(DeleteOutlined)"
@@ -232,15 +237,17 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">oss配置列表</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.ossConfig.list') }}
+              </div>
             </template>
             <template #status="{ row }">
               <ApiSwitch
                 :value="row.status === YesNo.Yes"
                 :api="(checked) => handleChangeStatus(checked, row)"
                 :disabled="!hasAccessByCodes(['system:ossConfig:edit'])"
-                checked-text="是"
-                un-checked-text="否"
+                :checked-text="$t('common.yes')"
+                :un-checked-text="$t('common.no')"
                 @reload="() => query()"
               />
             </template>
@@ -254,7 +261,7 @@ function syncCheckedRows() {
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

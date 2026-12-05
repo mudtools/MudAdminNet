@@ -16,18 +16,37 @@
       "login": "Login Log"
     },
     "oss": "File",
-    "client": "Client"
+    "ossConfig": "File Storage Settings",
+    "client": "Client",
+    "billRule": "Document Number Rules",
+    "sensitiveTerm": "Sensitive Terms",
+    "businessApp": "Business Apps",
+    "roleAssignUser": "Assign Users",
+    "userAssignRole": "Assign Roles"
   },
   "monitor": {
     "root": "System Monitoring",
     "online": "Online Users",
     "cache": "Cache Monitoring",
-    "admin": "Admin Monitoring",
-    "job": "Task Scheduling Center"
+    "admin": "Server Monitoring",
+    "job": "Scheduler"
   },
   "tool": {
     "root": "System Tools",
-    "gen": "Code Generation"
+    "gen": "Code Generation",
+    "genEdit": "Edit Generation Config",
+    "moduleSeed": "Module Data"
+  },
+  "ai": {
+    "root": "AI Management",
+    "assistant": "AI Chat",
+    "model": "AI Models",
+    "prompt": "Prompt Assets",
+    "tool": "Tool Authorization",
+    "agent": "AI Agents",
+    "usage": "Usage Analytics",
+    "knowledge": "AI Knowledge Base",
+    "mcp": "MCP Services"
   },
   "workflow": {
     "root": "Workflow",
@@ -56,14 +75,36 @@
       "spel": "Process Expression",
       "delegate": "Delegation"
     },
-    "leave": "Leave Request (Example)",
-    "design": "Process Designer"
+    "design": "Process Designer",
+    "formDesign": "Form Designer",
+    "formDetail": "Form Details"
   },
   "task": {
     "root": "My Tasks",
-    "apply": "My Initiated Tasks",
+    "start": "Start Process",
+    "myDocument": "My Initiated Tasks",
     "todo": "My Pending Tasks",
     "done": "My Completed Tasks",
     "cc": "My CC"
+  },
+  "document": {
+    "root": "Document Center",
+    "list": "Documents",
+    "category": "Categories",
+    "tag": "Tags",
+    "recycle": "Recycle Bin",
+    "permission": "Permissions",
+    "share": "Shares",
+    "report": "Statistics",
+    "accessLog": "Access Log"
+  },
+  "biz": {
+    "document": {
+      "mine": "My Documents",
+      "shared": "Shared with Me",
+      "recent": "Recent",
+      "favorite": "Favorites",
+      "recycle": "My Recycle Bin"
+    }
   }
 }

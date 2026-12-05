@@ -66,14 +66,19 @@ const parentDeptQuery = ref<{ deptId?: number | string; exclude: boolean }>({
 });
 const leaderOptions = ref<SelectOptions>([]);
 const leaderDisabled = ref(true);
-const leaderPlaceholder = ref('仅在更新时可选部门负责人');
+const leaderPlaceholderKey = ref('pages.system.dept.leaderPlaceholderUpdate');
 
 const formRules = ref<AntdFormRules<FormData>>({
   deptName: [{ required: true, message: $t('ui.formRules.required') }],
-  email: [{ message: '请输入正确的邮箱', type: 'email' }],
+  email: [{ message: $t('pages.system.dept.emailInvalid'), type: 'email' }],
   orderNum: [{ required: true, message: $t('ui.formRules.required') }],
   parentId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
-  phone: [{ message: '请输入正确的手机号', pattern: /^1[3,4578]\d{9}$/ }],
+  phone: [
+    {
+      message: $t('pages.system.dept.phoneInvalid'),
+      pattern: /^1[3,4578]\d{9}$/,
+    },
+  ],
 });
 
 /**
@@ -104,14 +109,16 @@ async function initDeptUsers(deptId: number | string) {
     value: user.userId,
   }));
   leaderDisabled.value = ret.length === 0;
-  leaderPlaceholder.value =
-    ret.length === 0 ? '该部门暂无用户' : '请选择部门负责人';
+  leaderPlaceholderKey.value =
+    ret.length === 0
+      ? 'pages.system.dept.leaderPlaceholderEmpty'
+      : 'pages.system.dept.leaderPlaceholderSelect';
 }
 
 async function setLeaderOptions() {
   leaderDisabled.value = true;
   leaderOptions.value = [];
-  leaderPlaceholder.value = '仅在更新时可选部门负责人';
+  leaderPlaceholderKey.value = 'pages.system.dept.leaderPlaceholderUpdate';
 }
 
 function customFormValueGetter() {
@@ -182,7 +189,7 @@ async function handleClosed() {
   formInstance.value?.resetFields();
   leaderOptions.value = [];
   leaderDisabled.value = true;
-  leaderPlaceholder.value = '仅在更新时可选部门负责人';
+  leaderPlaceholderKey.value = 'pages.system.dept.leaderPlaceholderUpdate';
   resetInitialized();
 }
 </script>
@@ -192,7 +199,7 @@ async function handleClosed() {
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem
         v-if="formData.parentId !== 0"
-        label="上级部门"
+        label="$t('pages.system.dept.parentDept')"
         name="parentId"
         :rules="formRules.parentId"
       >
@@ -205,41 +212,57 @@ async function handleClosed() {
           v-model:value="formData.parentId"
         />
       </FormItem>
-      <FormItem label="部门名称" name="deptName" :rules="formRules.deptName">
+      <FormItem
+        :label="$t('pages.system.dept.name')"
+        name="deptName"
+        :rules="formRules.deptName"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.deptName" />
       </FormItem>
-      <FormItem label="显示排序" name="orderNum" :rules="formRules.orderNum">
+      <FormItem
+        :label="$t('pages.system.dept.orderNum')"
+        name="orderNum"
+        :rules="formRules.orderNum"
+      >
         <InputNumber
           class="w-full"
           v-model:value="formData.orderNum"
           :style="{ width: '100%' }"
         />
       </FormItem>
-      <FormItem label="类别编码" name="deptCategory">
+      <FormItem :label="$t('pages.system.dept.category')" name="deptCategory">
         <Input
           allow-clear
           class="w-full"
           v-model:value="formData.deptCategory"
         />
       </FormItem>
-      <FormItem label="负责人员" name="leader">
+      <FormItem :label="$t('pages.system.dept.leader')" name="leader">
         <Select
           class="w-full"
           :allow-clear="false"
           :disabled="leaderDisabled"
           :get-popup-container="getPopupContainer"
           :options="leaderOptions"
-          :placeholder="leaderPlaceholder"
+          :placeholder="$t(leaderPlaceholderKey)"
           v-model:value="formData.leader"
         />
       </FormItem>
-      <FormItem label="手机号码" name="phone" :rules="formRules.phone">
+      <FormItem
+        :label="$t('pages.system.dept.phone')"
+        name="phone"
+        :rules="formRules.phone"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.phone" />
       </FormItem>
-      <FormItem label="电子邮箱" name="email" :rules="formRules.email">
+      <FormItem
+        :label="$t('pages.system.dept.email')"
+        name="email"
+        :rules="formRules.email"
+      >
         <Input allow-clear class="w-full" v-model:value="formData.email" />
       </FormItem>
-      <FormItem label="部门状态" name="status">
+      <FormItem :label="$t('pages.system.dept.status')" name="status">
         <RadioGroup
           button-style="solid"
           option-type="button"

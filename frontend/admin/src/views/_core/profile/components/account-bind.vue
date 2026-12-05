@@ -8,9 +8,14 @@ import { onMounted, ref } from 'vue';
 import { authUnbinding } from '@/api';
 import { socialList } from '@/api/system/social';
 import { formatDateTime } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { Alert, Avatar, Card, Empty, Tooltip } from 'antdv-next';
 
 import { accountBindList, useOAuthBinding } from '../../oauth-common';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 interface BindItemWithInfo extends BindItem {
   info?: SocialInfo;
@@ -51,12 +56,15 @@ function handleUnbind(record: BindItemWithInfo) {
     return;
   }
   window.modal.confirm({
-    content: `确定解绑[${record.source}]平台的[${record.info.userName}]账号吗？`,
+    content: t('pages.core.profile.accountBind.unbindConfirm', {
+      source: record.source,
+      userName: record.info.userName,
+    }),
     async onOk() {
       await authUnbinding(record.info!.id);
       await loadData();
     },
-    title: '提示',
+    title: t('pages.common.tip'),
     type: 'warning',
   });
 }
@@ -91,7 +99,7 @@ const { handleAuthBinding } = useOAuthBinding();
               </h4>
               <span class="text-black/45 dark:text-white/45">
                 <template v-if="!item.bound">
-                  {{ item.description }}
+                  {{ $t(item.description) }}
                 </template>
                 <template v-if="item.bound && item.info">
                   <Tooltip>
@@ -99,12 +107,20 @@ const { handleAuthBinding } = useOAuthBinding();
                       <div class="flex flex-col items-center gap-2 p-2">
                         <Avatar :size="36" :src="item.info.avatar" />
                         <div>
-                          绑定时间: {{ formatDateTime(item.info.createTime) }}
+                          {{
+                            $t('pages.core.profile.accountBind.bindTime', {
+                              time: formatDateTime(item.info.createTime),
+                            })
+                          }}
                         </div>
                       </div>
                     </template>
                     <div class="cursor-pointer">
-                      已绑定: {{ item.info.nickName }}
+                      {{
+                        $t('pages.core.profile.accountBind.bound', {
+                          name: item.info.nickName,
+                        })
+                      }}
                     </div>
                   </Tooltip>
                 </template>
@@ -118,7 +134,11 @@ const { handleAuthBinding } = useOAuthBinding();
                 item.bound ? handleUnbind(item) : handleAuthBinding(item.source)
               "
             >
-              {{ item.bound ? '取消绑定' : '绑定' }}
+              {{
+                item.bound
+                  ? $t('pages.core.profile.accountBind.unbind')
+                  : $t('pages.core.profile.accountBind.bind')
+              }}
             </a-button>
           </div>
         </div>
@@ -128,17 +148,20 @@ const { handleAuthBinding } = useOAuthBinding();
       v-if="bindList.length === 0"
       class="flex items-center justify-center rounded-lg border py-4"
     >
-      <Empty :image="simpleImage" description="暂无可绑定的第三方账户" />
+      <Empty
+        :image="simpleImage"
+        :description="$t('pages.core.profile.accountBind.empty')"
+      />
     </div>
     <div class="p-4 pt-0">
-      <Alert message="说明" type="info">
+      <Alert :message="$t('pages.core.profile.accountBind.note')" type="info">
         <template #description>
           <p>
-            需要添加第三方账号在
+            {{ $t('pages.core.profile.accountBind.addTipBefore') }}
             <span class="font-bold">
               apps\web-antd\src\views\_core\oauth-common.ts
             </span>
-            中accountBindList按模板添加
+            {{ $t('pages.core.profile.accountBind.addTipAfter') }}
           </p>
         </template>
       </Alert>

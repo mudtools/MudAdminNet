@@ -14,29 +14,29 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   // 模块/操作人员/操作IP 已由关键词覆盖
   {
-    label: '操作动作',
+    label: 'pages.monitor.operlog.action',
     name: 'action',
-    placeholder: '如：重置密码',
+    placeholder: 'pages.monitor.operlog.actionPlaceholder',
   },
   {
-    label: '追踪 ID',
+    label: 'pages.monitor.operlog.traceId',
     name: 'traceId',
     placeholder: 'W3C trace-id',
   },
   {
-    label: '操作类型',
+    label: 'pages.monitor.operlog.businessType',
     name: 'businessType',
     type: 'select',
     dict: DictEnum.SYS_OPER_TYPE,
   },
   {
-    label: '状态',
+    label: 'pages.common.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_COMMON_STATUS,
   },
   {
-    label: '操作时间',
+    label: 'pages.monitor.operlog.operTime',
     name: 'createTime',
     type: 'dateRange',
     transform: 'dayRange',
