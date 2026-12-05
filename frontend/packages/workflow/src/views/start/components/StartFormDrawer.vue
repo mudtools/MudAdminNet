@@ -1,4 +1,4 @@
-﻿<!--
+﻿﻿<!--
   发起抽屉：标题 → 动态表单（字段权限）→ 抄送 → 附件 → 发起 → 成功态。
   - 修订号只用详情返回的 startContext.designRevision
   - 成功后停留抽屉：可「再发起一条」；「查看待办」仅在宿主提供 openTaskList 时显示
@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
       </Result>
 
       <template v-else-if="formVo">
-        <div class="text-muted-foreground mb-3 flex items-center gap-2 text-xs">
+        <div class="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
           <Tag v-if="formVo.version">{{ formVo.version }}</Tag>
           <Tag>在线表单</Tag>
           <span v-if="definition?.categoryName">{{
@@ -348,12 +348,9 @@ onBeforeUnmount(() => {
         />
 
         <div class="mb-4">
-          <div class="text-muted-foreground mb-1 text-sm">
-            <span class="text-destructive mr-1">*</span>流程标题
-            <span
-              v-if="restoredFromDraft"
-              class="text-muted-foreground ml-2 text-xs"
-            >
+          <div class="mb-1 text-sm text-muted-foreground">
+            <span class="mr-1 text-destructive">*</span>流程标题
+            <span v-if="restoredFromDraft" class="ml-2 text-xs text-muted-foreground">
               已恢复本地草稿
             </span>
           </div>

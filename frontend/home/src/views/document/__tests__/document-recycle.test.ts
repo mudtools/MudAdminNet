@@ -1,8 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { createI18n } from 'vue-i18n';
 
 import { Button as AButton } from 'antdv-next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createI18n } from 'vue-i18n';
 
 import DocumentRecycle from '../recycle/index.vue';
 
@@ -16,9 +16,7 @@ const i18n = createI18n({
   messages: {
     'zh-CN': {
       common: { query: '查询', reset: '重置' },
-      pages: {
-        common: { collapse: '收起', expand: '展开', keyword: '关键词' },
-      },
+      pages: { common: { collapse: '收起', expand: '展开', keyword: '关键词' } },
     },
   },
 });

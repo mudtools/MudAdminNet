@@ -1,7 +1,8 @@
 import { mount } from '@vue/test-utils';
 
-import { Table } from 'antdv-next';
 import { describe, expect, it } from 'vitest';
+
+import { Table } from 'antdv-next';
 
 import { DataTable } from '..';
 

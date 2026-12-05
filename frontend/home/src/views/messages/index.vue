@@ -368,7 +368,7 @@ onMounted(loadMessages);
 
     <section
       aria-label="消息列表"
-      class="border-border bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border"
+      class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card"
     >
       <Tabs
         class="message-tabs shrink-0"
@@ -378,7 +378,7 @@ onMounted(loadMessages);
       />
 
       <div
-        class="border-border flex shrink-0 flex-wrap items-center justify-between gap-3 border-b p-4"
+        class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border p-4"
       >
         <Checkbox
           v-model:checked="allUnreadSelected"
@@ -442,8 +442,8 @@ onMounted(loadMessages);
                     class="m-0 text-base break-words"
                     :class="
                       item.isRead
-                        ? 'text-foreground font-medium'
-                        : 'text-foreground font-semibold'
+                        ? 'font-medium text-foreground'
+                        : 'font-semibold text-foreground'
                     "
                   >
                     {{ item.title || '无标题消息' }}
@@ -452,19 +452,21 @@ onMounted(loadMessages);
                     {{ item.isRead ? '已读' : '未读' }}
                   </Tag>
                 </div>
-                <p class="text-muted-foreground mt-2 text-sm break-words">
+                <p
+                  class="mt-2 text-sm break-words text-muted-foreground"
+                >
                   {{ item.message || '暂无摘要' }}
                 </p>
               </div>
               <time
-                class="text-muted-foreground shrink-0 text-xs"
+                class="shrink-0 text-xs text-muted-foreground"
                 :datetime="item.createTime || undefined"
               >
                 {{ formatTime(item.createTime) }}
               </time>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <span class="text-muted-foreground text-xs">
+              <span class="text-xs text-muted-foreground">
                 {{ categoryName(item.category) }}
                 <template v-if="item.source"> · {{ item.source }}</template>
                 <template v-if="item.type"> · {{ item.type }}</template>
@@ -490,7 +492,7 @@ onMounted(loadMessages);
 
       <div
         v-if="hasMore || pageNum > 1"
-        class="border-border flex shrink-0 justify-end border-t p-4"
+        class="flex shrink-0 justify-end border-t border-border p-4"
       >
         <Pagination
           :current="pageNum"
@@ -521,7 +523,7 @@ onMounted(loadMessages);
         <section>
           <h3 class="m-0 mb-2 text-base font-semibold">消息内容</h3>
           <div
-            class="bg-muted text-foreground rounded-lg p-4 leading-6 break-words whitespace-pre-wrap"
+            class="rounded-lg bg-muted p-4 leading-6 break-words whitespace-pre-wrap text-foreground"
           >
             {{
               selectedMessage.content ||
