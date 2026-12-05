@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Monitor;
 
 /// <summary>
-/// 调度中心控制器（docs v2.0 §5.3.1）：
+/// 调度中心控制器（docs/需求说明-01-系统基础设施.md）：
 /// 提供执行器运行态枚举 / 手动触发 / 分组与单任务暂停恢复 / 概览 / 实例。
 /// 管理端宿主（Scheduling:ManageOnly）只操作共享 JobStore（生产 AdoJobStore 集群）中的任务，
 /// 不创建触发器；实际调度执行由 JobWorker 承担。

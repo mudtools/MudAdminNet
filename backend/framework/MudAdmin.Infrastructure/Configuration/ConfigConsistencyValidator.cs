@@ -231,7 +231,7 @@ public static class ConfigConsistencyValidator
         //    两者比较会在默认配置下永久告警（误报）。超限行为由 XssMiddleware 的按路径采样告警揭示。
 
         // 10) AI：已启用但未开启列加密——模型密钥（sys_ai_model.api_key）会以明文落库
-        //       （docs/ai-config-remediation-plan.md §9.3）：非开发环境按安全基线拒绝启动，
+        // （docs/需求说明-05-AI.md）：非开发环境按安全基线拒绝启动，
         //       开发态保持告警（零依赖开箱体验）
         if (configuration.GetValue("Ai:Enabled", false)
             && !configuration.GetValue("Encryption:Enabled", false))
@@ -335,7 +335,7 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:HybridSearchMode 仅支持 Auto、Like、SqliteFts、PostgresTrigram"));
         }
-        // 10.2) AI 知识库新增护栏（F-21/F-27/F-28/F-29 与 F-25 收窄）：越界值等于静默关闭能力
+        // 10.2) AI 知识库新增护栏（收窄口径）：越界值等于静默关闭能力
         if (rag.GetValue("QueryCondenseMaxHistoryTurns", ragDefaults.QueryCondenseMaxHistoryTurns) is < 1 or > 10)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
@@ -446,7 +446,7 @@ public static class ConfigConsistencyValidator
                 $"Logs:OperLog:MaxResultChars({maxResultChars}) 大于 MaxParamChars({maxParamChars})：响应体采集上限高于请求体，确认这是刻意配置"));
         }
 
-        // 14) 部署形态画像（F-03）：把"多实例/无执行端"变成可校验事实
+        // 14) 部署形态画像：把"多实例/无执行端"变成可校验事实
         issues.AddRange(FindProfileIssues(configuration, environmentName));
 
         // 15) 宿主角色与 Scheduling:ManageOnly 同键反义（最易配反）：按宿主显式校验

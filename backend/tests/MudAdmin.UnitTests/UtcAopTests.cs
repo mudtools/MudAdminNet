@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 持久化 UTC 基准 AOP 回归（docs/datetime-utc-remediation-plan.md §6 Phase 1）：
+/// 持久化 UTC 基准 AOP 回归（docs/需求说明-01-系统基础设施.md）：
 /// 写入归一 UTC、读取标记 Kind=Utc（实体与 DTO 投影一致）；[CalendarDate] 日历字段两向不换算。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 连接器配置门禁（ADR-08）：仅 https、禁回环/私网/用户信息、域名白名单、
+/// 连接器配置门禁：仅 https、禁回环/私网/用户信息、域名白名单、
 /// Header 白名单与 CRLF、凭据枚举、超时与重试边界。只测保存期校验，不发真实网络请求。
 /// </summary>
 public sealed class WorkflowConnectorExecutorTests

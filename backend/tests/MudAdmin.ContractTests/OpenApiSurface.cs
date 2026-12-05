@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// OpenAPI 契约面提取 / 归一化 / 基线 diff（对应 docs §6.5 结构层门禁）：
+/// OpenAPI 契约面提取 / 归一化 / 基线 diff（对应 docs/需求说明-01-系统基础设施.md 结构层门禁）：
 /// 只提取「对外可见且不可回退」的要素——端点（方法+路径）、参数名、请求体媒体类型、响应码、模型属性与类型；
 /// 规则是「允许新增、禁止变更/缺失」（与迁移方案 §6.5 一致）。
 /// 归一化后按字母序输出，保证基线文件稳定、diff 可读。

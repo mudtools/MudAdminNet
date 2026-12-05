@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Commands;
 namespace MudAdmin.Application.Ai;
 
 /// <summary>
-/// 保存 AI 工具授权（PUT /ai/tool/grant；ADR-13）：
+/// 保存 AI 工具授权（PUT /ai/tool/grant）：
 /// 覆盖式——该工具的可见角色即为 <see cref="RoleIds"/>；空集合表示仅超管可见。
 /// 覆盖 = 删除 + 插入，两条语句由事务管道保证原子。
 /// <para>

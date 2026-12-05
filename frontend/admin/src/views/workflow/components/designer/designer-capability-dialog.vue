@@ -8,7 +8,7 @@ defineOptions({ name: 'DesignerCapabilityDialog' });
 const open = ref(false);
 
 /**
- * 能力边界清单（W-14）。
+ * 能力边界清单。
  *
  * 文案与 `WorkflowMessages` / `FlowDefinitionRules` 的保存期拒绝文案一一对应，
  * 让用户在设计阶段就能预期"保存会报什么"，而不是设计时不拦、保存才报。

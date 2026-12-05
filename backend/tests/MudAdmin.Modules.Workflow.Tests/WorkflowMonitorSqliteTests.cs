@@ -12,7 +12,7 @@ using MudAdmin.Modules.Workflow.ReadModels;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// P8 监控概览（Sqlite 临时库）与 AI 表单生成 Handler 的门禁：
+/// 监控概览（Sqlite 临时库）与 AI 表单生成 Handler 的门禁：
 /// 计数口径（进行中/已结束/待办/到期事件/自动通过率）与生成结果二次校验。
 /// </summary>
 public sealed class WorkflowMonitorSqliteTests : IAsyncLifetime

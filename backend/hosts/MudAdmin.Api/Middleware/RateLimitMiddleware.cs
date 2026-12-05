@@ -13,7 +13,7 @@ using MudAdmin.Api.Helpers;
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>
-/// 接口限流中间件（对应源 @RateLimiter 切面，docs §3.4 第 13 级）：
+/// 接口限流中间件（对应源 @RateLimiter 切面，docs/需求说明-01-系统基础设施.md 第 13 级）：
 /// 从端点元数据读取 [RateLimit]，按分区维度（用户/IP/集群）用 Redis 固定窗口计数；
 /// 超限返回 HTTP 200 + 业务错误体（与源端 ServiceException 一致）。
 /// 位于授权之后，才能取到登录用户；未标注端点零开销直通。
@@ -80,7 +80,7 @@ public sealed partial class RateLimitMiddleware(RequestDelegate next, ILogger<Ra
 
     /// <summary>
     /// 真实来源 IP 唯一来源是 Connection.RemoteIpAddress（反向代理场景由 ForwardedHeaders 中间件还原，
-    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段打散限流分区，auth-security-remediation-plan P0）。
+    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段打散限流分区，docs/需求说明-02-组织机构权限架构.md P0）。
     /// </summary>
     private static string ResolveClientIp(HttpContext context, IClientInfo clientInfo)
     {

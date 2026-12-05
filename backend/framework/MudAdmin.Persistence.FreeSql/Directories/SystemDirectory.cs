@@ -34,7 +34,7 @@ public sealed class SystemDirectory(
     public async Task<IReadOnlyList<DirectoryDept>> GetScopedDeptsAsync(string? permissionKey = null,
         CancellationToken ct = default)
     {
-        // 复用 sys_dept 列表的数据权限拦截（docs §3.3）：只声明部门列，
+        // 复用 sys_dept 列表的数据权限拦截（docs/需求说明-01-系统基础设施.md）：只声明部门列，
         // 因此"仅本人"类范围退化为 1=0（使用者看不到他人部门，符合预期）。
         var select = fsql.Select<SysDept>()
             .Where(a => a.Status == SystemConstants.Normal)

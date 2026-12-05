@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    契约门禁（对应 docs/dotnet10-migration-plan.md §6.5 与里程碑 §4 质量门禁）。
+    契约门禁（对应 docs/需求说明-01-系统基础设施.md 与 backend/AGENTS.md「交付门槛」）。
 
 .DESCRIPTION
     1) OpenAPI schema diff：基线入库后只允许新增，禁止变更/缺失；

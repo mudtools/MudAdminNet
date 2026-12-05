@@ -23,7 +23,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 用户会话管理测试（auth-hardening-plan A3，Sqlite 临时库 + 内存缓存 + 真实 TokenService）：
+/// 用户会话管理测试（docs/需求说明-02-组织机构权限架构.md，Sqlite 临时库 + 内存缓存 + 真实 TokenService）：
 /// 按用户/角色撤销与刷新、令牌三元组保留、停用用户刷新升级为撤销。
 /// </summary>
 public sealed class UserSessionManagerTests : IAsyncLifetime

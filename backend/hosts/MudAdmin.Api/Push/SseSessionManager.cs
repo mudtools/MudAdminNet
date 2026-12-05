@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Api.Push;
 
 /// <summary>
-/// SSE 推送会话管理器（对应源 SseEmitterSessionManager + MessageTopicListener，docs §5.9/1.10）：
+/// SSE 推送会话管理器（对应源 SseEmitterSessionManager + MessageTopicListener，docs/需求说明-01-系统基础设施.md）：
 /// <list type="bullet">
 /// <item>会话按 (userId, connectionId) 登记在当前节点：同一标签页重连幂等替换旧连接（旧连接收 <c>kicked</c>），
 /// 不同标签页各自一个 <c>connectionId</c> 并存，互不踢线；</item>

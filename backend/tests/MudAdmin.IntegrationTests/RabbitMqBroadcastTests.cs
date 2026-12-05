@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// RabbitMQ 广播路由（docs §5.7 fanout）集成测试：
+/// RabbitMQ 广播路由（docs/需求说明-01-系统基础设施.md fanout）集成测试：
 /// - fanout exchange + 每实例独占队列：两个实例各自收到一份广播消息（跨"节点"语义）
 /// - 断线自动重连：容器重启后连接/队列/消费者自动重建，发布恢复
 /// 依赖 Docker（Testcontainers.RabbitMq）；本机无 Docker 时测试自动跳过（不破坏离线跑绿）。

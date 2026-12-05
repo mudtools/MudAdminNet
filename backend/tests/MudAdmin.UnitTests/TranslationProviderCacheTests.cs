@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// ID 型翻译的批量缓存（docs/translation-remediation-plan.md §5.2）：
+/// ID 型翻译的批量缓存（docs/需求说明-01-系统基础设施.md）：
 /// 冷/热命中、负缓存、分片、故障降级与开关关闭。
 /// </summary>
 public class TranslationProviderCacheTests

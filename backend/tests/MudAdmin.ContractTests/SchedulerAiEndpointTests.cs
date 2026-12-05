@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// 调度中心与 AI 助手端点门禁（docs v2.0 §7.1）：
+/// 调度中心与 AI 助手端点门禁（docs/需求说明-01-系统基础设施.md）：
 /// 1) 新增端点全部要求认证（匿名 → HTTP 200 + 业务码 401，与会话失效口径一致）；
 /// 2) 路由面（OpenAPI 文档）必须存在调度中心/AI 新端点，且旧 /snail-ai 前缀已一次性移除（未发布，不做双轨）；
 /// 3) 权限码由 permissions.baseline.json 精确断言，这里只覆盖"路由是否存在 + 是否要求登录"。

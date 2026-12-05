@@ -23,7 +23,7 @@ import 'prismjs/components/prism-yaml';
 
 const props = defineProps<{
   content: string;
-  /** 流式中：代码块高亮节流 80ms，结束后立即补一次（D-2） */
+  /** 流式中：代码块高亮节流 80ms，结束后立即补一次 */
   streaming?: boolean;
 }>();
 

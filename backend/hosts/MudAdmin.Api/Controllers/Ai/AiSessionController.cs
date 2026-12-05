@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Ai;
 
 /// <summary>
-/// AI 会话控制器（docs/ai-assistant-remediation-plan.md ADR-11 / B-4）：
+/// AI 会话控制器（docs/需求说明-05-AI.md）：
 /// 历史由服务端会话库提供，前端只按 sessionId 拉取；所有动作都按当前用户过滤，
 /// 越权与不存在同语义（列表/轮次返回空，删除返回 false）。
 /// 与 <c>AiChatController</c> 同域同权限：会话是对话的一部分，不能只放行对话端点。

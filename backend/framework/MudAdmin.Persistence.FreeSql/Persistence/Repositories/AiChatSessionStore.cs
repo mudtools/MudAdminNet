@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// AI 会话存储（docs/ai-assistant-remediation-plan.md ADR-02/ADR-07/ADR-11）：
+/// AI 会话存储（docs/需求说明-05-AI.md）：
 /// 服务端历史是唯一真相；所有读写都以 <c>user_id + session_id</c> 为前置条件，
 /// 越权与不存在同语义（返回 null/false）。
 /// <para>
@@ -44,7 +44,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         var rows = await LoadRecentTurnsAsync(session.Id, session.ContextGeneration, Math.Max(1, maxTurns), ct);
         var (kept, dropped, throughSeq) = SplitByChars(rows, maxChars);
 
-        // E-5 摘要压缩：throughSeq > 0 表示有历史被裁剪（含未加载的更早轮次）。
+        // 摘要压缩：throughSeq > 0 表示有历史被裁剪（含未加载的更早轮次）。
         // 库内摘要已覆盖到 throughSeq 时直接复用，不再调 LLM。
         var cached = throughSeq > 0
                      && session.Summary is { Length: > 0 }

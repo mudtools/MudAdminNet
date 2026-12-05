@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOptions> options) : IVectorStore
 {
-    /// <summary>F-25：SQL 侧游标分页的批大小（内存占用上界 = topK + BatchSize 行）</summary>
+    /// SQL 侧游标分页的批大小（内存占用上界 = topK + BatchSize 行）</summary>
     internal const int BatchSize = 2000;
 
     /// <summary>上一次检索实际执行的批次数（测试断言"真的分页了"用）</summary>
@@ -112,7 +112,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
 
         var limit = Math.Clamp(topK, 1, 100);
         var expectedLength = query.Length * sizeof(float);
-        // F-25：SQL 侧按 chunk.Id 游标分页 + 只投影打分必需列，进程侧用容量 topK 的最小堆流式丢弃，
+        // SQL 侧按 chunk.Id 游标分页 + 只投影打分必需列，进程侧用容量 topK 的最小堆流式丢弃，
         // 内存占用从 O(全量) 降到 O(topK + BatchSize)。
         var heap = new PriorityQueue<AiVectorMatch, ScanKey>();
         long lastId = 0;

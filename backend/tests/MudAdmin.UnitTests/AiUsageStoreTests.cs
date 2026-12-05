@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// AI 用量存储与配额计数（docs/ai-config-remediation-plan.md §5.3 / P3）：
+/// AI 用量存储与配额计数（docs/需求说明-05-AI.md）：
 /// 用 sqlite 离线验证真实实体映射（<c>sys_ai_usage</c> 列名/类型）+ 追加写 + "今天"窗口计数。
 /// 配额是企业级正确性需求（超限必须真的挡住），因此计数口径必须有测试钉住。
 /// </summary>

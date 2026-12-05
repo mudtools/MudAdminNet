@@ -1,7 +1,7 @@
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 工具授权（sys_ai_tool_authorization；docs/ai-assistant-remediation-plan.md ADR-13）：
+/// AI 工具授权（sys_ai_tool_authorization；docs/需求说明-05-AI.md）：
 /// 一行 = 某工具授予某角色。授权只按角色聚合，<b>不</b>复用菜单按钮权限码，
 /// 避免治理工具时污染权限树；默认不授权，超管始终可见。
 /// </summary>

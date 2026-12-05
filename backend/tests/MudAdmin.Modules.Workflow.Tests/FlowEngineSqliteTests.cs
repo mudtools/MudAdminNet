@@ -122,7 +122,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             "CREATE UNIQUE INDEX IF NOT EXISTS uk_flow_trigger_record_dedupe ON flow_trigger_record(trigger_id, dedupe_key)");
         raw.Ado.ExecuteNonQuery(
             "CREATE UNIQUE INDEX IF NOT EXISTS uk_flow_trigger_delivery_outbox_trigger ON flow_trigger_delivery(outbox_id, trigger_id)");
-        // P8 打印模板（绑定表单版本）
+        // 打印模板（绑定表单版本）
         raw.CodeFirst.SyncStructure<FlowPrintTemplate>();
         // P9 委托代理
         raw.CodeFirst.SyncStructure<FlowDelegation>();
@@ -950,7 +950,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.True(applyVo!.ApplyNode);
         Assert.Equal("1", applyVo.Version);
         Assert.Equal(applyTask.Version, applyVo.TaskVersion);
-        // apply 节点未配置 ext：按设计器默认集兜底（W-01），不再返回空按钮集
+        // apply 节点未配置 ext：按设计器默认集兜底，不再返回空按钮集
         Assert.Equal(WorkflowConstants.DefaultButtonPermissions.ToArray(), applyVo.ButtonList!.ToArray());
 
         await engine.CompleteAsync(new FlowCompleteBo
@@ -2678,7 +2678,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .ToListAsync());
     }
 
-    /// <summary>办理责任链：三个内置步骤按 Order 升序装配（docs §5.6）</summary>
+    /// <summary>办理责任链：三个内置步骤按 Order 升序装配（docs/需求说明-01-系统基础设施.md）</summary>
     [Fact]
     public void 办理责任链应按顺序装配()
     {

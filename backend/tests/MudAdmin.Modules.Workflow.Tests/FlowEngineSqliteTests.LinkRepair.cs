@@ -11,14 +11,14 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 前后端链路修复的回归用例（W-01 按钮权限兜底、W-05 表单分流回退、W-07 实例当前待办 id）。
+/// 前后端链路修复的回归用例（按钮权限兜底、表单分流回退、实例当前待办 id）。
 /// 与主链路用例共用同一套 Sqlite 夹具（同一份种子流程图）。
 /// </summary>
 public sealed partial class FlowEngineSqliteTests
 {
     private static readonly string[] BackButtonPermissions = ["back"];
 
-    // ── W-01 审批按钮权限默认兜底 ────────────────────────────────────────
+    // ── 审批按钮权限默认兜底 ────────────────────────────────────────
 
     [Fact]
     public async Task W01_节点未配置按钮权限_应回退设计器默认集()
@@ -147,7 +147,7 @@ public sealed partial class FlowEngineSqliteTests
             selected);
     }
 
-    // ── W-05 业务表单分流：申请人节点绑定快照到实例与待办 ─────────────────
+    // ── 业务表单分流：申请人节点绑定快照到实例与待办 ─────────────────
 
     [Fact]
     public async Task W05_任务详情_申请人节点绑定的表单应快照到待办()
@@ -198,7 +198,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal("123", row.FormPath);
     }
 
-    // ── W-07 实例当前待办 id（「我发起的」催办载体） ──────────────────────
+    // ── 实例当前待办 id（「我发起的」催办载体） ──────────────────────
 
     [Fact]
     public async Task W07_我发起的_运行态实例应回填当前待办任务id()

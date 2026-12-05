@@ -32,7 +32,7 @@ public class DiSmokeTests
         });
         builder.Logging.ClearProviders();
 
-        // 容器门禁与宿主对齐（transaction-refactor-plan §4.1-5）：构建期全量校验 + 作用域校验，
+        // 容器门禁与宿主对齐（docs/需求说明-01-系统基础设施.md）：构建期全量校验 + 作用域校验，
         // Singleton 误注入 Scoped IFreeSql 等生命周期错配在此即失败
         builder.Host.UseDefaultServiceProvider(o =>
         {

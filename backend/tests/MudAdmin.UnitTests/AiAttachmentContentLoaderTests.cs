@@ -12,7 +12,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 附件装载（docs/ai-assistant-remediation-plan.md ADR-04 / C-3）：
+/// 附件装载（docs/需求说明-05-AI.md）：
 /// 归属校验（越权与不存在同语义）、图片返回字节、文档返回抽取文本、数量/体积/字符上限。
 /// </summary>
 public class AiAttachmentContentLoaderTests

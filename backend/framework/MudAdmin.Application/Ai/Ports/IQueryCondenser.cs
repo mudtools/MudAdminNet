@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 多轮查询改写（F-21）：把带指代的追问改写为<b>独立、自包含</b>的检索查询。
+/// 多轮查询改写：把带指代的追问改写为<b>独立、自包含</b>的检索查询。
 /// <para>
 /// 只服务于知识检索，<b>不进入</b>对话 prompt——用户原文仍原样送给模型，改写结果只替换
 /// <c>AiKnowledgeRetrievalRequest.Question</c>。

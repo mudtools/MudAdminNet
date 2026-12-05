@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Caching;
 
 /// <summary>
-/// 分布式 Embedding 缓存实现（F-28）：键 <c>ai:emb:{modelKey}:{SHA256(text)}</c>，TTL 由
+/// 分布式 Embedding 缓存实现：键 <c>ai:emb:{modelKey}:{SHA256(text)}</c>，TTL 由
 /// <c>Ai:Rag:EmbeddingCacheTtlSeconds</c> 控制。
 /// <para>
 /// <b>失败语义</b>：<see cref="ICacheStore"/> 抛异常一律吞掉并退化为"不缓存"，

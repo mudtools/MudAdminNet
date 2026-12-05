@@ -15,7 +15,7 @@ using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 唯一索引与墓碑清理测试（W5/B6，Sqlite 临时库实库验证）：
+/// 唯一索引与墓碑清理测试（Sqlite 临时库实库验证）：
 /// 墓碑行（del_flag='1'）占用复合唯一键 → 插入冲突；PurgeDeletedAsync 物理清理后同名重建成功。
 /// </summary>
 public sealed class SysUniqueIndexTombstoneTests : IAsyncLifetime

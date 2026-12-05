@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 一次对话的用量快照（docs/ai-config-remediation-plan.md §5.3 / P3）：
+/// 一次对话的用量快照（docs/需求说明-05-AI.md）：
 /// 由对话链路在收尾时汇总后交 <see cref="IAiUsageStore"/> 落库。
 /// <para>
 /// <see cref="ModelKey"/> 是<b>实际服务</b>的模型（降级后即被降级到的模型），

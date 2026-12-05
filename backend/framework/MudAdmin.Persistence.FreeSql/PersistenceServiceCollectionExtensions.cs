@@ -73,7 +73,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IAiUserPreferenceStore, AiUserPreferenceStore>();
         // AI 会话（服务端历史唯一真相）：轮次/会话读写都在持久化侧，Ai 适配器只依赖端口
         services.AddScoped<IAiChatSessionStore, AiChatSessionStore>();
-        // AI 工具授权（ADR-13）：按角色读取白名单，默认拒绝
+        // AI 工具授权：按角色读取白名单，默认拒绝
         services.AddScoped<IAiToolGrantProvider, AiToolGrantRepository>();
         services.AddScoped<ISysBusinessAppRepository, SysBusinessAppRepository>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();

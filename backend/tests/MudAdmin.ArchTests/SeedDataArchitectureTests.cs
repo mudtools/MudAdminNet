@@ -1,7 +1,7 @@
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 种子数据交付形态门禁（docs/module-seed-refactor-plan.md §3.2 / §9 DoD-1）：
+/// 种子数据交付形态门禁（docs/需求说明-01-系统基础设施.md）：
 /// 种子只允许以 C# 类实例声明（核心 <c>InstallSeedData</c>、模块 <c>IInstallSeedContributor</c>），
 /// 由 FreeSql 按方言落库；任何可执行种子 SQL 都会引入双源漂移与方言不兼容，禁止再次提交。
 /// </summary>

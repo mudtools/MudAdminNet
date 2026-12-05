@@ -183,7 +183,7 @@ function handleRemove() {
 
 /**
  * 催办：向当前待办办理人发站内信。
- * 「我发起的」的载体是实例行，taskId 由后端 FlowInstanceVo.currentTaskIds 下发（ADR-10）；
+ * 「我发起的」的载体是实例行，taskId 由后端 FlowInstanceVo.currentTaskIds 下发；
  * 「全部待办」（admin）行本身就是任务行，直接用 row.id。
  */
 function handleUrge(taskIds: (number | string | undefined)[]) {

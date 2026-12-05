@@ -19,7 +19,7 @@ public sealed record UploadSysOssCommand(string OriginalName, string? ContentTyp
     : ICommand<SysOssUploadVo>;
 
 /// <summary>
-/// 上传文件（流式路径）：HTTP multipart 文件流直通存储服务，不做整体内存缓冲（docs §7.3）。
+/// 上传文件（流式路径）：HTTP multipart 文件流直通存储服务，不做整体内存缓冲（docs/需求说明-01-系统基础设施.md）。
 /// 流由调用方持有并释放（控制器 `await using`），Handler 只读不弃。
 /// </summary>
 public sealed record UploadSysOssStreamCommand(string OriginalName, string? ContentType, long Length, Stream Content)

@@ -17,7 +17,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 数据权限逐角色 OR 合成测试（auth-hardening-plan B3/B4/B5，Sqlite 临时库真实翻译表达式）：
+/// 数据权限逐角色 OR 合成测试（docs/需求说明-02-组织机构权限架构.md，Sqlite 临时库真实翻译表达式）：
 /// 多角色并集、ALL 短路、CUSTOM 逐角色、权限码映射收窄、空部门/未知编码拒绝、仅部门列退化。
 /// </summary>
 public sealed class DataPermissionExtensionsTests : IAsyncLifetime

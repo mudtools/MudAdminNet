@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 翻译标注门禁（docs/translation-remediation-plan.md §5.3）：
+/// 翻译标注门禁（docs/需求说明-01-系统基础设施.md）：
 /// [Translation] 的配置错误在运行期全部表现为“字段永远为空”，必须在构建期拦住。
 /// 校验四项：字典类型必填、Mapper 可解析且可读、目标属性可写、类型键必须有对应翻译实现。
 /// 说明：Provider 的 TypeKey 均为常量表达式，故用未初始化实例读取（不触发构造依赖）。

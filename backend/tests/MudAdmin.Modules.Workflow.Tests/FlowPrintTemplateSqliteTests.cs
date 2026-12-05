@@ -24,7 +24,7 @@ using NPOI.XWPF.UserModel;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// P8 打印模板（Sqlite 临时库 + 真实仓储/渲染器 + 假存储端口）：
+/// 打印模板（Sqlite 临时库 + 真实仓储/渲染器 + 假存储端口）：
 /// 表结构、表单版本绑定、名称唯一、模板文件校验，以及 Word/HTML 两条渲染链路。
 /// </summary>
 public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime

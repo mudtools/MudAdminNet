@@ -14,7 +14,7 @@ using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
 namespace MudAdmin.Platform.Scheduling;
 
 /// <summary>
-/// 调度装配入口（宿主 Program.cs 调用；docs §5.7）：
+/// 调度装配入口（宿主 Program.cs 调用；docs/需求说明-01-系统基础设施.md）：
 /// - 注册 Quartz 调度器（RAMJobStore 默认 / AdoJobStore 按配置切换）+ HostedService
 /// - 注册执行器注册表（扫描 [JobExecutor] 标注的 IJob 类型）+ Job 类型 DI 注册（供 Quartz JobFactory 解析）
 /// - 注册自研语义组件：重试（IJobRetryPolicy）、广播（IBroadcastRouter）、实例注册表（静态分片）、MapReduce
@@ -64,7 +64,7 @@ public static class SchedulingExtensions
         // 3) 自研语义组件
         // 实例注册表：静态分片的实例全集来源。Redis = 多实例心跳（生产）；Single = 单机固定自身。
         // 两宿主都注册（含 ManageOnly 的管理端）：运维页需要看到 Api 与 Worker 两侧存活与角色，
-        // 只让执行端注册会导致管理页永远看不到自己、也无法判断执行端是否失联（docs v2.0 §D3）。
+        // 只让执行端注册会导致管理页永远看不到自己、也无法判断执行端是否失联（docs/需求说明-01-系统基础设施.md）。
         if (string.Equals(options.InstanceRegistry, "Redis", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IInstanceRegistry, RedisInstanceRegistry>();
@@ -88,7 +88,7 @@ public static class SchedulingExtensions
             services.AddSingleton<RabbitMqBroadcastRouter>();
             services.AddSingleton<IBroadcastRouter>(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
             services.AddHostedService(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
-            // 就绪检查与 Router 注册同处（M4）：复用既有连接，不另建探测连接
+            // 就绪检查与 Router 注册同处：复用既有连接，不另建探测连接
             services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: ["ready"]);
         }
         else
@@ -101,7 +101,7 @@ public static class SchedulingExtensions
         {
             if (useAdoStore)
             {
-                // AdoJobStore 五方言（QRTZ_* 表脚本见 db/quartz/，docs §5.7）：
+                // AdoJobStore 五方言（QRTZ_* 表脚本见 db/quartz/，docs/需求说明-01-系统基础设施.md）：
                 //   mysql（默认，MySqlConnector）/ sqlserver（Microsoft.Data.SqlClient）/ postgres（Npgsql）/ oracle
                 //   sqlite（Microsoft.Data.Sqlite，FreeSql.Provider.SqliteCore 与 Quartz UseSqlite 共用；本地开发/测试免装数据库；生产集群不推荐——SQLite 全局写锁 + 强制 serializable）
                 // 注：sqlserver/postgres/oracle 驱动由 FreeSql.Provider.* 传递引入；
@@ -186,7 +186,7 @@ public static class SchedulingExtensions
 
 /// <summary>
 /// 基于 Quartz IScheduler 的调度管理实现（触发器/暂停/恢复/枚举）。
-/// 身份约定（docs v2.0 §D1）：JobKey.Name = 执行器名，Group = 配置分组；
+/// 身份约定（docs/需求说明-01-系统基础设施.md）：JobKey.Name = 执行器名，Group = 配置分组；
 /// 手动触发与列表按执行器名寻址，另对旧注册语义（JobKey.Name=配置名）做 JobDataMap 兜底扫描。
 /// </summary>
 public sealed class QuartzJobScheduler(

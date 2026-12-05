@@ -5,7 +5,7 @@ using OpenTelemetry.Trace;
 namespace MudAdmin.Infrastructure.Observability;
 
 /// <summary>
-/// OpenTelemetry 装配（docs §7.1/§7.2：Activity/Meter + Aspire Dashboard 或 Prometheus/Grafana）：
+/// OpenTelemetry 装配（docs/需求说明-01-系统基础设施.md：Activity/Meter + Aspire Dashboard 或 Prometheus/Grafana）：
 /// 统一资源标识、自定义 ActivitySource/Meter 与出站 HTTP/运行时埋点；
 /// ASP.NET Core 埋点由 Web 宿主通过回调追加，避免基础设施层依赖 MVC 管道。
 /// 导出器按需接入：默认不导出，配置 <c>Observability:ConsoleExporter=true</c> 可本地排障。

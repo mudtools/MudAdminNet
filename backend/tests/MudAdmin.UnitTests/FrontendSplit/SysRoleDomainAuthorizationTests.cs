@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests.FrontendSplit;
 
 /// <summary>
-/// 角色按域授权（menu-permission-tri-client-plan M2，Sqlite 真实映射）：
+/// 角色按域授权（docs/需求说明-02-组织机构权限架构.md，Sqlite 真实映射）：
 /// 授权树与勾选集合按域裁剪；按域替换只清理目标域关联；跨域提交由域校验拦截。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

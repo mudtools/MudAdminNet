@@ -4,7 +4,7 @@ namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
 /// 流程连接器（flow_connector）：自动化节点出站 HTTP 调用的受控配置。
-/// 约束（ADR-08）：仅 https、域名白名单、禁重定向；Header 受控白名单 + 模板变量；
+/// 约束：仅 https、域名白名单、禁重定向；Header 受控白名单 + 模板变量；
 /// 凭据类型只允许内置枚举，密钥以 <see cref="CredentialSecret"/> 加密存储，不落日志。
 /// </summary>
 public class FlowConnector : LogicalDeleteEntity, IAggregateRoot

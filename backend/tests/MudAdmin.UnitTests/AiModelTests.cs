@@ -19,7 +19,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// AI 模型注册表专项（docs/ai-config-remediation-plan.md §11.1）：
+/// AI 模型注册表专项（docs/需求说明-05-AI.md）：
 /// 聚合不变量、命令 Handler（唯一性/默认项互斥/停用与删除保护）、
 /// Registry（默认解析/停用不可选/快照命中/库异常回落/释放消失的模型）、Provider（指纹重建/Release）。
 /// 全部离线：仓储与 PubSub 用桩，Provider 只构造不发起网络调用。
@@ -650,7 +650,7 @@ public class AiModelTests
             await handler.Handle(new SetDefaultSysAiModelCommand(3), CancellationToken.None));
     }
 
-    // ── P3：降级链与每日配额 ────────────────────────────
+    // ── 降级链与每日配额 ────────────────────────────
 
     [Fact]
     public void 降级模型不能指向自身()

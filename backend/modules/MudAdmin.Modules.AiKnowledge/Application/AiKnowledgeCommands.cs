@@ -61,7 +61,7 @@ public sealed class AddAiKnowledgeCommandHandler(
         await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, command.Body.EmbeddingModelKey, cancellationToken);
         var entity = AiKnowledgeRow.Create(command.Body.Name, command.Body.Description,
             command.Body.EmbeddingModelKey, userId);
-        // F-33：与全局值一起校验，避免"重叠 ≥ 目标"这类组合落库后到索引期才失败。
+        // 与全局值一起校验，避免"重叠 ≥ 目标"这类组合落库后到索引期才失败。
         AiKnowledgeChunkSizing.EnsureValid(command.Body.ChunkTargetChars, command.Body.ChunkOverlapChars,
             ragOptions.Value.ChunkTargetChars, ragOptions.Value.ChunkOverlapChars);
         entity.ChangeChunkSizing(command.Body.ChunkTargetChars, command.Body.ChunkOverlapChars);
@@ -105,7 +105,7 @@ public sealed class UpdateAiKnowledgeCommandHandler(
             ragOptions.Value.ChunkTargetChars, ragOptions.Value.ChunkOverlapChars);
         entity.UpdateDetails(body.Name, body.Description);
         entity.ChangeEmbeddingModel(body.EmbeddingModelKey);
-        // F-33：分块数值变化同样让已有分段失效，必须与换模型一样触发整库重建索引。
+        // 分块数值变化同样让已有分段失效，必须与换模型一样触发整库重建索引。
         var sizingChanged = entity.ChangeChunkSizing(body.ChunkTargetChars, body.ChunkOverlapChars);
         if (!await repository.UpdateAsync(entity, modelChanged || sizingChanged,
                 timeProvider.GetUtcNow().UtcDateTime, cancellationToken))

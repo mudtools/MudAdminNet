@@ -25,7 +25,7 @@ namespace MudAdmin.IntegrationTests;
 /// <summary>
 /// 登录欢迎消息端到端（离线，不连 Redis / 不起 HTTP 宿主）：
 /// 直接驱动真实 <see cref="SseController"/> + <see cref="SseSessionManager"/> + <see cref="LoginWelcomeNotifier"/>，
-/// 用假主题总线回环（发布即回分发到本地会话），验证 docs/login-welcome-push-plan.md 的三条硬语义：
+/// 用假主题总线回环（发布即回分发到本地会话），验证 docs/需求说明-01-系统基础设施.md 的三条硬语义：
 /// ① 登录后首次建连收到且仅收到一条欢迎帧（无 <c>id:</c> 行，因为不落库）；
 /// ② 刷新页面（票据已被消费）建连成功但无业务帧；
 /// ③ 关闭推送时端点在建连前拒绝，票据不被消费（只能自然过期）。

@@ -8,7 +8,7 @@ using FreeSqlUow = FreeSql.IUnitOfWork;
 namespace MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 
 /// <summary>
-/// 工作单元实现（transaction-refactor-plan §3.4 + aggregate-event-registry-plan §3）：
+/// 工作单元实现（docs/需求说明-01-系统基础设施.md + docs/需求说明-01-系统基础设施.md）：
 /// 事务委托给 Scoped <see cref="UnitOfWorkManager"/>，业务代码经默认 Scoped IFreeSql（uowm.Orm 代理）
 /// 自动加入当前事务，零事务构造注入。
 /// 深度计数支持嵌套 ITransactionalCommand：仅根提交真正 Commit，内层提交为语义空操作。
@@ -52,7 +52,7 @@ public sealed partial class FreeSqlUnitOfWork(
     }
 
     // 注意：本方法必须保持非 async——AsyncLocal 的写入在 async 方法返回时会被 ExecutionContext
-    // 还原，导致环境卸载对调用方不可见（aggregate-event-registry-plan §3.2）。
+    // 还原，导致环境卸载对调用方不可见（docs/需求说明-01-系统基础设施.md）。
     public Task CommitAsync(CancellationToken ct = default)
     {
         if (_depth == 0)
@@ -82,7 +82,7 @@ public sealed partial class FreeSqlUnitOfWork(
         }
         catch (Exception ex) when (IsUniqueConstraintViolation(ex))
         {
-            // W5/B6：并发漏过应用层先查后插时，唯一索引兜底拦截——转友好业务错误
+            // 并发漏过应用层先查后插时，唯一索引兜底拦截——转友好业务错误
             RollbackAfterCommitFailure(uow);
             throw new ServiceException("数据已存在，请勿重复提交");
         }
@@ -95,7 +95,7 @@ public sealed partial class FreeSqlUnitOfWork(
         finally
         {
             uow.Dispose();
-            // 必须先卸载环境再派发：提交后的消费者写库不得被登记（aggregate-event-registry-plan §3.2）
+            // 必须先卸载环境再派发：提交后的消费者写库不得被登记（docs/需求说明-01-系统基础设施.md）
             RestoreAmbient();
         }
 

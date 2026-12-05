@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 登录欢迎票据（docs/login-welcome-push-plan.md ADR-1/ADR-3）：
+/// 登录欢迎票据（docs/需求说明-01-系统基础设施.md）：
 /// 只在 <see cref="LoginTokenIssuer"/> 这一漏斗写入，一次性、带 TTL、写失败不影响登录。
 /// </summary>
 public class LoginWelcomeTicketTests

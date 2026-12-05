@@ -109,9 +109,9 @@ function buildQuestionRecommendPrompt(
 }
 
 /**
- * AI 对话组合式函数（docs v2.0 §5.9 + ai-assistant-remediation-plan §6.3）：
+ * AI 对话组合式函数（docs/需求说明-01-系统基础设施.md + docs/需求说明-05-AI.md）：
  * - 流式走 POST + fetch，不复用推送 SSE（推送会自动重连，对话不能重放请求）；
- * - 历史唯一真相在服务端会话库：每轮只提交一条 user 消息（ADR-01），
+ * - 历史唯一真相在服务端会话库：每轮只提交一条 user 消息，
  *   `regenerate()` 先回滚服务端最后一轮再重发，避免历史出现重复轮次；
  * - `stop()` 中止底层请求并保留已生成内容；
  * - `clear()` 删除服务端会话（逻辑删会话 + 物理删轮次）；
@@ -175,7 +175,7 @@ export function useAiChat(deps: AiChatDeps) {
 
   /**
    * 执行一轮对话；返回 false 表示"没有任何产出就失败了"（限流 / AI 未启用），
-   * 页面据此把用户输入放回输入框（docs v2.0 §4.3：限流时保留已输入内容）。
+   * 页面据此把用户输入放回输入框（docs/需求说明-01-系统基础设施.md：限流时保留已输入内容）。
    */
   async function run(
     text: string,
@@ -454,7 +454,7 @@ export function useAiChat(deps: AiChatDeps) {
   }
 
   /**
-   * 编辑最后一条用户消息并重发（D-3）：服务端只支持回滚最后一轮，
+   * 编辑最后一条用户消息并重发：服务端只支持回滚最后一轮，
    * 所以仅当目标就是最后一条 user 消息时可用；非最后一条忽略。
    */
   async function editResend(messageId: string, content: string) {

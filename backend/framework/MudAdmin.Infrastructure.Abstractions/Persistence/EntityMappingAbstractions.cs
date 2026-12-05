@@ -4,7 +4,7 @@ using System.Linq.Expressions;
 namespace MudAdmin.Infrastructure.Abstractions.Persistence;
 
 /// <summary>
-/// 模块实体映射贡献点（docs §3 D6）：业务模块程序集实现本接口声明自己的实体映射。
+/// 模块实体映射贡献点（docs/需求说明-01-系统基础设施.md）：业务模块程序集实现本接口声明自己的实体映射。
 /// 宿主把模块程序集清单传给宿主启动流程，由 Persistence 适配器构造上下文执行并统一自检。
 /// 本契约不出现 ORM 类型，模块无需依赖 FreeSql 即可声明映射。
 /// </summary>

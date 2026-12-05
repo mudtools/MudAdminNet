@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
-/// 调度概览读模型（docs v2.0 §5.3.1）：
+/// 调度概览读模型（docs/需求说明-01-系统基础设施.md）：
 /// 指标与失败 Top5 走 sys_job_log 聚合（只读库，可接受复制延迟），
 /// "即将触发"来自调度器 Trigger 的 NextFireTimeUtc，"在线实例"来自实例注册表。
 /// 聚合用最小可移植 SQL（不依赖 LIMIT/窗口函数），结果按列序号读取，避免各方言列名大小写差异。

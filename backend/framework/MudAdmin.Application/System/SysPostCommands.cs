@@ -17,7 +17,7 @@ public sealed record UpdateSysPostCommand(SysPostBo Body) : ICommand<object?>, I
 public sealed record DeleteSysPostCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
-/// 新增岗位 Handler：部门数据范围 → 部门存在且未停用（C5，对齐源 @NotNull）→
+/// 新增岗位 Handler：部门数据范围 → 部门存在且未停用（对齐源 @NotNull）→
 /// 同部门名称唯一 → 编码唯一 → 聚合工厂（不变量在领域内）→ 持久化。
 /// </summary>
 public sealed class AddSysPostCommandHandler(ISysPostRepository repository, ISysDeptRepository deptRepository,
@@ -37,7 +37,7 @@ public sealed class AddSysPostCommandHandler(ISysPostRepository repository, ISys
             throw new ServiceException("部门停用，不允许新增岗位");
         }
 
-        // W5/B6：插入前清理同编码墓碑行，避免唯一索引 (post_code, del_flag) 被已删数据占用
+        // 插入前清理同编码墓碑行，避免唯一索引 (post_code, del_flag) 被已删数据占用
         if (body.PostCode is not null)
         {
             await repository.PurgeDeletedAsync(body.PostCode, cancellationToken);
@@ -60,7 +60,7 @@ public sealed class AddSysPostCommandHandler(ISysPostRepository repository, ISys
 
 /// <summary>
 /// 修改岗位 Handler：唯一校验 → 停用前置校验（已分配用户不可停用）→ 加载聚合 →
-/// 新部门数据范围与有效性（C5）→ 领域行为更新。校验顺序与源控制器一致，错误文案逐字复刻。
+/// 新部门数据范围与有效性→ 领域行为更新。校验顺序与源控制器一致，错误文案逐字复刻。
 /// </summary>
 public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, ISysDeptRepository deptRepository,
     ISysUserReader userReader, ICurrentUser currentUser)
@@ -89,7 +89,7 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
         }
 
         var entity = await repository.GetAsync(postId, cancellationToken) ?? throw new ServiceException("岗位不存在，无法修改");
-        // W8：编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
+        // 编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
         entity.MarkExpectedVersion(body.Version);
         var targetDeptId = body.DeptId ?? entity.DeptId;
         if (body.DeptId is not null && body.DeptId != entity.DeptId)

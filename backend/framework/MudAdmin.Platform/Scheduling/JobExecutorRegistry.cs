@@ -7,7 +7,7 @@ namespace MudAdmin.Platform.Scheduling;
 
 /// <summary>
 /// 执行器注册表：扫描程序集内所有带 <see cref="MudAdmin.SharedKernel.Attributes.JobExecutorAttribute"/> 的 IJob 类型。
-/// 启动期构建，运行期只读（对应 docs §7.3 FrozenDictionary 场景，此处以并发字典承载）。
+/// 启动期构建，运行期只读（对应 docs/需求说明-01-系统基础设施.md FrozenDictionary 场景，此处以并发字典承载）。
 /// 端口定义于 Api.Contracts（JobExecutorRegistryPort），本类为基础设施实现。
 /// </summary>
 public sealed class JobExecutorRegistry : IJobExecutorRegistry

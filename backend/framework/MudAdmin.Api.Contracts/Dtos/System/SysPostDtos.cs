@@ -39,7 +39,7 @@ public class SysPostVo
     [Translation(TranslationType.DeptIdToName, Mapper = nameof(DeptId))]
     public string? DeptName { get; set; }
 
-    /// <summary>乐观锁版本号（W8：详情回显，编辑提交回传做强 CAS）</summary>
+    /// <summary>乐观锁版本号（详情回显，编辑提交回传做强 CAS）</summary>
     public int? Version { get; set; }
 }
 
@@ -76,6 +76,6 @@ public class SysPostBo
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
-    /// <summary>乐观锁版本号（W8：编辑提交回传，强 CAS 期望版本）</summary>
+    /// <summary>乐观锁版本号（编辑提交回传，强 CAS 期望版本）</summary>
     public int? Version { get; set; }
 }

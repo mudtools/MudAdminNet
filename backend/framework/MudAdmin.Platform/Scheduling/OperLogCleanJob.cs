@@ -11,7 +11,7 @@ using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
 namespace MudAdmin.Platform.Scheduling;
 
 /// <summary>
-/// 操作日志清理任务（operlog-remediation-plan A9）：分批删除超过保留期的 sys_oper_log。
+/// 操作日志清理任务（docs/需求说明-01-系统基础设施.md）：分批删除超过保留期的 sys_oper_log。
 /// 保留期取 Scheduling:OperLogRetentionDays（默认 180 天，≤0 不清理）；
 /// 由部署侧在 JobWorker 挂 Cron 触发器（Scheduling:Jobs 配置 Type=operLogClean）。
 /// 分批与方言兼容细节由 <see cref="IMonitorCleanupStore"/> 实现，本类只负责触发与汇报。

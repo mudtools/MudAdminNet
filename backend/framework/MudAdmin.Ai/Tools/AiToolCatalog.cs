@@ -10,7 +10,7 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// AI 工具目录（docs/ai-assistant-remediation-plan.md ADR-13）：
+/// AI 工具目录（docs/需求说明-05-AI.md）：
 /// 把「内置无害 AIFunction」「业务只读工具」「外部 MCP 工具」归一为同一份清单，
 /// 并在<b>此一处</b>完成可见性过滤——<c>MafAiChatClient</c> 与 <c>AiRuntimeInfoProvider</c> 共用，
 /// 避免两处各拼一次工具集导致口径漂移。

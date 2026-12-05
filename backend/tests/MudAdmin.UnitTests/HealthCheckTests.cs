@@ -21,7 +21,7 @@ using StackExchange.Redis;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 就绪健康检查（observability-remediation-plan M4，离线）：
+/// 就绪健康检查（docs/需求说明-01-系统基础设施.md，离线）：
 /// 数据库 SELECT 1 / Redis PING 探活的成功与失败判定，RabbitMQ/MQTT 复用既有连接 IsConnected，
 /// 以及条件注册（MQTT 仅启用时、RabbitMQ 仅 RabbitMQ 传输时纳入 ready）。
 /// </summary>

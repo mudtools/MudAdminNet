@@ -10,7 +10,7 @@ using MudAdmin.Modules.Demo;
 namespace MudAdmin.Modules.Demo.Tests;
 
 /// <summary>
-/// 调度迁移（docs §5.7）集成冒烟：RAMJobStore 下 Quartz 宿主可启动、
+/// 调度迁移（docs/需求说明-01-系统基础设施.md）集成冒烟：RAMJobStore 下 Quartz 宿主可启动、
 /// 执行器经 JobSchedulerBootstrap 注册、管理端口可枚举/触发（真实 Quartz 线程池执行）。
 /// 不依赖 MySQL/Redis —— 调度层无需外部中间件。
 /// </summary>

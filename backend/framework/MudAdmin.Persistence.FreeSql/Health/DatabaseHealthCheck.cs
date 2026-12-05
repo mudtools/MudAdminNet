@@ -3,7 +3,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace MudAdmin.Persistence.FreeSql.Health;
 
 /// <summary>
-/// 数据库就绪检查（observability-remediation-plan M4）：SELECT 1 探活，3s 超时。
+/// 数据库就绪检查（docs/需求说明-01-系统基础设施.md）：SELECT 1 探活，3s 超时。
 /// 注入 Scoped IFreeSql（健康检查服务按次创建 scope 解析），走与业务相同的连接配置。
 /// </summary>
 public sealed class DatabaseHealthCheck(IFreeSql fsql) : IHealthCheck

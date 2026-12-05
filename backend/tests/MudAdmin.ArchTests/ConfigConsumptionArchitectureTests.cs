@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 配置消费门禁（docs/config-governance-remediation-plan.md §8.2）：
+/// 配置消费门禁（docs/需求说明-01-系统基础设施.md）：
 /// 1) 业务代码禁止用字符串索引器裸读配置节（<c>configuration["Section:Key"]</c>），必须走 IOptions 绑定
 ///    或 <c>GetSection(...).Get&lt;T&gt;()</c>；扫描范围 = src + modules + workers（模块代码同样是业务代码）；
 ///    白名单只保留启动期守卫与安装探测这三处"必须看原始字符串"的位置。

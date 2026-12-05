@@ -9,7 +9,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// AI 模型运行时注册表（docs/ai-config-remediation-plan.md §8.1）：
+/// AI 模型运行时注册表（docs/需求说明-05-AI.md）：
 /// 进程内快照 TTL 60 秒；写命令经 <see cref="Invalidate"/> 本机失效并广播其它节点；
 /// 库异常时回落到最后一次成功快照（不静默回落到"文件配置"——该兜底已删除）。
 /// <para>

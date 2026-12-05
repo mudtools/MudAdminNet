@@ -456,7 +456,7 @@ internal static class UserQueries
                 Remark = a.Remark,
                 CreateTime = a.CreateTime,
                 UpdateTime = a.UpdateTime,
-                // W8：编辑表单回传做强 CAS 的期望版本
+                // 编辑表单回传做强 CAS 的期望版本
                 Version = a.Version
             }, cancellationToken);
 

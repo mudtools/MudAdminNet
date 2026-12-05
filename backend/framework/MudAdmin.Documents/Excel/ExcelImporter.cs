@@ -165,7 +165,7 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
 
         if (cell.CellType == CellType.Formula)
         {
-            // 公式单元格必须按缓存结果读：HSSF 的 ToString() 会返回公式文本，导致读到 "SUM(A1:A3)"
+            // 公式单元格必须按缓存结果读：HSSF 的 ToString 会返回公式文本，导致读到 "SUM(A1:A3)"
             return cell.CachedFormulaResultType switch
             {
                 CellType.String => cell.StringCellValue?.Trim(),

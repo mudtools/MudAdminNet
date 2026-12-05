@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Security;
 
 /// <summary>
-/// 权限判定（对应源 LoginHelper.hasPermi/hasRole，docs §5.1）。
+/// 权限判定（对应源 LoginHelper.hasPermi/hasRole，docs/需求说明-01-系统基础设施.md）。
 /// 权限规则：持有 *:*:* → 全通；否则精确匹配。
 /// 角色规则：纯集合匹配；超级管理员豁免统一由调用方经 LoginUser.IsSuperAdmin 判定（唯一来源），
 /// 本类不再内嵌 superadmin 旁路，避免"持有标识符"与"真实超管"语义漂移。

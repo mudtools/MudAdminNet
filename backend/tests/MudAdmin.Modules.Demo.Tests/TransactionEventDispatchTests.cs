@@ -26,7 +26,7 @@ using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 namespace MudAdmin.Modules.Demo.Tests;
 
 /// <summary>
-/// 领域事件派发端到端测试（transaction-refactor-plan §4.2，Sqlite 真库 + 真实 Mediator）：
+/// 领域事件派发端到端测试（docs/需求说明-01-系统基础设施.md，Sqlite 真库 + 真实 Mediator）：
 /// 适配器提交后经真实 IPublisher 派发到具体消费者（TestDemoValueChangedNotificationHandler →
 /// OperLogEvent → OperLogNotificationHandler 落 sys_oper_log），证明"静态类型 IDomainEvent
 /// 的 Publish 按运行时类型命中消费者"与"消费者走默认连接读到已提交数据"两条链路；

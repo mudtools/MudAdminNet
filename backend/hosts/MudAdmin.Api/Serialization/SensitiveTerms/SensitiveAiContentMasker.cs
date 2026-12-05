@@ -6,7 +6,7 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Api.Serialization.SensitiveTerms;
 
 /// <summary>
-/// AI 内容敏感词掩码（docs/ai-assistant-remediation-plan.md E-6）：
+/// AI 内容敏感词掩码（docs/需求说明-05-AI.md）：
 /// 对话正文按业务敏感词规则替换为别名，豁免口径与 <see cref="Middleware.SensitiveTermMiddleware"/> 一致
 /// （未登录不豁免；超管豁免；声明角色/权限时须各自命中；均未声明则全员脱敏）。
 /// <para>

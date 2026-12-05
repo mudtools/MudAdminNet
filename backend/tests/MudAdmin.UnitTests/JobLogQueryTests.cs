@@ -26,7 +26,7 @@ using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 调度日志查询/清理测试（observability-remediation-plan J1，Sqlite 临时库）：
+/// 调度日志查询/清理测试（docs/需求说明-01-系统基础设施.md J1，Sqlite 临时库）：
 /// 分页与默认主键降序、jobName 模糊/status 等值/时间半开区间过滤、排序白名单、
 /// 批量删除与清空、JobLogCleanJob 保留期清理。
 /// </summary>

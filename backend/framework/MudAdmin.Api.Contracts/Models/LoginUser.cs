@@ -11,7 +11,7 @@ public sealed record RoleDto(long RoleId, string RoleName, string RoleKey, strin
 public sealed record PostDto(long PostId, string PostCode, string PostName);
 
 /// <summary>
-/// 登录用户上下文对象（对应源 LoginUser；序列化格式须与 Java 端 Redisson codec 兼容，见 docs §5.1/0.4）
+/// 登录用户上下文对象（对应源 LoginUser；序列化格式须与 Java 端 Redisson codec 兼容，见 docs/需求说明-01-系统基础设施.md）
 /// </summary>
 public class LoginUser
 {

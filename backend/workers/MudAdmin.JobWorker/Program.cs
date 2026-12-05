@@ -16,7 +16,7 @@ using Serilog;
 using Serilog.Events;
 
 // 后台任务宿主：与 Api 共用同一套应用层/基础设施装配（Composition Root 对齐）。
-// Quartz 调度器/执行器/自研语义（重试/广播/分片/MapReduce）在此装配（docs §5.7）。
+// Quartz 调度器/执行器/自研语义（重试/广播/分片/MapReduce）在此装配（docs/需求说明-01-系统基础设施.md）。
 var builder = Host.CreateApplicationBuilder(args);
 
 // —— 配置加载顺序与 Api 完全一致（同一份 ConfigFileExtensions，杜绝双宿主分叉）：
@@ -29,7 +29,7 @@ builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.Conten
 // 日志装配与 Api 完全同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
 // HostApplicationBuilder 无 .Host，经 Services.AddSerilog 装配（Serilog.Extensions.Hosting）
 // sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 MEL 过滤器控制。
-// TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（M3，与 OTel trace 互查）
+// TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（与 OTel trace 互查）
 builder.Services.AddSerilog((_, cfg) => cfg
     .Enrich.FromLogContext()
     .Enrich.With<TraceIdEnricher>()
@@ -42,14 +42,14 @@ builder.Services.AddSerilog((_, cfg) => cfg
         rollingInterval: RollingInterval.Day,
         retainedFileCountLimit: 30));
 
-// 容器门禁：与 Api 对齐（构建期全量校验 + 作用域校验，transaction-refactor-plan §3.2）
+// 容器门禁：与 Api 对齐（构建期全量校验 + 作用域校验，docs/需求说明-01-系统基础设施.md）
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
 {
     ValidateScopes = true,
     ValidateOnBuild = true
 }));
 
-// 密钥治理（docs §7.3）：执行端不持有 JWT 签发密钥，故不强制 Jwt；示例 Redis/DB 口令同样拒绝
+// 密钥治理（docs/需求说明-01-系统基础设施.md）：执行端不持有 JWT 签发密钥，故不强制 Jwt；示例 Redis/DB 口令同样拒绝
 MudAdmin.Identity.Security.SecretGovernance.ValidateOrThrow(
     builder.Environment.EnvironmentName,
     builder.Configuration,
@@ -87,7 +87,7 @@ builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
 
-// 可观测（docs §7.1）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点
+// 可观测（docs/需求说明-01-系统基础设施.md）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-jobworker");
 
 // 调度：Quartz 宿主（AdoJobStore 按 Scheduling:UseAdoStore 配置切换）+ 执行器注册 + 广播/分片/MapReduce

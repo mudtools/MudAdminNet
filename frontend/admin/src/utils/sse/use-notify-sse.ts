@@ -24,9 +24,9 @@ export interface NotifySseHandlers {
 /**
  * 通知中心的 SSE 组合式：负责令牌联动与事件分派，不做业务状态管理。
  *
- * - 令牌变化（登录/刷新/登出）→ 关闭旧连接并用新令牌重建（D6）；
- * - 控制帧按事件名分派，不再把 `kicked` 当业务 JSON 解析（D3）；
- * - 连接标识每标签页恒定，多标签并存互不踢线（D8）。
+ * - 令牌变化（登录/刷新/登出）→ 关闭旧连接并用新令牌重建；
+ * - 控制帧按事件名分派，不再把 `kicked` 当业务 JSON 解析；
+ * - 连接标识每标签页恒定，多标签并存互不踢线。
  */
 export function useNotifySse(handlers: NotifySseHandlers): {
   close: () => void;

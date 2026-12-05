@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Platform.Scheduling;
 
 /// <summary>
-/// 调度实例心跳（docs §5.7 静态分片）：启动即注册，之后按间隔续约，退出时注销。
+/// 调度实例心跳（docs/需求说明-01-系统基础设施.md 静态分片）：启动即注册，之后按间隔续约，退出时注销。
 /// 只有执行端（JobWorker，非 ManageOnly）且使用 Redis 注册表时才注册为托管服务。
 /// </summary>
 public sealed partial class SchedulingInstanceHeartbeat(

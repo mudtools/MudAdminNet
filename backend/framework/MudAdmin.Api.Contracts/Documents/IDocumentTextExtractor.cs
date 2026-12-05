@@ -15,7 +15,7 @@ public sealed record DocumentSection(
     int? Page = null);
 
 /// <summary>
-/// 文本抽取结果（docs/ai-assistant-remediation-plan.md ADR-08）：
+/// 文本抽取结果（docs/需求说明-05-AI.md）：
 /// 成功时 <see cref="Text"/> 为纯文本（可能已截断，<see cref="Truncated"/> 标记）；
 /// 失败时 <see cref="Error"/> 为面向用户的中文原因，调用方直接透出。
 /// <para>

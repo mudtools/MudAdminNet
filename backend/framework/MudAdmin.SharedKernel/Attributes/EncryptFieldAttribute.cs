@@ -17,7 +17,7 @@ public enum EncryptAlgorithm
     /// <summary>RSA/ECB/PKCS1Padding（源 RsaEncryptor）</summary>
     Rsa,
 
-    /// <summary>SM2（C1C3C2，源 Sm2Encryptor）</summary>
+    /// <summary>SM2（C3C2，源 Sm2Encryptor）</summary>
     Sm2,
 
     /// <summary>SM4/ECB/PKCS5Padding（源 Sm4Encryptor）</summary>

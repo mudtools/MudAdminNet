@@ -8,8 +8,7 @@ using MudAdmin.Api.Contracts.Directory;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 业务只读工具实现（docs/ai-assistant-remediation-plan.md E-4、
-/// docs/ai-dialog-multiclient-enhancement-plan.md D3）：
+/// 业务只读工具实现（docs/需求说明-05-AI.md）：
 /// 只查询 <see cref="ISystemDirectory"/> 与 <see cref="IDictService"/> 两个只读端口，
 /// 不触达写模型、不返回敏感字段；结果统一为 JSON 文本。
 /// <para>

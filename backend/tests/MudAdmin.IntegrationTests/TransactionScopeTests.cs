@@ -23,7 +23,7 @@ using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// 事务机制在线集成测试（transaction-refactor-plan §4.3，真实 MySQL）：
+/// 事务机制在线集成测试（docs/需求说明-01-系统基础设施.md，真实 MySQL）：
 /// - 事务逃逸回归：事务内仓储写入对同事务读侧可见、keyed 原始实例不可见、回滚后无痕迹；
 /// - 嵌套 ITransactionalCommand 端到端：子命令异常 → 整体回滚；子命令成功 → 随根提交。
 /// 依赖 Docker（Testcontainers.MySql）；设置 MUDADMIN_TEST_MYSQL 环境变量可改用本地 MySQL

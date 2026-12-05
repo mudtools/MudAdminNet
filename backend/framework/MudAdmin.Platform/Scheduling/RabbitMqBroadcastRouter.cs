@@ -14,7 +14,7 @@ using MudAdmin.Platform.Scheduling.Semantics;
 namespace MudAdmin.Platform.Scheduling;
 
 /// <summary>
-/// RabbitMQ fanout 广播路由（生产实现，对应 docs §5.7）：替换 <see cref="InProcessBroadcastRouter"/>。
+/// RabbitMQ fanout 广播路由（生产实现，对应 docs/需求说明-01-系统基础设施.md）：替换 <see cref="InProcessBroadcastRouter"/>。
 /// 语义：所有实例消费同一 fanout exchange，每实例一个独占队列（{QueuePrefix}.{InstanceId}）。
 /// - cron/管理端触发广播任务 → Quartz 单实例执行根触发的 Job → PublishAsync 发 fanout
 /// - 各实例 BroadcastSubscriptionService 从各自队列收到消息 → 触发本实例执行器

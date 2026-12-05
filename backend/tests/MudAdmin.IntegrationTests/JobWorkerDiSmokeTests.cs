@@ -4,7 +4,7 @@ using System.Text;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// JobWorker 宿主启动冒烟（transaction-refactor-plan §4.1-5）：真实拉起 Worker 进程，
+/// JobWorker 宿主启动冒烟（docs/需求说明-01-系统基础设施.md）：真实拉起 Worker 进程，
 /// 验证 Program.cs 的 ConfigureContainer（ValidateOnBuild + ValidateScopes）全图校验通过
 /// 且宿主完成启动（ApplicationStarted 标记日志出现）。默认配置内存 Quartz + InProcess 广播，不连库。
 /// 不引用 Worker 程序集类型（双宿主 Mediator 生成类型会同名冲突），以进程方式端到端验证。

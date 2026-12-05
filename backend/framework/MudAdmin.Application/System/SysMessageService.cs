@@ -8,7 +8,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 跨模块消息服务实现（对应源 SysMessageServiceImpl implements MessageService，docs §5.9/1.10）：
+/// 跨模块消息服务实现（对应源 SysMessageServiceImpl implements MessageService，docs/需求说明-01-系统基础设施.md）：
 /// Send* 直发当前节点在线会话（不落库）；Publish* 先落库 sys_message（消息盒子）再经主题广播。
 /// 分类/标题/内容解析规则与源端一致（supportsMessageBox → resolveCategory/resolveTitle/resolveContent）。
 /// 无状态，可单例注册；仓储与推送端口均为 Scoped/Singleton 安全依赖。

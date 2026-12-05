@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Api.Ai;
 
 /// <summary>
-/// MCP Streamable HTTP 端点（docs §5.8）：
+/// MCP Streamable HTTP 端点（docs/需求说明-01-系统基础设施.md）：
 /// 协议解析/方法分发/工具调用全部交给 ModelContextProtocol SDK（<see cref="McpServer"/> +
 /// <see cref="StreamableHttpServerTransport"/>），本类只做 ASP.NET Core 适配（会话、请求流、SSE 回写、鉴权）。
 /// 会话语义：

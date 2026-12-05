@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 发件箱派发测试（aggregate-event-registry-plan Outbox 章，Sqlite 本地库）：
+/// 发件箱派发测试（docs/需求说明-01-系统基础设施.md Outbox 章，Sqlite 本地库）：
 /// 成功标记、失败退避、重试超限死信、并发抢占互斥、不可反序列化死信。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

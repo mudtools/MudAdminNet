@@ -96,7 +96,7 @@ public sealed class InstallConfigWriterTests
         var connection = InstallService.BuildRedisConfiguration(
             new InstallService.RedisSpec("127.0.0.1", 6379, "p@ss", 3));
 
-        // 库号只经 Redis:Database 表达，连接串里再写一份会让两个来源漂移（T-10）
+        // 库号只经 Redis:Database 表达，连接串里再写一份会让两个来源漂移
         Assert.DoesNotContain("defaultDatabase", connection, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("abortConnect=false", connection, StringComparison.OrdinalIgnoreCase);
     }

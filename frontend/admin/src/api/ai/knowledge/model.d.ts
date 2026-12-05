@@ -48,9 +48,9 @@ export interface AiKnowledge {
   canRead: boolean;
   canEditDocuments: boolean;
   canManage: boolean;
-  /** F-33：知识库级分块目标字符数覆盖；留空表示沿用全局值 */
+  /** 知识库级分块目标字符数覆盖；留空表示沿用全局值 */
   chunkTargetChars?: null | number;
-  /** F-33：知识库级分块重叠字符数覆盖；留空表示沿用全局值 */
+  /** 知识库级分块重叠字符数覆盖；留空表示沿用全局值 */
   chunkOverlapChars?: null | number;
   version?: null | number;
   createTime?: null | string;
@@ -61,9 +61,9 @@ export interface AiKnowledgePayload {
   name: string;
   description?: null | string;
   embeddingModelKey: string;
-  /** F-33：分块目标字符数覆盖；留空表示沿用全局值 */
+  /** 分块目标字符数覆盖；留空表示沿用全局值 */
   chunkTargetChars?: null | number;
-  /** F-33：分块重叠字符数覆盖；留空表示沿用全局值 */
+  /** 分块重叠字符数覆盖；留空表示沿用全局值 */
   chunkOverlapChars?: null | number;
 }
 
@@ -94,7 +94,7 @@ export interface AiKnowledgeDocument {
   updateTime?: null | string;
 }
 
-/** F-22 分段查看行：排障用，不含向量本体（只给 hasVector） */
+/** 分段查看行：排障用，不含向量本体（只给 hasVector） */
 export interface AiKnowledgeChunk {
   id: AiChatId;
   documentId: AiChatId;
@@ -120,7 +120,7 @@ export interface AiKnowledgePreviewPayload {
   topK?: number;
   threshold?: number;
   rerankModelKey?: string;
-  /** F-22：是否返回召回链路调试信息；默认 false 时响应体与既有调用方逐位一致 */
+  /** 是否返回召回链路调试信息；默认 false 时响应体与既有调用方逐位一致 */
   includeTrace?: boolean;
 }
 
@@ -143,14 +143,14 @@ export interface AiKnowledgePreviewItem {
   page?: null | number;
 }
 
-/** F-22：单条召回通道的命中数；fallbackReason 非空表示该通道降级或未启用 */
+/** 单条召回通道的命中数；fallbackReason 非空表示该通道降级或未启用 */
 export interface AiKnowledgePreviewChannel {
   channel: string;
   hitCount: number;
   fallbackReason?: null | string;
 }
 
-/** F-22：单个后处理阶段的候选数变化；note 非空表示该阶段被跳过或降级 */
+/** 单个后处理阶段的候选数变化；note 非空表示该阶段被跳过或降级 */
 export interface AiKnowledgePreviewStage {
   stage: string;
   before: number;

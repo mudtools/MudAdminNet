@@ -97,7 +97,7 @@ export function parseCloseReason(raw?: null | string): string | undefined {
 
 /**
  * 解析业务消息负载：仅接受 JSON 对象且 `type` 为字符串。
- * 非 JSON（历史控制帧、服务端预留的纯文本）返回 null 而不是抛异常 —— 这是 D3 的根因防线。
+ * 非 JSON（历史控制帧、服务端预留的纯文本）返回 null 而不是抛异常 —— 这是控制帧的根因防线。
  */
 export function parsePushPayload(raw?: null | string): null | SSEMessage {
   const text = raw?.trim();

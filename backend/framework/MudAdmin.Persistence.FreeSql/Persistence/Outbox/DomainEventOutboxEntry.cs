@@ -1,7 +1,7 @@
 namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
-/// 领域事件发件箱（aggregate-event-registry-plan Outbox 章）：
+/// 领域事件发件箱（docs/需求说明-01-系统基础设施.md Outbox 章）：
 /// 根事务提交前与业务数据同事务写入，提交后立即派发；失败保留待中继重试。
 /// 普通类而非聚合实体：不参与领域事件登记，也不带审计列（入队时间即 CreatedAt）。
 /// </summary>

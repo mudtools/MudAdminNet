@@ -3,7 +3,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// <summary>
 /// 分块结果（模块内富模型）。
 /// <para>
-/// <b>坐标契约</b>（F-24，四条不变量由 <c>ChunkCoordinateContractTests</c> 强制）：
+/// <b>坐标契约</b>（四条不变量由 <c>ChunkCoordinateContractTests</c> 强制）：
 /// </para>
 /// <list type="number">
 /// <item><description><see cref="PrefixText"/> 为空时：<c>fullText[StartPosition..EndPosition] == Text</c>。</description></item>

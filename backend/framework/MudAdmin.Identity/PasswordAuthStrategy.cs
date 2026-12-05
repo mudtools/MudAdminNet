@@ -18,7 +18,7 @@ namespace MudAdmin.Identity;
 /// 密码登录策略（对应源 PasswordAuthStrategy）：
 /// 1) 验证码校验（源端 captchaEnabled 时校验 captcha_codes:{uuid}）；
 /// 2) 用户名查询 + 状态校验（停用/删除）；
-/// 3) **存量 BCrypt 哈希校验**（hutool $2a$ 兼容，docs R2/WP0.3 关键验证点）；
+/// 3) **存量 BCrypt 哈希校验**（hutool $2a$ 兼容，docs/需求说明-01-系统基础设施.md 关键验证点）；
 /// 4) 装配 LoginUser（菜单/角色/数据权限）→ 签发 JWT + 写 Redis 会话；
 /// 5) 登录成功/失败发布 LoginInfoEvent（源端异步登录日志，由 Notification Handler 落库）。
 /// </summary>
@@ -106,7 +106,7 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
             throw new UserException("对不起，您的账号已停用");
         }
 
-        // 3) 密码错误计数与账号锁定（W6/B8，源 SysPasswordService 语义）：
+        // 3) 密码错误计数与账号锁定（源 SysPasswordService 语义）：
         //    锁定键存在即拒绝；密码校验失败递增计数，达到阈值写锁定键并清计数键
         var (maxRetryCount, lockMinutes) = await GetLockSettingsAsync(ct);
         await _lockPolicy.EnsureNotLockedAsync(username, maxRetryCount, lockMinutes, ct);

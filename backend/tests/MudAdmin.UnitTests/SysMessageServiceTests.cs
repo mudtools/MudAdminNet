@@ -8,7 +8,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 跨模块消息服务测试（对应源 MessageService / SysMessageServiceImpl，docs §5.9/1.10）：
+/// 跨模块消息服务测试（对应源 MessageService / SysMessageServiceImpl，docs/需求说明-01-系统基础设施.md）：
 /// Send* 不落库直发当前节点；Publish* 先落库 sys_message（消息盒子）→ 回填 MessageId → 主题广播；
 /// LLM 消息排除消息盒子；分类/标题/内容解析与源端一致。
 /// </summary>

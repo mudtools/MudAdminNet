@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Api.Contracts.Scheduling;
 
 /// <summary>
-/// MapReduce 分片执行器（对应源端 testMapJobAnnotation / testMapReduceAnnotation1，docs §5.7）：
+/// MapReduce 分片执行器（对应源端 testMapJobAnnotation / testMapReduceAnnotation1，docs/需求说明-01-系统基础设施.md）：
 /// 自研拆分/并行计算/汇总；Map 阶段可跨实例（广播）或本实例并行，Reduce 阶段聚合结果。
 /// </summary>
 public interface IMapReduceExecutor

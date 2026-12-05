@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 模型清单广播订阅（docs/ai-config-remediation-plan.md §8.1 / N3）：
+/// 模型清单广播订阅（docs/需求说明-05-AI.md）：
 /// 收到其它节点的 <see cref="AiModelRegistry.ChangedChannel"/> 消息后只清本地快照。
 /// <para>
 /// 必须容错：<c>RedisPubSub</c> 是懒连接，Redis 未配置（首次安装/单机无缓存）时订阅会抛异常，

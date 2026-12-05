@@ -7,7 +7,7 @@ import { RobotOutlined } from '@antdv-next/icons';
 import { Button, Empty, Tag } from 'antdv-next';
 
 /**
- * 首屏智能体卡片墙（docs/ai-dialog-multiclient-enhancement-plan.md §4.3）：
+ * 首屏智能体卡片墙（docs/需求说明-05-AI.md）：
  * 业务用户"不知道该问什么"，下拉不利于能力发现；卡片同时承载开场白与推荐问题。
  * 数据全部来自已发布的 `AiAgentBasicConfig`（backgroundImg / openScript / openQuestions），零后端成本。
  */

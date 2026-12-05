@@ -7,7 +7,7 @@ namespace MudAdmin.Application.Ai.Ports;
 /// 会话上下文（读取侧）：<paramref name="ContextReset"/>=true 表示模型变更或超过活跃窗口，
 /// 调用方必须<b>不带</b>历史重开上下文（并向前端下发一次性提示）。
 /// <para>
-/// E-5 摘要压缩：<paramref name="DroppedThroughSeq"/> &gt; 0 表示裁剪掉的历史覆盖到该 seq（含更早未加载轮次）；
+/// 摘要压缩：<paramref name="DroppedThroughSeq"/> &gt; 0 表示裁剪掉的历史覆盖到该 seq（含更早未加载轮次）；
 /// <paramref name="CachedSummary"/> 非空表示库内摘要已覆盖全部被裁剪内容，可直接复用（无需再调 LLM）；
 /// <paramref name="Dropped"/> 是被裁剪轮次（仅含已加载部分，供摘要转写）。
 /// </para>
@@ -68,7 +68,7 @@ public interface IAiChatSessionStore
     Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default);
 
     /// <summary>
-    /// 保存上下文摘要（E-5）：摘要覆盖全部 seq &lt;= <paramref name="throughSeq"/> 的轮次。
+    /// 保存上下文摘要：摘要覆盖全部 seq &lt;= <paramref name="throughSeq"/> 的轮次。
     /// 覆盖式写入；失败由调用方告警，不影响本轮对话。
     /// </summary>
     Task SaveContextSummaryAsync(long userId, string sessionId, string summary, long throughSeq,

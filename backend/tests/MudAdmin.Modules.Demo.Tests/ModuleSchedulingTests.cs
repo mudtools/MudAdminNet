@@ -5,7 +5,7 @@ namespace MudAdmin.Modules.Demo.Tests;
 
 /// <summary>
 /// 执行器注册表扫描（模块侧）：Demo 模块 10 个 [JobExecutor] 全部入册
-/// （对应源端 10 个 SnailJob 执行器；加上工作流事件扫描共 11 个，见 docs §5.7）。
+/// （对应源端 10 个 SnailJob 执行器；加上工作流事件扫描共 11 个，见 docs/需求说明-01-系统基础设施.md）。
 /// 名称冲突等注册表通用行为见核心 UnitTests/SchedulingTests。
 /// </summary>
 public class ModuleSchedulingTests

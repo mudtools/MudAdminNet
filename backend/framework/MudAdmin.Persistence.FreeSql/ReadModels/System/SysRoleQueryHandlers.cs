@@ -72,7 +72,7 @@ public sealed class GetSysRolePageQueryHandler(
 }
 
 /// <summary>
-/// 角色"已授权端"投影（menu-permission-tri-client-plan B7）：
+/// 角色"已授权端"投影（docs/需求说明-02-组织机构权限架构.md）：
 /// 单次聚合查询按 roleId 分组，避免逐行查询造成 N+1。域真相源为 sys_menu.domain。
 /// </summary>
 internal static class SysRoleDomainProjection
@@ -134,7 +134,7 @@ public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository, IFreeS
             Status = entity.Status,
             Remark = entity.Remark,
             CreateTime = entity.CreateTime,
-            // W8：编辑/权限表单回传做强 CAS 的期望版本
+            // 编辑/权限表单回传做强 CAS 的期望版本
             Version = entity.Version
         };
         await SysRoleDomainProjection.FillAsync(fsql, [vo], cancellationToken);

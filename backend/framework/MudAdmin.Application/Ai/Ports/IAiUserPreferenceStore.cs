@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 用户 AI 偏好端口（sys_ai_user_pref；docs/ai-config-remediation-plan.md §5.3 / P3）：
+/// 用户 AI 偏好端口（sys_ai_user_pref；docs/需求说明-05-AI.md）：
 /// 只保存"上次选择的模型"，作为 /ai/config 的初始选中项。
 /// 悬空偏好（模型已停用/删除）由调用方忽略并回落系统默认，不抛异常。
 /// </summary>

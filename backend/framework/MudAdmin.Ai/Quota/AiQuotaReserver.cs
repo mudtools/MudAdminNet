@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// AI 每日配额原子预留（E-7）：Redis <c>INCR</c> 预扣 + <c>DECR</c> 归还（Lua 钳负）。
+/// AI 每日配额原子预留：Redis <c>INCR</c> 预扣 + <c>DECR</c> 归还（Lua 钳负）。
 /// 计数键按"用户 × 模型 × 展示时区日"切分，TTL 两天（跨日界冗余，日切后自然产生新键）。
 /// Redis 不可用时降级为 sys_ai_usage 当日计数（尽力而为，可能少量超卖，不阻断对话）。
 /// </summary>

@@ -82,7 +82,7 @@ export function resolveAttachmentKind(name: string): AiAttachmentKind | null {
 }
 
 /**
- * 对话附件选择与上传（docs/ai-assistant-remediation-plan.md §6.2 / ADR-08）：
+ * 对话附件选择与上传（docs/需求说明-05-AI.md）：
  * 先走现有 OSS 上传拿 ossId，再把元数据随消息提交；服务端校验归属后重取内容。
  * 上限由后端决定，这里只做"扩展名/数量"即时反馈，避免上传后才报错。
  */

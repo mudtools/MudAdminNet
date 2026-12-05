@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// AI 配额原子预留测试（docs/ai-assistant-remediation-plan.md E-7，离线）：
+/// AI 配额原子预留测试（docs/需求说明-05-AI.md，离线）：
 /// 预扣未超限放行、超限拒绝且不留计数、归还钳负、Redis 故障降级为 sys_ai_usage 计数。
 /// </summary>
 public sealed class AiQuotaReserverTests

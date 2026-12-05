@@ -12,7 +12,7 @@ public interface IAiKnowledgeRepository
     Task AddAsync(AiKnowledgeEntity entity, CancellationToken ct = default);
     /// <summary>
     /// 更新知识库。<paramref name="requiresReindex"/> 为 true 时把库内全部文档重置为待索引并推进代次：
-    /// 更换 Embedding 模型（既有语义）与修改 F-33 分块数值覆盖都会让已有分段与向量失效，
+    /// 更换 Embedding 模型（既有语义）与修改分块数值覆盖都会让已有分段与向量失效，
     /// 不重建就会出现"新配置只对之后上传的文档生效"的半生效状态。
     /// </summary>
     Task<bool> UpdateAsync(AiKnowledgeEntity entity, bool requiresReindex, DateTime nowUtc,

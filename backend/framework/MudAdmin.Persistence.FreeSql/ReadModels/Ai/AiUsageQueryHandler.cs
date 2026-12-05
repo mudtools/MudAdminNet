@@ -5,7 +5,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 
 /// <summary>
-/// 用量总览读模型（docs/ai-config-remediation-plan.md §5.3 / P3）：
+/// 用量总览读模型（docs/需求说明-05-AI.md）：
 /// 聚合全在数据库侧完成（GroupBy + Count/Sum），不把明细行拉进内存；
 /// 为避免方言差异，<b>不</b>用条件聚合（COUNT(CASE WHEN…)），失败数单独一次分组查询后在内存合并。
 /// <para>

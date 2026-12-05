@@ -13,7 +13,7 @@ namespace MudAdmin.IntegrationTests;
 /// <summary>
 /// 工作流端到端验证（SQLite 临时库 + 本机 Redis + 真实请求管道）：
 /// 覆盖"登录态（Redis 会话）→ 权限码 → 控制器 → Mediator → 引擎 → 仓储 → SQLite"完整链条，
-/// 重点回归工作流链路修复的 6 个关键点（W-01/W-05/W-07/W-09/W-10/W-15）。
+/// 重点回归工作流链路修复的 6 个关键点。
 /// 需要本机 Redis（127.0.0.1:6379，appsettings 默认 password=letmein）：会话/防重/幂等均走真实端口。
 /// 无 Redis 的环境用 <c>--filter "Category!=RequiresRedis"</c> 排除本类。
 /// </summary>
@@ -39,7 +39,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         "workflow:instance:currentList", "workflow:instance:query",
     ];
 
-    // ---------- ① 全链路：提交 → 待办 → 详情（W-01/W-05）→ 我发起的（W-07）→ 审批完成 ----------
+    // ---------- ① 全链路：提交 → 待办 → 详情→ 我发起的→ 审批完成 ----------
 
     [Fact(DisplayName = "E2E-01 请假提交到审批完成：待办按钮默认集、表单路径回退、currentTaskIds、实例结束")]
     public async Task E2E01_LeaveFlow_FullChain()
@@ -145,7 +145,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         Assert.True(messages >= 1, "催办应写入经理的消息盒子");
     }
 
-    // ---------- ③ 权限收敛：全部待办需要独立权限码（W-10） ----------
+    // ---------- ③ 权限收敛：全部待办需要独立权限码 ----------
 
     [Fact(DisplayName = "E2E-03 全部待办/全部已办需 workflow:task:all，个人待办只需 workflow:task:list")]
     public async Task E2E03_AllTask_RequiresDedicatedPermission()
@@ -165,7 +165,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         Assert.Equal(200, Code(allowed));
     }
 
-    // ---------- ④ 事件投递越权收紧（W-15） ----------
+    // ---------- ④ 事件投递越权收紧 ----------
 
     [Fact(DisplayName = "E2E-04 事件投递/定时扫描需要专属权限码，不再对任意登录用户开放")]
     public async Task E2E04_EventEndpoints_RequireDedicatedPermission()
@@ -188,7 +188,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         AssertOk(scanAllowed, "扫描定时事件");
     }
 
-    // ---------- ⑤ 事件等待运维面（W-09） ----------
+    // ---------- ⑤ 事件等待运维面 ----------
 
     [Fact(DisplayName = "E2E-05 事件等待列表/汇总/详情端点可用（运维页数据源）")]
     public async Task E2E05_EventWait_EndpointsAvailable()

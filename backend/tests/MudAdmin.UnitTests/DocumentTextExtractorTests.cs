@@ -16,7 +16,7 @@ using UglyToad.PdfPig.Writer;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 对话附件文本抽取（docs/ai-assistant-remediation-plan.md ADR-05/ADR-14 / C-2）：
+/// 对话附件文本抽取（docs/需求说明-05-AI.md）：
 /// 全部用代码生成最小样例（NPOI / PdfPig），不引入二进制测试资产。
 /// </summary>
 public class DocumentTextExtractorTests

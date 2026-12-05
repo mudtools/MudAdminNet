@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 /// <summary>
-/// 连接器执行器：受控出站 HTTP 调用（ADR-08）。
+/// 连接器执行器：受控出站 HTTP 调用。
 /// 仅 https、域名白名单、固定已验证 IP、禁重定向与 Cookie；Header 在保存期和变量替换后均校验。
 /// 仅网络错误、408、429、5xx 且请求幂等时重试；响应超过 64KB 直接失败，不静默截断。
 /// </summary>

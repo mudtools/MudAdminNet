@@ -21,7 +21,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 权限装配回归（auth-hardening-plan B1/B2 + menu-permission-tri-client-plan M1，Sqlite 临时库 + 真实映射）：
+/// 权限装配回归（docs/需求说明-02-组织机构权限架构.md + docs/需求说明-02-组织机构权限架构.md，Sqlite 临时库 + 真实映射）：
 /// 停用角色/菜单不授权；DataScopeRoleMap 按菜单归属角色子集；停用 superadmin 角色不授超管；
 /// 权限码按会话客户端所属域过滤；客户端未登记/停用不装配。
 /// </summary>

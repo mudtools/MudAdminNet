@@ -10,7 +10,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Platform.Scheduling;
 
 /// <summary>
-/// 触发审计监听器（observability-remediation-plan J4）：misfire 发生时记 Warning 并落一条
+/// 触发审计监听器（docs/需求说明-01-系统基础设施.md）：misfire 发生时记 Warning 并落一条
 /// sys_job_log（status=1，job_message="misfire 补偿"），让错过触发有痕迹。
 /// 执行成功/失败日志由 MudAdminJob 承担，此处不重复记录（misfire 补跑会产生"标记 + 执行结果"两条，语义可区分）。
 /// 监听器随调度器单例存活，经 IServiceScopeFactory 创建 scope 解析 Scoped IFreeSql。

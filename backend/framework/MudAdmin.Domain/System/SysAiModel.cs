@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 模型聚合（sys_ai_model；docs/ai-config-remediation-plan.md §5）：
+/// AI 模型聚合（sys_ai_model；docs/需求说明-05-AI.md）：
 /// 运营层可热更的模型清单，取代原 appsettings 的 Ai:BaseUrl/ApiKey/Model 单模型槽位。
 /// 不变量：model_key 合法且唯一、端点必须是绝对 http(s)、只有启用项可设默认、每类型最多一个默认。
 /// <c>api_key</c> 由 [EncryptField] 列加密（读取解密后才是明文），任何 DTO 都不得回传。

@@ -7,7 +7,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 读写分离路由（docs §3.3 / FreeSql:SlaveEnabled）：
+/// 读写分离路由（docs/需求说明-01-系统基础设施.md / FreeSql:SlaveEnabled）：
 /// 无事务读走从库、事务中回退主库（读己之写）；未启用时从库键复用主库原始实例。
 /// </summary>
 public sealed class ReadOnlyDatabaseTests

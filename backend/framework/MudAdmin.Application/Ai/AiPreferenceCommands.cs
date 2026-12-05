@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Application.Ai;
 
 /// <summary>
-/// 保存当前用户的默认模型（POST /ai/preference；docs/ai-config-remediation-plan.md §5.3 / P3）。
+/// 保存当前用户的默认模型（POST /ai/preference；docs/需求说明-05-AI.md）。
 /// <c>ModelKey</c> 为空表示清除偏好（恢复跟随系统默认）。
 /// 单表单行写入，无跨聚合不变量，故不声明事务（避免为一次 upsert 开启事务）。
 /// </summary>
@@ -41,7 +41,7 @@ public sealed class SetAiUserPreferenceCommandHandler(
 }
 
 /// <summary>
-/// 记录/撤回"上传内容将发送给第三方模型"的显式同意（POST/DELETE /ai/consent；ADR-12）：
+/// 记录/撤回"上传内容将发送给第三方模型"的显式同意（POST/DELETE /ai/consent）：
 /// 同意只存时间戳（一人一行），撤回置空；幂等，重复调用不改变已记录的首次同意时间之外的语义。
 /// </summary>
 public sealed record SetAiAttachmentConsentCommand(bool Consented) : ICommand<bool>;

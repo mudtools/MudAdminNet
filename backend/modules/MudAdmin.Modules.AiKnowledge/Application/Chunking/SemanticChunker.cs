@@ -15,7 +15,7 @@ public sealed record SentenceVector(SentenceSpan Span, ReadOnlyMemory<float> Vec
 /// </para>
 /// <para>
 /// 坐标口径：块正文直接取 <c>sourceText[start..end]</c>（而非拼接句片段），因此句子之间被跳过的
-/// 纯空白片段不会造成 <c>Text</c> 与坐标区间不一致（F-24 不变量 1）。
+/// 纯空白片段不会造成 <c>Text</c> 与坐标区间不一致（不变量 1）。
 /// </para>
 /// </summary>
 public static class SemanticChunker

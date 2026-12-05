@@ -228,7 +228,7 @@ public class SysOssCommandHandlerTests
         }
     }
 
-    /// <summary>流式路径（docs §7.3）：请求流直通存储，不整体缓冲、不关闭调用方流</summary>
+    /// <summary>流式路径（docs/需求说明-01-系统基础设施.md）：请求流直通存储，不整体缓冲、不关闭调用方流</summary>
     [Fact]
     public async Task 流式上传应落库且不关闭调用方流()
     {

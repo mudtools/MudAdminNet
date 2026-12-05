@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 操作日志声明门禁（operlog-remediation-plan A12）：
+/// 操作日志声明门禁（docs/需求说明-01-系统基础设施.md）：
 /// <b>所有</b>写操作 Action（POST/PUT/PATCH/DELETE）都必须动作级声明，且显式给出 BusinessType 与 Action，
 /// 禁止依赖按 HTTP 方法/路由推断的兜底路径。
 /// 不要求控制器带类级 [OperLog]——只标类级而不标动作会让细粒度语义回落到「新增/修改/删除」；

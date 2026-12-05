@@ -25,7 +25,7 @@ using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Tests;
 
 /// <summary>
-/// F-32 离线召回评测基线。
+/// 离线召回评测基线。
 /// <para>
 /// <b>不是门禁</b>：默认跳过（避免脆弱），只有显式设置 <c>MUDADMIN_RECALL_EVAL=1</c> 才运行：
 /// <code>MUDADMIN_RECALL_EVAL=1 dotnet test tests/MudAdmin.Modules.AiKnowledge.Tests --filter RecallEvaluationTests</code>
@@ -34,7 +34,7 @@ namespace MudAdmin.Modules.AiKnowledge.Tests;
 /// <para>
 /// <b>为什么不引 Ragas / LLM judge</b>：成本高且不确定性大，无法作为可重复的回归基线。
 /// 这里用<b>确定性</b>的字符二元组哈希向量代替真实 embedding：同一份语料 + 同一个问题永远得到同一个分数，
-/// 因此指标变化只可能来自检索链路本身的改动（F-21 改写、F-29 扩展、RRF 权重、后处理开关……）。
+/// 因此指标变化只可能来自检索链路本身的改动（查询改写、查询扩展、RRF 权重、后处理开关……）。
 /// 它衡量的是<b>相对</b>收益，不是线上绝对召回率。
 /// </para>
 /// </summary>

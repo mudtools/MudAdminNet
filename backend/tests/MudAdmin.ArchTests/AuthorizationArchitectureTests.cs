@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 授权架构门禁（auth-hardening-plan §3.5）：
+/// 授权架构门禁（docs/需求说明-02-组织机构权限架构.md）：
 /// FallbackPolicy 默认要求认证后，[AllowAnonymous] 与权限特性不得同时出现在同一端点，
 /// 否则权限检查被匿名放行静默绕过。
 /// </summary>

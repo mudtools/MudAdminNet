@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Retrieval;
 
 /// <summary>
-/// 多轮查询改写实现（F-21）：用智能体当前对话模型把追问改写为独立检索查询。
+/// 多轮查询改写实现：用智能体当前对话模型把追问改写为独立检索查询。
 /// <para>
 /// <b>失败语义</b>：超时 / 异常 / 拒答 / 空输出一律降级为原问题（<c>Condensed=false</c>），绝不抛出——
 /// 改写是检索的增强环节，不能击穿整条对话。唯一例外是调用方自身取消（<c>ct</c> 已取消）时随主流程终止。

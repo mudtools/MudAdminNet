@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Models;
 namespace MudAdmin.Api.Contracts.Auth;
 
 /// <summary>
-/// 用户会话管理端口（auth-hardening-plan §3.3）：
+/// 用户会话管理端口（docs/需求说明-02-组织机构权限架构.md）：
 /// 停用/改密/删除即时撤销会话，授权变更即时刷新权限快照。
 /// 命令 Handler 在仓储保存后同步调用（Redis 不参与数据库事务；回滚时撤销已发生属 fail-safe）。
 /// </summary>

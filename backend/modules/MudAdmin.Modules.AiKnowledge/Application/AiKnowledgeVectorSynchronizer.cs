@@ -35,7 +35,7 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             {
                 if (work.RequiresUpsert)
                 {
-                    // F-27：只对远端调用重试（幂等）；本地 CAS 记账命令不重试。
+                    // 只对远端调用重试（幂等）；本地 CAS 记账命令不重试。
                     await ExecuteRemoteWithRetryAsync(work.OutboxId, async token =>
                     {
                         var store = await resolver.ResolveAsync(work.Target, token);
@@ -91,7 +91,7 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             }
             try
             {
-                // F-27：删除同样是幂等远端调用，可安全重放。
+                // 删除同样是幂等远端调用，可安全重放。
                 await ExecuteRemoteWithRetryAsync(work.DeleteId, async token =>
                 {
                     var store = await resolver.ResolveAsync(work.Target, token);
@@ -133,7 +133,7 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
     }
 
     /// <summary>
-    /// F-27：远端向量调用包一层"瞬时错误重试 + 退避"。非瞬时错误（维度不符、集合名非法、连接串缺失）
+    /// 远端向量调用包一层"瞬时错误重试 + 退避"。非瞬时错误（维度不符、集合名非法、连接串缺失）
     /// 立即失败，不消耗重试；调用方自身取消随主流程终止。重试次数只进日志，<b>不</b>累加 outbox 的 <c>Attempts</c>。
     /// </summary>
     private async Task ExecuteRemoteWithRetryAsync(long workId, Func<CancellationToken, Task> operation,

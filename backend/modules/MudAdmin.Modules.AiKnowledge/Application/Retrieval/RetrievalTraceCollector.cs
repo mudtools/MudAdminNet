@@ -3,7 +3,7 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// F-22 召回调试采集器。
+/// 召回调试采集器。
 /// <para>
 /// 只在预览显式要求 <c>IncludeTrace</c> 时由 <c>AiKnowledgeRetriever.PreviewAsync</c> 创建并传入主链路；
 /// 采集器为 <c>null</c> 时检索行为与既有实现完全一致（不产生任何额外对象与日志）。

@@ -13,7 +13,7 @@ using MudAdmin.Infrastructure;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// WP0.2/WP0.3 容器级冒烟：验证 DI 图可完整构建（无生命周期错配/缺失注册），
+/// 容器级冒烟：验证 DI 图可完整构建（无生命周期错配/缺失注册），
 /// 并验证 FreeSql 实体映射（蛇形表名/列名 + 主键约定）在**不连库**的前提下可解析。
 /// 不连接真实 MySQL/Redis —— 只为在 CI 中拦截装配回归。
 /// </summary>
@@ -93,14 +93,14 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiModelProbe>());
         Assert.IsType<McpServerProbe>(
             sp.GetRequiredService<MudAdmin.Application.System.Ports.IMcpServerProbe>());
-        // P3 治理链路：用量归因（sys_ai_usage）与用户默认偏好（sys_ai_user_pref）
+        // 治理链路：用量归因（sys_ai_usage）与用户默认偏好（sys_ai_user_pref）
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiUsageStore>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiUserPreferenceStore>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiRuntimeInfoProvider>());
     }
 
     /// <summary>
-    /// 裁剪演练 DI 形态（module-refactor-plan.md §7.2-5）：核心组合不调用模块装配扩展，
+    /// 裁剪演练 DI 形态（docs/需求说明-01-系统基础设施.md）：核心组合不调用模块装配扩展，
     /// 模块端口不得注册、模块写处理器不得可解析（标准端点服务可解析由上一用例断言）。
     /// 宿主生成器顺带注册的模块 Handler 描述符属预期——其构造依赖缺席的模块端口，运行期不可用；
     /// 模块完整图由 MudAdmin.Modules.Demo.Tests 自包含验证。不编译期引用模块类型，裁剪后本测试无需改动。
@@ -129,7 +129,7 @@ public class DiSmokeTests
         foreach (var handler in moduleCommandHandlers)
         {
             // 仅依赖宿主契约端口（如 IFreeSql + IFormSchemaGenerator）的 Handler 在本组合下可解析，
-            // 属 P8 端口化后的预期；依赖缺席模块端口的 Handler 必须解析失败而非构造残缺实例。
+            // 属端口化后的预期；依赖缺席模块端口的 Handler 必须解析失败而非构造残缺实例。
             var constructor = handler.GetConstructors().Single();
             var hasMissingDependency = constructor.GetParameters()
                 .Any(parameter => scope.ServiceProvider.GetService(parameter.ParameterType) is null);
@@ -180,7 +180,7 @@ public class DiSmokeTests
     }
 
     /// <summary>
-    /// 事务环境 DI 形态（transaction-refactor-plan §3.2/§4.1）：
+    /// 事务环境 DI 形态（docs/需求说明-01-系统基础设施.md）：
     /// keyed 原始单例 + Scoped UnitOfWorkManager + 默认 Scoped IFreeSql 为 uowm.Orm 代理。
     /// </summary>
     [Fact]

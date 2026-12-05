@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
-/// 块坐标契约自检（F-24）：对策略产出的块逐条校验不变量，违反即抛领域异常。
+/// 块坐标契约自检：对策略产出的块逐条校验不变量，违反即抛领域异常。
 /// <para>
 /// 由 <see cref="KnowledgeChunker"/> 在 <c>Ai:Rag:ChunkCoordinateStrict=true</c> 时对每次索引执行，
 /// 比"启动期抽样"更强（覆盖每一份文档、每一种策略），且不需要额外的宿主接线。

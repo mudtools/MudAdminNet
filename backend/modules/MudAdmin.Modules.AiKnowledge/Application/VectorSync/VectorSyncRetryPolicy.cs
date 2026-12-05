@@ -5,7 +5,7 @@ using Npgsql;
 namespace MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 
 /// <summary>
-/// F-27 向量写入重试退避：<b>只对瞬时错误重试</b>，配置 / 契约类错误立即失败（不消耗重试次数）。
+/// 向量写入重试退避：<b>只对瞬时错误重试</b>，配置 / 契约类错误立即失败（不消耗重试次数）。
 /// <para>
 /// 不引入 Polly——判定与退避都收敛在本文件，模块保持零新增依赖。幂等性由存储实现保证
 /// （PgVector 用 <c>ON CONFLICT DO UPDATE</c>、Qdrant 用稳定 UUID upsert），因此重放安全。

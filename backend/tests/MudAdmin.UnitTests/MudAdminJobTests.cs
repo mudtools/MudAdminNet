@@ -18,7 +18,7 @@ using MudAdmin.Platform.Scheduling.Semantics;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 调度执行器基类测试（observability-remediation-plan J1/J2，Sqlite 临时库）：
+/// 调度执行器基类测试（docs/需求说明-01-系统基础设施.md J1/J2，Sqlite 临时库）：
 /// 成功/失败/取消的日志级别与异常传播（重试耗尽不再静默成功）、重试参数从 JobDataMap 读取、
 /// 执行终态三路落 sys_job_log（含异常栈）、落库失败不影响任务结果。
 /// </summary>

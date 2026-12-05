@@ -1,4 +1,4 @@
-// Aspire 开发态编排（docs §7.2）：依赖组件 + 服务宿主一键拉起。
+// Aspire 开发态编排（docs/需求说明-01-系统基础设施.md）：依赖组件 + 服务宿主一键拉起。
 // 生产环境不依赖 AppHost，改用容器编排（K8s/Compose）。
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -37,7 +37,7 @@ var api = builder.AddProject<Projects.MudAdmin_Api>("api")
     .WithReference(mysql)
     .WithReference(redis)
     .WithReference(rabbitmq)
-    // 就绪探针（M4）：DB/Redis 真正可用才算就绪，WaitFor 语义随之升级
+    // 就绪探针：DB/Redis 真正可用才算就绪，WaitFor 语义随之升级
     .WithHttpHealthCheck("/health/ready")
     .WaitFor(mysql)
     .WaitFor(redis);

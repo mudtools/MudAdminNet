@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 智能体适用端（docs/ai-dialog-multiclient-enhancement-plan.md D2）：
+/// 智能体适用端（docs/需求说明-05-AI.md）：
 /// 规范化保证"同集合只有一种落库形态"；空值回落 admin 而不是"全部可见"，
 /// 避免新建智能体在治理侧配置完成前意外暴露给业务端。
 /// </summary>

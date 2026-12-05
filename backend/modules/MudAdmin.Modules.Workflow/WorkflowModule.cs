@@ -24,7 +24,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Modules.Workflow;
 
 /// <summary>
-/// 工作流模块装配入口（模块范式见 docs/module-refactor-plan.md §5）：
+/// 工作流模块装配入口（模块范式见 docs/需求说明-01-系统基础设施.md）：
 /// 宿主接线三步——moduleAssemblies 清单加入 <see cref="Assembly"/>（实体映射/调度/ApplicationPart 共用）、
 /// 调用 <see cref="AddMudAdminWorkflowModule"/> 注册模块私有服务、Api 另加 AddApplicationPart。
 /// 实体映射经 <see cref="WorkflowEntityMappings"/>（IEntityMappingContributor）由清单扫描自动生效；

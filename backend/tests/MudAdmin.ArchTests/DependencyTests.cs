@@ -10,7 +10,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 依赖门禁（方案 B，docs/layering-refactor-plan.md §6 + module-refactor-plan.md §7）：
+/// 依赖门禁（方案 B，docs/需求说明-01-系统基础设施.md + docs/需求说明-01-系统基础设施.md）：
 /// LayeringTests 只守 MudAdmin.* 命名空间方向，本类补充"第三方程序集 + 实现归属"约束，
 /// 防止 ORM/Redis/Web 类型重新渗入内层，以及读侧实现回流到应用层，并强制模块边界。
 /// </summary>
@@ -27,7 +27,7 @@ public class DependencyTests
     private static readonly Assembly JobWorker = Assembly.Load("MudAdmin.JobWorker");
 
     /// <summary>
-    /// 模块程序集运行时发现（而非编译期引用）：裁剪契约（module-refactor-plan.md §1.2）要求
+    /// 模块程序集运行时发现（而非编译期引用）：裁剪契约（docs/需求说明-01-系统基础设施.md）要求
     /// 删除宿主模块引用后解决方案与门禁仍编译全绿，故门禁不得硬依赖任何模块；
     /// 模块被裁剪且产物清除后，发现集为空，模块门禁自动退化为仅守核心。
     /// </summary>

@@ -42,7 +42,7 @@ public sealed partial class AiKnowledgeRetriever(
         CancellationToken ct = default)
     {
         var startedAt = Stopwatch.GetTimestamp();
-        // F-22：只有显式要调试信息时才创建采集器，IncludeTrace=false 的响应体与基线逐位一致。
+        // 只有显式要调试信息时才创建采集器，IncludeTrace=false 的响应体与基线逐位一致。
         var trace = request.IncludeTrace ? new RetrievalTraceCollector() : null;
         var result = await RetrieveWithTraceAsync(new AiKnowledgeRetrievalRequest(
             0,
@@ -76,7 +76,7 @@ public sealed partial class AiKnowledgeRetriever(
         CancellationToken ct = default)
         => RetrieveWithTraceAsync(request, null, ct);
 
-    /// <summary>F-22：带链路调试采集的检索入口，仅供预览使用；<paramref name="trace"/> 为 null 时与对外入口等价。</summary>
+    /// 带链路调试采集的检索入口，仅供预览使用；<paramref name="trace"/> 为 null 时与对外入口等价。</summary>
     internal async Task<AiKnowledgeRetrievalResult> RetrieveWithTraceAsync(AiKnowledgeRetrievalRequest request,
         RetrievalTraceCollector? trace, CancellationToken ct)
     {
@@ -91,7 +91,7 @@ public sealed partial class AiKnowledgeRetriever(
         }
     }
 
-    /// <summary>检索主链路；外层只负责总耗时埋点（F-23）。</summary>
+    /// <summary>检索主链路；外层只负责总耗时埋点。</summary>
     private async Task<AiKnowledgeRetrievalResult> RetrieveCoreAsync(AiKnowledgeRetrievalRequest request,
         RetrievalTraceCollector? trace, CancellationToken ct)
     {
@@ -127,7 +127,7 @@ public sealed partial class AiKnowledgeRetriever(
         }
         var rankings = new List<IReadOnlyList<AiVectorMatch>>();
         var queryVectors = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
-        // F-29：原问题 + 扩展变体；关键词通道只跑原问题（避免组合爆炸）。
+        // 原问题 + 扩展变体；关键词通道只跑原问题（避免组合爆炸）。
         var queries = BuildQueries(request);
         var models = await modelCatalog.ListAsync(targets.Select(a => a.Target.EmbeddingModelKey).Distinct().ToArray(),
             timeout.Token);
@@ -166,7 +166,7 @@ public sealed partial class AiKnowledgeRetriever(
                         rankings.Add(kept);
                         channelHits += kept.Length;
                     }
-                    // F-22：一个向量存储一条通道；多查询变体的命中数合并计入（同通道内不做区分）。
+                    // 一个向量存储一条通道；多查询变体的命中数合并计入（同通道内不做区分）。
                     trace?.AddChannel(
                         $"{RetrievalTraceCollector.VectorChannelPrefix}:{modelGroup.Key}:{first.Target.Collection}",
                         channelHits);
@@ -269,7 +269,7 @@ public sealed partial class AiKnowledgeRetriever(
             citations.Add(new AiChatCitation(row.KnowledgeId, row.KnowledgeName, row.DocumentId,
                 row.FileName, row.ChunkId, row.ChunkNo, snippet, score));
         }
-        // F-22：上下文装配阶段的候选流失（字符预算裁剪 + 同父块只喂一次）同样要能被排障看到。
+        // 上下文装配阶段的候选流失（字符预算裁剪 + 同父块只喂一次）同样要能被排障看到。
         trace?.AddStage("context", ordered.Count, citations.Count,
             citations.Count < ordered.Count ? "字符预算裁剪或同父块去重" : null);
         if (citations.Count > 0)
@@ -283,7 +283,7 @@ public sealed partial class AiKnowledgeRetriever(
     }
 
     /// <summary>
-    /// F-29：本次检索实际要向量化的查询集合 = 原问题 + 调用方给定的扩展变体（去重、去空白、保持顺序）。
+    /// 本次检索实际要向量化的查询集合 = 原问题 + 调用方给定的扩展变体（去重、去空白、保持顺序）。
     /// 变体由对话侧生成后经 <c>AiKnowledgeRetrievalRequest.AlternativeQueries</c> 传入——
     /// 知识模块不能依赖 Application 层的 <c>IQueryExpander</c>，因此只消费字符串，不负责生成。
     /// </summary>

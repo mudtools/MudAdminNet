@@ -5,7 +5,7 @@ using MudAdmin.Platform.Serialization.Translation.Providers;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 字典翻译批量实现（docs/translation-remediation-plan.md §5.1）：
+/// 字典翻译批量实现（docs/需求说明-01-系统基础设施.md）：
 /// 一次取整份字典后纯内存映射，多值语义与 GetDictLabelAsync 对齐，重复值不抛异常。
 /// </summary>
 public class TranslationDictBatchTests

@@ -3,7 +3,7 @@ using System.Reflection;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 工作流模块内部结构门禁（docs/workflow-module-remediation-plan.md §4.6）：
+/// 工作流模块内部结构门禁（docs/需求说明-03-工作流.md）：
 /// ① 文件规模棘轮——单文件行数上限 + 存量超限白名单只减不增；
 /// ② 表单用例不得注入流程引擎具体类型——跨子域只允许经 <c>IWorkflowInstanceFacade</c>。
 /// 门禁只读源码与反射，不依赖数据库；模块被裁剪时自动退化为空集合。

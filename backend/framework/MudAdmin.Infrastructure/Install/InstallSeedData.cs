@@ -135,7 +135,7 @@ internal static class InstallSeedData
 
     /// <summary>AI 模型配置</summary>
     private const long AiModelMenu = 1761400000000000134L;
-    /// <summary>AI 工具授权（ADR-13：独立授权表不与菜单权限混用）</summary>
+    /// <summary>AI 工具授权（独立授权表不与菜单权限混用）</summary>
     private const long AiToolMenu = 1761400000000000137L;
     /// <summary>AI 提示词资产</summary>
     private const long AiPromptMenu = 1761400000000000138L;
@@ -490,7 +490,7 @@ internal static class InstallSeedData
         // 用户批量导入的实际读取点（SysUserImport），缺省会静默回退到 123456
         new(1761700000000000006L, "用户管理-账号初始密码", "sys.user.initPassword", "123456",
             Remark: "新增用户/导入用户未填写密码时使用"),
-        // 密码错误计数与账号锁定（W6/B8，对齐源端 SysPasswordService；PasswordAuthStrategy 读取）
+        // 密码错误计数与账号锁定（对齐源端 SysPasswordService；PasswordAuthStrategy 读取）
         new(1761700000000000007L, "账号自助-密码最大错误次数", "sys.account.maxRetryCount", "5",
             Remark: "连续密码错误达到该次数后锁定账号"),
         new(1761700000000000008L, "账号自助-账号锁定时长", "sys.account.lockTime", "10",

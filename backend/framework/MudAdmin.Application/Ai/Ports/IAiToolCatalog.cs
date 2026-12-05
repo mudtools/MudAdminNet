@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// AI 工具元数据（docs/ai-assistant-remediation-plan.md ADR-13）：
+/// AI 工具元数据（docs/需求说明-05-AI.md）：
 /// <see cref="ToolKey"/> 是跨来源的稳定授权键；<see cref="RequiresGrant"/>=true 表示业务或 MCP 工具，
 /// 默认不授权、超管始终可见；false 表示内置无害工具，对所有登录用户可见。
 /// </summary>

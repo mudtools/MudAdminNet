@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 密码错误计数与账号锁定策略（W6/B8，对齐源端 SysPasswordService）：
+/// 密码错误计数与账号锁定策略（对齐源端 SysPasswordService）：
 /// - 登录前检查锁定键（pwd_err_lock:{userName}），存在即拒绝；
 /// - 密码校验失败递增计数键（pwd_err_cnt:{userName}），达到阈值写锁定键（TTL = lockTime 分钟）并清计数键；
 /// - 参数（最大错误次数/锁定时长）由调用方从 sys_config 读取后传入，本类保持纯逻辑可测。

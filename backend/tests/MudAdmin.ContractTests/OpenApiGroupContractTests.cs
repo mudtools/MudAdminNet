@@ -5,7 +5,7 @@ using MudAdmin.Api.OpenApi;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// OpenAPI 分组契约（docs §6.1 的 5 个 GroupedOpenApi）：
+/// OpenAPI 分组契约（docs/需求说明-01-系统基础设施.md 的 5 个 GroupedOpenApi）：
 /// 分组文档必须存在、只包含本分组前缀的路径、彼此不重叠，且并集等于全量 v1 文档——
 /// 后者保证新增控制器时不会"掉出"任何分组（漏分组等于前端/网关抓不到该模块）。
 /// </summary>

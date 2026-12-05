@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// 可观测装配（docs §7.1/§7.2）：启用时注册 TracerProvider/MeterProvider（含 ASP.NET Core/HTTP/Runtime 埋点），
+/// 可观测装配（docs/需求说明-01-系统基础设施.md）：启用时注册 TracerProvider/MeterProvider（含 ASP.NET Core/HTTP/Runtime 埋点），
 /// 关闭时完全不注册，避免在无采集需求的部署里引入后台开销。
 /// </summary>
 public sealed class ObservabilityTests
@@ -105,7 +105,7 @@ public sealed class ObservabilityTests
         Assert.True(tracked!.Enabled);
     }
 
-    #region OTLP 端点优先级（observability-remediation-plan M2）
+    #region OTLP 端点优先级（docs/需求说明-01-系统基础设施.md）
 
     [Fact]
     public void 显式配置端点应优先于环境变量()

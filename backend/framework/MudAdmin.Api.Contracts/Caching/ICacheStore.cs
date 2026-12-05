@@ -3,7 +3,7 @@ namespace MudAdmin.Api.Contracts.Caching;
 /// <summary>
 /// 缓存端口（对应源 RedisUtils 的通用读写语义）。
 /// 实现位于 Infrastructure.Caching；契约层不暴露任何 Redis 客户端类型，序列化策略由实现统一负责
-/// （双跑期 LoginUser 的编码一致性依赖该约定，见 docs §5.1/0.4）。
+/// （双跑期 LoginUser 的编码一致性依赖该约定，见 docs/需求说明-01-系统基础设施.md）。
 /// </summary>
 public interface ICacheStore
 {

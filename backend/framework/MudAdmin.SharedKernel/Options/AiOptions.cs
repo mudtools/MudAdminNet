@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// AI 配置（<b>仅部署层</b>，docs/ai-maf-integration.md §4）：
+/// AI 配置（<b>仅部署层</b>，docs/需求说明-05-AI.md）：
 /// 模型与 MCP 服务清单分别保存在 <c>sys_ai_model</c>、<c>sys_ai_mcp_server</c> 表中由管理端维护，
 /// 编排（提示词/工具/采样参数）来自智能体发布快照；本类只保留"改文件 + 重启"才该变的部署层开关与护栏。
 /// </summary>
@@ -104,12 +104,12 @@ public sealed class AiRagOptions
     public bool SemanticCrossSectionBreak { get; set; } = true;
 
     /// <summary>
-    /// 块坐标契约自检开关：开启时每次分块后逐块校验坐标不变量（F-24），违反即索引失败；
+    /// 块坐标契约自检开关：开启时每次分块后逐块校验坐标不变量，违反即索引失败；
     /// 关闭仅用于排障。
     /// </summary>
     public bool ChunkCoordinateStrict { get; set; } = true;
 
-    /// <summary>多轮查询改写（F-21）总开关：关闭后检索直接使用用户原文。</summary>
+    /// <summary>多轮查询改写总开关：关闭后检索直接使用用户原文。</summary>
     public bool QueryCondenseEnabled { get; set; } = true;
 
     /// <summary>参与改写的最近历史轮数（1~10）。</summary>
@@ -121,7 +121,7 @@ public sealed class AiRagOptions
     /// <summary>改写调用的独立超时（秒）；超时降级为原问题。</summary>
     public int QueryCondenseTimeoutSeconds { get; set; } = 3;
 
-    /// <summary>Multi-Query 查询扩展（F-29）总开关；默认关闭（成本放大，需评测证明收益）。</summary>
+    /// <summary>Multi-Query 查询扩展总开关；默认关闭（成本放大，需评测证明收益）。</summary>
     public bool QueryExpandEnabled { get; set; }
 
     /// <summary>查询扩展最多产出的变体数（不含原查询）。</summary>
@@ -130,13 +130,13 @@ public sealed class AiRagOptions
     /// <summary>查询扩展调用的独立超时（秒）；超时降级为单查询。</summary>
     public int QueryExpandTimeoutSeconds { get; set; } = 3;
 
-    /// <summary>Embedding 结果缓存（F-28）总开关；Redis 不可用时自动降级为不缓存。</summary>
+    /// <summary>Embedding 结果缓存总开关；Redis 不可用时自动降级为不缓存。</summary>
     public bool EmbeddingCacheEnabled { get; set; } = true;
 
     /// <summary>Embedding 缓存 TTL（秒）。</summary>
     public int EmbeddingCacheTtlSeconds { get; set; } = 3600;
 
-    /// <summary>向量写入瞬时错误的最大尝试次数（F-27；0 表示不重试）。</summary>
+    /// <summary>向量写入瞬时错误的最大尝试次数（0 表示不重试）。</summary>
     public int VectorSyncMaxRetries { get; set; } = 3;
 
     /// <summary>向量写入重试的基础退避（毫秒）；按 1/4/16 倍递增并带抖动。</summary>
@@ -267,7 +267,7 @@ public sealed class AiVectorStoreOptions
 }
 
 /// <summary>
-/// 对话附件护栏（docs/ai-assistant-remediation-plan.md ADR-08）：
+/// 对话附件护栏（docs/需求说明-05-AI.md）：
 /// 附件字节不进会话库，只在装配本轮消息时按 ossId 读取；文本抽取有页数/字符上限。
 /// </summary>
 public sealed class AiAttachmentOptions

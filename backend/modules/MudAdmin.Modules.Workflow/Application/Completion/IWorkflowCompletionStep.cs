@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.Workflow.Application.Completion;
 
 /// <summary>
-/// 办理链步骤（docs §5.6：LiteFlow 16 组件 → 显式责任链的第一步落地）。
+/// 办理链步骤（docs/需求说明-01-系统基础设施.md：LiteFlow 16 组件 → 显式责任链的第一步落地）。
 /// 约定：步骤只做「读 + 校验 + 填充上下文」，持久化仍由引擎统一在事务内完成，
 /// 保证链路可重排/可裁剪而不破坏事务边界；<see cref="Order"/> 决定执行顺序。
 /// </summary>

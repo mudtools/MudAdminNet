@@ -18,7 +18,7 @@ public enum RateLimitPartition
 
 /// <summary>
 /// 接口限流标记（对应源 @RateLimiter(time, count, limitType, message)）。
-/// 由 <c>RateLimitMiddleware</c> 在授权之后、端点执行之前统一拦截（docs §3.4 第 13 级），
+/// 由 <c>RateLimitMiddleware</c> 在授权之后、端点执行之前统一拦截（docs/需求说明-01-系统基础设施.md 第 13 级），
 /// 拒绝时返回 HTTP 200 + 业务错误体（与源端 ServiceException 一致）。
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = true)]

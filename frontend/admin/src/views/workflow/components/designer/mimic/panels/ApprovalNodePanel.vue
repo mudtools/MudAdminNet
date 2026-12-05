@@ -557,7 +557,7 @@ function handleTimeoutBlur() {
   });
 }
 
-/** 节点事件只读提示（W-04 / ADR-12）：保存不丢配置 */
+/** 节点事件只读提示：保存不丢配置 */
 const nodeEventLabel = computed(() => formatNodeEventLabel(step.value?.event));
 
 let initialized = false;

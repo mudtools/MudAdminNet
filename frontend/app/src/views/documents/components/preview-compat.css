@@ -1,8 +1,8 @@
 /*
- * `@mud/documents` 预览组件的 APP 侧样式兼容层（缺陷 A-04）。
+ * `@mud/documents` 预览组件的 APP 侧样式兼容层。
  *
  * 预览渲染器（DocumentPreviewContent 与 renderers/*）来自共享包，模板上写的是
- * Tailwind 原子类；APP 端按方案 D3 不引入 Tailwind，这些类名在 APP 内没有任何规则，
+ * Tailwind 原子类；APP 端不引入 Tailwind，这些类名在 APP 内没有任何规则，
  * 于是 PDF/DOCX/Excel 高度塌陷、文本预览没有滚动与边框、PPTX 遮罩不覆盖。
  *
  * 这里按类名 1:1 补齐等价 CSS，并整体收在 `.mud-doc-preview` 作用域下：

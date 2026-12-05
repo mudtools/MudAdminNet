@@ -129,7 +129,7 @@ function chunkIds(ids: string[]) {
   return chunks;
 }
 
-/** 自己发的事件不让自己的列表重拉，否则已读又会触发一次整页请求（B-11） */
+/** 自己发的事件不让自己的列表重拉，否则已读又会触发一次整页请求 */
 function notifyMessagesChanged() {
   selfEmit = true;
   try {
@@ -193,7 +193,7 @@ async function load(reset = false) {
   }
 }
 
-/** 单条已读：本地乐观更新，失败回滚并提示；不再为了刷新未读数重拉整页列表（B-11） */
+/** 单条已读：本地乐观更新，失败回滚并提示；不再为了刷新未读数重拉整页列表 */
 async function markRead(message: MobileMessage) {
   const id = message.messageId;
   if (message.isRead || marking.has(id)) return;

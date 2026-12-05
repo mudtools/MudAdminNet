@@ -17,7 +17,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
-// 单据读侧（flow_form_data 投影）：状态/当前节点由 flow_instance 派生，不落冗余状态列（C-06）。
+// 单据读侧（flow_form_data 投影）：状态/当前节点由 flow_instance 派生，不落冗余状态列。
 
 /// <summary>单据筛选条件（分页与导出共用；状态经实例 EXISTS 子查询，避免拉回全量实例）</summary>
 internal static class FlowFormDataFilters

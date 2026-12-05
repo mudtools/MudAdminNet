@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// AI 工具治理测试（docs/ai-assistant-remediation-plan.md ADR-13 / E-2）：
+/// AI 工具治理测试（docs/需求说明-05-AI.md）：
 /// 默认拒绝、角色白名单命中、超管旁路、内置工具豁免、MCP 按服务授权隔离，以及覆盖式保存命令的校验。
 /// 全部离线：工具函数用桩 AIFunction，授权读取用内存实现。
 /// </summary>

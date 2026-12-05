@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 短信聚合层测试（docs §5.9：sms4j → 自研 ISmsSender 聚合 + 厂商实现）：
+/// 短信聚合层测试（docs/需求说明-01-系统基础设施.md：sms4j → 自研 ISmsSender 聚合 + 厂商实现）：
 /// 签名器确定性、RFC3986 编码、router 的 logging/aliyun 分支与失败传播。
 /// </summary>
 public class SmsTests

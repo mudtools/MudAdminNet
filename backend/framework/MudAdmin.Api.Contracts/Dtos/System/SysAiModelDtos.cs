@@ -147,7 +147,7 @@ public class SysAiModelBo
     public string? IsDefault { get; set; }
 
     /// <summary>
-    /// 降级模型标识（P3）：主模型在"首字节前"失败时单层降级到该模型；
+    /// 降级模型标识：主模型在"首字节前"失败时单层降级到该模型；
     /// 修改时 null = 不变，空串 = 清除。目标必须存在、启用且与当前模型同类型。
     /// </summary>
     public string? FallbackModelKey { get; set; }

@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// Multi-Query 查询扩展（F-29）：一次 LLM 调用产出若干同义/不同视角的检索查询，
+/// Multi-Query 查询扩展：一次 LLM 调用产出若干同义/不同视角的检索查询，
 /// 由检索器对每个变体各跑一次向量召回后一并进入既有 RRF 融合。
 /// <para>
 /// 位置说明同 <see cref="IQueryCondenser"/>：请求必须携带智能体当前对话模型，

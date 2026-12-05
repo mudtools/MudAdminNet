@@ -1,6 +1,6 @@
 import { SseStreamError } from '../sse/index.js';
 
-/** SSE `error` 帧载荷（ADR-03：前端只按 code 分流，不解析文案） */
+/** SSE `error` 帧载荷（前端只按 code 分流，不解析文案） */
 export interface ChatErrorPayload {
   code?: string;
   message?: string;

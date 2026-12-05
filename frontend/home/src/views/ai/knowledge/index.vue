@@ -11,7 +11,7 @@ import { aiKnowledgeContentPath, createAiKnowledgeApi } from '@mud/core/ai';
 import { Page } from '@mud/ui/business';
 
 /**
- * 业务端「AI 知识库」只读浏览（docs/ai-knowledge-remediation-and-completion-plan.md §6.2）。
+ * 业务端「AI 知识库」只读浏览（docs/需求说明-06-AI知识库.md）。
  * 目录/详情走 `ai:knowledge:apply` + QueryBit；原文下载额外要求 `ai:knowledge:read` + ReadBit。
  *
  * 与 AI 对话的连通：

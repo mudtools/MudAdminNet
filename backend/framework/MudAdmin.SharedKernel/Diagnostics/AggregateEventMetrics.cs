@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 namespace MudAdmin.SharedKernel.Diagnostics;
 
 /// <summary>
-/// 聚合事件链路指标（aggregate-event-registry-plan §7）：Meter 名与指标名保持稳定，
+/// 聚合事件链路指标（docs/需求说明-01-系统基础设施.md）：Meter 名与指标名保持稳定，
 /// 便于监控侧观察"有写入但零登记""发件箱积压/派发失败""回滚丢弃"等异常模式。
 /// 计数为进程级累计值，由 OpenTelemetry/监控采集端按间隔拉取。
 /// </summary>

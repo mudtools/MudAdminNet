@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// SSE <c>error</c> 帧的业务错误码（docs/ai-assistant-remediation-plan.md ADR-03）：
+/// SSE <c>error</c> 帧的业务错误码（docs/需求说明-05-AI.md）：
 /// 前端只按该码分流，禁止解析文案。新增取值必须同步前端分流表与契约用例。
 /// </summary>
 public static class AiChatErrorCodes
@@ -32,7 +32,7 @@ public static class AiChatErrorCodes
 
 /// <summary>
 /// 带业务错误码的 AI 异常：SSE 路径据此输出 <c>{ code, message }</c>，
-/// 避免控制器用文案关键字猜测错误类别（评审 R-4）。
+/// 避免控制器用文案关键字猜测错误类别。
 /// </summary>
 public sealed class AiChatException(string errorCode, string message) : ServiceException(message)
 {
@@ -63,7 +63,7 @@ public static class AiAttachmentKind
 }
 
 /// <summary>
-/// 附件引用（docs/ai-assistant-remediation-plan.md ADR-08）：
+/// 附件引用（docs/需求说明-05-AI.md）：
 /// 客户端只传 <paramref name="OssId"/> 与展示元数据；服务端校验上传者归属后再读取内容，
 /// 防止通过伪造 ossId 读取他人文件。
 /// </summary>
@@ -162,7 +162,7 @@ public static class AiCitationJson
 /// <summary>
 /// 聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）。
 /// <para>
-/// 降级可见性（P3）：<paramref name="ModelKey"/> 为实际服务的模型标识，
+/// 降级可见性：<paramref name="ModelKey"/> 为实际服务的模型标识，
 /// <paramref name="DegradedFrom"/> 非空表示"主模型在首字节前失败、已单层降级"，
 /// 前端据此提示"已降级至 X"，绝不静默换模型。
 /// </para>
@@ -326,7 +326,7 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("agentVersionId")] long? AgentVersionId = null);
 
 /// <summary>
-/// 流式聊天端口（docs §3.2：SSE/AI 流式响应用 IAsyncEnumerable）：
+/// 流式聊天端口（docs/需求说明-01-系统基础设施.md：SSE/AI 流式响应用 IAsyncEnumerable）：
 /// 与 <see cref="IAiChatClient"/> 同一 Agent/会话实现，区别在于增量下发。
 /// </summary>
 public interface IAiChatStreamClient

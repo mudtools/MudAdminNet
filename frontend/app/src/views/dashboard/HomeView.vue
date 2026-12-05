@@ -187,8 +187,8 @@ async function requestStat(key: StatKey): Promise<number> {
 }
 
 /**
- * 单格数字：失败时置 null 显示「—」，绝不静默降级成 0（B-04）。
- * 值一律来自服务端整体重算，不做本地累加，因此天然幂等（B-03）。
+ * 单格数字：失败时置 null 显示「—」，绝不静默降级成 0。
+ * 值一律来自服务端整体重算，不做本地累加，因此天然幂等。
  */
 async function fetchStat(key: StatKey) {
   const state = stats[key];

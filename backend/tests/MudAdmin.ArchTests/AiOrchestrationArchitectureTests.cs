@@ -1,7 +1,7 @@
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 智能体编排门禁（docs/ai-capability-completion-plan.md M2-E）：编排来源唯一——发布快照 + 知识/MCP 归一关系表。
+/// 智能体编排门禁（docs/需求说明-05-AI.md）：编排来源唯一——发布快照 + 知识/MCP 归一关系表。
 /// 旧部署级编排开关（多智能体、专家路由）与未实现字段（Web Search、Rerank）已整体删除，
 /// 由本守卫阻止其回流成第二套运行时分支或仅存于配置的空转能力。
 /// </summary>

@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-// 单据读侧：列表/详情/统计；写入面在发起与办理命令内闭环（R2-02），不属于查询职责。
+// 单据读侧：列表/详情/统计；写入面在发起与办理命令内闭环，不属于查询职责。
 
 /// <summary>单据分页（GET /workflow/form/{id}/data/list；表单 + 数据权限 + 状态派生筛选）</summary>
 public sealed record GetFlowFormDataPageQuery(long FormId, PageQuery Page, FlowFormDataQueryBo Query)

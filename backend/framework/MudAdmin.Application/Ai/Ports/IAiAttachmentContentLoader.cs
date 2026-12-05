@@ -15,7 +15,7 @@ public sealed record AiResolvedAttachment(
     bool Truncated = false);
 
 /// <summary>
-/// 附件内容装载端口（ADR-08）：按 ossId 读取原始文件、校验上传者归属，
+/// 附件内容装载端口：按 ossId 读取原始文件、校验上传者归属，
 /// 图片保留字节、文档抽取为文本。任何越权/缺失/超限都以可分流错误抛出，不静默跳过。
 /// </summary>
 public interface IAiAttachmentContentLoader
