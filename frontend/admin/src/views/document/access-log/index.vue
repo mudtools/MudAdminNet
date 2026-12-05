@@ -14,6 +14,7 @@ import { useAccess } from '@/components/access';
 import { downloadFileFromBlob } from '@/utils/download';
 import { errorMessage } from '@/views/document/shared';
 import { DownloadOutlined, ReloadOutlined } from '@antdv-next/icons';
+import { DataTable } from '@mud/ui/business';
 import {
   Alert,
   Button,
@@ -23,7 +24,6 @@ import {
   message,
   Select,
   Space,
-  Table,
   Tag,
 } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -134,8 +134,8 @@ onMounted(load);
 </script>
 
 <template>
-  <Page content-class="p-4 lg:p-6">
-    <div class="flex flex-col gap-4">
+  <Page :auto-content-height="true">
+    <div class="flex h-full flex-col gap-3">
       <div class="flex flex-wrap items-end gap-2">
         <div>
           <div class="mb-1 text-xs text-gray-500">文档 ID</div>
@@ -189,70 +189,74 @@ onMounted(load);
 
       <Alert v-if="error" :message="error" type="error" show-icon />
       <Empty v-if="!canView" description="无权查看文档访问日志" />
-      <Table
+      <div
         v-else
-        :columns="columns"
-        :data-source="rows"
-        :loading="loading"
-        :pagination="{
-          current: pageNum,
-          pageSize,
-          showSizeChanger: true,
-          showTotal: (value: number) => `共 ${value} 条`,
-          total,
-        }"
-        :row-key="(record: DocumentAccessLogItem) => record.id"
-        size="middle"
-        @change="
-          (pagination) => {
-            pageNum = pagination.current ?? 1;
-            pageSize = pagination.pageSize ?? 20;
-            load();
-          }
-        "
+        class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg p-3"
       >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'createTime'">
-            {{
-              dayjs((record as DocumentAccessLogItem).createTime).format(
-                'YYYY-MM-DD HH:mm:ss',
-              )
-            }}
-          </template>
-          <template v-else-if="column.key === 'documentName'">
-            <div
-              class="truncate"
-              :title="(record as DocumentAccessLogItem).documentName"
-            >
-              {{ (record as DocumentAccessLogItem).documentName }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'action'">
-            <Tag>
+        <DataTable
+          :columns="columns"
+          :data-source="rows"
+          :loading="loading"
+          :pagination="{
+            current: pageNum,
+            pageSize,
+            showSizeChanger: true,
+            showTotal: (value: number) => `共 ${value} 条`,
+            total,
+          }"
+          :row-key="(record: DocumentAccessLogItem) => record.id"
+          :scroll="{ x: 'max-content' }"
+          @change="
+            (pagination) => {
+              pageNum = pagination.current ?? 1;
+              pageSize = pagination.pageSize ?? 20;
+              load();
+            }
+          "
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'createTime'">
               {{
-                actionOptions.find(
-                  (item) =>
-                    item.value === (record as DocumentAccessLogItem).action,
-                )?.label ?? (record as DocumentAccessLogItem).action
+                dayjs((record as DocumentAccessLogItem).createTime).format(
+                  'YYYY-MM-DD HH:mm:ss',
+                )
               }}
-            </Tag>
+            </template>
+            <template v-else-if="column.key === 'documentName'">
+              <div
+                class="truncate"
+                :title="(record as DocumentAccessLogItem).documentName"
+              >
+                {{ (record as DocumentAccessLogItem).documentName }}
+              </div>
+            </template>
+            <template v-else-if="column.key === 'action'">
+              <Tag>
+                {{
+                  actionOptions.find(
+                    (item) =>
+                      item.value === (record as DocumentAccessLogItem).action,
+                  )?.label ?? (record as DocumentAccessLogItem).action
+                }}
+              </Tag>
+            </template>
+            <template v-else-if="column.key === 'userName'">
+              {{
+                (record as DocumentAccessLogItem).userName ||
+                `#${(record as DocumentAccessLogItem).userId ?? '-'}`
+              }}
+            </template>
+            <template v-else-if="column.key === 'userAgent'">
+              <div
+                class="max-w-[320px] truncate text-xs text-gray-500"
+                :title="(record as DocumentAccessLogItem).userAgent ?? ''"
+              >
+                {{ (record as DocumentAccessLogItem).userAgent || '-' }}
+              </div>
+            </template>
           </template>
-          <template v-else-if="column.key === 'userName'">
-            {{
-              (record as DocumentAccessLogItem).userName ||
-              `#${(record as DocumentAccessLogItem).userId ?? '-'}`
-            }}
-          </template>
-          <template v-else-if="column.key === 'userAgent'">
-            <div
-              class="max-w-[320px] truncate text-xs text-gray-500"
-              :title="(record as DocumentAccessLogItem).userAgent ?? ''"
-            >
-              {{ (record as DocumentAccessLogItem).userAgent || '-' }}
-            </div>
-          </template>
-        </template>
-      </Table>
+        </DataTable>
+      </div>
     </div>
   </Page>
 </template>
