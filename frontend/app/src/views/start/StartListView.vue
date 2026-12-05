@@ -4,33 +4,42 @@ import type { StartableDefinition } from '@mud/workflow/core';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import {
-  Button,
-  Empty,
-  Loading,
-  PullRefresh,
-  showToast,
-  Tag,
-} from '@/adapters/mobile-ui';
-import ErrorState from '@/components/ErrorState.vue';
-import PageHeader from '@/components/PageHeader.vue';
+import { Button, showToast, Tag } from '@/adapters/mobile-ui';
+import MudCard from '@/components/MudCard.vue';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudPullRefresh from '@/components/MudPullRefresh.vue';
+import MudSearchBar from '@/components/MudSearchBar.vue';
+import MudSectionTitle from '@/components/MudSectionTitle.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
 import { errorMessage } from '@/utils/errors';
 import { useAppEventBus, useMobileApi, useNetwork } from '@/utils/inject';
-import { resolveRegisteredAppRoute } from '@/utils/route';
-import { groupStartables } from '@mud/workflow/core';
+import {
+  describeBusinessForm,
+  isOnlineFormDefinition,
+} from '@/views/start/start-form-logic';
+import { groupStartables, matchStartable } from '@mud/workflow/core';
 
 const api = useMobileApi();
 const network = useNetwork();
 const events = useAppEventBus();
 const router = useRouter();
+
 const items = ref<StartableDefinition[]>([]);
-// 移动端只做分组，不做常用/搜索，保持首屏轻量
-const sections = computed(() => groupStartables(items.value));
+const keyword = ref('');
 const loading = ref(false);
 const refreshing = ref(false);
 const loaded = ref(false);
 const loadError = ref('');
+const businessHint = ref('');
 let requestSequence = 0;
+
+const trimmedKeyword = computed(() => keyword.value.trim());
+const filtered = computed(() =>
+  items.value.filter((item) => matchStartable(item, keyword.value)),
+);
+const sections = computed(() => groupStartables(filtered.value));
 
 async function load() {
   if (loading.value) return;
@@ -50,7 +59,7 @@ async function load() {
     loaded.value = true;
   } catch (reason) {
     if (sequence !== requestSequence) return;
-    loadError.value = errorMessage(reason);
+    loadError.value = errorMessage(reason, network.online);
   } finally {
     if (sequence === requestSequence) {
       loading.value = false;
@@ -59,30 +68,36 @@ async function load() {
   }
 }
 
-async function openBusinessForm(item: StartableDefinition) {
-  const path = resolveRegisteredAppRoute(router, item.formPath);
-  if (!path) {
-    showToast('该业务表单暂未适配移动端，请在电脑端发起');
+function subtitleOf(item: StartableDefinition) {
+  return (
+    item.description?.trim() ||
+    item.formName?.trim() ||
+    item.flowCode?.trim() ||
+    ''
+  );
+}
+
+function open(item: StartableDefinition) {
+  if (!isOnlineFormDefinition(item)) {
+    // 业务表单的 formPath 是 PC 端路由，端内没有对应页面：给可解释提示，不跳空白页。
+    const hint = describeBusinessForm(item);
+    businessHint.value = hint;
+    showToast({ message: hint, position: 'bottom' });
     return;
   }
-  try {
-    await router.push({
-      path,
-      query: {
-        definitionId: String(item.definitionId),
-        flowCode: item.flowCode,
-        from: 'start-center',
-      },
-    });
-  } catch {
-    showToast('业务表单打开失败，请稍后重试');
-  }
+  businessHint.value = '';
+  void router.push({
+    name: 'start-form',
+    params: { definitionId: String(item.definitionId) },
+    query: item.flowName ? { flowName: item.flowName } : {},
+  });
 }
 
 const removeResume = events.on('app:resume', () => void load());
 const removeNetwork = events.on('network:change', (online) => {
-  if (online) void load();
+  if (online && !loading.value) void load();
 });
+
 onMounted(() => void load());
 onBeforeUnmount(() => {
   requestSequence += 1;
@@ -92,110 +107,139 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="start-list-page">
-    <PageHeader title="发起流程" />
-    <PullRefresh v-model="refreshing" @refresh="load()">
-      <Loading v-if="loading && items.length === 0" class="page-loading" />
-      <div v-else class="start-list">
-        <section v-for="section in sections" :key="section.key">
-          <h2 class="start-group-title">{{ section.title }}</h2>
-          <article
-            v-for="item in section.items"
-            :key="String(item.definitionId)"
-            class="start-card"
-          >
-            <div class="start-card-heading">
-              <h3>{{ item.flowName }}</h3>
-              <Tag type="primary">
-                {{ item.formType === 0 ? '在线表单' : '业务表单' }}
-              </Tag>
+  <MudPage back title="发起流程">
+    <div class="start-toolbar">
+      <MudSearchBar v-model="keyword" placeholder="搜索流程名称、编码或分类" />
+    </div>
+
+    <MudPullRefresh
+      v-model:loading="refreshing"
+      :disabled="!network.online"
+      @refresh="load()"
+    >
+      <div class="start-body">
+        <div v-if="loading && items.length === 0" class="start-state">
+          <MudSkeleton :rows="4" variant="card" />
+        </div>
+
+        <div v-else-if="loadError && items.length === 0" class="start-state">
+          <MudErrorState
+            :message="loadError"
+            :offline="!network.online"
+            @retry="load()"
+          />
+        </div>
+
+        <template v-else>
+          <section v-for="section in sections" :key="section.key">
+            <MudSectionTitle
+              :subtitle="`共 ${section.items.length} 个流程`"
+              :title="section.title"
+            />
+            <div class="start-cards">
+              <MudCard
+                v-for="item in section.items"
+                :key="String(item.definitionId)"
+                class="start-card"
+                :subtitle="subtitleOf(item)"
+                :title="item.flowName || item.flowCode || '未命名流程'"
+              >
+                <template #extra>
+                  <Tag
+                    :type="isOnlineFormDefinition(item) ? 'primary' : 'warning'"
+                  >
+                    {{ isOnlineFormDefinition(item) ? '在线表单' : '业务表单' }}
+                  </Tag>
+                </template>
+                <div class="start-card__footer">
+                  <span class="start-card__usage">
+                    {{
+                      item.usageCount
+                        ? `近 90 天发起 ${item.usageCount} 次`
+                        : '暂无发起记录'
+                    }}
+                  </span>
+                  <Button
+                    :plain="!isOnlineFormDefinition(item)"
+                    size="small"
+                    :type="isOnlineFormDefinition(item) ? 'primary' : 'default'"
+                    @click="open(item)"
+                  >
+                    {{
+                      isOnlineFormDefinition(item) ? '填写表单' : '电脑端发起'
+                    }}
+                  </Button>
+                </div>
+              </MudCard>
             </div>
-            <p class="start-description">
-              {{ item.description || item.formName || item.flowCode }}
-            </p>
-            <Button
-              v-if="
-                item.formType !== 0 &&
-                resolveRegisteredAppRoute(router, item.formPath)
+          </section>
+
+          <div
+            v-if="loaded && !loading && filtered.length === 0"
+            class="start-state"
+          >
+            <MudEmptyState
+              :description="
+                trimmedKeyword ? '换个关键词试试' : '当前账号没有可发起的流程'
               "
-              size="small"
-              type="primary"
-              @click="openBusinessForm(item)"
-            >
-              填写业务表单
-            </Button>
-            <p v-else-if="item.formType === 0" class="desktop-hint">
-              请在电脑端发起
-            </p>
-            <p v-else class="desktop-hint">请前往电脑端</p>
-          </article>
-        </section>
-        <Empty
-          v-if="loaded && !loading && !loadError && items.length === 0"
-          description="暂无可发起的流程"
-        />
-        <ErrorState
-          v-if="loadError"
-          :message="loadError"
-          :offline="!network.online"
-          @retry="load()"
-        />
+              icon="apps-o"
+              :title="trimmedKeyword ? '没有匹配的流程' : '暂无可发起的流程'"
+            />
+          </div>
+        </template>
+
+        <div v-if="businessHint" class="start-state">
+          <p class="start-hint" role="status">
+            {{ businessHint }}
+          </p>
+        </div>
       </div>
-    </PullRefresh>
-  </div>
+    </MudPullRefresh>
+  </MudPage>
 </template>
 
 <style scoped>
-.start-list-page {
-  min-height: 100vh;
+.start-toolbar {
+  padding: var(--mud-space-3) var(--mud-mobile-page-gutter) var(--mud-space-2);
 }
 
-.page-loading {
-  padding: 48px 0;
-  text-align: center;
-}
-
-.start-list {
-  padding: 10px 12px 24px;
-}
-
-.start-group-title {
-  margin: 12px 2px 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--van-text-color-2);
-}
-
-.start-card {
-  padding: 16px;
-  margin-bottom: 10px;
-  background: #fff;
-  border-radius: 10px;
-}
-
-.start-card-heading {
+.start-body {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: var(--mud-space-2);
+  padding-bottom: var(--mud-space-6);
+}
+
+.start-state {
+  padding: 0 var(--mud-mobile-page-gutter);
+}
+
+.start-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-3);
+  padding: 0 var(--mud-mobile-page-gutter);
+}
+
+.start-card__footer {
+  display: flex;
+  gap: var(--mud-space-3);
+  align-items: center;
   justify-content: space-between;
 }
 
-.start-card h3 {
-  flex: 1;
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.45;
+.start-card__usage {
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
 }
 
-.start-description {
-  margin: 8px 0 12px;
-  font-size: 12px;
-  color: var(--van-text-color-3);
-}
-
-.desktop-hint {
+.start-hint {
+  padding: var(--mud-space-3);
   margin: 0;
-  font-size: 13px;
-  color: var(--van-text-color-2);
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+  border-radius: var(--mud-radius-md);
 }
 </style>

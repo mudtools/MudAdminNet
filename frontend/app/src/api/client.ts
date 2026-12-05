@@ -4,8 +4,10 @@ import type {
   MobileMessage,
   MobileMessagePage,
   MobileTaskActionResult,
+  MobileTaskClaim,
   MobileTaskDecision,
   MobileTaskDetailPayload,
+  MobileTaskSignature,
   MobileTaskTransfer,
   OnlineDevice,
   PushTokenPayload,
@@ -13,17 +15,28 @@ import type {
   WorkflowTaskRecord,
 } from '@/types/mobile';
 import type {
+  DictData,
   PageQuery,
   PageResult,
   RouteMenu,
   UserInfoResponse,
 } from '@mud/contracts';
+import type { FlowFormVo } from '@mud/contracts/workflow';
 import type { ApplicationRuntime } from '@mud/core';
 import type { BasicUserInfo } from '@mud/foundation';
-import type { StartableDefinition } from '@mud/workflow/core';
+import type {
+  StartableDefinition,
+  WorkflowDictOption,
+  WorkflowHandlerInfo,
+  WorkflowHandlerQuery,
+  WorkflowOnlineStartRequest,
+  WorkflowOnlineStartResult,
+  WorkflowRemoteOptionItem,
+  WorkflowRemoteOptionSource,
+} from '@mud/workflow/core';
 
 import { APP_CLIENT_ID, APP_VERSION } from '@/config';
-import { BusinessException } from '@mud/contracts/http';
+import { BusinessException, ContentTypeEnum } from '@mud/contracts/http';
 
 export interface LoginParams {
   code?: string;
@@ -61,6 +74,34 @@ export interface MessageBoxResponse {
 export interface AppUser extends BasicUserInfo {
   deptName?: string;
   phoneNumber?: string;
+}
+
+/** 在线表单附件引用：提交时服务端按 ossId 校验存在性与本人上传归属。 */
+export interface FormAttachment {
+  name: string;
+  ossId: string;
+  url?: string;
+}
+
+interface RawOssUpload {
+  fileName?: null | string;
+  ossId?: null | string;
+  url?: null | string;
+}
+
+interface RawHandlerRow {
+  handlerCode?: null | string;
+  handlerName?: null | string;
+  storageId?: null | string;
+}
+
+interface RawHandlerPage {
+  handlerAuths?: { rows?: RawHandlerRow[] };
+}
+
+interface RawStartResult {
+  processInstanceId?: null | number | string;
+  taskId?: null | number | string;
 }
 
 const taskEndpoints: Record<TaskKind, string> = {
@@ -179,6 +220,20 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         },
       );
     },
+    /**
+     * 批量消息已读（服务端上限 100 条、重复调用幂等）。
+     * 雪花 ID 以字符串提交，服务端 LongToStringConverter 兼容字符串入参。
+     */
+    async markMessagesRead(messageIds: string[]) {
+      if (messageIds.length === 0) return 0;
+      return client.post<number>(
+        '/resource/message/read/batch',
+        { messageIds },
+        {
+          errorMessageMode: 'none',
+        },
+      );
+    },
     async markTaskRead(taskId: string) {
       return client.post<boolean>(
         `/workflow/task/ccRead/${encodeURIComponent(taskId)}`,
@@ -234,6 +289,123 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         definitionId: String(row.definitionId),
         formId: row.formId == null ? row.formId : String(row.formId),
       }));
+    },
+    /**
+     * 读取某个可发起流程的表单定义（在线表单返回 formContent + startContext）。
+     * 业务表单（formType=1）后端直接拒绝，由调用方给出可解释提示。
+     */
+    async startableForm(definitionId: string) {
+      return client.get<FlowFormVo>(
+        `/workflow/form/startable/${encodeURIComponent(definitionId)}`,
+      );
+    },
+    /** 在线表单发起；expectedRevision 必须取详情 startContext.designRevision。 */
+    async startOnlineForm(
+      payload: WorkflowOnlineStartRequest,
+      meta: { idempotencyKey?: string } = {},
+    ): Promise<WorkflowOnlineStartResult> {
+      const result = await client.post<RawStartResult>(
+        '/workflow/form/start',
+        { ...payload, definitionId: String(payload.definitionId) },
+        {
+          errorMessageMode: 'none',
+          ...(meta.idempotencyKey
+            ? { idempotencyKey: meta.idempotencyKey }
+            : {}),
+        },
+      );
+      if (
+        result?.processInstanceId === undefined ||
+        result.processInstanceId === null
+      ) {
+        throw new Error('发起流程响应缺少实例 ID。');
+      }
+      return {
+        instanceId: String(result.processInstanceId),
+        ...(result.taskId === undefined || result.taskId === null
+          ? {}
+          : { taskId: String(result.taskId) }),
+      };
+    },
+    /** 字典选项（登录即可读，工作流表单与业务端表单共用）。 */
+    async formDictOptions(dictType: string) {
+      const rows = await client.get<DictData[]>(
+        `/system/dict/data/type/${encodeURIComponent(dictType)}`,
+        { errorMessageMode: 'none' },
+      );
+      return rows.map((row): WorkflowDictOption => ({
+        label: row.dictLabel,
+        value: row.dictValue,
+      }));
+    },
+    /** 已登记的表单远程数据源键（前端只持有登记键，真实地址留在服务端）。 */
+    async formOptionSources() {
+      return client.get<WorkflowRemoteOptionSource[]>(
+        '/workflow/form/options',
+        {
+          errorMessageMode: 'none',
+        },
+      );
+    },
+    async formRemoteOptions(sourceKey: string) {
+      return client.get<WorkflowRemoteOptionItem[]>(
+        `/workflow/form/options/${encodeURIComponent(sourceKey)}`,
+        { errorMessageMode: 'none' },
+      );
+    },
+    /** 人员/部门办理人检索（与办理页共用同一端点）。 */
+    async formHandlerOptions(query: WorkflowHandlerQuery) {
+      const result = await client.get<RawHandlerPage>(
+        '/workflow/designer/handler-result',
+        { errorMessageMode: 'none', params: query },
+      );
+      return (result?.handlerAuths?.rows ?? [])
+        .filter((row): row is RawHandlerRow & { storageId: string } =>
+          Boolean(row.storageId),
+        )
+        .map((row): WorkflowHandlerInfo => ({
+          storageId: String(row.storageId),
+          handlerCode: row.handlerCode ?? undefined,
+          handlerName: row.handlerName ?? null,
+        }));
+    },
+    /** 已选办理人名称回显（选项页未命中时补名称）。 */
+    async formHandlerFeedback(storageIds: string[]) {
+      if (storageIds.length === 0) return [];
+      const rows = await client.get<RawHandlerRow[]>(
+        '/workflow/designer/handler-feedback',
+        { errorMessageMode: 'none', params: { storageIds } },
+      );
+      return (rows ?? [])
+        .filter((row): row is RawHandlerRow & { storageId: string } =>
+          Boolean(row.storageId),
+        )
+        .map((row): WorkflowHandlerInfo => ({
+          storageId: String(row.storageId),
+          handlerName: row.handlerName ?? null,
+        }));
+    },
+    /** 在线表单附件上传：文件落 sys_oss，表单值只保存 { ossId, name, url }。 */
+    async formUpload(file: File): Promise<FormAttachment> {
+      const body = new FormData();
+      body.append('file', file);
+      const result = await client.post<RawOssUpload>(
+        '/workflow/form/upload',
+        body,
+        {
+          errorMessageMode: 'none',
+          headers: { 'Content-Type': ContentTypeEnum.FORM_DATA },
+          timeout: 60_000,
+        },
+      );
+      if (!result?.ossId) {
+        throw new Error(`附件「${file.name}」上传响应缺少文件 ID。`);
+      }
+      return {
+        name: result.fileName || file.name,
+        ossId: String(result.ossId),
+        ...(result.url ? { url: result.url } : {}),
+      };
     },
     async tasks(kind: TaskKind, query: PageQuery) {
       return client.get<PageResult<WorkflowTaskRecord>>(taskEndpoints[kind], {
@@ -313,6 +485,40 @@ export async function transferMobileTask(
       message: input.message,
       taskId: input.taskId,
       userId: input.targetUserId,
+    },
+    {
+      expectedVersion: input.expectedVersion,
+      idempotencyKey: input.idempotencyKey,
+    },
+  );
+}
+
+/** 认领候选任务：节点无人可审兜底为 candidate 且任务尚无办理人时服务端才下发该动作。 */
+export async function claimMobileTask(
+  client: ApplicationRuntime['http'],
+  input: MobileTaskClaim,
+): Promise<void> {
+  return client.post<void>(
+    `/workflow/task/claimTask/${encodeURIComponent(input.taskId)}`,
+    undefined,
+    {
+      expectedVersion: input.expectedVersion,
+      idempotencyKey: input.idempotencyKey,
+    },
+  );
+}
+
+/** 加签/减签：目标为多选，服务端要求减签后至少保留一位办理人。 */
+export async function signatureMobileTask(
+  client: ApplicationRuntime['http'],
+  input: MobileTaskSignature,
+): Promise<void> {
+  return client.post<void>(
+    `/workflow/task/taskOperation/${input.operation}`,
+    {
+      message: input.message,
+      taskId: input.taskId,
+      userIds: input.targetUserIds,
     },
     {
       expectedVersion: input.expectedVersion,

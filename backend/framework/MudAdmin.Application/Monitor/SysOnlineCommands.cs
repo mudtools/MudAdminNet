@@ -1,12 +1,16 @@
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.Monitor;
 
 /// <summary>强制指定账号下线（对应源 DELETE /monitor/online/{tokenId}；按令牌定位账号，会话不存在时静默成功）</summary>
 public sealed record ForceLogoutCommand(string TokenId) : ICommand<object?>;
 
-/// <summary>强退当前账号下指定设备（对应源 DELETE /monitor/online/myself/{tokenId}）</summary>
+/// <summary>
+/// 强退当前账号下指定设备（对应源 DELETE /monitor/online/myself/{tokenId}）。
+/// 撤销当前会话自身会被拒绝（业务错误「不能撤销当前设备」），其余设备照常撤销。
+/// </summary>
 public sealed record RemoveSelfOnlineCommand(string TokenId) : ICommand<object?>;
 
 /// <summary>强制下线 Handler（撤销该账号全部会话 + refresh 记录 + SSE 联动关闭）</summary>
@@ -37,7 +41,7 @@ public sealed class ForceLogoutCommandHandler(
     }
 }
 
-/// <summary>强退自身设备 Handler（源 remove：令牌必须属于当前登录账号）</summary>
+/// <summary>强退自身设备 Handler（源 remove：令牌必须属于当前登录账号；撤销当前会话自身一律拒绝）</summary>
 public sealed class RemoveSelfOnlineCommandHandler(
     ITokenService tokenService,
     IUserSessionManager sessionManager,
@@ -60,6 +64,13 @@ public sealed class RemoveSelfOnlineCommandHandler(
         if (currentUser.UserId is not { } currentId || session.UserId != currentId)
         {
             throw new NotLoginException();
+        }
+
+        // 撤销自身会话保护：按设备撤销会把当前设备上的所有令牌（含本请求）一起清掉，
+        // 用户会把自己踢下线且无法再登录回来；口径与在线列表 isCurrent 完全一致。
+        if (OnlineDeviceSignature.IsCurrent(command.TokenId, session, currentUser.LoginUser))
+        {
+            throw new ServiceException("不能撤销当前设备");
         }
 
         if (!string.IsNullOrWhiteSpace(session.DeviceId))

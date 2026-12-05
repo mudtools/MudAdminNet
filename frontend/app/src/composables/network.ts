@@ -3,7 +3,6 @@ import type { AppEventBus } from '@/utils/event-bus';
 export interface NetworkMonitor {
   readonly online: boolean;
   readonly source: 'h5' | 'native';
-  refresh: () => boolean;
   start: () => Promise<void>;
   stop: () => Promise<void>;
 }
@@ -45,9 +44,6 @@ export function createNetworkMonitor(
     get source() {
       return source;
     },
-    refresh() {
-      return update(getOnline());
-    },
     async start() {
       if (source === 'native' && options.native) {
         try {
@@ -55,10 +51,11 @@ export function createNetworkMonitor(
           nativeRemove = await options.native.addListener((status) => {
             update(status.connected);
           });
+          return;
         } catch {
+          // 原生插件不可用时必须降级到 window 事件，否则整端永久失去网络感知。
           online = getOnline();
         }
-        return;
       }
       if (typeof window === 'undefined') return;
       const onOnline = () => update(true);

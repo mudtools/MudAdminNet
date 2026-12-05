@@ -69,13 +69,91 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal(1, detail.Version);
         Assert.False(detail.ReadOnly);
         Assert.Null(detail.InvalidReason);
-        Assert.Equal(["approve", "transfer"], detail.Actions.Select(item => item.Code));
+        Assert.Equal(["approve", "transfer", "addSignature"], detail.Actions.Select(item => item.Code));
         Assert.Equal(detail.Actions.Select(item => item.Code), detail.AvailableActions.Select(item => item.Code));
+        Assert.All(detail.Actions, item => Assert.True(item.Enabled));
         var transfer = Assert.Single(detail.Actions, item => item.Code == "transfer");
+        Assert.Equal(["userId"], transfer.RequiredFields);
         var target = Assert.Single(transfer.Targets!);
         Assert.Equal(LongApprover.ToString(CultureInfo.InvariantCulture), target.UserId);
         Assert.Equal("总经理", target.UserName);
+        // 单人待办没有可减目标：减签后至少保留一位办理人，引擎会直接拒绝，故不下发
+        Assert.DoesNotContain(detail.Actions, item => item.Code == "reductionSignature");
+        var addSignature = Assert.Single(detail.Actions, item => item.Code == "addSignature");
+        Assert.Equal(["userIds"], addSignature.RequiredFields);
+        Assert.Equal([LongApprover.ToString(CultureInfo.InvariantCulture)],
+            addSignature.Targets!.Select(item => item.UserId));
         Assert.NotEmpty(detail.Timeline);
+    }
+
+    [Fact]
+    public async Task 移动详情_多人待办下发减签且加签排除已有办理人()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var query = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetMobileTaskQuery, MobileTaskDetailVo>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "mobile-query-reduce",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.Pass
+        }, default);
+        var task = await SingleTaskAsync(fsql, instanceId, "short");
+        await fsql.Insert(new SysUser
+        {
+            UserId = LongApprover, UserName = "long", NickName = "总经理", DeptId = SpelDeptId,
+            Status = SystemConstants.Normal
+        }).ExecuteAffrowsAsync();
+        // 追加一位同部门审批人，构造「可减签」的多人待办
+        await fsql.Insert(new FlowTaskUser
+        {
+            Id = 9701, TaskId = task.Id, UserId = LongApprover, Type = WorkflowUserType.Approver
+        }).ExecuteAffrowsAsync();
+        _currentUser.LoginUser = ScopedUser(ShortApprover, SpelDeptId, "1");
+
+        var detail = await query.Handle(new GetMobileTaskQuery(task.Id), default);
+
+        var reduce = Assert.Single(detail.Actions, item => item.Code == "reductionSignature");
+        Assert.Equal(["userIds"], reduce.RequiredFields);
+        Assert.Equal([LongApprover.ToString(CultureInfo.InvariantCulture)],
+            reduce.Targets!.Select(item => item.UserId));
+        // 唯一候选目标已是审批人，加签必然被引擎判「已是办理人」，故不下发
+        Assert.DoesNotContain(detail.Actions, item => item.Code == "addSignature");
+    }
+
+    [Fact]
+    public async Task 移动详情_候选池任务下发认领且不误标为非办理人()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var query = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetMobileTaskQuery, MobileTaskDetailVo>>();
+
+        var task = await StartCandidateTaskAsync(engine, fsql, "mobile-query-claim");
+        // 候选池任务没有任何办理人行：发起人（参与人守卫放行）看到的只能是「认领」
+        _currentUser.LoginUser = ScopedUser(Initiator, SpelDeptId, "1");
+
+        var detail = await query.Handle(new GetMobileTaskQuery(task.Id), default);
+
+        Assert.False(detail.ReadOnly);
+        Assert.Null(detail.InvalidReason);
+        var claim = Assert.Single(detail.Actions);
+        Assert.Equal("claim", claim.Code);
+        Assert.Equal("claim", claim.Type);
+        Assert.True(claim.Enabled);
+        Assert.Empty(claim.RequiredFields);
+        Assert.Null(claim.Targets);
     }
 
     [Fact]
@@ -131,7 +209,10 @@ public sealed partial class FlowEngineSqliteTests
         }).ExecuteAffrowsAsync();
         _currentUser.LoginUser = ScopedUser(CounterSign1, SpelDeptId, "1");
         var copied = await query.Handle(new GetMobileTaskQuery(history.Id), default);
+        Assert.True(copied.CcUnread);
         Assert.True(copied.Unread);
+        // 抄送已读接口按 flow_cc.his_task_id 定位：详情 id 是原待办 id，必须单独下发 hisTaskId
+        Assert.Equal(history.Id, copied.HisTaskId);
         Assert.True(copied.ReadOnly);
         Assert.Empty(copied.Actions);
 

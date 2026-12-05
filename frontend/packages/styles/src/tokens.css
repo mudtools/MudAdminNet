@@ -2,32 +2,98 @@
   /* 品牌与图表色：所有应用和主题消费方的唯一颜色来源。 */
   --mud-color-primary: #1677ff;
   --mud-color-primary-hover: #4096ff;
+  --mud-color-primary-active: #0958d9;
   --mud-color-primary-gradient-end: #4c8dff;
+  --mud-color-primary-soft: #edf5ff;
+  --mud-color-on-primary: #fff;
+  --mud-color-on-danger: #fff;
   --mud-color-success: #52c41a;
+  --mud-color-success-soft: #f6ffed;
+  --mud-color-success-text: #389e0d;
   --mud-color-warning: #faad14;
+  --mud-color-warning-soft: #fff7e8;
+  --mud-color-warning-bg: #fffbe6;
+  --mud-color-warning-text: #ad6800;
   --mud-color-danger: #ff4d4f;
+  --mud-color-danger-soft: #fff1f0;
+  --mud-color-danger-text: #cf1322;
+  --mud-color-info: #3b82f6;
+  --mud-color-info-soft: #eff6ff;
+  --mud-color-info-text: #47648a;
   --mud-color-purple: #722ed1;
   --mud-color-cyan: #13c2c2;
   --mud-color-neutral: #8c8c8c;
+  --mud-color-indigo: #4f46e5;
+  --mud-color-teal: #0d9488;
+  --mud-color-orange: #f97316;
+  --mud-color-pink: #e11d48;
 
-  /* 警示态语义色：浅底 + 深字，用于移动端提示条与选中项 */
-  --mud-color-warning-soft: #fff7e8;
-  --mud-color-warning-text: #ad6800;
-
-  /* 品牌色浅底：选中态/高亮行的统一底色 */
-  --mud-color-primary-soft: #edf5ff;
-
-  /* 移动端语义色与基础尺寸。 */
+  /* 中性色：文本三级 + 背景/表面/描边/按压/遮罩。 */
   --mud-color-text: #1f2937;
   --mud-color-text-secondary: #4b5563;
   --mud-color-text-tertiary: #8b95a5;
+  --mud-color-text-disabled: #c0c4cc;
   --mud-color-background: #f5f7fa;
+  --mud-color-background-elevated: #fff;
   --mud-color-surface: #fff;
+  --mud-color-surface-sunken: #f7f8fa;
   --mud-color-border: #e5e7eb;
+  --mud-color-border-strong: #d0d5dd;
   --mud-color-active: #f2f4f7;
-  --mud-radius-medium: 8px;
-  --mud-radius-large: 12px;
+  --mud-color-overlay: rgb(0 0 0 / 45%);
+  --mud-color-mask: rgb(0 0 0 / 60%);
+  --mud-color-skeleton: #eef1f5;
+  --mud-color-skeleton-highlight: #f8fafc;
+
+  /* 字号与行高：移动端最小可读字号 12px。 */
+  --mud-font-size-xs: 12px;
+  --mud-font-size-sm: 13px;
   --mud-font-size-medium: 14px;
+  --mud-font-size-lg: 16px;
+  --mud-font-size-xl: 18px;
+  --mud-font-size-2xl: 22px;
+  --mud-font-size-3xl: 28px;
+  --mud-line-height-tight: 1.35;
+  --mud-line-height-base: 1.5;
+  --mud-line-height-relaxed: 1.7;
+  --mud-font-weight-regular: 400;
+  --mud-font-weight-medium: 500;
+  --mud-font-weight-semibold: 600;
+
+  /* 间距阶梯：页面留白统一走这里。 */
+  --mud-space-1: 4px;
+  --mud-space-2: 8px;
+  --mud-space-3: 12px;
+  --mud-space-4: 16px;
+  --mud-space-5: 20px;
+  --mud-space-6: 24px;
+  --mud-space-7: 32px;
+  --mud-space-8: 40px;
+
+  /* 圆角与阴影。 */
+  --mud-radius-sm: 6px;
+  --mud-radius-medium: 8px;
+  --mud-radius-md: 10px;
+  --mud-radius-large: 12px;
+  --mud-radius-lg: 14px;
+  --mud-radius-xl: 20px;
+  --mud-radius-full: 999px;
+  --mud-shadow-sm: 0 1px 2px rgb(15 23 42 / 6%);
+  --mud-shadow-md: 0 6px 18px rgb(15 23 42 / 8%);
+  --mud-shadow-lg: 0 12px 32px rgb(15 23 42 / 12%);
+
+  /* 动效与层级。 */
+  --mud-duration-fast: 120ms;
+  --mud-duration-base: 200ms;
+  --mud-duration-slow: 300ms;
+  --mud-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --mud-z-header: 100;
+  --mud-z-tabbar: 200;
+  --mud-z-sheet: 300;
+  --mud-z-popup: 400;
+  --mud-z-toast: 500;
+
+  /* 移动端布局。 */
   --mud-mobile-nav-height: 46px;
   --mud-mobile-tabbar-height: 50px;
   --mud-mobile-touch-target: 44px;

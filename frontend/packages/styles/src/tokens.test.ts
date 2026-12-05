@@ -6,6 +6,7 @@ import themeSource from './theme.ts?raw';
 
 import themeCss from './design/theme.css?raw';
 import mobileCss from './mobile.css?raw';
+import tokensDarkCss from './tokens-dark.css?raw';
 import tokensCss from './tokens.css?raw';
 
 describe('共享品牌令牌', () => {
@@ -64,5 +65,46 @@ describe('共享品牌令牌', () => {
       '--van-button-small-height: var(--mud-mobile-touch-target);',
     );
     expect(mobileCss).not.toMatch(/var\(--mud-[\w-]+,\s*#/);
+  });
+
+  it('暗色令牌只由移动端入口引入，并同时命中 dark 与 van-theme-dark', () => {
+    expect(mobileCss).toContain("@import './tokens-dark.css';");
+    expect(tokensDarkCss).toContain('html:root.dark');
+    expect(tokensDarkCss).toContain('html:root.van-theme-dark');
+    expect(tokensDarkCss).toContain('color-scheme: dark;');
+    // 暗色不得覆盖品牌种子色本身，避免与 app 侧实时皮肤写入互相打架
+    expect(tokensDarkCss).not.toMatch(/--mud-color-primary:/);
+  });
+
+  it('排版与间距阶梯齐备，移动端不再各页自造数值', () => {
+    for (const token of [
+      '--mud-font-size-xs',
+      '--mud-font-size-sm',
+      '--mud-font-size-medium',
+      '--mud-font-size-lg',
+      '--mud-font-size-xl',
+      '--mud-font-size-2xl',
+      '--mud-font-size-3xl',
+      '--mud-space-1',
+      '--mud-space-2',
+      '--mud-space-3',
+      '--mud-space-4',
+      '--mud-space-5',
+      '--mud-space-6',
+      '--mud-space-7',
+      '--mud-space-8',
+      '--mud-radius-sm',
+      '--mud-radius-md',
+      '--mud-radius-lg',
+      '--mud-radius-xl',
+      '--mud-radius-full',
+      '--mud-shadow-sm',
+      '--mud-shadow-md',
+      '--mud-shadow-lg',
+      '--mud-duration-base',
+      '--mud-z-tabbar',
+    ]) {
+      expect(tokensCss).toContain(`${token}:`);
+    }
   });
 });

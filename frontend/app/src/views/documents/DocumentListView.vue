@@ -1,31 +1,49 @@
 <script setup lang="ts">
 import type { DocumentItem, DocumentPolicy } from '@mud/contracts/document';
 
-import { onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import {
-  Button,
-  Cell,
-  CellGroup,
-  Empty,
-  Field,
-  Icon,
-  List,
-  PullRefresh,
-  showToast,
-  Tag,
-} from '@/adapters/mobile-ui';
+import { Icon, List, showToast } from '@/adapters/mobile-ui';
 import { useDocumentApi } from '@/api/documents';
-import ErrorState from '@/components/ErrorState.vue';
-import PageHeader from '@/components/PageHeader.vue';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudListItem from '@/components/MudListItem.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudPullRefresh from '@/components/MudPullRefresh.vue';
+import MudSearchBar from '@/components/MudSearchBar.vue';
+import MudSegmented from '@/components/MudSegmented.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
+import { useAppEventBus, useNetwork } from '@/utils/inject';
 import { documentStatusTag, formatFileSize } from '@mud/foundation/document';
+
+/**
+ * APP 文档中心列表。
+ *
+ * - 回收站入口（A-01）：路由 `documents/recycle` 早已注册但全应用没有导航入口，这里补页面内入口；
+ * - 列表范围不再写死 `mine`（§1.1），改用分段控件在「我的 / 共享给我 / 我的收藏」间切换；
+ * - 下拉刷新与触底加载共用一个请求序号（B-08）：单一 `@refresh`、List 关闭 immediate-check，
+ *   失败或离线时保留旧数据，不把列表清空。
+ */
+type ScopeValue = 'favorite' | 'mine' | 'shared';
+
+const SCOPES: { label: string; value: ScopeValue }[] = [
+  { label: '我的', value: 'mine' },
+  { label: '共享给我', value: 'shared' },
+  { label: '我的收藏', value: 'favorite' },
+];
 
 const router = useRouter();
 const api = useDocumentApi();
+const network = useNetwork();
+const events = useAppEventBus();
 
+/** `network.online` 是普通 getter（非响应式），模板里要用事件把变化同步成 ref */
+const online = ref(network.online);
+
+const scope = ref<ScopeValue>('mine');
 const policy = ref<DocumentPolicy>();
 const categoryId = ref<string>();
 const keyword = ref('');
@@ -41,26 +59,35 @@ const uploading = ref(false);
 const fileInput = ref<HTMLInputElement>();
 let sequence = 0;
 
+const showSkeleton = computed(
+  () => loading.value && items.value.length === 0 && !loadError.value,
+);
+const acceptTypes = computed(() =>
+  (policy.value?.allowedExtensions ?? [])
+    .map((extension) =>
+      extension.startsWith('.') ? extension : `.${extension}`,
+    )
+    .join(','),
+);
+
 async function loadPolicy() {
   try {
     policy.value = await api.documentPolicy();
     const categories = await api.documentCategoryTree();
+    // 上传必须落在某个分类下：取第一个可用分类作为默认值
     categoryId.value ||= categories[0]?.id;
-  } catch (error) {
-    showToast({ message: errorMessage(error), type: 'fail' });
+  } catch {
+    // 策略与分类树只影响上传与体积上限提示，列表本身不依赖它们
   }
 }
 
 async function load(reset = false) {
-  if (loading.value && !reset) return;
   if (reset) {
+    // 让在途请求失效，避免旧页数据覆盖新筛选结果
     sequence += 1;
     pageNum.value = 1;
     finished.value = false;
-    items.value = [];
-  }
-  if (finished.value) {
-    refreshing.value = false;
+  } else if (loading.value || finished.value) {
     return;
   }
   const current = ++sequence;
@@ -71,19 +98,22 @@ async function load(reset = false) {
       keyword: keyword.value.trim() || undefined,
       pageNum: pageNum.value,
       pageSize,
-      scope: 'mine',
+      scope: scope.value,
     });
     if (current !== sequence) return;
-    items.value.push(...page.rows);
+    // 失败/离线时保留旧数据，只有成功才整体替换
+    items.value = reset ? page.rows : [...items.value, ...page.rows];
     total.value = page.total;
     pageNum.value += 1;
     finished.value = items.value.length >= page.total;
   } catch (error) {
     if (current !== sequence) return;
-    loadError.value = errorMessage(error);
+    loadError.value = errorMessage(error, network.online);
   } finally {
-    loading.value = false;
-    refreshing.value = false;
+    if (current === sequence) {
+      loading.value = false;
+      refreshing.value = false;
+    }
   }
 }
 
@@ -91,11 +121,18 @@ function reset() {
   void load(true);
 }
 
+function changeScope(value: number | string) {
+  if (value === scope.value) return;
+  scope.value = value as ScopeValue;
+  reset();
+}
+
 function openDetail(item: DocumentItem) {
   void router.push({ name: 'document-detail', params: { id: item.id } });
 }
 
 function triggerUpload() {
+  if (uploading.value) return;
   fileInput.value?.click();
 }
 
@@ -104,6 +141,10 @@ async function handleFile(event: Event) {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
+  if (!network.online) {
+    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+    return;
+  }
   if (!categoryId.value) {
     showToast({ message: '请先在管理端创建文档分类', type: 'fail' });
     return;
@@ -127,7 +168,7 @@ async function handleFile(event: Event) {
     showToast({ message: '上传成功' });
     await load(true);
   } catch (error) {
-    showToast({ message: errorMessage(error), type: 'fail' });
+    showToast({ message: errorMessage(error, network.online), type: 'fail' });
   } finally {
     uploading.value = false;
   }
@@ -137,134 +178,217 @@ function formatTime(value?: null | string) {
   return value ? formatDateTime(value) : '';
 }
 
+function statusClass(item: DocumentItem) {
+  const color = documentStatusTag(item.status).color;
+  if (color === 'green') return 'is-success';
+  if (color === 'gold') return 'is-warning';
+  return 'is-default';
+}
+
 onMounted(async () => {
   await loadPolicy();
   await load(true);
 });
+
+const removeResume = events.on('app:resume', () => {
+  if (loadError.value) void load(true);
+});
+const removeNetwork = events.on('network:change', (value) => {
+  online.value = value;
+  if (value && loadError.value) void load(true);
+});
+onBeforeUnmount(() => {
+  // 让在途响应作废，避免离开页面后写回已销毁的列表
+  sequence += 1;
+  removeResume();
+  removeNetwork();
+});
 </script>
 
 <template>
-  <div class="doc-page">
-    <PageHeader title="我的文档" />
-    <div class="doc-toolbar">
-      <Field
-        v-model="keyword"
-        class="doc-search"
-        clearable
-        placeholder="搜索名称或编号"
-        @keyup.enter="reset"
-      />
-      <Button size="small" type="primary" @click="reset">搜索</Button>
-      <Button
-        :loading="uploading"
-        size="small"
-        type="primary"
-        @click="triggerUpload"
+  <MudPage back title="文档中心">
+    <template #header-right>
+      <RouterLink
+        class="doc-header-link"
+        :to="{ name: 'documents-recycle' }"
+        aria-label="打开我的回收站"
       >
-        <template #icon><Icon name="plus" /></template>
-        上传
-      </Button>
-      <input
-        ref="fileInput"
-        class="doc-file-input"
-        type="file"
-        @change="handleFile"
+        <Icon name="delete-o" size="20" />
+      </RouterLink>
+    </template>
+
+    <div class="doc-toolbar">
+      <div class="doc-toolbar__row">
+        <MudSearchBar
+          v-model="keyword"
+          class="doc-search"
+          placeholder="搜索名称或编号"
+          @search="reset"
+        />
+        <button
+          class="doc-upload"
+          :aria-label="uploading ? '正在上传' : '上传文档'"
+          :disabled="uploading"
+          type="button"
+          @click="triggerUpload"
+        >
+          <Icon :name="uploading ? 'loading' : 'plus'" size="20" />
+        </button>
+      </div>
+      <MudSegmented
+        :model-value="scope"
+        :options="SCOPES"
+        @update:model-value="changeScope"
       />
     </div>
-    <div class="doc-hint">最近访问与收藏请从工作台入口进入</div>
 
-    <ErrorState
+    <input
+      ref="fileInput"
+      class="doc-file-input"
+      :accept="acceptTypes || undefined"
+      type="file"
+      @change="handleFile"
+    />
+
+    <MudErrorState
       v-if="loadError && items.length === 0"
       :message="loadError"
+      :offline="!online"
       @retry="reset"
     />
-    <PullRefresh
+    <div v-else-if="showSkeleton" class="doc-state">
+      <MudSkeleton :rows="5" avatar variant="list" />
+    </div>
+    <MudPullRefresh
       v-else
-      class="doc-list"
-      :model-value="refreshing"
-      @update:model-value="
-        (value: boolean) => {
-          refreshing = value;
-          if (value) reset();
-        }
-      "
+      v-model:loading="refreshing"
+      :disabled="!online"
       @refresh="reset"
     >
-      <CellGroup inset>
-        <Cell
+      <div v-if="items.length" class="doc-list">
+        <MudListItem
           v-for="item in items"
           :key="item.id"
-          :label="`${formatFileSize(item.fileSize)} · ${formatTime(item.updateTime)}`"
-          is-link
+          icon="description"
+          :subtitle="`${formatFileSize(item.fileSize)} · ${formatTime(item.updateTime)}`"
           :title="item.name"
           @click="openDetail(item)"
         >
-          <template #value>
-            <Tag
-              :color="
-                documentStatusTag(item.status).color === 'green'
-                  ? 'success'
-                  : documentStatusTag(item.status).color === 'gold'
-                    ? 'warning'
-                    : 'default'
-              "
-            >
+          <template #meta>
+            <span class="doc-status" :class="statusClass(item)">
               {{ documentStatusTag(item.status).label }}
-            </Tag>
+            </span>
           </template>
-        </Cell>
-      </CellGroup>
+        </MudListItem>
+      </div>
+      <MudEmptyState
+        v-else-if="!loading"
+        description="换个关键词或范围试试，也可以直接上传新文档。"
+        icon="description"
+        title="暂无文档"
+      />
+
       <List
+        :error="!!loadError && items.length > 0"
+        :error-text="loadError || '加载失败，点击重试'"
         :finished="finished"
+        :immediate-check="false"
         :loading="loading"
         finished-text="没有更多文档"
         @load="load()"
-      >
-        <Empty v-if="items.length === 0 && !loading" description="暂无文档" />
-      </List>
-      <div class="doc-footer">共 {{ total }} 个文档</div>
-    </PullRefresh>
-  </div>
+      />
+      <p v-if="total > 0" class="doc-footer">共 {{ total }} 个文档</p>
+    </MudPullRefresh>
+  </MudPage>
 </template>
 
 <style scoped>
-.doc-page {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.doc-header-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  color: var(--mud-color-text);
 }
 
 .doc-toolbar {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: var(--mud-space-3);
+  padding: var(--mud-space-3) var(--mud-mobile-page-gutter);
+}
+
+.doc-toolbar__row {
+  display: flex;
+  gap: var(--mud-space-2);
   align-items: center;
-  padding: 8px 12px;
 }
 
 .doc-search {
   flex: 1;
+  min-width: 0;
 }
 
-/* 原生文件选择框只作为触发器，避免 Tailwind 缺失时裸露在页面上 */
+.doc-upload {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  color: var(--mud-color-on-primary);
+  background: var(--mud-color-primary);
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.doc-upload:disabled {
+  color: var(--mud-color-text-disabled);
+  background: var(--mud-color-surface-sunken);
+}
+
+/* 原生文件选择框只作为触发器，避免在页面上裸露 */
 .doc-file-input {
   display: none;
 }
 
-.doc-hint {
-  padding: 0 12px 4px;
-  font-size: 12px;
-  color: var(--mud-color-text-tertiary);
+.doc-state {
+  padding: var(--mud-space-4) var(--mud-mobile-page-gutter);
 }
 
 .doc-list {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-2);
+  padding: 0 var(--mud-mobile-page-gutter);
+}
+
+.doc-status {
+  padding: 2px var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  border-radius: var(--mud-radius-full);
+}
+
+.doc-status.is-success {
+  color: var(--mud-color-success-text);
+  background: var(--mud-color-success-soft);
+}
+
+.doc-status.is-warning {
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+}
+
+.doc-status.is-default {
+  color: var(--mud-color-text-tertiary);
+  background: var(--mud-color-surface-sunken);
 }
 
 .doc-footer {
-  padding: 8px 12px;
-  font-size: 12px;
+  padding: var(--mud-space-3) var(--mud-mobile-page-gutter);
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
   color: var(--mud-color-text-tertiary);
   text-align: center;
 }

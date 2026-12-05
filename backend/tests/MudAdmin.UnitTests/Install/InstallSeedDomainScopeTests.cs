@@ -55,7 +55,9 @@ public sealed class InstallSeedDomainScopeTests
         [
             "/workflow/task/pageByTaskWait", "/workflow/task/getTask/*", "/workflow/task/mobile/**",
             "/workflow/task/startContext/*", "/workflow/task/startWorkFlow",
-            "/workflow/form/upload", "/workflow/task/taskOperation/transferTask", "/workflow/task/claimTask/*",
+            "/workflow/form/upload", "/workflow/task/taskOperation/transferTask",
+            "/workflow/task/taskOperation/addSignature", "/workflow/task/taskOperation/reductionSignature",
+            "/workflow/task/claimTask/*", "/workflow/task/ccRead/*",
             "/workflow/instance/pageByCurrent", "/workflow/instance/getInfo/*",
             "/workflow/designer/execute/load/*", "/workflow/designer/execute/hisLoad/*",
             "/workflow/designer/execute/instance/*", "/workflow/designer/execute/handle",

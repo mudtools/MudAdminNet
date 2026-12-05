@@ -6,19 +6,23 @@ import type {
 } from '@mud/contracts/ai';
 import type { AiChatBubble } from '@mud/core/ai';
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-
 import {
-  Button,
-  Dialog,
-  Empty,
-  Field,
-  Icon,
-  Popup,
-  showToast,
-} from '@/adapters/mobile-ui';
-import PageHeader from '@/components/PageHeader.vue';
-import { useRuntime } from '@/utils/inject';
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
+
+import { Dialog, Icon, showToast } from '@/adapters/mobile-ui';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudSheet from '@/components/MudSheet.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
+import { errorMessage } from '@/utils/errors';
+import { useAppEventBus, useNetwork, useRuntime } from '@/utils/inject';
 import {
   createAiApi,
   useAiAttachments,
@@ -33,12 +37,18 @@ import { formatDate } from '@mud/foundation';
  * 与 PC 端共用 `@mud/core/ai` 的状态机（会话隔离、SSE 流式、限流/未启用降级、上下文重置），
  * 只换视图层：APP 不复用 `@mud/ai`（antdv），也不做 Markdown 渲染——纯文本气泡足够移动场景，
  * 且省掉 prismjs/x-markdown 体积。
- * 附件走 `/ai/attachment` 与 PC 同一上传通道（含"发送给第三方模型"的首次同意），
- * 选择入口用原生 file input：移动浏览器会直接唤起相机/相册，避免再引一个上传组件。
+ *
+ * B-30 三项修复：
+ * - 复制只能双击 → 每条气泡下方给出显式「复制」按钮（双击在触屏上基本不可用）；
+ * - 高度布局失效 → 页面根节点定高（视口减去底部 Tabbar），消息区 `flex:1 + min-height:0`
+ *   内部滚动，输入区固定在底部，不再被长回答顶出屏幕；
+ * - 无离线处理 → 离线时禁用发送/上传并给出提示，恢复网络后自动重试失败的配置加载。
  */
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
 const runtime = useRuntime();
+const network = useNetwork();
+const events = useAppEventBus();
 const api = createAiApi(runtime.http);
 
 const chat = useAiChat({
@@ -60,13 +70,19 @@ const attachmentItems = attachments.items;
 const ACCEPT_TYPES =
   'image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.json,.log,.docx,.xlsx,.pdf';
 
+/** 输入框最大高度：超过后内部滚动，避免输入区把聊天区挤没 */
+const COMPOSER_MAX_HEIGHT = 120;
+
 const config = ref<AiRuntimeInfo>();
 const configLoading = ref(true);
 const configError = ref('');
 const draft = ref('');
 const scrollRef = ref<HTMLElement>();
+const composerRef = ref<HTMLTextAreaElement>();
 const fileInputRef = ref<HTMLInputElement>();
 const historyOpen = ref(false);
+/** `network.online` 是普通 getter（非响应式），模板里要用事件把变化同步成 ref */
+const online = ref(network.online);
 
 const enabled = computed(() => config.value?.enabled === true);
 const agents = computed(() => config.value?.agents ?? []);
@@ -87,21 +103,81 @@ const attachmentEnabled = computed(
 const maxFiles = computed(() => config.value?.attachmentMaxFiles ?? 5);
 const canSend = computed(
   () =>
+    online.value &&
     enabled.value &&
     !chat.streaming.value &&
     !attachments.uploading.value &&
     (draft.value.trim().length > 0 || attachments.ready.value.length > 0),
 );
 
-async function scrollToBottom() {
+function isNearBottom() {
+  const el = scrollRef.value;
+  if (!el) return true;
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+}
+
+/** 用户上翻历史时不再强行拉到底，避免阅读中被流式输出打断 */
+async function scrollToBottom(force = false) {
   await nextTick();
   const el = scrollRef.value;
-  if (el) {
+  if (el && (force || isNearBottom())) {
     el.scrollTop = el.scrollHeight;
   }
 }
 
+function resizeComposer() {
+  const el = composerRef.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT)}px`;
+}
+
+/** 复制到剪贴板：原生 WebView 常常没有 Clipboard API，降级到 execCommand */
+async function copyToClipboard(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', 'readonly');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  const copied = document.execCommand('copy');
+  area.remove();
+  if (!copied) {
+    throw new Error('当前环境不支持复制，请手动长按选择文本');
+  }
+}
+
+async function copyText(bubble: AiChatBubble) {
+  if (!bubble.content) return;
+  try {
+    await copyToClipboard(bubble.content);
+    showToast({ message: '已复制' });
+  } catch (caught) {
+    showToast({
+      message: caught instanceof Error ? caught.message : '复制失败',
+      type: 'fail',
+    });
+  }
+}
+
+/** 离线时所有会发请求的动作都先拦下，避免「转圈后失败」 */
+function ensureOnline() {
+  if (network.online) return true;
+  showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+  return false;
+}
+
 async function loadConfig() {
+  if (!network.online) {
+    configError.value = '网络已断开，请恢复连接后重试。';
+    configLoading.value = false;
+    return;
+  }
   configLoading.value = true;
   configError.value = '';
   try {
@@ -120,9 +196,8 @@ async function loadConfig() {
     if (!chat.agentId.value) {
       chat.setAgent(defaultAgent?.agentId ?? null);
     }
-  } catch (error) {
-    configError.value =
-      error instanceof Error ? error.message : 'AI 能力信息加载失败';
+  } catch (caught) {
+    configError.value = errorMessage(caught, network.online);
   } finally {
     configLoading.value = false;
   }
@@ -139,10 +214,11 @@ async function selectAgent(agentId: number | string) {
       title: '切换智能体',
     });
   } catch {
+    // 用户取消：保持当前智能体
     return;
   }
   await chat.switchAgent(agentId);
-  await scrollToBottom();
+  await scrollToBottom(true);
 }
 
 /**
@@ -172,14 +248,20 @@ async function ensureAttachmentConsent(): Promise<boolean> {
       config.value.attachmentConsented = true;
     }
     return true;
-  } catch (error) {
-    showToast(error instanceof Error ? error.message : '同意状态保存失败');
+  } catch (caught) {
+    showToast({
+      message: errorMessage(caught, network.online),
+      type: 'fail',
+    });
     return false;
   }
 }
 
 async function handleSend() {
   if (chat.streaming.value || attachments.uploading.value) {
+    return;
+  }
+  if (!ensureOnline()) {
     return;
   }
   const text = draft.value.trim();
@@ -191,17 +273,17 @@ async function handleSend() {
     return;
   }
   draft.value = '';
-  await scrollToBottom();
+  await scrollToBottom(true);
   const delivered = await chat.send(text, files);
   if (!delivered) {
     // 首字未产出（限流/未启用）：还原输入与附件，避免用户重选重传
     draft.value = text;
-    await scrollToBottom();
+    await scrollToBottom(true);
     return;
   }
   attachments.clear();
   void sessions.refresh();
-  await scrollToBottom();
+  await scrollToBottom(true);
 }
 
 async function handleQuickSend(text: string) {
@@ -212,8 +294,21 @@ async function handleQuickSend(text: string) {
   await handleSend();
 }
 
+/** 重新生成最后一轮：服务端先回滚再重发，不会让历史出现重复轮次 */
+async function handleRegenerate() {
+  if (chat.streaming.value || !ensureOnline()) {
+    return;
+  }
+  await chat.regenerate();
+  void sessions.refresh();
+  await scrollToBottom(true);
+}
+
 /** 原生文件选择：移动浏览器直接唤起相机/相册，避免再引一套上传组件 */
 function pickFile() {
+  if (!ensureOnline()) {
+    return;
+  }
   fileInputRef.value?.click();
 }
 
@@ -222,6 +317,9 @@ async function handleFileChange(event: Event) {
   const picked = [...(input.files ?? [])];
   // 清空 value：否则连续选择同一文件不触发 change
   input.value = '';
+  if (!ensureOnline()) {
+    return;
+  }
   for (const file of picked) {
     if (file.type.startsWith('image/') && !supportsVision.value) {
       showToast('当前模型不支持图片输入，请改传文档');
@@ -241,17 +339,22 @@ async function handleNewSession() {
   draft.value = '';
   attachments.clear();
   await sessions.refresh();
-  await scrollToBottom();
+  await scrollToBottom(true);
 }
 
 async function openHistory() {
   historyOpen.value = true;
-  await sessions.refresh();
+  if (network.online) {
+    await sessions.refresh();
+  }
 }
 
 async function handleSelectSession(session: AiSessionSummaryItem) {
   if (chat.streaming.value) {
     showToast('请先停止当前生成');
+    return;
+  }
+  if (!ensureOnline()) {
     return;
   }
   try {
@@ -263,19 +366,26 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
       session.agentId,
     );
     historyOpen.value = false;
-    await scrollToBottom();
-  } catch (error) {
-    showToast(error instanceof Error ? error.message : '历史会话加载失败');
+    await scrollToBottom(true);
+  } catch (caught) {
+    showToast({
+      message: errorMessage(caught, network.online),
+      type: 'fail',
+    });
   }
 }
 
 async function handleRemoveSession(session: AiSessionSummaryItem) {
+  if (!ensureOnline()) {
+    return;
+  }
   try {
     await Dialog.confirm({
       message: `确认删除「${session.title || '新会话'}」？删除后不可恢复。`,
       title: '删除会话',
     });
   } catch {
+    // 用户取消
     return;
   }
   const removed = await sessions.remove(session.sessionId);
@@ -300,22 +410,31 @@ async function confirmSelectSession(session: AiSessionSummaryItem) {
         title: '切换会话',
       });
     } catch {
+      // 用户取消
       return;
     }
   }
   await handleSelectSession(session);
 }
 
-function copyText(bubble: AiChatBubble) {
-  void navigator.clipboard
-    ?.writeText(bubble.content)
-    .then(() => showToast('已复制'))
-    .catch(() => showToast('复制失败'));
+function isLastAssistant(bubble: AiChatBubble) {
+  return (
+    bubble.role === 'assistant' &&
+    chat.messages.value.at(-1)?.id === bubble.id &&
+    !chat.streaming.value
+  );
+}
+
+function attachmentLabel(item: (typeof attachmentItems.value)[number]) {
+  if (item.status === 'uploading') {
+    return item.progress > 0 ? `${item.progress}%` : '上传中…';
+  }
+  return item.name;
 }
 
 /**
  * 引用速读（§4.6.4）：底部弹层展示片段与来源。
- * 移动端降级为「在线预览 + 复制片段」，不提供原文下载按钮。
+ * 移动端降级为「复制片段」，不提供原文下载按钮。
  */
 const citationOpen = ref(false);
 const activeCitation = ref<AiChatCitation | null>(null);
@@ -325,60 +444,95 @@ function openCitation(citation: AiChatCitation) {
   citationOpen.value = true;
 }
 
-function copyCitationSnippet() {
+async function copyCitationSnippet() {
   const citation = activeCitation.value;
   if (!citation) {
     return;
   }
-  void navigator.clipboard
-    ?.writeText(citation.snippet)
-    .then(() => showToast('已复制片段'))
-    .catch(() => showToast('复制失败'));
+  try {
+    await copyToClipboard(citation.snippet);
+    showToast({ message: '已复制片段' });
+  } catch (caught) {
+    showToast({
+      message: caught instanceof Error ? caught.message : '复制失败',
+      type: 'fail',
+    });
+  }
+}
+
+/** 回车发送、Shift+回车换行；输入法组字期间的回车交给输入法 */
+function handleEnter(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  event.preventDefault();
+  void handleSend();
 }
 
 onMounted(async () => {
   await loadConfig();
-  if (enabled.value) {
+  if (enabled.value && network.online) {
     void sessions.refresh();
   }
-  await scrollToBottom();
+  await scrollToBottom(true);
 });
 
 // 离开页面中止在途流，避免后台继续消耗 token
 onBeforeUnmount(chat.stop);
+
+const removeResume = events.on('app:resume', () => {
+  if (configError.value) void loadConfig();
+});
+const removeNetwork = events.on('network:change', (value) => {
+  online.value = value;
+  if (value && configError.value) void loadConfig();
+});
+
+watch(draft, () => void nextTick(resizeComposer));
+// 流式增量也要跟随滚动（用户上翻时自动让位）
+watch(
+  () => chat.messages.value,
+  () => void scrollToBottom(),
+  { deep: true },
+);
+
+onBeforeUnmount(() => {
+  removeResume();
+  removeNetwork();
+});
 </script>
 
 <template>
-  <div class="ai-page">
-    <PageHeader back title="AI 对话" />
-
+  <MudPage back class="ai-page" title="AI 对话">
     <div v-if="configLoading" class="ai-state">
-      <Icon name="loading" />
-      <span>正在加载…</span>
+      <MudSkeleton :rows="5" variant="list" />
     </div>
 
-    <div v-else-if="configError" class="ai-state">
-      <span>{{ configError }}</span>
-      <Button size="small" type="primary" @click="loadConfig">重试</Button>
-    </div>
+    <MudErrorState
+      v-else-if="configError"
+      :message="configError"
+      :offline="!online"
+      @retry="loadConfig"
+    />
 
     <div v-else-if="!enabled" class="ai-state">
-      <Empty description="AI 助手暂未就绪" />
-      <span class="ai-hint"
-        >请联系管理员在「AI 模型配置」中添加并启用模型。</span
-      >
+      <MudEmptyState
+        description="请联系管理员在「AI 模型配置」中添加并启用模型。"
+        icon="chat-o"
+        title="AI 助手暂未就绪"
+      />
     </div>
 
     <template v-else>
       <div class="ai-toolbar">
         <button class="ai-toolbar__btn" type="button" @click="openHistory">
-          <Icon name="bars" size="16" /> 历史
+          <Icon name="bars" size="16" />
+          历史
         </button>
         <span class="ai-toolbar__title">{{
           currentAgent?.name || 'AI 对话'
         }}</span>
         <button class="ai-toolbar__btn" type="button" @click="handleNewSession">
-          <Icon name="plus" size="16" /> 新会话
+          <Icon name="plus" size="16" />
+          新会话
         </button>
       </div>
 
@@ -398,7 +552,7 @@ onBeforeUnmount(chat.stop);
         </button>
       </div>
 
-      <div ref="scrollRef" class="ai-messages">
+      <div ref="scrollRef" aria-live="polite" class="ai-messages" role="log">
         <div v-if="chat.messages.value.length === 0" class="ai-welcome">
           <Icon name="chat-o" size="40" />
           <p class="ai-welcome__title">
@@ -426,9 +580,32 @@ onBeforeUnmount(chat.stop);
           class="ai-bubble"
           :class="`ai-bubble--${bubble.role}`"
         >
-          <div class="ai-bubble__body" @dblclick="copyText(bubble)">
+          <div class="ai-bubble__body">
             {{ bubble.content
             }}<span v-if="!bubble.content" class="ai-typing">▍</span>
+          </div>
+          <p v-if="bubble.error" class="ai-bubble__error">{{ bubble.error }}</p>
+          <div class="ai-bubble__actions">
+            <button
+              class="ai-bubble__btn"
+              :aria-label="bubble.role === 'user' ? '复制提问' : '复制回答'"
+              :disabled="!bubble.content"
+              type="button"
+              @click="copyText(bubble)"
+            >
+              <Icon name="description" size="14" />
+              复制
+            </button>
+            <button
+              v-if="isLastAssistant(bubble)"
+              class="ai-bubble__btn"
+              aria-label="重新生成回答"
+              type="button"
+              @click="handleRegenerate"
+            >
+              <Icon name="replay" size="14" />
+              重新生成
+            </button>
           </div>
           <div v-if="bubble.citations?.length" class="ai-citations">
             <button
@@ -444,12 +621,15 @@ onBeforeUnmount(chat.stop);
         </div>
       </div>
 
-      <div v-if="chat.notice.value" class="ai-notice">
+      <p v-if="!online" class="ai-notice ai-notice--warning">
+        当前处于离线状态，恢复网络后可继续对话。
+      </p>
+      <p v-if="chat.notice.value" class="ai-notice">
         {{ chat.notice.value }}
-      </div>
-      <div v-if="chat.error.value" class="ai-notice ai-notice--error">
+      </p>
+      <p v-if="chat.error.value" class="ai-notice ai-notice--error">
         {{ chat.error.value }}
-      </div>
+      </p>
 
       <div
         v-if="chat.recommendedQuestions.value.length && !chat.streaming.value"
@@ -467,37 +647,42 @@ onBeforeUnmount(chat.stop);
       </div>
 
       <div v-if="attachmentItems.length" class="ai-attachments">
-        <span
+        <div
           v-for="item in attachmentItems"
           :key="item.uid"
           class="ai-attachment"
           :class="{ 'ai-attachment--error': item.status === 'error' }"
-          @click="item.status === 'error' && attachments.retry(item.uid)"
         >
           <Icon
             :name="item.kind === 'image' ? 'photo-o' : 'description'"
-            size="13"
+            size="14"
           />
-          <template v-if="item.status === 'uploading'">
-            {{ item.progress > 0 ? `${item.progress}%` : '上传中…' }}
-          </template>
-          <template v-else-if="item.status === 'error'">
-            {{ item.name }}（点击重试）
-          </template>
-          <template v-else>{{ item.name }}</template>
-          <Icon
-            class="ai-attachment__del"
-            name="cross"
-            size="12"
-            @click.stop="attachments.remove(item.uid)"
-          />
-        </span>
+          <span class="ai-attachment__name">{{ attachmentLabel(item) }}</span>
+          <button
+            v-if="item.status === 'error'"
+            class="ai-attachment__btn"
+            :aria-label="`重试上传 ${item.name}`"
+            type="button"
+            @click="attachments.retry(item.uid)"
+          >
+            重试
+          </button>
+          <button
+            class="ai-attachment__btn"
+            :aria-label="`移除附件 ${item.name}`"
+            type="button"
+            @click="attachments.remove(item.uid)"
+          >
+            <Icon name="cross" size="12" />
+          </button>
+        </div>
       </div>
 
       <div class="ai-composer">
         <button
           v-if="attachmentEnabled"
           class="ai-composer__icon"
+          aria-label="选择附件"
           :disabled="chat.streaming.value || attachments.uploading.value"
           type="button"
           @click="pickFile"
@@ -512,222 +697,223 @@ onBeforeUnmount(chat.stop);
           type="file"
           @change="handleFileChange"
         />
-        <Field
+        <textarea
+          ref="composerRef"
           v-model="draft"
-          :disabled="chat.streaming.value"
-          :rows="1"
-          autosize
+          aria-label="输入你的问题"
           class="ai-composer__field"
+          :disabled="chat.streaming.value"
           maxlength="8000"
           placeholder="输入你的问题…"
-          type="textarea"
-          @keyup.enter.exact.prevent="handleSend"
+          rows="1"
+          @keydown.enter.exact="handleEnter"
         />
-        <Button
+        <button
           v-if="chat.streaming.value"
           class="ai-composer__btn"
-          size="small"
+          type="button"
           @click="chat.stop"
         >
           停止
-        </Button>
-        <Button
+        </button>
+        <button
           v-else
+          class="ai-composer__btn is-primary"
           :disabled="!canSend"
-          class="ai-composer__btn"
-          size="small"
-          type="primary"
+          type="button"
           @click="handleSend"
         >
           发送
-        </Button>
+        </button>
       </div>
 
-      <Popup
-        v-model:show="historyOpen"
-        class="ai-history"
-        position="left"
-        :style="{ height: '100%', width: '82%' }"
-      >
-        <div class="ai-history__head">
-          历史会话
-          <Icon
-            class="ai-history__close"
-            name="cross"
-            size="16"
-            @click="historyOpen = false"
-          />
-        </div>
+      <MudSheet v-model="historyOpen" title="历史会话">
         <div class="ai-history__list">
-          <Empty
+          <MudEmptyState
             v-if="!sessionList.length && !sessions.loading.value"
-            description="还没有历史会话"
+            description="在对话页发送第一条消息后，会话会出现在这里。"
+            icon="chat-o"
+            title="还没有历史会话"
           />
           <div
             v-for="item in sessionList"
             :key="item.sessionId"
-            class="ai-history__item"
-            @click="confirmSelectSession(item)"
+            class="ai-history__row"
           >
-            <div class="ai-history__body">
-              <div class="ai-history__title">{{ item.title || '新会话' }}</div>
-              <div class="ai-history__meta">
+            <button
+              class="ai-history__item"
+              type="button"
+              @click="confirmSelectSession(item)"
+            >
+              <span class="ai-history__title">{{
+                item.title || '新会话'
+              }}</span>
+              <span class="ai-history__meta">
                 {{ formatDate(item.lastMessageAt, 'MM-DD HH:mm') }} ·
                 {{ item.turnCount }} 轮
-              </div>
-            </div>
-            <Icon
+              </span>
+            </button>
+            <button
               class="ai-history__del"
-              name="delete-o"
-              size="16"
-              @click.stop="handleRemoveSession(item)"
-            />
+              :aria-label="`删除会话 ${item.title || '新会话'}`"
+              type="button"
+              @click="handleRemoveSession(item)"
+            >
+              <Icon name="delete-o" size="16" />
+            </button>
           </div>
-          <div v-if="sessions.loading.value" class="ai-history__loading">
-            <Icon name="loading" size="14" /> 加载中…
-          </div>
-          <Button
+          <p v-if="sessions.loading.value" class="ai-history__loading">
+            <Icon name="loading" size="14" />
+            加载中…
+          </p>
+          <button
             v-if="sessionsHasMore"
-            size="small"
+            class="ai-history__more"
+            type="button"
             @click="sessions.loadMore()"
           >
             加载更多
-          </Button>
+          </button>
         </div>
-      </Popup>
+      </MudSheet>
 
-      <Popup
-        v-model:show="citationOpen"
-        class="ai-citation-popup"
-        position="bottom"
-        round
-        :style="{ maxHeight: '70%' }"
-      >
+      <MudSheet v-model="citationOpen" title="引用片段">
         <div v-if="activeCitation" class="ai-citation-detail">
-          <div class="ai-citation-detail__head">
-            引用片段
-            <Icon
-              class="ai-citation-detail__close"
-              name="cross"
-              size="16"
-              @click="citationOpen = false"
-            />
-          </div>
-          <div class="ai-citation-detail__meta">
+          <p class="ai-citation-detail__meta">
             {{ activeCitation.knowledgeName }} · {{ activeCitation.fileName }} ·
             第 {{ activeCitation.chunkNo }} 段
-          </div>
-          <div class="ai-citation-detail__snippet">
+          </p>
+          <p class="ai-citation-detail__snippet">
             {{ activeCitation.snippet }}
-          </div>
-          <div class="ai-citation-detail__actions">
-            <Button size="small" type="primary" @click="copyCitationSnippet">
-              复制片段
-            </Button>
-          </div>
+          </p>
+          <button
+            class="ai-citation-detail__copy"
+            type="button"
+            @click="copyCitationSnippet"
+          >
+            <Icon name="description" size="16" />
+            复制片段
+          </button>
         </div>
-      </Popup>
+      </MudSheet>
     </template>
-  </div>
+  </MudPage>
 </template>
 
 <style scoped>
+/*
+ * 定高布局（B-30）：页面根节点占满视口减去底部 Tabbar，
+ * 消息区内部滚动，输入区永远留在可视区底部。
+ * 注意：若路由为 `ai` 加上 `meta.hideTabbar`，这里要改回 `height: 100dvh`。
+ */
 .ai-page {
+  height: calc(
+    100dvh - var(--mud-mobile-tabbar-height) - env(safe-area-inset-bottom)
+  );
+  overflow: hidden;
+  background: var(--mud-color-background);
+}
+
+.ai-page :deep(.mud-page__body) {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: 100%;
-  background: var(--van-background-2, var(--mud-color-background));
+  min-height: 0;
 }
 
 .ai-state {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
-  align-items: center;
   justify-content: center;
-  padding: 24px;
-  color: var(--van-text-color-2, #969799);
-}
-
-.ai-hint {
-  font-size: 12px;
+  padding: var(--mud-space-4) var(--mud-mobile-page-gutter);
 }
 
 .ai-toolbar {
   display: flex;
+  flex: 0 0 auto;
+  gap: var(--mud-space-2);
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px 0;
+  padding: var(--mud-space-2) var(--mud-mobile-page-gutter) 0;
 }
 
 .ai-toolbar__btn {
-  display: flex;
-  gap: 3px;
+  display: inline-flex;
+  gap: var(--mud-space-1);
   align-items: center;
-  padding: 4px 8px;
-  font-size: 12px;
-  color: var(--van-text-color-2, #969799);
+  justify-content: center;
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-2);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text-secondary);
   background: transparent;
-  border: none;
+  border: 0;
 }
 
 .ai-toolbar__title {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--mud-font-size-medium);
+  font-weight: var(--mud-font-weight-medium);
+  color: var(--mud-color-text);
   white-space: nowrap;
 }
 
 .ai-agents {
   display: flex;
-  gap: 8px;
-  padding: 8px 12px 0;
+  flex: 0 0 auto;
+  gap: var(--mud-space-2);
+  padding: var(--mud-space-2) var(--mud-mobile-page-gutter) 0;
   overflow-x: auto;
 }
 
 .ai-agent-chip {
   flex: 0 0 auto;
-  padding: 4px 12px;
-  font-size: 13px;
-  color: var(--van-text-color-2, #646566);
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-4);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text-secondary);
   background: var(--mud-color-surface);
-  border: 1px solid var(--van-border-color, #ebedf0);
-  border-radius: 999px;
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-full);
 }
 
 .ai-agent-chip--active {
-  color: var(--van-primary-color, #1989fa);
-  border-color: var(--van-primary-color, #1989fa);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border-color: var(--mud-color-primary);
 }
 
 .ai-messages {
-  flex: 1;
-  padding: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--mud-space-3) var(--mud-mobile-page-gutter);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .ai-welcome {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--mud-space-3);
   align-items: center;
-  padding: 32px 12px;
-  color: var(--van-text-color-2, #969799);
+  padding: var(--mud-space-6) var(--mud-space-3);
+  color: var(--mud-color-text-tertiary);
   text-align: center;
 }
 
 .ai-welcome__title {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: var(--mud-font-size-medium);
+  line-height: var(--mud-line-height-relaxed);
+  color: var(--mud-color-text-secondary);
 }
 
 .ai-bubble {
   display: flex;
   flex-direction: column;
-  margin-bottom: 12px;
+  margin-bottom: var(--mud-space-3);
 }
 
 .ai-bubble--user {
@@ -736,18 +922,51 @@ onBeforeUnmount(chat.stop);
 
 .ai-bubble__body {
   max-width: 85%;
-  padding: 10px 12px;
-  font-size: 14px;
-  line-height: 1.6;
-  word-break: break-all;
+  padding: var(--mud-space-3);
+  font-size: var(--mud-font-size-medium);
+  line-height: var(--mud-line-height-relaxed);
+  color: var(--mud-color-text);
+  overflow-wrap: break-word;
   white-space: pre-wrap;
   background: var(--mud-color-surface);
-  border-radius: 12px;
+  border-radius: var(--mud-radius-lg);
 }
 
 .ai-bubble--user .ai-bubble__body {
-  color: var(--mud-color-surface);
-  background: var(--van-primary-color, #1989fa);
+  color: var(--mud-color-on-primary);
+  background: var(--mud-color-primary);
+}
+
+.ai-bubble__error {
+  max-width: 85%;
+  margin: var(--mud-space-1) 0 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-danger-text);
+}
+
+.ai-bubble__actions {
+  display: flex;
+  gap: var(--mud-space-1);
+  margin-top: var(--mud-space-1);
+}
+
+.ai-bubble__btn {
+  display: inline-flex;
+  gap: var(--mud-space-1);
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.ai-bubble__btn:disabled {
+  color: var(--mud-color-text-disabled);
 }
 
 .ai-typing {
@@ -757,120 +976,108 @@ onBeforeUnmount(chat.stop);
 .ai-citations {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
+  gap: var(--mud-space-2);
+  margin-top: var(--mud-space-1);
 }
 
 .ai-citation {
-  padding: 2px 8px;
-  font-size: 11px;
-  color: var(--van-text-color-2, #969799);
-  background: rgb(25 137 250 / 8%);
-  border: none;
-  border-radius: 4px;
-}
-
-.ai-citation-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-}
-
-.ai-citation-detail__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.ai-citation-detail__close {
-  color: var(--van-text-color-2, #969799);
-}
-
-.ai-citation-detail__meta {
-  font-size: 12px;
-  color: var(--van-text-color-2, #969799);
-}
-
-.ai-citation-detail__snippet {
-  max-height: 40vh;
-  overflow-y: auto;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-}
-
-.ai-citation-detail__actions {
-  display: flex;
-  justify-content: flex-end;
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border: 0;
+  border-radius: var(--mud-radius-full);
 }
 
 .ai-notice {
-  padding: 8px 10px;
-  margin: 0 12px 8px;
-  font-size: 12px;
-  color: var(--van-text-color-2, #969799);
+  flex: 0 0 auto;
+  padding: var(--mud-space-2) var(--mud-space-3);
+  margin: 0 var(--mud-mobile-page-gutter) var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text-secondary);
   background: var(--mud-color-surface);
-  border-radius: 8px;
+  border-radius: var(--mud-radius-md);
+}
+
+.ai-notice--warning {
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
 }
 
 .ai-notice--error {
-  color: var(--van-danger-color, #ee0a24);
+  color: var(--mud-color-danger-text);
+  background: var(--mud-color-danger-soft);
 }
 
 .ai-quick {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--mud-space-2);
   justify-content: center;
-  margin-top: 4px;
 }
 
 .ai-quick--bottom {
+  flex: 0 0 auto;
   justify-content: flex-start;
-  padding: 0 12px 8px;
+  padding: 0 var(--mud-mobile-page-gutter) var(--mud-space-2);
 }
 
 .ai-quick__item {
-  padding: 6px 10px;
-  font-size: 12px;
-  color: var(--van-primary-color, #1989fa);
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
+  text-align: left;
   background: var(--mud-color-surface);
-  border: 1px solid rgb(25 137 250 / 24%);
-  border-radius: 8px;
+  border: 1px solid var(--mud-color-primary);
+  border-radius: var(--mud-radius-md);
 }
 
 .ai-attachments {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 12px 8px;
+  gap: var(--mud-space-2);
+  padding: 0 var(--mud-mobile-page-gutter) var(--mud-space-2);
 }
 
 .ai-attachment {
-  display: flex;
-  gap: 4px;
+  display: inline-flex;
+  gap: var(--mud-space-1);
   align-items: center;
-  max-width: 60%;
-  padding: 4px 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--van-text-color-2, #646566);
-  white-space: nowrap;
+  max-width: 100%;
+  padding: 0 var(--mud-space-1) 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-secondary);
   background: var(--mud-color-surface);
-  border-radius: 6px;
+  border-radius: var(--mud-radius-full);
 }
 
 .ai-attachment--error {
-  color: var(--van-danger-color, #ee0a24);
+  color: var(--mud-color-danger-text);
+  background: var(--mud-color-danger-soft);
 }
 
-.ai-attachment__del {
+.ai-attachment__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-attachment__btn {
+  display: inline-flex;
   flex: 0 0 auto;
-  opacity: 0.6;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0;
+  font-size: var(--mud-font-size-xs);
+  color: inherit;
+  background: transparent;
+  border: 0;
 }
 
 .ai-file-input {
@@ -879,101 +1086,181 @@ onBeforeUnmount(chat.stop);
 
 .ai-composer {
   display: flex;
-  gap: 8px;
+  flex: 0 0 auto;
+  gap: var(--mud-space-2);
   align-items: flex-end;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  padding: var(--mud-space-2) var(--mud-mobile-page-gutter);
   background: var(--mud-color-surface);
+  border-top: 1px solid var(--mud-color-border);
 }
 
 .ai-composer__icon {
-  display: flex;
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  margin-bottom: 4px;
-  color: var(--van-text-color-2, #969799);
-  background: var(--van-background-2, var(--mud-color-background));
-  border: none;
-  border-radius: 50%;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  color: var(--mud-color-text-secondary);
+  background: var(--mud-color-surface-sunken);
+  border: 0;
+  border-radius: var(--mud-radius-full);
 }
 
-.ai-history {
-  display: flex;
-  flex-direction: column;
-  background: var(--mud-color-surface);
+.ai-composer__icon:disabled {
+  color: var(--mud-color-text-disabled);
 }
 
-.ai-history__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 14px 10px;
-  font-size: 15px;
-  font-weight: 500;
-  border-bottom: 1px solid var(--van-border-color, #ebedf0);
+.ai-composer__field {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--mud-mobile-touch-target);
+  max-height: 120px;
+  padding: var(--mud-space-2) var(--mud-space-3);
+  font-family: inherit;
+  font-size: var(--mud-font-size-medium);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text);
+  resize: none;
+  outline: none;
+  background: var(--mud-color-surface-sunken);
+  border: 1px solid transparent;
+  border-radius: var(--mud-radius-md);
 }
 
-.ai-history__close {
-  color: var(--van-text-color-3, #c8c9cc);
+.ai-composer__field:focus {
+  border-color: var(--mud-color-primary);
+}
+
+.ai-composer__btn {
+  flex: 0 0 auto;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-4);
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-text);
+  background: var(--mud-color-surface-sunken);
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.ai-composer__btn.is-primary {
+  color: var(--mud-color-on-primary);
+  background: var(--mud-color-primary);
+}
+
+.ai-composer__btn:disabled {
+  color: var(--mud-color-text-disabled);
+  background: var(--mud-color-surface-sunken);
 }
 
 .ai-history__list {
-  flex: 1;
-  padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-1);
+}
+
+.ai-history__row {
+  display: flex;
+  gap: var(--mud-space-1);
+  align-items: center;
+  border-bottom: 1px solid var(--mud-color-border);
 }
 
 .ai-history__item {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--van-border-color, #ebedf0);
-}
-
-.ai-history__body {
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  min-height: var(--mud-mobile-touch-target);
+  padding: var(--mud-space-3) var(--mud-space-2);
+  font: inherit;
+  color: var(--mud-color-text);
+  text-align: left;
+  background: transparent;
+  border: 0;
 }
 
 .ai-history__title {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: var(--mud-font-size-medium);
   white-space: nowrap;
 }
 
 .ai-history__meta {
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--van-text-color-3, #c8c9cc);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
 }
 
 .ai-history__del {
+  display: inline-flex;
   flex: 0 0 auto;
-  color: var(--van-text-color-3, #c8c9cc);
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  color: var(--mud-color-text-tertiary);
+  background: transparent;
+  border: 0;
 }
 
 .ai-history__loading {
   display: flex;
-  gap: 4px;
+  gap: var(--mud-space-1);
   align-items: center;
   justify-content: center;
-  padding: 10px 0;
-  font-size: 12px;
-  color: var(--van-text-color-3, #c8c9cc);
+  padding: var(--mud-space-3) 0;
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
 }
 
-.ai-composer__field {
-  flex: 1;
-  padding: 6px 10px;
-  background: var(--van-background-2, var(--mud-color-background));
-  border-radius: 10px;
+.ai-history__more {
+  min-height: var(--mud-mobile-touch-target);
+  margin-top: var(--mud-space-2);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border: 0;
+  border-radius: var(--mud-radius-full);
 }
 
-.ai-composer__btn {
-  flex: 0 0 auto;
-  margin-bottom: 4px;
+.ai-citation-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-3);
+}
+
+.ai-citation-detail__meta {
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.ai-citation-detail__snippet {
+  max-height: 40vh;
+  margin: 0;
+  overflow-y: auto;
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-relaxed);
+  color: var(--mud-color-text);
+  white-space: pre-wrap;
+}
+
+.ai-citation-detail__copy {
+  display: inline-flex;
+  gap: var(--mud-space-1);
+  align-items: center;
+  align-self: flex-end;
+  justify-content: center;
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-4);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border: 0;
+  border-radius: var(--mud-radius-full);
 }
 </style>

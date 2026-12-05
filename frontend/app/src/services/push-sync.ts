@@ -58,6 +58,8 @@ export function createPushSync(options: PushSyncOptions) {
   // 连接与 revoked/kicked/message 分发由 @mud/core 统一实现；
   // 端侧只注入 eventBus 语义与「失效时丢弃待上报令牌」。
   const core = createPushSyncCore({
+    // 离线时不得建连：SSE 会在断网后不断重试并拖垮电量，也让「已连接」变成假象。
+    isOnline: options.isOnline,
     onExpire: () => {
       latestPushToken = undefined;
       pendingPushToken = undefined;
@@ -65,6 +67,7 @@ export function createPushSync(options: PushSyncOptions) {
     },
     onKicked: () => options.onKicked?.(),
     onMessage: (message) => {
+      // 首页、角标、消息页统一只认这两个事件，SSE 与原生推送必须同口径。
       options.eventBus.emit('message:received', message);
       options.eventBus.emit('messages:changed', undefined);
     },

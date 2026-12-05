@@ -6,16 +6,29 @@ export function formatDateTime(value?: null | number | string) {
     : date.toLocaleString('zh-CN', { hour12: false });
 }
 
-export function displayValue(value: unknown) {
+export function displayValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '-';
   if (typeof value === 'boolean') return value ? '是' : '否';
-  if (Array.isArray(value)) return value.length ? value.join('、') : '-';
-  if (typeof value === 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return value.length
+      ? value.map((item) => displayValue(item)).join('、')
+      : '-';
+  }
+  if (typeof value === 'object') {
+    // 表单子表/明细行按「键：值」展开，直接 JSON.stringify 会把代码味道甩给用户
+    const entries = Object.entries(value as Record<string, unknown>).filter(
+      ([, item]) => item !== null && item !== undefined && item !== '',
+    );
+    return entries.length
+      ? entries.map(([key, item]) => `${key}：${displayValue(item)}`).join('；')
+      : '-';
+  }
   return String(value);
 }
 
 export function formatBytes(size?: number) {
-  if (!size || size < 0) return '';
+  // 未上报大小时返回空串（不占位），0 字节仍要显示出来
+  if (size === undefined || size === null || size < 0) return '';
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / 1024 / 1024).toFixed(1)} MB`;

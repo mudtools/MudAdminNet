@@ -520,7 +520,11 @@ internal static class InstallSeedData
         + "/workflow/task/mobile/**,/workflow/task/getTask/*,/workflow/task/startContext/*,"
         + "/workflow/task/startWorkFlow,"
         + "/workflow/task/completeTask,/workflow/task/backProcess,/workflow/form/upload,"
-        + "/workflow/task/taskOperation/transferTask,/workflow/task/claimTask/*,/workflow/task/ccRead/*,"
+        // 协作动作按操作类型逐个放行：移动投影会下发 transfer/addSignature/reductionSignature，
+        // 三者缺一都会让端上「按钮能点、请求被客户端路径白名单拦掉」。
+        + "/workflow/task/taskOperation/transferTask,/workflow/task/taskOperation/addSignature,"
+        + "/workflow/task/taskOperation/reductionSignature,"
+        + "/workflow/task/claimTask/*,/workflow/task/ccRead/*,"
         + "/workflow/task/getNextNodeList,/workflow/task/getBackTaskNode/*/*,"
         + "/workflow/form/startable,/workflow/form/startable/*,/workflow/form/start,"
         + "/workflow/form/options,/workflow/form/options/*,"

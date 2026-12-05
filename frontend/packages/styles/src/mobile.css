@@ -1,4 +1,5 @@
 @import './tokens.css';
+@import './tokens-dark.css';
 
 /* 提高映射优先级，避免后引入的 Vant 默认主题覆盖共享令牌。 */
 html:root {
@@ -13,18 +14,42 @@ html:root {
   --van-background-2: var(--mud-color-surface);
   --van-border-color: var(--mud-color-border);
   --van-active-color: var(--mud-color-active);
+  --van-radius-sm: var(--mud-radius-sm);
   --van-radius-md: var(--mud-radius-medium);
   --van-radius-lg: var(--mud-radius-large);
+  --van-font-size-sm: var(--mud-font-size-sm);
   --van-font-size-md: var(--mud-font-size-medium);
+  --van-font-size-lg: var(--mud-font-size-lg);
   --van-nav-bar-height: var(--mud-mobile-nav-height);
+  --van-nav-bar-icon-color: var(--mud-color-text);
+  --van-nav-bar-text-color: var(--mud-color-primary);
+  --van-nav-bar-title-text-color: var(--mud-color-text);
   --van-tabbar-height: var(--mud-mobile-tabbar-height);
+  --van-tabbar-z-index: var(--mud-z-tabbar);
+  --van-tabbar-item-active-color: var(--mud-color-primary);
+  --van-tabbar-item-text-color: var(--mud-color-text-secondary);
   --van-button-default-height: var(--mud-mobile-touch-target);
   --van-button-small-height: var(--mud-mobile-touch-target);
   --van-button-large-height: 50px;
   --van-cell-line-height: 24px;
   --van-field-min-height: var(--mud-mobile-touch-target);
   --van-picker-action-padding: 0 var(--mud-mobile-page-gutter);
+  --van-popup-background: var(--mud-color-surface);
+  --van-popup-round-radius: var(--mud-radius-xl);
+  --van-dialog-background: var(--mud-color-surface);
+  --van-overlay-background: var(--mud-color-overlay);
+  --van-empty-description-color: var(--mud-color-text-tertiary);
+  --van-loading-spinner-color: var(--mud-color-text-tertiary);
   --van-toast-min-width: 120px;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html body {
+  color: var(--mud-color-text);
+  background: var(--mud-color-background);
 }
 
 html button:focus-visible,
@@ -34,50 +59,27 @@ html [role='button']:focus-visible {
   outline-offset: 2px;
 }
 
-/* 移动端页面骨架语义类：原 @mud/mobile-ui 已按 D4 删除，仅此处承接其样式。 */
-.mud-mobile-page {
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 100%;
-  padding: var(--mud-mobile-page-gutter);
-  font-size: var(--van-font-size-md);
-  line-height: 1.5;
-  color: var(--van-text-color);
-  background: var(--van-background);
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mud-mobile-page *,
-.mud-mobile-page *::before,
-.mud-mobile-page *::after {
-  box-sizing: border-box;
-}
-
-.mud-mobile-page__navbar,
-.mud-mobile-page__content {
-  min-width: 0;
-}
-
-.mud-mobile-page__content {
-  padding-top: var(--mud-mobile-page-gutter);
-}
-
-.mud-mobile-page--with-navbar > .mud-mobile-page__content {
-  padding-top: 0;
-}
-
-.mud-mobile-page--tabbar {
-  padding-bottom: calc(
-    var(--mud-mobile-tabbar-height) + env(safe-area-inset-bottom, 0px) +
-      var(--mud-mobile-page-gutter)
+/* 骨架屏：所有列表/详情共用，避免各页自造动画。 */
+.mud-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--mud-color-skeleton) 25%,
+    var(--mud-color-skeleton-highlight) 37%,
+    var(--mud-color-skeleton) 63%
   );
+  background-size: 400% 100%;
+  border-radius: var(--mud-radius-sm);
+  animation: mud-skeleton-shimmer 1.4s ease infinite;
 }
 
-.mud-mobile-page--actionbar {
-  padding-bottom: calc(
-    var(--van-action-bar-height) + env(safe-area-inset-bottom, 0px) +
-      var(--mud-mobile-page-gutter)
-  );
+@keyframes mud-skeleton-shimmer {
+  from {
+    background-position: 100% 50%;
+  }
+
+  to {
+    background-position: 0 50%;
+  }
 }
 
 @media (max-width: 374px) {
@@ -87,8 +89,12 @@ html [role='button']:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mud-mobile-page .van-transition,
-  .mud-mobile-page .van-overlay {
+  html *,
+  html *::before,
+  html *::after {
     scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

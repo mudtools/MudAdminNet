@@ -4,16 +4,11 @@ import type { MobileTaskActionResult, MobileTaskDetail } from '@/types/mobile';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import {
-  Cell,
-  CellGroup,
-  Icon,
-  Loading,
-  showToast,
-  Tag,
-} from '@/adapters/mobile-ui';
-import ErrorState from '@/components/ErrorState.vue';
-import PageHeader from '@/components/PageHeader.vue';
+import { Icon, showToast, Tag } from '@/adapters/mobile-ui';
+import MudCard from '@/components/MudCard.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
 import TaskActionPanel from '@/components/TaskActionPanel.vue';
 import { errorMessage } from '@/utils/errors';
 import {
@@ -29,6 +24,7 @@ import {
   useProjection,
   useSession,
 } from '@/utils/inject';
+import { resolveStorageUrl } from '@mud/foundation';
 
 const route = useRoute();
 const router = useRouter();
@@ -45,7 +41,25 @@ const kind = computed(() => String(route.params.kind || 'wait'));
 const canSubmit = computed(
   () => kind.value === 'wait' && session.authenticated,
 );
+const kindLabel = computed(() =>
+  kind.value === 'wait' ? '待办' : kind.value === 'copy' ? '抄送' : '已办',
+);
 let sequence = 0;
+
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
+
+// 后端本地存储只返回站点相对路径，H5 与原生包都要补上 API 基址后才能打开。
+function attachmentHref(url: string) {
+  return safeHttpUrl(resolveStorageUrl(url, apiBaseUrl));
+}
+
+const attachments = computed(() =>
+  (detail.value?.attachments ?? [])
+    .map((file) => ({ ...file, href: attachmentHref(file.url) }))
+    .filter((file) => file.href),
+);
+
+// 隐藏字段已由服务端 MobileTaskProjection 剔除；端上再按 label 过滤会把同名的可见字段一起隐藏。
 
 async function load(reset = false) {
   if ((loading.value && !reset) || !taskId.value) return;
@@ -74,7 +88,10 @@ async function load(reset = false) {
     }
     detail.value = value;
     if (requestedKind === 'copy' && value.unread) {
-      void api.markTaskRead(requestedTaskId).catch(() => undefined);
+      // 抄送已读失败必须可见，否则用户会以为已读成功而反复进入详情。
+      void api
+        .markTaskRead(value.hisTaskId || requestedTaskId)
+        .catch((reason) => showToast(errorMessage(reason)));
     }
   } catch (reason) {
     if (current !== sequence) return;
@@ -89,12 +106,10 @@ function succeeded(result: MobileTaskActionResult) {
   void router.replace({ name: 'tasks', params: { kind: 'wait' } });
 }
 
-function visibleFields(section: {
-  fields: { label: string; value: unknown }[];
-}) {
-  return section.fields.filter(
-    (field) => detail.value?.fieldPermissions[field.label] !== 'hidden',
-  );
+// 认领不离开详情：办理人变了但任务仍在待办，必须重载才能拿到同意/驳回等动作。
+function claimed(result: MobileTaskActionResult) {
+  showToast(result.message);
+  void load(true);
 }
 
 const removeResume = events.on('app:resume', () => void load());
@@ -110,322 +125,356 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="task-detail-page">
-    <PageHeader title="任务详情" back />
-    <Loading v-if="loading && !detail" class="loading" type="spinner"
-      >加载中</Loading
-    >
-    <ErrorState
+  <MudPage back title="任务详情">
+    <MudSkeleton v-if="loading && !detail" :rows="5" variant="detail" />
+    <MudErrorState
       v-else-if="loadError && !detail"
       :message="loadError"
       :offline="!network.online"
       @retry="load"
     />
 
-    <template v-else-if="detail">
-      <header class="detail-hero">
-        <div class="title-row">
+    <div v-else-if="detail" class="task-detail">
+      <section class="hero">
+        <div class="hero__title">
           <h1>{{ detail.title }}</h1>
-          <Tag plain type="primary">{{
-            kind === 'wait' ? '待办' : kind === 'copy' ? '抄送' : '已办'
-          }}</Tag>
+          <Tag plain type="primary">{{ kindLabel }}</Tag>
         </div>
-        <p>{{ detail.flowName }} · {{ detail.nodeName }}</p>
-        <div class="meta">
-          <span>发起人：{{ detail.createByName || '-' }}</span>
-          <span>版本：{{ detail.version }}</span>
-        </div>
-        <p v-if="detail.invalidReason" class="invalid" role="alert">
+        <p class="hero__flow">{{ detail.flowName }} · {{ detail.nodeName }}</p>
+        <dl class="hero__meta">
+          <div>
+            <dt>发起人</dt>
+            <dd>{{ detail.createByName || '-' }}</dd>
+          </div>
+          <div>
+            <dt>发起时间</dt>
+            <dd>{{ formatDateTime(detail.createTime) }}</dd>
+          </div>
+        </dl>
+        <p v-if="detail.invalidReason" class="hero__invalid" role="alert">
           {{ detail.invalidReason }}
-        </p>
-      </header>
-
-      <section class="detail-section">
-        <div class="section-title">
-          <h2>表单内容</h2>
-          <Tag type="primary" plain>移动端只读</Tag>
-        </div>
-        <CellGroup inset>
-          <template
-            v-for="(section, index) in detail.formSections"
-            :key="index"
-          >
-            <div v-if="section.title" class="form-section-title">
-              {{ section.title }}
-            </div>
-            <Cell
-              v-for="field in visibleFields(section)"
-              :key="field.label"
-              :title="field.label"
-              :value="displayValue(field.value)"
-              title-class="field-label"
-              value-class="field-value"
-            />
-          </template>
-        </CellGroup>
-        <p v-if="!detail.formSections.length" class="empty-text">
-          暂无表单内容
         </p>
       </section>
 
-      <section class="detail-section">
-        <div class="section-title">
-          <h2>附件</h2>
-          <span>{{ detail.attachments.length }}</span>
-        </div>
-        <div class="attachments">
+      <MudCard class="task-detail__card" subtitle="移动端只读" title="表单内容">
+        <template v-if="detail.formSections.length">
+          <div
+            v-for="(section, index) in detail.formSections"
+            :key="index"
+            class="form-section"
+          >
+            <p v-if="section.title" class="form-section__title">
+              {{ section.title }}
+            </p>
+            <dl class="field-list">
+              <div
+                v-for="field in section.fields"
+                :key="field.label"
+                class="field-row"
+              >
+                <dt>{{ field.label }}</dt>
+                <dd>{{ displayValue(field.value) }}</dd>
+              </div>
+            </dl>
+          </div>
+        </template>
+        <p v-else class="empty-text">暂无表单内容</p>
+      </MudCard>
+
+      <MudCard
+        class="task-detail__card"
+        :subtitle="`${attachments.length} 个`"
+        title="附件"
+      >
+        <div v-if="attachments.length" class="attachments">
           <a
-            v-for="file in detail.attachments"
+            v-for="file in attachments"
             :key="file.id"
-            :href="safeHttpUrl(file.url)"
+            class="attachment"
+            :href="file.href"
             rel="noopener noreferrer"
             target="_blank"
           >
-            <Icon name="description-o" size="22" />
-            <span
-              ><strong>{{ file.name }}</strong
-              ><small>{{ formatBytes(file.size) }}</small></span
-            >
-            <Icon name="arrow" />
+            <Icon name="description-o" size="20" />
+            <span class="attachment__main">
+              <strong>{{ file.name }}</strong>
+              <small>{{ formatBytes(file.size) }}</small>
+            </span>
+            <Icon class="attachment__arrow" name="arrow" />
           </a>
-          <p v-if="!detail.attachments.length" class="empty-text">暂无附件</p>
         </div>
-      </section>
+        <p v-else class="empty-text">暂无附件</p>
+      </MudCard>
 
-      <section class="detail-section">
-        <div class="section-title">
-          <h2>办理记录</h2>
-          <span>{{ detail.timeline.length }}</span>
-        </div>
-        <ol class="timeline">
+      <MudCard
+        class="task-detail__card"
+        :subtitle="`${detail.timeline.length} 条`"
+        title="办理记录"
+      >
+        <ol v-if="detail.timeline.length" class="timeline">
           <li
             v-for="(item, index) in detail.timeline"
             :key="`${item.time}-${index}`"
           >
-            <span class="dot" />
-            <div>
-              <strong>{{ item.actor }} · {{ item.action }}</strong
-              ><time>{{ formatDateTime(item.time) }}</time>
-              <p>{{ item.comment }}</p>
+            <span class="timeline__dot" />
+            <div class="timeline__body">
+              <strong>{{ item.actor }} · {{ item.action }}</strong>
+              <time>{{ formatDateTime(item.time) }}</time>
+              <p v-if="item.comment">{{ item.comment }}</p>
             </div>
           </li>
         </ol>
-        <p v-if="!detail.timeline.length" class="empty-text">暂无办理记录</p>
-      </section>
+        <p v-else class="empty-text">暂无办理记录</p>
+      </MudCard>
 
-      <p v-if="loadError" class="refresh-error">{{ loadError }}</p>
+      <p v-if="loadError" class="refresh-error" role="alert">
+        {{ loadError }}
+      </p>
+
       <TaskActionPanel
         v-if="canSubmit"
         :task="detail"
+        @claimed="claimed"
         @stale="load(true)"
         @success="succeeded"
       />
-      <div v-else class="readonly-footer">
+      <p v-else class="readonly-footer">
         抄送与已办任务仅供查看，不允许移动端办理。
-      </div>
-    </template>
-  </div>
+      </p>
+    </div>
+  </MudPage>
 </template>
 
 <style scoped>
-.task-detail-page {
-  min-height: 100vh;
-  padding-bottom: 24px;
+.task-detail {
+  padding-bottom: var(--mud-space-6);
 }
 
-.loading {
+.hero {
+  padding: var(--mud-space-4) var(--mud-mobile-page-gutter);
+  background: var(--mud-color-surface);
+}
+
+.hero__title {
   display: flex;
-  gap: 8px;
-  justify-content: center;
-  padding: 60px 0;
-  font-size: 13px;
-  color: var(--van-text-color-2);
-}
-
-.detail-hero {
-  padding: 20px 16px;
-  background: #fff;
-}
-
-.title-row {
-  display: flex;
-  gap: 12px;
+  gap: var(--mud-space-3);
   align-items: flex-start;
   justify-content: space-between;
 }
 
-.title-row h1 {
+.hero__title h1 {
   flex: 1;
   margin: 0;
-  font-size: 20px;
-  line-height: 1.45;
+  font-size: var(--mud-font-size-xl);
+  font-weight: var(--mud-font-weight-semibold);
+  line-height: var(--mud-line-height-tight);
+  color: var(--mud-color-text);
 }
 
-.detail-hero > p {
-  margin: 10px 0;
-  font-size: 13px;
-  color: var(--van-primary-color);
+.hero__flow {
+  margin: var(--mud-space-2) 0 0;
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
 }
 
-.meta {
+.hero__meta {
+  display: grid;
+  gap: var(--mud-space-1);
+  margin: var(--mud-space-3) 0 0;
+}
+
+.hero__meta div {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  font-size: 12px;
-  color: var(--van-text-color-2);
+  gap: var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
 }
 
-.invalid {
-  padding: 9px;
-  color: var(--van-danger-color) !important;
-  background: #fff1f0;
-  border-radius: 6px;
+.hero__meta dt {
+  flex: 0 0 56px;
+  color: var(--mud-color-text-tertiary);
 }
 
-.detail-section {
-  margin-top: 12px;
-}
-
-.section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 16px;
-}
-
-.section-title h2 {
+.hero__meta dd {
   margin: 0;
-  font-size: 15px;
+  color: var(--mud-color-text-secondary);
 }
 
-.section-title > span {
-  font-size: 12px;
-  color: var(--van-text-color-3);
+.hero__invalid {
+  padding: var(--mud-space-2) var(--mud-space-3);
+  margin: var(--mud-space-3) 0 0;
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-danger-text);
+  background: var(--mud-color-danger-soft);
+  border-radius: var(--mud-radius-medium);
 }
 
-.form-section-title {
-  padding: 8px 16px;
-  font-size: 12px;
-  color: var(--van-text-color-2);
-  background: #f7f8fa;
+.task-detail__card {
+  margin: var(--mud-space-3) var(--mud-mobile-page-gutter) 0;
 }
 
-.field-label {
-  flex: 0 0 94px;
+.form-section + .form-section {
+  margin-top: var(--mud-space-4);
 }
 
-.field-value {
-  color: var(--van-text-color);
+.form-section__title {
+  margin: 0 0 var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  font-weight: var(--mud-font-weight-medium);
+  color: var(--mud-color-text-tertiary);
+}
+
+.field-list {
+  display: grid;
+  gap: var(--mud-space-2);
+  margin: 0;
+}
+
+.field-row {
+  display: flex;
+  gap: var(--mud-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: var(--mud-font-size-medium);
+  line-height: var(--mud-line-height-base);
+}
+
+.field-row dt {
+  flex: 0 0 96px;
+  color: var(--mud-color-text-tertiary);
+}
+
+.field-row dd {
+  flex: 1;
+  margin: 0;
+  color: var(--mud-color-text);
   text-align: right;
+  overflow-wrap: break-word;
 }
 
 .attachments {
-  background: #fff;
+  display: grid;
+  gap: var(--mud-space-2);
 }
 
-.attachments a {
+.attachment {
   display: flex;
-  gap: 10px;
+  gap: var(--mud-space-3);
   align-items: center;
-  padding: 12px 16px;
+  min-height: var(--mud-mobile-touch-target);
+  padding: var(--mud-space-2) var(--mud-space-3);
   color: inherit;
   text-decoration: none;
-  border-bottom: 1px solid #f5f5f5;
+  background: var(--mud-color-surface-sunken);
+  border-radius: var(--mud-radius-md);
 }
 
-.attachments a > span {
+.attachment__main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
-.attachments strong {
+.attachment strong {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: var(--mud-font-size-medium);
+  font-weight: var(--mud-font-weight-medium);
   white-space: nowrap;
 }
 
-.attachments small {
-  font-size: 11px;
-  color: var(--van-text-color-3);
+.attachment small {
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
 }
 
-.empty-text {
-  padding: 18px;
-  margin: 0;
-  font-size: 12px;
-  color: var(--van-text-color-3);
-  text-align: center;
+.attachment__arrow {
+  color: var(--mud-color-text-disabled);
 }
 
 .timeline {
-  padding: 16px;
+  padding: 0;
   margin: 0;
   list-style: none;
-  background: #fff;
 }
 
 .timeline li {
   position: relative;
   display: flex;
-  gap: 12px;
-  padding-bottom: 20px;
+  gap: var(--mud-space-3);
+  padding-bottom: var(--mud-space-4);
+}
+
+.timeline li:last-child {
+  padding-bottom: 0;
 }
 
 .timeline li:not(:last-child)::before {
   position: absolute;
-  top: 12px;
+  top: 14px;
   bottom: 0;
   left: 4px;
   width: 1px;
   content: '';
-  background: #e8e8e8;
+  background: var(--mud-color-border);
 }
 
-.dot {
+.timeline__dot {
   flex: 0 0 9px;
   height: 9px;
-  margin-top: 4px;
-  background: var(--van-primary-color);
-  border-radius: 50%;
+  margin-top: 5px;
+  background: var(--mud-color-primary);
+  border-radius: var(--mud-radius-full);
 }
 
-.timeline li > div {
+.timeline__body {
   flex: 1;
+  min-width: 0;
 }
 
 .timeline strong {
   display: block;
-  font-size: 13px;
+  font-size: var(--mud-font-size-medium);
+  font-weight: var(--mud-font-weight-medium);
+  color: var(--mud-color-text);
 }
 
 .timeline time {
   display: block;
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--van-text-color-3);
+  margin-top: 2px;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
 }
 
 .timeline p {
-  margin: 7px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--van-text-color-2);
+  margin: var(--mud-space-2) 0 0;
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-relaxed);
+  color: var(--mud-color-text-secondary);
+}
+
+.empty-text {
+  margin: 0;
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text-tertiary);
+  text-align: center;
 }
 
 .refresh-error {
-  padding: 0 16px;
-  font-size: 12px;
-  color: var(--van-danger-color);
+  padding: 0 var(--mud-mobile-page-gutter);
+  margin: var(--mud-space-3) 0 0;
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-danger);
 }
 
 .readonly-footer {
-  padding: 30px 16px 20px;
-  font-size: 12px;
-  color: var(--van-text-color-3);
+  padding: var(--mud-space-6) var(--mud-mobile-page-gutter) 0;
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
   text-align: center;
 }
 </style>

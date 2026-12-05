@@ -26,6 +26,21 @@ public class SysUserOnlineVo
     /// <summary>会话标识（令牌）</summary>
     public string? TokenId { get; set; }
 
+    /// <summary>
+    /// 设备实例标识（登录时由客户端上报，会话快照原样回放）。
+    /// 移动端会话控制器 <c>frontend/app/src/session/controller.ts</c> 的 <c>ensureDeviceId()</c> 即该值；
+    /// 旧会话未上报时为空，此时只能按令牌识别。
+    /// </summary>
+    public string? DeviceId { get; set; }
+
+    /// <summary>
+    /// 是否当前请求所在会话。
+    /// 判定口径（与前端一致）：<b>同一 userId 且（同一 deviceId，或 deviceId 缺失时同一 tokenId）</b>。
+    /// 必须按 deviceId 优先：同一设备重复登录会留下多条令牌会话，列表按设备聚合后只保留最近一条，
+    /// 保留行的 tokenId 往往不是当前令牌，只比 tokenId 会让"当前设备"永远匹配不上。
+    /// </summary>
+    public bool IsCurrent { get; set; }
+
     /// <summary>部门名</summary>
     public string? DeptName { get; set; }
 

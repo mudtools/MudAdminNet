@@ -4,26 +4,35 @@ import type {
   DocumentRecyclePolicy,
 } from '@mud/contracts/document';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
-import {
-  Button,
-  Cell,
-  CellGroup,
-  Dialog,
-  Empty,
-  List,
-  PullRefresh,
-  showToast,
-  Tag,
-} from '@/adapters/mobile-ui';
+import { Dialog, Icon, List, showToast } from '@/adapters/mobile-ui';
 import { useDocumentApi } from '@/api/documents';
-import ErrorState from '@/components/ErrorState.vue';
-import PageHeader from '@/components/PageHeader.vue';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudPullRefresh from '@/components/MudPullRefresh.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
 import { errorMessage } from '@/utils/errors';
+import { formatDateTime } from '@/utils/format';
+import { useAppEventBus, useNetwork } from '@/utils/inject';
 import { formatFileSize } from '@mud/foundation/document';
 
+/**
+ * APP 文档回收站。
+ *
+ * B-06 修复：
+ * - `restore` 原来把「用户取消」和「接口失败」一起吞掉，失败时用户完全无感知；
+ *   现在取消静默返回，失败给出可读提示。
+ * - `purge` / `clearAll` / `restore` 原来没有防重，连续点击会重复提交；
+ *   现在统一用 `pendingId` / `clearing` 标志拦截并发。
+ */
 const api = useDocumentApi();
+const network = useNetwork();
+const events = useAppEventBus();
+
+/** `network.online` 是普通 getter（非响应式），模板里要用事件把变化同步成 ref */
+const online = ref(network.online);
 
 const policy = ref<DocumentRecyclePolicy>();
 const items = ref<DocumentRecycleItem[]>([]);
@@ -33,6 +42,9 @@ const loading = ref(false);
 const refreshing = ref(false);
 const finished = ref(false);
 const error = ref('');
+/** 正在处理的文档 id（恢复 / 彻底删除共用），用于按钮防重 */
+const pendingId = ref('');
+const clearing = ref(false);
 let sequence = 0;
 
 const retentionDays = computed(() => policy.value?.recycleRetentionDays ?? 0);
@@ -41,6 +53,10 @@ const policyText = computed(() =>
   retentionDays.value > 0
     ? `文档保留 ${retentionDays.value} 天，到期后自动清理。`
     : '回收站保留策略未配置。',
+);
+
+const showSkeleton = computed(
+  () => loading.value && items.value.length === 0 && !error.value,
 );
 
 function remainingDays(item: DocumentRecycleItem) {
@@ -52,16 +68,16 @@ function remainingDays(item: DocumentRecycleItem) {
   return `${Math.max(retentionDays.value - elapsed, 0)} 天`;
 }
 
+function formatTime(value?: null | string) {
+  return value ? formatDateTime(value) : '-';
+}
+
 async function load(reset = false) {
-  if (loading.value && !reset) return;
   if (reset) {
     sequence += 1;
     pageNum.value = 1;
     finished.value = false;
-    items.value = [];
-  }
-  if (finished.value) {
-    refreshing.value = false;
+  } else if (loading.value || finished.value) {
     return;
   }
   const current = ++sequence;
@@ -73,15 +89,17 @@ async function load(reset = false) {
       pageSize,
     });
     if (current !== sequence) return;
-    items.value.push(...page.rows);
+    items.value = reset ? page.rows : [...items.value, ...page.rows];
     pageNum.value += 1;
     finished.value = items.value.length >= page.total;
   } catch (caught) {
     if (current !== sequence) return;
-    error.value = errorMessage(caught);
+    error.value = errorMessage(caught, network.online);
   } finally {
-    loading.value = false;
-    refreshing.value = false;
+    if (current === sequence) {
+      loading.value = false;
+      refreshing.value = false;
+    }
   }
 }
 
@@ -89,55 +107,100 @@ async function loadPolicy() {
   try {
     policy.value = await api.documentRecyclePolicy();
   } catch {
+    // 保留策略只影响提示文案，取不到时按「未配置」展示
     policy.value = undefined;
   }
 }
 
+/** Vant Dialog 取消时以字符串 action 拒绝，只有真正的异常才需要提示 */
+function isCancelled(caught: unknown) {
+  return typeof caught === 'string';
+}
+
 async function restore(item: DocumentRecycleItem) {
+  if (pendingId.value) return;
+  // 先占位再弹确认：确认框打开期间重复点击不会叠出第二个对话框
+  pendingId.value = item.id;
   try {
-    await Dialog.confirm({
-      message: `确认恢复「${item.name}」？恢复后不会自动恢复分享链接。`,
-      title: '恢复文档',
-    });
+    try {
+      await Dialog.confirm({
+        message: `确认恢复「${item.name}」？恢复后不会自动恢复分享链接。`,
+        title: '恢复文档',
+      });
+    } catch (caught) {
+      if (!isCancelled(caught)) {
+        showToast({
+          message: errorMessage(caught, network.online),
+          type: 'fail',
+        });
+      }
+      return;
+    }
     await api.documentRecycleRestore([item.id]);
     showToast({ message: '文档已恢复' });
     await load(true);
-  } catch {
-    // 用户取消不提示
+  } catch (caught) {
+    showToast({ message: errorMessage(caught, network.online), type: 'fail' });
+  } finally {
+    pendingId.value = '';
   }
 }
 
 async function purge(item: DocumentRecycleItem) {
+  if (pendingId.value) return;
+  pendingId.value = item.id;
   try {
-    await Dialog.confirm({
-      confirmButtonColor: '#ee0a24',
-      message: `彻底删除后不可恢复，确认删除「${item.name}」？`,
-      title: '彻底删除',
-    });
+    try {
+      await Dialog.confirm({
+        confirmButtonColor: 'var(--mud-color-danger)',
+        message: `彻底删除后不可恢复，确认删除「${item.name}」？`,
+        title: '彻底删除',
+      });
+    } catch (caught) {
+      if (!isCancelled(caught)) {
+        showToast({
+          message: errorMessage(caught, network.online),
+          type: 'fail',
+        });
+      }
+      return;
+    }
     await api.documentRecyclePurge([item.id]);
     showToast({ message: '文档已彻底删除' });
     await load(true);
   } catch (caught) {
-    if (caught instanceof Error && caught.message) {
-      showToast({ message: errorMessage(caught), type: 'fail' });
-    }
+    showToast({ message: errorMessage(caught, network.online), type: 'fail' });
+  } finally {
+    pendingId.value = '';
   }
 }
 
 async function clearAll() {
+  if (clearing.value || items.value.length === 0) return;
+  clearing.value = true;
   try {
-    await Dialog.confirm({
-      confirmButtonColor: '#ee0a24',
-      message: '确认清空回收站？该操作不可恢复。',
-      title: '清空回收站',
-    });
+    try {
+      await Dialog.confirm({
+        confirmButtonColor: 'var(--mud-color-danger)',
+        message: '确认清空回收站？该操作不可恢复。',
+        title: '清空回收站',
+      });
+    } catch (caught) {
+      if (!isCancelled(caught)) {
+        showToast({
+          message: errorMessage(caught, network.online),
+          type: 'fail',
+        });
+      }
+      return;
+    }
     const count = await api.documentRecycleClear();
     showToast({ message: `已清空 ${count} 个文档` });
     await load(true);
   } catch (caught) {
-    if (caught instanceof Error && caught.message) {
-      showToast({ message: errorMessage(caught), type: 'fail' });
-    }
+    showToast({ message: errorMessage(caught, network.online), type: 'fail' });
+  } finally {
+    clearing.value = false;
   }
 }
 
@@ -145,102 +208,203 @@ onMounted(async () => {
   await loadPolicy();
   await load(true);
 });
+
+const removeResume = events.on('app:resume', () => {
+  if (error.value) void load(true);
+});
+const removeNetwork = events.on('network:change', (value) => {
+  online.value = value;
+  if (value && error.value) void load(true);
+});
+onBeforeUnmount(() => {
+  sequence += 1;
+  removeResume();
+  removeNetwork();
+});
 </script>
 
 <template>
-  <div class="recycle-page">
-    <PageHeader back title="我的回收站" />
-    <div class="recycle-policy">{{ policyText }}</div>
-    <div class="recycle-clear">
-      <Button block danger size="small" type="primary" @click="clearAll">
-        清空回收站
-      </Button>
-    </div>
+  <MudPage back title="我的回收站">
+    <template #header-right>
+      <button
+        class="recycle-clear"
+        :disabled="clearing || items.length === 0"
+        type="button"
+        @click="clearAll"
+      >
+        <Icon name="delete-o" size="20" />
+        <span class="recycle-clear__text">清空</span>
+      </button>
+    </template>
 
-    <ErrorState
+    <p class="recycle-policy">{{ policyText }}</p>
+
+    <MudErrorState
       v-if="error && items.length === 0"
       :message="error"
+      :offline="!online"
       @retry="load(true)"
     />
-    <PullRefresh
+    <div v-else-if="showSkeleton" class="recycle-state">
+      <MudSkeleton :rows="4" avatar variant="list" />
+    </div>
+    <MudPullRefresh
       v-else
-      class="recycle-list"
-      :model-value="refreshing"
-      @update:model-value="
-        (value: boolean) => {
-          refreshing = value;
-          if (value) void load(true);
-        }
-      "
+      v-model:loading="refreshing"
+      :disabled="!online"
       @refresh="load(true)"
     >
-      <CellGroup inset>
-        <Cell
-          v-for="item in items"
-          :key="item.id"
-          :label="`${formatFileSize(item.fileSize)} · 剩余 ${remainingDays(item)}`"
-          :title="item.name"
-        >
-          <template #value>
-            <div class="recycle-actions">
-              <Button size="mini" type="primary" @click.stop="restore(item)">
-                恢复
-              </Button>
-              <Button size="mini" type="danger" @click.stop="purge(item)">
-                删除
-              </Button>
-            </div>
-          </template>
-        </Cell>
-      </CellGroup>
+      <div v-if="items.length" class="recycle-list">
+        <article v-for="item in items" :key="item.id" class="recycle-item">
+          <div class="recycle-item__main">
+            <p class="recycle-item__title">{{ item.name }}</p>
+            <p class="recycle-item__meta">
+              {{ formatFileSize(item.fileSize) }} · 剩余
+              {{ remainingDays(item) }}
+            </p>
+            <p class="recycle-item__meta">
+              删除于 {{ formatTime(item.deletedTime) }}
+              <template v-if="item.deletedByName">
+                · {{ item.deletedByName }}
+              </template>
+            </p>
+          </div>
+          <div class="recycle-item__actions">
+            <button
+              class="recycle-btn"
+              :disabled="pendingId === item.id"
+              type="button"
+              @click="restore(item)"
+            >
+              恢复
+            </button>
+            <button
+              class="recycle-btn is-danger"
+              :disabled="pendingId === item.id"
+              type="button"
+              @click="purge(item)"
+            >
+              删除
+            </button>
+          </div>
+        </article>
+      </div>
+      <MudEmptyState
+        v-else-if="!loading"
+        description="删除的文档会先进入回收站，到期后自动清理。"
+        icon="delete-o"
+        title="回收站为空"
+      />
+
       <List
+        :error="!!error && items.length > 0"
+        :error-text="error || '加载失败，点击重试'"
         :finished="finished"
+        :immediate-check="false"
         :loading="loading"
         finished-text="没有更多文档"
         @load="load()"
-      >
-        <Empty v-if="items.length === 0 && !loading" description="回收站为空" />
-      </List>
-      <div class="recycle-footer">
-        <Tag>已删除文档</Tag>
-      </div>
-    </PullRefresh>
-  </div>
+      />
+    </MudPullRefresh>
+  </MudPage>
 </template>
 
 <style scoped>
-.recycle-page {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.recycle-clear {
+  display: inline-flex;
+  gap: var(--mud-space-1);
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-2);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-danger-text);
+  background: none;
+  border: 0;
+}
+
+.recycle-clear:disabled {
+  color: var(--mud-color-text-disabled);
 }
 
 .recycle-policy {
-  padding: 8px 12px;
-  margin: 12px 16px 0;
-  font-size: 12px;
-  color: var(--mud-color-warning-text, #ad6800);
-  background: var(--mud-color-warning-bg, #fffbe6);
-  border-radius: 6px;
+  padding: var(--mud-space-3);
+  margin: var(--mud-space-3) var(--mud-mobile-page-gutter) 0;
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+  border-radius: var(--mud-radius-md);
 }
 
-.recycle-clear {
-  padding: 8px 16px;
+.recycle-state {
+  padding: var(--mud-space-4) var(--mud-mobile-page-gutter);
 }
 
 .recycle-list {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.recycle-actions {
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  gap: var(--mud-space-2);
+  padding: var(--mud-space-3) var(--mud-mobile-page-gutter) 0;
 }
 
-.recycle-footer {
-  padding: 8px 12px;
-  text-align: center;
+.recycle-item {
+  display: flex;
+  gap: var(--mud-space-3);
+  align-items: center;
+  padding: var(--mud-space-3) var(--mud-space-4);
+  background: var(--mud-color-surface);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-lg);
+}
+
+.recycle-item__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.recycle-item__title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mud-font-size-medium);
+  font-weight: var(--mud-font-weight-medium);
+  line-height: var(--mud-line-height-tight);
+  color: var(--mud-color-text);
+  white-space: nowrap;
+}
+
+.recycle-item__meta {
+  margin: var(--mud-space-1) 0 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.recycle-item__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--mud-space-2);
+}
+
+.recycle-btn {
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.recycle-btn.is-danger {
+  color: var(--mud-color-danger-text);
+  background: var(--mud-color-danger-soft);
+}
+
+.recycle-btn:disabled {
+  color: var(--mud-color-text-disabled);
+  background: var(--mud-color-surface-sunken);
 }
 </style>

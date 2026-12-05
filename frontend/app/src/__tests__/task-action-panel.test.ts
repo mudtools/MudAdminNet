@@ -38,7 +38,6 @@ function task(overrides: Partial<MobileTaskDetail> = {}): MobileTaskDetail {
       },
     ],
     attachments: [],
-    fieldPermissions: {},
     flowName: '请假审批',
     formCustom: 'Y',
     formPath: '9007199254740993',
@@ -59,21 +58,25 @@ const mounted: ReturnType<typeof createApp>[] = [];
 
 function mountPanel(taskOverrides: Partial<MobileTaskDetail> = {}) {
   let online = true;
+  const claim = vi.fn().mockResolvedValue(result);
   const complete = vi.fn().mockResolvedValue(result);
+  const signature = vi.fn().mockResolvedValue(result);
   const transfer = vi.fn().mockResolvedValue(result);
+  const onClaimed = vi.fn();
   const onSuccess = vi.fn();
   const onStale = vi.fn();
   const root = document.createElement('div');
   document.body.append(root);
   const projection = {
+    claim,
     complete,
+    signature,
     transfer,
   } as unknown as MobileProjectionResolver;
   const network = {
     get online() {
       return online;
     },
-    refresh: () => online,
     source: 'h5',
     start: async () => undefined,
     stop: async () => undefined,
@@ -82,6 +85,7 @@ function mountPanel(taskOverrides: Partial<MobileTaskDetail> = {}) {
     session: { namespace: 'task-panel-test' },
   } as unknown as ApplicationRuntime;
   const app = createApp(TaskActionPanel, {
+    onClaimed,
     onStale,
     onSuccess,
     task: task(taskOverrides),
@@ -93,13 +97,16 @@ function mountPanel(taskOverrides: Partial<MobileTaskDetail> = {}) {
   mounted.push(app);
 
   return {
+    claim,
     complete,
+    onClaimed,
     onStale,
     onSuccess,
     root,
     setOnline(value: boolean) {
       online = value;
     },
+    signature,
     transfer,
   };
 }
@@ -168,9 +175,12 @@ describe('TaskActionPanel', () => {
 
     const target = document.querySelector<HTMLButtonElement>('.target');
     const confirm = document.querySelector<HTMLButtonElement>(
-      '.transfer-panel .van-button',
+      '.target-panel .van-button',
     );
     if (!target || !confirm) throw new Error('转办弹窗控件未渲染');
+    // 未选目标时确认按钮禁用、不参与焦点循环，先选中目标再验证圈定
+    target.click();
+    await nextTick();
 
     confirm.focus();
     confirm.dispatchEvent(
@@ -312,5 +322,91 @@ describe('TaskActionPanel', () => {
       message: '',
       taskId: '9007199254740993',
     });
+  });
+
+  it('认领成功后通知详情重载而不是跳回列表', async () => {
+    const panel = mountPanel({
+      actions: [{ code: 'claim', label: '认领', type: 'claim' }],
+    });
+
+    button(panel.root, '认领').click();
+    await flush();
+
+    expect(panel.claim).toHaveBeenCalledWith({
+      expectedVersion: 7,
+      idempotencyKey: expect.stringMatching(/^mud-workflow:claim:/),
+      taskId: '9007199254740993',
+    });
+    expect(panel.onClaimed).toHaveBeenCalledWith(result);
+    expect(panel.onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('加签按 requiredFields 多选目标后一次性提交', async () => {
+    const panel = mountPanel({
+      actions: [
+        {
+          code: 'addSignature',
+          label: '加签',
+          requiredFields: ['userIds'],
+          targets: [
+            { userId: '1', userName: '甲' },
+            { userId: '2', userName: '乙' },
+          ],
+          type: 'addSignature',
+        },
+      ],
+    });
+
+    button(panel.root, '加签').click();
+    await flush();
+
+    const targets = [
+      ...document.querySelectorAll<HTMLButtonElement>('.target'),
+    ];
+    expect(targets).toHaveLength(2);
+    targets[0]?.click();
+    targets[1]?.click();
+    await nextTick();
+    expect(
+      targets.every((target) => target.getAttribute('aria-pressed') === 'true'),
+    ).toBe(true);
+
+    document.querySelector<HTMLButtonElement>('.target-confirm')?.click();
+    await flush();
+
+    expect(panel.signature).toHaveBeenCalledWith({
+      expectedVersion: 7,
+      idempotencyKey: expect.stringMatching(/^mud-workflow:addSignature:/),
+      message: '',
+      operation: 'addSignature',
+      targetUserIds: ['1', '2'],
+      taskId: '9007199254740993',
+    });
+    expect(panel.onSuccess).toHaveBeenCalledWith(result);
+  });
+
+  it('未选择目标时确认按钮不可提交', async () => {
+    const panel = mountPanel({
+      actions: [
+        {
+          code: 'reductionSignature',
+          label: '减签',
+          requiredFields: ['userIds'],
+          targets: [{ userId: '1', userName: '甲' }],
+          type: 'reductionSignature',
+        },
+      ],
+    });
+
+    button(panel.root, '减签').click();
+    await flush();
+
+    const confirm =
+      document.querySelector<HTMLButtonElement>('.target-confirm');
+    expect(confirm?.disabled).toBe(true);
+    confirm?.click();
+    await flush();
+
+    expect(panel.signature).not.toHaveBeenCalled();
   });
 });

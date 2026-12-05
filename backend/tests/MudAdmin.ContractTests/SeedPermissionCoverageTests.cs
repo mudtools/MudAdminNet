@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 
+using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Infrastructure.Install;
 
 namespace MudAdmin.ContractTests;
@@ -145,5 +146,39 @@ public sealed class SeedPermissionCoverageTests
         Assert.NotNull(overview);
         Assert.Equal(UsageOverviewPermissions, overview!.Select(node => node!.GetValue<string>()).ToArray());
         Assert.Contains("ai:usage:list", BaselinePermissions());
+    }
+
+    /// <summary>
+    /// 业务端/APP 知识库（B-22）：入口菜单与「原文读取」必须成对存在，否则角色只授菜单时
+    /// getRouters 会给出入口、原文读取却 403。目录浏览走 <c>ai:knowledge:apply</c>，
+    /// 原文读取走 <c>ai:knowledge:read</c>，两者都必须挂在同一业务端菜单下、且该菜单对 APP 可见。
+    /// </summary>
+    [Fact]
+    public void 业务端知识库菜单必须成对下发原文读取按钮()
+    {
+        var menu = Assert.Single(InstallSeedData.Menus,
+            item => item.Type == "C" && item.Perms == "ai:knowledge:apply");
+        Assert.Equal(MenuSeed.BizDomain, menu.Domain);
+        Assert.True(menu.Mobile, "业务端知识库菜单必须 Mobile=true，否则 APP getRouters 拿不到入口");
+
+        var buttons = InstallSeedData.Menus
+            .Where(item => item.ParentId == menu.Id && item.Type == "F")
+            .Select(item => item.Perms)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("ai:knowledge:apply", buttons);
+        Assert.Contains("ai:knowledge:read", buttons);
+
+        // 按钮的域/移动端标记由 InstallSeedWriter.InheritButtonBoundary 从父菜单继承，
+        // 这里只能断言父子关系；落库后的边界由 InstallSeedDomainScopeTests 覆盖。
+        var baseline = OpenApiSurface.TryReadBaseline("permissions.baseline.json");
+        Assert.True(baseline is not null, "缺少 permissions.baseline.json（先执行 MUDADMIN_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests）");
+        var actions = baseline!["actions"] as JsonObject ?? new JsonObject();
+        string[] readActions = ["AiKnowledgeController.Content", "AiKnowledgeController.Preview", "AiKnowledgeController.Chunks"];
+        foreach (var action in readActions)
+        {
+            var codes = actions[action] as JsonArray;
+            Assert.True(codes is not null, $"权限基线缺少 {action}");
+            Assert.Equal(["ai:knowledge:read"], codes!.Select(node => node!.GetValue<string>()).ToArray());
+        }
     }
 }

@@ -6,7 +6,12 @@ const network = useNetwork();
 </script>
 
 <template>
-  <div v-if="!network.online" class="network-banner" role="status">
+  <div
+    v-if="!network.online"
+    class="network-banner"
+    role="status"
+    aria-live="polite"
+  >
     <Icon name="warning-o" />
     <span>网络已断开，请恢复连接后重试</span>
   </div>
@@ -15,13 +20,14 @@ const network = useNetwork();
 <style scoped>
 .network-banner {
   display: flex;
-  gap: 6px;
+  gap: var(--mud-space-2);
   align-items: center;
-  min-height: 38px;
-  padding: 8px 14px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #ad6800;
-  background: #fff7e8;
+  justify-content: center;
+  min-height: 34px;
+  padding: var(--mud-space-2) var(--mud-mobile-page-gutter);
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
 }
 </style>

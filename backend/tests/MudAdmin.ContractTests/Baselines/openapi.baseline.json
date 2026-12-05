@@ -7682,6 +7682,8 @@
       "code": "string",
       "type": "string",
       "label": "string",
+      "enabled": "boolean",
+      "requiredFields": "array<string>",
       "targets": "array<$ref:MobileTransferTargetVo>?"
     },
     "MobileTaskDetailVo": {
@@ -7707,7 +7709,9 @@
       "updateTime": "any",
       "createBy": "any",
       "createByName": "string?",
+      "ccUnread": "boolean",
       "unread": "boolean",
+      "hisTaskId": "any",
       "version": "union(integer|string)",
       "readOnly": "boolean",
       "invalidReason": "string?",
@@ -10192,6 +10196,8 @@
     },
     "SysUserOnlineVo": {
       "tokenId": "string?",
+      "deviceId": "string?",
+      "isCurrent": "boolean",
       "deptName": "string?",
       "userName": "string?",
       "clientKey": "string?",
