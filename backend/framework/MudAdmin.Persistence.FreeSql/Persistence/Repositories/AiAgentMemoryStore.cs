@@ -3,6 +3,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
@@ -11,7 +12,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// 所有读写以 <c>user_id</c> 为前置条件，越权与不存在同语义。
 /// 向量以 JSON 浮点数组随行保存，召回由 MudAdmin.Ai 在进程内计算余弦（不依赖模块向量库）。
 /// </summary>
-public sealed class AiAgentMemoryStore(IFreeSql fsql) : IAiAgentMemoryStore
+public sealed class AiAgentMemoryStore(IFreeSql fsql, TimeProvider timeProvider) : IAiAgentMemoryStore
 {
     /// <summary>分页单页上限（防止前端一次拉全表）</summary>
     private const int MaxPageSize = 100;
@@ -81,14 +82,31 @@ public sealed class AiAgentMemoryStore(IFreeSql fsql) : IAiAgentMemoryStore
     public Task AddAsync(SysAiAgentMemory memory, CancellationToken ct = default)
         => fsql.Insert(memory).ExecuteAffrowsAsync(ct);
 
-    public Task UpdateAsync(SysAiAgentMemory memory, CancellationToken ct = default)
-        => fsql.Update<SysAiAgentMemory>().SetSource(memory).ExecuteAffrowsAsync(ct);
+    public async Task UpdateAsync(SysAiAgentMemory memory, CancellationToken ct = default)
+    {
+        // 乐观锁：只更新本次读取到的版本，避免并发更正互相覆盖（更新前的版本号作为 CAS 条件）
+        var rows = await fsql.Update<SysAiAgentMemory>()
+            .Where(a => a.UserId == memory.UserId && a.Id == memory.Id && a.Version == memory.Version)
+            .Set(a => a.Content, memory.Content)
+            .Set(a => a.Keywords, memory.Keywords)
+            .Set(a => a.Importance, memory.Importance)
+            .Set(a => a.Embedding, memory.Embedding)
+            .Set(a => a.ExpireTime, memory.ExpireTime)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
+            .Set(a => a.Version, (memory.Version ?? 0) + 1)
+            .ExecuteAffrowsAsync(ct);
+        if (rows == 0)
+        {
+            throw new ConcurrencyConflictException("记忆已被修改，请刷新后重试");
+        }
+    }
 
     public async Task<bool> DeleteAsync(long userId, long id, CancellationToken ct = default)
     {
         var rows = await fsql.Update<SysAiAgentMemory>()
             .Where(a => a.UserId == userId && a.Id == id)
             .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .ExecuteAffrowsAsync(ct);
         return rows > 0;
     }

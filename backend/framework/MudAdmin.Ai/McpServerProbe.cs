@@ -35,14 +35,21 @@ public sealed partial class McpServerProbe(
             };
         }
 
+        // stdio 探针同样受超时约束，避免子进程卡死拖住管理端"测试连接"
+        using var stdioTimeout = string.Equals(SysAiMcpServer.NormalizeTransport(body.TransportType),
+            SysAiMcpServer.TransportStdio, StringComparison.Ordinal)
+            ? CreateStdioTimeout(ct)
+            : null;
+        var token = stdioTimeout?.Token ?? ct;
+
         McpClient? client = null;
         try
         {
             client = await McpClient.CreateAsync(transport, new McpClientOptions
             {
                 ClientInfo = new Implementation { Name = "mudadmin-net", Version = "1.0.0" }
-            }, loggerFactory, ct);
-            var tools = await client.ListToolsAsync(cancellationToken: ct);
+            }, loggerFactory, token);
+            var tools = await client.ListToolsAsync(cancellationToken: token);
             var info = client.ServerInfo;
             return new SysAiMcpServerProbeVo
             {
@@ -81,6 +88,14 @@ public sealed partial class McpServerProbe(
                 }
             }
         }
+    }
+
+    private CancellationTokenSource? CreateStdioTimeout(CancellationToken ct)
+    {
+        var seconds = Math.Clamp(options?.CurrentValue.Mcp.Stdio.TimeoutSeconds ?? 60, 5, 600);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(seconds));
+        return cts;
     }
 
     /// <summary>探针与运行时同口径：stdio 走命令白名单且不继承宿主环境变量，HTTP 用 SDK 传输模式。</summary>
