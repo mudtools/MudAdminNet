@@ -147,7 +147,7 @@ mudadmin/
 │   │   ├── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
 │   │   └── MudAdmin.JobWorker/          # Quartz 执行宿主
 │   ├── tests/                        # 8 个测试项目：Arch / Contract / Unit / Integration / Demo / Workflow / AiKnowledge / DocumentLibrary
-│   ├── tools/                        # gate.ps1 / contract-gate.ps1 + SeedDiff / SeedSmoke / SmokeSeed / GenCompileSmoke / AiVectorProviderSmoke
+│   ├── tools/                        # gate.ps1 / contract-gate.ps1 + SeedDiff / SeedSmoke / GenCompileSmoke / AiVectorProviderSmoke
 │   ├── appsettings.Shared.json       # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
 │   └── config.manifest.json          # 配置清单（新增/删除配置键必须同步登记）
 ├── frontend/                         # pnpm workspace 根，根脚本与 catalog 所在目录
@@ -294,7 +294,7 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryp
 
 - 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库；RabbitMQ 相关用例在无 Docker 时自动跳过。
 - 契约基线更新用 `./tools/contract-gate.ps1 -UpdateBaseline`，审查后再提交。
-- 种子对账与冒烟：`tools/SeedDiff`（只读差异报告）、`tools/SeedSmoke` / `tools/SmokeSeed`（一次性测试库验证幂等）；向量存储可用 `tools/AiVectorProviderSmoke` 做提供程序连通性冒烟。
+- 种子对账与冒烟：`tools/SeedDiff`（只读差异报告）、`tools/SeedSmoke`（一次性测试库验证幂等）；向量存储可用 `tools/AiVectorProviderSmoke` 做提供程序连通性冒烟。
 
 前端在 `frontend/` workspace 根执行：
 
