@@ -1,0 +1,159 @@
+/*
+ * `@mud/documents` 预览组件的 APP 侧样式兼容层（缺陷 A-04）。
+ *
+ * 预览渲染器（DocumentPreviewContent 与 renderers/*）来自共享包，模板上写的是
+ * Tailwind 原子类；APP 端按方案 D3 不引入 Tailwind，这些类名在 APP 内没有任何规则，
+ * 于是 PDF/DOCX/Excel 高度塌陷、文本预览没有滚动与边框、PPTX 遮罩不覆盖。
+ *
+ * 这里按类名 1:1 补齐等价 CSS，并整体收在 `.mud-doc-preview` 作用域下：
+ * - 只影响 APP 的预览容器，不改动共享包 API，PC 端（走自己的 Tailwind）不受影响；
+ * - 颜色/圆角/间距一律走 `--mud-*` 令牌，明暗与皮肤色自动跟随；
+ * - 本文件是独立 CSS（不是 SFC 的 `\3c style>`），因此不触发 app 端原子类门禁。
+ */
+
+/* 预览内容根节点：`flex h-full min-h-0 flex-col gap-3` */
+.mud-doc-preview .flex {
+  display: flex;
+}
+
+.mud-doc-preview .flex-col {
+  flex-direction: column;
+}
+
+.mud-doc-preview .h-full {
+  height: 100%;
+}
+
+.mud-doc-preview .min-h-0 {
+  min-height: 0;
+}
+
+.mud-doc-preview .gap-3 {
+  gap: var(--mud-space-3);
+}
+
+/* 渲染器是列向 flex 的子项：占满剩余高度并允许内部滚动，避免内容把容器顶高 */
+.mud-doc-preview .flex > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Office 渲染器容器：`document-office-renderer block h-full w-full` */
+.mud-doc-preview .block {
+  display: block;
+}
+
+.mud-doc-preview .w-full {
+  width: 100%;
+}
+
+.mud-doc-preview .min-h-full {
+  min-height: 100%;
+}
+
+.mud-doc-preview .overflow-auto {
+  overflow: auto;
+}
+
+.mud-doc-preview .document-office-renderer {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+/* 文本渲染器：`h-full overflow-auto rounded-md border p-4` */
+.mud-doc-preview .rounded-md {
+  border-radius: var(--mud-radius-md);
+}
+
+.mud-doc-preview .border {
+  border: 1px solid var(--mud-color-border);
+}
+
+.mud-doc-preview .p-4 {
+  padding: var(--mud-space-4);
+}
+
+.mud-doc-preview .m-0 {
+  margin: 0;
+}
+
+.mud-doc-preview .mt-3 {
+  margin-top: var(--mud-space-3);
+}
+
+/* 空态：`py-12 text-center` */
+.mud-doc-preview .py-12 {
+  padding-top: var(--mud-space-7);
+  padding-bottom: var(--mud-space-7);
+}
+
+.mud-doc-preview .px-4 {
+  padding-right: var(--mud-space-4);
+  padding-left: var(--mud-space-4);
+}
+
+.mud-doc-preview .py-3 {
+  padding-top: var(--mud-space-3);
+  padding-bottom: var(--mud-space-3);
+}
+
+.mud-doc-preview .text-center {
+  text-align: center;
+}
+
+/* 字号与颜色：`text-sm` / `text-xs` / `text-gray-500` / `text-red-500` / `text-orange-500` */
+.mud-doc-preview .font-mono {
+  font-family: ui-monospace, SFMono-Regular, menlo, consolas, monospace;
+}
+
+.mud-doc-preview .text-sm {
+  font-size: var(--mud-font-size-sm);
+}
+
+.mud-doc-preview .text-xs {
+  font-size: var(--mud-font-size-xs);
+}
+
+.mud-doc-preview .leading-6 {
+  line-height: var(--mud-line-height-relaxed);
+}
+
+.mud-doc-preview .break-words {
+  overflow-wrap: break-word;
+}
+
+.mud-doc-preview .whitespace-pre-wrap {
+  white-space: pre-wrap;
+}
+
+.mud-doc-preview .text-gray-500 {
+  color: var(--mud-color-text-tertiary);
+}
+
+.mud-doc-preview .text-red-500 {
+  color: var(--mud-color-danger-text);
+}
+
+.mud-doc-preview .text-orange-500 {
+  color: var(--mud-color-warning-text);
+}
+
+/*
+ * PPTX 解析中遮罩：`absolute inset-0 flex items-center justify-center bg-white/60`。
+ * `bg-white/60` 含斜杠，不是合法类名，这里用组合选择器命中同一元素；
+ * 底色改用 surface 混透明，暗色下不会闪白。
+ */
+.mud-doc-preview .relative {
+  position: relative;
+}
+
+.mud-doc-preview .absolute.inset-0 {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--mud-color-surface) 60%, transparent);
+}

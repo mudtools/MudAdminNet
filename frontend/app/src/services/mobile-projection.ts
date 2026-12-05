@@ -1,10 +1,12 @@
 import type {
   MobileTaskAction,
   MobileTaskActionResult,
+  MobileTaskClaim,
   MobileTaskDecision,
   MobileTaskDetail,
   MobileTaskDetailPayload,
   MobileTaskPage,
+  MobileTaskSignature,
   MobileTaskSummary,
   MobileTaskTransfer,
   TaskActionType,
@@ -21,19 +23,23 @@ import {
 } from '@mud/workflow/core';
 
 export interface MobileProjectionGateway {
+  claim(input: MobileTaskClaim): Promise<unknown>;
   complete(input: MobileTaskDecision): Promise<unknown>;
   detail(taskId: string): Promise<MobileTaskDetailPayload>;
   list(
     kind: TaskKind,
     query: PageQuery,
   ): Promise<PageResult<WorkflowTaskRecord>>;
+  signature(input: MobileTaskSignature): Promise<unknown>;
   transfer(input: MobileTaskTransfer): Promise<unknown>;
 }
 
 export interface MobileProjectionResolver {
+  claim(input: MobileTaskClaim): Promise<MobileTaskActionResult>;
   complete(input: MobileTaskDecision): Promise<MobileTaskActionResult>;
   detail(taskId: string): Promise<MobileTaskDetail>;
   list(kind: TaskKind, query: PageQuery): Promise<MobileTaskPage>;
+  signature(input: MobileTaskSignature): Promise<MobileTaskActionResult>;
   transfer(input: MobileTaskTransfer): Promise<MobileTaskActionResult>;
 }
 
@@ -62,22 +68,31 @@ export function projectTaskSummary(
     instanceId: String(record.instanceId ?? record.id),
     nodeName: record.nodeName || '流程审批',
     title: titleOf(record),
-    unread: record.ccUnread === true,
+    unread: record.ccUnread === true || record.unread === true,
   };
 }
 
+const ACTION_LABELS: Record<TaskActionType, string> = {
+  addSignature: '加签',
+  approve: '同意',
+  claim: '认领',
+  reductionSignature: '减签',
+  reject: '驳回',
+  transfer: '转办',
+};
+
 function actionType(action: MobileTaskAction): TaskActionType | undefined {
-  if (
-    action.type === 'approve' ||
-    action.type === 'reject' ||
-    action.type === 'transfer'
-  ) {
-    return action.type;
+  const type = action.type as string;
+  if (Object.hasOwn(ACTION_LABELS, type)) {
+    return type as TaskActionType;
   }
   const code = action.code.toUpperCase();
   if (['AGREE', 'APPROVE', 'PASS'].includes(code)) return 'approve';
   if (['BACK', 'REJECT', 'REJECTION'].includes(code)) return 'reject';
   if (['DELEGATE', 'TRANSFER'].includes(code)) return 'transfer';
+  if (code === 'CLAIM') return 'claim';
+  if (code === 'ADDSIGNATURE') return 'addSignature';
+  if (code === 'REDUCTIONSIGNATURE') return 'reductionSignature';
   return undefined;
 }
 
@@ -88,14 +103,12 @@ export function projectActions(payload: MobileTaskDetailPayload) {
   const actions: MobileTaskAction[] = [];
   for (const action of source) {
     const type = actionType(action);
-    if (!type || seen.has(type)) continue;
+    if (!type || seen.has(type) || action.enabled === false) continue;
     seen.add(type);
     actions.push({
       ...action,
       code: action.code || type,
-      label:
-        action.label ||
-        { approve: '同意', reject: '驳回', transfer: '转办' }[type],
+      label: action.label || ACTION_LABELS[type],
       type,
     });
   }
@@ -132,10 +145,10 @@ export function projectTaskDetail(
     attachments: (payload.attachments ?? []).filter(
       (item) => item.id && item.name && item.url,
     ),
-    fieldPermissions: payload.fieldPermissions ?? {},
     formCustom: payload.formCustom,
     formPath: payload.formPath,
     formSections,
+    hisTaskId: payload.hisTaskId ? String(payload.hisTaskId) : undefined,
     invalidReason: payload.invalidReason,
     readOnly: payload.readOnly ?? true,
     timeline: payload.timeline ?? [],
@@ -174,6 +187,11 @@ export function createMobileProjectionResolver(
   gateway: MobileProjectionGateway,
 ): MobileProjectionResolver {
   return {
+    async claim(input) {
+      validateVersion(input.expectedVersion);
+      validateIdempotencyKey(input.idempotencyKey);
+      return resolveWrite(() => gateway.claim(input));
+    },
     async complete(input) {
       validateVersion(input.expectedVersion);
       validateIdempotencyKey(input.idempotencyKey);
@@ -191,6 +209,12 @@ export function createMobileProjectionResolver(
         pageSize: query.pageSize ?? page.rows.length,
         total: page.total,
       };
+    },
+    async signature(input) {
+      validateVersion(input.expectedVersion);
+      validateIdempotencyKey(input.idempotencyKey);
+      if (!input.targetUserIds.length) throw new Error('请选择目标用户。');
+      return resolveWrite(() => gateway.signature(input));
     },
     async transfer(input) {
       validateVersion(input.expectedVersion);

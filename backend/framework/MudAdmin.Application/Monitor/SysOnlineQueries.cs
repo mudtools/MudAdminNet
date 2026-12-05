@@ -28,4 +28,32 @@ public static class OnlineDeviceSignature
         => !string.IsNullOrWhiteSpace(session.DeviceId)
             ? $"device\u001F{session.ClientKey ?? string.Empty}\u001F{session.DeviceId}"
             : $"token\u001F{session.Token ?? string.Empty}";
+
+    /// <summary>
+    /// 是否当前请求所在会话（列表 <c>isCurrent</c> 与「撤销自身会话保护」共用的唯一口径）：
+    /// <b>同一 userId 且（同一 deviceId，或任一方缺 deviceId 时同一 tokenId）</b>。
+    /// <para>
+    /// 必须优先比 deviceId：同一设备重复登录会留下多条令牌会话，设备列表按设备聚合后只保留最近一条，
+    /// 保留行的 tokenId 往往不是当前令牌，只比 tokenId 会让「当前设备」永远匹配不上，
+    /// 也拦不住用户把自己踢下线。
+    /// </para>
+    /// </summary>
+    /// <param name="token">被判定会话的访问令牌（在线列表取自会话键）</param>
+    /// <param name="session">被判定会话快照</param>
+    /// <param name="current">当前请求的登录用户；未登录为 null</param>
+    public static bool IsCurrent(string? token, LoginUser session, LoginUser? current)
+    {
+        if (current?.UserId is not { } currentUserId || session.UserId != currentUserId)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(session.DeviceId) && !string.IsNullOrWhiteSpace(current.DeviceId))
+        {
+            return string.Equals(session.DeviceId, current.DeviceId, StringComparison.Ordinal);
+        }
+
+        return !string.IsNullOrWhiteSpace(current.Token)
+               && string.Equals(token, current.Token, StringComparison.Ordinal);
+    }
 }

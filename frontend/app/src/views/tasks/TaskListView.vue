@@ -2,24 +2,23 @@
 import type { MobileTaskSummary, TaskKind } from '@/types/mobile';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
-import {
-  Empty,
-  List,
-  PullRefresh,
-  Sticky,
-  Tab,
-  Tabs,
-  Tag,
-} from '@/adapters/mobile-ui';
-import ErrorState from '@/components/ErrorState.vue';
-import PageHeader from '@/components/PageHeader.vue';
+import { List } from '@/adapters/mobile-ui';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudListItem from '@/components/MudListItem.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudPullRefresh from '@/components/MudPullRefresh.vue';
+import MudSearchBar from '@/components/MudSearchBar.vue';
+import MudSegmented from '@/components/MudSegmented.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { useAppEventBus, useNetwork, useProjection } from '@/utils/inject';
 
 const route = useRoute();
+const router = useRouter();
 const projection = useProjection();
 const network = useNetwork();
 const events = useAppEventBus();
@@ -28,36 +27,49 @@ const kind = computed<TaskKind>(() => {
   return value === 'copy' || value === 'done' ? value : 'wait';
 });
 const tabs = [
-  { name: 'wait', title: '待办' },
-  { name: 'copy', title: '抄送' },
-  { name: 'done', title: '已办' },
+  { label: '待办', value: 'wait' },
+  { label: '抄送', value: 'copy' },
+  { label: '已办', value: 'done' },
 ];
+const kindModel = computed({
+  get: () => kind.value,
+  set: (value: number | string) => {
+    const next = String(value);
+    if (next === kind.value) return;
+    void router.replace({ name: 'tasks', params: { kind: next } });
+  },
+});
 const items = ref<MobileTaskSummary[]>([]);
 const loading = ref(false);
 const refreshing = ref(false);
 const finished = ref(false);
 const loadError = ref('');
+const keyword = ref('');
+const appliedKeyword = ref('');
 const pageNum = ref(1);
 const pageSize = 15;
 let requestSequence = 0;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-async function load(reset = false) {
-  if (loading.value && !reset) return;
-  if (reset) {
-    requestSequence += 1;
-    pageNum.value = 1;
-    finished.value = false;
-    items.value = [];
-  }
+function subtitleOf(item: MobileTaskSummary) {
+  const initiator = item.createByName ? ` · 发起人 ${item.createByName}` : '';
+  return `${item.flowName} · ${item.nodeName}${initiator}`;
+}
+
+async function load(reset = false, preserve = false) {
+  if (!reset && (loading.value || finished.value)) return;
   if (!network.online) {
     loadError.value = '网络已断开，请恢复连接后重试。';
     loading.value = false;
     refreshing.value = false;
     return;
   }
-  if (finished.value) {
-    refreshing.value = false;
-    return;
+  if (reset) {
+    requestSequence += 1;
+    pageNum.value = 1;
+    finished.value = false;
+    // preserve：回到前台/恢复网络时保留旧数据，避免列表闪空与滚动位置丢失
+    if (!preserve) items.value = [];
   }
   const sequence = ++requestSequence;
   const requestedKind = kind.value;
@@ -66,11 +78,12 @@ async function load(reset = false) {
   loadError.value = '';
   try {
     const page = await projection.list(requestedKind, {
+      keyword: appliedKeyword.value || undefined,
       pageNum: requestedPage,
       pageSize,
     });
     if (sequence !== requestSequence || requestedKind !== kind.value) return;
-    items.value.push(...page.items);
+    items.value = reset ? page.items : [...items.value, ...page.items];
     pageNum.value = requestedPage + 1;
     finished.value = items.value.length >= page.total;
   } catch (reason) {
@@ -85,147 +98,129 @@ async function load(reset = false) {
   }
 }
 
-const removeResume = events.on('app:resume', () => void load(true));
+watch(keyword, (value) => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    const next = value.trim();
+    if (next === appliedKeyword.value) return;
+    appliedKeyword.value = next;
+    void load(true);
+  }, 300);
+});
+
+const removeResume = events.on('app:resume', () => void load(true, true));
 const removeNetwork = events.on('network:change', (online) => {
-  if (online && loadError.value) void load(true);
+  if (online && loadError.value) void load(true, true);
 });
 watch(kind, () => void load(true), { immediate: true });
 onBeforeUnmount(() => {
   requestSequence += 1;
+  if (searchTimer) clearTimeout(searchTimer);
   removeResume();
   removeNetwork();
 });
 </script>
 
 <template>
-  <div class="task-list-page">
-    <PageHeader :title="tabs.find((item) => item.name === kind)?.title" />
-    <Sticky>
-      <Tabs
-        :active="kind"
-        @change="
-          (value) => $router.replace({ name: 'tasks', params: { kind: value } })
-        "
-      >
-        <Tab
-          v-for="tab in tabs"
-          :key="tab.name"
-          :name="tab.name"
-          :title="tab.title"
-        />
-      </Tabs>
-    </Sticky>
+  <MudPage title="任务">
+    <div class="task-toolbar">
+      <MudSearchBar v-model="keyword" placeholder="搜索流程、标题或节点" />
+      <MudSegmented v-model="kindModel" :options="tabs" />
+    </div>
 
-    <PullRefresh v-model="refreshing" @refresh="load(true)">
+    <MudPullRefresh
+      v-model:loading="refreshing"
+      :disabled="!network.online"
+      @refresh="load(true)"
+    >
       <List
         v-model:loading="loading"
-        :error="!!loadError"
+        :error="!!loadError && items.length > 0"
+        :error-text="loadError || '加载失败，点击重试'"
         :finished="finished"
         :immediate-check="false"
         @load="load()"
       >
-        <RouterLink
-          v-for="item in items"
-          :key="`${kind}-${item.id}`"
-          class="task-card"
-          :to="{ name: 'task-detail', params: { kind, taskId: item.id } }"
-        >
-          <div class="task-title">
-            <h3>{{ item.title }}</h3>
-            <Tag v-if="kind === 'copy' && item.unread" type="danger">未读</Tag>
-          </div>
-          <p class="flow-name">{{ item.flowName }} · {{ item.nodeName }}</p>
-          <dl>
-            <div>
-              <dt>发起人</dt>
-              <dd>{{ item.createByName || '-' }}</dd>
-            </div>
-            <div>
-              <dt>发起时间</dt>
-              <dd>{{ formatDateTime(item.createTime) }}</dd>
-            </div>
-          </dl>
-        </RouterLink>
-
-        <Empty
-          v-if="!loading && !loadError && items.length === 0"
-          description="暂无任务"
-        />
-        <ErrorState
-          v-if="loadError"
+        <div v-if="items.length" class="task-list">
+          <MudListItem
+            v-for="item in items"
+            :key="`${kind}-${item.id}`"
+            :subtitle="subtitleOf(item)"
+            :title="item.title"
+            :to="{ name: 'task-detail', params: { kind, taskId: item.id } }"
+            :unread="kind === 'copy' && item.unread"
+          >
+            <template #meta>
+              <span class="task-list__time">
+                {{ formatDateTime(item.createTime) }}
+              </span>
+            </template>
+          </MudListItem>
+        </div>
+        <MudSkeleton v-else-if="loading" :rows="4" avatar />
+        <MudErrorState
+          v-else-if="loadError"
           :message="loadError"
           :offline="!network.online"
           @retry="load(true)"
         />
-        <div v-else-if="finished && items.length" class="list-end">
-          没有更多了
-        </div>
+        <MudEmptyState
+          v-else-if="finished"
+          :description="
+            appliedKeyword ? '换个关键词试试' : '当前没有需要处理的任务'
+          "
+          icon="todo-list-o"
+          title="暂无任务"
+        />
+        <template #finished>
+          <span v-if="items.length" class="task-list__end">没有更多了</span>
+        </template>
       </List>
-    </PullRefresh>
-  </div>
+    </MudPullRefresh>
+  </MudPage>
 </template>
 
 <style scoped>
-.task-list-page {
-  min-height: 100vh;
-}
-
-.task-card {
-  display: block;
-  padding: 15px;
-  margin: 10px 12px;
-  color: inherit;
-  text-decoration: none;
-  background: #fff;
-  border-radius: 10px;
-}
-
-.task-title {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.task-title h3 {
-  flex: 1;
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.45;
-}
-
-.flow-name {
-  margin: 8px 0 12px;
-  font-size: 12px;
-  color: var(--van-primary-color);
-}
-
-dl {
+.task-toolbar {
   display: grid;
-  gap: 5px;
-  margin: 0;
+  gap: var(--mud-space-3);
+  padding: var(--mud-space-3) var(--mud-mobile-page-gutter);
 }
 
-dl div {
-  display: flex;
-  font-size: 12px;
-  line-height: 1.5;
+.task-list {
+  margin: 0 var(--mud-mobile-page-gutter);
+  overflow: hidden;
+  background: var(--mud-color-surface);
+  border-radius: var(--mud-radius-lg);
 }
 
-dt {
-  flex: 0 0 64px;
-  color: var(--van-text-color-3);
+.task-list :deep(.mud-list-item + .mud-list-item) {
+  border-top: 1px solid var(--mud-color-border);
+  border-radius: 0;
 }
 
-dd {
-  margin: 0;
-  color: var(--van-text-color-2);
+.task-list :deep(.mud-list-item:first-child) {
+  border-radius: var(--mud-radius-lg) var(--mud-radius-lg) 0 0;
 }
 
-.list-end {
-  padding: 18px;
-  font-size: 12px;
-  color: var(--van-text-color-3);
+.task-list :deep(.mud-list-item:last-child) {
+  border-radius: 0 0 var(--mud-radius-lg) var(--mud-radius-lg);
+}
+
+.task-list :deep(.mud-list-item:only-child) {
+  border-radius: var(--mud-radius-lg);
+}
+
+.task-list__time {
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.task-list__end {
+  display: block;
+  padding: var(--mud-space-4);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
   text-align: center;
 }
 </style>

@@ -20,7 +20,12 @@ const TOAST_DURATION = { error: 3000, success: 1800 } as const;
 let sharedMessages: LocaleMessages | undefined;
 
 export async function loadRuntimeMessages() {
-  sharedMessages = (await getLocaleMessages('zh-CN'))?.default;
+  try {
+    sharedMessages = (await getLocaleMessages('zh-CN'))?.default;
+  } catch (error) {
+    // 语言包加载失败不得让应用永不挂载：退化为「未命中即返回 key」。
+    console.error('[runtime] 共享语言包加载失败，文案将回退为键名', error);
+  }
 }
 
 export function translate(key: string) {
@@ -72,12 +77,36 @@ export function createMobileRuntime(
   });
 }
 
+/**
+ * 浏览器本地存储。
+ *
+ * Safari 无痕模式、存储配额耗尽、宿主页禁用 WebView 存储时 `localStorage` 会直接抛
+ * `DOMException`；裸访问会让「读一个键」这种最基础的调用把整个应用带崩。
+ * 读/删失败按「没有值」处理，写失败抛出可读中文错误，由调用方（如会话控制器）走回滚。
+ */
 export function createBrowserStorage(namespace: string): RuntimeStorage {
   const prefix = `${namespace}:`;
   return {
-    getItem: (key) => window.localStorage.getItem(`${prefix}${key}`),
-    removeItem: (key) => window.localStorage.removeItem(`${prefix}${key}`),
-    setItem: (key, value) =>
-      window.localStorage.setItem(`${prefix}${key}`, value),
+    getItem: (key) => {
+      try {
+        return window.localStorage.getItem(`${prefix}${key}`);
+      } catch {
+        return null;
+      }
+    },
+    removeItem: (key) => {
+      try {
+        window.localStorage.removeItem(`${prefix}${key}`);
+      } catch {
+        // 删除失败只意味着残留旧值，不能打断会话清理与页面跳转。
+      }
+    },
+    setItem: (key, value) => {
+      try {
+        window.localStorage.setItem(`${prefix}${key}`, value);
+      } catch {
+        throw new Error('本地存储不可用，请检查浏览器存储权限后重试。');
+      }
+    },
   };
 }

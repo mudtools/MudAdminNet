@@ -1,8 +1,11 @@
+import type { TaskOperationType } from './runtime-types.js';
 import type { WorkflowTaskAction } from './task-actions.js';
 
-const TASK_ACTIONS = new Set<WorkflowTaskAction>([
+const TASK_ACTIONS = new Set<string>([
+  'addSignature',
   'approve',
   'claim',
+  'reductionSignature',
   'reject',
   'transfer',
 ]);
@@ -20,7 +23,7 @@ export function createTaskAttemptId(
  */
 export function createTaskIdempotencyKey(
   taskId: number | string,
-  action: WorkflowTaskAction,
+  action: TaskOperationType | WorkflowTaskAction,
   attemptId: string,
 ): string {
   const id = String(taskId).trim();

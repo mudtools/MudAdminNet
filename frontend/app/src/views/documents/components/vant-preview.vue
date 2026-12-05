@@ -1,25 +1,56 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 
-import { Button, Empty, Loading, NavBar, Popup } from '@/adapters/mobile-ui';
+import { Icon, Popup } from '@/adapters/mobile-ui';
 import { useDocumentApi } from '@/api/documents';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
 import { DocumentPreviewContent } from '@mud/documents/preview';
+import { documentPreviewHeaderInfo } from '@mud/foundation/document';
 
-defineProps<{
+import './preview-compat.css';
+
+/**
+ * APP 文档预览弹层。
+ *
+ * 内容渲染仍复用共享包 `@mud/documents/preview`（PC 与 APP 同一套渲染器），
+ * 只把外壳换成 APP 的令牌与 Mud* 状态组件；共享包模板上的 Tailwind 原子类
+ * 由同目录的 `preview-compat.css` 在 `.mud-doc-preview` 作用域内补齐等价 CSS。
+ */
+const props = defineProps<{
   documentId?: string;
   fileName?: string;
   fileSize?: null | number | string;
   fileSuffix?: string;
+  recycled?: boolean;
   show: boolean;
 }>();
 
 const emit = defineEmits<{ 'update:show': [value: boolean] }>();
 
 const api = useDocumentApi();
+// 状态由共享组件暴露；必须始终挂载（v-show 而非 v-if），否则拿不到 status 会卡在加载态
 const contentRef = ref<InstanceType<typeof DocumentPreviewContent>>();
 
 const status = computed(() => contentRef.value?.status ?? 'loading');
 const statusMessage = computed(() => contentRef.value?.statusMessage ?? '');
+
+const header = computed(() =>
+  documentPreviewHeaderInfo(
+    props.fileName || '文档预览',
+    props.fileSuffix,
+    props.fileSize ?? undefined,
+  ),
+);
+
+/** 不支持 / 超阈值 / 旧版 Excel：内容不可渲染，给出原因与后续动作提示 */
+const unavailable = computed(
+  () =>
+    status.value === 'legacy-excel' ||
+    status.value === 'too-large' ||
+    status.value === 'unsupported',
+);
 
 function close() {
   emit('update:show', false);
@@ -32,53 +63,65 @@ function retry() {
 
 <template>
   <Popup
-    :round="true"
     :show="show"
-    :style="{ height: '90%' }"
     position="bottom"
+    round
+    safe-area-inset-bottom
     teleport="body"
+    :style="{ height: '90dvh' }"
+    aria-label="文档预览"
+    role="dialog"
     @update:show="(value: boolean) => emit('update:show', value)"
   >
     <div class="preview-shell">
-      <NavBar
-        :title="fileName || '文档预览'"
-        left-arrow
-        safe-area-inset-top
-        @click-left="close"
-      />
-      <div class="preview-body">
-        <div v-if="status === 'loading'" class="preview-loading">
-          <Loading color="#1989fa">正在加载文档…</Loading>
+      <header class="preview-header">
+        <div class="preview-header__texts">
+          <p class="preview-header__title">{{ header.fileName }}</p>
+          <p class="preview-header__meta">{{ header.meta }}</p>
         </div>
-        <div v-else-if="status === 'error'" class="preview-error">
-          <Empty :description="statusMessage || '文档加载失败'" image="error" />
-          <Button
-            class="preview-retry"
-            size="small"
-            type="primary"
-            @click="retry"
-          >
-            重新加载
-          </Button>
-        </div>
-        <div
-          v-else-if="
-            status === 'legacy-excel' ||
-            status === 'too-large' ||
-            status === 'unsupported'
-          "
-          class="preview-empty"
+        <button
+          class="preview-header__close"
+          aria-label="关闭预览"
+          type="button"
+          @click="close"
         >
-          <Empty :description="statusMessage" image="default" />
+          <Icon name="cross" size="20" />
+        </button>
+      </header>
+
+      <div class="preview-body">
+        <div v-if="status === 'loading'" class="preview-state">
+          <MudSkeleton :rows="4" variant="detail" />
         </div>
-        <DocumentPreviewContent
-          ref="contentRef"
-          :api="api"
-          :document-id="documentId"
-          :file-name="fileName"
-          :file-size="fileSize"
-          :file-suffix="fileSuffix"
+        <MudErrorState
+          v-else-if="status === 'error'"
+          class="preview-state"
+          :message="statusMessage || '文档内容加载失败'"
+          retry-text="重新加载"
+          title="预览加载失败"
+          @retry="retry"
         />
+        <MudEmptyState
+          v-else-if="unavailable"
+          class="preview-state"
+          :description="statusMessage"
+          icon="description"
+          title="无法在线预览"
+        />
+        <div
+          v-show="status === 'ready' || status === 'empty'"
+          class="preview-content mud-doc-preview"
+        >
+          <DocumentPreviewContent
+            ref="contentRef"
+            :api="api"
+            :document-id="documentId"
+            :file-name="fileName"
+            :file-size="fileSize"
+            :file-suffix="fileSuffix"
+            :recycled="recycled"
+          />
+        </div>
       </div>
     </div>
   </Popup>
@@ -90,29 +133,76 @@ function retry() {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--mud-color-bg-container, #fff);
+  background: var(--mud-color-surface);
+}
+
+.preview-header {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--mud-space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--mud-space-3) var(--mud-space-2) var(--mud-space-3)
+    var(--mud-mobile-page-gutter);
+  border-bottom: 1px solid var(--mud-color-border);
+}
+
+.preview-header__texts {
+  min-width: 0;
+}
+
+.preview-header__title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mud-font-size-lg);
+  font-weight: var(--mud-font-weight-semibold);
+  line-height: var(--mud-line-height-tight);
+  color: var(--mud-color-text);
+  white-space: nowrap;
+}
+
+.preview-header__meta {
+  margin: var(--mud-space-1) 0 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.preview-header__close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mud-mobile-touch-target);
+  min-height: var(--mud-mobile-touch-target);
+  color: var(--mud-color-text-secondary);
+  background: none;
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.preview-header__close:active {
+  background: var(--mud-color-active);
 }
 
 .preview-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--mud-space-3);
+  overflow: hidden;
+}
+
+.preview-state {
   flex: 1;
   min-height: 0;
-  padding: 8px;
-  overflow: auto;
+  overflow-y: auto;
 }
 
-.preview-loading {
-  display: flex;
-  justify-content: center;
-  padding: 64px 0;
-}
-
-.preview-error,
-.preview-empty {
-  padding: 48px 0;
-  text-align: center;
-}
-
-.preview-retry {
-  margin-top: 16px;
+.preview-content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 </style>

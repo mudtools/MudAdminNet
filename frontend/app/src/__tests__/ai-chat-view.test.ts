@@ -39,6 +39,7 @@ vi.mock('@mud/core/ai', async () => {
     notice: ref(''),
     openSession: mocks.openSession,
     recommendedQuestions: ref<string[]>([]),
+    regenerate: vi.fn(),
     send: mocks.send,
     sessionId: ref(''),
     setAgent: vi.fn((value: null | number | string) => {
@@ -70,6 +71,7 @@ vi.mock('@mud/core/ai', async () => {
     >([]),
     ready: ref([]),
     remove: vi.fn(),
+    retry: vi.fn(),
     toRequestAttachments: mocked.toRequestAttachments,
     uploading: ref(false),
   };
@@ -141,6 +143,12 @@ vi.mock('@/components/PageHeader.vue', async () => {
 });
 
 vi.mock('@/utils/inject', () => ({
+  useAppEventBus: () => ({
+    emit: () => undefined,
+    off: () => undefined,
+    on: () => () => undefined,
+  }),
+  useNetwork: () => ({ online: true }),
   useRuntime: () => ({
     clientId: 'mud-app-2026',
     handleUnauthorized: () => undefined,

@@ -11,8 +11,14 @@ import type { RouteLocationRaw } from 'vue-router';
  */
 
 export interface WorkspaceEntry {
-  /** Vant 图标名（后端菜单图标是 iconify 命名，无法直接复用） */
+  /**
+   * 图标色：**只能是 `--mud-*` 令牌引用**（如 `var(--mud-color-primary)`）。
+   *
+   * 禁止写死 hex：品牌色会在运行时被皮肤偏好覆盖，写死会让首页宫格与主题脱节；
+   * 暗色下未覆盖的扩展色也必须跟着令牌走。
+   */
   color: string;
+  /** Vant 图标名（后端菜单图标是 iconify 命名，无法直接复用） */
   icon: string;
   /** 入口展示名（取后台菜单名，支持运维改名） */
   title: string;
@@ -40,7 +46,7 @@ interface EntryDefinition {
 const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
   // 文档中心（业务域菜单 document/list/index；PC 端同一组件，APP 走 /documents 独立视图）
   'document/list/index': {
-    color: '#1989fa',
+    color: 'var(--mud-color-teal)',
     deepLink: false,
     icon: 'description-o',
     path: '/documents',
@@ -49,14 +55,14 @@ const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
   // AI 对话（业务域菜单 ai/dialog/index；PC 端同一组件，APP 走 /ai 独立视图）
   'ai/dialog/index': {
     aliases: ['/ai/assistant/index', '/ai/dialog/index', '/assistant'],
-    color: '#7c3aed',
+    color: 'var(--mud-color-purple)',
     icon: 'chat-o',
     path: '/ai',
     routeName: 'ai',
   },
   // AI 知识库（业务域菜单 ai/knowledge/index；APP 走只读浏览页）
   'ai/knowledge/index': {
-    color: '#0f766e',
+    color: 'var(--mud-color-pink)',
     deepLink: false,
     icon: 'bookmark-o',
     path: '/knowledge',
@@ -64,14 +70,14 @@ const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
   },
   'workflow/start/index': {
     aliases: ['/workflow/task/start'],
-    color: '#1989fa',
+    color: 'var(--mud-color-cyan)',
     icon: 'plus-o',
     path: '/start',
     routeName: 'start',
   },
   'workflow/task/taskCopyList': {
     aliases: ['/workflow/task/taskCopyList'],
-    color: '#7235dd',
+    color: 'var(--mud-color-orange)',
     icon: 'description-o',
     params: { kind: 'copy' },
     path: '/tasks/copy',
@@ -79,7 +85,7 @@ const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
   },
   'workflow/task/taskFinish': {
     aliases: ['/workflow/task/taskFinish'],
-    color: '#07c160',
+    color: 'var(--mud-color-success)',
     icon: 'passed',
     params: { kind: 'done' },
     path: '/tasks/done',
@@ -87,7 +93,7 @@ const ENTRY_DEFINITIONS: Record<string, EntryDefinition> = {
   },
   'workflow/task/taskWaiting': {
     aliases: ['/workflow/task/taskWaiting'],
-    color: '#1989fa',
+    color: 'var(--mud-color-primary)',
     icon: 'todo-list-o',
     params: { kind: 'wait' },
     path: '/tasks/wait',
@@ -167,11 +173,6 @@ export function mapWorkspaceEntries(
   }
 
   return entries;
-}
-
-/** 后端菜单是否映射到 APP 页面（深链与入口共用同一张映射表） */
-export function isMappedComponent(component: string) {
-  return Boolean(ENTRY_DEFINITIONS[component]);
 }
 
 /**

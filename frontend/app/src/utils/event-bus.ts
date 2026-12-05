@@ -5,8 +5,15 @@ export function createAppEventBus() {
 
   return {
     emit<TName extends AppEventName>(name: TName, payload: AppEvents[TName]) {
-      for (const listener of listeners.get(name) ?? []) {
-        (listener as AppEventListener<TName>)(payload);
+      // 先复制快照：监听器可能在回调里 off 自己或他人，直接遍历 Set 会漏发或重复发。
+      for (const listener of [...(listeners.get(name) ?? [])]) {
+        try {
+          (listener as AppEventListener<TName>)(payload);
+        } catch (error) {
+          // 单个监听器抛错不得中断其余监听器，否则一次页面级异常会连带静默掉角标、
+          // 推送重试等关键链路；这里只记录，不把异常继续抛给 emit 调用方。
+          console.error(`[事件总线] ${String(name)} 监听器执行失败`, error);
+        }
       }
     },
     off<TName extends AppEventName>(

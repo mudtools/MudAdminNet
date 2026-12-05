@@ -1,6 +1,6 @@
 import type { ImportMetaEnv } from '@/env';
 
-import { createAppNamespace, resolveAppEnvironment } from '@mud/core';
+import { resolveAppEnvironment } from '@mud/core';
 import { CLIENT_IDS } from '@mud/foundation';
 
 export const APP_CLIENT_ID = CLIENT_IDS.app;
@@ -12,6 +12,7 @@ export interface MobileAppConfig {
   clientVersion: string;
   enableEncryption: boolean;
   namespace: string;
+  preferenceNamespace: string;
   publicKey: string;
   sseEnabled: boolean;
 }
@@ -39,15 +40,17 @@ export function resolveAppConfig(
     throw new Error('启用接口加密时必须配置 VITE_RSA_PUBLIC_KEY。');
   }
 
+  const namespaceBase = requireNamespaceBase(env);
+  // 存储命名空间不含版本号：发版后令牌、主题偏好、设备 ID 与幂等意图都应继续可用，
+  // 否则旧键会变成永久残留的孤儿数据，用户每次升级都要重新登录。
+  const namespace = `${namespaceBase}-${environment}`;
+
   return {
     apiBaseUrl,
     clientVersion,
     enableEncryption: env.VITE_API_ENCRYPT === 'true',
-    namespace: createAppNamespace(
-      requireNamespaceBase(env),
-      clientVersion,
-      environment,
-    ),
+    namespace,
+    preferenceNamespace: `${namespace}-preferences`,
     publicKey: env.VITE_RSA_PUBLIC_KEY || '',
     sseEnabled: env.VITE_SSE_ENABLED !== 'false',
   };

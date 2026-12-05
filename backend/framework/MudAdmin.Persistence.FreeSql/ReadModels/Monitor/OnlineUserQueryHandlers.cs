@@ -17,7 +17,10 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 /// SCAN 枚举会话键 → 读取会话快照（LoginUser）→ 过滤 → 按账号聚合（保留最近会话）→ 按登录时间倒序。
 /// 已登出/过期的键由 Redis TTL 自然消失，读取不到时跳过。
 /// </summary>
-public sealed class GetSysOnlineUserPageQueryHandler(ICacheAdmin cacheAdmin, ITokenService tokenService)
+public sealed class GetSysOnlineUserPageQueryHandler(
+    ICacheAdmin cacheAdmin,
+    ITokenService tokenService,
+    ICurrentUser currentUser)
     : IQueryHandler<GetSysOnlineUserPageQuery, PageResult<SysUserOnlineVo>>
 {
     public async ValueTask<PageResult<SysUserOnlineVo>> Handle(GetSysOnlineUserPageQuery query, CancellationToken cancellationToken)
@@ -59,7 +62,7 @@ public sealed class GetSysOnlineUserPageQueryHandler(ICacheAdmin cacheAdmin, ITo
             .OrderByDescending(a => a.Session.LoginTime ?? 0)
             .ToList();
 
-        var rows = sessions.Select(OnlineUserReader.Map).ToList();
+        var rows = sessions.Select(entry => OnlineUserReader.Map(entry, currentUser.LoginUser)).ToList();
         return PageResult.Build(rows);
     }
 }
@@ -85,7 +88,7 @@ public sealed class GetSysOnlineSelfQueryHandler(
             .OrderByDescending(a => a.Session.LoginTime ?? 0)
             .ToList();
 
-        var rows = sessions.Select(OnlineUserReader.Map).ToList();
+        var rows = sessions.Select(entry => OnlineUserReader.Map(entry, currentUser.LoginUser)).ToList();
         return PageResult.Build(rows);
     }
 }
@@ -128,9 +131,11 @@ internal static class OnlineUserReader
             .ToList();
     }
 
-    public static SysUserOnlineVo Map((string Token, LoginUser Session) entry) => new()
+    public static SysUserOnlineVo Map((string Token, LoginUser Session) entry, LoginUser? current) => new()
     {
         TokenId = entry.Token,
+        DeviceId = entry.Session.DeviceId,
+        IsCurrent = OnlineDeviceSignature.IsCurrent(entry.Token, entry.Session, current),
         DeptName = entry.Session.DeptName,
         UserName = entry.Session.Username,
         ClientKey = entry.Session.ClientKey,

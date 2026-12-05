@@ -1,31 +1,41 @@
 <script setup lang="ts">
 import type { DocumentItem, DocumentPolicy } from '@mud/contracts/document';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
-import {
-  Button,
-  Cell,
-  CellGroup,
-  Dialog,
-  Empty,
-  showToast,
-  Tag,
-} from '@/adapters/mobile-ui';
+import { Dialog, Icon, showToast } from '@/adapters/mobile-ui';
 import { useDocumentApi } from '@/api/documents';
-import ErrorState from '@/components/ErrorState.vue';
-import PageHeader from '@/components/PageHeader.vue';
+import MudCard from '@/components/MudCard.vue';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudSectionTitle from '@/components/MudSectionTitle.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
 import { resolveShareBaseUrl } from '@/config';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
+import { useAppEventBus, useNetwork } from '@/utils/inject';
 import { buildShareUrl } from '@mud/documents/share';
 import { documentStatusTag, formatFileSize } from '@mud/foundation/document';
 
 import VantPreview from './components/vant-preview.vue';
 
+/**
+ * APP 文档详情。
+ *
+ * B-07 三项修复：
+ * - 路由参数变化不重载 → `watch(id)` + 请求序号，切换文档时旧响应不会覆盖新文档；
+ * - 收藏无防重 → 独立 `favoriteBusy` 标志；
+ * - 分享「先建后确认」→ 改为先二次确认再创建分享，创建后复制链接，失败给出可读提示。
+ */
 const route = useRoute();
 const api = useDocumentApi();
+const network = useNetwork();
+const events = useAppEventBus();
+
+/** `network.online` 是普通 getter（非响应式），模板里要用事件把变化同步成 ref */
+const online = ref(network.online);
 
 const item = ref<DocumentItem>();
 const policy = ref<DocumentPolicy>();
@@ -33,6 +43,8 @@ const loading = ref(false);
 const error = ref('');
 const previewShow = ref(false);
 const busy = ref(false);
+const favoriteBusy = ref(false);
+let sequence = 0;
 
 const id = computed(() => String(route.params.id ?? ''));
 
@@ -48,6 +60,7 @@ function formatTime(value?: null | string) {
 }
 
 async function load() {
+  const current = ++sequence;
   loading.value = true;
   error.value = '';
   try {
@@ -55,12 +68,17 @@ async function load() {
       api.documentDetail(id.value),
       api.documentPolicy().catch(() => undefined),
     ]);
+    if (current !== sequence) return;
     item.value = detail;
     policy.value = currentPolicy;
   } catch (caught) {
-    error.value = errorMessage(caught);
+    if (current !== sequence) return;
+    item.value = undefined;
+    error.value = errorMessage(caught, network.online);
   } finally {
-    loading.value = false;
+    if (current === sequence) {
+      loading.value = false;
+    }
   }
 }
 
@@ -77,41 +95,83 @@ function saveBlob(blob: Blob, name: string) {
   URL.revokeObjectURL(url);
 }
 
+/** 复制到剪贴板：原生 WebView 常常没有 Clipboard API，降级到 execCommand */
+async function copyToClipboard(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', 'readonly');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  const copied = document.execCommand('copy');
+  area.remove();
+  if (!copied) {
+    throw new Error('当前环境不支持复制，请手动长按链接复制');
+  }
+}
+
 async function download() {
   if (!item.value || busy.value) return;
+  if (!network.online) {
+    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+    return;
+  }
   busy.value = true;
   try {
     const blob = await api.documentDownload(item.value.id);
     saveBlob(blob, item.value.name);
   } catch (caught) {
-    showToast({ message: errorMessage(caught), type: 'fail' });
+    showToast({ message: errorMessage(caught, network.online), type: 'fail' });
   } finally {
     busy.value = false;
   }
 }
 
 async function toggleFavorite() {
-  if (!item.value) return;
+  if (!item.value || favoriteBusy.value) return;
+  favoriteBusy.value = true;
+  const target = item.value;
+  const next = !target.favorite;
   try {
-    if (item.value.favorite) {
-      await api.documentFavoriteRemove(item.value.id);
-      item.value.favorite = false;
-      showToast({ message: '已取消收藏' });
+    if (next) {
+      await api.documentFavoriteAdd(target.id);
     } else {
-      await api.documentFavoriteAdd(item.value.id);
-      item.value.favorite = true;
-      showToast({ message: '已加入收藏' });
+      await api.documentFavoriteRemove(target.id);
     }
+    target.favorite = next;
+    showToast({ message: next ? '已加入收藏' : '已取消收藏' });
   } catch (caught) {
-    showToast({ message: errorMessage(caught), type: 'fail' });
+    showToast({ message: errorMessage(caught, network.online), type: 'fail' });
+  } finally {
+    favoriteBusy.value = false;
   }
 }
 
 async function share() {
   if (!item.value || busy.value) return;
+  if (!network.online) {
+    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+    return;
+  }
+  const days = policy.value?.shareDefaultExpireDays ?? 7;
+  // 先确认再生成分享：避免用户取消后已经产生一条不可撤销的分享记录
+  try {
+    await Dialog.confirm({
+      confirmButtonText: '生成并复制',
+      message: `将生成一个 ${days} 天内有效的分享链接，确认继续？`,
+      title: '分享文档',
+    });
+  } catch {
+    // 用户取消：不产生任何分享记录
+    return;
+  }
   busy.value = true;
   try {
-    const days = policy.value?.shareDefaultExpireDays ?? 7;
     const created = await api.documentShareCreate({
       documentId: item.value.id,
       expireTime: new Date(
@@ -124,88 +184,166 @@ async function share() {
       ? base
       : `${window.location.origin}${base}`;
     const link = buildShareUrl(absoluteBase, created.shareCode);
-    await Dialog.alert({
-      confirmButtonText: '复制链接',
-      message: `链接 ${days} 天内有效：\n${link}`,
-      title: '分享文档',
-    });
-    await navigator.clipboard.writeText(link);
-    showToast({ message: '分享链接已复制' });
+    try {
+      await copyToClipboard(link);
+      showToast({ message: '分享链接已复制' });
+    } catch {
+      // 复制失败时至少把链接展示出来，用户可长按复制
+      await Dialog.alert({ message: link, title: '分享链接' });
+    }
   } catch (caught) {
-    showToast({ message: errorMessage(caught), type: 'fail' });
+    showToast({ message: errorMessage(caught, network.online), type: 'fail' });
   } finally {
     busy.value = false;
   }
 }
 
-onMounted(load);
+// 同一路由复用组件时（列表 → 详情 A → 返回 → 详情 B）必须按新 id 重新拉取
+watch(id, load, { immediate: true });
+
+const removeResume = events.on('app:resume', () => {
+  if (error.value) void load();
+});
+const removeNetwork = events.on('network:change', (value) => {
+  online.value = value;
+  if (value && error.value) void load();
+});
+onBeforeUnmount(() => {
+  sequence += 1;
+  removeResume();
+  removeNetwork();
+});
 </script>
 
 <template>
-  <div class="doc-page">
-    <PageHeader back title="文档详情" />
-    <ErrorState v-if="error" :message="error" @retry="load" />
-    <div v-else-if="loading" class="doc-loading">正在加载文档信息…</div>
+  <MudPage back title="文档详情">
+    <MudErrorState
+      v-if="error"
+      :message="error"
+      :offline="!online"
+      @retry="load"
+    />
+    <div v-else-if="loading && !item" class="doc-state">
+      <MudSkeleton :rows="6" variant="detail" />
+    </div>
     <div v-else-if="item" class="doc-detail">
-      <CellGroup inset>
-        <Cell title="文档名称" :value="item.name" />
-        <Cell title="状态">
-          <template #value>
-            <Tag
-              :color="
-                status?.color === 'green'
-                  ? 'success'
-                  : status?.color === 'gold'
-                    ? 'warning'
-                    : 'default'
-              "
-            >
-              {{ status?.label }}
-            </Tag>
-          </template>
-        </Cell>
-        <Cell title="大小" :value="formatFileSize(item.fileSize)" />
-        <Cell title="类型" :value="item.fileSuffix?.toUpperCase() || '未知'" />
-        <Cell title="分类" :value="item.categoryName || '未分类'" />
-        <Cell title="所有者" :value="item.ownerName || '-'" />
-        <Cell title="更新时间" :value="formatTime(item.updateTime)" />
-        <Cell
-          v-if="item.tags.length"
-          title="标签"
-          :value="item.tags.map((tag) => tag.name).join('、')"
-        />
-      </CellGroup>
+      <MudCard class="doc-card" title="基本信息">
+        <dl class="doc-meta">
+          <div class="doc-meta__row">
+            <dt>文档名称</dt>
+            <dd>{{ item.name }}</dd>
+          </div>
+          <div class="doc-meta__row">
+            <dt>状态</dt>
+            <dd>
+              <span
+                class="doc-status"
+                :class="{
+                  'is-success': status?.color === 'green',
+                  'is-warning': status?.color === 'gold',
+                  'is-default':
+                    status?.color !== 'green' && status?.color !== 'gold',
+                }"
+              >
+                {{ status?.label }}
+              </span>
+            </dd>
+          </div>
+          <div class="doc-meta__row">
+            <dt>大小</dt>
+            <dd>{{ formatFileSize(item.fileSize) }}</dd>
+          </div>
+          <div class="doc-meta__row">
+            <dt>类型</dt>
+            <dd>{{ item.fileSuffix?.toUpperCase() || '未知' }}</dd>
+          </div>
+          <div class="doc-meta__row">
+            <dt>分类</dt>
+            <dd>{{ item.categoryName || '未分类' }}</dd>
+          </div>
+          <div class="doc-meta__row">
+            <dt>所有者</dt>
+            <dd>{{ item.ownerName || '-' }}</dd>
+          </div>
+          <div class="doc-meta__row">
+            <dt>更新时间</dt>
+            <dd>{{ formatTime(item.updateTime) }}</dd>
+          </div>
+          <div v-if="item.tags.length" class="doc-meta__row">
+            <dt>标签</dt>
+            <dd>{{ item.tags.map((tag) => tag.name).join('、') }}</dd>
+          </div>
+        </dl>
+      </MudCard>
 
+      <MudSectionTitle title="操作" />
       <div class="doc-actions">
-        <Button v-if="can('view')" block type="primary" @click="openPreview">
+        <button
+          v-if="can('view')"
+          class="doc-action is-primary"
+          type="button"
+          @click="openPreview"
+        >
+          <Icon name="eye-o" size="18" />
           预览
-        </Button>
-        <Button v-if="can('download')" :loading="busy" block @click="download">
+        </button>
+        <button
+          v-if="can('download')"
+          class="doc-action"
+          :disabled="busy"
+          type="button"
+          @click="download"
+        >
+          <Icon name="down" size="18" />
           下载
-        </Button>
-        <Button v-if="can('share')" :loading="busy" block @click="share">
+        </button>
+        <button
+          v-if="can('share')"
+          class="doc-action"
+          :disabled="busy"
+          type="button"
+          @click="share"
+        >
+          <Icon name="share-o" size="18" />
           分享
-        </Button>
-        <Button block @click="toggleFavorite">
+        </button>
+        <button
+          class="doc-action"
+          :disabled="favoriteBusy"
+          type="button"
+          @click="toggleFavorite"
+        >
+          <Icon :name="item.favorite ? 'star' : 'star-o'" size="18" />
           {{ item.favorite ? '取消收藏' : '加入收藏' }}
-        </Button>
+        </button>
       </div>
 
-      <div v-if="item.knowledgeImports.length" class="doc-section">
-        <div class="doc-section-title">知识库索引</div>
-        <CellGroup inset>
-          <Cell
-            v-for="knowledge in item.knowledgeImports"
-            :key="knowledge.knowledgeId"
-            :label="knowledge.lastError || ''"
-            :title="knowledge.knowledgeName"
-            :value="knowledge.status"
-          />
-        </CellGroup>
-      </div>
-      <div v-else class="doc-empty">
-        <Empty description="暂无更多信息" />
-      </div>
+      <template v-if="item.knowledgeImports.length">
+        <MudSectionTitle title="知识库索引" />
+        <MudCard class="doc-card" :padded="false">
+          <ul class="doc-knowledge">
+            <li
+              v-for="knowledge in item.knowledgeImports"
+              :key="knowledge.knowledgeId"
+              class="doc-knowledge__item"
+            >
+              <span class="doc-knowledge__name">{{
+                knowledge.knowledgeName
+              }}</span>
+              <span class="doc-knowledge__status">{{ knowledge.status }}</span>
+              <span v-if="knowledge.lastError" class="doc-knowledge__error">
+                {{ knowledge.lastError }}
+              </span>
+            </li>
+          </ul>
+        </MudCard>
+      </template>
+      <MudEmptyState
+        v-else
+        description="该文档还没有导入到任何知识库。"
+        icon="cluster-o"
+        title="暂无知识库索引"
+      />
     </div>
 
     <VantPreview
@@ -216,49 +354,147 @@ onMounted(load);
       :file-size="item.fileSize"
       :file-suffix="item.fileSuffix"
     />
-  </div>
+  </MudPage>
 </template>
 
 <style scoped>
-.doc-page {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.doc-loading {
-  padding: 64px 0;
-  font-size: 14px;
-  color: var(--mud-color-text-secondary);
-  text-align: center;
+.doc-state {
+  padding: var(--mud-space-4) var(--mud-mobile-page-gutter);
 }
 
 .doc-detail {
-  flex: 1;
-  min-height: 0;
-  padding-bottom: 24px;
-  overflow: auto;
+  padding-bottom: var(--mud-space-6);
+}
+
+.doc-card {
+  margin: var(--mud-space-3) var(--mud-mobile-page-gutter) 0;
+}
+
+.doc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-3);
+  margin: 0;
+}
+
+.doc-meta__row {
+  display: flex;
+  gap: var(--mud-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.doc-meta__row dt {
+  flex-shrink: 0;
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text-tertiary);
+}
+
+.doc-meta__row dd {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--mud-font-size-medium);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text);
+  text-align: right;
+  overflow-wrap: break-word;
+}
+
+.doc-status {
+  padding: 2px var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  border-radius: var(--mud-radius-full);
+}
+
+.doc-status.is-success {
+  color: var(--mud-color-success-text);
+  background: var(--mud-color-success-soft);
+}
+
+.doc-status.is-warning {
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+}
+
+.doc-status.is-default {
+  color: var(--mud-color-text-tertiary);
+  background: var(--mud-color-surface-sunken);
 }
 
 .doc-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 16px;
+  gap: var(--mud-space-3);
+  padding: 0 var(--mud-mobile-page-gutter);
 }
 
-.doc-section {
-  padding: 0 16px;
-  margin-top: 24px;
+.doc-action {
+  display: flex;
+  gap: var(--mud-space-2);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-text);
+  background: var(--mud-color-surface);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-full);
+  transition: background-color var(--mud-duration-fast) var(--mud-ease-standard);
 }
 
-.doc-section-title {
-  margin-bottom: 8px;
-  font-size: 14px;
-  font-weight: 500;
+.doc-action:active {
+  background: var(--mud-color-active);
 }
 
-.doc-empty {
-  margin-top: 32px;
+.doc-action.is-primary {
+  color: var(--mud-color-on-primary);
+  background: var(--mud-color-primary);
+  border-color: transparent;
+}
+
+.doc-action:disabled {
+  color: var(--mud-color-text-disabled);
+  background: var(--mud-color-surface-sunken);
+  border-color: transparent;
+}
+
+.doc-knowledge {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.doc-knowledge__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mud-space-2);
+  align-items: center;
+  padding: var(--mud-space-3) var(--mud-space-4);
+  border-bottom: 1px solid var(--mud-color-border);
+}
+
+.doc-knowledge__item:last-child {
+  border-bottom: 0;
+}
+
+.doc-knowledge__name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-text);
+}
+
+.doc-knowledge__status {
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.doc-knowledge__error {
+  width: 100%;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-danger-text);
 }
 </style>

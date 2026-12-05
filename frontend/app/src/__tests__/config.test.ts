@@ -28,10 +28,23 @@ describe('移动端运行配置', () => {
     ).toThrow('VITE_APP_NAMESPACE');
   });
 
-  it('命名空间由 env 基名拼出版本与环境后缀', () => {
-    const { namespace } = resolveAppConfig(env(), 'development');
-    expect(namespace.startsWith('mud-app-')).toBe(true);
-    expect(namespace.endsWith('-dev')).toBe(true);
+  it('命名空间由 env 基名与环境组成，不含版本号', () => {
+    const { namespace, preferenceNamespace } = resolveAppConfig(
+      env(),
+      'development',
+    );
+    expect(namespace).toBe('mud-app-dev');
+    expect(preferenceNamespace).toBe('mud-app-dev-preferences');
+  });
+
+  it('发版不改变存储命名空间，主题与令牌跨版本保留', () => {
+    const { clientVersion, namespace, preferenceNamespace } = resolveAppConfig(
+      env(),
+      'development',
+    );
+    expect(clientVersion).toBeTruthy();
+    expect(namespace).not.toContain(clientVersion);
+    expect(preferenceNamespace).not.toContain(clientVersion);
   });
 
   it('开启接口加密但缺少 RSA 公钥时拒绝启动', () => {

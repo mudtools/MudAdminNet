@@ -5,50 +5,106 @@ import type {
   AiKnowledgeCatalogItem,
 } from '@mud/contracts/ai';
 
-import { onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
+import { Icon, showToast } from '@/adapters/mobile-ui';
+import MudCard from '@/components/MudCard.vue';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudListItem from '@/components/MudListItem.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudSheet from '@/components/MudSheet.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
+import { errorMessage } from '@/utils/errors';
 import {
-  Button,
-  Cell,
-  CellGroup,
-  Empty,
-  Icon,
-  Popup,
-  showToast,
-  Tag,
-} from '@/adapters/mobile-ui';
-import PageHeader from '@/components/PageHeader.vue';
-import { useRuntime } from '@/utils/inject';
+  useAppEventBus,
+  useNetwork,
+  useRuntime,
+  useSession,
+} from '@/utils/inject';
 import { aiKnowledgeContentPath, createAiKnowledgeApi } from '@mud/core/ai';
 
 /**
- * APP「AI 知识库」只读浏览（docs/ai-knowledge-remediation-and-completion-plan.md §6.4）。
- * 目录/详情走 `ai:knowledge:apply`；原文下载额外要求 `ai:knowledge:read`，由服务端返回 403 兜底。
+ * APP「AI 知识库」只读浏览。
+ *
+ * B-22 修复：
+ * - 权限对齐：后端目录/详情/文档列表只需 `ai:knowledge:apply`（与路由守卫同口径），
+ *   只有原文下载要 `ai:knowledge:read`。端上按这两档分别判定：只有 apply 时仍可浏览
+ *   目录与文档列表，只是不出下载入口；两者都没有时不发必然 403 的请求，直接给出说明。
+ * - 补齐「加载中 / 无权限 / 空 / 失败」四态，失败可重试。
+ * - 下载加防重（`downloadingId`），并同时尊重服务端下发的 `canRead`。
  */
 const runtime = useRuntime();
+const session = useSession();
+const network = useNetwork();
+const events = useAppEventBus();
 const api = createAiKnowledgeApi(runtime.http);
 
+/** `network.online` 是普通 getter（非响应式），模板里要用事件把变化同步成 ref */
+const online = ref(network.online);
+
+const BROWSE_PERMISSION = 'ai:knowledge:apply';
+const READ_PERMISSION = 'ai:knowledge:read';
+
 const loading = ref(false);
+const loadError = ref('');
 const items = ref<AiKnowledgeCatalogItem[]>([]);
-const popupOpen = ref(false);
+const sheetOpen = ref(false);
+const activeItem = ref<AiKnowledgeCatalogItem | null>(null);
 const detail = ref<AiKnowledgeCatalogDetail | null>(null);
 const documents = ref<AiKnowledgeCatalogDocument[]>([]);
 const detailLoading = ref(false);
+const detailError = ref('');
 const downloadingId = ref<null | number | string>(null);
 
+/** 目录、详情与文档列表都只要求 `ai:knowledge:apply`：无权限时不发请求，直接给出说明 */
+const canBrowse = computed(() => session.hasPermission(BROWSE_PERMISSION));
+/** 原文下载额外要求 `ai:knowledge:read` */
+const canRead = computed(() => session.hasPermission(READ_PERMISSION));
+const showSkeleton = computed(
+  () => loading.value && items.value.length === 0 && !loadError.value,
+);
+/** 下载还受服务端逐库判定约束（共享给他人但未授原文读取的库不可下载） */
+const canDownload = computed(
+  () => canRead.value && detail.value?.canRead !== false,
+);
+
 async function load() {
+  if (!canBrowse.value) return;
   loading.value = true;
+  loadError.value = '';
   try {
     items.value = await api.list();
-  } catch {
-    showToast('知识库加载失败');
+  } catch (caught) {
+    items.value = [];
+    loadError.value = errorMessage(caught, network.online);
   } finally {
     loading.value = false;
   }
 }
 
+/** 无权限态的「重新检查」：权限刷新后（例如 app:resume 拉取用户信息）才真正拉数据 */
+function recheck() {
+  if (!canBrowse.value) {
+    showToast({
+      message: `仍未获得 ${BROWSE_PERMISSION} 权限`,
+      type: 'fail',
+    });
+    return;
+  }
+  void load();
+}
+
 async function open(item: AiKnowledgeCatalogItem) {
-  popupOpen.value = true;
+  if (!network.online) {
+    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+    return;
+  }
+  activeItem.value = item;
+  detail.value = null;
+  documents.value = [];
+  detailError.value = '';
+  sheetOpen.value = true;
   detailLoading.value = true;
   try {
     const [nextDetail, nextDocuments] = await Promise.all([
@@ -57,14 +113,19 @@ async function open(item: AiKnowledgeCatalogItem) {
     ]);
     detail.value = nextDetail;
     documents.value = nextDocuments;
-  } catch {
-    showToast('知识库详情加载失败');
+  } catch (caught) {
+    detailError.value = errorMessage(caught, network.online);
   } finally {
     detailLoading.value = false;
   }
 }
 
 async function download(document: AiKnowledgeCatalogDocument) {
+  if (downloadingId.value !== null) return;
+  if (!network.online) {
+    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+    return;
+  }
   downloadingId.value = document.id;
   try {
     const blob = await runtime.http.get<Blob>(
@@ -77,104 +138,268 @@ async function download(document: AiKnowledgeCatalogDocument) {
     link.download = document.fileName || '知识文档';
     link.click();
     URL.revokeObjectURL(url);
-  } catch {
-    showToast('下载失败，请确认已获得原文读取权限');
+  } catch (caught) {
+    showToast({
+      message: errorMessage(caught, network.online),
+      type: 'fail',
+    });
   } finally {
     downloadingId.value = null;
   }
 }
 
 function statusText(status: string) {
-  return status === 'Ready' ? '就绪' : status === 'Failed' ? '失败' : '处理中';
+  if (status === 'Ready') return '就绪';
+  if (status === 'Failed') return '失败';
+  return '处理中';
+}
+
+function statusClass(status: string) {
+  if (status === 'Ready') return 'is-success';
+  if (status === 'Failed') return 'is-danger';
+  return 'is-warning';
 }
 
 onMounted(load);
+
+const removeResume = events.on('app:resume', () => {
+  if (loadError.value) void load();
+});
+const removeNetwork = events.on('network:change', (value) => {
+  online.value = value;
+  if (value && loadError.value) void load();
+});
+onBeforeUnmount(() => {
+  removeResume();
+  removeNetwork();
+});
 </script>
 
 <template>
-  <PageHeader title="AI 知识库" />
-  <div class="knowledge-page">
-    <Empty v-if="!loading && items.length === 0" description="暂无可用知识库" />
-    <CellGroup :border="false">
-      <Cell
+  <MudPage back title="AI 知识库">
+    <!-- 无权限：明确说明缺哪个权限码，不发必然 403 的请求 -->
+    <MudEmptyState
+      v-if="!canBrowse"
+      description="当前账号没有「知识库浏览」权限（ai:knowledge:apply），无法浏览知识库。请联系管理员在角色权限中授予后重新进入。"
+      icon="lock"
+      title="无访问权限"
+    >
+      <template #action>
+        <button class="knowledge-retry" type="button" @click="recheck">
+          重新检查
+        </button>
+      </template>
+    </MudEmptyState>
+
+    <MudErrorState
+      v-else-if="loadError"
+      :message="loadError"
+      :offline="!online"
+      @retry="load"
+    />
+    <div v-else-if="showSkeleton" class="knowledge-state">
+      <MudSkeleton :rows="4" avatar variant="list" />
+    </div>
+    <MudEmptyState
+      v-else-if="items.length === 0"
+      description="管理员在后台创建并启用知识库后，这里会显示可浏览的目录。"
+      icon="cluster-o"
+      title="暂无可用知识库"
+    />
+    <div v-else class="knowledge-list">
+      <MudListItem
         v-for="item in items"
         :key="item.id"
-        :label="`${item.readyDocumentCount} / ${item.documentCount} 个文档就绪`"
+        icon="cluster-o"
+        :subtitle="`${item.readyDocumentCount} / ${item.documentCount} 个文档就绪`"
         :title="item.name"
-        is-link
         @click="open(item)"
       />
-    </CellGroup>
-  </div>
-
-  <Popup v-model:show="popupOpen" position="bottom" round style="height: 70%">
-    <div class="knowledge-popup">
-      <div class="knowledge-popup__header">
-        <span>{{ detail?.name || '知识库' }}</span>
-        <Icon name="cross" @click="popupOpen = false" />
-      </div>
-      <div class="knowledge-popup__desc">
-        {{ detail?.description || '暂无描述' }}
-      </div>
-      <Empty
-        v-if="!detailLoading && documents.length === 0"
-        description="该知识库还没有可用文档"
-      />
-      <CellGroup :border="false">
-        <Cell
-          v-for="document in documents"
-          :key="document.id"
-          :title="document.fileName"
-        >
-          <template #label>
-            <Tag :type="document.status === 'Failed' ? 'danger' : 'primary'">
-              {{ statusText(document.status) }}
-            </Tag>
-            <span class="knowledge-chunk-count">
-              {{ document.chunkCount }} 段
-            </span>
-          </template>
-          <template #right-icon>
-            <Button
-              :loading="downloadingId === document.id"
-              size="mini"
-              type="primary"
-              @click.stop="download(document)"
-            >
-              下载
-            </Button>
-          </template>
-        </Cell>
-      </CellGroup>
     </div>
-  </Popup>
+
+    <MudSheet
+      v-model="sheetOpen"
+      :title="detail?.name || activeItem?.name || '知识库'"
+    >
+      <MudErrorState
+        v-if="detailError"
+        :message="detailError"
+        :offline="!online"
+        @retry="activeItem && open(activeItem)"
+      />
+      <div v-else-if="detailLoading" class="knowledge-state">
+        <MudSkeleton :rows="4" variant="list" />
+      </div>
+      <template v-else>
+        <p class="knowledge-desc">
+          {{ detail?.description || '暂无描述' }}
+        </p>
+        <p v-if="!canDownload" class="knowledge-permission">
+          {{
+            canRead
+              ? '该知识库未授予原文读取权限，仅可浏览目录与文档列表。'
+              : '当前账号没有「知识库原文读取」权限（ai:knowledge:read），仅可浏览目录与文档列表。'
+          }}
+        </p>
+        <MudEmptyState
+          v-if="documents.length === 0"
+          description="文档完成解析与向量化后会出现在这里。"
+          icon="description"
+          title="还没有可用文档"
+        />
+        <div v-else class="knowledge-docs">
+          <MudCard
+            v-for="document in documents"
+            :key="document.id"
+            class="knowledge-doc"
+            :padded="false"
+          >
+            <div class="knowledge-doc__row">
+              <div class="knowledge-doc__main">
+                <p class="knowledge-doc__name">{{ document.fileName }}</p>
+                <p class="knowledge-doc__meta">
+                  <span
+                    class="knowledge-tag"
+                    :class="statusClass(document.status)"
+                  >
+                    {{ statusText(document.status) }}
+                  </span>
+                  <span>{{ document.chunkCount }} 段</span>
+                </p>
+              </div>
+              <button
+                v-if="canDownload"
+                class="knowledge-download"
+                :aria-label="`下载 ${document.fileName}`"
+                :disabled="downloadingId === document.id"
+                type="button"
+                @click="download(document)"
+              >
+                <Icon
+                  :name="downloadingId === document.id ? 'loading' : 'down'"
+                  size="18"
+                />
+                {{ downloadingId === document.id ? '下载中' : '下载' }}
+              </button>
+            </div>
+          </MudCard>
+        </div>
+      </template>
+    </MudSheet>
+  </MudPage>
 </template>
 
 <style scoped>
-.knowledge-page {
-  min-height: 60vh;
-  padding: 12px;
+.knowledge-state {
+  padding: var(--mud-space-4) var(--mud-mobile-page-gutter);
 }
 
-.knowledge-popup {
-  padding: 16px;
-}
-
-.knowledge-popup__header {
+.knowledge-list {
   display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-2);
+  padding: var(--mud-space-3) var(--mud-mobile-page-gutter);
+}
+
+.knowledge-retry {
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-5);
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.knowledge-desc {
+  margin: 0 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text-secondary);
+}
+
+.knowledge-permission {
+  padding: var(--mud-space-2) var(--mud-space-3);
+  margin: 0 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+  border-radius: var(--mud-radius-md);
+}
+
+.knowledge-docs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-2);
+}
+
+.knowledge-doc__row {
+  display: flex;
+  gap: var(--mud-space-3);
   align-items: center;
-  justify-content: space-between;
-  font-size: 16px;
-  font-weight: 600;
+  padding: var(--mud-space-3) var(--mud-space-4);
 }
 
-.knowledge-chunk-count {
-  margin-left: 4px;
+.knowledge-doc__main {
+  flex: 1;
+  min-width: 0;
 }
 
-.knowledge-popup__desc {
-  margin: 8px 0 12px;
-  font-size: 13px;
-  color: var(--van-text-color-2);
+.knowledge-doc__name {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-text);
+  white-space: nowrap;
+}
+
+.knowledge-doc__meta {
+  display: flex;
+  gap: var(--mud-space-2);
+  align-items: center;
+  margin: var(--mud-space-1) 0 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.knowledge-tag {
+  padding: 2px var(--mud-space-2);
+  border-radius: var(--mud-radius-full);
+}
+
+.knowledge-tag.is-success {
+  color: var(--mud-color-success-text);
+  background: var(--mud-color-success-soft);
+}
+
+.knowledge-tag.is-danger {
+  color: var(--mud-color-danger-text);
+  background: var(--mud-color-danger-soft);
+}
+
+.knowledge-tag.is-warning {
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+}
+
+.knowledge-download {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--mud-space-1);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.knowledge-download:disabled {
+  color: var(--mud-color-text-disabled);
+  background: var(--mud-color-surface-sunken);
 }
 </style>

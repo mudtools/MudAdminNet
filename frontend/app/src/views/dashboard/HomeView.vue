@@ -1,55 +1,111 @@
 <script setup lang="ts">
+import type { MobileTaskSummary } from '@/types/mobile';
 import type { WorkspaceEntry } from '@/workspace/entries';
 
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
 
-import { Cell, CellGroup, Icon, Tag } from '@/adapters/mobile-ui';
-import ErrorState from '@/components/ErrorState.vue';
-import PageHeader from '@/components/PageHeader.vue';
+import {
+  computed,
+  onActivated,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+} from 'vue';
+import { useRouter } from 'vue-router';
+
+import { Icon } from '@/adapters/mobile-ui';
+import MudEmptyState from '@/components/MudEmptyState.vue';
+import MudErrorState from '@/components/MudErrorState.vue';
+import MudListItem from '@/components/MudListItem.vue';
+import MudPage from '@/components/MudPage.vue';
+import MudPullRefresh from '@/components/MudPullRefresh.vue';
+import MudSectionTitle from '@/components/MudSectionTitle.vue';
+import MudSkeleton from '@/components/MudSkeleton.vue';
 import { useAppName } from '@/composables/use-app-name';
-import { APP_CLIENT_ID } from '@/config';
 import { errorMessage } from '@/utils/errors';
+import { formatDateTime } from '@/utils/format';
 import {
   useAppEventBus,
   useMobileApi,
   useNetwork,
+  useProjection,
   useSession,
 } from '@/utils/inject';
 import { mapWorkspaceEntries } from '@/workspace/entries';
+import { resolveStorageUrl } from '@mud/foundation';
 
+type StatKey = 'doneWeek' | 'pending' | 'unread';
+
+interface StatState {
+  /** 单项失败文案；非空时该格显示「—」并给出重试入口 */
+  error: string;
+  loading: boolean;
+  /** null = 尚未取到或已失败，绝不静默当 0 */
+  value: null | number;
+}
+
+interface StatItem {
+  key: StatKey;
+  label: string;
+  to: RouteLocationRaw;
+}
+
+const router = useRouter();
 const session = useSession();
 const api = useMobileApi();
+const projection = useProjection();
 const network = useNetwork();
 const events = useAppEventBus();
 const appName = useAppName();
-const loading = ref(false);
-const loaded = ref(false);
-const loadError = ref('');
-const entryError = ref('');
-const unread = ref(0);
-const pendingCount = ref<null | number>(null);
+
+const ready = ref(false);
+const refreshing = ref(false);
 const entries = ref<WorkspaceEntry[]>([]);
-const greeting = computed(() => {
-  const hour = new Date().getHours();
-  return hour < 6
-    ? '夜深了'
-    : hour < 12
-      ? '早上好'
-      : hour < 18
-        ? '下午好'
-        : '晚上好';
+const entryError = ref('');
+const entryLoading = ref(false);
+const recent = ref<MobileTaskSummary[]>([]);
+const recentError = ref('');
+const recentLoading = ref(false);
+const stats = reactive<Record<StatKey, StatState>>({
+  doneWeek: { error: '', loading: false, value: null },
+  pending: { error: '', loading: false, value: null },
+  unread: { error: '', loading: false, value: null },
 });
+/** 请求在途时又来了新事件：记脏，结束后补一次，避免新消息被在途响应覆盖 */
+const statDirty: Record<StatKey, boolean> = {
+  doneWeek: false,
+  pending: false,
+  unread: false,
+};
+let disposed = false;
+let activatedOnce = false;
+let unreadTimer: ReturnType<typeof setTimeout> | undefined;
+
+const statItems: StatItem[] = [
+  {
+    key: 'pending',
+    label: '待办',
+    to: { name: 'tasks', params: { kind: 'wait' } },
+  },
+  { key: 'unread', label: '未读', to: { name: 'messages' } },
+  {
+    key: 'doneWeek',
+    label: '本周完成',
+    to: { name: 'tasks', params: { kind: 'done' } },
+  },
+];
 
 /** 平台级入口始终可用；业务入口由角色授权 + 菜单 mobile 标记驱动 */
 const platformShortcuts: WorkspaceEntry[] = [
   {
-    color: '#ff976a',
+    color: 'var(--mud-color-warning)',
     icon: 'envelop-o',
     title: '消息中心',
     to: { name: 'messages' },
   },
   {
-    color: '#07c160',
+    color: 'var(--mud-color-info)',
     icon: 'phone-o',
     title: '登录设备',
     to: { name: 'devices' },
@@ -61,231 +117,599 @@ const shortcuts = computed<WorkspaceEntry[]>(() => [
   ...platformShortcuts,
 ]);
 
-async function load() {
-  if (loading.value || !network.online) return;
-  loading.value = true;
-  loadError.value = '';
-  entryError.value = '';
+const greeting = computed(() => {
+  const hour = new Date().getHours();
+  return hour < 6
+    ? '夜深了'
+    : hour < 12
+      ? '早上好'
+      : hour < 18
+        ? '下午好'
+        : '晚上好';
+});
+
+const displayName = computed(
+  () => session.userInfo?.realName || session.userInfo?.username || '未登录',
+);
+
+/** 后端本地存储只返回站点相对路径，H5 与原生包都要补上 API 基址后才能显示 */
+const avatarSrc = computed(() =>
+  resolveStorageUrl(
+    session.userInfo?.avatarUrl || session.userInfo?.avatar,
+    import.meta.env.VITE_API_BASE_URL || '',
+  ),
+);
+
+/** 三组数据全部失败才落到整页错误态，否则按「单项失败」逐格降级 */
+const allFailed = computed(
+  () =>
+    Boolean(stats.pending.error) &&
+    Boolean(stats.unread.error) &&
+    Boolean(stats.doneWeek.error) &&
+    Boolean(entryError.value) &&
+    Boolean(recentError.value),
+);
+
+const fatalMessage = computed(
+  () =>
+    stats.pending.error ||
+    stats.unread.error ||
+    entryError.value ||
+    recentError.value ||
+    '工作台加载失败，请稍后重试。',
+);
+
+/**
+ * 本周区间（周一 00:00 至当前时刻）。
+ *
+ * 服务端把 `params[beginTime]` / `params[endTime]` 解析成 UTC 半开区间，
+ * 所以这里必须提交带偏移的 ISO 时间戳，不能提交纯日期（否则会按 UTC 错位）。
+ */
+function weekRange() {
+  const now = new Date();
+  const offset = (now.getDay() + 6) % 7;
+  const begin = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - offset,
+  );
+  return { beginTime: begin.toISOString(), endTime: now.toISOString() };
+}
+
+async function requestStat(key: StatKey): Promise<number> {
+  if (key === 'unread') return api.unreadMessages();
+  if (key === 'pending') {
+    return (await api.tasks('wait', { pageNum: 1, pageSize: 1 })).total;
+  }
+  return (
+    await api.tasks('done', { pageNum: 1, pageSize: 1, params: weekRange() })
+  ).total;
+}
+
+/**
+ * 单格数字：失败时置 null 显示「—」，绝不静默降级成 0（B-04）。
+ * 值一律来自服务端整体重算，不做本地累加，因此天然幂等（B-03）。
+ */
+async function fetchStat(key: StatKey) {
+  const state = stats[key];
+  if (state.loading) {
+    statDirty[key] = true;
+    return;
+  }
+  state.loading = true;
+  state.error = '';
   try {
-    const [messages, tasks, routers] = await Promise.allSettled([
-      api.unreadMessages(),
-      api.tasks('wait', { pageNum: 1, pageSize: 1 }),
-      api.routers(),
-    ]);
-    if (messages.status === 'fulfilled') unread.value = messages.value;
-    if (tasks.status === 'fulfilled') pendingCount.value = tasks.value.total;
-    if (routers.status === 'fulfilled') {
-      entries.value = mapWorkspaceEntries(routers.value, (message) =>
-        console.warn(message),
-      );
-    } else {
-      entryError.value = '入口加载失败，请重试';
-    }
-    if (messages.status === 'rejected' && tasks.status === 'rejected') {
-      loadError.value = errorMessage(messages.reason);
-    }
-    loaded.value = true;
+    const value = await requestStat(key);
+    if (disposed) return;
+    state.value = value;
+  } catch (reason) {
+    if (disposed) return;
+    state.value = null;
+    state.error = errorMessage(reason, network.online);
   } finally {
-    loading.value = false;
+    state.loading = false;
+    if (statDirty[key] && !disposed) {
+      statDirty[key] = false;
+      void fetchStat(key);
+    }
   }
 }
 
-const removeResume = events.on('app:resume', () => void load());
+async function loadEntries() {
+  if (entryLoading.value) return;
+  entryLoading.value = true;
+  entryError.value = '';
+  try {
+    const routers = await api.routers();
+    if (disposed) return;
+    entries.value = mapWorkspaceEntries(routers, (message) =>
+      console.warn(message),
+    );
+  } catch (reason) {
+    if (disposed) return;
+    entryError.value = errorMessage(reason, network.online);
+  } finally {
+    entryLoading.value = false;
+  }
+}
+
+async function loadRecent() {
+  if (recentLoading.value) return;
+  recentLoading.value = true;
+  recentError.value = '';
+  try {
+    const page = await projection.list('done', { pageNum: 1, pageSize: 5 });
+    if (disposed) return;
+    recent.value = page.items;
+  } catch (reason) {
+    if (disposed) return;
+    // 刷新失败不清空已有列表，避免用户看着记录凭空消失
+    recentError.value = errorMessage(reason, network.online);
+  } finally {
+    recentLoading.value = false;
+  }
+}
+
+async function reload() {
+  try {
+    await Promise.all([
+      fetchStat('pending'),
+      fetchStat('unread'),
+      fetchStat('doneWeek'),
+      loadEntries(),
+      loadRecent(),
+    ]);
+  } finally {
+    ready.value = true;
+    refreshing.value = false;
+  }
+}
+
+/**
+ * 未读数刷新：SSE 与原生推送会连发 `message:received` + `messages:changed`，
+ * 这里合并成一次请求；`fetchStat` 整体重算而非累加，重复触发不会把数字翻倍。
+ */
+function scheduleUnreadRefresh() {
+  if (unreadTimer) return;
+  unreadTimer = setTimeout(() => {
+    unreadTimer = undefined;
+    void fetchStat('unread');
+  }, 150);
+}
+
+function statText(key: StatKey) {
+  const state = stats[key];
+  if (state.loading && state.value === null) return '…';
+  return state.value === null ? '—' : String(state.value);
+}
+
+function retryStat(key: StatKey) {
+  void fetchStat(key);
+}
+
+function entryKey(item: WorkspaceEntry) {
+  return `${item.title}:${item.icon}:${JSON.stringify(item.to)}`;
+}
+
+function subtitleOf(item: MobileTaskSummary) {
+  const initiator = item.createByName ? ` · 发起人 ${item.createByName}` : '';
+  return `${item.flowName} · ${item.nodeName}${initiator}`;
+}
+
+function goDoneList() {
+  void router.push({ name: 'tasks', params: { kind: 'done' } });
+}
+
+const removeChanged = events.on('messages:changed', scheduleUnreadRefresh);
+const removeReceived = events.on('message:received', scheduleUnreadRefresh);
+const removeResume = events.on('app:resume', () => void reload());
 const removeNetwork = events.on('network:change', (online) => {
-  if (online) void load();
+  if (online) void reload();
 });
-onMounted(() => void load());
+
+onMounted(() => void reload());
+// 首页被 KeepAlive 缓存：再次回到前台时重算数字，避免办理/已读后仍是旧值。
+// 首次激活与 onMounted 重复，直接跳过，只保留「返回首页」这一种刷新。
+onActivated(() => {
+  if (!activatedOnce) {
+    activatedOnce = true;
+    return;
+  }
+  void reload();
+});
 onUnmounted(() => {
+  disposed = true;
+  if (unreadTimer) clearTimeout(unreadTimer);
+  unreadTimer = undefined;
+  removeChanged();
+  removeReceived();
   removeResume();
   removeNetwork();
 });
 </script>
 
 <template>
-  <div class="home-page">
-    <PageHeader :title="appName" />
-    <header class="hero">
-      <div>
-        <p>
-          {{ greeting }}，{{
-            session.userInfo?.realName || session.userInfo?.username
-          }}
-        </p>
-        <h2>移动审批工作台</h2>
+  <MudPage :title="appName">
+    <MudPullRefresh
+      v-model:loading="refreshing"
+      :disabled="!network.online"
+      @refresh="reload"
+    >
+      <div class="home">
+        <section class="identity">
+          <span class="identity__avatar">
+            <img v-if="avatarSrc" :src="avatarSrc" alt="用户头像" />
+            <Icon v-else name="user-o" size="26" />
+          </span>
+          <div class="identity__texts">
+            <p class="identity__greeting">{{ greeting }}</p>
+            <h2 class="identity__name">{{ displayName }}</h2>
+            <p class="identity__dept">
+              {{ session.userInfo?.deptName || '未设置部门' }}
+            </p>
+          </div>
+        </section>
+
+        <div v-if="!ready" class="home__skeleton">
+          <MudSkeleton :rows="1" variant="card" />
+          <MudSkeleton :rows="4" avatar />
+        </div>
+
+        <MudErrorState
+          v-else-if="allFailed"
+          :message="fatalMessage"
+          :offline="!network.online"
+          @retry="reload"
+        />
+
+        <template v-else>
+          <section class="stats" aria-label="我的数据">
+            <ul class="stats__list">
+              <li v-for="item in statItems" :key="item.key" class="stat">
+                <RouterLink class="stat__link" :to="item.to">
+                  <span class="stat__label">{{ item.label }}</span>
+                  <strong
+                    class="stat__value"
+                    :class="{ 'is-error': !!stats[item.key].error }"
+                  >
+                    {{ statText(item.key) }}
+                  </strong>
+                </RouterLink>
+                <p
+                  v-if="stats[item.key].error"
+                  class="stat__error"
+                  role="status"
+                >
+                  {{ stats[item.key].error }}
+                </p>
+                <button
+                  v-if="stats[item.key].error"
+                  class="stat__retry"
+                  type="button"
+                  :aria-label="`重新加载${item.label}`"
+                  @click="retryStat(item.key)"
+                >
+                  重试
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <MudSectionTitle title="快捷入口" />
+          <p v-if="entryError" class="section-error" role="status">
+            <span>{{ entryError }}</span>
+            <button
+              class="section-error__retry"
+              type="button"
+              aria-label="重新加载快捷入口"
+              @click="loadEntries"
+            >
+              重试
+            </button>
+          </p>
+          <nav
+            v-else-if="shortcuts.length"
+            class="entries"
+            aria-label="快捷入口"
+          >
+            <RouterLink
+              v-for="item in shortcuts"
+              :key="entryKey(item)"
+              class="entry"
+              :to="item.to"
+            >
+              <span
+                class="entry__icon"
+                :style="{ '--entry-color': item.color }"
+              >
+                <Icon :name="item.icon" size="22" />
+              </span>
+              <span class="entry__title">{{ item.title }}</span>
+            </RouterLink>
+          </nav>
+          <MudEmptyState
+            v-else
+            description="当前账号还没有被授权的移动端菜单。"
+            icon="apps-o"
+            title="暂无可用入口"
+          />
+
+          <MudSectionTitle
+            action="查看全部"
+            title="最近处理"
+            @action="goDoneList"
+          />
+          <p
+            v-if="recentError && !recent.length"
+            class="section-error"
+            role="status"
+          >
+            <span>{{ recentError }}</span>
+            <button
+              class="section-error__retry"
+              type="button"
+              aria-label="重新加载最近处理"
+              @click="loadRecent"
+            >
+              重试
+            </button>
+          </p>
+          <div v-else-if="recent.length" class="recent">
+            <MudListItem
+              v-for="item in recent"
+              :key="item.id"
+              icon="passed"
+              :subtitle="subtitleOf(item)"
+              :title="item.title"
+              :to="{
+                name: 'task-detail',
+                params: { kind: 'done', taskId: item.id },
+              }"
+            >
+              <template #meta>
+                <span class="recent__time">
+                  {{ formatDateTime(item.createTime) }}
+                </span>
+              </template>
+            </MudListItem>
+          </div>
+          <MudEmptyState
+            v-else
+            description="你还没有办理过的流程。"
+            icon="records-o"
+            title="暂无处理记录"
+          />
+        </template>
       </div>
-      <Icon name="user-circle-o" size="42" />
-    </header>
-
-    <section class="summary-card">
-      <RouterLink :to="{ name: 'tasks', params: { kind: 'wait' } }">
-        <span>我的待办</span>
-        <strong>{{ pendingCount ?? (loading ? '…' : '-') }}</strong>
-      </RouterLink>
-      <RouterLink :to="{ name: 'messages' }">
-        <span>未读消息</span>
-        <strong>{{ unread }}</strong>
-        <Tag v-if="unread > 0" type="danger">{{
-          unread > 99 ? '99+' : unread
-        }}</Tag>
-      </RouterLink>
-    </section>
-
-    <section class="shortcut-grid">
-      <RouterLink
-        v-for="item in shortcuts"
-        :key="`${item.title}:${String(item.to)}`"
-        :to="item.to"
-      >
-        <Icon :color="item.color" :name="item.icon" size="25" />
-        <span>{{ item.title }}</span>
-      </RouterLink>
-    </section>
-
-    <p v-if="entryError" class="inline-error" role="status">
-      {{ entryError }}
-      <button class="entry-retry" type="button" @click="load">重试</button>
-    </p>
-
-    <section class="panel">
-      <h3>应用信息</h3>
-      <CellGroup inset>
-        <Cell title="客户端" :value="APP_CLIENT_ID" />
-        <Cell
-          title="会话命名空间"
-          :value="network.source === 'native' ? 'APP 独立存储' : 'H5 独立存储'"
-        />
-        <Cell
-          title="消息通道"
-          :value="
-            network.source === 'native'
-              ? '原生推送 + 消息中心'
-              : '消息中心（H5）'
-          "
-        />
-      </CellGroup>
-    </section>
-
-    <ErrorState
-      v-if="loadError && !loaded"
-      :message="loadError"
-      @retry="load"
-    />
-    <p v-else-if="loadError" class="inline-error" role="status">
-      {{ loadError }}，可进入对应页面重试。
-    </p>
-  </div>
+    </MudPullRefresh>
+  </MudPage>
 </template>
 
 <style scoped>
-.home-page {
-  min-height: 100vh;
-}
-
-.hero {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 26px 20px 32px;
-  color: #fff;
-  background: linear-gradient(
-    135deg,
-    var(--mud-color-primary),
-    var(--mud-color-primary-gradient-end)
-  );
-}
-
-.hero p {
-  margin: 0 0 6px;
-  font-size: 14px;
-  opacity: 0.9;
-}
-
-.hero h2 {
-  margin: 0;
-  font-size: 22px;
-}
-
-.summary-card {
-  position: relative;
+.home {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: -16px 14px 14px;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 6px 18px rgb(31 45 61 / 6%);
+  gap: var(--mud-space-3);
+  padding: var(--mud-space-3) 0 var(--mud-space-6);
 }
 
-.summary-card a {
-  position: relative;
-  padding: 18px 20px;
+/* MudSectionTitle 自带页面留白，内容块统一自己加左右 gutter，避免双重缩进 */
+.home__skeleton,
+.identity,
+.stats,
+.entries,
+.recent,
+.section-error {
+  margin: 0 var(--mud-mobile-page-gutter);
+}
+
+.home__skeleton {
+  display: grid;
+  gap: var(--mud-space-3);
+}
+
+.identity {
+  display: flex;
+  gap: var(--mud-space-3);
+  align-items: center;
+  padding: var(--mud-space-4);
+  background: var(--mud-color-surface);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-lg);
+}
+
+.identity__avatar {
+  display: inline-flex;
+  flex: 0 0 48px;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  overflow: hidden;
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border-radius: var(--mud-radius-full);
+}
+
+.identity__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.identity__texts {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.identity__greeting {
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.identity__name {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mud-font-size-xl);
+  font-weight: var(--mud-font-weight-semibold);
+  line-height: var(--mud-line-height-tight);
+  color: var(--mud-color-text);
+  white-space: nowrap;
+}
+
+.identity__dept {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text-secondary);
+  white-space: nowrap;
+}
+
+.stats {
+  background: var(--mud-color-surface);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-lg);
+}
+
+.stats__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.stat {
+  display: grid;
+  gap: var(--mud-space-1);
+  align-content: start;
+  padding: var(--mud-space-4) var(--mud-space-3);
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--mud-color-border);
+}
+
+.stat__link {
+  display: grid;
+  gap: var(--mud-space-1);
+  min-height: var(--mud-mobile-touch-target);
   color: inherit;
   text-decoration: none;
 }
 
-.summary-card a + a {
-  border-left: 1px solid #f0f0f0;
+.stat__label {
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text-secondary);
 }
 
-.summary-card span {
-  display: block;
-  font-size: 12px;
-  color: var(--van-text-color-2);
+.stat__value {
+  font-size: var(--mud-font-size-3xl);
+  font-weight: var(--mud-font-weight-semibold);
+  line-height: var(--mud-line-height-tight);
+  color: var(--mud-color-text);
 }
 
-.summary-card strong {
-  display: block;
-  margin-top: 4px;
-  font-size: 26px;
+.stat__value.is-error {
+  color: var(--mud-color-text-disabled);
 }
 
-.summary-card :deep(.van-tag) {
-  position: absolute;
-  top: 32px;
-  right: 14px;
+.stat__error {
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-danger-text);
 }
 
-.shortcut-grid {
+.stat__retry {
+  justify-self: start;
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-2);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
+  background: none;
+  border: 0;
+}
+
+.entries {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 20px 10px;
-  background: #fff;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--mud-space-2) var(--mud-space-1);
 }
 
-.shortcut-grid a {
+.entry {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: var(--mud-space-2);
   align-items: center;
-  font-size: 12px;
-  color: var(--van-text-color);
+  min-height: var(--mud-mobile-touch-target);
+  padding: var(--mud-space-2) 0;
+  color: inherit;
   text-decoration: none;
 }
 
-.panel {
-  padding-bottom: 16px;
-  margin-top: 12px;
+.entry__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--entry-color);
+  background: color-mix(in srgb, var(--entry-color) 14%, transparent);
+  border-radius: var(--mud-radius-lg);
 }
 
-.panel h3 {
-  margin: 18px 16px 10px;
-  font-size: 15px;
+.entry__title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-secondary);
+  text-align: center;
+  white-space: nowrap;
 }
 
-.inline-error {
-  padding: 0 16px;
-  font-size: 12px;
-  color: var(--van-danger-color);
+.section-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mud-space-2);
+  align-items: center;
+  padding: var(--mud-space-3) var(--mud-space-4);
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-danger-text);
+  background: var(--mud-color-danger-soft);
+  border-radius: var(--mud-radius-lg);
 }
 
-.entry-retry {
-  padding: 0;
-  margin-left: 6px;
-  font-size: 12px;
-  color: var(--van-primary-color);
-  text-decoration: underline;
-  cursor: pointer;
+.section-error__retry {
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-2);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
   background: none;
-  border: none;
+  border: 0;
+}
+
+.recent {
+  overflow: hidden;
+  background: var(--mud-color-surface);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-lg);
+}
+
+.recent :deep(.mud-list-item) {
+  border-radius: 0;
+}
+
+.recent :deep(.mud-list-item + .mud-list-item) {
+  border-top: 1px solid var(--mud-color-border);
+}
+
+.recent__time {
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
 }
 </style>

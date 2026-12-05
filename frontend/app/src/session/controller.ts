@@ -11,7 +11,7 @@ import type { Router } from 'vue-router';
 
 import { mapUserInfo } from '@/api/client';
 import { clearAllTaskIdempotencyIntents } from '@/utils/idempotency';
-import { safeRedirect } from '@/utils/route';
+import { resolveAppRedirect } from '@/utils/route';
 import { UnauthorizedException } from '@mud/contracts/http';
 import { createSessionTeardown } from '@mud/core';
 import { ALL_PERMISSION_CODE, SUPERADMIN_ROLE_KEY } from '@mud/foundation';
@@ -64,6 +64,19 @@ export function createIdempotencyDeviceId() {
   return `mud-app-device-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** 登出时等待推送解绑的硬上限（毫秒）：超时后本地会话照常清理，解绑继续在后台完成。 */
+const LOGOUT_CLEANUP_TIMEOUT = 3000;
+
+function raceWithTimeout(task: Promise<void>, timeout: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const guard = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeout);
+  });
+  return Promise.race([task, guard]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
 export function createSessionController(
   options: SessionControllerOptions,
 ): SessionController {
@@ -85,6 +98,28 @@ export function createSessionController(
   const authenticated = () => Boolean(options.runtime.session.accessToken);
   const notify = () => {
     options.eventBus.emit('session:changed', authenticated());
+  };
+
+  /**
+   * 刷新令牌剩余有效期（秒）。
+   *
+   * 后端 `refresh_expire_in` 是时长而非时间戳，直接落时长永远无法判断「是否已过期」；
+   * 这里统一存绝对截止时间（毫秒），读取时换算成剩余秒数，0 表示必须重新登录。
+   */
+  const refreshRemainingSeconds = () => {
+    const value = options.storage.getItem(refreshExpireKey);
+    if (value === null) return null;
+    const deadline = Number(value);
+    if (!Number.isFinite(deadline)) return null;
+    return Math.max(0, Math.round((deadline - Date.now()) / 1000));
+  };
+
+  const writeRefreshExpire = (refreshExpireIn: number) => {
+    if (!Number.isFinite(refreshExpireIn) || refreshExpireIn <= 0) return;
+    options.storage.setItem(
+      refreshExpireKey,
+      String(Date.now() + refreshExpireIn * 1000),
+    );
   };
 
   /** 清本端状态（令牌 / store / 状态机）；实时连接由会话清理编排先停 */
@@ -147,8 +182,7 @@ export function createSessionController(
       return state.ready;
     },
     get refreshExpireIn() {
-      const value = options.storage.getItem(refreshExpireKey);
-      return value === null ? null : Number(value);
+      return refreshRemainingSeconds();
     },
     get refreshToken() {
       return options.storage.getItem(refreshTokenKey);
@@ -191,7 +225,11 @@ export function createSessionController(
       const existing = options.storage.getItem(deviceKey);
       if (existing) return existing;
       const id = createIdempotencyDeviceId();
-      options.storage.setItem(deviceKey, id);
+      try {
+        options.storage.setItem(deviceKey, id);
+      } catch {
+        // 存储不可用时仍返回本次会话内的设备 ID：幂等键只要求「同一次办理内稳定」。
+      }
       return id;
     },
     expireSession() {
@@ -202,6 +240,11 @@ export function createSessionController(
       if (!token) {
         return false;
       }
+      // 刷新令牌已过期时不再打一次必失败的请求，直接落到会话过期页。
+      const remaining = refreshRemainingSeconds();
+      if (remaining !== null && remaining <= 0) {
+        return false;
+      }
       try {
         const result = await options.api.refreshToken(token);
         // 服务端轮换：必须一次性替换 access/refresh 两个令牌，旧 refresh token 立即失效
@@ -210,10 +253,7 @@ export function createSessionController(
         }
         options.runtime.session.setAccessToken(result.access_token);
         options.storage.setItem(refreshTokenKey, result.refresh_token);
-        options.storage.setItem(
-          refreshExpireKey,
-          String(result.refresh_expire_in),
-        );
+        writeRefreshExpire(result.refresh_expire_in);
         return true;
       } catch {
         return false;
@@ -237,10 +277,7 @@ export function createSessionController(
         options.runtime.session.setAccessToken(result.access_token);
         pendingAccessToken = true;
         options.storage.setItem(refreshTokenKey, result.refresh_token);
-        options.storage.setItem(
-          refreshExpireKey,
-          String(result.refresh_expire_in),
-        );
+        writeRefreshExpire(result.refresh_expire_in);
         state.loginExpired = false;
         const version = requestVersion;
         const info = await options.api.getInfo();
@@ -255,7 +292,10 @@ export function createSessionController(
         state.ready = true;
         pendingAccessToken = false;
         notify();
-        await options.router.replace(safeRedirect(redirect));
+        // 登录后不得跳回公开页 / 错误页，否则会出现「登录成功又回到登录页」的原地打转。
+        await options.router.replace(
+          resolveAppRedirect(redirect, '/', options.router),
+        );
       } catch (error) {
         let revokeFailure = '';
         const expiredAfterToken =
@@ -293,7 +333,9 @@ export function createSessionController(
       let failureMessage = '';
       let pushCleanupFailed = false;
       try {
-        await options.beforeLogout?.();
+        // 推送解绑可能因系统权限弹窗 / 弱网一直挂起：登出必须自己走完，不能一直转圈。
+        const cleanup = options.beforeLogout?.();
+        if (cleanup) await raceWithTimeout(cleanup, LOGOUT_CLEANUP_TIMEOUT);
       } catch {
         pushCleanupFailed = true;
       }

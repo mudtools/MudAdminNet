@@ -2,27 +2,35 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Button, Empty } from '@/adapters/mobile-ui';
+import MudErrorState from '@/components/MudErrorState.vue';
 import { useSession } from '@/utils/inject';
-import { safeRedirect } from '@/utils/route';
+import { resolveAppRedirect } from '@/utils/route';
 
 const session = useSession();
 const route = useRoute();
 const router = useRouter();
-const redirect = computed(() => safeRedirect(route.query.redirect));
+const redirect = computed(() =>
+  resolveAppRedirect(route.query.redirect, '/', router),
+);
 
 function login() {
   session.clearSession('logout');
-  void router.replace({ name: 'login', query: { redirect: redirect.value } });
+  // 提示走 query 传参：会话状态在清理时已被重置，靠 `loginExpired` 永远读不到。
+  void router.replace({
+    name: 'login',
+    query: { notice: 'expired', redirect: redirect.value },
+  });
 }
 </script>
 
 <template>
   <main class="center-page">
-    <Empty image="error" description="登录状态已过期">
-      <p>为保护账号安全，移动端会话已失效。重新登录后将返回原页面。</p>
-      <Button type="primary" @click="login">重新登录</Button>
-    </Empty>
+    <MudErrorState
+      message="为保护账号安全，移动端会话已失效。重新登录后将返回原页面。"
+      retry-text="重新登录"
+      title="登录状态已过期"
+      @retry="login"
+    />
   </main>
 </template>
 
@@ -31,15 +39,8 @@ function login() {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  padding: 24px;
-}
-
-.center-page :deep(p) {
-  margin: 0 0 20px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--van-text-color-2);
-  text-align: center;
+  min-height: 100dvh;
+  padding: var(--mud-space-6) var(--mud-mobile-page-gutter);
+  background: var(--mud-color-background);
 }
 </style>

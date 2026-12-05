@@ -1,0 +1,41 @@
+/*
+ * 暗色令牌覆盖。
+ *
+ * 只由 mobile.css 引入：PC 端走 --ant-* 体系，不消费这里的值，避免暗色下两套语义色互相污染。
+ * 选择器同时命中 app 侧维护的 dark 与 van-theme-dark 两个 class（Vant 4 暗色靠后者）。
+ * 品牌派生色（primary-hover/active/soft/gradient-end/on-primary）由 app 侧主题组合根按当前皮肤实时写入，
+ * 这里只给出默认皮肤下的兜底值。
+ */
+html:root.dark,
+html:root.van-theme-dark {
+  --mud-color-primary-soft: rgb(22 119 255 / 18%);
+  --mud-color-success-soft: rgb(82 196 26 / 16%);
+  --mud-color-success-text: #95de64;
+  --mud-color-warning-soft: rgb(250 173 20 / 16%);
+  --mud-color-warning-bg: rgb(250 173 20 / 16%);
+  --mud-color-warning-text: #ffd666;
+  --mud-color-danger-soft: rgb(255 77 79 / 16%);
+  --mud-color-danger-text: #ff9c9e;
+  --mud-color-info-soft: rgb(59 130 246 / 18%);
+  --mud-color-info-text: #93c5fd;
+  --mud-color-text: #f3f4f6;
+  --mud-color-text-secondary: #cbd5e1;
+  --mud-color-text-tertiary: #94a3b8;
+  --mud-color-text-disabled: #64748b;
+  --mud-color-background: #0b0f17;
+  --mud-color-background-elevated: #111827;
+  --mud-color-surface: #111827;
+  --mud-color-surface-sunken: #0f141c;
+  --mud-color-border: #1f2937;
+  --mud-color-border-strong: #334155;
+  --mud-color-active: #1e2531;
+  --mud-color-overlay: rgb(0 0 0 / 60%);
+  --mud-color-mask: rgb(0 0 0 / 75%);
+  --mud-color-skeleton: #1e2531;
+  --mud-color-skeleton-highlight: #27303d;
+  --mud-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --mud-shadow-md: 0 6px 18px rgb(0 0 0 / 45%);
+  --mud-shadow-lg: 0 12px 32px rgb(0 0 0 / 55%);
+
+  color-scheme: dark;
+}
