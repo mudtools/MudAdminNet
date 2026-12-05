@@ -81,14 +81,12 @@ function createDetail(
   overrides: Partial<AiKnowledgeCatalogDetail> = {},
 ): AiKnowledgeCatalogDetail {
   return {
-    canQuery: true,
     canRead: true,
     documentCount: 4,
     failedDocumentCount: 0,
     id: 'k1',
     name: '制度知识库',
     readyDocumentCount: 3,
-    status: 'Enabled',
     syncingDocumentCount: 1,
     ...overrides,
   };

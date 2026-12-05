@@ -197,17 +197,15 @@ export interface AiKnowledgeCatalogItem {
   updateTime?: null | string;
 }
 
-/** 业务端知识库详情（复用后台 VO 的只读字段）。 */
+/** 业务端知识库详情（对齐 `AiKnowledgeCatalogDetailVo`，不返回状态与查询能力）。 */
 export interface AiKnowledgeCatalogDetail {
   id: AiChatId;
   name: string;
   description?: null | string;
-  status: string;
   documentCount: number;
   readyDocumentCount: number;
   failedDocumentCount: number;
   syncingDocumentCount: number;
-  canQuery: boolean;
   canRead: boolean;
   updateTime?: null | string;
 }

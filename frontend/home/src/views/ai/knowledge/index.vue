@@ -15,6 +15,9 @@ import { Page } from '@mud/ui/business';
  */
 const api = createAiKnowledgeApi(runtime.http);
 const accessStore = useAccessStore();
+const canApply = computed(() =>
+  accessStore.accessCodes.includes('ai:knowledge:apply'),
+);
 const canRead = computed(() =>
   accessStore.accessCodes.includes('ai:knowledge:read'),
 );
@@ -35,12 +38,15 @@ async function downloadDocument(doc: AiKnowledgeCatalogDocument) {
 
 <template>
   <Page
+    auto-content-height
+    content-class="flex min-h-0 flex-col"
     description="浏览已授权的知识库与文档，仅支持查看与下载"
     icon="icon-[lucide--book-open-text]"
     title="AI 知识库"
   >
     <AiKnowledgeBrowser
       :api="api"
+      :can-browse="canApply"
       :can-download="() => !!canRead"
       :download-document="canRead ? downloadDocument : undefined"
     />
