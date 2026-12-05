@@ -2,11 +2,14 @@ using System.Globalization;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;
 
@@ -22,7 +25,8 @@ public interface IMcpClientToolSource
 public sealed partial class McpClientToolSource(
     IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
-    ILoggerFactory loggerFactory) : IMcpClientToolSource, IAsyncDisposable
+    ILoggerFactory loggerFactory,
+    IOptionsMonitor<AiOptions>? options = null) : IMcpClientToolSource, IAsyncDisposable
 {
     public const string HttpClientName = "mcp-client";
 
@@ -122,17 +126,7 @@ public sealed partial class McpClientToolSource(
         }
 
         var httpClient = httpClientFactory.CreateClient(HttpClientName);
-        var transport = new HttpClientTransport(
-            new HttpClientTransportOptions
-            {
-                Name = server.Name,
-                Endpoint = new Uri(server.Endpoint),
-                AdditionalHeaders = server.Headers.ToDictionary(header => header.Key,
-                    header => header.Value, StringComparer.OrdinalIgnoreCase),
-            },
-            httpClient,
-            loggerFactory,
-            ownsHttpClient: false);
+        var transport = CreateTransport(server, httpClient);
 
         var client = await McpClient.CreateAsync(transport, new McpClientOptions
         {
@@ -141,6 +135,59 @@ public sealed partial class McpClientToolSource(
 
         _clients[key] = client;
         return client;
+    }
+
+    /// <summary>
+    /// 按传输类型创建客户端传输：stdio 走子进程（命令白名单 + 不继承宿主环境变量），
+    /// HTTP 走 SDK 的 <see cref="HttpTransportMode"/>（auto/streamable_http/sse），不另写 SSE 实现。
+    /// </summary>
+    private IClientTransport CreateTransport(AiMcpServerConnection server, HttpClient httpClient)
+    {
+        if (string.Equals(server.TransportType, SysAiMcpServer.TransportStdio, StringComparison.OrdinalIgnoreCase))
+        {
+            return CreateStdioTransport(server);
+        }
+
+        var httpOptions = new HttpClientTransportOptions
+        {
+            Name = server.Name,
+            Endpoint = new Uri(server.Endpoint),
+            TransportMode = server.TransportType switch
+            {
+                SysAiMcpServer.TransportStreamableHttp => HttpTransportMode.StreamableHttp,
+                SysAiMcpServer.TransportSse => HttpTransportMode.Sse,
+                _ => HttpTransportMode.AutoDetect
+            },
+            AdditionalHeaders = server.Headers.ToDictionary(header => header.Key,
+                header => header.Value, StringComparer.OrdinalIgnoreCase)
+        };
+        return new HttpClientTransport(httpOptions, httpClient, loggerFactory, ownsHttpClient: false);
+    }
+
+    /// <summary>stdio 传输：命令必须在白名单内，且强制不继承宿主环境变量。</summary>
+    private StdioClientTransport CreateStdioTransport(AiMcpServerConnection server)
+    {
+        var stdio = options?.CurrentValue.Mcp.Stdio;
+        if (stdio is null || !stdio.Enabled)
+        {
+            throw new InvalidOperationException("MCP stdio 传输未启用");
+        }
+        if (string.IsNullOrWhiteSpace(server.Command)
+            || !stdio.AllowedCommands.Any(command =>
+                string.Equals(command, server.Command, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException($"MCP 启动命令不在白名单内：{server.Command}");
+        }
+
+        return new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = server.Name,
+            Command = server.Command,
+            Arguments = server.Arguments?.ToList(),
+            EnvironmentVariables = server.Environment?.ToDictionary(pair => pair.Key, pair => pair.Value,
+                StringComparer.Ordinal),
+            InheritEnvironmentVariables = false
+        }, loggerFactory);
     }
 
     private static string CacheKey(long serverId, int configVersion) => $"{serverId}:{configVersion}";

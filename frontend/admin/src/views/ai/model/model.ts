@@ -32,6 +32,8 @@ export function createAiModelFormValues(): AiModelFormValues {
     modelName: '',
     modelType: 'Chat',
     provider: '',
+    reasoningEffort: null,
+    reasoningOutput: null,
     remark: '',
     status: '0',
     supportsTools: 'Y',
@@ -54,6 +56,8 @@ export function normalizeAiModelFormValues(
       modelType,
       dimension: null,
       fallbackModelKey: values.fallbackModelKey ?? null,
+      reasoningEffort: values.reasoningEffort ?? null,
+      reasoningOutput: values.reasoningOutput ?? null,
     };
   }
   return {
@@ -61,6 +65,8 @@ export function normalizeAiModelFormValues(
     modelType,
     fallbackModelKey: null,
     maxOutputTokens: null,
+    reasoningEffort: null,
+    reasoningOutput: null,
     supportsTools: 'N',
     supportsVision: 'N',
     systemPrompt: '',

@@ -48,6 +48,14 @@ public static class AiAgentConfigSchema
                   "type": ["integer", "null"],
                   "minimum": 1,
                   "maximum": 1000000
+                },
+                "reasoningEffort": {
+                  "type": ["string", "null"],
+                  "enum": ["none", "low", "medium", "high", "extra_high", null]
+                },
+                "reasoningOutput": {
+                  "type": ["string", "null"],
+                  "enum": ["none", "summary", "full", null]
                 }
               }
             },
@@ -121,6 +129,13 @@ public static class AiAgentConfigSchema
                   "properties": {
                     "enabled": { "type": "boolean" },
                     "prompt": { "type": ["string", "null"], "maxLength": 2000 }
+                  }
+                },
+                "memory": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": { "type": "boolean" }
                   }
                 },
                 "backgroundImg": { "type": ["string", "null"], "maxLength": 500 }

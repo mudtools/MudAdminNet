@@ -4,6 +4,7 @@ import type {
   AiChatCitation,
   AiChatId,
   AiChatStreamChunk,
+  AiContextUsage,
 } from '@mud/contracts/ai';
 
 import type { AiApi } from './client.js';
@@ -45,6 +46,8 @@ export interface AiChatBubble {
   citations?: AiChatCitation[];
   /** no_hit 等检索阶段，用于在气泡内保留语义。 */
   retrievalPhase?: string;
+  /** 思考过程（仅推理模型；流式增量累积，正式回答不包含它） */
+  reasoning?: string;
 }
 
 let fallbackId = 0;
@@ -56,56 +59,6 @@ function nextId() {
 /** 中止（用户点"停止生成"）不是错误，保留已生成内容即可 */
 function isAbort(error: unknown) {
   return error instanceof DOMException && error.name === 'AbortError';
-}
-
-const defaultQuestionRecommendPrompt =
-  '根据最近一轮用户问题与助手回答，推荐 3 个用户可能继续追问的问题。';
-
-/** 模型只需返回 JSON 数组；拒绝把说明文字或异常输出展示成问题按钮。 */
-function parseRecommendedQuestions(content: string) {
-  const text = content.trim();
-  const start = text.indexOf('[');
-  const end = text.lastIndexOf(']');
-  if (start < 0 || end <= start) {
-    return [];
-  }
-  try {
-    const parsed: unknown = JSON.parse(text.slice(start, end + 1));
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return [
-      ...new Set(
-        parsed
-          .filter((item): item is string => typeof item === 'string')
-          .map((item) => item.trim())
-          .filter((item) => item.length > 0),
-      ),
-    ].slice(0, 3);
-  } catch {
-    return [];
-  }
-}
-
-function buildQuestionRecommendPrompt(
-  config: AiAgentQuestionRecommend,
-  userContent: string,
-  assistantContent: string,
-) {
-  const instruction = config.prompt?.trim() || defaultQuestionRecommendPrompt;
-  // 单条消息服务端上限 8000 字符，按提示词长度分配本轮上下文预算。
-  const contextBudget = Math.max(0, 7600 - instruction.length - 120);
-  const userContext = userContent.slice(-Math.min(2000, contextBudget));
-  const assistantBudget = Math.max(0, contextBudget - userContext.length);
-  const assistantContext =
-    assistantBudget > 0 ? assistantContent.slice(-assistantBudget) : '';
-  return [
-    instruction,
-    '',
-    '请仅输出 JSON 字符串数组，不要输出解释、Markdown 或代码围栏。',
-    `用户问题：${userContext || '（本轮仅发送附件）'}`,
-    `助手回答：${assistantContext}`,
-  ].join('\n');
 }
 
 /**
@@ -141,17 +94,16 @@ export function useAiChat(deps: AiChatDeps) {
   const notice = ref<string>('');
   /** 本轮处理时间线（消费 phase 帧；同一文案去重，一轮结束时保留供回看） */
   const phases = ref<string[]>([]);
-  /** 已选择 Agent 的追问推荐配置；缺省保持旧版单轮链路。 */
-  const questionRecommend = ref<AiAgentQuestionRecommend | null>(null);
+  /** 服务端推荐问题开关（由 Agent 配置同步；实际生成在服务端完成）。 */
+  const recommendationEnabled = ref(true);
   const recommendedQuestions = ref<string[]>([]);
+  /** 会话上下文用量（服务端裁剪口径；空表示尚未加载或会话不存在）。 */
+  const contextUsage = ref<AiContextUsage | null>(null);
   let controller: AbortController | null = null;
-  let recommendationController: AbortController | null = null;
   /** 切换 Agent/会话时使旧流的迟到帧失效，避免把旧引用或旧 Agent 写回新上下文。 */
   let requestGeneration = 0;
 
-  function cancelQuestionRecommendation() {
-    recommendationController?.abort();
-    recommendationController = null;
+  function resetRecommendations() {
     recommendedQuestions.value = [];
   }
 
@@ -193,7 +145,7 @@ export function useAiChat(deps: AiChatDeps) {
     }
 
     const generation = ++requestGeneration;
-    cancelQuestionRecommendation();
+    resetRecommendations();
     if (appendUser) {
       messages.value.push({
         id: nextId(),
@@ -262,8 +214,19 @@ export function useAiChat(deps: AiChatDeps) {
                 ...chunk.citations,
               ]);
             }
-            // 阶段帧（Agent/版本切换、无命中、检索故障）：本轮不带历史，需显式告知用户
-            if (chunk.phase) {
+            // 思考增量独立通道：不进正文、不进阶段时间线
+            if (chunk.phase === 'reasoning') {
+              if (chunk.reasoningDelta) {
+                assistant.reasoning =
+                  (assistant.reasoning ?? '') + chunk.reasoningDelta;
+              }
+            } else if (chunk.phase === 'recommendations') {
+              // 服务端一次性下发推荐追问（done 之前）；Agent 关闭时不展示
+              recommendedQuestions.value = recommendationEnabled.value
+                ? (chunk.recommendations ?? [])
+                : [];
+            } else if (chunk.phase) {
+              // 阶段帧（Agent/版本切换、无命中、检索故障）：本轮不带历史，需显式告知用户
               if (chunk.phase === 'retrieval_unavailable') {
                 assistant.retrievalPhase = chunk.phase;
                 assistant.error = resolveChatError({
@@ -285,6 +248,10 @@ export function useAiChat(deps: AiChatDeps) {
               }
               notice.value = text;
               pushPhase(text);
+            }
+            // 兼容不带 phase 的推荐帧
+            if (chunk.recommendations?.length && recommendationEnabled.value) {
+              recommendedQuestions.value = chunk.recommendations;
             }
             assistant.content += chunk.delta ?? '';
           } else if (event.event === 'error') {
@@ -343,85 +310,27 @@ export function useAiChat(deps: AiChatDeps) {
       }
     }
 
-    if (
-      generation === requestGeneration &&
-      assistant.content.length > 0 &&
-      !assistant.error
-    ) {
-      await generateQuestionRecommendations(generation, assistant.content);
-    }
-
     // 无任何增量就失败（限流 / AI 未启用 / 登录失效）：调用方应把输入还原
+    if (sessionId.value && !assistant.error) {
+      // 用量是旁路信息：异步刷新，不阻塞发送结束
+      void loadContextUsage();
+    }
     return assistant.content.length > 0 || !assistant.error;
   }
 
-  /** 使用独立临时会话生成追问，失败只影响推荐，不改变主对话错误态。 */
-  async function generateQuestionRecommendations(
-    generation: number,
-    assistantContent: string,
-  ) {
-    const config = questionRecommend.value;
-    if (
-      !config ||
-      config.enabled === false ||
-      generation !== requestGeneration
-    ) {
-      return;
+  /** 加载当前会话的上下文用量（推荐在每轮结束后与打开会话时调用）。 */
+  async function loadContextUsage() {
+    if (!sessionId.value) {
+      contextUsage.value = null;
+      return null;
     }
-    const prompt = buildQuestionRecommendPrompt(
-      config,
-      lastUserMessage()?.content ?? '',
-      assistantContent,
-    );
-    const requestController = new AbortController();
-    recommendationController = requestController;
-    // 推荐生成期间仍占用本轮发送锁，避免下一轮清掉尚未投递的附件。
-    streaming.value = true;
-    let temporarySessionId = '';
-    let recommendationContent = '';
     try {
-      await postSseStream({
-        url: deps.streamUrl,
-        // 辅助生成不走选中 Agent 的强制召回/工具链，避免无命中时无法产出推荐。
-        body: buildChatRequest(prompt, '', modelKey.value),
-        headers: {
-          Authorization: `Bearer ${deps.getAccessToken() ?? ''}`,
-          ClientID: deps.getClientId() ?? '',
-        },
-        signal: requestController.signal,
-        onEvent: (event) => {
-          if (generation !== requestGeneration || event.event !== 'message') {
-            return;
-          }
-          const chunk = JSON.parse(event.data) as AiChatStreamChunk;
-          if (chunk.sessionId) {
-            temporarySessionId = chunk.sessionId;
-          }
-          recommendationContent += chunk.delta ?? '';
-        },
-      });
-      if (generation === requestGeneration) {
-        recommendedQuestions.value = parseRecommendedQuestions(
-          recommendationContent,
-        );
-      }
+      contextUsage.value = await api.contextUsage(sessionId.value);
     } catch {
-      // 推荐失败不回退到启用状态，也不污染主对话；下一次发送可重新生成。
-    } finally {
-      if (recommendationController === requestController) {
-        recommendationController = null;
-      }
-      if (generation === requestGeneration) {
-        streaming.value = false;
-      }
-      if (temporarySessionId) {
-        try {
-          await api.deleteSession(temporarySessionId);
-        } catch {
-          // 临时会话可能已过期：清理失败不影响推荐结果与主对话。
-        }
-      }
+      // 用量是旁路可观测信息：失败不影响对话
+      contextUsage.value = null;
     }
+    return contextUsage.value;
   }
 
   /** 发送新消息；返回 false 表示首字未产出即失败（输入内容需要还原） */
@@ -462,12 +371,8 @@ export function useAiChat(deps: AiChatDeps) {
 
   /** 中止生成 */
   function stop() {
-    const recommending = recommendationController !== null;
     controller?.abort();
-    cancelQuestionRecommendation();
-    if (recommending) {
-      streaming.value = false;
-    }
+    resetRecommendations();
   }
 
   /**
@@ -509,7 +414,8 @@ export function useAiChat(deps: AiChatDeps) {
     requestGeneration += 1;
     controller?.abort();
     controller = null;
-    cancelQuestionRecommendation();
+    resetRecommendations();
+    contextUsage.value = null;
     streaming.value = false;
     messages.value = [];
     error.value = '';
@@ -542,7 +448,8 @@ export function useAiChat(deps: AiChatDeps) {
     requestGeneration += 1;
     controller?.abort();
     controller = null;
-    cancelQuestionRecommendation();
+    resetRecommendations();
+    contextUsage.value = null;
     streaming.value = false;
     messages.value = bubbles;
     sessionId.value = id;
@@ -597,7 +504,8 @@ export function useAiChat(deps: AiChatDeps) {
     requestGeneration += 1;
     controller?.abort();
     controller = null;
-    cancelQuestionRecommendation();
+    resetRecommendations();
+    contextUsage.value = null;
     streaming.value = false;
     knowledgeBaseId.value = next;
     agentId.value = null;
@@ -610,10 +518,10 @@ export function useAiChat(deps: AiChatDeps) {
     activeModelKey.value = '';
   }
 
-  /** 更新所选 Agent 的推荐配置；缺省或关闭时清理旧推荐并中止在途生成。 */
+  /** 同步所选 Agent 的推荐开关；实际生成在服务端完成，关闭时清理旧推荐。 */
   function setQuestionRecommend(config?: AiAgentQuestionRecommend | null) {
-    questionRecommend.value = config ? { ...config } : null;
-    cancelQuestionRecommendation();
+    recommendationEnabled.value = config?.enabled !== false;
+    resetRecommendations();
   }
 
   /**
@@ -631,7 +539,8 @@ export function useAiChat(deps: AiChatDeps) {
     requestGeneration += 1;
     controller?.abort();
     controller = null;
-    cancelQuestionRecommendation();
+    resetRecommendations();
+    contextUsage.value = null;
     streaming.value = false;
     agentId.value = next;
     // 切换智能体即离开知识库作用域：两个作用域同时存在会被服务端拒绝
@@ -677,6 +586,8 @@ export function useAiChat(deps: AiChatDeps) {
     degradedFrom,
     activeModelKey,
     recommendedQuestions,
+    contextUsage,
+    loadContextUsage,
     canSend,
     send,
     stop,

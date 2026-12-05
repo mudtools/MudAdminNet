@@ -23,6 +23,14 @@ public sealed partial class AiAssetEntityMappings
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(12);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
+            a.Property(p => p.TransportType).Name("transport_type").IsNullable(false)
+                .StringLength(SysAiMcpServer.MaxTransportTypeLength).Position(14);
+            a.Property(p => p.Command).Name("command").IsNullable(true)
+                .StringLength(SysAiMcpServer.MaxCommandLength).Position(15);
+            a.Property(p => p.ArgumentsJson).Name("arguments_json").IsNullable(true)
+                .StringLength(SysAiMcpServer.MaxArgumentsJsonLength).Position(16);
+            a.Property(p => p.EnvironmentJson).Name("environment_json").IsNullable(true)
+                .StringLength(SysAiMcpServer.MaxEncryptedEnvironmentJsonLength).Position(17);
             a.Index("uk_sys_ai_mcp_server_name", "name", true);
             a.Index("idx_sys_ai_mcp_server_status", "status");
         });

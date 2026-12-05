@@ -98,7 +98,11 @@ public sealed partial class AiRuntimeInfoProvider(
                 agent.Config.ModelKey,
                 agent.Config.Basic ?? new AiAgentBasicConfig(),
                 string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal))).ToList(),
-            defaultAgent?.AgentId);
+            defaultAgent?.AgentId,
+            MemoryEnabled: settings.Memory.Enabled,
+            ReasoningEnabled: settings.Reasoning.Enabled,
+            RecommendationEnabled: settings.Recommendation.Enabled,
+            RemoteFileEnabled: settings.RemoteFile.Enabled);
     }
 
     /// <summary>

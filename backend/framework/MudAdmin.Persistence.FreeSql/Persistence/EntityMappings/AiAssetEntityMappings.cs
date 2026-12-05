@@ -76,6 +76,30 @@ public sealed partial class AiAssetEntityMappings : FreeSqlEntityMappingsContrib
             a.Index("idx_ai_agent_knowledge_ref_knowledge", "knowledge_id");
         });
 
+        // ── 用户长期记忆（按用户 + 智能体隔离；向量随行保存，过期只影响召回不物理删除）──
+        Map<SysAiAgentMemory>(fsql, "sys_ai_agent_memory", ["IsEnabled", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(2);
+            a.Property(p => p.AgentId).Name("agent_id").IsNullable(true).Position(3);
+            a.Property(p => p.MemoryType).Name("memory_type").IsNullable(false).StringLength(16).Position(4);
+            a.Property(p => p.Content).Name("content").IsNullable(false).StringLength(2000).Position(5);
+            a.Property(p => p.Keywords).Name("keywords").IsNullable(true).StringLength(200).Position(6);
+            a.Property(p => p.Importance).Name("importance").IsNullable(false).Position(7);
+            a.Property(p => p.Embedding).Name("embedding").IsNullable(true).StringLength(-1).Position(8);
+            a.Property(p => p.ExpireTime).Name("expire_time").IsNullable(true).Position(9);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(10);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(17);
+            a.Index("idx_sys_ai_agent_memory_user_status", "user_id,status");
+            a.Index("idx_sys_ai_agent_memory_expire_time", "expire_time");
+        });
+
         ConfigureMcpAssets(fsql);
     }
 }

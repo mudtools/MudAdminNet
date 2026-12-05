@@ -144,5 +144,21 @@
   "semanticDiffCount": "{count} semantic differences",
   "configsIdentical": "The two versions have identical configuration",
   "snapshotTitle": "{name} · Version v{version}",
-  "readonlySnapshot": "{title} (read-only snapshot)"
+  "readonlySnapshot": "{title} (read-only snapshot)",
+  "reasoningEffortLabel": "Reasoning Effort",
+  "reasoningEffortExtra": "Applies only when reasoning is enabled in deployment and supported by the model; leave blank to use the model default",
+  "reasoningEffortPlaceholder": "Not configured (use model default)",
+  "reasoningEffortNone": "Off (none)",
+  "reasoningEffortLow": "Low (low)",
+  "reasoningEffortMedium": "Medium (medium)",
+  "reasoningEffortHigh": "High (high)",
+  "reasoningEffortExtraHigh": "Extra High (extra_high)",
+  "reasoningOutputLabel": "Reasoning Output",
+  "reasoningOutputExtra": "summary shows only the summary; full is the complete reasoning chain (requires deployment approval)",
+  "reasoningOutputPlaceholder": "Not configured (use model default)",
+  "reasoningOutputNone": "None (none)",
+  "reasoningOutputSummary": "Summary (summary)",
+  "reasoningOutputFull": "Full (full)",
+  "memoryLabel": "Long-term Memory",
+  "memoryExtra": "Combined with the deployment-level AI memory switch via AND; when off, this agent neither recalls nor writes long-term memory"
 }

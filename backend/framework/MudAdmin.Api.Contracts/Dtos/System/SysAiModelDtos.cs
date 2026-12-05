@@ -59,6 +59,12 @@ public class SysAiModelVo
     /// <summary>Embedding 输出维度（Embedding 模型必填且必须为正整数）</summary>
     public int? Dimension { get; set; }
 
+    /// <summary>推理档位（可空；仅 Chat）</summary>
+    public string? ReasoningEffort { get; set; }
+
+    /// <summary>思考输出粒度（可空；仅 Chat）</summary>
+    public string? ReasoningOutput { get; set; }
+
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }
 
@@ -139,6 +145,12 @@ public class SysAiModelBo
 
     /// <summary>Embedding 输出维度（可空；Embedding 必填且必须为正整数）</summary>
     public int? Dimension { get; set; }
+
+    /// <summary>推理档位（可空；none/low/medium/high/extra_high；修改 null = 不变）</summary>
+    public string? ReasoningEffort { get; set; }
+
+    /// <summary>思考输出粒度（可空；none/summary/full；修改 null = 不变）</summary>
+    public string? ReasoningOutput { get; set; }
 
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }

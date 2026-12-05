@@ -1,0 +1,144 @@
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Application.Ai;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+
+using NSubstitute;
+
+namespace MudAdmin.UnitTests;
+
+/// <summary>
+/// 记忆写命令（docs/PRD/AI能力完善方案.md FR-1）：
+/// 近似重复更新、条数上限、Embedding 尽力而为、越权与不存在同语义。
+/// </summary>
+public sealed class AiMemoryCommandTests
+{
+    private const long UserId = 9;
+
+    private static IOptionsMonitor<AiOptions> BuildOptions(int maxItems = 500)
+    {
+        var monitor = Substitute.For<IOptionsMonitor<AiOptions>>();
+        monitor.CurrentValue.Returns(new AiOptions
+        {
+            Memory = new AiMemoryOptions { Enabled = true, MaxItemsPerUser = maxItems }
+        });
+        return monitor;
+    }
+
+    private static ICurrentUser BuildUser(long? userId = UserId)
+    {
+        var user = Substitute.For<ICurrentUser>();
+        user.UserId.Returns(userId);
+        return user;
+    }
+
+    [Fact]
+    public async Task 同一用户同类型同关键词应更新而非新增()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        var existing = SysAiAgentMemory.Create(UserId, null, "fact", "旧内容", "风格", 3, null);
+        typeof(SysAiAgentMemory).GetProperty(nameof(SysAiAgentMemory.Id))!.SetValue(existing, 123L);
+        store.FindDuplicateAsync(UserId, "fact", "风格", Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(existing);
+        var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
+        embedding.TryEmbedAsync("新内容", Arg.Any<CancellationToken>()).Returns("[0.1,0.2]");
+
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(),
+            TimeProvider.System);
+        var id = await handler.Handle(new CreateAiMemoryCommand(
+            new AiMemoryCreateRequest("fact", " 新内容 ", "风格", 8, null, null)), CancellationToken.None);
+
+        Assert.Equal(123, id);
+        Assert.Equal("新内容", existing.Content);
+        Assert.Equal(8, existing.Importance);
+        Assert.Equal("[0.1,0.2]", existing.Embedding);
+        await store.Received(1).UpdateAsync(existing, Arg.Any<CancellationToken>());
+        await store.DidNotReceive().AddAsync(Arg.Any<SysAiAgentMemory>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 达到条数上限时应拒绝新增()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        store.FindDuplicateAsync(UserId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTime>(),
+            Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(2);
+        var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
+        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
+
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(maxItems: 2),
+            BuildUser(), TimeProvider.System);
+
+        await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
+            new CreateAiMemoryCommand(new AiMemoryCreateRequest("fact", "内容", null, null, null, null)),
+            CancellationToken.None).AsTask());
+        await store.DidNotReceive().AddAsync(Arg.Any<SysAiAgentMemory>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Embedding失败仍应保存记忆()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        store.FindDuplicateAsync(UserId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTime>(),
+            Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
+        var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
+        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
+
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(),
+            TimeProvider.System);
+        await handler.Handle(new CreateAiMemoryCommand(
+            new AiMemoryCreateRequest("preference", "回答先给结论", null, null, null, null)),
+            CancellationToken.None);
+
+        await store.Received(1).AddAsync(
+            Arg.Is<SysAiAgentMemory>(memory => memory.UserId == UserId && memory.Embedding == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 未登录应拒绝写入与更正()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
+        var create = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(null),
+            TimeProvider.System);
+        var update = new UpdateAiMemoryCommandHandler(store, embedding, BuildUser(null));
+
+        await Assert.ThrowsAsync<NotLoginException>(() => create.Handle(
+            new CreateAiMemoryCommand(new AiMemoryCreateRequest("fact", "内容", null, null, null, null)),
+            CancellationToken.None).AsTask());
+        await Assert.ThrowsAsync<NotLoginException>(() => update.Handle(
+            new UpdateAiMemoryCommand(1, new AiMemoryUpdateRequest("内容", null, null, null)),
+            CancellationToken.None).AsTask());
+    }
+
+    [Fact]
+    public async Task 更正越权记忆应返回false且不写入()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        store.FindAsync(UserId, 1, Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        var handler = new UpdateAiMemoryCommandHandler(store, Substitute.For<IAiMemoryEmbeddingProvider>(),
+            BuildUser());
+
+        Assert.False(await handler.Handle(
+            new UpdateAiMemoryCommand(1, new AiMemoryUpdateRequest("新内容", null, null, null)),
+            CancellationToken.None));
+        await store.DidNotReceive().UpdateAsync(Arg.Any<SysAiAgentMemory>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 删除应透传用户归属结果()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        store.DeleteAsync(UserId, 5, Arg.Any<CancellationToken>()).Returns(false);
+        var handler = new DeleteAiMemoryCommandHandler(store, BuildUser());
+
+        Assert.False(await handler.Handle(new DeleteAiMemoryCommand(5), CancellationToken.None));
+    }
+}

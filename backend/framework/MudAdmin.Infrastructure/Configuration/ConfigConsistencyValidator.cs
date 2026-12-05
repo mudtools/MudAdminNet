@@ -252,6 +252,21 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error, vectorError));
         }
 
+        // 10.2) AI 记忆/远程解析/stdio 的部署依赖：开关打开但白名单为空等于"永不生效"，
+        //       启动期提示而不是等到用户点击才暴露（记忆还要求至少一个启用的 Embedding 模型，属运行期数据，不在此校验）。
+        if (configuration.GetValue("Ai:RemoteFile:Enabled", false)
+            && !configuration.GetSection("Ai:RemoteFile:AllowedDomains").GetChildren().Any())
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:RemoteFile:Enabled=true 但 AllowedDomains 为空：远程文件解析工具不会生效"));
+        }
+        if (configuration.GetValue("Ai:Mcp:Stdio:Enabled", false)
+            && !configuration.GetSection("Ai:Mcp:Stdio:AllowedCommands").GetChildren().Any())
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:Mcp:Stdio:Enabled=true 但 AllowedCommands 为空：stdio MCP 服务不会生效"));
+        }
+
         var rag = configuration.GetSection("Ai:Rag");
         var ragDefaults = new AiRagOptions();
         if (rag.GetValue("MaxDocumentBytes", ragDefaults.MaxDocumentBytes) <= 0

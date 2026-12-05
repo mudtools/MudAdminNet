@@ -27,6 +27,10 @@ export interface AiModel {
   maxOutputTokens?: null | number;
   /** Embedding 输出维度，Embedding 类型必填 */
   dimension?: null | number;
+  /** Chat 推理档位：none/low/medium/high/extra_high；空 = 不启用 */
+  reasoningEffort?: null | string;
+  /** Chat 思考输出：none/summary/full；空 = 不启用 */
+  reasoningOutput?: null | string;
   /** Y/N */
   supportsTools?: string;
   /** Y/N：是否支持图片输入（视觉模型；对话附件据此放行图片） */
@@ -46,8 +50,9 @@ export interface AiModel {
 
 /**
  * 连通性测试入参（POST /ai/model/test）：
- * - 只带 `id` → 测试已落库模型；
+ * - 只带 `id` → 测试已落库模型（类型以库中记录为准）；
  * - 带 `baseUrl`+`modelName` → 保存前测草稿（不落库、不记用量）；
+ * - `modelType` 缺省按 Chat；Embedding 必须带 `dimension`；
  * - `apiKey` 留空且带 `id` 时复用已存密钥（与"编辑时留空 = 不修改"同义）。
  */
 export interface AiModelTestPayload {
@@ -56,6 +61,8 @@ export interface AiModelTestPayload {
   modelName?: string;
   apiKey?: string;
   timeoutSeconds?: number;
+  modelType?: AiModelType;
+  dimension?: number;
 }
 
 /** 连通性测试结果（仅管理员可见） */

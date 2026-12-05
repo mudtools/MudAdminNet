@@ -44,6 +44,120 @@ public sealed class AiOptions
 
     /// <summary>部署级向量存储提供程序</summary>
     public AiVectorStoreOptions VectorStore { get; set; } = new();
+
+    /// <summary>长期记忆（部署开关 + 召回护栏）</summary>
+    public AiMemoryOptions Memory { get; set; } = new();
+
+    /// <summary>思考过程与推理档位</summary>
+    public AiReasoningOptions Reasoning { get; set; } = new();
+
+    /// <summary>推荐问题</summary>
+    public AiRecommendationOptions Recommendation { get; set; } = new();
+
+    /// <summary>远程文件解析</summary>
+    public AiRemoteFileOptions RemoteFile { get; set; } = new();
+
+    /// <summary>MCP 客户端传输</summary>
+    public AiMcpOptions Mcp { get; set; } = new();
+}
+
+/// <summary>长期记忆配置（Ai:Memory）</summary>
+public sealed class AiMemoryOptions
+{
+    /// <summary>记忆总开关（关闭后不召回、不挂载记忆工具；与智能体级开关取 AND）</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>单次召回的最大条数</summary>
+    public int MaxRecall { get; set; } = 3;
+
+    /// <summary>召回的最低综合分（余弦 × 0.7 + 重要度归一 × 0.3）</summary>
+    public double MinScore { get; set; } = 0.55;
+
+    /// <summary>单条记忆正文字符上限</summary>
+    public int MaxContentChars { get; set; } = 2_000;
+
+    /// <summary>单用户活跃记忆条数上限（超过后拒绝新增）</summary>
+    public int MaxItemsPerUser { get; set; } = 500;
+
+    /// <summary>召回独立超时（毫秒）；超时按"无记忆"继续</summary>
+    public int RecallTimeoutMs { get; set; } = 1_500;
+}
+
+/// <summary>思考过程配置（Ai:Reasoning）</summary>
+public sealed class AiReasoningOptions
+{
+    /// <summary>思考能力总开关</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>是否允许模型/智能体选择 Full 输出（完整思考链）</summary>
+    public bool AllowFullOutput { get; set; }
+
+    /// <summary>是否把思考内容落库（sys_ai_chat_turn.reasoning_content）</summary>
+    public bool Persist { get; set; }
+
+    /// <summary>落库思考内容的字符上限（超出截断）</summary>
+    public int MaxPersistChars { get; set; } = 8_000;
+}
+
+/// <summary>推荐问题配置（Ai:Recommendation）</summary>
+public sealed class AiRecommendationOptions
+{
+    /// <summary>推荐问题总开关（与智能体级开关取 AND）</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>生成独立超时（毫秒）；超时静默不下发</summary>
+    public int TimeoutMs { get; set; } = 2_000;
+
+    /// <summary>最多生成的问题条数</summary>
+    public int MaxQuestions { get; set; } = 3;
+
+    /// <summary>单条问题字符上限</summary>
+    public int MaxQuestionChars { get; set; } = 30;
+}
+
+/// <summary>远程文件解析配置（Ai:RemoteFile）</summary>
+public sealed class AiRemoteFileOptions
+{
+    /// <summary>远程解析工具总开关</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>允许访问的域名白名单（空 = 不启用任何域名）</summary>
+    public IReadOnlyList<string> AllowedDomains { get; set; } = [];
+
+    /// <summary>单文件字节上限</summary>
+    public int MaxBytes { get; set; } = 20 * 1024 * 1024;
+
+    /// <summary>抽取字符上限</summary>
+    public int MaxChars { get; set; } = 50_000;
+
+    /// <summary>PDF 页数上限</summary>
+    public int MaxPages { get; set; } = 100;
+
+    /// <summary>下载+抽取的独立超时（秒）</summary>
+    public int TimeoutSeconds { get; set; } = 30;
+}
+
+/// <summary>MCP 客户端配置（Ai:Mcp）</summary>
+public sealed class AiMcpOptions
+{
+    /// <summary>stdio 传输配置</summary>
+    public AiMcpStdioOptions Stdio { get; set; } = new();
+}
+
+/// <summary>MCP stdio 传输安全边界</summary>
+public sealed class AiMcpStdioOptions
+{
+    /// <summary>stdio 传输总开关</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>允许启动的命令白名单（空 = 不允许任何命令）</summary>
+    public IReadOnlyList<string> AllowedCommands { get; set; } = [];
+
+    /// <summary>子进程调用超时（秒）</summary>
+    public int TimeoutSeconds { get; set; } = 60;
+
+    /// <summary>同时存活的 stdio 进程上限</summary>
+    public int MaxProcesses { get; set; } = 4;
 }
 
 /// <summary>知识库索引与检索护栏；所有上限在服务端强制执行</summary>

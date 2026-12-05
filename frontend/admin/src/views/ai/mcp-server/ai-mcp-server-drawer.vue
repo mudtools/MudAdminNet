@@ -30,6 +30,7 @@ import {
   Form,
   FormItem,
   RadioGroup,
+  Select,
   Tag,
 } from 'antdv-next';
 
@@ -39,6 +40,7 @@ import {
   createAiMcpServerFormValues,
   MAX_MCP_HEADERS,
   MCP_STATUS_OPTIONS,
+  MCP_TRANSPORT_OPTIONS,
   normalizeAiMcpHeaderRows,
   toAiMcpServerFormValues,
   translateAiMcpError,
@@ -71,9 +73,23 @@ const statusOptions = computed(() =>
     label: t(option.label),
   })),
 );
+const transportOptions = computed(() =>
+  MCP_TRANSPORT_OPTIONS.map((option) => ({
+    ...option,
+    label: t(option.label),
+  })),
+);
+const isStdio = computed(() => formData.value.transportType === 'stdio');
 const headerEditorDisabled = computed(() => formData.value.clearHeaders);
+const environmentEditorDisabled = computed(
+  () => formData.value.clearEnvironment,
+);
 const testDisabled = computed(
-  () => testing.value || !formData.value.endpoint.trim(),
+  () =>
+    testing.value ||
+    (isStdio.value
+      ? !formData.value.command.trim()
+      : !formData.value.endpoint.trim()),
 );
 const probeResultText = computed(() =>
   probeResult.value ? formatMcpProbeResult(probeResult.value, t) : '',
@@ -93,9 +109,14 @@ const formRules = ref<AntdFormRules<FormData>>({
     },
   ],
   endpoint: [
-    { required: true, message: t('pages.ai.mcpServer.endpointRequired') },
     {
       validator: async (_rule, value: string) => {
+        if (formData.value.transportType === 'stdio') {
+          return;
+        }
+        if (!value || !value.trim()) {
+          throw new Error(t('pages.ai.mcpServer.endpointRequired'));
+        }
         const key = validateAiMcpEndpoint(value ?? '');
         if (key) {
           throw new Error(t(key));
@@ -139,12 +160,20 @@ watch(
   () =>
     JSON.stringify({
       endpoint: formData.value.endpoint,
+      transportType: formData.value.transportType,
+      command: formData.value.command,
+      arguments: formData.value.arguments,
       headerRows: formData.value.headerRows,
       clearHeaders: formData.value.clearHeaders,
+      environmentRows: formData.value.environmentRows,
+      clearEnvironment: formData.value.clearEnvironment,
     }),
   () => {
     if (formData.value.clearHeaders) {
       formData.value.headerRows = [];
+    }
+    if (formData.value.clearEnvironment) {
+      formData.value.environmentRows = [];
     }
     probeResult.value = undefined;
   },
@@ -164,13 +193,29 @@ function removeHeaderRow(index: number) {
   formData.value.headerRows.splice(index, 1);
 }
 
+function addEnvironmentRow() {
+  if (formData.value.environmentRows.length >= MAX_MCP_HEADERS) {
+    window.message.warning(
+      t('pages.ai.mcpServer.envLimitHint', { max: MAX_MCP_HEADERS }),
+    );
+    return;
+  }
+  formData.value.environmentRows.push({ key: '', value: '' });
+}
+
+function removeEnvironmentRow(index: number) {
+  formData.value.environmentRows.splice(index, 1);
+}
+
 async function handleTest() {
   testing.value = true;
   try {
-    const endpointErrorKey = validateAiMcpEndpoint(formData.value.endpoint);
-    if (endpointErrorKey) {
-      window.message.error(t(endpointErrorKey));
-      return;
+    if (!isStdio.value) {
+      const endpointErrorKey = validateAiMcpEndpoint(formData.value.endpoint);
+      if (endpointErrorKey) {
+        window.message.error(t(endpointErrorKey));
+        return;
+      }
     }
     const result = await aiMcpServerProbe(
       buildAiMcpProbePayload(formData.value),
@@ -226,10 +271,16 @@ async function handleConfirm() {
     resetInitialized();
     emit('reload');
     drawerApi.close();
-  } catch {
-    // 表单校验与业务异常由对应组件提示，避免记录包含请求头明文的请求体。
-    // i18n-ignore：日志按项目约定使用中文
-    console.error('保存 MCP 服务失败');
+  } catch (error) {
+    // 表单校验错误由 Form 组件就地提示；仅展示模型层抛出的可翻译校验错误，
+    // 避免记录或回显包含请求头/环境变量明文的请求体。
+    const message = translateAiMcpError(error, t);
+    if (message) {
+      window.message.error(message);
+    } else {
+      // i18n-ignore：日志按项目约定使用中文
+      console.error('保存 MCP 服务失败');
+    }
   } finally {
     drawerApi.lock(false);
   }
@@ -263,6 +314,42 @@ function handleClosed() {
         {{ $t('pages.ai.mcpServer.nameExtra') }}
       </div>
       <FormItem
+        :label="$t('pages.ai.mcpServer.transportLabel')"
+        name="transportType"
+      >
+        <Select
+          v-model:value="formData.transportType"
+          :options="transportOptions"
+        />
+      </FormItem>
+      <template v-if="isStdio">
+        <FormItem
+          :label="$t('pages.ai.mcpServer.commandLabel')"
+          name="command"
+          required
+        >
+          <FormInput
+            v-model:value="formData.command"
+            allow-clear
+            :maxlength="500"
+            :placeholder="$t('pages.ai.mcpServer.commandPlaceholder')"
+          />
+        </FormItem>
+        <FormItem
+          :label="$t('pages.ai.mcpServer.argumentsLabel')"
+          name="arguments"
+          :extra="$t('pages.ai.mcpServer.argumentsExtra')"
+        >
+          <Select
+            v-model:value="formData.arguments"
+            mode="tags"
+            :options="[]"
+            :placeholder="$t('pages.ai.mcpServer.argumentsPlaceholder')"
+          />
+        </FormItem>
+      </template>
+      <FormItem
+        v-else
         :label="$t('pages.ai.mcpServer.endpointLabel')"
         name="endpoint"
         :rules="formRules.endpoint"
@@ -386,6 +473,78 @@ function handleClosed() {
           </template>
         </div>
       </FormItem>
+
+      <template v-if="isStdio">
+        <Divider>{{ $t('pages.ai.mcpServer.environmentSection') }}</Divider>
+        <Alert
+          v-if="isUpdate && formData.existingEnvironmentNames.length > 0"
+          class="mb-4"
+          :message="$t('pages.ai.mcpServer.existingEnvironmentTitle')"
+          type="info"
+        >
+          <template #description>
+            {{ $t('pages.ai.mcpServer.existingEnvironmentDescription') }}
+          </template>
+        </Alert>
+        <div class="flex flex-col gap-2">
+          <div
+            v-if="
+              isUpdate &&
+              !formData.clearEnvironment &&
+              formData.existingEnvironmentNames.length > 0
+            "
+            class="flex flex-wrap items-center gap-1"
+          >
+            <span class="text-muted-foreground mr-1 text-xs">
+              {{ $t('pages.ai.mcpServer.currentNames') }}
+            </span>
+            <Tag v-for="name in formData.existingEnvironmentNames" :key="name">
+              {{ name }}
+            </Tag>
+          </div>
+          <Checkbox
+            v-if="isUpdate && formData.existingEnvironmentNames.length > 0"
+            v-model:checked="formData.clearEnvironment"
+          >
+            {{ $t('pages.ai.mcpServer.clearEnvironment') }}
+          </Checkbox>
+          <template v-else>
+            <div
+              v-for="(row, index) in formData.environmentRows"
+              :key="index"
+              class="flex items-center gap-2"
+            >
+              <FormInput
+                v-model:value="row.key"
+                :disabled="environmentEditorDisabled"
+                :maxlength="200"
+                :placeholder="$t('pages.ai.mcpServer.envNamePlaceholder')"
+              />
+              <FormInputPassword
+                v-model:value="row.value"
+                autocomplete="new-password"
+                :disabled="environmentEditorDisabled"
+                :maxlength="1000"
+                :placeholder="$t('pages.ai.mcpServer.envValuePlaceholder')"
+              />
+              <a-button danger type="text" @click="removeEnvironmentRow(index)">
+                {{ $t('pages.common.delete') }}
+              </a-button>
+            </div>
+            <div>
+              <a-button
+                :disabled="
+                  environmentEditorDisabled ||
+                  formData.environmentRows.length >= MAX_MCP_HEADERS
+                "
+                @click="addEnvironmentRow"
+              >
+                {{ $t('pages.ai.mcpServer.addEnvironment') }}
+              </a-button>
+            </div>
+          </template>
+        </div>
+      </template>
 
       <Alert
         v-if="probeResult"

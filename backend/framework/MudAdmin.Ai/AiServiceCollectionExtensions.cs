@@ -2,8 +2,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Ai;
 using MudAdmin.Ai.Caching;
+using MudAdmin.Ai.Memory;
+using MudAdmin.Ai.Recommendation;
 using MudAdmin.Ai.Reranking;
 using MudAdmin.Ai.Retrieval;
+using MudAdmin.Ai.Tools;
+using MudAdmin.Ai.Usage;
 using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
@@ -50,6 +54,16 @@ public static class AiServiceCollectionExtensions
         services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
         // 上下文摘要器（内部调用：不走配额、不写用量）
         services.AddScoped<IAiContextSummarizer, AiContextSummarizer>();
+        // 记忆：向量生成、召回与工具（部署开关见 Ai:Memory:Enabled；失败一律降级为空）
+        services.AddScoped<IAiMemoryEmbeddingProvider, AiMemoryEmbeddingProvider>();
+        services.AddScoped<IAiAgentMemoryRetriever, AiAgentMemoryRetriever>();
+        services.AddScoped<AiMemoryToolService>();
+        // 上下文用量（复用会话裁剪口径与 tokenizer）
+        services.AddScoped<IAiContextUsageProvider, AiContextUsageProvider>();
+        // 推荐问题（独立超时；不写用量、不占配额）
+        services.AddScoped<IAiQuestionRecommender, AiQuestionRecommender>();
+        // 远程文件解析（白名单 + IDocumentTextExtractor，不落库）
+        services.AddScoped<IAiRemoteFileParser, AiRemoteFileParser>();
         // 多轮查询改写（内部调用：只替换检索问题，不进 prompt；失败一律降级为原问题）
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
         // Multi-Query 扩展（默认关闭；失败降级为单查询）

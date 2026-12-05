@@ -145,4 +145,59 @@ public sealed class SysAiMcpServerTests
         Assert.Throws<DomainException>(() => SysAiMcpServer.ParseHeaders("not-json"));
         Assert.Throws<DomainException>(() => SysAiMcpServer.ParseHeaders("""{"X-Test":null}"""));
     }
+
+    [Fact]
+    public void stdio传输应保存命令参数与环境变量且端点为空()
+    {
+        var server = SysAiMcpServer.Create("mcp-local", "https://ignored.example/mcp", null, null, null,
+            SysAiMcpServer.TransportStdio, " npx ", ["-y", "@modelcontextprotocol/server-filesystem"],
+            new Dictionary<string, string> { ["API_KEY"] = "secret", ["DEBUG"] = "1" });
+
+        Assert.Equal(SysAiMcpServer.TransportStdio, server.TransportType);
+        Assert.Equal(string.Empty, server.Endpoint);
+        Assert.Equal("npx", server.Command);
+        Assert.Equal(["-y", "@modelcontextprotocol/server-filesystem"],
+            SysAiMcpServer.ParseArguments(server.ArgumentsJson));
+        Assert.Equal("""{"API_KEY":"secret","DEBUG":"1"}""", server.EnvironmentJson);
+        Assert.Equal(["API_KEY", "DEBUG"], SysAiMcpServer.ParseEnvironmentNames(server.EnvironmentJson));
+    }
+
+    [Fact]
+    public void stdio缺少命令应拒绝且非stdio不保留命令()
+    {
+        Assert.Throws<DomainException>(() => SysAiMcpServer.Create("mcp-local", null, null, null, null,
+            SysAiMcpServer.TransportStdio));
+
+        var server = SysAiMcpServer.Create("mcp-docs", "https://example.com/mcp", null, null, null,
+            SysAiMcpServer.TransportSse, "npx", ["-y"], new Dictionary<string, string> { ["A"] = "1" });
+        Assert.Null(server.Command);
+        Assert.Equal(SysAiMcpServer.TransportSse, server.TransportType);
+        Assert.NotNull(server.EnvironmentJson);
+    }
+
+    [Fact]
+    public void 从stdio切回HTTP应清理命令并保留端点()
+    {
+        var server = SysAiMcpServer.Create("mcp-local", null, null, null, null,
+            SysAiMcpServer.TransportStdio, "npx", ["-y"], new Dictionary<string, string> { ["A"] = "1" });
+
+        server.UpdateDetails(null, "https://example.com/mcp", null, false, null, null,
+            SysAiMcpServer.TransportAuto, "ignored", ["-y"], null);
+
+        Assert.Equal(SysAiMcpServer.TransportAuto, server.TransportType);
+        Assert.Null(server.Command);
+        Assert.Equal("https://example.com/mcp", server.Endpoint);
+    }
+
+    [Fact]
+    public void 非法传输类型与环境变量应拒绝()
+    {
+        Assert.Throws<DomainException>(() => SysAiMcpServer.NormalizeTransport("websocket"));
+        Assert.Throws<DomainException>(() => SysAiMcpServer.NormalizeEnvironment(
+            new Dictionary<string, string> { ["1BAD"] = "v" }));
+        Assert.Throws<DomainException>(() => SysAiMcpServer.NormalizeEnvironment(
+            new Dictionary<string, string> { ["A"] = "line1\nline2" }));
+        Assert.Throws<DomainException>(() => SysAiMcpServer.SerializeArguments(
+            [new string('a', SysAiMcpServer.MaxArgumentLength + 1)]));
+    }
 }

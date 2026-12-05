@@ -106,6 +106,18 @@ function submitEdit() {
         </div>
 
         <template v-else>
+          <!-- 思考过程：独立折叠区，不混入正文；流式且尚无正文时默认展开 -->
+          <details
+            v-if="item.role === 'assistant' && item.reasoning"
+            class="border-border bg-fill text-secondary mb-2 rounded border px-2 py-1 text-xs"
+            :open="streaming && !item.content"
+          >
+            <summary class="cursor-pointer select-none">
+              思考过程
+              <span v-if="streaming && !item.content">（思考中…）</span>
+            </summary>
+            <div class="mt-1 whitespace-pre-wrap">{{ item.reasoning }}</div>
+          </details>
           <div v-if="item.role === 'user'" class="whitespace-pre-wrap">
             {{ item.content }}
           </div>

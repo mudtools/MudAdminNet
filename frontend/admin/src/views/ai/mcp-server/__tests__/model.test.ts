@@ -45,6 +45,10 @@ describe('MCP 服务表单转换', () => {
       id: '1761400000000020001',
       name: 'docs',
       endpoint: 'https://example.com/mcp',
+      transportType: 'auto',
+      command: null,
+      arguments: [],
+      environment: null,
       description: null,
       status: '0',
       headers: null,
@@ -94,6 +98,10 @@ describe('MCP 服务表单转换', () => {
     expect(buildAiMcpServerPayload(createAiMcpServerFormValues())).toEqual({
       name: '',
       endpoint: '',
+      transportType: 'auto',
+      command: null,
+      arguments: [],
+      environment: null,
       description: null,
       status: '0',
       headers: null,
@@ -101,7 +109,7 @@ describe('MCP 服务表单转换', () => {
     });
   });
 
-  it('探针只包含端点与当前输入请求头，不携带服务 ID 或版本', () => {
+  it('探针只包含端点、传输配置与当前输入请求头，不携带服务 ID 或版本', () => {
     const values = toAiMcpServerFormValues(record);
     values.headerRows = [{ key: 'Authorization', value: 'Bearer new-token' }];
 
@@ -109,9 +117,20 @@ describe('MCP 服务表单转换', () => {
 
     expect(payload).toEqual({
       endpoint: 'https://example.com/mcp',
+      transportType: 'auto',
+      command: null,
+      arguments: [],
+      environment: null,
       headers: { Authorization: 'Bearer new-token' },
     });
-    expect(Object.keys(payload).sort()).toEqual(['endpoint', 'headers']);
+    expect(Object.keys(payload).sort()).toEqual([
+      'arguments',
+      'command',
+      'endpoint',
+      'environment',
+      'headers',
+      'transportType',
+    ]);
   });
 });
 

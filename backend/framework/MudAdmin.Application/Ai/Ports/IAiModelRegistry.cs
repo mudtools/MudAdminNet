@@ -48,4 +48,6 @@ public sealed record AiModelDescriptor(
     double? Temperature = null,
     double? TopP = null,
     int? MaxOutputTokens = null,
-    int? Dimension = null);
+    int? Dimension = null,
+    string? ReasoningEffort = null,
+    string? ReasoningOutput = null);

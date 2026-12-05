@@ -100,6 +100,8 @@ const {
   degradedFrom,
   activeModelKey,
   recommendedQuestions,
+  contextUsage,
+  loadContextUsage,
   send,
   stop,
   clear,
@@ -315,6 +317,7 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
       session.scopeId,
     );
     await messageListRef.value?.scrollToBottom();
+    void loadContextUsage();
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : '历史会话加载失败';
   }
@@ -653,6 +656,23 @@ onBeforeUnmount(stop);
             @regenerate="handleRegenerate"
             @send-text="handleQuickSend"
           />
+          <!-- 上下文用量：旁路可观测信息，失败不展示 -->
+          <div
+            v-if="contextUsage && sessionId"
+            class="text-secondary flex items-center justify-end gap-2 text-xs"
+          >
+            <span>上下文 {{ Math.round(contextUsage.percent * 100) }}%</span>
+            <div class="bg-fill h-1 w-24 overflow-hidden rounded">
+              <div
+                class="h-full rounded"
+                :class="contextUsage.percent >= 1 ? 'bg-danger' : 'bg-primary'"
+                :style="{
+                  width: `${Math.min(100, Math.round(contextUsage.percent * 100))}%`,
+                }"
+              />
+            </div>
+            <span v-if="contextUsage.compacted">已压缩</span>
+          </div>
           <ChatComposer
             v-model="draft"
             :attachment-enabled="attachmentEnabled"

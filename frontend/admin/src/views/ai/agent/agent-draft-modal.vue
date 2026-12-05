@@ -48,6 +48,8 @@ type FormData = {
   maxMessages: number;
   maxOutputTokens: null | number;
   mcpServerIds: string[];
+  /** 智能体级长期记忆开关（与部署级开关取 AND） */
+  memoryEnabled: boolean;
   modelKey: string;
   name: string;
   noHitReply: string;
@@ -57,6 +59,10 @@ type FormData = {
   promptVersion: null | number;
   questionRecommendEnabled: boolean;
   questionRecommendPrompt: string;
+  /** 推理档位；空 = 不配置（沿用模型默认） */
+  reasoningEffort: string;
+  /** 思考输出粒度；空 = 不配置 */
+  reasoningOutput: string;
   recallEnabled: boolean;
   /** 重排模型标识；空 = 不启用重排，直接使用融合顺序 */
   rerankModelKey: string;
@@ -102,8 +108,11 @@ function getDefaultValues(): FormData {
     temperature: null,
     topP: null,
     maxOutputTokens: null,
+    reasoningEffort: '',
+    reasoningOutput: '',
     knowledgeIds: [],
     mcpServerIds: [],
+    memoryEnabled: true,
     recallEnabled: true,
     strictNoHit: false,
     rerankModelKey: '',
@@ -149,6 +158,8 @@ const FIELD_TAB: Record<string, TabKey> = {
   temperature: 'runtime',
   topP: 'runtime',
   maxOutputTokens: 'runtime',
+  reasoningEffort: 'runtime',
+  reasoningOutput: 'runtime',
   knowledgeIds: 'knowledge',
   recallEnabled: 'knowledge',
   strictNoHit: 'knowledge',
@@ -166,6 +177,7 @@ const FIELD_TAB: Record<string, TabKey> = {
   commands: 'interaction',
   questionRecommendEnabled: 'interaction',
   questionRecommendPrompt: 'interaction',
+  memoryEnabled: 'interaction',
 };
 
 function focusFirstError(error: unknown) {
@@ -368,6 +380,21 @@ const rerankOptions = computed(() => {
 const topPMin = computed(
   () => (schemaProperty('parameters', 'topP')?.exclusiveMinimum ?? 0) + 0.01,
 );
+
+/** 推理档位与思考输出：空值表示不配置（沿用模型默认）。 */
+const reasoningEffortOptions = [
+  { label: t('pages.ai.agent.reasoningEffortNone'), value: 'none' },
+  { label: t('pages.ai.agent.reasoningEffortLow'), value: 'low' },
+  { label: t('pages.ai.agent.reasoningEffortMedium'), value: 'medium' },
+  { label: t('pages.ai.agent.reasoningEffortHigh'), value: 'high' },
+  { label: t('pages.ai.agent.reasoningEffortExtraHigh'), value: 'extra_high' },
+];
+
+const reasoningOutputOptions = [
+  { label: t('pages.ai.agent.reasoningOutputNone'), value: 'none' },
+  { label: t('pages.ai.agent.reasoningOutputSummary'), value: 'summary' },
+  { label: t('pages.ai.agent.reasoningOutputFull'), value: 'full' },
+];
 
 const title = computed(() => {
   if (!isUpdate.value) {
@@ -604,6 +631,8 @@ function applyConfig(
     temperature: config.parameters?.temperature ?? null,
     topP: config.parameters?.topP ?? null,
     maxOutputTokens: config.parameters?.maxOutputTokens ?? null,
+    reasoningEffort: config.parameters?.reasoningEffort ?? '',
+    reasoningOutput: config.parameters?.reasoningOutput ?? '',
     knowledgeIds: knowledgeIds ?? config.knowledge?.ids ?? [],
     mcpServerIds: mcpServerIds ?? config.skills?.mcpServerIds ?? [],
     recallEnabled: config.knowledge?.recallEnabled ?? defaults.recallEnabled,
@@ -622,6 +651,7 @@ function applyConfig(
     commands: config.basic?.commands ?? [],
     questionRecommendEnabled: config.basic?.questionRecommend?.enabled ?? true,
     questionRecommendPrompt: config.basic?.questionRecommend?.prompt ?? '',
+    memoryEnabled: config.basic?.memory?.enabled ?? true,
   };
 }
 
@@ -644,6 +674,8 @@ function buildConfig(): AiAgentDraftConfig {
       temperature: data.temperature,
       topP: data.topP,
       maxOutputTokens: data.maxOutputTokens,
+      reasoningEffort: data.reasoningEffort || null,
+      reasoningOutput: data.reasoningOutput || null,
     },
     knowledge: {
       recallEnabled: data.recallEnabled,
@@ -670,6 +702,9 @@ function buildConfig(): AiAgentDraftConfig {
       questionRecommend: {
         enabled: data.questionRecommendEnabled,
         prompt: data.questionRecommendPrompt.trim() || null,
+      },
+      memory: {
+        enabled: data.memoryEnabled,
       },
     },
   };
@@ -1048,6 +1083,36 @@ async function handleConfirm() {
               </FormItem>
             </Col>
           </Row>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem
+                :label="$t('pages.ai.agent.reasoningEffortLabel')"
+                name="reasoningEffort"
+                :extra="$t('pages.ai.agent.reasoningEffortExtra')"
+              >
+                <FormSelect
+                  v-model:value="formData.reasoningEffort"
+                  :options="reasoningEffortOptions"
+                  allow-clear
+                  :placeholder="$t('pages.ai.agent.reasoningEffortPlaceholder')"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem
+                :label="$t('pages.ai.agent.reasoningOutputLabel')"
+                name="reasoningOutput"
+                :extra="$t('pages.ai.agent.reasoningOutputExtra')"
+              >
+                <FormSelect
+                  v-model:value="formData.reasoningOutput"
+                  :options="reasoningOutputOptions"
+                  allow-clear
+                  :placeholder="$t('pages.ai.agent.reasoningOutputPlaceholder')"
+                />
+              </FormItem>
+            </Col>
+          </Row>
         </TabPane>
 
         <TabPane
@@ -1336,6 +1401,13 @@ async function handleConfirm() {
               :rows="2"
               allow-clear
             />
+          </FormItem>
+          <FormItem
+            :label="$t('pages.ai.agent.memoryLabel')"
+            name="memoryEnabled"
+            :extra="$t('pages.ai.agent.memoryExtra')"
+          >
+            <Switch v-model:checked="formData.memoryEnabled" />
           </FormItem>
         </TabPane>
       </Tabs>

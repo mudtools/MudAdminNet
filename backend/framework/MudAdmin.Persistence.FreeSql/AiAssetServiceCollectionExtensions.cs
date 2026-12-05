@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
@@ -23,6 +24,8 @@ public static partial class AiAssetServiceCollectionExtensions
         services.TryAddScoped<IMcpServerProbe, UnavailableMcpServerProbe>();
         services.TryAddScoped<IAiAgentRuntimeReader, AiAgentRuntimeReader>();
         services.TryAddScoped<IAiAgentVersionDirectory, AiAgentVersionDirectory>();
+        // 用户长期记忆（sys_ai_agent_memory）
+        services.TryAddScoped<IAiAgentMemoryStore, AiAgentMemoryStore>();
         services.TryAddScoped<AiAssetSeedService>();
         services.TryAddSingleton(builtInSeeds);
         return services;

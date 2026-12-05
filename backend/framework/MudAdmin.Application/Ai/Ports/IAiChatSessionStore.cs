@@ -43,7 +43,32 @@ public sealed record AiChatTurnWrite(
     long? AgentVersionId = null,
     string? CitationsJson = null,
     string ScopeKind = AiChatScopeKinds.Agent,
-    long ScopeId = 0);
+    long ScopeId = 0,
+    string? ReasoningContent = null);
+
+/// <summary>
+/// 会话用量所需的轻量头部（只读；用于解析智能体/模型预算，不加载轮次）。
+/// </summary>
+public sealed record AiChatSessionBrief(
+    string SessionId,
+    string ModelKey,
+    long? AgentId,
+    long? AgentVersionId,
+    string ScopeKind,
+    long ScopeId,
+    int TurnCount,
+    string? Summary,
+    DateTime LastMessageAt);
+
+/// <summary>
+/// 上下文用量快照：按与 <see cref="IAiChatSessionStore.FindContextAsync"/> 相同的轮数/字符预算裁剪，
+/// 返回保留区消息与被裁剪历史覆盖到的 seq；<paramref name="Compacted"/> 为 true 表示有历史被裁剪。
+/// </summary>
+public sealed record AiChatUsageSnapshot(
+    IReadOnlyList<AiChatHistoryMessage> RetainedMessages,
+    IReadOnlyList<AiChatCitation> Citations,
+    bool Compacted,
+    int DroppedMessages);
 
 /// <summary>
 /// AI 会话存储端口（服务端历史唯一真相；实现见 Persistence.FreeSql）：
@@ -89,6 +114,17 @@ public interface IAiChatSessionStore
 
     /// <summary>分页列出当前用户的会话（按最后消息时间倒序）</summary>
     Task<PageResult<AiSessionSummaryItem>> ListAsync(long userId, int pageNum, int pageSize,
+        CancellationToken ct = default);
+
+    /// <summary>读取会话头部（不存在/越权返回 null）；只读，不触发上下文重置。</summary>
+    Task<AiChatSessionBrief?> GetBriefAsync(long userId, string sessionId, CancellationToken ct = default);
+
+    /// <summary>
+    /// 上下文用量快照：按当前上下文代际取最近 <paramref name="maxTurns"/> 轮并按
+    /// <paramref name="maxChars"/> 字符预算裁剪（至少保留最新一条），只读、无副作用；
+    /// 会话不存在返回 null。
+    /// </summary>
+    Task<AiChatUsageSnapshot?> GetUsageSnapshotAsync(long userId, string sessionId, int maxTurns, int maxChars,
         CancellationToken ct = default);
 
     /// <summary>

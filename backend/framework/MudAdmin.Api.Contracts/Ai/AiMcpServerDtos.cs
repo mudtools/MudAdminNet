@@ -9,6 +9,18 @@ public sealed class SysAiMcpServerVo
 
     public string Endpoint { get; set; } = string.Empty;
 
+    /// <summary>传输类型（auto/streamable_http/sse/stdio）</summary>
+    public string TransportType { get; set; } = "auto";
+
+    /// <summary>stdio 启动命令（非 stdio 为空）</summary>
+    public string? Command { get; set; }
+
+    /// <summary>stdio 启动参数</summary>
+    public IReadOnlyList<string> Arguments { get; set; } = [];
+
+    /// <summary>stdio 环境变量名称（不回值）</summary>
+    public IReadOnlyList<string> EnvironmentNames { get; set; } = [];
+
     public string? Description { get; set; }
 
     public string Status { get; set; } = string.Empty;
@@ -30,6 +42,18 @@ public sealed class SysAiMcpServerBo
     public string? Name { get; set; }
 
     public string? Endpoint { get; set; }
+
+    /// <summary>传输类型（auto/streamable_http/sse/stdio；null = 不改）</summary>
+    public string? TransportType { get; set; }
+
+    /// <summary>stdio 启动命令（null = 不改）</summary>
+    public string? Command { get; set; }
+
+    /// <summary>stdio 启动参数（null = 不改，空数组 = 清空）</summary>
+    public IReadOnlyList<string>? Arguments { get; set; }
+
+    /// <summary>stdio 环境变量（null = 不改，空对象 = 清空；保存需启用加密）</summary>
+    public IReadOnlyDictionary<string, string>? Environment { get; set; }
 
     public IReadOnlyDictionary<string, string>? Headers { get; set; }
 
@@ -54,6 +78,18 @@ public sealed class SysAiMcpServerQueryBo
 public sealed class SysAiMcpServerProbeBo
 {
     public string Endpoint { get; set; } = string.Empty;
+
+    /// <summary>传输类型（默认 auto）</summary>
+    public string? TransportType { get; set; }
+
+    /// <summary>stdio 启动命令</summary>
+    public string? Command { get; set; }
+
+    /// <summary>stdio 启动参数</summary>
+    public IReadOnlyList<string>? Arguments { get; set; }
+
+    /// <summary>stdio 环境变量</summary>
+    public IReadOnlyDictionary<string, string>? Environment { get; set; }
 
     public IReadOnlyDictionary<string, string>? Headers { get; set; }
 }

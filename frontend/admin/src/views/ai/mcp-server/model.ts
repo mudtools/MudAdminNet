@@ -15,6 +15,10 @@ export interface AiMcpServerFormValues {
   id?: string;
   name: string;
   endpoint: string;
+  /** auto / streamable_http / sse / stdio */
+  transportType: string;
+  command: string;
+  arguments: string[];
   description: string;
   status: AiMcpServerStatus;
   version?: null | number;
@@ -22,6 +26,10 @@ export interface AiMcpServerFormValues {
   existingHeaderNames: string[];
   headerRows: AiMcpHeaderRow[];
   clearHeaders: boolean;
+  /** 仅用于展示已有环境变量名称，不承载任何明文。 */
+  existingEnvironmentNames: string[];
+  environmentRows: AiMcpHeaderRow[];
+  clearEnvironment: boolean;
 }
 
 export const MCP_STATUS_OPTIONS: { label: string; value: AiMcpServerStatus }[] =
@@ -31,6 +39,17 @@ export const MCP_STATUS_OPTIONS: { label: string; value: AiMcpServerStatus }[] =
   ];
 
 export const MAX_MCP_HEADERS = 30;
+
+/** 传输类型（与后端 SysAiMcpServer.Transport* 一致）。 */
+export const MCP_TRANSPORT_OPTIONS = [
+  { label: 'pages.ai.mcpServer.transportAuto', value: 'auto' },
+  {
+    label: 'pages.ai.mcpServer.transportStreamableHttp',
+    value: 'streamable_http',
+  },
+  { label: 'pages.ai.mcpServer.transportSse', value: 'sse' },
+  { label: 'pages.ai.mcpServer.transportStdio', value: 'stdio' },
+];
 
 /** 校验错误只携带 i18n 键与插值参数，由组件层统一翻译，避免纯 TS 模块依赖 i18n 运行时。 */
 export class AiMcpValidationError extends Error {
@@ -71,11 +90,17 @@ export function createAiMcpServerFormValues(): AiMcpServerFormValues {
   return {
     name: '',
     endpoint: '',
+    transportType: 'auto',
+    command: '',
+    arguments: [],
     description: '',
     status: '0',
     existingHeaderNames: [],
     headerRows: [],
     clearHeaders: false,
+    existingEnvironmentNames: [],
+    environmentRows: [],
+    clearEnvironment: false,
   };
 }
 
@@ -87,11 +112,15 @@ export function toAiMcpServerFormValues(
     id: String(record.id),
     name: record.name,
     endpoint: record.endpoint,
+    transportType: record.transportType ?? 'auto',
+    command: record.command ?? '',
+    arguments: [...(record.arguments ?? [])],
     description: record.description ?? '',
     status: record.status,
     version: record.version,
-    // 读模型没有请求头明文，编辑时必须从空输入行开始。
+    // 读模型没有请求头/环境变量明文，编辑时必须从空输入行开始。
     existingHeaderNames: [...record.headerNames],
+    existingEnvironmentNames: [...(record.environmentNames ?? [])],
   };
 }
 
@@ -180,12 +209,85 @@ function resolveFormHeaders(values: AiMcpServerFormValues) {
     : normalizeAiMcpHeaderRows(values.headerRows);
 }
 
+const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** 环境变量归一：空行忽略；名称必须是合法环境变量名。 */
+function normalizeEnvironmentRows(
+  rows: readonly AiMcpHeaderRow[],
+): null | Record<string, string> {
+  const entries: [string, string][] = [];
+  for (const row of rows) {
+    const name = row.key.trim();
+    const value = row.value;
+    if (!name && !value) {
+      continue;
+    }
+    if (!name) {
+      throw new AiMcpValidationError('pages.ai.mcpServer.envNameRequired');
+    }
+    if (!ENV_NAME_PATTERN.test(name)) {
+      throw new AiMcpValidationError('pages.ai.mcpServer.envNameInvalid');
+    }
+    if (entries.some(([existing]) => existing === name)) {
+      throw new AiMcpValidationError('pages.ai.mcpServer.envNameDuplicate');
+    }
+    if (value.length > 1000) {
+      throw new AiMcpValidationError('pages.ai.mcpServer.envValueMaxLength', {
+        name,
+      });
+    }
+    entries.push([name, value]);
+  }
+  if (entries.length > MAX_MCP_HEADERS) {
+    throw new AiMcpValidationError('pages.ai.mcpServer.envTooMany', {
+      max: MAX_MCP_HEADERS,
+    });
+  }
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
+}
+
+/** stdio 字段校验：命令必填，参数条数与长度受限。 */
+function validateStdio(values: AiMcpServerFormValues) {
+  if (values.transportType !== 'stdio') {
+    return;
+  }
+  const command = values.command.trim();
+  if (!command) {
+    throw new AiMcpValidationError('pages.ai.mcpServer.stdioCommandRequired');
+  }
+  if (command.length > 500) {
+    throw new AiMcpValidationError('pages.ai.mcpServer.stdioCommandMaxLength');
+  }
+  if (values.arguments.length > 50) {
+    throw new AiMcpValidationError('pages.ai.mcpServer.stdioArgumentsTooMany');
+  }
+  if (values.arguments.some((argument) => argument.length > 1000)) {
+    throw new AiMcpValidationError('pages.ai.mcpServer.stdioArgumentMaxLength');
+  }
+}
+
+function resolveFormEnvironment(values: AiMcpServerFormValues) {
+  const hasNewEnvironment = hasHeaderValue(values.environmentRows);
+  if (values.clearEnvironment && hasNewEnvironment) {
+    throw new AiMcpValidationError('pages.ai.mcpServer.envConflict');
+  }
+  return values.clearEnvironment
+    ? {}
+    : normalizeEnvironmentRows(values.environmentRows);
+}
+
 export function buildAiMcpServerPayload(
   values: AiMcpServerFormValues,
 ): AiMcpServerPayload {
+  validateStdio(values);
+  const isStdio = values.transportType === 'stdio';
   const payload: AiMcpServerPayload = {
     name: values.name.trim(),
-    endpoint: values.endpoint.trim(),
+    endpoint: isStdio ? '' : values.endpoint.trim(),
+    transportType: values.transportType,
+    command: isStdio ? values.command.trim() : null,
+    arguments: isStdio ? [...values.arguments] : [],
+    environment: isStdio ? resolveFormEnvironment(values) : null,
     description: values.description.trim() || null,
     status: values.status,
     headers: resolveFormHeaders(values),
@@ -203,8 +305,14 @@ export function buildAiMcpServerPayload(
 export function buildAiMcpProbePayload(
   values: AiMcpServerFormValues,
 ): AiMcpServerProbePayload {
+  validateStdio(values);
+  const isStdio = values.transportType === 'stdio';
   return {
-    endpoint: values.endpoint.trim(),
+    endpoint: isStdio ? '' : values.endpoint.trim(),
+    transportType: values.transportType,
+    command: isStdio ? values.command.trim() : null,
+    arguments: isStdio ? [...values.arguments] : [],
+    environment: isStdio ? resolveFormEnvironment(values) : null,
     headers: resolveFormHeaders(values),
   };
 }

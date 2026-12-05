@@ -1,6 +1,9 @@
 using FluentValidation;
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using MudAdmin.Application.Behaviors;
+using MudAdmin.Application.Ai.Ports;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
@@ -23,6 +26,11 @@ public static class ApplicationExtensions
         services.AddScoped<IKnowledgeFileWriter, KnowledgeFileWriter>();
         services.AddScoped<IDocumentFileStore, DocumentFileStore>();
         services.AddScoped<System.AiAgentPublishValidator>();
+
+        // 可选 AI 增强端口的空实现：未装配 MudAdmin.Ai 的宿主（JobWorker、模块 DI 冒烟）
+        // 也需要能解析引用这些端口的 Handler；真实实现由 AddMudAdminAi 覆盖。
+        services.TryAddScoped<IAiMemoryEmbeddingProvider, NullAiMemoryEmbeddingProvider>();
+        services.TryAddScoped<IAiContextUsageProvider, NullAiContextUsageProvider>();
 
         // 事务管道
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));

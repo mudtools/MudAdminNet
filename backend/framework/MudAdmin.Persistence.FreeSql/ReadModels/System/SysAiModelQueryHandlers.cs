@@ -72,6 +72,8 @@ internal static class SysAiModelMapper
         TopP = entity.TopP,
         MaxOutputTokens = entity.MaxOutputTokens,
         Dimension = entity.Dimension,
+        ReasoningEffort = entity.ReasoningEffort,
+        ReasoningOutput = entity.ReasoningOutput,
         Status = entity.Status,
         IsDefault = entity.IsDefault,
         FallbackModelKey = entity.FallbackModelKey,

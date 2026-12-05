@@ -307,6 +307,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.TopP).Name("top_p").IsNullable(true).Position(26);
             a.Property(p => p.MaxOutputTokens).Name("max_output_tokens").IsNullable(true).Position(27);
             a.Property(p => p.Dimension).Name("dimension").IsNullable(true).Position(28);
+            a.Property(p => p.ReasoningEffort).Name("reasoning_effort").IsNullable(true).StringLength(16).Position(29);
+            a.Property(p => p.ReasoningOutput).Name("reasoning_output").IsNullable(true).StringLength(16).Position(30);
 
             // 唯一性由用例校验（逻辑删除后同一 key 仍需可重建，故不建唯一索引）
             a.Index("idx_sys_ai_model_model_key", "model_key");
@@ -405,6 +407,7 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(10);
             a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(11);
             a.Property(p => p.CitationsJson).Name("citations_json").IsNullable(true).StringLength(-1).Position(12);
+            a.Property(p => p.ReasoningContent).Name("reasoning_content").IsNullable(true).StringLength(-1).Position(13);
             a.Property(p => p.ContextGeneration).Name("context_generation").IsNullable(false).Position(13);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(14);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(15);

@@ -198,7 +198,9 @@ public sealed partial class AiModelRegistry(
         entity.Temperature,
         entity.TopP,
         entity.MaxOutputTokens,
-        entity.Dimension);
+        entity.Dimension,
+        entity.ReasoningEffort,
+        entity.ReasoningOutput);
 
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

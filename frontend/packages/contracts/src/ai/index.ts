@@ -36,10 +36,16 @@ export interface AiAgentQuestionRecommend {
   prompt?: null | string;
 }
 
+/** 智能体长期记忆开关（与部署级 Ai:Memory:Enabled 取 AND）。 */
+export interface AiAgentMemoryConfig {
+  enabled: boolean;
+}
+
 /** 智能体基础交互配置（与后端 `AiAgentBasicConfig` 字段一致）。 */
 export interface AiAgentBasicConfig {
   backgroundImg?: null | string;
   commands?: null | string[];
+  memory?: AiAgentMemoryConfig | null;
   openQuestions?: null | string[];
   openScript?: null | string;
   questionRecommend?: AiAgentQuestionRecommend | null;
@@ -100,6 +106,10 @@ export interface AiChatReply {
   /** 非空表示主模型首字节前失败、已单层降级（值为原模型标识） */
   degradedFrom?: null | string;
   citations?: AiChatCitation[] | null;
+  /** 思考内容（非流式；Ai:Reasoning:Enabled 且模型/智能体配置推理档位时返回） */
+  reasoningContent?: null | string;
+  /** 服务端生成的推荐追问（独立超时、不占配额） */
+  recommendedQuestions?: null | string[];
 }
 
 /** 流式增量（SSE data 负载） */
@@ -122,6 +132,10 @@ export interface AiChatStreamChunk {
   /** 本轮检索作用域：`agent` / `knowledge`（知识库作用域下 scopeId 为知识库 ID）。 */
   scopeKind?: null | string;
   scopeId?: AiChatId | null;
+  /** 思考增量（仅 phase=reasoning 的帧有效；绝不混入 delta） */
+  reasoningDelta?: null | string;
+  /** 推荐追问（done 之前的 recommendations 帧一次性下发） */
+  recommendations?: null | string[];
 }
 
 /** 会话列表项（GET /ai/session/list；不含消息正文） */
@@ -194,6 +208,67 @@ export interface AiRuntimeInfo {
   attachmentRequireConsent: boolean;
   /** 当前用户是否已确认同意（requireConsent=true 时才有意义） */
   attachmentConsented: boolean;
+  /** 是否启用长期记忆（关闭时隐藏记忆入口与相关提示） */
+  memoryEnabled?: boolean;
+  /** 是否启用思考过程（关闭时即使模型配置了推理档位也不展示） */
+  reasoningEnabled?: boolean;
+  /** 是否启用推荐问题（服务端生成） */
+  recommendationEnabled?: boolean;
+  /** 是否启用远程文件解析工具 */
+  remoteFileEnabled?: boolean;
+}
+
+/** 上下文用量（GET /ai/session/{sessionId}/context-usage）。 */
+export interface AiContextUsage {
+  /** 已用 token（按服务端 tokenizer 估算） */
+  usedTokens: number;
+  /** 预算 token（按字符预算折算的上界） */
+  budgetTokens: number;
+  /** 使用率 0–1（按字符口径，与裁剪阈值一致） */
+  percent: number;
+  /** 是否已裁剪历史（可能已生成摘要） */
+  compacted: boolean;
+  /** 库内摘要的估算 token */
+  summaryTokens: number;
+  /** 保留的轮数（一问一答为一轮） */
+  retainedTurns: number;
+  /** 保留的消息数 */
+  retainedMessages: number;
+}
+
+/** 记忆类型稳定码。 */
+export type AiMemoryType = 'fact' | 'other' | 'preference' | 'task';
+
+/** 用户记忆条目（GET /ai/memory/list）。 */
+export interface AiMemoryItem {
+  id: AiChatId;
+  agentId?: AiChatId | null;
+  memoryType: AiMemoryType;
+  content: string;
+  keywords?: null | string;
+  importance: number;
+  expireTime?: null | string;
+  status: string;
+  createTime?: null | string;
+  updateTime?: null | string;
+}
+
+/** 新增记忆（POST /ai/memory）。 */
+export interface AiMemoryCreateRequest {
+  memoryType: AiMemoryType;
+  content: string;
+  keywords?: null | string;
+  importance?: null | number;
+  expireTime?: null | string;
+  agentId?: AiChatId | null;
+}
+
+/** 更正记忆（PUT /ai/memory/{id}；类型不可改）。 */
+export interface AiMemoryUpdateRequest {
+  content: string;
+  keywords?: null | string;
+  importance?: null | number;
+  expireTime?: null | string;
 }
 
 /** 业务端可见的已发布智能体摘要（对齐 `AiKnowledgeCatalogAgentVo`）。 */
