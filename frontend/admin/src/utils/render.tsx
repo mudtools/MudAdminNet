@@ -146,7 +146,14 @@ export function renderDict(
 ) {
   const { fallback } = options ?? {};
   const dictInfo = getDictOptions(dictName);
-  return <DictTag dicts={dictInfo} fallback={fallback} value={value}></DictTag>;
+  return (
+    <DictTag
+      dicts={dictInfo}
+      dictType={dictName}
+      fallback={fallback}
+      value={value}
+    ></DictTag>
+  );
 }
 
 export function renderIconSpan(

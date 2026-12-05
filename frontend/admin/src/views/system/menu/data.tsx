@@ -54,7 +54,7 @@ export const columns: VxeGridProps['columns'] = [
           <span class={'flex justify-center'}>
             <VbenIcon icon={row.icon} />
           </span>
-          {$t(row.menuName)}
+          {$t(row.i18nKey || row.menuName)}
         </div>
       ),
     },

@@ -12,6 +12,9 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     /// <summary>菜单名称长度上限（源 @Size(max=50)）</summary>
     public const int MaxMenuNameLength = 50;
 
+    /// <summary>国际化键长度上限</summary>
+    public const int MaxI18nKeyLength = 100;
+
     /// <summary>路由地址长度上限（源 @Size(max=200)）</summary>
     public const int MaxPathLength = 200;
 
@@ -40,6 +43,9 @@ public class SysMenu : AuditableEntity, IAggregateRoot
 
     /// <summary>菜单名称</summary>
     public string MenuName { get; set; } = string.Empty;
+
+    /// <summary>国际化键（内置菜单使用；为空表示按中文菜单名展示）</summary>
+    public string? I18nKey { get; set; }
 
     /// <summary>父菜单ID</summary>
     public long ParentId { get; set; }
@@ -170,11 +176,11 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     public static SysMenu Create(string? menuName, long parentId, int orderNum, string? menuType, string? path,
         string? component, string? queryParam, string? isFrame, string? isCache, string? visible, string? status,
         string? perms, string? icon, string? activeMenu, string? ext, string? remark,
-        string? domain = null, long? businessAppId = null, bool? mobile = null)
+        string? domain = null, long? businessAppId = null, bool? mobile = null, string? i18nKey = null)
     {
         var entity = new SysMenu();
         entity.ApplyDetails(menuName, menuType, path, component, queryParam, isFrame, isCache,
-            visible, status, perms, icon, activeMenu, ext, remark, requireName: true);
+            visible, status, perms, icon, activeMenu, ext, remark, requireName: true, i18nKey: i18nKey);
         entity.ParentId = parentId;
         entity.OrderNum = orderNum;
         entity.ConfigureDomain(domain ?? SysMenuDomains.Admin, mobile ?? false);
@@ -190,7 +196,7 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         string? component, string? queryParam, string? isFrame, string? isCache, string? visible, string? status,
         string? perms, string? icon, string? activeMenu, string? ext, string? remark,
         string? domain = null, long? businessAppId = null, bool? mobile = null,
-        bool businessAppIdSpecified = false)
+        bool businessAppIdSpecified = false, string? i18nKey = null)
     {
         if (menuName is { Length: > MaxMenuNameLength })
         {
@@ -205,7 +211,7 @@ public class SysMenu : AuditableEntity, IAggregateRoot
             OrderNum = orderNum.Value;
         }
         ApplyDetails(menuName, menuType, path, component, queryParam, isFrame, isCache,
-            visible, status, perms, icon, activeMenu, ext, remark, requireName: false);
+            visible, status, perms, icon, activeMenu, ext, remark, requireName: false, i18nKey: i18nKey);
         if (domain is not null || mobile.HasValue)
         {
             ConfigureDomain(domain ?? Domain, mobile ?? Mobile);
@@ -292,7 +298,7 @@ public class SysMenu : AuditableEntity, IAggregateRoot
 
     private void ApplyDetails(string? menuName, string? menuType, string? path, string? component,
         string? queryParam, string? isFrame, string? isCache, string? visible, string? status, string? perms,
-        string? icon, string? activeMenu, string? ext, string? remark, bool requireName)
+        string? icon, string? activeMenu, string? ext, string? remark, bool requireName, string? i18nKey = null)
     {
         if (requireName || menuName is not null)
         {
@@ -333,6 +339,14 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         if (ext is { Length: > MaxExtLength })
         {
             throw new DomainException($"扩展字段长度不能超过 {MaxExtLength} 个字符");
+        }
+        if (i18nKey is { Length: > MaxI18nKeyLength })
+        {
+            throw new DomainException($"国际化键长度不能超过 {MaxI18nKeyLength} 个字符");
+        }
+        if (i18nKey is not null)
+        {
+            I18nKey = string.IsNullOrWhiteSpace(i18nKey) ? null : i18nKey.Trim();
         }
 
         if (path is not null)

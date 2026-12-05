@@ -8,6 +8,7 @@ import type { DictFallback } from './type';
 
 import { computed, defineComponent, h, isVNode } from 'vue';
 
+import { useI18n } from '@mud/ui/locales';
 import { Spin, Tag } from 'antdv-next';
 import { isFunction, isString } from 'lodash-es';
 
@@ -43,8 +44,27 @@ export default defineComponent({
       type: [String, Function] as PropType<DictFallback>,
       default: 'unknown',
     },
+    /**
+     * 字典类型：传入后按 `dict.<type>.<value>` 翻译，缺词条回退数据库中文标签
+     */
+    dictType: {
+      required: false,
+      type: String,
+      default: '',
+    },
   },
   setup(props) {
+    // 单元测试可能未安装 i18n 插件；取不到时回退数据库标签
+    let i18n: null | {
+      t: (key: string, fallback: string) => unknown;
+    } = null;
+    try {
+      i18n = useI18n() as unknown as {
+        t: (key: string, fallback: string) => unknown;
+      };
+    } catch {
+      i18n = null;
+    }
     const color = computed<string>(() => {
       const current = props.dicts.find((item) => item.dictValue == props.value);
       const listClass = current?.listClass ?? '';
@@ -68,7 +88,15 @@ export default defineComponent({
      */
     const label = computed<null | string>(() => {
       const current = props.dicts.find((item) => item.dictValue == props.value);
-      return current?.dictLabel ?? null;
+      if (!current) {
+        return null;
+      }
+      return props.dictType && i18n
+        ? (i18n.t(
+            `dict.${props.dictType}.${props.value}`,
+            current.dictLabel,
+          ) as string)
+        : current.dictLabel;
     });
 
     const loading = computed(() => {

@@ -26,7 +26,53 @@
     "enable": "On",
     "disable": "Off",
     "beforeCloseTip": "You have unsaved changes. Are you sure you want to exit?",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "serial": "#",
+    "status": "Status",
+    "action": "Actions",
+    "createTime": "Created At",
+    "order": "Sort",
+    "deleteConfirm": "Delete this record?",
+    "deleteSelected": "Delete the {count} selected records?",
+    "adminDomain": "Admin",
+    "bizDomain": "Business / APP"
+  },
+  "system": {
+    "dept": {
+      "list": "Departments",
+      "treeTip": "Double-click to expand/collapse",
+      "name": "Department",
+      "category": "Category Code",
+      "status": "Department Status"
+    },
+    "user": {
+      "list": "Users",
+      "account": "Username",
+      "info": "User Info",
+      "dept": "Department",
+      "manager": "Manager",
+      "status": "User Status",
+      "infoMenu": "User Info",
+      "resetPwdMenu": "Reset Password"
+    },
+    "role": {
+      "name": "Role Name",
+      "key": "Role Key",
+      "dataScope": "Data Scope",
+      "domains": "Authorized Clients",
+      "sort": "Sort",
+      "status": "Role Status",
+      "superAdmin": "All (Super Admin)",
+      "unauthorized": "Not authorized",
+      "scope": {
+        "all": "All Data",
+        "custom": "Custom Data",
+        "dept": "Own Department",
+        "deptAndChildren": "Own Department and Below",
+        "self": "Self Only",
+        "deptAndChildrenOrSelf": "Department and Below or Self"
+      }
+    }
   },
   "workflow": {
     "category": {

@@ -8,6 +8,12 @@
     "oauthLogin": "Oauth Login",
     "profile": "Profile"
   },
+  "install": {
+    "title": "System Installation"
+  },
+  "changelog": {
+    "title": "Changelog"
+  },
   "dashboard": {
     "title": "Dashboard",
     "analytics": "Analytics",

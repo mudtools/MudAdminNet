@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Api.Filters;
 
@@ -23,9 +24,11 @@ public sealed partial class GlobalExceptionHandler(IHostEnvironment env, ILogger
             NotPermissionException e => (HttpStatus.Forbidden, e.Message),
             NotRoleException e => (HttpStatus.Forbidden, e.Message),
             DomainException e => (HttpStatus.Warn, e.Message),
-            ServiceException e => (e.Code, e.Message),
+            ServiceException e => (e.Code, ResolveServiceMessage(e)),
             _ => (HttpStatus.Error,
-                env.IsLocalOrDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
+                env.IsLocalOrDevelopment()
+                    ? $"{exception.Message}\n{exception.StackTrace}"
+                    : MessageUtils.Message("error.system"))
         };
 
         if (code >= HttpStatus.Error)
@@ -46,6 +49,12 @@ public sealed partial class GlobalExceptionHandler(IHostEnvironment env, ILogger
         await httpContext.Response.WriteAsJsonAsync(R.Fail(code, message, exception is ServiceException service ? service.ErrorCode : null), cancellationToken);
         return true;
     }
+
+    /// <summary>稳定错误码优先取资源词条，未登记时回退异常自带的中文消息。</summary>
+    private static string ResolveServiceMessage(ServiceException exception)
+        => string.IsNullOrEmpty(exception.ErrorCode)
+            ? exception.Message
+            : MessageUtils.Message($"error.{exception.ErrorCode}", exception.Message);
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log

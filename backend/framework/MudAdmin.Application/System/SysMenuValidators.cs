@@ -22,6 +22,10 @@ public sealed partial class SysMenuBoValidator : AbstractValidator<SysMenuBo>
             .MaximumLength(SysMenu.MaxMenuNameLength)
             .WithMessage($"菜单名称长度不能超过{SysMenu.MaxMenuNameLength}个字符");
 
+        RuleFor(x => x.I18nKey)
+            .MaximumLength(SysMenu.MaxI18nKeyLength)
+            .WithMessage($"国际化键长度不能超过{SysMenu.MaxI18nKeyLength}个字符");
+
         RuleFor(x => x.MenuType).NotEmpty().WithMessage("菜单类型不能为空");
         RuleFor(x => x.OrderNum).NotNull().WithMessage("显示顺序不能为空");
 

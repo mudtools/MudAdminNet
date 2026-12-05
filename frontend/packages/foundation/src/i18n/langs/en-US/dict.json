@@ -1,0 +1,71 @@
+{
+  "sys_normal_disable": {
+    "0": "Enabled",
+    "1": "Disabled"
+  },
+  "sys_user_sex": {
+    "0": "Male",
+    "1": "Female",
+    "2": "Unknown"
+  },
+  "sys_user_gender": {
+    "0": "Male",
+    "1": "Female",
+    "2": "Unknown"
+  },
+  "sys_show_hide": {
+    "0": "Visible",
+    "1": "Hidden"
+  },
+  "sys_yes_no": {
+    "Y": "Yes",
+    "N": "No"
+  },
+  "sys_notice_type": {
+    "1": "Notice",
+    "2": "Announcement"
+  },
+  "sys_notice_status": {
+    "0": "Normal",
+    "1": "Closed"
+  },
+  "sys_oper_type": {
+    "0": "Other",
+    "1": "Create",
+    "2": "Update",
+    "3": "Delete",
+    "4": "Authorize",
+    "5": "Export",
+    "6": "Import",
+    "7": "Force Logout",
+    "8": "Generate Code",
+    "9": "Clear Data",
+    "10": "Query"
+  },
+  "sys_common_status": {
+    "0": "Success",
+    "1": "Failed"
+  },
+  "sys_device_type": {
+    "pc": "Desktop",
+    "app": "Mobile App",
+    "xcx": "Mini Program"
+  },
+  "sys_grant_type": {
+    "password": "Password",
+    "sms": "SMS",
+    "email": "Email",
+    "social": "Social Login",
+    "xcx": "Mini Program Login"
+  },
+  "oss_access_policy": {
+    "0": "Public Read",
+    "1": "Private",
+    "2": "Custom"
+  },
+  "bill_rule_category": {
+    "business": "Business Document",
+    "form": "Form",
+    "system": "System Code"
+  }
+}

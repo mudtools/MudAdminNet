@@ -1,12 +1,10 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { $t } from '@/locales';
-
 const routes: RouteRecordRaw[] = [
   {
     meta: {
       order: -1,
-      title: $t('ui.widgets.profile'),
+      title: 'ui.widgets.profile',
       hideInMenu: true,
       requireHomeRedirect: true,
     },

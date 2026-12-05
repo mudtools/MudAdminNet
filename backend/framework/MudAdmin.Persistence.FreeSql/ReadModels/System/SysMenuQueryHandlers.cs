@@ -275,6 +275,7 @@ internal static class MenuQueries
     {
         MenuId = a.MenuId,
         MenuName = a.MenuName,
+        I18nKey = a.I18nKey,
         ParentId = a.ParentId,
         OrderNum = a.OrderNum,
         Path = a.Path,

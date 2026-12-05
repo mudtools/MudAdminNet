@@ -461,7 +461,7 @@ function handleClosed() {
                 v-if="getRoleScopeTag(String(option.value))"
                 :color="getRoleScopeTag(String(option.value))?.color"
               >
-                {{ getRoleScopeTag(String(option.value))?.label }}
+                {{ $t(getRoleScopeTag(String(option.value))?.label ?? '') }}
               </Tag>
             </div>
           </template>

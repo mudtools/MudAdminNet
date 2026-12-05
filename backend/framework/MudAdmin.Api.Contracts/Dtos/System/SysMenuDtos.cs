@@ -14,6 +14,9 @@ public class SysMenuVo
     /// <summary>菜单名称</summary>
     public string? MenuName { get; set; }
 
+    /// <summary>国际化键（内置菜单使用；为空表示按中文菜单名展示）</summary>
+    public string? I18nKey { get; set; }
+
     /// <summary>父菜单ID</summary>
     public long ParentId { get; set; }
 
@@ -91,6 +94,9 @@ public class SysMenuBo
 
     /// <summary>菜单名称</summary>
     public string? MenuName { get; set; }
+
+    /// <summary>国际化键（内置菜单使用；传空字符串表示清除）</summary>
+    public string? I18nKey { get; set; }
 
     /// <summary>显示顺序</summary>
     public int? OrderNum { get; set; }
@@ -207,8 +213,11 @@ public class RouterVo
 /// <summary>路由显示信息（对应源 MetaVo）</summary>
 public class RouterMetaVo
 {
-    /// <summary>路由标题</summary>
+    /// <summary>路由标题（中文兜底名）</summary>
     public string? Title { get; set; }
+
+    /// <summary>国际化键（内置菜单使用；前端键优先、标题兜底）</summary>
+    public string? I18nKey { get; set; }
 
     /// <summary>路由图标</summary>
     public string? Icon { get; set; }

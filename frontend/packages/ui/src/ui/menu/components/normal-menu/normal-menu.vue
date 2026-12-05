@@ -5,6 +5,7 @@ import type { NormalMenuProps } from './normal-menu';
 
 import { useNamespace } from '@mud/core/composables';
 import { VbenIcon } from '@mud/ui/adapter';
+import { useI18n } from '@mud/ui/locales';
 
 interface Props extends NormalMenuProps {}
 
@@ -25,6 +26,13 @@ const emit = defineEmits<{
 }>();
 
 const { b, e, is } = useNamespace('normal-menu');
+let i18n: null | { t: (key: string) => unknown } = null;
+try {
+  i18n = useI18n() as unknown as { t: (key: string) => unknown };
+} catch {
+  i18n = null;
+}
+const t = (key: string) => (i18n ? (i18n.t(key) as string) : key);
 
 function menuIcon(menu: MenuRecordRaw) {
   return props.activePath === menu.path
@@ -52,7 +60,7 @@ function menuIcon(menu: MenuRecordRaw) {
       >
         <VbenIcon :class="e('icon')" :icon="menuIcon(menu)" fallback />
 
-        <span :class="e('name')" class="truncate"> {{ menu.name }}</span>
+        <span :class="e('name')" class="truncate"> {{ t(menu.name) }}</span>
       </li>
     </template>
   </ul>

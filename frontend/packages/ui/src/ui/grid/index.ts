@@ -1,8 +1,9 @@
 import type { VxeGridProps, VxeGridPropTypes } from 'vxe-table';
 
-import { reactive, toRaw } from 'vue';
+import { getCurrentInstance, reactive, toRaw, watch } from 'vue';
 
 import { mergeWithArrayOverride } from '@mud/foundation';
+import { useI18n } from '@mud/ui/locales';
 import { cloneDeep } from 'lodash-es';
 import { VxeUI } from 'vxe-table';
 
@@ -23,11 +24,72 @@ export function withDefaultVxeGridOptions<T extends Record<string, any>>(
   gridOptions: VxeGridProps<T>,
 ) {
   const globalGridConfig = VxeUI.getConfig().grid ?? {};
-  return reactive(
+  const options = reactive(
     cloneDeep(
       mergeWithArrayOverride({}, toRaw(gridOptions), toRaw(globalGridConfig)),
     ),
   ) as VxeGridProps<T>;
+
+  // 列标题支持直接写 i18n key：集中翻译并监听语言切换，页面无需各自写响应式重建。
+  // 非 key（自定义菜单名等）经 t() 原样返回，对未迁移页面零副作用。
+  if (getCurrentInstance()) {
+    // 单元测试可能未安装 i18n 插件，取不到实例时跳过翻译即可
+    let i18n: null | {
+      locale: unknown;
+      t: (key: string) => unknown;
+    } = null;
+    try {
+      i18n = useI18n() as unknown as {
+        locale: unknown;
+        t: (key: string) => unknown;
+      };
+    } catch {
+      i18n = null;
+    }
+    const safeI18n = i18n;
+    if (safeI18n) {
+      const t = (key: string) => safeI18n.t(key) as string;
+      const titles: Array<{ column: { title?: string }; key: string }> = [];
+      collectI18nTitles(options.columns, titles);
+      for (const item of titles) {
+        item.column.title = t(item.key);
+      }
+      if (titles.length > 0) {
+        watch(
+          () => (safeI18n.locale as { value?: string }).value,
+          () => {
+            for (const item of titles) {
+              item.column.title = t(item.key);
+            }
+          },
+        );
+      }
+    }
+  }
+
+  return options;
+}
+
+function collectI18nTitles(
+  columns: unknown,
+  result: Array<{ column: { children?: unknown; title?: string }; key: string }>,
+) {
+  if (!Array.isArray(columns)) {
+    return;
+  }
+  for (const column of columns) {
+    if (!column || typeof column !== 'object') {
+      continue;
+    }
+    if (
+      typeof column.title === 'string' &&
+      column.title.includes('.') &&
+      column.title.trim().length > 0
+    ) {
+      result.push({ column, key: column.title });
+    }
+    collectI18nTitles(column.children, result);
+  }
 }
 
 export { resolveQueryFormValues, useTableQuery } from './use-table-query';

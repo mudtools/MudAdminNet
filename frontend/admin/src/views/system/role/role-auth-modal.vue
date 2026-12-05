@@ -3,7 +3,7 @@ import type { MenuOption } from '@/api/system/menu/model';
 import type { DeptOption } from '@/api/system/role/model';
 import type { MenuDomain } from '@mud/foundation';
 
-import { nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 
 import { roleMenuTreeSelect } from '@/api/system/menu';
 import {
@@ -30,6 +30,11 @@ import { resolveDeptScopeIds } from './auth-payload';
 import { authScopeOptions } from './data';
 
 const emit = defineEmits<{ reload: [] }>();
+
+/** 数据权限选项：词条 key → 当前语言文案 */
+const authScopeSelectOptions = computed(() =>
+  authScopeOptions.map((item) => ({ ...item, label: $t(item.label) })),
+);
 
 /**
  * 一级三页签：管理端菜单 / 业务端·APP 菜单 / 数据权限。
@@ -391,7 +396,7 @@ function handleClosed() {
           <div class="mb-1 text-sm">权限范围</div>
           <Select
             v-model:value="formData.dataScope"
-            :options="authScopeOptions"
+            :options="authScopeSelectOptions"
             class="w-full"
             @change="markDataDirty"
           />

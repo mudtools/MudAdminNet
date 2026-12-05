@@ -14,7 +14,7 @@ const emit = defineEmits<{
 const fields: SearchField[] = [
   // 角色名称/角色标识已由关键词覆盖
   {
-    label: '角色状态',
+    label: 'pages.system.role.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_NORMAL_DISABLE,

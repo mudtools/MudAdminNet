@@ -26,7 +26,53 @@
     "enable": "启用",
     "disable": "禁用",
     "beforeCloseTip": "您有未保存的更改，确认要退出吗？",
-    "cancel": "取消"
+    "cancel": "取消",
+    "serial": "序号",
+    "status": "状态",
+    "action": "操作",
+    "createTime": "创建时间",
+    "order": "排序",
+    "deleteConfirm": "确认删除？",
+    "deleteSelected": "确认删除选中的 {count} 条记录吗？",
+    "adminDomain": "管理端",
+    "bizDomain": "业务端 / APP"
+  },
+  "system": {
+    "dept": {
+      "list": "部门列表",
+      "treeTip": "双击展开/收起",
+      "name": "部门名称",
+      "category": "类别编码",
+      "status": "部门状态"
+    },
+    "user": {
+      "list": "用户列表",
+      "account": "用户账号",
+      "info": "用户信息",
+      "dept": "所属部门",
+      "manager": "直属上级",
+      "status": "用户状态",
+      "infoMenu": "用户信息",
+      "resetPwdMenu": "重置密码"
+    },
+    "role": {
+      "name": "角色名称",
+      "key": "权限字符",
+      "dataScope": "数据权限",
+      "domains": "已授权端",
+      "sort": "排序",
+      "status": "角色状态",
+      "superAdmin": "全部（超管）",
+      "unauthorized": "未授权",
+      "scope": {
+        "all": "全部数据权限",
+        "custom": "自定义数据权限",
+        "dept": "本部门数据权限",
+        "deptAndChildren": "本部门及以下数据权限",
+        "self": "仅本人数据权限",
+        "deptAndChildrenOrSelf": "部门及以下或本人数据权限"
+      }
+    }
   },
   "workflow": {
     "category": {

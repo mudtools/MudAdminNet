@@ -8,6 +8,12 @@
     "oauthLogin": "第三方登录",
     "profile": "个人中心"
   },
+  "install": {
+    "title": "系统安装"
+  },
+  "changelog": {
+    "title": "更新日志"
+  },
   "dashboard": {
     "title": "概览",
     "analytics": "分析页",

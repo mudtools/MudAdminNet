@@ -183,8 +183,12 @@ function handleSearchReset() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">部门列表</div>
-              <div class="ml-2 text-[13px] text-[#999]">双击展开/收起</div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.system.dept.list') }}
+              </div>
+              <div class="ml-2 text-[13px] text-[#999]">
+                {{ $t('pages.system.dept.treeTip') }}
+              </div>
             </template>
             <template #toolbar-right>
               <Space>
@@ -215,7 +219,7 @@ function handleSearchReset() {
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  title="确认删除？"
+                  :title="$t('pages.common.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button

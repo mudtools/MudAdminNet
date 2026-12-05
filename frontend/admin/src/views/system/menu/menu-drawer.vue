@@ -57,6 +57,7 @@ function getDefaultValues(domain?: null | string): FormData {
     icon: '',
     isCache: 'Y',
     isFrame: 'N',
+    i18nKey: '',
     menuId: undefined,
     mobile: false,
     menuName: '',
@@ -100,7 +101,8 @@ const formTooltips = {
   isCache: '路由的keepAlive属性',
   isFrame:
     '外链为http(s)://开头\n选择否时, 使用iframe从内部打开页面, 否则新窗口打开',
-  menuName: '支持i18n写法, 如: menu.system.user',
+  i18nKey: '内置菜单词条键，如 menu.system.user；自定义菜单留空则直接显示中文菜单名',
+  menuName: '中文展示名；自定义菜单直接填写中文即可',
   orderNum: '排序, 数字越小越靠前',
   path: '路由地址不带/, 如: menu, user\n链接为http(s)://开头\n链接默认使用内部iframe打开, 可通过{是否外链}控制打开方式',
   perms: '控制器中定义的权限字符\n如: @SaCheckPermission("system:user:import")',
@@ -151,7 +153,7 @@ async function setupMenuSelect() {
   const menuArray = await menuList({ domain: formData.value.domain });
   // support i18n
   menuArray.forEach((item) => {
-    item.menuName = $t(item.menuName);
+    item.menuName = $t(item.i18nKey || item.menuName);
   });
   // const folderArray = menuArray.filter((item) => item.menuType === 'M');
   /**
@@ -393,6 +395,18 @@ async function handleCopyConfig() {
         :tooltip="formTooltips.menuName"
       >
         <Input allow-clear class="w-full" v-model:value="formData.menuName" />
+      </FormItem>
+      <FormItem
+        label="国际化键"
+        name="i18nKey"
+        :tooltip="formTooltips.i18nKey"
+      >
+        <Input
+          allow-clear
+          class="w-full"
+          placeholder="menu.system.user"
+          v-model:value="formData.i18nKey"
+        />
       </FormItem>
       <FormItem
         label="显示排序"

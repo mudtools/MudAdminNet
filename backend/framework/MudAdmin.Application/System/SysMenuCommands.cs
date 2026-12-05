@@ -115,7 +115,7 @@ public sealed class AddSysMenuCommandHandler(
         var entity = SysMenu.Create(body.MenuName, parentId, body.OrderNum ?? 0, body.MenuType, body.Path,
             body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
             body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark,
-            domain, body.BusinessAppId, body.Mobile);
+            domain, body.BusinessAppId, body.Mobile, body.I18nKey);
         if (body.MenuType == SystemConstants.TypeButton)
         {
             entity.InheritDomainBoundary(parent!);
@@ -213,7 +213,7 @@ public sealed class UpdateSysMenuCommandHandler(
         entity.UpdateDetails(body.MenuName, body.ParentId, body.OrderNum, body.MenuType, body.Path,
             body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
             body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark,
-            domain, body.BusinessAppId, body.Mobile, body.HasBusinessAppId);
+            domain, body.BusinessAppId, body.Mobile, body.HasBusinessAppId, body.I18nKey);
         if (entity.MenuType == SystemConstants.TypeButton)
         {
             if (parent is null)

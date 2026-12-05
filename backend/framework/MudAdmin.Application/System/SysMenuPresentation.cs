@@ -87,7 +87,7 @@ public static class SysMenuPresentation
                 Domain = menu.Domain,
                 BusinessAppId = menu.BusinessAppId,
                 Mobile = menu.Mobile,
-                Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.No,
+                Meta = BuildMeta(menu.MenuName, menu.I18nKey, menu.Icon, menu.IsCache == SystemConstants.No,
                     menu.Path, menu.ActiveMenu)
             };
 
@@ -113,7 +113,7 @@ public static class SysMenuPresentation
                         Domain = menu.Domain,
                         BusinessAppId = menu.BusinessAppId,
                         Mobile = menu.Mobile,
-                        Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.No,
+                        Meta = BuildMeta(menu.MenuName, menu.I18nKey, menu.Icon, menu.IsCache == SystemConstants.No,
                             menu.Path, menu.ActiveMenu)
                     }
                 ];
@@ -121,7 +121,7 @@ public static class SysMenuPresentation
             else if (menu.ParentId == SystemConstants.TopParentId && menu.IsInnerLink)
             {
                 // 一级内链：外层 path 固定 "/"，子路由指向替换后的内链地址
-                router.Meta = new RouterMetaVo { Title = menu.MenuName, Icon = menu.Icon };
+                router.Meta = new RouterMetaVo { Title = menu.MenuName, I18nKey = menu.I18nKey, Icon = menu.Icon };
                 router.Path = "/";
                 var routerPath = SysMenu.InnerLinkReplaceEach(menu.Path) ?? string.Empty;
                 router.Children =
@@ -135,7 +135,7 @@ public static class SysMenuPresentation
                         Domain = menu.Domain,
                         BusinessAppId = menu.BusinessAppId,
                         Mobile = menu.Mobile,
-                        Meta = new RouterMetaVo { Title = menu.MenuName, Icon = menu.Icon, Link = menu.Path }
+                        Meta = new RouterMetaVo { Title = menu.MenuName, I18nKey = menu.I18nKey, Icon = menu.Icon, Link = menu.Path }
                     }
                 ];
             }
@@ -199,10 +199,12 @@ public static class SysMenuPresentation
     }
 
     /// <summary>源 MetaVo 5 参构造语义：link 仅 http(s) 时输出，activeMenu 仅 "/" 开头时输出</summary>
-    private static RouterMetaVo BuildMeta(string? title, string? icon, bool noCache, string? link, string? activeMenu)
+    private static RouterMetaVo BuildMeta(string? title, string? i18nKey, string? icon, bool noCache, string? link,
+        string? activeMenu)
         => new()
         {
             Title = title,
+            I18nKey = i18nKey,
             Icon = icon,
             NoCache = noCache,
             Link = SysMenu.IsHttp(link) ? link : null,

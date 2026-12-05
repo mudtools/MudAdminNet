@@ -97,6 +97,7 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(23);
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(24);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(25);
+            a.Property(p => p.I18nKey).Name("i18n_key").IsNullable(true).StringLength(100).Position(26);
 
             a.Index("idx_sys_menu_parent_id", "parent_id");
             a.Index("idx_sys_menu_domain", "domain");
