@@ -1,5 +1,6 @@
 export { ActionButton } from './action-button';
 export { AppCard } from './app-card';
+export { DataTable } from './data-table';
 export * from './dept-tree-select';
 export {
   DescriptionsCard,

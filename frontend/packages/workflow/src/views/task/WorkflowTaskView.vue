@@ -5,15 +5,7 @@ import type {
   WorkflowTaskPanel,
 } from '../../core/index.js';
 
-import {
-  computed,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  useTemplateRef,
-  watch,
-} from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 
 import { Alert, Button, Empty, Input, Space } from 'antdv-next';
 
@@ -67,32 +59,6 @@ const defaultTitles: Record<WorkflowTaskPanel, string> = {
 
 const heading = computed(() => props.title || defaultTitles[props.panel]);
 
-const hostRef = useTemplateRef<HTMLDivElement>('hostRef');
-const hostHeight = ref('');
-
-/**
- * 分栏区域自适应高度：视口高度 - 本区块顶部偏移 - 底部留白。
- * 既填满剩余空间（下方无空白），又不会超出视口产生整页纵向滚动；
- * 窗口缩放、顶栏/标签栏高度变化时重新计算。
- */
-function syncHostHeight() {
-  const el = hostRef.value;
-  if (!el) {
-    return;
-  }
-  const top = el.getBoundingClientRect().top;
-  hostHeight.value = `${Math.max(160, window.innerHeight - top - 16)}px`;
-}
-
-onMounted(() => {
-  syncHostHeight();
-  window.addEventListener('resize', syncHostHeight);
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', syncHostHeight);
-});
-
 function search(): void {
   filters.value = { ...draftFilters };
 }
@@ -123,16 +89,12 @@ watch(
 </script>
 
 <template>
-  <div
-    ref="hostRef"
-    class="flex min-h-0 flex-col gap-3"
-    :style="hostHeight ? { height: hostHeight } : undefined"
-  >
+  <div class="flex min-h-0 flex-1 flex-col gap-3">
     <!-- 默认查询区（移动端/未注入外壳时使用）；PC 端可由应用传入 SearchForm 覆盖 -->
     <slot name="filters" :draft="draftFilters" :reset="reset" :search="search">
       <div class="flex flex-wrap items-end gap-2">
         <label
-          class="flex min-w-44 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+          class="text-muted-foreground flex min-w-44 flex-col gap-1 text-xs"
         >
           流程名称
           <Input
@@ -143,7 +105,7 @@ watch(
           />
         </label>
         <label
-          class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+          class="text-muted-foreground flex min-w-40 flex-col gap-1 text-xs"
         >
           当前节点
           <Input
@@ -154,7 +116,7 @@ watch(
           />
         </label>
         <label
-          class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+          class="text-muted-foreground flex min-w-40 flex-col gap-1 text-xs"
         >
           流程编码
           <Input
@@ -165,7 +127,7 @@ watch(
           />
         </label>
         <label
-          class="flex min-w-40 flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
+          class="text-muted-foreground flex min-w-40 flex-col gap-1 text-xs"
         >
           分类
           <Input
@@ -194,14 +156,14 @@ watch(
       class="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[320px_minmax(0,1fr)]"
     >
       <section
-        class="flex min-h-0 flex-col rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]"
+        class="border-border bg-card flex min-h-0 flex-col rounded-lg border"
       >
         <header
-          class="flex items-center justify-between border-b border-[var(--ant-color-border-secondary)] px-4 py-3"
+          class="border-border flex items-center justify-between border-b px-4 py-3"
         >
           <div>
             <h2 class="m-0 text-base font-semibold">{{ heading }}</h2>
-            <span class="text-xs text-[var(--ant-color-text-tertiary)]"
+            <span class="text-muted-foreground text-xs"
               >共 {{ list.total.value }} 条</span
             >
           </div>
@@ -237,7 +199,7 @@ watch(
       </section>
 
       <section
-        class="min-h-0 overflow-y-auto rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-4"
+        class="border-border bg-card min-h-0 overflow-y-auto rounded-lg border p-4"
       >
         <WorkflowDetailPanel
           :item="list.selectedItem.value"

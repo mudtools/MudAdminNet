@@ -7,6 +7,7 @@ defineOptions({ name: 'BizDocumentList' });
 <template>
   <DocumentBrowser
     description="上传、管理您创建的文档；草稿仅您与授权人可见。"
+    icon="icon-[lucide--file-text]"
     scope="mine"
     title="我的文档"
   />

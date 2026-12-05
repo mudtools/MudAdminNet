@@ -15,18 +15,8 @@ import {
   UndoOutlined,
 } from '@antdv-next/icons';
 import { formatFileSize } from '@mud/foundation/document';
-import { Page } from '@mud/ui/business';
-import {
-  Button,
-  Empty,
-  Input,
-  message,
-  Modal,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-} from 'antdv-next';
+import { DataTable, Page, SearchForm } from '@mud/ui/business';
+import { Alert, Button, message, Modal, Space, Tag, Tooltip } from 'antdv-next';
 import dayjs from 'dayjs';
 
 defineOptions({ name: 'BizDocumentRecycle' });
@@ -93,7 +83,14 @@ async function load() {
   }
 }
 
-function search() {
+function handleSearch(values: Record<string, any>) {
+  keyword.value = String(values.keyword ?? '').trim();
+  pageNum.value = 1;
+  void load();
+}
+
+function handleReset() {
+  keyword.value = '';
   pageNum.value = 1;
   void load();
 }
@@ -166,109 +163,114 @@ onMounted(async () => {
 <template>
   <Page
     description="已删除的文档会保留一段时间，可在此恢复或彻底删除。"
+    icon="icon-[lucide--trash-2]"
     title="我的回收站"
+    auto-content-height
+    content-class="flex min-h-0 flex-col gap-3"
   >
-    <div class="mb-3 flex flex-wrap items-center gap-2">
-      <Input
-        v-model:value="keyword"
-        allow-clear
-        class="w-60"
-        placeholder="搜索文档名称"
-        @press-enter="search"
-      />
-      <Button type="primary" @click="search">查询</Button>
-      <Button :loading="loading" @click="load">
-        <template #icon><ReloadOutlined /></template>
-        刷新
-      </Button>
-      <Button danger type="primary" @click="clearAll">
-        <template #icon><ClearOutlined /></template>
-        清空回收站
-      </Button>
-    </div>
+    <template #extra>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <Button :loading="loading" @click="load">
+          <template #icon><ReloadOutlined /></template>
+          刷新
+        </Button>
+        <Button danger type="primary" @click="clearAll">
+          <template #icon><ClearOutlined /></template>
+          清空回收站
+        </Button>
+      </div>
+    </template>
+
+    <SearchForm
+      class="shrink-0"
+      :fields="[]"
+      :keyword="{ placeholder: '搜索文档名称' }"
+      @reset="handleReset"
+      @submit="handleSearch"
+    />
+
+    <Alert class="shrink-0" :message="policyText" show-icon type="warning" />
 
     <div
-      class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-700"
+      class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg p-3"
     >
-      {{ policyText }}
-    </div>
-
-    <Table
-      :columns="columns"
-      :data-source="rows"
-      :loading="loading"
-      :pagination="{
-        current: pageNum,
-        pageSize,
-        showSizeChanger: true,
-        showTotal: (value: number) => `共 ${value} 个文档`,
-        total,
-      }"
-      :row-key="(record: DocumentRecycleItem) => record.id"
-      size="middle"
-      @change="
-        (pagination) =>
-          handlePageChange(pagination.current ?? 1, pagination.pageSize ?? 10)
-      "
-    >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'name'">
-          <div class="flex min-w-0 items-center gap-2">
-            <Tag>{{
-              (record as DocumentRecycleItem).fileSuffix?.toUpperCase() ||
-              'FILE'
-            }}</Tag>
-            <div class="min-w-0">
-              <div
-                class="truncate font-medium"
-                :title="(record as DocumentRecycleItem).name"
-              >
-                {{ (record as DocumentRecycleItem).name }}
-              </div>
-              <div class="text-xs text-gray-500">
-                {{ (record as DocumentRecycleItem).categoryName || '未分类' }}
+      <DataTable
+        :columns="columns"
+        :data-source="rows"
+        empty-text="回收站为空"
+        :loading="loading"
+        :pagination="{
+          current: pageNum,
+          pageSize,
+          showTotal: (value: number) => `共 ${value} 个文档`,
+          total,
+        }"
+        :row-key="(record: DocumentRecycleItem) => record.id"
+        :scroll="{ x: 'max-content' }"
+        @change="
+          (pagination) =>
+            handlePageChange(
+              pagination?.current ?? 1,
+              pagination?.pageSize ?? 10,
+            )
+        "
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'name'">
+            <div class="flex min-w-0 items-center gap-2">
+              <Tag>{{
+                (record as DocumentRecycleItem).fileSuffix?.toUpperCase() ||
+                'FILE'
+              }}</Tag>
+              <div class="min-w-0">
+                <div
+                  class="truncate font-medium"
+                  :title="(record as DocumentRecycleItem).name"
+                >
+                  {{ (record as DocumentRecycleItem).name }}
+                </div>
+                <div class="text-muted-foreground text-xs">
+                  {{ (record as DocumentRecycleItem).categoryName || '未分类' }}
+                </div>
               </div>
             </div>
-          </div>
+          </template>
+          <template v-else-if="column.key === 'fileSize'">
+            {{ formatFileSize((record as DocumentRecycleItem).fileSize) }}
+          </template>
+          <template v-else-if="column.key === 'deletedTime'">
+            {{
+              dayjs((record as DocumentRecycleItem).deletedTime).format(
+                'YYYY-MM-DD HH:mm',
+              )
+            }}
+          </template>
+          <template v-else-if="column.key === 'remaining'">
+            {{ remainingDays(record as DocumentRecycleItem) }}
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <Space :size="0">
+              <Tooltip title="恢复">
+                <Button
+                  type="link"
+                  @click="restore(record as DocumentRecycleItem)"
+                >
+                  <template #icon><UndoOutlined /></template>
+                </Button>
+              </Tooltip>
+              <Tooltip title="彻底删除">
+                <Button
+                  danger
+                  type="link"
+                  @click="purge(record as DocumentRecycleItem)"
+                >
+                  <template #icon><DeleteOutlined /></template>
+                </Button>
+              </Tooltip>
+            </Space>
+          </template>
         </template>
-        <template v-else-if="column.key === 'fileSize'">
-          {{ formatFileSize((record as DocumentRecycleItem).fileSize) }}
-        </template>
-        <template v-else-if="column.key === 'deletedTime'">
-          {{
-            dayjs((record as DocumentRecycleItem).deletedTime).format(
-              'YYYY-MM-DD HH:mm',
-            )
-          }}
-        </template>
-        <template v-else-if="column.key === 'remaining'">
-          {{ remainingDays(record as DocumentRecycleItem) }}
-        </template>
-        <template v-else-if="column.key === 'actions'">
-          <Space :size="0">
-            <Tooltip title="恢复">
-              <Button
-                type="link"
-                @click="restore(record as DocumentRecycleItem)"
-              >
-                <template #icon><UndoOutlined /></template>
-              </Button>
-            </Tooltip>
-            <Tooltip title="彻底删除">
-              <Button
-                danger
-                type="link"
-                @click="purge(record as DocumentRecycleItem)"
-              >
-                <template #icon><DeleteOutlined /></template>
-              </Button>
-            </Tooltip>
-          </Space>
-        </template>
-      </template>
-      <template #emptyText>
-        <Empty description="回收站为空" />
-      </template>
-    </Table>
+      </DataTable>
+    </div>
   </Page>
 </template>

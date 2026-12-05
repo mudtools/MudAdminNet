@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
       </Result>
 
       <template v-else-if="formVo">
-        <div class="mb-3 flex items-center gap-2 text-xs text-gray-500">
+        <div class="text-muted-foreground mb-3 flex items-center gap-2 text-xs">
           <Tag v-if="formVo.version">{{ formVo.version }}</Tag>
           <Tag>在线表单</Tag>
           <span v-if="definition?.categoryName">{{
@@ -348,9 +348,12 @@ onBeforeUnmount(() => {
         />
 
         <div class="mb-4">
-          <div class="mb-1 text-sm text-gray-500">
-            <span class="mr-1 text-red-500">*</span>流程标题
-            <span v-if="restoredFromDraft" class="ml-2 text-xs text-gray-400">
+          <div class="text-muted-foreground mb-1 text-sm">
+            <span class="text-destructive mr-1">*</span>流程标题
+            <span
+              v-if="restoredFromDraft"
+              class="text-muted-foreground ml-2 text-xs"
+            >
               已恢复本地草稿
             </span>
           </div>

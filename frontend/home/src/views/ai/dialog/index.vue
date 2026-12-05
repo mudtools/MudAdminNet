@@ -51,6 +51,8 @@ const platform: AiDialogPlatform = {
 
 <template>
   <Page
+    auto-content-height
+    content-class="flex min-h-0 flex-col"
     description="可查询制度、流程与知识库资料，也可以直接向智能体提问"
     icon="icon-[lucide--bot]"
     title="AI 对话"
