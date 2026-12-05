@@ -13,14 +13,18 @@ public sealed record GetAiKnowledgePageQuery(PageQuery Page, string? Name, strin
 public sealed record GetAiKnowledgeQuery(long Id) : IQuery<AiKnowledgeVo?>;
 public sealed record GetAiKnowledgeDocumentsQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiKnowledgeDocumentVo>>;
 
-/// 分段查看：按文档分页/关键词列出分段（排障场景，响应不含向量本体）。</summary>
+/// <summary>
+/// 分段查看：按文档分页/关键词列出分段，<paramref name="ChunkId"/> 非空时精确定位单条
+/// （引用回跳场景：只取该分段，不返回整篇）。排障场景，响应不含向量本体。
+/// </summary>
 public sealed record GetAiKnowledgeDocumentChunksQuery(long KnowledgeId, long DocumentId, PageQuery Page,
-    string? Keyword) : IQuery<PageResult<AiKnowledgeChunkVo>>;
+    string? Keyword, long? ChunkId = null) : IQuery<PageResult<AiKnowledgeChunkVo>>;
 public sealed record GetAiKnowledgeReferencesQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiAgentVersionReference>>;
 public sealed record GetPendingAiKnowledgeDocumentIdsQuery(int BatchSize) : IQuery<IReadOnlyList<long>>;
 public sealed record GetAiKnowledgeEmbeddingModelsQuery : IQuery<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>;
 public sealed record GetAiKnowledgeGrantsQuery(long KnowledgeId) : IQuery<ResourceGrantConfigVo>;
-public sealed record GetAiKnowledgeCatalogQuery(string? Keyword) : IQuery<IReadOnlyList<AiKnowledgeCatalogItemVo>>;
+public sealed record GetAiKnowledgeCatalogQuery(PageQuery Page, string? Keyword)
+    : IQuery<PageResult<AiKnowledgeCatalogItemVo>>;
 public sealed record GetAiKnowledgeCatalogDetailQuery(long Id) : IQuery<AiKnowledgeCatalogDetailVo?>;
-public sealed record GetAiKnowledgeCatalogDocumentsQuery(long KnowledgeId)
-    : IQuery<IReadOnlyList<AiKnowledgeCatalogDocumentVo>>;
+public sealed record GetAiKnowledgeCatalogDocumentsQuery(long KnowledgeId, PageQuery Page)
+    : IQuery<PageResult<AiKnowledgeCatalogDocumentVo>>;

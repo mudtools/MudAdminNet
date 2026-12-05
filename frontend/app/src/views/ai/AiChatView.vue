@@ -364,6 +364,8 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
       session.modelKey,
       bubbles,
       session.agentId,
+      session.scopeKind,
+      session.scopeId,
     );
     historyOpen.value = false;
     await scrollToBottom(true);

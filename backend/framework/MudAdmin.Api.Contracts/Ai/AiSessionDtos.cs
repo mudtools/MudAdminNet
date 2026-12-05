@@ -2,7 +2,11 @@ using System.Text.Json.Serialization;
 
 namespace MudAdmin.Api.Contracts.Ai;
 
-/// <summary>会话列表项（GET /ai/session/list；不返回消息正文，避免列表过大）</summary>
+/// <summary>
+/// 会话列表项（GET /ai/session/list；不返回消息正文，避免列表过大）。
+/// <paramref name="ScopeKind"/>/<paramref name="ScopeId"/> 标识会话检索作用域，
+/// 前端据此打标并在打开历史会话时恢复作用域（<c>knowledge</c> 时 ScopeId 为知识库 ID）。
+/// </summary>
 public sealed record AiSessionSummaryItem(
     string SessionId,
     string ModelKey,
@@ -10,7 +14,9 @@ public sealed record AiSessionSummaryItem(
     int TurnCount,
     DateTime LastMessageAt,
     long? AgentId = null,
-    long? AgentVersionId = null);
+    long? AgentVersionId = null,
+    string ScopeKind = AiChatScopeKinds.Agent,
+    long ScopeId = 0);
 
 /// <summary>单条历史消息（GET /ai/session/{id}/turns；<paramref name="Seq"/> 会话内递增）</summary>
 public sealed record AiSessionTurnItem(

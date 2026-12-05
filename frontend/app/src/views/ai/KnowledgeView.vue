@@ -40,6 +40,13 @@ const network = useNetwork();
 const events = useAppEventBus();
 const api = createAiKnowledgeApi(runtime.http);
 
+/**
+ * 移动端不在此页做分页交互：一次取满服务端上限，
+ * 超出部分由后续版本补「加载更多」（PC 端已支持服务端分页）。
+ */
+const CATALOG_PAGE_SIZE = 100;
+const DOCUMENT_PAGE_SIZE = 200;
+
 /** `network.online` 是普通 getter（非响应式），模板里要用事件把变化同步成 ref */
 const online = ref(network.online);
 
@@ -74,7 +81,8 @@ async function load() {
   loading.value = true;
   loadError.value = '';
   try {
-    items.value = await api.list();
+    const page = await api.list({ pageNum: 1, pageSize: CATALOG_PAGE_SIZE });
+    items.value = page.rows;
   } catch (caught) {
     items.value = [];
     loadError.value = errorMessage(caught, network.online);
@@ -109,10 +117,10 @@ async function open(item: AiKnowledgeCatalogItem) {
   try {
     const [nextDetail, nextDocuments] = await Promise.all([
       api.detail(item.id),
-      api.documents(item.id),
+      api.documents(item.id, { pageNum: 1, pageSize: DOCUMENT_PAGE_SIZE }),
     ]);
     detail.value = nextDetail;
-    documents.value = nextDocuments;
+    documents.value = nextDocuments.rows;
   } catch (caught) {
     detailError.value = errorMessage(caught, network.online);
   } finally {

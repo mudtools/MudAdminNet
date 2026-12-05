@@ -14,17 +14,23 @@ import {
 } from '@antdv-next/icons';
 import { Button, Select, Tag } from 'antdv-next';
 
-const props = defineProps<{
-  activeModelKey: string;
-  agentOptions: AiAgentOption[];
-  config?: AiRuntimeInfo;
-  degradedFrom: string;
-  messageCount: number;
-  modelOptions: { label: string; value: string }[];
-  selectedAgentId: AiChatId | null;
-  selectedModelKey?: string;
-  streaming: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    activeModelKey: string;
+    agentOptions: AiAgentOption[];
+    config?: AiRuntimeInfo;
+    degradedFrom: string;
+    messageCount: number;
+    modelOptions: { label: string; value: string }[];
+    /** 库内问答锁定作用域时展示当前库名，并隐藏智能体下拉 */
+    scopeName?: string;
+    selectedAgentId: AiChatId | null;
+    selectedModelKey?: string;
+    showAgentSelect?: boolean;
+    streaming: boolean;
+  }>(),
+  { scopeName: '', showAgentSelect: true },
+);
 
 const emit = defineEmits<{
   clear: [];
@@ -64,8 +70,9 @@ const agentSelectOptions = computed(() =>
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <span class="flex items-center gap-1.5 text-base font-medium">
           <RobotOutlined class="text-primary" />
-          AI 助手
+          {{ scopeName ? `向「${scopeName}」提问` : 'AI 助手' }}
         </span>
+        <Tag v-if="scopeName" color="blue">仅检索本库</Tag>
         <Tag
           v-if="selectedModel && !selectedModel.supportsTools"
           color="orange"
@@ -113,7 +120,7 @@ const agentSelectOptions = computed(() =>
           清空对话
         </Button>
         <Select
-          v-if="agentOptions.length > 0"
+          v-if="showAgentSelect && agentOptions.length > 0"
           :disabled="streaming"
           :options="agentSelectOptions"
           :value="selectedAgentId"

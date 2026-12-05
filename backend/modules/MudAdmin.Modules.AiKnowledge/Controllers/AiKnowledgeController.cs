@@ -40,7 +40,7 @@ public sealed class AiKnowledgeController(
             textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray()));
 
     [HttpPost("preview")]
-    [RequirePermission("ai:knowledge:read")]
+    [RequirePermission("ai:knowledge:query")]
     [OperLog("知识库召回测试", BusinessType.Query, Action = "召回测试", Target = "知识库")]
     public async Task<R<AiKnowledgePreviewVo>> Preview([FromBody] AiKnowledgePreviewBo body,
         CancellationToken ct)
@@ -163,8 +163,8 @@ public sealed class AiKnowledgeController(
     [RequirePermission("ai:knowledge:read")]
     [OperLog("查询知识分段", BusinessType.Query, Action = "查询", Target = "知识分段")]
     public async Task<R<PageResult<AiKnowledgeChunkVo>>> Chunks(long id, long documentId, [FromQuery] PageQuery page,
-        [FromQuery] string? keyword, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetAiKnowledgeDocumentChunksQuery(id, documentId, page, keyword), ct));
+        [FromQuery] string? keyword, [FromQuery] long? chunkId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeDocumentChunksQuery(id, documentId, page, keyword, chunkId), ct));
 
     [HttpGet("{id:long}/documents/{documentId:long}/content")]
     [ClientAccess("admin,biz", "pc,app")]

@@ -28,6 +28,12 @@ public static class AiChatErrorCodes
 
     /// <summary>知识检索或向量服务不可用（不等同于零命中）</summary>
     public const string RetrievalUnavailable = "retrieval_unavailable";
+
+    /// <summary>作用域冲突：<c>agentId</c> 与 <c>knowledgeBaseId</c> 不能同时提供</summary>
+    public const string ScopeConflict = "scope_conflict";
+
+    /// <summary>知识库作用域不可用（不存在或当前用户无读取权限；与「没有命中」区分）</summary>
+    public const string ScopeUnavailable = "scope_unavailable";
 }
 
 /// <summary>
@@ -115,12 +121,15 @@ public static class AiAttachmentJson
 /// <paramref name="SessionId"/> 为空表示新会话，由服务端生成并回传；
 /// <paramref name="ModelKey"/> 为空表示使用 Agent 发布快照中的模型。
 /// <paramref name="AgentId"/> 为空表示使用内置系统助手；会话按 Agent 与发布版本隔离。
+/// <paramref name="KnowledgeBaseId"/> 非空表示「知识库作用域会话」：检索范围恒为该单库，
+/// 与 <paramref name="AgentId"/> 互斥（同时提供按作用域冲突拒绝）。
 /// </summary>
 public sealed record AiChatRequest(
     string? SessionId,
     IReadOnlyList<AiChatMessage> Messages,
     string? ModelKey = null,
-    long? AgentId = null);
+    long? AgentId = null,
+    long? KnowledgeBaseId = null);
 
 /// <summary>回答引用的知识片段；历史重放时仍需按当前用户权限过滤</summary>
 public sealed record AiChatCitation(
@@ -312,6 +321,8 @@ public interface IAiChatClient
 /// 流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。
 /// 每个帧都带 <paramref name="ModelKey"/>，首个帧即可让前端显示"当前模型"；
 /// <paramref name="DegradedFrom"/> 非空表示本轮流式在首字节前降级（前端提示一次即可）。
+/// <paramref name="ScopeKind"/>/<paramref name="ScopeId"/> 标识本轮检索作用域（agent / knowledge），
+/// 前端据此在历史会话中恢复作用域。
 /// </summary>
 public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("sessionId")] string SessionId,
@@ -323,7 +334,9 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("phaseText")] string? PhaseText = null,
     [property: JsonPropertyName("citations")] IReadOnlyList<AiChatCitation>? Citations = null,
     [property: JsonPropertyName("agentId")] long? AgentId = null,
-    [property: JsonPropertyName("agentVersionId")] long? AgentVersionId = null);
+    [property: JsonPropertyName("agentVersionId")] long? AgentVersionId = null,
+    [property: JsonPropertyName("scopeKind")] string? ScopeKind = null,
+    [property: JsonPropertyName("scopeId")] long? ScopeId = null);
 
 /// <summary>
 /// 流式聊天端口（docs/需求说明-01-系统基础设施.md：SSE/AI 流式响应用 IAsyncEnumerable）：

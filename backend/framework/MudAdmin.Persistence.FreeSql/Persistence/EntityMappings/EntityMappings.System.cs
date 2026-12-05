@@ -376,6 +376,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
+            a.Property(p => p.ScopeKind).Name("scope_kind").IsNullable(true).StringLength(16).Position(21);
+            a.Property(p => p.ScopeId).Name("scope_id").IsNullable(true).Position(22);
 
             // 会话标识按用户唯一：同一 sessionId 不能被两个用户持有
             a.Index("uk_sys_ai_chat_session_user_session", "user_id,session_id", true);
@@ -383,6 +385,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_ai_chat_session_user_time", "user_id,last_message_at");
             // 保留期清理：按最后消息时间扫描
             a.Index("idx_sys_ai_chat_session_last_message_at", "last_message_at");
+            // 作用域：侧栏打标与按作用域统计（会话标识已是全局唯一键，作用域不参与唯一性）
+            a.Index("idx_sys_ai_chat_session_user_scope", "user_id,scope_kind,scope_id,last_message_at");
         });
 
         // ── AI 会话轮次（user/assistant 各一行；物理删除，无 del_flag）──

@@ -24,6 +24,8 @@ public sealed record AiChatSessionContext(
 /// <summary>
 /// 一轮对话的写入参数（用户 + 助手两行在产出后一次性写入；<paramref name="AssistantContent"/>
 /// 为空时调用方不应调用写入）。<paramref name="AttachmentsJson"/> 只存元数据，绝不存字节。
+/// <paramref name="ScopeKind"/>/<paramref name="ScopeId"/> 为本轮检索作用域，
+/// 新建会话时写入；续聊时由存储层与既有值比对（不一致即重置上下文）。
 /// </summary>
 public sealed record AiChatTurnWrite(
     long UserId,
@@ -39,7 +41,9 @@ public sealed record AiChatTurnWrite(
     DateTime NowUtc,
     long? AgentId = null,
     long? AgentVersionId = null,
-    string? CitationsJson = null);
+    string? CitationsJson = null,
+    string ScopeKind = AiChatScopeKinds.Agent,
+    long ScopeId = 0);
 
 /// <summary>
 /// AI 会话存储端口（服务端历史唯一真相；实现见 Persistence.FreeSql）：
@@ -58,11 +62,11 @@ public interface IAiChatSessionStore
     /// </summary>
     Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
         long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
-        CancellationToken ct = default);
+        string scopeKind, long scopeId, CancellationToken ct = default);
 
-    /// <summary>重置上下文代际并绑定新模型/智能体版本；旧代际轮次保留但不再进入上下文与历史重放。</summary>
+    /// <summary>重置上下文代际并绑定新模型/智能体版本/作用域；旧代际轮次保留但不再进入上下文与历史重放。</summary>
     Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
-        long? agentVersionId, DateTime nowUtc, CancellationToken ct = default);
+        long? agentVersionId, string scopeKind, long scopeId, DateTime nowUtc, CancellationToken ct = default);
 
     /// <summary>追加一轮（会话不存在则创建；seq 取当前最大值 +1/+2）</summary>
     Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default);

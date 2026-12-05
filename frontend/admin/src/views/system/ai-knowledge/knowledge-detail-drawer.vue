@@ -28,6 +28,8 @@ import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
 import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { downloadFileFromBlob } from '@/utils/download';
+import { useAdminAiPlatform } from '@/views/ai/assistant/platform';
+import { AiDialog } from '@mud/ai/views';
 import { formatDateTime } from '@mud/foundation';
 import {
   Alert,
@@ -41,6 +43,8 @@ import {
   Spin,
   Switch,
   Table,
+  TabPane,
+  Tabs,
   Tag,
   Tooltip,
   Upload,
@@ -82,6 +86,10 @@ const canUpload = computed(
 );
 const canRead = computed(
   () => hasAccessByCodes(['ai:knowledge:read']) && props.knowledge.canRead,
+);
+/** 问答自验：需要对话权限且知识库处于启用状态（停用后运行期不可召回） */
+const canChat = computed(
+  () => hasAccessByCodes(['ai:chat:use']) && props.knowledge.status === '0',
 );
 const canListReferences = computed(
   () =>
@@ -176,6 +184,35 @@ const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
 /** 分段查看抽屉 */
 const chunksOpen = ref(false);
 const chunksDocument = ref<AiKnowledgeDocument | null>(null);
+/** 自验页签：仅有对话权限时默认落到「问答自验」 */
+const verifyTab = ref('preview');
+const aiPlatform = useAdminAiPlatform();
+
+/** 引用点击：在本抽屉内打开该文档的分段，避免自验时再跳页面 */
+const panelPlatform = computed(() => ({
+  ...aiPlatform,
+  openCitationSource: (citation: { documentId: number | string }) => {
+    const target = documents.value.find(
+      (item) => String(item.id) === String(citation.documentId),
+    );
+    if (target) {
+      openChunks(target);
+    }
+  },
+}));
+
+const chatGate = computed(() => {
+  if (!canChat.value) {
+    return '当前账号没有「AI 对话」权限（ai:chat:use），或知识库已停用';
+  }
+  if (!props.knowledge.canRead) {
+    return '当前知识库未授予原文读取权限，无法自验问答';
+  }
+  if (props.knowledge.readyDocumentCount === 0) {
+    return '暂无已就绪文档，请等待索引完成后再自验';
+  }
+  return '';
+});
 
 function openChunks(document: AiKnowledgeDocument) {
   chunksDocument.value = document;
@@ -467,6 +504,8 @@ watch(
       grantsError.value = '';
       return;
     }
+    // 无原文读取权限时「召回测试」不可用，直接落到「问答自验」
+    verifyTab.value = canRead.value ? 'preview' : 'chat';
     await load();
     restartPolling();
   },
@@ -486,6 +525,7 @@ onBeforeUnmount(() => {
     :open="open"
     :title="`知识库 · ${knowledge.name}`"
     :size="960"
+    destroy-on-close
     @close="emit('update:open', false)"
   >
     <Alert
@@ -689,92 +729,117 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <template v-if="canRead">
-      <div class="mt-6 text-base font-medium">召回测试</div>
-      <div class="mt-3 space-y-2">
-        <Input.TextArea
-          v-model:value="previewQuery"
-          :rows="2"
-          :maxlength="500"
-          placeholder="输入一个真实问题，查看当前知识库能召回哪些片段"
-        />
-        <div class="flex items-center gap-3">
-          <Button :loading="previewLoading" type="primary" @click="runPreview">
-            测试召回
-          </Button>
-          <span class="text-muted-foreground flex items-center gap-1 text-xs">
-            <Switch v-model:checked="previewIncludeTrace" size="small" />
-            显示召回过程
-          </span>
-          <span v-if="previewElapsed > 0" class="text-muted-foreground text-xs">
-            耗时 {{ previewElapsed }} ms
-          </span>
-        </div>
-        <div v-if="previewTrace" class="bg-muted/30 mt-2 rounded-lg px-3 py-2">
-          <div class="text-muted-foreground mb-1 text-xs">召回通道</div>
-          <div class="flex flex-wrap gap-2">
-            <Tooltip
-              v-for="channel in previewTrace.channels"
-              :key="channel.channel"
-              :title="channel.fallbackReason ?? ''"
+    <Tabs v-if="canRead || canChat" v-model:active-key="verifyTab" class="mt-6">
+      <TabPane v-if="canRead" key="preview" tab="召回测试">
+        <div class="space-y-2">
+          <Input.TextArea
+            v-model:value="previewQuery"
+            :rows="2"
+            :maxlength="500"
+            placeholder="输入一个真实问题，查看当前知识库能召回哪些片段"
+          />
+          <div class="flex items-center gap-3">
+            <Button
+              :loading="previewLoading"
+              type="primary"
+              @click="runPreview"
             >
-              <Tag :color="channel.fallbackReason ? 'orange' : 'blue'">
-                {{ channel.channel }} · {{ channel.hitCount }}
-              </Tag>
-            </Tooltip>
-          </div>
-          <div class="text-muted-foreground mt-3 mb-1 text-xs">后处理阶段</div>
-          <div class="flex flex-wrap gap-2">
-            <Tooltip
-              v-for="stage in previewTrace.stages"
-              :key="stage.stage"
-              :title="stage.note ?? ''"
+              测试召回
+            </Button>
+            <span class="text-muted-foreground flex items-center gap-1 text-xs">
+              <Switch v-model:checked="previewIncludeTrace" size="small" />
+              显示召回过程
+            </span>
+            <span
+              v-if="previewElapsed > 0"
+              class="text-muted-foreground text-xs"
             >
-              <Tag :color="stage.note ? 'orange' : 'default'">
-                {{ stage.stage }} {{ stage.before }} → {{ stage.after }}
-              </Tag>
-            </Tooltip>
+              耗时 {{ previewElapsed }} ms
+            </span>
           </div>
-        </div>
-        <div v-if="previewItems.length > 0" class="mt-2 space-y-2">
           <div
-            v-for="item in previewItems"
-            :key="item.chunkId"
-            class="bg-muted/40 rounded-lg px-3 py-2"
+            v-if="previewTrace"
+            class="bg-muted/30 mt-2 rounded-lg px-3 py-2"
           >
-            <div class="flex items-center justify-between gap-2">
-              <span class="truncate text-sm font-medium">{{
-                item.fileName
-              }}</span>
-              <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
+            <div class="text-muted-foreground mb-1 text-xs">召回通道</div>
+            <div class="flex flex-wrap gap-2">
+              <Tooltip
+                v-for="channel in previewTrace.channels"
+                :key="channel.channel"
+                :title="channel.fallbackReason ?? ''"
+              >
+                <Tag :color="channel.fallbackReason ? 'orange' : 'blue'">
+                  {{ channel.channel }} · {{ channel.hitCount }}
+                </Tag>
+              </Tooltip>
             </div>
-            <div
-              class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
-            >
-              {{ item.snippet }}
+            <div class="text-muted-foreground mt-3 mb-1 text-xs">
+              后处理阶段
             </div>
-            <div
-              v-if="
-                item.heading ||
-                item.endPosition > item.startPosition ||
-                item.page
-              "
-              class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
-            >
-              <span v-if="item.heading">章节：{{ item.heading }}</span>
-              <span v-if="item.endPosition > item.startPosition">
-                位置：{{ item.startPosition }}–{{ item.endPosition }}
-              </span>
-              <span v-if="item.page">第 {{ item.page }} 页</span>
+            <div class="flex flex-wrap gap-2">
+              <Tooltip
+                v-for="stage in previewTrace.stages"
+                :key="stage.stage"
+                :title="stage.note ?? ''"
+              >
+                <Tag :color="stage.note ? 'orange' : 'default'">
+                  {{ stage.stage }} {{ stage.before }} → {{ stage.after }}
+                </Tag>
+              </Tooltip>
             </div>
           </div>
+          <div v-if="previewItems.length > 0" class="mt-2 space-y-2">
+            <div
+              v-for="item in previewItems"
+              :key="item.chunkId"
+              class="bg-muted/40 rounded-lg px-3 py-2"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate text-sm font-medium">
+                  {{ item.fileName }}
+                </span>
+                <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
+              </div>
+              <div
+                class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
+              >
+                {{ item.snippet }}
+              </div>
+              <div
+                v-if="
+                  item.heading ||
+                  item.endPosition > item.startPosition ||
+                  item.page
+                "
+                class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
+              >
+                <span v-if="item.heading">章节：{{ item.heading }}</span>
+                <span v-if="item.endPosition > item.startPosition">
+                  位置：{{ item.startPosition }}–{{ item.endPosition }}
+                </span>
+                <span v-if="item.page">第 {{ item.page }} 页</span>
+              </div>
+            </div>
+          </div>
+          <Empty
+            v-else-if="previewElapsed > 0 && !previewLoading"
+            description="没有召回结果，请尝试换一个问题或检查文档索引状态"
+          />
         </div>
-        <Empty
-          v-else-if="previewElapsed > 0 && !previewLoading"
-          description="没有召回结果，请尝试换一个问题或检查文档索引状态"
-        />
-      </div>
-    </template>
+      </TabPane>
+      <TabPane v-if="canChat" key="chat" tab="问答自验">
+        <Alert v-if="chatGate" :message="chatGate" show-icon type="warning" />
+        <div v-else class="h-[560px] min-h-0">
+          <AiDialog
+            embedded
+            :knowledge-base-id="knowledge.id"
+            :platform="panelPlatform"
+            :scope-name="knowledge.name"
+            :show-session-sidebar="false"
+          />
+        </div>
+      </TabPane>
+    </Tabs>
 
     <template v-if="canSetPermission">
       <div class="mt-6 mb-3 text-base font-medium">授权摘要（只读）</div>

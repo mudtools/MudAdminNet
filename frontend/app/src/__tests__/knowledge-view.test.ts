@@ -168,11 +168,14 @@ beforeEach(() => {
   httpGet.mockReset();
   httpGet.mockResolvedValue(new Blob(['x']));
   knowledgeApi.list.mockReset();
-  knowledgeApi.list.mockResolvedValue([createItem()]);
+  knowledgeApi.list.mockResolvedValue({ rows: [createItem()], total: 1 });
   knowledgeApi.detail.mockReset();
   knowledgeApi.detail.mockResolvedValue(createDetail());
   knowledgeApi.documents.mockReset();
-  knowledgeApi.documents.mockResolvedValue([createDocument()]);
+  knowledgeApi.documents.mockResolvedValue({
+    rows: [createDocument()],
+    total: 1,
+  });
   if (!URL.createObjectURL) {
     URL.createObjectURL = vi.fn(() => 'blob:mock');
     URL.revokeObjectURL = vi.fn();
@@ -228,14 +231,17 @@ describe('移动端 AI 知识库', () => {
   });
 
   it('首屏加载中展示骨架，成功后渲染知识库目录', async () => {
-    const pending = deferred<AiKnowledgeCatalogItem[]>();
+    const pending = deferred<{
+      rows: AiKnowledgeCatalogItem[];
+      total: number;
+    }>();
     knowledgeApi.list.mockReturnValue(pending.promise);
 
     const { root } = await mountKnowledge();
     await flush();
     expect(root.querySelector('.mud-skeleton-group')).not.toBeNull();
 
-    pending.resolve([createItem()]);
+    pending.resolve({ rows: [createItem()], total: 1 });
     await flush();
 
     expect(root.querySelector('.mud-skeleton-group')).toBeNull();
@@ -249,7 +255,7 @@ describe('移动端 AI 知识库', () => {
   });
 
   it('目录为空时展示空态', async () => {
-    knowledgeApi.list.mockResolvedValue([]);
+    knowledgeApi.list.mockResolvedValue({ rows: [], total: 0 });
     const { root } = await mountKnowledge();
     await flush();
 

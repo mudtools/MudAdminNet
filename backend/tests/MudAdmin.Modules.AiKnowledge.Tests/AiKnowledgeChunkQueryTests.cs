@@ -186,11 +186,34 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
         Assert.Equal(3, page.Total);
     }
 
+    [Fact]
+    public async Task 按分段主键定位应只返回该分段()
+    {
+        await SeedAsync("第一章\n引言正文内容。\n1.1 背景\n背景正文内容。", parentChild: false);
+
+        var page = await HandleAsync(Query(chunkId: 1001));
+
+        var row = Assert.Single(page.Rows);
+        Assert.Equal(2, row.ChunkNo);
+        Assert.Equal(1, page.Total);
+    }
+
+    [Fact]
+    public async Task 分段主键不属于本文档时应返回空()
+    {
+        await SeedAsync("第一章\n引言正文内容。", parentChild: false);
+
+        var page = await HandleAsync(Query(chunkId: 999_999));
+
+        Assert.Empty(page.Rows);
+        Assert.Equal(0, page.Total);
+    }
+
     private static GetAiKnowledgeDocumentChunksQuery Query(string? keyword = null, int? pageSize = null,
-        string? orderByColumn = null, string? isAsc = null)
+        string? orderByColumn = null, string? isAsc = null, long? chunkId = null)
         => new(KnowledgeId, DocumentId,
             new PageQuery { PageNum = 1, PageSize = pageSize, OrderByColumn = orderByColumn, IsAsc = isAsc },
-            keyword);
+            keyword, chunkId);
 
     private async Task<MudAdmin.SharedKernel.Domain.PageResult<AiKnowledgeChunkVo>> HandleAsync(
         GetAiKnowledgeDocumentChunksQuery query, long userId = OwnerId)

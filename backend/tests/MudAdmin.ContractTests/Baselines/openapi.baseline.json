@@ -635,6 +635,10 @@
     },
     "GET /ai/knowledge/catalog": {
       "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
         "query:keyword"
       ],
       "requestBodies": [],
@@ -653,7 +657,27 @@
     },
     "GET /ai/knowledge/catalog/{id}/documents": {
       "parameters": [
-        "path:id"
+        "path:id",
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/catalog/{id}/documents/{documentId}/chunks": {
+      "parameters": [
+        "path:documentId",
+        "path:id",
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:chunkId",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -715,6 +739,7 @@
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
+        "query:chunkId",
         "query:keyword"
       ],
       "requestBodies": [],
@@ -6103,7 +6128,8 @@
       "sessionId": "string?",
       "messages": "array<$ref:AiChatMessage>",
       "modelKey": "string?",
-      "agentId": "any"
+      "agentId": "any",
+      "knowledgeBaseId": "any"
     },
     "AiKnowledgeBo": {
       "name": "string",
@@ -6329,7 +6355,9 @@
       "turnCount": "union(integer|string)",
       "lastMessageAt": "any",
       "agentId": "any",
-      "agentVersionId": "any"
+      "agentVersionId": "any",
+      "scopeKind": "string",
+      "scopeId": "any"
     },
     "AiSessionTurnItem": {
       "seq": "union(integer|string)",
@@ -7811,6 +7839,14 @@
       "fileId": "string?",
       "flowCopyList": "array<$ref:FlowCopyUserBo>?"
     },
+    "PageResultOfAiKnowledgeCatalogDocumentVo": {
+      "total": "any",
+      "rows": "array<$ref:AiKnowledgeCatalogDocumentVo>?"
+    },
+    "PageResultOfAiKnowledgeCatalogItemVo": {
+      "total": "any",
+      "rows": "array<$ref:AiKnowledgeCatalogItemVo>?"
+    },
     "PageResultOfAiKnowledgeChunkVo": {
       "total": "any",
       "rows": "array<$ref:AiKnowledgeChunkVo>?"
@@ -8352,18 +8388,6 @@
       "data": "array<$ref:AiAgentVersionReference>?",
       "errorCode": "string?"
     },
-    "ROfIReadOnlyListOfAiKnowledgeCatalogDocumentVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "array<$ref:AiKnowledgeCatalogDocumentVo>?",
-      "errorCode": "string?"
-    },
-    "ROfIReadOnlyListOfAiKnowledgeCatalogItemVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "array<$ref:AiKnowledgeCatalogItemVo>?",
-      "errorCode": "string?"
-    },
     "ROfIReadOnlyListOfAiKnowledgeDocumentVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8680,6 +8704,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "any",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiKnowledgeCatalogDocumentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiKnowledgeCatalogDocumentVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiKnowledgeCatalogItemVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiKnowledgeCatalogItemVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiKnowledgeChunkVo": {

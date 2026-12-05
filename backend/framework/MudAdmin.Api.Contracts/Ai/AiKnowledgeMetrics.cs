@@ -77,6 +77,10 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> QueryCondensedCount =
         Meter.CreateCounter<long>("query.condense.count", "{time}", "多轮查询改写成功次数");
 
+    /// <summary>知识库作用域引用越界丢弃条数（越界引用永不进入响应体）</summary>
+    public static readonly Counter<long> ScopeViolationCount =
+        Meter.CreateCounter<long>("retrieval.scope.violation.count", "{citation}", "知识库作用域引用越界丢弃条数");
+
     /// <summary>多轮查询改写降级/跳过次数</summary>
     public static readonly Counter<long> QueryCondenseFallbackCount =
         Meter.CreateCounter<long>("query.condense.fallback.count", "{time}", "多轮查询改写降级/跳过次数");

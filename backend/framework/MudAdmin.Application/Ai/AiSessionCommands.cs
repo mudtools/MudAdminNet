@@ -15,12 +15,14 @@ namespace MudAdmin.Application.Ai;
 /// </summary>
 public sealed record AppendAiChatTurnCommand(AiChatTurnWrite Turn) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>模型、智能体、发布版本或活跃窗口变化后，递增上下文代际以隔离旧轮次。</summary>
+/// <summary>模型、智能体、发布版本、检索作用域或活跃窗口变化后，递增上下文代际以隔离旧轮次。</summary>
 public sealed record ResetAiChatContextCommand(
     string SessionId,
     string ModelKey,
     long? AgentId,
     long? AgentVersionId,
+    string ScopeKind,
+    long ScopeId,
     DateTime NowUtc) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>重置当前用户的上下文；会话不存在时幂等成功。</summary>
@@ -33,7 +35,7 @@ public sealed class ResetAiChatContextCommandHandler(
         var sessionId = RollbackAiSessionTurnCommandHandler.Normalize(command.SessionId);
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法重置会话");
         await sessionStore.ResetContextAsync(userId, sessionId, command.ModelKey, command.AgentId,
-            command.AgentVersionId, command.NowUtc, cancellationToken);
+            command.AgentVersionId, command.ScopeKind, command.ScopeId, command.NowUtc, cancellationToken);
         return true;
     }
 }

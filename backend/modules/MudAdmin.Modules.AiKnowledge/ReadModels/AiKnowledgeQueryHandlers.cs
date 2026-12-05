@@ -206,9 +206,10 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
         var page = PageRequest.Of(query.Page);
         var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
         var pageNum = Math.Max(1, page.PageNum);
-        var keyword = query.Keyword?.Trim();
+        var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
         var select = fsql.Select<AiKnowledgeChunk>()
             .Where(a => a.KnowledgeId == query.KnowledgeId && a.DocumentId == query.DocumentId)
+            .WhereIf(query.ChunkId is > 0, a => a.Id == query.ChunkId)
             .WhereIf(!string.IsNullOrEmpty(keyword), a => a.Content.Contains(keyword!));
         var total = await select.CountAsync(cancellationToken);
         foreach (var order in OrderByMapper.Map<AiKnowledgeChunk>(page))
@@ -244,24 +245,34 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
 
 /// <summary>
 /// 目录/详情共用的智能体摘要：只取已发布引用（草稿与归档不进业务端），
-/// 同一智能体多版本去重后按名称稳定排序。
+/// 先按当前客户端域裁剪（不可见端的智能体不得出现在业务入口），
+/// 同一智能体多版本去重后按名称 + 智能体 ID 稳定排序。
 /// </summary>
-internal static class AiKnowledgeCatalogAgentDirectory
+public sealed class AiKnowledgeCatalogAgentDirectory(
+    IAiAgentKnowledgeStore knowledgeStore,
+    IAiAgentRuntimeReader agentRuntimeReader,
+    ICurrentClientDomain clientDomain)
 {
-    internal static async Task<IReadOnlyDictionary<long, IReadOnlyList<AiKnowledgeCatalogAgentVo>>> ResolveAsync(
-        IAiAgentKnowledgeStore knowledgeStore, IReadOnlyCollection<long> knowledgeIds,
-        CancellationToken cancellationToken)
+    internal async Task<IReadOnlyDictionary<long, IReadOnlyList<AiKnowledgeCatalogAgentVo>>> ResolveAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken cancellationToken)
     {
         if (knowledgeIds.Count == 0)
         {
             return new Dictionary<long, IReadOnlyList<AiKnowledgeCatalogAgentVo>>();
         }
+
+        var domain = await clientDomain.GetDomainAsync(cancellationToken);
+        var visibleAgentIds = (await agentRuntimeReader.ListPublishedAsync(domain, cancellationToken))
+            .Select(agent => agent.AgentId)
+            .ToHashSet();
         var summaries = await knowledgeStore.GetReferenceSummariesAsync(knowledgeIds, cancellationToken);
         return summaries.ToDictionary(pair => pair.Key,
             pair => (IReadOnlyList<AiKnowledgeCatalogAgentVo>)pair.Value.PublishedReferences
+                .Where(reference => visibleAgentIds.Contains(reference.AgentId))
                 .GroupBy(reference => reference.AgentId)
                 .Select(group => group.OrderByDescending(reference => reference.VersionNo).First())
                 .OrderBy(reference => reference.AgentName, StringComparer.Ordinal)
+                .ThenBy(reference => reference.AgentId)
                 .Select(reference => new AiKnowledgeCatalogAgentVo(reference.AgentId, reference.AgentKey,
                     reference.AgentName))
                 .ToArray());
@@ -270,33 +281,45 @@ internal static class AiKnowledgeCatalogAgentDirectory
 
 public sealed class GetAiKnowledgeCatalogQueryHandler(
     IFreeSql fsql,
-    IAiAgentKnowledgeStore knowledgeStore,
-    IAiKnowledgeAccessGuard accessGuard)
-    : IQueryHandler<GetAiKnowledgeCatalogQuery, IReadOnlyList<AiKnowledgeCatalogItemVo>>
+    IAiKnowledgeAccessGuard accessGuard,
+    AiKnowledgeCatalogAgentDirectory agentDirectory)
+    : IQueryHandler<GetAiKnowledgeCatalogQuery, PageResult<AiKnowledgeCatalogItemVo>>
 {
-    public async ValueTask<IReadOnlyList<AiKnowledgeCatalogItemVo>> Handle(GetAiKnowledgeCatalogQuery query,
+    /// <summary>目录默认页大小：首屏只加载一屏，避免库规模增长后响应体线性膨胀</summary>
+    private const int DefaultPageSize = 20;
+
+    /// <summary>目录页大小上限</summary>
+    private const int MaxPageSize = 100;
+
+    public async ValueTask<PageResult<AiKnowledgeCatalogItemVo>> Handle(GetAiKnowledgeCatalogQuery query,
         CancellationToken cancellationToken)
     {
         var select = (await accessGuard.ApplyVisibilityAsync(AiKnowledgeResourceAccess.QueryBit, cancellationToken))
             .Where(a => a.Status == AiKnowledgeStatus.Enabled);
-        if (!string.IsNullOrWhiteSpace(query.Keyword))
+        var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
+        if (keyword is not null)
         {
-            var keyword = query.Keyword.Trim();
             select = select.Where(a => a.Name.Contains(keyword)
                                        || (a.Description != null && a.Description.Contains(keyword)));
         }
+
+        var page = PageRequest.Of(query.Page);
+        var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
+        var pageNum = Math.Max(1, page.PageNum);
+        var total = await select.CountAsync(cancellationToken);
         var rows = await select.OrderByDescending(a => a.UpdateTime).OrderBy(a => a.Id)
-            .ToListAsync(cancellationToken);
+            .Page(pageNum, pageSize).ToListAsync(cancellationToken);
         if (rows.Count == 0)
         {
-            return [];
+            return PageResult.Build<AiKnowledgeCatalogItemVo>([], total);
         }
+
         var ids = rows.Select(a => a.Id).ToArray();
         var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => ids.Contains(a.KnowledgeId))
             .ToListAsync(a => new { a.KnowledgeId, a.Status }, cancellationToken);
         var capabilities = await accessGuard.GetCapabilitiesAsync(ids, cancellationToken);
-        var agents = await AiKnowledgeCatalogAgentDirectory.ResolveAsync(knowledgeStore, ids, cancellationToken);
-        return rows.Select(row =>
+        var agents = await agentDirectory.ResolveAsync(ids, cancellationToken);
+        var items = rows.Select(row =>
         {
             var own = documents.Where(item => item.KnowledgeId == row.Id).ToArray();
             return new AiKnowledgeCatalogItemVo(row.Id, row.Name, row.Description, own.Length,
@@ -305,14 +328,15 @@ public sealed class GetAiKnowledgeCatalogQueryHandler(
                 row.UpdateTime,
                 agents.GetValueOrDefault(row.Id) ?? []);
         }).ToArray();
+        return PageResult.Build(items, total);
     }
 }
 
 public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
     IFreeSql fsql,
     IAiKnowledgeRepository repository,
-    IAiAgentKnowledgeStore knowledgeStore,
-    IAiKnowledgeAccessGuard accessGuard)
+    IAiKnowledgeAccessGuard accessGuard,
+    AiKnowledgeCatalogAgentDirectory agentDirectory)
     : IQueryHandler<GetAiKnowledgeCatalogDetailQuery, AiKnowledgeCatalogDetailVo?>
 {
     public async ValueTask<AiKnowledgeCatalogDetailVo?> Handle(GetAiKnowledgeCatalogDetailQuery query,
@@ -328,8 +352,7 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
         var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == entity.Id)
             .ToListAsync(a => new { a.Status, a.VectorSyncStatus }, cancellationToken);
         var capabilities = await accessGuard.GetCapabilitiesAsync([entity.Id], cancellationToken);
-        var agents = await AiKnowledgeCatalogAgentDirectory.ResolveAsync(knowledgeStore, [entity.Id],
-            cancellationToken);
+        var agents = await agentDirectory.ResolveAsync([entity.Id], cancellationToken);
         return new AiKnowledgeCatalogDetailVo(entity.Id, entity.Name, entity.Description, documents.Count,
             documents.Count(a => a.Status == AiKnowledgeDocumentStatus.Ready),
             documents.Count(a => a.Status == AiKnowledgeDocumentStatus.Failed
@@ -347,22 +370,34 @@ public sealed class GetAiKnowledgeCatalogDocumentsQueryHandler(
     IFreeSql fsql,
     IAiKnowledgeRepository repository,
     IAiKnowledgeAccessGuard accessGuard)
-    : IQueryHandler<GetAiKnowledgeCatalogDocumentsQuery, IReadOnlyList<AiKnowledgeCatalogDocumentVo>>
+    : IQueryHandler<GetAiKnowledgeCatalogDocumentsQuery, PageResult<AiKnowledgeCatalogDocumentVo>>
 {
-    public async ValueTask<IReadOnlyList<AiKnowledgeCatalogDocumentVo>> Handle(
+    /// <summary>文档默认页大小</summary>
+    private const int DefaultPageSize = 50;
+
+    /// <summary>文档页大小上限</summary>
+    private const int MaxPageSize = 200;
+
+    public async ValueTask<PageResult<AiKnowledgeCatalogDocumentVo>> Handle(
         GetAiKnowledgeCatalogDocumentsQuery query, CancellationToken cancellationToken)
     {
         if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is not { Status: AiKnowledgeStatus.Enabled }
             || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
                 cancellationToken))
         {
-            return [];
+            return PageResult.Build<AiKnowledgeCatalogDocumentVo>();
         }
-        var rows = await fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId)
-            .OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id).ToListAsync(cancellationToken);
-        return rows.Select(document => new AiKnowledgeCatalogDocumentVo(document.Id, document.KnowledgeId,
+        var page = PageRequest.Of(query.Page);
+        var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
+        var pageNum = Math.Max(1, page.PageNum);
+        var select = fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId);
+        var total = await select.CountAsync(cancellationToken);
+        var rows = await select.OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id)
+            .Page(pageNum, pageSize).ToListAsync(cancellationToken);
+        var items = rows.Select(document => new AiKnowledgeCatalogDocumentVo(document.Id, document.KnowledgeId,
             document.FileName, document.ContentType, document.FileSize, document.Status, document.VectorSyncStatus,
             document.ChunkCount, document.IndexedAt, document.CreateTime)).ToArray();
+        return PageResult.Build(items, total);
     }
 }
 

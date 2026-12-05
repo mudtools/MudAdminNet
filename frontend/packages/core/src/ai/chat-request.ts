@@ -11,6 +11,10 @@ import type {
  * sessionId 为空表示新会话；`modelKey` 为空表示交给后端用默认模型。
  * 客户端不再拼历史——否则服务端历史 + 客户端历史会重复，且无法保证顺序与截断口径。
  * 附件只传元数据（kind/ossId/name/mimeType），字节由服务端按归属校验后重取。
+ *
+ * `knowledgeBaseId` 非空即「库内问答」：服务端会以该单库构造检索作用域。
+ * 它与 `agentId` 互斥（同时发送会被服务端按作用域冲突拒绝），因此此处强制只保留
+ * 知识库作用域，避免调用方漏改某个入口后产生 400。
  */
 export function buildChatRequest(
   text: string,
@@ -18,6 +22,7 @@ export function buildChatRequest(
   modelKey: string,
   attachments: AiChatAttachment[] = [],
   agentId?: AiChatId | null,
+  knowledgeBaseId?: AiChatId | null,
 ): AiChatRequest {
   const message: AiChatRequest['messages'][number] = {
     role: 'user',
@@ -26,10 +31,12 @@ export function buildChatRequest(
   if (attachments.length > 0) {
     message.attachments = attachments;
   }
+  const scoped = knowledgeBaseId !== null && knowledgeBaseId !== undefined;
   return {
     sessionId: sessionId || null,
     messages: [message],
     modelKey: modelKey || null,
-    agentId: agentId ?? null,
+    agentId: scoped ? null : (agentId ?? null),
+    knowledgeBaseId: scoped ? knowledgeBaseId : null,
   };
 }
