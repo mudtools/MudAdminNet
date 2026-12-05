@@ -1,4 +1,4 @@
-﻿<!--
+﻿﻿<!--
   发起抽屉：标题 → 动态表单（字段权限）→ 抄送 → 附件 → 发起 → 成功态。
   - 修订号只用详情返回的 startContext.designRevision
   - 成功后停留抽屉：可「再发起一条」；「查看待办」仅在宿主提供 openTaskList 时显示
@@ -51,9 +51,9 @@ import StartDraftPrompt from './StartDraftPrompt.vue';
 import StartFlowPreview from './StartFlowPreview.vue';
 
 const props = defineProps<{
-  definition?: null | StartableDefinition;
+  definition?: StartableDefinition | null;
   error?: string;
-  form?: null | WorkflowExecutionForm;
+  form?: WorkflowExecutionForm | null;
   loading?: boolean;
   namespace: string;
   open: boolean;
