@@ -240,7 +240,7 @@ MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` 
 ## 工作流模块
 
 本模块自 .NET 侧**自研移植自 [warm-flow](https://gitee.com/dromara/warm-flow)**（对应源端 `ruoyi-workflow` + warm-flow 2.1.1），
-移植基准为 warm-flow 上游源码的 12 表模型与办理语义。详见 [../docs/dotnet10-migration-plan.md](../docs/dotnet10-migration-plan.md) §5.6。
+移植基准为 warm-flow 上游源码的 12 表模型与办理语义。详见 [../docs/需求说明-03-工作流.md](../docs/需求说明-03-工作流.md)。
 
 覆盖：分类 / 表达式（SpEL）/ 流程定义 / 设计器 / 表单（版本化）/ 办理与待办 / 事件等待与定时·消息启动 /
 边界事件 / 监听器 / SpEL 命名 Bean / 表单 execute / 超时自动审批 / 抄送 / 流程图着色 / 请假示例 / 模拟运行 / 字段权限 / 版本对比。
@@ -309,7 +309,7 @@ Validators / Ports）、`Persistence/`、`ReadModels/`、`Notifications/`、`Job
 宿主接线三处：csproj `ProjectReference`、模块清单 `moduleAssemblies`（映射/调度/ApplicationPart 共用）、调用模块装配扩展
 `AddMudAdmin{Module}Module`。约束：模块名不得与模块内实体类名同名；模块测试项目随模块走。
 
-完整范式与代码生成（`/tool/gen`）说明见 [AGENTS.md](AGENTS.md) 与 [../docs/module-refactor-plan.md](../docs/module-refactor-plan.md)。
+完整范式与代码生成（`/tool/gen`）说明见 [AGENTS.md](AGENTS.md) 与 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-13。
 
 ---
 
@@ -341,26 +341,13 @@ Validators / Ports）、`Persistence/`、`ReadModels/`、`Notifications/`、`Job
 
 ## 文档
 
-本文档在仓库根 [../docs/](../docs)（共 30 篇）。按序阅读，冲突时取后者细则：
+本文档在仓库根 [../docs/](../docs)。需求基线共 6 篇，按能力域划分：
 
-1. [dotnet10-migration-plan.md](../docs/dotnet10-migration-plan.md) — 迁移总纲（§5.6 为工作流移植方案）
-2. [layering-refactor-plan.md](../docs/layering-refactor-plan.md) — 分层
-3. [ddd-refactor-plan.md](../docs/ddd-refactor-plan.md) — DDD
-4. [module-refactor-plan.md](../docs/module-refactor-plan.md) — 模块范式 / 契约归位 / 代码生成（最高优先）
-5. [infrastructure-decomposition-plan.md](../docs/infrastructure-decomposition-plan.md) — 基础设施拆分与适配器边界（最高优先）
-6. [transaction-refactor-plan.md](../docs/transaction-refactor-plan.md) — 事务与生命周期
-7. [aggregate-event-registry-plan.md](../docs/aggregate-event-registry-plan.md) — 聚合事件 / 发件箱 / 跨进程集成事件
-8. [config-manifest.md](../docs/config-manifest.md) — 配置清单与配置治理门禁
-9. [install-wizard-prd.md](../docs/install-wizard-prd.md) — 首次安装向导 PRD
-10. [ai-maf-integration.md](../docs/ai-maf-integration.md) — AI 能力（MAF / MCP / 会话 / 工具扩展）
+1. [需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) — 安装、配置、数据与事务、事件、审计与可观测、调度、推送、导入导出、三端底座
+2. [需求说明-02-组织机构权限架构.md](../docs/需求说明-02-组织机构权限架构.md) — 组织目录、认证与会话、功能权限、数据范围、资源授权、三端域隔离
+3. [需求说明-03-工作流.md](../docs/需求说明-03-工作流.md) — 流程设计、在线表单、发起范围、办理与流转、集成
+4. [需求说明-04-文档管理.md](../docs/需求说明-04-文档管理.md) — 文档生命周期、分类标签、授权与分享、回收站、统计
+5. [需求说明-05-AI.md](../docs/需求说明-05-AI.md) — 对话、会话、附件、智能体、模型、工具与 MCP、配额用量
+6. [需求说明-06-AI知识库.md](../docs/需求说明-06-AI知识库.md) — 知识库治理、索引与检索、引用、权限、智能体融合
 
-横切能力设计（按需查阅）：`auth-hardening-plan.md`（鉴权授权）、`auth-security-remediation-plan.md`（登录会话加固）、
-`datetime-utc-remediation-plan.md`（时间与时钟）、`translation-remediation-plan.md`（字段翻译）、`operlog-remediation-plan.md`（操作日志）、
-`observability-remediation-plan.md`（可观测）、`sse-push-remediation-plan.md`（SSE 通道）、`login-welcome-push-plan.md`（登录欢迎消息）、
-`excel-import-export-remediation-plan.md`（Excel 导入导出）、`ai-config-remediation-plan.md`（AI 配置与多模型）、
-`module-seed-refactor-plan.md`（种子数据）、`config-governance-remediation-plan.md`（配置治理）、`idgen-migration-plan.md`（雪花 ID 位结构）。
-
-目录与品牌：`framework-directory-rename-plan.md`、`rename-to-mudadmin-plan.md`。
-
-工作流（`specs/`）：`workflow-designer-ux/spec.md`（设计器 UX）、`workflow-dingtalk-refactor/spec.md` + `branch-horizontal-layout.md`（流程编辑与预览）、
-`workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）；契约夹具在 `contracts/`（`workflow-form-controls.json`、`workflow-form-validation-cases.json`）。
+工程骨架与硬约束见 [AGENTS.md](AGENTS.md)。契约夹具在 `../docs/contracts/`（`workflow-form-controls.json`、`workflow-form-validation-cases.json`、`workflow-form-field-descriptors.json`、`bill-code-segments.json`，由单测按该路径加载）；系统规划蓝图见 `../docs/blueprint/system-blueprint-prd.html`。

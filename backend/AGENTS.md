@@ -45,7 +45,7 @@ MudAdmin.slnx
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
-**基础设施拆分（已落地，见 `../docs/infrastructure-decomposition-plan.md`）**：原 207 文件 / 44 包的单一 `MudAdmin.Infrastructure` 已拆为 **1 个抽象程序集** `MudAdmin.Infrastructure.Abstractions`（ORM 无关的映射/种子契约、排序/数据权限、`MudAdminJob`、翻译基类）+ **6 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `MudAdmin.Infrastructure`（Install/Observability/Configuration/Context/Push 编排）。`MudAdmin.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `MudAdmin.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`MudAdmin.Ai` 不再依赖 FreeSql/Persistence：AI 用量/偏好与看板实现在 `Persistence.FreeSql`，日界窗口 `AiUsageWindows` 在 `Application.Ai`；`MudAdmin.Infrastructure` 组合根只装配 Persistence/Caching/Identity/Platform，`Documents`/`Ai` 由 Web 宿主显式装配（JobWorker 不加载，非 Web 宿主用空端口兜底）。
+**基础设施拆分（已落地，见 `../docs/需求说明-01-系统基础设施.md`；程序集边界以本文「分层」节为准）**：原 207 文件 / 44 包的单一 `MudAdmin.Infrastructure` 已拆为 **1 个抽象程序集** `MudAdmin.Infrastructure.Abstractions`（ORM 无关的映射/种子契约、排序/数据权限、`MudAdminJob`、翻译基类）+ **6 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `MudAdmin.Infrastructure`（Install/Observability/Configuration/Context/Push 编排）。`MudAdmin.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `MudAdmin.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`MudAdmin.Ai` 不再依赖 FreeSql/Persistence：AI 用量/偏好与看板实现在 `Persistence.FreeSql`，日界窗口 `AiUsageWindows` 在 `Application.Ai`；`MudAdmin.Infrastructure` 组合根只装配 Persistence/Caching/Identity/Platform，`Documents`/`Ai` 由 Web 宿主显式装配（JobWorker 不加载，非 Web 宿主用空端口兜底）。
 
 两个宿主（`MudAdmin.Api`、`MudAdmin.JobWorker`）是组合根：注册 Mediator，调用 `AddMudAdminApplication / AddMudAdminInfrastructure / AddMudAdminScheduling`，并**直接引用**各扩展模块完成装配。`AddMudAdminInfrastructure` 只装配 Persistence/Caching/Identity/Platform；Web 宿主的 `MudAdmin.Api` 额外调用 `AddMudAdminDocuments` 与 `AddMudAdminAi`，执行端不加载这两个适配器。
 
@@ -103,7 +103,7 @@ MudAdmin.slnx
 - 领域事件 `record XxxEvent : DomainEvent`，**必须存在消费者**（系统事件在 Platform/Notifications，模块事件在模块内）；宿主通过 `NotificationPublisherType = IdempotentNotificationPublisher` 统一做 Inbox 幂等。消费者内部直接 `IPublisher.Publish` 复用外层事务与去重，不再单独包装；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并自行保证幂等。
 - 派发时序：仓储保存后 `AggregateEvents.MarkSaved(aggregate)` → 根提交前写 `domain_event_outbox`（同事务）→ 提交后立即 `IPublisher.Publish`，失败保留待中继重试；回滚丢弃、不写发件箱。
 - 跨进程：实现 `IIntegrationEvent`（SharedKernel）的领域事件在进程内分发**之后**另经 `IIntegrationEventTransport`（Contracts/Messaging）投递；
-  默认注册空实现（零行为变化），实现只允许放 `Platform/Messaging`（ArchTests 门禁）。见 `docs/aggregate-event-registry-plan.md` §10。
+  默认注册空实现（零行为变化），实现只允许放 `Platform/Messaging`（ArchTests 门禁）。见 `../docs/需求说明-01-系统基础设施.md` §FR-4。
 - 仓储端口：系统在 `Application/System/Ports`（实现于 Persistence.FreeSql/Persistence/Repositories），模块在 `Application/Ports`；
   更新必须乐观锁 CAS（WHERE version = 期望值，0 行 → `ConcurrencyConflictException`）。
 - 值对象仅在存在真实不变量时引入，禁止为演示造 VO。
@@ -238,7 +238,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 宿主接线三处：csproj ProjectReference、模块清单 `moduleAssemblies`（映射/调度/ApplicationPart 共用）、
 调用模块装配扩展（Api 另有 `AddApplicationPart`）；裁剪 = 反向删除。约束：模块名不得与模块内实体类名同名；模块测试项目随模块走。
-模块的 ProjectReference 只允许 SharedKernel / Api.Contracts + 抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见 `../docs/infrastructure-decomposition-plan.md`）；**不得引用适配器与 `MudAdmin.Infrastructure`**，也不得在模块内自行 new Redis/Excel/MQTT 客户端。
+模块的 ProjectReference 只允许 SharedKernel / Api.Contracts + 抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见 `../docs/需求说明-01-系统基础设施.md` §FR-15）；**不得引用适配器与 `MudAdmin.Infrastructure`**，也不得在模块内自行 new Redis/Excel/MQTT 客户端。
 
 ## 代码生成（/tool/gen）
 
@@ -272,22 +272,22 @@ dotnet run --project workers/MudAdmin.JobWorker
 
 ## 文档索引（`../docs/`）
 
-按序阅读，冲突时取后者细则：`dotnet10-migration-plan.md`（迁移总纲）→ `layering-refactor-plan.md`（分层）→
-`ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
-**`infrastructure-decomposition-plan.md`（基础设施拆分：模块可引用面 + 适配器边界，最高优先）** →
-`transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
-工作流设计：`specs/workflow-designer-ux/spec.md`（设计器 UX）、`specs/workflow-dingtalk-refactor/spec.md`（流程编辑与预览）、`specs/workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）、`workflow-start-permission-plan.md`（发起中心 / 业务表单进列表 / 流程发起范围）、`workflow-start-center-redesign-plan.md`（发起中心缺陷修复与钉钉式卡片+抽屉重构）；
-工作流模块治理：`workflow-module-remediation-plan.md`（缺陷台账 / 引擎解构 / 子域化 / 内部门禁；不动物理程序集边界）；
-AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
-AI 模型配置（供应商预设 / 保存前连通性测试 / 本地无鉴权端点）：`ai-model-config-ux-remediation-plan.md`（增量于 `ai-config-remediation-plan.md`）。
-AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式同意 / PDF 抽取 / 工具角色白名单 / 交互重建 / SSE 协议 v2）：`ai-assistant-remediation-plan.md`（增量于 `ai-config-remediation-plan.md` + `ai-maf-integration.md`）。
-推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
-目录布局：`framework-directory-rename-plan.md`（`backend/framework` 命名依据与防回退守卫）；
-品牌重命名：`rename-to-mudadmin-plan.md`（RuoYi → MudAdmin 的改动面、运行期标识对照与验收口径）。
+需求基线共 6 篇，按能力域划分；读取顺序即依赖顺序，跨域问题以对应域文档为准：
+
+1. `需求说明-01-系统基础设施.md` — 安装/配置/数据与事务/事件/审计与可观测/调度/推送/导入导出/时间/脱敏/种子/单据编号/代码生成/三端前端底座
+2. `需求说明-02-组织机构权限架构.md` — 组织目录、认证与会话、功能权限、数据范围、资源授权、三端域隔离
+3. `需求说明-03-工作流.md` — 流程设计、在线表单、发起范围、办理与协作、流转与状态机、集成、权限、未实现路线
+4. `需求说明-04-文档管理.md` — 文档生命周期、分类标签、预览下载、文档级授权、匿名分享、回收站、统计
+5. `需求说明-05-AI.md` — 对话、会话、附件、智能体、模型三层配置、工具与 MCP、配额用量、三端形态
+6. `需求说明-06-AI知识库.md` — 知识库治理、文档索引与向量同步、混合检索与重排、引用、权限、智能体融合
+
+配套资产：`docs/contracts/*.json` 是前后端共享契约夹具（控件白名单、校验用例、字段描述符、单据编号分段），由单元测试按仓库根 `docs/contracts/` 路径加载，**不得移动或删除**；`docs/blueprint/system-blueprint-prd.html` 为系统规划蓝图 PRD。
+
+代码骨架与硬约束以本文档为准；需求说明只定义"做什么与验收口径"，不重复分层、CQRS、门禁等工程约定。
 
 ## 工程约定
 
-- **时间与时钟**（`docs/datetime-utc-remediation-plan.md`）：
+- **时间与时钟**（`../docs/需求说明-01-系统基础设施.md` §FR-9）：
   - 业务代码禁止 `DateTime.Now` / `DateTime.Today` / `DateTimeOffset.Now`（ArchTests 门禁扫描源码），统一注入 BCL `TimeProvider`；
     领域方法不取当前时间，由调用方传入 `nowUtc`。
   - 持久化基准为 UTC：`UtcAop` 写前归一、读后标 `Kind=Utc`（含 DTO 投影）。
@@ -308,7 +308,7 @@ AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式�
   （`backend/.editorconfig` 的 `[tests/**/*.cs]` 段已关闭该规则）。导入 Java 源端常量时**只改符号名，`const` 的值（缓存键、
   数据库状态值、字典类型）必须保持原样**。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
-- 配置治理（`../docs/config-governance-remediation-plan.md`，v2.0 已落地）：
+- 配置治理（`../docs/需求说明-01-系统基础设施.md` §FR-2）：
   - 配置读取只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或启动期一次性 `GetSection(...).Get<T>()`；
     `configuration["Section:Key"]` 裸读仅限 3 个白名单文件（`SecretGovernance` / `ConfigConsistencyValidator` / `InstallService.Probes`），
     由 `ArchTests.ConfigConsumptionArchitectureTests` 守护。新增配置节必须同时新增 Options 类。
@@ -320,8 +320,8 @@ AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式�
   - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey`（请求解密私钥，前端只持配对公钥）；
     仓库内不得出现可用密钥，也不存在"关掉校验"的开关。
 - AI 依赖 MAF NuGet 发行版（`Microsoft.Agents.AI` 1.25.0，版本统一写在 `Directory.Packages.props`），
-  随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/ai-maf-integration.md`。
+  随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/需求说明-05-AI.md`。
 - 演示数据：`Demo` 标记 + `DemoDataSeeder`，只经安装勾选（`DemoData`）或管理端 `POST /system/module-seed/demo-data` 写入；
-  `ModuleSeedSyncOptions.RunDemoData` 除这两个入口外恒为 false，自动补种不得补演示数据。详见 `../docs/install-demo-data-plan.md`。
+  `ModuleSeedSyncOptions.RunDemoData` 除这两个入口外恒为 false，自动补种不得补演示数据。详见 `../docs/需求说明-01-系统基础设施.md` §FR-11。
 - 交付门槛：改动收尾必须五套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），
   工作流改动另跑 `Modules.Workflow.Tests`。
