@@ -568,5 +568,15 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | --- | --- |
 | `pnpm --dir app typecheck` | 0 错误 |
 | `pnpm --dir app test:unit` | 34 文件 / 323 用例全绿 |
-| workspace `pnpm lint` / `pnpm typecheck` / `pnpm test:unit` / `pnpm check:boundaries` / `pnpm build:app:h5` | 见下 |
-| 后端 `dotnet build` + ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / Modules.Workflow.Tests / 离线 IntegrationTests | 见下 |
+| workspace `pnpm check`（边界 / 重复 / API 漂移 / 密钥） | 通过：边界 13 Owner / 1452 文件；重复 1167 文件、194 barrel、命中 0 组；API 漂移 308 端点全部在基线；密钥扫描 1612 文件无命中 |
+| workspace `pnpm lint`（prettier + eslint + stylelint） | 通过（exit 0；eslint 0 error / 62 warning，均为既有 `vue/require-default-prop` 等告警） |
+| workspace `pnpm typecheck` | 通过（exit 0，三端与共享包递归检查） |
+| workspace `pnpm test:unit` | 通过（exit 0）：app 34 文件 / 323 用例、home 15 / 104、admin 74 / 397、共享包 99 文件 / 749 用例，全部 0 失败 |
+| workspace `pnpm build:app:h5` | 通过（exit 0） |
+| 后端 `dotnet build MudAdmin.slnx` | 通过（exit 0） |
+| 后端 `MudAdmin.ArchTests` | 88 通过 / 0 失败 |
+| 后端 `MudAdmin.ContractTests` | 136 通过 / 0 失败 |
+| 后端 `MudAdmin.UnitTests` | 1459 通过 / 0 失败 |
+| 后端 `MudAdmin.Modules.Demo.Tests` | 27 通过 / 0 失败 |
+| 后端 `MudAdmin.Modules.Workflow.Tests` | 972 通过 / 0 失败 |
+| 后端 `MudAdmin.IntegrationTests`（离线过滤集） | 309 通过 / 0 失败 |
