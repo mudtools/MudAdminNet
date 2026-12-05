@@ -178,7 +178,7 @@ async function share() {
         Date.now() + days * 24 * 60 * 60 * 1000,
       ).toISOString(),
     });
-    // 分享落地页必须指向 Web 端（H5）；原生包按 API 域名推导或显式注入完整 HTTPS 地址
+    // 分享落地页只在管理端注册；原生包按 API 域名推导或显式注入完整 HTTPS 地址。
     const base = resolveShareBaseUrl(import.meta.env, import.meta.env.MODE);
     const absoluteBase = /^https?:\/\//i.test(base)
       ? base

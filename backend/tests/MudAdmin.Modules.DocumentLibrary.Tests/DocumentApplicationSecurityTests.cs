@@ -28,6 +28,7 @@ using MudAdmin.Modules.DocumentLibrary.Dtos;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
 using MudAdmin.Modules.DocumentLibrary.ReadModels;
 using MudAdmin.Persistence.FreeSql.Persistence.ResourceAuthorization;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Web;
@@ -465,6 +466,111 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
             Assert.Equal(PermissionMode.All, permission.Mode);
             Assert.NotNull(method.GetCustomAttribute<HttpGetAttribute>());
         }
+    }
+
+    [Fact]
+    public async Task 分享管理列表只返回具备分享动作的文档分享()
+    {
+        // 用户 1 对 190 仅有 View 授权，对 191 有 Share 授权；两条分享都应存在，
+        // 但分享管理列表只能返回具备文档级分享动作的那一条。
+        await InsertPublishedDocumentAsync(190, ownerId: 2);
+        await InsertPublishedDocumentAsync(191, ownerId: 2);
+        await InsertGrantAsync(900, 190, DocumentResourceAccess.ViewBit);
+        await InsertGrantAsync(901, 191, DocumentResourceAccess.ShareBit);
+        await InsertShareAsync(910, 190, "sharecode-190-abcdef");
+        await InsertShareAsync(911, 191, "sharecode-191-abcdef");
+
+        var page = await SharePageHandler().Handle(new GetSharePageQuery(new DocumentSharePageQuery
+        {
+            PageNum = 1,
+            PageSize = 10
+        }), CancellationToken.None);
+
+        var row = Assert.Single(page.Rows);
+        Assert.Equal(191, row.DocumentId);
+        Assert.Equal("sharecode-191-abcdef", row.ShareCode);
+    }
+
+    [Fact]
+    public async Task 超管可查看全部分享记录()
+    {
+        await InsertPublishedDocumentAsync(192, ownerId: 2);
+        await InsertPublishedDocumentAsync(193, ownerId: 3);
+        await InsertShareAsync(920, 192, "sharecode-192-abcdef");
+        await InsertShareAsync(921, 193, "sharecode-193-abcdef");
+        _currentUser.LoginUser = new LoginUser
+        {
+            UserId = SystemConstants.SuperAdminUserId,
+            Username = "admin",
+            Nickname = "超级管理员"
+        };
+
+        var page = await SharePageHandler().Handle(new GetSharePageQuery(new DocumentSharePageQuery
+        {
+            PageNum = 1,
+            PageSize = 10
+        }), CancellationToken.None);
+
+        Assert.Equal(2, page.Total);
+        Assert.Equal(new long[] { 192, 193 }, page.Rows.Select(a => a.DocumentId).OrderBy(a => a).ToArray());
+    }
+
+    [Fact]
+    public async Task 无任何授权的用户查看分享管理返回空页()
+    {
+        await InsertPublishedDocumentAsync(194, ownerId: 2);
+        await InsertShareAsync(930, 194, "sharecode-194-abcdef");
+
+        var page = await SharePageHandler().Handle(new GetSharePageQuery(new DocumentSharePageQuery
+        {
+            PageNum = 1,
+            PageSize = 10
+        }), CancellationToken.None);
+
+        Assert.Empty(page.Rows);
+        Assert.Equal(0, page.Total);
+    }
+
+    private GetSharePageQueryHandler SharePageHandler() => new(
+        _database.Fsql,
+        new DocumentShareRepository(_database.Fsql),
+        new DocumentCategoryRepository(_database.Fsql),
+        AccessChecker(),
+        _currentUser,
+        new FixedTimeProvider(Now));
+
+    private async Task InsertPublishedDocumentAsync(long id, long ownerId)
+    {
+        await InsertDocumentAsync(id, ownerId);
+        await _database.Fsql.Update<Document>().Set(a => a.Status, DocumentStatuses.Published)
+            .Where(a => a.Id == id).ExecuteAffrowsAsync();
+    }
+
+    private async Task InsertGrantAsync(long id, long documentId, long actions)
+    {
+        await _database.Fsql.Insert(new ResourceGrant
+        {
+            Id = id,
+            ResourceType = DocumentResourceAccess.ResourceType,
+            ResourceId = documentId,
+            SubjectType = ResourceGrantSubjects.User,
+            SubjectId = 1,
+            Actions = actions,
+            CreateTime = Now
+        }).ExecuteAffrowsAsync();
+    }
+
+    private async Task InsertShareAsync(long id, long documentId, string shareCode)
+    {
+        await _database.Fsql.Insert(new DocumentShare
+        {
+            Id = id,
+            DocumentId = documentId,
+            ShareCode = shareCode,
+            ExpireTime = Now.AddDays(7),
+            Version = 1,
+            CreateTime = Now
+        }).ExecuteAffrowsAsync();
     }
 
     private DocumentRepository Repository()

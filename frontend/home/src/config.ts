@@ -43,3 +43,13 @@ export const ENTRY_TARGETS = {
 } as const;
 
 export type EntryTargetKey = keyof typeof ENTRY_TARGETS;
+
+/**
+ * 文档分享落地页基址。
+ *
+ * 分享落地页只在管理端注册，业务端生成链接时必须指向管理端公开地址；
+ * 相对地址按当前站点 origin 解析为绝对地址，保证复制出的链接可在浏览器外直接打开。
+ */
+export function resolveShareBaseUrl(origin: string): string {
+  return new URL(ENTRY_TARGETS.admin.url, origin).href;
+}
