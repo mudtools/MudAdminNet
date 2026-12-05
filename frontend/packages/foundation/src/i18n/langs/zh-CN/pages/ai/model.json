@@ -2,8 +2,11 @@
   "listTitle": "AI 模型列表",
   "usageAnalysis": "用量分析",
   "emptyTitle": "还没有可用模型",
-  "emptyDescription": "AI 助手依赖至少一个启用的模型。推荐先接入 DeepSeek（一个 API Key 即可）：套用模板后只需填写密钥，保存前还能先测通。",
-  "connectDeepSeek": "接入 DeepSeek",
+  "emptyDescription": "AI 助手至少需要一个启用的对话模型；知识库还需要向量模型（Embedding）与重排模型（Rerank）。可先套用模板，补上密钥，保存前测试连接。",
+  "connectChatModel": "接入对话模型",
+  "connectEmbeddingModel": "接入向量模型",
+  "connectRerankModel": "接入重排模型",
+  "emptyKnowledgeHint": "向量模型用于知识库检索；重排模型用于检索结果重排，可按需接入。",
   "noMatch": "无匹配记录，请调整筛选条件",
   "setDefault": "设为默认",
   "test": "测试",
@@ -16,17 +19,21 @@
   "typeRerankHint": "Rerank 用于知识检索结果重排，需提供兼容 POST /rerank 的端点；不进入对话候选。",
   "baseUrlInvalid": "请输入 http(s) 开头的绝对地址，如 https://api.deepseek.com/v1",
   "modelKeyInvalid": "只允许小写字母、数字、连字符与下划线",
-  "presetTitleUpdate": "重新套用模板（会覆盖端点与上游模型名）",
-  "presetTitleCreate": "快速填充（可选）",
+  "presetTitleUpdate": "重新套用模板（会切换用途并覆盖端点与上游模型名）",
+  "presetTitleCreate": "按用途快速填充（可选）",
+  "presetCurrentType": "当前用途：{type}",
   "presetApplied": "已套用 {name} 模板",
   "presetSelectRequired": "请先选择供应商与上游模型",
   "presetConfirmTitle": "确认套用模板？",
-  "presetConfirmContent": "将把端点改为 {baseUrl}、上游模型名改为 {modelName}。模型标识与展示名仅在未手改时联动。",
-  "presetProviderPlaceholder": "选择供应商",
+  "presetConfirmContent": "将把模型类型改为 {type}、端点改为 {baseUrl}、上游模型名改为 {modelName}。模型标识与展示名仅在未手改时联动。",
+  "presetProviderPlaceholder": "选择供应商（仅列出当前用途有模板的供应商）",
   "presetApply": "套用",
   "presetModelPlaceholder": "选择或输入上游模型名",
   "presetDocsLink": "查看官方文档（端点与模型以官方文档为准）",
-  "presetHint": "套用只填端点/模型名/供应商；密钥、备注等已有输入不会被覆盖。",
+  "presetHint": "模板与「模型类型」联动：套用会同步切换类型，Embedding 会写入输出维度，Rerank 会清空维度。密钥、备注等已有输入不会被覆盖。",
+  "presetNoModelForType": "该供应商暂无「{type}」用途的模板，可直接手输上游模型名。",
+  "presetTypeChanged": "已切换模型用途，模板填入的模型名与类型参数已清空，请重新选择模板或手动填写。",
+  "rerankEndpointPreview": "实际请求地址：{url}",
   "sectionBasic": "基本信息",
   "sectionRuntime": "运行参数",
   "sectionGovernance": "治理策略",
@@ -131,7 +138,9 @@
       "models": {
         "qwen4Max": "Qwen4 Max（效果优先）",
         "qwen37Plus": "Qwen3.7 Plus（均衡）",
-        "qwen38Flash": "Qwen3.8 Flash（成本优先）"
+        "qwen38Flash": "Qwen3.8 Flash（成本优先）",
+        "textEmbeddingV4": "Text Embedding V4（1024 维）",
+        "textEmbeddingV3": "Text Embedding V3（1024 维）"
       }
     },
     "zhipu": {
@@ -140,7 +149,9 @@
       "models": {
         "glm53": "GLM-5.3（旗舰）",
         "glm53Flash": "GLM-5.3-Flash（普惠多模态）",
-        "glm47Flash": "GLM-4.7-Flash（免费档）"
+        "glm47Flash": "GLM-4.7-Flash（免费档）",
+        "embedding3": "Embedding-3（2048 维）",
+        "rerank": "Rerank（知识检索重排）"
       }
     },
     "moonshot": {
@@ -158,7 +169,9 @@
       "models": {
         "deepseekV4Pro": "DeepSeek V4 Pro",
         "qwen3Vl32b": "Qwen3 VL 32B Instruct",
-        "glm53": "GLM-5.3"
+        "glm53": "GLM-5.3",
+        "bgeM3": "BGE-M3（1024 维）",
+        "bgeRerankerV2M3": "BGE Reranker v2 M3（知识检索重排）"
       }
     },
     "volces": {
@@ -220,7 +233,9 @@
       "models": {
         "qwen3_8b": "Qwen3 8B（本地，中文）",
         "gptOss20b": "GPT-OSS 20B（本地，通用）",
-        "gemma3_12b": "Gemma 3 12B（本地，多模态）"
+        "gemma3_12b": "Gemma 3 12B（本地，多模态）",
+        "nomicEmbedText": "Nomic Embed Text（768 维）",
+        "bgeM3": "BGE-M3（1024 维）"
       }
     }
   }

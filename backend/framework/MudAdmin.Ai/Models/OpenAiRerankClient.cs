@@ -120,7 +120,8 @@ public sealed partial class OpenAiRerankClient(
         }
     }
 
-    private static Uri BuildEndpoint(string baseUrl)
+    /// <summary>拼接重排端点（缺省补 <c>/rerank</c>）；连通性探测复用同一口径</summary>
+    internal static Uri BuildEndpoint(string baseUrl)
     {
         var trimmed = baseUrl.TrimEnd('/');
         return new Uri(trimmed.EndsWith("/rerank", StringComparison.OrdinalIgnoreCase)

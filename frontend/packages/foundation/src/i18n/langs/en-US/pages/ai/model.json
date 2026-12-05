@@ -2,8 +2,11 @@
   "listTitle": "AI Models",
   "usageAnalysis": "Usage Analysis",
   "emptyTitle": "No models available yet",
-  "emptyDescription": "The AI assistant requires at least one enabled model. Start with DeepSeek (a single API key is enough): apply the template, fill in the key, and test the connection before saving.",
-  "connectDeepSeek": "Connect DeepSeek",
+  "emptyDescription": "The AI assistant requires at least one enabled chat model; the knowledge base also needs an embedding model and a rerank model. Apply a template, fill in the key, and test the connection before saving.",
+  "connectChatModel": "Connect Chat Model",
+  "connectEmbeddingModel": "Connect Embedding Model",
+  "connectRerankModel": "Connect Rerank Model",
+  "emptyKnowledgeHint": "The embedding model powers knowledge retrieval; the rerank model reorders retrieval results. Add them as needed.",
   "noMatch": "No matching records. Adjust the filters.",
   "setDefault": "Set as Default",
   "test": "Test",
@@ -16,17 +19,21 @@
   "typeRerankHint": "Rerank reorders knowledge retrieval results and requires an endpoint compatible with POST /rerank; it is not a chat candidate.",
   "baseUrlInvalid": "Enter an absolute URL starting with http(s), e.g. https://api.deepseek.com/v1",
   "modelKeyInvalid": "Only lowercase letters, digits, hyphens and underscores are allowed",
-  "presetTitleUpdate": "Reapply Template (overwrites endpoint and upstream model name)",
-  "presetTitleCreate": "Quick Fill (optional)",
+  "presetTitleUpdate": "Reapply Template (switches type and overwrites endpoint/model name)",
+  "presetTitleCreate": "Quick Fill by Purpose (optional)",
+  "presetCurrentType": "Current purpose: {type}",
   "presetApplied": "Applied the {name} template",
   "presetSelectRequired": "Select a provider and upstream model first",
   "presetConfirmTitle": "Apply the template?",
-  "presetConfirmContent": "The endpoint will be changed to {baseUrl} and the upstream model name to {modelName}. The model key and display name are linked only when not manually edited.",
-  "presetProviderPlaceholder": "Select a provider",
+  "presetConfirmContent": "The model type will change to {type}, the endpoint to {baseUrl}, and the upstream model name to {modelName}. The model key and display name are linked only when not manually edited.",
+  "presetProviderPlaceholder": "Select a provider (only providers with templates for the current purpose)",
   "presetApply": "Apply",
   "presetModelPlaceholder": "Select or type an upstream model name",
   "presetDocsLink": "View official docs (endpoints and models follow the official docs)",
-  "presetHint": "Applying only fills endpoint/model name/provider; existing key, remark and other inputs are not overwritten.",
+  "presetHint": "Templates follow the model type: applying switches the type, writes the output dimension for Embedding, and clears the dimension for Rerank. Existing key, remark and other inputs are not overwritten.",
+  "presetNoModelForType": "This provider has no template for the \"{type}\" purpose; type the upstream model name manually.",
+  "presetTypeChanged": "The model purpose changed; the template-filled model name and type parameters were cleared. Choose a template again or fill them manually.",
+  "rerankEndpointPreview": "Effective request URL: {url}",
   "sectionBasic": "Basic Information",
   "sectionRuntime": "Runtime Parameters",
   "sectionGovernance": "Governance",
@@ -131,7 +138,9 @@
       "models": {
         "qwen4Max": "Qwen4 Max (quality first)",
         "qwen37Plus": "Qwen3.7 Plus (balanced)",
-        "qwen38Flash": "Qwen3.8 Flash (cost first)"
+        "qwen38Flash": "Qwen3.8 Flash (cost first)",
+        "textEmbeddingV4": "Text Embedding V4 (1024 dims)",
+        "textEmbeddingV3": "Text Embedding V3 (1024 dims)"
       }
     },
     "zhipu": {
@@ -140,7 +149,9 @@
       "models": {
         "glm53": "GLM-5.3 (flagship)",
         "glm53Flash": "GLM-5.3-Flash (affordable multimodal)",
-        "glm47Flash": "GLM-4.7-Flash (free tier)"
+        "glm47Flash": "GLM-4.7-Flash (free tier)",
+        "embedding3": "Embedding-3 (2048 dims)",
+        "rerank": "Rerank (knowledge reranking)"
       }
     },
     "moonshot": {
@@ -158,7 +169,9 @@
       "models": {
         "deepseekV4Pro": "DeepSeek V4 Pro",
         "qwen3Vl32b": "Qwen3 VL 32B Instruct",
-        "glm53": "GLM-5.3"
+        "glm53": "GLM-5.3",
+        "bgeM3": "BGE-M3 (1024 dims)",
+        "bgeRerankerV2M3": "BGE Reranker v2 M3 (knowledge reranking)"
       }
     },
     "volces": {
@@ -220,7 +233,9 @@
       "models": {
         "qwen3_8b": "Qwen3 8B (local, Chinese)",
         "gptOss20b": "GPT-OSS 20B (local, general)",
-        "gemma3_12b": "Gemma 3 12B (local, multimodal)"
+        "gemma3_12b": "Gemma 3 12B (local, multimodal)",
+        "nomicEmbedText": "Nomic Embed Text (768 dims)",
+        "bgeM3": "BGE-M3 (1024 dims)"
       }
     }
   }

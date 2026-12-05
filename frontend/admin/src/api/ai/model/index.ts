@@ -50,9 +50,9 @@ export function aiModelSetDefault(id: ID) {
 }
 
 /**
- * 连通性测试（一次 MaxOutputTokens=1 的最小调用）。
+ * 连通性测试（按类型做一次最小调用：Chat 一次 1 token 对话、Embedding 一条向量、Rerank 两条候选）。
  * - `{ id }`：测试已落库模型（列表页「测试」）
- * - `{ id?, baseUrl, modelName, apiKey?, timeoutSeconds? }`：保存前测草稿（抽屉「测试连接」）
+ * - `{ id?, baseUrl, modelName, apiKey?, timeoutSeconds?, modelType?, dimension? }`：保存前测草稿（抽屉「测试连接」）
  *
  * 失败是**业务结果**（`success=false` + 上游摘要）而非异常，因此不带 `WithMsg`；
  * 超时单独放宽：全局 10s 会让本地推理冷启动/长推理模型在前端先被切断（B9）。
