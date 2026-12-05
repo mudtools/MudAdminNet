@@ -7,7 +7,7 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
-/// <summary>AI 模型分页 Handler（docs/ai-config-remediation-plan.md §7.1；默认项优先、主键升序）。</summary>
+/// <summary>AI 模型分页 Handler（docs/需求说明-05-AI.md；默认项优先、主键升序）。</summary>
 public sealed class GetSysAiModelPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysAiModelPageQuery, PageResult<SysAiModelVo>>
 {

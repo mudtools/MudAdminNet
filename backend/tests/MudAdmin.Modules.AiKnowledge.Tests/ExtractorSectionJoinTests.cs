@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiKnowledge.Tests;
 
 /// <summary>
-/// F-24 前置不变量：<c>DocumentTextResult.Text</c> 必须等于各 <c>DocumentSection.Text</c> 以 <c>"\n"</c> 拼接的结果
+/// 前置不变量：<c>DocumentTextResult.Text</c> 必须等于各 <c>DocumentSection.Text</c> 以 <c>"\n"</c> 拼接的结果
 /// （<c>DocumentTextExtractor.BuildFromSections</c> 的既有实现）。
 /// <para>
 /// 分块侧的 <see cref="SectionRegions"/> 完全依赖这一口径把 section 映射回全文坐标；一旦抽取器改成别的分隔符，

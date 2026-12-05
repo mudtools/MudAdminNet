@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 本地 ONNX 重排（F-15）验证。真实模型用例需显式提供
+/// 本地 ONNX 重排验证。真实模型用例需显式提供
 /// <c>MUDADMIN_ONNX_RERANK_MODEL</c> / <c>MUDADMIN_ONNX_RERANK_TOKENIZER</c> 环境变量才执行，
 /// 避免常规双 TFM 门禁并行加载 1GB 级模型造成内存压力；未提供时自动跳过。
 /// </summary>

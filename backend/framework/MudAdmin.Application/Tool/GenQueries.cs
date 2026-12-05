@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Application.Tool;
 
-// 代码生成（M4 WP 4.x）：读侧定义在应用层，实现位于 Infrastructure/ReadModels/Tool。
+// 代码生成（WP 4.x）：读侧定义在应用层，实现位于 Infrastructure/ReadModels/Tool。
 
 /// <summary>
 /// 查询当前数据库可导入的表（对应源 GET /tool/gen/db/list）：

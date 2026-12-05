@@ -24,7 +24,7 @@ import VantPreview from './components/vant-preview.vue';
 /**
  * APP 文档详情。
  *
- * B-07 三项修复：
+ * 以下三点修复：
  * - 路由参数变化不重载 → `watch(id)` + 请求序号，切换文档时旧响应不会覆盖新文档；
  * - 收藏无防重 → 独立 `favoriteBusy` 标志；
  * - 分享「先建后确认」→ 改为先二次确认再创建分享，创建后复制链接，失败给出可读提示。

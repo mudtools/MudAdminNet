@@ -18,7 +18,7 @@ using MudAdmin.SharedKernel.Log;
 
 namespace MudAdmin.UnitTests;
 
-/// <summary>日志字段截断器边界测试（observability-remediation-plan O2）。</summary>
+/// <summary>日志字段截断器边界测试（docs/需求说明-01-系统基础设施.md O2）。</summary>
 public class LogFieldTruncatorTests
 {
     [Fact]
@@ -49,7 +49,7 @@ public class LogFieldTruncatorTests
 }
 
 /// <summary>
-/// 日志消费者落库截断测试（observability-remediation-plan O2，Sqlite 临时库）：
+/// 日志消费者落库截断测试（docs/需求说明-01-系统基础设施.md O2，Sqlite 临时库）：
 /// 超长字段按列宽截断不丢整行；纯日志处理器跳过收件箱（[SkipInbox] 回归守卫）。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

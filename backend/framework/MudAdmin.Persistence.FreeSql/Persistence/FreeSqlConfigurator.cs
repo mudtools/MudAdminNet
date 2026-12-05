@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Persistence.FreeSql.Persistence;
 
 /// <summary>
-/// FreeSql 基础设施装配（docs §5.2 + transaction-refactor-plan §3.2，适配 FreeSql 3.5.311）：
+/// FreeSql 基础设施装配（docs/需求说明-01-系统基础设施.md + docs/需求说明-01-系统基础设施.md，适配 FreeSql 3.5.311）：
 /// keyed 原始单例（FreeSqlRawKey，白名单消费）+ Scoped UnitOfWorkManager 事务引擎
 /// + 默认 Scoped IFreeSql = uowm.Orm 代理（有事务自动加入，无事务等价默认连接）
 /// + **显式实体映射**（EntityMappings：表名/列名/长度/可空/主键全部声明并自检）
@@ -79,7 +79,7 @@ public static class FreeSqlConfigurator
         services.AddScoped<ITransactionState, FreeSqlTransactionState>();
 
         // 聚合事件环境注册表（Scoped）：仓储写成功后经 AggregateEvents.MarkSaved 登记，
-        // 由 FreeSqlUnitOfWork 在根事务期间安装/卸载（aggregate-event-registry-plan §4）
+        // 由 FreeSqlUnitOfWork 在根事务期间安装/卸载（docs/需求说明-01-系统基础设施.md）
         services.AddScoped<AggregateEventRegistry>();
 
         // 发件箱（Outbox）：写入与业务同事务、提交后立即派发、失败由中继重试。
@@ -148,7 +148,7 @@ public static class FreeSqlConfigurator
 /// <summary>
 /// 审计 AOP（对应源 MetaObjectHandler 自动填充；适配 FreeSql Aop.AuditValue 逐列事件）：
 /// Insert → create_dept/create_by/create_time（+雪花主键）；Update/InsertOrUpdate → update_by/update_time。
-/// 当前用户取自 AsyncLocal 上下文（Authentication 管道填充，docs §3.4）。
+/// 当前用户取自 AsyncLocal 上下文（Authentication 管道填充，docs/需求说明-01-系统基础设施.md）。
 /// </summary>
 public static class AuditAop
 {

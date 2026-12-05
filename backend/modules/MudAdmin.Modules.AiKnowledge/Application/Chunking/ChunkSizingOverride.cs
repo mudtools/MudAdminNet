@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
-/// F-33 知识库级分块数值覆盖（<c>null</c> 字段表示沿用全局 <c>AiRagOptions</c>）。
+/// 知识库级分块数值覆盖（<c>null</c> 字段表示沿用全局 <c>AiRagOptions</c>）。
 /// <para>只覆盖数值，不覆盖 <c>ChunkingStrategy</c>：策略覆盖会让"同一部署两套分块语义"扩散到
 /// 坐标契约、父子块与召回调试的所有断言里，爆炸半径远超收益（§3.7 裁定）。</para>
 /// </summary>

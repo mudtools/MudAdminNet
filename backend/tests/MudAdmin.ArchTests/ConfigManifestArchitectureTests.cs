@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 配置清单门禁（docs/config-manifest.md）：
+/// 配置清单门禁（docs/需求说明-01-系统基础设施.md）：
 /// <c>backend/config.manifest.json</c> 是"每个配置键都有人认领"的唯一事实来源。
 /// G-1 正向覆盖：配置文件中的每个叶子键必须在 manifest 登记，或在框架白名单内；
 /// G-2 反向覆盖：manifest 登记的键必须真实存在于对应文件（防止清单腐烂成谎言）；

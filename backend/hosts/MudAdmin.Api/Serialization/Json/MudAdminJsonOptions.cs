@@ -5,7 +5,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace MudAdmin.Api.Serialization.Json;
 
 /// <summary>
-/// MudAdmin JSON 序列化管线装配（docs §3.3/WP1.3）：
+/// MudAdmin JSON 序列化管线装配（docs/需求说明-01-系统基础设施.md）：
 /// 1) 大数字（long/ulong）→ 字符串（雪花 ID 精度保护）；
 /// 2) 日期 ISO 8601 契约（时刻带 Z、浮空无偏移、DateTimeOffset 保留偏移）；
 /// 3) [Sensitive] 字段脱敏（SensitiveModifier）。

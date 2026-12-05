@@ -22,9 +22,9 @@ import { documentStatusTag, formatFileSize } from '@mud/foundation/document';
 /**
  * APP 文档中心列表。
  *
- * - 回收站入口（A-01）：路由 `documents/recycle` 早已注册但全应用没有导航入口，这里补页面内入口；
+ * - 回收站入口：路由 `documents/recycle` 早已注册但全应用没有导航入口，这里补页面内入口；
  * - 列表范围不再写死 `mine`（§1.1），改用分段控件在「我的 / 共享给我 / 我的收藏」间切换；
- * - 下拉刷新与触底加载共用一个请求序号（B-08）：单一 `@refresh`、List 关闭 immediate-check，
+ * - 下拉刷新与触底加载共用一个请求序号：单一 `@refresh`、List 关闭 immediate-check，
  *   失败或离线时保留旧数据，不把列表清空。
  */
 type ScopeValue = 'favorite' | 'mine' | 'shared';

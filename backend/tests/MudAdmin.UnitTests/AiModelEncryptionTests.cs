@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// AI 模型密钥列加密生效性（docs/ai-config-remediation-plan.md §8.5 / R5）：
+/// AI 模型密钥列加密生效性（docs/需求说明-05-AI.md R5）：
 /// <c>[EncryptField]</c> 挂在 <c>Aop.AuditValue</c> 上，只有"实体更新"路径才会加密。
 /// 本用例用 sqlite 离线证明：写入后库里是 <c>ENC_</c> 前缀密文、读出来是明文、实体更新不会二次加密。
 /// 若将来有人把仓储改成逐列 <c>Set(列, 值)</c>，这条会立刻变红。

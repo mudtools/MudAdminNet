@@ -10,7 +10,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 事务机制架构门禁（transaction-refactor-plan §4.1）：
+/// 事务机制架构门禁（docs/需求说明-01-系统基础设施.md）：
 /// 1) keyed 原始 IFreeSql 白名单（当前为空：翻译回填已改为请求作用域，走默认 Scoped 代理）；
 /// 2) Persistence 签名禁 DbTransaction/IDbTransaction（事务细节收敛进官方引擎）；
 /// 3) 全部 MudAdmin.* 程序集禁泛型仓储与 DbContext 编程模型（含签名/字段/基类）。
@@ -71,7 +71,7 @@ public class TransactionArchitectureTests
     }
 
     /// <summary>
-    /// 仓储实现不得构造注入 IUnitOfWork（aggregate-event-registry-plan §5.1）：
+    /// 仓储实现不得构造注入 IUnitOfWork（docs/需求说明-01-系统基础设施.md）：
     /// 领域事件登记经 AggregateEvents 环境注册表，事务边界只由管道 Behavior 承载。
     /// 同时覆盖 Contracts 端口与 FreeSql 原生同名接口（按类型名匹配），
     /// 仓储识别同时看类名与实现的端口接口名，避免改名绕过。

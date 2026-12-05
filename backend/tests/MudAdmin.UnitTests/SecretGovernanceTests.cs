@@ -9,7 +9,7 @@ using MudAdmin.Identity.Security;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 密钥治理启动守卫（docs §7.3）：
+/// 密钥治理启动守卫（docs/需求说明-01-系统基础设施.md）：
 /// 1) 结构性校验（缺失/过短签名密钥）在所有环境都拒绝启动——这类配置签不出令牌，属必错；
 /// 2) 示例值校验仅在非 Development/Local 生效（开发用 appsettings.Development.json / appsettings.Local.json 的专用密钥）；
 /// 3) 字段加密与接口加解密只在"实际启用"时才要求密钥，避免未启用时的误伤。

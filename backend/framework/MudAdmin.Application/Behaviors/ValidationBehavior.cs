@@ -8,7 +8,7 @@ namespace MudAdmin.Application.Behaviors;
 
 /// <summary>
 /// 用例级校验管道（对应源 jakarta.validation + GlobalExceptionHandler 的
-/// "参数校验失败 → 第一条错误消息 → R 错误体"语义，docs §3.4 三级拦截"用例"层级）：
+/// "参数校验失败 → 第一条错误消息 → R 错误体"语义，docs/需求说明-01-系统基础设施.md 三级拦截"用例"层级）：
 /// 在事务管道之前执行；任何一条校验失败即抛出 <see cref="ServiceException"/>（错误码 500，与源端
 /// MethodArgumentNotValidException → R.fail(第一条 defaultMessage) 对齐），不进入 Handler。
 /// 无匹配校验器时直通（Query/未加 Validator 的 Command 不受影响）。

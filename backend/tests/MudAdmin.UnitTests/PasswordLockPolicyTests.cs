@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests;
 
-/// <summary>密码错误计数与账号锁定测试（W6/B8，对齐源端 SysPasswordService 语义）。</summary>
+/// <summary>密码错误计数与账号锁定测试（对齐源端 SysPasswordService 语义）。</summary>
 public class PasswordLockPolicyTests
 {
     [Fact]
@@ -79,7 +79,7 @@ public class PasswordLockPolicyTests
     }
 }
 
-/// <summary>解锁用户 Handler 测试（W6/B8：双键清理 + 越权收口）。</summary>
+/// <summary>解锁用户 Handler 测试（双键清理 + 越权收口）。</summary>
 public class UnlockSysUserCommandHandlerTests
 {
     private static ICurrentUser AdminUser()

@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 用户会话管理实现（auth-hardening-plan §3.3）：
+/// 用户会话管理实现（docs/需求说明-02-组织机构权限架构.md）：
 /// 经用户令牌索引（login_user_tokens:{userId}）定位全部会话，撤销走 ITokenService.RevokeAsync
 /// 并广播 session-revoked（SSE 按令牌联动关闭），刷新经 ILoginUserBuilder 重建快照并保留令牌三元组与剩余 TTL。
 /// </summary>
@@ -36,7 +36,7 @@ public sealed partial class UserSessionManager(
             await cache.SetRemoveAsync(TokenService.UserIndexKey(userId), token, ct);
         }
 
-        // user 维度 refresh 反向索引（auth-security-remediation-plan S2）：
+        // user 维度 refresh 反向索引（docs/需求说明-02-组织机构权限架构.md）：
         // 会话令牌索引随会话过期后，refresh 记录仍存活的孤儿凭证在此兜底清理，
         // 改密/停用即时踢下线对离线设备同样闭环；陈旧成员顺手清理，与上方索引同模式。
         foreach (var refreshToken in await cache.SetMembersAsync(TokenService.UserRefreshIndexKey(userId), ct))

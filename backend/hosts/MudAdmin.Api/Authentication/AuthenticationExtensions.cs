@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Api.Authentication;
 
 /// <summary>
-/// JWT 认证 + 会话双重校验装配（对应源 sa-token 配置，docs §5.1）：
+/// JWT 认证 + 会话双重校验装配（对应源 sa-token 配置，docs/需求说明-01-系统基础设施.md）：
 /// 1) token 读取顺序 Query → Header → Cookie（SSE EventSource 依赖 Query 传 token，源端同语义）；
 /// 2) JwtBearer 校验签名/过期 → OnTokenValidated 二次校验会话（不存在即 401，实现踢人/顶线/登出即时失效）；
 /// 3) clientid Header 与 token 内 clientid claim 一致性（源 SecurityConfig 拦截器）；

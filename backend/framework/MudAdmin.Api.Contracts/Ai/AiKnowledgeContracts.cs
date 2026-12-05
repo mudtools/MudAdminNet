@@ -64,7 +64,7 @@ public interface IAiVectorStoreResolver
     Task<IVectorStore> ResolveAsync(AiVectorTargetSnapshot target, CancellationToken ct = default);
 }
 
-/// <summary>可插拔向量存储；M1 仅 BuiltIn，外部适配器交付前不得静默回退。</summary>
+/// <summary>可插拔向量存储；当前仅内置，外部适配器交付前不得静默回退。</summary>
 public interface IVectorStore
 {
     string Provider { get; }

@@ -21,7 +21,7 @@ import { formatFileSize } from '@mud/foundation/document';
 /**
  * APP 文档回收站。
  *
- * B-06 修复：
+ * 本页修复要点：
  * - `restore` 原来把「用户取消」和「接口失败」一起吞掉，失败时用户完全无感知；
  *   现在取消静默返回，失败给出可读提示。
  * - `purge` / `clearAll` / `restore` 原来没有防重，连续点击会重复提交；

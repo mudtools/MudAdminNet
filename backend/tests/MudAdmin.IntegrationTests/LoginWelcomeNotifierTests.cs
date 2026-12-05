@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// 登录欢迎消息投递组件（docs/login-welcome-push-plan.md §7.4 / ADR-1）：
+/// 登录欢迎消息投递组件（docs/需求说明-01-系统基础设施.md）：
 /// 票据一次性消费、文案按时区换算、失败静默（推送是旁路能力，绝不阻断长连接）。
 /// 组件位于宿主程序集 <c>MudAdmin.Api</c>（SSE 只存在于宿主），故用例放在本程序集；全程离线、不连 Redis。
 /// </summary>

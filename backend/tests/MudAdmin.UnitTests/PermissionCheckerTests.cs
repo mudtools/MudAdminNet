@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 权限判定规则测试（auth-hardening-plan A6/A7）：
+/// 权限判定规则测试（docs/需求说明-02-组织机构权限架构.md）：
 /// 权限通配全通、角色纯集合匹配（不再内嵌 superadmin 旁路）、ALL 模式须全部持有。
 /// </summary>
 public class PermissionCheckerTests

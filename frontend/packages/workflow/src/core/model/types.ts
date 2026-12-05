@@ -79,7 +79,7 @@ export interface ApprovalStep {
   ext?: Record<string, unknown>;
   /**
    * 节点事件配置（定时/消息启动、定时/消息捕获、边界事件）。
-   * 设计器只透传不编辑（ADR-12）：一旦丢弃，已配置事件会在"打开保存一次"后永久丢失。
+   * 设计器只透传不编辑：一旦丢弃，已配置事件会在"打开保存一次"后永久丢失。
    */
   event?: NodeEventFields;
 }

@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Identity.Security;
 
 /// <summary>
-/// 密钥治理启动守卫（docs §7.3）：非 Development/Local 环境若仍使用仓库里的示例密钥/口令，直接拒绝启动，
+/// 密钥治理启动守卫（docs/需求说明-01-系统基础设施.md）：非 Development/Local 环境若仍使用仓库里的示例密钥/口令，直接拒绝启动，
 /// 避免"示例值上生产"这类静默风险。生产要求：环境变量或密钥管理服务注入（本地可用 user-secrets）。
 /// 校验分两层：
 /// <list type="number">

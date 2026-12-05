@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 调度概览聚合测试（docs v2.0 §5.3.1，Sqlite 临时库）：
+/// 调度概览聚合测试（docs/需求说明-01-系统基础设施.md，Sqlite 临时库）：
 /// 窗口内执行次数/成功率/平均耗时、失败 Top5 聚合、即将触发筛选（暂停/无触发器排除）、在线实例计数。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

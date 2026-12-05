@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 
 /// <summary>
-/// 数据权限拦截（对应源 @DataPermission 拦截器 → ISelect 表达式树，docs §3.3）。
+/// 数据权限拦截（对应源 @DataPermission 拦截器 → ISelect 表达式树，docs/需求说明-01-系统基础设施.md）。
 /// 多角色语义与源 PlusDataPermissionHandler 一致：逐角色生成条件后 OR 合成（并集），
 /// 任一参与角色为 ALL 即整体放行；参与角色取自 LoginUser.DataScopeRoleMap[permissionKey]，
 /// 无映射时回退全部角色。

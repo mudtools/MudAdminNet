@@ -76,7 +76,7 @@ public sealed class GetSysDeptQueryHandler(
         }
 
         var vo = SysDeptQueries.Map(entity);
-        // W8：编辑表单回传做强 CAS 的期望版本（列表共用 Map 不带出，控制契约面）
+        // 编辑表单回传做强 CAS 的期望版本（列表共用 Map 不带出，控制契约面）
         vo.Version = entity.Version;
         if (entity.ParentId > 0)
         {

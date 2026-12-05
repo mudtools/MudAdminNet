@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Ai;
 
 /// <summary>
-/// AI 模型配置控制器（docs/ai-config-remediation-plan.md §7.1）：
+/// AI 模型配置控制器（docs/需求说明-05-AI.md）：
 /// 运营层模型清单（端点/密钥/上游模型名/默认项），属系统级基础设施配置，因此与对话端点同前缀 <c>/ai</c>
 /// （OpenAPI 仍归属 resource 分组，管理端菜单挂在「系统管理」下——与 /resource/oss/config 同构）。
 /// <para>

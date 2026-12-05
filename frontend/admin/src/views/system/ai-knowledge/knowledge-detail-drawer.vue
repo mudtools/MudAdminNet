@@ -170,10 +170,10 @@ const previewQuery = ref('');
 const previewLoading = ref(false);
 const previewItems = ref<AiKnowledgePreviewItem[]>([]);
 const previewElapsed = ref(0);
-/** F-22：是否请求并展示召回链路调试信息 */
+/** 是否请求并展示召回链路调试信息 */
 const previewIncludeTrace = ref(false);
 const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
-/** F-22：分段查看抽屉 */
+/** 分段查看抽屉 */
 const chunksOpen = ref(false);
 const chunksDocument = ref<AiKnowledgeDocument | null>(null);
 

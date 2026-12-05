@@ -7,7 +7,7 @@ using MudAdmin.Api.Serialization.Json;
 namespace MudAdmin.Api.Serialization;
 
 /// <summary>
-/// JSON 序列化管线装配扩展（docs WP1.3）：
+/// JSON 序列化管线装配扩展（docs/需求说明-01-系统基础设施.md）：
 /// 宿主在 AddControllers 之后调用 AddMudAdminJson()，将大数→字符串、日期格式、
 /// 脱敏、翻译 Modifier 同时注入 HttpJson（模型绑定）与 MVC 输出序列化。
 /// [Translation] 回填由 TranslationResultFilter（IAsyncResultFilter）在写出前 await 完成，见 TranslationWalker。

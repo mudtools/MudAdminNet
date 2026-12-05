@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 请求本地化配置（对应源 MessageSource + LocaleResolver，docs §3.4 第 8 级）。
+/// 请求本地化配置（对应源 MessageSource + LocaleResolver，docs/需求说明-01-系统基础设施.md 第 8 级）。
 /// 由 UseRequestLocalization 消费：Accept-Language → CultureInfo.CurrentCulture。
 /// </summary>
 public sealed class LocalizationOptions

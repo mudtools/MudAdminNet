@@ -10,7 +10,7 @@ using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
 namespace MudAdmin.Platform.Scheduling;
 
 /// <summary>
-/// 调度日志清理任务（observability-remediation-plan J1）：删除超过保留期的 sys_job_log。
+/// 调度日志清理任务（docs/需求说明-01-系统基础设施.md J1）：删除超过保留期的 sys_job_log。
 /// 保留期取 Scheduling:JobLogRetentionDays（默认 30 天，≤0 不清理）；
 /// 由部署侧按需挂 Cron 触发器（Scheduling:Jobs 配置 Type=jobLogClean），不引入常驻轮询。
 /// </summary>

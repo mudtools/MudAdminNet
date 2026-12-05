@@ -26,7 +26,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// 请求管道横切能力测试（docs §3.4 第 3/4/7/8/11/13 级）：
+/// 请求管道横切能力测试（docs/需求说明-01-系统基础设施.md 第 3/4/7/8/11/13 级）：
 /// XSS 清洗、限流分区与拦截、clientid + sys_client 策略、CORS/压缩/本地化注册。
 /// </summary>
 public class WebPipelineTests

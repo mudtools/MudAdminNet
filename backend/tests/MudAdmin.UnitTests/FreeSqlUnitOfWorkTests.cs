@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 工作单元适配器测试（transaction-refactor-plan §4.2，Sqlite 本地库）：
+/// 工作单元适配器测试（docs/需求说明-01-系统基础设施.md，Sqlite 本地库）：
 /// 嵌套深度计数/回滚/事件尽力而为/Dispose 兜底（阻断 UnitOfWorkManager 自动提交）。
 /// 写入一律经 uowm.Orm（即 Scoped IFreeSql 的等价物），验证环境化传播链路。
 /// </summary>

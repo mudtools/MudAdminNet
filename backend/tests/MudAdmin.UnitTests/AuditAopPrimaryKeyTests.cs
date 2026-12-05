@@ -6,7 +6,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 审计 AOP 雪花主键回填专项（docs/idgen-migration-plan.md §4/§5）：
+/// 审计 AOP 雪花主键回填专项（docs/需求说明-01-系统基础设施.md）：
 /// Insert/InsertOrUpdate 主键 0 自动回填、预设主键保留不覆盖。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

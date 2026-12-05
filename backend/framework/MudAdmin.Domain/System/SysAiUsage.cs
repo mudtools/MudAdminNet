@@ -1,7 +1,7 @@
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 用量记录（sys_ai_usage；docs/ai-config-remediation-plan.md §5.3 / P3 治理增强）：
+/// AI 用量记录（sys_ai_usage；docs/需求说明-05-AI.md 治理增强）：
 /// <b>追加型日志</b>，一次用户请求一行（不是逐 token 一行），用于成本归因、失败率与配额判定。
 /// <para>
 /// 口径约定：

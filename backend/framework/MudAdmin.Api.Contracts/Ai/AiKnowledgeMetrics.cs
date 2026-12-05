@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 知识检索可观测指标（F-23）：<see cref="System.Diagnostics.Metrics"/> 无外部依赖，不违反模块边界；
+/// 知识检索可观测指标：<see cref="System.Diagnostics.Metrics"/> 无外部依赖，不违反模块边界；
 /// 导出走平台既有 OpenTelemetry 管道（平台未接入时指标仅在进程内可读，本轮不引入 exporter）。
 /// <para>
 /// <b>为什么放在 Contracts 而不是知识模块</b>：指标由两处共同埋点——检索侧（知识模块的
@@ -73,19 +73,19 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> RetrievalUnavailableCount =
         Meter.CreateCounter<long>("retrieval.unavailable.count", "{time}", "检索服务不可用（503）次数");
 
-    /// <summary>多轮查询改写成功次数（F-21）</summary>
+    /// <summary>多轮查询改写成功次数</summary>
     public static readonly Counter<long> QueryCondensedCount =
         Meter.CreateCounter<long>("query.condense.count", "{time}", "多轮查询改写成功次数");
 
-    /// <summary>多轮查询改写降级/跳过次数（F-21）</summary>
+    /// <summary>多轮查询改写降级/跳过次数</summary>
     public static readonly Counter<long> QueryCondenseFallbackCount =
         Meter.CreateCounter<long>("query.condense.fallback.count", "{time}", "多轮查询改写降级/跳过次数");
 
-    /// <summary>Multi-Query 扩展成功次数（F-29）</summary>
+    /// <summary>Multi-Query 扩展成功次数</summary>
     public static readonly Counter<long> QueryExpandedCount =
         Meter.CreateCounter<long>("query.expand.count", "{time}", "Multi-Query 扩展成功次数");
 
-    /// <summary>Multi-Query 扩展降级/跳过次数（F-29）</summary>
+    /// <summary>Multi-Query 扩展降级/跳过次数</summary>
     public static readonly Counter<long> QueryExpandFallbackCount =
         Meter.CreateCounter<long>("query.expand.fallback.count", "{time}", "Multi-Query 扩展降级/跳过次数");
 }

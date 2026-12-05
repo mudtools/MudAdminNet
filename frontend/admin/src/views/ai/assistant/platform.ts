@@ -12,7 +12,7 @@ import { downloadFileFromBlob } from '@/utils/download';
 import { createAiApi } from '@mud/core/ai';
 
 /**
- * 管理端平台能力适配（docs/ai-dialog-multiclient-enhancement-plan.md §4.7）：
+ * 管理端平台能力适配（docs/需求说明-05-AI.md）：
  * 共享视图 `@mud/ai/views` 只接收能力，不读取 admin 单例；
  * 这里是 admin 侧唯一的"平台差异翻译层"。
  */

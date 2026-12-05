@@ -31,7 +31,7 @@ public sealed class AddSysRoleCommandValidator : AbstractValidator<AddSysRoleCom
     public AddSysRoleCommandValidator() => RuleFor(x => x.Body).SetValidator(new SysRoleBoValidator());
 }
 
-/// <summary>修改角色基础信息命令校验（W8：编辑主链 version 必传，强 CAS 不做弱化通道）</summary>
+/// <summary>修改角色基础信息命令校验（编辑主链 version 必传，强 CAS 不做弱化通道）</summary>
 public sealed class UpdateSysRoleCommandValidator : AbstractValidator<UpdateSysRoleCommand>
 {
     public UpdateSysRoleCommandValidator()
@@ -44,7 +44,7 @@ public sealed class UpdateSysRoleCommandValidator : AbstractValidator<UpdateSysR
     }
 }
 
-/// <summary>按域重建角色菜单授权命令校验（W8：version 必传；domain 必须是正式菜单域）</summary>
+/// <summary>按域重建角色菜单授权命令校验（version 必传；domain 必须是正式菜单域）</summary>
 public sealed class UpdateSysRoleMenusCommandValidator : AbstractValidator<UpdateSysRoleMenusCommand>
 {
     public UpdateSysRoleMenusCommandValidator()
@@ -59,7 +59,7 @@ public sealed class UpdateSysRoleMenusCommandValidator : AbstractValidator<Updat
     }
 }
 
-/// <summary>修改角色数据权限命令校验（W8：version 必传，强 CAS 不做弱化通道）</summary>
+/// <summary>修改角色数据权限命令校验（version 必传，强 CAS 不做弱化通道）</summary>
 public sealed class UpdateSysRoleDataScopeCommandValidator : AbstractValidator<UpdateSysRoleDataScopeCommand>
 {
     public UpdateSysRoleDataScopeCommandValidator()

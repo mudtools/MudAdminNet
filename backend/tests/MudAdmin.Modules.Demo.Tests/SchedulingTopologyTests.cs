@@ -16,7 +16,7 @@ using Quartz;
 namespace MudAdmin.Modules.Demo.Tests;
 
 /// <summary>
-/// 双宿主调度拓扑回归（docs/scheduler-remediation-plan.md）：
+/// 双宿主调度拓扑回归（docs/需求说明-01-系统基础设施.md）：
 /// 管理端不启动调度器、不写共享 AdoJobStore 拓扑；执行端重启幂等（触发器不重复/暂停态不丢）；
 /// 配置变更与删除能收敛；管理端手动触发的 MT_ 触发器由执行端补跑且只执行一次。
 /// SQLite AdoJobStore 真库，离线可跑。

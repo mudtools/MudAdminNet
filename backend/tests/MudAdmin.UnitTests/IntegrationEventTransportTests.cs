@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 跨进程集成事件传输测试（docs/aggregate-event-registry-plan.md §10）：
+/// 跨进程集成事件传输测试（docs/需求说明-01-系统基础设施.md）：
 /// 标记事件经传输层投递、非标记事件不进传输层、传输失败回退发件箱重试、已发布行不重复投递、未注册时零行为变化。
 /// 进程内分发的 Inbox 去重由既有 <see cref="EventInboxTests"/> / TransactionEventDispatchTests 覆盖。
 /// </summary>

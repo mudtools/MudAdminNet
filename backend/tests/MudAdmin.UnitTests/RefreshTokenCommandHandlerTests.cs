@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 刷新令牌用例测试（auth-hardening-plan A2/A4）：
+/// 刷新令牌用例测试（docs/需求说明-02-组织机构权限架构.md）：
 /// 单次兑换、轮换使旧会话失效、会话过期按 UserId 重建、停用/删除用户拒绝。
 /// </summary>
 public class RefreshTokenCommandHandlerTests
@@ -198,7 +198,7 @@ public class RefreshTokenCommandHandlerTests
     }
 
     /// <summary>
-    /// 护栏（docs/login-welcome-push-plan.md ADR-3）：刷新令牌不得接入登录签发漏斗 ——
+    /// 护栏（docs/需求说明-01-系统基础设施.md）：刷新令牌不得接入登录签发漏斗 ——
     /// 漏斗负责写登录欢迎票据，一旦刷新也走漏斗，每次令牌轮换都会重复推送欢迎消息。
     /// 本 Handler 只依赖令牌/会话端口，构造参数中出现 <see cref="ICacheStore"/> 或
     /// <see cref="LoginTokenIssuer"/> 即视为违规。

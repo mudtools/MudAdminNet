@@ -31,7 +31,7 @@ public sealed partial class JobSchedulerBootstrap(
     {
         var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
 
-        // misfire 落痕监听（J4）：单例随调度器存活，落库经 scope 解析 Scoped IFreeSql
+        // misfire 落痕监听：单例随调度器存活，落库经 scope 解析 Scoped IFreeSql
         scheduler.ListenerManager.AddTriggerListener(
             new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
             [Matchers.AllTriggers()]);
@@ -41,7 +41,7 @@ public sealed partial class JobSchedulerBootstrap(
         // 拓扑写入权：共享 AdoJobStore 时只允许执行端写入（管理端并发 AddJob(Replace) 会覆盖执行端
         // 运行期回写的 wfContext/JobDetail）；RAM 模式下管理端就是唯一持有 JobStore 的宿主，仍需注册。
         var writeTopology = !manageOnly || !options.Value.UseAdoStore;
-        // 调度模式是运维判断"管理面是否可信"的前提（docs v2.0 §D2）：启动首行明确打印
+        // 调度模式是运维判断"管理面是否可信"的前提（docs/需求说明-01-系统基础设施.md）：启动首行明确打印
         Log.LogInformation0(logger, options.Value.UseAdoStore ? "AdoJobStore" : "RAMJobStore",
             manageOnly ? "管理端（不建触发器、不启动调度器）" : "执行端",
             options.Value.InstanceRegistry,
@@ -123,7 +123,7 @@ public sealed partial class JobSchedulerBootstrap(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
-    /// 任务身份 = 执行器名（docs v2.0 §D1）：管理端按执行器名触发/暂停/查日志，
+    /// 任务身份 = 执行器名（docs/需求说明-01-系统基础设施.md）：管理端按执行器名触发/暂停/查日志，
     /// 配置里的 <see cref="JobScheduleOptions.Name"/> 只作为显示别名写入 displayName，
     /// 避免出现"注册用配置名、触发用执行器名"导致的手动触发失效。
     /// </summary>
@@ -227,7 +227,7 @@ public sealed partial class JobSchedulerBootstrap(
 
     /// <summary>
     /// 构建触发器：Cron 优先；其次固定间隔（RepeatForever）；都没有 → 立即触发一次。
-    /// misfire 策略显式声明（J4）：Cron 错过后补跑一次（对齐源端补偿语义），Simple 立即补跑且不追加次数。
+    /// misfire 策略显式声明：Cron 错过后补跑一次（对齐源端补偿语义），Simple 立即补跑且不追加次数。
     /// </summary>
     internal static ITrigger? BuildTrigger(JobKey jobKey, JobScheduleOptions job, TimeZoneInfo cronZone)
     {

@@ -32,13 +32,13 @@ import {
 import { formatDate } from '@mud/foundation';
 
 /**
- * APP「AI 对话」页（docs/ai-dialog-multiclient-enhancement-plan.md §4.6 M4）。
+ * APP「AI 对话」页（docs/需求说明-05-AI.md）。
  *
  * 与 PC 端共用 `@mud/core/ai` 的状态机（会话隔离、SSE 流式、限流/未启用降级、上下文重置），
  * 只换视图层：APP 不复用 `@mud/ai`（antdv），也不做 Markdown 渲染——纯文本气泡足够移动场景，
  * 且省掉 prismjs/x-markdown 体积。
  *
- * B-30 三项修复：
+ * 以下三点修复：
  * - 复制只能双击 → 每条气泡下方给出显式「复制」按钮（双击在触屏上基本不可用）；
  * - 高度布局失效 → 页面根节点定高（视口减去底部 Tabbar），消息区 `flex:1 + min-height:0`
  *   内部滚动，输入区固定在底部，不再被长回答顶出屏幕；
@@ -222,7 +222,7 @@ async function selectAgent(agentId: number | string) {
 }
 
 /**
- * 首次带附件发送前的合规同意（ADR-12）：同意状态写服务端并与 PC/业务端共用，
+ * 首次带附件发送前的合规同意：同意状态写服务端并与 PC/业务端共用，
  * 任一端确认后其它端不再重复询问。
  */
 async function ensureAttachmentConsent(): Promise<boolean> {
@@ -802,7 +802,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /*
- * 定高布局（B-30）：页面根节点占满视口减去底部 Tabbar，
+ * 定高布局：页面根节点占满视口减去底部 Tabbar，
  * 消息区内部滚动，输入区永远留在可视区底部。
  * 注意：若路由为 `ai` 加上 `meta.hideTabbar`，这里要改回 `height: 100dvh`。
  */

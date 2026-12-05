@@ -195,7 +195,7 @@ Api 与 JobWorker 使用**完全一致**的加载顺序：
 | `Deployment`     | `Profile=Single`             | 启动自检按形态追加约束                                               |
 | `Seeds`          | `AutoSync=true`              | 启动后自动缺补；`DisableOrphanedMenus=true` 停用被裁剪模块的菜单     |
 
-> 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。配置治理见 [../docs/config-governance-remediation-plan.md](../docs/config-governance-remediation-plan.md) 与 [../docs/config-manifest.md](../docs/config-manifest.md)。
+> 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。配置治理见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-2。
 
 ### 健康检查
 
@@ -255,7 +255,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 - 跨进程集成事件经 `IIntegrationEventTransport` 扩展（默认空实现）；Outbox 中继按 `Outbox` 选项的 `RetentionDays` / `DeadRetentionDays` / `InboxRetentionDays` 定期清理（默认值见选项类）。
 - **禁止** `IAdo.Transaction(Action)` 包裹异步代码（线程本地事务在 async 续体丢失）；事务细节收敛在官方引擎与管道 Behavior。
 
-详见 [../docs/transaction-refactor-plan.md](../docs/transaction-refactor-plan.md)、[../docs/aggregate-event-registry-plan.md](../docs/aggregate-event-registry-plan.md)。
+详见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-3、§FR-4。
 
 ---
 
@@ -277,7 +277,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 - 订阅 Redis 主题 `global:message` 与 `session-revoked`，跨节点广播；主题不可用时降级为本节点投递，已撤销会话立即断流。
 - 后台心跳维护连接活性，并按周期复验会话有效性；连接数上限、心跳间隔均由配置控制。
 
-详见 [../docs/sse-push-remediation-plan.md](../docs/sse-push-remediation-plan.md)、[../docs/login-welcome-push-plan.md](../docs/login-welcome-push-plan.md)。
+详见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-7、§FR-14。
 
 ---
 
@@ -293,7 +293,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 - 会话：历史落库、多端隔离、SSE 流式回复、附件与引用回溯、用量与配额统计。
 - 平台级工程约束：模型注册、额度、流式对话与 MCP 工具统一在 `framework/MudAdmin.Ai`（`Chat` / `Models` / `Quota` / `Tools` / `Runtime`），不向业务模块回流。
 
-详见 [../docs/ai-maf-integration.md](../docs/ai-maf-integration.md)。
+详见 [../docs/需求说明-05-AI.md](../docs/需求说明-05-AI.md)。
 
 ### AI 知识库（RAG）
 
@@ -304,7 +304,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 - 向量存储：`BuiltIn`（默认，小规模零依赖）/ `PgVector` / `Qdrant`；外部连接只由部署注入。
 - 治理：知识库行级授权复用统一资源授权；提供配额限制、检索 Trace 采集与召回质量评测测试。
 
-详见 [../docs/ai-knowledge-remediation-and-completion-plan.md](../docs/ai-knowledge-remediation-and-completion-plan.md)。
+详见 [../docs/需求说明-06-AI知识库.md](../docs/需求说明-06-AI知识库.md)。
 
 ---
 
@@ -316,7 +316,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 - 文件元数据统一走对象存储，业务表只存引用；删除与清理走异步作业。
 - 分享支持密码与公开链接，访问记录写入文档访问日志；分享落地页由前端 `@mud/documents` 复用。
 
-详见 [../docs/document-management-refactor-plan.md](../docs/document-management-refactor-plan.md)。
+详见 [../docs/需求说明-04-文档管理.md](../docs/需求说明-04-文档管理.md)。
 
 ---
 
@@ -326,13 +326,13 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 - **业务应用**：`sys_business_app` 维护业务应用目录，`sys_menu.domain` 区分管理端 / 业务端·APP；APP 入口按授权裁剪，无权限不显示宫格。
 - **单据规则**：`system/billRule` 提供模板 DSL、原子取号、服务端预览与显式重置；在线表单与代码生成共用同一编号能力。
 
-详见 [../docs/resource-permission-unification-plan.md](../docs/resource-permission-unification-plan.md)、[../docs/bill-rule-plan.md](../docs/bill-rule-plan.md)。
+详见 [../docs/需求说明-02-组织机构权限架构.md](../docs/需求说明-02-组织机构权限架构.md) §FR-5、[../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-12。
 
 ---
 
 ## 工作流模块
 
-`modules/MudAdmin.Modules.Workflow` 在 .NET 侧重写 warm-flow 的**办理语义与设计器契约**，运行态采用轻量令牌模型与显式办理链，**不保留 warm-flow 的 12 表映射**。
+`modules/MudAdmin.Modules.Workflow` 在 .NET 侧重写 warm-flow 的**办理语义与设计器契约**，运行态采用轻量令牌模型与显式办理链，**不保留 warm-flow 的 12 表映射**。详见 [../docs/需求说明-03-工作流.md](../docs/需求说明-03-工作流.md)。
 
 | 源端概念                     | .NET 对应                                                                     |
 | ---------------------------- | ----------------------------------------------------------------------------- |
@@ -346,7 +346,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 
 覆盖通过 / 退回 / 驳回 / 撤销 / 拿回 / 任意跳转 / 转办 / 终止 / 会签 / 票签 / 委派 / 加减签 / 互斥并行网关 / 超时自动审批；含事件等待与定时·消息启动、边界事件、监听器、SpEL 命名 Bean、表单与 `execute`、抄送与待办通知、着色与请假示例。
 
-详见 [../docs/workflow-module-remediation-plan.md](../docs/workflow-module-remediation-plan.md)、[../docs/dotnet10-migration-plan.md](../docs/dotnet10-migration-plan.md) §5.6。
+详见 [../docs/需求说明-03-工作流.md](../docs/需求说明-03-工作流.md)。
 
 ---
 
@@ -404,6 +404,8 @@ dotnet test tests/MudAdmin.IntegrationTests       # 需要 Docker
 - 对外契约与集成事件放 `Api.Contracts`，不暴露模块内部实体。
 - 新增测试项目时同步加入 `MudAdmin.slnx` 与门禁。
 
+完整范式与代码生成（`/tool/gen`）说明见 [AGENTS.md](AGENTS.md) 与 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-13。
+
 ---
 
 ## 种子数据规范
@@ -443,21 +445,13 @@ dotnet test tests/MudAdmin.IntegrationTests       # 需要 Docker
 
 ## 文档
 
-| 文档                                                                                                             | 说明                                       |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| [AGENTS.md](AGENTS.md)                                                                                           | 后端硬约束：分层、CQRS、事务、模块范式     |
-| [../docs/module-refactor-plan.md](../docs/module-refactor-plan.md)                                               | 模块范式 / 契约归位 / 代码生成（最高优先） |
-| [../docs/infrastructure-decomposition-plan.md](../docs/infrastructure-decomposition-plan.md)                     | 基础设施拆分与模块可引用面                 |
-| [../docs/ai-maf-integration.md](../docs/ai-maf-integration.md)                                                   | AI 对话：Agent / MCP / 会话 / 工具         |
-| [../docs/ai-knowledge-remediation-and-completion-plan.md](../docs/ai-knowledge-remediation-and-completion-plan.md) | AI 知识库：分块、混合检索、重排、评测     |
-| [../docs/document-management-refactor-plan.md](../docs/document-management-refactor-plan.md)                     | 文档中心 PRD 与架构设计                    |
-| [../docs/resource-permission-unification-plan.md](../docs/resource-permission-unification-plan.md)               | 统一资源授权                               |
-| [../docs/workflow-module-remediation-plan.md](../docs/workflow-module-remediation-plan.md)                       | 工作流模块治理与引擎解构                   |
-| [../docs/bill-rule-plan.md](../docs/bill-rule-plan.md)                                                           | 单据编号规则                               |
-| [../docs/install-wizard-prd.md](../docs/install-wizard-prd.md)                                                   | 首次安装向导                               |
-| [../docs/install-demo-data-plan.md](../docs/install-demo-data-plan.md)                                           | 演示数据与 ID 段                           |
-| [../docs/config-manifest.md](../docs/config-manifest.md)                                                         | 配置清单说明                               |
-| [../docs/config-governance-remediation-plan.md](../docs/config-governance-remediation-plan.md)                   | 配置治理与密钥注入                         |
-| [../docs/dotnet10-migration-plan.md](../docs/dotnet10-migration-plan.md)                                         | .NET 10 迁移总纲                           |
+本文档在仓库根 [../docs/](../docs)。需求基线共 6 篇，按能力域划分：
 
-更多方案、规格与任务拆分见 [../docs/](../docs/) 与 [../docs/specs/](../docs/specs/)。
+1. [需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) — 安装、配置、数据与事务、事件、审计与可观测、调度、推送、导入导出、三端底座
+2. [需求说明-02-组织机构权限架构.md](../docs/需求说明-02-组织机构权限架构.md) — 组织目录、认证与会话、功能权限、数据范围、资源授权、三端域隔离
+3. [需求说明-03-工作流.md](../docs/需求说明-03-工作流.md) — 流程设计、在线表单、发起范围、办理与流转、集成
+4. [需求说明-04-文档管理.md](../docs/需求说明-04-文档管理.md) — 文档生命周期、分类标签、授权与分享、回收站、统计
+5. [需求说明-05-AI.md](../docs/需求说明-05-AI.md) — 对话、会话、附件、智能体、模型、工具与 MCP、配额用量
+6. [需求说明-06-AI知识库.md](../docs/需求说明-06-AI知识库.md) — 知识库治理、索引与检索、引用、权限、智能体融合
+
+工程骨架与硬约束见 [AGENTS.md](AGENTS.md)。契约夹具在 `../docs/contracts/`（`workflow-form-controls.json`、`workflow-form-validation-cases.json`、`workflow-form-field-descriptors.json`、`bill-code-segments.json`，由单测按该路径加载）；系统规划蓝图见 `../docs/blueprint/system-blueprint-prd.html`。

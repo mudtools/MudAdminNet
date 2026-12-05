@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 时间架构门禁（docs/datetime-utc-remediation-plan.md §7）：
+/// 时间架构门禁（docs/需求说明-01-系统基础设施.md）：
 /// 生产代码禁止本地时钟原语 <c>DateTime.Now</c> / <c>DateTime.Today</c> / <c>DateTimeOffset.Now</c>，
 /// 业务时刻统一注入 <see cref="TimeProvider"/>；仅允许 UTC 原语（UtcNow / GetUtcNow）。
 /// </summary>

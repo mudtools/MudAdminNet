@@ -6,7 +6,7 @@ using MudAdmin.Application.Auth;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 登出用例测试（auth-hardening-plan A2：幂等 + 吊销会话与 refresh）。
+/// 登出用例测试（docs/需求说明-02-组织机构权限架构.md：幂等 + 吊销会话与 refresh）。
 /// 必须经 <see cref="IUserSessionManager.RevokeByTokenAsync"/>：撤销与 session-revoked 广播一次完成，
 /// 否则多副本下其他节点的 SSE 连接会在登出后继续接收推送。
 /// </summary>

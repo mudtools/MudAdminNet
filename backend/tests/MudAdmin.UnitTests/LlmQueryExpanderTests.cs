@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// F-29 Multi-Query 扩展测试：<see cref="LlmQueryExpander"/>。
+/// Multi-Query 扩展测试：<see cref="LlmQueryExpander"/>。
 /// <para>
 /// 断言：① 默认开关关闭时不调 LLM；② 解析会去掉编号/符号/引号、去重并排除原查询、按上限封顶；
 /// ③ 超时 / 异常 / 空输出一律降级为"不扩展"且不抛出；调用方取消随主流程终止。

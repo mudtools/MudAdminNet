@@ -16,13 +16,13 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 工作流缺陷修复的回归用例（T-01～T-16）：退回可见性、并发幂等、落点白名单、
+/// 工作流缺陷修复的回归用例：退回可见性、并发幂等、落点白名单、
 /// 事件抢占与重试、定义占用保护、挂起语义、协作留痕、变量口径与级联清理。
 /// 与主链路用例共用同一套 Sqlite 夹具（同一份种子流程图）。
 /// </summary>
 public sealed partial class FlowEngineSqliteTests
 {
-    // ── T-01 退回后申请人待办可见（W-01） ────────────────────────────────
+    // ── 退回后申请人待办可见 ────────────────────────────────
 
     [Fact]
     public async Task T01_退回后申请人待办应包含退回任务()
@@ -97,7 +97,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Empty(finishedPage.Rows);
     }
 
-    // ── T-02 会签第一人签完后其待办为空（V-01） ─────────────────────────
+    // ── 会签第一人签完后其待办为空 ─────────────────────────
 
     [Fact]
     public async Task T02_会签第一人签完后其待办应为空()
@@ -128,7 +128,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Contains(second.Rows, row => row.Id == c1Task.Id);
     }
 
-    // ── T-03 抄送/协作留痕不得成为退回落点（W-03） ───────────────────────
+    // ── 抄送/协作留痕不得成为退回落点 ───────────────────────
 
     [Fact]
     public async Task T03_加签后再退回应回到上一节点而非自己()
@@ -181,7 +181,7 @@ public sealed partial class FlowEngineSqliteTests
         await SingleTaskAsync(fsql, instanceId, "apply");
     }
 
-    // ── T-04 「全部待办」不含已结束实例的残留任务（W-02） ────────────────
+    // ── 「全部待办」不含已结束实例的残留任务 ────────────────
 
     [Fact]
     public async Task T04_全部待办不应包含已结束实例的残留任务()
@@ -228,7 +228,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.DoesNotContain(page.Rows, row => row.Id == stray.Id);
     }
 
-    // ── T-05 并发办理幂等（W-05） ────────────────────────────────────────
+    // ── 并发办理幂等 ────────────────────────────────────────
 
     [Fact]
     public async Task T05_并发办理同一任务应只有一次成功()
@@ -321,7 +321,7 @@ public sealed partial class FlowEngineSqliteTests
         }
     }
 
-    // ── T-06/T-07/T-08 事件抢占、失败回滚与重试上限（W-06） ──────────────
+    // ── 事件抢占、失败回滚与重试上限 ──────────────
 
     [Fact]
     public async Task T06_并发扫描同一定时事件只应触发一次()
@@ -448,7 +448,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Null(dead.LockOwner);
     }
 
-    // ── T-09 任意跳转白名单（W-07） ──────────────────────────────────────
+    // ── 任意跳转白名单 ──────────────────────────────────────
 
     [Fact]
     public async Task T09_跳转到未授权节点应被拒绝()
@@ -486,7 +486,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
     }
 
-    // ── T-10 已产生实例的定义禁止原地编辑（W-08） ────────────────────────
+    // ── 已产生实例的定义禁止原地编辑 ────────────────────────
 
     [Fact]
     public async Task T10_已产生实例的定义不允许原地编辑()
@@ -529,7 +529,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Contains(WorkflowMessages.DefinitionInUse, ex.Message);
     }
 
-    // ── T-13 挂起语义（W-11） ───────────────────────────────────────────
+    // ── 挂起语义 ───────────────────────────────────────────
 
     [Fact]
     public async Task T13_挂起期间定时事件顺延且已结束实例不可再挂起()
@@ -571,7 +571,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Contains("已结束", ex.Message);
     }
 
-    // ── T-14 改派留痕与委派优先级（W-12） ───────────────────────────────
+    // ── 改派留痕与委派优先级 ───────────────────────────────
 
     [Fact]
     public async Task T14_改派应留痕且新办理人可继续办理()
@@ -643,7 +643,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
     }
 
-    // ── T-15 变量字典大小写口径（W-12） ─────────────────────────────────
+    // ── 变量字典大小写口径 ─────────────────────────────────
 
     [Fact]
     public async Task T15_变量字典应大小写不敏感且内置变量不被覆盖()
@@ -679,7 +679,7 @@ public sealed partial class FlowEngineSqliteTests
         await SingleTaskAsync(fsql, instanceId, "short");
     }
 
-    // ── T-16 删除实例的级联清理（W-06-4 / W-12-5） ──────────────────────
+    // ── 删除实例的级联清理 ──────────────────────
 
     [Fact]
     public async Task T16_删除实例应取消等待行并清理抄送接收行()
@@ -729,7 +729,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal("1", orphan!.DelFlag);
     }
 
-    // ── T-17/18 权限与登录语义（WF-BUG-04 / WF-BUG-06 回归） ────────────
+    // ── 权限与登录语义（回归） ────────────
 
     [Fact]
     public async Task T17_非办理人转办应抛无权限异常()

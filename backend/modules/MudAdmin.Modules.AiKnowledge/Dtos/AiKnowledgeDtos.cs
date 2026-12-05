@@ -35,10 +35,10 @@ public sealed class AiKnowledgeVo
     public bool CanEditDocuments { get; set; }
     public bool CanManage { get; set; }
 
-    /// <summary>F-33：知识库级分块目标字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
+    /// 知识库级分块目标字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
     public int? ChunkTargetChars { get; set; }
 
-    /// <summary>F-33：知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
+    /// 知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
     public int? ChunkOverlapChars { get; set; }
 
     public int? Version { get; set; }
@@ -59,7 +59,7 @@ public sealed record AiKnowledgePreviewBo
     public string? RerankModelKey { get; init; }
 
     /// <summary>
-    /// F-22：是否附带召回链路调试信息。默认 <c>false</c>，此时响应体与既有调用方逐位一致
+    /// 是否附带召回链路调试信息。默认 <c>false</c>，此时响应体与既有调用方逐位一致
     /// （<c>Trace</c> 为 null 且全局 JSON 管线按 <c>WhenWritingNull</c> 忽略该字段）。
     /// </summary>
     public bool IncludeTrace { get; init; }
@@ -73,7 +73,7 @@ public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> 
     AiKnowledgePreviewTrace? Trace = null);
 
 /// <summary>
-/// F-22 召回调试：只描述"每个通道召回了多少、每个后处理阶段进出多少"，不含向量与候选明细。
+/// 召回调试：只描述"每个通道召回了多少、每个后处理阶段进出多少"，不含向量与候选明细。
 /// 只在 <see cref="AiKnowledgePreviewBo.IncludeTrace"/> 为 true 时产生。
 /// </summary>
 public sealed record AiKnowledgePreviewTrace(
@@ -87,7 +87,7 @@ public sealed record AiKnowledgePreviewChannel(string Channel, int HitCount, str
 public sealed record AiKnowledgePreviewStage(string Stage, int Before, int After, string? Note = null);
 
 /// <summary>
-/// F-22 分段查看行：排障场景用。<b>不含向量本体</b>（只给 <see cref="HasVector"/>），避免大 payload；
+/// 分段查看行：排障场景用。<b>不含向量本体</b>（只给 <see cref="HasVector"/>），避免大 payload；
 /// <see cref="ParentContent"/> 按 <see cref="ParentContentPreviewLength"/> 截断。
 /// </summary>
 public sealed record AiKnowledgeChunkVo(
@@ -136,10 +136,10 @@ public sealed class AiKnowledgeBo
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
 
-    /// <summary>F-33：分块目标字符数覆盖；留空表示沿用全局 <c>Ai:Rag:ChunkTargetChars</c>。</summary>
+    /// 分块目标字符数覆盖；留空表示沿用全局 <c>Ai:Rag:ChunkTargetChars</c>。</summary>
     public int? ChunkTargetChars { get; set; }
 
-    /// <summary>F-33：分块重叠字符数覆盖；留空表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
+    /// 分块重叠字符数覆盖；留空表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
     public int? ChunkOverlapChars { get; set; }
 }
 
@@ -151,10 +151,10 @@ public sealed class AiKnowledgeUpdateBo
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
 
-    /// <summary>F-33：分块目标字符数覆盖；留空表示沿用全局值。</summary>
+    /// 分块目标字符数覆盖；留空表示沿用全局值。</summary>
     public int? ChunkTargetChars { get; set; }
 
-    /// <summary>F-33：分块重叠字符数覆盖；留空表示沿用全局值。</summary>
+    /// 分块重叠字符数覆盖；留空表示沿用全局值。</summary>
     public int? ChunkOverlapChars { get; set; }
 }
 

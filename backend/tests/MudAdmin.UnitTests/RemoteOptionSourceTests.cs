@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 表单远程数据源（C2）：只认登记键、禁回环/私网、https、域名白名单、响应体积与条数上限、缓存。
+/// 表单远程数据源：只认登记键、禁回环/私网、https、域名白名单、响应体积与条数上限、缓存。
 /// </summary>
 public sealed class RemoteOptionSourceTests
 {

@@ -23,7 +23,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(12);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
-            // F-33：知识库级分块数值覆盖；可空表示"沿用全局值"（不写默认值，避免把"未配置"和"配置成 0"混为一谈）。
+            // 知识库级分块数值覆盖；可空表示"沿用全局值"（不写默认值，避免把"未配置"和"配置成 0"混为一谈）。
             a.Property(p => p.ChunkTargetChars).Name("chunk_target_chars").IsNullable(true).Position(14);
             a.Property(p => p.ChunkOverlapChars).Name("chunk_overlap_chars").IsNullable(true).Position(15);
             a.Index("idx_ai_knowledge_status", "status");

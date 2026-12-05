@@ -16,7 +16,7 @@ using UglyToad.PdfPig.Content;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// 文档文本抽取（对话附件 ADR-08 + 知识结构化索引）：txt/md/csv/json/log/docx/xlsx/pdf。
+/// 文档文本抽取（对话附件 + 知识结构化索引）：txt/md/csv/json/log/docx/xlsx/pdf。
 /// <para>
 /// 全部走内存流，不落临时文件；超长按 <see cref="AiOptions.Attachment"/> 字符上限截断并标记
 /// <see cref="DocumentTextResult.Truncated"/>；扫描件 PDF 明确提示改传截图。

@@ -334,7 +334,7 @@ public class OperLogMiddlewareTests
         Assert.EndsWith("...", evt.OperUrl);
     }
 
-    #region 请求体采集边界（observability-remediation-plan L2/L3）
+    #region 请求体采集边界（docs/需求说明-01-系统基础设施.md L2/L3）
 
     /// <summary>每次最多返回 1 字节的流，模拟 chunked 分块到达（MemoryStream 直接覆写 ReadAsync(Memory)，故须继承 Stream）</summary>
     private sealed class ChunkedStream(byte[] data) : Stream

@@ -20,7 +20,7 @@ namespace MudAdmin.IntegrationTests;
 
 /// <summary>
 /// 认证事件链回归（离线，直接驱动 JwtBearerEvents 委托）：
-/// 核心不变量——JWT 校验与会话校验必须作用于同一凭证（A1）；
+/// 核心不变量——JWT 校验与会话校验必须作用于同一凭证；
 /// 提取顺序 Query → Header → Cookie，Cookie 通道可用。
 /// </summary>
 public class AuthenticationExtensionsTests

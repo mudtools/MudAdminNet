@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
-/// 发件箱派发器（aggregate-event-registry-plan Outbox 章）：
+/// 发件箱派发器（docs/需求说明-01-系统基础设施.md Outbox 章）：
 /// 条件更新抢占（status + next_attempt_at + 租约）→ 反序列化 → IPublisher.Publish
 /// →（标记 <see cref="IIntegrationEvent"/> 的事件）IIntegrationEventTransport 跨进程投递 → 标记状态。
 /// 多实例经行级租约互斥；派发失败只更新行状态并记日志，绝不反向影响已提交业务。
@@ -229,7 +229,7 @@ public sealed partial class DomainEventOutboxDispatcher(
         }
         catch (Exception ex)
         {
-            // 类型缺失/坏 JSON：重试无法恢复，直接死信（aggregate-event-registry-plan Outbox §8.2）
+            // 类型缺失/坏 JSON：重试无法恢复，直接死信（docs/需求说明-01-系统基础设施.md Outbox §8.2）
             Log.LogError5(logger, ex, row.EventName, id);
             await MarkDeadAsync(row, ex, CancellationToken.None);
             return;

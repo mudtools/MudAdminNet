@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 品牌命名门禁（docs/rename-to-mudadmin-plan.md）：
+/// 品牌命名门禁（docs/需求说明-01-系统基础设施.md）：
 /// 自有代码（生产目录 + tests/tools）与前端源码不得再出现旧品牌 <c>RuoYi</c>（含 ruoyi/RUOYI 等大小写变体）/ <c>若依</c>。
 /// 例外仅限上游专名（<c>RuoYi-Vue-Plus</c> 等）与指向上游仓库的 URL；版权与许可声明统一登记在
 /// 仓库根 <c>THIRD-PARTY-NOTICES</c> 与各 README 的致谢章节。门禁自身文本不可避免引用旧品牌，扫描时跳过。

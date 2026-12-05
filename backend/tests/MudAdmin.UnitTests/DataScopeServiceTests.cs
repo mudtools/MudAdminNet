@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 数据权限服务缓存测试（auth-hardening-plan B6，Sqlite 临时库 + HybridCache + 内存缓存版本号）：
+/// 数据权限服务缓存测试（docs/需求说明-02-组织机构权限架构.md，Sqlite 临时库 + HybridCache + 内存缓存版本号）：
 /// 部门子树缓存命中、版本号递增整体失效、角色自定义部门单表查询。
 /// </summary>
 public sealed class DataScopeServiceTests : IAsyncLifetime

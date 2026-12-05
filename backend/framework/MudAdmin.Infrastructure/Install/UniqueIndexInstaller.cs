@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace MudAdmin.Infrastructure.Install;
 
 /// <summary>
-/// 业务唯一索引幂等安装（W5/B6：应用层先查后插的 TOCTOU 数据库兜底）。
+/// 业务唯一索引幂等安装（应用层先查后插的 TOCTOU 数据库兜底）。
 /// FreeSql FluentApi 不支持唯一索引声明、实体特性违反 Domain 禁 ORM 门禁，
 /// 故以启动 Ado DDL 方式安装（与模块种子自动补种同时机执行，数据库不可用时只记日志）。
 /// 复合唯一键含 del_flag：墓碑行占用唯一键的问题由各仓储插入前墓碑清理（PurgeDeletedAsync）解决。

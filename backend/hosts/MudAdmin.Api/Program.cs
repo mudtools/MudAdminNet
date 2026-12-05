@@ -47,7 +47,7 @@ builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.Content
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
     builder.Configuration.GetValue<string>("Install:ConfigFile"));
 
-// —— 密钥治理（docs §7.3）：签名密钥缺失/过短在任何环境都拒绝启动；
+// —— 密钥治理（docs/需求说明-01-系统基础设施.md）：签名密钥缺失/过短在任何环境都拒绝启动；
 //    非 Development 环境额外拒绝仓库示例密钥/口令。---
 MudAdmin.Identity.Security.SecretGovernance.ValidateOrThrow(
     builder.Environment.EnvironmentName,
@@ -61,7 +61,7 @@ MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow
     warning => Console.WriteLine($"[配置自检] {warning}"),
     hostRole: "api");
 
-// —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：
+// —— 容器门禁：构建期全量校验 + 作用域校验（docs/需求说明-01-系统基础设施.md：
 //    Scoped IFreeSql/UnitOfWorkManager 不得被 Singleton 俘获）——
 builder.Host.UseDefaultServiceProvider((_, options) =>
 {
@@ -71,7 +71,7 @@ builder.Host.UseDefaultServiceProvider((_, options) =>
 
 // —— 日志：Serilog（源端 logback；结构化 + 文件滚动）——
 // sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 MEL 过滤器控制。
-// TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（M3，与 OTel trace 互查）
+// TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（与 OTel trace 互查）
 builder.Host.UseSerilog((context, services, cfg) => cfg
     .Enrich.FromLogContext()
     .Enrich.With<TraceIdEnricher>()
@@ -98,7 +98,7 @@ builder.Services.AddControllers(options =>
     .AddApplicationPart(DocumentLibraryModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.Workflow.WorkflowModule.Assembly);
 
-// —— OpenAPI：全量 v1 文档 + 源端 5 分组（docs §6.1；v1 保留给契约基线与 plus-ui 全量抓取）——
+// —— OpenAPI：全量 v1 文档 + 源端 5 分组（docs/需求说明-01-系统基础设施.md；v1 保留给契约基线与 plus-ui 全量抓取）——
 builder.Services.AddOpenApi();
 builder.Services.AddMudAdminOpenApiGroups();
 
@@ -115,7 +115,7 @@ builder.Services.AddMudAdminApplication();
 //    包括 Infrastructure.ReadModels 的读侧实现）——
 builder.Services.AddMediator(options =>
 {
-    // Scoped：与 FreeSql/仓储/用户上下文生命周期一致（docs §3.2 Scoped 生命周期验证点）
+    // Scoped：与 FreeSql/仓储/用户上下文生命周期一致（docs/需求说明-01-系统基础设施.md Scoped 生命周期验证点）
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
     // Inbox 幂等：所有通知 Handler 自动经 message_id + handler 去重（无 Outbox 环境值时保持原顺序调用）
@@ -146,14 +146,14 @@ builder.Services.AddMudAdminAi(builder.Configuration);
 builder.Services.AddMudAdminInstall(builder.Configuration, builder.Environment.ContentRootPath, moduleAssemblies);
 
 // —— 调度（管理端模式）：只注册执行器元数据，不创建触发器/不参与广播；
-//    调度执行由 JobWorker 承担（生产共享 AdoJobStore 集群，见 docs §5.7）。——
+//    调度执行由 JobWorker 承担（生产共享 AdoJobStore 集群，见 docs/需求说明-01-系统基础设施.md）。——
 builder.Services.AddMudAdminScheduling(builder.Configuration, [typeof(Program).Assembly, .. moduleAssemblies]);
 
 // —— 认证完整：JwtBearer 事件 + JSON 管线（大数/日期/脱敏）+ 异步翻译过滤 + 客户端信息端口 + 验证码配置 ——
 builder.Services.AddMudAdminAuthentication(builder.Configuration);
 builder.Services.AddMudAdminJson();
 
-// —— 请求管道横切（docs §3.4）：HTTPS 跳转/响应压缩/CORS/XSS/本地化/clientid/限流 ——
+// —— 请求管道横切（docs/需求说明-01-系统基础设施.md）：HTTPS 跳转/响应压缩/CORS/XSS/本地化/clientid/限流 ——
 builder.Services.AddMudAdminWebPipeline(builder.Configuration);
 builder.Services.AddMudAdminSensitiveTerms();
 builder.Services.AddMudAdminCaptcha(builder.Configuration);
@@ -174,12 +174,12 @@ if (uploadLimit > 0)
         options.MultipartBodyLengthLimit = multipartLimit);
 }
 
-// —— 可观测（docs §7.1）：Activity/Meter + ASP.NET Core/HTTP/Runtime 埋点；默认不导出，接入导出器即生效 ——
+// —— 可观测（docs/需求说明-01-系统基础设施.md）：Activity/Meter + ASP.NET Core/HTTP/Runtime 埋点；默认不导出，接入导出器即生效 ——
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-api",
     tracing => tracing.AddAspNetCoreInstrumentation(),
     metrics => metrics.AddAspNetCoreInstrumentation());
 
-// —— AI（docs §5.8：Microsoft Agent Framework + MCP SDK）——
+// —— AI（docs/需求说明-01-系统基础设施.md：Microsoft Agent Framework + MCP SDK）——
 // 模型清单跨实例失效订阅只属于 Web 宿主（执行端不处理 AI 会话）
 builder.Services.AddMudAdminAiModelInvalidation();
 // 工具两处共用 IAiToolService：AIFunction（Agent 的 ChatOptions.Tools）与 McpServerTool（POST /mcp）
@@ -193,7 +193,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.Replace(ServiceDescriptor.Singleton<MudAdmin.Api.Contracts.Context.IClientInfo,
     MudAdmin.Api.Context.HttpClientInfoAccessor>());
 
-// —— 推送（SSE + Redis pub/sub）：/resource/message 长连接 + 跨节点广播（源 common-push，docs §5.9/1.10）——
+// —— 推送（SSE + Redis pub/sub）：/resource/message 长连接 + 跨节点广播（源 common-push，docs/需求说明-01-系统基础设施.md）——
 // Message:Enabled=false 时不订阅 Redis、不跑心跳，IPushSessionManager 保持 Infrastructure 注册的空实现
 // （消息落库不受影响，SSE 端点直接返回业务错误）；会话管理器本身仍注册，供控制器解析并读取开关。
 builder.Services.Configure<MudAdmin.Api.Push.PushOptions>(builder.Configuration.GetSection("Message"));
@@ -225,7 +225,7 @@ if (!builder.Services.Any(d =>
 
 var app = builder.Build();
 
-// 0. 可信代理链（auth-security-remediation-plan P0）：Web:KnownProxies 非空时启用 ForwardedHeaders，
+// 0. 可信代理链（docs/需求说明-02-组织机构权限架构.md P0）：Web:KnownProxies 非空时启用 ForwardedHeaders，
 //    从右向左剥离已知代理还原真实客户端 IP；为空时不启用，XFF 头被完全忽略（不可伪造）。
 //    必须显式构造 options 并清空 KnownIPNetworks：默认注册含 loopback 与保留网段，本机调试会信任任意 XFF。
 //    （.NET 10 起 ForwardedHeadersOptions 位于 Microsoft.AspNetCore.Builder，网段类型为 System.Net.IPNetwork）
@@ -296,7 +296,7 @@ app.UseSerilogRequestLogging(options => options.EnrichDiagnosticContext = (diagn
     }
 });
 
-// 9. 显式路由：使后续中间件可取端点元数据（管道顺序见 docs §3.4；
+// 9. 显式路由：使后续中间件可取端点元数据（管道顺序见 docs/需求说明-01-系统基础设施.md；
 // [ApiEncrypt] 判定依赖已解析端点，故 UseRouting 提到 API 加解密之前——相对方案第 9 级的唯一必要偏差）
 app.UseRouting();
 
@@ -315,7 +315,7 @@ if (localizationOptions.Enabled)
     app.UseRequestLocalization();
 }
 
-// 认证 → 授权 → 请求上下文（迁移作用域/上下文清理），顺序见 docs §3.4
+// 认证 → 授权 → 请求上下文（迁移作用域/上下文清理），顺序见 docs/需求说明-01-系统基础设施.md
 // 本地对象存储静态文件（Oss:RootPath 映射到 Oss:PublicBase；S3 场景由存储服务直出 URL，不经此处）
 var ossOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<OssOptions>>().Value;
 var ossRoot = Path.IsPathRooted(ossOptions.RootPath)
@@ -358,7 +358,7 @@ app.MapControllers();
 // —— MCP 端点（Streamable HTTP，协议处理由 ModelContextProtocol SDK 承载）——
 app.MapMudAdminMcp().RequireAuthorization();
 
-// 健康检查（M4 存活/就绪分离）：
+// 健康检查（存活/就绪分离）：
 // /health 静态 liveness——进程存活即可应答，供负载均衡摘流判定，不触达数据库；
 // /health/ready 就绪探针——按 tag ready 过滤（DB/Redis/MQTT/RabbitMQ），依赖故障返回 503 + 明细 JSON。
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "mudadmin-api" })).AllowAnonymous();

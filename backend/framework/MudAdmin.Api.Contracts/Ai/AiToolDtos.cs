@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace MudAdmin.Api.Contracts.Ai;
 
-/// <summary>AI 工具列表项（管理端；docs/ai-assistant-remediation-plan.md ADR-13）</summary>
+/// <summary>AI 工具列表项（管理端；docs/需求说明-05-AI.md）</summary>
 public sealed record AiToolItem(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("description")] string Description,

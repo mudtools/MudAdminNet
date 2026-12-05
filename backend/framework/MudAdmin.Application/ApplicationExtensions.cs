@@ -11,7 +11,7 @@ namespace MudAdmin.Application;
 /// <summary>
 /// 应用层装配（宿主在 AddMediator(Scoped) 前调用）：
 /// FluentValidation（用例级校验）+ 管道 Behaviors（Transaction 等）。
-/// 注意：Mediator 容器注册由宿主调用（SourceGenerator 只装在 Api/Worker，docs §3.2）。
+/// 注意：Mediator 容器注册由宿主调用（SourceGenerator 只装在 Api/Worker，docs/需求说明-01-系统基础设施.md）。
 /// </summary>
 public static class ApplicationExtensions
 {

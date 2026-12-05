@@ -2,7 +2,7 @@ namespace MudAdmin.SharedKernel.Excel;
 
 /// <summary>
 /// Excel 下载纯件（MIME 与文件名约定）：宿主与模块控制器共用。
-/// 时间戳一律由调用方传入（禁止在纯件内取时钟，见 docs/datetime-utc-remediation-plan.md），
+/// 时间戳一律由调用方传入（禁止在纯件内取时钟，见 docs/需求说明-01-系统基础设施.md），
 /// 展示时区解析由 <c>Api.Contracts/Documents/IExportNaming</c> 的实现负责。
 /// FileContentResult 构造属表示层，留在各控制器/宿主私有件，不进共享内核。
 /// </summary>

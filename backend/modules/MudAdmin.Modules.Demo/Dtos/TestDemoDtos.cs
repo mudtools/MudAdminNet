@@ -35,7 +35,7 @@ public class TestDemoVo
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
     public DateTime? CreateTime { get; set; }
 
-    // —— 序列化管线演示（docs WP1.3）——
+    // —— 序列化管线演示（docs/需求说明-01-系统基础设施.md）——
 
     /// <summary>key 字典标签（[Translation] + mapper=TestKey，源端 TestKeyTag 契约）</summary>
     [Translation(TranslationType.DictLabel, DictType = "test_key", Mapper = nameof(TestKey))]

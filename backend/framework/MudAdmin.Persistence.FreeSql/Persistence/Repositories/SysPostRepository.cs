@@ -11,7 +11,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// <summary>
 /// 岗位仓储实现（对应源 SysPostMapper：dept_id + create_by 数据权限）。
 /// 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；
-/// 更新按 Version 乐观锁 CAS（W8/B7），逻辑删除改 del_flag。
+/// 更新按 Version 乐观锁 CAS，逻辑删除改 del_flag。
 /// 写操作前叠加数据权限：不可见行等价于不存在（防 IDOR）。
 /// </summary>
 public sealed class SysPostRepository(
@@ -81,7 +81,7 @@ public sealed class SysPostRepository(
             return false;
         }
 
-        // W8/B7：按 Version 乐观锁 CAS（0 行 = 版本冲突或行不存在，由调用方转 ConcurrencyConflictException）
+        // 按 Version 乐观锁 CAS（0 行 = 版本冲突或行不存在，由调用方转 ConcurrencyConflictException）
         var currentVersion = entity.Version ?? 1;
         var nextVersion = currentVersion + 1;
         var affected = await Update()

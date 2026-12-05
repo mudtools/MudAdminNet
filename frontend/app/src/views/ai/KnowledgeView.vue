@@ -27,7 +27,7 @@ import { aiKnowledgeContentPath, createAiKnowledgeApi } from '@mud/core/ai';
 /**
  * APP「AI 知识库」只读浏览。
  *
- * B-22 修复：
+ * 本页修复要点：
  * - 权限对齐：后端目录/详情/文档列表只需 `ai:knowledge:apply`（与路由守卫同口径），
  *   只有原文下载要 `ai:knowledge:read`。端上按这两档分别判定：只有 apply 时仍可浏览
  *   目录与文档列表，只是不出下载入口；两者都没有时不发必然 403 的请求，直接给出说明。

@@ -41,7 +41,7 @@ public sealed class WorkflowNotifier(
     }
 
     /// <summary>
-    /// 退回申请人的结果消息：待办列表可见（W-01）之外再给发起人一条站内信，
+    /// 退回申请人的结果消息：待办列表可见之外再给发起人一条站内信，
     /// 通知方式沿用办理入参的 messageType（前端默认勾选站内信）。
     /// </summary>
     public async Task NotifyBackToApplyAsync(FlowInstance instance, FlowDefinition definition, FlowCompleteBo bo,
@@ -67,7 +67,7 @@ public sealed class WorkflowNotifier(
 
     /// <summary>
     /// 待办站内信通知（源 WorkflowTaskMessageEvent → FlwCommonService.sendMessage）：
-    /// 仅处理站内信通道（messageType 含 "1"；邮件/短信属平台 P3 能力，未接入时忽略而不是误报），
+    /// 仅处理站内信通道（messageType 含 "1"；邮件/短信属平台后续能力，未接入时忽略而不是误报），
     /// 接收人为本次新生成的待办办理人；内容优先取通知文本，否则用默认模板。
     /// </summary>
     internal async Task NotifyNextHandlersAsync(FlowInstance instance, FlowDefinition definition,

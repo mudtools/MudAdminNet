@@ -84,7 +84,7 @@ export function aiKnowledgeReprocess(id: ID, documentId: ID) {
   );
 }
 
-/** F-22 分段查看：按文档分页列出分段（关键词过滤 + 排序白名单），响应不含向量本体 */
+/** 分段查看：按文档分页列出分段（关键词过滤 + 排序白名单），响应不含向量本体 */
 export function aiKnowledgeChunks(
   id: ID,
   documentId: ID,

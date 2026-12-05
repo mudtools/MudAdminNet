@@ -549,7 +549,7 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
 }
 """;
 
-    /// <summary>模块项目文件模板（模块范式：仅引用 SharedKernel/Contracts/Infrastructure.Abstractions，docs §5）</summary>
+    /// <summary>模块项目文件模板（模块范式：仅引用 SharedKernel/Contracts/Infrastructure.Abstractions，docs/需求说明-01-系统基础设施.md）</summary>
     public const string ProjectModel = """
 <Project Sdk="Microsoft.NET.Sdk">
 
@@ -557,7 +557,7 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
     <RootNamespace>MudAdmin.Modules.{{Model.ModuleNamePascal}}</RootNamespace>
   </PropertyGroup>
 
-  <!-- 模块范式（docs/module-refactor-plan.md §5）：禁止引用 MudAdmin.Domain/MudAdmin.Application/宿主/其他模块。
+  <!-- 模块范式（docs/需求说明-01-系统基础设施.md）：禁止引用 MudAdmin.Domain/MudAdmin.Application/宿主/其他模块。
        裁剪 = 删除宿主对本项目的 ProjectReference + 删除 AddMudAdmin{{Model.ModuleNamePascal}}Module() 装配行。 -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -588,7 +588,7 @@ using MudAdmin.Modules.{{Model.ModuleNamePascal}}.Persistence;
 namespace MudAdmin.Modules.{{Model.ModuleNamePascal}};
 
 /// <summary>
-/// {{Model.FunctionName}}模块装配入口（模块范式，docs/module-refactor-plan.md §5）：
+/// {{Model.FunctionName}}模块装配入口（模块范式，docs/需求说明-01-系统基础设施.md）：
 /// 宿主接线两步——ModuleAssemblies 清单加入 <see cref="Assembly"/>（映射/调度/ApplicationPart 共用），
 /// 再调用 <see cref="AddMudAdmin{{Model.ModuleNamePascal}}Module"/> 注册模块私有服务。
 /// 实体映射经 {{Model.ModuleNamePascal}}EntityMappings（IEntityMappingContributor）由清单扫描自动生效；

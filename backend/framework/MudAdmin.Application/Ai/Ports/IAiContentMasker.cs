@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// AI 内容敏感词掩码（docs/ai-assistant-remediation-plan.md E-6）：
+/// AI 内容敏感词掩码（docs/需求说明-05-AI.md）：
 /// 对话正文（用户输入与助手回复）在进入模型/落库/流式下发前按业务敏感词规则替换为别名。
 /// <para>
 /// 默认实现为直通（不脱敏）；Web 宿主用业务敏感词规则快照提供真实实现

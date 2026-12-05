@@ -1,6 +1,6 @@
 /**
  * 设计器数据契约：与后端 MudAdmin.Modules.Workflow/Dtos 的 DefJson / DesignerDtos 1:1（camelCase）。
- * 契约红线见 docs/specs/workflow-dingtalk-refactor/spec.md §2：coordinate / ext / @@ 分隔符等格式不可破坏。
+ * 契约红线见 docs/需求说明-03-工作流.md：coordinate / ext / @@ 分隔符等格式不可破坏。
  */
 
 import type { FlowFormVo, TreeVo } from '@mud/contracts/workflow';

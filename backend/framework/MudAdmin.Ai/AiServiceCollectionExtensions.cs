@@ -37,22 +37,22 @@ public static class AiServiceCollectionExtensions
         // 工具目录：内置 + 业务 + MCP 的唯一合并与可见性裁决点（MafAiChatClient/AiRuntimeInfo 共用）
         services.AddScoped<AiToolCatalog>();
         services.AddScoped<IAiToolCatalog>(provider => provider.GetRequiredService<AiToolCatalog>());
-        // 对话附件装载（ADR-08）：读原文件 + 归属校验 + 文档文本抽取；依赖 Documents 的抽取端口
+        // 对话附件装载：读原文件 + 归属校验 + 文档文本抽取；依赖 Documents 的抽取端口
         services.AddScoped<IAiAttachmentContentLoader, AiAttachmentContentLoader>();
         // 外部 MCP 工具：Singleton 持有逐服务缓存，每次发现时创建作用域读取数据库服务目录
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<IMcpClientToolSource, McpClientToolSource>();
         services.AddScoped<IMcpServerProbe, McpServerProbe>();
-        // E-7 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript）
+        // 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript）
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
-        // E-6 内容掩码：默认直通；Web 宿主在 AddMudAdminSensitiveTerms 中覆盖为真实实现
+        // 内容掩码：默认直通；Web 宿主在 AddMudAdminSensitiveTerms 中覆盖为真实实现
         services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
-        // E-5 上下文摘要器（内部调用：不走配额、不写用量）
+        // 上下文摘要器（内部调用：不走配额、不写用量）
         services.AddScoped<IAiContextSummarizer, AiContextSummarizer>();
-        // F-21 多轮查询改写（内部调用：只替换检索问题，不进 prompt；失败一律降级为原问题）
+        // 多轮查询改写（内部调用：只替换检索问题，不进 prompt；失败一律降级为原问题）
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
-        // F-29 Multi-Query 扩展（默认关闭；失败降级为单查询）
+        // Multi-Query 扩展（默认关闭；失败降级为单查询）
         services.AddScoped<IQueryExpander, LlmQueryExpander>();
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享同一用户会话历史与配额）
         services.AddScoped<MafAiChatClient>();
@@ -74,7 +74,7 @@ public static class AiServiceCollectionExtensions
     {
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
-        // F-28 Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；
+        // Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；
         // 读失败按未命中、写失败仅告警，都不阻断主链路。未注册 ICacheStore 的宿主自动退化为无缓存。
         services.AddScoped<IEmbeddingCache, DistributedEmbeddingCache>();
         // 知识检索结果重排（Rerank 类型模型，或本地 ONNX 约定键）；未配置或调用失败时由检索器降级为原顺序

@@ -182,7 +182,7 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
 }
 
 /// <summary>
-/// F-22 分段查看：排障场景，按 <c>ReadBit</c> 授权（与检索、原文下载同源），
+/// 分段查看：排障场景，按 <c>ReadBit</c> 授权（与检索、原文下载同源），
 /// 关键词走 <c>LIKE</c>（不需要全文索引），响应<b>不含</b>向量本体。
 /// </summary>
 public sealed class GetAiKnowledgeDocumentChunksQueryHandler(

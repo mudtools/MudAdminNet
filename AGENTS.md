@@ -15,7 +15,7 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 | `frontend/internal/`     | workspace 内部配置：ESLint / Stylelint / TypeScript / Vite 配置                                                                                                                                        |
 | `frontend/scripts/`      | workspace 级 lint、测试、边界检查、产物检查与部署脚本                                                                                                                                                 |
 | `db/`                    | Quartz 多方言建表脚本（`db/quartz/`）。安装种子数据统一以 C# 类实例定义在 `MudAdmin.Infrastructure/Install` 与各模块的 `IInstallSeedContributor` 中，不再维护种子 SQL；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |
-| `docs/`                  | 重构计划；`module-refactor-plan.md` 优先级最高，索引见 `backend/AGENTS.md`                                                                                                                            |
+| `docs/`                  | 模块化需求说明（系统基础设施 / 组织机构权限 / 工作流 / 文档管理 / AI / AI 知识库）；架构骨架仍以 `backend/AGENTS.md` 为准                                                                              |
 
 ## 后端
 
@@ -35,8 +35,8 @@ dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
 dotnet run --project workers/MudAdmin.JobWorker
 ```
 
-- 数据库/缓存连接**不预置**：首次启动进入安装向导（`/install`），写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑），或由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。单机模式安装完成后自动热加载连接配置（无需重启 Api；JobWorker 仍需重启），见 `docs/install-hot-reload-plan.md`。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/MudAdmin.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
-- 本地开发必须由 `appsettings.Development.json` 提供 JWT 开发密钥（生产由环境变量 `Jwt__IssuerSigningKey` 注入，≥32 字节）；配置治理约束见 `docs/config-governance-remediation-plan.md`。
+- 数据库/缓存连接**不预置**：首次启动进入安装向导（`/install`），写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑），或由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。单机模式安装完成后自动热加载连接配置（无需重启 Api；JobWorker 仍需重启），见 `docs/需求说明-01-系统基础设施.md` §FR-1.12。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/MudAdmin.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
+- 本地开发必须由 `appsettings.Development.json` 提供 JWT 开发密钥（生产由环境变量 `Jwt__IssuerSigningKey` 注入，≥32 字节）；配置治理约束见 `docs/需求说明-01-系统基础设施.md` §FR-2。
 - 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库，RabbitMQ 用例在无 Docker 时自动跳过。
 - `dotnet build` 当前有 400+ 既有 warning、0 error（`TreatWarningsAsErrors=false`）；不要顺手修无关 warning 而扩大 diff。
 - 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 用无版本 `<PackageReference>`。
@@ -79,13 +79,13 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 管理端单文件
 - **声明与落库分离**：模块只声明数据，Domain 实体由 Infrastructure 统一落库（`InstallSeedCatalog` 收集、`ModuleSeedSynchronizer` 校验+缺补）。
 - **ID 段**：核心菜单 `< 1761400000000020000`；新模块菜单从 `1761400000000020000` 起，字典从 `1761602000000000000` 起，参数从 `1761700000000000100` 起。沿用源端既有段或已占用新模块段的模块用 `IInstallSeedContributor.IdRange` 自己声明（Workflow 固定菜单 `1761400000000011500~1761400000000012000`、字典 `2100~2200`；DocumentLibrary 固定菜单 `1761400000000020000~1761400000000022000`、字典预留 `1761602000000000000~1761602000000001000`）；未声明会告警“未在 ID 段分配表登记”，越界会被校验拦截。
 - **运行期补种**：`Seeds:AutoSync`（默认 true）启动后自动缺补；`Seeds:DisableOrphanedMenus`（默认 true）模块裁剪后停用其菜单而不删除（`sys_module_seed.disabled` 打标，重新启用后自动恢复 `status=0`）；管理端入口 `POST /system/module-seed/sync`，页面 `system/module-seed`，登记表 `sys_module_seed`。
-- **演示数据**：用 `Demo` 标记声明（`MenuSeed`/`DictTypeSeed`/`DictDataSeed`/`DeptSeed`/`PostSeed`），由 `DemoDataSeeder` 写入；入口只有两个——安装向导勾选（`InstallExecuteBo.DemoData`，默认 false）与管理端 `POST /system/module-seed/demo-data`。运行期自动补种/手工同步的 `RunDemoData` 恒为 false，**永不补演示数据**（否则用户删除后会被复活）。演示数据专用 ID 段 `1761900000000000000~1761900000000000099`，规则见 `docs/install-demo-data-plan.md`。
+- **演示数据**：用 `Demo` 标记声明（`MenuSeed`/`DictTypeSeed`/`DictDataSeed`/`DeptSeed`/`PostSeed`），由 `DemoDataSeeder` 写入；入口只有两个——安装向导勾选（`InstallExecuteBo.DemoData`，默认 false）与管理端 `POST /system/module-seed/demo-data`。运行期自动补种/手工同步的 `RunDemoData` 恒为 false，**永不补演示数据**（否则用户删除后会被复活）。演示数据专用 ID 段 `1761900000000000000~1761900000000000099`，规则见 `docs/需求说明-01-系统基础设施.md` §FR-11。
 - **门禁**：`ArchTests.SeedDataArchitectureTests` 阻止重新提交 `db/seeds/*.sql`（`db` 下只允许 `db/quartz` 的 DDL）。
 - **对账/冒烟**：`backend/tools/SeedDiff`（只读差异报告，不写库）、`backend/tools/SeedSmoke`（在一次性测试库跑两遍种子验证幂等）。
 
 ## 配置约定
 
-- **新增/删除配置键必须同步 `backend/config.manifest.json`**（写清消费方），门禁 `ArchTests.ConfigManifestArchitectureTests` 双向校验：配置文件叶子键必须登记、登记的键必须真实存在、`role=base` 条目必须有 consumer。格式与取舍见 `docs/config-manifest.md`。
+- **新增/删除配置键必须同步 `backend/config.manifest.json`**（写清消费方），门禁 `ArchTests.ConfigManifestArchitectureTests` 双向校验：配置文件叶子键必须登记、登记的键必须真实存在、`role=base` 条目必须有 consumer。格式与取舍见 `docs/需求说明-01-系统基础设施.md` §FR-2.3。
 - 启动自检 `ConfigConsistencyValidator`（`MudAdmin.Infrastructure/Configuration`）在 Api 与 JobWorker 同时执行：`Error` 直接拒绝启动，`Warning` 打印后继续。新增"跨键组合"风险优先加在这里，不要散落到各处 `LogWarning`。
 - 部署形态用 `Deployment:Profile` 表述：`Single`（默认）/ `ApiOnly`（无执行端）/ `Cluster`（要求三键齐备否则拒绝启动：`Scheduling:UseAdoStore=true` + `Scheduling:InstanceRegistry=Redis` + `Scheduling:Broadcast:Transport=RabbitMQ`）。
 

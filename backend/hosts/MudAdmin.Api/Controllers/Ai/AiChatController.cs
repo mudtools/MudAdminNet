@@ -19,7 +19,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Ai;
 
 /// <summary>
-/// AI 对话控制器（docs v2.0 §5.3.3）：原 /snail-ai 前缀是 Java 侧车遗留标识，.NET 栈内统一为 /ai。
+/// AI 对话控制器（docs/需求说明-01-系统基础设施.md）：原 /snail-ai 前缀是 Java 侧车遗留标识，.NET 栈内统一为 /ai。
 /// 未启用时 /ai/chat 返回明确业务错误，/ai/config 供前端决定展示对话区还是配置引导态。
 /// 权限统一 ai:chat:use，会话按用户隔离（键见 AiSessionKeys）。
 /// <para>
@@ -142,7 +142,7 @@ public sealed partial class AiChatController(
     }
 
     /// <summary>
-    /// SSE 心跳（ADR-03）：每 15s 写一行注释帧 <c>: ping</c>，防止网关/代理在首字节前因空闲超时断开长流。
+    /// SSE 心跳：每 15s 写一行注释帧 <c>: ping</c>，防止网关/代理在首字节前因空闲超时断开长流。
     /// 解析器已按 WHATWG 规范忽略注释帧，前端无需改动。
     /// </summary>
     private static async Task HeartbeatAsync(SseClient sse, CancellationToken ct)
@@ -183,7 +183,7 @@ public sealed partial class AiChatController(
     }
 
     /// <summary>
-    /// 确认"上传内容将发送给第三方模型"（POST /ai/consent；ADR-12，幂等）。
+    /// 确认"上传内容将发送给第三方模型"（POST /ai/consent，幂等）。
     /// 与 ai:chat:use 同权限：这是"个人使用前置条件"，不是模型运营配置。
     /// </summary>
     [HttpPost("consent")]

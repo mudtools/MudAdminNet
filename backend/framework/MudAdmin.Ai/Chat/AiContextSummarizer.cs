@@ -8,7 +8,7 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 超预算历史的上下文摘要器（docs/ai-assistant-remediation-plan.md E-5）：
+/// 超预算历史的上下文摘要器（docs/需求说明-05-AI.md）：
 /// 裁剪掉的历史由 LLM 压成要点，作为一条 user 前缀消息并入本轮上下文；
 /// LLM 失败/超时回退为规则拼接（用户提问要点列举），绝不因摘要失败阻断对话。
 /// <para>

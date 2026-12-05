@@ -13,7 +13,7 @@ import { aiKnowledgeContentPath, createAiApi } from '@mud/core/ai';
 import { Page } from '@mud/ui/business';
 
 /**
- * 业务端「AI 对话」（docs/ai-dialog-multiclient-enhancement-plan.md §4.8）：
+ * 业务端「AI 对话」（docs/需求说明-05-AI.md）：
  * 视图与状态机全部来自 `@mud/ai` + `@mud/core/ai`，本页只提供业务端外壳与平台能力。
  * 模型治理入口在业务端不可用，故 openModelConfig 不提供（对应按钮自动隐藏）。
  */

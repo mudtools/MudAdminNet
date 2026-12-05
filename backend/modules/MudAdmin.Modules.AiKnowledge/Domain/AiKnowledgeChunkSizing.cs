@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiKnowledge.Domain;
 
 /// <summary>
-/// F-33 知识库级分块<b>数值</b>覆盖的取值域与配对规则（单一事实源）。
+/// 知识库级分块<b>数值</b>覆盖的取值域与配对规则（单一事实源）。
 /// <para>
 /// 覆盖范围严格限定为 <c>ChunkTargetChars</c> / <c>ChunkOverlapChars</c> 两个数值，<b>不含策略覆盖</b>
 /// （§3.7 裁定：策略覆盖的爆炸半径远大于数值覆盖，而全局策略已能覆盖四类分块缺陷）。

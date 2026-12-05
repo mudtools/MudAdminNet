@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// 当前用户作用域中间件回归（auth-hardening-plan A1/A8）：
+/// 当前用户作用域中间件回归（docs/需求说明-02-组织机构权限架构.md）：
 /// Items 交接的 LoginUser 在请求作用域起点写入 AsyncLocal，下游（含真实异步挂起后）可读，
 /// 正常/异常路径结束均清理；匿名请求不写入。
 /// </summary>

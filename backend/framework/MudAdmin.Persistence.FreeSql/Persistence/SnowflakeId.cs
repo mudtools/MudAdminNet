@@ -6,7 +6,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence;
 /// 雪花 ID 生成（IdGen 封装；对应 MP 雪花 ASSIGN_ID）。
 /// 属于持久化实现细节（AOP 填充主键），因此位于 Infrastructure，不下沉到共享内核/领域层。
 /// 位结构 45 时间戳 + 6 workerId + 12 序列、纪元 2020-01-01（UTC），生产冻结禁止变更；
-/// workerId 按实例分段，双跑期与 Java 端 ID 不冲突（docs/idgen-migration-plan.md）。
+/// workerId 按实例分段，双跑期与 Java 端 ID 不冲突（docs/需求说明-01-系统基础设施.md）。
 /// </summary>
 public static class SnowflakeId
 {

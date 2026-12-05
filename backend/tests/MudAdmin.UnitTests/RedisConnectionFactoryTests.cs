@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// Redis 连接参数构造（T-10）：库号唯一来源 <c>Redis:Database</c>，
+/// Redis 连接参数构造：库号唯一来源 <c>Redis:Database</c>，
 /// 即使连接串里带 <c>defaultDatabase</c> 也以配置为准，避免缓存与 HybridCache L2 落在不同库。
 /// </summary>
 public sealed class RedisConnectionFactoryTests

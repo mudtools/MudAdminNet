@@ -188,7 +188,7 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-// ── 供应商预设（纯前端输入辅助，ADR-1） ────────────────────
+// ── 供应商预设（纯前端输入辅助） ────────────────────
 
 const presetExpanded = ref(true);
 const presetKey = ref<string>();

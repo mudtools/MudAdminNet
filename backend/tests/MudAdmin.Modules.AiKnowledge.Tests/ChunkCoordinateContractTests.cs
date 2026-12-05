@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests;
 
 /// <summary>
-/// F-24 块坐标契约：四种策略 × 多类语料，逐块校验四条不变量。
+/// 块坐标契约：四种策略 × 多类语料，逐块校验四条不变量。
 /// <list type="number">
 /// <item><c>0 &lt;= Start &lt; End &lt;= fullText.Length</c></item>
 /// <item><c>Text == PrefixText + fullText[Start..End]</c></item>

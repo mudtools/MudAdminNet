@@ -161,7 +161,7 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
 
     private void ApplyStatus(string status)
     {
-        // C1：状态值严格归一——非法值显式拒绝，杜绝"传任意值静默启用"
+        // 状态值严格归一——非法值显式拒绝，杜绝"传任意值静默启用"
         if (status != SystemConstants.Normal && status != SystemConstants.Disable)
         {
             throw new DomainException("状态值非法");

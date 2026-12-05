@@ -60,7 +60,7 @@ public sealed class GetRoleMenuTreeSelectQueryHandler(
 {
     public async ValueTask<SysRoleMenuTreeVo> Handle(GetRoleMenuTreeSelectQuery query, CancellationToken cancellationToken)
     {
-        // 授权树必须单域：缺省域会退化为"全端混排树"，正是按域授权要消除的口径（D6/B3）。
+        // 授权树必须单域：缺省域会退化为"全端混排树"，正是按域授权要消除的口径。
         var domain = query.Domain?.Trim();
         if (domain is not (SysMenuDomains.Admin or SysMenuDomains.Biz))
         {

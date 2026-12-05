@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 会话（sys_ai_chat_session；docs/ai-assistant-remediation-plan.md ADR-02/ADR-11）：
+/// AI 会话（sys_ai_chat_session；docs/需求说明-05-AI.md）：
 /// 服务端历史是<b>唯一真相</b>，Redis 不再保存会话快照。
 /// <para>
 /// 口径约定：
@@ -44,7 +44,7 @@ public class SysAiChatSession : LogicalDeleteEntity
     /// <summary>展示标题（首条用户正文前 30 字 / 首个附件名 / "新会话"）</summary>
     public string Title { get; set; } = string.Empty;
 
-    /// <summary>上下文摘要（E-5）：被裁剪历史的 LLM 要点，配合 <see cref="SummarySeq"/> 判定是否可复用</summary>
+    /// <summary>上下文摘要：被裁剪历史的 LLM 要点，配合 <see cref="SummarySeq"/> 判定是否可复用</summary>
     public string? Summary { get; set; }
 
     /// <summary>摘要覆盖到的最大轮次 seq（库内摘要有效当且仅当 SummarySeq ≥ 本轮被裁剪内容的最大 seq）</summary>

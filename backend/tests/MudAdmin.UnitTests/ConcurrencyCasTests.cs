@@ -20,7 +20,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests;
 
-/// <summary>乐观锁领域行为测试（W8/B7：MarkExpectedVersion 缺失/非法拒绝，合法赋值）。</summary>
+/// <summary>乐观锁领域行为测试（MarkExpectedVersion 缺失/非法拒绝，合法赋值）。</summary>
 public class ConcurrencyEntityTests
 {
     [Theory]
@@ -46,7 +46,7 @@ public class ConcurrencyEntityTests
     }
 }
 
-/// <summary>乐观锁仓储 CAS 实库测试（W8/B7，Sqlite 临时库：版本匹配递增、不匹配拒绝且数据不变）。</summary>
+/// <summary>乐观锁仓储 CAS 实库测试（Sqlite 临时库：版本匹配递增、不匹配拒绝且数据不变）。</summary>
 public sealed class SysPostRepositoryCasTests : IAsyncLifetime
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_cas_{Guid.NewGuid():N}.db");
@@ -147,7 +147,7 @@ public sealed class SysPostRepositoryCasTests : IAsyncLifetime
     }
 }
 
-/// <summary>乐观锁 Handler 测试（W8/B7：编辑主链过期版本报冲突、缺失版本被领域拒绝、行内操作弱 CAS）。</summary>
+/// <summary>乐观锁 Handler 测试（编辑主链过期版本报冲突、缺失版本被领域拒绝、行内操作弱 CAS）。</summary>
 public class ConcurrencyHandlerTests
 {
     private static ICurrentUser AdminUser()

@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 权限码与安装种子一致性门禁（W-10 / W-09 的回归护栏）：
+/// 权限码与安装种子一致性门禁（的回归护栏）：
 /// 控制器声明的每个 <c>workflow:*</c> 权限码都必须出现在安装种子（核心 + 已启用模块贡献者）的菜单/按钮里，
 /// 否则线上除超管外没有任何角色能被授予该权限 —— 端点存在但永远 403。
 ///

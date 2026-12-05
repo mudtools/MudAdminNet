@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Diagnostics;
 namespace MudAdmin.SharedKernel.Domain;
 
 /// <summary>
-/// 聚合事件环境注册表（aggregate-event-registry-plan §3）：
+/// 聚合事件环境注册表（docs/需求说明-01-系统基础设施.md）：
 /// 仓储写库成功后经 <see cref="AggregateEvents.MarkSaved"/> 登记聚合，
 /// 事务适配器在根事务期间把它挂到 AsyncLocal 环境槽，根提交后取出领域事件统一派发。
 /// Scoped：同一请求作用域内共享；AsyncLocal 保证 async 续体切线程后仍可解析。

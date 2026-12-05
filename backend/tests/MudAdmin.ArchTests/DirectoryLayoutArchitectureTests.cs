@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 目录布局门禁（docs/framework-directory-rename-plan.md）：
+/// 目录布局门禁（docs/需求说明-01-系统基础设施.md）：
 /// 框架与适配器程序集统一位于 backend/framework，禁止回退到 backend/src 的半改名状态。
 /// </summary>
 public class DirectoryLayoutArchitectureTests

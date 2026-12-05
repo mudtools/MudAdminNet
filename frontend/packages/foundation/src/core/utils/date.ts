@@ -3,7 +3,7 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 
 /**
- * 服务端时间解析与展示（docs/datetime-utc-remediation-plan.md §3.7）：
+ * 服务端时间解析与展示（docs/需求说明-01-系统基础设施.md）：
  * - 带偏移（Z / +08:00）→ dayjs 解析为时刻，展示时自动转为**浏览器时区**；
  * - 无偏移（日历日期/浮空值）→ 按墙上时间原样展示，不做时区换算；
  * - 提交时刻统一用 `toISOString()`（UTC，无歧义）。

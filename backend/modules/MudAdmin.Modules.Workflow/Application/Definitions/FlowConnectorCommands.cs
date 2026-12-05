@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-/// <summary>新增流程连接器（编码唯一；地址/Header/凭据按 ADR-08 校验）</summary>
+/// <summary>新增流程连接器（编码唯一；地址/Header/凭据须校验）</summary>
 public sealed record AddFlowConnectorCommand(FlowConnectorBo Body) : ICommand<long>, ITransactionalCommand;
 
 /// <summary>修改流程连接器（编码唯一，排除自身；同类型密钥留空保留，切换类型必须重输）</summary>

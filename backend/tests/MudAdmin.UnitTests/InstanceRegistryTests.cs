@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// Redis 实例注册表测试（docs §5.7 静态分片 / v2.0 §D3）：心跳注册/续约、超出租约不参与分片
+/// Redis 实例注册表测试（docs/需求说明-01-系统基础设施.md 静态分片 / v2.0 §D3）：心跳注册/续约、超出租约不参与分片
 /// 但保留"已失联"明细、无心跳僵尸成员惰性剔除、注销、排序稳定。
 /// </summary>
 public class InstanceRegistryTests

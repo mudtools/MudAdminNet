@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 令牌服务会话生命周期测试（auth-hardening-plan A2/A3）：
+/// 令牌服务会话生命周期测试（docs/需求说明-02-组织机构权限架构.md）：
 /// 用户令牌索引登记/清理、refresh 原子单次兑换、吊销连带清理。
 /// </summary>
 public class TokenServiceTests

@@ -49,7 +49,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
 
     /// <summary>
     /// 上传文件（POST /resource/oss/upload；multipart，字段名 file）。
-    /// 采用流式直通：IFormFile.OpenReadStream() 直接交给存储服务，不再整体读入内存（docs §7.3）。
+    /// 采用流式直通：IFormFile.OpenReadStream() 直接交给存储服务，不再整体读入内存（docs/需求说明-01-系统基础设施.md）。
     /// </summary>
     [HttpPost("upload")]
     [RequirePermission("system:oss:upload")]

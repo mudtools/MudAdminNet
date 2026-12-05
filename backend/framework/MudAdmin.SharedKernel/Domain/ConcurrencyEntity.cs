@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.SharedKernel.Domain;
 
 /// <summary>
-/// 支持乐观锁并发控制的实体基类（W8/B7）：Version 随仓储 CAS 更新递增。
+/// 支持乐观锁并发控制的实体基类：Version 随仓储 CAS 更新递增。
 /// 编辑主链由用例调用 <see cref="MarkExpectedVersion"/> 注入客户端提交的期望版本（强 CAS，
 /// 检测"表单停留期间他人已修改"）；行内操作不标记，以加载时版本为期望（弱 CAS，
 /// 防并发窗口丢更新，与代码生成模板语义一致）。

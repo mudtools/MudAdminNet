@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// F-21 多轮查询改写测试：<see cref="LlmQueryCondenser"/>。
+/// 多轮查询改写测试：<see cref="LlmQueryCondenser"/>。
 /// <para>
 /// 断言三条硬语义：① 该跳过的场景<b>一次 LLM 都不调</b>（成本控制）；② 改写结果进入检索问题；
 /// ③ 超时 / 异常 / 空输出 / 拒答一律降级为原问题且<b>绝不抛出</b>；只有调用方自身取消才随主流程终止。

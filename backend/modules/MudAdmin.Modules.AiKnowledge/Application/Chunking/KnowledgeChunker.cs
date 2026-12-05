@@ -34,7 +34,7 @@ public sealed class KnowledgeChunker(
     /// <param name="sections">结构化片段；与 <paramref name="text"/> 同源。</param>
     /// <param name="text">全文。</param>
     /// <param name="sentenceVectors">语义策略所需的预计算句向量；其余策略忽略。</param>
-    /// <param name="sizing">F-33 知识库级数值覆盖；缺省表示全用全局值。</param>
+    /// 知识库级数值覆盖；缺省表示全用全局值。</param>
     public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text,
         IReadOnlyList<SentenceVector>? sentenceVectors = null, ChunkSizingOverride? sizing = null)
     {
@@ -61,7 +61,7 @@ public sealed class KnowledgeChunker(
     /// <summary>语义分块的句子拆分：超长无标点段落按目标字符上限硬切，避免单块超 embedding 上限。</summary>
     /// <param name="text">全文。</param>
     /// <param name="sizing">
-    /// F-33 知识库级数值覆盖。句拆分上限必须与分块目标取同一个生效值，
+    /// 知识库级数值覆盖。句拆分上限必须与分块目标取同一个生效值，
     /// 否则语义策略会按全局上限切句、再按覆盖值分块，切出超限块。
     /// </param>
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride? sizing = null)
@@ -80,7 +80,7 @@ public sealed class KnowledgeChunker(
         var parentStrategy = new RecursiveChunkingStrategy();
         var parentOptions = options with
         {
-            // 父块必须严格大于<b>生效</b>的子块目标（F-33 覆盖后全局 ChunkTargetChars 不再是唯一事实）：
+            // 父块必须严格大于<b>生效</b>的子块目标（覆盖后全局 ChunkTargetChars 不再是唯一事实）：
             // 否则知识库把目标字符数调大到超过 ParentChunkTargetChars 时，父块会小于子块，父子语义反转。
             TargetChars = Math.Max(options.TargetChars + 1, rag.ParentChunkTargetChars),
             OverlapChars = 0,
@@ -147,7 +147,7 @@ public sealed class KnowledgeChunker(
     private IChunkingStrategy Resolve()
         => KnowledgeChunkingStrategies.Resolve(ragOptions.Value.ChunkingStrategy, logger);
 
-    /// <summary>坐标契约自检开关（F-24）：关闭后跳过逐块校验（仅排障用）。</summary>
+    /// <summary>坐标契约自检开关：关闭后跳过逐块校验（仅排障用）。</summary>
     private IReadOnlyList<TextChunk> EnsureContract(string fullText, IReadOnlyList<TextChunk> chunks)
     {
         if (ragOptions.Value.ChunkCoordinateStrict)
@@ -161,7 +161,7 @@ public sealed class KnowledgeChunker(
     private ChunkingOptions BuildOptions(ChunkSizingOverride? sizing = null)
     {
         var rag = ragOptions.Value;
-        // F-33：与写入侧共用同一套取值域/配对规则，避免"接口放行、索引期才炸"。
+        // 与写入侧共用同一套取值域/配对规则，避免"接口放行、索引期才炸"。
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(sizing?.TargetChars, sizing?.OverlapChars,
             rag.ChunkTargetChars, rag.ChunkOverlapChars);
         return new ChunkingOptions

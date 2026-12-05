@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>
-/// API 接口加解密中间件（对应源端 CryptoFilter + @ApiEncrypt，docs §3.4 第 6 级）：
+/// API 接口加解密中间件（对应源端 CryptoFilter + @ApiEncrypt，docs/需求说明-01-系统基础设施.md 第 6 级）：
 /// 1) 请求解密（源 DecryptRequestBodyWrapper）：PUT/POST 且携带 AES 密钥头（api-decrypt.headerFlag，默认 encrypt-key）
 ///    → RSA 私钥解出 Base64(AES 密钥串) → Base64 解码还原 32 字符 AES 密钥 → AES 解密请求体 →
 ///    替换为可重复读取的 JSON 体（后续 RepeatSubmit/模型绑定读到的是明文）；
@@ -31,7 +31,7 @@ public sealed class ApiCryptoMiddleware
     private const int IvByteLength = 16;
 
     /// <summary>
-    /// 旧版 ECB 客户端提示：请求加密已由 ECB 升级为 CBC + 随机 IV（docs/frontend-split-remediation-plan.md D2），
+    /// 旧版 ECB 客户端提示：请求加密已由 ECB 升级为 CBC + 随机 IV（docs/需求说明-01-系统基础设施.md），
     /// 密文格式不向前兼容，前后端必须同批升级；该提示只用于把排障指向"客户端版本"而不是"密文损坏"。
     /// </summary>
     private const string LegacyEcbMessage =

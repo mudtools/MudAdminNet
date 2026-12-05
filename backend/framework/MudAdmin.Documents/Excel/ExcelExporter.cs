@@ -193,7 +193,7 @@ public sealed class ExcelExporter(
     }
 
     /// <summary>
-    /// 单元格写出：判定顺序即规则（见 docs/excel-import-export-remediation-plan.md §3 不变量 I1/I2/I8）。
+    /// 单元格写出：判定顺序即规则（见 docs/需求说明-01-系统基础设施.md 不变量 I1/I2/I8）。
     /// </summary>
     private static void WriteCell(ICell cell, object? raw, string? text, ICellStyle? dateStyle, bool forceText)
     {

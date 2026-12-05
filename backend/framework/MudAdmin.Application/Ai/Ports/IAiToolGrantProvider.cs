@@ -4,7 +4,7 @@ namespace MudAdmin.Application.Ai.Ports;
 public sealed record AiToolGrantEntry(string ToolKey, long RoleId);
 
 /// <summary>
-/// 工具授权端口（ADR-13）：按角色读取授权，默认拒绝。
+/// 工具授权端口：按角色读取授权，默认拒绝。
 /// 实现位于 Persistence.FreeSql（<c>AiToolGrantRepository</c>），Ai 适配器只依赖本端口。
 /// </summary>
 public interface IAiToolGrantProvider

@@ -5,7 +5,7 @@ using MudAdmin.Platform.Integration.Mqtt;
 namespace MudAdmin.Platform.Health;
 
 /// <summary>
-/// MQTT 就绪检查（observability-remediation-plan M4）：读取客户端宿主既有连接的 IsConnected，
+/// MQTT 就绪检查（docs/需求说明-01-系统基础设施.md）：读取客户端宿主既有连接的 IsConnected，
 /// 不另建探测连接；仅在 Mqtt:Enabled=true 时注册。
 /// </summary>
 public sealed class MqttHealthCheck(MqttConnection connection) : IHealthCheck

@@ -54,7 +54,7 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICur
             throw new ServiceException("父部门ID不能为空");
         }
 
-        // W5/B6：插入前清理同父级同名墓碑行，避免唯一索引 (parent_id, dept_name, del_flag) 被已删数据占用
+        // 插入前清理同父级同名墓碑行，避免唯一索引 (parent_id, dept_name, del_flag) 被已删数据占用
         if (body.DeptName is not null)
         {
             await repository.PurgeDeletedAsync(parentId, body.DeptName, cancellationToken);
@@ -82,7 +82,7 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICur
 
 /// <summary>
 /// 修改部门 Handler（对应源 updateDept + 控制器前置校验）：
-/// 数据范围 → 加载聚合 → 上级缺省取库中现值（B2 根修）→ 上级不能是自己 →
+/// 数据范围 → 加载聚合 → 上级缺省取库中现值（根修）→ 上级不能是自己 →
 /// 同父级名称唯一 → 停用前置校验（未停用子部门/已分配用户）→
 /// 父级变更时校验新父级（数据范围/存在性/停用/环检测 B1）并重算祖级列表、级联后代 →
 /// 状态启用时自动启用所有上级部门。
@@ -109,10 +109,10 @@ public sealed partial class UpdateSysDeptCommandHandler(
 
         var entity = await repository.GetAsync(deptId, cancellationToken) ?? throw new ServiceException("部门不存在，无法修改");
 
-        // W8：编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
+        // 编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
         entity.MarkExpectedVersion(body.Version);
 
-        // B2 根修：缺省取库中现值，唯一性校验与迁移判定都在真实父级下执行
+        // 根修：缺省取库中现值，唯一性校验与迁移判定都在真实父级下执行
         var parentId = body.ParentId ?? entity.ParentId;
         if (parentId == deptId)
         {
@@ -168,7 +168,7 @@ public sealed partial class UpdateSysDeptCommandHandler(
             foreach (var child in children)
             {
                 child.RebaseAncestors(oldAncestors, entity.Ancestors);
-                // W8：后代祖级链重算失败即并发冲突，整体回滚避免树不一致
+                // 后代祖级链重算失败即并发冲突，整体回滚避免树不一致
                 if (!await repository.UpdateAsync(child, cancellationToken))
                 {
                     throw new ConcurrencyConflictException();
@@ -199,7 +199,7 @@ public sealed partial class UpdateSysDeptCommandHandler(
                     continue;
                 }
                 parent.Enable();
-                // W8：级联启用失败即并发冲突，整体回滚
+                // 级联启用失败即并发冲突，整体回滚
                 if (!await repository.UpdateAsync(parent, cancellationToken))
                 {
                     throw new ConcurrencyConflictException();

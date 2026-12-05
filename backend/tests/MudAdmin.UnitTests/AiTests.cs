@@ -26,7 +26,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// AI 能力测试（docs §5.8，Microsoft Agent Framework）：ChatClientAgent 调用与回复、服务端会话续接、
+/// AI 能力测试（docs/需求说明-01-系统基础设施.md，Microsoft Agent Framework）：ChatClientAgent 调用与回复、服务端会话续接、
 /// 消息限长、未启用/空消息报错，以及内置工具（AIFunction 与 MCP 共用）的输出。
 /// 全部离线：用桩 IChatClient 与会话存储，不依赖真实模型与数据库。
 /// </summary>
@@ -106,7 +106,7 @@ public class AiTests
                 throw new OperationCanceledException("首帧前取消");
             }
 
-            // E-6/E-5：按给定序列流式下发（验证掩码与摘要场景）
+            // 按给定序列流式下发（验证掩码与摘要场景）
             if (StreamTexts is not null)
             {
                 foreach (var text in StreamTexts)
@@ -124,7 +124,7 @@ public class AiTests
                 throw new HttpRequestException("上游中途断开");
             }
 
-            // B12：模拟客户端 abort（上游读到一半被取消）
+            // 2：模拟客户端 abort（上游读到一半被取消）
             if (AbortAfterFirstChunk)
             {
                 throw new OperationCanceledException("客户端断开");
@@ -148,7 +148,7 @@ public class AiTests
         /// <summary>首个增量后抛上游错误：验证"已产出内容不降级"</summary>
         public bool FailAfterFirstChunk { get; set; }
 
-        /// <summary>流式按序下发这些文本（E-6 掩码/E-5 摘要场景；null 时走默认分支）</summary>
+        /// <summary>流式按序下发这些文本（掩码/摘要场景；null 时走默认分支）</summary>
         public string[]? StreamTexts { get; set; }
 
         private void MaybeFail()
@@ -288,7 +288,7 @@ public class AiTests
     }
 
     /// <summary>
-    /// 服务端会话存储桩（ADR-02/ADR-07/ADR-11）：内存维持 user+assistant 成对轮次，
+    /// 服务端会话存储桩：内存维持 user+assistant 成对轮次，
     /// 用于验证"历史由服务端提供""模型变更/空闲重置""零产出不落库"。
     /// </summary>
     private sealed class FakeSessionStore : IAiChatSessionStore
@@ -348,10 +348,10 @@ public class AiTests
 
         public List<int> CharacterBudgets { get; } = [];
 
-        /// <summary>F-21：记录每次"只读取最近轮次"的调用（用于断言改写读历史无副作用）</summary>
+        /// 记录每次"只读取最近轮次"的调用（用于断言改写读历史无副作用）</summary>
         public List<(long UserId, string SessionId, int Limit)> GetTurnsCalls { get; } = [];
 
-        /// <summary>E-5：注入"存在被裁剪历史"的模拟参数（null = 无裁剪）</summary>
+        /// 注入"存在被裁剪历史"的模拟参数（null = 无裁剪）</summary>
         public List<AiChatHistoryMessage>? Dropped { get; set; }
 
         public long? DroppedThroughSeq { get; set; }
@@ -779,7 +779,7 @@ public class AiTests
         await condenser.DidNotReceive().CondenseAsync(Arg.Any<QueryCondenseRequest>(), Arg.Any<CancellationToken>());
     }
 
-    /// <summary>配额预留桩：记录预扣/归还调用（E-7）</summary>
+    /// <summary>配额预留桩：记录预扣/归还调用</summary>
     internal sealed class StubQuotaReserver : IAiQuotaReserver
     {
         private readonly Func<long, string, int, bool> _onTryReserve;
@@ -1099,7 +1099,7 @@ public class AiTests
         Assert.True(last.Done);
         Assert.Equal(32, last.SessionId.Length);
 
-        // 流式产出在结束后一次性写入 user + assistant 两行（ADR-07）
+        // 流式产出在结束后一次性写入 user + assistant 两行
         var session = Assert.Single(store.Sessions.Values);
         Assert.Equal("你好", session.Messages[0].Content);
         Assert.Equal("你好世界", session.Messages[1].Content);
@@ -1405,7 +1405,7 @@ public class AiTests
         Assert.Empty(quota.Released);
     }
 
-    // ── P3：用量归因 · 每日配额 · 单层降级 ──────────────────
+    // ── 用量归因 · 每日配额 · 单层降级 ──────────────────
 
     [Fact]
     public async Task 非流式成功应写入一条用量记录()
@@ -1459,7 +1459,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var usage = new FakeUsageStore { UsedToday = 3 };
-        // E-7：预扣被拒（模拟当日额度已用尽）
+        // 预扣被拒（模拟当日额度已用尽）
         var quota = new StubQuotaReserver(onTryReserve: (_, _, _) => false);
 
         var ex = await Assert.ThrowsAnyAsync<ServiceException>(async () =>
@@ -1572,7 +1572,7 @@ public class AiTests
         Assert.Single(chat.StreamCalls);     // 没有重投到降级模型
     }
 
-    // ── M1：角色白名单与入参上限（ADR-01 / A-1 / A-2） ─────────────
+    // ── 角色白名单与入参上限 ─────────────
 
     [Fact]
     public async Task A1_客户端下发system角色应被拒绝()
@@ -1625,7 +1625,7 @@ public class AiTests
         Assert.Equal(AiChatErrorCodes.QuotaExceeded, ex.ErrorCode);
     }
 
-    // ── E-7：配额原子预留（失败归还） ──────────────────────────
+    // ── 配额原子预留（失败归还） ──────────────────────────
 
     [Fact]
     public async Task E7_非流式调用失败应归还预扣()
@@ -1807,7 +1807,7 @@ public class AiTests
         Assert.Equal("model-b", Assert.Single(quota.Released).ModelKey);
     }
 
-    // ── E-6：内容敏感词掩码 ────────────────────────────────────
+    // ── 内容敏感词掩码 ────────────────────────────────────
 
     /// <summary>掩码桩：术语 → 别名的一次性/流式替换（滑窗正确性由宿主侧测试覆盖）</summary>
     private sealed class FailSecondMasker : IAiContentMasker
@@ -1889,7 +1889,7 @@ public class AiTests
         Assert.EndsWith("***内容", store.Sessions.Values.Single().Messages[^1].Content);
     }
 
-    // ── E-5：上下文摘要压缩 ────────────────────────────────────
+    // ── 上下文摘要压缩 ────────────────────────────────────
 
     /// <summary>摘要器桩：记录调用并返回固定摘要</summary>
     private sealed class StubSummarizer(string? result = "更早对话要点摘要") : IAiContextSummarizer
@@ -1967,7 +1967,7 @@ public class AiTests
         Assert.Contains("旧问题一；旧问题二", chat.Calls[^1][0].Text);
     }
 
-    // ── M3：多模态附件与显式同意（ADR-08 / ADR-12） ─────────────
+    // ── 多模态附件与显式同意 ─────────────
 
     /// <summary>固定返回一组已解析附件（验证装配与落库口径，不触达真实 OSS）</summary>
     private sealed class FixedAttachmentLoader(IReadOnlyList<AiResolvedAttachment> result) : IAiAttachmentContentLoader
@@ -2062,7 +2062,7 @@ public class AiTests
                 new AiChatAttachment(AiAttachmentKind.Text, 123, "季度报告.docx")));
 
         var session = Assert.Single(store.Sessions.Values);
-        // 空正文 + 仅附件：不允许被过滤，标题回退附件名（ADR-11）
+        // 空正文 + 仅附件：不允许被过滤，标题回退附件名
         Assert.Equal("季度报告.docx", session.Title);
         var json = Assert.Single(session.Attachments);
         Assert.Contains("\"ossId\":123", json);

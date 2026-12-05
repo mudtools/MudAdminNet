@@ -5,7 +5,7 @@ using StackExchange.Redis;
 namespace MudAdmin.Caching.Redis;
 
 /// <summary>
-/// Redis 就绪检查（observability-remediation-plan M4）：PING 探活，3s 超时。
+/// Redis 就绪检查（docs/需求说明-01-系统基础设施.md）：PING 探活，3s 超时。
 /// IConnectionMultiplexer 为懒连接代理：未配置/不可达时 Ping 抛异常 → Unhealthy，不阻断进程存活。
 /// </summary>
 public sealed class RedisHealthCheck(IConnectionMultiplexer multiplexer) : IHealthCheck

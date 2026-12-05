@@ -27,7 +27,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// SSE 推送通道回归（对应源 SseEmitterSessionManager + MessageTopicListener，docs §5.9/1.10）：
+/// SSE 推送通道回归（对应源 SseEmitterSessionManager + MessageTopicListener，docs/需求说明-01-系统基础设施.md）：
 /// SseClient 帧格式、同标识踢线、主题订阅回分发（按用户/广播）、发布降级、会话撤销联动与心跳复验。
 /// 使用假 IPubSubBus（捕获订阅处理机 + 记录发布负载），无需 Redis 容器。
 /// </summary>
@@ -449,7 +449,7 @@ public class PushSseTests
         await manager.StopAsync(CancellationToken.None);
     }
 
-    // —— 会话撤销联动（auth-hardening-plan A9） ——
+    // —— 会话撤销联动（docs/需求说明-02-组织机构权限架构.md） ——
 
     [Fact]
     public async Task CloseByToken应输出revoked帧且关闭该令牌下全部连接()

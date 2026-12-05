@@ -18,20 +18,20 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 基于 Microsoft Agent Framework 的聊天实现（docs/ai-assistant-remediation-plan.md ADR-02/ADR-07）：
+/// 基于 Microsoft Agent Framework 的聊天实现（docs/需求说明-05-AI.md）：
 /// 每轮按 <c>modelKey</c> 从 <see cref="IAiModelRegistry"/> 解析模型，用 <see cref="ChatClientAgent"/> 承载
 /// 「指令 + AIFunction 工具 + 模型调用」；<b>历史由服务端会话库提供</b>，Agent 会话不再序列化到 Redis。
 /// <para>
-/// 每轮只接受 1 条 user 消息（ADR-01）：库内历史是唯一上下文，客户端不能伪造 assistant/system。
+/// 每轮只接受 1 条 user 消息：库内历史是唯一上下文，客户端不能伪造 assistant/system。
 /// 上下文按"最近 N 轮 + 字符预算"裁剪；模型变更或超过活跃窗口时重置并向流式前端下发一次 phase 帧。
 /// </para>
 /// <para>
-/// 写入口径（ADR-07）：先把增量累积在内存，产出可见内容后经
+/// 写入口径：先把增量累积在内存，产出可见内容后经
 /// <see cref="AppendAiChatTurnCommand"/> 一次性写 user + assistant 两行；失败/零产出不落库，
 /// 用户中止且已有增量则保存部分内容。写失败只告警，不影响已生成的回复。
 /// </para>
 /// <para>
-/// P3 治理增强保持不变：
+/// 治理增强保持不变：
 /// <list type="bullet">
 /// <item><b>配额</b>：调用前按"每用户每模型每日次数"校验（<c>daily_quota=0</c> 不限），超限直接报业务错误，<b>不</b>降级；</item>
 /// <item><b>降级</b>：仅在<b>调用阶段</b>失败（连接/超时/上游 5xx/鉴权）且<b>首字节前</b>发生时，单层降级到
@@ -116,7 +116,7 @@ public sealed partial class MafAiChatClient(
 
                 Log.LogModelCallFailed(_logger, ex, conversation.Model.ModelKey, fallback.ModelKey);
 
-                // 主模型失败：归还其预留（失败调用不计配额，E-7），再降级重投
+                // 主模型失败：归还其预留（失败调用不计配额），再降级重投
                 await ReleaseReservedAsync(reserved);
                 degradedFrom = conversation.Model.ModelKey;
                 conversation = await PrepareAsync(request, fallback, ct, conversation);
@@ -167,7 +167,7 @@ public sealed partial class MafAiChatClient(
         {
             conversation = await PrepareAsync(request, null, ct);
             await ReserveQuotaAsync(conversation.Model, reserved, ct);
-            // E-6：流式回复按滑窗增量掩码（跨帧词不漏掩码）；掩码后的文本同时用于下发与落库
+            // 流式回复按滑窗增量掩码（跨帧词不漏掩码）；掩码后的文本同时用于下发与落库
             var mask = await contentMasker.StartAsync(ct);
 
             // 上下文重置提示（模型变更/超过活跃窗口）：一次性 phase 帧，前端展示后继续正常流式
@@ -222,7 +222,7 @@ public sealed partial class MafAiChatClient(
             }
 
             enumerator = updates.Enumerator!;
-            // 累积可见输出：用户中止时若已有增量，也要按"部分内容"落库（ADR-07）
+            // 累积可见输出：用户中止时若已有增量，也要按"部分内容"落库
             if (updates.HasCurrent)
             {
                 do
@@ -232,7 +232,7 @@ public sealed partial class MafAiChatClient(
 
                     if (!string.IsNullOrEmpty(update.Text))
                     {
-                        // E-6：增量过滑窗，可能返回空串（仍在词边界窗口内）
+                        // 增量过滑窗，可能返回空串（仍在词边界窗口内）
                         var text = mask.Push(update.Text);
                         if (text.Length > 0)
                         {
@@ -401,7 +401,7 @@ public sealed partial class MafAiChatClient(
 
         ValidateMessages(settings, request.Messages);
 
-        // 服务端历史是唯一真相（ADR-01）：每轮只能提交 1 条 user，客户端不得伪造 assistant/system
+        // 服务端历史是唯一真相：每轮只能提交 1 条 user，客户端不得伪造 assistant/system
         if (request.Messages.Count != 1
             || !string.Equals(request.Messages[0].Role?.Trim(), "user", StringComparison.OrdinalIgnoreCase))
         {
@@ -425,7 +425,7 @@ public sealed partial class MafAiChatClient(
             settings.SystemPrompt);
         model = ApplySnapshotParameters(model, publishedAgent.Config);
 
-        // 附件护栏（ADR-08/ADR-12）：总开关 → 显式同意 → 视觉能力 → 归属/体积/抽取（由 loader 校验）
+        // 附件护栏：总开关 → 显式同意 → 视觉能力 → 归属/体积/抽取（由 loader 校验）
         var resolvedAttachments = Array.Empty<AiResolvedAttachment>();
         if (attachments.Count > 0)
         {
@@ -476,7 +476,7 @@ public sealed partial class MafAiChatClient(
         string? noHitReply;
         if (previous is null)
         {
-            // F-21：改写所需的最近历史必须只读且不产生副作用（不写回、不重置上下文代际），
+            // 改写所需的最近历史必须只读且不产生副作用（不写回、不重置上下文代际），
             // 因此走 GetTurnsAsync 而非 FindContextAsync；开关关闭时连这次查询都不发。
             var recentHistory = await LoadRecentTurnsForCondenseAsync(publishedAgent, userContent, sessionId, ct);
             (knowledgeContext, citations, noHitReply) =
@@ -512,7 +512,7 @@ public sealed partial class MafAiChatClient(
                 publishedAgent.AgentId, publishedAgent.AgentVersionId, timeProvider.GetUtcNow().UtcDateTime), ct);
         }
 
-        // E-5 摘要压缩：有被裁剪的历史时并入摘要前缀。
+        // 摘要压缩：有被裁剪的历史时并入摘要前缀。
         // 库内摘要命中直接复用；否则调 LLM（成功则落库缓存），失败回退规则拼接（不落库，每次重算）。
         var history = context?.Messages ?? Array.Empty<AiChatHistoryMessage>();
         string? summary = null;
@@ -577,7 +577,7 @@ public sealed partial class MafAiChatClient(
         };
 
     /// <summary>
-    /// F-21 前置：只读最近 N 轮（按会话当前上下文代际），供多轮查询改写使用。
+    /// 前置：只读最近 N 轮（按会话当前上下文代际），供多轮查询改写使用。
     /// <para>
     /// 只在"确实会检索 + 改写开关开启 + 改写器已注册"时才发这次查询，避免为纯聊天白付一次读库。
     /// 读失败只告警并退化为无历史（改写器会直接返回原问题），不阻断对话。
@@ -623,7 +623,7 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// F-29 Multi-Query：按 <c>Ai:Rag:QueryExpandEnabled</c> 生成若干语义等价变体，交给检索侧做多向量召回。
+    /// Multi-Query：按 <c>Ai:Rag:QueryExpandEnabled</c> 生成若干语义等价变体，交给检索侧做多向量召回。
     /// <para>
     /// 默认关闭；开关关闭、扩展器未注册、返回空或调用失败一律退化为 <c>null</c>（检索侧只跑原问题）。
     /// 变体<b>不</b>进入 prompt，只影响召回面。
@@ -681,7 +681,7 @@ public sealed partial class MafAiChatClient(
             return BuildNoHitResult(recall);
         }
 
-        // F-21：改写只替换检索问题，不进入 prompt（BuildTurnMessages 仍用用户原文）。
+        // 改写只替换检索问题，不进入 prompt（BuildTurnMessages 仍用用户原文）。
         var retrievalQuestion = question;
         if (queryCondenser is not null && recentHistory.Count > 0)
         {
@@ -711,7 +711,7 @@ public sealed partial class MafAiChatClient(
             }
         }
 
-        // F-29：Multi-Query 扩展在对话侧生成（这里才有聊天模型），变体经请求传给检索侧做多向量召回。
+        // Multi-Query 扩展在对话侧生成（这里才有聊天模型），变体经请求传给检索侧做多向量召回。
         var alternativeQueries = await ExpandQueriesAsync(model, retrievalQuestion, ct);
 
         AiKnowledgeRetrievalResult retrieved;
@@ -771,7 +771,7 @@ public sealed partial class MafAiChatClient(
             : ([new AiChatHistoryMessage("system", NoHitGuidance)], [], null);
 
     /// <summary>
-    /// 每用户每日配额（<c>daily_quota</c>，0 = 不限）：E-7 改为 Redis 原子预扣（<see cref="IAiQuotaReserver"/>），
+    /// 每用户每日配额（<c>daily_quota</c>，0 = 不限）：已改为 Redis 原子预扣（<see cref="IAiQuotaReserver"/>），
     /// 消除"先查后判"的并发超卖。超限是确定性拒绝，<b>不</b>走降级——否则"配额用完"会静默换成另一个模型。
     /// </summary>
     private async Task ReserveQuotaAsync(AiModelDescriptor model, List<string> reserved, CancellationToken ct)
@@ -819,7 +819,7 @@ public sealed partial class MafAiChatClient(
         => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
     /// <summary>
-    /// 入参白名单与上限（ADR-01 / A-1 / A-2）：
+    /// 入参白名单与上限：
     /// 角色只允许 user/assistant（拒绝 system 注入），单条限 <see cref="MaxMessageChars"/>，
     /// 条数不超过全局 <see cref="AiOptions.MaxMessages"/>。
     /// </summary>
@@ -892,7 +892,7 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 一轮落库（ADR-07）：仅当产出可见内容时调用；user + assistant 两行由命令管道原子写入。
+    /// 一轮落库：仅当产出可见内容时调用；user + assistant 两行由命令管道原子写入。
     /// 写失败只告警——用户已经看到回复，不能因为落库失败把成功请求变成错误。
     /// </summary>
     private async Task AppendTurnAsync(MafConversation conversation, string assistantContent, TokenUsage tokens,
@@ -1037,7 +1037,7 @@ public sealed partial class MafAiChatClient(
         };
 
     /// <summary>
-    /// 规则拼接摘要（E-5 回退）：LLM 摘要失败时列举被裁剪轮次的用户提问要点，封顶 800 字符。
+    /// 规则拼接摘要（回退）：LLM 摘要失败时列举被裁剪轮次的用户提问要点，封顶 800 字符。
     /// </summary>
     private static string BuildRuleSummary(IReadOnlyList<AiChatHistoryMessage> dropped)
     {

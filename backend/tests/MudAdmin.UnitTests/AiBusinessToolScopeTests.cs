@@ -7,8 +7,8 @@ using NSubstitute;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// D3：AI 业务只读工具必须走"按调用者数据范围裁剪"的目录端口
-/// （docs/ai-dialog-multiclient-enhancement-plan.md §6 D3）。
+/// AI 业务只读工具必须走"按调用者数据范围裁剪"的目录端口
+/// （docs/需求说明-05-AI.md）。
 /// 断言的是"调用了哪个端口"，而不是 SQL 细节——SQL 侧由目录查询与数据权限拦截共同保证。
 /// </summary>
 public sealed class AiBusinessToolScopeTests

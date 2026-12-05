@@ -60,7 +60,7 @@ const rules = {
   embeddingModelKey: [{ required: true, message: '请选择 Embedding 模型' }],
 };
 
-/** F-33：与后端 Domain/AiKnowledgeChunkSizing 的取值域保持一致，仅用于输入框即时约束 */
+/** 与后端 Domain/AiKnowledgeChunkSizing 的取值域保持一致，仅用于输入框即时约束 */
 const CHUNK_TARGET_MIN = 100;
 const CHUNK_TARGET_MAX = 8000;
 

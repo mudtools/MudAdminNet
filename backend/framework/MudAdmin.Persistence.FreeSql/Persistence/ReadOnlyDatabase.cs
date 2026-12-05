@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace MudAdmin.Persistence.FreeSql.Persistence;
 
 /// <summary>
-/// 只读数据库入口（读写分离，docs §3.3）：
+/// 只读数据库入口（读写分离，docs/需求说明-01-系统基础设施.md）：
 /// - 无活动工作单元时走从库（<c>FreeSql:SlaveConnectionString</c>）；
 /// - 处于事务中自动回退主库，保证同一事务内"读己之写"；
 /// - 未启用（<c>FreeSql:SlaveEnabled=false</c>）或未配置从库时，从库键与主库原始实例同一对象，行为等价单库。

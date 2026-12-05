@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Models;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// AI 内容敏感词掩码测试（docs/ai-assistant-remediation-plan.md E-6，离线）：
+/// AI 内容敏感词掩码测试（docs/需求说明-05-AI.md，离线）：
 /// 一次性掩码、流式滑窗跨帧词边界（不漏掩码、不重掩码）、最长词优先、超管豁免。
 /// </summary>
 public sealed class SensitiveAiContentMaskerTests

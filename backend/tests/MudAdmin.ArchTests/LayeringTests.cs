@@ -4,7 +4,7 @@ using NetArchTest.Rules;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 分层依赖守护（docs §3.1）：Api → Application → Domain ← Infrastructure，
+/// 分层依赖守护（docs/需求说明-01-系统基础设施.md）：Api → Application → Domain ← Infrastructure，
 /// SharedKernel / Api.Contracts 作为横切库被各层引用，但不得反向依赖上层。
 /// 注意：NetArchTest 的依赖匹配是命名空间前缀匹配，因此 <c>MudAdmin.Api</c> 会同时命中
 /// <c>MudAdmin.Api.Contracts</c>；此处统一用 <c>MudAdmin.Api.Controllers</c>/<c>MudAdmin.Api.Filters</c>

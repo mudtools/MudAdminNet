@@ -411,7 +411,7 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_ai_chat_turn_session_generation_seq", "session_pk,context_generation,seq");
         });
 
-        // ── AI 工具授权（一行 = 工具授权键 × 角色；ADR-13 默认不授权）──
+        // ── AI 工具授权（一行 = 工具授权键 × 角色；默认不授权）──
         Map<SysAiToolGrant>(fsql, "sys_ai_tool_authorization", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
@@ -645,7 +645,7 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
         });
 
         // ── OSS 对象（无审计基类，审计列内联）───────────────
-        // ── 代码生成（M4）：gen_table / gen_table_column ─────────────────────────
+        // ── 代码生成：gen_table / gen_table_column ─────────────────────────
         Map<MudAdmin.Domain.Tool.GenTable>(fsql, "gen_table", ["Columns", "IsCrud", "PrimaryColumn", "DomainEvents"], a =>
         {
             a.Property(p => p.TableId).Name("table_id").IsPrimary(true).IsIdentity(false).Position(1);

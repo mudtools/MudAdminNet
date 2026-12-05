@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 附件装配（ADR-08）：按 ossId 读原文件、校验上传者归属与体积，图片保留字节，
+/// 附件装配：按 ossId 读原文件、校验上传者归属与体积，图片保留字节，
 /// 文档经 <see cref="IDocumentTextExtractor"/> 抽取为文本；失败一律显式报错，不静默丢附件。
 /// </summary>
 public sealed class AiAttachmentContentLoader(

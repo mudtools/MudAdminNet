@@ -19,7 +19,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// SSE 会话表并发正确性（D2/D8/S3 回归红线）：
+/// SSE 会话表并发正确性（回归红线）：
 /// 移除一律实例比对（旧请求收尾不得摘掉重连后的新会话）、不同 connectionId 并存（多标签）、
 /// 并发 Connect/Disconnect 不留残留、连接数上限按最早连接淘汰。
 /// </summary>

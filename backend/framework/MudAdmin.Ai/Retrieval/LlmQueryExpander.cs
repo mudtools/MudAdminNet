@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Retrieval;
 
 /// <summary>
-/// Multi-Query 查询扩展实现（F-29）：一次 LLM 调用产出 N 个不同视角的检索查询。
+/// Multi-Query 查询扩展实现：一次 LLM 调用产出 N 个不同视角的检索查询。
 /// <para>
 /// <b>失败语义</b>：超时 / 异常 / 空输出一律降级为"不扩展"（<c>Expanded=false</c>），绝不抛出。
 /// 唯一例外是调用方自身取消（<c>ct</c> 已取消）时随主流程终止。

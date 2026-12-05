@@ -15,14 +15,14 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 缺陷修复回归用例（docs/workflow-module-remediation-plan.md §3）：
+/// 缺陷修复回归用例（docs/需求说明-03-工作流.md）：
 /// 每条用例对应一个已确证缺陷，修复回退即失败。
 /// </summary>
 public class WorkflowRemediationRegressionTests
 {
     private static readonly DateTime Now = new(2026, 11, 25, 8, 0, 0, DateTimeKind.Utc);
 
-    // ---------------- WF-BUG-01：实例耗时不得用墙钟差值静默丢样本 ----------------
+    // ---------------- 实例耗时不得用墙钟差值静默丢样本 ----------------
 
     [Fact]
     public void 实例耗时应按调用方时钟计算()
@@ -38,7 +38,7 @@ public class WorkflowRemediationRegressionTests
         Assert.True(elapsed < 0);
     }
 
-    // ---------------- WF-BUG-02：触发器记录时间由调用方写入，缺失即拒绝 ----------------
+    // ---------------- 触发器记录时间由调用方写入，缺失即拒绝 ----------------
 
     [Fact]
     public async Task 触发器执行记录缺少创建时间应被拒绝()
@@ -58,7 +58,7 @@ public class WorkflowRemediationRegressionTests
         }));
     }
 
-    // ---------------- WF-BUG-03：定义级绑定降级必须可观测 ----------------
+    // ---------------- 定义级绑定降级必须可观测 ----------------
 
     [Fact]
     public void 结构完整的定义应解析出申请节点绑定()
@@ -93,7 +93,7 @@ public class WorkflowRemediationRegressionTests
         Assert.False(string.IsNullOrWhiteSpace(reason));
     }
 
-    // ---------------- WF-BUG-04：状态拒绝统一为领域异常 ----------------
+    // ---------------- 状态拒绝统一为领域异常 ----------------
 
     [Fact]
     public async Task 表单精确版本未发布应抛领域异常()

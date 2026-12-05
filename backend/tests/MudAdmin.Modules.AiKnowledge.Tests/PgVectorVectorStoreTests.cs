@@ -293,7 +293,7 @@ public sealed class PgVectorVectorStoreTests
 
         Assert.Equal("PgVector 健康检查失败", exception.Message);
         Assert.DoesNotContain(secret, exception.ToString());
-        // F-27：内部异常必须保留（瞬时判定依赖异常链），但同样不得回显连接串。
+        // 内部异常必须保留（瞬时判定依赖异常链），但同样不得回显连接串。
         Assert.NotNull(exception.InnerException);
         Assert.DoesNotContain(secret, exception.InnerException!.ToString());
     }

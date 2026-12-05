@@ -6,7 +6,7 @@ using MudAdmin.Modules.Demo.Persistence;
 namespace MudAdmin.Modules.Demo;
 
 /// <summary>
-/// 演示模块装配入口（模块范式样板，docs/module-refactor-plan.md §5）：
+/// 演示模块装配入口（模块范式样板，docs/需求说明-01-系统基础设施.md）：
 /// 宿主接线两步——ModuleAssemblies 清单加入 <see cref="Assembly"/>（映射/调度/ApplicationPart 共用），
 /// 再调用 <see cref="AddMudAdminDemoModule"/> 注册模块私有服务。
 /// 实体映射经 <see cref="DemoEntityMappings"/>（IEntityMappingContributor）由清单扫描自动生效；

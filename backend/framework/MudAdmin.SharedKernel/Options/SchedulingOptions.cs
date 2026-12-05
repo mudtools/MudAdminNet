@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 调度配置（对应源端 snail-job 服务端配置；docs §5.7）。
+/// 调度配置（对应源端 snail-job 服务端配置；docs/需求说明-01-系统基础设施.md）。
 /// 默认 RAMJobStore（开发/演示），生产通过 UseAdoStore 切 AdoJobStore 持久化集群。
 /// 时区不在本节配置：系统时区唯一来源是 <see cref="DisplayOptions.TimeZone"/>（Cron 解释与 Excel 导出共用）。
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class SchedulingOptions
 
     /// <summary>
     /// 实例注册表实现（StaticSharding 的实例全集来源）：
-    /// Single（默认，单机固定返回自身）/ Redis（多实例心跳，见 docs §5.7）。
+    /// Single（默认，单机固定返回自身）/ Redis（多实例心跳，见 docs/需求说明-01-系统基础设施.md）。
     /// </summary>
     public string InstanceRegistry { get; set; } = "Single";
 

@@ -15,7 +15,7 @@ using MudAdmin.Platform.Notifications;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 操作日志消费者测试（operlog-remediation-plan A10）：
+/// 操作日志消费者测试（docs/需求说明-01-系统基础设施.md）：
 /// 归属地解析属于旁路增强，解析异常必须降级为空值而不是让整条日志丢失。
 /// </summary>
 public sealed class OperLogNotificationHandlerTests : IDisposable

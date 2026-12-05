@@ -13,7 +13,7 @@ export interface PushSyncCoreOptions {
   onExpire: () => Promise<void> | void;
   /** 收到 `kicked` 控制帧：本端连接被其他设备替换 */
   onKicked?: (reason?: string) => void;
-  /** 收到业务消息（已按 D3 口径校验负载，非 JSON 直接丢弃） */
+  /** 收到业务消息（已按协议口径校验负载，非 JSON 直接丢弃） */
   onMessage?: (message: SSEMessage) => void;
   runtime: Pick<ApplicationRuntime, 'session' | 'sse'>;
 }

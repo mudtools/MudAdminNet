@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// API 接口加解密中间件测试（对应源端 CryptoFilter + @ApiEncrypt，docs §3.4 第 6 级）：
+/// API 接口加解密中间件测试（对应源端 CryptoFilter + @ApiEncrypt，docs/需求说明-01-系统基础设施.md 第 6 级）：
 /// 请求解密往返 / 缺头 403 业务码 / 头驱动解密（未标注也按头解密）/ 透传 / 响应始终明文 /
 /// GET 不触发请求解密 / 开关禁用整链透传 / 启动期密钥校验。
 /// 密码学：AES-CBC/PKCS7（载荷 Base64(IV ‖ CipherText)）、RSA-ECB/PKCS1、密钥 Base64。
@@ -333,7 +333,7 @@ public class ApiCryptoMiddlewareTests
 
     /// <summary>
     /// 旧版客户端（合入前 ECB 请求加密）与新后端混用：必须给出"同批升级"的可执行提示，
-    /// 而不是笼统的"请求体不是有效的加密数据"（docs/frontend-split-remediation-plan.md D2 协议不兼容）。
+    /// 而不是笼统的"请求体不是有效的加密数据"（docs/需求说明-01-系统基础设施.md 协议不兼容）。
     /// </summary>
     [Fact]
     public async Task 旧版ECB请求密文_应提示前后端同批升级()

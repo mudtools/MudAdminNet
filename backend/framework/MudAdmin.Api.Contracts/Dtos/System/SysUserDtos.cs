@@ -64,7 +64,7 @@ public class SysUserVo
     /// <summary>更新时间（yyyy-MM-dd HH:mm:ss）</summary>
     public DateTime? UpdateTime { get; set; }
 
-    /// <summary>乐观锁版本号（W8：详情回显，编辑提交回传做强 CAS）</summary>
+    /// <summary>乐观锁版本号（详情回显，编辑提交回传做强 CAS）</summary>
     public int? Version { get; set; }
 
     /// <summary>部门名（翻译回填）</summary>
@@ -148,7 +148,7 @@ public class SysUserBo
     /// <summary>排除查询的用户ID串（工作流等场景）</summary>
     public string? ExcludeUserIds { get; set; }
 
-    /// <summary>乐观锁版本号（W8：编辑提交回传，强 CAS 期望版本）</summary>
+    /// <summary>乐观锁版本号（编辑提交回传，强 CAS 期望版本）</summary>
     public int? Version { get; set; }
 }
 

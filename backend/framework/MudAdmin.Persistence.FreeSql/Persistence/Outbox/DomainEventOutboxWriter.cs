@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
-/// 发件箱写入器（aggregate-event-registry-plan Outbox 章）：
+/// 发件箱写入器（docs/需求说明-01-系统基础设施.md Outbox 章）：
 /// 由根工作单元在 <c>uow.Commit()</c> 之前调用，注入的 Scoped <see cref="IFreeSql"/>
 /// 即当前事务代理，因此 Outbox 行与业务数据同事务提交/回滚。
 /// 使用同步 API：<c>FreeSqlUnitOfWork.CommitAsync</c> 必须保持非 async（AsyncLocal 环境约束）。

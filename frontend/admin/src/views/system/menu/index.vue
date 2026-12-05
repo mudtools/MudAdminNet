@@ -47,7 +47,7 @@ const searchFormRef = ref<InstanceType<typeof MenuSearchForm>>();
 
 /**
  * 当前页签（菜单域）：域是菜单第一分类维度，页签承担"看哪个端"，
- * 列表不再混排两域菜单。详见 docs/menu-domain-tabs-plan.md。
+ * 列表不再混排两域菜单。详见 docs/需求说明-02-组织机构权限架构.md。
  *
  * 页签状态只存组件内、不写路由 query：本页标签页 key 取 fullPath，
  * 写 query 会被工作台标签栏当成新标签页打开，与"仅在本页切换"冲突。
@@ -198,7 +198,7 @@ const gridOptions = withDefaultVxeGridOptions<Menu>({
         const values = await resolveQueryFormValues(searchFormRef, formValues);
         tableLoading.value = true;
         try {
-          // 一次查询同时产出两域计数与当前页签的树：计数与列表必须同源（D2）
+          // 一次查询同时产出两域计数与当前页签的树：计数与列表必须同源
           const allRows = await menuList({
             keyword: values.keyword,
             status: values.status,

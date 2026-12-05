@@ -13,7 +13,7 @@ const props = defineProps<{
   streaming: boolean;
 }>();
 
-/** 流式中展开、结束后自动收起（D-4） */
+/** 流式中展开、结束后自动收起 */
 const expanded = ref(true);
 
 watch(

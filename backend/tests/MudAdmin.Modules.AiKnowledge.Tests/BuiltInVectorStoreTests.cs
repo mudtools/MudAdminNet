@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests;
 
 /// <summary>
-/// F-25 BuiltIn 后端候选收窄：SQL 侧按 <c>chunk.Id</c> 游标分页 + 只投影打分必需列，
+/// BuiltIn 后端候选收窄：SQL 侧按 <c>chunk.Id</c> 游标分页 + 只投影打分必需列，
 /// 进程侧用容量 topK 的最小堆流式丢弃，内存占用从 O(全量) 降到 O(topK + BatchSize)。
 /// </summary>
 public sealed class BuiltInVectorStoreTests : IDisposable

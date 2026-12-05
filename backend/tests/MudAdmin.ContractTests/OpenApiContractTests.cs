@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// OpenAPI 契约门禁（对应 docs §6.5 结构层 + 里程碑 §4 质量门禁 1）：
+/// OpenAPI 契约门禁（对应 docs/需求说明-01-系统基础设施.md 与 backend/AGENTS.md「交付门槛」）：
 /// 基线入库后，任何端点/参数/响应码/模型属性的缺失或类型变更都会让本测试变红；
 /// 新增端点与新增属性允许（新增模块时持续扩充）。
 /// 更新基线：设置环境变量 MUDADMIN_CONTRACT_UPDATE=1 后运行，审查 diff 再提交。
@@ -44,7 +44,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
 
     /// <summary>
     /// 关键端点存在性：即使误把基线整体重生，也能拦住「模块未注册/路由被删」这类回归。
-    /// 路径必须与源 plus-ui 契约一致（docs §6.2 路由 1:1）。
+    /// 路径必须与源 plus-ui 契约一致（docs/需求说明-01-系统基础设施.md 路由 1:1）。
     /// </summary>
     [Theory]
     [InlineData("post", "/auth/login")]
@@ -193,7 +193,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     }
 
     /// <summary>
-    /// 角色授权接口已按域拆分（menu-permission-tri-client-plan D6）：旧的混合端点必须消失，
+    /// 角色授权接口已按域拆分（docs/需求说明-02-组织机构权限架构.md）：旧的混合端点必须消失，
     /// 两个新端点必须存在，避免回退成"菜单+数据权限一次提交"。
     /// </summary>
     [Fact]

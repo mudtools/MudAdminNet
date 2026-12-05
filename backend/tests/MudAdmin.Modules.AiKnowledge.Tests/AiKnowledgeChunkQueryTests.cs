@@ -23,7 +23,7 @@ using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Tests;
 
 /// <summary>
-/// F-22 分段查看：端到端校验"分段列表里的坐标与前缀确实能回链原文"，
+/// 分段查看：端到端校验"分段列表里的坐标与前缀确实能回链原文"，
 /// 以及权限、关键词、页大小上限、排序白名单与"不回显向量本体"。
 /// </summary>
 public sealed class AiKnowledgeChunkQueryTests : IDisposable
@@ -69,7 +69,7 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
             Assert.True(row.HasVector);
             Assert.Equal(400, row.VectorTargetId);
             Assert.Null(row.ParentContent);
-            // F-24 坐标契约端到端：正文区间 + 前缀 == 完整喂养文本，前端据此高亮原文。
+            // 坐标契约端到端：正文区间 + 前缀 == 完整喂养文本，前端据此高亮原文。
             Assert.Equal(fullText[row.StartPosition..row.EndPosition], row.Content[row.PrefixText.Length..]);
         });
     }

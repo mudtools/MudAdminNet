@@ -13,7 +13,7 @@ import {
   toIsoString,
 } from '../date';
 
-// 固定测试时区，避免断言随运行机器变化（docs/datetime-utc-remediation-plan.md §3.7）
+// 固定测试时区，避免断言随运行机器变化（docs/需求说明-01-系统基础设施.md）
 beforeAll(() => vi.stubEnv('TZ', 'Asia/Shanghai'));
 afterAll(() => vi.unstubAllEnvs());
 

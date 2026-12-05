@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 调度迁移（docs §5.7）单元测试：静态分片计算、指数退避重试、执行器注册表扫描、
+/// 调度迁移（docs/需求说明-01-系统基础设施.md）单元测试：静态分片计算、指数退避重试、执行器注册表扫描、
 /// 进程内 MapReduce（对齐 testMapJobAnnotation/testMapReduceAnnotation1）、进程内广播（对齐 testBroadcastJob）。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]
@@ -332,7 +332,7 @@ public class SchedulingTests
 
     #endregion
 
-    #region misfire 策略与落痕（observability-remediation-plan J4）
+    #region misfire 策略与落痕（docs/需求说明-01-系统基础设施.md）
 
     [Fact]
     public void Cron触发器misfire策略应为FireAndProceed()

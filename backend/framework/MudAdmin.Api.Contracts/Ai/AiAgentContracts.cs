@@ -75,7 +75,7 @@ public sealed record AiAgentBasicConfig(
     AiAgentQuestionRecommend? QuestionRecommend = null,
     string? BackgroundImg = null);
 
-/// <summary>M1 最小智能体草稿配置。</summary>
+/// 最小智能体草稿配置。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentDraftConfig(
     string Mode = "single",

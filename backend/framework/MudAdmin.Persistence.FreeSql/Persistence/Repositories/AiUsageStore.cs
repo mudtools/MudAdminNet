@@ -5,7 +5,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// AI 用量存储（sys_ai_usage；docs/ai-config-remediation-plan.md §5.3 / P3）：
+/// AI 用量存储（sys_ai_usage；docs/需求说明-05-AI.md）：
 /// 追加写 + 当日计数。计数与看板都用<b>展示时区</b>（<c>Display:TimeZone</c>）的日界，
 /// 与导出/调度同源——否则 UTC 日界会让 UTC+8 用户的"今天"错位 8 小时。
 /// </summary>
@@ -37,7 +37,7 @@ public sealed class AiUsageStore(
     public async Task<int> CountTodayAsync(long userId, string modelKey, CancellationToken ct = default)
     {
         var (start, end) = AiUsageWindows.Today(timeProvider, _zone);
-        // 只计成功调用：失败调用的 Redis 预扣已在调用方归还（E-7），
+        // 只计成功调用：失败调用的 Redis 预扣已在调用方归还，
         // 这里若把失败行也算进配额，会导致"Redis 不可用时失败越多次、配额越紧"。
         return (int)await fsql.Select<SysAiUsage>()
             .Where(a => a.UserId == userId && a.ModelKey == modelKey && a.Success)

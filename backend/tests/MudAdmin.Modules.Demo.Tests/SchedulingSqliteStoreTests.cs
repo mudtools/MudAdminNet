@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.Demo.Tests;
 
 /// <summary>
-/// 调度 Sqlite AdoJobStore 冒烟（docs §5.7 第五方言）：真实 SQLite 文件中执行
+/// 调度 Sqlite AdoJobStore 冒烟（docs/需求说明-01-系统基础设施.md 第五方言）：真实 SQLite 文件中执行
 /// db/quartz/QRTZ_sqlite.sql 官方建表脚本，再以 Scheduling:AdoProvider=sqlite 启动 Quartz，
 /// 验证 UseSqlite 方言分支与脚本结构匹配、执行器真实持久化（非 RAMJobStore）。
 /// 不依赖 Docker —— SQLite 即真实数据库，离线可跑。

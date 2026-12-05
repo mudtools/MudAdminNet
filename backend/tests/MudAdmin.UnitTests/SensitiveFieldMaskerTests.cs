@@ -2,7 +2,7 @@ using MudAdmin.SharedKernel.Log;
 
 namespace MudAdmin.UnitTests;
 
-/// <summary>集中脱敏测试（operlog-remediation-plan A6）：JSON / 嵌套 / 对象值 / 表单，大小写不敏感。</summary>
+/// <summary>集中脱敏测试（docs/需求说明-01-系统基础设施.md）：JSON / 嵌套 / 对象值 / 表单，大小写不敏感。</summary>
 public class SensitiveFieldMaskerTests
 {
     [Fact]

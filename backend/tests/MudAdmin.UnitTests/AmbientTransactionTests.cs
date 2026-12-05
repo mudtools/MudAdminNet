@@ -14,7 +14,7 @@ using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 环境化事务传播测试（transaction-refactor-plan §4.2，Sqlite 本地库）：
+/// 环境化事务传播测试（docs/需求说明-01-系统基础设施.md，Sqlite 本地库）：
 /// 经真实 AddMudAdminFreeSql 装配（keyed 原始单例 + Scoped UnitOfWorkManager + Scoped IFreeSql 代理），
 /// 不经任何仓储，证明管道→代理链路对任意 CRUD 生效。
 /// </summary>

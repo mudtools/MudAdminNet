@@ -18,7 +18,7 @@ using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// AI 会话清理任务测试（docs/ai-assistant-remediation-plan.md ADR-15，Sqlite 临时库）：
+/// AI 会话清理任务测试（docs/需求说明-05-AI.md，Sqlite 临时库）：
 /// 按最后消息时间批量清除超期会话与轮次、包含已逻辑删除的会话、保留期 ≤0 跳过、重复执行幂等。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

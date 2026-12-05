@@ -194,7 +194,7 @@ export function initExtDefaults(
 /**
  * 节点事件四字段（DefJson 原样字段名）。
  *
- * 设计器不提供事件编辑 UI（ADR-12），但必须原样透传：后端 FlowDefinitionJson 的
+ * 设计器不提供事件编辑 UI，但必须原样透传：后端 FlowDefinitionJson 的
  * ToEntities/FromEntities 已双向映射这四个字段，前端一旦丢弃就等于"打开保存一次即永久丢失事件配置"。
  */
 export const NODE_EVENT_FIELDS = [
@@ -252,7 +252,7 @@ export function formatNodeEventLabel(event?: NodeEventFields | null): string {
 }
 
 /**
- * 保存兜底（ADR-09）：把「原始 DefJson 中存在、序列化结果缺失」的事件字段按 nodeCode 合并回去。
+ * 保存兜底：把「原始 DefJson 中存在、序列化结果缺失」的事件字段按 nodeCode 合并回去。
  *
  * 两套设计器各自的 parse/serialize 都可能有遗漏，这一层白名单合并是最后防线；
  * 未来新增需要透传的字段，只需扩 <see cref="NODE_EVENT_FIELDS"/>。

@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Api.Pipeline;
 
 /// <summary>
-/// 请求管道的横切装配（docs §3.4 第 2/3/4/7/8/11/13 级）：
+/// 请求管道的横切装配（docs/需求说明-01-系统基础设施.md 第 2/3/4/7/8/11/13 级）：
 /// HTTPS 跳转、响应压缩、CORS、XSS、请求本地化、clientid、限流。
 /// 中间件顺序在 Program.cs 显式声明（顺序即契约），本类只负责服务注册与 Use 扩展。
 /// </summary>
@@ -161,7 +161,7 @@ public static class WebPipelineExtensions
         services.AddSingleton<SensitiveTermRuleCache>();
         services.AddSingleton<ISensitiveTermRuleSetProvider>(static provider =>
             provider.GetRequiredService<SensitiveTermRuleCache>());
-        // E-6：AI 对话内容掩码用真实实现覆盖 Ai 适配器的直通默认（SSE 流式在客户端内增量掩码）
+        // AI 对话内容掩码用真实实现覆盖 Ai 适配器的直通默认（SSE 流式在客户端内增量掩码）
         services.Replace(ServiceDescriptor.Singleton<IAiContentMasker, SensitiveTermAiContentMasker>());
         return services;
     }

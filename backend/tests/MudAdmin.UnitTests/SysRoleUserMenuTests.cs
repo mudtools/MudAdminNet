@@ -146,7 +146,7 @@ public class SysRoleCommandHandlerTests
             Arg.Any<CancellationToken>());
     }
 
-    // ── authUser 系列越权收口（W1/A1）──────────────────────
+    // ── authUser 系列越权收口──────────────────────
 
     private static ICurrentUser NormalUser(long userId = 100)
     {
@@ -786,7 +786,7 @@ public class SysUserRoleDomainTests
     }
 }
 
-/// <summary>用户/角色写操作的在线会话联动测试（auth-hardening-plan §3.3 钩子表）。</summary>
+/// <summary>用户/角色写操作的在线会话联动测试（docs/需求说明-02-组织机构权限架构.md 钩子表）。</summary>
 public class SysSessionHookTests
 {
     private static ICurrentUser Admin(long? userId = 1)

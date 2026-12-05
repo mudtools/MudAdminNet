@@ -19,7 +19,7 @@ using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 操作日志清理任务测试（operlog-remediation-plan A9，Sqlite 临时库）：
+/// 操作日志清理任务测试（docs/需求说明-01-系统基础设施.md，Sqlite 临时库）：
 /// 保留期清理、≤0 跳过、分批删除不误伤未超期记录、重复执行幂等。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

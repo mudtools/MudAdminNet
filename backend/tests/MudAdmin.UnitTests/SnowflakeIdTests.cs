@@ -5,7 +5,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 雪花 ID 生成回归（docs/idgen-migration-plan.md §5）：
+/// 雪花 ID 生成回归（docs/需求说明-01-系统基础设施.md）：
 /// 并发唯一、单调递增、workerId 分段、环境变量优先与非法值报错、幂等初始化。
 /// 位结构冻结为 45 时间戳 + 6 workerId + 12 序列，解码断言依赖该布局。
 /// </summary>

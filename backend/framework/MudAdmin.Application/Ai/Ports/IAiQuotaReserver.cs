@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// AI 每日配额原子预留（docs/ai-assistant-remediation-plan.md E-7）：
+/// AI 每日配额原子预留（docs/需求说明-05-AI.md）：
 /// 以 Redis <c>INCR</c> 预扣代替"先查后判"的计数比对，消除并发下的配额超卖；
 /// 调用失败/零产出时由调用方 <see cref="ReleaseAsync"/> 归还。
 /// <para>

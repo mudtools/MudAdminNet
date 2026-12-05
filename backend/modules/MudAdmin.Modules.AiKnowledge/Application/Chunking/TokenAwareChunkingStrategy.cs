@@ -31,7 +31,7 @@ public sealed class TokenAwareChunkingStrategy : IChunkingStrategy
         var chunks = new List<TextChunk>(windows.Count);
         foreach (var win in windows)
         {
-            // 窗口区间按空白收紧到正文，坐标与 Text 严格对齐（F-24 不变量 1）。
+            // 窗口区间按空白收紧到正文，坐标与 Text 严格对齐（不变量 1）。
             var span = TextSpans.Trim(text, win.Start, win.End);
             if (span.IsEmpty)
             {

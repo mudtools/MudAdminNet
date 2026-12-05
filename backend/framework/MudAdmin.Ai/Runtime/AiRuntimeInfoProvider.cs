@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// AI 运行时信息（docs/ai-config-remediation-plan.md §7.2）：
+/// AI 运行时信息（docs/需求说明-05-AI.md）：
 /// <b>只做聚合</b>——模型清单由 <see cref="IAiModelRegistry"/> 提供（唯一读路径与唯一缓存），
 /// 工具名 = 本地 AIFunction + 外部 MCP 工具（MCP 不可达时由 <see cref="McpClientToolSource"/> 降级为空）。
 /// <para>

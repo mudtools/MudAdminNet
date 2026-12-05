@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// AI 模型运行时注册表（docs/ai-config-remediation-plan.md §8.1）：
+/// AI 模型运行时注册表（docs/需求说明-05-AI.md）：
 /// 从 sys_ai_model 解析本次对话使用的模型，进程内快照 TTL 60 秒 + 变更广播失效；
 /// 库不可用时回落到最后一次成功快照，绝不静默回落到"文件配置"（该兜底已删除）。
 /// </summary>

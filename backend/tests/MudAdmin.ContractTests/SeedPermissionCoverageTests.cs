@@ -6,7 +6,7 @@ using MudAdmin.Infrastructure.Install;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// 核心种子权限一致性门禁（docs/ai-menu-permission-restructure-plan.md §7）：
+/// 核心种子权限一致性门禁（docs/需求说明-02-组织机构权限架构.md）：
 /// <list type="bullet">
 /// <item>种子里的按钮权限码必须被某个控制器动作使用（否则是孤儿权限点，永远授了也没用）；</item>
 /// <item>反过来，AI 各域的权限码必须有对应按钮种子（否则超管之外无法授权）；</item>
@@ -149,7 +149,7 @@ public sealed class SeedPermissionCoverageTests
     }
 
     /// <summary>
-    /// 业务端/APP 知识库（B-22）：入口菜单与「原文读取」必须成对存在，否则角色只授菜单时
+    /// 业务端/APP 知识库：入口菜单与「原文读取」必须成对存在，否则角色只授菜单时
     /// getRouters 会给出入口、原文读取却 403。目录浏览走 <c>ai:knowledge:apply</c>，
     /// 原文读取走 <c>ai:knowledge:read</c>，两者都必须挂在同一业务端菜单下、且该菜单对 APP 可见。
     /// </summary>

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    本地交付门禁（对应 docs/dotnet10-migration-plan.md §10 与 backend/AGENTS.md「交付门槛」）。
+    本地交付门禁（对应 docs/需求说明-01-系统基础设施.md 与 backend/AGENTS.md「交付门槛」）。
 
 .DESCRIPTION
     一次执行构建 + 五套门禁，任一失败即以非零退出码结束；CI 流水线可直接调用同一脚本，

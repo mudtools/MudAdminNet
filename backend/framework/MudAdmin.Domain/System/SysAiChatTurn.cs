@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 会话消息（sys_ai_chat_turn；docs/ai-assistant-remediation-plan.md ADR-07/ADR-11）：
+/// AI 会话消息（sys_ai_chat_turn；docs/需求说明-05-AI.md）：
 /// 用户与助手<b>各一行</b>，按 <see cref="Seq"/> 严格递增；一轮的两行在产出后一次性写入，失败/零产出不落库。
 /// <para>
 /// 本表不继承 <c>LogicalDeleteEntity</c>：轮次没有独立删除语义，回滚/删除会话时物理删除，

@@ -3,7 +3,7 @@ namespace MudAdmin.Api.Contracts.Scheduling;
 /// <summary>
 /// 调度器访问端口（封装 Quartz IScheduler 的常用管理操作；供管理 API 与测试使用）。
 /// 本端口为跨层能力抽象：定义于 Contracts（零基础设施依赖，控制器/应用层可引用），
-/// 由基础设施层 QuartzJobScheduler 实现（docs §3.1 依赖方向）。
+/// 由基础设施层 QuartzJobScheduler 实现（docs/需求说明-01-系统基础设施.md 依赖方向）。
 /// </summary>
 public interface IJobScheduler
 {

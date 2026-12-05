@@ -17,10 +17,10 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     public string Status { get; set; } = AiKnowledgeStatus.Enabled;
     public long OwnerId { get; set; }
 
-    /// <summary>F-33：知识库级分块目标字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkTargetChars</c>。</summary>
+    /// 知识库级分块目标字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkTargetChars</c>。</summary>
     public int? ChunkTargetChars { get; set; }
 
-    /// <summary>F-33：知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
+    /// 知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
     public int? ChunkOverlapChars { get; set; }
 
     public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId)
@@ -71,7 +71,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// F-33：设置知识库级分块数值覆盖（<c>null</c> = 清除覆盖，回到全局值）。
+    /// 设置知识库级分块数值覆盖（<c>null</c> = 清除覆盖，回到全局值）。
     /// <para>
     /// 返回值表示是否发生变化：变化即意味着已有分段与新配置不再一致，调用方必须整库重建索引，
     /// 否则新配置只会对"之后新上传的文档"生效，形成难以察觉的半生效状态。

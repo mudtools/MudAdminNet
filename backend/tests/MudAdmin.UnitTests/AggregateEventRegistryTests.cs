@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 聚合事件环境注册表测试（aggregate-event-registry-plan §5.2，Sqlite 本地库）：
+/// 聚合事件环境注册表测试（docs/需求说明-01-系统基础设施.md，Sqlite 本地库）：
 /// 验证根事务安装/提交后卸载、非事务空操作、提交后消费者写入不登记、回滚丢弃。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

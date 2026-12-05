@@ -83,7 +83,7 @@ public sealed class SysUserRepository(
 
     public async Task<bool> UpdateAsync(SysUser entity, CancellationToken ct = default)
     {
-        // W8/B7：按 Version 乐观锁 CAS（0 行 = 版本冲突或行不存在，由调用方转 ConcurrencyConflictException）
+        // 按 Version 乐观锁 CAS（0 行 = 版本冲突或行不存在，由调用方转 ConcurrencyConflictException）
         var currentVersion = entity.Version ?? 1;
         var nextVersion = currentVersion + 1;
         var affected = await Update()

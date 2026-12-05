@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// Embedding 缓存端口（F-28）：按「模型标识 + 文本」缓存向量，避免重复问题反复调用 embedding 模型。
+/// Embedding 缓存端口：按「模型标识 + 文本」缓存向量，避免重复问题反复调用 embedding 模型。
 /// <para>
 /// 缓存内容是<b>向量</b>而非原文，键为 <c>SHA256(文本)</c> 不可逆推（R-06）；不缓存检索结果。
 /// </para>

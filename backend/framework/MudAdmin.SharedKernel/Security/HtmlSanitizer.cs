@@ -6,7 +6,7 @@ namespace MudAdmin.SharedKernel.Security;
 /// HTML 清洗（对应源 EscapeUtil.clean + HTMLFilter）：
 /// 语义是「剥离标签与危险协议」，而非转义引号——因此可以安全用于 JSON 字符串值，
 /// 不会破坏报文结构（转义 <c>"</c> 会让 JSON 无法解析）。
-/// 正则全部走 [GeneratedRegex]，编译期生成（docs §7.3）。
+/// 正则全部走 [GeneratedRegex]，编译期生成（docs/需求说明-01-系统基础设施.md）。
 /// </summary>
 public static partial class HtmlSanitizer
 {

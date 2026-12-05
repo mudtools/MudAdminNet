@@ -91,7 +91,7 @@ public sealed class RollbackAiSessionTurnCommandHandler(
 /// <summary>删除当前用户的 AI 会话（DELETE /ai/session/{sessionId}）：逻辑删会话 + 物理删轮次</summary>
 public sealed record DeleteAiSessionCommand(string SessionId) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>会话拆除：合法性校验与回滚共用同一口径（评审 R-8）</summary>
+/// <summary>会话拆除：合法性校验与回滚共用同一口径</summary>
 public sealed class DeleteAiSessionCommandHandler(IAiChatSessionStore sessionStore, ICurrentUser currentUser)
     : ICommandHandler<DeleteAiSessionCommand, bool>
 {

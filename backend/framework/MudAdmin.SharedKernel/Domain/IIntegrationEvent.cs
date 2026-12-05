@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Domain;
 
 /// <summary>
-/// 集成事件标记（docs/aggregate-event-registry-plan.md §10）。
+/// 集成事件标记（docs/需求说明-01-系统基础设施.md）。
 /// 实现该接口的领域事件除了进程内分发（Mediator <c>INotification</c>）外，
 /// 还会由发件箱派发器经 <c>IIntegrationEventTransport</c> 投递给其它进程/系统；
 /// 未实现该接口的领域事件只在进程内分发，不进入传输层（默认零行为变化）。

@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Pipeline;
 
 /// <summary>
-/// clientid 校验策略配置（auth-security-remediation-plan S4.2）：
+/// clientid 校验策略配置（docs/需求说明-02-组织机构权限架构.md）：
 /// 表示层策略，不进 Contracts。
 /// </summary>
 public sealed class ClientCheckOptions

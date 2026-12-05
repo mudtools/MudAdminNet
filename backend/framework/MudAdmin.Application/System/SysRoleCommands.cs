@@ -138,7 +138,7 @@ public sealed class AddSysRoleCommandHandler(ISysRoleRepository repository)
         var body = command.Body;
         await SysRoleGuards.EnsureAllowedAsync(repository, body, loadExisting: false, cancellationToken);
 
-        // W5/B6：插入前清理同权限字符墓碑行，避免唯一索引 (role_key, del_flag) 被已删数据占用
+        // 插入前清理同权限字符墓碑行，避免唯一索引 (role_key, del_flag) 被已删数据占用
         if (body.RoleKey is not null)
         {
             await repository.PurgeDeletedAsync(body.RoleKey, cancellationToken);
@@ -193,7 +193,7 @@ public sealed class UpdateSysRoleCommandHandler(ISysRoleRepository repository, I
 
         var entity = await repository.GetAsync(roleId, cancellationToken)
                      ?? throw new ServiceException($"修改角色'{body.RoleName}'失败，请联系管理员");
-        // W8：编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
+        // 编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
         entity.MarkExpectedVersion(body.Version);
         entity.UpdateDetails(body.RoleName, body.RoleKey, body.RoleSort, body.Status, body.Remark);
 
@@ -234,7 +234,7 @@ public sealed class UpdateSysRoleMenusCommandHandler(ISysRoleRepository reposito
 
         var entity = await repository.GetAsync(roleId, cancellationToken)
                      ?? throw new ServiceException($"修改角色'{body.RoleName}'权限失败，请联系管理员");
-        // W8：强 CAS——期望版本来自客户端提交，检测权限表单停留期间他人修改
+        // 强 CAS——期望版本来自客户端提交，检测权限表单停留期间他人修改
         entity.MarkExpectedVersion(body.Version);
         entity.UpdateMenuSettings(body.MenuCheckStrictly);
 
@@ -319,7 +319,7 @@ public sealed class ChangeSysRoleStatusCommandHandler(ISysRoleRepository reposit
                      ?? throw new ServiceException($"修改角色'{body.RoleName}'状态失败，请联系管理员");
         entity.ChangeStatus(body.Status);
 
-        // W8：行内操作弱 CAS——以加载时版本为期望，仅防并发窗口丢更新
+        // 行内操作弱 CAS——以加载时版本为期望，仅防并发窗口丢更新
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();

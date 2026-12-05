@@ -8,7 +8,7 @@ using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// AI 会话存储测试（docs/ai-assistant-remediation-plan.md ADR-02/ADR-07/ADR-11，Sqlite 临时库）：
+/// AI 会话存储测试（docs/需求说明-05-AI.md，Sqlite 临时库）：
 /// 成对轮次写入、序号递增、标题生成、活跃窗口/模型变更重置、字符预算裁剪、
 /// 回滚/删除语义、列表分页与轮次翻页。
 /// </summary>
@@ -220,7 +220,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         Assert.Equal(["你好", new string('长', 100)], context.Dropped!.Select(message => message.Content).ToArray());
     }
 
-    // ── E-5：上下文摘要压缩 ────────────────────────────────────
+    // ── 上下文摘要压缩 ────────────────────────────────────
 
     [Fact]
     public async Task E5_超预算裁剪应返回裁剪区间与覆盖序号()
