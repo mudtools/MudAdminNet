@@ -119,6 +119,7 @@ function handleChange(pagination: any, filters: any, sorter: any, extra: any) {
   min-height: 0;
 }
 
+.data-table-auto :deep(.ant-spin),
 .data-table-auto :deep(.ant-spin-nested-loading),
 .data-table-auto :deep(.ant-spin-container),
 .data-table-auto :deep(.ant-table),
@@ -137,5 +138,15 @@ function handleChange(pagination: any, filters: any, sorter: any, extra: any) {
 .data-table-auto :deep(.ant-table-body) {
   flex: 1;
   min-height: 0;
+}
+
+/* 空数据时让占位区吃掉表体高度并垂直居中，避免大片留白看起来像表格没撑开 */
+.data-table-auto :deep(.ant-table-body > table:has(.ant-table-placeholder)) {
+  height: 100%;
+}
+
+.data-table-auto
+  :deep(.ant-table-tbody > tr.ant-table-placeholder > .ant-table-cell) {
+  vertical-align: middle;
 }
 </style>

@@ -11,7 +11,10 @@
  * 本文件不重复实现任何规则语义。
  */
 
-import type { StartFormFieldPermission , StartFormNode } from '@/services/start-form-schema';
+import type {
+  StartFormFieldPermission,
+  StartFormNode,
+} from '@/services/start-form-schema';
 import type { FlowFormVo } from '@mud/contracts/workflow';
 import type {
   StartableDefinition,

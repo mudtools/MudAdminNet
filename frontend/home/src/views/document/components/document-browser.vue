@@ -399,7 +399,6 @@ defineExpose({ batchLimit, load });
 
     <SearchForm
       class="shrink-0"
-      :default-expanded="true"
       :fields="fields"
       :keyword="{ placeholder: '搜索名称或编号' }"
       @reset="handleReset"

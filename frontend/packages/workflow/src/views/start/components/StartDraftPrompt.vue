@@ -41,7 +41,7 @@ const timeText = computed(() =>
       class="mb-3"
       show-icon
     />
-    <p v-if="stale" class="mb-3 text-xs text-muted-foreground">
+    <p v-if="stale" class="text-muted-foreground mb-3 text-xs">
       该草稿基于旧版本表单，字段可能已变化；建议重新填写。
     </p>
     <div class="flex flex-wrap justify-end gap-2">
