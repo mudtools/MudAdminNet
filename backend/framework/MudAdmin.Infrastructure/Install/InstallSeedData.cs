@@ -147,6 +147,8 @@ internal static class InstallSeedData
     private const long AiAgentMenu = 1761400000000000139L;
     /// <summary>AI 用量分析</summary>
     private const long AiUsageMenu = 1761400000000000140L;
+    /// <summary>AI 记忆（用户长期记忆治理入口）</summary>
+    private const long AiMemoryMenu = 1761400000000000144L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;
@@ -198,6 +200,7 @@ internal static class InstallSeedData
                 new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column"),
                 new(AiKnowledgeMenu, AiDirId, "AI 知识库", 6, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text"),
                 new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug"),
+                new(AiMemoryMenu, AiDirId, "AI 记忆", 8, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain"),
 
                 // 系统管理
                 new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined"),
@@ -381,6 +384,9 @@ internal static class InstallSeedData
             Btn(1761400000000001682L, AiMcpMenu, "MCP 修改", "ai:mcp:edit", 3),
             Btn(1761400000000001683L, AiMcpMenu, "MCP 删除", "ai:mcp:remove", 4),
             Btn(1761400000000001684L, AiMcpMenu, "MCP 探针", "ai:mcp:probe", 5),
+            // AI 记忆（个人记忆查看与维护）
+            Btn(1761400000000001692L, AiMemoryMenu, "记忆查询", "ai:memory:query", 1),
+            Btn(1761400000000001693L, AiMemoryMenu, "记忆编辑", "ai:memory:edit", 2),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),
@@ -545,7 +551,7 @@ internal static class InstallSeedData
     /// 治理端点（/ai/model、/ai/agent、/ai/knowledge 等）不在此列，由 [ClientAccess] 双层拦截。
     /// </summary>
     private const string AiChatAccessPath =
-        "/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment";
+        "/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment,/ai/memory/**";
 
     /// <summary>
     /// 知识库消费相关路径（业务端 / APP 共用）：只读目录与原文下载，

@@ -2,11 +2,16 @@ import type { PageQuery } from '@/api/common';
 
 export type AiMcpServerStatus = '0' | '1';
 
-/** MCP 服务读模型；后端只返回请求头名称，绝不返回请求头明文。 */
+/** MCP 服务读模型；后端只返回请求头/环境变量名称，绝不返回明文。 */
 export interface AiMcpServer {
   id: string;
   name: string;
   endpoint: string;
+  /** auto / streamable_http / sse / stdio */
+  transportType?: string;
+  command?: null | string;
+  arguments?: string[];
+  environmentNames?: string[];
   description?: null | string;
   status: AiMcpServerStatus;
   headerNames: string[];
@@ -29,6 +34,14 @@ export interface AiMcpServerPayload {
   id?: string;
   name?: string;
   endpoint?: string;
+  /** auto / streamable_http / sse / stdio；null = 不改 */
+  transportType?: null | string;
+  /** stdio 启动命令（null = 不改） */
+  command?: null | string;
+  /** stdio 启动参数（null = 不改） */
+  arguments?: null | string[];
+  /** stdio 环境变量（null = 不改，空对象 = 清空） */
+  environment?: null | Record<string, string>;
   headers?: null | Record<string, string>;
   clearHeaders?: boolean;
   description?: null | string;
@@ -45,6 +58,10 @@ export interface AiMcpServerDeletePayload {
 /** 探针不使用服务 ID，无法读取已保存的请求头明文。 */
 export interface AiMcpServerProbePayload {
   endpoint: string;
+  transportType?: null | string;
+  command?: null | string;
+  arguments?: null | string[];
+  environment?: null | Record<string, string>;
   headers?: null | Record<string, string>;
 }
 

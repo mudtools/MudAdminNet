@@ -12,3 +12,9 @@ public sealed record GetAiSessionListQuery(int PageNum, int PageSize) : IQuery<P
 /// </summary>
 public sealed record GetAiSessionTurnsQuery(string SessionId, int? BeforeSeq, int Limit)
     : IQuery<AiSessionTurnsResult>;
+
+/// <summary>
+/// 上下文用量（GET /ai/session/{sessionId}/context-usage）：
+/// 会话不存在/不属于当前用户返回 null，前端据此隐藏用量条。
+/// </summary>
+public sealed record GetAiContextUsageQuery(string SessionId) : IQuery<AiContextUsage?>;

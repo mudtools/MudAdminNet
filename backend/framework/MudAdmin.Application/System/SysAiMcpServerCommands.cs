@@ -28,8 +28,9 @@ public sealed class AddSysAiMcpServerCommandHandler(
     public async ValueTask<object?> Handle(AddSysAiMcpServerCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        SysAiMcpServerHeaderPolicy.EnsureEncryption(body.Headers, encryptionOptions.Value);
-        var entity = SysAiMcpServer.Create(body.Name, body.Endpoint, body.Headers, body.Description, body.Status);
+        SysAiMcpServerHeaderPolicy.EnsureEncryption(body.Headers, body.Environment, encryptionOptions.Value);
+        var entity = SysAiMcpServer.Create(body.Name, body.Endpoint, body.Headers, body.Description, body.Status,
+            body.TransportType, body.Command, body.Arguments, body.Environment);
         if (await repository.ExistsByNameAsync(entity.Name, null, cancellationToken))
         {
             throw new ServiceException($"MCP 服务名称'{entity.Name}'已存在");
@@ -47,7 +48,7 @@ public sealed class UpdateSysAiMcpServerCommandHandler(
     public async ValueTask<object?> Handle(UpdateSysAiMcpServerCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        SysAiMcpServerHeaderPolicy.EnsureEncryption(body.Headers, encryptionOptions.Value);
+        SysAiMcpServerHeaderPolicy.EnsureEncryption(body.Headers, body.Environment, encryptionOptions.Value);
         if (body.Id is not { } id)
         {
             throw new ServiceException("MCP 服务主键不能为空");
@@ -67,7 +68,8 @@ public sealed class UpdateSysAiMcpServerCommandHandler(
         }
 
         entity.MarkExpectedVersion(body.Version);
-        entity.UpdateDetails(nextName, body.Endpoint, body.Headers, body.ClearHeaders, body.Description, body.Status);
+        entity.UpdateDetails(nextName, body.Endpoint, body.Headers, body.ClearHeaders, body.Description, body.Status,
+            body.TransportType, body.Command, body.Arguments, body.Environment);
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -112,11 +114,13 @@ public sealed class DeleteSysAiMcpServerCommandHandler(
 
 internal static class SysAiMcpServerHeaderPolicy
 {
-    public static void EnsureEncryption(IReadOnlyDictionary<string, string>? headers, EncryptionOptions options)
+    public static void EnsureEncryption(IReadOnlyDictionary<string, string>? headers,
+        IReadOnlyDictionary<string, string>? environment, EncryptionOptions options)
     {
-        if (headers is { Count: > 0 } && (!options.Enabled || !options.HasValidAesPassword))
+        var needsEncryption = headers is { Count: > 0 } || environment is { Count: > 0 };
+        if (needsEncryption && (!options.Enabled || !options.HasValidAesPassword))
         {
-            throw new ServiceException("保存 MCP 请求头前必须启用 Encryption:Enabled 并配置有效的 Encryption:Password");
+            throw new ServiceException("保存 MCP 请求头或环境变量前必须启用 Encryption:Enabled 并配置有效的 Encryption:Password");
         }
     }
 }

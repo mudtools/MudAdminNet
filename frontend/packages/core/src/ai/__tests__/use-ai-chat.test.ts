@@ -22,6 +22,7 @@ vi.mock('../../sse/index.js', async (importOriginal) => {
 
 /** 注入式 api 桩：状态机不得再直接引用某个应用的 api 模块。 */
 const api = {
+  contextUsage: vi.fn().mockResolvedValue(null),
   deleteSession: (...args: unknown[]) => mocks.remove(...args),
   rollbackTurn: (...args: unknown[]) => mocks.rollback(...args),
   savePreference: (...args: unknown[]) => mocks.savePreference(...args),
@@ -51,30 +52,38 @@ function lastStreamOptions(): { body: any } {
   return call[0] as { body: any };
 }
 
-/** 第一轮为主回答，第二轮为跨 SSE 帧返回的追问 JSON。 */
-function mockTurns(recommendations: string[]) {
-  let call = 0;
-  mocks.stream.mockImplementation(async (options: unknown) => {
-    call += 1;
-    if (call === 1) {
-      emit(options, {
+/** 主回答 + 可选服务端推荐帧 / 思考帧（单次请求完成）。 */
+function mockServerStream(
+  options: { questions?: string[]; reasoning?: string[] } = {},
+) {
+  mocks.stream.mockImplementation(async (streamOptions: unknown) => {
+    for (const delta of options.reasoning ?? []) {
+      emit(streamOptions, {
         sessionId: 'main-session',
-        delta: '主回答',
-        done: true,
-        modelKey: 'm1',
+        delta: '',
+        done: false,
+        phase: 'reasoning',
+        reasoningDelta: delta,
       });
-      return;
     }
-    const payload = JSON.stringify(recommendations);
-    const middle = Math.floor(payload.length / 2);
-    emit(options, {
-      sessionId: 'recommend-session',
-      delta: payload.slice(0, middle),
+    emit(streamOptions, {
+      sessionId: 'main-session',
+      delta: '主回答',
       done: false,
+      modelKey: 'm1',
     });
-    emit(options, {
-      sessionId: 'recommend-session',
-      delta: payload.slice(middle),
+    if (options.questions?.length) {
+      emit(streamOptions, {
+        sessionId: 'main-session',
+        delta: '',
+        done: false,
+        phase: 'recommendations',
+        recommendations: options.questions,
+      });
+    }
+    emit(streamOptions, {
+      sessionId: 'main-session',
+      delta: '',
       done: true,
     });
   });
@@ -291,68 +300,41 @@ describe('useAiChat', () => {
     expect(mocks.stream).not.toHaveBeenCalled();
   });
 
-  it('关闭追问推荐时不发额外请求并清理旧推荐', async () => {
-    mockTurns(['继续问题']);
+  it('服务端推荐帧写入推荐问题且不额外发起请求', async () => {
+    mockServerStream({ questions: ['继续问题'] });
+    const chat = useAiChat(deps);
+    chat.setQuestionRecommend({ enabled: true, prompt: null });
+    await chat.send('第一问');
+
+    expect(chat.recommendedQuestions.value).toEqual(['继续问题']);
+    expect(mocks.stream).toHaveBeenCalledTimes(1);
+  });
+
+  it('关闭追问推荐时不展示服务端推荐并清理旧推荐', async () => {
+    mockServerStream({ questions: ['继续问题'] });
     const chat = useAiChat(deps);
     chat.setQuestionRecommend({ enabled: true, prompt: null });
     await chat.send('第一问');
     expect(chat.recommendedQuestions.value).toEqual(['继续问题']);
 
-    mocks.stream.mockClear();
     chat.setQuestionRecommend({ enabled: false, prompt: '忽略' });
     await chat.send('第二问');
 
     expect(chat.recommendedQuestions.value).toEqual([]);
-    expect(mocks.stream).toHaveBeenCalledTimes(1);
-  });
-
-  it('自定义追问提示词进入独立请求且推荐不写入主会话', async () => {
-    mockTurns(['如何检查日志？', '如何回滚版本？']);
-    mocks.remove.mockResolvedValue(true);
-    const chat = useAiChat(deps);
-    chat.setAgent('agent-1');
-    chat.setQuestionRecommend({ enabled: true, prompt: '只推荐运维排查问题' });
-
-    await chat.send('服务启动失败');
-
     expect(mocks.stream).toHaveBeenCalledTimes(2);
-    expect(mocks.stream.mock.calls[0]?.[0].body.agentId).toBe('agent-1');
-    const recommendationBody = mocks.stream.mock.calls[1]?.[0].body;
-    expect(recommendationBody.sessionId).toBeNull();
-    expect(recommendationBody.agentId).toBeNull();
-    expect(recommendationBody.messages).toHaveLength(1);
-    expect(recommendationBody.messages[0].content).toContain(
-      '只推荐运维排查问题',
-    );
-    expect(recommendationBody.messages[0].content).toContain('服务启动失败');
-    expect(recommendationBody.messages[0].content).toContain('主回答');
-    expect(chat.recommendedQuestions.value).toEqual([
-      '如何检查日志？',
-      '如何回滚版本？',
-    ]);
-    expect(chat.messages.value.map((item) => item.content)).toEqual([
-      '服务启动失败',
-      '主回答',
-    ]);
-    expect(mocks.remove).toHaveBeenCalledWith('recommend-session');
   });
 
-  it('启用但未自定义提示词时使用默认推荐指令', async () => {
-    mockTurns(['默认追问']);
+  it('思考帧累积到气泡且不混入正文', async () => {
+    mockServerStream({ reasoning: ['先分析', '再回答'] });
     const chat = useAiChat(deps);
-    chat.setQuestionRecommend({ enabled: true, prompt: null });
+    await chat.send('解释一下');
 
-    await chat.send('你好');
-
-    const recommendationBody = mocks.stream.mock.calls[1]?.[0].body;
-    expect(recommendationBody.messages[0].content).toContain(
-      '推荐 3 个用户可能继续追问的问题',
-    );
-    expect(chat.recommendedQuestions.value).toEqual(['默认追问']);
+    expect(chat.messages.value.at(-1)?.content).toBe('主回答');
+    expect(chat.messages.value.at(-1)?.reasoning).toBe('先分析再回答');
   });
 
-  it('未配置追问推荐时保持原单轮链路', async () => {
-    mockTurns(['不应请求']);
+  it('没有推荐帧时保持空推荐且主回答正常', async () => {
+    mockServerStream();
     const chat = useAiChat(deps);
 
     await chat.send('你好');
@@ -363,27 +345,6 @@ describe('useAiChat', () => {
       '你好',
       '主回答',
     ]);
-  });
-
-  it('推荐请求失败时不影响主回答也不静默启用推荐', async () => {
-    mockTurns(['不应展示']);
-    const chat = useAiChat(deps);
-    chat.setQuestionRecommend({ enabled: true, prompt: null });
-    const original = mocks.stream.getMockImplementation();
-    mocks.stream.mockImplementation(
-      async (options: unknown, ...args: unknown[]) => {
-        if (mocks.stream.mock.calls.length === 2) {
-          throw new Error('推荐服务不可用');
-        }
-        return original?.(options, ...args);
-      },
-    );
-
-    await expect(chat.send('你好')).resolves.toBe(true);
-
-    expect(chat.error.value).toBe('');
-    expect(chat.messages.value.at(-1)?.content).toBe('主回答');
-    expect(chat.recommendedQuestions.value).toEqual([]);
   });
 
   it('库内问答以单库作用域发送且不与智能体同时出现', async () => {

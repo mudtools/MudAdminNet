@@ -62,7 +62,9 @@ public sealed partial class MafAiChatClient(
     IQueryCondenser? queryCondenser = null,
     IQueryExpander? queryExpander = null,
     IOptionsMonitor<AiRagOptions>? ragOptions = null,
-    IKnowledgeScopeResolver? knowledgeScopeResolver = null) : IAiChatClient, IAiChatStreamClient
+    IKnowledgeScopeResolver? knowledgeScopeResolver = null,
+    IAiAgentMemoryRetriever? memoryRetriever = null,
+    IAiQuestionRecommender? questionRecommender = null) : IAiChatClient, IAiChatStreamClient
 {
     /// <summary>单条消息最大字符数（入参上限，防止超长内容直接打爆上游上下文）</summary>
     private const int MaxMessageChars = 8000;
@@ -81,6 +83,7 @@ public sealed partial class MafAiChatClient(
         string? degradedFrom = null;
         var tokens = new TokenUsage(0, 0);
         var success = false;
+        string? reasoningRaw = null;
         // "是否真的触达了模型"：配置错误/配额拒绝不写用量行（否则拒一次记一行，配额会被自己越锁越死）
         var attempted = false;
         var reserved = new List<string>();
@@ -108,6 +111,7 @@ public sealed partial class MafAiChatClient(
                     cancellationToken: ct);
                 tokens = MessageUsage(response.Messages);
                 rawAnswer = PickAnswer(response);
+                reasoningRaw = PickReasoning(response.Messages);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -129,14 +133,21 @@ public sealed partial class MafAiChatClient(
                     cancellationToken: ct);
                 tokens = MessageUsage(response.Messages);
                 rawAnswer = PickAnswer(response);
+                reasoningRaw = PickReasoning(response.Messages);
             }
 
             // 掩码或落库失败不触发模型降级，且不能把未完成服务计为配额消耗
             var answer = await contentMasker.MaskAsync(rawAnswer, ct);
-            await AppendTurnAsync(conversation, answer, tokens, degradedFrom, startedAt);
+            var reasoningContent = string.IsNullOrWhiteSpace(reasoningRaw)
+                ? null
+                : await contentMasker.MaskAsync(reasoningRaw, ct);
+            await AppendTurnAsync(conversation, answer, tokens, degradedFrom, startedAt,
+                PersistableReasoning(reasoningContent));
+            var recommendations = await RecommendQuestionsAsync(conversation, answer, ct);
             success = true;
             return new AiChatReply(conversation.SessionId, answer, conversation.Model.ModelName,
-                conversation.Model.ModelKey, degradedFrom, conversation.Citations);
+                conversation.Model.ModelKey, degradedFrom, conversation.Citations, reasoningContent,
+                recommendations.Count > 0 ? recommendations : null);
         }
         finally
         {
@@ -165,6 +176,7 @@ public sealed partial class MafAiChatClient(
         var quotaSettled = false;
         var reserved = new List<string>();
         var answer = new StringBuilder();
+        var reasoning = new StringBuilder();
 
         try
         {
@@ -172,6 +184,7 @@ public sealed partial class MafAiChatClient(
             await ReserveQuotaAsync(conversation.Model, reserved, ct);
             // 流式回复按滑窗增量掩码（跨帧词不漏掩码）；掩码后的文本同时用于下发与落库
             var mask = await contentMasker.StartAsync(ct);
+            var reasoningMask = await contentMasker.StartAsync(ct);
 
             // 上下文重置提示（模型变更/超过活跃窗口）：一次性 phase 帧，前端展示后继续正常流式
             if (conversation.ContextReset)
@@ -233,6 +246,19 @@ public sealed partial class MafAiChatClient(
                     var update = enumerator.Current;
                     tokens = tokens.Add(update.Contents);
 
+                    // 思考内容走独立帧（reasoningDelta），绝不混入正文 delta
+                    var reasoningDelta = ExtractReasoning(update.Contents);
+                    if (reasoningDelta.Length > 0)
+                    {
+                        var visibleReasoning = reasoningMask.Push(reasoningDelta);
+                        if (visibleReasoning.Length > 0)
+                        {
+                            reasoning.Append(visibleReasoning);
+                            yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
+                                "reasoning", null, visibleReasoning);
+                        }
+                    }
+
                     if (!string.IsNullOrEmpty(update.Text))
                     {
                         // 增量过滑窗，可能返回空串（仍在词边界窗口内）
@@ -254,7 +280,24 @@ public sealed partial class MafAiChatClient(
                 yield return CreateStreamChunk(conversation, tail, false, degradedFrom);
             }
 
+            // 冲刷思考通道的残余文本（无残余返回空串）
+            var reasoningTail = reasoningMask.Flush();
+            if (reasoningTail.Length > 0)
+            {
+                reasoning.Append(reasoningTail);
+                yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
+                    "reasoning", null, reasoningTail);
+            }
+
             completed = true;
+            // 推荐问题在主回答之后、done 之前下发；不写用量、不占配额，失败静默
+            var recommendations = await RecommendQuestionsAsync(conversation, answer.ToString(), ct);
+            if (recommendations.Count > 0)
+            {
+                yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
+                    "recommendations", null, null, recommendations);
+            }
+
             yield return CreateStreamChunk(conversation, string.Empty, true, degradedFrom);
         }
         finally
@@ -274,7 +317,8 @@ public sealed partial class MafAiChatClient(
             if (conversation is not null)
             {
                 // 客户端 abort（ct 已取消）时同样保存：用 None，且仅在有可见输出时写入
-                await AppendTurnAsync(conversation, answer.ToString(), tokens, degradedFrom, startedAt);
+                await AppendTurnAsync(conversation, answer.ToString(), tokens, degradedFrom, startedAt,
+                    PersistableReasoning(reasoning.ToString()));
                 if (serviceAttempted && !usageRecorded)
                 {
                     await RecordUsageAsync(conversation, completed, stream: true, startedAt, tokens, degradedFrom);
@@ -290,11 +334,12 @@ public sealed partial class MafAiChatClient(
     }
 
     private static AiChatStreamChunk CreateStreamChunk(MafConversation conversation, string delta, bool done,
-        string? degradedFrom, string? phase = null, string? phaseText = null)
+        string? degradedFrom, string? phase = null, string? phaseText = null, string? reasoningDelta = null,
+        IReadOnlyList<string>? recommendations = null)
         => new(conversation.SessionId, delta, done, conversation.Model.ModelKey, degradedFrom, phase, phaseText,
             conversation.Citations.Count > 0 ? conversation.Citations : null,
             conversation.PublishedAgent.AgentId, conversation.PublishedAgent.AgentVersionId,
-            conversation.Scope.Kind, conversation.Scope.ScopeId);
+            conversation.Scope.Kind, conversation.Scope.ScopeId, reasoningDelta, recommendations);
 
     /// <summary>
     /// 打开一次流式迭代并预先取到第一个增量：把"首字节前失败"抽成可判断的结果，
@@ -367,6 +412,7 @@ public sealed partial class MafAiChatClient(
         AiPublishedAgent PublishedAgent,
         AiChatScope Scope,
         IReadOnlyList<AiChatHistoryMessage> KnowledgeContext,
+        IReadOnlyList<AiChatHistoryMessage> MemoryContext,
         IReadOnlyList<AiChatCitation> Citations,
         string? NoHitReply);
 
@@ -484,6 +530,7 @@ public sealed partial class MafAiChatClient(
             : request.SessionId.Trim();
 
         IReadOnlyList<AiChatHistoryMessage> knowledgeContext;
+        IReadOnlyList<AiChatHistoryMessage> memoryContext;
         IReadOnlyList<AiChatCitation> citations;
         string? noHitReply;
         if (previous is null)
@@ -491,12 +538,17 @@ public sealed partial class MafAiChatClient(
             // 改写所需的最近历史必须只读且不产生副作用（不写回、不重置上下文代际），
             // 因此走 GetTurnsAsync 而非 FindContextAsync；开关关闭时连这次查询都不发。
             var recentHistory = await LoadRecentTurnsForCondenseAsync(scope, userContent, sessionId, ct);
-            (knowledgeContext, citations, noHitReply) =
-                await RetrieveKnowledgeAsync(scope, publishedAgent, userContent, recentHistory, model, ct);
+            // 记忆召回与知识检索并行且各自独立超时：记忆慢不能拖住首帧
+            var knowledgeTask = RetrieveKnowledgeAsync(scope, publishedAgent, userContent, recentHistory, model, ct);
+            var memoryTask = RecallMemoryAsync(publishedAgent, userContent, ct);
+            await Task.WhenAll(knowledgeTask, memoryTask);
+            (knowledgeContext, citations, noHitReply) = await knowledgeTask;
+            memoryContext = await memoryTask;
         }
         else
         {
             knowledgeContext = previous.KnowledgeContext;
+            memoryContext = previous.MemoryContext;
             citations = previous.Citations;
             noHitReply = previous.NoHitReply;
         }
@@ -559,9 +611,65 @@ public sealed partial class MafAiChatClient(
         // Agent 每轮无状态：会话对象只承载本轮工具调用状态，上下文完全由服务端历史 + 本轮输入拼装
         var session = await agent.CreateSessionAsync(ct);
         return new MafConversation(sessionId, model, agent, session,
-            BuildTurnMessages(history, knowledgeContext, userContent, resolvedAttachments, summary),
+            BuildTurnMessages(history, knowledgeContext, memoryContext, userContent, resolvedAttachments, summary),
             userContent, AiAttachmentJson.Serialize(attachments), context is { ContextReset: true },
-            publishedAgent, scope, knowledgeContext, citations, noHitReply);
+            publishedAgent, scope, knowledgeContext, memoryContext, citations, noHitReply);
+    }
+
+    /// <summary>
+    /// 记忆召回（旁路增强）：部署/智能体开关任一关闭即跳过；失败/超时按无记忆继续。
+    /// 召回内容进模型前过敏感词掩码，以单条 system 消息注入，不作为历史轮次落库。
+    /// </summary>
+    private async Task<IReadOnlyList<AiChatHistoryMessage>> RecallMemoryAsync(AiPublishedAgent agent,
+        string userContent, CancellationToken ct)
+    {
+        if (memoryRetriever is null || !options.CurrentValue.Memory.Enabled)
+        {
+            return [];
+        }
+        // 智能体级开关：basic.memory 缺失视为开启（部署级开关仍是总闸）
+        if (agent.Config.Basic?.Memory is { Enabled: false })
+        {
+            return [];
+        }
+        var userId = currentUser.UserId ?? 0;
+        if (userId <= 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            var settings = options.CurrentValue.Memory;
+            var recalls = await memoryRetriever.RecallAsync(new AiMemoryRecallRequest(
+                userId,
+                agent.AgentId > 0 ? agent.AgentId : null,
+                userContent,
+                Math.Max(1, settings.MaxRecall),
+                settings.MinScore), ct);
+            if (recalls.Count == 0)
+            {
+                return [];
+            }
+
+            var lines = new List<string>(recalls.Count);
+            foreach (var recall in recalls)
+            {
+                lines.Add($"- [{recall.MemoryType}] {await contentMasker.MaskAsync(recall.Content, ct)}");
+            }
+
+            return [new AiChatHistoryMessage("system",
+                $"【用户长期记忆（仅供参考，与当前问题无关时忽略）】\n{string.Join('\n', lines)}")];
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogMemoryRecallFailed(_logger, ex, agent.AgentId);
+            return [];
+        }
     }
 
     /// <summary>
@@ -607,7 +715,9 @@ public sealed partial class MafAiChatClient(
         {
             Temperature = snapshot.Parameters.Temperature ?? model.Temperature,
             TopP = snapshot.Parameters.TopP ?? model.TopP,
-            MaxOutputTokens = snapshot.Parameters.MaxOutputTokens ?? model.MaxOutputTokens
+            MaxOutputTokens = snapshot.Parameters.MaxOutputTokens ?? model.MaxOutputTokens,
+            ReasoningEffort = snapshot.Parameters.ReasoningEffort ?? model.ReasoningEffort,
+            ReasoningOutput = snapshot.Parameters.ReasoningOutput ?? model.ReasoningOutput
         };
 
     /// <summary>
@@ -955,7 +1065,7 @@ public sealed partial class MafAiChatClient(
     /// 写失败只告警——用户已经看到回复，不能因为落库失败把成功请求变成错误。
     /// </summary>
     private async Task AppendTurnAsync(MafConversation conversation, string assistantContent, TokenUsage tokens,
-        string? degradedFrom, long startedAt)
+        string? degradedFrom, long startedAt, string? reasoningContent = null)
     {
         if (string.IsNullOrWhiteSpace(assistantContent))
         {
@@ -986,7 +1096,8 @@ public sealed partial class MafAiChatClient(
                 conversation.PublishedAgent.AgentVersionId,
                 AiCitationJson.Serialize(conversation.Citations),
                 conversation.Scope.Kind,
-                conversation.Scope.ScopeId);
+                conversation.Scope.ScopeId,
+                reasoningContent);
             await mediator.Send(new AppendAiChatTurnCommand(write), CancellationToken.None);
         }
         catch (Exception ex)
@@ -999,6 +1110,81 @@ public sealed partial class MafAiChatClient(
     private static string PickAnswer(AgentResponse response)
         => response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text
            ?? response.Text;
+
+    /// <summary>提取思考内容（只识别框架原生 <see cref="TextReasoningContent"/>，不解析自定义协议）</summary>
+    private static string ExtractReasoning(IEnumerable<AIContent> contents)
+    {
+        var builder = new StringBuilder();
+        foreach (var content in contents)
+        {
+            if (content is TextReasoningContent { Text.Length: > 0 } reasoning)
+            {
+                builder.Append(reasoning.Text);
+            }
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>非流式响应中的思考内容（多段拼接）</summary>
+    private static string? PickReasoning(IEnumerable<ChatMessage> messages)
+    {
+        var builder = new StringBuilder();
+        foreach (var message in messages)
+        {
+            builder.Append(ExtractReasoning(message.Contents));
+        }
+        return builder.Length == 0 ? null : builder.ToString();
+    }
+
+    /// <summary>思考内容是否落库：默认不落库；开启时按上限截断（只截落库副本，不影响下发）</summary>
+    private string? PersistableReasoning(string? reasoning)
+    {
+        var settings = options.CurrentValue.Reasoning;
+        if (!settings.Persist || string.IsNullOrWhiteSpace(reasoning))
+        {
+            return null;
+        }
+        return reasoning.Length <= settings.MaxPersistChars
+            ? reasoning
+            : reasoning[..settings.MaxPersistChars];
+    }
+
+    /// <summary>
+    /// 推荐问题（FR-4）：部署开关 + 智能体开关取 AND；主回答成功后才生成；
+    /// 失败/超时静默为空，不写用量、不占配额。
+    /// </summary>
+    private async Task<IReadOnlyList<string>> RecommendQuestionsAsync(MafConversation conversation, string answer,
+        CancellationToken ct)
+    {
+        if (questionRecommender is null
+            || !options.CurrentValue.Recommendation.Enabled
+            || conversation.NoHitReply is not null
+            || string.IsNullOrWhiteSpace(answer))
+        {
+            return [];
+        }
+
+        var recommend = conversation.PublishedAgent.Config.Basic?.QuestionRecommend;
+        if (recommend is { Enabled: false })
+        {
+            return [];
+        }
+
+        try
+        {
+            return await questionRecommender.RecommendAsync(new AiQuestionRecommendRequest(conversation.Model,
+                conversation.UserContent, answer, recommend?.Prompt), ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogRecommendationFailed(_logger, ex);
+            return [];
+        }
+    }
 
     /// <summary>汇总响应用量（上游未回传 UsageContent 时为 0，不影响主流程）</summary>
     private static TokenUsage MessageUsage(IEnumerable<ChatMessage> messages)
@@ -1029,8 +1215,50 @@ public sealed partial class MafAiChatClient(
                 Temperature = model.Temperature is null ? null : (float)model.Temperature.Value,
                 TopP = model.TopP is null ? null : (float)model.TopP.Value,
                 MaxOutputTokens = model.MaxOutputTokens,
+                Reasoning = BuildReasoningOptions(model)
             }
         }, loggerFactory);
+    }
+
+    /// <summary>
+    /// 推理档位 → M.E.AI 原生 <see cref="ReasoningOptions"/>：
+    /// 部署开关关闭、模型未配置或显式 none 时返回 null（不启用思考，和普通模型完全一致）；
+    /// Full 输出在部署未放行时降级为 Summary，避免暴露完整思考链。
+    /// </summary>
+    private ReasoningOptions? BuildReasoningOptions(AiModelDescriptor model)
+    {
+        var settings = options.CurrentValue.Reasoning;
+        if (!settings.Enabled || (model.ReasoningEffort is null && model.ReasoningOutput is null))
+        {
+            return null;
+        }
+
+        var effort = model.ReasoningEffort switch
+        {
+            "low" => ReasoningEffort.Low,
+            "medium" => ReasoningEffort.Medium,
+            "high" => ReasoningEffort.High,
+            "extra_high" => ReasoningEffort.ExtraHigh,
+            "none" => ReasoningEffort.None,
+            _ => (ReasoningEffort?)null
+        };
+        var output = model.ReasoningOutput switch
+        {
+            "none" => ReasoningOutput.None,
+            "summary" => ReasoningOutput.Summary,
+            "full" => settings.AllowFullOutput ? ReasoningOutput.Full : ReasoningOutput.Summary,
+            _ => (ReasoningOutput?)null
+        };
+        if (output is null && model.ReasoningEffort is not null)
+        {
+            output = ReasoningOutput.Summary;
+        }
+        if (effort is null && model.ReasoningOutput is null)
+        {
+            return null;
+        }
+
+        return new ReasoningOptions { Effort = effort, Output = output };
     }
 
     /// <summary>
@@ -1038,11 +1266,12 @@ public sealed partial class MafAiChatClient(
     /// 知识上下文由服务端注入，客户端不能伪造；有附件时追加文本与图片内容块。
     /// </summary>
     private static List<ChatMessage> BuildTurnMessages(IReadOnlyList<AiChatHistoryMessage> history,
-        IReadOnlyList<AiChatHistoryMessage> knowledgeContext, string userContent,
-        AiResolvedAttachment[] attachments, string? summary)
+        IReadOnlyList<AiChatHistoryMessage> knowledgeContext, IReadOnlyList<AiChatHistoryMessage> memoryContext,
+        string userContent, AiResolvedAttachment[] attachments, string? summary)
     {
-        var messages = new List<ChatMessage>(history.Count + knowledgeContext.Count + 2);
+        var messages = new List<ChatMessage>(history.Count + knowledgeContext.Count + memoryContext.Count + 2);
         messages.AddRange(knowledgeContext.Select(item => new ChatMessage(ToRole(item.Role), item.Content)));
+        messages.AddRange(memoryContext.Select(item => new ChatMessage(ToRole(item.Role), item.Content)));
         if (!string.IsNullOrWhiteSpace(summary))
         {
             messages.Add(new ChatMessage(ChatRole.User,
@@ -1162,5 +1391,11 @@ public sealed partial class MafAiChatClient(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "写入 AI 会话轮次失败（sessionId={SessionId}, modelKey={ModelKey}）：本轮不落库")]
         public static partial void LogSessionAppendFailed(ILogger logger, Exception exception, string? sessionId, string? modelKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "记忆召回失败（agentId={AgentId}），本轮按无记忆继续")]
+        public static partial void LogMemoryRecallFailed(ILogger logger, Exception exception, long agentId);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "推荐问题生成失败，本轮不下发")]
+        public static partial void LogRecommendationFailed(ILogger logger, Exception exception);
     }
 }

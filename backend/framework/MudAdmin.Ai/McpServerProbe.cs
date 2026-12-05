@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -7,23 +8,23 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;
 
 public sealed partial class McpServerProbe(
     IHttpClientFactory httpClientFactory,
     ILoggerFactory loggerFactory,
-    ILogger<McpServerProbe> logger) : IMcpServerProbe
+    ILogger<McpServerProbe> logger,
+    IOptionsMonitor<AiOptions>? options = null) : IMcpServerProbe
 {
     public async ValueTask<SysAiMcpServerProbeVo> ProbeAsync(SysAiMcpServerProbeBo body,
         CancellationToken ct = default)
     {
-        Uri endpoint;
-        IReadOnlyDictionary<string, string> headers;
+        IClientTransport transport;
         try
         {
-            endpoint = new Uri(SysAiMcpServer.NormalizeEndpoint(body.Endpoint), UriKind.Absolute);
-            headers = SysAiMcpServer.ParseHeaders(SysAiMcpServer.NormalizeHeaders(body.Headers));
+            transport = CreateTransport(body);
         }
         catch (DomainException ex)
         {
@@ -37,18 +38,6 @@ public sealed partial class McpServerProbe(
         McpClient? client = null;
         try
         {
-            var httpClient = httpClientFactory.CreateClient(McpClientToolSource.HttpClientName);
-            var transport = new HttpClientTransport(
-                new HttpClientTransportOptions
-                {
-                    Name = "mcp-probe",
-                    Endpoint = endpoint,
-                    AdditionalHeaders = headers
-                        .ToDictionary(header => header.Key, header => header.Value, StringComparer.OrdinalIgnoreCase),
-                },
-                httpClient,
-                loggerFactory,
-                ownsHttpClient: false);
             client = await McpClient.CreateAsync(transport, new McpClientOptions
             {
                 ClientInfo = new Implementation { Name = "mudadmin-net", Version = "1.0.0" }
@@ -92,6 +81,57 @@ public sealed partial class McpServerProbe(
                 }
             }
         }
+    }
+
+    /// <summary>探针与运行时同口径：stdio 走命令白名单且不继承宿主环境变量，HTTP 用 SDK 传输模式。</summary>
+    private IClientTransport CreateTransport(SysAiMcpServerProbeBo body)
+    {
+        var transportType = SysAiMcpServer.NormalizeTransport(body.TransportType);
+        if (transportType == SysAiMcpServer.TransportStdio)
+        {
+            var command = SysAiMcpServer.NormalizeCommand(transportType, body.Command);
+            var stdio = options?.CurrentValue.Mcp.Stdio;
+            if (stdio is null || !stdio.Enabled)
+            {
+                throw new DomainException("MCP stdio 传输未启用");
+            }
+            if (!stdio.AllowedCommands.Any(allowed =>
+                    string.Equals(allowed, command, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new DomainException($"MCP 启动命令不在白名单内：{command}");
+            }
+
+            return new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Name = "mcp-probe",
+                Command = command!,
+                Arguments = body.Arguments?.ToList(),
+                EnvironmentVariables = body.Environment?.ToDictionary(pair => pair.Key, pair => pair.Value,
+                    StringComparer.Ordinal),
+                InheritEnvironmentVariables = false
+            }, loggerFactory);
+        }
+
+        var endpoint = new Uri(SysAiMcpServer.NormalizeEndpoint(body.Endpoint), UriKind.Absolute);
+        var headers = SysAiMcpServer.ParseHeaders(SysAiMcpServer.NormalizeHeaders(body.Headers));
+        var httpClient = httpClientFactory.CreateClient(McpClientToolSource.HttpClientName);
+        return new HttpClientTransport(
+            new HttpClientTransportOptions
+            {
+                Name = "mcp-probe",
+                Endpoint = endpoint,
+                TransportMode = transportType switch
+                {
+                    SysAiMcpServer.TransportStreamableHttp => HttpTransportMode.StreamableHttp,
+                    SysAiMcpServer.TransportSse => HttpTransportMode.Sse,
+                    _ => HttpTransportMode.AutoDetect
+                },
+                AdditionalHeaders = headers
+                    .ToDictionary(header => header.Key, header => header.Value, StringComparer.OrdinalIgnoreCase),
+            },
+            httpClient,
+            loggerFactory,
+            ownsHttpClient: false);
     }
 
     private static partial class Log

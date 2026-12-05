@@ -43,6 +43,8 @@ type FormData = {
   maxMessages: number;
   maxOutputTokens: null | number;
   mcpServerIds: string[];
+  /** 智能体级长期记忆开关（与部署级开关取 AND） */
+  memoryEnabled: boolean;
   modelKey: string;
   name: string;
   noHitReply: string;
@@ -52,6 +54,10 @@ type FormData = {
   promptVersion: null | number;
   questionRecommendEnabled: boolean;
   questionRecommendPrompt: string;
+  /** 推理档位；空 = 不配置（沿用模型默认） */
+  reasoningEffort: string;
+  /** 思考输出粒度；空 = 不配置 */
+  reasoningOutput: string;
   recallEnabled: boolean;
   /** 重排模型标识；空 = 不启用重排，直接使用融合顺序 */
   rerankModelKey: string;
@@ -97,8 +103,11 @@ function getDefaultValues(): FormData {
     temperature: null,
     topP: null,
     maxOutputTokens: null,
+    reasoningEffort: '',
+    reasoningOutput: '',
     knowledgeIds: [],
     mcpServerIds: [],
+    memoryEnabled: true,
     recallEnabled: true,
     strictNoHit: false,
     rerankModelKey: '',
@@ -144,6 +153,8 @@ const FIELD_TAB: Record<string, TabKey> = {
   temperature: 'runtime',
   topP: 'runtime',
   maxOutputTokens: 'runtime',
+  reasoningEffort: 'runtime',
+  reasoningOutput: 'runtime',
   knowledgeIds: 'knowledge',
   recallEnabled: 'knowledge',
   strictNoHit: 'knowledge',
@@ -161,6 +172,7 @@ const FIELD_TAB: Record<string, TabKey> = {
   commands: 'interaction',
   questionRecommendEnabled: 'interaction',
   questionRecommendPrompt: 'interaction',
+  memoryEnabled: 'interaction',
 };
 
 function focusFirstError(error: unknown) {
@@ -349,6 +361,21 @@ const rerankOptions = computed(() => {
 const topPMin = computed(
   () => (schemaProperty('parameters', 'topP')?.exclusiveMinimum ?? 0) + 0.01,
 );
+
+/** 推理档位与思考输出：空值表示不配置（沿用模型默认）。 */
+const reasoningEffortOptions = [
+  { label: '关闭思考（none）', value: 'none' },
+  { label: '低（low）', value: 'low' },
+  { label: '中（medium）', value: 'medium' },
+  { label: '高（high）', value: 'high' },
+  { label: '极高（extra_high）', value: 'extra_high' },
+];
+
+const reasoningOutputOptions = [
+  { label: '不输出（none）', value: 'none' },
+  { label: '摘要（summary）', value: 'summary' },
+  { label: '完整（full）', value: 'full' },
+];
 
 const title = computed(() => {
   if (!isUpdate.value) {
@@ -579,6 +606,8 @@ function applyConfig(
     temperature: config.parameters?.temperature ?? null,
     topP: config.parameters?.topP ?? null,
     maxOutputTokens: config.parameters?.maxOutputTokens ?? null,
+    reasoningEffort: config.parameters?.reasoningEffort ?? '',
+    reasoningOutput: config.parameters?.reasoningOutput ?? '',
     knowledgeIds: knowledgeIds ?? config.knowledge?.ids ?? [],
     mcpServerIds: mcpServerIds ?? config.skills?.mcpServerIds ?? [],
     recallEnabled: config.knowledge?.recallEnabled ?? defaults.recallEnabled,
@@ -597,6 +626,7 @@ function applyConfig(
     commands: config.basic?.commands ?? [],
     questionRecommendEnabled: config.basic?.questionRecommend?.enabled ?? true,
     questionRecommendPrompt: config.basic?.questionRecommend?.prompt ?? '',
+    memoryEnabled: config.basic?.memory?.enabled ?? true,
   };
 }
 
@@ -619,6 +649,8 @@ function buildConfig(): AiAgentDraftConfig {
       temperature: data.temperature,
       topP: data.topP,
       maxOutputTokens: data.maxOutputTokens,
+      reasoningEffort: data.reasoningEffort || null,
+      reasoningOutput: data.reasoningOutput || null,
     },
     knowledge: {
       recallEnabled: data.recallEnabled,
@@ -645,6 +677,9 @@ function buildConfig(): AiAgentDraftConfig {
       questionRecommend: {
         enabled: data.questionRecommendEnabled,
         prompt: data.questionRecommendPrompt.trim() || null,
+      },
+      memory: {
+        enabled: data.memoryEnabled,
       },
     },
   };
@@ -1001,6 +1036,36 @@ async function handleConfirm() {
               </FormItem>
             </Col>
           </Row>
+          <Row :gutter="16">
+            <Col :span="12">
+              <FormItem
+                label="推理档位"
+                name="reasoningEffort"
+                extra="仅在部署开启思考且模型支持推理时生效；不配置则沿用模型默认"
+              >
+                <FormSelect
+                  v-model:value="formData.reasoningEffort"
+                  :options="reasoningEffortOptions"
+                  allow-clear
+                  placeholder="不配置（沿用模型默认）"
+                />
+              </FormItem>
+            </Col>
+            <Col :span="12">
+              <FormItem
+                label="思考输出"
+                name="reasoningOutput"
+                extra="summary 只展示摘要，full 为完整思考链（需部署放行）"
+              >
+                <FormSelect
+                  v-model:value="formData.reasoningOutput"
+                  :options="reasoningOutputOptions"
+                  allow-clear
+                  placeholder="不配置（沿用模型默认）"
+                />
+              </FormItem>
+            </Col>
+          </Row>
         </TabPane>
 
         <TabPane key="knowledge" tab="知识召回" force-render>
@@ -1265,6 +1330,13 @@ async function handleConfirm() {
               :rows="2"
               allow-clear
             />
+          </FormItem>
+          <FormItem
+            label="长期记忆"
+            name="memoryEnabled"
+            extra="与部署级 AI 记忆开关取 AND；关闭后该智能体不召回、不写入长期记忆"
+          >
+            <Switch v-model:checked="formData.memoryEnabled" />
           </FormItem>
         </TabPane>
       </Tabs>

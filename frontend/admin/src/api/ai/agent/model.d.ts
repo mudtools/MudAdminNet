@@ -17,6 +17,10 @@ export interface AiAgentModelParameters {
   maxOutputTokens?: null | number;
   temperature?: null | number;
   topP?: null | number;
+  /** 推理档位：none/low/medium/high/extra_high；null = 沿用模型默认 */
+  reasoningEffort?: null | string;
+  /** 思考输出粒度：none/summary/full；null = 沿用模型默认 */
+  reasoningOutput?: null | string;
 }
 
 /** 知识召回配置；ids 仅用于草稿入参与已有引用保留，发布快照以关系表为准 */

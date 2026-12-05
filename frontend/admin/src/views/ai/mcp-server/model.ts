@@ -15,6 +15,10 @@ export interface AiMcpServerFormValues {
   id?: string;
   name: string;
   endpoint: string;
+  /** auto / streamable_http / sse / stdio */
+  transportType: string;
+  command: string;
+  arguments: string[];
   description: string;
   status: AiMcpServerStatus;
   version?: null | number;
@@ -22,6 +26,10 @@ export interface AiMcpServerFormValues {
   existingHeaderNames: string[];
   headerRows: AiMcpHeaderRow[];
   clearHeaders: boolean;
+  /** 仅用于展示已有环境变量名称，不承载任何明文。 */
+  existingEnvironmentNames: string[];
+  environmentRows: AiMcpHeaderRow[];
+  clearEnvironment: boolean;
 }
 
 export const MCP_STATUS_OPTIONS: { label: string; value: AiMcpServerStatus }[] =
@@ -31,6 +39,14 @@ export const MCP_STATUS_OPTIONS: { label: string; value: AiMcpServerStatus }[] =
   ];
 
 export const MAX_MCP_HEADERS = 30;
+
+/** 传输类型（与后端 SysAiMcpServer.Transport* 一致）。 */
+export const MCP_TRANSPORT_OPTIONS = [
+  { label: '自动（HTTP 探测）', value: 'auto' },
+  { label: 'Streamable HTTP', value: 'streamable_http' },
+  { label: 'SSE', value: 'sse' },
+  { label: 'stdio（本地进程）', value: 'stdio' },
+];
 
 const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 // HTTP 请求头允许 Tab，但不允许其余控制字符与换行。
@@ -45,11 +61,17 @@ export function createAiMcpServerFormValues(): AiMcpServerFormValues {
   return {
     name: '',
     endpoint: '',
+    transportType: 'auto',
+    command: '',
+    arguments: [],
     description: '',
     status: '0',
     existingHeaderNames: [],
     headerRows: [],
     clearHeaders: false,
+    existingEnvironmentNames: [],
+    environmentRows: [],
+    clearEnvironment: false,
   };
 }
 
@@ -61,11 +83,15 @@ export function toAiMcpServerFormValues(
     id: String(record.id),
     name: record.name,
     endpoint: record.endpoint,
+    transportType: record.transportType ?? 'auto',
+    command: record.command ?? '',
+    arguments: [...(record.arguments ?? [])],
     description: record.description ?? '',
     status: record.status,
     version: record.version,
-    // 读模型没有请求头明文，编辑时必须从空输入行开始。
+    // 读模型没有请求头/环境变量明文，编辑时必须从空输入行开始。
     existingHeaderNames: [...record.headerNames],
+    existingEnvironmentNames: [...(record.environmentNames ?? [])],
   };
 }
 
@@ -147,12 +173,81 @@ function resolveFormHeaders(values: AiMcpServerFormValues) {
     : normalizeAiMcpHeaderRows(values.headerRows);
 }
 
+const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** 环境变量归一：空行忽略；名称必须是合法环境变量名。 */
+function normalizeEnvironmentRows(
+  rows: readonly AiMcpHeaderRow[],
+): null | Record<string, string> {
+  const entries: [string, string][] = [];
+  for (const row of rows) {
+    const name = row.key.trim();
+    const value = row.value;
+    if (!name && !value) {
+      continue;
+    }
+    if (!name) {
+      throw new Error('环境变量名称不能为空');
+    }
+    if (!ENV_NAME_PATTERN.test(name)) {
+      throw new Error('环境变量名称仅允许字母、数字与下划线，且不能以数字开头');
+    }
+    if (entries.some(([existing]) => existing === name)) {
+      throw new Error('环境变量名称不能重复');
+    }
+    if (value.length > 1000) {
+      throw new Error(`环境变量 ${name} 的值不能超过 1000 个字符`);
+    }
+    entries.push([name, value]);
+  }
+  if (entries.length > MAX_MCP_HEADERS) {
+    throw new Error(`环境变量不能超过 ${MAX_MCP_HEADERS} 项`);
+  }
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
+}
+
+/** stdio 字段校验：命令必填，参数条数与长度受限。 */
+function validateStdio(values: AiMcpServerFormValues) {
+  if (values.transportType !== 'stdio') {
+    return;
+  }
+  const command = values.command.trim();
+  if (!command) {
+    throw new Error('stdio 传输必须填写启动命令');
+  }
+  if (command.length > 500) {
+    throw new Error('启动命令不能超过 500 个字符');
+  }
+  if (values.arguments.length > 50) {
+    throw new Error('启动参数不能超过 50 项');
+  }
+  if (values.arguments.some((argument) => argument.length > 1000)) {
+    throw new Error('单条启动参数不能超过 1000 个字符');
+  }
+}
+
+function resolveFormEnvironment(values: AiMcpServerFormValues) {
+  const hasNewEnvironment = hasHeaderValue(values.environmentRows);
+  if (values.clearEnvironment && hasNewEnvironment) {
+    throw new Error('清空环境变量与填写新环境变量不能同时进行');
+  }
+  return values.clearEnvironment
+    ? {}
+    : normalizeEnvironmentRows(values.environmentRows);
+}
+
 export function buildAiMcpServerPayload(
   values: AiMcpServerFormValues,
 ): AiMcpServerPayload {
+  validateStdio(values);
+  const isStdio = values.transportType === 'stdio';
   const payload: AiMcpServerPayload = {
     name: values.name.trim(),
-    endpoint: values.endpoint.trim(),
+    endpoint: isStdio ? '' : values.endpoint.trim(),
+    transportType: values.transportType,
+    command: isStdio ? values.command.trim() : null,
+    arguments: isStdio ? [...values.arguments] : [],
+    environment: isStdio ? resolveFormEnvironment(values) : null,
     description: values.description.trim() || null,
     status: values.status,
     headers: resolveFormHeaders(values),
@@ -170,8 +265,14 @@ export function buildAiMcpServerPayload(
 export function buildAiMcpProbePayload(
   values: AiMcpServerFormValues,
 ): AiMcpServerProbePayload {
+  validateStdio(values);
+  const isStdio = values.transportType === 'stdio';
   return {
-    endpoint: values.endpoint.trim(),
+    endpoint: isStdio ? '' : values.endpoint.trim(),
+    transportType: values.transportType,
+    command: isStdio ? values.command.trim() : null,
+    arguments: isStdio ? [...values.arguments] : [],
+    environment: isStdio ? resolveFormEnvironment(values) : null,
     headers: resolveFormHeaders(values),
   };
 }

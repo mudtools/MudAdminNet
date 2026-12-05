@@ -182,7 +182,9 @@ public sealed record AiChatReply(
     string Model,
     string? ModelKey = null,
     string? DegradedFrom = null,
-    IReadOnlyList<AiChatCitation>? Citations = null);
+    IReadOnlyList<AiChatCitation>? Citations = null,
+    string? ReasoningContent = null,
+    IReadOnlyList<string>? RecommendedQuestions = null);
 
 /// <summary>可选模型（对话页下拉；只暴露展示所需字段，不含端点与密钥）</summary>
 public sealed record AiModelOption(
@@ -224,7 +226,11 @@ public sealed record AiRuntimeInfo(
     bool AttachmentRequireConsent = false,
     bool AttachmentConsented = false,
     IReadOnlyList<AiAgentOption>? Agents = null,
-    long? DefaultAgentId = null);
+    long? DefaultAgentId = null,
+    bool MemoryEnabled = false,
+    bool ReasoningEnabled = false,
+    bool RecommendationEnabled = false,
+    bool RemoteFileEnabled = false);
 
 /// <summary>保存用户默认模型（POST /ai/preference；模型必须存在且启用）</summary>
 public sealed record AiPreferenceRequest(string? ModelKey);
@@ -336,7 +342,9 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("agentId")] long? AgentId = null,
     [property: JsonPropertyName("agentVersionId")] long? AgentVersionId = null,
     [property: JsonPropertyName("scopeKind")] string? ScopeKind = null,
-    [property: JsonPropertyName("scopeId")] long? ScopeId = null);
+    [property: JsonPropertyName("scopeId")] long? ScopeId = null,
+    [property: JsonPropertyName("reasoningDelta")] string? ReasoningDelta = null,
+    [property: JsonPropertyName("recommendations")] IReadOnlyList<string>? Recommendations = null);
 
 /// <summary>
 /// 流式聊天端口（docs/需求说明-01-系统基础设施.md：SSE/AI 流式响应用 IAsyncEnumerable）：

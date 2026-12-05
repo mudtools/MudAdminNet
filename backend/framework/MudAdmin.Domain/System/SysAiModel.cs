@@ -119,6 +119,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>Embedding 输出维度（可空；Embedding 模型必须为正整数）</summary>
     public int? Dimension { get; set; }
 
+    /// <summary>推理档位（可空；none/low/medium/high/extra_high，仅 Chat 可配置）</summary>
+    public string? ReasoningEffort { get; set; }
+
+    /// <summary>思考输出粒度（可空；none/summary/full，仅 Chat 可配置）</summary>
+    public string? ReasoningOutput { get; set; }
+
     /// <summary>状态（0 启用 1 停用）</summary>
     public string Status { get; set; } = SystemConstants.Normal;
 
@@ -157,7 +163,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         string? baseUrl, string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages,
         string? systemPrompt, string? supportsTools, string? status, string? isDefault, string? remark,
         string? fallbackModelKey = null, int? dailyQuota = null, string? supportsVision = null,
-        double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null)
+        double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null,
+        string? reasoningEffort = null, string? reasoningOutput = null)
     {
         ValidateModelKey(modelKey);
         ValidateEndpoint(baseUrl, modelName);
@@ -166,7 +173,10 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         var type = NormalizeModelType(modelType);
         var tools = NormalizeCapabilityFlag(supportsTools, type == ChatModelType ? SystemConstants.Yes : SystemConstants.No);
         var vision = NormalizeCapabilityFlag(supportsVision, SystemConstants.No);
-        ValidateConfiguration(type, tools, vision, temperature, topP, maxOutputTokens, dimension);
+        var effort = NormalizeReasoningEffort(reasoningEffort);
+        var output = NormalizeReasoningOutput(reasoningOutput);
+        ValidateConfiguration(type, tools, vision, temperature, topP, maxOutputTokens, dimension,
+            effort, output);
 
         return new SysAiModel
         {
@@ -186,6 +196,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             TopP = topP,
             MaxOutputTokens = maxOutputTokens,
             Dimension = dimension,
+            ReasoningEffort = effort,
+            ReasoningOutput = output,
             Status = NormalizeStatus(status),
             IsDefault = NormalizeFlag(isDefault, SystemConstants.No),
             FallbackModelKey = NormalizeFallback(key, fallbackModelKey),
@@ -204,7 +216,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
         string? supportsTools, string? remark, string? fallbackModelKey = null, int? dailyQuota = null,
         string? supportsVision = null, string? modelType = null, double? temperature = null, double? topP = null,
-        int? maxOutputTokens = null, int? dimension = null)
+        int? maxOutputTokens = null, int? dimension = null, string? reasoningEffort = null,
+        string? reasoningOutput = null)
     {
         var nextBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? BaseUrl : baseUrl.Trim();
         var nextModelName = string.IsNullOrWhiteSpace(modelName) ? ModelName : modelName.Trim();
@@ -221,8 +234,15 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         var nextTopP = topP ?? (nextType == ChatModelType ? TopP : null);
         var nextMaxOutputTokens = maxOutputTokens ?? (nextType == ChatModelType ? MaxOutputTokens : null);
         var nextDimension = dimension ?? (nextType == EmbeddingModelType ? Dimension : null);
+        // 推理档位与采样参数同口径：null = 不变；切换类型时清理非 Chat 配置
+        var nextEffort = reasoningEffort is null
+            ? (nextType == ChatModelType ? ReasoningEffort : null)
+            : NormalizeReasoningEffort(reasoningEffort);
+        var nextOutput = reasoningOutput is null
+            ? (nextType == ChatModelType ? ReasoningOutput : null)
+            : NormalizeReasoningOutput(reasoningOutput);
         ValidateConfiguration(nextType, nextTools, nextVision, nextTemperature, nextTopP,
-            nextMaxOutputTokens, nextDimension);
+            nextMaxOutputTokens, nextDimension, nextEffort, nextOutput);
 
         BaseUrl = nextBaseUrl;
         ModelName = nextModelName;
@@ -233,6 +253,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         TopP = nextTopP;
         MaxOutputTokens = nextMaxOutputTokens;
         Dimension = nextDimension;
+        ReasoningEffort = nextEffort;
+        ReasoningOutput = nextOutput;
 
         if (displayName is not null)
         {
@@ -361,7 +383,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         };
 
     private static void ValidateConfiguration(string modelType, string supportsTools, string supportsVision,
-        double? temperature, double? topP, int? maxOutputTokens, int? dimension)
+        double? temperature, double? topP, int? maxOutputTokens, int? dimension, string? reasoningEffort,
+        string? reasoningOutput)
     {
         if (temperature.HasValue && (!double.IsFinite(temperature.Value) || temperature.Value is < 0 or > 2))
         {
@@ -396,6 +419,40 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         {
             throw new DomainException("仅 Embedding 模型可配置输出维度");
         }
+        if (modelType != ChatModelType
+            && (reasoningEffort is not null || reasoningOutput is not null))
+        {
+            throw new DomainException("仅 Chat 模型可配置推理档位与思考输出");
+        }
+    }
+
+    private static readonly string[] ReasoningEfforts = ["none", "low", "medium", "high", "extra_high"];
+    private static readonly string[] ReasoningOutputs = ["none", "summary", "full"];
+
+    /// <summary>推理档位归一：空 → null；非法取值拒绝。</summary>
+    public static string? NormalizeReasoningEffort(string? value)
+    {
+        var trimmed = TrimToNull(value)?.ToLowerInvariant();
+        if (trimmed is null)
+        {
+            return null;
+        }
+        return ReasoningEfforts.Contains(trimmed, StringComparer.Ordinal)
+            ? trimmed
+            : throw new DomainException("推理档位仅支持 none、low、medium、high、extra_high");
+    }
+
+    /// <summary>思考输出粒度归一：空 → null；非法取值拒绝。</summary>
+    public static string? NormalizeReasoningOutput(string? value)
+    {
+        var trimmed = TrimToNull(value)?.ToLowerInvariant();
+        if (trimmed is null)
+        {
+            return null;
+        }
+        return ReasoningOutputs.Contains(trimmed, StringComparer.Ordinal)
+            ? trimmed
+            : throw new DomainException("思考输出仅支持 none、summary、full");
     }
 
     /// <summary>模型标识合法性（用于 Redis 键/日志，避免分隔符注入）</summary>

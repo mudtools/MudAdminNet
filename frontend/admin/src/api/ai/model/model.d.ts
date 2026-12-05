@@ -27,6 +27,10 @@ export interface AiModel {
   maxOutputTokens?: null | number;
   /** Embedding 输出维度，Embedding 类型必填 */
   dimension?: null | number;
+  /** Chat 推理档位：none/low/medium/high/extra_high；空 = 不启用 */
+  reasoningEffort?: null | string;
+  /** Chat 思考输出：none/summary/full；空 = 不启用 */
+  reasoningOutput?: null | string;
   /** Y/N */
   supportsTools?: string;
   /** Y/N：是否支持图片输入（视觉模型；对话附件据此放行图片） */

@@ -1,0 +1,166 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Ai.Recommendation;
+
+/// <summary>
+/// 推荐问题生成（docs/PRD/AI能力完善方案.md FR-4）：
+/// 主回答结束后用轻量提示词并行生成 3 条追问，独立超时（默认 2s），
+/// 失败/超时静默返回空集合；<b>不写 sys_ai_usage、不占配额、不进入对话历史</b>。
+/// </summary>
+public sealed partial class AiQuestionRecommender(
+    IAiChatClientProvider clientProvider,
+    IOptionsMonitor<AiOptions> options,
+    ILogger<AiQuestionRecommender> logger) : IAiQuestionRecommender
+{
+    private const int MaxAnswerChars = 1_500;
+    private const int MaxPromptChars = 2_000;
+
+    public async Task<IReadOnlyList<string>> RecommendAsync(AiQuestionRecommendRequest request,
+        CancellationToken ct = default)
+    {
+        var settings = options.CurrentValue.Recommendation;
+        if (!settings.Enabled || string.IsNullOrWhiteSpace(request.Answer))
+        {
+            return [];
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(200, settings.TimeoutMs)));
+        try
+        {
+            var client = clientProvider.GetClient(request.Model);
+            var chatOptions = new ChatOptions
+            {
+                Temperature = 0.3f,
+                MaxOutputTokens = Math.Max(120, settings.MaxQuestions * 48)
+            };
+            var messages = new List<ChatMessage>
+            {
+                new(ChatRole.System, BuildInstructions(request.Prompt, settings.MaxQuestions,
+                    settings.MaxQuestionChars)),
+                new(ChatRole.User, BuildUserPrompt(request.UserQuestion, request.Answer))
+            };
+
+            var response = await client.GetResponseAsync(messages, chatOptions, timeout.Token);
+            return Parse(response.Text, settings);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            Log.LogTimeout(logger, settings.TimeoutMs);
+            return [];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogFailed(logger, ex);
+            return [];
+        }
+    }
+
+    private static string BuildInstructions(string? customPrompt, int maxQuestions, int maxChars)
+    {
+        if (!string.IsNullOrWhiteSpace(customPrompt))
+        {
+            var trimmed = customPrompt.Trim();
+            return trimmed.Length <= MaxPromptChars ? trimmed : trimmed[..MaxPromptChars];
+        }
+
+        return $"""
+                你是对话追问助手。根据「用户问题」和「助手回答」，生成 {maxQuestions} 条用户接下来可能追问的简短问题。
+                要求：每条不超过 {maxChars} 个字符；必须与当前话题直接相关；不要编号、不要解释、不要重复。
+                只输出 JSON 字符串数组，例如：["问题一","问题二","问题三"]
+                """;
+    }
+
+    private static string BuildUserPrompt(string question, string answer)
+    {
+        var trimmedAnswer = answer.Trim();
+        if (trimmedAnswer.Length > MaxAnswerChars)
+        {
+            trimmedAnswer = trimmedAnswer[..MaxAnswerChars];
+        }
+
+        return $"用户问题：{question.Trim()}\n\n助手回答：{trimmedAnswer}";
+    }
+
+    /// <summary>解析 JSON 数组；容忍 Markdown 代码块与行内编号，去空、去重、限长。</summary>
+    private static IReadOnlyList<string> Parse(string? text, AiRecommendationOptions settings)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        var candidates = new List<string>();
+        var start = text.IndexOf('[');
+        var end = text.LastIndexOf(']');
+        if (start >= 0 && end > start)
+        {
+            try
+            {
+                var array = JsonSerializer.Deserialize<string[]>(text[start..(end + 1)]);
+                if (array is not null)
+                {
+                    candidates.AddRange(array);
+                }
+            }
+            catch (JsonException)
+            {
+                // 落到按行解析
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            candidates.AddRange(Regex.Split(text, @"[\r\n]+"));
+        }
+
+        var result = new List<string>(settings.MaxQuestions);
+        foreach (var candidate in candidates)
+        {
+            var value = Normalize(candidate);
+            if (value.Length == 0 || value.Length > settings.MaxQuestionChars)
+            {
+                continue;
+            }
+            if (!result.Contains(value, StringComparer.Ordinal))
+            {
+                result.Add(value);
+            }
+            if (result.Count >= settings.MaxQuestions)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    private static string Normalize(string? candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return string.Empty;
+        }
+
+        var value = candidate.Trim().Trim('"', '\'', '“', '”', '‘', '’', '-', '*', ' ');
+        value = Regex.Replace(value, @"^\d+[\.、:：\)]\s*", string.Empty);
+        return value.Trim();
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Debug, Message = "推荐问题生成超时（{TimeoutMs}ms），本轮不下发")]
+        public static partial void LogTimeout(ILogger logger, int timeoutMs);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "推荐问题生成失败，本轮不下发")]
+        public static partial void LogFailed(ILogger logger, Exception exception);
+    }
+}

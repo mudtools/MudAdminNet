@@ -153,6 +153,18 @@
     "AiMcpServerController.Remove": [
       "ai:mcp:remove"
     ],
+    "AiMemoryController.Create": [
+      "ai:memory:edit"
+    ],
+    "AiMemoryController.Delete": [
+      "ai:memory:edit"
+    ],
+    "AiMemoryController.List": [
+      "ai:memory:query"
+    ],
+    "AiMemoryController.Update": [
+      "ai:memory:edit"
+    ],
     "AiModelController.Add": [
       "ai:model:add"
     ],
@@ -191,6 +203,9 @@
     ],
     "AiPromptController.Remove": [
       "ai:prompt:remove"
+    ],
+    "AiSessionController.ContextUsage": [
+      "ai:chat:use"
     ],
     "AiSessionController.Delete": [
       "ai:chat:use"
@@ -1607,6 +1622,8 @@
     "ai:mcp:probe",
     "ai:mcp:query",
     "ai:mcp:remove",
+    "ai:memory:edit",
+    "ai:memory:query",
     "ai:model:add",
     "ai:model:edit",
     "ai:model:list",

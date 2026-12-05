@@ -61,3 +61,20 @@ public sealed class GetAiSessionTurnsQueryHandler(
         return result with { Turns = turns };
     }
 }
+
+/// <summary>上下文用量：标识不合法按业务错误拒绝；不存在/越权返回 null。</summary>
+public sealed class GetAiContextUsageQueryHandler(IAiContextUsageProvider usageProvider)
+    : IQueryHandler<GetAiContextUsageQuery, AiContextUsage?>
+{
+    public async ValueTask<AiContextUsage?> Handle(GetAiContextUsageQuery query,
+        CancellationToken cancellationToken)
+    {
+        var sessionId = query.SessionId?.Trim();
+        if (!AiSessionKeys.IsValid(sessionId))
+        {
+            throw new DomainException("会话标识不合法");
+        }
+
+        return await usageProvider.GetAsync(sessionId!, cancellationToken);
+    }
+}

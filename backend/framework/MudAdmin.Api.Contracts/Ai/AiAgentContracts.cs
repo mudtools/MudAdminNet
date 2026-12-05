@@ -18,7 +18,9 @@ public sealed record AiAgentPromptSnapshot(string PromptKey, int Version, string
 public sealed record AiAgentModelParameters(
     double? Temperature = null,
     double? TopP = null,
-    int? MaxOutputTokens = null);
+    int? MaxOutputTokens = null,
+    string? ReasoningEffort = null,
+    string? ReasoningOutput = null);
 
 /// <summary>发布体检项级别；Blocking 阻止发布，Warning 需前端二次确认后可继续。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -67,13 +69,18 @@ public sealed record AiAgentOrchestrationConfig(int MaxMessages = 20, int MaxCon
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentQuestionRecommend(bool Enabled = true, string? Prompt = null);
 
+/// <summary>智能体级长期记忆开关（与部署级 Ai:Memory:Enabled 取 AND；缺失视为开启）。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AiAgentMemoryConfig(bool Enabled = true);
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentBasicConfig(
     string? OpenScript = null,
     IReadOnlyList<string>? OpenQuestions = null,
     IReadOnlyList<string>? Commands = null,
     AiAgentQuestionRecommend? QuestionRecommend = null,
-    string? BackgroundImg = null);
+    string? BackgroundImg = null,
+    AiAgentMemoryConfig? Memory = null);
 
 /// 最小智能体草稿配置。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

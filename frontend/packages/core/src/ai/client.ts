@@ -1,4 +1,5 @@
 import type {
+  AiContextUsage,
   AiPageResult,
   AiRuntimeInfo,
   AiSessionSummaryItem,
@@ -48,6 +49,8 @@ export enum AiApiPath {
 
 export interface AiApi {
   config(): Promise<AiRuntimeInfo>;
+  /** 上下文用量；会话不存在/越权返回 null。 */
+  contextUsage(sessionId: string): Promise<AiContextUsage | null>;
   deleteSession(sessionId: string): Promise<boolean>;
   grantConsent(): Promise<void>;
   listSessions(
@@ -114,6 +117,10 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
       await http.get<AiSessionTurnsResult>(
         `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/turns`,
         { params: { beforeSeq, limit } },
+      ),
+    contextUsage: async (sessionId) =>
+      await http.get<AiContextUsage | null>(
+        `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/context-usage`,
       ),
     rollbackTurn: async (sessionId) =>
       await http.post<boolean>(

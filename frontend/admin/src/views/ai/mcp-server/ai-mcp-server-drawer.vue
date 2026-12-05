@@ -29,6 +29,7 @@ import {
   Form,
   FormItem,
   RadioGroup,
+  Select,
   Tag,
 } from 'antdv-next';
 
@@ -38,6 +39,7 @@ import {
   createAiMcpServerFormValues,
   MAX_MCP_HEADERS,
   MCP_STATUS_OPTIONS,
+  MCP_TRANSPORT_OPTIONS,
   normalizeAiMcpHeaderRows,
   toAiMcpServerFormValues,
   validateAiMcpEndpoint,
@@ -57,9 +59,17 @@ const formInstance = ref<FormInstance>();
 const title = computed(() =>
   isUpdate.value ? '编辑 MCP 服务' : '新增 MCP 服务',
 );
+const isStdio = computed(() => formData.value.transportType === 'stdio');
 const headerEditorDisabled = computed(() => formData.value.clearHeaders);
+const environmentEditorDisabled = computed(
+  () => formData.value.clearEnvironment,
+);
 const testDisabled = computed(
-  () => testing.value || !formData.value.endpoint.trim(),
+  () =>
+    testing.value ||
+    (isStdio.value
+      ? !formData.value.command.trim()
+      : !formData.value.endpoint.trim()),
 );
 const probeResultText = computed(() =>
   probeResult.value ? formatMcpProbeResult(probeResult.value) : '',
@@ -81,9 +91,14 @@ const formRules = ref<AntdFormRules<FormData>>({
     },
   ],
   endpoint: [
-    { required: true, message: '请输入 MCP 服务端点' },
     {
       validator: async (_rule, value: string) => {
+        if (formData.value.transportType === 'stdio') {
+          return;
+        }
+        if (!value || !value.trim()) {
+          throw new Error('请输入 MCP 服务端点');
+        }
         const error = validateAiMcpEndpoint(value ?? '');
         if (error) {
           throw new Error(error);
@@ -123,12 +138,20 @@ watch(
   () =>
     JSON.stringify({
       endpoint: formData.value.endpoint,
+      transportType: formData.value.transportType,
+      command: formData.value.command,
+      arguments: formData.value.arguments,
       headerRows: formData.value.headerRows,
       clearHeaders: formData.value.clearHeaders,
+      environmentRows: formData.value.environmentRows,
+      clearEnvironment: formData.value.clearEnvironment,
     }),
   () => {
     if (formData.value.clearHeaders) {
       formData.value.headerRows = [];
+    }
+    if (formData.value.clearEnvironment) {
+      formData.value.environmentRows = [];
     }
     probeResult.value = undefined;
   },
@@ -146,13 +169,27 @@ function removeHeaderRow(index: number) {
   formData.value.headerRows.splice(index, 1);
 }
 
+function addEnvironmentRow() {
+  if (formData.value.environmentRows.length >= MAX_MCP_HEADERS) {
+    window.message.warning(`环境变量最多填写 ${MAX_MCP_HEADERS} 项`);
+    return;
+  }
+  formData.value.environmentRows.push({ key: '', value: '' });
+}
+
+function removeEnvironmentRow(index: number) {
+  formData.value.environmentRows.splice(index, 1);
+}
+
 async function handleTest() {
   testing.value = true;
   try {
-    const endpointError = validateAiMcpEndpoint(formData.value.endpoint);
-    if (endpointError) {
-      window.message.error(endpointError);
-      return;
+    if (!isStdio.value) {
+      const endpointError = validateAiMcpEndpoint(formData.value.endpoint);
+      if (endpointError) {
+        window.message.error(endpointError);
+        return;
+      }
     }
     const result = await aiMcpServerProbe(
       buildAiMcpProbePayload(formData.value),
@@ -238,7 +275,40 @@ function handleClosed() {
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         名称用于唯一标识服务；小写字母或数字开头，可包含小写字母、数字、连字符和下划线。
       </div>
-      <FormItem label="服务端点" name="endpoint" :rules="formRules.endpoint">
+      <FormItem label="传输类型" name="transportType">
+        <Select
+          v-model:value="formData.transportType"
+          :options="MCP_TRANSPORT_OPTIONS"
+        />
+      </FormItem>
+      <template v-if="isStdio">
+        <FormItem label="启动命令" name="command" required>
+          <FormInput
+            v-model:value="formData.command"
+            allow-clear
+            :maxlength="500"
+            placeholder="如 npx"
+          />
+        </FormItem>
+        <FormItem
+          label="启动参数"
+          name="arguments"
+          extra="最多 50 项；仅 stdio 传输生效"
+        >
+          <Select
+            v-model:value="formData.arguments"
+            mode="tags"
+            :options="[]"
+            placeholder="输入后回车添加，如 -y @modelcontextprotocol/server-filesystem"
+          />
+        </FormItem>
+      </template>
+      <FormItem
+        v-else
+        label="服务端点"
+        name="endpoint"
+        :rules="formRules.endpoint"
+      >
         <FormInput
           v-model:value="formData.endpoint"
           allow-clear
@@ -349,6 +419,76 @@ function handleClosed() {
           </template>
         </div>
       </FormItem>
+
+      <template v-if="isStdio">
+        <Divider>环境变量</Divider>
+        <Alert
+          v-if="isUpdate && formData.existingEnvironmentNames.length > 0"
+          class="mb-4"
+          message="已有环境变量仅展示名称，明文无法回显"
+          type="info"
+        >
+          <template #description>
+            未填写新环境变量并保存时保持原值；填写后会整体替换。
+          </template>
+        </Alert>
+        <div class="flex flex-col gap-2">
+          <div
+            v-if="
+              isUpdate &&
+              !formData.clearEnvironment &&
+              formData.existingEnvironmentNames.length > 0
+            "
+            class="flex flex-wrap items-center gap-1"
+          >
+            <span class="text-muted-foreground mr-1 text-xs">当前名称：</span>
+            <Tag v-for="name in formData.existingEnvironmentNames" :key="name">
+              {{ name }}
+            </Tag>
+          </div>
+          <Checkbox
+            v-if="isUpdate && formData.existingEnvironmentNames.length > 0"
+            v-model:checked="formData.clearEnvironment"
+          >
+            清空已有环境变量（保存后生效）
+          </Checkbox>
+          <template v-else>
+            <div
+              v-for="(row, index) in formData.environmentRows"
+              :key="index"
+              class="flex items-center gap-2"
+            >
+              <FormInput
+                v-model:value="row.key"
+                :disabled="environmentEditorDisabled"
+                :maxlength="200"
+                placeholder="变量名，如 API_KEY"
+              />
+              <FormInputPassword
+                v-model:value="row.value"
+                autocomplete="new-password"
+                :disabled="environmentEditorDisabled"
+                :maxlength="1000"
+                placeholder="变量值"
+              />
+              <a-button danger type="text" @click="removeEnvironmentRow(index)">
+                删除
+              </a-button>
+            </div>
+            <div>
+              <a-button
+                :disabled="
+                  environmentEditorDisabled ||
+                  formData.environmentRows.length >= MAX_MCP_HEADERS
+                "
+                @click="addEnvironmentRow"
+              >
+                新增环境变量
+              </a-button>
+            </div>
+          </template>
+        </div>
+      </template>
 
       <Alert
         v-if="probeResult"

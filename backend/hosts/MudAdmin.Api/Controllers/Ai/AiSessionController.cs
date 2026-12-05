@@ -48,6 +48,16 @@ public sealed class AiSessionController(IMediator mediator) : ControllerBase
     public async Task<R<bool>> Delete([FromRoute] string sessionId, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteAiSessionCommand(sessionId), ct));
 
+    /// <summary>
+    /// 上下文用量（GET /ai/session/{sessionId}/context-usage）：
+    /// 返回已用/预算/百分比、是否已压缩；会话不存在或越权返回 null。
+    /// </summary>
+    [OperLog("AI 对话", BusinessType.Query, Action = "查询上下文用量", Target = "AI 会话",
+        TargetRouteKey = "sessionId", IsSaveResponseData = false)]
+    [HttpGet("{sessionId}/context-usage")]
+    public async Task<R<AiContextUsage?>> ContextUsage([FromRoute] string sessionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiContextUsageQuery(sessionId), ct));
+
     /// <summary>回滚最后一轮（POST /ai/session/{sessionId}/rollback；供"重新生成/编辑重发"使用）</summary>
     [OperLog("AI 对话", BusinessType.Delete, Action = "回滚会话轮次", Target = "AI 会话",
         TargetRouteKey = "sessionId")]

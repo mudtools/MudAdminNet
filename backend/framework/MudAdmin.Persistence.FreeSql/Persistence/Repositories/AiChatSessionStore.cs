@@ -159,7 +159,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
             InputTokens = write.InputTokens,
             OutputTokens = write.OutputTokens,
             DurationMs = write.DurationMs,
-            CitationsJson = write.CitationsJson
+            CitationsJson = write.CitationsJson,
+            ReasoningContent = write.ReasoningContent
         };
         await fsql.Insert(new[] { userTurn, assistantTurn }).ExecuteAffrowsAsync(ct);
 
@@ -309,6 +310,47 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
             })
             .ToList();
         return new AiSessionTurnsResult(sessionId, turns, hasMore, session.AgentId, session.AgentVersionId);
+    }
+
+    public async Task<AiChatSessionBrief?> GetBriefAsync(long userId, string sessionId,
+        CancellationToken ct = default)
+    {
+        var session = await fsql.Select<SysAiChatSession>()
+            .Where(a => a.UserId == userId && a.SessionId == sessionId)
+            .FirstAsync(ct);
+        return session is null
+            ? null
+            : new AiChatSessionBrief(session.SessionId, session.ModelKey, session.AgentId,
+                session.AgentVersionId,
+                string.IsNullOrEmpty(session.ScopeKind) ? AiChatScopeKinds.Agent : session.ScopeKind,
+                session.ScopeId, session.TurnCount, session.Summary, session.LastMessageAt);
+    }
+
+    public async Task<AiChatUsageSnapshot?> GetUsageSnapshotAsync(long userId, string sessionId, int maxTurns,
+        int maxChars, CancellationToken ct = default)
+    {
+        var session = await fsql.Select<SysAiChatSession>()
+            .Where(a => a.UserId == userId && a.SessionId == sessionId)
+            .FirstAsync(ct);
+        if (session is null)
+        {
+            return null;
+        }
+
+        var rows = await LoadRecentTurnsAsync(session.Id, session.ContextGeneration, Math.Max(1, maxTurns), ct);
+        var (kept, _, throughSeq) = SplitByChars(rows, maxChars);
+        // 保留区是连续时间后缀：throughSeq 之前（含未加载的更早轮次）全部视为被裁剪
+        var retainedRows = throughSeq > 0
+            ? rows.Where(row => row.Seq > throughSeq).ToList()
+            : rows;
+
+        var citations = retainedRows
+            .Where(row => string.Equals(row.Role, SysAiChatTurn.RoleAssistant, StringComparison.Ordinal))
+            .SelectMany(row => AiCitationJson.Deserialize(row.CitationsJson))
+            .ToList();
+        var totalMessages = Math.Max(0, session.TurnCount * 2);
+        var droppedMessages = Math.Max(0, totalMessages - kept.Count);
+        return new AiChatUsageSnapshot(kept, citations, droppedMessages > 0, droppedMessages);
     }
 
     /// <summary>取最近 <paramref name="maxTurns"/> 轮（消息级），按时间正序返回</summary>

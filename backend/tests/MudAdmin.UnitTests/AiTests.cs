@@ -497,6 +497,39 @@ public class AiTests
             return Task.FromResult(new AiSessionTurnsResult(sessionId, turns, session.Messages.Count > take,
                 session.AgentId, session.AgentVersionId));
         }
+
+        public Task<AiChatSessionBrief?> GetBriefAsync(long userId, string sessionId,
+            CancellationToken ct = default)
+        {
+            if (!Sessions.TryGetValue((userId, sessionId), out var session))
+            {
+                return Task.FromResult<AiChatSessionBrief?>(null);
+            }
+
+            return Task.FromResult<AiChatSessionBrief?>(new AiChatSessionBrief(session.SessionId, session.ModelKey,
+                session.AgentId, session.AgentVersionId, session.ScopeKind, session.ScopeId, session.TurnCount,
+                CachedSummary, session.LastMessageAt));
+        }
+
+        public Task<AiChatUsageSnapshot?> GetUsageSnapshotAsync(long userId, string sessionId, int maxTurns,
+            int maxChars, CancellationToken ct = default)
+        {
+            if (!Sessions.TryGetValue((userId, sessionId), out var session))
+            {
+                return Task.FromResult<AiChatUsageSnapshot?>(null);
+            }
+
+            var take = Math.Max(1, maxTurns) * 2;
+            var messages = session.Messages.Count <= take
+                ? session.Messages.ToList()
+                : session.Messages.Skip(session.Messages.Count - take).ToList();
+            var citations = session.Citations
+                .SelectMany(citation => citation ?? [])
+                .ToList();
+            var dropped = Math.Max(0, session.Messages.Count - messages.Count);
+            return Task.FromResult<AiChatUsageSnapshot?>(
+                new AiChatUsageSnapshot(messages, citations, dropped > 0, dropped));
+        }
     }
 
     /// <summary>外部 MCP 工具桩（单测不连接远端）</summary>

@@ -82,6 +82,21 @@ const formInstance = ref<FormInstance>();
 
 /** 字典选项在 script 内取好，模板里只做绑定（避免模板内多次调用字典工具） */
 const yesNoOptions = getDictOptions(DictEnum.SYS_YES_NO);
+
+/** 推理档位/思考输出（与后端 AiReasoningEfforts/AiReasoningOutputs 稳定码一致）。 */
+const reasoningEffortOptions = [
+  { label: '关闭（none）', value: 'none' },
+  { label: '低（low）', value: 'low' },
+  { label: '中（medium）', value: 'medium' },
+  { label: '高（high）', value: 'high' },
+  { label: '极高（extra_high）', value: 'extra_high' },
+];
+
+const reasoningOutputOptions = [
+  { label: '不输出（none）', value: 'none' },
+  { label: '摘要（summary）', value: 'summary' },
+  { label: '完整（full）', value: 'full' },
+];
 const statusOptions = getDictOptions(DictEnum.SYS_NORMAL_DISABLE);
 
 /** 降级模型候选：其它「已启用」模型（后端也会校验存在且启用，这里只做防呆） */
@@ -663,6 +678,32 @@ async function handleClosed() {
             :min="0"
           />
         </FormItem>
+        <div v-if="isChat" class="grid grid-cols-2 gap-x-4">
+          <FormItem
+            label="推理档位"
+            name="reasoningEffort"
+            extra="部署开启思考后生效"
+          >
+            <Select
+              v-model:value="formData.reasoningEffort"
+              :options="reasoningEffortOptions"
+              allow-clear
+              placeholder="不启用"
+            />
+          </FormItem>
+          <FormItem
+            label="思考输出"
+            name="reasoningOutput"
+            extra="full 需部署放行"
+          >
+            <Select
+              v-model:value="formData.reasoningOutput"
+              :options="reasoningOutputOptions"
+              allow-clear
+              placeholder="不配置"
+            />
+          </FormItem>
+        </div>
       </div>
       <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
         上下文条数 0 表示只使用智能体编排预算；非 0 时与编排预算取较小值

@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.AI;
 
+using MudAdmin.Ai.Memory;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
@@ -30,6 +31,21 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：字典项</summary>
     public const string DictItemsToolName = "get_dict_items";
 
+    /// <summary>工具名：保存记忆</summary>
+    public const string SaveMemoryToolName = "save_memory";
+
+    /// <summary>工具名：检索记忆</summary>
+    public const string SearchMemoryToolName = "search_memory";
+
+    /// <summary>工具名：更正记忆</summary>
+    public const string UpdateMemoryToolName = "update_memory";
+
+    /// <summary>工具名：遗忘记忆</summary>
+    public const string DeleteMemoryToolName = "delete_memory";
+
+    /// <summary>工具名：远程文件解析</summary>
+    public const string ParseRemoteFileToolName = "parse_remote_file";
+
     private static readonly IReadOnlySet<string> EmptyGranted = new HashSet<string>(StringComparer.Ordinal);
 
     private readonly IEnumerable<AIFunction> _builtinFunctions;
@@ -41,7 +57,9 @@ public sealed class AiToolCatalog : IAiToolCatalog
         IEnumerable<AIFunction> builtinFunctions,
         IMcpClientToolSource mcpToolSource,
         IAiBusinessToolService businessToolService,
-        IAiToolGrantProvider grantProvider)
+        IAiToolGrantProvider grantProvider,
+        AiMemoryToolService? memoryToolService = null,
+        IAiRemoteFileParser? remoteFileParser = null)
     {
         _builtinFunctions = builtinFunctions;
         _mcpToolSource = mcpToolSource;
@@ -49,24 +67,62 @@ public sealed class AiToolCatalog : IAiToolCatalog
 
         // 业务工具只登记在目录内部：不进入 API 的 IEnumerable<AIFunction>，
         // 从而不会被 MCP 服务端无条件暴露（MCP 通道没有角色授权语义）。
-        _businessTools =
-        [
-            new AiToolFunction(
+        var businessTools = new List<AiToolFunction>
+        {
+            new(
                 AIFunctionFactory.Create((Func<CancellationToken, Task<string>>)businessToolService
                     .GetDepartmentTreeJsonAsync, DepartmentTreeToolName,
                     "查询系统部门树（部门 id、名称与上下级关系），仅返回当前使用者数据权限范围内的部门，可用于回答组织架构相关问题"),
                 RequiresGrant: true),
-            new AiToolFunction(
+            new(
                 AIFunctionFactory.Create((Func<string?, int, CancellationToken, Task<string>>)businessToolService
                     .SearchUsersJsonAsync, SearchUsersToolName,
                     "按昵称或账号搜索系统用户（最多 20 条），仅返回当前使用者数据权限范围内的用户，返回用户 id、账号与昵称"),
                 RequiresGrant: true),
-            new AiToolFunction(
+            new(
                 AIFunctionFactory.Create((Func<string, CancellationToken, Task<string>>)businessToolService
                     .GetDictItemsJsonAsync, DictItemsToolName,
                     "按字典类型查询系统字典项（如 sys_user_sex），返回键值与标签，用于解释枚举含义"),
                 RequiresGrant: true),
-        ];
+        };
+
+        // 记忆工具只在部署开启时挂载（与智能体级开关取 AND 由对话链路判定）；
+        // 默认不授权普通角色，需在「工具授权」中按角色授予。
+        if (memoryToolService is { Enabled: true })
+        {
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<string, string?, string?, int?, CancellationToken, Task<string>>)
+                    memoryToolService.SaveMemoryJsonAsync, SaveMemoryToolName,
+                    "保存一条长期记忆（用户偏好、稳定事实或任务约束）；同一类型与关键词会自动更新已有记忆"),
+                RequiresGrant: true));
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<string, int?, CancellationToken, Task<string>>)
+                    memoryToolService.SearchMemoryJsonAsync, SearchMemoryToolName,
+                    "检索当前用户已保存的长期记忆，返回与查询相关的内容"),
+                RequiresGrant: true));
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<long, string, string?, int?, CancellationToken, Task<string>>)
+                    memoryToolService.UpdateMemoryJsonAsync, UpdateMemoryToolName,
+                    "按记忆 Id 更正内容、关键词或重要度"),
+                RequiresGrant: true));
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<long, CancellationToken, Task<string>>)
+                    memoryToolService.DeleteMemoryJsonAsync, DeleteMemoryToolName,
+                    "按记忆 Id 遗忘一条长期记忆"),
+                RequiresGrant: true));
+        }
+
+        // 远程文件解析：仅文本类文档；白名单为空等同不启用（由解析器在调用期兜底）
+        if (remoteFileParser is { Enabled: true })
+        {
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<string, string?, CancellationToken, Task<string>>)
+                    remoteFileParser.ParseJsonAsync, ParseRemoteFileToolName,
+                    "下载并解析用户给出的远程文件（PDF/Word/Excel/PPT/HTML/Markdown/文本），返回抽取文本；仅支持 HTTPS 且域名在白名单内，图片/音频请改用附件"),
+                RequiresGrant: true));
+        }
+
+        _businessTools = businessTools;
     }
 
     /// <inheritdoc />

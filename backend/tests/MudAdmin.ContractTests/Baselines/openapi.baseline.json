@@ -66,6 +66,15 @@
         "200"
       ]
     },
+    "DELETE /ai/memory/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/model/{ids}": {
       "parameters": [
         "path:ids"
@@ -799,6 +808,17 @@
         "200"
       ]
     },
+    "GET /ai/memory/list": {
+      "parameters": [
+        "query:memoryType",
+        "query:pageNum",
+        "query:pageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/model/list": {
       "parameters": [
         "query:DisplayName",
@@ -853,6 +873,15 @@
       "parameters": [
         "query:pageNum",
         "query:pageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/session/{sessionId}/context-usage": {
+      "parameters": [
+        "path:sessionId"
       ],
       "requestBodies": [],
       "responses": [
@@ -3542,6 +3571,17 @@
         "200"
       ]
     },
+    "POST /ai/memory": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/model": {
       "parameters": [],
       "requestBodies": [
@@ -5248,6 +5288,19 @@
         "200"
       ]
     },
+    "PUT /ai/memory/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/model": {
       "parameters": [],
       "requestBodies": [
@@ -6027,7 +6080,8 @@
       "openQuestions": "array<string>?",
       "commands": "array<string>?",
       "questionRecommend": "oneOf($ref:AiAgentQuestionRecommend|null)",
-      "backgroundImg": "string?"
+      "backgroundImg": "string?",
+      "memory": "oneOf($ref:AiAgentMemoryConfig|null)"
     },
     "AiAgentDraftConfig": {
       "mode": "string",
@@ -6047,6 +6101,9 @@
       "strictNoHit": "boolean",
       "ids": "array<any>?",
       "rerankModelKey": "string?"
+    },
+    "AiAgentMemoryConfig": {
+      "enabled": "boolean"
     },
     "AiAgentModelParameters": {
       "temperature": "union(number|string)?",
@@ -6130,6 +6187,15 @@
       "modelKey": "string?",
       "agentId": "any",
       "knowledgeBaseId": "any"
+    },
+    "AiContextUsage": {
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "percent": "union(number|string)",
+      "compacted": "boolean",
+      "summaryTokens": "union(integer|string)",
+      "retainedTurns": "union(integer|string)",
+      "retainedMessages": "union(integer|string)"
     },
     "AiKnowledgeBo": {
       "name": "string",
@@ -6310,6 +6376,32 @@
       "createTime": "any",
       "updateTime": "any"
     },
+    "AiMemoryCreateRequest": {
+      "memoryType": "string",
+      "content": "string",
+      "keywords": "string?",
+      "importance": "union(integer|string)?",
+      "expireTime": "any",
+      "agentId": "any"
+    },
+    "AiMemoryItem": {
+      "id": "any",
+      "agentId": "any",
+      "memoryType": "string",
+      "content": "string",
+      "keywords": "string?",
+      "importance": "union(integer|string)",
+      "expireTime": "any",
+      "status": "string",
+      "createTime": "any",
+      "updateTime": "any"
+    },
+    "AiMemoryUpdateRequest": {
+      "content": "string",
+      "keywords": "string?",
+      "importance": "union(integer|string)?",
+      "expireTime": "any"
+    },
     "AiModelOption": {
       "modelKey": "string",
       "displayName": "string",
@@ -6346,7 +6438,11 @@
       "attachmentRequireConsent": "boolean",
       "attachmentConsented": "boolean",
       "agents": "array<$ref:AiAgentOption>?",
-      "defaultAgentId": "any"
+      "defaultAgentId": "any",
+      "memoryEnabled": "boolean",
+      "reasoningEnabled": "boolean",
+      "recommendationEnabled": "boolean",
+      "remoteFileEnabled": "boolean"
     },
     "AiSessionSummaryItem": {
       "sessionId": "string",
@@ -7855,6 +7951,10 @@
       "total": "any",
       "rows": "array<$ref:AiKnowledgeVo>?"
     },
+    "PageResultOfAiMemoryItem": {
+      "total": "any",
+      "rows": "array<$ref:AiMemoryItem>?"
+    },
     "PageResultOfAiSessionSummaryItem": {
       "total": "any",
       "rows": "array<$ref:AiSessionSummaryItem>?"
@@ -8062,6 +8162,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiChatReply|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiContextUsage": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiContextUsage|null)",
       "errorCode": "string?"
     },
     "ROfAiKnowledgeCatalogDetailVo": {
@@ -8728,6 +8834,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiKnowledgeVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiMemoryItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiMemoryItem|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiSessionSummaryItem": {
