@@ -153,7 +153,7 @@ describe('TaskActionPanel', () => {
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.getAttribute('aria-labelledby')).toBe('transfer-title');
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
-    expect(document.getElementById('transfer-title')?.textContent).toBe(
+    expect(document.getElementById('transfer-title')?.textContent?.trim()).toBe(
       '选择转办人',
     );
 

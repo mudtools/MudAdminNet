@@ -8,7 +8,6 @@ withDefaults(defineProps<{ disabled?: boolean }>(), {
 defineEmits<{ refresh: [] }>();
 
 const loading = defineModel<boolean>('loading', { required: true });
-
 </script>
 
 <template>
