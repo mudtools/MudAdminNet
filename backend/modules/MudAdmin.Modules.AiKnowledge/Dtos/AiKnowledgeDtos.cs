@@ -112,13 +112,18 @@ public sealed record AiKnowledgeChunkVo(
 
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions);
 
+/// <summary>业务端可见的已发布智能体摘要；用于知识库页直达「用 AI 提问」。</summary>
+public sealed record AiKnowledgeCatalogAgentVo(long AgentId, string AgentKey, string AgentName);
+
 /// <summary>业务端只读知识库目录项；不暴露模型、所有者与授权明细。</summary>
 public sealed record AiKnowledgeCatalogItemVo(long Id, string Name, string? Description, int DocumentCount,
-    int ReadyDocumentCount, bool CanRead, DateTime? UpdateTime);
+    int ReadyDocumentCount, bool CanRead, DateTime? UpdateTime,
+    IReadOnlyList<AiKnowledgeCatalogAgentVo> Agents);
 
 /// <summary>业务端知识库详情；不返回所有者、模型、引用与授权明细。</summary>
 public sealed record AiKnowledgeCatalogDetailVo(long Id, string Name, string? Description, int DocumentCount,
-    int ReadyDocumentCount, int FailedDocumentCount, int SyncingDocumentCount, bool CanRead, DateTime? UpdateTime);
+    int ReadyDocumentCount, int FailedDocumentCount, int SyncingDocumentCount, bool CanRead, DateTime? UpdateTime,
+    IReadOnlyList<AiKnowledgeCatalogAgentVo> Agents);
 
 /// <summary>业务端知识文档目录项；不返回 OSS、索引租约与错误明细等内部字段。</summary>
 public sealed record AiKnowledgeCatalogDocumentVo(long Id, long KnowledgeId, string FileName, string? ContentType,

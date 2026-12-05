@@ -186,6 +186,13 @@ export interface AiRuntimeInfo {
   attachmentConsented: boolean;
 }
 
+/** 业务端可见的已发布智能体摘要（对齐 `AiKnowledgeCatalogAgentVo`）。 */
+export interface AiKnowledgeCatalogAgent {
+  agentId: AiChatId;
+  agentKey: string;
+  agentName: string;
+}
+
 /** 业务端只读知识库目录项（GET /ai/knowledge/catalog）。 */
 export interface AiKnowledgeCatalogItem {
   id: AiChatId;
@@ -195,6 +202,8 @@ export interface AiKnowledgeCatalogItem {
   readyDocumentCount: number;
   canRead: boolean;
   updateTime?: null | string;
+  /** 已发布且绑定该知识库的智能体；为空表示暂不可直接提问 */
+  agents?: AiKnowledgeCatalogAgent[];
 }
 
 /** 业务端知识库详情（对齐 `AiKnowledgeCatalogDetailVo`，不返回状态与查询能力）。 */
@@ -208,6 +217,8 @@ export interface AiKnowledgeCatalogDetail {
   syncingDocumentCount: number;
   canRead: boolean;
   updateTime?: null | string;
+  /** 已发布且绑定该知识库的智能体；为空表示暂不可直接提问 */
+  agents?: AiKnowledgeCatalogAgent[];
 }
 
 /** 业务端知识文档（GET /ai/knowledge/catalog/{id}/documents）。 */

@@ -2,7 +2,8 @@
 import type { AiDialogPlatform } from '@mud/ai/views';
 import type { AiChatCitation } from '@mud/contracts/ai';
 
-import { useRouter } from 'vue-router';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 
 import { BIZ_API_BASE_URL } from '@/config';
 import { runtime } from '@/runtime';
@@ -17,9 +18,16 @@ import { Page } from '@mud/ui/business';
  * 模型治理入口在业务端不可用，故 openModelConfig 不提供（对应按钮自动隐藏）。
  */
 const accessStore = useAccessStore();
+const route = useRoute();
 const router = useRouter();
 const canDownloadCitation = () =>
   accessStore.accessCodes.includes('ai:knowledge:read');
+
+/** 知识库页「用 AI 提问」带 `agentId` 进入时预选对应智能体 */
+const initialAgentId = computed(() => {
+  const value = route.query.agentId;
+  return Array.isArray(value) ? value[0] : value;
+});
 
 /** 引用回跳知识库：定位到对应知识库与文档，形成「答案 → 原文」闭环 */
 function openCitationSource(citation: AiChatCitation) {
@@ -72,6 +80,6 @@ const platform: AiDialogPlatform = {
     icon="icon-[lucide--bot]"
     title="AI 对话"
   >
-    <AiDialog :platform="platform" />
+    <AiDialog :initial-agent-id="initialAgentId" :platform="platform" />
   </Page>
 </template>

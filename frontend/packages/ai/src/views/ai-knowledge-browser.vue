@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  AiKnowledgeCatalogAgent,
   AiKnowledgeCatalogDetail,
   AiKnowledgeCatalogDocument,
   AiKnowledgeCatalogItem,
@@ -37,8 +38,8 @@ const props = withDefaults(
     focusDocumentId?: null | number | string;
     /** 引用回跳目标知识库：加载后优先选中该项 */
     focusKnowledgeId?: null | number | string;
-    /** 「去 AI 对话」入口；缺省不展示（平台未接入对话时） */
-    openChat?: () => void;
+    /** 「用 AI 提问」入口；缺省不展示（平台未接入对话时） */
+    openChat?: (agentId: number | string) => void;
   }>(),
   { canBrowse: true },
 );
@@ -74,6 +75,24 @@ const activeItem = computed(
 const downloadReady = computed(
   () => Boolean(props.downloadDocument) && detail.value?.canRead !== false,
 );
+
+/** 当前库关联的已发布智能体：详情优先，列表兜底（详情未到位时也能提前给出入口状态） */
+const chatAgents = computed<AiKnowledgeCatalogAgent[]>(
+  () => detail.value?.agents ?? activeItem.value?.agents ?? [],
+);
+const chatAgent = computed(() => chatAgents.value[0] ?? null);
+const chatHint = computed(() =>
+  chatAgent.value
+    ? `直接向「${chatAgent.value.agentName}」提问；对话的知识范围由该智能体绑定的知识库决定`
+    : '尚未接入智能体：请联系管理员将该知识库绑定到已发布智能体后再提问',
+);
+
+/** 直达已绑定该知识库的智能体会话；无智能体时不跳转，避免落到空对话 */
+function startChat() {
+  if (chatAgent.value) {
+    props.openChat?.(chatAgent.value.agentId);
+  }
+}
 
 const columns = computed<TableColumnsType<AiKnowledgeCatalogDocument>>(() => {
   const base: TableColumnsType<AiKnowledgeCatalogDocument> = [
@@ -441,12 +460,14 @@ onMounted(load);
               </h3>
               <div class="ml-auto flex shrink-0 items-center gap-2">
                 <Tag v-if="!downloadReady">仅浏览</Tag>
-                <Tooltip
-                  v-if="openChat"
-                  title="对话的知识范围由智能体绑定的知识库决定，请在对话中选择覆盖该知识库的智能体"
-                >
-                  <Button size="small" type="primary" @click="openChat">
-                    去 AI 对话
+                <Tooltip v-if="openChat" :title="chatHint">
+                  <Button
+                    :disabled="!chatAgent"
+                    size="small"
+                    type="primary"
+                    @click="startChat"
+                  >
+                    用 AI 提问
                   </Button>
                 </Tooltip>
               </div>

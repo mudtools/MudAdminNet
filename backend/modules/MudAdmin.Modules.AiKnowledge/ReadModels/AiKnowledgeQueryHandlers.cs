@@ -242,8 +242,35 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
             : text[..AiKnowledgeChunkVo.ParentContentPreviewLength];
 }
 
+/// <summary>
+/// 目录/详情共用的智能体摘要：只取已发布引用（草稿与归档不进业务端），
+/// 同一智能体多版本去重后按名称稳定排序。
+/// </summary>
+internal static class AiKnowledgeCatalogAgentDirectory
+{
+    internal static async Task<IReadOnlyDictionary<long, IReadOnlyList<AiKnowledgeCatalogAgentVo>>> ResolveAsync(
+        IAiAgentKnowledgeStore knowledgeStore, IReadOnlyCollection<long> knowledgeIds,
+        CancellationToken cancellationToken)
+    {
+        if (knowledgeIds.Count == 0)
+        {
+            return new Dictionary<long, IReadOnlyList<AiKnowledgeCatalogAgentVo>>();
+        }
+        var summaries = await knowledgeStore.GetReferenceSummariesAsync(knowledgeIds, cancellationToken);
+        return summaries.ToDictionary(pair => pair.Key,
+            pair => (IReadOnlyList<AiKnowledgeCatalogAgentVo>)pair.Value.PublishedReferences
+                .GroupBy(reference => reference.AgentId)
+                .Select(group => group.OrderByDescending(reference => reference.VersionNo).First())
+                .OrderBy(reference => reference.AgentName, StringComparer.Ordinal)
+                .Select(reference => new AiKnowledgeCatalogAgentVo(reference.AgentId, reference.AgentKey,
+                    reference.AgentName))
+                .ToArray());
+    }
+}
+
 public sealed class GetAiKnowledgeCatalogQueryHandler(
     IFreeSql fsql,
+    IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgeCatalogQuery, IReadOnlyList<AiKnowledgeCatalogItemVo>>
 {
@@ -268,13 +295,15 @@ public sealed class GetAiKnowledgeCatalogQueryHandler(
         var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => ids.Contains(a.KnowledgeId))
             .ToListAsync(a => new { a.KnowledgeId, a.Status }, cancellationToken);
         var capabilities = await accessGuard.GetCapabilitiesAsync(ids, cancellationToken);
+        var agents = await AiKnowledgeCatalogAgentDirectory.ResolveAsync(knowledgeStore, ids, cancellationToken);
         return rows.Select(row =>
         {
             var own = documents.Where(item => item.KnowledgeId == row.Id).ToArray();
             return new AiKnowledgeCatalogItemVo(row.Id, row.Name, row.Description, own.Length,
                 own.Count(item => item.Status == AiKnowledgeDocumentStatus.Ready),
                 capabilities.TryGetValue(row.Id, out var capability) && capability.CanRead,
-                row.UpdateTime);
+                row.UpdateTime,
+                agents.GetValueOrDefault(row.Id) ?? []);
         }).ToArray();
     }
 }
@@ -282,6 +311,7 @@ public sealed class GetAiKnowledgeCatalogQueryHandler(
 public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
     IFreeSql fsql,
     IAiKnowledgeRepository repository,
+    IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgeCatalogDetailQuery, AiKnowledgeCatalogDetailVo?>
 {
@@ -298,6 +328,8 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
         var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == entity.Id)
             .ToListAsync(a => new { a.Status, a.VectorSyncStatus }, cancellationToken);
         var capabilities = await accessGuard.GetCapabilitiesAsync([entity.Id], cancellationToken);
+        var agents = await AiKnowledgeCatalogAgentDirectory.ResolveAsync(knowledgeStore, [entity.Id],
+            cancellationToken);
         return new AiKnowledgeCatalogDetailVo(entity.Id, entity.Name, entity.Description, documents.Count,
             documents.Count(a => a.Status == AiKnowledgeDocumentStatus.Ready),
             documents.Count(a => a.Status == AiKnowledgeDocumentStatus.Failed
@@ -306,7 +338,8 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
                                  || a.VectorSyncStatus is AiKnowledgeVectorSyncStatus.Pending
                                      or AiKnowledgeVectorSyncStatus.Syncing),
             capabilities.TryGetValue(entity.Id, out var capability) && capability.CanRead,
-            entity.UpdateTime);
+            entity.UpdateTime,
+            agents.GetValueOrDefault(entity.Id) ?? []);
     }
 }
 

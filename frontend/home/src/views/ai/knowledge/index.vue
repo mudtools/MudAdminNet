@@ -16,7 +16,7 @@ import { Page } from '@mud/ui/business';
  *
  * 与 AI 对话的连通：
  * - 支持 `?knowledgeId=&documentId=` 深链（对话引用「查看知识库」回跳），定位到目标库与文档；
- * - 详情头部提供「去 AI 对话」入口；真正的库内问答（scope 固定为当前库）留待 P1 后端能力。
+ * - 目录/详情携带已发布智能体摘要，详情头部「用 AI 提问」直接带 `agentId` 进入对应智能体会话。
  */
 const api = createAiKnowledgeApi(runtime.http);
 const accessStore = useAccessStore();
@@ -38,8 +38,9 @@ function queryValue(value: unknown) {
 const focusKnowledgeId = computed(() => queryValue(route.query.knowledgeId));
 const focusDocumentId = computed(() => queryValue(route.query.documentId));
 
-function openChat() {
-  void router.push('/ai');
+/** 直达已绑定当前知识库的智能体：对话页按 `agentId` 预选，避免用户再次挑选 */
+function openChat(agentId: number | string) {
+  void router.push({ path: '/ai', query: { agentId: String(agentId) } });
 }
 
 async function downloadDocument(doc: AiKnowledgeCatalogDocument) {

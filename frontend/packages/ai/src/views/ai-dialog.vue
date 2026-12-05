@@ -38,9 +38,11 @@ const props = withDefaults(
   defineProps<{
     /** 首屏是否先展示智能体卡片墙（多智能体时默认开启） */
     enableAgentPicker?: boolean;
+    /** 外部深链指定的智能体；命中可用列表时优先选中并跳过卡片墙 */
+    initialAgentId?: null | number | string;
     platform: AiDialogPlatform;
   }>(),
-  { enableAgentPicker: true },
+  { enableAgentPicker: true, initialAgentId: null },
 );
 
 provide<AiViewContext>(AI_VIEW_CONTEXT, {
@@ -216,13 +218,24 @@ async function loadConfig() {
           '',
       );
     }
-    const defaultAgent = config.value?.agents?.find(
-      (item) => String(item.agentId) === String(config.value?.defaultAgentId),
-    );
-    setAgent(defaultAgent?.agentId ?? null);
-    // 引导态：仅多智能体时展示卡片墙；单智能体直接进对话，避免一张卡空转
-    picking.value =
-      props.enableAgentPicker && (config.value?.agents?.length ?? 0) > 1;
+    const initialAgent = props.initialAgentId
+      ? config.value?.agents?.find(
+          (item) => String(item.agentId) === String(props.initialAgentId),
+        )
+      : undefined;
+    if (initialAgent) {
+      // 深链指定智能体：直接进入该智能体会话，不再让用户重复挑选
+      setAgent(initialAgent.agentId);
+      picking.value = false;
+    } else {
+      const defaultAgent = config.value?.agents?.find(
+        (item) => String(item.agentId) === String(config.value?.defaultAgentId),
+      );
+      setAgent(defaultAgent?.agentId ?? null);
+      // 引导态：仅多智能体时展示卡片墙；单智能体直接进对话，避免一张卡空转
+      picking.value =
+        props.enableAgentPicker && (config.value?.agents?.length ?? 0) > 1;
+    }
     if (config.value?.enabled) {
       void refreshSessions();
     }

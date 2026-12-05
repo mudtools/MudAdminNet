@@ -6112,6 +6112,11 @@
       "chunkTargetChars": "union(integer|string)?",
       "chunkOverlapChars": "union(integer|string)?"
     },
+    "AiKnowledgeCatalogAgentVo": {
+      "agentId": "any",
+      "agentKey": "string",
+      "agentName": "string"
+    },
     "AiKnowledgeCatalogDetailVo": {
       "id": "any",
       "name": "string",
@@ -6121,7 +6126,8 @@
       "failedDocumentCount": "union(integer|string)",
       "syncingDocumentCount": "union(integer|string)",
       "canRead": "boolean",
-      "updateTime": "any"
+      "updateTime": "any",
+      "agents": "array<$ref:AiKnowledgeCatalogAgentVo>"
     },
     "AiKnowledgeCatalogDocumentVo": {
       "id": "any",
@@ -6142,7 +6148,8 @@
       "documentCount": "union(integer|string)",
       "readyDocumentCount": "union(integer|string)",
       "canRead": "boolean",
-      "updateTime": "any"
+      "updateTime": "any",
+      "agents": "array<$ref:AiKnowledgeCatalogAgentVo>"
     },
     "AiKnowledgeChunkVo": {
       "id": "any",
