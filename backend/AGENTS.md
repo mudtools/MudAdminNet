@@ -38,10 +38,10 @@ MudAdmin.slnx
 │   └── MudAdmin.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排 Persistence/Caching/Identity/Platform
 ├── modules/MudAdmin.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
 ├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）；引擎是推进编排门面，协作者在 `Application/Engine/`：`WorkflowTaskWriter`（待办/令牌写入与关闭）、`WorkflowNotifier`（状态回写与站内信）、`WorkflowTimeoutPolicy`（超时提醒/转办/兜底/挂起）、`WorkflowTaskMutationService`（改派/转办委派/加减签/认领）、`WorkflowNextTaskPlanner`（任务创建+边界/超时等待行+监听器派发）、`WorkflowInterventionService`（跳转/复活/版本迁移）、`WorkflowAdvancementService`（网关展开/汇聚/穿透抄送/终点判定）、`WorkflowEventWaitService`（事件触发/边界事件/超时派发）、`WorkflowInstanceLifecycleService`（终止/撤销/作废/挂起/变量）、`WorkflowTaskCompletionService`（办理/退回/拿回）、`WorkflowInstanceStarter`（人工/自动发起、触发器、定时消息启动）、`WorkflowSubProcessService`（子实例启动/父流程恢复/级联终止，实现 `IWorkflowSubProcessLauncher`）；引擎本身已退化为纯门面（201 行，全部成员为一行委派）；查询处理器按 Handler 一文件、`FlowEngineRepository` 按实例/待办/事件等待/令牌拆 partial、`WorkflowFormRuleValidator` 按职责拆 6 个 partial 分块（静态入口不变）；表单用例只经 `Application/Ports/IWorkflowInstanceFacade` 调引擎（门禁 `WorkflowStructureArchitectureTests` 强制单文件 ≤600 行、引擎纯门面与表单侧零 `WorkflowEngine` 注入）
-├── workers/MudAdmin.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
 ├── hosts/
 │   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
-│   └── MudAdmin.AppHost/          # Aspire 开发编排
+│   ├── MudAdmin.AppHost/          # Aspire 开发编排
+│   └── MudAdmin.JobWorker/        # Quartz 执行宿主（与 Api 共用装配）
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
@@ -267,7 +267,7 @@ $env:MUDADMIN_TEST_S3_ACCESS_KEY='<ak>'; $env:MUDADMIN_TEST_S3_SECRET_KEY='<sk>'
 dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~OssS3EndpointTests"
 
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project workers/MudAdmin.JobWorker
+dotnet run --project hosts/MudAdmin.JobWorker
 ```
 
 ## 文档索引（`../docs/`）

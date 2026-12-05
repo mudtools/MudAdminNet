@@ -6,7 +6,7 @@ namespace MudAdmin.ArchTests;
 /// <summary>
 /// 配置消费门禁（docs/需求说明-01-系统基础设施.md）：
 /// 1) 业务代码禁止用字符串索引器裸读配置节（<c>configuration["Section:Key"]</c>），必须走 IOptions 绑定
-///    或 <c>GetSection(...).Get&lt;T&gt;()</c>；扫描范围 = src + modules + workers（模块代码同样是业务代码）；
+///    或 <c>GetSection(...).Get&lt;T&gt;()</c>；扫描范围 = framework + modules + 两个宿主（模块代码同样是业务代码）；
 ///    白名单只保留启动期守卫与安装探测这三处"必须看原始字符串"的位置。
 /// 2) 跨宿主公共节必须只存在于 <c>backend/appsettings.Shared.json</c>，禁止在宿主 appsettings.json 里再抄一份。
 /// </summary>
@@ -60,13 +60,13 @@ public sealed class ConfigConsumptionArchitectureTests
     public void 业务代码不得裸读配置节()
     {
         var root = FindRepositoryRoot();
-        // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/ 只扫 Web 宿主（AppHost 是 Aspire 编排，不属于配置治理范围）
+        // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/ 只扫 Api 与 JobWorker（AppHost 是 Aspire 编排，不属于配置治理范围）
         string[] sourceDirectories =
         [
             Path.Combine(root, "backend", "framework"),
             Path.Combine(root, "backend", "modules"),
-            Path.Combine(root, "backend", "workers"),
-            Path.Combine(root, "backend", "hosts", "MudAdmin.Api")
+            Path.Combine(root, "backend", "hosts", "MudAdmin.Api"),
+            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker")
         ];
         var offenders = new List<string>();
 
@@ -119,7 +119,7 @@ public sealed class ConfigConsumptionArchitectureTests
         string[] hosts =
         [
             Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json"),
-            Path.Combine(root, "backend", "workers", "MudAdmin.JobWorker", "appsettings.json")
+            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker", "appsettings.json")
         ];
 
         var duplicated = new List<string>();

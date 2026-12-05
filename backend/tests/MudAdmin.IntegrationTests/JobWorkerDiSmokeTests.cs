@@ -17,7 +17,7 @@ public class JobWorkerDiSmokeTests
     {
         // 测试输出目录 backend/tests/MudAdmin.IntegrationTests/bin/Debug/net10.0 → backend 根
         var backendRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        var workerDll = Path.Combine(backendRoot, "workers", "MudAdmin.JobWorker", "bin", "Debug", "net10.0",
+        var workerDll = Path.Combine(backendRoot, "hosts", "MudAdmin.JobWorker", "bin", "Debug", "net10.0",
             "MudAdmin.JobWorker.dll");
         if (!File.Exists(workerDll))
         {

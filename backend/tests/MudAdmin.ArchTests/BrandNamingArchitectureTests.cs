@@ -21,7 +21,7 @@ public class BrandNamingArchitectureTests
         var root = LocateBackendRoot();
         var offenders = new List<string>();
 
-        foreach (var projectRoot in new[] { "framework", "modules", "hosts", "workers", "tests", "tools" })
+        foreach (var projectRoot in new[] { "framework", "modules", "hosts", "tests", "tools" })
         {
             var directory = Path.Combine(root, projectRoot);
             if (!Directory.Exists(directory))
@@ -90,7 +90,6 @@ public class BrandNamingArchitectureTests
             .EnumerateFiles(Path.Combine(root, "framework"), "RuoYi.*.csproj", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "modules"), "RuoYi.*.csproj", SearchOption.AllDirectories))
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "hosts"), "RuoYi.*.csproj", SearchOption.AllDirectories))
-            .Concat(Directory.EnumerateFiles(Path.Combine(root, "workers"), "RuoYi.*.csproj", SearchOption.AllDirectories))
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests"), "RuoYi.*.csproj", SearchOption.AllDirectories))
             .ToList();
 
@@ -159,8 +158,7 @@ public class BrandNamingArchitectureTests
     {
         var normalized = path.Replace('\\', '/');
         var fileName = Path.GetFileName(path);
-        var inHostRuntimeDirectory = (normalized.Contains("/hosts/", StringComparison.OrdinalIgnoreCase)
-                                      || normalized.Contains("/workers/", StringComparison.OrdinalIgnoreCase))
+        var inHostRuntimeDirectory = normalized.Contains("/hosts/", StringComparison.OrdinalIgnoreCase)
                                      && (normalized.Contains("/logs/", StringComparison.OrdinalIgnoreCase)
                                          || normalized.Contains("/upload/", StringComparison.OrdinalIgnoreCase));
         return inHostRuntimeDirectory

@@ -467,7 +467,7 @@
       ]
     },
     {
-      "path": "workers/MudAdmin.JobWorker/appsettings.json",
+      "path": "hosts/MudAdmin.JobWorker/appsettings.json",
       "role": "base",
       "entries": [
         {
@@ -511,7 +511,7 @@
       ]
     },
     {
-      "path": "workers/MudAdmin.JobWorker/appsettings.Development.json",
+      "path": "hosts/MudAdmin.JobWorker/appsettings.Development.json",
       "role": "override",
       "entries": [
         {

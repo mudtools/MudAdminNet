@@ -22,7 +22,7 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 | 消息推送       | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                                         | `hosts/MudAdmin.Api/Controllers/Push`                       |
 | 工作流         | [warm-flow](https://gitee.com/dromara/warm-flow) 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/MudAdmin.Modules.Workflow`                         |
 | AI 对话        | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额 / 多端对话     | `hosts/MudAdmin.Api/Controllers/Ai`、`framework/MudAdmin.Ai` |
-| AI 知识库      | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 召回评测 / 资源授权                                      | `modules/MudAdmin.Modules.AiKnowledge`                      |
+| AI 知识库      | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                                         | `modules/MudAdmin.Modules.AiKnowledge`                      |
 | 文档中心       | 文档列表（卡片/列表）/ 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权；Office 与 PDF 前端预览                                             | `modules/MudAdmin.Modules.DocumentLibrary`                  |
 | 业务应用       | 业务应用目录与「我的应用」、菜单域（管理端 / 业务端·APP）、APP 入口按授权裁剪                                                                                     | `hosts/MudAdmin.Api/Controllers/System/SysBusinessAppController.cs` |
 | 单据规则       | 单据编号模板 DSL + 数据库原子取号 + 服务端预览/显式重置，供在线表单、业务模块与代码生成共用                                                                       | `hosts/MudAdmin.Api/Controllers/System/SysBillRuleController.cs` |
@@ -144,8 +144,8 @@ mudadmin/
 │   │   └── MudAdmin.Modules.AiKnowledge/      # AI 知识库与 RAG 检索
 │   ├── hosts/
 │   │   ├── MudAdmin.Api/                # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
-│   │   └── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
-│   ├── workers/MudAdmin.JobWorker/      # Quartz 执行宿主
+│   │   ├── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
+│   │   └── MudAdmin.JobWorker/          # Quartz 执行宿主
 │   ├── tests/                        # 8 个测试项目：Arch / Contract / Unit / Integration / Demo / Workflow / AiKnowledge / DocumentLibrary
 │   ├── tools/                        # gate.ps1 / contract-gate.ps1 + SeedDiff / SeedSmoke / SmokeSeed / GenCompileSmoke / AiVectorProviderSmoke
 │   ├── appsettings.Shared.json       # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
@@ -218,7 +218,7 @@ dotnet run --project hosts/MudAdmin.AppHost
 ```powershell
 dotnet build MudAdmin.slnx
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project workers/MudAdmin.JobWorker # Quartz 执行端
+dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端
 ```
 
 Api 与 JobWorker 的配置加载顺序一致（共享文件 → `appsettings.json` → 环境 → `appsettings.Install.json` → 环境变量），

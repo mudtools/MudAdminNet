@@ -328,7 +328,7 @@ public sealed class ConfigConsistencyValidatorTests
         }
 
         var api = Build("hosts/MudAdmin.Api");
-        var worker = Build("workers/MudAdmin.JobWorker");
+        var worker = Build("hosts/MudAdmin.JobWorker");
         var apiValues = api.GetSection("Encryption").GetChildren()
             .ToDictionary(item => item.Key, item => item.Value);
         var workerValues = worker.GetSection("Encryption").GetChildren()

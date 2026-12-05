@@ -18,7 +18,12 @@ public class DateTimeArchitectureTests
         var root = LocateBackendRoot();
         var offenders = new List<string>();
 
-        foreach (var projectRoot in new[] { "framework", "modules", "workers", Path.Combine("hosts", "MudAdmin.Api") })
+        foreach (var projectRoot in new[]
+                 {
+                     "framework", "modules",
+                     Path.Combine("hosts", "MudAdmin.Api"),
+                     Path.Combine("hosts", "MudAdmin.JobWorker")
+                 })
         {
             var directory = Path.Combine(root, projectRoot);
             if (!Directory.Exists(directory))

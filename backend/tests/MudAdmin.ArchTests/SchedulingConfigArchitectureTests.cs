@@ -152,7 +152,7 @@ public sealed class SchedulingConfigArchitectureTests
     {
         var root = FindRepositoryRoot();
         yield return ("MudAdmin.Api", Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json"));
-        yield return ("MudAdmin.JobWorker", Path.Combine(root, "backend", "workers", "MudAdmin.JobWorker", "appsettings.json"));
+        yield return ("MudAdmin.JobWorker", Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker", "appsettings.json"));
     }
 
     private static List<(string Name, string Type, string? Cron)> ReadJobs(string path)

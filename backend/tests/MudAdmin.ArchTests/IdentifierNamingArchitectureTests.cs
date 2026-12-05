@@ -31,7 +31,7 @@ public class IdentifierNamingArchitectureTests
         var root = LocateBackendRoot();
         var offenders = new List<string>();
 
-        foreach (var projectRoot in new[] { "framework", "modules", "workers", "hosts" })
+        foreach (var projectRoot in new[] { "framework", "modules", "hosts" })
         {
             var directory = Path.Combine(root, projectRoot);
             if (!Directory.Exists(directory))

@@ -15,7 +15,7 @@ const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** 允许出现开发私钥的位置：后端开发配置里放的请求解密私钥是既有约定 */
 const allowedPrivateKeyFiles = new Set([
   'backend/hosts/MudAdmin.Api/appsettings.Development.json',
-  'backend/workers/MudAdmin.JobWorker/appsettings.Development.json',
+  'backend/hosts/MudAdmin.JobWorker/appsettings.Development.json',
 ]);
 
 const skippedDirectories = new Set([

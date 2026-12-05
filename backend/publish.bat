@@ -178,7 +178,7 @@ if not exist "%OUT_ROOT%" mkdir "%OUT_ROOT%" >nul 2>nul
 call :publish_host api "hosts\MudAdmin.Api\MudAdmin.Api.csproj"
 if errorlevel 1 exit /b 1
 
-call :publish_host jobworker "workers\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj"
+call :publish_host jobworker "hosts\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj"
 if errorlevel 1 exit /b 1
 
 set "PUBLISHED_TFMS=%PUBLISHED_TFMS% %TFM%"

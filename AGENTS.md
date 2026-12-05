@@ -6,7 +6,7 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 
 | 路径                     | 说明                                                                                                                                                                                                  |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backend/`               | .NET 10 解决方案 `MudAdmin.slnx`：`framework/` 框架与适配器层、`modules/` 扩展模块、`workers/` 调度执行端、`hosts/` Aspire 编排                                                     |
+| `backend/`               | .NET 10 解决方案 `MudAdmin.slnx`：`framework/` 框架与适配器层、`modules/` 扩展模块、`hosts/` 宿主（Api / JobWorker / AppHost 开发编排）                                                     |
 | `frontend/`              | pnpm workspace 根；根脚本在 `package.json`，成员与 catalog 在 `pnpm-workspace.yaml`                                                                                                                   |
 | `frontend/admin/`        | 管理端 `@mud/admin-web`：基于 bell-plus / Vben 5.7 演进，antdv-next + alova                                                                                                                          |
 | `frontend/home/`         | 业务工作台 `@mud/biz-web`：面向业务用户，复用 PC 共享包                                                                                                                                               |
@@ -32,7 +32,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~SseClientLifecycleTests|FullyQualifiedName~SseSessionConcurrencyTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~DateTimePipelineTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests|FullyQualifiedName~ForwardedHeadersTests|FullyQualifiedName~ClientIdCheckMiddlewareTests"
 
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project workers/MudAdmin.JobWorker
+dotnet run --project hosts/MudAdmin.JobWorker
 ```
 
 - 数据库/缓存连接**不预置**：首次启动进入安装向导（`/install`），写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑），或由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。单机模式安装完成后自动热加载连接配置（无需重启 Api；JobWorker 仍需重启），见 `docs/需求说明-01-系统基础设施.md` §FR-1.12。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/MudAdmin.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
