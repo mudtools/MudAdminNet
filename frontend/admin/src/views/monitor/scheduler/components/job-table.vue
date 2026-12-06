@@ -6,7 +6,7 @@ import type {
   VxeGridProps,
 } from 'vxe-table';
 
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   jobExport,
@@ -19,6 +19,11 @@ import {
 import { ExportButton, useVbenDrawer, useVbenModal } from '@/components';
 import { FormSelect } from '@/components/global/form';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import {
+  PauseCircleOutlined,
+  PlayCircleOutlined,
+  ReloadOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Popconfirm, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -285,6 +290,7 @@ async function handleToggleJob(row: JobInfo) {
               <Button
                 v-access:code="['monitor:job:pause']"
                 :disabled="!selectedGroup || !manageable || busy"
+                :icon="h(PauseCircleOutlined)"
               >
                 {{ $t('pages.monitor.scheduler.job.pauseGroup') }}
               </Button>
@@ -301,6 +307,7 @@ async function handleToggleJob(row: JobInfo) {
               <Button
                 v-access:code="['monitor:job:resume']"
                 :disabled="!selectedGroup || !manageable || busy"
+                :icon="h(PlayCircleOutlined)"
               >
                 {{ $t('pages.monitor.scheduler.job.resumeGroup') }}
               </Button>
@@ -310,7 +317,9 @@ async function handleToggleJob(row: JobInfo) {
               :file-name="$t('pages.monitor.scheduler.job.list')"
               :permission="['monitor:job:list']"
             />
-            <Button @click="reload">{{ $t('pages.common.refresh') }}</Button>
+            <Button :icon="h(ReloadOutlined)" @click="reload">
+              {{ $t('pages.common.refresh') }}
+            </Button>
           </div>
         </template>
         <template #triggerType="{ row }">

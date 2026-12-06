@@ -9,7 +9,7 @@ import type {
   ProviderPreset,
 } from './provider-presets';
 
-import { computed, ref, watch } from 'vue';
+import { computed, h, ref, watch } from 'vue';
 
 import {
   aiModelAdd,
@@ -28,6 +28,7 @@ import {
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { ThunderboltOutlined } from '@antdv-next/icons';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { IconifyIcon } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -1023,7 +1024,12 @@ async function handleClosed() {
 
     <!-- 测试连接与「确定」同排：测试失败不阻断保存（隔离网络下仍需先落库） -->
     <template #center-footer>
-      <a-button :disabled="testDisabled" :loading="testing" @click="handleTest">
+      <a-button
+        :disabled="testDisabled"
+        :icon="h(ThunderboltOutlined)"
+        :loading="testing"
+        @click="handleTest"
+      >
         {{ $t('pages.ai.model.testConnection') }}
       </a-button>
     </template>

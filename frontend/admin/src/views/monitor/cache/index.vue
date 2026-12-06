@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { RedisInfo } from '@/api/monitor/cache';
 
-import { onMounted, reactive, ref } from 'vue';
+import { h, onMounted, reactive, ref } from 'vue';
 
 import { redisCacheInfo } from '@/api/monitor/cache';
 import { Page } from '@/components';
+import { ReloadOutlined } from '@antdv-next/icons';
 import { Button, Card } from 'antdv-next';
 
 import { CommandChart, MemoryChart, RedisDescription } from './components';
@@ -59,10 +60,8 @@ async function loadInfo() {
           </div>
         </template>
         <template #extra>
-          <Button size="small" @click="loadInfo">
-            <div class="flex">
-              <span class="icon-[charm--refresh]"></span>
-            </div>
+          <Button :icon="h(ReloadOutlined)" size="small" @click="loadInfo">
+            {{ $t('pages.common.refresh') }}
           </Button>
         </template>
         <RedisDescription v-if="redisInfo" :data="redisInfo" />

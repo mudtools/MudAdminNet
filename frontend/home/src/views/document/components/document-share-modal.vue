@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { DocumentItem, DocumentPolicy } from '@mud/contracts/document';
 
-import { computed, ref } from 'vue';
+import { computed, h, ref } from 'vue';
 
 import { documentApi } from '@/api/document';
 import { resolveShareBaseUrl } from '@/config';
-import { CopyOutlined } from '@antdv-next/icons';
+import { CopyOutlined, ShareAltOutlined } from '@antdv-next/icons';
 import { buildShareUrl } from '@mud/documents/share';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -172,10 +172,21 @@ function handleOpenChange(value: boolean) {
         <Button @click="close">
           {{ $t('pages.home.document.share.close') }}
         </Button>
-        <Button v-if="createdLink" type="primary" @click="copyLink">
+        <Button
+          v-if="createdLink"
+          :icon="h(CopyOutlined)"
+          type="primary"
+          @click="copyLink"
+        >
           {{ $t('pages.home.document.share.copyLink') }}
         </Button>
-        <Button v-else :loading="submitting" type="primary" @click="submit">
+        <Button
+          v-else
+          :icon="h(ShareAltOutlined)"
+          :loading="submitting"
+          type="primary"
+          @click="submit"
+        >
           {{ $t('pages.home.document.share.create') }}
         </Button>
       </Space>

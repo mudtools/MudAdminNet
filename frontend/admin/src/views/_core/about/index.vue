@@ -6,6 +6,7 @@ import { computed, h, onMounted, ref } from 'vue';
 
 import { aboutInfo } from '@/api/system/about';
 import { Page } from '@/components';
+import { ReloadOutlined } from '@antdv-next/icons';
 import { BRAND_NAME } from '@mud/core/branding';
 import { GITEE_LINK } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
@@ -286,7 +287,12 @@ onMounted(loadBackendInfo);
 
     <Card size="small">
       <template #extra>
-        <Button size="small" :loading="backendLoading" @click="loadBackendInfo">
+        <Button
+          :icon="h(ReloadOutlined)"
+          size="small"
+          :loading="backendLoading"
+          @click="loadBackendInfo"
+        >
           {{ $t('pages.common.refresh') }}
         </Button>
       </template>

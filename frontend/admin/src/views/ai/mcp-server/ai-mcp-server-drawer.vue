@@ -6,7 +6,7 @@ import type { FormInstance } from 'antdv-next';
 
 import type { AiMcpHeaderRow, AiMcpServerFormValues } from './model';
 
-import { computed, ref, watch } from 'vue';
+import { computed, h, ref, watch } from 'vue';
 
 import {
   aiMcpServerAdd,
@@ -21,6 +21,7 @@ import {
   FormTextArea,
 } from '@/components/global/form';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { ThunderboltOutlined } from '@antdv-next/icons';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -572,6 +573,7 @@ function handleClosed() {
       <a-button
         v-access:code="['ai:mcp:probe']"
         :disabled="testDisabled"
+        :icon="h(ThunderboltOutlined)"
         :loading="testing"
         @click="handleTest"
       >

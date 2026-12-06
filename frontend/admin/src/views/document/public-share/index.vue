@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DocumentPublicShare } from '@/api/document/model';
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import {
@@ -11,6 +11,11 @@ import {
 import { useVbenModal } from '@/components';
 import { downloadFileFromBlob } from '@/utils/download';
 import { errorMessage, formatFileSize } from '@/views/document/shared';
+import {
+  DownloadOutlined,
+  EyeOutlined,
+  ReloadOutlined,
+} from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Card, Input, message, Spin } from 'antdv-next';
@@ -184,13 +189,21 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
-              <Button type="primary" @click="openPreview">
+              <Button
+                :icon="h(EyeOutlined)"
+                type="primary"
+                @click="openPreview"
+              >
                 {{ $t('pages.document.publicShare.previewOnline') }}
               </Button>
-              <Button :loading="downloading" @click="handleDownload">
+              <Button
+                :icon="h(DownloadOutlined)"
+                :loading="downloading"
+                @click="handleDownload"
+              >
                 {{ $t('pages.document.publicShare.downloadFile') }}
               </Button>
-              <Button @click="resetShare">
+              <Button :icon="h(ReloadOutlined)" @click="resetShare">
                 {{ $t('pages.document.publicShare.revalidate') }}
               </Button>
             </div>

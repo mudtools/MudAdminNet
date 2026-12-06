@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { AiModelType } from '@/api/ai/model/model';
 
+import { h } from 'vue';
+
+import { PlusOutlined } from '@antdv-next/icons';
 import { Button } from 'antdv-next';
 
 defineOptions({ name: 'AiModelEmpty' });
@@ -33,6 +36,7 @@ const emit = defineEmits<{
     <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
       <Button
         v-access:code="['ai:model:add']"
+        :icon="h(PlusOutlined)"
         type="primary"
         @click="emit('preset', 'deepseek', 'Chat')"
       >
@@ -40,12 +44,14 @@ const emit = defineEmits<{
       </Button>
       <Button
         v-access:code="['ai:model:add']"
+        :icon="h(PlusOutlined)"
         @click="emit('preset', 'qwen', 'Embedding')"
       >
         {{ $t('pages.ai.model.connectEmbeddingModel') }}
       </Button>
       <Button
         v-access:code="['ai:model:add']"
+        :icon="h(PlusOutlined)"
         @click="emit('preset', 'siliconflow', 'Rerank')"
       >
         {{ $t('pages.ai.model.connectRerankModel') }}

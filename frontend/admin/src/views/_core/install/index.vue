@@ -3,6 +3,7 @@ import type { InstallApi as InstallApiNs } from '@/api/install';
 
 import {
   computed,
+  h,
   onBeforeUnmount,
   onMounted,
   reactive,
@@ -21,6 +22,17 @@ import {
   verifyInstallTokenApi,
 } from '@/api/install';
 import { invalidateInstallStatusCache } from '@/router/guard';
+import {
+  ApiOutlined,
+  ArrowLeftOutlined,
+  ArrowRightOutlined,
+  DownloadOutlined,
+  LoginOutlined,
+  PlayCircleOutlined,
+  RedoOutlined,
+  ReloadOutlined,
+  RollbackOutlined,
+} from '@antdv-next/icons';
 import { BRAND_NAME } from '@mud/core/branding';
 import { LOGIN_PATH } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
@@ -698,10 +710,16 @@ onBeforeUnmount(stopPolling);
         </p>
 
         <div class="complete-actions">
-          <Button type="primary" size="large" @click="goLogin">
+          <Button
+            :icon="h(LoginOutlined)"
+            size="large"
+            type="primary"
+            @click="goLogin"
+          >
             {{ $t('pages.core.install.complete.goLogin') }}
           </Button>
           <Button
+            :icon="h(DownloadOutlined)"
             size="large"
             :loading="downloading"
             @click="download('report')"
@@ -947,7 +965,11 @@ onBeforeUnmount(stopPolling);
               </div>
               <template v-else>
                 <div class="test-row">
-                  <Button :loading="testingDatabase" @click="testDatabase">
+                  <Button
+                    :icon="h(databaseTest ? ReloadOutlined : ApiOutlined)"
+                    :loading="testingDatabase"
+                    @click="testDatabase"
+                  >
                     {{
                       databaseTest
                         ? $t('pages.core.install.database.retest')
@@ -1065,7 +1087,11 @@ onBeforeUnmount(stopPolling);
               </div>
               <template v-else>
                 <div class="test-row">
-                  <Button :loading="testingRedis" @click="testRedis">
+                  <Button
+                    :icon="h(redisTest ? ReloadOutlined : ApiOutlined)"
+                    :loading="testingRedis"
+                    @click="testRedis"
+                  >
                     {{
                       redisTest
                         ? $t('pages.core.install.cache.retest')
@@ -1311,6 +1337,7 @@ onBeforeUnmount(stopPolling);
               <p class="error-advice">{{ status.error.advice }}</p>
               <div class="error-actions">
                 <Button
+                  :icon="h(DownloadOutlined)"
                   size="small"
                   :loading="downloading"
                   @click="download('logs')"
@@ -1337,29 +1364,37 @@ onBeforeUnmount(stopPolling);
               </Checkbox>
               <Button
                 v-if="step > 0 && step < 3"
+                :icon="h(ArrowLeftOutlined)"
                 size="large"
                 @click="goTo(step - 1)"
               >
                 {{ $t('pages.core.install.actions.previous') }}
               </Button>
-              <Button v-if="failed && step === 3" size="large" @click="goTo(0)">
+              <Button
+                v-if="failed && step === 3"
+                :icon="h(RollbackOutlined)"
+                size="large"
+                @click="goTo(0)"
+              >
                 {{ $t('pages.core.install.actions.backToEdit') }}
               </Button>
               <Button
                 v-if="step < 3"
-                type="primary"
-                size="large"
                 :disabled="!canNext"
+                :icon="h(ArrowRightOutlined)"
+                size="large"
+                type="primary"
                 @click="goTo(step + 1)"
               >
                 {{ $t('pages.core.install.actions.next') }}
               </Button>
               <Button
                 v-else
-                type="primary"
-                size="large"
                 :disabled="!confirmed || installing"
+                :icon="h(failed ? RedoOutlined : PlayCircleOutlined)"
                 :loading="executing || installing"
+                size="large"
+                type="primary"
                 @click="startInstall"
               >
                 {{

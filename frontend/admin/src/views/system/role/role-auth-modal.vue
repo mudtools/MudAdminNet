@@ -3,7 +3,7 @@ import type { MenuOption } from '@/api/system/menu/model';
 import type { DeptOption } from '@/api/system/role/model';
 import type { MenuDomain } from '@mud/foundation';
 
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, h, nextTick, reactive, ref, watch } from 'vue';
 
 import { roleMenuTreeSelect } from '@/api/system/menu';
 import {
@@ -17,6 +17,7 @@ import { MenuSelectTable, TreeSelectPanel } from '@/components/tree';
 import { $t } from '@/locales';
 import { cloneDeep, eachTree } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
+import { SaveOutlined } from '@antdv-next/icons';
 import { MENU_DOMAINS } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -338,6 +339,7 @@ function handleClosed() {
         <div class="flex items-center justify-between text-xs opacity-70">
           <span>{{ $t('pages.system.role.adminMenuTip') }}</span>
           <Button
+            :icon="h(SaveOutlined)"
             :loading="saving"
             size="small"
             type="primary"
@@ -362,6 +364,7 @@ function handleClosed() {
         <div class="flex items-center justify-between text-xs opacity-70">
           <span>{{ $t('pages.system.role.bizMenuTip') }}</span>
           <Button
+            :icon="h(SaveOutlined)"
             :loading="saving"
             size="small"
             type="primary"
@@ -387,6 +390,7 @@ function handleClosed() {
         <div class="flex items-center justify-between text-xs opacity-70">
           <span>{{ $t('pages.system.role.dataScopeTip') }}</span>
           <Button
+            :icon="h(SaveOutlined)"
             :loading="saving"
             size="small"
             type="primary"

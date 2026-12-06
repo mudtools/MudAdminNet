@@ -2,7 +2,7 @@
 import type { Recordable } from '@/types';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   eventWaitList,
@@ -13,7 +13,7 @@ import {
 } from '@/api/workflow/eventWait';
 import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
-import { ReloadOutlined } from '@antdv-next/icons';
+import { ReloadOutlined, ScanOutlined, SendOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Select, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -266,19 +266,21 @@ onMounted(loadSummary);
             <Space>
               <a-button
                 v-access:code="['workflow:event:message']"
+                :icon="h(SendOutlined)"
                 @click="handleMessage"
               >
                 {{ $t('pages.workflow.eventWait.deliverMessage') }}
               </a-button>
               <a-button
                 v-access:code="['workflow:eventWait:list']"
+                :icon="h(ReloadOutlined)"
                 @click="reload"
               >
-                <ReloadOutlined />
                 {{ $t('pages.common.refresh') }}
               </a-button>
               <a-button
                 v-access:code="['workflow:event:scan']"
+                :icon="h(ScanOutlined)"
                 @click="handleScan"
               >
                 {{ $t('pages.workflow.eventWait.scan') }}

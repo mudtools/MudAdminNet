@@ -2,10 +2,11 @@
 import type { JobInstance } from '@/api/monitor/job/model';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { h, onMounted, ref, useTemplateRef } from 'vue';
 
 import { jobInstances } from '@/api/monitor/job';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { ReloadOutlined } from '@antdv-next/icons';
 import { Button, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
@@ -102,7 +103,9 @@ defineExpose({ load });
           </div>
         </template>
         <template #toolbar-right>
-          <Button @click="load">{{ $t('pages.common.refresh') }}</Button>
+          <Button :icon="h(ReloadOutlined)" @click="load">
+            {{ $t('pages.common.refresh') }}
+          </Button>
         </template>
         <template #role="{ row }">
           {{ $t(roleLabel[row.role] ?? row.role) }}

@@ -17,7 +17,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { PlusOutlined } from '@antdv-next/icons';
+import { EyeOutlined, PlusOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Space, Spin, Tag } from 'antdv-next';
@@ -168,6 +168,7 @@ function handleSearchReset() {
               </a-button>
               <a-button
                 v-access:code="['system:sensitiveTerm:list']"
+                :icon="h(EyeOutlined)"
                 @click="handlePreview()"
               >
                 {{ $t('pages.system.sensitiveTerm.effectPreview') }}

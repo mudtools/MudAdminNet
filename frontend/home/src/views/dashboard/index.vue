@@ -3,7 +3,7 @@ import type { BusinessApp } from '@/api';
 import type { SysMessageVo } from '@/api/system/message';
 import type { FlowTaskInfo, StartableDefinition } from '@mud/workflow/core';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, h, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { myBusinessApps } from '@/api';
@@ -12,6 +12,7 @@ import { workflowApiResolver } from '@/api/workflow';
 import { BIZ_NAMESPACE } from '@/config';
 import { BIZ_TASK_PATHS } from '@/constants/workflow-paths';
 import { useUserStore } from '@/stores';
+import { ReloadOutlined } from '@antdv-next/icons';
 import { AppCard, Page, StatCard } from '@mud/ui/business';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -197,6 +198,7 @@ onMounted(refreshAll);
   >
     <template #extra>
       <Button
+        :icon="h(ReloadOutlined)"
         :loading="loadingApps || loadingSummary || loadingStartable"
         @click="refreshAll"
       >
@@ -388,7 +390,11 @@ onMounted(refreshAll);
 
       <Card :title="$t('pages.home.dashboard.apps.title')">
         <template #extra>
-          <Button :loading="loadingApps" @click="loadApps">
+          <Button
+            :icon="h(ReloadOutlined)"
+            :loading="loadingApps"
+            @click="loadApps"
+          >
             {{ $t('pages.home.dashboard.apps.refresh') }}
           </Button>
         </template>

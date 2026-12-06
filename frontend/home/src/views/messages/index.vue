@@ -10,7 +10,7 @@ import {
   getMessageBox,
   markMessageRead as markMessageReadRequest,
 } from '@/api/system/message';
-import { CheckOutlined, ReloadOutlined } from '@antdv-next/icons';
+import { CheckOutlined, EyeOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DescriptionsCard, Page } from '@mud/ui/business';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -506,7 +506,11 @@ onMounted(loadMessages);
                 <template v-if="item.type"> · {{ item.type }}</template>
               </span>
               <div class="flex items-center gap-2">
-                <Button size="small" @click="openMessage(item)">
+                <Button
+                  :icon="h(EyeOutlined)"
+                  size="small"
+                  @click="openMessage(item)"
+                >
                   {{ $t('pages.home.messages.item.viewDetail') }}
                 </Button>
                 <Button

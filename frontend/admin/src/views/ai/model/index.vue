@@ -35,7 +35,9 @@ import {
   BarChartOutlined,
   BarsOutlined,
   DeleteOutlined,
+  LeftOutlined,
   PlusOutlined,
+  RightOutlined,
 } from '@antdv-next/icons';
 import { YesNo } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
@@ -591,7 +593,11 @@ function nextPage() {
 
             <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
               <Space>
-                <Button :disabled="cardPage.pageNum <= 1" @click="previousPage">
+                <Button
+                  :disabled="cardPage.pageNum <= 1"
+                  :icon="h(LeftOutlined)"
+                  @click="previousPage"
+                >
                   {{ $t('pages.ai.model.previousPage') }}
                 </Button>
                 <span class="text-sm">
@@ -604,6 +610,7 @@ function nextPage() {
                   :disabled="
                     cardPage.pageNum * cardPage.pageSize >= cardPage.total
                   "
+                  :icon="h(RightOutlined)"
                   @click="nextPage"
                 >
                   {{ $t('pages.ai.model.nextPage') }}

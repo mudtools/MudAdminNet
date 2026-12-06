@@ -17,7 +17,11 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { PlusOutlined } from '@antdv-next/icons';
+import {
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -188,10 +192,10 @@ function handleSearchReset() {
             </template>
             <template #toolbar-right>
               <Space>
-                <a-button @click="collapseAll">
+                <a-button :icon="h(MenuFoldOutlined)" @click="collapseAll">
                   {{ $t('pages.common.collapse') }}
                 </a-button>
-                <a-button @click="expandAll">
+                <a-button :icon="h(MenuUnfoldOutlined)" @click="expandAll">
                   {{ $t('pages.common.expand') }}
                 </a-button>
               </Space>

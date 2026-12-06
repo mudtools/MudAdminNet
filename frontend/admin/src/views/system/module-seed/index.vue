@@ -6,7 +6,7 @@ import type {
 } from '@/api/system/module-seed/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   demoDataImport,
@@ -15,6 +15,11 @@ import {
 } from '@/api/system/module-seed';
 import { Page } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import {
+  ExperimentOutlined,
+  ReloadOutlined,
+  SyncOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -231,6 +236,7 @@ function handleImportDemoData() {
           <template #toolbar-right>
             <div class="flex items-center gap-2">
               <Button
+                :icon="h(ReloadOutlined)"
                 :loading="syncing"
                 @click="tableRef?.commitProxy('query')"
               >
@@ -238,16 +244,18 @@ function handleImportDemoData() {
               </Button>
               <Button
                 v-access:code="['system:moduleSeed:sync']"
-                :loading="importingDemo"
                 :disabled="syncing"
+                :icon="h(ExperimentOutlined)"
+                :loading="importingDemo"
                 @click="handleImportDemoData"
               >
                 {{ $t('pages.system.moduleSeed.importDemoData') }}
               </Button>
               <Button
                 v-access:code="['system:moduleSeed:sync']"
-                type="primary"
+                :icon="h(SyncOutlined)"
                 :loading="syncing"
+                type="primary"
                 @click="handleSync"
               >
                 {{ $t('pages.system.moduleSeed.syncModules') }}

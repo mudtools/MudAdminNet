@@ -23,7 +23,9 @@ import {
 import {
   AppstoreOutlined,
   BarsOutlined,
+  LeftOutlined,
   PlusOutlined,
+  RightOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Segmented, Space, Spin, Tag } from 'antdv-next';
@@ -434,7 +436,11 @@ async function handleToggleStatus(row: AiAgent) {
 
             <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
               <Space>
-                <Button :disabled="cardPage.pageNum <= 1" @click="previousPage">
+                <Button
+                  :disabled="cardPage.pageNum <= 1"
+                  :icon="h(LeftOutlined)"
+                  @click="previousPage"
+                >
                   {{ $t('pages.ai.agent.previousPage') }}
                 </Button>
                 <span class="text-sm">
@@ -447,6 +453,7 @@ async function handleToggleStatus(row: AiAgent) {
                   :disabled="
                     cardPage.pageNum * cardPage.pageSize >= cardPage.total
                   "
+                  :icon="h(RightOutlined)"
                   @click="nextPage"
                 >
                   {{ $t('pages.ai.agent.nextPage') }}

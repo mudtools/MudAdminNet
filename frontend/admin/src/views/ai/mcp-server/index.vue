@@ -287,6 +287,7 @@ function syncCheckedRows() {
                 <a-button
                   v-access:code="['ai:mcp:add']"
                   class="mt-2"
+                  :icon="h(PlusOutlined)"
                   type="primary"
                   @click="handleAdd"
                 >

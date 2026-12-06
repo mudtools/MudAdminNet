@@ -3,11 +3,12 @@ import type { UpdatePasswordParam } from '@/api/system/profile/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
-import { ref } from 'vue';
+import { h, ref } from 'vue';
 
 import { userUpdatePassword } from '@/api/system/profile';
 import { FormInputPassword as InputPassword } from '@/components/global/form';
 import { useAuthStore } from '@/stores';
+import { LockOutlined } from '@antdv-next/icons';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Form, FormItem } from 'antdv-next';
@@ -125,7 +126,12 @@ async function handleSubmit() {
       </FormItem>
       <FormItem>
         <div class="flex items-center justify-end">
-          <Button type="primary" :loading="submitLoading" @click="handleSubmit">
+          <Button
+            :icon="h(LockOutlined)"
+            :loading="submitLoading"
+            type="primary"
+            @click="handleSubmit"
+          >
             {{ $t('pages.core.profile.secure.changePassword') }}
           </Button>
         </div>

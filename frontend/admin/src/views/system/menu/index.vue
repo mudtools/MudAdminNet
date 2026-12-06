@@ -18,6 +18,7 @@ import { eachTree, listToTree, treeToList } from '@/utils';
 import {
   AppstoreOutlined,
   DesktopOutlined,
+  MenuFoldOutlined,
   PlusOutlined,
   SettingOutlined,
 } from '@antdv-next/icons';
@@ -489,7 +490,10 @@ function handleSearchReset() {
                   </div>
                 </Tooltip>
 
-                <a-button @click="setExpandOrCollapse(false)">
+                <a-button
+                  :icon="h(MenuFoldOutlined)"
+                  @click="setExpandOrCollapse(false)"
+                >
                   {{ $t('pages.common.collapse') }}
                 </a-button>
               </Space>

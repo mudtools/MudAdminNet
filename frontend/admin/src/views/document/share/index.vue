@@ -5,7 +5,7 @@ import type {
 } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { h, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   documentPolicy,
@@ -30,6 +30,7 @@ import {
   shareStatusMeta,
 } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
+import { PlusOutlined } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -292,6 +293,7 @@ onBeforeUnmount(() => {
           <template #toolbar>
             <Button
               v-if="canCreate"
+              :icon="h(PlusOutlined)"
               size="small"
               type="primary"
               @click="openCreateShare"
