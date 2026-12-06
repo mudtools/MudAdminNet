@@ -59,12 +59,9 @@ const title = computed(
     props.record.modelName?.trim() ||
     props.record.modelKey,
 );
-/** 有备注优先展示备注，否则退回上游模型名，保证卡片高度一致 */
-const description = computed(
-  () => props.record.remark?.trim() || props.record.modelName || '-',
-);
+/** 备注为空时整块不渲染，避免用上游模型名冒充描述造成重复信息 */
+const remark = computed(() => props.record.remark?.trim() || '');
 const isDefault = computed(() => props.record.isDefault === 'Y');
-const isDisabled = computed(() => props.record.status === '1');
 /** 按模型类型着色的角落光晕（纯装饰） */
 const surface = computed(() => {
   switch (modelType.value) {
@@ -79,8 +76,9 @@ const surface = computed(() => {
     }
   }
 });
+const hasApiKey = computed(() => Boolean(props.record.hasApiKey));
 const apiKeyText = computed(() =>
-  props.record.hasApiKey
+  hasApiKey.value
     ? (props.record.apiKeyMasked ?? t('pages.ai.model.apiKeyConfigured'))
     : t('pages.ai.model.apiKeyMissing'),
 );
@@ -89,21 +87,38 @@ const quotaText = computed(() =>
     ? t('pages.ai.model.dailyQuotaValue', { count: props.record.dailyQuota })
     : t('pages.ai.model.unlimited'),
 );
-/** 类型参数：Embedding 看维度，Rerank 无参数，Chat 看采样与推理档位 */
+/**
+ * 类型参数：只拼已配置的项（全空则不渲染该行，避免出现「温度 - · TopP -」这类噪声），
+ * Embedding 展示维度，Rerank 无参数。
+ */
 const paramsText = computed(() => {
+  const record = props.record;
   if (modelType.value === 'Embedding') {
-    return props.record.dimension
-      ? t('pages.ai.model.dimensionValue', { count: props.record.dimension })
+    return record.dimension
+      ? t('pages.ai.model.dimensionValue', { count: record.dimension })
       : '';
   }
   if (modelType.value === 'Rerank') {
     return '';
   }
-  return t('pages.ai.model.chatParams', {
-    maxOutputTokens: props.record.maxOutputTokens ?? '-',
-    temperature: props.record.temperature ?? '-',
-    topP: props.record.topP ?? '-',
-  });
+  const parts: string[] = [];
+  if (record.temperature !== null && record.temperature !== undefined) {
+    parts.push(`${t('pages.ai.model.temperatureLabel')} ${record.temperature}`);
+  }
+  if (record.topP !== null && record.topP !== undefined) {
+    parts.push(`${t('pages.ai.model.topPLabel')} ${record.topP}`);
+  }
+  if (record.maxOutputTokens) {
+    parts.push(
+      `${t('pages.ai.model.maxOutputTokensLabel')} ${record.maxOutputTokens}`,
+    );
+  }
+  if (record.reasoningEffort) {
+    parts.push(
+      `${t('pages.ai.model.reasoningEffortLabel')} ${record.reasoningEffort}`,
+    );
+  }
+  return parts.join(' · ');
 });
 </script>
 
@@ -116,18 +131,21 @@ const paramsText = computed(() => {
       body: { display: 'flex', flexDirection: 'column', height: '100%' },
     }"
   >
+    <!-- 按模型类型着色的角落光晕：两层同心圆，悬停时放大（纯装饰，不参与交互与读屏） -->
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute -top-12 -right-12 size-32 rounded-full transition-transform duration-500 group-hover:scale-150 motion-reduce:transition-none"
+      class="pointer-events-none absolute -top-14 -right-14 size-36 rounded-full transition-transform duration-500 group-hover:scale-150 motion-reduce:transition-none"
       :class="surface"
     ></span>
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute -top-5 -right-5 size-16 rounded-full transition-transform delay-75 duration-500 group-hover:scale-125 motion-reduce:transition-none"
+      class="pointer-events-none absolute -top-6 -right-6 size-20 rounded-full transition-transform delay-75 duration-500 group-hover:scale-125 motion-reduce:transition-none"
       :class="surface"
     ></span>
-    <div class="relative z-10 flex h-full flex-col gap-3">
-      <div class="flex items-start gap-2">
+
+    <div class="relative z-10 flex h-full flex-col gap-2.5">
+      <!-- 标签行：勾选 + 类型/默认标记，启停开关靠右 -->
+      <div class="flex items-center gap-2">
         <Checkbox
           :checked="checked"
           @update:checked="(value) => emit('select', Boolean(value))"
@@ -137,7 +155,6 @@ const paramsText = computed(() => {
           <Tag v-if="isDefault" color="green">
             {{ $t('pages.ai.model.defaultTag') }}
           </Tag>
-          <Tag v-if="isDisabled">{{ $t('pages.common.disable') }}</Tag>
         </div>
         <ApiSwitch
           class="shrink-0"
@@ -150,14 +167,17 @@ const paramsText = computed(() => {
         />
       </div>
 
+      <!-- 身份区：供应商图标 + 展示名 + 供应商/标识 -->
       <div class="flex items-center gap-2.5">
         <span
-          class="bg-muted flex size-10 shrink-0 items-center justify-center rounded-xl"
+          class="bg-muted flex size-9 shrink-0 items-center justify-center rounded-lg"
         >
           <IconifyIcon class="size-5" :icon="providerIcon" />
         </span>
         <div class="min-w-0 flex-1">
-          <div class="truncate font-medium" :title="title">{{ title }}</div>
+          <div class="truncate text-sm font-medium" :title="title">
+            {{ title }}
+          </div>
           <div
             class="text-muted-foreground mt-0.5 truncate text-xs"
             :title="`${providerText} · ${record.modelKey}`"
@@ -168,43 +188,61 @@ const paramsText = computed(() => {
         </div>
       </div>
 
-      <div
-        class="text-muted-foreground line-clamp-2 min-h-10 text-xs leading-5"
-        :title="description"
+      <p
+        v-if="remark"
+        class="text-muted-foreground line-clamp-2 text-xs leading-5"
+        :title="remark"
       >
-        {{ description }}
-      </div>
+        {{ remark }}
+      </p>
 
+      <!-- 信息表：标签列定宽、值列截断，行高一致 -->
       <div
-        class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+        class="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t pt-2.5 text-xs"
       >
+        <span class="text-muted-foreground shrink-0">
+          {{ $t('pages.ai.model.cardEndpointLabel') }}
+        </span>
+        <span class="flex min-w-0 items-center gap-1" :title="record.baseUrl">
+          <LinkOutlined class="size-3.5 shrink-0 opacity-60" />
+          <span class="truncate font-mono">{{ record.baseUrl || '-' }}</span>
+        </span>
+
+        <span class="text-muted-foreground shrink-0">
+          {{ $t('pages.ai.model.cardApiKeyLabel') }}
+        </span>
         <span
-          class="inline-flex min-w-0 items-center gap-1"
-          :title="record.baseUrl"
+          class="truncate"
+          :class="hasApiKey ? '' : 'text-warning'"
+          :title="apiKeyText"
         >
-          <LinkOutlined class="size-3.5 shrink-0" />
-          <span class="max-w-[200px] truncate font-mono">
-            {{ record.baseUrl || '-' }}
+          {{ apiKeyText }}
+        </span>
+
+        <span class="text-muted-foreground shrink-0">
+          {{ $t('pages.ai.model.cardQuotaLabel') }}
+        </span>
+        <span class="truncate">{{ quotaText }}</span>
+
+        <template v-if="paramsText">
+          <span class="text-muted-foreground shrink-0">
+            {{ $t('pages.ai.model.cardParamsLabel') }}
           </span>
-        </span>
-        <span :class="record.hasApiKey ? '' : 'text-warning'">
-          {{ $t('pages.ai.model.columnApiKey') }}：{{ apiKeyText }}
-        </span>
-        <span>
-          {{ $t('pages.ai.model.columnDailyQuota') }}：{{ quotaText }}
-        </span>
-        <span v-if="record.fallbackModelKey">
-          {{ $t('pages.ai.model.columnFallback') }}：{{
-            record.fallbackModelKey
-          }}
-        </span>
+          <span class="truncate" :title="paramsText">{{ paramsText }}</span>
+        </template>
+
+        <template v-if="record.fallbackModelKey">
+          <span class="text-muted-foreground shrink-0">
+            {{ $t('pages.ai.model.cardFallbackLabel') }}
+          </span>
+          <span class="truncate font-mono" :title="record.fallbackModelKey">
+            {{ record.fallbackModelKey }}
+          </span>
+        </template>
       </div>
 
-      <div v-if="paramsText" class="text-muted-foreground text-xs">
-        {{ paramsText }}
-      </div>
-
-      <div class="mt-auto flex flex-wrap items-center gap-1 border-t pt-2">
+      <!-- 操作区固定在卡片底部 -->
+      <div class="mt-auto flex items-center gap-0.5 border-t pt-1.5">
         <action-button
           v-access:code="['ai:model:edit']"
           @click="emit('edit', record)"
@@ -224,20 +262,22 @@ const paramsText = computed(() => {
         >
           {{ $t('pages.ai.model.test') }}
         </action-button>
-        <Popconfirm
-          placement="top"
-          :title="$t('pages.common.deleteConfirm')"
-          @confirm="emit('remove', record)"
-        >
-          <action-button
-            v-access:code="['ai:model:remove']"
-            danger
-            :disabled="isDefault"
-            @click.stop=""
+        <span class="ml-auto shrink-0">
+          <Popconfirm
+            placement="top"
+            :title="$t('pages.common.deleteConfirm')"
+            @confirm="emit('remove', record)"
           >
-            {{ $t('pages.common.delete') }}
-          </action-button>
-        </Popconfirm>
+            <action-button
+              v-access:code="['ai:model:remove']"
+              danger
+              :disabled="isDefault"
+              @click.stop=""
+            >
+              {{ $t('pages.common.delete') }}
+            </action-button>
+          </Popconfirm>
+        </span>
       </div>
     </div>
   </Card>
