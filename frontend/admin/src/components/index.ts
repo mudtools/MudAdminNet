@@ -1,3 +1,4 @@
+export { AiModelTypeIcon, AiModelTypeLabel } from './ai-model-type';
 export { DeptTreeSelect } from './dept-tree-select';
 export { ExportButton } from './export-button';
 export { Fallback } from './fallback';

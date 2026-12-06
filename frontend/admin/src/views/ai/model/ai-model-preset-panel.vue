@@ -5,6 +5,7 @@ import type { ProviderModelPreset, ProviderPreset } from './provider-presets';
 
 import { computed, ref, watch } from 'vue';
 
+import { AiModelTypeIcon, AiModelTypeLabel } from '@/components';
 import { IconifyIcon } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Divider, Segmented, Select, Tag } from 'antdv-next';
@@ -59,13 +60,6 @@ const purposeOptions = computed(() =>
     label: t(purposeShortKeys[item.value]),
     value: item.value,
   })),
-);
-
-const purposeLabel = computed(() =>
-  t(
-    AI_MODEL_TYPE_OPTIONS.find((item) => item.value === purpose.value)?.label ??
-      'pages.ai.model.typeChat',
-  ),
 );
 
 /** 只列当前用途有模板的供应商：没有模板的厂商直接在表单里手填即可 */
@@ -243,11 +237,11 @@ function close() {
             <div class="text-muted-foreground mb-1.5 text-xs">
               {{ $t('pages.ai.model.presetPurposeLabel') }}
             </div>
-            <Segmented
-              v-model:value="purpose"
-              block
-              :options="purposeOptions"
-            />
+            <Segmented v-model:value="purpose" block :options="purposeOptions">
+              <template #iconRender="option">
+                <AiModelTypeIcon :type="option.value" />
+              </template>
+            </Segmented>
           </div>
 
           <div>
@@ -339,7 +333,9 @@ function close() {
               <dt class="text-muted-foreground">
                 {{ $t('pages.ai.model.typeLabel') }}
               </dt>
-              <dd class="break-words">{{ purposeLabel }}</dd>
+              <dd class="break-words">
+                <AiModelTypeLabel :type="purpose" />
+              </dd>
               <dt class="text-muted-foreground">
                 {{ $t('pages.ai.model.endpointLabel') }}
               </dt>

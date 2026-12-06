@@ -2,11 +2,7 @@ import type { AiModel, AiModelType } from '@/api/ai/model/model';
 
 import { $t } from '@/locales';
 
-export const AI_MODEL_TYPE_OPTIONS: { label: string; value: AiModelType }[] = [
-  { label: 'pages.ai.model.typeChat', value: 'Chat' },
-  { label: 'pages.ai.model.typeEmbedding', value: 'Embedding' },
-  { label: 'pages.ai.model.typeRerank', value: 'Rerank' },
-];
+export { AI_MODEL_TYPE_OPTIONS } from '@/components/ai-model-type/model-type';
 
 export interface AiModelFormValues extends Partial<AiModel> {
   modelType: AiModelType;
