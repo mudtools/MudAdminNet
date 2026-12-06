@@ -72,7 +72,7 @@ function confirm() {
   >
     <div class="flex flex-col gap-3 text-sm">
       <div class="flex flex-col gap-1">
-        <span class="text-secondary text-xs">标题</span>
+        <span class="text-muted-foreground text-xs">标题</span>
         <Input
           v-model:value="title"
           :maxlength="120"
@@ -81,7 +81,7 @@ function confirm() {
         />
       </div>
       <div class="flex flex-col gap-1">
-        <span class="text-secondary text-xs">格式</span>
+        <span class="text-muted-foreground text-xs">格式</span>
         <RadioGroup
           v-model:value="format"
           button-style="solid"

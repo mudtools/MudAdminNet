@@ -16,8 +16,8 @@ import { Button, Popover, Select, Tag } from 'antdv-next';
 
 /**
  * 对话头部（PRD-08 §6.1 信息分层）：
- * - 主行：作用域图标 + 标题 + 状态标签（仅检索本库 / 已降级），右侧只放低频入口；
- * - 操作行：智能体与模型选择、窄屏「历史」按钮；
+ * - 单行：作用域图标 + 标题 + 状态标签（仅检索本库 / 已降级）+ 智能体与模型选择
+ *   + 右侧低频入口（窄屏「历史」/「详情」/「更多」），窄屏自动换行；
  * - 次级：上下文条数、活跃窗口、工具数收进「详情」Popover，默认不可见；
  * - 危险操作：清空对话收进「更多」菜单，二次确认由调用方负责。
  */
@@ -87,7 +87,7 @@ const clearDisabled = computed(
   <div
     class="bg-card border-border flex shrink-0 flex-col gap-2 rounded-lg border px-4 py-2"
   >
-    <!-- 主行：作用域 + 标题 + 状态标签 + 低频入口 -->
+    <!-- 单行：作用域 + 标题 + 状态标签 + 智能体/模型下拉 + 低频入口；窄屏自动换行 -->
     <div class="flex min-w-0 flex-wrap items-center gap-2">
       <span class="flex min-w-0 items-center gap-1.5 text-base font-medium">
         <RobotOutlined class="text-primary shrink-0" />
@@ -99,6 +99,30 @@ const clearDisabled = computed(
       <Tag v-if="degradedFrom" class="m-0" color="orange">
         <template #icon><WarningOutlined /></template>
         已降级到 {{ modelLabel }}
+      </Tag>
+
+      <Select
+        v-if="showAgentSelect && agentOptions.length > 0"
+        :disabled="streaming"
+        :options="agentSelectOptions"
+        :value="selectedAgentId"
+        aria-label="切换智能体"
+        class="chat-header__agent w-44"
+        @change="
+          (value) => emit('switchAgent', (value ?? null) as AiChatId | null)
+        "
+      />
+      <Select
+        :disabled="streaming || modelOptions.length === 0"
+        :options="modelOptions"
+        :value="selectedModelKey"
+        aria-label="切换模型"
+        class="chat-header__model w-56"
+        @change="(value) => emit('switchModel', value as string)"
+      />
+      <Tag v-if="selectedModel && !selectedModel.supportsTools" color="orange">
+        <template #icon><WarningOutlined /></template>
+        当前模型不调用工具
       </Tag>
 
       <div class="ml-auto flex shrink-0 items-center gap-1">
@@ -183,33 +207,6 @@ const clearDisabled = computed(
           </template>
         </Popover>
       </div>
-    </div>
-
-    <!-- 操作行：智能体 / 模型（窄屏历史入口已在主行右侧） -->
-    <div class="flex min-w-0 flex-wrap items-center gap-2">
-      <Select
-        v-if="showAgentSelect && agentOptions.length > 0"
-        :disabled="streaming"
-        :options="agentSelectOptions"
-        :value="selectedAgentId"
-        aria-label="切换智能体"
-        class="chat-header__agent w-44"
-        @change="
-          (value) => emit('switchAgent', (value ?? null) as AiChatId | null)
-        "
-      />
-      <Select
-        :disabled="streaming || modelOptions.length === 0"
-        :options="modelOptions"
-        :value="selectedModelKey"
-        aria-label="切换模型"
-        class="chat-header__model w-56"
-        @change="(value) => emit('switchModel', value as string)"
-      />
-      <Tag v-if="selectedModel && !selectedModel.supportsTools" color="orange">
-        <template #icon><WarningOutlined /></template>
-        当前模型不调用工具
-      </Tag>
     </div>
   </div>
 </template>
