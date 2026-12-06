@@ -288,22 +288,23 @@ onBeforeUnmount(() => {
           :categories="categories"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
-        />
+        >
+          <template #toolbar>
+            <Button
+              v-if="canCreate"
+              size="small"
+              type="primary"
+              @click="openCreateShare"
+            >
+              {{ $t('pages.document.share.newShare') }}
+            </Button>
+          </template>
+        </ShareSearch>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="flex items-center gap-3">
-                <div class="text-[16px] font-medium">
-                  {{ $t('pages.document.share.listTitle') }}
-                </div>
-                <Button
-                  v-if="canCreate"
-                  size="small"
-                  type="primary"
-                  @click="openCreateShare"
-                >
-                  {{ $t('pages.document.share.newShare') }}
-                </Button>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.document.share.listTitle') }}
               </div>
             </template>
             <template #documentName="{ row }">

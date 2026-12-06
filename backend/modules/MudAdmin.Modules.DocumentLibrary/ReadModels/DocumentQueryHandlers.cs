@@ -379,14 +379,16 @@ public sealed class GetDocumentOverviewQueryHandler(
         var (rangeFrom, rangeTo) = DocumentReportClock.ResolveRange(query.Range, now, 7);
         var documentCount = await select.CountAsync(cancellationToken);
         var totalSize = await select.SumAsync(a => a.FileSize, cancellationToken);
-        var todayUploadCount = await select
-            .Where(a => a.CreateTime >= todayFrom && a.CreateTime < todayTo)
+        // FreeSql 的 ISelect.Where 会就地追加条件，重复复用同一 select 会串味（今日条件叠加到区间计数导致区间上传恒等于今日上传）。
+        // 每次带条件的统计独立起查询，复用 documentIds 表达同一可见性口径。
+        var todayUploadCount = documentIds.Count == 0 ? 0 : await fsql.Select<Document>()
+            .Where(a => documentIds.Contains(a.Id) && a.CreateTime >= todayFrom && a.CreateTime < todayTo)
             .CountAsync(cancellationToken);
         var todayAccessCount = documentIds.Count == 0 ? 0 : await fsql.Select<DocumentAccessLog>()
             .Where(a => documentIds.Contains(a.DocumentId) && a.CreateTime >= todayFrom && a.CreateTime < todayTo)
             .CountAsync(cancellationToken);
-        var rangeUploadCount = await select
-            .Where(a => a.CreateTime >= rangeFrom && a.CreateTime < rangeTo)
+        var rangeUploadCount = documentIds.Count == 0 ? 0 : await fsql.Select<Document>()
+            .Where(a => documentIds.Contains(a.Id) && a.CreateTime >= rangeFrom && a.CreateTime < rangeTo)
             .CountAsync(cancellationToken);
         var rangeAccessCount = documentIds.Count == 0 ? 0 : await fsql.Select<DocumentAccessLog>()
             .Where(a => documentIds.Contains(a.DocumentId) && a.CreateTime >= rangeFrom && a.CreateTime < rangeTo)

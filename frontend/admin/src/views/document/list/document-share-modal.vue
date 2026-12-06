@@ -125,7 +125,7 @@ const candidatePagination = computed<TableProps['pagination']>(() => ({
 }));
 
 const [BasicModal, modalApi] = useVbenModal({
-  width: 720,
+  width: 670,
   onOpenChange(isOpen) {
     if (!isOpen) {
       return null;
@@ -359,6 +359,7 @@ async function handleConfirm() {
         :loading="candidateLoading"
         :pagination="candidatePagination"
         :row-selection="candidateRowSelection"
+        :height="400"
         row-key="id"
         size="small"
       >
