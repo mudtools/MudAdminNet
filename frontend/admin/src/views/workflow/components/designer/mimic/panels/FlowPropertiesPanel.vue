@@ -263,6 +263,8 @@ const nameError = computed(() =>
 const codeError = computed(() =>
   firstFieldError(issues.value, undefined, 'flowCode'),
 );
+/** 已有定义：流程编码是版本族身份，设计器内只读（后端同样拒绝改写） */
+const isExistingFlow = computed(() => Boolean(document.value.id));
 
 const categoryFieldNames = {
   children: 'children',
@@ -313,13 +315,16 @@ const formBindingError = computed(() =>
       }}</span>
       <Input
         v-model:value="flowCode"
-        :disabled="editor.disabled"
+        :disabled="editor.disabled || isExistingFlow"
         :status="codeError ? 'error' : undefined"
         :placeholder="
           $t('pages.workflow.mimic.flowProperties.flowCodePlaceholder')
         "
       />
       <span v-if="codeError" class="text-xs text-red-500">{{ codeError }}</span>
+      <span v-if="isExistingFlow" class="text-muted-foreground text-xs">
+        {{ $t('pages.workflow.processDefinition.flowCodeImmutable') }}
+      </span>
     </div>
     <div class="flex flex-col gap-1">
       <span class="text-muted-foreground text-xs">{{

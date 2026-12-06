@@ -14,7 +14,7 @@ export interface ProcessDefinition {
   isPublish: number;
   designRevision: string;
   definitionStatus: string;
-  /** 定义级默认表单绑定；未绑定时后端因忽略 null 而不输出该键，只读展示用 */
+  /** 定义级默认表单绑定；未绑定时后端返回 null（字段存在），只读展示用 */
   formBinding?: null | WorkflowFormBinding;
   activityStatus: number;
   listenerType?: any;

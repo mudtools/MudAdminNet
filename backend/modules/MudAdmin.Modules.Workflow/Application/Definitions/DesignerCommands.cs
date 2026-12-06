@@ -54,6 +54,13 @@ public sealed class SaveDesignerDefinitionCommandHandler(
             {
                 throw new DomainException(WorkflowMessages.DefinitionInUse);
             }
+            // 流程编码是版本族身份（历史版本、发布锁、设计器锁均按编码）：设计器保存同样只允许回显
+            if (!string.IsNullOrWhiteSpace(definition.FlowCode)
+                && !string.Equals(definition.FlowCode.Trim(), existing.FlowCode, StringComparison.Ordinal))
+            {
+                throw new DomainException(WorkflowMessages.FlowCodeImmutable);
+            }
+            definition.FlowCode = existing.FlowCode;
             definition.Version = existing.Version;
             definition.IsPublish = existing.IsPublish;
             definition.ActivityStatus = existing.ActivityStatus;

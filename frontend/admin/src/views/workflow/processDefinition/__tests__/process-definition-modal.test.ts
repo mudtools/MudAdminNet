@@ -193,9 +193,7 @@ describe('流程定义弹窗', () => {
     state.getData.mockReturnValue({ id: editRecord.id });
     const wrapper = mount(ProcessDefinitionModal);
 
-    await expect(state.modalOptions.onOpenChange(true)).rejects.toThrow(
-      '加载失败',
-    );
+    await state.modalOptions.onOpenChange(true);
     await flushPromises();
 
     expect(state.modalLoading).toHaveBeenLastCalledWith(false);

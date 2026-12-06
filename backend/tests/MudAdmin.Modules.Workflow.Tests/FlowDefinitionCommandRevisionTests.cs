@@ -127,6 +127,32 @@ public sealed class FlowDefinitionCommandRevisionTests
     }
 
     [Fact]
+    public async Task 设计器保存_流程编码变更时拒绝且不写库()
+    {
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        repository.GetForUpdateAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowDefinition?>(Definition("leave", 0)));
+        var (nodes, skips) = FlowSkeleton.Build(DefinitionId);
+        var handler = new SaveDesignerDefinitionCommandHandler(repository,
+            Substitute.For<IWorkflowDefinitionSemanticValidator>(),
+            new WorkflowSubProcessGraphValidator(repository),
+            new WorkflowDesignerFormService(Substitute.For<IFlowFormRepository>(), []),
+            Substitute.For<ICurrentUser>(), TimeProvider.System);
+
+        var error = await Assert.ThrowsAsync<DomainException>(() => handler.Handle(
+            new SaveDesignerDefinitionCommand(new DesignerSaveBo
+            {
+                ExpectedRevision = "0",
+                Definition = ToDesignerJson(nodes, skips, DefinitionId, "leave-v2"),
+                Form = new DesignerSaveFormBo { Mode = "NONE" }
+            }), CancellationToken.None).AsTask());
+
+        Assert.Contains("不可修改", error.Message, StringComparison.Ordinal);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
+        await repository.DidNotReceive().DeleteNodesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 设计器保存_新增定义响应返回落库修订号()
     {
         var repository = Substitute.For<IFlowDefinitionRepository>();
@@ -302,9 +328,11 @@ public sealed class FlowDefinitionCommandRevisionTests
         await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
     }
 
-    private static DefJson ToDesignerJson(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips) => new()
+    private static DefJson ToDesignerJson(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        long? id = null, string flowCode = "designer-revision") => new()
     {
-        FlowCode = "designer-revision",
+        Id = id,
+        FlowCode = flowCode,
         FlowName = "设计器保存",
         NodeList = nodes.Select(node => new NodeJson
         {

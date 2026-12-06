@@ -216,6 +216,9 @@ public static class WorkflowMessages
     /// <summary>流程定义不存在</summary>
     public const string DefinitionNotFound = "流程定义不存在!";
 
+    /// <summary>流程编码是版本族身份，创建后不可修改（更新与设计器保存共用同一不变量）</summary>
+    public const string FlowCodeImmutable = "流程编码创建后不可修改，请复制为新流程后再调整编码";
+
     /// <summary>流程实例获取失败</summary>
     public const string InstanceNotFound = "流程实例获取失败!";
 
