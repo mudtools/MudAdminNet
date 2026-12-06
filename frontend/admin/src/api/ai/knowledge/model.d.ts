@@ -94,6 +94,37 @@ export interface AiKnowledgeDocument {
   updateTime?: null | string;
 }
 
+/** 文档工作台摘要：四类计数与能力位（轻量，可每 5 秒轮询） */
+export interface AiKnowledgeWorkspace {
+  id: AiChatId;
+  name: string;
+  /** 0 启用，1 停用 */
+  status: '0' | '1';
+  embeddingModelKey: string;
+  embeddingDimension: number;
+  documentCount: number;
+  readyDocumentCount: number;
+  failedDocumentCount: number;
+  syncingDocumentCount: number;
+  canQuery: boolean;
+  canRead: boolean;
+  canEditDocuments: boolean;
+  canManage: boolean;
+  version?: null | number;
+}
+
+/** 批量操作逐条失败明细 */
+export interface AiKnowledgeBatchFailure {
+  documentId: AiChatId;
+  reason: string;
+}
+
+/** 批量操作结果：部分成功语义 */
+export interface AiKnowledgeBatchResult {
+  succeeded: number;
+  failures: AiKnowledgeBatchFailure[];
+}
+
 /** 分段查看行：排障用，不含向量本体（只给 hasVector） */
 export interface AiKnowledgeChunk {
   id: AiChatId;

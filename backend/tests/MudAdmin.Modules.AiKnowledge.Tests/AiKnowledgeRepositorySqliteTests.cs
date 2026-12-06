@@ -378,14 +378,15 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
             .Handle(new GetAiKnowledgeQuery(hidden.Id), default);
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository,
                 AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser))
-            .Handle(new GetAiKnowledgeDocumentsQuery(hidden.Id), default);
+            .Handle(new GetAiKnowledgeDocumentsQuery(hidden.Id, new PageQuery()), default);
         var reader = new AiKnowledgeContentReader(_fsql, repository, knowledgeStore,
             AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), files);
 
         Assert.Equal(1, page.Total);
         Assert.Equal(visible.Id, Assert.Single(page.Rows).Id);
         Assert.Null(detail);
-        Assert.Empty(documents);
+        Assert.Empty(documents.Rows);
+        Assert.Equal(0, documents.Total);
         Assert.NotNull(await reader.GetForUserAsync(1, false, visible.Id, visibleDocument.Id));
         Assert.Null(await reader.GetForUserAsync(1, false, hidden.Id, hiddenDocument.Id));
         await files.DidNotReceive().ReadAsync(hiddenDocument.OssId, Arg.Any<CancellationToken>());
