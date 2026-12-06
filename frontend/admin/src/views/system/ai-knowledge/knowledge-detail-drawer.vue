@@ -8,6 +8,7 @@ import type {
   AiKnowledgePreviewTrace,
   AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
+import type { ID } from '@/api/common';
 import type { ResourceGrantConfig } from '@/api/security/resource-grant';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -39,6 +40,7 @@ import {
   Empty,
   Input,
   message,
+  Modal,
   Popconfirm,
   Space,
   Spin,
@@ -51,6 +53,16 @@ import {
   Upload,
 } from 'antdv-next';
 
+import {
+  countFailed,
+  countReady,
+  countSyncing,
+  formatSize,
+  statusColor,
+  statusText as statusTextOf,
+  vectorSyncColor,
+  vectorSyncText as vectorSyncTextOf,
+} from './helpers';
 import KnowledgeChunksDrawer from './knowledge-chunks-drawer.vue';
 
 const props = defineProps<{
@@ -58,6 +70,7 @@ const props = defineProps<{
   open: boolean;
 }>();
 const emit = defineEmits<{
+  editGrants: [knowledge: AiKnowledge];
   reload: [];
   'update:open': [value: boolean];
 }>();
@@ -96,6 +109,13 @@ const canRead = computed(
 const canChat = computed(
   () => hasAccessByCodes(['ai:chat:use']) && props.knowledge.status === '0',
 );
+/**
+ * 召回测试：后端 preview 要求 `ai:knowledge:query`（详情查询码），资源位为 ReadBit。
+ * 与原文下载 `ai:knowledge:read` 解耦（PRD-07 DK-10），故单列。
+ */
+const canPreview = computed(
+  () => hasAccessByCodes(['ai:knowledge:query']) && props.knowledge.canRead,
+);
 const canListReferences = computed(
   () =>
     hasAccessByCodes(['ai:knowledge:reference:list']) &&
@@ -117,6 +137,22 @@ const canSetPermission = computed(
     props.knowledge.canManage,
 );
 const documents = ref<AiKnowledgeDocument[]>([]);
+/** 文档计数以当前列表派生，保证轮询刷新后与表格同源；无列表权限时回退整库快照 */
+const failedCount = computed(() =>
+  canListDocuments.value
+    ? countFailed(documents.value)
+    : props.knowledge.failedDocumentCount,
+);
+const syncingCount = computed(() =>
+  canListDocuments.value
+    ? countSyncing(documents.value)
+    : props.knowledge.syncingDocumentCount,
+);
+const readyCount = computed(() =>
+  canListDocuments.value
+    ? countReady(documents.value)
+    : props.knowledge.readyDocumentCount,
+);
 const references = ref<AiAgentVersionReference[]>([]);
 const grantsConfig = ref<null | ResourceGrantConfig>(null);
 const grantsLoading = ref(false);
@@ -189,6 +225,8 @@ const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
 /** 分段查看抽屉 */
 const chunksOpen = ref(false);
 const chunksDocument = ref<AiKnowledgeDocument | null>(null);
+/** 引用定位目标分段 id；非空时打开分段抽屉即定位并高亮 */
+const chunksFocusId = ref<ID | null>(null);
 /** 自验页签：仅有对话权限时默认落到「问答自验」 */
 const verifyTab = ref('preview');
 const aiPlatform = useAdminAiPlatform();
@@ -196,12 +234,15 @@ const aiPlatform = useAdminAiPlatform();
 /** 引用点击：在本抽屉内打开该文档的分段，避免自验时再跳页面 */
 const panelPlatform = computed(() => ({
   ...aiPlatform,
-  openCitationSource: (citation: { documentId: number | string }) => {
+  openCitationSource: (citation: {
+    chunkId: number | string;
+    documentId: number | string;
+  }) => {
     const target = documents.value.find(
       (item) => String(item.id) === String(citation.documentId),
     );
     if (target) {
-      openChunks(target);
+      openChunks(target, citation.chunkId);
     }
   },
 }));
@@ -213,14 +254,15 @@ const chatGate = computed(() => {
   if (!props.knowledge.canRead) {
     return t('pages.system.aiKnowledge.chatNoReadPermission');
   }
-  if (props.knowledge.readyDocumentCount === 0) {
+  if (readyCount.value === 0) {
     return t('pages.system.aiKnowledge.chatNoReadyDocuments');
   }
   return '';
 });
 
-function openChunks(document: AiKnowledgeDocument) {
+function openChunks(document: AiKnowledgeDocument, chunkId?: ID) {
   chunksDocument.value = document;
+  chunksFocusId.value = chunkId ?? null;
   chunksOpen.value = true;
 }
 
@@ -291,66 +333,18 @@ const columns = computed(() => [
   },
   { title: t('pages.common.action'), key: 'action', width: 240 },
 ]);
-
-function statusColor(status: string) {
-  switch (status) {
-    case 'Failed': {
-      return 'red';
-    }
-    case 'Processing': {
-      return 'blue';
-    }
-    case 'Ready': {
-      return 'green';
-    }
-    default: {
-      return 'gold';
-    }
-  }
-}
+/** 文档列表本地分页（后端 documents 接口仍返回全量，PRD-07 DK-04 管理端不在本期） */
+const docPagination = computed(() => ({
+  pageSize: 20,
+  showSizeChanger: true,
+}));
 
 function statusText(status: string) {
-  switch (status) {
-    case 'Failed': {
-      return t('pages.system.aiKnowledge.statusFailed');
-    }
-    case 'Processing': {
-      return t('pages.system.aiKnowledge.statusProcessing');
-    }
-    case 'Ready': {
-      return t('pages.system.aiKnowledge.statusReady');
-    }
-    default: {
-      return t('pages.system.aiKnowledge.statusPending');
-    }
-  }
+  return statusTextOf(t, status);
 }
 
 function vectorSyncText(status: AiKnowledgeVectorSyncStatus) {
-  switch (status) {
-    case 'Failed': {
-      return t('pages.system.aiKnowledge.vectorFailed');
-    }
-    case 'Synced': {
-      return t('pages.system.aiKnowledge.vectorSynced');
-    }
-    case 'Syncing': {
-      return t('pages.system.aiKnowledge.vectorSyncing');
-    }
-    default: {
-      return t('pages.system.aiKnowledge.vectorPending');
-    }
-  }
-}
-
-function formatSize(bytes: number) {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return vectorSyncTextOf(t, status);
 }
 
 function formatTime(value?: null | string) {
@@ -398,9 +392,16 @@ async function load() {
   try {
     limits.value = await aiKnowledgeLimits().catch(() => null);
     await loadDocuments();
-    references.value = canListReferences.value
-      ? await aiKnowledgeReferences(props.knowledge.id)
-      : [];
+    if (canListReferences.value) {
+      try {
+        references.value = await aiKnowledgeReferences(props.knowledge.id);
+      } catch {
+        // 引用加载失败不阻断文档与授权摘要装配
+        references.value = [];
+      }
+    } else {
+      references.value = [];
+    }
     await Promise.all([loadGrants(), loadGrantsSchema()]);
   } finally {
     loading.value = false;
@@ -439,13 +440,29 @@ function beforeUpload(file: File) {
   return true;
 }
 
+function enqueueUpload(file: File) {
+  pendingUploads.push(file);
+  void pumpUploads();
+}
+
 function handleUpload(options: { file: Blob | string }) {
   if (!(options.file instanceof Blob)) {
     return;
   }
   const file = options.file as File;
-  pendingUploads.push(file);
-  void pumpUploads();
+  // 同名同大小文件疑似重复，先确认再入队
+  const duplicated = documents.value.some(
+    (doc) => doc.fileName === file.name && doc.fileSize === file.size,
+  );
+  if (duplicated) {
+    Modal.confirm({
+      content: t('pages.system.aiKnowledge.duplicateUploadTip'),
+      onOk: () => enqueueUpload(file),
+      title: t('pages.system.aiKnowledge.uploadDocument'),
+    });
+    return;
+  }
+  enqueueUpload(file);
 }
 
 /** 串行消费上传队列：逐个上传并记录结果，全部结束后统一刷新一次列表 */
@@ -480,6 +497,10 @@ async function pumpUploads() {
       }
     }
     if (succeeded > 0) {
+      // 成功项已刷新进文档列表，上传记录面板仅保留失败项供重试
+      uploadResults.value = uploadResults.value.filter(
+        (task) => task.status === 'failed',
+      );
       message.success(
         t('pages.system.aiKnowledge.uploadSuccess', { count: succeeded }),
       );
@@ -489,6 +510,10 @@ async function pumpUploads() {
   } finally {
     uploadPumpRunning = false;
     uploading.value = false;
+    // 兜底：退出循环后若期间又有文件入队（标志复位窗口），继续消费，避免漏传
+    if (pendingUploads.length > 0) {
+      void pumpUploads();
+    }
   }
 }
 
@@ -564,8 +589,12 @@ watch(
       return;
     }
     // 无原文读取权限时「召回测试」不可用，直接落到「问答自验」
-    verifyTab.value = canRead.value ? 'preview' : 'chat';
-    await load();
+    verifyTab.value = canPreview.value ? 'preview' : 'chat';
+    try {
+      await load();
+    } catch {
+      // 兜底：load 内部已按子请求隔离，此处防止意外 rejection 冒泡
+    }
     restartPolling();
   },
   { immediate: true },
@@ -596,22 +625,27 @@ onBeforeUnmount(() => {
       show-icon
     />
     <Alert
-      v-if="knowledge.failedDocumentCount > 0"
+      v-if="!limits && !loading"
+      class="mb-4"
+      :message="$t('pages.system.aiKnowledge.limitsUnavailable')"
+      type="warning"
+      show-icon
+    />
+    <Alert
+      v-if="failedCount > 0"
       class="mb-4"
       :message="
-        $t('pages.system.aiKnowledge.failedDocsAlert', {
-          count: knowledge.failedDocumentCount,
-        })
+        $t('pages.system.aiKnowledge.failedDocsAlert', { count: failedCount })
       "
       type="warning"
       show-icon
     />
     <Alert
-      v-else-if="knowledge.syncingDocumentCount > 0"
+      v-else-if="syncingCount > 0"
       class="mb-4"
       :message="
         $t('pages.system.aiKnowledge.syncingDocsAlert', {
-          count: knowledge.syncingDocumentCount,
+          count: syncingCount,
         })
       "
       type="info"
@@ -683,10 +717,15 @@ onBeforeUnmount(() => {
         v-if="canListDocuments"
         :columns="columns"
         :data-source="documents"
-        :pagination="false"
+        :pagination="docPagination"
         row-key="id"
         size="small"
       >
+        <template #emptyText>
+          <Empty
+            :description="$t('pages.system.aiKnowledge.documentsEmptyHint')"
+          />
+        </template>
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'fileName'">
             <div class="min-w-0">
@@ -697,7 +736,6 @@ onBeforeUnmount(() => {
                     generation: record.indexGeneration,
                   })
                 }}
-                · {{ formatSize(record.fileSize) }}
               </div>
               <Tooltip v-if="record.lastError" :title="record.lastError">
                 <div class="truncate text-xs text-red-500">
@@ -719,11 +757,11 @@ onBeforeUnmount(() => {
               v-if="record.vectorSyncError"
               :title="record.vectorSyncError"
             >
-              <Tag :color="statusColor(record.vectorSyncStatus)">
+              <Tag :color="vectorSyncColor(record.vectorSyncStatus)">
                 {{ vectorSyncText(record.vectorSyncStatus) }}
               </Tag>
             </Tooltip>
-            <Tag v-else :color="statusColor(record.vectorSyncStatus)">
+            <Tag v-else :color="vectorSyncColor(record.vectorSyncStatus)">
               {{ vectorSyncText(record.vectorSyncStatus) }}
             </Tag>
           </template>
@@ -738,7 +776,7 @@ onBeforeUnmount(() => {
                 type="link"
                 @click="openChunks(record)"
               >
-                {{ $t('pages.system.aiKnowledge.columnChunk') }}
+                {{ $t('pages.system.aiKnowledge.viewChunks') }}
               </Button>
               <Button
                 v-if="canRead && record.status === 'Ready'"
@@ -824,9 +862,13 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <Tabs v-if="canRead || canChat" v-model:active-key="verifyTab" class="mt-6">
+    <Tabs
+      v-if="canPreview || canChat"
+      v-model:active-key="verifyTab"
+      class="mt-6"
+    >
       <TabPane
-        v-if="canRead"
+        v-if="canPreview"
         key="preview"
         :tab="$t('pages.system.aiKnowledge.recallTest')"
       >
@@ -965,8 +1007,13 @@ onBeforeUnmount(() => {
     </Tabs>
 
     <template v-if="canSetPermission">
-      <div class="mt-6 mb-3 text-base font-medium">
-        {{ $t('pages.system.aiKnowledge.grantsSummary') }}
+      <div class="mt-6 mb-3 flex items-center justify-between">
+        <div class="text-base font-medium">
+          {{ $t('pages.system.aiKnowledge.grantsSummary') }}
+        </div>
+        <Button size="small" @click="emit('editGrants', knowledge)">
+          {{ $t('pages.system.aiKnowledge.manageGrantsAction') }}
+        </Button>
       </div>
       <Alert
         v-if="grantsError || grantsSchemaError"
@@ -986,6 +1033,7 @@ onBeforeUnmount(() => {
     <KnowledgeChunksDrawer
       v-model:open="chunksOpen"
       :document="chunksDocument"
+      :focus-chunk-id="chunksFocusId"
       :knowledge-id="knowledge.id"
     />
   </Drawer>

@@ -88,7 +88,7 @@ export function aiKnowledgeReprocess(id: ID, documentId: ID) {
 export function aiKnowledgeChunks(
   id: ID,
   documentId: ID,
-  params?: PageQuery & { keyword?: string },
+  params?: PageQuery & { chunkId?: ID; keyword?: string },
 ) {
   return runtime.http.get<PageResult<AiKnowledgeChunk>>(
     `${Api.root}/${id}/documents/${documentId}/chunks`,

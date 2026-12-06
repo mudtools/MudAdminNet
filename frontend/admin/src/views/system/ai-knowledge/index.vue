@@ -399,6 +399,7 @@ async function handleRemove(record: AiKnowledge) {
       v-if="selected"
       v-model:open="detailOpen"
       :knowledge="selected"
+      @edit-grants="handleGrants"
       @reload="query"
     />
     <KnowledgeGrantsModal @reload="query" />
