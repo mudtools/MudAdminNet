@@ -32,8 +32,8 @@ public class SchedulingSmokeTests
         var jobScheduler = host.Services.GetRequiredService<IJobScheduler>();
         var registry = host.Services.GetRequiredService<IJobExecutorRegistry>();
 
-        // Demo 模块 10 个 [JobExecutor] + 核心 JobLogCleanJob/OperLogCleanJob/AiChatSessionCleanJob 共 13 个执行器入册（含 DAG 账单任务与第二个 MapReduce）
-        Assert.Equal(13, registry.All.Count);
+        // Demo 模块 10 个 [JobExecutor] + 核心 JobLogCleanJob/OperLogCleanJob/AiChatSessionCleanJob/AiAgentMemoryCleanJob 共 14 个执行器入册（含 DAG 账单任务与第二个 MapReduce）
+        Assert.Equal(14, registry.All.Count);
         Assert.NotNull(registry.Resolve("alipayBillTask"));
         Assert.NotNull(registry.Resolve("summaryBillTask"));
         Assert.NotNull(registry.Resolve("testMapReduceAnnotation1"));
@@ -70,7 +70,7 @@ public class SchedulingSmokeTests
         var jobs = await jobScheduler.GetJobsAsync();
 
         // 管理端模式仍注册 durable 执行器（供 TriggerJob/Pause/Resume 操作），只是不建触发器
-        Assert.Equal(13, jobs.Count);
+        Assert.Equal(14, jobs.Count);
 
         await host.StopAsync();
     }

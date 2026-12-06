@@ -18,4 +18,7 @@ public interface IMonitorCleanupStore
     /// <summary>分批删除超期 AI 会话（含逻辑删除行）及其轮次。</summary>
     Task<AiChatCleanupResult> PurgeAiChatSessionsAsync(DateTime cutoff, int batchSize,
         CancellationToken ct = default);
+
+    /// <summary>分批物理删除已到期的 AI 长期记忆（含逻辑删除行），返回删除行数。</summary>
+    Task<int> PurgeExpiredAiMemoriesAsync(DateTime nowUtc, int batchSize, CancellationToken ct = default);
 }

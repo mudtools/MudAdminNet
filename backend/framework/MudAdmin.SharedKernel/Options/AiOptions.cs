@@ -160,6 +160,13 @@ public sealed class AiMcpStdioOptions
     public int MaxProcesses { get; set; } = 4;
 }
 
+/// <summary>上下文压缩配置（Ai:Rag:Compaction）</summary>
+public sealed class AiCompactionOptions
+{
+    /// <summary>是否调用 LLM 生成摘要；关闭时仅用规则摘要拼接，裁剪行为不变</summary>
+    public bool Enabled { get; set; } = true;
+}
+
 /// <summary>知识库索引与检索护栏；所有上限在服务端强制执行</summary>
 public sealed class AiRagOptions
 {
@@ -186,6 +193,9 @@ public sealed class AiRagOptions
 
     /// <summary>分块与上下文预算使用的 tokenizer 模型名（默认 gpt-4 → cl100k_base）。</summary>
     public string ChunkTokenizerModel { get; set; } = "gpt-4";
+
+    /// <summary>上下文压缩（Ai:Rag:Compaction）：关闭时不调 LLM 摘要，只用规则拼接，不影响裁剪。</summary>
+    public AiCompactionOptions Compaction { get; set; } = new();
 
     /// <summary>检索后处理：按余弦相似度去除近重复块。</summary>
     public bool EnableRedundancyFilter { get; set; } = true;

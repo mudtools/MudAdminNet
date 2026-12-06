@@ -151,7 +151,7 @@ function submitEdit() {
           </div>
           <ChatMarkdown
             v-else
-            :content="item.content || (item.error ? '' : '…')"
+            :content="item.content || (item.error || item.reasoning ? '' : '…')"
             :streaming="streaming"
           />
           <div v-if="item.retrievalPhase === 'no_hit'" class="mt-2">

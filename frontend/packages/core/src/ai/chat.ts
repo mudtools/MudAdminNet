@@ -289,8 +289,8 @@ export function useAiChat(deps: AiChatDeps) {
       if (generation === requestGeneration) {
         streaming.value = false;
         controller = null;
-        if (!assistant.content) {
-          // 没有产出：清掉占位气泡，避免空白消息残留
+        if (!assistant.content && !assistant.reasoning) {
+          // 没有产出（正文与思考都为空白）：清掉占位气泡，避免空白消息残留。
           messages.value = messages.value.filter(
             (item) => item.id !== assistant.id,
           );

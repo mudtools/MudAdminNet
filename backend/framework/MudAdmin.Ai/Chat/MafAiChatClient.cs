@@ -1175,9 +1175,10 @@ public sealed partial class MafAiChatClient(
             return await questionRecommender.RecommendAsync(new AiQuestionRecommendRequest(conversation.Model,
                 conversation.UserContent, answer, recommend?.Prompt), ct);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            throw;
+            // 推荐是主回答完成后的旁路增强：此时用户中止或内部超时都不应把已成功的回答判为失败
+            return [];
         }
         catch (Exception ex)
         {
@@ -1215,7 +1216,7 @@ public sealed partial class MafAiChatClient(
                 Temperature = model.Temperature is null ? null : (float)model.Temperature.Value,
                 TopP = model.TopP is null ? null : (float)model.TopP.Value,
                 MaxOutputTokens = model.MaxOutputTokens,
-                Reasoning = BuildReasoningOptions(model)
+                Reasoning = BuildReasoningOptions(options.CurrentValue.Reasoning, model)
             }
         }, loggerFactory);
     }
@@ -1225,10 +1226,11 @@ public sealed partial class MafAiChatClient(
     /// 部署开关关闭、模型未配置或显式 none 时返回 null（不启用思考，和普通模型完全一致）；
     /// Full 输出在部署未放行时降级为 Summary，避免暴露完整思考链。
     /// </summary>
-    private ReasoningOptions? BuildReasoningOptions(AiModelDescriptor model)
+    internal static ReasoningOptions? BuildReasoningOptions(AiReasoningOptions settings, AiModelDescriptor model)
     {
-        var settings = options.CurrentValue.Reasoning;
-        if (!settings.Enabled || (model.ReasoningEffort is null && model.ReasoningOutput is null))
+        if (!settings.Enabled
+            || (model.ReasoningEffort is null && model.ReasoningOutput is null)
+            || string.Equals(model.ReasoningEffort, "none", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -1239,7 +1241,6 @@ public sealed partial class MafAiChatClient(
             "medium" => ReasoningEffort.Medium,
             "high" => ReasoningEffort.High,
             "extra_high" => ReasoningEffort.ExtraHigh,
-            "none" => ReasoningEffort.None,
             _ => (ReasoningEffort?)null
         };
         var output = model.ReasoningOutput switch

@@ -7,7 +7,7 @@ namespace MudAdmin.Persistence.FreeSql.Directories;
 
 /// <summary>
 /// 监控日志清理端口实现：保留原有分批策略与方言兼容处理
-/// （操作日志按主键区间删除；AI 会话按 400 条 IN 删除以兼容 SQLite 999 变量上限）。
+/// （操作日志按主键区间删除；AI 会话与 AI 记忆按批 IN 删除以兼容 SQLite 999 变量上限）。
 /// </summary>
 public sealed class MonitorCleanupStore(IFreeSql fsql) : IMonitorCleanupStore
 {
@@ -85,5 +85,38 @@ public sealed class MonitorCleanupStore(IFreeSql fsql) : IMonitorCleanupStore
         }
 
         return new AiChatCleanupResult(sessions, turns);
+    }
+
+    public async Task<int> PurgeExpiredAiMemoriesAsync(DateTime nowUtc, int batchSize,
+        CancellationToken ct = default)
+    {
+        var total = 0;
+        while (true)
+        {
+            // 含逻辑删除的记忆：过期后无论是否已删除都物理清除，避免长期占用用户配额外的存储
+            var ids = await fsql.Select<SysAiAgentMemory>()
+                .DisableGlobalFilter()
+                .Where(a => a.ExpireTime != null && a.ExpireTime <= nowUtc)
+                .OrderBy(a => a.Id)
+                .Limit(batchSize)
+                .ToListAsync(a => a.Id, ct);
+            if (ids.Count == 0)
+            {
+                break;
+            }
+
+            var deleted = await fsql.Delete<SysAiAgentMemory>()
+                .DisableGlobalFilter()
+                .Where(a => ids.Contains(a.Id))
+                .ExecuteAffrowsAsync(ct);
+            total += deleted;
+
+            if (ids.Count < batchSize || deleted == 0)
+            {
+                break;
+            }
+        }
+
+        return total;
     }
 }

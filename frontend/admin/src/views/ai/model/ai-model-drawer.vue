@@ -40,6 +40,7 @@ import {
   Select,
 } from 'antdv-next';
 
+import AiModelPresetPanel from './ai-model-preset-panel.vue';
 import {
   AI_MODEL_TYPE_OPTIONS,
   createAiModelFormValues,
@@ -49,7 +50,6 @@ import {
 import {
   applyProviderPreset,
   findProviderPreset,
-  hasPresetForType,
   missingVersionSegment,
   presetModelsOfType,
   PROVIDER_PRESETS,
@@ -213,11 +213,10 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-// ── 供应商预设（纯前端输入辅助） ────────────────────
+// ── 供应商预设（非模态面板；模板仅作输入辅助） ──────────
 
-const presetExpanded = ref(true);
-const presetKey = ref<string>();
-const presetModelName = ref<string>();
+/** 模板助手面板开关：浮在抽屉左侧，表单与面板可同时操作 */
+const presetPanelOpen = ref(false);
 /** 上次模板自动填充的标识/展示名/模型名：仍等于它说明用户没手改，可以继续联动 */
 const lastAuto = ref<AutoFilled>({
   displayName: '',
@@ -226,21 +225,9 @@ const lastAuto = ref<AutoFilled>({
 });
 /** 上次套用模板的用途：切换用途时据此识别并清理模板来源的配置 */
 const lastAutoType = ref<AiModelType>();
-
-const modelTypeLabel = (type: AiModelType) =>
-  t(
-    AI_MODEL_TYPE_OPTIONS.find((item) => item.value === type)?.label ??
-      'pages.ai.model.typeChat',
-  );
-
-/** 模板供应商只列当前用途有模板的厂商；无模板的厂商仍可在「供应商」字段手输 */
-const presetOptions = computed(() =>
-  PROVIDER_PRESETS.filter((preset) =>
-    hasPresetForType(preset, formData.value.modelType),
-  ).map((preset) => ({
-    label: t(preset.labelKey),
-    value: preset.key,
-  })),
+/** 表单已有端点/模型名：面板据此提示"套用会覆盖" */
+const hasExistingPresetValues = computed(
+  () => !!formData.value.baseUrl?.trim() || !!formData.value.modelName?.trim(),
 );
 
 const providerOptions = computed(() =>
@@ -260,10 +247,6 @@ const modelTypeOptions = computed(() =>
   })),
 );
 
-const activePreset = computed<ProviderPreset | undefined>(() =>
-  findProviderPreset(presetKey.value),
-);
-
 /** 预设图标：按 value 反查，未知供应商返回 undefined（不显示图标） */
 function findPresetIcon(key?: unknown) {
   return typeof key === 'string' ? findProviderPreset(key)?.icon : undefined;
@@ -280,25 +263,6 @@ function presetIcon(key?: unknown) {
 /** 供应商输入框左侧图标：手填的自建网关没有对应预设，此时不显示图标 */
 const providerPreset = computed(() =>
   findProviderPreset(formData.value.provider),
-);
-
-/** 模板模型只列当前用途：避免把对话模型套进 Embedding/Rerank 配置 */
-const presetModelOptions = computed(() =>
-  presetModelsOfType(activePreset.value, formData.value.modelType).map(
-    (model) => ({
-      label: t('pages.ai.model.providerOption', {
-        label: t(model.labelKey),
-        key: model.name,
-      }),
-      value: model.name,
-    }),
-  ),
-);
-
-const presetBlockTitle = computed(() =>
-  isUpdate.value
-    ? t('pages.ai.model.presetTitleUpdate')
-    : t('pages.ai.model.presetTitleCreate'),
 );
 
 function applyPreset(
@@ -320,8 +284,6 @@ function applyPreset(
   );
   lastAuto.value = { ...auto };
   lastAutoType.value = model.modelType;
-  presetKey.value = preset.key;
-  presetModelName.value = model.name;
   if (!silent) {
     window.message.success(
       t('pages.ai.model.presetApplied', { name: t(preset.labelKey) }),
@@ -329,41 +291,13 @@ function applyPreset(
   }
 }
 
-/** 套用模板：同步用途/端点/模型名，Embedding 写入维度，Rerank 清空维度；不动密钥、备注 */
-function handleApplyPreset() {
-  const preset = activePreset.value;
-  const model = presetModelsOfType(preset, formData.value.modelType).find(
-    (item) => item.name === presetModelName.value,
-  );
-  if (!preset || !model) {
-    window.message.warning(t('pages.ai.model.presetSelectRequired'));
-    return;
-  }
-
-  // 已有端点/模型名 = 再次套用会覆盖，先二次确认；首次套用空表单不打扰（矩阵 #2）
-  if (formData.value.baseUrl?.trim() || formData.value.modelName?.trim()) {
-    window.modal.confirm({
-      title: t('pages.ai.model.presetConfirmTitle'),
-      content: t('pages.ai.model.presetConfirmContent', {
-        type: modelTypeLabel(model.modelType),
-        baseUrl: preset.baseUrl,
-        modelName: model.name,
-      }),
-      onOk: () => applyPreset(preset, model),
-    });
-    return;
-  }
-
-  applyPreset(preset, model);
+/** 模板面板套用：面板内已完成预览与覆盖提示，这里只把结果写入表单 */
+function handlePanelApply(payload: {
+  model: ProviderModelPreset;
+  preset: ProviderPreset;
+}) {
+  applyPreset(payload.preset, payload.model);
 }
-
-watch(presetKey, (key) => {
-  const preset = findProviderPreset(key);
-  presetModelName.value = presetModelsOfType(
-    preset,
-    formData.value.modelType,
-  )[0]?.name;
-});
 
 /**
  * 手动切换用途：若当前模型名仍来自其它用途的模板，则清空模型名与类型参数。
@@ -408,19 +342,6 @@ watch(
   () => formData.value.modelType,
   (modelType) => {
     formData.value = normalizeAiModelFormValues(formData.value, modelType);
-    // 用途变化后，模板供应商/模型可能不再适用：自动切到该用途的第一个模板
-    const preset = activePreset.value;
-    if (preset) {
-      const candidates = presetModelsOfType(preset, modelType);
-      if (candidates.length === 0) {
-        presetKey.value = undefined;
-        presetModelName.value = undefined;
-      } else if (
-        !candidates.some((model) => model.name === presetModelName.value)
-      ) {
-        presetModelName.value = candidates[0]?.name;
-      }
-    }
     formInstance.value?.clearValidate();
   },
 );
@@ -486,6 +407,9 @@ async function handleTest() {
 }
 
 const [BasicDrawer, drawerApi] = useVbenDrawer({
+  // 模板面板浮在抽屉遮罩之上（2020），抽屉必须显式声明层级：
+  // 否则 Vben 抽屉会退化为 DOM 顺序，遮罩可能盖住浮层；2000 也让面板内的 Select 下拉（2050）在面板之上。
+  zIndex: 2000,
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
@@ -505,10 +429,8 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       presetType?: AiModelType;
     };
     isUpdate.value = !!id;
-    // 新增态默认展开快速填充；编辑态收起（避免误覆盖已配好的端点）
-    presetExpanded.value = !isUpdate.value;
-    presetKey.value = undefined;
-    presetModelName.value = undefined;
+    // 面板每次打开都从关闭开始：用户需要时再主动呼出，避免误覆盖
+    presetPanelOpen.value = false;
     lastAuto.value = { displayName: '', modelKey: '', modelName: '' };
     lastAutoType.value = undefined;
 
@@ -569,6 +491,7 @@ async function handleConfirm() {
 }
 
 async function handleClosed() {
+  presetPanelOpen.value = false;
   formData.value = getDefaultValues();
   formInstance.value?.resetFields();
   resetInitialized();
@@ -577,6 +500,17 @@ async function handleClosed() {
 
 <template>
   <BasicDrawer :title="title" :size="680">
+    <template #extra>
+      <a-button
+        size="small"
+        :type="presetPanelOpen ? 'primary' : 'default'"
+        @click="presetPanelOpen = !presetPanelOpen"
+      >
+        <IconifyIcon class="mr-1 size-3.5" icon="lucide:sparkles" />
+        {{ $t('pages.ai.model.presetEntry') }}
+      </a-button>
+    </template>
+
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <Divider>{{ $t('pages.ai.model.sectionBasic') }}</Divider>
       <FormItem
@@ -621,102 +555,6 @@ async function handleClosed() {
       </div>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         {{ modelTypeHint }}
-      </div>
-
-      <div class="bg-muted/40 mb-4 rounded-lg border border-dashed p-3">
-        <div class="flex items-center justify-between">
-          <span class="text-sm font-medium">{{ presetBlockTitle }}</span>
-          <a-button
-            size="small"
-            type="link"
-            @click="presetExpanded = !presetExpanded"
-          >
-            {{
-              presetExpanded
-                ? $t('pages.common.collapse')
-                : $t('pages.common.expand')
-            }}
-          </a-button>
-        </div>
-        <div v-if="presetExpanded" class="mt-3 flex flex-col gap-2">
-          <div class="text-muted-foreground text-xs">
-            {{
-              $t('pages.ai.model.presetCurrentType', {
-                type: modelTypeLabel(formData.modelType),
-              })
-            }}
-          </div>
-          <div class="flex items-center gap-2">
-            <Select
-              v-model:value="presetKey"
-              allow-clear
-              option-filter-prop="label"
-              :options="presetOptions"
-              :placeholder="$t('pages.ai.model.presetProviderPlaceholder')"
-              show-search
-              class="flex-1"
-            >
-              <template #prefix>
-                <IconifyIcon
-                  v-if="activePreset"
-                  :icon="activePreset.icon"
-                  class="size-4"
-                />
-              </template>
-              <template #optionRender="{ option }">
-                <div class="flex items-center gap-2">
-                  <IconifyIcon
-                    class="size-4 shrink-0"
-                    :icon="presetIcon(option.value)"
-                  />
-                  <span class="truncate">{{ option.label }}</span>
-                </div>
-              </template>
-            </Select>
-            <a-button
-              :disabled="!presetModelName"
-              type="primary"
-              @click="handleApplyPreset"
-            >
-              {{ $t('pages.ai.model.presetApply') }}
-            </a-button>
-          </div>
-          <FormAutoComplete
-            v-model:value="presetModelName"
-            allow-clear
-            class="w-full"
-            :options="presetModelOptions"
-            :placeholder="$t('pages.ai.model.presetModelPlaceholder')"
-          />
-          <div
-            v-if="activePreset && presetModelOptions.length === 0"
-            class="text-xs text-orange-500"
-          >
-            {{
-              $t('pages.ai.model.presetNoModelForType', {
-                type: modelTypeLabel(formData.modelType),
-              })
-            }}
-          </div>
-          <div
-            v-if="activePreset?.descriptionKey"
-            class="text-xs text-orange-500"
-          >
-            {{ $t(activePreset.descriptionKey) }}
-          </div>
-          <a
-            v-if="activePreset?.docsUrl"
-            class="text-xs"
-            :href="activePreset.docsUrl"
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            {{ $t('pages.ai.model.presetDocsLink') }}
-          </a>
-          <div class="text-muted-foreground text-xs">
-            {{ $t('pages.ai.model.presetHint') }}
-          </div>
-        </div>
       </div>
 
       <FormItem :label="$t('pages.ai.model.providerLabel')" name="provider">
@@ -1035,14 +873,16 @@ async function handleClosed() {
 
     <!-- 测试连接与「确定」同排：测试失败不阻断保存（隔离网络下仍需先落库） -->
     <template #center-footer>
-      <a-button
-        v-if="isChat"
-        :disabled="testDisabled"
-        :loading="testing"
-        @click="handleTest"
-      >
+      <a-button :disabled="testDisabled" :loading="testing" @click="handleTest">
         {{ $t('pages.ai.model.testConnection') }}
       </a-button>
     </template>
+
+    <AiModelPresetPanel
+      v-model:open="presetPanelOpen"
+      :has-existing="hasExistingPresetValues"
+      :model-type="formData.modelType"
+      @apply="handlePanelApply"
+    />
   </BasicDrawer>
 </template>

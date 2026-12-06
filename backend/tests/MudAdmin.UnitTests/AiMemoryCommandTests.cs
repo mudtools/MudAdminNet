@@ -20,12 +20,17 @@ public sealed class AiMemoryCommandTests
 {
     private const long UserId = 9;
 
-    private static IOptionsMonitor<AiOptions> BuildOptions(int maxItems = 500)
+    private static IOptionsMonitor<AiOptions> BuildOptions(int maxItems = 500, int maxContentChars = 2_000)
     {
         var monitor = Substitute.For<IOptionsMonitor<AiOptions>>();
         monitor.CurrentValue.Returns(new AiOptions
         {
-            Memory = new AiMemoryOptions { Enabled = true, MaxItemsPerUser = maxItems }
+            Memory = new AiMemoryOptions
+            {
+                Enabled = true,
+                MaxItemsPerUser = maxItems,
+                MaxContentChars = maxContentChars
+            }
         });
         return monitor;
     }
@@ -81,6 +86,20 @@ public sealed class AiMemoryCommandTests
     }
 
     [Fact]
+    public async Task 正文超过部署上限应拒绝()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
+        var handler = new CreateAiMemoryCommandHandler(store, embedding,
+            BuildOptions(maxContentChars: 4), BuildUser(), TimeProvider.System);
+
+        await Assert.ThrowsAsync<DomainException>(() => handler.Handle(
+            new CreateAiMemoryCommand(new AiMemoryCreateRequest("fact", "超过四个字", null, null, null, null)),
+            CancellationToken.None).AsTask());
+        await store.DidNotReceive().AddAsync(Arg.Any<SysAiAgentMemory>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Embedding失败仍应保存记忆()
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
@@ -108,7 +127,7 @@ public sealed class AiMemoryCommandTests
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         var create = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(null),
             TimeProvider.System);
-        var update = new UpdateAiMemoryCommandHandler(store, embedding, BuildUser(null));
+        var update = new UpdateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(null));
 
         await Assert.ThrowsAsync<NotLoginException>(() => create.Handle(
             new CreateAiMemoryCommand(new AiMemoryCreateRequest("fact", "内容", null, null, null, null)),
@@ -124,7 +143,7 @@ public sealed class AiMemoryCommandTests
         var store = Substitute.For<IAiAgentMemoryStore>();
         store.FindAsync(UserId, 1, Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         var handler = new UpdateAiMemoryCommandHandler(store, Substitute.For<IAiMemoryEmbeddingProvider>(),
-            BuildUser());
+            BuildOptions(), BuildUser());
 
         Assert.False(await handler.Handle(
             new UpdateAiMemoryCommand(1, new AiMemoryUpdateRequest("新内容", null, null, null)),
