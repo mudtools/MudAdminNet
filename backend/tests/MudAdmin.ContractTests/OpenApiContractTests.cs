@@ -99,6 +99,9 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
         var itemProperties = schemas?["AiToolItem"]?["properties"] as JsonObject;
         Assert.NotNull(itemProperties);
         Assert.NotNull(itemProperties["toolKey"]);
+        // 管理端列表同时需要调用名与产品名（工具标识 / 工具名称）
+        Assert.NotNull(itemProperties["name"]);
+        Assert.NotNull(itemProperties["displayName"]);
     }
 
     [Fact]

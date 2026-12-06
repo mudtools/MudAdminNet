@@ -71,10 +71,12 @@ public class AiToolCatalogTests
         var builtin = tools.Single(tool => tool.Name == "get_current_user");
         Assert.Equal(AiToolKeys.Builtin("get_current_user"), builtin.ToolKey);
         Assert.False(builtin.RequiresGrant);
+        Assert.Equal("当前用户信息", builtin.DisplayName);
 
         var business = tools.Single(tool => tool.Name == AiToolCatalog.DepartmentTreeToolName);
         Assert.Equal(AiToolKeys.Business(AiToolCatalog.DepartmentTreeToolName), business.ToolKey);
         Assert.True(business.RequiresGrant);
+        Assert.Equal("部门查询", business.DisplayName);
     }
 
     [Fact]
@@ -98,6 +100,8 @@ public class AiToolCatalogTests
         var mcpTools = tools.Where(tool => tool.Source == "MCP").ToArray();
         Assert.Equal(2, mcpTools.Length);
         Assert.All(mcpTools, tool => Assert.True(tool.RequiresGrant));
+        // 外部 MCP 工具未登记显示名：回退为工具名本身，管理端不出现空白
+        Assert.All(mcpTools, tool => Assert.Equal(tool.Name, tool.DisplayName));
         Assert.Contains(mcpTools, tool => tool.ToolKey == AiToolKeys.Mcp("1001", McpToolName));
         Assert.Contains(mcpTools, tool => tool.ToolKey == AiToolKeys.Mcp("1002", McpToolName));
 
@@ -176,6 +180,9 @@ public class AiToolCatalogTests
         Assert.Equal(McpToolName, secondItem.Name);
         Assert.Equal(new long[] { RoleId }, firstItem.RoleIds);
         Assert.Equal(new long[] { OtherRoleId }, secondItem.RoleIds);
+
+        // 管理端列表必须带显示名（工具名称列），并与工具目录同口径
+        Assert.Equal("当前用户信息", result.Items.Single(item => item.Name == "get_current_user").DisplayName);
     }
 
     [Fact]

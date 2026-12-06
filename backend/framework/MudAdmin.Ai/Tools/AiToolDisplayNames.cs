@@ -9,9 +9,8 @@ public static class AiToolDisplayNames
     private static readonly Dictionary<string, string> Names =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            // 内置工具名定义在宿主 AiToolRegistration，此处按契约中的工具名登记显示名
-            ["get_current_user"] = "当前用户信息",
-            ["get_server_time"] = "服务器时间",
+            [AiToolCatalog.CurrentUserToolName] = "当前用户信息",
+            [AiToolCatalog.ServerTimeToolName] = "服务器时间",
             [AiToolCatalog.DepartmentTreeToolName] = "部门查询",
             [AiToolCatalog.SearchUsersToolName] = "用户搜索",
             [AiToolCatalog.DictItemsToolName] = "字典查询",

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AiToolRoleOption } from '@/api/ai/tool/model';
+import type { ID } from '@/api/common';
 
 import { ref } from 'vue';
 
@@ -10,7 +11,7 @@ import { Select } from 'antdv-next';
 const emit = defineEmits<{ reload: [] }>();
 
 const roleOptions = ref<AiToolRoleOption[]>([]);
-const selectedRoleIds = ref<number[]>([]);
+const selectedRoleIds = ref<ID[]>([]);
 const tool = ref<{ displayName?: string; name?: string; toolKey?: string }>();
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -22,7 +23,7 @@ const [BasicModal, modalApi] = useVbenModal({
     const data = modalApi.getData() as {
       displayName?: string;
       name?: string;
-      roleIds: number[];
+      roleIds: ID[];
       roles: AiToolRoleOption[];
       toolKey?: string;
     };
@@ -61,7 +62,10 @@ async function handleConfirm() {
         </span>
         {{ tool?.displayName || tool?.name }}
       </div>
-      <div class="text-muted-foreground font-mono text-xs break-all">
+      <div
+        v-if="tool?.displayName !== tool?.name"
+        class="text-muted-foreground font-mono text-xs break-all"
+      >
         {{ $t('pages.ai.tool.identifierLabel') }}{{ tool?.name }}
       </div>
       <div class="text-muted-foreground text-xs break-all">

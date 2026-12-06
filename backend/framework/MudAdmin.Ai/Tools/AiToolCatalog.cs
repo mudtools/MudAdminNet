@@ -22,6 +22,12 @@ namespace MudAdmin.Ai;
 /// </summary>
 public sealed class AiToolCatalog : IAiToolCatalog
 {
+    /// <summary>工具名：当前登录用户</summary>
+    public const string CurrentUserToolName = "get_current_user";
+
+    /// <summary>工具名：服务端时间</summary>
+    public const string ServerTimeToolName = "get_server_time";
+
     /// <summary>工具名：部门树</summary>
     public const string DepartmentTreeToolName = "get_department_tree";
 

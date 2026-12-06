@@ -1,3 +1,5 @@
+import type { ID } from '@/api/common';
+
 /** AI 工具（管理端；与后端 AiToolItem 对应） */
 export interface AiToolItem {
   /** 工具名（运行时调用标识） */
@@ -13,12 +15,12 @@ export interface AiToolItem {
   /** 是否需按角色授权（内置为 false，业务与 MCP 为 true） */
   requiresGrant: boolean;
   /** 已授权角色 ID（需授权工具为空时仅超级管理员可见） */
-  roleIds: number[];
+  roleIds: ID[];
 }
 
-/** 角色选项 */
+/** 角色选项（长整型 ID 全局按字符串下发，避免 JS 精度丢失） */
 export interface AiToolRoleOption {
-  id: number;
+  id: ID;
   name: string;
 }
 

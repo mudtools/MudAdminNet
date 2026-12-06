@@ -1,4 +1,5 @@
 import type { AiToolItem, AiToolRoleOption } from '@/api/ai/tool/model';
+import type { ID } from '@/api/common';
 import type { VxeGridProps } from 'vxe-table';
 
 /** 图标按来源区分：内置能力 / 业务能力 / 外部 MCP */
@@ -25,13 +26,13 @@ export function toolSourceColor(toolKey: string) {
 
 /** 角色 ID → 角色名，表格与卡片共用 */
 export function roleNameMapOf(roles: AiToolRoleOption[]) {
-  return new Map(roles.map((role) => [role.id, role.name]));
+  return new Map<ID, string>(roles.map((role) => [role.id, role.name]));
 }
 
 /** 可见范围文案：内置工具对所有登录用户开放，业务与 MCP 工具按角色授权 */
 export function toolScopeText(
   row: AiToolItem,
-  roleNameMap: Map<number, string>,
+  roleNameMap: Map<ID, string>,
   t: (key: string) => string,
 ) {
   if (!row.requiresGrant) {
