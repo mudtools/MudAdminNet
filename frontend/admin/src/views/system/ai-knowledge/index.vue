@@ -3,6 +3,7 @@ import type { AiKnowledge } from '@/api/ai/knowledge/model';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   aiKnowledgeChangeStatus,
@@ -30,7 +31,6 @@ import {
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
-import KnowledgeDetailDrawer from './knowledge-detail-drawer.vue';
 import KnowledgeFormModal from './knowledge-form-modal.vue';
 import KnowledgeGrantsModalComponent from './knowledge-grants-modal.vue';
 import KnowledgeSearchForm from './knowledge-search.vue';
@@ -65,11 +65,10 @@ function handleGrants(record: AiKnowledge) {
   grantsModalApi.setData({ record }).open();
 }
 
+const router = useRouter();
 const statusSavingId = ref<null | number | string>(null);
 const formOpen = ref(false);
 const editing = ref<AiKnowledge | null>(null);
-const detailOpen = ref(false);
-const selected = ref<AiKnowledge | null>(null);
 const tableLoading = ref(false);
 
 const searchFormRef = ref<InstanceType<typeof KnowledgeSearchForm>>();
@@ -125,9 +124,12 @@ function handleEdit(record: AiKnowledge) {
   formOpen.value = true;
 }
 
-function handleManage(record: AiKnowledge) {
-  selected.value = record;
-  detailOpen.value = true;
+/** 文档工作台：以 ?knowledgeId= 打开工作区标签页（同库复用同一 tab） */
+function openWorkspace(record: AiKnowledge) {
+  void router.push({
+    path: '/ai/knowledge-documents',
+    query: { knowledgeId: String(record.id) },
+  });
 }
 
 async function handleChangeStatus(checked: boolean, record: AiKnowledge) {
@@ -135,10 +137,6 @@ async function handleChangeStatus(checked: boolean, record: AiKnowledge) {
   try {
     await aiKnowledgeChangeStatus(record.id, checked, record.version ?? 1);
     await query();
-    // 文档抽屉若正打开该知识库，同步其状态避免展示旧值
-    if (selected.value?.id === record.id) {
-      selected.value = { ...selected.value, status: checked ? '0' : '1' };
-    }
     message.success(
       checked
         ? t('pages.system.aiKnowledge.enabledMessage')
@@ -341,7 +339,7 @@ async function handleRemove(record: AiKnowledge) {
                 <action-button
                   v-access:code="['ai:knowledge:document:list']"
                   :disabled="!row.canQuery"
-                  @click="handleManage(row)"
+                  @click="openWorkspace(row)"
                 >
                   {{ $t('pages.system.aiKnowledge.documents') }}
                 </action-button>
@@ -393,13 +391,6 @@ async function handleRemove(record: AiKnowledge) {
     <KnowledgeFormModal
       v-model:open="formOpen"
       :record="editing"
-      @reload="query"
-    />
-    <KnowledgeDetailDrawer
-      v-if="selected"
-      v-model:open="detailOpen"
-      :knowledge="selected"
-      @edit-grants="handleGrants"
       @reload="query"
     />
     <KnowledgeGrantsModal @reload="query" />

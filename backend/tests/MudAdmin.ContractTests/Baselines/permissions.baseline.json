@@ -84,6 +84,12 @@
     "AiKnowledgeController.Add": [
       "ai:knowledge:add"
     ],
+    "AiKnowledgeController.BatchRemove": [
+      "ai:knowledge:document:remove"
+    ],
+    "AiKnowledgeController.BatchReprocess": [
+      "ai:knowledge:document:reprocess"
+    ],
     "AiKnowledgeController.Chunks": [
       "ai:knowledge:read"
     ],
@@ -134,6 +140,9 @@
     ],
     "AiKnowledgeController.Upload": [
       "ai:knowledge:document:upload"
+    ],
+    "AiKnowledgeController.Workspace": [
+      "ai:knowledge:document:list"
     ],
     "AiMcpServerController.Add": [
       "ai:mcp:add"

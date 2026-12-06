@@ -1,0 +1,242 @@
+import { flushPromises, mount } from '@vue/test-utils';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import VerifyPanel from '../components/verify-panel.vue';
+
+const state = vi.hoisted(() => ({
+  message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+}));
+
+const api = vi.hoisted(() => ({ aiKnowledgePreview: vi.fn() }));
+vi.mock('@/api/ai/knowledge', () => api);
+
+vi.mock('@/views/ai/assistant/platform', () => ({
+  useAdminAiPlatform: () => ({}),
+}));
+
+vi.mock('@mud/ai/views', () => ({
+  AiDialog: {
+    name: 'AiDialog',
+    props: [
+      'embedded',
+      'knowledgeBaseId',
+      'platform',
+      'scopeName',
+      'showSessionSidebar',
+    ],
+    setup: () => () => null,
+  },
+}));
+
+vi.mock('antdv-next', async () => {
+  const { h } = await import('vue');
+  const passthrough = (name: string, props: string[] = []) => ({
+    name,
+    props,
+    setup(_: unknown, { slots }: any) {
+      return () => h('div', { class: name.toLowerCase() }, slots.default?.());
+    },
+  });
+  const TextArea = {
+    name: 'TextArea',
+    props: ['value', 'rows', 'maxlength', 'placeholder'],
+    emits: ['update:value'],
+    setup(props: any, { emit }: any) {
+      return () =>
+        h('textarea', {
+          onInput: (event: any) => emit('update:value', event.target.value),
+          value: props.value,
+        });
+    },
+  };
+  const Input = Object.assign(passthrough('Input', ['value']), { TextArea });
+  const Alert = {
+    name: 'Alert',
+    props: ['message', 'type', 'showIcon'],
+    setup(props: any) {
+      return () => h('div', { class: 'alert' }, props.message);
+    },
+  };
+  return {
+    Alert,
+    Button: {
+      name: 'Button',
+      props: ['loading', 'type'],
+      emits: ['click'],
+      setup(_: unknown, { slots, emit }: any) {
+        return () =>
+          h('button', { onClick: () => emit('click') }, slots.default?.());
+      },
+    },
+    Empty: {
+      name: 'Empty',
+      props: ['description'],
+      setup(props: any) {
+        return () => h('div', { class: 'empty' }, props.description);
+      },
+    },
+    Input,
+    message: state.message,
+    Switch: passthrough('Switch', ['checked', 'size']),
+    TabPane: {
+      name: 'TabPane',
+      props: ['tab'],
+      setup(props: any, { slots }: any) {
+        return () =>
+          h('div', { class: 'tabpane' }, [
+            h('span', { class: 'tablabel' }, props.tab),
+            slots.default?.(),
+          ]);
+      },
+    },
+    Tabs: passthrough('Tabs', ['activeKey']),
+    Tag: passthrough('Tag', ['color']),
+    Tooltip: passthrough('Tooltip', ['title']),
+  };
+});
+
+const chunksDrawerStub = {
+  name: 'KnowledgeChunksDrawer',
+  props: ['documentId', 'fileName', 'focusChunkId', 'knowledgeId', 'open'],
+  template: '<div class="chunks" />',
+};
+
+function mountPanel(props: Record<string, unknown> = {}) {
+  return mount(VerifyPanel, {
+    global: { stubs: { KnowledgeChunksDrawer: chunksDrawerStub } },
+    props: {
+      canChat: true,
+      canPreview: true,
+      canRead: true,
+      knowledgeId: '5',
+      knowledgeName: '测试知识库',
+      readyCount: 3,
+      ...props,
+    },
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.aiKnowledgePreview.mockResolvedValue({
+    elapsedMilliseconds: 5,
+    items: [],
+    trace: null,
+  });
+});
+
+describe('召回与自验面板', () => {
+  it('有 query + ReadBit 时展示召回测试页签', async () => {
+    const wrapper = mountPanel();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('召回测试');
+  });
+
+  it('仅具备 read（无 query）时不展示召回测试，仅保留问答自验', async () => {
+    const wrapper = mountPanel({ canPreview: false });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('召回测试');
+    expect(wrapper.text()).toContain('问答自验');
+  });
+
+  it('两者都无权限时展示无权限空态', async () => {
+    const wrapper = mountPanel({ canChat: false, canPreview: false });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('当前账号无权执行召回测试或问答自验');
+  });
+
+  it('空查询给出提示，输入后以本库调用召回接口', async () => {
+    const wrapper = mountPanel();
+    await flushPromises();
+    const runButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回');
+    expect(runButton).toBeTruthy();
+    if (!runButton) {
+      throw new Error('未找到测试召回按钮');
+    }
+
+    await runButton.trigger('click');
+    expect(state.message.warning).toHaveBeenCalled();
+
+    await wrapper.find('textarea').setValue('如何报销');
+    await runButton.trigger('click');
+    await flushPromises();
+    expect(api.aiKnowledgePreview).toHaveBeenCalledWith(
+      expect.objectContaining({ knowledgeIds: ['5'], query: '如何报销' }),
+    );
+  });
+
+  it('问答引用按召回结果自带的 documentId/fileName 打开分段（不依赖文档列表）', async () => {
+    api.aiKnowledgePreview.mockResolvedValue({
+      elapsedMilliseconds: 5,
+      items: [
+        {
+          chunkId: 500,
+          documentId: 100,
+          fileName: 'a.pdf',
+          score: 0.85,
+          snippet: 'x',
+        },
+      ],
+      trace: null,
+    });
+    const wrapper = mountPanel();
+    await flushPromises();
+    await wrapper.find('textarea').setValue('问题');
+    const runButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回');
+    await runButton?.trigger('click');
+    await flushPromises();
+
+    const dialog = wrapper.findComponent({ name: 'AiDialog' });
+    const platform = dialog.props('platform') as {
+      openCitationSource: (citation: {
+        chunkId: string;
+        documentId: string;
+      }) => void;
+    };
+    platform.openCitationSource({ chunkId: '500', documentId: '100' });
+    await flushPromises();
+
+    const drawer = wrapper.findComponent({ name: 'KnowledgeChunksDrawer' });
+    expect(drawer.props('documentId')).toBe('100');
+    expect(drawer.props('fileName')).toBe('a.pdf');
+    expect(drawer.props('focusChunkId')).toBe('500');
+  });
+
+  it('无原文读取权限时点击召回结果不打开分段', async () => {
+    api.aiKnowledgePreview.mockResolvedValue({
+      elapsedMilliseconds: 5,
+      items: [
+        {
+          chunkId: 500,
+          documentId: 100,
+          fileName: 'a.pdf',
+          score: 0.85,
+          snippet: 'x',
+        },
+      ],
+      trace: null,
+    });
+    const wrapper = mountPanel({ canRead: false });
+    await flushPromises();
+    await wrapper.find('textarea').setValue('问题');
+    const runButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回');
+    await runButton?.trigger('click');
+    await flushPromises();
+
+    await wrapper.find('.bg-muted\\/40').trigger('click');
+
+    const drawer = wrapper.findComponent({ name: 'KnowledgeChunksDrawer' });
+    expect(drawer.props('documentId')).toBeNull();
+    expect(drawer.props('open')).toBe(false);
+  });
+});

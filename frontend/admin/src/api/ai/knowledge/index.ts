@@ -7,14 +7,18 @@ import type {
 import type {
   AiAgentVersionReference,
   AiKnowledge,
+  AiKnowledgeBatchResult,
   AiKnowledgeChunk,
   AiKnowledgeDocument,
+  AiKnowledgeDocumentStatus,
   AiKnowledgeEmbeddingModelOption,
   AiKnowledgeLimits,
   AiKnowledgePayload,
   AiKnowledgePreviewPayload,
   AiKnowledgePreviewResult,
   AiKnowledgeUpdatePayload,
+  AiKnowledgeVectorSyncStatus,
+  AiKnowledgeWorkspace,
 } from './model';
 
 import { ContentTypeEnum } from '@/api/helper';
@@ -61,8 +65,42 @@ export function aiKnowledgeRemove(id: ID, version: number) {
   });
 }
 
-export function aiKnowledgeDocuments(id: ID) {
-  return runtime.http.get<AiKnowledgeDocument[]>(`${Api.root}/${id}/documents`);
+export function aiKnowledgeDocuments(
+  id: ID,
+  params?: PageQuery & {
+    keyword?: string;
+    onlyFailed?: boolean;
+    status?: AiKnowledgeDocumentStatus;
+    vectorSyncStatus?: AiKnowledgeVectorSyncStatus;
+  },
+) {
+  return runtime.http.get<PageResult<AiKnowledgeDocument>>(
+    `${Api.root}/${id}/documents`,
+    { params },
+  );
+}
+
+/** 文档工作台摘要：四类计数与能力位，供首屏与轮询使用 */
+export function aiKnowledgeWorkspace(id: ID) {
+  return runtime.http.get<AiKnowledgeWorkspace | null>(
+    `${Api.root}/${id}/workspace`,
+  );
+}
+
+/** 批量重新索引：部分成功语义，返回逐条失败原因 */
+export function aiKnowledgeBatchReprocess(id: ID, documentIds: ID[]) {
+  return runtime.http.postWithMsg<AiKnowledgeBatchResult>(
+    `${Api.root}/${id}/documents/batch-reprocess`,
+    { documentIds },
+  );
+}
+
+/** 批量删除：部分成功语义，返回逐条失败原因 */
+export function aiKnowledgeBatchRemove(id: ID, documentIds: ID[]) {
+  return runtime.http.postWithMsg<AiKnowledgeBatchResult>(
+    `${Api.root}/${id}/documents/batch-remove`,
+    { documentIds },
+  );
 }
 
 export function aiKnowledgeUpload(id: ID, file: Blob) {

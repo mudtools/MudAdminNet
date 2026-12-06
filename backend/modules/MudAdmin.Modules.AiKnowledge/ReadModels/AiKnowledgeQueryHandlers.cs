@@ -80,7 +80,10 @@ public sealed class GetAiKnowledgePageQueryHandler(
         return rows.Select(row =>
         {
             modelMap.TryGetValue(row.EmbeddingModelKey, out var model);
-            var ownDocuments = documents.Where(a => a.KnowledgeId == row.Id).ToArray();
+            // 计数口径唯一来源：与工作台、业务端详情共用（见 AiKnowledgeDocumentCounts）。
+            var counts = AiKnowledgeDocumentCounts.FromRows(documents
+                .Where(a => a.KnowledgeId == row.Id)
+                .Select(a => (a.Status, (string?)a.VectorSyncStatus)));
             summaries.TryGetValue(row.Id, out var references);
             capabilities.TryGetValue(row.Id, out var capability);
             ownerNames.TryGetValue(row.OwnerId, out var ownerName);
@@ -97,13 +100,10 @@ public sealed class GetAiKnowledgePageQueryHandler(
                 OwnerId = row.OwnerId,
                 OwnerName = ownerName ?? "",
                 DeptName = deptName ?? "",
-                DocumentCount = ownDocuments.Length,
-                ReadyDocumentCount = ownDocuments.Count(a => a.Status == AiKnowledgeDocumentStatus.Ready),
-                FailedDocumentCount = ownDocuments.Count(a => a.Status == AiKnowledgeDocumentStatus.Failed
-                                                             || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed),
-                SyncingDocumentCount = ownDocuments.Count(a =>
-                    a.Status is AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Processing
-                    || a.VectorSyncStatus is AiKnowledgeVectorSyncStatus.Pending or AiKnowledgeVectorSyncStatus.Syncing),
+                DocumentCount = counts.Total,
+                ReadyDocumentCount = counts.Ready,
+                FailedDocumentCount = counts.Failed,
+                SyncingDocumentCount = counts.Syncing,
                 DraftReferenceCount = references?.DraftCount ?? 0,
                 PublishedReferenceCount = references?.PublishedCount ?? 0,
                 ArchivedReferenceCount = references?.ArchivedCount ?? 0,
@@ -160,24 +160,111 @@ public sealed class GetAiKnowledgeEmbeddingModelsQueryHandler(IAiModelCatalog mo
     }
 }
 
+/// <summary>
+/// 治理端文档列表：服务端分页 + 关键词/阶段筛选。
+/// 权限裁决与改造前一致（库存在 + <c>QueryBit</c> 可见），不可见时返回空页而不是 403，
+/// 避免"无权限"与"不存在"退化成两种可区分响应。
+/// </summary>
 public sealed class GetAiKnowledgeDocumentsQueryHandler(
     IFreeSql fsql,
     IAiKnowledgeRepository repository,
     IAiKnowledgeAccessGuard accessGuard)
-    : IQueryHandler<GetAiKnowledgeDocumentsQuery, IReadOnlyList<AiKnowledgeDocumentVo>>
+    : IQueryHandler<GetAiKnowledgeDocumentsQuery, PageResult<AiKnowledgeDocumentVo>>
 {
-    public async ValueTask<IReadOnlyList<AiKnowledgeDocumentVo>> Handle(GetAiKnowledgeDocumentsQuery query,
+    /// <summary>治理端默认页大小：一屏一行。</summary>
+    private const int DefaultPageSize = 20;
+
+    /// <summary>页大小上限：与业务端 catalog 文档接口对齐，禁止"一页拉全库"。</summary>
+    private const int MaxPageSize = 200;
+
+    public async ValueTask<PageResult<AiKnowledgeDocumentVo>> Handle(GetAiKnowledgeDocumentsQuery query,
         CancellationToken cancellationToken)
     {
         if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null
             || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
                 cancellationToken))
         {
-            return [];
+            return PageResult.Build<AiKnowledgeDocumentVo>();
         }
-        var rows = await fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId)
-            .OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id).ToListAsync(cancellationToken);
-        return rows.Select(AiKnowledgeMapping.ToDocumentVo).ToArray();
+
+        var select = fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId);
+        if (query.OnlyFailed)
+        {
+            select = select.Where(a => a.Status == AiKnowledgeDocumentStatus.Failed
+                                       || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed);
+        }
+        else
+        {
+            // 关键词复用查询护栏（去空白 + 64 字符上限），与分段/目录查询保持一致。
+            var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
+            select = select
+                .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!))
+                .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
+                .WhereIf(!string.IsNullOrWhiteSpace(query.VectorSyncStatus),
+                    a => a.VectorSyncStatus == query.VectorSyncStatus);
+        }
+
+        var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
+        var pageNum = Math.Max(1, query.Page.PageNum ?? PageQuery.DefaultPageNum);
+        var total = await select.CountAsync(cancellationToken);
+        var rows = await select.OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id)
+            .Page(pageNum, pageSize).ToListAsync(cancellationToken);
+        return PageResult.Build(rows.Select(AiKnowledgeMapping.ToDocumentVo).ToArray(), total);
+    }
+}
+
+/// <summary>
+/// 文档工作台摘要：库基本信息 + 四类计数 + 能力位。
+/// 计数走一次 SQL 分组聚合（<c>knowledge_id</c> 有索引），避免轮询把全量文档拉进内存。
+/// </summary>
+public sealed class GetAiKnowledgeWorkspaceQueryHandler(
+    IFreeSql fsql,
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard,
+    IAiModelCatalog modelCatalog)
+    : IQueryHandler<GetAiKnowledgeWorkspaceQuery, AiKnowledgeWorkspaceVo?>
+{
+    public async ValueTask<AiKnowledgeWorkspaceVo?> Handle(GetAiKnowledgeWorkspaceQuery query,
+        CancellationToken cancellationToken)
+    {
+        var entity = await repository.GetAsync(query.KnowledgeId, cancellationToken);
+        if (entity is null)
+        {
+            return null;
+        }
+        var capabilities = await accessGuard.GetCapabilitiesAsync([entity.Id], cancellationToken);
+        if (!capabilities.TryGetValue(entity.Id, out var capability) || !capability.CanQuery)
+        {
+            // 与 GET {id}/documents 同口径：不可查询即视为不可见，不暴露存在性差异。
+            return null;
+        }
+
+        var groups = await fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.KnowledgeId == entity.Id)
+            .GroupBy(a => new { a.Status, a.VectorSyncStatus })
+            .ToListAsync(g => new { g.Key.Status, g.Key.VectorSyncStatus, Count = g.Count() }, cancellationToken);
+        var counts = AiKnowledgeDocumentCounts.FromGroups(
+            groups.Select(group => (group.Status, (string?)group.VectorSyncStatus, group.Count)));
+
+        var models = await modelCatalog.ListAsync([entity.EmbeddingModelKey], cancellationToken);
+        var model = models.FirstOrDefault(a => a.ModelKey == entity.EmbeddingModelKey);
+        return new AiKnowledgeWorkspaceVo
+        {
+            Id = entity.Id,
+            Name = entity.Name,
+            Status = entity.Status,
+            EmbeddingModelKey = entity.EmbeddingModelKey,
+            EmbeddingDimension = model?.Dimension ?? 0,
+            DocumentCount = counts.Total,
+            ReadyDocumentCount = counts.Ready,
+            FailedDocumentCount = counts.Failed,
+            SyncingDocumentCount = counts.Syncing,
+            CanQuery = capability.CanQuery,
+            CanRead = capability.CanRead,
+            CanEditDocuments = capability.CanEditDocuments,
+            CanManage = capability.CanManage,
+            Version = entity.Version
+        };
     }
 }
 
@@ -351,15 +438,12 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
         }
         var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == entity.Id)
             .ToListAsync(a => new { a.Status, a.VectorSyncStatus }, cancellationToken);
+        var counts = AiKnowledgeDocumentCounts.FromRows(
+            documents.Select(a => (a.Status, (string?)a.VectorSyncStatus)));
         var capabilities = await accessGuard.GetCapabilitiesAsync([entity.Id], cancellationToken);
         var agents = await agentDirectory.ResolveAsync([entity.Id], cancellationToken);
-        return new AiKnowledgeCatalogDetailVo(entity.Id, entity.Name, entity.Description, documents.Count,
-            documents.Count(a => a.Status == AiKnowledgeDocumentStatus.Ready),
-            documents.Count(a => a.Status == AiKnowledgeDocumentStatus.Failed
-                                 || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed),
-            documents.Count(a => a.Status is AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Processing
-                                 || a.VectorSyncStatus is AiKnowledgeVectorSyncStatus.Pending
-                                     or AiKnowledgeVectorSyncStatus.Syncing),
+        return new AiKnowledgeCatalogDetailVo(entity.Id, entity.Name, entity.Description, counts.Total,
+            counts.Ready, counts.Failed, counts.Syncing,
             capabilities.TryGetValue(entity.Id, out var capability) && capability.CanRead,
             entity.UpdateTime,
             agents.GetValueOrDefault(entity.Id) ?? []);

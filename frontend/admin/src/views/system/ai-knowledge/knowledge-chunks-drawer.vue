@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import type {
-  AiKnowledgeChunk,
-  AiKnowledgeDocument,
-} from '@/api/ai/knowledge/model';
+import type { AiKnowledgeChunk } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
 import { computed, ref, watch } from 'vue';
@@ -22,7 +19,14 @@ import {
 } from 'antdv-next';
 
 const props = defineProps<{
-  document?: AiKnowledgeDocument | null;
+  /**
+   * 目标文档 id；为空表示无目标（不请求）。
+   * 只接受 id + 文件名：调用方（文档列表分页 / 召回结果）无需持有完整文档对象，
+   * 也就不再受"当前页是否包含该文档"影响。
+   */
+  documentId?: ID | null;
+  /** 仅用于标题展示 */
+  fileName?: string;
   /** 引用定位目标分段 id；非空时打开即定位并高亮该分段 */
   focusChunkId?: ID | null;
   knowledgeId: ID;
@@ -72,7 +76,7 @@ const columns = computed(() => [
 ]);
 
 async function load() {
-  if (!props.document) {
+  if (!props.documentId) {
     rows.value = [];
     total.value = 0;
     return;
@@ -81,7 +85,7 @@ async function load() {
   try {
     const result = await aiKnowledgeChunks(
       props.knowledgeId,
-      props.document.id,
+      props.documentId,
       {
         pageNum: pageNum.value,
         pageSize: pageSize.value,
@@ -106,14 +110,14 @@ async function load() {
  * 若页码估算未命中（chunkNo 非连续等），兜底只展示该目标段。最后高亮目标行。
  */
 async function locate(focusId: ID) {
-  if (!props.document) {
+  if (!props.documentId) {
     return;
   }
   loading.value = true;
   try {
     const located = await aiKnowledgeChunks(
       props.knowledgeId,
-      props.document.id,
+      props.documentId,
       { chunkId: focusId, pageNum: 1, pageSize: 1 },
     );
     const target = located.rows[0];
@@ -166,7 +170,7 @@ function rowClassName(record: AiKnowledgeChunk) {
 }
 
 watch(
-  [() => props.open, () => props.document?.id, () => props.focusChunkId],
+  [() => props.open, () => props.documentId, () => props.focusChunkId],
   ([open]) => {
     if (!open) {
       rows.value = [];
@@ -193,7 +197,7 @@ watch(
     :open="open"
     :title="
       $t('pages.system.aiKnowledge.chunksTitle', {
-        name: document?.fileName ?? '',
+        name: fileName ?? '',
       })
     "
     :size="900"
