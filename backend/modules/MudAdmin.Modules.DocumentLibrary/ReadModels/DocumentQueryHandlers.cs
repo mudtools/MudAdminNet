@@ -33,26 +33,10 @@ public sealed class GetDocumentPageQueryHandler(
     {
         var user = DocumentReadGuard.RequireUser(currentUser);
         var select = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
-        select = select.WhereIf(!string.IsNullOrWhiteSpace(query.Page.Keyword),
-                a => a.Name.Contains(query.Page.Keyword!) || a.Code.Contains(query.Page.Keyword!))
-            .WhereIf(!string.IsNullOrWhiteSpace(query.Page.Status), a => a.Status == query.Page.Status);
-
-        if (query.Page.CategoryId is > 0)
-        {
-            var all = await categories.ListAsync(cancellationToken);
-            var ids = DocumentCategoryTree.Descendants(all, query.Page.CategoryId.Value);
-            select = select.Where(a => ids.Contains(a.CategoryId));
-        }
-        if (query.Page.TagIds.Count > 0)
-        {
-            var tagIds = query.Page.TagIds.Distinct().ToArray();
-            var bindings = await fsql.Select<DocumentTagBinding>().Where(a => tagIds.Contains(a.TagId))
-                .ToListAsync(cancellationToken);
-            var ids = bindings.GroupBy(a => a.DocumentId)
-                .Where(a => a.Select(b => b.TagId).Distinct().Count() == tagIds.Length)
-                .Select(a => a.Key).ToArray();
-            select = select.Where(a => ids.Contains(a.Id));
-        }
+        // 关键字/状态/分类子树/标签交集与 AI 检索共用同一组合器（不允许第二套过滤逻辑）
+        select = await DocumentVisibilityQuery.ApplyAsync(select,
+            new DocumentVisibilityFilter(query.Page.Keyword, query.Page.Status, query.Page.CategoryId,
+                query.Page.TagIds), fsql, categories, cancellationToken);
 
         // 业务端范围：我的/共享给我/收藏/最近；管理端不传 scope，等同全部。
         var scope = query.Page.Scope?.Trim().ToLowerInvariant();

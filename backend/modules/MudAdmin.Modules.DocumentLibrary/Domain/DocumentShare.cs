@@ -120,7 +120,8 @@ public sealed class DocumentAccessLog : EntityBase
     public static DocumentAccessLog Create(long documentId, long? shareId, long? userId, string action,
         string? ip, string? userAgent, DateTime nowUtc)
     {
-        if (documentId <= 0 || action is not ("Preview" or "Download" or "SharePreview" or "ShareDownload"))
+        if (documentId <= 0 || action is not ("Preview" or "Download" or "SharePreview" or "ShareDownload"
+                or "AiRead"))
         {
             throw new DomainException("访问日志参数无效");
         }

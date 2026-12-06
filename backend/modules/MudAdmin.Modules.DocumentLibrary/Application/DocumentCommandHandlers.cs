@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
@@ -50,6 +51,108 @@ public sealed class UploadDocumentCommandHandler(
         await repository.AddAsync(document, cancellationToken);
         await repository.ReplaceTagsAsync(document.Id, command.TagIds, cancellationToken);
         return document.Id;
+    }
+}
+
+public sealed class GenerateDocumentCommandHandler(
+    IDocumentDocxGenerator docxGenerator,
+    IExcelExporter excelExporter,
+    IDocumentFileStore fileStore,
+    IDocumentRepository repository,
+    IDocumentCategoryRepository categories,
+    IDocumentTagRepository tags,
+    ICurrentUser currentUser,
+    IOptions<DocumentLibraryOptions> options,
+    TimeProvider timeProvider) : ICommandHandler<GenerateDocumentCommand, long>
+{
+    /// <summary>xlsx 单表行数上限（与 <c>ExcelOptions.MaxExportRows</c> 的默认量级一致）</summary>
+    private const int MaxSheetRows = 10_000;
+
+    public async ValueTask<long> Handle(GenerateDocumentCommand command, CancellationToken cancellationToken)
+    {
+        var user = DocumentCommandGuard.RequireUser(currentUser);
+        var body = command.Body;
+        var format = (body.Format ?? string.Empty).Trim().ToLowerInvariant();
+        if (format is not ("docx" or "xlsx"))
+        {
+            throw new ServiceException("仅支持生成 docx 或 xlsx 文档");
+        }
+        var title = (body.Title ?? string.Empty).Trim();
+        if (title.Length == 0)
+        {
+            throw new ServiceException("文档标题不能为空");
+        }
+
+        // 分类兜底（F8）：请求分类缺失或已删除时回退到“未分类”/首个分类，仍无分类则给出可读错误
+        var categoryId = await ResolveCategoryAsync(categories, body.CategoryId, cancellationToken);
+        await DocumentCommandGuard.EnsureTagsAsync(tags, body.TagIds, cancellationToken);
+
+        var generated = format == "docx"
+            ? docxGenerator.Generate(new DocumentDocxRequest(title, body.Markdown))
+            : new DocumentGenerateResult(await ExportExcelAsync(excelExporter, body, title, cancellationToken),
+                $"{title}.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+        if (generated.Content.Length == 0)
+        {
+            throw new ServiceException("生成内容为空，请补充内容后重试");
+        }
+        if (generated.Content.Length > options.Value.MaxUploadBytes)
+        {
+            throw new ServiceException("生成文档超过上传大小上限");
+        }
+        var (suffix, contentType) = DocumentUploadPolicy.Resolve(generated.FileName, generated.ContentType,
+            options.Value.AllowedExtensions);
+
+        var stored = await fileStore.WriteAsync(generated.FileName, contentType, generated.Content.Length,
+            new MemoryStream(generated.Content), cancellationToken);
+        command.SetCompensation(() => fileStore.DeleteAsync(stored.OssId, CancellationToken.None));
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var document = Document.Create(title, DocumentCodes.Generate(now), categoryId, stored.OssId, suffix,
+            contentType, stored.Size, user.UserId!.Value, user.DeptId, now);
+        await repository.AddAsync(document, cancellationToken);
+        await repository.ReplaceTagsAsync(document.Id, body.TagIds, cancellationToken);
+        return document.Id;
+    }
+
+    /// <summary>xlsx 复用既有导出端口（多工作表），不写第二套 NPOI 实现（F5）。</summary>
+    private static Task<byte[]> ExportExcelAsync(IExcelExporter exporter, DocumentGenerateBo body, string title,
+        CancellationToken ct)
+    {
+        var sheets = body.Tables
+            .Where(table => table.Headers.Count > 0)
+            .Select(table => (
+                SheetName: string.IsNullOrWhiteSpace(table.SheetName) ? title : table.SheetName.Trim(),
+                Headers: table.Headers,
+                Rows: (IReadOnlyList<IReadOnlyList<object?>>)table.Rows
+                    .Take(MaxSheetRows)
+                    .Select(row => (IReadOnlyList<object?>)row.Cast<object?>().ToList())
+                    .ToList()))
+            .ToList();
+        if (sheets.Count == 0)
+        {
+            throw new ServiceException("生成 xlsx 需要至少一个带表头的表格");
+        }
+        return exporter.ExportSheetsAsync(sheets, title, ct);
+    }
+
+    /// <summary>分类兜底：优先“未分类”，否则取排序最靠前的分类；完全没有分类时报可读错误。</summary>
+    private static async Task<long> ResolveCategoryAsync(IDocumentCategoryRepository categories, long requested,
+        CancellationToken ct)
+    {
+        var all = await categories.ListAsync(ct);
+        if (all.Count == 0)
+        {
+            throw new ServiceException("尚未配置文档分类，无法生成文档");
+        }
+        if (requested > 0 && all.Any(category => category.Id == requested))
+        {
+            return requested;
+        }
+        var fallback = all.FirstOrDefault(category => category.Name is "未分类" or "默认分类")
+                       ?? all.OrderBy(category => category.Sort).ThenBy(category => category.Id).First();
+        return fallback.Id;
     }
 }
 
@@ -607,9 +710,9 @@ public sealed class ReadDocumentContentCommandHandler(
     IDocumentAccessLogRepository logs,
     IDocumentFileStore fileStore,
     ICurrentUser currentUser,
-    TimeProvider timeProvider) : ICommandHandler<ReadDocumentContentCommand, DocumentStoredFile?>
+    TimeProvider timeProvider) : ICommandHandler<ReadDocumentContentCommand, DocumentContentResult?>
 {
-    public async ValueTask<DocumentStoredFile?> Handle(ReadDocumentContentCommand command,
+    public async ValueTask<DocumentContentResult?> Handle(ReadDocumentContentCommand command,
         CancellationToken cancellationToken)
     {
         var user = DocumentCommandGuard.RequireUser(currentUser);
@@ -621,16 +724,21 @@ public sealed class ReadDocumentContentCommandHandler(
                      ?? throw new ServiceException("文档不存在");
         var file = await fileStore.ReadAsync(document.OssId, cancellationToken)
                    ?? throw new ServiceException("文件不存在或已被删除");
+        // 审计动作：AI 读取传 AiRead，其余按预览/下载推导（同一个 Handler，不写第二套 ACL/日志）
+        var auditAction = string.IsNullOrWhiteSpace(command.AuditAction)
+            ? command.Download ? "Download" : "Preview"
+            : command.AuditAction.Trim();
         try
         {
             await logs.AddAsync(DocumentAccessLog.Create(document.Id, null, user.UserId,
-                command.Download ? "Download" : "Preview", command.Ip, command.UserAgent,
+                auditAction, command.Ip, command.UserAgent,
                 timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
-            return file with
+            var stored = file with
             {
                 FileName = document.GetDownloadFileName(),
                 ContentType = document.ContentType
             };
+            return new DocumentContentResult(stored, document);
         }
         catch
         {

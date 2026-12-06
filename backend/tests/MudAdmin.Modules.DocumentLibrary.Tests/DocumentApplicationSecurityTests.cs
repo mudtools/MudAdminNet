@@ -371,13 +371,13 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
             new ReadDocumentContentCommand(130, false, null, null), CancellationToken.None));
         Assert.Equal(0, fileStore.ReadCalls);
 
-        var file = await handler.Handle(new ReadDocumentContentCommand(130, false, null, null,
+        var result = await handler.Handle(new ReadDocumentContentCommand(130, false, null, null,
             IncludeDeleted: true), CancellationToken.None);
 
-        Assert.NotNull(file);
-        await using (file!.Content)
+        Assert.NotNull(result);
+        await using (result!.File.Content)
         {
-            Assert.Equal("hello", await new StreamReader(file.Content!).ReadToEndAsync());
+            Assert.Equal("hello", await new StreamReader(result.File.Content!).ReadToEndAsync());
         }
         Assert.Equal(1, fileStore.ReadCalls);
         await logs.Received(1).AddAsync(Arg.Is<DocumentAccessLog>(log =>

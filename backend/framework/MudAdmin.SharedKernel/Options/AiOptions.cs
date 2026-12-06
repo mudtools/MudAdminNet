@@ -59,6 +59,68 @@ public sealed class AiOptions
 
     /// <summary>MCP 客户端传输</summary>
     public AiMcpOptions Mcp { get; set; } = new();
+
+    /// <summary>工具运行时护栏（内部调优，不落配置文件）</summary>
+    public AiToolRuntimeOptions Tools { get; set; } = new();
+
+    /// <summary>系统文档只读工具（部署键只保留 Ai:DocumentTools:Enabled）</summary>
+    public AiDocumentToolOptions DocumentTools { get; set; } = new();
+}
+
+/// <summary>
+/// 工具运行时护栏（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.1）：
+/// 超时、单轮调用次数、单轮结果字符预算与单条结果硬上限。
+/// <para>
+/// 这些是内部调优项，不落配置文件；需要偏离默认值时由部署注入 <c>Ai__Tools__*</c> 环境变量。
+/// </para>
+/// </summary>
+public sealed class AiToolRuntimeOptions
+{
+    /// <summary>单次工具调用超时（秒）；超时返回可读错误，不中断整轮对话</summary>
+    public int TimeoutSeconds { get; set; } = 30;
+
+    /// <summary>单轮工具调用次数上限（所有业务/MCP 工具共用）</summary>
+    public int MaxCallsPerTurn { get; set; } = 8;
+
+    /// <summary>单轮工具结果字符总预算</summary>
+    public int MaxTotalResultChars { get; set; } = 48_000;
+
+    /// <summary>单条结果字符硬上限；必须 ≤ <see cref="MaxTotalResultChars"/></summary>
+    public int HardResultCharsCap { get; set; } = 24_000;
+}
+
+/// <summary>
+/// 系统文档只读工具护栏（<c>Ai:DocumentTools</c>）。
+/// 文档工具是唯一“整篇搬运”风险点，故读取次数与字符预算独立计价，不与通用工具预算混算。
+/// </summary>
+public sealed class AiDocumentToolOptions
+{
+    /// <summary>文档工具总开关；关闭后工具从目录与授权页消失</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>单次检索返回条数（1–20）</summary>
+    public int MaxSearchResults { get; set; } = 10;
+
+    /// <summary>单次读取返回字符上限</summary>
+    public int MaxReadChars { get; set; } = 8_000;
+
+    /// <summary>单次解析字符上限（超过只返回前 N 字符并标记解析截断）</summary>
+    public int MaxParseChars { get; set; } = 60_000;
+
+    /// <summary>PDF/PPT 页数上限</summary>
+    public int MaxPdfPages { get; set; } = 30;
+
+    /// <summary>单文件字节上限</summary>
+    public int MaxBytes { get; set; } = 20 * 1024 * 1024;
+
+    /// <summary>单轮最多读取次数</summary>
+    public int MaxReadsPerTurn { get; set; } = 4;
+
+    /// <summary>单轮读取字符总预算</summary>
+    public int MaxReadCharsPerTurn { get; set; } = 32_000;
+
+    /// <summary>文档工具独立超时（秒）</summary>
+    public int TimeoutSeconds { get; set; } = 30;
 }
 
 /// <summary>长期记忆配置（Ai:Memory）</summary>

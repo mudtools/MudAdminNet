@@ -64,7 +64,8 @@ public sealed partial class MafAiChatClient(
     IOptionsMonitor<AiRagOptions>? ragOptions = null,
     IKnowledgeScopeResolver? knowledgeScopeResolver = null,
     IAiAgentMemoryRetriever? memoryRetriever = null,
-    IAiQuestionRecommender? questionRecommender = null) : IAiChatClient, IAiChatStreamClient
+    IAiQuestionRecommender? questionRecommender = null,
+    AiDocumentToolService? documentToolService = null) : IAiChatClient, IAiChatStreamClient
 {
     /// <summary>单条消息最大字符数（入参上限，防止超长内容直接打爆上游上下文）</summary>
     private const int MaxMessageChars = 8000;
@@ -177,6 +178,8 @@ public sealed partial class MafAiChatClient(
         var reserved = new List<string>();
         var answer = new StringBuilder();
         var reasoning = new StringBuilder();
+        // 工具阶段帧：callId → (显示名, 开始时刻)，用于在结果帧给出耗时
+        var toolCalls = new Dictionary<string, (string Name, long Started)>(StringComparer.Ordinal);
 
         try
         {
@@ -245,6 +248,27 @@ public sealed partial class MafAiChatClient(
                 {
                     var update = enumerator.Current;
                     tokens = tokens.Add(update.Contents);
+
+                    // 工具调用阶段帧：复用 phase/phaseText，前端时间线直接渲染（不新增流式字段）
+                    foreach (var content in update.Contents)
+                    {
+                        if (content is FunctionCallContent call)
+                        {
+                            var display = AiToolDisplayNames.Resolve(call.Name);
+                            toolCalls[call.CallId] = (display, Stopwatch.GetTimestamp());
+                            yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
+                                "tool_call", $"正在调用「{display}」");
+                        }
+                        else if (content is FunctionResultContent result)
+                        {
+                            var display = toolCalls.Remove(result.CallId, out var state) ? state.Name : "工具";
+                            var elapsed = state.Started > 0
+                                ? Stopwatch.GetElapsedTime(state.Started).TotalMilliseconds
+                                : 0;
+                            yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
+                                "tool_result", $"{display}完成（{Math.Max(0, (int)elapsed)}ms）");
+                        }
+                    }
 
                     // 思考内容走独立帧（reasoningDelta），绝不混入正文 delta
                     var reasoningDelta = ExtractReasoning(update.Contents);
@@ -509,12 +533,21 @@ public sealed partial class MafAiChatClient(
             resolvedAttachments = (await attachmentLoader.LoadAsync(attachmentUserId, attachments, ct)).ToArray();
         }
 
-        // 工具集同时受模型能力、发布快照和当前用户授权三重约束；MCP 服务引用由关系表回填
+        // 工具集同时受模型能力、发布快照和当前用户授权三重约束；MCP 服务引用由关系表回填。
+        // 单轮预算在此新建：降级重投会重新进入 PrepareAsync，从而重置计数（F4）。
+        var toolBudget = new AiToolTurnBudget(settings.Tools);
+        documentToolService?.BeginTurn(new AiDocumentTurnBudget(settings.DocumentTools));
         var allTools = new List<AITool>();
         if (model.SupportsTools)
         {
-            allTools.AddRange(await toolCatalog.GetVisibleFunctionsAsync(currentUser.IsAdmin, RoleIds(currentUser),
-                publishedAgent.RuntimeSkills, ct));
+            var visibleTools = await toolCatalog.GetVisibleFunctionsAsync(currentUser.IsAdmin, RoleIds(currentUser),
+                publishedAgent.RuntimeSkills, ct);
+            // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标（M0）
+            var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
+            var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
+                Math.Max(1, settings.Tools.MaxTotalResultChars));
+            allTools.AddRange(visibleTools.Select(function =>
+                (AITool)new GuardedAIFunction(function, timeout, hardCap, toolBudget)));
         }
 
         var agent = CreateAgent(model, allTools, instructions);

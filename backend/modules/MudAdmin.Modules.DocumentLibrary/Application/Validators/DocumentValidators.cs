@@ -19,6 +19,26 @@ public sealed class UploadDocumentCommandValidator : AbstractValidator<UploadDoc
     }
 }
 
+public sealed class GenerateDocumentCommandValidator : AbstractValidator<GenerateDocumentCommand>
+{
+    public GenerateDocumentCommandValidator()
+    {
+        RuleFor(x => x.Body.Title).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.Body.Format)
+            .Must(format => (format ?? string.Empty).Trim().ToLowerInvariant() is "docx" or "xlsx")
+            .WithMessage("仅支持生成 docx 或 xlsx 文档");
+        RuleFor(x => x.Body.Markdown).MaximumLength(200_000).When(x => x.Body.Markdown is not null);
+        RuleFor(x => x.Body.TagIds).Must(ids => ids.Count <= 20).WithMessage("标签数量不能超过 20 个");
+        RuleForEach(x => x.Body.Tables).ChildRules(sheet =>
+        {
+            sheet.RuleFor(x => x.SheetName).MaximumLength(31);
+            sheet.RuleFor(x => x.Headers).NotEmpty().WithMessage("表格表头不能为空");
+            sheet.RuleFor(x => x.Rows).Must(rows => rows.Count <= 10_000)
+                .WithMessage("单个表格行数不能超过 10000 行");
+        });
+    }
+}
+
 public sealed class UpdateDocumentCommandValidator : AbstractValidator<UpdateDocumentCommand>
 {
     public UpdateDocumentCommandValidator()

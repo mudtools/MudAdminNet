@@ -115,6 +115,61 @@ public sealed class ExcelExporter(
         return Task.FromResult(WriteWorkbook(workbook, sheetName, headers, cells));
     }
 
+    /// <summary>
+    /// 多工作表导出（AI 生成 xlsx 复用）：只有单元格取值阶段与动态导出相同，版面逻辑复用
+    /// <see cref="WriteSheet"/>，避免第二套 NPOI 导出（docs/PRD/PRD-AI文档工具能力完善-v1.0.md F5）。
+    /// </summary>
+    public Task<byte[]> ExportSheetsAsync(
+        IReadOnlyList<(string SheetName, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<object?>> Rows)>
+            sheets,
+        string fileNameBase, CancellationToken ct = default)
+    {
+        if (sheets.Count == 0)
+        {
+            throw new ServiceException("没有可导出的数据");
+        }
+
+        using var workbook = new XSSFWorkbook();
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sheet in sheets)
+        {
+            ExportValueResolver.EnsureHeaders(sheet.Headers);
+            if (sheet.Rows.Count > _limits.MaxExportRows)
+            {
+                throw new ServiceException(
+                    $"本次导出 {sheet.Rows.Count} 行，超过单次上限 {_limits.MaxExportRows} 行，请缩小范围后重试");
+            }
+
+            var cells = new List<IReadOnlyList<CellValue>>(sheet.Rows.Count);
+            foreach (var row in sheet.Rows)
+            {
+                ct.ThrowIfCancellationRequested();
+                var values = new CellValue[sheet.Headers.Count];
+                for (var i = 0; i < sheet.Headers.Count; i++)
+                {
+                    var raw = i < row.Count ? row[i] : null;
+                    values[i] = raw is DateTime date && date.Kind != DateTimeKind.Unspecified
+                        ? DescribeDate(date)
+                        : new CellValue(raw, ExportValueResolver.ToDynamicText(raw, _displayZone), null, false);
+                }
+                cells.Add(values);
+            }
+
+            var name = ExcelSheetNames.Sanitize(sheet.SheetName);
+            var unique = name;
+            var index = 1;
+            while (!usedNames.Add(unique))
+            {
+                unique = $"{name}({++index})";
+            }
+            WriteSheet(workbook, unique, sheet.Headers, cells);
+        }
+
+        using var buffer = new MemoryStream();
+        workbook.Write(buffer, true);
+        return Task.FromResult(buffer.ToArray());
+    }
+
     /// <summary>动态导出时间：UTC 转展示时区后按默认格式写文本</summary>
     private CellValue DescribeDate(DateTime date)
     {
@@ -125,10 +180,19 @@ public sealed class ExcelExporter(
 
     /// <summary>
     /// 共用写出：表头加粗填色 + 冻结首行 + 自动筛选 + 列宽自适应。
-    /// 静态映射与动态列两条链路只在「单元格取值」阶段分叉，版面逻辑保持一份。
+    /// 静态映射、动态列与多工作表三条链路只在「单元格取值」阶段分叉，版面逻辑保持一份。
     /// </summary>
     private static byte[] WriteWorkbook(XSSFWorkbook workbook, string sheetName,
         IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<CellValue>> rows)
+    {
+        WriteSheet(workbook, sheetName, headers, rows);
+        using var buffer = new MemoryStream();
+        workbook.Write(buffer, true);
+        return buffer.ToArray();
+    }
+
+    private static void WriteSheet(XSSFWorkbook workbook, string sheetName, IReadOnlyList<string> headers,
+        IReadOnlyList<IReadOnlyList<CellValue>> rows)
     {
         var sheet = workbook.CreateSheet(ExcelSheetNames.Sanitize(sheetName));
 
@@ -165,10 +229,6 @@ public sealed class ExcelExporter(
 
         sheet.CreateFreezePane(0, 1);
         sheet.SetAutoFilter(new CellRangeAddress(0, Math.Max(0, rowIndex - 1), 0, headers.Count - 1));
-
-        using var buffer = new MemoryStream();
-        workbook.Write(buffer, true);
-        return buffer.ToArray();
     }
 
     /// <summary>按日期格式串取样式（同一导出内每种格式只建一次）；格式不在受支持子集内返回 null（该列退化文本）</summary>

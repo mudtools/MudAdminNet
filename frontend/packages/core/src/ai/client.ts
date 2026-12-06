@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   AiContextUsage,
   AiPageResult,
   AiRuntimeInfo,
@@ -6,6 +6,10 @@ import type {
   AiSessionTurnsResult,
   AiUploadResult,
 } from '@mud/contracts/ai';
+
+import type { AiDocumentGeneratePayload } from '../api/document';
+
+import { createDocumentApi } from '../api/document';
 
 /**
  * AI 对话 HTTP 客户端（`@mud/core/ai`）：
@@ -53,6 +57,8 @@ export interface AiApi {
   contextUsage(sessionId: string): Promise<AiContextUsage | null>;
   deleteSession(sessionId: string): Promise<boolean>;
   grantConsent(): Promise<void>;
+  /** 保存为文档（受控生成）：返回新文档 id，权限沿用 document:document:upload。 */
+  generateDocument(payload: AiDocumentGeneratePayload): Promise<number>;
   listSessions(
     pageNum?: number,
     pageSize?: number,
@@ -97,6 +103,7 @@ export function createAiUpload(http: AiHttp): AiUploader {
  */
 export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
   const uploader = upload ?? createAiUpload(http);
+  const documentApi = createDocumentApi(http);
   return {
     config: async () => await http.get<AiRuntimeInfo>(AiApiPath.Config),
     savePreference: async (modelKey) => {
@@ -105,6 +112,7 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
     grantConsent: async () => {
       await http.post<void>(AiApiPath.Consent);
     },
+    generateDocument: async (payload) => await documentApi.generate(payload),
     revokeConsent: async () => {
       await http.delete<void>(AiApiPath.Consent);
     },
