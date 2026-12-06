@@ -17,6 +17,7 @@ export type { AiChatBubble, AiChatDeps } from './chat.js';
 export { useAiChat } from './chat.js';
 export type { AiApi, AiHttp, AiUploader } from './client.js';
 export { AiApiPath, createAiApi, createAiUpload } from './client.js';
+export { deriveDocumentTitle } from './document-title.js';
 export type { AiKnowledgeApi, AiKnowledgePageQuery } from './knowledge.js';
 export {
   AiKnowledgeApiPath,
@@ -24,4 +25,8 @@ export {
   aiKnowledgeContentPath,
   createAiKnowledgeApi,
 } from './knowledge.js';
+export type { SentAttachmentSource } from './sent-attachments.js';
+export { useSentAttachmentUrls } from './sent-attachments.js';
+export type { AiSessionScope } from './session-selectors.js';
+export { selectVisibleSessions } from './session-selectors.js';
 export { useAiSessions } from './sessions.js';

@@ -25,10 +25,13 @@ import {
 
 import { RobotOutlined, SettingOutlined } from '@antdv-next/icons';
 import {
+  deriveDocumentTitle,
   resolveAttachmentKind,
+  selectVisibleSessions,
   useAiAttachments,
   useAiChat,
   useAiSessions,
+  useSentAttachmentUrls,
 } from '@mud/core/ai';
 import { Alert, Button, Empty, message, Spin } from 'antdv-next';
 
@@ -169,13 +172,10 @@ const isScoped = computed(
 
 /** 侧栏只展示当前作用域的历史，避免在锁定面板里点开另一作用域的会话 */
 const visibleSessions = computed(() =>
-  isScoped.value
-    ? sessions.value.filter(
-        (item) =>
-          item.scopeKind === 'knowledge' &&
-          String(item.scopeId ?? '') === String(props.knowledgeBaseId ?? ''),
-      )
-    : sessions.value,
+  selectVisibleSessions(
+    sessions.value,
+    isScoped.value ? { id: props.knowledgeBaseId, kind: 'knowledge' } : null,
+  ),
 );
 
 watch(
@@ -271,12 +271,12 @@ const currentModelSupportsVision = computed(
 );
 
 /** 已发送附件的预览地址缓存：输入区清空后，消息气泡仍能显示本次上传的图片缩略图 */
-const uploadedUrls = ref<Record<string, string>>({});
+const sentAttachmentUrls = useSentAttachmentUrls();
 
 /** 图片附件缩略图：本次页面内上传过的图片有本地 url，历史图片回退为文件标签 */
 function attachmentUrl(ossId: string) {
   return (
-    uploadedUrls.value[ossId] ??
+    sentAttachmentUrls.urlOf(ossId) ??
     pendingAttachments.value.find((item) => item.ossId === ossId)?.url
   );
 }
@@ -498,11 +498,7 @@ async function deliver(text: string, attachments: AiChatAttachment[]) {
     return;
   }
   // 先缓存缩略图地址再清空输入区附件，保证气泡里的图片不会降级成文件标签
-  for (const item of pendingAttachments.value) {
-    if (item.ossId && item.url) {
-      uploadedUrls.value[item.ossId] = item.url;
-    }
-  }
+  sentAttachmentUrls.remember(pendingAttachments.value);
   clearAttachments();
   refreshSessionsIfVisible();
   void messageListRef.value?.scrollToBottom();
@@ -615,15 +611,6 @@ async function handleEditResend(id: string, content: string) {
 const canSaveDocument = computed(() =>
   props.platform.hasPermission('document:document:upload'),
 );
-
-/** 标题取正文首行有效文本，去掉 Markdown 标记并截断，避免标题为空或超长 */
-function deriveDocumentTitle(content: string): string {
-  const firstLine = content
-    .split('\n')
-    .map((line) => line.replace(/^[#>*\-\s]+/, '').trim())
-    .find((line) => line.length > 0);
-  return (firstLine ?? 'AI 生成文档').slice(0, 30) || 'AI 生成文档';
-}
 
 /**
  * 保存为文档（受控生成）：模型只产出内容，写入由用户在对话框中确认后触发；

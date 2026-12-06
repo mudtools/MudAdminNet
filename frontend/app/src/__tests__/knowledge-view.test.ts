@@ -128,9 +128,9 @@ function createTestRouter() {
   });
 }
 
-async function mountKnowledge() {
+async function mountKnowledge(path = '/ai/knowledge') {
   const router = createTestRouter();
-  await router.push('/ai/knowledge');
+  await router.push(path);
   await router.isReady();
   const root = document.createElement('div');
   document.body.append(root);
@@ -372,6 +372,32 @@ describe('移动端 AI 知识库', () => {
       '仅可浏览目录与文档列表',
     );
     expect(root.querySelector('.knowledge-download')).toBeNull();
+    expect(root.querySelector('.knowledge-doc__name')?.textContent).toBe(
+      '员工手册.pdf',
+    );
+  });
+
+  it('引用回跳时按 query 自动打开知识库并高亮文档', async () => {
+    const { root } = await mountKnowledge(
+      '/ai/knowledge?knowledgeId=k1&documentId=d1',
+    );
+    await flush();
+
+    expect(knowledgeApi.detail).toHaveBeenCalledWith('k1');
+    expect(root.querySelector('.knowledge-doc--highlight')).not.toBeNull();
+  });
+
+  it('引用回跳定位不到文档时给出提示且不白屏', async () => {
+    const { root } = await mountKnowledge(
+      '/ai/knowledge?knowledgeId=k1&documentId=missing',
+    );
+    await flush();
+
+    expect(mobileUi.showToast).toHaveBeenCalledWith({
+      message: '未找到对应的知识文档，可能已重建索引或权限变更',
+      type: 'fail',
+    });
+    expect(root.querySelector('.knowledge-doc--highlight')).toBeNull();
     expect(root.querySelector('.knowledge-doc__name')?.textContent).toBe(
       '员工手册.pdf',
     );

@@ -31,6 +31,7 @@
     "@mud/core": "workspace:*",
     "@mud/documents": "workspace:*",
     "@mud/foundation": "workspace:*",
+    "@mud/markdown": "workspace:*",
     "@mud/stores": "workspace:*",
     "@mud/styles": "workspace:*",
     "@mud/workflow": "workspace:*",

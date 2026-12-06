@@ -18,6 +18,7 @@ export {
   NavBar,
   Popup,
   PullRefresh,
+  showImagePreview,
   showToast,
   Sticky,
   Tab,
