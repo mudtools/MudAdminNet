@@ -489,6 +489,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var row = Assert.Single(page.Rows);
         Assert.Equal(191, row.DocumentId);
         Assert.Equal("sharecode-191-abcdef", row.ShareCode);
+        Assert.DoesNotContain(page.Rows, a => a.ShareCode == "sharecode-190-abcdef");
     }
 
     [Fact]

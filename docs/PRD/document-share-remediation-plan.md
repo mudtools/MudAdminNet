@@ -7,7 +7,7 @@
 | 文档名称 | 文档分享（匿名外链）功能缺陷修复与能力完善方案 |
 | 版本 | v1.1（核验修订版） |
 | 日期 | 2026-12-05 |
-| 状态 | 已评审：缺陷台账经代码核验，方案按核验结论修订后实施 |
+| 状态 | 已实施：FR-1~FR-7 全部落地，后端 Arch/Contract/模块测试与前端 lint/typecheck/test:unit 全绿 |
 | 角色 | 产品经理 + 系统架构师 + 高级开发 + 测试 |
 | 适用代码 | `backend/modules/MudAdmin.Modules.DocumentLibrary`、`frontend/admin/src/views/document`、`frontend/home/src/views/document`、`frontend/app/src/views/documents`、`frontend/packages/documents`、`frontend/packages/foundation` |
 | 硬约束 | 遵守 `backend/AGENTS.md`（分层、CQRS、模块范式）、根目录 `AGENTS.md`（种子数据单一来源、配置 manifest、中文注释与文案、门禁全绿）；项目未发布，允许破坏式调整，不保留兼容层；**权限码冻结**，本方案不新增权限码 |
