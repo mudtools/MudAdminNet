@@ -146,12 +146,21 @@ const {
 const {
   sessions,
   loading: sessionsLoading,
+  error: sessionsError,
   hasMore: sessionsHasMore,
   refresh: refreshSessions,
   loadMore: loadMoreSessions,
   remove: removeSession,
   loadTurns,
 } = useAiSessions(props.platform.api);
+
+/** 历史会话打开序号：快速连点时只认最后一次，避免旧响应覆盖新会话 */
+let sessionLoadSeq = 0;
+
+/** 切换会话/新会话/切换智能体时作废在途的历史加载 */
+function invalidateSessionLoad() {
+  sessionLoadSeq += 1;
+}
 
 /** 库内问答：锁定单个知识库作用域，不允许在面板内切换智能体 */
 const isScoped = computed(
@@ -329,11 +338,19 @@ async function loadConfig() {
 
 /** 打开历史会话：按服务端轮次重建消息，并沿用会话绑定的模型 */
 async function handleSelectSession(session: AiSessionSummaryItem) {
-  if (streaming.value || session.sessionId === sessionId.value) {
+  if (streaming.value) {
+    message.warning('生成中，请先停止当前回答再切换会话');
     return;
   }
+  if (session.sessionId === sessionId.value) {
+    return;
+  }
+  const seq = ++sessionLoadSeq;
   try {
     const bubbles = await loadTurns(session.sessionId);
+    if (seq !== sessionLoadSeq) {
+      return;
+    }
     openSession(
       session.sessionId,
       session.modelKey,
@@ -345,6 +362,9 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
     await messageListRef.value?.scrollToBottom();
     void loadContextUsage();
   } catch (caught) {
+    if (seq !== sessionLoadSeq) {
+      return;
+    }
     error.value = caught instanceof Error ? caught.message : '历史会话加载失败';
   }
 }
@@ -353,8 +373,10 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
 async function handleRemoveSession(targetSessionId: string) {
   // 当前会话正在生成时禁止删除：服务端删除后本轮落库会与唯一索引冲突
   if (streaming.value && sessionId.value === targetSessionId) {
+    message.warning('生成中，暂不能删除当前会话');
     return;
   }
+  invalidateSessionLoad();
   const removed = await removeSession(targetSessionId);
   if (!removed) {
     return;
@@ -368,6 +390,7 @@ async function handleRemoveSession(targetSessionId: string) {
 
 /** 新会话：只丢弃当前会话引用，不删除服务端历史（删除走「清空对话」并需确认） */
 async function handleNewSession() {
+  invalidateSessionLoad();
   newSession();
   if (props.showSessionSidebar) {
     await refreshSessions();
@@ -380,6 +403,7 @@ async function handleAgentPicked(payload: {
   question?: null | string;
 }) {
   picking.value = false;
+  invalidateSessionLoad();
   await switchAgent(payload.agentId);
   if (payload.question?.trim()) {
     await handleQuickSend(payload.question);
@@ -412,6 +436,7 @@ async function handleAgentChange(value: null | number | string) {
     })
   ) {
     picking.value = false;
+    invalidateSessionLoad();
     await switchAgent(next);
   }
 }
@@ -429,6 +454,7 @@ async function handleModelChange(value: string) {
       cancelText: '取消',
     })
   ) {
+    invalidateSessionLoad();
     await switchModel(value);
     refreshSessionsIfVisible();
   }
@@ -567,6 +593,7 @@ async function handleClear() {
   ) {
     return;
   }
+  invalidateSessionLoad();
   await clear();
   if (props.showSessionSidebar) {
     await refreshSessions();
@@ -763,6 +790,7 @@ onBeforeUnmount(stop);
         <SessionSidebar
           v-if="showSessionSidebar"
           :active-session-id="sessionId"
+          :error="sessionsError"
           :has-more="sessionsHasMore"
           :loading="sessionsLoading"
           :sessions="visibleSessions"
@@ -770,6 +798,7 @@ onBeforeUnmount(stop);
           @load-more="loadMoreSessions"
           @new="handleNewSession"
           @remove="handleRemoveSession"
+          @retry="refreshSessions"
           @select="handleSelectSession"
         />
 

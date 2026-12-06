@@ -22,6 +22,14 @@ const emit = defineEmits<{
 
 const items = computed(() => props.agents);
 
+/** 预选的默认智能体：提供「直接开始」捷径，避免想直接提问的用户被卡片墙卡住 */
+const preselect = computed(
+  () =>
+    items.value.find(
+      (agent) => String(agent.agentId) === String(props.selectedAgentId),
+    ) ?? null,
+);
+
 /** 开场问题：最多取 4 条，避免卡片过高 */
 function questions(agent: AiAgentOption) {
   return (agent.basic?.openQuestions ?? []).filter(Boolean).slice(0, 4);
@@ -34,11 +42,16 @@ function pick(agent: AiAgentOption, question?: string) {
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-4 overflow-auto p-1">
-    <div class="flex flex-col gap-1">
-      <h2 class="text-lg font-medium">选择一个智能体开始对话</h2>
-      <p class="text-muted-foreground text-sm">
-        每个智能体绑定不同的知识库与能力；也可以直接输入问题，系统会用默认智能体回答。
-      </p>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="flex flex-col gap-1">
+        <h2 class="text-lg font-medium">选择一个智能体开始对话</h2>
+        <p class="text-muted-foreground text-sm">
+          每个智能体绑定不同的知识库与能力；选择后可查看开场白与推荐问题。
+        </p>
+      </div>
+      <Button v-if="preselect" size="small" @click="pick(preselect)">
+        使用默认智能体直接开始
+      </Button>
     </div>
 
     <Empty

@@ -81,6 +81,8 @@ const scrollRef = ref<HTMLElement>();
 const composerRef = ref<HTMLTextAreaElement>();
 const fileInputRef = ref<HTMLInputElement>();
 const historyOpen = ref(false);
+/** 历史会话打开序号：快速连点时只认最后一次，避免旧响应覆盖新会话 */
+let sessionLoadSeq = 0;
 /** `network.online` 是普通 getter（非响应式），模板里要用事件把变化同步成 ref */
 const online = ref(network.online);
 
@@ -217,6 +219,7 @@ async function selectAgent(agentId: number | string) {
     // 用户取消：保持当前智能体
     return;
   }
+  sessionLoadSeq += 1;
   await chat.switchAgent(agentId);
   await scrollToBottom(true);
 }
@@ -335,6 +338,7 @@ async function handleFileChange(event: Event) {
 
 async function handleNewSession() {
   historyOpen.value = false;
+  sessionLoadSeq += 1;
   // 只丢弃当前会话引用，保留服务端历史（删除会话走历史列表里的删除入口）
   chat.newSession();
   draft.value = '';
@@ -358,8 +362,12 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
   if (!ensureOnline()) {
     return;
   }
+  const seq = ++sessionLoadSeq;
   try {
     const bubbles = await sessions.loadTurns(session.sessionId);
+    if (seq !== sessionLoadSeq) {
+      return;
+    }
     chat.openSession(
       session.sessionId,
       session.modelKey,
@@ -371,6 +379,9 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
     historyOpen.value = false;
     await scrollToBottom(true);
   } catch (caught) {
+    if (seq !== sessionLoadSeq) {
+      return;
+    }
     showToast({
       message: errorMessage(caught, network.online),
       type: 'fail',
@@ -555,7 +566,12 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div ref="scrollRef" aria-live="polite" class="ai-messages" role="log">
+      <div
+        ref="scrollRef"
+        :aria-live="chat.streaming.value ? 'off' : 'polite'"
+        class="ai-messages"
+        role="log"
+      >
         <div v-if="chat.messages.value.length === 0" class="ai-welcome">
           <Icon name="chat-o" size="40" />
           <p class="ai-welcome__title">
@@ -585,8 +601,11 @@ onBeforeUnmount(() => {
         >
           <div class="ai-bubble__body">
             {{ bubble.content
-            }}<span v-if="!bubble.content" class="ai-typing">▍</span>
+            }}<span v-if="!bubble.content && !bubble.stopped" class="ai-typing"
+              >▍</span
+            >
           </div>
+          <p v-if="bubble.stopped" class="ai-bubble__stopped">已停止生成</p>
           <p v-if="bubble.error" class="ai-bubble__error">{{ bubble.error }}</p>
           <div class="ai-bubble__actions">
             <button
@@ -732,8 +751,21 @@ onBeforeUnmount(() => {
 
       <MudSheet v-model="historyOpen" title="历史会话">
         <div class="ai-history__list">
+          <div
+            v-if="sessions.error.value && !sessionList.length"
+            class="ai-history__error"
+          >
+            <p>{{ sessions.error.value }}</p>
+            <button
+              class="ai-history__retry"
+              type="button"
+              @click="sessions.refresh()"
+            >
+              重试
+            </button>
+          </div>
           <MudEmptyState
-            v-if="!sessionList.length && !sessions.loading.value"
+            v-else-if="!sessionList.length && !sessions.loading.value"
             description="在对话页发送第一条消息后，会话会出现在这里。"
             icon="chat-o"
             title="还没有历史会话"
@@ -805,14 +837,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /*
- * 定高布局：页面根节点占满视口减去底部 Tabbar，
- * 消息区内部滚动，输入区永远留在可视区底部。
- * 注意：若路由为 `ai` 加上 `meta.hideTabbar`，这里要改回 `height: 100dvh`。
+ * 定高布局：本页路由已设置 meta.hideTabbar，根节点直接占满视口，
+ * 消息区内部滚动，输入区永远留在可视区底部（底部安全区由输入区内边距兜住）。
  */
 .ai-page {
-  height: calc(
-    100dvh - var(--mud-mobile-tabbar-height) - env(safe-area-inset-bottom)
-  );
+  height: 100dvh;
   overflow: hidden;
   background: var(--mud-color-background);
 }
@@ -945,6 +974,12 @@ onBeforeUnmount(() => {
   margin: var(--mud-space-1) 0 0;
   font-size: var(--mud-font-size-xs);
   color: var(--mud-color-danger-text);
+}
+
+.ai-bubble__stopped {
+  margin: var(--mud-space-1) 0 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
 }
 
 .ai-bubble__actions {
@@ -1092,7 +1127,8 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   gap: var(--mud-space-2);
   align-items: flex-end;
-  padding: var(--mud-space-2) var(--mud-mobile-page-gutter);
+  padding: var(--mud-space-2) var(--mud-mobile-page-gutter)
+    calc(var(--mud-space-2) + env(safe-area-inset-bottom));
   background: var(--mud-color-surface);
   border-top: 1px solid var(--mud-color-border);
 }
@@ -1161,6 +1197,31 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--mud-space-1);
+}
+
+.ai-history__error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-2);
+  align-items: center;
+  padding: var(--mud-space-6) var(--mud-space-3);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-danger-text);
+  text-align: center;
+}
+
+.ai-history__error p {
+  margin: 0;
+}
+
+.ai-history__retry {
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-4);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border: 0;
+  border-radius: var(--mud-radius-full);
 }
 
 .ai-history__row {

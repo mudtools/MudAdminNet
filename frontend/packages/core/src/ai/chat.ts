@@ -49,6 +49,8 @@ export interface AiChatBubble {
   retrievalPhase?: string;
   /** 思考过程（仅推理模型；流式增量累积，正式回答不包含它） */
   reasoning?: string;
+  /** 用户在本轮产出任何内容前主动停止（保留占位以便重新生成） */
+  stopped?: boolean;
 }
 
 let fallbackId = 0;
@@ -176,6 +178,8 @@ export function useAiChat(deps: AiChatDeps) {
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
     controller = new AbortController();
+    /** 本轮是否由用户主动停止（零产出时据此保留可重试占位） */
+    let aborted = false;
 
     try {
       await postSseStream({
@@ -285,6 +289,7 @@ export function useAiChat(deps: AiChatDeps) {
       }
       if (isAbort(caught)) {
         // 用户主动停止：保留已生成内容，不视为错误
+        aborted = true;
       } else if (
         caught instanceof SseStreamError &&
         caught.code === UNAUTHORIZED_CODE
@@ -303,25 +308,31 @@ export function useAiChat(deps: AiChatDeps) {
         streaming.value = false;
         controller = null;
         if (!assistant.content && !assistant.reasoning) {
-          // 没有产出（正文与思考都为空白）：清掉占位气泡，避免空白消息残留。
-          messages.value = messages.value.filter(
-            (item) => item.id !== assistant.id,
-          );
-          // 首字未产出就失败（限流 / AI 未启用）：连同本轮用户消息一起回滚，
-          // 由页面把输入放回输入框（否则重发时同一句问题会出现在历史里两次）
-          if (assistant.error && appendUser) {
-            const last = [...messages.value]
-              .reverse()
-              .find((item) => item.role === 'user');
-            if (last) {
-              messages.value = messages.value.filter(
-                (item) => item.id !== last.id,
-              );
+          if (aborted) {
+            // 用户主动停止且尚无任何产出：保留可重新生成的占位，
+            // 避免留下一条既没有回答、也没有重试入口的孤立提问。
+            assistant.stopped = true;
+          } else {
+            // 没有产出（正文与思考都为空白）：清掉占位气泡，避免空白消息残留。
+            messages.value = messages.value.filter(
+              (item) => item.id !== assistant.id,
+            );
+            // 首字未产出就失败（限流 / AI 未启用）：连同本轮用户消息一起回滚，
+            // 由页面把输入放回输入框（否则重发时同一句问题会出现在历史里两次）
+            if (assistant.error && appendUser) {
+              const last = [...messages.value]
+                .reverse()
+                .find((item) => item.role === 'user');
+              if (last) {
+                messages.value = messages.value.filter(
+                  (item) => item.id !== last.id,
+                );
+              }
             }
-          }
-          // 气泡已被移除：失败原因改由页面级横幅承载，避免用户只看到输入被还原
-          if (assistant.error) {
-            error.value = assistant.error;
+            // 气泡已被移除：失败原因改由页面级横幅承载，避免用户只看到输入被还原
+            if (assistant.error) {
+              error.value = assistant.error;
+            }
           }
         }
       }

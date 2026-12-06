@@ -134,7 +134,7 @@ defineExpose({ scrollToBottom });
   <div class="relative min-h-0 flex-1">
     <div
       ref="scrollRef"
-      aria-live="polite"
+      :aria-live="streaming ? 'off' : 'polite'"
       aria-relevant="additions text"
       class="bg-card h-full min-h-0 overflow-y-auto rounded-lg p-4"
       role="log"
@@ -179,7 +179,7 @@ defineExpose({ scrollToBottom });
             </Button>
           </div>
           <div
-            v-if="tools.length"
+            v-if="tools.length && canManageModels"
             class="mt-4 flex flex-wrap justify-center gap-1"
           >
             <Tag v-for="tool of tools" :key="tool">{{ tool }}</Tag>

@@ -72,6 +72,15 @@ function submitEdit() {
   editing.value = false;
   emit('editResend', props.item.id, editDraft.value);
 }
+
+/** 编辑态回车提交；输入法组字期间的回车交给输入法，避免中文选词被误提交 */
+function handleEditEnter(event: KeyboardEvent) {
+  if (event.isComposing) {
+    return;
+  }
+  event.preventDefault();
+  submitEdit();
+}
 </script>
 
 <template>
@@ -97,7 +106,7 @@ function submitEdit() {
             ref="editRef"
             v-model:value="editDraft"
             :auto-size="{ minRows: 2, maxRows: 6 }"
-            @keydown.enter.exact.prevent="submitEdit"
+            @keydown.enter.exact="handleEditEnter"
           />
           <div class="mt-2 flex justify-end gap-2">
             <Button size="small" @click="cancelEdit">
@@ -157,9 +166,13 @@ function submitEdit() {
           </div>
           <ChatMarkdown
             v-else
-            :content="item.content || (item.error || item.reasoning ? '' : '…')"
+            :content="
+              item.content ||
+              (item.error || item.reasoning || item.stopped ? '' : '…')
+            "
             :streaming="streaming"
           />
+          <Tag v-if="item.stopped" class="mt-1">已停止生成</Tag>
           <div v-if="item.retrievalPhase === 'no_hit'" class="mt-2">
             <Tag color="orange">
               <template #icon><ExclamationCircleOutlined /></template>
@@ -191,10 +204,15 @@ function submitEdit() {
 
       <!-- 操作条：hover / 键盘聚焦时出现；流式中不打断 -->
       <div
-        v-if="!editing && item.content"
+        v-if="!editing && (item.content || item.stopped)"
         class="mt-1 flex gap-2 text-xs opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
       >
-        <Button size="small" type="link" @click="copyContent">
+        <Button
+          size="small"
+          type="link"
+          :disabled="!item.content"
+          @click="copyContent"
+        >
           <template #icon>
             <CheckOutlined v-if="copied" />
             <CopyOutlined v-else />
@@ -202,7 +220,7 @@ function submitEdit() {
           {{ copied ? '已复制' : '复制' }}
         </Button>
         <Button
-          v-if="item.role === 'assistant' && canSaveDocument"
+          v-if="item.role === 'assistant' && canSaveDocument && item.content"
           :disabled="streaming"
           size="small"
           type="link"

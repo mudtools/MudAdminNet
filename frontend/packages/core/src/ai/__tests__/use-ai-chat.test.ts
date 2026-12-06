@@ -241,6 +241,24 @@ describe('useAiChat', () => {
     expect(chat.messages.value.at(-1)?.content).toBe('半句话');
   });
 
+  it('零产出停止应保留可重新生成的停止态气泡', async () => {
+    mocks.stream.mockImplementation(async () => {
+      throw new DOMException('aborted', 'AbortError');
+    });
+
+    const chat = useAiChat(deps);
+    const ok = await chat.send('问题');
+
+    expect(ok).toBe(true);
+    expect(chat.error.value).toBe('');
+    expect(
+      chat.messages.value.map((item) => [item.role, item.stopped]),
+    ).toEqual([
+      ['user', undefined],
+      ['assistant', true],
+    ]);
+  });
+
   it('阶段帧应同时写入处理时间线', async () => {
     mocks.stream.mockImplementation(async (options: unknown) => {
       emit(options, {
