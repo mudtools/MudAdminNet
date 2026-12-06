@@ -563,7 +563,7 @@ function nextPage() {
                 />
                 <div
                   v-else-if="cardRows.length > 0"
-                  class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                  class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
                 >
                   <AiModelCard
                     v-for="record in cardRows"
