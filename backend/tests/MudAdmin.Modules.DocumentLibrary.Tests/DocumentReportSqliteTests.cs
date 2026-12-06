@@ -11,6 +11,7 @@ using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
 using MudAdmin.Modules.DocumentLibrary.ReadModels;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.DocumentLibrary.Tests;
 
@@ -237,6 +238,126 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
         Assert.Equal(new DateTime(2026, 12, 1), trend[1].Date);
         Assert.Equal(0, trend[1].UploadCount);
         Assert.Equal(0, trend[1].AccessCount);
+    }
+
+    [Fact]
+    public async Task 有效分享应只统计未取消未过期未达上限()
+    {
+        await InsertDocumentAsync(90, Now, ownerId: 1);
+        await InsertShareAsync(1, 90, Now.AddDays(1), null, 0);
+        await InsertShareAsync(2, 90, Now.AddDays(1), null, 0, cancelledBy: 1);
+        await InsertShareAsync(3, 90, Now.AddDays(-1), null, 0);
+        await InsertShareAsync(4, 90, Now.AddDays(1), 5, 5);
+        var handler = new GetDocumentOverviewQueryHandler(_database.Fsql, AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+
+        var overview = await handler.Handle(new GetDocumentOverviewQuery(null), CancellationToken.None);
+
+        Assert.Equal(1, overview.ActiveShareCount);
+    }
+
+    [Fact]
+    public async Task 回收站文档应排除出总数并单独计数()
+    {
+        await InsertDocumentAsync(91, Now, ownerId: 1);
+        await InsertDocumentAsync(92, Now, ownerId: 1);
+        await InsertDocumentAsync(93, Now, ownerId: 1);
+        await _database.Fsql.Update<Document>(93).Set(a => a.DelFlag, "1").ExecuteAffrowsAsync();
+        var handler = new GetDocumentOverviewQueryHandler(_database.Fsql, AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+
+        var overview = await handler.Handle(new GetDocumentOverviewQuery(null), CancellationToken.None);
+
+        Assert.Equal(2, overview.DocumentCount);
+        Assert.Equal(1, overview.RecycleCount);
+    }
+
+    [Fact]
+    public async Task 类型与分类报表传区间时只统计区间内新建文档()
+    {
+        await InsertDocumentAsync(101,
+            new DateTime(2026, 11, 25, 0, 0, 0, DateTimeKind.Utc), ownerId: 1);
+        await InsertDocumentAsync(102,
+            new DateTime(2026, 11, 10, 0, 0, 0, DateTimeKind.Utc), ownerId: 1);
+        var range = new DocumentReportQuery
+        {
+            BeginTime = new DateTime(2026, 11, 24, 0, 0, 0, DateTimeKind.Utc),
+            EndTime = new DateTime(2026, 11, 26, 0, 0, 0, DateTimeKind.Utc)
+        };
+        var typeHandler = new GetDocumentByTypeQueryHandler(AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+        var categoryHandler = new GetDocumentByCategoryQueryHandler(
+            new DocumentCategoryRepository(_database.Fsql), AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+
+        var typeReport = await typeHandler.Handle(new GetDocumentByTypeQuery(range),
+            CancellationToken.None);
+        var categoryReport = await categoryHandler.Handle(new GetDocumentByCategoryQuery(range),
+            CancellationToken.None);
+
+        Assert.Equal(1, Assert.Single(typeReport).DocumentCount);
+        Assert.Equal(1, Assert.Single(categoryReport).DocumentCount);
+    }
+
+    [Fact]
+    public async Task 概览区间上传访问随区间变化而文档总数不变()
+    {
+        var inRange = new DateTime(2026, 11, 25, 0, 0, 0, DateTimeKind.Utc);
+        var outRange = new DateTime(2026, 11, 10, 0, 0, 0, DateTimeKind.Utc);
+        await InsertDocumentAsync(111, inRange, ownerId: 1);
+        await InsertDocumentAsync(112, outRange, ownerId: 1);
+        await InsertLogAsync(50, 111, inRange, userId: 1);
+        await InsertLogAsync(51, 112, outRange, userId: 1);
+        var range = new DocumentReportQuery
+        {
+            BeginTime = new DateTime(2026, 11, 24, 0, 0, 0, DateTimeKind.Utc),
+            EndTime = new DateTime(2026, 11, 26, 0, 0, 0, DateTimeKind.Utc)
+        };
+        var handler = new GetDocumentOverviewQueryHandler(_database.Fsql, AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+
+        var overview = await handler.Handle(new GetDocumentOverviewQuery(range), CancellationToken.None);
+
+        Assert.Equal(2, overview.DocumentCount);
+        Assert.Equal(1, overview.UploadCount);
+        Assert.Equal(1, overview.AccessCount);
+    }
+
+    [Fact]
+    public async Task 报表范围反向或超过一年应拒绝()
+    {
+        var handler = new GetDocumentOverviewQueryHandler(_database.Fsql, AccessChecker(), _currentUser,
+            new FixedTimeProvider(Now));
+        var reversed = new DocumentReportQuery
+        {
+            BeginTime = new DateTime(2026, 11, 26, 0, 0, 0, DateTimeKind.Utc),
+            EndTime = new DateTime(2026, 11, 24, 0, 0, 0, DateTimeKind.Utc)
+        };
+        var tooLong = new DocumentReportQuery { BeginTime = Now.AddDays(-400), EndTime = Now };
+
+        await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new GetDocumentOverviewQuery(reversed), CancellationToken.None).AsTask());
+        await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new GetDocumentOverviewQuery(tooLong), CancellationToken.None).AsTask());
+    }
+
+
+    private async Task InsertShareAsync(long id, long documentId, DateTime expireTime, long? maxVisit,
+        long visitCount, long? cancelledBy = null)
+    {
+        await _database.Fsql.Insert(new DocumentShare
+        {
+            Id = id,
+            DocumentId = documentId,
+            ShareCode = $"code{id}",
+            ExpireTime = expireTime,
+            MaxVisit = maxVisit,
+            VisitCount = visitCount,
+            CancelledBy = cancelledBy,
+            CancelledTime = cancelledBy is null ? null : Now,
+            CreateTime = Now,
+            Version = 1
+        }).ExecuteAffrowsAsync();
     }
 
     private DocumentAccessChecker AccessChecker()

@@ -29,6 +29,7 @@
   "enableAction": "启用",
   "disableAction": "停用",
   "unpublished": "未发布",
+  "publishedVersion": "已发布版本",
   "editConfig": "编辑配置",
   "versionHistory": "版本历史",
   "updateTime": "更新时间",

@@ -29,6 +29,7 @@
   "enableAction": "Enable",
   "disableAction": "Disable",
   "unpublished": "Unpublished",
+  "publishedVersion": "Published Version",
   "editConfig": "Edit Config",
   "versionHistory": "Version History",
   "updateTime": "Updated At",

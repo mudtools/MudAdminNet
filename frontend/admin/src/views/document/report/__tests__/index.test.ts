@@ -16,7 +16,10 @@ const api = vi.hoisted(() => ({
 
 const access = vi.hoisted(() => ({ allowed: true }));
 
+const download = vi.hoisted(() => ({ downloadFileFromBlob: vi.fn() }));
+
 vi.mock('@/api/document', () => api);
+vi.mock('@/utils/download', () => download);
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => access.allowed }),
 }));
@@ -46,7 +49,11 @@ vi.mock('antdv-next', async () => {
       emits: ['click'],
       setup(_props: any, { emit, slots }: any) {
         return () =>
-          render('button', { onClick: () => emit('click') }, slots.default?.());
+          render(
+            'button',
+            { onClick: () => emit('click') },
+            slots.default?.(),
+          );
       },
     },
     Card: {
@@ -72,10 +79,16 @@ vi.mock('antdv-next', async () => {
     Table: {
       props: ['columns', 'dataSource'],
       setup(props: any, { slots }: any) {
-        return () =>
-          render(
+        return () => {
+          const rows = props.dataSource ?? [];
+          if (rows.length === 0) {
+            return render('div', { class: 'table-empty' }, [
+              slots.empty ? slots.empty() : null,
+            ]);
+          }
+          return render(
             'div',
-            (props.dataSource ?? []).map((record: any, rowIndex: number) =>
+            rows.map((record: any, rowIndex: number) =>
               render(
                 'div',
                 { class: 'row', 'data-row': rowIndex },
@@ -90,11 +103,33 @@ vi.mock('antdv-next', async () => {
               ),
             ),
           );
+        };
       },
     },
     Segmented: {
       props: ['value', 'options'],
-      setup: () => () => render('div'),
+      emits: ['update:value', 'change'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          render(
+            'div',
+            { class: 'segmented' },
+            (props.options ?? []).map((option: any) =>
+              render(
+                'button',
+                {
+                  class: 'seg-option',
+                  'data-value': option.value,
+                  onClick: () => {
+                    emit('update:value', option.value);
+                    emit('change', option.value);
+                  },
+                },
+                option.label,
+              ),
+            ),
+          );
+      },
     },
     DatePicker: {
       RangePicker: {
@@ -173,5 +208,101 @@ describe('文档统计报表页', () => {
 
     expect(api.documentReportOverview).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('无权查看文档统计报表');
+  });
+
+  it('类型/分类分布走全量口径（不传时间区间）', async () => {
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('数据总览');
+    expect(wrapper.text()).toContain('文档结构');
+    expect(api.documentReportByType).toHaveBeenCalledWith();
+    expect(api.documentReportByCategory).toHaveBeenCalledWith();
+    expect(api.documentReportOverview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        beginTime: expect.any(String),
+        endTime: expect.any(String),
+      }),
+    );
+  });
+
+  it('趋势全为零时展示空态', async () => {
+    api.documentReportTrend.mockResolvedValue([
+      { accessCount: 0, date: '2026-01-01', uploadCount: 0 },
+      { accessCount: 0, date: '2026-01-02', uploadCount: 0 },
+    ]);
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('暂无趋势数据');
+  });
+
+  it('有趋势数据时不展示空态', async () => {
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('暂无趋势数据');
+  });
+
+  it('今日档隐藏区间卡并提示切换区间查看趋势', async () => {
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+
+    const todayBtn = wrapper
+      .findAll('.seg-option')
+      .find((node) => node.attributes('data-value') === 'today');
+    await todayBtn?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('今日为单日范围');
+    expect(wrapper.text()).not.toContain('区间上传');
+  });
+
+  it('切到自定义但未选日期时不发起额外请求并提示', async () => {
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+    const initialOverviewCalls = api.documentReportOverview.mock.calls.length;
+
+    const customBtn = wrapper
+      .findAll('.seg-option')
+      .find((node) => node.attributes('data-value') === 'custom');
+    await customBtn?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('请选择自定义时间范围');
+    expect(api.documentReportOverview.mock.calls.length).toBe(
+      initialOverviewCalls,
+    );
+  });
+
+  it('接口异常时展示错误提示', async () => {
+    api.documentReportOverview.mockRejectedValue(new Error('统计炸了'));
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('统计炸了');
+  });
+
+  it('明细表正确格式化体积与扩展名', async () => {
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('.pdf');
+    expect(wrapper.text()).toContain('1.0 KB');
+  });
+
+  it('导出类型统计走全量（不传区间）并触发下载', async () => {
+    api.documentReportByTypeExport.mockResolvedValue(new Blob(['x']));
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+
+    const exportBtn = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('导出类型统计（全部）'));
+    await exportBtn?.trigger('click');
+    await flushPromises();
+
+    expect(api.documentReportByTypeExport).toHaveBeenCalledWith();
+    expect(download.downloadFileFromBlob).toHaveBeenCalled();
   });
 });
