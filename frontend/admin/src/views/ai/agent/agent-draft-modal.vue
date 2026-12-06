@@ -7,11 +7,12 @@ import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
-import { computed, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 
 import {
   aiAgentConfigSchema,
   aiAgentInfo,
+  aiAgentList,
   aiAgentSaveDraft,
   aiAgentUpdateDraft,
   aiAgentVersionInfo,
@@ -32,7 +33,7 @@ import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Col, Form, FormItem, Row, Switch, TabPane, Tabs } from 'antdv-next';
 
-const emit = defineEmits<{ reload: [] }>();
+const emit = defineEmits<{ publish: [agentId: ID]; reload: [] }>();
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -140,6 +141,11 @@ const isBuiltIn = ref(false);
 /** 打开/保存成功时的表单快照，用于关闭前判断是否有未保存修改 */
 const initialSnapshot = ref('');
 
+/** 校验失败摘要：字段分散在 5 个 Tab，只靠切页容易"看不见报错" */
+const validationError = ref('');
+/** 表单容器：校验失败后滚动并聚焦到首个错误字段 */
+const formBodyRef = ref<HTMLElement>();
+
 /** 表单分组 Tab；字段较多，单页纵向滚动难以定位 */
 type TabKey = 'basic' | 'interaction' | 'knowledge' | 'runtime' | 'skills';
 
@@ -180,14 +186,27 @@ const FIELD_TAB: Record<string, TabKey> = {
   memoryEnabled: 'interaction',
 };
 
+/**
+ * 校验失败：切到首个出错字段所在页，给出失败摘要，并滚动聚焦到该字段，
+ * 避免"点了保存但看不到哪里错了"。
+ */
 function focusFirstError(error: unknown) {
-  const fields = (error as { errorFields?: { name?: (number | string)[] }[] })
-    ?.errorFields;
-  const field = fields?.[0]?.name?.[0];
+  const fields =
+    (error as { errorFields?: { name?: (number | string)[] }[] })
+      ?.errorFields ?? [];
+  validationError.value = t('pages.ai.agent.validationErrorTip', {
+    count: fields.length,
+  });
+  const field = fields[0]?.name?.[0];
   const tab = typeof field === 'string' ? FIELD_TAB[field] : undefined;
   if (tab) {
     activeTab.value = tab;
   }
+  void nextTick(() => {
+    const item = formBodyRef.value?.querySelector('.ant-form-item-has-error');
+    item?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    item?.querySelector<HTMLElement>('input, textarea')?.focus();
+  });
 }
 
 function markPristine() {
@@ -216,10 +235,10 @@ const knowledgeAssets = ref<
 const knowledgeNameCache = ref<Record<string, string>>({});
 const knowledgeSearching = ref(false);
 let knowledgeSearchSeq = 0;
-const modelOptions = ref<{ label: string; value: string }[]>([]);
+const chatModelList = ref<{ label: string; value: string }[]>([]);
 /** 仅 Rerank 类型模型可作为重排模型；与对话模型下拉互不影响 */
 const rerankModelOptions = ref<{ label: string; value: string }[]>([]);
-const promptOptions = ref<{ label: string; value: string }[]>([]);
+const promptList = ref<{ label: string; value: string }[]>([]);
 const toolOptions = ref<{ label: string; value: string }[]>([]);
 const mcpServers = ref<{ endpoint: string; id: ID; name: string }[]>([]);
 const configSchema = ref<AiAgentConfigSchema>();
@@ -259,6 +278,12 @@ function schemaItemLimit(
   return typeof value === 'number' ? value : fallback;
 }
 
+/**
+ * 已加载的启用知识库是否覆盖全部数据；只有确认"全集里也没有"时才敢标不可用，
+ * 否则搜索结果未命中会把有效引用误标成不可用。
+ */
+const knowledgeComplete = ref(false);
+
 const knowledgeOptions = computed(() => {
   const options = knowledgeAssets.value.map((item) => {
     const stats: string[] = [];
@@ -286,12 +311,21 @@ const knowledgeOptions = computed(() => {
     ...options,
     ...formData.value.knowledgeIds
       .filter((id) => !availableIds.has(String(id)))
-      .map((id) => ({
-        label:
-          knowledgeNameCache.value[String(id)] ??
-          t('pages.ai.agent.knowledgeUnavailable', { id }),
-        value: id,
-      })),
+      .map((id) => {
+        const name = knowledgeNameCache.value[String(id)];
+        let label: string;
+        if (name) {
+          // 有名字但不在启用集合里 = 已停用或已无权查看
+          label = knowledgeComplete.value
+            ? t('pages.ai.agent.knowledgeDisabled', { name })
+            : name;
+        } else {
+          label = knowledgeComplete.value
+            ? t('pages.ai.agent.knowledgeUnavailable', { id })
+            : t('pages.ai.agent.knowledgeUnknown', { id });
+        }
+        return { label, value: id };
+      }),
   ];
 });
 
@@ -328,12 +362,36 @@ async function searchKnowledge(keyword: string) {
     if (seq === knowledgeSearchSeq) {
       applyKnowledgeRows(result?.rows ?? []);
     }
+  } catch (error) {
+    // 搜索失败保留当前选项，避免下拉被清空造成"知识库丢了"的错觉
+    if (seq === knowledgeSearchSeq) {
+      console.error(error);
+      window.message.warning(t('pages.ai.agent.knowledgeSearchFailed'));
+    }
   } finally {
     if (seq === knowledgeSearchSeq) {
       knowledgeSearching.value = false;
     }
   }
 }
+
+/** 输入即搜会按字符发请求，做 300ms 防抖 */
+let knowledgeSearchTimer: ReturnType<typeof setTimeout> | undefined;
+
+function handleKnowledgeSearch(keyword: string) {
+  if (knowledgeSearchTimer) {
+    clearTimeout(knowledgeSearchTimer);
+  }
+  knowledgeSearchTimer = setTimeout(() => {
+    void searchKnowledge(keyword);
+  }, 300);
+}
+
+onBeforeUnmount(() => {
+  if (knowledgeSearchTimer) {
+    clearTimeout(knowledgeSearchTimer);
+  }
+});
 
 /** 当前列表未返回的已保存引用保留为不可用占位，并按字符串 ID 去重。 */
 const mcpServerOptions = computed(() => {
@@ -377,9 +435,61 @@ const rerankOptions = computed(() => {
   return options;
 });
 
+/** 对话模型同样保留不可用占位：已停用模型不能只显示裸 key，否则用户以为还能用 */
+const modelOptions = computed(() => {
+  const options = [...chatModelList.value];
+  const key = formData.value.modelKey;
+  if (key && !options.some((item) => item.value === key)) {
+    options.push({
+      label: t('pages.ai.agent.modelUnavailable', { key }),
+      value: key,
+    });
+  }
+  return options;
+});
+
+/** 提示词同理：已删除的提示词要在下拉里显性提示，而不是等发布体检 */
+const promptOptions = computed(() => {
+  const options = [...promptList.value];
+  const key = formData.value.promptKey;
+  if (key && !options.some((item) => item.value === key)) {
+    options.push({
+      label: t('pages.ai.agent.promptUnavailable', { key }),
+      value: key,
+    });
+  }
+  return options;
+});
+
 const topPMin = computed(
   () => (schemaProperty('parameters', 'topP')?.exclusiveMinimum ?? 0) + 0.01,
 );
+
+/** 上下文预算说明与校验共用同一份 Schema 区间，避免文案写死后与校验漂移 */
+const maxContextExtra = computed(() =>
+  t('pages.ai.agent.maxContextCharsExtra', {
+    min: schemaLimit(['orchestration'], 'maxContextChars', 'minimum', 1000),
+    max: schemaLimit(
+      ['orchestration'],
+      'maxContextChars',
+      'maximum',
+      1_000_000,
+    ),
+  }),
+);
+
+/** 背景图只接受可访问地址，避免把随机文本存进发布快照 */
+const backgroundPreview = computed(() => {
+  const value = formData.value.backgroundImg.trim();
+  return /^(https?:\/\/|\/)/i.test(value) ? value : '';
+});
+
+/** 关闭知识召回后严格无命中失去意义，联动清零避免保存出矛盾配置 */
+function handleRecallChange(checked: boolean) {
+  if (!checked) {
+    formData.value.strictNoHit = false;
+  }
+}
 
 /** 推理档位与思考输出：空值表示不配置（沿用模型默认）。 */
 const reasoningEffortOptions = [
@@ -446,6 +556,33 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
     {
       pattern: /^[a-z][a-z0-9._-]*$/,
       message: t('pages.ai.agent.agentKeyPattern'),
+    },
+    {
+      // 唯一性在失焦时就给出结论，避免填完整张表单才被后端拒绝
+      validator: async (_rule: unknown, value: string) => {
+        if (isUpdate.value || !value) {
+          return;
+        }
+        const result = await aiAgentList({
+          agentKey: value,
+          pageNum: 1,
+          pageSize: 1,
+        });
+        if ((result?.rows ?? []).some((row) => row.agentKey === value)) {
+          throw new Error(t('pages.ai.agent.agentKeyExists'));
+        }
+      },
+      trigger: 'blur',
+    },
+  ],
+  backgroundImg: [
+    {
+      validator: async (_rule: unknown, value: string) => {
+        const url = (value ?? '').trim();
+        if (url && !/^(https?:\/\/|\/)/i.test(url)) {
+          throw new Error(t('pages.ai.agent.backgroundImgInvalid'));
+        }
+      },
     },
   ],
   name: [
@@ -537,18 +674,22 @@ async function loadOptions() {
       aiPromptList({ pageSize: 200 }),
       getAiToolList(),
       aiMcpServerList({ pageSize: 200, status: '0' }),
-      aiKnowledgeList({ pageNum: 1, pageSize: 50, status: '0' }),
+      aiKnowledgeList({ pageNum: 1, pageSize: 500, status: '0' }),
       aiAgentConfigSchema(),
     ]);
   if (schema.status === 'fulfilled') {
     configSchema.value = schema.value;
   }
   if (models.status === 'fulfilled') {
-    modelOptions.value = (models.value?.rows ?? []).map((item) => ({
-      label: `${item.displayName}（${item.modelKey}）`,
-      value: item.modelKey,
-    }));
-    rerankModelOptions.value = (models.value?.rows ?? [])
+    const rows = models.value?.rows ?? [];
+    // 智能体只能用 Chat 类型模型，先在前端收口，避免发布体检才被阻断
+    chatModelList.value = rows
+      .filter((item) => !item.modelType || item.modelType === 'Chat')
+      .map((item) => ({
+        label: `${item.displayName}（${item.modelKey}）`,
+        value: item.modelKey,
+      }));
+    rerankModelOptions.value = rows
       .filter((item) => item.modelType === 'Rerank')
       .map((item) => ({
         label: `${item.displayName}（${item.modelKey}）`,
@@ -556,7 +697,7 @@ async function loadOptions() {
       }));
   }
   if (prompts.status === 'fulfilled') {
-    promptOptions.value = (prompts.value?.rows ?? []).map((item) => ({
+    promptList.value = (prompts.value?.rows ?? []).map((item) => ({
       label: `${item.name}（${item.promptKey}）`,
       value: item.promptKey,
     }));
@@ -573,8 +714,12 @@ async function loadOptions() {
     mcpServers.value = mcpServersResult.value?.rows ?? [];
   }
   if (knowledge.status === 'fulfilled') {
+    const rows = knowledge.value?.rows ?? [];
+    // 只有取满全集时才敢断言"引用已不可用"；分页截断时保留中性文案
+    knowledgeComplete.value =
+      rows.length >= (knowledge.value?.total ?? rows.length);
     applyKnowledgeRows(
-      (knowledge.value?.rows ?? []).map((item) => ({
+      rows.map((item) => ({
         id: item.id,
         name: item.name,
       })),
@@ -732,14 +877,18 @@ const [BasicModal, modalApi] = useVbenModal({
       return null;
     }
     loading.value = true;
+    validationError.value = '';
     modalApi.modalLoading(true);
     try {
       const { agentId } = modalApi.getData() as { agentId?: ID };
       activeTab.value = 'basic';
       isBuiltIn.value = false;
+      isUpdate.value = false;
       agentVersionId.value = undefined;
       draftVersion.value = undefined;
       assetVersion.value = undefined;
+      // 先复位再加载：详情请求失败时绝不能把上一个实体的配置留在表单里
+      formData.value = getDefaultValues();
       await loadOptions();
 
       if (agentId) {
@@ -773,12 +922,18 @@ const [BasicModal, modalApi] = useVbenModal({
             published?.knowledgeIds,
             published?.mcpServerIds,
           );
+          // 快照里的版本号是发布时钉住的旧值；作为新草稿起点时清空，避免用户在不知情下钉住旧提示词
+          formData.value.promptVersion = null;
         }
-      } else {
-        isUpdate.value = false;
-        formData.value = getDefaultValues();
       }
       markPristine();
+    } catch (error) {
+      // 详情加载失败：复位并关窗，避免停留在一张空白/过期的表单上被误保存
+      console.error(error);
+      formData.value = getDefaultValues();
+      isUpdate.value = false;
+      markPristine();
+      await modalApi.close();
     } finally {
       loading.value = false;
       modalApi.modalLoading(false);
@@ -797,14 +952,33 @@ async function refreshLockState(agentId: ID) {
   }
 }
 
+/** 新增成功后的发布引导：草稿对助手端不可见，必须显式提示下一步 */
+function askPublishAfterCreate(agentId: ID) {
+  window.modal.confirm({
+    title: t('pages.ai.agent.publishAfterSaveTitle'),
+    content: t('pages.ai.agent.publishAfterSaveContent'),
+    okText: t('pages.ai.agent.publishNow'),
+    cancelText: t('pages.ai.agent.publishLater'),
+    onOk: () => emit('publish', agentId),
+  });
+}
+
 async function handleConfirm() {
+  validationError.value = '';
+  const instance = formInstance.value;
+  if (!instance) {
+    // 加载中表单尚未挂载，不能跳过校验直接提交默认值
+    window.message.warning(t('pages.ai.agent.formNotReady'));
+    return;
+  }
   try {
-    await formInstance.value?.validate();
+    await instance.validate();
   } catch (error) {
     // 校验失败只切换 Tab，不再走保存分支（避免锁定按钮与重复提示）
     focusFirstError(error);
     return;
   }
+  let createdAgentId: ID | undefined;
   try {
     saving.value = true;
     modalApi.lock(true);
@@ -843,10 +1017,14 @@ async function handleConfirm() {
       isUpdate.value = true;
       agentVersionId.value = result?.agentVersionId;
       modalApi.setData({ agentId: result?.agentId });
+      createdAgentId = result?.agentId;
     }
     emit('reload');
     markPristine();
     await modalApi.close();
+    if (createdAgentId) {
+      askPublishAfterCreate(createdAgentId);
+    }
   } catch (error) {
     // 失败提示由 @mud/core 的响应处理统一弹出，这里只负责复位按钮与弹窗状态
     console.error(error);
@@ -858,7 +1036,7 @@ async function handleConfirm() {
 </script>
 
 <template>
-  <BasicModal :title="title" :width="960">
+  <BasicModal :title="title" width="min(960px, 94vw)">
     <div v-if="loading" class="text-muted-foreground py-6 text-center text-sm">
       {{ $t('pages.ai.agent.loading') }}
     </div>
@@ -874,552 +1052,635 @@ async function handleConfirm() {
       >
         {{ $t('pages.ai.agent.builtInTip') }}
       </div>
-      <Tabs v-model:active-key="activeTab" size="small">
-        <TabPane key="basic" :tab="$t('pages.ai.agent.tabBasic')" force-render>
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.agentKey')"
-                name="agentKey"
-                :rules="formRules.agentKey"
-                :extra="$t('pages.ai.agent.agentKeyExtra')"
-              >
-                <FormInput
-                  v-model:value="formData.agentKey"
-                  allow-clear
-                  :disabled="isUpdate"
-                  :maxlength="100"
-                  :placeholder="$t('pages.ai.agent.agentKeyPlaceholder')"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.name')"
-                name="name"
-                :rules="formRules.name"
-              >
-                <FormInput
-                  v-model:value="formData.name"
-                  allow-clear
-                  :maxlength="100"
-                />
-              </FormItem>
-            </Col>
-          </Row>
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.common.status')"
-                name="status"
-                :extra="$t('pages.ai.agent.statusExtra')"
-              >
-                <FormSelect
-                  v-model:value="formData.status"
-                  :options="[
-                    { label: $t('pages.ai.agent.enabled'), value: '0' },
-                    { label: $t('pages.ai.agent.disabled'), value: '1' },
-                  ]"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.visibleDomains')"
-                name="visibleDomains"
-                :rules="formRules.visibleDomains"
-                :extra="$t('pages.ai.agent.visibleDomainsExtra')"
-              >
-                <FormSelect
-                  v-model:value="formData.visibleDomains"
-                  mode="multiple"
-                  :options="domainOptions"
-                  :placeholder="$t('pages.ai.agent.visibleDomainsPlaceholder')"
-                />
-              </FormItem>
-            </Col>
-          </Row>
-          <FormItem
-            :label="$t('pages.ai.agent.description')"
-            name="description"
+      <div
+        v-if="validationError"
+        class="border-destructive/40 text-destructive mb-3 rounded-md border border-dashed px-3 py-2 text-xs"
+      >
+        {{ validationError }}
+      </div>
+      <div ref="formBodyRef">
+        <Tabs v-model:active-key="activeTab" size="small">
+          <TabPane
+            key="basic"
+            :tab="$t('pages.ai.agent.tabBasic')"
+            force-render
           >
-            <TextArea
-              v-model:value="formData.description"
-              :maxlength="500"
-              :rows="3"
-              allow-clear
-            />
-          </FormItem>
-        </TabPane>
+            <div class="text-muted-foreground mb-3 text-xs">
+              {{ $t('pages.ai.agent.assetFieldsHint') }}
+            </div>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.agentKey')"
+                  name="agentKey"
+                  :rules="formRules.agentKey"
+                  :extra="
+                    isUpdate ? $t('pages.ai.agent.agentKeyExtra') : undefined
+                  "
+                >
+                  <FormInput
+                    v-model:value="formData.agentKey"
+                    allow-clear
+                    :disabled="isUpdate"
+                    :maxlength="100"
+                    :placeholder="$t('pages.ai.agent.agentKeyPlaceholder')"
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.name')"
+                  name="name"
+                  :rules="formRules.name"
+                >
+                  <FormInput
+                    v-model:value="formData.name"
+                    allow-clear
+                    :maxlength="100"
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.common.status')"
+                  name="status"
+                  :extra="$t('pages.ai.agent.statusExtra')"
+                >
+                  <FormSelect
+                    v-model:value="formData.status"
+                    :options="[
+                      { label: $t('pages.ai.agent.enabled'), value: '0' },
+                      { label: $t('pages.ai.agent.disabled'), value: '1' },
+                    ]"
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.visibleDomains')"
+                  name="visibleDomains"
+                  :rules="formRules.visibleDomains"
+                  :extra="$t('pages.ai.agent.visibleDomainsExtra')"
+                >
+                  <FormSelect
+                    v-model:value="formData.visibleDomains"
+                    mode="multiple"
+                    :options="domainOptions"
+                    :placeholder="
+                      $t('pages.ai.agent.visibleDomainsPlaceholder')
+                    "
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <FormItem
+              :label="$t('pages.ai.agent.description')"
+              name="description"
+            >
+              <TextArea
+                v-model:value="formData.description"
+                :maxlength="500"
+                :rows="3"
+                allow-clear
+              />
+            </FormItem>
+          </TabPane>
 
-        <TabPane
-          key="runtime"
-          :tab="$t('pages.ai.agent.tabRuntime')"
-          force-render
-        >
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.runtimeMode')"
-                name="mode"
-                :extra="$t('pages.ai.agent.runtimeModeExtra')"
-              >
-                <FormSelect
-                  disabled
-                  :options="[
-                    {
-                      label: $t('pages.ai.agent.runtimeModeSingle'),
-                      value: 'single',
-                    },
-                  ]"
-                  value="single"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.model')"
-                name="modelKey"
-                :rules="formRules.modelKey"
-                :extra="$t('pages.ai.agent.modelExtra')"
-              >
-                <FormSelect
-                  v-model:value="formData.modelKey"
-                  :options="modelOptions"
-                  allow-clear
-                  :placeholder="$t('pages.ai.agent.modelPlaceholder')"
-                  show-search
-                />
-              </FormItem>
-            </Col>
-          </Row>
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.prompt')"
-                name="promptKey"
-                :rules="formRules.promptKey"
-              >
-                <FormSelect
-                  v-model:value="formData.promptKey"
-                  :options="promptOptions"
-                  allow-clear
-                  :placeholder="$t('pages.ai.agent.promptPlaceholder')"
-                  show-search
-                  @change="resetPromptVersion"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.promptVersion')"
-                name="promptVersion"
-                :extra="$t('pages.ai.agent.promptVersionExtra')"
-              >
-                <FormInputNumber
-                  v-model:value="formData.promptVersion"
-                  class="w-full"
-                  :max="
-                    schemaLimit(['prompt'], 'version', 'maximum', 2_147_483_647)
-                  "
-                  :min="schemaLimit(['prompt'], 'version', 'minimum', 1)"
-                />
-              </FormItem>
-            </Col>
-          </Row>
-          <div class="text-muted-foreground mb-2 text-xs">
-            {{ $t('pages.ai.agent.samplingHint') }}
-          </div>
-          <Row :gutter="16">
-            <Col :span="8">
-              <FormItem
-                :label="$t('pages.ai.agent.temperature')"
-                name="temperature"
-              >
-                <FormInputNumber
-                  v-model:value="formData.temperature"
-                  class="w-full"
-                  :max="
-                    schemaLimit(['parameters'], 'temperature', 'maximum', 2)
-                  "
-                  :min="
-                    schemaLimit(['parameters'], 'temperature', 'minimum', 0)
-                  "
-                  :step="0.1"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="8">
-              <FormItem :label="$t('pages.ai.agent.topP')" name="topP">
-                <FormInputNumber
-                  v-model:value="formData.topP"
-                  class="w-full"
-                  :max="schemaLimit(['parameters'], 'topP', 'maximum', 1)"
-                  :min="topPMin"
-                  :step="0.05"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="8">
-              <FormItem
-                :label="$t('pages.ai.agent.maxOutputTokens')"
-                name="maxOutputTokens"
-              >
-                <FormInputNumber
-                  v-model:value="formData.maxOutputTokens"
-                  class="w-full"
-                  :max="
-                    schemaLimit(
-                      ['parameters'],
-                      'maxOutputTokens',
-                      'maximum',
-                      1_000_000,
-                    )
-                  "
-                  :min="
-                    schemaLimit(['parameters'], 'maxOutputTokens', 'minimum', 1)
-                  "
-                />
-              </FormItem>
-            </Col>
-          </Row>
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.reasoningEffortLabel')"
-                name="reasoningEffort"
-                :extra="$t('pages.ai.agent.reasoningEffortExtra')"
-              >
-                <FormSelect
-                  v-model:value="formData.reasoningEffort"
-                  :options="reasoningEffortOptions"
-                  allow-clear
-                  :placeholder="$t('pages.ai.agent.reasoningEffortPlaceholder')"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.reasoningOutputLabel')"
-                name="reasoningOutput"
-                :extra="$t('pages.ai.agent.reasoningOutputExtra')"
-              >
-                <FormSelect
-                  v-model:value="formData.reasoningOutput"
-                  :options="reasoningOutputOptions"
-                  allow-clear
-                  :placeholder="$t('pages.ai.agent.reasoningOutputPlaceholder')"
-                />
-              </FormItem>
-            </Col>
-          </Row>
-        </TabPane>
+          <TabPane
+            key="runtime"
+            :tab="$t('pages.ai.agent.tabRuntime')"
+            force-render
+          >
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.runtimeMode')"
+                  :extra="$t('pages.ai.agent.runtimeModeExtra')"
+                >
+                  <div class="text-sm">
+                    {{ $t('pages.ai.agent.runtimeModeSingle') }}
+                  </div>
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.model')"
+                  name="modelKey"
+                  :rules="formRules.modelKey"
+                  :extra="$t('pages.ai.agent.modelExtra')"
+                >
+                  <FormSelect
+                    v-model:value="formData.modelKey"
+                    :options="modelOptions"
+                    allow-clear
+                    :placeholder="$t('pages.ai.agent.modelPlaceholder')"
+                    show-search
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.prompt')"
+                  name="promptKey"
+                  :rules="formRules.promptKey"
+                >
+                  <FormSelect
+                    v-model:value="formData.promptKey"
+                    :options="promptOptions"
+                    allow-clear
+                    :placeholder="$t('pages.ai.agent.promptPlaceholder')"
+                    show-search
+                    @change="resetPromptVersion"
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.promptVersion')"
+                  name="promptVersion"
+                  :extra="$t('pages.ai.agent.promptVersionExtra')"
+                >
+                  <FormInputNumber
+                    v-model:value="formData.promptVersion"
+                    class="w-full"
+                    :max="
+                      schemaLimit(
+                        ['prompt'],
+                        'version',
+                        'maximum',
+                        2_147_483_647,
+                      )
+                    "
+                    :min="schemaLimit(['prompt'], 'version', 'minimum', 1)"
+                    :placeholder="$t('pages.ai.agent.promptVersionPlaceholder')"
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <div class="text-muted-foreground mt-4 mb-3 border-t pt-4 text-xs">
+              {{ $t('pages.ai.agent.samplingHint') }}
+            </div>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.temperature')"
+                  name="temperature"
+                >
+                  <FormInputNumber
+                    v-model:value="formData.temperature"
+                    class="w-full"
+                    :max="
+                      schemaLimit(['parameters'], 'temperature', 'maximum', 2)
+                    "
+                    :min="
+                      schemaLimit(['parameters'], 'temperature', 'minimum', 0)
+                    "
+                    :step="0.1"
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem :label="$t('pages.ai.agent.topP')" name="topP">
+                  <FormInputNumber
+                    v-model:value="formData.topP"
+                    class="w-full"
+                    :max="schemaLimit(['parameters'], 'topP', 'maximum', 1)"
+                    :min="topPMin"
+                    :step="0.05"
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.maxOutputTokens')"
+                  name="maxOutputTokens"
+                >
+                  <FormInputNumber
+                    v-model:value="formData.maxOutputTokens"
+                    class="w-full"
+                    :max="
+                      schemaLimit(
+                        ['parameters'],
+                        'maxOutputTokens',
+                        'maximum',
+                        1_000_000,
+                      )
+                    "
+                    :min="
+                      schemaLimit(
+                        ['parameters'],
+                        'maxOutputTokens',
+                        'minimum',
+                        1,
+                      )
+                    "
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.reasoningEffortLabel')"
+                  name="reasoningEffort"
+                  :extra="$t('pages.ai.agent.reasoningEffortExtra')"
+                >
+                  <FormSelect
+                    v-model:value="formData.reasoningEffort"
+                    :options="reasoningEffortOptions"
+                    allow-clear
+                    :placeholder="
+                      $t('pages.ai.agent.reasoningEffortPlaceholder')
+                    "
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.reasoningOutputLabel')"
+                  name="reasoningOutput"
+                  :extra="$t('pages.ai.agent.reasoningOutputExtra')"
+                >
+                  <FormSelect
+                    v-model:value="formData.reasoningOutput"
+                    :options="reasoningOutputOptions"
+                    allow-clear
+                    :placeholder="
+                      $t('pages.ai.agent.reasoningOutputPlaceholder')
+                    "
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+          </TabPane>
 
-        <TabPane
-          key="knowledge"
-          :tab="$t('pages.ai.agent.tabKnowledge')"
-          force-render
-        >
-          <FormItem
-            :label="$t('pages.ai.agent.knowledgeIds')"
-            name="knowledgeIds"
-            :extra="$t('pages.ai.agent.knowledgeExtra')"
+          <TabPane
+            key="knowledge"
+            :tab="$t('pages.ai.agent.tabKnowledge')"
+            force-render
           >
-            <FormSelect
-              v-model:value="formData.knowledgeIds"
-              mode="multiple"
-              :max-count="schemaLimit(['knowledge'], 'ids', 'maxItems', 100)"
-              :filter-option="false"
-              :loading="knowledgeSearching"
-              :options="knowledgeOptions"
-              allow-clear
-              :placeholder="$t('pages.ai.agent.knowledgePlaceholder')"
-              show-search
-              @search="searchKnowledge"
-            />
-          </FormItem>
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.recallEnabled')"
-                name="recallEnabled"
-                :extra="$t('pages.ai.agent.recallEnabledExtra')"
-              >
-                <Switch v-model:checked="formData.recallEnabled" />
-              </FormItem>
-            </Col>
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.strictNoHit')"
-                name="strictNoHit"
-                :extra="$t('pages.ai.agent.strictNoHitExtra')"
-              >
-                <Switch
-                  v-model:checked="formData.strictNoHit"
-                  :disabled="!formData.recallEnabled"
-                />
-              </FormItem>
-            </Col>
-          </Row>
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.rerankModel')"
-                name="rerankModelKey"
-                :extra="$t('pages.ai.agent.rerankModelExtra')"
-              >
-                <FormSelect
-                  v-model:value="formData.rerankModelKey"
-                  :options="rerankOptions"
-                  allow-clear
-                  :placeholder="$t('pages.ai.agent.rerankPlaceholder')"
-                  show-search
-                />
-              </FormItem>
-            </Col>
-          </Row>
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem :label="$t('pages.ai.agent.topK')" name="topK">
-                <FormInputNumber
-                  v-model:value="formData.topK"
-                  class="w-full"
-                  :max="schemaLimit(['knowledge'], 'topK', 'maximum', 50)"
-                  :min="schemaLimit(['knowledge'], 'topK', 'minimum', 1)"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.threshold')"
-                name="threshold"
-              >
-                <FormInputNumber
-                  v-model:value="formData.threshold"
-                  class="w-full"
-                  :max="schemaLimit(['knowledge'], 'threshold', 'maximum', 1)"
-                  :min="schemaLimit(['knowledge'], 'threshold', 'minimum', 0)"
-                  :step="0.05"
-                />
-              </FormItem>
-            </Col>
-          </Row>
-          <FormItem :label="$t('pages.ai.agent.noHitReply')" name="noHitReply">
-            <TextArea
-              v-model:value="formData.noHitReply"
-              :maxlength="
-                schemaLimit(['knowledge'], 'noHitReply', 'maxLength', 2000)
-              "
-              :rows="2"
-              allow-clear
-            />
-          </FormItem>
-        </TabPane>
+            <FormItem
+              :label="$t('pages.ai.agent.knowledgeIds')"
+              name="knowledgeIds"
+              :extra="$t('pages.ai.agent.knowledgeExtra')"
+            >
+              <FormSelect
+                v-model:value="formData.knowledgeIds"
+                mode="multiple"
+                :max-count="schemaLimit(['knowledge'], 'ids', 'maxItems', 100)"
+                :filter-option="false"
+                :loading="knowledgeSearching"
+                :options="knowledgeOptions"
+                allow-clear
+                :placeholder="$t('pages.ai.agent.knowledgePlaceholder')"
+                show-search
+                @search="handleKnowledgeSearch"
+              />
+            </FormItem>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.recallEnabled')"
+                  name="recallEnabled"
+                  :extra="$t('pages.ai.agent.recallEnabledExtra')"
+                >
+                  <Switch
+                    v-model:checked="formData.recallEnabled"
+                    @change="handleRecallChange"
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.strictNoHit')"
+                  name="strictNoHit"
+                  :extra="$t('pages.ai.agent.strictNoHitExtra')"
+                >
+                  <Switch
+                    v-model:checked="formData.strictNoHit"
+                    :disabled="!formData.recallEnabled"
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.rerankModel')"
+                  name="rerankModelKey"
+                  :extra="$t('pages.ai.agent.rerankModelExtra')"
+                >
+                  <FormSelect
+                    v-model:value="formData.rerankModelKey"
+                    :disabled="!formData.recallEnabled"
+                    :options="rerankOptions"
+                    allow-clear
+                    :placeholder="$t('pages.ai.agent.rerankPlaceholder')"
+                    show-search
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem :label="$t('pages.ai.agent.topK')" name="topK">
+                  <FormInputNumber
+                    v-model:value="formData.topK"
+                    class="w-full"
+                    :disabled="!formData.recallEnabled"
+                    :max="schemaLimit(['knowledge'], 'topK', 'maximum', 50)"
+                    :min="schemaLimit(['knowledge'], 'topK', 'minimum', 1)"
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.threshold')"
+                  name="threshold"
+                >
+                  <FormInputNumber
+                    v-model:value="formData.threshold"
+                    class="w-full"
+                    :disabled="!formData.recallEnabled"
+                    :max="schemaLimit(['knowledge'], 'threshold', 'maximum', 1)"
+                    :min="schemaLimit(['knowledge'], 'threshold', 'minimum', 0)"
+                    :step="0.05"
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <FormItem
+              :label="$t('pages.ai.agent.noHitReply')"
+              name="noHitReply"
+            >
+              <TextArea
+                v-model:value="formData.noHitReply"
+                :disabled="!formData.recallEnabled"
+                :maxlength="
+                  schemaLimit(['knowledge'], 'noHitReply', 'maxLength', 2000)
+                "
+                :rows="2"
+                allow-clear
+              />
+            </FormItem>
+          </TabPane>
 
-        <TabPane
-          key="skills"
-          :tab="$t('pages.ai.agent.tabSkills')"
-          force-render
-        >
-          <FormItem
-            :label="$t('pages.ai.agent.toolNames')"
-            name="toolNames"
-            :rules="formRules.toolNames"
-            :extra="$t('pages.ai.agent.toolNamesExtra')"
+          <TabPane
+            key="skills"
+            :tab="$t('pages.ai.agent.tabSkills')"
+            force-render
           >
-            <FormSelect
-              v-model:value="formData.toolNames"
-              mode="multiple"
-              :max-count="schemaLimit(['skills'], 'toolNames', 'maxItems', 100)"
-              :options="toolOptions"
-              allow-clear
-              :placeholder="$t('pages.ai.agent.toolNamesPlaceholder')"
-              show-search
-            />
-          </FormItem>
-          <FormItem
-            :label="$t('pages.ai.agent.mcpServers')"
-            name="mcpServerIds"
-            :rules="formRules.mcpServerIds"
-            :extra="$t('pages.ai.agent.mcpServersExtra')"
-          >
-            <FormSelect
-              v-model:value="formData.mcpServerIds"
-              mode="multiple"
-              :max-count="
-                schemaLimit(['skills'], 'mcpServerIds', 'maxItems', 100)
-              "
-              :options="mcpServerOptions"
-              :filter-option="
-                (input: string, option: { label: string }) =>
-                  option.label.toLowerCase().includes(input.toLowerCase())
-              "
-              allow-clear
-              :placeholder="$t('pages.ai.agent.mcpServersPlaceholder')"
-              show-search
-            />
-          </FormItem>
-          <Row :gutter="16">
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.maxMessages')"
-                name="maxMessages"
-              >
-                <FormInputNumber
-                  v-model:value="formData.maxMessages"
-                  class="w-full"
-                  :max="
-                    schemaLimit(
-                      ['orchestration'],
-                      'maxMessages',
-                      'maximum',
-                      200,
-                    )
-                  "
-                  :min="
-                    schemaLimit(['orchestration'], 'maxMessages', 'minimum', 1)
-                  "
-                />
-              </FormItem>
-            </Col>
-            <Col :span="12">
-              <FormItem
-                :label="$t('pages.ai.agent.maxContextChars')"
-                name="maxContextChars"
-                :rules="contextRules"
-                :extra="$t('pages.ai.agent.maxContextCharsExtra')"
-              >
-                <FormInputNumber
-                  v-model:value="formData.maxContextChars"
-                  class="w-full"
-                  :max="
-                    schemaLimit(
-                      ['orchestration'],
-                      'maxContextChars',
-                      'maximum',
-                      1_000_000,
-                    )
-                  "
-                  :min="
-                    schemaLimit(
-                      ['orchestration'],
-                      'maxContextChars',
-                      'minimum',
-                      1000,
-                    )
-                  "
-                />
-              </FormItem>
-            </Col>
-          </Row>
-        </TabPane>
+            <FormItem
+              :label="$t('pages.ai.agent.toolNames')"
+              name="toolNames"
+              :rules="formRules.toolNames"
+              :extra="$t('pages.ai.agent.toolNamesExtra')"
+            >
+              <FormSelect
+                v-model:value="formData.toolNames"
+                mode="multiple"
+                :max-count="
+                  schemaLimit(['skills'], 'toolNames', 'maxItems', 100)
+                "
+                :options="toolOptions"
+                allow-clear
+                :placeholder="$t('pages.ai.agent.toolNamesPlaceholder')"
+                show-search
+              />
+            </FormItem>
+            <FormItem
+              :label="$t('pages.ai.agent.mcpServers')"
+              name="mcpServerIds"
+              :rules="formRules.mcpServerIds"
+              :extra="$t('pages.ai.agent.mcpServersExtra')"
+            >
+              <FormSelect
+                v-model:value="formData.mcpServerIds"
+                mode="multiple"
+                :max-count="
+                  schemaLimit(['skills'], 'mcpServerIds', 'maxItems', 100)
+                "
+                :options="mcpServerOptions"
+                :filter-option="
+                  (input: string, option: { label: string }) =>
+                    option.label.toLowerCase().includes(input.toLowerCase())
+                "
+                allow-clear
+                :placeholder="$t('pages.ai.agent.mcpServersPlaceholder')"
+                show-search
+              />
+            </FormItem>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.maxMessages')"
+                  name="maxMessages"
+                >
+                  <FormInputNumber
+                    v-model:value="formData.maxMessages"
+                    class="w-full"
+                    :max="
+                      schemaLimit(
+                        ['orchestration'],
+                        'maxMessages',
+                        'maximum',
+                        200,
+                      )
+                    "
+                    :min="
+                      schemaLimit(
+                        ['orchestration'],
+                        'maxMessages',
+                        'minimum',
+                        1,
+                      )
+                    "
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.maxContextChars')"
+                  name="maxContextChars"
+                  :rules="contextRules"
+                  :extra="maxContextExtra"
+                >
+                  <FormInputNumber
+                    v-model:value="formData.maxContextChars"
+                    class="w-full"
+                    :max="
+                      schemaLimit(
+                        ['orchestration'],
+                        'maxContextChars',
+                        'maximum',
+                        1_000_000,
+                      )
+                    "
+                    :min="
+                      schemaLimit(
+                        ['orchestration'],
+                        'maxContextChars',
+                        'minimum',
+                        1000,
+                      )
+                    "
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+          </TabPane>
 
-        <TabPane
-          key="interaction"
-          :tab="$t('pages.ai.agent.tabInteraction')"
-          force-render
-        >
-          <FormItem :label="$t('pages.ai.agent.openScript')" name="openScript">
-            <TextArea
-              v-model:value="formData.openScript"
-              :maxlength="
-                schemaLimit(['basic'], 'openScript', 'maxLength', 2000)
-              "
-              :rows="2"
-              allow-clear
-            />
-          </FormItem>
-          <Row :gutter="16">
-            <Col :span="18">
-              <FormItem
-                :label="$t('pages.ai.agent.backgroundImg')"
-                name="backgroundImg"
-              >
-                <FormInput
-                  v-model:value="formData.backgroundImg"
-                  allow-clear
-                  :maxlength="
-                    schemaLimit(['basic'], 'backgroundImg', 'maxLength', 500)
-                  "
-                  :placeholder="$t('pages.ai.agent.backgroundImgPlaceholder')"
-                />
-              </FormItem>
-            </Col>
-            <Col :span="6">
-              <FormItem
-                :label="$t('pages.ai.agent.questionRecommendEnabled')"
-                name="questionRecommendEnabled"
-              >
-                <Switch v-model:checked="formData.questionRecommendEnabled" />
-              </FormItem>
-            </Col>
-          </Row>
-          <FormItem
-            :label="$t('pages.ai.agent.openQuestions')"
-            name="openQuestions"
-            :rules="formRules.openQuestions"
+          <TabPane
+            key="interaction"
+            :tab="$t('pages.ai.agent.tabInteraction')"
+            force-render
           >
-            <FormSelect
-              v-model:value="formData.openQuestions"
-              mode="tags"
-              :max-count="
-                schemaLimit(['basic'], 'openQuestions', 'maxItems', 20)
-              "
-              :options="[]"
-              :placeholder="$t('pages.ai.agent.tagPlaceholder')"
-            />
-          </FormItem>
-          <FormItem
-            :label="$t('pages.ai.agent.commands')"
-            name="commands"
-            :rules="formRules.commands"
-          >
-            <FormSelect
-              v-model:value="formData.commands"
-              mode="tags"
-              :max-count="schemaLimit(['basic'], 'commands', 'maxItems', 20)"
-              :options="[]"
-              :placeholder="$t('pages.ai.agent.tagPlaceholder')"
-            />
-          </FormItem>
-          <FormItem
-            :label="$t('pages.ai.agent.questionRecommendPrompt')"
-            name="questionRecommendPrompt"
-            :extra="$t('pages.ai.agent.questionRecommendPromptExtra')"
-          >
-            <TextArea
-              v-model:value="formData.questionRecommendPrompt"
-              :disabled="!formData.questionRecommendEnabled"
-              :maxlength="
-                schemaLimit(
-                  ['basic', 'questionRecommend'],
-                  'prompt',
-                  'maxLength',
-                  2000,
-                )
-              "
-              :rows="2"
-              allow-clear
-            />
-          </FormItem>
-          <FormItem
-            :label="$t('pages.ai.agent.memoryLabel')"
-            name="memoryEnabled"
-            :extra="$t('pages.ai.agent.memoryExtra')"
-          >
-            <Switch v-model:checked="formData.memoryEnabled" />
-          </FormItem>
-        </TabPane>
-      </Tabs>
+            <FormItem
+              :label="$t('pages.ai.agent.openScript')"
+              name="openScript"
+            >
+              <TextArea
+                v-model:value="formData.openScript"
+                :maxlength="
+                  schemaLimit(['basic'], 'openScript', 'maxLength', 2000)
+                "
+                :rows="2"
+                allow-clear
+              />
+            </FormItem>
+            <Row :gutter="16">
+              <Col :span="18">
+                <FormItem
+                  :label="$t('pages.ai.agent.backgroundImg')"
+                  name="backgroundImg"
+                  :rules="formRules.backgroundImg"
+                  :extra="$t('pages.ai.agent.backgroundImgExtra')"
+                >
+                  <div class="flex items-start gap-2">
+                    <FormInput
+                      v-model:value="formData.backgroundImg"
+                      class="flex-1"
+                      allow-clear
+                      :maxlength="
+                        schemaLimit(
+                          ['basic'],
+                          'backgroundImg',
+                          'maxLength',
+                          500,
+                        )
+                      "
+                      :placeholder="
+                        $t('pages.ai.agent.backgroundImgPlaceholder')
+                      "
+                    />
+                    <div
+                      class="border-border bg-muted flex h-8 w-14 shrink-0 items-center justify-center overflow-hidden rounded border"
+                    >
+                      <img
+                        v-if="backgroundPreview"
+                        :src="backgroundPreview"
+                        alt=""
+                        class="h-full w-full object-cover"
+                      />
+                      <span v-else class="text-muted-foreground text-xs">
+                        {{ $t('pages.ai.agent.backgroundImgPreview') }}
+                      </span>
+                    </div>
+                  </div>
+                </FormItem>
+              </Col>
+              <Col :span="6">
+                <FormItem
+                  :label="$t('pages.ai.agent.questionRecommendEnabled')"
+                  name="questionRecommendEnabled"
+                >
+                  <Switch v-model:checked="formData.questionRecommendEnabled" />
+                </FormItem>
+              </Col>
+            </Row>
+            <FormItem
+              :label="$t('pages.ai.agent.openQuestions')"
+              name="openQuestions"
+              :rules="formRules.openQuestions"
+            >
+              <FormSelect
+                v-model:value="formData.openQuestions"
+                mode="tags"
+                :max-count="
+                  schemaLimit(['basic'], 'openQuestions', 'maxItems', 20)
+                "
+                :options="[]"
+                :placeholder="$t('pages.ai.agent.tagPlaceholder')"
+              />
+            </FormItem>
+            <FormItem
+              :label="$t('pages.ai.agent.commands')"
+              name="commands"
+              :rules="formRules.commands"
+            >
+              <FormSelect
+                v-model:value="formData.commands"
+                mode="tags"
+                :max-count="schemaLimit(['basic'], 'commands', 'maxItems', 20)"
+                :options="[]"
+                :placeholder="$t('pages.ai.agent.tagPlaceholder')"
+              />
+            </FormItem>
+            <FormItem
+              :label="$t('pages.ai.agent.questionRecommendPrompt')"
+              name="questionRecommendPrompt"
+              :extra="$t('pages.ai.agent.questionRecommendPromptExtra')"
+            >
+              <TextArea
+                v-model:value="formData.questionRecommendPrompt"
+                :disabled="!formData.questionRecommendEnabled"
+                :maxlength="
+                  schemaLimit(
+                    ['basic', 'questionRecommend'],
+                    'prompt',
+                    'maxLength',
+                    2000,
+                  )
+                "
+                :rows="2"
+                allow-clear
+              />
+            </FormItem>
+            <FormItem
+              :label="$t('pages.ai.agent.memoryLabel')"
+              name="memoryEnabled"
+              :extra="$t('pages.ai.agent.memoryExtra')"
+            >
+              <Switch v-model:checked="formData.memoryEnabled" />
+            </FormItem>
+          </TabPane>
+        </Tabs>
+      </div>
     </Form>
     <template #footer>
-      <div class="flex justify-end gap-2">
-        <a-button @click="modalApi.close()">{{
-          $t('pages.common.cancel')
-        }}</a-button>
-        <a-button :loading="saving" type="primary" @click="handleConfirm">{{
-          $t('pages.ai.agent.saveDraft')
-        }}</a-button>
+      <div class="flex items-center justify-between gap-3">
+        <div class="text-muted-foreground text-left text-xs">
+          {{ $t('pages.ai.agent.draftOnlyHint') }}
+        </div>
+        <div class="flex gap-2">
+          <a-button @click="modalApi.close()">{{
+            $t('pages.common.cancel')
+          }}</a-button>
+          <a-button
+            :disabled="loading"
+            :loading="saving"
+            type="primary"
+            @click="handleConfirm"
+          >
+            {{ $t('pages.ai.agent.saveDraft') }}
+          </a-button>
+        </div>
       </div>
     </template>
   </BasicModal>
