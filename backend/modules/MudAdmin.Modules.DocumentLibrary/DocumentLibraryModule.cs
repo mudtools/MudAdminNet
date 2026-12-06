@@ -38,6 +38,8 @@ public static class DocumentLibraryModule
         services.AddSingleton(DocumentResourceAccess.Descriptor);
         // AI 文档只读端口（可选端口：AI 适配器只依赖 Contracts，本模块被裁剪时工具自动消失）
         services.AddScoped<IAiDocumentReader, DocumentAiReader>();
+        // AI 文档草稿写入端口（M4 确认端点专用；复用既有生成命令）
+        services.AddScoped<IDocumentDraftWriter, DocumentDraftWriter>();
         return services;
     }
 }

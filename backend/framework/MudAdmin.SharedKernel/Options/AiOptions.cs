@@ -121,6 +121,18 @@ public sealed class AiDocumentToolOptions
 
     /// <summary>文档工具独立超时（秒）</summary>
     public int TimeoutSeconds { get; set; } = 30;
+
+    /// <summary>单份文档提案的正文/载荷字符上限（M4 propose_document）</summary>
+    public int MaxProposalChars { get; set; } = 20_000;
+
+    /// <summary>单份 xlsx 提案的工作表数量上限</summary>
+    public int MaxProposalSheets { get; set; } = 10;
+
+    /// <summary>单份 xlsx 提案的单个工作表行数上限</summary>
+    public int MaxProposalRows { get; set; } = 10_000;
+
+    /// <summary>文档提案有效期（分钟）；超时后确认端点按已过期处理</summary>
+    public int ProposalTtlMinutes { get; set; } = 10;
 }
 
 /// <summary>长期记忆配置（Ai:Memory）</summary>

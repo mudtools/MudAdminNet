@@ -112,6 +112,17 @@ export interface AiChatReply {
   recommendedQuestions?: null | string[];
 }
 
+/** 待确认的 AI 工具动作（M4 提议 + 确认）：模型只能提议，写入由用户点击后由服务端执行。 */
+export interface AiPendingAction {
+  /** 提案主键（确认/取消端点使用） */
+  id: AiChatId;
+  title: string;
+  /** 生成格式：docx / xlsx */
+  format: string;
+  /** 展示摘要（由服务端生成） */
+  summary: string;
+}
+
 /** 流式增量（SSE data 负载） */
 export interface AiChatStreamChunk {
   sessionId: string;
@@ -136,6 +147,8 @@ export interface AiChatStreamChunk {
   reasoningDelta?: null | string;
   /** 推荐追问（done 之前的 recommendations 帧一次性下发） */
   recommendations?: null | string[];
+  /** 文档生成提案（propose_document 结果帧一次性下发；前端渲染确认卡片） */
+  pendingAction?: AiPendingAction | null;
 }
 
 /** 会话列表项（GET /ai/session/list；不含消息正文） */

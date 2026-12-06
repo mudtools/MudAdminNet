@@ -60,7 +60,9 @@ internal sealed class GuardedAIFunction(
         try
         {
             var result = await inner.InvokeAsync(arguments, timeoutCts.Token).ConfigureAwait(false);
-            var clamped = Clamp(result, maxResultChars);
+            // 单条上限同时受“本轮剩余字符预算”约束，避免单条结果就把整轮预算吃光
+            var limit = Math.Max(1, Math.Min(maxResultChars, budget.RemainingChars));
+            var clamped = Clamp(result, limit);
             return Complete(clamped, "success", Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

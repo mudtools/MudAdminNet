@@ -219,6 +219,12 @@
     "AiSessionController.Turns": [
       "ai:chat:use"
     ],
+    "AiToolController.CancelAction": [
+      "document:document:upload"
+    ],
+    "AiToolController.ConfirmAction": [
+      "document:document:upload"
+    ],
     "AiToolController.Grant": [
       "ai:tool:edit"
     ],

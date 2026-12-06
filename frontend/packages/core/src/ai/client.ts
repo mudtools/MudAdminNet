@@ -1,4 +1,5 @@
 ﻿import type {
+  AiChatId,
   AiContextUsage,
   AiPageResult,
   AiRuntimeInfo,
@@ -49,6 +50,8 @@ export enum AiApiPath {
   Consent = '/ai/consent',
   Preference = '/ai/preference',
   Session = '/ai/session',
+  /** M4 提议 + 确认：工具动作确认/取消 */
+  ToolAction = '/ai/tool/action',
 }
 
 export interface AiApi {
@@ -59,6 +62,10 @@ export interface AiApi {
   grantConsent(): Promise<void>;
   /** 保存为文档（受控生成）：返回新文档 id，权限沿用 document:document:upload。 */
   generateDocument(payload: AiDocumentGeneratePayload): Promise<number>;
+  /** 确认文档提案（M4）：返回生成的文档 id；已处理/过期/越权会报可读错误。 */
+  confirmToolAction(actionId: AiChatId): Promise<number>;
+  /** 取消文档提案（M4）：仅 Pending 可取消，已取消视为成功。 */
+  cancelToolAction(actionId: AiChatId): Promise<boolean>;
   listSessions(
     pageNum?: number,
     pageSize?: number,
@@ -113,6 +120,14 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
       await http.post<void>(AiApiPath.Consent);
     },
     generateDocument: async (payload) => await documentApi.generate(payload),
+    confirmToolAction: async (actionId) =>
+      await http.post<number>(
+        `${AiApiPath.ToolAction}/${encodeURIComponent(String(actionId))}/confirm`,
+      ),
+    cancelToolAction: async (actionId) =>
+      await http.post<boolean>(
+        `${AiApiPath.ToolAction}/${encodeURIComponent(String(actionId))}/cancel`,
+      ),
     revokeConsent: async () => {
       await http.delete<void>(AiApiPath.Consent);
     },

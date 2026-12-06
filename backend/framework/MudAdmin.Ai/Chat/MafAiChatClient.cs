@@ -178,8 +178,8 @@ public sealed partial class MafAiChatClient(
         var reserved = new List<string>();
         var answer = new StringBuilder();
         var reasoning = new StringBuilder();
-        // 工具阶段帧：callId → (显示名, 开始时刻)，用于在结果帧给出耗时
-        var toolCalls = new Dictionary<string, (string Name, long Started)>(StringComparer.Ordinal);
+        // 工具阶段帧：callId → (显示名, 原始工具名, 开始时刻)，用于在结果帧给出耗时并识别文档提案
+        var toolCalls = new Dictionary<string, (string Name, string ToolName, long Started)>(StringComparer.Ordinal);
 
         try
         {
@@ -255,7 +255,7 @@ public sealed partial class MafAiChatClient(
                         if (content is FunctionCallContent call)
                         {
                             var display = AiToolDisplayNames.Resolve(call.Name);
-                            toolCalls[call.CallId] = (display, Stopwatch.GetTimestamp());
+                            toolCalls[call.CallId] = (display, call.Name, Stopwatch.GetTimestamp());
                             yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
                                 "tool_call", $"正在调用「{display}」");
                         }
@@ -267,6 +267,15 @@ public sealed partial class MafAiChatClient(
                                 : 0;
                             yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
                                 "tool_result", $"{display}完成（{Math.Max(0, (int)elapsed)}ms）");
+
+                            // 文档生成提案：随流下发一次性 pendingAction，前端渲染确认卡片（M4）
+                            if (string.Equals(state.ToolName, AiToolCatalog.ProposeDocumentToolName,
+                                    StringComparison.Ordinal)
+                                && documentToolService?.TakePendingProposal() is { } pending)
+                            {
+                                yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
+                                    pendingAction: pending);
+                            }
                         }
                     }
 
@@ -359,11 +368,11 @@ public sealed partial class MafAiChatClient(
 
     private static AiChatStreamChunk CreateStreamChunk(MafConversation conversation, string delta, bool done,
         string? degradedFrom, string? phase = null, string? phaseText = null, string? reasoningDelta = null,
-        IReadOnlyList<string>? recommendations = null)
+        IReadOnlyList<string>? recommendations = null, AiPendingAction? pendingAction = null)
         => new(conversation.SessionId, delta, done, conversation.Model.ModelKey, degradedFrom, phase, phaseText,
             conversation.Citations.Count > 0 ? conversation.Citations : null,
             conversation.PublishedAgent.AgentId, conversation.PublishedAgent.AgentVersionId,
-            conversation.Scope.Kind, conversation.Scope.ScopeId, reasoningDelta, recommendations);
+            conversation.Scope.Kind, conversation.Scope.ScopeId, reasoningDelta, recommendations, pendingAction);
 
     /// <summary>
     /// 打开一次流式迭代并预先取到第一个增量：把"首字节前失败"抽成可判断的结果，
@@ -534,9 +543,7 @@ public sealed partial class MafAiChatClient(
         }
 
         // 工具集同时受模型能力、发布快照和当前用户授权三重约束；MCP 服务引用由关系表回填。
-        // 单轮预算在此新建：降级重投会重新进入 PrepareAsync，从而重置计数（F4）。
         var toolBudget = new AiToolTurnBudget(settings.Tools);
-        documentToolService?.BeginTurn(new AiDocumentTurnBudget(settings.DocumentTools));
         var allTools = new List<AITool>();
         if (model.SupportsTools)
         {
@@ -561,6 +568,10 @@ public sealed partial class MafAiChatClient(
         var sessionId = string.IsNullOrWhiteSpace(request.SessionId)
             ? Guid.NewGuid().ToString("N")
             : request.SessionId.Trim();
+
+        // 单轮文档预算与提案归属在此绑定：降级重投会重新进入 PrepareAsync，从而重置计数（F4）。
+        documentToolService?.BeginTurn(new AiDocumentTurnBudget(settings.DocumentTools), sessionId,
+            currentUser.UserId ?? 0);
 
         IReadOnlyList<AiChatHistoryMessage> knowledgeContext;
         IReadOnlyList<AiChatHistoryMessage> memoryContext;

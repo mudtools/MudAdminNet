@@ -331,6 +331,16 @@ public interface IAiChatClient
 }
 
 /// <summary>
+/// 待确认的 AI 工具动作（M4 提议 + 确认）：
+/// 仅下发给前端渲染确认卡片，真正的写入由用户点击后调用确认端点完成。
+/// </summary>
+public sealed record AiPendingAction(
+    [property: JsonPropertyName("id")] long Id,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("format")] string Format,
+    [property: JsonPropertyName("summary")] string Summary);
+
+/// <summary>
 /// 流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。
 /// 每个帧都带 <paramref name="ModelKey"/>，首个帧即可让前端显示"当前模型"；
 /// <paramref name="DegradedFrom"/> 非空表示本轮流式在首字节前降级（前端提示一次即可）。
@@ -351,7 +361,8 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("scopeKind")] string? ScopeKind = null,
     [property: JsonPropertyName("scopeId")] long? ScopeId = null,
     [property: JsonPropertyName("reasoningDelta")] string? ReasoningDelta = null,
-    [property: JsonPropertyName("recommendations")] IReadOnlyList<string>? Recommendations = null);
+    [property: JsonPropertyName("recommendations")] IReadOnlyList<string>? Recommendations = null,
+    [property: JsonPropertyName("pendingAction")] AiPendingAction? PendingAction = null);
 
 /// <summary>
 /// 流式聊天端口（docs/需求说明-01-系统基础设施.md：SSE/AI 流式响应用 IAsyncEnumerable）：

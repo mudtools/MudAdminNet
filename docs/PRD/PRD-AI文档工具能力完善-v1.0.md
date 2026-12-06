@@ -4,7 +4,7 @@
 |---|---|
 | 文档编号 | PRD-AI-DOC-TOOLS-2026 |
 | 文档版本 | v1.1（评审修订稿；文件名沿用 v1.0，避免破坏既有引用） |
-| 状态 | 已评审 · M0–M3 已实施（M4 待产品确认） |
+| 状态 | 已评审 · M0–M4 已实施（M4 经产品确认后落地） |
 | 作者 | 系统架构师 / 高级程序员 |
 | 日期 | 2026-12-06（v1.1 评审修订同日） |
 | 评审结论 | 方案总体成立；F1（权限门缺失）、F2（读写链路重复）、F3（超时无法约束 OCR/NPOI）为实施前必须修正的阻断项，详见 §0.4 |
@@ -158,9 +158,9 @@
 | 前端 | 只列消息组件 | 明确 `AiApi`/`AiDialogPlatform`/事件串联/各端注入 |
 | 测试 | 常规矩阵 | 补越权、取消、预算、缓存、契约数据、生成补偿 |
 
-### 0.6 实施落地摘要（M0–M3）
+### 0.6 实施落地摘要（M0–M4）
 
-本版评审后已按 M0–M3 一次性落地（项目未发布，不做旧契约/旧数据兼容），关键落点如下：
+本版评审后已按 M0–M4 一次性落地（项目未发布，不做旧契约/旧数据兼容），关键落点如下：
 
 | 阶段 | 落地文件 | 说明 |
 |---|---|---|
@@ -168,6 +168,7 @@
 | M1 | `Api.Contracts/Documents/IAiDocumentReader.cs`；`DocumentLibrary/ReadModels/DocumentAiReader.cs`、`DocumentVisibilityQuery.cs`；`MudAdmin.Ai/Tools/AiDocumentToolService.cs`；`HttpClientInfoAccessor.UserAgent` | 功能权限门（`document:list` / `document:document:preview`）先于 ACL；读链路复用 `ReadDocumentContentCommand`（新增 `AuditAction=AiRead`、返回 `DocumentContentResult`）；搜链路复用 `DocumentVisibilityQuery`；3 个只读工具按 `business:*` 授权、不进 `/mcp`；配置键 `Ai:DocumentTools:Enabled` |
 | M2 | `DocumentTextExtractor`（pptx 零依赖、逐页 OCR、`OcrApplied`/`Note`、旧格式与不可读提示）、`CachedDocumentTextExtractor` | pptx 用 Zip+XML 读取；PDF 单页无文本层即抽页内位图 OCR；缓存键 `SHA256+扩展名+上限`，成功 30 分钟、失败 1 分钟 |
 | M3 | `Api.Contracts/Documents/IDocumentDocxGenerator.cs`；`Documents/Generation/OfficeDocumentDocxGenerator.cs`；`ExcelExporter.ExportSheetsAsync`；`GenerateDocumentCommand(Handler/Validator)`；`POST /document/generate`；前端 `AiApi.generateDocument` + 消息「保存为文档」 | docx 只走生成器，xlsx 复用既有导出；分类兜底（未分类 → 排序首个，均无则拒绝）、扩展名白名单、OSS 写入补偿、生成结果为草稿；权限沿用 `document:document:upload` |
+| M4 | `Domain/System/SysAiToolAction.cs` + 映射；`Application/Ai/Ports/IAiToolActionStore.cs`、`AiToolActionCommands.cs`、`Persistence.FreeSql/.../AiToolActionStore.cs`；`Api.Contracts/Documents/IDocumentDraftWriter.cs`；`AiDocumentToolService.ProposeDocumentJsonAsync`；`POST /ai/tool/action/{id}/confirm`、`/cancel`；流式 `pendingAction`；前端 `tool-action-card.vue` | 模型只写 `sys_ai_tool_action`（Pending，TTL 10 分钟，单轮 1 个），确认端点校验归属/状态/TTL 后经 `IDocumentDraftWriter` 复用 M3 生成命令；条件更新（CAS）保证只执行一次，失败回退 Pending；提案与确认均要求 `document:document:upload`，工具仍按 `business:propose_document` 授权且不进 `/mcp` |
 
 实施偏差（与 §4 设计的等价替代，均不改变外部行为）：
 
@@ -175,7 +176,7 @@
 2. 抽取缓存未使用 `MemoryCache`，改为组件内独立有界字典（容量 128MB），既不新增包依赖，也不触碰全局 `IMemoryCache.SizeLimit`（满足 F6 的约束意图）。
 3. 前端 `/document/generate` 字面量放在 `packages/core/src/api/document.ts`：边界门禁只允许 `src/api` 承载业务路由字面量，`AiApi` 通过 `createDocumentApi(http)` 组合，未破坏共享包约束（F9）。
 
-验收口径：后端 `ArchTests` / `ContractTests`（基线已重生成：新增 1 个端点、1 个权限动作）/ `UnitTests` / `Modules.DocumentLibrary.Tests` / `Modules.AiKnowledge.Tests` / `Modules.Demo.Tests` / `Modules.Workflow.Tests` / 离线 `IntegrationTests` 全绿；前端 `lint` / `typecheck` / `test:unit` / `check:boundaries` 全绿。新增测试覆盖：预算与截断信封、超时与异常信封、文档读取预算、旧格式/不可读提示、解析前字节拒绝、pptx 读取、docx 生成合法性。
+验收口径：后端 `ArchTests` / `ContractTests`（基线已重生成：新增 1 个生成端点、M4 的确认与取消 2 个端点及对应权限动作）/ `UnitTests` / `Modules.DocumentLibrary.Tests` / `Modules.AiKnowledge.Tests` / `Modules.Demo.Tests` / `Modules.Workflow.Tests` / 离线 `IntegrationTests` 全绿；前端 `lint` / `typecheck` / `test:unit` / `check:boundaries` 全绿。新增测试覆盖：预算与截断信封、超时与异常信封、文档读取预算、旧格式/不可读提示、解析前字节拒绝、pptx 读取、docx 生成合法性、工具动作归属隔离/条件确认只成功一次/过期惰性标记/取消与失败回退。
 
 ---
 

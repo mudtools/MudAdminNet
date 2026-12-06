@@ -438,6 +438,31 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_ai_tool_authorization_role", "role_id");
         });
 
+        // ── AI 工具动作（提议 + 确认两阶段写工具的待确认提案）──
+        Map<SysAiToolAction>(fsql, "sys_ai_tool_action", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.SessionId).Name("session_id").IsNullable(false)
+                .StringLength(SysAiToolAction.SessionIdMaxLength).Position(2);
+            a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(3);
+            a.Property(p => p.ToolKey).Name("tool_key").IsNullable(false)
+                .StringLength(SysAiToolAction.ToolKeyMaxLength).Position(4);
+            a.Property(p => p.PayloadJson).Name("payload_json").IsNullable(false).StringLength(-1).Position(5);
+            a.Property(p => p.Status).Name("status").IsNullable(false)
+                .StringLength(SysAiToolAction.StatusMaxLength).Position(6);
+            a.Property(p => p.ExpireTime).Name("expire_time").IsNullable(false).Position(7);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(8);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(9);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(12);
+
+            // 确认/取消按「用户 + 主键」定位，避免凭主键猜他人提案
+            a.Index("idx_sys_ai_tool_action_user", "user_id,session_id");
+            // 惰性过期扫描：按状态 + 有效期收敛
+            a.Index("idx_sys_ai_tool_action_status_expire", "status,expire_time");
+        });
+
         // ── 公告 ─────────────────────────────────────────────
         Map<SysNotice>(fsql, "sys_notice", ["DomainEvents"], a =>
         {
