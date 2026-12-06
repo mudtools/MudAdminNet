@@ -55,7 +55,17 @@ vi.mock('@/views/ai/assistant/platform', () => ({
   useAdminAiPlatform: () => ({}),
 }));
 vi.mock('@mud/ai/views', () => ({
-  AiDialog: { name: 'AiDialog', props: [], setup: () => () => null },
+  AiDialog: {
+    name: 'AiDialog',
+    props: [
+      'platform',
+      'knowledgeBaseId',
+      'scopeName',
+      'embedded',
+      'showSessionSidebar',
+    ],
+    setup: () => () => null,
+  },
 }));
 vi.mock('@mud/foundation', () => ({
   formatDateTime: (value: unknown) => value ?? '-',
@@ -181,10 +191,13 @@ function mountDrawer(
   options: {
     kb?: Record<string, unknown>;
     open?: boolean;
+    stubChunks?: boolean;
   } = {},
 ) {
   return mount(KnowledgeDetailDrawer, {
-    global: { stubs: { KnowledgeChunksDrawer: true } },
+    global: {
+      stubs: { KnowledgeChunksDrawer: options.stubChunks ?? true },
+    },
     props: {
       knowledge: makeKnowledge(options.kb),
       open: options.open ?? false,
@@ -265,5 +278,81 @@ describe('知识库详情抽屉权限与召回自验', () => {
     expect(api.aiKnowledgePreview).toHaveBeenCalledWith(
       expect.objectContaining({ knowledgeIds: ['k1'], query: '如何报销' }),
     );
+  });
+
+  it('问答引用点击透传 chunkId，打开分段并定位', async () => {
+    state.allowed = new Set([
+      'ai:chat:use',
+      'ai:knowledge:document:list',
+      'ai:knowledge:query',
+      'ai:knowledge:read',
+      'ai:knowledge:reference:list',
+    ]);
+    api.aiKnowledgeDocuments.mockResolvedValue([
+      {
+        attempts: 0,
+        chunkCount: 3,
+        fileName: 'a.pdf',
+        fileSize: 1,
+        id: 100,
+        indexGeneration: 1,
+        status: 'Ready',
+        vectorSyncStatus: 'Synced',
+      },
+    ]);
+    api.aiKnowledgeChunks.mockResolvedValue({
+      rows: [{ chunkNo: 5, content: 'x', id: 500, prefixText: '' }],
+      total: 1,
+    });
+    const wrapper = mountDrawer({ open: true, stubChunks: false });
+    await flushPromises();
+    const dialog = wrapper.findComponent({ name: 'AiDialog' });
+    expect(dialog.exists()).toBe(true);
+    const platform = dialog.props('platform') as {
+      openCitationSource: (citation: {
+        chunkId: string;
+        documentId: string;
+      }) => void;
+    };
+    platform.openCitationSource({ chunkId: '500', documentId: '100' });
+    await flushPromises();
+    expect(api.aiKnowledgeChunks).toHaveBeenCalledWith(
+      'k1',
+      100,
+      expect.objectContaining({ chunkId: '500' }),
+    );
+  });
+
+  it('无原文读取权限时引用点击不打开分段', async () => {
+    state.allowed = new Set([
+      'ai:chat:use',
+      'ai:knowledge:document:list',
+      'ai:knowledge:query',
+      'ai:knowledge:reference:list',
+    ]);
+    api.aiKnowledgeDocuments.mockResolvedValue([
+      {
+        attempts: 0,
+        chunkCount: 3,
+        fileName: 'a.pdf',
+        fileSize: 1,
+        id: 100,
+        indexGeneration: 1,
+        status: 'Ready',
+        vectorSyncStatus: 'Synced',
+      },
+    ]);
+    const wrapper = mountDrawer({ open: true, stubChunks: false });
+    await flushPromises();
+    const dialog = wrapper.findComponent({ name: 'AiDialog' });
+    const platform = dialog.props('platform') as {
+      openCitationSource: (citation: {
+        chunkId: string;
+        documentId: string;
+      }) => void;
+    };
+    platform.openCitationSource({ chunkId: '500', documentId: '100' });
+    await flushPromises();
+    expect(api.aiKnowledgeChunks).not.toHaveBeenCalled();
   });
 });
