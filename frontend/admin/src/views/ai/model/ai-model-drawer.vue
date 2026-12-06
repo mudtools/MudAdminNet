@@ -605,29 +605,28 @@ async function handleClosed() {
       >
         {{ rerankEndpointHint }}
       </div>
-      <div class="grid grid-cols-2 gap-x-4">
-        <FormItem
-          :label="$t('pages.ai.model.modelNameLabel')"
-          name="modelName"
-          :rules="formRules.modelName"
-        >
-          <FormInput
-            v-model:value="formData.modelName"
-            allow-clear
-            class="w-full"
-            :placeholder="$t('pages.ai.model.modelNamePlaceholder')"
-          />
-        </FormItem>
-        <FormItem :label="$t('pages.ai.model.apiKeyLabel')" name="apiKey">
-          <FormInputPassword
-            v-model:value="formData.apiKey"
-            allow-clear
-            autocomplete="new-password"
-            class="w-full"
-            :placeholder="apiKeyPlaceholder"
-          />
-        </FormItem>
-      </div>
+      <FormItem
+        :label="$t('pages.ai.model.modelNameLabel')"
+        name="modelName"
+        :rules="formRules.modelName"
+      >
+        <FormInput
+          v-model:value="formData.modelName"
+          allow-clear
+          class="w-full"
+          :placeholder="$t('pages.ai.model.modelNamePlaceholder')"
+        />
+      </FormItem>
+      <!-- 密钥单独一行：占位提示较长（编辑态还带掩码），半列会挤成省略号 -->
+      <FormItem :label="$t('pages.ai.model.apiKeyLabel')" name="apiKey">
+        <FormInputPassword
+          v-model:value="formData.apiKey"
+          allow-clear
+          autocomplete="new-password"
+          class="w-full"
+          :placeholder="apiKeyPlaceholder"
+        />
+      </FormItem>
 
       <Divider>{{ $t('pages.ai.model.sectionRuntime') }}</Divider>
       <div class="grid grid-cols-2 gap-x-4">
@@ -659,6 +658,7 @@ async function handleClosed() {
           />
         </FormItem>
         <FormItem
+          v-if="isChat"
           :label="$t('pages.ai.model.topPLabel')"
           name="topP"
           :rules="formRules.topP"
@@ -673,6 +673,7 @@ async function handleClosed() {
           />
         </FormItem>
         <FormItem
+          v-if="isChat"
           :label="$t('pages.ai.model.maxOutputTokensLabel')"
           name="maxOutputTokens"
           :rules="formRules.maxOutputTokens"
@@ -686,6 +687,8 @@ async function handleClosed() {
           />
         </FormItem>
         <FormItem
+          v-if="isChat"
+          :extra="$t('pages.ai.model.contextMessagesHint')"
           :label="$t('pages.ai.model.contextMessagesLabel')"
           name="maxContextMessages"
         >
@@ -696,7 +699,8 @@ async function handleClosed() {
             :min="0"
           />
         </FormItem>
-        <div v-if="isChat" class="grid grid-cols-2 gap-x-4">
+        <!-- 推理参数单独占满一行两列：嵌在单列里会把 Select 压到只剩箭头、说明文字竖排 -->
+        <div v-if="isChat" class="col-span-2 grid grid-cols-2 gap-x-4">
           <FormItem
             :label="$t('pages.ai.model.reasoningEffortLabel')"
             name="reasoningEffort"
@@ -704,8 +708,9 @@ async function handleClosed() {
           >
             <Select
               v-model:value="formData.reasoningEffort"
-              :options="reasoningEffortOptions"
               allow-clear
+              class="w-full"
+              :options="reasoningEffortOptions"
               :placeholder="$t('pages.ai.model.reasoningEffortPlaceholder')"
             />
           </FormItem>
@@ -716,15 +721,13 @@ async function handleClosed() {
           >
             <Select
               v-model:value="formData.reasoningOutput"
-              :options="reasoningOutputOptions"
               allow-clear
+              class="w-full"
+              :options="reasoningOutputOptions"
               :placeholder="$t('pages.ai.model.reasoningOutputPlaceholder')"
             />
           </FormItem>
         </div>
-      </div>
-      <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        {{ $t('pages.ai.model.contextMessagesHint') }}
       </div>
       <template v-if="isChat">
         <FormItem
