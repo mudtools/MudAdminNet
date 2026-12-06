@@ -48,6 +48,7 @@ export function useAdminAiPlatform(): AiDialogPlatform {
     hasPermission: (code) => hasAccessByCodes([code]),
     canDownloadCitation: () => hasAccessByCodes(['ai:knowledge:read']),
     openModelConfig: () => void router.push('/ai/model'),
+    openDocumentCenter: () => void router.push('/document/list'),
     downloadCitation: async (citation) => {
       const blob = await aiKnowledgeDownload(
         citation.knowledgeId,

@@ -59,10 +59,12 @@ export function useBizAiPlatform(): AiDialogPlatform {
       Promise.resolve(
         globalThis.confirm(`${options.title}\n\n${options.content}`),
       ),
-    // 业务端一律不具备治理权限；对话能力本身由菜单/权限码在服务端把关
-    hasPermission: () => false,
+    // 业务端不具备治理权限，但业务权限（如文档上传）按当前账号权限码判定
+    hasPermission: (code) => accessStore.accessCodes.includes(code),
     canDownloadCitation,
     downloadCitation,
+    // 生成文档后跳「我的文档」，形成保存 → 查看的闭环
+    openDocumentCenter: () => void router.push('/document/mine'),
     // 无原文读取权限时只展示引用片段，不提供跳转定位（需求 06 FR-4 口径）
     ...(canReadKnowledge() ? { openCitationSource } : {}),
   };

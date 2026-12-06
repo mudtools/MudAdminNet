@@ -128,7 +128,8 @@ public sealed class AiDocumentToolService(
         {
             requested = Math.Min(requested, left);
         }
-        requested = Math.Max(requested, 200);
+        // 剩余预算可能已很小：不再抬高下限，否则会突破本轮字符预算
+        requested = Math.Max(1, requested);
 
         try
         {

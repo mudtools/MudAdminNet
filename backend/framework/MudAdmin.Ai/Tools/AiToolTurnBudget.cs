@@ -18,12 +18,21 @@ public sealed class AiToolTurnBudget(AiToolRuntimeOptions options)
     /// <summary>本轮已累计的工具结果字符数</summary>
     public long Chars => Interlocked.Read(ref _chars);
 
-    /// <summary>尝试开始一次工具调用；预算耗尽时返回 false 并给出可读原因。</summary>
+    /// <summary>剩余可用字符预算；小于等于 0 表示本轮总结果字符已用完</summary>
+    public int RemainingChars
+        => (int)Math.Max(0, options.MaxTotalResultChars - Interlocked.Read(ref _chars));
+
+    /// <summary>尝试开始一次工具调用；次数或总字符预算耗尽时返回 false 并给出可读原因。</summary>
     public bool TryBeginCall(out string? error)
     {
         if (Volatile.Read(ref _calls) >= Math.Max(1, options.MaxCallsPerTurn))
         {
             error = "本轮工具调用次数已用完，请基于已有信息回答";
+            return false;
+        }
+        if (RemainingChars <= 0)
+        {
+            error = "本轮工具结果字符预算已用完，请基于已有信息回答";
             return false;
         }
         Interlocked.Increment(ref _calls);

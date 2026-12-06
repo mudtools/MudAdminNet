@@ -12,9 +12,16 @@ export interface DocumentHttp {
   ): PromiseLike<T>;
 }
 
+/** 生成 xlsx 的工作表（与后端 `DocumentGenerateSheetBo` 同名同形） */
+export interface AiDocumentGenerateSheet {
+  sheetName: string;
+  headers: string[];
+  rows: string[][];
+}
+
 /**
  * 「保存为文档」请求：内容来自对话，写入由用户显式触发（受控生成，非写类工具）。
- * categoryId 传 0 或省略时由后端回退到默认分类。
+ * categoryId 传 0 或省略时由后端回退到默认分类；format=xlsx 时必须提供 tables。
  */
 export interface AiDocumentGeneratePayload {
   title: string;
@@ -22,6 +29,7 @@ export interface AiDocumentGeneratePayload {
   markdown?: string;
   categoryId?: number;
   tagIds?: number[];
+  tables?: AiDocumentGenerateSheet[];
 }
 
 /** 文档生成端点 */

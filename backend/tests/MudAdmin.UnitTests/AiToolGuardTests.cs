@@ -100,6 +100,29 @@ public sealed class AiToolGuardTests
     }
 
     [Fact]
+    public async Task 单轮总结果字符耗尽后返回预算错误()
+    {
+        var budget = new AiToolTurnBudget(new AiToolRuntimeOptions { MaxTotalResultChars = 10 });
+        var tool = new GuardedAIFunction(
+            AIFunctionFactory.Create((string value) => value, "echo", "回显"),
+            TimeSpan.FromSeconds(5), 1000, budget);
+
+        // 首条结果按剩余预算截断（10 字符），随后预算归零
+        var first = await tool.InvokeAsync(Arguments(new string('x', 50)));
+        using (var document = JsonDocument.Parse(AsText(first)))
+        {
+            Assert.Equal("tool_result_truncated", document.RootElement.GetProperty("error").GetString());
+            Assert.Equal(10, document.RootElement.GetProperty("content").GetString()!.Length);
+        }
+        Assert.Equal(0, budget.RemainingChars);
+
+        var second = await tool.InvokeAsync(Arguments("second"));
+        using var secondDocument = JsonDocument.Parse(AsText(second));
+        Assert.Equal("tool_budget_exhausted", secondDocument.RootElement.GetProperty("error").GetString());
+        Assert.Contains("字符预算", secondDocument.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
     public void 文档预算分别约束读取次数与字符总量()
     {
         var budget = new AiDocumentTurnBudget(new AiDocumentToolOptions

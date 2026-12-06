@@ -1,9 +1,17 @@
 import type { AiApi } from '@mud/core/ai';
 
+import type { MarkdownTable } from './markdown-tables';
 import type { AiViewConfirmOptions } from './provider';
 
 /** 确认弹窗参数（共享视图 → 各端弹窗组件的唯一契约） */
 export type AiConfirmOptions = AiViewConfirmOptions;
+
+/** 「保存为文档」对话框提交的参数：docx 用正文，xlsx 用 Markdown 里解析出的表格 */
+export interface AiDocumentSavePayload {
+  format: 'docx' | 'xlsx';
+  tables: MarkdownTable[];
+  title: string;
+}
 
 /**
  * 平台能力注入（各端 `useXxxAiPlatform()` 产生）：
@@ -20,6 +28,8 @@ export interface AiDialogPlatform {
   confirm?(options: AiConfirmOptions): Promise<boolean>;
   hasPermission(code: string): boolean;
   openModelConfig?(): void;
+  /** 打开文档中心：各端路由不同，由平台注入；未注入时不展示「打开文档中心」深链 */
+  openDocumentCenter?(): void;
   /** 行级/码级下载能力；缺省按 hasPermission('ai:knowledge:read') 兜底 */
   canDownloadCitation?(): boolean;
   /** 引用原文下载（业务端可只读不提供） */

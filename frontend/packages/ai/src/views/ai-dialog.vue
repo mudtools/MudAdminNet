@@ -7,9 +7,21 @@ import type {
 } from '@mud/contracts/ai';
 
 import type { AiViewContext } from './provider';
-import type { AiConfirmOptions, AiDialogPlatform } from './types';
+import type {
+  AiConfirmOptions,
+  AiDialogPlatform,
+  AiDocumentSavePayload,
+} from './types';
 
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import {
+  computed,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  watch,
+} from 'vue';
 
 import { RobotOutlined, SettingOutlined } from '@antdv-next/icons';
 import {
@@ -26,6 +38,7 @@ import ChatComposer from './components/chat-composer.vue';
 import ChatHeader from './components/chat-header.vue';
 import ChatMessageList from './components/chat-message-list.vue';
 import ConsentDialog from './components/consent-dialog.vue';
+import DocumentSaveDialog from './components/document-save-dialog.vue';
 import SessionSidebar from './components/session-sidebar.vue';
 import ToolActionCard from './components/tool-action-card.vue';
 import ToolStatusTimeline from './components/tool-status-timeline.vue';
@@ -556,37 +569,62 @@ function deriveDocumentTitle(content: string): string {
 }
 
 /**
- * 保存为文档（受控生成）：模型只产出内容，写入由用户点击确认后触发；
+ * 保存为文档（受控生成）：模型只产出内容，写入由用户在对话框中确认后触发；
  * 后端沿用上传权限与扩展名白名单，生成结果为草稿。
  */
-async function handleSaveAsDocument(id: string) {
+const saveDialogOpen = ref(false);
+const saveDialogBusy = ref(false);
+const saveDialogTitle = ref('');
+const saveDialogMarkdown = ref('');
+
+function handleSaveAsDocument(id: string) {
   const bubble = messages.value.find((item) => item.id === id);
   if (!bubble?.content?.trim()) {
     return;
   }
-  const title = deriveDocumentTitle(bubble.content);
+  saveDialogTitle.value = deriveDocumentTitle(bubble.content);
+  saveDialogMarkdown.value = bubble.content;
+  saveDialogOpen.value = true;
+}
+
+async function handleConfirmSaveDocument(payload: AiDocumentSavePayload) {
+  if (saveDialogBusy.value) {
+    return;
+  }
+  saveDialogBusy.value = true;
   try {
-    const approved = props.platform.confirm
-      ? await props.platform.confirm({
-          title: '保存为文档',
-          content: `将以「${title}」保存为 Word 文档（草稿），是否继续？`,
-          okText: '保存',
-          cancelText: '取消',
-        })
-      : true;
-    if (!approved) {
-      return;
-    }
+    const isExcel = payload.format === 'xlsx';
     const documentId = await props.platform.api.generateDocument({
-      title,
-      format: 'docx',
-      markdown: bubble.content,
+      title: payload.title,
+      format: payload.format,
+      markdown: isExcel ? undefined : saveDialogMarkdown.value,
+      tables: isExcel ? payload.tables : undefined,
       categoryId: 0,
       tagIds: [],
     });
-    message.success(`已保存为文档（ID：${documentId}）`);
+    saveDialogOpen.value = false;
+    const openDocumentCenter = props.platform.openDocumentCenter;
+    message.success(
+      openDocumentCenter
+        ? {
+            content: h('span', [
+              `已保存为文档（ID：${documentId}）`,
+              h(
+                'a',
+                {
+                  class: 'ml-2',
+                  onClick: () => openDocumentCenter(),
+                },
+                '打开文档中心',
+              ),
+            ]),
+          }
+        : `已保存为文档（ID：${documentId}）`,
+    );
   } catch (caught) {
     message.error(caught instanceof Error ? caught.message : '保存为文档失败');
+  } finally {
+    saveDialogBusy.value = false;
   }
 }
 
@@ -782,6 +820,14 @@ onBeforeUnmount(stop);
       :open="consentOpen"
       @cancel="handleConsentCancel"
       @confirm="handleConsentConfirm"
+    />
+    <DocumentSaveDialog
+      :default-title="saveDialogTitle"
+      :loading="saveDialogBusy"
+      :markdown="saveDialogMarkdown"
+      :open="saveDialogOpen"
+      @cancel="saveDialogOpen = false"
+      @confirm="handleConfirmSaveDocument"
     />
     <ChatCitationModal v-model:open="citationOpen" :citation="activeCitation" />
   </div>

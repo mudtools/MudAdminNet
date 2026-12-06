@@ -255,7 +255,13 @@ export function useAiChat(deps: AiChatDeps) {
               if (chunk.phase === 'no_hit') {
                 assistant.retrievalPhase = chunk.phase;
               }
-              notice.value = text;
+              // 工具调用阶段只进时间线；放进一次性提示会让横幅一直挂着上一轮的工具文案
+              if (
+                chunk.phase !== 'tool_call' &&
+                chunk.phase !== 'tool_result'
+              ) {
+                notice.value = text;
+              }
               pushPhase(text);
             }
             // 兼容不带 phase 的推荐帧
