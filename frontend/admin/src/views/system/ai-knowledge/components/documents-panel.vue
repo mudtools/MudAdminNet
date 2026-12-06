@@ -6,7 +6,7 @@ import type {
 import type { ID, PageQuery } from '@/api/common';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, h, ref, useTemplateRef, watch } from 'vue';
 
 import {
   aiKnowledgeBatchRemove,
@@ -25,6 +25,15 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { downloadFileFromBlob } from '@/utils/download';
+import {
+  ClearOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  EyeOutlined,
+  RedoOutlined,
+  SyncOutlined,
+  UploadOutlined,
+} from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -163,7 +172,8 @@ const columns: VxeGridProps['columns'] = [
     title: 'pages.common.action',
     field: 'action',
     fixed: 'right',
-    width: 230,
+    // 四个操作都带图标，留出足够宽度避免换行挤压
+    width: 300,
     resizable: false,
     slots: { default: 'action' },
   },
@@ -511,12 +521,13 @@ function formatTime(value?: null | string) {
           :show-upload-list="false"
           multiple
         >
-          <Button type="primary" :loading="uploading">
+          <Button :icon="h(UploadOutlined)" :loading="uploading" type="primary">
             {{ $t('pages.system.aiKnowledge.uploadDocument') }}
           </Button>
         </Upload>
         <Button
           :disabled="selectedRows.length === 0 || !canReprocess"
+          :icon="h(SyncOutlined)"
           @click="handleBatchReprocess"
         >
           {{ $t('pages.system.aiKnowledge.batchReprocess') }}
@@ -525,6 +536,7 @@ function formatTime(value?: null | string) {
           v-access:code="['ai:knowledge:document:remove']"
           danger
           :disabled="selectedRows.length === 0 || !canRemoveDocument"
+          :icon="h(DeleteOutlined)"
           @click="handleBatchRemove"
         >
           {{ $t('pages.system.aiKnowledge.batchRemove') }}
@@ -576,7 +588,12 @@ function formatTime(value?: null | string) {
         <span class="min-w-0 flex-1 truncate text-red-500">{{
           task.error
         }}</span>
-        <Button size="small" type="link" @click="retry(index)">
+        <Button
+          :icon="h(RedoOutlined)"
+          size="small"
+          type="link"
+          @click="retry(index)"
+        >
           {{ $t('pages.system.aiKnowledge.retry') }}
         </Button>
       </div>
@@ -644,6 +661,7 @@ function formatTime(value?: null | string) {
           <Space size="small">
             <Button
               v-if="canRead && row.status === 'Ready'"
+              :icon="h(EyeOutlined)"
               size="small"
               type="link"
               @click="openChunks(row)"
@@ -652,6 +670,7 @@ function formatTime(value?: null | string) {
             </Button>
             <Button
               v-if="canRead && row.status === 'Ready'"
+              :icon="h(DownloadOutlined)"
               size="small"
               type="link"
               @click="handleDownload(row)"
@@ -666,7 +685,7 @@ function formatTime(value?: null | string) {
               :title="$t('pages.system.aiKnowledge.reprocessConfirm')"
               @confirm="handleReprocess(row)"
             >
-              <Button size="small" type="link">
+              <Button :icon="h(SyncOutlined)" size="small" type="link">
                 {{ $t('pages.system.aiKnowledge.reprocessAction') }}
               </Button>
             </Popconfirm>
@@ -675,7 +694,7 @@ function formatTime(value?: null | string) {
               :title="$t('pages.system.aiKnowledge.removeDocConfirm')"
               @confirm="handleRemove(row)"
             >
-              <Button danger size="small" type="link">
+              <Button danger :icon="h(DeleteOutlined)" size="small" type="link">
                 {{ $t('pages.common.delete') }}
               </Button>
             </Popconfirm>
@@ -687,7 +706,11 @@ function formatTime(value?: null | string) {
               <span class="text-muted-foreground text-sm">
                 {{ $t('pages.system.aiKnowledge.documentsFilterEmpty') }}
               </span>
-              <Button size="small" @click="clearFilter">
+              <Button
+                :icon="h(ClearOutlined)"
+                size="small"
+                @click="clearFilter"
+              >
                 {{ $t('pages.system.aiKnowledge.clearFilter') }}
               </Button>
             </template>
@@ -704,7 +727,12 @@ function formatTime(value?: null | string) {
                 :show-upload-list="false"
                 multiple
               >
-                <Button :loading="uploading" size="small" type="primary">
+                <Button
+                  :icon="h(UploadOutlined)"
+                  :loading="uploading"
+                  size="small"
+                  type="primary"
+                >
                   {{ $t('pages.system.aiKnowledge.uploadDocument') }}
                 </Button>
               </Upload>

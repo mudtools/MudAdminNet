@@ -4,13 +4,14 @@ import type {
   AiKnowledgeWorkspace,
 } from '@/api/ai/knowledge/model';
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { aiKnowledgeWorkspace } from '@/api/ai/knowledge';
 import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { useTabs } from '@/hooks';
+import { ArrowLeftOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Empty, Spin, TabPane, Tabs } from 'antdv-next';
 
@@ -205,7 +206,11 @@ onBeforeUnmount(() => {
               $t('pages.system.aiKnowledge.workspaceMissingKnowledge')
             "
           >
-            <Button type="primary" @click="backToList">
+            <Button
+              :icon="h(ArrowLeftOutlined)"
+              type="primary"
+              @click="backToList"
+            >
               {{ $t('pages.system.aiKnowledge.backToList') }}
             </Button>
           </Empty>
@@ -225,7 +230,11 @@ onBeforeUnmount(() => {
           <Empty
             :description="$t('pages.system.aiKnowledge.workspaceNotFound')"
           >
-            <Button type="primary" @click="backToList">
+            <Button
+              :icon="h(ArrowLeftOutlined)"
+              type="primary"
+              @click="backToList"
+            >
               {{ $t('pages.system.aiKnowledge.backToList') }}
             </Button>
           </Empty>
@@ -284,7 +293,11 @@ onBeforeUnmount(() => {
                   })
                 }}
               </span>
-              <Button size="small" @click="backToList">
+              <Button
+                :icon="h(ArrowLeftOutlined)"
+                size="small"
+                @click="backToList"
+              >
                 {{ $t('pages.system.aiKnowledge.backToList') }}
               </Button>
             </div>

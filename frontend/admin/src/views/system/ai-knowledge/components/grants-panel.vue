@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { ResourceGrantConfig } from '@/api/security/resource-grant';
 
-import { computed, ref, watch } from 'vue';
+import { computed, h, ref, watch } from 'vue';
 
 import { aiKnowledgeGrants } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
 import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
+import { SafetyCertificateOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Empty } from 'antdv-next';
 
@@ -92,7 +93,12 @@ defineExpose({ reload: () => void load() });
           {{ $t('pages.system.aiKnowledge.grantsReadonlyHint') }}
         </div>
       </div>
-      <Button class="ml-auto" size="small" @click="emit('manage')">
+      <Button
+        class="ml-auto"
+        :icon="h(SafetyCertificateOutlined)"
+        size="small"
+        @click="emit('manage')"
+      >
         {{ $t('pages.system.aiKnowledge.manageGrantsAction') }}
       </Button>
     </div>
@@ -104,7 +110,11 @@ defineExpose({ reload: () => void load() });
     />
     <div v-if="isEmpty" class="flex flex-1 items-center justify-center">
       <Empty :description="$t('pages.system.aiKnowledge.grantsEmptyDesc')">
-        <Button type="primary" @click="emit('manage')">
+        <Button
+          :icon="h(SafetyCertificateOutlined)"
+          type="primary"
+          @click="emit('manage')"
+        >
           {{ $t('pages.system.aiKnowledge.configureGrantsAction') }}
         </Button>
       </Empty>

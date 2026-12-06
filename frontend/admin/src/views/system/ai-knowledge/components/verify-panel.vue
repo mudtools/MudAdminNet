@@ -5,10 +5,11 @@ import type {
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
-import { computed, ref } from 'vue';
+import { computed, h, ref } from 'vue';
 
 import { aiKnowledgePreview } from '@/api/ai/knowledge';
 import { useAdminAiPlatform } from '@/views/ai/assistant/platform';
+import { SearchOutlined } from '@antdv-next/icons';
 import { AiDialog } from '@mud/ai/views';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -228,6 +229,7 @@ const panelPlatform = computed(() => ({
             </label>
             <Button
               class="ml-2"
+              :icon="h(SearchOutlined)"
               :loading="previewLoading"
               type="primary"
               @click="runPreview"
