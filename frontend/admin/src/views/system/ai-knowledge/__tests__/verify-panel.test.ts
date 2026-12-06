@@ -79,19 +79,22 @@ vi.mock('antdv-next', async () => {
     Input,
     InputNumber: passthrough('InputNumber', ['value', 'min', 'max', 'step']),
     message: state.message,
-    Switch: passthrough('Switch', ['checked', 'size']),
-    TabPane: {
-      name: 'TabPane',
-      props: ['tab'],
-      setup(props: any, { slots }: any) {
+    Segmented: {
+      name: 'Segmented',
+      props: ['options', 'size', 'value'],
+      emits: ['update:value'],
+      setup(props: any) {
         return () =>
-          h('div', { class: 'tabpane' }, [
-            h('span', { class: 'tablabel' }, props.tab),
-            slots.default?.(),
-          ]);
+          h(
+            'div',
+            { class: 'segmented' },
+            (props.options ?? []).map((option: any) =>
+              h('span', { class: 'segmented-label' }, option.label),
+            ),
+          );
       },
     },
-    Tabs: passthrough('Tabs', ['activeKey']),
+    Switch: passthrough('Switch', ['checked', 'size']),
     Tag: passthrough('Tag', ['color']),
     Tooltip: passthrough('Tooltip', ['title']),
   };

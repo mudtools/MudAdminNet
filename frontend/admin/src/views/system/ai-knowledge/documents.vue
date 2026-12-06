@@ -318,56 +318,61 @@ onBeforeUnmount(() => {
             type="info"
           />
 
-          <!-- Tab 区域整体作为一张白卡：标签栏与所有面板共享同一块底色，避免内容散落在页面背景上 -->
-          <Tabs
-            v-model:active-key="activeTab"
-            class="bg-card min-h-0 flex-1 rounded-lg border px-3 pt-1 pb-3"
+          <!--
+            Tab 区域整体作为一张白卡：标签栏与所有面板共享同一块底色。
+            注意：内边距不能写在 Tabs 上——antd 的 `.ant-tabs{padding:0}` 是非分层样式，
+            会压掉 Tailwind 分层里的 px/pt/pb 工具类，因此改由外层容器留白。
+          -->
+          <div
+            class="bg-card flex min-h-0 flex-1 flex-col rounded-lg border px-[15px] pb-[15px]"
           >
-            <TabPane
-              key="documents"
-              :tab="$t('pages.system.aiKnowledge.tabDocuments')"
-            >
-              <DocumentsPanel
-                :knowledge="knowledge"
-                :knowledge-id="knowledgeId"
-                :refresh-token="refreshing"
-                @changed="handleChanged"
-              />
-            </TabPane>
-            <TabPane
-              key="references"
-              :tab="$t('pages.system.aiKnowledge.tabReferences')"
-            >
-              <ReferencesPanel
-                :can-query="knowledge.canQuery"
-                :knowledge-id="knowledgeId"
-              />
-            </TabPane>
-            <TabPane
-              key="verify"
-              :tab="$t('pages.system.aiKnowledge.tabVerify')"
-            >
-              <VerifyPanel
-                :can-chat="canChat"
-                :can-preview="canPreview"
-                :can-read="knowledge.canRead"
-                :knowledge-id="knowledgeId"
-                :knowledge-name="knowledge.name"
-                :ready-count="knowledge.readyDocumentCount"
-              />
-            </TabPane>
-            <TabPane
-              key="grants"
-              :tab="$t('pages.system.aiKnowledge.tabGrants')"
-            >
-              <GrantsPanel
-                ref="grantsPanelRef"
-                :can-manage="knowledge.canManage"
-                :knowledge-id="knowledgeId"
-                @manage="handleManageGrants"
-              />
-            </TabPane>
-          </Tabs>
+            <Tabs v-model:active-key="activeTab" class="min-h-0 flex-1">
+              <TabPane
+                key="documents"
+                :tab="$t('pages.system.aiKnowledge.tabDocuments')"
+              >
+                <DocumentsPanel
+                  :knowledge="knowledge"
+                  :knowledge-id="knowledgeId"
+                  :refresh-token="refreshing"
+                  @changed="handleChanged"
+                />
+              </TabPane>
+              <TabPane
+                key="references"
+                :tab="$t('pages.system.aiKnowledge.tabReferences')"
+              >
+                <ReferencesPanel
+                  :can-query="knowledge.canQuery"
+                  :knowledge-id="knowledgeId"
+                />
+              </TabPane>
+              <TabPane
+                key="verify"
+                :tab="$t('pages.system.aiKnowledge.tabVerify')"
+              >
+                <VerifyPanel
+                  :can-chat="canChat"
+                  :can-preview="canPreview"
+                  :can-read="knowledge.canRead"
+                  :knowledge-id="knowledgeId"
+                  :knowledge-name="knowledge.name"
+                  :ready-count="knowledge.readyDocumentCount"
+                />
+              </TabPane>
+              <TabPane
+                key="grants"
+                :tab="$t('pages.system.aiKnowledge.tabGrants')"
+              >
+                <GrantsPanel
+                  ref="grantsPanelRef"
+                  :can-manage="knowledge.canManage"
+                  :knowledge-id="knowledgeId"
+                  @manage="handleManageGrants"
+                />
+              </TabPane>
+            </Tabs>
+          </div>
         </template>
       </div>
     </Spin>
@@ -402,5 +407,13 @@ onBeforeUnmount(() => {
 
   /* 面板内部各自管理滚动，外层只负责裁切 */
   overflow: hidden;
+}
+
+/**
+ * 标签栏与面板内容之间固定 5px：antd 默认按 token `horizontalMargin: 0 0 16px 0`
+ * 下发，这里用更高优先级的子代选择器直接覆盖（嵌套 Tabs 同样收紧）。
+ */
+:deep(.ant-tabs-top > .ant-tabs-nav) {
+  margin: 0 0 5px;
 }
 </style>

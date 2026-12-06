@@ -63,6 +63,16 @@ watch(
   { immediate: true },
 );
 
+/** 既没有直接授权、也没有继承授权：给一个居中的引导空态，而不是一片留白的大框 */
+const isEmpty = computed(
+  () =>
+    !loading.value &&
+    !error.value &&
+    !schemaError.value &&
+    (config.value?.items?.length ?? 0) === 0 &&
+    (config.value?.inherited?.length ?? 0) === 0,
+);
+
 // 授权弹窗保存后由父级调用，保证只读摘要与最新授权一致
 defineExpose({ reload: () => void load() });
 </script>
@@ -73,7 +83,7 @@ defineExpose({ reload: () => void load() });
   </div>
   <div v-else class="flex h-full min-h-0 flex-col gap-3">
     <!-- 摘要只读：编辑入口统一收敛到授权弹窗，避免两个地方改同一份数据 -->
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
       <div class="min-w-0">
         <div class="text-sm font-medium">
           {{ $t('pages.system.aiKnowledge.grantsSummary') }}
@@ -92,7 +102,14 @@ defineExpose({ reload: () => void load() });
       show-icon
       type="error"
     />
-    <div class="min-h-0 flex-1 overflow-auto rounded-lg border p-3">
+    <div v-if="isEmpty" class="flex flex-1 items-center justify-center">
+      <Empty :description="$t('pages.system.aiKnowledge.grantsEmptyDesc')">
+        <Button type="primary" @click="emit('manage')">
+          {{ $t('pages.system.aiKnowledge.configureGrantsAction') }}
+        </Button>
+      </Empty>
+    </div>
+    <div v-else class="min-h-0 flex-1 overflow-auto">
       <ResourceGrantEditor
         :config="config"
         :descriptor="schema"

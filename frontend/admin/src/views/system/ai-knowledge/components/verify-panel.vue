@@ -18,9 +18,8 @@ import {
   Input,
   InputNumber,
   message,
+  Segmented,
   Switch,
-  TabPane,
-  Tabs,
   Tag,
   Tooltip,
 } from 'antdv-next';
@@ -45,6 +44,22 @@ const { t } = useI18n() as unknown as {
 };
 
 const verifyTab = ref(props.canPreview ? 'preview' : 'chat');
+
+/** 两种自验模式是并列关系，用分段控件切换，避免与页签栏再铺一层标签 */
+const modeOptions = computed(() => [
+  ...(props.canPreview
+    ? [{ label: t('pages.system.aiKnowledge.recallTest'), value: 'preview' }]
+    : []),
+  ...(props.canChat
+    ? [{ label: t('pages.system.aiKnowledge.chatVerify'), value: 'chat' }]
+    : []),
+]);
+
+const modeHint = computed(() =>
+  verifyTab.value === 'preview'
+    ? t('pages.system.aiKnowledge.previewModeHint')
+    : t('pages.system.aiKnowledge.chatModeHint'),
+);
 
 const chatGate = computed(() => {
   if (!props.canChat) {
@@ -156,205 +171,216 @@ const panelPlatform = computed(() => ({
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col">
-    <Tabs
-      v-if="canPreview || canChat"
-      v-model:active-key="verifyTab"
-      class="min-h-0 flex-1"
-    >
-      <TabPane
-        v-if="canPreview"
-        key="preview"
-        :tab="$t('pages.system.aiKnowledge.recallTest')"
+  <div class="flex h-full min-h-0 flex-col gap-3">
+    <template v-if="canPreview || canChat">
+      <!-- 模式切换 + 一句话说明用途，替代原来嵌套的第二层标签栏 -->
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Segmented
+          v-if="modeOptions.length > 1"
+          v-model:value="verifyTab"
+          :options="modeOptions"
+          size="small"
+        />
+        <span v-else class="text-sm font-medium">{{
+          modeOptions[0]?.label
+        }}</span>
+        <span class="text-muted-foreground text-xs">{{ modeHint }}</span>
+      </div>
+
+      <!--
+        召回测试：查询区在上、结果区占满剩余高度。
+        两种模式都用 v-show 保持挂载：切换时不丢召回结果，也不会重建问答会话。
+      -->
+      <div
+        v-show="verifyTab === 'preview'"
+        class="flex min-h-0 flex-1 flex-col gap-3"
       >
-        <!-- 左侧查询与参数固定 340px，右侧结果独占剩余空间；窄屏改为上下两块并可滚动 -->
-        <div
-          class="grid h-full min-h-0 grid-cols-1 gap-3 overflow-auto xl:grid-cols-[340px_minmax(0,1fr)] xl:overflow-hidden"
-        >
-          <div
-            class="bg-card flex min-h-0 flex-col gap-3 overflow-auto rounded-lg border p-3"
-          >
-            <Input.TextArea
-              v-model:value="previewQuery"
-              :maxlength="500"
-              :placeholder="$t('pages.system.aiKnowledge.previewPlaceholder')"
-              :rows="4"
-            />
-            <div class="grid grid-cols-2 gap-2">
-              <label class="flex flex-col gap-1">
-                <span class="text-muted-foreground text-xs">
-                  {{ $t('pages.system.aiKnowledge.topKLabel') }}
-                </span>
-                <InputNumber
-                  v-model:value="previewTopK"
-                  class="w-full"
-                  :max="20"
-                  :min="1"
-                />
-              </label>
-              <label class="flex flex-col gap-1">
-                <span class="text-muted-foreground text-xs">
-                  {{ $t('pages.system.aiKnowledge.thresholdLabel') }}
-                </span>
-                <InputNumber
-                  v-model:value="previewThreshold"
-                  class="w-full"
-                  :max="1"
-                  :min="0"
-                  :step="0.05"
-                />
-              </label>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button
-                :loading="previewLoading"
-                type="primary"
-                @click="runPreview"
-              >
-                {{ $t('pages.system.aiKnowledge.runPreview') }}
-              </Button>
-              <span
-                class="text-muted-foreground flex items-center gap-1 text-xs"
-              >
-                <Switch v-model:checked="previewIncludeTrace" size="small" />
-                {{ $t('pages.system.aiKnowledge.showTrace') }}
+        <div class="bg-muted/40 flex flex-col gap-3 rounded-lg p-3">
+          <Input.TextArea
+            v-model:value="previewQuery"
+            :maxlength="500"
+            :placeholder="$t('pages.system.aiKnowledge.previewPlaceholder')"
+            :rows="3"
+          />
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label class="flex items-center gap-2">
+              <span class="text-muted-foreground text-xs">
+                {{ $t('pages.system.aiKnowledge.topKLabel') }}
               </span>
-            </div>
-            <div v-if="previewTrace" class="bg-muted/30 rounded-lg px-3 py-2">
-              <div class="text-muted-foreground mb-1 text-xs">
-                {{ $t('pages.system.aiKnowledge.channels') }}
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <Tooltip
-                  v-for="channel in previewTrace.channels"
-                  :key="channel.channel"
-                  :title="channel.fallbackReason ?? ''"
-                >
-                  <Tag :color="channel.fallbackReason ? 'orange' : 'blue'">
-                    {{ channel.channel }} · {{ channel.hitCount }}
-                  </Tag>
-                </Tooltip>
-              </div>
-              <div class="text-muted-foreground mt-3 mb-1 text-xs">
-                {{ $t('pages.system.aiKnowledge.stages') }}
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <Tooltip
-                  v-for="stage in previewTrace.stages"
-                  :key="stage.stage"
-                  :title="stage.note ?? ''"
-                >
-                  <Tag :color="stage.note ? 'orange' : 'default'">
-                    {{ stage.stage }} {{ stage.before }} → {{ stage.after }}
-                  </Tag>
-                </Tooltip>
-              </div>
-            </div>
+              <InputNumber
+                v-model:value="previewTopK"
+                class="w-20"
+                :max="20"
+                :min="1"
+              />
+            </label>
+            <label class="flex items-center gap-2">
+              <span class="text-muted-foreground text-xs">
+                {{ $t('pages.system.aiKnowledge.thresholdLabel') }}
+              </span>
+              <InputNumber
+                v-model:value="previewThreshold"
+                class="w-24"
+                :max="1"
+                :min="0"
+                :step="0.05"
+              />
+            </label>
+            <Button
+              class="ml-2"
+              :loading="previewLoading"
+              type="primary"
+              @click="runPreview"
+            >
+              {{ $t('pages.system.aiKnowledge.runPreview') }}
+            </Button>
+            <span class="text-muted-foreground flex items-center gap-1 text-xs">
+              <Switch v-model:checked="previewIncludeTrace" size="small" />
+              {{ $t('pages.system.aiKnowledge.showTrace') }}
+            </span>
+            <span
+              v-if="previewElapsed > 0"
+              class="text-muted-foreground ml-auto text-xs"
+            >
+              {{
+                $t('pages.system.aiKnowledge.elapsed', {
+                  time: previewElapsed,
+                })
+              }}
+            </span>
           </div>
 
-          <div class="bg-card flex min-h-0 flex-col rounded-lg border">
-            <div
-              class="flex items-center justify-between gap-2 border-b px-3 py-2"
-            >
-              <span class="text-sm font-medium">
-                {{ $t('pages.system.aiKnowledge.previewResultTitle') }}
+          <!-- 召回过程：默认收起，开启开关且返回 trace 时才出现 -->
+          <div
+            v-if="previewTrace"
+            class="bg-card flex flex-col gap-2 rounded-lg px-3 py-2"
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-muted-foreground text-xs">
+                {{ $t('pages.system.aiKnowledge.channels') }}
               </span>
-              <span
-                v-if="previewElapsed > 0"
-                class="text-muted-foreground text-xs"
+              <Tooltip
+                v-for="channel in previewTrace.channels"
+                :key="channel.channel"
+                :title="channel.fallbackReason ?? ''"
               >
+                <Tag :color="channel.fallbackReason ? 'orange' : 'blue'">
+                  {{ channel.channel }} · {{ channel.hitCount }}
+                </Tag>
+              </Tooltip>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-muted-foreground text-xs">
+                {{ $t('pages.system.aiKnowledge.stages') }}
+              </span>
+              <Tooltip
+                v-for="stage in previewTrace.stages"
+                :key="stage.stage"
+                :title="stage.note ?? ''"
+              >
+                <Tag :color="stage.note ? 'orange' : 'default'">
+                  {{ stage.stage }} {{ stage.before }} → {{ stage.after }}
+                </Tag>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-medium">
+              {{ $t('pages.system.aiKnowledge.previewResultTitle') }}
+            </span>
+            <span
+              v-if="previewItems.length > 0"
+              class="text-muted-foreground text-xs"
+            >
+              {{
+                $t('pages.system.aiKnowledge.previewHitCount', {
+                  count: previewItems.length,
+                })
+              }}
+            </span>
+          </div>
+          <div
+            v-for="item in previewItems"
+            :key="item.chunkId"
+            class="bg-muted/40 hover:bg-muted cursor-pointer rounded-lg px-3 py-2 transition-colors"
+            @click="handlePick(item)"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-sm font-medium">
+                {{ item.fileName }}
+              </span>
+              <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
+            </div>
+            <div
+              class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
+            >
+              {{ item.snippet }}
+            </div>
+            <div
+              v-if="
+                item.heading ||
+                item.endPosition > item.startPosition ||
+                item.page
+              "
+              class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
+            >
+              <span v-if="item.heading">
+                {{ $t('pages.system.aiKnowledge.headingLabel')
+                }}{{ item.heading }}
+              </span>
+              <span v-if="item.endPosition > item.startPosition">
                 {{
-                  $t('pages.system.aiKnowledge.elapsed', {
-                    time: previewElapsed,
+                  $t('pages.system.aiKnowledge.positionLabel', {
+                    end: item.endPosition,
+                    start: item.startPosition,
+                  })
+                }}
+              </span>
+              <span v-if="item.page">
+                {{
+                  $t('pages.system.aiKnowledge.pageLabel', {
+                    page: item.page,
                   })
                 }}
               </span>
             </div>
-            <div
-              v-if="previewItems.length > 0"
-              class="min-h-0 flex-1 space-y-2 overflow-auto p-3"
-            >
-              <div
-                v-for="item in previewItems"
-                :key="item.chunkId"
-                class="bg-muted/40 hover:bg-muted cursor-pointer rounded-lg px-3 py-2 transition-colors"
-                @click="handlePick(item)"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="truncate text-sm font-medium">
-                    {{ item.fileName }}
-                  </span>
-                  <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
-                </div>
-                <div
-                  class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
-                >
-                  {{ item.snippet }}
-                </div>
-                <div
-                  v-if="
-                    item.heading ||
-                    item.endPosition > item.startPosition ||
-                    item.page
-                  "
-                  class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
-                >
-                  <span v-if="item.heading">
-                    {{ $t('pages.system.aiKnowledge.headingLabel')
-                    }}{{ item.heading }}
-                  </span>
-                  <span v-if="item.endPosition > item.startPosition">
-                    {{
-                      $t('pages.system.aiKnowledge.positionLabel', {
-                        end: item.endPosition,
-                        start: item.startPosition,
-                      })
-                    }}
-                  </span>
-                  <span v-if="item.page">
-                    {{
-                      $t('pages.system.aiKnowledge.pageLabel', {
-                        page: item.page,
-                      })
-                    }}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div
-              v-else-if="previewElapsed > 0 && !previewLoading"
-              class="flex flex-1 items-center justify-center p-3"
-            >
-              <Empty :description="$t('pages.system.aiKnowledge.noPreview')" />
-            </div>
-            <div
-              v-else
-              class="text-muted-foreground flex flex-1 items-center justify-center p-6 text-center text-sm"
-            >
-              {{ $t('pages.system.aiKnowledge.previewIdleHint') }}
-            </div>
           </div>
-        </div>
-      </TabPane>
-      <TabPane
-        v-if="canChat"
-        key="chat"
-        :tab="$t('pages.system.aiKnowledge.chatVerify')"
-      >
-        <div class="flex h-full min-h-0 flex-col gap-3">
-          <Alert v-if="chatGate" :message="chatGate" show-icon type="warning" />
-          <div v-else class="min-h-0 flex-1">
-            <AiDialog
-              embedded
-              :knowledge-base-id="knowledgeId"
-              :platform="panelPlatform"
-              :scope-name="knowledgeName"
-              :show-session-sidebar="false"
+          <div
+            v-if="previewItems.length === 0"
+            class="flex flex-1 items-center justify-center"
+          >
+            <Empty
+              :description="
+                previewElapsed > 0 && !previewLoading
+                  ? $t('pages.system.aiKnowledge.noPreview')
+                  : $t('pages.system.aiKnowledge.previewIdleHint')
+              "
             />
           </div>
         </div>
-      </TabPane>
-    </Tabs>
+      </div>
+
+      <!-- 问答自验：整块交给 AI 对话组件，撑满剩余高度 -->
+      <div
+        v-show="verifyTab === 'chat'"
+        class="flex min-h-0 flex-1 flex-col gap-3"
+      >
+        <Alert v-if="chatGate" :message="chatGate" show-icon type="warning" />
+        <div v-else class="min-h-0 flex-1">
+          <AiDialog
+            embedded
+            :knowledge-base-id="knowledgeId"
+            :platform="panelPlatform"
+            :scope-name="knowledgeName"
+            :show-session-sidebar="false"
+          />
+        </div>
+      </div>
+    </template>
+
     <div v-else class="flex flex-1 items-center justify-center">
       <Empty :description="$t('pages.system.aiKnowledge.verifyNoPermission')" />
     </div>
