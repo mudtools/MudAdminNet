@@ -238,6 +238,10 @@ const panelPlatform = computed(() => ({
     chunkId: number | string;
     documentId: number | string;
   }) => {
+    // 分段正文需要 ai:knowledge:read + ReadBit；无读权限时只保留片段展示，不打开分段
+    if (!canRead.value) {
+      return;
+    }
     const target = documents.value.find(
       (item) => String(item.id) === String(citation.documentId),
     );
@@ -283,6 +287,12 @@ async function runPreview() {
     previewItems.value = result.items;
     previewElapsed.value = result.elapsedMilliseconds;
     previewTrace.value = result.trace ?? null;
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.previewFailed'),
+    );
   } finally {
     previewLoading.value = false;
   }

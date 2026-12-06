@@ -149,5 +149,6 @@
   "manageGrantsAction": "管理授权",
   "duplicateUploadTip": "已存在同名文件，是否仍要上传？",
   "limitsUnavailable": "未能获取上传限制，将由服务端校验",
-  "documentsEmptyHint": "暂无文档，上传后将自动抽取、分段与向量化"
+  "documentsEmptyHint": "暂无文档，上传后将自动抽取、分段与向量化",
+  "previewFailed": "召回测试失败"
 }

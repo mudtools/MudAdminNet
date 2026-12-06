@@ -15,6 +15,7 @@
 | 版本 | 日期 | 变更内容 | 作者 |
 |---|---|---|---|
 | v1.0 | 2026-12-06 | 首版：基于两抽屉页面复审，承接 PRD-07 前端遗留（DK-05/DK-10/双页签），新增 12 项前端缺陷与体验项处置 + 单元测试补测方案 | 产品/前端 |
+| v1.1 | 2026-12-06 | **全量实施 FIX-01~FIX-15 并复核**：补充 FIX-02 引用定位 `ai:knowledge:read` 守卫、召回测试异常提示（新增 `previewFailed`）；单测扩至 16 例；门禁全绿（见 §11） | 前端 |
 
 > **行号说明**：文中 `file:line` 为评审时源码快照，实施以符号（函数/常量名）为准。
 
@@ -321,15 +322,15 @@ pnpm check:boundaries # 若改动共享包（i18n 在 foundation，需确认边�
 
 ## 10. 验收清单
 
-- [ ] FIX-01 召回页签权限与后端 `ai:knowledge:query` 一致，无"可点击即 403"
-- [ ] FIX-02 引用点击定位/高亮命中分段，闭环可核验
-- [ ] FIX-03 向量同步四态配色语义正确
-- [ ] FIX-04 轮询期间顶部计数与表格同步
-- [ ] FIX-05 上传竞态无漏传（含单测）
-- [ ] FIX-06~FIX-14 逐项验收通过
-- [ ] FIX-15 两组件关键用例覆盖，`pnpm test:unit` 全绿
-- [ ] `pnpm typecheck` / `pnpm lint` 0 error
-- [ ] i18n 中英两语言 key 对齐、无遗漏
+- [x] FIX-01 召回页签权限与后端 `ai:knowledge:query` 一致，无"可点击即 403"
+- [x] FIX-02 引用点击定位/高亮命中分段，闭环可核验（含 `ai:knowledge:read` 守卫）
+- [x] FIX-03 向量同步四态配色语义正确
+- [x] FIX-04 轮询期间顶部计数与表格同步
+- [x] FIX-05 上传竞态无漏传（含单测）
+- [x] FIX-06~FIX-14 逐项验收通过
+- [x] FIX-15 两组件关键用例覆盖，`pnpm test:unit` 全绿（ai-knowledge 16 例）
+- [x] `pnpm typecheck` / 改动文件 `pnpm lint` 0 error
+- [x] i18n 中英两语言 key 对齐、无遗漏（i18n.test 4 例通过）
 
 ---
 
@@ -340,7 +341,7 @@ pnpm check:boundaries # 若改动共享包（i18n 在 foundation，需确认边�
 | `views/system/ai-knowledge/knowledge-detail-drawer.vue` | 新增 `canPreview`；页签/verifyTab 改用 canPreview；`openChunks`/`openCitationSource` 透传 `chunkId`；顶部 Alert 用派生计数；`load()` 错误隔离；`pumpUploads` 竞态兜底；Table 本地分页；授权"管理授权"入口；上传去重/成功清理/空态引导；文案与配色引用 helpers |
 | `views/system/ai-knowledge/knowledge-chunks-drawer.vue` | 新增 `focusChunkId` prop 与定位/高亮；空态文案区分；`slice` 空值健壮 |
 | `views/system/ai-knowledge/helpers.ts`（新增） | `statusText/statusColor/vectorSyncText/vectorSyncColor/formatSize/countFailed/countSyncing/countReady` |
-| `views/system/ai-knowledge/__tests__/knowledge-detail-drawer.test.ts`（新增） | T1~T6 |
+| `views/system/ai-knowledge/__tests__/knowledge-detail-drawer.test.ts`（新增） | T1~T6，含引用定位透传与读权限守卫（5 例） |
 | `views/system/ai-knowledge/__tests__/knowledge-chunks-drawer.test.ts`（新增） | T7~T8 |
 | `api/ai/knowledge/index.ts` | `aiKnowledgeChunks` params 增加 `chunkId?: ID` |
 | `views/system/ai-knowledge/index.vue` | 监听 `edit-grants` 打开 grants 模态（FIX-13） |
@@ -354,6 +355,58 @@ pnpm check:boundaries # 若改动共享包（i18n 在 foundation，需确认边�
 | D2 | FIX-04 派生计数口径是否与后端 `AiKnowledgeVo` 完全一致 | 实施前对照 QueryHandler 复核，必要时以 props 为主、documents 为辅 |
 | D3 | FIX-13 授权入口：抽屉内叠加模态 / 文字链跳列表 | 先做模态，体验不佳降级文字链 |
 | D4 | FIX-10 文档列表：本地分页 / 虚拟滚动 | 文档量常态 ≤200 用分页，超大用虚拟滚动 |
+
+---
+
+## 11. 实施记录与复核（v1.1）
+
+> 已完成 **FIX-01~FIX-15 全量实施**，并在交付前对「文档—代码—前后端契约—测试」做了一轮一致性复核，修复复核新发现的问题（§11.3）。后端**零改动**，复用 PRD-07 已就绪能力。
+
+### 11.1 交付清单
+
+| 文件 | 实施内容 |
+|---|---|
+| `views/system/ai-knowledge/helpers.ts`（新增） | 状态文案/颜色、向量同步颜色（`Synced` 绿）、计数派生（与后端同口径）、`formatSize` |
+| `knowledge-detail-drawer.vue` | FIX-01 `canPreview`(query+ReadBit)；FIX-02 `openChunks/openCitationSource` 透传 `chunkId` + 读权限守卫；FIX-03 向量配色；FIX-04 派生计数；FIX-05 上传竞态兜底；FIX-07 去重大小；FIX-08 `load` 错误隔离；FIX-09 限制降级提示；FIX-10 本地分页；FIX-11 文案；FIX-13 `editGrants` 入口；FIX-14 上传去重/成功清理/空态引导；R-2 召回异常提示 |
+| `knowledge-chunks-drawer.vue` | FIX-02 `focusChunkId` 定位+高亮（chunkNo 估页 + 兜底单条）；FIX-06 空态文案区分；FIX-12 `slice` 空值健壮 |
+| `index.vue` | FIX-13 监听 `editGrants` 复用 `KnowledgeGrantsModal` |
+| `api/ai/knowledge/index.ts` | `aiKnowledgeChunks` params 增 `chunkId?: ID` |
+| `i18n zh-CN / en-US` | 新增 10 个 key 双语对齐 |
+| `__tests__/{helpers,knowledge-chunks-drawer,knowledge-detail-drawer}.test.ts`（新增） | T1~T8 + 计数口径 + 引用定位透传/守卫，共 16 例 |
+
+### 11.2 门禁与验证结果
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --dir admin typecheck` | ✅ 0 error |
+| `pnpm --dir admin test:unit`（全量） | ✅ 79 文件 / 460 例通过（含新增 16 例） |
+| `pnpm --dir packages/foundation test:unit src/i18n` | ✅ 4 例通过（中英键一致） |
+| ESLint（改动文件） | ✅ 0 error |
+| Prettier（改动文件） | ✅ clean |
+| `pnpm check:boundaries` | ✅ exit 0 |
+
+### 11.3 复审补充修复（本轮新发现）
+
+| 编号 | 问题 | 修复 |
+|---|---|---|
+| **R-1** | `openCitationSource` 未校验 `ai:knowledge:read`：用户具备 `ai:chat:use` + 资源 ReadBit 但无读权限功能码时，问答可用但点引用会调 `chunks` 接口触发 403 | 打开分段前增加 `canRead` 守卫，无读权限时只保留片段展示（对齐 PRD-07 FR-2.3） |
+| **R-2** | `runPreview` 缺异常处理，召回失败静默 | 增加 `catch` → `message.error`，新增 `previewFailed` 文案（中英） |
+
+### 11.4 决策落地
+
+| 决策 | 落地 |
+|---|---|
+| D1 | 采用 B：`chunkId` 精确定位取 chunkNo → 估算上下文页 → 高亮；估算失败兜底单条 + "清除定位" |
+| D2 | 计数口径已对照 `AiKnowledgeQueryHandlers`：`Failed = status/向量 Failed`、`Syncing = status Pending/Processing 或向量 Pending/Syncing`、`Ready = status Ready` |
+| D3 | 抽屉内「管理授权」按钮 `emit('editGrants')`，列表页复用 `KnowledgeGrantsModal` |
+| D4 | 文档列表本地分页（pageSize 20、可切换页大小）；后端 documents 仍返回全量（PRD-07 DK-04 管理端不在本期） |
+
+### 11.5 遗留与说明
+
+- 引用定位依赖 `chunkNo` 连续性假设，非连续时自动兜底为单条展示。
+- 文档列表为本地分页；若单库文档量常态超过 200，建议后续改虚拟滚动或服务端分页（不在本期）。
+
+---
 
 ## 附录 C · 合规声明
 

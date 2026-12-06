@@ -149,5 +149,6 @@
   "manageGrantsAction": "Manage grants",
   "duplicateUploadTip": "A file with the same name already exists. Upload anyway?",
   "limitsUnavailable": "Unable to load upload limits; the server will validate",
-  "documentsEmptyHint": "No documents yet. Uploads will be extracted, chunked and vectorized automatically"
+  "documentsEmptyHint": "No documents yet. Uploads will be extracted, chunked and vectorized automatically",
+  "previewFailed": "Recall test failed"
 }
