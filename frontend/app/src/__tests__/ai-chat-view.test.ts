@@ -36,6 +36,7 @@ vi.mock('@mud/core/ai', async () => {
       { content: string; id: string; role: 'assistant' | 'user' }[]
     >([]),
     modelKey: ref('m1'),
+    newSession: vi.fn(),
     notice: ref(''),
     openSession: mocks.openSession,
     recommendedQuestions: ref<string[]>([]),

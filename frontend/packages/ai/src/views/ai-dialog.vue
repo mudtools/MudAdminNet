@@ -123,6 +123,7 @@ const {
   send,
   stop,
   clear,
+  newSession,
   setModel,
   setAgent,
   setQuestionRecommend,
@@ -133,6 +134,7 @@ const {
   editResend,
   openSession,
   clearNotice,
+  clearError,
 } = useAiChat({
   api: props.platform.api,
   streamUrl: props.platform.streamUrl,
@@ -258,9 +260,15 @@ const currentModelSupportsVision = computed(
     )?.supportsVision === true,
 );
 
-/** 图片附件缩略图：仅本次会话上传过的图片有本地 url，历史图片回退为文件标签 */
+/** 已发送附件的预览地址缓存：输入区清空后，消息气泡仍能显示本次上传的图片缩略图 */
+const uploadedUrls = ref<Record<string, string>>({});
+
+/** 图片附件缩略图：本次页面内上传过的图片有本地 url，历史图片回退为文件标签 */
 function attachmentUrl(ossId: string) {
-  return pendingAttachments.value.find((item) => item.ossId === ossId)?.url;
+  return (
+    uploadedUrls.value[ossId] ??
+    pendingAttachments.value.find((item) => item.ossId === ossId)?.url
+  );
 }
 
 function goModelConfig() {
@@ -358,8 +366,9 @@ async function handleRemoveSession(targetSessionId: string) {
   }
 }
 
+/** 新会话：只丢弃当前会话引用，不删除服务端历史（删除走「清空对话」并需确认） */
 async function handleNewSession() {
-  await clear();
+  newSession();
   if (props.showSessionSidebar) {
     await refreshSessions();
   }
@@ -461,6 +470,12 @@ async function deliver(text: string, attachments: AiChatAttachment[]) {
     draft.value = text;
     return;
   }
+  // 先缓存缩略图地址再清空输入区附件，保证气泡里的图片不会降级成文件标签
+  for (const item of pendingAttachments.value) {
+    if (item.ossId && item.url) {
+      uploadedUrls.value[item.ossId] = item.url;
+    }
+  }
   clearAttachments();
   refreshSessionsIfVisible();
   void messageListRef.value?.scrollToBottom();
@@ -537,7 +552,21 @@ async function handleRevokeConsent() {
   }
 }
 
+/** 清空对话 = 删除服务端会话且不可恢复，必须先二次确认，避免误删历史 */
 async function handleClear() {
+  if (
+    !(await confirmSwitch({
+      title: '清空对话',
+      content: props.showSessionSidebar
+        ? '清空会同时删除该会话的历史记录，且不可恢复。如果只想开始新对话，请使用「新会话」。是否继续？'
+        : '清空会同时删除该会话的历史记录，且不可恢复，是否继续？',
+      okText: '清空',
+      cancelText: '取消',
+      danger: true,
+    }))
+  ) {
+    return;
+  }
   await clear();
   if (props.showSessionSidebar) {
     await refreshSessions();
@@ -745,6 +774,14 @@ onBeforeUnmount(stop);
         />
 
         <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <Alert
+            v-if="error"
+            closable
+            show-icon
+            type="error"
+            :message="error"
+            @close="clearError"
+          />
           <Alert
             v-if="notice"
             closable

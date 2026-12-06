@@ -23,6 +23,8 @@ import ChatMarkdown from './chat-markdown.vue';
 const props = defineProps<{
   /** 图片附件缩略图地址（本次会话内上传过的图片才有） */
   attachmentUrl?: (ossId: string) => string | undefined;
+  /** 仅最后一条助手消息可重新生成（服务端只支持回滚最后一轮） */
+  canRegenerate?: boolean;
   /** 是否显示「保存为文档」（需要 document:document:upload 功能权限） */
   canSaveDocument?: boolean;
   /** 只有最后一条 user 消息可编辑重发（服务端仅支持回滚最后一轮） */
@@ -169,6 +171,7 @@ function submitEdit() {
         <div v-if="item.error" class="mt-2">
           <Alert :message="item.error" show-icon type="error" />
           <Button
+            v-if="canRegenerate"
             class="mt-2"
             :disabled="streaming"
             size="small"
@@ -209,7 +212,7 @@ function submitEdit() {
           保存为文档
         </Button>
         <Button
-          v-if="item.role === 'assistant'"
+          v-if="item.role === 'assistant' && canRegenerate"
           :disabled="streaming"
           size="small"
           type="link"

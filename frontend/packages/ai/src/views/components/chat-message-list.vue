@@ -46,6 +46,12 @@ const lastUserId = computed(
   () => [...props.messages].reverse().find((item) => item.role === 'user')?.id,
 );
 
+/** 服务端只支持回滚最后一轮，因此仅最后一条助手消息可以重新生成 */
+const lastAssistantId = computed(
+  () =>
+    [...props.messages].reverse().find((item) => item.role === 'assistant')?.id,
+);
+
 const questions = computed(() => [
   ...new Set(
     (props.openQuestions ?? [])
@@ -195,6 +201,7 @@ defineExpose({ scrollToBottom });
           v-for="item of messages"
           :key="item.id"
           :attachment-url="attachmentUrl"
+          :can-regenerate="item.id === lastAssistantId"
           :can-save-document="canSaveDocument"
           :editable="item.role === 'user' && item.id === lastUserId"
           :item="item"

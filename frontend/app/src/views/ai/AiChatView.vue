@@ -335,7 +335,8 @@ async function handleFileChange(event: Event) {
 
 async function handleNewSession() {
   historyOpen.value = false;
-  await chat.clear();
+  // 只丢弃当前会话引用，保留服务端历史（删除会话走历史列表里的删除入口）
+  chat.newSession();
   draft.value = '';
   attachments.clear();
   await sessions.refresh();
