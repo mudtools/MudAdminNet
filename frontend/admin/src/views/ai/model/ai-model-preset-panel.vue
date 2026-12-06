@@ -207,7 +207,7 @@ function close() {
         v-if="open"
         class="bg-card fixed top-0 bottom-0 z-[2020] flex flex-col overflow-hidden border-l shadow-2xl"
         style="
-          right: 680px;
+          right: 682px;
           z-index: 2020;
           width: 400px;
           max-width: calc(100vw - 680px);

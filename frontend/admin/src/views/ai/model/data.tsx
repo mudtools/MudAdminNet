@@ -1,3 +1,4 @@
+import type { AiModelType } from '@/api/ai/model/model';
 import type { VxeGridProps } from 'vxe-table';
 
 import { $t } from '@/locales';
@@ -6,6 +7,13 @@ import { Tag } from 'antdv-next';
 
 import { AI_MODEL_TYPE_OPTIONS } from './model';
 import { findProviderPreset } from './provider-presets';
+
+const AI_MODEL_TYPE_META: Record<AiModelType, { color: string; icon: string }> =
+  {
+    Chat: { color: 'blue', icon: 'lucide:bot-message-square' },
+    Embedding: { color: 'purple', icon: 'lucide:brain' },
+    Rerank: { color: 'orange', icon: 'lucide:chart-column' },
+  };
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
@@ -61,14 +69,23 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: 'pages.ai.model.columnType',
     field: 'modelType',
-    width: 130,
+    width: 150,
     slots: {
-      default: ({ row }) =>
-        $t(
-          AI_MODEL_TYPE_OPTIONS.find(
-            (item) => item.value === (row.modelType ?? 'Chat'),
-          )?.label ?? 'pages.ai.model.typeChat',
-        ),
+      default: ({ row }) => {
+        const type = (row.modelType ?? 'Chat') as AiModelType;
+        const meta = AI_MODEL_TYPE_META[type] ?? AI_MODEL_TYPE_META.Chat;
+        return (
+          <Tag class="inline-flex items-center gap-1" color={meta.color}>
+            <IconifyIcon class="size-3.5 shrink-0" icon={meta.icon} />
+            <span>
+              {$t(
+                AI_MODEL_TYPE_OPTIONS.find((item) => item.value === type)
+                  ?.label ?? 'pages.ai.model.typeChat',
+              )}
+            </span>
+          </Tag>
+        );
+      },
     },
   },
   {
