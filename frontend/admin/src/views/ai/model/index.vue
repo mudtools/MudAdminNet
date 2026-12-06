@@ -3,7 +3,16 @@ import type { AiModel, AiModelType } from '@/api/ai/model/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, ref, useTemplateRef } from 'vue';
+import {
+  computed,
+  h,
+  nextTick,
+  onMounted,
+  reactive,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -22,16 +31,20 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import {
+  AppstoreOutlined,
   BarChartOutlined,
+  BarsOutlined,
   DeleteOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
 import { YesNo } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
-import { Popconfirm, Space, Spin } from 'antdv-next';
+import { Button, Popconfirm, Segmented, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import AiModelCard from './ai-model-card.vue';
 import aiModelDrawer from './ai-model-drawer.vue';
+import AiModelEmpty from './ai-model-empty.vue';
 import AiModelSearchForm from './ai-model-search.vue';
 import { columns } from './data';
 import { showTestResult } from './test-result';
@@ -43,12 +56,28 @@ const { t } = useI18n() as unknown as {
 const router = useRouter();
 const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
 const tableLoading = ref(false);
+/** 卡片视图（面板）：与表格视图共用同一份查询条件与选中态 */
+const viewMode = ref<'card' | 'table'>('card');
+const cardRows = ref<AiModel[]>([]);
+const cardLoading = ref(false);
+const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
+/** 最近一次提交的筛选条件，卡片模式翻页时复用 */
+const currentValues = ref<Record<string, any>>({});
 /** 总记录数（区分"从未配置"与"筛选无结果"，只有前者才展示接入引导） */
 const totalCount = ref(0);
 /** 本次查询是否带筛选条件 */
 const filtersActive = ref(false);
 /** 是否存在启用的对话模型：没有 Chat 时 AI 助手不可用，需在看板上提示 */
 const hasEnabledChatModel = ref(true);
+
+const { hasAccessByCodes } = useAccess();
+const canEditModel = hasAccessByCodes(['ai:model:edit']);
+const canRemoveModel = hasAccessByCodes(['ai:model:remove']);
+
+/** 卡片与表格共用选中态：切换视图不清空已勾选模型 */
+const selectedMap = ref<Map<string, AiModel>>(new Map());
+const selectedRows = computed(() => [...selectedMap.value.values()]);
+const hasSelection = computed(() => selectedMap.value.size > 0);
 
 const gridOptions = withDefaultVxeGridOptions<AiModel>({
   checkboxConfig: { highlight: true, reserve: true },
@@ -77,20 +106,18 @@ const gridOptions = withDefaultVxeGridOptions<AiModel>({
               status: '0',
             }).catch(() => null),
           ]);
-          totalCount.value = resp?.total ?? 0;
           // 附加查询失败时不要误报"缺少对话模型"
           if (chatPage) {
             hasEnabledChatModel.value = (chatPage.total ?? 0) > 0;
           }
-          filtersActive.value = !!(
-            values.keyword ||
-            values.status ||
-            values.modelType
-          );
+          applyQueryMeta(values, resp?.total ?? 0);
           return resp;
         } finally {
           tableLoading.value = false;
         }
+      },
+      querySuccess: () => {
+        nextTick(syncCheckboxFromSelection);
       },
     },
   },
@@ -105,17 +132,42 @@ const tableRef = useTemplateRef<VxeGridInstance<AiModel>>('tableRef');
 const { query, reload } = useTableQuery(
   searchFormRef,
   tableRef,
-  syncCheckedRows,
+  () => void nextTick(syncCheckboxFromSelection),
 );
-const checkedRows = ref<AiModel[]>([]);
 
 const gridEvents: VxeGridListeners = {
-  checkboxAll: syncCheckedRows,
-  checkboxChange: syncCheckedRows,
+  checkboxAll: (params: { records?: AiModel[] }) => {
+    const pageRows = (tableRef.value?.getData() ?? []) as AiModel[];
+    const checked = new Set(
+      (params.records ?? []).map((row) => String(row.id)),
+    );
+    for (const row of pageRows) {
+      setSelected(row, checked.has(String(row.id)));
+    }
+  },
+  checkboxChange: (params: { checked?: boolean; row?: AiModel }) => {
+    if (params.row) {
+      setSelected(params.row, Boolean(params.checked));
+    }
+  },
 };
 
 const [AiModelDrawer, drawerApi] = useVbenDrawer({
   connectedComponent: aiModelDrawer,
+});
+
+/**
+ * 视图切换：表格由 VxeGrid 重建后 autoLoad（querySuccess 回填勾选态），
+ * 卡片视图需要主动按当前筛选条件拉取分页数据。
+ */
+watch(viewMode, async (mode) => {
+  if (mode === 'card') {
+    await loadCards();
+  }
+});
+
+onMounted(() => {
+  void loadCards();
 });
 
 /** 用量看板是独立页面（权限码 ai:usage:list），模型页只做跳转 */
@@ -141,7 +193,7 @@ function handleEdit(record: AiModel) {
 
 async function handleSetDefault(row: AiModel) {
   await aiModelSetDefault(row.id);
-  await query();
+  await refresh();
 }
 
 async function handleTest(row: AiModel) {
@@ -156,11 +208,15 @@ async function handleTest(row: AiModel) {
 async function handleDelete(row: AiModel) {
   await aiModelRemove([row.id]);
   tableRef.value?.setCheckboxRow(row, false);
-  await query();
+  setSelected(row, false);
+  await refresh();
 }
 
 function handleMultiDelete() {
-  const rows = getCheckedRows();
+  const rows = selectedRows.value;
+  if (rows.length === 0) {
+    return;
+  }
   if (rows.some((row) => row.isDefault === YesNo.Yes)) {
     window.message.warning(t('pages.ai.model.multiDeleteDefaultBlocked'));
     return;
@@ -172,14 +228,11 @@ function handleMultiDelete() {
     content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
       await aiModelRemove(ids);
-      tableRef.value?.clearCheckboxRow();
-      tableRef.value?.clearCheckboxReserve();
-      await query();
+      clearSelection();
+      await refresh();
     },
   });
 }
-
-const { hasAccessByCodes } = useAccess();
 
 async function handleChangeStatus(
   checked: SwitchProps['checked'],
@@ -197,7 +250,7 @@ async function handleChangeStatus(
       });
     });
     if (!proceed) {
-      await query();
+      await refresh();
       return;
     }
   }
@@ -207,27 +260,138 @@ async function handleChangeStatus(
   });
 }
 
-function handleSearchSubmit(data: Record<string, any>) {
-  reload(data);
+async function handleSearchSubmit(data: Record<string, any>) {
+  currentValues.value = data;
+  clearSelection();
+  if (viewMode.value === 'table') {
+    await reload(data);
+    return;
+  }
+  cardPage.pageNum = 1;
+  await loadCards();
 }
 
-function handleSearchReset() {
-  reload();
+async function handleSearchReset() {
+  currentValues.value = {};
+  clearSelection();
+  if (viewMode.value === 'table') {
+    await reload();
+    return;
+  }
+  cardPage.pageNum = 1;
+  await loadCards();
 }
 
-function getCheckedRows() {
+/** 记录总数与筛选态：两套视图共用，空态引导据此决定是否展示 */
+function applyQueryMeta(values: Record<string, any>, total: number) {
+  totalCount.value = total;
+  filtersActive.value = !!(values.keyword || values.status || values.modelType);
+}
+
+function buildCardQuery(
+  values: Record<string, any>,
+  pageNum: number,
+  pageSize: number,
+) {
+  const keyword = String(values.keyword ?? '').trim();
+  return {
+    keyword: keyword || undefined,
+    modelType: (values.modelType || undefined) as AiModelType | undefined,
+    pageNum,
+    pageSize,
+    status: (values.status || undefined) as string | undefined,
+  };
+}
+
+async function loadCards() {
+  cardLoading.value = true;
+  try {
+    const [resp] = await Promise.all([
+      aiModelList(
+        buildCardQuery(
+          currentValues.value,
+          cardPage.pageNum,
+          cardPage.pageSize,
+        ),
+      ),
+      // 与表格视图一致：附带一次轻量查询判断是否缺少启用的对话模型
+      aiModelList({ pageNum: 1, pageSize: 1, modelType: 'Chat', status: '0' })
+        .then((page) => {
+          hasEnabledChatModel.value = (page.total ?? 0) > 0;
+        })
+        .catch(() => {
+          // 附加查询失败时不要误报"缺少对话模型"
+        }),
+    ]);
+    cardRows.value = resp?.rows ?? [];
+    cardPage.total = Number(resp?.total ?? 0);
+    applyQueryMeta(currentValues.value, cardPage.total);
+    // 删除末页最后一条时回退一页，避免停在空页
+    if (cardRows.value.length === 0 && cardPage.pageNum > 1) {
+      cardPage.pageNum -= 1;
+      await loadCards();
+    }
+  } catch {
+    window.message.error(t('pages.ai.model.listLoadFailed'));
+  } finally {
+    cardLoading.value = false;
+  }
+}
+
+async function refresh() {
+  if (viewMode.value === 'table') {
+    await query();
+    return;
+  }
+  await loadCards();
+}
+
+function setSelected(record: AiModel, checked: boolean) {
+  const key = String(record.id);
+  const next = new Map(selectedMap.value);
+  if (checked) {
+    next.set(key, record);
+  } else {
+    next.delete(key);
+  }
+  selectedMap.value = next;
+}
+
+function isSelected(record: AiModel) {
+  return selectedMap.value.has(String(record.id));
+}
+
+function clearSelection() {
+  selectedMap.value = new Map();
+  tableRef.value?.clearCheckboxRow();
+  tableRef.value?.clearCheckboxReserve();
+}
+
+/** 切回表格/翻页后，按共享选中态回填勾选框（含跨页保留行） */
+function syncCheckboxFromSelection() {
   const table = tableRef.value;
   if (!table) {
-    return [];
+    return;
   }
-  return [
-    ...table.getCheckboxRecords(),
-    ...table.getCheckboxReserveRecords(),
-  ] as AiModel[];
+  for (const row of (table.getData() ?? []) as AiModel[]) {
+    table.setCheckboxRow(row, isSelected(row));
+  }
 }
 
-function syncCheckedRows() {
-  checkedRows.value = getCheckedRows();
+function previousPage() {
+  if (cardPage.pageNum <= 1) {
+    return;
+  }
+  cardPage.pageNum -= 1;
+  void loadCards();
+}
+
+function nextPage() {
+  if (cardPage.pageNum * cardPage.pageSize >= cardPage.total) {
+    return;
+  }
+  cardPage.pageNum += 1;
+  void loadCards();
 }
 </script>
 
@@ -246,33 +410,57 @@ function syncCheckedRows() {
           @submit="handleSearchSubmit"
         >
           <template #toolbar>
-            <Space>
-              <a-button
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <Segmented
+                v-model:value="viewMode"
+                class="shrink-0"
+                :options="[
+                  {
+                    label: $t('pages.ai.model.viewCard'),
+                    value: 'card',
+                    icon: h(AppstoreOutlined),
+                  },
+                  {
+                    label: $t('pages.ai.model.viewList'),
+                    value: 'table',
+                    icon: h(BarsOutlined),
+                  },
+                ]"
+              />
+              <span class="bg-border mx-1 h-5 w-px shrink-0" />
+              <Button
                 v-access:code="['ai:model:add']"
                 :icon="h(PlusOutlined)"
                 type="primary"
                 @click="handleAdd"
               >
                 {{ $t('pages.common.add') }}
-              </a-button>
-              <a-button
+              </Button>
+              <Button
                 v-access:code="['ai:usage:list']"
                 :icon="h(BarChartOutlined)"
                 @click="handleOpenUsage"
               >
                 {{ $t('pages.ai.model.usageAnalysis') }}
-              </a-button>
-              <a-button
+              </Button>
+              <Button
                 v-access:code="['ai:model:remove']"
                 :icon="h(DeleteOutlined)"
                 danger
-                :disabled="checkedRows.length === 0"
+                :disabled="!hasSelection"
                 type="primary"
                 @click="handleMultiDelete"
               >
                 {{ $t('pages.common.delete') }}
-              </a-button>
-            </Space>
+              </Button>
+              <span class="text-muted-foreground shrink-0 text-xs">
+                {{
+                  $t('pages.ai.model.selectedCount', {
+                    count: selectedRows.length,
+                  })
+                }}
+              </span>
+            </div>
           </template>
         </AiModelSearchForm>
         <div
@@ -289,8 +477,9 @@ function syncCheckedRows() {
             {{ $t('pages.ai.model.addChatModel') }}
           </a-button>
         </div>
-        <div class="bg-card flex-1 overflow-hidden rounded-lg">
+        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid
+            v-if="viewMode === 'table'"
             ref="tableRef"
             v-bind="gridOptions"
             v-on="gridEvents"
@@ -302,50 +491,11 @@ function syncCheckedRows() {
               </div>
             </template>
             <template #empty>
-              <div
-                v-if="totalCount === 0 && !filtersActive"
-                class="flex flex-col items-center gap-2 py-10"
-              >
-                <div class="text-[15px] font-medium">
-                  {{ $t('pages.ai.model.emptyTitle') }}
-                </div>
-                <div
-                  class="text-muted-foreground max-w-[520px] text-center text-sm leading-6"
-                >
-                  {{ $t('pages.ai.model.emptyDescription') }}
-                </div>
-                <div
-                  class="mt-2 flex flex-wrap items-center justify-center gap-2"
-                >
-                  <a-button
-                    v-access:code="['ai:model:add']"
-                    type="primary"
-                    @click="handleAddWithPreset('deepseek', 'Chat')"
-                  >
-                    {{ $t('pages.ai.model.connectChatModel') }}
-                  </a-button>
-                  <a-button
-                    v-access:code="['ai:model:add']"
-                    @click="handleAddWithPreset('qwen', 'Embedding')"
-                  >
-                    {{ $t('pages.ai.model.connectEmbeddingModel') }}
-                  </a-button>
-                  <a-button
-                    v-access:code="['ai:model:add']"
-                    @click="handleAddWithPreset('siliconflow', 'Rerank')"
-                  >
-                    {{ $t('pages.ai.model.connectRerankModel') }}
-                  </a-button>
-                </div>
-                <div
-                  class="text-muted-foreground max-w-[560px] text-center text-xs"
-                >
-                  {{ $t('pages.ai.model.emptyKnowledgeHint') }}
-                </div>
-              </div>
-              <div v-else class="text-muted-foreground py-10 text-sm">
-                {{ $t('pages.ai.model.noMatch') }}
-              </div>
+              <AiModelEmpty
+                :filters-active="filtersActive"
+                :total-count="totalCount"
+                @preset="handleAddWithPreset"
+              />
             </template>
             <template #status="{ row }">
               <ApiSwitch
@@ -401,9 +551,69 @@ function syncCheckedRows() {
               <Spin :spinning="true" size="large" />
             </template>
           </VxeGrid>
+
+          <div v-else class="flex h-full flex-col gap-3 overflow-auto p-3">
+            <div class="min-h-0 flex-1">
+              <Spin :spinning="cardLoading">
+                <AiModelEmpty
+                  v-if="!cardLoading && cardRows.length === 0"
+                  :filters-active="filtersActive"
+                  :total-count="totalCount"
+                  @preset="handleAddWithPreset"
+                />
+                <div
+                  v-else-if="cardRows.length > 0"
+                  class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                >
+                  <AiModelCard
+                    v-for="record in cardRows"
+                    :key="record.id"
+                    :can-edit="canEditModel"
+                    :can-remove="canRemoveModel"
+                    :checked="isSelected(record)"
+                    :record="record"
+                    :status-api="
+                      (checked) => handleChangeStatus(checked, record)
+                    "
+                    :status-disabled="
+                      !canEditModel || record.isDefault === YesNo.Yes
+                    "
+                    @edit="handleEdit"
+                    @reload="() => refresh()"
+                    @remove="handleDelete"
+                    @select="(checked) => setSelected(record, checked)"
+                    @set-default="handleSetDefault"
+                    @test="handleTest"
+                  />
+                </div>
+              </Spin>
+            </div>
+
+            <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
+              <Space>
+                <Button :disabled="cardPage.pageNum <= 1" @click="previousPage">
+                  {{ $t('pages.ai.model.previousPage') }}
+                </Button>
+                <span class="text-sm">
+                  {{ cardPage.pageNum }} /
+                  {{
+                    Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize))
+                  }}
+                </span>
+                <Button
+                  :disabled="
+                    cardPage.pageNum * cardPage.pageSize >= cardPage.total
+                  "
+                  @click="nextPage"
+                >
+                  {{ $t('pages.ai.model.nextPage') }}
+                </Button>
+              </Space>
+            </div>
+          </div>
         </div>
       </div>
     </Spin>
-    <AiModelDrawer @reload="() => query()" />
+    <AiModelDrawer @reload="() => refresh()" />
   </Page>
 </template>
