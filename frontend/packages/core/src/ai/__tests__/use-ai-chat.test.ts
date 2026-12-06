@@ -2,6 +2,7 @@ import type { AiApi } from '../client';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SseStreamError } from '../../sse/index.js';
 import { useAiChat } from '../chat';
 
 const mocks = vi.hoisted(() => ({
@@ -9,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   rollback: vi.fn(),
   remove: vi.fn(),
   savePreference: vi.fn(),
+  confirmAction: vi.fn(),
+  cancelAction: vi.fn(),
   logout: vi.fn(),
 }));
 
@@ -26,6 +29,8 @@ const api = {
   deleteSession: (...args: unknown[]) => mocks.remove(...args),
   rollbackTurn: (...args: unknown[]) => mocks.rollback(...args),
   savePreference: (...args: unknown[]) => mocks.savePreference(...args),
+  confirmToolAction: (...args: unknown[]) => mocks.confirmAction(...args),
+  cancelToolAction: (...args: unknown[]) => mocks.cancelAction(...args),
 } as unknown as AiApi;
 
 const deps = {
@@ -94,6 +99,10 @@ describe('useAiChat', () => {
     mocks.stream.mockReset();
     mocks.rollback.mockReset();
     mocks.remove.mockReset();
+    mocks.savePreference.mockReset();
+    mocks.confirmAction.mockReset();
+    mocks.cancelAction.mockReset();
+    mocks.logout.mockReset();
   });
 
   it('发送时每轮只提交一条 user 消息并累积增量', async () => {
@@ -230,6 +239,24 @@ describe('useAiChat', () => {
     expect(ok).toBe(true);
     expect(chat.error.value).toBe('');
     expect(chat.messages.value.at(-1)?.content).toBe('半句话');
+  });
+
+  it('零产出停止应保留可重新生成的停止态气泡', async () => {
+    mocks.stream.mockImplementation(async () => {
+      throw new DOMException('aborted', 'AbortError');
+    });
+
+    const chat = useAiChat(deps);
+    const ok = await chat.send('问题');
+
+    expect(ok).toBe(true);
+    expect(chat.error.value).toBe('');
+    expect(
+      chat.messages.value.map((item) => [item.role, item.stopped]),
+    ).toEqual([
+      ['user', undefined],
+      ['assistant', true],
+    ]);
   });
 
   it('阶段帧应同时写入处理时间线', async () => {
@@ -400,5 +427,117 @@ describe('useAiChat', () => {
     const body = lastStreamOptions().body;
     expect(body.agentId).toBe('agent-1');
     expect(body.knowledgeBaseId).toBeNull();
+  });
+
+  it('新会话只丢弃本地上下文，不删除服务端历史', async () => {
+    mockServerStream();
+    const chat = useAiChat(deps);
+    await chat.send('第一问');
+    expect(chat.sessionId.value).toBe('main-session');
+
+    chat.newSession();
+
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(chat.sessionId.value).toBe('');
+    expect(chat.messages.value).toHaveLength(0);
+  });
+
+  it('清空对话应删除服务端会话（不可恢复操作）', async () => {
+    mockServerStream();
+    mocks.remove.mockResolvedValue(true);
+    const chat = useAiChat(deps);
+    await chat.send('第一问');
+
+    await chat.clear();
+
+    expect(mocks.remove).toHaveBeenCalledWith('main-session');
+    expect(chat.sessionId.value).toBe('');
+    expect(chat.messages.value).toHaveLength(0);
+  });
+
+  it('切换模型应保留旧会话并记住用户偏好', async () => {
+    mockServerStream();
+    const chat = useAiChat(deps);
+    await chat.send('第一问');
+
+    await chat.switchModel('model-b');
+
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.savePreference).toHaveBeenCalledWith('model-b');
+    expect(chat.modelKey.value).toBe('model-b');
+    expect(chat.sessionId.value).toBe('');
+    expect(chat.messages.value).toHaveLength(0);
+  });
+
+  it('文档提案确认后清空卡片并返回文档 ID', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        pendingAction: {
+          format: 'docx',
+          id: 'act-1',
+          summary: '将生成 Word 草稿',
+          title: '季度报告',
+        },
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '已准备好提案',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+    mocks.confirmAction.mockResolvedValue(88);
+
+    const chat = useAiChat(deps);
+    await chat.send('生成季度报告');
+    expect(chat.pendingAction.value?.id).toBe('act-1');
+
+    await expect(chat.confirmPendingAction()).resolves.toBe(88);
+
+    expect(mocks.confirmAction).toHaveBeenCalledWith('act-1');
+    expect(chat.pendingAction.value).toBeNull();
+  });
+
+  it('文档提案取消后清空卡片并回报结果', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        pendingAction: {
+          format: 'xlsx',
+          id: 'act-2',
+          summary: '将生成 Excel 草稿',
+          title: '销售明细',
+        },
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '已准备好提案',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+    mocks.cancelAction.mockResolvedValue(true);
+
+    const chat = useAiChat(deps);
+    await chat.send('生成销售明细');
+    await expect(chat.cancelPendingAction()).resolves.toBe(true);
+
+    expect(mocks.cancelAction).toHaveBeenCalledWith('act-2');
+    expect(chat.pendingAction.value).toBeNull();
+  });
+
+  it('登录失效应交回全局处理且不显示本地错误', async () => {
+    mocks.stream.mockRejectedValue(new SseStreamError('未登录', 401));
+
+    const chat = useAiChat(deps);
+    await chat.send('你好');
+
+    expect(mocks.logout).toHaveBeenCalledTimes(1);
+    expect(chat.error.value).toBe('');
   });
 });

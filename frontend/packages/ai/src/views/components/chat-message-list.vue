@@ -46,6 +46,12 @@ const lastUserId = computed(
   () => [...props.messages].reverse().find((item) => item.role === 'user')?.id,
 );
 
+/** 服务端只支持回滚最后一轮，因此仅最后一条助手消息可以重新生成 */
+const lastAssistantId = computed(
+  () =>
+    [...props.messages].reverse().find((item) => item.role === 'assistant')?.id,
+);
+
 const questions = computed(() => [
   ...new Set(
     (props.openQuestions ?? [])
@@ -128,7 +134,7 @@ defineExpose({ scrollToBottom });
   <div class="relative min-h-0 flex-1">
     <div
       ref="scrollRef"
-      aria-live="polite"
+      :aria-live="streaming ? 'off' : 'polite'"
       aria-relevant="additions text"
       class="bg-card h-full min-h-0 overflow-y-auto rounded-lg p-4"
       role="log"
@@ -173,7 +179,7 @@ defineExpose({ scrollToBottom });
             </Button>
           </div>
           <div
-            v-if="tools.length"
+            v-if="tools.length && canManageModels"
             class="mt-4 flex flex-wrap justify-center gap-1"
           >
             <Tag v-for="tool of tools" :key="tool">{{ tool }}</Tag>
@@ -195,6 +201,7 @@ defineExpose({ scrollToBottom });
           v-for="item of messages"
           :key="item.id"
           :attachment-url="attachmentUrl"
+          :can-regenerate="item.id === lastAssistantId"
           :can-save-document="canSaveDocument"
           :editable="item.role === 'user' && item.id === lastUserId"
           :item="item"

@@ -37,7 +37,17 @@ function mountList(
               h('button', { onClick: () => emit('click') }, slots.default?.());
           },
         },
-        ChatMessageItem: true,
+        ChatMessageItem: {
+          props: ['canRegenerate', 'item'],
+          setup(props: any) {
+            return () =>
+              h(
+                'div',
+                { class: 'msg-stub' },
+                `${props.item.id}:${props.canRegenerate ? 'can' : 'no'}`,
+              );
+          },
+        },
         Empty: {
           template: '<div><slot name="image" /><slot /></div>',
         },
@@ -76,6 +86,24 @@ describe('ChatMessageList 智能体交互快照', () => {
 
     await wrapper.setProps({ streaming: true });
     expect(wrapper.findAll('button')).toHaveLength(0);
+  });
+
+  it('仅最后一条助手消息允许重新生成', () => {
+    const wrapper = mountList({
+      messages: [
+        { id: 'u1', role: 'user', content: '第一问' },
+        { id: 'a1', role: 'assistant', content: '第一答' },
+        { id: 'u2', role: 'user', content: '第二问' },
+        { id: 'a2', role: 'assistant', content: '第二答' },
+      ],
+    });
+
+    expect(wrapper.findAll('.msg-stub').map((node) => node.text())).toEqual([
+      'u1:no',
+      'a1:no',
+      'u2:no',
+      'a2:can',
+    ]);
   });
 
   it('仅应用 HTTP 或同源相对背景地址', () => {

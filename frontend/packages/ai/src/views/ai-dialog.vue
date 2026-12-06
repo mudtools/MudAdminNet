@@ -123,6 +123,7 @@ const {
   send,
   stop,
   clear,
+  newSession,
   setModel,
   setAgent,
   setQuestionRecommend,
@@ -133,6 +134,7 @@ const {
   editResend,
   openSession,
   clearNotice,
+  clearError,
 } = useAiChat({
   api: props.platform.api,
   streamUrl: props.platform.streamUrl,
@@ -144,12 +146,21 @@ const {
 const {
   sessions,
   loading: sessionsLoading,
+  error: sessionsError,
   hasMore: sessionsHasMore,
   refresh: refreshSessions,
   loadMore: loadMoreSessions,
   remove: removeSession,
   loadTurns,
 } = useAiSessions(props.platform.api);
+
+/** 历史会话打开序号：快速连点时只认最后一次，避免旧响应覆盖新会话 */
+let sessionLoadSeq = 0;
+
+/** 切换会话/新会话/切换智能体时作废在途的历史加载 */
+function invalidateSessionLoad() {
+  sessionLoadSeq += 1;
+}
 
 /** 库内问答：锁定单个知识库作用域，不允许在面板内切换智能体 */
 const isScoped = computed(
@@ -258,9 +269,15 @@ const currentModelSupportsVision = computed(
     )?.supportsVision === true,
 );
 
-/** 图片附件缩略图：仅本次会话上传过的图片有本地 url，历史图片回退为文件标签 */
+/** 已发送附件的预览地址缓存：输入区清空后，消息气泡仍能显示本次上传的图片缩略图 */
+const uploadedUrls = ref<Record<string, string>>({});
+
+/** 图片附件缩略图：本次页面内上传过的图片有本地 url，历史图片回退为文件标签 */
 function attachmentUrl(ossId: string) {
-  return pendingAttachments.value.find((item) => item.ossId === ossId)?.url;
+  return (
+    uploadedUrls.value[ossId] ??
+    pendingAttachments.value.find((item) => item.ossId === ossId)?.url
+  );
 }
 
 function goModelConfig() {
@@ -321,11 +338,19 @@ async function loadConfig() {
 
 /** 打开历史会话：按服务端轮次重建消息，并沿用会话绑定的模型 */
 async function handleSelectSession(session: AiSessionSummaryItem) {
-  if (streaming.value || session.sessionId === sessionId.value) {
+  if (streaming.value) {
+    message.warning('生成中，请先停止当前回答再切换会话');
     return;
   }
+  if (session.sessionId === sessionId.value) {
+    return;
+  }
+  const seq = ++sessionLoadSeq;
   try {
     const bubbles = await loadTurns(session.sessionId);
+    if (seq !== sessionLoadSeq) {
+      return;
+    }
     openSession(
       session.sessionId,
       session.modelKey,
@@ -337,6 +362,9 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
     await messageListRef.value?.scrollToBottom();
     void loadContextUsage();
   } catch (caught) {
+    if (seq !== sessionLoadSeq) {
+      return;
+    }
     error.value = caught instanceof Error ? caught.message : '历史会话加载失败';
   }
 }
@@ -345,8 +373,10 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
 async function handleRemoveSession(targetSessionId: string) {
   // 当前会话正在生成时禁止删除：服务端删除后本轮落库会与唯一索引冲突
   if (streaming.value && sessionId.value === targetSessionId) {
+    message.warning('生成中，暂不能删除当前会话');
     return;
   }
+  invalidateSessionLoad();
   const removed = await removeSession(targetSessionId);
   if (!removed) {
     return;
@@ -358,8 +388,10 @@ async function handleRemoveSession(targetSessionId: string) {
   }
 }
 
+/** 新会话：只丢弃当前会话引用，不删除服务端历史（删除走「清空对话」并需确认） */
 async function handleNewSession() {
-  await clear();
+  invalidateSessionLoad();
+  newSession();
   if (props.showSessionSidebar) {
     await refreshSessions();
   }
@@ -371,6 +403,7 @@ async function handleAgentPicked(payload: {
   question?: null | string;
 }) {
   picking.value = false;
+  invalidateSessionLoad();
   await switchAgent(payload.agentId);
   if (payload.question?.trim()) {
     await handleQuickSend(payload.question);
@@ -403,6 +436,7 @@ async function handleAgentChange(value: null | number | string) {
     })
   ) {
     picking.value = false;
+    invalidateSessionLoad();
     await switchAgent(next);
   }
 }
@@ -420,6 +454,7 @@ async function handleModelChange(value: string) {
       cancelText: '取消',
     })
   ) {
+    invalidateSessionLoad();
     await switchModel(value);
     refreshSessionsIfVisible();
   }
@@ -460,6 +495,12 @@ async function deliver(text: string, attachments: AiChatAttachment[]) {
     // 限流 / AI 未启用：首字都没产出，把输入与附件还原，避免用户重选重传
     draft.value = text;
     return;
+  }
+  // 先缓存缩略图地址再清空输入区附件，保证气泡里的图片不会降级成文件标签
+  for (const item of pendingAttachments.value) {
+    if (item.ossId && item.url) {
+      uploadedUrls.value[item.ossId] = item.url;
+    }
   }
   clearAttachments();
   refreshSessionsIfVisible();
@@ -537,7 +578,22 @@ async function handleRevokeConsent() {
   }
 }
 
+/** 清空对话 = 删除服务端会话且不可恢复，必须先二次确认，避免误删历史 */
 async function handleClear() {
+  if (
+    !(await confirmSwitch({
+      title: '清空对话',
+      content: props.showSessionSidebar
+        ? '清空会同时删除该会话的历史记录，且不可恢复。如果只想开始新对话，请使用「新会话」。是否继续？'
+        : '清空会同时删除该会话的历史记录，且不可恢复，是否继续？',
+      okText: '清空',
+      cancelText: '取消',
+      danger: true,
+    }))
+  ) {
+    return;
+  }
+  invalidateSessionLoad();
   await clear();
   if (props.showSessionSidebar) {
     await refreshSessions();
@@ -734,6 +790,7 @@ onBeforeUnmount(stop);
         <SessionSidebar
           v-if="showSessionSidebar"
           :active-session-id="sessionId"
+          :error="sessionsError"
           :has-more="sessionsHasMore"
           :loading="sessionsLoading"
           :sessions="visibleSessions"
@@ -741,10 +798,19 @@ onBeforeUnmount(stop);
           @load-more="loadMoreSessions"
           @new="handleNewSession"
           @remove="handleRemoveSession"
+          @retry="refreshSessions"
           @select="handleSelectSession"
         />
 
         <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <Alert
+            v-if="error"
+            closable
+            show-icon
+            type="error"
+            :message="error"
+            @close="clearError"
+          />
           <Alert
             v-if="notice"
             closable

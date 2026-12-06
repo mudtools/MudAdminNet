@@ -49,6 +49,8 @@ export interface AiChatBubble {
   retrievalPhase?: string;
   /** 思考过程（仅推理模型；流式增量累积，正式回答不包含它） */
   reasoning?: string;
+  /** 用户在本轮产出任何内容前主动停止（保留占位以便重新生成） */
+  stopped?: boolean;
 }
 
 let fallbackId = 0;
@@ -68,8 +70,10 @@ function isAbort(error: unknown) {
  * - 历史唯一真相在服务端会话库：每轮只提交一条 user 消息，
  *   `regenerate()` 先回滚服务端最后一轮再重发，避免历史出现重复轮次；
  * - `stop()` 中止底层请求并保留已生成内容；
- * - `clear()` 删除服务端会话（逻辑删会话 + 物理删轮次）；
- * - `switchModel()` 切换模型即清空本地上下文并删除旧会话（跨模型复用历史会上下文超限/工具调用失败）；
+ * - `newSession()` 只丢弃本地上下文与当前会话引用，保留服务端历史（侧栏仍可回看）；
+ * - `clear()` 删除服务端会话（逻辑删会话 + 物理删轮次），调用方必须先二次确认；
+ * - `switchModel()` 切换模型即开始新会话（保留旧会话，便于按原模型回看），
+ *   避免跨模型复用历史造成上下文超限/工具调用失败；
  * - 登录失效交回全局 401 处理（不单独提示）。
  */
 export function useAiChat(deps: AiChatDeps) {
@@ -174,6 +178,8 @@ export function useAiChat(deps: AiChatDeps) {
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
     controller = new AbortController();
+    /** 本轮是否由用户主动停止（零产出时据此保留可重试占位） */
+    let aborted = false;
 
     try {
       await postSseStream({
@@ -241,7 +247,6 @@ export function useAiChat(deps: AiChatDeps) {
                 assistant.error = resolveChatError({
                   code: 'retrieval_unavailable',
                 });
-                error.value = assistant.error;
               }
               const text =
                 chunk.phaseText ||
@@ -275,7 +280,6 @@ export function useAiChat(deps: AiChatDeps) {
               message?: string;
             };
             assistant.error = resolveChatError(payload);
-            error.value = assistant.error;
           }
         },
       });
@@ -285,6 +289,7 @@ export function useAiChat(deps: AiChatDeps) {
       }
       if (isAbort(caught)) {
         // 用户主动停止：保留已生成内容，不视为错误
+        aborted = true;
       } else if (
         caught instanceof SseStreamError &&
         caught.code === UNAUTHORIZED_CODE
@@ -296,29 +301,37 @@ export function useAiChat(deps: AiChatDeps) {
           // 全局登出已处理提示与跳转
         }
       } else {
-        const message = resolveTransportError(caught);
-        assistant.error = message;
-        error.value = message;
+        assistant.error = resolveTransportError(caught);
       }
     } finally {
       if (generation === requestGeneration) {
         streaming.value = false;
         controller = null;
         if (!assistant.content && !assistant.reasoning) {
-          // 没有产出（正文与思考都为空白）：清掉占位气泡，避免空白消息残留。
-          messages.value = messages.value.filter(
-            (item) => item.id !== assistant.id,
-          );
-          // 首字未产出就失败（限流 / AI 未启用）：连同本轮用户消息一起回滚，
-          // 由页面把输入放回输入框（否则重发时同一句问题会出现在历史里两次）
-          if (assistant.error && appendUser) {
-            const last = [...messages.value]
-              .reverse()
-              .find((item) => item.role === 'user');
-            if (last) {
-              messages.value = messages.value.filter(
-                (item) => item.id !== last.id,
-              );
+          if (aborted) {
+            // 用户主动停止且尚无任何产出：保留可重新生成的占位，
+            // 避免留下一条既没有回答、也没有重试入口的孤立提问。
+            assistant.stopped = true;
+          } else {
+            // 没有产出（正文与思考都为空白）：清掉占位气泡，避免空白消息残留。
+            messages.value = messages.value.filter(
+              (item) => item.id !== assistant.id,
+            );
+            // 首字未产出就失败（限流 / AI 未启用）：连同本轮用户消息一起回滚，
+            // 由页面把输入放回输入框（否则重发时同一句问题会出现在历史里两次）
+            if (assistant.error && appendUser) {
+              const last = [...messages.value]
+                .reverse()
+                .find((item) => item.role === 'user');
+              if (last) {
+                messages.value = messages.value.filter(
+                  (item) => item.id !== last.id,
+                );
+              }
+            }
+            // 气泡已被移除：失败原因改由页面级横幅承载，避免用户只看到输入被还原
+            if (assistant.error) {
+              error.value = assistant.error;
             }
           }
         }
@@ -423,8 +436,8 @@ export function useAiChat(deps: AiChatDeps) {
     await run(text, false, last.attachments ?? []);
   }
 
-  /** 清空页面上下文并删除服务端会话 */
-  async function clear() {
+  /** 丢弃本地上下文与当前 sessionId；返回被丢弃的会话 ID（可能为空） */
+  function resetLocal(): string {
     const id = sessionId.value;
     requestGeneration += 1;
     controller?.abort();
@@ -440,6 +453,21 @@ export function useAiChat(deps: AiChatDeps) {
     degradedFrom.value = '';
     activeModelKey.value = '';
     pendingAction.value = null;
+    return id;
+  }
+
+  /**
+   * 开始新会话：只丢弃本地上下文与当前会话引用，**不删除**服务端会话。
+   * 历史仍保留在侧栏可回看（与服务端"历史唯一真相"一致），
+   * 避免用户点「新会话」时误删刚打开的历史会话。
+   */
+  function newSession() {
+    resetLocal();
+  }
+
+  /** 清空对话：丢弃本地上下文并删除服务端会话（不可恢复，调用方必须先二次确认） */
+  async function clear() {
+    const id = resetLocal();
     if (id) {
       try {
         await api.deleteSession(id);
@@ -571,12 +599,15 @@ export function useAiChat(deps: AiChatDeps) {
     notice.value = '已切换智能体，下一轮将按该智能体的发布版本重新开始';
   }
 
-  /** 切换模型：先清空本地上下文与服务端快照，再换模型（避免跨模型复用历史），并记住用户偏好 */
+  /**
+   * 切换模型：开始新会话后再换模型（避免跨模型复用历史），并记住用户偏好。
+   * 旧会话按原模型仍可从侧栏回看，因此这里只丢弃会话引用、不删除服务端历史。
+   */
   async function switchModel(key: string) {
     if (!key || key === modelKey.value) {
       return;
     }
-    await clear();
+    newSession();
     modelKey.value = key;
     try {
       // 偏好只是"下次进入时的初始选中项"：保存失败不影响本次使用，也不打断对话
@@ -589,6 +620,11 @@ export function useAiChat(deps: AiChatDeps) {
   /** 关闭一次性提示（阶段帧提示） */
   function clearNotice() {
     notice.value = '';
+  }
+
+  /** 关闭页面级错误横幅 */
+  function clearError() {
+    error.value = '';
   }
 
   /**
@@ -649,6 +685,7 @@ export function useAiChat(deps: AiChatDeps) {
     send,
     stop,
     clear,
+    newSession,
     setModel,
     setAgent,
     setQuestionRecommend,
@@ -659,5 +696,6 @@ export function useAiChat(deps: AiChatDeps) {
     editResend,
     openSession,
     clearNotice,
+    clearError,
   };
 }

@@ -14,6 +14,8 @@ import { useAiViewContext } from '../provider';
 
 defineProps<{
   activeSessionId?: string;
+  /** 历史会话加载失败原因：非空且列表为空时展示错误与重试 */
+  error?: string;
   hasMore?: boolean;
   loading?: boolean;
   sessions: AiSessionSummaryItem[];
@@ -25,6 +27,7 @@ const emit = defineEmits<{
   (event: 'loadMore'): void;
   (event: 'new'): void;
   (event: 'remove', sessionId: string): void;
+  (event: 'retry'): void;
   (event: 'select', session: AiSessionSummaryItem): void;
 }>();
 
@@ -71,8 +74,15 @@ async function confirmRemove(session: AiSessionSummaryItem, event: Event) {
       <div
         class="h-full max-h-[160px] min-h-0 overflow-y-auto px-2 pb-2 md:max-h-none"
       >
+        <div
+          v-if="error && sessions.length === 0"
+          class="flex flex-col items-center gap-2 py-8 text-xs"
+        >
+          <span class="text-red-500">{{ error }}</span>
+          <Button size="small" @click="emit('retry')">重试</Button>
+        </div>
         <Empty
-          v-if="sessions.length === 0"
+          v-else-if="sessions.length === 0"
           class="py-8"
           description="暂无历史会话"
           :image="Empty.PRESENTED_IMAGE_SIMPLE"
@@ -106,7 +116,7 @@ async function confirmRemove(session: AiSessionSummaryItem, event: Event) {
                 </div>
               </div>
               <Button
-                class="opacity-0 group-hover:opacity-100"
+                class="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
                 danger
                 size="small"
                 type="text"
