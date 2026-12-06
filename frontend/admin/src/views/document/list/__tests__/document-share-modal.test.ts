@@ -204,4 +204,33 @@ describe('文档分享创建弹窗', () => {
     expect(wrapper.find('.share-table').exists()).toBe(true);
     expect(mocks.documentShareCreate).not.toHaveBeenCalled();
   });
+
+  it('部分失败时展示成功链接与失败红字', async () => {
+    const second = { ...shareable, id: '3', name: '报销制度.pdf' };
+    mocks.documentList.mockResolvedValue({
+      rows: [shareable, second],
+      total: 2,
+    });
+    mocks.documentShareCreate
+      .mockResolvedValueOnce({ id: '1', shareCode: 'code1' })
+      .mockRejectedValueOnce(new Error('仅已发布文档可以分享'));
+    const wrapper = mount(DocumentShareModal);
+
+    await mocks.modalOptions.onOpenChange(true);
+    await flushPromises();
+
+    const table = wrapper.findComponent({ name: 'ShareTable' });
+    await table.props('rowSelection').onChange(['1', '3'], [shareable, second]);
+    await flushPromises();
+    await mocks.modalOptions.onConfirm();
+    await flushPromises();
+    await mocks.modalOptions.onConfirm();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('/s/code1');
+    const failed = wrapper.find('.text-red-500');
+    expect(failed.exists()).toBe(true);
+    expect(failed.text()).toContain('报销制度.pdf');
+    expect(failed.text()).toContain('仅已发布文档可以分享');
+  });
 });
