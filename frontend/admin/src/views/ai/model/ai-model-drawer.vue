@@ -178,11 +178,10 @@ const formRules = ref<AntdFormRules<FormData>>({
         if (!value) {
           return;
         }
+        // 字符集不设限（可直接用上游模型名，如 teleai/xing4.1-preview:free），
+        // 只拦超长；空白/控制字符由后端 ValidateModelKey 兜底。
         if (String(value).trim().length > 50) {
           throw new Error(t('pages.ai.model.modelKeyTooLong'));
-        }
-        if (!/^[a-z0-9][a-z0-9_-]*$/.test(value)) {
-          throw new Error(t('pages.ai.model.modelKeyInvalid'));
         }
       },
     },

@@ -1,5 +1,7 @@
 import type { AiApi } from '@mud/core/ai';
 
+import type { VNode } from 'vue';
+
 import type { MarkdownTable } from './markdown-tables';
 import type { AiViewConfirmOptions } from './provider';
 
@@ -41,4 +43,6 @@ export interface AiDialogPlatform {
     citation: import('@mud/contracts/ai').AiChatCitation,
   ): void;
   isDark?(): boolean;
+  /** 渲染模型供应商品牌图标；未注入时视图回退通用图标 */
+  renderModelIcon?(provider?: null | string): VNode;
 }

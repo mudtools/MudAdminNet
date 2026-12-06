@@ -283,13 +283,27 @@ public class AiModelTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("DeepSeek")]
-    [InlineData("-bad")]
+    [InlineData("   ")]
     [InlineData("bad key")]
+    [InlineData("bad\tkey")]
     [InlineData("中文")]
     public void 模型标识非法应拒绝(string modelKey)
     {
         Assert.Throws<DomainException>(() => Entity(modelKey));
+    }
+
+    /// <summary>
+    /// 模型标识不再限制字符集（大小写、/ . : 均可），
+    /// 允许直接用上游模型名当标识，只拦空白/控制字符/非 ASCII。
+    /// </summary>
+    [Theory]
+    [InlineData("DeepSeek")]
+    [InlineData("-bad")]
+    [InlineData("teleai/xing4.1-preview:free")]
+    [InlineData("BAAI/bge-m3")]
+    public void 模型标识允许上游模型名写法(string modelKey)
+    {
+        Assert.Equal(modelKey, Entity(modelKey).ModelKey);
     }
 
     [Fact]

@@ -246,6 +246,7 @@ const modelOptions = computed(() =>
       : item.displayName;
     return {
       label: item.supportsVision ? `${name} · 视觉` : name,
+
       value: item.modelKey,
     };
   }),
@@ -727,6 +728,7 @@ onBeforeUnmount(stop);
       :degraded-from="degradedFrom"
       :message-count="messages.length"
       :model-options="modelOptions"
+      :render-model-icon="platform.renderModelIcon"
       :scope-name="isScoped ? scopeName : ''"
       :selected-agent-id="agentId"
       :selected-model-key="selectedModelKey"

@@ -45,9 +45,17 @@ public static partial class ValidationPatterns
     [GeneratedRegex(@"^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
     public static partial Regex DictTypeCode();
 
-    /// <summary>AI 模型标识：小写字母/数字开头，仅小写字母/数字/下划线/短横线</summary>
+    /// <summary>MCP 服务名称：小写字母/数字开头，仅小写字母/数字/下划线/短横线</summary>
     [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]*$", RegexOptions.CultureInvariant)]
     public static partial Regex AiModelKey();
+
+    /// <summary>
+    /// AI 模型标识：仅要求可见 ASCII（0x21–0x7E），不允许空白、控制字符与非 ASCII。
+    /// 放开大小写与符号是为了直接复用上游模型名（如 <c>teleai/xing4.1-preview:free</c>），
+    /// 避免管理员为填标识反复改写；空白/控制字符仍禁，保证 Redis 计数键与日志可读。
+    /// </summary>
+    [GeneratedRegex(@"^[!-~]+$", RegexOptions.CultureInvariant)]
+    public static partial Regex AiModelIdentifier();
 
     /// <summary>权限码：空串或 <c>域:资源:动作</c>，各段允许字母/数字/下划线，后两段允许 *</summary>
     [GeneratedRegex(@"^$|^[a-zA-Z0-9_]+:[a-zA-Z0-9_*]+:[a-zA-Z0-9_*]+$", RegexOptions.CultureInvariant)]

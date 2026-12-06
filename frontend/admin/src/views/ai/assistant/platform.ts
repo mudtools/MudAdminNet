@@ -1,5 +1,6 @@
 import type { AiDialogPlatform } from '@mud/ai/views';
 
+import { h } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { aiKnowledgeDownload } from '@/api/ai/knowledge';
@@ -9,7 +10,9 @@ import { appConfig } from '@/hooks/app-config';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { downloadFileFromBlob } from '@/utils/download';
+import { findProviderPreset } from '@/views/ai/model/provider-presets';
 import { createAiApi } from '@mud/core/ai';
+import { IconifyIcon } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
 
 /**
@@ -56,6 +59,12 @@ export function useAdminAiPlatform(): AiDialogPlatform {
       );
       downloadFileFromBlob({ fileName: citation.fileName, source: blob });
     },
+    // 模型下拉的供应商品牌图标：复用模型配置页的厂商图标，未知供应商回退通用图标
+    renderModelIcon: (provider) =>
+      h(IconifyIcon, {
+        class: 'size-4 shrink-0',
+        icon: findProviderPreset(provider ?? undefined)?.icon ?? 'lucide:box',
+      }),
     isDark: () => isDark.value,
   };
 }

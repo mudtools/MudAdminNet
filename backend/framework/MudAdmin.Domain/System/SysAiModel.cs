@@ -460,9 +460,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             : throw new DomainException("思考输出仅支持 none、summary、full");
     }
 
-    /// <summary>模型标识合法性（用于 Redis 键/日志，避免分隔符注入）</summary>
+    /// <summary>
+    /// 模型标识合法性：仅要求可见 ASCII（允许上游模型名里的 <c>/ . :</c> 等符号），
+    /// 只拦空白/控制字符，避免污染 Redis 计数键与日志。
+    /// </summary>
     public static bool IsValidModelKey(string? modelKey)
-        => !string.IsNullOrWhiteSpace(modelKey) && ValidationPatterns.AiModelKey().IsMatch(modelKey.Trim());
+        => !string.IsNullOrWhiteSpace(modelKey) && ValidationPatterns.AiModelIdentifier().IsMatch(modelKey.Trim());
 
     /// <summary>模型标识校验（空/超长/非法字符统一报业务错误）</summary>
     public static void ValidateModelKey(string? modelKey)
@@ -477,7 +480,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         }
         if (!IsValidModelKey(modelKey))
         {
-            throw new DomainException("模型标识只允许小写字母、数字、连字符与下划线，且不能以连字符/下划线开头");
+            throw new DomainException("模型标识不能包含空格、控制字符或中文，其余字符不限");
         }
     }
 
@@ -559,7 +562,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         }
         if (!IsValidModelKey(trimmed))
         {
-            throw new DomainException("降级模型标识格式不合法（只允许小写字母、数字、连字符与下划线）");
+            throw new DomainException("降级模型标识格式不合法（不能包含空格、控制字符或中文）");
         }
         if (string.Equals(trimmed, selfKey, StringComparison.Ordinal))
         {

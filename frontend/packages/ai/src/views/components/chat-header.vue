@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { AiAgentOption, AiChatId, AiRuntimeInfo } from '@mud/contracts/ai';
 
-import { computed } from 'vue';
+import type { VNode } from 'vue';
+
+import { computed, defineComponent, h } from 'vue';
 
 import {
   ApiOutlined,
@@ -22,6 +24,8 @@ const props = withDefaults(
     degradedFrom: string;
     messageCount: number;
     modelOptions: { label: string; value: string }[];
+    /** 渲染供应商品牌图标（各端注入）；未注入时回退通用图标 */
+    renderModelIcon?: (provider?: null | string) => VNode;
     /** 库内问答锁定作用域时展示当前库名，并隐藏智能体下拉 */
     scopeName?: string;
     selectedAgentId: AiChatId | null;
@@ -53,6 +57,28 @@ const modelLabel = computed(() => {
 const selectedModel = computed(() =>
   props.config?.models.find((item) => item.modelKey === props.selectedModelKey),
 );
+
+/** 模型供应商图标：优先用平台注入的品牌图标渲染，未注入时回退通用机器人图标 */
+const ModelIcon = defineComponent({
+  props: {
+    provider: { default: undefined, type: String },
+  },
+  setup(modelProps) {
+    return () =>
+      props.renderModelIcon?.(modelProps.provider) ?? h(RobotOutlined);
+  },
+});
+
+/** 按模型标识从运行时配置反查供应商（选项数据无需额外携带 provider） */
+function modelProvider(modelKey: unknown): string | undefined {
+  if (typeof modelKey !== 'string') {
+    return undefined;
+  }
+  return (
+    props.config?.models.find((item) => item.modelKey === modelKey)?.provider ??
+    undefined
+  );
+}
 
 const agentSelectOptions = computed(() =>
   props.agentOptions.map((item) => ({
@@ -133,9 +159,26 @@ const agentSelectOptions = computed(() =>
           :disabled="streaming || modelOptions.length === 0"
           :options="modelOptions"
           :value="selectedModelKey"
-          class="w-56"
+          class="w-100"
           @change="(value) => emit('switchModel', value as string)"
-        />
+        >
+          <template #prefix>
+            <ModelIcon
+              v-if="selectedModelKey"
+              class="size-4 shrink-0"
+              :provider="selectedModel?.provider ?? undefined"
+            />
+          </template>
+          <template #optionRender="{ option }">
+            <div class="flex items-center gap-2">
+              <ModelIcon
+                class="size-4 shrink-0"
+                :provider="modelProvider(option.value)"
+              />
+              <span class="truncate">{{ option.label }}</span>
+            </div>
+          </template>
+        </Select>
       </div>
     </div>
     <div

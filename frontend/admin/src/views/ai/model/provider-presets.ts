@@ -372,8 +372,8 @@ export interface AutoFilled {
 }
 
 /**
- * 上游模型名 → 合法 modelKey（`^[a-z0-9][a-z0-9_-]*$`，≤50）。
- * 仅做输入辅助：最终格式仍由表单规则与后端 `SysAiModel.ValidateModelKey` 把关。
+ * 上游模型名 → 易读的 modelKey（小写、非法字符转连字符，≤50）。
+ * 仅做输入辅助：标识本身不再限制字符集，最终由后端 `SysAiModel.ValidateModelKey` 把关（只拦空白/控制字符）。
  */
 export function slugifyModelKey(name: string): string {
   return name

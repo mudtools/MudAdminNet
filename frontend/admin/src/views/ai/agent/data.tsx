@@ -1,6 +1,21 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
 import { dateCell } from '@mud/foundation';
+
+/** 适用端展示名（与后端 admin/biz/app 对齐）；表格与卡片共用，避免两处维护 */
+export function domainLabels(value?: null | string) {
+  const labels: Record<string, string> = {
+    admin: $t('pages.ai.agent.domainAdmin'),
+    app: $t('pages.ai.agent.domainApp'),
+    biz: $t('pages.ai.agent.domainBiz'),
+  };
+  return (value ?? 'admin')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => labels[item] ?? item);
+}
 
 /** 状态 / 适用端 / 已发布版本 / 操作依赖页面内渲染逻辑，走模板插槽 */
 export const columns: VxeGridProps['columns'] = [
