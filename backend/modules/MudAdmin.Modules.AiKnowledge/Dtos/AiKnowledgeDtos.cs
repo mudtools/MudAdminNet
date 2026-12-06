@@ -112,6 +112,40 @@ public sealed record AiKnowledgeChunkVo(
 
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions);
 
+/// <summary>
+/// 文档工作台首屏与轮询摘要：只含库基本信息、四类文档计数与能力位，
+/// 不含引用明细、分块配置等重字段，便于前端每 5 秒轮询。
+/// </summary>
+public sealed class AiKnowledgeWorkspaceVo
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Status { get; set; } = AiKnowledgeStatus.Enabled;
+    public string EmbeddingModelKey { get; set; } = "";
+    public int EmbeddingDimension { get; set; }
+    public int DocumentCount { get; set; }
+    public int ReadyDocumentCount { get; set; }
+    public int FailedDocumentCount { get; set; }
+    public int SyncingDocumentCount { get; set; }
+    public bool CanQuery { get; set; }
+    public bool CanRead { get; set; }
+    public bool CanEditDocuments { get; set; }
+    public bool CanManage { get; set; }
+    public int? Version { get; set; }
+}
+
+/// <summary>批量操作入参：单次上限见 <c>AiKnowledgeBatchGuards.MaxBatchSize</c>。</summary>
+public sealed class AiKnowledgeBatchBo
+{
+    public IReadOnlyList<long> DocumentIds { get; set; } = [];
+}
+
+/// <summary>批量操作结果：部分成功语义，失败明细逐条返回（不静默吞错）。</summary>
+public sealed record AiKnowledgeBatchResultVo(int Succeeded, IReadOnlyList<AiKnowledgeBatchFailure> Failures);
+
+/// <summary>单条失败原因。</summary>
+public sealed record AiKnowledgeBatchFailure(long DocumentId, string Reason);
+
 /// <summary>业务端可见的已发布智能体摘要；用于知识库页直达「用 AI 提问」。</summary>
 public sealed record AiKnowledgeCatalogAgentVo(long AgentId, string AgentKey, string AgentName);
 

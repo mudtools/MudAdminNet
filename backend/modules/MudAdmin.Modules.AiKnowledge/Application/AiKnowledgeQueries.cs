@@ -11,7 +11,21 @@ namespace MudAdmin.Modules.AiKnowledge.Application;
 public sealed record GetAiKnowledgePageQuery(PageQuery Page, string? Name, string? Status, string? Keyword)
     : IQuery<PageResult<AiKnowledgeVo>>;
 public sealed record GetAiKnowledgeQuery(long Id) : IQuery<AiKnowledgeVo?>;
-public sealed record GetAiKnowledgeDocumentsQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiKnowledgeDocumentVo>>;
+
+/// <summary>
+/// 治理端文档列表：服务端分页 + 关键词/阶段筛选。
+/// <paramref name="OnlyFailed"/> 优先级最高（解析失败 或 向量失败），置位时忽略其余筛选。
+/// </summary>
+public sealed record GetAiKnowledgeDocumentsQuery(
+    long KnowledgeId,
+    PageQuery Page,
+    string? Keyword = null,
+    string? Status = null,
+    string? VectorSyncStatus = null,
+    bool OnlyFailed = false) : IQuery<PageResult<AiKnowledgeDocumentVo>>;
+
+/// <summary>文档工作台首屏与轮询摘要；库不存在或不可查询时返回 <c>null</c>。</summary>
+public sealed record GetAiKnowledgeWorkspaceQuery(long KnowledgeId) : IQuery<AiKnowledgeWorkspaceVo?>;
 
 /// <summary>
 /// 分段查看：按文档分页/关键词列出分段，<paramref name="ChunkId"/> 非空时精确定位单条

@@ -733,7 +733,15 @@
     },
     "GET /ai/knowledge/{id}/documents": {
       "parameters": [
-        "path:id"
+        "path:id",
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:keyword",
+        "query:onlyFailed",
+        "query:status",
+        "query:vectorSyncStatus"
       ],
       "requestBodies": [],
       "responses": [
@@ -776,6 +784,15 @@
       ]
     },
     "GET /ai/knowledge/{id}/references": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}/workspace": {
       "parameters": [
         "path:id"
       ],
@@ -3541,6 +3558,32 @@
         "200"
       ]
     },
+    "POST /ai/knowledge/{id}/documents/batch-remove": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/{id}/documents/batch-reprocess": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/knowledge/{id}/documents/{documentId}/reprocess": {
       "parameters": [
         "path:documentId",
@@ -6232,6 +6275,17 @@
       "retainedTurns": "union(integer|string)",
       "retainedMessages": "union(integer|string)"
     },
+    "AiKnowledgeBatchBo": {
+      "documentIds": "array<any>"
+    },
+    "AiKnowledgeBatchFailure": {
+      "documentId": "any",
+      "reason": "string"
+    },
+    "AiKnowledgeBatchResultVo": {
+      "succeeded": "union(integer|string)",
+      "failures": "array<$ref:AiKnowledgeBatchFailure>"
+    },
     "AiKnowledgeBo": {
       "name": "string",
       "description": "string?",
@@ -6410,6 +6464,22 @@
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
+    },
+    "AiKnowledgeWorkspaceVo": {
+      "id": "any",
+      "name": "string",
+      "status": "string",
+      "embeddingModelKey": "string",
+      "embeddingDimension": "union(integer|string)",
+      "documentCount": "union(integer|string)",
+      "readyDocumentCount": "union(integer|string)",
+      "failedDocumentCount": "union(integer|string)",
+      "syncingDocumentCount": "union(integer|string)",
+      "canQuery": "boolean",
+      "canRead": "boolean",
+      "canEditDocuments": "boolean",
+      "canManage": "boolean",
+      "version": "union(integer|string)?"
     },
     "AiMemoryCreateRequest": {
       "memoryType": "string",
@@ -7998,6 +8068,10 @@
       "total": "any",
       "rows": "array<$ref:AiKnowledgeChunkVo>?"
     },
+    "PageResultOfAiKnowledgeDocumentVo": {
+      "total": "any",
+      "rows": "array<$ref:AiKnowledgeDocumentVo>?"
+    },
     "PageResultOfAiKnowledgeVo": {
       "total": "any",
       "rows": "array<$ref:AiKnowledgeVo>?"
@@ -8221,6 +8295,12 @@
       "data": "oneOf($ref:AiContextUsage|null)",
       "errorCode": "string?"
     },
+    "ROfAiKnowledgeBatchResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeBatchResultVo|null)",
+      "errorCode": "string?"
+    },
     "ROfAiKnowledgeCatalogDetailVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8249,6 +8329,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiKnowledgeVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeWorkspaceVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeWorkspaceVo|null)",
       "errorCode": "string?"
     },
     "ROfAiModelTestResult": {
@@ -8543,12 +8629,6 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiAgentVersionReference>?",
-      "errorCode": "string?"
-    },
-    "ROfIReadOnlyListOfAiKnowledgeDocumentVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "array<$ref:AiKnowledgeDocumentVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiKnowledgeEmbeddingModelOption": {
@@ -8879,6 +8959,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiKnowledgeChunkVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiKnowledgeDocumentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiKnowledgeDocumentVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiKnowledgeVo": {

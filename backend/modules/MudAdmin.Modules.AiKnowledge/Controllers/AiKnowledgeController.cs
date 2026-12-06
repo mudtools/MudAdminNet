@@ -112,11 +112,20 @@ public sealed class AiKnowledgeController(
     public async Task<R<bool>> Delete(long id, [FromQuery] int version, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteAiKnowledgeCommand(id, version), ct));
 
+    [HttpGet("{id:long}/workspace")]
+    [RequirePermission("ai:knowledge:document:list")]
+    [OperLog("知识库工作台摘要", BusinessType.Query, Action = "查询", Target = "知识库")]
+    public async Task<R<AiKnowledgeWorkspaceVo?>> Workspace(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeWorkspaceQuery(id), ct));
+
     [HttpGet("{id:long}/documents")]
     [RequirePermission("ai:knowledge:document:list")]
     [OperLog("查询知识文档", BusinessType.Query, Action = "查询", Target = "知识文档")]
-    public async Task<R<IReadOnlyList<AiKnowledgeDocumentVo>>> Documents(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetAiKnowledgeDocumentsQuery(id), ct));
+    public async Task<R<PageResult<AiKnowledgeDocumentVo>>> Documents(long id, [FromQuery] PageQuery page,
+        [FromQuery] string? keyword, [FromQuery] string? status, [FromQuery] string? vectorSyncStatus,
+        [FromQuery] bool onlyFailed, CancellationToken ct)
+        => R.Ok(await mediator.Send(
+            new GetAiKnowledgeDocumentsQuery(id, page, keyword, status, vectorSyncStatus, onlyFailed), ct));
 
     [HttpPost("{id:long}/documents")]
     [RequirePermission("ai:knowledge:document:upload")]
@@ -140,6 +149,20 @@ public sealed class AiKnowledgeController(
     [OperLog("删除知识文档", BusinessType.Delete, Action = "删除", Target = "知识文档")]
     public async Task<R<bool>> DeleteDocument(long id, long documentId, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteAiKnowledgeDocumentCommand(id, documentId), ct));
+
+    [HttpPost("{id:long}/documents/batch-reprocess")]
+    [RequirePermission("ai:knowledge:document:reprocess")]
+    [OperLog("批量重新索引知识文档", BusinessType.Update, Action = "批量重新索引", Target = "知识文档")]
+    public async Task<R<AiKnowledgeBatchResultVo>> BatchReprocess(long id, [FromBody] AiKnowledgeBatchBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new BatchReprocessAiKnowledgeDocumentsCommand(id, body.DocumentIds), ct));
+
+    [HttpPost("{id:long}/documents/batch-remove")]
+    [RequirePermission("ai:knowledge:document:remove")]
+    [OperLog("批量删除知识文档", BusinessType.Delete, Action = "批量删除", Target = "知识文档")]
+    public async Task<R<AiKnowledgeBatchResultVo>> BatchRemove(long id, [FromBody] AiKnowledgeBatchBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new BatchRemoveAiKnowledgeDocumentsCommand(id, body.DocumentIds), ct));
 
     [HttpGet("{id:long}/references")]
     [RequirePermission("ai:knowledge:reference:list")]

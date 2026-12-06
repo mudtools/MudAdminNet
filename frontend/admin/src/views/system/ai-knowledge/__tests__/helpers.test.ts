@@ -1,110 +1,57 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  countFailed,
-  countReady,
-  countSyncing,
+  documentStageOf,
   formatSize,
-  statusColor,
-  statusText,
-  vectorSyncColor,
-  vectorSyncText,
+  pickReprocessableDocuments,
 } from '../helpers';
 
-/** 直出 key，便于断言映射到哪个 i18n key */
-const t = ((key: string) => key) as unknown as (
-  key: string,
-  params?: Record<string, unknown>,
-) => string;
+describe('文档处理阶段派生（PRD-10 附录 A）', () => {
+  it.each([
+    // status, vectorSyncStatus, key, color
+    ['Failed', 'Failed', 'stageFailed', 'red'],
+    ['Failed', 'Synced', 'stageFailed', 'red'],
+    ['Ready', 'Failed', 'stageFailed', 'red'],
+    ['Processing', 'Failed', 'stageFailed', 'red'],
+    ['Ready', 'Synced', 'stageReady', 'green'],
+    ['Ready', 'Syncing', 'stageVectorizing', 'blue'],
+    ['Ready', 'Pending', 'stageVectorPending', 'blue'],
+    ['Processing', 'Pending', 'stageChunking', 'blue'],
+    ['Processing', 'Syncing', 'stageChunking', 'blue'],
+    ['Pending', 'Pending', 'stagePending', 'default'],
+    ['Pending', 'Synced', 'stagePending', 'default'],
+  ])(
+    'status=%s vectorSyncStatus=%s → %s(%s)',
+    (status, vectorSyncStatus, key, color) => {
+      expect(documentStageOf(status, vectorSyncStatus)).toEqual({ color, key });
+    },
+  );
 
-function doc(partial: Record<string, unknown>) {
-  return {
-    id: 1,
-    fileName: 'f.txt',
-    fileSize: 1,
-    status: 'Ready',
-    vectorSyncStatus: 'Synced',
-    ...partial,
-  } as never;
-}
-
-describe('文档状态文案与配色', () => {
-  it('statusText 覆盖四种文档状态', () => {
-    expect(statusText(t, 'Failed')).toBe(
-      'pages.system.aiKnowledge.statusFailed',
-    );
-    expect(statusText(t, 'Processing')).toBe(
-      'pages.system.aiKnowledge.statusProcessing',
-    );
-    expect(statusText(t, 'Ready')).toBe('pages.system.aiKnowledge.statusReady');
-    expect(statusText(t, 'Pending')).toBe(
-      'pages.system.aiKnowledge.statusPending',
-    );
-  });
-
-  it('statusColor 文档状态配色', () => {
-    expect(statusColor('Failed')).toBe('red');
-    expect(statusColor('Processing')).toBe('blue');
-    expect(statusColor('Ready')).toBe('green');
-    expect(statusColor('Pending')).toBe('gold');
-  });
-
-  it('vectorSyncText 覆盖四种向量同步状态', () => {
-    expect(vectorSyncText(t, 'Failed')).toBe(
-      'pages.system.aiKnowledge.vectorFailed',
-    );
-    expect(vectorSyncText(t, 'Synced')).toBe(
-      'pages.system.aiKnowledge.vectorSynced',
-    );
-    expect(vectorSyncText(t, 'Syncing')).toBe(
-      'pages.system.aiKnowledge.vectorSyncing',
-    );
-    expect(vectorSyncText(t, 'Pending')).toBe(
-      'pages.system.aiKnowledge.vectorPending',
-    );
-  });
-
-  it('vectorSyncColor 关键回归：Synced 必须是绿色而非警告金', () => {
-    expect(vectorSyncColor('Synced')).toBe('green');
-    expect(vectorSyncColor('Syncing')).toBe('blue');
-    expect(vectorSyncColor('Failed')).toBe('red');
-    expect(vectorSyncColor('Pending')).toBe('gold');
-  });
-
-  it('formatSize 按量级分级', () => {
-    expect(formatSize(512)).toBe('512 B');
-    expect(formatSize(2048)).toBe('2.0 KB');
-    expect(formatSize(2 * 1024 * 1024)).toBe('2.0 MB');
+  it('失败优先于其他任意组合', () => {
+    expect(documentStageOf('Processing', 'Failed').key).toBe('stageFailed');
+    expect(documentStageOf('Failed', 'Syncing').key).toBe('stageFailed');
   });
 });
 
-describe('文档计数派生（与后端 AiKnowledgeVo 同口径）', () => {
-  it('countFailed 统计 status 失败或向量失败', () => {
-    const docs = [
-      doc({ status: 'Failed' }),
-      doc({ status: 'Ready', vectorSyncStatus: 'Failed' }),
-      doc({ status: 'Ready', vectorSyncStatus: 'Synced' }),
+describe('批量重新索引候选过滤', () => {
+  it('只保留可召回与解析失败，忽略待处理/处理中', () => {
+    const rows = [
+      { id: 1, status: 'Ready' },
+      { id: 2, status: 'Failed' },
+      { id: 3, status: 'Pending' },
+      { id: 4, status: 'Processing' },
     ];
-    expect(countFailed(docs)).toBe(2);
-  });
 
-  it('countSyncing 统计索引中或向量同步中', () => {
-    const docs = [
-      doc({ status: 'Pending' }),
-      doc({ status: 'Processing' }),
-      doc({ status: 'Ready', vectorSyncStatus: 'Syncing' }),
-      doc({ status: 'Ready', vectorSyncStatus: 'Pending' }),
-      doc({ status: 'Ready', vectorSyncStatus: 'Synced' }),
-    ];
-    expect(countSyncing(docs)).toBe(4);
+    expect(pickReprocessableDocuments(rows).map((row) => row.id)).toEqual([
+      1, 2,
+    ]);
   });
+});
 
-  it('countReady 仅统计 status 就绪', () => {
-    const docs = [
-      doc({ status: 'Ready' }),
-      doc({ status: 'Processing' }),
-      doc({ status: 'Failed' }),
-    ];
-    expect(countReady(docs)).toBe(1);
+describe('formatSize 按量级分级', () => {
+  it('分级输出 B / KB / MB', () => {
+    expect(formatSize(512)).toBe('512 B');
+    expect(formatSize(2048)).toBe('2.0 KB');
+    expect(formatSize(2 * 1024 * 1024)).toBe('2.0 MB');
   });
 });

@@ -71,12 +71,17 @@ vi.mock('antdv-next', async () => {
   };
 });
 
-const document = { id: 100, fileName: 'a.pdf' } as never;
 const knowledgeId = 'k1';
 
 function mountDrawer(props: Record<string, unknown> = {}) {
   return mount(KnowledgeChunksDrawer, {
-    props: { document, knowledgeId, open: true, ...props },
+    props: {
+      documentId: 100,
+      fileName: 'a.pdf',
+      knowledgeId,
+      open: true,
+      ...props,
+    },
   });
 }
 
