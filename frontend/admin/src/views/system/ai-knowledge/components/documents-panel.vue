@@ -254,7 +254,15 @@ void aiKnowledgeLimits()
     limitsFailed.value = true;
   });
 
-const { clear, enqueue, results, retry, uploading } = useDocumentUpload({
+const {
+  clear,
+  enqueue,
+  results,
+  retry,
+  succeededCount,
+  totalCount,
+  uploading,
+} = useDocumentUpload({
   confirmDuplicate: async (file) => {
     const tableData = tableRef.value?.getTableData?.().tableData ?? [];
     const duplicated = tableData.some(
@@ -373,6 +381,11 @@ function handleSelectionChange(payload: { records: AiKnowledgeDocument[] }) {
   selectedRows.value = payload.records;
 }
 
+/** 翻页时清空勾选（`reserve=false` 下表格本身也会清，这里保证批量按钮不会带出上一页的行） */
+function handlePageChange() {
+  selectedRows.value = [];
+}
+
 /** 批量重索引只对「可召回 / 解析失败」行生效，其余忽略并提示 */
 const reprocessables = computed(() =>
   pickReprocessableDocuments(selectedRows.value),
@@ -391,9 +404,10 @@ function showBatchResult(
     return;
   }
   Modal.warning({
+    // 弹窗正文不解析换行，用分号连成一行，避免明细挤在一起
     content: failures
       .map((failure) => `${failure.documentId}：${failure.reason}`)
-      .join('\n'),
+      .join('；'),
     title: summary,
   });
 }
@@ -530,17 +544,36 @@ function formatTime(value?: null | string) {
     </div>
 
     <div
-      v-if="results.length > 0"
+      v-if="totalCount > 0"
       class="bg-muted/30 space-y-1 rounded-lg px-3 py-2"
     >
-      <div class="flex items-center justify-between">
-        <span class="text-muted-foreground text-xs">
-          {{
-            $t('pages.system.aiKnowledge.uploadQueueFailed', {
-              count: results.length,
-            })
-          }}
-        </span>
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span class="font-medium">
+            {{ $t('pages.system.aiKnowledge.uploadQueueTitle') }}
+          </span>
+          <span class="text-muted-foreground">
+            {{
+              $t('pages.system.aiKnowledge.uploadQueueTotal', {
+                count: totalCount,
+              })
+            }}
+          </span>
+          <span class="text-emerald-600">
+            {{
+              $t('pages.system.aiKnowledge.uploadQueueSucceeded', {
+                count: succeededCount,
+              })
+            }}
+          </span>
+          <span v-if="results.length > 0" class="text-red-500">
+            {{
+              $t('pages.system.aiKnowledge.uploadQueueFailed', {
+                count: results.length,
+              })
+            }}
+          </span>
+        </div>
         <Button size="small" type="link" @click="clear">
           {{ $t('pages.system.aiKnowledge.clearRecords') }}
         </Button>
@@ -566,6 +599,7 @@ function formatTime(value?: null | string) {
         v-bind="gridOptions"
         @checkbox-all="handleSelectionChange"
         @checkbox-change="handleSelectionChange"
+        @page-change="handlePageChange"
       >
         <template #fileName="{ row }">
           <div class="min-w-0">
@@ -642,20 +676,32 @@ function formatTime(value?: null | string) {
         </template>
         <template #empty>
           <div class="flex flex-col items-center gap-2 py-8">
-            <span class="text-muted-foreground text-sm">
-              {{
-                keyword || stage !== 'all'
-                  ? $t('pages.system.aiKnowledge.documentsFilterEmpty')
-                  : $t('pages.system.aiKnowledge.documentsEmptyAction')
-              }}
-            </span>
-            <Button
-              v-if="keyword || stage !== 'all'"
-              size="small"
-              @click="clearFilter"
-            >
-              {{ $t('pages.system.aiKnowledge.clearFilter') }}
-            </Button>
+            <template v-if="keyword || stage !== 'all'">
+              <span class="text-muted-foreground text-sm">
+                {{ $t('pages.system.aiKnowledge.documentsFilterEmpty') }}
+              </span>
+              <Button size="small" @click="clearFilter">
+                {{ $t('pages.system.aiKnowledge.clearFilter') }}
+              </Button>
+            </template>
+            <template v-else>
+              <span class="text-muted-foreground text-sm">
+                {{ $t('pages.system.aiKnowledge.documentsEmptyAction') }}
+              </span>
+              <Upload
+                v-if="canUpload"
+                :accept="limits?.allowedExtensions.join(',') ?? ''"
+                :before-upload="beforeUpload"
+                :custom-request="handleUpload"
+                :disabled="uploading"
+                :show-upload-list="false"
+                multiple
+              >
+                <Button :loading="uploading" size="small" type="primary">
+                  {{ $t('pages.system.aiKnowledge.uploadDocument') }}
+                </Button>
+              </Upload>
+            </template>
           </div>
         </template>
       </VxeGrid>

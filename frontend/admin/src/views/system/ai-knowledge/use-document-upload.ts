@@ -31,6 +31,10 @@ export function useDocumentUpload(deps: UseDocumentUploadDeps) {
   const uploading = ref(false);
   const pendingCount = ref(0);
   const results = ref<UploadTaskResult[]>([]);
+  /** 本批次累计入队文件数 */
+  const totalCount = ref(0);
+  /** 本批次累计成功数（失败重试成功后同样累加） */
+  const succeededCount = ref(0);
   const pending: File[] = [];
   let running = false;
 
@@ -52,6 +56,7 @@ export function useDocumentUpload(deps: UseDocumentUploadDeps) {
           await deps.upload(file);
           results.value.push({ file, name: file.name, status: 'success' });
           succeeded += 1;
+          succeededCount.value += 1;
         } catch (caught) {
           results.value.push({
             error:
@@ -91,6 +96,7 @@ export function useDocumentUpload(deps: UseDocumentUploadDeps) {
     if (deps.confirmDuplicate && !(await deps.confirmDuplicate(file))) {
       return;
     }
+    totalCount.value += 1;
     pending.push(file);
     pendingCount.value = pending.length;
     await pump();
@@ -109,7 +115,18 @@ export function useDocumentUpload(deps: UseDocumentUploadDeps) {
 
   function clear() {
     results.value = [];
+    totalCount.value = 0;
+    succeededCount.value = 0;
   }
 
-  return { clear, enqueue, pendingCount, results, retry, uploading };
+  return {
+    clear,
+    enqueue,
+    pendingCount,
+    results,
+    retry,
+    succeededCount,
+    totalCount,
+    uploading,
+  };
 }

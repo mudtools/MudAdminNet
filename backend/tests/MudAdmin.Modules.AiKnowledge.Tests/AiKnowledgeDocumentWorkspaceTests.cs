@@ -121,6 +121,25 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public async Task 文档分页应按向量同步状态精确筛选()
+    {
+        await SeedKnowledgeAsync();
+        await SeedDocumentsAsync(2);
+        var vectorFailed = await InsertDocumentAsync("向量失败.md", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Failed);
+        var syncing = await InsertDocumentAsync("同步中.md", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Syncing);
+
+        var failedPage = await HandleDocumentsAsync(new PageQuery(),
+            vectorSyncStatus: AiKnowledgeVectorSyncStatus.Failed);
+        var syncingPage = await HandleDocumentsAsync(new PageQuery(),
+            vectorSyncStatus: AiKnowledgeVectorSyncStatus.Syncing);
+
+        Assert.Equal(vectorFailed.Id, Assert.Single(failedPage.Rows).Id);
+        Assert.Equal(syncing.Id, Assert.Single(syncingPage.Rows).Id);
+    }
+
+    [Fact]
     public async Task 仅看失败应同时命中解析失败与向量失败且忽略其他筛选()
     {
         await SeedKnowledgeAsync();
@@ -302,11 +321,12 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
 
     private async Task<PageResult<AiKnowledgeDocumentVo>> HandleDocumentsAsync(PageQuery page,
         string? keyword = null, string? status = null, bool onlyFailed = false,
-        IAiKnowledgeAccessGuard? guard = null, long knowledgeId = KnowledgeId)
+        IAiKnowledgeAccessGuard? guard = null, long knowledgeId = KnowledgeId,
+        string? vectorSyncStatus = null)
     {
         var handler = new GetAiKnowledgeDocumentsQueryHandler(_fsql, Repository(knowledgeId), guard ?? AllowGuard());
         return await handler.Handle(
-            new GetAiKnowledgeDocumentsQuery(knowledgeId, page, keyword, status, null, onlyFailed),
+            new GetAiKnowledgeDocumentsQuery(knowledgeId, page, keyword, status, vectorSyncStatus, onlyFailed),
             CancellationToken.None);
     }
 

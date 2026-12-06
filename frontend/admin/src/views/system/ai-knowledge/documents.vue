@@ -57,9 +57,17 @@ const canChat = computed(
   () => hasAccessByCodes(['ai:chat:use']) && knowledge.value?.status === '0',
 );
 
+const grantsPanelRef = ref<InstanceType<typeof GrantsPanel>>();
+
 const [KnowledgeGrantsModal, grantsModalApi] = useVbenModal({
   connectedComponent: KnowledgeGrantsModalComponent,
 });
+
+/** 授权弹窗保存后：刷新只读摘要 + 同步顶部计数 */
+function handleGrantsSaved() {
+  grantsPanelRef.value?.reload?.();
+  handleChanged();
+}
 
 function handleManageGrants() {
   const current = knowledge.value;
@@ -76,8 +84,14 @@ function summarySignature(value: AiKnowledgeWorkspace | null) {
     : '';
 }
 
-/** 拉摘要；`silent` 用于操作后的静默同步（不触发面板二次刷新） */
-async function loadWorkspace(options: { silent?: boolean } = {}) {
+/**
+ * 拉摘要。
+ * - `silent`：不打开首屏 Spin（轮询与操作后同步都用它，避免每 5 秒整页闪烁）
+ * - `notifyPanels`：计数变化时通知文档面板刷新当前页（首屏由面板自己取数，不需要通知）
+ */
+async function loadWorkspace(
+  options: { notifyPanels?: boolean; silent?: boolean } = {},
+) {
   if (invalidId.value || !canOpen.value) {
     loaded.value = true;
     return;
@@ -85,15 +99,18 @@ async function loadWorkspace(options: { silent?: boolean } = {}) {
   if (!options.silent) {
     loading.value = true;
   }
+  const previous = summarySignature(knowledge.value);
   try {
-    const previous = summarySignature(knowledge.value);
     const next = await aiKnowledgeWorkspace(knowledgeId.value);
     knowledge.value = next;
-    if (!options.silent && previous !== summarySignature(next)) {
+    if (options.notifyPanels && previous !== summarySignature(next)) {
       refreshing.value += 1;
     }
   } catch {
-    knowledge.value = null;
+    // 瞬时失败保留上一次快照：轮询抖动不应把已加载的页面打成"不存在"空态
+    if (!loaded.value) {
+      knowledge.value = null;
+    }
   } finally {
     loading.value = false;
     loaded.value = true;
@@ -115,7 +132,8 @@ async function poll() {
   if (document.visibilityState === 'hidden') {
     return;
   }
-  await loadWorkspace();
+  // 轮询静默取数：只在计数变化时让文档面板刷新当前页
+  await loadWorkspace({ notifyPanels: true, silent: true });
 }
 
 function restartPolling() {
@@ -175,7 +193,10 @@ onBeforeUnmount(() => {
 
 <template>
   <Page :auto-content-height="true">
-    <Spin :spinning="loading" :styles="{ root: { height: '100%' } }">
+    <Spin
+      :spinning="loading"
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+    >
       <div class="flex h-full min-h-0 flex-col gap-3">
         <!-- 空态矩阵：未指定 / 无权限 / 不存在 -->
         <div v-if="invalidId" class="flex flex-1 items-center justify-center">
@@ -289,6 +310,7 @@ onBeforeUnmount(() => {
               :tab="$t('pages.system.aiKnowledge.tabGrants')"
             >
               <GrantsPanel
+                ref="grantsPanelRef"
                 :can-manage="knowledge.canManage"
                 :knowledge-id="knowledgeId"
                 @manage="handleManageGrants"
@@ -299,6 +321,30 @@ onBeforeUnmount(() => {
       </div>
     </Spin>
 
-    <KnowledgeGrantsModal @reload="handleChanged" />
+    <KnowledgeGrantsModal @reload="handleGrantsSaved" />
   </Page>
 </template>
+
+<style lang="scss" scoped>
+/* Tabs 默认不传递高度，文档面板内的 VxeGrid（height:auto）需要完整的高度链 */
+:deep(.ant-tabs) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+:deep(.ant-tabs-content-holder) {
+  flex: 1;
+  min-height: 0;
+}
+
+:deep(.ant-tabs-content),
+:deep(.ant-tabs-tabpane) {
+  height: 100%;
+}
+
+/* 文档面板自己管理滚动；其它面板（如召回结果）内容超长时由外层兜底滚动 */
+:deep(.ant-tabs-tabpane) {
+  overflow: auto;
+}
+</style>

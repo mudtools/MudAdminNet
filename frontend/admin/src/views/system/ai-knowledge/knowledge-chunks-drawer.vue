@@ -49,6 +49,13 @@ const keyword = ref('');
 /** 高亮的目标分段 id；null 表示普通浏览 */
 const highlightId = ref<ID | null>(null);
 
+/** 引用来自对话时可能拿不到文件名，此时用不带文档名的标题，避免出现悬空的分隔符 */
+const title = computed(() =>
+  props.fileName
+    ? t('pages.system.aiKnowledge.chunksTitle', { name: props.fileName })
+    : t('pages.system.aiKnowledge.chunksTitlePlain'),
+);
+
 const columns = computed(() => [
   {
     title: t('pages.common.serial'),
@@ -195,11 +202,7 @@ watch(
 <template>
   <Drawer
     :open="open"
-    :title="
-      $t('pages.system.aiKnowledge.chunksTitle', {
-        name: fileName ?? '',
-      })
-    "
+    :title="title"
     :size="900"
     @close="emit('update:open', false)"
   >

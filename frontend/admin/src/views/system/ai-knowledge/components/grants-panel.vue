@@ -62,6 +62,9 @@ watch(
   },
   { immediate: true },
 );
+
+// 授权弹窗保存后由父级调用，保证只读摘要与最新授权一致
+defineExpose({ reload: () => void load() });
 </script>
 
 <template>

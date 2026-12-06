@@ -468,7 +468,7 @@ public async Task<R<AiKnowledgeBatchResultVo>> BatchRemove(long id, [FromBody] A
 |---|---|---|
 | `PermissionCatalogTests.权限目录应与基线一致` | **必红**：新增 `AiKnowledgeController.Workspace`、`BatchReprocess`、`BatchRemove` 三个动作；该门禁要求与基线**精确一致** | `MUDADMIN_CONTRACT_UPDATE=1` 重生成 `permissions.baseline.json` |
 | `frontend/scripts/check-api-drift.mjs`（`pnpm lint` 内） | **必红**：该脚本用 `openapi.baseline.json` 校验前端所有 `runtime.http` 调用的 method+path；新端点未入基线即报"漂移" | 同步重生成 `openapi.baseline.json`（**强制项**，见 D-6′） |
-| `OpenApiContractTests` | `OpenApiSurface.Extract` 只提取「方法+路径 + 参数名集合 + 请求媒体类型 + 响应码集合 + schema 属性类型」，**不提取响应体结构**；把数组换成 `PageResult` 不会被拦 | 与上一行同一个命令完成；人工按下方 diff 清单复核 |
+| `OpenApiContractTests` | `OpenApiSurface.Extract` 实际只提取「方法+路径 + 参数名集合 + 请求媒体类型 + 响应码集合」，**不提取响应体结构与 schema**；把数组换成 `PageResult` 不会被拦 | 与上一行同一个命令完成；人工按下方 diff 清单复核 |
 | `SeedPermissionCoverageTests` | **零影响**（不新增菜单/按钮，D-5′ 的直接收益） | 无需改动 |
 | `GoldenPayloadTests` | 与文档列表无关（智能体配置 diff） | 不受影响 |
 
@@ -487,9 +487,9 @@ dotnet test tests/MudAdmin.ContractTests          # 关闭更新模式后复跑�
 | 文件 | 预期变化 |
 |---|---|
 | `permissions.baseline.json` | `actions` 新增 `AiKnowledgeController.BatchRemove`、`AiKnowledgeController.BatchReprocess`、`AiKnowledgeController.Workspace`；`codes` **不变**（全部复用 `ai:knowledge:document:*`） |
-| `openapi.baseline.json` | `operations` 新增 3 条（`POST .../batch-remove`、`POST .../batch-reprocess`、`GET .../workspace`）；`GET /ai/knowledge/{id}/documents` 的 `parameters` 新增 `query:PageNum/PageSize/OrderByColumn/IsAsc`（来自 `[FromQuery] PageQuery`）+ `query:keyword/status/vectorSyncStatus/onlyFailed`；`schemas` 新增 `AiKnowledgeWorkspaceVo`、`AiKnowledgeBatchBo`、`AiKnowledgeBatchResultVo`、`AiKnowledgeBatchFailure`、`PageResultOfAiKnowledgeDocumentVo`、`ROfAiKnowledgeWorkspaceVo`、`ROfPageResultOfAiKnowledgeDocumentVo`，并**删除** `ROfIReadOnlyListOfAiKnowledgeDocumentVo`（该包装类型的唯一使用者就是本文改签名的端点） |
+| `openapi.baseline.json` | `operations` 新增 3 条（`POST .../batch-remove`、`POST .../batch-reprocess`、`GET .../workspace`）；`GET /ai/knowledge/{id}/documents` 的 `parameters` 新增 `query:PageNum/PageSize/OrderByColumn/IsAsc`（来自 `[FromQuery] PageQuery`）+ `query:keyword/status/vectorSyncStatus/onlyFailed`；基线不含 `schemas` 段，响应体由数组改 `PageResult` 不影响该门禁 |
 
-> 任何超出上表的 diff 视为夹带，必须回退后重新生成。`ROfIReadOnlyListOfAiKnowledgeDocumentVo` 的消失是"响应由数组改分页"的必然结果，不是夹带。
+> 任何超出上表的 diff 视为夹带，必须回退后重新生成。响应体由数组改分页只体现为前端调用签名与 `openapi` 端点参数的变化，基线本身不记录 schema。
 
 ---
 
@@ -841,12 +841,13 @@ pnpm test:unit
 
 | 批次 | 交付 | 说明 |
 |---|---|---|
-| B1 后端 | `GetAiKnowledgeDocumentsQuery` 改分页 + 关键词/状态/仅失败；`GetAiKnowledgeWorkspaceQuery` + `GET {id}/workspace`（SQL 分组聚合）；`BatchReprocess` / `BatchRemove` 命令与端点；`AiKnowledgeDocumentCounts` 三处共用 | `AiKnowledgeDocumentWorkspaceTests` 15 例全绿 |
-| B1 门禁 | `permissions.baseline.json`（action +3，codes 不变）、`openapi.baseline.json`（operation +3、查询参数 +8、schema 增删见 §4.4）已重生成并复核；关闭 `MUDADMIN_CONTRACT_UPDATE` 后复跑 140 例全绿 | 种子数据零改动 |
-| B2 前端 | 静态隐藏路由 `ai-knowledge-documents.ts`（`activePath` + `keepAlive:false`）；`documents.vue`（空态矩阵 / 字符串标题 / 摘要轮询 / 可见性暂停 / `syncing=0` 停止轮询） | 标题用例断言"字符串入参" |
-| B3 前端 | `documents-panel.vue`（阶段单选筛选 + `VxeGrid` 服务端分页 + 勾选批量 + 行操作 + 分段抽屉）、`use-document-upload.ts`、`helpers.documentStageOf` / `pickReprocessableDocuments` | 列 8→7（含 checkbox 与操作列） |
-| B4 前端 | `references-panel.vue` / `verify-panel.vue` / `grants-panel.vue`；`knowledge-chunks-drawer.vue` 改 `documentId + fileName`；`index.vue` 改跳转；删除抽屉与其用例；i18n zh/en 同步（删 11 个抽屉专用键） | 引用定位不再依赖当前页 |
-| 门禁结果 | 后端：ArchTests 89 / ContractTests 140 / UnitTests 1579 / Modules.AiKnowledge.Tests 296 / Modules.Demo 27 / Modules.Workflow 972 / 离线 IntegrationTests 309 —— 全绿；前端：`lint`（0 error，含 `check-api-drift`、`check-i18n`）/ `typecheck` / `test:unit`（含 36 个 ai-knowledge 用例）—— 全绿 | — |
+| B1 后端 | `GetAiKnowledgeDocumentsQuery` 改分页 + 关键词/状态/仅失败；`GetAiKnowledgeWorkspaceQuery` + `GET {id}/workspace`（SQL 分组聚合）；`BatchReprocess` / `BatchRemove` 命令与端点；`AiKnowledgeDocumentCounts` 四处共用（列表页 / 业务端目录 / 业务端详情 / 工作台） | `AiKnowledgeDocumentWorkspaceTests` 16 例全绿 |
+| B1 门禁 | `permissions.baseline.json`（action +3，codes 不变）、`openapi.baseline.json`（operation +3、查询参数 +8，基线不含 schema）已重生成并复核；关闭 `MUDADMIN_CONTRACT_UPDATE` 后复跑 140 例全绿 | 种子数据零改动 |
+| B2 前端 | 静态隐藏路由 `ai-knowledge-documents.ts`（`activePath` + `keepAlive:false`）；`documents.vue`（空态矩阵 / 字符串标题 / 摘要轮询 / 可见性暂停 / `syncing=0` 停止轮询 / 轮询静默不打开首屏 Spin） | 标题用例断言"字符串入参" |
+| B3 前端 | `documents-panel.vue`（阶段单选筛选 + `VxeGrid` 服务端分页 + 勾选批量 + 行操作 + 分段抽屉 + 上传批次统计 + 空态上传入口 + 翻页清空勾选）、`use-document-upload.ts`、`helpers.documentStageOf` / `pickReprocessableDocuments` | 列 = 勾选列 + 6 个数据列 + 操作列 |
+| B4 前端 | `references-panel.vue` / `verify-panel.vue` / `grants-panel.vue`；`knowledge-chunks-drawer.vue` 改 `documentId + fileName`；`index.vue` 改跳转；删除抽屉与其用例；i18n zh/en 同步（新增 4 键：上传批次 3 + 分段抽屉无文件名标题 1；删除 12 个抽屉专用键） | 引用定位不再依赖当前页 |
+| 复核修订 | ① 轮询改为静默取数（原实现每 5s 打开整页 Spin）；② 上传队列补「总数 / 成功 / 失败」统计；③ 空态补「上传文档」按钮；④ 翻页清空勾选（防跨页误删）；⑤ 业务端目录列表计数改用共享口径；⑥ 补 `vectorSyncStatus` 精确筛选用例；⑦ 清理 12 个抽屉遗留 i18n 键；⑧ 补齐 Tabs / Spin 高度链（`VxeGrid height:auto` 依赖）；⑨ 授权保存后刷新只读摘要；⑩ 召回引用无文件名时的分段抽屉标题兜底 | 需求说明 06 的 FR-1/FR-2/FR-6/FR-8 表述同步 |
+| 门禁结果 | 后端：ArchTests 89 / ContractTests 140 / UnitTests 1579 / Modules.AiKnowledge.Tests 297 / Modules.Demo 27 / Modules.Workflow 974 / 离线 IntegrationTests 309 —— 全绿；前端：`lint`（0 error，含 `check-api-drift`、`check-i18n`）/ `typecheck` / `test:unit`（含 34 个 ai-knowledge 用例）—— 全绿 | — |
 
 ### D. 实施检查清单
 
@@ -864,5 +865,13 @@ pnpm test:unit
 - [x] `index.vue` 入口跳转 + 移除抽屉相关状态
 - [x] `helpers.ts` 加 `documentStageOf` / `pickReprocessableDocuments`，删抽屉专用文案/计数函数
 - [x] 删除 `knowledge-detail-drawer.vue` 与对应测试，用例迁移
-- [x] i18n zh-CN / en-US 同步补齐
+- [x] i18n zh-CN / en-US 同步补齐，并清理 12 个抽屉遗留键
+- [x] 轮询静默（不打开首屏 Spin），首次加载不再触发面板二次取数
+- [x] 上传队列展示批次总数 / 成功数 / 失败列表，空态提供「上传文档」入口
+- [x] 翻页清空勾选，避免跨页残留导致批量误操作
+- [x] `Tabs` / `Spin` 高度链补齐，`VxeGrid`（`height:'auto'`）在 Tab 内正常撑满
+- [x] 授权弹窗保存后刷新只读摘要；召回引用无文件名时分段抽屉标题兜底
+- [x] 业务端目录列表计数改用 `AiKnowledgeDocumentCounts`（不再手写 `Count`）
+- [x] `AiKnowledgeDocumentWorkspaceTests` 补 `vectorSyncStatus` 精确筛选用例
+- [x] `docs/需求说明-06-AI知识库.md` 同步（FR-1 / FR-2.5 / FR-2.11~2.14 / FR-6.5 / FR-8.4 / 附录 A）
 - [x] 全量门禁执行并记录结果（含关闭 `MUDADMIN_CONTRACT_UPDATE` 后的复跑）

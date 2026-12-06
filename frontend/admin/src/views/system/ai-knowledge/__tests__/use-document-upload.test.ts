@@ -31,7 +31,9 @@ describe('文档上传队列', () => {
     const upload = vi.fn(async (item: File) => {
       order.push(item.name);
     });
-    const { enqueue, results, onSettled } = setup({ upload });
+    const { enqueue, results, onSettled, succeededCount, totalCount } = setup({
+      upload,
+    });
 
     await enqueue(file('a.md'));
     await enqueue(file('b.md'));
@@ -39,6 +41,9 @@ describe('文档上传队列', () => {
     expect(order).toEqual(['a.md', 'b.md']);
     expect(results.value).toHaveLength(0);
     expect(onSettled).toHaveBeenCalledTimes(2);
+    // 批次统计：总数累计入队文件，成功数累计成功次数
+    expect(totalCount.value).toBe(2);
+    expect(succeededCount.value).toBe(2);
   });
 
   it('失败项保留并记录原因，可重试成功', async () => {
@@ -46,16 +51,32 @@ describe('文档上传队列', () => {
       .fn()
       .mockRejectedValueOnce(new Error('boom'))
       .mockResolvedValueOnce(undefined);
-    const { enqueue, results, retry } = setup({ upload });
+    const { enqueue, results, retry, succeededCount, totalCount } = setup({
+      upload,
+    });
 
     await enqueue(file('a.md'));
     expect(results.value).toHaveLength(1);
     expect(results.value[0]?.error).toBe('boom');
+    expect(totalCount.value).toBe(1);
+    expect(succeededCount.value).toBe(0);
 
     retry(0);
     await tick();
     expect(results.value).toHaveLength(0);
     expect(upload).toHaveBeenCalledTimes(2);
+    expect(succeededCount.value).toBe(1);
+  });
+
+  it('清空记录同时复位批次统计', async () => {
+    const { clear, enqueue, succeededCount, totalCount } = setup();
+
+    await enqueue(file('a.md'));
+    expect(totalCount.value).toBe(1);
+
+    clear();
+    expect(totalCount.value).toBe(0);
+    expect(succeededCount.value).toBe(0);
   });
 
   it('疑似重复且用户放弃时不入队', async () => {

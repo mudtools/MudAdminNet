@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/*
+ * 渲染结果由 @mud/markdown 在 html:false + 协议白名单下生成，不接受外部 HTML。
+ * 模板须保持单根（外层包裹 <transition>），故 v-html 的 eslint 禁用放在此处的文件级作用域。
+ */
+/* eslint-disable vue/no-v-html */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { createChatMarkdown, normalizeStreamingMarkdown } from '@mud/markdown';
@@ -163,8 +168,6 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- 渲染结果由 @mud/markdown 在 html:false + 协议白名单下生成，不接受外部 HTML -->
-  <!-- eslint-disable-next-line vue/no-v-html -->
   <div ref="container" class="chat-markdown min-w-0" v-html="html"></div>
 </template>
 

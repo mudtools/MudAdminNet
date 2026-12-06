@@ -403,14 +403,17 @@ public sealed class GetAiKnowledgeCatalogQueryHandler(
 
         var ids = rows.Select(a => a.Id).ToArray();
         var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => ids.Contains(a.KnowledgeId))
-            .ToListAsync(a => new { a.KnowledgeId, a.Status }, cancellationToken);
+            .ToListAsync(a => new { a.KnowledgeId, a.Status, a.VectorSyncStatus }, cancellationToken);
         var capabilities = await accessGuard.GetCapabilitiesAsync(ids, cancellationToken);
         var agents = await agentDirectory.ResolveAsync(ids, cancellationToken);
         var items = rows.Select(row =>
         {
-            var own = documents.Where(item => item.KnowledgeId == row.Id).ToArray();
-            return new AiKnowledgeCatalogItemVo(row.Id, row.Name, row.Description, own.Length,
-                own.Count(item => item.Status == AiKnowledgeDocumentStatus.Ready),
+            // 计数口径唯一来源：与治理端列表页、工作台摘要共用（见 AiKnowledgeDocumentCounts）。
+            var counts = AiKnowledgeDocumentCounts.FromRows(documents
+                .Where(item => item.KnowledgeId == row.Id)
+                .Select(item => (item.Status, (string?)item.VectorSyncStatus)));
+            return new AiKnowledgeCatalogItemVo(row.Id, row.Name, row.Description, counts.Total,
+                counts.Ready,
                 capabilities.TryGetValue(row.Id, out var capability) && capability.CanRead,
                 row.UpdateTime,
                 agents.GetValueOrDefault(row.Id) ?? []);
