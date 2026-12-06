@@ -197,31 +197,29 @@ function close() {
       leave-to-class="translate-x-3"
     >
       <!-- 层级：抽屉/遮罩 2000 → 面板 2020 → antd 下拉 2050（Select 继承抽屉 ZIndexProvider + 50） -->
+      <!-- Teleport 到 body 后脱离了 antd 变量作用域，需补 css-var-root 才能解析 bg-card / text-muted-foreground 等语义色 -->
       <aside
         v-if="open"
-        class="bg-card fixed top-0 bottom-0 z-[2020] flex flex-col overflow-hidden border-l shadow-2xl"
+        class="css-var-root bg-card text-card-foreground border-border fixed top-0 bottom-0 z-[2020] flex flex-col overflow-hidden rounded-l-xl border-l text-sm shadow-2xl"
         style="
           right: 682px;
           z-index: 2020;
           width: 400px;
           max-width: calc(100vw - 680px);
-          background-color: hsl(var(--card));
-          border-top-left-radius: 12px;
-          border-bottom-left-radius: 12px;
         "
         :aria-label="$t('pages.ai.model.presetPanelTitle')"
       >
         <div class="flex items-start justify-between gap-3 border-b px-4 py-3">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <span class="text-sm font-medium">
+              <span class="text-base font-medium">
                 {{ $t('pages.ai.model.presetPanelTitle') }}
               </span>
               <Tag v-if="applied" color="green">
                 {{ $t('pages.ai.model.presetAppliedTag') }}
               </Tag>
             </div>
-            <div class="text-muted-foreground mt-0.5 text-xs leading-5">
+            <div class="text-muted-foreground mt-0.5 text-sm leading-6">
               {{ $t('pages.ai.model.presetPanelSubtitle') }}
             </div>
           </div>
@@ -234,7 +232,7 @@ function close() {
           class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4"
         >
           <div>
-            <div class="text-muted-foreground mb-1.5 text-xs">
+            <div class="text-muted-foreground mb-1.5 text-sm">
               {{ $t('pages.ai.model.presetPurposeLabel') }}
             </div>
             <Segmented v-model:value="purpose" block :options="purposeOptions">
@@ -245,7 +243,7 @@ function close() {
           </div>
 
           <div>
-            <div class="text-muted-foreground mb-1.5 text-xs">
+            <div class="text-muted-foreground mb-1.5 text-sm">
               {{ $t('pages.ai.model.providerLabel') }}
             </div>
             <Select
@@ -277,7 +275,7 @@ function close() {
           </div>
 
           <div>
-            <div class="text-muted-foreground mb-1.5 text-xs">
+            <div class="text-muted-foreground mb-1.5 text-sm">
               {{ $t('pages.ai.model.modelNameLabel') }}
             </div>
             <Select
@@ -294,7 +292,7 @@ function close() {
                   <span class="truncate text-sm">
                     {{ modelFriendly(option.value) }}
                   </span>
-                  <span class="text-muted-foreground truncate text-xs">
+                  <span class="text-muted-foreground truncate text-sm">
                     {{ option.value }}
                     <template v-if="modelDimension(option.value)">
                       · {{ modelDimension(option.value) }}
@@ -307,13 +305,13 @@ function close() {
 
           <div
             v-if="activePreset?.descriptionKey"
-            class="text-warning text-xs leading-5"
+            class="text-warning text-sm leading-6"
           >
             {{ $t(activePreset.descriptionKey) }}
           </div>
           <a
             v-if="activePreset?.docsUrl"
-            class="inline-block text-xs"
+            class="text-primary inline-block text-sm hover:underline"
             :href="activePreset.docsUrl"
             rel="noopener noreferrer"
             target="_blank"
@@ -329,7 +327,7 @@ function close() {
             v-if="activePreset && selectedModel"
             class="rounded-lg border p-3"
           >
-            <dl class="grid grid-cols-[64px_1fr] gap-x-3 gap-y-2 text-xs">
+            <dl class="grid grid-cols-[84px_1fr] gap-x-3 gap-y-2 text-sm">
               <dt class="text-muted-foreground">
                 {{ $t('pages.ai.model.typeLabel') }}
               </dt>
@@ -365,20 +363,20 @@ function close() {
             </dl>
           </div>
 
-          <div v-else class="text-muted-foreground text-xs leading-5">
+          <div v-else class="text-muted-foreground text-sm leading-6">
             {{ $t('pages.ai.model.presetSelectRequired') }}
           </div>
 
           <div
             v-if="hasExisting"
-            class="border-warning/30 bg-warning/10 text-warning rounded-md border px-3 py-2 text-xs leading-5"
+            class="border-warning/30 bg-warning/10 text-warning rounded-md border px-3 py-2 text-sm leading-6"
           >
             {{ $t('pages.ai.model.presetOverwriteWarning') }}
           </div>
         </div>
 
         <div class="space-y-2 border-t px-4 py-3">
-          <div class="text-muted-foreground text-xs leading-5">
+          <div class="text-muted-foreground text-sm leading-6">
             {{ $t('pages.ai.model.presetHint') }}
           </div>
           <a-button
