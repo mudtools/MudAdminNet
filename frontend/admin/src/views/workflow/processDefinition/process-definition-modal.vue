@@ -166,6 +166,9 @@ const [BasicModal, modalApi] = useVbenModal({
       }
 
       await markInitialized();
+    } catch (error) {
+      // 加载失败不额外 toast（HTTP 层已统一提示）：这里只保证 loading 复位、弹窗可关闭可重试
+      console.error(error);
     } finally {
       if (currentOpen === openRequestSeq) {
         modalApi.modalLoading(false);

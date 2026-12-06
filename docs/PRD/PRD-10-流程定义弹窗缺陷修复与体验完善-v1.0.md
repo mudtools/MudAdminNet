@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | **v1.1（已评审，实施基线）** |
+| 文档版本 | **v1.2（已评审，实施基线）** |
 | 编制角色 | 产品经理 + 高级前端工程师（联合视角） |
 | 评审角色 | 产品经理 / 系统架构师 / 高级程序员 / 测试负责人 |
 | 编制日期 | 2026-12-06 |
@@ -17,6 +17,7 @@
 |---|---|---|---|
 | v1.0 | 2026-12-06 | 首版：12 项修复/完善项 + 单测补测方案 + 4 个待确认决策点 | 产品/前端 |
 | v1.1 | 2026-12-06 | 完成产品/架构/代码复用/测试四视角复核；修正 3 处过度设计（自造编码正则、标题词条、未使用的 `formPath` 类型）；新增后端最小不变量（`flowCode` 编辑不可变）；把"零后端改动"改为"1 处后端不变量 + 前端契约对齐"；决策点 D1/D4 定案 | 评审组 |
+| v1.2 | 2026-12-06 | 实施验收复核：补齐设计器保存这条 `flowCode` 写入口的不变量与前端只读；加载失败不再产生未处理的 Promise 拒绝；修正 E15 关于 `formBinding` 未绑定时序列化行为的描述 | 评审组 |
 
 > **行号说明**：文中 `file:line` 为评审时源码快照，实施以符号（函数/常量名）为准。
 
@@ -24,7 +25,7 @@
 
 ## 0. 先读：结论与承接关系
 
-v1.0 提出的缺陷**全部成立**，但"零后端改动"这一前提不成立：`flowCode` 是版本族身份（FR-1.4「同一流程编码的多版本分别成行」），后端更新路径允许改写它且未加版本族锁，只在界面做只读并不能阻止接口层改坏版本族。因此 v1.1 的基线是 **1 处后端不变量 + 前端契约对齐**，其余保持前端与 i18n 改动。
+v1.0 提出的缺陷**全部成立**，但"零后端改动"这一前提不成立：`flowCode` 是版本族身份（FR-1.4「同一流程编码的多版本分别成行」），后端更新路径允许改写它且未加版本族锁，只在界面做只读并不能阻止接口层改坏版本族。因此 v1.1 的基线是 **1 条后端不变量（覆盖更新与设计器保存两个写入口）+ 前端契约对齐**，其余保持前端与 i18n 改动。
 
 | 结论 | 证据 |
 |---|---|
@@ -66,7 +67,7 @@ v1.0 提出的缺陷**全部成立**，但"零后端改动"这一前提不成立
 | E12 | 弹窗无任何单元测试；同目录仅有分类树测试 | `processDefinition/` 下 `category-tree.test.ts` 平铺，无 `__tests__` | 成立 |
 | E13 | 前端类型漂移：`canEdit` 后端 VO 不返回；`formPath` 后端返回但前端未声明；API 入参为 `any` | `api/workflow/definition/model.d.ts:16`；`api/workflow/definition/index.ts:56,64` | 成立 |
 | E14 | `FlowDefinitionBo` 同时被列表/未发布列表查询复用 | `FlowDefinitionController.cs:32,41` | 新增：拆分校验器会波及查询绑定，故本轮不拆 |
-| E15 | 详情 `formBinding` 在未绑定时因全局 `WhenWritingNull` 直接**不出现在响应里** | `MudAdminJsonOptions.cs:25`；`FlowDefinitionQueryHandlers.cs:32` | 新增：前端类型应声明为可选 |
+| E15 | 详情 `formBinding` 是值类型字段，未绑定时转换器写出 `null`（全局 `WhenWritingNull` 不作用于值类型），响应中该键仍存在、值为 `null` | `MudAdminJsonOptions.cs:25`；`WorkflowFormBinding.cs:261-267`；`FlowDefinitionQueryHandlers.cs:32` | 新增：前端类型应声明为可空 |
 | E16 | 列表版本格式化 `V{n}.0` 与弹窗展示重复 | `data.tsx:30` | 新增：抽公共格式化函数 |
 | E17 | 后端对 `flowCode` 只有必填 + 长度 40，无字符集约束 | `FlowDefinitionValidators.cs:14-19` | 新增：前端自造正则会与导入链路分叉 |
 | E18 | 文档原引用 `frontend/AGENTS.md` 不存在 | 仓库该路径无文件，前端约定在根 `AGENTS.md` | 修正引用 |
@@ -125,7 +126,7 @@ v1.0 提出的缺陷**全部成立**，但"零后端改动"这一前提不成立
 | i18n | **无冲突** | key 中英对齐由 `packages/foundation/src/i18n/__tests__/i18n.test.ts:34-43` 拦截 |
 | 文档引用 | **有误** | `frontend/AGENTS.md` 不存在，已改为根 `AGENTS.md` |
 
-**架构结论**：链路完整、无架构冲突；唯一缺口是后端缺少 `flowCode` 不变量（1 处 Handler + 1 条单测），其余均在前端契约层收敛。
+**架构结论**：链路完整、无架构冲突；唯一缺口是后端缺少 `flowCode` 不变量（覆盖更新与设计器保存两个写入口，2 条单测），其余均在前端契约层收敛。
 
 ### 2.1.3 高级程序员视角（重复/冗余）
 
@@ -171,7 +172,7 @@ v1.0 提出的缺陷**全部成立**，但"零后端改动"这一前提不成立
 | 身份不变 | 任何入口都无法把定义的 `flowCode` 改成别的值（后端拒绝 + 前端只读） |
 | 心智一致 | 新增继承左侧分类；字段文案准确表达用途；编辑态可见版本与绑定摘要 |
 | 可回归 | 纯函数 4 例 + 组件 T1~T8 + 后端 1 例，`pnpm test:unit` 全绿 |
-| 改动可枚举 | 前端 4 个文件 + 2 个测试文件 + 2 份 i18n；后端 1 个 Handler + 1 条测试；不动 DTO/端点/表结构 |
+| 改动可枚举 | 前端 4 个文件 + 1 个设计器面板 + 2 个测试文件 + 2 份 i18n；后端 2 个 Handler + 1 个常量 + 2 条测试；不动 DTO/端点/表结构 |
 
 ### 3.2 非目标
 
@@ -361,8 +362,8 @@ export const PublishStatusEnum = {
 
 - **根因**：`flowCode` 是版本族身份（历史版本、发布锁、设计器锁均按编码），后端更新允许改写且未加锁（E7）。
 - **改法**：
-  1. **后端（唯一后端改动）**：`UpdateFlowDefinitionCommandHandler` 在加载定义、校验修订号与可编辑性后，比较入参 `FlowCode` 与库内值；不一致直接抛领域错误，不再赋值。
-  2. **前端（体验层）**：编辑态 `flowCode` 输入框 `disabled`，附提示"流程编码创建后不可修改，如需新编码请复制为新流程"。
+  1. **后端（唯一后端不变量）**：`UpdateFlowDefinitionCommandHandler` 在加载定义、校验修订号与可编辑性后，比较入参 `FlowCode` 与库内值；不一致直接抛领域错误，不再赋值。同一不变量必须覆盖**设计器保存**入口（`SaveDesignerDefinitionCommandHandler` 同样写 `FlowCode`），否则设计器仍可改坏版本族。
+  2. **前端（体验层）**：编辑态 `flowCode` 输入框 `disabled`，附提示"流程编码创建后不可修改，如需新编码请复制为新流程"；设计器「流程属性」中的编码对已有定义同样只读。
   3. 新增态保持可编辑：必填、`maxlength=40`（与后端上限一致），并提示"与已有编码相同将生成新版本"。
   4. **不引入字符集正则**（D6）：需求文档未定义，导入链路不校验，前端自造规则会拒绝合法数据。
 
@@ -380,6 +381,7 @@ if (!string.IsNullOrWhiteSpace(body.FlowCode)
 - **验收**：
   - Given 编辑 V3.0，Then 编码只读且不进入可编辑焦点。
   - Given 直接调用 `PUT /workflow/definition` 传入不同 `flowCode`，Then 后端拒绝且不写库。
+  - Given 设计器保存（`/workflow/designer/**`）提交不同 `flowCode`，Then 后端同样拒绝且不写库。
   - Given 新增时输入 41 个字符，Then 输入框阻止继续输入。
 
 ### 5.2 P1
@@ -577,7 +579,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 - [x] FIX-02 「表单路径」字段与 i18n key 已删除，新增仅 3 个字段
 - [x] FIX-03 提交体白名单化，不再回传 `formBinding`
 - [x] FIX-04 已发布/失效行不出现「编辑信息」，弹窗二次守卫生效
-- [x] FIX-05 编辑态编码只读；后端拒绝改编码；新增编码长度校验生效
+- [x] FIX-05 编辑态编码只读；后端在更新与设计器保存两条写入口都拒绝改编码；新增编码长度校验生效
 - [x] FIX-06 加载失败 loading 复位；快速重复打开只保留最后一次
 - [x] FIX-07 新增继承左侧选中分类
 - [x] FIX-08 术语、占位、长度提示到位（标题保持全站一致）
@@ -606,7 +608,10 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | `api/workflow/definition/index.ts` | 新增/更新入参改为强类型 |
 | `packages/foundation/src/i18n/langs/{zh-CN,en-US}/pages/workflow/processDefinition.json` | 删除 `formPath`；改名 `flowCode`；新增占位/提示/只读/摘要文案 |
 | `modules/.../Application/Definitions/FlowDefinitionCommands.cs` | 更新路径拒绝编码变更，删除编码赋值 |
-| `tests/MudAdmin.Modules.Workflow.Tests/FlowDefinitionCommandRevisionTests.cs` | 新增编码不可变用例 |
+| `modules/.../Application/Definitions/DesignerCommands.cs` | 设计器保存对已有定义拒绝编码变更，编码统一回显库内值 |
+| `modules/.../Domain/WorkflowConstants.cs` | 新增 `WorkflowMessages.FlowCodeImmutable`，两条写入口共用同一文案 |
+| `views/workflow/components/designer/mimic/panels/FlowPropertiesPanel.vue` | 已有定义的流程编码输入只读，并提示不可修改 |
+| `tests/MudAdmin.Modules.Workflow.Tests/FlowDefinitionCommandRevisionTests.cs` | 新增编码不可变用例（更新入口 + 设计器保存入口） |
 
 ---
 
@@ -646,9 +651,12 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | 层 | 文件 | 内容 |
 |---|---|---|
 | 后端 | `modules/.../Application/Definitions/FlowDefinitionCommands.cs` | 更新路径校验 `flowCode` 与库内一致，否则抛"流程编码创建后不可修改"；删除编码赋值 |
-| 后端 | `tests/MudAdmin.Modules.Workflow.Tests/FlowDefinitionCommandRevisionTests.cs` | 新增「更新_流程编码变更时拒绝且不写库」「更新_编码回显一致时允许改名称」 |
-| 前端 | `views/workflow/processDefinition/process-definition-modal.vue` | `expectedRevision` / 请求序列 / try-finally / 发布态守卫 / 删除 formPath / 编码只读 / 占位与长度 / description / 表单绑定摘要 / 白名单提交 |
+| 后端 | `modules/.../Application/Definitions/DesignerCommands.cs` | 设计器保存对已有定义执行同一编码不变量，并把编码统一回显为库内值 |
+| 后端 | `modules/.../Domain/WorkflowConstants.cs` | 新增 `WorkflowMessages.FlowCodeImmutable`，两个写入口共用 |
+| 后端 | `tests/MudAdmin.Modules.Workflow.Tests/FlowDefinitionCommandRevisionTests.cs` | 新增「更新_流程编码变更时拒绝且不写库」「更新_编码回显一致时允许改名称」「设计器保存_流程编码变更时拒绝且不写库」 |
+| 前端 | `views/workflow/processDefinition/process-definition-modal.vue` | `expectedRevision` / 请求序列 / try-finally / 发布态守卫 / 删除 formPath / 编码只读 / 占位与长度 / description / 表单绑定摘要 / 白名单提交；加载失败只复位 loading 不抛未处理拒绝 |
 | 前端 | `views/workflow/processDefinition/index.vue` | 「编辑信息」按 `isPublish === Unpublished` 裁剪；新增继承左侧分类 |
+| 前端 | `views/workflow/components/designer/mimic/panels/FlowPropertiesPanel.vue` | 已有定义的流程编码只读并提示不可修改 |
 | 前端 | `views/workflow/processDefinition/constant.ts` | `PublishStatusEnum`、`formatDefinitionVersion`；`publishStatusOptions` 引用枚举 |
 | 前端 | `views/workflow/processDefinition/data.tsx` | 版本列复用 `formatDefinitionVersion` |
 | 前端 | `views/workflow/processDefinition/definition-payload.ts`（新增） | `ProcessDefinitionForm` + `toSavePayload` |
@@ -663,15 +671,15 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | `dotnet build MudAdmin.slnx` | 0 error |
 | `dotnet test tests/MudAdmin.ArchTests` | 89 通过（net10.0 / net11.0 双目标） |
 | `dotnet test tests/MudAdmin.ContractTests` | 140 通过（OpenAPI 基线未变更） |
-| `dotnet test tests/MudAdmin.Modules.Workflow.Tests` | 974 通过（含新增 2 例） |
+| `dotnet test tests/MudAdmin.Modules.Workflow.Tests` | 975 通过（含更新入口 2 例 + 设计器保存 1 例） |
 | `pnpm typecheck`（workspace） | 全包 0 error |
 | `pnpm lint` | 0 error（既有 warning 未新增错误） |
-| `pnpm test:unit` | admin 82 文件 / 478 用例通过，其余包通过 |
+| `pnpm test:unit` | admin 79 文件 / 440 用例通过（首轮 4 个文件因 Node 堆内存不足崩溃，单独复跑通过，非用例失败）；`packages/foundation` 等其余包通过 |
 | `packages/foundation` i18n 一致性 | 4 通过 |
 
 ### E.3 与 v1.0 的偏差说明
 
-1. 后端由"零改动"改为"1 条领域不变量"，不改 DTO / 端点 / 表结构，OpenAPI 基线未变。
+1. 后端由"零改动"改为"1 条领域不变量，覆盖更新与设计器保存两条写入口"，不改 DTO / 端点 / 表结构，OpenAPI 基线未变。
 2. 撤回 `addTitle` / `editTitle`：标题继续使用 `pages.common.add/edit`，对象识别由 `description` 承担。
 3. 撤回 `flowCode` 字符集正则：只保留必填 + 40 字符 + trim。
 4. 撤回给 `ProcessDefinition` 补 `formPath` 类型：无消费方，改为 `formBinding` 可选。
