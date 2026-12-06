@@ -127,9 +127,7 @@ watch(
     </div>
     <template v-else>
       <!-- 摘要条：按引用状态分组计数，一眼看出被哪些版本占用 -->
-      <div
-        class="bg-card flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-4 py-2.5"
-      >
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span class="text-sm font-medium">
           {{ $t('pages.system.aiKnowledge.referencesSummary') }}
         </span>

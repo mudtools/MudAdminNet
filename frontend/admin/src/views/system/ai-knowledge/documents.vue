@@ -318,7 +318,11 @@ onBeforeUnmount(() => {
             type="info"
           />
 
-          <Tabs v-model:active-key="activeTab" class="min-h-0 flex-1">
+          <!-- Tab 区域整体作为一张白卡：标签栏与所有面板共享同一块底色，避免内容散落在页面背景上 -->
+          <Tabs
+            v-model:active-key="activeTab"
+            class="bg-card min-h-0 flex-1 rounded-lg border px-3 pt-1 pb-3"
+          >
             <TabPane
               key="documents"
               :tab="$t('pages.system.aiKnowledge.tabDocuments')"

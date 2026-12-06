@@ -57,9 +57,9 @@ defineExpose({ getValues, resetFields });
 <template>
   <SearchForm
     ref="formRef"
-    :default-expanded="true"
     :fields="fields"
     :keyword="{ label: 'pages.system.aiKnowledge.filterKeyword' }"
+    variant="plain"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

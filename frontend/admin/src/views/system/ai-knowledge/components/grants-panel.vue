@@ -73,9 +73,7 @@ defineExpose({ reload: () => void load() });
   </div>
   <div v-else class="flex h-full min-h-0 flex-col gap-3">
     <!-- 摘要只读：编辑入口统一收敛到授权弹窗，避免两个地方改同一份数据 -->
-    <div
-      class="bg-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-2.5"
-    >
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div class="min-w-0">
         <div class="text-sm font-medium">
           {{ $t('pages.system.aiKnowledge.grantsSummary') }}
@@ -94,7 +92,7 @@ defineExpose({ reload: () => void load() });
       show-icon
       type="error"
     />
-    <div class="bg-card min-h-0 flex-1 overflow-auto rounded-lg border p-3">
+    <div class="min-h-0 flex-1 overflow-auto rounded-lg border p-3">
       <ResourceGrantEditor
         :config="config"
         :descriptor="schema"
