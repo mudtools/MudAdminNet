@@ -1,5 +1,6 @@
 using FluentValidation;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -14,6 +15,31 @@ public sealed class SysAiModelBoValidator : AbstractValidator<SysAiModelBo>
         RuleFor(x => x.ModelType)
             .Must(value => value is null || SysAiModel.IsValidModelType(value))
             .WithMessage("模型类型仅支持 Chat、Embedding、Rerank");
+        RuleFor(x => x.ModelKey)
+            .MaximumLength(SysAiModel.MaxModelKeyLength).WithMessage("模型标识过长")
+            .When(x => !string.IsNullOrWhiteSpace(x.ModelKey));
+        RuleFor(x => x.DisplayName)
+            .MaximumLength(SysAiModel.MaxDisplayNameLength).WithMessage("展示名过长")
+            .When(x => !string.IsNullOrWhiteSpace(x.DisplayName));
+        RuleFor(x => x.Provider)
+            .MaximumLength(SysAiModel.MaxProviderLength).WithMessage("供应商标识过长")
+            .When(x => !string.IsNullOrWhiteSpace(x.Provider));
+        RuleFor(x => x.BaseUrl)
+            .MaximumLength(SysAiModel.MaxBaseUrlLength).WithMessage("模型端点过长")
+            .When(x => !string.IsNullOrWhiteSpace(x.BaseUrl));
+        RuleFor(x => x.ModelName)
+            .MaximumLength(SysAiModel.MaxModelNameLength).WithMessage("上游模型名过长")
+            .When(x => !string.IsNullOrWhiteSpace(x.ModelName));
+        RuleFor(x => x.SystemPrompt)
+            .MaximumLength(SysAiModel.MaxSystemPromptLength).WithMessage("模型指令过长")
+            .When(x => !string.IsNullOrWhiteSpace(x.SystemPrompt));
+        RuleFor(x => x.Remark)
+            .MaximumLength(SysAiModel.MaxRemarkLength).WithMessage("备注过长")
+            .When(x => !string.IsNullOrWhiteSpace(x.Remark));
+        RuleFor(x => x.ReasoningEffort)
+            .Must(IsReasoningEffort).WithMessage("推理档位仅支持 none、low、medium、high、extra_high");
+        RuleFor(x => x.ReasoningOutput)
+            .Must(IsReasoningOutput).WithMessage("思考输出仅支持 none、summary、full");
         RuleFor(x => x.Temperature)
             .InclusiveBetween(0d, 2d).WithMessage("采样温度必须在 0 到 2 之间");
         RuleFor(x => x.TopP)
@@ -43,7 +69,19 @@ public sealed class SysAiModelBoValidator : AbstractValidator<SysAiModelBo>
         RuleFor(x => x)
             .Must(x => !HasModelType(x.ModelType) || IsEmbedding(x.ModelType) || x.Dimension is null)
             .WithMessage("仅 Embedding 模型可配置输出维度");
+        RuleFor(x => x)
+            .Must(x => !IsNonChat(x.ModelType)
+                || (string.IsNullOrWhiteSpace(x.ReasoningEffort) && string.IsNullOrWhiteSpace(x.ReasoningOutput)))
+            .WithMessage("仅 Chat 模型可配置推理档位与思考输出");
     }
+
+    private static bool IsReasoningEffort(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            || AiReasoningEfforts.IsValid(value.Trim().ToLowerInvariant());
+
+    private static bool IsReasoningOutput(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            || AiReasoningOutputs.IsValid(value.Trim().ToLowerInvariant());
 
     private static bool HasModelType(string? value)
         => !string.IsNullOrWhiteSpace(value);

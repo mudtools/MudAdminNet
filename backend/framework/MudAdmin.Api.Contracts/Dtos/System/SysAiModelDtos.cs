@@ -134,22 +134,22 @@ public class SysAiModelBo
     /// <summary>是否支持图片输入（Y/N，默认 N；仅 Chat 可为 Y）</summary>
     public string? SupportsVision { get; set; }
 
-    /// <summary>Chat 采样温度（可空；有效范围 [0,2]；修改 null = 不变）</summary>
+    /// <summary>Chat 采样温度（可空；有效范围 [0,2]；修改 null = 清除，恢复供应商默认）</summary>
     public double? Temperature { get; set; }
 
-    /// <summary>Chat 核采样概率（可空；有效范围 (0,1]；修改 null = 不变）</summary>
+    /// <summary>Chat 核采样概率（可空；有效范围 (0,1]；修改 null = 清除，恢复供应商默认）</summary>
     public double? TopP { get; set; }
 
-    /// <summary>Chat 最大输出 token 数（可空；必须为正整数；修改 null = 不变）</summary>
+    /// <summary>Chat 最大输出 token 数（可空；必须为正整数；修改 null = 清除，恢复供应商默认）</summary>
     public int? MaxOutputTokens { get; set; }
 
     /// <summary>Embedding 输出维度（可空；Embedding 必填且必须为正整数）</summary>
     public int? Dimension { get; set; }
 
-    /// <summary>推理档位（可空；none/low/medium/high/extra_high；修改 null = 不变）</summary>
+    /// <summary>推理档位（可空；none/low/medium/high/extra_high；修改 null = 清除；仅 Chat）</summary>
     public string? ReasoningEffort { get; set; }
 
-    /// <summary>思考输出粒度（可空；none/summary/full；修改 null = 不变）</summary>
+    /// <summary>思考输出粒度（可空；none/summary/full；修改 null = 清除；仅 Chat）</summary>
     public string? ReasoningOutput { get; set; }
 
     /// <summary>状态（0 启用 1 停用）</summary>
@@ -160,7 +160,7 @@ public class SysAiModelBo
 
     /// <summary>
     /// 降级模型标识：主模型在"首字节前"失败时单层降级到该模型；
-    /// 修改时 null = 不变，空串 = 清除。目标必须存在、启用且与当前模型同类型。
+    /// 修改时 null/空串 = 清除；仅 Chat 模型可配置。目标必须存在、启用且为 Chat。
     /// </summary>
     public string? FallbackModelKey { get; set; }
 

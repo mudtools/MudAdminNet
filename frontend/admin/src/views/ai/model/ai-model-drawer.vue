@@ -44,6 +44,7 @@ import AiModelPresetPanel from './ai-model-preset-panel.vue';
 import {
   AI_MODEL_TYPE_OPTIONS,
   createAiModelFormValues,
+  isLocalEndpoint,
   normalizeAiModelFormValues,
   validateAiModelFormValues,
 } from './model';
@@ -111,8 +112,15 @@ const reasoningOutputOptions = [
 ];
 const statusOptions = getDictOptions(DictEnum.SYS_NORMAL_DISABLE);
 
-/** 降级模型候选：其它「已启用」模型（后端也会校验存在且启用，这里只做防呆） */
+/** 降级模型候选：其它「已启用」的 Chat 模型（后端也会校验存在且启用，这里只做防呆） */
 const fallbackOptions = ref<{ label: string; value: string }[]>([]);
+
+/** 动态排除当前模型自身：编辑标识后候选仍可能包含它 */
+const fallbackSelectOptions = computed(() =>
+  fallbackOptions.value.filter(
+    (item) => item.value !== formData.value.modelKey,
+  ),
+);
 
 async function loadFallbackOptions(selfKey?: string) {
   try {
@@ -122,7 +130,6 @@ async function loadFallbackOptions(selfKey?: string) {
         (item) =>
           item.status === '0' &&
           (item.modelType ?? 'Chat') === 'Chat' &&
-          isChat.value &&
           item.modelKey !== selfKey &&
           item.modelKey !== formData.value.modelKey,
       )
@@ -136,15 +143,31 @@ async function loadFallbackOptions(selfKey?: string) {
   }
 }
 
+/** 可选文本的最大长度规则：与后端列长度一致，避免超长值到数据库层才报错 */
+function maxLengthRule(max: number, message: string) {
+  return {
+    validator: async (_rule: unknown, value: unknown) => {
+      if (typeof value === 'string' && value.trim().length > max) {
+        throw new Error(message);
+      }
+    },
+  };
+}
+
 const formRules = ref<AntdFormRules<FormData>>({
   baseUrl: [
     { required: true, message: t('ui.formRules.required') },
     {
       validator: async (_rule, value) => {
-        if (!value || /^https?:\/\/\S+/.test(value)) {
+        if (!value) {
           return;
         }
-        throw new Error(t('pages.ai.model.baseUrlInvalid'));
+        if (String(value).trim().length > 255) {
+          throw new Error(t('pages.ai.model.baseUrlTooLong'));
+        }
+        if (!/^https?:\/\/\S+/.test(value)) {
+          throw new Error(t('pages.ai.model.baseUrlInvalid'));
+        }
       },
     },
   ],
@@ -152,14 +175,26 @@ const formRules = ref<AntdFormRules<FormData>>({
     { required: true, message: t('ui.formRules.required') },
     {
       validator: async (_rule, value) => {
-        if (!value || /^[a-z0-9][a-z0-9_-]*$/.test(value)) {
+        if (!value) {
           return;
         }
-        throw new Error(t('pages.ai.model.modelKeyInvalid'));
+        if (String(value).trim().length > 50) {
+          throw new Error(t('pages.ai.model.modelKeyTooLong'));
+        }
+        if (!/^[a-z0-9][a-z0-9_-]*$/.test(value)) {
+          throw new Error(t('pages.ai.model.modelKeyInvalid'));
+        }
       },
     },
   ],
-  modelName: [{ required: true, message: t('ui.formRules.required') }],
+  displayName: [maxLengthRule(100, t('pages.ai.model.displayNameTooLong'))],
+  provider: [maxLengthRule(50, t('pages.ai.model.providerTooLong'))],
+  modelName: [
+    { required: true, message: t('ui.formRules.required') },
+    maxLengthRule(100, t('pages.ai.model.modelNameTooLong')),
+  ],
+  systemPrompt: [maxLengthRule(2000, t('pages.ai.model.systemPromptTooLong'))],
+  remark: [maxLengthRule(500, t('pages.ai.model.remarkTooLong'))],
   dimension: [
     {
       validator: async () => {
@@ -223,8 +258,6 @@ const lastAuto = ref<AutoFilled>({
   modelKey: '',
   modelName: '',
 });
-/** 上次套用模板的用途：切换用途时据此识别并清理模板来源的配置 */
-const lastAutoType = ref<AiModelType>();
 /** 表单已有端点/模型名：面板据此提示"套用会覆盖" */
 const hasExistingPresetValues = computed(
   () => !!formData.value.baseUrl?.trim() || !!formData.value.modelName?.trim(),
@@ -283,7 +316,7 @@ function applyPreset(
     model.modelType,
   );
   lastAuto.value = { ...auto };
-  lastAutoType.value = model.modelType;
+  formInstance.value?.clearValidate();
   if (!silent) {
     window.message.success(
       t('pages.ai.model.presetApplied', { name: t(preset.labelKey) }),
@@ -300,28 +333,53 @@ function handlePanelApply(payload: {
 }
 
 /**
- * 手动切换用途：若当前模型名仍来自其它用途的模板，则清空模型名与类型参数。
- * 用户手填的模型名保留（可能是有意配置），由后端领域校验兜底。
+ * 真正切换用途：清理上游模型名与类型参数，避免"对话模型被保存成 Embedding/Rerank"。
+ * 标识/展示名仅在仍为模板自动生成值时联动清理，用户手改的保留。
  */
-function handleModelTypeChange(next: AiModelType) {
-  const presetType = lastAutoType.value;
-  if (!presetType || presetType === next) {
-    return;
-  }
-  if (formData.value.modelName !== lastAuto.value.modelName) {
-    return;
-  }
+function switchModelType(next: AiModelType) {
+  const keepModelKey = formData.value.modelKey !== lastAuto.value.modelKey;
+  const keepDisplayName =
+    formData.value.displayName !== lastAuto.value.displayName;
+
   formData.value.modelName = '';
   formData.value.dimension = null;
-  if (formData.value.modelKey === lastAuto.value.modelKey) {
+  if (!keepModelKey) {
     formData.value.modelKey = '';
   }
-  if (formData.value.displayName === lastAuto.value.displayName) {
+  if (!keepDisplayName) {
     formData.value.displayName = '';
   }
   lastAuto.value = { displayName: '', modelKey: '', modelName: '' };
-  lastAutoType.value = undefined;
-  window.message.warning(t('pages.ai.model.presetTypeChanged'));
+  formData.value.modelType = next;
+  formInstance.value?.clearValidate();
+  window.message.warning(t('pages.ai.model.typeSwitchReset'));
+}
+
+/**
+ * 类型选择器是受控的（:value 绑表单值），用户取消确认时不会改类型；
+ * 已有模型名时先确认，避免误清空后又要重填。
+ */
+function handleModelTypeSelect(next: AiModelType) {
+  if (next === formData.value.modelType) {
+    return;
+  }
+  if (!formData.value.modelName?.trim()) {
+    switchModelType(next);
+    return;
+  }
+
+  window.modal.confirm({
+    // 抽屉显式 zIndex 2000，确认框需再高一层
+    zIndex: 3000,
+    title: t('pages.ai.model.typeSwitchTitle'),
+    content: t('pages.ai.model.typeSwitchContent', {
+      type: t(
+        AI_MODEL_TYPE_OPTIONS.find((item) => item.value === next)?.label ??
+          'pages.ai.model.typeChat',
+      ),
+    }),
+    onOk: () => switchModelType(next),
+  });
 }
 
 // ── 表单联动与提示 ────────────────────────────────────────
@@ -360,6 +418,48 @@ const rerankEndpointHint = computed(() => {
   const url = rerankEndpoint(formData.value.baseUrl);
   return url ? t('pages.ai.model.rerankEndpointPreview', { url }) : '';
 });
+
+/** 是否配置过运行参数：用于显示"恢复默认"入口 */
+const hasRuntimeOverrides = computed(
+  () =>
+    isChat.value &&
+    (formData.value.temperature != null ||
+      formData.value.topP != null ||
+      formData.value.maxOutputTokens != null ||
+      formData.value.reasoningEffort != null ||
+      formData.value.reasoningOutput != null),
+);
+
+/** 一次性恢复运行参数默认值（后端更新语义为 null = 清除） */
+function resetRuntimeDefaults() {
+  formData.value.temperature = null;
+  formData.value.topP = null;
+  formData.value.maxOutputTokens = null;
+  formData.value.reasoningEffort = null;
+  formData.value.reasoningOutput = null;
+  formInstance.value?.clearValidate();
+  window.message.success(t('pages.ai.model.resetRuntimeDefaultsDone'));
+}
+
+/** 公网端点未填密钥：保存前提醒（不阻断，本地/内网仍允许空密钥） */
+const needsApiKeyConfirm = computed(
+  () =>
+    !formData.value.apiKey?.trim() &&
+    !formData.value.hasApiKey &&
+    !isLocalEndpoint(formData.value.baseUrl),
+);
+
+function confirmMissingApiKey(): Promise<boolean> {
+  return new Promise((resolve) => {
+    window.modal.confirm({
+      zIndex: 3000,
+      title: t('pages.ai.model.apiKeyMissingTitle'),
+      content: t('pages.ai.model.apiKeyMissingContent'),
+      onOk: () => resolve(true),
+      onCancel: () => resolve(false),
+    });
+  });
+}
 
 /** 编辑时留空表示不修改，提示里带上当前掩码便于确认 */
 const apiKeyPlaceholder = computed(() => {
@@ -419,55 +519,61 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     }
     drawerApi.drawerLoading(true);
 
-    const {
-      id,
-      presetKey: incomingPreset,
-      presetType: incomingType,
-    } = drawerApi.getData() as {
-      id?: number | string;
-      presetKey?: string;
-      presetType?: AiModelType;
-    };
-    isUpdate.value = !!id;
-    // 面板每次打开都从关闭开始：用户需要时再主动呼出，避免误覆盖
-    presetPanelOpen.value = false;
-    lastAuto.value = { displayName: '', modelKey: '', modelName: '' };
-    lastAutoType.value = undefined;
+    try {
+      const {
+        id,
+        presetKey: incomingPreset,
+        presetType: incomingType,
+      } = drawerApi.getData() as {
+        id?: number | string;
+        presetKey?: string;
+        presetType?: AiModelType;
+      };
+      isUpdate.value = !!id;
+      // 面板每次打开都从关闭开始：用户需要时再主动呼出，避免误覆盖
+      presetPanelOpen.value = false;
+      lastAuto.value = { displayName: '', modelKey: '', modelName: '' };
 
-    if (isUpdate.value && id) {
-      const detail = await aiModelInfo(id);
-      formData.value = normalizeAiModelFormValues(
-        {
-          ...getDefaultValues(),
-          ...detail,
-          // 编辑时密钥留空 = 不修改（后端显式支持，避免误清空）
-          apiKey: '',
-          dailyQuota: detail.dailyQuota ?? 0,
-          fallbackModelKey: detail.fallbackModelKey ?? null,
-          modelType: detail.modelType ?? 'Chat',
-          remark: detail.remark ?? '',
-        },
-        detail.modelType ?? 'Chat',
-      );
-    } else {
-      formData.value = getDefaultValues();
-      // 空态引导传入 presetKey + presetType：套用该用途的第一个模板（用户只需补密钥）
-      const preset = findProviderPreset(incomingPreset);
-      const model =
-        presetModelsOfType(preset, incomingType ?? 'Chat')[0] ??
-        preset?.models[0];
-      if (preset && model) {
+      if (isUpdate.value && id) {
+        const detail = await aiModelInfo(id);
         formData.value = normalizeAiModelFormValues(
-          { ...formData.value, modelType: model.modelType },
-          model.modelType,
+          {
+            ...getDefaultValues(),
+            ...detail,
+            // 编辑时密钥留空 = 不修改（后端显式支持，避免误清空）
+            apiKey: '',
+            dailyQuota: detail.dailyQuota ?? 0,
+            fallbackModelKey: detail.fallbackModelKey ?? null,
+            modelType: detail.modelType ?? 'Chat',
+            remark: detail.remark ?? '',
+          },
+          detail.modelType ?? 'Chat',
         );
-        applyPreset(preset, model, true);
+      } else {
+        formData.value = getDefaultValues();
+        // 空态引导传入 presetKey + presetType：套用该用途的第一个模板（用户只需补密钥）
+        const preset = findProviderPreset(incomingPreset);
+        const model =
+          presetModelsOfType(preset, incomingType ?? 'Chat')[0] ??
+          preset?.models[0];
+        if (preset && model) {
+          formData.value = normalizeAiModelFormValues(
+            { ...formData.value, modelType: model.modelType },
+            model.modelType,
+          );
+          applyPreset(preset, model, true);
+        }
       }
+      await loadFallbackOptions(formData.value.modelKey);
+      await markInitialized();
+    } catch (error) {
+      // 详情加载失败必须退出 loading 并关闭，否则抽屉会永久转圈
+      console.error(error);
+      window.message.error(t('pages.ai.model.loadFailed'));
+      drawerApi.close();
+    } finally {
+      drawerApi.drawerLoading(false);
     }
-    await loadFallbackOptions(formData.value.modelKey);
-    await markInitialized();
-
-    drawerApi.drawerLoading(false);
   },
 });
 
@@ -475,6 +581,12 @@ async function handleConfirm() {
   try {
     drawerApi.lock(true);
     await formInstance.value?.validate();
+    if (needsApiKeyConfirm.value) {
+      const proceed = await confirmMissingApiKey();
+      if (!proceed) {
+        return;
+      }
+    }
     const data = normalizeAiModelFormValues(
       cloneDeep(formData.value),
       formData.value.modelType,
@@ -522,6 +634,7 @@ async function handleClosed() {
           v-model:value="formData.modelKey"
           allow-clear
           class="w-full"
+          :maxlength="50"
           :placeholder="$t('pages.ai.model.modelKeyPlaceholder')"
         />
       </FormItem>
@@ -532,11 +645,13 @@ async function handleClosed() {
         <FormItem
           :label="$t('pages.ai.model.displayNameLabel')"
           name="displayName"
+          :rules="formRules.displayName"
         >
           <FormInput
             v-model:value="formData.displayName"
             allow-clear
             class="w-full"
+            :maxlength="100"
             :placeholder="$t('pages.ai.model.displayNamePlaceholder')"
           />
         </FormItem>
@@ -546,10 +661,10 @@ async function handleClosed() {
           :rules="[{ required: true, message: $t('ui.formRules.required') }]"
         >
           <Select
-            v-model:value="formData.modelType"
+            :value="formData.modelType"
             :options="modelTypeOptions"
             class="w-full"
-            @change="handleModelTypeChange"
+            @change="handleModelTypeSelect"
           />
         </FormItem>
       </div>
@@ -557,12 +672,17 @@ async function handleClosed() {
         {{ modelTypeHint }}
       </div>
 
-      <FormItem :label="$t('pages.ai.model.providerLabel')" name="provider">
+      <FormItem
+        :label="$t('pages.ai.model.providerLabel')"
+        name="provider"
+        :rules="formRules.provider"
+      >
         <!-- 手输的自建网关没有预设，输入框内不显示图标 -->
         <FormAutoComplete
           v-model:value="formData.provider"
           allow-clear
           class="w-full"
+          :maxlength="50"
           :options="providerOptions"
           :placeholder="$t('pages.ai.model.providerPlaceholder')"
         >
@@ -593,6 +713,7 @@ async function handleClosed() {
           v-model:value="formData.baseUrl"
           allow-clear
           class="w-full"
+          :maxlength="255"
           :placeholder="$t('pages.ai.model.endpointPlaceholder')"
         />
       </FormItem>
@@ -614,6 +735,7 @@ async function handleClosed() {
           v-model:value="formData.modelName"
           allow-clear
           class="w-full"
+          :maxlength="100"
           :placeholder="$t('pages.ai.model.modelNamePlaceholder')"
         />
       </FormItem>
@@ -629,6 +751,11 @@ async function handleClosed() {
       </FormItem>
 
       <Divider>{{ $t('pages.ai.model.sectionRuntime') }}</Divider>
+      <div v-if="hasRuntimeOverrides" class="-mt-2 mb-3 flex justify-end">
+        <a-button size="small" type="link" @click="resetRuntimeDefaults">
+          {{ $t('pages.ai.model.resetRuntimeDefaults') }}
+        </a-button>
+      </div>
       <div class="grid grid-cols-2 gap-x-4">
         <FormItem
           :class="{ 'col-span-2': !isChat }"
@@ -733,11 +860,13 @@ async function handleClosed() {
         <FormItem
           :label="$t('pages.ai.model.systemPromptLabel')"
           name="systemPrompt"
+          :rules="formRules.systemPrompt"
         >
           <TextArea
             v-model:value="formData.systemPrompt"
             allow-clear
             class="w-full"
+            :maxlength="2000"
             :rows="3"
             :placeholder="$t('pages.ai.model.systemPromptPlaceholder')"
           />
@@ -808,7 +937,7 @@ async function handleClosed() {
             v-model:value="formData.fallbackModelKey"
             allow-clear
             class="w-full"
-            :options="fallbackOptions"
+            :options="fallbackSelectOptions"
             option-filter-prop="label"
             :placeholder="$t('pages.ai.model.fallbackModelPlaceholder')"
             show-search
@@ -864,11 +993,16 @@ async function handleClosed() {
       >
         {{ $t('pages.ai.model.disabledDefaultHint') }}
       </div>
-      <FormItem :label="$t('pages.ai.model.remarkLabel')" name="remark">
+      <FormItem
+        :label="$t('pages.ai.model.remarkLabel')"
+        name="remark"
+        :rules="formRules.remark"
+      >
         <TextArea
           v-model:value="formData.remark"
           allow-clear
           class="w-full"
+          :maxlength="500"
           :rows="4"
         />
       </FormItem>

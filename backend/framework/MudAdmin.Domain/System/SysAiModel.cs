@@ -168,9 +168,14 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     {
         ValidateModelKey(modelKey);
         ValidateEndpoint(baseUrl, modelName);
+        ValidateTextLengths(provider, systemPrompt, remark);
 
         var key = modelKey!.Trim();
         var type = NormalizeModelType(modelType);
+        if (type != ChatModelType && !string.IsNullOrWhiteSpace(fallbackModelKey))
+        {
+            throw new DomainException("仅 Chat 模型可配置降级模型");
+        }
         var tools = NormalizeCapabilityFlag(supportsTools, type == ChatModelType ? SystemConstants.Yes : SystemConstants.No);
         var vision = NormalizeCapabilityFlag(supportsVision, SystemConstants.No);
         var effort = NormalizeReasoningEffort(reasoningEffort);
@@ -207,10 +212,11 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改模型（对应源端 updateBo）：null 字段不参与变更；
+    /// 修改模型（对应源端 updateBo）：采样参数、推理参数与降级模型采用
+    /// <b>null/空 = 清除</b>（PUT 全量语义，保证"清空表单"能真正落库）；
     /// <c>apiKey</c> 为 null 或空串表示"保持原值"（显式实现，避免误清空密钥）。
-    /// <c>fallbackModelKey</c> 相反：空串表示"清除降级模型"，null 表示不变。
-    /// 切换模型类型时自动清理新类型不支持的采样参数、维度与能力位。
+    /// 展示名/供应商/模型指令/备注为 null 表示不变、空串表示清除。
+    /// 切换模型类型时自动清理新类型不支持的采样参数、推理参数、降级模型、维度与能力位。
     /// </summary>
     public void UpdateDetails(string? displayName, string? provider, string? baseUrl, string? apiKey,
         string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
@@ -222,25 +228,27 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         var nextBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? BaseUrl : baseUrl.Trim();
         var nextModelName = string.IsNullOrWhiteSpace(modelName) ? ModelName : modelName.Trim();
         ValidateEndpoint(nextBaseUrl, nextModelName);
+        ValidateTextLengths(provider, systemPrompt, remark);
 
         var nextType = modelType is null ? ModelType : NormalizeModelType(modelType);
+        if (nextType != ChatModelType && !string.IsNullOrWhiteSpace(fallbackModelKey))
+        {
+            throw new DomainException("仅 Chat 模型可配置降级模型");
+        }
+        var nextFallback = fallbackModelKey is null ? null : NormalizeFallback(ModelKey, fallbackModelKey);
         var nextTools = supportsTools is not null
             ? NormalizeCapabilityFlag(supportsTools)
             : (nextType == ChatModelType ? SupportsTools : SystemConstants.No);
         var nextVision = supportsVision is not null
             ? NormalizeCapabilityFlag(supportsVision)
             : (nextType == ChatModelType ? SupportsVision : SystemConstants.No);
-        var nextTemperature = temperature ?? (nextType == ChatModelType ? Temperature : null);
-        var nextTopP = topP ?? (nextType == ChatModelType ? TopP : null);
-        var nextMaxOutputTokens = maxOutputTokens ?? (nextType == ChatModelType ? MaxOutputTokens : null);
+        // PUT 全量语义：null = 清除该参数（回到供应商默认），不再沿用旧值
+        var nextTemperature = nextType == ChatModelType ? temperature : null;
+        var nextTopP = nextType == ChatModelType ? topP : null;
+        var nextMaxOutputTokens = nextType == ChatModelType ? maxOutputTokens : null;
         var nextDimension = dimension ?? (nextType == EmbeddingModelType ? Dimension : null);
-        // 推理档位与采样参数同口径：null = 不变；切换类型时清理非 Chat 配置
-        var nextEffort = reasoningEffort is null
-            ? (nextType == ChatModelType ? ReasoningEffort : null)
-            : NormalizeReasoningEffort(reasoningEffort);
-        var nextOutput = reasoningOutput is null
-            ? (nextType == ChatModelType ? ReasoningOutput : null)
-            : NormalizeReasoningOutput(reasoningOutput);
+        var nextEffort = nextType == ChatModelType ? NormalizeReasoningEffort(reasoningEffort) : null;
+        var nextOutput = nextType == ChatModelType ? NormalizeReasoningOutput(reasoningOutput) : null;
         ValidateConfiguration(nextType, nextTools, nextVision, nextTemperature, nextTopP,
             nextMaxOutputTokens, nextDimension, nextEffort, nextOutput);
 
@@ -255,6 +263,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         Dimension = nextDimension;
         ReasoningEffort = nextEffort;
         ReasoningOutput = nextOutput;
+        FallbackModelKey = nextFallback;
 
         if (displayName is not null)
         {
@@ -279,10 +288,6 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         if (systemPrompt is not null)
         {
             SystemPrompt = TrimToNull(systemPrompt);
-        }
-        if (fallbackModelKey is not null)
-        {
-            FallbackModelKey = NormalizeFallback(ModelKey, fallbackModelKey);
         }
         if (dailyQuota.HasValue)
         {
@@ -486,6 +491,10 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         {
             throw new DomainException("上游模型名不能为空");
         }
+        if (modelName.Trim().Length > MaxModelNameLength)
+        {
+            throw new DomainException($"上游模型名不能超过 {MaxModelNameLength} 个字符");
+        }
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
             throw new DomainException("模型端点不能为空");
@@ -505,6 +514,23 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     {
         var trimmed = TrimToNull(displayName) ?? modelName;
         return trimmed.Length > MaxDisplayNameLength ? trimmed[..MaxDisplayNameLength] : trimmed;
+    }
+
+    /// <summary>可选文本列长度校验（避免超长值穿透到数据库层变成 500）</summary>
+    private static void ValidateTextLengths(string? provider, string? systemPrompt, string? remark)
+    {
+        if (!string.IsNullOrWhiteSpace(provider) && provider.Trim().Length > MaxProviderLength)
+        {
+            throw new DomainException($"供应商标识不能超过 {MaxProviderLength} 个字符");
+        }
+        if (!string.IsNullOrWhiteSpace(systemPrompt) && systemPrompt.Trim().Length > MaxSystemPromptLength)
+        {
+            throw new DomainException($"模型指令不能超过 {MaxSystemPromptLength} 个字符");
+        }
+        if (!string.IsNullOrWhiteSpace(remark) && remark.Trim().Length > MaxRemarkLength)
+        {
+            throw new DomainException($"备注不能超过 {MaxRemarkLength} 个字符");
+        }
     }
 
     private static int ClampTimeout(int? timeoutSeconds)
