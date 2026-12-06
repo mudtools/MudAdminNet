@@ -140,5 +140,14 @@
   "grantsTitle": "Set Grants",
   "grantsLoadFailed": "Failed to load grants",
   "grantsSaved": "Grants saved",
-  "grantsSaveFailed": "Failed to save grants"
+  "grantsSaveFailed": "Failed to save grants",
+  "viewChunks": "View chunks",
+  "noChunksMatch": "No chunks match this keyword",
+  "locateChunkHint": "Located to the referenced chunk",
+  "viewChunkContext": "View context",
+  "clearLocate": "Clear location",
+  "manageGrantsAction": "Manage grants",
+  "duplicateUploadTip": "A file with the same name already exists. Upload anyway?",
+  "limitsUnavailable": "Unable to load upload limits; the server will validate",
+  "documentsEmptyHint": "No documents yet. Uploads will be extracted, chunked and vectorized automatically"
 }

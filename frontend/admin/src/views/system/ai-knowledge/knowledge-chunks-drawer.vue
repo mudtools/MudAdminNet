@@ -23,6 +23,8 @@ import {
 
 const props = defineProps<{
   document?: AiKnowledgeDocument | null;
+  /** 引用定位目标分段 id；非空时打开即定位并高亮该分段 */
+  focusChunkId?: ID | null;
   knowledgeId: ID;
   open: boolean;
 }>();
@@ -40,6 +42,8 @@ const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(PAGE_SIZE);
 const keyword = ref('');
+/** 高亮的目标分段 id；null 表示普通浏览 */
+const highlightId = ref<ID | null>(null);
 
 const columns = computed(() => [
   {
@@ -97,19 +101,72 @@ async function load() {
   }
 }
 
+/**
+ * 引用定位：先用 chunkId 精确取目标分段拿到 chunkNo，据此估算所在页并加载上下文；
+ * 若页码估算未命中（chunkNo 非连续等），兜底只展示该目标段。最后高亮目标行。
+ */
+async function locate(focusId: ID) {
+  if (!props.document) {
+    return;
+  }
+  loading.value = true;
+  try {
+    const located = await aiKnowledgeChunks(
+      props.knowledgeId,
+      props.document.id,
+      { chunkId: focusId, pageNum: 1, pageSize: 1 },
+    );
+    const target = located.rows[0];
+    if (!target) {
+      await load();
+      return;
+    }
+    keyword.value = '';
+    pageNum.value = Math.max(1, Math.ceil(target.chunkNo / pageSize.value));
+    await load();
+    if (!rows.value.some((row) => String(row.id) === String(focusId))) {
+      rows.value = [target];
+      total.value = 1;
+    }
+    highlightId.value = focusId;
+    error.value = '';
+  } catch (caught) {
+    error.value =
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.chunksLoadFailed');
+    await load();
+  } finally {
+    loading.value = false;
+  }
+}
+
 function handleSearch() {
   pageNum.value = 1;
+  highlightId.value = null;
   void load();
 }
 
 function handleReset() {
   keyword.value = '';
   pageNum.value = 1;
+  highlightId.value = null;
   void load();
 }
 
+/** 清除定位、回到普通全量浏览 */
+function clearLocate() {
+  highlightId.value = null;
+  pageNum.value = 1;
+  void load();
+}
+
+function rowClassName(record: AiKnowledgeChunk) {
+  return String(record.id) === String(highlightId.value) ? 'bg-amber-50' : '';
+}
+
 watch(
-  [() => props.open, () => props.document?.id],
+  [() => props.open, () => props.document?.id, () => props.focusChunkId],
   ([open]) => {
     if (!open) {
       rows.value = [];
@@ -118,9 +175,14 @@ watch(
       pageNum.value = 1;
       pageSize.value = PAGE_SIZE;
       error.value = '';
+      highlightId.value = null;
       return;
     }
-    void load();
+    if (props.focusChunkId) {
+      void locate(props.focusChunkId);
+    } else {
+      void load();
+    }
   },
   { immediate: true },
 );
@@ -143,6 +205,15 @@ watch(
       type="info"
       show-icon
     />
+    <div
+      v-if="highlightId"
+      class="mb-3 flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
+    >
+      <span>{{ $t('pages.system.aiKnowledge.locateChunkHint') }}</span>
+      <Button size="small" type="link" @click="clearLocate">
+        {{ $t('pages.system.aiKnowledge.clearLocate') }}
+      </Button>
+    </div>
     <div class="mb-3 flex items-center gap-2">
       <Input
         v-model:value="keyword"
@@ -170,12 +241,14 @@ watch(
             t('pages.system.aiKnowledge.totalChunks', { count: value }),
           total,
         }"
+        :row-class-name="rowClassName"
         row-key="id"
         size="small"
         @change="
           (pagination) => {
             pageNum = pagination.current ?? 1;
             pageSize = pagination.pageSize ?? PAGE_SIZE;
+            highlightId = null;
             load();
           }
         "
@@ -191,7 +264,7 @@ watch(
                 }}{{ record.prefixText }}
               </div>
               <div class="text-xs whitespace-pre-wrap">
-                {{ record.content.slice(record.prefixText.length) }}
+                {{ record.content.slice((record.prefixText ?? '').length) }}
               </div>
               <div
                 v-if="record.heading || record.page"
@@ -248,7 +321,14 @@ watch(
           </template>
         </template>
       </Table>
-      <Empty v-else :description="$t('pages.system.aiKnowledge.noChunks')" />
+      <Empty
+        v-else
+        :description="
+          keyword.trim()
+            ? $t('pages.system.aiKnowledge.noChunksMatch')
+            : $t('pages.system.aiKnowledge.noChunks')
+        "
+      />
     </Spin>
   </Drawer>
 </template>

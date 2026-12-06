@@ -140,5 +140,14 @@
   "grantsTitle": "设置授权",
   "grantsLoadFailed": "授权加载失败",
   "grantsSaved": "授权已保存",
-  "grantsSaveFailed": "授权保存失败"
+  "grantsSaveFailed": "授权保存失败",
+  "viewChunks": "查看分段",
+  "noChunksMatch": "没有匹配该关键词的分段",
+  "locateChunkHint": "已定位到引用分段",
+  "viewChunkContext": "查看上下文",
+  "clearLocate": "清除定位",
+  "manageGrantsAction": "管理授权",
+  "duplicateUploadTip": "已存在同名文件，是否仍要上传？",
+  "limitsUnavailable": "未能获取上传限制，将由服务端校验",
+  "documentsEmptyHint": "暂无文档，上传后将自动抽取、分段与向量化"
 }
