@@ -1,7 +1,11 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 import type { PublishFlowDefinitionBo } from '@mud/contracts/workflow';
 
-import type { ProcessDefinition } from './model';
+import type {
+  FlowDefinitionSaveBo,
+  FlowDefinitionUpdateBo,
+  ProcessDefinition,
+} from './model';
 
 import { runtime } from '@/runtime';
 
@@ -51,17 +55,17 @@ export function workflowDefinitionInfo(id: ID) {
 
 /**
  * 新增流程定义
- * @param data
+ * @param data 可写字段白名单
  */
-export function workflowDefinitionAdd(data: any) {
+export function workflowDefinitionAdd(data: FlowDefinitionSaveBo) {
   return runtime.http.postWithMsg<string>('/workflow/definition', data);
 }
 
 /**
  * 更新流程定义
- * @param data
+ * @param data 可写字段白名单 + 并发修订号
  */
-export function workflowDefinitionUpdate(data: any) {
+export function workflowDefinitionUpdate(data: FlowDefinitionUpdateBo) {
   return runtime.http.putWithMsg<void>('/workflow/definition', data);
 }
 

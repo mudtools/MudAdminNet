@@ -43,6 +43,7 @@ import { VxeGrid } from 'vxe-table';
 import categoryModal from '../category/category-modal.vue';
 import StartScopeModalComponent from '../components/start-scope-modal.vue';
 import CategoryTree from './category-tree.vue';
+import { PublishStatusEnum } from './constant';
 import { columns } from './data';
 import processDefinitionDeployModal from './process-definition-deploy-modal.vue';
 import processDefinitionModal from './process-definition-modal.vue';
@@ -259,10 +260,13 @@ const [ProcessDefinitionModal, modalApi] = useVbenModal({
 });
 
 /**
- * 新增流程
+ * 新增流程（继承左侧选中分类，与导入弹窗行为一致）
  */
 function handleAdd() {
-  modalApi.setData({});
+  const selected = selectedCode.value[0];
+  modalApi.setData({
+    category: selected === undefined ? undefined : String(selected),
+  });
   modalApi.open();
 }
 
@@ -542,7 +546,10 @@ function syncCheckedRows() {
                 <div class="flex flex-col gap-1">
                   <div>
                     <a-button
-                      v-if="hasAccessByCodes(['workflow:definition:edit'])"
+                      v-if="
+                        row.isPublish === PublishStatusEnum.Unpublished &&
+                        hasAccessByCodes(['workflow:definition:edit'])
+                      "
                       size="small"
                       type="link"
                       @click="handleEdit(row)"

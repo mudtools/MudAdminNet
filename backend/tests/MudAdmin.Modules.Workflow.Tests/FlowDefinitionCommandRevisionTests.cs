@@ -87,6 +87,46 @@ public sealed class FlowDefinitionCommandRevisionTests
     }
 
     [Fact]
+    public async Task 更新_流程编码变更时拒绝且不写库()
+    {
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        repository.GetForUpdateAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowDefinition?>(Definition("leave", 0)));
+
+        var error = await Assert.ThrowsAsync<DomainException>(() =>
+            new UpdateFlowDefinitionCommandHandler(repository).Handle(new UpdateFlowDefinitionCommand(
+                new FlowDefinitionBo { Id = DefinitionId, FlowCode = "leave-v2", ExpectedRevision = "0" }),
+                CancellationToken.None).AsTask());
+
+        Assert.Contains("不可修改", error.Message, StringComparison.Ordinal);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 更新_编码回显一致时允许改名称()
+    {
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        var definition = Definition("leave", 0);
+        repository.GetForUpdateAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowDefinition?>(definition));
+        repository.UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(true));
+
+        var result = await new UpdateFlowDefinitionCommandHandler(repository).Handle(
+            new UpdateFlowDefinitionCommand(new FlowDefinitionBo
+            {
+                Id = DefinitionId,
+                FlowCode = " leave ",
+                FlowName = "请假（新）",
+                ExpectedRevision = "0"
+            }), CancellationToken.None).AsTask();
+
+        Assert.True(result);
+        Assert.Equal("请假（新）", definition.FlowName);
+        Assert.Equal("leave", definition.FlowCode);
+    }
+
+    [Fact]
     public async Task 设计器保存_新增定义响应返回落库修订号()
     {
         var repository = Substitute.For<IFlowDefinitionRepository>();

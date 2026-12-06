@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
+import type { ProcessDefinition } from '@/api/workflow/definition/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
+
+import type { ProcessDefinitionForm } from './definition-payload';
 
 import { computed, ref } from 'vue';
 
@@ -16,45 +20,75 @@ import {
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
 import { $t } from '@/locales';
-import { addFullName, cloneDeep, getPopupContainer } from '@/utils';
+import { addFullName, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import { Form, FormItem } from 'antdv-next';
+import { Form, FormItem, message } from 'antdv-next';
+
+import {
+  formatDefinitionVersion,
+  PublishStatusEnum,
+  publishStatusOptions,
+} from './constant';
+import { toSavePayload } from './definition-payload';
 
 const emit = defineEmits<{ reload: [type: 'add' | 'update', id?: string] }>();
 
 const isUpdate = ref(false);
+/** 详情快照：只读展示版本/发布状态/表单绑定，不参与提交 */
+const currentRecord = ref<ProcessDefinition>();
+/** 并发修订号：编辑必带，保持字符串避免大数精度丢失 */
+const expectedRevision = ref('');
+
 const title = computed(() => {
   return isUpdate.value ? $t('pages.common.edit') : $t('pages.common.add');
 });
 
-interface FormData {
-  category?: string;
-  flowCode?: string;
-  flowName?: string;
-  formPath?: string;
-  id?: number | string;
-}
+const description = computed(() => {
+  const record = currentRecord.value;
+  if (!isUpdate.value || !record) {
+    return '';
+  }
+  const status = publishStatusOptions.find(
+    (item) => item.value === record.isPublish,
+  );
+  return `${formatDefinitionVersion(record.version)} · ${
+    status ? $t(status.label) : ''
+  }`;
+});
 
-function getDefaultValues(): FormData {
+const formBindingSummary = computed(() => {
+  const binding = currentRecord.value?.formBinding;
+  if (!binding || binding.kind === 'NONE') {
+    return $t('pages.workflow.processDefinition.formBindingNone');
+  }
+  if (binding.kind === 'ONLINE') {
+    return $t('pages.workflow.processDefinition.formBindingOnline', {
+      id: binding.formId,
+    });
+  }
+  return $t('pages.workflow.processDefinition.formBindingBusiness', {
+    route: binding.route,
+  });
+});
+
+function getDefaultValues(): ProcessDefinitionForm {
   return {
     category: undefined,
     flowCode: '',
     flowName: '',
-    formPath: '',
     id: undefined,
   };
 }
 
-const formData = ref<FormData>(getDefaultValues());
+const formData = ref<ProcessDefinitionForm>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const categoryTreeData = ref<any[]>([]);
 
-const formRules = ref<AntdFormRules<FormData>>({
+const formRules = ref<AntdFormRules<ProcessDefinitionForm>>({
   category: [{ required: true, message: $t('ui.formRules.selectRequired') }],
   flowCode: [{ required: true, message: $t('ui.formRules.required') }],
   flowName: [{ required: true, message: $t('ui.formRules.required') }],
-  formPath: [{ required: true, message: $t('ui.formRules.required') }],
 });
 
 function formValueGetter() {
@@ -74,6 +108,9 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
+/** 打开序号：快速重复打开时丢弃过期结果，与 trigger-modal 保持一致 */
+let openRequestSeq = 0;
+
 const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
   onClosed: handleClosed,
@@ -82,23 +119,58 @@ const [BasicModal, modalApi] = useVbenModal({
     if (!isOpen) {
       return null;
     }
+    const currentOpen = ++openRequestSeq;
     modalApi.modalLoading(true);
-
-    const { id } = modalApi.getData() as { id?: number | string };
-    isUpdate.value = !!id;
-
-    // 加载分类树选择
-    await setupCategorySelect();
-    if (isUpdate.value && id) {
-      const record = await workflowDefinitionInfo(id);
-      formData.value = {
-        ...getDefaultValues(),
-        ...record,
+    try {
+      const { id, category } = (modalApi.getData() ?? {}) as {
+        category?: string;
+        id?: ID;
       };
-    }
-    await markInitialized();
+      isUpdate.value = !!id;
+      expectedRevision.value = '';
+      currentRecord.value = undefined;
 
-    modalApi.modalLoading(false);
+      // 加载分类树选择
+      await setupCategorySelect();
+      if (currentOpen !== openRequestSeq) {
+        return;
+      }
+
+      if (isUpdate.value && id) {
+        const record = await workflowDefinitionInfo(id);
+        if (currentOpen !== openRequestSeq) {
+          return;
+        }
+        // 已发布(1)/已失效(9)禁止原地修改：拦截直链或旧入口
+        if (record.isPublish !== PublishStatusEnum.Unpublished) {
+          message.warning(
+            $t('pages.workflow.processDefinition.publishedReadonly'),
+          );
+          modalApi.close();
+          return;
+        }
+        currentRecord.value = record;
+        expectedRevision.value = String(record.designRevision);
+        formData.value = {
+          ...getDefaultValues(),
+          category: record.category,
+          flowCode: record.flowCode,
+          flowName: record.flowName,
+          id: record.id,
+        };
+      } else {
+        formData.value = {
+          ...getDefaultValues(),
+          category,
+        };
+      }
+
+      await markInitialized();
+    } finally {
+      if (currentOpen === openRequestSeq) {
+        modalApi.modalLoading(false);
+      }
+    }
   },
 });
 
@@ -106,12 +178,22 @@ async function handleConfirm() {
   try {
     modalApi.lock(true);
     await formInstance.value?.validate();
-    const data = cloneDeep(formData.value);
+    const payload = toSavePayload(formData.value);
     if (isUpdate.value) {
-      await workflowDefinitionUpdate(data);
+      const id = formData.value.id;
+      // 详情未加载成功时禁止提交，避免把编辑误当新增
+      if (id === undefined) {
+        message.warning($t('pages.workflow.processDefinition.loadFailed'));
+        return;
+      }
+      await workflowDefinitionUpdate({
+        ...payload,
+        expectedRevision: expectedRevision.value,
+        id,
+      });
       emit('reload', 'update');
     } else {
-      const id = await workflowDefinitionAdd(data);
+      const id = await workflowDefinitionAdd(payload);
       emit('reload', 'add', id ? String(id) : undefined);
     }
     resetInitialized();
@@ -127,54 +209,87 @@ async function handleClosed() {
   formData.value = getDefaultValues();
   formInstance.value?.resetFields();
   resetInitialized();
+  expectedRevision.value = '';
+  currentRecord.value = undefined;
 }
 </script>
 
 <template>
-  <BasicModal :fullscreen-button="false" :title="title" :width="550">
-    <div class="min-h-[400px]">
-      <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-        <FormItem
-          :label="$t('pages.workflow.category.title')"
-          name="category"
-          :rules="formRules.category"
-        >
-          <TreeSelect
-            class="w-full"
-            :field-names="{ label: 'label', value: 'id' }"
-            :get-popup-container="getPopupContainer"
-            :list-height="300"
-            show-search
-            :tree-data="categoryTreeData"
-            tree-default-expand-all
-            :tree-line="{ showLeafIcon: false }"
-            tree-node-filter-prop="label"
-            tree-node-label-prop="fullName"
-            v-model:value="formData.category"
-          />
-        </FormItem>
-        <FormItem
-          :label="$t('pages.workflow.processDefinition.flowCode')"
-          name="flowCode"
-          :rules="formRules.flowCode"
-        >
-          <Input allow-clear class="w-full" v-model:value="formData.flowCode" />
-        </FormItem>
-        <FormItem
-          :label="$t('pages.workflow.processDefinition.flowName')"
-          name="flowName"
-          :rules="formRules.flowName"
-        >
-          <Input allow-clear class="w-full" v-model:value="formData.flowName" />
-        </FormItem>
-        <FormItem
-          :label="$t('pages.workflow.processDefinition.formPath')"
-          name="formPath"
-          :rules="formRules.formPath"
-        >
-          <Input allow-clear class="w-full" v-model:value="formData.formPath" />
-        </FormItem>
-      </Form>
-    </div>
+  <BasicModal
+    :description="description"
+    :fullscreen-button="false"
+    :title="title"
+    :width="550"
+  >
+    <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
+      <FormItem
+        :label="$t('pages.workflow.category.title')"
+        name="category"
+        :rules="formRules.category"
+      >
+        <TreeSelect
+          v-model:value="formData.category"
+          class="w-full"
+          :field-names="{ label: 'label', value: 'id' }"
+          :get-popup-container="getPopupContainer"
+          :list-height="300"
+          show-search
+          :tree-data="categoryTreeData"
+          tree-default-expand-all
+          :tree-line="{ showLeafIcon: false }"
+          tree-node-filter-prop="label"
+          tree-node-label-prop="fullName"
+        />
+      </FormItem>
+      <FormItem
+        :label="$t('pages.workflow.processDefinition.flowCode')"
+        name="flowCode"
+        :rules="formRules.flowCode"
+      >
+        <Input
+          v-model:value="formData.flowCode"
+          allow-clear
+          class="w-full"
+          :disabled="isUpdate"
+          :maxlength="40"
+          :placeholder="
+            $t('pages.workflow.processDefinition.flowCodePlaceholder')
+          "
+        />
+        <div class="text-muted-foreground mt-1 text-xs">
+          {{
+            isUpdate
+              ? $t('pages.workflow.processDefinition.flowCodeImmutable')
+              : $t('pages.workflow.processDefinition.flowCodeHint')
+          }}
+        </div>
+      </FormItem>
+      <FormItem
+        :label="$t('pages.workflow.processDefinition.flowName')"
+        name="flowName"
+        :rules="formRules.flowName"
+      >
+        <Input
+          v-model:value="formData.flowName"
+          allow-clear
+          class="w-full"
+          :maxlength="100"
+          :placeholder="
+            $t('pages.workflow.processDefinition.flowNamePlaceholder')
+          "
+        />
+      </FormItem>
+      <FormItem
+        v-if="isUpdate"
+        :label="$t('pages.workflow.processDefinition.formBindingLabel')"
+      >
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="text-sm">{{ formBindingSummary }}</span>
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.workflow.processDefinition.formBindingDesignerHint') }}
+          </span>
+        </div>
+      </FormItem>
+    </Form>
   </BasicModal>
 </template>

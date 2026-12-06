@@ -3,7 +3,7 @@ import type { VxeGridProps } from 'vxe-table';
 import { OptionsTag } from '@/components/table';
 import { $t } from '@/locales';
 
-import { publishStatusOptions } from './constant';
+import { formatDefinitionVersion, publishStatusOptions } from './constant';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
@@ -27,7 +27,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'version',
     title: 'pages.workflow.processDefinition.version',
     minWidth: 80,
-    formatter: ({ cellValue }) => `V${cellValue}.0`,
+    formatter: ({ cellValue }) => formatDefinitionVersion(cellValue),
   },
   {
     field: 'activityStatus',

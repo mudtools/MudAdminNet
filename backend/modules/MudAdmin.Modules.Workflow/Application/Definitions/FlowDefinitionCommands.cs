@@ -103,9 +103,11 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
         definition.EnsureEditable();
         var formBinding = body.FormBinding is null ? (WorkflowFormBinding?)null : WorkflowFormBindingMapper.Parse(body.FormBinding);
 
-        if (!string.IsNullOrWhiteSpace(body.FlowCode))
+        // 流程编码是版本族身份（历史版本、发布锁、设计器锁均按编码）：编辑只允许回显，不允许改写
+        if (!string.IsNullOrWhiteSpace(body.FlowCode)
+            && !string.Equals(body.FlowCode.Trim(), definition.FlowCode, StringComparison.Ordinal))
         {
-            definition.FlowCode = body.FlowCode.Trim();
+            throw new DomainException("流程编码创建后不可修改，请复制为新流程后再调整编码");
         }
         if (!string.IsNullOrWhiteSpace(body.FlowName))
         {
