@@ -6,7 +6,7 @@ import type {
 import type { ID, PageQuery } from '@/api/common';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 
 import {
   aiKnowledgeBatchRemove,
@@ -19,18 +19,20 @@ import {
   aiKnowledgeUpload,
 } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
-import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import {
+  resolveQueryFormValues,
+  useTableQuery,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
 import { downloadFileFromBlob } from '@/utils/download';
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
-  Input,
   message,
   Modal,
   Popconfirm,
-  Select,
   Space,
   Tag,
   Tooltip,
@@ -45,6 +47,7 @@ import {
 } from '../helpers';
 import KnowledgeChunksDrawer from '../knowledge-chunks-drawer.vue';
 import { useDocumentUpload } from '../use-document-upload';
+import DocumentsSearchForm from './documents-search.vue';
 
 defineOptions({ name: 'AiKnowledgeDocumentsPanel' });
 
@@ -81,32 +84,22 @@ const canRemoveDocument = computed(
     props.knowledge.canEditDocuments,
 );
 
-/** 筛选：默认「全部」；任一变化回到第 1 页（H-1：筛选不进 URL） */
-const keyword = ref('');
-const stage = ref('all');
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
+/** 当前查询是否带筛选条件（决定空态展示「无匹配」还是「未上传」） */
+const filtersActive = ref(false);
 
-const stageOptions = computed(() => [
-  { label: t('pages.system.aiKnowledge.filterStageAll'), value: 'all' },
-  { label: t('pages.system.aiKnowledge.filterStagePending'), value: 'pending' },
-  {
-    label: t('pages.system.aiKnowledge.filterStageProcessing'),
-    value: 'processing',
-  },
-  { label: t('pages.system.aiKnowledge.filterStageReady'), value: 'ready' },
-  { label: t('pages.system.aiKnowledge.filterStageFailed'), value: 'failed' },
-  {
-    label: t('pages.system.aiKnowledge.filterOnlyFailed'),
-    value: 'onlyFailed',
-  },
-]);
+/**
+ * 筛选由系统统一搜索组件承载（关键词 + 处理阶段，H-1：筛选不进 URL）；
+ * 条件变化回到第 1 页，翻页/刷新只同步表单值。
+ */
+const searchFormRef = ref<InstanceType<typeof DocumentsSearchForm>>();
 
 /** 阶段 → 后端筛选参数（单一维度，避免三个下拉语义重叠） */
-function stageParams(): Partial<PageQuery> & {
+function stageParams(stage?: string): Partial<PageQuery> & {
   onlyFailed?: boolean;
   status?: AiKnowledgeDocument['status'];
 } {
-  switch (stage.value) {
+  switch (stage) {
     case 'failed': {
       return { status: 'Failed' };
     }
@@ -130,6 +123,7 @@ function stageParams(): Partial<PageQuery> & {
 
 const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 44, fixed: 'left' },
+  { type: 'seq', title: 'pages.common.serial', width: 60, align: 'center' },
   {
     title: 'pages.system.aiKnowledge.columnFile',
     field: 'fileName',
@@ -188,51 +182,62 @@ const gridOptions = withDefaultVxeGridOptions<AiKnowledgeDocument>({
   proxyConfig: {
     showLoading: false,
     ajax: {
-      query: async ({ page }) => {
+      query: async ({ page }, formValues) => {
+        const values = (await resolveQueryFormValues(
+          searchFormRef,
+          formValues,
+        )) as { keyword?: string; stage?: string };
+        filtersActive.value = Boolean(
+          values.keyword?.trim() || (values.stage && values.stage !== 'all'),
+        );
         return await aiKnowledgeDocuments(props.knowledgeId, {
           pageNum: page.currentPage,
           pageSize: page.pageSize,
-          keyword: keyword.value.trim() || undefined,
-          ...stageParams(),
+          keyword: values.keyword?.trim() || undefined,
+          ...stageParams(values.stage),
         });
       },
     },
   },
   rowConfig: { keyField: 'id' },
+  toolbarConfig: { slots: { buttons: 'toolbar-left' } },
 });
+
+/** 查询完成后以表格勾选状态为准，避免刷新后批量按钮作用于旧行 */
+function syncSelectedRows() {
+  selectedRows.value = (tableRef.value?.getCheckboxRecords() ??
+    []) as AiKnowledgeDocument[];
+}
+
+const { query: commitQuery, reload: commitReload } = useTableQuery(
+  searchFormRef,
+  tableRef,
+  syncSelectedRows,
+);
 
 /** 当前页刷新（保留页码，用于摘要变化/操作后） */
 function refresh() {
-  void tableRef.value?.commitProxy('query');
+  void commitQuery();
 }
 
 /** 条件变化：回到第 1 页 */
 function reload() {
   selectedRows.value = [];
-  void tableRef.value?.commitProxy('reload');
+  void commitReload();
 }
 
-let keywordTimer: number | undefined;
-watch(keyword, () => {
-  if (keywordTimer) {
-    window.clearTimeout(keywordTimer);
-  }
-  keywordTimer = window.setTimeout(() => reload(), 300);
-});
-watch(stage, () => reload());
+function handleSearchSubmit(data: Record<string, any>) {
+  selectedRows.value = [];
+  void commitReload(data);
+}
+
 watch(
   () => props.refreshToken,
   () => refresh(),
 );
-onBeforeUnmount(() => {
-  if (keywordTimer) {
-    window.clearTimeout(keywordTimer);
-  }
-});
 
 function clearFilter() {
-  keyword.value = '';
-  stage.value = 'all';
+  searchFormRef.value?.resetFields?.();
   reload();
 }
 
@@ -491,57 +496,41 @@ function formatTime(value?: null | string) {
       show-icon
       type="warning"
     />
-    <div class="flex flex-wrap items-center gap-2">
-      <Input
-        v-model:value="keyword"
-        :maxlength="64"
-        :placeholder="$t('pages.system.aiKnowledge.filterKeyword')"
-        allow-clear
-        class="w-[260px]"
-        @press-enter="reload"
-      />
-      <Select v-model:value="stage" :options="stageOptions" class="w-[160px]" />
-      <div class="flex-1"></div>
-      <Button
-        v-if="selectedRows.length > 0"
-        :disabled="!canReprocess"
-        @click="handleBatchReprocess"
-      >
-        {{ $t('pages.system.aiKnowledge.batchReprocess') }}
-      </Button>
-      <Button
-        v-if="selectedRows.length > 0"
-        v-access:code="['ai:knowledge:document:remove']"
-        danger
-        :disabled="!canRemoveDocument"
-        @click="handleBatchRemove"
-      >
-        {{ $t('pages.system.aiKnowledge.batchRemove') }}
-      </Button>
-      <span
-        v-if="selectedRows.length > 0"
-        class="text-muted-foreground text-xs"
-      >
-        {{
-          $t('pages.system.aiKnowledge.batchSelected', {
-            count: selectedRows.length,
-          })
-        }}
-      </span>
-      <Upload
-        v-if="canUpload"
-        :accept="limits?.allowedExtensions.join(',') ?? ''"
-        :before-upload="beforeUpload"
-        :custom-request="handleUpload"
-        :disabled="uploading"
-        :show-upload-list="false"
-        multiple
-      >
-        <Button type="primary" :loading="uploading">
-          {{ $t('pages.system.aiKnowledge.uploadDocument') }}
+    <DocumentsSearchForm
+      ref="searchFormRef"
+      @reset="reload"
+      @submit="handleSearchSubmit"
+    >
+      <template #toolbar>
+        <Upload
+          v-if="canUpload"
+          :accept="limits?.allowedExtensions.join(',') ?? ''"
+          :before-upload="beforeUpload"
+          :custom-request="handleUpload"
+          :disabled="uploading"
+          :show-upload-list="false"
+          multiple
+        >
+          <Button type="primary" :loading="uploading">
+            {{ $t('pages.system.aiKnowledge.uploadDocument') }}
+          </Button>
+        </Upload>
+        <Button
+          :disabled="selectedRows.length === 0 || !canReprocess"
+          @click="handleBatchReprocess"
+        >
+          {{ $t('pages.system.aiKnowledge.batchReprocess') }}
         </Button>
-      </Upload>
-    </div>
+        <Button
+          v-access:code="['ai:knowledge:document:remove']"
+          danger
+          :disabled="selectedRows.length === 0 || !canRemoveDocument"
+          @click="handleBatchRemove"
+        >
+          {{ $t('pages.system.aiKnowledge.batchRemove') }}
+        </Button>
+      </template>
+    </DocumentsSearchForm>
 
     <div
       v-if="totalCount > 0"
@@ -593,14 +582,32 @@ function formatTime(value?: null | string) {
       </div>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-hidden rounded-lg">
+    <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
       <VxeGrid
         ref="tableRef"
         v-bind="gridOptions"
+        class="pt-0 pb-2"
         @checkbox-all="handleSelectionChange"
         @checkbox-change="handleSelectionChange"
         @page-change="handlePageChange"
       >
+        <template #toolbar-left>
+          <div class="flex items-center gap-2">
+            <span class="text-[16px] font-medium">
+              {{ $t('pages.system.aiKnowledge.documentsListTitle') }}
+            </span>
+            <span
+              v-if="selectedRows.length > 0"
+              class="text-muted-foreground text-xs"
+            >
+              {{
+                $t('pages.system.aiKnowledge.batchSelected', {
+                  count: selectedRows.length,
+                })
+              }}
+            </span>
+          </div>
+        </template>
         <template #fileName="{ row }">
           <div class="min-w-0">
             <div class="truncate font-medium" :title="row.fileName">
@@ -676,7 +683,7 @@ function formatTime(value?: null | string) {
         </template>
         <template #empty>
           <div class="flex flex-col items-center gap-2 py-8">
-            <template v-if="keyword || stage !== 'all'">
+            <template v-if="filtersActive">
               <span class="text-muted-foreground text-sm">
                 {{ $t('pages.system.aiKnowledge.documentsFilterEmpty') }}
               </span>

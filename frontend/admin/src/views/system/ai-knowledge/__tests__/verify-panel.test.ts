@@ -77,6 +77,7 @@ vi.mock('antdv-next', async () => {
       },
     },
     Input,
+    InputNumber: passthrough('InputNumber', ['value', 'min', 'max', 'step']),
     message: state.message,
     Switch: passthrough('Switch', ['checked', 'size']),
     TabPane: {

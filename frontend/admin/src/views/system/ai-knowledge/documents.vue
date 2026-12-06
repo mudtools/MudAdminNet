@@ -232,6 +232,65 @@ onBeforeUnmount(() => {
         </div>
 
         <template v-else-if="knowledge">
+          <!-- 库摘要：名称 / 模型 / 四类计数常驻，轮询与面板回调都会刷新这里的数字 -->
+          <div
+            class="bg-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-2.5"
+          >
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="truncate text-base font-semibold">
+                {{ knowledge.name }}
+              </span>
+              <span
+                v-if="knowledge.status === '1'"
+                class="text-xs font-medium text-amber-600"
+              >
+                {{ $t('pages.system.aiKnowledge.disabled') }}
+              </span>
+            </div>
+            <span class="text-muted-foreground text-xs">
+              {{ knowledge.embeddingModelKey }} ·
+              {{
+                $t('pages.system.aiKnowledge.dimension', {
+                  count: knowledge.embeddingDimension,
+                })
+              }}
+            </span>
+            <div class="ml-auto flex flex-wrap items-center gap-3 text-xs">
+              <span class="text-emerald-600">
+                {{
+                  $t('pages.system.aiKnowledge.summaryReady', {
+                    total: knowledge.documentCount,
+                    ready: knowledge.readyDocumentCount,
+                  })
+                }}
+              </span>
+              <span
+                v-if="knowledge.syncingDocumentCount > 0"
+                class="text-blue-600"
+              >
+                {{
+                  $t('pages.system.aiKnowledge.summarySyncing', {
+                    count: knowledge.syncingDocumentCount,
+                  })
+                }}
+              </span>
+              <span
+                v-if="knowledge.failedDocumentCount > 0"
+                class="text-red-500"
+              >
+                {{
+                  $t('pages.system.aiKnowledge.summaryFailed', {
+                    count: knowledge.failedDocumentCount,
+                  })
+                }}
+              </span>
+              <Button size="small" @click="backToList">
+                {{ $t('pages.system.aiKnowledge.backToList') }}
+              </Button>
+            </div>
+          </div>
+
+          <!-- 只提示当前最需要处理的一种状态，避免多条横幅挤占表格高度 -->
           <Alert
             v-if="knowledge.status === '1'"
             :message="$t('pages.system.aiKnowledge.disabledAlert')"
@@ -239,7 +298,7 @@ onBeforeUnmount(() => {
             type="warning"
           />
           <Alert
-            v-if="knowledge.failedDocumentCount > 0"
+            v-else-if="knowledge.failedDocumentCount > 0"
             :message="
               $t('pages.system.aiKnowledge.failedDocsAlert', {
                 count: knowledge.failedDocumentCount,
@@ -258,18 +317,6 @@ onBeforeUnmount(() => {
             show-icon
             type="info"
           />
-
-          <div class="flex items-center gap-3">
-            <span class="text-base font-medium">{{ knowledge.name }}</span>
-            <span class="text-muted-foreground text-xs">
-              {{ knowledge.embeddingModelKey }} ·
-              {{
-                $t('pages.system.aiKnowledge.dimension', {
-                  count: knowledge.embeddingDimension,
-                })
-              }}
-            </span>
-          </div>
 
           <Tabs v-model:active-key="activeTab" class="min-h-0 flex-1">
             <TabPane
@@ -326,25 +373,30 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss" scoped>
-/* Tabs 默认不传递高度，文档面板内的 VxeGrid（height:auto）需要完整的高度链 */
-:deep(.ant-tabs) {
+/**
+ * antdv-next 的 Tabs 结构与 antd 5 不同：
+ * `.ant-tabs-body-holder` → `.ant-tabs-body` → `.ant-tabs-content`（即每个面板）。
+ * 这三层默认都不承载高度，内部 VxeGrid 的 `height:auto` 只能回退到全局 minHeight（180px）。
+ * 这里补齐高度链（选择器带子代关系，可同时覆盖嵌套 Tabs）。
+ */
+:deep(.ant-tabs > .ant-tabs-body-holder) {
   display: flex;
   flex-direction: column;
-  height: 100%;
-}
-
-:deep(.ant-tabs-content-holder) {
-  flex: 1;
   min-height: 0;
 }
 
-:deep(.ant-tabs-content),
-:deep(.ant-tabs-tabpane) {
-  height: 100%;
+:deep(.ant-tabs > .ant-tabs-body-holder > .ant-tabs-body) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
-/* 文档面板自己管理滚动；其它面板（如召回结果）内容超长时由外层兜底滚动 */
-:deep(.ant-tabs-tabpane) {
-  overflow: auto;
+:deep(.ant-tabs > .ant-tabs-body-holder > .ant-tabs-body > .ant-tabs-content) {
+  flex: 1 1 auto;
+  min-height: 0;
+
+  /* 面板内部各自管理滚动，外层只负责裁切 */
+  overflow: hidden;
 }
 </style>

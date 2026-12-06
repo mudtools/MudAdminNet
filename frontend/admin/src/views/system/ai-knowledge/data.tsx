@@ -4,6 +4,7 @@ import { dateCell } from '@mud/foundation';
 
 /** 知识库名称 / 模型 / 文档 / 状态 / 引用 / 操作依赖行内复杂渲染，走模板插槽 */
 export const columns: VxeGridProps['columns'] = [
+  { type: 'seq', title: 'pages.common.serial', width: 60, align: 'center' },
   {
     title: 'pages.system.aiKnowledge.listTitle',
     field: 'name',
