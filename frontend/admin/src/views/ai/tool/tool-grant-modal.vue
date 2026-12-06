@@ -11,7 +11,7 @@ const emit = defineEmits<{ reload: [] }>();
 
 const roleOptions = ref<AiToolRoleOption[]>([]);
 const selectedRoleIds = ref<number[]>([]);
-const tool = ref<{ name?: string; toolKey?: string }>();
+const tool = ref<{ displayName?: string; name?: string; toolKey?: string }>();
 
 const [BasicModal, modalApi] = useVbenModal({
   onConfirm: handleConfirm,
@@ -20,12 +20,17 @@ const [BasicModal, modalApi] = useVbenModal({
       return null;
     }
     const data = modalApi.getData() as {
+      displayName?: string;
       name?: string;
       roleIds: number[];
       roles: AiToolRoleOption[];
       toolKey?: string;
     };
-    tool.value = { name: data.name, toolKey: data.toolKey };
+    tool.value = {
+      displayName: data.displayName,
+      name: data.name,
+      toolKey: data.toolKey,
+    };
     roleOptions.value = data.roles ?? [];
     selectedRoleIds.value = [...(data.roleIds ?? [])];
   },
@@ -54,7 +59,10 @@ async function handleConfirm() {
         <span class="text-muted-foreground">
           {{ $t('pages.ai.tool.toolLabel') }}
         </span>
-        {{ tool?.name }}
+        {{ tool?.displayName || tool?.name }}
+      </div>
+      <div class="text-muted-foreground font-mono text-xs break-all">
+        {{ $t('pages.ai.tool.identifierLabel') }}{{ tool?.name }}
       </div>
       <div class="text-muted-foreground text-xs break-all">
         {{ $t('pages.ai.tool.grantKeyLabel') }}{{ tool?.toolKey }}

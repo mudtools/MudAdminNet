@@ -1,7 +1,9 @@
 /** AI 工具（管理端；与后端 AiToolItem 对应） */
 export interface AiToolItem {
-  /** 工具名 */
+  /** 工具名（运行时调用标识） */
   name: string;
+  /** 工具显示名（面向使用者的产品名称） */
+  displayName: string;
   /** 工具说明 */
   description: string;
   /** 来源：内置 / 业务 / MCP */
