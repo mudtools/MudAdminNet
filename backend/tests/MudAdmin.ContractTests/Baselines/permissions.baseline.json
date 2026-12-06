@@ -379,6 +379,9 @@
     "DocumentController.ExportByType": [
       "document:report:view"
     ],
+    "DocumentController.Generate": [
+      "document:document:upload"
+    ],
     "DocumentController.Get": [
       "document:list"
     ],

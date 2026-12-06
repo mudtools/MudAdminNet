@@ -33,7 +33,7 @@ public sealed class HttpClientInfoAccessor(IHttpContextAccessor accessor) : ICli
         }
     }
 
-    private string? UserAgent => accessor.HttpContext?.Request.Headers.UserAgent.ToString();
+    public string? UserAgent => accessor.HttpContext?.Request.Headers.UserAgent.ToString();
 
     internal static string? ParseBrowser(string? userAgent)
     {

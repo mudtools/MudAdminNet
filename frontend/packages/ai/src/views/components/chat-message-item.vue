@@ -12,6 +12,7 @@ import {
   FileImageOutlined,
   FileTextOutlined,
   ReloadOutlined,
+  SaveOutlined,
   SendOutlined,
 } from '@antdv-next/icons';
 import { Alert, Button, Image, Tag, TextArea } from 'antdv-next';
@@ -22,6 +23,8 @@ import ChatMarkdown from './chat-markdown.vue';
 const props = defineProps<{
   /** 图片附件缩略图地址（本次会话内上传过的图片才有） */
   attachmentUrl?: (ossId: string) => string | undefined;
+  /** 是否显示「保存为文档」（需要 document:document:upload 功能权限） */
+  canSaveDocument?: boolean;
   /** 只有最后一条 user 消息可编辑重发（服务端仅支持回滚最后一轮） */
   editable?: boolean;
   item: AiChatBubble;
@@ -32,6 +35,7 @@ const emit = defineEmits<{
   editResend: [id: string, content: string];
   openCitation: [citation: NonNullable<AiChatBubble['citations']>[number]];
   regenerate: [];
+  saveAsDocument: [];
 }>();
 
 const copied = ref(false);
@@ -193,6 +197,16 @@ function submitEdit() {
             <CopyOutlined v-else />
           </template>
           {{ copied ? '已复制' : '复制' }}
+        </Button>
+        <Button
+          v-if="item.role === 'assistant' && canSaveDocument"
+          :disabled="streaming"
+          size="small"
+          type="link"
+          @click="emit('saveAsDocument')"
+        >
+          <template #icon><SaveOutlined /></template>
+          保存为文档
         </Button>
         <Button
           v-if="item.role === 'assistant'"

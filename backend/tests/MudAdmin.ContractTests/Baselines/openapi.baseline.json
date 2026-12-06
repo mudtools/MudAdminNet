@@ -3787,6 +3787,17 @@
         "200"
       ]
     },
+    "POST /document/generate": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /document/public/share/content": {
       "parameters": [],
       "requestBodies": [
@@ -6110,7 +6121,9 @@
     "AiAgentModelParameters": {
       "temperature": "union(number|string)?",
       "topP": "union(number|string)?",
-      "maxOutputTokens": "union(integer|string)?"
+      "maxOutputTokens": "union(integer|string)?",
+      "reasoningEffort": "string?",
+      "reasoningOutput": "string?"
     },
     "AiAgentOption": {
       "agentId": "any",
@@ -6181,7 +6194,9 @@
       "model": "string",
       "modelKey": "string?",
       "degradedFrom": "string?",
-      "citations": "array<$ref:AiChatCitation>?"
+      "citations": "array<$ref:AiChatCitation>?",
+      "reasoningContent": "string?",
+      "recommendedQuestions": "array<string>?"
     },
     "AiChatRequest": {
       "sessionId": "string?",
@@ -6417,7 +6432,9 @@
       "baseUrl": "string?",
       "modelName": "string?",
       "apiKey": "string?",
-      "timeoutSeconds": "union(integer|string)?"
+      "timeoutSeconds": "union(integer|string)?",
+      "modelType": "string?",
+      "dimension": "union(integer|string)?"
     },
     "AiModelTestResult": {
       "success": "boolean",
@@ -6716,6 +6733,19 @@
       "createTime": "any",
       "updateTime": "any",
       "children": "array<$ref:DocumentCategoryVo>"
+    },
+    "DocumentGenerateBo": {
+      "title": "string",
+      "format": "string",
+      "markdown": "string?",
+      "categoryId": "any",
+      "tagIds": "array<any>",
+      "tables": "array<$ref:DocumentGenerateSheetBo>"
+    },
+    "DocumentGenerateSheetBo": {
+      "sheetName": "string",
+      "headers": "array<string>",
+      "rows": "array<array<string>>"
     },
     "DocumentImportKnowledgeBo": {
       "knowledgeIds": "array<any>"
@@ -9635,6 +9665,10 @@
       "id": "any",
       "name": "string?",
       "endpoint": "string?",
+      "transportType": "string?",
+      "command": "string?",
+      "arguments": "array<string>?",
+      "environment": "object?",
       "headers": "object?",
       "clearHeaders": "boolean",
       "description": "string?",
@@ -9646,6 +9680,10 @@
     },
     "SysAiMcpServerProbeBo": {
       "endpoint": "string",
+      "transportType": "string?",
+      "command": "string?",
+      "arguments": "array<string>?",
+      "environment": "object?",
       "headers": "object?"
     },
     "SysAiMcpServerProbeVo": {
@@ -9659,6 +9697,10 @@
       "id": "any",
       "name": "string",
       "endpoint": "string",
+      "transportType": "string",
+      "command": "string?",
+      "arguments": "array<string>",
+      "environmentNames": "array<string>",
       "description": "string?",
       "status": "string",
       "headerNames": "array<string>",
@@ -9684,6 +9726,8 @@
       "topP": "union(number|string)?",
       "maxOutputTokens": "union(integer|string)?",
       "dimension": "union(integer|string)?",
+      "reasoningEffort": "string?",
+      "reasoningOutput": "string?",
       "status": "string?",
       "isDefault": "string?",
       "fallbackModelKey": "string?",
@@ -9709,6 +9753,8 @@
       "topP": "union(number|string)?",
       "maxOutputTokens": "union(integer|string)?",
       "dimension": "union(integer|string)?",
+      "reasoningEffort": "string?",
+      "reasoningOutput": "string?",
       "status": "string?",
       "isDefault": "string?",
       "fallbackModelKey": "string?",

@@ -3,6 +3,7 @@ using Mediator;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
 
 namespace MudAdmin.Modules.DocumentLibrary.Application;
@@ -54,11 +55,40 @@ public sealed record CancelDocumentShareCommand(long Id, int Version) : ICommand
 public sealed record DeleteDocumentShareCommand(long Id) : ICommand<bool>, ITransactionalCommand;
 public sealed record AddDocumentFavoriteCommand(long DocumentId) : ICommand<bool>, ITransactionalCommand;
 public sealed record RemoveDocumentFavoriteCommand(long DocumentId) : ICommand<bool>, ITransactionalCommand;
+/// <summary>
+/// 读取文档内容（预览/下载/AI 读取共用）：
+/// <see cref="AuditAction"/> 为空时按 <see cref="Download"/> 推导 Preview/Download；
+/// AI 读取传 <c>AiRead</c>，不新增平行的读取 Handler（docs/PRD/PRD-AI文档工具能力完善-v1.0.md F2）。
+/// </summary>
 public sealed record ReadDocumentContentCommand(long DocumentId, bool Download, string? Ip, string? UserAgent,
-    bool IncludeDeleted = false)
-    : ICommand<DocumentStoredFile?>, ITransactionalCommand;
+    bool IncludeDeleted = false, string? AuditAction = null)
+    : ICommand<DocumentContentResult?>, ITransactionalCommand;
+
+/// <summary>读取结果：文件流 + 文档元数据，供控制器与 AI 读取共用，避免 AI 侧二次查库。</summary>
+public sealed record DocumentContentResult(DocumentStoredFile File, Document Document);
 public sealed record ReadDocumentShareContentCommand(DocumentShareContentBo Body, string? Ip, string? UserAgent)
     : ICommand<DocumentStoredFile?>, ITransactionalCommand;
+
+/// <summary>
+/// AI 生成文档（受控流程，不走工具）：内容由模型产出，写入由用户显式触发；
+/// 沿用上传链路（扩展名白名单 + OSS 写入补偿 + 草稿态），生成结果默认 Draft。
+/// </summary>
+public sealed record GenerateDocumentCommand(DocumentGenerateBo Body)
+    : ICommand<long>, ITransactionalCommand, ICompensatingCommand
+{
+    private Func<Task>? _compensation;
+
+    public void SetCompensation(Func<Task> compensation) => _compensation = compensation;
+
+    public async Task CompensateAsync(CancellationToken ct = default)
+    {
+        var compensation = Interlocked.Exchange(ref _compensation, null);
+        if (compensation is not null)
+        {
+            await compensation();
+        }
+    }
+}
 public sealed record ReadDocumentBatchCommand(IReadOnlyList<long> DocumentIds, string? Ip = null,
     string? UserAgent = null) : ICommand<IReadOnlyList<DocumentStoredFile>>, ITransactionalCommand;
 public sealed record ImportDocumentToKnowledgeCommand(long DocumentId, IReadOnlyList<long> KnowledgeIds)

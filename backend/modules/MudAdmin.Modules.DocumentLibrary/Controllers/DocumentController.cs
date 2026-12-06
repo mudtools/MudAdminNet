@@ -66,6 +66,12 @@ public sealed class DocumentController(
             file.Length, stream, categoryId, tagIds ?? []), ct));
     }
 
+    [HttpPost("generate")]
+    [RequirePermission("document:document:upload")]
+    [OperLog("生成文档", BusinessType.Insert, Action = "生成", Target = "文档")]
+    public async Task<R<long>> Generate([FromBody] DocumentGenerateBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GenerateDocumentCommand(body), ct));
+
     [HttpPut("{id:long}")]
     [RequirePermission("document:document:edit")]
     [OperLog("编辑文档", BusinessType.Update, Action = "编辑", Target = "文档")]
@@ -410,14 +416,16 @@ public sealed class DocumentController(
         "Download" => "下载",
         "SharePreview" => "分享预览",
         "ShareDownload" => "分享下载",
+        "AiRead" => "AI 读取",
         _ => action
     };
 
     private async Task<FileResult> ReadContentAsync(long id, bool download, bool includeDeleted,
         CancellationToken ct)
     {
-        var file = await mediator.Send(new ReadDocumentContentCommand(id, download, RemoteIp(), UserAgent(),
+        var result = await mediator.Send(new ReadDocumentContentCommand(id, download, RemoteIp(), UserAgent(),
             includeDeleted), ct) ?? throw new ServiceException("文件不存在");
+        var file = result.File;
         var content = file.Content ?? throw new ServiceException("文件内容不存在");
         await using (content)
         {

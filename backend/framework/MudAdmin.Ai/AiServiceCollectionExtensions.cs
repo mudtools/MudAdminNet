@@ -64,6 +64,9 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiQuestionRecommender, AiQuestionRecommender>();
         // 远程文件解析（白名单 + IDocumentTextExtractor，不落库）
         services.AddScoped<IAiRemoteFileParser, AiRemoteFileParser>();
+        // 系统文档只读工具（薄封装 IAiDocumentReader；模块缺失时 Available=false，工具不登记）。
+        // 单轮预算不在此注册：由 MafAiChatClient 每轮创建后经 BeginTurn 注入（F4）。
+        services.AddScoped<AiDocumentToolService>();
         // 多轮查询改写（内部调用：只替换检索问题，不进 prompt；失败一律降级为原问题）
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
         // Multi-Query 扩展（默认关闭；失败降级为单查询）

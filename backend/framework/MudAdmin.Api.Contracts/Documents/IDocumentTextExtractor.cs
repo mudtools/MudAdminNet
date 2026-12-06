@@ -28,6 +28,15 @@ public sealed record DocumentTextResult(string Text, bool Truncated, bool IsScan
     /// <summary>结构化片段（恒非 null；不可结构化时含单个整体片段）。</summary>
     public IReadOnlyList<DocumentSection> Sections { get; init; } = [];
 
+    /// <summary>
+    /// 本次抽取是否真正执行了 OCR 并产出文本。
+    /// 与 <see cref="IsScanned"/>（判定为扫描件/图片型）语义正交：判定为扫描件但 OCR 失败时两者分别为 true/false。
+    /// </summary>
+    public bool OcrApplied { get; init; }
+
+    /// <summary>面向用户的附加提示（如“部分页面未能识别”）；无提示时为 null。</summary>
+    public string? Note { get; init; }
+
     /// <summary>是否抽取成功</summary>
     public bool Success => Error is null;
 
@@ -44,8 +53,13 @@ public sealed record DocumentTextResult(string Text, bool Truncated, bool IsScan
 /// <summary>
 /// 文档文本抽取端口（对话附件与知识索引用）：按文件名后缀选择实现，只依赖契约。
 /// 实现见 <c>MudAdmin.Documents.Extraction.DocumentTextExtractor</c>。
+/// <para>
+/// <see cref="MaxBytes"/> 为 0 表示不限制（附件/索引侧由加载器自行校验体积）；
+/// 传入大于 0 时在<b>进入同步解析之前</b>直接拒绝超限文件，避免 NPOI/PdfPig 白跑一趟。
+/// </para>
 /// </summary>
-public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages);
+public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int MaxBytes = 0,
+    int MaxTableRows = 20_000);
 
 public interface IDocumentTextExtractor
 {

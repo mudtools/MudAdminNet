@@ -11,6 +11,7 @@ using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Install;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
+using MudAdmin.Modules.DocumentLibrary.ReadModels;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.DocumentLibrary;
@@ -35,6 +36,8 @@ public static class DocumentLibraryModule
         services.AddScoped<IDocumentKnowledgeImportGuard, DocumentKnowledgeImportGuard>();
         services.AddSingleton<IInstallSeedContributor, DocumentLibraryInstallSeedContributor>();
         services.AddSingleton(DocumentResourceAccess.Descriptor);
+        // AI 文档只读端口（可选端口：AI 适配器只依赖 Contracts，本模块被裁剪时工具自动消失）
+        services.AddScoped<IAiDocumentReader, DocumentAiReader>();
         return services;
     }
 }

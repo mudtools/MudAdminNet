@@ -15,4 +15,13 @@ public interface IExcelExporter
     /// </summary>
     Task<byte[]> ExportDynamicAsync(IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<object?>> rows,
         string sheetName, CancellationToken ct = default);
+
+    /// <summary>
+    /// 多工作表导出（AI 生成 xlsx 复用）：每个元组一个 sheet，表头与每行列数一致；
+    /// 版面（表头样式/冻结首行/列宽）与动态导出共用同一份实现。
+    /// </summary>
+    Task<byte[]> ExportSheetsAsync(
+        IReadOnlyList<(string SheetName, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<object?>> Rows)>
+            sheets,
+        string fileNameBase, CancellationToken ct = default);
 }

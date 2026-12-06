@@ -13,7 +13,11 @@ namespace MudAdmin.Documents.Extraction;
 /// <para>
 /// 懒加载：仅在首次遇到图片 / 扫描件 PDF 时构建 <see cref="PaddleOcrAll"/>，避免拖慢宿主启动。
 /// 模型加载或推理失败一律返回 null（调用方降级为“无法提取文本”），绝不抛出中断抽取主流程。
-/// 推理非线程安全，用锁串行化。
+/// </para>
+/// <para>
+/// <b>可取消</b>：推理非线程安全，用 <see cref="SemaphoreSlim"/> 串行化；等待信号量与推理前后均检查
+/// 取消令牌，超时/用户中止时不会继续占用线程池线程（docs/PRD/PRD-AI文档工具能力完善-v1.0.md F3）。
+/// 推理本身是同步 P/Invoke 调用，无法中途抢占，因此“取消”边界为“排队期 + 推理前后”。
 /// </para>
 /// </summary>
 internal sealed class PaddleOcrEngine : IDisposable
@@ -22,7 +26,7 @@ internal sealed class PaddleOcrEngine : IDisposable
         LazyThreadSafetyMode.ExecutionAndPublication);
 
     private readonly Lazy<PaddleOcrAll?> _all;
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     public static PaddleOcrEngine Instance => InstanceFactory.Value;
 
@@ -31,8 +35,8 @@ internal sealed class PaddleOcrEngine : IDisposable
         _all = new Lazy<PaddleOcrAll?>(CreateEngine, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
-    /// <summary>解码图片并 OCR，返回识别文本；失败返回 null。</summary>
-    public string? RecognizeImageBytes(byte[] imageBytes)
+    /// <summary>解码图片并 OCR，返回识别文本；失败返回 null；取消时抛 <see cref="OperationCanceledException"/>。</summary>
+    public async Task<string?> RecognizeImageBytesAsync(byte[] imageBytes, CancellationToken ct = default)
     {
         var all = _all.Value;
         if (all is null || imageBytes.Length == 0)
@@ -41,8 +45,13 @@ internal sealed class PaddleOcrEngine : IDisposable
         }
         try
         {
+            ct.ThrowIfCancellationRequested();
             using var decoded = SKBitmap.Decode(imageBytes);
-            return decoded is null ? null : RecognizeBitmap(all, decoded);
+            return decoded is null ? null : await RecognizeBitmapAsync(all, decoded, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch
         {
@@ -50,7 +59,7 @@ internal sealed class PaddleOcrEngine : IDisposable
         }
     }
 
-    private string? RecognizeBitmap(PaddleOcrAll all, SKBitmap decoded)
+    private async Task<string?> RecognizeBitmapAsync(PaddleOcrAll all, SKBitmap decoded, CancellationToken ct)
     {
         SKBitmap? converted = null;
         var target = decoded;
@@ -65,11 +74,18 @@ internal sealed class PaddleOcrEngine : IDisposable
         }
         try
         {
-            lock (_gate)
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
+                ct.ThrowIfCancellationRequested();
                 var pixels = target.GetPixelSpan();
                 var result = all.Run(pixels, target.Width, target.Height, target.RowBytes, ImagePixelFormat.Bgra32);
+                ct.ThrowIfCancellationRequested();
                 return result.Text;
+            }
+            finally
+            {
+                _gate.Release();
             }
         }
         finally
@@ -110,5 +126,6 @@ internal sealed class PaddleOcrEngine : IDisposable
         {
             _all.Value?.Dispose();
         }
+        _gate.Dispose();
     }
 }

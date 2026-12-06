@@ -16,6 +16,8 @@ const props = defineProps<{
   attachmentUrl?: (ossId: string) => string | undefined;
   backgroundImg?: null | string;
   canManageModels: boolean;
+  /** 是否显示「保存为文档」（document:document:upload） */
+  canSaveDocument?: boolean;
   commands?: null | string[];
   messages: AiChatBubble[];
   openQuestions?: null | string[];
@@ -30,6 +32,7 @@ const emit = defineEmits<{
   editResend: [id: string, content: string];
   openCitation: [citation: NonNullable<AiChatBubble['citations']>[number]];
   regenerate: [];
+  saveAsDocument: [id: string];
   sendText: [text: string];
 }>();
 
@@ -192,12 +195,14 @@ defineExpose({ scrollToBottom });
           v-for="item of messages"
           :key="item.id"
           :attachment-url="attachmentUrl"
+          :can-save-document="canSaveDocument"
           :editable="item.role === 'user' && item.id === lastUserId"
           :item="item"
           :streaming="streaming"
           @edit-resend="(id, content) => emit('editResend', id, content)"
           @open-citation="(citation) => emit('openCitation', citation)"
           @regenerate="emit('regenerate')"
+          @save-as-document="emit('saveAsDocument', item.id)"
         />
         <div
           v-if="!streaming && recommendedQuestions?.length"

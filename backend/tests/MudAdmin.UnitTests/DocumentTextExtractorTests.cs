@@ -1,7 +1,9 @@
+using System.IO.Compression;
 using System.Text;
 
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.SharedKernel.Options;
 
@@ -155,5 +157,70 @@ public class DocumentTextExtractorTests
             page.AddText(text, 12, new PdfPoint(25, 700), font);
         }
         return builder.Build();
+    }
+}
+
+/// <summary>
+/// 抽取能力增强（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.3）：
+/// 旧格式/不可读格式可读提示、字节超限前置拒绝、pptx 零依赖读取。
+/// </summary>
+public sealed class DocumentTextExtractorEnhancementTests
+{
+    private static DocumentTextExtractor Build() => new(Options.Create(new AiOptions()));
+
+    [Fact]
+    public async Task 旧Office格式返回可读提示()
+    {
+        var result = await Build().ExtractAsync(new byte[] { 1, 2, 3 }, "a.doc");
+
+        Assert.False(result.Success);
+        Assert.Contains("旧格式", result.Error);
+    }
+
+    [Fact]
+    public async Task 压缩包与音视频返回不可读提示()
+    {
+        var result = await Build().ExtractAsync(new byte[] { 1, 2, 3 }, "a.zip");
+
+        Assert.False(result.Success);
+        Assert.Contains("不属于可读文档", result.Error);
+    }
+
+    [Fact]
+    public async Task 字节超限时在进入解析前拒绝()
+    {
+        var result = await Build().ExtractAsync(new byte[2048], "a.docx",
+            new DocumentExtractionLimits(1000, 10, MaxBytes: 1024));
+
+        Assert.False(result.Success);
+        Assert.Contains("读取上限", result.Error);
+    }
+
+    [Fact]
+    public async Task Pptx按页抽取文本并打页标题()
+    {
+        var result = await Build().ExtractAsync(BuildPptx("第一页标题"), "a.pptx");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("第一页标题", result.Text);
+        Assert.Single(result.Sections);
+        Assert.False(result.OcrApplied);
+    }
+
+    private static byte[] BuildPptx(string text)
+    {
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, true))
+        {
+            var entry = archive.CreateEntry("ppt/slides/slide1.xml");
+            using var stream = entry.Open();
+            using var writer = new StreamWriter(stream, Encoding.UTF8);
+            writer.Write(
+                "<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" "
+                + "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><p:cSld><p:spTree>"
+                + "<p:sp><p:txBody><a:p><a:r><a:t>" + text + "</a:t></a:r></a:p></p:txBody></p:sp>"
+                + "</p:spTree></p:cSld></p:sld>");
+        }
+        return buffer.ToArray();
     }
 }

@@ -282,3 +282,27 @@ public sealed class DocumentSharePageQuery : PageQuery
     public long? CategoryId { get; set; }
     public string? Status { get; set; }
 }
+
+/// <summary>
+/// AI 生成文档请求（受控生成：内容来自对话，写入由用户显式触发）：
+/// <see cref="Format"/> 支持 docx / xlsx；<see cref="CategoryId"/> 无效时后端回退到默认分类。
+/// </summary>
+public sealed class DocumentGenerateBo
+{
+    public string Title { get; set; } = "";
+    public string Format { get; set; } = "docx";
+    /// <summary>docx 正文（Markdown 子集）；生成 xlsx 时可留空</summary>
+    public string? Markdown { get; set; }
+    public long CategoryId { get; set; }
+    public IReadOnlyList<long> TagIds { get; set; } = [];
+    /// <summary>生成 xlsx 时的表格，每项一个工作表</summary>
+    public IReadOnlyList<DocumentGenerateSheetBo> Tables { get; set; } = [];
+}
+
+/// <summary>生成 xlsx 时的一个工作表：表头与每行列数一致。</summary>
+public sealed class DocumentGenerateSheetBo
+{
+    public string SheetName { get; set; } = "";
+    public IReadOnlyList<string> Headers { get; set; } = [];
+    public IReadOnlyList<IReadOnlyList<string>> Rows { get; set; } = [];
+}

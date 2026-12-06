@@ -1,0 +1,122 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+using Microsoft.Extensions.AI;
+
+using MudAdmin.Api.Contracts.Ai;
+
+namespace MudAdmin.Ai;
+
+/// <summary>
+/// 工具运行时护栏装饰器（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.1.2）：
+/// 工具级超时、异常转结构化错误信封、结果硬上限、耗时与字符数指标。
+/// <para>
+/// 超时用链接令牌，不吞掉用户主动取消；错误统一为 JSON 文本，模型可据此改用其他工具或收口。
+/// 元数据（<see cref="UnderlyingMethod"/>/<see cref="AdditionalProperties"/>/<see cref="JsonSerializerOptions"/>）
+/// 必须完整转发，否则依赖反射元数据的中间件会退化。
+/// </para>
+/// <para>
+/// 截断只对字符串结果生效；文档工具在内部先按业务上限截断并返回合法 JSON，避免把 JSON 截成非法文本。
+/// </para>
+/// </summary>
+internal sealed class GuardedAIFunction(
+    AIFunction inner,
+    TimeSpan timeout,
+    int maxResultChars,
+    AiToolTurnBudget budget) : AIFunction
+{
+    private static readonly JsonSerializerOptions ErrorSerializerOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    public override string Name => inner.Name;
+
+    public override string Description => inner.Description;
+
+    public override MethodInfo? UnderlyingMethod => inner.UnderlyingMethod;
+
+    public override JsonSerializerOptions JsonSerializerOptions => inner.JsonSerializerOptions;
+
+    public override JsonElement JsonSchema => inner.JsonSchema;
+
+    public override JsonElement? ReturnJsonSchema => inner.ReturnJsonSchema;
+
+    public override IReadOnlyDictionary<string, object?> AdditionalProperties => inner.AdditionalProperties;
+
+    protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments,
+        CancellationToken cancellationToken)
+    {
+        if (!budget.TryBeginCall(out var budgetError))
+        {
+            return Complete(Error("tool_budget_exhausted", budgetError!), "budget_exhausted", 0);
+        }
+
+        var startedAt = Stopwatch.GetTimestamp();
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+        try
+        {
+            var result = await inner.InvokeAsync(arguments, timeoutCts.Token).ConfigureAwait(false);
+            var clamped = Clamp(result, maxResultChars);
+            return Complete(clamped, "success", Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Complete(Error("tool_timeout", $"工具执行超时（{timeout.TotalSeconds:0} 秒）"), "timeout",
+                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            // 只透出可读原因，不把堆栈交给模型
+            return Complete(Error("tool_failed", $"工具执行失败：{ex.Message}"), "failed",
+                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+        }
+    }
+
+    /// <summary>登记预算与指标；每分支只调用一次，避免重复计数。</summary>
+    private object? Complete(object? result, string outcome, double elapsedMs)
+    {
+        var chars = AsString(result)?.Length ?? 0;
+        budget.CompleteCall(chars);
+        var tags = new KeyValuePair<string, object?>[] { new("tool", Name), new("result", outcome) };
+        AiToolMetrics.CallCount.Add(1, tags[0], tags[1]);
+        AiToolMetrics.Duration.Record(elapsedMs, tags[0]);
+        if (chars > 0)
+        {
+            AiToolMetrics.ResultChars.Record(chars, tags[0]);
+        }
+        return result;
+    }
+
+    private static object? Clamp(object? result, int limit)
+    {
+        var text = AsString(result);
+        if (text is null || limit <= 0 || text.Length <= limit)
+        {
+            return result;
+        }
+        return JsonSerializer.Serialize(new
+        {
+            error = "tool_result_truncated",
+            message = $"工具返回内容超过单条上限（{limit} 字符），已截断；请缩小范围后重试",
+            truncated = true,
+            chars = text.Length,
+            content = text[..limit]
+        }, ErrorSerializerOptions);
+    }
+
+    /// <summary>兼容框架把字符串结果规范化成 <see cref="JsonElement"/> 的情况。</summary>
+    private static string? AsString(object? result)
+        => result switch
+        {
+            string text => text,
+            JsonElement element when element.ValueKind == JsonValueKind.String => element.GetString(),
+            _ => null
+        };
+
+    private static string Error(string code, string message)
+        => JsonSerializer.Serialize(new { error = code, message }, ErrorSerializerOptions);
+}

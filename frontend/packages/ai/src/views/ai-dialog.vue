@@ -536,6 +536,55 @@ async function handleEditResend(id: string, content: string) {
   refreshSessionsIfVisible();
 }
 
+/** 「保存为文档」需要文档上传权限（与后端端点同一权限码） */
+const canSaveDocument = computed(() =>
+  props.platform.hasPermission('document:document:upload'),
+);
+
+/** 标题取正文首行有效文本，去掉 Markdown 标记并截断，避免标题为空或超长 */
+function deriveDocumentTitle(content: string): string {
+  const firstLine = content
+    .split('\n')
+    .map((line) => line.replace(/^[#>*\-\s]+/, '').trim())
+    .find((line) => line.length > 0);
+  return (firstLine ?? 'AI 生成文档').slice(0, 30) || 'AI 生成文档';
+}
+
+/**
+ * 保存为文档（受控生成）：模型只产出内容，写入由用户点击确认后触发；
+ * 后端沿用上传权限与扩展名白名单，生成结果为草稿。
+ */
+async function handleSaveAsDocument(id: string) {
+  const bubble = messages.value.find((item) => item.id === id);
+  if (!bubble?.content?.trim()) {
+    return;
+  }
+  const title = deriveDocumentTitle(bubble.content);
+  try {
+    const approved = props.platform.confirm
+      ? await props.platform.confirm({
+          title: '保存为文档',
+          content: `将以「${title}」保存为 Word 文档（草稿），是否继续？`,
+          okText: '保存',
+          cancelText: '取消',
+        })
+      : true;
+    if (!approved) {
+      return;
+    }
+    const documentId = await props.platform.api.generateDocument({
+      title,
+      format: 'docx',
+      markdown: bubble.content,
+      categoryId: 0,
+      tagIds: [],
+    });
+    message.success(`已保存为文档（ID：${documentId}）`);
+  } catch (caught) {
+    message.error(caught instanceof Error ? caught.message : '保存为文档失败');
+  }
+}
+
 onMounted(loadConfig);
 
 // 离开页面必须中止在途流，避免后台继续消费 token 并写入已卸载组件的响应式状态
@@ -644,6 +693,7 @@ onBeforeUnmount(stop);
             :background-img="selectedAgentBasic?.backgroundImg"
             :can-manage-models="canManageModels"
             :commands="selectedAgentBasic?.commands"
+            :can-save-document="canSaveDocument"
             :messages="messages"
             :open-questions="selectedAgentBasic?.openQuestions"
             :open-script="selectedAgentBasic?.openScript"
@@ -654,6 +704,7 @@ onBeforeUnmount(stop);
             @edit-resend="handleEditResend"
             @open-citation="handleOpenCitation"
             @regenerate="handleRegenerate"
+            @save-as-document="handleSaveAsDocument"
             @send-text="handleQuickSend"
           />
           <!-- 上下文用量：旁路可观测信息，失败不展示 -->
