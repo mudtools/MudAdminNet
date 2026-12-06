@@ -18,7 +18,7 @@ import {
   aiModelTest,
   aiModelUpdate,
 } from '@/api/ai/model';
-import { useVbenDrawer } from '@/components';
+import { AiModelTypeIcon, AiModelTypeLabel, useVbenDrawer } from '@/components';
 import {
   FormAutoComplete,
   FormInput,
@@ -279,6 +279,13 @@ const modelTypeOptions = computed(() =>
     value: item.value,
   })),
 );
+
+/** Select 选项值是通用类型，收敛回 AiModelType 后才能交给公共组件 */
+function resolveModelType(value: unknown): AiModelType {
+  return (
+    AI_MODEL_TYPE_OPTIONS.find((item) => item.value === value)?.value ?? 'Chat'
+  );
+}
 
 /** 预设图标：按 value 反查，未知供应商返回 undefined（不显示图标） */
 function findPresetIcon(key?: unknown) {
@@ -665,7 +672,14 @@ async function handleClosed() {
             :options="modelTypeOptions"
             class="w-full"
             @change="handleModelTypeSelect"
-          />
+          >
+            <template #prefix>
+              <AiModelTypeIcon :type="formData.modelType" />
+            </template>
+            <template #optionRender="{ option }">
+              <AiModelTypeLabel :type="resolveModelType(option.value)" />
+            </template>
+          </Select>
         </FormItem>
       </div>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
