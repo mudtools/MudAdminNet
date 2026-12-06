@@ -42,7 +42,6 @@ export interface AiDialogPlatform {
   openCitationSource?(
     citation: import('@mud/contracts/ai').AiChatCitation,
   ): void;
-  isDark?(): boolean;
   /** 渲染模型供应商品牌图标；未注入时视图回退通用图标 */
   renderModelIcon?(provider?: null | string): VNode;
 }

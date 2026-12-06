@@ -51,7 +51,7 @@ async function confirmRemove(session: AiSessionSummaryItem, event: Event) {
 
 <template>
   <aside
-    class="bg-card flex w-full shrink-0 flex-col rounded-lg md:h-full md:w-[240px]"
+    class="bg-card flex h-full min-h-0 w-full shrink-0 flex-col rounded-lg"
     aria-label="历史会话"
   >
     <div class="flex items-center justify-between px-3 pt-3 pb-2">
@@ -71,9 +71,7 @@ async function confirmRemove(session: AiSessionSummaryItem, event: Event) {
       class="min-h-0 flex-1"
       size="small"
     >
-      <div
-        class="h-full max-h-[160px] min-h-0 overflow-y-auto px-2 pb-2 md:max-h-none"
-      >
+      <div class="h-full min-h-0 overflow-y-auto px-2 pb-2">
         <div
           v-if="error && sessions.length === 0"
           class="flex flex-col items-center gap-2 py-8 text-xs"

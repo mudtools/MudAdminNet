@@ -28,16 +28,13 @@ export interface AiViewContext {
   downloadCitation?(citation: AiChatCitation): Promise<void>;
   /** 打开引用所属知识库；未提供时引用弹窗隐藏「查看知识库」入口 */
   openCitationSource?(citation: AiChatCitation): void;
-  /** 是否深色主题（markdown 代码高亮跟随） */
-  isDark(): boolean;
   /** 二次确认；缺省用浏览器 confirm 兜底，保证删除类操作不会被静默执行 */
   confirm(options: AiViewConfirmOptions): Promise<boolean>;
 }
 
-/** 缺省上下文：无下载能力、浅色主题、浏览器 confirm */
+/** 缺省上下文：无下载能力、浏览器 confirm */
 export const defaultAiViewContext: AiViewContext = {
   canDownloadCitation: () => false,
-  isDark: () => false,
   confirm: async (options) =>
     globalThis.confirm(`${options.title}\n\n${options.content}`),
 };

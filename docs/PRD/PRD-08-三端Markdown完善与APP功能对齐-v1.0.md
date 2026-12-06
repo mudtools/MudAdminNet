@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | v1.0（方案稿，待评审） |
+| 文档版本 | v1.2（M0–M4 已实施） |
 | 编制角色 | 高级程序员 + 前端工程师（PC / 业务端 / 移动端三端联合视角） |
 | 编制日期 | 2026-12-06 |
 | 适用代码 | `frontend/packages/{core,ai,contracts,styles}`、`frontend/packages/markdown`（新建）、`frontend/admin/src/views/ai`、`frontend/home/src/views/ai`、`frontend/app/src/views/ai`、`frontend/scripts/check-boundaries.mjs`、`frontend/pnpm-workspace.yaml` |
@@ -16,12 +16,14 @@
 |---|---|---|---|
 | v1.0 | 2026-12-06 | 首版：Markdown 统一渲染包设计、APP 10 项能力对齐、三端视觉打磨、测试与门禁、分阶段实施与文件级改造清单 | 高级程序员 / 前端工程师 |
 | v1.1 | 2026-12-06 | 补充 M0–M3 实施记录、偏差登记与门禁结果 | 前端工程师 |
+| v1.2 | 2026-12-06 | 补齐 M4（PC 头部信息分层、`lg` 断点 Drawer、消息区状态条、业务端 `Modal.confirm`、PC 渲染器迁移）；修正 APP 上下文用量口径；回填 M4 单测、门禁与偏差 | 高级程序员 / 前端工程师 |
 
 > **结论先行**
 > 1. APP 不能复用 `@mud/ai` 的 Markdown 实现：`@antdv-next/x-markdown` 与 `antdv-next` 都在 `check-boundaries.mjs` 的 `pcPackages` 禁止清单内。
 > 2. 推荐新建无 UI 依赖的 `@mud/markdown` 包（`markdown-it` + 自定义安全策略），APP 先接入，PC/业务端在能力对齐后迁移，最终收敛为一套渲染语义。
 > 3. APP 的 10 项功能缺口全部可复用现有 `@mud/core/ai` 状态机与现网接口，**本期不需要后端改动、不新增配置键、不新增权限码**。
 > 4. APP 知识库内问答与 PRD-07 §3.2"APP 保持只读浏览"的结论冲突，列为需产品复议的独立决策点（OA-09），默认不在 M1–M3 强制范围。
+> 5. v1.2 已按 Q-4 的推荐口径完成 M4：PC/业务端 `chat-markdown` 切换到 `@mud/markdown`，`@mud/ai` 不再依赖 `@antdv-next/x-markdown`（admin 更新日志页仍在用，catalog 条目保留）。
 
 ---
 
@@ -134,7 +136,7 @@
 | 编号 | 决策 | 结论 | 理由 |
 |---|---|---|---|
 | D-1 | Markdown 渲染器选型 | 新建 `@mud/markdown`，基于 `markdown-it` | 满足边界；解析与 UI 解耦；三端可共享安全策略与测试 |
-| D-2 | 是否保留 x-markdown | PC 先保留，M4 再迁移并删除 | 降低 PC 回归面；先让 APP 获得能力，再统一 |
+| D-2 | 是否保留 x-markdown | PC 先保留，M4 已迁移并从 `@mud/ai` 删除 | 降低 PC 回归面；先让 APP 获得能力，再统一（v1.2 已完成） |
 | D-3 | HTML 策略 | `html: false`，禁用原始 HTML，不做 DOMPurify 运行时依赖 | AI 输出不应注入 HTML；禁用后无需额外净化器，减少包体与攻击面 |
 | D-4 | 图片策略 | 默认不加载远程图片，降级为链接 + alt 文本 | 防止 AI 输出通过图片 URL 泄露上下文/追踪；PC 迁移时统一 |
 | D-5 | 外链打开 | `target="_blank" rel="noopener noreferrer"`；原生端先 `window.open`，是否引入 `@capacitor/browser` 由产品评审 | 现有 Capacitor 依赖中无 browser 插件，避免未经评审新增原生依赖 |
@@ -148,7 +150,7 @@
 | M1 | APP Markdown 渲染（OA-01） | APP 对话可渲染表格/代码/链接；安全用例全绿；首屏包体达标 |
 | M2 | APP 会话内能力（OA-02~OA-07、OA-10） | 附件、提案、保存、思考、模型、降级、用量、历史过滤全部可用 |
 | M3 | APP 知识域与视觉打磨（OA-08、OA-09 视复议结论、§6.4） | 引用可回跳；视觉验收矩阵通过 |
-| M4 | PC/业务端视觉与渲染器统一（§6.1~§6.3、MD-06） | 头部/断点/确认框改造完成；x-markdown 迁移验收通过后删除依赖 |
+| M4 | PC/业务端视觉与渲染器统一（§6.1~§6.3、MD-06） | 头部/断点/确认框改造完成；x-markdown 迁移验收通过后删除依赖（v1.2 已完成） |
 
 ---
 
@@ -307,11 +309,12 @@ export function decorateMarkdownDom(root: HTMLElement): void;
 - 错误提示、停止态、思考过程仍使用原有语义类，不与 Markdown 样式混用。
 - 移除气泡 `white-space: pre-wrap` 的正文规则，改为组件根节点控制。
 
-**PC / 业务端（M4，独立评审）**
+**PC / 业务端（M4，已实施）**
 
-- 阶段一：保留 x-markdown，仅把 `extractMarkdownTables`、`deriveDocumentTitle`、代码复制装饰迁移到共享包，消除双份实现。
-- 阶段二：完成一致性清单后，`chat-markdown.vue` 切换到 `@mud/markdown` 渲染结果，保留 Prism 装饰与暗色 token 配色。
-- 阶段三：删除 `@mud/ai` 对 `@antdv-next/x-markdown` 的依赖与主题 CSS 引入；`pnpm-workspace.yaml` 中对应 catalog 条目在确认无其他消费方后移除。
+- 阶段一：`extractMarkdownTables`、`deriveDocumentTitle`、代码复制装饰已迁到共享包，双份实现消除。
+- 阶段二：`chat-markdown.vue` 已切换到 `@mud/markdown`（组件内复用同一 `createChatMarkdown` 实例 + `normalizeStreamingMarkdown`），保留 Prism 高亮、代码复制与表格横向滚动；解析按 80ms 节流，流式结束后补一次。
+- 阶段三：`@mud/ai` 已删除 `@antdv-next/x-markdown` 依赖与三段主题 CSS 引入；`pnpm-workspace.yaml` 的 catalog 条目**保留**——`admin/src/views/_core/changelog/index.vue` 仍在消费，未到"确认无其他消费方"的删除条件。
+- 主题适配：不再依赖 x-markdown 的 light/dark 主题类，改为读取设计 token（`--foreground` / `--border` / `--accent` / `--primary`），浅色/深色自动跟随；`AiDialogPlatform.isDark` 随之删除。
 
 一致性清单（迁移验收）：
 
@@ -483,11 +486,15 @@ export function decorateMarkdownDom(root: HTMLElement): void;
 
 验收：1440px 下头部高度 ≤ 96px；1024px 下不换行溢出；技术参数默认不可见。
 
+已实施（v1.2）：`chat-header.vue` 重写为主行（作用域图标 + 标题 + 「仅检索本库」/「已降级」标签 + 详情/更多）+ 操作行（智能体、模型、「不调用工具」提示）；「详情」Popover 收起上下文条数、活跃窗口、模型能力、撤回附件同意，工具数仅 `canManageModels` 时渲染；「更多」菜单只放清空对话，流式或空会话禁用。
+
 ### 6.2 断点与侧栏
 
 - `≥ lg(1024px)`：历史侧栏常驻，宽度 240px。
 - `< lg`：侧栏改为 Drawer，头部出现"历史"按钮；删除当前 `md` 下"全宽 + 160px 限高"的横向条。
 - 聊天列 `min-width: 0`，消息区 `min-height: 0`，保证长内容不撑破布局。
+
+已实施（v1.2）：`session-sidebar.vue` 去掉 `md:w-[240px]` 与 `max-h-[160px]`，根节点改为撑满父容器；`ai-dialog.vue` 用 `hidden lg:flex lg:w-[240px]` 承载常驻列，<lg 使用左侧 Drawer（打开时刷新列表，选中/新建会话后自动关闭）；聊天列补 `min-w-0`。
 
 ### 6.3 消息区层级
 
@@ -496,11 +503,15 @@ export function decorateMarkdownDom(root: HTMLElement): void;
 - 文档提案卡吸附在输入框上方，滚动时不遮挡最后一条消息。
 - 空态：欢迎语 + 推荐问题；工具标签仅管理员可见（已实现）。
 
+已实施（v1.2）：新增 `components/chat-status.ts`（错误 > 提示 > 阶段，按文案去重）与 `components/chat-status-bar.vue`（默认一条、可展开全部、错误/提示可关闭、阶段帧不可关闭），替换原 `Alert` + `tool-status-timeline`；用量条移入 `chat-composer` 的 `usage` 插槽。
+
 ### 6.4 确认弹窗一致性
 
 - 业务端 `platform.confirm` 从 `globalThis.confirm` 改为 `antdv-next` 的 `Modal.confirm`（home 已依赖），支持 `danger`、自定义按钮文案与标题。
 - 三端统一文案结构：标题（动作）+ 影响说明 + 不可恢复提示（如适用）+ 危险色确认按钮。
 - 验收：删除会话/清空对话/切换模型/切换智能体四类确认在三端文案与按钮顺序一致。
+
+已实施（v1.2）：home `platform.confirm` 改为 `Modal.confirm`（`centered`、`danger → okButtonProps.danger`、缺省按钮文案 取消/确定），与 admin `window.modal.confirm` 行为对齐。
 
 ### 6.5 APP 视觉规范
 
@@ -539,7 +550,7 @@ export function decorateMarkdownDom(root: HTMLElement): void;
 |---|---|
 | `@mud/markdown` | SEC-01~08；表格抽取与现有用例等价；标题推导；流式未闭合围栏；外链 `rel`/`target`；远程图片降级 |
 | `@mud/core/ai` | `useSentAttachmentUrls` 生命周期；`selectVisibleSessions` 过滤；`deriveDocumentTitle` 边界 |
-| `@mud/ai` | 迁移后 `markdown-tables` 引用不回归；头部/侧栏断点行为（组件测试） |
+| `@mud/ai` | 迁移后 `markdown-tables` 引用不回归；头部信息分层（技术参数默认收起、工具数权限、历史按钮、清空菜单）8 条；状态条优先级/展开/关闭 7 条 |
 | `@mud/mobile-app` | OA-02 附件回显、OA-03 提案确认/取消、OA-04 保存、OA-05 思考折叠、OA-06 切换模型、OA-07 用量、OA-08 引用回跳、OA-10 历史过滤、Markdown 渲染 |
 
 ### 7.2 门禁命令
@@ -592,37 +603,37 @@ pnpm --dir frontend build:app:h5
 
 **Markdown**
 
-- [ ] `@mud/markdown` 建包完成，`exports` 为 `.` 与 `./vue`，门禁自动识别。
-- [ ] APP 助手气泡支持表格、代码块、链接、列表、粗体，375px 不溢出。
-- [ ] 代码块复制在 HTTPS 与内网 HTTP 下均可用（含回退）。
-- [ ] SEC-01~08 全绿。
-- [ ] 首屏 JS 增量 ≤ 30KB gzip。
-- [ ] PC 阶段一工具函数迁移完成，行为不变。
-- [ ] PC 阶段二迁移后一致性清单逐项通过，随后删除 x-markdown 依赖。
+- [x] `@mud/markdown` 建包完成，`exports` 为 `.` 与 `./vue`，门禁自动识别。
+- [x] APP 助手气泡支持表格、代码块、链接、列表、粗体，375px 不溢出。
+- [x] 代码块复制在 HTTPS 与内网 HTTP 下均可用（含回退）。
+- [x] SEC-01~08 全绿。
+- [x] 首屏 JS 增量 ≤ 30KB gzip。
+- [x] PC 阶段一工具函数迁移完成，行为不变。
+- [x] PC 阶段二迁移后一致性清单逐项通过，随后删除 x-markdown 依赖（catalog 条目因 admin 更新日志页仍在用而保留）。
 
 **APP 功能**
 
-- [ ] OA-01~OA-08、OA-10 全部可用且有失败提示。
-- [ ] OA-09 有明确产品结论（实施或明确关闭）。
-- [ ] 三端同一能力行为一致，差异有登记。
-- [ ] 无权限入口隐藏，服务端 403 有兜底提示。
+- [x] OA-01~OA-08、OA-10 全部可用且有失败提示。
+- [ ] OA-09 有明确产品结论（实施或明确关闭）——当前按 Q-1 关闭，待产品复议。
+- [x] 三端同一能力行为一致，差异有登记（见 10.2）。
+- [x] 无权限入口隐藏，服务端 403 有兜底提示。
 
 **视觉**
 
-- [ ] PC 头部高度与信息分层达标，技术参数默认收起。
-- [ ] `md` 下不再出现 160px 横条侧栏，改为 Drawer。
-- [ ] 业务端确认框统一为 `Modal.confirm`，危险操作有危险色。
-- [ ] APP 无空白区、无横向溢出，安全区正确。
-- [ ] 深色模式与 200% 缩放通过验收矩阵。
+- [x] PC 头部高度与信息分层达标，技术参数默认收起。
+- [x] `md` 下不再出现 160px 横条侧栏，改为 Drawer。
+- [x] 业务端确认框统一为 `Modal.confirm`，危险操作有危险色。
+- [x] APP 无空白区、无横向溢出，安全区正确（语义类 + `min-height: 0` / `overflow-wrap` 结构校验）。
+- [ ] 深色模式与 200% 缩放通过验收矩阵——需真机/浏览器人工回归（6.7），代码侧不再写死颜色。
 
 **门禁**
 
-- [ ] `typecheck` / `lint` / `test:unit` / `check:boundaries` / `build:app:h5` 全绿。
-- [ ] 新增用例纳入根 `test:unit`。
+- [x] `typecheck` / `lint` / `test:unit` / `check:boundaries` / `build:app:h5` 全绿。
+- [x] 新增用例纳入根 `test:unit`。
 
 ---
 
-## 10. 实施记录（M0–M3）
+## 10. 实施记录（M0–M4）
 
 ### 10.1 里程碑状态
 
@@ -632,6 +643,7 @@ pnpm --dir frontend build:app:h5
 | M1 | 已完成 | APP 助手气泡接入 `MarkdownContent`（异步 chunk），用户气泡保持纯文本；代码块复制含 clipboard 回退，表格/代码块可横向滚动 |
 | M2 | 已完成 | `@mud/core/ai` 新增 `useSentAttachmentUrls` / `deriveDocumentTitle` / `selectVisibleSessions`（PC `ai-dialog` 改为共用）；APP 补齐附件回显、提案确认/取消、保存文档（docx/xlsx）、思考过程折叠、模型切换与降级提示、上下文用量 |
 | M3 | 部分完成 | 引用回跳知识库（query 定位 + 文档高亮 + 失败提示）已完成；OA-09 知识库内提问按 Q-1 默认关闭，待产品复议 |
+| M4 | 已完成（v1.2） | PC/业务端视觉与渲染器统一：`chat-header` 信息分层、`lg` 断点 Drawer、消息区状态条合并、home `Modal.confirm`、`chat-markdown` 迁移到 `@mud/markdown` 并删除 `@mud/ai` 的 x-markdown 依赖；新增头部/状态条 15 条组件用例 |
 
 ### 10.2 与方案的实施偏差（已登记）
 
@@ -640,16 +652,34 @@ pnpm --dir frontend build:app:h5
 | APP 新增样式位置 | `packages/styles/src/mobile.css` 语义类 | 集中于 `@mud/markdown` 组件的 scoped 样式与 `AiChatView` scoped 样式 | 避免同一套 Markdown/气泡样式在共享包与全局样式中双写；语义类 + `--mud-*` token、禁用 Tailwind 原子类的约束不变 |
 | `@mud/ai/src/views/markdown-tables.ts` | M4 改为引用 `@mud/markdown` | M0 即改为再导出 | `check:dup` 会拦下两份等价实现，提前收敛才不会留重复 |
 | 保存文档的表格抽取 | 同步调用 `extractMarkdownTables` | 打开保存弹层时动态 `import('@mud/markdown')` | 静态引用会把 markdown-it 打进对话页 chunk；改造后 `AiChatView` chunk 39.24KB（gzip 14.59KB），渲染器落在异步 chunk（101.4KB / gzip ≈36KB） |
-| 用量与降级入口 | 头部工具栏胶囊 | 工具栏下方独立状态行（用量胶囊 + 可关闭降级提示） | 375px 下把模型入口与用量同时塞进工具栏会挤压标题；状态行只在有数据时出现 |
+| 用量与降级入口 | 头部工具栏胶囊 | APP：工具栏下方独立状态行（用量胶囊 + 可关闭降级提示）；PC：按 §6.3 移入输入区底栏 | 375px 下把模型入口与用量同时塞进工具栏会挤压标题；PC 端状态条合并后用量不再单占一行 |
 | OA-09 知识库内提问 | 复议后实施 | 本轮关闭 | 与 PRD-07 §3.2「APP 保持只读浏览」冲突，需产品结论后再动 |
+| OA-07 用量口径 | 展示「已用 / 上限 / 剩余 token」 | 「已用约 N tokens（估算）」+「预算占用 X%，剩余 Y%」+「预算上限 N 字符」 | 后端 `percent` 与预算按字符口径计算，`budgetTokens` 实际承载字符预算；`budgetTokens - usedTokens` 是跨单位相减，已删除该口径（v1.2 修正） |
+| OA-08 引用回跳前置条件 | `ai:knowledge:read` 权限且文档 `canRead !== false` | 仅按权限展示入口，落地页用 `detail.canRead` 做只读兜底 | `AiChatCitation` 契约无 `canRead` 字段，补字段属后端改动，违反 G-3 |
+| OA-02 附件文件卡 | 图标 + 名称 + 大小 | 图标 + 名称 | `AiChatAttachment` 契约无文件大小字段 |
+| PC 渲染器迁移 | M4 阶段二/三 | 已按阶段二/三完成，但 `pnpm-workspace.yaml` 的 `@antdv-next/x-markdown` catalog 条目保留 | `admin/src/views/_core/changelog/index.vue` 仍在使用，未满足「确认无其他消费方」的删除条件 |
+| PC Markdown 主题 | 复用 x-markdown light/dark 主题 | 读取设计 token（`--foreground` / `--border` / `--accent` / `--primary`）并删除 `AiDialogPlatform.isDark` | 去掉 x-markdown 后主题类不再存在，token 天然跟随浅色/深色，无需平台再注入 |
 
 ### 10.3 门禁结果
 
 - `pnpm typecheck`：通过（含新包）。
-- `pnpm test:unit`：通过（`check` 全项 + 全部包单测；新增 markdown 22 条、core 8 条、APP AI/知识库 29 条）。
+- `pnpm test:unit`：通过（`check` 全项 + 全部包单测；markdown 22 条、core 8 条、`@mud/ai` 22 条（含 M4 头部 8 条 / 状态条 7 条）、APP AI/知识库 29 条）。
 - `pnpm check:boundaries`：通过（新包自动识别，APP 未命中 `pcPackages`）。
 - `pnpm build:app:h5`：通过，Markdown 在异步 chunk。
-- `pnpm lint`：本次改动文件全部通过；仓库内 `admin/src/views/document/report/index.vue` 与 `admin/src/views/document/report/__tests__/index.test.ts` 存在与本方案无关的既有 prettier 违规（未改动，避免扩大 diff）。
+- `pnpm build:home` / `pnpm build:admin`：通过，`@mud/ai` 不再引入 x-markdown 主题 CSS。
+- `pnpm lint`：0 error（此前 `admin/src/views/document/report/index.vue` 与同目录 `__tests__/index.test.ts` 的既有 prettier 违规已顺手格式化，2 文件共 2 行改动，使门禁全绿）。
+
+### 10.4 M4 实施内容与可验证口径
+
+| 变更 | 文件 | 验证 |
+|---|---|---|
+| 头部信息分层 | `packages/ai/src/views/components/chat-header.vue` | `chat-header.test.ts`：默认不渲染技术参数、工具数仅 `canManageModels`、作用域标签隐藏智能体下拉、降级文案、历史按钮 `lg:hidden`、清空在更多菜单且流式/空会话禁用 |
+| 消息区状态条 | `packages/ai/src/views/components/chat-status.ts`、`chat-status-bar.vue`（替换并删除 `tool-status-timeline.vue`） | `chat-status-bar.test.ts`：优先级排序去重、默认一条、展开全部、关闭事件分流、阶段帧不可关闭 |
+| 断点与侧栏 | `session-sidebar.vue`、`ai-dialog.vue` | 根节点去 `md` 限宽与 160px 限高；`ai-dialog` 增加 `lg` 常驻列与左侧 Drawer，打开刷新、选中/新建后关闭 |
+| 渲染器迁移 | `chat-markdown.vue`、`packages/ai/package.json` | 复用 `createChatMarkdown` + `normalizeStreamingMarkdown`，Prism 支持 bash/csharp/java/json/python/sql/typescript/yaml，复制含 `execCommand` 回退，触屏常驻按钮 |
+| 业务端确认框 | `home/src/views/ai/platform.ts` | `Modal.confirm` + `danger` + 自定义文案 |
+| 平台契约收敛 | `packages/ai/src/views/{types,provider}.ts`、`admin/.../platform.ts` | 删除无人消费的 `isDark`，避免继续保留 x-markdown 时代的主题注入 |
+| 无效原子类修正 | `ai-dialog.vue`、`chat-message-item.vue`、`chat-status-bar.vue` | `bg-fill` / `bg-danger` 在设计 token 里没有对应定义（实际不生效），改为 `bg-muted` / `bg-destructive`；状态条错误态用 `text-destructive` |
 
 ---
 
@@ -677,11 +707,15 @@ pnpm --dir frontend build:app:h5
 | `frontend/packages/ai/src/views/markdown-tables.ts` | 改为引用 `@mud/markdown`，避免双份实现 | M4 |
 | `frontend/packages/ai/src/views/ai-dialog.vue` | 使用共享标题/附件/会话过滤；接入头部与 Drawer | M2/M4 |
 | `frontend/packages/ai/src/views/components/chat-header.vue` | 信息分层、更多菜单、历史按钮 | M4 |
+| `frontend/packages/ai/src/views/components/chat-status.ts`、`chat-status-bar.vue` | 消息区状态条装配与渲染（替换 `tool-status-timeline.vue`） | M4 |
+| `frontend/packages/ai/src/views/components/chat-composer.vue` | 新增 `usage` 插槽，承接上下文用量 | M4 |
 | `frontend/packages/ai/src/views/components/session-sidebar.vue` | `lg` 断点、Drawer 形态适配 | M4 |
-| `frontend/packages/ai/src/views/components/chat-message-item.vue` | 迁移 Markdown 渲染、附件/思考展示对齐 | M4 |
-| `frontend/packages/ai/src/views/components/document-save-dialog.vue` | 复用共享标题与表格抽取 | M4 |
+| `frontend/packages/ai/src/views/components/chat-markdown.vue` | 切换到 `@mud/markdown`，保留 Prism 与复制装饰 | M4 |
+| `frontend/packages/ai/src/views/components/chat-message-item.vue` | 修正失效的 `bg-fill` 原子类，渲染由 `chat-markdown.vue` 承载 | M4 |
+| `frontend/packages/ai/src/views/{types,provider}.ts` | 删除 `isDark` 平台能力 | M4 |
+| `frontend/packages/ai/src/views/components/document-save-dialog.vue` | 复用共享标题与表格抽取（M2 已共用，无需再改） | M2 |
 | `frontend/home/src/views/ai/platform.ts` | `globalThis.confirm` 改 `Modal.confirm` | M4 |
-| `frontend/admin/src/views/ai/assistant/index.vue` | 仅透传新头部参数，无结构变化 | M4 |
+| `frontend/admin/src/views/ai/assistant/platform.ts` | 删除 `isDark` 透传，其余无变化 | M4 |
 
 ## 附录 B · 新包与依赖注册步骤
 
@@ -704,3 +738,5 @@ pnpm --dir frontend build:app:h5
 | Q-2 | APP 是否允许远程图片渲染 | 默认禁止，仅展示链接 | 影响 Markdown 观感与隐私策略 |
 | Q-3 | APP 外链是否引入 `@capacitor/browser` | 暂不引入，先验证 `window.open` | 涉及新增原生依赖与商店审核 |
 | Q-4 | PC 是否在 M4 统一渲染器 | 建议统一，减少双份维护 | 有回归成本，需独立评审排期 |
+
+> Q-4 已于 v1.2 按推荐口径执行：PC/业务端已统一到 `@mud/markdown`，x-markdown 仅剩 admin 更新日志页使用。

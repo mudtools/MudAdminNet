@@ -8,6 +8,7 @@ import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { aiKnowledgeContentPath, createAiApi } from '@mud/core/ai';
+import { Modal } from 'antdv-next';
 
 /**
  * 业务端 AI 平台能力适配（docs/需求说明-05-AI.md）：
@@ -54,11 +55,20 @@ export function useBizAiPlatform(): AiDialogPlatform {
     getAccessToken: () => runtime.session.accessToken,
     getClientId: () => runtime.clientId,
     onUnauthorized: () => runtime.handleUnauthorized(),
-    // 业务端不接全局 modal：切换会清空上下文，用浏览器确认框显式阻止误操作
+    // 业务端与全局弹窗一致：统一样式、危险色与自定义按钮文案（PRD-08 §6.4）
     confirm: (options) =>
-      Promise.resolve(
-        globalThis.confirm(`${options.title}\n\n${options.content}`),
-      ),
+      new Promise<boolean>((resolve) => {
+        Modal.confirm({
+          centered: true,
+          cancelText: options.cancelText ?? $t('pages.common.cancel'),
+          content: options.content,
+          okButtonProps: options.danger ? { danger: true } : undefined,
+          okText: options.okText ?? $t('pages.common.confirm'),
+          onCancel: () => resolve(false),
+          onOk: () => resolve(true),
+          title: options.title,
+        });
+      }),
     // 业务端不具备治理权限，但业务权限（如文档上传）按当前账号权限码判定
     hasPermission: (code) => accessStore.accessCodes.includes(code),
     canDownloadCitation,

@@ -33,23 +33,19 @@ import {
   useAiSessions,
   useSentAttachmentUrls,
 } from '@mud/core/ai';
-import { Alert, Button, Empty, message, Spin } from 'antdv-next';
+import { Alert, Button, Drawer, Empty, message, Spin } from 'antdv-next';
 
 import AgentPicker from './agent-picker.vue';
 import ChatCitationModal from './components/chat-citation-modal.vue';
 import ChatComposer from './components/chat-composer.vue';
 import ChatHeader from './components/chat-header.vue';
 import ChatMessageList from './components/chat-message-list.vue';
+import ChatStatusBar from './components/chat-status-bar.vue';
 import ConsentDialog from './components/consent-dialog.vue';
 import DocumentSaveDialog from './components/document-save-dialog.vue';
 import SessionSidebar from './components/session-sidebar.vue';
 import ToolActionCard from './components/tool-action-card.vue';
-import ToolStatusTimeline from './components/tool-status-timeline.vue';
 import { AI_VIEW_CONTEXT } from './provider';
-
-import '@antdv-next/x-markdown/themes/index.css';
-import '@antdv-next/x-markdown/themes/light.css';
-import '@antdv-next/x-markdown/themes/dark.css';
 
 const props = withDefaults(
   defineProps<{
@@ -87,7 +83,6 @@ provide<AiViewContext>(AI_VIEW_CONTEXT, {
       props.platform.hasPermission('ai:knowledge:read')),
   downloadCitation: props.platform.downloadCitation,
   openCitationSource: props.platform.openCitationSource,
-  isDark: () => props.platform.isDark?.() ?? false,
   confirm: (options) =>
     props.platform.confirm?.(options) ??
     Promise.resolve(
@@ -99,6 +94,8 @@ const config = ref<AiRuntimeInfo>();
 const configLoading = ref(true);
 const configError = ref('');
 const draft = ref('');
+/** 窄屏历史抽屉：≥lg 时侧栏常驻，此开关不参与布局 */
+const historyOpen = ref(false);
 const messageListRef = ref<InstanceType<typeof ChatMessageList>>();
 const citationOpen = ref(false);
 const activeCitation = ref<AiChatCitation | null>(null);
@@ -189,6 +186,12 @@ function refreshSessionsIfVisible() {
   if (props.showSessionSidebar) {
     void refreshSessions();
   }
+}
+
+/** 窄屏打开历史抽屉时顺带刷新一次，避免看到过期列表 */
+function openHistoryDrawer() {
+  historyOpen.value = true;
+  refreshSessionsIfVisible();
 }
 
 const {
@@ -360,6 +363,9 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
       session.scopeKind,
       session.scopeId,
     );
+    // 从窄屏抽屉或卡片墙进入会话：收起抽屉，回到对话视图
+    historyOpen.value = false;
+    picking.value = false;
     await messageListRef.value?.scrollToBottom();
     void loadContextUsage();
   } catch (caught) {
@@ -392,6 +398,8 @@ async function handleRemoveSession(targetSessionId: string) {
 /** 新会话：只丢弃当前会话引用，不删除服务端历史（删除走「清空对话」并需确认） */
 async function handleNewSession() {
   invalidateSessionLoad();
+  picking.value = false;
+  historyOpen.value = false;
   newSession();
   if (props.showSessionSidebar) {
     await refreshSessions();
@@ -711,17 +719,19 @@ onBeforeUnmount(stop);
       v-if="enabled"
       :active-model-key="activeModelKey"
       :agent-options="agentOptions"
+      :can-manage-models="canManageModels"
       :config="config"
       :degraded-from="degradedFrom"
+      :history-enabled="showSessionSidebar"
       :message-count="messages.length"
       :model-options="modelOptions"
-      :render-model-icon="platform.renderModelIcon"
       :scope-name="isScoped ? scopeName : ''"
       :selected-agent-id="agentId"
       :selected-model-key="selectedModelKey"
       :show-agent-select="!isScoped"
       :streaming="streaming"
       @clear="handleClear"
+      @open-history="openHistoryDrawer"
       @revoke-consent="handleRevokeConsent"
       @switch-agent="handleAgentChange"
       @switch-model="handleModelChange"
@@ -775,40 +785,36 @@ onBeforeUnmount(stop);
         @pick="handleAgentPicked"
       />
 
-      <div v-else class="flex h-full min-h-0 flex-col gap-3 md:flex-row">
-        <SessionSidebar
+      <div v-else class="flex h-full min-h-0 flex-col gap-3 lg:flex-row">
+        <!-- ≥lg：历史侧栏常驻 240px；<lg：改为抽屉，避免出现 160px 横条 -->
+        <div
           v-if="showSessionSidebar"
-          :active-session-id="sessionId"
-          :error="sessionsError"
-          :has-more="sessionsHasMore"
-          :loading="sessionsLoading"
-          :sessions="visibleSessions"
-          :streaming="streaming"
-          @load-more="loadMoreSessions"
-          @new="handleNewSession"
-          @remove="handleRemoveSession"
-          @retry="refreshSessions"
-          @select="handleSelectSession"
-        />
+          class="hidden min-h-0 shrink-0 lg:flex lg:w-[240px]"
+        >
+          <SessionSidebar
+            :active-session-id="sessionId"
+            :error="sessionsError"
+            :has-more="sessionsHasMore"
+            :loading="sessionsLoading"
+            :sessions="visibleSessions"
+            :streaming="streaming"
+            @load-more="loadMoreSessions"
+            @new="handleNewSession"
+            @remove="handleRemoveSession"
+            @retry="refreshSessions"
+            @select="handleSelectSession"
+          />
+        </div>
 
         <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <Alert
-            v-if="error"
-            closable
-            show-icon
-            type="error"
-            :message="error"
-            @close="clearError"
+          <ChatStatusBar
+            :error="error"
+            :notice="notice"
+            :phases="phases"
+            :streaming="streaming"
+            @close-error="clearError"
+            @close-notice="clearNotice"
           />
-          <Alert
-            v-if="notice"
-            closable
-            show-icon
-            type="info"
-            :message="notice"
-            @close="clearNotice"
-          />
-          <ToolStatusTimeline :phases="phases" :streaming="streaming" />
           <ChatMessageList
             ref="messageListRef"
             :attachment-url="attachmentUrl"
@@ -829,23 +835,7 @@ onBeforeUnmount(stop);
             @save-as-document="handleSaveAsDocument"
             @send-text="handleQuickSend"
           />
-          <!-- 上下文用量：旁路可观测信息，失败不展示 -->
-          <div
-            v-if="contextUsage && sessionId"
-            class="text-secondary flex items-center justify-end gap-2 text-xs"
-          >
-            <span>上下文 {{ Math.round(contextUsage.percent * 100) }}%</span>
-            <div class="bg-fill h-1 w-24 overflow-hidden rounded">
-              <div
-                class="h-full rounded"
-                :class="contextUsage.percent >= 1 ? 'bg-danger' : 'bg-primary'"
-                :style="{
-                  width: `${Math.min(100, Math.round(contextUsage.percent * 100))}%`,
-                }"
-              />
-            </div>
-            <span v-if="contextUsage.compacted">已压缩</span>
-          </div>
+          <!-- 上下文用量并入输入区底栏，不再单占消息区一行（PRD-08 §6.3） -->
           <ToolActionCard
             v-if="pendingAction"
             :action="pendingAction"
@@ -865,10 +855,59 @@ onBeforeUnmount(stop);
             @retry-attachment="handleRetryAttachment"
             @send="handleSend"
             @stop="stop"
-          />
+          >
+            <template #usage>
+              <span
+                v-if="contextUsage && sessionId"
+                class="flex shrink-0 items-center gap-1"
+              >
+                <span
+                  >上下文 {{ Math.round(contextUsage.percent * 100) }}%</span
+                >
+                <span
+                  class="bg-muted inline-block h-1 w-16 overflow-hidden rounded"
+                >
+                  <span
+                    class="block h-full rounded"
+                    :class="
+                      contextUsage.percent >= 1
+                        ? 'bg-destructive'
+                        : 'bg-primary'
+                    "
+                    :style="{
+                      width: `${Math.min(100, Math.round(contextUsage.percent * 100))}%`,
+                    }"
+                  />
+                </span>
+                <span v-if="contextUsage.compacted">已压缩</span>
+              </span>
+            </template>
+          </ChatComposer>
         </div>
       </div>
     </Spin>
+
+    <Drawer
+      :open="historyOpen"
+      placement="left"
+      size="min(280px, 80vw)"
+      title="历史会话"
+      @close="historyOpen = false"
+    >
+      <SessionSidebar
+        :active-session-id="sessionId"
+        :error="sessionsError"
+        :has-more="sessionsHasMore"
+        :loading="sessionsLoading"
+        :sessions="visibleSessions"
+        :streaming="streaming"
+        @load-more="loadMoreSessions"
+        @new="handleNewSession"
+        @remove="handleRemoveSession"
+        @retry="refreshSessions"
+        @select="handleSelectSession"
+      />
+    </Drawer>
 
     <ConsentDialog
       :loading="consentSaving"

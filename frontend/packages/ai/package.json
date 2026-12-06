@@ -19,7 +19,6 @@
   },
   "dependencies": {
     "@antdv-next/icons": "catalog:",
-    "@antdv-next/x-markdown": "catalog:",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
     "@mud/foundation": "workspace:*",
