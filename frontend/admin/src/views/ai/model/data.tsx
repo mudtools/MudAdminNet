@@ -86,11 +86,25 @@ export const columns: VxeGridProps['columns'] = [
         if (type === 'Rerank') {
           return '-';
         }
-        return $t('pages.ai.model.chatParams', {
-          temperature: row.temperature ?? '-',
-          topP: row.topP ?? '-',
-          maxOutputTokens: row.maxOutputTokens ?? '-',
-        });
+        return (
+          <div class="flex flex-col gap-0.5">
+            <span>
+              {$t('pages.ai.model.chatParams', {
+                temperature: row.temperature ?? '-',
+                topP: row.topP ?? '-',
+                maxOutputTokens: row.maxOutputTokens ?? '-',
+              })}
+            </span>
+            {(row.reasoningEffort || row.reasoningOutput) && (
+              <span class="text-muted-foreground text-xs">
+                {$t('pages.ai.model.chatReasoningParams', {
+                  effort: row.reasoningEffort ?? '-',
+                  output: row.reasoningOutput ?? '-',
+                })}
+              </span>
+            )}
+          </div>
+        );
       },
     },
   },

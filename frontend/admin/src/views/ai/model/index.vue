@@ -47,6 +47,8 @@ const tableLoading = ref(false);
 const totalCount = ref(0);
 /** 本次查询是否带筛选条件 */
 const filtersActive = ref(false);
+/** 是否存在启用的对话模型：没有 Chat 时 AI 助手不可用，需在看板上提示 */
+const hasEnabledChatModel = ref(true);
 
 const gridOptions = withDefaultVxeGridOptions<AiModel>({
   checkboxConfig: { highlight: true, reserve: true },
@@ -61,12 +63,25 @@ const gridOptions = withDefaultVxeGridOptions<AiModel>({
         const values = await resolveQueryFormValues(searchFormRef, formValues);
         tableLoading.value = true;
         try {
-          const resp = await aiModelList({
-            pageNum: page.currentPage,
-            pageSize: page.pageSize,
-            ...values,
-          });
+          const [resp, chatPage] = await Promise.all([
+            aiModelList({
+              pageNum: page.currentPage,
+              pageSize: page.pageSize,
+              ...values,
+            }),
+            // 附带一次轻量查询：只关心"是否存在启用的 Chat 模型"
+            aiModelList({
+              pageNum: 1,
+              pageSize: 1,
+              modelType: 'Chat',
+              status: '0',
+            }).catch(() => null),
+          ]);
           totalCount.value = resp?.total ?? 0;
+          // 附加查询失败时不要误报"缺少对话模型"
+          if (chatPage) {
+            hasEnabledChatModel.value = (chatPage.total ?? 0) > 0;
+          }
           filtersActive.value = !!(
             values.keyword ||
             values.status ||
@@ -145,7 +160,12 @@ async function handleDelete(row: AiModel) {
 }
 
 function handleMultiDelete() {
-  const ids = getCheckedRows().map((row) => row.id);
+  const rows = getCheckedRows();
+  if (rows.some((row) => row.isDefault === YesNo.Yes)) {
+    window.message.warning(t('pages.ai.model.multiDeleteDefaultBlocked'));
+    return;
+  }
+  const ids = rows.map((row) => row.id);
   window.modal.confirm({
     title: t('pages.common.tip'),
     okType: 'danger',
@@ -165,6 +185,22 @@ async function handleChangeStatus(
   checked: SwitchProps['checked'],
   row: AiModel,
 ) {
+  // 停用前提示影响：引用该模型的智能体与降级链会不可用
+  if (!checked) {
+    const proceed = await new Promise<boolean>((resolve) => {
+      window.modal.confirm({
+        zIndex: 3000,
+        title: t('pages.ai.model.disableConfirmTitle'),
+        content: t('pages.ai.model.disableConfirmContent'),
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+      });
+    });
+    if (!proceed) {
+      await query();
+      return;
+    }
+  }
   await aiModelChangeStatus({
     id: row.id,
     status: checked ? '0' : '1',
@@ -239,6 +275,20 @@ function syncCheckedRows() {
             </Space>
           </template>
         </AiModelSearchForm>
+        <div
+          v-if="totalCount > 0 && !hasEnabledChatModel"
+          class="border-warning/30 bg-warning/10 text-warning flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2 text-sm"
+        >
+          <span>{{ $t('pages.ai.model.missingChatModel') }}</span>
+          <a-button
+            v-access:code="['ai:model:add']"
+            size="small"
+            type="primary"
+            @click="handleAddWithPreset('deepseek', 'Chat')"
+          >
+            {{ $t('pages.ai.model.addChatModel') }}
+          </a-button>
+        </div>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -301,7 +351,10 @@ function syncCheckedRows() {
               <ApiSwitch
                 :api="(checked) => handleChangeStatus(checked, row)"
                 :checked-text="$t('pages.common.enable')"
-                :disabled="!hasAccessByCodes(['ai:model:edit'])"
+                :disabled="
+                  !hasAccessByCodes(['ai:model:edit']) ||
+                  row.isDefault === YesNo.Yes
+                "
                 :value="row.status === '0'"
                 :un-checked-text="$t('pages.common.disable')"
                 @reload="() => query()"
@@ -336,6 +389,7 @@ function syncCheckedRows() {
                   <action-button
                     v-access:code="['ai:model:remove']"
                     danger
+                    :disabled="row.isDefault === YesNo.Yes"
                     @click.stop=""
                   >
                     {{ $t('pages.common.delete') }}

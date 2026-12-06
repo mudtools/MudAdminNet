@@ -84,6 +84,8 @@ export function useBeforeCloseDiff(props: BeforeCloseDiffProps) {
       // 数据有变化，显示确认对话框
       return new Promise<boolean>((resolve) => {
         window.modal.confirm({
+          // 抽屉显式 zIndex 2000，未保存提示需在其之上
+          zIndex: 3000,
           title: $t('pages.common.tip'),
           content: $t('pages.common.beforeCloseTip'),
           centered: true,

@@ -458,6 +458,98 @@ public class AiModelTests
     }
 
     [Fact]
+    public void 更新时清空采样与推理参数应真正置空()
+    {
+        var entity = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
+            temperature: 0.5, topP: 0.8, maxOutputTokens: 100,
+            reasoningEffort: AiReasoningEfforts.High, reasoningOutput: AiReasoningOutputs.Summary);
+
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
+            fallbackModelKey: null, temperature: null, topP: null, maxOutputTokens: null,
+            reasoningEffort: null, reasoningOutput: null);
+
+        Assert.Null(entity.Temperature);
+        Assert.Null(entity.TopP);
+        Assert.Null(entity.MaxOutputTokens);
+        Assert.Null(entity.ReasoningEffort);
+        Assert.Null(entity.ReasoningOutput);
+    }
+
+    [Fact]
+    public void 切换类型应自动清空自身降级模型与推理参数()
+    {
+        var entity = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
+            fallbackModelKey: "backup", reasoningEffort: AiReasoningEfforts.High,
+            reasoningOutput: AiReasoningOutputs.Full);
+
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
+            modelType: SysAiModel.RerankModelType);
+
+        Assert.Equal(SysAiModel.RerankModelType, entity.ModelType);
+        Assert.Null(entity.FallbackModelKey);
+        Assert.Null(entity.ReasoningEffort);
+        Assert.Null(entity.ReasoningOutput);
+    }
+
+    [Fact]
+    public void 非Chat模型不得配置降级模型()
+    {
+        Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType,
+            null, "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "N", "0", "N", null,
+            fallbackModelKey: "backup", dimension: 768));
+    }
+
+    [Fact]
+    public void 推理参数仅Chat可配置且取值必须合法()
+    {
+        Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType,
+            null, "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "N", "0", "N", null,
+            dimension: 768, reasoningEffort: AiReasoningEfforts.High));
+        Assert.Throws<DomainException>(() => SysAiModel.Create("chat", SysAiModel.ChatModelType, null,
+            "openai", "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
+            reasoningEffort: "ultra"));
+        Assert.Throws<DomainException>(() => SysAiModel.Create("chat", SysAiModel.ChatModelType, null,
+            "openai", "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
+            reasoningOutput: "partial"));
+    }
+
+    [Fact]
+    public void 可选文本超出列长度应返回业务错误()
+    {
+        Assert.Throws<DomainException>(() => SysAiModel.Create("chat", SysAiModel.ChatModelType, null,
+            new string('p', SysAiModel.MaxProviderLength + 1), "https://api.example.com/v1", "k", "chat",
+            60, 0, null, "Y", "0", "N", null));
+        Assert.Throws<DomainException>(() => SysAiModel.Create("chat", SysAiModel.ChatModelType, null,
+            "openai", "https://api.example.com/v1", "k", "chat", 60, 0,
+            new string('s', SysAiModel.MaxSystemPromptLength + 1), "Y", "0", "N", null));
+    }
+
+    [Fact]
+    public void 校验器应拦截非法推理参数与超长文本()
+    {
+        var validator = new UpdateSysAiModelCommandValidator();
+        var invalidEffort = Bo("chat");
+        invalidEffort.Id = 1;
+        invalidEffort.ReasoningEffort = "ultra";
+        var invalidOutput = Bo("chat");
+        invalidOutput.Id = 1;
+        invalidOutput.ReasoningOutput = "partial";
+        var nonChat = Bo("embedding", modelType: SysAiModel.EmbeddingModelType, dimension: 768);
+        nonChat.Id = 1;
+        nonChat.ReasoningEffort = AiReasoningEfforts.High;
+        var longProvider = Bo("chat");
+        longProvider.Id = 1;
+        longProvider.Provider = new string('p', SysAiModel.MaxProviderLength + 1);
+
+        Assert.False(validator.Validate(new UpdateSysAiModelCommand(invalidEffort)).IsValid);
+        Assert.False(validator.Validate(new UpdateSysAiModelCommand(invalidOutput)).IsValid);
+        Assert.False(validator.Validate(new UpdateSysAiModelCommand(nonChat)).IsValid);
+        Assert.False(validator.Validate(new UpdateSysAiModelCommand(longProvider)).IsValid);
+    }
+
+    [Fact]
     public void 新增校验器应拦截Embedding缺维度和Rerank采样参数()
     {
         var validator = new AddSysAiModelCommandValidator();

@@ -91,6 +91,12 @@ export function validateAiModelFormValues(
   ) {
     errors.dimension = $t('pages.ai.model.dimensionRequiredEmbedding');
   } else if (
+    values.modelType !== 'Embedding' &&
+    values.dimension !== null &&
+    values.dimension !== undefined
+  ) {
+    errors.dimension = $t('pages.ai.model.dimensionOnlyEmbedding');
+  } else if (
     values.dimension !== null &&
     values.dimension !== undefined &&
     !isPositiveInteger(values.dimension)
@@ -124,4 +130,49 @@ export function validateAiModelFormValues(
     }
   }
   return errors;
+}
+
+/**
+ * 是否本地/内网端点（与后端 `AiModelConnection.IsLocalEndpoint` 同口径）：
+ * 回环、私网 IP、单标签主机名、`.local`。仅这类端点允许保存时不填密钥；
+ * 公网端点缺密钥会在保存前提醒（不阻断，交给用户确认）。
+ */
+export function isLocalEndpoint(baseUrl?: null | string): boolean {
+  const value = (baseUrl ?? '').trim();
+  if (!value) {
+    return false;
+  }
+  let host: string;
+  try {
+    host = new URL(value).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (!host) {
+    return false;
+  }
+  const bareHost =
+    host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  if (
+    bareHost === 'localhost' ||
+    bareHost === '127.0.0.1' ||
+    bareHost === '::1'
+  ) {
+    return true;
+  }
+  if (bareHost.endsWith('.local')) {
+    return true;
+  }
+  // 单标签主机名（如 http://ollama:11434）通常是内网服务
+  if (!bareHost.includes('.') && !bareHost.includes(':')) {
+    return true;
+  }
+  if (/^10\./.test(bareHost) || /^192\.168\./.test(bareHost)) {
+    return true;
+  }
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(bareHost)) {
+    return true;
+  }
+  // 169.254/16 链路本地；IPv6 ULA(fc00::/7) 与链路本地(fe80::/10)
+  return /^169\.254\./.test(bareHost) || /^(fc|fd|fe80)/.test(bareHost);
 }
