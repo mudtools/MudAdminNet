@@ -49,11 +49,7 @@ vi.mock('antdv-next', async () => {
       emits: ['click'],
       setup(_props: any, { emit, slots }: any) {
         return () =>
-          render(
-            'button',
-            { onClick: () => emit('click') },
-            slots.default?.(),
-          );
+          render('button', { onClick: () => emit('click') }, slots.default?.());
       },
     },
     Card: {

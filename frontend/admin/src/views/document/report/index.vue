@@ -549,10 +549,7 @@ onMounted(load);
               </div>
             </div>
             <Space>
-              <Button
-                :icon="h(DownloadOutlined)"
-                @click="exportReport('type')"
-              >
+              <Button :icon="h(DownloadOutlined)" @click="exportReport('type')">
                 {{ $t('pages.document.report.exportType') }}
               </Button>
               <Button

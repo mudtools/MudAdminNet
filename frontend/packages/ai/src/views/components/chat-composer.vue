@@ -108,12 +108,18 @@ defineExpose({ focus });
       type="file"
       @change="handleFilesPicked"
     />
-    <div class="mt-2 flex items-center justify-between">
-      <span class="text-muted-foreground text-xs">
-        <template v-if="uploading">附件上传中…</template>
-        <template v-else-if="streaming">生成中，可随时停止</template>
-        <template v-else>Enter 发送，Shift+Enter 换行</template>
-      </span>
+    <div class="mt-2 flex items-center justify-between gap-2">
+      <div
+        class="text-muted-foreground flex min-w-0 items-center gap-2 text-xs"
+      >
+        <span class="truncate">
+          <template v-if="uploading">附件上传中…</template>
+          <template v-else-if="streaming">生成中，可随时停止</template>
+          <template v-else>Enter 发送，Shift+Enter 换行</template>
+        </span>
+        <!-- 上下文用量：并入输入区底栏，不再单占消息区一行（PRD-08 §6.3） -->
+        <slot name="usage"></slot>
+      </div>
       <div class="flex items-center gap-2">
         <Tooltip
           v-if="attachmentEnabled"

@@ -158,16 +158,17 @@ const degradedVisible = computed(
     chat.degradedFrom.value !== degradedDismissed.value,
 );
 
-/** 上下文用量：低于阈值不提示，≥80% 警示、≥95% 建议开新会话 */
+/**
+ * 上下文用量：低于阈值不提示，≥80% 警示、≥95% 建议开新会话。
+ * 百分比与后端同口径（字符预算），已用 token 是估算值，
+ * 两者单位不同，剩余只能用百分比表达，不能拿 budgetTokens 直接减 usedTokens。
+ */
 const usage = computed(() => chat.contextUsage.value);
 const usagePercent = computed(() =>
   Math.round((usage.value?.percent ?? 0) * 100),
 );
-const usageRemaining = computed(() =>
-  Math.max(
-    0,
-    (usage.value?.budgetTokens ?? 0) - (usage.value?.usedTokens ?? 0),
-  ),
+const usageRemainPercent = computed(() =>
+  Math.max(0, 100 - usagePercent.value),
 );
 const usageTone = computed(() =>
   usagePercent.value >= 95
@@ -1273,10 +1274,13 @@ onBeforeUnmount(() => {
       <MudSheet v-model="usageOpen" title="上下文用量">
         <div v-if="usage" class="ai-usage-detail">
           <p class="ai-usage-detail__row">
-            已用 {{ usage.usedTokens }} / 上限 {{ usage.budgetTokens }} tokens
+            已用约 {{ usage.usedTokens }} tokens（估算）
           </p>
           <p class="ai-usage-detail__row">
-            剩余 {{ usageRemaining }} tokens（{{ usagePercent }}%）
+            预算占用 {{ usagePercent }}%，剩余 {{ usageRemainPercent }}%
+          </p>
+          <p class="ai-usage-detail__row">
+            预算上限 {{ usage.budgetTokens }} 字符（与历史裁剪同一口径）
           </p>
           <p v-if="usage.compacted" class="ai-usage-detail__hint">
             历史已裁剪，摘要占用 {{ usage.summaryTokens }} tokens。

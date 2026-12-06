@@ -5,7 +5,6 @@ import { useRouter } from 'vue-router';
 
 import { aiKnowledgeDownload } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
-import { usePreferences } from '@/core/preferences';
 import { appConfig } from '@/hooks/app-config';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
@@ -28,7 +27,6 @@ export function useAdminAiPlatform(): AiDialogPlatform {
   const accessStore = useAccessStore();
   const router = useRouter();
   const { hasAccessByCodes } = useAccess();
-  const { isDark } = usePreferences();
 
   return {
     api: createAiApi(runtime.http),
@@ -65,6 +63,5 @@ export function useAdminAiPlatform(): AiDialogPlatform {
         class: 'size-4 shrink-0',
         icon: findProviderPreset(provider ?? undefined)?.icon ?? 'lucide:box',
       }),
-    isDark: () => isDark.value,
   };
 }
