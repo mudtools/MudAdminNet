@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import type { AiChatBubble } from '@mud/core/ai';
 
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 import {
   CheckOutlined,
   CloseOutlined,
   CopyOutlined,
+  DownOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
   FileImageOutlined,
   FileTextOutlined,
   ReloadOutlined,
+  RightOutlined,
   SaveOutlined,
   SendOutlined,
 } from '@antdv-next/icons';
@@ -44,6 +46,19 @@ const copied = ref(false);
 const editing = ref(false);
 const editDraft = ref('');
 const editRef = ref<{ focus: () => void }>();
+
+/**
+ * 思考过程折叠态：流式中且尚无正文时默认展开；
+ * 用户手动切换后保持其选择，不再跟随流式状态自动收起。
+ */
+const reasoningManual = ref<boolean>();
+const reasoningOpen = computed(
+  () => reasoningManual.value ?? (props.streaming && !props.item.content),
+);
+
+function toggleReasoning() {
+  reasoningManual.value = !reasoningOpen.value;
+}
 
 async function copyContent() {
   try {
@@ -122,17 +137,28 @@ function handleEditEnter(event: KeyboardEvent) {
 
         <template v-else>
           <!-- 思考过程：独立折叠区，不混入正文；流式且尚无正文时默认展开 -->
-          <details
+          <div
             v-if="item.role === 'assistant' && item.reasoning"
-            class="border-border bg-muted text-secondary mb-2 rounded border px-2 py-1 text-xs"
-            :open="streaming && !item.content"
+            class="border-border bg-background text-muted-foreground mb-2 w-full rounded border text-xs"
           >
-            <summary class="cursor-pointer select-none">
+            <button
+              class="hover:text-foreground flex w-full cursor-pointer items-center gap-1 px-2 py-1 text-left select-none"
+              type="button"
+              :aria-expanded="reasoningOpen"
+              @click="toggleReasoning"
+            >
+              <DownOutlined v-if="reasoningOpen" />
+              <RightOutlined v-else />
               思考过程
               <span v-if="streaming && !item.content">（思考中…）</span>
-            </summary>
-            <div class="mt-1 whitespace-pre-wrap">{{ item.reasoning }}</div>
-          </details>
+            </button>
+            <div
+              v-if="reasoningOpen"
+              class="border-border max-h-60 overflow-y-auto border-t px-2 py-1.5 leading-5 break-words whitespace-pre-wrap"
+            >
+              {{ item.reasoning }}
+            </div>
+          </div>
           <div v-if="item.role === 'user'" class="whitespace-pre-wrap">
             {{ item.content }}
           </div>
