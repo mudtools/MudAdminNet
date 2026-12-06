@@ -29,7 +29,7 @@ import {
   FormSelect,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { formLabelCol } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Col, Form, FormItem, Row, Switch, TabPane, Tabs } from 'antdv-next';
 
@@ -150,6 +150,9 @@ const formBodyRef = ref<HTMLElement>();
 type TabKey = 'basic' | 'interaction' | 'knowledge' | 'runtime' | 'skills';
 
 const activeTab = ref<TabKey>('basic');
+
+/** 标签列略宽于全局 100px，给提示图标留位置，避免标签与输入框互相挤压 */
+const MODAL_LABEL_COL = formLabelCol(132);
 
 /** 字段 → 所属 Tab：校验失败时自动切到首个出错字段所在页，避免"看不见的报错" */
 const FIELD_TAB: Record<string, TabKey> = {
@@ -1043,7 +1046,7 @@ async function handleConfirm() {
     <Form
       v-else
       ref="formInstance"
-      :label-col="FORM_LABEL_COL"
+      :label-col="MODAL_LABEL_COL"
       :model="formData"
     >
       <div
@@ -1074,7 +1077,7 @@ async function handleConfirm() {
                   :label="$t('pages.ai.agent.agentKey')"
                   name="agentKey"
                   :rules="formRules.agentKey"
-                  :extra="
+                  :tooltip="
                     isUpdate ? $t('pages.ai.agent.agentKeyExtra') : undefined
                   "
                 >
@@ -1106,7 +1109,7 @@ async function handleConfirm() {
                 <FormItem
                   :label="$t('pages.common.status')"
                   name="status"
-                  :extra="$t('pages.ai.agent.statusExtra')"
+                  :tooltip="$t('pages.ai.agent.statusExtra')"
                 >
                   <FormSelect
                     v-model:value="formData.status"
@@ -1122,7 +1125,7 @@ async function handleConfirm() {
                   :label="$t('pages.ai.agent.visibleDomains')"
                   name="visibleDomains"
                   :rules="formRules.visibleDomains"
-                  :extra="$t('pages.ai.agent.visibleDomainsExtra')"
+                  :tooltip="$t('pages.ai.agent.visibleDomainsExtra')"
                 >
                   <FormSelect
                     v-model:value="formData.visibleDomains"
@@ -1157,7 +1160,7 @@ async function handleConfirm() {
               <Col :span="12">
                 <FormItem
                   :label="$t('pages.ai.agent.runtimeMode')"
-                  :extra="$t('pages.ai.agent.runtimeModeExtra')"
+                  :tooltip="$t('pages.ai.agent.runtimeModeExtra')"
                 >
                   <div class="text-sm">
                     {{ $t('pages.ai.agent.runtimeModeSingle') }}
@@ -1169,7 +1172,7 @@ async function handleConfirm() {
                   :label="$t('pages.ai.agent.model')"
                   name="modelKey"
                   :rules="formRules.modelKey"
-                  :extra="$t('pages.ai.agent.modelExtra')"
+                  :tooltip="$t('pages.ai.agent.modelExtra')"
                 >
                   <FormSelect
                     v-model:value="formData.modelKey"
@@ -1202,11 +1205,11 @@ async function handleConfirm() {
                 <FormItem
                   :label="$t('pages.ai.agent.promptVersion')"
                   name="promptVersion"
-                  :extra="$t('pages.ai.agent.promptVersionExtra')"
+                  :tooltip="$t('pages.ai.agent.promptVersionExtra')"
                 >
                   <FormInputNumber
                     v-model:value="formData.promptVersion"
-                    class="w-full"
+                    style="width: 100%"
                     :max="
                       schemaLimit(
                         ['prompt'],
@@ -1232,7 +1235,7 @@ async function handleConfirm() {
                 >
                   <FormInputNumber
                     v-model:value="formData.temperature"
-                    class="w-full"
+                    style="width: 100%"
                     :max="
                       schemaLimit(['parameters'], 'temperature', 'maximum', 2)
                     "
@@ -1247,7 +1250,7 @@ async function handleConfirm() {
                 <FormItem :label="$t('pages.ai.agent.topP')" name="topP">
                   <FormInputNumber
                     v-model:value="formData.topP"
-                    class="w-full"
+                    style="width: 100%"
                     :max="schemaLimit(['parameters'], 'topP', 'maximum', 1)"
                     :min="topPMin"
                     :step="0.05"
@@ -1263,7 +1266,7 @@ async function handleConfirm() {
                 >
                   <FormInputNumber
                     v-model:value="formData.maxOutputTokens"
-                    class="w-full"
+                    style="width: 100%"
                     :max="
                       schemaLimit(
                         ['parameters'],
@@ -1287,7 +1290,7 @@ async function handleConfirm() {
                 <FormItem
                   :label="$t('pages.ai.agent.reasoningEffortLabel')"
                   name="reasoningEffort"
-                  :extra="$t('pages.ai.agent.reasoningEffortExtra')"
+                  :tooltip="$t('pages.ai.agent.reasoningEffortExtra')"
                 >
                   <FormSelect
                     v-model:value="formData.reasoningEffort"
@@ -1305,7 +1308,7 @@ async function handleConfirm() {
                 <FormItem
                   :label="$t('pages.ai.agent.reasoningOutputLabel')"
                   name="reasoningOutput"
-                  :extra="$t('pages.ai.agent.reasoningOutputExtra')"
+                  :tooltip="$t('pages.ai.agent.reasoningOutputExtra')"
                 >
                   <FormSelect
                     v-model:value="formData.reasoningOutput"
@@ -1328,7 +1331,7 @@ async function handleConfirm() {
             <FormItem
               :label="$t('pages.ai.agent.knowledgeIds')"
               name="knowledgeIds"
-              :extra="$t('pages.ai.agent.knowledgeExtra')"
+              :tooltip="$t('pages.ai.agent.knowledgeExtra')"
             >
               <FormSelect
                 v-model:value="formData.knowledgeIds"
@@ -1348,7 +1351,7 @@ async function handleConfirm() {
                 <FormItem
                   :label="$t('pages.ai.agent.recallEnabled')"
                   name="recallEnabled"
-                  :extra="$t('pages.ai.agent.recallEnabledExtra')"
+                  :tooltip="$t('pages.ai.agent.recallEnabledExtra')"
                 >
                   <Switch
                     v-model:checked="formData.recallEnabled"
@@ -1360,7 +1363,7 @@ async function handleConfirm() {
                 <FormItem
                   :label="$t('pages.ai.agent.strictNoHit')"
                   name="strictNoHit"
-                  :extra="$t('pages.ai.agent.strictNoHitExtra')"
+                  :tooltip="$t('pages.ai.agent.strictNoHitExtra')"
                 >
                   <Switch
                     v-model:checked="formData.strictNoHit"
@@ -1374,7 +1377,7 @@ async function handleConfirm() {
                 <FormItem
                   :label="$t('pages.ai.agent.rerankModel')"
                   name="rerankModelKey"
-                  :extra="$t('pages.ai.agent.rerankModelExtra')"
+                  :tooltip="$t('pages.ai.agent.rerankModelExtra')"
                 >
                   <FormSelect
                     v-model:value="formData.rerankModelKey"
@@ -1392,7 +1395,7 @@ async function handleConfirm() {
                 <FormItem :label="$t('pages.ai.agent.topK')" name="topK">
                   <FormInputNumber
                     v-model:value="formData.topK"
-                    class="w-full"
+                    style="width: 100%"
                     :disabled="!formData.recallEnabled"
                     :max="schemaLimit(['knowledge'], 'topK', 'maximum', 50)"
                     :min="schemaLimit(['knowledge'], 'topK', 'minimum', 1)"
@@ -1406,7 +1409,7 @@ async function handleConfirm() {
                 >
                   <FormInputNumber
                     v-model:value="formData.threshold"
-                    class="w-full"
+                    style="width: 100%"
                     :disabled="!formData.recallEnabled"
                     :max="schemaLimit(['knowledge'], 'threshold', 'maximum', 1)"
                     :min="schemaLimit(['knowledge'], 'threshold', 'minimum', 0)"
@@ -1440,7 +1443,7 @@ async function handleConfirm() {
               :label="$t('pages.ai.agent.toolNames')"
               name="toolNames"
               :rules="formRules.toolNames"
-              :extra="$t('pages.ai.agent.toolNamesExtra')"
+              :tooltip="$t('pages.ai.agent.toolNamesExtra')"
             >
               <FormSelect
                 v-model:value="formData.toolNames"
@@ -1458,7 +1461,7 @@ async function handleConfirm() {
               :label="$t('pages.ai.agent.mcpServers')"
               name="mcpServerIds"
               :rules="formRules.mcpServerIds"
-              :extra="$t('pages.ai.agent.mcpServersExtra')"
+              :tooltip="$t('pages.ai.agent.mcpServersExtra')"
             >
               <FormSelect
                 v-model:value="formData.mcpServerIds"
@@ -1484,7 +1487,7 @@ async function handleConfirm() {
                 >
                   <FormInputNumber
                     v-model:value="formData.maxMessages"
-                    class="w-full"
+                    style="width: 100%"
                     :max="
                       schemaLimit(
                         ['orchestration'],
@@ -1509,11 +1512,11 @@ async function handleConfirm() {
                   :label="$t('pages.ai.agent.maxContextChars')"
                   name="maxContextChars"
                   :rules="contextRules"
-                  :extra="maxContextExtra"
+                  :tooltip="maxContextExtra"
                 >
                   <FormInputNumber
                     v-model:value="formData.maxContextChars"
-                    class="w-full"
+                    style="width: 100%"
                     :max="
                       schemaLimit(
                         ['orchestration'],
@@ -1560,7 +1563,7 @@ async function handleConfirm() {
                   :label="$t('pages.ai.agent.backgroundImg')"
                   name="backgroundImg"
                   :rules="formRules.backgroundImg"
-                  :extra="$t('pages.ai.agent.backgroundImgExtra')"
+                  :tooltip="$t('pages.ai.agent.backgroundImgExtra')"
                 >
                   <div class="flex items-start gap-2">
                     <FormInput
@@ -1635,7 +1638,7 @@ async function handleConfirm() {
             <FormItem
               :label="$t('pages.ai.agent.questionRecommendPrompt')"
               name="questionRecommendPrompt"
-              :extra="$t('pages.ai.agent.questionRecommendPromptExtra')"
+              :tooltip="$t('pages.ai.agent.questionRecommendPromptExtra')"
             >
               <TextArea
                 v-model:value="formData.questionRecommendPrompt"
@@ -1655,7 +1658,7 @@ async function handleConfirm() {
             <FormItem
               :label="$t('pages.ai.agent.memoryLabel')"
               name="memoryEnabled"
-              :extra="$t('pages.ai.agent.memoryExtra')"
+              :tooltip="$t('pages.ai.agent.memoryExtra')"
             >
               <Switch v-model:checked="formData.memoryEnabled" />
             </FormItem>

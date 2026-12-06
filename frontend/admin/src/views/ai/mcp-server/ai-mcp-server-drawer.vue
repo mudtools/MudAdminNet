@@ -338,7 +338,7 @@ function handleClosed() {
         <FormItem
           :label="$t('pages.ai.mcpServer.argumentsLabel')"
           name="arguments"
-          :extra="$t('pages.ai.mcpServer.argumentsExtra')"
+          :tooltip="$t('pages.ai.mcpServer.argumentsExtra')"
         >
           <Select
             v-model:value="formData.arguments"
@@ -400,7 +400,9 @@ function handleClosed() {
         :label="$t('pages.ai.mcpServer.headersLabel')"
         name="headerRows"
         :rules="formRules.headerRows"
-        :extra="$t('pages.ai.mcpServer.headersExtra', { max: MAX_MCP_HEADERS })"
+        :tooltip="
+          $t('pages.ai.mcpServer.headersExtra', { max: MAX_MCP_HEADERS })
+        "
       >
         <div class="flex flex-col gap-2">
           <div

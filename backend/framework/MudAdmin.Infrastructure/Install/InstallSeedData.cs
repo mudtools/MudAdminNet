@@ -127,6 +127,9 @@ internal static class InstallSeedData
     private const long ClientMenu = 1761400000000000123L;
     private const long OssConfigMenu = 1761400000000000133L;
 
+    /// <summary>文件与存储目录（系统管理下二级目录：文件列表 / 存储配置）</summary>
+    private const long FileStorageDir = 1761400000000000145L;
+
     /// <summary>业务应用目录（system:business-app:*，治理端维护）</summary>
     private const long BusinessAppMenu = 1761400000000000141L;
 
@@ -212,9 +215,10 @@ internal static class InstallSeedData
                 new(1761400000000000106L, SystemDirId, "参数设置", 7, "C", "config", "system/config/index", "system:config:list", "ant-design:setting-outlined", I18nKey: "menu.system.config"),
                 new(NoticeMenu, SystemDirId, "通知公告", 8, "C", "notice", "system/notice/index", "system:notice:list", "fe:notice-push", I18nKey: "menu.system.notice"),
                 new(LogDir, SystemDirId, "日志管理", 9, "M", "log", null, null, "material-symbols:logo-dev-outline", I18nKey: "menu.system.log.root"),
-                new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline", I18nKey: "menu.system.oss"),
+                new(FileStorageDir, SystemDirId, "文件与存储", 10, "M", "oss", null, null, "solar:folder-with-files-outline", I18nKey: "menu.system.fileStorage"),
+                new(OssMenu, FileStorageDir, "文件列表", 1, "C", "list", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline", I18nKey: "menu.system.oss"),
+                new(OssConfigMenu, FileStorageDir, "存储配置", 2, "C", "config", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", I18nKey: "menu.system.ossConfig"),
                 new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline", I18nKey: "menu.system.client"),
-                new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true, I18nKey: "menu.system.ossConfig"),
                 new(BillRuleMenu, SystemDirId, "单据规则", 13, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash", I18nKey: "menu.system.billRule"),
                 new(SensitiveTermMenu, SystemDirId, "敏感词规则", 14, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off", I18nKey: "menu.system.sensitiveTerm"),
                 new(BusinessAppMenu, SystemDirId, "业务应用", 15, "C", "business-app", "system/business-app/index", "system:business-app:list", "material-symbols:apps", I18nKey: "menu.system.businessApp"),
@@ -329,15 +333,15 @@ internal static class InstallSeedData
             Btn(1761400000000001058L, GenMenu, "导入代码", "tool:gen:import", 4),
             Btn(1761400000000001059L, GenMenu, "预览代码", "tool:gen:preview", 5),
             Btn(1761400000000001060L, GenMenu, "生成代码", "tool:gen:code", 6),
-            // 文件管理
+            // 文件与存储（文件列表 / 存储配置）
             Btn(1761400000000001600L, OssMenu, "文件查询", "system:oss:query", 1),
             Btn(1761400000000001601L, OssMenu, "文件上传", "system:oss:upload", 2),
             Btn(1761400000000001602L, OssMenu, "文件下载", "system:oss:download", 3),
             Btn(1761400000000001603L, OssMenu, "文件删除", "system:oss:remove", 4),
-            Btn(1761400000000001620L, OssMenu, "配置查询", "system:ossConfig:list", 5),
-            Btn(1761400000000001621L, OssMenu, "配置添加", "system:ossConfig:add", 6),
-            Btn(1761400000000001622L, OssMenu, "配置编辑", "system:ossConfig:edit", 7),
-            Btn(1761400000000001623L, OssMenu, "配置删除", "system:ossConfig:remove", 8),
+            Btn(1761400000000001620L, OssConfigMenu, "配置查询", "system:ossConfig:list", 1),
+            Btn(1761400000000001621L, OssConfigMenu, "配置添加", "system:ossConfig:add", 2),
+            Btn(1761400000000001622L, OssConfigMenu, "配置编辑", "system:ossConfig:edit", 3),
+            Btn(1761400000000001623L, OssConfigMenu, "配置删除", "system:ossConfig:remove", 4),
             // AI 模型配置（setDefault/changeStatus/test 复用 ai:model:edit，不额外建孤儿权限点）
             Btn(1761400000000001630L, AiModelMenu, "模型查询", "ai:model:list", 1),
             Btn(1761400000000001631L, AiModelMenu, "模型新增", "ai:model:add", 2),

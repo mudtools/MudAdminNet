@@ -133,7 +133,7 @@ async function handleClosed() {
           <Input allow-clear class="w-full" v-model:value="formData.roleName" />
         </FormItem>
         <FormItem
-          :extra="$t('pages.system.role.keyTip')"
+          :tooltip="$t('pages.system.role.keyTip')"
           :label="$t('pages.system.role.keyLabel')"
           name="roleKey"
           :rules="formRules.roleKey"
@@ -151,7 +151,7 @@ async function handleClosed() {
           />
         </FormItem>
         <FormItem
-          :extra="$t('pages.system.role.statusTip')"
+          :tooltip="$t('pages.system.role.statusTip')"
           :label="$t('pages.system.role.status')"
           name="status"
           :rules="formRules.status"

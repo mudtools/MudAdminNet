@@ -311,7 +311,7 @@ async function handleClosed() {
       <FormItem
         :label="$t('pages.system.sensitiveTerm.alias')"
         name="alias"
-        :extra="$t('pages.system.sensitiveTerm.aliasExtra')"
+        :tooltip="$t('pages.system.sensitiveTerm.aliasExtra')"
         :rules="formRules.alias"
       >
         <Input
@@ -332,7 +332,7 @@ async function handleClosed() {
       <FormItem
         :label="$t('pages.system.sensitiveTerm.effectiveFrom')"
         name="effectiveFrom"
-        :extra="$t('pages.system.sensitiveTerm.effectiveFromExtra')"
+        :tooltip="$t('pages.system.sensitiveTerm.effectiveFromExtra')"
       >
         <DatePicker
           allow-clear
@@ -344,7 +344,7 @@ async function handleClosed() {
       <FormItem
         :label="$t('pages.system.sensitiveTerm.effectiveTo')"
         name="effectiveTo"
-        :extra="$t('pages.system.sensitiveTerm.effectiveToExtra')"
+        :tooltip="$t('pages.system.sensitiveTerm.effectiveToExtra')"
         :rules="formRules.effectiveTo"
       >
         <DatePicker
@@ -357,7 +357,7 @@ async function handleClosed() {
       <FormItem
         :label="$t('pages.system.sensitiveTerm.exemptRoleKeys')"
         name="exemptRoleKeys"
-        :extra="$t('pages.system.sensitiveTerm.exemptRoleKeysExtra')"
+        :tooltip="$t('pages.system.sensitiveTerm.exemptRoleKeysExtra')"
         :rules="formRules.exemptRoleKeys"
       >
         <Select
@@ -377,7 +377,7 @@ async function handleClosed() {
       <FormItem
         :label="$t('pages.system.sensitiveTerm.exemptPerms')"
         name="exemptPerms"
-        :extra="$t('pages.system.sensitiveTerm.exemptPermsExtra')"
+        :tooltip="$t('pages.system.sensitiveTerm.exemptPermsExtra')"
         :rules="formRules.exemptPerms"
       >
         <Select

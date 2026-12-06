@@ -289,7 +289,7 @@ defineExpose({
             :label="$t('pages.tool.gen.treeCode')"
             name="treeCode"
             :rules="formRules.treeCode"
-            :extra="$t('pages.tool.gen.treeCodeExtra')"
+            :tooltip="$t('pages.tool.gen.treeCodeExtra')"
           >
             <Select
               class="w-full"
@@ -303,7 +303,7 @@ defineExpose({
             :label="$t('pages.tool.gen.treeParentCode')"
             name="treeParentCode"
             :rules="formRules.treeParentCode"
-            :extra="$t('pages.tool.gen.treeParentCodeExtra')"
+            :tooltip="$t('pages.tool.gen.treeParentCodeExtra')"
           >
             <Select
               class="w-full"
@@ -317,7 +317,7 @@ defineExpose({
             :label="$t('pages.tool.gen.treeName')"
             name="treeName"
             :rules="formRules.treeName"
-            :extra="$t('pages.tool.gen.treeNameExtra')"
+            :tooltip="$t('pages.tool.gen.treeNameExtra')"
           >
             <Select
               class="w-full"
@@ -330,7 +330,7 @@ defineExpose({
             :label="$t('pages.tool.gen.packageName')"
             name="packageName"
             :rules="formRules.packageName"
-            :extra="$t('pages.tool.gen.packageNameExtra')"
+            :tooltip="$t('pages.tool.gen.packageNameExtra')"
           >
             <Input class="w-full" v-model:value="formData.packageName" />
           </FormItem>
@@ -478,7 +478,7 @@ defineExpose({
             :label="$t('pages.tool.gen.treeRootValue')"
             name="treeRootValue"
             :rules="formRules.treeRootValue"
-            :extra="$t('pages.tool.gen.treeRootValueExtra')"
+            :tooltip="$t('pages.tool.gen.treeRootValueExtra')"
           >
             <Input class="w-full" v-model:value="formData.treeRootValue" />
           </FormItem>
@@ -486,7 +486,7 @@ defineExpose({
             v-if="formData.tplCategory === 'tree'"
             :label="$t('pages.tool.gen.treeAncestorsField')"
             name="treeAncestorsField"
-            :extra="$t('pages.tool.gen.treeAncestorsFieldExtra')"
+            :tooltip="$t('pages.tool.gen.treeAncestorsFieldExtra')"
           >
             <Select
               allow-clear
@@ -502,7 +502,7 @@ defineExpose({
             v-if="formData.tplCategory === 'tree'"
             :label="$t('pages.tool.gen.treeOrderField')"
             name="treeOrderField"
-            :extra="$t('pages.tool.gen.treeOrderFieldExtra')"
+            :tooltip="$t('pages.tool.gen.treeOrderFieldExtra')"
           >
             <Select
               allow-clear

@@ -186,7 +186,7 @@ function handleMultiDelete() {
 
 const router = useRouter();
 function handleToSettings() {
-  router.push('/system/oss-config/index');
+  router.push('/system/oss/config');
 }
 
 const preview = ref(false);

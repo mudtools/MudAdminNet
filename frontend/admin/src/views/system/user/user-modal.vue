@@ -496,7 +496,7 @@ function handleClosed() {
         </Select>
       </FormItem>
       <FormItem
-        :extra="$t('pages.system.user.managerTip')"
+        :tooltip="$t('pages.system.user.managerTip')"
         :label="$t('pages.system.user.manager')"
         name="managerId"
       >

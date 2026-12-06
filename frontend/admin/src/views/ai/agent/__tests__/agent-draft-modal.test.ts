@@ -42,7 +42,10 @@ vi.mock('@/api/ai/mcp-server', () => ({
 vi.mock('@/api/ai/model', () => ({ aiModelList: api.aiModelList }));
 vi.mock('@/api/ai/prompt', () => ({ aiPromptList: api.aiPromptList }));
 vi.mock('@/api/ai/tool', () => ({ getAiToolList: api.getAiToolList }));
-vi.mock('@mud/foundation', () => ({ FORM_LABEL_COL: {} }));
+vi.mock('@mud/foundation', () => ({
+  FORM_LABEL_COL: {},
+  formLabelCol: (width = 100) => ({ style: { width: `${width}px` } }),
+}));
 vi.mock('@/components', () => ({
   useVbenModal: (options: any) => {
     state.modalOptions = options;
@@ -91,7 +94,7 @@ vi.mock('antdv-next', () => {
     },
     FormItem: {
       name: 'AntFormItem',
-      props: ['extra', 'label', 'name', 'rules'],
+      props: ['extra', 'label', 'name', 'rules', 'tooltip'],
       setup(_: unknown, { slots }: any) {
         return () => slots.default?.();
       },

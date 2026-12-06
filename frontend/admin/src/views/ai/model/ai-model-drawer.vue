@@ -815,7 +815,7 @@ async function handleClosed() {
         </FormItem>
         <FormItem
           v-if="isChat"
-          :extra="$t('pages.ai.model.contextMessagesHint')"
+          :tooltip="$t('pages.ai.model.contextMessagesHint')"
           :label="$t('pages.ai.model.contextMessagesLabel')"
           name="maxContextMessages"
         >
@@ -831,7 +831,7 @@ async function handleClosed() {
           <FormItem
             :label="$t('pages.ai.model.reasoningEffortLabel')"
             name="reasoningEffort"
-            :extra="$t('pages.ai.model.reasoningEffortExtra')"
+            :tooltip="$t('pages.ai.model.reasoningEffortExtra')"
           >
             <Select
               v-model:value="formData.reasoningEffort"
@@ -844,7 +844,7 @@ async function handleClosed() {
           <FormItem
             :label="$t('pages.ai.model.reasoningOutputLabel')"
             name="reasoningOutput"
-            :extra="$t('pages.ai.model.reasoningOutputExtra')"
+            :tooltip="$t('pages.ai.model.reasoningOutputExtra')"
           >
             <Select
               v-model:value="formData.reasoningOutput"
