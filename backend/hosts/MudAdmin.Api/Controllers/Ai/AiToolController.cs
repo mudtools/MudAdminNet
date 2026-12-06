@@ -38,4 +38,23 @@ public sealed class AiToolController(IMediator mediator) : ControllerBase
         await mediator.Send(new SaveAiToolGrantCommand(body.ToolKey, body.RoleIds), ct);
         return R.Ok();
     }
+
+    /// <summary>
+    /// 确认 AI 文档提案（POST /ai/tool/action/{id}/confirm）：
+    /// 只有提案归属者且具备文档上传权限才可能确认；实际写入复用文档中心生成命令。
+    /// </summary>
+    [HttpPost("action/{id:long}/confirm")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [OperLog("AI 工具", BusinessType.Insert, Action = "确认文档提案", Target = "AI 工具")]
+    [RequirePermission("document:document:upload")]
+    public async Task<R<long>> ConfirmAction(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ConfirmAiToolActionCommand(id), ct));
+
+    /// <summary>取消 AI 文档提案（POST /ai/tool/action/{id}/cancel；仅 Pending 可取消）</summary>
+    [HttpPost("action/{id:long}/cancel")]
+    [ClientAccess("admin,biz", "pc,app")]
+    [OperLog("AI 工具", BusinessType.Update, Action = "取消文档提案", Target = "AI 工具")]
+    [RequirePermission("document:document:upload")]
+    public async Task<R<bool>> CancelAction(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CancelAiToolActionCommand(id), ct));
 }

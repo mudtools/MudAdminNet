@@ -27,6 +27,7 @@ import ChatHeader from './components/chat-header.vue';
 import ChatMessageList from './components/chat-message-list.vue';
 import ConsentDialog from './components/consent-dialog.vue';
 import SessionSidebar from './components/session-sidebar.vue';
+import ToolActionCard from './components/tool-action-card.vue';
 import ToolStatusTimeline from './components/tool-status-timeline.vue';
 import { AI_VIEW_CONTEXT } from './provider';
 
@@ -101,7 +102,11 @@ const {
   activeModelKey,
   recommendedQuestions,
   contextUsage,
+  pendingAction,
+  pendingActionBusy,
   loadContextUsage,
+  confirmPendingAction,
+  cancelPendingAction,
   send,
   stop,
   clear,
@@ -585,6 +590,30 @@ async function handleSaveAsDocument(id: string) {
   }
 }
 
+/**
+ * 确认文档提案（M4）：模型只提议，用户点击后由服务端生成草稿并返回文档 ID。
+ */
+async function handleConfirmPendingAction() {
+  try {
+    const documentId = await confirmPendingAction();
+    if (documentId === null) {
+      return;
+    }
+    message.success(`已生成文档（ID：${documentId}）`);
+  } catch (caught) {
+    message.error(caught instanceof Error ? caught.message : '生成文档失败');
+  }
+}
+
+/** 取消文档提案：不写任何业务数据，仅关闭卡片 */
+async function handleCancelPendingAction() {
+  try {
+    await cancelPendingAction();
+  } catch (caught) {
+    message.error(caught instanceof Error ? caught.message : '取消提案失败');
+  }
+}
+
 onMounted(loadConfig);
 
 // 离开页面必须中止在途流，避免后台继续消费 token 并写入已卸载组件的响应式状态
@@ -724,6 +753,13 @@ onBeforeUnmount(stop);
             </div>
             <span v-if="contextUsage.compacted">已压缩</span>
           </div>
+          <ToolActionCard
+            v-if="pendingAction"
+            :action="pendingAction"
+            :loading="pendingActionBusy"
+            @cancel="handleCancelPendingAction"
+            @confirm="handleConfirmPendingAction"
+          />
           <ChatComposer
             v-model="draft"
             :attachment-enabled="attachmentEnabled"

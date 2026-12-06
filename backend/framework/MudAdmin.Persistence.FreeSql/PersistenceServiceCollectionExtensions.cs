@@ -75,6 +75,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IAiChatSessionStore, AiChatSessionStore>();
         // AI 工具授权：按角色读取白名单，默认拒绝
         services.AddScoped<IAiToolGrantProvider, AiToolGrantRepository>();
+        // AI 工具动作（提议 + 确认两阶段写工具）：提案不写业务数据，确认后才执行
+        services.AddScoped<IAiToolActionStore, AiToolActionStore>();
         services.AddScoped<ISysBusinessAppRepository, SysBusinessAppRepository>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();
         services.AddScoped<IUserDeviceStore, SysUserDeviceStore>();

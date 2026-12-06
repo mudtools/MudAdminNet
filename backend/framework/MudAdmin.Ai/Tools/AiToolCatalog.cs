@@ -55,6 +55,9 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：文档分类</summary>
     public const string ListDocumentCategoriesToolName = "list_document_categories";
 
+    /// <summary>工具名：文档生成提案（提议 + 确认两阶段）</summary>
+    public const string ProposeDocumentToolName = "propose_document";
+
     private static readonly IReadOnlySet<string> EmptyGranted = new HashSet<string>(StringComparer.Ordinal);
 
     private readonly IEnumerable<AIFunction> _builtinFunctions;
@@ -162,6 +165,23 @@ public sealed class AiToolCatalog : IAiToolCatalog
                     ListDocumentCategoriesToolName,
                     "列出文档中心的分类（id、父 id、名称），用于收窄文档检索范围。"
                     + "分类本身不代表权限，实际可见性以检索结果为准。"),
+                RequiresGrant: true));
+        }
+
+        // 文档生成提案（M4 提议 + 确认）：仅在文档库可用、提案存储存在且当前用户具备上传权限时登记。
+        // 与只读工具一样不进入 IEnumerable<AIFunction>，因此 /mcp 不会暴露写入口。
+        if (documentToolService is { CanPropose: true })
+        {
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create(
+                    (Func<string, string, string?, string?, long?, CancellationToken, Task<string>>)
+                    documentToolService.ProposeDocumentJsonAsync,
+                    ProposeDocumentToolName,
+                    "生成一份文档草稿提案（docx 或 xlsx），返回 proposalId 与摘要，但不会立即保存。"
+                    + "必须由用户在界面上确认后才会写入文档中心。"
+                    + "仅在用户明确要求生成/导出文档时使用；标题、格式、内容必须完整。"
+                    + "docx 用 markdown 传正文；xlsx 用 tablesJson 传工作表数组，"
+                    + "格式为 [{\"sheetName\":\"表名\",\"headers\":[\"列\"],\"rows\":[[\"值\"]]}]。"),
                 RequiresGrant: true));
         }
 

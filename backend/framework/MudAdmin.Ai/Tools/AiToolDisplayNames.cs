@@ -20,6 +20,7 @@ public static class AiToolDisplayNames
             [AiToolCatalog.SearchDocumentsToolName] = "文档检索",
             [AiToolCatalog.ReadDocumentToolName] = "文档读取",
             [AiToolCatalog.ListDocumentCategoriesToolName] = "文档分类",
+            [AiToolCatalog.ProposeDocumentToolName] = "文档提案",
         };
 
     /// <summary>取工具显示名；未登记时回退为工具名。</summary>

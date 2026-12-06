@@ -5,6 +5,7 @@ import type {
   AiChatId,
   AiChatStreamChunk,
   AiContextUsage,
+  AiPendingAction,
 } from '@mud/contracts/ai';
 
 import type { AiApi } from './client.js';
@@ -94,6 +95,10 @@ export function useAiChat(deps: AiChatDeps) {
   const notice = ref<string>('');
   /** 本轮处理时间线（消费 phase 帧；同一文案去重，一轮结束时保留供回看） */
   const phases = ref<string[]>([]);
+  /** 文档生成提案（M4 提议 + 确认）：流式 pendingAction 帧下发，确认/取消后清空 */
+  const pendingAction = ref<AiPendingAction | null>(null);
+  /** 提案确认/取消进行中（防重复点击） */
+  const pendingActionBusy = ref(false);
   /** 服务端推荐问题开关（由 Agent 配置同步；实际生成在服务端完成）。 */
   const recommendationEnabled = ref(true);
   const recommendedQuestions = ref<string[]>([]);
@@ -213,6 +218,10 @@ export function useAiChat(deps: AiChatDeps) {
                 ...(assistant.citations ?? []),
                 ...chunk.citations,
               ]);
+            }
+            // 文档生成提案：模型只提议，等待用户确认后才写入（M4）
+            if (chunk.pendingAction) {
+              pendingAction.value = chunk.pendingAction;
             }
             // 思考增量独立通道：不进正文、不进阶段时间线
             if (chunk.phase === 'reasoning') {
@@ -424,6 +433,7 @@ export function useAiChat(deps: AiChatDeps) {
     sessionId.value = '';
     degradedFrom.value = '';
     activeModelKey.value = '';
+    pendingAction.value = null;
     if (id) {
       try {
         await api.deleteSession(id);
@@ -474,6 +484,8 @@ export function useAiChat(deps: AiChatDeps) {
     phases.value = [];
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
+    // 切换会话即丢弃上一会话的未确认提案卡片（提案仍可在有效期内用原入口确认）
+    pendingAction.value = null;
   }
 
   /** 设置当前模型（引导态初始化默认模型用，不清会话） */
@@ -573,6 +585,41 @@ export function useAiChat(deps: AiChatDeps) {
     notice.value = '';
   }
 
+  /**
+   * 确认文档提案（M4）：成功后返回生成的文档 ID，失败抛出可读错误由视图提示。
+   * 提案已处理/已过期时服务端会拒绝，本地同步清空卡片。
+   */
+  async function confirmPendingAction(): Promise<null | number> {
+    const action = pendingAction.value;
+    if (!action || pendingActionBusy.value) {
+      return null;
+    }
+    pendingActionBusy.value = true;
+    try {
+      const documentId = await api.confirmToolAction(action.id);
+      pendingAction.value = null;
+      return documentId;
+    } finally {
+      pendingActionBusy.value = false;
+    }
+  }
+
+  /** 取消文档提案（M4）：已取消视为成功；失败抛出可读错误由视图提示。 */
+  async function cancelPendingAction(): Promise<boolean> {
+    const action = pendingAction.value;
+    if (!action || pendingActionBusy.value) {
+      return false;
+    }
+    pendingActionBusy.value = true;
+    try {
+      const cancelled = await api.cancelToolAction(action.id);
+      pendingAction.value = null;
+      return cancelled;
+    } finally {
+      pendingActionBusy.value = false;
+    }
+  }
+
   return {
     messages,
     streaming,
@@ -587,7 +634,11 @@ export function useAiChat(deps: AiChatDeps) {
     activeModelKey,
     recommendedQuestions,
     contextUsage,
+    pendingAction,
+    pendingActionBusy,
     loadContextUsage,
+    confirmPendingAction,
+    cancelPendingAction,
     canSend,
     send,
     stop,

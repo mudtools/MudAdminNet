@@ -3,22 +3,36 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 系统文档只读工具（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.2.3）：
-/// 只做参数清洗、预算控制、JSON 包装与错误翻译，不写业务 SQL、不直接访问数据库。
+/// 系统文档工具（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.2.3 / §4.5）：
+/// 只读部分只做参数清洗、预算控制、JSON 包装与错误翻译，不写业务 SQL、不直接访问数据库；
+/// M4 的 <c>propose_document</c> 只把草稿<b>暂存</b>为待确认提案（<c>sys_ai_tool_action</c>），
+/// 真正落库由用户确认端点经 <see cref="IDocumentDraftWriter"/> 执行。
 /// <para>
 /// <b>为什么不注册成带预算的长生命周期服务</b>：单轮预算随 <c>MafConversation</c> 每轮新建（F4），
 /// 故本服务只持有“当前轮”的预算引用，由对话链路每轮调用 <see cref="BeginTurn"/> 重置；
 /// 服务本身无状态，Scoped 生命周期即可。
 /// </para>
 /// </summary>
-public sealed class AiDocumentToolService(IEnumerable<IAiDocumentReader> readers, IOptions<AiOptions> options)
+public sealed class AiDocumentToolService(
+    IEnumerable<IAiDocumentReader> readers,
+    IOptions<AiOptions> options,
+    IAiToolActionStore? actionStore = null,
+    ICurrentUser? currentUser = null,
+    TimeProvider? timeProvider = null)
 {
+    /// <summary>文档上传权限码（与生成端点同口径；提案必须由有写入权限的用户确认）</summary>
+    private const string UploadPermission = "document:document:upload";
+
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -26,13 +40,39 @@ public sealed class AiDocumentToolService(IEnumerable<IAiDocumentReader> readers
     };
 
     private readonly IAiDocumentReader? _reader = readers.FirstOrDefault();
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private AiDocumentTurnBudget? _budget;
+    private string _turnSessionId = string.Empty;
+    private long _turnUserId;
+    private bool _proposedThisTurn;
+    private AiPendingAction? _pendingProposal;
 
     /// <summary>文档库模块存在且开关开启时才登记工具（否则目录与授权页都看不到）</summary>
     public bool Available => _reader is not null && options.Value.DocumentTools.Enabled;
 
-    /// <summary>绑定本轮预算（降级重投时重新绑定即清零）</summary>
-    public void BeginTurn(AiDocumentTurnBudget budget) => _budget = budget;
+    /// <summary>
+    /// 是否登记 <c>propose_document</c>：除文档库可用外，还要求提供提案存储且当前用户具备文档上传权限，
+    /// 避免“能提议但确认必被拒”的无效工具。
+    /// </summary>
+    public bool CanPropose => Available && actionStore is not null && HasUploadPermission();
+
+    /// <summary>绑定本轮预算与归属（降级重投时重新绑定即清零；单轮只允许一个提案）</summary>
+    public void BeginTurn(AiDocumentTurnBudget budget, string sessionId, long userId)
+    {
+        _budget = budget;
+        _turnSessionId = sessionId;
+        _turnUserId = userId;
+        _proposedThisTurn = false;
+        _pendingProposal = null;
+    }
+
+    /// <summary>取走本轮待确认提案（流式链路据此下发 pendingAction 帧，只会下发一次）</summary>
+    public AiPendingAction? TakePendingProposal()
+    {
+        var proposal = _pendingProposal;
+        _pendingProposal = null;
+        return proposal;
+    }
 
     /// <summary>在可见文档中检索（名称/编号关键字、分类子树、标签名交集）。</summary>
     public async Task<string> SearchDocumentsJsonAsync(string? keyword, long? categoryId, string? tagNames,
@@ -144,6 +184,145 @@ public sealed class AiDocumentToolService(IEnumerable<IAiDocumentReader> readers
                 SerializerOptions);
         }
     }
+
+    /// <summary>
+    /// 生成文档提案（M4）：只校验并暂存到 <c>sys_ai_tool_action</c>，<b>不</b>创建文档；
+    /// 用户确认后才由确认端点调用 <see cref="IDocumentDraftWriter"/> 落库。
+    /// 单轮最多一个提案，避免模型刷屏式提案。
+    /// </summary>
+    public async Task<string> ProposeDocumentJsonAsync(string format, string title, string? markdown,
+        string? tablesJson, long? categoryId, CancellationToken ct)
+    {
+        try
+        {
+            if (actionStore is null || _reader is null)
+            {
+                return Error("document_tools_unavailable", "当前部署未启用文档生成提案");
+            }
+            if (!HasUploadPermission())
+            {
+                return Error("document_access_denied", "文档不存在或无权访问");
+            }
+
+            var settings = options.Value.DocumentTools;
+            var normalizedFormat = (format ?? string.Empty).Trim().ToLowerInvariant();
+            if (normalizedFormat is not ("docx" or "xlsx"))
+            {
+                return Error("invalid_arguments", "仅支持生成 docx 或 xlsx 文档");
+            }
+
+            var normalizedTitle = (title ?? string.Empty).Trim();
+            if (normalizedTitle.Length == 0)
+            {
+                return Error("invalid_arguments", "文档标题不能为空");
+            }
+            if (normalizedTitle.Length > 120)
+            {
+                return Error("invalid_arguments", "文档标题不能超过 120 个字符");
+            }
+
+            var tables = new List<DocumentDraftTable>();
+            string? body = null;
+            if (normalizedFormat == "docx")
+            {
+                body = markdown ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(body))
+                {
+                    return Error("invalid_arguments", "生成 docx 需要提供正文内容（Markdown）");
+                }
+                if (body.Length > settings.MaxProposalChars)
+                {
+                    return Error("invalid_arguments",
+                        $"文档内容超过 {settings.MaxProposalChars} 字符上限，请精简后重试");
+                }
+            }
+            else
+            {
+                tables = ParseTables(tablesJson, settings);
+                if (tables.Count == 0)
+                {
+                    return Error("invalid_arguments", "生成 xlsx 需要提供至少一个带表头的表格");
+                }
+            }
+
+            if (_proposedThisTurn)
+            {
+                return Error("proposal_limit_reached", "本轮已生成一个文档提案，请先确认或取消后再试");
+            }
+
+            var request = new DocumentDraftRequest(normalizedFormat, normalizedTitle, body,
+                categoryId is > 0 ? categoryId.Value : 0, [], tables);
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            var summary = normalizedFormat == "docx"
+                ? $"《{normalizedTitle}》（Word，约 {body!.Length} 字）等待确认后保存到文档中心"
+                : $"《{normalizedTitle}》（Excel，{tables.Count} 个工作表）等待确认后保存到文档中心";
+            var proposalId = await actionStore.CreateAsync(new AiToolActionCreate(
+                _turnSessionId, _turnUserId, AiToolKeys.Business(AiToolCatalog.ProposeDocumentToolName),
+                DocumentDraftPayload.Serialize(request),
+                now.AddMinutes(Math.Max(1, settings.ProposalTtlMinutes))), ct);
+
+            _proposedThisTurn = true;
+            _pendingProposal = new AiPendingAction(proposalId, normalizedTitle, normalizedFormat, summary);
+            return JsonSerializer.Serialize(new
+            {
+                proposalId,
+                title = normalizedTitle,
+                format = normalizedFormat,
+                summary,
+                note = "提案已生成，用户确认后才会写入文档中心；请勿声称已经保存成功"
+            }, SerializerOptions);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Error("document_action_failed", Message(ex));
+        }
+    }
+
+    /// <summary>把模型的表格 JSON 收敛为草稿工作表（数量/表头/行数受限，防止撑爆载荷）</summary>
+    private static List<DocumentDraftTable> ParseTables(string? tablesJson, AiDocumentToolOptions settings)
+    {
+        if (string.IsNullOrWhiteSpace(tablesJson))
+        {
+            return [];
+        }
+
+        List<DocumentDraftTable>? parsed;
+        try
+        {
+            parsed = JsonSerializer.Deserialize<List<DocumentDraftTable>>(tablesJson,
+                DocumentDraftPayload.SerializerOptions);
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+
+        return (parsed ?? [])
+            .Where(table => table.Headers.Count is > 0 and <= 50)
+            .Take(settings.MaxProposalSheets)
+            .Select(table => table with
+            {
+                Rows = table.Rows
+                    .Where(row => row.Count == table.Headers.Count)
+                    .Take(settings.MaxProposalRows)
+                    .ToList()
+            })
+            .ToList();
+    }
+
+    /// <summary>功能权限门：提案与确认使用同一权限码，避免“能提议但确认必被拒”</summary>
+    private bool HasUploadPermission()
+    {
+        var user = currentUser?.LoginUser;
+        return user is not null && PermissionChecker.HasAnyPermission(user.MenuPermission, [UploadPermission]);
+    }
+
+    private static string Error(string code, string message)
+        => JsonSerializer.Serialize(new { error = code, message }, SerializerOptions);
 
     private static List<string>? ParseTags(string? tagNames)
     {

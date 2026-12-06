@@ -3637,6 +3637,24 @@
         "200"
       ]
     },
+    "POST /ai/tool/action/{id}/cancel": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/tool/action/{id}/confirm": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /auth/entry/config": {
       "parameters": [],
       "requestBodies": [
