@@ -9,6 +9,8 @@ public static class AiToolDisplayNames
     private static readonly Dictionary<string, string> Names =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            [AiToolCatalog.CurrentUserToolName] = "当前用户信息",
+            [AiToolCatalog.ServerTimeToolName] = "服务器时间",
             [AiToolCatalog.DepartmentTreeToolName] = "部门查询",
             [AiToolCatalog.SearchUsersToolName] = "用户搜索",
             [AiToolCatalog.DictItemsToolName] = "字典查询",

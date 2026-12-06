@@ -22,6 +22,12 @@ namespace MudAdmin.Ai;
 /// </summary>
 public sealed class AiToolCatalog : IAiToolCatalog
 {
+    /// <summary>工具名：当前登录用户</summary>
+    public const string CurrentUserToolName = "get_current_user";
+
+    /// <summary>工具名：服务端时间</summary>
+    public const string ServerTimeToolName = "get_server_time";
+
     /// <summary>工具名：部门树</summary>
     public const string DepartmentTreeToolName = "get_department_tree";
 
@@ -254,8 +260,8 @@ public sealed class AiToolCatalog : IAiToolCatalog
             if ((selectedNames is null || selectedNames.Contains(function.Name)) && seen.Add(toolKey))
             {
                 entries.Add(new AiToolEntry(
-                    new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "内置", toolKey,
-                        RequiresGrant: false),
+                    new AiToolDescriptor(function.Name, AiToolDisplayNames.Resolve(function.Name),
+                        function.Description ?? string.Empty, "内置", toolKey, RequiresGrant: false),
                     function));
             }
         }
@@ -266,8 +272,8 @@ public sealed class AiToolCatalog : IAiToolCatalog
             if ((selectedNames is null || selectedNames.Contains(tool.Function.Name)) && seen.Add(toolKey))
             {
                 entries.Add(new AiToolEntry(
-                    new AiToolDescriptor(tool.Function.Name, tool.Function.Description ?? string.Empty, "业务", toolKey,
-                        tool.RequiresGrant),
+                    new AiToolDescriptor(tool.Function.Name, AiToolDisplayNames.Resolve(tool.Function.Name),
+                        tool.Function.Description ?? string.Empty, "业务", toolKey, tool.RequiresGrant),
                     tool.Function));
             }
         }
@@ -290,8 +296,8 @@ public sealed class AiToolCatalog : IAiToolCatalog
                     if (seen.Add(toolKey))
                     {
                         entries.Add(new AiToolEntry(
-                            new AiToolDescriptor(function.Name, function.Description ?? string.Empty, "MCP", toolKey,
-                                RequiresGrant: true),
+                            new AiToolDescriptor(function.Name, AiToolDisplayNames.Resolve(function.Name),
+                                function.Description ?? string.Empty, "MCP", toolKey, RequiresGrant: true),
                             new McpScopedFunction(function, group.ServerId)));
                     }
                 }

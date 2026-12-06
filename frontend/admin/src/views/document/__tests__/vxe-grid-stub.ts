@@ -60,6 +60,11 @@ export const VxeGridStub = defineComponent({
       return rows.value;
     }
 
+    /** 对应真实 VxeGrid 的手动灌数据（无 proxyConfig 的页面使用） */
+    function loadData(data: any[]) {
+      rows.value = data ?? [];
+    }
+
     function setAllTreeExpand() {}
 
     function setTreeExpand() {}
@@ -71,6 +76,7 @@ export const VxeGridStub = defineComponent({
       getCheckboxRecords,
       getCheckboxReserveRecords,
       getData,
+      loadData,
       setAllTreeExpand,
       setCheckboxRow,
       setTreeExpand,

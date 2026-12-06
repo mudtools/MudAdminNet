@@ -5,6 +5,7 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// <summary>AI 工具列表项（管理端；docs/需求说明-05-AI.md）</summary>
 public sealed record AiToolItem(
     [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("displayName")] string DisplayName,
     [property: JsonPropertyName("description")] string Description,
     [property: JsonPropertyName("source")] string Source,
     [property: JsonPropertyName("toolKey")] string ToolKey,

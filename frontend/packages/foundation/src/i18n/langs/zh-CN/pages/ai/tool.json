@@ -1,6 +1,7 @@
 {
   "listTitle": "AI 工具",
-  "toolName": "工具名",
+  "toolDisplayName": "工具名称",
+  "toolIdentifier": "工具标识",
   "description": "说明",
   "source": "来源",
   "visibleScope": "可见范围",
@@ -12,8 +13,11 @@
   "roleSeparator": "、",
   "configureGrant": "配置授权",
   "empty": "暂无工具",
+  "viewCard": "卡片",
+  "viewList": "表格",
   "grantTitle": "配置工具授权",
   "toolLabel": "工具：",
+  "identifierLabel": "工具标识：",
   "grantKeyLabel": "授权标识：",
   "grantHint": "内置对所有登录用户开放；业务与 MCP 默认仅超管，按角色显式授权。",
   "selectRolesPlaceholder": "选择可见角色"

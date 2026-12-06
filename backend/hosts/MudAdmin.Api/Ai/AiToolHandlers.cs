@@ -70,7 +70,8 @@ public sealed class GetAiToolListQueryHandler(
                 StringComparer.Ordinal);
 
         var items = tools
-            .Select(tool => new AiToolItem(tool.Name, tool.Description, tool.Source, tool.ToolKey, tool.RequiresGrant,
+            .Select(tool => new AiToolItem(tool.Name, tool.DisplayName, tool.Description, tool.Source, tool.ToolKey,
+                tool.RequiresGrant,
                 rolesByTool.TryGetValue(tool.ToolKey, out var roleIds) ? roleIds : Array.Empty<long>()))
             .ToList();
 

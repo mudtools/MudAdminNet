@@ -1,6 +1,7 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
+using MudAdmin.Ai;
 using MudAdmin.Api.Contracts.Ai;
 
 namespace MudAdmin.Api.Ai;
@@ -12,12 +13,6 @@ namespace MudAdmin.Api.Ai;
 /// </summary>
 public static class AiToolRegistration
 {
-    /// <summary>工具名：当前登录用户</summary>
-    public const string CurrentUserToolName = "get_current_user";
-
-    /// <summary>工具名：服务端时间</summary>
-    public const string ServerTimeToolName = "get_server_time";
-
     /// <summary>注册内置 AIFunction（作用域内解析工具服务，保证拿到当前请求用户）</summary>
     public static IServiceCollection AddMudAdminAiTools(this IServiceCollection services)
     {
@@ -33,10 +28,10 @@ public static class AiToolRegistration
         => [CreateCurrentUserFunction(tools), CreateServerTimeFunction(tools)];
 
     private static AIFunction CreateCurrentUserFunction(IAiToolService tools)
-        => AIFunctionFactory.Create((Func<string>)tools.GetCurrentUserJson, CurrentUserToolName,
+        => AIFunctionFactory.Create((Func<string>)tools.GetCurrentUserJson, AiToolCatalog.CurrentUserToolName,
             "获取当前登录用户信息（用户id、用户名、昵称、部门id）");
 
     private static AIFunction CreateServerTimeFunction(IAiToolService tools)
-        => AIFunctionFactory.Create((Func<string>)tools.GetServerTimeJson, ServerTimeToolName,
+        => AIFunctionFactory.Create((Func<string>)tools.GetServerTimeJson, AiToolCatalog.ServerTimeToolName,
             "获取服务端当前时间（ISO 8601 与时区偏移）");
 }

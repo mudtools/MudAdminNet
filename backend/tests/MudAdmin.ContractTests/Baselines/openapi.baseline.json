@@ -6583,6 +6583,7 @@
     },
     "AiToolItem": {
       "name": "string",
+      "displayName": "string",
       "description": "string",
       "source": "string",
       "toolKey": "string",
