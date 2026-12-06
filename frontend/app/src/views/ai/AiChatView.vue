@@ -17,7 +17,7 @@ import {
   ref,
   watch,
 } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import {
   Dialog,
@@ -71,6 +71,7 @@ const runtime = useRuntime();
 const session = useSession();
 const network = useNetwork();
 const events = useAppEventBus();
+const route = useRoute();
 const router = useRouter();
 const api = createAiApi(runtime.http);
 
@@ -109,6 +110,18 @@ const historyOpen = ref(false);
 let sessionLoadSeq = 0;
 /** `network.online` 是普通 getter（非响应式），模板里要用事件把变化同步成 ref */
 const online = ref(network.online);
+
+/**
+ * OA-09「就本库提问」：知识库页带 `knowledgeId`/`knowledgeName` 跳进来。
+ * 作用域以 `chat.knowledgeBaseId` 为准，库名只用于标题与欢迎语（刷新后拿不到时降级为通用文案）。
+ */
+const knowledgeScopeName = ref('');
+const inKnowledgeScope = computed(() => chat.knowledgeBaseId.value !== null);
+const knowledgeScopeTitle = computed(() =>
+  knowledgeScopeName.value
+    ? `知识库 · ${knowledgeScopeName.value}`
+    : '知识库问答',
+);
 
 const enabled = computed(() => config.value?.enabled === true);
 const agents = computed(() => config.value?.agents ?? []);
@@ -310,6 +323,35 @@ async function loadConfig() {
   } finally {
     configLoading.value = false;
   }
+}
+
+/**
+ * 从知识库页「就本库提问」进入时切到库作用域。
+ * 已在同库时直接继续当前会话；已有对话内容时先确认再开新会话
+ * （`switchScope` 只丢本地上下文，服务端历史仍可在侧栏回看）。
+ */
+async function applyKnowledgeScope() {
+  const knowledgeId = String(route.query.knowledgeId ?? '');
+  if (!knowledgeId) {
+    return;
+  }
+  knowledgeScopeName.value = String(route.query.knowledgeName ?? '');
+  if (String(chat.knowledgeBaseId.value ?? '') === knowledgeId) {
+    return;
+  }
+  if (chat.messages.value.length > 0) {
+    try {
+      await Dialog.confirm({
+        message: '将开始与当前知识库的新对话，当前对话会保留在历史中。',
+        title: '就本库提问',
+      });
+    } catch {
+      // 用户取消：留在原对话
+      return;
+    }
+  }
+  chat.switchScope(knowledgeId);
+  await scrollToBottom(true);
 }
 
 /** 切换智能体会清空当前上下文，必须二次确认（与 PC 端同一语义） */
@@ -780,6 +822,10 @@ function handleEnter(event: KeyboardEvent) {
 
 onMounted(async () => {
   await loadConfig();
+  if (enabled.value) {
+    // 先落作用域再拉历史，避免列表先按普通对话渲染一遍
+    await applyKnowledgeScope();
+  }
   if (enabled.value && network.online) {
     void sessions.refresh();
   }
@@ -839,7 +885,9 @@ onBeforeUnmount(() => {
           历史
         </button>
         <span class="ai-toolbar__title">{{
-          currentAgent?.name || 'AI 对话'
+          inKnowledgeScope
+            ? knowledgeScopeTitle
+            : currentAgent?.name || 'AI 对话'
         }}</span>
         <div class="ai-toolbar__right">
           <button
@@ -865,7 +913,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="agents.length > 1" class="ai-agents">
+      <div v-if="agents.length > 1 && !inKnowledgeScope" class="ai-agents">
         <button
           v-for="agent in agents"
           :key="String(agent.agentId)"
@@ -914,6 +962,11 @@ onBeforeUnmount(() => {
           <Icon name="chat-o" size="40" />
           <p class="ai-welcome__title">
             {{ currentAgent?.basic?.openScript || '你好，有什么可以帮你？' }}
+          </p>
+          <p v-if="inKnowledgeScope" class="ai-welcome__hint">
+            回答会优先引用{{
+              knowledgeScopeName ? `「${knowledgeScopeName}」` : '当前知识库'
+            }}的内容
           </p>
           <div
             v-if="currentAgent?.basic?.openQuestions?.length"
@@ -1552,6 +1605,13 @@ onBeforeUnmount(() => {
   font-size: var(--mud-font-size-medium);
   line-height: var(--mud-line-height-relaxed);
   color: var(--mud-color-text-secondary);
+}
+
+.ai-welcome__hint {
+  margin: var(--mud-space-1) 0 0;
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text-tertiary);
 }
 
 .ai-bubble {

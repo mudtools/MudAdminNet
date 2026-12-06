@@ -123,6 +123,7 @@ function createTestRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'home', component: stub },
+      { path: '/ai', name: 'ai', component: stub },
       { path: '/ai/knowledge', name: 'ai-knowledge', component: stub },
     ],
   });
@@ -375,6 +376,50 @@ describe('移动端 AI 知识库', () => {
     expect(root.querySelector('.knowledge-doc__name')?.textContent).toBe(
       '员工手册.pdf',
     );
+  });
+
+  it('有 ai:chat:use 时可从库详情「就本库提问」，带上库作用域跳转 AI 页', async () => {
+    permissions = ['ai:knowledge:apply', 'ai:chat:use'];
+    const { root, router } = await mountKnowledge();
+    await flush();
+
+    click(must(root.querySelector('.mud-list-item')));
+    await flush();
+
+    const ask = must(root.querySelector('.knowledge-ask')) as HTMLButtonElement;
+    expect(ask.textContent).toContain('就本库提问');
+
+    click(ask);
+    await flush();
+
+    expect(router.currentRoute.value.name).toBe('ai');
+    expect(router.currentRoute.value.query).toMatchObject({
+      knowledgeId: 'k1',
+      knowledgeName: '制度知识库',
+    });
+  });
+
+  it('没有 ai:chat:use 时不展示「就本库提问」入口', async () => {
+    permissions = ['ai:knowledge:apply', 'ai:knowledge:read'];
+    const { root } = await mountKnowledge();
+    await flush();
+
+    click(must(root.querySelector('.mud-list-item')));
+    await flush();
+
+    expect(root.querySelector('.knowledge-ask')).toBeNull();
+  });
+
+  it('库不可读时即使有对话权限也不展示「就本库提问」', async () => {
+    permissions = ['ai:knowledge:apply', 'ai:chat:use'];
+    knowledgeApi.detail.mockResolvedValue(createDetail({ canRead: false }));
+    const { root } = await mountKnowledge();
+    await flush();
+
+    click(must(root.querySelector('.mud-list-item')));
+    await flush();
+
+    expect(root.querySelector('.knowledge-ask')).toBeNull();
   });
 
   it('引用回跳时按 query 自动打开知识库并高亮文档', async () => {

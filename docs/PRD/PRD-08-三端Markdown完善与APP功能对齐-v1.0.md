@@ -17,12 +17,13 @@
 | v1.0 | 2026-12-06 | 首版：Markdown 统一渲染包设计、APP 10 项能力对齐、三端视觉打磨、测试与门禁、分阶段实施与文件级改造清单 | 高级程序员 / 前端工程师 |
 | v1.1 | 2026-12-06 | 补充 M0–M3 实施记录、偏差登记与门禁结果 | 前端工程师 |
 | v1.2 | 2026-12-06 | 补齐 M4（PC 头部信息分层、`lg` 断点 Drawer、消息区状态条、业务端 `Modal.confirm`、PC 渲染器迁移）；修正 APP 上下文用量口径；回填 M4 单测、门禁与偏差 | 高级程序员 / 前端工程师 |
+| v1.3 | 2026-12-06 | OA-09 按轻量入口落地（知识库「就本库提问」→ AI 页带库作用域）；同步 PRD-07 §3.2 移动端口径；补 APP 两条用例 | 产品经理 / 前端工程师 |
 
 > **结论先行**
 > 1. APP 不能复用 `@mud/ai` 的 Markdown 实现：`@antdv-next/x-markdown` 与 `antdv-next` 都在 `check-boundaries.mjs` 的 `pcPackages` 禁止清单内。
 > 2. 推荐新建无 UI 依赖的 `@mud/markdown` 包（`markdown-it` + 自定义安全策略），APP 先接入，PC/业务端在能力对齐后迁移，最终收敛为一套渲染语义。
 > 3. APP 的 10 项功能缺口全部可复用现有 `@mud/core/ai` 状态机与现网接口，**本期不需要后端改动、不新增配置键、不新增权限码**。
-> 4. APP 知识库内问答与 PRD-07 §3.2"APP 保持只读浏览"的结论冲突，列为需产品复议的独立决策点（OA-09），默认不在 M1–M3 强制范围。
+> 4. APP 知识库内问答原与 PRD-07 §3.2"APP 保持只读浏览"的结论冲突；**v1.3 已用「跳转 AI 对话 + 库作用域」的轻量入口落地 OA-09**，只读浏览的结论同步收窄为"不做治理与页内嵌会话"。
 > 5. v1.2 已按 Q-4 的推荐口径完成 M4：PC/业务端 `chat-markdown` 切换到 `@mud/markdown`，`@mud/ai` 不再依赖 `@antdv-next/x-markdown`（admin 更新日志页仍在用，catalog 条目保留）。
 
 ---
@@ -54,7 +55,7 @@
 | 上下文用量 | 输入区上方用量条 + 压缩标记 | 无 | `packages/ai/src/views/ai-dialog.vue` |
 | 思考过程 | 气泡内折叠展示 `reasoning` | 不渲染（core 已产出） | `packages/ai/src/views/components/chat-message-item.vue` |
 | 引用 | 弹窗、复制片段、跳知识库、按权限下载 | 底部弹层，仅复制片段 | `packages/ai/src/views/components/chat-citation-modal.vue`、`app/src/views/ai/AiChatView.vue` |
-| 知识库作用域问答 | 管理端详情抽屉、业务端库内面板 | 无，`KnowledgeView` 仅浏览/下载 | `packages/ai/src/views/ai-knowledge-browser.vue`、`app/src/views/ai/KnowledgeView.vue` |
+| 知识库作用域问答 | 管理端详情抽屉、业务端库内面板 | 无内嵌会话；v1.3 起库详情有「就本库提问」跳 AI 页并带库作用域 | `packages/ai/src/views/ai-knowledge-browser.vue`、`app/src/views/ai/KnowledgeView.vue` |
 
 ### 1.3 已完成基线（不在本文重复实施）
 
@@ -140,7 +141,7 @@
 | D-3 | HTML 策略 | `html: false`，禁用原始 HTML，不做 DOMPurify 运行时依赖 | AI 输出不应注入 HTML；禁用后无需额外净化器，减少包体与攻击面 |
 | D-4 | 图片策略 | 默认不加载远程图片，降级为链接 + alt 文本 | 防止 AI 输出通过图片 URL 泄露上下文/追踪；PC 迁移时统一 |
 | D-5 | 外链打开 | `target="_blank" rel="noopener noreferrer"`；原生端先 `window.open`，是否引入 `@capacitor/browser` 由产品评审 | 现有 Capacitor 依赖中无 browser 插件，避免未经评审新增原生依赖 |
-| D-6 | 知识库内问答 | 列为 OA-09，需产品复议 | PRD-07 已明确"APP 保持只读浏览"，不能由前端方案单方面推翻 |
+| D-6 | 知识库内问答 | 不做页内嵌会话，改为跳转 AI 页并带库作用域（v1.3 已实施） | 页内会话会引入第二套作用域面板与历史侧栏，与只读浏览冲突；跳转复用现网链路，零后端改造 |
 
 ### 3.3 实施里程碑
 
@@ -149,7 +150,7 @@
 | M0 | 新包骨架、依赖登记、安全规则与用例 | 新包单测通过；`check:boundaries` 通过；APP 可 import 但不接入 UI |
 | M1 | APP Markdown 渲染（OA-01） | APP 对话可渲染表格/代码/链接；安全用例全绿；首屏包体达标 |
 | M2 | APP 会话内能力（OA-02~OA-07、OA-10） | 附件、提案、保存、思考、模型、降级、用量、历史过滤全部可用 |
-| M3 | APP 知识域与视觉打磨（OA-08、OA-09 视复议结论、§6.4） | 引用可回跳；视觉验收矩阵通过 |
+| M3 | APP 知识域与视觉打磨（OA-08、OA-09、§6.4） | 引用可回跳；库详情「就本库提问」跳 AI 页（v1.3）；视觉验收矩阵通过 |
 | M4 | PC/业务端视觉与渲染器统一（§6.1~§6.3、MD-06） | 头部/断点/确认框改造完成；x-markdown 迁移验收通过后删除依赖（v1.2 已完成） |
 
 ---
@@ -436,15 +437,15 @@ export function decorateMarkdownDom(root: HTMLElement): void;
 - 触点：`app/src/views/ai/AiChatView.vue`、`app/src/views/ai/KnowledgeView.vue`。
 - 验收：从引用可直达文档；无权限不显示；定位失败有提示且不白屏。
 
-### 5.9 OA-09 知识库内提问（需产品复议）
+### 5.9 OA-09 知识库内提问（已实施轻量入口）
 
-- 冲突：PRD-07 §3.2 明确"移动端库内问答（APP 保持只读浏览）"不在范围。
-- 若复议通过，方案：
-  - `KnowledgeView` 增加"向本库提问"（`canRead` 且有就绪文档时可见）。
-  - 跳转 `/ai?knowledgeId=&scopeName=`；`AiChatView` 读取 query 后 `switchScope`，隐藏智能体选择、显示"仅检索本库"标签，历史列表按作用域过滤。
-  - 复用 `useAiChat.switchScope`，不新增接口。
-- 若复议不通过：仅保留 OA-08 的只读回跳，APP 不做问答入口。
-- 验收：引用 100% 来自当前库；离开页面不残留作用域；无权限入口隐藏。
+- 结论：不做库内嵌会话，改为**跳转 AI 对话页并带库作用域**；APP 的只读浏览结论不变（PRD-07 §3.2 已同步修订）。
+- 实施（v1.3）：
+  - `KnowledgeView` 库详情新增「就本库提问」，`ai:chat:use` 权限才渲染；点击 `router.push({ name:'ai', query:{ knowledgeId, knowledgeName } })`。
+  - `AiChatView` 挂载时读取 query → `useAiChat.switchScope(knowledgeId)`；已有对话内容时先二次确认（只丢本地上下文，历史仍可回看）。
+  - 库作用域下：工具栏显示「知识库 · 名称」、隐藏智能体切换（两个作用域互斥）、欢迎语提示"回答会优先引用本库内容"、历史列表按库过滤。
+- 不新增接口、不新增权限码、不改契约。
+- 验收：引用 100% 来自当前库；离开页面不残留作用域；无 `ai:chat:use` 时入口隐藏。
 
 ### 5.10 OA-10 历史会话作用域过滤
 
@@ -614,7 +615,7 @@ pnpm --dir frontend build:app:h5
 **APP 功能**
 
 - [x] OA-01~OA-08、OA-10 全部可用且有失败提示。
-- [ ] OA-09 有明确产品结论（实施或明确关闭）——当前按 Q-1 关闭，待产品复议。
+- [x] OA-09 有明确产品结论（实施或明确关闭）——v1.3 采用轻量入口（跳转 AI 页 + 库作用域）实施。
 - [x] 三端同一能力行为一致，差异有登记（见 10.2）。
 - [x] 无权限入口隐藏，服务端 403 有兜底提示。
 
@@ -642,7 +643,7 @@ pnpm --dir frontend build:app:h5
 | M0 | 已完成 | 新建 `@mud/markdown`（`exports: .` / `./vue`）、catalog 新增 `markdown-it` 14.1.0 与 `@types/markdown-it`；解析（`html:false`、`breaks`、`linkify`）、协议白名单、表格抽取、DOM 装饰、流式归一化；SEC-01~08 等 22 条用例 |
 | M1 | 已完成 | APP 助手气泡接入 `MarkdownContent`（异步 chunk），用户气泡保持纯文本；代码块复制含 clipboard 回退，表格/代码块可横向滚动 |
 | M2 | 已完成 | `@mud/core/ai` 新增 `useSentAttachmentUrls` / `deriveDocumentTitle` / `selectVisibleSessions`（PC `ai-dialog` 改为共用）；APP 补齐附件回显、提案确认/取消、保存文档（docx/xlsx）、思考过程折叠、模型切换与降级提示、上下文用量 |
-| M3 | 部分完成 | 引用回跳知识库（query 定位 + 文档高亮 + 失败提示）已完成；OA-09 知识库内提问按 Q-1 默认关闭，待产品复议 |
+| M3 | 已完成 | 引用回跳知识库（query 定位 + 文档高亮 + 失败提示）；v1.3 补 OA-09 轻量入口（库详情「就本库提问」→ AI 页 `switchScope`，隐藏智能体切换、按库过滤历史） |
 | M4 | 已完成（v1.2） | PC/业务端视觉与渲染器统一：`chat-header` 信息分层、`lg` 断点 Drawer、消息区状态条合并、home `Modal.confirm`、`chat-markdown` 迁移到 `@mud/markdown` 并删除 `@mud/ai` 的 x-markdown 依赖；新增头部/状态条 15 条组件用例 |
 
 ### 10.2 与方案的实施偏差（已登记）
@@ -653,7 +654,7 @@ pnpm --dir frontend build:app:h5
 | `@mud/ai/src/views/markdown-tables.ts` | M4 改为引用 `@mud/markdown` | M0 即改为再导出 | `check:dup` 会拦下两份等价实现，提前收敛才不会留重复 |
 | 保存文档的表格抽取 | 同步调用 `extractMarkdownTables` | 打开保存弹层时动态 `import('@mud/markdown')` | 静态引用会把 markdown-it 打进对话页 chunk；改造后 `AiChatView` chunk 39.24KB（gzip 14.59KB），渲染器落在异步 chunk（101.4KB / gzip ≈36KB） |
 | 用量与降级入口 | 头部工具栏胶囊 | APP：工具栏下方独立状态行（用量胶囊 + 可关闭降级提示）；PC：按 §6.3 移入输入区底栏 | 375px 下把模型入口与用量同时塞进工具栏会挤压标题；PC 端状态条合并后用量不再单占一行 |
-| OA-09 知识库内提问 | 复议后实施 | 本轮关闭 | 与 PRD-07 §3.2「APP 保持只读浏览」冲突，需产品结论后再动 |
+| OA-09 知识库内提问 | 复议后实施 | v1.3 已实施轻量入口：不做页内嵌会话，改为跳转 AI 页并带库作用域 | 页内会话引入第二套面板与侧栏且与只读浏览冲突；跳转复用现网链路，零后端改造 |
 | OA-07 用量口径 | 展示「已用 / 上限 / 剩余 token」 | 「已用约 N tokens（估算）」+「预算占用 X%，剩余 Y%」+「预算上限 N 字符」 | 后端 `percent` 与预算按字符口径计算，`budgetTokens` 实际承载字符预算；`budgetTokens - usedTokens` 是跨单位相减，已删除该口径（v1.2 修正） |
 | OA-08 引用回跳前置条件 | `ai:knowledge:read` 权限且文档 `canRead !== false` | 仅按权限展示入口，落地页用 `detail.canRead` 做只读兜底 | `AiChatCitation` 契约无 `canRead` 字段，补字段属后端改动，违反 G-3 |
 | OA-02 附件文件卡 | 图标 + 名称 + 大小 | 图标 + 名称 | `AiChatAttachment` 契约无文件大小字段 |
@@ -663,7 +664,7 @@ pnpm --dir frontend build:app:h5
 ### 10.3 门禁结果
 
 - `pnpm typecheck`：通过（含新包）。
-- `pnpm test:unit`：通过（`check` 全项 + 全部包单测；markdown 22 条、core 8 条、`@mud/ai` 22 条（含 M4 头部 8 条 / 状态条 7 条）、APP AI/知识库 29 条）。
+- `pnpm test:unit`：通过（`check` 全项 + 全部包单测；markdown 22 条、core 8 条、`@mud/ai` 22 条（含 M4 头部 8 条 / 状态条 7 条）、APP AI/知识库 33 条（v1.3 补「就本库提问」入口跳转、权限/可读门禁、query 库作用域 3 条））。
 - `pnpm check:boundaries`：通过（新包自动识别，APP 未命中 `pcPackages`）。
 - `pnpm build:app:h5`：通过，Markdown 在异步 chunk。
 - `pnpm build:home` / `pnpm build:admin`：通过，`@mud/ai` 不再引入 x-markdown 主题 CSS。
@@ -679,6 +680,7 @@ pnpm --dir frontend build:app:h5
 | 渲染器迁移 | `chat-markdown.vue`、`packages/ai/package.json` | 复用 `createChatMarkdown` + `normalizeStreamingMarkdown`，Prism 支持 bash/csharp/java/json/python/sql/typescript/yaml，复制含 `execCommand` 回退，触屏常驻按钮 |
 | 业务端确认框 | `home/src/views/ai/platform.ts` | `Modal.confirm` + `danger` + 自定义文案 |
 | 平台契约收敛 | `packages/ai/src/views/{types,provider}.ts`、`admin/.../platform.ts` | 删除无人消费的 `isDark`，避免继续保留 x-markdown 时代的主题注入 |
+| OA-09 轻量入口（v1.3） | `app/src/views/ai/KnowledgeView.vue`、`AiChatView.vue` | `knowledge-view.test.ts`：`ai:chat:use` 才渲染入口、库不可读不渲染、点击带 `knowledgeId/knowledgeName` 跳 `ai`；`ai-chat-view.test.ts`：带 query 挂载后 `switchScope('k1')`、标题为「知识库 · 名称」、隐藏智能体切换、欢迎语提示本库 |
 | 无效原子类修正 | `ai-dialog.vue`、`chat-message-item.vue`、`chat-status-bar.vue` | `bg-fill` / `bg-danger` 在设计 token 里没有对应定义（实际不生效），改为 `bg-muted` / `bg-destructive`；状态条错误态用 `text-destructive` |
 
 ---
@@ -695,8 +697,8 @@ pnpm --dir frontend build:app:h5
 | `frontend/packages/markdown/src/vue/MarkdownContent.vue` | 无 UI 库渲染组件 | M1 |
 | `frontend/packages/markdown/src/__tests__/**` | 安全/表格/标题/流式用例 | M0/M1 |
 | `frontend/app/package.json` | 增加 `@mud/markdown` 依赖 | M1 |
-| `frontend/app/src/views/ai/AiChatView.vue` | Markdown、附件、提案、保存、思考、模型、降级、用量、引用、作用域、历史过滤 | M1–M3 |
-| `frontend/app/src/views/ai/KnowledgeView.vue` | query 定位、向本库提问入口（复议后） | M3 |
+| `frontend/app/src/views/ai/AiChatView.vue` | Markdown、附件、提案、保存、思考、模型、降级、用量、引用、作用域、历史过滤、query 库作用域（v1.3） | M1–M3 |
+| `frontend/app/src/views/ai/KnowledgeView.vue` | query 定位、「就本库提问」入口（v1.3，`ai:chat:use` 才渲染） | M3 |
 | `frontend/packages/styles/src/mobile.css` | Markdown、附件、提案卡、用量胶囊语义类 | M1–M3 |
 | `frontend/packages/core/src/ai/sent-attachments.ts` | 发送附件 URL 缓存 composable | M2 |
 | `frontend/packages/core/src/ai/document-title.ts` | 文档标题推导（自 ai-dialog 迁出） | M2 |
@@ -734,7 +736,7 @@ pnpm --dir frontend build:app:h5
 
 | 编号 | 决策点 | 默认建议 | 影响 |
 |---|---|---|---|
-| Q-1 | APP 是否开放知识库内问答（OA-09） | 建议开放，复用现网作用域问答接口 | 与 PRD-07 §3.2 冲突，需更新该结论 |
+| Q-1 | APP 是否开放知识库内问答（OA-09） | 建议开放，复用现网作用域问答接口 | v1.3 已按轻量入口实施，PRD-07 §3.2 同步修订 |
 | Q-2 | APP 是否允许远程图片渲染 | 默认禁止，仅展示链接 | 影响 Markdown 观感与隐私策略 |
 | Q-3 | APP 外链是否引入 `@capacitor/browser` | 暂不引入，先验证 `window.open` | 涉及新增原生依赖与商店审核 |
 | Q-4 | PC 是否在 M4 统一渲染器 | 建议统一，减少双份维护 | 有回归成本，需独立评审排期 |

@@ -6,7 +6,7 @@ import type {
 } from '@mud/contracts/ai';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { Icon, showToast } from '@/adapters/mobile-ui';
 import MudCard from '@/components/MudCard.vue';
@@ -40,6 +40,7 @@ const session = useSession();
 const network = useNetwork();
 const events = useAppEventBus();
 const route = useRoute();
+const router = useRouter();
 const api = createAiKnowledgeApi(runtime.http);
 
 /**
@@ -54,6 +55,8 @@ const online = ref(network.online);
 
 const BROWSE_PERMISSION = 'ai:knowledge:apply';
 const READ_PERMISSION = 'ai:knowledge:read';
+/** 就本库提问只是跳到 AI 对话并带上库作用域，仍以 AI 对话权限为准 */
+const ASK_PERMISSION = 'ai:chat:use';
 
 const loading = ref(false);
 const loadError = ref('');
@@ -76,6 +79,18 @@ const targetDocumentId = computed(() => String(route.query.documentId ?? ''));
 const canBrowse = computed(() => session.hasPermission(BROWSE_PERMISSION));
 /** 原文下载额外要求 `ai:knowledge:read` */
 const canRead = computed(() => session.hasPermission(READ_PERMISSION));
+/** 就本库提问：与 AI 对话页同一权限码，无权限时不展示入口 */
+const canAskAi = computed(() => session.hasPermission(ASK_PERMISSION));
+/**
+ * 入口还要满足服务端建作用域的前置：库可读（ReadBit）且至少一个就绪文档，
+ * 否则提问只会得到 `scope_unavailable`（PRD-07 §15.2 同口径）。
+ */
+const canAskLibrary = computed(
+  () =>
+    canAskAi.value &&
+    detail.value?.canRead !== false &&
+    (detail.value?.readyDocumentCount ?? 0) > 0,
+);
 const showSkeleton = computed(
   () => loading.value && items.value.length === 0 && !loadError.value,
 );
@@ -162,6 +177,24 @@ async function download(document: AiKnowledgeCatalogDocument) {
   } finally {
     downloadingId.value = null;
   }
+}
+
+/**
+ * OA-09「就本库提问」：带上库作用域跳到 AI 对话页，
+ * 不新增接口与权限码——提问链路完全复用对话页的库作用域会话。
+ */
+function askAboutLibrary() {
+  const id = detail.value?.id ?? activeItem.value?.id;
+  if (id === undefined || id === null) {
+    return;
+  }
+  void router.push({
+    name: 'ai',
+    query: {
+      knowledgeId: String(id),
+      knowledgeName: detail.value?.name ?? activeItem.value?.name ?? '',
+    },
+  });
 }
 
 function statusText(status: string) {
@@ -294,6 +327,15 @@ onBeforeUnmount(() => {
         <p class="knowledge-desc">
           {{ detail?.description || '暂无描述' }}
         </p>
+        <button
+          v-if="canAskLibrary"
+          class="knowledge-ask"
+          type="button"
+          @click="askAboutLibrary"
+        >
+          <Icon name="chat-o" size="16" />
+          就本库提问
+        </button>
         <p v-if="!canDownload" class="knowledge-permission">
           {{
             canRead
@@ -380,6 +422,21 @@ onBeforeUnmount(() => {
   font-size: var(--mud-font-size-sm);
   line-height: var(--mud-line-height-base);
   color: var(--mud-color-text-secondary);
+}
+
+.knowledge-ask {
+  display: flex;
+  gap: var(--mud-space-2);
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--mud-mobile-touch-target);
+  margin: 0 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border: 0;
+  border-radius: var(--mud-radius-md);
 }
 
 .knowledge-permission {

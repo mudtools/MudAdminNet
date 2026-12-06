@@ -21,7 +21,12 @@ const mocks = vi.hoisted(() => ({
   stop: vi.fn(),
   switchAgent: vi.fn(),
   switchModel: vi.fn(),
+  switchScope: vi.fn(),
   toast: vi.fn(),
+}));
+
+const routeQuery = vi.hoisted(() => ({
+  current: {} as Record<string, string>,
 }));
 
 const chat = vi.hoisted(() => ({ current: null as unknown }));
@@ -74,6 +79,7 @@ vi.mock('@mud/core/ai', async () => {
     streaming: ref(false),
     switchAgent: mocks.switchAgent,
     switchModel: mocks.switchModel,
+    switchScope: mocks.switchScope,
   };
   const sessionsState = {
     error: ref(''),
@@ -208,6 +214,7 @@ vi.mock('@/utils/inject', () => ({
 }));
 
 vi.mock('vue-router', () => ({
+  useRoute: () => ({ query: routeQuery.current }),
   useRouter: () => ({ push: mocks.push }),
 }));
 
@@ -320,6 +327,12 @@ beforeEach(() => {
   attachmentsState.items.value = [];
   attachmentsState.uploading.value = false;
   mocked.toRequestAttachments.mockReturnValue([]);
+  // 默认无 query；库作用域测试按需注入
+  routeQuery.current = {};
+  // 切换作用域要真的改 ref，视图的标题与历史过滤都依赖它
+  mocks.switchScope.mockImplementation((id: null | number | string) => {
+    chatState.knowledgeBaseId.value = id;
+  });
 });
 
 afterEach(() => {
@@ -391,6 +404,27 @@ describe('APP AI 对话页', () => {
 
     root.querySelectorAll<HTMLButtonElement>('.ai-agent-chip')[1]?.click();
     await vi.waitFor(() => expect(mocks.switchAgent).toHaveBeenCalledWith('2'));
+  });
+
+  it('从知识库「就本库提问」进入时切到库作用域并展示库标题', async () => {
+    routeQuery.current = { knowledgeId: 'k1', knowledgeName: '制度知识库' };
+    mocks.config.mockResolvedValue(
+      config(true, [
+        { agentId: '1', basic: {}, description: '', name: '知识助手' },
+        { agentId: '2', basic: {}, description: '', name: '流程助手' },
+      ]),
+    );
+    const root = mountView();
+
+    await vi.waitFor(() =>
+      expect(mocks.switchScope).toHaveBeenCalledWith('k1'),
+    );
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain('知识库 · 制度知识库'),
+    );
+    // 库作用域下不展示智能体切换：两个作用域同时存在会被服务端拒绝
+    expect(root.querySelectorAll('.ai-agent-chip')).toHaveLength(0);
+    expect(root.textContent).toContain('回答会优先引用「制度知识库」');
   });
 
   it('历史会话可打开并回填消息', async () => {
