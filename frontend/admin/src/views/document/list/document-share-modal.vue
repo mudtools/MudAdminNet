@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import type { DocumentItem } from '@/api/document/model';
+import type { TableProps } from 'antdv-next';
 
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
-import { documentPolicy, documentShareCreate } from '@/api/document';
+import {
+  documentList,
+  documentPolicy,
+  documentShareCreate,
+} from '@/api/document';
 import { useVbenModal } from '@/components';
 import { buildShareUrl, errorMessage } from '@/views/document/shared';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { FORM_LABEL_COL, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
@@ -15,6 +20,7 @@ import {
   Input,
   InputNumber,
   message,
+  Table,
 } from 'antdv-next';
 
 interface DocumentSharePayload {
@@ -26,15 +32,20 @@ interface CreatedShare {
   url: string;
 }
 
+type ShareStep = 'form' | 'result' | 'select';
+
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 
 const documents = ref<DocumentItem[]>([]);
+const step = ref<ShareStep>('form');
+const presetMode = ref(true);
 const maxExpireDays = ref(365);
+const defaultExpireDays = ref(7);
+const batchLimit = ref(50);
 const createdShares = ref<CreatedShare[]>([]);
 const failures = ref<string[]>([]);
-const completed = ref(false);
 const formData = ref<{
   expireDays: number;
   maxVisit: null | number;
@@ -45,27 +56,96 @@ const formData = ref<{
   password: '',
 });
 
+// 自选模式的文档选择状态：选择用 Map 维护，翻页与搜索不会丢失已选文档。
+const selection = ref<Map<string, DocumentItem>>(new Map());
+const candidates = ref<DocumentItem[]>([]);
+const candidateLoading = ref(false);
+const candidateKeyword = ref('');
+const candidatePage = reactive({ pageNum: 1, pageSize: 10, total: 0 });
+
 const title = computed(() =>
-  documents.value.length > 1
-    ? t('pages.document.list.batchShareTitle', {
-        count: documents.value.length,
-      })
-    : t('pages.document.list.shareTitle'),
+  step.value === 'select'
+    ? t('pages.document.share.selectDocumentsTitle')
+    : documents.value.length > 1
+      ? t('pages.document.list.batchShareTitle', {
+          count: documents.value.length,
+        })
+      : t('pages.document.list.shareTitle'),
 );
 
+const okText = computed(() => {
+  if (step.value === 'select') {
+    return t('pages.document.share.nextStep');
+  }
+  return step.value === 'result'
+    ? t('pages.document.share.close')
+    : t('pages.document.share.createShare');
+});
+
+const confirmDisabled = computed(
+  () => step.value === 'select' && selection.value.size === 0,
+);
+
+const selectedKeys = computed(() => [...selection.value.keys()]);
+
+const candidateColumns = computed<TableProps['columns']>(() => [
+  {
+    dataIndex: 'name',
+    ellipsis: true,
+    title: t('pages.document.list.name'),
+  },
+  {
+    dataIndex: 'categoryName',
+    ellipsis: true,
+    title: t('pages.document.share.category'),
+    width: 140,
+  },
+  {
+    dataIndex: 'updateTime',
+    title: t('pages.document.list.updateTime'),
+    width: 170,
+  },
+]);
+
+const candidateRowSelection = computed<TableProps['rowSelection']>(() => ({
+  type: 'checkbox',
+  preserveSelectedRowKeys: true,
+  selectedRowKeys: selectedKeys.value,
+  onChange: handleSelectionChange,
+}));
+
+const candidatePagination = computed<TableProps['pagination']>(() => ({
+  current: candidatePage.pageNum,
+  pageSize: candidatePage.pageSize,
+  showSizeChanger: true,
+  showTotal: (total: number) =>
+    t('pages.document.share.paginationTotal', { total }),
+  total: candidatePage.total,
+  onChange: handleCandidatePageChange,
+}));
+
 const [BasicModal, modalApi] = useVbenModal({
-  width: 520,
+  width: 720,
   onOpenChange(isOpen) {
     if (!isOpen) {
       return null;
     }
     const data = modalApi.getData<DocumentSharePayload>();
     documents.value = data.documents ?? [];
+    presetMode.value = documents.value.length > 0;
+    step.value = presetMode.value ? 'form' : 'select';
+    selection.value = new Map();
+    candidates.value = [];
+    candidateKeyword.value = '';
+    candidatePage.pageNum = 1;
+    candidatePage.total = 0;
     formData.value = { expireDays: 7, maxVisit: null, password: '' };
     createdShares.value = [];
     failures.value = [];
-    completed.value = false;
     void loadPolicy();
+    if (!presetMode.value) {
+      void loadCandidates();
+    }
     return null;
   },
   onConfirm: handleConfirm,
@@ -75,13 +155,75 @@ async function loadPolicy() {
   try {
     const policy = await documentPolicy();
     maxExpireDays.value = policy.shareMaxExpireDays || 365;
+    defaultExpireDays.value = policy.shareDefaultExpireDays || 7;
+    batchLimit.value = policy.batchOperationMaxCount || 50;
     formData.value.expireDays = Math.min(
-      policy.shareDefaultExpireDays || 7,
+      defaultExpireDays.value,
       maxExpireDays.value,
     );
   } catch {
     // 策略获取失败时沿用默认值，提交仍由后端校验。
   }
+}
+
+async function loadCandidates() {
+  candidateLoading.value = true;
+  try {
+    const result = await documentList({
+      keyword: candidateKeyword.value.trim() || undefined,
+      pageNum: candidatePage.pageNum,
+      pageSize: candidatePage.pageSize,
+      status: 'Published',
+    });
+    // 后端逐行返回动作集合；这里只做"是否可分享"的前端过滤，不重复推断文档状态。
+    candidates.value = result.rows.filter((item) =>
+      item.allowedActions?.includes('share'),
+    );
+    candidatePage.total = result.total;
+  } catch (caught) {
+    candidates.value = [];
+    candidatePage.total = 0;
+    message.error(
+      errorMessage(caught, t('pages.document.share.selectDocumentsFailed')),
+    );
+  } finally {
+    candidateLoading.value = false;
+  }
+}
+
+function handleCandidateSearch() {
+  candidatePage.pageNum = 1;
+  void loadCandidates();
+}
+
+function handleCandidatePageChange(pageNum: number, pageSize: number) {
+  candidatePage.pageNum = pageNum;
+  candidatePage.pageSize = pageSize;
+  void loadCandidates();
+}
+
+/** 只维护当前页的勾选增量，其他页面的已选记录保留在 Map 中。 */
+function handleSelectionChange(keys: (number | string)[], rows: unknown[]) {
+  const next = new Map(selection.value);
+  const rowMap = new Map(candidates.value.map((row) => [row.id, row]));
+  for (const id of rowMap.keys()) {
+    if (keys.some((key) => String(key) === id)) {
+      const row = rowMap.get(id);
+      if (row) {
+        next.set(id, row);
+      }
+    } else {
+      next.delete(id);
+    }
+  }
+  // onChange 的 rows 是本次变更涉及的记录，补入以防翻页后取不到展示字段。
+  for (const row of rows) {
+    const item = row as DocumentItem;
+    if (keys.some((key) => String(key) === item.id)) {
+      next.set(item.id, item);
+    }
+  }
+  selection.value = next;
 }
 
 async function copyLink(url: string) {
@@ -96,11 +238,28 @@ async function copyLink(url: string) {
 }
 
 async function handleConfirm() {
-  if (completed.value) {
+  if (step.value === 'select') {
+    if (selection.value.size === 0) {
+      message.warning(t('pages.document.share.selectAtLeastOne'));
+      return;
+    }
+    documents.value = [...selection.value.values()];
+    step.value = 'form';
+    return;
+  }
+  if (step.value === 'result') {
     await modalApi.close();
     return;
   }
   if (documents.value.length === 0) {
+    return;
+  }
+  if (documents.value.length > batchLimit.value) {
+    message.error(
+      t('pages.document.share.batchLimitExceeded', {
+        count: batchLimit.value,
+      }),
+    );
     return;
   }
   if (formData.value.expireDays > maxExpireDays.value) {
@@ -144,12 +303,11 @@ async function handleConfirm() {
         );
       }
     });
-    completed.value = true;
     if (createdShares.value.length === 0) {
       message.error(t('pages.document.list.shareCreateFailed'));
-      await modalApi.close();
       return;
     }
+    step.value = 'result';
     if (failures.value.length === 0) {
       message.success(
         t('pages.document.list.shareCreated', {
@@ -175,8 +333,58 @@ async function handleConfirm() {
 </script>
 
 <template>
-  <BasicModal :title="title">
-    <div v-if="completed" class="flex flex-col gap-3">
+  <BasicModal
+    :confirm-disabled="confirmDisabled"
+    :confirm-text="okText"
+    :title="title"
+  >
+    <div v-if="step === 'select'" class="flex flex-col gap-3">
+      <div class="text-muted-foreground text-xs">
+        {{ $t('pages.document.share.selectDocumentsHint') }}
+      </div>
+      <div class="flex items-center gap-2">
+        <Input
+          v-model:value="candidateKeyword"
+          allow-clear
+          :placeholder="$t('pages.document.share.searchDocuments')"
+          @press-enter="handleCandidateSearch"
+        />
+        <Button @click="handleCandidateSearch">
+          {{ $t('pages.common.query') }}
+        </Button>
+      </div>
+      <Table
+        :columns="candidateColumns"
+        :data-source="candidates"
+        :loading="candidateLoading"
+        :pagination="candidatePagination"
+        :row-selection="candidateRowSelection"
+        row-key="id"
+        size="small"
+      >
+        <template #emptyText>
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.document.share.noShareableDocuments') }}
+          </span>
+        </template>
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.dataIndex === 'categoryName'">
+            {{ record.categoryName || '-' }}
+          </template>
+          <template v-else-if="column.dataIndex === 'updateTime'">
+            {{ formatDateTime(record.updateTime ?? undefined) || '-' }}
+          </template>
+        </template>
+      </Table>
+      <div class="text-muted-foreground text-xs">
+        {{
+          $t('pages.document.share.selectedCount', {
+            count: selection.size,
+          })
+        }}
+      </div>
+    </div>
+    <div v-else-if="step === 'result'" class="flex flex-col gap-3">
       <div class="text-muted-foreground text-xs">
         {{ $t('pages.document.list.shareCreatedHint') }}
       </div>

@@ -1,9 +1,11 @@
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;
 
@@ -17,7 +19,8 @@ namespace MudAdmin.Ai;
 /// </summary>
 public sealed partial class AiContextSummarizer(
     IAiChatClientProvider clientProvider,
-    ILoggerFactory loggerFactory) : IAiContextSummarizer
+    ILoggerFactory loggerFactory,
+    IOptionsMonitor<AiOptions> options) : IAiContextSummarizer
 {
     /// <summary>送入摘要模型的对话转写上限（字符）</summary>
     internal const int MaxTranscriptChars = 8000;
@@ -40,7 +43,7 @@ public sealed partial class AiContextSummarizer(
     public async Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
         CancellationToken ct = default)
     {
-        if (dropped.Count == 0)
+        if (dropped.Count == 0 || !options.CurrentValue.Rag.Compaction.Enabled)
         {
             return null;
         }

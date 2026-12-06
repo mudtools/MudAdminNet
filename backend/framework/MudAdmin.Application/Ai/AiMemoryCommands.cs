@@ -28,6 +28,7 @@ public sealed class CreateAiMemoryCommandHandler(
         var request = command.Request;
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var content = SysAiAgentMemory.NormalizeContent(request.Content);
+        AiMemoryLimits.EnsureContent(content, options.CurrentValue.Memory.MaxContentChars);
         var type = SysAiAgentMemory.NormalizeType(request.MemoryType);
         var keywords = SysAiAgentMemory.NormalizeKeywords(request.Keywords);
         var embedding = await embeddingProvider.TryEmbedAsync(content, cancellationToken);
@@ -59,6 +60,7 @@ public sealed class CreateAiMemoryCommandHandler(
 public sealed class UpdateAiMemoryCommandHandler(
     IAiAgentMemoryStore store,
     IAiMemoryEmbeddingProvider embeddingProvider,
+    IOptionsMonitor<AiOptions> options,
     ICurrentUser currentUser) : ICommandHandler<UpdateAiMemoryCommand, bool>
 {
     public async ValueTask<bool> Handle(UpdateAiMemoryCommand command, CancellationToken cancellationToken)
@@ -70,11 +72,29 @@ public sealed class UpdateAiMemoryCommandHandler(
             return false;
         }
 
+        AiMemoryLimits.EnsureContent(SysAiAgentMemory.NormalizeContent(command.Request.Content),
+            options.CurrentValue.Memory.MaxContentChars);
         memory.UpdateDetails(command.Request.Content, command.Request.Keywords, command.Request.Importance,
             command.Request.ExpireTime);
         memory.SetEmbedding(await embeddingProvider.TryEmbedAsync(memory.Content, cancellationToken));
         await store.UpdateAsync(memory, cancellationToken);
         return true;
+    }
+}
+
+/// <summary>记忆正文长度校验：部署调优上限只能收紧，不能突破实体列的 2000 字符硬上限。</summary>
+internal static class AiMemoryLimits
+{
+    internal static void EnsureContent(string normalizedContent, int configuredMaxChars)
+    {
+        // 配置缺失/非正数回落实体硬上限；配置值只能收紧
+        var limit = configuredMaxChars > 0
+            ? Math.Min(configuredMaxChars, SysAiAgentMemory.MaxContentChars)
+            : SysAiAgentMemory.MaxContentChars;
+        if (normalizedContent.Length > limit)
+        {
+            throw new DomainException($"记忆内容不能超过 {limit} 个字符");
+        }
     }
 }
 

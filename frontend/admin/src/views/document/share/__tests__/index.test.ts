@@ -4,15 +4,19 @@ import { h } from 'vue';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import documentShareModal from '../../list/document-share-modal.vue';
 import SharePage from '../index.vue';
 
 const api = vi.hoisted(() => ({
   documentCategoryTree: vi.fn(),
+  documentPolicy: vi.fn(),
   documentShareCancel: vi.fn(),
   documentShareList: vi.fn(),
   documentShareRemove: vi.fn(),
   documentShareRenew: vi.fn(),
 }));
+
+const access = vi.hoisted(() => ({ allowed: true }));
 
 const modals = vi.hoisted(() => ({
   instances:
@@ -21,7 +25,7 @@ const modals = vi.hoisted(() => ({
 
 vi.mock('@/api/document', () => api);
 vi.mock('@/components/access', () => ({
-  useAccess: () => ({ hasAccessByCodes: () => true }),
+  useAccess: () => ({ hasAccessByCodes: () => access.allowed }),
 }));
 vi.mock('@/components/table', async () => {
   const { h: render } = await import('vue');
@@ -53,6 +57,7 @@ vi.mock('vxe-table', async () => {
   return { VxeGrid: VxeGridStub };
 });
 vi.mock('@mud/foundation', () => ({
+  FORM_LABEL_COL: {},
   formatDateTime: (value?: string) => value || '',
 }));
 vi.mock('@/components', async () => {
@@ -92,6 +97,18 @@ vi.mock('antdv-next', async () => {
       props: ['description'],
       setup: (props: any) => () => render('div', props.description),
     },
+    Form: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          render('div', slots.default?.()),
+    },
+    FormItem: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          render('div', slots.default?.()),
+    },
     Input: {
       props: ['value'],
       setup: () => () => render('input'),
@@ -103,18 +120,26 @@ vi.mock('antdv-next', async () => {
       setup: () => () => render('label'),
     },
     InputNumber: {
-      props: ['value'],
+      props: ['max', 'min', 'value'],
       emits: ['update:value'],
-      setup: () => () => render('input'),
+      setup: (props: any) => () =>
+        render('input', { 'data-max': props.max, 'data-min': props.min }),
     },
     Modal: Object.assign(
       {
         props: ['open', 'title'],
         emits: ['ok', 'update:open'],
         setup:
-          (_props: any, { slots }: any) =>
+          (_props: any, { emit, slots }: any) =>
           () =>
-            render('div', slots.default?.()),
+            render('div', [
+              slots.default?.(),
+              render(
+                'button',
+                { class: 'modal-ok', onClick: () => emit('ok') },
+                'ok',
+              ),
+            ]),
       },
       { success: vi.fn() },
     ),
@@ -202,9 +227,24 @@ beforeEach(() => {
   vi.clearAllMocks();
   useDocumentCategories().invalidate();
   modals.instances.length = 0;
+  access.allowed = true;
   api.documentCategoryTree.mockResolvedValue([]);
+  api.documentPolicy.mockResolvedValue({
+    shareDefaultExpireDays: 7,
+    shareMaxExpireDays: 30,
+  });
   api.documentShareList.mockResolvedValue({ rows: [activeShare], total: 1 });
 });
+
+function findModalApi(component: unknown) {
+  const instance = modals.instances.find(
+    (item) => item.options.connectedComponent === component,
+  );
+  if (!instance) {
+    throw new Error('未找到对应弹窗');
+  }
+  return instance.api;
+}
 
 describe('文档分享管理页', () => {
   it('分享码脱敏展示且有效期按状态列计算', async () => {
@@ -248,5 +288,104 @@ describe('文档分享管理页', () => {
 
     expect(api.documentShareCancel).toHaveBeenCalledWith('5', 7);
     expect(api.documentShareList).toHaveBeenCalledTimes(2);
+  });
+
+  it('新建分享按钮以空数据打开自选模式弹窗', async () => {
+    const wrapper = mount(SharePage);
+    await flushPromises();
+
+    const button = wrapper
+      .findAll('button')
+      .find((item) => item.text() === '新建分享');
+    expect(button).toBeDefined();
+    await button?.trigger('click');
+
+    const modalApi = findModalApi(documentShareModal);
+    expect(modalApi.setData).toHaveBeenCalledWith({});
+    expect(modalApi.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('无创建权限时不展示新建分享按钮', async () => {
+    access.allowed = false;
+    const wrapper = mount(SharePage);
+    await flushPromises();
+
+    expect(
+      wrapper.findAll('button').some((item) => item.text() === '新建分享'),
+    ).toBe(false);
+  });
+
+  it('空列表展示空态引导与新建按钮', async () => {
+    api.documentShareList.mockResolvedValue({ rows: [], total: 0 });
+    const wrapper = mount(SharePage);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('暂无分享记录，去创建第一个分享吧');
+    expect(
+      wrapper.findAll('button').some((item) => item.text() === '新建分享'),
+    ).toBe(true);
+  });
+
+  it('续期上限取自文档策略', async () => {
+    const wrapper = mount(SharePage);
+    await flushPromises();
+
+    expect(wrapper.find('input[data-max]').attributes('data-max')).toBe('30');
+  });
+
+  it('续期携带版本号与策略默认天数调用后端', async () => {
+    api.documentShareRenew.mockResolvedValue({
+      id: '5',
+      shareCode: 'abcdefghijklmnopqrstuv',
+    });
+    const wrapper = mount(SharePage);
+    await flushPromises();
+
+    const renew = wrapper
+      .findAll('button')
+      .find((item) => item.text() === '续期');
+    await renew?.trigger('click');
+    await flushPromises();
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(api.documentShareRenew).toHaveBeenCalledWith('5', {
+      expireDays: 7,
+      regenerateCode: false,
+      version: 7,
+    });
+  });
+
+  it('删除分享调用后端并刷新列表', async () => {
+    api.documentShareRemove.mockResolvedValue(undefined);
+    const wrapper = mount(SharePage);
+    await flushPromises();
+
+    const confirm = wrapper
+      .findAll('button')
+      .find((item) => item.text().startsWith('confirm:确认删除该分享记录'));
+    await confirm?.trigger('click');
+    await flushPromises();
+
+    expect(api.documentShareRemove).toHaveBeenCalledWith('5');
+    expect(api.documentShareList).toHaveBeenCalledTimes(2);
+  });
+
+  it('复制链接写入完整分享码而不是脱敏值', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const wrapper = mount(SharePage);
+    await flushPromises();
+
+    const copy = wrapper
+      .findAll('button')
+      .find((item) => item.text() === '复制链接');
+    await copy?.trigger('click');
+    await flushPromises();
+
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringMatching(/\/s\/abcdefghijklmnopqrstuv$/),
+    );
+    vi.unstubAllGlobals();
   });
 });

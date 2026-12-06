@@ -8,18 +8,20 @@ import type { VxeGridInstance } from 'vxe-table';
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
+  documentPolicy,
   documentShareCancel,
   documentShareList,
   documentShareRemove,
   documentShareRenew,
 } from '@/api/document';
-import { Page } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import documentShareModal from '@/views/document/list/document-share-modal.vue';
 import {
   buildShareUrl,
   errorMessage,
@@ -53,15 +55,33 @@ const { t } = useI18n() as unknown as {
 };
 
 const { hasAccessByCodes } = useAccess();
+const canCreate = hasAccessByCodes(['document:document:share']);
 const canCancel = hasAccessByCodes(['document:share:cancel']);
 const canRemove = hasAccessByCodes(['document:share:remove']);
 const canRenew = hasAccessByCodes(['document:share:renew']);
+// 文档策略接口要求 document:list；缺少该权限的角色不请求，续期上限回退默认值。
+const canReadPolicy = hasAccessByCodes(['document:list']);
 
 const renewOpen = ref(false);
 const renewRecord = ref<DocumentShare>();
 const renewDays = ref(7);
+const renewMaxDays = ref(365);
+const renewDefaultDays = ref(7);
 const renewRegenerate = ref(false);
 const renewing = ref(false);
+
+const [DocumentShareModal, documentShareModalApi] = useVbenModal({
+  connectedComponent: documentShareModal,
+  onClosed() {
+    void query();
+  },
+});
+
+function openCreateShare() {
+  // 空数据即自选模式：在弹窗内先选文档，再填写分享参数。
+  documentShareModalApi.setData({});
+  documentShareModalApi.open();
+}
 
 const searchFormRef = ref<InstanceType<typeof ShareSearch>>();
 const { categories, load: loadCategoryTree } = useDocumentCategories();
@@ -140,6 +160,17 @@ async function loadCategories() {
   }
 }
 
+/** 续期上限与默认天数统一取自文档策略，失败时回退后端默认值。 */
+async function loadPolicy() {
+  try {
+    const policy = await documentPolicy();
+    renewMaxDays.value = policy.shareMaxExpireDays || 365;
+    renewDefaultDays.value = policy.shareDefaultExpireDays || 7;
+  } catch {
+    // 策略读取失败不阻塞列表与续期，后端仍会按 ShareMaxExpireDays 兜底校验。
+  }
+}
+
 function handleSearchSubmit(data: Record<string, any>) {
   reload(data);
 }
@@ -181,7 +212,7 @@ async function handleRemove(record: DocumentShare) {
 
 function openRenew(record: DocumentShare) {
   renewRecord.value = record;
-  renewDays.value = 7;
+  renewDays.value = Math.min(renewDefaultDays.value, renewMaxDays.value);
   renewRegenerate.value = false;
   renewOpen.value = true;
 }
@@ -189,6 +220,12 @@ function openRenew(record: DocumentShare) {
 async function submitRenew() {
   const record = renewRecord.value;
   if (!record) {
+    return;
+  }
+  if (renewDays.value > renewMaxDays.value) {
+    message.error(
+      t('pages.document.share.renewDaysExceeded', { days: renewMaxDays.value }),
+    );
     return;
   }
   renewing.value = true;
@@ -222,6 +259,9 @@ function formatTime(value?: null | string) {
 
 onMounted(() => {
   void loadCategories();
+  if (canReadPolicy) {
+    void loadPolicy();
+  }
   timer = window.setInterval(() => {
     now.value = Date.now();
   }, 60_000);
@@ -252,8 +292,18 @@ onBeforeUnmount(() => {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">
-                {{ $t('pages.document.share.listTitle') }}
+              <div class="flex items-center gap-3">
+                <div class="text-[16px] font-medium">
+                  {{ $t('pages.document.share.listTitle') }}
+                </div>
+                <Button
+                  v-if="canCreate"
+                  size="small"
+                  type="primary"
+                  @click="openCreateShare"
+                >
+                  {{ $t('pages.document.share.newShare') }}
+                </Button>
               </div>
             </template>
             <template #documentName="{ row }">
@@ -331,6 +381,21 @@ onBeforeUnmount(() => {
             <template #loading>
               <Spin :spinning="true" size="large" />
             </template>
+            <template #empty>
+              <div class="flex flex-col items-center gap-3 py-10">
+                <div class="text-muted-foreground text-sm">
+                  {{ $t('pages.document.share.emptyHint') }}
+                </div>
+                <Button
+                  v-if="canCreate"
+                  size="small"
+                  type="primary"
+                  @click="openCreateShare"
+                >
+                  {{ $t('pages.document.share.newShare') }}
+                </Button>
+              </div>
+            </template>
           </VxeGrid>
         </div>
       </div>
@@ -350,7 +415,7 @@ onBeforeUnmount(() => {
           </div>
           <InputNumber
             v-model:value="renewDays"
-            :max="365"
+            :max="renewMaxDays"
             :min="1"
             class="w-full"
           />
@@ -360,5 +425,7 @@ onBeforeUnmount(() => {
         </Checkbox>
       </div>
     </Modal>
+
+    <DocumentShareModal />
   </Page>
 </template>

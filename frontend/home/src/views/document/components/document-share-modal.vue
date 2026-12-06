@@ -4,6 +4,7 @@ import type { DocumentItem, DocumentPolicy } from '@mud/contracts/document';
 import { computed, ref } from 'vue';
 
 import { documentApi } from '@/api/document';
+import { resolveShareBaseUrl } from '@/config';
 import { CopyOutlined } from '@antdv-next/icons';
 import { buildShareUrl } from '@mud/documents/share';
 import { useI18n } from '@mud/ui/locales';
@@ -72,7 +73,7 @@ async function submit() {
       password: password.value.trim() || null,
     });
     createdLink.value = buildShareUrl(
-      import.meta.env.BASE_URL,
+      resolveShareBaseUrl(window.location.origin),
       created.shareCode,
     );
     message.success(t('pages.home.document.share.created'));

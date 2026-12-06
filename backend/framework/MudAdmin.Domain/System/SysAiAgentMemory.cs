@@ -9,7 +9,7 @@ namespace MudAdmin.Domain.System;
 /// <para>
 /// 不变量：归属用户必填；类型只允许 preference/fact/task/other 且创建后不可改；
 /// 正文 ≤ 2000 字符、关键词 ≤ 200 字符、重要度 0–10。向量由服务端写入（JSON 浮点数组），
-/// 嵌入为空时召回退化为关键词匹配；过期只影响召回与列表，不物理删除业务行。
+/// 嵌入为空时召回退化为关键词匹配；过期后立即退出召回，并由 <c>aiAgentMemoryClean</c> 任务分批物理删除。
 /// </para>
 /// </summary>
 public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot

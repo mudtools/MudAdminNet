@@ -94,7 +94,7 @@ home/
 | `VITE_BIZ_ENABLE_ENCRYPT`   | `true`     | `false`      | 接口解密开关，需与后端 `ApiDecrypt:Enabled` 一致 |
 | `VITE_BIZ_RSA_PUBLIC_KEY`   | 开发公钥   | 空           | 请求加密公钥，生产由部署注入                     |
 | `VITE_BIZ_SSE_ENABLE`       | `true`     | `true`       | SSE 推送开关                                     |
-| `VITE_BIZ_ADMIN_ENTRY_URL`  | `/admin/`  | `/admin/`    | 管理端入口地址                                   |
+| `VITE_BIZ_ADMIN_ENTRY_URL`  | `http://localhost:5666/` | `/admin/` | 管理端入口地址；同时作为文档分享落地页基址 |
 | `VITE_BIZ_APP_ENTRY_URL`    | `/m/`      | `/m/`        | 移动端入口地址                                   |
 | `VITE_BIZ_STORE_SECURE_KEY` | -          | 必须注入     | 本地存储加密密钥（≥32 字节）                     |
 
