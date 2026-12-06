@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { AiAgent } from '@/api/ai/agent/model';
+import type { ID } from '@/api/common';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, onMounted, ref, useTemplateRef } from 'vue';
 import { useRoute } from 'vue-router';
 
 import {
+  aiAgentInfo,
   aiAgentList,
   aiAgentPublish,
   aiAgentPublishCheck,
@@ -175,6 +177,14 @@ async function handlePublish(row: AiAgent) {
   });
 }
 
+/** 保存草稿后的发布引导：复用列表的发布体检与二次确认 */
+async function handlePublishById(agentId: ID) {
+  const row = await aiAgentInfo(agentId);
+  if (row) {
+    await handlePublish(row);
+  }
+}
+
 /** 启停：后端只允许通过 UpdateDetails 改状态，直接使用行内已加载版本参与 CAS，避免多余往返 */
 async function handleToggleStatus(row: AiAgent) {
   await aiAgentUpdate({
@@ -297,7 +307,7 @@ async function handleToggleStatus(row: AiAgent) {
         </div>
       </div>
     </Spin>
-    <AgentDraftModalComponent @reload="reload" />
+    <AgentDraftModalComponent @publish="handlePublishById" @reload="reload" />
     <AgentVersionModalComponent @reload="reload" />
   </Page>
 </template>

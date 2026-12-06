@@ -7,6 +7,7 @@ import AgentDraftModal from '../agent-draft-modal.vue';
 const api = vi.hoisted(() => ({
   aiAgentConfigSchema: vi.fn(),
   aiAgentInfo: vi.fn(),
+  aiAgentList: vi.fn(),
   aiAgentSaveDraft: vi.fn(),
   aiAgentUpdateDraft: vi.fn(),
   aiAgentVersionInfo: vi.fn(),
@@ -26,6 +27,8 @@ const state = vi.hoisted(() => ({
     setData: vi.fn(),
   },
   modalOptions: null as any,
+  confirm: vi.fn(),
+  validate: vi.fn(),
   warning: vi.fn(),
 }));
 
@@ -82,7 +85,7 @@ vi.mock('antdv-next', () => {
       name: 'AntForm',
       props: ['labelCol', 'model'],
       setup(_: unknown, { expose, slots }: any) {
-        expose({ validate: vi.fn().mockResolvedValue(true) });
+        expose({ validate: state.validate });
         return () => slots.default?.();
       },
     },
@@ -125,11 +128,14 @@ const configJson = JSON.stringify({
 beforeEach(() => {
   vi.clearAllMocks();
   state.modalOptions = null;
+  state.validate.mockReset();
+  state.validate.mockResolvedValue(true);
   state.modalApi.getData.mockReturnValue({ agentId: 'agent-1' });
   api.aiModelList.mockResolvedValue({ rows: [] });
   api.aiPromptList.mockResolvedValue({ rows: [] });
   api.aiKnowledgeList.mockResolvedValue({ rows: [] });
   api.aiMcpServerList.mockResolvedValue({ rows: [] });
+  api.aiAgentList.mockResolvedValue({ rows: [], total: 0 });
   api.getAiToolList.mockResolvedValue({ items: [] });
   api.aiAgentConfigSchema.mockResolvedValue({ properties: {} });
   api.aiAgentInfo.mockResolvedValue({
@@ -155,6 +161,10 @@ beforeEach(() => {
   Object.defineProperty(window, 'message', {
     configurable: true,
     value: { warning: state.warning },
+  });
+  Object.defineProperty(window, 'modal', {
+    configurable: true,
+    value: { confirm: state.confirm, error: vi.fn() },
   });
 });
 
@@ -210,13 +220,40 @@ describe('智能体草稿编辑', () => {
 
     expect(api.aiKnowledgeList).toHaveBeenCalledWith({
       pageNum: 1,
-      pageSize: 50,
+      pageSize: 500,
       status: '0',
     });
     expect((wrapper.vm as any).knowledgeOptions).toEqual([
       { label: '产品知识', value: '701' },
       { label: '知识库 #700（不可用）', value: '700' },
     ]);
+  });
+
+  it('以已发布快照为起点时不预填提示词版本，避免无意钉住旧版本', async () => {
+    api.aiAgentInfo.mockResolvedValue({
+      agentKey: 'knowledge-assistant',
+      draftVersionId: null,
+      name: '知识助手',
+      publishedVersionId: 'ver-published',
+      status: '0',
+      version: 7,
+    });
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson: JSON.stringify({
+        ...JSON.parse(configJson),
+        prompt: { promptKey: 'system.assistant', version: 9 },
+      }),
+      id: 'ver-published',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001'],
+      version: 3,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+
+    expect(api.aiAgentVersionInfo).toHaveBeenCalledWith('ver-published');
+    expect((wrapper.vm as any).formData.promptKey).toBe('system.assistant');
+    expect((wrapper.vm as any).formData.promptVersion).toBeNull();
   });
 
   it('读取启用 MCP 服务并按字符串 ID 去重不可用引用', async () => {
@@ -399,5 +436,115 @@ describe('智能体草稿编辑', () => {
     );
 
     expect(vm.formData).toEqual(expected);
+  });
+
+  it('对话模型只列出 Chat 类型，已保存但不可用的模型保留占位', async () => {
+    api.aiModelList.mockResolvedValue({
+      rows: [
+        { displayName: '主模型', modelKey: 'chat-main' },
+        { displayName: '向量模型', modelKey: 'embed', modelType: 'Embedding' },
+        { displayName: '重排模型', modelKey: 'rerank', modelType: 'Rerank' },
+      ],
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    expect(vm.modelOptions).toEqual([
+      { label: '主模型（chat-main）', value: 'chat-main' },
+    ]);
+
+    vm.formData.modelKey = 'retired-model';
+    expect(vm.modelOptions[vm.modelOptions.length - 1]).toEqual({
+      label: '模型 retired-model（不可用）',
+      value: 'retired-model',
+    });
+  });
+
+  it('提示词缺失时保留不可用占位而不是只显示裸 key', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    expect(vm.promptOptions).toEqual([
+      { label: '提示词 system.assistant（不可用）', value: 'system.assistant' },
+    ]);
+  });
+
+  it('校验失败时切到出错字段所在页并阻止提交', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    state.validate.mockRejectedValueOnce({
+      errorFields: [{ name: ['modelKey'] }, { name: ['promptKey'] }],
+    });
+
+    await (wrapper.vm as any).handleConfirm();
+
+    expect((wrapper.vm as any).activeTab).toBe('runtime');
+    expect((wrapper.vm as any).validationError).toContain('2');
+    expect(api.aiAgentUpdateDraft).not.toHaveBeenCalled();
+  });
+
+  it('新增保存后引导发布，确认后抛出发布事件', async () => {
+    state.modalApi.getData.mockReturnValue({});
+    api.aiAgentSaveDraft.mockResolvedValue({
+      agentId: 'agent-2',
+      agentVersionId: 'draft-2',
+      versionNo: 1,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    Object.assign((wrapper.vm as any).formData, {
+      agentKey: 'support-agent',
+      name: '客服助手',
+      modelKey: 'chat-main',
+      promptKey: 'system.assistant',
+    });
+
+    await (wrapper.vm as any).handleConfirm();
+
+    expect(state.confirm).toHaveBeenCalledTimes(1);
+    const [options] = state.confirm.mock.calls[0] as [{ onOk: () => void }];
+    options.onOk();
+    expect(wrapper.emitted('publish')?.[0]).toEqual(['agent-2']);
+  });
+
+  it('详情加载失败时复位表单并关窗，避免把上一实体配置写回', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    expect((wrapper.vm as any).formData.agentKey).toBe('knowledge-assistant');
+
+    api.aiAgentInfo.mockRejectedValueOnce(new Error('boom'));
+    state.modalApi.getData.mockReturnValue({ agentId: 'agent-2' });
+    await state.modalOptions.onOpenChange(true);
+
+    expect((wrapper.vm as any).formData.agentKey).toBe('');
+    expect((wrapper.vm as any).isUpdate).toBe(false);
+    expect(state.modalApi.close).toHaveBeenCalled();
+  });
+
+  it('知识库未取满全集时不把已选引用误标为不可用', async () => {
+    api.aiKnowledgeList.mockResolvedValue({
+      rows: [{ id: '701', name: '产品知识' }],
+      total: 800,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+
+    expect((wrapper.vm as any).knowledgeOptions).toEqual([
+      { label: '产品知识', value: '701' },
+      { label: '知识库 #700', value: '700' },
+    ]);
+  });
+
+  it('关闭知识召回时联动清除严格无命中', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+    vm.formData.strictNoHit = true;
+
+    vm.handleRecallChange(false);
+
+    expect(vm.formData.strictNoHit).toBe(false);
   });
 });
