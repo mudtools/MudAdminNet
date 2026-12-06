@@ -1,33 +1,50 @@
 <script setup lang="ts">
 import type {
+  AiChatAttachment,
   AiChatCitation,
   AiRuntimeInfo,
   AiSessionSummaryItem,
 } from '@mud/contracts/ai';
 import type { AiChatBubble } from '@mud/core/ai';
+import type { MarkdownTable } from '@mud/markdown';
 
 import {
   computed,
+  defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
   watch,
 } from 'vue';
+import { useRouter } from 'vue-router';
 
-import { Dialog, Icon, showToast } from '@/adapters/mobile-ui';
+import {
+  Dialog,
+  Icon,
+  showImagePreview,
+  showToast,
+} from '@/adapters/mobile-ui';
 import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudErrorState from '@/components/MudErrorState.vue';
 import MudPage from '@/components/MudPage.vue';
 import MudSheet from '@/components/MudSheet.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
 import { errorMessage } from '@/utils/errors';
-import { useAppEventBus, useNetwork, useRuntime } from '@/utils/inject';
+import {
+  useAppEventBus,
+  useNetwork,
+  useRuntime,
+  useSession,
+} from '@/utils/inject';
 import {
   createAiApi,
+  deriveDocumentTitle,
+  selectVisibleSessions,
   useAiAttachments,
   useAiChat,
   useAiSessions,
+  useSentAttachmentUrls,
 } from '@mud/core/ai';
 import { formatDate } from '@mud/foundation';
 
@@ -35,20 +52,26 @@ import { formatDate } from '@mud/foundation';
  * APP「AI 对话」页（docs/需求说明-05-AI.md）。
  *
  * 与 PC 端共用 `@mud/core/ai` 的状态机（会话隔离、SSE 流式、限流/未启用降级、上下文重置），
- * 只换视图层：APP 不复用 `@mud/ai`（antdv），也不做 Markdown 渲染——纯文本气泡足够移动场景，
- * 且省掉 prismjs/x-markdown 体积。
+ * 只换视图层：APP 不复用 `@mud/ai`（antdv），Markdown 渲染走无 UI 依赖的 `@mud/markdown`。
  *
- * 以下三点修复：
- * - 复制只能双击 → 每条气泡下方给出显式「复制」按钮（双击在触屏上基本不可用）；
- * - 高度布局失效 → 页面根节点定高（视口减去底部 Tabbar），消息区 `flex:1 + min-height:0`
- *   内部滚动，输入区固定在底部，不再被长回答顶出屏幕；
- * - 无离线处理 → 离线时禁用发送/上传并给出提示，恢复网络后自动重试失败的配置加载。
+ * 本期对齐 PC 的会话内能力：附件气泡回显、文档提案确认、保存为文档、思考过程、
+ * 模型切换与降级提示、上下文用量、引用回跳知识库、历史作用域过滤。
  */
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
+/** Markdown 渲染器（含 markdown-it）独立成异步 chunk，不占首屏体积 */
+const MarkdownContent = defineAsyncComponent(
+  async () => (await import('@mud/markdown/vue')).MarkdownContent,
+);
+
+const SAVE_DOCUMENT_PERMISSION = 'document:document:upload';
+const READ_KNOWLEDGE_PERMISSION = 'ai:knowledge:read';
+
 const runtime = useRuntime();
+const session = useSession();
 const network = useNetwork();
 const events = useAppEventBus();
+const router = useRouter();
 const api = createAiApi(runtime.http);
 
 const chat = useAiChat({
@@ -61,6 +84,7 @@ const chat = useAiChat({
 
 const sessions = useAiSessions(api);
 const attachments = useAiAttachments(api.upload);
+const sentAttachmentUrls = useSentAttachmentUrls();
 // 顶层解构给模板用：Vue 只自动解包顶层 ref，嵌套在普通对象里的 ref 需要 .value
 const sessionList = sessions.sessions;
 const sessionsHasMore = sessions.hasMore;
@@ -110,6 +134,88 @@ const canSend = computed(
     !chat.streaming.value &&
     !attachments.uploading.value &&
     (draft.value.trim().length > 0 || attachments.ready.value.length > 0),
+);
+
+/** 模型切换：仅在配置了多个模型时提供入口 */
+const modelOptions = computed(() => config.value?.models ?? []);
+const canSwitchModel = computed(() => modelOptions.value.length > 1);
+const currentModel = computed(() =>
+  modelOptions.value.find((item) => item.modelKey === chat.modelKey.value),
+);
+const activeModelLabel = computed(
+  () =>
+    modelOptions.value.find(
+      (item) => item.modelKey === chat.activeModelKey.value,
+    )?.displayName ||
+    chat.activeModelKey.value ||
+    '备用模型',
+);
+/** 降级提示：按原模型标识记住用户已关闭，同一模型不重复弹出 */
+const degradedDismissed = ref('');
+const degradedVisible = computed(
+  () =>
+    chat.degradedFrom.value !== '' &&
+    chat.degradedFrom.value !== degradedDismissed.value,
+);
+
+/** 上下文用量：低于阈值不提示，≥80% 警示、≥95% 建议开新会话 */
+const usage = computed(() => chat.contextUsage.value);
+const usagePercent = computed(() =>
+  Math.round((usage.value?.percent ?? 0) * 100),
+);
+const usageRemaining = computed(() =>
+  Math.max(
+    0,
+    (usage.value?.budgetTokens ?? 0) - (usage.value?.usedTokens ?? 0),
+  ),
+);
+const usageTone = computed(() =>
+  usagePercent.value >= 95
+    ? 'is-danger'
+    : usagePercent.value >= 80
+      ? 'is-warning'
+      : '',
+);
+
+/** 思考过程展开态：用户手动切换后本轮不再跟随流式状态自动变化 */
+const reasoningToggled = ref<Record<string, boolean>>({});
+
+/** 保存为文档 */
+const saveOpen = ref(false);
+const saveBusy = ref(false);
+const saveTitle = ref('');
+const saveFormat = ref<'docx' | 'xlsx'>('docx');
+const saveMarkdown = ref('');
+const saveTables = ref<MarkdownTable[]>([]);
+const canSaveDocument = computed(() =>
+  session.hasPermission(SAVE_DOCUMENT_PERMISSION),
+);
+const canReadKnowledge = computed(() =>
+  session.hasPermission(READ_KNOWLEDGE_PERMISSION),
+);
+
+/**
+ * 表格抽取与 Markdown 渲染共用同一个异步 chunk：
+ * 静态引入会把 markdown-it 打进对话页首包，这里改为打开保存弹层时才加载。
+ */
+async function loadTableExtractor() {
+  const module = await import('@mud/markdown');
+  return module.extractMarkdownTables;
+}
+
+/** 历史会话按当前作用域过滤（知识库作用域只看本库；普通对话看全部） */
+const currentScope = computed(() =>
+  chat.knowledgeBaseId.value
+    ? { id: chat.knowledgeBaseId.value, kind: 'knowledge' }
+    : null,
+);
+const visibleSessions = computed(() =>
+  selectVisibleSessions(sessionList.value, currentScope.value),
+);
+const historyEmptyDescription = computed(() =>
+  sessionList.value.length > 0
+    ? '当前作用域下没有历史会话，可切换智能体或开启新会话。'
+    : '在对话页发送第一条消息后，会话会出现在这里。',
 );
 
 function isNearBottom() {
@@ -220,7 +326,32 @@ async function selectAgent(agentId: number | string) {
     return;
   }
   sessionLoadSeq += 1;
+  reasoningToggled.value = {};
   await chat.switchAgent(agentId);
+  await scrollToBottom(true);
+}
+
+/** 切换模型：开始新会话，旧会话仍保留在历史里可回看 */
+async function selectModel(modelKey: string) {
+  if (modelKey === chat.modelKey.value) {
+    modelOpen.value = false;
+    return;
+  }
+  if (!ensureOnline()) {
+    return;
+  }
+  try {
+    await Dialog.confirm({
+      message: '切换模型将开始新会话，历史会话仍会保留。',
+      title: '切换模型',
+    });
+  } catch {
+    return;
+  }
+  modelOpen.value = false;
+  reasoningToggled.value = {};
+  await chat.switchModel(modelKey);
+  await sessions.refresh();
   await scrollToBottom(true);
 }
 
@@ -284,6 +415,8 @@ async function handleSend() {
     await scrollToBottom(true);
     return;
   }
+  // 先缓存缩略图地址再清空输入区，保证气泡里的图片不会降级成文件标签
+  sentAttachmentUrls.remember(attachmentItems.value);
   attachments.clear();
   void sessions.refresh();
   await scrollToBottom(true);
@@ -342,6 +475,7 @@ async function handleNewSession() {
   // 只丢弃当前会话引用，保留服务端历史（删除会话走历史列表里的删除入口）
   chat.newSession();
   draft.value = '';
+  reasoningToggled.value = {};
   attachments.clear();
   await sessions.refresh();
   await scrollToBottom(true);
@@ -354,7 +488,7 @@ async function openHistory() {
   }
 }
 
-async function handleSelectSession(session: AiSessionSummaryItem) {
+async function handleSelectSession(sessionItem: AiSessionSummaryItem) {
   if (chat.streaming.value) {
     showToast('请先停止当前生成');
     return;
@@ -364,19 +498,21 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
   }
   const seq = ++sessionLoadSeq;
   try {
-    const bubbles = await sessions.loadTurns(session.sessionId);
+    const bubbles = await sessions.loadTurns(sessionItem.sessionId);
     if (seq !== sessionLoadSeq) {
       return;
     }
     chat.openSession(
-      session.sessionId,
-      session.modelKey,
+      sessionItem.sessionId,
+      sessionItem.modelKey,
       bubbles,
-      session.agentId,
-      session.scopeKind,
-      session.scopeId,
+      sessionItem.agentId,
+      sessionItem.scopeKind,
+      sessionItem.scopeId,
     );
     historyOpen.value = false;
+    reasoningToggled.value = {};
+    void chat.loadContextUsage();
     await scrollToBottom(true);
   } catch (caught) {
     if (seq !== sessionLoadSeq) {
@@ -389,34 +525,34 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
   }
 }
 
-async function handleRemoveSession(session: AiSessionSummaryItem) {
+async function handleRemoveSession(sessionItem: AiSessionSummaryItem) {
   if (!ensureOnline()) {
     return;
   }
   try {
     await Dialog.confirm({
-      message: `确认删除「${session.title || '新会话'}」？删除后不可恢复。`,
+      message: `确认删除「${sessionItem.title || '新会话'}」？删除后不可恢复。`,
       title: '删除会话',
     });
   } catch {
     // 用户取消
     return;
   }
-  const removed = await sessions.remove(session.sessionId);
+  const removed = await sessions.remove(sessionItem.sessionId);
   if (!removed) {
     showToast(sessions.error.value || '删除会话失败');
     return;
   }
-  if (chat.sessionId.value === session.sessionId) {
+  if (chat.sessionId.value === sessionItem.sessionId) {
     await handleNewSession();
   }
 }
 
 /** 打开历史会离开当前对话（本地消息整体替换），已有内容时二次确认避免误点 */
-async function confirmSelectSession(session: AiSessionSummaryItem) {
+async function confirmSelectSession(sessionItem: AiSessionSummaryItem) {
   if (
     chat.messages.value.length > 0 &&
-    chat.sessionId.value !== session.sessionId
+    chat.sessionId.value !== sessionItem.sessionId
   ) {
     try {
       await Dialog.confirm({
@@ -428,15 +564,163 @@ async function confirmSelectSession(session: AiSessionSummaryItem) {
       return;
     }
   }
-  await handleSelectSession(session);
+  await handleSelectSession(sessionItem);
+}
+
+function isLastMessage(bubble: AiChatBubble) {
+  return chat.messages.value.at(-1)?.id === bubble.id;
 }
 
 function isLastAssistant(bubble: AiChatBubble) {
   return (
     bubble.role === 'assistant' &&
-    chat.messages.value.at(-1)?.id === bubble.id &&
+    isLastMessage(bubble) &&
     !chat.streaming.value
   );
+}
+
+/** 思考过程：流式中自动展开最后一条，用户手动切换后保持用户选择 */
+function isReasoningOpen(bubble: AiChatBubble) {
+  const toggled = reasoningToggled.value[bubble.id];
+  if (toggled !== undefined) {
+    return toggled;
+  }
+  return chat.streaming.value && isLastMessage(bubble);
+}
+
+function toggleReasoning(bubble: AiChatBubble) {
+  reasoningToggled.value = {
+    ...reasoningToggled.value,
+    [bubble.id]: !isReasoningOpen(bubble),
+  };
+}
+
+/** 历史会话的作用域标签：普通对话不展示 */
+function sessionScopeLabel(sessionItem: AiSessionSummaryItem) {
+  if (sessionItem.scopeKind === 'knowledge') {
+    return '知识库';
+  }
+  if (
+    sessionItem.agentId !== null &&
+    sessionItem.agentId !== undefined &&
+    String(sessionItem.agentId) !== ''
+  ) {
+    return '智能体';
+  }
+  return '';
+}
+
+function attachmentUrl(ossId: string) {
+  return sentAttachmentUrls.urlOf(ossId);
+}
+
+function previewAttachment(file: AiChatAttachment) {
+  const url = attachmentUrl(file.ossId);
+  if (!url) {
+    return;
+  }
+  showImagePreview({ images: [url], startPosition: 0 });
+}
+
+function dismissDegraded() {
+  degradedDismissed.value = chat.degradedFrom.value;
+}
+
+function openUsage() {
+  usageOpen.value = true;
+  void chat.loadContextUsage();
+}
+
+/** 文档生成成功后的「查看文档」动作（提案确认与保存共用） */
+async function askOpenDocument(documentId: number, title: string) {
+  try {
+    await Dialog.confirm({
+      cancelButtonText: '留在对话',
+      confirmButtonText: '查看文档',
+      message: '是否立即查看生成的文档？',
+      title,
+    });
+  } catch {
+    return;
+  }
+  void router.push(`/documents/${documentId}`);
+}
+
+/** 文档提案：模型只提议，用户确认后由服务端生成草稿 */
+async function handleConfirmPending() {
+  try {
+    const documentId = await chat.confirmPendingAction();
+    if (documentId === null) {
+      return;
+    }
+    await askOpenDocument(documentId, '文档已生成');
+  } catch (caught) {
+    showToast({
+      message: errorMessage(caught, network.online),
+      type: 'fail',
+    });
+  }
+}
+
+async function handleCancelPending() {
+  try {
+    await chat.cancelPendingAction();
+    showToast({ message: '已取消生成' });
+  } catch (caught) {
+    showToast({
+      message: errorMessage(caught, network.online),
+      type: 'fail',
+    });
+  }
+}
+
+async function openSaveDocument(bubble: AiChatBubble) {
+  if (!bubble.content.trim()) {
+    return;
+  }
+  saveMarkdown.value = bubble.content;
+  saveTitle.value = deriveDocumentTitle(bubble.content);
+  saveFormat.value = 'docx';
+  saveTables.value = [];
+  saveOpen.value = true;
+  try {
+    const extract = await loadTableExtractor();
+    saveTables.value = extract(bubble.content);
+  } catch {
+    // 表格抽取失败只影响 xlsx 选项，docx 仍可保存
+    saveTables.value = [];
+  }
+}
+
+async function submitSaveDocument() {
+  const title = saveTitle.value.trim();
+  if (!title || saveBusy.value) {
+    return;
+  }
+  if (!ensureOnline()) {
+    return;
+  }
+  saveBusy.value = true;
+  try {
+    const isExcel = saveFormat.value === 'xlsx';
+    const documentId = await api.generateDocument({
+      categoryId: 0,
+      format: saveFormat.value,
+      markdown: isExcel ? undefined : saveMarkdown.value,
+      tables: isExcel ? saveTables.value : undefined,
+      tagIds: [],
+      title,
+    });
+    saveOpen.value = false;
+    await askOpenDocument(documentId, '已保存为文档');
+  } catch (caught) {
+    showToast({
+      message: errorMessage(caught, network.online),
+      type: 'fail',
+    });
+  } finally {
+    saveBusy.value = false;
+  }
 }
 
 function attachmentLabel(item: (typeof attachmentItems.value)[number]) {
@@ -447,11 +731,12 @@ function attachmentLabel(item: (typeof attachmentItems.value)[number]) {
 }
 
 /**
- * 引用速读（§4.6.4）：底部弹层展示片段与来源。
- * 移动端降级为「复制片段」，不提供原文下载按钮。
+ * 引用速读（§4.6.4）：底部弹层展示片段与来源；有原文读取权限时可回跳知识库定位。
  */
 const citationOpen = ref(false);
 const activeCitation = ref<AiChatCitation | null>(null);
+const modelOpen = ref(false);
+const usageOpen = ref(false);
 
 function openCitation(citation: AiChatCitation) {
   activeCitation.value = citation;
@@ -472,6 +757,17 @@ async function copyCitationSnippet() {
       type: 'fail',
     });
   }
+}
+
+function openCitationSource(citation: AiChatCitation) {
+  citationOpen.value = false;
+  void router.push({
+    name: 'knowledge',
+    query: {
+      documentId: String(citation.documentId),
+      knowledgeId: String(citation.knowledgeId),
+    },
+  });
 }
 
 /** 回车发送、Shift+回车换行；输入法组字期间的回车交给输入法 */
@@ -544,10 +840,28 @@ onBeforeUnmount(() => {
         <span class="ai-toolbar__title">{{
           currentAgent?.name || 'AI 对话'
         }}</span>
-        <button class="ai-toolbar__btn" type="button" @click="handleNewSession">
-          <Icon name="plus" size="16" />
-          新会话
-        </button>
+        <div class="ai-toolbar__right">
+          <button
+            v-if="canSwitchModel"
+            class="ai-toolbar__btn"
+            type="button"
+            aria-label="切换模型"
+            @click="modelOpen = true"
+          >
+            <Icon name="exchange" size="16" />
+            <span class="ai-toolbar__model">{{
+              currentModel?.displayName || '模型'
+            }}</span>
+          </button>
+          <button
+            class="ai-toolbar__btn"
+            type="button"
+            @click="handleNewSession"
+          >
+            <Icon name="plus" size="16" />
+            新会话
+          </button>
+        </div>
       </div>
 
       <div v-if="agents.length > 1" class="ai-agents">
@@ -564,6 +878,29 @@ onBeforeUnmount(() => {
         >
           {{ agent.name }}
         </button>
+      </div>
+
+      <div v-if="usage || degradedVisible" class="ai-status">
+        <button
+          v-if="usage"
+          class="ai-usage"
+          :class="usageTone"
+          type="button"
+          @click="openUsage"
+        >
+          上下文 {{ usagePercent }}%
+        </button>
+        <p v-if="degradedVisible" class="ai-status__degraded">
+          模型调用失败，已降级到 {{ activeModelLabel }}
+          <button
+            class="ai-status__close"
+            type="button"
+            aria-label="关闭降级提示"
+            @click="dismissDegraded"
+          >
+            ×
+          </button>
+        </p>
       </div>
 
       <div
@@ -599,9 +936,64 @@ onBeforeUnmount(() => {
           class="ai-bubble"
           :class="`ai-bubble--${bubble.role}`"
         >
-          <div class="ai-bubble__body">
-            {{ bubble.content
-            }}<span v-if="!bubble.content && !bubble.stopped" class="ai-typing"
+          <div v-if="bubble.reasoning" class="ai-reasoning">
+            <button
+              class="ai-reasoning__toggle"
+              type="button"
+              :aria-expanded="isReasoningOpen(bubble)"
+              @click="toggleReasoning(bubble)"
+            >
+              <Icon
+                :name="isReasoningOpen(bubble) ? 'arrow-up' : 'arrow-down'"
+                size="12"
+              />
+              思考过程
+            </button>
+            <p v-if="isReasoningOpen(bubble)" class="ai-reasoning__text">
+              {{ bubble.reasoning }}
+            </p>
+          </div>
+          <div
+            class="ai-bubble__body"
+            :class="{ 'ai-bubble__body--user': bubble.role === 'user' }"
+          >
+            <div
+              v-if="bubble.role === 'user' && bubble.attachments?.length"
+              class="ai-bubble__attachments"
+            >
+              <template v-for="file in bubble.attachments" :key="file.ossId">
+                <button
+                  v-if="file.kind === 'image' && attachmentUrl(file.ossId)"
+                  class="ai-bubble__image"
+                  type="button"
+                  @click="previewAttachment(file)"
+                >
+                  <img
+                    :alt="file.name || '图片附件'"
+                    :src="attachmentUrl(file.ossId)"
+                  />
+                </button>
+                <span v-else class="ai-bubble__file">
+                  <Icon name="description" size="12" />
+                  {{ file.name || '附件' }}
+                </span>
+              </template>
+            </div>
+            <template v-if="bubble.role === 'user'">
+              {{ bubble.content }}
+            </template>
+            <MarkdownContent
+              v-else
+              :content="bubble.content"
+              :streaming="chat.streaming.value && isLastMessage(bubble)"
+            />
+            <span
+              v-if="
+                bubble.role === 'assistant' &&
+                !bubble.content &&
+                !bubble.stopped
+              "
+              class="ai-typing"
               >▍</span
             >
           </div>
@@ -617,6 +1009,18 @@ onBeforeUnmount(() => {
             >
               <Icon name="description" size="14" />
               复制
+            </button>
+            <button
+              v-if="
+                bubble.role === 'assistant' && canSaveDocument && bubble.content
+              "
+              class="ai-bubble__btn"
+              aria-label="保存为文档"
+              type="button"
+              @click="openSaveDocument(bubble)"
+            >
+              <Icon name="notes-o" size="14" />
+              存为文档
             </button>
             <button
               v-if="isLastAssistant(bubble)"
@@ -666,6 +1070,37 @@ onBeforeUnmount(() => {
         >
           {{ question }}
         </button>
+      </div>
+
+      <div v-if="chat.pendingAction.value" class="ai-pending">
+        <p class="ai-pending__title">
+          {{ chat.pendingAction.value.title }}
+        </p>
+        <p class="ai-pending__summary">
+          {{ chat.pendingAction.value.summary }}
+        </p>
+        <div class="ai-pending__actions">
+          <button
+            class="ai-pending__btn is-primary"
+            :disabled="chat.pendingActionBusy.value"
+            type="button"
+            @click="handleConfirmPending"
+          >
+            {{
+              chat.pendingAction.value.format === 'xlsx'
+                ? '确认生成 Excel'
+                : '确认生成 Word'
+            }}
+          </button>
+          <button
+            class="ai-pending__btn"
+            :disabled="chat.pendingActionBusy.value"
+            type="button"
+            @click="handleCancelPending"
+          >
+            取消
+          </button>
+        </div>
       </div>
 
       <div v-if="attachmentItems.length" class="ai-attachments">
@@ -765,13 +1200,13 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <MudEmptyState
-            v-else-if="!sessionList.length && !sessions.loading.value"
-            description="在对话页发送第一条消息后，会话会出现在这里。"
+            v-else-if="!visibleSessions.length && !sessions.loading.value"
+            :description="historyEmptyDescription"
             icon="chat-o"
             title="还没有历史会话"
           />
           <div
-            v-for="item in sessionList"
+            v-for="item in visibleSessions"
             :key="item.sessionId"
             class="ai-history__row"
           >
@@ -786,6 +1221,9 @@ onBeforeUnmount(() => {
               <span class="ai-history__meta">
                 {{ formatDate(item.lastMessageAt, 'MM-DD HH:mm') }} ·
                 {{ item.turnCount }} 轮
+                <span v-if="sessionScopeLabel(item)" class="ai-history__scope">
+                  {{ sessionScopeLabel(item) }}
+                </span>
               </span>
             </button>
             <button
@@ -812,6 +1250,49 @@ onBeforeUnmount(() => {
         </div>
       </MudSheet>
 
+      <MudSheet v-model="modelOpen" title="选择模型">
+        <div class="ai-options">
+          <button
+            v-for="model in modelOptions"
+            :key="model.modelKey"
+            class="ai-option"
+            :class="{
+              'is-active': model.modelKey === chat.modelKey.value,
+            }"
+            type="button"
+            @click="selectModel(model.modelKey)"
+          >
+            <span class="ai-option__name">{{ model.displayName }}</span>
+            <span v-if="model.supportsVision" class="ai-option__tag">
+              视觉
+            </span>
+          </button>
+        </div>
+      </MudSheet>
+
+      <MudSheet v-model="usageOpen" title="上下文用量">
+        <div v-if="usage" class="ai-usage-detail">
+          <p class="ai-usage-detail__row">
+            已用 {{ usage.usedTokens }} / 上限 {{ usage.budgetTokens }} tokens
+          </p>
+          <p class="ai-usage-detail__row">
+            剩余 {{ usageRemaining }} tokens（{{ usagePercent }}%）
+          </p>
+          <p v-if="usage.compacted" class="ai-usage-detail__hint">
+            历史已裁剪，摘要占用 {{ usage.summaryTokens }} tokens。
+          </p>
+          <p v-if="usagePercent >= 95" class="ai-usage-detail__hint is-danger">
+            上下文接近上限，建议开启新会话。
+          </p>
+        </div>
+        <MudEmptyState
+          v-else
+          description="发送第一条消息后可查看上下文用量。"
+          icon="chart-trending-o"
+          title="暂无用量数据"
+        />
+      </MudSheet>
+
       <MudSheet v-model="citationOpen" title="引用片段">
         <div v-if="activeCitation" class="ai-citation-detail">
           <p class="ai-citation-detail__meta">
@@ -821,13 +1302,72 @@ onBeforeUnmount(() => {
           <p class="ai-citation-detail__snippet">
             {{ activeCitation.snippet }}
           </p>
+          <div class="ai-citation-detail__actions">
+            <button
+              v-if="canReadKnowledge"
+              class="ai-citation-detail__copy"
+              type="button"
+              @click="openCitationSource(activeCitation)"
+            >
+              <Icon name="link-o" size="16" />
+              查看原文
+            </button>
+            <button
+              class="ai-citation-detail__copy"
+              type="button"
+              @click="copyCitationSnippet"
+            >
+              <Icon name="description" size="16" />
+              复制片段
+            </button>
+          </div>
+        </div>
+      </MudSheet>
+
+      <MudSheet v-model="saveOpen" title="保存为文档">
+        <div class="ai-save">
+          <label class="ai-save__field">
+            <span class="ai-save__label">标题</span>
+            <input
+              v-model="saveTitle"
+              class="ai-save__input"
+              maxlength="120"
+              placeholder="请输入文档标题"
+            />
+          </label>
+          <div class="ai-save__formats">
+            <button
+              class="ai-save__format"
+              :class="{ 'is-active': saveFormat === 'docx' }"
+              type="button"
+              @click="saveFormat = 'docx'"
+            >
+              Word（docx）
+            </button>
+            <button
+              class="ai-save__format"
+              :class="{ 'is-active': saveFormat === 'xlsx' }"
+              :disabled="saveTables.length === 0"
+              type="button"
+              @click="saveFormat = 'xlsx'"
+            >
+              Excel（xlsx）
+            </button>
+          </div>
+          <p class="ai-save__hint">
+            {{
+              saveTables.length === 0
+                ? '本条回答中没有表格，暂不支持导出 Excel。'
+                : `检测到 ${saveTables.length} 个表格，导出 Excel 时每个表格一个工作表。`
+            }}
+          </p>
           <button
-            class="ai-citation-detail__copy"
+            class="ai-save__submit"
+            :disabled="saveBusy || !saveTitle.trim()"
             type="button"
-            @click="copyCitationSnippet"
+            @click="submitSaveDocument"
           >
-            <Icon name="description" size="16" />
-            复制片段
+            {{ saveBusy ? '保存中…' : '保存为草稿' }}
           </button>
         </div>
       </MudSheet>
@@ -870,6 +1410,20 @@ onBeforeUnmount(() => {
   padding: var(--mud-space-2) var(--mud-mobile-page-gutter) 0;
 }
 
+.ai-toolbar__right {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--mud-space-1);
+  align-items: center;
+}
+
+.ai-toolbar__model {
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ai-toolbar__btn {
   display: inline-flex;
   gap: var(--mud-space-1);
@@ -890,6 +1444,60 @@ onBeforeUnmount(() => {
   font-weight: var(--mud-font-weight-medium);
   color: var(--mud-color-text);
   white-space: nowrap;
+}
+
+.ai-status {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--mud-space-2);
+  align-items: center;
+  padding: var(--mud-space-1) var(--mud-mobile-page-gutter) 0;
+}
+
+.ai-usage {
+  min-height: 32px;
+  padding: 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-secondary);
+  background: var(--mud-color-surface);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-full);
+}
+
+.ai-usage.is-warning {
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+  border-color: var(--mud-color-warning);
+}
+
+.ai-usage.is-danger {
+  color: var(--mud-color-danger-text);
+  background: var(--mud-color-danger-soft);
+  border-color: var(--mud-color-danger);
+}
+
+.ai-status__degraded {
+  display: flex;
+  gap: var(--mud-space-1);
+  align-items: center;
+  padding: var(--mud-space-1) var(--mud-space-2);
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+  border-radius: var(--mud-radius-md);
+}
+
+.ai-status__close {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  font-size: var(--mud-font-size-medium);
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+  border: 0;
 }
 
 .ai-agents {
@@ -959,14 +1567,84 @@ onBeforeUnmount(() => {
   line-height: var(--mud-line-height-relaxed);
   color: var(--mud-color-text);
   overflow-wrap: break-word;
-  white-space: pre-wrap;
   background: var(--mud-color-surface);
   border-radius: var(--mud-radius-lg);
 }
 
-.ai-bubble--user .ai-bubble__body {
+.ai-bubble__body--user {
   color: var(--mud-color-on-primary);
+  white-space: pre-wrap;
   background: var(--mud-color-primary);
+}
+
+.ai-reasoning {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-1);
+  max-width: 85%;
+  margin-bottom: var(--mud-space-1);
+}
+
+.ai-reasoning__toggle {
+  display: inline-flex;
+  gap: var(--mud-space-1);
+  align-items: center;
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0 var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+  background: transparent;
+  border: 0;
+}
+
+.ai-reasoning__text {
+  max-height: 40vh;
+  padding: var(--mud-space-2) var(--mud-space-3);
+  margin: 0;
+  overflow-y: auto;
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text-secondary);
+  white-space: pre-wrap;
+  background: var(--mud-color-surface-sunken);
+  border-left: 2px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-sm);
+}
+
+.ai-bubble__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mud-space-2);
+  margin-bottom: var(--mud-space-2);
+}
+
+.ai-bubble__image {
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--mud-color-surface-sunken);
+  border: 0;
+  border-radius: var(--mud-radius-md);
+}
+
+.ai-bubble__image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ai-bubble__file {
+  display: inline-flex;
+  gap: var(--mud-space-1);
+  align-items: center;
+  max-width: 100%;
+  padding: var(--mud-space-1) var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  color: inherit;
+  background: rgb(127 127 127 / 18%);
+  border-radius: var(--mud-radius-sm);
 }
 
 .ai-bubble__error {
@@ -984,6 +1662,7 @@ onBeforeUnmount(() => {
 
 .ai-bubble__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--mud-space-1);
   margin-top: var(--mud-space-1);
 }
@@ -1071,6 +1750,58 @@ onBeforeUnmount(() => {
   background: var(--mud-color-surface);
   border: 1px solid var(--mud-color-primary);
   border-radius: var(--mud-radius-md);
+}
+
+.ai-pending {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--mud-space-1);
+  padding: var(--mud-space-3);
+  margin: 0 var(--mud-mobile-page-gutter) var(--mud-space-2);
+  background: var(--mud-color-surface);
+  border: 1px solid var(--mud-color-primary);
+  border-radius: var(--mud-radius-md);
+}
+
+.ai-pending__title {
+  margin: 0;
+  font-size: var(--mud-font-size-medium);
+  font-weight: var(--mud-font-weight-medium);
+  color: var(--mud-color-text);
+}
+
+.ai-pending__summary {
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text-secondary);
+}
+
+.ai-pending__actions {
+  display: flex;
+  gap: var(--mud-space-2);
+  margin-top: var(--mud-space-1);
+}
+
+.ai-pending__btn {
+  flex: 1;
+  min-height: var(--mud-mobile-touch-target);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text-secondary);
+  background: var(--mud-color-surface-sunken);
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.ai-pending__btn.is-primary {
+  color: var(--mud-color-on-primary);
+  background: var(--mud-color-primary);
+}
+
+.ai-pending__btn:disabled {
+  color: var(--mud-color-text-disabled);
+  background: var(--mud-color-surface-sunken);
 }
 
 .ai-attachments {
@@ -1254,8 +1985,18 @@ onBeforeUnmount(() => {
 }
 
 .ai-history__meta {
+  display: flex;
+  gap: var(--mud-space-1);
+  align-items: center;
   font-size: var(--mud-font-size-xs);
   color: var(--mud-color-text-tertiary);
+}
+
+.ai-history__scope {
+  padding: 0 var(--mud-space-1);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border-radius: var(--mud-radius-sm);
 }
 
 .ai-history__del {
@@ -1291,6 +2032,74 @@ onBeforeUnmount(() => {
   border-radius: var(--mud-radius-full);
 }
 
+.ai-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-1);
+}
+
+.ai-option {
+  display: flex;
+  gap: var(--mud-space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-3);
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-text);
+  text-align: left;
+  background: var(--mud-color-surface);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-md);
+}
+
+.ai-option.is-active {
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border-color: var(--mud-color-primary);
+}
+
+.ai-option__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-option__tag {
+  flex: 0 0 auto;
+  padding: 0 var(--mud-space-1);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border-radius: var(--mud-radius-sm);
+}
+
+.ai-usage-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-2);
+}
+
+.ai-usage-detail__row {
+  margin: 0;
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text);
+}
+
+.ai-usage-detail__hint {
+  padding: var(--mud-space-2) var(--mud-space-3);
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-warning-text);
+  background: var(--mud-color-warning-soft);
+  border-radius: var(--mud-radius-md);
+}
+
+.ai-usage-detail__hint.is-danger {
+  color: var(--mud-color-danger-text);
+  background: var(--mud-color-danger-soft);
+}
+
 .ai-citation-detail {
   display: flex;
   flex-direction: column;
@@ -1313,11 +2122,16 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
 }
 
+.ai-citation-detail__actions {
+  display: flex;
+  gap: var(--mud-space-2);
+  justify-content: flex-end;
+}
+
 .ai-citation-detail__copy {
   display: inline-flex;
   gap: var(--mud-space-1);
   align-items: center;
-  align-self: flex-end;
   justify-content: center;
   min-height: var(--mud-mobile-touch-target);
   padding: 0 var(--mud-space-4);
@@ -1326,5 +2140,80 @@ onBeforeUnmount(() => {
   background: var(--mud-color-primary-soft);
   border: 0;
   border-radius: var(--mud-radius-full);
+}
+
+.ai-save {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-3);
+}
+
+.ai-save__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-1);
+}
+
+.ai-save__label {
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-secondary);
+}
+
+.ai-save__input {
+  min-height: var(--mud-mobile-touch-target);
+  padding: 0 var(--mud-space-3);
+  font-family: inherit;
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-text);
+  background: var(--mud-color-surface-sunken);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-md);
+}
+
+.ai-save__formats {
+  display: flex;
+  gap: var(--mud-space-2);
+}
+
+.ai-save__format {
+  flex: 1;
+  min-height: var(--mud-mobile-touch-target);
+  font-size: var(--mud-font-size-sm);
+  color: var(--mud-color-text-secondary);
+  background: var(--mud-color-surface-sunken);
+  border: 1px solid var(--mud-color-border);
+  border-radius: var(--mud-radius-full);
+}
+
+.ai-save__format.is-active {
+  color: var(--mud-color-primary);
+  background: var(--mud-color-primary-soft);
+  border-color: var(--mud-color-primary);
+}
+
+.ai-save__format:disabled {
+  color: var(--mud-color-text-disabled);
+  background: var(--mud-color-surface-sunken);
+  border-color: var(--mud-color-border);
+}
+
+.ai-save__hint {
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.ai-save__submit {
+  min-height: var(--mud-mobile-touch-target);
+  font-size: var(--mud-font-size-medium);
+  color: var(--mud-color-on-primary);
+  background: var(--mud-color-primary);
+  border: 0;
+  border-radius: var(--mud-radius-full);
+}
+
+.ai-save__submit:disabled {
+  color: var(--mud-color-text-disabled);
+  background: var(--mud-color-surface-sunken);
 }
 </style>

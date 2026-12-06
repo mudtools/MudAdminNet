@@ -5,7 +5,8 @@ import type {
   AiKnowledgeCatalogItem,
 } from '@mud/contracts/ai';
 
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 
 import { Icon, showToast } from '@/adapters/mobile-ui';
 import MudCard from '@/components/MudCard.vue';
@@ -38,6 +39,7 @@ const runtime = useRuntime();
 const session = useSession();
 const network = useNetwork();
 const events = useAppEventBus();
+const route = useRoute();
 const api = createAiKnowledgeApi(runtime.http);
 
 /**
@@ -63,6 +65,12 @@ const documents = ref<AiKnowledgeCatalogDocument[]>([]);
 const detailLoading = ref(false);
 const detailError = ref('');
 const downloadingId = ref<null | number | string>(null);
+/** 引用回跳定位到的文档：进入页面后自动高亮 */
+const highlightDocumentId = ref('');
+
+/** 引用回跳参数：/knowledge?knowledgeId=&documentId= */
+const targetKnowledgeId = computed(() => String(route.query.knowledgeId ?? ''));
+const targetDocumentId = computed(() => String(route.query.documentId ?? ''));
 
 /** 目录、详情与文档列表都只要求 `ai:knowledge:apply`：无权限时不发请求，直接给出说明 */
 const canBrowse = computed(() => session.hasPermission(BROWSE_PERMISSION));
@@ -168,7 +176,51 @@ function statusClass(status: string) {
   return 'is-warning';
 }
 
-onMounted(load);
+/**
+ * 引用回跳定位：按 query 打开对应知识库，并高亮命中的文档。
+ * 定位失败只提示不白屏（库可能已删除、文档可能重建索引或权限变更）。
+ */
+async function locateFromQuery() {
+  const knowledgeId = targetKnowledgeId.value;
+  if (!knowledgeId || !canBrowse.value) {
+    return;
+  }
+  const item = items.value.find((entry) => String(entry.id) === knowledgeId);
+  if (!item) {
+    showToast({
+      message: '未找到对应的知识库，可能已被删除或无访问权限',
+      type: 'fail',
+    });
+    return;
+  }
+  await open(item);
+  if (detailError.value) {
+    return;
+  }
+  const documentId = targetDocumentId.value;
+  if (!documentId) {
+    return;
+  }
+  const matched = documents.value.some(
+    (entry) => String(entry.id) === documentId,
+  );
+  if (!matched) {
+    showToast({
+      message: '未找到对应的知识文档，可能已重建索引或权限变更',
+      type: 'fail',
+    });
+    return;
+  }
+  highlightDocumentId.value = documentId;
+  await nextTick();
+}
+
+async function bootstrap() {
+  await load();
+  await locateFromQuery();
+}
+
+onMounted(bootstrap);
 
 const removeResume = events.on('app:resume', () => {
   if (loadError.value) void load();
@@ -260,6 +312,10 @@ onBeforeUnmount(() => {
             v-for="document in documents"
             :key="document.id"
             class="knowledge-doc"
+            :class="{
+              'knowledge-doc--highlight':
+                String(document.id) === highlightDocumentId,
+            }"
             :padded="false"
           >
             <div class="knowledge-doc__row">
@@ -346,6 +402,11 @@ onBeforeUnmount(() => {
   gap: var(--mud-space-3);
   align-items: center;
   padding: var(--mud-space-3) var(--mud-space-4);
+}
+
+.knowledge-doc--highlight {
+  outline: 2px solid var(--mud-color-primary);
+  outline-offset: -1px;
 }
 
 .knowledge-doc__main {

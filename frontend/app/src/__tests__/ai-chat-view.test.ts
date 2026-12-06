@@ -5,15 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   add: vi.fn(),
+  cancelPendingAction: vi.fn(),
   config: vi.fn(),
   confirm: vi.fn(),
+  confirmPendingAction: vi.fn(),
+  generateDocument: vi.fn(),
+  loadContextUsage: vi.fn(),
   loadTurns: vi.fn(),
   openSession: vi.fn(),
+  push: vi.fn(),
   refresh: vi.fn(),
+  remember: vi.fn(),
   remove: vi.fn(),
   send: vi.fn(),
   stop: vi.fn(),
   switchAgent: vi.fn(),
+  switchModel: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -29,16 +36,32 @@ const mocked = vi.hoisted(() => ({ toRequestAttachments: vi.fn() }));
 vi.mock('@mud/core/ai', async () => {
   const { ref } = await import('vue');
   const chatState = {
+    activeModelKey: ref('m1'),
     agentId: ref<null | number | string>(null),
+    cancelPendingAction: mocks.cancelPendingAction,
     clear: vi.fn(),
+    confirmPendingAction: mocks.confirmPendingAction,
+    contextUsage: ref<null | Record<string, unknown>>(null),
+    degradedFrom: ref(''),
     error: ref(''),
+    knowledgeBaseId: ref<null | number | string>(null),
+    loadContextUsage: mocks.loadContextUsage,
     messages: ref<
-      { content: string; id: string; role: 'assistant' | 'user' }[]
+      {
+        attachments?: { kind: string; name?: string; ossId: string }[];
+        citations?: unknown[];
+        content: string;
+        id: string;
+        reasoning?: string;
+        role: 'assistant' | 'user';
+      }[]
     >([]),
     modelKey: ref('m1'),
     newSession: vi.fn(),
     notice: ref(''),
     openSession: mocks.openSession,
+    pendingAction: ref<null | Record<string, unknown>>(null),
+    pendingActionBusy: ref(false),
     recommendedQuestions: ref<string[]>([]),
     regenerate: vi.fn(),
     send: mocks.send,
@@ -50,6 +73,7 @@ vi.mock('@mud/core/ai', async () => {
     stop: mocks.stop,
     streaming: ref(false),
     switchAgent: mocks.switchAgent,
+    switchModel: mocks.switchModel,
   };
   const sessionsState = {
     error: ref(''),
@@ -68,7 +92,14 @@ vi.mock('@mud/core/ai', async () => {
     add: mocks.add,
     clear: vi.fn(),
     items: ref<
-      { kind: 'image' | 'text'; name: string; status: string; uid: string }[]
+      {
+        kind: 'image' | 'text';
+        name: string;
+        ossId?: string;
+        status: string;
+        uid: string;
+        url?: string;
+      }[]
     >([]),
     ready: ref([]),
     remove: vi.fn(),
@@ -80,19 +111,35 @@ vi.mock('@mud/core/ai', async () => {
   sessionStore.current = sessionsState;
   attachmentStore.current = attachmentsState;
   return {
-    createAiApi: () => ({ config: mocks.config, grantConsent: vi.fn() }),
+    createAiApi: () => ({
+      config: mocks.config,
+      generateDocument: mocks.generateDocument,
+      grantConsent: vi.fn(),
+      upload: vi.fn(),
+    }),
+    deriveDocumentTitle: (content: string) =>
+      content.split('\n')[0]?.slice(0, 30) || 'AI 生成文档',
+    selectVisibleSessions: (items: unknown[]) => items,
     useAiAttachments: () => attachmentsState,
     useAiChat: () => chatState,
     useAiSessions: () => sessionsState,
+    useSentAttachmentUrls: () => ({
+      clear: vi.fn(),
+      remember: mocks.remember,
+      urlOf: (ossId: string) =>
+        ossId === 'img-1' ? 'https://a.com/1.png' : undefined,
+      urls: ref({}),
+    }),
   };
 });
 
 vi.mock('@/adapters/mobile-ui', async () => {
   const { defineComponent, h } = await import('vue');
-  const Slot = defineComponent({
-    props: ['modelValue'],
-    setup(_, { slots }) {
-      return () => h('div', slots.default?.());
+  // 弹层只在 show 为真时渲染内容，避免所有 Sheet 同时出现在 DOM 里
+  const Popup = defineComponent({
+    props: ['modelValue', 'show'],
+    setup(props, { slots }) {
+      return () => (props.show ? h('div', slots.default?.()) : null);
     },
   });
   const Button = defineComponent({
@@ -130,10 +177,11 @@ vi.mock('@/adapters/mobile-ui', async () => {
   return {
     Button,
     Dialog: { confirm: mocks.confirm },
-    Empty: Slot,
+    Empty: Popup,
     Field,
-    Icon: Slot,
-    Popup: Slot,
+    Icon: Popup,
+    Popup,
+    showImagePreview: vi.fn(),
     showToast: mocks.toast,
   };
 });
@@ -156,6 +204,11 @@ vi.mock('@/utils/inject', () => ({
     http: {},
     session: { accessToken: 'token' },
   }),
+  useSession: () => ({ hasPermission: () => true }),
+}));
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mocks.push }),
 }));
 
 function config(enabled: boolean, agents: unknown[] = [], extra = {}) {
@@ -190,10 +243,26 @@ function mountView() {
 }
 
 type ChatStub = {
+  activeModelKey: { value: string };
   agentId: { value: null | number | string };
+  contextUsage: { value: null | Record<string, unknown> };
+  degradedFrom: { value: string };
   error: { value: string };
-  messages: { value: { content: string; id: string; role: string }[] };
+  knowledgeBaseId: { value: null | number | string };
+  messages: {
+    value: {
+      attachments?: { kind: string; name?: string; ossId: string }[];
+      citations?: unknown[];
+      content: string;
+      id: string;
+      reasoning?: string;
+      role: string;
+    }[];
+  };
+  modelKey: { value: string };
   notice: { value: string };
+  pendingAction: { value: null | Record<string, unknown> };
+  pendingActionBusy: { value: boolean };
   recommendedQuestions: { value: string[] };
   sessionId: { value: string };
   streaming: { value: boolean };
@@ -203,6 +272,7 @@ type SessionsStub = {
   loading: { value: boolean };
   sessions: {
     value: {
+      agentId?: null | number | string;
       modelKey: string;
       scopeId?: null | number | string;
       scopeKind?: null | string;
@@ -217,8 +287,10 @@ type AttachmentsStub = {
     value: {
       kind: 'image' | 'text';
       name: string;
+      ossId?: string;
       status: string;
       uid: string;
+      url?: string;
     }[];
   };
   uploading: { value: boolean };
@@ -236,6 +308,12 @@ beforeEach(() => {
   chatState.recommendedQuestions.value = [];
   chatState.agentId.value = null;
   chatState.sessionId.value = '';
+  chatState.pendingAction.value = null;
+  chatState.pendingActionBusy.value = false;
+  chatState.contextUsage.value = null;
+  chatState.degradedFrom.value = '';
+  chatState.activeModelKey.value = 'm1';
+  chatState.knowledgeBaseId.value = null;
   sessionsState.sessions.value = [];
   sessionsState.hasMore.value = false;
   sessionsState.loading.value = false;
@@ -343,6 +421,7 @@ describe('APP AI 对话页', () => {
         undefined,
       ),
     );
+    expect(mocks.loadContextUsage).toHaveBeenCalled();
   });
 
   it('知识库作用域的历史会话应恢复作用域', async () => {
@@ -420,6 +499,281 @@ describe('APP AI 对话页', () => {
     root.querySelector<HTMLButtonElement>('.ai-composer__btn')?.click();
     await vi.waitFor(() =>
       expect(mocks.send).toHaveBeenCalledWith('看看这个文件', [attachment]),
+    );
+    // 发送成功后缓存附件 URL，供气泡缩略图使用
+    expect(mocks.remember).toHaveBeenCalled();
+  });
+
+  it('文档提案可取消', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).pendingAction.value = {
+      format: 'xlsx',
+      id: 'a2',
+      summary: '将表格整理为工作簿',
+      title: '生成表格',
+    };
+    mocks.cancelPendingAction.mockResolvedValue(undefined);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-pending')).not.toBeNull(),
+    );
+
+    root.querySelectorAll<HTMLButtonElement>('.ai-pending__btn')[1]?.click();
+    await vi.waitFor(() =>
+      expect(mocks.cancelPendingAction).toHaveBeenCalled(),
+    );
+    expect(mocks.toast).toHaveBeenCalledWith({ message: '已取消生成' });
+  });
+
+  it('引用可回跳知识库并携带定位参数', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).messages.value = [
+      {
+        citations: [
+          {
+            chunkId: 'c1',
+            chunkNo: 2,
+            documentId: '9',
+            fileName: '员工手册.pdf',
+            knowledgeId: '77',
+            knowledgeName: '制度库',
+            snippet: '年假天数如下…',
+          },
+        ],
+        content: '参考《员工手册》',
+        id: 'm-4',
+        role: 'assistant',
+      },
+    ];
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-citation')).not.toBeNull(),
+    );
+
+    root.querySelector<HTMLButtonElement>('.ai-citation')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-citation-detail')).not.toBeNull(),
+    );
+    root
+      .querySelectorAll<HTMLButtonElement>('.ai-citation-detail__copy')[0]
+      ?.click();
+
+    await vi.waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith({
+        name: 'knowledge',
+        query: { documentId: '9', knowledgeId: '77' },
+      }),
+    );
+  });
+
+  it('助手回答渲染 Markdown 表格与代码块', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).messages.value = [
+      {
+        content:
+          '## 结论\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```ts\nconst a = 1;\n```',
+        id: 'm-1',
+        role: 'assistant',
+      },
+    ];
+    const root = mountView();
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-bubble__body table')).not.toBeNull(),
+    );
+    expect(root.querySelector('.ai-bubble__body')?.textContent).toContain(
+      '结论',
+    );
+    expect(root.querySelector('.ai-bubble__body pre')).not.toBeNull();
+  });
+
+  it('用户气泡回显图片附件缩略图与文件卡片', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).messages.value = [
+      {
+        attachments: [
+          { kind: 'image', name: '截图.png', ossId: 'img-1' },
+          { kind: 'text', name: '报告.docx', ossId: 'doc-1' },
+        ],
+        content: '看看这些',
+        id: 'u-1',
+        role: 'user',
+      },
+    ];
+    const root = mountView();
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-bubble__image img')).not.toBeNull(),
+    );
+    expect(root.querySelector('.ai-bubble__file')?.textContent).toContain(
+      '报告.docx',
+    );
+  });
+
+  it('文档提案可确认并跳转生成的文档', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).pendingAction.value = {
+      format: 'docx',
+      id: 'a1',
+      summary: '将本轮回答整理为周报',
+      title: '生成周报',
+    };
+    mocks.confirmPendingAction.mockResolvedValue(9);
+    mocks.confirm.mockResolvedValue(true);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-pending')).not.toBeNull(),
+    );
+
+    root.querySelector<HTMLButtonElement>('.ai-pending__btn')?.click();
+    await vi.waitFor(() =>
+      expect(mocks.confirmPendingAction).toHaveBeenCalled(),
+    );
+    await vi.waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith('/documents/9'),
+    );
+  });
+
+  it('保存为文档走文档生成接口', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).messages.value = [
+      {
+        content: '# 经营分析\n\n| 指标 | 数值 |\n| --- | --- |\n| 收入 | 10 |',
+        id: 'm-2',
+        role: 'assistant',
+      },
+    ];
+    mocks.generateDocument.mockResolvedValue(12);
+    mocks.confirm.mockResolvedValue(true);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('[aria-label="保存为文档"]')).not.toBeNull(),
+    );
+
+    root.querySelector<HTMLButtonElement>('[aria-label="保存为文档"]')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-save__submit')).not.toBeNull(),
+    );
+    root.querySelector<HTMLButtonElement>('.ai-save__submit')?.click();
+
+    await vi.waitFor(() => expect(mocks.generateDocument).toHaveBeenCalled());
+    const payload = mocks.generateDocument.mock.calls[0]?.[0] as {
+      format: string;
+      markdown?: string;
+      title: string;
+    };
+    expect(payload.title).toContain('经营分析');
+    expect(payload.format).toBe('docx');
+    expect(payload.markdown).toContain('收入');
+  });
+
+  it('思考过程默认收起，展开后可读', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).messages.value = [
+      {
+        content: '最终回答',
+        id: 'm-3',
+        reasoning: '先分析再作答',
+        role: 'assistant',
+      },
+    ];
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-reasoning__toggle')).not.toBeNull(),
+    );
+    expect(root.querySelector('.ai-reasoning__text')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('.ai-reasoning__toggle')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-reasoning__text')?.textContent).toContain(
+        '先分析再作答',
+      ),
+    );
+  });
+
+  it('多模型时可切换模型并二次确认', async () => {
+    mocks.config.mockResolvedValue(
+      config(true, [], {
+        models: [
+          { displayName: '标准模型', isDefault: true, modelKey: 'm1' },
+          { displayName: '深度模型', isDefault: false, modelKey: 'm2' },
+        ],
+      }),
+    );
+    mocks.confirm.mockResolvedValue(true);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('[aria-label="切换模型"]')).not.toBeNull(),
+    );
+
+    root.querySelector<HTMLButtonElement>('[aria-label="切换模型"]')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.ai-option')).toHaveLength(2),
+    );
+    root.querySelectorAll<HTMLButtonElement>('.ai-option')[1]?.click();
+
+    await vi.waitFor(() =>
+      expect(mocks.switchModel).toHaveBeenCalledWith('m2'),
+    );
+    expect(mocks.refresh).toHaveBeenCalled();
+  });
+
+  it('展示上下文用量并可查看明细', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).contextUsage.value = {
+      budgetTokens: 1000,
+      compacted: false,
+      percent: 0.82,
+      retainedMessages: 4,
+      retainedTurns: 2,
+      summaryTokens: 0,
+      usedTokens: 820,
+    };
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-usage')?.textContent).toContain('82%'),
+    );
+
+    root.querySelector<HTMLButtonElement>('.ai-usage')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-usage-detail')).not.toBeNull(),
+    );
+    expect(root.textContent).toContain('剩余 180 tokens');
+  });
+
+  it('降级提示可关闭且不重复出现', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).degradedFrom.value = 'm1';
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-status__degraded')).not.toBeNull(),
+    );
+
+    root.querySelector<HTMLButtonElement>('.ai-status__close')?.click();
+    await nextTick();
+    expect(root.querySelector('.ai-status__degraded')).toBeNull();
+  });
+
+  it('历史会话展示作用域标签', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (sessionStore.current as SessionsStub).sessions.value = [
+      {
+        agentId: '5',
+        modelKey: 'm1',
+        sessionId: 's3',
+        title: '智能体对话',
+        turnCount: 1,
+      },
+    ];
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-toolbar')).not.toBeNull(),
+    );
+    root.querySelectorAll<HTMLButtonElement>('.ai-toolbar__btn')[0]?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-history__scope')?.textContent).toContain(
+        '智能体',
+      ),
     );
   });
 });
