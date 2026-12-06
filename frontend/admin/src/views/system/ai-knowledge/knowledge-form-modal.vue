@@ -14,7 +14,7 @@ import {
   aiKnowledgeUpdate,
 } from '@/api/ai/knowledge';
 import { FormInputNumber } from '@/components/global/form';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { formLabelCol } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Empty,
@@ -40,6 +40,9 @@ const emit = defineEmits<{
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
+
+/** 标签列略宽于全局 100px，给提示图标留位置，避免「Embedding 模型」等长标签被挤压 */
+const MODAL_LABEL_COL = formLabelCol(132);
 
 const loading = ref(false);
 const saving = ref(false);
@@ -210,7 +213,7 @@ async function handleSubmit() {
     <Spin :spinning="loading">
       <Form
         ref="formRef"
-        :label-col="FORM_LABEL_COL"
+        :label-col="MODAL_LABEL_COL"
         :model="formData"
         :rules="rules"
       >
@@ -237,7 +240,7 @@ async function handleSubmit() {
         <FormItem
           :label="$t('pages.system.aiKnowledge.embeddingModel')"
           name="embeddingModelKey"
-          :extra="$t('pages.system.aiKnowledge.embeddingExtra')"
+          :tooltip="$t('pages.system.aiKnowledge.embeddingExtra')"
         >
           <Select
             v-model:value="formData.embeddingModelKey"
@@ -265,7 +268,7 @@ async function handleSubmit() {
           <FormItem
             :label="$t('pages.system.aiKnowledge.chunkTargetLabel')"
             name="chunkTargetChars"
-            :extra="$t('pages.system.aiKnowledge.chunkTargetExtra')"
+            :tooltip="$t('pages.system.aiKnowledge.chunkTargetExtra')"
           >
             <FormInputNumber
               v-model:value="formData.chunkTargetChars"
@@ -279,7 +282,7 @@ async function handleSubmit() {
           <FormItem
             :label="$t('pages.system.aiKnowledge.chunkOverlapLabel')"
             name="chunkOverlapChars"
-            :extra="$t('pages.system.aiKnowledge.chunkOverlapExtra')"
+            :tooltip="$t('pages.system.aiKnowledge.chunkOverlapExtra')"
           >
             <FormInputNumber
               v-model:value="formData.chunkOverlapChars"

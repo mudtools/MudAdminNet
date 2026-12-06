@@ -15,8 +15,9 @@
       "operation": "Operation Log",
       "login": "Login Log"
     },
-    "oss": "File",
-    "ossConfig": "File Storage Settings",
+    "fileStorage": "File & Storage",
+    "oss": "Files",
+    "ossConfig": "Storage Settings",
     "client": "Client",
     "billRule": "Document Number Rules",
     "sensitiveTerm": "Sensitive Terms",

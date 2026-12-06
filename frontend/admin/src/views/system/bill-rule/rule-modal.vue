@@ -271,7 +271,7 @@ async function handleClosed() {
               </FormItem>
               <FormItem
                 class="min-w-0 md:col-span-2"
-                :extra="$t('pages.system.billRule.timeZoneExtra')"
+                :tooltip="$t('pages.system.billRule.timeZoneExtra')"
                 :label="$t('pages.system.billRule.timeZone')"
                 name="timeZone"
               >

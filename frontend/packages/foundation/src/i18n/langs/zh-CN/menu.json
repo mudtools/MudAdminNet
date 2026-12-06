@@ -15,8 +15,9 @@
       "operation": "操作日志",
       "login": "登录日志"
     },
-    "oss": "文件管理",
-    "ossConfig": "文件配置管理",
+    "fileStorage": "文件与存储",
+    "oss": "文件列表",
+    "ossConfig": "存储配置",
     "client": "客户端管理",
     "billRule": "单据规则",
     "sensitiveTerm": "敏感词规则",

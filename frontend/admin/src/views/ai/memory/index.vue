@@ -325,7 +325,7 @@ function handleDelete(row: AiMemoryItem) {
         </FormItem>
         <FormItem
           :label="$t('pages.ai.memory.keywordsLabel')"
-          :extra="$t('pages.ai.memory.keywordsExtra')"
+          :tooltip="$t('pages.ai.memory.keywordsExtra')"
         >
           <Input
             v-model:value="form.keywords"
@@ -336,7 +336,7 @@ function handleDelete(row: AiMemoryItem) {
         </FormItem>
         <FormItem
           :label="$t('pages.ai.memory.importanceLabel')"
-          :extra="$t('pages.ai.memory.importanceExtra')"
+          :tooltip="$t('pages.ai.memory.importanceExtra')"
         >
           <InputNumber
             v-model:value="form.importance"
@@ -347,7 +347,7 @@ function handleDelete(row: AiMemoryItem) {
         </FormItem>
         <FormItem
           :label="$t('pages.ai.memory.expireTimeLabel')"
-          :extra="$t('pages.ai.memory.expireTimeExtra')"
+          :tooltip="$t('pages.ai.memory.expireTimeExtra')"
         >
           <DatePicker
             v-model:value="form.expireTime"

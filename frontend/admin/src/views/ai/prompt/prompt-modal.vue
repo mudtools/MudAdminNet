@@ -156,7 +156,7 @@ async function handleClosed() {
         :label="$t('pages.ai.prompt.promptKey')"
         name="promptKey"
         :rules="formRules.promptKey"
-        :extra="$t('pages.ai.prompt.promptKeyExtra')"
+        :tooltip="$t('pages.ai.prompt.promptKeyExtra')"
       >
         <FormInput
           v-model:value="formData.promptKey"
