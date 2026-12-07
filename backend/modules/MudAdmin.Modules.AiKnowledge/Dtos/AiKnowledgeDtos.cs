@@ -162,7 +162,7 @@ public sealed record AiKnowledgeCatalogDetailVo(long Id, string Name, string? De
 /// <summary>业务端知识文档目录项；不返回 OSS、索引租约与错误明细等内部字段。</summary>
 public sealed record AiKnowledgeCatalogDocumentVo(long Id, long KnowledgeId, string FileName, string? ContentType,
     long FileSize, string Status, string VectorSyncStatus, int ChunkCount, DateTime? IndexedAt,
-    DateTime? CreateTime);
+    DateTime? CreateTime, bool CanDownloadOriginal);
 
 public sealed class AiKnowledgeBo
 {
@@ -206,6 +206,14 @@ public sealed class AiKnowledgeDocumentVo
     public string FileName { get; set; } = "";
     public string? ContentType { get; set; }
     public long FileSize { get; set; }
+
+    /// 来源文档 id；<c>null</c> 表示知识库直传（文档中心导入时为源文档 id）。
+    public long? SourceDocumentId { get; set; }
+
+    /// 原文下载能力位：直传文档恒 <c>true</c>；导入文档取决于源文档下载权限。
+    /// 仅用于前端显隐，服务端在原文读取时独立复核。
+    public bool CanDownloadOriginal { get; set; }
+
     public long OwnerId { get; set; }
     public string Status { get; set; } = AiKnowledgeDocumentStatus.Pending;
     public string VectorSyncStatus { get; set; } = AiKnowledgeVectorSyncStatus.Pending;

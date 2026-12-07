@@ -79,6 +79,10 @@ export interface AiKnowledgeDocument {
   fileName: string;
   contentType?: null | string;
   fileSize: number;
+  /** 来源文档 id；`null`/缺省表示知识库直传（文档中心导入时为源文档 id） */
+  sourceDocumentId?: AiChatId | null;
+  /** 原文下载能力位：直传恒 true，导入文档取决于源文档下载权限（仅用于按钮显隐，服务端独立复核） */
+  canDownloadOriginal?: boolean;
   ownerId: AiChatId;
   status: AiKnowledgeDocumentStatus;
   vectorSyncStatus: AiKnowledgeVectorSyncStatus;

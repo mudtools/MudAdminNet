@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
@@ -168,7 +169,8 @@ public sealed class GetAiKnowledgeEmbeddingModelsQueryHandler(IAiModelCatalog mo
 public sealed class GetAiKnowledgeDocumentsQueryHandler(
     IFreeSql fsql,
     IAiKnowledgeRepository repository,
-    IAiKnowledgeAccessGuard accessGuard)
+    IAiKnowledgeAccessGuard accessGuard,
+    IDocumentDownloadAccessReader documentDownloadAccess)
     : IQueryHandler<GetAiKnowledgeDocumentsQuery, PageResult<AiKnowledgeDocumentVo>>
 {
     /// <summary>治理端默认页大小：一屏一行。</summary>
@@ -209,7 +211,15 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
         var total = await select.CountAsync(cancellationToken);
         var rows = await select.OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id)
             .Page(pageNum, pageSize).ToListAsync(cancellationToken);
-        return PageResult.Build(rows.Select(AiKnowledgeMapping.ToDocumentVo).ToArray(), total);
+        var downloadable = await AiKnowledgeDownloadCapability.ResolveAsync(documentDownloadAccess,
+            rows.Select(row => row.SourceDocumentId), cancellationToken);
+        var items = rows.Select(row =>
+        {
+            var vo = AiKnowledgeMapping.ToDocumentVo(row);
+            vo.CanDownloadOriginal = AiKnowledgeDownloadCapability.CanDownload(row.SourceDocumentId, downloadable);
+            return vo;
+        }).ToArray();
+        return PageResult.Build(items, total);
     }
 }
 
@@ -456,7 +466,8 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
 public sealed class GetAiKnowledgeCatalogDocumentsQueryHandler(
     IFreeSql fsql,
     IAiKnowledgeRepository repository,
-    IAiKnowledgeAccessGuard accessGuard)
+    IAiKnowledgeAccessGuard accessGuard,
+    IDocumentDownloadAccessReader documentDownloadAccess)
     : IQueryHandler<GetAiKnowledgeCatalogDocumentsQuery, PageResult<AiKnowledgeCatalogDocumentVo>>
 {
     /// <summary>文档默认页大小</summary>
@@ -481,9 +492,12 @@ public sealed class GetAiKnowledgeCatalogDocumentsQueryHandler(
         var total = await select.CountAsync(cancellationToken);
         var rows = await select.OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id)
             .Page(pageNum, pageSize).ToListAsync(cancellationToken);
+        var downloadable = await AiKnowledgeDownloadCapability.ResolveAsync(documentDownloadAccess,
+            rows.Select(row => row.SourceDocumentId), cancellationToken);
         var items = rows.Select(document => new AiKnowledgeCatalogDocumentVo(document.Id, document.KnowledgeId,
             document.FileName, document.ContentType, document.FileSize, document.Status, document.VectorSyncStatus,
-            document.ChunkCount, document.IndexedAt, document.CreateTime)).ToArray();
+            document.ChunkCount, document.IndexedAt, document.CreateTime,
+            AiKnowledgeDownloadCapability.CanDownload(document.SourceDocumentId, downloadable))).ToArray();
         return PageResult.Build(items, total);
     }
 }
@@ -557,4 +571,23 @@ public sealed class GetAiKnowledgeGrantsQueryHandler(
             ]
         };
     }
+}
+
+/// <summary>
+/// 原文下载能力位的按页求值：直传文档恒可下载（内容归知识库），
+/// 导入文档取"可下载源文档"集合命中结果；整页一次批量查询，不逐行调用端口。
+/// </summary>
+internal static class AiKnowledgeDownloadCapability
+{
+    public static async Task<IReadOnlySet<long>> ResolveAsync(IDocumentDownloadAccessReader reader,
+        IEnumerable<long?> sourceDocumentIds, CancellationToken ct)
+    {
+        var ids = sourceDocumentIds.Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToArray();
+        return ids.Length == 0
+            ? new HashSet<long>()
+            : await reader.GetDownloadableIdsAsync(ids, ct);
+    }
+
+    public static bool CanDownload(long? sourceDocumentId, IReadOnlySet<long> downloadableSourceIds)
+        => sourceDocumentId is not { } id || downloadableSourceIds.Contains(id);
 }

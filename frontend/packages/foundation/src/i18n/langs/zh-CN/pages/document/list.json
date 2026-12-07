@@ -99,6 +99,7 @@
   "knowledgeSearchFailed": "知识库搜索失败",
   "knowledgeOptionsFailed": "知识库选项加载失败",
   "knowledgeImportSubmitted": "已提交 {count} 个文档的知识库导入",
+  "knowledgeImportDuplicated": "{count} 个文档已在目标知识库，已跳过",
   "knowledgeImportFailed": "知识库导入失败",
   "disabledKnowledge": "{name}（已禁用）",
   "moveTitle": "批量转移分类",

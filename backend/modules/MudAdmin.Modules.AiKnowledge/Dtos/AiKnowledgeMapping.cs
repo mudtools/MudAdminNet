@@ -13,6 +13,7 @@ internal static class AiKnowledgeMapping
         FileName = entity.FileName,
         ContentType = entity.ContentType,
         FileSize = entity.FileSize,
+        SourceDocumentId = entity.SourceDocumentId,
         OwnerId = entity.OwnerId,
         Status = entity.Status,
         VectorSyncStatus = entity.VectorSyncStatus,

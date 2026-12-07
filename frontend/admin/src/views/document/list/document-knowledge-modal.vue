@@ -4,7 +4,7 @@ import type { DocumentItem } from '@/api/document/model';
 import { ref } from 'vue';
 
 import { aiKnowledgeList } from '@/api/ai/knowledge';
-import { documentKnowledgeImport } from '@/api/document';
+import { documentBatchKnowledgeImport } from '@/api/document';
 import { useVbenModal } from '@/components';
 import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
@@ -110,28 +110,22 @@ async function handleConfirm() {
   }
   modalApi.lock(true);
   try {
-    const results = await Promise.allSettled(
-      documents.value.map((document) =>
-        documentKnowledgeImport(document.id, {
-          knowledgeIds: knowledgeIds.value,
-        }),
-      ),
-    );
-    const successCount = results.filter(
-      (item) => item.status === 'fulfilled',
-    ).length;
-    const failedCount = results.length - successCount;
-    if (failedCount === 0) {
+    // 一次批量请求：判重（文档, 库）与提交都在服务端完成，前端只按返回口径提示。
+    const result = await documentBatchKnowledgeImport({
+      documentIds: documents.value.map((document) => document.id),
+      knowledgeIds: knowledgeIds.value,
+    });
+    const submitted = result.submittedDocumentIds.length;
+    const duplicated = result.duplicatedDocumentIds.length;
+    if (submitted > 0) {
       message.success(
-        t('pages.document.list.knowledgeImportSubmitted', {
-          count: successCount,
-        }),
+        t('pages.document.list.knowledgeImportSubmitted', { count: submitted }),
       );
-    } else {
-      message.error(
-        t('pages.document.list.partialSuccess', {
-          failed: failedCount,
-          success: successCount,
+    }
+    if (duplicated > 0) {
+      message.info(
+        t('pages.document.list.knowledgeImportDuplicated', {
+          count: duplicated,
         }),
       );
     }

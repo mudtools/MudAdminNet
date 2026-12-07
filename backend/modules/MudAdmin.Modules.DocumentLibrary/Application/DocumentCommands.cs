@@ -91,6 +91,16 @@ public sealed record GenerateDocumentCommand(DocumentGenerateBo Body)
 }
 public sealed record ReadDocumentBatchCommand(IReadOnlyList<long> DocumentIds, string? Ip = null,
     string? UserAgent = null) : ICommand<IReadOnlyList<DocumentStoredFile>>, ITransactionalCommand;
-public sealed record ImportDocumentToKnowledgeCommand(long DocumentId, IReadOnlyList<long> KnowledgeIds)
-    : ICommand<long>, ITransactionalCommand;
+public sealed record ImportDocumentsToKnowledgeCommand(DocumentBatchKnowledgeImportBo Body)
+    : ICommand<DocumentBatchKnowledgeImportVo>, ITransactionalCommand;
+
+/// <summary>批量导入容量上限：处理器与校验器共用同一组常量，避免两处魔法数漂移。</summary>
+public static class DocumentKnowledgeImportLimits
+{
+    /// <summary>单次可导入的文档上限（与知识库选择器上限一致）。</summary>
+    public const int MaxDocuments = 100;
+
+    /// <summary>单次可选的目标知识库上限（沿用既有导入校验口径）。</summary>
+    public const int MaxKnowledgeLibraries = 50;
+}
 public sealed record CleanupDocumentAccessLogsCommand(int BatchSize) : ICommand<int>, ITransactionalCommand;

@@ -96,6 +96,7 @@ function createDocument(
   overrides: Partial<AiKnowledgeCatalogDocument> = {},
 ): AiKnowledgeCatalogDocument {
   return {
+    canDownloadOriginal: true,
     chunkCount: 12,
     fileName: '员工手册.pdf',
     fileSize: 2048,
@@ -376,6 +377,28 @@ describe('移动端 AI 知识库', () => {
     expect(root.querySelector('.knowledge-doc__name')?.textContent).toBe(
       '员工手册.pdf',
     );
+  });
+
+  it('原文下载能力位为 false 或缺省时不渲染下载入口', async () => {
+    const { root } = await mountKnowledge();
+    await flush();
+
+    knowledgeApi.documents.mockResolvedValue({
+      rows: [
+        createDocument({ canDownloadOriginal: false }),
+        createDocument({
+          canDownloadOriginal: undefined,
+          fileName: '导入文档.pdf',
+          id: 'd2',
+        }),
+      ],
+      total: 2,
+    });
+    click(must(root.querySelector('.mud-list-item')));
+    await flush();
+
+    expect(root.querySelectorAll('.knowledge-doc__name')).toHaveLength(2);
+    expect(root.querySelector('.knowledge-download')).toBeNull();
   });
 
   it('有 ai:chat:use 时可从库详情「就本库提问」，带上库作用域跳转 AI 页', async () => {

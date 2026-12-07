@@ -57,9 +57,20 @@ public sealed class DocumentBatchBo
     public IReadOnlyList<long> Ids { get; set; } = [];
 }
 
-public sealed class DocumentImportKnowledgeBo
+public sealed class DocumentBatchKnowledgeImportBo
 {
+    public IReadOnlyList<long> DocumentIds { get; set; } = [];
     public IReadOnlyList<long> KnowledgeIds { get; set; } = [];
+}
+
+/// <summary>
+/// 批量导入结果：<see cref="SubmittedDocumentIds"/> 为至少向一个目标库发起了导入的文档，
+/// <see cref="DuplicatedDocumentIds"/> 为目标库全部已有、整篇跳过的文档。
+/// </summary>
+public sealed class DocumentBatchKnowledgeImportVo
+{
+    public IReadOnlyList<long> SubmittedDocumentIds { get; set; } = [];
+    public IReadOnlyList<long> DuplicatedDocumentIds { get; set; } = [];
 }
 
 public sealed class DocumentCategoryVo

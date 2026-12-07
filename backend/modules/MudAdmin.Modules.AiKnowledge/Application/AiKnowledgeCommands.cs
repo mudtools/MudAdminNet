@@ -229,6 +229,11 @@ public sealed class UploadAiKnowledgeDocumentCommandHandler(
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
         var knowledge = await repository.GetAsync(command.KnowledgeId, cancellationToken)
                          ?? throw new ServiceException("知识库不存在");
+        // 停用库不再接收新增内容：索引器会跳过停用库，收下只会留下永不处理的 Pending 行。
+        if (knowledge.Status != AiKnowledgeStatus.Enabled)
+        {
+            throw new ServiceException("知识库已停用，请先启用后再上传文档");
+        }
         var stored = await fileWriter.WriteAsync(command.FileName, command.ContentType, command.FileSize,
             command.Content, cancellationToken);
         var document = AiKnowledgeDocument.Create(knowledge.Id, stored.OssId, stored.FileName,

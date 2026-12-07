@@ -374,7 +374,7 @@ onBeforeUnmount(() => {
                 </p>
               </div>
               <button
-                v-if="canDownload"
+                v-if="canDownload && document.canDownloadOriginal === true"
                 class="knowledge-download"
                 :aria-label="`下载 ${document.fileName}`"
                 :disabled="downloadingId === document.id"

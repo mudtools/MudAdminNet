@@ -4,6 +4,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
@@ -77,7 +78,8 @@ public sealed class AiKnowledgeCatalogQueryTests : IDisposable
         var repository = Substitute.For<Application.Ports.IAiKnowledgeRepository>();
         repository.GetAsync(knowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
         var handler = new GetAiKnowledgeCatalogDocumentsQueryHandler(_fsql,
-            repository, AiKnowledgeAccessGuardFactory.Create(_fsql, new FixedAiUser(OwnerId)));
+            repository, AiKnowledgeAccessGuardFactory.Create(_fsql, new FixedAiUser(OwnerId)),
+            Substitute.For<IDocumentDownloadAccessReader>());
         var page = await handler.Handle(new GetAiKnowledgeCatalogDocumentsQuery(knowledgeId, new PageQuery()),
             CancellationToken.None);
 

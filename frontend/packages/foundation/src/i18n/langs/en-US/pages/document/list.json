@@ -99,6 +99,7 @@
   "knowledgeSearchFailed": "Knowledge base search failed",
   "knowledgeOptionsFailed": "Failed to load knowledge base options",
   "knowledgeImportSubmitted": "Submitted knowledge base import for {count} document(s)",
+  "knowledgeImportDuplicated": "{count} document(s) already in the target knowledge base and skipped",
   "knowledgeImportFailed": "Knowledge base import failed",
   "disabledKnowledge": "{name} (disabled)",
   "moveTitle": "Batch Move Category",
