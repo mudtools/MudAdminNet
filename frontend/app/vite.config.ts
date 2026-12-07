@@ -36,6 +36,10 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(version),
     },
+    optimizeDeps: {
+      // AI 对话图表：提前预构建，避免首次展开图表时二次预构建刷新页面
+      include: ['mermaid'],
+    },
     plugins: [Vue()],
     resolve: {
       alias: {

@@ -113,7 +113,9 @@ export const useAuthStore = defineStore('auth', () => {
       throw new BusinessException(403, $t('pages.home.store.clientForbidden'));
     }
     resetRoutes();
-    accessStore.setAccessToken(result.access_token);
+    // access_token 与 refresh_token 一起落地：只存 access_token 时，
+    // 令牌到期（active_timeout）后没有任何续期手段，会被固定时间踢回登录页。
+    accessStore.applyLoginResult(result);
     try {
       await fetchUserInfo();
     } catch (error) {

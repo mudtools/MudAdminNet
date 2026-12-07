@@ -91,6 +91,7 @@ catalog:
   cspell: 10.0.1
   dayjs: 1.11.23
   defu: 6.1.7
+  dompurify: 3.5.1
   dotenv: 17.4.2
   echarts: 6.1.0
   eslint: 10.8.0
@@ -111,6 +112,7 @@ catalog:
   json-editor-vue: 0.19.1
   lodash-es: 4.18.1
   markdown-it: 14.1.0
+  mermaid: 12.4.1
   motion-v: 2.3.0
   nprogress: 0.2.0
   pinia: 4.1.0

@@ -9,6 +9,13 @@ export interface SseConnectionOptions {
   url: string;
   /** 额外请求头（含 Authorization） */
   headers?: Record<string, string>;
+  /**
+   * 每次建连 / 重连前解析请求头。
+   *
+   * 令牌会被静默续期：连接建立时抓一份静态头，休眠唤醒或退避重连后就会带着过期令牌被 401 拒掉，
+   * 而连接一旦因 401 停止重试，推送就再也回不来。这里把「取令牌」延迟到每次实际请求之前。
+   */
+  resolveHeaders?: () => Promise<Record<string, string> | undefined>;
   /** 每收到一条完整事件回调一次 */
   onEvent: (event: SseEvent) => void;
   /** 每次连接建立成功（含自动重连） */
@@ -96,6 +103,18 @@ export function createSseConnection(
   const sleep = options.sleepImpl ?? defaultSleep;
   const controller = new AbortController();
 
+  /** 退避重连前重建请求头：令牌可能刚被静默续期，静态头会让重连必 401 */
+  const resolveHeaders = () => {
+    const resolver = options.resolveHeaders;
+    if (!resolver) {
+      return Promise.resolve(headers);
+    }
+    return Promise.resolve()
+      .then(() => resolver())
+      .then((resolved) => resolved ?? headers)
+      .catch(() => headers);
+  };
+
   let closed = false;
   let delay = initialDelayMs;
   /** 本次连接是否真的收到过事件：只有"拿到数据"才算连接成功，退避才重置 */
@@ -136,12 +155,21 @@ export function createSseConnection(
   };
 
   const run = async () => {
+    let attempt = 0;
     while (!closed) {
       receivedAny = false;
       try {
+        // 首帧用静态头同步发起（不额外让出一帧）；退避重连前重新取令牌，
+        // 否则休眠唤醒后带着过期令牌重连，会被 401 永久停连。
+        const requestHeaders = attempt === 0 ? headers : await resolveHeaders();
+        attempt += 1;
+        if (closed) {
+          return;
+        }
+
         const response = await doFetch(url, {
           cache: 'no-store',
-          headers: { Accept: 'text/event-stream', ...headers },
+          headers: { Accept: 'text/event-stream', ...requestHeaders },
           signal: controller.signal,
         });
 

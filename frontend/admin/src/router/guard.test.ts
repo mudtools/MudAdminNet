@@ -2,6 +2,7 @@ import type { RouteRecordRaw } from 'vue-router';
 
 import { createMemoryHistory, createRouter } from 'vue-router';
 
+import { UnauthorizedException } from '@mud/contracts/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetStaticRoutes } from '../utils/helpers/reset-routes';
@@ -28,7 +29,13 @@ vi.mock('@/core/preferences', () => ({
 }));
 vi.mock('@/router/routes', () => ({
   accessRoutes: [],
-  coreRouteNames: ['Root', 'Login', 'Forbidden', 'FallbackNotFound'],
+  coreRouteNames: [
+    'Root',
+    'Login',
+    'Forbidden',
+    'InternalError',
+    'FallbackNotFound',
+  ],
 }));
 vi.mock('@/runtime', () => ({ runtime: { clientId: 'test-client' } }));
 vi.mock('@/stores', () => ({
@@ -68,6 +75,7 @@ const coreRoutes: RouteRecordRaw[] = [
   { name: 'Root', path: '/', component },
   { name: 'Login', path: '/auth/login', component },
   { name: 'Forbidden', path: '/403', component },
+  { name: 'InternalError', path: '/500', component },
   { name: 'FallbackNotFound', path: '/:path(.*)*', component },
 ];
 const highRoutes: RouteRecordRaw[] = [
@@ -178,11 +186,11 @@ describe('账号切换后的路由访问守卫', () => {
     expect(router.currentRoute.value.query.redirect).toBe('%2Fanalytics');
   });
 
-  it('生成路由失败时清理本端会话并回登录页', async () => {
+  it('会话真的失效时清理本端令牌并回登录页', async () => {
     state.accessToken = 'stale-token';
     state.isAccessChecked = false;
     state.userInfo = null;
-    state.fetchUserInfo.mockRejectedValue(new Error('401 未登录'));
+    state.fetchUserInfo.mockRejectedValue(new UnauthorizedException('未登录'));
 
     await router.push('/analytics');
 
@@ -190,6 +198,21 @@ describe('账号切换后的路由访问守卫', () => {
     expect(state.accessToken).toBeNull();
     expect(state.isAccessChecked).toBe(false);
     expect(state.accessRoutes).toEqual([]);
+  });
+
+  it('网络/服务端故障时保留令牌，落到可重试的错误页', async () => {
+    // 历史缺陷：任何失败都当会话失效并删令牌，开发期改一次页面（后端重启/代理抖动）就被登出。
+    state.accessToken = 'valid-token';
+    state.isAccessChecked = false;
+    state.userInfo = null;
+    state.fetchUserInfo.mockRejectedValue(new Error('Network Error'));
+
+    await router.push('/analytics');
+
+    expect(router.currentRoute.value.name).toBe('InternalError');
+    expect(router.currentRoute.value.query.redirect).toBe('%2Fanalytics');
+    expect(state.accessToken).toBe('valid-token');
+    expect(state.isAccessChecked).toBe(false);
   });
 
   it('登录后回跳目标已不可达时回首页而不是 404', async () => {

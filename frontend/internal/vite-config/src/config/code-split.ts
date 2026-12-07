@@ -234,6 +234,32 @@ const matchFormCreateDesignerChunk = createChunkMatcher(
   ),
 );
 const matchMotionVendorChunk = createChunkMatcher(fromPnpm('motion-v'));
+// AI 对话的 Mermaid 图表明明只在懒加载路由里动态 import，独立成组避免被
+// app-views(1) 吸收；优先级必须低于所有首屏组，保证不把 Vue/antdv 递归带进首屏。
+// 注意：katex（数学公式）与 elkjs（elk 布局）是 Mermaid 内部的动态 import，
+// 不并入本组，交给 Rolldown 单独切分，只有真正用到时才下载。
+const matchMermaidVendorChunk = createChunkMatcher(
+  fromPnpm(
+    'mermaid',
+    '@mermaid-js',
+    '@braintree/sanitize-url',
+    '@iconify/utils',
+    '@upsetjs/venn.js',
+    'chevrotain',
+    'cytoscape',
+    'cytoscape-cose-bilkent',
+    'cytoscape-fcose',
+    'd3',
+    'd3-sankey',
+    'dagre-d3-es',
+    'khroma',
+    'roughjs',
+    'ts-dedent',
+  ),
+);
+// mermaid 与在线表单设计器都会用到 marked：单独成组，避免互相把对方的
+// 重型 chunk 拖进自己的路由。
+const matchMarkedVendorChunk = createChunkMatcher(fromPnpm('marked'));
 const matchVbenCoreChunk = createChunkMatcher([
   '/src/core/shared/',
   '/src/styles/design/',
@@ -518,6 +544,17 @@ function createApplicationCodeSplitting(profile?: 'biz' | 'default') {
         name: 'motion-vendor',
         priority: 7,
         test: matchMotionVendorChunk,
+      },
+      {
+        // 仅 AI 对话图表使用；与 lazy-utils-vendor 同档，但必须高于 app-views
+        name: 'mermaid-vendor',
+        priority: 6,
+        test: matchMermaidVendorChunk,
+      },
+      {
+        name: 'marked-vendor',
+        priority: 6,
+        test: matchMarkedVendorChunk,
       },
       {
         name: 'form-create-render',

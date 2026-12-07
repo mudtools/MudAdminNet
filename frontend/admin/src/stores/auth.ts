@@ -49,8 +49,10 @@ export const useAuthStore = defineStore('auth', () => {
         throw new BusinessException(403, '当前账号无权访问管理端。');
       }
 
-      // 将 accessToken 存储到 accessStore 中
-      accessStore.setAccessToken(result.access_token);
+      // access_token 与 refresh_token 必须一起落地：
+      // 只保存 access_token 时，令牌到期（客户端 active_timeout）后没有任何续期手段，
+      // 表现就是"登录十几/几十分钟后自动退回登录页"。
+      accessStore.applyLoginResult(result);
       tokenStored = true;
 
       // 获取用户信息并存储到 accessStore 中

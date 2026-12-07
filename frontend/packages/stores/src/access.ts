@@ -1,4 +1,4 @@
-import type { RuntimeSession } from '@mud/core';
+import type { RuntimeSession, RuntimeTokenPayload } from '@mud/core';
 
 import type { RouteRecordRaw } from 'vue-router';
 
@@ -22,6 +22,16 @@ interface AccessState {
 export function createAccessStore(session: RuntimeSession) {
   return defineStore('core-access', {
     actions: {
+      /**
+       * 登录 / 换票 / 续期成功后落地完整令牌集合。
+       *
+       * access_token 与 refresh_token 必须一起写：只存 access_token 的端侧会在
+       * `active_timeout`（管理端 30 分钟）到点后无条件被踢回登录页。
+       */
+      applyLoginResult(payload: RuntimeTokenPayload) {
+        session.applyLoginResult(payload);
+        this.accessToken = session.accessToken;
+      },
       getMenuByPath(path: string) {
         function findMenu(
           menus: MenuRecordRaw[],
@@ -63,6 +73,13 @@ export function createAccessStore(session: RuntimeSession) {
       },
       setLoginExpired(loginExpired: boolean) {
         this.loginExpired = loginExpired;
+      },
+      /**
+       * 令牌被静默续期（含其他标签轮换）后把 store 与运行时对齐。
+       * SSE / 推送连接监听的是这里的 accessToken，不同步就会拿旧令牌重连并被服务端拒绝。
+       */
+      syncAccessToken() {
+        this.accessToken = session.accessToken;
       },
       unlockScreen() {
         this.isLockScreen = false;
