@@ -25,5 +25,13 @@
   "contentRequired": "请输入提示词正文",
   "contentMaxLength": "提示词正文不能超过 100000 个字符",
   "contentWhitespace": "提示词正文不能只包含空白字符",
-  "remarkMaxLength": "备注不能超过 500 个字符"
+  "remarkMaxLength": "备注不能超过 500 个字符",
+  "viewCard": "卡片",
+  "viewList": "表格",
+  "keywordPlaceholder": "提示词标识或名称",
+  "listLoadFailed": "提示词列表加载失败，请重试",
+  "previousPage": "上一页",
+  "nextPage": "下一页",
+  "cardContentLabel": "正文预览",
+  "cardUpdateLabel": "更新"
 }
