@@ -371,6 +371,7 @@ onBeforeUnmount(() => {
                   :knowledge-id="knowledgeId"
                   :knowledge-name="knowledge.name"
                   :ready-count="knowledge.readyDocumentCount"
+                  :rerank-model-key="knowledge.rerankModelKey ?? null"
                 />
               </TabPane>
               <TabPane

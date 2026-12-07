@@ -11,6 +11,7 @@ import { computed, ref, watch } from 'vue';
 import {
   aiKnowledgeAdd,
   aiKnowledgeEmbeddingModels,
+  aiKnowledgeRerankModels,
   aiKnowledgeUpdate,
 } from '@/api/ai/knowledge';
 import { FormInputNumber } from '@/components/global/form';
@@ -52,12 +53,14 @@ const formData = ref<AiKnowledgePayload>({
   name: '',
   description: null,
   embeddingModelKey: '',
+  rerankModelKey: null,
   chunkTargetChars: null,
   chunkOverlapChars: null,
 });
 
 const title = ref(t('pages.system.aiKnowledge.addTitle'));
 const embeddingOptions = ref<{ label: string; value: string }[]>([]);
+const rerankOptions = ref<{ label: string; value: string }[]>([]);
 
 const rules = computed(() => ({
   name: [
@@ -94,6 +97,7 @@ watch(
           name: record.name,
           description: record.description ?? null,
           embeddingModelKey: record.embeddingModelKey,
+          rerankModelKey: record.rerankModelKey ?? null,
           chunkTargetChars: record.chunkTargetChars ?? null,
           chunkOverlapChars: record.chunkOverlapChars ?? null,
         }
@@ -101,25 +105,46 @@ watch(
           name: '',
           description: null,
           embeddingModelKey: '',
+          rerankModelKey: null,
           chunkTargetChars: null,
           chunkOverlapChars: null,
         };
     loading.value = true;
-    try {
-      modelOptions.value = await aiKnowledgeEmbeddingModels();
+    // 两个模型列表互不阻断：Embedding 失败仍可重试表单，重排失败只降级为「不启用」。
+    const [embeddingResult, rerankResult] = await Promise.allSettled([
+      aiKnowledgeEmbeddingModels(),
+      aiKnowledgeRerankModels(),
+    ]);
+    if (embeddingResult.status === 'fulfilled') {
+      modelOptions.value = embeddingResult.value;
       embeddingOptions.value = modelOptions.value.map((model) => ({
         value: model.modelKey,
         label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.system.aiKnowledge.modelDisabled')}`}${model.dimension ? ` · ${t('pages.system.aiKnowledge.dimension', { count: model.dimension })}` : ''}`,
       }));
-    } catch (caught) {
+    } else {
+      const caught = embeddingResult.reason;
       message.error(
         caught instanceof Error
           ? caught.message
           : t('pages.system.aiKnowledge.modelLoadFailed'),
       );
-    } finally {
-      loading.value = false;
     }
+    if (rerankResult.status === 'fulfilled') {
+      rerankOptions.value = rerankResult.value.map((model) => ({
+        value: model.modelKey,
+        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.system.aiKnowledge.modelDisabled')}`}`,
+      }));
+    } else {
+      // 选项拉取失败不阻断保存：下拉退化为仅可清空/手填，后端保存期仍会做存在性与类型校验。
+      rerankOptions.value = [];
+      const caught = rerankResult.reason;
+      message.warning(
+        caught instanceof Error
+          ? caught.message
+          : t('pages.system.aiKnowledge.rerankModelsLoadFailed'),
+      );
+    }
+    loading.value = false;
   },
 );
 
@@ -131,6 +156,8 @@ async function handleSubmit() {
       name: formData.value.name.trim(),
       description: formData.value.description?.trim() || null,
       embeddingModelKey: formData.value.embeddingModelKey,
+      // 重排是查询期策略：清空即关闭，不触发重建索引确认。
+      rerankModelKey: formData.value.rerankModelKey || null,
       chunkTargetChars: formData.value.chunkTargetChars ?? null,
       chunkOverlapChars: formData.value.chunkOverlapChars ?? null,
     };
@@ -260,6 +287,21 @@ async function handleSubmit() {
               {{ $t('pages.system.aiKnowledge.addModelHint') }}
             </span>
           </Empty>
+        </FormItem>
+        <FormItem
+          :label="$t('pages.system.aiKnowledge.rerankFieldLabel')"
+          name="rerankModelKey"
+          :tooltip="$t('pages.system.aiKnowledge.rerankFieldExtra')"
+        >
+          <Select
+            v-model:value="formData.rerankModelKey"
+            :options="rerankOptions"
+            :loading="loading"
+            allow-clear
+            :placeholder="$t('pages.system.aiKnowledge.rerankFieldPlaceholder')"
+            show-search
+            option-filter-prop="label"
+          />
         </FormItem>
         <div class="text-muted-foreground mb-2 text-xs">
           {{ $t('pages.system.aiKnowledge.sizingHint') }}

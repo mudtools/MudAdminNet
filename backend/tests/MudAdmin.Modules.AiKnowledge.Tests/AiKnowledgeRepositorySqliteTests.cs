@@ -414,6 +414,62 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 修改重排模型应持久化但不重建索引()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument { Status = AiKnowledgeDocumentStatus.Ready, IndexGeneration = 3 })
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        await CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = row.Id,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding",
+            RerankModelKey = "rerank"
+        }), default);
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Equal("rerank", saved!.RerankModelKey);
+        // 重排是查询期策略：分段与索引代次保持不变。
+        var savedDocument = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, savedDocument!.Status);
+        Assert.Equal(3, savedDocument.IndexGeneration);
+    }
+
+    [Fact]
+    public async Task 重排模型不存在或类型不符应拒绝更新且不改动数据()
+    {
+        var row = await AddKnowledgeAsync();
+        var handler = CreateUpdateHandler();
+
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(async () =>
+            await handler.Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+            {
+                Id = row.Id,
+                Version = 1,
+                Name = "测试知识库",
+                EmbeddingModelKey = "embedding",
+                RerankModelKey = "missing"
+            }), default));
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(async () =>
+            await handler.Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+            {
+                Id = row.Id,
+                Version = 1,
+                Name = "测试知识库",
+                EmbeddingModelKey = "embedding",
+                RerankModelKey = "embedding"
+            }), default));
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Null(saved!.RerankModelKey);
+        Assert.Equal(1, saved.Version);
+    }
+
+    [Fact]
     public async Task 修改分块数值覆盖应持久化并触发整库重建索引()
     {
         var row = await AddKnowledgeAsync();
@@ -489,6 +545,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var models = Substitute.For<IAiModelCatalog>();
         models.FindAsync("embedding", Arg.Any<CancellationToken>())
             .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
+        models.FindAsync("rerank", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(2, "rerank", "重排模型", AiModelTypes.Rerank, false, true, 60, 0));
         var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
         knowledgeStore.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>());

@@ -31,6 +31,33 @@ public sealed class AiKnowledgeScopeResolverTests
     }
 
     [Fact]
+    public async Task 库级重排模型应写入作用域配置()
+    {
+        var knowledge = Knowledge(KnowledgeId, AiKnowledgeStatus.Enabled);
+        knowledge.ChangeRerankModel(" rerank-bge ");
+        var resolver = Build(knowledge, canRead: true);
+
+        var scope = await resolver.ResolveAsync(KnowledgeId);
+
+        Assert.Equal("rerank-bge", scope.Config.RerankModelKey);
+        // 其余召回参数仍是库内问答默认值，与智能体作用域一致。
+        Assert.True(scope.Config.RecallEnabled);
+        Assert.Equal(5, scope.Config.TopK);
+        Assert.Equal(0.2, scope.Config.Threshold);
+        Assert.False(scope.Config.StrictNoHit);
+    }
+
+    [Fact]
+    public async Task 未配置重排模型时作用域配置留空()
+    {
+        var resolver = Build(Knowledge(KnowledgeId, AiKnowledgeStatus.Enabled), canRead: true);
+
+        var scope = await resolver.ResolveAsync(KnowledgeId);
+
+        Assert.Null(scope.Config.RerankModelKey);
+    }
+
+    [Fact]
     public async Task 停用库应降级但不抛异常()
     {
         var resolver = Build(Knowledge(KnowledgeId, AiKnowledgeStatus.Disabled), canRead: true);

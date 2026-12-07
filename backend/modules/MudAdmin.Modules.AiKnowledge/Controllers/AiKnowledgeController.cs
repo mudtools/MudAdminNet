@@ -62,6 +62,10 @@ public sealed class AiKnowledgeController(
         {
             throw new ServiceException("TopK 只能为 1-50");
         }
+        if (body.RerankModelKey is { Length: > Domain.AiKnowledge.MaxModelKeyLength })
+        {
+            throw new ServiceException($"重排模型标识不能超过 {Domain.AiKnowledge.MaxModelKeyLength} 个字符");
+        }
         foreach (var knowledgeId in knowledgeIds)
         {
             await accessGuard.EnsureAsync(knowledgeId, AiKnowledgeResourceAccess.ReadBit, ct);
@@ -81,6 +85,13 @@ public sealed class AiKnowledgeController(
     [OperLog("查询向量模型", BusinessType.Query, Action = "查询", Target = "知识库")]
     public async Task<R<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>> EmbeddingModels(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiKnowledgeEmbeddingModelsQuery(), ct));
+
+    /// <summary>召回测试（query）与表单编辑（list）都需要重排模型选项，双码 any-of 覆盖两类角色。</summary>
+    [HttpGet("rerank-models")]
+    [RequirePermission("ai:knowledge:query", "ai:knowledge:list")]
+    [OperLog("查询重排模型", BusinessType.Query, Action = "查询", Target = "知识库")]
+    public async Task<R<IReadOnlyList<AiKnowledgeRerankModelOption>>> RerankModels(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeRerankModelsQuery(), ct));
 
     [HttpGet("{id:long}")]
     [RequirePermission("ai:knowledge:query")]

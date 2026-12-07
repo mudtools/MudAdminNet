@@ -61,6 +61,7 @@ public sealed partial class AiKnowledgeRepository(
             .Set(a => a.Name, entity.Name)
             .Set(a => a.Description, entity.Description)
             .Set(a => a.EmbeddingModelKey, entity.EmbeddingModelKey)
+            .Set(a => a.RerankModelKey, entity.RerankModelKey)
             .Set(a => a.Status, entity.Status)
             .Set(a => a.ChunkTargetChars, entity.ChunkTargetChars)
             .Set(a => a.ChunkOverlapChars, entity.ChunkOverlapChars)

@@ -197,7 +197,14 @@ public sealed partial class AiKnowledgeRetriever(
             trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, 0, "混合检索未启用");
         }
 
-        var rerankKey = ragOptions.Value.RerankEnabled ? request.Config.RerankModelKey?.Trim() : null;
+        // 显式配置了模型但部署总开关关闭时，rerankKey 置空走融合顺序；trace 文案需与“未配置”区分开。
+        var configuredRerankKey = request.Config.RerankModelKey?.Trim();
+        var rerankKey = ragOptions.Value.RerankEnabled ? configuredRerankKey : null;
+        var rerankSkipNote = !string.IsNullOrEmpty(rerankKey)
+            ? null
+            : string.IsNullOrEmpty(configuredRerankKey)
+                ? "未配置重排模型，按融合顺序截断"
+                : "重排总开关已关闭，按融合顺序截断";
         var candidateLimit = string.IsNullOrEmpty(rerankKey)
             ? topK
             : Math.Clamp(Math.Max(topK, ragOptions.Value.RerankCandidateLimit), 1, 100);
@@ -223,8 +230,7 @@ public sealed partial class AiKnowledgeRetriever(
         var ordered = (string.IsNullOrEmpty(rerankKey)
             ? candidates.Take(topK).Select(a => (a.Row, Score: a.Match.Score))
             : await RerankAsync(rerankKey, request.Question, candidates, topK, timeout.Token, ct)).ToList();
-        trace?.AddStage("rerank", candidates.Length, ordered.Count,
-            string.IsNullOrEmpty(rerankKey) ? "未配置重排模型，按融合顺序截断" : null);
+        trace?.AddStage("rerank", candidates.Length, ordered.Count, rerankSkipNote);
 
         ordered = await ApplyPostRetrievalAsync(ordered,
             queryVectors.Count == 1 ? queryVectors.Values.First() : null, trace, timeout.Token);
