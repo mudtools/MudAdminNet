@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai;
 
@@ -33,11 +34,8 @@ public sealed class AiDocumentToolService(
     /// <summary>文档上传权限码（与生成端点同口径；提案必须由有写入权限的用户确认）</summary>
     private const string UploadPermission = "document:document:upload";
 
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
+    private static readonly JsonSerializerOptions SerializerOptions =
+        JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 
     private readonly IAiDocumentReader? _reader = readers.FirstOrDefault();
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;

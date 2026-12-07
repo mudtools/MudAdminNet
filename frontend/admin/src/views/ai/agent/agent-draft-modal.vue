@@ -33,6 +33,8 @@ import { formLabelCol } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Col, Form, FormItem, Row, Switch, TabPane, Tabs } from 'antdv-next';
 
+import PromptModal from '../prompt/prompt-modal.vue';
+
 const emit = defineEmits<{ publish: [agentId: ID]; reload: [] }>();
 
 const { t } = useI18n() as unknown as {
@@ -467,6 +469,21 @@ const promptOptions = computed(() => {
   return options;
 });
 
+/**
+ * 平台槽位是"平台内部指令"，与智能体提示词物理分离：不进入选择器（PRD-12 §12）。
+ * 单独成函数，供弹窗打开与内联新建后复用同一口径。
+ */
+function applyPromptRows(
+  rows: { isSlot?: boolean; name: string; promptKey: string }[],
+): void {
+  promptList.value = rows
+    .filter((item) => !item.isSlot)
+    .map((item) => ({
+      label: `${item.name}（${item.promptKey}）`,
+      value: item.promptKey,
+    }));
+}
+
 const topPMin = computed(
   () => (schemaProperty('parameters', 'topP')?.exclusiveMinimum ?? 0) + 0.01,
 );
@@ -703,13 +720,7 @@ async function loadOptions() {
       }));
   }
   if (prompts.status === 'fulfilled') {
-    // 平台槽位是"平台内部指令"，与智能体提示词物理分离：不进入选择器（PRD-12 §12）
-    promptList.value = (prompts.value?.rows ?? [])
-      .filter((item) => !item.isSlot)
-      .map((item) => ({
-        label: `${item.name}（${item.promptKey}）`,
-        value: item.promptKey,
-      }));
+    applyPromptRows(prompts.value?.rows ?? []);
   }
   if (tools.status === 'fulfilled') {
     toolOptions.value = (tools.value?.items ?? []).map((item) => ({
@@ -956,6 +967,34 @@ const [BasicModal, modalApi] = useVbenModal({
   },
 });
 
+/**
+ * 内联新建提示词：新建智能体时往往还没有可用提示词（默认部署只有内置助手那一条），
+ * 先离开弹窗去提示词中心会丢掉整页编辑，所以在这里就地创建并选中。
+ */
+const [PromptModalComponent, promptModalApi] = useVbenModal({
+  connectedComponent: PromptModal,
+});
+
+function openPromptCreate() {
+  promptModalApi.setData({});
+  promptModalApi.open();
+}
+
+async function handlePromptCreated(promptKey?: string) {
+  try {
+    const result = await aiPromptList({ pageSize: 200 });
+    applyPromptRows(result?.rows ?? []);
+  } catch (error) {
+    console.error(error);
+    window.message.warning(t('pages.ai.agent.optionsLoadFailed'));
+    return;
+  }
+  if (promptKey) {
+    formData.value.promptKey = promptKey;
+    resetPromptVersion();
+  }
+}
+
 /** 保存结果只带版本主键与版本号，资产/草稿乐观锁版本需重新拉取 */
 async function refreshLockState(agentId: ID) {
   const agent = await aiAgentInfo(agentId);
@@ -1201,15 +1240,22 @@ async function handleConfirm() {
                   :label="$t('pages.ai.agent.prompt')"
                   name="promptKey"
                   :rules="formRules.promptKey"
+                  :tooltip="$t('pages.ai.agent.promptExtra')"
                 >
-                  <FormSelect
-                    v-model:value="formData.promptKey"
-                    :options="promptOptions"
-                    allow-clear
-                    :placeholder="$t('pages.ai.agent.promptPlaceholder')"
-                    show-search
-                    @change="resetPromptVersion"
-                  />
+                  <div class="flex w-full items-center gap-2">
+                    <FormSelect
+                      v-model:value="formData.promptKey"
+                      class="min-w-0 flex-1"
+                      :options="promptOptions"
+                      allow-clear
+                      :placeholder="$t('pages.ai.agent.promptPlaceholder')"
+                      show-search
+                      @change="resetPromptVersion"
+                    />
+                    <a-button size="small" @click="openPromptCreate">
+                      {{ $t('pages.ai.agent.newPrompt') }}
+                    </a-button>
+                  </div>
                 </FormItem>
               </Col>
               <Col :span="12">
@@ -1684,6 +1730,7 @@ async function handleConfirm() {
         </Tabs>
       </div>
     </Form>
+    <PromptModalComponent @reload="handlePromptCreated" />
     <template #footer>
       <div class="flex items-center justify-between gap-3">
         <div class="text-muted-foreground text-left text-xs">

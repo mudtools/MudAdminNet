@@ -9,11 +9,14 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 public sealed partial class AiKnowledgeRepository
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     public async Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, DateTime completedAtUtc, CancellationToken ct = default)
     {
@@ -365,7 +368,7 @@ public sealed partial class AiKnowledgeRepository
             {
                 throw new ConcurrencyConflictException("向量删除任务不存在");
             }
-            var ids = JsonSerializer.Deserialize<string[]>(claimed.VectorIdsJson) ?? [];
+            var ids = JsonSerializer.Deserialize<string[]>(claimed.VectorIdsJson, JsonOptions) ?? [];
             var target = new AiVectorTargetSnapshot(0, claimed.KnowledgeId, claimed.DocumentId,
                 claimed.IndexGeneration, claimed.Attempts, claimed.Provider, claimed.CollectionName,
                 claimed.Dimension, claimed.EmbeddingModelKey);
@@ -543,7 +546,7 @@ public sealed partial class AiKnowledgeRepository
                 CollectionName = target.Collection,
                 Dimension = target.Dimension,
                 EmbeddingModelKey = target.EmbeddingModelKey,
-                VectorIdsJson = JsonSerializer.Serialize(ids),
+                VectorIdsJson = JsonSerializer.Serialize(ids, JsonOptions),
                 RetainUntil = nowUtc.Add(retention),
                 NextAttemptAt = activeLease.Count > 0 ? activeLease.Max() : null
             }).IfExistsDoNothing().ExecuteAffrowsAsync(ct);

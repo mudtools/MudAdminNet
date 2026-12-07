@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
@@ -21,6 +22,8 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(
     IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetFlowHisTaskTimelineQuery, FlowHisTaskTimelineVo>
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     public async ValueTask<FlowHisTaskTimelineVo> Handle(GetFlowHisTaskTimelineQuery query, CancellationToken cancellationToken)
     {
         if (query.InstanceId is null && string.IsNullOrWhiteSpace(query.BusinessId))
@@ -256,5 +259,5 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(
     }
 
     private static string? FormatNode(JsonNode? node)
-        => node is null ? null : WorkflowFormDataCells.Format(JsonSerializer.Deserialize<JsonElement>(node.ToJsonString()));
+        => node is null ? null : WorkflowFormDataCells.Format(JsonSerializer.Deserialize<JsonElement>(node.ToJsonString(), JsonOptions));
 }

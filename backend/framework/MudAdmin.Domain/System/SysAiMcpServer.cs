@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Domain.System;
@@ -35,6 +36,9 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
     private static readonly Regex HeaderNamePattern = new(
         "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>配置 JSON 序列化选项（camelCase + 保留 null，落库往返一致）</summary>
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
 
     public long Id { get; set; }
 
@@ -201,7 +205,7 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
                 throw new DomainException($"单条 MCP 启动参数不能超过 {MaxArgumentLength} 个字符");
             }
         }
-        var json = JsonSerializer.Serialize(arguments);
+        var json = JsonSerializer.Serialize(arguments, JsonOptions);
         if (json.Length > MaxArgumentsJsonLength)
         {
             throw new DomainException($"MCP 启动参数序列化正文不能超过 {MaxArgumentsJsonLength} 个字符");
@@ -218,7 +222,7 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
         }
         try
         {
-            var parsed = JsonSerializer.Deserialize<string[]>(argumentsJson);
+            var parsed = JsonSerializer.Deserialize<string[]>(argumentsJson, JsonOptions);
             return parsed ?? [];
         }
         catch (JsonException)
@@ -252,7 +256,7 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
             ValidateHeaderValue(value);
             normalized[key] = value;
         }
-        var json = JsonSerializer.Serialize(normalized);
+        var json = JsonSerializer.Serialize(normalized, JsonOptions);
         if (json.Length > MaxEnvironmentJsonLength)
         {
             throw new DomainException($"MCP 环境变量序列化正文不能超过 {MaxEnvironmentJsonLength} 个字符");
@@ -269,7 +273,7 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
         }
         try
         {
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(environmentJson)
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(environmentJson, JsonOptions)
                    ?? new Dictionary<string, string>(StringComparer.Ordinal);
         }
         catch (JsonException)
@@ -369,7 +373,7 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
             }
         }
 
-        var json = JsonSerializer.Serialize(normalized);
+        var json = JsonSerializer.Serialize(normalized, JsonOptions);
         if (json.Length > MaxHeadersJsonLength)
         {
             throw new DomainException($"MCP 请求头序列化正文不能超过 {MaxHeadersJsonLength} 个字符");

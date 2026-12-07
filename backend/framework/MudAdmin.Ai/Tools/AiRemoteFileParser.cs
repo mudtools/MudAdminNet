@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai.Tools;
 
@@ -22,7 +23,7 @@ public sealed partial class AiRemoteFileParser(
     IOptionsMonitor<AiOptions> options,
     ILogger<AiRemoteFileParser> logger) : IAiRemoteFileParser
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions SerializerOptions = JsonDefaults.Web;
 
     private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
     {

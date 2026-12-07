@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using MudAdmin.SharedKernel.Serialization;
+
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace MudAdmin.Modules.Workflow.Domain;
 /// </summary>
 public static class WorkflowVariables
 {
-    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = false };
+    private static readonly JsonSerializerOptions WriteOptions = JsonDefaults.Storage;
 
     /// <summary>解析变量串（空或非法 json 返回空对象，避免脏数据阻断流程）</summary>
     public static JsonObject Parse(string? json)
@@ -107,7 +109,7 @@ public static class WorkflowVariables
                 JsonValue value when value.TryGetValue<decimal>(out var number) => number,
                 JsonValue value when value.TryGetValue<string>(out var text) => text,
                 // 对象/数组保留结构（formData 等嵌套值在回写实例时不能被拍平成字符串）
-                _ => JsonSerializer.Deserialize<JsonElement>(node.ToJsonString())
+                _ => JsonSerializer.Deserialize<JsonElement>(node.ToJsonString(), WriteOptions)
             };
         }
         return map;
@@ -163,7 +165,7 @@ public static class WorkflowVariables
         {
             return null;
         }
-        return JsonSerializer.Deserialize<JsonElement>(node.ToJsonString());
+        return JsonSerializer.Deserialize<JsonElement>(node.ToJsonString(), WriteOptions);
     }
 
     /// <summary>实例变量中的 formData 序列化为单据投影 data 列（与变量同一写入口径；缺失/null 返回 null）</summary>

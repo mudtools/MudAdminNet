@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using MudAdmin.SharedKernel.Serialization;
+
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
@@ -30,7 +32,7 @@ public sealed record DocumentDraftRequest(
 public static class DocumentDraftPayload
 {
     /// <summary>统一 JSON 选项（Web 默认：camelCase + 忽略大小写）</summary>
-    public static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    public static readonly JsonSerializerOptions SerializerOptions = JsonDefaults.Web;
 
     /// <summary>序列化为持久化载荷</summary>
     public static string Serialize(DocumentDraftRequest request)

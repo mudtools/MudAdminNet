@@ -63,6 +63,8 @@
   "modelUnavailable": "Model {key} (unavailable)",
   "promptUnavailable": "Prompt {key} (unavailable)",
   "prompt": "Prompt",
+  "promptExtra": "Only prompt assets can be selected. Platform slots (query rewrite / expansion / context summary / follow-up) are internal platform instructions and are not listed here. Create a new prompt if none fits.",
+  "newPrompt": "New Prompt",
   "promptPlaceholder": "Select a prompt",
   "promptRequired": "Select a prompt",
   "promptVersion": "Prompt Version",

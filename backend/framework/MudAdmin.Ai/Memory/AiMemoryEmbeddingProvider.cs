@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai.Memory;
 
@@ -17,7 +18,7 @@ public sealed partial class AiMemoryEmbeddingProvider(
     IEmbeddingClient embeddingClient,
     ILogger<AiMemoryEmbeddingProvider> logger) : IAiMemoryEmbeddingProvider
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions SerializerOptions = JsonDefaults.Web;
 
     public async Task<string?> TryEmbedAsync(string content, CancellationToken ct = default)
     {

@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai;
 
@@ -13,10 +14,8 @@ namespace MudAdmin.Ai;
 /// </summary>
 public sealed class AiToolService(ICurrentUser currentUser, TimeProvider timeProvider) : IAiToolService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private static readonly JsonSerializerOptions SerializerOptions =
+        JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 
     public string GetCurrentUserJson()
     {

@@ -63,6 +63,8 @@
   "modelUnavailable": "模型 {key}（不可用）",
   "promptUnavailable": "提示词 {key}（不可用）",
   "prompt": "提示词",
+  "promptExtra": "只能选择提示词资产；平台槽位（检索改写 / 查询扩展 / 上下文摘要 / 追问推荐）属于平台内部指令，不在此列出。没有合适的提示词可直接新建。",
+  "newPrompt": "新建提示词",
   "promptPlaceholder": "请选择提示词",
   "promptRequired": "请选择提示词",
   "promptVersion": "提示词版本",

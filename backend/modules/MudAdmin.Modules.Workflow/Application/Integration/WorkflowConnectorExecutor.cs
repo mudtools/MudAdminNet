@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Security;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Application.Integration;
 
@@ -32,7 +33,7 @@ public sealed partial class WorkflowConnectorExecutor(
     public const int MaxResponseBytes = 64 * 1024;
 
     private static readonly string[] AllowedMethods = ["GET", "POST", "PUT", "PATCH"];
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
     private readonly WorkflowIntegrationOptions _options = options.Value;
 
     /// <summary>连接器调用结果。</summary>

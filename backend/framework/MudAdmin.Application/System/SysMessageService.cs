@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Application.System;
 
@@ -21,10 +22,7 @@ public sealed class SysMessageService(
     private const string GlobalUserIds = "0";
 
     /// <summary>dataJson 序列化选项（camelCase + 忽略 null，与全局 JSON 管线一致）</summary>
-    private static readonly JsonSerializerOptions JsonDefaults = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     public Task SendMessageAsync(long userId, string message, CancellationToken ct = default)
         => SendMessageAsync(userId, PushPayload.Of(PushType.Message, PushSource.Backend, message), ct);
@@ -99,7 +97,7 @@ public sealed class SysMessageService(
             Title = ResolveTitle(payload),
             Message = payload.Message,
             Content = ResolveContent(payload),
-            DataJson = payload.Data is null ? null : JsonSerializer.Serialize(payload.Data, JsonDefaults),
+            DataJson = payload.Data is null ? null : JsonSerializer.Serialize(payload.Data, JsonOptions),
             Path = payload.Path,
             SendUserIds = userIds is null or { Count: 0 } ? GlobalUserIds : string.Join(",", userIds)
         };

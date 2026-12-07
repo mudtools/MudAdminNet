@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using MudAdmin.SharedKernel.Serialization;
+
 namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 /// <summary>
@@ -13,6 +15,8 @@ namespace MudAdmin.Modules.Workflow.Application.Integration;
 /// </summary>
 public static partial class WorkflowInputMapping
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     /// <summary>解析 JSON 对象为可路径访问的字典（非对象/非法 JSON 返回 null）</summary>
     public static Dictionary<string, object?>? ParseJsonObject(string? json)
     {
@@ -248,7 +252,7 @@ public static partial class WorkflowInputMapping
         double number => number.ToString("G17", CultureInfo.InvariantCulture),
         float number => number.ToString("G9", CultureInfo.InvariantCulture),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-        _ => JsonSerializer.Serialize(value)
+        _ => JsonSerializer.Serialize(value, JsonOptions)
     };
 
     private static string Truncate(string text, int max)

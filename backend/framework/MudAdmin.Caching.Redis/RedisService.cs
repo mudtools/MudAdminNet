@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.SharedKernel.Serialization;
 
 using StackExchange.Redis;
 
@@ -20,7 +21,6 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
     private const int BatchChunkSize = 500;
 
     private readonly IConnectionMultiplexer _connection;
-    private readonly JsonSerializerOptions _jsonOptions;
     private readonly IOptionsMonitor<RedisOptions> _options;
     private readonly ILogger _logger;
 
@@ -31,10 +31,6 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
         // 库号按调用读取当前配置：安装向导改写 Redis:Database 并热替换连接后，无需重启即落新库
         _options = options;
         _logger = logger;
-        _jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
-        {
-            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-        };
     }
 
     private IDatabase Database => LazyConnection.GetDatabase(_connection, _options.CurrentValue.Database);
@@ -44,7 +40,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
     public async Task<T?> GetAsync<T>(string key, CancellationToken ct = default)
     {
         var value = await Database.StringGetAsync(key).WaitAsync(ct);
-        return value.IsNullOrEmpty ? default : JsonSerializer.Deserialize<T>(value.ToString(), _jsonOptions);
+        return value.IsNullOrEmpty ? default : JsonSerializer.Deserialize<T>(value.ToString(), JsonDefaults.Web);
     }
 
     public async Task<IReadOnlyDictionary<string, T>> GetManyAsync<T>(IReadOnlyCollection<string> keys,
@@ -69,7 +65,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
 
                 try
                 {
-                    result[chunk[i]] = JsonSerializer.Deserialize<T>(values[i].ToString(), _jsonOptions)!;
+                    result[chunk[i]] = JsonSerializer.Deserialize<T>(values[i].ToString(), JsonDefaults.Web)!;
                 }
                 catch (JsonException ex)
                 {
@@ -84,7 +80,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
 
     public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
     {
-        var json = JsonSerializer.Serialize(value, _jsonOptions);
+        var json = JsonSerializer.Serialize(value, JsonDefaults.Web);
         // 直接走 TimeSpan? 重载（3 参会绑定到 Expiration 版本）：null = 不带过期（SET 清除既有 TTL，等效持久化）
         return Database.StringSetAsync(key, json, expiry, When.Always).WaitAsync(ct);
     }
@@ -103,7 +99,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
             var writes = new Task[chunk.Length];
             for (var i = 0; i < chunk.Length; i++)
             {
-                var json = JsonSerializer.Serialize(chunk[i].Value, _jsonOptions);
+                var json = JsonSerializer.Serialize(chunk[i].Value, JsonDefaults.Web);
                 writes[i] = batch.StringSetAsync(chunk[i].Key, json, expiry, When.Always);
             }
             batch.Execute();
@@ -113,7 +109,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
 
     public Task<bool> SetIfNotExistsAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
     {
-        var json = JsonSerializer.Serialize(value, _jsonOptions);
+        var json = JsonSerializer.Serialize(value, JsonDefaults.Web);
         return Database.StringSetAsync(key, json, expiry, When.NotExists).WaitAsync(ct);
     }
 
@@ -151,7 +147,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
     public async Task<T?> TakeAsync<T>(string key, CancellationToken ct = default)
     {
         var result = await Database.ScriptEvaluateAsync(TakeScript, [(RedisKey)key]).WaitAsync(ct);
-        return result.IsNull ? default : JsonSerializer.Deserialize<T>(result.ToString(), _jsonOptions);
+        return result.IsNull ? default : JsonSerializer.Deserialize<T>(result.ToString(), JsonDefaults.Web);
     }
 
     public async Task SetAddAsync(string key, string member, TimeSpan? expiry = null, CancellationToken ct = default)

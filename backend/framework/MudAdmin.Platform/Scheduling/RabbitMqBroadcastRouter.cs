@@ -10,6 +10,7 @@ using RabbitMQ.Client.Events;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Platform.Scheduling.Semantics;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Platform.Scheduling;
 
@@ -25,7 +26,7 @@ public sealed partial class RabbitMqBroadcastRouter(
     IOptions<SchedulingOptions> scheduling,
     ILogger<RabbitMqBroadcastRouter> logger) : BroadcastRouterBase, IHostedService, IDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     /// <summary>广播连接参数：单一绑定点在 SchedulingOptions.Broadcast（配置节 Scheduling:Broadcast）</summary>
     private BroadcastRabbitMqOptions options => scheduling.Value.Broadcast;

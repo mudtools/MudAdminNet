@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +21,7 @@ using MudAdmin.Application.Monitor;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.IntegrationTests;
@@ -69,10 +69,7 @@ public class PushSseTests
         }
     }
 
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
+    private static readonly JsonSerializerOptions WebJson = JsonDefaults.Web;
 
     private static string SerializeDto(PushDto dto) => JsonSerializer.Serialize(dto, WebJson);
 
@@ -180,6 +177,22 @@ public class PushSseTests
         await manager.SendMessageAsync(1L, Payload("hi", messageId: 42));
 
         Assert.Contains("id: 42\nevent: message\ndata: ", ReadBody(body));
+    }
+
+    [Fact]
+    public async Task 雪花的消息ID在SSE负载中应以字符串下发()
+    {
+        const long snowflake = 1761400000000012345L;
+        var client = NewClient(out var body);
+        var manager = CreateManager(new FakeBus());
+        await manager.ConnectAsync(client);
+
+        await manager.SendMessageAsync(1L, Payload("hi", messageId: snowflake));
+
+        var text = ReadBody(body);
+        Assert.Contains($"id: {snowflake}\nevent: message\ndata: ", text);
+        // 超过 JS 安全整数：负载内必须是字符串，否则前端 JSON.parse 会静默丢精度
+        Assert.Contains("\"messageId\":\"1761400000000012345\"", text);
     }
 
     [Fact]

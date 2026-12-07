@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
@@ -17,6 +18,8 @@ public sealed class GetInstanceVariableQueryHandler(
     IFreeSql fsql, ICurrentUser currentUser, IDataScopeService dataScope)
     : IQueryHandler<GetInstanceVariableQuery, InstanceVariableVo>
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     public async ValueTask<InstanceVariableVo> Handle(GetInstanceVariableQuery query, CancellationToken cancellationToken)
     {
         var instance = await WorkflowParticipantGuard.LoadVisibleAsync(fsql, currentUser, dataScope,
@@ -27,7 +30,7 @@ public sealed class GetInstanceVariableQueryHandler(
         {
             try
             {
-                var map = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(instance.Variable!);
+                var map = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(instance.Variable!, JsonOptions);
                 if (map is not null)
                 {
                     items.AddRange(map.Select(pair => new InstanceVariableItemVo

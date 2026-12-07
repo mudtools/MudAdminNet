@@ -4,6 +4,7 @@ using System.Text.Json;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai;
 
@@ -20,10 +21,8 @@ namespace MudAdmin.Ai;
 public sealed class AiBusinessToolService(ISystemDirectory directory, IDictService dictService)
     : IAiBusinessToolService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private static readonly JsonSerializerOptions SerializerOptions =
+        JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 
     /// <summary>
     /// 数据范围解析使用的菜单权限码：取"AI 对话"自身的授权范围。

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Api.Push;
 
@@ -59,10 +60,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         _timeProvider = timeProvider;
         _logger = logger;
         _heartbeatInterval = TimeSpan.FromSeconds(Math.Max(1, _options.HeartbeatIntervalSeconds));
-        _jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
-        {
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-        };
+        _jsonOptions = JsonDefaults.Web;
     }
 
     /// <summary>推送开关（<c>Message:Enabled</c>，唯一事实来源：宿主注册与端点拦截共用）</summary>

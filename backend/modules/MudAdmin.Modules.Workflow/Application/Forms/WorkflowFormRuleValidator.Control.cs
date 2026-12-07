@@ -5,12 +5,15 @@ using System.Text.RegularExpressions;
 
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
 // 规则器分块：声明式联动控制求值（隐藏/必填/禁用、行级与子表单、比较与包含）。
 public static partial class WorkflowFormRuleValidator
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     /// <summary>
     /// 声明式联动服务端兜底（只认声明式条目，不执行任何函数）：
     /// 按控制字段当前值求值——缺省/display 条目条件不满足即剥离目标字段（hidden 优先于 required），
@@ -42,9 +45,9 @@ public static partial class WorkflowFormRuleValidator
         var maxPasses = Math.Max(4, nodes.Count + 1);
         for (var pass = 0; pass < maxPasses; pass++)
         {
-            var before = JsonSerializer.Serialize(working);
+            var before = JsonSerializer.Serialize(working, JsonOptions);
             var state = ApplyDeclarativeControlPass(rule, nodes, working, previous);
-            if (JsonSerializer.Serialize(working) != before)
+            if (JsonSerializer.Serialize(working, JsonOptions) != before)
             {
                 continue;
             }

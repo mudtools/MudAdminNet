@@ -59,11 +59,19 @@ describe('parseSseFrames', () => {
 describe('parsePushPayload', () => {
   it('合法业务 JSON 返回对象', () => {
     const payload = parsePushPayload(
-      '{"type":"message","message":"hi","messageId":7,"timestamp":1}',
+      '{"type":"message","message":"hi","messageId":"7","timestamp":1}',
     );
 
     expect(payload?.message).toBe('hi');
-    expect(payload?.messageId).toBe(7);
+    expect(payload?.messageId).toBe('7');
+  });
+
+  it('雪花 messageId 以字符串传输（避免 JS 精度丢失）', () => {
+    const payload = parsePushPayload(
+      '{"type":"message","message":"hi","messageId":"1761400000000012345","timestamp":1}',
+    );
+
+    expect(payload?.messageId).toBe('1761400000000012345');
   });
 
   it('历史控制帧文本返回 null 且不抛异常', () => {

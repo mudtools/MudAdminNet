@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -62,10 +63,7 @@ public sealed record ModuleSeedSyncResult(
 /// </summary>
 public sealed partial class ModuleSeedSynchronizer
 {
-    private static readonly JsonSerializerOptions DetailJsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
+    private static readonly JsonSerializerOptions DetailJsonOptions = JsonDefaults.Web;
 
     private readonly IReadOnlyList<IInstallSeedContributor> _contributors;
     private readonly InstallOptions _options;

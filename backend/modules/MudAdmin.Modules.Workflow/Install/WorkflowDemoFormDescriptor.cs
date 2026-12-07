@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using MudAdmin.Modules.Workflow.Application.Forms;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Install;
 
@@ -10,6 +11,8 @@ namespace MudAdmin.Modules.Workflow.Install;
 /// </summary>
 internal static class WorkflowDemoFormDescriptor
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     internal static readonly string ApplyFormExt = JsonSerializer.Serialize(new[]
     {
         new
@@ -58,7 +61,7 @@ internal static class WorkflowDemoFormDescriptor
                         conditionable = true, permissionable = true, serverOwned = false
                     }
                 }
-            })
+            }, JsonOptions)
         }
-    });
+    }, JsonOptions);
 }

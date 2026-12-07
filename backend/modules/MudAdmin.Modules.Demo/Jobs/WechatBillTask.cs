@@ -7,6 +7,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Demo.Jobs;
 
@@ -18,6 +19,8 @@ namespace MudAdmin.Modules.Demo.Jobs;
 public sealed partial class WechatBillTask(ILogger<WechatBillTask> logger, IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter)
     : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
         var wfContext = ParseWfContext(context);
@@ -26,7 +29,7 @@ public sealed partial class WechatBillTask(ILogger<WechatBillTask> logger, IJobR
             ? DateUtils.Format(DateTime.UtcNow)
             : raw;
         var bill = new BillDto(123456789L, "wechat", settlementDate, 1234.56m);
-        wfContext["wechat"] = JsonSerializer.Serialize(bill);
+        wfContext["wechat"] = JsonSerializer.Serialize(bill, JsonOptions);
 
         await UpdatePersistedWfContextAsync(context, wfContext, ct);
         if (Logger.IsEnabled(LogLevel.Information))
@@ -34,7 +37,7 @@ public sealed partial class WechatBillTask(ILogger<WechatBillTask> logger, IJobR
             var contextText = SerializeWfContext(wfContext);
             Log.LogInformation1(Logger, contextText);
         }
-        return JobExecutionResult.Success($"微信账单生成：{JsonSerializer.Serialize(bill)}");
+        return JobExecutionResult.Success($"微信账单生成：{JsonSerializer.Serialize(bill, JsonOptions)}");
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

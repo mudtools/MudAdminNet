@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -15,12 +15,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// </summary>
 public static class FlowDefinitionJson
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never
-    };
+    private static readonly JsonSerializerOptions Options = JsonDefaults.Storage;
 
     /// <summary>定义 + 节点 + 跳转 → DefJson（跳转按 NowNodeCode 挂到对应节点）</summary>
     public static DefJson FromEntities(FlowDefinition definition, IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)

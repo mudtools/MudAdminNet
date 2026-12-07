@@ -1,7 +1,6 @@
 ﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -43,7 +42,6 @@ public sealed partial class WorkflowTriggerDispatcher(
     private static readonly TimeSpan RecordLease = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan DeliveryLease = TimeSpan.FromMinutes(5);
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private static readonly JsonSerializerOptions JsonOptions = new();
     private readonly WorkflowIntegrationOptions _options = options.Value;
     private readonly string _workerId = $"workflow-trigger:{Environment.MachineName}:{Guid.NewGuid():N}";
 
