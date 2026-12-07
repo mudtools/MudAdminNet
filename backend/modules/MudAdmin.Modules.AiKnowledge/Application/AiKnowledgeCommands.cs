@@ -173,7 +173,7 @@ public sealed partial class DeleteAiKnowledgeCommandHandler(
     IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
     IResourceGrantService grants,
-    IDocumentFileStore fileStore,
+    IKnowledgeFileStore fileStore,
     ILogger<DeleteAiKnowledgeCommandHandler> logger) : ICommandHandler<DeleteAiKnowledgeCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteAiKnowledgeCommand command, CancellationToken cancellationToken)
@@ -281,7 +281,7 @@ public sealed record DeleteAiKnowledgeDocumentCommand(long KnowledgeId, long Doc
 public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
     IAiKnowledgeAccessGuard accessGuard,
-    IDocumentFileStore fileStore,
+    IKnowledgeFileStore fileStore,
     ILogger<DeleteAiKnowledgeDocumentCommandHandler> logger)
     : ICommandHandler<DeleteAiKnowledgeDocumentCommand, bool>
 {
@@ -296,6 +296,8 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
         var deleted = await repository.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
         // 直传文档（SourceDocumentId 为 NULL）的 OSS 归知识库独占，删除文档时一并清理；
         // 文档中心导入的文件由文档中心持有 OSS，不能在这里删。
+        // 知识直传文件不经文档中心上传，键没有 private/document-library 前缀，
+        // 不能复用 IDocumentFileStore（其私有前缀校验必然拒绝），走知识模块专用删除端口。
         if (deleted && document.SourceDocumentId is null)
         {
             try

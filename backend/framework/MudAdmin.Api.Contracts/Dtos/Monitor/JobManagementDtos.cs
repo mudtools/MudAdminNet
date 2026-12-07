@@ -105,7 +105,28 @@ public sealed record JobInstanceVo(
     bool Online,
     bool Current);
 
-/// <summary>调度概览（运维页「概览」Tab；窗口由 hours 指定）</summary>
+/// <summary>执行端运行态常量（<see cref="JobOverviewVo"/> 的 WorkerStatus 取值；判定口径见 docs/PRD/PRD-13 §F1）</summary>
+public static class JobWorkerStatus
+{
+    /// <summary>存在在线执行端（role=worker 且心跳有效）</summary>
+    public const string Online = "online";
+
+    /// <summary>存在执行端实例记录但全部心跳过期（已失联）</summary>
+    public const string Offline = "offline";
+
+    /// <summary>Redis 注册表中无任何执行端记录（从未启动或未完成注册）</summary>
+    public const string NoRecord = "noRecord";
+
+    /// <summary>单机注册表（InstanceRegistry=Single）无跨进程事实，无法检测</summary>
+    public const string Undetectable = "undetectable";
+}
+
+/// <summary>
+/// 调度概览（运维页「概览」Tab；窗口由 hours 指定）。
+/// OnlineInstances 仍为全部角色在线数（含管理端自身，保留历史口径）；
+/// 执行端口径用 WorkerStatus/WorkerOnlineCount（docs/PRD/PRD-13）：只在 Redis 注册表下判定，
+/// 单机注册表恒为 undetectable（不误报执行端离线）。
+/// </summary>
 public sealed record JobOverviewVo(
     int Hours,
     int Executions,
@@ -114,6 +135,10 @@ public sealed record JobOverviewVo(
     double SuccessRate,
     long AverageCostMs,
     int OnlineInstances,
+    string WorkerStatus,
+    int WorkerOnlineCount,
+    string InstanceRegistry,
+    bool UseAdoStore,
     IReadOnlyList<JobFailureTopVo> FailureTop,
     IReadOnlyList<JobUpcomingVo> Upcoming);
 

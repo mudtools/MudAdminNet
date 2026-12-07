@@ -14,16 +14,21 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 /// <summary>
 /// 调度概览读模型（docs/需求说明-01-系统基础设施.md）：
 /// 指标与失败 Top5 走 sys_job_log 聚合（只读库，可接受复制延迟），
-/// "即将触发"来自调度器 Trigger 的 NextFireTimeUtc，"在线实例"来自实例注册表。
+/// "即将触发"来自调度器 Trigger 的 NextFireTimeUtc，"在线实例"来自实例注册表；
+/// "执行端运行态"按实例注册表 role=worker 心跳与 InstanceRegistry 模式判定（docs/PRD/PRD-13 §F1）。
 /// 聚合用最小可移植 SQL（不依赖 LIMIT/窗口函数），结果按列序号读取，避免各方言列名大小写差异。
 /// </summary>
 public sealed class GetJobOverviewQueryHandler(
     ReadOnlyDatabase db,
     IJobScheduler scheduler,
     IInstanceRegistry instanceRegistry,
+    IOptions<SchedulingOptions> schedulingOptions,
     TimeProvider timeProvider) : IQueryHandler<GetJobOverviewQuery, JobOverviewVo>
 {
     private static readonly int[] AllowedWindows = [1, 24, 168];
+
+    /// <summary>执行端角色（与 SchedulingInstanceHeartbeat 上报的 role 一致）</summary>
+    private const string WorkerRole = "worker";
 
     public async ValueTask<JobOverviewVo> Handle(GetJobOverviewQuery query, CancellationToken cancellationToken)
     {
@@ -33,13 +38,37 @@ public sealed class GetJobOverviewQueryHandler(
         var (executions, success, failed, averageCostMs) = await ReadStatisticsAsync(since, cancellationToken);
         var failureTop = await ReadFailureTopAsync(since, cancellationToken);
         var upcoming = await ReadUpcomingAsync(scheduler, cancellationToken);
-        var onlineInstances = (await instanceRegistry.GetInstancesAsync(cancellationToken)).Count(item => item.Online);
+        var instances = await instanceRegistry.GetInstancesAsync(cancellationToken);
+        var onlineInstances = instances.Count(item => item.Online);
+        var workerOnlineCount = instances.Count(item => item.Online && IsWorker(item));
 
         var successRate = executions == 0 ? 0 : Math.Round(success * 100d / executions, 1);
 
+        var options = schedulingOptions.Value;
         return new JobOverviewVo(hours, executions, success, failed, successRate, averageCostMs,
-            onlineInstances, failureTop, upcoming);
+            onlineInstances, ResolveWorkerStatus(options.InstanceRegistry, instances), workerOnlineCount,
+            options.InstanceRegistry, options.UseAdoStore, failureTop, upcoming);
     }
+
+    /// <summary>
+    /// 执行端运行态判定（docs/PRD/PRD-13 §F1）：单机注册表（Single）拿不到跨进程事实，
+    /// 恒为 undetectable（不误报"执行端离线"）；Redis 注册表按 role=worker 记录的有无与在线标记分三态。
+    /// </summary>
+    private static string ResolveWorkerStatus(string instanceRegistry, IReadOnlyList<InstanceHeartbeatInfo> instances)
+    {
+        if (!string.Equals(instanceRegistry, "Redis", StringComparison.OrdinalIgnoreCase))
+        {
+            return JobWorkerStatus.Undetectable;
+        }
+
+        var workerInstances = instances.Where(IsWorker).ToList();
+        return workerInstances.Count == 0
+            ? JobWorkerStatus.NoRecord
+            : workerInstances.Any(item => item.Online) ? JobWorkerStatus.Online : JobWorkerStatus.Offline;
+    }
+
+    private static bool IsWorker(InstanceHeartbeatInfo instance)
+        => string.Equals(instance.Role, WorkerRole, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>窗口内执行次数/成功/失败/平均耗时（成功任务的平均耗时，单位毫秒）</summary>
     private async Task<(int Executions, int Success, int Failed, long AverageCostMs)> ReadStatisticsAsync(

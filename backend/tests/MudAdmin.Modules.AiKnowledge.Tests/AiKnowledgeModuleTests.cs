@@ -139,7 +139,7 @@ public sealed class AiKnowledgeCommandTests
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetDocumentAsync(9001, Arg.Any<CancellationToken>()).Returns(document);
         repository.DeleteDocumentAsync(100, 9001, Arg.Any<CancellationToken>()).Returns(true);
-        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Documents.IDocumentFileStore>();
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
         var handler = new DeleteAiKnowledgeDocumentCommandHandler(repository,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
             NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
@@ -156,7 +156,7 @@ public sealed class AiKnowledgeCommandTests
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetDocumentAsync(9002, Arg.Any<CancellationToken>()).Returns(document);
         repository.DeleteDocumentAsync(100, 9002, Arg.Any<CancellationToken>()).Returns(true);
-        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Documents.IDocumentFileStore>();
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
         var handler = new DeleteAiKnowledgeDocumentCommandHandler(repository,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
             NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
@@ -254,7 +254,7 @@ public sealed class AiKnowledgeCommandTests
                 [100] = new(100, 0, 0, 1, [], [], [])
             });
         var grants = Substitute.For<IResourceGrantService>();
-        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Documents.IDocumentFileStore>();
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
         var handler = new DeleteAiKnowledgeCommandHandler(repository, references,
             Substitute.For<IAiKnowledgeAccessGuard>(), grants, fileStore,
             NullLogger<DeleteAiKnowledgeCommandHandler>.Instance);
@@ -279,7 +279,7 @@ public sealed class AiKnowledgeCommandTests
             });
         var handler = new DeleteAiKnowledgeCommandHandler(repository, references,
             Substitute.For<IAiKnowledgeAccessGuard>(), Substitute.For<IResourceGrantService>(),
-            Substitute.For<MudAdmin.Api.Contracts.Documents.IDocumentFileStore>(),
+            Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>(),
             NullLogger<DeleteAiKnowledgeCommandHandler>.Instance);
 
         await Assert.ThrowsAsync<ServiceException>(async () =>

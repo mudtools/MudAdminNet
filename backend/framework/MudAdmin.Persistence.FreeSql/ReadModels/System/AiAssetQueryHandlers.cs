@@ -22,11 +22,15 @@ public sealed class GetSysAiPromptPageQueryHandler(IFreeSql fsql, IAiPromptRefer
         CancellationToken cancellationToken)
     {
         var filter = query.Query;
+        // 槽位键来自注册表常量，按 IN / NOT IN 过滤，避免给表加派生列
+        var slotKeys = AiPromptSlots.All.Select(slot => slot.Key).ToList();
         var select = fsql.Select<SysAiPrompt>()
             .WhereIf(!string.IsNullOrWhiteSpace(filter.PromptKey), a => a.PromptKey.Contains(filter.PromptKey!))
             .WhereIf(!string.IsNullOrWhiteSpace(filter.Name), a => a.Name.Contains(filter.Name!))
             .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
-                a.PromptKey.Contains(query.Keyword!) || a.Name.Contains(query.Keyword!));
+                a.PromptKey.Contains(query.Keyword!) || a.Name.Contains(query.Keyword!))
+            .WhereIf(filter.IsSlot == true, a => slotKeys.Contains(a.PromptKey))
+            .WhereIf(filter.IsSlot == false, a => !slotKeys.Contains(a.PromptKey));
         var page = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
         var rows = await select.OrderByDescending(a => a.UpdateTime).OrderBy(a => a.Id)

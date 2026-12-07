@@ -510,6 +510,9 @@ describe('智能体草稿编辑', () => {
 
     await vm.handlePromptCreated('chat.service');
 
+    expect(api.aiPromptList).toHaveBeenCalledWith(
+      expect.objectContaining({ isSlot: false }),
+    );
     expect(vm.promptOptions).toEqual([
       { label: '客服提示词（chat.service）', value: 'chat.service' },
     ]);

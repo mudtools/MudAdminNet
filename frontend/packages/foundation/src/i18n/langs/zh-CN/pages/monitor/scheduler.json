@@ -14,7 +14,7 @@
     "paused": "已暂停",
     "running": "运行中",
     "registered": "已注册",
-    "unregisteredHint": "未注册（触发/暂停不生效）",
+    "unregisteredHint": "未注册（触发/暂停不生效）：请确认执行端（JobWorker）已启动",
     "yes": "是",
     "no": "否",
     "logTypeExecution": "执行",
@@ -80,7 +80,8 @@
     "successRate": "成功率",
     "averageCost": "平均耗时",
     "failed": "失败次数",
-    "onlineInstances": "在线实例",
+    "onlineWorkers": "在线执行端",
+    "totalInstancesHint": "含管理端共 {count} 个实例",
     "unitTimes": "次",
     "unitInstances": "个"
   },
@@ -94,6 +95,21 @@
     "roleWorker": "执行端（Worker）",
     "roleUnknown": "未知",
     "empty": "暂无调度实例注册信息：当前为单机内存调度模式（Scheduling:InstanceRegistry=Single），仅注册本机实例"
+  },
+  "workerStatus": {
+    "offline": "调度执行端（JobWorker）已失联，定时任务暂停执行",
+    "offlineWithTime": "调度执行端（JobWorker）已失联（最后心跳 {time}），定时任务暂停执行",
+    "noRecord": "未发现调度执行端（JobWorker）注册记录，定时任务不会执行",
+    "undetectable": "当前为单机实例注册表（Scheduling:InstanceRegistry=Single），无法跨进程检测执行端；生产部署建议配置 Redis 实例注册表",
+    "devCommandLabel": "本地启动执行端（在 backend/ 目录执行）：",
+    "devCommand": "dotnet run --project hosts/MudAdmin.JobWorker",
+    "appHostLabel": "或一键编排（Api + JobWorker + MySQL/Redis/RabbitMQ）：",
+    "appHostCommand": "dotnet run --project hosts/MudAdmin.AppHost",
+    "productionHint": "生产环境：启动发布产物 jobworker/MudAdmin.JobWorker.dll",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "viewInstances": "查看实例"
   },
   "log": {
     "list": "执行历史",

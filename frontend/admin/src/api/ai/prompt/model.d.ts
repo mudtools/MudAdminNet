@@ -1,4 +1,4 @@
-import type { BaseEntity, ID } from '@/api/common';
+import type { BaseEntity, ID, PageQuery } from '@/api/common';
 
 /** 提示词资产；Version 用于修改/删除时的乐观锁校验。 */
 export interface AiPrompt extends BaseEntity {
@@ -23,6 +23,14 @@ export interface AiPrompt extends BaseEntity {
 }
 
 export type AiPromptPayload = Partial<AiPrompt>;
+
+/** 提示词分页筛选；isSlot 区分资产类别（true 仅平台槽位，false 仅提示词资产） */
+export interface AiPromptListQuery extends PageQuery {
+  isSlot?: boolean;
+  keyword?: string;
+  name?: string;
+  promptKey?: string;
+}
 
 export interface AiPromptDeletePayload {
   ids: ID[];

@@ -25,7 +25,7 @@ import {
   ReloadOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Alert, Button, Popconfirm, Tag } from 'antdv-next';
+import { Alert, Button, Popconfirm, Tag, Tooltip } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
 
@@ -332,9 +332,14 @@ async function handleToggleJob(row: JobInfo) {
           {{ formatTime(row.nextFireTime) }}
         </template>
         <template #status="{ row }">
-          <Tag v-if="!row.registered" color="red">
-            {{ $t('pages.monitor.scheduler.enum.unregistered') }}
-          </Tag>
+          <Tooltip
+            v-if="!row.registered"
+            :title="$t('pages.monitor.scheduler.enum.unregisteredHint')"
+          >
+            <Tag color="red">
+              {{ $t('pages.monitor.scheduler.enum.unregistered') }}
+            </Tag>
+          </Tooltip>
           <Tag v-else-if="!row.manageable">
             {{ $t('pages.monitor.scheduler.enum.observeOnly') }}
           </Tag>

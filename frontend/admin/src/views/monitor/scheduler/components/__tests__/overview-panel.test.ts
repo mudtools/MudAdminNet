@@ -17,9 +17,13 @@ const emptyOverview = {
   executions: 0,
   failed: 0,
   failureTop: [],
+  instanceRegistry: 'Single',
   onlineInstances: 0,
   successRate: 0,
   upcoming: [],
+  useAdoStore: false,
+  workerOnlineCount: 0,
+  workerStatus: 'undetectable',
 };
 
 beforeEach(() => {
@@ -34,6 +38,8 @@ describe('调度运行概览', () => {
 
     expect(api.jobOverview).toHaveBeenCalledWith(24);
     expect(wrapper.text()).toContain('窗口内尚无执行记录');
+    // 执行端运行态透传给页顶告警（PRD-13 F2）
+    expect(wrapper.emitted('workerStatus')).toEqual([['undetectable']]);
 
     const titles = wrapper
       .findAllComponents(Card)
@@ -59,6 +65,8 @@ describe('调度运行概览', () => {
     );
     expect(wrapper.html()).not.toContain('窗口内尚无执行记录');
     expect(wrapper.findAllComponents(Empty)).toHaveLength(0);
+    // 加载失败不透传状态，避免页顶告警基于脏数据误报
+    expect(wrapper.emitted('workerStatus')).toBeUndefined();
   });
 
   it('切换统计窗口后按新窗口重新查询', async () => {
@@ -69,5 +77,55 @@ describe('调度运行概览', () => {
     await flushPromises();
 
     expect(api.jobOverview).toHaveBeenLastCalledWith(1);
+  });
+
+  it('指标主值为在线执行端并附全角色实例数副信息', async () => {
+    api.jobOverview.mockResolvedValue({
+      ...emptyOverview,
+      instanceRegistry: 'Redis',
+      onlineInstances: 3,
+      workerOnlineCount: 2,
+      workerStatus: 'online',
+    });
+
+    const wrapper = shallowMount(OverviewPanel);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('在线执行端');
+    expect(wrapper.text()).toContain('含管理端共 3 个实例');
+    expect(wrapper.emitted('workerStatus')).toEqual([['online']]);
+  });
+
+  it('可检测模式下执行端全停时指标标红', async () => {
+    api.jobOverview.mockResolvedValue({
+      ...emptyOverview,
+      executions: 2,
+      instanceRegistry: 'Redis',
+      onlineInstances: 1,
+      successRate: 100,
+      workerOnlineCount: 0,
+      workerStatus: 'offline',
+    });
+
+    const wrapper = shallowMount(OverviewPanel);
+    await flushPromises();
+
+    expect(wrapper.html()).toContain('text-red-500');
+  });
+
+  it('单机注册表（undetectable）不做红色告警避免假红', async () => {
+    api.jobOverview.mockResolvedValue({
+      ...emptyOverview,
+      executions: 2,
+      onlineInstances: 0,
+      successRate: 100,
+      workerOnlineCount: 0,
+      workerStatus: 'undetectable',
+    });
+
+    const wrapper = shallowMount(OverviewPanel);
+    await flushPromises();
+
+    expect(wrapper.html()).not.toContain('text-red-500');
   });
 });

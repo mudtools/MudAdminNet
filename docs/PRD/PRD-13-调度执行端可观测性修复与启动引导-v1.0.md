@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | **v1.0（待评审）** |
+| 文档版本 | **v1.1（已实施，见 §11 落地核对）** |
 | 编制角色 | 产品经理 + 运维工程师（联合视角） |
 | 评审角色 | 产品经理 / 系统架构师 / 高级程序员 / 测试负责人 |
 | 编制日期 | 2026-12-07 |
@@ -16,6 +16,7 @@
 | 版本 | 日期 | 变更内容 | 作者 |
 |---|---|---|---|
 | v1.0 | 2026-12-07 | 首版：5 项修复/完善项 + 运维 Runbook + 4 个决策点 | 产品/运维 |
+| v1.1 | 2026-12-07 | 验收复核：补齐 §11 落地核对；修正 `index.vue` 模板未闭合（SFC 编译失败）与实例页轮询未兜底异常两处缺陷，新增页面级编排用例 | 高级开发 |
 
 > **行号说明**：文中 `file:line` 为评审时源码快照，实施以符号（函数/常量名）为准。
 
@@ -336,3 +337,25 @@ pnpm test:unit
 | 阶段三 | F5 自动刷新 + 全量门禁回归 + Runbook 校对 | 小 |
 
 实施约束：遵循根 `AGENTS.md`（新增/删除配置键需同步 `config.manifest.json`——本方案无新增键；注释/文案中文；前后端门禁全绿后交付）。
+
+---
+
+## 11. 实施落地核对（2026-12-07 验收）
+
+| 项 | 状态 | 落地位置 | 验证 |
+|---|---|---|---|
+| F1 | ✅ | `JobManagementDtos.cs`（`JobWorkerStatus` 常量 + `JobOverviewVo` 四字段）、`JobOverviewQueryHandler.cs`（`ResolveWorkerStatus`）、`Baselines/openapi.baseline.json` | `JobOverviewQueryTests` 四态矩阵 5 例；`MudAdmin.ContractTests` 140 例（net10.0 / net11.0 双 TFM 全绿） |
+| F2 | ✅ | `worker-status-alert.vue`、`index.vue`（页顶 + `viewInstances` 联动）、`scheduler.json` zh-CN / en-US `workerStatus` 节 | `worker-status-alert.test.ts` 5 例（四态渲染、心跳时间、复制命令、`viewInstances`、Single 不得出现"离线/启动命令"）；`scheduler/__tests__/index.test.ts` 2 例（online 不渲染、offline → 切实例 Tab） |
+| F3 | ✅ | `overview-panel.vue` 主值 `workerOnlineCount` + 「含管理端共 N 个实例」副信息，`danger` 仅在有跨进程事实时置红 | `overview-panel.test.ts` 6 例（口径、副信息、Redis 全停标红、Single 不假红） |
+| F4 | ✅ | `job-table.vue` Tag Tooltip 复用 `enum.unregisteredHint`；`job-detail-drawer.vue`「执行端注册」行同文案 | 纯文案，`check-i18n` 通过 |
+| F5 | ✅ | `instance-table.vue`：`onMounted` 加载后起 30s 轮询、`onUnmounted` 清理、手动刷新重置计时、轮询异常保留快照 | `instance-table.test.ts` 3 例（fake timers：建立 / 清理 / 重置） |
+| 文档 | ✅ | `docs/需求说明-01-系统基础设施.md` FR-6.13 / FR-6.14 + 验收补充 + §8「调度执行端未启动」期望行为 | 与本文四态口径一致 |
+
+**验收过程中修复的缺陷**
+
+| # | 缺陷 | 影响 | 处置 |
+|---|---|---|---|
+| 1 | `index.vue` 模板外层 `div` 缺失闭合标签（`Element is missing end tag`） | P0：调度中心页 SFC 编译失败，页面无法加载（`vue-tsc` 不校验标签结构，单测未覆盖该页） | 重排模板结构并新增 `scheduler/__tests__/index.test.ts` 页面级用例，防止再次回归 |
+| 2 | `instance-table.vue` 轮询直接 `void load()`，`load()` 无 catch | 单次网络异常产生未处理 Promise 拒绝，且首屏失败时计时器不启动，盯守失效 | `load()` 内兜底保留上一次快照（错误提示仍由请求层 `errorMessageMode` 给出），计时器无条件建立 |
+
+**一致确认**：未改 `JobInstanceVo`、未新增端点/权限码/配置键，`config.manifest.json` 无需变更；`OnlineInstances` 历史口径字段保留。
