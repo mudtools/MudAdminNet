@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Application.System;
 
@@ -12,6 +13,9 @@ namespace MudAdmin.Application.System;
 public static class AiAgentConfigComparer
 {
     private static readonly Regex IdentifierPattern = new("^[A-Za-z_$][A-Za-z0-9_$]*$", RegexOptions.Compiled);
+
+    /// <summary>节点取值序列化选项（camelCase + 忽略 null，与配置 JSON 口径一致）</summary>
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     public static IReadOnlyList<SysAiAgentConfigDiff> Compare(string baseJson, string targetJson)
     {
@@ -159,5 +163,5 @@ public static class AiAgentConfigComparer
             : $"{parent}['{property.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal)}']";
 
     private static JsonElement? ToElement(JsonNode? node)
-        => node is null ? null : JsonSerializer.SerializeToElement(node);
+        => node is null ? null : JsonSerializer.SerializeToElement(node, JsonOptions);
 }

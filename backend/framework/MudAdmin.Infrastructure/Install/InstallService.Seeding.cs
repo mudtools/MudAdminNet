@@ -8,16 +8,13 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Install;
 
 public sealed partial class InstallService
 {
-    private static readonly JsonSerializerOptions ConfigJsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
-    };
+    private static readonly JsonSerializerOptions ConfigJsonOptions = JsonDefaults.LocalFile;
 
     // ———————————————————— 基础数据 ————————————————————
 

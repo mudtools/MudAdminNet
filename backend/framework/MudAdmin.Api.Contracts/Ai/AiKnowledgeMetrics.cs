@@ -53,6 +53,10 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> RerankFallbackCount =
         Meter.CreateCounter<long>("retrieval.rerank.fallback.count", "{time}", "Rerank 降级次数");
 
+    /// <summary>重排输入体积收敛次数（单条截断或总量预算用尽）</summary>
+    public static readonly Counter<long> RerankInputTrimmedCount =
+        Meter.CreateCounter<long>("retrieval.rerank.input.trimmed.count", "{time}", "重排输入体积收敛次数（单条截断或总量预算用尽）");
+
     /// <summary>关键词通道降级次数</summary>
     public static readonly Counter<long> KeywordFallbackCount =
         Meter.CreateCounter<long>("retrieval.keyword.fallback.count", "{time}", "关键词通道降级次数");

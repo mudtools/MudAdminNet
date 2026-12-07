@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Api.Contracts.Ai;
 
@@ -97,11 +98,9 @@ public sealed record AiChatAttachment(
 /// </summary>
 public static class AiAttachmentJson
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
-
     /// <summary>序列化附件元数据（空集合返回 null，落库即空）</summary>
     public static string? Serialize(IReadOnlyList<AiChatAttachment>? attachments)
-        => attachments is { Count: > 0 } ? JsonSerializer.Serialize(attachments, SerializerOptions) : null;
+        => attachments is { Count: > 0 } ? JsonSerializer.Serialize(attachments, JsonDefaults.Web) : null;
 
     /// <summary>反序列化附件元数据（空/损坏一律返回空集合，历史回显不因脏数据报错）</summary>
     public static IReadOnlyList<AiChatAttachment> Deserialize(string? json)
@@ -113,7 +112,7 @@ public static class AiAttachmentJson
 
         try
         {
-            return JsonSerializer.Deserialize<List<AiChatAttachment>>(json, SerializerOptions) ?? [];
+            return JsonSerializer.Deserialize<List<AiChatAttachment>>(json, JsonDefaults.Web) ?? [];
         }
         catch (JsonException)
         {
@@ -151,10 +150,8 @@ public sealed record AiChatCitation(
 /// <summary>引用元数据 JSON：只存展示与重新鉴权所需标识，不存文档正文</summary>
 public static class AiCitationJson
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
-
     public static string? Serialize(IReadOnlyList<AiChatCitation>? citations)
-        => citations is { Count: > 0 } ? JsonSerializer.Serialize(citations, SerializerOptions) : null;
+        => citations is { Count: > 0 } ? JsonSerializer.Serialize(citations, JsonDefaults.Web) : null;
 
     public static IReadOnlyList<AiChatCitation> Deserialize(string? json)
     {
@@ -165,7 +162,7 @@ public static class AiCitationJson
 
         try
         {
-            return JsonSerializer.Deserialize<List<AiChatCitation>>(json, SerializerOptions) ?? [];
+            return JsonSerializer.Deserialize<List<AiChatCitation>>(json, JsonDefaults.Web) ?? [];
         }
         catch (JsonException)
         {

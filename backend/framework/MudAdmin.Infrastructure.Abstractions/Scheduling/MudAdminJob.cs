@@ -6,6 +6,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Abstractions.Scheduling;
 
@@ -47,6 +48,9 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
     public static string BroadcastDeliveredKey => "broadcastDelivered";
 
     #endregion
+
+    /// <summary>wfContext 序列化选项（camelCase + 保留 null，JobDataMap 持久化往返一致）</summary>
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
 
     /// <summary>执行入口（IJob）：日志包装 + 重试策略 + 终态落库（成功/失败/取消均记录）</summary>
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
@@ -174,7 +178,7 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
 
         try
         {
-            return JsonSerializer.Deserialize<Dictionary<string, string?>>(raw) ?? [];
+            return JsonSerializer.Deserialize<Dictionary<string, string?>>(raw, JsonOptions) ?? [];
         }
         catch (JsonException ex)
         {
@@ -196,13 +200,13 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
             return; // 任务未注册（如被删除），仅执行不写回
         }
 
-        detail.JobDataMap[WfContextKey] = JsonSerializer.Serialize(wfContext);
+        detail.JobDataMap[WfContextKey] = JsonSerializer.Serialize(wfContext, JsonOptions);
         await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, ct);
     }
 
     /// <summary>序列化工作流上下文（供日志/结果消息展示）</summary>
     protected static string SerializeWfContext(Dictionary<string, string?> wfContext)
-        => JsonSerializer.Serialize(wfContext);
+        => JsonSerializer.Serialize(wfContext, JsonOptions);
 
     #endregion
 

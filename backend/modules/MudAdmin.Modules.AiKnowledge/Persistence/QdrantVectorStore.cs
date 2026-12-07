@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
@@ -234,7 +235,7 @@ public sealed class QdrantVectorStore(
                 }).ToArray()
             });
         }
-        return JsonSerializer.SerializeToElement(new { must });
+        return JsonSerializer.SerializeToElement(new { must }, JsonDefaults.Web);
     }
 
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, string message)

@@ -10,8 +10,12 @@ namespace MudAdmin.Modules.AiKnowledge.Domain;
 /// </para>
 /// <para>
 /// 校验必须与全局值一起做：只覆盖其中一个时另一个仍取全局值，
-/// 单独校验覆盖值会放过"重叠 ≥ 目标"这种在索引期必然出错的组合。
+/// 单独校验覆盖值会放过“重叠 ≥ 目标”这种在索引期必然出错的组合。
 /// 因此写入侧（命令处理器）与运行侧（<c>KnowledgeChunker</c>）共用本类型，避免两套规则漂移。
+/// </para>
+/// <para>
+/// 字符模式的重叠是<b>前缀回填</b>语义（块文本 = 上一块尾部 + 本块正文），重叠过大会让块向量文本长度逼近两倍目标、
+/// 并产生大量近重复块，故额外限制「重叠 ≤ 目标的一半」（与 token 模式保持一致）。
 /// </para>
 /// </summary>
 public static class AiKnowledgeChunkSizing
@@ -45,6 +49,14 @@ public static class AiKnowledgeChunkSizing
         if (overlap >= target)
         {
             throw new DomainException($"分块重叠字符数必须小于目标字符数（当前 {overlap}/{target}）");
+        }
+
+        // 前缀回填语义下块文本长度 ≈ 目标 + 重叠：重叠超过一半会让 embedding 输入体积翻倍、
+        // 并制造大量近重复块（检索期才由去重补救，属于事后治理），因此在源头收紧。
+        if (overlap * 2 > target)
+        {
+            throw new DomainException(
+                $"分块重叠字符数不能超过目标字符数的一半（当前 {overlap}/{target}）：重叠过大将放大块体积并产生大量近重复分段");
         }
 
         return (target, overlap);

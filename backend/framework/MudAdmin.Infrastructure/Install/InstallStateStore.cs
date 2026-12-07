@@ -1,7 +1,9 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -138,13 +140,8 @@ public sealed class InstallState
 /// </summary>
 public sealed class InstallStateStore : IInstallStateReader, IDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new JsonStringEnumConverter() }
-    };
+    private static readonly JsonSerializerOptions JsonOptions =
+        JsonDefaults.CreateLocalFile(o => o.Converters.Add(new JsonStringEnumConverter()));
 
     private readonly InstallOptions _options;
     private readonly SemaphoreSlim _writeLock = new(1, 1);

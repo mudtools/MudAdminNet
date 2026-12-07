@@ -229,7 +229,7 @@ public sealed partial class AiKnowledgeRetriever(
         }
         var ordered = (string.IsNullOrEmpty(rerankKey)
             ? candidates.Take(topK).Select(a => (a.Row, Score: a.Match.Score))
-            : await RerankAsync(rerankKey, request.Question, candidates, topK, timeout.Token, ct)).ToList();
+            : await RerankAsync(rerankKey, request.Question, candidates, topK, trace, timeout.Token, ct)).ToList();
         trace?.AddStage("rerank", candidates.Length, ordered.Count, rerankSkipNote);
 
         ordered = await ApplyPostRetrievalAsync(ordered,
@@ -439,31 +439,66 @@ public sealed partial class AiKnowledgeRetriever(
     }
 
     /// <summary>
-    /// Rerank 重排：候选按重排分数降序，未返回的候选排在其后并保留融合分数；
+    /// Rerank 重排：送排前先做体积收敛（单条截断 + 总量预算），送排候选按重排分数降序；
+    /// 未送排或模型未返回的候选保留融合分数排在其后，不直接丢弃；
     /// 模型缺失、类型不符或调用失败时整体降级为融合原顺序。
     /// </summary>
     private async Task<(AiKnowledgeCitationRow Row, double Score)[]> RerankAsync(string modelKey, string question,
         (AiVectorMatch Match, AiKnowledgeCitationRow Row)[] candidates, int topK,
-        CancellationToken timeoutToken, CancellationToken ct)
+        RetrievalTraceCollector? trace, CancellationToken timeoutToken, CancellationToken ct)
     {
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
-            var result = await rerankClient.RerankAsync(modelKey, question,
-                candidates.Select(a => a.Row.Content).ToArray(), Math.Min(topK, candidates.Length), timeoutToken);
+            var (inputs, indexes, trimmed) = AiRerankInputBudget.Build(
+                candidates.Select(a => a.Row.Content).ToArray(),
+                ragOptions.Value.RerankMaxCharsPerDocument,
+                ragOptions.Value.RerankMaxTotalChars);
+            if (trimmed)
+            {
+                AiKnowledgeMetrics.RerankInputTrimmedCount.Add(1);
+                Log.LogRerankInputTrimmed(logger, candidates.Length, inputs.Count);
+                trace?.AddStage("rerankInput", candidates.Length, inputs.Count, "单条截断或总量预算收敛");
+            }
+
+            if (inputs.Count == 0)
+            {
+                return candidates.Take(topK).Select(a => (a.Row, a.Match.Score)).ToArray();
+            }
+
+            var result = await rerankClient.RerankAsync(modelKey, question, inputs.ToArray(),
+                Math.Min(topK, inputs.Count), timeoutToken);
             AiKnowledgeMetrics.RerankDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
-            var scores = result.Items.GroupBy(a => a.Index).ToDictionary(a => a.Key, a => a.Max(b => b.Score));
+            // 送排数组是候选的子集，重排返回的下标先经 indexes 映射回原始候选下标，再按候选去重取最高分。
+            var scores = new Dictionary<int, double>();
+            foreach (var item in result.Items)
+            {
+                if (item.Index < 0 || item.Index >= indexes.Count)
+                {
+                    continue;
+                }
+
+                var candidateIndex = indexes[item.Index];
+                if (!scores.TryGetValue(candidateIndex, out var score) || item.Score > score)
+                {
+                    scores[candidateIndex] = item.Score;
+                }
+            }
+
             if (scores.Count == 0)
             {
                 return candidates.Take(topK).Select(a => (a.Row, a.Match.Score)).ToArray();
             }
+
             return candidates
-                .Select((item, index) => (item.Row,
-                    Score: scores.TryGetValue(index, out var score) ? score : double.NegativeInfinity))
-                .OrderByDescending(a => a.Score)
-                .ThenBy(a => a.Row.ChunkId)
+                .Select((item, index) => (item, index))
+                .OrderByDescending(pair => scores.ContainsKey(pair.index))
+                .ThenByDescending(pair => scores.GetValueOrDefault(pair.index, double.NegativeInfinity))
+                .ThenByDescending(pair => pair.item.Match.Score)
+                .ThenBy(pair => pair.item.Row.ChunkId)
                 .Take(topK)
-                .Select(a => (a.Row, a.Score < 0 ? 0d : a.Score))
+                .Select(pair => (pair.item.Row,
+                    scores.TryGetValue(pair.index, out var score) ? Math.Max(score, 0d) : pair.item.Match.Score))
                 .ToArray();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -607,6 +642,9 @@ public sealed partial class AiKnowledgeRetriever(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "Rerank 模型 {ModelKey} 重排失败，已退化为融合原顺序")]
         public static partial void LogRerankFallback(ILogger logger, string? modelKey, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "重排输入超出模型预算，已从 {Total} 条候选收敛为 {Kept} 条送排")]
+        public static partial void LogRerankInputTrimmed(ILogger logger, int total, int kept);
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "检索去重丢弃 {Dropped} 个近重复分段（共 {Total}）")]
         public static partial void LogRedundancyDropped(ILogger logger, int dropped, int total);

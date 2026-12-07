@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai.Memory;
 
@@ -26,7 +27,7 @@ public sealed partial class AiMemoryToolService(
     IOptionsMonitor<AiOptions> options,
     ILogger<AiMemoryToolService> logger)
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions SerializerOptions = JsonDefaults.Web;
 
     /// <summary>记忆能力是否启用（工具目录据此决定是否挂载）</summary>
     public bool Enabled => options.CurrentValue.Memory.Enabled;

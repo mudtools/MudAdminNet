@@ -1,6 +1,8 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -18,11 +20,7 @@ internal static class InstallConfigWriter
         AllowTrailingCommas = true
     };
 
-    private static readonly JsonSerializerOptions WriteOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
-    };
+    private static readonly JsonSerializerOptions WriteOptions = JsonDefaults.LocalFile;
 
     /// <summary>
     /// 合并：读现有 JSON（可空）→ 用 <paramref name="overrides"/> 覆盖同名节 → 序列化。

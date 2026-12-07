@@ -201,7 +201,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   （多标签互不踢线）；`connectionId` 缺省退化为按 token 登记（同令牌只保留一条）。移除一律实例比对，禁止按 key 盲删。
 - 关闭语义：每个 `SseClient` 自持关闭令牌，踢线/撤销/写失败/客户端断开/停机都只发信号，控制器在 `WaitForCloseAsync()` 收口；
   写帧使用连接令牌（不随业务请求取消），写失败自动关闭连接。
-- 线协议：业务帧 `[id: messageId]event: message`，控制帧 `event: kicked` / `event: revoked`（data 为 `{"reason":"..."}`），
+- 线协议：业务帧 `[id: messageId]event: message`（`data.messageId` 为字符串，`timestamp` 为数字），控制帧 `event: kicked` / `event: revoked`（data 为 `{"reason":"..."}`），
   心跳/建连走注释帧 `: heartbeat` / `: connected`。
 - 控制帧语义：`kicked`（同标识替换 / `too-many-connections` 超限淘汰）**只停本页推送**，不得触发登出；
   只有 `revoked`（登出/强踢/停用/改密/令牌过期）才走登出。登出会把令牌撤销广播给全部标签与节点，
@@ -212,6 +212,14 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   跨节点广播主题 `global:message` 是跨端硬契约（`SseSessionManager` 常量），不可配置。
 - 发布降级：主题未就绪或发布失败 → 本节点投递并记 Warning，异常不外抛（消息已落库，推送是旁路能力）。
 - 撤销链路：登出必须走 `IUserSessionManager.RevokeByTokenAsync`（撤销 + refresh 清理 + `session-revoked` 广播一次完成）。
+
+### JSON 序列化
+
+- 唯一来源 `MudAdmin.SharedKernel.Serialization.JsonDefaults`：`Web`（前端/进程间，省略空值）、`Storage`（落库往返，保留空值）、`LocalFile`（本地文件，缩进 + 中文不转义）；需要附加开关用 `CreateWeb/CreateStorage/CreateLocalFile`。
+- 调用点禁止 `new JsonSerializerOptions(...)`；哈希缓存/Redis/SSE/工作流/安装器等旁路同样传入配置档。表示层（HTTP 输出/MVC）由 `MudAdminJsonOptions` 统一追加长整型字符串化、日期格式与脱敏。
+- 共享三档**不设置** `DictionaryKeyPolicy`（任意键字典会被改名）；只有表示层输出管道启用字典键驼峰。
+- 超过 JS 安全整数的 long 对外必须是字符串：HTTP 走 `LongToStringConverter`；SSE/Redis 旁路在契约属性上标注同一转换器（`PushPayload.MessageId`）。
+- 白名单仅限 MCP 协议报文、工作流 `JsonElement` 解析、安装器读取外部配置；门禁 `JsonSerializationArchitectureTests` 会扫描源码并在新增违规时失败。
 
 ### 集成能力（IP 归属地 / MQTT）
 

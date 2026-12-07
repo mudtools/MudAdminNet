@@ -282,11 +282,18 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag 的文档、分段、检索、批次、租约与重试上限必须为正数（重叠允许为 0）"));
         }
-        if (rag.GetValue("ChunkOverlapChars", ragDefaults.ChunkOverlapChars)
-            >= rag.GetValue("ChunkTargetChars", ragDefaults.ChunkTargetChars))
+        var chunkTargetChars = rag.GetValue("ChunkTargetChars", ragDefaults.ChunkTargetChars);
+        var chunkOverlapChars = rag.GetValue("ChunkOverlapChars", ragDefaults.ChunkOverlapChars);
+        if (chunkOverlapChars >= chunkTargetChars)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:ChunkOverlapChars 必须小于 ChunkTargetChars"));
+        }
+        else if (chunkOverlapChars * 2 > chunkTargetChars)
+        {
+            // 前缀回填语义下块文本长度 ≈ 目标 + 重叠，超过一半会让块体积逼近翻倍并制造大量近重复分段。
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ChunkOverlapChars 不能超过 ChunkTargetChars 的一半（前缀回填语义下重叠过大会放大块体积）"));
         }
 
         var chunkingStrategy = rag.GetValue("ChunkingStrategy", ragDefaults.ChunkingStrategy);
@@ -305,10 +312,34 @@ public static class ConfigConsistencyValidator
         }
         var chunkTargetTokens = rag.GetValue("ChunkTargetTokens", ragDefaults.ChunkTargetTokens);
         var chunkOverlapTokens = rag.GetValue("ChunkOverlapTokens", ragDefaults.ChunkOverlapTokens);
-        if (chunkTargetTokens <= 0 || chunkOverlapTokens < 0 || chunkOverlapTokens >= chunkTargetTokens)
+        if (chunkTargetTokens <= 0 || chunkOverlapTokens < 0)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                "Ai:Rag:ChunkTargetTokens 必须为正数且 ChunkOverlapTokens 必须小于它"));
+                "Ai:Rag:ChunkTargetTokens 必须为正数且 ChunkOverlapTokens 不能为负"));
+        }
+        else if (chunkOverlapTokens >= chunkTargetTokens)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ChunkTargetTokens 必须大于 ChunkOverlapTokens"));
+        }
+        else if (chunkOverlapTokens * 2 > chunkTargetTokens)
+        {
+            // token 窗口是真重叠（步长 = 窗口 - 重叠），过大不会像字符域那样膨胀块体积，但同样制造大量近重复窗口。
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ChunkOverlapTokens 不能超过 ChunkTargetTokens 的一半（重叠过大会制造大量近重复分段）"));
+        }
+
+        var rerankMaxCharsPerDocument = rag.GetValue("RerankMaxCharsPerDocument", ragDefaults.RerankMaxCharsPerDocument);
+        var rerankMaxTotalChars = rag.GetValue("RerankMaxTotalChars", ragDefaults.RerankMaxTotalChars);
+        if (rerankMaxCharsPerDocument <= 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:RerankMaxCharsPerDocument 必须为正数"));
+        }
+        if (rerankMaxTotalChars < rerankMaxCharsPerDocument)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:RerankMaxTotalChars 不得小于 RerankMaxCharsPerDocument"));
         }
         var redundancyThreshold = rag.GetValue("RedundancyThreshold", ragDefaults.RedundancyThreshold);
         if (redundancyThreshold is < 0 or > 1)

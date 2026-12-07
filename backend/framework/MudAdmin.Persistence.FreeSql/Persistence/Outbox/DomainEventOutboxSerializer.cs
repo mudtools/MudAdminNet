@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 
@@ -10,13 +11,16 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 /// </summary>
 public static class DomainEventOutboxSerializer
 {
+    /// <summary>发件箱载荷序列化选项（camelCase + 保留 null，保证反序列化往返一致）</summary>
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
+
     /// <summary>序列化为（类型名、短类型名、JSON）</summary>
     public static (string EventType, string EventName, string Payload) Serialize(IDomainEvent domainEvent)
     {
         var type = domainEvent.GetType();
         var eventType = type.AssemblyQualifiedName
                         ?? throw new InvalidOperationException($"事件类型缺少程序集限定名：{type.FullName}");
-        return (eventType, type.Name, JsonSerializer.Serialize(domainEvent, type));
+        return (eventType, type.Name, JsonSerializer.Serialize(domainEvent, type, JsonOptions));
     }
 
     /// <summary>按类型名与 JSON 还原事件；类型缺失或反序列化失败抛出明确异常</summary>
@@ -24,7 +28,7 @@ public static class DomainEventOutboxSerializer
     {
         var type = Resolve(eventType)
                    ?? throw new InvalidOperationException($"无法解析领域事件类型：{eventType}");
-        var domainEvent = JsonSerializer.Deserialize(payload, type) as IDomainEvent
+        var domainEvent = JsonSerializer.Deserialize(payload, type, JsonOptions) as IDomainEvent
                           ?? throw new InvalidOperationException($"领域事件反序列化结果不是 IDomainEvent：{eventType}");
         return domainEvent;
     }

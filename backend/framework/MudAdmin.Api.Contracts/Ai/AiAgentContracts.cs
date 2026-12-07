@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using MudAdmin.SharedKernel.Serialization;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>草稿引用的提示词；Version 是提示词乐观锁版本，可空。</summary>
@@ -193,11 +195,8 @@ public static class AiBuiltInAgent
 /// <summary>发布配置与草稿配置共用的确定性 JSON/SHA-256 口径。</summary>
 public static class AiAgentConfigJson
 {
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-    };
+    private static readonly JsonSerializerOptions Options =
+        JsonDefaults.CreateWeb(o => o.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
 
     public static string Serialize<T>(T config) => JsonSerializer.Serialize(config, Options);
 

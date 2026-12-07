@@ -37,9 +37,23 @@ public sealed class ChunkCoordinateContractTests
             data.Add(strategy, new string('无', 800));
             data.Add(strategy, "重复段落。\n\n重复段落。\n\n重复段落。");
             data.Add(strategy, "第一行\r\n第二行\r\n\r\n第三行\r\n");
+            // 表格感知切片：整段表格按行打包并重复表头；以及“表格 + 后续段落”的混合区间。
+            data.Add(strategy, BuildMarkdownTable(30));
+            data.Add(strategy, BuildMarkdownTable(4) + "\n\n表格后的说明段落，用于验证非表格内容不被吞掉。");
         }
 
         return data;
+    }
+
+    private static string BuildMarkdownTable(int rows)
+    {
+        var lines = new List<string> { "| 编号 | 名称 | 数量 |", "| --- | --- | --- |" };
+        for (var index = 1; index <= rows; index++)
+        {
+            lines.Add($"| {index} | 项目{index} | {index * 7} |");
+        }
+
+        return string.Join("\n", lines) + "\n";
     }
 
     [Theory]

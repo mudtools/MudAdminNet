@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Domain;
 
@@ -29,12 +30,7 @@ public readonly record struct WorkflowFormBinding(
 {
     private const string OnlineKind = "ONLINE";
 
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
+    private static readonly JsonSerializerOptions Options = JsonDefaults.Web;
 
     /// <summary>未绑定；存储值为 null</summary>
     public static WorkflowFormBinding None => new(WorkflowFormBindingKind.None, null, null, null);

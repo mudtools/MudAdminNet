@@ -7,6 +7,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Demo.Jobs;
 
@@ -19,12 +20,14 @@ namespace MudAdmin.Modules.Demo.Jobs;
 public sealed partial class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter)
     : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
         var wfContext = ParseWfContext(context);
         var settlementDate = ResolveSettlementDate(wfContext);
         var bill = new BillDto(23456789L, "alipay", settlementDate, 2345.67m);
-        wfContext["alipay"] = JsonSerializer.Serialize(bill);
+        wfContext["alipay"] = JsonSerializer.Serialize(bill, JsonOptions);
 
         await UpdatePersistedWfContextAsync(context, wfContext, ct);
         if (Logger.IsEnabled(LogLevel.Information))
@@ -32,7 +35,7 @@ public sealed partial class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobR
             var contextText = SerializeWfContext(wfContext);
             Log.LogInformation1(Logger, contextText);
         }
-        return JobExecutionResult.Success($"支付宝账单生成：{JsonSerializer.Serialize(bill)}");
+        return JobExecutionResult.Success($"支付宝账单生成：{JsonSerializer.Serialize(bill, JsonOptions)}");
     }
 
     /// <summary>清算日期：上下文缺失或为 "sysdate" 时取当前时间（对应源 DateUtils.now()）</summary>

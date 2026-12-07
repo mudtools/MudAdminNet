@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -26,11 +28,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
 
 
-    private static readonly JsonSerializerOptions ReportJsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
-    };
+    private static readonly JsonSerializerOptions ReportJsonOptions = JsonDefaults.LocalFile;
 
     private readonly InstallOptions _options;
     private readonly InstallStateStore _store;

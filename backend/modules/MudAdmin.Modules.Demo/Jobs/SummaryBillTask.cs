@@ -7,6 +7,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Demo.Jobs;
 
@@ -18,6 +19,8 @@ namespace MudAdmin.Modules.Demo.Jobs;
 public sealed partial class SummaryBillTask(ILogger<SummaryBillTask> logger, IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter)
     : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
         var wfContext = ParseWfContext(context);
@@ -39,7 +42,7 @@ public sealed partial class SummaryBillTask(ILogger<SummaryBillTask> logger, IJo
 
         try
         {
-            return JsonSerializer.Deserialize<BillDto>(billJson)?.BillAmount ?? 0m;
+            return JsonSerializer.Deserialize<BillDto>(billJson, JsonOptions)?.BillAmount ?? 0m;
         }
         catch (JsonException ex)
         {

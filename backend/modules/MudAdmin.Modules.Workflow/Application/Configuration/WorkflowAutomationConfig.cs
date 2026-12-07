@@ -3,6 +3,7 @@ using System.Text.Json;
 using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -15,10 +16,7 @@ public static class WorkflowAutomationConfig
     /// <summary>自动化配置在 node.ext 中的编码</summary>
     public const string ExtCode = "AutomationEnum";
 
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    private static readonly JsonSerializerOptions Options = JsonDefaults.Web;
 
     /// <summary>动作类型</summary>
     public static class ActionTypes
