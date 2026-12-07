@@ -722,6 +722,13 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/rerank-models": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}": {
       "parameters": [
         "path:id"
@@ -3826,6 +3833,17 @@
         "200"
       ]
     },
+    "POST /document/batch/knowledge-import": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /document/batch/move": {
       "parameters": [],
       "requestBodies": [
@@ -3958,19 +3976,6 @@
         "path:id"
       ],
       "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "POST /document/{id}/knowledge-import": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [
-        "application/*+json",
-        "application/json",
-        "text/json"
-      ],
       "responses": [
         "200"
       ]
@@ -6290,6 +6295,7 @@
       "name": "string",
       "description": "string?",
       "embeddingModelKey": "string",
+      "rerankModelKey": "string?",
       "chunkTargetChars": "union(integer|string)?",
       "chunkOverlapChars": "union(integer|string)?"
     },
@@ -6320,7 +6326,8 @@
       "vectorSyncStatus": "string",
       "chunkCount": "union(integer|string)",
       "indexedAt": "any",
-      "createTime": "any"
+      "createTime": "any",
+      "canDownloadOriginal": "boolean"
     },
     "AiKnowledgeCatalogItemVo": {
       "id": "any",
@@ -6355,6 +6362,8 @@
       "fileName": "string",
       "contentType": "string?",
       "fileSize": "any",
+      "sourceDocumentId": "any",
+      "canDownloadOriginal": "boolean",
       "ownerId": "any",
       "status": "string",
       "vectorSyncStatus": "string",
@@ -6421,6 +6430,11 @@
       "elapsedMilliseconds": "any",
       "trace": "oneOf($ref:AiKnowledgePreviewTrace|null)"
     },
+    "AiKnowledgeRerankModelOption": {
+      "modelKey": "string",
+      "displayName": "string",
+      "enabled": "boolean"
+    },
     "AiKnowledgeStatusBo": {
       "version": "union(integer|string)",
       "enabled": "boolean"
@@ -6431,6 +6445,7 @@
       "name": "string",
       "description": "string?",
       "embeddingModelKey": "string",
+      "rerankModelKey": "string?",
       "chunkTargetChars": "union(integer|string)?",
       "chunkOverlapChars": "union(integer|string)?"
     },
@@ -6441,6 +6456,7 @@
       "embeddingModelKey": "string",
       "embeddingModelName": "string",
       "embeddingDimension": "union(integer|string)",
+      "rerankModelKey": "string?",
       "status": "string",
       "ownerId": "any",
       "ownerName": "string",
@@ -6471,6 +6487,7 @@
       "status": "string",
       "embeddingModelKey": "string",
       "embeddingDimension": "union(integer|string)",
+      "rerankModelKey": "string?",
       "documentCount": "union(integer|string)",
       "readyDocumentCount": "union(integer|string)",
       "failedDocumentCount": "union(integer|string)",
@@ -6787,6 +6804,14 @@
     "DocumentBatchBo": {
       "ids": "array<any>"
     },
+    "DocumentBatchKnowledgeImportBo": {
+      "documentIds": "array<any>",
+      "knowledgeIds": "array<any>"
+    },
+    "DocumentBatchKnowledgeImportVo": {
+      "submittedDocumentIds": "array<any>",
+      "duplicatedDocumentIds": "array<any>"
+    },
     "DocumentBatchMoveBo": {
       "ids": "array<any>",
       "categoryId": "any"
@@ -6835,9 +6860,6 @@
       "sheetName": "string",
       "headers": "array<string>",
       "rows": "array<array<string>>"
-    },
-    "DocumentImportKnowledgeBo": {
-      "knowledgeIds": "array<any>"
     },
     "DocumentKnowledgeImportStatus": {
       "documentId": "any",
@@ -8415,6 +8437,12 @@
       "data": "oneOf($ref:DesignerValidationVo|null)",
       "errorCode": "string?"
     },
+    "ROfDocumentBatchKnowledgeImportVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:DocumentBatchKnowledgeImportVo|null)",
+      "errorCode": "string?"
+    },
     "ROfDocumentOverviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8635,6 +8663,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiKnowledgeEmbeddingModelOption>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiKnowledgeRerankModelOption": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiKnowledgeRerankModelOption>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfCacheNameVo": {

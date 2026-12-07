@@ -596,6 +596,56 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 发布体检应对多库未配重排给出非阻断警告()
+    {
+        var warning = await CheckAsync(new AiAgentKnowledgeConfig(true, 3, 0.4, null, false, [700, 701]));
+        var issue = Assert.Single(warning.Issues, item => item.Code == "knowledge_rerank_suggested");
+        Assert.Equal(AiAgentPublishIssueLevels.Warning, issue.Level);
+        Assert.Contains("重排", issue.Message);
+
+        var configured = await CheckAsync(
+            new AiAgentKnowledgeConfig(true, 3, 0.4, null, false, [700, 701], "rerank-bge"));
+        Assert.DoesNotContain(configured.Issues, item => item.Code == "knowledge_rerank_suggested");
+
+        var single = await CheckAsync(new AiAgentKnowledgeConfig(true, 3, 0.4, null, false, [700]));
+        Assert.DoesNotContain(single.Issues, item => item.Code == "knowledge_rerank_suggested");
+
+        var recallOff = await CheckAsync(new AiAgentKnowledgeConfig(false, 3, 0.4, null, false, [700, 701]));
+        Assert.DoesNotContain(recallOff.Issues, item => item.Code == "knowledge_rerank_suggested");
+    }
+
+    private async Task<AiAgentPublishCheckResult> CheckAsync(AiAgentKnowledgeConfig knowledge)
+    {
+        var prompts = Prompts();
+        var agents = Agents();
+        var promptKey = $"check-prompt-{++_nextId}";
+        var prompt = SysAiPrompt.Create(promptKey, "系统助手", "冻结正文", null);
+        prompt.Id = ++_nextId;
+        await prompts.AddAsync(prompt);
+        var agent = SysAiAgent.Create($"check-{++_nextId}", "体检智能体", null, null);
+        agent.Id = ++_nextId;
+        await agents.AddAsync(agent);
+        var (json, hash) = AiAgentConfigCodec.SerializeDraft(Config() with
+        {
+            Prompt = new AiAgentPromptReference(promptKey, 1),
+            Knowledge = knowledge
+        });
+        var version = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        version.Id = ++_nextId;
+        await agents.AddVersionAsync(version);
+        var ids = knowledge.Ids ?? [];
+        await agents.ReplaceKnowledgeRefsAsync(version.Id, ids);
+        var catalog = Substitute.For<IAiKnowledgeCatalog>();
+        catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>(
+                ids.Select(id => new AiKnowledgeHealth(id, $"库{id}", true, true, true, 1024, 1, 1, 0, 0))
+                    .ToArray()));
+        var validator = new AiAgentPublishValidator(agents, prompts, Models(), _mcp, catalog,
+            Substitute.For<IAiKnowledgeBindingAuthorizer>());
+        return (await validator.ValidateAsync(agent, version, CancellationToken.None)).Check;
+    }
+
+    [Fact]
     public async Task 发布应拒绝缺失停用或模块缺席的MCP服务()
     {
         var (agent, _, _) = await PublishAsync();

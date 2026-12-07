@@ -10,10 +10,10 @@ import DocumentList from '../index.vue';
 const api = vi.hoisted(() => ({
   documentArchive: vi.fn(),
   documentBatchDownload: vi.fn(),
+  documentBatchKnowledgeImport: vi.fn(),
   documentBatchMove: vi.fn(),
   documentCategoryTree: vi.fn(),
   documentDownload: vi.fn(),
-  documentKnowledgeImport: vi.fn(),
   documentList: vi.fn(),
   documentPolicy: vi.fn(),
   documentPublish: vi.fn(),

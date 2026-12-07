@@ -8,7 +8,10 @@ const state = vi.hoisted(() => ({
   message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));
 
-const api = vi.hoisted(() => ({ aiKnowledgePreview: vi.fn() }));
+const api = vi.hoisted(() => ({
+  aiKnowledgePreview: vi.fn(),
+  aiKnowledgeRerankModels: vi.fn(),
+}));
 vi.mock('@/api/ai/knowledge', () => api);
 
 vi.mock('@/views/ai/assistant/platform', () => ({
@@ -51,6 +54,40 @@ vi.mock('antdv-next', async () => {
     },
   };
   const Input = Object.assign(passthrough('Input', ['value']), { TextArea });
+  const Select = {
+    name: 'Select',
+    props: [
+      'allowClear',
+      'loading',
+      'optionFilterProp',
+      'options',
+      'placeholder',
+      'showSearch',
+      'value',
+    ],
+    emits: ['change', 'update:value'],
+    setup(props: any, { emit }: any) {
+      return () =>
+        h(
+          'select',
+          {
+            class: 'select',
+            onChange: (event: any) => {
+              const value = event.target.value || undefined;
+              emit('update:value', value);
+              emit('change', value);
+            },
+            value: props.value ?? '',
+          },
+          [
+            h('option', { value: '' }, props.placeholder ?? ''),
+            ...(props.options ?? []).map((option: any) =>
+              h('option', { value: option.value }, option.label),
+            ),
+          ],
+        );
+    },
+  };
   const Alert = {
     name: 'Alert',
     props: ['message', 'type', 'showIcon'],
@@ -94,6 +131,7 @@ vi.mock('antdv-next', async () => {
           );
       },
     },
+    Select,
     Switch: passthrough('Switch', ['checked', 'size']),
     Tag: passthrough('Tag', ['color']),
     Tooltip: passthrough('Tooltip', ['title']),
@@ -128,6 +166,10 @@ beforeEach(() => {
     items: [],
     trace: null,
   });
+  api.aiKnowledgeRerankModels.mockResolvedValue([
+    { modelKey: 'rerank-bge', displayName: 'BGE 重排', enabled: true },
+    { modelKey: 'rerank-off', displayName: '停用重排', enabled: false },
+  ]);
 });
 
 describe('召回与自验面板', () => {
@@ -151,6 +193,62 @@ describe('召回与自验面板', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('当前账号无权执行召回测试或问答自验');
+  });
+
+  it('重排下拉默认值来自工作台库配置', async () => {
+    const wrapper = mountPanel({ rerankModelKey: 'rerank-bge' });
+    await flushPromises();
+
+    expect(api.aiKnowledgeRerankModels).toHaveBeenCalledTimes(1);
+    const select = wrapper.find('select');
+    expect((select.element as HTMLSelectElement).value).toBe('rerank-bge');
+    expect(wrapper.text()).toContain('BGE 重排');
+    expect(wrapper.text()).toContain('停用重排');
+  });
+
+  it('召回载荷随重排选择变化：默认携带库配置，清空后不带字段', async () => {
+    const wrapper = mountPanel({ rerankModelKey: 'rerank-bge' });
+    await flushPromises();
+    await wrapper.find('textarea').setValue('如何报销');
+    const runButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回');
+
+    await runButton?.trigger('click');
+    await flushPromises();
+    expect(api.aiKnowledgePreview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rerankModelKey: 'rerank-bge' }),
+    );
+
+    await wrapper.find('select').setValue('');
+    await runButton?.trigger('click');
+    await flushPromises();
+    expect(api.aiKnowledgePreview.mock.calls.at(-1)?.[0]).toHaveProperty(
+      'rerankModelKey',
+      undefined,
+    );
+  });
+
+  it('重排模型列表加载失败降级为不启用且不阻断召回', async () => {
+    api.aiKnowledgeRerankModels.mockRejectedValue(new Error('403'));
+    const wrapper = mountPanel();
+    await flushPromises();
+
+    expect(state.message.warning).toHaveBeenCalledWith('403');
+    await wrapper.find('textarea').setValue('如何报销');
+    const runButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回');
+    await runButton?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgePreview).toHaveBeenCalledWith(
+      expect.objectContaining({ query: '如何报销' }),
+    );
+    expect(api.aiKnowledgePreview.mock.calls.at(-1)?.[0]).toHaveProperty(
+      'rerankModelKey',
+      undefined,
+    );
   });
 
   it('空查询给出提示，输入后以本库调用召回接口', async () => {

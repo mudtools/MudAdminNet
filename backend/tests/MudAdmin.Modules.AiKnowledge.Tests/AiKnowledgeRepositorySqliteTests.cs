@@ -110,6 +110,55 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 待索引扫描只返回启用且未软删知识库的文档()
+    {
+        var enabled = await AddKnowledgeAsync();
+        var disabled = await AddKnowledgeAsync();
+        var deleted = await AddKnowledgeAsync();
+        await _fsql.Update<AiKnowledgeRow>().Set(a => a.Status, AiKnowledgeStatus.Disabled)
+            .Where(a => a.Id == disabled.Id).ExecuteAffrowsAsync();
+        await _fsql.Update<AiKnowledgeRow>().Set(a => a.DelFlag, "1")
+            .Where(a => a.Id == deleted.Id).ExecuteAffrowsAsync();
+        var enabledDocument = await AddDocumentAsync(enabled.Id);
+        var disabledDocument = await AddDocumentAsync(disabled.Id);
+        var deletedDocument = await AddDocumentAsync(deleted.Id);
+
+        var scanned = await _repository.GetPendingDocumentIdsAsync(100, _now);
+
+        Assert.Contains(enabledDocument.Id, scanned);
+        Assert.DoesNotContain(disabledDocument.Id, scanned);
+        Assert.DoesNotContain(deletedDocument.Id, scanned);
+
+        // 重新启用后无需人工重试：停用期间保留的 Pending 行自动回到扫描结果。
+        await _fsql.Update<AiKnowledgeRow>().Set(a => a.Status, AiKnowledgeStatus.Enabled)
+            .Where(a => a.Id == disabled.Id).ExecuteAffrowsAsync();
+        Assert.Contains(disabledDocument.Id, await _repository.GetPendingDocumentIdsAsync(100, _now));
+    }
+
+    [Fact]
+    public async Task 待索引扫描应跳过租约未过期的处理中文档()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var expired = await AddDocumentAsync(knowledge.Id);
+        var leased = AiKnowledgeDocument.Create(knowledge.Id, 1999, "租约中.txt", "text/plain", 10, 1);
+        leased.Id = 1999;
+        leased.Status = AiKnowledgeDocumentStatus.Processing;
+        leased.LeaseUntil = _now.AddMinutes(5);
+        await _repository.AddDocumentAsync(leased);
+        var expiredProcessing = AiKnowledgeDocument.Create(knowledge.Id, 1998, "已过期.txt", "text/plain", 10, 1);
+        expiredProcessing.Id = 1998;
+        expiredProcessing.Status = AiKnowledgeDocumentStatus.Processing;
+        expiredProcessing.LeaseUntil = _now.AddMinutes(-5);
+        await _repository.AddDocumentAsync(expiredProcessing);
+
+        var scanned = await _repository.GetPendingDocumentIdsAsync(100, _now);
+
+        Assert.Contains(expired.Id, scanned);
+        Assert.Contains(expiredProcessing.Id, scanned);
+        Assert.DoesNotContain(leased.Id, scanned);
+    }
+
+    [Fact]
     public async Task 同一知识库应能并存多篇直传文档且源文档标识落库为空()
     {
         var knowledge = await AddKnowledgeAsync();
@@ -377,10 +426,12 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
                 AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), Substitute.For<ISystemDirectory>())
             .Handle(new GetAiKnowledgeQuery(hidden.Id), default);
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository,
-                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser))
+                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser),
+                Substitute.For<IDocumentDownloadAccessReader>())
             .Handle(new GetAiKnowledgeDocumentsQuery(hidden.Id, new PageQuery()), default);
         var reader = new AiKnowledgeContentReader(_fsql, repository, knowledgeStore,
-            AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), files);
+            AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), files,
+            Substitute.For<IDocumentDownloadAccessReader>());
 
         Assert.Equal(1, page.Total);
         Assert.Equal(visible.Id, Assert.Single(page.Rows).Id);
@@ -390,6 +441,59 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         Assert.NotNull(await reader.GetForUserAsync(1, false, visible.Id, visibleDocument.Id));
         Assert.Null(await reader.GetForUserAsync(1, false, hidden.Id, hiddenDocument.Id));
         await files.DidNotReceive().ReadAsync(hiddenDocument.OssId, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 导入文档原文下载应叠加源文档下载权限且能力位随之变化()
+    {
+        var knowledge = await AddKnowledgeAsync(ownerId: 1);
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 501, "直传.txt", "text/plain", 10, 1);
+        direct.Id = 5010;
+        direct.Status = AiKnowledgeDocumentStatus.Ready;
+        var imported = AiKnowledgeDocument.Create(knowledge.Id, 502, "导入.txt", "text/plain", 10, 1, 902);
+        imported.Id = 5020;
+        imported.Status = AiKnowledgeDocumentStatus.Ready;
+        await _fsql.Insert(new[] { direct, imported }).ExecuteAffrowsAsync();
+
+        var currentUser = new SelfUser(1);
+        var guard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, guard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+        var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
+        knowledgeStore.ListPublishedKnowledgeIdsAsync(Arg.Any<CancellationToken>()).Returns([knowledge.Id]);
+        var files = Substitute.For<IStoredFileReader>();
+        files.ReadAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(new StoredFileContent("原文"u8.ToArray(), "text/plain", "测试.txt"));
+        var downloadAccess = Substitute.For<IDocumentDownloadAccessReader>();
+        downloadAccess.GetDownloadableIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new HashSet<long>());
+        var reader = new AiKnowledgeContentReader(_fsql, repository, knowledgeStore, guard, files, downloadAccess);
+
+        // 直传文档不受源文档权限影响，且不调用端口。
+        Assert.NotNull(await reader.GetForUserAsync(1, false, knowledge.Id, direct.Id));
+        await downloadAccess.DidNotReceive().GetDownloadableIdsAsync(Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>());
+
+        // 导入文档：源文档无下载权 → 拒绝，且不读取对象存储。
+        Assert.Null(await reader.GetForUserAsync(1, false, knowledge.Id, imported.Id));
+        await files.DidNotReceive().ReadAsync(502, Arg.Any<CancellationToken>());
+
+        // 列表能力位与同一判定一致。
+        var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository, guard, downloadAccess)
+            .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
+        var importedVo = Assert.Single(documents.Rows, row => row.Id == imported.Id);
+        Assert.Equal(902, importedVo.SourceDocumentId);
+        Assert.False(importedVo.CanDownloadOriginal);
+        Assert.True(Assert.Single(documents.Rows, row => row.Id == direct.Id).CanDownloadOriginal);
+
+        // 源文档授予下载权后恢复。
+        downloadAccess.GetDownloadableIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new HashSet<long> { 902 });
+        Assert.NotNull(await reader.GetForUserAsync(1, false, knowledge.Id, imported.Id));
+        var granted = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository, guard, downloadAccess)
+            .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
+        Assert.True(Assert.Single(granted.Rows, row => row.Id == imported.Id).CanDownloadOriginal);
     }
 
     [Fact]
@@ -411,6 +515,62 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         Assert.Equal(3, saved.Attempts);
         Assert.Null(saved.LeaseUntil);
         Assert.Contains("最大重试次数", saved.LastError);
+    }
+
+    [Fact]
+    public async Task 修改重排模型应持久化但不重建索引()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument { Status = AiKnowledgeDocumentStatus.Ready, IndexGeneration = 3 })
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        await CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = row.Id,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding",
+            RerankModelKey = "rerank"
+        }), default);
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Equal("rerank", saved!.RerankModelKey);
+        // 重排是查询期策略：分段与索引代次保持不变。
+        var savedDocument = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, savedDocument!.Status);
+        Assert.Equal(3, savedDocument.IndexGeneration);
+    }
+
+    [Fact]
+    public async Task 重排模型不存在或类型不符应拒绝更新且不改动数据()
+    {
+        var row = await AddKnowledgeAsync();
+        var handler = CreateUpdateHandler();
+
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(async () =>
+            await handler.Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+            {
+                Id = row.Id,
+                Version = 1,
+                Name = "测试知识库",
+                EmbeddingModelKey = "embedding",
+                RerankModelKey = "missing"
+            }), default));
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(async () =>
+            await handler.Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+            {
+                Id = row.Id,
+                Version = 1,
+                Name = "测试知识库",
+                EmbeddingModelKey = "embedding",
+                RerankModelKey = "embedding"
+            }), default));
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Null(saved!.RerankModelKey);
+        Assert.Equal(1, saved.Version);
     }
 
     [Fact]
@@ -489,6 +649,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var models = Substitute.For<IAiModelCatalog>();
         models.FindAsync("embedding", Arg.Any<CancellationToken>())
             .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
+        models.FindAsync("rerank", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(2, "rerank", "重排模型", AiModelTypes.Rerank, false, true, 60, 0));
         var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
         knowledgeStore.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>());

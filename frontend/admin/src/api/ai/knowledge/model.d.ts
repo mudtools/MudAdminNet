@@ -13,6 +13,13 @@ export interface AiKnowledgeEmbeddingModelOption {
   enabled: boolean;
 }
 
+/** 库内问答 / 召回测试可选的重排模型；重排无维度概念 */
+export interface AiKnowledgeRerankModelOption {
+  modelKey: string;
+  displayName: string;
+  enabled: boolean;
+}
+
 export interface AiAgentVersionReference {
   agentId: AiChatId;
   agentKey: string;
@@ -29,6 +36,8 @@ export interface AiKnowledge {
   embeddingModelKey: string;
   embeddingModelName: string;
   embeddingDimension: number;
+  /** 库级重排模型；留空表示库内问答与召回测试默认不启用重排 */
+  rerankModelKey?: null | string;
   /** 0 启用，1 停用 */
   status: '0' | '1';
   ownerId: AiChatId;
@@ -61,6 +70,8 @@ export interface AiKnowledgePayload {
   name: string;
   description?: null | string;
   embeddingModelKey: string;
+  /** 库级重排模型；留空表示库内问答与召回测试默认不启用重排 */
+  rerankModelKey?: null | string;
   /** 分块目标字符数覆盖；留空表示沿用全局值 */
   chunkTargetChars?: null | number;
   /** 分块重叠字符数覆盖；留空表示沿用全局值 */
@@ -79,6 +90,10 @@ export interface AiKnowledgeDocument {
   fileName: string;
   contentType?: null | string;
   fileSize: number;
+  /** 来源文档 id；`null`/缺省表示知识库直传（文档中心导入时为源文档 id） */
+  sourceDocumentId?: AiChatId | null;
+  /** 原文下载能力位：直传恒 true，导入文档取决于源文档下载权限（仅用于按钮显隐，服务端独立复核） */
+  canDownloadOriginal?: boolean;
   ownerId: AiChatId;
   status: AiKnowledgeDocumentStatus;
   vectorSyncStatus: AiKnowledgeVectorSyncStatus;
@@ -102,6 +117,8 @@ export interface AiKnowledgeWorkspace {
   status: '0' | '1';
   embeddingModelKey: string;
   embeddingDimension: number;
+  /** 库级重排模型；召回测试面板用作下拉默认值 */
+  rerankModelKey?: null | string;
   documentCount: number;
   readyDocumentCount: number;
   failedDocumentCount: number;

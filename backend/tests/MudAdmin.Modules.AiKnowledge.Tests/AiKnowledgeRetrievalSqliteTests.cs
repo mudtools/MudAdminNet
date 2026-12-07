@@ -240,6 +240,45 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 检索器只消费请求配置而不读库级重排默认值()
+    {
+        await SeedReadyDocumentAsync();
+        // 库级字段存在只用于库内问答/预览的默认值装配（由 ScopeResolver 完成），
+        // 检索器自身不得把它当作隐式配置——否则会破坏“作用域配置是唯一读取点”的不变量。
+        await _fsql.Update<AiKnowledgeRow>()
+            .Set(a => a.RerankModelKey, "rerank")
+            .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
+
+        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0));
+
+        Assert.Equal(2, result.Citations.Count);
+        await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 调试信息应区分未配置重排与重排总开关关闭()
+    {
+        await SeedReadyDocumentAsync();
+        _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new AiRerankResult([new AiRerankItem(0, 0.9), new AiRerankItem(1, 0.1)]));
+
+        var unconfigured = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
+        Assert.Contains(unconfigured.Trace!.Stages,
+            stage => stage.Stage == "rerank" && stage.Note == "未配置重排模型，按融合顺序截断");
+
+        var switchOff = await CreateRetriever(options: new AiRagOptions { RerankEnabled = false })
+            .PreviewAsync(PreviewRequest(includeTrace: true, rerankModelKey: "rerank"));
+        Assert.Contains(switchOff.Trace!.Stages,
+            stage => stage.Stage == "rerank" && stage.Note == "重排总开关已关闭，按融合顺序截断");
+
+        var enabled = await CreateRetriever()
+            .PreviewAsync(PreviewRequest(includeTrace: true, rerankModelKey: "rerank"));
+        Assert.Contains(enabled.Trace!.Stages, stage => stage.Stage == "rerank" && stage.Note == null);
+    }
+
+    [Fact]
     public async Task 历史引用应校验发布版本知识绑定文档状态和知识库状态()
     {
         await SeedReadyDocumentAsync();
@@ -529,13 +568,15 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             stage => stage.Stage == "postRetrieval" && stage.Note == "候选不足 2 条，跳过后处理");
     }
 
-    private static AiKnowledgePreviewBo PreviewRequest(bool includeTrace, double threshold = 0.1)
+    private static AiKnowledgePreviewBo PreviewRequest(bool includeTrace, double threshold = 0.1,
+        string? rerankModelKey = null)
         => new()
         {
             KnowledgeIds = [KnowledgeId],
             Query = "问题",
             TopK = 5,
             Threshold = threshold,
+            RerankModelKey = rerankModelKey,
             IncludeTrace = includeTrace
         };
 

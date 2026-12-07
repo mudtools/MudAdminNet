@@ -169,13 +169,18 @@ public sealed class ReadDocumentBatchCommandValidator : AbstractValidator<ReadDo
     }
 }
 
-public sealed class ImportDocumentToKnowledgeCommandValidator
-    : AbstractValidator<ImportDocumentToKnowledgeCommand>
+public sealed class ImportDocumentsToKnowledgeCommandValidator
+    : AbstractValidator<ImportDocumentsToKnowledgeCommand>
 {
-    public ImportDocumentToKnowledgeCommandValidator()
+    public ImportDocumentsToKnowledgeCommandValidator()
     {
-        RuleFor(x => x.DocumentId).GreaterThan(0);
-        RuleFor(x => x.KnowledgeIds).NotEmpty().Must(ids => ids.Count <= 50);
-        RuleForEach(x => x.KnowledgeIds).GreaterThan(0);
+        RuleFor(x => x.Body.DocumentIds).NotEmpty()
+            .Must(ids => ids.Distinct().Count() <= DocumentKnowledgeImportLimits.MaxDocuments)
+            .WithMessage($"单次最多导入 {DocumentKnowledgeImportLimits.MaxDocuments} 篇文档");
+        RuleForEach(x => x.Body.DocumentIds).GreaterThan(0);
+        RuleFor(x => x.Body.KnowledgeIds).NotEmpty()
+            .Must(ids => ids.Distinct().Count() <= DocumentKnowledgeImportLimits.MaxKnowledgeLibraries)
+            .WithMessage($"单次最多选择 {DocumentKnowledgeImportLimits.MaxKnowledgeLibraries} 个知识库");
+        RuleForEach(x => x.Body.KnowledgeIds).GreaterThan(0);
     }
 }

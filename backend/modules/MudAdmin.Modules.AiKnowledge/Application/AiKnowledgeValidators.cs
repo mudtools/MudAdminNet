@@ -11,6 +11,7 @@ public sealed class AddAiKnowledgeCommandValidator : AbstractValidator<AddAiKnow
         RuleFor(x => x.Body.Description).MaximumLength(500).WithMessage("知识库描述不能超过 500 个字符");
         RuleFor(x => x.Body.EmbeddingModelKey).NotEmpty().WithMessage("请选择 Embedding 模型")
             .MaximumLength(100).WithMessage("Embedding 模型标识不能超过 100 个字符");
+        RuleFor(x => x.Body.RerankModelKey).MaximumLength(100).WithMessage("重排模型标识不能超过 100 个字符");
     }
 }
 
@@ -25,6 +26,7 @@ public sealed class UpdateAiKnowledgeCommandValidator : AbstractValidator<Update
         RuleFor(x => x.Body.Description).MaximumLength(500).WithMessage("知识库描述不能超过 500 个字符");
         RuleFor(x => x.Body.EmbeddingModelKey).NotEmpty().WithMessage("请选择 Embedding 模型")
             .MaximumLength(100).WithMessage("Embedding 模型标识不能超过 100 个字符");
+        RuleFor(x => x.Body.RerankModelKey).MaximumLength(100).WithMessage("重排模型标识不能超过 100 个字符");
     }
 }
 

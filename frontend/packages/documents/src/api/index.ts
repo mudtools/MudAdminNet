@@ -1,6 +1,8 @@
 import type {
   DocumentAccessLogItem,
   DocumentAccessLogQuery,
+  DocumentBatchKnowledgeImportPayload,
+  DocumentBatchKnowledgeImportResult,
   DocumentBatchMovePayload,
   DocumentCategory,
   DocumentCategoryPayload,
@@ -8,7 +10,6 @@ import type {
   DocumentCategoryUpdatePayload,
   DocumentGrantConfig,
   DocumentItem,
-  DocumentKnowledgeImportPayload,
   DocumentListQuery,
   DocumentPageResult,
   DocumentPermissionQuery,
@@ -280,11 +281,11 @@ export function createDocumentApi(http: AlovaInstanceType) {
       );
     },
 
-    documentKnowledgeImport(
-      id: string,
-      payload: DocumentKnowledgeImportPayload,
-    ) {
-      return http.post<string>(`${Api.root}/${id}/knowledge-import`, payload);
+    documentBatchKnowledgeImport(payload: DocumentBatchKnowledgeImportPayload) {
+      return http.post<DocumentBatchKnowledgeImportResult>(
+        `${Api.root}/batch/knowledge-import`,
+        payload,
+      );
     },
 
     documentReportOverview(params?: DocumentReportQuery) {

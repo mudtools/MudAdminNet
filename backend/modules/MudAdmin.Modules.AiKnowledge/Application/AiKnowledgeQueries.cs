@@ -36,6 +36,9 @@ public sealed record GetAiKnowledgeDocumentChunksQuery(long KnowledgeId, long Do
 public sealed record GetAiKnowledgeReferencesQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiAgentVersionReference>>;
 public sealed record GetPendingAiKnowledgeDocumentIdsQuery(int BatchSize) : IQuery<IReadOnlyList<long>>;
 public sealed record GetAiKnowledgeEmbeddingModelsQuery : IQuery<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>;
+
+/// <summary>库内问答 / 召回测试可选的重排模型列表（按 Rerank 类型过滤）。</summary>
+public sealed record GetAiKnowledgeRerankModelsQuery : IQuery<IReadOnlyList<AiKnowledgeRerankModelOption>>;
 public sealed record GetAiKnowledgeGrantsQuery(long KnowledgeId) : IQuery<ResourceGrantConfigVo>;
 public sealed record GetAiKnowledgeCatalogQuery(PageQuery Page, string? Keyword)
     : IQuery<PageResult<AiKnowledgeCatalogItemVo>>;

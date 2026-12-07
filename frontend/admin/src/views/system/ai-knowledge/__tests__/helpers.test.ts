@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canDownloadOriginal,
+  documentSourceOf,
   documentStageOf,
   formatSize,
+  pickImportableDocuments,
   pickReprocessableDocuments,
 } from '../helpers';
 
@@ -53,5 +56,83 @@ describe('formatSize 按量级分级', () => {
     expect(formatSize(512)).toBe('512 B');
     expect(formatSize(2048)).toBe('2.0 KB');
     expect(formatSize(2 * 1024 * 1024)).toBe('2.0 MB');
+  });
+});
+
+describe('原文下载按钮显隐', () => {
+  it.each([
+    // status, canDownloadOriginal, expected
+    ['Ready', true, true],
+    ['Ready', false, false],
+    ['Ready', undefined, false],
+    ['Processing', true, false],
+    ['Failed', true, false],
+  ])(
+    'status=%s canDownloadOriginal=%s → %s',
+    (status, canDownload, expected) => {
+      expect(
+        canDownloadOriginal({
+          canDownloadOriginal: canDownload as boolean | undefined,
+          status: status as string,
+        }),
+      ).toBe(expected);
+    },
+  );
+});
+
+describe('从文档中心挑选候选文档', () => {
+  const rows = [
+    { allowedActions: ['edit'], id: '1', knowledgeImports: [] },
+    {
+      allowedActions: ['edit'],
+      id: '2',
+      knowledgeImports: [{ knowledgeId: '77' }],
+    },
+    { allowedActions: [], id: '3', knowledgeImports: [] },
+    {
+      allowedActions: ['view'],
+      id: '4',
+      knowledgeImports: [{ knowledgeId: '88' }],
+    },
+  ];
+
+  it('按（文档, 库）对三分类，已导入优先于无编辑权限', () => {
+    const groups = pickImportableDocuments(rows, '77');
+
+    expect(groups.selectable.map((row) => row.id)).toEqual(['1']);
+    expect(groups.imported.map((row) => row.id)).toEqual(['2']);
+    // 无 edit 但未导入到本库 → 无编辑权限；导入到其他库不影响本库可选性
+    expect(groups.noEdit.map((row) => row.id)).toEqual(['3', '4']);
+  });
+
+  it('已导入且无编辑权限时只计入已导入', () => {
+    const groups = pickImportableDocuments(
+      [
+        {
+          allowedActions: [],
+          id: '5',
+          knowledgeImports: [{ knowledgeId: '77' }],
+        },
+      ],
+      '77',
+    );
+
+    expect(groups.imported.map((row) => row.id)).toEqual(['5']);
+    expect(groups.noEdit).toHaveLength(0);
+  });
+});
+
+describe('来源展示', () => {
+  it.each([
+    [{ sourceDocumentId: null }, { key: 'sourceDirect' }],
+    [{}, { key: 'sourceDirect' }],
+    [
+      { sourceDocumentId: '902' },
+      { documentId: '902', key: 'sourceDocumentCenter' },
+    ],
+  ])('%o → %o', (row, expected) => {
+    expect(
+      documentSourceOf(row as { sourceDocumentId?: null | string }),
+    ).toEqual(expected);
   });
 });

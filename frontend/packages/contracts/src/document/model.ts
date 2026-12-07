@@ -127,8 +127,19 @@ export interface DocumentBatchMovePayload {
   ids: string[];
 }
 
-export interface DocumentKnowledgeImportPayload {
+/** 批量导入入参：文档与目标库均为多选，后端按（文档, 库）对做判重。 */
+export interface DocumentBatchKnowledgeImportPayload {
+  documentIds: string[];
   knowledgeIds: string[];
+}
+
+/**
+ * 批量导入结果：`submittedDocumentIds` 为至少向一个目标库发起导入的文档，
+ * `duplicatedDocumentIds` 为目标库全部已有、整篇跳过的文档。
+ */
+export interface DocumentBatchKnowledgeImportResult {
+  duplicatedDocumentIds: string[];
+  submittedDocumentIds: string[];
 }
 
 export interface DocumentCategoryPayload {

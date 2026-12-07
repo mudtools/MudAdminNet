@@ -31,7 +31,7 @@ public sealed class AiAgentPublishValidator(
 
         var promptSnapshot = await ResolvePromptAsync(draft, version, issues, ct);
         var model = await ResolveModelAsync(draft, issues, ct);
-        await ValidateKnowledgeAsync(draft.Knowledge?.Ids ?? [], issues, ct);
+        await ValidateKnowledgeAsync(draft.Knowledge, draft.Knowledge?.Ids ?? [], issues, ct);
         await ValidateMcpAsync(version.Id, issues, ct);
 
         return new AiAgentPublishValidation(draft, promptSnapshot, model, new AiAgentPublishCheckResult(issues));
@@ -82,8 +82,8 @@ public sealed class AiAgentPublishValidator(
         return model;
     }
 
-    private async Task ValidateKnowledgeAsync(IReadOnlyList<long> knowledgeIds, List<AiAgentPublishIssue> issues,
-        CancellationToken ct)
+    private async Task ValidateKnowledgeAsync(AiAgentKnowledgeConfig? knowledge, IReadOnlyList<long> knowledgeIds,
+        List<AiAgentPublishIssue> issues, CancellationToken ct)
     {
         if (knowledgeIds.Count == 0)
         {
@@ -93,6 +93,14 @@ public sealed class AiAgentPublishValidator(
         {
             issues.Add(Blocking("knowledge_module_missing", "知识库模块未启用，无法发布绑定了知识库的智能体"));
             return;
+        }
+
+        // 重排只影响排序质量而非正确性，缺失不阻断发布；多库召回更容易出现跨库分数不可比。
+        if (knowledge is { RecallEnabled: true } && knowledgeIds.Count >= 2
+            && string.IsNullOrWhiteSpace(knowledge.RerankModelKey))
+        {
+            issues.Add(Warning("knowledge_rerank_suggested",
+                "绑定了多个知识库但未配置重排模型，多库召回的排序质量可能不稳定；建议配置 Rerank 模型"));
         }
 
         try

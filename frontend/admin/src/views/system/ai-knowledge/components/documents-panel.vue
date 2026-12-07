@@ -30,6 +30,7 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   EyeOutlined,
+  PlusOutlined,
   RedoOutlined,
   SyncOutlined,
   UploadOutlined,
@@ -50,12 +51,15 @@ import {
 import { VxeGrid } from 'vxe-table';
 
 import {
+  canDownloadOriginal,
+  documentSourceOf,
   documentStageOf,
   formatSize,
   pickReprocessableDocuments,
 } from '../helpers';
 import KnowledgeChunksDrawer from '../knowledge-chunks-drawer.vue';
 import { useDocumentUpload } from '../use-document-upload';
+import DocumentPickerModal from './document-picker-modal.vue';
 import DocumentsSearchForm from './documents-search.vue';
 
 defineOptions({ name: 'AiKnowledgeDocumentsPanel' });
@@ -73,6 +77,9 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 const { hasAccessByCodes } = useAccess();
+
+/** 知识库启停：停用后上传/导入由后端拒绝，前端同步禁用入口 */
+const knowledgeEnabled = computed(() => props.knowledge.status === '0');
 
 const canUpload = computed(
   () =>
@@ -92,6 +99,27 @@ const canRemoveDocument = computed(
     hasAccessByCodes(['ai:knowledge:document:remove']) &&
     props.knowledge.canEditDocuments,
 );
+
+/**
+ * 文档中心导入入口：读文档列表 + 写文档（批量导入端点要求 `document:document:edit`）
+ * 与知识库编辑能力同时满足才可点；缺任一权限时按钮禁用并给出原因，避免点开才 403。
+ */
+const canImportFromCenter = computed(
+  () =>
+    knowledgeEnabled.value &&
+    props.knowledge.canEditDocuments &&
+    hasAccessByCodes(['document:list', 'document:document:edit']),
+);
+
+const importDisabledReason = computed(() => {
+  if (!knowledgeEnabled.value) {
+    return t('pages.system.aiKnowledge.knowledgeDisabledTip');
+  }
+  if (canImportFromCenter.value) {
+    return '';
+  }
+  return t('pages.system.aiKnowledge.importNoPermission');
+});
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
 /** 当前查询是否带筛选条件（决定空态展示「无匹配」还是「未上传」） */
@@ -138,6 +166,12 @@ const columns: VxeGridProps['columns'] = [
     field: 'fileName',
     minWidth: 260,
     slots: { default: 'fileName' },
+  },
+  {
+    title: 'pages.system.aiKnowledge.columnSource',
+    field: 'sourceDocumentId',
+    width: 110,
+    slots: { default: 'source' },
   },
   {
     title: 'pages.system.aiKnowledge.columnStage',
@@ -304,6 +338,16 @@ const {
   upload: (file) => aiKnowledgeUpload(props.knowledgeId, file),
 });
 
+/** 上传按钮禁用：上传中或知识库已停用（停用库由后端拒绝，前端提前告知原因） */
+const uploadDisabled = computed(
+  () => uploading.value || !knowledgeEnabled.value,
+);
+const uploadDisabledReason = computed(() =>
+  knowledgeEnabled.value
+    ? ''
+    : t('pages.system.aiKnowledge.knowledgeDisabledTip'),
+);
+
 function beforeUpload(file: File) {
   const current = limits.value;
   if (!current) {
@@ -337,6 +381,22 @@ function handleUpload(options: { file: Blob | string }) {
 const chunksOpen = ref(false);
 const chunksDocumentId = ref<ID | null>(null);
 const chunksFileName = ref('');
+
+/** 文档中心选择器开合（入口在工具栏与空态两处） */
+const pickerOpen = ref(false);
+
+function openPicker() {
+  if (!canImportFromCenter.value) {
+    return;
+  }
+  pickerOpen.value = true;
+}
+
+/** 导入提交后刷新当前页并通知父级更新摘要计数 */
+function handlePickerChanged() {
+  refresh();
+  emit('changed');
+}
 
 /** 引用定位只需要 id + 文件名，不依赖当前页列表（分页后仍可用） */
 function openChunks(document: { fileName: string; id: ID }) {
@@ -512,19 +572,37 @@ function formatTime(value?: null | string) {
       @submit="handleSearchSubmit"
     >
       <template #toolbar>
-        <Upload
-          v-if="canUpload"
-          :accept="limits?.allowedExtensions.join(',') ?? ''"
-          :before-upload="beforeUpload"
-          :custom-request="handleUpload"
-          :disabled="uploading"
-          :show-upload-list="false"
-          multiple
-        >
-          <Button :icon="h(UploadOutlined)" :loading="uploading" type="primary">
-            {{ $t('pages.system.aiKnowledge.uploadDocument') }}
-          </Button>
-        </Upload>
+        <Tooltip v-if="canUpload" :title="uploadDisabledReason">
+          <span>
+            <Upload
+              :accept="limits?.allowedExtensions.join(',') ?? ''"
+              :before-upload="beforeUpload"
+              :custom-request="handleUpload"
+              :disabled="uploadDisabled"
+              :show-upload-list="false"
+              multiple
+            >
+              <Button
+                :icon="h(UploadOutlined)"
+                :loading="uploading"
+                type="primary"
+              >
+                {{ $t('pages.system.aiKnowledge.uploadDocument') }}
+              </Button>
+            </Upload>
+          </span>
+        </Tooltip>
+        <Tooltip :title="importDisabledReason">
+          <span>
+            <Button
+              :disabled="!canImportFromCenter"
+              :icon="h(PlusOutlined)"
+              @click="openPicker"
+            >
+              {{ $t('pages.system.aiKnowledge.importFromDocumentCenter') }}
+            </Button>
+          </span>
+        </Tooltip>
         <Button
           :disabled="selectedRows.length === 0 || !canReprocess"
           :icon="h(SyncOutlined)"
@@ -650,6 +728,21 @@ function formatTime(value?: null | string) {
         <template #stage="{ row }">
           <Tag :color="stageOf(row).color">{{ stageLabel(row) }}</Tag>
         </template>
+        <template #source="{ row }">
+          <Tooltip
+            v-if="documentSourceOf(row).documentId"
+            :title="
+              $t('pages.system.aiKnowledge.sourceDocumentTip', {
+                id: documentSourceOf(row).documentId,
+              })
+            "
+          >
+            <Tag color="blue">
+              {{ $t('pages.system.aiKnowledge.sourceDocumentCenter') }}
+            </Tag>
+          </Tooltip>
+          <Tag v-else>{{ $t('pages.system.aiKnowledge.sourceDirect') }}</Tag>
+        </template>
         <template #fileSize="{ row }">{{ formatSize(row.fileSize) }}</template>
         <template #indexedAt="{ row }">{{
           formatTime(row.indexedAt)
@@ -669,7 +762,7 @@ function formatTime(value?: null | string) {
               {{ $t('pages.system.aiKnowledge.viewChunks') }}
             </Button>
             <Button
-              v-if="canRead && row.status === 'Ready'"
+              v-if="canRead && canDownloadOriginal(row)"
               :icon="h(DownloadOutlined)"
               size="small"
               type="link"
@@ -718,24 +811,41 @@ function formatTime(value?: null | string) {
               <span class="text-muted-foreground text-sm">
                 {{ $t('pages.system.aiKnowledge.documentsEmptyAction') }}
               </span>
-              <Upload
-                v-if="canUpload"
-                :accept="limits?.allowedExtensions.join(',') ?? ''"
-                :before-upload="beforeUpload"
-                :custom-request="handleUpload"
-                :disabled="uploading"
-                :show-upload-list="false"
-                multiple
-              >
-                <Button
-                  :icon="h(UploadOutlined)"
-                  :loading="uploading"
-                  size="small"
-                  type="primary"
-                >
-                  {{ $t('pages.system.aiKnowledge.uploadDocument') }}
-                </Button>
-              </Upload>
+              <Tooltip v-if="canUpload" :title="uploadDisabledReason">
+                <span>
+                  <Upload
+                    :accept="limits?.allowedExtensions.join(',') ?? ''"
+                    :before-upload="beforeUpload"
+                    :custom-request="handleUpload"
+                    :disabled="uploadDisabled"
+                    :show-upload-list="false"
+                    multiple
+                  >
+                    <Button
+                      :icon="h(UploadOutlined)"
+                      :loading="uploading"
+                      size="small"
+                      type="primary"
+                    >
+                      {{ $t('pages.system.aiKnowledge.uploadDocument') }}
+                    </Button>
+                  </Upload>
+                </span>
+              </Tooltip>
+              <Tooltip :title="importDisabledReason">
+                <span>
+                  <Button
+                    :disabled="!canImportFromCenter"
+                    :icon="h(PlusOutlined)"
+                    size="small"
+                    @click="openPicker"
+                  >
+                    {{
+                      $t('pages.system.aiKnowledge.importFromDocumentCenter')
+                    }}
+                  </Button>
+                </span>
+              </Tooltip>
             </template>
           </div>
         </template>
@@ -747,6 +857,12 @@ function formatTime(value?: null | string) {
       :document-id="chunksDocumentId"
       :file-name="chunksFileName"
       :knowledge-id="knowledgeId"
+    />
+
+    <DocumentPickerModal
+      v-model:open="pickerOpen"
+      :knowledge-id="knowledgeId"
+      @changed="handlePickerChanged"
     />
   </div>
 </template>

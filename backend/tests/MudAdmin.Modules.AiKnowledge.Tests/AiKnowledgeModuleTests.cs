@@ -45,6 +45,80 @@ public sealed class AiKnowledgeModuleTests
 public sealed class AiKnowledgeCommandTests
 {
     [Fact]
+    public void 重排模型标识应归一化并限制长度()
+    {
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1);
+        Assert.Null(knowledge.RerankModelKey);
+
+        knowledge.ChangeRerankModel("  rerank-bge  ");
+        Assert.Equal("rerank-bge", knowledge.RerankModelKey);
+
+        knowledge.ChangeRerankModel("   ");
+        Assert.Null(knowledge.RerankModelKey);
+        Assert.Throws<DomainException>(() =>
+            knowledge.ChangeRerankModel(new string('m', AiKnowledgeRow.MaxModelKeyLength + 1)));
+    }
+
+    [Fact]
+    public async Task 新建知识库应校验并保存重排模型()
+    {
+        var models = Substitute.For<IAiModelCatalog>();
+        models.FindAsync("embedding", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
+        models.FindAsync("rerank-bge", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(2, "rerank-bge", "重排模型", AiModelTypes.Rerank, false, true, 60, 0));
+        var repository = Substitute.For<IAiKnowledgeRepository>();
+        repository.ExistsByNameAsync("测试知识库", null, Arg.Any<CancellationToken>()).Returns(false);
+        AiKnowledgeRow? saved = null;
+        repository.AddAsync(Arg.Do<AiKnowledgeRow>(row => saved = row), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        var handler = new AddAiKnowledgeCommandHandler(repository, models, new StubUser(7),
+            Options.Create(new AiRagOptions()));
+
+        await handler.Handle(new AddAiKnowledgeCommand(new AiKnowledgeBo
+        {
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding",
+            RerankModelKey = " rerank-bge "
+        }), default);
+
+        Assert.Equal("rerank-bge", saved!.RerankModelKey);
+    }
+
+    [Fact]
+    public async Task 新建知识库应拒绝不存在或类型不符的重排模型()
+    {
+        var models = Substitute.For<IAiModelCatalog>();
+        models.FindAsync("embedding", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
+        models.FindAsync("rerank-bge", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(2, "rerank-bge", "重排模型", AiModelTypes.Rerank, false, false, 60, 0));
+        var repository = Substitute.For<IAiKnowledgeRepository>();
+        var handler = new AddAiKnowledgeCommandHandler(repository, models, new StubUser(7),
+            Options.Create(new AiRagOptions()));
+
+        // 未配置/停用模型
+        await Assert.ThrowsAsync<ServiceException>(async () => await handler.Handle(
+            new AddAiKnowledgeCommand(new AiKnowledgeBo
+            {
+                Name = "未配置库", EmbeddingModelKey = "embedding", RerankModelKey = "missing"
+            }), default));
+        await Assert.ThrowsAsync<ServiceException>(async () => await handler.Handle(
+            new AddAiKnowledgeCommand(new AiKnowledgeBo
+            {
+                Name = "停用库", EmbeddingModelKey = "embedding", RerankModelKey = "rerank-bge"
+            }), default));
+        // 类型不符（Embedding 当重排）
+        await Assert.ThrowsAsync<ServiceException>(async () => await handler.Handle(
+            new AddAiKnowledgeCommand(new AiKnowledgeBo
+            {
+                Name = "类型不符库", EmbeddingModelKey = "embedding", RerankModelKey = "embedding"
+            }), default));
+
+        await repository.DidNotReceive().AddAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void 直传文档应落空源文档标识且拒绝非正源文档号()
     {
         var direct = AiKnowledgeDocument.Create(1, 2, "直传.txt", "text/plain", 10, 1);
@@ -211,5 +285,10 @@ public sealed class AiKnowledgeCommandTests
         await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteAiKnowledgeCommand(100, 1), default));
         await repository.DidNotReceive().DeleteAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
+    }
+
+    private sealed class StubUser(long userId) : MudAdmin.Api.Contracts.Context.ICurrentUser
+    {
+        public MudAdmin.Api.Contracts.Models.LoginUser? LoginUser { get; } = new() { UserId = userId };
     }
 }

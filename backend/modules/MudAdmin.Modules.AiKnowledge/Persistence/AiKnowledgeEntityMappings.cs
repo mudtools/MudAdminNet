@@ -26,6 +26,9 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 知识库级分块数值覆盖；可空表示"沿用全局值"（不写默认值，避免把"未配置"和"配置成 0"混为一谈）。
             a.Property(p => p.ChunkTargetChars).Name("chunk_target_chars").IsNullable(true).Position(14);
             a.Property(p => p.ChunkOverlapChars).Name("chunk_overlap_chars").IsNullable(true).Position(15);
+            // 库级重排模型：查询期策略，可空 = 不启用；变更不触发重建索引。
+            a.Property(p => p.RerankModelKey).Name("rerank_model_key").IsNullable(true)
+                .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(16);
             a.Index("idx_ai_knowledge_status", "status");
             a.Index("idx_ai_knowledge_name", "name");
         });

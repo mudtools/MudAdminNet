@@ -331,6 +331,8 @@ export interface AiKnowledgeCatalogDocument {
   chunkCount: number;
   indexedAt?: null | string;
   createTime?: null | string;
+  /** 原文下载能力位：直传恒 true，导入文档取决于源文档下载权限（仅用于按钮显隐，服务端独立复核） */
+  canDownloadOriginal?: boolean;
 }
 
 /** 知识分段（GET /ai/knowledge/catalog/{id}/documents/{documentId}/chunks；不含向量本体）。 */

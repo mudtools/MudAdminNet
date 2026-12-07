@@ -18,9 +18,6 @@ public sealed class AiKnowledgeScopeResolver(
     IAiKnowledgeRepository repository,
     IAiKnowledgeAccessGuard accessGuard) : IKnowledgeScopeResolver
 {
-    /// <summary>召回参数：与智能体作用域同一默认（TopK=5 / 阈值=0.2 / 非严格无命中）。</summary>
-    private static readonly AiAgentKnowledgeConfig DefaultRecall = new();
-
     public async Task<AiChatScope> ResolveAsync(long knowledgeBaseId, CancellationToken ct = default)
     {
         if (knowledgeBaseId <= 0)
@@ -35,7 +32,10 @@ public sealed class AiKnowledgeScopeResolver(
             throw Unavailable();
         }
 
-        return new AiChatScope(AiChatScopeKinds.Knowledge, knowledge.Id, [knowledge.Id], DefaultRecall,
+        // 召回参数与智能体作用域同一默认（TopK=5 / 阈值=0.2 / 非严格无命中），
+        // 唯一差异是重排模型取库级配置——这是库内问答读取该字段的唯一位置（不查模型可用性，交给检索器降级）。
+        var recall = new AiAgentKnowledgeConfig(RerankModelKey: knowledge.RerankModelKey);
+        return new AiChatScope(AiChatScopeKinds.Knowledge, knowledge.Id, [knowledge.Id], recall,
             knowledge.Status != AiKnowledgeStatus.Enabled, knowledge.Name);
     }
 

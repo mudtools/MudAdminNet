@@ -2,12 +2,16 @@
 import type {
   AiKnowledgePreviewItem,
   AiKnowledgePreviewTrace,
+  AiKnowledgeRerankModelOption,
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
-import { computed, h, ref } from 'vue';
+import { computed, h, onMounted, ref, watch } from 'vue';
 
-import { aiKnowledgePreview } from '@/api/ai/knowledge';
+import {
+  aiKnowledgePreview,
+  aiKnowledgeRerankModels,
+} from '@/api/ai/knowledge';
 import { useAdminAiPlatform } from '@/views/ai/assistant/platform';
 import { SearchOutlined } from '@antdv-next/icons';
 import { AiDialog } from '@mud/ai/views';
@@ -20,6 +24,7 @@ import {
   InputNumber,
   message,
   Segmented,
+  Select,
   Switch,
   Tag,
   Tooltip,
@@ -38,6 +43,8 @@ const props = defineProps<{
   knowledgeId: string;
   knowledgeName: string;
   readyCount: number;
+  /** 工作台摘要返回的库级重排模型；作为召回测试下拉的默认值 */
+  rerankModelKey?: null | string;
 }>();
 
 const { t } = useI18n() as unknown as {
@@ -87,6 +94,74 @@ const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
 const previewTopK = ref(5);
 const previewThreshold = ref(0.2);
 
+// —— 重排（查询期策略，默认值来自库配置；清空 = 不启用）——
+
+const rerankModelOptions = ref<AiKnowledgeRerankModelOption[]>([]);
+const rerankOptionsLoading = ref(false);
+const rerankOptionsLoaded = ref(false);
+const rerankTouched = ref(false);
+const previewRerankKey = ref<null | string>(props.rerankModelKey ?? null);
+
+const previewRerankOptions = computed(() => {
+  const options = rerankModelOptions.value.map((model) => ({
+    value: model.modelKey,
+    label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.system.aiKnowledge.modelDisabled')}`}`,
+  }));
+  const key = previewRerankKey.value;
+  // 已保存但当前不可用（被删除）的模型保留为占位，避免静默清空导致误判。
+  if (key && !options.some((option) => option.value === key)) {
+    options.push({
+      label: t('pages.ai.agent.modelUnavailable', { key }),
+      value: key,
+    });
+  }
+  return options;
+});
+
+/** 选项在面板首次可用时拉取一次；失败只提示不阻断召回测试。 */
+async function ensureRerankOptions() {
+  if (rerankOptionsLoaded.value) {
+    return;
+  }
+  rerankOptionsLoaded.value = true;
+  rerankOptionsLoading.value = true;
+  try {
+    rerankModelOptions.value = await aiKnowledgeRerankModels();
+  } catch (caught) {
+    rerankModelOptions.value = [];
+    message.warning(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.rerankModelsLoadFailed'),
+    );
+  } finally {
+    rerankOptionsLoading.value = false;
+  }
+}
+
+onMounted(() => {
+  if (props.canPreview) {
+    void ensureRerankOptions();
+  }
+});
+watch(
+  () => props.canPreview,
+  (canPreview) => {
+    if (canPreview) {
+      void ensureRerankOptions();
+    }
+  },
+);
+// 工作台摘要异步返回/轮询刷新时同步默认值；用户手工改选后不再覆盖。
+watch(
+  () => props.rerankModelKey,
+  (key) => {
+    if (!rerankTouched.value) {
+      previewRerankKey.value = key ?? null;
+    }
+  },
+);
+
 async function runPreview() {
   if (!previewQuery.value.trim()) {
     message.warning(t('pages.system.aiKnowledge.previewQueryRequired'));
@@ -98,6 +173,8 @@ async function runPreview() {
       includeTrace: previewIncludeTrace.value,
       knowledgeIds: [props.knowledgeId],
       query: previewQuery.value.trim(),
+      // 清空即不启用；不发送空串，避免后端把空值当显式配置。
+      rerankModelKey: previewRerankKey.value || undefined,
       threshold: previewThreshold.value,
       topK: previewTopK.value,
     });
@@ -225,6 +302,30 @@ const panelPlatform = computed(() => ({
                 :max="1"
                 :min="0"
                 :step="0.05"
+              />
+            </label>
+            <label class="flex items-center gap-2">
+              <Tooltip
+                :title="$t('pages.system.aiKnowledge.previewRerankQuotaHint')"
+              >
+                <span
+                  class="text-muted-foreground border-b border-dashed text-xs"
+                >
+                  {{ $t('pages.system.aiKnowledge.previewRerankLabel') }}
+                </span>
+              </Tooltip>
+              <Select
+                v-model:value="previewRerankKey"
+                allow-clear
+                class="w-52"
+                :loading="rerankOptionsLoading"
+                :options="previewRerankOptions"
+                :placeholder="
+                  $t('pages.system.aiKnowledge.previewRerankPlaceholder')
+                "
+                show-search
+                option-filter-prop="label"
+                @change="rerankTouched = true"
               />
             </label>
             <Button

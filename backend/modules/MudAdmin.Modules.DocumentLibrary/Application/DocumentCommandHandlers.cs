@@ -865,24 +865,70 @@ public sealed class ReadDocumentBatchCommandHandler(
     }
 }
 
-public sealed class ImportDocumentToKnowledgeCommandHandler(
+/// <summary>
+/// 文档中心与知识库两侧共用的唯一导入写入口：
+/// 目标库校验一次 → 按（文档, 库）对判重 → 升序加锁逐篇改写聚合 → 事件随事务入发件箱。
+/// </summary>
+public sealed class ImportDocumentsToKnowledgeCommandHandler(
     IDocumentRepository repository,
     IDocumentAccessChecker accessChecker,
     IDocumentKnowledgeImportAuthorizer knowledgeImportAuthorizer,
-    ICurrentUser currentUser) : ICommandHandler<ImportDocumentToKnowledgeCommand, long>
+    IDocumentKnowledgeImportReader importReader,
+    ICurrentUser currentUser)
+    : ICommandHandler<ImportDocumentsToKnowledgeCommand, DocumentBatchKnowledgeImportVo>
 {
-    public async ValueTask<long> Handle(ImportDocumentToKnowledgeCommand command, CancellationToken cancellationToken)
+    public async ValueTask<DocumentBatchKnowledgeImportVo> Handle(ImportDocumentsToKnowledgeCommand command,
+        CancellationToken cancellationToken)
     {
         var user = DocumentCommandGuard.RequireUser(currentUser);
-        // 与彻底删除共用文档行锁：先导入则删除被引用检查拒绝，先删除则此处取不到文档。
-        var document = await repository.GetForUpdateAsync(command.DocumentId, ct: cancellationToken)
-                     ?? throw new ServiceException("文档不存在");
-        await accessChecker.CheckAsync(user, document.Id, DocumentActions.Edit, ct: cancellationToken);
-        // 文档编辑权只覆盖源文档；目标知识库必须逐个通过 edit 授权校验。
-        await knowledgeImportAuthorizer.EnsureCanImportAsync(command.KnowledgeIds, cancellationToken);
-        document.RequestKnowledgeImport(command.KnowledgeIds, user.UserId!.Value);
-        AggregateEvents.MarkSaved(document);
-        return document.Id;
+        var knowledgeIds = command.Body.KnowledgeIds.Distinct().ToArray();
+        // 升序加锁：与"批量删除/移动"并发时不形成逆序等待环。
+        var documentIds = command.Body.DocumentIds.Distinct().OrderBy(a => a).ToArray();
+        // 与 Validator 同源的上限常量；直接调用处理器（不经管道）时同样受约束。
+        if (documentIds.Length is 0 or > DocumentKnowledgeImportLimits.MaxDocuments
+            || knowledgeIds.Length is 0 or > DocumentKnowledgeImportLimits.MaxKnowledgeLibraries)
+        {
+            throw new ServiceException(
+                $"单次最多导入 {DocumentKnowledgeImportLimits.MaxDocuments} 篇文档到 " +
+                $"{DocumentKnowledgeImportLimits.MaxKnowledgeLibraries} 个知识库");
+        }
+
+        // 目标库只校验一次：与文档数量无关。启停也在这里裁决（停用库直接拒绝）。
+        await knowledgeImportAuthorizer.EnsureCanImportAsync(knowledgeIds, cancellationToken);
+
+        // 判重按（文档, 库）对：只对缺少的组合发事件，已在全部目标库的整篇跳过。
+        var importedPairs = (await importReader.GetByDocumentIdsAsync(documentIds, cancellationToken))
+            .Where(a => knowledgeIds.Contains(a.KnowledgeId))
+            .GroupBy(a => a.DocumentId)
+            .ToDictionary(group => group.Key, group => group.Select(a => a.KnowledgeId).ToHashSet());
+
+        var submitted = new List<long>(documentIds.Length);
+        var duplicated = new List<long>();
+        foreach (var documentId in documentIds)
+        {
+            var missing = importedPairs.TryGetValue(documentId, out var existing)
+                ? knowledgeIds.Where(knowledgeId => !existing.Contains(knowledgeId)).ToArray()
+                : knowledgeIds;
+            if (missing.Length == 0)
+            {
+                duplicated.Add(documentId);
+                continue;
+            }
+
+            // 与彻底删除共用文档行锁：先导入则删除被引用检查拒绝，先删除则此处取不到文档。
+            var document = await repository.GetForUpdateAsync(documentId, ct: cancellationToken)
+                           ?? throw new ServiceException("文档不存在");
+            await accessChecker.CheckAsync(user, documentId, DocumentActions.Edit, ct: cancellationToken);
+            document.RequestKnowledgeImport(missing, user.UserId!.Value);
+            AggregateEvents.MarkSaved(document);
+            submitted.Add(documentId);
+        }
+
+        return new DocumentBatchKnowledgeImportVo
+        {
+            SubmittedDocumentIds = submitted,
+            DuplicatedDocumentIds = duplicated
+        };
     }
 }
 

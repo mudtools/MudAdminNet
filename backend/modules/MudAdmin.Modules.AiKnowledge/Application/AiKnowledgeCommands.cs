@@ -59,8 +59,10 @@ public sealed class AddAiKnowledgeCommandHandler(
     {
         var userId = currentUser.UserId ?? throw new ServiceException("请先登录");
         await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, command.Body.EmbeddingModelKey, cancellationToken);
+        await EnsureAiRerankModelAsync.InvokeAsync(modelCatalog, command.Body.RerankModelKey, cancellationToken);
         var entity = AiKnowledgeRow.Create(command.Body.Name, command.Body.Description,
             command.Body.EmbeddingModelKey, userId);
+        entity.ChangeRerankModel(command.Body.RerankModelKey);
         // 与全局值一起校验，避免"重叠 ≥ 目标"这类组合落库后到索引期才失败。
         AiKnowledgeChunkSizing.EnsureValid(command.Body.ChunkTargetChars, command.Body.ChunkOverlapChars,
             ragOptions.Value.ChunkTargetChars, ragOptions.Value.ChunkOverlapChars);
@@ -90,6 +92,7 @@ public sealed class UpdateAiKnowledgeCommandHandler(
                      ?? throw new ServiceException("知识库不存在");
         entity.MarkExpectedVersion(body.Version);
         await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, body.EmbeddingModelKey, cancellationToken);
+        await EnsureAiRerankModelAsync.InvokeAsync(modelCatalog, body.RerankModelKey, cancellationToken);
         if (await repository.ExistsByNameAsync(body.Name.Trim(), entity.Id, cancellationToken))
         {
             throw new ServiceException("知识库名称已存在");
@@ -105,6 +108,8 @@ public sealed class UpdateAiKnowledgeCommandHandler(
             ragOptions.Value.ChunkTargetChars, ragOptions.Value.ChunkOverlapChars);
         entity.UpdateDetails(body.Name, body.Description);
         entity.ChangeEmbeddingModel(body.EmbeddingModelKey);
+        // 重排是查询期策略：只改排序行为，不参与 needReindex 判定、不影响向量目标。
+        entity.ChangeRerankModel(body.RerankModelKey);
         // 分块数值变化同样让已有分段失效，必须与换模型一样触发整库重建索引。
         var sizingChanged = entity.ChangeChunkSizing(body.ChunkTargetChars, body.ChunkOverlapChars);
         if (!await repository.UpdateAsync(entity, modelChanged || sizingChanged,
@@ -229,6 +234,11 @@ public sealed class UploadAiKnowledgeDocumentCommandHandler(
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
         var knowledge = await repository.GetAsync(command.KnowledgeId, cancellationToken)
                          ?? throw new ServiceException("知识库不存在");
+        // 停用库不再接收新增内容：索引器会跳过停用库，收下只会留下永不处理的 Pending 行。
+        if (knowledge.Status != AiKnowledgeStatus.Enabled)
+        {
+            throw new ServiceException("知识库已停用，请先启用后再上传文档");
+        }
         var stored = await fileWriter.WriteAsync(command.FileName, command.ContentType, command.FileSize,
             command.Content, cancellationToken);
         var document = AiKnowledgeDocument.Create(knowledge.Id, stored.OssId, stored.FileName,
@@ -539,6 +549,31 @@ internal static class EnsureAiEmbeddingModelAsync
             || model.Dimension is not > 0)
         {
             throw new ServiceException("知识库只能使用已配置维度的 Embedding 模型");
+        }
+    }
+}
+
+/// <summary>
+/// 库级重排模型保存期校验：与 Embedding 不同，重排没有维度约束；
+/// 空值合法（表示关闭），非空时必须存在、已启用且类型为 Rerank。
+/// </summary>
+internal static class EnsureAiRerankModelAsync
+{
+    public static async Task InvokeAsync(IAiModelCatalog catalog, string? modelKey, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(modelKey))
+        {
+            return;
+        }
+        var trimmed = modelKey.Trim();
+        var model = await catalog.FindAsync(trimmed, ct);
+        if (model is null || !model.Enabled)
+        {
+            throw new ServiceException($"重排模型'{trimmed}'不存在或未启用");
+        }
+        if (!string.Equals(model.ModelType, AiModelTypes.Rerank, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ServiceException("知识库重排只能使用 Rerank 类型模型");
         }
     }
 }

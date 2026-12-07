@@ -530,6 +530,7 @@ function canDownloadRow(document: AiKnowledgeCatalogDocument) {
   return (
     downloadReady.value &&
     document.status === 'Ready' &&
+    document.canDownloadOriginal === true &&
     (props.canDownload?.(document) ?? true)
   );
 }

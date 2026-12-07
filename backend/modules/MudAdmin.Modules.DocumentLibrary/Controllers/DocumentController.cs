@@ -299,11 +299,16 @@ public sealed class DocumentController(
     public async Task<R<bool>> DeleteShare(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteDocumentShareCommand(id), ct));
 
-    [HttpPost("{id:long}/knowledge-import")]
+    /// <summary>
+    /// 批量导入文档到知识库（文档中心与知识库两侧共用的唯一写入口）：
+    /// 返回已提交与已跳过的文档 id，目标是"接口返回即口径"，不依赖异步消费结果。
+    /// </summary>
+    [HttpPost("batch/knowledge-import")]
     [RequirePermission("document:document:edit")]
-    [OperLog("导入文档到知识库", BusinessType.Import, Action = "导入", Target = "文档")]
-    public async Task<R<long>> ImportKnowledge(long id, [FromBody] DocumentImportKnowledgeBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new ImportDocumentToKnowledgeCommand(id, body.KnowledgeIds), ct));
+    [OperLog("批量导入文档到知识库", BusinessType.Import, Action = "导入", Target = "文档")]
+    public async Task<R<DocumentBatchKnowledgeImportVo>> BatchImportKnowledge(
+        [FromBody] DocumentBatchKnowledgeImportBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ImportDocumentsToKnowledgeCommand(body), ct));
 
     [HttpGet("report/overview")]
     [RequirePermission("document:report:view")]

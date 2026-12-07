@@ -22,6 +22,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Security;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
+using MudAdmin.Modules.DocumentLibrary.Application.Validators;
 using MudAdmin.Modules.DocumentLibrary.Controllers;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
@@ -262,26 +263,37 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 导入知识库必须先锁定文档行再发布事件()
+    public async Task 批量导入应按升序锁定文档并发布事件()
     {
-        var document = DocumentWithOss(150, 1150);
+        var first = DocumentWithOss(150, 1150);
+        var second = DocumentWithOss(140, 1140);
         var repository = Substitute.For<IDocumentRepository>();
-        repository.GetForUpdateAsync(150, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(document);
+        repository.GetForUpdateAsync(Arg.Any<long>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<long>() == 150 ? first : second);
         var knowledgeAuthorizer = Substitute.For<IDocumentKnowledgeImportAuthorizer>();
-        var handler = new ImportDocumentToKnowledgeCommandHandler(repository,
-            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, _currentUser);
+        var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), _currentUser);
 
-        await handler.Handle(new ImportDocumentToKnowledgeCommand(150, [7]), CancellationToken.None);
+        var result = await handler.Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
+        {
+            DocumentIds = [150, 140, 150],
+            KnowledgeIds = [7, 7]
+        }), CancellationToken.None);
 
-        await repository.Received(1)
-            .GetForUpdateAsync(150, false, Arg.Any<CancellationToken>());
-        await repository.DidNotReceive().GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+        Assert.Equal(new long[] { 140, 150 }, result.SubmittedDocumentIds);
+        Assert.Empty(result.DuplicatedDocumentIds);
+        // 升序加锁（140 先于 150），入参去重后每篇一次。
+        var lockOrder = repository.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name == nameof(IDocumentRepository.GetForUpdateAsync))
+            .Select(call => (long)call.GetArguments()[0]!)
+            .ToArray();
+        Assert.Equal(new long[] { 140, 150 }, lockOrder);
         await knowledgeAuthorizer.Received(1).EnsureCanImportAsync(
             Arg.Is<IReadOnlyCollection<long>>(ids => ids.SequenceEqual(new long[] { 7 })),
             Arg.Any<CancellationToken>());
-        Assert.Contains(document.DomainEvents,
+        Assert.All(new[] { first, second }, document => Assert.Contains(document.DomainEvents,
             item => item is DocumentImportToKnowledgeRequestedEvent requested
-                && requested.DocumentId == 150 && requested.KnowledgeIds.SequenceEqual(new long[] { 7 }));
+                && requested.KnowledgeIds.SequenceEqual(new long[] { 7 })));
     }
 
     [Fact]
@@ -293,13 +305,187 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var knowledgeAuthorizer = Substitute.For<IDocumentKnowledgeImportAuthorizer>();
         knowledgeAuthorizer.EnsureCanImportAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new NotPermissionException("无权导入目标知识库")));
-        var handler = new ImportDocumentToKnowledgeCommandHandler(repository,
-            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, _currentUser);
+        var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), _currentUser);
 
         await Assert.ThrowsAsync<NotPermissionException>(() => handler
-            .Handle(new ImportDocumentToKnowledgeCommand(150, [7]), CancellationToken.None).AsTask());
+            .Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
+            {
+                DocumentIds = [150],
+                KnowledgeIds = [7]
+            }), CancellationToken.None).AsTask());
 
         Assert.DoesNotContain(document.DomainEvents, item => item is DocumentImportToKnowledgeRequestedEvent);
+        // 目标库校验先于行锁：被拒绝时不应无谓锁定文档。
+        await repository.DidNotReceive().GetForUpdateAsync(Arg.Any<long>(), Arg.Any<bool>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 某篇文档缺少编辑权限时应整单失败且不发布任何事件()
+    {
+        var editable = DocumentWithOss(150, 1150);
+        var forbidden = DocumentWithOss(151, 1151);
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.GetForUpdateAsync(Arg.Any<long>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<long>() == 150 ? editable : forbidden);
+        var accessChecker = Substitute.For<IDocumentAccessChecker>();
+        accessChecker.CheckAsync(Arg.Any<LoginUser>(), 151, Arg.Any<string>(), Arg.Any<bool>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotPermissionException("无权编辑该文档")));
+        var handler = new ImportDocumentsToKnowledgeCommandHandler(repository, accessChecker,
+            Substitute.For<IDocumentKnowledgeImportAuthorizer>(), Reader([]), _currentUser);
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var behavior = new TransactionPipelineBehavior<ImportDocumentsToKnowledgeCommand,
+            DocumentBatchKnowledgeImportVo>(unitOfWork);
+
+        await Assert.ThrowsAsync<NotPermissionException>(async () => await behavior.Handle(
+            new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
+            {
+                DocumentIds = [150, 151],
+                KnowledgeIds = [7]
+            }), (message, ct) => handler.Handle(message, ct), CancellationToken.None));
+
+        // 异常发生在提交前：不提交即不入发件箱，前面已改写的聚合也不会被派发。
+        await unitOfWork.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
+        Assert.DoesNotContain(forbidden.DomainEvents, item => item is DocumentImportToKnowledgeRequestedEvent);
+    }
+
+    [Fact]
+    public async Task 已在全部目标库的文档应跳过且不加锁()
+    {
+        var repository = Substitute.For<IDocumentRepository>();
+        var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), Substitute.For<IDocumentKnowledgeImportAuthorizer>(),
+            Reader([new DocumentKnowledgeImportStatus(150, 7, "库", "Ready")]), _currentUser);
+
+        var result = await handler.Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
+        {
+            DocumentIds = [150],
+            KnowledgeIds = [7]
+        }), CancellationToken.None);
+
+        Assert.Empty(result.SubmittedDocumentIds);
+        Assert.Equal(new long[] { 150 }, result.DuplicatedDocumentIds);
+        await repository.DidNotReceive().GetForUpdateAsync(Arg.Any<long>(), Arg.Any<bool>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 多库部分已有应只对缺失库发布事件()
+    {
+        var document = DocumentWithOss(150, 1150);
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.GetForUpdateAsync(150, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(document);
+        var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), Substitute.For<IDocumentKnowledgeImportAuthorizer>(),
+            Reader([new DocumentKnowledgeImportStatus(150, 7, "已导入的库", "Ready")]), _currentUser);
+
+        var result = await handler.Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
+        {
+            DocumentIds = [150],
+            KnowledgeIds = [7, 8]
+        }), CancellationToken.None);
+
+        Assert.Equal(new long[] { 150 }, result.SubmittedDocumentIds);
+        Assert.Empty(result.DuplicatedDocumentIds);
+        Assert.Contains(document.DomainEvents,
+            item => item is DocumentImportToKnowledgeRequestedEvent requested
+                && requested.KnowledgeIds.SequenceEqual(new long[] { 8 }));
+    }
+
+    [Fact]
+    public async Task 超过单次上限应拒绝且不调用任何依赖()
+    {
+        var repository = Substitute.For<IDocumentRepository>();
+        var knowledgeAuthorizer = Substitute.For<IDocumentKnowledgeImportAuthorizer>();
+        var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), _currentUser);
+
+        var error = await Assert.ThrowsAsync<ServiceException>(() => handler
+            .Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
+            {
+                DocumentIds = Enumerable.Range(1, DocumentKnowledgeImportLimits.MaxDocuments + 1)
+                    .Select(index => (long)index).ToArray(),
+                KnowledgeIds = [7]
+            }), CancellationToken.None).AsTask());
+
+        Assert.Contains("单次最多导入", error.Message, StringComparison.Ordinal);
+        await knowledgeAuthorizer.DidNotReceive().EnsureCanImportAsync(Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 空入参应拒绝()
+    {
+        var handler = new ImportDocumentsToKnowledgeCommandHandler(Substitute.For<IDocumentRepository>(),
+            Substitute.For<IDocumentAccessChecker>(), Substitute.For<IDocumentKnowledgeImportAuthorizer>(),
+            Reader([]), _currentUser);
+
+        await Assert.ThrowsAsync<ServiceException>(() => handler
+            .Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
+            {
+                DocumentIds = [],
+                KnowledgeIds = [7]
+            }), CancellationToken.None).AsTask());
+    }
+
+    [Fact]
+    public void 批量导入校验器应限制文档数与目标库数()
+    {
+        var validator = new ImportDocumentsToKnowledgeCommandValidator();
+        var tooManyDocuments = validator.Validate(new ImportDocumentsToKnowledgeCommand(
+            new DocumentBatchKnowledgeImportBo
+            {
+                DocumentIds = Enumerable.Range(1, DocumentKnowledgeImportLimits.MaxDocuments + 1)
+                    .Select(index => (long)index).ToArray(),
+                KnowledgeIds = [7]
+            }));
+        var tooManyLibraries = validator.Validate(new ImportDocumentsToKnowledgeCommand(
+            new DocumentBatchKnowledgeImportBo
+            {
+                DocumentIds = [1],
+                KnowledgeIds = Enumerable.Range(1, DocumentKnowledgeImportLimits.MaxKnowledgeLibraries + 1)
+                    .Select(index => (long)index).ToArray()
+            }));
+        var valid = validator.Validate(new ImportDocumentsToKnowledgeCommand(
+            new DocumentBatchKnowledgeImportBo { DocumentIds = [1], KnowledgeIds = [7] }));
+
+        Assert.False(tooManyDocuments.IsValid);
+        Assert.False(tooManyLibraries.IsValid);
+        Assert.True(valid.IsValid);
+    }
+
+    [Fact]
+    public async Task 下载端口应同时校验功能码与资源位()
+    {
+        await InsertDocumentAsync(160, ownerId: 1);
+        var reader = new DocumentDownloadAccessReader(_currentUser, AccessChecker());
+
+        // 缺少 document:document:download 功能码：连本人文档也不放行（与文档中心下载端点同权）。
+        Assert.Empty(await reader.GetDownloadableIdsAsync([160]));
+
+        _currentUser.LoginUser!.MenuPermission.Add("document:document:download");
+        Assert.Equal(new long[] { 160 }, await reader.GetDownloadableIdsAsync([160]));
+
+        // 非所有者 + 草稿：无显式授权拒绝，授予 Download 位后放行。
+        var other = User(2);
+        other.MenuPermission.Add("document:document:download");
+        _currentUser.LoginUser = other;
+        Assert.Empty(await reader.GetDownloadableIdsAsync([160]));
+        await InsertGrantAsync(700, 160, DocumentResourceAccess.DownloadBit, subjectId: 2);
+        Assert.Equal(new long[] { 160 }, await reader.GetDownloadableIdsAsync([160]));
+    }
+
+    [Fact]
+    public async Task 下载端口对超管放行但排除回收站与不存在文档()
+    {
+        await InsertDocumentAsync(161, ownerId: 2, deleted: true);
+        _currentUser.LoginUser = User(SystemConstants.SuperAdminUserId);
+        _currentUser.LoginUser.MenuPermission.Add(MudAdmin.SharedKernel.Security.PermissionConstants.AllPermission);
+        var reader = new DocumentDownloadAccessReader(_currentUser, AccessChecker());
+
+        Assert.Empty(await reader.GetDownloadableIdsAsync([161, 999]));
     }
 
     [Fact]
@@ -547,7 +733,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
             .Where(a => a.Id == id).ExecuteAffrowsAsync();
     }
 
-    private async Task InsertGrantAsync(long id, long documentId, long actions)
+    private async Task InsertGrantAsync(long id, long documentId, long actions, long subjectId = 1)
     {
         await _database.Fsql.Insert(new ResourceGrant
         {
@@ -555,7 +741,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
             ResourceType = DocumentResourceAccess.ResourceType,
             ResourceId = documentId,
             SubjectType = ResourceGrantSubjects.User,
-            SubjectId = 1,
+            SubjectId = subjectId,
             Actions = actions,
             CreateTime = Now
         }).ExecuteAffrowsAsync();
@@ -628,6 +814,14 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var document = Document.Create($"文档{id}", $"DOC_{id}", 1, ossId, ".txt", "text/plain", 10, 1, 5, Now);
         document.Id = id;
         return document;
+    }
+
+    private static IDocumentKnowledgeImportReader Reader(IReadOnlyList<DocumentKnowledgeImportStatus> rows)
+    {
+        var reader = Substitute.For<IDocumentKnowledgeImportReader>();
+        reader.GetByDocumentIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(rows);
+        return reader;
     }
 
     private static DocumentCategory Category(long id) => new()

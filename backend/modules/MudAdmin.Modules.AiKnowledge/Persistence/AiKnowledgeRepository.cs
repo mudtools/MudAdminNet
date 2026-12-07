@@ -61,6 +61,7 @@ public sealed partial class AiKnowledgeRepository(
             .Set(a => a.Name, entity.Name)
             .Set(a => a.Description, entity.Description)
             .Set(a => a.EmbeddingModelKey, entity.EmbeddingModelKey)
+            .Set(a => a.RerankModelKey, entity.RerankModelKey)
             .Set(a => a.Status, entity.Status)
             .Set(a => a.ChunkTargetChars, entity.ChunkTargetChars)
             .Set(a => a.ChunkOverlapChars, entity.ChunkOverlapChars)
@@ -522,11 +523,19 @@ public sealed partial class AiKnowledgeRepository(
 
     public async Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
         CancellationToken ct = default)
-        => await fsql.Select<AiKnowledgeDocument>()
-            .Where(a => a.Status == AiKnowledgeDocumentStatus.Pending
-                        || (a.Status == AiKnowledgeDocumentStatus.Processing && a.LeaseUntil <= nowUtc))
-            .OrderBy(a => a.UpdateTime).OrderBy(a => a.Id)
-            .Limit(batchSize).ToListAsync(a => a.Id, ct);
+        // 只扫描「启用且未软删」知识库：停用库不会被索引器 Claim（IndexAsync 直接返回），
+        // 若仍进入批次会按 UpdateTime 排序长期占满前 N 条，把启用库的新文档饿死。
+        => await fsql.Select<AiKnowledgeDocument, AiKnowledgeRow>()
+            .InnerJoin((document, knowledge) => document.KnowledgeId == knowledge.Id)
+            .Where((document, knowledge) => knowledge.Status == AiKnowledgeStatus.Enabled
+                                            && knowledge.DelFlag == "0"
+                                            && (document.Status == AiKnowledgeDocumentStatus.Pending
+                                                || (document.Status == AiKnowledgeDocumentStatus.Processing
+                                                    && document.LeaseUntil <= nowUtc)))
+            .OrderBy((document, knowledge) => document.UpdateTime)
+            .OrderBy((document, knowledge) => document.Id)
+            .Limit(batchSize)
+            .ToListAsync((document, knowledge) => document.Id, ct);
 
     public async Task<AiKnowledgeIndexLease?> ClaimAsync(long documentId, DateTime nowUtc, int leaseMinutes,
         int maxAttempts, CancellationToken ct = default)
