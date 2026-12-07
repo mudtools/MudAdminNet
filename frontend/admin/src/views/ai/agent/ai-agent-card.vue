@@ -33,7 +33,6 @@ const updateText = computed(
 </script>
 
 <template>
-  <!-- 启用态绿色、停用态中性灰：卡片光晕据此着色 -->
   <EntityCard
     :description="record.description ?? ''"
     icon="lucide:bot"
@@ -41,6 +40,7 @@ const updateText = computed(
     :title="record.name"
     :tone="statusEnabled ? 'emerald' : 'zinc'"
   >
+    <!-- 启用态绿色、停用态中性灰：卡片光晕据此着色 -->
     <template #tags>
       <Tag :color="statusEnabled ? 'green' : 'default'">
         {{
