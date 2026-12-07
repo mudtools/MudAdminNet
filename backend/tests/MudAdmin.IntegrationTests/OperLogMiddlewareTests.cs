@@ -22,6 +22,7 @@ namespace MudAdmin.IntegrationTests;
 /// 动作/目标对象采集、GET 查询串采集、异常路径状态。
 /// 类级/动作级解析与「类级标注不覆盖 GET」依赖真实 MVC 端点元数据，由 OperLogPipelineTests 覆盖。
 /// </summary>
+[Trait("Category", "Component")]
 public class OperLogMiddlewareTests
 {
     private sealed class FakePublisher : IPublisher

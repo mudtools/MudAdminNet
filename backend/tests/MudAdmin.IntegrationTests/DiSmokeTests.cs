@@ -17,6 +17,7 @@ namespace MudAdmin.IntegrationTests;
 /// 并验证 FreeSql 实体映射（蛇形表名/列名 + 主键约定）在**不连库**的前提下可解析。
 /// 不连接真实 MySQL/Redis —— 只为在 CI 中拦截装配回归。
 /// </summary>
+[Trait("Category", "Component")]
 public class DiSmokeTests
 {
     private static WebApplication BuildHost(out IServiceCollection services)

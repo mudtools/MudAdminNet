@@ -9,6 +9,7 @@ namespace MudAdmin.IntegrationTests;
 /// 业务敏感词改写引擎回归：
 /// 默认编码器把中文写成 \uXXXX，必须令牌级解码后替换；最长优先、一次替换、凭证字段跳过。
 /// </summary>
+[Trait("Category", "Component")]
 public class SensitiveTermRewriteTests
 {
     [Fact]

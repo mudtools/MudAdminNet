@@ -15,9 +15,10 @@ namespace MudAdmin.IntegrationTests;
 /// 覆盖"登录态（Redis 会话）→ 权限码 → 控制器 → Mediator → 引擎 → 仓储 → SQLite"完整链条，
 /// 重点回归工作流链路修复的 6 个关键点。
 /// 需要本机 Redis（127.0.0.1:6379，appsettings 默认 password=letmein）：会话/防重/幂等均走真实端口。
-/// 无 Redis 的环境用 <c>--filter "Category!=RequiresRedis"</c> 排除本类。
+/// 无 Redis 的环境用 <c>--filter "Requires!=Redis"</c> 排除本类。
 /// </summary>
-[Trait("Category", "RequiresRedis")]
+[Trait("Category", "E2E")]
+[Trait("Requires", "Redis")]
 public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
     : IClassFixture<WorkflowE2EHostFactory>
 {

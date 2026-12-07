@@ -14,8 +14,10 @@ namespace MudAdmin.IntegrationTests;
 /// 该用例默认跳过（不访问外网）：需显式提供
 /// <c>MUDADMIN_TEST_S3_ENDPOINT</c>（host:port，不带 scheme）、<c>MUDADMIN_TEST_S3_ACCESS_KEY</c>、
 /// <c>MUDADMIN_TEST_S3_SECRET_KEY</c>、<c>MUDADMIN_TEST_S3_BUCKET</c> 四个环境变量。
-/// 密钥只从环境变量读取，禁止写入仓库或测试配置。
+/// 密钥只从环境变量读取，禁止写入仓库或测试配置；未配置时以 Skip 显式跳过并计入报告。
 /// </summary>
+[Trait("Category", "Component")]
+[Trait("Requires", "S3")]
 public sealed class OssS3EndpointTests
 {
     private static string? Env(string name) => Environment.GetEnvironmentVariable(name);
@@ -41,14 +43,11 @@ public sealed class OssS3EndpointTests
         return new S3OssStorageProvider(config);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task S3实端点应完成上传读取预签名下载与删除闭环()
     {
         using var provider = TryCreateProvider();
-        if (provider is null)
-        {
-            return; // 未配置实端点：跳过（见类注释）
-        }
+        Skip.If(provider is null, "未配置 MUDADMIN_TEST_S3_* 四个环境变量，跳过 S3 实端点验证");
 
         var key = $"mudadmin-smoke/{DateTime.UtcNow:yyyyMMdd}/{Guid.NewGuid():N}.txt";
         var payload = Encoding.UTF8.GetBytes($"mudadmin s3 smoke {DateTime.UtcNow:O}");

@@ -27,8 +27,10 @@ namespace MudAdmin.IntegrationTests;
 /// - 事务逃逸回归：事务内仓储写入对同事务读侧可见、keyed 原始实例不可见、回滚后无痕迹；
 /// - 嵌套 ITransactionalCommand 端到端：子命令异常 → 整体回滚；子命令成功 → 随根提交。
 /// 依赖 Docker（Testcontainers.MySql）；设置 MUDADMIN_TEST_MYSQL 环境变量可改用本地 MySQL
-/// （测试库独立建库，不触碰业务库）；两者皆不可用时自动跳过（不破坏离线跑绿）。
+/// （测试库独立建库，不触碰业务库）；两者皆不可用时以 Skip 显式跳过并计入报告（假绿治理）。
 /// </summary>
+[Trait("Category", "E2E")]
+[Trait("Requires", "MySQL")]
 public sealed class TransactionScopeTests : IAsyncLifetime
 {
     private readonly ITestOutputHelper _output;
@@ -37,6 +39,7 @@ public sealed class TransactionScopeTests : IAsyncLifetime
     private MySqlContainer? _mysql;
     private ServiceProvider? _provider;
     private IFreeSql? _raw;
+    private string? _skipReason;
 
     public TransactionScopeTests(ITestOutputHelper output) => _output = output;
 
@@ -92,7 +95,8 @@ public sealed class TransactionScopeTests : IAsyncLifetime
         catch (Exception ex)
         {
             _provider = null;
-            _output.WriteLine($"跳过事务在线集成测试（Docker/MySQL 不可用）：{ex.Message}");
+            _skipReason = $"Docker/MySQL 不可用：{ex.Message}";
+            _output.WriteLine($"跳过事务在线集成测试（{_skipReason}）");
         }
     }
 
@@ -108,13 +112,10 @@ public sealed class TransactionScopeTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task 事务内仓储写入应同事务可见且回滚后无痕迹()
     {
-        if (_provider is null || _raw is null)
-        {
-            return;
-        }
+        Skip.If(_provider is null || _raw is null, _skipReason ?? "事务在线集成测试初始化失败");
 
         using var scope = _provider.CreateScope();
         var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
@@ -134,13 +135,10 @@ public sealed class TransactionScopeTests : IAsyncLifetime
         Assert.Null(await _raw.Select<SysConfig>().Where(a => a.ConfigId == entity.ConfigId).FirstAsync());
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task 嵌套命令子命令异常应整体回滚()
     {
-        if (_provider is null || _raw is null)
-        {
-            return;
-        }
+        Skip.If(_provider is null || _raw is null, _skipReason ?? "事务在线集成测试初始化失败");
 
         using var scope = _provider.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
@@ -151,13 +149,10 @@ public sealed class TransactionScopeTests : IAsyncLifetime
         Assert.Equal(0, await _raw.Select<SysConfig>().Where(a => a.ConfigKey!.StartsWith(_runId)).CountAsync());
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task 嵌套命令子命令成功应随根提交()
     {
-        if (_provider is null || _raw is null)
-        {
-            return;
-        }
+        Skip.If(_provider is null || _raw is null, _skipReason ?? "事务在线集成测试初始化失败");
 
         using var scope = _provider.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();

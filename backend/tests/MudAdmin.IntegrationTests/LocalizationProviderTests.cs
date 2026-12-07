@@ -4,6 +4,7 @@ using MudAdmin.Api.Pipeline;
 
 namespace MudAdmin.IntegrationTests;
 
+[Trait("Category", "Component")]
 public class LocalizationProviderTests
 {
     [Theory]

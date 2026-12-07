@@ -15,6 +15,7 @@ namespace MudAdmin.IntegrationTests;
 /// 防重复提交中间件测试（对应源 @RepeatSubmit）：
 /// 首次放行、窗口内重复拦截（HTTP 200 + 业务码）、未标注不拦截、匿名请求不拦截。
 /// </summary>
+[Trait("Category", "Component")]
 public class RepeatSubmitMiddlewareTests
 {
     /// <summary>内存版缓存端口（仅实现 SETNX 语义）</summary>

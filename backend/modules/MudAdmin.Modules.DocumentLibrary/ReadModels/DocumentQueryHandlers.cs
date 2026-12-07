@@ -752,7 +752,11 @@ internal static class DocumentReportClock
         return (from, to);
     }
 
-    /// <summary>明细报表范围：未传时间时返回 null，表示统计全部。</summary>
+    /// <summary>明细报表范围：未传时间（含整段 Range 为空）时返回 null，表示统计全部。</summary>
     public static (DateTime From, DateTime To)? TryResolveRange(DocumentReportQuery? query, DateTime nowUtc)
-        => query is { BeginTime: null, EndTime: null } ? null : ResolveRange(query, nowUtc);
+        // 注意：query 本身为 null 也表示“不传时间”，必须与“BeginTime/EndTime 均为空”同判，
+        // 否则列表页默认不传 Range 时会被 ResolveRange 退化成“近 7 天”，历史数据从报表里静默消失。
+        => query is null || (query.BeginTime is null && query.EndTime is null)
+            ? null
+            : ResolveRange(query, nowUtc);
 }
