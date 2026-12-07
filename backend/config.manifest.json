@@ -544,6 +544,13 @@
           "keys": [
             "Password"
           ]
+        },
+        {
+          "section": "Oss",
+          "consumer": "OssOptions → LocalOssStorageProvider / StoredFileReader（本地双宿主与 Api 共用存储目录，知识索引 Job 读取 Api 上传的原文件；生产用 S3 或注入绝对共享路径）",
+          "keys": [
+            "RootPath"
+          ]
         }
       ]
     },
@@ -571,6 +578,13 @@
           "consumer": "SchedulingOptions → QuartzSchemaInitializer / Quartz 装配",
           "keys": [
             "UseAdoStore"
+          ]
+        },
+        {
+          "section": "Oss",
+          "consumer": "OssOptions → LocalOssStorageProvider / StoredFileReader（本地双宿主与 Api 共用存储目录，知识索引 Job 读取 Api 上传的原文件；生产用 S3 或注入绝对共享路径）",
+          "keys": [
+            "RootPath"
           ]
         }
       ]
