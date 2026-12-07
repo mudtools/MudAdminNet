@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai.Memory;
 
@@ -28,6 +29,8 @@ public sealed partial class AiAgentMemoryRetriever(
 {
     private const double SimilarityWeight = 0.7;
     private const double ImportanceWeight = 0.3;
+
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     public async Task<IReadOnlyList<AiMemoryRecall>> RecallAsync(AiMemoryRecallRequest request,
         CancellationToken ct = default)
@@ -103,7 +106,7 @@ public sealed partial class AiAgentMemoryRetriever(
         float[]? vector;
         try
         {
-            vector = JsonSerializer.Deserialize<float[]>(embeddingJson);
+            vector = JsonSerializer.Deserialize<float[]>(embeddingJson, JsonOptions);
         }
         catch (JsonException)
         {

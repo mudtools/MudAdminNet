@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai.Recommendation;
 
@@ -30,6 +31,8 @@ public sealed partial class AiQuestionRecommender(
 {
     private const int MaxAnswerChars = 1_500;
     private const int MaxPromptChars = 2_000;
+
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     /// <summary>内置指令：智能体未定制且槽位不可用时的回退值（与 <see cref="AiPromptSlots"/> 同源）。</summary>
     private static string BuiltInInstruction => AiPromptSlots.BuiltIn(AiPromptSlots.FollowUp);
@@ -130,7 +133,7 @@ public sealed partial class AiQuestionRecommender(
         {
             try
             {
-                var array = JsonSerializer.Deserialize<string[]>(text[start..(end + 1)]);
+                var array = JsonSerializer.Deserialize<string[]>(text[start..(end + 1)], JsonOptions);
                 if (array is not null)
                 {
                     candidates.AddRange(array);

@@ -4,6 +4,7 @@ using System.Text.Json;
 using AlibabaCloud.OpenApiUtil;
 
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Platform.Notifications.Sms;
 
@@ -15,6 +16,9 @@ public static class AliyunSmsSigner
 
     /// <summary>API 版本</summary>
     public const string ApiVersion = "2017-05-25";
+
+    /// <summary>模板参数序列化选项（camelCase + 忽略 null）</summary>
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     /// <summary>
     /// 构造 SendSms 请求 URL（含签名）。
@@ -47,7 +51,7 @@ public static class AliyunSmsSigner
             ["SignatureNonce"] = signatureNonce,
             ["SignatureVersion"] = "1.0",
             ["TemplateCode"] = template,
-            ["TemplateParam"] = JsonSerializer.Serialize(new Dictionary<string, string> { ["code"] = code }),
+            ["TemplateParam"] = JsonSerializer.Serialize(new Dictionary<string, string> { ["code"] = code }, JsonOptions),
             ["Timestamp"] = timestamp.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
             ["Version"] = ApiVersion,
         };

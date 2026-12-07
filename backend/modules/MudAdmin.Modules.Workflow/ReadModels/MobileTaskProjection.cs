@@ -5,12 +5,15 @@ using System.Text.Json.Nodes;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>移动只读表单投影：隐藏字段在服务端剔除，附件只取可见字段引用的 OSS。</summary>
 internal static class MobileTaskProjection
 {
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
+
     internal static async Task<(IReadOnlyList<MobileFormSectionVo> Sections,
         IReadOnlyDictionary<string, object?> Values,
         IReadOnlyDictionary<string, string> Permissions,
@@ -32,10 +35,10 @@ internal static class MobileTaskProjection
         if (visible is not null)
         {
             var projectionValues = WorkflowFormRuleValidator.ToDataDictionary(
-                JsonSerializer.Deserialize<JsonElement>(visible.ToJsonString()))!;
+                JsonSerializer.Deserialize<JsonElement>(visible.ToJsonString(), JsonOptions))!;
             var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(formContent, projectionValues, null);
             dynamicHidden = controls.Hidden;
-            visible = JsonSerializer.SerializeToNode(projectionValues) as JsonObject;
+            visible = JsonSerializer.SerializeToNode(projectionValues, JsonOptions) as JsonObject;
         }
 
         var hiddenPaths = configured
@@ -66,7 +69,7 @@ internal static class MobileTaskProjection
             {
                 Label = string.IsNullOrWhiteSpace(field.Title) ? field.Path! : field.Title!,
                 Value = visible is null ? null : WorkflowFormDataCells.Read(
-                    JsonSerializer.Deserialize<JsonElement>(visible.ToJsonString()), field.Path!)
+                    JsonSerializer.Deserialize<JsonElement>(visible.ToJsonString(), JsonOptions), field.Path!)
             }).ToList();
         if (displayFields.Count == 0 && visible is not null)
         {
@@ -80,14 +83,14 @@ internal static class MobileTaskProjection
                 displayFields.Add(new MobileFormFieldVo
                 {
                     Label = key,
-                    Value = value is null ? null : JsonSerializer.Deserialize<JsonElement>(value.ToJsonString())
+                    Value = value is null ? null : JsonSerializer.Deserialize<JsonElement>(value.ToJsonString(), JsonOptions)
                 });
             }
         }
 
         var values = visible is null
             ? new Dictionary<string, object?>()
-            : JsonSerializer.Deserialize<Dictionary<string, object?>>(visible.ToJsonString()) ?? [];
+            : JsonSerializer.Deserialize<Dictionary<string, object?>>(visible.ToJsonString(), JsonOptions) ?? [];
         IReadOnlyList<MobileAttachmentVo> attachments = visible is null
             ? []
             : await LoadAttachmentsAsync(fsql, visible, ct);

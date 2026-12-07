@@ -3,13 +3,13 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -19,11 +19,7 @@ public sealed class FlowTaskWriteCoordinator(
     IFlowEngineRepository runtime,
     ICurrentUser currentUser)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     public static int? ParseExpectedVersion(string? value)
     {
@@ -137,8 +133,8 @@ public sealed class FlowTaskWriteCoordinator(
         return receipt.ResultType switch
         {
             "null" => default!,
-            "boolean" => (T)(object)JsonSerializer.Deserialize<bool>(receipt.ResultJson),
-            "json" => (T)(object)JsonSerializer.Deserialize<JsonElement>(receipt.ResultJson),
+            "boolean" => (T)(object)JsonSerializer.Deserialize<bool>(receipt.ResultJson, JsonOptions),
+            "json" => (T)(object)JsonSerializer.Deserialize<JsonElement>(receipt.ResultJson, JsonOptions),
             _ => throw new ServiceException("办理回执损坏，请联系管理员")
         };
     }

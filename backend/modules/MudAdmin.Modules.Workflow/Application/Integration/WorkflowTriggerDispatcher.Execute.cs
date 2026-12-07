@@ -11,12 +11,16 @@ using MudAdmin.Api.Contracts.RateLimiting;
 using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 // 触发器分块：记录入库后的执行、事务内推进、定时补偿与失败重试。
 public sealed partial class WorkflowTriggerDispatcher
 {
+    /// <summary>触发载荷落库口径：camelCase + 保留 null。</summary>
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
+
     /// <summary>写入幂等执行记录；完整上下文与载荷不截断。</summary>
     private async Task<(FlowTriggerRecord Record, bool Inserted)> IngestAsync(FlowTrigger trigger,
         IReadOnlyDictionary<string, object?> context, string? payload, string dedupeKey, string sourceLabel,

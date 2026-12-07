@@ -19,7 +19,8 @@ export function createLocalNotificationId(): string {
 
 /**
  * 按 `id` 去重合并并按时间倒序排列。
- * 后端 `messageId` 为 long：SSE 帧内是数字、消息盒子里是字符串，统一按字符串比较。
+ * 后端 `messageId` 为雪花 long，SSE 帧与消息盒均以字符串传输；
+ * 这里仍统一 `String()` 归一，兼容本地生成的 ID 与历史数字载荷。
  */
 export function mergeNotificationItems<T extends MergeableNotification>(
   current: T[],

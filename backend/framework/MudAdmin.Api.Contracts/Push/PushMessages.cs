@@ -1,11 +1,17 @@
+using System.Text.Json.Serialization;
+
+using MudAdmin.SharedKernel.Serialization;
+
 namespace MudAdmin.Api.Contracts.Push;
 
 /// <summary>
 /// 推送给前端的统一消息体（对应源 PushPayloadDTO）。
 /// Data 为扩展数据（通知场景为 noticeType/noticeTitle/noticeId 等键值对；序列化回填后用 JsonElement 承载）。
+/// 扩展数据中的雪花 ID 键必须由生产者以字符串给出（与前端契约一致）。
 /// </summary>
 public sealed record PushPayload(
-    /// <summary>消息记录ID（落库后由消息服务回填）</summary>
+    /// <summary>消息记录ID（落库后由消息服务回填；SSE 契约要求字符串，避免 JS 精度丢失）</summary>
+    [property: JsonConverter(typeof(LongToStringConverter))]
     long? MessageId,
     /// <summary>消息类型</summary>
     string Type,

@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.SharedKernel.Numbering;
 
@@ -62,11 +63,7 @@ public sealed class BillCodeTemplate
     private static readonly Regex FieldNamePattern = new("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled);
     private static readonly Regex FieldValuePattern = new("^[A-Za-z0-9_-]+$", RegexOptions.Compiled);
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     private readonly IReadOnlyList<BillCodeSegment> _segments;
 

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Application.System;
 
@@ -16,10 +17,7 @@ public sealed partial class NativePushMessageService(
     INativePushSender sender,
     ILogger<NativePushMessageService> logger) : IMessageService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     public Task SendMessageAsync(long userId, string message, CancellationToken ct = default)
         => messages.SendMessageAsync(userId, message, ct);

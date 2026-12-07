@@ -4,6 +4,7 @@ using MudAdmin.Api.Contracts.Workflow;
 
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Domain.Conditions;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.Workflow.Application.Forms;
 
@@ -124,7 +125,7 @@ public static class WorkflowBusinessFormDescriptorValidator
         Validate(canonical, route);
         var ext = WorkflowNodeEventConfig.ReadExt(applyNode.Ext);
         ext[ExtCode] = canonical;
-        applyNode.Ext = JsonSerializer.Serialize(ext);
+        applyNode.Ext = JsonSerializer.Serialize(ext, CanonicalOptions);
     }
 
     public static void Remove(FlowNode applyNode)
@@ -134,16 +135,13 @@ public static class WorkflowBusinessFormDescriptorValidator
         {
             return;
         }
-        applyNode.Ext = ext.Count == 0 ? null : JsonSerializer.Serialize(ext);
+        applyNode.Ext = ext.Count == 0 ? null : JsonSerializer.Serialize(ext, CanonicalOptions);
     }
 
     public static string? Read(FlowNode? applyNode)
         => WorkflowNodeEventConfig.ReadExt(applyNode?.Ext).GetValueOrDefault(ExtCode);
 
-    private static readonly JsonSerializerOptions CanonicalOptions = new()
-    {
-        WriteIndented = false
-    };
+    private static readonly JsonSerializerOptions CanonicalOptions = JsonDefaults.Storage;
 
     public static string Canonicalize(JsonElement descriptor)
         => JsonSerializer.Serialize(descriptor, CanonicalOptions);

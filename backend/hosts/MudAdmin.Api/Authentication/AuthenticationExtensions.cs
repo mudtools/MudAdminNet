@@ -22,6 +22,10 @@ public static partial class AuthenticationExtensions
     /// <summary>安装向导路由前缀：安装期缓存/数据库未就绪，跳过 JWT 会话校验（端点自带一次性令牌）。</summary>
     private const string InstallPathPrefix = "/install";
 
+    /// <summary>鉴权 challenge 错误体口径：与全局 JSON 管线一致（camelCase、忽略 null）。</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions ChallengeJsonOptions =
+        MudAdmin.Api.Serialization.Json.MudAdminJsonOptions.Create();
+
     public static IServiceCollection AddMudAdminAuthentication(this IServiceCollection services,
         IConfiguration configuration)
     {
@@ -144,12 +148,10 @@ public static partial class AuthenticationExtensions
                         var message = string.IsNullOrEmpty(context.ErrorDescription)
                             ? "未登录或登录已过期"
                             : context.ErrorDescription;
-                        var body = System.Text.Json.JsonSerializer.Serialize(new
-                        {
-                            code = MudAdmin.SharedKernel.Domain.HttpStatus.Unauthorized,
-                            msg = message,
-                            data = (object?)null
-                        });
+                        var body = System.Text.Json.JsonSerializer.Serialize(
+                            MudAdmin.SharedKernel.Domain.R.Fail(
+                                MudAdmin.SharedKernel.Domain.HttpStatus.Unauthorized, message),
+                            ChallengeJsonOptions);
                         await context.Response.WriteAsync(body);
                     }
                 };

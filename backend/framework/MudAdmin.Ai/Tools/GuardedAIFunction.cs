@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.AI;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai;
 
@@ -27,10 +28,8 @@ internal sealed class GuardedAIFunction(
     int maxResultChars,
     AiToolTurnBudget budget) : AIFunction
 {
-    private static readonly JsonSerializerOptions ErrorSerializerOptions = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private static readonly JsonSerializerOptions ErrorSerializerOptions =
+        JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 
     public override string Name => inner.Name;
 

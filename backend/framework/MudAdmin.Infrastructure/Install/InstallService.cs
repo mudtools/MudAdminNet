@@ -13,6 +13,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Install;
 
@@ -27,13 +28,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
 
 
-    private static readonly JsonSerializerOptions ReportJsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true,
-        // 中文直接输出，不做 \uXXXX 转义（仅写本地文件，无 HTML 注入风险）
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private static readonly JsonSerializerOptions ReportJsonOptions = JsonDefaults.LocalFile;
 
     private readonly InstallOptions _options;
     private readonly InstallStateStore _store;

@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Identity;
 
@@ -25,7 +26,7 @@ public sealed partial class UserSessionManager(
     IUserDeviceStore devices,
     ILogger<UserSessionManager> logger) : IUserSessionManager
 {
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions WebJson = JsonDefaults.Web;
 
     public async Task RevokeByUserAsync(long userId, CancellationToken ct = default)
     {
