@@ -13,16 +13,16 @@ namespace MudAdmin.Application.Ai;
 
 /// <summary>
 /// 新增记忆：同一用户同类型同关键词视为"近似重复"，走更新而非新增（保留原主键与创建审计）；
-/// 有可用 Embedding 模型时同步写入向量，失败只退化为关键词召回。
+/// 有可用 Embedding 模型时同步写入向量，失败只退化为关键词召回。返回主键与是否合并。
 /// </summary>
 public sealed class CreateAiMemoryCommandHandler(
     IAiAgentMemoryStore store,
     IAiMemoryEmbeddingProvider embeddingProvider,
     IOptionsMonitor<AiOptions> options,
     ICurrentUser currentUser,
-    TimeProvider timeProvider) : ICommandHandler<CreateAiMemoryCommand, long>
+    TimeProvider timeProvider) : ICommandHandler<CreateAiMemoryCommand, AiMemorySaveResult>
 {
-    public async ValueTask<long> Handle(CreateAiMemoryCommand command, CancellationToken cancellationToken)
+    public async ValueTask<AiMemorySaveResult> Handle(CreateAiMemoryCommand command, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法保存记忆");
         var request = command.Request;
@@ -39,7 +39,7 @@ public sealed class CreateAiMemoryCommandHandler(
             duplicate.UpdateDetails(content, keywords, request.Importance, request.ExpireTime);
             duplicate.SetEmbedding(embedding);
             await store.UpdateAsync(duplicate, cancellationToken);
-            return duplicate.Id;
+            return new AiMemorySaveResult(duplicate.Id, true);
         }
 
         var maxItems = Math.Max(1, options.CurrentValue.Memory.MaxItemsPerUser);
@@ -52,7 +52,7 @@ public sealed class CreateAiMemoryCommandHandler(
             request.Importance, request.ExpireTime);
         memory.SetEmbedding(embedding);
         await store.AddAsync(memory, cancellationToken);
-        return memory.Id;
+        return new AiMemorySaveResult(memory.Id, false);
     }
 }
 
@@ -107,5 +107,17 @@ public sealed class DeleteAiMemoryCommandHandler(
     {
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法删除记忆");
         return await store.DeleteAsync(userId, command.Id, cancellationToken);
+    }
+}
+
+/// <summary>批量遗忘记忆：仅删除本人记忆，返回实际删除条数。</summary>
+public sealed class DeleteAiMemoriesCommandHandler(
+    IAiAgentMemoryStore store,
+    ICurrentUser currentUser) : ICommandHandler<DeleteAiMemoriesCommand, int>
+{
+    public async ValueTask<int> Handle(DeleteAiMemoriesCommand command, CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法删除记忆");
+        return await store.DeleteManyAsync(userId, command.Ids, cancellationToken);
     }
 }

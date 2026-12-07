@@ -43,10 +43,10 @@ public sealed partial class AiMemoryToolService(
 
         try
         {
-            var id = await mediator.Send(new CreateAiMemoryCommand(new AiMemoryCreateRequest(
+            var result = await mediator.Send(new CreateAiMemoryCommand(new AiMemoryCreateRequest(
                 string.IsNullOrWhiteSpace(memoryType) ? AiMemoryTypes.Fact : memoryType,
                 content, keywords, importance)), ct);
-            return Ok(new { saved = true, id });
+            return Ok(new { saved = true, id = result.Id, merged = result.Merged });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

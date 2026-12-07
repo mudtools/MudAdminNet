@@ -272,6 +272,22 @@ export interface AiMemoryItem {
   status: string;
   createTime?: null | string;
   updateTime?: null | string;
+  /** 派生：是否启用（治理页状态标识，不落库） */
+  isEnabled: boolean;
+  /** 派生：是否已过期（治理页状态标识，不落库） */
+  isExpired: boolean;
+}
+
+/** 新增/合并结果（POST /ai/memory）：merged=true 表示命中近似重复并更新了既有记忆。 */
+export interface AiMemorySaveResult {
+  id: AiChatId;
+  merged: boolean;
+}
+
+/** 记忆配额（GET /ai/memory/quota）：used 为活跃条数（启用且未过期），limit 为单用户上限。 */
+export interface AiMemoryQuotaVo {
+  used: number;
+  limit: number;
 }
 
 /** 新增记忆（POST /ai/memory）。 */

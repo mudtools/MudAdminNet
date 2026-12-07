@@ -166,6 +166,9 @@
     "AiMcpServerController.Remove": [
       "ai:mcp:remove"
     ],
+    "AiMemoryController.BatchDelete": [
+      "ai:memory:edit"
+    ],
     "AiMemoryController.Create": [
       "ai:memory:edit"
     ],
@@ -173,6 +176,9 @@
       "ai:memory:edit"
     ],
     "AiMemoryController.List": [
+      "ai:memory:query"
+    ],
+    "AiMemoryController.Quota": [
       "ai:memory:query"
     ],
     "AiMemoryController.Update": [
