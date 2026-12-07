@@ -94,7 +94,9 @@
 ### 2.2 非目标
 
 - 不在 APP 引入 `antdv-next`/`x-markdown`（破坏边界，且包体不可接受）。
-- 不做 LaTeX、Mermaid、流程图、脚注、任务列表等扩展语法；本期只承诺 CommonMark + 表格 + 围栏代码 + 自动链接。
+- 不做 LaTeX、脚注、任务列表等扩展语法；本期只承诺 CommonMark + 表格 + 围栏代码 + 自动链接。
+  **Mermaid 图表已由 [PRD-15](PRD-15-三端Mermaid图表渲染引入与Markdown渲染管线重构-v1.0.md) 承接并实施**（2026-12-07）：`@mud/markdown` 新增 `mermaid` 围栏占位 + 实例级装饰器 + 运行时懒加载，PC/APP 自动获得图表能力（占位与降级文案沿用 PRD-15）。
+  > 体积口径变更：PRD-08 G-4 只约束"首屏增量 ≤ 30KB gzip"，Mermaid 位于异步 chunk（实测 `mermaid-vendor` 1,381 kB gzip），不进入首屏；全量体积增量按 PRD-15 §3.9 登记，`check-size` 基线不随本次重签。
 - 不做 Markdown 编辑/富文本排版，只做只读渲染。
 - 不做 APP 知识库治理（上传、索引、授权），仅复用只读浏览与问答。
 - 不做三端 i18n 全量迁移；新增文案先随各端现有中文习惯落地。

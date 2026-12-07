@@ -6,7 +6,14 @@
 /* eslint-disable vue/no-v-html */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-import { createChatMarkdown, normalizeStreamingMarkdown } from '@mud/markdown';
+import {
+  createChatMarkdown,
+  createMarkdownDecorator,
+  createPaintScheduler,
+  findUnclosedFence,
+  isMermaidFence,
+  normalizeStreamingMarkdown,
+} from '@mud/markdown';
 import Prism from 'prismjs';
 
 import { copyText } from '../clipboard';
@@ -20,10 +27,12 @@ import 'prismjs/components/prism-sql';
 import 'prismjs/components/prism-typescript';
 import 'prismjs/components/prism-yaml';
 
+import '@mud/markdown/style.css';
+
 /**
- * PC / 业务端对话 Markdown（PRD-08 §4.6 阶段二）：
- * 解析与安全策略统一由 `@mud/markdown` 提供，本组件只保留 PC 侧的
- * Prism 语法高亮、代码块复制与表格横向滚动，保证与 APP 渲染语义一致。
+ * PC / 业务端对话 Markdown（PRD-08 §4.6 阶段二，PRD-15 完成装饰管线统一）：
+ * 解析、安全策略、表格包裹、复制、Mermaid 调度统一由 `@mud/markdown` 提供，
+ * 本组件只保留 PC 侧的 Prism 语法高亮与字号/配色覆盖。
  */
 const props = defineProps<{
   content: string;
@@ -35,117 +44,63 @@ const renderer = createChatMarkdown();
 const container = ref<HTMLElement>();
 const html = ref('');
 
-let frame: null | number = null;
-let timer: ReturnType<typeof setTimeout> | undefined;
-let lastRunAt = 0;
+const decorator = createMarkdownDecorator({
+  copyText,
+  highlight: (code, language) => {
+    if (language && Prism.languages[language]) {
+      Prism.highlightElement(code);
+    }
+  },
+});
+
 let disposed = false;
+
+const scheduler = createPaintScheduler(paint, 80);
 
 function paint() {
   if (disposed) {
     return;
   }
   html.value = props.content
-    ? renderer.render(normalizeStreamingMarkdown(props.content))
+    ? renderer.render(normalizeStreamingMarkdown(props.content), {
+        truncatedFenceLine: resolveTruncatedFenceLine(),
+      })
     : '';
-}
-
-/** 流式增量合并到下一帧，并限制为最多 80ms 重新解析一次 */
-function schedule() {
-  if (disposed) {
-    return;
-  }
-  if (!props.streaming) {
-    clearTimeout(timer);
-    paint();
-    return;
-  }
-  if (frame !== null) {
-    return;
-  }
-  frame = requestAnimationFrame(() => {
-    frame = null;
-    const gap = 80 - (Date.now() - lastRunAt);
-    clearTimeout(timer);
-    timer = setTimeout(
-      () => {
-        lastRunAt = Date.now();
-        paint();
-      },
-      Math.max(0, gap),
-    );
+  // html 未变化时（仅 streaming 翻转为 false）也要重跑装饰，否则 pending 图表不会渲染
+  void nextTick(() => {
+    if (!disposed && container.value) {
+      decorator.decorate(container.value, { streaming: props.streaming });
+    }
   });
 }
 
-/** 代码块补 Prism 高亮与复制按钮、表格包横向滚动容器；重复执行幂等 */
-function decorate() {
-  const root = container.value;
-  if (!root || disposed) {
-    return;
+/** 流式结束后才判定未闭合围栏。 */
+function resolveTruncatedFenceLine(): number | undefined {
+  if (props.streaming || !props.content) {
+    return undefined;
   }
-  root.querySelectorAll('table').forEach((table) => {
-    if (table.parentElement?.classList.contains('chat-table-wrap')) {
-      return;
-    }
-    const wrapper = document.createElement('div');
-    wrapper.className = 'chat-table-wrap';
-    table.replaceWith(wrapper);
-    wrapper.append(table);
-  });
-  root.querySelectorAll('pre').forEach((pre) => {
-    const code = pre.querySelector('code');
-    if (!code) {
-      return;
-    }
-    const language = [...code.classList]
-      .find((name) => name.startsWith('language-'))
-      ?.slice('language-'.length);
-    if (language && Prism.languages[language]) {
-      Prism.highlightElement(code);
-    }
-    if (pre.querySelector('.chat-code-copy')) {
-      return;
-    }
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'chat-code-copy';
-    button.textContent = '复制';
-    button.addEventListener('click', async () => {
-      try {
-        await copyText(code.textContent ?? '');
-        button.textContent = '已复制';
-      } catch {
-        button.textContent = '复制失败';
-      }
-      window.setTimeout(() => {
-        button.textContent = '复制';
-      }, 1500);
-    });
-    pre.append(button);
-  });
+  const unclosed = findUnclosedFence(normalizeStreamingMarkdown(props.content));
+  return unclosed && isMermaidFence(unclosed.info) ? unclosed.line : undefined;
 }
-
-watch(() => props.content, schedule, { flush: 'post' });
 
 watch(
-  html,
-  () => {
-    void nextTick(decorate);
+  () => [props.content, props.streaming] as const,
+  ([, streaming]) => {
+    if (streaming) {
+      scheduler.schedule();
+      return;
+    }
+    // 结束帧立即渲染：避免最后一段内容停在节流队列里
+    scheduler.flush();
   },
-  { flush: 'post' },
 );
 
-onMounted(() => {
-  paint();
-  void nextTick(decorate);
-});
+onMounted(paint);
 
 onBeforeUnmount(() => {
   disposed = true;
-  if (frame !== null) {
-    cancelAnimationFrame(frame);
-    frame = null;
-  }
-  clearTimeout(timer);
+  scheduler.cancel();
+  decorator.dispose();
 });
 </script>
 
@@ -253,7 +208,7 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
-.chat-markdown :deep(.chat-table-wrap) {
+.chat-markdown :deep(.mud-md-table-wrap) {
   margin: 0 0 8px;
   overflow-x: auto;
 }
@@ -297,7 +252,7 @@ onBeforeUnmount(() => {
   color: hsl(var(--muted-foreground));
 }
 
-.chat-markdown :deep(.chat-code-copy) {
+.chat-markdown :deep(.mud-md-copy) {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -313,13 +268,13 @@ onBeforeUnmount(() => {
   transition: opacity 0.15s ease;
 }
 
-.chat-markdown :deep(pre:hover .chat-code-copy),
-.chat-markdown :deep(.chat-code-copy:focus-visible) {
+.chat-markdown :deep(pre:hover .mud-md-copy),
+.chat-markdown :deep(.mud-md-copy:focus-visible) {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .chat-markdown :deep(.chat-code-copy) {
+  .chat-markdown :deep(.mud-md-copy) {
     opacity: 1;
   }
 }

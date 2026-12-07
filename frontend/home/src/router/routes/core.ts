@@ -40,6 +40,21 @@ const coreRoutes: RouteRecordRaw[] = [
     name: 'Forbidden',
     path: '/403',
   },
+  /**
+   * 加载失败兜底页（网络中断 / 后端重启 / 网关 5xx）。
+   * 与管理端同口径：这里**不清会话**，页面上的「刷新」按钮会用原令牌重试。
+   */
+  {
+    component: () => import('@/views/_core/fallback/internal-error.vue'),
+    meta: {
+      hideInBreadcrumb: true,
+      hideInMenu: true,
+      hideInTab: true,
+      title: '500',
+    },
+    name: 'InternalError',
+    path: '/500',
+  },
   {
     component: AuthPageLayout,
     meta: {

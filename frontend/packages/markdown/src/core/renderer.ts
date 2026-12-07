@@ -5,9 +5,12 @@
  * 1. 解析层：`html: false`，原始 HTML 一律转义为文本；
  * 2. 协议层：链接/图片地址走 {@link isSafeUrl} 白名单，不安全协议降级为纯文本；
  * 3. 渲染层：默认不加载远程图片（只输出 alt 文本与可点击链接），外链补 `rel`。
+ *
+ * Mermaid 只在这里产出**占位结构**，不做任何异步；真正的渲染在装饰层。
  */
 import MarkdownIt from 'markdown-it';
 
+import { isMermaidFence, renderMermaidPlaceholder } from './mermaid/placeholder.js';
 import { isSafeUrl } from './url-policy.js';
 
 /** 单条消息参与渲染的最大字符数：超出部分截断并提示，避免长文本阻塞主线程。 */
@@ -22,16 +25,28 @@ export interface ChatMarkdownOptions {
   allowRemoteImages?: boolean;
   /** 单条内容渲染上限（默认 {@link MAX_MARKDOWN_LENGTH}）。 */
   maxLength?: number;
+  /** 是否把 ```mermaid 渲染为图表占位（默认 true）。 */
+  mermaid?: boolean;
+}
+
+/** 单次渲染的运行期参数（不参与实例配置）。 */
+export interface ChatMarkdownRenderOptions {
+  /**
+   * 未闭合围栏的起始行号（0 基）。
+   * 流式结束仍停在半截围栏时，命中的 mermaid 块标记为 truncated，交给装饰层提示。
+   */
+  truncatedFenceLine?: number;
 }
 
 export interface ChatMarkdownRenderer {
-  render(markdown: string): string;
+  render(markdown: string, options?: ChatMarkdownRenderOptions): string;
 }
 
 const DEFAULT_OPTIONS: Required<ChatMarkdownOptions> = {
   allowRemoteImages: false,
   breaks: true,
   maxLength: MAX_MARKDOWN_LENGTH,
+  mermaid: true,
   openLinksInNewTab: true,
 };
 
@@ -88,12 +103,33 @@ export function createChatMarkdown(
     return `<img class="mud-md-image" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" />`;
   };
 
+  // Mermaid 围栏改写为图表占位：源码仍以转义文本保留在 <pre><code> 中，
+  // 不复制源码、不写 data-* 属性，异步渲染交给装饰层。
+  const defaultFence = md.renderer.rules.fence;
+  md.renderer.rules.fence = (tokens, index, renderOptions, env, self) => {
+    const token = tokens[index];
+    if (!token) {
+      return '';
+    }
+    if (!opts.mermaid || !isMermaidFence(token.info)) {
+      return defaultFence
+        ? defaultFence(tokens, index, renderOptions, env, self)
+        : self.renderToken(tokens, index, renderOptions);
+    }
+    const truncatedLine = (env as ChatMarkdownRenderOptions | undefined)
+      ?.truncatedFenceLine;
+    return renderMermaidPlaceholder(escapeHtml(token.content), {
+      truncated: truncatedLine !== undefined && truncatedLine === token.map?.[0],
+    });
+  };
+
   return {
-    render(markdown: string): string {
+    render(markdown: string, renderOptions?: ChatMarkdownRenderOptions): string {
       const source = markdown ?? '';
       const truncated = source.length > opts.maxLength;
       const html = md.render(
         truncated ? source.slice(0, opts.maxLength) : source,
+        renderOptions ?? {},
       );
       return truncated
         ? `${html}<p class="mud-md-truncated">内容过长，已截断显示</p>`

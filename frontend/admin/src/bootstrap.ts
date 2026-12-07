@@ -49,6 +49,13 @@ async function bootstrap(namespace: string) {
   // 配置 pinia-tore
   await initStores(app, { namespace, storage: appStorage });
 
+  // access_token 静默续期后把新令牌同步进 store：
+  // SSE 连接监听的就是 store 里的令牌，不同步会拿已被服务端删除会话的旧令牌重连。
+  const accessStore = useAccessStore();
+  runtime.setTokenRefreshedHandler?.(() => {
+    accessStore.syncAccessToken();
+  });
+
   // 安装权限指令
   registerAccessDirective(app, useAccessStore);
 

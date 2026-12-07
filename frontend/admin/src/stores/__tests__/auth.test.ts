@@ -6,6 +6,7 @@ import { useAuthStore } from '../auth';
 
 const mocks = vi.hoisted(() => ({
   accessStore: {
+    applyLoginResult: vi.fn(),
     loginExpired: false,
     setAccessCodes: vi.fn(),
     setAccessToken: vi.fn(),
@@ -114,8 +115,8 @@ describe('管理端认证会话', () => {
       '读取用户信息失败',
     );
 
-    expect(mocks.accessStore.setAccessToken).toHaveBeenCalledWith(
-      'admin-token',
+    expect(mocks.accessStore.applyLoginResult).toHaveBeenCalledWith(
+      expect.objectContaining({ access_token: 'admin-token' }),
     );
     expect(mocks.doLogout).toHaveBeenCalledOnce();
     expect(mocks.stopListening).toHaveBeenCalledOnce();

@@ -73,6 +73,9 @@ export function createMobileRuntime(
       enabled: config.sseEnabled,
     },
     storage,
+    // 移动端已有自建续期链路（401 → `/auth/refresh` → 重载重放，见 session/controller.ts）。
+    // refresh_token 一次性使用，两套机制同时存在会互相"吃掉"令牌，这里明确关闭运行时续期。
+    tokenRefresh: false,
     translate,
   });
 }

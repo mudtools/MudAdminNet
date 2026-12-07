@@ -10,7 +10,7 @@ import { preferences } from '@/core/preferences';
 import { accessRoutes, coreRouteNames } from '@/router/routes';
 import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { startProgress, stopProgress } from '@/utils';
-import { resolveSafeRedirect } from '@mud/core';
+import { isSessionInvalidError, resolveSafeRedirect } from '@mud/core';
 import { LOGIN_PATH, MENU_DOMAINS } from '@mud/foundation';
 
 import { generateAccess } from './access';
@@ -238,19 +238,35 @@ function setupAccessGuard(router: Router) {
 
       return { ...resolved, replace: true };
     } catch (error) {
-      // 401/请求超时/客户端停用等会让 generateAccess 先清空已注册的动态路由再抛错；
-      // 必须在这里收敛到登录页，避免「token 还在、路由却没了」的悬空态反复落 404。
-      console.error('生成访问路由失败，已清理本端会话并返回登录页。', error);
+      // 无论哪种失败，都必须先把「半成品」路由状态清干净，避免 token 还在、路由却残缺。
       accessStore.setAccessMenus([]);
       accessStore.setAccessRoutes([]);
-      accessStore.setAccessToken(null);
       accessStore.setIsAccessChecked(false);
+
+      if (isSessionInvalidError(error)) {
+        // 只有明确的未登录 / 会话失效才允许删令牌：否则下次导航还会拿着过期令牌反复打接口。
+        console.error('登录会话已失效，清理本端令牌并返回登录页。', error);
+        accessStore.setAccessToken(null);
+        return {
+          path: LOGIN_PATH,
+          query:
+            to.fullPath === preferences.app.defaultHomePath
+              ? {}
+              : { redirect: encodeURIComponent(to.fullPath) },
+          replace: true,
+        };
+      }
+
+      // 网络抖动 / 后端重启 / 网关 5xx（开发期改代码时尤其常见）：令牌大概率仍然有效，
+      // 这里绝不能清会话——历史缺陷就是"任何失败都当会话失效"，改一次页面就被登出一次。
+      // 落到可重试的错误页，用户点刷新即用原令牌重新生成路由。
+      console.error(
+        '加载菜单与用户信息失败（网络或服务端异常），已保留登录状态。',
+        error,
+      );
       return {
-        path: LOGIN_PATH,
-        query:
-          to.fullPath === preferences.app.defaultHomePath
-            ? {}
-            : { redirect: encodeURIComponent(to.fullPath) },
+        name: 'InternalError',
+        query: { redirect: encodeURIComponent(to.fullPath) },
         replace: true,
       };
     }

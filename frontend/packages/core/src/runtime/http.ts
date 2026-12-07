@@ -13,6 +13,7 @@ import type {
 
 import type { PlatformErrorAction } from './error-codes.js';
 import type { RuntimeSession } from './session.js';
+import type { TokenRefreshOutcome } from './token-refresh.js';
 
 import { axiosRequestAdapter } from '@alova/adapter-axios';
 import {
@@ -38,6 +39,7 @@ import axios from 'axios';
 import { isEmpty, isNull, merge } from 'lodash-es';
 
 import { resolvePlatformError } from './error-codes.js';
+import { SESSION_TOKEN_ROTATED_ERROR_CODE } from './errors.js';
 
 export interface RuntimeHttpOptions {
   apiBaseUrl: string;
@@ -48,6 +50,13 @@ export interface RuntimeHttpOptions {
     enabled: boolean;
     publicKey: string;
   };
+  /**
+   * 令牌续期入口（见 `createTokenRefresher`）。
+   * 携带 `withToken` 的请求在发出前会先经过它，避免 request 撞上刚过期的 access_token。
+   */
+  ensureFreshToken?: (options?: {
+    force?: boolean;
+  }) => Promise<TokenRefreshOutcome>;
   getLocale: () => string;
   onUnauthorizedFailure?: (error: unknown) => void;
   /**
@@ -116,6 +125,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
     clientId,
     clientVersion,
     encryption,
+    ensureFreshToken,
     getLocale,
     onUnauthorizedFailure,
     onPlatformError,
@@ -162,6 +172,39 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
     throw new UnauthorizedException(message);
   };
 
+  /**
+   * 401 的统一处置：先确认会话是否**真的**失效，再决定清不清本端。
+   *
+   * access_token 由 `active_timeout` 决定（管理端默认 30 分钟）且服务端不做滑动续期，
+   * 所以 401 的首要成因是「令牌到期」而不是「会话被撤销」：
+   * - 续期成功（含多标签并发 / 时钟边界）→ 会话仍有效，抛业务异常交给调用方重试；
+   * - 续期遇到网络或服务端故障 → 保留会话，否则一次网络抖动就会把用户踢下线；
+   * - 续期被服务端明确拒绝、或本端根本没有 refresh_token → 才走真正的登出。
+   */
+  const resolveUnauthorized = async (
+    config: RequestConfig,
+    message: string,
+  ): Promise<never> => {
+    const outcome = ensureFreshToken
+      ? await ensureFreshToken({ force: true })
+      : 'skipped';
+
+    if (outcome === 'ok') {
+      // 令牌已续期（多为多标签轮换的竞争窗口）：会话本身有效，交给调用方重试，不触发登出
+      throw new BusinessException(
+        UNAUTHORIZED_CODE,
+        message,
+        SESSION_TOKEN_ROTATED_ERROR_CODE,
+      );
+    }
+    if (outcome === 'network') {
+      const text = translate('ui.fallback.http.networkError');
+      notify(config, text, 'error');
+      throw new BusinessException(503, text);
+    }
+    return handleUnauthorized();
+  };
+
   const fallbackStatusMessage = (status: number | undefined) => {
     const messages: Record<number, string> = {
       400: 'ui.fallback.http.badRequest',
@@ -174,19 +217,19 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
     );
   };
 
-  const throwBusinessError = (
+  const throwBusinessError = async (
     payload: HttpResponse | undefined,
     config: RequestConfig,
     fallbackCode: number,
     fallbackMessage: string,
-  ): never => {
+  ): Promise<never> => {
     const code = payload?.code ?? fallbackCode;
     const message = payload?.msg || fallbackMessage;
     if (code === UNAUTHORIZED_CODE) {
       if (config.skipUnauthorizedHandler) {
         throw new UnauthorizedException(message);
       }
-      handleUnauthorized();
+      await resolveUnauthorized(config, message);
     }
     // 平台级错误码交给端侧处理（维护态 / 升级 / 清会话 / 403 / 停留）；
     // 处理过的错误不再弹默认提示，避免「已经跳登录页还弹一次请求失败」。
@@ -211,7 +254,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
       if (config.skipUnauthorizedHandler) {
         throw new UnauthorizedException(message);
       }
-      handleUnauthorized();
+      await resolveUnauthorized(config, message);
     }
     return throwBusinessError(
       payload,
@@ -229,10 +272,26 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
 
   const instance = createAlova({
     baseURL: apiBaseUrl,
-    beforeRequest: (request) => {
+    beforeRequest: async (request) => {
       const config = request.config as RequestConfig;
       Object.assign(config, merge({}, defaultRequestConfig, config));
       config.headers ??= {};
+
+      // 带令牌的请求先保证令牌新鲜：续期失败不阻断请求，
+      // 真正的失效判定统一收敛到 401 分支（避免「网络抖动」被误判成「会话失效」）。
+      // 登录 / 登出 / 验证码这类自证身份的请求（skipUnauthorizedHandler）不参与续期：
+      // 登出前先轮换一次令牌既多一次往返，也会让服务端多留一条待撤销会话。
+      if (
+        config.withToken !== false &&
+        !config.skipUnauthorizedHandler &&
+        ensureFreshToken
+      ) {
+        try {
+          await ensureFreshToken();
+        } catch {
+          // 续期本身异常不应让业务请求凭空失败
+        }
+      }
 
       if (config.withToken && session.accessToken) {
         config.headers.Authorization = `Bearer ${session.accessToken}`;
@@ -321,7 +380,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
             const raw = await blob.text();
             const payload = parseBusinessPayload(raw);
             if (payload && payload.code !== BUSINESS_SUCCESS_CODE) {
-              throwBusinessError(
+              await throwBusinessError(
                 payload,
                 config,
                 response.status,
@@ -345,7 +404,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
           }
           if (isBusinessPayload(data)) {
             if (data.code !== BUSINESS_SUCCESS_CODE) {
-              throwBusinessError(
+              await throwBusinessError(
                 data,
                 config,
                 response.status,
@@ -369,7 +428,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
           notify(config, message, 'success');
           return payload.data;
         }
-        throwBusinessError(
+        return await throwBusinessError(
           payload,
           config,
           response.status,

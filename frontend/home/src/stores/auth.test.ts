@@ -6,6 +6,7 @@ import { useAuthStore } from './auth';
 
 const mocks = vi.hoisted(() => ({
   accessStore: {
+    applyLoginResult: vi.fn(),
     setAccessCodes: vi.fn(),
     setAccessToken: vi.fn(),
   },
@@ -100,7 +101,7 @@ describe('业务端认证会话', () => {
 
     expect(mocks.resetRoutes).toHaveBeenCalledOnce();
     expect(mocks.resetRoutes.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.accessStore.setAccessToken.mock.invocationCallOrder[0] ??
+      mocks.accessStore.applyLoginResult.mock.invocationCallOrder[0] ??
         Number.POSITIVE_INFINITY,
     );
     expect(mocks.push).toHaveBeenCalledWith('/dashboard');
