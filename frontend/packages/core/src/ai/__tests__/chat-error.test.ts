@@ -11,6 +11,18 @@ describe('resolveChatError', () => {
     expect(resolveChatError({ code: 'quota_exceeded' })).toContain('上限');
   });
 
+  it('智能体与模型问题使用不同文案，分别指向治理对象（PRD BUG-01）', () => {
+    expect(resolveChatError({ code: 'model_unavailable' })).toContain(
+      'AI 模型配置',
+    );
+    expect(resolveChatError({ code: 'agent_unavailable' })).toContain('智能体');
+    expect(resolveChatError({ code: 'model_locked' })).toContain('锁定');
+    // 不再复用模型文案描述智能体问题
+    expect(resolveChatError({ code: 'agent_unavailable' })).not.toContain(
+      '模型不可用',
+    );
+  });
+
   it('未知错误码回落后端脱敏文案', () => {
     expect(resolveChatError({ code: 'unknown', message: '上游超时' })).toBe(
       '上游超时',

@@ -241,24 +241,64 @@ watch(
   { immediate: true },
 );
 
-/** 模型下拉：后端按"默认项优先"返回，默认项带（默认）后缀便于识别 */
+/**
+ * 当前智能体绑定的模型（PRD DES-01 覆盖显性化的基准线）：
+ * 库内问答与默认编排（未进入智能体）返回 null，模型按用户偏好/系统默认链解析。
+ */
+const agentBoundModelKey = computed(
+  () => selectedAgent.value?.modelKey ?? null,
+);
+
+/** 治理锁定：智能体发布快照禁止用户切换模型（快照缺失视为允许，PRD DES-04） */
+const modelLocked = computed(
+  () => !isScoped.value && selectedAgent.value?.allowModelOverride === false,
+);
+
+/** 模型显示名（切换确认文案用） */
+function modelDisplayName(key?: null | string) {
+  return (
+    config.value?.models.find((item) => item.modelKey === key)?.displayName ??
+    key ??
+    '—'
+  );
+}
+
+/**
+ * 模型下拉：来源标注（PRD DES-01）——智能体绑定 > 用户偏好 > 系统默认，
+ * 有智能体作用域时不再展示"（默认）"系统标注，避免三级标签认知过载。
+ * 能力护栏前置（PRD DES-03）：部署存在可用工具而模型不支持时直接禁用并给原因。
+ */
+const toolRequired = computed(() => (config.value?.tools?.length ?? 0) > 0);
 const modelOptions = computed(() =>
   (config.value?.models ?? []).map((item) => {
-    const name = item.isDefault
-      ? `${item.displayName}（默认）`
-      : item.displayName;
+    let name = item.displayName;
+    if (item.modelKey === agentBoundModelKey.value) {
+      name = `${name}（智能体默认）`;
+    } else if (item.modelKey === config.value?.userDefaultModelKey) {
+      name = `${name}（我的默认）`;
+    } else if (item.isDefault) {
+      name = `${name}（系统默认）`;
+    }
+    if (item.supportsVision) {
+      name = `${name} · 视觉`;
+    }
+    const blocked = toolRequired.value && item.supportsTools === false;
     return {
-      label: item.supportsVision ? `${name} · 视觉` : name,
-
+      disabled: blocked,
+      label: blocked ? `${name} · 不支持工具` : name,
       value: item.modelKey,
     };
   }),
 );
 
-/** 选中项：本地已选 > 用户上次选择 > 系统默认 > 列表首个（与后端"无默认时取首个启用项"一致） */
+/**
+ * 选中项：本地已选（会话绑定/用户切换）> 智能体绑定 > 用户上次选择 > 系统默认 > 列表首个。
+ * 智能体绑定优先于用户偏好：个人偏好只影响"未进入智能体时"的初始选中（PRD 职责分层）。
+ */
 const selectedModelKey = computed(
   () =>
     modelKey.value ||
+    agentBoundModelKey.value ||
     config.value?.userDefaultModelKey ||
     config.value?.defaultModelKey ||
     config.value?.models[0]?.modelKey ||
@@ -298,15 +338,6 @@ async function loadConfig() {
   configError.value = '';
   try {
     config.value = await props.platform.api.config();
-    if (!modelKey.value) {
-      // 初始选中：用户上次选择 > 系统默认 > 首个启用项
-      setModel(
-        config.value?.userDefaultModelKey ??
-          config.value?.defaultModelKey ??
-          config.value?.models[0]?.modelKey ??
-          '',
-      );
-    }
     const initialAgent = props.initialAgentId
       ? config.value?.agents?.find(
           (item) => String(item.agentId) === String(props.initialAgentId),
@@ -329,6 +360,22 @@ async function loadConfig() {
       picking.value =
         props.enableAgentPicker && (config.value?.agents?.length ?? 0) > 1;
     }
+    if (!modelKey.value) {
+      // 初始选中：智能体绑定 > 用户上次选择 > 系统默认 > 首个启用项。
+      // 个人偏好只在"未进入智能体"时生效（见 PRD 职责分层）。
+      const agentBound = isScoped.value
+        ? undefined
+        : agentId.value !== null
+          ? boundModelKeyOf(agentId.value)
+          : undefined;
+      setModel(
+        agentBound ??
+          config.value?.userDefaultModelKey ??
+          config.value?.defaultModelKey ??
+          config.value?.models[0]?.modelKey ??
+          '',
+      );
+    }
     if (config.value?.enabled && !isScoped.value) {
       void refreshSessions();
     }
@@ -338,6 +385,14 @@ async function loadConfig() {
   } finally {
     configLoading.value = false;
   }
+}
+
+/** 指定智能体的绑定模型（无智能体作用域时为 undefined，走默认模型链） */
+function boundModelKeyOf(id: null | number | string): string | undefined {
+  const agent = agentOptions.value.find(
+    (item) => String(item.agentId) === String(id),
+  );
+  return agent?.modelKey;
 }
 
 /** 打开历史会话：按服务端轮次重建消息，并沿用会话绑定的模型 */
@@ -447,18 +502,37 @@ async function handleAgentChange(value: null | number | string) {
     picking.value = false;
     invalidateSessionLoad();
     await switchAgent(next);
+    // 模型跟随智能体（PRD DES-02）：进入新智能体即回落其绑定模型，
+    // 旧模型若非该智能体默认则不再隐式延续（避免"换了助手还挂着上一位的引擎"）
+    const target =
+      boundModelKeyOf(next) ??
+      config.value?.userDefaultModelKey ??
+      config.value?.defaultModelKey ??
+      config.value?.models[0]?.modelKey;
+    if (target && target !== modelKey.value) {
+      setModel(target);
+    }
   }
 }
 
-/** 切换模型 = 开始新会话（服务端会话与本地消息一起清空） */
+/**
+ * 切换模型 = 开始新会话（服务端会话与本地消息一起清空）。
+ * 覆盖智能体默认时确认文案必须说明覆盖关系（PRD DES-01）；
+ * 锁定态下拉已禁用，不会走到这里（绕过 UI 直发由后端 model_locked 兜底）。
+ */
 async function handleModelChange(value: string) {
   if (!value || value === selectedModelKey.value) {
     return;
   }
+  const overriding =
+    agentBoundModelKey.value !== null && value !== agentBoundModelKey.value;
+  const content = overriding
+    ? `将改用「${modelDisplayName(value)}」（智能体默认为「${modelDisplayName(agentBoundModelKey.value)}」），并开始新会话，当前对话上下文会清空，是否继续？`
+    : '切换模型后将开始新会话，当前对话上下文会清空，是否继续？';
   if (
     await confirmSwitch({
-      title: '切换模型',
-      content: '切换模型后将开始新会话，当前对话上下文会清空，是否继续？',
+      title: overriding ? '切换模型（覆盖智能体默认）' : '切换模型',
+      content,
       okText: '切换',
       cancelText: '取消',
     })
@@ -467,6 +541,17 @@ async function handleModelChange(value: string) {
     await switchModel(value);
     refreshSessionsIfVisible();
   }
+}
+
+/** 恢复智能体默认模型（PRD DES-01 一键还原；上下文重置由下一轮服务端阶段提示告知） */
+async function handleRestoreModel() {
+  const bound = agentBoundModelKey.value;
+  if (!bound || selectedModelKey.value === bound || streaming.value) {
+    return;
+  }
+  invalidateSessionLoad();
+  await switchModel(bound);
+  refreshSessionsIfVisible();
 }
 
 /** 失败条目点击重试：只重传该文件，不触发"同意"流程（同意状态已在此前确认） */
@@ -718,12 +803,14 @@ onBeforeUnmount(stop);
     <ChatHeader
       v-if="enabled"
       :active-model-key="activeModelKey"
+      :agent-model-key="agentBoundModelKey"
       :agent-options="agentOptions"
       :can-manage-models="canManageModels"
       :config="config"
       :degraded-from="degradedFrom"
       :history-enabled="showSessionSidebar"
       :message-count="messages.length"
+      :model-locked="modelLocked"
       :model-options="modelOptions"
       :scope-name="isScoped ? scopeName : ''"
       :selected-agent-id="agentId"
@@ -732,6 +819,7 @@ onBeforeUnmount(stop);
       :streaming="streaming"
       @clear="handleClear"
       @open-history="openHistoryDrawer"
+      @restore-model="handleRestoreModel"
       @revoke-consent="handleRevokeConsent"
       @switch-agent="handleAgentChange"
       @switch-model="handleModelChange"

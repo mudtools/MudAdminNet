@@ -620,12 +620,13 @@ public class AiTests
     private static AiPublishedAgent Agent(string modelKey = "test-model", string prompt = "你是MudAdmin 助手",
         AiAgentKnowledgeConfig? knowledge = null, IReadOnlyList<long>? knowledgeIds = null,
         AiAgentOrchestrationConfig? orchestration = null, AiAgentSkillsConfig? skills = null,
-        AiAgentModelParameters? parameters = null, IReadOnlyList<string>? mcpServerIds = null)
+        AiAgentModelParameters? parameters = null, IReadOnlyList<string>? mcpServerIds = null,
+        AiAgentGovernanceConfig? governance = null)
         => new(100, 200, AiBuiltInAgent.SystemAssistantKey, "系统助手", null, 1, "test-hash",
             new AiAgentSnapshot("single", modelKey, new AiAgentPromptSnapshot("test.prompt", 1, prompt),
                 parameters ?? new AiAgentModelParameters(), knowledge ?? new AiAgentKnowledgeConfig(),
                 skills ?? new AiAgentSkillsConfig(), orchestration ?? new AiAgentOrchestrationConfig(),
-                new AiAgentBasicConfig()), knowledgeIds ?? [], mcpServerIds);
+                new AiAgentBasicConfig(), governance), knowledgeIds ?? [], mcpServerIds);
 
     /// <summary>
     /// 构造被测客户端：会话落库经 <see cref="IMediator"/> 转发到内存存储（真实命令管道由集成测试覆盖）。
@@ -879,6 +880,87 @@ public class AiTests
                 .ChatAsync(Request(null, "你好")));
         Assert.Equal(AiChatErrorCodes.ModelUnavailable, ex.ErrorCode);
         Assert.Contains("未启用", ex.Message);
+    }
+
+    [Fact]
+    public async Task 系统助手未发布时应走兜底编排而非报错()
+    {
+        // 种子缺失/智能体被删/未发布：GetByKeyAsync 返回 null → 兜底编排，对话不因智能体缺失而不可用（PRD BUG-02）
+        var chat = new RecordingChatClient();
+        var store = new FakeSessionStore();
+        var registry = new StubModelRegistry(Model());
+        var reader = Substitute.For<IAiAgentRuntimeReader>(); // 未配置任何返回 → 恒为 null
+
+        var reply = await Client(chat, store, registry: registry, agentReader: reader)
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Equal("回复：你好", reply.Content);
+        // 兜底快照 ModelKey 为空 → 注册表回落默认模型；提示词回落全局 Ai:SystemPrompt
+        Assert.Equal([""], registry.RequestedKeys);
+        Assert.Equal("你是MudAdmin 助手", chat.Instructions[0]);
+    }
+
+    [Fact]
+    public async Task 深链指定不可用智能体应报agent_unavailable()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>(); // GetAsync 恒为 null（不存在或受众不可见）
+
+        var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
+            await Client(chat, agentReader: reader)
+                .ChatAsync(new AiChatRequest(null, [new AiChatMessage("user", "你好")], null, 99)));
+
+        Assert.Equal(AiChatErrorCodes.AgentUnavailable, ex.ErrorCode);
+        Assert.Contains("智能体", ex.Message);
+    }
+
+    [Fact]
+    public async Task 锁定模型的智能体应拒绝用户指定其他模型()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(modelKey: "bound-model", governance: new AiAgentGovernanceConfig(AllowModelOverride: false)));
+
+        var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
+            await Client(chat, registry: new StubModelRegistry(Model()), agentReader: reader)
+                .ChatAsync(new AiChatRequest(null, [new AiChatMessage("user", "你好")], "other-model")));
+
+        Assert.Equal(AiChatErrorCodes.ModelLocked, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task 锁定模型的智能体在未指定模型时应正常服务()
+    {
+        var chat = new RecordingChatClient();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(modelKey: "bound-model", governance: new AiAgentGovernanceConfig(AllowModelOverride: false)));
+
+        var reply = await Client(chat, registry: new StubModelRegistry(Model()), agentReader: reader)
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Equal("回复：你好", reply.Content);
+    }
+
+    [Fact]
+    public async Task 锁定模型的智能体降级重投不应被锁定拦截()
+    {
+        // 降级是管理员配置的治理行为，不受 AllowModelOverride 约束（PRD 决策点 D2）
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(modelKey: "bound-model", governance: new AiAgentGovernanceConfig(AllowModelOverride: false)));
+        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup"))
+        {
+            Fallback = Model(modelKey: "backup")
+        };
+
+        var reply = await Client(chat, registry: registry, agentReader: reader)
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Equal("backup", reply.ModelKey);
+        Assert.Equal("test-model", reply.DegradedFrom);
     }
 
     [Fact]

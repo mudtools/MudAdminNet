@@ -70,7 +70,8 @@ internal static class AiAgentConfigCodec
             config.Knowledge ?? new AiAgentKnowledgeConfig(),
             config.Skills ?? new AiAgentSkillsConfig(),
             config.Orchestration ?? new AiAgentOrchestrationConfig(),
-            config.Basic ?? new AiAgentBasicConfig());
+            config.Basic ?? new AiAgentBasicConfig(),
+            config.Governance);
         var json = AiAgentConfigJson.Serialize(snapshot);
         return (json, AiAgentConfigJson.ComputeHash(json));
     }
@@ -147,8 +148,13 @@ internal static class AiAgentConfigCodec
         }
 
         return new AiAgentDraftConfig(mode, modelKey, new AiAgentPromptReference(promptKey, config.Prompt.Version),
-            parameters, knowledge, skills, orchestration, NormalizeBasic(config.Basic ?? new AiAgentBasicConfig()));
+            parameters, knowledge, skills, orchestration, NormalizeBasic(config.Basic ?? new AiAgentBasicConfig()),
+            NormalizeGovernance(config.Governance));
     }
+
+    /// <summary>治理配置归一：快照缺失视为允许；发布体检验证锁定语义不在此处（执行侧单点校验）。</summary>
+    private static AiAgentGovernanceConfig NormalizeGovernance(AiAgentGovernanceConfig? governance)
+        => governance ?? new AiAgentGovernanceConfig();
 
     private static AiAgentModelParameters NormalizeParameters(AiAgentModelParameters parameters)
     {
