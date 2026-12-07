@@ -45,6 +45,7 @@ import ConsentDialog from './components/consent-dialog.vue';
 import DocumentSaveDialog from './components/document-save-dialog.vue';
 import SessionSidebar from './components/session-sidebar.vue';
 import ToolActionCard from './components/tool-action-card.vue';
+import { buildModelOptions } from './model-options';
 import { AI_VIEW_CONTEXT } from './provider';
 
 const props = withDefaults(
@@ -270,24 +271,11 @@ function modelDisplayName(key?: null | string) {
  */
 const toolRequired = computed(() => (config.value?.tools?.length ?? 0) > 0);
 const modelOptions = computed(() =>
-  (config.value?.models ?? []).map((item) => {
-    let name = item.displayName;
-    if (item.modelKey === agentBoundModelKey.value) {
-      name = `${name}（智能体默认）`;
-    } else if (item.modelKey === config.value?.userDefaultModelKey) {
-      name = `${name}（我的默认）`;
-    } else if (item.isDefault) {
-      name = `${name}（系统默认）`;
-    }
-    if (item.supportsVision) {
-      name = `${name} · 视觉`;
-    }
-    const blocked = toolRequired.value && item.supportsTools === false;
-    return {
-      disabled: blocked,
-      label: blocked ? `${name} · 不支持工具` : name,
-      value: item.modelKey,
-    };
+  buildModelOptions({
+    agentBoundModelKey: agentBoundModelKey.value,
+    models: config.value?.models ?? [],
+    toolRequired: toolRequired.value,
+    userDefaultModelKey: config.value?.userDefaultModelKey,
   }),
 );
 
@@ -482,6 +470,58 @@ async function confirmSwitch(options: AiConfirmOptions): Promise<boolean> {
     ));
 }
 
+/** 「不再提示覆盖确认」记忆键（localStorage；浏览器维度） */
+const OVERRIDE_CONFIRM_KEY = 'mud:ai:model-override-confirm-skipped';
+
+function overrideConfirmSkipped(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(OVERRIDE_CONFIRM_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberOverrideConfirmSkip() {
+  try {
+    globalThis.localStorage?.setItem(OVERRIDE_CONFIRM_KEY, '1');
+  } catch {
+    // 隐私模式禁用存储时忽略：仅失去记忆能力，不阻断切换
+  }
+}
+
+/**
+ * 覆盖智能体默认模型前的确认（PRD DES-01）：说明覆盖关系与上下文重置，
+ * 提供「本次会话不再提示」记忆；平台未注入复选框能力时回落普通确认。
+ */
+async function confirmOverrideModel(
+  value: string,
+  bound: string,
+): Promise<boolean> {
+  if (overrideConfirmSkipped()) {
+    return true;
+  }
+  const content = `将改用「${modelDisplayName(value)}」（智能体默认为「${modelDisplayName(bound)}」），并开始新会话，当前对话上下文会清空，是否继续？`;
+  if (props.platform.confirmWithCheckbox) {
+    const result = await props.platform.confirmWithCheckbox({
+      title: '切换模型（覆盖智能体默认）',
+      content,
+      okText: '切换',
+      cancelText: '取消',
+      checkboxLabel: '本次会话不再提示',
+    });
+    if (result.confirmed && result.checked) {
+      rememberOverrideConfirmSkip();
+    }
+    return result.confirmed;
+  }
+  return await confirmSwitch({
+    title: '切换模型（覆盖智能体默认）',
+    content,
+    okText: '切换',
+    cancelText: '取消',
+  });
+}
+
 async function handleAgentChange(value: null | number | string) {
   const next = value ?? null;
   if (
@@ -517,30 +557,26 @@ async function handleAgentChange(value: null | number | string) {
 
 /**
  * 切换模型 = 开始新会话（服务端会话与本地消息一起清空）。
- * 覆盖智能体默认时确认文案必须说明覆盖关系（PRD DES-01）；
- * 锁定态下拉已禁用，不会走到这里（绕过 UI 直发由后端 model_locked 兜底）。
+ * 仅「覆盖智能体默认模型」需要确认（说明覆盖关系与上下文重置）；未覆盖时直接切换，
+ * 上下文重置由下一轮服务端阶段帧提示。锁定态下拉已禁用，绕过 UI 直发由后端 model_locked 兜底。
  */
 async function handleModelChange(value: string) {
   if (!value || value === selectedModelKey.value) {
     return;
   }
-  const overriding =
-    agentBoundModelKey.value !== null && value !== agentBoundModelKey.value;
-  const content = overriding
-    ? `将改用「${modelDisplayName(value)}」（智能体默认为「${modelDisplayName(agentBoundModelKey.value)}」），并开始新会话，当前对话上下文会清空，是否继续？`
-    : '切换模型后将开始新会话，当前对话上下文会清空，是否继续？';
-  if (
-    await confirmSwitch({
-      title: overriding ? '切换模型（覆盖智能体默认）' : '切换模型',
-      content,
-      okText: '切换',
-      cancelText: '取消',
-    })
-  ) {
-    invalidateSessionLoad();
-    await switchModel(value);
-    refreshSessionsIfVisible();
+  const bound = agentBoundModelKey.value;
+  if (bound !== null && value !== bound) {
+    if (!(await confirmOverrideModel(value, bound))) {
+      return;
+    }
   }
+  invalidateSessionLoad();
+  await switchModel(value);
+  // 偏好已由 switchModel 落库：本地同步「我的默认」标注，避免等下次加载才更新
+  if (config.value) {
+    config.value.userDefaultModelKey = value;
+  }
+  refreshSessionsIfVisible();
 }
 
 /** 恢复智能体默认模型（PRD DES-01 一键还原；上下文重置由下一轮服务端阶段提示告知） */
@@ -551,6 +587,9 @@ async function handleRestoreModel() {
   }
   invalidateSessionLoad();
   await switchModel(bound);
+  if (config.value) {
+    config.value.userDefaultModelKey = bound;
+  }
   refreshSessionsIfVisible();
 }
 

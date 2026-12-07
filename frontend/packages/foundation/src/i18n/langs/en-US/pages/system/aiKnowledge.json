@@ -1,5 +1,11 @@
 {
   "listTitle": "Knowledge Base",
+  "viewCard": "Cards",
+  "viewList": "Table",
+  "previousPage": "Previous",
+  "nextPage": "Next",
+  "emptyTip": "No knowledge bases yet. Click New to create one.",
+  "listLoadFailed": "Failed to load knowledge bases, please retry",
   "addTitle": "New Knowledge Base",
   "editTitle": "Edit Knowledge Base",
   "refreshStatus": "Refresh Status",

@@ -1,6 +1,22 @@
+import type { AiKnowledge } from '@/api/ai/knowledge/model';
 import type { VxeGridProps } from 'vxe-table';
 
 import { dateCell } from '@mud/foundation';
+
+/** 被草稿或已发布智能体版本引用时，停用与删除都会破坏引用，需先处理引用 */
+export function isReferenceBlocked(record: AiKnowledge) {
+  return record.draftReferenceCount + record.publishedReferenceCount > 0;
+}
+
+/** 引用方展示名（智能体名 + 版本号），去重后以顿号连接；表格与卡片共用 */
+export function referenceNames(record: AiKnowledge) {
+  const references = [...record.publishedReferences, ...record.draftReferences];
+  return Array.from(
+    new Set(
+      references.map((item) => `${item.agentName}（v${item.versionNo}）`),
+    ),
+  ).join('、');
+}
 
 /** 知识库名称 / 模型 / 文档 / 状态 / 引用 / 操作依赖行内复杂渲染，走模板插槽 */
 export const columns: VxeGridProps['columns'] = [
