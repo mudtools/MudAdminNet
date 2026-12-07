@@ -2,7 +2,7 @@
 import type { AiPrompt } from '@/api/ai/prompt/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import { aiPromptList, aiPromptRemove } from '@/api/ai/prompt';
 import { Page, useVbenDrawer, useVbenModal } from '@/components';
@@ -16,7 +16,14 @@ import { CardViewPanel } from '@mud/ui/business/card-view-panel';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
 import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
+import {
+  Button,
+  Dropdown,
+  Popconfirm,
+  Segmented,
+  Space,
+  Spin,
+} from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiPromptCard from './ai-prompt-card.vue';
@@ -35,6 +42,25 @@ const tableRef = useTemplateRef<VxeGridInstance<AiPrompt>>('tableRef');
 const tableLoading = ref(false);
 const checkedRows = ref<AiPrompt[]>([]);
 
+/** 资产类别：平台槽位是平台内部指令，与智能体提示词资产分开管理 */
+const assetScope = ref<'asset' | 'slot'>('asset');
+
+const scopeOptions = computed(() => [
+  { label: t('pages.ai.prompt.scopeAsset'), value: 'asset' },
+  { label: t('pages.ai.prompt.scopeSlot'), value: 'slot' },
+]);
+
+const listTitle = computed(() =>
+  assetScope.value === 'slot'
+    ? t('pages.ai.prompt.scopeSlot')
+    : t('pages.ai.prompt.listTitle'),
+);
+const emptyText = computed(() =>
+  assetScope.value === 'slot'
+    ? t('pages.ai.prompt.slotEmpty')
+    : t('pages.ai.prompt.empty'),
+);
+
 const gridOptions = withDefaultVxeGridOptions<AiPrompt>({
   checkboxConfig: { highlight: true, reserve: true },
   columns,
@@ -52,6 +78,7 @@ const gridOptions = withDefaultVxeGridOptions<AiPrompt>({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
+            isSlot: assetScope.value === 'slot',
           });
         } finally {
           tableLoading.value = false;
@@ -90,6 +117,7 @@ const {
   cardLoading,
   cardPage,
   totalPages,
+  loadCards,
   refresh,
   handleSearchSubmit,
   handleSearchReset,
@@ -102,6 +130,7 @@ const {
     const promptKey = String(values.promptKey ?? '').trim();
     const name = String(values.name ?? '').trim();
     return {
+      isSlot: assetScope.value === 'slot',
       keyword: keyword || undefined,
       name: name || undefined,
       pageNum: page.pageNum,
@@ -122,6 +151,22 @@ const {
     search: (values) => reload(values),
   },
 });
+
+/** 切换资产类别：清空跨页选中态，回到第一页按新类别重查 */
+function handleScopeChange(value?: boolean | number | string) {
+  if (value === 'asset' || value === 'slot') {
+    assetScope.value = value;
+  }
+  checkedRows.value = [];
+  tableRef.value?.clearCheckboxRow();
+  tableRef.value?.clearCheckboxReserve();
+  cardPage.pageNum = 1;
+  if (viewMode.value === 'table') {
+    void reload();
+    return;
+  }
+  void loadCards();
+}
 
 function handleAdd() {
   modalApi.setData({});
@@ -218,42 +263,59 @@ const templateMenuItems = promptTemplates.map((item) => ({
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <ViewModeSwitch v-model="viewMode" />
+              <Segmented
+                v-model:value="assetScope"
+                class="shrink-0"
+                :options="scopeOptions"
+                @change="handleScopeChange"
+              />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
-              <Button
-                v-access:code="['ai:prompt:add']"
-                :icon="h(PlusOutlined)"
-                type="primary"
-                @click="handleAdd"
-              >
-                {{ $t('pages.ai.prompt.addTitle') }}
-              </Button>
-              <Dropdown
-                v-access:code="['ai:prompt:add']"
-                :menu="{
-                  items: templateMenuItems,
-                  onClick: ({ key }) => handleAddFromTemplate(String(key)),
-                }"
-                :trigger="['click']"
-              >
-                <Button :icon="h(DownOutlined)">
-                  {{ $t('pages.ai.prompt.templatePickTitle') }}
+              <ViewModeSwitch v-model="viewMode" />
+              <!-- 槽位由种子数据固定提供，不提供新增/模板/批量删除入口 -->
+              <template v-if="assetScope === 'asset'">
+                <span class="bg-border mx-1 h-5 w-px shrink-0" />
+                <Button
+                  v-access:code="['ai:prompt:add']"
+                  :icon="h(PlusOutlined)"
+                  type="primary"
+                  @click="handleAdd"
+                >
+                  {{ $t('pages.ai.prompt.addTitle') }}
                 </Button>
-              </Dropdown>
-              <Button
-                v-if="viewMode === 'table'"
-                v-access:code="['ai:prompt:remove']"
-                :icon="h(DeleteOutlined)"
-                danger
-                :disabled="checkedRows.length === 0"
-                type="primary"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.ai.prompt.batchDelete') }}
-              </Button>
+                <Dropdown
+                  v-access:code="['ai:prompt:add']"
+                  :menu="{
+                    items: templateMenuItems,
+                    onClick: ({ key }) => handleAddFromTemplate(String(key)),
+                  }"
+                  :trigger="['click']"
+                >
+                  <Button :icon="h(DownOutlined)">
+                    {{ $t('pages.ai.prompt.templatePickTitle') }}
+                  </Button>
+                </Dropdown>
+                <Button
+                  v-if="viewMode === 'table'"
+                  v-access:code="['ai:prompt:remove']"
+                  :icon="h(DeleteOutlined)"
+                  danger
+                  :disabled="checkedRows.length === 0"
+                  type="primary"
+                  @click="handleMultiDelete"
+                >
+                  {{ $t('pages.ai.prompt.batchDelete') }}
+                </Button>
+              </template>
             </div>
           </template>
         </PromptSearchForm>
+
+        <p
+          v-if="assetScope === 'slot'"
+          class="text-muted-foreground shrink-0 text-xs leading-5"
+        >
+          {{ $t('pages.ai.prompt.slotScopeHint') }}
+        </p>
 
         <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid
@@ -264,13 +326,11 @@ const templateMenuItems = promptTemplates.map((item) => ({
             class="pt-0 pb-2"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">
-                {{ $t('pages.ai.prompt.listTitle') }}
-              </div>
+              <div class="text-[16px] font-medium">{{ listTitle }}</div>
             </template>
             <template #empty>
               <div class="text-muted-foreground py-10 text-sm">
-                {{ $t('pages.ai.prompt.empty') }}
+                {{ emptyText }}
               </div>
             </template>
             <template #action="{ row }">
@@ -312,7 +372,7 @@ const templateMenuItems = promptTemplates.map((item) => ({
 
           <CardViewPanel
             v-else
-            :empty-text="$t('pages.ai.prompt.empty')"
+            :empty-text="emptyText"
             :loading="cardLoading"
             :page-num="cardPage.pageNum"
             :rows="cardRows"

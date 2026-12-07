@@ -1,8 +1,9 @@
-import type { ID, PageQuery, PageResult } from '@/api/common';
+import type { ID, PageResult } from '@/api/common';
 
 import type {
   AiPrompt,
   AiPromptDeletePayload,
+  AiPromptListQuery,
   AiPromptPayload,
   AiPromptRollbackPayload,
   AiPromptSlot,
@@ -17,8 +18,8 @@ enum Api {
   slots = '/ai/prompt/slots',
 }
 
-/** 提示词分页（promptKey/name 模糊查询，keyword 跨列查询）。 */
-export function aiPromptList(params?: PageQuery) {
+/** 提示词分页（promptKey/name 模糊查询，keyword 跨列查询；isSlot 区分资产类别）。 */
+export function aiPromptList(params?: AiPromptListQuery) {
   return runtime.http.get<PageResult<AiPrompt>>(Api.list, { params });
 }
 

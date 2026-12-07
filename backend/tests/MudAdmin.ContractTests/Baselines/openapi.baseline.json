@@ -872,6 +872,7 @@
     "GET /ai/prompt/list": {
       "parameters": [
         "query:IsAsc",
+        "query:IsSlot",
         "query:Name",
         "query:OrderByColumn",
         "query:PageNum",

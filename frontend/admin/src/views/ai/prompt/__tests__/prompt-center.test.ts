@@ -325,6 +325,20 @@ describe('提示词卡片', () => {
     expect(wrapper.text()).toContain('v3');
   });
 
+  it('槽位卡片用 amber 光晕与金色标签，普通提示词资产用 sky', () => {
+    const slot = mountCard({
+      ...baseRecord,
+      isSlot: true,
+      promptKey: 'chat.context.summary',
+    });
+    expect(slot.html()).toContain('bg-amber-500/10');
+    expect(slot.find('[data-color="gold"]').exists()).toBe(true);
+
+    const normal = mountCard(baseRecord);
+    expect(normal.html()).toContain('bg-sky-500/10');
+    expect(normal.html()).not.toContain('bg-amber-500/10');
+  });
+
   it('未被引用时给出未引用占位而不是 0 计数', () => {
     const wrapper = mountCard(baseRecord);
 
