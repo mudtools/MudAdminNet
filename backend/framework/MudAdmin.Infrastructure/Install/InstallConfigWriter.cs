@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 using MudAdmin.SharedKernel.Exceptions;
@@ -21,7 +22,9 @@ internal static class InstallConfigWriter
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
+        WriteIndented = true,
+        // 中文直接输出，不做 \uXXXX 转义（仅写本地文件，无 HTML 注入风险）
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
     /// <summary>
