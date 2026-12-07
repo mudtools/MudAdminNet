@@ -312,15 +312,18 @@ async function handleClosed() {
   <BasicModal :title="title" :width="760">
     <Alert
       v-if="slot"
-      class="mb-4"
+      class="!mb-4"
       :message="$t('pages.ai.prompt.slotNotice')"
       show-icon
       type="warning"
     >
       <template #description>
         <div class="flex flex-col gap-1">
-          <span>{{ slot.displayName }}（{{ slot.key }}）</span>
-          <span class="text-xs">{{ slot.description }}</span>
+          <span>
+            <span class="font-medium">{{ slot.displayName }}</span>
+            <span class="font-mono text-xs opacity-80">（{{ slot.key }}）</span>
+          </span>
+          <span class="text-xs opacity-80">{{ slot.description }}</span>
         </div>
       </template>
     </Alert>
@@ -349,7 +352,7 @@ async function handleClosed() {
           allow-clear
           :disabled="isUpdate"
           :maxlength="100"
-          class="w-full"
+          class="w-full font-mono"
           :placeholder="$t('pages.ai.prompt.promptKeyPlaceholder')"
         />
       </FormItem>
@@ -372,11 +375,14 @@ async function handleClosed() {
         :rules="formRules.content"
       >
         <div class="flex w-full flex-col gap-2">
-          <div v-if="slot" class="flex flex-wrap items-center gap-1.5">
-            <span class="text-muted-foreground text-xs">
-              {{ $t('pages.ai.prompt.slotVariables') }}
-            </span>
-            <template v-if="slot.variables.length > 0">
+          <div
+            v-if="slot"
+            class="flex flex-wrap items-center justify-between gap-2"
+          >
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-muted-foreground text-xs">
+                {{ $t('pages.ai.prompt.slotVariables') }}
+              </span>
               <Tag
                 v-for="name in slot.variables"
                 :key="name"
@@ -386,10 +392,13 @@ async function handleClosed() {
               >
                 {{ variableToken(name) }}
               </Tag>
-            </template>
-            <span v-else class="text-muted-foreground text-xs">
-              {{ $t('pages.ai.prompt.slotVariablesEmpty') }}
-            </span>
+              <span
+                v-if="slot.variables.length === 0"
+                class="text-muted-foreground text-xs"
+              >
+                {{ $t('pages.ai.prompt.slotVariablesEmpty') }}
+              </span>
+            </div>
             <Button size="small" type="link" @click="restoreBuiltIn">
               {{ $t('pages.ai.prompt.restoreBuiltIn') }}
             </Button>
