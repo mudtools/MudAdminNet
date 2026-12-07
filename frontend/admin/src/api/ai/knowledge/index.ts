@@ -16,6 +16,7 @@ import type {
   AiKnowledgePayload,
   AiKnowledgePreviewPayload,
   AiKnowledgePreviewResult,
+  AiKnowledgeRerankModelOption,
   AiKnowledgeUpdatePayload,
   AiKnowledgeVectorSyncStatus,
   AiKnowledgeWorkspace,
@@ -37,6 +38,13 @@ export function aiKnowledgeList(params?: PageQuery) {
 export function aiKnowledgeEmbeddingModels() {
   return runtime.http.get<AiKnowledgeEmbeddingModelOption[]>(
     `${Api.root}/embedding-models`,
+  );
+}
+
+/** 库内问答 / 召回测试可选的重排模型（仅 Rerank 类型） */
+export function aiKnowledgeRerankModels() {
+  return runtime.http.get<AiKnowledgeRerankModelOption[]>(
+    `${Api.root}/rerank-models`,
   );
 }
 

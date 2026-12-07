@@ -14,6 +14,16 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     public string Name { get; set; } = "";
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
+
+    /// <summary>
+    /// 知识库级重排模型；<c>null</c> 表示库内问答与召回测试默认不启用重排。
+    /// <para>
+    /// 重排是查询期排序策略而不是索引属性：变更不触发重建索引、不影响 <see cref="AiKnowledgeVectorTarget"/>，
+    /// 也不参与智能体检索（智能体只读取自身发布快照中的配置）。
+    /// </para>
+    /// </summary>
+    public string? RerankModelKey { get; set; }
+
     public string Status { get; set; } = AiKnowledgeStatus.Enabled;
     public long OwnerId { get; set; }
 
@@ -68,6 +78,20 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
             throw new DomainException("请选择有效的 Embedding 模型");
         }
         EmbeddingModelKey = embeddingModelKey.Trim();
+    }
+
+    /// <summary>
+    /// 设置库级重排模型（<c>null</c> = 清除，库内问答与召回测试默认不再启用重排）。
+    /// <para>只影响查询期排序，不改变分段 / 向量目标，因此无需重建索引。</para>
+    /// </summary>
+    public void ChangeRerankModel(string? rerankModelKey)
+    {
+        if (rerankModelKey is { Length: > MaxModelKeyLength })
+        {
+            throw new DomainException($"重排模型标识不能超过 {MaxModelKeyLength} 个字符");
+        }
+
+        RerankModelKey = string.IsNullOrWhiteSpace(rerankModelKey) ? null : rerankModelKey.Trim();
     }
 
     /// <summary>

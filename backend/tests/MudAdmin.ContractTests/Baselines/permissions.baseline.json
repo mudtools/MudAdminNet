@@ -129,6 +129,10 @@
     "AiKnowledgeController.Reprocess": [
       "ai:knowledge:document:reprocess"
     ],
+    "AiKnowledgeController.RerankModels": [
+      "ai:knowledge:list",
+      "ai:knowledge:query"
+    ],
     "AiKnowledgeController.SaveGrants": [
       "ai:knowledge:permission:set"
     ],

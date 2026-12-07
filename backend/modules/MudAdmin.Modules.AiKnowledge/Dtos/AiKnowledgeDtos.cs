@@ -8,6 +8,12 @@ public sealed record AiKnowledgeEmbeddingModelOption(
     int? Dimension,
     bool Enabled);
 
+/// <summary>库内问答 / 召回测试可选的重排模型；重排无维度概念，故独立于 Embedding 选项。</summary>
+public sealed record AiKnowledgeRerankModelOption(
+    string ModelKey,
+    string DisplayName,
+    bool Enabled);
+
 public sealed class AiKnowledgeVo
 {
     public long Id { get; set; }
@@ -16,6 +22,9 @@ public sealed class AiKnowledgeVo
     public string EmbeddingModelKey { get; set; } = "";
     public string EmbeddingModelName { get; set; } = "";
     public int EmbeddingDimension { get; set; }
+
+    /// <summary>库级重排模型；<c>null</c> 表示库内问答与召回测试默认不启用重排。</summary>
+    public string? RerankModelKey { get; set; }
     public string Status { get; set; } = AiKnowledgeStatus.Enabled;
     public long OwnerId { get; set; }
     public string OwnerName { get; set; } = "";
@@ -123,6 +132,9 @@ public sealed class AiKnowledgeWorkspaceVo
     public string Status { get; set; } = AiKnowledgeStatus.Enabled;
     public string EmbeddingModelKey { get; set; } = "";
     public int EmbeddingDimension { get; set; }
+
+    /// <summary>库级重排模型；召回测试面板用作下拉默认值。</summary>
+    public string? RerankModelKey { get; set; }
     public int DocumentCount { get; set; }
     public int ReadyDocumentCount { get; set; }
     public int FailedDocumentCount { get; set; }
@@ -170,6 +182,9 @@ public sealed class AiKnowledgeBo
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
 
+    /// <summary>库级重排模型；留空表示库内问答与召回测试默认不启用重排。</summary>
+    public string? RerankModelKey { get; set; }
+
     /// 分块目标字符数覆盖；留空表示沿用全局 <c>Ai:Rag:ChunkTargetChars</c>。</summary>
     public int? ChunkTargetChars { get; set; }
 
@@ -184,6 +199,9 @@ public sealed class AiKnowledgeUpdateBo
     public string Name { get; set; } = "";
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
+
+    /// <summary>库级重排模型；留空表示清除（库内问答与召回测试默认不再启用重排）。</summary>
+    public string? RerankModelKey { get; set; }
 
     /// 分块目标字符数覆盖；留空表示沿用全局值。</summary>
     public int? ChunkTargetChars { get; set; }

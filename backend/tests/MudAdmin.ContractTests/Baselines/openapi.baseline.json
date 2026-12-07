@@ -722,6 +722,13 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/rerank-models": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}": {
       "parameters": [
         "path:id"
@@ -6288,6 +6295,7 @@
       "name": "string",
       "description": "string?",
       "embeddingModelKey": "string",
+      "rerankModelKey": "string?",
       "chunkTargetChars": "union(integer|string)?",
       "chunkOverlapChars": "union(integer|string)?"
     },
@@ -6422,6 +6430,11 @@
       "elapsedMilliseconds": "any",
       "trace": "oneOf($ref:AiKnowledgePreviewTrace|null)"
     },
+    "AiKnowledgeRerankModelOption": {
+      "modelKey": "string",
+      "displayName": "string",
+      "enabled": "boolean"
+    },
     "AiKnowledgeStatusBo": {
       "version": "union(integer|string)",
       "enabled": "boolean"
@@ -6432,6 +6445,7 @@
       "name": "string",
       "description": "string?",
       "embeddingModelKey": "string",
+      "rerankModelKey": "string?",
       "chunkTargetChars": "union(integer|string)?",
       "chunkOverlapChars": "union(integer|string)?"
     },
@@ -6442,6 +6456,7 @@
       "embeddingModelKey": "string",
       "embeddingModelName": "string",
       "embeddingDimension": "union(integer|string)",
+      "rerankModelKey": "string?",
       "status": "string",
       "ownerId": "any",
       "ownerName": "string",
@@ -6472,6 +6487,7 @@
       "status": "string",
       "embeddingModelKey": "string",
       "embeddingDimension": "union(integer|string)",
+      "rerankModelKey": "string?",
       "documentCount": "union(integer|string)",
       "readyDocumentCount": "union(integer|string)",
       "failedDocumentCount": "union(integer|string)",
@@ -8647,6 +8663,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiKnowledgeEmbeddingModelOption>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiKnowledgeRerankModelOption": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiKnowledgeRerankModelOption>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfCacheNameVo": {

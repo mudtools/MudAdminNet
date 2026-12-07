@@ -97,6 +97,7 @@ public sealed class GetAiKnowledgePageQueryHandler(
                 EmbeddingModelKey = row.EmbeddingModelKey,
                 EmbeddingModelName = model?.DisplayName ?? "模型不存在",
                 EmbeddingDimension = model?.Dimension ?? 0,
+                RerankModelKey = row.RerankModelKey,
                 Status = row.Status,
                 OwnerId = row.OwnerId,
                 OwnerName = ownerName ?? "",
@@ -158,6 +159,19 @@ public sealed class GetAiKnowledgeEmbeddingModelsQueryHandler(IAiModelCatalog mo
         var page = await modelCatalog.PageAsync(new PageQuery(), AiModelTypes.Embedding, cancellationToken);
         return page.Rows.Select(model => new AiKnowledgeEmbeddingModelOption(
             model.ModelKey, model.DisplayName, model.Dimension, model.Enabled)).ToArray();
+    }
+}
+
+/// <summary>重排模型列表：与 Embedding 列表同构，但重排没有维度概念，返回独立契约。</summary>
+public sealed class GetAiKnowledgeRerankModelsQueryHandler(IAiModelCatalog modelCatalog)
+    : IQueryHandler<GetAiKnowledgeRerankModelsQuery, IReadOnlyList<AiKnowledgeRerankModelOption>>
+{
+    public async ValueTask<IReadOnlyList<AiKnowledgeRerankModelOption>> Handle(
+        GetAiKnowledgeRerankModelsQuery query, CancellationToken cancellationToken)
+    {
+        var page = await modelCatalog.PageAsync(new PageQuery(), AiModelTypes.Rerank, cancellationToken);
+        return page.Rows.Select(model => new AiKnowledgeRerankModelOption(
+            model.ModelKey, model.DisplayName, model.Enabled)).ToArray();
     }
 }
 
@@ -265,6 +279,7 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
             Status = entity.Status,
             EmbeddingModelKey = entity.EmbeddingModelKey,
             EmbeddingDimension = model?.Dimension ?? 0,
+            RerankModelKey = entity.RerankModelKey,
             DocumentCount = counts.Total,
             ReadyDocumentCount = counts.Ready,
             FailedDocumentCount = counts.Failed,

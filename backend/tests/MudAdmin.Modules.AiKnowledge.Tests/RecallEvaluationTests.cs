@@ -141,14 +141,69 @@ public sealed class RecallEvaluationTests : IDisposable
         await SeedAsync();
         var cases = LoadDataset();
 
+        var (current, misses) = await EvaluateAsync(_retriever, cases, rerankModelKey: null);
+
+        var path = Path.Combine(FixturesDirectory(), BaselineFile);
+        if (!File.Exists(path))
+        {
+            File.WriteAllText(path, JsonSerializer.Serialize(current, JsonOptions), Encoding.UTF8);
+            Assert.Fail($"召回基线缺失，已生成 {path}；请审查后提交，再重跑本用例。");
+        }
+
+        var baseline = JsonSerializer.Deserialize<RecallBaseline>(await File.ReadAllTextAsync(path, Encoding.UTF8))
+                       ?? throw new InvalidOperationException("召回基线解析失败");
+        var report = $"当前 Recall@1={current.RecallAt1} Recall@3={current.RecallAt3} "
+                     + $"Recall@5={current.RecallAt5} MRR={current.Mrr}；基线 "
+                     + $"Recall@1={baseline.RecallAt1} Recall@3={baseline.RecallAt3} "
+                     + $"Recall@5={baseline.RecallAt5} MRR={baseline.Mrr}"
+                     + (misses.Count == 0 ? string.Empty : "\n未命中：" + string.Join("\n  ", misses));
+
+        Assert.True(current.RecallAt1 >= baseline.RecallAt1
+                    && current.RecallAt3 >= baseline.RecallAt3
+                    && current.RecallAt5 >= baseline.RecallAt5
+                    && current.Mrr >= baseline.Mrr,
+            "离线召回指标低于基线：\n" + report);
+    }
+
+    /// <summary>
+    /// FIX-05：同一评测集分别以「不重排 / proxy 重排」跑两组指标，写出对照报告。
+    /// <b>非门禁</b>：proxy 与真实交叉编码器不等价，只用于观察重排管线的相对增益，不做高低断言。
+    /// </summary>
+    [Fact]
+    public async Task 重排代理组应输出对照报告()
+    {
+        if (Environment.GetEnvironmentVariable("MUDADMIN_RECALL_EVAL") != "1")
+        {
+            return;
+        }
+
+        await SeedAsync();
+        var cases = LoadDataset();
+        var (withoutRerank, _) = await EvaluateAsync(_retriever, cases, rerankModelKey: null);
+        var proxyRetriever = BuildRetriever(rerankEnabled: true, rerank: new ProxyRerankClient());
+        var (withProxyRerank, _) = await EvaluateAsync(proxyRetriever, cases, ProxyRerankKey);
+
+        Assert.Equal(cases.Count, withoutRerank.Queries);
+        Assert.Equal(cases.Count, withProxyRerank.Queries);
+        var report = new RerankEvalReport(cases.Count, withoutRerank, withProxyRerank,
+            "proxy rerank = 查询/候选二元组重叠计数 + 位置惩罚；仅衡量相对增益，不代表线上绝对收益");
+        var path = Path.Combine(FixturesDirectory(), RerankReportFile);
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, JsonOptions), Encoding.UTF8);
+        Assert.True(File.Exists(path), $"重排对照报告未落盘：{path}");
+    }
+
+    /// <summary>逐条评测：命中期望关键词（可指定 ChunkNo）的首个引用位置 → Recall@K 与 MRR。</summary>
+    private static async Task<(RecallBaseline Metrics, List<string> Misses)> EvaluateAsync(
+        AiKnowledgeRetriever retriever, IReadOnlyList<EvalCase> cases, string? rerankModelKey)
+    {
         var hits = new int[TopK + 1];
         var reciprocalSum = 0d;
         var misses = new List<string>();
         foreach (var testCase in cases)
         {
-            var result = await _retriever.RetrieveAsync(new AiKnowledgeRetrievalRequest(
+            var result = await retriever.RetrieveAsync(new AiKnowledgeRetrievalRequest(
                 OwnerId, 100, 200, testCase.Question, [KnowledgeId],
-                new AiAgentKnowledgeConfig(Threshold: 0, TopK: TopK, RerankModelKey: null), 200_000)
+                new AiAgentKnowledgeConfig(Threshold: 0, TopK: TopK, RerankModelKey: rerankModelKey), 200_000)
             {
                 AlternativeQueries = testCase.Variants
             }, CancellationToken.None);
@@ -187,30 +242,12 @@ public sealed class RecallEvaluationTests : IDisposable
             Round(hits[3] / (double)cases.Count),
             Round(hits[5] / (double)cases.Count),
             Round(reciprocalSum / cases.Count));
-
-        var path = Path.Combine(FixturesDirectory(), BaselineFile);
-        if (!File.Exists(path))
-        {
-            File.WriteAllText(path, JsonSerializer.Serialize(current, JsonOptions), Encoding.UTF8);
-            Assert.Fail($"召回基线缺失，已生成 {path}；请审查后提交，再重跑本用例。");
-        }
-
-        var baseline = JsonSerializer.Deserialize<RecallBaseline>(await File.ReadAllTextAsync(path, Encoding.UTF8))
-                       ?? throw new InvalidOperationException("召回基线解析失败");
-        var report = $"当前 Recall@1={current.RecallAt1} Recall@3={current.RecallAt3} "
-                     + $"Recall@5={current.RecallAt5} MRR={current.Mrr}；基线 "
-                     + $"Recall@1={baseline.RecallAt1} Recall@3={baseline.RecallAt3} "
-                     + $"Recall@5={baseline.RecallAt5} MRR={baseline.Mrr}"
-                     + (misses.Count == 0 ? string.Empty : "\n未命中：" + string.Join("\n  ", misses));
-
-        Assert.True(current.RecallAt1 >= baseline.RecallAt1
-                    && current.RecallAt3 >= baseline.RecallAt3
-                    && current.RecallAt5 >= baseline.RecallAt5
-                    && current.Mrr >= baseline.Mrr,
-            "离线召回指标低于基线：\n" + report);
+        return (current, misses);
     }
 
     private const string BaselineFile = "recall-baseline.json";
+    private const string RerankReportFile = "rerank-eval-report.json";
+    private const string ProxyRerankKey = "rerank-proxy";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -242,13 +279,13 @@ public sealed class RecallEvaluationTests : IDisposable
         return cases;
     }
 
-    private AiKnowledgeRetriever BuildRetriever()
+    private AiKnowledgeRetriever BuildRetriever(bool rerankEnabled = false, IRerankClient? rerank = null)
     {
         var options = new AiRagOptions
         {
             // 评测要覆盖两路召回与 RRF；后处理只保留"不改变候选集合"的开关，避免把召回指标和排序策略混在一起。
             HybridSearchEnabled = true,
-            RerankEnabled = false,
+            RerankEnabled = rerankEnabled,
             EnableRedundancyFilter = false,
             EnableMmr = false,
             EnableLostInMiddle = false,
@@ -271,7 +308,8 @@ public sealed class RecallEvaluationTests : IDisposable
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
             .Returns(new BuiltInVectorStore(_fsql,
                 Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn })));
-        return new AiKnowledgeRetriever(repository, catalog, models, new HashingEmbeddingClient(), Substitute.For<IRerankClient>(),
+        return new AiKnowledgeRetriever(repository, catalog, models, new HashingEmbeddingClient(),
+            rerank ?? Substitute.For<IRerankClient>(),
             resolver, accessGuard, Options.Create(options),
             NullLogger<AiKnowledgeRetriever>.Instance);
     }
@@ -332,6 +370,9 @@ public sealed class RecallEvaluationTests : IDisposable
     private sealed record RecallBaseline(int Queries, double RecallAt1, double RecallAt3, double RecallAt5,
         double Mrr);
 
+    private sealed record RerankEvalReport(int Queries, RecallBaseline WithoutRerank, RecallBaseline WithProxyRerank,
+        string Note);
+
     /// <summary>
     /// 确定性字符二元组哈希向量：单字与相邻二元组各投一票到 96 维桶，再做 L2 归一化。
     /// 中文无空格分词，二元组是最省事且可重复的近似；它不是语义向量，但足以区分本评测语料。
@@ -377,5 +418,40 @@ public sealed class RecallEvaluationTests : IDisposable
             CancellationToken ct = default)
             => Task.FromResult(new AiEmbeddingResult(modelKey, HashingEmbedding.Dimension,
                 inputs.Select(text => (ReadOnlyMemory<float>)HashingEmbedding.Embed(text)).ToArray()));
+    }
+
+    /// <summary>
+    /// 确定性 proxy 重排：查询与候选的字符二元组重叠计数 + 位置惩罚。
+    /// 模拟交叉编码器「逐对精细匹配」相对哈希 bi-encoder 的区分度增益；不引真实模型、不联网。
+    /// </summary>
+    private sealed class ProxyRerankClient : IRerankClient
+    {
+        public Task<AiRerankResult> RerankAsync(string modelKey, string query, IReadOnlyList<string> documents,
+            int topN, CancellationToken ct = default)
+        {
+            var queryGrams = Grams(query);
+            var items = documents
+                .Select((document, index) =>
+                {
+                    var overlap = queryGrams.Count(gram => Grams(document).Contains(gram));
+                    // 位置惩罚：完全并列时保留融合顺序的微弱先验，保证评测结果可重复。
+                    return new AiRerankItem(index, overlap / (1d + index * 0.01));
+                })
+                .OrderByDescending(item => item.Score)
+                .ThenBy(item => item.Index)
+                .Take(Math.Max(0, topN))
+                .ToArray();
+            return Task.FromResult(new AiRerankResult(items));
+        }
+
+        private static HashSet<int> Grams(string text)
+        {
+            var grams = new HashSet<int>();
+            for (var index = 0; index + 1 < text.Length; index++)
+            {
+                grams.Add((text[index] * 397) ^ text[index + 1]);
+            }
+            return grams;
+        }
     }
 }
