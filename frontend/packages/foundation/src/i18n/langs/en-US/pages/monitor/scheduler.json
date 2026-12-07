@@ -14,7 +14,7 @@
     "paused": "Paused",
     "running": "Running",
     "registered": "Registered",
-    "unregisteredHint": "Unregistered (trigger/pause will not take effect)",
+    "unregisteredHint": "Unregistered (trigger/pause will not take effect): make sure the executor (JobWorker) is running",
     "yes": "Yes",
     "no": "No",
     "logTypeExecution": "Execution",
@@ -80,7 +80,8 @@
     "successRate": "Success Rate",
     "averageCost": "Average Duration",
     "failed": "Failures",
-    "onlineInstances": "Online Instances",
+    "onlineWorkers": "Online Workers",
+    "totalInstancesHint": "Including admin: {count} instances in total",
     "unitTimes": "times",
     "unitInstances": "instances"
   },
@@ -94,6 +95,21 @@
     "roleWorker": "Worker",
     "roleUnknown": "Unknown",
     "empty": "No scheduler instance registered: running in single-node in-memory scheduling mode (Scheduling:InstanceRegistry=Single), only the local instance is registered."
+  },
+  "workerStatus": {
+    "offline": "The scheduling executor (JobWorker) is offline; scheduled jobs are paused",
+    "offlineWithTime": "The scheduling executor (JobWorker) is offline (last heartbeat {time}); scheduled jobs are paused",
+    "noRecord": "No scheduling executor (JobWorker) registration found; scheduled jobs will not run",
+    "undetectable": "Running in single-node instance registry mode (Scheduling:InstanceRegistry=Single); the executor cannot be detected across processes. Configure a Redis instance registry in production.",
+    "devCommandLabel": "Start the executor locally (run in backend/):",
+    "devCommand": "dotnet run --project hosts/MudAdmin.JobWorker",
+    "appHostLabel": "Or one-shot orchestration (Api + JobWorker + MySQL/Redis/RabbitMQ):",
+    "appHostCommand": "dotnet run --project hosts/MudAdmin.AppHost",
+    "productionHint": "Production: start the published artifact jobworker/MudAdmin.JobWorker.dll",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "viewInstances": "View instances"
   },
   "log": {
     "list": "Execution History",

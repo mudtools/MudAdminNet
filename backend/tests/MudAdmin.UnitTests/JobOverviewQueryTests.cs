@@ -1,7 +1,10 @@
 using FreeSql;
 
+using Microsoft.Extensions.Options;
+
 using NSubstitute;
 
+using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Domain.System;
@@ -9,12 +12,14 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
 
 /// <summary>
 /// 调度概览聚合测试（docs/需求说明-01-系统基础设施.md，Sqlite 临时库）：
-/// 窗口内执行次数/成功率/平均耗时、失败 Top5 聚合、即将触发筛选（暂停/无触发器排除）、在线实例计数。
+/// 窗口内执行次数/成功率/平均耗时、失败 Top5 聚合、即将触发筛选（暂停/无触发器排除）、
+/// 在线实例计数与执行端运行态四态矩阵（docs/PRD/PRD-13 §F1）。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]
 public sealed class JobOverviewQueryTests : IDisposable
@@ -68,7 +73,7 @@ public sealed class JobOverviewQueryTests : IDisposable
             new("jobB", "workflow", "jobB", null, "interval", null, 30, Now.AddMinutes(10), false),
             new("pausedJob", "mudadmin", "pausedJob", null, "cron", "0 0 * * * ?", null, Now.AddMinutes(1), true),
             new("manualJob", "mudadmin", "manualJob", null, "manual", null, null, null, false)
-        }, OnlineInstances: 2);
+        }, instances: [Worker("w-1", online: true), Api("api-manager")], scheduling: RedisScheduling(useAdoStore: true));
 
         var overview = await handler.Handle(new GetJobOverviewQuery(24), CancellationToken.None);
 
@@ -79,6 +84,8 @@ public sealed class JobOverviewQueryTests : IDisposable
         Assert.Equal(60d, overview.SuccessRate);
         Assert.Equal(60, overview.AverageCostMs);
         Assert.Equal(2, overview.OnlineInstances);
+        Assert.Equal("Redis", overview.InstanceRegistry);
+        Assert.True(overview.UseAdoStore);
 
         // 失败 Top：jobA/jobB 各 1 次（窗口外 jobOld 与窗口内 misfire 均不计入）
         Assert.Equal(2, overview.FailureTop.Count);
@@ -92,7 +99,7 @@ public sealed class JobOverviewQueryTests : IDisposable
     [Fact]
     public async Task 非法窗口应回落到24小时()
     {
-        var handler = BuildHandler([], OnlineInstances: 0);
+        var handler = BuildHandler([], instances: []);
 
         var overview = await handler.Handle(new GetJobOverviewQuery(999), CancellationToken.None);
 
@@ -102,20 +109,80 @@ public sealed class JobOverviewQueryTests : IDisposable
         Assert.Empty(overview.Upcoming);
     }
 
-    private GetJobOverviewQueryHandler BuildHandler(IReadOnlyList<JobScheduleItem> jobs, int OnlineInstances)
+    [Fact]
+    public async Task 执行端运行态_Redis下worker在线应判online()
+    {
+        var handler = BuildHandler([], instances: [Worker("w-1", online: true), Api("api-manager")],
+            scheduling: RedisScheduling());
+
+        var overview = await handler.Handle(new GetJobOverviewQuery(24), CancellationToken.None);
+
+        Assert.Equal(JobWorkerStatus.Online, overview.WorkerStatus);
+        Assert.Equal(1, overview.WorkerOnlineCount);
+        // 全角色在线数保留历史口径（含管理端自身）
+        Assert.Equal(2, overview.OnlineInstances);
+    }
+
+    [Fact]
+    public async Task 执行端运行态_Redis下worker全部失联应判offline()
+    {
+        var handler = BuildHandler([], instances: [Worker("w-1", online: false), Worker("w-2", online: false), Api("api-manager")],
+            scheduling: RedisScheduling());
+
+        var overview = await handler.Handle(new GetJobOverviewQuery(24), CancellationToken.None);
+
+        Assert.Equal(JobWorkerStatus.Offline, overview.WorkerStatus);
+        Assert.Equal(0, overview.WorkerOnlineCount);
+        // 管理端自身在线不得掩盖执行端失联（PRD-13 FIX-03：历史口径混入管理端造成假象）
+        Assert.Equal(1, overview.OnlineInstances);
+    }
+
+    [Fact]
+    public async Task 执行端运行态_Redis下无worker记录应判noRecord()
+    {
+        var handler = BuildHandler([], instances: [Api("api-manager")], scheduling: RedisScheduling());
+
+        var overview = await handler.Handle(new GetJobOverviewQuery(24), CancellationToken.None);
+
+        Assert.Equal(JobWorkerStatus.NoRecord, overview.WorkerStatus);
+        Assert.Equal(0, overview.WorkerOnlineCount);
+    }
+
+    [Fact]
+    public async Task 执行端运行态_单机注册表应判undetectable()
+    {
+        // InstanceRegistry=Single（默认）拿不到跨进程事实：无论注册表返回什么，都不给"离线/未启动"结论（PRD-13 D2 防误报）
+        var handler = BuildHandler([], instances: [Worker("w-1", online: true)], scheduling: null);
+
+        var overview = await handler.Handle(new GetJobOverviewQuery(24), CancellationToken.None);
+
+        Assert.Equal(JobWorkerStatus.Undetectable, overview.WorkerStatus);
+        Assert.Equal("Single", overview.InstanceRegistry);
+        Assert.False(overview.UseAdoStore);
+    }
+
+    private static InstanceHeartbeatInfo Worker(string id, bool online)
+        => new(id, "worker", Now, online);
+
+    private static InstanceHeartbeatInfo Api(string id, bool online = true)
+        => new(id, "api", Now, online);
+
+    private static SchedulingOptions RedisScheduling(bool useAdoStore = false)
+        => new() { InstanceRegistry = "Redis", UseAdoStore = useAdoStore };
+
+    private GetJobOverviewQueryHandler BuildHandler(IReadOnlyList<JobScheduleItem> jobs,
+        IReadOnlyList<InstanceHeartbeatInfo>? instances = null, SchedulingOptions? scheduling = null)
     {
         var scheduler = Substitute.For<IJobScheduler>();
         scheduler.GetJobsAsync(Arg.Any<CancellationToken>()).Returns(jobs);
 
         var registry = Substitute.For<IInstanceRegistry>();
         registry.GetInstancesAsync(Arg.Any<CancellationToken>())
-            .Returns(Enumerable.Range(1, OnlineInstances)
-                .Select(index => new InstanceHeartbeatInfo($"node-{index}", "worker", Now, Online: true))
-                .ToList());
+            .Returns(instances ?? []);
 
         var unitOfWork = new UnitOfWorkManager(_fsql);
         return new GetJobOverviewQueryHandler(new ReadOnlyDatabase(unitOfWork.Orm, _fsql, unitOfWork),
-            scheduler, registry, new FixedTimeProvider(Now));
+            scheduler, registry, Options.Create(scheduling ?? new SchedulingOptions()), new FixedTimeProvider(Now));
     }
 
     /// <summary>固定时钟（业务代码禁止直接取当前时间，概览按注入时钟计算窗口）</summary>

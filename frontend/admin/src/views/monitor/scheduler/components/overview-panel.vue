@@ -11,6 +11,8 @@ import dayjs from 'dayjs';
 const emit = defineEmits<{
   /** 点击失败 Top5：带任务名跳转到执行历史 */
   filterJob: [jobName: string];
+  /** 执行端运行态透传给页顶告警（docs/PRD/PRD-13 §F2） */
+  workerStatus: [status: JobOverview['workerStatus']];
 }>();
 
 const { t } = useI18n() as unknown as {
@@ -28,7 +30,16 @@ const loading = ref(false);
 const data = ref<JobOverview>();
 const failed = ref(false);
 
-const metrics = computed(() => {
+interface MetricCard {
+  label: string;
+  value: number;
+  suffix: string;
+  /** 副信息（如全角色实例总数；仅部分卡片展示） */
+  hint?: string;
+  danger: boolean;
+}
+
+const metrics = computed<MetricCard[]>(() => {
   const overview = data.value;
   return [
     {
@@ -56,10 +67,17 @@ const metrics = computed(() => {
       danger: (overview?.failed ?? 0) > 0,
     },
     {
-      label: t('pages.monitor.scheduler.overview.onlineInstances'),
-      value: overview?.onlineInstances ?? 0,
+      // 主值改"在线执行端"口径（PRD-13 FIX-03）：全角色总数降为副信息，避免管理端自身掩盖执行端失联
+      label: t('pages.monitor.scheduler.overview.onlineWorkers'),
+      value: overview?.workerOnlineCount ?? 0,
       suffix: t('pages.monitor.scheduler.overview.unitInstances'),
-      danger: false,
+      hint: t('pages.monitor.scheduler.overview.totalInstancesHint', {
+        count: overview?.onlineInstances ?? 0,
+      }),
+      // 单机注册表（undetectable）拿不到跨进程事实，不做红色告警，避免开发态常态假红（PRD-13 D2）
+      danger:
+        (overview?.workerStatus ?? 'undetectable') !== 'undetectable' &&
+        (overview?.workerOnlineCount ?? 0) === 0,
     },
   ];
 });
@@ -72,6 +90,7 @@ async function load() {
   failed.value = false;
   try {
     data.value = await jobOverview(hours.value);
+    emit('workerStatus', data.value?.workerStatus ?? 'undetectable');
   } catch {
     failed.value = true;
   } finally {
@@ -128,6 +147,9 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
             <span class="text-muted-foreground ml-0.5 text-xs font-normal">
               {{ metric.suffix }}
             </span>
+          </div>
+          <div v-if="metric.hint" class="text-muted-foreground mt-1 text-xs">
+            {{ metric.hint }}
           </div>
         </Card>
       </div>

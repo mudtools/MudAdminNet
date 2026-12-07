@@ -7867,7 +7867,8 @@
       "restartHint": "string?",
       "currentConfig": "oneOf($ref:InstallConnectionVo|null)",
       "currentConfigAvailable": "boolean",
-      "demoData": "boolean"
+      "demoData": "boolean",
+      "secretsProvisioned": "boolean"
     },
     "InstallStepVo": {
       "key": "string",
@@ -7934,6 +7935,10 @@
       "successRate": "union(number|string)",
       "averageCostMs": "any",
       "onlineInstances": "union(integer|string)",
+      "workerStatus": "string",
+      "workerOnlineCount": "union(integer|string)",
+      "instanceRegistry": "string",
+      "useAdoStore": "boolean",
       "failureTop": "array<$ref:JobFailureTopVo>",
       "upcoming": "array<$ref:JobUpcomingVo>"
     },
@@ -9994,6 +9999,7 @@
       "createTime": "any",
       "updateTime": "any",
       "isSlot": "boolean",
+      "isSystemPrompt": "boolean",
       "referenceDraft": "union(integer|string)",
       "referenceDraftStale": "union(integer|string)",
       "referencePublished": "union(integer|string)",

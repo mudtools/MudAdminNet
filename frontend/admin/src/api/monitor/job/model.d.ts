@@ -88,7 +88,20 @@ export interface JobOverview {
   successRate: number;
   /** 平均耗时（毫秒，成功任务） */
   averageCostMs: number;
+  /** 全角色在线实例数（含管理端自身，保留历史口径） */
   onlineInstances: number;
+  /**
+   * 执行端运行态（docs/PRD/PRD-13）：
+   * online=有在线 Worker / offline=Worker 全部失联 / noRecord=无 Worker 注册记录 /
+   * undetectable=单机注册表（InstanceRegistry=Single）无法跨进程检测，不误报
+   */
+  workerStatus: 'noRecord' | 'offline' | 'online' | 'undetectable';
+  /** role=worker 且心跳有效的实例数 */
+  workerOnlineCount: number;
+  /** 当前实例注册表模式（Scheduling:InstanceRegistry 生效值） */
+  instanceRegistry: string;
+  /** AdoJobStore 是否生效（连接串解析回落后口径） */
+  useAdoStore: boolean;
   failureTop: JobFailureTop[];
   upcoming: JobUpcoming[];
 }
