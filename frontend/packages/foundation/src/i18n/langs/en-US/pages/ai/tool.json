@@ -13,8 +13,6 @@
   "roleSeparator": ", ",
   "configureGrant": "Configure Grants",
   "empty": "No tools available",
-  "viewCard": "Cards",
-  "viewList": "Table",
   "grantTitle": "Configure Tool Grants",
   "toolLabel": "Tool: ",
   "identifierLabel": "Tool identifier: ",

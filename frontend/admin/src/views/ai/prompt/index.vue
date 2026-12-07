@@ -2,7 +2,7 @@
 import type { AiPrompt } from '@/api/ai/prompt/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import { aiPromptList, aiPromptRemove } from '@/api/ai/prompt';
 import { Page, useVbenModal } from '@/components';
@@ -11,16 +11,12 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import {
-  AppstoreOutlined,
-  BarsOutlined,
-  DeleteOutlined,
-  LeftOutlined,
-  PlusOutlined,
-  RightOutlined,
-} from '@antdv-next/icons';
+import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
+import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Popconfirm, Segmented, Space, Spin } from 'antdv-next';
+import { Button, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiPromptCard from './ai-prompt-card.vue';
@@ -36,13 +32,6 @@ const searchFormRef = ref<InstanceType<typeof PromptSearchForm>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiPrompt>>('tableRef');
 const tableLoading = ref(false);
 const checkedRows = ref<AiPrompt[]>([]);
-/** 卡片视图（面板）：与表格视图共用同一份筛选条件 */
-const viewMode = ref<'card' | 'table'>('card');
-const cardRows = ref<AiPrompt[]>([]);
-const cardLoading = ref(false);
-const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
-/** 最近一次提交的筛选条件，卡片模式翻页时复用 */
-const currentValues = ref<Record<string, any>>({});
 
 const gridOptions = withDefaultVxeGridOptions<AiPrompt>({
   checkboxConfig: { highlight: true, reserve: true },
@@ -88,17 +77,44 @@ const [PromptModalComponent, modalApi] = useVbenModal({
   connectedComponent: PromptModal,
 });
 
-/** 视图切换：表格由 VxeGrid 重建后 autoLoad，卡片视图需主动按当前筛选拉取 */
-watch(viewMode, async (mode) => {
-  if (mode === 'card') {
-    // 表格被销毁后选中态失效，清空避免批量删除按钮持有过期行
-    checkedRows.value = [];
-    await loadCards();
-  }
-});
-
-onMounted(() => {
-  void loadCards();
+/** 卡片与表格共用同一份筛选条件；表格侧交给 vxe 代理查询 */
+const {
+  viewMode,
+  cardRows,
+  cardLoading,
+  cardPage,
+  totalPages,
+  refresh,
+  handleSearchSubmit,
+  handleSearchReset,
+  previousPage,
+  nextPage,
+} = useDualViewList<AiPrompt>({
+  /** 卡片查询只回传后端支持的筛选字段，空值不下发，避免生成空串条件 */
+  buildQuery: (values, page) => {
+    const keyword = String(values.keyword ?? '').trim();
+    const promptKey = String(values.promptKey ?? '').trim();
+    const name = String(values.name ?? '').trim();
+    return {
+      keyword: keyword || undefined,
+      name: name || undefined,
+      pageNum: page.pageNum,
+      pageSize: page.pageSize,
+      promptKey: promptKey || undefined,
+    };
+  },
+  fetch: (params) => aiPromptList(params),
+  onError: () => window.message.error(t('pages.ai.prompt.listLoadFailed')),
+  // 表格被销毁后选中态失效，清空避免批量删除按钮持有过期行
+  onViewChange: (mode) => {
+    if (mode === 'card') {
+      checkedRows.value = [];
+    }
+  },
+  table: {
+    refresh: () => query(),
+    search: (values) => reload(values),
+  },
 });
 
 function handleAdd() {
@@ -159,89 +175,6 @@ function handleMultiDelete() {
     },
   });
 }
-
-async function handleSearchSubmit(data: Record<string, any>) {
-  currentValues.value = data;
-  if (viewMode.value === 'table') {
-    await reload(data);
-    return;
-  }
-  cardPage.pageNum = 1;
-  await loadCards();
-}
-
-async function handleSearchReset() {
-  currentValues.value = {};
-  if (viewMode.value === 'table') {
-    await reload();
-    return;
-  }
-  cardPage.pageNum = 1;
-  await loadCards();
-}
-
-/** 卡片查询只回传后端支持的筛选字段，空值不下发，避免生成空串条件 */
-function buildCardQuery(
-  values: Record<string, any>,
-  pageNum: number,
-  pageSize: number,
-) {
-  const keyword = String(values.keyword ?? '').trim();
-  const promptKey = String(values.promptKey ?? '').trim();
-  const name = String(values.name ?? '').trim();
-  return {
-    keyword: keyword || undefined,
-    name: name || undefined,
-    pageNum,
-    pageSize,
-    promptKey: promptKey || undefined,
-  };
-}
-
-async function loadCards() {
-  cardLoading.value = true;
-  try {
-    const resp = await aiPromptList(
-      buildCardQuery(currentValues.value, cardPage.pageNum, cardPage.pageSize),
-    );
-    cardRows.value = resp?.rows ?? [];
-    cardPage.total = Number(resp?.total ?? 0);
-    // 删除末页最后一条时回退一页，避免停在空页
-    if (cardRows.value.length === 0 && cardPage.pageNum > 1) {
-      cardPage.pageNum -= 1;
-      await loadCards();
-    }
-  } catch {
-    window.message.error(t('pages.ai.prompt.listLoadFailed'));
-  } finally {
-    cardLoading.value = false;
-  }
-}
-
-/** 列表刷新入口：表格走代理查询，卡片走分页加载 */
-async function refresh() {
-  if (viewMode.value === 'table') {
-    await query();
-    return;
-  }
-  await loadCards();
-}
-
-function previousPage() {
-  if (cardPage.pageNum <= 1) {
-    return;
-  }
-  cardPage.pageNum -= 1;
-  void loadCards();
-}
-
-function nextPage() {
-  if (cardPage.pageNum * cardPage.pageSize >= cardPage.total) {
-    return;
-  }
-  cardPage.pageNum += 1;
-  void loadCards();
-}
 </script>
 
 <template>
@@ -260,22 +193,7 @@ function nextPage() {
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <Segmented
-                v-model:value="viewMode"
-                class="shrink-0"
-                :options="[
-                  {
-                    label: $t('pages.ai.prompt.viewCard'),
-                    value: 'card',
-                    icon: h(AppstoreOutlined),
-                  },
-                  {
-                    label: $t('pages.ai.prompt.viewList'),
-                    value: 'table',
-                    icon: h(BarsOutlined),
-                  },
-                ]"
-              />
+              <ViewModeSwitch v-model="viewMode" />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <Button
                 v-access:code="['ai:prompt:add']"
@@ -346,57 +264,24 @@ function nextPage() {
             </template>
           </VxeGrid>
 
-          <div v-else class="flex h-full flex-col gap-3 overflow-auto p-3">
-            <div class="min-h-0 flex-1">
-              <Spin :spinning="cardLoading">
-                <div
-                  v-if="!cardLoading && cardRows.length === 0"
-                  class="text-muted-foreground py-10 text-sm"
-                >
-                  {{ $t('pages.ai.prompt.empty') }}
-                </div>
-                <div
-                  v-else-if="cardRows.length > 0"
-                  class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
-                >
-                  <AiPromptCard
-                    v-for="record in cardRows"
-                    :key="record.id"
-                    :record="record"
-                    @edit="handleEdit"
-                    @remove="handleDelete"
-                  />
-                </div>
-              </Spin>
-            </div>
-
-            <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
-              <Space>
-                <Button
-                  :disabled="cardPage.pageNum <= 1"
-                  :icon="h(LeftOutlined)"
-                  @click="previousPage"
-                >
-                  {{ $t('pages.ai.prompt.previousPage') }}
-                </Button>
-                <span class="text-sm">
-                  {{ cardPage.pageNum }} /
-                  {{
-                    Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize))
-                  }}
-                </span>
-                <Button
-                  :disabled="
-                    cardPage.pageNum * cardPage.pageSize >= cardPage.total
-                  "
-                  :icon="h(RightOutlined)"
-                  @click="nextPage"
-                >
-                  {{ $t('pages.ai.prompt.nextPage') }}
-                </Button>
-              </Space>
-            </div>
-          </div>
+          <CardViewPanel
+            v-else
+            :empty-text="$t('pages.ai.prompt.empty')"
+            :loading="cardLoading"
+            :page-num="cardPage.pageNum"
+            :rows="cardRows"
+            :total-pages="totalPages"
+            @next="nextPage"
+            @prev="previousPage"
+          >
+            <template #default="{ record }">
+              <AiPromptCard
+                :record="record"
+                @edit="handleEdit"
+                @remove="handleDelete"
+              />
+            </template>
+          </CardViewPanel>
         </div>
       </div>
     </Spin>

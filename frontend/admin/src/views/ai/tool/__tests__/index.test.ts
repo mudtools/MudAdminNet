@@ -101,6 +101,12 @@ vi.mock('antdv-next', async () => {
         () =>
           render('em', slots.default?.()),
     },
+    Space: {
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          render('div', { class: 'space' }, slots.default?.()),
+    },
   };
 });
 

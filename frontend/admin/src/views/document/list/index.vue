@@ -9,16 +9,7 @@ import type {
 import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import {
-  computed,
-  h,
-  nextTick,
-  onMounted,
-  reactive,
-  ref,
-  useTemplateRef,
-  watch,
-} from 'vue';
+import { computed, h, nextTick, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   documentArchive,
@@ -47,8 +38,6 @@ import {
 } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import {
-  AppstoreOutlined,
-  BarsOutlined,
   DeleteOutlined,
   DownloadOutlined,
   FolderAddOutlined,
@@ -58,6 +47,9 @@ import {
   UploadOutlined,
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
+import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
+import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -68,7 +60,6 @@ import {
   Empty,
   message,
   Modal,
-  Segmented,
   Space,
   Spin,
   Tag,
@@ -106,17 +97,11 @@ const canSetPermission = hasAccessByCodes(['document:permission:set']);
 const canAddCategory = hasAccessByCodes(['document:category:add']);
 
 const searchFormRef = ref<InstanceType<typeof DocumentSearch>>();
-/** 最近一次提交的筛选条件，卡片模式翻页时复用 */
-const currentValues = ref<Record<string, any>>({});
 const { categories, load: loadCategoryTree } = useDocumentCategories();
 const tags = ref<DocumentTag[]>([]);
 const lookupWarning = ref('');
 const selectedMap = ref<Map<string, DocumentItem>>(new Map());
-const viewMode = ref<'card' | 'table'>('card');
-const cardRows = ref<DocumentItem[]>([]);
-const cardLoading = ref(false);
 const tableLoading = ref(false);
-const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
 const policy = ref<DocumentPolicy>();
 
 const batchDownloading = ref(false);
@@ -346,6 +331,26 @@ function documentStatusLabel(status: string) {
   return key ? t(key) : documentStatusTag(status).label;
 }
 
+/** 表格与卡片共用同一份查询参数映射：空值不下发，避免生成空串条件 */
+function buildDocumentQuery(
+  values: Record<string, any>,
+  page: { pageNum: number; pageSize: number },
+) {
+  const keyword = String(values.keyword ?? '').trim();
+  const tagIds: string[] = Array.isArray(values.tagIds) ? values.tagIds : [];
+  return {
+    categoryId:
+      values.categoryId && values.categoryId !== 'ALL'
+        ? values.categoryId
+        : undefined,
+    keyword: keyword || undefined,
+    pageNum: page.pageNum,
+    pageSize: page.pageSize,
+    status: (values.status || undefined) as DocumentStatus | undefined,
+    tagIds: tagIds.length ? tagIds : undefined,
+  };
+}
+
 const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
   checkboxConfig: {
     highlight: true,
@@ -363,7 +368,10 @@ const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
         tableLoading.value = true;
         try {
           return await documentList(
-            buildQuery(values, page.currentPage, page.pageSize),
+            buildDocumentQuery(values, {
+              pageNum: page.currentPage,
+              pageSize: page.pageSize,
+            }),
           );
         } finally {
           tableLoading.value = false;
@@ -433,35 +441,45 @@ const [PermissionModal, permissionModalApi] = useVbenModal({
   connectedComponent: PermissionModalComponent,
 });
 
-watch(viewMode, async (mode) => {
-  if (mode === 'table') {
-    await nextTick();
-    syncCheckboxFromSelection();
-    return;
-  }
-  cardPage.pageNum = 1;
-  await loadCards();
+/**
+ * 卡片与表格共用同一份筛选条件：表格走 vxe 代理查询，卡片走分页请求。
+ * 无列表权限时不发起请求，直接空页（与表格侧的门禁提示保持一致）。
+ */
+const {
+  viewMode,
+  cardRows,
+  cardLoading,
+  cardPage,
+  totalPages,
+  refresh,
+  handleSearchSubmit,
+  handleSearchReset,
+  previousPage,
+  nextPage,
+} = useDualViewList<DocumentItem>({
+  buildQuery: buildDocumentQuery,
+  fetch: async (params) => {
+    if (!canList) {
+      return { rows: [], total: 0 };
+    }
+    return documentList(params);
+  },
+  onError: (caught) => {
+    message.error(errorMessage(caught, t('pages.document.list.loadFailed')));
+  },
+  // 换筛选条件后已勾选行的语境失效
+  onSearch: () => clearSelection(),
+  onViewChange: async (mode) => {
+    if (mode === 'table') {
+      await nextTick();
+      syncCheckboxFromSelection();
+    }
+  },
+  table: {
+    refresh: () => query(),
+    search: (values) => reload(values),
+  },
 });
-
-function buildQuery(
-  values: Record<string, any>,
-  pageNum: number,
-  pageSize: number,
-) {
-  const keyword = String(values.keyword ?? '').trim();
-  const tagIds: string[] = Array.isArray(values.tagIds) ? values.tagIds : [];
-  return {
-    categoryId:
-      values.categoryId && values.categoryId !== 'ALL'
-        ? values.categoryId
-        : undefined,
-    keyword: keyword || undefined,
-    pageNum,
-    pageSize,
-    status: (values.status || undefined) as DocumentStatus | undefined,
-    tagIds: tagIds.length ? tagIds : undefined,
-  };
-}
 
 async function loadLookups() {
   const results = await Promise.allSettled([
@@ -474,38 +492,6 @@ async function loadLookups() {
   }
   const failed = results.find((item) => item.status === 'rejected');
   lookupWarning.value = failed ? t('pages.document.list.lookupWarning') : '';
-}
-
-async function loadCards() {
-  if (!canList) {
-    cardRows.value = [];
-    cardPage.total = 0;
-    return;
-  }
-  cardLoading.value = true;
-  try {
-    const result = await documentList(
-      buildQuery(currentValues.value, cardPage.pageNum, cardPage.pageSize),
-    );
-    cardRows.value = result?.rows ?? [];
-    cardPage.total = Number(result?.total ?? 0);
-    if (cardRows.value.length === 0 && cardPage.pageNum > 1) {
-      cardPage.pageNum -= 1;
-      await loadCards();
-    }
-  } catch (caught) {
-    message.error(errorMessage(caught, t('pages.document.list.loadFailed')));
-  } finally {
-    cardLoading.value = false;
-  }
-}
-
-async function refresh() {
-  if (viewMode.value === 'table') {
-    await query();
-    return;
-  }
-  await loadCards();
 }
 
 function clearSelection() {
@@ -537,28 +523,6 @@ function syncCheckboxFromSelection() {
   for (const row of (table.getData() ?? []) as DocumentItem[]) {
     table.setCheckboxRow(row, selectedMap.value.has(String(row.id)));
   }
-}
-
-async function handleSearchSubmit(data: Record<string, any>) {
-  currentValues.value = data;
-  clearSelection();
-  if (viewMode.value === 'table') {
-    await reload(data);
-    return;
-  }
-  cardPage.pageNum = 1;
-  await loadCards();
-}
-
-async function handleSearchReset() {
-  currentValues.value = {};
-  clearSelection();
-  if (viewMode.value === 'table') {
-    await reload();
-    return;
-  }
-  cardPage.pageNum = 1;
-  await loadCards();
 }
 
 function setCardSelected(id: string, checked: boolean) {
@@ -741,25 +705,8 @@ function formatTime(value?: null | string) {
   return formatDateTime(value ?? undefined) || '-';
 }
 
-function previousPage() {
-  if (cardPage.pageNum <= 1) {
-    return;
-  }
-  cardPage.pageNum -= 1;
-  void loadCards();
-}
-
-function nextPage() {
-  if (cardPage.pageNum * cardPage.pageSize >= cardPage.total) {
-    return;
-  }
-  cardPage.pageNum += 1;
-  void loadCards();
-}
-
 onMounted(async () => {
   void loadLookups();
-  void loadCards();
   try {
     policy.value = await documentPolicy();
   } catch {
@@ -786,22 +733,7 @@ onMounted(async () => {
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <Segmented
-                v-model:value="viewMode"
-                class="shrink-0"
-                :options="[
-                  {
-                    label: $t('pages.document.list.viewCard'),
-                    value: 'card',
-                    icon: h(AppstoreOutlined),
-                  },
-                  {
-                    label: $t('pages.document.list.viewList'),
-                    value: 'table',
-                    icon: h(BarsOutlined),
-                  },
-                ]"
-              />
+              <ViewModeSwitch v-model="viewMode" />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <Button
                 v-if="canUpload"
@@ -962,178 +894,144 @@ onMounted(async () => {
             </template>
           </VxeGrid>
 
-          <div v-else class="flex h-full flex-col gap-3 p-3">
-            <div class="min-h-0 flex-1 overflow-auto">
-              <Spin :spinning="cardLoading">
-                <Empty
-                  v-if="!cardLoading && cardRows.length === 0"
-                  :description="$t('pages.document.list.empty')"
-                />
-                <div
-                  v-else
-                  class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
-                >
-                  <Card
-                    v-for="record in cardRows"
-                    :key="record.id"
-                    class="group relative overflow-hidden"
-                    size="small"
-                    :class="
-                      selectedKeys.includes(String(record.id))
-                        ? 'border-primary'
-                        : ''
-                    "
-                  >
-                    <!-- 按文件类型着色的角落光晕：悬停时放大，纯装饰，不参与交互与读屏 -->
-                    <span
-                      aria-hidden="true"
-                      class="pointer-events-none absolute -top-12 -right-12 size-32 rounded-full transition-transform duration-500 group-hover:scale-150 motion-reduce:transition-none"
-                      :class="documentFileTypeMeta(record.fileSuffix).surface"
-                    ></span>
-                    <span
-                      aria-hidden="true"
-                      class="pointer-events-none absolute -top-5 -right-5 size-16 rounded-full transition-transform delay-75 duration-500 group-hover:scale-125 motion-reduce:transition-none"
-                      :class="documentFileTypeMeta(record.fileSuffix).surface"
-                    ></span>
-                    <div class="relative z-10">
-                      <div class="flex items-start gap-2">
-                        <Checkbox
-                          :checked="selectedKeys.includes(String(record.id))"
-                          @update:checked="
-                            (checked) =>
-                              setCardSelected(
-                                String(record.id),
-                                Boolean(checked),
-                              )
-                          "
-                        />
-                        <div class="min-w-0 flex-1">
-                          <div
-                            class="truncate font-medium"
-                            :title="record.name"
-                          >
-                            {{ record.name }}
-                          </div>
-                          <div
-                            class="mt-1 flex min-w-0 items-center gap-1.5 text-xs"
-                          >
-                            <span
-                              class="text-muted-foreground shrink-0 font-mono font-medium uppercase"
-                            >
-                              {{
-                                documentFileTypeMeta(record.fileSuffix).label
-                              }}
-                            </span>
-                            <span
-                              class="text-muted-foreground truncate"
-                              :title="record.code"
-                            >
-                              {{ record.code }}
-                            </span>
-                          </div>
-                        </div>
-                        <DocumentFileBadge :file-suffix="record.fileSuffix" />
+          <CardViewPanel
+            v-else
+            :loading="cardLoading"
+            :page-num="cardPage.pageNum"
+            :rows="cardRows"
+            :total-pages="totalPages"
+            @next="nextPage"
+            @prev="previousPage"
+          >
+            <template #empty>
+              <Empty :description="$t('pages.document.list.empty')" />
+            </template>
+            <template #default="{ record }">
+              <Card
+                class="group relative overflow-hidden"
+                size="small"
+                :class="
+                  selectedKeys.includes(String(record.id))
+                    ? 'border-primary'
+                    : ''
+                "
+              >
+                <!-- 按文件类型着色的角落光晕：悬停时放大，纯装饰，不参与交互与读屏 -->
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute -top-12 -right-12 size-32 rounded-full transition-transform duration-500 group-hover:scale-150 motion-reduce:transition-none"
+                  :class="documentFileTypeMeta(record.fileSuffix).surface"
+                ></span>
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute -top-5 -right-5 size-16 rounded-full transition-transform delay-75 duration-500 group-hover:scale-125 motion-reduce:transition-none"
+                  :class="documentFileTypeMeta(record.fileSuffix).surface"
+                ></span>
+                <div class="relative z-10">
+                  <div class="flex items-start gap-2">
+                    <Checkbox
+                      :checked="selectedKeys.includes(String(record.id))"
+                      @update:checked="
+                        (checked) =>
+                          setCardSelected(String(record.id), Boolean(checked))
+                      "
+                    />
+                    <div class="min-w-0 flex-1">
+                      <div class="truncate font-medium" :title="record.name">
+                        {{ record.name }}
                       </div>
                       <div
-                        class="mt-3 flex flex-wrap items-center gap-2 text-xs"
+                        class="mt-1 flex min-w-0 items-center gap-1.5 text-xs"
                       >
-                        <Tag :color="documentStatusTag(record.status).color">
-                          {{ documentStatusLabel(record.status) }}
-                        </Tag>
-                        <Tag>
-                          {{
-                            record.categoryName ||
-                            $t('pages.document.list.uncategorized')
-                          }}
-                        </Tag>
-                        <Tag
-                          v-for="tag in record.tags || []"
-                          :key="tag.id"
-                          :color="tag.color"
+                        <span
+                          class="text-muted-foreground shrink-0 font-mono font-medium uppercase"
                         >
-                          {{ tag.name }}
-                        </Tag>
-                        <Tag
-                          v-for="item in record.knowledgeImports || []"
-                          :key="`knowledge-${item.knowledgeId}`"
-                          :color="knowledgeStatusMeta[item.status]?.color"
-                          :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
+                          {{ documentFileTypeMeta(record.fileSuffix).label }}
+                        </span>
+                        <span
+                          class="text-muted-foreground truncate"
+                          :title="record.code"
                         >
-                          {{
-                            $t('pages.document.list.knowledgeTag', {
-                              name: item.knowledgeName,
-                            })
-                          }}
-                        </Tag>
-                      </div>
-                      <div
-                        class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
-                      >
-                        <span>
-                          {{
-                            $t('pages.document.list.sizeLabel', {
-                              size: formatFileSize(record.fileSize),
-                            })
-                          }}
+                          {{ record.code }}
                         </span>
-                        <span>
-                          {{
-                            $t('pages.document.list.ownerLabel', {
-                              owner: record.ownerName || record.ownerId,
-                            })
-                          }}
-                        </span>
-                        <span>
-                          {{
-                            $t('pages.document.list.updatedLabel', {
-                              time: formatTime(record.updateTime),
-                            })
-                          }}
-                        </span>
-                      </div>
-                      <div class="mt-3 border-t pt-2">
-                        <DocumentCardActions
-                          v-bind="cardPermissions"
-                          :allowed-actions="record.allowedActions"
-                          :record="record"
-                          @download="handleDownload"
-                          @edit="openEdit"
-                          @knowledge="openCardKnowledgeImport"
-                          @permission="openPermission"
-                          @preview="openPreview"
-                          @remove="handleRemove"
-                          @share="openCardShare"
-                          @status="handleStatusAction"
-                        />
                       </div>
                     </div>
-                  </Card>
+                    <DocumentFileBadge :file-suffix="record.fileSuffix" />
+                  </div>
+                  <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                    <Tag :color="documentStatusTag(record.status).color">
+                      {{ documentStatusLabel(record.status) }}
+                    </Tag>
+                    <Tag>
+                      {{
+                        record.categoryName ||
+                        $t('pages.document.list.uncategorized')
+                      }}
+                    </Tag>
+                    <Tag
+                      v-for="tag in record.tags || []"
+                      :key="tag.id"
+                      :color="tag.color"
+                    >
+                      {{ tag.name }}
+                    </Tag>
+                    <Tag
+                      v-for="item in record.knowledgeImports || []"
+                      :key="`knowledge-${item.knowledgeId}`"
+                      :color="knowledgeStatusMeta[item.status]?.color"
+                      :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
+                    >
+                      {{
+                        $t('pages.document.list.knowledgeTag', {
+                          name: item.knowledgeName,
+                        })
+                      }}
+                    </Tag>
+                  </div>
+                  <div
+                    class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                  >
+                    <span>
+                      {{
+                        $t('pages.document.list.sizeLabel', {
+                          size: formatFileSize(record.fileSize),
+                        })
+                      }}
+                    </span>
+                    <span>
+                      {{
+                        $t('pages.document.list.ownerLabel', {
+                          owner: record.ownerName || record.ownerId,
+                        })
+                      }}
+                    </span>
+                    <span>
+                      {{
+                        $t('pages.document.list.updatedLabel', {
+                          time: formatTime(record.updateTime),
+                        })
+                      }}
+                    </span>
+                  </div>
+                  <div class="mt-3 border-t pt-2">
+                    <DocumentCardActions
+                      v-bind="cardPermissions"
+                      :allowed-actions="record.allowedActions"
+                      :record="record"
+                      @download="handleDownload"
+                      @edit="openEdit"
+                      @knowledge="openCardKnowledgeImport"
+                      @permission="openPermission"
+                      @preview="openPreview"
+                      @remove="handleRemove"
+                      @share="openCardShare"
+                      @status="handleStatusAction"
+                    />
+                  </div>
                 </div>
-              </Spin>
-            </div>
-
-            <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
-              <Space>
-                <Button :disabled="cardPage.pageNum <= 1" @click="previousPage">
-                  {{ $t('pages.document.list.previousPage') }}
-                </Button>
-                <span class="text-sm">
-                  {{ cardPage.pageNum }} /
-                  {{
-                    Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize))
-                  }}
-                </span>
-                <Button
-                  :disabled="
-                    cardPage.pageNum * cardPage.pageSize >= cardPage.total
-                  "
-                  @click="nextPage"
-                >
-                  {{ $t('pages.document.list.nextPage') }}
-                </Button>
-              </Space>
-            </div>
-          </div>
+              </Card>
+            </template>
+          </CardViewPanel>
         </div>
       </div>
     </Spin>

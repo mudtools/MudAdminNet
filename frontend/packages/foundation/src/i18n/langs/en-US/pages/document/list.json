@@ -1,7 +1,5 @@
 {
   "title": "Document List",
-  "viewCard": "Cards",
-  "viewList": "List",
   "uploadDocument": "Upload Document",
   "createCategory": "New Category",
   "batchOperations": "Batch Actions",
@@ -24,8 +22,6 @@
   "sizeLabel": "Size: {size}",
   "ownerLabel": "Owner: {owner}",
   "updatedLabel": "Updated: {time}",
-  "previousPage": "Previous",
-  "nextPage": "Next",
   "statusDraft": "Draft",
   "statusPublished": "Published",
   "statusArchived": "Archived",

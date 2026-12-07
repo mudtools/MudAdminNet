@@ -2,26 +2,17 @@
 import type { AiToolItem, AiToolRoleOption } from '@/api/ai/tool/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import {
-  computed,
-  h,
-  nextTick,
-  onMounted,
-  ref,
-  useTemplateRef,
-  watch,
-} from 'vue';
+import { computed, h, nextTick, ref, useTemplateRef } from 'vue';
 
 import { getAiToolList } from '@/api/ai/tool';
 import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
-import {
-  AppstoreOutlined,
-  BarsOutlined,
-  ReloadOutlined,
-} from '@antdv-next/icons';
+import { ReloadOutlined } from '@antdv-next/icons';
+import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
+import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Segmented, Spin, Tag } from 'antdv-next';
+import { Button, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiToolCard from './ai-tool-card.vue';
@@ -34,9 +25,6 @@ const { t } = useI18n() as unknown as {
 
 const tools = ref<AiToolItem[]>([]);
 const roles = ref<AiToolRoleOption[]>([]);
-const tableLoading = ref(false);
-/** 卡片视图（面板）：与表格视图共用同一份工具清单，切换不重复请求 */
-const viewMode = ref<'card' | 'table'>('card');
 
 const tableRef = useTemplateRef<VxeGridInstance<AiToolItem>>('tableRef');
 
@@ -53,7 +41,7 @@ const gridOptions = withDefaultVxeGridOptions<AiToolItem>({
   keepSource: true,
   // 工具清单不分页，禁用全局分页条
   pagerConfig: { enabled: false },
-  // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
+  // 数据由 loadTable() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
   proxyConfig: { autoLoad: false },
   rowConfig: { keyField: 'toolKey' },
   // 标题、视图切换与刷新统一放在页头，表格不再重复渲染工具栏
@@ -65,29 +53,34 @@ const [ToolGrantModalComponent, grantModalApi] = useVbenModal({
   connectedComponent: ToolGrantModal,
 });
 
-async function load() {
-  tableLoading.value = true;
-  try {
-    const result = await getAiToolList();
-    tools.value = result.items ?? [];
-    roles.value = result.roles ?? [];
-    await loadTable();
-  } finally {
-    tableLoading.value = false;
-  }
-}
-
 /** 表格由 v-if 控制挂载，重建后需重新灌入已加载的清单 */
 async function loadTable() {
   await nextTick();
   await tableRef.value?.loadData(tools.value);
 }
 
-watch(viewMode, (mode) => {
-  if (mode === 'table') {
-    void loadTable();
-  }
-});
+/**
+ * 工具清单一次下发全量（不分页），卡片与表格共用同一份数据：
+ * 取数成功后同步灌表，刷新按钮与授权弹窗都只需重取一次。
+ */
+const { viewMode, cardRows, cardLoading, refresh } =
+  useDualViewList<AiToolItem>({
+    fetch: async () => {
+      const result = await getAiToolList();
+      tools.value = result.items ?? [];
+      roles.value = result.roles ?? [];
+      void loadTable();
+      return { rows: tools.value };
+    },
+    onError: () => window.message.error(t('pages.ai.tool.empty')),
+    // 切回表格只重灌已加载的清单，不重复请求
+    onViewChange: (mode) => {
+      if (mode === 'table') {
+        return loadTable();
+      }
+    },
+    paged: false,
+  });
 
 function handleGrant(row: AiToolItem) {
   grantModalApi.setData({
@@ -99,8 +92,6 @@ function handleGrant(row: AiToolItem) {
   });
   grantModalApi.open();
 }
-
-onMounted(load);
 </script>
 
 <template>
@@ -108,7 +99,7 @@ onMounted(load);
     <Spin
       :delay="300"
       size="large"
-      :spinning="tableLoading"
+      :spinning="cardLoading"
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
     >
       <div class="flex h-full flex-col gap-3">
@@ -117,23 +108,8 @@ onMounted(load);
             {{ $t('pages.ai.tool.listTitle') }}
           </div>
           <span class="bg-border mx-1 h-5 w-px shrink-0" />
-          <Segmented
-            v-model:value="viewMode"
-            class="shrink-0"
-            :options="[
-              {
-                label: $t('pages.ai.tool.viewCard'),
-                value: 'card',
-                icon: h(AppstoreOutlined),
-              },
-              {
-                label: $t('pages.ai.tool.viewList'),
-                value: 'table',
-                icon: h(BarsOutlined),
-              },
-            ]"
-          />
-          <Button class="ml-auto" :icon="h(ReloadOutlined)" @click="load">
+          <ViewModeSwitch v-model="viewMode" />
+          <Button class="ml-auto" :icon="h(ReloadOutlined)" @click="refresh">
             {{ $t('pages.common.refresh') }}
           </Button>
         </div>
@@ -176,29 +152,24 @@ onMounted(load);
             </template>
           </VxeGrid>
 
-          <div v-else class="h-full overflow-auto p-3">
-            <div
-              v-if="tools.length === 0"
-              class="text-muted-foreground py-10 text-center text-sm"
-            >
-              {{ $t('pages.ai.tool.empty') }}
-            </div>
-            <div
-              v-else
-              class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
-            >
+          <CardViewPanel
+            v-else
+            :empty-text="$t('pages.ai.tool.empty')"
+            :loading="cardLoading"
+            :rows="cardRows"
+            row-key="toolKey"
+          >
+            <template #default="{ record }">
               <AiToolCard
-                v-for="record in tools"
-                :key="record.toolKey"
                 :record="record"
                 :scope-text="roleSummary(record)"
                 @grant="handleGrant"
               />
-            </div>
-          </div>
+            </template>
+          </CardViewPanel>
         </div>
       </div>
     </Spin>
-    <ToolGrantModalComponent @reload="load" />
+    <ToolGrantModalComponent @reload="refresh" />
   </Page>
 </template>

@@ -95,6 +95,15 @@ function collectI18nTitles(
   }
 }
 
+export { useDualViewList } from './use-dual-view-list';
+export type {
+  DualViewListResult,
+  DualViewMode,
+  DualViewPage,
+  DualViewTableActions,
+  UseDualViewListOptions,
+} from './use-dual-view-list';
+
 export { resolveQueryFormValues, useTableQuery } from './use-table-query';
 export type { VxeTableSearchFormInstance } from './use-table-query';
 
