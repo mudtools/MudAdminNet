@@ -21,6 +21,15 @@ public sealed partial class GlobalExceptionFilter(ILogger<GlobalExceptionFilter>
     {
         var exception = context.Exception;
 
+        // 客户端断开（关闭页面/跳转/浏览器超时 abort）导致请求取消：不是服务端故障，
+        // 响应也无法送达，按正常断开处理，避免把 TaskCanceledException 记成请求处理异常。
+        if (exception is OperationCanceledException && context.HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            Log.LogClientAborted(logger, context.HttpContext.Request.Path);
+            context.ExceptionHandled = true;
+            return;
+        }
+
         var (code, message) = exception switch
         {
             NotLoginException e => (HttpStatus.Unauthorized, e.Message),
@@ -59,6 +68,9 @@ public sealed partial class GlobalExceptionFilter(ILogger<GlobalExceptionFilter>
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Information, Message = "客户端已断开，请求处理取消：{Path}")]
+        public static partial void LogClientAborted(ILogger logger, Microsoft.AspNetCore.Http.PathString path);
+
         [LoggerMessage(Level = LogLevel.Error, Message = "请求处理异常：{Path}")]
         public static partial void LogError1(ILogger logger, Exception exception, Microsoft.AspNetCore.Http.PathString path);
 

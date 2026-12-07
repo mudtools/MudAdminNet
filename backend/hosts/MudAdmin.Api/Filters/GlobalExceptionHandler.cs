@@ -18,6 +18,13 @@ public sealed partial class GlobalExceptionHandler(IHostEnvironment env, ILogger
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception,
         CancellationToken cancellationToken)
     {
+        // 客户端断开导致请求取消：不是服务端故障，响应也无法送达，按正常断开处理。
+        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
+        {
+            Log.LogClientAborted(logger, httpContext.Request.Path);
+            return true;
+        }
+
         var (code, message) = exception switch
         {
             NotLoginException e => (HttpStatus.Unauthorized, e.Message),
@@ -59,6 +66,9 @@ public sealed partial class GlobalExceptionHandler(IHostEnvironment env, ILogger
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Information, Message = "客户端已断开，请求处理取消：{Path}")]
+        public static partial void LogClientAborted(ILogger logger, Microsoft.AspNetCore.Http.PathString path);
+
         [LoggerMessage(Level = LogLevel.Error, Message = "请求处理异常：{Path}")]
         public static partial void LogError1(ILogger logger, Exception exception, Microsoft.AspNetCore.Http.PathString path);
 
