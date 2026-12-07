@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { BIZ_API_BASE_URL } from '@/config';
-import { preferences } from '@/core/preferences';
+import { preferences, updatePreferences } from '@/core/preferences';
 import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { createPushSync } from '@/services/push-sync';
@@ -125,8 +125,9 @@ onMounted(() => {
     runtime.http.get<string>(`/system/config/configKey/${key}`),
   ).then(() => {
     const { name, subtitle } = getBrandTexts('biz');
-    preferences.app.subtitle = subtitle;
-    preferences.app.name = `${name} ${subtitle}`;
+    updatePreferences({
+      app: { name: `${name} ${subtitle}`, subtitle },
+    });
   });
 });
 </script>

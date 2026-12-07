@@ -93,7 +93,7 @@ function convertRoutes(
       } else {
         // console.error(`route component is invalid: ${pageKey}`, route);
         // route.component = pageMap['/_core/fallback/not-found.vue'];
-        console.error(`未找到对应组件: /views${component}.vue`);
+        console.error(`未找到对应组件: /views${pageKey}`);
         // 默认为404页面
         route.component = layoutMap.NotFoundComponent;
       }

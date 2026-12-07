@@ -5,7 +5,11 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { issueBizEntryTicket } from '@/api';
-import { preferences, usePreferences } from '@/core/preferences';
+import {
+  preferences,
+  updatePreferences,
+  usePreferences,
+} from '@/core/preferences';
 import { useWatermark } from '@/hooks';
 import { $t } from '@/locales';
 import { runtime } from '@/runtime';
@@ -144,8 +148,9 @@ onMounted(() => {
     runtime.http.get<string>(`/system/config/configKey/${key}`),
   ).then(() => {
     const { name, subtitle } = getBrandTexts('admin');
-    preferences.app.subtitle = subtitle;
-    preferences.app.name = `${name} ${subtitle}`;
+    updatePreferences({
+      app: { name: `${name} ${subtitle}`, subtitle },
+    });
   });
 });
 </script>
